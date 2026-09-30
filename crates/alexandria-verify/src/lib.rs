@@ -37,6 +37,7 @@ pub mod hash;
 pub mod integrity;
 pub mod json;
 pub mod org;
+pub mod personhood;
 pub mod policy;
 pub mod qualification;
 pub mod record_export;

@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "network_id": "preprod",
-  "profile_revision": 5,
+  "profile_revision": 6,
   "cardano_network": "preprod",
   "cardano_network_magic": 1,
   "relays": [
@@ -55,6 +55,7 @@
   "plugin_file_origins": [
     "https://github.com/ifftu-dev/alexandria/releases/download"
   ],
+  "personhood_policy_digest": null,
   "cloud_https_origin": null,
   "cloud_service_id": null,
   "play_integrity_response_keys": null,
