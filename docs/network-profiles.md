@@ -1,7 +1,7 @@
 # Network Profiles
 
 Status: live
-Updated: 2026-12-04
+Updated: 2026-12-05
 
 The version-1 preprod profile is implemented in the main app. Moving the
 remaining wire protocol IDs under the namespace is still to do (see
@@ -31,7 +31,7 @@ opens the profile manager or activates a user profile.
 |---|---|---|
 | `schema_version` | Parser compatibility version | `1` |
 | `network_id` | Immutable application-network identity | `preprod` |
-| `profile_revision` | Revision of this network's configuration | `5` |
+| `profile_revision` | Revision of this network's configuration | `6` |
 | `cardano_network` / `cardano_network_magic` | Ledger selection | Cardano preprod / `1` |
 | `relays` | Relay PeerId, DNS name, port, fallback IPs, and registry HTTPS origin | Singapore and Frankfurt Fly.io relays |
 | `receipt_issuer_keys` | Relay PeerIds trusted to sign username receipts | Both configured relays |
@@ -40,6 +40,7 @@ opens the profile manager or activates a user profile.
 | `subject_qualification_policy_digests` | SHA-256 digests of the exact canonical subject qualification policies this network pins; each needs its document embedded in the build, and app setup refuses a missing, extra or overlapping policy | One pinned demo policy (`demo-opinions-policy.json`) |
 | `first_party_plugin_publishers` | `did:key` DIDs whose plugins are first-party; at least one, unique | The built-in plugins' publisher |
 | `plugin_file_origins` | Web sources of built-in plugin screen files, tried in order after the device's own store and peers; a file is fetched from `{origin}/{release tag}/{BLAKE3}`. Unique HTTPS addresses with no trailing `/`, query or fragment; may be empty | GitHub release assets |
+| `personhood_policy_digest` | Optional lowercase SHA-256 digest of the exact canonical JCS real-document issuer policy; a configured pin requires its matching document embedded in the build | Disabled (`null`), with no embedded policy or trusted production issuer |
 | `cloud_https_origin` / `cloud_service_id` | Optional Alexandria Cloud identity | Disabled (`null`) |
 | `verify_page_https_url` | Optional public verify page a share link points at: the link is this address, `#`, then the share file (protocol specification §14.20.5). An HTTPS address with an optional path and no query or fragment; when absent, Share offers the file only | Absent, until the verify page reads share links |
 | `governance_locator` / committee fields | Optional governance/committee service identity | Disabled |
@@ -75,6 +76,14 @@ The parser rejects:
 An invalid profile or resource identity prevents application setup. This is a
 network activation boundary, not a warning-only preference.
 
+For personhood policy, an omitted or `null` digest with no embedded document
+means disabled. A configured pin without its document, an unpinned document,
+a digest/network mismatch, or malformed policy prevents application setup.
+The policy checker also rejects expired policy when evaluating public signals;
+startup validation alone does not establish current trust. Real document input
+remains disabled. See the [Personhood Lab guide](personhood-lab.md#real-document-policy-foundation)
+for the implemented boundary and pilot limits.
+
 ## Immutable local profile binding
 
 `profiles_index.json` format version 2 stores `network_id` on every
@@ -103,6 +112,7 @@ The main app currently reads the profile for:
   built-in plugin screen downloads ([plugins.md](plugins.md#downloads));
 - stake-registry founder verification keys;
 - the embedded bootstrap-registry digest;
+- the optional real-document issuer-policy pin and embedded-policy validation;
 - the optional governance anchor; and
 - DHT provider-record key namespacing.
 
@@ -146,3 +156,7 @@ the resources it names. At minimum:
 
 There is no signed remote profile-update mechanism yet. Changing an embedded
 trust root requires a new application release.
+Personhood issuer-policy updates likewise require reviewed app releases, with
+an explicit policy expiry that rejects stale policy at verification. There is
+no remote policy fetch or immediate revocation delivery to installations that
+have not updated.
