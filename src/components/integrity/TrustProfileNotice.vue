@@ -31,7 +31,7 @@ const notice = computed(() => profileNotice(props.selected))
         }) }}
       </li>
     </ul>
-    <p v-if="notice.floor.required" :class="notice.floor.satisfied ? 'text-success' : 'font-medium text-warning'" data-testid="trust-profile-floor">
+    <p v-if="notice.floor.required" :class="notice.floor.satisfied ? 'text-success' : 'font-medium text-warning-text'" data-testid="trust-profile-floor">
       {{ $t(notice.floor.satisfied ? 'sentinel.trust.notice.floorMet' : 'sentinel.trust.notice.floorUnmet', {
         required: $t(`sentinel.trust.profile.${notice.floor.required}`),
       }) }}

@@ -488,7 +488,7 @@ async function checkAgain() {
         v-if="verifiedDeviceRequired"
         role="status"
         class="rounded-lg border border-border bg-card p-3 text-sm"
-        :class="verifiedDeviceBlocked ? 'font-medium text-warning' : 'text-muted-foreground'"
+        :class="verifiedDeviceBlocked ? 'font-medium text-warning-text' : 'text-muted-foreground'"
         data-testid="hosted-device-gate"
       >
         {{ $t(`learn.assessment.verifiedDeviceNote.${phones}`) }}
@@ -512,10 +512,10 @@ async function checkAgain() {
           <span class="text-foreground">{{ $t('learn.hosted.accept', { org: terms.terms.organisation }) }}</span>
         </label>
       </template>
-      <p v-else-if="terms.next_attempt_at" class="text-sm font-medium text-warning" data-testid="hosted-retake-wait">
+      <p v-else-if="terms.next_attempt_at" class="text-sm font-medium text-warning-text" data-testid="hosted-retake-wait">
         {{ $t('learn.hosted.retakeWait', { when: new Date(terms.next_attempt_at).toLocaleString() }) }}
       </p>
-      <p v-else class="text-sm font-medium text-warning" data-testid="hosted-retake-limit">{{ $t('learn.hosted.retakeLimit') }}</p>
+      <p v-else class="text-sm font-medium text-warning-text" data-testid="hosted-retake-limit">{{ $t('learn.hosted.retakeLimit') }}</p>
 
       <p v-if="error" class="text-sm text-error">{{ error }}</p>
       <div class="flex gap-2">
@@ -537,7 +537,7 @@ async function checkAgain() {
       <p class="rounded-lg border border-border bg-card p-3 text-sm text-foreground">
         {{ $t('learn.hosted.followUpStart', { seconds: Math.round(pendingProbeMs / 1000) }) }}
       </p>
-      <p v-if="error" class="text-sm text-warning">{{ error }}</p>
+      <p v-if="error" class="text-sm text-warning-text">{{ error }}</p>
       <AppButton :loading="sending" data-testid="hosted-probe-go" @click="startProbe">{{ $t('learn.assessment.probeStart') }}</AppButton>
     </div>
 
@@ -545,7 +545,7 @@ async function checkAgain() {
     <div v-else-if="(phase === 'item' || phase === 'reconnecting') && item && progress" class="space-y-4" data-testid="hosted-item">
       <div class="flex items-center justify-between text-xs text-muted-foreground">
         <span>{{ item.probe ? $t('learn.hosted.followUp') : $t('learn.hosted.progress', { n: progress.answered + 1, total: progress.items }) }}</span>
-        <span class="font-mono" :class="remainingMs < 10000 ? 'text-warning' : ''" data-testid="hosted-clock">{{ remainingLabel }}</span>
+        <span class="font-mono" :class="remainingMs < 10000 ? 'text-warning-text' : ''" data-testid="hosted-clock">{{ remainingLabel }}</span>
       </div>
       <p v-if="item.probe" class="rounded-lg border border-border bg-card p-3 text-sm text-muted-foreground">
         {{ $t('learn.hosted.followUpNote', { seconds: Math.round(item.time_limit_ms / 1000) }) }}
@@ -553,7 +553,7 @@ async function checkAgain() {
       <p v-if="resumedAfterDrop" role="status" class="rounded-lg border border-border bg-card p-3 text-sm text-muted-foreground" data-testid="hosted-resumed">
         {{ $t('learn.hosted.resumed') }}
       </p>
-      <p v-if="phase === 'reconnecting'" role="status" class="rounded-lg border border-warning/40 bg-warning/5 p-3 text-sm text-warning" data-testid="hosted-reconnecting">
+      <p v-if="phase === 'reconnecting'" role="status" class="rounded-lg border border-warning/40 bg-warning/5 p-3 text-sm text-warning-text" data-testid="hosted-reconnecting">
         {{ $t('learn.hosted.reconnecting', { minutes: Math.round((terms?.terms.disconnect_grace_secs ?? 600) / 60) }) }}
       </p>
       <template v-if="pluginElement">
@@ -591,7 +591,7 @@ async function checkAgain() {
     <div v-else-if="phase === 'closing'" class="space-y-3 py-6 text-center text-sm text-muted-foreground">
       <p>{{ $t('learn.hosted.closing') }}</p>
       <template v-if="error">
-        <p class="text-warning">{{ error }}</p>
+        <p class="text-warning-text">{{ error }}</p>
         <AppButton variant="outline" @click="retryClose">{{ $t('common.actions.retry') }}</AppButton>
       </template>
     </div>

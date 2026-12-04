@@ -600,8 +600,8 @@ async function deleteCourse() {
       </section>
     <!-- Publish blockers / result -->
     <div v-if="stage === 'review' && publishBlockers.length" class="rounded-lg border border-warning/30 bg-warning/5 px-4 py-3">
-      <p class="text-xs font-semibold uppercase tracking-wide text-warning mb-1">{{ $t('instructor.compose.beforePublish') }}</p>
-      <ul class="text-sm text-warning list-disc ps-4">
+      <p class="text-xs font-semibold uppercase tracking-wide text-warning-text mb-1">{{ $t('instructor.compose.beforePublish') }}</p>
+      <ul class="text-sm text-warning-text list-disc ps-4">
         <li v-for="b in publishBlockers" :key="b">{{ b }}</li>
       </ul>
     </div>

@@ -86,7 +86,7 @@ function score(c: CourseOverview): string {
         @click="router.push('/instructor/inbox')"
       >
         <p class="text-xs text-muted-foreground">{{ $t('instructor.dashboard.statPendingReviews') }}</p>
-        <p class="mt-1 text-2xl font-bold" :class="totals.pendingReviews ? 'text-warning' : 'text-foreground'">
+        <p class="mt-1 text-2xl font-bold" :class="totals.pendingReviews ? 'text-warning-text' : 'text-foreground'">
           {{ totals.pendingReviews }}
         </p>
       </button>
@@ -132,7 +132,7 @@ function score(c: CourseOverview): string {
             <td class="px-4 py-3 text-end">{{ pct(c) }}</td>
             <td class="px-4 py-3 text-end">{{ score(c) }}</td>
             <td class="px-4 py-3 text-end">
-              <span v-if="c.pending_reviews" class="rounded-full bg-warning/15 px-2 py-0.5 text-xs font-semibold text-warning">
+              <span v-if="c.pending_reviews" class="rounded-full bg-warning/15 px-2 py-0.5 text-xs font-semibold text-warning-text">
                 {{ c.pending_reviews }}
               </span>
               <span v-else class="text-muted-foreground">—</span>

@@ -677,7 +677,7 @@ function enterApp() {
         </div>
 
         <div v-if="isMinor" class="card p-4 mb-4 border-warning bg-warning/5">
-          <p class="text-sm text-warning font-medium">
+          <p class="text-sm text-warning-text font-medium">
             {{ $t('onboarding.birthdate.minorNotice') }}
           </p>
         </div>
@@ -762,7 +762,7 @@ function enterApp() {
                   class="w-full ps-8 pe-3 py-2 text-sm rounded-md border border-border bg-background focus:outline-none focus:ring-2 focus:ring-ring"
                 >
               </div>
-              <p class="mt-1 text-xs" :class="username && !usernameValid ? 'text-warning' : 'text-muted-foreground'">
+              <p class="mt-1 text-xs" :class="username && !usernameValid ? 'text-warning-text' : 'text-muted-foreground'">
                 {{ $t('onboarding.password.usernameHint') }}
               </p>
               <p v-if="availability === 'checking'" class="mt-0.5 text-xs text-muted-foreground">
@@ -774,7 +774,7 @@ function enterApp() {
               <p v-else-if="availability === 'taken'" class="mt-0.5 text-xs text-error">
                 {{ $t('onboarding.password.usernameTaken', { handle: username.trim().toLowerCase() }) }}
               </p>
-              <p v-else-if="availability === 'unknown'" class="mt-0.5 text-xs text-warning">
+              <p v-else-if="availability === 'unknown'" class="mt-0.5 text-xs text-warning-text">
                 {{ $t('onboarding.password.usernameUnknown') }}
               </p>
             </div>
@@ -840,7 +840,7 @@ function enterApp() {
         </div>
 
         <div class="card p-4 mb-4 border-warning bg-warning/5">
-          <p class="text-sm text-warning font-medium">
+          <p class="text-sm text-warning-text font-medium">
             {{ $t('onboarding.password.noRecoveryWarning') }}
           </p>
         </div>
@@ -972,7 +972,7 @@ function enterApp() {
         </div>
 
         <div class="card p-4 mb-6 border-warning bg-warning/5">
-          <p class="text-sm text-warning font-medium">
+          <p class="text-sm text-warning-text font-medium">
             {{ $t('onboarding.backup.warning') }}
           </p>
         </div>
@@ -1110,7 +1110,7 @@ function enterApp() {
         </p>
 
         <div v-if="isMinor" class="card p-4 mb-4 border-warning bg-warning/5 text-start">
-          <p class="text-sm text-warning font-medium">
+          <p class="text-sm text-warning-text font-medium">
             {{ $t('onboarding.done.minorNotice') }}
           </p>
         </div>

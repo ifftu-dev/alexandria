@@ -689,7 +689,7 @@ function onSectionClick(id: SettingsSectionId) {
                           <AppButton variant="ghost" size="sm" @click="editingUsername = false">{{ $t('common.actions.cancel') }}</AppButton>
                         </div>
                         <p v-if="usernameMessage" class="mt-1 text-xs text-muted-foreground">{{ usernameMessage }}</p>
-                        <p v-if="editingUsername" class="mt-1 text-xs text-warning">
+                        <p v-if="editingUsername" class="mt-1 text-xs text-warning-text">
                           {{ $t('settings.profile.usernameWarning') }}
                         </p>
                       </div>

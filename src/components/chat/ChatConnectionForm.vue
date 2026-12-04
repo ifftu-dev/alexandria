@@ -221,7 +221,7 @@ async function save() {
         <template v-if="signIn.available">
           <button type="button" class="connect-btn bg-black text-white hover:bg-neutral-800 dark:bg-white dark:text-black dark:hover:bg-neutral-200" @click="startSignIn('chatgpt')">{{ t('chat.signin.chatgpt') }}</button>
           <p class="connect-hint">{{ t('chat.signin.chatgptHint') }}</p>
-          <p v-if="isMinor" class="connect-hint text-warning">{{ t('chat.connection.guardianNote') }}</p>
+          <p v-if="isMinor" class="connect-hint text-warning-text">{{ t('chat.connection.guardianNote') }}</p>
         </template>
         <template v-if="!isMinor">
           <button type="button" class="connect-btn connect-btn--outline" @click="signIn.available ? startSignIn('openrouter') : startCodeSignIn()">{{ t('chat.signin.openrouter') }}</button>
@@ -311,7 +311,7 @@ async function save() {
         @click="chooseWhere(option)"
       >{{ option === 'local' ? t('chat.location.device') : t('chat.location.private_network') }}</button>
     </div>
-    <p v-if="isCloud && isMinor" class="connect-hint text-start text-warning">{{ t('chat.connection.guardianNote') }}</p>
+    <p v-if="isCloud && isMinor" class="connect-hint text-start text-warning-text">{{ t('chat.connection.guardianNote') }}</p>
 
     <label v-if="isCloud" class="block">
       <span class="label">{{ t('chat.connection.apiKey') }}</span>
@@ -361,7 +361,7 @@ async function save() {
         </label>
       </div>
     </details>
-    <p v-if="restrictsAppsForMinors(endpoint)" class="text-xs text-warning">{{ t('common.aiTerms.geminiNotice') }}</p>
+    <p v-if="restrictsAppsForMinors(endpoint)" class="text-xs text-warning-text">{{ t('common.aiTerms.geminiNotice') }}</p>
 
     <p v-if="message" class="text-[13px] text-error" role="alert">{{ message }}</p>
     <AppButton type="submit" class="w-full" :loading="saving">{{ t('chat.connection.save') }}</AppButton>

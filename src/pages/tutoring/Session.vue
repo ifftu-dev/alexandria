@@ -327,7 +327,7 @@ const connectionQualityLabel = computed(() => {
 const connectionQualityColor = computed(() => {
   switch (connectionQuality.value) {
     case 'good': return 'text-success'
-    case 'fair': return 'text-warning'
+    case 'fair': return 'text-warning-text'
     case 'poor': return 'text-destructive'
     default: return 'text-muted-foreground'
   }
@@ -1477,7 +1477,7 @@ function peerInitials(nodeId: string): string {
         <div class="card w-full max-w-md p-6">
           <h2 class="text-lg font-semibold text-foreground">{{ $t('tutoring.captions.title') }}</h2>
           <p class="mt-2 text-sm leading-relaxed text-muted-foreground">{{ isInterviewCall ? $t('tutoring.captions.descriptionInterview') : $t('tutoring.captions.description') }}</p>
-          <p v-if="!speech.locallyAvailable.value" class="mt-4 rounded-lg border border-warning/30 bg-warning/10 p-3 text-xs text-warning">{{ $t('tutoring.captions.unavailable') }}</p>
+          <p v-if="!speech.locallyAvailable.value" class="mt-4 rounded-lg border border-warning/30 bg-warning/10 p-3 text-xs text-warning-text">{{ $t('tutoring.captions.unavailable') }}</p>
           <p v-if="speech.error.value" class="mt-2 text-xs text-destructive">{{ speech.error.value }}</p>
           <div class="mt-6 flex justify-end gap-2">
             <button class="btn btn-outline" @click="showCaptionConsent = false">{{ $t('tutoring.captions.cancel') }}</button>

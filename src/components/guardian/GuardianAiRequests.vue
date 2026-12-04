@@ -80,7 +80,7 @@ onMounted(load)
         <div class="min-w-0 flex-1">
           <p class="font-medium text-foreground">{{ r.connection_name }}</p>
           <p class="text-xs text-muted-foreground">{{ host(r.endpoint) }} · {{ r.model }}</p>
-          <p class="mt-0.5 text-xs" :class="r.status === 'approved' ? 'text-success' : r.status === 'declined' ? 'text-muted-foreground' : 'text-warning'">
+          <p class="mt-0.5 text-xs" :class="r.status === 'approved' ? 'text-success' : r.status === 'declined' ? 'text-muted-foreground' : 'text-warning-text'">
             {{ t(`guardian.aiRequests.status.${r.status}`) }}<template v-if="r.status !== 'pending' && !r.delivered"> · {{ t('guardian.aiRequests.notDelivered') }}</template>
           </p>
         </div>

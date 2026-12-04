@@ -56,7 +56,7 @@ const ChannelList = defineComponent({
               // WebKit drops :active when a press lands on a clipped descendant.
               h('span', { class: 'truncate pointer-events-none' }, ch.name),
               ch.channel_type === 'announcement'
-                ? h('span', { class: 'ms-auto text-xs text-warning', title: t('classrooms.channels.announcementBadge') }, '📢')
+                ? h('span', { class: 'ms-auto text-xs text-warning-text', title: t('classrooms.channels.announcementBadge') }, '📢')
                 : null,
             ],
           ),
@@ -99,7 +99,7 @@ const MemberList = defineComponent({
       const all = props.members
       return h('div', { class: 'px-4 py-5' }, [
         h('div', { class: 'text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2' }, t('classrooms.members.heading')),
-        roleSection(t('classrooms.roles.ownerSection'), all.filter((m) => m.role === 'owner'), 'bg-warning/20 text-warning'),
+        roleSection(t('classrooms.roles.ownerSection'), all.filter((m) => m.role === 'owner'), 'bg-warning/20 text-warning-text'),
         roleSection(t('classrooms.roles.moderatorSection'), all.filter((m) => m.role === 'moderator'), 'bg-primary/20 text-primary'),
         roleSection(
           `${t('classrooms.roles.memberSection')} — ${all.filter((m) => m.role === 'member').length}`,

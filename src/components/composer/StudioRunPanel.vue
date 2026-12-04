@@ -86,7 +86,7 @@ async function checkDraft() {
       <div v-if="run.value.status === 'review'" class="space-y-4 border-t border-border pt-4">
         <label class="block text-sm"><span class="mb-2 block">{{ t('instructor.studio.chooseOutput') }}</span><select v-model="outputStep" class="w-full rounded-lg border border-border bg-background p-2" @change="output = run.value.steps[outputStep]?.output ?? ''"><option v-for="(step, i) in run.value.steps" :key="i" :value="i">{{ t(`instructor.studio.roleNames.${step.role}`) }}</option></select></label>
         <details class="text-sm"><summary class="cursor-pointer">{{ t('instructor.studio.originalLesson') }}</summary><pre class="mt-2 whitespace-pre-wrap break-words rounded-lg bg-background p-3 font-sans">{{ run.value.original_content || t('instructor.studio.emptyLesson') }}</pre></details>
-        <p v-if="draftDirty" role="status" class="text-sm text-warning">{{ t('instructor.studio.saveLessonFirst') }}</p>
+        <p v-if="draftDirty" role="status" class="text-sm text-warning-text">{{ t('instructor.studio.saveLessonFirst') }}</p>
         <AppTextarea v-model="output" :label="t('instructor.studio.reviewDraft')" :rows="12" :maxlength="128000" />
         <p class="text-xs text-muted-foreground">{{ t('instructor.studio.decisionDisclosure') }}</p>
         <AppButton variant="secondary" :loading="checkBusy" :disabled="!output.trim() || draftDirty" @click="checkDraft">{{ t('instructor.studio.decisionRun') }}</AppButton>
