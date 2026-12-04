@@ -647,7 +647,7 @@ onUnmounted(() => {
           <p
             v-if="chosenCredential && !chosenCredential.meets_policy"
             role="status"
-            class="text-xs text-warning"
+            class="text-xs text-warning-text"
             data-testid="credential-refused-note"
           >
             {{ t('organisations.requests.assessment.refusedNote', { reason: refusalReason(chosenCredential.refusal_code, chosenCredential.refusal) }) }}

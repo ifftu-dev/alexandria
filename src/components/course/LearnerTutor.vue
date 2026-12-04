@@ -266,7 +266,7 @@ onMounted(load)
           </select>
         </label>
         <AppInput v-model="connection.value.endpoint" :label="t('learn.player.tutorEndpoint')" required />
-        <p v-if="restrictsAppsForMinors(connection.value.endpoint)" class="text-xs text-warning">{{ t('common.aiTerms.geminiNotice') }}</p>
+        <p v-if="restrictsAppsForMinors(connection.value.endpoint)" class="text-xs text-warning-text">{{ t('common.aiTerms.geminiNotice') }}</p>
         <AppInput v-model="connection.value.model" :label="t('learn.player.tutorModelId')" required :maxlength="200" />
         <AppInput v-if="connection.value.location === 'cloud'" v-model="apiKey" type="password" autocomplete="new-password" :label="t('learn.player.tutorApiKey')" required />
         <p class="text-xs text-muted-foreground">{{ t('learn.player.tutorKeyPrivacy') }}</p>

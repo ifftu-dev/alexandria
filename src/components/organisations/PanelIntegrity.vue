@@ -33,7 +33,7 @@ function sorted(r: PanelIntegrityResult) {
       <p class="text-xs font-semibold text-foreground">{{ $t('interviews.panel.integrity.title') }}</p>
       <span
         class="rounded-full px-2 py-0.5 text-[0.65rem] font-medium"
-        :class="!latest ? 'bg-muted text-muted-foreground' : latest.outcome === 'clear' ? 'bg-success/10 text-success' : 'bg-warning/15 text-warning'"
+        :class="!latest ? 'bg-muted text-muted-foreground' : latest.outcome === 'clear' ? 'bg-success/10 text-success' : 'bg-warning/15 text-warning-text'"
       >
         {{ !latest ? $t('interviews.panel.integrity.noResult') : latest.outcome === 'clear' ? $t('interviews.panel.integrity.clear') : $t('interviews.panel.integrity.flagged') }}
       </span>

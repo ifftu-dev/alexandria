@@ -264,7 +264,7 @@ defineExpose({ focus: () => input.value?.focus() })
                   <small class="truncate">{{ c.value.model }} · {{ t(`chat.location.${locationOf(c.value.location)}`) }}</small>
                   <small
                     v-if="isMinor && c.value.location === 'cloud'"
-                    :class="chat.approvalFor(c.id, c.value.endpoint)?.status === 'approved' ? 'text-success' : 'text-warning'"
+                    :class="chat.approvalFor(c.id, c.value.endpoint)?.status === 'approved' ? 'text-success' : 'text-warning-text'"
                   >{{ t(`chat.guardian.status.${chat.approvalFor(c.id, c.value.endpoint)?.status ?? 'none'}`) }}</small>
                 </span>
               </button>

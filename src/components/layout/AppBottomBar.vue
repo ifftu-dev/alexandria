@@ -53,7 +53,7 @@ const contentSyncMessage = computed(() => {
 
 const networkIconClass = computed(() => {
   if (p2pStatus.value?.is_running) return 'text-success'
-  return 'text-warning'
+  return 'text-warning-text'
 })
 
 </script>

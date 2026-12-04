@@ -155,7 +155,7 @@ async function copyDid() {
 }
 .ph-vis--private {
   background: color-mix(in srgb, var(--app-warning) 18%, transparent);
-  color: var(--app-warning);
+  color: var(--app-warning-text);
 }
 .ph-reg {
   font-size: 0.6rem;

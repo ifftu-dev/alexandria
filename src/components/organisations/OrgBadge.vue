@@ -29,7 +29,7 @@ const { t } = useI18n()
   <div
     v-else
     role="note"
-    class="min-w-0 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning"
+    class="min-w-0 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning-text"
     data-testid="org-badge-unverified"
   >
     <p class="font-medium">

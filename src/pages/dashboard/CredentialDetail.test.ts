@@ -203,7 +203,7 @@ describe('CredentialDetail integrity', () => {
     })).get('[data-integrity-section]')
     const row = section.get('[data-camera-coverage]')
     expect(row.text()).toContain('credentials.detail.cameraCoverage')
-    expect(row.find('.text-warning').exists()).toBe(true)
+    expect(row.find('.text-warning-text').exists()).toBe(true)
   })
 
   it('states where the answers were held, reading a credential that does not say as device', async () => {

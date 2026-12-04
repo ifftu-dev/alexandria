@@ -196,7 +196,7 @@ async function copySignedEndorsement() {
             </li>
           </ul>
         </div>
-        <p class="text-xs text-warning">{{ $t('instructor.inbox.endorsementSignWarning') }}</p>
+        <p class="text-xs text-warning-text">{{ $t('instructor.inbox.endorsementSignWarning') }}</p>
         <AppButton :loading="endorsementSigning" @click="signEndorsementRequest">
           {{ $t('instructor.inbox.endorsementSign') }}
         </AppButton>

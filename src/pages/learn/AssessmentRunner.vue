@@ -393,10 +393,10 @@ async function submit() {
         >
           <input v-model="selectedRoleId" type="radio" name="role" :value="r.role_assessment_id" :data-testid="`role-${r.role_assessment_id}`" />
           <span class="flex-1 text-foreground">{{ r.role_title }} — {{ r.org_name }}</span>
-          <span v-if="r.camera_required" class="rounded bg-warning/15 px-1.5 py-0.5 text-[11px] font-medium text-warning">
+          <span v-if="r.camera_required" class="rounded bg-warning/15 px-1.5 py-0.5 text-[11px] font-medium text-warning-text">
             {{ $t('learn.assessment.roleCameraRequired') }}
           </span>
-          <span v-if="r.verified_device_required" class="rounded bg-warning/15 px-1.5 py-0.5 text-[11px] font-medium text-warning">
+          <span v-if="r.verified_device_required" class="rounded bg-warning/15 px-1.5 py-0.5 text-[11px] font-medium text-warning-text">
             {{ $t(`learn.assessment.verifiedDeviceBadge.${phones}`) }}
           </span>
         </label>
@@ -406,7 +406,7 @@ async function submit() {
         v-if="verifiedDeviceRequired"
         role="status"
         class="rounded-lg border border-border bg-card p-3 text-sm"
-        :class="verifiedDeviceBlocked ? 'font-medium text-warning' : 'text-muted-foreground'"
+        :class="verifiedDeviceBlocked ? 'font-medium text-warning-text' : 'text-muted-foreground'"
         data-testid="verified-device-gate"
       >
         {{ $t(`learn.assessment.verifiedDeviceNote.${phones}`) }}
@@ -449,7 +449,7 @@ async function submit() {
     <div v-else-if="result" class="space-y-4 text-center">
       <div
         class="mx-auto flex h-16 w-16 items-center justify-center rounded-full text-2xl"
-        :class="result.passed ? 'bg-success/15 text-success' : 'bg-warning/15 text-warning'"
+        :class="result.passed ? 'bg-success/15 text-success' : 'bg-warning/15 text-warning-text'"
       >
         {{ result.passed ? '✓' : '—' }}
       </div>
@@ -495,7 +495,7 @@ async function submit() {
             <span class="h-1.5 w-1.5 rounded-full" :class="lastFacePresent ? 'bg-success' : 'bg-muted-foreground/50'" />
             {{ lastFacePresent === null ? $t('learn.assessment.cameraConnecting') : lastFacePresent ? $t('learn.assessment.faceVerified') : $t('learn.assessment.noFaceDetected') }}
           </p>
-          <div v-else class="flex items-center justify-between gap-2 text-xs text-warning" data-testid="camera-lost">
+          <div v-else class="flex items-center justify-between gap-2 text-xs text-warning-text" data-testid="camera-lost">
             <span>{{ cameraLost ? $t('learn.assessment.cameraLost') : $t('learn.assessment.roleCameraNote') }}</span>
             <AppButton variant="outline" size="sm" :loading="cameraStarting" @click="enableCamera">{{ $t('learn.assessment.cameraEnable') }}</AppButton>
           </div>

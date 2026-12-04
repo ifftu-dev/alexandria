@@ -68,13 +68,13 @@ function label(r: Requirement): string {
       </ul>
     </template>
     <p v-if="secondDevice" class="text-muted-foreground" data-testid="second-device">{{ secondDevice }}</p>
-    <p v-if="verifiedDeviceBlocked" class="font-medium text-warning" data-testid="verified-device-blocker">
+    <p v-if="verifiedDeviceBlocked" class="font-medium text-warning-text" data-testid="verified-device-blocker">
       {{ t(`organisations.requests.assessment.policy.verifiedDevice.${phones}`) }}
     </p>
-    <p v-if="reach.blockers.includes('no_camera')" class="font-medium text-warning" data-testid="floor-blocker-camera">
+    <p v-if="reach.blockers.includes('no_camera')" class="font-medium text-warning-text" data-testid="floor-blocker-camera">
       {{ t('organisations.requests.assessment.policy.noCamera', { profile: profileName }) }}
     </p>
-    <p v-if="reach.blockers.includes('no_attestation')" class="font-medium text-warning" data-testid="floor-blocker-attestation">
+    <p v-if="reach.blockers.includes('no_attestation')" class="font-medium text-warning-text" data-testid="floor-blocker-attestation">
       {{ t('organisations.requests.assessment.policy.noAttestation', { profile: profileName }) }}
     </p>
   </div>

@@ -804,7 +804,7 @@ function formatTime(ms: number) {
             <div>
               <h2 class="text-sm font-semibold text-foreground">{{ $t('interviews.session.liveTranscript') }}</h2>
               <p class="text-[0.68rem] text-muted-foreground">{{ $t('interviews.session.attributedLocal') }}</p>
-              <p v-if="unassignedRemoteCount" class="mt-1 text-[0.65rem] text-warning">{{ $t('interviews.session.unassignedRemote', { count: unassignedRemoteCount }) }}</p>
+              <p v-if="unassignedRemoteCount" class="mt-1 text-[0.65rem] text-warning-text">{{ $t('interviews.session.unassignedRemote', { count: unassignedRemoteCount }) }}</p>
             </div>
             <button
               class="rounded-full px-2.5 py-1 text-xs font-medium"
@@ -819,7 +819,7 @@ function formatTime(ms: number) {
           <select v-model="selectedSpeakerId" class="input mt-1 py-1.5 text-xs">
             <option v-for="participant in participants" :key="participant.id" :value="participant.id">{{ participant.display_name }} · {{ participant.role }}</option>
           </select>
-          <p v-if="speech.error.value" class="mt-2 text-xs text-warning">{{ speech.error.value }} {{ $t('interviews.session.manualFallback') }}</p>
+          <p v-if="speech.error.value" class="mt-2 text-xs text-warning-text">{{ speech.error.value }} {{ $t('interviews.session.manualFallback') }}</p>
         </div>
 
         <div class="flex-1 space-y-3 overflow-y-auto p-3">

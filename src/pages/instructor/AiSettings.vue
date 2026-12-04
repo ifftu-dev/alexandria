@@ -80,7 +80,7 @@ async function saveConnection() {
         <label class="block text-sm"><span class="mb-2 block">{{ t('instructor.studio.defaultModel') }}</span><select v-model="currentRole.connection_id" class="w-full rounded-lg border border-border bg-background p-2.5"><option :value="null">{{ t('instructor.studio.unassigned') }}</option><option v-for="item in studio.connections.value" :key="item.id" :value="item.id">{{ item.value.name }} · {{ item.value.location }}</option></select></label>
         <AppTextarea v-model="currentRole.initial_prompt" :label="t('instructor.studio.initialPrompt')" :rows="9" :maxlength="16000" />
         <p class="text-xs text-muted-foreground">{{ t('instructor.studio.rolePromptHelp') }}</p>
-        <div class="flex flex-wrap items-center gap-3"><AppButton type="submit" :loading="saving" :disabled="!dirty">{{ t('common.actions.save') }}</AppButton><span v-if="dirty" class="text-xs text-warning">{{ t('instructor.studio.unsaved') }}</span></div>
+        <div class="flex flex-wrap items-center gap-3"><AppButton type="submit" :loading="saving" :disabled="!dirty">{{ t('common.actions.save') }}</AppButton><span v-if="dirty" class="text-xs text-warning-text">{{ t('instructor.studio.unsaved') }}</span></div>
       </form>
     </div>
     <div v-if="tab === 'connections'" class="space-y-5">
@@ -90,7 +90,7 @@ async function saveConnection() {
         <AppInput v-model="connection.value.name" :label="t('instructor.studio.displayName')" required :maxlength="200" />
         <label class="block text-sm"><span class="mb-2 block">{{ t('instructor.studio.location') }}</span><select v-model="connection.value.location" class="w-full rounded-lg border border-border bg-background p-2.5"><option value="local">{{ t('instructor.studio.local') }}</option><option value="cloud">{{ t('instructor.studio.cloud') }}</option></select></label>
         <AppInput v-model="connection.value.endpoint" :label="t('instructor.studio.endpoint')" required />
-        <p v-if="restrictsAppsForMinors(connection.value.endpoint)" class="text-xs text-warning">{{ t('common.aiTerms.geminiNotice') }}</p>
+        <p v-if="restrictsAppsForMinors(connection.value.endpoint)" class="text-xs text-warning-text">{{ t('common.aiTerms.geminiNotice') }}</p>
         <AppInput v-model="connection.value.model" :label="t('instructor.studio.modelId')" required :maxlength="200" />
         <AppInput v-model="apiKey" type="password" :label="t('instructor.studio.apiKey')" autocomplete="new-password" :placeholder="connection.value.has_key ? t('instructor.studio.keepKey') : ''" />
         <p class="text-xs text-muted-foreground">{{ t('instructor.studio.keyPrivacy') }}</p>

@@ -209,7 +209,7 @@ async function save() {
           {{ p.name }} v{{ p.version }} · +{{ size(p.size_bytes) }}
         </option>
       </select>
-      <p v-if="!enabledPlugins.length && !available.length" class="mt-1 text-xs text-warning">
+      <p v-if="!enabledPlugins.length && !available.length" class="mt-1 text-xs text-warning-text">
         {{ $t('instructor.editors.plugin.noneInstalled') }}
       </p>
     </div>

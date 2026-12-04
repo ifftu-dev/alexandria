@@ -69,7 +69,7 @@ const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: '2-dig
         </p>
         <p v-else class="mt-1 text-foreground">{{ $t('interviews.signals.secondVoice') }}</p>
         <ul v-if="entry.answer && entry.concerns.length" class="mt-1 flex flex-wrap gap-1">
-          <li v-for="concern in entry.concerns" :key="concern" class="rounded-full bg-warning/15 px-2 py-0.5 text-[0.62rem] font-medium text-warning">
+          <li v-for="concern in entry.concerns" :key="concern" class="rounded-full bg-warning/15 px-2 py-0.5 text-[0.62rem] font-medium text-warning-text">
             {{ $t(`interviews.signals.concern.${concern}`) }}
           </li>
         </ul>
