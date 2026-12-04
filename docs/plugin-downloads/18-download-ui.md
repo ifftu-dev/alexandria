@@ -43,3 +43,7 @@ Deviations:
 - Copy keeps the app's US spelling ("enroll") where the mocks wrote "enrol".
 - Progress moves per file, not per byte: sources return whole files.
 - A course download deferred to Wi-Fi is held for the app session. After a restart each activity waits for Wi-Fi on its own.
+
+### 2026-12-04
+
+The owner approved the download screens (all eight states, light/dark, phone/desktop) as built.
