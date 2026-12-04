@@ -165,8 +165,7 @@ its screen from the profile; its row, settings, consent and compiled grader
 stay, and its next use downloads the screen again. The device store then
 deletes files no profile links any more. Release runs at startup and after
 leaving or deleting a course, editing a lesson, posting a review and closing
-a hosted attempt. On Windows the store does not delete files yet; profiles
-still drop their copies.
+a hosted attempt.
 
 When a learner completes a course that uses plugins, the app offers to
 **Leave course** and remove them. Leaving keeps credentials and progress

@@ -46,3 +46,6 @@ Deviations:
 - Windows has no free-space probe; a fetch there learns it is short of space only when a write fails, and then reports the remaining bytes as the amount needed.
 - Peer fetches do not keep a copy in the profile's content store; announcing and serving stored plugin files is ticket 19.
 
+### 2026-12-04
+
+- Windows has a free-space probe (`GetDiskFreeSpaceExW`), so a fetch there reports a shortfall before downloading, as on Unix.

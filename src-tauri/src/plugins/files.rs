@@ -139,7 +139,8 @@ impl DeviceStore {
     /// Returns how many files were deleted. Profiles hold hard links to
     /// stored files, so a file whose link count is one is used by nobody;
     /// a profile holding a copy (where links were refused) does not need it.
-    /// Only Unix exposes link counts, so elsewhere nothing is deleted.
+    /// Unix and Windows expose link counts; elsewhere nothing is deleted.
+    /// A file that cannot be inspected or deleted is left for the next run.
     pub fn collect_garbage(&self, grace: std::time::Duration) -> io::Result<usize> {
         let mut deleted = 0;
         for entry in std::fs::read_dir(&self.root)?.flatten() {
@@ -148,7 +149,7 @@ impl DeviceStore {
                 continue;
             }
             let meta = entry.metadata()?;
-            if !meta.is_file() || !unlinked(&meta) {
+            if !meta.is_file() || !unlinked(&entry.path(), &meta) {
                 continue;
             }
             let age = meta
@@ -162,7 +163,9 @@ impl DeviceStore {
             match std::fs::remove_file(entry.path()) {
                 Ok(()) => deleted += 1,
                 Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-                Err(e) => return Err(e),
+                // Windows refuses to delete a file another process holds
+                // open; the next run tries again.
+                Err(e) => log::debug!("plugin files: kept {name}: {e}"),
             }
         }
         Ok(deleted)
@@ -205,13 +208,32 @@ impl DeviceStore {
 
 /// Whether no profile links this stored file.
 #[cfg(unix)]
-fn unlinked(meta: &std::fs::Metadata) -> bool {
+fn unlinked(_path: &Path, meta: &std::fs::Metadata) -> bool {
     use std::os::unix::fs::MetadataExt;
     meta.nlink() == 1
 }
 
-#[cfg(not(unix))]
-fn unlinked(_meta: &std::fs::Metadata) -> bool {
+/// Whether no profile links this stored file. The standard library's link
+/// count is unstable on Windows, so this asks the file system directly.
+#[cfg(target_os = "windows")]
+fn unlinked(path: &Path, _meta: &std::fs::Metadata) -> bool {
+    use std::os::windows::io::AsRawHandle;
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::Storage::FileSystem::{
+        GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION,
+    };
+    let Ok(file) = std::fs::File::open(path) else {
+        return false;
+    };
+    let mut info = BY_HANDLE_FILE_INFORMATION::default();
+    // SAFETY: `file` is an open handle for the call's duration and `info` is
+    // a writable struct the call fills in; it is read only on success.
+    let read = unsafe { GetFileInformationByHandle(HANDLE(file.as_raw_handle()), &mut info) };
+    read.is_ok() && info.nNumberOfLinks == 1
+}
+
+#[cfg(not(any(unix, target_os = "windows")))]
+fn unlinked(_path: &Path, _meta: &std::fs::Metadata) -> bool {
     false
 }
 
@@ -422,9 +444,23 @@ pub fn available_bytes(path: &Path) -> Option<u64> {
     Some((stat.f_bavail as u64).saturating_mul(stat.f_frsize as u64))
 }
 
+/// Free bytes on the volume holding `path`.
+#[cfg(target_os = "windows")]
+pub fn available_bytes(path: &Path) -> Option<u64> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows::core::PCWSTR;
+    use windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+    let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+    let mut free = 0u64;
+    // SAFETY: `wide` is a NUL-terminated UTF-16 path that outlives the call,
+    // and `free` is a writable u64 it fills in; it is read only on success.
+    unsafe { GetDiskFreeSpaceExW(PCWSTR(wide.as_ptr()), Some(&mut free), None, None) }.ok()?;
+    Some(free)
+}
+
 /// Free bytes on the volume holding `path`: unknown on this platform, so the
 /// fetch checks space only when a write fails.
-#[cfg(not(unix))]
+#[cfg(not(any(unix, target_os = "windows")))]
 pub fn available_bytes(_path: &Path) -> Option<u64> {
     None
 }
@@ -806,7 +842,7 @@ mod tests {
     #[test]
     fn the_space_probe_reads_the_volume() {
         let dir = TempDir::new().unwrap();
-        if cfg!(unix) {
+        if cfg!(any(unix, windows)) {
             assert!(available_bytes(dir.path()).is_some_and(|free| free > 0));
         }
     }

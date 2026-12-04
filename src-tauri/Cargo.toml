@@ -262,6 +262,8 @@ windows = { version = "0.58", features = [
     "Win32_UI_Input_KeyboardAndMouse",
     # Sentinel process watchlist: Authenticode publisher of an executable.
     "Win32_Security_Cryptography",
+    # Plugin file store: link counts and free space.
+    "Win32_Storage_FileSystem",
 ] }
 
 # Linux (X11): _NET_ACTIVE_WINDOW → WM_CLASS. Wayland returns None.

@@ -52,3 +52,4 @@ Deviations:
 
 - Owner decision: restarting a course keeps earlier passing submissions counting toward a completion claim. No change to the claim path.
 - Owner approved the leave and restart screens, asking only that icons sit centred on their labels. The icons in the course page's buttons lost their extra end margin (the button label's gap spaces them) and the leave dialog's plugin rows use a fixed line height. The earlier screenshots were taken without the app's fonts loaded, which exaggerated the offset.
+- Windows now reads hard-link counts from the file system (`GetFileInformationByHandle`), so its store deletes unused files too. A file another process holds open is kept for the next run, on every platform.
