@@ -1,6 +1,6 @@
 # Owner review of the labelled set and margins
 
-Triage: ready-for-human
+Triage: done
 Type: task
 Repos: alexandria-cloud
 Part of: docs/small-models-spec.md
@@ -19,9 +19,12 @@ Needs the owner. Review ticket 12's held-out set, development split and margins 
 
 ## Acceptance criteria
 
-- [ ] Corrections, if any, are committed to the set and listed in Notes.
-- [ ] A dated note approves the set and the margins as they stand, or sends them back to ticket 12 with reasons.
+- [x] Corrections, if any, are committed to the set and listed in Notes.
+- [x] A dated note approves the set and the margins as they stand, or sends them back to ticket 12 with reasons.
 
 ## Notes
 
 - 2026-12-05: ticket written with the spec.
+
+- 2026-12-05 — The owner approved the purpose-written English descriptions, agent-prepared labels, coverage and evaluation margins in Cloud commit `4a270dbe8e3af40d2adf51fcb499ce8b8d8476b7` as submitted. The review covered all 50 held-out and 15 development descriptions. The owner requested no corrections.
+- The three reviewed files (`corpus/heldout.jsonl`, `corpus/dev.jsonl`, and `corpus/margins.md`) are identical at Cloud integration revision `f0c7cc4`. Ticket 14 may use the approved held-out set for the reader comparison once ticket 11 supplies the model setting and cached prefix. A change to the hosted default requires the owner's separate approval of the measured comparison.

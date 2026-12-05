@@ -1,0 +1,36 @@
+{"id": "course_sourdough", "type": "course", "language": "en", "name": "Sourdough bread"}
+{"id": "classroom_stargazing", "type": "classroom", "language": "en", "name": "Stargazing club"}
+{"id": "course_mending", "type": "course", "language": "en", "name": "Mending torn clothes"}
+{"id": "classroom_compost", "type": "classroom", "language": "en", "name": "Kitchen compost group"}
+{"id": "course_tea", "type": "course", "language": "zh", "name": "乌龙茶冲泡"}
+{"id": "classroom_paper", "type": "classroom", "language": "zh", "name": "剪纸兴趣小组"}
+{"id": "course_bamboo", "type": "course", "language": "zh", "name": "竹篮编织"}
+{"id": "classroom_kite", "type": "classroom", "language": "zh", "name": "风筝制作社"}
+{"id": "course_bees", "type": "course", "language": "es", "name": "Iniciación a la apicultura"}
+{"id": "classroom_pottery", "type": "classroom", "language": "es", "name": "Taller de alfarería"}
+{"id": "course_binding", "type": "course", "language": "es", "name": "Encuadernación artesanal"}
+{"id": "classroom_choir", "type": "classroom", "language": "es", "name": "Coro de barrio"}
+{"id": "course_sewing", "type": "course", "language": "fr", "name": "Poser une fermeture éclair"}
+{"id": "classroom_orchard", "type": "classroom", "language": "fr", "name": "Club de taille des pommiers"}
+{"id": "course_cheese", "type": "course", "language": "fr", "name": "Fabriquer du fromage frais"}
+{"id": "classroom_orienteering", "type": "classroom", "language": "fr", "name": "Club de course d’orientation"}
+{"id": "course_rainwater", "type": "course", "language": "hi", "name": "वर्षा जल संचयन"}
+{"id": "classroom_puppets", "type": "classroom", "language": "hi", "name": "कठपुतली नाटक मंडली"}
+{"id": "course_clayoven", "type": "course", "language": "hi", "name": "मिट्टी का चूल्हा बनाना"}
+{"id": "classroom_birds", "type": "classroom", "language": "hi", "name": "पक्षी निरीक्षण समूह"}
+{"id": "course_embroidery", "type": "course", "language": "ur", "name": "کپڑے پر کڑھائی"}
+{"id": "classroom_poetry", "type": "classroom", "language": "ur", "name": "غزل خوانی کی محفل"}
+{"id": "course_pickles", "type": "course", "language": "ur", "name": "آم کا اچار بنانا"}
+{"id": "classroom_calligraphy", "type": "classroom", "language": "ur", "name": "خطاطی کی جماعت"}
+{"id": "course_drip", "type": "course", "language": "te", "name": "బిందు సేద్యం"}
+{"id": "classroom_puppetshade", "type": "classroom", "language": "te", "name": "తోలుబొమ్మలాట బృందం"}
+{"id": "course_jaggery", "type": "course", "language": "te", "name": "బెల్లం తయారీ"}
+{"id": "classroom_folk", "type": "classroom", "language": "te", "name": "జానపద గేయాల బృందం"}
+{"id": "course_vermi", "type": "course", "language": "mr", "name": "गांडूळ खत तयार करणे"}
+{"id": "classroom_flute", "type": "classroom", "language": "mr", "name": "बासरी वादन गट"}
+{"id": "course_wells", "type": "course", "language": "mr", "name": "विहिरीतील पाणी मोजणे"}
+{"id": "classroom_forts", "type": "classroom", "language": "mr", "name": "किल्लेभ्रमण मंडळ"}
+{"id": "course_dye", "type": "course", "language": "bn", "name": "কাপড়ে প্রাকৃতিক রং"}
+{"id": "classroom_boats", "type": "classroom", "language": "bn", "name": "নৌকা বাইচ দল"}
+{"id": "course_seeds", "type": "course", "language": "bn", "name": "বীজ সংরক্ষণ"}
+{"id": "classroom_drama", "type": "classroom", "language": "bn", "name": "পথনাটকের দল"}

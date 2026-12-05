@@ -374,6 +374,45 @@
     "decisionStudio": "Studio review",
     "decisionSearch": "Search ranking",
     "decisionTutor": "Tutor support",
-    "decisionClearKey": "Remove saved key"
+    "decisionClearKey": "Remove saved key",
+    "drafts": {
+      "draftSummary": "सारांश का मसौदा बनाएँ",
+      "setupTitle": "मुख्य शब्दों के साथ सारांश का मसौदा बनाएँ",
+      "setupHelp": "आपका सेट किया हुआ मॉडल इस पाठ का छोटा सारांश और मुख्य शब्द तैयार करता है। जब तक आप इसे रखते नहीं, पाठ में कुछ नहीं जुड़ता।",
+      "connection": "मॉडल",
+      "noConnections": "मसौदे माँगने के लिए AI सेटिंग्स में मॉडल कनेक्शन जोड़ें।",
+      "sendsTo": "पाठ का शीर्षक और पाठ {name} ({location}, {host}) को भेजता है।",
+      "ask": "मसौदा माँगें",
+      "retry": "फिर से कोशिश करें",
+      "panelTitle": "सारांश का मसौदा",
+      "machineMade": "मशीन से बना · समीक्षा करें",
+      "reviewed": "समीक्षा हो गई",
+      "editedReviewed": "संपादित और समीक्षित",
+      "summary": "सारांश",
+      "keyTerms": "मुख्य शब्द",
+      "term": "शब्द",
+      "definition": "परिभाषा",
+      "addTerm": "शब्द जोड़ें",
+      "removeTerm": "{term} हटाएँ",
+      "keep": "रखें",
+      "edit": "संपादित करें",
+      "keepEdited": "बदलाव रखें",
+      "discard": "हटा दें",
+      "keepHelp": "रखने पर सारांश और मुख्य शब्द पाठ के अंत में जुड़ जाते हैं।",
+      "kept": "पाठ के अंत में जोड़ दिया गया।",
+      "blocker": "इन पाठों के मशीन से बने मसौदे रखें, संपादित करें या हटा दें: {lessons}",
+      "states": {
+        "prepared": "अभी भेजा नहीं गया",
+        "failed": "ध्यान देना ज़रूरी है",
+        "review": "आपकी समीक्षा की प्रतीक्षा में",
+        "applied": "पाठ में रखा गया",
+        "undone": "बदलाव वापस लिया गया"
+      },
+      "location": {
+        "local": "इसी डिवाइस पर",
+        "private_network": "आपके नेटवर्क पर",
+        "cloud": "होस्ट किया गया"
+      }
+    }
   }
 }

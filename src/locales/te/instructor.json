@@ -374,6 +374,45 @@
     "decisionStudio": "Studio review",
     "decisionSearch": "Search ranking",
     "decisionTutor": "Tutor support",
-    "decisionClearKey": "Remove saved key"
+    "decisionClearKey": "Remove saved key",
+    "drafts": {
+      "draftSummary": "సారాంశం ముసాయిదా రాయండి",
+      "setupTitle": "ముఖ్య పదాలతో సారాంశం ముసాయిదా రాయండి",
+      "setupHelp": "మీరు అమర్చిన మోడల్ ఈ పాఠానికి చిన్న సారాంశం మరియు ముఖ్య పదాలను రాస్తుంది. మీరు ఉంచే వరకు పాఠంలో ఏదీ చేరదు.",
+      "connection": "మోడల్",
+      "noConnections": "ముసాయిదాలు అడగడానికి AI సెట్టింగ్‌లలో మోడల్ కనెక్షన్ జోడించండి.",
+      "sendsTo": "పాఠం శీర్షిక మరియు పాఠ్యాన్ని {name} ({location}, {host})కు పంపుతుంది.",
+      "ask": "ముసాయిదా అడగండి",
+      "retry": "మళ్లీ ప్రయత్నించండి",
+      "panelTitle": "సారాంశం ముసాయిదా",
+      "machineMade": "యంత్రం రాసింది · సమీక్షించండి",
+      "reviewed": "సమీక్షించబడింది",
+      "editedReviewed": "సవరించి సమీక్షించబడింది",
+      "summary": "సారాంశం",
+      "keyTerms": "ముఖ్య పదాలు",
+      "term": "పదం",
+      "definition": "నిర్వచనం",
+      "addTerm": "పదం జోడించండి",
+      "removeTerm": "{term} తొలగించండి",
+      "keep": "ఉంచండి",
+      "edit": "సవరించండి",
+      "keepEdited": "మార్పులు ఉంచండి",
+      "discard": "విస్మరించండి",
+      "keepHelp": "ఉంచితే సారాంశం మరియు ముఖ్య పదాలు పాఠం చివర జోడించబడతాయి.",
+      "kept": "పాఠం చివర జోడించబడింది.",
+      "blocker": "ఈ పాఠాలలో యంత్రం రాసిన ముసాయిదాలను ఉంచండి, సవరించండి లేదా విస్మరించండి: {lessons}",
+      "states": {
+        "prepared": "ఇంకా పంపలేదు",
+        "failed": "శ్రద్ధ అవసరం",
+        "review": "మీ సమీక్ష కోసం వేచి ఉంది",
+        "applied": "పాఠంలో ఉంచబడింది",
+        "undone": "మార్పు రద్దు చేయబడింది"
+      },
+      "location": {
+        "local": "ఈ పరికరంలో",
+        "private_network": "మీ నెట్‌వర్క్‌లో",
+        "cloud": "హోస్ట్ చేయబడింది"
+      }
+    }
   }
 }

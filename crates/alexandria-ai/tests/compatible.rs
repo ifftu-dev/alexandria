@@ -32,6 +32,7 @@ fn request() -> ChatRequest {
         messages: vec![Message::system("Be brief."), Message::user("Hello")],
         max_output_tokens: 256,
         temperature: None,
+        output_schema: None,
     }
 }
 
@@ -385,4 +386,49 @@ async fn an_unreachable_endpoint_was_never_accepted() {
         .unwrap_err();
     assert_eq!(error, Error::Unreachable);
     assert!(!error.may_have_been_accepted());
+}
+
+fn schema() -> alexandria_ai::OutputSchema {
+    alexandria_ai::OutputSchema {
+        name: "summary".into(),
+        schema: serde_json::json!({
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["summary"],
+            "properties": {"summary": {"type": "string"}}
+        }),
+    }
+}
+
+#[tokio::test]
+async fn an_output_schema_is_sent_as_a_strict_json_schema_response_format() {
+    let reply =
+        r#"{"choices":[{"message":{"content":"{\"summary\":\"s\"}"},"finish_reason":"stop"}]}"#;
+    let (base, seen) = serve(Reply::json("200 OK", "", reply)).await;
+    let mut req = request();
+    req.output_schema = Some(schema());
+    adapter(&base, None).await.complete(&req).await.unwrap();
+    let raw = seen.await.unwrap();
+    let body: serde_json::Value =
+        serde_json::from_str(&raw[raw.find("\r\n\r\n").unwrap() + 4..]).unwrap();
+    assert_eq!(
+        body["response_format"],
+        serde_json::json!({
+            "type": "json_schema",
+            "json_schema": {"name": "summary", "schema": schema().schema, "strict": true}
+        })
+    );
+}
+
+#[tokio::test]
+async fn without_an_output_schema_no_response_format_is_sent() {
+    let reply = r#"{"choices":[{"message":{"content":"Hi"},"finish_reason":"stop"}]}"#;
+    let (base, seen) = serve(Reply::json("200 OK", "", reply)).await;
+    adapter(&base, None)
+        .await
+        .complete(&request())
+        .await
+        .unwrap();
+    let raw = seen.await.unwrap();
+    assert!(!raw.contains("response_format"), "{raw}");
 }

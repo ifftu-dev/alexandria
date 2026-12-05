@@ -121,6 +121,7 @@ mod tests {
             messages: vec![Message::user("hello")],
             max_output_tokens: 16,
             temperature: None,
+            output_schema: None,
         }
     }
 

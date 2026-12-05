@@ -31,6 +31,7 @@ fn request() -> ChatRequest {
         ],
         max_output_tokens: 256,
         temperature: Some(0.3),
+        output_schema: None,
     }
 }
 
@@ -227,4 +228,35 @@ async fn debug_output_redacts_the_key() {
     );
     assert!(!printed.contains("sk-ant-x"));
     assert!(printed.contains("has_key: true"));
+}
+
+#[tokio::test]
+async fn an_output_schema_is_sent_as_the_output_format() {
+    let schema = serde_json::json!({
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["summary"],
+        "properties": {"summary": {"type": "string"}}
+    });
+    let reply =
+        r#"{"content":[{"type":"text","text":"{\"summary\":\"s\"}"}],"stop_reason":"end_turn"}"#;
+    let (base, seen) = serve(Reply::json("200 OK", "", reply)).await;
+    let mut req = request();
+    req.output_schema = Some(alexandria_ai::OutputSchema {
+        name: "summary".into(),
+        schema: schema.clone(),
+    });
+    adapter(&base, None).await.complete(&req).await.unwrap();
+    let body = body_of(&seen.await.unwrap());
+    assert_eq!(
+        body["output_config"],
+        serde_json::json!({"format": {"type": "json_schema", "schema": schema}})
+    );
+    let (base, seen) = serve(Reply::json("200 OK", "", reply)).await;
+    adapter(&base, None)
+        .await
+        .complete(&request())
+        .await
+        .unwrap();
+    assert!(body_of(&seen.await.unwrap()).get("output_config").is_none());
 }

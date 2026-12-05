@@ -25,7 +25,9 @@ pub mod terms;
 
 pub use connection::{connect, Connection, Resolved};
 pub use endpoint::{Endpoint, Location};
-pub use model::{ChatRequest, Completion, FinishReason, Message, Role, StreamEvent, Usage};
+pub use model::{
+    ChatRequest, Completion, FinishReason, Message, OutputSchema, Role, StreamEvent, Usage,
+};
 
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;

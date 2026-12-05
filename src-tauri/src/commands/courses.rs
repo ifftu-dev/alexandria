@@ -480,6 +480,18 @@ pub(crate) async fn prepare_course_document_core(
             if !publish && course.status != "draft" {
                 return Err("only an owned draft can be prepared locally".into());
             }
+            if publish {
+                // Machine-made text reaches learners only once its author
+                // has kept, edited or discarded it.
+                let unreviewed = alexandria_studio::drafts::unreviewed(db.conn(), &read_course_id)
+                    .map_err(|error| error.to_string())?;
+                if !unreviewed.is_empty() {
+                    return Err(format!(
+                        "unreviewed_drafts: keep, edit or discard the machine-made drafts in {} before publishing",
+                        unreviewed.join(", ")
+                    ));
+                }
+            }
             let draft_policy_json: Option<String> = db
                 .conn()
                 .query_row(
@@ -1519,6 +1531,53 @@ mod tests {
                 )
                 .unwrap();
             assert_eq!(status, "draft");
+        }
+
+        #[tokio::test]
+        async fn publishing_refuses_a_course_with_an_unreviewed_machine_made_draft() {
+            use alexandria_studio::model::{DraftKind, DraftMeta, StudioRun};
+            let author = Author::new().await;
+            let package = author.import().await;
+            author.course_with(Some(&package.hash));
+            let draft = |status: &str| StudioRun {
+                id: "draft-1".into(),
+                course_id: "course-induction".into(),
+                element_id: "element-package".into(),
+                workflow_name: String::new(),
+                workflow_revision: 0,
+                target_fingerprint: String::new(),
+                original_content: None,
+                context: "{}".into(),
+                status: status.into(),
+                steps: Vec::new(),
+                error: None,
+                created_at: "2026-12-06T00:00:00Z".into(),
+                applied_fingerprint: None,
+                draft: Some(DraftMeta {
+                    kind: DraftKind::Summary,
+                    reviewed: status == "applied",
+                    edited: false,
+                }),
+            };
+            {
+                let db = author.db.lock().unwrap();
+                alexandria_studio::store::put(db.conn(), "run", "draft-1", 0, &draft("review"))
+                    .unwrap();
+            }
+
+            let error = author.prepare(true).await.err().expect("refused");
+            assert!(error.starts_with("unreviewed_drafts"), "{error}");
+            assert!(error.contains("Warehouse induction"), "{error}");
+            // Preparing it locally for the author's own enrolment is not publishing.
+            assert!(author.prepare(false).await.is_ok());
+
+            {
+                let db = author.db.lock().unwrap();
+                alexandria_studio::store::put(db.conn(), "run", "draft-1", 1, &draft("applied"))
+                    .unwrap();
+            }
+            author.prepare(true).await.expect("publishes once reviewed");
+            author.node.shutdown().await.unwrap();
         }
 
         #[tokio::test]

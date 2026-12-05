@@ -420,7 +420,46 @@
     "decisionShadowRetention": "Up to 100 comparisons stay in this encrypted profile. Comparisons older than seven days are removed on the next settings, export or learning-check access. Turning checks off or disabling retention deletes saved comparisons. Exports contain source text and must be handled separately.",
     "decisionExportShadow": "Export learning comparisons",
     "decisionClearShadow": "Delete learning comparisons",
-    "decisionShadowCleared": "Saved learning comparisons deleted."
+    "decisionShadowCleared": "Saved learning comparisons deleted.",
+    "drafts": {
+      "draftSummary": "Draft a summary",
+      "setupTitle": "Draft a summary with key terms",
+      "setupHelp": "A model you set up drafts a short summary and key terms for this lesson. Nothing reaches the lesson until you keep it.",
+      "connection": "Model",
+      "noConnections": "Add a model connection in AI settings to ask for drafts.",
+      "sendsTo": "Sends the lesson title and text to {name} ({location}, {host}).",
+      "ask": "Ask for a draft",
+      "retry": "Try again",
+      "panelTitle": "Summary draft",
+      "machineMade": "Machine-made · review",
+      "reviewed": "Reviewed",
+      "editedReviewed": "Edited and reviewed",
+      "summary": "Summary",
+      "keyTerms": "Key terms",
+      "term": "Term",
+      "definition": "Definition",
+      "addTerm": "Add term",
+      "removeTerm": "Remove {term}",
+      "keep": "Keep",
+      "edit": "Edit",
+      "keepEdited": "Keep edits",
+      "discard": "Discard",
+      "keepHelp": "Keep adds the summary and key terms to the end of the lesson.",
+      "kept": "Added to the end of the lesson.",
+      "blocker": "Keep, edit or discard the machine-made drafts in: {lessons}",
+      "states": {
+        "prepared": "Not sent yet",
+        "failed": "Needs attention",
+        "review": "Waiting for your review",
+        "applied": "Kept in the lesson",
+        "undone": "Change undone"
+      },
+      "location": {
+        "local": "on this device",
+        "private_network": "on your network",
+        "cloud": "hosted"
+      }
+    }
   },
   "package": {
     "choose": "Choose a package file…",

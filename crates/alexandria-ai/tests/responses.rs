@@ -25,6 +25,7 @@ fn request() -> ChatRequest {
         messages: vec![Message::system("Be brief."), Message::user("Hello")],
         max_output_tokens: 256,
         temperature: Some(0.3),
+        output_schema: None,
     }
 }
 
@@ -195,4 +196,26 @@ async fn a_long_answer_survives_the_completed_event_that_repeats_it() {
         .unwrap();
     assert_eq!(completion.text.len(), answer.len());
     assert_eq!(completion.finish, FinishReason::Stop);
+}
+
+/// The plan route accepts a fixed set of fields, so a schema is never sent
+/// to it; the caller validates the reply locally instead.
+#[tokio::test]
+async fn an_output_schema_is_never_sent_on_the_plan_route() {
+    let (base, seen) = serve(Reply::sse(&[STREAM.as_bytes()])).await;
+    let mut req = request();
+    req.output_schema = Some(alexandria_ai::OutputSchema {
+        name: "summary".into(),
+        schema: serde_json::json!({"type": "object"}),
+    });
+    adapter(&base, Some("eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ1In0.c2ln"))
+        .await
+        .complete(&req)
+        .await
+        .unwrap();
+    let raw = seen.await.unwrap();
+    assert!(
+        !raw.contains("json_schema") && !raw.contains("\"format\""),
+        "{raw}"
+    );
 }

@@ -3624,7 +3624,15 @@ export interface StudioStep { id: string; role: string; connection_id: string | 
 export interface StudioWorkflow { id: string; name: string; initial_prompt: string; steps: StudioStep[] }
 export interface StudioDocument<T> { id: string; revision: number; value: T }
 export interface StudioRunStep { role: string; connection: StudioConnection; effective_prompt: string; output: string | null }
-export interface StudioRun { id: string; course_id: string; element_id: string; workflow_name: string; workflow_revision: number; target_fingerprint: string; original_content: string | null; context: string; status: string; steps: StudioRunStep[]; error: string | null; created_at: string; applied_fingerprint: string | null }
+export interface StudioRun { id: string; course_id: string; element_id: string; workflow_name: string; workflow_revision: number; target_fingerprint: string; original_content: string | null; context: string; status: string; steps: StudioRunStep[]; error: string | null; created_at: string; applied_fingerprint: string | null; draft?: DraftMeta | null }
+/** Mirrors `DraftKind` in `crates/alexandria-studio/src/model.rs`. */
+export type DraftKind = 'summary'
+/** Mirrors `DraftMeta`: a run that is an author's draft; unreviewed text is machine-made. */
+export interface DraftMeta { kind: DraftKind; reviewed: boolean; edited: boolean }
+/** Mirrors `Summary` in `crates/alexandria-studio/src/drafts.rs`. */
+export interface DraftSummary { summary: string; key_terms: { term: string; definition: string }[] }
+/** Mirrors `DraftLabels`: the headings a kept draft is written under. */
+export interface DraftLabels { summary_heading: string; key_terms_heading: string }
 export interface TutorMessage { role: 'learner' | 'tutor'; text: string; created_at: string }
 export interface TutorThread { id: string; course_id: string; element_id: string; connection_id: string; messages: TutorMessage[] }
 export interface TutorReply { thread: TutorThread; provider_location: 'local' | 'cloud' }

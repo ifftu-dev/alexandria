@@ -43,6 +43,7 @@ pub mod sentinel;
 pub mod settings;
 pub mod speech;
 pub mod studio;
+pub mod studio_drafts;
 pub mod tutoring;
 pub(crate) mod vocabulary;
 
@@ -1919,6 +1920,11 @@ pub fn run() {
             commands::studio::studio_stop_run,
             commands::studio::studio_apply_run,
             commands::studio::studio_undo_run,
+            commands::studio::studio_prepare_draft,
+            commands::studio::studio_send_draft,
+            commands::studio::studio_keep_draft,
+            commands::studio::studio_discard_draft,
+            commands::studio::studio_list_drafts,
             commands::instructor::instructor_overview,
             commands::instructor::instructor_course_learners,
             commands::instructor::instructor_inbox,

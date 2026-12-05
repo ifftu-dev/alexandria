@@ -374,6 +374,45 @@
     "decisionStudio": "Studio review",
     "decisionSearch": "Search ranking",
     "decisionTutor": "Tutor support",
-    "decisionClearKey": "Remove saved key"
+    "decisionClearKey": "Remove saved key",
+    "drafts": {
+      "draftSummary": "خلاصے کا مسودہ بنائیں",
+      "setupTitle": "اہم اصطلاحات کے ساتھ خلاصے کا مسودہ بنائیں",
+      "setupHelp": "آپ کا ترتیب دیا ہوا ماڈل اس سبق کا مختصر خلاصہ اور اہم اصطلاحات تیار کرتا ہے۔ جب تک آپ اسے رکھیں نہیں، سبق میں کچھ شامل نہیں ہوتا۔",
+      "connection": "ماڈل",
+      "noConnections": "مسودے مانگنے کے لیے AI ترتیبات میں ماڈل کنکشن شامل کریں۔",
+      "sendsTo": "سبق کا عنوان اور متن {name} ({location}، {host}) کو بھیجتا ہے۔",
+      "ask": "مسودہ مانگیں",
+      "retry": "دوبارہ کوشش کریں",
+      "panelTitle": "خلاصے کا مسودہ",
+      "machineMade": "مشین سے بنا · جائزہ لیں",
+      "reviewed": "جائزہ ہو گیا",
+      "editedReviewed": "ترمیم شدہ اور جائزہ شدہ",
+      "summary": "خلاصہ",
+      "keyTerms": "اہم اصطلاحات",
+      "term": "اصطلاح",
+      "definition": "تعریف",
+      "addTerm": "اصطلاح شامل کریں",
+      "removeTerm": "{term} ہٹائیں",
+      "keep": "رکھیں",
+      "edit": "ترمیم کریں",
+      "keepEdited": "ترامیم رکھیں",
+      "discard": "مسترد کریں",
+      "keepHelp": "رکھنے پر خلاصہ اور اہم اصطلاحات سبق کے آخر میں شامل ہو جاتی ہیں۔",
+      "kept": "سبق کے آخر میں شامل کر دیا گیا۔",
+      "blocker": "ان اسباق کے مشین سے بنے مسودے رکھیں، ترمیم کریں یا مسترد کریں: {lessons}",
+      "states": {
+        "prepared": "ابھی بھیجا نہیں گیا",
+        "failed": "توجہ درکار ہے",
+        "review": "آپ کے جائزے کا منتظر",
+        "applied": "سبق میں رکھا گیا",
+        "undone": "تبدیلی واپس لی گئی"
+      },
+      "location": {
+        "local": "اسی ڈیوائس پر",
+        "private_network": "آپ کے نیٹ ورک پر",
+        "cloud": "ہوسٹ شدہ"
+      }
+    }
   }
 }

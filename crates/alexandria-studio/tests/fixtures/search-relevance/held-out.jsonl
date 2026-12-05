@@ -1,0 +1,54 @@
+{"id": "held-out-bn-cross-language-1", "language": "bn", "kind": "cross-language", "query": "কৃত্রিম নিউরনের স্তর দিয়ে শেখার মডেল", "relevant_ids": ["skill_neural_nets"]}
+{"id": "held-out-bn-cross-language-2", "language": "bn", "kind": "cross-language", "query": "রাষ্ট্রের আইন প্রণয়ন নির্বাহী ও বিচার বিভাগের ক্ষমতা আলাদা রাখা", "relevant_ids": ["skill_separation_of_powers"]}
+{"id": "held-out-bn-synonym-1", "language": "bn", "kind": "synonym", "query": "পরের মৌসুমে বোনার জন্য দানা কীভাবে তুলে রাখব", "relevant_ids": ["course_seeds"]}
+{"id": "held-out-bn-synonym-2", "language": "bn", "kind": "synonym", "query": "রাস্তায় সবার সামনে একসঙ্গে অভিনয় করতে চাই", "relevant_ids": ["classroom_drama"]}
+{"id": "held-out-bn-typo-1", "language": "bn", "kind": "typo", "query": "বীজ সংরকষণ", "relevant_ids": ["course_seeds"]}
+{"id": "held-out-bn-typo-2", "language": "bn", "kind": "typo", "query": "পথনটকের দল", "relevant_ids": ["classroom_drama"]}
+{"id": "held-out-en-cross-language-1", "language": "en", "kind": "cross-language", "query": "weaving a basket out of bamboo strips", "relevant_ids": ["course_bamboo"]}
+{"id": "held-out-en-cross-language-2", "language": "en", "kind": "cross-language", "query": "sew a book together by hand", "relevant_ids": ["course_binding"]}
+{"id": "held-out-en-synonym-1", "language": "en", "kind": "synonym", "query": "how to patch a rip in my trousers", "relevant_ids": ["course_mending"]}
+{"id": "held-out-en-synonym-2", "language": "en", "kind": "synonym", "query": "meet people turning food scraps into garden soil", "relevant_ids": ["classroom_compost"]}
+{"id": "held-out-en-typo-1", "language": "en", "kind": "typo", "query": "mendign torn clothes", "relevant_ids": ["course_mending"]}
+{"id": "held-out-en-typo-2", "language": "en", "kind": "typo", "query": "kitchen compsot group", "relevant_ids": ["classroom_compost"]}
+{"id": "held-out-es-cross-language-1", "language": "es", "kind": "cross-language", "query": "orquestación de contenedores", "relevant_ids": ["skill_k8s"]}
+{"id": "held-out-es-cross-language-2", "language": "es", "kind": "cross-language", "query": "el derecho de los periodistas a informar sin censura", "relevant_ids": ["skill_press_freedom"]}
+{"id": "held-out-es-synonym-1", "language": "es", "kind": "synonym", "query": "cómo coser las hojas de un libro a mano", "relevant_ids": ["course_binding"]}
+{"id": "held-out-es-synonym-2", "language": "es", "kind": "synonym", "query": "busco gente para cantar a varias voces", "relevant_ids": ["classroom_choir"]}
+{"id": "held-out-es-typo-1", "language": "es", "kind": "typo", "query": "encuadernacón artesanal", "relevant_ids": ["course_binding"]}
+{"id": "held-out-es-typo-2", "language": "es", "kind": "typo", "query": "coro de barrrio", "relevant_ids": ["classroom_choir"]}
+{"id": "held-out-fr-cross-language-1", "language": "fr", "kind": "cross-language", "query": "multiplier deux tableaux de nombres en algèbre linéaire", "relevant_ids": ["skill_matrices"]}
+{"id": "held-out-fr-cross-language-2", "language": "fr", "kind": "cross-language", "query": "comment protéger les juges des pressions du pouvoir", "relevant_ids": ["skill_judicial_independence"]}
+{"id": "held-out-fr-synonym-1", "language": "fr", "kind": "synonym", "query": "comment faire cailler le lait à la maison", "relevant_ids": ["course_cheese"]}
+{"id": "held-out-fr-synonym-2", "language": "fr", "kind": "synonym", "query": "trouver des balises en forêt avec une carte et une boussole en équipe", "relevant_ids": ["classroom_orienteering"]}
+{"id": "held-out-fr-typo-1", "language": "fr", "kind": "typo", "query": "fabriquer du fomage frais", "relevant_ids": ["course_cheese"]}
+{"id": "held-out-fr-typo-2", "language": "fr", "kind": "typo", "query": "course d’orienation", "relevant_ids": ["classroom_orienteering"]}
+{"id": "held-out-hi-cross-language-1", "language": "hi", "kind": "cross-language", "query": "पहले आने वाला पहले निकले ऐसी डेटा संरचना", "relevant_ids": ["skill_stacks_queues"]}
+{"id": "held-out-hi-cross-language-2", "language": "hi", "kind": "cross-language", "query": "देश के संविधान को पढ़ना और समझना", "relevant_ids": ["skill_constitutional_literacy"]}
+{"id": "held-out-hi-synonym-1", "language": "hi", "kind": "synonym", "query": "गाँव की रसोई के लिए मिट्टी से भट्ठी कैसे बनाएँ", "relevant_ids": ["course_clayoven"]}
+{"id": "held-out-hi-synonym-2", "language": "hi", "kind": "synonym", "query": "सुबह साथ चलकर चिड़ियों को पहचानना सीखें", "relevant_ids": ["classroom_birds"]}
+{"id": "held-out-hi-typo-1", "language": "hi", "kind": "typo", "query": "मिट्टी का चूल्हा बनना", "relevant_ids": ["course_clayoven"]}
+{"id": "held-out-hi-typo-2", "language": "hi", "kind": "typo", "query": "पक्षी निरिक्षण समूह", "relevant_ids": ["classroom_birds"]}
+{"id": "held-out-mr-cross-language-1", "language": "mr", "kind": "cross-language", "query": "द्विमान शोध वृक्षात नवीन घटक घालणे", "relevant_ids": ["skill_trees"]}
+{"id": "held-out-mr-cross-language-2", "language": "mr", "kind": "cross-language", "query": "कामांचा प्राधान्यक्रम कसा ठरवावा", "relevant_ids": ["skill_prioritization"]}
+{"id": "held-out-mr-synonym-1", "language": "mr", "kind": "synonym", "query": "विहिरीत पाण्याची पातळी किती खोल आहे हे कसे ठरवावे", "relevant_ids": ["course_wells"]}
+{"id": "held-out-mr-synonym-2", "language": "mr", "kind": "synonym", "query": "गडकोट पाहायला सोबत येणारे लोक शोधत आहे", "relevant_ids": ["classroom_forts"]}
+{"id": "held-out-mr-typo-1", "language": "mr", "kind": "typo", "query": "विहिरीतील पाणी मोजने", "relevant_ids": ["course_wells"]}
+{"id": "held-out-mr-typo-2", "language": "mr", "kind": "typo", "query": "किल्लेभ्रमण मंडळळ", "relevant_ids": ["classroom_forts"]}
+{"id": "held-out-te-cross-language-1", "language": "te", "kind": "cross-language", "query": "ఒక సంఘటన జరిగే అవకాశాన్ని లెక్కించడం", "relevant_ids": ["skill_probability"]}
+{"id": "held-out-te-cross-language-2", "language": "te", "kind": "cross-language", "query": "మేనేజర్ ఉద్యోగితో విడిగా క్రమం తప్పకుండా మాట్లాడటం", "relevant_ids": ["skill_one_on_ones"]}
+{"id": "held-out-te-synonym-1", "language": "te", "kind": "synonym", "query": "చెరకు రసాన్ని మరిగించి తీపి ముద్దలు ఎలా చేయాలి", "relevant_ids": ["course_jaggery"]}
+{"id": "held-out-te-synonym-2", "language": "te", "kind": "synonym", "query": "పల్లె పాటలు కలిసి పాడేవాళ్లు కావాలి", "relevant_ids": ["classroom_folk"]}
+{"id": "held-out-te-typo-1", "language": "te", "kind": "typo", "query": "బెలం తయారీ", "relevant_ids": ["course_jaggery"]}
+{"id": "held-out-te-typo-2", "language": "te", "kind": "typo", "query": "జానపద గేయాల బృదం", "relevant_ids": ["classroom_folk"]}
+{"id": "held-out-ur-cross-language-1", "language": "ur", "kind": "cross-language", "query": "کسی نقطے پر تفاعل کی تبدیلی کی فوری شرح", "relevant_ids": ["skill_derivatives"]}
+{"id": "held-out-ur-cross-language-2", "language": "ur", "kind": "cross-language", "query": "سرکاری بجٹ میں آمدنی اور اخراجات کو سمجھنا", "relevant_ids": ["skill_public_finance_literacy"]}
+{"id": "held-out-ur-synonym-1", "language": "ur", "kind": "synonym", "query": "کچے آم کو مصالحے اور تیل میں کیسے محفوظ کریں", "relevant_ids": ["course_pickles"]}
+{"id": "held-out-ur-synonym-2", "language": "ur", "kind": "synonym", "query": "قلم سے خوب صورت حروف لکھنے والوں کے ساتھ مشق", "relevant_ids": ["classroom_calligraphy"]}
+{"id": "held-out-ur-typo-1", "language": "ur", "kind": "typo", "query": "آم کا اچر بنانا", "relevant_ids": ["course_pickles"]}
+{"id": "held-out-ur-typo-2", "language": "ur", "kind": "typo", "query": "خطاتی کی جماعت", "relevant_ids": ["classroom_calligraphy"]}
+{"id": "held-out-zh-cross-language-1", "language": "zh", "kind": "cross-language", "query": "把一组数按大小排列有哪些算法", "relevant_ids": ["skill_sorting"]}
+{"id": "held-out-zh-cross-language-2", "language": "zh", "kind": "cross-language", "query": "比较选票如何转换成席位", "relevant_ids": ["skill_voting_systems"]}
+{"id": "held-out-zh-synonym-1", "language": "zh", "kind": "synonym", "query": "怎样把竹条编成装东西的筐", "relevant_ids": ["course_bamboo"]}
+{"id": "held-out-zh-synonym-2", "language": "zh", "kind": "synonym", "query": "一起用竹条和纸做能飞上天的玩具", "relevant_ids": ["classroom_kite"]}
+{"id": "held-out-zh-typo-1", "language": "zh", "kind": "typo", "query": "竹蓝编织", "relevant_ids": ["course_bamboo"]}
+{"id": "held-out-zh-typo-2", "language": "zh", "kind": "typo", "query": "风争制作社", "relevant_ids": ["classroom_kite"]}

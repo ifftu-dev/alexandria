@@ -374,6 +374,45 @@
     "decisionStudio": "Studio review",
     "decisionSearch": "Search ranking",
     "decisionTutor": "Tutor support",
-    "decisionClearKey": "Remove saved key"
+    "decisionClearKey": "Remove saved key",
+    "drafts": {
+      "draftSummary": "起草摘要",
+      "setupTitle": "起草摘要和关键术语",
+      "setupHelp": "由你设置的模型为本课起草简短摘要和关键术语。在你保留之前，任何内容都不会进入课程。",
+      "connection": "模型",
+      "noConnections": "请先在 AI 设置中添加模型连接，才能请求草稿。",
+      "sendsTo": "将课程标题和正文发送到 {name}（{location}，{host}）。",
+      "ask": "请求草稿",
+      "retry": "重试",
+      "panelTitle": "摘要草稿",
+      "machineMade": "机器生成 · 待审阅",
+      "reviewed": "已审阅",
+      "editedReviewed": "已编辑并审阅",
+      "summary": "摘要",
+      "keyTerms": "关键术语",
+      "term": "术语",
+      "definition": "定义",
+      "addTerm": "添加术语",
+      "removeTerm": "移除 {term}",
+      "keep": "保留",
+      "edit": "编辑",
+      "keepEdited": "保留修改",
+      "discard": "放弃",
+      "keepHelp": "保留后，摘要和关键术语会添加到课程末尾。",
+      "kept": "已添加到课程末尾。",
+      "blocker": "请保留、编辑或放弃以下课程中的机器生成草稿：{lessons}",
+      "states": {
+        "prepared": "尚未发送",
+        "failed": "需要处理",
+        "review": "等待你审阅",
+        "applied": "已保留在课程中",
+        "undone": "已撤销更改"
+      },
+      "location": {
+        "local": "在此设备上",
+        "private_network": "在你的网络中",
+        "cloud": "托管"
+      }
+    }
   }
 }

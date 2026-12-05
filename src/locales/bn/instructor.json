@@ -374,6 +374,45 @@
     "decisionStudio": "Studio review",
     "decisionSearch": "Search ranking",
     "decisionTutor": "Tutor support",
-    "decisionClearKey": "Remove saved key"
+    "decisionClearKey": "Remove saved key",
+    "drafts": {
+      "draftSummary": "সারাংশের খসড়া তৈরি করুন",
+      "setupTitle": "মূল শব্দসহ সারাংশের খসড়া তৈরি করুন",
+      "setupHelp": "আপনার সেট করা মডেল এই পাঠের একটি ছোট সারাংশ ও মূল শব্দ তৈরি করে। আপনি না রাখা পর্যন্ত পাঠে কিছুই যুক্ত হয় না।",
+      "connection": "মডেল",
+      "noConnections": "খসড়া চাইতে AI সেটিংসে একটি মডেল সংযোগ যোগ করুন।",
+      "sendsTo": "পাঠের শিরোনাম ও লেখা {name} ({location}, {host})-এ পাঠায়।",
+      "ask": "খসড়া চান",
+      "retry": "আবার চেষ্টা করুন",
+      "panelTitle": "সারাংশের খসড়া",
+      "machineMade": "যন্ত্রে তৈরি · পর্যালোচনা করুন",
+      "reviewed": "পর্যালোচিত",
+      "editedReviewed": "সম্পাদিত ও পর্যালোচিত",
+      "summary": "সারাংশ",
+      "keyTerms": "মূল শব্দ",
+      "term": "শব্দ",
+      "definition": "সংজ্ঞা",
+      "addTerm": "শব্দ যোগ করুন",
+      "removeTerm": "{term} সরান",
+      "keep": "রাখুন",
+      "edit": "সম্পাদনা করুন",
+      "keepEdited": "পরিবর্তন রাখুন",
+      "discard": "বাতিল করুন",
+      "keepHelp": "রাখলে সারাংশ ও মূল শব্দ পাঠের শেষে যুক্ত হয়।",
+      "kept": "পাঠের শেষে যুক্ত করা হয়েছে।",
+      "blocker": "এই পাঠগুলির যন্ত্রে তৈরি খসড়া রাখুন, সম্পাদনা করুন বা বাতিল করুন: {lessons}",
+      "states": {
+        "prepared": "এখনও পাঠানো হয়নি",
+        "failed": "মনোযোগ প্রয়োজন",
+        "review": "আপনার পর্যালোচনার অপেক্ষায়",
+        "applied": "পাঠে রাখা হয়েছে",
+        "undone": "পরিবর্তন বাতিল হয়েছে"
+      },
+      "location": {
+        "local": "এই ডিভাইসে",
+        "private_network": "আপনার নেটওয়ার্কে",
+        "cloud": "হোস্ট করা"
+      }
+    }
   }
 }

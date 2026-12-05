@@ -96,8 +96,7 @@ async fn complete<G>(
     allowed: G,
     connection: &StudioConnection,
     stored: Option<String>,
-    system: &str,
-    context: &str,
+    request: &alexandria_ai::ChatRequest,
 ) -> Result<String, String>
 where
     G: Fn() -> Result<(), String> + Clone + Send + 'static,
@@ -118,10 +117,7 @@ where
     let adapter = resolved
         .connect(key.as_deref(), Limits::default())
         .map_err(ai)?;
-    let completion = adapter
-        .complete(&provider::request(connection, system, context))
-        .await
-        .map_err(ai)?;
+    let completion = adapter.complete(request).await.map_err(ai)?;
     bounded(&completion.text, 128_000, "Model output").map_err(studio)?;
     Ok(completion.text)
 }
@@ -190,8 +186,7 @@ pub async fn studio_ask_tutor(
         profile_guard(app, epoch),
         &context.connection,
         context.secret.clone(),
-        &system,
-        &request,
+        &provider::request(&context.connection, &system, &request),
     )
     .await?;
     if state.studio.epoch.load(Ordering::SeqCst) != epoch {
@@ -482,8 +477,7 @@ async fn execute_run(
             profile_guard(app.clone(), epoch),
             &step.connection,
             key,
-            &step.effective_prompt,
-            &context,
+            &provider::request(&step.connection, &step.effective_prompt, &context),
         )
         .await;
         match output {
@@ -586,6 +580,88 @@ pub async fn studio_undo_run(
     with_db(&state, |db| store::undo_run(db, &run_id, revision))
 }
 
+// ─── Author drafts (`crate::studio_drafts`) ──────────────────────────────
+
+#[tauri::command]
+pub async fn studio_prepare_draft(
+    state: State<'_, AppState>,
+    course_id: String,
+    element_id: String,
+    kind: DraftKind,
+    connection_id: String,
+) -> Result<StudioDocument<StudioRun>, String> {
+    with_db(&state, |db| {
+        crate::studio_drafts::prepare(db, &course_id, &element_id, kind, &connection_id)
+    })
+}
+
+/// Sends a prepared (or failed) draft request and records the reply: kept
+/// for review when it is valid, discarded when not. A failed request is
+/// recorded on the draft; refusals before sending are errors.
+#[tauri::command]
+pub async fn studio_send_draft(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    run_id: String,
+    revision: i64,
+) -> Result<StudioDocument<StudioRun>, String> {
+    let epoch = state.studio.epoch.load(Ordering::SeqCst);
+    let sending = with_db(&state, |db| {
+        crate::studio_drafts::begin_send(db, &run_id, revision)
+    })?;
+    let reply = complete(
+        &state,
+        &state.profile_lease(),
+        profile_guard(app, epoch),
+        &sending.connection,
+        sending.key,
+        &sending.request,
+    )
+    .await;
+    with_db(&state, |db| {
+        if state.studio.epoch.load(Ordering::SeqCst) != epoch {
+            return Err(StudioError::Locked);
+        }
+        match &reply {
+            Ok(text) => crate::studio_drafts::record_reply(db, &run_id, revision, text),
+            Err(error) => alexandria_studio::drafts::record_failure(db, &run_id, revision, error),
+        }
+    })
+}
+
+#[tauri::command]
+pub async fn studio_keep_draft(
+    state: State<'_, AppState>,
+    run_id: String,
+    revision: i64,
+    text: String,
+    labels: alexandria_studio::drafts::DraftLabels,
+) -> Result<StudioDocument<StudioRun>, String> {
+    bounded(&text, 64_000, "Draft").map_err(|e| e.to_string())?;
+    with_db(&state, |db| {
+        alexandria_studio::drafts::keep(db, &run_id, revision, &text, &labels)
+    })
+}
+
+#[tauri::command]
+pub async fn studio_discard_draft(
+    state: State<'_, AppState>,
+    run_id: String,
+    revision: i64,
+) -> Result<(), String> {
+    with_db(&state, |db| {
+        alexandria_studio::drafts::discard(db, &run_id, revision)
+    })
+}
+
+#[tauri::command]
+pub async fn studio_list_drafts(
+    state: State<'_, AppState>,
+    course_id: String,
+) -> Result<Vec<StudioDocument<StudioRun>>, String> {
+    with_db(&state, |db| alexandria_studio::drafts::list(db, &course_id))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -608,6 +684,7 @@ mod tests {
             error: None,
             created_at: "2026-09-15T12:00:00Z".into(),
             applied_fingerprint: None,
+            draft: None,
         };
         let mut doc = store::put(&db, "run", &value.id, 0, &value).unwrap();
         let runtime = StudioRuntime::default();

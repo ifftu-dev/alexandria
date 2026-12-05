@@ -6,7 +6,9 @@
 //! rejects sampling and output-length fields (OpenAI, "Sign in with ChatGPT",
 //! Preview limitations). This adapter therefore always streams, always sends
 //! `store: false`, and never sends `temperature` or `max_output_tokens`; the
-//! visible answer stays bounded by [`Limits::max_output_bytes`].
+//! visible answer stays bounded by [`Limits::max_output_bytes`]. For the same
+//! reason an [`crate::OutputSchema`] is never sent on this route; callers
+//! validate the answer locally.
 //!
 //! Translation from the canonical shape: system messages are joined into
 //! `instructions` (explicit system items are rejected on this route), and the
@@ -390,6 +392,7 @@ mod tests {
             ],
             max_output_tokens: 1024,
             temperature: Some(0.2),
+            output_schema: None,
         })
         .unwrap();
         assert_eq!(body["instructions"], "Rules.\n\nSources.");
@@ -422,6 +425,7 @@ mod tests {
             messages,
             max_output_tokens: 1,
             temperature: None,
+            output_schema: None,
         };
         assert!(body(&request(vec![Message::user("a"), Message::assistant("b")])).is_err());
         assert!(body(&request(vec![Message::system("only")])).is_err());

@@ -374,6 +374,45 @@
     "decisionStudio": "Studio review",
     "decisionSearch": "Search ranking",
     "decisionTutor": "Tutor support",
-    "decisionClearKey": "Remove saved key"
+    "decisionClearKey": "Remove saved key",
+    "drafts": {
+      "draftSummary": "सारांशाचा मसुदा तयार करा",
+      "setupTitle": "मुख्य संज्ञांसह सारांशाचा मसुदा तयार करा",
+      "setupHelp": "तुम्ही सेट केलेले मॉडेल या धड्याचा छोटा सारांश आणि मुख्य संज्ञा तयार करते. तुम्ही ठेवेपर्यंत धड्यात काहीही जोडले जात नाही.",
+      "connection": "मॉडेल",
+      "noConnections": "मसुदे मागण्यासाठी AI सेटिंग्जमध्ये मॉडेल कनेक्शन जोडा.",
+      "sendsTo": "धड्याचे शीर्षक आणि मजकूर {name} ({location}, {host}) कडे पाठवते.",
+      "ask": "मसुदा मागा",
+      "retry": "पुन्हा प्रयत्न करा",
+      "panelTitle": "सारांशाचा मसुदा",
+      "machineMade": "मशीनने तयार केलेले · पुनरावलोकन करा",
+      "reviewed": "पुनरावलोकन झाले",
+      "editedReviewed": "संपादित आणि पुनरावलोकित",
+      "summary": "सारांश",
+      "keyTerms": "मुख्य संज्ञा",
+      "term": "संज्ञा",
+      "definition": "व्याख्या",
+      "addTerm": "संज्ञा जोडा",
+      "removeTerm": "{term} काढा",
+      "keep": "ठेवा",
+      "edit": "संपादित करा",
+      "keepEdited": "बदल ठेवा",
+      "discard": "टाकून द्या",
+      "keepHelp": "ठेवल्यावर सारांश आणि मुख्य संज्ञा धड्याच्या शेवटी जोडल्या जातात.",
+      "kept": "धड्याच्या शेवटी जोडले.",
+      "blocker": "या धड्यांतील मशीनने तयार केलेले मसुदे ठेवा, संपादित करा किंवा टाकून द्या: {lessons}",
+      "states": {
+        "prepared": "अजून पाठवले नाही",
+        "failed": "लक्ष देणे आवश्यक",
+        "review": "तुमच्या पुनरावलोकनाची प्रतीक्षा",
+        "applied": "धड्यात ठेवले",
+        "undone": "बदल मागे घेतला"
+      },
+      "location": {
+        "local": "याच डिव्हाइसवर",
+        "private_network": "तुमच्या नेटवर्कवर",
+        "cloud": "होस्ट केलेले"
+      }
+    }
   }
 }

@@ -302,6 +302,7 @@ pub fn build_request(
         messages,
         max_output_tokens: manifest.max_output_tokens,
         temperature: None,
+        output_schema: None,
     })
 }
 

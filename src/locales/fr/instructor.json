@@ -374,6 +374,45 @@
     "decisionStudio": "Studio review",
     "decisionSearch": "Search ranking",
     "decisionTutor": "Tutor support",
-    "decisionClearKey": "Remove saved key"
+    "decisionClearKey": "Remove saved key",
+    "drafts": {
+      "draftSummary": "Rédiger un résumé",
+      "setupTitle": "Rédiger un résumé avec les termes clés",
+      "setupHelp": "Un modèle que vous avez configuré rédige un court résumé et les termes clés de cette leçon. Rien n'entre dans la leçon tant que vous ne l'avez pas conservé.",
+      "connection": "Modèle",
+      "noConnections": "Ajoutez une connexion de modèle dans les réglages IA pour demander des brouillons.",
+      "sendsTo": "Envoie le titre et le texte de la leçon à {name} ({location}, {host}).",
+      "ask": "Demander un brouillon",
+      "retry": "Réessayer",
+      "panelTitle": "Brouillon de résumé",
+      "machineMade": "Généré par machine · à relire",
+      "reviewed": "Relu",
+      "editedReviewed": "Modifié et relu",
+      "summary": "Résumé",
+      "keyTerms": "Termes clés",
+      "term": "Terme",
+      "definition": "Définition",
+      "addTerm": "Ajouter un terme",
+      "removeTerm": "Retirer {term}",
+      "keep": "Conserver",
+      "edit": "Modifier",
+      "keepEdited": "Conserver les modifications",
+      "discard": "Écarter",
+      "keepHelp": "Conserver ajoute le résumé et les termes clés à la fin de la leçon.",
+      "kept": "Ajouté à la fin de la leçon.",
+      "blocker": "Conservez, modifiez ou écartez les brouillons générés par machine dans : {lessons}",
+      "states": {
+        "prepared": "Pas encore envoyé",
+        "failed": "À vérifier",
+        "review": "En attente de votre relecture",
+        "applied": "Conservé dans la leçon",
+        "undone": "Modification annulée"
+      },
+      "location": {
+        "local": "sur cet appareil",
+        "private_network": "sur votre réseau",
+        "cloud": "hébergé"
+      }
+    }
   }
 }

@@ -13,6 +13,8 @@ import { AppButton, AppInput, AppTabs, AppTextarea, ConfirmDialog, EmptyState, S
 import OutlinePanel from '@/components/composer/OutlinePanel.vue'
 import ElementEditorHost from '@/components/composer/ElementEditorHost.vue'
 import StudioRunPanel from '@/components/composer/StudioRunPanel.vue'
+import StudioDraftPanel from '@/components/composer/drafts/StudioDraftPanel.vue'
+import StudioDraftSetup from '@/components/composer/drafts/StudioDraftSetup.vue'
 import { useStudio } from '@/composables/useStudio'
 import { useSettleIn } from '@/composables/useMotion'
 import type { CourseStudio, LessonFeedback, StudioDocument, StudioRun, TutorPolicy } from '@/types'
@@ -54,6 +56,32 @@ const showRunSetup = ref(false)
 const activeRun = ref<string | null>(null)
 const preparingRun = ref(false)
 const lessonFeedback = ref<LessonFeedback[]>([])
+// The author's drafts for this course (runs with `draft` set). The panel
+// shows the selected lesson's open draft; unreviewed ones hold publishing.
+const drafts = ref<StudioDocument<StudioRun>[]>([])
+const showDraftSetup = ref(false)
+const draftClosed = ref<string | null>(null)
+// A kept or undone draft stays open only right after the author acted on it.
+const recentDraft = ref<string | null>(null)
+const openDraft = computed(() => drafts.value.find(item => item.value.element_id === selectedElement.value?.id
+  && item.id !== draftClosed.value
+  && (['prepared', 'failed', 'review'].includes(item.value.status) || item.id === recentDraft.value)) ?? null)
+const unreviewedDrafts = computed(() => drafts.value.filter(item => item.value.status === 'review'))
+const draftSupported = computed(() => selectedElement.value?.element_type === 'text')
+async function reloadDrafts() {
+  if (!course.value) return
+  drafts.value = await invoke<StudioDocument<StudioRun>[]>('studio_list_drafts', { courseId: course.value.id }).catch(() => drafts.value)
+}
+function openDraftSetup() {
+  if (editorDirty.value) { error.value = t('instructor.studio.saveLessonFirst'); return }
+  showRunSetup.value = false
+  showDraftSetup.value = true
+}
+function draftChanged(id: string, next: StudioDocument<StudioRun> | null) {
+  drafts.value = next ? [next, ...drafts.value.filter(item => item.id !== next.id)] : drafts.value.filter(item => item.id !== id)
+  if (next) { draftClosed.value = null; recentDraft.value = next.id }
+}
+function drafted(next: StudioDocument<StudioRun>) { showDraftSetup.value = false; draftChanged(next.id, next) }
 const stages = computed(() => [
   { id: 'brief', label: t('instructor.studio.brief'), done: Boolean(courseStudio.value?.value.outcome.trim()), status: courseStudio.value?.value.outcome.trim() ? t('instructor.studio.saved') : t('instructor.studio.notStarted') },
   { id: 'sources', label: t('instructor.studio.sources'), done: Boolean(courseStudio.value?.value.sources.some(source => source.selected)), status: t('instructor.studio.sourceCount', { count: courseStudio.value?.value.sources.filter(source => source.selected).length ?? 0 }) },
@@ -80,7 +108,7 @@ onBeforeRouteLeave(async () => await confirmEditorLeave() && (!studioDirty.value
 function addSource() { courseStudio.value?.value.sources.push({ id: crypto.randomUUID(), title: '', text: '', selected: true }) }
 async function openRunSetup() {
   if (editorDirty.value) { error.value = t('instructor.studio.saveLessonFirst'); return }
-  try { await studio.refresh(); showRunSetup.value = true; selectedWorkflow.value ||= studio.workflows.value[0]?.id ?? '' } catch (e) { error.value = String(e) }
+  try { await studio.refresh(); showDraftSetup.value = false; showRunSetup.value = true; selectedWorkflow.value ||= studio.workflows.value[0]?.id ?? '' } catch (e) { error.value = String(e) }
 }
 async function prepareRun() {
   if (!course.value || !selectedElement.value || !await saveStudio()) return
@@ -259,7 +287,7 @@ async function load(courseId: string) {
     if (!course.value) throw new Error(t('instructor.compose.notFoundTitle'))
     courseStudio.value = await invoke<StudioDocument<CourseStudio>>('studio_get_course', { courseId })
     studioBaseline.value = JSON.stringify(courseStudio.value)
-    await Promise.all([reloadOutline(), loadPolicy(courseId)])
+    await Promise.all([reloadOutline(), loadPolicy(courseId), reloadDrafts()])
     lessonFeedback.value = await invoke<LessonFeedback[]>('studio_list_lesson_feedback', { courseId, elementId: null }).catch(() => [])
   } catch (e) {
     error.value = String(e)
@@ -291,9 +319,12 @@ async function reloadOutline() {
   }
 }
 
+watch(() => selectedElement.value?.id, () => { showDraftSetup.value = false })
 watch(() => route.params.id, (id) => {
   selectedElement.value = null
   activeRun.value = null
+  drafts.value = []
+  showDraftSetup.value = false
   editorDirty.value = false
   if (typeof id === 'string') void load(id)
 }, { immediate: true })
@@ -381,6 +412,10 @@ const publishBlockers = computed<string[]>(() => {
     blockers.push(t('instructor.compose.blockerUnattachedPackages', { count: unattached.length }, unattached.length))
   }
   if (policyDirty.value) blockers.push(t('instructor.compose.blockerPolicyUnsaved'))
+  if (unreviewedDrafts.value.length) {
+    const titles = new Set(unreviewedDrafts.value.map(item => Object.values(elements.value).flat().find(e => e.id === item.value.element_id)?.title ?? ''))
+    blockers.push(t('instructor.studio.drafts.blocker', { lessons: [...titles].filter(Boolean).join(', ') }))
+  }
   return blockers
 })
 
@@ -621,7 +656,9 @@ async function deleteCourse() {
 
     <!-- Two-pane: outline | editor -->
     <div v-if="stage === 'curriculum'" class="space-y-5">
-      <div class="flex flex-wrap items-center justify-between gap-3"><h2 class="font-semibold">{{ t('instructor.studio.curriculum') }}</h2><AppButton type="button" variant="secondary" :disabled="!workflowSupported" @click="openRunSetup">{{ t('instructor.studio.runWorkflow') }}</AppButton></div>
+      <div class="flex flex-wrap items-center justify-between gap-3"><h2 class="font-semibold">{{ t('instructor.studio.curriculum') }}</h2><div class="flex flex-wrap gap-2"><AppButton type="button" variant="secondary" :disabled="!draftSupported" data-draft-open @click="openDraftSetup">{{ t('instructor.studio.drafts.draftSummary') }}</AppButton><AppButton type="button" variant="secondary" :disabled="!workflowSupported" @click="openRunSetup">{{ t('instructor.studio.runWorkflow') }}</AppButton></div></div>
+      <StudioDraftSetup v-if="showDraftSetup && course && selectedElement && draftSupported" :course-id="course.id" :element-id="selectedElement.id" kind="summary" @drafted="drafted" @close="showDraftSetup = false" />
+      <StudioDraftPanel v-if="openDraft" :draft="openDraft" :draft-dirty="editorDirty" @changed="next => draftChanged(openDraft!.id, next)" @applied="reloadAfterRun" @close="draftClosed = openDraft!.id" />
       <form v-if="showRunSetup" class="rounded-xl border border-border p-5 space-y-4" @submit.prevent="prepareRun">
         <label class="block text-sm"><span class="mb-2 block">{{ t('instructor.studio.workflowName') }}</span><select v-model="selectedWorkflow" required class="w-full rounded-lg border border-border bg-background p-2"><option v-for="item in studio.workflows.value" :key="item.id" :value="item.id">{{ item.value.name }}</option></select></label>
         <AppTextarea v-model="initialPrompt" :label="t('instructor.studio.runPrompt')" :rows="3" :maxlength="16000" />

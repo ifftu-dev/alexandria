@@ -103,5 +103,6 @@ pub fn request(connection: &StudioConnection, system: &str, context: &str) -> Ch
         messages: vec![Message::system(system), Message::user(context)],
         max_output_tokens: 4096,
         temperature: None,
+        output_schema: None,
     }
 }

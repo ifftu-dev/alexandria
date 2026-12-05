@@ -163,6 +163,25 @@ pub struct StudioRunStep {
     pub output: Option<String>,
 }
 
+/// The kinds of draft an author can ask for (see [`crate::drafts`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DraftKind {
+    /// A short summary of a text lesson with its key terms.
+    Summary,
+}
+
+/// What marks a run as a draft: its kind, and whether a person has approved
+/// the machine-made text. Unreviewed text shows as "Machine-made · review".
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DraftMeta {
+    pub kind: DraftKind,
+    pub reviewed: bool,
+    /// The author changed the text before keeping it.
+    #[serde(default)]
+    pub edited: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StudioRun {
     pub id: String,
@@ -178,6 +197,9 @@ pub struct StudioRun {
     pub error: Option<String>,
     pub created_at: String,
     pub applied_fingerprint: Option<String>,
+    /// Set when this run is an author's draft ([`crate::drafts`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub draft: Option<DraftMeta>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

@@ -566,13 +566,13 @@ pub fn save_workflow(
     put(conn, "workflow", &doc.id, doc.revision, &doc.value)
 }
 
-struct AuthoringTarget {
-    title: String,
-    content: Option<String>,
-    kind: String,
+pub(crate) struct AuthoringTarget {
+    pub(crate) title: String,
+    pub(crate) content: Option<String>,
+    pub(crate) kind: String,
 }
 
-fn authoring_target(
+pub(crate) fn authoring_target(
     conn: &Connection,
     course_id: &str,
     element_id: &str,
@@ -609,7 +609,7 @@ fn authoring_target(
     })
 }
 
-fn fingerprint(target: &AuthoringTarget) -> Result<String> {
+pub(crate) fn fingerprint(target: &AuthoringTarget) -> Result<String> {
     Ok(blake3::hash(
         serde_json::to_string(&(&target.title, &target.content, &target.kind))?.as_bytes(),
     )
@@ -725,6 +725,7 @@ pub fn prepare_run(
         error: None,
         created_at: chrono::Utc::now().to_rfc3339(),
         applied_fingerprint: None,
+        draft: None,
     })
 }
 
@@ -747,6 +748,12 @@ pub fn apply_run(
     }
     let tx = conn.unchecked_transaction()?;
     let mut doc = run(&tx, id)?;
+    if doc.value.draft.is_some() {
+        // A draft is kept, edited or discarded from its own review.
+        return Err(Error::Invalid(
+            "Keep, edit or discard this draft from its review".into(),
+        ));
+    }
     if doc.revision != expected || doc.value.status != "review" {
         return Err(Error::Conflict);
     }
@@ -850,6 +857,6 @@ pub fn propose_draft(
     if fingerprint(&target)? != expected {
         return Err(Error::Conflict);
     }
-    let run=StudioRun{id:id.clone(),course_id:course_id.into(),element_id:element_id.into(),workflow_name:format!("Proposal from {client_name}"),workflow_revision:0,target_fingerprint:expected.into(),original_content:target.content,context:target.title,status:"review".into(),steps:vec![StudioRunStep{role:"draft".into(),connection:StudioConnection{id:"external-assistant".into(),name:client_name.into(),endpoint:String::new(),model:"External assistant".into(),location:"external".into(),capability:"text".into(),enabled:false,has_key:false,context_tokens:None,protocol:Default::default(),auth:Default::default()},effective_prompt:"Provided by the external assistant; its prompt history is not available to Alexandria.".into(),output:Some(text.into())}],error:None,created_at:chrono::Utc::now().to_rfc3339(),applied_fingerprint:None};
+    let run=StudioRun{id:id.clone(),course_id:course_id.into(),element_id:element_id.into(),workflow_name:format!("Proposal from {client_name}"),workflow_revision:0,target_fingerprint:expected.into(),original_content:target.content,context:target.title,status:"review".into(),steps:vec![StudioRunStep{role:"draft".into(),connection:StudioConnection{id:"external-assistant".into(),name:client_name.into(),endpoint:String::new(),model:"External assistant".into(),location:"external".into(),capability:"text".into(),enabled:false,has_key:false,context_tokens:None,protocol:Default::default(),auth:Default::default()},effective_prompt:"Provided by the external assistant; its prompt history is not available to Alexandria.".into(),output:Some(text.into())}],error:None,created_at:chrono::Utc::now().to_rfc3339(),applied_fingerprint:None,draft:None};
     put(conn, "run", &id, 0, &run)
 }

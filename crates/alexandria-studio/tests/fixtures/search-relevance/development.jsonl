@@ -1,0 +1,54 @@
+{"id": "development-bn-cross-language-1", "language": "bn", "kind": "cross-language", "query": "উপাত্তে সরলরেখা বসিয়ে ধারাবাহিক মানের পূর্বাভাস", "relevant_ids": ["skill_regression"]}
+{"id": "development-bn-cross-language-2", "language": "bn", "kind": "cross-language", "query": "স্থানীয় সমস্যা নিয়ে পাড়ার মানুষকে একত্র করা", "relevant_ids": ["skill_community_organizing"]}
+{"id": "development-bn-synonym-1", "language": "bn", "kind": "synonym", "query": "গাছের পাতা দিয়ে জামা কীভাবে রাঙাব", "relevant_ids": ["course_dye"]}
+{"id": "development-bn-synonym-2", "language": "bn", "kind": "synonym", "query": "একসঙ্গে দাঁড় টেনে নৌকার দৌড়ে নামতে চাই", "relevant_ids": ["classroom_boats"]}
+{"id": "development-bn-typo-1", "language": "bn", "kind": "typo", "query": "কাপড়ে প্রাকৃতক রং", "relevant_ids": ["course_dye"]}
+{"id": "development-bn-typo-2", "language": "bn", "kind": "typo", "query": "নৌকা বাইছ দল", "relevant_ids": ["classroom_boats"]}
+{"id": "development-en-cross-language-1", "language": "en", "kind": "cross-language", "query": "how do I brew oolong", "relevant_ids": ["course_tea"]}
+{"id": "development-en-cross-language-2", "language": "en", "kind": "cross-language", "query": "learn to shape clay pots with a group", "relevant_ids": ["classroom_pottery"]}
+{"id": "development-en-synonym-1", "language": "en", "kind": "synonym", "query": "bake a loaf with a wild yeast starter", "relevant_ids": ["course_sourdough"]}
+{"id": "development-en-synonym-2", "language": "en", "kind": "synonym", "query": "meet people who watch the night sky", "relevant_ids": ["classroom_stargazing"]}
+{"id": "development-en-typo-1", "language": "en", "kind": "typo", "query": "sourdogh bread", "relevant_ids": ["course_sourdough"]}
+{"id": "development-en-typo-2", "language": "en", "kind": "typo", "query": "stargzaing club", "relevant_ids": ["classroom_stargazing"]}
+{"id": "development-es-cross-language-1", "language": "es", "kind": "cross-language", "query": "cómo se traduce un nombre de dominio en una dirección de red", "relevant_ids": ["skill_dns"]}
+{"id": "development-es-cross-language-2", "language": "es", "kind": "cross-language", "query": "cómo elegir tipos de letra para que se lea bien", "relevant_ids": ["skill_typography"]}
+{"id": "development-es-synonym-1", "language": "es", "kind": "synonym", "query": "cómo empezar a criar abejas", "relevant_ids": ["course_bees"]}
+{"id": "development-es-synonym-2", "language": "es", "kind": "synonym", "query": "quiero hacer vasijas de barro con otras personas", "relevant_ids": ["classroom_pottery"]}
+{"id": "development-es-typo-1", "language": "es", "kind": "typo", "query": "iniciación a la apicultua", "relevant_ids": ["course_bees"]}
+{"id": "development-es-typo-2", "language": "es", "kind": "typo", "query": "taller de alfarrería", "relevant_ids": ["classroom_pottery"]}
+{"id": "development-fr-cross-language-1", "language": "fr", "kind": "cross-language", "query": "chaîne de nœuds qui pointent chacun vers le suivant", "relevant_ids": ["skill_linked_lists"]}
+{"id": "development-fr-cross-language-2", "language": "fr", "kind": "cross-language", "query": "comment faire un retour constructif à un collègue", "relevant_ids": ["skill_giving_feedback"]}
+{"id": "development-fr-synonym-1", "language": "fr", "kind": "synonym", "query": "comment remplacer le zip de ma veste", "relevant_ids": ["course_sewing"]}
+{"id": "development-fr-synonym-2", "language": "fr", "kind": "synonym", "query": "je cherche un groupe pour apprendre à élaguer mes arbres à pommes", "relevant_ids": ["classroom_orchard"]}
+{"id": "development-fr-typo-1", "language": "fr", "kind": "typo", "query": "fermeture écair", "relevant_ids": ["course_sewing"]}
+{"id": "development-fr-typo-2", "language": "fr", "kind": "typo", "query": "taille des pomiers", "relevant_ids": ["classroom_orchard"]}
+{"id": "development-hi-cross-language-1", "language": "hi", "kind": "cross-language", "query": "समुच्चयों का संघ और प्रतिच्छेद", "relevant_ids": ["skill_sets"]}
+{"id": "development-hi-cross-language-2", "language": "hi", "kind": "cross-language", "query": "टीम के उद्देश्य और प्रमुख परिणाम तय करना", "relevant_ids": ["skill_goal_setting"]}
+{"id": "development-hi-synonym-1", "language": "hi", "kind": "synonym", "query": "छत पर गिरने वाला बारिश का पानी कैसे जमा करूँ", "relevant_ids": ["course_rainwater"]}
+{"id": "development-hi-synonym-2", "language": "hi", "kind": "synonym", "query": "धागों से गुड़िया नचाकर कहानी सुनाने वाला समूह", "relevant_ids": ["classroom_puppets"]}
+{"id": "development-hi-typo-1", "language": "hi", "kind": "typo", "query": "वर्षा जल सचंयन", "relevant_ids": ["course_rainwater"]}
+{"id": "development-hi-typo-2", "language": "hi", "kind": "typo", "query": "कठपुतली नाटक मंडलि", "relevant_ids": ["classroom_puppets"]}
+{"id": "development-mr-cross-language-1", "language": "mr", "kind": "cross-language", "query": "वक्राखालील क्षेत्रफळ समाकलनाने काढणे", "relevant_ids": ["skill_integrals"]}
+{"id": "development-mr-cross-language-2", "language": "mr", "kind": "cross-language", "query": "संघातील मतभेद कसे सोडवावेत", "relevant_ids": ["skill_conflict_resolution"]}
+{"id": "development-mr-synonym-1", "language": "mr", "kind": "synonym", "query": "किड्यांच्या मदतीने सेंद्रिय कचऱ्याचे खत कसे बनवायचे", "relevant_ids": ["course_vermi"]}
+{"id": "development-mr-synonym-2", "language": "mr", "kind": "synonym", "query": "वेणू वाजवण्याचा एकत्र सराव करायचा आहे", "relevant_ids": ["classroom_flute"]}
+{"id": "development-mr-typo-1", "language": "mr", "kind": "typo", "query": "गांडुळ खत तयार करणे", "relevant_ids": ["course_vermi"]}
+{"id": "development-mr-typo-2", "language": "mr", "kind": "typo", "query": "बासरी वदन गट", "relevant_ids": ["classroom_flute"]}
+{"id": "development-te-cross-language-1", "language": "te", "kind": "cross-language", "query": "సాఫ్ట్‌వేర్‌ను కంటైనర్ ఇమేజ్‌గా ప్యాక్ చేయడం", "relevant_ids": ["skill_docker"]}
+{"id": "development-te-cross-language-2", "language": "te", "kind": "cross-language", "query": "వాడుకరుల అవసరాలు తెలుసుకోవడానికి ఇంటర్వ్యూలు", "relevant_ids": ["skill_user_research"]}
+{"id": "development-te-synonym-1", "language": "te", "kind": "synonym", "query": "చుక్క చుక్కగా మొక్కల వేర్లకు నీరు ఎలా ఇవ్వాలి", "relevant_ids": ["course_drip"]}
+{"id": "development-te-synonym-2", "language": "te", "kind": "synonym", "query": "తెర వెనుక నీడలతో కథ చెప్పే వారితో కలవాలి", "relevant_ids": ["classroom_puppetshade"]}
+{"id": "development-te-typo-1", "language": "te", "kind": "typo", "query": "బిందు సేదయ్ం", "relevant_ids": ["course_drip"]}
+{"id": "development-te-typo-2", "language": "te", "kind": "typo", "query": "తోలుబొమలాట బృందం", "relevant_ids": ["classroom_puppetshade"]}
+{"id": "development-ur-cross-language-1", "language": "ur", "kind": "cross-language", "query": "ایک ہی خفیہ چابی سے پیغام کو بند اور کھولنا", "relevant_ids": ["skill_symmetric"]}
+{"id": "development-ur-cross-language-2", "language": "ur", "kind": "cross-language", "query": "اجلاس کا ایجنڈا بنانا اور گفتگو کو مقصد پر رکھنا", "relevant_ids": ["skill_effective_meetings"]}
+{"id": "development-ur-synonym-1", "language": "ur", "kind": "synonym", "query": "سوئی دھاگے سے لباس پر پھول کیسے بناؤں", "relevant_ids": ["course_embroidery"]}
+{"id": "development-ur-synonym-2", "language": "ur", "kind": "synonym", "query": "ساتھ بیٹھ کر اشعار ترنم سے پڑھنا", "relevant_ids": ["classroom_poetry"]}
+{"id": "development-ur-typo-1", "language": "ur", "kind": "typo", "query": "کپڑے پر کڑہائی", "relevant_ids": ["course_embroidery"]}
+{"id": "development-ur-typo-2", "language": "ur", "kind": "typo", "query": "غزل خانی کی محفل", "relevant_ids": ["classroom_poetry"]}
+{"id": "development-zh-cross-language-1", "language": "zh", "kind": "cross-language", "query": "怎样验证电子文件上的数字签名", "relevant_ids": ["skill_signatures"]}
+{"id": "development-zh-cross-language-2", "language": "zh", "kind": "cross-language", "query": "经理怎样把任务和权限交给组员", "relevant_ids": ["skill_delegation"]}
+{"id": "development-zh-synonym-1", "language": "zh", "kind": "synonym", "query": "怎样泡好一壶乌龙", "relevant_ids": ["course_tea"]}
+{"id": "development-zh-synonym-2", "language": "zh", "kind": "synonym", "query": "想和大家一起用剪刀做窗花", "relevant_ids": ["classroom_paper"]}
+{"id": "development-zh-typo-1", "language": "zh", "kind": "typo", "query": "乌龙荼冲泡", "relevant_ids": ["course_tea"]}
+{"id": "development-zh-typo-2", "language": "zh", "kind": "typo", "query": "剪低兴趣小组", "relevant_ids": ["classroom_paper"]}

@@ -1,4 +1,4 @@
-import type { Chapter, Course, Element, Package, PackageDescription } from '@/types'
+import type { Chapter, Course, Element, Package, PackageDescription, StudioConnection, StudioDocument, StudioRun } from '@/types'
 import { cmi5Backend } from './cmi5Backend'
 import cmi5Description from './package-player/cmi5/description.json'
 import { packageBackend, packageDescriptionOf, type PackageFixtureName } from './packageBackend'
@@ -18,7 +18,9 @@ export const REFUSAL_CODES = [
  * player fixture unless `fixture` names another, or the cmi5 fixture with
  * `cmi5`). Importing answers from a table of file paths; a preview is served
  * by the player fixture's backend, so the preview really launches the
- * package. Every command is recorded.
+ * package. Studio drafts answer from a stub connection: a valid summary of
+ * the text lesson, or a malformed reply with `control.draftReply`. Every
+ * command is recorded.
  */
 export function courseEditorBackend(options: { fixture?: PackageFixtureName, cmi5?: boolean } = {}) {
   const fixture = options.fixture ?? 'package-player'
@@ -43,7 +45,30 @@ export function courseEditorBackend(options: { fixture?: PackageFixtureName, cmi
   ]
   const imported = new Set<string>([HASH])
   const calls: { command: string, args: unknown }[] = []
-  const control = { nextPath: GOOD_PACKAGE as string | null, refuseUpdate: false }
+  const control = { nextPath: GOOD_PACKAGE as string | null, refuseUpdate: false, draftReply: 'valid' as 'valid' | 'malformed' }
+  const connection = (id: string, name: string, location: StudioConnection['location'], endpoint: string): StudioDocument<StudioConnection> =>
+    ({ id, revision: 1, value: { id, name, endpoint, model: 'small', location, capability: 'text', enabled: true, has_key: location === 'cloud' } })
+  const connections = [
+    connection('conn-local', 'Llama on this laptop', 'local', 'http://127.0.0.1:11434/v1'),
+    connection('conn-hosted', 'Hosted small model', 'cloud', 'https://api.example.com/v1'),
+  ]
+  const SUMMARY = JSON.stringify({
+    summary: 'House rules keep everyone safe on the floor.',
+    key_terms: [{ term: 'PPE', definition: 'Protective equipment you wear.' }, { term: 'Lockout', definition: 'Isolating a machine before work.' }],
+  })
+  const drafts = new Map<string, StudioDocument<StudioRun>>()
+  function draft(id: unknown): StudioDocument<StudioRun> {
+    const found = drafts.get(String(id))
+    if (!found) throw new Error('invalid_input: Run not found')
+    return found
+  }
+  function saveDraft(doc: StudioDocument<StudioRun>, change: (run: StudioRun) => void): StudioDocument<StudioRun> {
+    const next = structuredClone(doc)
+    change(next.value)
+    next.revision += 1
+    drafts.set(next.id, next)
+    return structuredClone(next)
+  }
 
   function importPackage(path: unknown): Package {
     if (path === GOOD_PACKAGE) {
@@ -65,6 +90,42 @@ export function courseEditorBackend(options: { fixture?: PackageFixtureName, cmi
         return { id: `studio-${course.id}`, revision: 1, value: { audience: '', prerequisites: '', outcome: '', initial_prompt: '',
           sources: [], tutor: { enabled: false, guidance: 'socratic', initial_prompt: '' } } }
       case 'studio_list_lesson_feedback': return []
+      case 'studio_list_connections': return structuredClone(connections)
+      case 'studio_list_workflows': return []
+      case 'studio_get_settings': return { id: 'default', revision: 0, value: { roles: [] } }
+      case 'studio_list_drafts': return [...drafts.values()].filter(item => item.value.course_id === args.courseId).map(item => structuredClone(item))
+      case 'studio_prepare_draft': {
+        const lesson = elements.find(item => item.id === args.elementId)
+        const chosen = connections.find(item => item.id === args.connectionId)
+        if (!lesson || !chosen) throw new Error('permission_denied: course not found or not authored by you')
+        const id = `draft-${lesson.id}-${chosen.id}`
+        const stored = drafts.get(id)
+        if (stored) return structuredClone(stored)
+        const doc: StudioDocument<StudioRun> = { id, revision: 1, value: {
+          id, course_id: course.id, element_id: lesson.id, workflow_name: '', workflow_revision: 0, target_fingerprint: 'f',
+          original_content: lesson.content_inline, context: JSON.stringify({ lesson_title: lesson.title, lesson_text: lesson.content_inline }),
+          status: 'prepared', steps: [{ role: 'draft', connection: chosen.value, effective_prompt: 'Draft a summary.', output: null }],
+          error: null, created_at: '2026-12-06T00:00:00Z', applied_fingerprint: null, draft: { kind: 'summary', reviewed: false, edited: false },
+        } }
+        drafts.set(id, doc)
+        return structuredClone(doc)
+      }
+      case 'studio_send_draft': return saveDraft(draft(args.runId), (run) => {
+        if (control.draftReply === 'valid') {
+          run.status = 'review'; run.error = null; run.steps[0]!.output = SUMMARY
+        } else {
+          run.status = 'failed'; run.steps[0]!.output = null
+          run.error = 'The reply did not match the draft format, so it was discarded. The lesson is unchanged.'
+        }
+      })
+      case 'studio_keep_draft': return saveDraft(draft(args.runId), (run) => {
+        const lesson = elements.find(item => item.id === run.element_id)
+        if (lesson) lesson.content_inline = `${lesson.content_inline ?? ''}\n\n## Summary`
+        run.status = 'applied'
+        run.draft = { kind: 'summary', reviewed: true, edited: JSON.stringify(JSON.parse(String(args.text))) !== SUMMARY }
+      })
+      case 'studio_discard_draft': drafts.delete(draft(args.runId).id); return null
+      case 'studio_undo_run': return saveDraft(draft(args.runId), (run) => { run.status = 'undone' })
       case 'get_course_completion_policy': return null
       case 'list_chapters': return args.courseId === course.id ? [chapter] : []
       case 'list_elements': return elements.filter(item => item.chapter_id === args.chapterId).map(item => ({ ...item }))

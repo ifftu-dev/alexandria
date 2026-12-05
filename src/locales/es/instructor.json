@@ -374,6 +374,45 @@
     "decisionStudio": "Studio review",
     "decisionSearch": "Search ranking",
     "decisionTutor": "Tutor support",
-    "decisionClearKey": "Remove saved key"
+    "decisionClearKey": "Remove saved key",
+    "drafts": {
+      "draftSummary": "Redactar un resumen",
+      "setupTitle": "Redactar un resumen con términos clave",
+      "setupHelp": "Un modelo que configuraste redacta un resumen breve y los términos clave de esta lección. Nada llega a la lección hasta que lo conserves.",
+      "connection": "Modelo",
+      "noConnections": "Añade una conexión de modelo en los ajustes de IA para pedir borradores.",
+      "sendsTo": "Envía el título y el texto de la lección a {name} ({location}, {host}).",
+      "ask": "Pedir un borrador",
+      "retry": "Intentar de nuevo",
+      "panelTitle": "Borrador de resumen",
+      "machineMade": "Hecho por máquina · revisar",
+      "reviewed": "Revisado",
+      "editedReviewed": "Editado y revisado",
+      "summary": "Resumen",
+      "keyTerms": "Términos clave",
+      "term": "Término",
+      "definition": "Definición",
+      "addTerm": "Añadir término",
+      "removeTerm": "Quitar {term}",
+      "keep": "Conservar",
+      "edit": "Editar",
+      "keepEdited": "Conservar cambios",
+      "discard": "Descartar",
+      "keepHelp": "Conservar añade el resumen y los términos clave al final de la lección.",
+      "kept": "Añadido al final de la lección.",
+      "blocker": "Conserva, edita o descarta los borradores hechos por máquina en: {lessons}",
+      "states": {
+        "prepared": "Aún no enviado",
+        "failed": "Necesita atención",
+        "review": "Esperando tu revisión",
+        "applied": "Conservado en la lección",
+        "undone": "Cambio deshecho"
+      },
+      "location": {
+        "local": "en este dispositivo",
+        "private_network": "en tu red",
+        "cloud": "alojado"
+      }
+    }
   }
 }

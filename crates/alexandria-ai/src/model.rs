@@ -63,6 +63,21 @@ pub struct ChatRequest {
     pub max_output_tokens: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub temperature: Option<f32>,
+    /// A JSON schema the answer must follow. Adapters whose protocol can
+    /// enforce one send it; the plan route cannot and never does. Either
+    /// way the caller validates the answer itself: a server may accept the
+    /// field and ignore it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output_schema: Option<OutputSchema>,
+}
+
+/// A named JSON schema for structured output. Written for strict mode:
+/// every object lists all its properties as required and sets
+/// `additionalProperties: false`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OutputSchema {
+    pub name: String,
+    pub schema: serde_json::Value,
 }
 
 /// Token counts as the provider reported them. Missing values stay missing;

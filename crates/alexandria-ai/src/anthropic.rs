@@ -358,6 +358,9 @@ fn body(request: &ChatRequest, stream: bool) -> Result<Value> {
     if !system.is_empty() {
         body["system"] = json!(system.join("\n\n"));
     }
+    if let Some(output) = &request.output_schema {
+        body["output_config"] = json!({"format": {"type": "json_schema", "schema": output.schema}});
+    }
     Ok(body)
 }
 
@@ -420,6 +423,7 @@ mod tests {
             messages,
             max_output_tokens: 1024,
             temperature: Some(0.2),
+            output_schema: None,
         }
     }
 
