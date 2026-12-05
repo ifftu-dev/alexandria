@@ -1,0 +1,38 @@
+{
+  "review": {
+    "evidenceLabel": "Éléments de l’entretien",
+    "tabs": {
+      "scorecard": "Grille d’évaluation",
+      "notes": "Notes",
+      "integrity": "Intégrité"
+    },
+    "notesTitle": "Notes privées",
+    "notesEmpty": "Aucune note privée n’a été prise.",
+    "integrityNotRequested": "Aucun contrôle d’intégrité n’a été demandé pour cet entretien.",
+    "integrityOffline": "Les résultats du contrôle s’afficheront une fois la connexion à {org} établie.",
+    "notFoundTitle": "Entretien introuvable",
+    "notFoundBody": "Cet entretien a peut-être expiré ou a été supprimé de cet appareil.",
+    "backToPrevious": "Retour",
+    "coverageStatus": {
+      "covered": "Abordé",
+      "partial": "Partiellement abordé",
+      "not_covered": "Non abordé"
+    },
+    "source": {
+      "local_stt": "Transcription sur l’appareil",
+      "remote_stt": "Transcription à distance",
+      "manual": "Saisie manuelle"
+    }
+  },
+  "panel": {
+    "clearRating": "Effacer",
+    "rating1": "1 Faible",
+    "rating2": "2 Mitigé",
+    "rating3": "3 Bon",
+    "rating4": "4 Très bon",
+    "sentAt": "Envoyé à {time}",
+    "editAndSendAgain": "Modifier et renvoyer",
+    "cancelEdit": "Annuler",
+    "scorecardLockedHint": "Grille envoyée à {org}. Modifiez-la et renvoyez-la pour la remplacer."
+  }
+}

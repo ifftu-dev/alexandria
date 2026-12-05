@@ -72,9 +72,10 @@ impl MediaDevices for AndroidMedia {
     }
 
     fn open_audio(&self, selection: &DeviceSelection) -> Result<AudioBackend, String> {
-        Ok(AudioBackend::new_with_devices(
+        Ok(AudioBackend::with_microphone(
             super::parse_device_id(selection.mic_device_id.as_deref()),
             super::parse_device_id(selection.speaker_device_id.as_deref()),
+            !selection.start_microphone_off,
         ))
     }
 

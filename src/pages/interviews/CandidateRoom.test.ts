@@ -17,7 +17,7 @@ const mocks = vi.hoisted(() => ({
 }))
 const unsent = ref<{ interviewId: string; cloud: string; sessionId: string } | null>(null)
 const sendError = ref<string | null>(null)
-vi.mock('@/composables/useLocalApi', () => ({ useLocalApi: () => ({ invoke: mocks.invoke }) }))
+vi.mock('@/composables/useLocalApi', () => ({ useLocalApi: () => ({ invoke: (cmd: string, ...args: unknown[]) => cmd === 'hiring_history' ? Promise.resolve([]) : mocks.invoke(cmd, ...args) }) }))
 vi.mock('@/composables/useTutoringRoom', () => ({
   useTutoringRoom: () => ({ joinRoom: mocks.joinRoom, listDevices: mocks.listDevices }),
 }))
@@ -87,10 +87,11 @@ describe('CandidateRoom', () => {
     mocks.invoke.mockResolvedValue({ ticket: 'ticket-abc', openedAt: '2026-10-12T10:00:00Z' })
     await vi.advanceTimersByTimeAsync(5000)
     expect(wrapper.text()).toContain('tutoring.interviewRoom.ready')
+    expect(mocks.joinRoom).not.toHaveBeenCalled()
 
     await wrapper.get('[data-testid=join-interview]').trigger('click'); await flushPromises()
     expect(mocks.begin).not.toHaveBeenCalled()
-    expect(mocks.joinRoom).toHaveBeenCalledWith('ticket-abc', undefined, undefined, null, null, null, { kind: 'interview_candidate', contextId: 'int-1' })
+    expect(mocks.joinRoom).toHaveBeenCalledWith('ticket-abc', undefined, undefined, null, null, null, { kind: 'interview_candidate', contextId: 'int-1', media: { camera: true, microphone: true } })
     expect(mocks.push).toHaveBeenCalledWith(`/interview-call/room-7?cloud=${encodeURIComponent('http://127.0.0.1:8787')}`)
 
     // No more asking once the room is known.
@@ -147,7 +148,7 @@ describe('CandidateRoom', () => {
     await wrapper.get('[data-testid=check-skip]').setValue(true)
     await wrapper.get('[data-testid=join-interview]').trigger('click'); await flushPromises()
     expect(mocks.begin).not.toHaveBeenCalled()
-    expect(mocks.joinRoom).toHaveBeenCalledWith('ticket-abc', undefined, undefined, null, null, null, { kind: 'interview_candidate', contextId: 'int-1' })
+    expect(mocks.joinRoom).toHaveBeenCalledWith('ticket-abc', undefined, undefined, null, null, null, { kind: 'interview_candidate', contextId: 'int-1', media: { camera: true, microphone: true } })
   })
 
   it('stops the check if the room cannot be joined', async () => {
@@ -202,7 +203,64 @@ describe('CandidateRoom', () => {
     await wrapper.get('[data-testid=device-camera]').setValue('Index(1)')
     await wrapper.get('[data-testid=device-mic]').setValue('mic-1')
     await wrapper.get('[data-testid=join-interview]').trigger('click'); await flushPromises()
-    expect(mocks.joinRoom).toHaveBeenCalledWith('ticket-abc', undefined, undefined, 'Index(1)', 'mic-1', null, { kind: 'interview_candidate', contextId: 'int-1' })
+    expect(mocks.joinRoom).toHaveBeenCalledWith('ticket-abc', undefined, undefined, 'Index(1)', 'mic-1', null, { kind: 'interview_candidate', contextId: 'int-1', media: { camera: true, microphone: true } })
     expect(JSON.parse(localStorage.getItem('alexandria.call-devices') ?? '{}')).toEqual({ camera: 'Index(1)', mic: 'mic-1', speaker: null })
   })
+})
+
+it('auto-joins only after an answer, with the current lobby media choices', async () => {
+  mocks.invoke.mockResolvedValue({ ticket: null, integrityCheck: true })
+  const wrapper = mountRoom()
+  await flushPromises()
+  const automatic = wrapper.get('[data-testid=auto-join]')
+  expect((automatic.element as HTMLInputElement).checked).toBe(false)
+  await automatic.setValue(true)
+  await wrapper.get('[data-testid=lobby-camera]').trigger('click')
+  await wrapper.get('[data-testid=lobby-mic]').trigger('click')
+  mocks.invoke.mockResolvedValue({ ticket: 'opened', integrityCheck: true })
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(mocks.joinRoom).not.toHaveBeenCalled()
+  await wrapper.get('[data-testid=check-skip]').setValue(true)
+  await flushPromises()
+  expect(mocks.joinRoom).toHaveBeenCalledExactlyOnceWith('opened', undefined, undefined, null, null, null,
+    { kind: 'interview_candidate', contextId: 'int-1', media: { camera: false, microphone: false } })
+  wrapper.unmount()
+})
+
+it('joins an opened room once when consent and auto-join are already set', async () => {
+  mocks.invoke.mockResolvedValue({ ticket: null, integrityCheck: true })
+  const wrapper = mountRoom()
+  await flushPromises()
+  await wrapper.get('[data-testid=check-skip]').setValue(true)
+  await wrapper.get('[data-testid=auto-join]').setValue(true)
+  await wrapper.get('[data-testid=lobby-camera]').trigger('click')
+  await wrapper.get('[data-testid=device-mic]').setValue('mic-1')
+  mocks.invoke.mockResolvedValue({ ticket: 'new-ticket', integrityCheck: true })
+  await vi.advanceTimersByTimeAsync(15_000)
+  expect(mocks.joinRoom).toHaveBeenCalledExactlyOnceWith('new-ticket', undefined, undefined, null, 'mic-1', null,
+    { kind: 'interview_candidate', contextId: 'int-1', media: { camera: false, microphone: true } })
+  wrapper.unmount()
+})
+
+it('releases a preview granted after the candidate has left the lobby', async () => {
+  let grant!: (value: MediaStream) => void
+  const getUserMedia = vi.fn(() => new Promise<MediaStream>(resolve => { grant = resolve }))
+  const original = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices')
+  Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia } })
+  try {
+    mocks.invoke.mockResolvedValue({ ticket: null })
+    const wrapper = mountRoom()
+    await flushPromises()
+    expect(getUserMedia).not.toHaveBeenCalled()
+    await wrapper.get('[data-testid=lobby-preview]').findAll('button')
+      .find(button => button.text() === 'tutoring.lobby.preview')!.trigger('click')
+    wrapper.unmount()
+    const stop = vi.fn()
+    grant({ getTracks: () => [{ stop }] } as unknown as MediaStream)
+    await flushPromises()
+    expect(stop).toHaveBeenCalledOnce()
+  } finally {
+    if (original) Object.defineProperty(navigator, 'mediaDevices', original)
+    else Reflect.deleteProperty(navigator, 'mediaDevices')
+  }
 })

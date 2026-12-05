@@ -88,14 +88,12 @@ function onBackdropClick(e: MouseEvent) {
 <style scoped>
 /*
  * A dialog must read as a separate surface, in light and in dark: the page
- * behind is dimmed and blurred, so it is plainly out of reach, and the card
- * is lifted off it with a firm edge and a deep shadow. Dark needs a darker
- * scrim and a lighter edge, because a dark page barely dims.
+ * behind is dimmed and blurred, so it is plainly out of reach, and the card is
+ * lifted off it with a firm edge and an overlay shadow. The colours are the
+ * --modal-* and --shadow-overlay tokens in main.css, tuned per theme.
  */
-.modal-backdrop { background: rgb(8 12 22 / 62%); -webkit-backdrop-filter: blur(6px) saturate(0.8); backdrop-filter: blur(6px) saturate(0.8); }
-.modal-surface-card { border-color: color-mix(in srgb, var(--app-foreground) 14%, var(--app-border)); box-shadow: 0 0 0 1px rgb(0 0 0 / 5%), 0 10px 28px -8px rgb(0 0 0 / 28%), 0 32px 80px -16px rgb(0 0 0 / 48%); }
-:root.dark .modal-backdrop { background: rgb(0 0 0 / 72%); }
-:root.dark .modal-surface-card { border-color: color-mix(in srgb, var(--app-foreground) 24%, var(--app-border)); box-shadow: 0 0 0 1px rgb(255 255 255 / 7%), 0 10px 28px -8px rgb(0 0 0 / 60%), 0 32px 80px -12px rgb(0 0 0 / 80%); }
+.modal-backdrop { background: var(--modal-scrim); -webkit-backdrop-filter: blur(6px) saturate(0.8); backdrop-filter: blur(6px) saturate(0.8); }
+.modal-surface-card { border-color: var(--modal-border); box-shadow: var(--shadow-overlay); }
 /* The title bar is set off from the content, as the footer is. */
 .modal-header { padding-block-end: 0.75rem; border-block-end: 1px solid var(--app-border); }
 .modal-close { min-width: 44px; min-height: 44px; display: grid; place-items: center; }

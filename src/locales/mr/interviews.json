@@ -1,0 +1,38 @@
+{
+  "review": {
+    "evidenceLabel": "मुलाखतीचे पुरावे",
+    "tabs": {
+      "scorecard": "गुणपत्रक",
+      "notes": "नोंदी",
+      "integrity": "सचोटी"
+    },
+    "notesTitle": "खाजगी नोंदी",
+    "notesEmpty": "कोणत्याही खाजगी नोंदी घेतलेल्या नाहीत.",
+    "integrityNotRequested": "या मुलाखतीसाठी सचोटी तपासणीची विनंती केलेली नाही.",
+    "integrityOffline": "{org} शी जोडल्यावर तपासणीचे निकाल दिसतील.",
+    "notFoundTitle": "मुलाखत सापडली नाही",
+    "notFoundBody": "या मुलाखतीची मुदत संपली असेल किंवा ती या उपकरणावरून काढली असेल.",
+    "backToPrevious": "मागे जा",
+    "coverageStatus": {
+      "covered": "चर्चा झाली",
+      "partial": "अंशतः चर्चा झाली",
+      "not_covered": "चर्चा झाली नाही"
+    },
+    "source": {
+      "local_stt": "उपकरणावरील लिप्यंतरण",
+      "remote_stt": "दूरस्थ लिप्यंतरण",
+      "manual": "हाताने केलेली नोंद"
+    }
+  },
+  "panel": {
+    "clearRating": "साफ करा",
+    "rating1": "1 कमकुवत",
+    "rating2": "2 संमिश्र",
+    "rating3": "3 चांगले",
+    "rating4": "4 उत्कृष्ट",
+    "sentAt": "{time} वाजता पाठवले",
+    "editAndSendAgain": "बदल करून पुन्हा पाठवा",
+    "cancelEdit": "रद्द करा",
+    "scorecardLockedHint": "{org} कडे पाठवले. हे गुणपत्रक बदलण्यासाठी त्यात बदल करून पुन्हा पाठवा."
+  }
+}

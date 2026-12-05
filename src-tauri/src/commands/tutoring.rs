@@ -57,6 +57,21 @@ pub(crate) async fn network(state: &State<'_, AppState>) -> Result<Network, Stri
     })
 }
 
+#[derive(serde::Deserialize)]
+pub struct InitialMedia {
+    camera: bool,
+    microphone: bool,
+}
+
+impl Default for InitialMedia {
+    fn default() -> Self {
+        Self {
+            camera: true,
+            microphone: true,
+        }
+    }
+}
+
 /// Create a new tutoring room (host).
 ///
 /// Starts camera + mic capture, creates a gossip topic, and returns
@@ -69,13 +84,15 @@ pub async fn tutoring_create_room(
     camera_id: Option<String>,
     mic_id: Option<String>,
     speaker_id: Option<String>,
+    media: Option<InitialMedia>,
     kind: Option<String>,
     context_id: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<TutoringSessionInfo, String> {
     let kind = CallKind::parse(kind.as_deref())?;
     // Same gate as join: the host opens the same devices.
-    crate::av_permissions::ensure_camera_and_microphone().await?;
+    let media = media.unwrap_or_default();
+    crate::av_permissions::ensure(media.camera, media.microphone).await?;
     log::info!("[cmd] tutoring_create_room: start");
     let network = network(&state).await?;
     let session_id = uuid::Uuid::new_v4().to_string();
@@ -86,6 +103,8 @@ pub async fn tutoring_create_room(
         kind,
         context_id: context_id.clone(),
         devices: DeviceSelection {
+            start_camera_off: !media.camera,
+            start_microphone_off: !media.microphone,
             camera_index: camera_id,
             mic_device_id: mic_id,
             speaker_device_id: speaker_id,
@@ -119,6 +138,7 @@ pub async fn tutoring_join_room(
     camera_id: Option<String>,
     mic_id: Option<String>,
     speaker_id: Option<String>,
+    media: Option<InitialMedia>,
     kind: Option<String>,
     context_id: Option<String>,
     state: State<'_, AppState>,
@@ -133,7 +153,8 @@ pub async fn tutoring_join_room(
     log::info!("[cmd] tutoring_join_room: start");
     // First consumption of the camera and microphone on this path: ask now,
     // not at app launch, and refuse cleanly rather than abort inside cpal.
-    crate::av_permissions::ensure_camera_and_microphone().await?;
+    let media = media.unwrap_or_default();
+    crate::av_permissions::ensure(media.camera, media.microphone).await?;
     let network = network(&state).await?;
     let session_id = uuid::Uuid::new_v4().to_string();
     let title = title.unwrap_or_else(|| "Joined session".into());
@@ -144,6 +165,8 @@ pub async fn tutoring_join_room(
         kind,
         context_id: context_id.clone(),
         devices: DeviceSelection {
+            start_camera_off: !media.camera,
+            start_microphone_off: !media.microphone,
             camera_index: camera_id,
             mic_device_id: mic_id,
             speaker_device_id: speaker_id,
@@ -179,6 +202,9 @@ pub async fn tutoring_toggle_video(
     enable: bool,
     state: State<'_, AppState>,
 ) -> Result<bool, String> {
+    if enable {
+        crate::av_permissions::ensure(true, false).await?;
+    }
     state.tutoring.toggle_video(enable).await
 }
 
@@ -188,6 +214,9 @@ pub async fn tutoring_toggle_audio(
     enable: bool,
     state: State<'_, AppState>,
 ) -> Result<bool, String> {
+    if enable {
+        crate::av_permissions::ensure(false, true).await?;
+    }
     state.tutoring.toggle_audio(enable).await
 }
 
@@ -344,6 +373,23 @@ pub async fn tutoring_check_devices(
     state: tauri::State<'_, AppState>,
 ) -> Result<DeviceCheckResult, String> {
     Ok(state.tutoring.check_devices().await)
+}
+
+/// Test the selected speaker from the lobby without entering a call.
+#[tauri::command]
+pub async fn tutoring_test_speaker(
+    speaker_id: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    state.tutoring.test_speaker(speaker_id).await
+}
+
+#[tauri::command]
+pub async fn tutoring_open_media_settings(
+    camera: bool,
+    _state: State<'_, AppState>,
+) -> Result<(), String> {
+    crate::av_permissions::open_settings(camera)
 }
 
 /// List all available audio and camera devices.

@@ -1,7 +1,7 @@
 # Interview Assistant
 
 Status: live
-Updated: 2026-12-03
+Updated: 2026-12-05
 
 > Local-first support for planning, conducting, transcribing, and reviewing
 > structured interviews — for instructors, and for panelists on an
@@ -24,7 +24,7 @@ The shipped workflow includes:
   participants;
 - explicit, per-participant choices for transcription, Sentinel, and camera
   processing before a session starts;
-- live audio/video, screen sharing, invitations, chat, device controls, and
+- live audio/video, screen sharing, chat, device controls, and
   connection diagnostics from live tutoring;
 - speaker-attributed local or remote captions, with manual attributed entry as
   the universal fallback;
@@ -62,9 +62,9 @@ The routes are:
 |---|---|
 | `/interviews` | Plan and list interviews |
 | `/interviews/:id` | Consent/preflight and live interview workspace |
-| `/interviews/:id/review` | Transcript, coverage, summary, conclusion, and export |
+| `/interviews/:id/review` | Opens on Summary, with coverage, conclusion, transcript and export |
 | `/panel/:id` | A panel seat: the organisation's brief, consent/preflight and the live workspace |
-| `/panel/:id/review` | The same review, plus the scorecard for the organisation |
+| `/panel/:id/review` | Opens on Scorecard, with supporting evidence and the last accepted submission |
 | `/interview-room/:id` | The candidate's way into an interview held in Alexandria |
 
 ## Panel seats on an organisation's interview
@@ -120,11 +120,26 @@ answer they signed and, if they ran the integrity check, the result they sent. T
 candidate's captions follow the tutoring rules: made only if the candidate
 turns them on, and kept in memory only.
 
-**Scorecard.** From the review, a panelist can send the organisation a
-scorecard (`interview_panel_scorecard`): for each criterion, a rating from 1
-to 4 or none and the session's coverage status, plus a recommendation (strong
-yes, yes, no, strong no) and notes of up to 4,000 characters. Cloud shows the
-scorecards side by side on its interview page.
+**Scorecard.** A panelist's review opens on **Scorecard**. On desktop,
+Transcript, Summary, Integrity and Notes sit in a tabbed pane beside it. On a
+phone, use the review tabs to consult that evidence. A standalone interview
+opens on **Summary**. Only panel seats have a scorecard.
+
+Each criterion shows its coverage and an optional rating from **1 Weak** to
+**4 Strong**. Clear a rating to return to **Not rated**. Choose a
+recommendation (strong yes, yes, no or strong no) and optionally add up to
+4,000 characters of scorecard notes. The send button stays at the bottom of
+the pane and names the organisation. Cloud shows the panelists' scorecards
+side by side.
+
+Once Cloud accepts the scorecard, the app saves the submitted ratings,
+coverage, recommendation, scorecard notes and send time with the local
+session. Reopening the review, even offline, shows that submission and its
+**Sent at** time. Choose **Edit and send again** to revise it. Sending requires
+a connection to Cloud. An accepted resend replaces the scorecard for that seat
+and updates the local receipt. A rejected first send leaves the seat unsent.
+If Cloud rejects a resend, the previous accepted scorecard and its time remain
+available on reopening.
 
 **Sentinel.** A panel seat never starts Sentinel. Integrity monitoring belongs
 on the candidate's device, and the seat's session is created with Sentinel
@@ -136,9 +151,12 @@ counts, camera coverage, assurance level and verification rung) appears on the
 panel seat, on the scorecard page and in Cloud, marked as the candidate's app's
 own report. See [Sentinel](sentinel.md#candidate-integrity-check).
 
-**Live signals.** If the candidate also allowed voice checks, the panel seat
-shows a live feed from the candidate's app. A panelist presses **Mark question
-asked**; the candidate's app times the candidate's next answer in their own
+**Live signals.** The **Signals** tab is exclusive to panel seats. It requires
+an explicit, unrevoked choice allowing voice checks on the candidate's
+participant record. The session data currently omits that choice, so the tab
+stays hidden even if the candidate enabled voice checks on their own device.
+When the tab is available, a panelist can press **Mark question asked**.
+The candidate's app times the candidate's next answer in their own
 voice and sends back the delay, the candidate's usual delay, and whether a
 look down or another voice came just before. Voice checks are signal
 processing on the call's own microphone stream: no transcription, no model and
@@ -147,8 +165,8 @@ app accepts question markers only from the panel. Signals are a reason to ask,
 not a verdict.
 
 **Live segments.** After an unscripted stretch of questions, a panelist can
-press **Live segment done**. The candidate's integrity check records it as a
-live verification, and the report then carries the `live` rung.
+press **Live segment done** in the same Signals tab. The candidate's integrity
+check records the live verification, and the report then carries the `live` rung.
 
 **Roles that require `live`.** An organisation's role can require the `live`
 rung. For a hosted attempt, the organisation's Cloud holds the credential
@@ -281,7 +299,9 @@ Migration 16 (`interview_panel_link`) adds `cloud_url`, `cloud_interview_id`,
 `interview_sessions`, with one session per Cloud interview and seat.
 Migration 17 (`interview_integrity_reports`) keeps the candidate's copy of each
 integrity result they sent. Migration 37 (`interview_criterion_followups`) adds
-`follow_ups_json` to `interview_criteria`.
+`follow_ups_json` to `interview_criteria`. Migration 56
+(`interview_panel_sent_scorecard`) stores the accepted scorecard and send time
+in `interview_sessions.sent_scorecard_json` and `interview_sessions.sent_scorecard_at`.
 
 The `commands/interview.rs` module exposes create/list/get, consent, transcript,
 follow-up, criterion, note, lifecycle, summary/review, deletion, and expiry-purge
@@ -295,10 +315,28 @@ server), `interview_panel_open`, `interview_panel_status`, `interview_panel_set_
 
 ## Shared live-session UI
 
-The interview and tutoring screens share `LiveParticipantTile`,
-`LiveSessionControls`, and `LiveDiagnosticsModal`. The tutoring screen also has
-participant-controlled captions using the same on-device capability gate and
-encrypted transcript envelope. It does not persist those captions. Existing
-debug support remains available: connection/peer state, ticket and QR invite,
-chat, mic and output levels, media toggles, iOS audio-device selection, and the
-raw diagnostics JSON view.
+The standalone interviewer and the organisation's panelist share a call
+layout. The status strip shows the title, elapsed time and any planned
+duration. It also shows active capture indicators and, on larger screens,
+connection quality. Open **More** for devices, connection details and Sentinel
+state. In a two-person call the other person fills the stage, with your
+self-view in an inset. Larger desktop calls use a grid. The desktop control
+bar provides microphone, camera, screen sharing, captions, Chat and Guide.
+Its **End interview** button stays in view and asks for confirmation.
+
+Both seats have **Guide**, **Transcript**, **Notes**, **Chat** and **People**.
+Use Guide to mark criterion coverage and track follow-up questions. Panelists
+rate criteria later in review. Notes are private to the seat, while Chat
+reaches everyone in the call. Signals follows the candidate consent rule
+described above. The Invite panel belongs to open tutoring calls.
+
+At window widths of 1,280 pixels and up, the tabs sit beside the stage in a
+resizable panel. From 1,024 to 1,279 pixels the panel starts closed. Guide
+opens in a drawer and Chat opens beside the stage. On smaller screens, opening
+a panel places it below the controls. The transcript scrolls within its panel.
+The desktop sidebar collapses during the call and returns to its previous
+state afterwards.
+
+The interview and tutoring screens share participant tiles, media controls
+and connection diagnostics. Tutoring captions use the same on-device speech
+recognition and encrypted transport and stay in memory.

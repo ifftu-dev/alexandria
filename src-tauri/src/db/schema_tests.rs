@@ -569,7 +569,7 @@ fn with_provisional_notifications(db: Database) -> Database {
 #[test]
 fn provisional_notifications_upgrade_preserves_data_and_backfills_call_kinds() {
     let db = provisional_notification_database();
-    assert_eq!(super::run_migrations_on_connection(db.conn()).unwrap(), 37);
+    assert_eq!(super::run_migrations_on_connection(db.conn()).unwrap(), 38);
     assert_eq!(super::run_migrations_on_connection(db.conn()).unwrap(), 0);
     let saved: (
         String,
@@ -709,7 +709,8 @@ fn provisional_notifications_upgrade_preserves_data_and_backfills_call_kinds() {
             (52, "learning_record_tombstones".into()),
             (53, "guardian_approvals".into()),
             (54, "guardian_approval_subjects".into()),
-            (55, "unit_statement_outbox".into())
+            (55, "unit_statement_outbox".into()),
+            (56, "interview_panel_sent_scorecard".into())
         ]
     );
     let applied_at: String = db
@@ -757,7 +758,7 @@ fn notifications_migrate_fresh_and_current_main_without_changing_existing_calls(
         }
         assert_eq!(
             super::run_migrations_on_connection(db.conn()).unwrap(),
-            55 - prior_version
+            56 - prior_version
         );
         assert_eq!(super::run_migrations_on_connection(db.conn()).unwrap(), 0);
         db.conn().execute_batch(
@@ -843,7 +844,7 @@ fn provisional_notifications_failed_upgrade_reopens_and_retries_atomically() {
     db.conn()
         .execute_batch("DROP TRIGGER fail_upgrade")
         .unwrap();
-    assert_eq!(super::run_migrations_on_connection(db.conn()).unwrap(), 37);
+    assert_eq!(super::run_migrations_on_connection(db.conn()).unwrap(), 38);
     assert_eq!(super::run_migrations_on_connection(db.conn()).unwrap(), 0);
 }
 

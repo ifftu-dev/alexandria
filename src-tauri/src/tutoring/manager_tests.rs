@@ -861,3 +861,22 @@ async fn audio_resumes_without_waiting_for_the_camera_to_come_back() {
     );
     manager.shutdown().await.expect("cleanup");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn lobby_can_join_without_publishing_either_input_then_unmute() {
+    let book = MemoryLookup::new();
+    let node = Node::bind(&book).await;
+    let records = MemoryRecords::migrated();
+    let (manager, _) = manager();
+    let mut request = request("Panelist", CallKind::InterviewPanel, Some("interview"));
+    request.devices.start_camera_off = true;
+    request.devices.start_microphone_off = true;
+    manager
+        .create_room(request, node.network(), &records)
+        .await
+        .expect("create");
+    let status = manager.status().await.expect("joined");
+    assert!(!status.audio_enabled && !status.video_enabled);
+    assert!(manager.toggle_audio(true).await.expect("unmute"));
+    manager.leave_room(&records).await.expect("leave");
+}

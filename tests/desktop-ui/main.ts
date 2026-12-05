@@ -187,6 +187,29 @@ if (screen === 'motion') {
     notify: (kind: AppNotification['kind']) => emit('notifications:new', { session, row: backend.notify(kind) }),
     removeNotification: (kind: AppNotification['kind']) => emit('notifications:changed', { session, unread: backend.removeNotification(kind) }),
   } })
+} else if (screen === 'interviewer-list') {
+  const { interviewerListBackend } = await import('./interviewerListBackend')
+  const backend = interviewerListBackend({
+    empty: params.get('empty') === '1',
+    hold: params.get('hold') === '1',
+  })
+  Object.defineProperty(window, '__TAURI_INTERNALS__', { configurable: true, value: {
+    invoke: backend.invoke, transformCallback: () => 1, unregisterCallback: () => {},
+  } })
+  const { default: InterviewsIndex } = await import('@/pages/interviews/Index.vue')
+  const placeholder = { render: () => h('p', 'Interview route') }
+  const router = createRouter({ history: createMemoryHistory(), routes: [
+    { path: '/interviews', component: InterviewsIndex },
+    { path: '/interviews/:id', component: placeholder },
+    { path: '/interviews/:id/review', component: placeholder },
+    { path: '/:pathMatch(.*)*', component: InterviewsIndex },
+  ] })
+  await router.push('/interviews')
+  createApp({ render: () => h('div', { class: 'p-4 sm:p-6' }, [h(RouterView)]) }).use(i18n).use(router).mount('#app')
+  Object.assign(window, { interviewerListFixture: {
+    release: backend.release,
+    path: () => router.currentRoute.value.fullPath,
+  } })
 } else if (screen === 'activity-log') {
   // The real activity log page over an in-memory log. `?records=<n>` seeds n
   // launches instead of the four mixed records. Calls are recorded.
@@ -318,6 +341,136 @@ if (screen === 'motion') {
     statements: backend.statements,
     called: backend.called,
     notEndedByPlayer: backend.notEndedByPlayer,
+    navigate: (path: string) => router.push(path),
+  } })
+} else if (screen === 'interview-review') {
+  const { interviewReviewBackend } = await import('./interviewReviewBackend')
+  const mode = params.get('mode') === 'own' ? 'own' : 'panel'
+  const backend = interviewReviewBackend({
+    mode,
+    offline: params.get('offline') === '1',
+    notFound: params.get('notfound') === '1',
+  })
+  Object.defineProperty(window, '__TAURI_EVENT_PLUGIN_INTERNALS__', { value: { unregisterListener: () => {} } })
+  Object.defineProperty(window, '__TAURI_INTERNALS__', { configurable: true, value: {
+    invoke: (command: string, args?: Record<string, unknown>) => backend.invoke(command, args),
+    transformCallback: () => 1,
+    unregisterCallback: () => {},
+  } })
+  const Review = (await import('@/pages/interviews/Review.vue')).default
+  const router = createRouter({ history: createMemoryHistory(), routes: [
+    { path: '/panel/:id/review', component: Review },
+    { path: '/interviews/:id/review', component: Review },
+    { path: '/interviews', component: { render: () => h('p', 'Interviews list') } },
+    { path: '/:pathMatch(.*)*', component: { render: () => h('p', 'Elsewhere') } },
+  ] })
+  await router.push(mode === 'own' ? `/interviews/${backend.sessionId}/review` : `/panel/${backend.sessionId}/review`)
+  const MobileTabBar = (await import('@/components/layout/MobileTabBar.vue')).default
+  createApp({ render: () => h('div', { class: 'flex h-full flex-col overflow-hidden bg-background' }, [
+    h('main', { class: 'mobile-content-padding min-h-0 flex-1 overflow-y-auto' }, [
+      h('div', { class: 'px-4 pt-6 pb-8 sm:px-6 lg:px-8' }, [h(RouterView)]),
+    ]),
+    h(MobileTabBar),
+  ]) })
+    .use(i18n)
+    .use(router)
+    .mount('#app')
+} else if (screen === 'call') {
+  // A live interview call inside the real app layout, over a fake host (see
+  // `callBackend.ts`). `?seat=own|panel|candidate|tutoring` picks the
+  // interviewer's own interview, a panel seat, the candidate's side or open
+  // tutoring; `?checks=true` starts the candidate's integrity check; `?people=<n>` the people in the call (this
+  // device included, default 2), `?transcript=<n>` the segments already said.
+  // Nothing here opens a camera, a microphone, a room or the network:
+  // `callFixture.forbidden` and `callFixture.media` record any attempt.
+  const { installKeyboardViewport } = await import('@/utils/keyboardViewport')
+  installKeyboardViewport()
+  const { callBackend } = await import('./callBackend')
+  const lobbyParam = params.get('lobby') === '1' || params.get('lobby') === 'true'
+  const backend = callBackend({
+    lobby: lobbyParam,
+    seat: (['panel', 'candidate', 'tutoring'] as const).find(seat => seat === params.get('seat')) ?? 'own',
+    people: Number(params.get('people') ?? 2),
+    transcript: Number(params.get('transcript') ?? 0),
+    collapsed: params.get('collapsed') === 'true',
+    voiceChecks: params.get('voiceChecks') === 'true',
+    checks: params.get('checks') === 'true',
+  })
+  const media: string[] = []
+  const refuse = (name: string) => async () => {
+    media.push(name)
+    throw new DOMException('The call fixture opens no device', 'NotAllowedError')
+  }
+  Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: {
+    getUserMedia: lobbyParam ? async (constraints: MediaStreamConstraints) => {
+      media.push('getUserMedia')
+      const problem = params.get('permission')
+      if (problem) throw new DOMException('fixture', problem)
+      const stream = new MediaStream()
+      if (constraints.video) {
+        const canvas = document.createElement('canvas')
+        canvas.width = 160
+        canvas.height = 90
+        const context = canvas.getContext('2d')!
+        const video = canvas.captureStream(1)
+        video.getTracks().forEach(track => stream.addTrack(track))
+        context.fillStyle = '#396587'
+        context.fillRect(0, 0, 160, 90)
+      }
+      if (constraints.audio) {
+        const audio = new AudioContext()
+        const tone = audio.createOscillator()
+        const destination = audio.createMediaStreamDestination()
+        tone.connect(destination)
+        tone.start()
+        await audio.resume()
+        destination.stream.getTracks().forEach(track => stream.addTrack(track))
+      }
+      return stream
+    } : refuse('getUserMedia'),
+    getDisplayMedia: refuse('getDisplayMedia'),
+    enumerateDevices: async () => [], addEventListener: () => {}, removeEventListener: () => {},
+  } })
+  Object.defineProperty(window, '__TAURI_EVENT_PLUGIN_INTERNALS__', { value: { unregisterListener: backend.unregisterListener } })
+  Object.defineProperty(window, '__TAURI_INTERNALS__', { configurable: true, value: {
+    invoke: backend.invoke, transformCallback: backend.transformCallback, unregisterCallback: backend.unregisterCallback,
+  } })
+  const { useProfiles } = await import('@/composables/useProfiles')
+  await useProfiles().initialize()
+  if (params.get('checks') === 'true') {
+    // The candidate chose the integrity check in the waiting room (without
+    // camera or voice checks, so no device opens).
+    const { useInterviewCheck } = await import('@/composables/useInterviewCheck')
+    await useInterviewCheck().begin({ interviewId: backend.cloudInterviewId, cloud: backend.cloud, camera: false })
+  }
+  const { default: AppLayout } = await import('@/layouts/AppLayout.vue')
+  const { default: Session } = await import('@/pages/interviews/Session.vue')
+  const router = createRouter({ history: createMemoryHistory(), routes: [
+    { path: '/interviews/:id', name: 'interview-session', component: Session },
+    { path: '/interview-room/:id', name: 'interview-room', component: (await import('@/pages/interviews/CandidateRoom.vue')).default },
+    { path: '/previous', component: { render: () => h('p', 'Previous page') } },
+    { path: '/panel/:id', name: 'panel-session', component: Session },
+    { path: '/interview-call/:id', name: 'interview-call', component: () => import('@/pages/tutoring/Session.vue') },
+    { path: '/tutoring/:id', name: 'tutoring-session', component: () => import('@/pages/tutoring/Session.vue') },
+    { path: '/:pathMatch(.*)*', component: { render: () => h('p', 'Elsewhere') } },
+  ] })
+  await router.push('/previous')
+  // The candidate's lobby is their waiting room; in the call they are on the tutoring call screen.
+  const path = params.get('seat') === 'candidate' && lobbyParam ? '/interview-room/fixture'
+    : params.get('missing') === '1' ? '/panel/missing' : backend.path
+  // Memory history doesn't populate the browser history adapter's back link.
+  await router.push({ path, state: { back: '/previous' } })
+  // As in `App.vue`, the layout is the root and fills the window.
+  createApp({ render: () => h(AppLayout, null, { default: () => h(RouterView) }) }).use(i18n).use(router).mount('#app')
+  Object.assign(window, { callFixture: {
+    people: backend.people,
+    calls: backend.calls,
+    unexpected: backend.unexpected,
+    forbidden: backend.forbidden,
+    media,
+    emit: backend.room.emit,
+    showVideo: backend.room.showVideo,
+    endRoom: backend.room.end,
     navigate: (path: string) => router.push(path),
   } })
 } else if (screen === 'confirm-dialog') {

@@ -99,6 +99,13 @@
   --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.08);
   --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.12), 0 4px 6px -4px rgb(0 0 0 / 0.08);
 
+  /* Dialogs (AppModal): the page behind is dimmed by the scrim, and the card is
+     lifted off it with an overlay shadow and an edge that reads against both
+     the card and the dimmed page. Dark sets its own values below. */
+  --modal-scrim: rgb(8 12 22 / 70%);
+  --modal-border: color-mix(in srgb, var(--app-foreground) 18%, var(--app-border));
+  --shadow-overlay: 0 0 0 1px rgb(0 0 0 / 5%), 0 10px 28px -8px rgb(0 0 0 / 30%), 0 32px 80px -16px rgb(0 0 0 / 50%);
+
   /* Focus Ring — WCAG 2.1 AA */
   --focus-ring: 0 0 0 2px var(--app-background), 0 0 0 4px var(--app-ring);
 
@@ -180,6 +187,11 @@
   --shadow: 0 1px 3px 0 rgb(0 0 0 / 0.5), 0 1px 2px -1px rgb(0 0 0 / 0.5);
   --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.5), 0 2px 4px -2px rgb(0 0 0 / 0.5);
   --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.5), 0 4px 6px -4px rgb(0 0 0 / 0.5);
+
+  /* A dark page barely dims, so the scrim is darker and the edge lighter. */
+  --modal-scrim: rgb(0 0 0 / 80%);
+  --modal-border: color-mix(in srgb, var(--app-foreground) 24%, var(--app-border));
+  --shadow-overlay: 0 0 0 1px rgb(255 255 255 / 7%), 0 10px 28px -8px rgb(0 0 0 / 60%), 0 32px 80px -12px rgb(0 0 0 / 80%);
 }
 
 /* Register custom colors with Tailwind v4 @theme —

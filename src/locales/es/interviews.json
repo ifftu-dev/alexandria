@@ -1,0 +1,38 @@
+{
+  "review": {
+    "evidenceLabel": "Evidencias de la entrevista",
+    "tabs": {
+      "scorecard": "Ficha de evaluación",
+      "notes": "Notas",
+      "integrity": "Integridad"
+    },
+    "notesTitle": "Notas privadas",
+    "notesEmpty": "No se tomaron notas privadas.",
+    "integrityNotRequested": "No se solicitó una comprobación de integridad para esta entrevista.",
+    "integrityOffline": "Los resultados de integridad se mostrarán cuando te conectes a {org}.",
+    "notFoundTitle": "No se encontró la entrevista",
+    "notFoundBody": "Es posible que la entrevista haya caducado o se haya eliminado de este dispositivo.",
+    "backToPrevious": "Volver",
+    "coverageStatus": {
+      "covered": "Cubierto",
+      "partial": "Parcial",
+      "not_covered": "Sin cubrir"
+    },
+    "source": {
+      "local_stt": "Transcripción en el dispositivo",
+      "remote_stt": "Transcripción remota",
+      "manual": "Entrada manual"
+    }
+  },
+  "panel": {
+    "clearRating": "Borrar",
+    "rating1": "1 Débil",
+    "rating2": "2 Irregular",
+    "rating3": "3 Bueno",
+    "rating4": "4 Sólido",
+    "sentAt": "Enviado a las {time}",
+    "editAndSendAgain": "Editar y volver a enviar",
+    "cancelEdit": "Cancelar",
+    "scorecardLockedHint": "Se envió a {org}. Edita la ficha y vuelve a enviarla para sustituirla."
+  }
+}

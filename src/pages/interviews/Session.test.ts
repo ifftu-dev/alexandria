@@ -34,7 +34,7 @@ it('disposes a losing local publication and joins the authoritative winner after
   })
   const wrapper = shallowMount(Session, { global: {
     plugins: [createI18n({ legacy: false, locale: 'en', messages: { en: {} }, missingWarn: false, fallbackWarn: false })],
-    stubs: { AppButton: false },
+    stubs: { AppButton: false, InterviewLobby: false },
   } })
   await flushPromises()
   const start = wrapper.findAllComponents(AppButton).find(button => button.text() === 'interviews.session.start')
@@ -65,7 +65,7 @@ it('does not replace an unreachable room while another panelist remains live', a
   })
   const wrapper = shallowMount(Session, { global: {
     plugins: [createI18n({ legacy: false, locale: 'en', messages: { en: {} }, missingWarn: false, fallbackWarn: false })],
-    stubs: { AppButton: false },
+    stubs: { AppButton: false, InterviewLobby: false },
   } })
   await flushPromises()
   const start = wrapper.findAllComponents(AppButton).find(button => button.text() === 'interviews.session.start')
@@ -93,15 +93,18 @@ it('asks a suggested follow-up through the call and turns a live signal on its a
     if (command === 'interview_get') return bundle
     if (command === 'interview_panel_status') return null
     if (command === 'tutoring_status') return null
+    if (command === 'tutoring_list_devices') return { audio_inputs: [], audio_outputs: [], cameras: [] }
     if (command === 'tutoring_list_sessions') return []
     if (command === 'interview_followups_for_signal') return [followup]
     return undefined
   })
   const wrapper = shallowMount(Session, { global: {
     plugins: [createI18n({ legacy: false, locale: 'en', messages: { en: {} }, missingWarn: false, fallbackWarn: false })],
-    stubs: { AppButton: false },
+    stubs: { AppButton: false, CallShell: false, LiveSessionControls: false },
   } })
   await flushPromises()
+  const guide = wrapper.findAll('button').find(button => button.text() === 'interviews.shell.panel.guide')
+  await guide!.trigger('click')
   const ask = wrapper.findAllComponents(AppButton).find(button => button.text() === 'interviews.session.askNow')
   expect(ask).toBeDefined()
   await ask!.trigger('click'); await flushPromises()
@@ -122,5 +125,28 @@ it('asks a suggested follow-up through the call and turns a live signal on its a
   } })
   await flushPromises()
   expect(mocks.invoke.mock.calls.filter(([cmd]) => cmd === 'interview_followups_for_signal')).toHaveLength(asked)
+  wrapper.unmount()
+})
+
+it('places the reason Start is waiting before the Prepare section', async () => {
+  const bundle = {
+    session: { id: 'seat', title: 'Design interview', status: 'draft', duration_minutes: 45 },
+    participants: [{ id: 'p1', display_name: 'Jordan', role: 'candidate', consented_at: null }],
+    notes: [], transcript: [], followups: [], criteria: [],
+  }
+  mocks.invoke.mockImplementation(async (command: string) => {
+    if (command === 'interview_get') return bundle
+    if (command === 'tutoring_list_devices') return { cameras: [], audio_inputs: [], audio_outputs: [] }
+    return null
+  })
+  const wrapper = shallowMount(Session, { global: {
+    plugins: [createI18n({ legacy: false, locale: 'en', messages: { en: {} }, missingWarn: false, fallbackWarn: false })],
+    stubs: { AppButton: false, InterviewLobby: false },
+  } })
+  await flushPromises()
+  const start = wrapper.get('[data-testid=start-interview]')
+  expect(start.attributes('disabled')).toBeDefined()
+  expect(wrapper.get('#start-reason').text()).toContain('tutoring.lobby.waitingChoices')
+  expect(start.element.compareDocumentPosition(wrapper.get('[data-testid=prepare]').element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   wrapper.unmount()
 })

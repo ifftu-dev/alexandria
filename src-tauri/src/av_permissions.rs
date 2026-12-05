@@ -19,12 +19,12 @@
 /// Resolves once the user has answered. `Err` carries a message fit for the
 /// session-start error path.
 #[cfg(not(target_os = "android"))]
-pub async fn ensure_camera_and_microphone() -> Result<(), String> {
+pub async fn ensure(_camera: bool, _microphone: bool) -> Result<(), String> {
     Ok(())
 }
 
 #[cfg(target_os = "android")]
-pub async fn ensure_camera_and_microphone() -> Result<(), String> {
+pub async fn ensure(camera: bool, microphone: bool) -> Result<(), String> {
     use std::time::Duration;
 
     const GRANTED: i32 = 1;
@@ -34,14 +34,15 @@ pub async fn ensure_camera_and_microphone() -> Result<(), String> {
     const WAIT: Duration = Duration::from_secs(120);
     const POLL: Duration = Duration::from_millis(200);
 
-    if jni::state()? == GRANTED {
+    let mask = i32::from(camera) | (i32::from(microphone) << 1);
+    if mask == 0 || jni::state(mask)? == GRANTED {
         return Ok(());
     }
-    jni::request()?;
+    jni::request(mask)?;
     let deadline = tokio::time::Instant::now() + WAIT;
     loop {
         tokio::time::sleep(POLL).await;
-        match jni::state()? {
+        match jni::state(mask)? {
             GRANTED => return Ok(()),
             PENDING if tokio::time::Instant::now() < deadline => continue,
             PENDING => {
@@ -49,8 +50,8 @@ pub async fn ensure_camera_and_microphone() -> Result<(), String> {
             }
             _ => {
                 return Err(
-                    "Camera and microphone access is needed for a live session. \
-                            Allow both for Alexandria in Android's app settings and try again."
+                    "Access to the selected device is needed for this call. \
+                            Allow the selected device for Alexandria in Android's app settings and try again."
                         .into(),
                 )
             }
@@ -127,17 +128,74 @@ pub(crate) mod jni {
         .map_err(|e| format!("{ACTIVITY}: {e}"))
     }
 
-    pub fn state() -> Result<i32, String> {
+    pub fn state(mask: i32) -> Result<i32, String> {
         with_activity_class(|env, class| {
-            env.call_static_method(class, "avPermissionState", "()I", &[])
+            env.call_static_method(class, "avPermissionState", "(I)I", &[JValue::Int(mask)])
                 .and_then(|v| v.i())
         })
     }
 
-    pub fn request() -> Result<(), String> {
+    pub fn request(mask: i32) -> Result<(), String> {
         with_activity_class(|env, class| {
-            env.call_static_method(class, "requestAvPermissions", "()V", &[])
+            env.call_static_method(class, "requestAvPermissions", "(I)V", &[JValue::Int(mask)])
                 .map(|_| ())
         })
+    }
+}
+
+/// Open the privacy controls for the selected device (the app's page on mobile).
+pub fn open_settings(camera: bool) -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    {
+        let _ = camera;
+        jni::with_activity_class(|env, class| {
+            env.call_static_method(class, "openAppSettings", "()V", &[])
+                .map(|_| ())
+        })
+    }
+    #[cfg(target_os = "ios")]
+    {
+        use objc2::{class, msg_send, rc::Retained, runtime::AnyObject};
+        let _ = camera;
+        crate::tutoring::media::main_thread::run_on_main_thread(|| {
+            // SAFETY: UIKit requires its shared application on the main thread.
+            // All selectors below use Foundation/UIKit object or void returns.
+            unsafe {
+                let app: Retained<AnyObject> = msg_send![class!(UIApplication), sharedApplication];
+                let text: Retained<AnyObject> =
+                    msg_send![class!(NSString), stringWithUTF8String: c"app-settings:".as_ptr()];
+                let url: Retained<AnyObject> = msg_send![class!(NSURL), URLWithString: &*text];
+                let options: Retained<AnyObject> = msg_send![class!(NSDictionary), dictionary];
+                let _: () = msg_send![&*app, openURL: &*url, options: &*options, completionHandler: None::<&block2::Block<dyn Fn(objc2::runtime::Bool)>>];
+            }
+            Ok(())
+        })
+    }
+    #[cfg(desktop)]
+    {
+        use std::process::Command;
+        #[cfg(target_os = "macos")]
+        let result = Command::new("open")
+            .arg(if camera {
+                "x-apple.systempreferences:com.apple.preference.security?Privacy_Camera"
+            } else {
+                "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone"
+            })
+            .status();
+        #[cfg(target_os = "windows")]
+        let result = Command::new("explorer.exe")
+            .arg(if camera {
+                "ms-settings:privacy-webcam"
+            } else {
+                "ms-settings:privacy-microphone"
+            })
+            .spawn()
+            .map(|_| ());
+        #[cfg(all(desktop, not(any(target_os = "macos", target_os = "windows"))))]
+        let result = Command::new("gnome-control-center")
+            .arg(if camera { "camera" } else { "microphone" })
+            .spawn()
+            .or_else(|_| Command::new("systemsettings").spawn());
+        result.map(|_| ()).map_err(|e| e.to_string())
     }
 }

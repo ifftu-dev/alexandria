@@ -1,0 +1,43 @@
+# The candidate's and the tutoring call in the shell
+
+Triage: done
+Type: task
+Repos: alexandria
+Part of: docs/interviews-visual-pass-spec.md
+Blocked by: docs/interviews-visual-pass/03-call-shell-on-phones.md
+
+Spec: Implementation Decisions → Call shell (candidate and tutoring seats, diagnostics, mini call window), Shared → Dialog elevation (moving the hand-built dialogs); Further Notes (build order steps 2, 8 for the closing card, 10 for the dialogs); Testing Decisions → Desktop UI suite, Vitest.
+
+## What to build
+
+The tutoring call screen (`pages/tutoring/Session.vue`, which also serves `interview-call`) drops its own layout and its duplicated phone and desktop templates and renders through the call shell, using the role-to-panels rule for the candidate and tutoring seats.
+
+- **Candidate.** Panels Chat and People. Desktop bar: Microphone, Camera, Share, Captions, Chat, Leave; phone bar: Microphone, Camera, Captions, Chat, Leave. Strip title "{role} at {organisation}". One "Checks on" chip in place of the separate check chips, opening a plain explanation of what is running. Connection details and Sentinel state are not offered to a candidate in release builds. None of the panel's surfaces (Guide, Transcript, Notes, coverage, scorecard, the candidate's evidence) exist for this seat.
+- **Interview wording.** A candidate never sees tutoring wording: no invite hint, no "Session Ended", no "You are not in this session".
+- **Closing card.** When an interview ends the candidate sees a card in place of the stage: the interview has ended, what they shared, and where the answer will appear. It does not return them to the waiting room.
+- **Tutoring.** Panels Chat and People plus the invite open tutoring has today; its bar is today's set in the shell's bar. Invite, chat and captions stay where a tutor finds them.
+- **One Leave**, in the bar, with the existing confirmation. Captions live in the bar.
+- **Dialogs.** The screen's six hand-built dialogs move to the shared modal, so they gain the dialog role, focus containment, Escape and the standard transition.
+- **Mini call window.** Its title and labels come from the call kind (never "Tutoring" for an interview); its buttons are 44 pixels on a phone.
+- New strings into the English catalogs; targets 44 pixels (48 in the phone bar).
+
+## Acceptance criteria
+
+- [x] Desktop UI (call fixture), candidate and tutoring, light and dark, at 390×844, 360×800, 1100×800 and 1440×900: stage non-zero, control bar inside the viewport, panels and buttons match the rule, exactly one Leave, chat header "Everyone in this call", chat a bottom sheet on phones and never over the stage on desktop.
+- [x] Desktop UI, candidate: no Guide, Transcript, Notes, scorecard or diagnostics entry; the strip reads "{role} at {organisation}"; the "Checks on" chip opens its explanation; no tutoring wording appears anywhere in the call or the mini window.
+- [x] Desktop UI, candidate: ending the interview shows the closing card in place of the stage.
+- [x] Desktop UI, tutoring: the invite control is present for open tutoring and absent for every interview seat.
+- [x] Desktop UI: each moved dialog has the dialog role, keeps focus inside, closes on Escape and returns focus (extend the existing dialog checks).
+- [x] Desktop UI: the mini call window shows interview wording for an interview call, and its buttons are at least 44 pixels at 390×844.
+- [x] Vitest: the wording the mini window takes from the call kind has a table test beside `callKinds.test.ts`; the role-to-panels table test stays green.
+- [x] `vue-tsc -b --noEmit`, `npm test` and `npm run test:desktop-ui` pass.
+
+## Notes
+
+- 2026-12-06: built in `7b73ad66` and `62654d44`, plus a test-name fix in the follow-up docs commit; integration merged in `6b4077c7`.
+  - **Built:** `pages/tutoring/Session.vue` now renders through `CallShell`, `CallStatusStrip`, `CallStage`, `LiveParticipantTile` and `LiveSessionControls`. The duplicated phone and desktop templates are gone. Panels and bars come from `callSurface`: the candidate gets Chat and People, and open tutoring adds Invite. A classroom call shown here has no Invite. The strip reads "{role} at {organisation}" from the accepted invitation in `hiring_history`. A "Checks on" chip opens a plain explanation. Tutoring's Invite button sits in the strip and opens the Invite panel, which offers Copy Invite and the QR code. Leave and Captions are in the bar, and Leave keeps the existing confirmation. When the candidate leaves or the panel ends the room, the integrity check still finishes and sends its result. The candidate then sees a closing card in place of the call, showing what was shared (`SharedIntegrityReport`) and where the answer will appear, and the call does not return to the waiting room. The candidate's alone, not-joined and back-button wording no longer uses tutoring copy. The six hand-built dialogs now use `AppModal`: leave, devices, iOS sound devices, ticket fallback, QR invite and caption consent. The new checks explanation uses it too. `TutoringPiP` takes its title and preview name from `callWording(kind)`, and its buttons are at least 44 px below 768 px.
+  - **Shell changes:** `CallShell` takes `startClosed` (no panel until one is opened; on a phone the sheet closes instead of peeking) and passes `openPanel` to the status slot. `CallStatusStrip` takes `backLabel`, shows More only when it has items, and returns focus to More before a menu item acts. That lets a dialog opened from More return focus there.
+  - **Deviations:** Connection details are never offered to a candidate, debug builds included. The sidebar's collapse during a call still covers only the interviewer and panel seats. The iOS sound-devices dialog uses the shared modal, but Desktop UI cannot reach it because it only exists on iOS. Leaving from the mini window still sends a candidate with a running check back to the waiting room, as before; the closing card covers leaving from the call screen and the panel ending the room. The closing card points to Settings → Organisations until the Interviews page (ticket 10) lands.
+  - **Test evidence:** `guest-call.spec.ts` was written first and failed against the old screen because it had no shell tiles. It now covers the candidate and tutoring at 390×844, 360×800, 1100×800 and 1440×900 in light and dark (stage, bar inside the viewport, the rule's buttons at 44 or 48 px, one Leave, the chat header, the sheet on phones and the side column on desktop). It also covers no interviewer surfaces or diagnostics for the candidate, no tutoring wording, the Checks on explanation, Invite only for open tutoring, the closing card both ways (with and without a sent report), focus containment, Escape and focus return for each dialog reachable on desktop, and the mini window's wording and 44 px buttons. The call fixture gained the `candidate` and `tutoring` seats, `checks`, `endRoom()` and a profile name. The `callWording` table test failed before implementation. `interview-phone.spec.ts` now expects interview wording on `/interview-call`. The long-transcript drawer check now waits for the drawer's motion to finish, after a 1-in-16 flake in Chromium. After the fix it passed 40 of 40.
+  - **Checks:** `npx vue-tsc -b --noEmit`, `npm run check:tauri-commands`, `npm run i18n:parity`, `npm run i18n:no-raw-text` and `bash scripts/check-docs.sh` passed. `npx vitest run` passed 1,246 tests. `npx playwright test guest-call interview-call interview-phone` passed 208 tests in Chromium and WebKit. The full `npx playwright test --workers=4` run finished with 1,082 passed, 4 skipped and 14 failed. Six failures were the `motion-step4` live-call test, which used the old camera-button names; it now uses the shell's "Turn camera on/off" and passes 6 of 6. The other eight were SCORM conformance tests under four-worker load; rerun on their own, they passed 20 of 20. No Rust changed. The new strings are English-only under `interviews.call`, which is exempt from parity until ticket 14.
+  - **Merge with the shared lobby (ticket 06), 2026-12-06:** ticket 06 had also used `?seat=candidate` in the call fixture, to mean the candidate's lobby. The fixture now opens `/interview-room/fixture` only for `seat=candidate&lobby=1`; without `lobby`, `seat=candidate` opens the candidate's call. The fixture keeps both invitation records. After the merge, `guest-call`, `interview-call`, `interview-phone`, `interview-lobby` and `motion-step4` passed 276 tests in Chromium and WebKit. `npx vitest run` passed 1,250 tests, and `vue-tsc`, i18n parity, the raw-text check and the Tauri command check passed.

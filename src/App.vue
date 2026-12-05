@@ -279,7 +279,7 @@ onUnmounted(() => {
   </div>
   <AppStartupStatus v-else-if="!ready" />
   <component v-else :is="layout">
-    <router-view />
+    <router-view :key="route.name === 'interview-room' || route.name === 'interview-session' || route.name === 'panel-session' ? route.path : undefined" />
   </component>
 
   <!-- Signed-update prompt; self-hides until a check finds an update. -->

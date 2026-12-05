@@ -75,8 +75,8 @@ for (const mode of MODES) {
     const unmute = page.getByRole('button', { name: 'Unmute microphone' })
     await expect(unmute).toBeVisible()
     expectMotion(await motionOnChange(unmute, 'title', 'Mute microphone'), mode)
-    await expectPressFeedback(page, page.getByRole('button', { name: 'Turn on camera' }), mode)
-    await expect(page.getByRole('button', { name: 'Turn off camera' })).toBeVisible()
+    await expectPressFeedback(page, page.getByRole('button', { name: 'Turn camera on' }), mode)
+    await expect(page.getByRole('button', { name: 'Turn camera off' })).toBeVisible()
 
     await page.getByRole('button', { name: 'Chat', exact: true }).click()
     const input = page.getByPlaceholder('Type a message…')

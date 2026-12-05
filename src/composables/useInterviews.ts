@@ -17,6 +17,7 @@ import type {
 import { errorMessage } from '@/utils/errorMessage'
 
 const interviews = ref<InterviewSession[]>([])
+let interviewRead = 0
 const activeInterview = ref<InterviewBundle | null>(null)
 const loading = ref(false)
 const error = ref<string | null>(null)
@@ -45,7 +46,9 @@ export function useInterviews() {
   }
 
   async function getInterview(id: string): Promise<InterviewBundle | null> {
+    const request = ++interviewRead
     const result = await run(() => invoke<InterviewBundle | null>('interview_get', { id }))
+    if (interviewRead !== request) return null
     activeInterview.value = result
     return result
   }

@@ -82,11 +82,78 @@ pub struct PanelSession {
     pub interview: PanelInterview,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Rating {
     pub criterion: String,
     /// 1–4, or none when the panelist did not score it.
     pub rating: Option<u8>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScoredCriterion {
+    pub criterion: String,
+    pub rating: Option<u8>,
+    pub coverage: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScorecardBody {
+    pub ratings: Vec<ScoredCriterion>,
+    pub recommendation: String,
+    pub notes: String,
+}
+
+/// A receipt for the scorecard accepted by the organisation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SentScorecard {
+    #[serde(flatten)]
+    pub body: ScorecardBody,
+    pub sent_at: String,
+}
+
+/// Local panel-seat metadata returned with an interview session when the
+/// session is linked to an organisation's panel in Cloud.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InterviewPanelSeat {
+    pub organization: String,
+    pub sent_scorecard: Option<SentScorecard>,
+}
+
+/// Panel-seat metadata stored on the local interview session, if this session
+/// is linked to an organisation's panel.
+pub(crate) fn panel_seat(
+    conn: &Connection,
+    session_id: &str,
+) -> Result<Option<InterviewPanelSeat>, String> {
+    let row = conn
+        .query_row(
+            "SELECT cloud_org, sent_scorecard_json, sent_scorecard_at
+               FROM interview_sessions WHERE id = ?1 AND cloud_interview_id IS NOT NULL",
+            params![session_id],
+            |r| {
+                Ok((
+                    r.get::<_, Option<String>>(0)?,
+                    r.get::<_, Option<String>>(1)?,
+                    r.get::<_, Option<String>>(2)?,
+                ))
+            },
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+    let Some((cloud_org, sent_json, sent_at)) = row else {
+        return Ok(None);
+    };
+    let sent_scorecard = match (sent_json, sent_at) {
+        (Some(json), Some(sent_at)) => Some(SentScorecard {
+            body: serde_json::from_str(&json).map_err(|e| e.to_string())?,
+            sent_at,
+        }),
+        _ => None,
+    };
+    Ok(Some(InterviewPanelSeat {
+        organization: cloud_org.unwrap_or_default(),
+        sent_scorecard,
+    }))
 }
 
 async fn fetch(link: &PanelLink) -> Result<PanelInterview, String> {
@@ -414,6 +481,60 @@ pub async fn interview_panel_set_room(
     Ok(panel)
 }
 
+/// Prepare the panel link and validated scorecard payload from the local session.
+fn prepare_scorecard(
+    conn: &Connection,
+    session_id: &str,
+    ratings: &[Rating],
+    recommendation: &str,
+    notes: &str,
+) -> Result<(PanelLink, Value), String> {
+    let link = stored_link(conn, session_id)?;
+    let covered = coverage(conn, session_id)?;
+    let body = scorecard_body(&covered, ratings, recommendation, notes)?;
+    Ok((link, body))
+}
+
+/// Persist the last scorecard accepted by Cloud against this panel seat's
+/// local session.
+fn record_sent_scorecard(
+    conn: &Connection,
+    session_id: &str,
+    body: &Value,
+    sent_at: &str,
+) -> Result<SentScorecard, String> {
+    let sent = SentScorecard {
+        body: serde_json::from_value(body.clone()).map_err(|e| e.to_string())?,
+        sent_at: sent_at.to_owned(),
+    };
+    let encoded = serde_json::to_string(body).map_err(|e| e.to_string())?;
+    let updated = conn
+        .execute(
+            "UPDATE interview_sessions
+                SET sent_scorecard_json = ?2, sent_scorecard_at = ?3
+              WHERE id = ?1 AND cloud_interview_id IS NOT NULL",
+            params![session_id, encoded, sent_at],
+        )
+        .map_err(|e| e.to_string())?;
+    if updated == 0 {
+        return Err("this interview is not linked to an organisation's panel".into());
+    }
+    Ok(sent)
+}
+
+/// Deliver a prepared scorecard to Cloud and record it locally only after
+/// Cloud accepts it.
+async fn deliver_scorecard<P, R, RFut>(prepare: P, record: R) -> Result<SentScorecard, String>
+where
+    P: std::future::Future<Output = Result<(PanelLink, Value), String>>,
+    R: FnOnce(Value) -> RFut,
+    RFut: std::future::Future<Output = Result<SentScorecard, String>>,
+{
+    let (link, body) = prepare.await?;
+    panel_request(&link, reqwest::Method::POST, "/scorecard", Some(&body)).await?;
+    record(body).await
+}
+
 /// Send this panelist's scorecard to the organisation.
 #[tauri::command]
 pub async fn interview_panel_scorecard(
@@ -422,20 +543,37 @@ pub async fn interview_panel_scorecard(
     ratings: Vec<Rating>,
     recommendation: String,
     notes: String,
-) -> Result<Value, String> {
-    let link = link_for(&state, &session_id).await?;
-    let id = session_id.clone();
-    let covered = state
-        .db_executor
-        .execute(
-            DatabaseWorkload::Instructor,
-            state.profile_lease(),
-            "interview.panel.coverage",
-            move |db| coverage(db.conn(), &id),
-        )
-        .await?;
-    let body = scorecard_body(&covered, &ratings, &recommendation, &notes)?;
-    panel_request(&link, reqwest::Method::POST, "/scorecard", Some(&body)).await
+) -> Result<SentScorecard, String> {
+    let state_ref = &state;
+    let prepare_id = session_id.clone();
+    let record_id = session_id;
+    deliver_scorecard(
+        async move {
+            state_ref
+                .db_executor
+                .execute(
+                    DatabaseWorkload::Instructor,
+                    state_ref.profile_lease(),
+                    "interview.panel.prepare_scorecard",
+                    move |db| {
+                        prepare_scorecard(db.conn(), &prepare_id, &ratings, &recommendation, &notes)
+                    },
+                )
+                .await
+        },
+        move |body| async move {
+            state_ref
+                .db_executor
+                .execute(
+                    DatabaseWorkload::Instructor,
+                    state_ref.profile_lease(),
+                    "interview.panel.record_scorecard",
+                    move |db| record_sent_scorecard(db.conn(), &record_id, &body, &now_rfc3339()),
+                )
+                .await
+        },
+    )
+    .await
 }
 
 #[cfg(test)]
@@ -551,6 +689,184 @@ mod tests {
         let elsewhere = check_link(db.conn(), &other).unwrap();
         assert_eq!(elsewhere.host, "other.example");
         assert_eq!(elsewhere.session_id, None);
+    }
+
+    /// A stand-in for Cloud's panel API: answers each request with the next
+    /// status in `statuses` and hands back the bodies it was sent.
+    async fn cloud_stub(
+        statuses: Vec<u16>,
+    ) -> (String, tokio::sync::mpsc::UnboundedReceiver<Value>) {
+        use bytes::Bytes;
+        use http_body_util::{BodyExt, Full};
+        use hyper::{body::Incoming, service::service_fn, Request, Response};
+        use hyper_util::rt::TokioIo;
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let (send, receive) = tokio::sync::mpsc::unbounded_channel();
+        tokio::spawn(async move {
+            for status in statuses {
+                let (stream, _) = listener.accept().await.unwrap();
+                let handler = service_fn(|request: Request<Incoming>| async {
+                    let body = request.into_body().collect().await?.to_bytes();
+                    let _ = send.send(serde_json::from_slice(&body).unwrap());
+                    let response = Response::builder()
+                        .status(status)
+                        .body(Full::new(Bytes::from_static(br#"{"ok":true}"#)))
+                        .unwrap();
+                    Ok::<_, hyper::Error>(response)
+                });
+                hyper::server::conn::http1::Builder::new()
+                    .keep_alive(false)
+                    .serve_connection(TokioIo::new(stream), handler)
+                    .await
+                    .unwrap();
+            }
+        });
+        (origin, receive)
+    }
+
+    async fn send(
+        db: &Database,
+        session_id: &str,
+        rating: Option<u8>,
+        recommendation: &str,
+        notes: &str,
+        sent_at: &str,
+    ) -> Result<SentScorecard, String> {
+        let ratings = vec![Rating {
+            criterion: "Communication".into(),
+            rating,
+        }];
+        deliver_scorecard(
+            async { prepare_scorecard(db.conn(), session_id, &ratings, recommendation, notes) },
+            |body| async move { record_sent_scorecard(db.conn(), session_id, &body, sent_at) },
+        )
+        .await
+    }
+
+    fn seat(db: &Database, id: &str) -> InterviewPanelSeat {
+        super::super::interview::get_interview_impl(db.conn(), id)
+            .unwrap()
+            .unwrap()
+            .panel_seat
+            .expect("a panel seat")
+    }
+
+    #[tokio::test]
+    async fn a_sent_scorecard_is_stored_with_its_time_and_returned_with_the_session() {
+        let (cloud, mut received) = cloud_stub(vec![200, 200, 500]).await;
+        let db = Database::open_in_memory().unwrap();
+        db.run_migrations().unwrap();
+        let parsed = parse_panel_link(&link(&cloud)).unwrap();
+        let id = attach_session(db.conn(), &parsed, &interview(), "2026-12-05T13:00:00Z").unwrap();
+
+        let fresh = seat(&db, &id);
+        assert_eq!(fresh.organization, "IFFTU");
+        assert_eq!(fresh.sent_scorecard, None);
+
+        let first = send(&db, &id, Some(4), "yes", " Clear. ", "2026-12-05T14:02:00Z")
+            .await
+            .unwrap();
+        assert_eq!(first.sent_at, "2026-12-05T14:02:00Z");
+        let posted = received.recv().await.unwrap();
+        assert_eq!(posted["recommendation"], "yes");
+        let stored = seat(&db, &id).sent_scorecard.expect("stored after a send");
+        assert_eq!(stored, first);
+        assert_eq!(
+            serde_json::to_value(&stored.body.ratings).unwrap(),
+            posted["ratings"]
+        );
+        assert_eq!(stored.body.recommendation, "yes");
+        assert_eq!(stored.body.notes, "Clear.");
+        assert_eq!(
+            stored.body.ratings,
+            vec![
+                ScoredCriterion {
+                    coverage: "not_covered".into(),
+                    criterion: "Communication".into(),
+                    rating: Some(4)
+                },
+                ScoredCriterion {
+                    coverage: "not_covered".into(),
+                    criterion: "Technical depth".into(),
+                    rating: None
+                },
+            ]
+        );
+
+        // Sending again replaces the stored scorecard.
+        let second = send(&db, &id, None, "strong_no", "", "2026-12-05T14:30:00Z")
+            .await
+            .unwrap();
+        assert_eq!(
+            received.recv().await.unwrap()["recommendation"],
+            "strong_no"
+        );
+        assert_eq!(seat(&db, &id).sent_scorecard, Some(second.clone()));
+        assert_eq!(second.body.ratings[0].rating, None);
+
+        // A send Cloud refuses stores nothing: the last scorecard that
+        // arrived stays the one shown.
+        assert!(send(&db, &id, Some(1), "no", "", "2026-12-05T15:00:00Z")
+            .await
+            .is_err());
+        assert_eq!(seat(&db, &id).sent_scorecard, Some(second));
+    }
+
+    #[tokio::test]
+    async fn a_failed_first_send_stores_nothing() {
+        let (cloud, _received) = cloud_stub(vec![503]).await;
+        let db = Database::open_in_memory().unwrap();
+        db.run_migrations().unwrap();
+        let parsed = parse_panel_link(&link(&cloud)).unwrap();
+        let id = attach_session(db.conn(), &parsed, &interview(), "2026-12-05T13:00:00Z").unwrap();
+        assert!(send(&db, &id, Some(3), "yes", "", "2026-12-05T14:02:00Z")
+            .await
+            .is_err());
+        assert_eq!(seat(&db, &id).sent_scorecard, None);
+    }
+
+    #[test]
+    fn an_own_interview_has_no_panel_seat() {
+        let db = Database::open_in_memory().unwrap();
+        db.run_migrations().unwrap();
+        let bundle = create_interview_impl(
+            db.conn(),
+            &CreateInterviewRequest {
+                title: "Own".into(),
+                objective: None,
+                role_assessment_id: None,
+                tutoring_session_id: None,
+                duration_minutes: 30,
+                retention_days: 30,
+                record_audio: false,
+                record_video: false,
+                sentinel_enabled: false,
+                participants: vec![
+                    CreateInterviewParticipant {
+                        display_name: "Me".into(),
+                        role: "interviewer".into(),
+                        peer_id: None,
+                    },
+                    CreateInterviewParticipant {
+                        display_name: "Candidate".into(),
+                        role: "candidate".into(),
+                        peer_id: None,
+                    },
+                ],
+                criteria: vec!["Communication".to_string().into()],
+            },
+            "2026-12-05T13:00:00Z",
+        )
+        .unwrap();
+        assert!(bundle.panel_seat.is_none());
+        assert!(record_sent_scorecard(
+            db.conn(),
+            &bundle.session.id,
+            &serde_json::json!({"ratings": [], "recommendation": "yes", "notes": ""}),
+            "2026-12-05T14:02:00Z"
+        )
+        .is_err());
     }
 
     #[test]

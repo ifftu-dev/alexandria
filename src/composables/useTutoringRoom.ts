@@ -331,6 +331,7 @@ async function refreshSessions(): Promise<void> {
 
 /** What a call is for, recorded with it when it is created or joined. */
 export interface CallContext {
+  media?: { camera: boolean; microphone: boolean }
   kind?: CallKind
   /** The classroom, interview or plugin element it belongs to. */
   contextId?: string | null
@@ -354,6 +355,7 @@ async function createRoom(
       cameraId: cameraId || null,
       micId: micId || null,
       speakerId: speakerId || null,
+      ...(call.media && { media: call.media }),
       kind: call.kind ?? 'tutoring',
       contextId: call.contextId ?? null,
     })
@@ -397,6 +399,7 @@ async function joinRoom(
       cameraId: cameraId || null,
       micId: micId || null,
       speakerId: speakerId || null,
+      ...(call.media && { media: call.media }),
       kind: call.kind ?? 'tutoring',
       contextId: call.contextId ?? null,
     })

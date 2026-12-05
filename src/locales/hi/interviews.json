@@ -1,0 +1,38 @@
+{
+  "review": {
+    "evidenceLabel": "साक्षात्कार के साक्ष्य",
+    "tabs": {
+      "scorecard": "स्कोरकार्ड",
+      "notes": "नोट्स",
+      "integrity": "सत्यनिष्ठा"
+    },
+    "notesTitle": "निजी नोट्स",
+    "notesEmpty": "कोई निजी नोट नहीं लिया गया।",
+    "integrityNotRequested": "इस साक्षात्कार के लिए सत्यनिष्ठा जाँच का अनुरोध नहीं किया गया था।",
+    "integrityOffline": "{org} से जुड़ने पर जाँच के परिणाम दिखेंगे।",
+    "notFoundTitle": "साक्षात्कार नहीं मिला",
+    "notFoundBody": "हो सकता है इस साक्षात्कार की अवधि समाप्त हो गई हो या इसे इस डिवाइस से हटा दिया गया हो।",
+    "backToPrevious": "वापस जाएँ",
+    "coverageStatus": {
+      "covered": "चर्चा हुई",
+      "partial": "आंशिक चर्चा",
+      "not_covered": "चर्चा नहीं हुई"
+    },
+    "source": {
+      "local_stt": "डिवाइस पर प्रतिलेखन",
+      "remote_stt": "दूरस्थ प्रतिलेखन",
+      "manual": "मैन्युअल प्रविष्टि"
+    }
+  },
+  "panel": {
+    "clearRating": "साफ़ करें",
+    "rating1": "1 कमज़ोर",
+    "rating2": "2 मिश्रित",
+    "rating3": "3 अच्छा",
+    "rating4": "4 मज़बूत",
+    "sentAt": "{time} पर भेजा गया",
+    "editAndSendAgain": "संपादित करके फिर भेजें",
+    "cancelEdit": "रद्द करें",
+    "scorecardLockedHint": "{org} को भेजा गया। इसे बदलने के लिए संपादित करके फिर भेजें।"
+  }
+}

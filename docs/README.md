@@ -63,12 +63,34 @@ Open work, tracked as described in [agents/issue-tracker.md](agents/issue-tracke
 | [assessment-hardening-spec.md](assessment-hardening-spec.md) | Answer custody, hosted item banks and attempts, the companion level, probes against a fixed clock, with [tickets](assessment-hardening/) |
 | [course-access-spec.md](course-access-spec.md) | Private courses for organisations, co-instructors and teaching assistants, and sharing public courses within limits each learner sets |
 | [credential-trust-spec.md](credential-trust-spec.md) | Checkable attestation evidence, provenance-based scoring and organisation-issued credentials |
+| [interviews-visual-pass-spec.md](interviews-visual-pass-spec.md) | One call layout for interviewers, panelists, candidates and tutoring on desktop and phone, a lobby, the scorecard and the candidate's Interviews page |
 | [learning-standards-spec.md](learning-standards-spec.md) | Playing SCORM and cmi5 packages, xAPI learning records and the hosted record store, with [tickets](learning-standards/) |
 | [personhood-trust-proposal.md](personhood-trust-proposal.md) | Personhood issuer trust and account binding |
+| [phone-chrome-spec.md](phone-chrome-spec.md) | Smaller app bars on phones, a reading mode in lessons, resuming where you stopped |
 | [relay-transport-hint-spec.md](relay-transport-hint-spec.md) | Which transports each relay in the network profile serves, so the app, relays and monitoring dial only those, with [tickets](relay-transport-hint/) |
+| [search-history-spec.md](search-history-spec.md) | Remembering past searches on this device, with removal one by one or all at once |
 | [sentinel-federation.md](sentinel-federation.md) | Federated Sentinel threat model and privacy budget |
 | [sentinel-trust-profiles-spec.md](sentinel-trust-profiles-spec.md) | Sentinel trust profiles, verification rungs and measured signals, with [tickets](sentinel-trust-profiles/) |
+| [small-models-spec.md](small-models-spec.md) | On-device search, cheaper job-description reading in Cloud, cached tutor replies and author-time drafts in Studio |
+| [window-drag-regions-spec.md](window-drag-regions-spec.md) | One strip at the top of the window is the only place it drags from, on every screen |
 | [upstream/](upstream/) | Bug reports drafted for upstream crates, not yet filed |
+
+## Research
+
+Background reading behind specs and decisions. Each note records what was read and when; none of them is a commitment to build.
+
+| Doc | What it covers |
+|---|---|
+| [window-drag-regions-research.md](window-drag-regions-research.md) | Where the desktop window drags from, and what each platform expects |
+| [mobile-chrome-research.md](mobile-chrome-research.md) | How much of a phone screen the app's bars take, and how learners move through course content |
+| [search-history-research.md](search-history-research.md) | Remembering past searches, and the controls for removing them |
+| [cheap-model-use-cases-research.md](cheap-model-use-cases-research.md) | Where small hosted models and on-device models could help in the app and Cloud |
+| [interviews-visual-pass-research.md](interviews-visual-pass-research.md) | Every interview screen for both roles, on desktop and phone, with a proposed layout |
+| [motion-design-research.md](motion-design-research.md) | Motion and animation references |
+| [skill-graph-ui-research.md](skill-graph-ui-research.md), [skill-graph-visual-research.md](skill-graph-visual-research.md) | Graph interfaces and visual references for the skill graph |
+| [blacksmith-ci-research.md](blacksmith-ci-research.md), [ci-runner-alternatives-research.md](ci-runner-alternatives-research.md) | CI runner fit, cost and alternatives |
+| [blockfrost-dependency-research.md](blockfrost-dependency-research.md) | Whether the Blockfrost dependency is needed, and what could replace it |
+| [node2shell-http2shell-research.md](node2shell-http2shell-research.md) | Node2Shell and HTTP2Shell, with repository recommendations |
 
 ## Decisions and audits
 

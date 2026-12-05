@@ -1,0 +1,38 @@
+{
+  "review": {
+    "evidenceLabel": "面试依据",
+    "tabs": {
+      "scorecard": "评分表",
+      "notes": "笔记",
+      "integrity": "诚信检查"
+    },
+    "notesTitle": "私人笔记",
+    "notesEmpty": "没有私人笔记。",
+    "integrityNotRequested": "此次面试未要求进行诚信检查。",
+    "integrityOffline": "连接到 {org} 后即可查看诚信检查结果。",
+    "notFoundTitle": "找不到面试",
+    "notFoundBody": "此次面试可能已过期，或已从此设备中移除。",
+    "backToPrevious": "返回",
+    "coverageStatus": {
+      "covered": "已涵盖",
+      "partial": "部分涵盖",
+      "not_covered": "未涵盖"
+    },
+    "source": {
+      "local_stt": "设备端转录",
+      "remote_stt": "远程转录",
+      "manual": "手动输入"
+    }
+  },
+  "panel": {
+    "clearRating": "清除",
+    "rating1": "1 较弱",
+    "rating2": "2 表现不一",
+    "rating3": "3 良好",
+    "rating4": "4 出色",
+    "sentAt": "已于 {time} 发送",
+    "editAndSendAgain": "编辑并重新发送",
+    "cancelEdit": "取消",
+    "scorecardLockedHint": "已发送至 {org}。编辑并重新发送即可替换。"
+  }
+}

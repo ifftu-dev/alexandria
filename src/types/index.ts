@@ -2178,6 +2178,24 @@ export interface InterviewFollowup {
   created_at: string
 }
 
+export interface InterviewScorecardRating {
+  coverage: InterviewCriterionStatus
+  criterion: string
+  rating: number | null
+}
+
+export interface InterviewSentScorecard {
+  ratings: InterviewScorecardRating[]
+  recommendation: 'strong_yes' | 'yes' | 'no' | 'strong_no'
+  notes: string
+  sent_at: string
+}
+
+export interface InterviewPanelSeat {
+  organization: string
+  sent_scorecard: InterviewSentScorecard | null
+}
+
 export interface InterviewBundle {
   session: InterviewSession
   participants: InterviewParticipant[]
@@ -2185,6 +2203,7 @@ export interface InterviewBundle {
   transcript: InterviewTranscriptSegment[]
   notes: InterviewNote[]
   followups: InterviewFollowup[]
+  panel_seat?: InterviewPanelSeat | null
 }
 
 export interface CreateInterviewRequest {

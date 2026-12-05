@@ -23,5 +23,6 @@ import update from './update.json'
 import notifications from './notifications.json'
 import chat from './chat.json'
 import speech from './speech.json'
+import interviews from './interviews.json'
 
-export default { common, onboarding, settings, network, credentials, courses, learn, skills, opinions, tutoring, classrooms, instructor, guardian, plugins, profile, organisations, goals, sentinel, nav, dashboard, omni, update, chat, notifications, speech }
+export default { common, onboarding, settings, network, credentials, courses, learn, skills, opinions, tutoring, classrooms, instructor, guardian, plugins, profile, organisations, goals, sentinel, nav, dashboard, omni, update, chat, notifications, speech, interviews }

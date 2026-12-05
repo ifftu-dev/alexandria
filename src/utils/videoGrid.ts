@@ -35,3 +35,9 @@ export function bestGrid(
   }
   return best
 }
+
+export function stageLayout(count: number, phone: boolean) {
+  if (count <= 1) return 'solo'
+  if (count === 2) return 'inset'
+  return phone ? 'speaker-strip' : 'grid'
+}

@@ -71,6 +71,8 @@ pub const VIDEO_DISABLED_ERROR: &str = "video support is disabled in this build"
 /// User-selected devices for a session. `None` means the platform default.
 #[derive(Debug, Clone, Default)]
 pub struct DeviceSelection {
+    pub start_camera_off: bool,
+    pub start_microphone_off: bool,
     /// Camera index string as [`MediaDevices::cameras`] reports it, e.g.
     /// "Index(0)" on the desktop. Phones have one camera and ignore it.
     pub camera_index: Option<String>,

@@ -2173,6 +2173,8 @@ pub fn run() {
             commands::tutoring::tutoring_list_sessions,
             commands::tutoring::tutoring_check_devices,
             commands::tutoring::tutoring_list_devices,
+            commands::tutoring::tutoring_test_speaker,
+            commands::tutoring::tutoring_open_media_settings,
             commands::tutoring::tutoring_get_audio_level,
             commands::tutoring::tutoring_diagnostics,
             // Classrooms

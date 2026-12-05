@@ -6,7 +6,7 @@ import { usePlatform } from '@/composables/usePlatform'
 import { useTutoringRoom } from '@/composables/useTutoringRoom'
 import { useInterviewCheck } from '@/composables/useInterviewCheck'
 import { useSentinel } from '@/composables/useSentinel'
-import { callHome, callScreen } from '@/utils/callKinds'
+import { callHome, callScreen, callWording } from '@/utils/callKinds'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -49,7 +49,9 @@ const isVisible = computed(() => {
     && route.name !== 'interview-call'
 })
 
-const sessionTitle = computed(() => sessionStatus.value?.session_title ?? t('tutoring.header.title'))
+// Its words come from what the call is for: an interview is never tutoring.
+const wording = computed(() => callWording(callRecord.value?.kind))
+const sessionTitle = computed(() => sessionStatus.value?.session_title || t(wording.value.title))
 const sessionId = computed(() => sessionStatus.value?.session_id ?? '')
 const audioEnabled = computed(() => sessionStatus.value?.audio_enabled ?? false)
 const peerCount = computed(() => sessionStatus.value?.peers.length ?? 0)
@@ -105,6 +107,7 @@ async function handleLeave() {
   <div
     v-if="isVisible"
     class="fixed z-50"
+    data-testid="mini-call"
     :class="isMobilePlatform ? 'bottom-24 end-3 start-3' : 'bottom-6 end-6 w-[21rem]'"
   >
     <div class="overflow-hidden rounded-2xl border border-border/80 bg-card/96 shadow-2xl ring-1 ring-black/5 backdrop-blur-md">
@@ -117,7 +120,7 @@ async function handleLeave() {
           v-if="previewSrc"
           :src="previewSrc"
           class="absolute inset-0 h-full w-full object-cover"
-          :alt="$t('tutoring.pip.previewAlt')"
+          :alt="$t(wording.preview)"
         />
         <div v-else class="absolute inset-0 bg-[radial-gradient(circle_at_top,_rgba(34,197,94,0.22),_transparent_48%),linear-gradient(135deg,_rgba(15,23,42,0.96),_rgba(30,41,59,0.88))]" />
         <div class="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
@@ -146,7 +149,7 @@ async function handleLeave() {
 
       <div class="flex items-center justify-between gap-2 border-t border-border/70 px-3 py-2.5">
         <button
-          class="inline-flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          class="inline-flex items-center justify-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground max-md:min-h-11 max-md:min-w-11"
           @click="handleToggleAudio"
         >
           <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -157,13 +160,13 @@ async function handleLeave() {
 
         <div class="flex items-center gap-2">
           <button
-            class="inline-flex items-center gap-2 rounded-lg border border-border px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+            class="inline-flex items-center justify-center gap-2 rounded-lg border border-border px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted max-md:min-h-11 max-md:min-w-11"
             @click="openSession"
           >
             <span>{{ $t('tutoring.controls.open') }}</span>
           </button>
           <button
-            class="inline-flex items-center gap-2 rounded-lg bg-destructive px-2.5 py-1.5 text-xs font-medium text-destructive-foreground transition-colors hover:bg-destructive/90"
+            class="inline-flex items-center justify-center gap-2 rounded-lg bg-destructive px-2.5 py-1.5 text-xs font-medium text-destructive-foreground transition-colors hover:bg-destructive/90 max-md:min-h-11 max-md:min-w-11"
             @click="handleLeave"
           >
             <span>{{ $t('tutoring.controls.leave') }}</span>

@@ -1,0 +1,38 @@
+{
+  "review": {
+    "evidenceLabel": "انٹرویو کے شواہد",
+    "tabs": {
+      "scorecard": "اسکور کارڈ",
+      "notes": "نوٹس",
+      "integrity": "دیانت داری"
+    },
+    "notesTitle": "نجی نوٹس",
+    "notesEmpty": "کوئی نجی نوٹ نہیں لیا گیا۔",
+    "integrityNotRequested": "اس انٹرویو کے لیے دیانت داری کی جانچ کی درخواست نہیں کی گئی۔",
+    "integrityOffline": "{org} سے رابطہ ہونے پر جانچ کے نتائج دکھائی دیں گے۔",
+    "notFoundTitle": "انٹرویو نہیں ملا",
+    "notFoundBody": "ممکن ہے اس انٹرویو کی مدت ختم ہو گئی ہو یا اسے اس آلے سے ہٹا دیا گیا ہو۔",
+    "backToPrevious": "واپس جائیں",
+    "coverageStatus": {
+      "covered": "زیر بحث آیا",
+      "partial": "جزوی طور پر زیر بحث آیا",
+      "not_covered": "زیر بحث نہیں آیا"
+    },
+    "source": {
+      "local_stt": "آلے پر تیار کردہ نقل",
+      "remote_stt": "دور سے تیار کردہ نقل",
+      "manual": "دستی اندراج"
+    }
+  },
+  "panel": {
+    "clearRating": "صاف کریں",
+    "rating1": "1 کمزور",
+    "rating2": "2 ملا جلا",
+    "rating3": "3 اچھا",
+    "rating4": "4 مضبوط",
+    "sentAt": "{time} پر بھیجا گیا",
+    "editAndSendAgain": "ترمیم کر کے دوبارہ بھیجیں",
+    "cancelEdit": "منسوخ کریں",
+    "scorecardLockedHint": "{org} کو بھیج دیا گیا۔ اسے بدلنے کے لیے ترمیم کر کے دوبارہ بھیجیں۔"
+  }
+}

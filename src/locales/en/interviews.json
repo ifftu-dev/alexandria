@@ -50,7 +50,41 @@
     "createPlan": "Create plan",
     "deleteConfirmTitle": "Delete interview data?",
     "deleteConfirmDescription": "This permanently removes the local plan, participant consent record, transcript, notes, and review draft. Tutoring transport history is managed separately.",
-    "deleteLocal": "Delete local data"
+    "deleteLocal": "Delete local data",
+    "segments": {
+      "upcoming": "Upcoming",
+      "in_progress": "In progress",
+      "completed": "Completed"
+    },
+    "status": {
+      "draft": "Draft",
+      "ready": "Ready to start",
+      "live": "In progress",
+      "completed": "Completed"
+    },
+    "action": {
+      "upcoming": "Open plan",
+      "in_progress": "Rejoin call",
+      "completed": "Open review"
+    },
+    "time": {
+      "created": "Created {time}",
+      "started": "Started {time}",
+      "ended": "Ended {time}"
+    },
+    "deleteNamed": "Delete {title}",
+    "loading": "Loading interviews",
+    "coverage": {
+      "planned": "{count} criterion | {count} criteria",
+      "covered": "{covered} of {count} criterion covered | {covered} of {count} criteria covered"
+    },
+    "segmentEmpty": {
+      "upcoming": "No upcoming interviews",
+      "in_progress": "No interviews in progress",
+      "completed": "No completed interviews"
+    },
+    "defaultCriteria": "Communication\nProblem solving\nTechnical depth\nReflection and learning",
+    "defaultAssessmentTitle": "{role} interview"
   },
   "session": {
     "back": "Back to interviews",
@@ -154,10 +188,31 @@
     "partialEvidence": "Partial evidence",
     "deletesLocally": "Deletes locally",
     "sectionsLabel": "Review sections",
+    "evidenceLabel": "Interview evidence",
     "tabs": {
+      "scorecard": "Scorecard",
       "summary": "Summary",
       "transcript": "Transcript",
+      "notes": "Notes",
+      "integrity": "Integrity",
       "privacy": "Privacy"
+    },
+    "notesTitle": "Private notes",
+    "notesEmpty": "No private notes were taken.",
+    "integrityNotRequested": "No integrity check was requested for this interview.",
+    "integrityOffline": "Integrity results appear when connected to {org}.",
+    "notFoundTitle": "Interview not found",
+    "notFoundBody": "This interview may have expired or been removed from this device.",
+    "backToPrevious": "Go back",
+    "coverageStatus": {
+      "covered": "Covered",
+      "partial": "Partial",
+      "not_covered": "Not covered"
+    },
+    "source": {
+      "local_stt": "On-device transcript",
+      "remote_stt": "Remote transcript",
+      "manual": "Manual entry"
     },
     "summaryTitle": "Evidence-linked summary",
     "summaryHint": "Generated locally from coverage states and recent attributed excerpts.",
@@ -206,10 +261,11 @@
     "scorecardHint": "Only your ratings, the criteria coverage, your recommendation and these notes are sent. The transcript and your private notes stay on this device.",
     "ratingFor": "Rating for {criterion}",
     "notRated": "Not rated",
-    "rating1": "1 · Weak",
-    "rating2": "2 · Mixed",
-    "rating3": "3 · Good",
-    "rating4": "4 · Strong",
+    "clearRating": "Clear",
+    "rating1": "1 Weak",
+    "rating2": "2 Mixed",
+    "rating3": "3 Good",
+    "rating4": "4 Strong",
     "recommendation": "Recommendation",
     "recommend": {
       "strong_yes": "Strong yes",
@@ -220,6 +276,10 @@
     "scorecardNotes": "Notes for the organisation",
     "sendScorecard": "Send to {org}",
     "scorecardSent": "Sent",
+    "sentAt": "Sent at {time}",
+    "editAndSendAgain": "Edit and send again",
+    "cancelEdit": "Cancel",
+    "scorecardLockedHint": "Sent to {org}. Edit and send again to replace it.",
     "writeScorecard": "Write scorecard",
     "integrity": {
       "title": "Candidate's integrity check",
@@ -251,5 +311,71 @@
     },
     "secondVoice": "Another voice was heard",
     "seconds": "{value} s"
+  },
+  "shell": {
+    "panels": "Call panels",
+    "panel": {
+      "guide": "Guide",
+      "transcript": "Transcript",
+      "notes": "Notes",
+      "chat": "Chat",
+      "people": "People",
+      "signals": "Signals",
+      "invite": "Invite"
+    },
+    "resize": "Resize call panel",
+    "more": "More",
+    "connection": "Connection details",
+    "good": "Good",
+    "unstable": "Unstable",
+    "reconnecting": "Reconnecting",
+    "chatAudience": "Everyone in this call",
+    "end": "End interview",
+    "confirmEnd": "End this interview?",
+    "confirmMessage": "The call will close and the interview review will open.",
+    "remote": "Remote participant",
+    "local": "This device",
+    "interviewer": "Interviewer",
+    "cameraOff": "Turn camera off",
+    "cameraOn": "Turn camera on",
+    "stopShare": "Stop sharing",
+    "coverage": {
+      "not_covered": "Not covered",
+      "partial": "Partly covered",
+      "covered": "Covered"
+    },
+    "source": {
+      "local_stt": "On-device captions",
+      "remote_stt": "Remote captions",
+      "manual": "Manual entry"
+    },
+    "general": "Other suggestions",
+    "role": {
+      "candidate": "Candidate",
+      "interviewer": "Interviewer",
+      "observer": "Observer"
+    }
+  },
+  "call": {
+    "title": "Interview",
+    "preview": "Interview preview",
+    "stripTitle": "{role} at {organisation}",
+    "waitingPanel": "Waiting for the panel to join…",
+    "checksOn": "Checks on",
+    "checksTitle": "What is running",
+    "checksIntro": "You chose these checks in the waiting room. They run on this device until you leave the call.",
+    "cameraChecks": "Camera checks on",
+    "cameraChecksHint": "Checks that a face is in view and where you are looking. Frames are checked on this device and never kept.",
+    "endedTitle": "The interview has ended",
+    "endedBody": "The call is closed on this device. Thank you for your time.",
+    "sharedNothing": "Nothing was shared with the organisation from this device.",
+    "answerWhere": "When {organisation} replies, their answer appears in Settings under Organisations.",
+    "answerWhereGeneric": "When the organisation replies, their answer appears in Settings under Organisations.",
+    "openOrganisations": "Open Organisations",
+    "notJoinedTitle": "You are not in this interview",
+    "notJoinedBody": "Go back to the waiting room. You can join again while the panel has the room open.",
+    "backToRoom": "Back to the waiting room",
+    "people": "People in this call",
+    "you": "You"
   }
 }

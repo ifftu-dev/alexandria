@@ -432,6 +432,36 @@ impl<M: MediaDevices> CallManager<M> {
         }
     }
 
+    /// Play a short tone on the chosen output without opening an input or room.
+    pub async fn test_speaker(&self, speaker_device_id: Option<String>) -> Result<(), String> {
+        use live::media::av::AudioSink;
+        let media = self.core.media.clone();
+        let audio = tokio::task::spawn_blocking(move || {
+            media.open_audio(&DeviceSelection {
+                speaker_device_id,
+                start_microphone_off: true,
+                ..Default::default()
+            })
+        })
+        .await
+        .map_err(|e| e.to_string())??;
+        let mut output = audio.output().await?;
+        let format = output.format().map_err(|e| e.to_string())?;
+        let frames = format.sample_rate as usize / 100;
+        for block in 0..30 {
+            let mut samples = Vec::with_capacity(frames * format.channel_count as usize);
+            for frame in 0..frames {
+                let t = (block * frames + frame) as f32 / format.sample_rate as f32;
+                let amplitude = (t * 50.0).min(1.0) * ((0.3 - t) * 50.0).clamp(0.0, 1.0);
+                let sample = 0.12 * amplitude * (std::f32::consts::TAU * 440.0 * t).sin();
+                samples.extend(std::iter::repeat_n(sample, format.channel_count as usize));
+            }
+            output.push_samples(&samples).map_err(|e| e.to_string())?;
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        Ok(())
+    }
+
     /// The platform's media, for callers that need the device list.
     pub fn media(&self) -> &M {
         &self.core.media
@@ -561,14 +591,14 @@ impl<M: MediaDevices> CallManager<M> {
             crate::diag::log(&format!("{verb}: room open"));
 
             let audio = core.open_audio(&devices).await;
-            let has_audio = audio.is_some();
-            if !has_audio {
+            if audio.is_none() {
                 log::warn!("tutoring: proceeding without audio (audio engine failed to start)");
             }
 
-            let (mut broadcast, mic_input, camera_name, has_video) = core
-                .create_broadcast(audio.as_ref(), devices.camera_index.clone())
-                .await?;
+            let (mut broadcast, mic_input, camera_name, has_video) =
+                core.create_broadcast(audio.as_ref(), &devices).await?;
+            let has_audio = mic_input.is_some();
+            core.voice.set_muted(!has_audio);
             room.publish(BROADCAST_NAME, broadcast.producer())
                 .await
                 .map_err(|e| format!("failed to publish broadcast: {e}"))?;
@@ -930,7 +960,19 @@ impl<M: MediaDevices> CallManager<M> {
             if session.mic_input.is_some() {
                 session.broadcast.set_audio_muted(false);
                 session.audio_enabled = true;
-            } else if let Some(audio) = session.audio.clone() {
+            } else if let Some(playback) = session.audio.clone() {
+                // Keep existing playback and peer streams when first enabling
+                // a mic after an output-only join. The input owns its driver.
+                let audio = if session.devices.start_microphone_off {
+                    let mut devices = session.devices.clone();
+                    devices.start_microphone_off = false;
+                    self.core
+                        .open_audio(&devices)
+                        .await
+                        .ok_or("microphone unavailable")?
+                } else {
+                    playback
+                };
                 let mic = audio
                     .input()
                     .await
@@ -1477,7 +1519,7 @@ impl<M: MediaDevices> Core<M> {
     async fn create_broadcast(
         &self,
         audio: Option<&M::Audio>,
-        camera: Option<String>,
+        devices: &DeviceSelection,
     ) -> Result<(PublishBroadcast, Option<Input<M>>, Option<String>, bool), String> {
         if !self.tasks.is_open() {
             return Err("media session is closing".into());
@@ -1485,7 +1527,7 @@ impl<M: MediaDevices> Core<M> {
         let mut broadcast = PublishBroadcast::new();
         let mut mic_input = None;
 
-        if let Some(audio) = audio {
+        if let Some(audio) = audio.filter(|_| !devices.start_microphone_off) {
             match audio.input().await {
                 Ok(mic) => {
                     mic_input = Some(mic.clone());
@@ -1505,9 +1547,12 @@ impl<M: MediaDevices> Core<M> {
         }
 
         #[cfg(tutoring_video)]
-        if self.profile.video {
+        if self.profile.video && !devices.start_camera_off {
             log::info!("tutoring: initializing camera...");
-            if let Some(opened) = self.open_camera_at_start(camera).await? {
+            if let Some(opened) = self
+                .open_camera_at_start(devices.camera_index.clone())
+                .await?
+            {
                 let (camera_name, renditions) = Self::renditions(opened);
                 broadcast
                     .set_video(Some(renditions))
@@ -1517,7 +1562,7 @@ impl<M: MediaDevices> Core<M> {
             }
         }
         #[cfg(not(tutoring_video))]
-        if camera.is_some() {
+        if devices.camera_index.is_some() {
             log::info!("tutoring: ignoring requested camera — {VIDEO_DISABLED_ERROR}");
         }
 

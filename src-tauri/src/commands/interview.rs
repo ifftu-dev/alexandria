@@ -9,6 +9,7 @@ use chrono::{Duration, Utc};
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 
+use super::interview_panel::{panel_seat, InterviewPanelSeat};
 use crate::crypto::hash::entity_id;
 use crate::db::executor::DatabaseWorkload;
 use crate::profile::scope::ProfileState as State;
@@ -111,6 +112,7 @@ pub struct InterviewBundle {
     pub transcript: Vec<InterviewTranscriptSegment>,
     pub notes: Vec<InterviewNote>,
     pub followups: Vec<InterviewFollowup>,
+    pub panel_seat: Option<InterviewPanelSeat>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -550,6 +552,7 @@ pub fn get_interview_impl(conn: &Connection, id: &str) -> Result<Option<Intervie
         transcript: list_transcript(conn, id)?,
         notes: list_notes(conn, id)?,
         followups: list_followups(conn, id)?,
+        panel_seat: panel_seat(conn, id)?,
         session,
     }))
 }

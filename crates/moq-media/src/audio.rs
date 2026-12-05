@@ -82,13 +82,27 @@ impl AudioBackend {
         input_device_id: Option<DeviceId>,
         output_device_id: Option<DeviceId>,
     ) -> Self {
+        Self::with_microphone(input_device_id, output_device_id, true)
+    }
+
+    /// With the microphone off, start only the playback device.
+    pub fn with_microphone(
+        input_device_id: Option<DeviceId>,
+        output_device_id: Option<DeviceId>,
+        microphone: bool,
+    ) -> Self {
         let (tx, rx) = mpsc::channel(32);
         let _handle = spawn_thread("audiodriver", move || {
             // A failed stream build must not abort the process. The most common
             // cause is a denied microphone permission (on Android cpal reports
             // it as a BackendSpecific "Internal" error), and under panic=abort
             // an unwrap here would take the whole app down mid-session.
-            match AudioDriver::try_new_with_devices(rx, input_device_id, output_device_id) {
+            match AudioDriver::try_new_with_devices(
+                rx,
+                input_device_id,
+                output_device_id,
+                microphone,
+            ) {
                 Ok(mut driver) => driver.run(),
                 Err(e) => {
                     tracing::error!("audio driver unavailable: {e:#}");
@@ -353,13 +367,14 @@ struct AudioDriver {
 impl AudioDriver {
     #[allow(dead_code)]
     fn new(rx: mpsc::Receiver<DriverMessage>) -> Result<Self> {
-        Self::try_new_with_devices(rx, None, None)
+        Self::try_new_with_devices(rx, None, None, true)
     }
 
     fn try_new_with_devices(
         rx: mpsc::Receiver<DriverMessage>,
         input_device_id: Option<DeviceId>,
         output_device_id: Option<DeviceId>,
+        microphone: bool,
     ) -> Result<Self> {
         let config = FirewheelConfig {
             num_graph_inputs: ChannelCount::new(1).unwrap(),
@@ -371,7 +386,7 @@ impl AudioDriver {
                 device_id: output_device_id,
                 ..Default::default()
             },
-            input: Some(CpalInputConfig {
+            input: microphone.then_some(CpalInputConfig {
                 device_id: input_device_id,
                 fail_on_no_input: true,
                 ..Default::default()

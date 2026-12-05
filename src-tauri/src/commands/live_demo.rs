@@ -498,8 +498,8 @@ async fn the_whole_demo_path_works_against_a_live_cloud() {
         "accept",
         Some(invite.proposed_slots[0]),
         Some("Looking forward to it.".into()),
+        None,
         &key,
-        did.as_str(),
         chrono::Utc::now().timestamp(),
     )
     .unwrap();

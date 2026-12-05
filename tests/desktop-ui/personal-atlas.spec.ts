@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { expectDialogStandsOff } from './dialogElevation'
 
 test('RTL page stays within the viewport with the real locale dropdown stylesheet loaded', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 })
@@ -376,7 +377,7 @@ test('review: Browse Goal saves a goal instead of opening course discovery', asy
   await expect(page.locator('.fixture-page')).toContainText('Big-O')
 })
 
-for (const theme of ['light', 'dark']) {
+for (const theme of ['light', 'dark'] as const) {
   test(`${theme}: a double click on the sidebar graph opens the expanded graph as a dialog set apart from the page`, async ({ page }, testInfo) => {
     await page.goto(`/tests/desktop-ui/?screen=personal-atlas&view=web&expanded=web&theme=${theme}`)
     const web = page.locator('.fixture-sidebar').getByRole('group', { name: 'Your skill web' })
@@ -402,15 +403,11 @@ for (const theme of ['light', 'dark']) {
     const dialog = page.getByRole('dialog')
     await expect(dialog.getByRole('group', { name: 'Skill map' })).toBeVisible()
     await expect(dialog.getByRole('complementary', { name: 'Skill inspector' })).toBeHidden()
-    // The page behind is dimmed and blurred, and the dialog stands off it with a margin all round.
-    const backdrop = page.locator('[data-backdrop]')
-    const style = await backdrop.evaluate(el => { const css = getComputedStyle(el); return { blur: css.backdropFilter || css.getPropertyValue('-webkit-backdrop-filter'), alpha: Number(css.backgroundColor.match(/[\d.]+(?=\)$)/)?.[0] ?? 1) } })
-    expect(style.blur).toContain('blur')
-    expect(style.alpha).toBeGreaterThanOrEqual(0.6)
+    // The page behind is dimmed and blurred, the dialog stands off it with a shadow and border, and a margin all round.
+    await expectDialogStandsOff(page, dialog, theme)
     // (Within a pixel: the card settles into place as it opens.)
     const view = page.viewportSize()!
     await expect.poll(async () => { const card = (await dialog.boundingBox())!; return Math.min(card.x, card.y, view.width - card.x - card.width, view.height - card.y - card.height) }).toBeGreaterThanOrEqual(31)
-    expect(await dialog.evaluate(el => getComputedStyle(el).boxShadow)).not.toBe('none')
     await page.screenshot({ animations: 'disabled', path: testInfo.outputPath(`dialog-${theme}.png`) })
     await dialog.getByRole('button', { name: 'Close', exact: true }).click()
     await expect(dialog).toHaveCount(0)

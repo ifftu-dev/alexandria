@@ -1,0 +1,38 @@
+{
+  "review": {
+    "evidenceLabel": "সাক্ষাৎকারের প্রমাণ",
+    "tabs": {
+      "scorecard": "স্কোরকার্ড",
+      "notes": "নোট",
+      "integrity": "সততা যাচাই"
+    },
+    "notesTitle": "ব্যক্তিগত নোট",
+    "notesEmpty": "কোনো ব্যক্তিগত নোট নেওয়া হয়নি।",
+    "integrityNotRequested": "এই সাক্ষাৎকারের জন্য সততা যাচাইয়ের অনুরোধ করা হয়নি।",
+    "integrityOffline": "{org}-এর সঙ্গে সংযোগ হলে যাচাইয়ের ফলাফল দেখা যাবে।",
+    "notFoundTitle": "সাক্ষাৎকার পাওয়া যায়নি",
+    "notFoundBody": "সাক্ষাৎকারটির মেয়াদ শেষ হয়ে থাকতে পারে বা এটি এই ডিভাইস থেকে সরানো হয়ে থাকতে পারে।",
+    "backToPrevious": "ফিরে যান",
+    "coverageStatus": {
+      "covered": "আলোচিত",
+      "partial": "আংশিক আলোচিত",
+      "not_covered": "আলোচিত হয়নি"
+    },
+    "source": {
+      "local_stt": "ডিভাইসে তৈরি প্রতিলিপি",
+      "remote_stt": "দূরবর্তী প্রতিলিপি",
+      "manual": "হাতে লেখা"
+    }
+  },
+  "panel": {
+    "clearRating": "মুছুন",
+    "rating1": "1 দুর্বল",
+    "rating2": "2 মিশ্র",
+    "rating3": "3 ভালো",
+    "rating4": "4 শক্তিশালী",
+    "sentAt": "{time}-এ পাঠানো হয়েছে",
+    "editAndSendAgain": "সম্পাদনা করে আবার পাঠান",
+    "cancelEdit": "বাতিল",
+    "scorecardLockedHint": "{org}-কে পাঠানো হয়েছে। এটি বদলাতে সম্পাদনা করে আবার পাঠান।"
+  }
+}
