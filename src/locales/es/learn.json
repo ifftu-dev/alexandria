@@ -42,6 +42,7 @@
     "browseCourses": "Explorar cursos",
     "backToCourse": "Volver al curso",
     "openChapterNav": "Abrir capítulos",
+    "showControls": "Mostrar los controles de la lección",
     "closeChapterNav": "Cerrar capítulos",
     "completeOfTotal": "{done} de {total} completados",
     "claimReadyTitle": "Curso completado: reclama tu credencial.",

@@ -4293,6 +4293,8 @@ export type MessageKey =
   | 'tutoring.join.title'
   | 'tutoring.leave.confirm'
   | 'tutoring.leave.desc'
+  | 'tutoring.leave.endInterview'
+  | 'tutoring.leave.endInterviewTitle'
   | 'tutoring.leave.stay'
   | 'tutoring.leave.title'
   | 'tutoring.lobby.emptyDesc'

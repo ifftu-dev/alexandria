@@ -7,7 +7,7 @@ import { useInterviewCheck } from '@/composables/useInterviewCheck'
 import { useSentinel } from '@/composables/useSentinel'
 import { useLocalSpeechRecognition } from '@/composables/useLocalSpeechRecognition'
 import { usePlatform } from '@/composables/usePlatform'
-import { LiveDiagnosticsModal, VideoGrid } from '@/components/live'
+import { CallLeaveConfirmation, LiveDiagnosticsModal, VideoGrid } from '@/components/live'
 import QrCodeDisplay from '@/components/tutoring/QrCodeDisplay.vue'
 import type { DeviceList } from '@/types'
 import type { SentinelFrame } from '@/utils/sentinel/frame'
@@ -497,24 +497,22 @@ function peerInitials(nodeId: string): string {
 </script>
 
 <template>
-  <div
-    class="flex flex-col"
-    style="height: calc(100vh - 4rem); height: calc(100dvh - 4rem); padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom);"
-  >
+  <!-- Fills the shell's content area; the shell already clears the top inset. -->
+  <div class="flex min-h-0 flex-1 flex-col" style="padding-bottom: var(--sab, env(safe-area-inset-bottom));">
     <!-- Top bar -->
-    <div class="flex items-center justify-between border-b border-border px-3 py-2.5 sm:px-4 sm:py-3 shrink-0 gap-2">
+    <div class="flex items-center justify-between border-b border-border px-3 py-2 sm:px-4 sm:py-3 shrink-0 gap-2">
       <div class="flex items-center gap-2 sm:gap-3 min-w-0">
         <button
-          class="flex items-center gap-1 rounded-lg px-1.5 py-1 sm:px-2 sm:py-1.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          class="flex items-center gap-1 rounded-lg px-1.5 py-1 lg:px-2 lg:py-1.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
           @click="router.push(homeRoute)"
         >
           <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
             <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
           </svg>
-          <span class="hidden sm:inline">{{ $t('common.actions.back') }}</span>
+          <span class="hidden lg:inline">{{ $t('common.actions.back') }}</span>
         </button>
 
-        <div class="h-4 w-px bg-border hidden sm:block" />
+        <div class="h-4 w-px bg-border hidden lg:block" />
 
         <div class="flex items-center gap-1.5 sm:gap-2 min-w-0">
           <span class="relative flex h-2.5 w-2.5 shrink-0" v-if="isActive">
@@ -522,7 +520,7 @@ function peerInitials(nodeId: string): string {
             <span class="relative inline-flex h-2.5 w-2.5 rounded-full bg-success" />
           </span>
           <span v-else class="h-2.5 w-2.5 rounded-full bg-muted-foreground/30 shrink-0" />
-          <span class="text-xs sm:text-sm font-medium text-foreground truncate max-w-[120px] sm:max-w-[200px]" :title="sessionTitle">
+          <span class="text-xs sm:text-sm font-medium text-foreground truncate max-w-[120px] lg:max-w-[200px]" :title="sessionTitle">
             {{ sessionTitle }}
           </span>
           <span
@@ -553,14 +551,14 @@ function peerInitials(nodeId: string): string {
         </div>
       </div>
 
-      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+      <div class="flex items-center gap-1.5 lg:gap-2 shrink-0">
         <!-- Peer count -->
-        <div class="flex items-center gap-1 sm:gap-1.5 rounded-lg bg-muted px-2 sm:px-2.5 py-1.5 text-xs font-medium text-muted-foreground">
+        <div class="flex items-center gap-1 lg:gap-1.5 rounded-lg bg-muted px-2 lg:px-2.5 py-1.5 text-xs font-medium text-muted-foreground">
           <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
             <path stroke-linecap="round" stroke-linejoin="round" d="M15 19.128a9.38 9.38 0 002.625.372 9.337 9.337 0 004.121-.952 4.125 4.125 0 00-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128H9m6 0a5.97 5.97 0 00-.786-3.07M9 19.128v-.003c0-1.113.285-2.16.786-3.07M9 19.128H3.375a4.125 4.125 0 01-.003-8.25 4.125 4.125 0 017.533-2.493M9 19.128a5.97 5.97 0 01.786-3.07" />
           </svg>
-          <span class="hidden sm:inline">{{ $t('tutoring.session.peersCount', { connected: connectedPeerCount, total: peerCount }) }}</span>
-          <span class="sm:hidden">{{ connectedPeerCount }}</span>
+          <span class="hidden lg:inline">{{ $t('tutoring.session.peersCount', { connected: connectedPeerCount, total: peerCount }) }}</span>
+          <span class="lg:hidden">{{ connectedPeerCount }}</span>
         </div>
 
         <!-- Diagnostics button -->
@@ -584,7 +582,7 @@ function peerInitials(nodeId: string): string {
           <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
             <path stroke-linecap="round" stroke-linejoin="round" d="M3 10.5h2.25m13.5 0H21m-15.75 4.5H6a2.25 2.25 0 012.25-2.25h7.5A2.25 2.25 0 0118 15h.75M7.5 10.5V8.25A2.25 2.25 0 019.75 6h4.5A2.25 2.25 0 0116.5 8.25v2.25m-9 0h9" />
           </svg>
-          <span class="hidden sm:inline">{{ $t('tutoring.session.audioLabel') }}</span>
+          <span class="hidden lg:inline">{{ $t('tutoring.session.audioLabel') }}</span>
         </button>
         <button
           v-if="isActive && !isMobilePlatform"
@@ -598,7 +596,7 @@ function peerInitials(nodeId: string): string {
         <!-- Copy ticket -->
         <button
           v-if="isActive && sessionStatus?.ticket && offersInvites"
-          class="flex items-center gap-1.5 rounded-lg border border-border px-2 sm:px-2.5 py-1.5 text-xs font-medium text-foreground pressable hover:bg-muted"
+          class="flex items-center gap-1.5 rounded-lg border border-border px-2 lg:px-2.5 py-1.5 text-xs font-medium text-foreground pressable hover:bg-muted"
           @click="copyTicket"
           :title="ticketCopied ? $t('common.actions.copied') : $t('tutoring.session.copyInviteTitle')"
         >
@@ -608,13 +606,13 @@ function peerInitials(nodeId: string): string {
           <svg v-else class="h-3.5 w-3.5 text-success" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
             <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" />
           </svg>
-          <span class="hidden sm:inline">{{ ticketCopied ? $t('common.actions.copied') : $t('tutoring.session.copyInvite') }}</span>
+          <span class="hidden lg:inline">{{ ticketCopied ? $t('common.actions.copied') : $t('tutoring.session.copyInvite') }}</span>
         </button>
 
         <!-- Show QR invite -->
         <button
           v-if="isActive && sessionStatus?.ticket && offersInvites"
-          class="flex items-center gap-1.5 rounded-lg border border-border px-2 sm:px-2.5 py-1.5 text-xs font-medium text-foreground pressable hover:bg-muted"
+          class="flex items-center gap-1.5 rounded-lg border border-border px-2 lg:px-2.5 py-1.5 text-xs font-medium text-foreground pressable hover:bg-muted"
           @click="showQrInvite = true"
           :title="$t('tutoring.session.qrTitle')"
         >
@@ -622,20 +620,20 @@ function peerInitials(nodeId: string): string {
             <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 4.875c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5A1.125 1.125 0 013.75 9.375v-4.5zM3.75 14.625c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5a1.125 1.125 0 01-1.125-1.125v-4.5zM13.5 4.875c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5A1.125 1.125 0 0113.5 9.375v-4.5z" />
             <path stroke-linecap="round" stroke-linejoin="round" d="M6.75 6.75h.75v.75h-.75v-.75zM6.75 16.5h.75v.75h-.75v-.75zM16.5 6.75h.75v.75h-.75v-.75zM13.5 13.5h.75v.75h-.75v-.75zM13.5 19.5h.75v.75h-.75v-.75zM19.5 13.5h.75v.75h-.75v-.75zM19.5 19.5h.75v.75h-.75v-.75zM16.5 16.5h.75v.75h-.75v-.75z" />
           </svg>
-          <span class="hidden sm:inline">{{ $t('tutoring.session.qr') }}</span>
+          <span class="hidden lg:inline">{{ $t('tutoring.session.qr') }}</span>
         </button>
 
         <!-- Chat toggle -->
         <button
           v-if="isActive"
-          class="relative flex items-center gap-1 sm:gap-1.5 rounded-lg border border-border px-2 sm:px-2.5 py-1.5 text-xs font-medium pressable"
+          class="relative flex items-center gap-1 lg:gap-1.5 rounded-lg border border-border px-2 lg:px-2.5 py-1.5 text-xs font-medium pressable"
           :class="showChat ? 'bg-primary text-primary-foreground border-primary' : 'text-foreground hover:bg-muted'"
           @click="showChat = !showChat"
         >
           <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
             <path stroke-linecap="round" stroke-linejoin="round" d="M8.625 9.75a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0H8.25m4.125 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0H12m4.125 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0h-.375m-13.5 3.01c0 1.6 1.123 2.994 2.707 3.227 1.087.16 2.185.283 3.293.369V21l4.184-4.183a1.14 1.14 0 01.778-.332 48.294 48.294 0 005.83-.498c1.585-.233 2.708-1.626 2.708-3.228V6.741c0-1.602-1.123-2.995-2.707-3.228A48.394 48.394 0 0012 3c-2.392 0-4.744.175-7.043.513C3.373 3.746 2.25 5.14 2.25 6.741v6.018z" />
           </svg>
-          <span class="hidden sm:inline">{{ $t('tutoring.session.chat') }}</span>
+          <span class="hidden lg:inline">{{ $t('tutoring.session.chat') }}</span>
           <!-- Unread badge -->
           <span
             v-if="unreadChatCount > 0 && !showChat"
@@ -653,19 +651,19 @@ function peerInitials(nodeId: string): string {
           @click="requestCaptions"
         >
           <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M7.5 8.25h-1.875A2.625 2.625 0 003 10.875v2.25a2.625 2.625 0 002.625 2.625H7.5m9-7.5h1.875A2.625 2.625 0 0121 10.875v2.25a2.625 2.625 0 01-2.625 2.625H16.5M8.25 12h7.5" /></svg>
-          <span class="hidden sm:inline">{{ $t('tutoring.captions.button') }}</span>
+          <span class="hidden lg:inline">{{ $t('tutoring.captions.button') }}</span>
         </button>
 
         <!-- Leave -->
         <button
           v-if="isActive"
-          class="flex items-center gap-1 sm:gap-1.5 rounded-lg bg-destructive px-2.5 sm:px-3 py-1.5 text-xs font-medium text-destructive-foreground pressable hover:bg-destructive/90"
+          class="flex items-center gap-1 lg:gap-1.5 rounded-lg bg-destructive px-2.5 lg:px-3 py-1.5 text-xs font-medium text-destructive-foreground pressable hover:bg-destructive/90"
           @click="showLeaveConfirm = true"
         >
           <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
             <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0013.5 3h-6a2.25 2.25 0 00-2.25 2.25v13.5A2.25 2.25 0 007.5 21h6a2.25 2.25 0 002.25-2.25V15M12 9l-3 3m0 0l3 3m-3-3h12.75" />
           </svg>
-          <span class="hidden sm:inline">{{ $t('tutoring.controls.leave') }}</span>
+          <span class="hidden lg:inline">{{ $t('tutoring.controls.leave') }}</span>
         </button>
       </div>
     </div>
@@ -1362,38 +1360,7 @@ function peerInitials(nodeId: string): string {
       </Transition>
     </Teleport>
 
-    <!-- Leave confirmation modal -->
-    <Teleport to="body">
-      <Transition
-        enter-active-class="transition-all duration-(--duration-base)"
-        enter-from-class="opacity-0"
-        enter-to-class="opacity-100"
-        leave-active-class="transition-all duration-(--duration-fast)"
-        leave-from-class="opacity-100"
-        leave-to-class="opacity-0"
-      >
-        <div v-if="showLeaveConfirm" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm" @click.self="showLeaveConfirm = false">
-          <div class="w-full max-w-sm rounded-xl border border-border bg-card p-6 shadow-xl mx-4">
-            <h2 class="text-lg font-semibold text-foreground">{{ $t('tutoring.leave.title') }}</h2>
-            <p class="mt-2 text-sm text-muted-foreground">{{ $t('tutoring.leave.desc') }}</p>
-            <div class="mt-6 flex justify-end gap-2">
-              <button
-                class="rounded-lg border border-border px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted"
-                @click="showLeaveConfirm = false"
-              >
-                {{ $t('tutoring.leave.stay') }}
-              </button>
-              <button
-                class="rounded-lg bg-destructive px-4 py-2 text-sm font-medium text-destructive-foreground transition-colors hover:bg-destructive/90"
-                @click="handleLeave"
-              >
-                {{ $t('tutoring.leave.confirm') }}
-              </button>
-            </div>
-          </div>
-        </div>
-      </Transition>
-    </Teleport>
+    <CallLeaveConfirmation v-model:open="showLeaveConfirm" :active="isActive" @confirm="handleLeave" />
 
     <!-- Ticket fallback modal (when clipboard API fails) -->
     <Teleport to="body">

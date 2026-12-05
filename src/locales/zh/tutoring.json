@@ -141,6 +141,8 @@
     "applying": "正在应用…"
   },
   "leave": {
+    "endInterviewTitle": "结束面试？",
+    "endInterview": "结束面试",
     "title": "离开通话？",
     "desc": "你的摄像头和麦克风将停止。其他人会看到你离开。",
     "stay": "留下",

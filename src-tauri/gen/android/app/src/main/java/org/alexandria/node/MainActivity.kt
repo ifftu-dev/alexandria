@@ -13,10 +13,12 @@ import android.provider.Settings
 import android.view.MotionEvent
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityManager
+import android.webkit.WebView
 import android.accessibilityservice.AccessibilityServiceInfo
 import androidx.activity.enableEdgeToEdge
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.view.doOnAttach
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -312,6 +314,17 @@ class MainActivity : TauriActivity() {
     // task keeps its peer connections instead of being killed by Doze /
     // battery optimisation. See P2pForegroundService for details.
     P2pForegroundService.start(this)
+  }
+
+  /**
+   * Hand the window's insets to the page as `--sat`/`--sab`/`--sal`/`--sar`,
+   * which older WebViews cannot read through `env()`. See [SafeAreaInjector].
+   */
+  override fun onWebViewCreate(webView: WebView) {
+    super.onWebViewCreate(webView)
+    webView.doOnAttach {
+      SafeAreaInjector(webView).install(findViewById(android.R.id.content))
+    }
   }
 
   /**

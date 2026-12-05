@@ -3,7 +3,7 @@ import { open } from './motionHelpers'
 
 /** The open chapter sheet's box, from its Close chapters button. */
 async function sheetBox(page: Page) {
-  await open(page, '/learn/course-sorting')
+  await open(page, '/learn/course-sorting?element=reading-1')
   await page.getByRole('button', { name: 'Open chapters' }).click()
   const close = page.getByRole('button', { name: 'Close chapters' })
   await expect(close).toBeVisible()

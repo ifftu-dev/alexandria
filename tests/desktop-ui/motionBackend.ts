@@ -1,6 +1,6 @@
 import type {
   AppNotification, Chapter, ChatMessage, ChatPreparedMessage, ChatThread, Classroom, ClassroomChannel, ClassroomMessage, Course, Element, Enrollment,
-  Goal, GoalTemplate, GuardianLinkInfo, GuardianWardRequest, Identity, SkillInfo, StudioConnection, StudioDocument, TutoringSessionInfo,
+  Goal, GoalTemplate, GuardianLinkInfo, GuardianWardRequest, Identity, InterviewBundle, SkillInfo, StudioConnection, StudioDocument, TutoringSessionInfo,
   TutoringSessionStatus,
 } from '@/types'
 import type { SettingEntry } from '@/composables/useSettings'
@@ -10,10 +10,21 @@ import type { SettingEntry } from '@/composables/useSettings'
  * goals, a small catalog and one enrolled course of three readings: enough for
  * the motion surfaces to render real data. The chat thread already holds
  * more history than its panel shows, and answers each question at once.
+ * Each reading runs several screens on a phone and links its skill. An
+ * unlisted course, `course-mixed`, holds a quiz and a plugin lesson.
  * Unknown commands are recorded, then
  * answered with an empty list (`list_*`, `*_list`) or null.
+ * `inCall: false` leaves this device out of the live tutoring call.
+ * `motion` stores a `ui.motion` preference on the device.
  */
-export function motionBackend() {
+export function motionBackend({ inCall = true, theme = 'light', locale = 'en', instructor = false, callKind = 'tutoring', motion }: {
+  callKind?: TutoringSessionInfo['kind']
+  inCall?: boolean
+  theme?: 'light' | 'dark'
+  locale?: string
+  instructor?: boolean
+  motion?: 'system' | 'reduced' | 'off'
+} = {}) {
   const course = (id: string, title: string, kind: 'course' | 'tutorial'): Course => ({
     id, title, kind, description: 'Fixture learning content', author_address: 'stake-instructor', author_name: 'Fixture instructor',
     content_cid: null, thumbnail_cid: null, thumbnail_svg: null, tags: null, skill_ids: ['skill-sorting'],
@@ -27,10 +38,27 @@ export function motionBackend() {
   const enrollments: Enrollment[] = [{ id: 'enrollment-sorting', course_id: 'course-sorting', course_document_cid: null, course_document_version: null,
     completion_policy_json: null, enrolled_at: '2026-11-01', completed_at: null, status: 'active', updated_at: '2026-11-01' }]
   const chapters: Chapter[] = [{ id: 'chapter-sorting', course_id: 'course-sorting', title: 'Comparison sorts', description: null, position: 0 }]
+  const paragraph = (title: string, n: number) => `<p>${title}, step ${n}: compare two neighbouring items, swap them when they are out of order, and move one place along. Each pass leaves one more item where it belongs, so the unsorted part of the list shrinks from the end.</p>`
   const elements: Element[] = ['Bubble sort', 'Insertion sort', 'Merge sort'].map((title, position) => ({
     id: `reading-${position + 1}`, chapter_id: 'chapter-sorting', title, element_type: 'text',
-    content_inline: `${title} compares neighbouring items and moves the larger one along.`, content_cid: null, position, duration_seconds: null,
+    content_inline: `<p>${title} compares neighbouring items and moves the larger one along.</p>`
+      + Array.from({ length: 14 }, (_, n) => paragraph(title, n + 1)).join('')
+      + '<p>Read more in <a href="https://example.org/further-reading">further reading</a>.</p>',
+    content_cid: null, position, duration_seconds: null,
   }))
+  chapters.push({ id: 'chapter-mixed', course_id: 'course-mixed', title: 'Practice', description: null, position: 0 })
+  const quiz = { title: 'Check', pass_threshold: 0.5, questions: Array.from({ length: 3 }, (_, n) => ({
+    id: `q${n + 1}`, type: 'single_choice', prompt: `Which pass places item ${n + 1}?`, options: ['The first', 'The last', 'Any'], correct_indices: [1], points: 1, difficulty: 1,
+  })) }
+  elements.push(
+    { id: 'quiz-mixed', chapter_id: 'chapter-mixed', title: 'Sorting check', element_type: 'quiz',
+      content_inline: JSON.stringify(quiz), content_cid: null, position: 0, duration_seconds: null },
+    { id: 'plugin-mixed', chapter_id: 'chapter-mixed', title: 'Sort it yourself', element_type: 'plugin',
+      content_inline: null, content_cid: null, position: 1, duration_seconds: null },
+  )
+  chapters.push({ id: 'chapter-recursion', course_id: 'tutorial-recursion', title: 'Recursion', description: null, position: 0 })
+  elements.push({ id: 'video-recursion', chapter_id: 'chapter-recursion', title: 'The base case', element_type: 'video',
+    content_inline: null, content_cid: null, position: 0, duration_seconds: null })
   const skills: SkillInfo[] = ['Sorting', 'Searching', 'Recursion'].map(name => ({
     id: `skill-${name.toLowerCase()}`, name, description: null, subject_id: null, subject_name: 'Computer Science',
     subject_field_id: null, subject_field_name: null, bloom_level: 'apply', prerequisite_count: 0, dependent_count: 0, created_at: null,
@@ -45,9 +73,12 @@ export function motionBackend() {
   })
   const settings: SettingEntry[] = [
     entry('learner.targets', 'sync', 'json', JSON.stringify(goals)),
-    entry('ui.active_mode', 'device', 'string', 'learner'),
+    entry('ui.active_mode', 'device', 'string', instructor ? 'instructor' : 'learner'),
+    entry('ui.theme', 'sync', 'string', theme),
+    entry('user.language', 'sync', 'string', locale),
     entry('ui.sidebar_sections', 'sync', 'json', '{}'),
     entry('notifications.enabled', 'sync', 'bool', 'true'),
+    ...motion ? [entry('ui.motion', 'device', 'string', motion)] : [],
   ]
   const identity: Identity = { stake_address: 'stake-instructor', payment_address: 'payment-fixture', username: null,
     display_name: 'Motion learner', bio: null, avatar_cid: null, visibility: null, profile_hash: null, created_at: '', updated_at: '' }
@@ -77,7 +108,16 @@ export function motionBackend() {
   const call: TutoringSessionStatus = { session_id: 'session-fixture', session_title: 'Sorting help', ticket: 'ticket-fixture',
     peers: [], video_enabled: false, audio_enabled: true, screen_sharing: false, camera_name: null, started_at: Date.now() }
   const callInfo: TutoringSessionInfo = { id: call.session_id, title: call.session_title, ticket: call.ticket, status: 'active',
-    created_at: '2026-11-04', ended_at: null, kind: 'tutoring', context_id: null }
+    created_at: '2026-11-04', ended_at: null, kind: callKind, context_id: callKind === 'tutoring' ? null : 'interview-fixture' }
+
+  const interview: InterviewBundle = {
+    session: { id: 'interview-fixture', title: 'Algorithms interview', objective: null, role_assessment_id: null,
+      tutoring_session_id: call.session_id, status: 'live', duration_minutes: 30, retention_days: 7,
+      record_audio: false, record_video: false, sentinel_enabled: false, integrity_session_id: null,
+      summary: null, conclusion: null, created_at: callInfo.created_at, started_at: callInfo.created_at,
+      ended_at: null, expires_at: '2026-12-12' },
+    participants: [], criteria: [], transcript: [], notes: [], followups: [],
+  }
 
   // A classroom with one channel and a short conversation.
   const classroom: Classroom = { id: 'classroom-fixture', name: 'Algorithms club', description: null, icon_emoji: null,
@@ -128,6 +168,7 @@ export function motionBackend() {
     assessment_plan_goal: { steps: [] }, instructor_inbox: [], search_catalog: [], decision_search: {},
     chat_status: { assessment_active: false }, chat_get_draft: '',
     get_wallet_info: { stake_address: 'stake-instructor', payment_address: 'payment-fixture', has_mnemonic_backup: true },
+    interview_get: interview, interview_panel_status: null,
     tutoring_list_sessions: [callInfo], tutoring_peers: [], tutoring_send_chat: null,
     classroom_list: [classroom], classroom_get: classroom, classroom_list_channels: [channel], classroom_get_active_call: null, classroom_list_join_requests: [], classroom_subscribe: null,
     classroom_list_members: [{ classroom_id: classroom.id, stake_address: 'stake-instructor', role: 'owner', display_name: 'Fixture instructor', joined_at: '2026-11-01' }],
@@ -145,7 +186,7 @@ export function motionBackend() {
         if (found) found.current_value = String(args?.value)
         return null
       }
-      case 'get_course': return courses.find(item => item.id === args?.courseId) ?? null
+      case 'get_course': return [...courses, course('course-mixed', 'Sorting practice', 'course')].find(item => item.id === args?.courseId) ?? null
       case 'list_chapters': return chapters.filter(item => item.course_id === args?.courseId)
       case 'list_elements': return elements.filter(item => item.chapter_id === args?.chapterId)
       case 'create_element': {
@@ -156,6 +197,11 @@ export function motionBackend() {
         return structuredClone(created)
       }
       case 'resolve_goal': return { label: 'Data engineer', goal_skill_ids: ['skill-searching'], suggestions: [], resolution_provenance: 'template', taxonomy_version: 'fixture' }
+      case 'studio_get_tutor_policy': return { enabled: args?.courseId === 'course-sorting', guidance: 'socratic', initial_prompt: '' }
+      case 'studio_get_tutor_thread': return { provider_location: 'local', thread: {
+        id: 'lesson-thread', course_id: args?.courseId, element_id: args?.elementId, connection_id: connection.id, messages: [],
+      } }
+      case 'list_element_skill_tags': return args?.elementId === 'reading-1' ? [{ skill_id: 'skill-sorting', skill_name: 'Sorting' }] : []
       case 'studio_list_connections': return [connection]
       case 'chat_create_thread': return thread
       case 'chat_list_threads': return [thread]
@@ -170,7 +216,7 @@ export function motionBackend() {
         return { run_id: `run-${answer.id}`, thread_id: thread.id, user_message: question, assistant_message: answer, existing: false }
       }
       case 'chat_get_thread': return { thread, messages: structuredClone(chatMessages), bindings: [], practice: [], memory_proposals: [], artifacts: [], active_run_id: null }
-      case 'tutoring_status': return structuredClone(call)
+      case 'tutoring_status': return inCall ? structuredClone(call) : null
       case 'tutoring_toggle_audio': call.audio_enabled = Boolean(args?.enable); return call.audio_enabled
       case 'tutoring_toggle_video': call.video_enabled = Boolean(args?.enable); return call.video_enabled
       case 'classroom_get_messages': {

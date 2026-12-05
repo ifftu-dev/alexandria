@@ -213,7 +213,7 @@ async function lessonStep(action: Locator) {
 
 for (const mode of ['System', 'Reduced', 'Off'] as const) {
   test(`lesson steps arrive from the reading direction under the motion setting (${mode})`, async ({ page }) => {
-    await open(page, '/learn/course-sorting')
+    await open(page, '/learn/course-sorting?element=reading-1')
     await setMode(page, mode)
     await expect(page.getByRole('heading', { name: 'Bubble sort' })).toBeVisible()
 

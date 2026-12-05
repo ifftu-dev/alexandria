@@ -63,6 +63,7 @@
     "browseCourses": "Browse courses",
     "backToCourse": "Back to course",
     "openChapterNav": "Open chapters",
+    "showControls": "Show lesson controls",
     "closeChapterNav": "Close chapters",
     "completeOfTotal": "{done} of {total} complete",
     "claimReadyTitle": "Course complete — claim your credential.",

@@ -141,6 +141,8 @@
     "applying": "Aplicando…"
   },
   "leave": {
+    "endInterviewTitle": "¿Finalizar la entrevista?",
+    "endInterview": "Finalizar entrevista",
     "title": "¿Salir de la llamada?",
     "desc": "Tu cámara y micrófono se detendrán. Otras personas verán que te vas.",
     "stay": "Quedarme",

@@ -2,6 +2,7 @@
 import { ref, computed, onMounted, nextTick, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter, useRoute } from 'vue-router'
+import { usePhoneTopBar } from '@/composables/usePhoneTopBar'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { useAuth } from '@/composables/useAuth'
 import { useProfiles } from '@/composables/useProfiles'
@@ -195,6 +196,12 @@ const activePluginCid = computed<string | null>(() =>
 )
 
 const showingSection = computed(() => typeof route.params.section === 'string' && SECTION_IDS.includes(route.params.section as SettingsSectionId))
+const sectionTitle = computed(() => SECTIONS.value.find(s => s.id === activeSection.value)?.label ?? t('settings.nav.heading'))
+usePhoneTopBar(() => ({
+  title: showingSection.value ? sectionTitle.value : t('settings.nav.heading'),
+  backTo: showingSection.value ? (activePluginCid.value ? '/settings/plugins' : '/settings') : undefined,
+}))
+
 const contentScroll = ref<HTMLElement | null>(null)
 const sectionHeading = ref<HTMLElement | null>(null)
 const navigationHeading = ref<HTMLElement | null>(null)
@@ -548,8 +555,8 @@ function onSectionClick(id: SettingsSectionId) {
   <div class="settings-page flex w-full flex-1 min-h-0 flex-col md:flex-row overflow-hidden bg-background" :class="{ 'settings-page--detail': showingSection }">
             <!-- Sidebar nav -->
             <aside class="settings-sidebar min-h-0 md:w-64 md:border-e border-border bg-muted/20 flex flex-col">
-              <div class="px-4 pt-5 pb-3">
-                <h2 ref="navigationHeading" tabindex="-1" class="text-2xl md:text-sm font-semibold md:tracking-wide md:uppercase text-foreground md:text-muted-foreground mb-4">
+              <div class="px-4 py-3 md:pt-5">
+                <h2 ref="navigationHeading" tabindex="-1" class="hidden md:block md:text-sm font-semibold md:tracking-wide md:uppercase text-foreground md:text-muted-foreground mb-4">
                   {{ $t('settings.nav.heading') }}
                 </h2>
                 <!-- Search -->
@@ -562,7 +569,7 @@ function onSectionClick(id: SettingsSectionId) {
                     type="search"
                     :aria-label="$t('settings.nav.searchPlaceholder')"
                     :placeholder="$t('settings.nav.searchPlaceholder')"
-                    class="w-full rounded-lg border border-border bg-background min-h-11 py-2 ps-8 pe-11 text-base md:text-sm text-foreground outline-none focus:border-primary"
+                    class="w-full rounded-lg border border-border bg-background h-11 min-h-11 md:h-auto py-2 ps-8 pe-11 text-base md:text-sm text-foreground outline-none focus:border-primary"
                     @keyup.enter="onSearchEnter"
                   >
                   <button
@@ -652,17 +659,13 @@ function onSectionClick(id: SettingsSectionId) {
 
             <!-- Content panel -->
             <section class="settings-content flex-1 flex flex-col min-w-0 min-h-0">
-              <header class="settings-section-header shrink-0 border-b border-border px-4 py-3 md:px-6 md:py-4">
+              <header class="settings-section-header hidden md:block shrink-0 border-b border-border px-4 py-3 md:px-6 md:py-4">
                 <router-link v-if="activePluginCid" to="/settings/plugins" class="mb-1 inline-flex min-h-11 md:min-h-0 items-center gap-1 text-sm font-medium text-primary">
                   <svg class="h-5 w-5 md:h-4 md:w-4 rtl:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg>
                   {{ $t('plugins.settingsPage.back') }}
                 </router-link>
-                <router-link v-else to="/settings" class="mb-1 inline-flex min-h-11 items-center gap-1 text-sm font-medium text-primary md:hidden">
-                  <svg class="h-5 w-5 rtl:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg>
-                  {{ $t('settings.nav.heading') }}
-                </router-link>
                 <h3 ref="sectionHeading" tabindex="-1" class="text-xl md:text-base font-semibold text-foreground outline-none">
-                  {{ SECTIONS.find(s => s.id === activeSection)?.label }}
+                  {{ sectionTitle }}
                 </h3>
               </header>
 
@@ -1343,9 +1346,6 @@ function onSectionClick(id: SettingsSectionId) {
   .settings-body :deep(input[type="checkbox"]) { width: 20px; height: 20px; flex-shrink: 0; }
   .settings-action-row { flex-wrap: wrap; }
   .settings-action-row > div { flex: 1 1 12rem; }
-  .settings-section-header { display: flex; align-items: center; gap: 1rem; padding-block: 0.5rem; }
-  .settings-section-header > a { margin: 0; flex-shrink: 0; }
-  .settings-section-header > h3 { font-size: 1.125rem; line-height: 1.5rem; }
 }
 
 </style>

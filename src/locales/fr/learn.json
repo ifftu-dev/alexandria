@@ -42,6 +42,7 @@
     "browseCourses": "Parcourir les cours",
     "backToCourse": "Retour au cours",
     "openChapterNav": "Ouvrir les chapitres",
+    "showControls": "Afficher les commandes de la leçon",
     "closeChapterNav": "Fermer les chapitres",
     "completeOfTotal": "{done} sur {total} terminés",
     "claimReadyTitle": "Cours terminé — réclamez votre justificatif.",

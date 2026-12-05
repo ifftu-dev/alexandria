@@ -42,6 +42,7 @@
     "browseCourses": "浏览课程",
     "backToCourse": "返回课程",
     "openChapterNav": "打开章节",
+    "showControls": "显示课程控件",
     "closeChapterNav": "关闭章节",
     "completeOfTotal": "已完成 {done} / {total}",
     "claimReadyTitle": "课程完成——领取你的凭证。",

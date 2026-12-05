@@ -15,7 +15,7 @@ import SentinelLiveIndicator from '@/components/integrity/SentinelLiveIndicator.
 import InterviewSignalFeed, { type SignalFeedEntry } from '@/components/integrity/InterviewSignalFeed.vue'
 import { useInterviewSignals } from '@/composables/useInterviewSignals'
 import { answerConcerns } from '@/utils/sentinel/interviewFeed'
-import { LiveDiagnosticsModal, LiveParticipantTile, LiveSessionControls, VideoGrid } from '@/components/live'
+import { CallLeaveConfirmation, LiveDiagnosticsModal, LiveParticipantTile, LiveSessionControls, VideoGrid } from '@/components/live'
 import QrCodeDisplay from '@/components/tutoring/QrCodeDisplay.vue'
 import PanelIntegrity from '@/components/organisations/PanelIntegrity.vue'
 import { AppAlert, AppBadge, AppButton, AppModal, AppTextarea } from '@/components/ui'
@@ -121,6 +121,7 @@ const participants = computed(() => activeInterview.value?.participants ?? [])
 const candidate = computed(() => participants.value.find(item => item.role === 'candidate') ?? null)
 const interviewer = computed(() => participants.value.find(item => item.role === 'interviewer') ?? null)
 const selectedSpeaker = computed(() => participants.value.find(item => item.id === selectedSpeakerId.value) ?? null)
+const showLeaveConfirm = ref(false)
 const isLive = computed(() => session.value?.status === 'live')
 const tutoringActive = computed(() => tutoring.sessionStatus.value?.session_id === session.value?.tutoring_session_id)
 const peers = computed(() => tutoring.sessionStatus.value?.peers ?? [])
@@ -790,11 +791,11 @@ function formatTime(ms: number) {
           :incoming-level="tutoring.outputLevel.value"
           :can-share-screen="!isMobilePlatform"
           :busy="tutoring.mediaBusy.value"
-          end-label="End interview"
+          :end-label="$t('tutoring.leave.endInterview')"
           @toggle-audio="tutoring.toggleAudio(!(tutoring.sessionStatus.value?.audio_enabled ?? false))"
           @toggle-video="tutoring.toggleVideo(!(tutoring.sessionStatus.value?.video_enabled ?? false))"
           @toggle-screen-share="tutoring.toggleScreenShare(!(tutoring.sessionStatus.value?.screen_sharing ?? false))"
-          @end="endInterview"
+          @end="showLeaveConfirm = true"
         />
       </section>
 
@@ -939,6 +940,13 @@ function formatTime(ms: number) {
         @camera-change="camera => tutoring.setCamera(camera).catch(() => undefined)"
       />
     </AppModal>
+
+    <CallLeaveConfirmation
+      v-model:open="showLeaveConfirm"
+      :active="isLive && tutoringActive"
+      end-interview
+      @confirm="endInterview"
+    />
 
     <LiveDiagnosticsModal :open="showDiagnostics" :diagnostics="diagnostics" @close="showDiagnostics = false" @refresh="openDebug" />
 

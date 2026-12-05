@@ -66,6 +66,7 @@ const builtinRegistry = new Map<string, ElementBinding>([
     props: ({ element }) => ({
       contentCid: element.content_cid,
       title: element.title,
+      titleInPhoneHeader: true,
     }),
     events: ({ onComplete }) => ({ complete: onComplete }),
   }],

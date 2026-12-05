@@ -17,17 +17,14 @@ import OmniSearch from '@/components/omni/OmniSearch.vue'
 import CourseCompletionModal from '@/components/course/CourseCompletionModal.vue'
 import LeaveCourseOffer from '@/components/course/LeaveCourseOffer.vue'
 import UnreviewedLocaleBanner from '@/components/i18n/UnreviewedLocaleBanner.vue'
+import { isFullScreenTaskRoute, isImmersiveRoute as isImmersive } from './shellRoutes'
 
-// Players, settings, classrooms, and sessions own their internal layout.
-// Let these views reach the content edges and manage their own scrolling.
+// Route layout rules (see shellRoutes.ts): immersive routes own their
+// internal layout and scrolling; full-screen tasks (the player and calls)
+// also drop the top bar and tab bar at phone width.
 const route = useRoute()
-const isImmersiveRoute = computed(() => route.name === 'learn' || route.name === 'settings' || route.name === 'classroom' || route.name === 'tutoring-session' || route.name === 'interview-call')
-// The player is full-bleed *and* owns a pinned prev/next footer that must sit
-// directly on top of the mobile tab bar. The shell's mobile-content-padding
-// (tab-bar clearance for scrolling pages) would instead float the whole
-// full-height player up, leaving an empty band above the tab bar — so skip it
-// here and let the footer clear the tab bar itself.
-const isPlayerRoute = computed(() => route.name === 'learn')
+const isImmersiveRoute = computed(() => isImmersive(route.name))
+const isTaskRoute = computed(() => isFullScreenTaskRoute(route.name))
 const routeContent = ref<HTMLElement | null>(null)
 const settleRoute = useSettleIn()
 watch(() => route.path, () => {
@@ -112,8 +109,10 @@ function toggleSidebar() {
     :data-mode="mode === 'instructor' ? 'instructor' : undefined"
     :data-role="isParent ? 'parent' : undefined"
   >
-    <!-- Topbar — spans full width above everything -->
-    <AppTopBar :sidebar-collapsed="sidebarCollapsed" @toggle-sidebar="toggleSidebar" />
+    <!-- Topbar — spans full width above everything; gone on phones during a full-screen task -->
+    <div class="shrink-0" :class="{ 'hidden md:block': isTaskRoute }">
+      <AppTopBar :sidebar-collapsed="sidebarCollapsed" @toggle-sidebar="toggleSidebar" />
+    </div>
 
     <!-- Machine-translation review notice for unreviewed locales -->
     <UnreviewedLocaleBanner />
@@ -129,7 +128,9 @@ function toggleSidebar() {
       </div>
 
       <!-- Content area -->
-      <main class="flex-1 min-w-0 min-h-0" :class="[isImmersiveRoute ? 'overflow-hidden' : 'overflow-y-auto', { 'mobile-content-padding': !isPlayerRoute }]">
+      <!-- Scrolling pages end with room for the chat button. Immersive routes
+           and full-screen tasks fill the area without bottom tab padding. -->
+      <main class="flex-1 min-w-0 min-h-0" :class="[isImmersiveRoute ? 'overflow-hidden' : 'overflow-y-auto', { 'mobile-content-padding': !isImmersiveRoute && !isTaskRoute }]">
         <div ref="routeContent" :class="isImmersiveRoute ? 'h-full min-h-0 flex flex-col' : 'px-4 pt-6 pb-8 sm:px-6 lg:px-8'">
           <slot />
         </div>
@@ -144,8 +145,8 @@ function toggleSidebar() {
 
     <TutoringPiP />
 
-    <!-- Bottom tab bar — visible only on mobile -->
-    <MobileTabBar />
+    <!-- Bottom tab bar — phones only, in flow below the content; none during a full-screen task -->
+    <MobileTabBar v-if="!isTaskRoute" />
 
     <!-- Global omni search palette (Cmd+K / Ctrl+K / "/") -->
     <OmniSearch />

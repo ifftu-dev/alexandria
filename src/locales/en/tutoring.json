@@ -141,6 +141,8 @@
     "applying": "Applying…"
   },
   "leave": {
+    "endInterviewTitle": "End the interview?",
+    "endInterview": "End interview",
     "title": "Leave the call?",
     "desc": "Your camera and microphone will stop. Other people will see you leave.",
     "stay": "Stay",

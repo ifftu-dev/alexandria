@@ -141,6 +141,8 @@
     "applying": "Application…"
   },
   "leave": {
+    "endInterviewTitle": "Terminer l’entretien ?",
+    "endInterview": "Terminer l’entretien",
     "title": "Quitter l'appel ?",
     "desc": "Votre caméra et votre microphone s'arrêteront. Les autres personnes vous verront partir.",
     "stay": "Rester",
