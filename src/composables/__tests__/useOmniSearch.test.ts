@@ -17,13 +17,12 @@ const mockResults: Record<string, unknown> = {}
 // Every command name the composable invoked, in order.
 const mockInvokedCommands: string[] = []
 
-vi.mock('@tauri-apps/api/core', () => ({
-  invoke: vi.fn(async (cmd: string) => {
+const invoke = vi.fn(async (cmd: string, _args?: unknown, _options?: unknown) => {
     mockInvokedCommands.push(cmd)
     if (cmd in mockResults) return mockResults[cmd]
     return []
-  }),
-}))
+})
+vi.mock('@tauri-apps/api/core', () => ({ invoke: (...args: Parameters<typeof invoke>) => invoke(...args) }))
 
 // ── Test helpers ───────────────────────────────────────────────────
 
@@ -48,6 +47,8 @@ async function freshUseOmniSearch(): Promise<UseOmniSearch> {
 beforeEach(() => {
   window.localStorage.removeItem('alexandria:omni-search-recents')
   for (const key of Object.keys(mockResults)) delete mockResults[key]
+  vi.mocked(invoke).mockClear()
+  mockResults.search_history_list = { searches: [], items: [] }
   mockInvokedCommands.length = 0
 })
 
@@ -231,17 +232,18 @@ describe('useOmniSearch', () => {
     s.setQuery('graph')
     await waitForDebounce()
 
+    const storageWrite = vi.spyOn(Storage.prototype, 'setItem')
     const route = s.select()
     expect(route).toBe('/skills/sk-graph')
     // Palette closes after select
     expect(s.isOpen.value).toBe(false)
 
-    // Recents is now populated
-    const raw = window.localStorage.getItem('alexandria:omni-search-recents')
-    expect(raw).not.toBeNull()
-    const recents = JSON.parse(raw!) as Array<{ id: string; route: string }>
-    expect(recents).toHaveLength(1)
-    expect(recents[0]!.route).toBe('/skills/sk-graph')
+    expect(invoke).toHaveBeenCalledWith('search_history_record', {
+      query: 'graph',
+      item: { id: 'skill:sk-graph', kind: 'skill', title: 'Graph Theory', subtitle: 'Analyze · Discrete Math', route: '/skills/sk-graph' },
+    }, expect.anything())
+    expect(storageWrite).not.toHaveBeenCalled()
+    storageWrite.mockRestore()
   })
 
   it('setQuery("") clears results and cancels pending fetch', async () => {

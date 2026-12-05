@@ -9,8 +9,8 @@ Status: live
 > it with `--check` to see whether this file is stale.
 
 **Engine**: SQLCipher (rusqlite, `bundled-sqlcipher`) — each profile is its own encrypted database, opened with `PRAGMA key`.
-**Schema**: 56 migrations from a baseline, family `alexandria.profile`, epoch 1.
-**Objects**: 159 tables, 141 indexes, 1 view, 10 triggers.
+**Schema**: 57 migrations from a baseline, family `alexandria.profile`, epoch 1.
+**Objects**: 160 tables, 143 indexes, 1 view, 10 triggers.
 
 ---
 
@@ -79,6 +79,7 @@ and requires a database's history to be an exact prefix of this list:
 54. `guardian_approval_subjects`
 55. `unit_statement_outbox`
 56. `status_list_documents`
+58. `search_history`
 
 A database is stamped with its schema family before any normal query runs:
 
@@ -1609,6 +1610,22 @@ Columns dropped with them: `local_identity.account_role` (superseded by the
 - `value` TEXT NOT NULL
 - `updated_at` TEXT NOT NULL default `datetime('now')`
 - `scope` TEXT NOT NULL default `'sync'`
+
+### Search history (1)
+
+#### `search_history`
+
+- `id` TEXT PK
+- `entry` TEXT NOT NULL
+- `surface` TEXT
+- `query` TEXT
+- `query_key` TEXT
+- `item_kind` TEXT
+- `title` TEXT
+- `subtitle` TEXT
+- `icon` TEXT
+- `route` TEXT
+- `used_at` INTEGER NOT NULL
 
 ### Instructor studio (5)
 

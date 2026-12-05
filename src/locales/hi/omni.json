@@ -8,7 +8,13 @@
   "example2": "साइबर सुरक्षा",
   "example3": "डिज़ाइन",
   "noResults": "“{query}” के लिए कोई परिणाम नहीं",
-  "recent": "हाल के",
   "hintNavigate": "नेविगेट",
-  "hintSelect": "चुनें"
+  "hintSelect": "चुनें",
+  "recentSearches": "हाल की खोजें",
+  "jumpBackIn": "फिर से खोलें",
+  "skill": "कौशल",
+  "course": "पाठ्यक्रम",
+  "catalog": "सार्वजनिक कैटलॉग",
+  "classroom": "कक्षाएँ",
+  "resultCount": "{count} परिणाम | {count} परिणाम"
 }

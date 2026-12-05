@@ -8,7 +8,13 @@
   "example2": "सायबर सुरक्षा",
   "example3": "डिझाइन",
   "noResults": "“{query}” साठी कोणतेही निकाल नाहीत",
-  "recent": "अलीकडील",
   "hintNavigate": "नेव्हिगेट",
-  "hintSelect": "निवडा"
+  "hintSelect": "निवडा",
+  "recentSearches": "अलीकडील शोध",
+  "jumpBackIn": "पुन्हा उघडा",
+  "skill": "कौशल्ये",
+  "course": "अभ्यासक्रम",
+  "catalog": "सार्वजनिक सूची",
+  "classroom": "वर्ग",
+  "resultCount": "{count} निकाल | {count} निकाल"
 }

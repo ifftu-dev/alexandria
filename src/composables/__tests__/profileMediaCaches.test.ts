@@ -236,7 +236,10 @@ describe('profile-scoped media and classroom caches', () => {
     )
     const search = (await import('../useOmniSearch')).useOmniSearch()
     const sync = (await import('../useContentSync')).useContentSync()
+    mocks.invoke.mockResolvedValueOnce({ searches: [{ id: 'q1', query: 'Private search' }], items: [] })
     search.open()
+    await Promise.resolve()
+    expect(search.visibleItems.value.map(row => row.title)).toEqual(['Private search'])
     search.setQuery('private')
     sync.startContentSync()
     sync.completeContentSync({
@@ -251,11 +254,22 @@ describe('profile-scoped media and classroom caches', () => {
     expect(search.isOpen.value).toBe(false)
     expect(search.query.value).toBe('')
     expect(search.results.value).toEqual([])
-    expect(search.recents.value).toEqual([])
+    expect(search.visibleItems.value).toEqual([])
     expect(window.localStorage.getItem('alexandria:omni-search-recents')).toBeNull()
     expect(sync.phase.value).toBe('idle')
     expect(sync.stats.value).toBeNull()
     expect(sync.visible.value).toBe(false)
+  })
+
+  it('a late history response cannot repopulate a locked palette', async () => {
+    const pending = deferred<{ searches: { id: string; query: string }[]; items: [] }>()
+    mocks.invoke.mockReturnValueOnce(pending.promise)
+    const search = (await import('../useOmniSearch')).useOmniSearch()
+    search.open()
+    await lockProfile()
+    pending.resolve({ searches: [{ id: 'private', query: 'Private query' }], items: [] })
+    await pending.promise
+    expect(search.visibleItems.value).toEqual([])
   })
 
   it('removes a classroom listener installed after locking and ignores its callback', async () => {

@@ -8,7 +8,13 @@
   "example2": "网络安全",
   "example3": "设计",
   "noResults": "没有找到“{query}”的结果",
-  "recent": "最近",
   "hintNavigate": "导航",
-  "hintSelect": "选择"
+  "hintSelect": "选择",
+  "recentSearches": "最近搜索",
+  "jumpBackIn": "重新打开",
+  "skill": "技能",
+  "course": "课程",
+  "catalog": "公共目录",
+  "classroom": "教室",
+  "resultCount": "{count} 个结果 | {count} 个结果"
 }

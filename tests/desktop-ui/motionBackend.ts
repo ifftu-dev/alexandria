@@ -127,6 +127,7 @@ export function motionBackend(theme: 'light' | 'dark' = 'light') {
     get_local_did: 'did:fixture:motion', 'plugin:event|listen': 1, hydrate_catalog_courses: 0,
     list_courses: courses, list_enrollments: enrollments, list_skills: skills, list_goal_templates: templates,
     get_reputation: [], get_progress: [], get_course_completion_status: { ready: false, missing_elements: [], required_count: 0, preview: null },
+    search_history_list: { searches: [], items: [] }, search_history_record: null,
     assessment_plan_goal: { steps: [] }, instructor_inbox: [], search_catalog: [], decision_search: {},
     chat_status: { assessment_active: false }, chat_get_draft: '',
     get_wallet_info: { stake_address: 'stake-instructor', payment_address: 'payment-fixture', has_mnemonic_backup: true },

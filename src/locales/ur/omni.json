@@ -8,7 +8,13 @@
   "example2": "سائبر سیکیورٹی",
   "example3": "ڈیزائن",
   "noResults": "“{query}” کے لیے کوئی نتیجہ نہیں",
-  "recent": "حالیہ",
   "hintNavigate": "نیویگیٹ",
-  "hintSelect": "منتخب کریں"
+  "hintSelect": "منتخب کریں",
+  "recentSearches": "حالیہ تلاشیں",
+  "jumpBackIn": "دوبارہ کھولیں",
+  "skill": "مہارتیں",
+  "course": "کورسز",
+  "catalog": "عوامی کیٹلاگ",
+  "classroom": "کلاس رومز",
+  "resultCount": "{count} نتیجہ | {count} نتائج"
 }

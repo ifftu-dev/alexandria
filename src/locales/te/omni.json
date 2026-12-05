@@ -8,7 +8,13 @@
   "example2": "సైబర్ భద్రత",
   "example3": "డిజైన్",
   "noResults": "“{query}” కోసం ఫలితాలు లేవు",
-  "recent": "ఇటీవలి",
   "hintNavigate": "నావిగేట్",
-  "hintSelect": "ఎంచుకోండి"
+  "hintSelect": "ఎంచుకోండి",
+  "recentSearches": "ఇటీవలి శోధనలు",
+  "jumpBackIn": "మళ్లీ తెరవండి",
+  "skill": "నైపుణ్యాలు",
+  "course": "కోర్సులు",
+  "catalog": "పబ్లిక్ కేటలాగ్",
+  "classroom": "తరగతి గదులు",
+  "resultCount": "{count} ఫలితం | {count} ఫలితాలు"
 }

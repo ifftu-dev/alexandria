@@ -8,7 +8,13 @@
   "example2": "cybersécurité",
   "example3": "design",
   "noResults": "Aucun résultat pour «{query}»",
-  "recent": "Récent",
   "hintNavigate": "naviguer",
-  "hintSelect": "sélectionner"
+  "hintSelect": "sélectionner",
+  "recentSearches": "Recherches récentes",
+  "jumpBackIn": "Reprendre",
+  "skill": "Compétences",
+  "course": "Cours",
+  "catalog": "Catalogue public",
+  "classroom": "Salles de classe",
+  "resultCount": "{count} résultat | {count} résultats"
 }

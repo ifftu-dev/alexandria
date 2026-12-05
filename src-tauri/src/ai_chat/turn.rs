@@ -1104,6 +1104,60 @@ mod tests {
     use crate::db::Database;
 
     #[test]
+    fn search_history_never_reaches_chat_context() {
+        use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
+        use std::sync::{
+            atomic::{AtomicBool, Ordering},
+            Arc,
+        };
+
+        let conn = db();
+        thread(&conn);
+        goal(&conn);
+        attach_goal(&conn, "t", "g1").unwrap();
+        attach(&conn, "t", "course", "lesson").unwrap();
+        let item = crate::search_history::OpenedItem {
+            id: "skill:private".into(),
+            kind: "skill".into(),
+            title: "Private palette title".into(),
+            route: "/skills/private".into(),
+            icon: None,
+            subtitle: None,
+        };
+        crate::search_history::record(
+            &conn,
+            Some("Private palette query"),
+            &item,
+            chrono::Utc::now().timestamp_millis(),
+        )
+        .unwrap();
+        let history_read = Arc::new(AtomicBool::new(false));
+        let read = history_read.clone();
+        conn.authorizer(Some(move |ctx: AuthContext<'_>| {
+            if matches!(
+                ctx.action,
+                AuthAction::Read {
+                    table_name: "search_history",
+                    ..
+                }
+            ) {
+                read.store(true, Ordering::Relaxed);
+            }
+            Authorization::Allow
+        }))
+        .unwrap();
+        let prepared = prepare(&conn, "Help with probability").unwrap();
+        let started = start(&conn, &prepared, "q1").unwrap();
+        assert!(
+            !history_read.load(Ordering::Relaxed),
+            "chat read palette history"
+        );
+        for message in started.request.messages {
+            assert!(!message.content.contains("Private palette"));
+        }
+    }
+
+    #[test]
     fn an_attached_goal_sends_its_current_path_and_disappears_with_the_goal() {
         let conn = db();
         goal(&conn);

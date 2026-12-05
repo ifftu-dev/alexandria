@@ -39,6 +39,7 @@ pub mod plugins;
 pub mod profile;
 pub mod ratelimit;
 pub mod record_sending;
+pub mod search_history;
 pub mod sentinel;
 pub mod settings;
 pub mod speech;
@@ -1703,6 +1704,11 @@ pub fn run() {
             commands::cli_install::cli_install,
             commands::cli_install::cli_uninstall,
             // App settings (per-profile, scope=sync|device)
+            commands::search_history::search_history_list,
+            commands::search_history::search_history_record,
+            commands::search_history::search_history_delete,
+            commands::search_history::search_history_clear,
+            commands::search_history::search_history_restore,
             commands::settings::list_settings,
             commands::settings::set_setting,
             commands::settings::reset_setting,

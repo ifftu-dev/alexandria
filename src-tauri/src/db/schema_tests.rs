@@ -81,9 +81,11 @@ const FORBIDDEN_TABLES: [&str; 19] = [
 
 /// The baseline is migration 1 and later schema changes append to it. The
 /// runner requires applied history to be an exact prefix of this list, so a
-/// gap or a reused number would strand every database that recorded it.
+/// reused number or a version out of order would strand every database that
+/// recorded it. Gaps are allowed: a number can be held for a migration that
+/// lands later.
 #[test]
-fn the_baseline_comes_first_and_migrations_are_contiguous() {
+fn the_baseline_comes_first_and_migrations_ascend() {
     let (version, name, _) = MIGRATIONS[0];
     assert_eq!(version, 1);
     assert_eq!(
@@ -91,12 +93,15 @@ fn the_baseline_comes_first_and_migrations_are_contiguous() {
         "the baseline must not reuse the old chain's name for version 1"
     );
     let mut names = std::collections::HashSet::new();
-    for (index, (version, name, _)) in MIGRATIONS.iter().enumerate() {
-        assert_eq!(
-            *version,
-            index as i64 + 1,
-            "migration versions must be contiguous"
+    for pair in MIGRATIONS.windows(2) {
+        assert!(
+            pair[0].0 < pair[1].0,
+            "migration {} must come after {}",
+            pair[1].0,
+            pair[0].0
         );
+    }
+    for (_, name, _) in MIGRATIONS {
         assert!(names.insert(*name), "migration name {name} is reused");
     }
 }
@@ -291,8 +296,8 @@ fn the_schema_object_counts_are_pinned() {
         .into_iter()
         .filter(|t| t != "_migrations" && t != "_schema_identity")
         .count();
-    assert_eq!(tables, 164, "table count changed");
-    assert_eq!(names(db.conn(), "index").len(), 141, "index count changed");
+    assert_eq!(tables, 165, "table count changed");
+    assert_eq!(names(db.conn(), "index").len(), 143, "index count changed");
     assert_eq!(
         names(db.conn(), "trigger").len(),
         10,
@@ -637,7 +642,10 @@ fn with_provisional_notifications(db: Database) -> Database {
 #[test]
 fn provisional_notifications_upgrade_preserves_data_and_backfills_call_kinds() {
     let db = provisional_notification_database();
-    assert_eq!(super::run_migrations_on_connection(db.conn()).unwrap(), 38);
+    assert_eq!(
+        super::run_migrations_on_connection(db.conn()).unwrap(),
+        MIGRATIONS.len() - 18
+    );
     assert_eq!(super::run_migrations_on_connection(db.conn()).unwrap(), 0);
     let saved: (
         String,
@@ -778,7 +786,8 @@ fn provisional_notifications_upgrade_preserves_data_and_backfills_call_kinds() {
             (53, "guardian_approvals".into()),
             (54, "guardian_approval_subjects".into()),
             (55, "unit_statement_outbox".into()),
-            (56, "status_list_documents".into())
+            (56, "status_list_documents".into()),
+            (58, "search_history".into())
         ]
     );
     let applied_at: String = db
@@ -826,7 +835,7 @@ fn notifications_migrate_fresh_and_current_main_without_changing_existing_calls(
         }
         assert_eq!(
             super::run_migrations_on_connection(db.conn()).unwrap(),
-            56 - prior_version
+            MIGRATIONS.len() - prior_version
         );
         assert_eq!(super::run_migrations_on_connection(db.conn()).unwrap(), 0);
         db.conn().execute_batch(
@@ -912,7 +921,10 @@ fn provisional_notifications_failed_upgrade_reopens_and_retries_atomically() {
     db.conn()
         .execute_batch("DROP TRIGGER fail_upgrade")
         .unwrap();
-    assert_eq!(super::run_migrations_on_connection(db.conn()).unwrap(), 38);
+    assert_eq!(
+        super::run_migrations_on_connection(db.conn()).unwrap(),
+        MIGRATIONS.len() - 18
+    );
     assert_eq!(super::run_migrations_on_connection(db.conn()).unwrap(), 0);
 }
 

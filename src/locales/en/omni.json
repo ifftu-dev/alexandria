@@ -8,7 +8,13 @@
   "example2": "cybersecurity",
   "example3": "design",
   "noResults": "No results for “{query}”",
-  "recent": "Recent",
   "hintNavigate": "navigate",
-  "hintSelect": "select"
+  "hintSelect": "select",
+  "recentSearches": "Recent searches",
+  "jumpBackIn": "Jump back in",
+  "skill": "Skills",
+  "course": "Courses",
+  "catalog": "Public catalog",
+  "classroom": "Classrooms",
+  "resultCount": "{count} result | {count} results"
 }

@@ -157,6 +157,7 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"
 # for a security check rather than for convenience.
 url = "2"
 uuid = { version = "1", features = ["v4", "serde"] }
+unicode-normalization = "0.1"
 chrono = { version = "0.4", features = ["serde"] }
 thiserror = "2"
 alexandria-verify = { path = "../crates/alexandria-verify", features = ["attestation"] }
@@ -328,6 +329,7 @@ wasmtime = { version = "36.0.24", default-features = false, features = ["craneli
 objc2-core-foundation = { version = "0.3", features = ["objc2"] }
 
 [dev-dependencies]
+rusqlite = { version = "0.38", features = ["hooks"] }
 tokio = { version = "1", features = ["test-util"] }
 tempfile = "3"
 # Synthetic App Attest certificate chains and Play Integrity tokens for the

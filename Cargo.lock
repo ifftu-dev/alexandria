@@ -431,6 +431,7 @@ dependencies = [
  "tracing",
  "tracing-log",
  "tract-onnx",
+ "unicode-normalization",
  "url",
  "uuid",
  "wasmtime",

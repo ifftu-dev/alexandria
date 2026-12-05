@@ -14,6 +14,7 @@ const {
   selectedIndex,
   visibleItems,
   groupedItems,
+  highlight,
   open,
   close,
   setQuery,
@@ -76,23 +77,13 @@ registerAction('focus-search', () => {
   if (!isOpen.value) open()
 })
 
-/** Flat index for visibleItems so each list row can know its position. */
-function flatIndexFor(groupType: string, itemId: string): number {
-  return visibleItems.value.findIndex(v => v.type === groupType && v.id === itemId)
-}
-
-/**
- * What the list shows: results grouped by type while there is a query, or the
- * recents as one untitled section. Each row carries its place in the whole
- * list, which keyboard selection and clicks share.
- */
-const sections = computed(() => query.value.length > 0
-  ? groupedItems.value.map(group => ({
+const sections = computed(() => {
+  let index = 0
+  return groupedItems.value.map(group => ({
     key: group.type,
-    label: group.label,
-    rows: group.items.map(item => ({ item, index: flatIndexFor(item.type, item.id) })),
+    rows: group.items.map(item => ({ item, index: index++ })),
   }))
-  : [{ key: 'recent', label: '', rows: visibleItems.value.map((item, index) => ({ item, index })) }])
+})
 
 async function scrollSelectedIntoView() {
   await nextTick()
@@ -176,18 +167,9 @@ watch(isOpen, async (val) => {
               ref="listRef"
               class="max-h-[38vh] sm:max-h-[60vh] overflow-y-auto py-2"
             >
-              <!-- Recents header when showing empty-query recents -->
-              <p
-                v-if="query.length === 0"
-                class="px-4 pt-1 pb-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground"
-              >
-                {{ $t('omni.recent') }}
-              </p>
-
-              <!-- Grouped results with a query, or one untitled section of recents -->
-              <div v-for="section in sections" :key="section.key" :class="{ 'mb-1': section.label }">
-                <p v-if="section.label" class="px-4 pt-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  {{ section.label }}
+              <div v-for="section in sections" :key="section.key" class="mb-1">
+                <p class="px-4 pt-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  {{ $t(`omni.${section.key}`) }}
                 </p>
                 <!-- A result's children take no pointer: WebKit drops :active when a press lands on a clipped (truncated) child. -->
                 <TransitionGroup name="motion-rise" appear>
@@ -203,12 +185,12 @@ watch(isOpen, async (val) => {
                         : 'hover:bg-muted/40 text-foreground'
                     "
                     @click="onClickItem(index)"
-                    @mousemove="selectedIndex = index"
+                    @mousemove="highlight(index)"
                   >
                     <span v-if="item.icon" class="text-base flex-shrink-0">{{ item.icon }}</span>
                     <span v-else class="w-4 h-4 flex-shrink-0 text-muted-foreground">
                       <!-- Recent: a clock. Results: their domain icon. -->
-                      <svg v-if="!section.label" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                      <svg v-if="item.type === 'search'" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
                       </svg>
                       <svg v-else-if="item.type === 'skill'" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -222,7 +204,7 @@ watch(isOpen, async (val) => {
                       </svg>
                     </span>
                     <span class="flex-1 min-w-0">
-                      <span class="block text-sm truncate">{{ item.title }}</span>
+                      <span dir="auto" class="block text-sm truncate">{{ item.title }}</span>
                       <span
                         v-if="item.subtitle"
                         class="block text-xs text-muted-foreground truncate"
@@ -249,7 +231,7 @@ watch(isOpen, async (val) => {
                 </span>
               </div>
               <span>
-                {{ visibleItems.length }} {{ visibleItems.length === 1 ? 'result' : 'results' }}
+                {{ $t('omni.resultCount', visibleItems.length) }}
               </span>
             </div>
           </div>

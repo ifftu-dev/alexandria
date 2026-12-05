@@ -206,6 +206,9 @@ pub const MIGRATIONS: &[(i64, &str, &str)] = &[
     // bare signature, and says whether this device issues it or holds a copy
     // received by gossip or fetch. See `crate::credentials::status_list`.
     (56, "status_list_documents", include_str!("status_list_documents.sql")),
+    // What the search palette remembers, on this device only. See
+    // `crate::search_history`.
+    (58, "search_history", include_str!("search_history.sql")),
 ];
 
 pub(crate) const MIGRATION_018_CALL_KINDS: &str = r#"

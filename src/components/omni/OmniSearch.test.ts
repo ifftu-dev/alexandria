@@ -1,80 +1,58 @@
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, expect, test, vi } from 'vitest'
-import { computed, nextTick, ref } from 'vue'
 import { i18n } from '@/i18n'
-import type { OmniSearchResult } from '@/composables/useOmniSearch'
+import { useOmniSearch } from '@/composables/useOmniSearch'
+import OmniSearch from './OmniSearch.vue'
 
-// Grouped results and empty-query recents share one row template: the same
-// press feedback, selection, pointer handling and accessible text.
-
-const state = vi.hoisted(() => ({ selectAt: vi.fn((_index: number) => null as string | null) }))
-const query = ref('')
-const items = ref<OmniSearchResult[]>([])
-const selectedIndex = ref(0)
-
-vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
+const mocks = vi.hoisted(() => ({ invoke: vi.fn(), push: vi.fn() }))
+vi.mock('@/composables/useLocalApi', () => ({ useLocalApi: () => ({ invoke: mocks.invoke }) }))
+vi.mock('vue-router', () => ({ useRouter: () => ({ push: mocks.push }) }))
 vi.mock('@/composables/useKeyboardShortcuts', () => ({ useKeyboardShortcuts: () => ({ registerAction: () => {} }) }))
-vi.mock('@/composables/useOmniSearch', () => ({
-  useOmniSearch: () => ({
-    isOpen: ref(true),
-    query,
-    loading: ref(false),
-    selectedIndex,
-    visibleItems: computed(() => items.value),
-    groupedItems: computed(() => (['skill', 'course'] as const)
-      .map(type => ({ type, label: type === 'skill' ? 'Skills' : 'Courses', items: items.value.filter(item => item.type === type) }))
-      .filter(group => group.items.length)),
-    open: () => {}, close: () => {}, setQuery: () => {}, navigate: () => {}, select: () => null,
-    selectAt: state.selectAt,
-  }),
-}))
 
-const sorting: OmniSearchResult = { id: 'c1', type: 'course', title: 'Sorting algorithms', subtitle: 'Algorithms foundations', route: '/courses/c1' }
-const recursion: OmniSearchResult = { id: 's1', type: 'skill', title: 'Recursion', route: '/skills/s1' }
-
+const search = useOmniSearch()
 async function mountSearch() {
-  const { default: OmniSearch } = await import('./OmniSearch.vue')
   const wrapper = mount(OmniSearch, { global: { plugins: [i18n], stubs: { teleport: true, transition: false, 'transition-group': false } } })
-  await nextTick()
+  search.open()
+  await flushPromises()
   return wrapper
 }
 
-afterEach(() => { state.selectAt.mockClear(); selectedIndex.value = 0 })
+afterEach(() => { search.close(); vi.clearAllMocks(); vi.unstubAllGlobals() })
 
-function rows(wrapper: Awaited<ReturnType<typeof mountSearch>>) {
-  return wrapper.findAll('[role="dialog"] button').filter(button => button.attributes('data-omni-selected') !== undefined)
-}
-
-test('recents render as selectable rows under the Recent heading', async () => {
-  query.value = ''
-  items.value = [sorting, recursion]
+test.each([[false, 8], [true, 5]] as const)('coarse pointer %s displays %i recent searches before three opened items', async (coarse, count) => {
+  vi.stubGlobal('matchMedia', () => ({ matches: coarse }))
+  const searches = Array.from({ length: 10 }, (_, i) => ({ id: String(i), query: 'Search ' + i }))
+  const items = Array.from({ length: 5 }, (_, i) => ({ id: 'skill:' + i, kind: 'skill', title: 'Skill ' + i, route: '/skills/' + i }))
+  mocks.invoke.mockResolvedValue({ searches, items })
   const wrapper = await mountSearch()
-  expect(wrapper.text()).toContain('Recent')
-  const [first, second] = rows(wrapper)
-  expect(first!.text()).toContain('Sorting algorithms')
-  expect(first!.text()).toContain('Algorithms foundations')
-  for (const row of [first!, second!]) expect(row.classes()).toEqual(expect.arrayContaining(['pressable', '*:pointer-events-none']))
-  expect(first!.attributes('data-omni-selected')).toBe('true')
-  await second!.trigger('mousemove')
-  expect(second!.attributes('data-omni-selected')).toBe('true')
-  await second!.trigger('click')
-  expect(state.selectAt).toHaveBeenCalledWith(1)
+  expect(wrapper.findAll('p').map(p => p.text())).toEqual(['Recent searches', 'Jump back in'])
+  const rows = wrapper.findAll('button[data-omni-selected]')
+  expect(rows).toHaveLength(count + 3)
+  expect(rows[0]!.text()).toBe('Search 0')
+  expect(rows[count]!.text()).toBe('Skill 0')
+  for (const row of rows) expect(row.classes()).toEqual(expect.arrayContaining(['pressable', '*:pointer-events-none']))
+  await rows[count]!.trigger('mousemove')
+  expect(rows[count]!.attributes('data-omni-selected')).toBe('true')
+  await rows[count]!.trigger('click')
+  expect(mocks.push).toHaveBeenCalledWith('/skills/0')
+  expect(mocks.invoke).toHaveBeenCalledWith('search_history_record', { query: null, item: expect.objectContaining({ id: 'skill:0' }) })
+  wrapper.unmount()
 })
 
-test('results render grouped by type and select by their place in the whole list', async () => {
-  query.value = 'sort'
-  items.value = [recursion, sorting]
+test('choosing recent text runs a fresh search and an empty history restores the starting hint', async () => {
+  mocks.invoke.mockResolvedValueOnce({ searches: [{ id: 'q', query: 'Sorting' }], items: [] })
+    .mockImplementation(async command => command === 'list_skills' ? [{ id: 's1', name: 'Sorting methods' }] : [])
   const wrapper = await mountSearch()
-  expect(wrapper.text()).not.toContain('Recent')
+  await wrapper.get('button[data-omni-selected]').trigger('click')
+  expect(wrapper.get('input').element.value).toBe('Sorting')
+  await vi.waitFor(() => expect(wrapper.text()).toContain('Sorting methods'))
   expect(wrapper.text()).toContain('Skills')
-  expect(wrapper.text()).toContain('Courses')
-  const [skill, course] = rows(wrapper)
-  expect(skill!.text()).toContain('Recursion')
-  expect(course!.text()).toContain('Sorting algorithms')
-  for (const row of [skill!, course!]) expect(row.classes()).toEqual(expect.arrayContaining(['pressable', '*:pointer-events-none']))
-  await course!.trigger('mousemove')
-  expect(course!.attributes('data-omni-selected')).toBe('true')
-  expect(skill!.attributes('data-omni-selected')).toBe('false')
-  await course!.trigger('click')
-  expect(state.selectAt).toHaveBeenCalledWith(1)
+  expect(wrapper.text()).toContain('1 result')
+  expect(mocks.invoke).not.toHaveBeenCalledWith('search_history_record', expect.anything())
+  mocks.invoke.mockResolvedValueOnce({ searches: [], items: [] })
+  await wrapper.get('input').setValue('')
+  await flushPromises()
+  expect(wrapper.text()).toContain('Start typing')
+  expect(wrapper.findAll('button[data-omni-selected]')).toHaveLength(0)
+  wrapper.unmount()
 })

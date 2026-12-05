@@ -22,18 +22,35 @@ const GROUP_ORDER: OmniSearchResult['type'][] = [
   'classroom',
 ]
 
-const GROUP_LABELS: Record<OmniSearchResult['type'], string> = {
-  skill: 'Skills',
-  course: 'Courses',
-  catalog: 'Public catalog',
-  classroom: 'Classrooms',
-}
-
 const PER_DOMAIN_LIMIT = 5
 const CANDIDATE_LIMIT = 20
 const DEBOUNCE_MS = 150
-const RECENT_KEY = 'alexandria:omni-search-recents'
-const MAX_RECENTS = 8
+
+interface RecentSearchRow {
+  type: 'search'
+  id: string
+  title: string
+  subtitle?: undefined
+  icon?: undefined
+}
+
+type PaletteRow = RecentSearchRow | OmniSearchResult
+
+interface SearchHistory {
+  searches: { id: string; query: string; surface: string; used_at: number }[]
+  items: {
+    id: string
+    kind: OmniSearchResult['type']
+    title: string
+    subtitle: string | null
+    icon: string | null
+    route: string
+    used_at: number
+  }[]
+}
+
+// Discard the old, unencrypted cache left by earlier builds.
+try { window.localStorage.removeItem('alexandria:omni-search-recents') } catch { /* Storage may be disabled. */ }
 
 // ── Singleton state ────────────────────────────────────────────────
 
@@ -42,7 +59,9 @@ const query = ref('')
 const results = ref<OmniSearchResult[]>([])
 const loading = ref(false)
 const selectedIndex = ref(0)
-const recents = ref<OmniSearchResult[]>(loadRecents())
+const history = ref<SearchHistory>({ searches: [], items: [] })
+const coarsePointer = ref(false)
+let pendingRecord: Promise<unknown> | undefined
 
 let debounceTimer: ReturnType<typeof setTimeout> | null = null
 let interactionToken = 0
@@ -54,33 +73,45 @@ let profileGeneration = 0
 export function useOmniSearch() {
   const { invoke } = useLocalApi()
 
-  /** Visible items — either search results or recent items when empty. */
-  const visibleItems = computed<OmniSearchResult[]>(() => {
-    if (query.value.trim().length > 0) return results.value
-    return recents.value
-  })
-
-  /** Items grouped by type, in the canonical order. */
   const groupedItems = computed(() => {
-    const items = visibleItems.value
-    const groups: { type: OmniSearchResult['type']; label: string; items: OmniSearchResult[] }[] = []
-    for (const type of GROUP_ORDER) {
-      const items_for_type = items.filter(i => i.type === type)
-      if (items_for_type.length > 0) {
-        groups.push({ type, label: GROUP_LABELS[type], items: items_for_type })
-      }
+    if (query.value.trim()) {
+      return GROUP_ORDER.map(type => ({ type, items: results.value.filter(item => item.type === type) }))
+        .filter(group => group.items.length)
     }
-    return groups
+    const searches: RecentSearchRow[] = history.value.searches.slice(0, coarsePointer.value ? 5 : 8)
+      .map(row => ({ type: 'search', id: row.id, title: row.query }))
+    const items: OmniSearchResult[] = history.value.items.slice(0, 3).map(row => ({
+      type: row.kind, id: row.id, title: row.title, subtitle: row.subtitle ?? undefined,
+      icon: row.icon ?? undefined, route: row.route,
+    }))
+    return [{ type: 'recentSearches' as const, items: searches }, { type: 'jumpBackIn' as const, items }]
+      .filter(group => group.items.length)
   })
+  const visibleItems = computed(() => groupedItems.value.flatMap<PaletteRow>(group => group.items))
+
+  async function loadHistory() {
+    const token = activeQueryToken
+    try {
+      if (pendingRecord) await pendingRecord
+      if (token !== activeQueryToken) return
+      const rows = await invoke<SearchHistory>('search_history_list')
+      if (token === activeQueryToken) history.value = rows
+    } catch { /* A locked profile has no visible history. */ }
+  }
 
   function open() {
+    if (isOpen.value) return
     isOpen.value = true
     selectedIndex.value = 0
+    coarsePointer.value = window.matchMedia?.('(pointer: coarse)').matches ?? false
+    if (!query.value.trim()) void loadHistory()
   }
 
   function close() {
     activeQueryToken += 1
     isOpen.value = false
+    history.value = { searches: [], items: [] }
+    loading.value = false
     query.value = ''
     results.value = []
     selectedIndex.value = 0
@@ -93,12 +124,13 @@ export function useOmniSearch() {
   function setQuery(q: string) {
     activeQueryToken += 1
     query.value = q
+    results.value = []
+    history.value = { searches: [], items: [] }
     selectedIndex.value = 0
     if (debounceTimer) clearTimeout(debounceTimer)
     const trimmed = q.trim()
     if (!trimmed) {
-      activeQueryToken += 1
-      results.value = []
+      if (isOpen.value) void loadHistory()
       loading.value = false
       return
     }
@@ -118,18 +150,21 @@ export function useOmniSearch() {
 
   /** Select the currently highlighted item — returns the route or null. */
   function select(): string | null {
-    const item = visibleItems.value[selectedIndex.value]
-    if (!item) return null
-    addRecent(item)
-    close()
-    return item.route
+    return selectAt(selectedIndex.value)
   }
 
   /** Directly select a result by index (used on click). */
   function selectAt(index: number): string | null {
     const item = visibleItems.value[index]
     if (!item) return null
-    addRecent(item)
+    if (item.type === 'search') {
+      setQuery(item.title)
+      return null
+    }
+    const { type: kind, ...opened } = item
+    pendingRecord = invoke('search_history_record', {
+      query: query.value.trim() || null, item: { ...opened, kind },
+    }).catch(() => { /* Navigation still works when history is unavailable. */ })
     close()
     return item.route
   }
@@ -188,7 +223,10 @@ export function useOmniSearch() {
     selectedIndex: readonly(selectedIndex),
     visibleItems,
     groupedItems,
-    recents: readonly(recents),
+    highlight(index: number) {
+      selectedIndex.value = index
+      interactionToken += 1
+    },
     open,
     close,
     setQuery,
@@ -260,91 +298,6 @@ function matchesClassroom(c: Classroom, lower: string): boolean {
   return false
 }
 
-// ── Recents (per-profile settings, scope=sync) ─────────────────────
-//
-// Read from localStorage first as a synchronous cache so the
-// omni-search opens with results before the per-profile settings
-// store hydrates. `initOmniRecentsFromSettings` (called from
-// App.vue after profile unlock) reconciles with the canonical value.
-// Recents that point at a result type this build no longer produces are
-// dropped rather than rendered as dead links.
-
-function isKnownResult(item: OmniSearchResult): boolean {
-  return GROUP_ORDER.includes(item.type)
-}
-
-function loadRecents(): OmniSearchResult[] {
-  if (typeof window === 'undefined') return []
-  try {
-    const raw = window.localStorage.getItem(RECENT_KEY)
-    if (!raw) return []
-    const parsed = JSON.parse(raw) as OmniSearchResult[]
-    return Array.isArray(parsed) ? parsed.filter(isKnownResult).slice(0, MAX_RECENTS) : []
-  } catch {
-    return []
-  }
-}
-
-function saveRecents(items: OmniSearchResult[], generation: number) {
-  if (generation !== profileGeneration) return
-  if (typeof window === 'undefined') return
-  try {
-    window.localStorage.setItem(RECENT_KEY, JSON.stringify(items))
-  } catch {
-    // storage may be disabled in some contexts — silently ignore
-  }
-  // Persist into the per-profile settings store so the same recents
-  // follow the user across their other devices.
-  void (async () => {
-    const { setSetting } = await import('./useSettings').then((m) => m.useSettings())
-    if (generation !== profileGeneration) return
-    setSetting('ui.omni_recents', JSON.stringify(items)).catch(() => {
-      /* no profile yet — settings store rejects writes pre-unlock */
-    })
-  })()
-}
-
-/** Reconcile in-memory recents with the per-profile settings store. */
-export async function initOmniRecentsFromSettings(): Promise<void> {
-  const generation = profileGeneration
-  const mod = await import('./useSettings')
-  const { entries, initialize } = mod.useSettings()
-  await initialize()
-  if (generation !== profileGeneration) return
-
-  // Clear localStorage + in-memory cache up-front so a previous
-  // profile's recents do not bleed into a fresh one before sync
-  // populates the canonical list.
-  recents.value = []
-  try {
-    if (typeof window !== 'undefined') window.localStorage.removeItem(RECENT_KEY)
-  } catch {
-    /* localStorage may be disabled */
-  }
-
-  const found = entries.value.find((e) => e.key === 'ui.omni_recents')
-  if (!found || found.is_default) {
-    // Profile has no recents yet — leave the cleared cache.
-    return
-  }
-  try {
-    const parsed = JSON.parse(found.current_value) as OmniSearchResult[]
-    if (Array.isArray(parsed)) {
-      recents.value = parsed.filter(isKnownResult).slice(0, MAX_RECENTS)
-    }
-  } catch {
-    /* keep cleared value */
-  }
-}
-
-function addRecent(item: OmniSearchResult) {
-  const generation = profileGeneration
-  const existing = recents.value.filter(r => r.id !== item.id)
-  const next = [item, ...existing].slice(0, MAX_RECENTS)
-  recents.value = next
-  saveRecents(next, generation)
-}
-
 onProfileLocked(() => {
   profileGeneration += 1
   activeQueryToken += 1
@@ -355,12 +308,8 @@ onProfileLocked(() => {
   results.value = []
   loading.value = false
   selectedIndex.value = 0
-  recents.value = []
-  try {
-    if (typeof window !== 'undefined') window.localStorage.removeItem(RECENT_KEY)
-  } catch {
-    // Local storage may be disabled.
-  }
+  history.value = { searches: [], items: [] }
+  pendingRecord = undefined
 })
 
 // ── Utils ──────────────────────────────────────────────────────────
