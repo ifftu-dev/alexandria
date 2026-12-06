@@ -72,43 +72,44 @@ impl Manifest {
         let db_hash = blake3::hash(self.base_config.as_bytes())
             .to_hex()
             .to_string();
-        let archived:bool=db.conn().query_row(
-            "SELECT EXISTS(SELECT 1 FROM irl_published_terms WHERE course=?1 AND release=?2 AND element=?3 AND version=?4 AND config_hash=?5)",
-            params![a.course_id,a.course_document_cid,a.element_id,a.course_document_version,base_hash],|r|r.get(0))?;
-        if !archived {
-            let raw = self
-                .release_proof
-                .as_ref()
-                .context("unknown published course release")?;
-            let doc = crate::content_store::course::decode_course_document(raw.as_bytes())?;
-            crate::content_store::course::verify_course_document(&doc)?;
-            ensure!(
-                Some(blake3::hash(raw.as_bytes()).to_hex().as_str())
-                    == a.course_document_cid.as_deref()
-                    && doc.author_did.as_ref()
-                        == Some(&course_staff::resolve_course_owner_did(
-                            db.conn(),
-                            &a.course_id
-                        )?)
-                    && doc.course_id == a.course_id
-                    && Some(i64::from(doc.version)) == a.course_document_version,
-                "incorrect signed course release"
-            );
-            ensure!(
-                doc.chapters
-                    .iter()
-                    .flat_map(|ch| &ch.elements)
-                    .any(|el| el.id == a.element_id
-                        && el.element_type == "plugin"
-                        && el.plugin_config_cid.as_deref() == Some(db_hash.as_str())
-                        && el
-                            .plugin
-                            .as_ref()
-                            .is_some_and(|p| p.plugin_id == IRL_REVIEW_PLUGIN_ID
-                                && p.accepts(&a.plugin_version))),
-                "activity does not match the signed course release"
-            );
-        }
+        let archived: Option<String> = db
+            .conn()
+            .query_row(
+                "SELECT document FROM irl_release_proofs WHERE release=?1",
+                [&a.course_document_cid],
+                |row| row.get(0),
+            )
+            .optional()?;
+        let raw = archived
+            .as_ref()
+            .or(self.release_proof.as_ref())
+            .context("unknown published course release")?;
+        let doc = crate::content_store::course::decode_course_document(raw.as_bytes())?;
+        crate::content_store::course::verify_course_document(&doc)?;
+        ensure!(
+            Some(blake3::hash(raw.as_bytes()).to_hex().as_str())
+                == a.course_document_cid.as_deref()
+                && doc.author_did.as_ref()
+                    == Some(&course_staff::resolve_course_owner_did(
+                        db.conn(),
+                        &a.course_id
+                    )?)
+                && doc.course_id == a.course_id
+                && Some(i64::from(doc.version)) == a.course_document_version,
+            "incorrect signed course release"
+        );
+        ensure!(
+            doc.chapters
+                .iter()
+                .flat_map(|ch| &ch.elements)
+                .any(|el| el.id == a.element_id
+                    && el.element_type == "plugin"
+                    && el.plugin_config_cid.as_deref() == Some(db_hash.as_str())
+                    && el.plugin.as_ref().is_some_and(
+                        |p| p.plugin_id == IRL_REVIEW_PLUGIN_ID && p.accepts(&a.plugin_version)
+                    )),
+            "activity does not match the signed course release"
+        );
         ensure!(
             a.activity_version == entity_id(&[&a.element_id, &base_hash, &a.plugin_cid]),
             "unknown published activity"
@@ -120,24 +121,23 @@ impl Manifest {
                 p.plugin_id == IRL_REVIEW_PLUGIN_ID && p.min_version == a.plugin_version
             });
         ensure!(installed || bundled, "unrecognised IRL Review plugin");
-        let mut expected = config;
-        let grants:u32=db.conn().query_row("SELECT COUNT(DISTINCT t.id) FROM irl_attempts t JOIN irl_learner_outcomes o ON t.id=o.attempt_id
-            WHERE t.learner_did=?1 AND t.course_id=?2 AND t.enrollment_id=?3 AND t.element_id=?4 AND t.number<?5 AND json_extract(o.outcome_json,'$.kind')='revision_requested'",
-            params![learner,a.course_id,a.enrollment_id,a.element_id,a.number],|r|r.get(0))?;
-        expected.max_attempts = expected.max_attempts.map(|n| n.saturating_add(grants));
-        if let Some(parent) = &a.revision_of_attempt_id {
-            let due:Option<String>=db.conn().query_row("SELECT json_extract(o.outcome_json,'$.new_due_at') FROM irl_learner_outcomes o JOIN irl_attempts p ON p.id=o.attempt_id
-                WHERE p.id=?1 AND p.learner_did=?2 AND p.course_id=?3 AND p.enrollment_id=?4 AND p.element_id=?5 AND p.number<?6 AND json_extract(o.outcome_json,'$.kind')='revision_requested' ORDER BY o.version DESC LIMIT 1",
-                params![parent,learner,a.course_id,a.enrollment_id,a.element_id,a.number],|r|r.get(0))?;
-            if let Some(due) = due {
-                extend_revision_deadline(&mut expected, due)?;
-            }
+        let started: DateTime<Utc> = a.started_at.parse()?;
+        let at: DateTime<Utc> = r.submitted_at.parse()?;
+        ensure!(started <= at, "submission precedes attempt");
+        if r.number == 1 {
+            validate_grant(db.conn(), learner, a, config, started)?;
+        } else {
+            let original = read_attempt(db.conn(), learner, &a.id)?;
+            ensure!(
+                a.config == original.config
+                    && a.started_at == original.started_at
+                    && a.course_document_cid == original.course_document_cid
+                    && a.activity_version == original.activity_version
+                    && a.revision_of_attempt_id == original.revision_of_attempt_id,
+                "replacement changed frozen terms"
+            );
         }
-        ensure!(
-            a.config == expected && expected.max_attempts.is_none_or(|n| a.number <= n),
-            "invalid frozen terms"
-        );
-        let at = DateTime::parse_from_rfc3339(&r.submitted_at)?.into();
+        let expected = &a.config;
         ensure!(
             !past(expected.cutoff_at.as_deref(), at)?
                 && r.late == past(expected.due_at.as_deref(), at)?,
@@ -159,10 +159,72 @@ impl Manifest {
     }
 }
 
+fn validate_grant(
+    conn: &Connection,
+    learner: &str,
+    a: &Attempt,
+    config: IrlReviewConfig,
+    started: DateTime<Utc>,
+) -> Result<()> {
+    let mut expected = config;
+    let mut stmt = conn.prepare(
+        "SELECT p.id, o.outcome_json, EXISTS(SELECT 1 FROM irl_attempts used
+           WHERE used.revision_of_attempt_id=p.id AND used.number<?5)
+         FROM irl_attempts p JOIN irl_learner_outcomes o ON o.attempt_id=p.id
+         WHERE p.learner_did=?1 AND p.course_id=?2 AND p.enrollment_id=?3
+           AND p.element_id=?4 AND p.number<?5
+           AND json_extract(o.outcome_json,'$.kind')='revision_requested'
+         ORDER BY o.version DESC",
+    )?;
+    let mut rows = stmt.query(params![
+        learner,
+        a.course_id,
+        a.enrollment_id,
+        a.element_id,
+        a.number
+    ])?;
+    let mut grants = std::collections::HashSet::new();
+    let mut matched_parent = false;
+    while let Some(row) = rows.next()? {
+        let parent: String = row.get(0)?;
+        let outcome: review::LearnerOutcome = serde_json::from_str(&row.get::<_, String>(1)?)?;
+        if outcome.created_at.parse::<DateTime<Utc>>()? > started {
+            continue;
+        }
+        if a.revision_of_attempt_id.as_ref() == Some(&parent) && !matched_parent {
+            if let Some(due) = outcome.new_due_at {
+                extend_revision_deadline(&mut expected, due)?;
+            }
+            matched_parent = true;
+        }
+        if a.revision_of_attempt_id.is_some() || row.get::<_, bool>(2)? {
+            grants.insert(parent);
+        }
+    }
+    ensure!(
+        a.revision_of_attempt_id.is_none() || matched_parent,
+        "unknown revision grant"
+    );
+    if let (Some(base), Some(frozen)) = (expected.max_attempts, a.config.max_attempts) {
+        let maximum = base.saturating_add(u32::try_from(grants.len())?);
+        ensure!(
+            (base..=maximum).contains(&frozen),
+            "invalid attempt allowance"
+        );
+        expected.max_attempts = Some(frozen);
+    }
+    ensure!(
+        a.config == expected && expected.max_attempts.is_none_or(|n| a.number <= n),
+        "invalid frozen terms"
+    );
+    Ok(())
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) enum Transfer {
     Next { position: u32, offset: u32 },
     Received { at: DateTime<Utc> },
+    ReplacementNeedsReopen,
 }
 
 pub(crate) fn require_inbox(db: &Database, local: &str, course: &str) -> Result<()> {
@@ -184,6 +246,10 @@ pub(crate) fn offer(db: &Database, local: &str, actor: &str, m: &Manifest) -> Re
         return Ok(received);
     }
     m.validate(db, actor)?;
+    if blocked_replacement(&tx, actor, &a.course_id, &a.id, r.number)? {
+        tx.commit()?;
+        return Ok(Transfer::ReplacementNeedsReopen);
+    }
     ensure!(eligible(&tx, actor, m)?, "attempt or revision unavailable");
     let json = serde_json::to_string(m)?;
     // A retry may carry a different local receipt. Compare the immutable evidence identity.
@@ -192,6 +258,32 @@ pub(crate) fn offer(db: &Database, local: &str, actor: &str, m: &Manifest) -> Re
         params![a.id,r.number,actor,a.course_id,r.evidence_hash],|r|Ok((r.get(0)?,r.get(1)?)))?;
     tx.commit()?;
     Ok(Transfer::Next { position, offset })
+}
+
+fn blocked_replacement(
+    conn: &Connection,
+    learner: &str,
+    course: &str,
+    id: &str,
+    revision: u32,
+) -> Result<bool> {
+    if revision <= 1 {
+        return Ok(false);
+    }
+    let blocked = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM irl_attempts a WHERE id=?1 AND learner_did=?2 AND course_id=?3
+         AND remote AND review_state IS NOT NULL AND EXISTS (
+             SELECT 1 FROM irl_evidence_revisions r WHERE r.attempt_id=a.id AND r.number<?4))",
+        params![id, learner, course, revision],
+        |r| r.get::<_, bool>(0),
+    )?;
+    if blocked {
+        conn.execute(
+            "DELETE FROM irl_incoming WHERE id=?1 AND revision=?2 AND learner=?3 AND course=?4",
+            params![id, revision, learner, course],
+        )?;
+    }
+    Ok(blocked)
 }
 
 fn complete_receipt(
@@ -249,6 +341,10 @@ pub(crate) fn chunk(db: &Database, local: &str, actor: &str, c: Chunk) -> Result
     let mut tx = db.conn().unchecked_transaction()?;
     if let Some(received) = complete_receipt(&tx, actor, &c.course, &c.id, c.revision, &c.hash)? {
         return Ok(received);
+    }
+    if blocked_replacement(&tx, actor, &c.course, &c.id, c.revision)? {
+        tx.commit()?;
+        return Ok(Transfer::ReplacementNeedsReopen);
     }
     let (json,position,offset):(String,u32,u32)=tx.query_row("SELECT manifest,position,offset FROM irl_incoming WHERE id=?1 AND revision=?2 AND learner=?3 AND course=?4",
         params![c.id,c.revision,actor,c.course],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?)))?;
@@ -325,7 +421,7 @@ fn persist(conn: &Connection, learner: &str, m: &Manifest, now: DateTime<Utc>) -
           params![a.id,learner,a.enrollment_id,a.element_id,a.number,a.course_id,a.course_document_cid,a.course_document_version,a.course_version,a.activity_version,a.plugin_cid,a.plugin_version,serde_json::to_string(&a.config)?,a.started_at,r.submitted_at,a.revision_of_attempt_id,m.base_config])?;
     }
     conn.execute(
-        "INSERT INTO irl_evidence_revisions VALUES(?1,?2,?3,?4,'received_by_staff',?5,?6,?7,?8)",
+        "INSERT INTO irl_evidence_revisions(attempt_id,number,submitted_at,late,receipt,received_at,evidence_hash,comment,skills_json) VALUES(?1,?2,?3,?4,'received_by_staff',?5,?6,?7,?8)",
         params![
             a.id,
             r.number,

@@ -767,6 +767,7 @@ pub(crate) async fn prepare_course_document_core(
     let content_hash = result.content_hash.clone();
     let content_size = result.size;
     let document_version = i64::from(signed.version);
+    let release_proof = serde_json::to_string(&signed).map_err(|e| e.to_string())?;
     let completion_policy_json = signed
         .completion_policy
         .as_ref()
@@ -824,6 +825,9 @@ pub(crate) async fn prepare_course_document_core(
                 publish,
             )?;
 
+            if !published_terms.is_empty() {
+                db.conn().execute("INSERT OR IGNORE INTO irl_release_proofs VALUES(?1,?2)", params![content_hash, release_proof]).map_err(|e| e.to_string())?;
+            }
             for (element, hash) in &published_terms {
                 db.conn().execute("INSERT OR IGNORE INTO irl_published_terms(course,release,element,version,config_hash) VALUES (?1,?2,?3,?4,?5)",rusqlite::params![update_course_id,content_hash,element,document_version,hash]).map_err(|e|e.to_string())?;
             }

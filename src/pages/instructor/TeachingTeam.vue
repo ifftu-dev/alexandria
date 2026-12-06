@@ -21,8 +21,8 @@ const ready = ref(false)
 const assignee = ref<Record<string, string>>({})
 const reviewers = computed(() => [...new Set([course.value?.owner_did ?? '', ...members.value.map(m => m.staff_did)])].filter(Boolean))
 const unassigned = computed(() => items.value.filter(item => !item.reviewer_did))
-const escalations = computed(() => items.value.filter(item => item.subtitle === 'Escalated review'))
-const assigned = computed(() => items.value.filter(item => item.reviewer_did && item.subtitle !== 'Escalated review'))
+const escalations = computed(() => items.value.filter(item => item.review_reason === 'escalated'))
+const assigned = computed(() => items.value.filter(item => item.reviewer_did && item.review_reason !== 'escalated'))
 const isOwner = computed(() => course.value?.capabilities.role === 'owner')
 
 onMounted(async () => {

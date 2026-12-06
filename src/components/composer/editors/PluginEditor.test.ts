@@ -231,7 +231,7 @@ const irlSummary = {
   expected_evidence: 'Uploaded work (image, audio, video, or document) with learner note',
   evaluator_kind: 'human',
   platforms: ['macos', 'windows', 'linux', 'ios', 'android'],
-  mobile_supported: true,
+  mobile_compatibility_declared: true,
   credential_eligible: false,
 }
 
@@ -277,7 +277,7 @@ it('shows capability summary and saves structured IRL Review rubric, terms, and 
   const capCard = wrapper.get('[data-testid="plugin-capability-card"]')
   expect(capCard.text()).toContain(irlSummary.expected_evidence)
   expect(capCard.text()).toContain('instructor.editors.plugin.capabilities.evaluators.human')
-  expect(capCard.text()).toContain('instructor.editors.plugin.capabilities.mobileSupported')
+  expect(capCard.text()).toContain('instructor.editors.plugin.capabilities.mobileUnverified')
   expect(capCard.text()).toContain('instructor.editors.plugin.capabilities.notCredentialEligible')
 
   // Author fills structured IRL Review config fields.

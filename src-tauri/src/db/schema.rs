@@ -230,6 +230,7 @@ pub const MIGRATIONS: &[(i64, &str, &str)] = &[
     (70, "irl_delivery", include_str!("irl_delivery.sql")),
     (71, "submission_review_context", "ALTER TABLE plugin_irl_submissions ADD COLUMN frozen_prompt TEXT;
         ALTER TABLE plugin_irl_submissions ADD COLUMN plugin_version TEXT;"),
+    (72, "irl_replacement_receipt", "ALTER TABLE irl_evidence_revisions ADD COLUMN replacement_blocked INTEGER NOT NULL DEFAULT 0;"),
 ];
 
 pub(crate) const MIGRATION_018_CALL_KINDS: &str = r#"

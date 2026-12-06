@@ -80,6 +80,11 @@ it('restores an on-time upload and confirms the timing before replacing its evid
     expect(document.getElementById('status').textContent).toContain('original remains on time')
     await document.getElementById('form').onsubmit(new Event('submit'))
     expect(host.submit.mock.calls[0][1]).toMatchObject({ attempt_id: 'att-1', revision: 2, confirm_late: true })
+    attempt.revisions.push({ ...attempt.revisions[0], number: 2, receipt: 'replacement_needs_reopen' })
+    init({ type: 'init', payload: { durable_review: true, content: config } })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(list.textContent).toContain('Replacement kept on this device')
+    expect(list.textContent).toContain('Request replacement')
     expect(host.complete).not.toHaveBeenCalled()
   } finally {
     vi.useRealTimers()

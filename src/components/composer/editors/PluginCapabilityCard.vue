@@ -36,10 +36,10 @@ const platformsText = computed(() => {
       </span>
       <div class="flex flex-wrap items-center gap-1.5">
         <AppBadge size="xs">{{ evaluatorLabel }}</AppBadge>
-        <AppBadge size="xs" :variant="summary.mobile_supported ? 'success' : 'warning'">
+        <AppBadge size="xs" variant="secondary">
           {{
-            summary.mobile_supported
-              ? $t('instructor.editors.plugin.capabilities.mobileSupported')
+            summary.mobile_compatibility_declared
+              ? $t('instructor.editors.plugin.capabilities.mobileUnverified')
               : $t('instructor.editors.plugin.capabilities.desktopOnly')
           }}
         </AppBadge>

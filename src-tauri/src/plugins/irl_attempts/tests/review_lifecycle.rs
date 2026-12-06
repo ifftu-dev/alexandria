@@ -588,7 +588,10 @@ fn competing_staff_replica_claim_can_submit_its_snapshot_without_displacing_the_
     assert_eq!(frozen.conflict_ids.len(), 2);
     let queue =
         crate::plugins::irl_review::course_queue(db.conn(), &owner, Some("course"), None).unwrap();
-    assert_eq!(queue[0].review_type, "Decision conflict");
+    assert!(matches!(
+        queue[0].review_reason,
+        Some(crate::domain::plugin::ReviewReason::Conflict)
+    ));
     assert_eq!(frozen.reviewer_did.as_deref(), Some(owner.as_str()));
     assert!(read_attempt(db.conn(), "learner", &a.id)
         .unwrap()

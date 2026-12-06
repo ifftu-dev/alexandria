@@ -156,6 +156,20 @@ export function serializeIrlReviewConfig(config: IrlReviewConfig): string {
   return JSON.stringify(normalized, null, 2)
 }
 
+// Chrono accepts explicit offsets, fractional seconds and leap seconds.
+function deadline(value: string | null): { second: number; nanos: number } | null {
+  const match = /^(\d{4}-\d{2}-\d{2})[t ]([01]\d|2[0-3]):([0-5]\d):([0-5]\d|60)(?:\.(\d+))?(z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/i.exec(value?.trim() ?? '')
+  if (!match) return null
+  const [, day, hour, minute, second, fraction = '', zone = ''] = match
+  const midnight = new Date(day + 'T00:00:00Z')
+  if (!Number.isFinite(midnight.getTime()) || midnight.toISOString().slice(0, 10) !== day) return null
+  const clockSecond = second === '60' ? '59' : second
+  return {
+    second: Date.parse(day + 'T' + hour + ':' + minute + ':' + clockSecond + zone.toUpperCase()) / 1000,
+    nanos: Number(fraction.slice(0, 9).padEnd(9, '0')) + (second === '60' ? 1e9 : 0),
+  }
+}
+
 export function validateIrlReviewConfig(config: IrlReviewConfig): string[] {
   const errors: string[] = []
   if (!config.prompt.trim()) {
@@ -173,18 +187,16 @@ export function validateIrlReviewConfig(config: IrlReviewConfig): string[] {
   if (config.max_attempts !== null && (!Number.isInteger(config.max_attempts) || config.max_attempts < 1)) {
     errors.push('instructor.editors.irlReview.validation.maxAttemptsRange')
   }
-  if (config.due_at && Number.isNaN(Date.parse(config.due_at))) {
+  const due = deadline(config.due_at)
+  const cutoff = deadline(config.cutoff_at)
+  if (config.due_at?.trim() && !due) {
     errors.push('instructor.editors.irlReview.validation.invalidDueDate')
   }
-  if (config.cutoff_at && Number.isNaN(Date.parse(config.cutoff_at))) {
+  if (config.cutoff_at?.trim() && !cutoff) {
     errors.push('instructor.editors.irlReview.validation.invalidCutoffDate')
   }
-  if (config.due_at && config.cutoff_at) {
-    const dueMs = Date.parse(config.due_at)
-    const cutoffMs = Date.parse(config.cutoff_at)
-    if (!Number.isNaN(dueMs) && !Number.isNaN(cutoffMs) && cutoffMs < dueMs) {
-      errors.push('instructor.editors.irlReview.validation.cutoffBeforeDue')
-    }
+  if (due && cutoff && (cutoff.second < due.second || (cutoff.second === due.second && cutoff.nanos < due.nanos))) {
+    errors.push('instructor.editors.irlReview.validation.cutoffBeforeDue')
   }
   for (const criterion of config.rubric) {
     if (!criterion.title.trim()) {

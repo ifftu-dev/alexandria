@@ -18,7 +18,7 @@ use crate::crypto::hash::entity_id;
 use crate::db::Database;
 use crate::domain::course_staff::{CourseStaffRole, StaffAction, UnclaimedRouting};
 use crate::domain::irl_review_config::{IrlReviewConfig, PreviewReceipt};
-use crate::domain::plugin::{IrlSubmission, ReviewQueueItem};
+use crate::domain::plugin::{IrlSubmission, ReviewQueueItem, ReviewReason};
 
 #[derive(serde::Deserialize)]
 pub struct SubmissionContext {
@@ -119,7 +119,7 @@ pub fn pending_queue(
     actor_did: &str,
     plugin_id: Option<&str>,
 ) -> Result<Vec<ReviewQueueItem>, String> {
-    course_queue(conn, actor_did, None, plugin_id)
+    course_queue(conn, actor_did, None, plugin_id).map_err(|e| e.to_string())
 }
 
 pub fn course_queue(
@@ -127,14 +127,12 @@ pub fn course_queue(
     actor_did: &str,
     course: Option<&str>,
     plugin_id: Option<&str>,
-) -> Result<Vec<ReviewQueueItem>, String> {
-    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+) -> anyhow::Result<Vec<ReviewQueueItem>> {
+    let tx = conn.unchecked_transaction()?;
     if let Some(course) = course {
-        crate::course_staff::verify_staff_action(&tx, course, actor_did, StaffAction::ListQueue)
-            .map_err(|e| e.to_string())?;
+        crate::course_staff::verify_staff_action(&tx, course, actor_did, StaffAction::ListQueue)?;
     }
-    let memberships =
-        crate::course_staff::list_courses_for_staff(&tx, actor_did).map_err(|e| e.to_string())?;
+    let memberships = crate::course_staff::list_courses_for_staff(&tx, actor_did)?;
     let scoped: Vec<_> = memberships
         .iter()
         .filter(|m| m.capabilities.can_review && course.is_none_or(|id| m.course_id == id))
@@ -145,11 +143,11 @@ pub fn course_queue(
         .filter(|m| m.capabilities.can_manage_staff)
         .map(|m| &m.course_id)
         .collect();
-    let supervised = serde_json::to_string(&supervised).map_err(|e| e.to_string())?;
-    let courses = serde_json::to_string(&courses).map_err(|e| e.to_string())?;
+    let supervised = serde_json::to_string(&supervised)?;
+    let courses = serde_json::to_string(&courses)?;
     let mut stmt = tx
         .prepare(
-            "SELECT s.id, COALESCE(el.title, s.plugin_id), s.created_at, NULL AS review_course_id, s.plugin_id, s.reviewer_did, s.course_id
+            "SELECT s.id, COALESCE(el.title, s.plugin_id), s.created_at, NULL AS review_course_id, s.plugin_id, s.reviewer_did, s.course_id, NULL
          FROM plugin_irl_submissions s
          LEFT JOIN (course_elements el JOIN course_chapters ch ON ch.id = el.chapter_id)
            ON el.id = s.element_id AND ch.course_id = s.course_id
@@ -158,12 +156,12 @@ pub fn course_queue(
            AND (s.reviewer_did IS NULL OR s.reviewer_did=?4 OR s.course_id IN (SELECT value FROM json_each(?5)))
          UNION ALL
          SELECT a.id, el.title, MIN(r.received_at), a.course_id,
-              CASE WHEN a.conflicted THEN 'Decision conflict'
-                   WHEN a.review_state='recommended' THEN 'Grade recommendation'
+              'IRL Review', a.reviewer_did, a.course_id, CASE WHEN a.conflicted THEN 'conflict'
+                   WHEN a.review_state='recommended' THEN 'recommended'
                    WHEN (SELECT json_extract(d.request_json,'$.decision.kind')
                          FROM irl_staff_decisions d WHERE d.attempt_id=a.id AND d.applied_version IS NOT NULL
-                         ORDER BY d.applied_version DESC LIMIT 1)='escalate' THEN 'Escalated review'
-                   ELSE 'IRL Review' END, a.reviewer_did, a.course_id
+                         ORDER BY d.applied_version DESC LIMIT 1)='escalate' THEN 'escalated'
+                   END
            FROM irl_attempts a JOIN irl_evidence_revisions r ON r.attempt_id=a.id
            LEFT JOIN enrollments en ON en.id=a.enrollment_id AND en.course_id=a.course_id
            JOIN course_elements el ON el.id=a.element_id
@@ -174,33 +172,34 @@ pub fn course_queue(
              AND (a.conflicted OR COALESCE(a.review_state,'') NOT IN ('released','revision_requested'))
            GROUP BY a.id
          ORDER BY 3, 1",
-        )
-        .map_err(|e| e.to_string())?;
-    let rows = stmt
-        .query_map(
-            params![
-                courses,
-                plugin_id,
-                crate::domain::irl_review_config::IRL_REVIEW_PLUGIN_ID,
-                actor_did,
-                supervised
-            ],
-            |row| {
-                Ok(ReviewQueueItem {
-                    review_course_id: row.get(3)?,
-                    review_type: row.get(4)?,
-                    reviewer_did: row.get(5)?,
-                    course_id: row.get(6)?,
-                    id: row.get(0)?,
-                    activity_title: row.get(1)?,
-                    created_at: row.get(2)?,
-                })
-            },
-        )
-        .map_err(|e| e.to_string())?;
-    let mut items = rows
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|e| e.to_string())?;
+        )?;
+    let rows = stmt.query_map(
+        params![
+            courses,
+            plugin_id,
+            crate::domain::irl_review_config::IRL_REVIEW_PLUGIN_ID,
+            actor_did,
+            supervised
+        ],
+        |row| {
+            Ok(ReviewQueueItem {
+                review_course_id: row.get(3)?,
+                review_type: row.get(4)?,
+                review_reason: match row.get::<_, Option<String>>(7)?.as_deref() {
+                    Some("conflict") => Some(ReviewReason::Conflict),
+                    Some("recommended") => Some(ReviewReason::Recommended),
+                    Some("escalated") => Some(ReviewReason::Escalated),
+                    _ => None,
+                },
+                reviewer_did: row.get(5)?,
+                course_id: row.get(6)?,
+                id: row.get(0)?,
+                activity_title: row.get(1)?,
+                created_at: row.get(2)?,
+            })
+        },
+    )?;
+    let mut items = rows.collect::<Result<Vec<_>, _>>()?;
     if plugin_id.is_none_or(|p| p == crate::domain::irl_review_config::IRL_REVIEW_PLUGIN_ID) {
         for entry in scoped {
             if entry.owner_did == actor_did {
@@ -212,12 +211,21 @@ pub fn course_queue(
                     [&entry.course_id],
                     |r| r.get::<_, String>(0),
                 )
-                .optional()
-                .map_err(|e| e.to_string())?
+                .optional()?
             {
-                let remote: Vec<ReviewQueueItem> =
-                    serde_json::from_str(&raw).map_err(|e| e.to_string())?;
-                items.extend(remote);
+                let remote: Vec<ReviewQueueItem> = serde_json::from_str(&raw)?;
+                for mut item in remote {
+                    // Older profile caches stored the queue reason in the subtitle.
+                    if item.review_reason.is_none() && item.review_course_id.is_some() {
+                        item.review_reason = match item.review_type.as_str() {
+                            "Decision conflict" => Some(ReviewReason::Conflict),
+                            "Grade recommendation" => Some(ReviewReason::Recommended),
+                            "Escalated review" => Some(ReviewReason::Escalated),
+                            _ => None,
+                        };
+                    }
+                    items.push(item);
+                }
             }
         }
         items.sort_by(|a, b| (&a.created_at, &a.id).cmp(&(&b.created_at, &b.id)));

@@ -599,7 +599,7 @@ async function loadMySubmissions() {
               <div class="flex items-center gap-2 text-sm">
                 <AppBadge variant="warning">{{ $t('settings.plugins.pending') }}</AppBadge>
                 <span class="text-muted-foreground">
-                  {{ s.activity_title }}<span v-if="s.review_course_id"> · {{ s.review_type }}</span>
+                  {{ s.activity_title }}<span v-if="s.review_course_id"> · {{ s.review_reason ? $t('instructor.workspace.' + s.review_reason) : s.review_type }}</span>
                 </span>
               </div>
               <p class="mt-1 text-[11px] text-muted-foreground">

@@ -36,7 +36,7 @@ pub fn capability_summary(
         (false, false) => PluginEvaluatorKind::Practice,
     };
 
-    let mobile_supported = parsed.platforms.is_empty()
+    let mobile_compatibility_declared = parsed.platforms.is_empty()
         || parsed
             .platforms
             .iter()
@@ -53,7 +53,7 @@ pub fn capability_summary(
         expected_evidence,
         evaluator_kind,
         platforms: parsed.platforms,
-        mobile_supported,
+        mobile_compatibility_declared,
         credential_eligible,
     })
 }
@@ -127,7 +127,7 @@ mod tests {
         let summary = capability_summary(&db, IRL_REVIEW_PLUGIN_ID).unwrap();
         assert_eq!(summary.plugin_id, IRL_REVIEW_PLUGIN_ID);
         assert_eq!(summary.evaluator_kind, PluginEvaluatorKind::Human);
-        assert!(summary.mobile_supported);
+        assert!(summary.mobile_compatibility_declared);
         assert!(!summary.credential_eligible);
         assert!(summary.platforms.contains(&"ios".to_string()));
         assert!(summary.platforms.contains(&"android".to_string()));

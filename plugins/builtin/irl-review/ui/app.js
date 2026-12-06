@@ -23,6 +23,7 @@
   const STATUS = {
     saved_local: 'Saved on this device',
     transferring: 'Transferring to staff',
+    replacement_needs_reopen: 'Replacement kept on this device. Staff claimed the original. Request reopening to replace it.',
     received_by_staff: 'Received by staff',
     claimed: 'Claimed by reviewer',
     revision_requested: 'Revision requested',
@@ -520,7 +521,7 @@
   function attemptCard(attempt) {
     const revisions = attempt.revisions
     const latest = revisions[revisions.length - 1]
-    const locked = !!attempt.review_state || Date.now() > Date.parse(attempt.config.cutoff_at)
+    const locked = latest?.receipt === 'replacement_needs_reopen' || !!attempt.review_state || Date.now() > Date.parse(attempt.config.cutoff_at)
     const action = locked ? 'Request replacement' : 'Replace evidence'
     return h('article', { class: 'card' },
       h('h3', null, 'Attempt ' + attempt.number),

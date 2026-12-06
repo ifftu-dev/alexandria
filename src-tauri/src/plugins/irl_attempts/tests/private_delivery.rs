@@ -5,17 +5,21 @@ use ed25519_dalek::SigningKey;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-fn register_release(db: &Database, terms: &str) {
-    let hash = IrlReviewConfig::parse_json(terms)
-        .unwrap()
-        .config_hash()
-        .unwrap();
-    db.conn()
-        .execute(
-            "INSERT INTO irl_published_terms VALUES('course',?1,'activity',2,?2)",
-            params!["ab".repeat(32), hash],
-        )
-        .unwrap();
+fn signed_terms(owner: &SigningKey, terms: &str, minimum: &str) -> (String, String) {
+    use crate::content_store::course::sign_course_document;
+    let payload = serde_json::from_value(serde_json::json!({
+        "version": crate::domain::course_document::COURSE_DOCUMENT_VERSION,
+        "course_id": "course", "author_address": "author", "author_did": derive_did_key(owner),
+        "title": "Circuit", "tags": [], "skill_ids": [], "created_at": 1, "updated_at": 2,
+        "chapters": [{"id":"chapter","position":0,"title":"Lab","elements":[{
+            "id":"activity","position":0,"title":"Upload","element_type":"plugin",
+            "plugin":PluginRef::new(IRL_REVIEW_PLUGIN_ID,minimum),
+            "plugin_config_cid":blake3::hash(terms.as_bytes()).to_hex().as_str()
+        }]}]
+    }))
+    .unwrap();
+    let proof = serde_json::to_string(&sign_course_document(&payload, owner).unwrap()).unwrap();
+    (blake3::hash(proof.as_bytes()).to_hex().to_string(), proof)
 }
 
 async fn node(
@@ -126,17 +130,15 @@ async fn private_delivery_resumes_after_restart_and_returns_the_original() {
     drop(db);
     let (mut sender, local) = node(Database::open_encrypted(&path, &[3; 32]).unwrap(), key).await;
     let (mut receiver, remote) = node(staff, owner_key).await;
-    tokio::time::timeout(Duration::from_secs(30), async {
-        loop {
-            if let Some(address) = receiver.status().await.unwrap().listening_addresses.first() {
-                sender
-                    .connect_peer(*receiver.peer_id(), vec![address.parse().unwrap()])
-                    .await
-                    .unwrap();
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
+    let (events, mut received_events) = tokio::sync::mpsc::channel(64);
+    tokio::spawn(async move { while received_events.recv().await.is_some() {} });
+    let relay_key = derive_libp2p_keypair(&[42; 32], &[6; 32]).unwrap();
+    let mut relay = crate::p2p::network::start_loopback_review_relay(relay_key, events)
+        .await
+        .unwrap();
+    dial(&receiver, &relay).await;
+    dial(&sender, &relay).await;
+    tokio::time::timeout(Duration::from_secs(45), async {
         loop {
             if pending(local.lock().unwrap().as_ref().unwrap().conn())
                 .unwrap()
@@ -218,6 +220,7 @@ async fn private_delivery_resumes_after_restart_and_returns_the_original() {
     public_content.shutdown().await.unwrap();
     sender.shutdown().await;
     receiver.shutdown().await;
+    relay.shutdown().await;
 }
 
 use crate::p2p::network::P2pNode;
@@ -257,10 +260,25 @@ type Store = Arc<Mutex<Option<Database>>>;
 fn read<T>(store: &Store, f: impl FnOnce(&Database) -> T) -> T {
     f(store.lock().unwrap().as_ref().unwrap())
 }
-fn profile(owner: &str, local_enrollment: bool, terms: &str) -> Database {
+fn profile(owner_key: &SigningKey, local_enrollment: bool, terms: &str) -> Database {
     let db = Database::open_in_memory().unwrap();
-    seed(&db);
-    register_release(&db, terms);
+    seed_profile(&db, owner_key, local_enrollment, terms);
+    db
+}
+
+fn seed_profile(db: &Database, owner_key: &SigningKey, local_enrollment: bool, terms: &str) {
+    seed(db);
+    let owner = derive_did_key(owner_key);
+    let (release, proof) = signed_terms(owner_key, terms, "0.1.0");
+    db.conn()
+        .execute("UPDATE enrollments SET course_document_cid=?1", [&release])
+        .unwrap();
+    db.conn()
+        .execute(
+            "INSERT INTO irl_release_proofs VALUES(?1, ?2)",
+            params![release, proof],
+        )
+        .unwrap();
     db.conn()
         .execute(
             "UPDATE course_elements SET plugin_config_cid=?1 WHERE id='activity'",
@@ -268,12 +286,11 @@ fn profile(owner: &str, local_enrollment: bool, terms: &str) -> Database {
         )
         .unwrap();
     db.conn()
-        .execute("UPDATE courses SET creator_did=?1", [owner])
+        .execute("UPDATE courses SET creator_did=?1", [owner.as_str()])
         .unwrap();
     if !local_enrollment {
         db.conn().execute("DELETE FROM enrollments", []).unwrap();
     }
-    db
 }
 async fn rpc(node: &P2pNode, owner: &str, request: Request) -> Reply {
     node.review_client
@@ -332,7 +349,7 @@ async fn private_delivery_lost_ack_partial_chunks_and_staff_handoffs() {
     terms.due_at = Some(due.to_rfc3339());
     terms.cutoff_at = Some(cutoff.to_rfc3339());
     let terms = serde_json::to_string(&terms).unwrap();
-    let staff = profile(&author, false, &terms);
+    let staff = profile(&ak, false, &terms);
     crate::course_staff::set_staff_member(
         staff.conn(),
         &ak,
@@ -353,7 +370,7 @@ async fn private_delivery_lost_ack_partial_chunks_and_staff_handoffs() {
     )
     .unwrap();
     let (mut inbox, staff) = node(staff, ak.clone()).await;
-    let ldb = profile(&author, true, &terms);
+    let ldb = profile(&ak, true, &terms);
     let a = start(
         &ldb,
         &learner,
@@ -379,7 +396,7 @@ async fn private_delivery_lost_ack_partial_chunks_and_staff_handoffs() {
     let job = pending(ldb.conn()).unwrap().remove(0);
     let (mut source, local) = node(ldb, lk).await;
     source.pause_review_retries().await;
-    let (mut teaching, tdb) = node(profile(&author, false, &terms), tk).await;
+    let (mut teaching, tdb) = node(profile(&ak, false, &terms), tk).await;
     dial(&source, &inbox).await;
     dial(&teaching, &inbox).await;
     let offer = || {
@@ -552,6 +569,29 @@ async fn private_delivery_lost_ack_partial_chunks_and_staff_handoffs() {
     read(&tdb, |db| {
         cached.append(db, &ta, offset, part).unwrap();
         assert_eq!(cached.read(db, &ta).unwrap(), bytes);
+    });
+    // An incomplete course inbox cannot withdraw a grant or expire a cached file.
+    read(&staff, |db| {
+        db.conn()
+            .execute_batch("ALTER TABLE plugin_irl_submissions RENAME TO paused_submissions")
+            .unwrap()
+    });
+    let queue = Request::Queue {
+        course: "course".into(),
+        cached: vec![a.id.clone()],
+    };
+    assert!(teaching
+        .review_client
+        .as_ref()
+        .unwrap()
+        .request(&author, queue)
+        .await
+        .is_err());
+    assert_eq!(read(&tdb, |db| cached.read(db, &ta).unwrap()), bytes);
+    read(&staff, |db| {
+        db.conn()
+            .execute_batch("ALTER TABLE paused_submissions RENAME TO plugin_irl_submissions")
+            .unwrap()
     });
     wait_for("learner claim receipt", || {
         read(&local, |db| {
@@ -753,6 +793,10 @@ async fn private_delivery_lost_ack_partial_chunks_and_staff_handoffs() {
         .await,
         Reply::Denied
     ));
+    read(&tdb, |db| {
+        db.conn().execute("INSERT INTO irl_remote_drafts(course,attempt,reviewer,snapshot) VALUES('course',?1,?2,'{}')",
+            params![revised.id, author]).unwrap();
+    });
     teaching.resume_review_retries();
     wait_for("grant withdrawal", || {
         read(&tdb, |db| {
@@ -767,6 +811,17 @@ async fn private_delivery_lost_ack_partial_chunks_and_staff_handoffs() {
     })
     .await;
     assert!(read(&tdb, |db| cached.read(db, &ta).is_err()));
+    read(&tdb, |db| {
+        let remaining: Vec<String> = db
+            .conn()
+            .prepare("SELECT reviewer FROM irl_remote_drafts WHERE course='course'")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        assert_eq!(remaining.as_slice(), std::slice::from_ref(&author));
+    });
     read(&staff, |db| {
         let v = review::act(
             db,
@@ -841,4 +896,220 @@ async fn private_delivery_lost_ack_partial_chunks_and_staff_handoffs() {
     source.shutdown().await;
     inbox.shutdown().await;
     teaching.shutdown().await;
+}
+
+#[test]
+fn archived_release_enforces_the_signed_plugin_minimum_and_requires_provenance() {
+    let owner = SigningKey::from_bytes(&[82; 32]);
+    let learner = derive_did_key(&SigningKey::from_bytes(&[83; 32])).0;
+    let local = profile(&owner, true, TERMS);
+    let staff = profile(&owner, false, TERMS);
+    let at = clock("2026-12-01T16:00:00Z");
+    let a = start(
+        &local,
+        &learner,
+        "en",
+        "activity",
+        1,
+        Some(TERMS),
+        "bundle",
+        at,
+    )
+    .unwrap();
+    save(&local, &learner, &a.id, 1, &upload("YQ=="), false, at).unwrap();
+    let job = pending(local.conn()).unwrap().remove(0);
+    let mut manifest = delivery::Manifest::from_job(&local, &learner, &job).unwrap();
+    let (release, proof) = signed_terms(&owner, TERMS, "0.2.0");
+    manifest.attempt.course_document_cid = Some(release.clone());
+    manifest.release_proof = Some(proof);
+    staff
+        .conn()
+        .execute(
+            "INSERT INTO irl_published_terms VALUES('course',?1,'activity',2,?2)",
+            params![
+                release,
+                IrlReviewConfig::parse_json(TERMS)
+                    .unwrap()
+                    .config_hash()
+                    .unwrap()
+            ],
+        )
+        .unwrap();
+    let offer = |m: &delivery::Manifest| {
+        delivery::offer(&staff, derive_did_key(&owner).as_str(), &learner, m)
+    };
+    assert!(offer(&manifest).is_err());
+    manifest.release_proof = None;
+    assert!(offer(&manifest).is_err());
+    manifest.attempt.course_document_cid = a.course_document_cid;
+    assert!(offer(&manifest).is_ok());
+}
+
+#[test]
+fn a_later_revision_grant_keeps_the_existing_second_attempt_eligible() {
+    let key = SigningKey::from_bytes(&[87; 32]);
+    let owner = derive_did_key(&key).0;
+    let learner = derive_did_key(&SigningKey::from_bytes(&[89; 32])).0;
+    let terms = TERMS.replace(r#""max_attempts":1"#, r#""max_attempts":2"#);
+    let local = profile(&key, true, &terms);
+    let staff = profile(&key, false, &terms);
+    let at = clock("2026-12-01T16:00:00Z");
+    let submit = |n| {
+        let a = start(
+            &local,
+            &learner,
+            "en",
+            "activity",
+            n,
+            Some(&terms),
+            "bundle",
+            at,
+        )
+        .unwrap();
+        save(&local, &learner, &a.id, 1, &upload("YQ=="), false, at).unwrap();
+        let job = pending(local.conn())
+            .unwrap()
+            .into_iter()
+            .find(|j| j.attempt_id == a.id)
+            .unwrap();
+        (
+            delivery::Manifest::from_job(&local, &learner, &job).unwrap(),
+            job,
+        )
+    };
+    let (first, job) = submit(1);
+    delivery::offer(&staff, &owner, &learner, &first).unwrap();
+    delivery::chunk(
+        &staff,
+        &owner,
+        &learner,
+        delivery::outgoing_chunk(&local, &learner, &job, 0, 0).unwrap(),
+    )
+    .unwrap();
+    let (mut second, _) = submit(2);
+    review::act(
+        &staff,
+        &owner,
+        "course",
+        &first.attempt.id,
+        review::StaffAction::Claim,
+    )
+    .unwrap();
+    review::decide(
+        &staff,
+        &owner,
+        "course",
+        &first.attempt.id,
+        &decision(
+            "revision",
+            review::DecisionKind::Revision { new_due_at: None },
+        ),
+        at + chrono::Duration::minutes(5),
+    )
+    .unwrap();
+    second.attempt.config.max_attempts = Some(3);
+    assert!(delivery::offer(&staff, &owner, &learner, &second).is_err());
+    second.attempt.config.max_attempts = Some(2);
+    assert!(delivery::offer(&staff, &owner, &learner, &second).is_ok());
+}
+
+#[test]
+fn replacement_losing_to_claim_returns_a_repeatable_reopen_response() {
+    let key = SigningKey::from_bytes(&[90; 32]);
+    let owner = derive_did_key(&key).0;
+    let learner = derive_did_key(&SigningKey::from_bytes(&[91; 32])).0;
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("learner.db");
+    let local = Database::open_encrypted(&path, &[41; 32]).unwrap();
+    seed_profile(&local, &key, true, TERMS);
+    let staff = profile(&key, false, TERMS);
+    let at = clock("2026-12-01T16:00:00Z");
+    let attempt = start(
+        &local,
+        &learner,
+        "en",
+        "activity",
+        1,
+        Some(TERMS),
+        "bundle",
+        at,
+    )
+    .unwrap();
+    let job = |revision| {
+        pending(local.conn())
+            .unwrap()
+            .into_iter()
+            .find(|j| j.revision == revision)
+            .unwrap()
+    };
+    let offer = |job: &DeliveryJob| {
+        delivery::offer(
+            &staff,
+            &owner,
+            &learner,
+            &delivery::Manifest::from_job(&local, &learner, job).unwrap(),
+        )
+    };
+    let chunk = |job: &DeliveryJob| {
+        delivery::chunk(
+            &staff,
+            &owner,
+            &learner,
+            delivery::outgoing_chunk(&local, &learner, job, 0, 0).unwrap(),
+        )
+    };
+    save(&local, &learner, &attempt.id, 1, &upload("YQ=="), false, at).unwrap();
+    let original = job(1);
+    offer(&original).unwrap();
+    let delivery::Transfer::Received { at: received } = chunk(&original).unwrap() else {
+        panic!("missing receipt")
+    };
+    record_staff_receipt(local.conn(), &original, received).unwrap();
+    save(&local, &learner, &attempt.id, 2, &upload("Yg=="), false, at).unwrap();
+    let replacement = job(2);
+    offer(&replacement).unwrap();
+    review::act(
+        &staff,
+        &owner,
+        "course",
+        &attempt.id,
+        review::StaffAction::Claim,
+    )
+    .unwrap();
+    let blocked = chunk(&replacement).unwrap();
+    assert_eq!(
+        serde_json::to_value(&blocked).unwrap(),
+        "ReplacementNeedsReopen"
+    );
+    assert_eq!(
+        serde_json::to_value(offer(&replacement).unwrap()).unwrap(),
+        "ReplacementNeedsReopen"
+    );
+    record_blocked_replacement(local.conn(), &replacement).unwrap();
+    record_blocked_replacement(local.conn(), &replacement).unwrap();
+    assert!(matches!(
+        offer(&original).unwrap(),
+        delivery::Transfer::Received { .. }
+    ));
+    assert_eq!(
+        review::read_attachment(&staff, &owner, "course", &attempt.id, 1, 0).unwrap(),
+        b"a"
+    );
+    drop(local);
+    let local = Database::open_encrypted(&path, &[41; 32]).unwrap();
+    assert!(pending(local.conn()).unwrap().is_empty());
+    let requested = request_replacement(&local, &learner, &attempt.id, at).unwrap();
+    assert_eq!(requested.revisions.len(), 2);
+    assert_eq!(requested.revisions[1].receipt, "replacement_needs_reopen");
+    assert_eq!(requested.revisions[0].submitted_at, at.to_rfc3339());
+    assert_eq!(
+        attachment(local.conn(), &learner, &attempt.id, 2, 0).unwrap(),
+        b"b"
+    );
+    assert_eq!(
+        history(&local, &learner, "en", "activity").unwrap().len(),
+        1
+    );
+    delivery::replacement(&staff, &owner, &learner, "course", &attempt.id, at).unwrap();
+    delivery::replacement(&staff, &owner, &learner, "course", &attempt.id, at).unwrap();
 }

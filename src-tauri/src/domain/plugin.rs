@@ -317,7 +317,16 @@ pub struct InstalledPlugin {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReviewReason {
+    Conflict,
+    Recommended,
+    Escalated,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ReviewQueueItem {
+    pub review_reason: Option<ReviewReason>,
     pub reviewer_did: Option<String>,
     pub course_id: Option<String>,
     pub review_type: String,

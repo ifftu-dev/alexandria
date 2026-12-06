@@ -21,14 +21,9 @@ const wait = computed(() => {
   if (minutes < 1440) return format.format(-Math.floor(minutes / 60), 'hour')
   return format.format(-Math.floor(minutes / 1440), 'day')
 })
-const kind = computed(() => {
-  switch (props.item.subtitle) {
-    case 'Decision conflict': return t('instructor.workspace.conflict')
-    case 'Escalated review': return t('instructor.workspace.escalated')
-    case 'Grade recommendation': return t('instructor.workspace.recommended')
-    default: return props.item.subtitle
-  }
-})
+const kind = computed(() => props.item.review_reason
+  ? t(`instructor.workspace.${props.item.review_reason}`)
+  : props.item.subtitle)
 </script>
 
 <template>

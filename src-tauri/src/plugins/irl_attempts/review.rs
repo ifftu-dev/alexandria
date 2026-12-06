@@ -1,5 +1,5 @@
 mod decisions;
-use anyhow::{ensure, Context, Result};
+use anyhow::{ensure, Result};
 pub(super) use decisions::{apply_learner_progress, outcomes};
 pub use decisions::{
     decide, Decision, DecisionKind, DecisionReceipt, LearnerOutcome, OutcomeKind, StaffDecision,
@@ -87,6 +87,14 @@ pub struct Review {
     pub capabilities: StaffCapabilities,
 }
 
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum EvidenceDenied {
+    #[error("received attempt unavailable in this course")]
+    Missing,
+    #[error("claim the attempt before opening evidence")]
+    NotAssigned,
+}
+
 struct Access {
     learner: String,
     reviewer: Option<String>,
@@ -97,12 +105,13 @@ struct Access {
 }
 
 impl Access {
+    fn allows_evidence(&self, actor: &str) -> bool {
+        self.caps.role != Some(CourseStaffRole::TeachingAssistant)
+            || self.reviewer.as_deref() == Some(actor)
+    }
+
     fn require_evidence(&self, actor: &str) -> Result<()> {
-        ensure!(
-            self.caps.role != Some(CourseStaffRole::TeachingAssistant)
-                || self.reviewer.as_deref() == Some(actor),
-            "claim the attempt before opening evidence"
-        );
+        ensure!(self.allows_evidence(actor), EvidenceDenied::NotAssigned);
         Ok(())
     }
 
@@ -136,7 +145,8 @@ fn access(conn: &Connection, actor: &str, course: &str, id: &str) -> Result<Acce
             params![id, course],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
         )
-        .context("received attempt unavailable in this course")?;
+        .optional()?
+        .ok_or(EvidenceDenied::Missing)?;
     if reviewer.is_none() && !matches!(state.as_deref(), Some("revision_requested" | "released")) {
         if let UnclaimedRouting::CourseOwner { owner_did } =
             course_staff::resolve_unclaimed_owner(conn, course)?
@@ -329,8 +339,12 @@ pub fn act(
     })
 }
 
-pub(crate) fn may_open(db: &Database, actor: &str, course: &str, id: &str) -> Result<()> {
-    access(db.conn(), actor, course, id)?.require_evidence(actor)
+pub(crate) fn may_open(db: &Database, actor: &str, course: &str, id: &str) -> Result<bool> {
+    match access(db.conn(), actor, course, id) {
+        Ok(access) => Ok(access.allows_evidence(actor)),
+        Err(error) if error.is::<EvidenceDenied>() => Ok(false),
+        Err(error) => Err(error),
+    }
 }
 
 pub fn read_attachment(

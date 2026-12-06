@@ -2200,6 +2200,7 @@ fn irl_list_pending_impl(
     plugin_id: Option<&str>,
 ) -> Result<Vec<ReviewQueueItem>, String> {
     irl_review::course_queue(db.conn(), &profile_did(db)?, course_id, plugin_id)
+        .map_err(|e| e.to_string())
 }
 
 /// Fetch a single submission by id (for instructors to open the review

@@ -123,15 +123,16 @@ pub(super) async fn act(
                 }
                 Err(_) if opening => staff::snapshot(db, &actor, &course, &id)
                     .map_err(|_| "course inbox offline".into()),
-                Ok(_) => {
+                Ok(Reply::Denied) if opening => {
                     db.conn()
                         .execute(
-                            "DELETE FROM irl_remote_drafts WHERE course=?1 AND attempt=?2",
-                            params![course, id],
+                            "DELETE FROM irl_remote_drafts WHERE course=?1 AND attempt=?2 AND reviewer=?3",
+                            params![course, id, actor],
                         )
                         .map_err(|e| e.to_string())?;
                     Err("review unavailable".into())
                 }
+                Ok(_) => Err("review unavailable".into()),
                 Err(e) => Err(e),
             }
         },
@@ -194,7 +195,7 @@ pub(super) async fn attachment(
             }
             Err(_) if complete => break,
             Err(error) => return Err(error),
-            _ => {
+            Ok(Reply::Denied) => {
                 plugin_db(
                     state,
                     DatabaseWorkload::Instructor,
@@ -202,8 +203,8 @@ pub(super) async fn attachment(
                     move |db| {
                         db.conn()
                             .execute(
-                                "DELETE FROM irl_remote_drafts WHERE course=?1 AND attempt=?2",
-                                params![file.course, file.attempt],
+                                "DELETE FROM irl_remote_drafts WHERE course=?1 AND attempt=?2 AND reviewer=?3",
+                                params![file.course, file.attempt, profile_did(db)?],
                             )
                             .map_err(|e| e.to_string())?;
                         Ok(())
@@ -212,6 +213,7 @@ pub(super) async fn attachment(
                 .await?;
                 return Err("attachment unavailable".into());
             }
+            Ok(_) => return Err("unexpected attachment response".into()),
         }
     }
     plugin_db(

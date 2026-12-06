@@ -113,7 +113,7 @@ function isCapabilitySummary(value: unknown): value is PluginCapabilitySummary {
     && typeof obj.expected_evidence === 'string'
     && typeof obj.evaluator_kind === 'string'
     && Array.isArray(obj.platforms)
-    && typeof obj.mobile_supported === 'boolean'
+    && typeof obj.mobile_compatibility_declared === 'boolean'
     && typeof obj.credential_eligible === 'boolean'
   )
 }

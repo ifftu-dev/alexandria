@@ -3225,7 +3225,7 @@ export interface PluginCapabilitySummary {
   expected_evidence: string
   evaluator_kind: PluginEvaluatorKind
   platforms: string[]
-  mobile_supported: boolean
+  mobile_compatibility_declared: boolean
   credential_eligible: boolean
 }
 
@@ -3278,7 +3278,10 @@ export interface CourseLearner {
   last_activity: string | null
 }
 
+export type ReviewReason = 'conflict' | 'recommended' | 'escalated'
+
 export interface InboxItem {
+  review_reason?: ReviewReason | null
   delivery?: IrlStaffReview['delivery']
   reviewer_did?: string | null
   course_id?: string | null
@@ -3292,6 +3295,7 @@ export interface InboxItem {
 }
 
 export interface ReviewQueueItem {
+  review_reason?: ReviewReason | null
   reviewer_did?: string | null
   course_id?: string | null
   review_type: string
@@ -4496,7 +4500,7 @@ export interface IrlEvidenceRevision {
   number: number
   submitted_at: string
   late: boolean
-  receipt: 'saved_local' | 'transferring' | 'received_by_staff'
+  receipt: 'saved_local' | 'transferring' | 'received_by_staff' | 'replacement_needs_reopen'
   received_at: string | null
   comment: string
   skills: string[]

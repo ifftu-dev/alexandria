@@ -105,14 +105,8 @@ impl Client {
                     .await?;
                 }
                 Reply::Denied => {
-                    self.run(move |db, _| {
-                        db.conn()
-                            .execute("DELETE FROM irl_remote_queue WHERE course=?1", [&course])?;
-                        db.conn()
-                            .execute("DELETE FROM irl_remote_drafts WHERE course=?1", [course])?;
-                        Ok(())
-                    })
-                    .await?;
+                    self.run(move |db, local| clear_staff_cache(db, &course, local))
+                        .await?;
                 }
                 _ => (),
             }

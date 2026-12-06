@@ -24,7 +24,18 @@ CREATE TABLE new_irl_attempts (
     UNIQUE(learner_did,enrollment_id,element_id,number)
 );
 
-INSERT INTO new_irl_attempts SELECT *, 0 FROM irl_attempts;
+INSERT INTO new_irl_attempts (
+    id, learner_did, enrollment_id, element_id, number, course_id,
+    course_document_cid, course_document_version, course_version, activity_version,
+    plugin_cid, plugin_version, config_json, started_at, submitted_at, review_state,
+    replacement_requested_at, reviewer_did, revision_of_attempt_id, decision_version, conflicted
+)
+SELECT
+    id, learner_did, enrollment_id, element_id, number, course_id,
+    course_document_cid, course_document_version, course_version, activity_version,
+    plugin_cid, plugin_version, config_json, started_at, submitted_at, review_state,
+    replacement_requested_at, reviewer_did, revision_of_attempt_id, decision_version, conflicted
+FROM irl_attempts;
 DROP TABLE irl_attempts;
 ALTER TABLE new_irl_attempts RENAME TO irl_attempts;
 CREATE UNIQUE INDEX irl_one_revision_opportunity ON irl_attempts(revision_of_attempt_id)

@@ -1550,7 +1550,7 @@ export type MessageKey =
   | 'instructor.editors.plugin.capabilities.evaluators.practice'
   | 'instructor.editors.plugin.capabilities.expectedEvidence'
   | 'instructor.editors.plugin.capabilities.heading'
-  | 'instructor.editors.plugin.capabilities.mobileSupported'
+  | 'instructor.editors.plugin.capabilities.mobileUnverified'
   | 'instructor.editors.plugin.capabilities.notCredentialEligible'
   | 'instructor.editors.plugin.configLabel'
   | 'instructor.editors.plugin.downloadsOnSave'

@@ -509,3 +509,30 @@ it('opens and saves an enrolled upload with the frozen attempt id and applies on
   expect(wrapper.emitted('complete')).toBeUndefined()
   wrapper.unmount()
 })
+
+it('saves a cached 0.1.0 submission twice against the same host-bound evidence revision', async () => {
+  const attempt = { id: 'first', number: 1, revisions: [{ number: 1, receipt: 'saved_local' }] }
+  invoke.mockImplementation(async cmd => {
+    if (cmd === 'plugin_resolve') return { ...resolved, version: '0.1.0', plugin_id: IRL_REVIEW_PLUGIN_ID }
+    if (cmd === 'plugin_get_manifest') return { ...manifest, id: IRL_REVIEW_PLUGIN_ID, version: '0.1.0', kinds: ['interactive'], grader: null }
+    if (cmd === 'irl_attempt_history' || cmd === 'plugin_list_permissions') return []
+    if (cmd === 'irl_start_attempt') return attempt
+    if (cmd === 'irl_save_evidence') return { attempt, progress: {} }
+    return null
+  })
+  const wrapper = mount(PluginHost, {
+    props: { element: { ...element, plugin_id: IRL_REVIEW_PLUGIN_ID, plugin_min_version: '0.1.0' }, enrollmentId: 'en' },
+    global: { mocks: { $t: (key: string) => key } },
+  })
+  await flushPromises()
+  const payload = { files: [{ name: 'leaf.txt', mime: 'text/plain', size: 1, data_b64: 'YQ==' }], comment: 'Leaf' }
+  for (const id of [1, 2]) wrapper.getComponent(PluginIframe).vm.$emit('submit', id, payload, { type: 'irl_review', skills: ['botany'] })
+  await flushPromises()
+  const saves = invoke.mock.calls.filter(([command]) => command === 'irl_save_evidence')
+  expect(saves).toHaveLength(2)
+  for (const [, args] of saves) expect(args).toEqual({
+    attemptId: 'first', revision: 1, confirmLate: false, evidence: { ...payload, skills: ['botany'] },
+  })
+  expect(invoke).toHaveBeenCalledWith('irl_start_attempt', { enrollmentId: 'en', elementId: element.id, number: 1, publishedConfig: null, pluginCid: resolved.plugin_cid })
+  wrapper.unmount()
+})

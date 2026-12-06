@@ -45,10 +45,18 @@ pub(crate) fn remember(db: &Database, actor: &str, mut view: Review) -> Result<R
         "review unavailable"
     );
     view.capabilities = caps;
-    if let Ok(previous) = snapshot(db, actor, course, id) {
-        if previous.draft.is_some() {
-            view.draft = previous.draft;
+    match snapshot(db, actor, course, id) {
+        Ok(previous) if previous.draft.is_some() => view.draft = previous.draft,
+        Ok(_) => (),
+        Err(error)
+            if matches!(
+                error.downcast_ref::<rusqlite::Error>(),
+                Some(rusqlite::Error::QueryReturnedNoRows)
+            ) =>
+        {
+            ()
         }
+        Err(error) => return Err(error),
     }
     write_view(db, actor, &view)?;
     snapshot(db, actor, course, id)

@@ -92,8 +92,7 @@ fn handle(db: &Database, local: &str, actor: &str, request: Request) -> Result<R
                 actor,
                 Some(&course),
                 Some(crate::domain::irl_review_config::IRL_REVIEW_PLUGIN_ID),
-            )
-            .map_err(|e| anyhow!(e))?
+            )?
             .into_iter()
             .filter(|item| item.review_course_id.is_some())
             .collect();
@@ -108,10 +107,12 @@ fn handle(db: &Database, local: &str, actor: &str, request: Request) -> Result<R
                     actions.push(action);
                 }
             }
-            let expired = cached
-                .into_iter()
-                .filter(|id| review::may_open(db, actor, &course, id).is_err())
-                .collect();
+            let mut expired = Vec::new();
+            for id in cached {
+                if !review::may_open(db, actor, &course, &id)? {
+                    expired.push(id);
+                }
+            }
             Ok(Reply::Queue {
                 items,
                 actions,
@@ -187,13 +188,7 @@ fn handle(db: &Database, local: &str, actor: &str, request: Request) -> Result<R
                 .iter()
                 .any(|e| e.staff_did.as_str() == local)
             {
-                db.conn()
-                    .execute("DELETE FROM irl_remote_drafts WHERE course=?1", [course])?;
-                db.conn()
-                    .execute("DELETE FROM irl_remote_queue WHERE course=?1", [course])?;
-                db.conn().execute("UPDATE irl_pending_decisions SET status='rejected' WHERE course=?1 AND status='queued'",[course])?;
-                db.conn()
-                    .execute("DELETE FROM irl_pending_claims WHERE course=?1", [course])?;
+                clear_staff_cache(db, course, local)?;
             }
             Ok(Reply::Ok)
         }
@@ -209,15 +204,32 @@ pub struct Frame {
     signature: String,
 }
 
-pub(crate) fn protocol() -> Result<String> {
-    let network = crate::network_profile::embedded_preprod().map_err(|e| anyhow!("{e}"))?;
-    Ok(format!("{}/private-review/1", network.protocol_namespace))
+pub(crate) const PROTOCOL: &str = "/alexandria/private-review/1.0";
+
+fn clear_staff_cache(db: &Database, course: &str, reviewer: &str) -> Result<()> {
+    let tx = db.conn().unchecked_transaction()?;
+    tx.execute(
+        "DELETE FROM irl_remote_drafts WHERE course=?1 AND reviewer=?2",
+        rusqlite::params![course, reviewer],
+    )?;
+    // The queue and pending operations live in the authenticated reviewer's profile.
+    tx.execute("DELETE FROM irl_remote_queue WHERE course=?1", [course])?;
+    tx.execute(
+        "UPDATE irl_pending_decisions SET status='rejected' WHERE course=?1 AND status='queued'",
+        [course],
+    )?;
+    tx.execute("DELETE FROM irl_pending_claims WHERE course=?1", [course])?;
+    tx.commit()?;
+    Ok(())
 }
 
 impl Frame {
     fn signing_bytes(&self, from: PeerId, to: PeerId, reply: bool) -> Result<Vec<u8>> {
         Ok(serde_json::to_vec(&(
-            protocol()?,
+            PROTOCOL,
+            &crate::network_profile::embedded_preprod()
+                .map_err(|e| anyhow!("{e}"))?
+                .network_id,
             from.to_string(),
             to.to_string(),
             reply,
@@ -275,16 +287,34 @@ pub(crate) fn respond(
         ) == local.as_str(),
         "profile changed"
     );
-    let reply = match handle(db, local.as_str(), &f.did, serde_json::from_str(&f.body)?) {
+    let request = serde_json::from_str(&f.body)?;
+    let checks_access = matches!(
+        request,
+        Request::Queue { .. }
+            | Request::File { .. }
+            | Request::Act {
+                action: review::StaffAction::Open,
+                ..
+            }
+    );
+    let reply = match handle(db, local.as_str(), &f.did, request) {
         Ok(reply) => reply,
         Err(error)
-            if error.chain().any(|cause| {
-                matches!(cause.downcast_ref::<rusqlite::Error>(),
-            Some(rusqlite::Error::SqliteFailure(e,_)) if matches!(e.code,
-                rusqlite::ErrorCode::DatabaseBusy|rusqlite::ErrorCode::DatabaseLocked|
-                rusqlite::ErrorCode::SystemIoFailure|rusqlite::ErrorCode::DiskFull|
-                rusqlite::ErrorCode::OperationInterrupted|rusqlite::ErrorCode::OutOfMemory))
-            }) =>
+            if error.is::<review::EvidenceDenied>()
+                || matches!(
+                    error.downcast_ref::<course_staff::StaffAuthError>(),
+                    Some(course_staff::StaffAuthError::Unauthorized { .. })
+                ) =>
+        {
+            Reply::Denied
+        }
+        Err(error)
+            if checks_access
+                || error
+                    .downcast_ref::<rusqlite::Error>()
+                    .is_some_and(|sql| !matches!(sql, rusqlite::Error::QueryReturnedNoRows))
+                || error.is::<course_staff::StaffAuthError>()
+                || error.is::<serde_json::Error>() =>
         {
             return Err(error)
         }
@@ -428,6 +458,11 @@ impl Client {
                         .await?;
                     request = Request::Chunk(c);
                 }
+                Reply::Transfer(Transfer::ReplacementNeedsReopen) => {
+                    return self
+                        .run(move |db, _| irl_attempts::record_blocked_replacement(db.conn(), &job))
+                        .await;
+                }
                 Reply::Transfer(Transfer::Received { at }) => {
                     return self
                         .run(move |db, _| irl_attempts::record_staff_receipt(db.conn(), &job, at))
@@ -516,6 +551,7 @@ impl Client {
     }
     pub async fn drive(self) {
         let mut tick = tokio::time::interval(Duration::from_secs(2));
+        let mut next_discovery = tokio::time::Instant::now();
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
             tick.tick().await;
@@ -571,6 +607,29 @@ impl Client {
                     }
                 }
             }
+            if tokio::time::Instant::now() >= next_discovery {
+                next_discovery = tokio::time::Instant::now() + Duration::from_secs(15);
+                let active = self
+                    .run(|db, _| {
+                        Ok(db.conn().query_row(
+                            "SELECT EXISTS(SELECT 1 FROM course_elements WHERE plugin_id=?1)",
+                            [crate::domain::irl_review_config::IRL_REVIEW_PLUGIN_ID],
+                            |row| row.get::<_, bool>(0),
+                        )?)
+                    })
+                    .await;
+                if matches!(active, Ok(true)) {
+                    let (reply, _ack) = mpsc::channel(1);
+                    if self
+                        .tx
+                        .send(SwarmCommand::DiscoverPeers { reply })
+                        .await
+                        .is_err()
+                    {
+                        break;
+                    }
+                }
+            }
             let Ok(peers) = self.peers().await else { break };
             use futures::{stream, StreamExt};
             let client = &self;
@@ -600,7 +659,9 @@ pub(crate) async fn recover_pending_terms(
                 .prepare(
                     "SELECT DISTINCT a.id,a.course_document_cid,a.element_id FROM irl_attempts a
              JOIN irl_evidence_revisions r ON r.attempt_id=a.id
-             WHERE NOT a.remote AND a.published_config IS NULL AND a.course_document_cid IS NOT NULL
+             WHERE NOT a.remote AND a.course_document_cid IS NOT NULL
+             AND (a.published_config IS NULL OR NOT EXISTS (
+                 SELECT 1 FROM irl_release_proofs proof WHERE proof.release=a.course_document_cid))
              AND r.receipt!='received_by_staff'",
                 )
                 .map_err(|e| e.to_string())?;
@@ -662,4 +723,76 @@ pub(crate) async fn recover_pending_terms(
         .map_err(|e| anyhow!(e))?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn review_uses_a_stable_stream_and_signs_the_profile_network() {
+        let signer = SigningKey::from_bytes(&[63; 32]);
+        let (from, to) = (PeerId::random(), PeerId::random());
+        let frame = Frame::sign(
+            &signer,
+            from,
+            to,
+            uuid::Uuid::new_v4().to_string(),
+            false,
+            &Request::Hello,
+        )
+        .unwrap();
+        let domain: serde_json::Value =
+            serde_json::from_slice(&frame.signing_bytes(from, to, false).unwrap()).unwrap();
+        assert_eq!(domain[0], "/alexandria/private-review/1.0");
+        assert_eq!(
+            domain[1],
+            crate::network_profile::embedded_preprod()
+                .unwrap()
+                .network_id
+        );
+    }
+
+    #[test]
+    fn queue_retries_database_failures_and_denies_a_non_member() {
+        let db = Database::open_in_memory().unwrap();
+        db.run_migrations().unwrap();
+        let owner = SigningKey::from_bytes(&[61; 32]);
+        let owner_did = derive_did_key(&owner);
+        let other = SigningKey::from_bytes(&[62; 32]);
+        db.conn().execute("INSERT INTO courses(id,title,author_address,creator_did) VALUES('c','Course','addr',?1)", [owner_did.as_str()]).unwrap();
+        db.conn()
+            .execute(
+                "INSERT OR REPLACE INTO app_settings(key,value) VALUES('identity.local_did',?1)",
+                [owner_did.as_str()],
+            )
+            .unwrap();
+        let (client, server) = (PeerId::random(), PeerId::random());
+        let queue = |key| {
+            let frame = Frame::sign(
+                key,
+                client,
+                server,
+                uuid::Uuid::new_v4().to_string(),
+                false,
+                &Request::Queue {
+                    course: "c".into(),
+                    cached: vec![],
+                },
+            )
+            .unwrap();
+            respond(&db, &owner, server, client, frame)
+                .map(|r| serde_json::from_str::<Reply>(&r.body).unwrap())
+        };
+        assert!(matches!(queue(&other).unwrap(), Reply::Denied));
+        assert!(matches!(queue(&owner).unwrap(), Reply::Queue { .. }));
+        db.conn()
+            .execute_batch("ALTER TABLE irl_evidence_revisions RENAME TO unavailable")
+            .unwrap();
+        assert!(queue(&owner).is_err());
+        db.conn()
+            .execute_batch("ALTER TABLE unavailable RENAME TO irl_evidence_revisions")
+            .unwrap();
+        assert!(matches!(queue(&owner).unwrap(), Reply::Queue { .. }));
+    }
 }

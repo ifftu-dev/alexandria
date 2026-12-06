@@ -183,6 +183,7 @@ const pluginCid = ref('')
 
 const durableReview = computed(() => pluginId.value === IRL_REVIEW_PLUGIN_ID &&
   !props.hosted && !props.preview && (props.mode ?? 'learn') === 'learn')
+let legacyAttempt: IrlAttempt | undefined
 const attemptIds = new Set<string>()
 let reviewRefresh = 0
 
@@ -402,6 +403,7 @@ async function load() {
     frozenAttemptNumber = null
     if (durableReview.value && props.enrollmentId) {
       const [latest] = await loadAttemptHistory()
+      legacyAttempt = latest
       if (latest && (!latest.submitted_at || latest.config.max_attempts === latest.number)) {
         frozenAttemptNumber = latest.number
         publishedConfig.value = JSON.stringify(latest.config)
@@ -802,14 +804,22 @@ async function onSubmit(requestId: number, submission: unknown, metadata: unknow
 
   if (durableReview.value) {
     try {
-      const attemptId = activityAttemptId(meta?.attempt_id)
+      const legacy = m.id === IRL_REVIEW_PLUGIN_ID && m.version === '0.1.0' && meta?.type === 'irl_review'
+      if (legacy && !legacyAttempt) {
+        legacyAttempt = await invoke<IrlAttempt>('irl_start_attempt', {
+          enrollmentId: props.enrollmentId, elementId: props.element.id, number: 1,
+          publishedConfig: publishedConfig.value, pluginCid: pluginCid.value,
+        })
+      }
+      const attemptId = legacy && legacyAttempt ? legacyAttempt.id : activityAttemptId(meta?.attempt_id)
+      const revision = legacy ? 1 : meta?.revision
       const payload = (submission ?? {}) as Record<string, unknown>
       const result = await invoke<{ attempt: IrlAttempt; progress: ElementProgress }>('irl_save_evidence', {
-        attemptId, revision: meta?.revision, confirmLate: meta?.confirm_late === true,
+        attemptId, revision, confirmLate: !legacy && meta?.confirm_late === true,
         evidence: { files: payload.files, comment: payload.comment ?? '', skills: meta?.skills ?? [] },
       })
       emit('progress', result.progress)
-      const receipt = result.attempt.revisions.find(r => r.number === meta?.revision)?.receipt
+      const receipt = result.attempt.revisions.find(r => r.number === revision)?.receipt
       iframeRef.value?.resolveSubmit(requestId, { submission_id: attemptId, receipt, attempt: result.attempt })
     } catch (e) {
       iframeRef.value?.resolveSubmit(requestId, null, String(e))

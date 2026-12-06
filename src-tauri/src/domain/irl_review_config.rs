@@ -222,7 +222,7 @@ pub struct PluginCapabilitySummary {
     pub expected_evidence: String,
     pub evaluator_kind: PluginEvaluatorKind,
     pub platforms: Vec<String>,
-    pub mobile_supported: bool,
+    pub mobile_compatibility_declared: bool,
     pub credential_eligible: bool,
 }
 

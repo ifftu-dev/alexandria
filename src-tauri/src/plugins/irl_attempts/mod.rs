@@ -328,7 +328,9 @@ pub struct InputFile {
 
 fn revisions(conn: &Connection, id: &str) -> Result<Vec<Revision>> {
     let mut revisions = conn.prepare(
-        "SELECT number, submitted_at, late, receipt, received_at, comment, skills_json, evidence_hash
+        "SELECT number, submitted_at, late,
+            CASE WHEN replacement_blocked THEN 'replacement_needs_reopen' ELSE receipt END,
+            received_at, comment, skills_json, evidence_hash
          FROM irl_evidence_revisions WHERE attempt_id=?1 ORDER BY number",
     )?;
     let mut files = conn.prepare(
@@ -392,7 +394,7 @@ pub fn pending(conn: &Connection) -> Result<Vec<DeliveryJob>> {
     let mut stmt = conn.prepare(
         "SELECT r.attempt_id, r.number, r.evidence_hash, a.learner_did
          FROM irl_evidence_revisions r JOIN irl_attempts a ON a.id=r.attempt_id
-         WHERE r.receipt IN ('saved_local','transferring')
+         WHERE NOT r.replacement_blocked AND r.receipt IN ('saved_local','transferring')
          ORDER BY r.submitted_at, r.attempt_id, r.number",
     )?;
     let rows = stmt.query_map([], |row| {
@@ -404,6 +406,22 @@ pub fn pending(conn: &Connection) -> Result<Vec<DeliveryJob>> {
         })
     })?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+pub(crate) fn record_blocked_replacement(conn: &Connection, job: &DeliveryJob) -> Result<()> {
+    ensure!(job.revision > 1, "invalid replacement receipt");
+    conn.execute(
+        "UPDATE irl_evidence_revisions SET replacement_blocked=1, receipt='saved_local'
+         WHERE attempt_id=?1 AND number=?2 AND evidence_hash=?3 AND received_at IS NULL
+         AND EXISTS(SELECT 1 FROM irl_attempts WHERE id=?1 AND learner_did=?4 AND NOT remote)",
+        params![
+            job.attempt_id,
+            job.revision,
+            job.evidence_hash,
+            job.learner_did
+        ],
+    )?;
+    Ok(())
 }
 
 pub fn begin_transfer(conn: &Connection, job: &DeliveryJob) -> Result<()> {
@@ -423,7 +441,7 @@ pub fn record_staff_receipt(
     received: DateTime<Utc>,
 ) -> Result<()> {
     let rows = conn.execute(
-        "UPDATE irl_evidence_revisions SET receipt='received_by_staff', received_at=COALESCE(received_at,?4)
+        "UPDATE irl_evidence_revisions SET receipt='received_by_staff', replacement_blocked=0, received_at=COALESCE(received_at,?4)
          WHERE attempt_id=?1 AND number=?2 AND evidence_hash=?3",
         params![job.attempt_id,job.revision,job.evidence_hash,received.to_rfc3339()],
     )?;
@@ -509,7 +527,11 @@ pub fn save(
             "evidence revision changed; refresh the history"
         );
         ensure!(
-            a.review_state.is_none(),
+            a.review_state.is_none()
+                && !a
+                    .revisions
+                    .iter()
+                    .any(|r| r.receipt == "replacement_needs_reopen"),
             "staff claim recorded; request a replacement"
         );
         ensure!(
@@ -593,7 +615,12 @@ pub fn request_replacement(
         "submit original evidence first"
     );
     ensure!(
-        attempt.review_state.is_some() || past(attempt.config.cutoff_at.as_deref(), now)?,
+        attempt.review_state.is_some()
+            || attempt
+                .revisions
+                .iter()
+                .any(|r| r.receipt == "replacement_needs_reopen")
+            || past(attempt.config.cutoff_at.as_deref(), now)?,
         "the current file can still be replaced directly"
     );
     tx.execute(

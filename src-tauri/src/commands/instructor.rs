@@ -48,6 +48,7 @@ pub struct CourseLearner {
 
 #[derive(Debug, Serialize)]
 pub struct InboxItem {
+    pub review_reason: Option<crate::domain::plugin::ReviewReason>,
     pub delivery: Option<String>,
     pub reviewer_did: Option<String>,
     pub course_id: Option<String>,
@@ -249,6 +250,7 @@ pub(crate) fn instructor_inbox_impl(conn: &Connection) -> Result<Vec<InboxItem>,
             };
             items.push(InboxItem {
                 delivery: status,
+                review_reason: row.review_reason,
                 subtitle: Some(row.review_type),
                 reviewer_did: row.reviewer_did,
                 course_id: row.course_id,
@@ -282,6 +284,7 @@ pub(crate) fn instructor_inbox_impl(conn: &Connection) -> Result<Vec<InboxItem>,
             let classroom_name: String = row.get(5)?;
             Ok(InboxItem {
                 delivery: None,
+                review_reason: None,
                 review_course_id: None,
                 reviewer_did: None,
                 course_id: None,

@@ -798,7 +798,8 @@ fn provisional_notifications_upgrade_preserves_data_and_backfills_call_kinds() {
             (68, "irl_attempts".into()),
             (69, "irl_reviews".into()),
             (70, "irl_delivery".into()),
-            (71, "submission_review_context".into())
+            (71, "submission_review_context".into()),
+            (72, "irl_replacement_receipt".into())
         ]
     );
     let applied_at: String = db
@@ -1030,16 +1031,15 @@ fn keyword_search_backfills_existing_course_metadata_on_upgrade() {
 fn review_context_preserves_custom_submissions_across_profile_reopens() {
     let directory = tempfile::tempdir().unwrap();
     let key = [0x37; 32];
-    let before_delivery = MIGRATIONS.partition_point(|(version, _, _)| *version < 70);
-    for existing in [false, true] {
+    for previous in [None, Some(65), Some(69), Some(70), Some(71)] {
         let path = directory
             .path()
-            .join(if existing { "existing.db" } else { "fresh.db" });
+            .join(format!("profile-{}.db", previous.unwrap_or(0)));
         {
             let db = Database::open_encrypted(&path, &key).unwrap();
-            if existing {
-                db.run_migrations_from(&MIGRATIONS[..before_delivery])
-                    .unwrap();
+            if let Some(previous) = previous {
+                let count = MIGRATIONS.partition_point(|(version, _, _)| *version <= previous);
+                db.run_migrations_from(&MIGRATIONS[..count]).unwrap();
                 db.conn().execute(
                     "INSERT INTO plugin_irl_submissions(id,plugin_id,learner_did,submission_json,skills_json,status)
                      VALUES ('attempt','field-notes','learner','{\"comment\":\"Original field notes\"}','[]','pending')",
@@ -1077,11 +1077,11 @@ fn review_context_preserves_custom_submissions_across_profile_reopens() {
             assert_eq!(rows[0].status, "pending");
             assert_eq!(
                 rows[0].frozen_prompt.as_deref(),
-                (!existing).then_some("Observe three roots")
+                previous.is_none().then_some("Observe three roots")
             );
             assert_eq!(
                 rows[0].plugin_version.as_deref(),
-                (!existing).then_some("2.7")
+                previous.is_none().then_some("2.7")
             );
             let history: Vec<(i64, String, String)> = db
                 .conn()
@@ -1112,7 +1112,10 @@ fn review_context_preserves_custom_submissions_across_profile_reopens() {
 
 #[test]
 fn private_delivery_upgrade_keeps_local_evidence_and_drafts() {
-    let db = Database::open_in_memory().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("profile.db");
+    let key = [0x42; 32];
+    let db = Database::open_encrypted(&path, &key).unwrap();
     let previous = MIGRATIONS.partition_point(|(version, _, _)| *version < 70);
     db.run_migrations_from(&MIGRATIONS[..previous]).unwrap();
     db.conn().execute_batch(
@@ -1127,13 +1130,20 @@ fn private_delivery_upgrade_keeps_local_evidence_and_drafts() {
          INSERT INTO irl_evidence_revisions(attempt_id,number,submitted_at,late,evidence_hash,comment,skills_json)
              VALUES('attempt',1,'t',0,'hash','comment','[]');
          INSERT INTO irl_private_files VALUES('attempt',1,0,'file.txt','text/plain',x'0102');
-         INSERT INTO irl_review_drafts VALUES('attempt','ta','draft');",
+         INSERT INTO irl_review_drafts VALUES('attempt','ta','draft');
+         ALTER TABLE irl_attempts RENAME COLUMN reviewer_did TO prior_reviewer;
+         ALTER TABLE irl_attempts ADD COLUMN reviewer_did TEXT;
+         UPDATE irl_attempts SET reviewer_did='ta';
+         ALTER TABLE irl_attempts DROP COLUMN prior_reviewer;",
     ).unwrap();
+    db.run_migrations().unwrap();
+    drop(db);
+    let db = Database::open_encrypted(&path, &key).unwrap();
     db.run_migrations().unwrap();
     let stored = db
         .conn()
         .query_row(
-            "SELECT a.remote, r.receipt, f.bytes, d.draft_json
+            "SELECT a.remote, r.receipt, f.bytes, d.draft_json, a.reviewer_did
          FROM irl_attempts a JOIN irl_evidence_revisions r ON r.attempt_id=a.id
          JOIN irl_private_files f ON f.attempt_id=a.id AND f.revision=r.number
          JOIN irl_review_drafts d ON d.attempt_id=a.id WHERE a.id='attempt'",
@@ -1144,13 +1154,20 @@ fn private_delivery_upgrade_keeps_local_evidence_and_drafts() {
                     r.get::<_, String>(1)?,
                     r.get::<_, Vec<u8>>(2)?,
                     r.get::<_, String>(3)?,
+                    r.get::<_, String>(4)?,
                 ))
             },
         )
         .unwrap();
     assert_eq!(
         stored,
-        (false, "saved_local".into(), vec![1, 2], "draft".into())
+        (
+            false,
+            "saved_local".into(),
+            vec![1, 2],
+            "draft".into(),
+            "ta".into()
+        )
     );
     assert!(!db
         .conn()
@@ -1158,12 +1175,32 @@ fn private_delivery_upgrade_keeps_local_evidence_and_drafts() {
         .unwrap()
         .exists([])
         .unwrap());
+    let insert_attempt =
+        "INSERT INTO irl_attempts(id,learner_did,enrollment_id,element_id,number,course_id,
+        activity_version,plugin_cid,plugin_version,config_json,started_at,remote)
+        VALUES(?1,'peer',?2,'activity',1,'course','v','bundle','1','{}','t',?3)";
+    assert!(db
+        .conn()
+        .execute(
+            insert_attempt,
+            rusqlite::params!["orphan", "missing", false]
+        )
+        .is_err());
+    db.conn()
+        .execute(insert_attempt, rusqlite::params!["remote", "en", true])
+        .unwrap();
     db.conn()
         .execute("DELETE FROM enrollments WHERE id='en'", [])
         .unwrap();
     assert!(!db
         .conn()
         .prepare("SELECT 1 FROM irl_private_files")
+        .unwrap()
+        .exists([])
+        .unwrap());
+    assert!(db
+        .conn()
+        .prepare("SELECT 1 FROM irl_attempts WHERE id='remote' AND remote")
         .unwrap()
         .exists([])
         .unwrap());

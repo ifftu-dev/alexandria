@@ -570,6 +570,14 @@ pub async fn start_loopback_node_with_db(
     start_configured_node(keypair, event_tx, vec![], db, false, true, None).await
 }
 
+#[cfg(test)]
+pub(crate) async fn start_loopback_review_relay(
+    keypair: Keypair,
+    events: mpsc::Sender<P2pEvent>,
+) -> Result<P2pNode, NetworkError> {
+    start_configured_node(keypair, events, vec![], None, true, true, None).await
+}
+
 #[cfg(any(test, feature = "review-acceptance"))]
 pub async fn start_review_loopback_node(
     keypair: Keypair,
@@ -1078,7 +1086,7 @@ fn build_behaviour(
             .set_request_size_maximum(12 * 1024 * 1024)
             .set_response_size_maximum(12 * 1024 * 1024),
         [(
-            StreamProtocol::try_from_owned(review_delivery::protocol()?)?,
+            StreamProtocol::new(review_delivery::PROTOCOL),
             ProtocolSupport::Full,
         )],
         request_response::Config::default().with_request_timeout(Duration::from_secs(6)),

@@ -1,7 +1,8 @@
 import { mount, flushPromises } from '@vue/test-utils'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import { expect, it, vi } from 'vitest'
-import { i18n } from '@/i18n'
+import { i18n, setActiveLocale } from '@/i18n'
+import { loadLocaleMessages } from '@/i18n/loadLocale'
 import TeachingTeam from './TeachingTeam.vue'
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }))
@@ -14,7 +15,7 @@ it('lets the course owner delegate release to a named assistant and open their e
     if (cmd === 'course_staff_get_list') return { payload: { entries: [entry] } }
     if (cmd === 'course_staff_set_member') return { payload: { entries: [{ ...entry, can_release_grades: args.canReleaseGrades }] } }
     if (cmd === 'irl_staff_review') return { reviewer_did: args.action.reviewer_did }
-    if (cmd === 'instructor_inbox') return [{ kind: 'irl_submission', id: 'a', target_id: 'a', review_course_id: 'botany', reviewer_did: 'did:owner', title: 'Draw the leaf', created_at: 'unknown', subtitle: 'Escalated review', delivery: 'queued' }]
+    if (cmd === 'instructor_inbox') return [{ kind: 'irl_submission', id: 'a', target_id: 'a', review_course_id: 'botany', reviewer_did: 'did:owner', title: 'Draw the leaf', created_at: 'unknown', review_reason: 'escalated', subtitle: 'Course activity', delivery: 'queued' }]
     throw Error(cmd)
   })
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:pathMatch(.*)*', component: TeachingTeam }] })
@@ -23,6 +24,7 @@ it('lets the course owner delegate release to a named assistant and open their e
   await flushPromises()
   expect(wrapper.text()).toContain('Open escalations (1)')
   expect(wrapper.text()).toContain('Saved on this device. Waiting for the course inbox.')
+  expect(wrapper.text()).toContain('Escalated review')
   expect(wrapper.text()).toContain('Received by staff unknown')
   await wrapper.get('input[type="checkbox"]').setValue(true)
   await flushPromises()
@@ -34,4 +36,13 @@ it('lets the course owner delegate release to a named assistant and open their e
   await wrapper.get('a[href*="/review/a"]').trigger('click')
   await flushPromises()
   expect(router.currentRoute.value.query.course).toBe('botany')
+  await loadLocaleMessages('fr')
+  try {
+    setActiveLocale('fr')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Évaluation transmise à l’auteur')
+  } finally {
+    setActiveLocale('en')
+    wrapper.unmount()
+  }
 })

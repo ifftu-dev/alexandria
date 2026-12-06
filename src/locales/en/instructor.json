@@ -255,7 +255,7 @@
         "expectedEvidence": "Expected evidence",
         "devices": "Supported devices",
         "allPlatforms": "Desktop and mobile",
-        "mobileSupported": "Phone supported",
+        "mobileUnverified": "Phone compatibility declared · device testing unverified",
         "desktopOnly": "Desktop only",
         "credentialEligible": "Credential-eligible",
         "notCredentialEligible": "Not credential-eligible",
