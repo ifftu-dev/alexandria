@@ -318,6 +318,8 @@ pub struct InstalledPlugin {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ReviewQueueItem {
+    pub reviewer_did: Option<String>,
+    pub course_id: Option<String>,
     pub review_type: String,
     pub review_course_id: Option<String>,
     pub id: String,
@@ -329,6 +331,8 @@ pub struct ReviewQueueItem {
 /// local instructor inbox for the IRL Review plugin.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct IrlSubmission {
+    pub frozen_prompt: Option<String>,
+    pub plugin_version: Option<String>,
     pub id: String,
     /// The reviewing plugin's manifest id.
     pub plugin_id: String,

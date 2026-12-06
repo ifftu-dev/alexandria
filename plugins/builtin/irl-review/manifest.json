@@ -1,6 +1,6 @@
 {
   "id": "did:key:z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z#irl-review",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "api_version": "1",
   "host_min_version": "0.1.0",
   "name": "IRL Review",

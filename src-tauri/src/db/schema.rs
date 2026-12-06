@@ -227,6 +227,8 @@ pub const MIGRATIONS: &[(i64, &str, &str)] = &[
     ),
     (68, "irl_attempts", include_str!("irl_attempts.sql")),
     (69, "irl_reviews", include_str!("irl_reviews.sql")),
+    (71, "submission_review_context", "ALTER TABLE plugin_irl_submissions ADD COLUMN frozen_prompt TEXT;
+        ALTER TABLE plugin_irl_submissions ADD COLUMN plugin_version TEXT;"),
 ];
 
 pub(crate) const MIGRATION_018_CALL_KINDS: &str = r#"

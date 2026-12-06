@@ -62,7 +62,26 @@ if (isAppLocale(requestedLocale)) {
   document.documentElement.dir = directionOf(requestedLocale)
 }
 const screen = params.get('screen')
-if (screen === 'motion') {
+if (sessionStorage.getItem('instructor-ui-fixture')) {
+  const { reviewBackend } = await import('./reviewBackend')
+  const theme = sessionStorage.getItem('fixture-theme') === 'dark' ? 'dark' : 'light'
+  document.documentElement.classList.toggle('dark', theme === 'dark')
+  const actor = sessionStorage.getItem('instructor-ui-fixture')!
+  const backend = reviewBackend(theme, actor)
+  const invoke = actor === 'learner' ? (await import('./learnerReviewBackend')).learnerReviewBackend(backend) : backend
+  Object.defineProperty(window, '__TAURI_INTERNALS__', { configurable: true, value: {
+    metadata: { currentWindow: { label: 'main' } }, transformCallback: () => 1, unregisterCallback: () => {}, invoke,
+  } })
+  const { useProfiles } = await import('@/composables/useProfiles')
+  const { useSettings } = await import('@/composables/useSettings')
+  const { useAccountStatus } = await import('@/composables/useAccountStatus')
+  await useProfiles().initialize()
+  await Promise.all([useSettings().initialize(), useAccountStatus().refreshAccountStatus()])
+  const { default: router } = await import('@/router')
+  const { default: AppLayout } = await import('@/layouts/AppLayout.vue')
+  await router.push(location.pathname + location.search)
+  createApp({ render: () => h(AppLayout, null, () => h(RouterView)) }).use(i18n).use(router).mount('#app')
+} else if (screen === 'motion') {
   const { default: MotionFixture } = await import('./MotionFixture.vue')
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:pathMatch(.*)*', component: MotionFixture }] })
   await router.push('/')

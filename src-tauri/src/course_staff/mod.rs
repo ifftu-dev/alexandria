@@ -873,6 +873,7 @@ mod tests {
             "learner",
             "{}",
             "[]",
+            None,
         )
         .unwrap();
         crate::plugins::irl_review::read_submission(&db, ta_did.as_str(), &attempt, true)
@@ -888,6 +889,7 @@ mod tests {
             "second learner",
             "{}",
             "[]",
+            None,
         )
         .unwrap();
 

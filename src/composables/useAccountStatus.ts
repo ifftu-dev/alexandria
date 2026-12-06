@@ -1,6 +1,6 @@
 import { computed, readonly, ref } from 'vue'
 
-import type { AccountRole, AccountStatus } from '@/types'
+import type { AccountRole, AccountStatus, CourseStaffMembership } from '@/types'
 
 import { useLocalApi } from './useLocalApi'
 import { onProfileLocked, onProfileReady } from './useProfiles'
@@ -9,6 +9,7 @@ const { invoke } = useLocalApi()
 
 // Module-level singleton — one active profile at a time.
 const status = ref<AccountStatus | null>(null)
+const staffCourses = ref<CourseStaffMembership[]>([])
 const loaded = ref(false)
 let profileGeneration = 0
 
@@ -24,8 +25,14 @@ const isPendingGuardian = computed(() => activationState.value === 'pending_guar
 async function refreshAccountStatus(): Promise<AccountStatus | null> {
   const generation = profileGeneration
   try {
-    const refreshed = await invoke<AccountStatus | null>('get_account_status')
-    if (generation === profileGeneration) status.value = refreshed
+    const [refreshed, courses] = await Promise.all([
+      invoke<AccountStatus | null>('get_account_status'),
+      invoke<CourseStaffMembership[]>('course_staff_list_my_courses').catch(() => []),
+    ])
+    if (generation === profileGeneration) {
+      status.value = refreshed
+      staffCourses.value = Array.isArray(courses) ? courses : []
+    }
   } catch {
     if (generation === profileGeneration) status.value = null
   }
@@ -46,6 +53,7 @@ onProfileReady(() => {
 onProfileLocked(() => {
   profileGeneration += 1
   status.value = null
+  staffCourses.value = []
   loaded.value = false
 })
 
@@ -53,6 +61,7 @@ export function useAccountStatus() {
   return {
     status: readonly(status),
     loaded: readonly(loaded),
+    staffCourses: readonly(staffCourses),
     roles,
     hasRole,
     isInstructor,

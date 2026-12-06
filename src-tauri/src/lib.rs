@@ -2350,6 +2350,7 @@ pub fn run() {
             commands::plugins::irl_list_pending,
             commands::plugins::irl_get_submission,
             commands::plugins::irl_post_review,
+            commands::plugins::irl_reassign_submission,
             // Phase 2 — submit-and-grade against deterministic WASM graders.
             // The real wasmtime grader runs on every platform now (desktop and
             // Android via the Cranelift JIT, iOS via the Pulley interpreter);

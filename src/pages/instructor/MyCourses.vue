@@ -4,6 +4,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useLocalApi } from '@/composables/useLocalApi'
+import { useAccountStatus } from '@/composables/useAccountStatus'
 import { useProfiles } from '@/composables/useProfiles'
 import { AppButton, EmptyState, StatusBadge, MotionList } from '@/components/ui'
 import type { Course } from '@/types'
@@ -12,6 +13,8 @@ const { invoke } = useLocalApi()
 const router = useRouter()
 const { stakeAddress } = useProfiles()
 
+const { isInstructor, staffCourses } = useAccountStatus()
+const assigned = computed(() => staffCourses.value.filter(row => !isInstructor.value || row.capabilities.role !== 'owner'))
 const courses = ref<Course[]>([])
 const loading = ref(true)
 const importing = ref(false)
@@ -40,7 +43,7 @@ async function loadPluginShowcase() {
 
 const mine = computed(() =>
   courses.value
-    .filter(c => c.author_address === stakeAddress.value)
+    .filter(c => isInstructor.value && c.author_address === stakeAddress.value)
     .sort((a, b) => b.updated_at.localeCompare(a.updated_at)),
 )
 
@@ -55,14 +58,14 @@ onMounted(async () => {
 
 <template>
   <div class="space-y-6">
-    <div class="flex items-start justify-between gap-4">
+    <div class="flex flex-wrap items-start justify-between gap-4">
       <div>
         <h1 class="text-2xl font-bold text-foreground">{{ $t('instructor.myCourses.title') }}</h1>
         <p class="mt-1 text-sm text-muted-foreground">
           {{ $t('instructor.myCourses.subtitle') }}
         </p>
       </div>
-      <div class="flex shrink-0 gap-2">
+      <div v-if="isInstructor" class="flex flex-wrap gap-2">
         <AppButton size="sm" @click="router.push('/instructor/composer/new?kind=course')">
           {{ $t('instructor.myCourses.addCourse') }}
         </AppButton>
@@ -72,7 +75,13 @@ onMounted(async () => {
       </div>
     </div>
 
-    <div class="rounded-xl border border-border bg-card p-4">
+    <section v-if="assigned.length" class="grid gap-3 sm:grid-cols-2">
+      <RouterLink v-for="row in assigned" :key="row.course_id" :to="{ path: '/instructor/inbox', query: { course: row.course_id } }" class="rounded-xl border border-border bg-card p-4">
+        <strong>{{ row.course_title }}</strong>
+        <span class="block text-sm text-primary">{{ $t('nav.primary.inbox') }}</span>
+      </RouterLink>
+    </section>
+    <div v-if="isInstructor" class="rounded-xl border border-border bg-card p-4">
       <p class="mb-3 text-sm text-muted-foreground">{{ $t('instructor.myCourses.examplesNote') }}</p>
       <AppButton variant="outline" size="sm" :disabled="importing" @click="loadExamples">{{ importing ? $t('common.actions.loading') : $t('instructor.myCourses.loadExamples') }}</AppButton>
       <AppButton class="ms-2" variant="outline" size="sm" :disabled="importing" @click="loadPluginShowcase">{{ importing ? $t('common.actions.loading') : $t('instructor.myCourses.loadPluginShowcase') }}</AppButton>
@@ -85,7 +94,7 @@ onMounted(async () => {
     </div>
 
     <EmptyState
-      v-else-if="!mine.length"
+      v-else-if="!mine.length && !assigned.length"
       :title="$t('instructor.myCourses.emptyTitle')"
       :description="$t('instructor.myCourses.emptyDesc')"
     />

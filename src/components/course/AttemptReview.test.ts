@@ -1,3 +1,4 @@
+import { i18n } from '@/i18n'
 import { flushPromises, mount } from '@vue/test-utils'
 import { expect, it, vi } from 'vitest'
 import AttemptReview from './AttemptReview.vue'
@@ -20,8 +21,8 @@ it('restores the claimed evidence revision and submits the TA recommendation at 
   }
   mocks.invoke.mockImplementation(async cmd => cmd === 'irl_review_decide' ? { conflicted: false } : view)
   const wrapper = mount(AttemptReview, {
-    props: { courseId: 'course', attemptId: 'attempt' },
-    global: { mocks: { $t: (key: string) => key } },
+    props: { courseId: 'course', attemptId: 'attempt', claim: true },
+    global: { plugins: [i18n] },
   })
   await flushPromises()
   expect(mocks.invoke).toHaveBeenCalledWith('irl_staff_review', {
@@ -44,4 +45,53 @@ it('restores the claimed evidence revision and submits the TA recommendation at 
       draft: { ...view.draft, feedback: 'Label the units' } },
   })
   wrapper.unmount()
+})
+
+it('keeps an unmarked manual score blank and requires a new due date after cut-off', async () => {
+  mocks.invoke.mockResolvedValue({
+    actor_did: 'author', reviewer_did: 'author', learner_did: 'learner', capabilities: { can_release_grades: true },
+    decision_version: 0, conflicted: false, conflict_ids: [], notes: [], decisions: [], draft: null,
+    attempt: { config: { prompt: 'Identify the roots', rubric: [], cutoff_at: '2000-01-01' },
+      revisions: [{ number: 1, files: [], comment: 'Roots' }] },
+  })
+  const wrapper = mount(AttemptReview, { props: { courseId: 'course', attemptId: 'one' }, global: { plugins: [i18n] } })
+  await flushPromises()
+  expect((wrapper.get('input[type="number"]').element as HTMLInputElement).value).toBe('')
+  await wrapper.get('textarea').setValue('Label the root tips')
+  const revise = wrapper.findAll('button').find(b => b.text() === 'Return for revision')!
+  expect(revise.attributes('disabled')).toBeDefined()
+  await wrapper.get('input[type="datetime-local"]').setValue('2099-01-01T12:00')
+  expect(revise.attributes('disabled')).toBeUndefined()
+})
+
+it('distinguishes a queued grade from a learner acknowledgement and keeps both conflicting drafts visible', async () => {
+  const view = {
+    actor_did: 'owner', reviewer_did: 'owner', learner_did: 'learner', capabilities: { can_release_grades: true, can_manage_staff: true },
+    decision_version: 1, conflicted: false, decisions: [], notes: [], conflict_ids: [],
+    attempt: { config: { prompt: 'Trace the roots', rubric: [] }, revisions: [{ number: 1, files: [] }] },
+    draft: { base_version: 1, revision: 1, manual_score: 1, marks: {}, criterion: null, viewport: {}, feedback: 'Excellent', private_note: '' },
+  }
+  mocks.invoke.mockImplementation(async command => command === 'irl_review_decide' ? { delivery: 'queued', conflicted: false } : view)
+  const mountReview = () => mount(AttemptReview, { props: { courseId: 'botany', attemptId: 'one' }, global: { plugins: [i18n] } })
+  const wrapper = mountReview()
+  await flushPromises()
+  await wrapper.findAll('button').find(b => b.text() === 'Release grade')!.trigger('click')
+  await flushPromises()
+  expect(wrapper.text()).toContain('Saved on this device. Waiting for the course inbox.')
+  expect(wrapper.text()).not.toContain('Acknowledged by the learner')
+  expect(wrapper.findAll('button').some(button => button.text() === 'Release grade')).toBe(false)
+  wrapper.unmount()
+
+  const decisions = ['Use a ruler', 'Scale is correct'].map((feedback, i) => ({ reviewer_did: 'reviewer-' + i, request: {
+    operation_id: 'decision-' + i, decision: { kind: 'release', score: i }, draft: { ...view.draft, feedback },
+  } }))
+  mocks.invoke.mockResolvedValue({ ...view, conflicted: true, decisions, conflict_ids: ['decision-0', 'decision-1'] })
+  const conflict = mountReview()
+  await flushPromises()
+  for (const item of decisions) expect(conflict.text()).toContain(item.request.draft.feedback)
+  await conflict.get('input').setValue('Compared the original scale')
+  await conflict.findAll('button').filter(b => b.text() === 'Resolve using this decision')[1]!.trigger('click')
+  await flushPromises()
+  expect(mocks.invoke).toHaveBeenCalledWith('irl_staff_review', { courseId: 'botany', attemptId: 'one',
+    action: { kind: 'resolve', operation_id: 'decision-1', version: 1, reason: 'Compared the original scale' } })
 })

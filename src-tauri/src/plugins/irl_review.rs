@@ -20,6 +20,12 @@ use crate::domain::course_staff::{CourseStaffRole, StaffAction, UnclaimedRouting
 use crate::domain::irl_review_config::{IrlReviewConfig, PreviewReceipt};
 use crate::domain::plugin::{IrlSubmission, ReviewQueueItem};
 
+#[derive(serde::Deserialize)]
+pub struct SubmissionContext {
+    pub prompt: Option<String>,
+    pub plugin_version: String,
+}
+
 /// Insert a new review submission. Returns the row id. `course_id` scopes the
 /// row to a course for the instructor inbox; pass `None` when it can't be
 /// resolved (only the learner may read an unscoped submission).
@@ -33,6 +39,7 @@ pub fn submit(
     learner_did: &str,
     submission_json: &str,
     skills_json: &str,
+    context: Option<&SubmissionContext>,
 ) -> Result<String, String> {
     let created_at = chrono::Utc::now().to_rfc3339();
     let id = entity_id(&[plugin_id, learner_did, submission_json, &created_at]);
@@ -52,8 +59,8 @@ pub fn submit(
     tx.execute(
         "INSERT INTO plugin_irl_submissions \
              (id, plugin_id, element_id, enrollment_id, course_id, learner_did, submission_json, \
-              skills_json, status, created_at, reviewer_did) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'pending', ?9, ?10)",
+              skills_json, status, created_at, reviewer_did, frozen_prompt, plugin_version) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'pending', ?9, ?10, ?11, ?12)",
         params![
             id,
             plugin_id,
@@ -65,6 +72,8 @@ pub fn submit(
             skills_json,
             created_at,
             reviewer,
+            context.and_then(|c| c.prompt.as_deref()),
+            context.map(|c| &c.plugin_version),
         ],
     )
     .map_err(|e| format!("failed to insert review submission: {e}"))?;
@@ -82,7 +91,7 @@ pub fn list_for_learner(
     let mut sql = String::from(
         "SELECT id, plugin_id, element_id, enrollment_id, learner_did, submission_json, \
          skills_json, status, reviewer_did, score, feedback, skill_ratings_json, \
-         created_at, reviewed_at, course_id \
+         created_at, reviewed_at, course_id, frozen_prompt, plugin_version \
          FROM plugin_irl_submissions WHERE learner_did = ?1",
     );
     if plugin_id.is_some() {
@@ -140,12 +149,13 @@ pub fn course_queue(
     let courses = serde_json::to_string(&courses).map_err(|e| e.to_string())?;
     let mut stmt = tx
         .prepare(
-            "SELECT s.id, COALESCE(el.title, s.plugin_id), s.created_at, NULL AS review_course_id, s.plugin_id
+            "SELECT s.id, COALESCE(el.title, s.plugin_id), s.created_at, NULL AS review_course_id, s.plugin_id, s.reviewer_did, s.course_id
          FROM plugin_irl_submissions s
          LEFT JOIN (course_elements el JOIN course_chapters ch ON ch.id = el.chapter_id)
            ON el.id = s.element_id AND ch.course_id = s.course_id
          WHERE s.status = 'pending' AND s.course_id IN (SELECT value FROM json_each(?1))
            AND (?2 IS NULL OR s.plugin_id = ?2)
+           AND (s.reviewer_did IS NULL OR s.reviewer_did=?4 OR s.course_id IN (SELECT value FROM json_each(?5)))
          UNION ALL
          SELECT a.id, el.title, MIN(r.received_at), a.course_id,
               CASE WHEN a.conflicted THEN 'Decision conflict'
@@ -153,7 +163,7 @@ pub fn course_queue(
                    WHEN (SELECT json_extract(d.request_json,'$.decision.kind')
                          FROM irl_staff_decisions d WHERE d.attempt_id=a.id AND d.applied_version IS NOT NULL
                          ORDER BY d.applied_version DESC LIMIT 1)='escalate' THEN 'Escalated review'
-                   ELSE 'IRL Review' END
+                   ELSE 'IRL Review' END, a.reviewer_did, a.course_id
            FROM irl_attempts a JOIN irl_evidence_revisions r ON r.attempt_id=a.id
            JOIN enrollments en ON en.id=a.enrollment_id AND en.course_id=a.course_id
            JOIN course_elements el ON el.id=a.element_id
@@ -179,6 +189,8 @@ pub fn course_queue(
                 Ok(ReviewQueueItem {
                     review_course_id: row.get(3)?,
                     review_type: row.get(4)?,
+                    reviewer_did: row.get(5)?,
+                    course_id: row.get(6)?,
                     id: row.get(0)?,
                     activity_title: row.get(1)?,
                     created_at: row.get(2)?,
@@ -262,6 +274,43 @@ pub fn read_submission(
     Ok(submission)
 }
 
+pub fn reassign_submission(
+    db: &Database,
+    actor: &str,
+    id: &str,
+    reviewer: &str,
+) -> Result<(), String> {
+    let tx = db
+        .conn()
+        .unchecked_transaction()
+        .map_err(|e| e.to_string())?;
+    let access = submission_access(&tx, id)?.ok_or("submission unavailable")?;
+    let course = access.course.as_deref().ok_or("submission unavailable")?;
+    let caps =
+        crate::course_staff::verify_staff_action(&tx, course, actor, StaffAction::ReadEvidence)
+            .map_err(|e| e.to_string())?;
+    if !access.pending {
+        return Err("review already closed".into());
+    }
+    if !caps.can_manage_staff {
+        let owner = crate::course_staff::resolve_course_owner_did(&tx, course)
+            .map_err(|e| e.to_string())?;
+        if access.reviewer.as_deref() != Some(actor) || owner.as_str() != reviewer {
+            return Err(
+                "only the assigned reviewer may hand the review back to the course author".into(),
+            );
+        }
+    }
+    crate::course_staff::verify_staff_action(&tx, course, reviewer, StaffAction::ClaimAttempt)
+        .map_err(|e| e.to_string())?;
+    tx.execute(
+        "UPDATE plugin_irl_submissions SET reviewer_did=?2 WHERE id=?1",
+        params![id, reviewer],
+    )
+    .map_err(|e| e.to_string())?;
+    tx.commit().map_err(|e| e.to_string())
+}
+
 pub fn release_grade(
     db: &Database,
     actor_did: &str,
@@ -302,7 +351,7 @@ fn get(conn: &Connection, submission_id: &str) -> Result<Option<IrlSubmission>, 
     conn.query_row(
         "SELECT id, plugin_id, element_id, enrollment_id, learner_did, submission_json, \
              skills_json, status, reviewer_did, score, feedback, skill_ratings_json, \
-             created_at, reviewed_at, course_id \
+             created_at, reviewed_at, course_id, frozen_prompt, plugin_version \
              FROM plugin_irl_submissions WHERE id = ?1",
         params![submission_id],
         row_to_submission,
@@ -363,6 +412,8 @@ fn row_to_submission(row: &rusqlite::Row<'_>) -> rusqlite::Result<IrlSubmission>
         created_at: row.get(12)?,
         reviewed_at: row.get(13)?,
         course_id: row.get(14)?,
+        frozen_prompt: row.get(15)?,
+        plugin_version: row.get(16)?,
     })
 }
 

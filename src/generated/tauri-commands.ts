@@ -292,6 +292,7 @@ export const TAURI_COMMANDS = [
   "irl_list_pending",
   "irl_post_review",
   "irl_read_attachment",
+  "irl_reassign_submission",
   "irl_record_preview_step",
   "irl_request_replacement",
   "irl_review_attachment",

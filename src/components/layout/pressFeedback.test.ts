@@ -46,3 +46,17 @@ test('the mode switcher segments take the shared press feedback and selection in
   await flushPromises()
   expect(radios.map(radio => radio.attributes('aria-checked'))).toEqual(['false', 'true'])
 })
+
+test('instructor phone navigation links the course list, queue and teaching team', async () => {
+  mode.value = 'instructor'
+  const router = await routerAt('/instructor/review/attempt?course=course')
+  const bar = mount(MobileTabBar, { global: { plugins: [i18n, router] } })
+  const tabs = bar.findAll('button')
+  expect(tabs.map(tab => tab.text())).toEqual(['Courses', 'Inbox', 'Team'])
+  expect(tabs[1]!.attributes('aria-current')).toBe('page')
+  await tabs[2]!.trigger('click')
+  await flushPromises()
+  expect(router.currentRoute.value.path).toBe('/instructor/team')
+  bar.unmount()
+  mode.value = 'learner'
+})

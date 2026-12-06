@@ -455,6 +455,8 @@ it('opens and saves an enrolled upload with the frozen attempt id and applies on
     if (command === 'plugin_get_manifest') return { ...manifest, kinds: ['interactive'], grader: null }
     if (command === 'plugin_list_permissions') return []
     if (command === 'irl_attempt_history') return []
+    if (command === 'get_progress') return [{ ...progress, status: 'completed', score: 0.91 }]
+    if (command === 'irl_list_my_submissions') return []
     if (command === 'irl_start_attempt') return attempt
     if (command === 'irl_save_evidence') return { attempt, progress }
     return null
@@ -473,6 +475,9 @@ it('opens and saves an enrolled upload with the frozen attempt id and applies on
     attemptId: attempt.id, revision: 1, confirmLate: false, evidence: { files: [], comment: 'Draft', skills: [] },
   })
   expect(wrapper.emitted('progress')).toEqual([[progress]])
+  frame.vm.$emit('emit-event', 3, 'irl_refresh', {})
+  await flushPromises()
+  expect(wrapper.emitted('progress')).toEqual([[progress], [{ ...progress, status: 'completed', score: 0.91 }]])
   frame.vm.$emit('complete', 1, 1)
   expect(wrapper.emitted('scored-complete')).toBeUndefined()
   expect(wrapper.emitted('complete')).toBeUndefined()

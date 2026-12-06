@@ -48,6 +48,8 @@ pub struct CourseLearner {
 
 #[derive(Debug, Serialize)]
 pub struct InboxItem {
+    pub reviewer_did: Option<String>,
+    pub course_id: Option<String>,
     pub review_course_id: Option<String>,
     /// `irl_submission` | `join_request`
     pub kind: String,
@@ -229,7 +231,9 @@ pub(crate) fn instructor_inbox_impl(conn: &Connection) -> Result<Vec<InboxItem>,
     if let Some(did) = crate::commands::identity::local_did(conn) {
         let pending = crate::plugins::irl_review::pending_queue(conn, &did, None)?;
         items.extend(pending.into_iter().map(|row| InboxItem {
-            subtitle: row.review_course_id.as_ref().map(|_| row.review_type),
+            subtitle: Some(row.review_type),
+            reviewer_did: row.reviewer_did,
+            course_id: row.course_id,
             review_course_id: row.review_course_id,
             kind: "irl_submission".into(),
             target_id: row.id.clone(),
@@ -259,6 +263,8 @@ pub(crate) fn instructor_inbox_impl(conn: &Connection) -> Result<Vec<InboxItem>,
             let classroom_name: String = row.get(5)?;
             Ok(InboxItem {
                 review_course_id: None,
+                reviewer_did: None,
+                course_id: None,
                 kind: "join_request".into(),
                 id,
                 title: format!("Join request — {classroom_name}"),

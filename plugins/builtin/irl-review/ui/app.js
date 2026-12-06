@@ -536,7 +536,11 @@
         h('b', null, STATUS[row.kind], ' · Evidence revision ' + row.revision),
         row.score != null && h('p', null, 'Score: ' + Math.round(row.score * 100) + '%'),
         h('p', null, row.feedback),
-        Object.entries(row.marks || {}).map(([criterion, level]) => h('p', null, criterion + ': ' + level)),
+        Object.entries(row.marks || {}).map(([criterionId, levelId]) => {
+          const criterion = attempt.config.rubric.find(c => c.id === criterionId)
+          const level = criterion?.levels.find(l => l.id === levelId)
+          return h('p', null, (criterion?.title || criterionId) + ': ' + (level?.label || levelId))
+        }),
         row.new_due_at && h('p', null, 'New due date: ' + new Date(row.new_due_at).toLocaleString()),
         row.correction_reason && h('p', null, 'Correction: ' + row.correction_reason))),
       revisions.map(rev => h('section', null,
@@ -583,6 +587,8 @@
       if (durable && !editing) configure(published)
       setControls()
       const cards = [...history.map(attemptCard), ...rows.map(card)]
+      if (response?.progress?.status === 'completed') cards.unshift(h('p', { class: 'badge' }, 'Activity complete'))
+      else if (response?.progress?.status === 'submitted') cards.unshift(h('p', null, 'Submitted · completion pending'))
       el('list').replaceChildren(
         ...(cards.length
           ? cards

@@ -3279,6 +3279,8 @@ export interface CourseLearner {
 }
 
 export interface InboxItem {
+  reviewer_did?: string | null
+  course_id?: string | null
   review_course_id?: string | null
   kind: 'irl_submission' | 'join_request'
   id: string
@@ -3289,6 +3291,8 @@ export interface InboxItem {
 }
 
 export interface ReviewQueueItem {
+  reviewer_did?: string | null
+  course_id?: string | null
   review_type: string
   review_course_id?: string | null
   id: string
@@ -3298,6 +3302,9 @@ export interface ReviewQueueItem {
 
 /** One row in the IRL Review submission inbox. */
 export interface IrlSubmission {
+  course_id?: string | null
+  frozen_prompt?: string | null
+  plugin_version?: string | null
   id: string
   /** The reviewing plugin's manifest id. */
   plugin_id: string

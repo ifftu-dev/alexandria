@@ -1,7 +1,6 @@
 // Learner ⇄ Instructor mode.
 //
-// Modes apply to accounts that carry the instructor role; everybody is a
-// learner, so learner mode is always available and is the default.
+// Instructors and course staff can switch modes. Learner mode is the default.
 // The active mode is a per-profile device setting (`ui.active_mode`)
 // so it survives restarts without following the user across devices.
 
@@ -15,15 +14,12 @@ export type AppMode = 'learner' | 'instructor'
 const modeSetting = useSetting<string>('ui.active_mode')
 
 export function useMode() {
-  const { isInstructor } = useAccountStatus()
+  const { isInstructor, staffCourses } = useAccountStatus()
 
-  const canSwitchModes = computed(() => isInstructor.value)
+  const canSwitchModes = computed(() => isInstructor.value || staffCourses.value.some(course => course.capabilities.can_review))
 
   const mode = computed<AppMode>(() => {
-    // Only instructor accounts ever surface instructor mode; a role
-    // downgrade (or another profile's leftover setting) falls back
-    // to learner without touching the stored value.
-    if (!isInstructor.value) return 'learner'
+    if (!canSwitchModes.value) return 'learner'
     return modeSetting.ref.value === 'instructor' ? 'instructor' : 'learner'
   })
 

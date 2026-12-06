@@ -183,6 +183,7 @@ const pluginCid = ref('')
 const durableReview = computed(() => pluginId.value === IRL_REVIEW_PLUGIN_ID &&
   !props.hosted && !props.preview && (props.mode ?? 'learn') === 'learn')
 const attemptIds = new Set<string>()
+let reviewRefresh = 0
 
 async function loadAttemptHistory() {
   if (!props.enrollmentId) return []
@@ -226,6 +227,16 @@ const elementContent = computed<unknown>(() => {
   }
   return parsed
 })
+
+function submissionPrompt(): string | null {
+  const content = elementContent.value
+  if (typeof content === 'string') return content
+  if (content && typeof content === 'object') {
+    if ('prompt' in content && typeof content.prompt === 'string') return content.prompt
+    if ('instructions' in content && typeof content.instructions === 'string') return content.instructions
+  }
+  return null
+}
 
 /** Capabilities the mounted version may use. Grants are stored per plugin
  *  and capability, so consent carries to a newer version; only what this
@@ -658,14 +669,19 @@ async function onEmitEvent(requestId: number, type: string, payload: unknown) {
       iframeRef.value?.resolveEvent(requestId, { submissions: [] })
       return
     }
+    const refresh = ++reviewRefresh
     try {
       const submissions = await invoke<IrlSubmission[]>('irl_list_my_submissions', {
         pluginId: pluginId.value,
       })
       if (durableReview.value) {
-        const attempts = await loadAttemptHistory()
+        const [attempts, progress] = await Promise.all([
+          loadAttemptHistory(), invoke<ElementProgress[]>('get_progress', { enrollmentId: props.enrollmentId }),
+        ])
+        const activity = progress.find(row => row.element_id === props.element.id && row.enrollment_id === props.enrollmentId)
+        if (activity && refresh === reviewRefresh) emit('progress', activity)
         iframeRef.value?.resolveEvent(requestId, {
-          attempts, submissions: submissions.filter(row => row.element_id === props.element.id && row.enrollment_id === props.enrollmentId),
+          attempts, progress: activity ? { status: activity.status } : null, submissions: submissions.filter(row => row.element_id === props.element.id && row.enrollment_id === props.enrollmentId),
         })
       } else {
         iframeRef.value?.resolveEvent(requestId, { submissions })
@@ -799,6 +815,7 @@ async function onSubmit(requestId: number, submission: unknown, metadata: unknow
         pluginId: pluginId.value,
         elementId: props.element.id,
         enrollmentId: props.enrollmentId ?? null,
+        context: { prompt: submissionPrompt(), plugin_version: m.version },
         submissionJson: JSON.stringify(submission ?? {}),
         skillsJson: JSON.stringify(skills),
       })

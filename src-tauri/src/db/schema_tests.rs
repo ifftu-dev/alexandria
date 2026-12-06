@@ -795,7 +795,8 @@ fn provisional_notifications_upgrade_preserves_data_and_backfills_call_kinds() {
             (66, "course_staff_lists".into()),
             (67, "irl_preview_receipts".into()),
             (68, "irl_attempts".into()),
-            (69, "irl_reviews".into())
+            (69, "irl_reviews".into()),
+            (71, "submission_review_context".into())
         ]
     );
     let applied_at: String = db
@@ -1021,4 +1022,88 @@ fn keyword_search_backfills_existing_course_metadata_on_upgrade() {
     let hits = crate::keyword_search::search(db.conn(), "geom").unwrap();
     assert_eq!(hits.len(), 1);
     assert_eq!(hits[0].id, "c");
+}
+
+#[test]
+fn review_context_preserves_custom_submissions_across_profile_reopens() {
+    let directory = tempfile::tempdir().unwrap();
+    let key = [0x37; 32];
+    let before_delivery = MIGRATIONS.partition_point(|(version, _, _)| *version < 70);
+    for existing in [false, true] {
+        let path = directory
+            .path()
+            .join(if existing { "existing.db" } else { "fresh.db" });
+        {
+            let db = Database::open_encrypted(&path, &key).unwrap();
+            if existing {
+                db.run_migrations_from(&MIGRATIONS[..before_delivery])
+                    .unwrap();
+                db.conn().execute(
+                    "INSERT INTO plugin_irl_submissions(id,plugin_id,learner_did,submission_json,skills_json,status)
+                     VALUES ('attempt','field-notes','learner','{\"comment\":\"Original field notes\"}','[]','pending')",
+                    [],
+                ).unwrap();
+            } else {
+                db.run_migrations().unwrap();
+                crate::plugins::irl_review::submit(
+                    &db,
+                    "field-notes",
+                    None,
+                    None,
+                    None,
+                    "learner",
+                    r#"{"comment":"Original field notes"}"#,
+                    "[]",
+                    Some(&crate::plugins::irl_review::SubmissionContext {
+                        prompt: Some("Observe three roots".into()),
+                        plugin_version: "2.7".into(),
+                    }),
+                )
+                .unwrap();
+            }
+        }
+        let mut first_history = None;
+        for _ in 0..2 {
+            let db = Database::open_encrypted(&path, &key).unwrap();
+            db.run_migrations().unwrap();
+            let rows = crate::plugins::irl_review::list_for_learner(&db, "learner", None).unwrap();
+            assert_eq!(rows.len(), 1);
+            assert_eq!(
+                rows[0].submission_json,
+                r#"{"comment":"Original field notes"}"#
+            );
+            assert_eq!(rows[0].status, "pending");
+            assert_eq!(
+                rows[0].frozen_prompt.as_deref(),
+                (!existing).then_some("Observe three roots")
+            );
+            assert_eq!(
+                rows[0].plugin_version.as_deref(),
+                (!existing).then_some("2.7")
+            );
+            let history: Vec<(i64, String, String)> = db
+                .conn()
+                .prepare("SELECT version, name, applied_at FROM _migrations ORDER BY version")
+                .unwrap()
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+                .unwrap()
+                .collect::<Result<_, _>>()
+                .unwrap();
+            assert_eq!(
+                history
+                    .iter()
+                    .map(|(v, name, _)| (*v, name.as_str()))
+                    .collect::<Vec<_>>(),
+                MIGRATIONS
+                    .iter()
+                    .map(|(v, name, _)| (*v, *name))
+                    .collect::<Vec<_>>()
+            );
+            if let Some(first) = &first_history {
+                assert_eq!(&history, first);
+            } else {
+                first_history = Some(history);
+            }
+        }
+    }
 }

@@ -2083,6 +2083,7 @@ pub async fn irl_submit_for_review(
     enrollment_id: Option<String>,
     submission_json: String,
     skills_json: String,
+    context: Option<irl_review::SubmissionContext>,
 ) -> Result<String, String> {
     check_rate_limit(&state, "irl_submit_for_review")?;
 
@@ -2104,6 +2105,7 @@ pub async fn irl_submit_for_review(
                 &learner_did,
                 &submission_json,
                 &skills_json,
+                context.as_ref(),
             )
         },
     )
@@ -2210,6 +2212,23 @@ fn irl_get_submission_impl(
     claim_if_unassigned: bool,
 ) -> Result<Option<IrlSubmission>, String> {
     irl_review::read_submission(db, &profile_did(db)?, submission_id, claim_if_unassigned)
+}
+
+#[tauri::command]
+pub async fn irl_reassign_submission(
+    state: State<'_, AppState>,
+    submission_id: String,
+    reviewer_did: String,
+) -> Result<(), String> {
+    plugin_db(
+        &state,
+        DatabaseWorkload::Instructor,
+        "irl.reassign-submission",
+        move |db| {
+            irl_review::reassign_submission(db, &profile_did(db)?, &submission_id, &reviewer_did)
+        },
+    )
+    .await
 }
 
 /// Post a review on a pending submission. Score is 0..=1; feedback is
@@ -3047,6 +3066,7 @@ mod review_tests {
                 learner,
                 "{}",
                 "[]",
+                None,
             )
             .unwrap();
         }
@@ -3100,6 +3120,7 @@ mod review_tests {
             learner_did.as_str(),
             "{}",
             "[]",
+            None,
         )
         .unwrap();
         SettingsStore::set(db.conn(), keys::IDENTITY_LOCAL_DID, owner_did.0.clone()).unwrap();
@@ -3142,6 +3163,10 @@ mod review_tests {
             learner_did.as_str(),
             r#"{"comment":"private work"}"#,
             "[]",
+            Some(&irl_review::SubmissionContext {
+                prompt: Some("Record the original cadence".into()),
+                plugin_version: "1.2.0".into(),
+            }),
         )
         .unwrap();
 
@@ -3199,6 +3224,28 @@ mod review_tests {
             .unwrap();
         assert_eq!(claim.reviewer_did.as_deref(), Some(ta_did.as_str()));
         assert_eq!(claim.submission_json, r#"{"comment":"private work"}"#);
+        assert_eq!(
+            claim.frozen_prompt.as_deref(),
+            Some("Record the original cadence")
+        );
+        assert_eq!(claim.plugin_version.as_deref(), Some("1.2.0"));
+        assert!(irl_review::reassign_submission(
+            &db,
+            ta_did.as_str(),
+            &sub_id,
+            other_ta_did.as_str()
+        )
+        .is_err());
+        assert!(irl_review::reassign_submission(
+            &db,
+            other_ta_did.as_str(),
+            &sub_id,
+            owner_did.as_str()
+        )
+        .is_err());
+        irl_review::reassign_submission(&db, ta_did.as_str(), &sub_id, owner_did.as_str()).unwrap();
+        assert!(irl_get_submission_impl(&db, &sub_id, false).is_err());
+        irl_review::reassign_submission(&db, owner_did.as_str(), &sub_id, ta_did.as_str()).unwrap();
         assert!(irl_get_submission_impl(&db, &sub_id, false)
             .unwrap()
             .is_some());
@@ -3214,6 +3261,7 @@ mod review_tests {
             learner_did.as_str(),
             "{}",
             "[]",
+            None,
         )
         .unwrap();
         course_staff::set_staff_member(

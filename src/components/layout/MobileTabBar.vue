@@ -3,6 +3,9 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter, useRoute } from 'vue-router'
 
+import { useMode } from '@/composables/useMode'
+
+const { mode } = useMode()
 const { t } = useI18n()
 const router = useRouter()
 const route = useRoute()
@@ -13,7 +16,11 @@ interface Tab {
   icon: string
 }
 
-const tabs = computed<Tab[]>(() => [
+const tabs = computed<Tab[]>(() => mode.value === 'instructor' ? [
+  { label: t('instructor.workspace.courses'), path: '/instructor/courses', icon: 'M3 5q4-2 9 1 5-3 9-1v14q-4-2-9 1-5-3-9-1zM12 6v14' },
+  { label: t('nav.primary.inbox'), path: '/instructor/inbox', icon: 'M3 15l3-10h12l3 10v5H3zM3 15h5l2 2h4l2-2h5' },
+  { label: t('instructor.workspace.team'), path: '/instructor/team', icon: 'M16 21v-2a5 5 0 00-10 0v2M15 5a3.5 3.5 0 11-7 0 3.5 3.5 0 017 0zM20 19a5 5 0 00-3-4' },
+] : [
   {
     label: t('nav.primary.home'),
     path: '/home',
@@ -37,6 +44,7 @@ const tabs = computed<Tab[]>(() => [
 ])
 
 function isActive(path: string) {
+  if (path === '/instructor/inbox' && route.path.startsWith('/instructor/review/')) return true
   return route.path === path || route.path.startsWith(path + '/')
 }
 

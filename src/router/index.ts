@@ -88,6 +88,12 @@ const router = createRouter({
       meta: { layout: 'app', requiresInstructorMode: true },
     },
     {
+      path: '/instructor/team',
+      name: 'instructor-team',
+      component: () => import('@/pages/instructor/TeachingTeam.vue'),
+      meta: { layout: 'app', requiresInstructorMode: true },
+    },
+    {
       path: '/instructor/inbox',
       name: 'instructor-inbox',
       component: () => import('@/pages/instructor/Inbox.vue'),
@@ -464,9 +470,8 @@ const router = createRouter({
 // Global access guard:
 // 1. A gated (pending_guardian) profile can only see the blank-layout
 //    auth pages and its gate screen — every app route redirects there.
-// 2. `requiresInstructorMode` routes need an instructor account with
-//    instructor mode active (mode flips are cheap, so send the user
-//    home rather than flipping silently).
+// 2. Instructor routes use the active mode. Course staff have access to the
+//    course list, review queue and team that their grants cover.
 // 3. `requiresRole` routes (e.g. the guardian dashboard) need that role
 //    in the account's role set. Everybody is a learner; the check is for
 //    the roles added on top.
@@ -486,6 +491,10 @@ router.beforeEach(async (to) => {
   if (to.meta.requiresInstructorMode) {
     const { useMode } = await import('@/composables/useMode')
     if (!useMode().isInstructorMode.value) return { name: 'home' }
+    if (!hasRole('instructor')) {
+      const staffRoutes = ['instructor-courses', 'instructor-inbox', 'instructor-team', 'instructor-review']
+      if (!staffRoutes.includes(String(to.name))) return { name: 'instructor-courses' }
+    }
   }
 
   if (to.meta.requiresRole && !hasRole(to.meta.requiresRole as AccountRole)) {

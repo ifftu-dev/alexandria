@@ -113,3 +113,27 @@ it('shows delivered revision feedback and lets the learner start the granted att
     vi.unstubAllGlobals()
   }
 })
+
+it('shows delivered marks using the frozen rubric, original feedback and the activity completion result', async () => {
+  vi.resetModules()
+  vi.useFakeTimers()
+  document.body.innerHTML = new DOMParser().parseFromString(html, 'text/html').body.innerHTML
+  let init
+  const config = { prompt: 'Draw the roots.', accept: 'image/*', max_files: 1,
+    completion_rule: 'released_passing', rubric: [{ id: 'axis', title: 'Scale', levels: [{ id: 'ok', label: 'Accurate' }] }] }
+  const attempts = [
+    { id: 'one', number: 1, review_state: 'revision_requested', outcomes: [{ kind: 'revision_requested', marks: {}, feedback: 'Label the scale.', revision: 1 }] },
+    { id: 'two', number: 2, review_state: 'released', outcomes: [{ kind: 'released', score: 1, marks: { axis: 'ok' }, feedback: 'Clear labels.', revision: 1 }] },
+  ].map(a => ({ ...a, config, submitted_at: '2026-11-01', revisions: [{ number: 1, receipt: 'received_by_staff', files: [], submitted_at: '2026-11-01' }] }))
+  vi.stubGlobal('alex', { onHost: cb => { init = cb }, ready: vi.fn(),
+    emitEvent: async () => ({ attempts, submissions: [], progress: { status: 'completed' } }) })
+  try {
+    await import('./app.js')
+    init({ type: 'init', payload: { durable_review: true, content: config } })
+    await vi.advanceTimersByTimeAsync(0)
+    const list = document.getElementById('list')
+    expect(list.textContent).toContain('Label the scale.')
+    expect(list.textContent).toContain('Scale: Accurate')
+    expect(document.body.textContent).toContain('Activity complete')
+  } finally { vi.useRealTimers(); vi.unstubAllGlobals() }
+})

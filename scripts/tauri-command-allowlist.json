@@ -53,10 +53,5 @@
   "assessment_item_probes_list": "instructor probe authoring (sentinel trust profiles ticket 07); authoring UI pending",
   "assessment_item_probe_save": "instructor probe authoring (sentinel trust profiles ticket 07); authoring UI pending",
   "assessment_item_probe_delete": "instructor probe authoring (sentinel trust profiles ticket 07); authoring UI pending",
-  "integrity_verification_summary": "verification read path; credential and sponsor surfaces (tickets 08, 09) pending",
-  "course_staff_get_list": "Ticket 06 UI caller",
-  "course_staff_set_member": "Ticket 06 UI caller",
-  "course_staff_remove_member": "Ticket 06 UI caller",
-  "course_staff_my_capabilities": "Ticket 06 UI caller",
-  "course_staff_list_my_courses": "Ticket 06 UI caller"
+  "integrity_verification_summary": "verification read path; credential and sponsor surfaces (tickets 08, 09) pending"
 }
