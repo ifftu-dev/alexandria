@@ -209,6 +209,17 @@ function activityAttemptId(id: unknown): string {
  *  receives, but the deterministic grader still gets the full content because
  *  `submitElement` passes the raw `content_inline` to `plugin_submit_and_grade`. */
 const publishedConfig = ref<string | null>(null)
+let frozenAttemptNumber: number | null = null
+
+async function readEnrolledConfig(): Promise<string | null> {
+  const cid = await invoke<string | null>('irl_enrolled_config_cid', {
+    enrollmentId: props.enrollmentId, elementId: props.element.id,
+  })
+  if (!cid) return null
+  if (!/^[0-9a-f]{64}$/.test(cid)) throw new Error('Invalid enrolled configuration hash')
+  return invoke<string>('content_resolve_text', { identifier: cid, maxBytes: 2_000_000 })
+}
+
 const elementContent = computed<unknown>(() => {
   const raw = pluginId.value === IRL_REVIEW_PLUGIN_ID
     ? publishedConfig.value ?? props.element.content_inline
@@ -387,22 +398,18 @@ async function load() {
       return
     }
     let configHash: string | null | undefined
+    frozenAttemptNumber = null
     if (durableReview.value && props.enrollmentId) {
-      const attempts = await loadAttemptHistory()
-      const latest = attempts[0]
+      const [latest] = await loadAttemptHistory()
       if (latest && (!latest.submitted_at || latest.config.max_attempts === latest.number)) {
+        frozenAttemptNumber = latest.number
         publishedConfig.value = JSON.stringify(latest.config)
       } else {
         try {
-          configHash = await invoke<string | null>('irl_enrolled_config_cid', {
-            enrollmentId: props.enrollmentId, elementId: props.element.id,
-          })
-          if (configHash) {
-            if (!/^[0-9a-f]{64}$/.test(configHash)) throw new Error('Invalid enrolled configuration hash')
-            publishedConfig.value = await invoke<string>('content_resolve_text', { identifier: configHash, maxBytes: 2_000_000 })
-          }
+          publishedConfig.value = await readEnrolledConfig()
         } catch (error) {
           if (!latest) throw error
+          frozenAttemptNumber = latest.number
           publishedConfig.value = JSON.stringify(latest.config)
         }
       }
@@ -646,9 +653,13 @@ async function onEmitEvent(requestId: number, type: string, payload: unknown) {
       const data = (payload ?? {}) as Record<string, unknown>
       let result: unknown
       if (type === 'irl_start') {
+        // A frozen attempt can be reopened offline. A new revision must bind to
+        // the exact bytes in the enrollment's signed course document.
+        const terms = frozenAttemptNumber !== null && typeof data.number === 'number' && data.number > frozenAttemptNumber
+          ? await readEnrolledConfig() : publishedConfig.value
         const attempt = await invoke<IrlAttempt>('irl_start_attempt', {
           enrollmentId: props.enrollmentId, elementId: props.element.id, number: data.number,
-          publishedConfig: publishedConfig.value, pluginCid: pluginCid.value,
+          publishedConfig: terms, pluginCid: pluginCid.value,
         })
         attemptIds.add(attempt.id)
         result = attempt
