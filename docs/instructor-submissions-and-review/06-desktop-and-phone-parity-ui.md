@@ -1,6 +1,6 @@
 # 06 Desktop and phone parity UI for submission, evidence inspection, review, and team oversight
 
-Triage: ready-for-agent
+Triage: done
 Type: task
 Repos: alexandria
 Part of: alexandria/docs/instructor-submissions-and-review-spec.md
@@ -22,8 +22,12 @@ Instructors, TAs, and learners can complete the entire Milestone 1 IRL Review wo
 
 ## Acceptance criteria
 
-- [ ] On phone viewports (320–430 px), an author or TA can navigate between Courses, Inbox, and Team, claim an attempt, zoom into an image attachment, switch to the rubric, enter feedback, reload, and find zoom position, criterion, marks, and draft intact.
-- [ ] `Return for revision` (with deadline picker when past cut-off), `Add staff note`, `Escalate`, conflict resolution, and `Release grade` have distinct, audience-labelled controls; initial marks start blank.
-- [ ] Missing-viewer fallback displays frozen instructions, readable evidence/attachment info, and `Defer`/`Reassign` rather than raw JSON.
-- [ ] Playwright desktop-ui tests pass in both Chromium and WebKit at desktop and phone viewports (including dark/light theme parity and draft recovery across reload).
-- [ ] `vue-tsc -b --noEmit`, `npm run check:tauri-commands`, Vitest, and `npm run test:desktop-ui` pass.
+- [x] On phone viewports (320–430 px), an author or TA can navigate between Courses, Inbox, and Team, claim an attempt, zoom into an image attachment, switch to the rubric, enter feedback, reload, and find zoom position, criterion, marks, and draft intact.
+- [x] `Return for revision` (with deadline picker when past cut-off), `Add staff note`, `Escalate`, conflict resolution, and `Release grade` have distinct, audience-labelled controls; initial marks start blank.
+- [x] Missing-viewer fallback displays frozen instructions, readable evidence/attachment info, and `Defer`/`Reassign` rather than raw JSON.
+- [x] Playwright desktop-ui tests pass in both Chromium and WebKit at desktop and phone viewports (including dark/light theme parity and draft recovery across reload).
+- [x] `vue-tsc -b --noEmit`, `npm run check:tauri-commands`, Vitest, and `npm run test:desktop-ui` pass.
+
+## Verification
+
+2026-12-06 — The focused Chromium and WebKit checks passed for 320 px dark, 430 px light and 1280 px light review layouts. The complete three-profile walkthrough passed at 390 px and 1280 px in both engines, including image inspection, draft recovery, revision and release. The full desktop UI run passed, including both performance cases.

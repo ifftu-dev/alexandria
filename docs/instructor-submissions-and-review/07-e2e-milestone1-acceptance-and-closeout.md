@@ -21,7 +21,24 @@ Prove the entire Milestone 1 acceptance contract end-to-end across separate Auth
 
 ## Acceptance criteria
 
-- [ ] `instructor_submissions_e2e` passes all complete-cycle, permission/conflict, and timing/version scenarios across separate profiles and real loopback libp2p nodes.
-- [ ] Playwright walkthrough passes on both desktop and phone viewports in Chromium and WebKit.
+- [x] `instructor_submissions_e2e` passes all complete-cycle, permission/conflict, and timing/version scenarios across separate profiles and real loopback libp2p nodes.
+- [x] Playwright walkthrough passes on both desktop and phone viewports in Chromium and WebKit.
 - [ ] Full repository verification gates (`./scripts/check.sh --fast`, targeted/new Rust test suites, `npm run test:desktop-ui`, `scripts/check-docs.sh`, `scripts/check-commit-messages.sh`) pass with zero warnings or errors.
 - [ ] Milestone 1 tickets carry dated closing notes and `Triage: done`; parent spec remains `Status: active` (until follow-on milestones complete) with a dated Milestone 1 progress note.
+
+## Verification
+
+2026-12-06 — The three-profile IPC journey passed publication, offline save, encrypted-profile restart, partial transfer, retry, claim, draft recovery, revision, release and learner completion. A second publication test preserved the frozen rubric and delivered its replacement to a fresh enrollment. The companion review lifecycle and private-delivery suites exercised permission changes, conflicting decisions, replacement requests and both deadline clocks.
+
+Chromium and WebKit each completed the author, learner and TA walkthrough at 390 px and 1280 px. They used registered application commands, separate encrypted profiles and local peers. The browser host supplied fixture PNGs through the file-picker boundary. The full Playwright run passed 1,072 tests with six skipped, including passes for both performance tests.
+
+Rust 1.91.0 passed all 3,447 workspace tests that ran. Twenty tests were ignored, including the browser host that Playwright runs separately. Strict TypeScript, the release frontend build, 1,265 Vitest tests, command and translation guards, and the dependency audit passed. The build and audit emitted existing warnings.
+
+The non-writing schema check applied all 66 migrations and found 187 application tables. The checked-in schema reference describes 62 migrations. Its update and the warning-free repository gate remain open.
+
+### Native walkthrough
+
+- Android 16 emulator — Created separate learner and instructor profiles, relaunched and unlocked the learner, and opened Courses, Inbox and Team as the instructor. In the rebuilt app the instructor used Android Downloads to select a ruler-and-leaf PNG in learner preview. Both the learner and reviewer saw its original filename, the reviewer saw the image, and the app confirmed both preview steps.
+- Clean-install dependency — The configured origin served the released IRL Review 0.1.0 screens. It returned HTTP 404 for the two changed 0.1.2 screen hashes. The Android preview used the four content-addressed IRL Review files from release staging installed into the isolated test app. A clean-device run requires a peer or release origin serving those files.
+- iPhone simulator — Created an instructor profile, opened the showcase lesson and inspected the IRL Review prompt, rubric controls and preview gate. Device control timed out. Reopening reported that the agent tools did not start within 30 seconds.
+- The native cross-device submit, revision and release journey remains open. No physical handset was available.

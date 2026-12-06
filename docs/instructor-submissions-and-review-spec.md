@@ -99,3 +99,7 @@ The first milestone covers the bundled human-reviewed upload. Bulk release, rich
 ## Further Notes
 
 Course access defines staff grants, withdrawal and separate completion endorsements. The workflow research records the current local-review limitation and the prior art behind these requirements. The runtime and credential decisions constrain implementation. [Course access](course-access-spec.md) · [Workflow research](instructor-workflow-research.md) · [Plugins](plugins.md) · [Runtime boundary](adr/0004-tauri-free-runtime-crate-boundary.md) · [Credential authority](adr/0003-credential-authority.md) · [Hosted attempts](adr/0009-hosted-attempts-issuer-holds-answers.md)
+
+## Milestone 1 progress
+
+2026-12-06 — The bundled IRL Review passed the author-to-learner release cycle across three encrypted profiles and local peers. Chromium and WebKit each exercised the full workflow at desktop and phone widths. Review history preserved original and revised evidence, feedback and final completion. The [acceptance ticket](instructor-submissions-and-review/07-e2e-milestone1-acceptance-and-closeout.md) records repository gates, device observations and outstanding verification. The follow-on milestones remain active.
