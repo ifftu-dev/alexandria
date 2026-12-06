@@ -82,6 +82,13 @@ it('distinguishes a queued grade from a learner acknowledgement and keeps both c
   expect(wrapper.findAll('button').some(button => button.text() === 'Release grade')).toBe(false)
   wrapper.unmount()
 
+  mocks.invoke.mockResolvedValue({ ...view, delivery: 'queued' })
+  const queued = mountReview()
+  await flushPromises()
+  expect(queued.text()).toContain('Waiting for the course inbox')
+  expect(queued.findAll('button').some(button => button.text() === 'Escalate to course author')).toBe(false)
+  queued.unmount()
+
   const decisions = ['Use a ruler', 'Scale is correct'].map((feedback, i) => ({ reviewer_did: 'reviewer-' + i, request: {
     operation_id: 'decision-' + i, decision: { kind: 'release', score: i }, draft: { ...view.draft, feedback },
   } }))

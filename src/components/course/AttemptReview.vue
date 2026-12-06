@@ -241,7 +241,7 @@ async function addNote() {
             <AppTextarea v-model="draft.private_note" :label="$t('instructor.workspace.privateNote')" />
             <AppButton variant="outline" :disabled="!draft.private_note.trim()" @click="addNote">{{ $t('instructor.workspace.addNote') }}</AppButton>
             <label>{{ $t('instructor.workspace.reason') }}<input v-model="reason"></label>
-            <AppButton v-if="myReview" variant="outline" :disabled="!reason.trim()" @click="decide({ kind: 'escalate', reason })">{{ $t('instructor.workspace.escalate') }}</AppButton>
+            <AppButton v-if="canMark" variant="outline" :disabled="!reason.trim()" @click="decide({ kind: 'escalate', reason })">{{ $t('instructor.workspace.escalate') }}</AppButton>
             <label>{{ $t('instructor.workspace.disputed') }}<select v-model="clock"><option value="submitted_at">{{ $t('instructor.workspace.submitClock') }}</option><option value="received_at">{{ $t('instructor.workspace.receiptClock') }}</option></select></label>
             <AppButton variant="outline" :disabled="!reason.trim()" @click="update({ kind: 'flag_timestamp', revision: draft.revision, clock, reason })">{{ $t('instructor.workspace.flagTime') }}</AppButton>
             <template v-if="review.capabilities.can_manage_staff">
