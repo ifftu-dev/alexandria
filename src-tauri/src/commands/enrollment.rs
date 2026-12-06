@@ -40,8 +40,49 @@ pub async fn enroll(state: State<'_, AppState>, course_id: String) -> Result<Enr
             move |db| enrollment::enroll(db, &for_db).map_err(|e| e.to_string()),
         )
         .await?;
+    if let Some(release) = enrolled.course_document_cid.as_deref() {
+        // Keep published instructions available if the learner goes offline
+        // before opening the upload for the first time.
+        if let Err(error) = cache_review_terms(&state, release).await {
+            log::info!("review terms will be fetched when the activity opens: {error}");
+        }
+    }
     prefetch_packages(&state, course_id).await;
     Ok(enrolled)
+}
+
+async fn cache_review_terms(state: &State<'_, AppState>, release: &str) -> Result<(), String> {
+    let document =
+        crate::content_store::course::resolve_course_document(&state.content_node, release)
+            .await
+            .map_err(|e| e.to_string())?;
+    let hashes: std::collections::BTreeSet<_> = document
+        .chapters
+        .iter()
+        .flat_map(|ch| &ch.elements)
+        .filter(|el| {
+            el.plugin.as_ref().is_some_and(|p| {
+                p.plugin_id == crate::domain::irl_review_config::IRL_REVIEW_PLUGIN_ID
+            })
+        })
+        .filter_map(|el| el.plugin_config_cid.as_deref())
+        .collect();
+    if hashes.is_empty() {
+        return Ok(());
+    }
+    let resolver = state
+        .resolver
+        .lock()
+        .await
+        .clone()
+        .ok_or("content resolver is unavailable")?;
+    for cid in hashes {
+        resolver
+            .resolve_with_stated_size(cid, Some(2_000_000))
+            .await
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }
 
 /// Leave a course: the enrolment becomes `dropped` (progress and

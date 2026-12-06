@@ -45,7 +45,7 @@ export interface ElementHostContext {
   onQuizComplete: (result: QuizResult) => void
   /** A package element's progress, written by the host from the package's
    *  own (self-reported) result. */
-  onPackageProgress: (progress: ElementProgress) => void
+  onRecordedProgress: (progress: ElementProgress) => void
   /** The element's stored progress, if any. */
   progress: ElementProgress | null
   /** Who published the course, shown on the package label; `null` for a
@@ -191,7 +191,8 @@ const builtinRegistry = new Map<string, ElementBinding>([
       enrollmentId,
       integritySessionId,
     }),
-    events: ({ onComplete, onScoredComplete }) => ({
+    events: ({ onComplete, onScoredComplete, onRecordedProgress }) => ({
+      progress: onRecordedProgress as (...args: never[]) => void,
       complete: onComplete,
       'scored-complete': onScoredComplete as (...args: never[]) => void,
     }),
@@ -207,7 +208,7 @@ const builtinRegistry = new Map<string, ElementBinding>([
       publisher,
       progress,
     }),
-    events: ({ onPackageProgress }) => ({ progress: onPackageProgress as (...args: never[]) => void }),
+    events: ({ onRecordedProgress }) => ({ progress: onRecordedProgress as (...args: never[]) => void }),
   }],
 ])
 

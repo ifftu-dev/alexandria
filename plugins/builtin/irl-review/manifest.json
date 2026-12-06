@@ -1,10 +1,10 @@
 {
   "id": "did:key:z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z#irl-review",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "api_version": "1",
   "host_min_version": "0.1.0",
   "name": "IRL Review",
-  "description": "Submit work in any format (image, audio, video, document) to an instructor for review. Receive a score, written feedback, and per-skill ratings back through the local instructor inbox.",
+  "description": "Inspect your evidence, save work offline for human review, and track each attempt and its receipts.",
   "author_did": "did:key:z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z",
   "kinds": ["interactive"],
   "scope": "course",

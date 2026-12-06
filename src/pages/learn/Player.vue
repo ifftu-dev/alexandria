@@ -662,28 +662,15 @@ function enrollFromPlayer() {
 async function markInProgress() {
   if (!enrollment.value || !activeElement.value) return
   const current = progress.value[activeElement.value]
-  if (current?.status === 'completed' || current?.status === 'in_progress') return
+  if (current?.status === 'completed' || current?.status === 'in_progress' || current?.status === 'submitted') return
   try {
     const req: UpdateProgressRequest = {
       element_id: activeElement.value,
       status: 'in_progress',
       score: current?.score ?? null,
     }
-    await invoke('update_progress', {
-      enrollmentId: enrollment.value.id,
-      req,
-    })
-    progress.value[activeElement.value] = {
-      ...current,
-      id: current?.id ?? '',
-      enrollment_id: enrollment.value.id,
-      element_id: activeElement.value,
-      status: 'in_progress',
-      score: current?.score ?? null,
-      time_spent: current?.time_spent ?? 0,
-      completed_at: current?.completed_at ?? null,
-      updated_at: new Date().toISOString(),
-    }
+    const stored = await invoke<ElementProgress>('update_progress', { enrollmentId: enrollment.value.id, req })
+    if (stored.enrollment_id === enrollment.value?.id) progress.value[stored.element_id] = stored
   } catch (e) {
     console.error('Failed to mark in progress:', e)
   }
@@ -823,7 +810,7 @@ async function onDownloadClick() {
  *  forward on completion is almost always wrong. The learner clicks Next
  *  themselves. Future: plugin manifest can opt back into auto-advance.
  *  Package elements never auto-advance either: the package has its own
- *  navigation, and its completion arrives through `onPackageProgress`. */
+ *  navigation, and its completion arrives through `onRecordedProgress`. */
 function shouldAutoAdvance(elementType: string | undefined): boolean {
   if (!elementType) return true
   const NO_AUTO_ADVANCE: ReadonlyArray<string> = ['plugin', 'package']
@@ -941,7 +928,7 @@ const coursePublisher = computed(() => {
 // A package element's progress comes from the host, which rolled up the
 // package's own report. Never auto-advances; completing the last element
 // finishes the course the same way any other element does.
-function onPackageProgress(next: ElementProgress) {
+function onRecordedProgress(next: ElementProgress) {
   if (!enrollment.value || next.enrollment_id !== enrollment.value.id) return
   const wasComplete = progress.value[next.element_id]?.status === 'completed'
   progress.value[next.element_id] = next
@@ -977,7 +964,7 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
     onComplete: () => { void markComplete() },
     onScoredComplete: (score: number) => { void markComplete(score) },
     onQuizComplete: (result: QuizResult) => { void markComplete(result.score) },
-    onPackageProgress,
+    onRecordedProgress,
     progress: progress.value[el.id] ?? null,
     publisher: coursePublisher.value,
     elementTypeLabel,
@@ -1413,6 +1400,9 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
                     </span>
                   </span>
                 </div>
+                <span v-else-if="elementStatus(currentElement.id) === 'submitted'" class="text-xs font-medium text-muted-foreground">
+                  {{ $t('learn.player.awaitingReview') }}
+                </span>
                 <div v-else-if="elementStatus(currentElement.id) === 'in_progress'" class="flex-shrink-0">
                   <span class="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-medium text-amber-700 dark:bg-amber-900/30 dark:text-amber-400">
                     {{ $t('learn.player.inProgress') }}

@@ -4479,3 +4479,34 @@ export interface CourseStaffHandoff {
 export type UnclaimedRouting =
   | { kind: 'course_owner'; owner_did: string }
   | { kind: 'staff_pool'; owner_did: string; active_staff_dids: string[] }
+
+export interface IrlEvidenceRevision {
+  number: number
+  submitted_at: string
+  late: boolean
+  receipt: 'saved_local' | 'transferring' | 'received_by_staff'
+  received_at: string | null
+  comment: string
+  skills: string[]
+  files: { name: string; mime: string; size: number }[]
+}
+
+export interface IrlAttempt {
+  id: string
+  number: number
+  enrollment_id: string
+  element_id: string
+  course_id: string
+  course_document_cid: string | null
+  course_document_version: number | null
+  course_version: number | null
+  activity_version: string
+  plugin_cid: string
+  plugin_version: string
+  config: IrlReviewConfig
+  started_at: string
+  submitted_at: string | null
+  review_state: 'claimed' | 'revision_requested' | 'recommended' | 'released' | null
+  replacement_requested_at: string | null
+  revisions: IrlEvidenceRevision[]
+}

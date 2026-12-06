@@ -26,6 +26,8 @@ pub enum EnrollmentError {
     NoVerifiedDocument,
     #[error("already enrolled in this course")]
     AlreadyEnrolled,
+    #[error("this upload records progress when evidence is saved or a grade is released")]
+    ReviewProgress,
     #[error("no such enrolment")]
     NotEnrolled,
     #[error("only a completed or left course can be restarted")]
@@ -295,6 +297,33 @@ pub fn update_progress(
     enrollment_id: String,
     req: UpdateProgressRequest,
 ) -> Result<ElementProgress, EnrollmentError> {
+    let reviewed: bool = db.conn().query_row(
+        "SELECT EXISTS(SELECT 1 FROM course_elements WHERE id=?1 AND plugin_id=?2)",
+        params![
+            req.element_id,
+            crate::domain::irl_review_config::IRL_REVIEW_PLUGIN_ID
+        ],
+        |row| row.get(0),
+    )?;
+    if reviewed {
+        if req.status != "in_progress" || req.score.is_some() {
+            return Err(EnrollmentError::ReviewProgress);
+        }
+        if let Some(existing) = progress(db, &enrollment_id)?
+            .into_iter()
+            .find(|p| p.element_id == req.element_id)
+        {
+            return Ok(existing);
+        }
+    }
+    persist_progress(db, enrollment_id, req)
+}
+
+pub(crate) fn persist_progress(
+    db: &crate::db::Database,
+    enrollment_id: String,
+    req: UpdateProgressRequest,
+) -> Result<ElementProgress, EnrollmentError> {
     let id = entity_id(&[&enrollment_id, &req.element_id]);
     let prior = db
         .conn()
@@ -313,8 +342,8 @@ pub fn update_progress(
     // Upsert: insert or update
     db.conn()
             .execute(
-                "INSERT INTO element_progress (id, enrollment_id, element_id, status, score, time_spent)
-                 VALUES (?1, ?2, ?3, ?4, ?5, COALESCE(?6, 0))
+                "INSERT INTO element_progress (id, enrollment_id, element_id, status, score, time_spent, completed_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, COALESCE(?6, 0), CASE WHEN ?4='completed' THEN datetime('now') END)
                  ON CONFLICT(enrollment_id, element_id) DO UPDATE SET
                     status = ?4,
                     score = COALESCE(?5, score),

@@ -1,10 +1,3 @@
-// IRL Review: the learner attaches files, lists the skills to rate and adds a
-// note; the host queues it to the instructor's inbox and reports the reply.
-//
-// `alex.submit()` carries `type: 'irl_review'` so the host routes it to the
-// review inbox. `alex.emitEvent('irl_refresh')` answers with the learner's
-// submissions and any replies.
-
 ;(function () {
   'use strict'
 
@@ -28,6 +21,13 @@
     txt: 'text/plain',
   }
   const STATUS = {
+    saved_local: 'Saved on this device',
+    transferring: 'Transferring to staff',
+    received_by_staff: 'Received by staff',
+    claimed: 'Claimed by reviewer',
+    revision_requested: 'Revision requested',
+    recommended: 'Result recommended',
+    released: 'Result released',
     pending: 'Waiting for review',
     reviewed: 'Reviewed',
     rejected: 'Sent back',
@@ -45,6 +45,15 @@
   let files = []
   let skills = []
   let sending = false
+  let durable = false
+  let published = {}
+  let history = []
+  let editing = null
+  let nextRevision = 1
+  let confirmedLate = false
+  let knownHistory = false
+  let refreshSequence = 0
+  let previewUrls = []
 
   const el = (id) => document.getElementById(id)
 
@@ -123,6 +132,8 @@
 
   /** Attach one file given its name, size and a way to read its bytes. */
   async function attach(name, size, type, read) {
+    if (durable && !editing) return
+    confirmedLate = false
     const mime = mimeOf(name, type)
     if (!allowed(name, mime))
       return say(name + ' is not a kind of file this lesson accepts.', 'bad')
@@ -170,9 +181,11 @@
     )
 
   function renderFiles() {
+    for (const url of previewUrls) URL.revokeObjectURL(url)
+    previewUrls = []
     el('files').replaceChildren(
       ...files.map((file, i) =>
-        fileRow(
+        h('li', null, h('ul', { class: 'files' }, fileRow(
           file,
           h(
             'button',
@@ -181,13 +194,14 @@
               class: 'btn icon',
               'aria-label': 'Remove ' + file.name,
               onclick() {
+                confirmedLate = false
                 files.splice(i, 1)
                 renderFiles()
               },
             },
             '×',
           ),
-        ),
+        )), preview(file)),
       ),
     )
     el('drop').firstElementChild.textContent = files.length
@@ -196,6 +210,24 @@
     el('send').disabled = sending || !files.length
     if (!files.length && !el('status').textContent)
       say('Add at least one file to send.')
+  }
+
+  function preview(file) {
+    let viewer
+    if (file.mime.startsWith('image/')) {
+      viewer = h('img', { class: 'preview', alt: file.name, src: 'data:' + file.mime + ';base64,' + file.data_b64 })
+    } else if (file.mime.startsWith('text/')) {
+      const prefix = Uint8Array.from(atob(file.data_b64.slice(0, 43692)), ch => ch.charCodeAt(0))
+      viewer = h('pre', { class: 'preview' }, new TextDecoder().decode(prefix.slice(0, 32768)))
+    } else if (/^(audio|video)\//.test(file.mime)) {
+      const content = Uint8Array.from(atob(file.data_b64), ch => ch.charCodeAt(0))
+      const url = URL.createObjectURL(new Blob([content], { type: file.mime }))
+      previewUrls.push(url)
+      viewer = h(file.mime.split('/')[0], { class: 'preview', controls: true, preload: 'metadata', src: url })
+    } else {
+      viewer = h('button', { type: 'button', class: 'btn sm', onclick: () => download(file) }, 'Save a copy to inspect')
+    }
+    return h('details', null, h('summary', null, 'Preview ' + file.name), viewer)
   }
 
   function download(file) {
@@ -296,26 +328,46 @@
   // ---------- sending ----------
   el('form').onsubmit = async (e) => {
     e.preventDefault()
-    if (sending || !files.length) return
+    if (sending || !files.length || (durable && !editing)) return
+    const lateReplacement = editing && nextRevision > 1 && Date.now() > Date.parse(editing.config.due_at)
+    if (lateReplacement && !confirmedLate) {
+      confirmedLate = true
+      say(editing.revisions[0].late
+        ? 'This replacement is late. Both revisions keep their submission times. Confirm to continue.'
+        : 'Your original remains on time. This replacement will be late. Confirm to continue.')
+      el('send').textContent = 'Confirm late replacement'
+      return
+    }
     sending = true
     el('send').disabled = true
-    say('Sending…')
+    say('Saving…')
     try {
-      await alex.submit(
+      const result = await alex.submit(
         { files, comment: el('comment').value.trim() },
-        { type: 'irl_review', skills },
+        { type: 'irl_review', skills, ...(durable ? {
+          attempt_id: editing.id, revision: nextRevision, confirm_late: confirmedLate,
+        } : {}) },
       )
       files = []
+      if (durable) {
+        editing = null
+        confirmedLate = false
+        knownHistory = false
+        setControls()
+      }
       el('comment').value = ''
       sending = false
       renderFiles()
-      say('Sent. The reply will appear under “What you have sent”.', 'good')
-      if (config.completion_rule !== 'released_passing') void alex.complete(1, null)
+      const receipt = result?.receipt === 'received_by_staff' ? 'Received by staff.'
+        : result?.receipt === 'transferring' ? 'Transferring to staff.'
+        : 'Saved on this device. Staff receipt is pending.'
+      say(result?.preview ? 'Preview saved.' : receipt, 'good')
+      if (!durable && !result?.preview && config.completion_rule !== 'released_passing') void alex.complete(1, null)
       await refresh()
     } catch (err) {
       sending = false
       renderFiles()
-      say('That did not send. ' + (err?.message || ''), 'bad')
+      say('Could not save. ' + (err?.message || String(err)), 'bad')
     }
   }
 
@@ -406,7 +458,7 @@
             ),
           ),
         ),
-      h(
+      !durable && h(
         'div',
         null,
         h(
@@ -422,14 +474,104 @@
     )
   }
 
+  function setControls() {
+    el('drop').disabled = durable && !editing
+    el('skill').disabled = durable && !editing
+    el('comment').disabled = durable && !editing
+    el('send').hidden = durable && !editing
+    el('start').hidden = !durable || !!editing || !knownHistory
+      || (published.max_attempts && history.length >= published.max_attempts)
+      || Date.now() > Date.parse(published.cutoff_at)
+    el('start').textContent = history.length ? 'Start another attempt' : 'Start attempt'
+    if (durable && !editing && !sending && !knownHistory) say('Loading attempts…')
+  }
+
+  function edit(attempt) {
+    editing = attempt
+    nextRevision = attempt.revisions.length + 1
+    confirmedLate = false
+    files = []
+    el('comment').value = ''
+    configure(attempt.config)
+    setControls()
+    el('send').textContent = nextRevision === 1 ? 'Save submission' : 'Save replacement'
+    say(nextRevision > 1 ? 'Choose the complete replacement. Earlier evidence stays in the history.' : 'Choose your evidence.')
+  }
+
+  el('start').onclick = async () => {
+    el('start').disabled = true
+    try {
+      edit(await alex.emitEvent('irl_start', { number: history.length + 1 }))
+      await refresh()
+    } catch (err) {
+      say(String(err?.message || err), 'bad')
+    } finally {
+      el('start').disabled = false
+    }
+  }
+
+  function attemptCard(attempt) {
+    const revisions = attempt.revisions
+    const latest = revisions[revisions.length - 1]
+    const locked = !!attempt.review_state || Date.now() > Date.parse(attempt.config.cutoff_at)
+    const action = locked ? 'Request replacement' : 'Replace evidence'
+    return h('article', { class: 'card' },
+      h('h3', null, 'Attempt ' + attempt.number),
+      h('b', { class: 'badge' }, STATUS[attempt.review_state || latest?.receipt] || 'Started'),
+      h('p', null, attempt.config.prompt),
+      h('details', null, h('summary', null, 'Terms at start'),
+        h('p', null, attempt.config.accept + ' · ' + attempt.config.max_files + ' files · ' +
+          bytes(attempt.config.max_file_bytes) + ' each'),
+        h('p', null, gradingTerms(attempt.config)), rubricCriteria(attempt.config)),
+      latest && !attempt.review_state && attempt.config.completion_rule === 'released_passing' &&
+        h('p', null, 'Submitted · awaiting review'),
+      revisions.map(rev => h('section', null,
+        h('b', null, 'Evidence revision ' + rev.number),
+        h('p', null, STATUS[rev.receipt], ' · Submitted ', new Date(rev.submitted_at).toLocaleString(),
+          attempt.config.due_at && (rev.late ? ' · Late' : ' · On time')),
+        rev.received_at && h('p', null, 'Staff received ', new Date(rev.received_at).toLocaleString()),
+        rev.comment && h('p', null, rev.comment),
+        rev.files.map((file, position) => h('button', { type: 'button', class: 'btn sm', onclick: async () => {
+          try {
+            const data_b64 = await alex.emitEvent('irl_read_attachment', { attempt_id: attempt.id, revision: rev.number, position })
+            download({ ...file, data_b64 })
+          } catch (err) { say(String(err?.message || err), 'bad') }
+        } }, file.name + ' · ' + bytes(file.size)))
+      )),
+      attempt.replacement_requested_at && h('p', null, 'Replacement request saved on this device'),
+      latest && !(locked && attempt.replacement_requested_at) && h('button', {
+        type: 'button', class: 'btn sm', onclick: async () => {
+          if (!locked) {
+            edit(attempt)
+            return
+          }
+          try {
+            await alex.emitEvent('irl_request_replacement', { attempt_id: attempt.id })
+            await refresh()
+          } catch (err) { say(String(err?.message || err), 'bad') }
+        },
+      }, action),
+    )
+  }
+
   let lastRefresh = 0
   async function refresh(announce) {
     lastRefresh = Date.now()
     try {
-      const rows = (await alex.emitEvent('irl_refresh', {}))?.submissions ?? []
+      const sequence = ++refreshSequence
+      const response = await alex.emitEvent('irl_refresh', {})
+      if (sequence !== refreshSequence) return
+      const rows = response?.submissions ?? []
+      history = response?.attempts ?? []
+      knownHistory = true
+      const draft = history.find(a => !a.submitted_at)
+      if (durable && !editing && draft) edit(draft)
+      if (durable && !editing) configure(published)
+      setControls()
+      const cards = [...history.map(attemptCard), ...rows.map(card)]
       el('list').replaceChildren(
-        ...(rows.length
-          ? rows.map(card)
+        ...(cards.length
+          ? cards
           : [
               h(
                 'p',
@@ -444,7 +586,7 @@
         setTimeout(() => (el('refresh').textContent = 'Check for replies'), 2000)
       }
     } catch {
-      if (announce) say('Your submissions could not be loaded.', 'bad')
+      if (durable || announce) say('Your submissions could not be loaded. Check for replies to retry.', 'bad')
     }
   }
   el('refresh').onclick = () => refresh(true)
@@ -466,35 +608,53 @@
     renderFiles()
   }
 
-  alex.onHost((message) => {
-    if (message.type !== 'init') return
-    const content = message.payload?.content || {}
+  function rubricCriteria(content) {
+    const rubric = Array.isArray(content.rubric) ? content.rubric : []
+    return rubric.map(criterion =>
+      h('div', { class: 'card' }, h('b', null, criterion.title),
+        h('span', { class: 'dim small' }, ' · weight ' + criterion.weight),
+        h('p', null, criterion.description),
+        h('ul', null, criterion.levels.map(level => h('li', null,
+          level.label + ' (' + percent(level.score) + ')', level.description && ' — ' + level.description)))))
+  }
+
+  function gradingTerms(content) {
+    const onRelease = content.completion_rule === 'released_passing'
+    return [
+      onRelease ? 'Complete on a released grade of ' + percent(content.pass_score ?? 0.6) + ' or higher' : 'Complete on submission',
+      content.due_at && 'Due ' + content.due_at,
+      content.cutoff_at && 'Cut-off ' + content.cutoff_at,
+      content.max_attempts && content.max_attempts + (content.max_attempts === 1 ? ' attempt' : ' attempts'),
+    ].filter(Boolean).join(' · ')
+  }
+
+  function configure(content) {
+    config.default_skills = []
+    config.prompt = ''
+    config.accept = '*/*'
+    config.max_file_bytes = 20 * 1024 * 1024
     if (Array.isArray(content.default_skills))
       config.default_skills = content.default_skills.map(String)
     if (typeof content.prompt === 'string') config.prompt = content.prompt
     if (typeof content.accept === 'string') config.accept = content.accept
     if (typeof content.max_file_bytes === 'number')
       config.max_file_bytes = content.max_file_bytes
-    config.max_files = content.max_files || null
+    config.max_files = content.max_files || (durable ? 5 : null)
     config.completion_rule = content.completion_rule
-    const rubric = Array.isArray(content.rubric) ? content.rubric : []
-    el('rubric').hidden = !rubric.length
-    el('rubric').replaceChildren(h('h2', null, 'Review criteria'), ...rubric.map(criterion =>
-      h('div', { class: 'card' }, h('b', null, criterion.title),
-        h('span', { class: 'dim small' }, ' · weight ' + criterion.weight),
-        h('p', null, criterion.description),
-        h('ul', null, criterion.levels.map(level => h('li', null,
-          level.label + ' (' + percent(level.score) + ')', level.description && ' — ' + level.description))))))
-    const terms = [
-      content.completion_rule === 'released_passing' && 'Complete on a released grade of ' + percent(content.pass_score) + ' or higher',
-      content.completion_rule === 'submission' && 'Complete on submission',
-      content.due_at && 'Due ' + content.due_at,
-      content.cutoff_at && 'Cut-off ' + content.cutoff_at,
-      content.max_attempts && content.max_attempts + (content.max_attempts === 1 ? ' attempt' : ' attempts'),
-    ].filter(Boolean)
-    el('terms').textContent = terms.join(' · ')
-    el('terms').hidden = !terms.length
+    const criteria = rubricCriteria(content)
+    el('rubric').hidden = !criteria.length
+    el('rubric').replaceChildren(h('h2', null, 'Review criteria'), ...criteria)
+    el('terms').textContent = gradingTerms(content)
+    el('terms').hidden = !el('terms').textContent
     apply()
+  }
+
+  alex.onHost((message) => {
+    if (message.type !== 'init') return
+    durable = message.payload?.durable_review === true
+    published = message.payload?.content || {}
+    configure(published)
+    setControls()
     void refresh()
   })
 

@@ -43,3 +43,5 @@ pub mod grade_contract;
 // also work everywhere.
 #[cfg(grader)]
 pub mod wasm_runtime;
+
+pub mod irl_attempts;

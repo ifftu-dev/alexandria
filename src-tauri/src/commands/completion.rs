@@ -227,28 +227,46 @@ fn assemble_from_template(
     // Template = assessed elements in chapter→element position order.
     let mut stmt = conn
         .prepare(
-            "SELECT ce.id, ce.element_type FROM course_elements ce \
+            "SELECT ce.id, ce.element_type, ce.plugin_id FROM course_elements ce \
              JOIN course_chapters cc ON cc.id = ce.chapter_id \
              WHERE cc.course_id = ?1 \
              ORDER BY cc.position ASC, ce.position ASC",
         )
         .map_err(|e| e.to_string())?;
-    let elements: Vec<(String, String)> = stmt
+    let elements: Vec<(String, String, Option<String>)> = stmt
         .query_map(rusqlite::params![course_id], |r| {
-            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, Option<String>>(2)?,
+            ))
         })
         .map_err(|e| e.to_string())?
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| e.to_string())?
         .into_iter()
-        .filter(|(_, element_type)| ASSESSED_ELEMENT_TYPES.contains(&element_type.as_str()))
+        .filter(|(_, kind, plugin)| {
+            ASSESSED_ELEMENT_TYPES.contains(&kind.as_str())
+                || (kind == "plugin"
+                    && plugin.as_deref()
+                        == Some(crate::domain::irl_review_config::IRL_REVIEW_PLUGIN_ID))
+        })
         .collect();
 
     let required_count = elements.len();
     let mut inputs = Vec::new();
     let mut missing = Vec::new();
 
-    for (element_id, element_type) in elements {
+    for (element_id, element_type, _) in elements {
+        // A human-reviewed upload gates course progress. Its receipt is never
+        // a graded submission or a signed input to a credential witness.
+        if element_type == "plugin" {
+            if !element_progress_completed(conn, &enrollment_id, &element_id) {
+                missing.push(element_id);
+            }
+            continue;
+        }
+
         // Best passing submission for this element on this enrollment.
         let row: Option<(String, String, String, f64)> = conn
             .query_row(
@@ -322,7 +340,7 @@ pub async fn get_course_completion_status(
                 let (inputs, missing, required_count) =
                     assemble_from_template(db.conn(), &course_id)?;
                 let ready = required_count > 0 && missing.is_empty();
-                let preview = if ready {
+                let preview = if ready && !inputs.is_empty() {
                     Some(compute_preview(&inputs)?)
                 } else {
                     None
@@ -358,7 +376,7 @@ fn build_unmet_elements(
 
     missing
         .iter()
-        .map(|id| {
+        .filter_map(|id| {
             let (title, element_type) = conn
                 .query_row(
                     "SELECT title, element_type FROM course_elements WHERE id = ?1",
@@ -366,6 +384,9 @@ fn build_unmet_elements(
                     |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
                 )
                 .unwrap_or_else(|_| (id.clone(), "assessment".to_string()));
+            if element_type == "plugin" {
+                return None;
+            }
             let best_score: Option<f64> = enrollment_id.as_ref().and_then(|eid| {
                 conn.query_row(
                     "SELECT MAX(score) FROM element_submissions \
@@ -376,13 +397,13 @@ fn build_unmet_elements(
                 .ok()
                 .flatten()
             });
-            UnmetElement {
+            Some(UnmetElement {
                 element_id: id.clone(),
                 title,
                 element_type,
                 best_score,
                 required_score: COMPLETION_PASS_SCORE,
-            }
+            })
         })
         .collect()
 }
@@ -432,16 +453,15 @@ enum ClaimBasis {
 /// untrusted script, so it neither counts toward a content-only completion
 /// nor makes a course claimable (ADR 0003).
 fn claim_basis(conn: &Connection, course_id: &str) -> Result<ClaimBasis, String> {
-    let (inputs, missing, required_count) = assemble_from_template(conn, course_id)?;
-    if required_count > 0 {
-        return if missing.is_empty() {
-            Ok(ClaimBasis::Graded(inputs))
-        } else {
-            Err(format!(
-                "course not complete: {} element(s) lack a passing submission",
-                missing.len()
-            ))
-        };
+    let (inputs, missing, _) = assemble_from_template(conn, course_id)?;
+    if !missing.is_empty() {
+        return Err(format!(
+            "course not complete: {} required element(s) outstanding",
+            missing.len()
+        ));
+    }
+    if !inputs.is_empty() {
+        return Ok(ClaimBasis::Graded(inputs));
     }
     let (package_elements, other_elements): (i64, i64) = conn
         .query_row(
@@ -1433,6 +1453,32 @@ mod tests {
             },
         )
         .unwrap();
+    }
+
+    #[test]
+    fn pending_human_review_blocks_a_mixed_course_claim_without_creating_a_grade() {
+        let db = migrated();
+        seed_course(&db, &[("el_quiz", "quiz"), ("upload", "plugin")]);
+        db.conn()
+            .execute(
+                "UPDATE course_elements SET plugin_id=?1 WHERE id='upload'",
+                [crate::domain::irl_review_config::IRL_REVIEW_PLUGIN_ID],
+            )
+            .unwrap();
+        add_submission(&db, "el_quiz", 0.9);
+        assert!(claim_basis(db.conn(), "c1").is_err());
+        db.conn()
+            .execute(
+                "INSERT INTO element_progress(id,enrollment_id,element_id,status)
+            VALUES ('saved','enr1','upload','completed')",
+                [],
+            )
+            .unwrap();
+        let ClaimBasis::Graded(inputs) = claim_basis(db.conn(), "c1").unwrap() else {
+            panic!("missing quiz grade")
+        };
+        assert_eq!(inputs.len(), 1);
+        assert_eq!(inputs[0].element_id, "el_quiz");
     }
 
     #[test]

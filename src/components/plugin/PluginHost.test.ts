@@ -388,6 +388,8 @@ it('resolves a published IRL Review configuration by its signed reference', asyn
       return { ...manifest, name: 'IRL Review', authoring: false, kinds: ['interactive'], grader: null }
     }
     if (command === 'plugin_list_permissions') return []
+    if (command === 'irl_attempt_history') return []
+    if (command === 'irl_enrolled_config_cid') return configHash
     if (command === 'content_resolve_text') return args?.identifier === configHash ? JSON.stringify(irlConfig) : null
     return null
   })
@@ -442,5 +444,37 @@ it('in preview mode intercepts IRL Review submissions in-memory with zero produc
   expect(commands).not.toContain('plugin_load_element_state')
   expect(commands).not.toContain('plugin_save_element_state')
   expect(announced).not.toHaveBeenCalled()
+  wrapper.unmount()
+})
+
+it('opens and saves an enrolled upload with the frozen attempt id and applies only host-recorded progress', async () => {
+  const attempt = { id: 'offline-1', revisions: [] }
+  const progress = { element_id: element.id, enrollment_id: 'enr-1', status: 'submitted', score: null }
+  invoke.mockImplementation(async command => {
+    if (command === 'plugin_resolve') return resolved
+    if (command === 'plugin_get_manifest') return { ...manifest, kinds: ['interactive'], grader: null }
+    if (command === 'plugin_list_permissions') return []
+    if (command === 'irl_attempt_history') return []
+    if (command === 'irl_start_attempt') return attempt
+    if (command === 'irl_save_evidence') return { attempt, progress }
+    return null
+  })
+  const wrapper = mount(PluginHost, {
+    props: { element: { ...element, plugin_id: IRL_REVIEW_PLUGIN_ID }, enrollmentId: 'enr-1' },
+    global: { mocks: { $t: (key: string) => key } },
+  })
+  await flushPromises()
+  const frame = wrapper.getComponent(PluginIframe)
+  frame.vm.$emit('emit-event', 1, 'irl_start', { number: 1 })
+  await flushPromises()
+  frame.vm.$emit('submit', 2, { files: [], comment: 'Draft' }, { type: 'irl_review', attempt_id: attempt.id, revision: 1 })
+  await flushPromises()
+  expect(invoke).toHaveBeenCalledWith('irl_save_evidence', {
+    attemptId: attempt.id, revision: 1, confirmLate: false, evidence: { files: [], comment: 'Draft', skills: [] },
+  })
+  expect(wrapper.emitted('progress')).toEqual([[progress]])
+  frame.vm.$emit('complete', 1, 1)
+  expect(wrapper.emitted('scored-complete')).toBeUndefined()
+  expect(wrapper.emitted('complete')).toBeUndefined()
   wrapper.unmount()
 })

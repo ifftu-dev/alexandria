@@ -48,6 +48,8 @@ import { AppSpinner, AppAlert, AppButton } from '@/components/ui'
 import type { SpeechCheckResult } from '@/types'
 import type {
   Element,
+  ElementProgress,
+  IrlAttempt,
   InstalledPlugin,
   IrlSubmission,
   PluginManifest,
@@ -88,6 +90,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'complete'): void
+  (e: 'progress', progress: ElementProgress): void
   (e: 'scored-complete', score: number): void
   (e: 'submission', submission: unknown): void
   (e: 'preview-submit', submission: unknown): void
@@ -176,6 +179,24 @@ const minVersion = computed(() => props.element.plugin_min_version ?? '')
 /** The installed version that plays the lesson (`plugin_resolve`): its
  *  manifest, settings and files. Grants and saved state follow `pluginId`. */
 const pluginCid = ref('')
+
+const durableReview = computed(() => pluginId.value === IRL_REVIEW_PLUGIN_ID &&
+  !props.hosted && !props.preview && (props.mode ?? 'learn') === 'learn')
+const attemptIds = new Set<string>()
+
+async function loadAttemptHistory() {
+  if (!props.enrollmentId) return []
+  const attempts = await invoke<IrlAttempt[]>('irl_attempt_history', {
+    enrollmentId: props.enrollmentId, elementId: props.element.id,
+  })
+  for (const attempt of attempts) attemptIds.add(attempt.id)
+  return attempts
+}
+
+function activityAttemptId(id: unknown): string {
+  if (typeof id !== 'string' || !attemptIds.has(id)) throw new Error('Refresh the attempt history first')
+  return id
+}
 
 /** Parsed `content_inline` JSON passed to the iframe in `init`. Plugins
  *  see this as `msg.payload.content` and use it to configure their UI
@@ -355,14 +376,32 @@ async function load() {
       return
     }
     let configHash: string | null | undefined
-    if (m.authoring && !props.element.content_inline) {
-      configHash = props.element.content_cid
-    } else if (pluginId.value === IRL_REVIEW_PLUGIN_ID && !props.preview && !props.hosted && props.mode !== 'review') {
-      configHash = props.element.plugin_config_cid
-    }
-    if (configHash) {
-      if (!/^[0-9a-f]{64}$/.test(configHash)) throw new Error('Invalid lesson content hash')
-      publishedConfig.value = await invoke<string>('content_resolve_text', { identifier: configHash, maxBytes: 2_000_000 })
+    if (durableReview.value && props.enrollmentId) {
+      const attempts = await loadAttemptHistory()
+      const latest = attempts[0]
+      if (latest && (!latest.submitted_at || latest.config.max_attempts === latest.number)) {
+        publishedConfig.value = JSON.stringify(latest.config)
+      } else {
+        try {
+          configHash = await invoke<string | null>('irl_enrolled_config_cid', {
+            enrollmentId: props.enrollmentId, elementId: props.element.id,
+          })
+          if (configHash) {
+            if (!/^[0-9a-f]{64}$/.test(configHash)) throw new Error('Invalid enrolled configuration hash')
+            publishedConfig.value = await invoke<string>('content_resolve_text', { identifier: configHash, maxBytes: 2_000_000 })
+          }
+        } catch (error) {
+          if (!latest) throw error
+          publishedConfig.value = JSON.stringify(latest.config)
+        }
+      }
+    } else {
+      if (m.authoring && !props.element.content_inline) configHash = props.element.content_cid
+      else if (durableReview.value) configHash = props.element.plugin_config_cid
+      if (configHash) {
+        if (!/^[0-9a-f]{64}$/.test(configHash)) throw new Error('Invalid lesson content hash')
+        publishedConfig.value = await invoke<string>('content_resolve_text', { identifier: configHash, maxBytes: 2_000_000 })
+      }
     }
     manifest.value = m
     permissions.value = perms
@@ -590,6 +629,30 @@ async function onEmitEvent(requestId: number, type: string, payload: unknown) {
     return
   }
   // Special-cased events the plugin awaits a real response from.
+  if (durableReview.value && ['irl_start', 'irl_request_replacement', 'irl_read_attachment'].includes(type)) {
+    try {
+      if (!props.enrollmentId) throw new Error('Enroll in this course to start an attempt')
+      const data = (payload ?? {}) as Record<string, unknown>
+      let result: unknown
+      if (type === 'irl_start') {
+        const attempt = await invoke<IrlAttempt>('irl_start_attempt', {
+          enrollmentId: props.enrollmentId, elementId: props.element.id, number: data.number,
+          publishedConfig: publishedConfig.value, pluginCid: pluginCid.value,
+        })
+        attemptIds.add(attempt.id)
+        result = attempt
+      } else {
+        const attemptId = activityAttemptId(data.attempt_id)
+        result = type === 'irl_request_replacement'
+          ? await invoke<IrlAttempt>('irl_request_replacement', { attemptId })
+          : await invoke<string>('irl_read_attachment', { attemptId, revision: data.revision, position: data.position })
+      }
+      iframeRef.value?.resolveEvent(requestId, result)
+    } catch (e) {
+      iframeRef.value?.resolveEvent(requestId, null, String(e))
+    }
+    return
+  }
   if (type === 'irl_refresh') {
     if (props.preview) {
       iframeRef.value?.resolveEvent(requestId, { submissions: [] })
@@ -599,7 +662,14 @@ async function onEmitEvent(requestId: number, type: string, payload: unknown) {
       const submissions = await invoke<IrlSubmission[]>('irl_list_my_submissions', {
         pluginId: pluginId.value,
       })
-      iframeRef.value?.resolveEvent(requestId, { submissions })
+      if (durableReview.value) {
+        const attempts = await loadAttemptHistory()
+        iframeRef.value?.resolveEvent(requestId, {
+          attempts, submissions: submissions.filter(row => row.element_id === props.element.id && row.enrollment_id === props.enrollmentId),
+        })
+      } else {
+        iframeRef.value?.resolveEvent(requestId, { submissions })
+      }
     } catch (e) {
       iframeRef.value?.resolveEvent(requestId, null, String(e))
     }
@@ -694,6 +764,23 @@ async function onSubmit(requestId: number, submission: unknown, metadata: unknow
       })
       iframeRef.value?.resolveSubmit(requestId, { reviewed: true })
       emit('complete')
+    } catch (e) {
+      iframeRef.value?.resolveSubmit(requestId, null, String(e))
+    }
+    return
+  }
+
+  if (durableReview.value) {
+    try {
+      const attemptId = activityAttemptId(meta?.attempt_id)
+      const payload = (submission ?? {}) as Record<string, unknown>
+      const result = await invoke<{ attempt: IrlAttempt; progress: ElementProgress }>('irl_save_evidence', {
+        attemptId, revision: meta?.revision, confirmLate: meta?.confirm_late === true,
+        evidence: { files: payload.files, comment: payload.comment ?? '', skills: meta?.skills ?? [] },
+      })
+      emit('progress', result.progress)
+      const receipt = result.attempt.revisions.find(r => r.number === meta?.revision)?.receipt
+      iframeRef.value?.resolveSubmit(requestId, { submission_id: attemptId, receipt, attempt: result.attempt })
     } catch (e) {
       iframeRef.value?.resolveSubmit(requestId, null, String(e))
     }
@@ -797,7 +884,7 @@ function blake3HexHint(): string {
 }
 
 function onComplete(progress: number, advisoryScore: number | null) {
-  if (!props.preview && progress >= 1) {
+  if (!durableReview.value && !props.preview && progress >= 1) {
     if (advisoryScore !== null) {
       emit('scored-complete', advisoryScore)
     } else {
@@ -895,6 +982,7 @@ function onIframeError(msg: string) {
           :granted-capabilities="grantedCapabilities"
           :content="elementContent"
           :state="elementState"
+          :durable-review="durableReview"
           :settings="pluginSettings"
           :mode="props.mode ?? 'learn'"
           :element-id="props.element.id"

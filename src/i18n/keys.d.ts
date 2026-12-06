@@ -2368,6 +2368,7 @@ export type MessageKey =
   | 'learn.packageFile.open'
   | 'learn.packageFile.opening'
   | 'learn.player.assessmentsPassed'
+  | 'learn.player.awaitingReview'
   | 'learn.player.backToCourse'
   | 'learn.player.browseCourses'
   | 'learn.player.cameraConnecting'

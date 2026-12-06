@@ -21,6 +21,7 @@ use crate::domain::plugin::{
 };
 use crate::plugins::files::{self, DeviceStore};
 use crate::plugins::identity::PluginRef;
+use crate::plugins::irl_attempts::{self, Attempt, Evidence, SaveResult};
 use crate::plugins::lifecycle;
 use crate::plugins::settings as plugin_settings;
 #[cfg(grader)]
@@ -1839,6 +1840,162 @@ fn check_rate_limit(state: &State<'_, AppState>, command: &str) -> Result<(), St
 }
 
 // ---- IRL Review inbox -----------------------------------------------------
+
+async fn enrolled_activity(
+    state: &State<'_, AppState>,
+    enrollment: &str,
+    element: &str,
+) -> Result<irl_attempts::Activity, String> {
+    let enrollment_id = enrollment.to_string();
+    let element_id = element.to_string();
+    let mut activity = plugin_db(
+        state,
+        DatabaseWorkload::Learner,
+        "irl.activity",
+        move |db| {
+            irl_attempts::activity(db, &enrollment_id, &element_id).map_err(|e| e.to_string())
+        },
+    )
+    .await?;
+    if let Some(cid) = &activity.release {
+        let document =
+            crate::content_store::course::resolve_course_document(&state.content_node, cid)
+                .await
+                .map_err(|e| e.to_string())?;
+        activity
+            .bind_document(&document, element)
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(activity)
+}
+
+#[tauri::command]
+pub async fn irl_enrolled_config_cid(
+    state: State<'_, AppState>,
+    enrollment_id: String,
+    element_id: String,
+) -> Result<Option<String>, String> {
+    Ok(enrolled_activity(&state, &enrollment_id, &element_id)
+        .await?
+        .config_cid)
+}
+
+#[tauri::command]
+pub async fn irl_start_attempt(
+    state: State<'_, AppState>,
+    enrollment_id: String,
+    element_id: String,
+    number: u32,
+    published_config: Option<String>,
+    plugin_cid: String,
+) -> Result<Attempt, String> {
+    let activity = enrolled_activity(&state, &enrollment_id, &element_id).await?;
+    plugin_db(&state, DatabaseWorkload::Learner, "irl.start", move |db| {
+        irl_attempts::start(
+            db,
+            &profile_did(db)?,
+            &enrollment_id,
+            &element_id,
+            number,
+            &activity,
+            published_config.as_deref(),
+            &plugin_cid,
+            chrono::Utc::now(),
+        )
+        .map_err(|e| e.to_string())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn irl_attempt_history(
+    state: State<'_, AppState>,
+    enrollment_id: String,
+    element_id: String,
+) -> Result<Vec<Attempt>, String> {
+    plugin_db(
+        &state,
+        DatabaseWorkload::Learner,
+        "irl.history",
+        move |db| {
+            irl_attempts::history(db, &profile_did(db)?, &enrollment_id, &element_id)
+                .map_err(|e| e.to_string())
+        },
+    )
+    .await
+}
+
+#[tauri::command]
+pub async fn irl_save_evidence(
+    state: State<'_, AppState>,
+    attempt_id: String,
+    revision: u32,
+    evidence: Evidence,
+    confirm_late: bool,
+) -> Result<SaveResult, String> {
+    plugin_db(&state, DatabaseWorkload::Learner, "irl.save", move |db| {
+        irl_attempts::save(
+            db,
+            &profile_did(db)?,
+            &attempt_id,
+            revision,
+            &evidence,
+            confirm_late,
+            chrono::Utc::now(),
+        )
+        .map_err(|e| e.to_string())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn irl_request_replacement(
+    state: State<'_, AppState>,
+    attempt_id: String,
+) -> Result<Attempt, String> {
+    plugin_db(
+        &state,
+        DatabaseWorkload::Learner,
+        "irl.request-replacement",
+        move |db| {
+            irl_attempts::request_replacement(
+                db,
+                &profile_did(db)?,
+                &attempt_id,
+                chrono::Utc::now(),
+            )
+            .map_err(|e| e.to_string())
+        },
+    )
+    .await
+}
+
+#[tauri::command]
+pub async fn irl_read_attachment(
+    state: State<'_, AppState>,
+    attempt_id: String,
+    revision: u32,
+    position: u32,
+) -> Result<String, String> {
+    use base64::Engine;
+    plugin_db(
+        &state,
+        DatabaseWorkload::Learner,
+        "irl.attachment",
+        move |db| {
+            irl_attempts::attachment(
+                db.conn(),
+                &profile_did(db)?,
+                &attempt_id,
+                revision,
+                position,
+            )
+            .map(|bytes| base64::engine::general_purpose::STANDARD.encode(bytes))
+            .map_err(|e| e.to_string())
+        },
+    )
+    .await
+}
 
 /// Submit a learner's work to the IRL Review local instructor inbox.
 /// `submission_json` is the opaque plugin-defined payload (files +

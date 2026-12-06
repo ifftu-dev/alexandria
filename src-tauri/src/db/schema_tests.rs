@@ -297,8 +297,8 @@ fn the_schema_object_counts_are_pinned() {
         .into_iter()
         .filter(|t| t != "_migrations" && t != "_schema_identity")
         .count();
-    assert_eq!(tables, 175, "table count changed");
-    assert_eq!(names(db.conn(), "index").len(), 143, "index count changed");
+    assert_eq!(tables, 178, "table count changed");
+    assert_eq!(names(db.conn(), "index").len(), 144, "index count changed");
     assert_eq!(
         names(db.conn(), "trigger").len(),
         26,
@@ -793,7 +793,8 @@ fn provisional_notifications_upgrade_preserves_data_and_backfills_call_kinds() {
             (64, "ranked_keyword_search".into()),
             (65, "meaning_search_vectors".into()),
             (66, "course_staff_lists".into()),
-            (67, "irl_preview_receipts".into())
+            (67, "irl_preview_receipts".into()),
+            (68, "irl_attempts".into())
         ]
     );
     let applied_at: String = db

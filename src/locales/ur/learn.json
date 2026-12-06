@@ -33,6 +33,7 @@
     "probePreparing": "ضمنی سوالات تیار ہو رہے ہیں…"
   },
   "player": {
+    "awaitingReview": "جمع ہو گیا · جائزے کا انتظار ہے",
     "courseFallback": "کورس",
     "cameraUnavailable": "کیمرہ دستیاب نہیں",
     "noFileAttached": "ابھی اس کے ساتھ کوئی فائل منسلک نہیں۔",
