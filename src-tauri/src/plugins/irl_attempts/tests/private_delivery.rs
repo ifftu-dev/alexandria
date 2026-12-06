@@ -1143,3 +1143,42 @@ fn replacement_losing_to_claim_returns_a_repeatable_reopen_response() {
     delivery::replacement(&staff, &owner, &learner, "course", &attempt.id, at).unwrap();
     delivery::replacement(&staff, &owner, &learner, "course", &attempt.id, at).unwrap();
 }
+
+#[tokio::test]
+async fn queued_work_requests_swarm_discovery_without_connected_peers() {
+    use crate::p2p::{inbound::InboundDatabase, network::SwarmCommand, review_delivery::Client};
+    use tokio::sync::mpsc;
+
+    let key = SigningKey::from_bytes(&[34; 32]);
+    let local = derive_did_key(&key).0;
+    let db = profile(&SigningKey::from_bytes(&[35; 32]), true, TERMS);
+    db.conn()
+        .execute(
+            "INSERT OR REPLACE INTO app_settings(key,value) VALUES('identity.local_did',?1)",
+            [&local],
+        )
+        .unwrap();
+    let at = clock("2026-12-01T16:00:00Z");
+    let attempt = start(&db, &local, "en", "activity", 1, Some(TERMS), "bundle", at).unwrap();
+    save(&db, &local, &attempt.id, 1, &upload("YQ=="), false, at).unwrap();
+    let db = InboundDatabase::detached(Arc::new(Mutex::new(Some(db))))
+        .await
+        .unwrap();
+    let (tx, mut commands) = mpsc::channel(8);
+    let (events, _rx) = mpsc::channel(8);
+    let worker =
+        tokio::spawn(Client::new(tx, libp2p::PeerId::random(), Arc::new(key), db, events).drive());
+    let discovery = tokio::time::timeout(Duration::from_secs(5), async {
+        while let Some(command) = commands.recv().await {
+            match command {
+                SwarmCommand::Peers { reply } => reply.send(vec![]).await.unwrap(),
+                SwarmCommand::DiscoverPeers { .. } => return true,
+                _ => (),
+            }
+        }
+        false
+    })
+    .await;
+    worker.abort();
+    assert_eq!(discovery.ok(), Some(true));
+}
