@@ -93,7 +93,8 @@ def migrations():
         name = json.loads(encoded_name)
         local = re.search(rf'const {re.escape(source)}: &str = r#"(.*?)"#;', text, re.S)
         if source.startswith('"'):
-            sql = json.loads(source)
+            # Rust string literals allow literal newlines as well as escaped quotes.
+            sql = json.loads(source, strict=False)
         elif source.startswith("include_str!"):
             path = json.loads(re.search(quoted, source).group())
             sql = (SCHEMA.parent / path).read_text()
