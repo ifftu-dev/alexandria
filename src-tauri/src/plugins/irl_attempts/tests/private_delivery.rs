@@ -1068,6 +1068,36 @@ fn replacement_losing_to_claim_returns_a_repeatable_reopen_response() {
     save(&local, &learner, &attempt.id, 2, &upload("Yg=="), false, at).unwrap();
     let replacement = job(2);
     offer(&replacement).unwrap();
+
+    // A claim after the final chunk must keep the winning replacement and its receipt.
+    let other_inbox = profile(&key, false, TERMS);
+    for job in [&original, &replacement] {
+        let manifest = delivery::Manifest::from_job(&local, &learner, job).unwrap();
+        delivery::offer(&other_inbox, &owner, &learner, &manifest).unwrap();
+        let bytes = delivery::outgoing_chunk(&local, &learner, job, 0, 0).unwrap();
+        assert!(matches!(
+            delivery::chunk(&other_inbox, &owner, &learner, bytes).unwrap(),
+            delivery::Transfer::Received { .. }
+        ));
+    }
+    review::act(
+        &other_inbox,
+        &owner,
+        "course",
+        &attempt.id,
+        review::StaffAction::Claim,
+    )
+    .unwrap();
+    let replay = delivery::outgoing_chunk(&local, &learner, &replacement, 0, 0).unwrap();
+    assert!(matches!(
+        delivery::chunk(&other_inbox, &owner, &learner, replay).unwrap(),
+        delivery::Transfer::Received { .. }
+    ));
+    assert_eq!(
+        review::read_attachment(&other_inbox, &owner, "course", &attempt.id, 2, 0).unwrap(),
+        b"b"
+    );
+
     review::act(
         &staff,
         &owner,
