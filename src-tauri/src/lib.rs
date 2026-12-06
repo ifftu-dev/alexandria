@@ -11,6 +11,7 @@ pub mod cloud;
 pub mod commands;
 pub mod content_store;
 pub mod course_notes;
+pub mod course_staff;
 pub mod credentials;
 pub mod crypto;
 pub mod db;
@@ -1945,6 +1946,12 @@ pub fn run() {
             commands::instructor::instructor_overview,
             commands::instructor::instructor_course_learners,
             commands::instructor::instructor_inbox,
+            // Course-scoped staff grants and permissions
+            commands::course_staff::course_staff_get_list,
+            commands::course_staff::course_staff_set_member,
+            commands::course_staff::course_staff_remove_member,
+            commands::course_staff::course_staff_my_capabilities,
+            commands::course_staff::course_staff_list_my_courses,
             // Course publishing (iroh)
             commands::courses::publish_course,
             commands::courses::prepare_local_course,

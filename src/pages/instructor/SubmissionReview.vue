@@ -89,7 +89,7 @@ const prettyPayload = computed(() => {
 
 onMounted(async () => {
   try {
-    submission.value = await invoke<IrlSubmission | null>('irl_get_submission', { submissionId })
+    submission.value = await invoke<IrlSubmission | null>('irl_get_submission', { submissionId, claimIfUnassigned: true })
     for (const s of declaredSkills.value) skillRatings.value[s] = 0.8
     // Load the submitting plugin's manifest to decide whether it renders its
     // own review UI. Best-effort — fall back to the native form on failure.

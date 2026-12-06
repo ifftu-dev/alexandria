@@ -216,6 +216,9 @@ pub const MIGRATIONS: &[(i64, &str, &str)] = &[
     (62, "chat_title_origin", include_str!("chat_title_origin.sql")),
     (64, "ranked_keyword_search", alexandria_studio::keyword_search::SCHEMA),
     (65, "meaning_search_vectors", include_str!("meaning_search.sql")),
+    // Course-scoped staff lists, active grants, and removal handoff history.
+    // See `crate::course_staff`.
+    (66, "course_staff_lists", include_str!("course_staff.sql")),
 ];
 
 pub(crate) const MIGRATION_018_CALL_KINDS: &str = r#"

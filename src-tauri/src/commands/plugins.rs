@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::collections::HashSet;
 
 use crate::profile::scope::ProfileState as State;
-use rusqlite::params;
+use rusqlite::{params, OptionalExtension};
 use tauri::{AppHandle, Emitter};
 
 use crate::credentials::Issuer;
@@ -17,7 +17,7 @@ use crate::crypto::hash::entity_id;
 use crate::db::{executor::DatabaseWorkload, Database};
 use crate::domain::plugin::{
     InstalledPlugin, IrlSubmission, PluginCapability, PluginCatalogEntry, PluginManifest,
-    PluginPermissionRecord,
+    PluginPermissionRecord, ReviewQueueItem,
 };
 use crate::plugins::files::{self, DeviceStore};
 use crate::plugins::identity::PluginRef;
@@ -1862,7 +1862,7 @@ pub async fn irl_submit_for_review(
         move |db| {
             let learner_did = profile_did(db)?;
             let course_id =
-                resolve_submission_course_id(db, enrollment_id.as_deref(), element_id.as_deref());
+                resolve_submission_course_id(db, enrollment_id.as_deref(), element_id.as_deref())?;
 
             irl_review::submit(
                 db,
@@ -1879,33 +1879,28 @@ pub async fn irl_submit_for_review(
     .await
 }
 
-/// Resolve the course a review submission belongs to: prefer the enrollment's
-/// course, else the element's chapter/course. `None` if neither resolves.
 fn resolve_submission_course_id(
     db: &Database,
     enrollment_id: Option<&str>,
     element_id: Option<&str>,
-) -> Option<String> {
-    if let Some(eid) = enrollment_id {
-        if let Ok(cid) = db.conn().query_row(
+) -> Result<Option<String>, String> {
+    let enrollment: Option<String> = db
+        .conn()
+        .query_row(
             "SELECT course_id FROM enrollments WHERE id = ?1",
-            params![eid],
-            |r| r.get::<_, String>(0),
-        ) {
-            return Some(cid);
-        }
+            [enrollment_id],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+    let element: Option<String> = db.conn().query_row(
+        "SELECT ch.course_id FROM course_elements el JOIN course_chapters ch ON el.chapter_id = ch.id
+         WHERE el.id = ?1", [element_id], |r| r.get(0)
+    ).optional().map_err(|e| e.to_string())?;
+    if enrollment_id.is_some() && element_id.is_some() && enrollment != element {
+        return Err("submission element and enrollment must belong to the same course".into());
     }
-    if let Some(elid) = element_id {
-        if let Ok(cid) = db.conn().query_row(
-            "SELECT ch.course_id FROM course_elements ce \
-             JOIN course_chapters ch ON ce.chapter_id = ch.id WHERE ce.id = ?1",
-            params![elid],
-            |r| r.get::<_, String>(0),
-        ) {
-            return Some(cid);
-        }
-    }
-    None
+    Ok(enrollment.or(element))
 }
 
 /// List the caller's own IRL Review submissions, newest first. Optionally
@@ -1942,17 +1937,21 @@ fn my_submissions(db: &Database, plugin_id: Option<&str>) -> Result<Vec<IrlSubmi
 pub async fn irl_list_pending(
     state: State<'_, AppState>,
     plugin_id: Option<String>,
-) -> Result<Vec<IrlSubmission>, String> {
-    // Single-user local node: the local user is the instructor and sees every
-    // pending row, so course scoping stays disabled here (`None`). The
-    // course-scoped path exists for multi-instructor / federated review later.
+) -> Result<Vec<ReviewQueueItem>, String> {
     plugin_db(
         &state,
         DatabaseWorkload::Instructor,
         "plugin.irl-list-pending",
-        move |db| irl_review::list_pending(db, plugin_id.as_deref(), None),
+        move |db| irl_list_pending_impl(db, plugin_id.as_deref()),
     )
     .await
+}
+
+fn irl_list_pending_impl(
+    db: &Database,
+    plugin_id: Option<&str>,
+) -> Result<Vec<ReviewQueueItem>, String> {
+    irl_review::pending_queue(db.conn(), &profile_did(db)?, plugin_id)
 }
 
 /// Fetch a single submission by id (for instructors to open the review
@@ -1961,14 +1960,23 @@ pub async fn irl_list_pending(
 pub async fn irl_get_submission(
     state: State<'_, AppState>,
     submission_id: String,
+    claim_if_unassigned: Option<bool>,
 ) -> Result<Option<IrlSubmission>, String> {
     plugin_db(
         &state,
         DatabaseWorkload::Learner,
         "plugin.irl-get",
-        move |db| irl_review::get(db, &submission_id),
+        move |db| irl_get_submission_impl(db, &submission_id, claim_if_unassigned.unwrap_or(false)),
     )
     .await
+}
+
+fn irl_get_submission_impl(
+    db: &Database,
+    submission_id: &str,
+    claim_if_unassigned: bool,
+) -> Result<Option<IrlSubmission>, String> {
+    irl_review::read_submission(db, &profile_did(db)?, submission_id, claim_if_unassigned)
 }
 
 /// Post a review on a pending submission. Score is 0..=1; feedback is
@@ -1989,20 +1997,30 @@ pub async fn irl_post_review(
         DatabaseWorkload::Instructor,
         "plugin.irl-post-review",
         move |db| {
-            irl_review::post_review(
-                db,
-                &submission_id,
-                &profile_did(db)?,
-                score,
-                &feedback,
-                &skill_ratings_json,
-            )?;
+            irl_post_review_impl(db, &submission_id, score, &feedback, &skill_ratings_json)?;
             // A plugin installed only for this review goes again.
             release_unused_plugins(db, &store);
             Ok(())
         },
     )
     .await
+}
+
+fn irl_post_review_impl(
+    db: &Database,
+    submission_id: &str,
+    score: f64,
+    feedback: &str,
+    skill_ratings_json: &str,
+) -> Result<(), String> {
+    irl_review::release_grade(
+        db,
+        &profile_did(db)?,
+        submission_id,
+        score,
+        feedback,
+        skill_ratings_json,
+    )
 }
 
 // ---- P2P discovery --------------------------------------------------------
@@ -2751,5 +2769,210 @@ mod review_tests {
         assert!(my_submissions(&db, Some("another-plugin"))
             .unwrap()
             .is_empty());
+    }
+
+    #[test]
+    fn irl_review_enforces_course_scoped_staff_grants_and_immediate_revocation() {
+        use alexandria_verify::did::derive_did_key;
+        use ed25519_dalek::SigningKey;
+
+        use crate::course_staff;
+        use crate::domain::course_staff::CourseStaffRole;
+
+        let db = Database::open_in_memory().unwrap();
+        db.run_migrations().unwrap();
+
+        let owner_key = SigningKey::from_bytes(&[21u8; 32]);
+        let ta_key = SigningKey::from_bytes(&[22u8; 32]);
+        let other_ta_key = SigningKey::from_bytes(&[23u8; 32]);
+        let learner_key = SigningKey::from_bytes(&[24u8; 32]);
+        let unrelated_learner_key = SigningKey::from_bytes(&[25u8; 32]);
+
+        let owner_did = derive_did_key(&owner_key);
+        let ta_did = derive_did_key(&ta_key);
+        let other_ta_did = derive_did_key(&other_ta_key);
+        let learner_did = derive_did_key(&learner_key);
+        let unrelated_did = derive_did_key(&unrelated_learner_key);
+
+        db.conn()
+            .execute(
+                "INSERT INTO courses (id, title, author_address, creator_did, status) \
+                 VALUES ('course-public', 'Public Course', 'stake_owner', ?1, 'published'), \
+                        ('course-other', 'Other Course', 'stake_owner', ?1, 'published')",
+                params![owner_did.as_str()],
+            )
+            .unwrap();
+
+        let solo = irl_review::submit(
+            &db,
+            "irl",
+            None,
+            None,
+            Some("course-public"),
+            learner_did.as_str(),
+            "{}",
+            "[]",
+        )
+        .unwrap();
+        SettingsStore::set(db.conn(), keys::IDENTITY_LOCAL_DID, owner_did.0.clone()).unwrap();
+        assert_eq!(
+            irl_get_submission_impl(&db, &solo, false)
+                .unwrap()
+                .unwrap()
+                .reviewer_did
+                .as_deref(),
+            Some(owner_did.as_str())
+        );
+        irl_post_review_impl(&db, &solo, 1.0, "solo grade", "{}").unwrap();
+
+        // Appoint TA on course-public (no grade release yet) and other_ta on course-other.
+        course_staff::set_staff_member(
+            db.conn(),
+            &owner_key,
+            "course-public",
+            ta_did.as_str(),
+            CourseStaffRole::TeachingAssistant,
+            false,
+        )
+        .unwrap();
+        course_staff::set_staff_member(
+            db.conn(),
+            &owner_key,
+            "course-other",
+            other_ta_did.as_str(),
+            CourseStaffRole::TeachingAssistant,
+            true,
+        )
+        .unwrap();
+
+        let sub_id = irl_review::submit(
+            &db,
+            "did:key:zAuthor#irl-review",
+            None,
+            None,
+            Some("course-public"),
+            learner_did.as_str(),
+            r#"{"comment":"private work"}"#,
+            "[]",
+        )
+        .unwrap();
+
+        // Unrelated learner cannot list queue, read evidence, or post review on public course.
+        SettingsStore::set(
+            db.conn(),
+            keys::IDENTITY_LOCAL_DID,
+            unrelated_did.as_str().to_string(),
+        )
+        .unwrap();
+        assert!(irl_list_pending_impl(&db, None).unwrap().is_empty());
+        assert!(irl_get_submission_impl(&db, &sub_id, true).is_err());
+        assert!(irl_get_submission_impl(&db, &sub_id, false).is_err());
+        assert!(irl_post_review_impl(&db, &sub_id, 0.9, "hi", "{}").is_err());
+
+        // Staff from another course cannot list queue, read evidence, or post review on course-public.
+        SettingsStore::set(
+            db.conn(),
+            keys::IDENTITY_LOCAL_DID,
+            other_ta_did.as_str().to_string(),
+        )
+        .unwrap();
+        assert!(irl_list_pending_impl(&db, None).unwrap().is_empty());
+        assert!(irl_get_submission_impl(&db, &sub_id, true).is_err());
+        assert!(irl_get_submission_impl(&db, &sub_id, false).is_err());
+        assert!(irl_post_review_impl(&db, &sub_id, 0.9, "hi", "{}").is_err());
+
+        // Submitting learner can read their own submission, but cannot list staff queue or review it.
+        SettingsStore::set(
+            db.conn(),
+            keys::IDENTITY_LOCAL_DID,
+            learner_did.as_str().to_string(),
+        )
+        .unwrap();
+        assert!(irl_list_pending_impl(&db, None).unwrap().is_empty());
+        assert!(irl_get_submission_impl(&db, &sub_id, false)
+            .unwrap()
+            .is_some());
+        assert!(irl_post_review_impl(&db, &sub_id, 1.0, "self-grade", "{}").is_err());
+
+        // Course TA can list and read evidence, but cannot release grade without delegation.
+        SettingsStore::set(
+            db.conn(),
+            keys::IDENTITY_LOCAL_DID,
+            ta_did.as_str().to_string(),
+        )
+        .unwrap();
+        assert_eq!(irl_list_pending_impl(&db, None).unwrap().len(), 1);
+        assert!(irl_get_submission_impl(&db, &sub_id, false).is_err());
+        let queue = serde_json::to_value(irl_list_pending_impl(&db, None).unwrap()).unwrap();
+        assert!(queue[0].get("submission_json").is_none());
+        assert!(queue[0].get("learner_did").is_none());
+        let claim = irl_get_submission_impl(&db, &sub_id, true)
+            .unwrap()
+            .unwrap();
+        assert_eq!(claim.reviewer_did.as_deref(), Some(ta_did.as_str()));
+        assert_eq!(claim.submission_json, r#"{"comment":"private work"}"#);
+        assert!(irl_get_submission_impl(&db, &sub_id, false)
+            .unwrap()
+            .is_some());
+        assert!(irl_post_review_impl(&db, &sub_id, 0.85, "good", "{}").is_err());
+
+        // Release delegation is course-specific and rechecked when posting.
+        let to_release = irl_review::submit(
+            &db,
+            "did:key:zAuthor#irl-review",
+            None,
+            None,
+            Some("course-public"),
+            learner_did.as_str(),
+            "{}",
+            "[]",
+        )
+        .unwrap();
+        course_staff::set_staff_member(
+            db.conn(),
+            &owner_key,
+            "course-public",
+            ta_did.as_str(),
+            CourseStaffRole::TeachingAssistant,
+            true,
+        )
+        .unwrap();
+        assert!(irl_post_review_impl(&db, &to_release, 0.85, "good", "{}").is_err());
+        irl_get_submission_impl(&db, &to_release, true)
+            .unwrap()
+            .unwrap();
+        irl_post_review_impl(&db, &to_release, 0.85, "good", "{}").unwrap();
+        course_staff::set_staff_member(
+            db.conn(),
+            &owner_key,
+            "course-public",
+            ta_did.as_str(),
+            CourseStaffRole::TeachingAssistant,
+            false,
+        )
+        .unwrap();
+        assert!(irl_post_review_impl(&db, &sub_id, 0.85, "good", "{}").is_err());
+
+        // Remove the TA -> immediate denial of queue listing and evidence reads!
+        course_staff::remove_staff_member(db.conn(), &owner_key, "course-public", ta_did.as_str())
+            .unwrap();
+        assert!(irl_list_pending_impl(&db, None).unwrap().is_empty());
+        assert!(irl_get_submission_impl(&db, &sub_id, true).is_err());
+        assert!(irl_get_submission_impl(&db, &sub_id, false).is_err());
+
+        assert!(irl_post_review_impl(&db, &sub_id, 0.85, "late", "{}").is_err());
+
+        // Course owner can list, read, and release grade cleanly.
+        SettingsStore::set(
+            db.conn(),
+            keys::IDENTITY_LOCAL_DID,
+            owner_did.as_str().to_string(),
+        )
+        .unwrap();
+        assert_eq!(irl_list_pending_impl(&db, None).unwrap().len(), 1);
+        assert!(irl_get_submission_impl(&db, &sub_id, false)
+            .unwrap()
+            .is_some());
+        irl_post_review_impl(&db, &sub_id, 0.9, "great work", "{}").unwrap();
     }
 }

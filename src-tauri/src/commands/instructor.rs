@@ -81,28 +81,29 @@ pub(crate) fn instructor_overview_impl(conn: &Connection) -> Result<Vec<CourseOv
                 JOIN enrollments e ON e.id = ep.enrollment_id \
                 WHERE e.course_id = c.id), \
              (SELECT COUNT(*) FROM plugin_irl_submissions pis \
-                JOIN course_elements el ON el.id = pis.element_id \
-                JOIN course_chapters ch ON ch.id = el.chapter_id \
-                WHERE ch.course_id = c.id AND pis.status = 'pending') \
-             FROM courses c WHERE c.author_address = ?1 \
+                WHERE pis.course_id = c.id AND pis.status = 'pending') \
+             FROM courses c WHERE c.author_address = ?1 AND (c.creator_did IS NULL OR c.creator_did = ?2) \
              ORDER BY c.updated_at DESC",
         )
         .map_err(|e| e.to_string())?;
 
     let rows = stmt
-        .query_map(params![author], |row| {
-            Ok(CourseOverview {
-                course_id: row.get(0)?,
-                title: row.get(1)?,
-                kind: row.get(2)?,
-                status: row.get(3)?,
-                enrollment_count: row.get(4)?,
-                completed_count: row.get(5)?,
-                avg_score: row.get(6)?,
-                last_activity: row.get(7)?,
-                pending_reviews: row.get(8)?,
-            })
-        })
+        .query_map(
+            params![author, crate::commands::identity::local_did(conn)],
+            |row| {
+                Ok(CourseOverview {
+                    course_id: row.get(0)?,
+                    title: row.get(1)?,
+                    kind: row.get(2)?,
+                    status: row.get(3)?,
+                    enrollment_count: row.get(4)?,
+                    completed_count: row.get(5)?,
+                    avg_score: row.get(6)?,
+                    last_activity: row.get(7)?,
+                    pending_reviews: row.get(8)?,
+                })
+            },
+        )
         .map_err(|e| e.to_string())?
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| e.to_string())?;
@@ -133,13 +134,13 @@ pub(crate) fn instructor_course_learners_impl(
     // Author isolation: refuse to aggregate someone else's course.
     let owns: bool = conn
         .query_row(
-            "SELECT COUNT(*) > 0 FROM courses WHERE id = ?1 AND author_address = ?2",
-            params![course_id, author],
+            "SELECT COUNT(*) > 0 FROM courses WHERE id = ?1 AND author_address = ?2 AND (creator_did IS NULL OR creator_did = ?3)",
+            params![course_id, author, crate::commands::identity::local_did(conn)],
             |row| row.get(0),
         )
         .map_err(|e| e.to_string())?;
     if !owns {
-        return Err("course not found or not authored by you".into());
+        return Err("course not found or not authorized for you".into());
     }
 
     let total_elements: i64 = conn
@@ -221,38 +222,17 @@ pub(crate) fn instructor_inbox_impl(conn: &Connection) -> Result<Vec<InboxItem>,
     let author = local_stake_address(conn)?;
     let mut items: Vec<InboxItem> = Vec::new();
 
-    // Pending IRL-review submissions (in-class manual review queue).
-    let mut stmt = conn
-        .prepare(
-            "SELECT pis.id, pis.learner_did, pis.created_at, \
-             COALESCE(el.title, pis.plugin_id), \
-             (SELECT pp.display_name FROM peer_profiles pp WHERE pp.did = pis.learner_did) \
-             FROM plugin_irl_submissions pis \
-             LEFT JOIN course_elements el ON el.id = pis.element_id \
-             WHERE pis.status = 'pending' \
-             ORDER BY pis.created_at ASC",
-        )
-        .map_err(|e| e.to_string())?;
-    let irl = stmt
-        .query_map([], |row| {
-            let id: String = row.get(0)?;
-            let learner_did: String = row.get(1)?;
-            let created_at: String = row.get(2)?;
-            let element_title: String = row.get(3)?;
-            let display_name: Option<String> = row.get(4)?;
-            Ok(InboxItem {
-                kind: "irl_submission".into(),
-                target_id: id.clone(),
-                id,
-                title: element_title,
-                subtitle: Some(display_name.unwrap_or(learner_did)),
-                created_at,
-            })
-        })
-        .map_err(|e| e.to_string())?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|e| e.to_string())?;
-    items.extend(irl);
+    if let Some(did) = crate::commands::identity::local_did(conn) {
+        let pending = crate::plugins::irl_review::pending_queue(conn, &did, None)?;
+        items.extend(pending.into_iter().map(|row| InboxItem {
+            kind: "irl_submission".into(),
+            target_id: row.id.clone(),
+            id: row.id,
+            title: row.activity_title,
+            subtitle: None,
+            created_at: row.created_at,
+        }));
+    }
 
     // Pending join requests for classrooms this identity owns.
     let mut stmt = conn
@@ -425,5 +405,64 @@ mod tests {
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].id, "jr1");
         assert_eq!(items[0].kind, "join_request");
+    }
+
+    #[test]
+    fn inbox_scopes_irl_submissions_to_owned_and_staffed_courses_only() {
+        use alexandria_verify::did::derive_did_key;
+        use ed25519_dalek::SigningKey;
+
+        use crate::course_staff;
+        use crate::domain::course_staff::CourseStaffRole;
+        use crate::settings::{registry::keys, SettingsStore};
+
+        let db = test_db();
+        let owner_key = SigningKey::from_bytes(&[31u8; 32]);
+        let ta_key = SigningKey::from_bytes(&[32u8; 32]);
+        let other_owner_key = SigningKey::from_bytes(&[33u8; 32]);
+        let owner_did = derive_did_key(&owner_key);
+        let ta_did = derive_did_key(&ta_key);
+        let other_owner_did = derive_did_key(&other_owner_key);
+
+        seed_identity(&db, "stake_ta");
+        SettingsStore::set(
+            db.conn(),
+            keys::IDENTITY_LOCAL_DID,
+            ta_did.as_str().to_string(),
+        )
+        .unwrap();
+
+        db.conn()
+            .execute(
+                "INSERT INTO courses (id, title, author_address, creator_did, status) \
+                 VALUES ('c_assigned', 'Assigned', 'stake_owner', ?1, 'published'), \
+                        ('c_foreign', 'Foreign', 'stake_ta', ?2, 'published')",
+                params![owner_did.as_str(), other_owner_did.as_str()],
+            )
+            .unwrap();
+
+        course_staff::set_staff_member(
+            db.conn(),
+            &owner_key,
+            "c_assigned",
+            ta_did.as_str(),
+            CourseStaffRole::TeachingAssistant,
+            false,
+        )
+        .unwrap();
+
+        db.conn()
+            .execute(
+                "INSERT INTO plugin_irl_submissions \
+                 (id, plugin_id, learner_did, submission_json, skills_json, status, course_id) \
+                 VALUES ('sub_assigned', 'did:key:z#irl', 'did:key:zL1', '{}', '[]', 'pending', 'c_assigned'), \
+                        ('sub_foreign', 'did:key:z#irl', 'did:key:zL2', '{}', '[]', 'pending', 'c_foreign')",
+                [],
+            )
+            .unwrap();
+
+        let items = instructor_inbox_impl(db.conn()).unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].id, "sub_assigned");
     }
 }

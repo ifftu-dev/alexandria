@@ -5,6 +5,7 @@ pub mod classroom;
 pub mod completion;
 pub mod course;
 pub mod course_document;
+pub mod course_staff;
 pub mod credential_anchor;
 pub mod credential_share;
 pub mod credential_trust;

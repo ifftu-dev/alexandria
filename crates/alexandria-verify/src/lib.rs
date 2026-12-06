@@ -28,6 +28,7 @@ pub mod assessed;
 pub mod attestation;
 pub mod bundle;
 pub mod course;
+pub mod course_staff;
 pub mod coverage;
 pub mod custody;
 pub mod did;

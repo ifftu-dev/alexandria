@@ -3232,6 +3232,12 @@ export interface InboxItem {
   target_id: string
 }
 
+export interface ReviewQueueItem {
+  id: string
+  activity_title: string
+  created_at: string
+}
+
 /** One row in the IRL Review submission inbox. */
 export interface IrlSubmission {
   id: string
@@ -4361,3 +4367,60 @@ export interface SpeechCheckResult {
   overall: number
   words: SpeechWordScore[]
 }
+
+// ─── Course-scoped staff grants (src-tauri/src/domain/course_staff.rs) ─────
+
+export type CourseStaffRole = 'owner' | 'co_instructor' | 'teaching_assistant'
+
+export interface CourseStaffEntry {
+  staff_did: string
+  role: CourseStaffRole
+  can_release_grades: boolean
+  granted_at: string
+}
+
+export interface CourseStaffListPayload {
+  format_version: number
+  course_id: string
+  owner_did: string
+  version: number
+  updated_at: string
+  entries: CourseStaffEntry[]
+}
+
+export interface CourseStaffList {
+  payload: CourseStaffListPayload
+  owner_public_key_hex: string
+  signature_hex: string
+}
+
+export interface StaffCapabilities {
+  role: CourseStaffRole | null
+  can_review: boolean
+  can_manage_staff: boolean
+  can_manage_co_instructors: boolean
+  can_release_grades: boolean
+  can_edit_course: boolean
+}
+
+export interface CourseStaffMembership {
+  course_id: string
+  course_title: string
+  owner_did: string
+  capabilities: StaffCapabilities
+}
+
+export interface CourseStaffHandoff {
+  id: string
+  course_id: string
+  from_staff_did: string
+  to_owner_did: string
+  attempt_id: string | null
+  reason: string
+  list_version: number
+  handed_off_at: string
+}
+
+export type UnclaimedRouting =
+  | { kind: 'course_owner'; owner_did: string }
+  | { kind: 'staff_pool'; owner_did: string; active_staff_dids: string[] }

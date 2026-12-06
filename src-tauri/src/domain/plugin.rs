@@ -316,6 +316,13 @@ pub struct InstalledPlugin {
     pub enabled: bool,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ReviewQueueItem {
+    pub id: String,
+    pub activity_title: String,
+    pub created_at: String,
+}
+
 /// One row in `plugin_irl_submissions` — a learner's submission to the
 /// local instructor inbox for the IRL Review plugin.
 #[derive(Debug, Clone, Serialize, Deserialize)]

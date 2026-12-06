@@ -248,7 +248,10 @@ pub fn build_activity_snapshot(conn: &Connection) -> Result<GuardianActivityPayl
 
     let mut tables = Vec::with_capacity(GUARDIAN_SYNC_TABLES.len());
     for table in GUARDIAN_SYNC_TABLES {
-        tables.push((table.to_string(), table_activity_rows(conn, table)?));
+        tables.push((
+            table.to_string(),
+            table_activity_rows(conn, table, &child_did)?,
+        ));
     }
     Ok(GuardianActivityPayload {
         child_did,
@@ -261,14 +264,25 @@ pub fn build_activity_snapshot(conn: &Connection) -> Result<GuardianActivityPayl
 /// Serialise every row of one guardian-synced table. The table name is
 /// checked against [`GUARDIAN_SYNC_TABLES`] (never interpolate caller
 /// input).
-fn table_activity_rows(conn: &Connection, table: &str) -> Result<Vec<ActivityRow>, String> {
+fn table_activity_rows(
+    conn: &Connection,
+    table: &str,
+    child_did: &str,
+) -> Result<Vec<ActivityRow>, String> {
     use rusqlite::types::ValueRef;
     if !GUARDIAN_SYNC_TABLES.contains(&table) {
         return Err(format!("table '{table}' is not guardian-synced"));
     }
-    let mut stmt = conn
-        .prepare(&format!("SELECT * FROM {table}"))
-        .map_err(|e| e.to_string())?;
+    let (sql, learner) = if table == "plugin_irl_submissions" {
+        (
+            "SELECT * FROM plugin_irl_submissions WHERE learner_did = ?1 AND learner_did <> ''"
+                .to_string(),
+            Some(child_did),
+        )
+    } else {
+        (format!("SELECT * FROM {table}"), None)
+    };
+    let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
     let col_names: Vec<String> = stmt
         .column_names()
         .into_iter()
@@ -276,7 +290,7 @@ fn table_activity_rows(conn: &Connection, table: &str) -> Result<Vec<ActivityRow
         .collect();
 
     let rows = stmt
-        .query_map([], |row| {
+        .query_map(rusqlite::params_from_iter(learner), |row| {
             let mut obj = serde_json::Map::new();
             for (i, name) in col_names.iter().enumerate() {
                 let v = match row.get_ref(i)? {
@@ -832,6 +846,37 @@ mod tests {
                 "guardian table `{t}` must not be device-synced"
             );
         }
+    }
+
+    #[test]
+    fn guardian_snapshot_only_includes_the_wards_own_review_submissions() {
+        let db = test_db();
+        crate::settings::SettingsStore::set(
+            db.conn(),
+            crate::settings::registry::keys::IDENTITY_LOCAL_DID,
+            "ward".to_owned(),
+        )
+        .unwrap();
+        db.conn()
+            .execute(
+                "INSERT INTO plugin_irl_submissions(id, plugin_id, learner_did, submission_json)
+             VALUES ('mine', 'irl', 'ward', '{}'), ('assigned', 'irl', 'peer', '{}')",
+                [],
+            )
+            .unwrap();
+        let snapshot = build_activity_snapshot(db.conn()).unwrap();
+        let rows = snapshot
+            .tables
+            .iter()
+            .find(|(name, _)| name == "plugin_irl_submissions")
+            .unwrap();
+        assert_eq!(
+            rows.1
+                .iter()
+                .map(|r| r.entity_id.as_str())
+                .collect::<Vec<_>>(),
+            ["mine"]
+        );
     }
 
     #[test]

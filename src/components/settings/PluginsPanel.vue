@@ -27,6 +27,7 @@ import {
 import type {
   InstalledPlugin,
   IrlSubmission,
+  ReviewQueueItem,
   PluginCapability,
   PluginManifest,
   PluginPermissionRecord,
@@ -259,7 +260,7 @@ async function revoke(plugin: InstalledPlugin, capability: PluginCapability) {
 }
 
 // ---- IRL Review: instructor inbox ----------------------------------------
-const pendingInbox = ref<IrlSubmission[]>([])
+const pendingInbox = ref<ReviewQueueItem[]>([])
 const reviewing = ref<IrlSubmission | null>(null)
 const reviewScore = ref(0.8)
 const reviewFeedback = ref('')
@@ -269,15 +270,30 @@ const reviewError = ref<string | null>(null)
 
 async function loadInbox() {
   try {
-    pendingInbox.value = await invoke<IrlSubmission[]>('irl_list_pending', { pluginId: null })
-    void ensureNames(pendingInbox.value.map((s) => s.learner_did))
+    pendingInbox.value = await invoke<ReviewQueueItem[]>('irl_list_pending', { pluginId: null })
   } catch (e) {
     console.error('failed to load instructor inbox', e)
   }
 }
 
-function openReview(s: IrlSubmission) {
+async function openReview(item: ReviewQueueItem) {
+  reviewError.value = null
+  let s: IrlSubmission | null
+  try {
+    s = await invoke<IrlSubmission | null>('irl_get_submission', {
+      submissionId: item.id,
+      claimIfUnassigned: true,
+    })
+  } catch (error) {
+    reviewError.value = String(error)
+    return
+  }
+  if (!s) {
+    await loadInbox()
+    return
+  }
   reviewing.value = s
+  void ensureNames([s.learner_did])
   reviewScore.value = 0.8
   reviewFeedback.value = ''
   reviewError.value = null
@@ -561,6 +577,7 @@ async function loadMySubmissions() {
         {{ $t('settings.plugins.inboxIntro') }}
       </p>
 
+      <AppAlert v-if="reviewError && !reviewing" variant="error">{{ reviewError }}</AppAlert>
       <EmptyState
         v-if="pendingInbox.length === 0"
         :title="$t('settings.plugins.inboxEmptyTitle')"
@@ -578,33 +595,11 @@ async function loadMySubmissions() {
               <div class="flex items-center gap-2 text-sm">
                 <AppBadge variant="warning">{{ $t('settings.plugins.pending') }}</AppBadge>
                 <span class="text-muted-foreground">
-                  {{ $t('settings.plugins.from') }} <span class="font-medium text-foreground">{{ displayName(s.learner_did) }}</span>
+                  {{ s.activity_title }}
                 </span>
               </div>
               <p class="mt-1 text-[11px] text-muted-foreground">
                 {{ $t('settings.plugins.submitted', { date: new Date(s.created_at).toLocaleString() }) }}
-              </p>
-              <p
-                v-if="parseSubmission(s.submission_json).comment"
-                class="mt-2 text-sm text-foreground"
-              >
-                “{{ parseSubmission(s.submission_json).comment }}”
-              </p>
-              <div
-                v-if="parseSkills(s.skills_json).length > 0"
-                class="mt-2 flex flex-wrap gap-1 text-[11px]"
-              >
-                <span
-                  v-for="sk in parseSkills(s.skills_json)"
-                  :key="sk"
-                  class="rounded-full bg-primary/10 px-2 py-0.5 text-primary"
-                >{{ sk }}</span>
-              </div>
-              <p
-                v-if="(parseSubmission(s.submission_json).files?.length ?? 0) > 0"
-                class="mt-2 text-[11px] text-muted-foreground"
-              >
-                {{ $t('settings.plugins.filesAttached', { count: parseSubmission(s.submission_json).files?.length ?? 0 }, parseSubmission(s.submission_json).files?.length ?? 0) }}
               </p>
             </div>
             <AppButton size="sm" @click="openReview(s)">{{ $t('settings.plugins.open') }}</AppButton>

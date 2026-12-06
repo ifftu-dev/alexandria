@@ -9,8 +9,8 @@ Status: live
 > it with `--check` to see whether this file is stale.
 
 **Engine**: SQLCipher (rusqlite, `bundled-sqlcipher`) — each profile is its own encrypted database, opened with `PRAGMA key`.
-**Schema**: 60 migrations from a baseline, family `alexandria.profile`, epoch 1.
-**Objects**: 162 tables, 141 indexes, 2 views, 26 triggers.
+**Schema**: 61 migrations from a baseline, family `alexandria.profile`, epoch 1.
+**Objects**: 165 tables, 143 indexes, 2 views, 26 triggers.
 
 ---
 
@@ -83,6 +83,7 @@ and requires a database's history to be an exact prefix of this list:
 62. `chat_title_origin`
 64. `ranked_keyword_search`
 65. `meaning_search_vectors`
+66. `course_staff_lists`
 
 A database is stamped with its schema family before any normal query runs:
 
@@ -330,7 +331,7 @@ Columns dropped with them: `local_identity.account_role` (superseded by the
 - `signature` TEXT — Ed25519 signature
 - `applied_at` TEXT NOT NULL default `datetime('now')`
 
-### Courses and learning (9)
+### Courses and learning (12)
 
 #### `catalog`
 
@@ -388,6 +389,34 @@ Columns dropped with them: `local_identity.account_role` (superseded by the
 - `body` TEXT
 - `origin` TEXT
 - `deleted_at` TEXT
+
+#### `course_staff_grants`
+
+- `course_id` TEXT PK → `courses.id`
+- `staff_did` TEXT PK
+- `role` TEXT NOT NULL
+- `can_release_grades` INTEGER NOT NULL default `0`
+- `granted_at` TEXT NOT NULL
+- `list_version` INTEGER NOT NULL
+
+#### `course_staff_handoffs`
+
+- `id` TEXT PK
+- `course_id` TEXT NOT NULL → `courses.id`
+- `from_staff_did` TEXT NOT NULL
+- `to_owner_did` TEXT NOT NULL
+- `attempt_id` TEXT
+- `reason` TEXT NOT NULL
+- `list_version` INTEGER NOT NULL
+- `handed_off_at` TEXT NOT NULL
+
+#### `course_staff_lists`
+
+- `course_id` TEXT PK → `courses.id`
+- `owner_did` TEXT NOT NULL
+- `version` INTEGER NOT NULL
+- `updated_at` TEXT NOT NULL
+- `staff_list_json` TEXT NOT NULL
 
 #### `courses`
 
@@ -2136,6 +2165,9 @@ erDiagram
     course_elements ||--o{ course_notes : element_id
     course_chapters ||--o{ course_notes : chapter_id
     enrollments ||--o{ course_notes : enrollment_id
+    courses ||--o{ course_staff_grants : course_id
+    courses ||--o{ course_staff_handoffs : course_id
+    courses ||--o{ course_staff_lists : course_id
     courses ||--o{ course_tutor_policies : course_id
     anchor_batches ||--o{ credential_anchors : batch_id
     credentials ||--o{ credential_anchors : credential_id
