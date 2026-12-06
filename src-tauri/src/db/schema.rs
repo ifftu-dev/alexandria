@@ -219,6 +219,12 @@ pub const MIGRATIONS: &[(i64, &str, &str)] = &[
     // Course-scoped staff lists, active grants, and removal handoff history.
     // See `crate::course_staff`.
     (66, "course_staff_lists", include_str!("course_staff.sql")),
+    // IRL Review dual-preview verification receipts per assessment config hash.
+    (
+        67,
+        "irl_preview_receipts",
+        include_str!("irl_preview_receipts.sql"),
+    ),
 ];
 
 pub(crate) const MIGRATION_018_CALL_KINDS: &str = r#"

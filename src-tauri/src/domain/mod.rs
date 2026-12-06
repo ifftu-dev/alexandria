@@ -17,6 +17,7 @@ pub mod governance_locator;
 pub mod guardian_approval;
 pub mod identity;
 pub mod integrity_commitment;
+pub mod irl_review_config;
 pub mod learning_record;
 pub mod notification;
 pub mod opinions;

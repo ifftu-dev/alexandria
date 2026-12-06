@@ -9,8 +9,8 @@ Status: live
 > it with `--check` to see whether this file is stale.
 
 **Engine**: SQLCipher (rusqlite, `bundled-sqlcipher`) — each profile is its own encrypted database, opened with `PRAGMA key`.
-**Schema**: 61 migrations from a baseline, family `alexandria.profile`, epoch 1.
-**Objects**: 165 tables, 143 indexes, 2 views, 26 triggers.
+**Schema**: 62 migrations from a baseline, family `alexandria.profile`, epoch 1.
+**Objects**: 166 tables, 143 indexes, 2 views, 26 triggers.
 
 ---
 
@@ -84,6 +84,7 @@ and requires a database's history to be an exact prefix of this list:
 64. `ranked_keyword_search`
 65. `meaning_search_vectors`
 66. `course_staff_lists`
+67. `irl_preview_receipts`
 
 A database is stamped with its schema family before any normal query runs:
 
@@ -649,7 +650,7 @@ Columns dropped with them: `local_identity.account_role` (superseded by the
 - `created_at` TEXT NOT NULL default `datetime('now')`
 - `updated_at` TEXT NOT NULL default `datetime('now')`
 
-### Community plugins (7)
+### Community plugins (8)
 
 #### `element_submissions`
 
@@ -712,6 +713,14 @@ Columns dropped with them: `local_identity.account_role` (superseded by the
 - `installed_at` TEXT NOT NULL default `datetime('now')`
 - `enabled` INTEGER NOT NULL default `1`
 - `plugin_id` TEXT NOT NULL default `''`
+
+#### `plugin_irl_preview_receipts`
+
+- `element_id` TEXT PK
+- `config_hash` TEXT PK
+- `learner_previewed_at` TEXT
+- `reviewer_previewed_at` TEXT
+- `updated_at` TEXT NOT NULL default `datetime('now')`
 
 #### `plugin_irl_submissions`
 

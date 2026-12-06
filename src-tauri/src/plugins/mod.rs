@@ -20,6 +20,7 @@
 
 pub mod asset_protocol;
 pub mod builtins;
+pub mod capabilities;
 pub mod catalog;
 pub mod files;
 pub mod identity;

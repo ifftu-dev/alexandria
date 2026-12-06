@@ -108,7 +108,7 @@ it('shows a failed install of the lesson plugin with a retry', async () => {
     props: { element },
     global: {
       mocks: { $t: (key: string) => key },
-      stubs: { PluginHost: true, AppButton: { template: '<button><slot /></button>' }, AppBadge: true },
+      stubs: { teleport: true, PluginHost: true, AppButton: { template: '<button><slot /></button>' }, AppBadge: true },
     },
   })
   await flushPromises()
@@ -202,5 +202,246 @@ it('offers each plugin once and names it by id with the version it was written f
   expect(invoke).toHaveBeenCalledWith('update_element', {
     elementId: 'lesson', req: { plugin_id: 'did:key:z#editor', plugin_min_version: '1.10.0', content_inline: '{"a":1}' },
   })
+  wrapper.unmount()
+})
+
+const IRL_PLUGIN_ID = 'did:key:z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z#irl-review'
+const irlInstalledPlugin = {
+  plugin_cid: 'irl-cid-010',
+  plugin_id: IRL_PLUGIN_ID,
+  name: 'IRL Review',
+  version: '0.1.0',
+  author_did: 'did:key:z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z',
+  install_path: '/tmp/irl',
+  source: 'builtin',
+  enabled: true,
+  manifest_json: JSON.stringify({
+    id: IRL_PLUGIN_ID,
+    name: 'IRL Review',
+    version: '0.1.0',
+    kinds: ['interactive'],
+    authoring: false,
+    platforms: ['macos', 'windows', 'linux', 'ios', 'android'],
+    capabilities: [],
+  }),
+}
+
+const irlSummary = {
+  plugin_id: IRL_PLUGIN_ID,
+  expected_evidence: 'Uploaded work (image, audio, video, or document) with learner note',
+  evaluator_kind: 'human',
+  platforms: ['macos', 'windows', 'linux', 'ios', 'android'],
+  mobile_supported: true,
+  credential_eligible: false,
+}
+
+it('shows capability summary and saves structured IRL Review rubric, terms, and completion rule', async () => {
+  invoke.mockReset()
+  const element = { id: 'el-irl', title: 'Solder board', plugin_id: null, content_inline: null, plugin_config_cid: null } as unknown as Element
+  let storedBytes: number[] = []
+  invoke.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
+    if (cmd === 'plugin_list') return [irlInstalledPlugin]
+    if (cmd === 'plugin_list_available') return []
+    if (cmd === 'plugin_capability_summary') return irlSummary
+    if (cmd === 'irl_get_preview_receipt') {
+      return {
+        element_id: 'el-irl',
+        config_hash: 'h'.repeat(64),
+        learner_previewed_at: null,
+        reviewer_previewed_at: null,
+        verified: false,
+      }
+    }
+    if (cmd === 'content_add') {
+      storedBytes = (args?.data as number[]) ?? []
+      return { hash: 'c'.repeat(64) }
+    }
+    if (cmd === 'update_element') {
+      return { ...element, plugin_id: IRL_PLUGIN_ID, plugin_min_version: '0.1.0', plugin_config_cid: 'c'.repeat(64) }
+    }
+    return element
+  })
+
+  const wrapper = mount(PluginEditor, {
+    props: { element },
+    global: {
+      mocks: { $t },
+      stubs: { teleport: true, PluginHost: true, AppButton: { template: '<button v-bind="$attrs"><slot /></button>' }, AppBadge: { template: '<span><slot /></span>' } },
+    },
+  })
+  await flushPromises()
+  await wrapper.get('select').setValue(IRL_PLUGIN_ID)
+  await flushPromises()
+
+  // Capability summary card renders expected evidence, human evaluator, mobile support, credential eligibility.
+  const capCard = wrapper.get('[data-testid="plugin-capability-card"]')
+  expect(capCard.text()).toContain(irlSummary.expected_evidence)
+  expect(capCard.text()).toContain('instructor.editors.plugin.capabilities.evaluators.human')
+  expect(capCard.text()).toContain('instructor.editors.plugin.capabilities.mobileSupported')
+  expect(capCard.text()).toContain('instructor.editors.plugin.capabilities.notCredentialEligible')
+
+  // Author fills structured IRL Review config fields.
+  await wrapper.get('[data-testid="irl-prompt-input"]').setValue('Photograph your soldered board.')
+  await wrapper.get('[data-testid="irl-accept-input"]').setValue('image/*,application/pdf')
+  await wrapper.get('[data-testid="irl-criterion-title-0"]').setValue('Solder joints')
+  await wrapper.get('[data-testid="irl-completion-rule"]').setValue('submission')
+  await wrapper.get('[data-testid="irl-due-at"]').setValue('2026-12-20T17:00:00Z')
+  await wrapper.get('[data-testid="irl-cutoff-at"]').setValue('2026-12-22T17:00:00Z')
+  await wrapper.get('[data-testid="irl-max-attempts"]').setValue('2')
+  await flushPromises()
+
+  await wrapper.get('[data-testid="plugin-editor-save"]').trigger('click')
+  await flushPromises()
+
+  expect(invoke).toHaveBeenCalledWith('content_add', expect.objectContaining({ data: expect.any(Array) }))
+  const savedConfig = JSON.parse(new TextDecoder().decode(new Uint8Array(storedBytes)))
+  expect(savedConfig).toMatchObject({
+    format_version: 1,
+    prompt: 'Photograph your soldered board.',
+    accept: 'image/*,application/pdf',
+    completion_rule: 'submission',
+    due_at: '2026-12-20T17:00:00Z',
+    cutoff_at: '2026-12-22T17:00:00Z',
+    max_attempts: 2,
+  })
+  expect(savedConfig.rubric[0].title).toBe('Solder joints')
+  expect(invoke).toHaveBeenCalledWith('update_element', {
+    elementId: 'el-irl',
+    req: {
+      plugin_id: IRL_PLUGIN_ID,
+      plugin_min_version: '0.1.0',
+      plugin_config_cid: 'c'.repeat(64),
+    },
+  })
+  wrapper.unmount()
+})
+
+it('runs isolated learner-then-reviewer preview with zero production writes and invalidates on edit', async () => {
+  invoke.mockReset()
+  const verifiedHashes = new Map<string, { learner: string | null; reviewer: string | null }>()
+  const hashOf = (json: string) => `hash:${json}`
+  const initialConfig = JSON.stringify({
+    format_version: 1,
+    prompt: 'Upload a sketch of your bridge truss.',
+    accept: 'image/*',
+    max_file_bytes: 5_242_880,
+    max_files: 2,
+    rubric: [
+      {
+        id: 'c1',
+        title: 'Load paths',
+        description: 'Tension and compression marked.',
+        weight: 1,
+        levels: [
+          { id: 'l1', label: 'Meets', description: 'Correct', score: 1 },
+          { id: 'l2', label: 'Revise', description: 'Incomplete', score: 0.5 },
+        ],
+      },
+    ],
+    completion_rule: 'released_passing',
+    pass_score: 0.6,
+    due_at: null,
+    cutoff_at: null,
+    max_attempts: 3,
+    default_skills: [],
+  })
+  const element = {
+    id: 'el-truss',
+    title: 'Bridge Truss',
+    plugin_id: IRL_PLUGIN_ID,
+    plugin_min_version: '0.1.0',
+    content_inline: null,
+    plugin_config_cid: 'd'.repeat(64),
+  } as unknown as Element
+
+  invoke.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
+    if (cmd === 'plugin_ensure_installed') return true
+    if (cmd === 'plugin_list') return [irlInstalledPlugin]
+    if (cmd === 'plugin_list_available') return []
+    if (cmd === 'plugin_capability_summary') return irlSummary
+    if (cmd === 'content_get_text') return initialConfig
+    if (cmd === 'irl_get_preview_receipt') {
+      const h = hashOf(String(args?.configJson ?? ''))
+      const entry = verifiedHashes.get(h) ?? { learner: null, reviewer: null }
+      return {
+        element_id: 'el-truss',
+        config_hash: h,
+        learner_previewed_at: entry.learner,
+        reviewer_previewed_at: entry.reviewer,
+        verified: Boolean(entry.learner && entry.reviewer),
+      }
+    }
+    if (cmd === 'irl_record_preview_step') {
+      const h = hashOf(String(args?.configJson ?? ''))
+      const entry = verifiedHashes.get(h) ?? { learner: null, reviewer: null }
+      if (args?.role === 'learner') entry.learner = '2026-12-06T12:00:00Z'
+      if (args?.role === 'reviewer') entry.reviewer = '2026-12-06T12:01:00Z'
+      verifiedHashes.set(h, entry)
+      return {
+        element_id: 'el-truss',
+        config_hash: h,
+        learner_previewed_at: entry.learner,
+        reviewer_previewed_at: entry.reviewer,
+        verified: Boolean(entry.learner && entry.reviewer),
+      }
+    }
+    return element
+  })
+
+  const wrapper = mount(PluginEditor, {
+    props: { element },
+    global: {
+      mocks: { $t },
+      stubs: { teleport: true, PluginHost: true, AppButton: { template: '<button v-bind="$attrs"><slot /></button>' }, AppBadge: { template: '<span><slot /></span>' } },
+    },
+  })
+  await flushPromises()
+
+  expect(wrapper.get('[data-testid="irl-preview-status"]').attributes('data-verified')).toBe('false')
+
+  // Open isolated dual preview modal.
+  await wrapper.get('[data-testid="irl-open-preview"]').trigger('click')
+  await flushPromises()
+  expect(wrapper.find('[data-testid="irl-preview-isolation-notice"]').exists()).toBe(true)
+
+  const learner = wrapper.getComponent({ name: 'PluginHost' })
+  expect(learner.props('preview')).toBe(true)
+  expect(JSON.parse(learner.props('element').content_inline).prompt).toBe('Upload a sketch of your bridge truss.')
+  learner.vm.$emit('preview-submit', {
+    files: [{ name: 'bridge-sketch.png', mime: 'image/png', size: 3, data_b64: 'AQID' }],
+    comment: 'Here is my bridge sketch.',
+  })
+  await flushPromises()
+
+  expect(invoke).toHaveBeenCalledWith('irl_record_preview_step', expect.objectContaining({
+    elementId: 'el-truss',
+    role: 'learner',
+  }))
+
+  // Step 2: Reviewer opens the resulting evidence and completes review preview.
+  expect(wrapper.get('[data-testid="irl-preview-reviewer-evidence"]').text()).toContain('bridge-sketch.png')
+  expect(wrapper.get('[data-testid="irl-preview-reviewer-evidence"]').text()).toContain('Here is my bridge sketch.')
+  await wrapper.get('[data-testid="irl-preview-reviewer-complete"]').trigger('click')
+  await flushPromises()
+
+  expect(invoke).toHaveBeenCalledWith('irl_record_preview_step', expect.objectContaining({
+    elementId: 'el-truss',
+    role: 'reviewer',
+  }))
+  expect(wrapper.get('[data-testid="irl-preview-status"]').attributes('data-verified')).toBe('true')
+
+  // Zero production commands invoked during dual preview.
+  const cmds = invoke.mock.calls.map(([c]) => c)
+  expect(cmds).not.toContain('enroll')
+  expect(cmds).not.toContain('irl_submit_for_review')
+  expect(cmds).not.toContain('irl_post_review')
+  expect(cmds).not.toContain('update_progress')
+  expect(cmds).not.toContain('plugin_submit_and_grade')
+
+  // Editing prompt invalidates preview verification until re-verified.
+  await wrapper.get('[data-testid="irl-prompt-input"]').setValue('Upload a sketch AND load calculations.')
+  await flushPromises()
+  expect(wrapper.get('[data-testid="irl-preview-status"]').attributes('data-verified')).toBe('false')
+
   wrapper.unmount()
 })

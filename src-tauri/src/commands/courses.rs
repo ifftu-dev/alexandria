@@ -16,6 +16,7 @@ use crate::domain::course_document::{
     CourseCompletionPolicy, CourseDocumentPayload, DocumentChapter, DocumentElement,
     PublishCourseResult,
 };
+use crate::domain::irl_review_config::{IrlReviewConfig, IRL_REVIEW_PLUGIN_ID};
 use crate::p2p::catalog;
 use crate::p2p::types::SignedGossipMessage;
 use crate::packages::{self, ExecutorDb, PackageDb, PackageDirs};
@@ -534,7 +535,7 @@ pub(crate) async fn prepare_course_document_core(
                         .conn()
                         .prepare(
                             "SELECT e.id, e.title, e.element_type, e.content_cid, e.position, e.duration_seconds, e.content_inline, \
-                                    e.plugin_id, e.plugin_min_version \
+                                    e.plugin_id, e.plugin_min_version, e.plugin_config_cid \
                                  FROM course_elements e WHERE e.chapter_id = ?1 ORDER BY e.position ASC",
                         )
                         .map_err(|e| e.to_string())?;
@@ -553,6 +554,9 @@ pub(crate) async fn prepare_course_document_core(
                                 }
                                 _ => None,
                             };
+                            let plugin_config_cid: Option<String> = row
+                                .get::<_, Option<String>>(9)?
+                                .filter(|_| element_type == "plugin" && plugin_id.as_deref() == Some(IRL_REVIEW_PLUGIN_ID));
                             if let Some(body) = row.get::<_, Option<String>>(6)? {
                                 let practice = match (element_type.as_str(), approved.get(&el_id)) {
                                     ("quiz", Some(items)) => alexandria_studio::drafts::practice_release(&body, items)
@@ -580,6 +584,7 @@ pub(crate) async fn prepare_course_document_core(
                                 // element list is materialised, to keep the row
                                 // closure free of outer borrows.
                                 plugin,
+                                plugin_config_cid,
                                 video_chapters: Vec::new(),
                             })
                         })
@@ -665,6 +670,59 @@ pub(crate) async fn prepare_course_document_core(
         Vec::new()
     };
 
+    // The composer stores drafts with the author's device key. Only the
+    // reviewed, typed terms can be shared with another profile.
+    let mut config_pins = Vec::new();
+    let mut irl_drafts = std::collections::BTreeMap::new();
+    if publish {
+        for element in payload
+            .chapters
+            .iter_mut()
+            .flat_map(|chapter| &mut chapter.elements)
+            .filter(|element| {
+                element
+                    .plugin
+                    .as_ref()
+                    .is_some_and(|p| p.plugin_id == IRL_REVIEW_PLUGIN_ID)
+            })
+        {
+            let required = format!(
+                "irl_preview_required: configure and preview \"{}\" before publishing",
+                element.title
+            );
+            let draft = element
+                .plugin_config_cid
+                .as_ref()
+                .ok_or_else(|| required.clone())?;
+            let bytes = crate::content_store::content::get_bytes_bounded(node, draft, 2_000_000)
+                .await
+                .map_err(|error| format!("{required}: {error}"))?;
+            let config: IrlReviewConfig =
+                serde_json::from_slice(&bytes).map_err(|error| format!("{required}: {error}"))?;
+            config.validate()?;
+            let hash = config.config_hash()?;
+            let id = element.id.clone();
+            db.run("courses.publish.verify-irl-preview", move |db| {
+                if crate::plugins::irl_review::is_preview_verified(db.conn(), &id, &hash)? {
+                    Ok(())
+                } else {
+                    Err(required)
+                }
+            })
+            .await?;
+            if !profile_unchanged() {
+                return Err("profile changed during publication".into());
+            }
+            let public = serde_json::to_vec(&config).map_err(|error| error.to_string())?;
+            let added = crate::content_store::content::add_bytes_unencrypted(node, &public)
+                .await
+                .map_err(|error| error.to_string())?;
+            irl_drafts.insert(element.id.clone(), draft.clone());
+            element.plugin_config_cid = Some(added.hash.clone());
+            config_pins.push(added);
+        }
+    }
+
     if !profile_unchanged() {
         return Err("profile changed during publication".into());
     }
@@ -741,6 +799,19 @@ pub(crate) async fn prepare_course_document_core(
 
             if publish {
                 ensure_drafts_reviewed(db.conn(), &update_course_id)?;
+                // A concurrent edit or newly added activity must pass preview
+                // before we bind this release to the draft.
+                let mut statement = db.conn().prepare(
+                    "SELECT e.id, e.plugin_config_cid FROM course_elements e JOIN course_chapters ch ON ch.id = e.chapter_id
+                     WHERE ch.course_id = ?1 AND e.element_type = 'plugin' AND e.plugin_id = ?2",
+                ).map_err(|error| error.to_string())?;
+                let current = statement.query_map(params![update_course_id, IRL_REVIEW_PLUGIN_ID], |row|
+                    Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?.unwrap_or_default())))
+                    .map_err(|error| error.to_string())?.collect::<rusqlite::Result<std::collections::BTreeMap<_, _>>>()
+                    .map_err(|error| error.to_string())?;
+                if current != irl_drafts {
+                    return Err("IRL Review activity changed during publication; review and publish again".into());
+                }
             }
             record_course_document_binding(
                 db.conn(),
@@ -759,6 +830,15 @@ pub(crate) async fn prepare_course_document_core(
                 content_size,
                 false, // auto_unpin = false: authored content is never evicted
             )?;
+            for config in &config_pins {
+                crate::content_store::storage::upsert_pin(
+                    db.conn(),
+                    &config.hash,
+                    "course",
+                    config.size,
+                    false,
+                )?;
+            }
 
             // Read back the updated course to get the new version number
             let updated_course = get_course_by_id(db.conn(), &update_course_id)?;
@@ -800,13 +880,24 @@ pub(crate) async fn prepare_course_document_core(
         })
         .await?;
 
-    let public_lesson_hashes = signed
+    let mut public_lesson_hashes: Vec<String> = signed
         .chapters
         .iter()
         .flat_map(|c| &c.elements)
         .filter(|e| public_lesson_ids.contains(&e.id))
         .filter_map(|e| e.content_hash.clone())
         .collect();
+    for config_cid in signed
+        .chapters
+        .iter()
+        .flat_map(|c| &c.elements)
+        .filter(|e| e.element_type == "plugin")
+        .filter_map(|e| e.plugin_config_cid.as_ref())
+    {
+        if !config_cid.is_empty() && !public_lesson_hashes.iter().any(|h| h == config_cid) {
+            public_lesson_hashes.push(config_cid.clone());
+        }
+    }
     Ok(PreparedCourse {
         public_lesson_hashes,
         result,
@@ -1279,7 +1370,7 @@ mod tests {
                 };
                 dirs.ensure().expect("package dirs");
                 let node = ContentNode::new(&root.path().join("iroh"));
-                node.start(None).await.expect("start node");
+                node.start_on_loopback().await.expect("start node");
                 let db = test_db();
                 setup_identity(&db);
                 Self {
@@ -1847,6 +1938,214 @@ mod tests {
                 .unwrap()
                 .unwrap();
             assert_eq!(stored.location, PackageArchiveLocation::Draft);
+        }
+
+        #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+        async fn irl_review_config_publishes_to_fresh_learner_profile_after_dual_preview_in_course_and_tutorial(
+        ) {
+            use crate::domain::irl_review_config::{
+                IrlCompletionRule, IrlReviewConfig, IrlRubricCriterion, IrlRubricLevel,
+                IRL_REVIEW_PLUGIN_ID,
+            };
+
+            for kind in ["course", "tutorial"] {
+                let author = Author::new().await;
+                author.course_with(None);
+                author.node.set_content_key([11; 32]).await;
+                let config = IrlReviewConfig {
+                    format_version: 1,
+                    prompt: format!("Submit your {kind} prototype photo and notes."),
+                    accept: "image/*,application/pdf".into(),
+                    max_file_bytes: 8 * 1024 * 1024,
+                    max_files: 3,
+                    rubric: vec![IrlRubricCriterion {
+                        id: "craft".into(),
+                        title: "Craftsmanship".into(),
+                        description: "Clean assembly and clear documentation.".into(),
+                        weight: 1.0,
+                        levels: vec![
+                            IrlRubricLevel {
+                                id: "strong".into(),
+                                label: "Strong".into(),
+                                description: "Meets every requirement.".into(),
+                                score: 1.0,
+                            },
+                            IrlRubricLevel {
+                                id: "revise".into(),
+                                label: "Needs revision".into(),
+                                description: "Missing required annotations.".into(),
+                                score: 0.4,
+                            },
+                        ],
+                    }],
+                    completion_rule: IrlCompletionRule::ReleasedPassing,
+                    pass_score: 0.7,
+                    due_at: Some("2026-12-20T17:00:00Z".into()),
+                    cutoff_at: Some("2026-12-22T17:00:00Z".into()),
+                    max_attempts: Some(2),
+                    default_skills: vec!["prototyping".into()],
+                };
+                let config_json = serde_json::to_string(&config).unwrap();
+                let added = content::add_bytes(&author.node, config_json.as_bytes())
+                    .await
+                    .unwrap();
+
+                {
+                    let db = author.db.lock().unwrap();
+                    db.conn()
+                        .execute(
+                            "UPDATE courses SET kind = ?1 WHERE id = 'course-induction'",
+                            [kind],
+                        )
+                        .unwrap();
+                    db.conn()
+                        .execute(
+                            "UPDATE course_elements \
+                             SET element_type = 'plugin', content_cid = NULL, content_inline = NULL, \
+                                 plugin_id = ?1, plugin_min_version = '0.1.0', plugin_config_cid = ?2 \
+                             WHERE id = 'element-package'",
+                            params![IRL_REVIEW_PLUGIN_ID, added.hash],
+                        )
+                        .unwrap();
+                }
+
+                // Publish must be refused until both learner & reviewer preview verify this config.
+                let err = author
+                    .prepare(true)
+                    .await
+                    .err()
+                    .expect("refused before preview");
+                assert!(err.starts_with("irl_preview_required"), "{kind}: {err}");
+
+                // Record learner then reviewer preview.
+                {
+                    let db = author.db.lock().unwrap();
+                    crate::plugins::irl_review::record_preview_step(
+                        &db,
+                        "element-package",
+                        &config_json,
+                        "learner",
+                    )
+                    .unwrap();
+                    crate::plugins::irl_review::record_preview_step(
+                        &db,
+                        "element-package",
+                        &config_json,
+                        "reviewer",
+                    )
+                    .unwrap();
+                }
+
+                // Publish now succeeds and carries plugin_config_cid + announces blob hash.
+                let published = author
+                    .prepare(true)
+                    .await
+                    .expect("publishes after dual preview");
+                let learner_root = TempDir::new().unwrap();
+                let learner_node = ContentNode::new(learner_root.path());
+                learner_node.start_on_loopback().await.unwrap();
+                learner_node.set_content_key([22; 32]).await;
+                let endpoint = author.node.endpoint().await.unwrap();
+                let socket = endpoint
+                    .bound_sockets()
+                    .into_iter()
+                    .find(|addr| addr.is_ipv4())
+                    .unwrap();
+                assert!(socket.ip().is_loopback());
+                let provider = iroh::EndpointAddr::new(endpoint.id()).with_ip_addr(socket);
+                crate::content_store::fetch::fetch_from_peer(
+                    &learner_node,
+                    provider.clone(),
+                    content::parse_hash(&published.result.content_hash).unwrap(),
+                    2_000_000,
+                )
+                .await
+                .unwrap();
+                let release = content_course::resolve_course_document(
+                    &learner_node,
+                    &published.result.content_hash,
+                )
+                .await
+                .unwrap();
+                assert_eq!(release.kind, kind);
+                let released_cid = release.chapters[0].elements[0]
+                    .plugin_config_cid
+                    .as_ref()
+                    .unwrap();
+                assert!(published.public_lesson_hashes.contains(released_cid));
+                assert_eq!(author.pin(released_cid), Some(("course".to_string(), 0)));
+
+                // Hydrating on a separate fresh learner profile preserves plugin_config_cid
+                // and delivers the exact prompt, accepted formats, rubric, and terms.
+                let learner = test_db();
+                crate::commands::catalog::hydrate_catalog_course_db(
+                    learner.conn(),
+                    &crate::commands::catalog::CatalogHydrateRow {
+                        course_id: release.course_id.clone(),
+                        author_address: release.author_address.clone(),
+                        content_cid: published.result.content_hash,
+                        version: 1,
+                    },
+                    &release,
+                )
+                .unwrap();
+                let learner_cid: Option<String> = learner
+                    .conn()
+                    .query_row(
+                        "SELECT plugin_config_cid FROM course_elements WHERE id = 'element-package'",
+                        [],
+                        |r| r.get(0),
+                    )
+                    .unwrap();
+                let learner_cid = learner_cid.unwrap();
+                let hydrated = get_course_by_id(learner.conn(), &release.course_id).unwrap();
+                assert_eq!(hydrated.kind, kind);
+                assert_eq!(&learner_cid, released_cid);
+                crate::content_store::fetch::fetch_from_peer(
+                    &learner_node,
+                    provider,
+                    content::parse_hash(&learner_cid).unwrap(),
+                    2_000_000,
+                )
+                .await
+                .unwrap();
+                let learner_bytes = content::get_bytes(&learner_node, &learner_cid)
+                    .await
+                    .unwrap();
+                let learner_cfg =
+                    IrlReviewConfig::parse_json(std::str::from_utf8(&learner_bytes).unwrap())
+                        .unwrap();
+                assert_eq!(learner_cfg, config);
+
+                // Editing the prompt invalidates verification and blocks republishing until re-verified.
+                let mut edited = config.clone();
+                edited.prompt.push_str(" Include scale bar.");
+                let edited_json = serde_json::to_string(&edited).unwrap();
+                let edited_blob = content::add_bytes(&author.node, edited_json.as_bytes())
+                    .await
+                    .unwrap();
+                {
+                    let db = author.db.lock().unwrap();
+                    db.conn()
+                        .execute(
+                            "UPDATE course_elements SET plugin_config_cid = ?1 WHERE id = 'element-package'",
+                            [&edited_blob.hash],
+                        )
+                        .unwrap();
+                }
+                let edit_err = author
+                    .prepare(true)
+                    .await
+                    .err()
+                    .expect("refused after config edit");
+                assert!(
+                    edit_err.starts_with("irl_preview_required"),
+                    "{kind}: {edit_err}"
+                );
+
+                learner_node.shutdown().await.unwrap();
+                author.node.shutdown().await.unwrap();
+            }
         }
     }
 }

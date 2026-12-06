@@ -2023,6 +2023,61 @@ fn irl_post_review_impl(
     )
 }
 
+/// Author-facing capability summary for a plugin in the composer picker
+/// (expected evidence, evaluator kind, platform matrix, mobile support,
+/// and credential eligibility).
+#[tauri::command]
+pub async fn plugin_capability_summary(
+    state: State<'_, AppState>,
+    plugin_id: String,
+) -> Result<crate::domain::irl_review_config::PluginCapabilitySummary, String> {
+    plugin_db(
+        &state,
+        DatabaseWorkload::Instructor,
+        "plugin.capability-summary",
+        move |db| crate::plugins::capabilities::capability_summary(db, &plugin_id),
+    )
+    .await
+}
+
+/// Return the current dual-preview verification receipt for an IRL Review
+/// activity's configuration JSON. Any change to assessment-significant fields
+/// produces a new `config_hash` with `verified == false`.
+#[tauri::command]
+pub async fn irl_get_preview_receipt(
+    state: State<'_, AppState>,
+    element_id: String,
+    config_json: String,
+) -> Result<crate::domain::irl_review_config::PreviewReceipt, String> {
+    plugin_db(
+        &state,
+        DatabaseWorkload::Instructor,
+        "plugin.irl-preview-get",
+        move |db| irl_review::get_preview_receipt(db, &element_id, &config_json),
+    )
+    .await
+}
+
+/// Record completion of either the isolated `"learner"` or `"reviewer"` preview
+/// step for an IRL Review activity configuration. Touches only
+/// `plugin_irl_preview_receipts` and creates zero enrollments, submissions, grades,
+/// or credentials.
+#[tauri::command]
+pub async fn irl_record_preview_step(
+    state: State<'_, AppState>,
+    element_id: String,
+    config_json: String,
+    role: String,
+) -> Result<crate::domain::irl_review_config::PreviewReceipt, String> {
+    plugin_db(
+        &state,
+        DatabaseWorkload::Instructor,
+        "plugin.irl-preview-record",
+        move |db| irl_review::record_preview_step(db, &element_id, &config_json, &role),
+    )
+    .await
+}
+
 // ---- P2P discovery --------------------------------------------------------
 
 /// List every plugin known to this node — built-ins + locally-installed +

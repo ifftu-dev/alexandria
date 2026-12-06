@@ -27,6 +27,7 @@
  */
 
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
+import { IRL_REVIEW_PLUGIN_ID } from '@/utils/irlReviewConfig'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { open as openFileDialog } from '@tauri-apps/plugin-dialog'
@@ -80,12 +81,16 @@ const props = defineProps<{
   /** A hosted attempt's plugin item: submissions go to the page, nothing is
    *  graded or stored here. */
   hosted?: boolean
+  /** Isolated author preview: runs in memory only with zero enrollment,
+   *  submission, grade, state, or credential side effects. */
+  preview?: boolean
 }>()
 
 const emit = defineEmits<{
   (e: 'complete'): void
   (e: 'scored-complete', score: number): void
   (e: 'submission', submission: unknown): void
+  (e: 'preview-submit', submission: unknown): void
   (e: 'author-config', json: string): void
 }>()
 
@@ -183,7 +188,9 @@ const pluginCid = ref('')
  *  `submitElement` passes the raw `content_inline` to `plugin_submit_and_grade`. */
 const publishedConfig = ref<string | null>(null)
 const elementContent = computed<unknown>(() => {
-  const raw = props.element.content_inline ?? publishedConfig.value
+  const raw = pluginId.value === IRL_REVIEW_PLUGIN_ID
+    ? publishedConfig.value ?? props.element.content_inline
+    : props.element.content_inline ?? publishedConfig.value
   if (!raw) return null
   let parsed: unknown
   try {
@@ -324,7 +331,7 @@ async function load() {
     const [m, perms, savedState, settings] = await Promise.all([
       invoke<PluginManifest>('plugin_get_manifest', { pluginCid: pluginCid.value }),
       invoke<PluginPermissionRecord[]>('plugin_list_permissions', { pluginId: pluginId.value }),
-      props.hosted || props.mode === 'author'
+      props.hosted || props.preview || props.mode === 'author'
         ? Promise.resolve(null)
         : invoke<string | null>('plugin_load_element_state', { elementId: props.element.id }).catch(
           () => null,
@@ -347,10 +354,15 @@ async function load() {
       permissions.value = perms
       return
     }
-    if (m.authoring && !props.element.content_inline && props.element.content_cid) {
-      const hash = props.element.content_cid
-      if (!/^[0-9a-f]{64}$/.test(hash)) throw new Error('Invalid lesson content hash')
-      publishedConfig.value = await invoke<string>('content_resolve_text', { identifier: hash, maxBytes: 2_000_000 })
+    let configHash: string | null | undefined
+    if (m.authoring && !props.element.content_inline) {
+      configHash = props.element.content_cid
+    } else if (pluginId.value === IRL_REVIEW_PLUGIN_ID && !props.preview && !props.hosted && props.mode !== 'review') {
+      configHash = props.element.plugin_config_cid
+    }
+    if (configHash) {
+      if (!/^[0-9a-f]{64}$/.test(configHash)) throw new Error('Invalid lesson content hash')
+      publishedConfig.value = await invoke<string>('content_resolve_text', { identifier: configHash, maxBytes: 2_000_000 })
     }
     manifest.value = m
     permissions.value = perms
@@ -531,8 +543,8 @@ function onPersistState(blob: unknown) {
   // plugin. Reloaded into the plugin's `init` payload on next mount.
   if (props.mode === 'author') return
   elementState.value = blob
-  // A hosted item's work stays in memory: nothing about it is stored here.
-  if (props.hosted) return
+  // A hosted or isolated-preview item's work stays in memory: nothing about it is stored here.
+  if (props.hosted || props.preview) return
   void invoke('plugin_save_element_state', {
     elementId: props.element.id,
     pluginId: pluginId.value,
@@ -579,6 +591,10 @@ async function onEmitEvent(requestId: number, type: string, payload: unknown) {
   }
   // Special-cased events the plugin awaits a real response from.
   if (type === 'irl_refresh') {
+    if (props.preview) {
+      iframeRef.value?.resolveEvent(requestId, { submissions: [] })
+      return
+    }
     try {
       const submissions = await invoke<IrlSubmission[]>('irl_list_my_submissions', {
         pluginId: pluginId.value,
@@ -642,6 +658,13 @@ async function onSubmit(requestId: number, submission: unknown, metadata: unknow
   // the next item once the service has the answer.
   if (props.hosted) {
     emit('submission', submission ?? {})
+    return
+  }
+
+  // Isolated composer preview — capture in-memory only with zero DB/grade/credential writes.
+  if (props.preview) {
+    emit('preview-submit', submission ?? {})
+    iframeRef.value?.resolveSubmit(requestId, { submission_id: 'preview-sample', preview: true })
     return
   }
 
@@ -774,7 +797,7 @@ function blake3HexHint(): string {
 }
 
 function onComplete(progress: number, advisoryScore: number | null) {
-  if (progress >= 1) {
+  if (!props.preview && progress >= 1) {
     if (advisoryScore !== null) {
       emit('scored-complete', advisoryScore)
     } else {

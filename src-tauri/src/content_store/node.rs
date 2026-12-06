@@ -256,6 +256,42 @@ impl ContentNode {
     /// persisted encrypted at rest using AES-256-GCM. Without one the node
     /// runs under an ephemeral identity that is never written to disk.
     pub async fn start(&self, node_enc_key: Option<&[u8; 32]>) -> Result<(), NodeError> {
+        // Create QUIC endpoint with persistent identity.
+        // iroh 1.0 requires a preset on `builder`; `presets::N0` preserves the
+        // prior default (n0 relays + DNS discovery).
+        let builder = Endpoint::builder(iroh::endpoint::presets::N0);
+        // iOS: the default `DnsResolver` reads the system DNS configuration via
+        // CoreFoundation, which returns NULL and panics on iOS / the simulator
+        // (same class of bug as the `if-watch` SCDynamicStore patch). Use an
+        // explicit public nameserver there instead; desktop keeps system DNS.
+        //
+        // Android reads system DNS through `ndk_context`; rather than override
+        // the resolver here (which iroh's internal `DnsResolver::new()` calls in
+        // net_report / the relay actor would bypass anyway), `JNI_OnLoad` in
+        // lib.rs initializes `ndk_context` up front so the real system read
+        // works everywhere. So Android keeps system DNS like desktop.
+        #[cfg(target_os = "ios")]
+        let builder = builder.dns_resolver(iroh::dns::DnsResolver::with_nameserver(
+            ([1, 1, 1, 1], 53).into(),
+        ));
+        self.start_with_builder(node_enc_key, builder).await
+    }
+
+    #[cfg(test)]
+    pub(crate) async fn start_on_loopback(&self) -> Result<(), NodeError> {
+        let builder = Endpoint::builder(iroh::endpoint::presets::Minimal)
+            .relay_mode(iroh::RelayMode::Disabled)
+            .clear_ip_transports()
+            .bind_addr("127.0.0.1:0")
+            .expect("valid loopback address");
+        self.start_with_builder(None, builder).await
+    }
+
+    async fn start_with_builder(
+        &self,
+        node_enc_key: Option<&[u8; 32]>,
+        builder: iroh::endpoint::Builder,
+    ) -> Result<(), NodeError> {
         let mut inner = self.inner.lock().await;
         Self::finish_pending_close(&mut inner).await?;
 
@@ -280,25 +316,7 @@ impl ContentNode {
             ))
             .build();
 
-        // Create QUIC endpoint with persistent identity.
-        // iroh 1.0 requires a preset on `builder`; `presets::N0` preserves the
-        // prior default (n0 relays + DNS discovery).
         crate::diag::log("node.start: Endpoint::bind()...");
-        let builder = Endpoint::builder(iroh::endpoint::presets::N0);
-        // iOS: the default `DnsResolver` reads the system DNS configuration via
-        // CoreFoundation, which returns NULL and panics on iOS / the simulator
-        // (same class of bug as the `if-watch` SCDynamicStore patch). Use an
-        // explicit public nameserver there instead; desktop keeps system DNS.
-        //
-        // Android reads system DNS through `ndk_context`; rather than override
-        // the resolver here (which iroh's internal `DnsResolver::new()` calls in
-        // net_report / the relay actor would bypass anyway), `JNI_OnLoad` in
-        // lib.rs initializes `ndk_context` up front so the real system read
-        // works everywhere. So Android keeps system DNS like desktop.
-        #[cfg(target_os = "ios")]
-        let builder = builder.dns_resolver(iroh::dns::DnsResolver::with_nameserver(
-            ([1, 1, 1, 1], 53).into(),
-        ));
         let endpoint = builder
             .secret_key(secret_key)
             .transport_config(transport_config)
