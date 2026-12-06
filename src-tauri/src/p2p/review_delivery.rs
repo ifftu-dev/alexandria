@@ -1,0 +1,665 @@
+//! Private review RPC. The libp2p connection authenticates a device, while a signature binds
+//! its current profile DID to both ends of this stream and the request nonce.
+use super::{inbound::InboundDatabase, network::SwarmCommand};
+use crate::{
+    course_staff,
+    db::Database,
+    domain::{course_staff::CourseStaffList, plugin::ReviewQueueItem},
+    plugins::{
+        irl_attempts::{
+            self,
+            delivery::{self, Chunk, Feedback, Manifest, Transfer},
+            review,
+        },
+        irl_review,
+    },
+};
+use alexandria_verify::did::{derive_did_key, parse_did_key, resolve_did_key};
+use anyhow::{anyhow, ensure, Context, Result};
+use ed25519_dalek::{Signature, Signer, SigningKey};
+use libp2p::PeerId;
+use serde::{Deserialize, Serialize};
+use std::{sync::Arc, time::Duration};
+use tokio::sync::{mpsc, oneshot};
+
+#[derive(Debug, Serialize, Deserialize)]
+pub(crate) enum Request {
+    Hello,
+    Offer(Box<Manifest>),
+    Chunk(Chunk),
+    Feedback(Feedback),
+    Replacement {
+        course: String,
+        id: String,
+        at: chrono::DateTime<chrono::Utc>,
+    },
+    Queue {
+        course: String,
+        cached: Vec<String>,
+    },
+    Act {
+        course: String,
+        id: String,
+        action: review::StaffAction,
+    },
+    File {
+        course: String,
+        id: String,
+        revision: u32,
+        position: u32,
+        offset: usize,
+    },
+    Decide {
+        course: String,
+        id: String,
+        decision: review::Decision,
+    },
+    Staff(CourseStaffList),
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub(crate) enum Reply {
+    Ok,
+    Denied,
+    Transfer(Transfer),
+    Queue {
+        items: Vec<ReviewQueueItem>,
+        actions: Vec<String>,
+        expired: Vec<String>,
+    },
+    Review(Box<review::Review>),
+    Bytes(review::FileChunk),
+    Decision(review::DecisionReceipt),
+}
+
+fn handle(db: &Database, local: &str, actor: &str, request: Request) -> Result<Reply> {
+    match request {
+        Request::Hello => Ok(Reply::Ok),
+        Request::Offer(m) => Ok(Reply::Transfer(delivery::offer(db, local, actor, &m)?)),
+        Request::Chunk(c) => Ok(Reply::Transfer(delivery::chunk(db, local, actor, c)?)),
+        Request::Replacement { course, id, at } => {
+            delivery::replacement(db, local, actor, &course, &id, at)?;
+            Ok(Reply::Ok)
+        }
+        Request::Feedback(f) => {
+            delivery::receive_feedback(db, local, actor, f)?;
+            Ok(Reply::Ok)
+        }
+        Request::Queue { course, cached } => {
+            delivery::require_inbox(db, local, &course)?;
+            let items: Vec<_> = irl_review::course_queue(
+                db.conn(),
+                actor,
+                Some(&course),
+                Some(crate::domain::irl_review_config::IRL_REVIEW_PLUGIN_ID),
+            )
+            .map_err(|e| anyhow!(e))?
+            .into_iter()
+            .filter(|item| item.review_course_id.is_some())
+            .collect();
+            let mut actions = Vec::new();
+            for item in &items {
+                let action:Option<String>=db.conn().query_row(
+                    "SELECT CASE WHEN reviewer_did=?2 OR reviewer_did IS NULL THEN
+                        printf('%s:%d:%s:%s',id,decision_version,COALESCE(reviewer_did,'unassigned'),COALESCE(replacement_requested_at,'')) END
+                     FROM irl_attempts WHERE course_id=?3 AND id=?1",
+                    rusqlite::params![item.id,actor,course],|r|r.get(0))?;
+                if let Some(action) = action {
+                    actions.push(action);
+                }
+            }
+            let expired = cached
+                .into_iter()
+                .filter(|id| review::may_open(db, actor, &course, id).is_err())
+                .collect();
+            Ok(Reply::Queue {
+                items,
+                actions,
+                expired,
+            })
+        }
+        Request::Act { course, id, action } => {
+            delivery::require_inbox(db, local, &course)?;
+            if matches!(action, review::StaffAction::Claim) {
+                delivery::claim(db, actor, &course, &id)?;
+            }
+            Ok(Reply::Review(Box::new(review::act(
+                db, actor, &course, &id, action,
+            )?)))
+        }
+        Request::File {
+            course,
+            id,
+            revision,
+            position,
+            offset,
+        } => {
+            delivery::require_inbox(db, local, &course)?;
+            Ok(Reply::Bytes(review::attachment_chunk(
+                db, actor, &course, &id, revision, position, offset,
+            )?))
+        }
+        Request::Decide {
+            course,
+            id,
+            decision,
+        } => {
+            delivery::require_inbox(db, local, &course)?;
+            let receipt = review::decide(db, actor, &course, &id, &decision, chrono::Utc::now())?;
+            if receipt.conflicted
+                || matches!(
+                    decision.decision,
+                    review::DecisionKind::Escalate { .. } | review::DecisionKind::Recommend { .. }
+                )
+            {
+                delivery::notify(
+                    db.conn(),
+                    &format!("review:{id}:{}", receipt.version),
+                    "Review needs your decision",
+                    "/instructor/inbox",
+                )?;
+            }
+            Ok(Reply::Decision(receipt))
+        }
+        Request::Staff(list) => {
+            let course = &list.payload.course_id;
+            delivery::require_inbox(db, actor, course)?;
+            let previous = course_staff::get_staff_list(db.conn(), course)?;
+            ensure!(
+                list.payload
+                    .entries
+                    .iter()
+                    .any(|e| e.staff_did.as_str() == local)
+                    || previous.as_ref().is_some_and(|l| l
+                        .payload
+                        .entries
+                        .iter()
+                        .any(|e| e.staff_did.as_str() == local))
+                    || previous.as_ref() == Some(&list),
+                "not a recipient"
+            );
+            if previous.as_ref() != Some(&list) {
+                course_staff::apply_signed_staff_list(db.conn(), &list)?;
+            }
+            if !list
+                .payload
+                .entries
+                .iter()
+                .any(|e| e.staff_did.as_str() == local)
+            {
+                db.conn()
+                    .execute("DELETE FROM irl_remote_drafts WHERE course=?1", [course])?;
+                db.conn()
+                    .execute("DELETE FROM irl_remote_queue WHERE course=?1", [course])?;
+                db.conn().execute("UPDATE irl_pending_decisions SET status='rejected' WHERE course=?1 AND status='queued'",[course])?;
+                db.conn()
+                    .execute("DELETE FROM irl_pending_claims WHERE course=?1", [course])?;
+            }
+            Ok(Reply::Ok)
+        }
+    }
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Frame {
+    did: String,
+    nonce: String,
+    at: i64,
+    body: String,
+    signature: String,
+}
+
+pub(crate) fn protocol() -> Result<String> {
+    let network = crate::network_profile::embedded_preprod().map_err(|e| anyhow!("{e}"))?;
+    Ok(format!("{}/private-review/1", network.protocol_namespace))
+}
+
+impl Frame {
+    fn signing_bytes(&self, from: PeerId, to: PeerId, reply: bool) -> Result<Vec<u8>> {
+        Ok(serde_json::to_vec(&(
+            protocol()?,
+            from.to_string(),
+            to.to_string(),
+            reply,
+            &self.did,
+            &self.nonce,
+            self.at,
+            &self.body,
+        ))?)
+    }
+    fn sign(
+        key: &SigningKey,
+        from: PeerId,
+        to: PeerId,
+        nonce: String,
+        reply: bool,
+        body: &impl Serialize,
+    ) -> Result<Self> {
+        let mut f = Self {
+            did: derive_did_key(key).0,
+            nonce,
+            at: chrono::Utc::now().timestamp(),
+            body: serde_json::to_string(body)?,
+            signature: String::new(),
+        };
+        f.signature = hex::encode(key.sign(&f.signing_bytes(from, to, reply)?).to_bytes());
+        Ok(f)
+    }
+    fn verify(&self, from: PeerId, to: PeerId, reply: bool) -> Result<()> {
+        ensure!(
+            self.at.abs_diff(chrono::Utc::now().timestamp()) <= 120 && self.nonce.len() == 36,
+            "expired request"
+        );
+        let key = resolve_did_key(&parse_did_key(&self.did)?)?;
+        key.verify_strict(
+            &self.signing_bytes(from, to, reply)?,
+            &Signature::from_slice(&hex::decode(&self.signature)?)?,
+        )?;
+        Ok(())
+    }
+}
+
+pub(crate) fn respond(
+    db: &Database,
+    key: &SigningKey,
+    me: PeerId,
+    peer: PeerId,
+    f: Frame,
+) -> Result<Frame> {
+    f.verify(peer, me, false)?;
+    let local = derive_did_key(key);
+    ensure!(
+        crate::settings::SettingsStore::get(
+            db.conn(),
+            crate::settings::registry::keys::IDENTITY_LOCAL_DID
+        ) == local.as_str(),
+        "profile changed"
+    );
+    let reply = match handle(db, local.as_str(), &f.did, serde_json::from_str(&f.body)?) {
+        Ok(reply) => reply,
+        Err(error)
+            if error.chain().any(|cause| {
+                matches!(cause.downcast_ref::<rusqlite::Error>(),
+            Some(rusqlite::Error::SqliteFailure(e,_)) if matches!(e.code,
+                rusqlite::ErrorCode::DatabaseBusy|rusqlite::ErrorCode::DatabaseLocked|
+                rusqlite::ErrorCode::SystemIoFailure|rusqlite::ErrorCode::DiskFull|
+                rusqlite::ErrorCode::OperationInterrupted|rusqlite::ErrorCode::OutOfMemory))
+            }) =>
+        {
+            return Err(error)
+        }
+        Err(_) => Reply::Denied,
+    };
+    Frame::sign(key, me, peer, f.nonce, true, &reply)
+}
+
+#[derive(Clone)]
+pub(crate) struct Client {
+    tx: mpsc::Sender<SwarmCommand>,
+    me: PeerId,
+    key: Arc<SigningKey>,
+    db: InboundDatabase,
+    events: mpsc::Sender<super::types::P2pEvent>,
+    identities: Arc<tokio::sync::RwLock<std::collections::HashMap<PeerId, String>>>,
+}
+impl Client {
+    pub fn new(
+        tx: mpsc::Sender<SwarmCommand>,
+        me: PeerId,
+        key: Arc<SigningKey>,
+        db: InboundDatabase,
+        events: mpsc::Sender<super::types::P2pEvent>,
+    ) -> Self {
+        Self {
+            tx,
+            me,
+            key,
+            db,
+            events,
+            identities: Default::default(),
+        }
+    }
+    async fn peers(&self) -> Result<Vec<PeerId>> {
+        let (tx, mut rx) = mpsc::channel(1);
+        self.tx
+            .send(SwarmCommand::Peers { reply: tx })
+            .await
+            .map_err(|_| anyhow!("node stopped"))?;
+        let peers = rx.recv().await.context("node stopped")?;
+        self.identities
+            .write()
+            .await
+            .retain(|peer, _| peers.contains(peer));
+        Ok(peers)
+    }
+    async fn exchange(
+        &self,
+        peer: PeerId,
+        expected: Option<&str>,
+        request: Request,
+    ) -> Result<(String, Reply)> {
+        let nonce = uuid::Uuid::new_v4().to_string();
+        let frame = Frame::sign(&self.key, self.me, peer, nonce.clone(), false, &request)?;
+        let (tx, rx) = oneshot::channel();
+        self.tx
+            .send(SwarmCommand::Review {
+                peer,
+                frame,
+                reply: tx,
+            })
+            .await
+            .map_err(|_| anyhow!("node stopped"))?;
+        let f = rx.await??;
+        f.verify(peer, self.me, true)?;
+        ensure!(
+            f.nonce == nonce && expected.is_none_or(|did| did == f.did),
+            "unexpected peer response"
+        );
+        Ok((f.did, serde_json::from_str(&f.body)?))
+    }
+    async fn identity(&self, peer: PeerId) -> Result<String> {
+        if let Some(did) = self.identities.read().await.get(&peer).cloned() {
+            return Ok(did);
+        }
+        let (did, reply) = self.exchange(peer, None, Request::Hello).await?;
+        ensure!(matches!(reply, Reply::Ok), "unavailable");
+        self.identities.write().await.insert(peer, did.clone());
+        Ok(did)
+    }
+    pub(crate) async fn request(&self, did: &str, req: Request) -> Result<Reply> {
+        self.run(|_, _| Ok(())).await?;
+        for peer in self.peers().await? {
+            if self.identity(peer).await.as_deref().ok() == Some(did) {
+                return Ok(self.exchange(peer, Some(did), req).await?.1);
+            }
+        }
+        Err(anyhow!("course inbox offline"))
+    }
+    async fn run<T: Send + 'static>(
+        &self,
+        f: impl FnOnce(&Database, &str) -> Result<T> + Send + 'static,
+    ) -> Result<T> {
+        let did = derive_did_key(&self.key).0;
+        self.db
+            .run("p2p.review-delivery", move |db| {
+                if crate::settings::SettingsStore::get(
+                    db.conn(),
+                    crate::settings::registry::keys::IDENTITY_LOCAL_DID,
+                ) != did
+                {
+                    return Err("profile changed".into());
+                }
+                f(db, &did).map_err(|e| e.to_string())
+            })
+            .await
+            .map_err(|e| anyhow!(e))
+    }
+    async fn upload(
+        &self,
+        peer: PeerId,
+        owner: &str,
+        job: irl_attempts::DeliveryJob,
+    ) -> Result<()> {
+        let j = job.clone();
+        let dest = owner.to_string();
+        let manifest = self
+            .run(move |db, local| {
+                let m = Manifest::from_job(db, local, &j)?;
+                delivery::require_inbox(db, &dest, &m.attempt.course_id)?;
+                irl_attempts::begin_transfer(db.conn(), &j)?;
+                Ok(m)
+            })
+            .await?;
+        let mut previous = None;
+        let mut request = Request::Offer(Box::new(manifest));
+        loop {
+            match self.exchange(peer, Some(owner), request).await?.1 {
+                Reply::Transfer(Transfer::Next { position, offset }) => {
+                    ensure!(
+                        previous.is_none_or(|cursor| cursor < (position, offset)),
+                        "transfer cursor did not advance"
+                    );
+                    previous = Some((position, offset));
+                    let j = job.clone();
+                    let c = self
+                        .run(move |db, local| {
+                            delivery::outgoing_chunk(db, local, &j, position, offset)
+                        })
+                        .await?;
+                    request = Request::Chunk(c);
+                }
+                Reply::Transfer(Transfer::Received { at }) => {
+                    return self
+                        .run(move |db, _| irl_attempts::record_staff_receipt(db.conn(), &job, at))
+                        .await
+                }
+                _ => return Err(anyhow!("attempt delivery refused")),
+            }
+        }
+    }
+    async fn sync(&self, peer: PeerId, did: &str) -> Result<()> {
+        let dest = did.to_owned();
+        let jobs = self
+            .run(move |db, local| {
+                let mut jobs = vec![];
+                for job in irl_attempts::pending(db.conn())? {
+                    if job.learner_did != local {
+                        continue;
+                    }
+                    let course: String = db.conn().query_row(
+                        "SELECT course_id FROM irl_attempts WHERE id=?1",
+                        [&job.attempt_id],
+                        |r| r.get(0),
+                    )?;
+                    if delivery::require_inbox(db, &dest, &course).is_ok() {
+                        jobs.push(job);
+                    }
+                }
+                Ok(jobs)
+            })
+            .await?;
+        for job in jobs {
+            let _ = self.upload(peer, did, job).await;
+        }
+        let owner = did.to_owned();
+        let replacements = self.run(move |db, learner| {
+            let mut stmt = db.conn().prepare(
+                "SELECT a.course_id, a.id, a.replacement_requested_at FROM irl_attempts a
+                 JOIN courses c ON a.course_id=c.id WHERE NOT a.remote AND a.learner_did=?1
+                 AND c.creator_did=?2 AND a.replacement_requested_at IS NOT NULL AND NOT a.replacement_ack",
+            )?;
+            let rows = stmt.query_map(rusqlite::params![learner, owner], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?))
+            })?;
+            Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+        }).await?;
+        for (course, id, timestamp) in replacements {
+            let request = Request::Replacement {
+                course,
+                id: id.clone(),
+                at: timestamp.parse()?,
+            };
+            if matches!(self.exchange(peer, Some(did), request).await?.1, Reply::Ok) {
+                self.run(move |db, learner| {
+                    db.conn().execute(
+                        "UPDATE irl_attempts SET replacement_ack=1 WHERE id=?1 AND learner_did=?2
+                         AND replacement_requested_at=?3 AND NOT remote",
+                        rusqlite::params![id, learner, timestamp],
+                    )?;
+                    Ok(())
+                })
+                .await?;
+            }
+        }
+        let dest = did.to_owned();
+        let feedback = self
+            .run(move |db, local| delivery::feedback(db, local, &dest))
+            .await?;
+        for f in feedback {
+            let id = f.id.clone();
+            let version = f.version;
+            let state = f.state.clone().unwrap_or_default();
+            if matches!(
+                self.exchange(peer, Some(did), Request::Feedback(f))
+                    .await?
+                    .1,
+                Reply::Ok
+            ) {
+                let dest = did.to_owned();
+                self.run(move |db, local| {
+                    delivery::ack_feedback(db, local, &dest, &id, version, &state)
+                })
+                .await?;
+            }
+        }
+        self.sync_staff(peer, did).await
+    }
+    pub async fn drive(self) {
+        let mut tick = tokio::time::interval(Duration::from_secs(2));
+        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            tick.tick().await;
+            let events = self
+                .db
+                .run_in_session("irl.notification-events", |db| {
+                    let tx = db
+                        .conn()
+                        .unchecked_transaction()
+                        .map_err(|e| e.to_string())?;
+                    let rows = (|| -> Result<Vec<crate::notifications::Recorded>> {
+                        let unread = tx.query_row(
+                            "SELECT COUNT(*) FROM notifications WHERE read_at IS NULL",
+                            [],
+                            |r| r.get(0),
+                        )?;
+                        let mut stmt = tx.prepare(
+                            "SELECT row_json FROM irl_notification_events ORDER BY rowid LIMIT 64",
+                        )?;
+                        let raw = stmt.query_map([], |r| r.get::<_, String>(0))?;
+                        raw.map(|row| {
+                            Ok(crate::notifications::Recorded {
+                                row: serde_json::from_str(&row?)?,
+                                unread,
+                            })
+                        })
+                        .collect()
+                    })()
+                    .map_err(|e| e.to_string())?;
+                    for row in &rows {
+                        tx.execute(
+                            "DELETE FROM irl_notification_events WHERE id=?1",
+                            [&row.row.id],
+                        )
+                        .map_err(|e| e.to_string())?;
+                    }
+                    tx.commit().map_err(|e| e.to_string())?;
+                    Ok(rows)
+                })
+                .await;
+            if let Ok((rows, session)) = events {
+                for recorded in rows {
+                    if self
+                        .events
+                        .send(super::types::P2pEvent::ReviewNotification {
+                            session: session.clone(),
+                            recorded,
+                        })
+                        .await
+                        .is_err()
+                    {
+                        return;
+                    }
+                }
+            }
+            let Ok(peers) = self.peers().await else { break };
+            use futures::{stream, StreamExt};
+            let client = &self;
+            stream::iter(peers)
+                .for_each_concurrent(4, |p| async move {
+                    if let Ok(did) = client.identity(p).await {
+                        let _ = client.sync(p, &did).await;
+                    }
+                })
+                .await;
+        }
+    }
+}
+mod staff;
+
+/// Existing learner profiles may already have frozen work when this protocol first
+/// starts. Recover its original public terms from the learner's enrolled
+/// release, including releases the author has since superseded.
+pub(crate) async fn recover_pending_terms(
+    db: InboundDatabase,
+    content: Arc<crate::content_store::node::ContentNode>,
+) -> Result<()> {
+    let jobs = db
+        .run("irl.pending-release-proofs", |db| {
+            let mut stmt = db
+                .conn()
+                .prepare(
+                    "SELECT DISTINCT a.id,a.course_document_cid,a.element_id FROM irl_attempts a
+             JOIN irl_evidence_revisions r ON r.attempt_id=a.id
+             WHERE NOT a.remote AND a.published_config IS NULL AND a.course_document_cid IS NOT NULL
+             AND r.receipt!='received_by_staff'",
+                )
+                .map_err(|e| e.to_string())?;
+            let rows = stmt
+                .query_map([], |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, String>(2)?,
+                    ))
+                })
+                .map_err(|e| e.to_string())?;
+            rows.collect::<rusqlite::Result<Vec<_>>>()
+                .map_err(|e| e.to_string())
+        })
+        .await
+        .map_err(|e| anyhow!(e))?;
+    for (id, release, element) in jobs {
+        let Ok(document) =
+            crate::content_store::course::resolve_course_document(&content, &release).await
+        else {
+            continue;
+        };
+        let Some(config) = document
+            .chapters
+            .iter()
+            .flat_map(|ch| &ch.elements)
+            .find(|e| e.id == element)
+            .and_then(|e| e.plugin_config_cid.as_ref())
+        else {
+            continue;
+        };
+        let Ok(bytes) =
+            crate::content_store::content::get_bytes_bounded(&content, config, 2_000_000).await
+        else {
+            continue;
+        };
+        let raw = String::from_utf8(bytes)?;
+        let proof = serde_json::to_string(&document)?;
+        db.run("irl.recover-pending-terms", move |db| {
+            let tx = db
+                .conn()
+                .unchecked_transaction()
+                .map_err(|e| e.to_string())?;
+            tx.execute(
+                "INSERT OR IGNORE INTO irl_release_proofs VALUES(?1,?2)",
+                rusqlite::params![release, proof],
+            )
+            .map_err(|e| e.to_string())?;
+            tx.execute(
+                "UPDATE irl_attempts SET published_config=?1
+                 WHERE id=?2 AND course_document_cid=?3 AND published_config IS NULL",
+                rusqlite::params![raw, id, release],
+            )
+            .map_err(|e| e.to_string())?;
+            tx.commit().map_err(|e| e.to_string())
+        })
+        .await
+        .map_err(|e| anyhow!(e))?;
+    }
+    Ok(())
+}

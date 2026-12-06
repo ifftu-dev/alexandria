@@ -29,7 +29,7 @@ use crate::plugins::wasm_runtime::{GraderBudgets, ScoreRecord};
 use crate::plugins::{builtins, catalog, irl_review, manifest, registry, verifier};
 use crate::AppState;
 
-async fn plugin_db<T, F>(
+pub(super) async fn plugin_db<T, F>(
     state: &State<'_, AppState>,
     workload: DatabaseWorkload,
     label: &'static str,
@@ -2004,6 +2004,9 @@ pub async fn irl_staff_review(
     attempt_id: String,
     action: review::StaffAction,
 ) -> Result<review::Review, String> {
+    if let Some(owner) = super::private_reviews::owner(&state, &course_id).await? {
+        return super::private_reviews::act(&state, &owner, course_id, attempt_id, action).await;
+    }
     plugin_db(
         &state,
         DatabaseWorkload::Instructor,
@@ -2025,6 +2028,12 @@ pub async fn irl_review_attachment(
     position: u32,
 ) -> Result<String, String> {
     use base64::Engine;
+    if let Some(owner) = super::private_reviews::owner(&state, &course_id).await? {
+        return super::private_reviews::attachment(
+            &state, &owner, course_id, attempt_id, revision, position,
+        )
+        .await;
+    }
     plugin_db(
         &state,
         DatabaseWorkload::Instructor,
@@ -2052,6 +2061,10 @@ pub async fn irl_review_decide(
     attempt_id: String,
     request: review::Decision,
 ) -> Result<review::DecisionReceipt, String> {
+    if let Some(owner) = super::private_reviews::owner(&state, &course_id).await? {
+        return super::private_reviews::decide(&state, &owner, course_id, attempt_id, request)
+            .await;
+    }
     plugin_db(
         &state,
         DatabaseWorkload::Instructor,
@@ -2154,7 +2167,7 @@ pub async fn irl_list_my_submissions(
 
 /// The profile's DID, read from its identity: the review inbox records and
 /// lists whose work is whose, and signs nothing, so it needs no keys.
-fn profile_did(db: &Database) -> Result<String, String> {
+pub(super) fn profile_did(db: &Database) -> Result<String, String> {
     crate::commands::identity::local_did(db.conn())
         .ok_or_else(|| "this profile has no identity yet".to_string())
 }

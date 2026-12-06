@@ -213,6 +213,10 @@ pub struct NetworkStatus {
 /// Events emitted by the P2P layer to the application.
 #[derive(Debug, Clone)]
 pub enum P2pEvent {
+    ReviewNotification {
+        session: crate::profile::scope::ProfileSession,
+        recorded: crate::notifications::Recorded,
+    },
     /// A new peer connected.
     PeerConnected { peer_id: String },
     /// A peer disconnected.

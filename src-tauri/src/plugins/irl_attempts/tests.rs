@@ -320,3 +320,5 @@ fn interrupted_delivery_stays_queued_until_the_matching_staff_receipt_arrives() 
 }
 
 mod review_lifecycle;
+
+mod private_delivery;

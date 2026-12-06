@@ -19,7 +19,7 @@ pub struct Decision {
     pub decision: DecisionKind,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct StaffDecision {
     pub applied_version: Option<u32>,
     pub reviewer_did: String,
@@ -179,7 +179,23 @@ fn apply(
         "INSERT INTO irl_learner_outcomes(attempt_id,version,outcome_json) VALUES (?1,?2,?3)",
         params![a.id, version, serde_json::to_string(&outcome)?],
     )?;
-    if let Some(due) = outcome.new_due_at {
+    if conn.query_row(
+        "SELECT remote FROM irl_attempts WHERE id=?1",
+        [&a.id],
+        |r| r.get::<_, bool>(0),
+    )? {
+        return Ok(());
+    }
+    apply_learner_progress(db, a, &outcome)
+}
+
+pub(in crate::plugins::irl_attempts) fn apply_learner_progress(
+    db: &Database,
+    a: &Attempt,
+    outcome: &LearnerOutcome,
+) -> Result<()> {
+    let conn = db.conn();
+    if let Some(due) = outcome.new_due_at.clone() {
         // A learner may already have started their next attempt before the
         // review arrived. Extend its terms while the evidence is still mutable.
         let pending: Option<(String, String)> = conn
@@ -244,8 +260,9 @@ fn update_completion(db: &Database, conn: &Connection, a: &Attempt) -> Result<()
     Ok(())
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct DecisionReceipt {
+    pub delivery: String,
     pub version: u32,
     pub conflicted: bool,
 }
@@ -279,7 +296,26 @@ pub fn decide(
             author == actor && serde_json::from_str::<Decision>(&raw)? == *request,
             "decision identifier reused"
         );
+        // A repeated operation also asks for the learner's acknowledgement.
+        // A feedback message contains all retained learner outcomes through its version.
+        let delivered: bool = tx.query_row(
+            "SELECT EXISTS(
+                SELECT 1 FROM irl_staff_decisions d
+                JOIN irl_learner_outcomes o ON o.attempt_id=d.attempt_id AND o.version=d.applied_version
+                JOIN irl_feedback_delivery f ON f.attempt_id=d.attempt_id
+                WHERE d.attempt_id=?1 AND d.operation_id=?2
+                AND CAST(f.receipt AS INTEGER)>=o.version)",
+            params![id, request.operation_id], |r| r.get(0),
+        )?;
         return Ok(DecisionReceipt {
+            delivery: if access.conflicted {
+                "conflict"
+            } else if delivered {
+                "delivered"
+            } else {
+                "saved"
+            }
+            .into(),
             version: access.version,
             conflicted: access.conflicted,
         });
@@ -345,6 +381,7 @@ pub fn decide(
     }
     tx.commit()?;
     Ok(DecisionReceipt {
+        delivery: if competing { "conflict" } else { "saved" }.into(),
         version,
         conflicted: competing,
     })

@@ -1,6 +1,6 @@
 mod decisions;
 use anyhow::{ensure, Context, Result};
-pub(super) use decisions::outcomes;
+pub(super) use decisions::{apply_learner_progress, outcomes};
 pub use decisions::{
     decide, Decision, DecisionKind, DecisionReceipt, LearnerOutcome, OutcomeKind, StaffDecision,
 };
@@ -15,7 +15,7 @@ use crate::domain::course_staff::{
     CourseStaffRole, StaffAction as Permission, StaffCapabilities, UnclaimedRouting,
 };
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum StaffAction {
     Open,
@@ -54,14 +54,14 @@ pub struct Draft {
     pub private_note: String,
 }
 
-#[derive(Debug, Clone, Copy, Deserialize)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TimestampField {
     SubmittedAt,
     ReceivedAt,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct Note {
     pub clock: Option<String>,
     pub disputed_at: Option<String>,
@@ -71,8 +71,9 @@ pub struct Note {
     pub created_at: String,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct Review {
+    pub delivery: Option<String>,
     pub actor_did: String,
     pub learner_did: String,
     pub attempt: Attempt,
@@ -126,10 +127,10 @@ fn access(conn: &Connection, actor: &str, course: &str, id: &str) -> Result<Acce
         .query_row(
             "SELECT learner_did, reviewer_did, review_state,decision_version,conflicted
              FROM irl_attempts a
-         JOIN enrollments en ON en.id=a.enrollment_id AND en.course_id=a.course_id
+         LEFT JOIN enrollments en ON en.id=a.enrollment_id AND en.course_id=a.course_id
          JOIN course_elements el ON el.id=a.element_id
          JOIN course_chapters ch ON ch.id=el.chapter_id AND ch.course_id=a.course_id
-         WHERE a.id=?1 AND a.course_id=?2 AND EXISTS (
+         WHERE (a.remote OR en.id IS NOT NULL) AND a.id=?1 AND a.course_id=?2 AND EXISTS (
             SELECT 1 FROM irl_evidence_revisions WHERE attempt_id=a.id
              AND receipt='received_by_staff')",
             params![id, course],
@@ -303,8 +304,17 @@ pub fn act(
         .collect::<rusqlite::Result<_>>()?;
     let decisions = decisions::decisions(&tx, id)?;
     attempt.review_state = access.state.clone().or(attempt.review_state);
+    let delivery = if decisions.is_empty() {
+        None
+    } else if access.conflicted {
+        Some("conflict".into())
+    } else {
+        let delivered:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM irl_feedback_delivery d JOIN irl_attempts a ON a.id=d.attempt_id WHERE a.id=?1 AND d.receipt=printf('%d-%s',a.decision_version,a.review_state) AND a.review_state IN ('released','revision_requested'))",[id],|r|r.get(0))?;
+        Some(if delivered { "delivered" } else { "saved" }.into())
+    };
     tx.commit()?;
     Ok(Review {
+        delivery,
         attempt,
         draft,
         notes,
@@ -317,6 +327,10 @@ pub fn act(
         learner_did: access.learner,
         capabilities: access.caps,
     })
+}
+
+pub(crate) fn may_open(db: &Database, actor: &str, course: &str, id: &str) -> Result<()> {
+    access(db.conn(), actor, course, id)?.require_evidence(actor)
 }
 
 pub fn read_attachment(
@@ -407,4 +421,48 @@ pub fn receive_claim(
         params![id,actor,snapshot.version,snapshot.revision])?;
     tx.commit()?;
     Ok(assigned)
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub(crate) struct FileChunk {
+    pub data: Vec<u8>,
+    pub end: bool,
+    pub hash: String,
+}
+pub(crate) fn attachment_chunk(
+    db: &Database,
+    actor: &str,
+    course: &str,
+    id: &str,
+    revision: u32,
+    position: u32,
+    offset: usize,
+) -> Result<FileChunk> {
+    let tx = db.conn().unchecked_transaction()?;
+    let access = access(&tx, actor, course, id)?;
+    access.require_evidence(actor)?;
+    ensure_received(&tx, id, revision)?;
+    let (data, end, hash): (Vec<u8>, bool, Option<String>) = tx.query_row(
+        "SELECT substr(bytes,?4+1,?5),length(bytes)<=?4+?5,file_hash FROM irl_private_files
+         WHERE attempt_id=?1 AND revision=?2 AND position=?3 AND ?4<=length(bytes)",
+        params![
+            id,
+            revision,
+            position,
+            i64::try_from(offset)?,
+            super::delivery::CHUNK as u32
+        ],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+    )?;
+    let hash = match hash {
+        Some(hash) => hash,
+        None => {
+            let bytes = super::attachment(&tx, &access.learner, id, revision, position)?;
+            let hash = blake3::hash(&bytes).to_hex().to_string();
+            tx.execute("UPDATE irl_private_files SET file_hash=?4 WHERE attempt_id=?1 AND revision=?2 AND position=?3",params![id,revision,position,hash])?;
+            hash
+        }
+    };
+    tx.commit()?;
+    Ok(FileChunk { data, end, hash })
 }

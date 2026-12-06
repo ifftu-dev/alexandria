@@ -36,3 +36,5 @@ pub mod presentation;
 pub mod vc_did;
 pub mod vc_fetch;
 pub mod vc_status;
+
+pub(crate) mod review_delivery;
