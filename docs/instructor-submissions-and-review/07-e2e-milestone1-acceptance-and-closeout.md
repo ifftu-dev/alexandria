@@ -36,6 +36,8 @@ Rust 1.91.0 passed all 3,447 workspace tests that ran. Twenty tests were ignored
 
 The non-writing schema check applied all 66 migrations and found 187 application tables. The checked-in schema reference describes 62 migrations. Its update and the warning-free repository gate remain open.
 
+2026-12-07 — Revision `ad4138f4964fcc3118a08f17beae97b46f9ad6ea` addressed all 11 review findings. Verification covered reconnecting through a real shared relay, submissions from cached IRL Review 0.1.0, claims racing with replacements, and preservation of offline drafts. Rust passed 3,453 tests with 20 ignored, Vitest passed 1,272, and Playwright passed 1,072 with 6 skipped. The fast gate remains blocked because the schema check found 67 migrations and the reference documents 62. Native cross-device release remains unverified.
+
 ### Native walkthrough
 
 - Android 16 emulator — Created separate learner and instructor profiles, relaunched and unlocked the learner, and opened Courses, Inbox and Team as the instructor. In the rebuilt app the instructor used Android Downloads to select a ruler-and-leaf PNG in learner preview. Both the learner and reviewer saw its original filename, the reviewer saw the image, and the app confirmed both preview steps.
