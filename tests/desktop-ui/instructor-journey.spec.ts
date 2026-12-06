@@ -1,6 +1,9 @@
-import { expect, test, type FrameLocator, type Page } from '@playwright/test'
+import { expect as playwrightExpect, test, type FrameLocator, type Page } from '@playwright/test'
 import { buildReviewHost, chooseSample, reviewPage, startReviewHost } from './reviewProfiles'
 
+const expect = playwrightExpect.configure({ timeout: 20_000 })
+// Each case starts three encrypted profiles and loopback peers.
+test.describe.configure({ mode: 'default' })
 let executable: string
 test.beforeAll(async ({}, info) => {
   // A clean checkout may need to compile the native test binary.

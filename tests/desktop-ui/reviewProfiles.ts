@@ -60,7 +60,7 @@ export function startReviewHost(executable: string) {
 
 export async function reviewPage(browser: Browser, width: number, role: Role, host: ReturnType<typeof startReviewHost>) {
   const context = await browser.newContext({ viewport: { width, height: 800 }, baseURL: `http://127.0.0.1:${process.env.DESKTOP_UI_PORT ?? '5184'}` })
-  context.setDefaultTimeout(12_000)
+  context.setDefaultTimeout(20_000)
   const page = await context.newPage()
   await page.exposeBinding('reviewCommand', ({ frame }, command: string, args: unknown) => {
     if (frame !== page.mainFrame()) throw Error('Only the app window can dispatch native commands')
