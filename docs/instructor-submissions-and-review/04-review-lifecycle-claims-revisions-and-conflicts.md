@@ -1,6 +1,6 @@
 # 04 Review lifecycle, claims, revisions, release separation, drafts, and conflict preservation
 
-Triage: ready-for-agent
+Triage: done
 Type: task
 Repos: alexandria
 Part of: alexandria/docs/instructor-submissions-and-review-spec.md
@@ -21,8 +21,12 @@ Course staff can manage an authentic course-scoped review workflow from claim th
 
 ## Acceptance criteria
 
-- [ ] Queue listing exposes only activity, wait time, and review type for unclaimed attempts; reading evidence before claim (for a TA) or from another course is rejected.
-- [ ] Returning for revision grants +1 attempt allowance, requires a new effective deadline when past cut-off, preserves both attempt revisions, and never leaks private staff notes in learner-visible payloads.
-- [ ] Releasing a final grade succeeds only for owner, co-instructor, or explicitly delegated TA, updates `element_progress` according to the frozen completion rule, and keeps un-released TA recommendations hidden from learners.
-- [ ] Reviewer drafts (evidence position, selected criterion, rubric marks, unsent text) persist across database reopen/reload; concurrent offline decisions preserve both drafts in a conflict state until the author resolves them; queued decisions from a removed TA are rejected and open reviews return to the author.
-- [ ] `cargo fmt --check`, `cargo clippy -- -D warnings`, `vue-tsc -b --noEmit`, `npm run check:tauri-commands`, and Rust tests pass.
+- [x] Queue listing exposes only activity, wait time, and review type for unclaimed attempts; reading evidence before claim (for a TA) or from another course is rejected.
+- [x] Returning for revision grants +1 attempt allowance, requires a new effective deadline when past cut-off, preserves both attempt revisions, and never leaks private staff notes in learner-visible payloads.
+- [x] Releasing a final grade succeeds only for owner, co-instructor, or explicitly delegated TA, updates `element_progress` according to the frozen completion rule, and keeps un-released TA recommendations hidden from learners.
+- [x] Reviewer drafts (evidence position, selected criterion, rubric marks, unsent text) persist across database reopen/reload; concurrent offline decisions preserve both drafts in a conflict state until the author resolves them; queued decisions from a removed TA are rejected and open reviews return to the author.
+- [x] `cargo fmt --check`, `cargo clippy -- -D warnings`, `vue-tsc -b --noEmit`, `npm run check:tauri-commands`, and Rust tests pass.
+
+## Verification
+
+2026-12-06 — The review lifecycle and loopback fault tests passed. They covered claim-only access, draft restoration, revision past cutoff, learner-visible feedback, competing decisions, author resolution and revocation. The three-profile walkthrough verified private staff notes stayed out of learner history.

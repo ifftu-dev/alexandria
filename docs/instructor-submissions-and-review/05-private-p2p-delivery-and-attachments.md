@@ -1,6 +1,6 @@
 # 05 Private authenticated cross-peer delivery for submissions, attachments, and feedback
 
-Triage: ready-for-agent
+Triage: done
 Type: task
 Repos: alexandria
 Part of: alexandria/docs/instructor-submissions-and-review-spec.md
@@ -22,8 +22,12 @@ Learner submissions, original attachments, staff claims/decisions, and learner f
 
 ## Acceptance criteria
 
-- [ ] Two-node loopback integration tests (real Ed25519 identities, separate SQLite profile stores, production libp2p swarm handlers) prove a full learner → staff → learner round trip including original attachment integrity.
-- [ ] Deterministic fault tests verify: offline submit + DB restart + reconnect succeeds; partial attachment transfer withholds the attempt from staff until complete; dropped acknowledgments and duplicate retries produce exactly one attempt and one allowance charge.
-- [ ] Security tests verify: an unrelated learner and staff of another course are denied on every RPC; a removed TA's queued decision is rejected on reconnect; learner-bound feedback payloads never contain private staff notes; attachments are absent from public `ContentDiscovery`.
-- [ ] Notifications target only the next owner on each handoff.
-- [ ] `cargo fmt --check`, `cargo clippy -- -D warnings`, and Rust P2P/integration tests pass.
+- [x] Two-node loopback integration tests (real Ed25519 identities, separate SQLite profile stores, production libp2p swarm handlers) prove a full learner → staff → learner round trip including original attachment integrity.
+- [x] Deterministic fault tests verify: offline submit + DB restart + reconnect succeeds; partial attachment transfer withholds the attempt from staff until complete; dropped acknowledgments and duplicate retries produce exactly one attempt and one allowance charge.
+- [x] Security tests verify: an unrelated learner and staff of another course are denied on every RPC; a removed TA's queued decision is rejected on reconnect; learner-bound feedback payloads never contain private staff notes; attachments are absent from public `ContentDiscovery`.
+- [x] Notifications target only the next owner on each handoff.
+- [x] `cargo fmt --check`, `cargo clippy -- -D warnings`, and Rust P2P/integration tests pass.
+
+## Verification
+
+2026-12-06 — The private-delivery tests and the three-profile journey passed on real loopback peers. They checked delayed receipt, withheld partial evidence, duplicate retries, original bytes, restricted RPCs, targeted notifications, conflict history and a queued decision after revocation.

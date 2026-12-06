@@ -1,6 +1,6 @@
 # 01 Course-scoped staff grants and review permissions
 
-Triage: ready-for-agent
+Triage: done
 Type: task
 Repos: alexandria
 Part of: alexandria/docs/instructor-submissions-and-review-spec.md
@@ -20,8 +20,12 @@ A course author can grant and revoke course-scoped staff authority (`Owner`, `Co
 
 ## Acceptance criteria
 
-- [ ] `alexandria-verify` verifies valid owner-signed `CourseStaffList` documents, rejects tampered signatures, stale versions, or non-owner signers, and evaluates role permissions (`can_review`, `can_manage_staff`, `can_release_grades`).
-- [ ] Course author can appoint a TA, delegate grade-release authority to a named TA, and remove the TA; removing a TA denies subsequent evidence reads and review decisions immediately.
-- [ ] An unrelated learner and staff from another course cannot list queue items, read evidence, claim attempts, or post decisions on a public or private course.
-- [ ] Solo authors have full review and release authority without creating a staff list, and removing a TA hands open reviews back to the author with history intact.
-- [ ] `cargo fmt --check`, `cargo clippy -- -D warnings`, targeted Rust tests (including `alexandria-verify`), and `vue-tsc -b --noEmit` / `npm run check:tauri-commands` pass.
+- [x] `alexandria-verify` verifies valid owner-signed `CourseStaffList` documents, rejects tampered signatures, stale versions, or non-owner signers, and evaluates role permissions (`can_review`, `can_manage_staff`, `can_release_grades`).
+- [x] Course author can appoint a TA, delegate grade-release authority to a named TA, and remove the TA; removing a TA denies subsequent evidence reads and review decisions immediately.
+- [x] An unrelated learner and staff from another course cannot list queue items, read evidence, claim attempts, or post decisions on a public or private course.
+- [x] Solo authors have full review and release authority without creating a staff list, and removing a TA hands open reviews back to the author with history intact.
+- [x] `cargo fmt --check`, `cargo clippy -- -D warnings`, targeted Rust tests (including `alexandria-verify`), and `vue-tsc -b --noEmit` / `npm run check:tauri-commands` pass.
+
+## Verification
+
+2026-12-06 — Owner-signed staff lists, release delegation, removal, cross-course denials and reassignment passed the verifier, course staff, command and private-delivery tests. The three-profile walkthrough also exercised appointment, claim and author release.

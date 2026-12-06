@@ -1,6 +1,6 @@
 # 03 Durable offline learner submission, frozen terms, and attempt receipts
 
-Triage: ready-for-agent
+Triage: done
 Type: task
 Repos: alexandria
 Part of: alexandria/docs/instructor-submissions-and-review-spec.md
@@ -19,8 +19,12 @@ A learner can see an activity's full instructions, rubric, and terms before star
 
 ## Acceptance criteria
 
-- [ ] Starting and submitting an IRL Review attempt offline persists the frozen terms snapshot, rubric, original attachment bytes, and `saved_local` receipt in SQLite + local storage; reopening the database after simulated process restart restores the exact attempt and pending delivery state.
-- [ ] Re-submitting or retrying delivery for the same attempt ID is idempotent: one attempt row, one allowance charge, and identical frozen submission timestamp.
-- [ ] Replacing a file before staff claim warns if past deadline, preserves both the original on-time evidence revision and the replacement under one allowance, and blocks direct replacement after claim or closed cut-off (recording a replacement request instead).
-- [ ] Learner progress records `Submitted · awaiting review` when completion requires a released passing result, leaving unrelated lessons accessible and distinguishing submission from a released score.
-- [ ] `cargo fmt --check`, `cargo clippy -- -D warnings`, `vue-tsc -b --noEmit`, `npm run check:tauri-commands`, Rust tests, and Vitest pass.
+- [x] Starting and submitting an IRL Review attempt offline persists the frozen terms snapshot, rubric, original attachment bytes, and `saved_local` receipt in SQLite + local storage; reopening the database after simulated process restart restores the exact attempt and pending delivery state.
+- [x] Re-submitting or retrying delivery for the same attempt ID is idempotent: one attempt row, one allowance charge, and identical frozen submission timestamp.
+- [x] Replacing a file before staff claim warns if past deadline, preserves both the original on-time evidence revision and the replacement under one allowance, and blocks direct replacement after claim or closed cut-off (recording a replacement request instead).
+- [x] Learner progress records `Submitted · awaiting review` when completion requires a released passing result, leaving unrelated lessons accessible and distinguishing submission from a released score.
+- [x] `cargo fmt --check`, `cargo clippy -- -D warnings`, `vue-tsc -b --noEmit`, `npm run check:tauri-commands`, Rust tests, and Vitest pass.
+
+## Verification
+
+2026-12-06 — The offline attempt and replacement tests passed. A fresh learner saved original bytes, restarted the encrypted profile and retried under one allowance. The staff receipt arrived after reconnect. Released passing work updated learner completion.

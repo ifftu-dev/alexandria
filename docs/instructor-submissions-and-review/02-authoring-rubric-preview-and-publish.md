@@ -1,6 +1,6 @@
 # 02 IRL Review authoring, rubric terms, isolated dual preview, and truthful publication
 
-Triage: ready-for-agent
+Triage: done
 Type: task
 Repos: alexandria
 Part of: alexandria/docs/instructor-submissions-and-review-spec.md
@@ -19,8 +19,12 @@ An author can configure a bundled IRL Review activity in either a course or a si
 
 ## Acceptance criteria
 
-- [ ] Configuring IRL Review in a course or single-chapter tutorial saves prompt, accepted formats, rubric criteria/levels, completion rule, and optional due date/cut-off/attempt limit, and publishing delivers those exact values to a separate fresh learner profile.
-- [ ] Plugin picker displays expected evidence, evaluator (human review), device support, and credential eligibility for IRL Review.
-- [ ] Running learner-then-reviewer preview lets the author submit a sample and inspect the reviewer view while leaving enrollments, production submissions, scores, and credentials completely unchanged.
-- [ ] Changing the prompt, accepted formats, rubric, or completion rule invalidates the preview check until re-verified.
-- [ ] `cargo fmt --check`, `cargo clippy -- -D warnings`, `vue-tsc -b --noEmit`, `npm run check:tauri-commands`, and Vitest / Rust tests pass.
+- [x] Configuring IRL Review in a course or single-chapter tutorial saves prompt, accepted formats, rubric criteria/levels, completion rule, and optional due date/cut-off/attempt limit, and publishing delivers those exact values to a separate fresh learner profile.
+- [x] Plugin picker displays expected evidence, evaluator (human review), device support, and credential eligibility for IRL Review.
+- [x] Running learner-then-reviewer preview lets the author submit a sample and inspect the reviewer view while leaving enrollments, production submissions, scores, and credentials completely unchanged.
+- [x] Changing the prompt, accepted formats, rubric, or completion rule invalidates the preview check until re-verified.
+- [x] `cargo fmt --check`, `cargo clippy -- -D warnings`, `vue-tsc -b --noEmit`, `npm run check:tauri-commands`, and Vitest / Rust tests pass.
+
+## Verification
+
+2026-12-06 — The course and single-chapter tutorial publication tests passed. Dual preview verified the sample without production records. A fresh profile received the published terms. Republishing a changed rubric preserved an active attempt and gave a new enrollment the updated rubric.
