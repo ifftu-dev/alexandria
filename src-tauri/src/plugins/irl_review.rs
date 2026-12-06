@@ -155,10 +155,10 @@ pub fn course_queue(
                          ORDER BY d.applied_version DESC LIMIT 1)='escalate' THEN 'Escalated review'
                    ELSE 'IRL Review' END
            FROM irl_attempts a JOIN irl_evidence_revisions r ON r.attempt_id=a.id
-           JOIN enrollments en ON en.id=a.enrollment_id AND en.course_id=a.course_id
+           LEFT JOIN enrollments en ON en.id=a.enrollment_id AND en.course_id=a.course_id
            JOIN course_elements el ON el.id=a.element_id
            JOIN course_chapters ch ON ch.id=el.chapter_id AND ch.course_id=a.course_id
-           WHERE a.course_id IN (SELECT value FROM json_each(?1))
+           WHERE (a.remote OR en.id IS NOT NULL) AND a.course_id IN (SELECT value FROM json_each(?1))
              AND (?2 IS NULL OR ?2=?3) AND r.receipt='received_by_staff'
              AND (a.reviewer_did IS NULL OR a.reviewer_did=?4 OR a.course_id IN (SELECT value FROM json_each(?5)))
              AND (a.conflicted OR COALESCE(a.review_state,'') NOT IN ('released','revision_requested'))
@@ -186,8 +186,31 @@ pub fn course_queue(
             },
         )
         .map_err(|e| e.to_string())?;
-    rows.collect::<Result<Vec<_>, _>>()
-        .map_err(|e| e.to_string())
+    let mut items = rows
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())?;
+    if plugin_id.is_none_or(|p| p == crate::domain::irl_review_config::IRL_REVIEW_PLUGIN_ID) {
+        for entry in scoped {
+            if entry.owner_did == actor_did {
+                continue;
+            }
+            if let Some(raw) = tx
+                .query_row(
+                    "SELECT rows_json FROM irl_remote_queue WHERE course=?1",
+                    [&entry.course_id],
+                    |r| r.get::<_, String>(0),
+                )
+                .optional()
+                .map_err(|e| e.to_string())?
+            {
+                let remote: Vec<ReviewQueueItem> =
+                    serde_json::from_str(&raw).map_err(|e| e.to_string())?;
+                items.extend(remote);
+            }
+        }
+        items.sort_by(|a, b| (&a.created_at, &a.id).cmp(&(&b.created_at, &b.id)));
+    }
+    Ok(items)
 }
 
 struct SubmissionAccess {

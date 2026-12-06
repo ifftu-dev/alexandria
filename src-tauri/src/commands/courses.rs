@@ -673,6 +673,7 @@ pub(crate) async fn prepare_course_document_core(
     // The composer stores drafts with the author's device key. Only the
     // reviewed, typed terms can be shared with another profile.
     let mut config_pins = Vec::new();
+    let mut published_terms = Vec::new();
     let mut irl_drafts = std::collections::BTreeMap::new();
     if publish {
         for element in payload
@@ -701,6 +702,7 @@ pub(crate) async fn prepare_course_document_core(
                 serde_json::from_slice(&bytes).map_err(|error| format!("{required}: {error}"))?;
             config.validate()?;
             let hash = config.config_hash()?;
+            published_terms.push((element.id.clone(), hash.clone()));
             let id = element.id.clone();
             db.run("courses.publish.verify-irl-preview", move |db| {
                 if crate::plugins::irl_review::is_preview_verified(db.conn(), &id, &hash)? {
@@ -821,6 +823,10 @@ pub(crate) async fn prepare_course_document_core(
                 completion_policy_json.as_deref(),
                 publish,
             )?;
+
+            for (element, hash) in &published_terms {
+                db.conn().execute("INSERT OR IGNORE INTO irl_published_terms(course,release,element,version,config_hash) VALUES (?1,?2,?3,?4,?5)",rusqlite::params![update_course_id,content_hash,element,document_version,hash]).map_err(|e|e.to_string())?;
+            }
 
             // Track as a non-evictable pin (authored content)
             crate::content_store::storage::upsert_pin(

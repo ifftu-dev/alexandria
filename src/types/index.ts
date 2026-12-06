@@ -4553,6 +4553,7 @@ export interface IrlLearnerOutcome {
 }
 
 export interface IrlStaffReview {
+  delivery?: 'queued' | 'saved' | 'delivered' | 'rejected' | 'conflict' | null
   actor_did: string
   learner_did: string
   attempt: IrlAttempt

@@ -10,7 +10,7 @@ use crate::domain::enrollment::{ElementProgress, UpdateProgressRequest};
 use crate::domain::irl_review_config::{IrlCompletionRule, IrlReviewConfig, IRL_REVIEW_PLUGIN_ID};
 use crate::plugins::{identity::PluginRef, registry};
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct Attempt {
     pub revision_of_attempt_id: Option<String>,
     pub id: String,
@@ -102,6 +102,7 @@ fn extend_revision_deadline(config: &mut IrlReviewConfig, due: String) -> Result
 }
 
 pub struct Activity {
+    verified_document: Option<String>,
     pub course_id: String,
     pub release: Option<String>,
     pub document_version: Option<i64>,
@@ -120,6 +121,7 @@ pub fn activity(db: &Database, enrollment: &str, element: &str) -> Result<Activi
          JOIN course_elements el ON el.chapter_id=ch.id
          WHERE en.id=?1 AND el.id=?2 AND el.element_type='plugin' AND el.plugin_id=?3",
         params![enrollment,element,IRL_REVIEW_PLUGIN_ID], |row| Ok(Activity {
+            verified_document: None,
             course_id: row.get(0)?,
             release: row.get(1)?,
             document_version: row.get(2)?,
@@ -153,6 +155,7 @@ impl Activity {
             .as_ref()
             .filter(|plugin| plugin.plugin_id == IRL_REVIEW_PLUGIN_ID)
             .context("enrolled activity does not use IRL Review")?;
+        self.verified_document = Some(serde_json::to_string(doc)?);
         self.config_cid.clone_from(&item.plugin_config_cid);
         self.min_version.clone_from(&plugin.min_version);
         if self.config_cid.is_some() || self.course_version.is_none() {
@@ -175,6 +178,12 @@ pub fn start(
     now: DateTime<Utc>,
 ) -> Result<Attempt> {
     let tx = db.conn().unchecked_transaction()?;
+    if let Some(document) = &source.verified_document {
+        tx.execute(
+            "INSERT OR IGNORE INTO irl_release_proofs VALUES(?1,?2)",
+            params![source.release, document],
+        )?;
+    }
     let id = entity_id(&[
         "irl-attempt",
         learner,
@@ -187,7 +196,9 @@ pub fn start(
         [&id],
         |r| r.get::<_, bool>(0),
     )? {
-        return read_attempt(&tx, learner, &id);
+        let attempt = read_attempt(&tx, learner, &id)?;
+        tx.commit()?;
+        return Ok(attempt);
     }
     let active: bool = tx.query_row(
         "SELECT EXISTS(SELECT 1 FROM enrollments WHERE id=?1 AND course_id=?2
@@ -271,16 +282,16 @@ pub fn start(
     tx.execute(
         "INSERT INTO irl_attempts(id, learner_did, enrollment_id, element_id, number, course_id,
             course_document_cid, course_document_version, course_version, activity_version, plugin_cid, plugin_version,
-            config_json, started_at, revision_of_attempt_id) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)",
+            config_json, started_at, revision_of_attempt_id,published_config) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16)",
         params![id,learner,enrollment,element,number,source.course_id,source.release,source.document_version,
-            source.course_version,activity_version,mounted_cid,plugin.version,serde_json::to_string(&config)?,now.to_rfc3339(),revision_of],
+            source.course_version,activity_version,mounted_cid,plugin.version,serde_json::to_string(&config)?,now.to_rfc3339(),revision_of,raw],
     )?;
     let attempt = read_attempt(&tx, learner, &id)?;
     tx.commit()?;
     Ok(attempt)
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct Revision {
     pub evidence_hash: String,
     pub number: u32,
@@ -293,7 +304,7 @@ pub struct Revision {
     pub files: Vec<FileInfo>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct FileInfo {
     pub name: String,
     pub mime: String,
@@ -438,9 +449,9 @@ pub fn attachment(
     )?)
 }
 
-fn accepts(rules: &str, file: &InputFile) -> bool {
-    let name = file.name.to_lowercase();
-    let mime = file.mime.to_lowercase();
+fn accepts(rules: &str, name: &str, mime: &str) -> bool {
+    let name = name.to_lowercase();
+    let mime = mime.to_lowercase();
     rules
         .split(',')
         .map(|s| s.trim().to_lowercase())
@@ -517,7 +528,7 @@ pub fn save(
         )?;
         for (position, file) in evidence.files.iter().enumerate() {
             ensure!(
-                !file.name.trim().is_empty() && accepts(&config.accept, file),
+                !file.name.trim().is_empty() && accepts(&config.accept, &file.name, &file.mime),
                 "file format is not accepted for this activity"
             );
             ensure!(
@@ -598,3 +609,5 @@ pub mod review;
 
 #[cfg(test)]
 mod tests;
+
+pub(crate) mod delivery;
