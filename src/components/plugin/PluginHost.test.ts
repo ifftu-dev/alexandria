@@ -1,5 +1,8 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { open as openFileDialog } from '@tauri-apps/plugin-dialog'
+import { readFile } from '@tauri-apps/plugin-fs'
+import { basename } from '@tauri-apps/api/path'
 import { CREDENTIALS_CHANGED } from '@/composables/credentialEvents'
 import type { Element, PluginManifest } from '@/types'
 import PluginHost from './PluginHost.vue'
@@ -15,22 +18,24 @@ vi.mock('@tauri-apps/api/event', () => ({
     return () => { progress.handler = null }
   }),
 }))
+vi.mock('@tauri-apps/api/path', () => ({ basename: vi.fn() }))
 vi.mock('@tauri-apps/plugin-dialog', () => ({ open: vi.fn() }))
 vi.mock('@tauri-apps/plugin-fs', () => ({ readFile: vi.fn() }))
 
-const { PluginIframe, resolveSubmit, resolveCapabilityRequest } = vi.hoisted(() => {
+const { PluginIframe, resolveSubmit, resolveCapabilityRequest, resolvePickFiles } = vi.hoisted(() => {
   const resolveSubmit = vi.fn()
+  const resolvePickFiles = vi.fn()
   const resolveCapabilityRequest = vi.fn()
   // A stand-in frame: the host drives it through the exposed port methods.
   const PluginIframe = {
     name: 'PluginIframe',
     emits: ['ready', 'request-capability', 'persist-state', 'emit-event', 'submit', 'complete', 'pick-files', 'progress', 'error'],
     setup(_: unknown, { expose }: { expose: (api: Record<string, unknown>) => void }) {
-      expose({ resolveSubmit, sendSubmitAck: vi.fn(), resolveCapabilityRequest, resolveEvent: vi.fn(), resolvePickFiles: vi.fn(), sendCapabilityGranted: vi.fn(), sendCapabilityRevoked: vi.fn() })
+      expose({ resolveSubmit, sendSubmitAck: vi.fn(), resolveCapabilityRequest, resolveEvent: vi.fn(), resolvePickFiles, sendCapabilityGranted: vi.fn(), sendCapabilityRevoked: vi.fn() })
       return () => null
     },
   }
-  return { PluginIframe, resolveSubmit, resolveCapabilityRequest }
+  return { PluginIframe, resolveSubmit, resolveCapabilityRequest, resolvePickFiles }
 })
 vi.mock('./PluginIframe.vue', () => ({ default: PluginIframe }))
 
@@ -53,6 +58,22 @@ function backend(grade: () => Promise<unknown>) {
 const announced = vi.fn()
 beforeEach(() => { invoke.mockReset(); resolveSubmit.mockReset(); resolveCapabilityRequest.mockReset(); window.addEventListener(CREDENTIALS_CHANGED, announced) })
 afterEach(() => { window.removeEventListener(CREDENTIALS_CHANGED, announced); announced.mockReset() })
+
+it('gives a plugin the Android picker display name and the original selected bytes', async () => {
+  const uri = 'content://com.android.providers.downloads.documents/document/raw%3A%2Fstorage%2Femulated%2F0%2FDownload%2Fleaf.png'
+  const data = new Uint8Array([1, 2, 3])
+  vi.mocked(openFileDialog).mockResolvedValue([uri])
+  vi.mocked(readFile).mockResolvedValue(data)
+  vi.mocked(basename).mockResolvedValue('leaf.png')
+  backend(() => Promise.resolve(null))
+  const wrapper = mount(PluginHost, { props: { element }, global: { mocks: { $t: (key: string) => key } } })
+  await flushPromises()
+  wrapper.getComponent(PluginIframe).vm.$emit('pick-files', 17, { multiple: true })
+  await flushPromises()
+  expect(readFile).toHaveBeenCalledWith(uri)
+  expect(resolvePickFiles).toHaveBeenCalledWith(17, { files: [{ name: 'leaf.png', size: 3, data }] })
+  wrapper.unmount()
+})
 
 it.each([
   ['a graded submission announces credential changes', () => Promise.resolve({ version: '1', score: 0.9, details: null }), 1],

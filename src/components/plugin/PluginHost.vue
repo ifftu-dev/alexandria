@@ -32,6 +32,7 @@ import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { open as openFileDialog } from '@tauri-apps/plugin-dialog'
 import { readFile } from '@tauri-apps/plugin-fs'
+import { basename } from '@tauri-apps/api/path'
 import { listen } from '@tauri-apps/api/event'
 import type { UnlistenFn } from '@tauri-apps/api/event'
 import { useLocalApi } from '@/composables/useLocalApi'
@@ -583,7 +584,8 @@ async function onPickFiles(requestId: number, options: unknown) {
     const files = await Promise.all(
       paths.map(async (p) => {
         const data = await readFile(p)
-        const name = p.split(/[\\/]/).pop() ?? p
+        // Android document providers expose the display name separately from the opaque URI.
+        const name = p.startsWith('content://') ? await basename(p) : p.split(/[\\/]/).pop() ?? p
         return { name, size: data.byteLength, data }
       }),
     )
