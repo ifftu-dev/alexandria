@@ -59,19 +59,24 @@ const announced = vi.fn()
 beforeEach(() => { invoke.mockReset(); resolveSubmit.mockReset(); resolveCapabilityRequest.mockReset(); window.addEventListener(CREDENTIALS_CHANGED, announced) })
 afterEach(() => { window.removeEventListener(CREDENTIALS_CHANGED, announced); announced.mockReset() })
 
-it('gives a plugin the Android picker display name and the original selected bytes', async () => {
+it.each([
+  ['uses the display name', () => Promise.resolve('leaf.png'), 'leaf.png'],
+  ['handles an empty display name', () => Promise.resolve(''), 'attachment'],
+  ['handles an unavailable display name', () => Promise.reject(new Error('no basename')), 'attachment'],
+] as const)('Android picker %s and keeps the original selected bytes', async (_, resolveName, name) => {
   const uri = 'content://com.android.providers.downloads.documents/document/raw%3A%2Fstorage%2Femulated%2F0%2FDownload%2Fleaf.png'
   const data = new Uint8Array([1, 2, 3])
   vi.mocked(openFileDialog).mockResolvedValue([uri])
   vi.mocked(readFile).mockResolvedValue(data)
-  vi.mocked(basename).mockResolvedValue('leaf.png')
+  vi.mocked(basename).mockImplementation(resolveName)
+  resolvePickFiles.mockClear()
   backend(() => Promise.resolve(null))
   const wrapper = mount(PluginHost, { props: { element }, global: { mocks: { $t: (key: string) => key } } })
   await flushPromises()
   wrapper.getComponent(PluginIframe).vm.$emit('pick-files', 17, { multiple: true })
   await flushPromises()
   expect(readFile).toHaveBeenCalledWith(uri)
-  expect(resolvePickFiles).toHaveBeenCalledWith(17, { files: [{ name: 'leaf.png', size: 3, data }] })
+  expect(resolvePickFiles).toHaveBeenCalledWith(17, { files: [{ name, size: 3, data }] })
   wrapper.unmount()
 })
 

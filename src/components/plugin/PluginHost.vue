@@ -585,7 +585,8 @@ async function onPickFiles(requestId: number, options: unknown) {
       paths.map(async (p) => {
         const data = await readFile(p)
         // Android document providers expose the display name separately from the opaque URI.
-        const name = p.startsWith('content://') ? await basename(p) : p.split(/[\\/]/).pop() ?? p
+        const pathOrName = p.startsWith('content://') ? await basename(p).catch(() => '') : p
+        const name = pathOrName.split(/[\\/]/).pop() || 'attachment'
         return { name, size: data.byteLength, data }
       }),
     )
