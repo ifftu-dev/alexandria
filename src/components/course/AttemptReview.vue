@@ -13,9 +13,8 @@ const { t } = useI18n()
 const session = getProfileSessionToken()
 const { invoke } = useLocalApi()
 const router = useRouter()
-type Delivery = 'queued' | 'saved' | 'delivered' | 'rejected' | 'conflict'
-type ReviewWithReceipt = IrlStaffReview & { delivery?: Delivery | null }
-const review = ref<ReviewWithReceipt>()
+type Delivery = NonNullable<IrlStaffReview['delivery']>
+const review = ref<IrlStaffReview>()
 const recorded = ref<Delivery>()
 const delivery = computed(() => recorded.value ?? review.value?.delivery)
 const draft = ref<IrlReviewDraft>()
@@ -75,7 +74,7 @@ function checkSession() {
 
 function staff(action: object) {
   checkSession()
-  return invoke<ReviewWithReceipt>('irl_staff_review', { courseId: props.courseId, attemptId: props.attemptId, action })
+  return invoke<IrlStaffReview>('irl_staff_review', { courseId: props.courseId, attemptId: props.attemptId, action })
 }
 
 async function perform(fn: () => Promise<void>) {
@@ -91,7 +90,7 @@ let saved = ''
 const saving = ref(false)
 const saveFailed = ref(false)
 let writes = Promise.resolve()
-function open(view: ReviewWithReceipt) {
+function open(view: IrlStaffReview) {
   review.value = view
   const previous = [...view.decisions].sort((a, b) => (b.applied_version ?? 0) - (a.applied_version ?? 0))[0]?.request
   const recommendation = previous?.decision.kind === 'recommend' ? previous.draft : undefined
@@ -152,8 +151,12 @@ async function decide(decision: IrlDecisionKind) {
     checkSession()
     const request = { operation_id: crypto.randomUUID(), draft: draft.value, decision }
     const receipt = await invoke<{ conflicted: boolean; delivery?: Delivery }>('irl_review_decide', { courseId: props.courseId, attemptId: props.attemptId, request })
-    if (receipt.conflicted) open(await staff({ kind: 'open' }))
-    else if (receipt.delivery) recorded.value = receipt.delivery
+    if (receipt.conflicted) {
+      recorded.value = 'conflict'
+      const latest = await staff({ kind: 'open' })
+      open(latest)
+      if (latest.conflicted) recorded.value = undefined
+    } else if (receipt.delivery) recorded.value = receipt.delivery
     else await backToQueue()
   })
 }

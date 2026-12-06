@@ -13,7 +13,7 @@
 //! scope.
 
 use crate::profile::scope::ProfileState as State;
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 
 use crate::db::executor::DatabaseWorkload;
@@ -48,6 +48,7 @@ pub struct CourseLearner {
 
 #[derive(Debug, Serialize)]
 pub struct InboxItem {
+    pub delivery: Option<String>,
     pub reviewer_did: Option<String>,
     pub course_id: Option<String>,
     pub review_course_id: Option<String>,
@@ -230,17 +231,35 @@ pub(crate) fn instructor_inbox_impl(conn: &Connection) -> Result<Vec<InboxItem>,
 
     if let Some(did) = crate::commands::identity::local_did(conn) {
         let pending = crate::plugins::irl_review::pending_queue(conn, &did, None)?;
-        items.extend(pending.into_iter().map(|row| InboxItem {
-            subtitle: Some(row.review_type),
-            reviewer_did: row.reviewer_did,
-            course_id: row.course_id,
-            review_course_id: row.review_course_id,
-            kind: "irl_submission".into(),
-            target_id: row.id.clone(),
-            id: row.id,
-            title: row.activity_title,
-            created_at: row.created_at,
-        }));
+        // Remote queue snapshots can predate a decision submitted on this profile.
+        let mut delivery = conn
+            .prepare(
+                "SELECT status FROM irl_pending_decisions WHERE course=?1 AND attempt=?2
+             ORDER BY rowid DESC LIMIT 1",
+            )
+            .map_err(|e| e.to_string())?;
+        for row in pending {
+            let status = if let Some(course) = &row.review_course_id {
+                delivery
+                    .query_row(params![course, row.id], |r| r.get(0))
+                    .optional()
+                    .map_err(|e| e.to_string())?
+            } else {
+                None
+            };
+            items.push(InboxItem {
+                delivery: status,
+                subtitle: Some(row.review_type),
+                reviewer_did: row.reviewer_did,
+                course_id: row.course_id,
+                review_course_id: row.review_course_id,
+                kind: "irl_submission".into(),
+                target_id: row.id.clone(),
+                id: row.id,
+                title: row.activity_title,
+                created_at: row.created_at,
+            });
+        }
     }
 
     // Pending join requests for classrooms this identity owns.
@@ -262,6 +281,7 @@ pub(crate) fn instructor_inbox_impl(conn: &Connection) -> Result<Vec<InboxItem>,
             let requested_at: String = row.get(4)?;
             let classroom_name: String = row.get(5)?;
             Ok(InboxItem {
+                delivery: None,
                 review_course_id: None,
                 reviewer_did: None,
                 course_id: None,
@@ -476,5 +496,22 @@ mod tests {
         let items = instructor_inbox_impl(db.conn()).unwrap();
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].id, "sub_assigned");
+        assert!(items[0].delivery.is_none());
+
+        let cached = serde_json::json!([{
+            "id": "remote", "activity_title": "Field notes", "created_at": "2026-01-01",
+            "review_type": "IRL Review", "review_course_id": "c_assigned", "reviewer_did": ta_did.as_str()
+        }]);
+        db.conn()
+            .execute(
+                "INSERT INTO irl_remote_queue VALUES('c_assigned', ?1)",
+                [cached.to_string()],
+            )
+            .unwrap();
+        db.conn().execute("INSERT INTO irl_pending_decisions(course,attempt,operation,decision,status)
+            VALUES('c_assigned','remote','op','{}','queued'),('c_foreign','remote','op','{}','delivered')", []).unwrap();
+        let items = instructor_inbox_impl(db.conn()).unwrap();
+        let remote = items.iter().find(|row| row.id == "remote").unwrap();
+        assert_eq!(remote.delivery.as_deref(), Some("queued"));
     }
 }

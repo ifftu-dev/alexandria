@@ -36,6 +36,7 @@ const kind = computed(() => {
     <strong class="block break-words">{{ item.title }}</strong>
     <span class="block break-all text-sm">{{ kind }} · {{ item.reviewer_did || $t('instructor.workspace.unassigned') }}</span>
     <span class="block text-xs text-muted-foreground">{{ $t('instructor.workspace.received', { time: wait }) }}</span>
+    <span v-if="item.delivery" class="block text-sm">{{ $t('instructor.workspace.delivery.' + item.delivery) }}</span>
     <span class="block text-sm font-medium text-primary">{{ $t(item.reviewer_did ? 'instructor.workspace.open' : 'instructor.workspace.claim') }}</span>
   </RouterLink>
 </template>

@@ -3279,6 +3279,7 @@ export interface CourseLearner {
 }
 
 export interface InboxItem {
+  delivery?: IrlStaffReview['delivery']
   reviewer_did?: string | null
   course_id?: string | null
   review_course_id?: string | null

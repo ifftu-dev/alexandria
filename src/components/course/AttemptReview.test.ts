@@ -102,3 +102,31 @@ it('distinguishes a queued grade from a learner acknowledgement and keeps both c
   expect(mocks.invoke).toHaveBeenCalledWith('irl_staff_review', { courseId: 'botany', attemptId: 'one',
     action: { kind: 'resolve', operation_id: 'decision-1', version: 1, reason: 'Compared the original scale' } })
 })
+
+it.each([
+  ['queued', 'Saved on this device. Waiting for the course inbox.'],
+  ['saved', 'Decision saved by the course inbox.'],
+  ['delivered', 'Acknowledged by the learner.'],
+  ['rejected', 'The course inbox rejected this decision.'],
+  ['conflict', 'Conflicting decisions are waiting for the course author.'],
+] as const)('shows the %s transport receipt even if conflict details cannot be loaded', async (delivery, message) => {
+  const view = {
+    delivery: null, actor_did: 'author', reviewer_did: 'author', learner_did: 'learner',
+    capabilities: { can_release_grades: true, can_manage_staff: true }, decision_version: 3, conflicted: false,
+    decisions: [], notes: [], conflict_ids: [],
+    draft: { base_version: 3, revision: 1, manual_score: 0.85, marks: {}, criterion: null, viewport: {}, feedback: 'Well observed', private_note: '' },
+    attempt: { config: { prompt: 'Describe your observation', rubric: [] }, revisions: [{ number: 1, files: [] }] },
+  }
+  mocks.invoke.mockReset()
+  mocks.invoke.mockResolvedValueOnce(view)
+    .mockResolvedValueOnce({ version: 4, conflicted: delivery === 'conflict', delivery })
+    .mockRejectedValueOnce(Error('Course inbox offline'))
+  const wrapper = mount(AttemptReview, { props: { courseId: 'course', attemptId: 'one' }, global: { plugins: [i18n] } })
+  await flushPromises()
+  expect(wrapper.find('aside').exists()).toBe(false)
+  await wrapper.findAll('button').find(b => b.text() === 'Release grade')!.trigger('click')
+  await flushPromises()
+  expect(wrapper.get('aside').text()).toContain(message)
+  if (delivery === 'conflict') expect(wrapper.text()).toContain('Course inbox offline')
+  wrapper.unmount()
+})
