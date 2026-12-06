@@ -45,6 +45,7 @@ export function reviewBackend(theme: 'light' | 'dark', actor: string) {
           attempt: { config, review_state: 'claimed', plugin_version: '1.2', revisions: [{ number: 1, comment: 'The roots before watering.',
             submitted_at: at, received_at: at, files: [{ name: 'roots.png', size: 68, mime: 'image/png' }] }] } }
       }
+      case 'plugin_resolve': return null
       case 'irl_get_submission': return { id: 'custom', course_id: 'botany', status: 'pending', plugin_id: 'missing', plugin_version: '2.0.0',
         frozen_prompt: 'Play the recorded cadence.', skills_json: '[]', submission_json: JSON.stringify({ opaque: 'private-opaque-state', files: [{ name: 'cadence.wav', mime: 'audio/wav', size: 1092 }] }),
         learner_did: 'learner', reviewer_did: 'author', created_at: at }

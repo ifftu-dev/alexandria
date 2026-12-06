@@ -11,7 +11,11 @@ const href = computed(() => {
     query: review_course_id ? { course: review_course_id, ...(!reviewer_did && { claim: '1' }) } : {} }
 })
 const wait = computed(() => {
-  const minutes = Math.max(0, Math.floor((Date.now() - Date.parse(props.item.created_at)) / 60000))
+  const raw = props.item.created_at
+  const utc = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(raw) ? raw.replace(' ', 'T') + 'Z' : raw
+  const timestamp = Date.parse(utc)
+  if (!Number.isFinite(timestamp)) return raw
+  const minutes = Math.max(0, Math.floor((Date.now() - timestamp) / 60000))
   const format = new Intl.RelativeTimeFormat(locale.value, { numeric: 'auto' })
   if (minutes < 60) return format.format(-minutes, 'minute')
   if (minutes < 1440) return format.format(-Math.floor(minutes / 60), 'hour')

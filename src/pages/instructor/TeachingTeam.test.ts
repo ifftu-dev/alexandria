@@ -14,7 +14,7 @@ it('lets the course owner delegate release to a named assistant and open their e
     if (cmd === 'course_staff_get_list') return { payload: { entries: [entry] } }
     if (cmd === 'course_staff_set_member') return { payload: { entries: [{ ...entry, can_release_grades: args.canReleaseGrades }] } }
     if (cmd === 'irl_staff_review') return { reviewer_did: args.action.reviewer_did }
-    if (cmd === 'instructor_inbox') return [{ kind: 'irl_submission', id: 'a', target_id: 'a', review_course_id: 'botany', reviewer_did: 'did:owner', title: 'Draw the leaf', created_at: '2026-11-01', subtitle: 'Escalated review' }]
+    if (cmd === 'instructor_inbox') return [{ kind: 'irl_submission', id: 'a', target_id: 'a', review_course_id: 'botany', reviewer_did: 'did:owner', title: 'Draw the leaf', created_at: 'unknown', subtitle: 'Escalated review' }]
     throw Error(cmd)
   })
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:pathMatch(.*)*', component: TeachingTeam }] })
@@ -22,6 +22,7 @@ it('lets the course owner delegate release to a named assistant and open their e
   const wrapper = mount(TeachingTeam, { global: { plugins: [i18n, router] } })
   await flushPromises()
   expect(wrapper.text()).toContain('Open escalations (1)')
+  expect(wrapper.text()).toContain('Received by staff unknown')
   await wrapper.get('input[type="checkbox"]').setValue(true)
   await flushPromises()
   expect(invoke).toHaveBeenCalledWith('course_staff_set_member', { courseId: 'botany', staffDid: 'did:ta', role: 'teaching_assistant', canReleaseGrades: true })

@@ -4,7 +4,6 @@ import { useRouter } from 'vue-router'
 import { AppButton, AppBadge, StatusBadge } from '@/components/ui'
 import PluginHost from '@/components/plugin/PluginHost.vue'
 import { useLocalApi } from '@/composables/useLocalApi'
-import { newestPerPlugin } from '@/utils/pluginVersion'
 import type { CourseStaffMembership, CourseStaffList, Element, InstalledPlugin, IrlSubmission, PluginManifest, StaffCapabilities } from '@/types'
 
 const props = defineProps<{ submissionId: string }>()
@@ -64,8 +63,9 @@ onMounted(async () => {
       const peers = capabilities.can_manage_staff ? (staff?.payload.entries ?? []).map(m => m.staff_did) : []
       targets.value = [...new Set([...(owner ? [owner] : []), ...peers])].filter(did => did !== row.reviewer_did)
     }
-    const installed = newestPerPlugin(await invoke<InstalledPlugin[]>('plugin_list')).find(p => p.plugin_id === row.plugin_id && p.enabled)
-    if (installed) {
+    if (!row.plugin_version) return
+    const installed = await invoke<InstalledPlugin | null>('plugin_resolve', { pluginId: row.plugin_id, minVersion: row.plugin_version })
+    if (installed?.enabled) {
       const manifest = await invoke<PluginManifest>('plugin_get_manifest', { pluginCid: installed.plugin_cid })
       if (manifest.capabilities.includes('instructor_review')) viewer.value = installed
     }
