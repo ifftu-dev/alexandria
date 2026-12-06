@@ -1370,7 +1370,7 @@ mod tests {
                 };
                 dirs.ensure().expect("package dirs");
                 let node = ContentNode::new(&root.path().join("iroh"));
-                node.start_on_loopback().await.expect("start node");
+                node.start_on_loopback_for_test().await.expect("start node");
                 let db = test_db();
                 setup_identity(&db);
                 Self {
@@ -2043,7 +2043,7 @@ mod tests {
                     .expect("publishes after dual preview");
                 let learner_root = TempDir::new().unwrap();
                 let learner_node = ContentNode::new(learner_root.path());
-                learner_node.start_on_loopback().await.unwrap();
+                learner_node.start_on_loopback_for_test().await.unwrap();
                 learner_node.set_content_key([22; 32]).await;
                 let endpoint = author.node.endpoint().await.unwrap();
                 let socket = endpoint

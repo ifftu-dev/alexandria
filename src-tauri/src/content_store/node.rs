@@ -277,8 +277,7 @@ impl ContentNode {
         self.start_with_builder(node_enc_key, builder).await
     }
 
-    #[cfg(test)]
-    pub(crate) async fn start_on_loopback(&self) -> Result<(), NodeError> {
+    pub async fn start_on_loopback_for_test(&self) -> Result<(), NodeError> {
         let builder = Endpoint::builder(iroh::endpoint::presets::Minimal)
             .relay_mode(iroh::RelayMode::Disabled)
             .clear_ip_transports()

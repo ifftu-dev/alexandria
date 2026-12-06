@@ -334,7 +334,9 @@ pub(crate) mod test_support {
     ) -> (ContentNode, TempDir, EndpointAddr, Hash) {
         let dir = TempDir::new().expect("provider temp dir");
         let node = ContentNode::new(dir.path());
-        node.start_on_loopback().await.expect("start provider");
+        node.start_on_loopback_for_test()
+            .await
+            .expect("start provider");
         let bytes = vec![PROVIDER_BLOB_BYTE; len];
         let added = super::super::content::add_bytes_unencrypted(&node, &bytes)
             .await
@@ -360,7 +362,9 @@ mod tests {
     async fn empty_receiver() -> (ContentNode, TempDir) {
         let dir = TempDir::new().expect("receiver temp dir");
         let node = ContentNode::new(dir.path());
-        node.start_on_loopback().await.expect("start receiver");
+        node.start_on_loopback_for_test()
+            .await
+            .expect("start receiver");
         (node, dir)
     }
 
