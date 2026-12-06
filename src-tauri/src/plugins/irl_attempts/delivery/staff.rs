@@ -52,10 +52,7 @@ pub(crate) fn remember(db: &Database, actor: &str, mut view: Review) -> Result<R
             if matches!(
                 error.downcast_ref::<rusqlite::Error>(),
                 Some(rusqlite::Error::QueryReturnedNoRows)
-            ) =>
-        {
-            ()
-        }
+            ) => {}
         Err(error) => return Err(error),
     }
     write_view(db, actor, &view)?;
