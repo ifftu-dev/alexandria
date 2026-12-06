@@ -334,21 +334,19 @@ pub(crate) mod test_support {
     ) -> (ContentNode, TempDir, EndpointAddr, Hash) {
         let dir = TempDir::new().expect("provider temp dir");
         let node = ContentNode::new(dir.path());
-        node.start(None).await.expect("start provider");
+        node.start_on_loopback().await.expect("start provider");
         let bytes = vec![PROVIDER_BLOB_BYTE; len];
         let added = super::super::content::add_bytes_unencrypted(&node, &bytes)
             .await
             .expect("add provider blob");
         let hash = parse_hash(&added.hash).expect("parse blob hash");
         let endpoint = node.endpoint().await.expect("provider endpoint");
-        let port = endpoint
+        let socket = endpoint
             .bound_sockets()
-            .iter()
-            .find(|addr| addr.is_ipv4())
-            .expect("IPv4 socket")
-            .port();
-        let address = EndpointAddr::new(endpoint.id())
-            .with_ip_addr((std::net::Ipv4Addr::LOCALHOST, port).into());
+            .into_iter()
+            .find(|addr| addr.ip().is_loopback())
+            .expect("bound loopback socket");
+        let address = EndpointAddr::new(endpoint.id()).with_ip_addr(socket);
         (node, dir, address, hash)
     }
 }
@@ -362,7 +360,7 @@ mod tests {
     async fn empty_receiver() -> (ContentNode, TempDir) {
         let dir = TempDir::new().expect("receiver temp dir");
         let node = ContentNode::new(dir.path());
-        node.start(None).await.expect("start receiver");
+        node.start_on_loopback().await.expect("start receiver");
         (node, dir)
     }
 
