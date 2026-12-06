@@ -3182,6 +3182,61 @@ export interface InstalledPlugin {
   enabled: boolean
 }
 
+export type IrlCompletionRule = 'submission' | 'released_passing'
+
+export interface IrlRubricLevel {
+  id: string
+  label: string
+  description: string
+  /** Fraction in 0.0..=1.0 (e.g. 0.0, 0.5, 0.8, 1.0). */
+  score: number
+}
+
+export interface IrlRubricCriterion {
+  id: string
+  title: string
+  description: string
+  /** Positive weight; normalized across criteria. */
+  weight: number
+  levels: IrlRubricLevel[]
+}
+
+export interface IrlReviewConfig {
+  format_version: number
+  prompt: string
+  /** Comma-separated MIME/extensions (e.g. "image/*,application/pdf,.png"). */
+  accept: string
+  max_file_bytes: number
+  max_files: number
+  rubric: IrlRubricCriterion[]
+  completion_rule: IrlCompletionRule
+  /** Score threshold (0.0..=1.0) for `released_passing`; defaults to 0.6. */
+  pass_score: number
+  due_at: string | null
+  cutoff_at: string | null
+  max_attempts: number | null
+  default_skills: string[]
+}
+
+export type PluginEvaluatorKind = 'human' | 'automatic' | 'mixed' | 'practice'
+
+export interface PluginCapabilitySummary {
+  plugin_id: string
+  expected_evidence: string
+  evaluator_kind: PluginEvaluatorKind
+  platforms: string[]
+  mobile_supported: boolean
+  credential_eligible: boolean
+}
+
+export interface PreviewReceipt {
+  element_id: string
+  config_hash: string
+  learner_previewed_at: string | null
+  reviewer_previewed_at: string | null
+  verified: boolean
+}
+
 // ---- Guardian links (parental oversight) ----
 
 export interface GuardianLinkInfo {

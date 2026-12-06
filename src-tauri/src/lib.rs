@@ -2325,7 +2325,10 @@ pub fn run() {
             commands::plugins::plugin_resolve,
             commands::plugins::plugin_download_state,
             commands::network::network_is_metered,
-            // IRL Review — local instructor inbox
+            // IRL Review — local instructor inbox & authoring capability/preview
+            commands::plugins::plugin_capability_summary,
+            commands::plugins::irl_get_preview_receipt,
+            commands::plugins::irl_record_preview_step,
             commands::plugins::irl_submit_for_review,
             commands::plugins::irl_list_my_submissions,
             commands::plugins::irl_list_pending,

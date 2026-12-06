@@ -216,6 +216,12 @@ pub const MIGRATIONS: &[(i64, &str, &str)] = &[
     (62, "chat_title_origin", include_str!("chat_title_origin.sql")),
     (64, "ranked_keyword_search", alexandria_studio::keyword_search::SCHEMA),
     (65, "meaning_search_vectors", include_str!("meaning_search.sql")),
+    // IRL Review dual-preview verification receipts per assessment config hash.
+    (
+        67,
+        "irl_preview_receipts",
+        include_str!("irl_preview_receipts.sql"),
+    ),
 ];
 
 pub(crate) const MIGRATION_018_CALL_KINDS: &str = r#"

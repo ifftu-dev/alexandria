@@ -339,6 +339,7 @@ mod tests {
                         content_hash: Some("a".repeat(64)),
                         duration_seconds: Some(1200),
                         plugin: None,
+                        plugin_config_cid: None,
                         video_chapters: vec![],
                     },
                     DocumentElement {
@@ -349,6 +350,7 @@ mod tests {
                         content_hash: None,
                         duration_seconds: None,
                         plugin: None,
+                        plugin_config_cid: None,
                         video_chapters: vec![],
                     },
                 ],
@@ -399,6 +401,7 @@ mod tests {
             content_hash: Some("b".repeat(64)),
             duration_seconds: None,
             plugin: None,
+            plugin_config_cid: None,
             video_chapters: vec![],
         });
 
@@ -427,6 +430,7 @@ mod tests {
                 "did:key:z6MkAuthor#editor-javascript",
                 min_version,
             )),
+            plugin_config_cid: None,
             video_chapters: vec![],
         }
     }

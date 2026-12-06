@@ -24,9 +24,11 @@ import type {
   CourseCompletionPolicy,
   CreateCourseRequest,
   Element,
+  PreviewReceipt,
   PublishCourseResult,
   UpdateCourseRequest,
 } from '@/types'
+import { IRL_REVIEW_PLUGIN_ID } from '@/utils/irlReviewConfig'
 
 const { invoke } = useLocalApi()
 const route = useRoute()
@@ -401,8 +403,46 @@ const totalElements = computed(() =>
   Object.values(elements.value).reduce((n, list) => n + list.length, 0),
 )
 
+const unverifiedIrlTitles = ref<string[]>([])
+
+let previewCheckRevision = 0
+async function refreshIrlPreviewBlockers() {
+  const revision = ++previewCheckRevision
+  const irlElements = Object.values(elements.value)
+    .flat()
+    .filter(e => e.element_type === 'plugin' && e.plugin_id === IRL_REVIEW_PLUGIN_ID)
+  if (!irlElements.length) {
+    unverifiedIrlTitles.value = []
+    return
+  }
+  unverifiedIrlTitles.value = irlElements.map(el => el.title)
+  const missing: string[] = []
+  for (const el of irlElements) {
+    if (!el.plugin_config_cid) {
+      missing.push(el.title)
+      continue
+    }
+    try {
+      const configJson = await invoke<string>('content_get_text', { hash: el.plugin_config_cid })
+      const receipt = await invoke<PreviewReceipt>('irl_get_preview_receipt', {
+        elementId: el.id,
+        configJson,
+      })
+      if (!receipt.verified) missing.push(el.title)
+    } catch {
+      missing.push(el.title)
+    }
+  }
+  if (revision === previewCheckRevision) unverifiedIrlTitles.value = missing
+}
+
+watch(elements, () => {
+  void refreshIrlPreviewBlockers()
+}, { deep: true })
+
 const publishBlockers = computed<string[]>(() => {
   const blockers: string[] = []
+  if (editorDirty.value) blockers.push(t('instructor.studio.saveLessonFirst'))
   if (!totalElements.value) blockers.push(t('instructor.compose.blockerNeedElement'))
   const unbound = Object.values(elements.value)
     .flat()
@@ -415,6 +455,9 @@ const publishBlockers = computed<string[]>(() => {
     .filter(e => e.element_type === 'package' && !e.content_cid)
   if (unattached.length) {
     blockers.push(t('instructor.compose.blockerUnattachedPackages', { count: unattached.length }, unattached.length))
+  }
+  if (unverifiedIrlTitles.value.length) {
+    blockers.push(t('instructor.compose.blockerIrlPreviewRequired', { lessons: unverifiedIrlTitles.value.join(', ') }))
   }
   if (policyDirty.value) blockers.push(t('instructor.compose.blockerPolicyUnsaved'))
   if (unreviewedDrafts.value.length) {
@@ -690,6 +733,7 @@ async function deleteCourse() {
           @dirty="editorDirty = $event"
           @updated="onElementUpdated"
           @deleted="onElementDeleted"
+          @preview-verified="refreshIrlPreviewBlockers"
         />
         <EmptyState
           v-else

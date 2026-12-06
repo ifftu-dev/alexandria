@@ -15,6 +15,7 @@ use rusqlite::{params, OptionalExtension};
 
 use crate::crypto::hash::entity_id;
 use crate::db::Database;
+use crate::domain::irl_review_config::{IrlReviewConfig, PreviewReceipt};
 use crate::domain::plugin::IrlSubmission;
 
 /// Insert a new review submission. Returns the row id. `course_id` scopes the
@@ -207,4 +208,253 @@ fn row_to_submission(row: &rusqlite::Row<'_>) -> rusqlite::Result<IrlSubmission>
         reviewed_at: row.get(13)?,
         course_id: row.get(14)?,
     })
+}
+
+pub fn get_preview_receipt(
+    db: &Database,
+    element_id: &str,
+    config_json: &str,
+) -> Result<PreviewReceipt, String> {
+    let element_id = element_id.trim();
+    if element_id.is_empty() {
+        return Err("element_id cannot be empty".into());
+    }
+    if config_json.trim().is_empty() {
+        return Ok(PreviewReceipt {
+            element_id: element_id.to_string(),
+            config_hash: String::new(),
+            learner_previewed_at: None,
+            reviewer_previewed_at: None,
+            verified: false,
+        });
+    }
+    let config = IrlReviewConfig::parse_json(config_json)?;
+    let config_hash = config.config_hash()?;
+    query_preview_receipt(db.conn(), element_id, &config_hash)
+}
+
+pub fn record_preview_step(
+    db: &Database,
+    element_id: &str,
+    config_json: &str,
+    role: &str,
+) -> Result<PreviewReceipt, String> {
+    let element_id = element_id.trim();
+    if element_id.is_empty() {
+        return Err("element_id cannot be empty".into());
+    }
+    let config = IrlReviewConfig::parse_json(config_json)?;
+    config.validate()?;
+    let config_hash = config.config_hash()?;
+    let now = chrono::Utc::now().to_rfc3339();
+
+    match role {
+        "learner" => {
+            db.conn()
+                .execute(
+                    "INSERT INTO plugin_irl_preview_receipts \
+                     (element_id, config_hash, learner_previewed_at, updated_at) \
+                     VALUES (?1, ?2, ?3, ?3) \
+                     ON CONFLICT(element_id, config_hash) DO UPDATE SET \
+                       learner_previewed_at = excluded.learner_previewed_at, \
+                       updated_at = excluded.updated_at",
+                    params![element_id, config_hash, now],
+                )
+                .map_err(|e| format!("failed to record learner preview: {e}"))?;
+        }
+        "reviewer" => {
+            let existing = query_preview_receipt(db.conn(), element_id, &config_hash)?;
+            if existing.learner_previewed_at.is_none() {
+                return Err("complete learner preview before reviewer preview".into());
+            }
+            db.conn()
+                .execute(
+                    "UPDATE plugin_irl_preview_receipts \
+                     SET reviewer_previewed_at = ?3, updated_at = ?3 \
+                     WHERE element_id = ?1 AND config_hash = ?2",
+                    params![element_id, config_hash, now],
+                )
+                .map_err(|e| format!("failed to record reviewer preview: {e}"))?;
+        }
+        other => {
+            return Err(format!(
+                "invalid preview role '{other}'; expected 'learner' or 'reviewer'"
+            ));
+        }
+    }
+
+    query_preview_receipt(db.conn(), element_id, &config_hash)
+}
+
+pub fn is_preview_verified(
+    conn: &rusqlite::Connection,
+    element_id: &str,
+    config_hash: &str,
+) -> Result<bool, String> {
+    Ok(query_preview_receipt(conn, element_id, config_hash)?.verified)
+}
+
+fn query_preview_receipt(
+    conn: &rusqlite::Connection,
+    element_id: &str,
+    config_hash: &str,
+) -> Result<PreviewReceipt, String> {
+    let row: Option<(Option<String>, Option<String>)> = conn
+        .query_row(
+            "SELECT learner_previewed_at, reviewer_previewed_at \
+             FROM plugin_irl_preview_receipts \
+             WHERE element_id = ?1 AND config_hash = ?2",
+            params![element_id, config_hash],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+
+    let (learner_previewed_at, reviewer_previewed_at) = row.unwrap_or((None, None));
+    let verified = learner_previewed_at.is_some() && reviewer_previewed_at.is_some();
+    Ok(PreviewReceipt {
+        element_id: element_id.to_string(),
+        config_hash: config_hash.to_string(),
+        learner_previewed_at,
+        reviewer_previewed_at,
+        verified,
+    })
+}
+
+#[cfg(test)]
+mod preview_tests {
+    use super::*;
+    use crate::domain::irl_review_config::{IrlCompletionRule, IrlRubricCriterion, IrlRubricLevel};
+
+    fn fresh_db() -> Database {
+        let db = Database::open_in_memory().unwrap();
+        db.run_migrations().unwrap();
+        db
+    }
+
+    fn sample_config() -> IrlReviewConfig {
+        IrlReviewConfig {
+            format_version: 1,
+            prompt: "Submit a clear photo of your handmade bread loaf crumb.".into(),
+            accept: "image/*".into(),
+            max_file_bytes: 5 * 1024 * 1024,
+            max_files: 2,
+            rubric: vec![IrlRubricCriterion {
+                id: "crumb".into(),
+                title: "Crumb structure".into(),
+                description: "Even fermentation without gummy streaks.".into(),
+                weight: 1.0,
+                levels: vec![
+                    IrlRubricLevel {
+                        id: "excellent".into(),
+                        label: "Excellent".into(),
+                        description: "Open, even crumb.".into(),
+                        score: 1.0,
+                    },
+                    IrlRubricLevel {
+                        id: "developing".into(),
+                        label: "Developing".into(),
+                        description: "Dense pockets remain.".into(),
+                        score: 0.5,
+                    },
+                ],
+            }],
+            completion_rule: IrlCompletionRule::ReleasedPassing,
+            pass_score: 0.6,
+            due_at: Some("2026-12-20T17:00:00Z".into()),
+            cutoff_at: None,
+            max_attempts: Some(3),
+            default_skills: vec!["baking".into()],
+        }
+    }
+
+    fn count_rows(db: &Database, table: &str) -> i64 {
+        db.conn()
+            .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0))
+            .unwrap()
+    }
+
+    #[test]
+    fn dual_preview_verifies_current_config_without_production_side_effects_and_invalidates_on_edit(
+    ) {
+        let db = fresh_db();
+        let cfg = sample_config();
+        let cfg_json = serde_json::to_string(&cfg).unwrap();
+
+        let initial = get_preview_receipt(&db, "el-bread", &cfg_json).unwrap();
+        assert!(!initial.verified);
+        assert!(initial.learner_previewed_at.is_none());
+        assert!(initial.reviewer_previewed_at.is_none());
+
+        // Reviewer preview cannot precede learner preview.
+        assert!(record_preview_step(&db, "el-bread", &cfg_json, "reviewer").is_err());
+
+        // Step 1: learner preview.
+        let after_learner = record_preview_step(&db, "el-bread", &cfg_json, "learner").unwrap();
+        assert!(after_learner.learner_previewed_at.is_some());
+        assert!(after_learner.reviewer_previewed_at.is_none());
+        assert!(!after_learner.verified);
+
+        // Step 2: reviewer preview completes verification.
+        let after_reviewer = record_preview_step(&db, "el-bread", &cfg_json, "reviewer").unwrap();
+        assert!(after_reviewer.learner_previewed_at.is_some());
+        assert!(after_reviewer.reviewer_previewed_at.is_some());
+        assert!(after_reviewer.verified);
+        assert!(is_preview_verified(db.conn(), "el-bread", &after_reviewer.config_hash).unwrap());
+
+        // Zero production side effects across enrollments, submissions, progress, and credentials.
+        assert_eq!(count_rows(&db, "enrollments"), 0);
+        assert_eq!(count_rows(&db, "plugin_irl_submissions"), 0);
+        assert_eq!(count_rows(&db, "element_progress"), 0);
+        assert_eq!(count_rows(&db, "credentials"), 0);
+
+        // Changing prompt, accepted formats, rubric, or completion rule invalidates verification.
+        let mut edited_prompt = cfg.clone();
+        edited_prompt.prompt.push_str(" Include crust photo.");
+        assert!(
+            !get_preview_receipt(
+                &db,
+                "el-bread",
+                &serde_json::to_string(&edited_prompt).unwrap()
+            )
+            .unwrap()
+            .verified
+        );
+
+        let mut edited_accept = cfg.clone();
+        edited_accept.accept = "image/jpeg".into();
+        assert!(
+            !get_preview_receipt(
+                &db,
+                "el-bread",
+                &serde_json::to_string(&edited_accept).unwrap()
+            )
+            .unwrap()
+            .verified
+        );
+
+        let mut edited_rubric = cfg.clone();
+        edited_rubric.rubric[0].title = "Crumb & crust".into();
+        assert!(
+            !get_preview_receipt(
+                &db,
+                "el-bread",
+                &serde_json::to_string(&edited_rubric).unwrap()
+            )
+            .unwrap()
+            .verified
+        );
+
+        let mut edited_rule = cfg.clone();
+        edited_rule.completion_rule = IrlCompletionRule::Submission;
+        assert!(
+            !get_preview_receipt(
+                &db,
+                "el-bread",
+                &serde_json::to_string(&edited_rule).unwrap()
+            )
+            .unwrap()
+            .verified
+        );
+    }
 }

@@ -37,6 +37,8 @@
     default_skills: [],
     prompt: '',
     accept: '*/*',
+    max_files: null,
+    completion_rule: null,
     max_file_bytes: 20 * 1024 * 1024,
   }
   /** Attached files: `{ name, mime, size, data_b64 }`. */
@@ -129,7 +131,10 @@
         name + ' is larger than ' + bytes(config.max_file_bytes) + '.',
         'bad',
       )
-    files.push({ name, mime, size, data_b64: base64(await read()) })
+    const data = await read()
+    if (config.max_files && files.length >= config.max_files)
+      return say('Maximum number of files reached.', 'bad')
+    files.push({ name, mime, size, data_b64: base64(data) })
     say('')
     renderFiles()
   }
@@ -305,7 +310,7 @@
       sending = false
       renderFiles()
       say('Sent. The reply will appear under “What you have sent”.', 'good')
-      void alex.complete(1, null)
+      if (config.completion_rule !== 'released_passing') void alex.complete(1, null)
       await refresh()
     } catch (err) {
       sending = false
@@ -454,7 +459,8 @@
     el('prompt').textContent = config.prompt
     el('prompt').hidden = !config.prompt
     el('accepts').textContent =
-      acceptedWords() + ' · up to ' + bytes(config.max_file_bytes) + ' each'
+      [acceptedWords(), config.max_files && ('up to ' + config.max_files + ' files'),
+        bytes(config.max_file_bytes) + ' each'].filter(Boolean).join(' · ')
     skills = [...config.default_skills]
     renderSkills()
     renderFiles()
@@ -469,6 +475,25 @@
     if (typeof content.accept === 'string') config.accept = content.accept
     if (typeof content.max_file_bytes === 'number')
       config.max_file_bytes = content.max_file_bytes
+    config.max_files = content.max_files || null
+    config.completion_rule = content.completion_rule
+    const rubric = Array.isArray(content.rubric) ? content.rubric : []
+    el('rubric').hidden = !rubric.length
+    el('rubric').replaceChildren(h('h2', null, 'Review criteria'), ...rubric.map(criterion =>
+      h('div', { class: 'card' }, h('b', null, criterion.title),
+        h('span', { class: 'dim small' }, ' · weight ' + criterion.weight),
+        h('p', null, criterion.description),
+        h('ul', null, criterion.levels.map(level => h('li', null,
+          level.label + ' (' + percent(level.score) + ')', level.description && ' — ' + level.description))))))
+    const terms = [
+      content.completion_rule === 'released_passing' && 'Complete on a released grade of ' + percent(content.pass_score) + ' or higher',
+      content.completion_rule === 'submission' && 'Complete on submission',
+      content.due_at && 'Due ' + content.due_at,
+      content.cutoff_at && 'Cut-off ' + content.cutoff_at,
+      content.max_attempts && content.max_attempts + (content.max_attempts === 1 ? ' attempt' : ' attempts'),
+    ].filter(Boolean)
+    el('terms').textContent = terms.join(' · ')
+    el('terms').hidden = !terms.length
     apply()
     void refresh()
   })

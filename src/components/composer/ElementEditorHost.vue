@@ -18,7 +18,7 @@ import { packageErrorMessage } from './packageMessages'
 import type { Element } from '@/types'
 
 const props = defineProps<{ element: Element }>()
-const emit = defineEmits<{ updated: [Element]; deleted: [string]; dirty: [boolean] }>()
+const emit = defineEmits<{ updated: [Element]; deleted: [string]; dirty: [boolean]; 'preview-verified': [] }>()
 
 const { invoke } = useLocalApi()
 const { t } = useI18n()
@@ -128,6 +128,7 @@ async function deleteElement() {
         :element="element"
         @updated="(el: Element) => emit('updated', el)"
         @dirty="contentDirty = $event"
+        @preview-verified="emit('preview-verified')"
       />
     </div>
 

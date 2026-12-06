@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { CREDENTIALS_CHANGED } from '@/composables/credentialEvents'
 import type { Element, PluginManifest } from '@/types'
 import PluginHost from './PluginHost.vue'
+import { IRL_REVIEW_PLUGIN_ID } from '@/utils/irlReviewConfig'
 
 const invoke = vi.hoisted(() => vi.fn<(command: string, args?: Record<string, unknown>) => Promise<unknown>>())
 vi.mock('@/composables/useLocalApi', () => ({ useLocalApi: () => ({ invoke }) }))
@@ -354,5 +355,92 @@ it("floats the plugin's setup progress over the activity until it clears it", as
   frame.vm.$emit('progress', null)
   await flushPromises()
   expect(wrapper.find('[data-testid="plugin-progress-overlay"]').exists()).toBe(false)
+  wrapper.unmount()
+})
+
+it('resolves a published IRL Review configuration by its signed reference', async () => {
+  const irlConfig = {
+    format_version: 1,
+    prompt: 'Upload a photograph of your circuit.',
+    accept: 'image/*,application/pdf',
+    max_file_bytes: 10_485_760,
+    max_files: 3,
+    rubric: [
+      {
+        id: 'clarity',
+        title: 'Clarity',
+        description: 'Labels are legible.',
+        weight: 1,
+        levels: [{ id: 'pass', label: 'Meets', description: 'Clear labels', score: 1 }],
+      },
+    ],
+    completion_rule: 'released_passing',
+    pass_score: 0.7,
+    due_at: '2026-12-20T17:00:00Z',
+    cutoff_at: null,
+    max_attempts: 2,
+    default_skills: ['circuits'],
+  }
+  const configHash = 'b'.repeat(64)
+  invoke.mockImplementation(async (command, args) => {
+    if (command === 'plugin_resolve') return resolved
+    if (command === 'plugin_get_manifest') {
+      return { ...manifest, name: 'IRL Review', authoring: false, kinds: ['interactive'], grader: null }
+    }
+    if (command === 'plugin_list_permissions') return []
+    if (command === 'content_resolve_text') return args?.identifier === configHash ? JSON.stringify(irlConfig) : null
+    return null
+  })
+  const hydratedElement = {
+    ...element,
+    plugin_id: IRL_REVIEW_PLUGIN_ID,
+    // The saved config is authoritative even when an older draft has inline content.
+    content_inline: '{"prompt":"Old draft"}',
+    content_cid: null,
+    plugin_config_cid: configHash,
+  } as unknown as Element
+  const wrapper = mount(PluginHost, {
+    props: { element: hydratedElement, enrollmentId: 'enr-1' },
+    global: { mocks: { $t: (key: string) => key } },
+  })
+  await flushPromises()
+  expect(invoke).toHaveBeenCalledWith('content_resolve_text', { identifier: configHash, maxBytes: 2_000_000 })
+  expect(wrapper.getComponent(PluginIframe).vm.$attrs.content).toEqual(irlConfig)
+  wrapper.unmount()
+})
+
+it('in preview mode intercepts IRL Review submissions in-memory with zero production side effects', async () => {
+  invoke.mockImplementation(async (command) => {
+    if (command === 'plugin_resolve') return resolved
+    if (command === 'plugin_get_manifest') {
+      return { ...manifest, name: 'IRL Review', authoring: false, kinds: ['interactive'], grader: null }
+    }
+    if (command === 'plugin_list_permissions') return []
+    return null
+  })
+  const wrapper = mount(PluginHost, {
+    props: { element, preview: true },
+    global: { mocks: { $t: (key: string) => key } },
+  })
+  await flushPromises()
+  const frame = wrapper.getComponent(PluginIframe)
+  const samplePayload = { files: [{ name: 'sketch.png', mime: 'image/png', size: 42, data_b64: 'AAAA' }], comment: 'Preview sample' }
+  frame.vm.$emit('persist-state', { draft: 'ignore' })
+  frame.vm.$emit('submit', 9, samplePayload, { type: 'irl_review', skills: ['circuits'] })
+  await flushPromises()
+
+  frame.vm.$emit('complete', 1, null)
+  frame.vm.$emit('complete', 1, 0.8)
+  expect(wrapper.emitted('complete')).toBeUndefined()
+  expect(wrapper.emitted('scored-complete')).toBeUndefined()
+  expect(wrapper.emitted('preview-submit')).toEqual([[samplePayload]])
+  expect(resolveSubmit).toHaveBeenCalledWith(9, expect.objectContaining({ preview: true }))
+  const commands = invoke.mock.calls.map(([command]) => command)
+  expect(commands).not.toContain('irl_submit_for_review')
+  expect(commands).not.toContain('irl_post_review')
+  expect(commands).not.toContain('plugin_submit_and_grade')
+  expect(commands).not.toContain('plugin_load_element_state')
+  expect(commands).not.toContain('plugin_save_element_state')
+  expect(announced).not.toHaveBeenCalled()
   wrapper.unmount()
 })
