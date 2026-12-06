@@ -297,8 +297,8 @@ fn the_schema_object_counts_are_pinned() {
         .into_iter()
         .filter(|t| t != "_migrations" && t != "_schema_identity")
         .count();
-    assert_eq!(tables, 178, "table count changed");
-    assert_eq!(names(db.conn(), "index").len(), 144, "index count changed");
+    assert_eq!(tables, 184, "table count changed");
+    assert_eq!(names(db.conn(), "index").len(), 145, "index count changed");
     assert_eq!(
         names(db.conn(), "trigger").len(),
         26,
