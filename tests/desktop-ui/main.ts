@@ -68,7 +68,8 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
   document.documentElement.classList.toggle('dark', theme === 'dark')
   const actor = sessionStorage.getItem('instructor-ui-fixture')!
   const backend = reviewBackend(theme, actor)
-  const invoke = actor === 'learner' ? (await import('./learnerReviewBackend')).learnerReviewBackend(backend) : backend
+  const native = (window as Window & { reviewCommand?: (name: string, args: unknown) => Promise<unknown> }).reviewCommand
+  const invoke = native ? (await import('./reviewNativeBackend')).reviewNativeBackend(native) : actor === 'learner' ? (await import('./learnerReviewBackend')).learnerReviewBackend(backend) : backend
   Object.defineProperty(window, '__TAURI_INTERNALS__', { configurable: true, value: {
     metadata: { currentWindow: { label: 'main' } }, transformCallback: () => 1, unregisterCallback: () => {}, invoke,
   } })

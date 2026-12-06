@@ -5,8 +5,8 @@ use ed25519_dalek::SigningKey;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-fn register_release(db: &Database) {
-    let hash = IrlReviewConfig::parse_json(TERMS)
+fn register_release(db: &Database, terms: &str) {
+    let hash = IrlReviewConfig::parse_json(terms)
         .unwrap()
         .config_hash()
         .unwrap();
@@ -257,10 +257,16 @@ type Store = Arc<Mutex<Option<Database>>>;
 fn read<T>(store: &Store, f: impl FnOnce(&Database) -> T) -> T {
     f(store.lock().unwrap().as_ref().unwrap())
 }
-fn profile(owner: &str, local_enrollment: bool) -> Database {
+fn profile(owner: &str, local_enrollment: bool, terms: &str) -> Database {
     let db = Database::open_in_memory().unwrap();
     seed(&db);
-    register_release(&db);
+    register_release(&db, terms);
+    db.conn()
+        .execute(
+            "UPDATE course_elements SET plugin_config_cid=?1 WHERE id='activity'",
+            [blake3::hash(terms.as_bytes()).to_hex().as_str()],
+        )
+        .unwrap();
     db.conn()
         .execute("UPDATE courses SET creator_did=?1", [owner])
         .unwrap();
@@ -319,7 +325,14 @@ async fn private_delivery_lost_ack_partial_chunks_and_staff_handoffs() {
     let author = derive_did_key(&ak).0;
     let tk = SigningKey::from_bytes(&[23; 32]);
     let ta = derive_did_key(&tk).0;
-    let staff = profile(&author, false);
+    let due = Utc::now() - chrono::Duration::days(2);
+    let cutoff = due + chrono::Duration::days(1);
+    let at = due - chrono::Duration::minutes(1);
+    let mut terms = IrlReviewConfig::parse_json(TERMS).unwrap();
+    terms.due_at = Some(due.to_rfc3339());
+    terms.cutoff_at = Some(cutoff.to_rfc3339());
+    let terms = serde_json::to_string(&terms).unwrap();
+    let staff = profile(&author, false, &terms);
     crate::course_staff::set_staff_member(
         staff.conn(),
         &ak,
@@ -340,15 +353,14 @@ async fn private_delivery_lost_ack_partial_chunks_and_staff_handoffs() {
     )
     .unwrap();
     let (mut inbox, staff) = node(staff, ak.clone()).await;
-    let ldb = profile(&author, true);
-    let at = clock("2026-12-01T16:59:00Z");
+    let ldb = profile(&author, true, &terms);
     let a = start(
         &ldb,
         &learner,
         "en",
         "activity",
         1,
-        Some(TERMS),
+        Some(&terms),
         "bundle",
         at,
     )
@@ -367,7 +379,7 @@ async fn private_delivery_lost_ack_partial_chunks_and_staff_handoffs() {
     let job = pending(ldb.conn()).unwrap().remove(0);
     let (mut source, local) = node(ldb, lk).await;
     source.pause_review_retries().await;
-    let (mut teaching, tdb) = node(profile(&author, false), tk).await;
+    let (mut teaching, tdb) = node(profile(&author, false, &terms), tk).await;
     dial(&source, &inbox).await;
     dial(&teaching, &inbox).await;
     let offer = || {
@@ -445,8 +457,17 @@ async fn private_delivery_lost_ack_partial_chunks_and_staff_handoffs() {
     assert!(
         matches!(rpc(&source,&author,offer()).await,Reply::Transfer(Transfer::Received{at}) if at==received)
     );
+    assert!(received > cutoff);
     read(&local, |db| {
-        record_staff_receipt(db.conn(), &job, received).unwrap()
+        record_staff_receipt(db.conn(), &job, received).unwrap();
+        let original = read_attempt(db.conn(), &learner, &a.id).unwrap();
+        let receipt = &original.revisions[0];
+        assert!(!receipt.late);
+        assert_eq!(receipt.submitted_at, at.to_rfc3339());
+        assert_eq!(
+            receipt.received_at.as_deref(),
+            Some(received.to_rfc3339().as_str())
+        );
     });
     assert_eq!(
         read(&local, |db| history(db, &learner, "en", "activity")
@@ -603,7 +624,7 @@ async fn private_delivery_lost_ack_partial_chunks_and_staff_handoffs() {
             "en",
             "activity",
             2,
-            Some(TERMS),
+            Some(&terms),
             "bundle",
             Utc::now(),
         )
@@ -755,6 +776,24 @@ async fn private_delivery_lost_ack_partial_chunks_and_staff_handoffs() {
             review::StaffAction::Open,
         )
         .unwrap();
+        assert!(v.conflicted);
+        assert_eq!(v.reviewer_did.as_deref(), Some(author.as_str()));
+        assert!(v.decisions.iter().any(|entry| entry.request == late));
+        assert!(v.decisions.iter().any(|entry| entry.request == release));
+        let settled = review::act(
+            db,
+            &author,
+            "course",
+            &revised.id,
+            review::StaffAction::Resolve {
+                operation_id: release.operation_id.clone(),
+                version: v.decision_version,
+                reason: "The revised evidence includes units.".into(),
+            },
+        )
+        .unwrap();
+        assert!(!settled.conflicted);
+        assert_eq!(settled.decisions.len(), v.decisions.len());
         assert!(v
             .decisions
             .iter()

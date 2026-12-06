@@ -570,8 +570,8 @@ pub async fn start_loopback_node_with_db(
     start_configured_node(keypair, event_tx, vec![], db, false, true, None).await
 }
 
-#[cfg(test)]
-pub(crate) async fn start_review_loopback_node(
+#[cfg(any(test, feature = "review-acceptance"))]
+pub async fn start_review_loopback_node(
     keypair: Keypair,
     events: mpsc::Sender<P2pEvent>,
     db: Arc<StdMutex<Option<Database>>>,
@@ -3361,17 +3361,16 @@ impl P2pNode {
         reply_rx.await.map_err(|_| NetworkError::NotRunning)?
     }
 
-    /// Shutdown the node.
-    #[cfg(test)]
-    pub(crate) async fn pause_review_retries(&mut self) {
+    #[cfg(any(test, feature = "review-acceptance"))]
+    pub async fn pause_review_retries(&mut self) {
         if let Some(worker) = self.review_worker.take() {
             worker.abort();
             let _ = worker.await;
         }
     }
 
-    #[cfg(test)]
-    pub(crate) fn resume_review_retries(&mut self) {
+    #[cfg(any(test, feature = "review-acceptance"))]
+    pub fn resume_review_retries(&mut self) {
         if self.review_worker.is_none() {
             self.review_worker = self.review_client.clone().map(|c| tokio::spawn(c.drive()));
         }

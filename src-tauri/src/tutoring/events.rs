@@ -29,13 +29,13 @@ impl CallEvents for tauri::AppHandle {
 }
 
 /// Keeps every event, and wakes anyone waiting for one.
-#[cfg(test)]
+#[cfg(any(test, feature = "review-acceptance"))]
 pub struct RecordedEvents {
     log: std::sync::Mutex<Vec<(String, Value)>>,
     changed: tokio::sync::Notify,
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "review-acceptance"))]
 impl Default for RecordedEvents {
     fn default() -> Self {
         Self {
@@ -84,7 +84,7 @@ impl RecordedEvents {
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "review-acceptance"))]
 impl CallEvents for RecordedEvents {
     fn emit(&self, event: &str, payload: Value) {
         self.log
