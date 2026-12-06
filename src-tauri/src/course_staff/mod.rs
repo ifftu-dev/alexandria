@@ -230,12 +230,17 @@ pub fn apply_signed_staff_list(
             "UPDATE plugin_irl_submissions SET reviewer_did = ?1
              WHERE course_id = ?2 AND status = 'pending' AND reviewer_did = ?3 RETURNING id",
         )?;
-        let claims = stmt
+        let mut claims = stmt
             .query_map(
                 params![expected_owner.as_str(), course_id, removed_did],
                 |row| row.get::<_, String>(0),
             )?
             .collect::<Result<Vec<_>, _>>()?;
+        claims.extend(tx.prepare(
+            "UPDATE irl_attempts SET reviewer_did=?1
+             WHERE course_id=?2 AND reviewer_did=?3 AND review_state IN ('claimed','recommended') RETURNING id"
+        )?.query_map(params![expected_owner.as_str(), course_id, removed_did], |row| row.get::<_,String>(0))?
+            .collect::<Result<Vec<_>,_>>()?);
         for id in claims {
             handoffs.push(record_claim_handoff(
                 &tx,

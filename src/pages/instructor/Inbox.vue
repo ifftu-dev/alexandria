@@ -14,7 +14,7 @@ import type {
 
 const { invoke } = useLocalApi()
 const router = useRouter()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 const items = ref<InboxItem[]>([])
 const loading = ref(true)
@@ -52,9 +52,18 @@ async function refresh() {
   }
 }
 
+function queueTime(item: InboxItem) {
+  if (!item.review_course_id) return item.created_at.slice(0, 16)
+  const minutes = Math.max(0, Math.floor((Date.now() - Date.parse(item.created_at)) / 60000))
+  const format = new Intl.RelativeTimeFormat(locale.value, { numeric: 'auto' })
+  if (minutes < 60) return format.format(-minutes, 'minute')
+  if (minutes < 1440) return format.format(-Math.floor(minutes / 60), 'hour')
+  return format.format(-Math.floor(minutes / 1440), 'day')
+}
+
 function open(item: InboxItem) {
   if (item.kind === 'irl_submission') {
-    router.push(`/instructor/review/${item.target_id}`)
+    router.push({ path: `/instructor/review/${item.target_id}`, query: item.review_course_id ? { course: item.review_course_id } : {} })
   } else {
     router.push(`/classrooms/${item.target_id}`)
   }
@@ -245,7 +254,7 @@ async function copySignedEndorsement() {
           <span class="block truncate text-sm font-medium text-foreground">{{ item.title }}</span>
           <span v-if="item.subtitle" class="block truncate text-xs text-muted-foreground">{{ item.subtitle }}</span>
         </span>
-        <span class="shrink-0 text-xs text-muted-foreground">{{ item.created_at.slice(0, 16) }}</span>
+        <span class="shrink-0 text-xs text-muted-foreground">{{ queueTime(item) }}</span>
       </button>
     </MotionList>
   </div>

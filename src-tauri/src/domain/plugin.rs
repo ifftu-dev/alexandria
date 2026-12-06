@@ -318,6 +318,8 @@ pub struct InstalledPlugin {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ReviewQueueItem {
+    pub review_type: String,
+    pub review_course_id: Option<String>,
     pub id: String,
     pub activity_title: String,
     pub created_at: String,

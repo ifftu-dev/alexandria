@@ -3279,6 +3279,7 @@ export interface CourseLearner {
 }
 
 export interface InboxItem {
+  review_course_id?: string | null
   kind: 'irl_submission' | 'join_request'
   id: string
   title: string
@@ -3288,6 +3289,8 @@ export interface InboxItem {
 }
 
 export interface ReviewQueueItem {
+  review_type: string
+  review_course_id?: string | null
   id: string
   activity_title: string
   created_at: string
@@ -4481,6 +4484,7 @@ export type UnclaimedRouting =
   | { kind: 'staff_pool'; owner_did: string; active_staff_dids: string[] }
 
 export interface IrlEvidenceRevision {
+  evidence_hash: string
   number: number
   submitted_at: string
   late: boolean
@@ -4492,6 +4496,7 @@ export interface IrlEvidenceRevision {
 }
 
 export interface IrlAttempt {
+  revision_of_attempt_id: string | null
   id: string
   number: number
   enrollment_id: string
@@ -4508,5 +4513,55 @@ export interface IrlAttempt {
   submitted_at: string | null
   review_state: 'claimed' | 'revision_requested' | 'recommended' | 'released' | null
   replacement_requested_at: string | null
+  outcomes: IrlLearnerOutcome[]
   revisions: IrlEvidenceRevision[]
+}
+
+export interface IrlReviewDraft {
+  manual_score: number | null
+  revision: number
+  base_version: number
+  viewport: Record<string, unknown>
+  criterion: string | null
+  marks: Record<string, string>
+  feedback: string
+  private_note: string
+}
+
+export type IrlDecisionKind =
+  | { kind: 'release' | 'recommend'; score: number }
+  | { kind: 'revision'; new_due_at: string | null }
+  | { kind: 'escalate'; reason: string }
+
+export interface IrlDecision {
+  operation_id: string
+  draft: IrlReviewDraft
+  decision: IrlDecisionKind
+}
+
+export interface IrlLearnerOutcome {
+  operation_id: string
+  version: number
+  revision: number
+  kind: 'released' | 'revision_requested'
+  score: number | null
+  marks: Record<string, string>
+  feedback: string
+  new_due_at: string | null
+  correction_reason: string | null
+  created_at: string
+}
+
+export interface IrlStaffReview {
+  actor_did: string
+  learner_did: string
+  attempt: IrlAttempt
+  reviewer_did: string | null
+  capabilities: StaffCapabilities
+  decision_version: number
+  conflicted: boolean
+  draft: IrlReviewDraft | null
+  notes: { clock: 'submitted_at' | 'received_at' | null; disputed_at: string | null; author_did: string; text: string; revision: number | null; created_at: string }[]
+  decisions: { applied_version: number | null; reviewer_did: string; request: IrlDecision; created_at: string }[]
+  conflict_ids: string[]
 }

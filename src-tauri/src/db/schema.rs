@@ -226,6 +226,7 @@ pub const MIGRATIONS: &[(i64, &str, &str)] = &[
         include_str!("irl_preview_receipts.sql"),
     ),
     (68, "irl_attempts", include_str!("irl_attempts.sql")),
+    (69, "irl_reviews", include_str!("irl_reviews.sql")),
 ];
 
 pub(crate) const MIGRATION_018_CALL_KINDS: &str = r#"

@@ -86,3 +86,30 @@ it('restores an on-time upload and confirms the timing before replacing its evid
     vi.unstubAllGlobals()
   }
 })
+
+it('shows delivered revision feedback and lets the learner start the granted attempt after cutoff', async () => {
+  vi.resetModules()
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date('2026-12-03T13:00:00Z'))
+  document.body.innerHTML = new DOMParser().parseFromString(html, 'text/html').body.innerHTML
+  const config = { prompt: 'Trace the circuit', max_attempts: 2, cutoff_at: '2026-12-02T12:00:00Z', rubric: [] }
+  const attempt = { id: 'first', number: 1, submitted_at: '2026-12-01T16:00:00Z', config,
+    review_state: 'revision_requested', revisions: [], outcomes: [
+      { kind: 'revision_requested', revision: 1, feedback: 'Label the return path', new_due_at: '2026-12-05T12:00:00Z' },
+    ] }
+  let init
+  vi.stubGlobal('alex', { onHost: handler => { init = handler }, ready: vi.fn(),
+    emitEvent: async () => ({ attempts: [
+      { ...attempt, id: 'second', number: 2, review_state: 'claimed', outcomes: [] }, attempt,
+    ], submissions: [] }) })
+  try {
+    await import('./app.js')
+    init({ type: 'init', payload: { durable_review: true, content: config } })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(document.getElementById('list').textContent).toContain('Label the return path')
+    expect(document.getElementById('start').hidden).toBe(false)
+  } finally {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  }
+})

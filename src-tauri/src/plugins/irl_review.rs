@@ -110,29 +110,81 @@ pub fn pending_queue(
     actor_did: &str,
     plugin_id: Option<&str>,
 ) -> Result<Vec<ReviewQueueItem>, String> {
+    course_queue(conn, actor_did, None, plugin_id)
+}
+
+pub fn course_queue(
+    conn: &Connection,
+    actor_did: &str,
+    course: Option<&str>,
+    plugin_id: Option<&str>,
+) -> Result<Vec<ReviewQueueItem>, String> {
     let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
-    let courses = crate::course_staff::authorized_review_course_ids(&tx, actor_did)
-        .map_err(|e| e.to_string())?;
+    if let Some(course) = course {
+        crate::course_staff::verify_staff_action(&tx, course, actor_did, StaffAction::ListQueue)
+            .map_err(|e| e.to_string())?;
+    }
+    let memberships =
+        crate::course_staff::list_courses_for_staff(&tx, actor_did).map_err(|e| e.to_string())?;
+    let scoped: Vec<_> = memberships
+        .iter()
+        .filter(|m| m.capabilities.can_review && course.is_none_or(|id| m.course_id == id))
+        .collect();
+    let courses: Vec<_> = scoped.iter().map(|m| &m.course_id).collect();
+    let supervised: Vec<_> = scoped
+        .iter()
+        .filter(|m| m.capabilities.can_manage_staff)
+        .map(|m| &m.course_id)
+        .collect();
+    let supervised = serde_json::to_string(&supervised).map_err(|e| e.to_string())?;
     let courses = serde_json::to_string(&courses).map_err(|e| e.to_string())?;
     let mut stmt = tx
         .prepare(
-            "SELECT s.id, COALESCE(el.title, s.plugin_id), s.created_at
+            "SELECT s.id, COALESCE(el.title, s.plugin_id), s.created_at, NULL AS review_course_id, s.plugin_id
          FROM plugin_irl_submissions s
          LEFT JOIN (course_elements el JOIN course_chapters ch ON ch.id = el.chapter_id)
            ON el.id = s.element_id AND ch.course_id = s.course_id
          WHERE s.status = 'pending' AND s.course_id IN (SELECT value FROM json_each(?1))
            AND (?2 IS NULL OR s.plugin_id = ?2)
-         ORDER BY s.created_at, s.id",
+         UNION ALL
+         SELECT a.id, el.title, MIN(r.received_at), a.course_id,
+              CASE WHEN a.conflicted THEN 'Decision conflict'
+                   WHEN a.review_state='recommended' THEN 'Grade recommendation'
+                   WHEN (SELECT json_extract(d.request_json,'$.decision.kind')
+                         FROM irl_staff_decisions d WHERE d.attempt_id=a.id AND d.applied_version IS NOT NULL
+                         ORDER BY d.applied_version DESC LIMIT 1)='escalate' THEN 'Escalated review'
+                   ELSE 'IRL Review' END
+           FROM irl_attempts a JOIN irl_evidence_revisions r ON r.attempt_id=a.id
+           JOIN enrollments en ON en.id=a.enrollment_id AND en.course_id=a.course_id
+           JOIN course_elements el ON el.id=a.element_id
+           JOIN course_chapters ch ON ch.id=el.chapter_id AND ch.course_id=a.course_id
+           WHERE a.course_id IN (SELECT value FROM json_each(?1))
+             AND (?2 IS NULL OR ?2=?3) AND r.receipt='received_by_staff'
+             AND (a.reviewer_did IS NULL OR a.reviewer_did=?4 OR a.course_id IN (SELECT value FROM json_each(?5)))
+             AND (a.conflicted OR COALESCE(a.review_state,'') NOT IN ('released','revision_requested'))
+           GROUP BY a.id
+         ORDER BY 3, 1",
         )
         .map_err(|e| e.to_string())?;
     let rows = stmt
-        .query_map(params![courses, plugin_id], |row| {
-            Ok(ReviewQueueItem {
-                id: row.get(0)?,
-                activity_title: row.get(1)?,
-                created_at: row.get(2)?,
-            })
-        })
+        .query_map(
+            params![
+                courses,
+                plugin_id,
+                crate::domain::irl_review_config::IRL_REVIEW_PLUGIN_ID,
+                actor_did,
+                supervised
+            ],
+            |row| {
+                Ok(ReviewQueueItem {
+                    review_course_id: row.get(3)?,
+                    review_type: row.get(4)?,
+                    id: row.get(0)?,
+                    activity_title: row.get(1)?,
+                    created_at: row.get(2)?,
+                })
+            },
+        )
         .map_err(|e| e.to_string())?;
     rows.collect::<Result<Vec<_>, _>>()
         .map_err(|e| e.to_string())

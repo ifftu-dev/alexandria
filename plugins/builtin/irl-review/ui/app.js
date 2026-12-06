@@ -479,9 +479,16 @@
     el('skill').disabled = durable && !editing
     el('comment').disabled = durable && !editing
     el('send').hidden = durable && !editing
+    const revisionGrants = history.filter(a => a.outcomes?.some(row => row.kind === 'revision_requested'))
+    const used = new Set(history.map(a => a.revision_of_attempt_id))
+    const nextGrant = revisionGrants.filter(a => !used.has(a.id))
+      .map(a => a.outcomes.filter(row => row.kind === 'revision_requested').at(-1))
+      .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0]
+    const cutoff = Date.parse(published.cutoff_at)
+    const extendedCutoff = nextGrant?.new_due_at ? Math.max(cutoff, Date.parse(nextGrant.new_due_at)) : cutoff
     el('start').hidden = !durable || !!editing || !knownHistory
-      || (published.max_attempts && history.length >= published.max_attempts)
-      || Date.now() > Date.parse(published.cutoff_at)
+      || (published.max_attempts && history.length >= published.max_attempts + revisionGrants.length)
+      || Date.now() > extendedCutoff
     el('start').textContent = history.length ? 'Start another attempt' : 'Start attempt'
     if (durable && !editing && !sending && !knownHistory) say('Loading attempts…')
   }
@@ -525,6 +532,13 @@
         h('p', null, gradingTerms(attempt.config)), rubricCriteria(attempt.config)),
       latest && !attempt.review_state && attempt.config.completion_rule === 'released_passing' &&
         h('p', null, 'Submitted · awaiting review'),
+      (attempt.outcomes || []).map(row => h('section', null,
+        h('b', null, STATUS[row.kind], ' · Evidence revision ' + row.revision),
+        row.score != null && h('p', null, 'Score: ' + Math.round(row.score * 100) + '%'),
+        h('p', null, row.feedback),
+        Object.entries(row.marks || {}).map(([criterion, level]) => h('p', null, criterion + ': ' + level)),
+        row.new_due_at && h('p', null, 'New due date: ' + new Date(row.new_due_at).toLocaleString()),
+        row.correction_reason && h('p', null, 'Correction: ' + row.correction_reason))),
       revisions.map(rev => h('section', null,
         h('b', null, 'Evidence revision ' + rev.number),
         h('p', null, STATUS[rev.receipt], ' · Submitted ', new Date(rev.submitted_at).toLocaleString(),

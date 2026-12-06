@@ -318,3 +318,5 @@ fn interrupted_delivery_stays_queued_until_the_matching_staff_receipt_arrives() 
     assert_eq!(done[0].revisions[0].receipt, "received_by_staff");
     assert!(pending(db.conn()).unwrap().is_empty());
 }
+
+mod review_lifecycle;

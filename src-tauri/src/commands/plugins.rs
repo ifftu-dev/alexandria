@@ -21,7 +21,7 @@ use crate::domain::plugin::{
 };
 use crate::plugins::files::{self, DeviceStore};
 use crate::plugins::identity::PluginRef;
-use crate::plugins::irl_attempts::{self, Attempt, Evidence, SaveResult};
+use crate::plugins::irl_attempts::{self, review, Attempt, Evidence, SaveResult};
 use crate::plugins::lifecycle;
 use crate::plugins::settings as plugin_settings;
 #[cfg(grader)]
@@ -1997,6 +1997,80 @@ pub async fn irl_read_attachment(
     .await
 }
 
+#[tauri::command]
+pub async fn irl_staff_review(
+    state: State<'_, AppState>,
+    course_id: String,
+    attempt_id: String,
+    action: review::StaffAction,
+) -> Result<review::Review, String> {
+    plugin_db(
+        &state,
+        DatabaseWorkload::Instructor,
+        "irl.staff-review",
+        move |db| {
+            review::act(db, &profile_did(db)?, &course_id, &attempt_id, action)
+                .map_err(|e| e.to_string())
+        },
+    )
+    .await
+}
+
+#[tauri::command]
+pub async fn irl_review_attachment(
+    state: State<'_, AppState>,
+    course_id: String,
+    attempt_id: String,
+    revision: u32,
+    position: u32,
+) -> Result<String, String> {
+    use base64::Engine;
+    plugin_db(
+        &state,
+        DatabaseWorkload::Instructor,
+        "irl.staff-attachment",
+        move |db| {
+            review::read_attachment(
+                db,
+                &profile_did(db)?,
+                &course_id,
+                &attempt_id,
+                revision,
+                position,
+            )
+            .map(|bytes| base64::engine::general_purpose::STANDARD.encode(bytes))
+            .map_err(|e| e.to_string())
+        },
+    )
+    .await
+}
+
+#[tauri::command]
+pub async fn irl_review_decide(
+    state: State<'_, AppState>,
+    course_id: String,
+    attempt_id: String,
+    request: review::Decision,
+) -> Result<review::DecisionReceipt, String> {
+    plugin_db(
+        &state,
+        DatabaseWorkload::Instructor,
+        "irl.review-decide",
+        move |db| {
+            review::decide(
+                db,
+                &profile_did(db)?,
+                &course_id,
+                &attempt_id,
+                &request,
+                chrono::Utc::now(),
+            )
+            .map_err(|e| e.to_string())
+        },
+    )
+    .await
+}
+
 /// Submit a learner's work to the IRL Review local instructor inbox.
 /// `submission_json` is the opaque plugin-defined payload (files +
 /// comment); `skills_json` is the JSON array of self-declared skill tags.
@@ -2093,22 +2167,24 @@ fn my_submissions(db: &Database, plugin_id: Option<&str>) -> Result<Vec<IrlSubmi
 #[tauri::command]
 pub async fn irl_list_pending(
     state: State<'_, AppState>,
+    course_id: Option<String>,
     plugin_id: Option<String>,
 ) -> Result<Vec<ReviewQueueItem>, String> {
     plugin_db(
         &state,
         DatabaseWorkload::Instructor,
         "plugin.irl-list-pending",
-        move |db| irl_list_pending_impl(db, plugin_id.as_deref()),
+        move |db| irl_list_pending_impl(db, course_id.as_deref(), plugin_id.as_deref()),
     )
     .await
 }
 
 fn irl_list_pending_impl(
     db: &Database,
+    course_id: Option<&str>,
     plugin_id: Option<&str>,
 ) -> Result<Vec<ReviewQueueItem>, String> {
-    irl_review::pending_queue(db.conn(), &profile_did(db)?, plugin_id)
+    irl_review::course_queue(db.conn(), &profile_did(db)?, course_id, plugin_id)
 }
 
 /// Fetch a single submission by id (for instructors to open the review
@@ -3076,7 +3152,7 @@ mod review_tests {
             unrelated_did.as_str().to_string(),
         )
         .unwrap();
-        assert!(irl_list_pending_impl(&db, None).unwrap().is_empty());
+        assert!(irl_list_pending_impl(&db, None, None).unwrap().is_empty());
         assert!(irl_get_submission_impl(&db, &sub_id, true).is_err());
         assert!(irl_get_submission_impl(&db, &sub_id, false).is_err());
         assert!(irl_post_review_impl(&db, &sub_id, 0.9, "hi", "{}").is_err());
@@ -3088,7 +3164,7 @@ mod review_tests {
             other_ta_did.as_str().to_string(),
         )
         .unwrap();
-        assert!(irl_list_pending_impl(&db, None).unwrap().is_empty());
+        assert!(irl_list_pending_impl(&db, None, None).unwrap().is_empty());
         assert!(irl_get_submission_impl(&db, &sub_id, true).is_err());
         assert!(irl_get_submission_impl(&db, &sub_id, false).is_err());
         assert!(irl_post_review_impl(&db, &sub_id, 0.9, "hi", "{}").is_err());
@@ -3100,7 +3176,7 @@ mod review_tests {
             learner_did.as_str().to_string(),
         )
         .unwrap();
-        assert!(irl_list_pending_impl(&db, None).unwrap().is_empty());
+        assert!(irl_list_pending_impl(&db, None, None).unwrap().is_empty());
         assert!(irl_get_submission_impl(&db, &sub_id, false)
             .unwrap()
             .is_some());
@@ -3113,9 +3189,9 @@ mod review_tests {
             ta_did.as_str().to_string(),
         )
         .unwrap();
-        assert_eq!(irl_list_pending_impl(&db, None).unwrap().len(), 1);
+        assert_eq!(irl_list_pending_impl(&db, None, None).unwrap().len(), 1);
         assert!(irl_get_submission_impl(&db, &sub_id, false).is_err());
-        let queue = serde_json::to_value(irl_list_pending_impl(&db, None).unwrap()).unwrap();
+        let queue = serde_json::to_value(irl_list_pending_impl(&db, None, None).unwrap()).unwrap();
         assert!(queue[0].get("submission_json").is_none());
         assert!(queue[0].get("learner_did").is_none());
         let claim = irl_get_submission_impl(&db, &sub_id, true)
@@ -3168,7 +3244,7 @@ mod review_tests {
         // Remove the TA -> immediate denial of queue listing and evidence reads!
         course_staff::remove_staff_member(db.conn(), &owner_key, "course-public", ta_did.as_str())
             .unwrap();
-        assert!(irl_list_pending_impl(&db, None).unwrap().is_empty());
+        assert!(irl_list_pending_impl(&db, None, None).unwrap().is_empty());
         assert!(irl_get_submission_impl(&db, &sub_id, true).is_err());
         assert!(irl_get_submission_impl(&db, &sub_id, false).is_err());
 
@@ -3181,7 +3257,7 @@ mod review_tests {
             owner_did.as_str().to_string(),
         )
         .unwrap();
-        assert_eq!(irl_list_pending_impl(&db, None).unwrap().len(), 1);
+        assert_eq!(irl_list_pending_impl(&db, None, None).unwrap().len(), 1);
         assert!(irl_get_submission_impl(&db, &sub_id, false)
             .unwrap()
             .is_some());

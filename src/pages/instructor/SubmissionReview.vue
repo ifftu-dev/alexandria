@@ -6,6 +6,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { AppButton, AppBadge, EmptyState, StatusBadge } from '@/components/ui'
+import AttemptReview from '@/components/course/AttemptReview.vue'
 import PluginHost from '@/components/plugin/PluginHost.vue'
 import type { Element, InstalledPlugin, IrlSubmission, PluginManifest } from '@/types'
 import { newestPerPlugin } from '@/utils/pluginVersion'
@@ -15,6 +16,7 @@ const route = useRoute()
 const router = useRouter()
 
 const submissionId = route.params.id as string
+const courseId = computed(() => typeof route.query.course === 'string' ? route.query.course : undefined)
 
 const submission = ref<IrlSubmission | null>(null)
 const pluginManifest = ref<PluginManifest | null>(null)
@@ -88,6 +90,7 @@ const prettyPayload = computed(() => {
 })
 
 onMounted(async () => {
+  if (courseId.value) return
   try {
     submission.value = await invoke<IrlSubmission | null>('irl_get_submission', { submissionId, claimIfUnassigned: true })
     for (const s of declaredSkills.value) skillRatings.value[s] = 0.8
@@ -130,7 +133,8 @@ async function postReview() {
 </script>
 
 <template>
-  <div class="max-w-3xl space-y-6">
+  <AttemptReview v-if="courseId" :key="route.fullPath" :course-id="courseId" :attempt-id="String(route.params.id)" />
+  <div v-else class="max-w-3xl space-y-6">
     <div>
       <p class="text-xs uppercase tracking-wide text-muted-foreground">{{ $t('instructor.submissionReview.eyebrow') }}</p>
       <h1 class="text-2xl font-bold text-foreground">{{ $t('instructor.submissionReview.title') }}</h1>

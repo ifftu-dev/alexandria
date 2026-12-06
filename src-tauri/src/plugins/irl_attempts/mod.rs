@@ -12,11 +12,13 @@ use crate::plugins::{identity::PluginRef, registry};
 
 #[derive(Debug, Serialize)]
 pub struct Attempt {
+    pub revision_of_attempt_id: Option<String>,
     pub id: String,
     pub number: u32,
     pub enrollment_id: String,
     pub element_id: String,
     pub revisions: Vec<Revision>,
+    pub outcomes: Vec<review::LearnerOutcome>,
     pub course_id: String,
     pub course_document_cid: Option<String>,
     pub course_version: Option<i64>,
@@ -36,7 +38,7 @@ pub fn read_attempt(conn: &Connection, learner: &str, id: &str) -> Result<Attemp
         .query_row(
             "SELECT number, course_id, course_document_cid, course_version, activity_version,
                 plugin_cid, plugin_version, config_json, started_at, submitted_at, review_state,
-                replacement_requested_at, enrollment_id, element_id, course_document_version
+                replacement_requested_at, enrollment_id, element_id, course_document_version, revision_of_attempt_id
            FROM irl_attempts WHERE id = ?1 AND learner_did = ?2",
             params![id, learner],
             |row| {
@@ -65,12 +67,18 @@ pub fn read_attempt(conn: &Connection, learner: &str, id: &str) -> Result<Attemp
                     enrollment_id: row.get(12)?,
                     element_id: row.get(13)?,
                     course_document_version: row.get(14)?,
+                    revision_of_attempt_id: row.get(15)?,
                     revisions: Vec::new(),
+                    outcomes: Vec::new(),
                 })
             },
         )
         .context("attempt unavailable")?;
     attempt.revisions = revisions(conn, id)?;
+    attempt.outcomes = review::outcomes(conn, id)?;
+    if attempt.review_state.as_deref() == Some("recommended") {
+        attempt.review_state = Some("claimed".into());
+    }
     Ok(attempt)
 }
 
@@ -80,6 +88,17 @@ fn past(deadline: Option<&str>, now: DateTime<Utc>) -> Result<bool> {
         .map(DateTime::parse_from_rfc3339)
         .transpose()?
         .is_some_and(|limit| now > limit))
+}
+
+fn extend_revision_deadline(config: &mut IrlReviewConfig, due: String) -> Result<()> {
+    if past(
+        config.cutoff_at.as_deref(),
+        DateTime::parse_from_rfc3339(&due)?.into(),
+    )? {
+        config.cutoff_at = Some(due.clone());
+    }
+    config.due_at = Some(due);
+    Ok(())
 }
 
 pub struct Activity {
@@ -199,6 +218,30 @@ pub fn start(
                 crate::domain::irl_review_config::IrlCompletionRule::Submission;
         }
     }
+    let published_config_hash = config.config_hash().map_err(|e| anyhow!(e))?;
+    let (grants, revision_of, new_due): (u32, Option<String>, Option<String>) = tx.query_row(
+        "WITH grants AS (
+            SELECT a.id, o.created_at, o.due_at, o.version
+            FROM irl_attempts a JOIN (
+                SELECT attempt_id, version, json_extract(outcome_json,'$.created_at') created_at,
+                       json_extract(outcome_json,'$.new_due_at') due_at
+                FROM irl_learner_outcomes WHERE json_extract(outcome_json,'$.kind')='revision_requested'
+            ) o ON o.attempt_id=a.id
+            WHERE a.learner_did=?1 AND a.enrollment_id=?2 AND a.element_id=?3
+         ), available AS (
+            SELECT id,due_at FROM grants g WHERE NOT EXISTS (
+                SELECT 1 FROM irl_attempts used WHERE used.revision_of_attempt_id=g.id
+            ) AND version=(SELECT MAX(version) FROM grants newer WHERE newer.id=g.id)
+            ORDER BY julianday(created_at) DESC, id LIMIT 1
+         )
+         SELECT COUNT(DISTINCT id),(SELECT id FROM available),(SELECT due_at FROM available) FROM grants",
+        params![learner,enrollment,element],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?)))?;
+    config.max_attempts = config
+        .max_attempts
+        .map(|limit| limit.saturating_add(grants));
+    if let Some(due) = new_due {
+        extend_revision_deadline(&mut config, due)?;
+    }
     config.validate().map_err(|e| anyhow!(e))?;
     ensure!(
         !past(config.cutoff_at.as_deref(), now)?,
@@ -224,17 +267,13 @@ pub fn start(
         plugin.enabled && plugin.plugin_cid == mounted_cid,
         "plugin version changed; reload the activity"
     );
-    let activity_version = entity_id(&[
-        element,
-        &config.config_hash().map_err(|e| anyhow!(e))?,
-        mounted_cid,
-    ]);
+    let activity_version = entity_id(&[element, &published_config_hash, mounted_cid]);
     tx.execute(
         "INSERT INTO irl_attempts(id, learner_did, enrollment_id, element_id, number, course_id,
             course_document_cid, course_document_version, course_version, activity_version, plugin_cid, plugin_version,
-            config_json, started_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)",
+            config_json, started_at, revision_of_attempt_id) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)",
         params![id,learner,enrollment,element,number,source.course_id,source.release,source.document_version,
-            source.course_version,activity_version,mounted_cid,plugin.version,serde_json::to_string(&config)?,now.to_rfc3339()],
+            source.course_version,activity_version,mounted_cid,plugin.version,serde_json::to_string(&config)?,now.to_rfc3339(),revision_of],
     )?;
     let attempt = read_attempt(&tx, learner, &id)?;
     tx.commit()?;
@@ -243,6 +282,7 @@ pub fn start(
 
 #[derive(Debug, Serialize)]
 pub struct Revision {
+    pub evidence_hash: String,
     pub number: u32,
     pub submitted_at: String,
     pub late: bool,
@@ -277,7 +317,7 @@ pub struct InputFile {
 
 fn revisions(conn: &Connection, id: &str) -> Result<Vec<Revision>> {
     let mut revisions = conn.prepare(
-        "SELECT number, submitted_at, late, receipt, received_at, comment, skills_json
+        "SELECT number, submitted_at, late, receipt, received_at, comment, skills_json, evidence_hash
          FROM irl_evidence_revisions WHERE attempt_id=?1 ORDER BY number",
     )?;
     let mut files = conn.prepare(
@@ -298,6 +338,7 @@ fn revisions(conn: &Connection, id: &str) -> Result<Vec<Revision>> {
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         out.push(Revision {
+            evidence_hash: row.get(7)?,
             number,
             submitted_at: row.get(1)?,
             late: row.get(2)?,
@@ -552,6 +593,8 @@ pub fn request_replacement(
     tx.commit()?;
     Ok(updated)
 }
+
+pub mod review;
 
 #[cfg(test)]
 mod tests;

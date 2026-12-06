@@ -48,6 +48,7 @@ pub struct CourseLearner {
 
 #[derive(Debug, Serialize)]
 pub struct InboxItem {
+    pub review_course_id: Option<String>,
     /// `irl_submission` | `join_request`
     pub kind: String,
     pub id: String,
@@ -81,7 +82,10 @@ pub(crate) fn instructor_overview_impl(conn: &Connection) -> Result<Vec<CourseOv
                 JOIN enrollments e ON e.id = ep.enrollment_id \
                 WHERE e.course_id = c.id), \
              (SELECT COUNT(*) FROM plugin_irl_submissions pis \
-                WHERE pis.course_id = c.id AND pis.status = 'pending') \
+                WHERE pis.course_id = c.id AND pis.status = 'pending') +
+             (SELECT COUNT(*) FROM irl_attempts a WHERE a.course_id=c.id
+              AND (a.conflicted OR COALESCE(a.review_state,'') NOT IN ('released','revision_requested'))
+              AND EXISTS(SELECT 1 FROM irl_evidence_revisions r WHERE r.attempt_id=a.id AND r.receipt='received_by_staff')) \
              FROM courses c WHERE c.author_address = ?1 AND (c.creator_did IS NULL OR c.creator_did = ?2) \
              ORDER BY c.updated_at DESC",
         )
@@ -225,11 +229,12 @@ pub(crate) fn instructor_inbox_impl(conn: &Connection) -> Result<Vec<InboxItem>,
     if let Some(did) = crate::commands::identity::local_did(conn) {
         let pending = crate::plugins::irl_review::pending_queue(conn, &did, None)?;
         items.extend(pending.into_iter().map(|row| InboxItem {
+            subtitle: row.review_course_id.as_ref().map(|_| row.review_type),
+            review_course_id: row.review_course_id,
             kind: "irl_submission".into(),
             target_id: row.id.clone(),
             id: row.id,
             title: row.activity_title,
-            subtitle: None,
             created_at: row.created_at,
         }));
     }
@@ -253,6 +258,7 @@ pub(crate) fn instructor_inbox_impl(conn: &Connection) -> Result<Vec<InboxItem>,
             let requested_at: String = row.get(4)?;
             let classroom_name: String = row.get(5)?;
             Ok(InboxItem {
+                review_course_id: None,
                 kind: "join_request".into(),
                 id,
                 title: format!("Join request — {classroom_name}"),

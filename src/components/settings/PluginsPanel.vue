@@ -277,6 +277,10 @@ async function loadInbox() {
 }
 
 async function openReview(item: ReviewQueueItem) {
+  if (item.review_course_id) {
+    await router.push({ path: `/instructor/review/${item.id}`, query: { course: item.review_course_id } })
+    return
+  }
   reviewError.value = null
   let s: IrlSubmission | null
   try {
@@ -595,7 +599,7 @@ async function loadMySubmissions() {
               <div class="flex items-center gap-2 text-sm">
                 <AppBadge variant="warning">{{ $t('settings.plugins.pending') }}</AppBadge>
                 <span class="text-muted-foreground">
-                  {{ s.activity_title }}
+                  {{ s.activity_title }}<span v-if="s.review_course_id"> · {{ s.review_type }}</span>
                 </span>
               </div>
               <p class="mt-1 text-[11px] text-muted-foreground">
