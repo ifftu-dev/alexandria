@@ -70,10 +70,51 @@ opt-level = 3
 [profile.dev.package.cranelift-frontend]
 opt-level = 3
 
+[profile.dev.package.cranelift-bforest]
+opt-level = 3
+
+[profile.dev.package.cranelift-bitset]
+opt-level = 3
+
+[profile.dev.package.cranelift-entity]
+opt-level = 3
+
+[profile.dev.package.regalloc2]
+opt-level = 3
+
+[profile.dev.package.wasmtime]
+opt-level = 3
+
+[profile.dev.package.wasmtime-environ]
+opt-level = 3
+
 [profile.dev.package.wasmtime-internal-cranelift]
 opt-level = 3
 
 [profile.dev.package.wasmparser]
+opt-level = 3
+
+# Plugin bundle hashing, zip/SCORM decompression, and Groth16 personhood proof
+# verification run heavily in dev and integration tests.
+[profile.dev.package.blake3]
+opt-level = 3
+
+[profile.dev.package.flate2]
+opt-level = 3
+
+[profile.dev.package.ark-bn254]
+opt-level = 3
+
+[profile.dev.package.ark-ec]
+opt-level = 3
+
+[profile.dev.package.ark-ff]
+opt-level = 3
+
+[profile.dev.package.ark-groth16]
+opt-level = 3
+
+[profile.dev.package.ark-poly]
 opt-level = 3
 
 # Whisper inference for pronunciation checks (`speech`): unoptimised candle
