@@ -402,7 +402,7 @@ pub fn is_extracting(dirs: &PackageDirs, hash: &str) -> bool {
     extraction::is_under_way(&dirs.cache, hash)
 }
 
-pub use extraction::stop_all as stop_extractions;
+pub use extraction::stop_under as stop_extractions_under;
 
 /// Joins or starts the package's extraction; `None` when its files are
 /// already whole. A started extraction runs on a blocking thread and

@@ -13,8 +13,9 @@
 //!   only once the last file has landed and the completion mark is written
 //!   ([`super::cache`]). A directory without the mark, left by a stop or a
 //!   crash, is cleared and extracted again.
-//! - **Stopping.** [`stop_all`] stops every extraction between two chunks,
-//!   as the profile stops; what was written is removed.
+//! - **Stopping.** [`stop_under`] stops every extraction under a profile's
+//!   package cache between two chunks, as the profile stops; what was written
+//!   is removed.
 
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
@@ -144,14 +145,17 @@ pub(super) fn is_under_way(cache: &Path, hash: &str) -> bool {
         .contains_key(&cache::extracted_path(cache, hash))
 }
 
-/// Stops every extraction under way and waits until each has stopped and
-/// removed what it wrote. Called as the profile stops.
-pub async fn stop_all() {
+/// Stops every extraction under `cache_dir` and waits until each has stopped
+/// and removed what it wrote. Scoping to the stopping profile's cache keeps
+/// parallel tests (and any concurrent profile teardown) from cancelling another
+/// profile's extractions.
+pub async fn stop_under(cache_dir: &Path) {
     let under_way: Vec<Arc<Extraction>> = UNDER_WAY
         .lock()
         .expect("extraction registry lock poisoned")
-        .values()
-        .cloned()
+        .iter()
+        .filter(|(root, _)| root.starts_with(cache_dir))
+        .map(|(_, extraction)| Arc::clone(extraction))
         .collect();
     for extraction in &under_way {
         extraction.stop();
