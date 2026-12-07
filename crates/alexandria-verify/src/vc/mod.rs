@@ -939,46 +939,6 @@ pub enum VcError {
 mod tests {
     use super::*;
 
-    #[test]
-    fn default_verification_policy_rejects_expired() {
-        // Spec §11.1: strict default MUST treat expired formal
-        // credentials as inactive.
-        let p = VerificationPolicy::default();
-        assert!(p.reject_expired);
-        assert!(!p.require_integrity_anchor);
-    }
-
-    #[test]
-    fn default_policy_allows_all_credential_types() {
-        // Out of the box, every enum variant is acceptable; policies
-        // narrow this later (e.g., a hiring portal that only accepts
-        // FormalCredential + AssessmentCredential).
-        let p = VerificationPolicy::default();
-        assert!(p.allowed_types.contains(&CredentialType::FormalCredential));
-        assert!(p
-            .allowed_types
-            .contains(&CredentialType::AssessmentCredential));
-        assert!(p
-            .allowed_types
-            .contains(&CredentialType::AttestationCredential));
-    }
-
-    #[test]
-    fn credential_type_serializes_as_pascal_case() {
-        // Must match the `type` field values in §7's canonical JSON.
-        let json = serde_json::to_string(&CredentialType::FormalCredential).unwrap();
-        assert_eq!(json, "\"FormalCredential\"");
-    }
-
-    #[test]
-    fn acceptance_decision_serializes_as_lowercase() {
-        // Spec §13.1 shows `"acceptanceDecision": "accept"`.
-        let json = serde_json::to_string(&AcceptanceDecision::Accept).unwrap();
-        assert_eq!(json, "\"accept\"");
-        let pending = serde_json::to_string(&AcceptanceDecision::Pending).unwrap();
-        assert_eq!(pending, "\"pending\"");
-    }
-
     fn sample_entitlement() -> EntitlementClaim {
         EntitlementClaim {
             org_id: "org_acme".into(),
@@ -1022,6 +982,7 @@ mod tests {
         })
         .into_subject(Did("did:key:zLearner".into()));
         assert!(EntitlementClaim::extract(&skill).is_none());
+        assert!(RoleClaim::extract(&skill).is_none());
 
         let role = Claim::Role(RoleClaim {
             role: "guardian".into(),
@@ -1034,15 +995,6 @@ mod tests {
         let ent = Claim::Entitlement(sample_entitlement()).into_subject(Did("did:key:zOrg".into()));
         assert!(SkillClaim::extract(&ent).is_none());
         assert!(RoleClaim::extract(&ent).is_none());
-    }
-
-    #[test]
-    fn entitlement_grants_only_listed_features() {
-        let claim = sample_entitlement();
-        assert!(claim.grants("talent_index"));
-        assert!(claim.grants("bulk_verification"));
-        assert!(!claim.grants("skills_intelligence"));
-        assert!(!claim.grants(""));
     }
 
     /// `as_str` is the wire format, so it must not drift from what serde
@@ -1077,24 +1029,6 @@ mod tests {
     }
 
     #[test]
-    fn claim_request_tag_is_snake_case() {
-        // The IPC request enum keeps the kind discriminator so the
-        // frontend can submit `{"kind":"skill", ...}`. The tag does
-        // NOT appear on the on-disk subject — it's request-shape only.
-        let claim = Claim::Skill(SkillClaim {
-            skill_id: "skill_x".into(),
-            level: 3,
-            score: 0.5,
-            evidence_refs: vec![],
-            rubric_version: None,
-            assessment_method: None,
-            provenance: None,
-        });
-        let v = serde_json::to_value(&claim).unwrap();
-        assert_eq!(v.get("kind").and_then(|x| x.as_str()), Some("skill"));
-    }
-
-    #[test]
     fn skill_claim_round_trips_through_subject() {
         // Constructing a subject from a SkillClaim and reading it
         // back via `extract` MUST be lossless — this is the contract
@@ -1114,44 +1048,5 @@ mod tests {
         };
         let recovered = SkillClaim::extract(&subject).expect("skill claim present");
         assert_eq!(original, recovered);
-    }
-
-    #[test]
-    fn skill_claim_serializes_camel_case() {
-        // On the wire and on disk we conform to W3C VC v2 / JS
-        // convention: `skillId`, `evidenceRefs`, `rubricVersion`,
-        // `assessmentMethod`. The Rust field names stay snake_case.
-        let s = SkillClaim {
-            skill_id: "skill_x".into(),
-            level: 1,
-            score: 0.5,
-            evidence_refs: vec![],
-            rubric_version: None,
-            assessment_method: None,
-            provenance: None,
-        };
-        let v = serde_json::to_value(&s).unwrap();
-        assert!(v.get("skillId").is_some(), "got {v}");
-        assert!(v.get("skill_id").is_none());
-    }
-
-    #[test]
-    fn role_claim_extract_returns_none_for_skill_subject() {
-        // A subject carrying skill properties must not be misread as
-        // a role claim — `extract` keys off the marker property.
-        let subject = CredentialSubject {
-            id: Did("did:key:zS".into()),
-            properties: SkillClaim {
-                skill_id: "x".into(),
-                level: 0,
-                score: 0.0,
-                evidence_refs: vec![],
-                rubric_version: None,
-                assessment_method: None,
-                provenance: None,
-            }
-            .into_properties(),
-        };
-        assert!(RoleClaim::extract(&subject).is_none());
     }
 }

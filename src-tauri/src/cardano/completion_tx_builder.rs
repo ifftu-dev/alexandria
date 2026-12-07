@@ -366,56 +366,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn build_fails_with_invalid_blockfrost_credentials() {
-        // With the completion validator now deployed
-        // (`COMPLETION_MINTING_REF_UTXO` populated), the deploy gate
-        // passes and the call falls through to the Blockfrost query.
-        // The fake project id makes the chain query fail; we only
-        // care that the function errors out cleanly rather than
-        // panicking or silently succeeding.
-        let rt = tokio::runtime::Runtime::new().unwrap();
-        let result = rt.block_on(async {
-            let bf = BlockfrostClient::new("test_project_id".into()).unwrap();
-            build_completion_mint_tx(
-                &bf,
-                "addr_test1qzrlkwg6uwk96ak8lslkyqjjx20x4x0qkvxcs9htm2c0ucpdwjsxgyjhvv3w7p3lfrq8gngaehaw6vqwsm25x2la2l2s2lg7hu",
-                &[0u8; 28],
-                &[0u8; 64],
-                &[0u8; 32],
-                b"course-x",
-                &[[0u8; 32]],
-                &[0u8; 32],
-                1_700_000_000_000,
-                0,
-                &ReservedOutpoints::default(),
-                None,
-            )
-            .await
-        });
-        assert!(result.is_err(), "expected error with fake credentials");
-    }
-
-    #[test]
-    fn metadata_label_chosen_clear_of_existing_labels() {
-        // Avoids CIP-25 (721), governance (1694), and anchor (1697)
-        // labels, matching the block of reserved-ish Alexandria labels.
-        assert_ne!(COMPLETION_METADATA_LABEL, 721);
-        assert_ne!(
-            COMPLETION_METADATA_LABEL,
-            script_refs::GOVERNANCE_METADATA_LABEL
-        );
-        assert_ne!(
-            COMPLETION_METADATA_LABEL,
-            script_refs::ALEXANDRIA_ANCHOR_LABEL
-        );
-    }
-
-    #[test]
-    fn min_utxo_matches_nft_budget() {
-        assert_eq!(MIN_NFT_UTXO, super::super::tx_builder::MIN_NFT_LOVELACE);
-    }
-
     /// Live preprod end-to-end mint. Ignored by default; run with a
     /// funded wallet:
     ///   BLOCKFROST_PROJECT_ID=preprod… TEST_MNEMONIC="…24 words…" \

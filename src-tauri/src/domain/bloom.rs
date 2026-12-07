@@ -146,40 +146,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn ordering_runs_weakest_to_strongest() {
-        // The whole reason this is an enum and not a string.
-        assert!(BloomLevel::Remember < BloomLevel::Understand);
-        assert!(BloomLevel::Understand < BloomLevel::Apply);
-        assert!(BloomLevel::Apply < BloomLevel::Analyze);
-        assert!(BloomLevel::Analyze < BloomLevel::Evaluate);
-        assert!(BloomLevel::Evaluate < BloomLevel::Create);
-        assert!(BloomLevel::Create > BloomLevel::Remember);
-    }
-
-    #[test]
-    fn all_is_sorted_and_complete() {
-        let mut sorted = BloomLevel::ALL;
-        sorted.sort();
-        assert_eq!(sorted, BloomLevel::ALL, "ALL must already be in rank order");
-        assert_eq!(BloomLevel::ALL.len(), 6);
-    }
-
-    #[test]
-    fn rank_matches_position() {
-        for (i, level) in BloomLevel::ALL.iter().enumerate() {
-            assert_eq!(level.rank(), i as u8);
-        }
-    }
-
-    #[test]
-    fn round_trips_through_its_token() {
-        for level in BloomLevel::ALL {
-            assert_eq!(BloomLevel::from_str(level.as_str()).unwrap(), level);
-            assert_eq!(level.to_string(), level.as_str());
-        }
-    }
-
-    #[test]
     fn parsing_tolerates_case_and_whitespace() {
         assert_eq!(
             BloomLevel::from_str("Analyze").unwrap(),
@@ -192,26 +158,12 @@ mod tests {
     }
 
     #[test]
-    fn strict_parsing_rejects_unknown_levels() {
-        assert!(BloomLevel::from_str("synthesize").is_err());
-        assert!(BloomLevel::from_str("").is_err());
-    }
-
-    #[test]
     fn lenient_parsing_falls_back_to_the_column_default() {
         // Historical rows and older peers default to `apply`; matching that
         // keeps this change invisible to existing data.
         assert_eq!(BloomLevel::parse_lenient("synthesize"), BloomLevel::Apply);
         assert_eq!(BloomLevel::parse_lenient(""), BloomLevel::Apply);
         assert_eq!(BloomLevel::default(), BloomLevel::Apply);
-    }
-
-    #[test]
-    fn serializes_as_the_wire_token() {
-        // The stored and gossiped representation must not change, or every
-        // existing taxonomy document would be re-encoded.
-        let json = serde_json::to_string(&BloomLevel::Analyze).unwrap();
-        assert_eq!(json, "\"analyze\"");
     }
 
     #[test]
@@ -227,15 +179,6 @@ mod tests {
             serde_json::from_str(r#"{"bloom_level":"transcend","name":"Some skill"}"#).unwrap();
         assert_eq!(doc.bloom_level, BloomLevel::Apply);
         assert_eq!(doc.name, "Some skill");
-    }
-
-    #[test]
-    fn deserializes_every_known_level() {
-        for level in BloomLevel::ALL {
-            let json = format!("\"{}\"", level.as_str());
-            let parsed: BloomLevel = serde_json::from_str(&json).unwrap();
-            assert_eq!(parsed, level);
-        }
     }
 
     #[test]

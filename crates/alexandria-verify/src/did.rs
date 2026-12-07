@@ -195,33 +195,6 @@ mod tests {
     }
 
     #[test]
-    fn derive_did_key_produces_did_key_multibase_prefix() {
-        // did:key with Ed25519 + multicodec 0xed is always encoded as
-        // multibase base58btc, which starts with `z`. Anything else
-        // signals a codec/encoding mismatch.
-        let did = derive_did_key(&key("alice"));
-        assert!(did.as_str().starts_with("did:key:z"));
-    }
-
-    #[test]
-    fn derive_did_key_is_deterministic() {
-        let k = key("alice");
-        assert_eq!(derive_did_key(&k), derive_did_key(&k));
-    }
-
-    #[test]
-    fn derive_did_key_differs_per_signing_key() {
-        assert_ne!(derive_did_key(&key("alice")), derive_did_key(&key("bob")));
-    }
-
-    #[test]
-    fn parse_did_key_accepts_derived_identifier() {
-        let did = derive_did_key(&key("alice"));
-        let parsed = parse_did_key(did.as_str()).expect("round-trip");
-        assert_eq!(parsed, did);
-    }
-
-    #[test]
     fn parse_did_key_rejects_unsupported_method() {
         match parse_did_key("did:ethr:0xabc") {
             Err(DidError::UnsupportedMethod) => {}
@@ -267,6 +240,11 @@ mod tests {
         // the `VerifyingKey` recovered from `resolve_did_key`.
         let k = key("carol");
         let did = derive_did_key(&k);
+        assert!(did.as_str().starts_with("did:key:z"));
+        assert_eq!(did, derive_did_key(&k));
+        assert_ne!(did, derive_did_key(&key("dave")));
+        assert_eq!(parse_did_key(did.as_str()).expect("round-trip"), did);
+
         let vk = resolve_did_key(&did).expect("resolve");
         let sig = k.sign(b"payload");
         assert!(vk.verify_strict(b"payload", &sig).is_ok());

@@ -77,10 +77,13 @@ impl ProjectContext {
     /// one the app itself would open.
     pub fn detect(wanted: Option<&str>) -> Result<Self> {
         let cwd = env::current_dir().context("Failed to get current directory")?;
-        let app_data_dir = Self::resolve_app_data_dir();
+        Self::detect_from(&cwd, Self::resolve_app_data_dir(), wanted)
+    }
+
+    fn detect_from(cwd: &Path, app_data_dir: PathBuf, wanted: Option<&str>) -> Result<Self> {
         let profile = resolve_profile(&app_data_dir, wanted)?;
         Ok(Self {
-            root: find_project_root(&cwd),
+            root: find_project_root(cwd),
             app_data_dir,
             profile,
         })
@@ -372,13 +375,12 @@ mod tests {
         // Regression: `detect()` used to bail when no checkout was found,
         // which made every command — including the vault and credential ones
         // that never touch a checkout — fail for an installed CLI.
-        let ctx = ProjectContext {
-            root: None,
-            app_data_dir: PathBuf::from("/tmp/appdata"),
-            profile: ProfileSelection::Legacy,
-        };
-        assert_eq!(ctx.db_path(), PathBuf::from("/tmp/appdata/alexandria.db"));
-        assert_eq!(ctx.iroh_dir(), PathBuf::from("/tmp/appdata/iroh"));
+        let tmp = tempfile::tempdir().unwrap();
+        let ctx = ProjectContext::detect_from(Path::new("/"), tmp.path().to_path_buf(), None)
+            .expect("detect_from should succeed outside a checkout");
+        assert!(ctx.root.is_none());
+        assert_eq!(ctx.db_path(), tmp.path().join("alexandria.db"));
+        assert_eq!(ctx.iroh_dir(), tmp.path().join("iroh"));
     }
 
     #[test]

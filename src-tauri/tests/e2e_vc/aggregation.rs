@@ -54,8 +54,8 @@ fn spec_26_evidence() -> Vec<AggregationInput> {
     ]
 }
 
-#[tokio::test]
-async fn worked_example_26_reproduces_raw_score() {
+#[test]
+fn worked_example_26_matches_protocol_spec() {
     let state = aggregate_skill_state(
         &test_did("alice"),
         "skill:logistics.network_optimization",
@@ -68,54 +68,12 @@ async fn worked_example_26_reproduces_raw_score() {
         "Q ≈ 0.846, got {}",
         state.raw_score
     );
-}
-
-#[tokio::test]
-async fn worked_example_26_reproduces_confidence() {
-    let state = aggregate_skill_state(
-        &test_did("alice"),
-        "skill:logistics.network_optimization",
-        &spec_26_evidence(),
-        TEST_NOW,
-        &AggregationConfig::default(),
-    );
     assert!(
         (state.confidence - 0.514).abs() < 0.05,
         "C ≈ 0.514, got {}",
         state.confidence
     );
-}
-
-#[tokio::test]
-async fn worked_example_26_yields_level_5() {
-    let state = aggregate_skill_state(
-        &test_did("alice"),
-        "skill:logistics.network_optimization",
-        &spec_26_evidence(),
-        TEST_NOW,
-        &AggregationConfig::default(),
-    );
     assert_eq!(state.level, 5);
-    // Config version 1.1 added provenance-weighted quality; 1.2 stopped
-    // self-issued claims counting as independent issuer clusters; 1.3 gave
-    // self-issued claims the self-claim weight whatever type they declare
-    // (a rule change requires a new calculation_version); 1.4 added the
-    // attested weight and the session-status rule. The worked example is
-    // unaffected: its evidence carries no provenance, no self-issued claims
-    // and no session status, so quality resolves to (1,1,1) and the derived
-    // level holds.
     assert_eq!(state.calculation_version, "1.5");
-}
-
-#[tokio::test]
-async fn trust_score_equals_q_times_c() {
-    let state = aggregate_skill_state(
-        &test_did("alice"),
-        "skill:logistics.network_optimization",
-        &spec_26_evidence(),
-        TEST_NOW,
-        &AggregationConfig::default(),
-    );
-    let expected = state.raw_score * state.confidence;
-    assert!((state.trust_score - expected).abs() < 1e-6);
+    assert!((state.trust_score - state.raw_score * state.confidence).abs() < 1e-6);
 }

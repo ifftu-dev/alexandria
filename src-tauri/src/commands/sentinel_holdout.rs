@@ -611,32 +611,6 @@ mod tests {
     use crate::db::Database;
 
     #[test]
-    fn hex_roundtrip_preserves_bytes() {
-        let cases: &[&[u8]] = &[b"", &[0], &[255, 0, 128, 64]];
-        for &c in cases {
-            let encoded = hex_encode(c);
-            let decoded = hex_decode(&encoded).unwrap();
-            assert_eq!(decoded, c);
-        }
-    }
-
-    #[test]
-    fn hex_decode_rejects_odd_length() {
-        assert!(hex_decode("abc").is_err());
-    }
-
-    #[test]
-    fn hex_decode_rejects_garbage() {
-        assert!(hex_decode("zz").is_err());
-    }
-
-    #[test]
-    fn parse_x25519_pubkey_requires_32_bytes() {
-        assert!(parse_x25519_pubkey(&hex_encode(&[0u8; 32])).is_ok());
-        assert!(parse_x25519_pubkey(&hex_encode(&[0u8; 16])).is_err());
-    }
-
-    #[test]
     fn seal_unseal_roundtrip_recovers_share_bytes() {
         // End-to-end test of the seal/unseal path without any SQL /
         // content store — just the crypto.

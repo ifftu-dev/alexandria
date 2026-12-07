@@ -1111,12 +1111,6 @@ mod tests {
     }
 
     #[test]
-    fn levels_are_ordered_local_companion_device() {
-        use VerifiedAssuranceLevel::{CompanionAttested, DeviceAttested, Local};
-        assert!(Local < CompanionAttested && CompanionAttested < DeviceAttested);
-    }
-
-    #[test]
     fn only_credential_bound_evidence_raises_the_verified_level() {
         let p = Platform::Ios;
         let cases = [

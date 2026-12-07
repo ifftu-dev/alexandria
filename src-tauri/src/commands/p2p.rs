@@ -544,16 +544,12 @@ mod wiring_tests {
 
     #[test]
     fn p2p_start_passes_db_to_start_node_with_db() {
-        // The body of `p2p_start`'s spawned task MUST hand a real DB
-        // handle into the swarm constructor. Two positive checks pin
-        // the exact shape so a future refactor that accidentally
-        // reintroduces `None` here fails CI loudly.
-        //
-        // We deliberately avoid a negative grep for the no-DB
-        // `start_node` wrapper because the assertion error message
-        // would itself contain that string and trigger the check —
-        // the wrapper was deleted from `network.rs`, so any caller
-        // reaching for it would already fail to compile.
+        // Strip the test module so the string needles below cannot match
+        // themselves; only the production code in this file is checked.
+        let prod_src = P2P_RS
+            .split("\n#[cfg(test)]")
+            .next()
+            .expect("commands/p2p.rs should have production code before #[cfg(test)]");
         let needles = [
             // The constructor must be the DB-aware variant.
             "start_node_with_db(",
@@ -566,7 +562,7 @@ mod wiring_tests {
         ];
         for needle in needles {
             assert!(
-                P2P_RS.contains(needle),
+                prod_src.contains(needle),
                 "regression: commands/p2p.rs no longer wires the active-profile DB \
                  into the swarm — privileged-topic gossip and inbound vc-fetch \
                  will silently misbehave (see the bug fixed in PR B)"

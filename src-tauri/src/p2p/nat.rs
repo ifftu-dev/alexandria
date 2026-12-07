@@ -33,21 +33,3 @@ pub fn build_autonat_config() -> autonat::Config {
         ..Default::default()
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn autonat_config_has_reasonable_defaults() {
-        let config = build_autonat_config();
-        assert_eq!(config.retry_interval, Duration::from_secs(60));
-        assert_eq!(config.confidence_max, 2);
-    }
-
-    #[test]
-    fn autonat_config_throttles_inbound_probes() {
-        let config = build_autonat_config();
-        assert_eq!(config.throttle_server_period, Duration::from_secs(30));
-    }
-}

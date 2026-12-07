@@ -227,9 +227,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn quota_breakdown_round_trips() {
-        // The frontend dashboard reads this to render the tiered
-        // storage breakdown; a silent field rename would break the UI.
+    fn quota_breakdown_preserves_ui_wire_keys() {
+        // The frontend dashboard reads these exact snake_case keys to render
+        // the tiered storage breakdown; pin the wire object shape rather than
+        // a self-referential struct round-trip.
         let q = QuotaBreakdown {
             subject_authored_bytes: 1_000,
             pinboard_bytes: 2_000,
@@ -237,29 +238,17 @@ mod tests {
             enrollment_bytes: 4_000,
             total_quota_bytes: 10_000,
         };
-        let s = serde_json::to_string(&q).unwrap();
-        let back: QuotaBreakdown = serde_json::from_str(&s).unwrap();
-        assert_eq!(back.subject_authored_bytes, 1_000);
-        assert_eq!(back.pinboard_bytes, 2_000);
-        assert_eq!(back.cache_bytes, 3_000);
-        assert_eq!(back.enrollment_bytes, 4_000);
-        assert_eq!(back.total_quota_bytes, 10_000);
-    }
-
-    #[test]
-    fn quota_breakdown_sum_equals_total_when_tiers_fill_quota() {
-        // Shape-level invariant the eviction code relies on: the per-
-        // tier bytes never over-count the total quota. Locking it here
-        // gives a future per-tier accountant a harness to plug into.
-        let q = QuotaBreakdown {
-            subject_authored_bytes: 1_000,
-            pinboard_bytes: 2_000,
-            cache_bytes: 3_000,
-            enrollment_bytes: 4_000,
-            total_quota_bytes: 10_000,
-        };
-        let sum = q.subject_authored_bytes + q.pinboard_bytes + q.cache_bytes + q.enrollment_bytes;
-        assert!(sum <= q.total_quota_bytes);
+        let wire = serde_json::to_value(&q).unwrap();
+        assert_eq!(
+            wire,
+            serde_json::json!({
+                "subject_authored_bytes": 1_000,
+                "pinboard_bytes": 2_000,
+                "cache_bytes": 3_000,
+                "enrollment_bytes": 4_000,
+                "total_quota_bytes": 10_000,
+            })
+        );
     }
 
     #[test]

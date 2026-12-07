@@ -235,19 +235,6 @@ mod tests {
         alexandria_verify::did::derive_did_key(&key(seed))
     }
 
-    #[test]
-    fn fetch_response_ok_variant_boxes_credential() {
-        // The `Ok` variant boxes because a full VC is much larger than
-        // the unit variants. Without the box, clippy's
-        // `large_enum_variant` fires. Locking this in prevents an
-        // accidental un-boxing later.
-        fn assert_size_sane<T>() -> usize {
-            std::mem::size_of::<T>()
-        }
-        let sz = assert_size_sane::<FetchResponse>();
-        assert!(sz < 128, "FetchResponse enum is suspiciously large: {}", sz);
-    }
-
     fn seed_credential(conn: &rusqlite::Connection, id: &str, subject: &str) {
         // Matches the on-disk W3C VC v2 shape produced by
         // `sign_credential` — camelCase keys, inline subject

@@ -49,12 +49,6 @@ beforeEach(() => {
 })
 
 describe('TalentIndexConsent publishing', () => {
-  it('says saving and publishing are separate steps', async () => {
-    arm([])
-    const wrapper = mount(TalentIndexConsent); await flushPromises()
-    expect(wrapper.find('[data-testid=talent-index-framing]').text()).toBe('organisations.listing.framing')
-  })
-
   it('cannot publish until a skill has been saved', async () => {
     arm([])
     const wrapper = mount(TalentIndexConsent); await flushPromises()

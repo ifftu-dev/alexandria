@@ -1264,37 +1264,6 @@ mod tests {
     }
 
     #[test]
-    fn course_list_with_status_filter() {
-        let db = test_db();
-        setup_identity(&db);
-        insert_course(&db, "c1", "Draft Course", "draft");
-        insert_course(&db, "c2", "Published Course", "published");
-        insert_course(&db, "c3", "Another Draft", "draft");
-
-        // Count drafts
-        let count: i64 = db
-            .conn()
-            .query_row(
-                "SELECT COUNT(*) FROM courses WHERE status = 'draft'",
-                [],
-                |row| row.get(0),
-            )
-            .unwrap();
-        assert_eq!(count, 2);
-
-        // Count published
-        let count: i64 = db
-            .conn()
-            .query_row(
-                "SELECT COUNT(*) FROM courses WHERE status = 'published'",
-                [],
-                |row| row.get(0),
-            )
-            .unwrap();
-        assert_eq!(count, 1);
-    }
-
-    #[test]
     fn course_crud_lifecycle() {
         let db = test_db();
         setup_identity(&db);

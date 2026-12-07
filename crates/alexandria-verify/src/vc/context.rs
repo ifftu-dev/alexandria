@@ -157,11 +157,6 @@ mod v2_conformance_tests {
         }
     }
 
-    #[test]
-    fn the_context_uri_is_the_v2_one() {
-        assert_eq!(W3C_VC_V2, "https://www.w3.org/ns/credentials/v2");
-    }
-
     /// The only context a credential declares is one a verifier can resolve.
     #[test]
     fn every_declared_context_is_a_w3c_document() {

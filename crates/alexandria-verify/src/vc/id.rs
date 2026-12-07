@@ -95,162 +95,57 @@ mod tests {
     }
 
     #[test]
-    fn same_inputs_produce_same_id() {
-        let id1 = deterministic_credential_id(
-            &did("did:key:zIssuer"),
-            &did("did:key:zSubject"),
-            &skill_claim(),
-            "2026-05-25T10:00:00Z",
-            "urn:status:list:1",
-            42,
-        )
-        .unwrap();
-        let id2 = deterministic_credential_id(
-            &did("did:key:zIssuer"),
-            &did("did:key:zSubject"),
-            &skill_claim(),
-            "2026-05-25T10:00:00Z",
-            "urn:status:list:1",
-            42,
-        )
-        .unwrap();
-        assert_eq!(id1, id2);
-    }
-
-    #[test]
-    fn id_has_expected_shape() {
-        let id = deterministic_credential_id(
-            &did("did:key:zIssuer"),
-            &did("did:key:zSubject"),
-            &skill_claim(),
-            "2026-05-25T10:00:00Z",
-            "urn:status:list:1",
-            0,
-        )
-        .unwrap();
-        // urn:alexandria:vc:<64 hex chars>
-        assert!(id.starts_with("urn:alexandria:vc:"), "got {id}");
-        let hex_part = id.trim_start_matches("urn:alexandria:vc:");
-        assert_eq!(hex_part.len(), 64, "expected 64-hex digest, got {hex_part}");
-        assert!(hex_part.chars().all(|c| c.is_ascii_hexdigit()));
-    }
-
-    #[test]
-    fn different_subject_changes_id() {
-        let id1 = deterministic_credential_id(
-            &did("did:key:zIssuer"),
-            &did("did:key:zAlice"),
-            &skill_claim(),
-            "2026-05-25T10:00:00Z",
-            "urn:status:list:1",
-            0,
-        )
-        .unwrap();
-        let id2 = deterministic_credential_id(
-            &did("did:key:zIssuer"),
-            &did("did:key:zBob"),
-            &skill_claim(),
-            "2026-05-25T10:00:00Z",
-            "urn:status:list:1",
-            0,
-        )
-        .unwrap();
-        assert_ne!(id1, id2);
-    }
-
-    #[test]
-    fn different_slot_changes_id() {
-        let id1 = deterministic_credential_id(
-            &did("did:key:zIssuer"),
-            &did("did:key:zSubject"),
-            &skill_claim(),
-            "2026-05-25T10:00:00Z",
-            "urn:status:list:1",
-            0,
-        )
-        .unwrap();
-        let id2 = deterministic_credential_id(
-            &did("did:key:zIssuer"),
-            &did("did:key:zSubject"),
-            &skill_claim(),
-            "2026-05-25T10:00:00Z",
-            "urn:status:list:1",
-            1,
-        )
-        .unwrap();
-        assert_ne!(id1, id2, "slot change must yield distinct id");
-    }
-
-    #[test]
-    fn different_valid_from_changes_id() {
-        let id1 = deterministic_credential_id(
-            &did("did:key:zIssuer"),
-            &did("did:key:zSubject"),
-            &skill_claim(),
-            "2026-05-25T10:00:00Z",
-            "urn:status:list:1",
-            0,
-        )
-        .unwrap();
-        let id2 = deterministic_credential_id(
-            &did("did:key:zIssuer"),
-            &did("did:key:zSubject"),
-            &skill_claim(),
-            "2026-05-25T10:00:01Z",
-            "urn:status:list:1",
-            0,
-        )
-        .unwrap();
-        assert_ne!(id1, id2);
-    }
-
-    #[test]
-    fn claim_property_order_does_not_change_id() {
-        // JCS canonicalization sorts object keys — re-ordering the same
-        // properties at the call site must not change the id.
-        let id1 = deterministic_credential_id(
-            &did("did:key:zIssuer"),
-            &did("did:key:zSubject"),
-            &custom_claim_a(),
-            "2026-05-25T10:00:00Z",
-            "urn:status:list:1",
-            0,
-        )
-        .unwrap();
-        let id2 = deterministic_credential_id(
-            &did("did:key:zIssuer"),
-            &did("did:key:zSubject"),
-            &custom_claim_b_same_keys_different_order(),
-            "2026-05-25T10:00:00Z",
-            "urn:status:list:1",
-            0,
-        )
-        .unwrap();
-        assert_eq!(id1, id2);
-    }
-
-    #[test]
-    fn different_claim_kind_changes_id() {
+    fn deterministic_credential_id_contract() {
+        let issuer = did("did:key:zIssuer");
+        let subject = did("did:key:zSubject");
         let skill = skill_claim();
-        let custom = custom_claim_a();
-        let id1 = deterministic_credential_id(
-            &did("did:key:zIssuer"),
-            &did("did:key:zSubject"),
-            &skill,
-            "2026-05-25T10:00:00Z",
-            "urn:status:list:1",
-            0,
-        )
-        .unwrap();
-        let id2 = deterministic_credential_id(
-            &did("did:key:zIssuer"),
-            &did("did:key:zSubject"),
-            &custom,
-            "2026-05-25T10:00:00Z",
-            "urn:status:list:1",
-            0,
-        )
-        .unwrap();
-        assert_ne!(id1, id2);
+        let ts = "2026-05-25T10:00:00Z";
+        let list = "urn:status:list:1";
+
+        let base = deterministic_credential_id(&issuer, &subject, &skill, ts, list, 0).unwrap();
+        assert_eq!(
+            base,
+            deterministic_credential_id(&issuer, &subject, &skill, ts, list, 0).unwrap()
+        );
+
+        let hex_part = base
+            .strip_prefix("urn:alexandria:vc:")
+            .expect("urn:alexandria:vc: prefix");
+        assert_eq!(hex_part.len(), 64);
+        assert!(hex_part.chars().all(|c| c.is_ascii_hexdigit()));
+
+        // Varying any binding input must change the derived id.
+        assert_ne!(
+            base,
+            deterministic_credential_id(&issuer, &did("did:key:zBob"), &skill, ts, list, 0)
+                .unwrap()
+        );
+        assert_ne!(
+            base,
+            deterministic_credential_id(&issuer, &subject, &skill, ts, list, 1).unwrap()
+        );
+        assert_ne!(
+            base,
+            deterministic_credential_id(&issuer, &subject, &skill, "2026-05-25T10:00:01Z", list, 0)
+                .unwrap()
+        );
+        assert_ne!(
+            base,
+            deterministic_credential_id(&issuer, &subject, &custom_claim_a(), ts, list, 0).unwrap()
+        );
+
+        // JCS canonicalization makes custom claim property order irrelevant.
+        assert_eq!(
+            deterministic_credential_id(&issuer, &subject, &custom_claim_a(), ts, list, 0).unwrap(),
+            deterministic_credential_id(
+                &issuer,
+                &subject,
+                &custom_claim_b_same_keys_different_order(),
+                ts,
+                list,
+                0
+            )
+            .unwrap()
+        );
     }
 }
