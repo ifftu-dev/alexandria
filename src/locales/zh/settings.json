@@ -116,7 +116,23 @@
     "biometricCleared": "此档案的生物识别凭据已清除。",
     "biometricClearFailed": "清除生物识别凭据失败：{msg}",
     "statusError": "状态错误：{msg}",
-    "statusErrorCode": "状态错误（{code}）：{msg}"
+    "statusErrorCode": "状态错误（{code}）：{msg}",
+    "privacyTitle": "隐私",
+    "searchHistory": {
+      "remember": "记住最近搜索",
+      "title": "搜索记录",
+      "count": "{count} 条已保存的搜索 | {count} 条已保存的搜索",
+      "clear": "清除搜索记录",
+      "whereKept": "仅保存在本设备上。从不同步，从不向监护人展示，聊天也从不读取。",
+      "whatIsKept": "测评期间不会保存任何内容。超过 90 天的搜索会被删除。",
+      "failed": "无法更改搜索记录：{msg}",
+      "offTitle": "停止记住搜索？",
+      "offMessage": "这也会清除本设备上保存的最近搜索和打开过的项目。",
+      "offConfirm": "关闭",
+      "clearTitle": "清除搜索记录？",
+      "clearMessage": "这会删除本设备上保存的最近搜索和打开过的项目，且无法撤销。",
+      "clearConfirm": "清除"
+    }
   },
   "personalization": {
     "themeTitle": "主题",
@@ -313,6 +329,8 @@
     "system": "跟随系统",
     "reduced": "减少",
     "off": "关闭",
-    "hint": "保存在此设备上。跟随系统会采用你的辅助功能偏好。"
+    "hint": "保存在此设备上。跟随系统会采用你的辅助功能偏好。",
+    "haptics": "触感反馈",
+    "hapticsHint": "完成课程或切换标签页时轻微振动。手机自身的振动设置仍然有效。"
   }
 }

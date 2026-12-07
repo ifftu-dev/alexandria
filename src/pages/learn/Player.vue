@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, computed, watch, nextTick } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import { useAndroidBack } from '@/composables/useAndroidBack'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { useSentinel } from '@/composables/useSentinel'
 import { animateMotion } from '@/composables/useMotion'
@@ -9,9 +10,15 @@ import { AppButton, AppModal, AppTextarea, ProvenanceBadge } from '@/components/
 import InfoTip from '@/components/ui/InfoTip.vue'
 import LearnerTutor from '@/components/course/LearnerTutor.vue'
 import CourseNotesSection from '@/components/course/CourseNotesSection.vue'
+import { usePhoneLayout } from '@/composables/usePhoneLayout'
+import { useReadingPosition } from '@/composables/useReadingPosition'
+import { useReadingMode } from '@/composables/useReadingMode'
+import { useChat } from '@/composables/useChat'
+import { useChatAvailability } from '@/composables/useChatAvailability'
 import { useChatOffer, useChatRestriction } from '@/composables/useChatOffers'
 import { resolveElementBinding, type ElementHostContext } from '@/components/course/elementRegistry'
 import { useCourseCompletion } from '@/composables/useCourseCompletion'
+import { useHaptics } from '@/composables/useHaptics'
 import { announceCredentialsChanged } from '@/composables/credentialEvents'
 import { getProfileSessionToken } from '@/composables/profileSession'
 import type {
@@ -23,6 +30,7 @@ import type {
   ElementSkillTag,
   Enrollment,
   QuizResult,
+  ResumeLesson,
   UpdateProgressRequest,
 } from '@/types'
 
@@ -31,7 +39,11 @@ const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const courseCompletion = useCourseCompletion()
+const haptics = useHaptics()
 
+const phone = usePhoneLayout()
+const { panelOpen: chatOpen, setOpen: setChatOpen } = useChat()
+const { restricted: chatRestricted } = useChatAvailability()
 const sentinel = useSentinel()
 
 const courseId = route.params.id as string
@@ -250,6 +262,21 @@ const flatElements = computed<FlatCourseElement[]>(() => {
   return out
 })
 
+watch(activeElement, element => {
+  if (element && route.params.id === courseId && element !== route.query?.element) {
+    void router.replace({ path: route.path, query: { ...route.query, element }, hash: route.hash })
+  }
+})
+
+// Every lesson opened becomes the enrolment's last lesson, so the course
+// reopens there on any of the learner's devices.
+watch(activeElement, elementId => {
+  const enrollmentId = enrollment.value?.id
+  if (!elementId || !enrollmentId) return
+  invoke('record_last_lesson', { enrollmentId, elementId })
+    .catch(e => console.warn('Failed to record the last lesson:', e))
+})
+
 // Moving between lessons keeps the learner's place in the course: the next
 // lesson arrives from the end of the reading direction, the previous one from
 // its start. Decorative only: the lesson is rendered and usable at once, and
@@ -267,6 +294,37 @@ watch(activeElement, async (next, previous) => {
   const offset = (to > from ? 16 : -16) * inline
   animateMotion(body, [{ opacity: 0, transform: `translateX(${offset}px)` }, { opacity: 1, transform: 'none' }], 'base')
 })
+
+// Reading mode: in a text lesson on a phone the header and footer overlay the
+// lesson and leave while the learner reads down; a 4 px rail stays.
+const playerHeader = ref<HTMLElement | null>(null)
+const playerFooter = ref<HTMLElement | null>(null)
+const lessonContent = ref<HTMLElement | null>(null)
+const lessonScroller = computed(() => phone.value ? lessonBody.value : lessonContent.value)
+const loadedText = ref<string | null>(null)
+watch(activeElement, () => { loadedText.value = null })
+const readyReading = computed(() => {
+  const id = loadedText.value
+  return id && id === activeElement.value && elementStatus(id) !== 'completed' ? id : null
+})
+const recordReadingScroll = useReadingPosition(courseId, readyReading, lessonScroller, () => reading.reveal())
+// Capture the final offset before navigation changes the scroller’s layout.
+onBeforeRouteLeave(() => { recordReadingScroll() })
+watch(activeElement, recordReadingScroll, { flush: 'pre' })
+const reading = useReadingMode({
+  scroller: lessonScroller,
+  onPositionChange: recordReadingScroll,
+  header: playerHeader,
+  footer: playerFooter,
+  lessonType: computed(() => currentElement.value?.element_type),
+  phone,
+  lessonKey: computed(() => currentElement.value?.id),
+})
+const readingActive = reading.active
+const chromeHidden = computed(() => reading.active.value && !reading.shown.value)
+const readingInsets = computed(() => readingActive.value
+  ? { '--reading-top': `${reading.insets.value.top}px`, '--reading-bottom': `${reading.insets.value.bottom}px` }
+  : undefined)
 
 const activeFlatIndex = computed(() => {
   if (!activeElement.value) return -1
@@ -306,8 +364,7 @@ const isContentElement = computed(() => {
 // learner can review their past answers but not re-submit them.
 const courseCompleted = computed(() => enrollment.value?.status === 'completed')
 
-// Standalone tutorial: hide chapter sidebar entirely — tutorials have a
-// single video element, the chapter nav is pure noise.
+// Tutorials omit the desktop chapter sidebar. The phone header still owns navigation.
 const isTutorial = computed(() => course.value?.kind === 'tutorial')
 
 // Widen the content column for video so large displays don't leave
@@ -461,21 +518,17 @@ onMounted(async () => {
       await refreshCompletionStatus()
     }
 
-    // Select resume point: first incomplete element, fallback to first element
-    const flattened: FlatCourseElement[] = []
-    for (const ch of chs) {
-      for (const el of elements.value[ch.id] ?? []) {
-        flattened.push({ chapterId: ch.id, chapterTitle: ch.title, element: el })
-      }
-    }
-
-    const firstIncomplete = flattened.find(item => (progress.value[item.element.id]?.status ?? 'not_started') !== 'completed')
-    // A chat citation links to a specific lesson.
-    const requested = flattened.find(item => item.element.id === route.query?.element)
-    const firstItem = requested ?? firstIncomplete ?? flattened[0]
-    if (firstItem) {
-      activeChapter.value = firstItem.chapterId
-      activeElement.value = firstItem.element.id
+    // The backend owns the resume order: the lesson the URL names (a chat
+    // citation, a shared link), the last lesson opened, the first incomplete
+    // lesson, the first lesson.
+    const requested = route.query?.element
+    const resume = await invoke<ResumeLesson | null>('resume_lesson', {
+      courseId,
+      elementId: typeof requested === 'string' ? requested : null,
+    })
+    if (resume) {
+      activeChapter.value = resume.chapter_id
+      activeElement.value = resume.element_id
     }
   } catch (e) {
     console.error('Failed to load course:', e)
@@ -633,6 +686,9 @@ function openNoteLesson(elementId: string) {
 
 // --- Mobile chapter navigator (bottom sheet) ---
 const mobileNavOpen = ref(false)
+useAndroidBack(mobileNavOpen, () => { mobileNavOpen.value = false })
+useAndroidBack(() => phone.value && !chatRestricted.value && chatOpen.value, () => setChatOpen(false))
+
 const expandedChapters = ref<Set<string>>(new Set())
 
 function openMobileNav() {
@@ -681,6 +737,7 @@ async function markComplete(score?: number) {
   const elementId = activeElement.value
   const enrollmentId = enrollment.value.id
   const elementType = currentElement.value?.element_type
+  const wasCompleted = progress.value[elementId]?.status === 'completed'
   try {
     const req: UpdateProgressRequest = {
       element_id: elementId,
@@ -692,6 +749,7 @@ async function markComplete(score?: number) {
       req,
     })
     if (enrollment.value?.id !== enrollmentId) return
+    if (!wasCompleted) void haptics.lessonCompleted()
     // Update local progress
     progress.value[elementId] = {
       ...progress.value[elementId],
@@ -960,6 +1018,7 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
     enrollmentId: enrollment.value?.id ?? null,
     integritySessionId: sentinelStarted.value ? sentinel.getSessionId() : null,
     readOnly: courseCompleted.value,
+    onTextReady: () => { if (el.id === activeElement.value) loadedText.value = el.id },
     onDownload: onDownloadClick,
     onComplete: () => { void markComplete() },
     onScoredComplete: (score: number) => { void markComplete(score) },
@@ -1024,33 +1083,56 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
     </div>
 
     <!-- Main Player Layout -->
-    <div v-else class="flex flex-col lg:flex-row gap-0 flex-1 min-h-0">
+    <div v-else class="flex flex-col lg:flex-row gap-0 flex-1 min-h-0" :class="{ 'reading-frame': readingActive }" :style="readingInsets">
+      <!-- Reading mode's progress rail: course progress, and the way to bring the bars back. -->
+      <button
+        v-if="readingActive"
+        type="button"
+        data-reading-rail
+        class="reading-rail"
+        :tabindex="chromeHidden ? 0 : -1"
+        :aria-label="t('learn.player.showControls')"
+        @click="reading.reveal()"
+      >
+        <span
+          class="progress-fill block h-full"
+          :class="progressPercent === 100 ? 'bg-emerald-500' : 'bg-primary'"
+          :style="{ width: `${progressPercent}%` }"
+          aria-hidden="true"
+        />
+      </button>
       <!-- ======================================= -->
       <!-- NARROW: Compact chapter/element header (below lg, so a narrow desktop window does not squeeze the lesson between two sidebars) -->
       <!-- ======================================= -->
-      <div v-if="!isTutorial" class="lg:hidden shrink-0 border-b border-border bg-card/70 backdrop-blur">
-        <div class="flex items-center gap-2 px-3 py-2">
+      <div
+        v-if="phone || !isTutorial"
+        ref="playerHeader"
+        data-player-header
+        class="lg:hidden shrink-0 border-b border-border bg-card/70 backdrop-blur"
+        :class="readingActive && ['reading-bar', 'reading-bar-top', { 'reading-bar-hidden': chromeHidden }]"
+      >
+        <div class="flex min-h-[55px] items-center gap-2 px-3 md:min-h-0 md:py-2">
           <button
-            class="p-1 rounded-md text-muted-foreground active:bg-muted"
+            class="grid size-11 shrink-0 place-items-center rounded-md text-muted-foreground active:bg-muted md:size-auto md:p-1"
             :aria-label="$t('learn.player.backToCourse')"
-            @click="router.push(`/courses/${courseId}`)"
+            @click="router.push({ path: `/courses/${courseId}`, query: isTutorial ? { overview: '1' } : undefined })"
           >
-            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <svg class="h-4 w-4 max-md:rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
               <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
             </svg>
           </button>
 
           <!-- Opens the chapter navigator sheet -->
           <button
-            class="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1 text-start active:bg-muted"
-            :aria-label="$t('learn.player.openChapterNav')"
+            class="flex min-h-11 min-w-0 flex-1 items-center gap-2 md:min-h-0 rounded-lg px-2 py-1 text-start active:bg-muted"
+            :aria-label="phone && currentElement ? `${$t('learn.player.openChapterNav')}, ${currentElement.title}` : $t('learn.player.openChapterNav')"
             @click="openMobileNav"
           >
             <svg class="h-4 w-4 shrink-0 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
               <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
             </svg>
             <span class="min-w-0 flex-1">
-              <span class="block truncate text-[10px] uppercase tracking-wide text-muted-foreground">{{ currentChapter?.title }}</span>
+              <span class="hidden truncate text-[10px] md:block uppercase tracking-wide text-muted-foreground">{{ currentChapter?.title }}</span>
               <span class="block truncate text-xs font-medium text-foreground">{{ currentElement?.title }}</span>
             </span>
             <svg class="h-4 w-4 shrink-0 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -1058,11 +1140,11 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
             </svg>
           </button>
 
-          <span class="shrink-0 text-[10px] text-muted-foreground">
+          <span class="shrink-0 text-xs md:text-[10px] text-muted-foreground" role="progressbar" :aria-label="$t('learn.player.courseProgress')" :aria-valuenow="progressPercent">
             {{ completedElements }}/{{ totalElements }}
           </span>
         </div>
-        <div class="h-0.5 bg-muted/40">
+        <div class="hidden h-0.5 bg-muted/40 md:block">
           <div
             class="progress-fill h-full"
             :class="progressPercent === 100 ? 'bg-emerald-500' : 'bg-primary'"
@@ -1163,6 +1245,10 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
           </div>
 
           <!-- The learner's notes on this course (none during assessments) -->
+          <router-link v-if="currentElement && !isAssessment && !sentinelStarted" class="block px-2 py-2 text-primary underline"
+            :to="{ name: 'learner-notebook', query: { course: courseId, element: currentElement.id } }">
+            {{ $t('learn.notebook.openLesson') }}
+          </router-link>
           <CourseNotesSection
             v-if="enrollment && !isAssessment && !sentinelStarted"
             :course-id="courseId"
@@ -1326,7 +1412,7 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
       <!-- ============================== -->
       <!-- MAIN CONTENT AREA              -->
       <!-- ============================== -->
-      <div class="flex-1 flex flex-col overflow-hidden">
+      <div class="flex-1 flex flex-col overflow-hidden" :class="{ 'reading-clip': readingActive }">
         <div v-if="monitoringError" role="alert" class="m-3 shrink-0 space-y-2 rounded-lg border border-error/40 bg-error/5 p-3 text-sm text-error">
           <p>{{ monitoringError }}</p>
           <AppButton variant="outline" :loading="monitoringPending" @click="monitoringRetry++">{{ $t('common.actions.retry') }}</AppButton>
@@ -1342,7 +1428,7 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
               :class="{ 'hidden lg:block': isFullBleedElement }"
             >
               <!-- Breadcrumb -->
-              <div class="flex items-center gap-1.5 text-xs text-muted-foreground mb-3">
+              <div class="hidden md:flex items-center gap-1.5 text-xs text-muted-foreground mb-3">
                 <span>{{ currentChapter?.title }}</span>
                 <svg class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
@@ -1353,8 +1439,8 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
               <!-- Title row -->
               <div class="flex items-start justify-between gap-4">
                 <div class="min-w-0">
-                  <h1 class="text-xl md:text-2xl font-bold text-foreground leading-tight">{{ currentElement.title }}</h1>
-                  <div class="mt-2 flex flex-wrap items-center gap-2">
+                  <h1 class="hidden md:block text-xl md:text-2xl font-bold text-foreground leading-tight">{{ currentElement.title }}</h1>
+                  <div class="md:mt-2 flex flex-wrap items-center gap-2">
                     <!-- Element type badge -->
                     <span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium"
                       :class="{
@@ -1410,7 +1496,7 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
                 </div>
               </div>
 
-              <div class="mt-3">
+              <div class="hidden md:block mt-3">
                 <div class="flex items-center justify-between text-[11px] text-muted-foreground mb-1">
                   <span>{{ $t('learn.player.courseProgress') }}</span>
                   <span>{{ completedElements }} / {{ totalElements }}</span>
@@ -1442,6 +1528,7 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
             <!-- Dispatched via elementRegistry. Phase 0 of plugin system. -->
             <!-- ============================== -->
             <div
+              ref="lessonContent"
               class="lesson-content flex"
               :class="isFullBleedElement
                 ? 'flex-1 min-h-0 overflow-y-auto'
@@ -1474,7 +1561,13 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
         <!-- ============================== -->
         <!-- NAVIGATION FOOTER              -->
         <!-- ============================== -->
-        <div v-if="currentElement" class="flex-shrink-0 border-t border-border bg-card/60 px-3 pt-2 pb-[calc(0.5rem+3.25rem+var(--sab,env(safe-area-inset-bottom)))] md:px-6 md:py-3 md:pb-3">
+        <div
+          v-if="currentElement"
+          ref="playerFooter"
+          data-player-footer
+          class="flex-shrink-0 border-t border-border bg-card/60 px-1 pt-0.5 pb-[calc(0.125rem+var(--sab,env(safe-area-inset-bottom)))] md:px-6 md:py-3 md:pb-[calc(0.75rem+var(--sab,0px))]"
+          :class="readingActive && ['reading-bar', 'reading-bar-bottom', { 'reading-bar-hidden': chromeHidden }]"
+        >
           <p v-if="claimError" class="mx-auto mb-2 max-w-4xl text-xs text-destructive">
             {{ $t('learn.player.finishError', { error: claimError }) }}
           </p>
@@ -1486,20 +1579,20 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
           >
             {{ $t('learn.package.courseComplete') }}
           </p>
-          <div :class="['mx-auto flex items-center justify-between gap-2', isVideoElement ? 'max-w-7xl' : 'max-w-4xl']">
+          <div :class="['player-actions mx-auto flex items-center justify-between gap-0.5 md:gap-2', isVideoElement ? 'max-w-7xl' : 'max-w-4xl']">
             <!-- Previous -->
             <AppButton variant="secondary" size="sm" class="shrink-0" :disabled="!hasPrevElement" :aria-label="$t('learn.player.previous')" @click="goToPrev">
-              <svg class="h-4 w-4 sm:me-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <svg class="h-4 w-4 md:me-1.5 max-md:rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
               </svg>
-              <span class="hidden sm:inline">{{ $t('learn.player.previous') }}</span>
+              <span class="hidden md:inline">{{ $t('learn.player.previous') }}</span>
             </AppButton>
 
             <AppButton v-if="enrollment && !isAssessment" type="button" variant="ghost" size="sm" class="shrink-0" :aria-label="t('learn.player.feedback')" @click="openFeedback">
-              <svg class="h-4 w-4 sm:hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <svg class="h-4 w-4 md:hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M7.5 8.25h9m-9 3H12m-9.75 1.51c0 1.6 1.123 2.994 2.707 3.227 1.087.16 2.185.283 3.293.369V21l4.076-4.076a1.526 1.526 0 0 1 1.037-.443 48.282 48.282 0 0 0 5.68-.494c1.584-.233 2.707-1.626 2.707-3.228V6.741c0-1.602-1.123-2.995-2.707-3.228A48.394 48.394 0 0 0 12 3c-2.392 0-4.744.175-7.043.513C3.373 3.746 2.25 5.14 2.25 6.741v6.018Z" />
               </svg>
-              <span class="hidden sm:inline">{{ t('learn.player.feedback') }}</span>
+              <span class="hidden md:inline">{{ t('learn.player.feedback') }}</span>
             </AppButton>
 
             <!-- Center action -->
@@ -1508,7 +1601,7 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
               size="sm"
               @click="enrollFromPlayer"
             >
-              {{ $t('learn.player.enrollToTrack') }}
+              <span class="truncate">{{ $t('learn.player.enrollToTrack') }}</span>
             </AppButton>
             <AppButton
               v-else-if="isContentElement && elementStatus(currentElement.id) !== 'completed'"
@@ -1516,14 +1609,26 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
               size="sm"
               @click="markComplete()"
             >
-              <svg class="me-1.5 h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <svg class="hidden md:block me-1.5 h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
               </svg>
-              {{ $t('learn.player.markComplete') }}
+              <span class="truncate">{{ $t('learn.player.markComplete') }}</span>
             </AppButton>
-            <span v-else class="text-xs text-muted-foreground">
+            <span v-else class="hidden md:inline text-xs text-muted-foreground">
               {{ activeFlatIndex + 1 }} / {{ flatElements.length }}
             </span>
+
+            <AppButton
+              v-if="phone && !chatRestricted"
+              variant="secondary"
+              size="sm"
+              :aria-label="t('chat.panel.open')"
+              :title="t('chat.panel.open')"
+              @click="setChatOpen(true)"
+            >
+              <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H8l-4 4z" /></svg>
+            </AppButton>
+            <span id="lesson-tutor-action" class="contents" />
 
             <!-- Next / Finish Course -->
             <AppButton
@@ -1534,14 +1639,14 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
               :title="canFinish ? undefined : $t('learn.player.finishDisabledHint')"
               @click="finishCourse"
             >
-              {{ $t('learn.player.finishCourse') }}
-              <svg class="ms-1.5 h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <span class="max-md:sr-only">{{ $t('learn.player.finishCourse') }}</span>
+              <svg class="md:ms-1.5 h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
               </svg>
             </AppButton>
             <AppButton v-else size="sm" class="shrink-0" :disabled="!hasNextElement" @click="goToNext">
-              {{ $t('common.actions.next') }}
-              <svg class="ms-1.5 h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <span class="max-md:sr-only">{{ $t('common.actions.next') }}</span>
+              <svg class="md:ms-1.5 h-4 w-4 max-md:rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
               </svg>
             </AppButton>
@@ -1550,12 +1655,13 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
       </div>
     </div>
 
-    <LearnerTutor
+    <Teleport
       v-if="course && enrollment && currentElement?.element_type === 'text'"
-      :key="currentElement.id"
-      :course-id="courseId"
-      :element-id="currentElement.id"
-    />
+      to="#lesson-tutor-action"
+      :disabled="!phone"
+    >
+      <LearnerTutor :key="currentElement.id" :course-id="courseId" :element-id="currentElement.id" :in-footer="phone" />
+    </Teleport>
 
     <AppModal :open="feedbackOpen" :title="t('learn.player.feedbackTitle')" @close="feedbackOpen = false">
       <div v-if="feedbackSaved" class="py-6 text-center">
@@ -1603,7 +1709,7 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
         leave-to-class="opacity-0"
       >
         <div
-          v-if="mobileNavOpen && !isTutorial"
+          v-if="mobileNavOpen && (phone || !isTutorial)"
           class="fixed inset-0 z-[120] bg-black/50 lg:hidden"
           @click.self="mobileNavOpen = false"
         >
@@ -1707,6 +1813,10 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
                   </div>
                 </div>
               </div>
+              <router-link v-if="currentElement && !isAssessment && !sentinelStarted" class="block px-4 py-2 text-primary underline"
+                :to="{ name: 'learner-notebook', query: { course: courseId, element: currentElement.id } }">
+                {{ $t('learn.notebook.openLesson') }}
+              </router-link>
               <CourseNotesSection
                 v-if="enrollment && !isAssessment && !sentinelStarted"
                 class="px-4 pb-4"
@@ -1723,8 +1833,66 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
 </template>
 
 <style scoped>
+@media (width < 768px) {
+  .player-actions :deep(.btn) {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 6px;
+  }
+  .player-actions :deep(.btn-label) { min-width: 0; }
+}
+
 .progress-fill {
   transition: width var(--duration-emphasis) var(--ease-settle);
+}
+
+/* Reading mode (phone text lessons): the bars overlay the lesson, which pads
+   its ends by their heights, and leave by a transform so they stay in the
+   accessibility tree and the tab order. Clipping, not hiding: an overflow
+   clip is no scroll container, so focusing a hidden bar cannot scroll it in. */
+.reading-frame,
+.reading-clip {
+  position: relative;
+  /* A clip is no scroll container, so it no longer zeroes the flex minimum. */
+  min-height: 0;
+  overflow: hidden;
+  overflow: clip;
+}
+.reading-frame .lesson-body {
+  padding-top: var(--reading-top);
+  padding-bottom: var(--reading-bottom);
+  scroll-padding-top: var(--reading-top);
+  scroll-padding-bottom: var(--reading-bottom);
+}
+.reading-bar {
+  position: absolute;
+  inset-inline: 0;
+  z-index: 20;
+  /* Solid over the lesson text it now covers. */
+  background-color: var(--color-card);
+  transition: transform var(--transition-base);
+}
+.reading-bar-top { top: 0; }
+.reading-bar-bottom { bottom: 0; }
+.reading-bar-top.reading-bar-hidden { transform: translateY(-100%); }
+.reading-bar-bottom.reading-bar-hidden { transform: translateY(100%); }
+.reading-rail {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  z-index: 10;
+  height: 4px;
+  background: var(--color-muted);
+}
+.reading-rail:focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: 0;
+}
+/* A larger touch target than the 4 px it draws. */
+.reading-rail::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 -16px;
 }
 
 </style>

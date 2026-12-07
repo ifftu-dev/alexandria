@@ -9,6 +9,7 @@
     "dashboard": "工作台",
     "myCourses": "我的课程",
     "inbox": "收件箱",
+    "interviews": "面试",
     "myChildren": "我的孩子"
   },
   "sections": {
@@ -65,6 +66,7 @@
     "roleInstructor": "讲师",
     "roleInstructorLearner": "讲师 · 学习者模式",
     "myProfile": "我的档案",
+    "interviews": "面试",
     "myLearning": "我的学习",
     "myCredentials": "我的凭证",
     "sponsor": "赞助方",

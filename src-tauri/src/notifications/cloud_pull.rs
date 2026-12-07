@@ -479,7 +479,11 @@ mod tests {
         let rows = in_profile(&state, |db| super::super::list(db.conn(), None, false)).await;
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].kind, NotificationKind::InterviewInvited);
-        assert_eq!(rows[0].route.as_deref(), Some("/settings/organisations"));
+        // The invitation opens on the candidate's Interviews page.
+        assert_eq!(
+            rows[0].route.as_deref(),
+            Some(format!("/my-interviews?invite={INVITE}").as_str())
+        );
         assert!(heard
             .lock()
             .unwrap()

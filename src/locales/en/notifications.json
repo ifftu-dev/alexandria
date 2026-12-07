@@ -45,6 +45,14 @@
       "title": "Credential issued",
       "body": "A new credential was added to your wallet."
     },
+    "guardian_learning_update": {
+      "title": "Learning update",
+      "body": "You have a learning update."
+    },
+    "guardian_safety_alert": {
+      "title": "Urgent update",
+      "body": "Please open Alexandria now."
+    },
     "guardian_request": {
       "title": "A guardian linked to your account",
       "body": "A guardian now has oversight of this account."

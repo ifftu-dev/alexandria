@@ -173,6 +173,25 @@ pub mod keys {
     use super::{JsonSetting, Scope, SettingKey};
 
     // ── UI / appearance ────────────────────────────────────────
+    pub const GUARDIAN_START_SCREEN: SettingKey<String> = SettingKey {
+        key: "guardian.start_screen",
+        scope: Scope::Sync,
+        allowed_values: Some(&["notebooks", "planner"]),
+        category: "Guardian",
+        label: "Guardian start screen",
+        description: "Open the notebooks or the week planner.",
+        default: || "notebooks".into(),
+    };
+    pub const GUARDIAN_HIGH_CONTRAST: SettingKey<bool> = SettingKey {
+        key: "guardian.high_contrast",
+        scope: Scope::Device,
+        allowed_values: None,
+        category: "Guardian",
+        label: "High contrast notebooks",
+        description: "Use stronger outlines and chart patterns on this device.",
+        default: || false,
+    };
+
     pub const UI_THEME: SettingKey<String> = SettingKey {
         key: "ui.theme",
         scope: Scope::Sync,
@@ -192,6 +211,18 @@ pub mod keys {
         description: "System, reduced or off. System follows the operating system's \
                       reduce-motion preference. A local copy applies before unlock.",
         default: || "system".to_string(),
+    };
+
+    pub const UI_HAPTICS: SettingKey<bool> = SettingKey {
+        key: "ui.haptics",
+        scope: Scope::Device,
+        allowed_values: None,
+        category: "Appearance",
+        label: "Haptics",
+        description: "A light tap on lesson completion and tab changes, on phones only. \
+                      Independent of the motion level; the phone's own haptics setting \
+                      still applies.",
+        default: || true,
     };
 
     pub const UI_SIDEBAR_COLLAPSED: SettingKey<bool> = SettingKey {
@@ -268,14 +299,18 @@ pub mod keys {
         default: || false,
     };
 
-    pub const UI_OMNI_RECENTS: SettingKey<JsonSetting> = SettingKey {
-        key: "ui.omni_recents",
-        scope: Scope::Sync,
+    /// Whether the search palette remembers recent searches and opened items
+    /// on this device. Device-scoped: search history never leaves the device,
+    /// and turning this off clears the `search_history` table in the same
+    /// backend action.
+    pub const SEARCH_REMEMBER_RECENT: SettingKey<bool> = SettingKey {
+        key: "search.remember_recent",
+        scope: Scope::Device,
         allowed_values: None,
-        category: "Search",
-        label: "Omni-search recent queries",
-        description: "Recently used search terms shown when the omni-search opens.",
-        default: || JsonSetting(serde_json::json!([])),
+        category: "Privacy",
+        label: "Remember recent searches",
+        description: "Keep recent searches and opened items on this device only. Turning this off clears what is saved.",
+        default: || true,
     };
 
     // ── Sentinel (integrity ML) ────────────────────────────────
@@ -697,8 +732,11 @@ pub fn all_entries(
     }
 
     vec![
+        entry!(GUARDIAN_START_SCREEN),
+        entry!(GUARDIAN_HIGH_CONTRAST),
         entry!(UI_THEME),
         entry!(UI_MOTION),
+        entry!(UI_HAPTICS),
         entry!(UI_ACTIVE_MODE),
         entry!(UI_SIDEBAR_COLLAPSED),
         entry!(UI_SIDEBAR_SECTIONS),
@@ -707,7 +745,7 @@ pub fn all_entries(
         entry!(UI_KEYBOARD_SHORTCUTS),
         #[cfg(feature = "meaning-search-preview")]
         entry!(UI_SEARCH_PACK_OFFER_SEEN),
-        entry!(UI_OMNI_RECENTS),
+        entry!(SEARCH_REMEMBER_RECENT),
         entry!(SENTINEL_AI_SCORING),
         entry!(SENTINEL_PASTE_CLASSIFIER),
         entry!(SENTINEL_CAMERA_ENABLED),
@@ -775,8 +813,11 @@ pub fn lookup(key: &str) -> Option<KeyMeta> {
             }
         };
     }
+    check!(GUARDIAN_START_SCREEN);
+    check!(GUARDIAN_HIGH_CONTRAST);
     check!(UI_THEME);
     check!(UI_MOTION);
+    check!(UI_HAPTICS);
     check!(UI_ACTIVE_MODE);
     check!(UI_SIDEBAR_COLLAPSED);
     check!(UI_SIDEBAR_SECTIONS);
@@ -785,7 +826,7 @@ pub fn lookup(key: &str) -> Option<KeyMeta> {
     check!(UI_KEYBOARD_SHORTCUTS);
     #[cfg(feature = "meaning-search-preview")]
     check!(UI_SEARCH_PACK_OFFER_SEEN);
-    check!(UI_OMNI_RECENTS);
+    check!(SEARCH_REMEMBER_RECENT);
     check!(SENTINEL_AI_SCORING);
     check!(SENTINEL_PASTE_CLASSIFIER);
     check!(SENTINEL_CAMERA_ENABLED);
@@ -940,6 +981,21 @@ mod tests {
         assert_eq!(lookup_meta("ui.motion"), Some((Scope::Device, "string")));
     }
 
+    /// Haptics stay on this device (a phone and a tablet can differ) and
+    /// start on; the switch, not the motion level, silences them.
+    #[test]
+    fn haptics_preference_is_a_device_setting_on_by_default() {
+        let overrides = std::collections::HashMap::new();
+        let entries = all_entries(&overrides);
+        let haptics = entries
+            .iter()
+            .find(|e| e.key == "ui.haptics")
+            .expect("ui.haptics is registered");
+        assert_eq!(haptics.current_value, "true");
+        assert_eq!(haptics.scope, Scope::Device);
+        assert_eq!(lookup_meta("ui.haptics"), Some((Scope::Device, "bool")));
+    }
+
     /// The skills page's remembered graph view (Simple or Detailed)
     /// follows the learner across devices and starts on Simple.
     #[test]
@@ -995,5 +1051,64 @@ mod tests {
     fn lookup_unknown_key_returns_none() {
         assert!(lookup_meta("totally.made_up").is_none());
         assert!(lookup_meta("ui.theme").is_some());
+    }
+
+    #[test]
+    fn guardian_start_screen_and_high_contrast_are_registered() {
+        let overrides = std::collections::HashMap::new();
+        let entries = all_entries(&overrides);
+
+        let start = entries
+            .iter()
+            .find(|e| e.key == "guardian.start_screen")
+            .expect("guardian.start_screen is registered");
+        assert_eq!(start.default_value, "notebooks");
+        assert_eq!(start.current_value, "notebooks");
+        assert_eq!(start.scope, Scope::Sync);
+        assert_eq!(
+            lookup_meta("guardian.start_screen"),
+            Some((Scope::Sync, "string"))
+        );
+        assert_eq!(
+            lookup("guardian.start_screen").and_then(|meta| meta.allowed_values),
+            Some(&["notebooks", "planner"][..])
+        );
+
+        let contrast = entries
+            .iter()
+            .find(|e| e.key == "guardian.high_contrast")
+            .expect("guardian.high_contrast is registered");
+        assert_eq!(contrast.default_value, "false");
+        assert_eq!(contrast.current_value, "false");
+        assert_eq!(contrast.scope, Scope::Device);
+        assert_eq!(
+            lookup_meta("guardian.high_contrast"),
+            Some((Scope::Device, "bool"))
+        );
+        assert_eq!(
+            lookup("guardian.high_contrast").and_then(|meta| meta.allowed_values),
+            None
+        );
+    }
+
+    #[test]
+    fn remember_recent_searches_is_device_scoped_and_legacy_omni_recents_is_gone() {
+        let overrides = std::collections::HashMap::new();
+        let entries = all_entries(&overrides);
+        assert!(lookup("ui.omni_recents").is_none());
+        assert!(!entries.iter().any(|e| e.key == "ui.omni_recents"));
+
+        let remember = entries
+            .iter()
+            .find(|e| e.key == "search.remember_recent")
+            .expect("search.remember_recent is registered");
+        assert_eq!(remember.scope, Scope::Device);
+        assert_eq!(remember.kind, "bool");
+        assert_eq!(remember.default_value, "true");
+        assert_eq!(remember.current_value, "true");
+        assert_eq!(
+            lookup_meta("search.remember_recent"),
+            Some((Scope::Device, "bool"))
+        );
     }
 }

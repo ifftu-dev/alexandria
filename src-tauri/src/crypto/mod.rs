@@ -27,3 +27,9 @@ pub mod pairing;
 pub mod shamir;
 pub mod signing;
 pub mod wallet;
+
+pub(crate) mod family_unlock;
+
+pub fn is_family_vault(dir: &std::path::Path) -> std::io::Result<bool> {
+    family_unlock::exists(dir)
+}

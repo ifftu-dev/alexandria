@@ -124,14 +124,6 @@ function offerItem(org: OrgCheck = verified): OrgOffer {
   }
 }
 
-function hostedInterview(id: string, chosenSlot: number): HiringRecord {
-  return {
-    id, kind: 'interview', directory_url: CLOUD, organization: 'Acme Hiring', role_label: 'Junior engineer', decision: 'accept',
-    chosen_slot: chosenSlot, meeting_url: null, responded_at: '2026-10-01T10:00:00Z',
-    payload_json: JSON.stringify({ response: { invite: { mode: 'alexandria' } } }),
-  }
-}
-
 interface Inbox {
   access?: AccessRequestItem[]
   assessments?: OrgCredentialRequest[]
@@ -204,11 +196,15 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers() })
 
 describe('OrgRequests', () => {
-  it('merges every kind of request into one inbox, newest first', async () => {
+  it('merges access and assessment requests into one inbox, newest first, and leaves invitations and offers to the Interviews page', async () => {
     arm({ access: [accessItem('ar-1')], assessments: [assessmentItem()], interviews: [interviewItem()], offers: [offerItem()] })
     const wrapper = mount(OrgRequests); await flushPromises()
     const kinds = wrapper.findAll('article').map((a) => a.attributes('data-testid'))
-    expect(kinds).toEqual(['request-access', 'request-assessment', 'request-interview', 'request-offer'])
+    expect(kinds).toEqual(['request-access', 'request-assessment'])
+    const asked = mocks.invoke.mock.calls.map((c) => c[0])
+    for (const command of ['hiring_interviews', 'hiring_offers', 'hiring_history']) expect(asked).not.toContain(command)
+    expect(wrapper.find('[data-testid=upcoming]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid=history]').exists()).toBe(false)
     expect(wrapper.text()).toContain('Acme Hiring')
     expect(wrapper.text()).toContain('organisations.badge.verified')
   })
@@ -383,17 +379,14 @@ describe('OrgRequests', () => {
   it('disables every answer to an unverified sender and never shows its claimed name', async () => {
     arm({
       access: [accessItem('ar-4', unverified)], assessments: [assessmentItem(unverified)],
-      interviews: [interviewItem(unverified)], offers: [offerItem(unverified)],
     })
     const wrapper = mount(OrgRequests); await flushPromises()
-    expect(wrapper.findAll('[data-testid=org-badge-unverified]')).toHaveLength(4)
+    expect(wrapper.findAll('[data-testid=org-badge-unverified]')).toHaveLength(2)
     expect(wrapper.text()).toContain('organisations.badge.unverified')
     expect(wrapper.text()).not.toContain('Totally Real Bank')
     for (const label of [
       'organisations.requests.access.share', 'organisations.requests.access.shareSync',
       'organisations.requests.assessment.assess', 'organisations.requests.assessment.choose',
-      'organisations.requests.interview.accept', 'organisations.requests.interview.decline',
-      'organisations.requests.offer.accept', 'organisations.requests.offer.decline',
     ]) {
       expect(button(wrapper, label).attributes('disabled'), label).toBeDefined()
     }
@@ -504,61 +497,6 @@ describe('OrgRequests', () => {
     const wrapper = mount(OrgRequests); await flushPromises()
     await button(wrapper, 'organisations.requests.assessment.assess').trigger('click')
     expect(mocks.push).toHaveBeenCalledWith({ path: '/assessment/skill_big_o', query: { request: 'cr-1', directory: CLOUD } })
-  })
-
-  it('answers interviews and offers with the organisation proof', async () => {
-    const interview = interviewItem()
-    const offer = offerItem()
-    arm({ interviews: [interview], offers: [offer] })
-    const wrapper = mount(OrgRequests); await flushPromises()
-    const card = wrapper.find('[data-testid=request-interview]')
-    expect(button(wrapper, 'organisations.requests.interview.accept').attributes('disabled')).toBeDefined()
-    await card.find('select').setValue(1_900_100_000)
-    await card.find('input').setValue('See you then')
-    await button(wrapper, 'organisations.requests.interview.accept').trigger('click'); await flushPromises()
-    expect(mocks.invoke).toHaveBeenCalledWith('hiring_interview_respond', {
-      directoryUrl: CLOUD, invite: interview.invite, orgProof: proof, decision: 'accept', chosenSlot: 1_900_100_000, note: 'See you then',
-    })
-    await button(wrapper, 'organisations.requests.offer.accept').trigger('click'); await flushPromises()
-    expect(mocks.invoke).toHaveBeenCalledWith('hiring_offer_respond', {
-      directoryUrl: CLOUD, offer: offer.offer, orgProof: proof, decision: 'accept', note: null,
-    })
-  })
-
-  it('keeps a refused answer on its card', async () => {
-    arm({ interviews: [interviewItem()] })
-    const wrapper = mount(OrgRequests); await flushPromises()
-    const respond = mocks.invoke.getMockImplementation()!
-    mocks.invoke.mockImplementation(async (command: string, args?: unknown) => {
-      if (command === 'hiring_interview_respond') throw new Error('this organisation could not be verified')
-      return respond(command, args)
-    })
-    await button(wrapper, 'organisations.requests.interview.decline').trigger('click'); await flushPromises()
-    expect(wrapper.find('[data-testid=request-interview] [role=alert]').text()).toContain('could not be verified')
-  })
-
-  it('says an interview happens in Alexandria instead of linking out', async () => {
-    arm({ interviews: [interviewItem(verified, 'alexandria')] })
-    const wrapper = mount(OrgRequests); await flushPromises()
-    const card = wrapper.find('[data-testid=request-interview]')
-    expect(card.text()).toContain('organisations.requests.interview.inAlexandria')
-    expect(card.find('a').exists()).toBe(false)
-  })
-
-  it('lists accepted Alexandria interviews and opens the room from 15 minutes before', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] })
-    vi.setSystemTime(new Date(1_900_000_000 * 1000))
-    const soon = hostedInterview('int-soon', 1_900_000_000 + 10 * 60)
-    const later = hostedInterview('int-later', 1_900_000_000 + 2 * 86_400)
-    const elsewhere: HiringRecord = { ...hostedInterview('int-video', 1_900_000_000 + 600), payload_json: JSON.stringify({ response: { invite: { mode: 'video' } } }) }
-    const past = hostedInterview('int-past', 1_800_000_000)
-    arm({ history: [later, soon, elsewhere, past] })
-    const wrapper = mount(OrgRequests); await flushPromises()
-    const rows = wrapper.findAll('[data-testid=upcoming-interview]')
-    expect(rows).toHaveLength(2)
-    expect(rows[1]!.text()).toContain('organisations.requests.upcoming.opensSoon')
-    await rows[0]!.find('button').trigger('click')
-    expect(mocks.push).toHaveBeenCalledWith({ path: '/interview-room/int-soon', query: { cloud: CLOUD } })
   })
 
   it('shows each problem once, even when every call reports it', async () => {

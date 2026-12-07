@@ -12,7 +12,7 @@ use app_lib::domain::irl_review_config::IRL_REVIEW_PLUGIN_ID;
 use app_lib::p2p::network::{derive_libp2p_keypair, start_review_loopback_node};
 use app_lib::plugins::{builtins, files::DeviceStore, manifest, registry};
 use app_lib::profile::{fixture, Avatar};
-use app_lib::{ActiveProfile, AppState};
+use app_lib::AppState;
 use ed25519_dalek::SigningKey;
 use rusqlite::params;
 use serde_json::{json, Value};
@@ -109,12 +109,7 @@ impl Actor {
             state.db.clone(),
         ));
         *state.keystore.lock().await = Some(vault);
-        *state.active.write().unwrap() = Some(ActiveProfile {
-            id: paths.id.clone(),
-            paths,
-        });
-        state.studio.activate();
-        let session = fixture::activate(&state).await;
+        let session = fixture::activate(&state, paths).await;
         let app = mock_builder()
             .manage(Arc::try_unwrap(state).unwrap_or_else(|_| panic!("shared state")))
             .invoke_handler(tauri::generate_handler![
@@ -150,6 +145,8 @@ impl Actor {
                 enrollment::enroll,
                 enrollment::list_enrollments,
                 enrollment::get_progress,
+                enrollment::resume_lesson,
+                enrollment::record_last_lesson,
                 course_staff::course_staff_set_member,
                 course_staff::course_staff_my_capabilities,
                 course_staff::course_staff_list_my_courses,

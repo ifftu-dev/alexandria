@@ -1,0 +1,13 @@
+{
+  "$schema": "../gen/schemas/mobile-schema.json",
+  "identifier": "ios",
+  "description": "Permissions for plugins that run on iOS only",
+  "platforms": ["iOS"],
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "haptics:allow-notification-feedback",
+    "haptics:allow-selection-feedback"
+  ]
+}

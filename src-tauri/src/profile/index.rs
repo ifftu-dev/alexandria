@@ -35,10 +35,33 @@ impl Default for Avatar {
     }
 }
 
+#[derive(Debug, Copy, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ManagementMode {
+    #[default]
+    SelfManaged,
+    AdultManaged,
+}
+
+#[derive(Debug, Copy, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum UnlockMode {
+    #[default]
+    Password,
+    AgeAppropriatePin,
+    AdultAssisted,
+}
+
 /// Public summary of a single profile.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ProfileSummary {
     pub id: ProfileId,
+    #[serde(default)]
+    pub management_mode: ManagementMode,
+    #[serde(default)]
+    pub unlock_mode: UnlockMode,
+    #[serde(default)]
+    pub local_child: bool,
     pub network_id: String,
     pub display_name: String,
     #[serde(default)]
@@ -158,6 +181,9 @@ mod tests {
     fn sample(id: ProfileId, name: &str) -> ProfileSummary {
         ProfileSummary {
             id,
+            management_mode: ManagementMode::default(),
+            unlock_mode: UnlockMode::default(),
+            local_child: false,
             network_id: "preprod".to_string(),
             display_name: name.to_string(),
             avatar: Avatar::default(),
@@ -173,6 +199,24 @@ mod tests {
         let index = ProfileIndex::load(tmp.path()).unwrap();
         assert_eq!(index.version, INDEX_VERSION);
         assert!(index.profiles.is_empty());
+    }
+
+    #[test]
+    fn existing_version_two_profiles_keep_their_password_unlock() {
+        let tmp = TempDir::new().unwrap();
+        let mut legacy = serde_json::to_value(sample(ProfileId::new(), "Original")).unwrap();
+        legacy.as_object_mut().unwrap().remove("management_mode");
+        legacy.as_object_mut().unwrap().remove("unlock_mode");
+        legacy.as_object_mut().unwrap().remove("local_child");
+        std::fs::write(
+            tmp.path().join(INDEX_FILENAME),
+            serde_json::json!({"version": 2, "profiles": [legacy]}).to_string(),
+        )
+        .unwrap();
+        let loaded = ProfileIndex::load(tmp.path()).unwrap();
+        let profile = serde_json::to_value(&loaded.profiles[0]).unwrap();
+        assert_eq!(profile["management_mode"], "self_managed");
+        assert_eq!(profile["unlock_mode"], "password");
     }
 
     #[test]

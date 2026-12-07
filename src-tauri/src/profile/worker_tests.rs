@@ -38,6 +38,7 @@ async fn install_resources(state: &AppState, paths: super::ProfilePaths) -> Resu
     *state.db.lock().unwrap() = Some(database);
     *state.keystore.lock().await = Some(keystore);
     *state.active.write().unwrap() = Some(ActiveProfile {
+        offline_family_session: false,
         id: paths.id.clone(),
         paths,
     });

@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 
+import { profileLanding } from '@/composables/profileLanding'
 import { useDeepLinks } from '@/deeplink/useDeepLinks'
 import { useProfiles } from '@/composables/useProfiles'
 import {
@@ -91,7 +92,7 @@ function onSelect(id: string) {
 
   // Check this profile's biometric credential, then auto-offer it.
   // Best-effort: a cancel or a vault rejection silently drops to password.
-  if (biometricAvailable.value) {
+  if (biometricAvailable.value && profiles.value.length === 1 && !selectedProfile.value?.local_child) {
     void offerBiometric(id)
   }
 }
@@ -131,6 +132,12 @@ function onAddProfile() {
   router.push({ path: '/onboarding', query: { from: 'picker' } })
 }
 
+async function openLanding() {
+  if (useDeepLinks().hasUnlockDestination()) return
+  const path = await profileLanding()
+  if (path && !disposed && !useDeepLinks().hasUnlockDestination()) await router.replace(path)
+}
+
 async function onUnlock() {
   if (!selectedId.value || password.value.length === 0) return
   unlocking.value = true
@@ -145,7 +152,7 @@ async function onUnlock() {
     // hotkey tools (CGEventTaps) app-wide until restart. Explicitly blurring
     // first makes macOS release it.
     passwordInput.value?.blur()
-    if (!useDeepLinks().hasUnlockDestination()) await router.replace('/home')
+    await openLanding()
   } catch (e) {
     error.value = errorMessage(e)
     password.value = ''
@@ -197,7 +204,7 @@ async function unlockWithBiometric(auto = false) {
     unlockStatus.value = t('onboarding.profileSelect.welcomeBack')
     // See onUnlock: release Secure Event Input before unmounting.
     passwordInput.value?.blur()
-    if (!useDeepLinks().hasUnlockDestination()) await router.replace('/home')
+    await openLanding()
   } catch (e) {
     // Stored credential was rejected by the vault. Drop to the password
     // form; only nag on a deliberate tap.
@@ -270,7 +277,7 @@ function onKeydown(event: KeyboardEvent) {
               {{ selectedProfile.display_name }}
             </div>
             <div class="text-xs text-muted-foreground mt-1">
-              {{ $t('onboarding.profileSelect.enterPassword') }}
+              {{ selectedProfile.unlock_mode === 'age_appropriate_pin' ? $t('profile.family.pin') : $t('onboarding.profileSelect.enterPassword') }}
             </div>
           </div>
 
@@ -279,7 +286,8 @@ function onKeydown(event: KeyboardEvent) {
               ref="passwordInput"
               v-model="password"
               type="password"
-              :placeholder="$t('onboarding.profileSelect.passwordPlaceholder')"
+              :label="selectedProfile.unlock_mode === 'age_appropriate_pin' ? $t('profile.family.pin') : $t('onboarding.password.passwordLabel')"
+              :inputmode="selectedProfile.unlock_mode === 'age_appropriate_pin' ? 'numeric' : undefined"
               :error="error ?? ''"
               :disabled="unlocking"
             />

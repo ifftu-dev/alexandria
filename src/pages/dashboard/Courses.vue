@@ -173,6 +173,7 @@ onMounted(async () => {
     <!-- Header -->
     <div>
       <h1 class="text-3xl font-bold">{{ $t('courses.dashboard.title') }}</h1>
+      <router-link :to="{ name: 'learner-notebook' }" class="text-primary underline">{{ $t('learn.notebook.title') }}</router-link>
       <p class="mt-2 text-muted-foreground">
         {{ $t('courses.dashboard.subtitle') }}
       </p>

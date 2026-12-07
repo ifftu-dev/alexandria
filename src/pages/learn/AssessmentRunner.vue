@@ -45,6 +45,7 @@ import { useCameraPresence } from '@/composables/useCameraPresence'
 import { useSentinelView } from '@/composables/useSentinelView'
 import { useDiagnostics } from '@/composables/useDiagnostics'
 import { AppButton } from '@/components/ui'
+import AssessmentAudience from '@/components/course/AssessmentAudience.vue'
 import AssessmentProbes from './AssessmentProbes.vue'
 import CompanionPhoneOffer from '@/components/integrity/CompanionPhoneOffer.vue'
 import TrustProfileNotice from '@/components/integrity/TrustProfileNotice.vue'
@@ -67,6 +68,7 @@ const skillId = String(route.params.skillId ?? '')
 const skillName = ref(skillId.replace(/^skill_/, '').replace(/_/g, ' '))
 const attempt = ref<StartedAttempt | null>(null)
 // selected[questionId] = Set of served option positions.
+const audienceReady = ref(false)
 const selected = ref<Record<string, Set<number>>>({})
 const loading = ref(true)
 const grading = ref(false)
@@ -195,24 +197,6 @@ async function begin(roleAssessmentId: string | null) {
     if (disposed) return
     attempt.value = started
     choosing.value = false
-    for (const q of attempt.value.questions) {
-      selected.value[q.id] = new Set()
-      // Response-process timing: each item is readable from here on.
-      sentinel.responses.present(q.id, {
-        chars: q.prompt.length + q.options.reduce((sum, option) => sum + option.length, 0),
-        difficulty: q.difficulty,
-        input: 'choice',
-      })
-    }
-    for (const answer of attempt.value.draft_answers) {
-      selected.value[answer.question_id] = new Set(answer.selected)
-    }
-    bindCamera()
-    unregisterDiagnostics = diagnostics.registerEntryPreparation(async () => {
-      if (attempt.value && !result.value && !submitted.value) {
-        await saveDraft(attempt.value.attempt_id, currentAnswers())
-      }
-    })
   } catch (e) {
     if (!disposed) {
       if (refuseOnDevice(e)) {
@@ -226,6 +210,29 @@ async function begin(roleAssessmentId: string | null) {
   } finally {
     loading.value = false
   }
+}
+
+function startQuestions() {
+  if (!attempt.value || disposed || audienceReady.value) return
+  audienceReady.value = true
+  for (const q of attempt.value.questions) {
+    selected.value[q.id] = new Set()
+    // Response-process timing: each item is readable from here on.
+    sentinel.responses.present(q.id, {
+      chars: q.prompt.length + q.options.reduce((sum, option) => sum + option.length, 0),
+      difficulty: q.difficulty,
+      input: 'choice',
+    })
+  }
+  for (const answer of attempt.value.draft_answers) {
+    selected.value[answer.question_id] = new Set(answer.selected)
+  }
+  bindCamera()
+  unregisterDiagnostics = diagnostics.registerEntryPreparation(async () => {
+    if (attempt.value && !result.value && !submitted.value) {
+      await saveDraft(attempt.value.attempt_id, currentAnswers())
+    }
+  })
 }
 
 async function loadSkillName(): Promise<void> {
@@ -479,6 +486,10 @@ async function submit() {
 
     <!-- Follow-up probes, after submission and before monitoring ends -->
     <AssessmentProbes v-else-if="attempt && probing" :attempt-id="attempt.attempt_id" @done="onProbesDone" />
+
+    <AssessmentAudience v-else-if="attempt && !audienceReady"
+      :attempt-id="attempt.attempt_id" :practice="!!attempt.private_retry" :locked="attempt.audience_locked"
+      @ready="startQuestions" />
 
     <!-- Questions -->
     <template v-else-if="attempt">

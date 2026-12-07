@@ -7,6 +7,7 @@
 // the right place instead of always to Live Tutoring.
 
 import type { CallKind } from '@/types'
+import type { MessageKey } from '@/i18n/keys'
 
 export type { CallKind }
 
@@ -61,4 +62,33 @@ export function callHome(call: CallRecord | null | undefined, cloud?: string | n
     default:
       return '/tutoring'
   }
+}
+
+export type ShellKind = Extract<CallKind, 'interview_assistant' | 'interview_panel' | 'interview_candidate' | 'tutoring'>
+export type CallPanel = 'guide' | 'transcript' | 'notes' | 'chat' | 'people' | 'signals' | 'invite'
+export type CallControl = 'microphone' | 'camera' | 'share' | 'captions' | 'chat' | 'guide' | 'end' | 'leave'
+
+export function callSurface(kind: ShellKind, voiceChecks: boolean): {
+  panels: CallPanel[], desktop: CallControl[], phone: CallControl[]
+} {
+  const host = kind === 'interview_assistant' || kind === 'interview_panel'
+  const panels: CallPanel[] = host ? ['guide', 'transcript', 'notes', 'chat', 'people'] : ['chat', 'people']
+  if (kind === 'interview_panel' && voiceChecks) panels.push('signals')
+  if (sharesInvites(kind)) panels.push('invite')
+  return {
+    panels,
+    desktop: host ? ['microphone', 'camera', 'share', 'captions', 'chat', 'guide', 'end']
+      : ['microphone', 'camera', 'share', 'captions', 'chat', 'leave'],
+    phone: host ? ['microphone', 'camera', 'guide', 'chat', 'end'] : ['microphone', 'camera', 'captions', 'chat', 'leave'],
+  }
+}
+
+/**
+ * What the mini call window calls a call: its fallback title and the name of
+ * its preview. An interview is never called tutoring.
+ */
+export function callWording(kind: CallKind | null | undefined): { title: MessageKey, preview: MessageKey } {
+  return kind?.startsWith('interview_')
+    ? { title: 'interviews.call.title', preview: 'interviews.call.preview' }
+    : { title: 'tutoring.header.title', preview: 'tutoring.pip.previewAlt' }
 }

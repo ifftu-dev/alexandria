@@ -1,24 +1,28 @@
 <script setup lang="ts">
-// One child's mirrored activity: courses & progress, submissions,
-// classrooms — everything their device has pushed over the sealed
-// guardian link.
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import { useLocalApi } from '@/composables/useLocalApi'
 import { useGuardian, childAge } from '@/composables/useGuardian'
 import { useSettleIn } from '@/composables/useMotion'
-import { AppBadge, AppButton, AppTabs, EmptyState } from '@/components/ui'
-import type { GuardianLinkInfo } from '@/types'
+import { AppBadge, AppButton, AppModal, AppTabs, EmptyState } from '@/components/ui'
+import SafetyInbox from '@/components/guardian/SafetyInbox.vue'
+import NotebookCover from '@/components/guardian/NotebookCover.vue'
+import NotebookTime from '@/components/guardian/NotebookTime.vue'
+import NotebookEvidence from '@/components/guardian/NotebookEvidence.vue'
+import { useGuardianNotebookRefresh } from '@/composables/useGuardianNotebookRefresh'
+import type { GuardianActivityItemRecord, GuardianNotebook, GuardianLinkInfo } from '@/types'
 import GuardianRequests from '@/components/guardian/GuardianRequests.vue'
 
+const { invoke } = useLocalApi()
 const route = useRoute()
 const { t } = useI18n()
 const linkId = route.params.linkId as string
 
-const { links, refreshLinks, syncNow, childActivity, revokeLink } = useGuardian()
+const { links, refreshLinks, getNotebook, listActivityItems, childActivity, revokeLink } = useGuardian()
 
 const link = computed<GuardianLinkInfo | null>(
-  () => links.value.find(l => l.id === linkId) ?? null,
+  () => links.value.find(l => l.id === linkId && l.side === 'guardian' && l.status !== 'revoked') ?? null,
 )
 
 interface EnrollmentRow {
@@ -64,7 +68,19 @@ const irlSubmissions = ref<SubmissionRow[]>([])
 const classrooms = ref<ClassroomRow[]>([])
 const courses = ref<CourseRow[]>([])
 const loading = ref(true)
-const syncing = ref(false)
+const book = ref<GuardianNotebook | null>(null)
+const history = ref<GuardianActivityItemRecord[]>([])
+const openId = ref<string | null>(typeof route.query.evidence === 'string' ? route.query.evidence : null)
+const evidence = computed(() => history.value.find(item => item.id === openId.value))
+const readError = ref(false)
+watch(() => evidence.value?.id, async () => {
+  const item = evidence.value
+  if (!item || item.link_id !== link.value?.id || item.item_kind !== 'help_request'
+    || item.evidence_level !== 'help_request' || item.seen_at) return
+  try {
+    await invoke('safety_read', { route: 'family:' + item.link_id, id: item.source_entity_id })
+  } catch { readError.value = true }
+}, { flush: 'post' })
 const revoking = ref(false)
 
 const activeTab = ref('overview')
@@ -94,55 +110,42 @@ const progressByEnrollment = computed(() => {
   return map
 })
 
-const totals = computed(() => {
-  const completed = progress.value.filter(p => p.status === 'completed').length
-  const timeSpent = progress.value.reduce((n, p) => n + (p.time_spent ?? 0), 0)
-  const scored = progress.value.filter(p => p.score !== null)
-  const avgScore = scored.length
-    ? scored.reduce((n, p) => n + (p.score ?? 0), 0) / scored.length
-    : null
-  return {
-    enrollments: enrollments.value.length,
-    completedElements: completed,
-    timeSpentHours: (timeSpent / 3600).toFixed(1),
-    avgScore,
-    submissions: submissions.value.length + irlSubmissions.value.length,
-    classrooms: classrooms.value.length,
-  }
+useGuardianNotebookRefresh(async () => {
+  try {
+    await refreshLinks()
+    if (!link.value || link.value.status === 'pending') {
+      book.value = null
+      history.value = []
+      return
+    }
+    const [notebook, items, en, prog, subs, irl, rooms, courseRows] = await Promise.all([
+      getNotebook(linkId), listActivityItems(linkId),
+      childActivity<EnrollmentRow>(linkId, 'enrollments'),
+      childActivity<ProgressRow>(linkId, 'element_progress'),
+      childActivity<SubmissionRow>(linkId, 'element_submissions'),
+      childActivity<SubmissionRow>(linkId, 'plugin_irl_submissions'),
+      childActivity<ClassroomRow>(linkId, 'classroom_members'),
+      childActivity<CourseRow>(linkId, 'courses'),
+    ])
+    book.value = notebook
+    history.value = items
+    enrollments.value = en
+    progress.value = prog
+    submissions.value = subs
+    irlSubmissions.value = irl
+    classrooms.value = rooms
+    courses.value = courseRows
+    readError.value = false
+  } catch { readError.value = true }
+  finally { loading.value = false }
 })
 
-onMounted(async () => {
-  await refreshLinks()
-  await loadActivity()
-})
-
-async function loadActivity() {
-  loading.value = true
-  try {
-    ;[enrollments.value, progress.value, submissions.value, irlSubmissions.value, classrooms.value, courses.value] =
-      await Promise.all([
-        childActivity<EnrollmentRow>(linkId, 'enrollments'),
-        childActivity<ProgressRow>(linkId, 'element_progress'),
-        childActivity<SubmissionRow>(linkId, 'element_submissions'),
-        childActivity<SubmissionRow>(linkId, 'plugin_irl_submissions'),
-        childActivity<ClassroomRow>(linkId, 'classroom_members'),
-        childActivity<CourseRow>(linkId, 'courses'),
-      ])
-  } finally {
-    loading.value = false
-  }
-}
-
-async function runSync() {
-  syncing.value = true
-  try {
-    await syncNow()
-    await loadActivity()
-  } finally {
-    syncing.value = false
-  }
-}
-
+const scores = computed(() => history.value.flatMap(item => {
+  const score = item.data.score
+  return typeof score === 'number' && score >= 0 && score <= 1
+    ? [{ id: item.id, title: item.title, score }]
+    : []
+}).slice(0, 6))
 async function unlink() {
   if (!window.confirm(t('guardian.detail.unlinkConfirm'))) {
     return
@@ -162,93 +165,64 @@ function pct(v: number | null): string {
 
 <template>
   <div class="space-y-6">
-    <div class="flex items-start justify-between gap-4">
-      <div class="flex items-center gap-3">
-        <span class="flex h-12 w-12 items-center justify-center rounded-full bg-[color:var(--mode-guardian-accent)]/15 text-xl font-bold text-[color:var(--mode-guardian-accent)]">
-          {{ (link?.peer_display_name ?? '?').charAt(0).toUpperCase() }}
-        </span>
+    <div class="flex flex-wrap items-start justify-between gap-4">
+      <div class="flex min-w-0 items-center gap-3">
+        <NotebookCover :cover="book?.cover" />
         <div>
-          <h1 class="text-2xl font-bold text-foreground">
-            {{ link?.peer_display_name ?? $t('guardian.detail.unnamedChild') }}
+          <h1 class="break-words text-2xl font-bold text-foreground">
+            {{ book?.display_name || link?.peer_display_name || $t('guardian.detail.unnamedChild') }}
             <span v-if="link && childAge(link) !== null" class="text-base font-normal text-muted-foreground">
               · {{ $t('guardian.detail.yearsOld', { age: childAge(link) }) }}
             </span>
           </h1>
-          <p class="text-xs text-muted-foreground">
-            {{ link?.last_sync_at ? $t('guardian.children.lastSynced', { time: link.last_sync_at.slice(0, 16) }) : $t('guardian.children.notSynced') }}
-          </p>
+          <p v-if="book?.cover.cover_story" class="whitespace-pre-wrap break-words">{{ book.cover.cover_story }}</p>
+          <NotebookTime :date="book?.last_received_at" />
         </div>
       </div>
-      <div class="flex shrink-0 gap-2">
-        <AppButton variant="outline" size="sm" :loading="syncing" @click="runSync">{{ $t('guardian.actions.syncNow') }}</AppButton>
+      <div v-if="link" class="flex shrink-0 gap-2">
         <AppButton variant="danger" size="sm" :loading="revoking" @click="unlink">{{ $t('guardian.actions.unlink') }}</AppButton>
       </div>
     </div>
 
-    <AppTabs v-model="activeTab" :tabs="tabs" />
+    <p v-if="readError" role="status">{{ $t('guardian.notebook.unavailable') }}</p>
+    <AppTabs v-if="link && link.status !== 'pending'" v-model="activeTab" :tabs="tabs" />
 
-    <div ref="panel" data-guardian-panel class="space-y-6">
+    <div v-if="link && link.status !== 'pending'" ref="panel" data-guardian-panel class="space-y-6">
     <div v-if="loading" class="space-y-2">
       <div v-for="i in 4" :key="i" class="h-14 animate-pulse rounded-lg bg-muted-foreground/8" />
     </div>
 
     <!-- Overview -->
     <template v-else-if="activeTab === 'overview'">
-      <div class="grid grid-cols-2 gap-4 lg:grid-cols-3">
-        <div class="rounded-xl border border-border bg-card p-5">
-          <p class="text-xs text-muted-foreground">{{ $t('guardian.detail.statEnrolledCourses') }}</p>
-          <p class="mt-1 text-2xl font-bold text-foreground">{{ totals.enrollments }}</p>
+      <SafetyInbox :link="linkId" />
+      <section v-if="book?.recommendation" class="notebook-card space-y-3 rounded-xl border border-border bg-card p-5">
+        <h2 class="font-semibold">{{ $t('guardian.notebook.summary') }}</h2>
+        <p><strong>{{ book.recommendation.evidence.title }}</strong></p>
+        <p class="whitespace-pre-wrap">{{ book.recommendation.evidence.summary }}</p>
+        <p v-if="book.recommendation.evidence.evidence_level !== 'score_only' && book.recommendation.evidence.data.feedback !== book.recommendation.evidence.summary">{{ book.recommendation.evidence.data.feedback }}</p>
+        <div class="grid gap-3 sm:grid-cols-2">
+          <div><h3 class="font-medium">{{ $t('guardian.notebook.activity') }}</h3>
+            <p>{{ book.recommendation.activity === 'paper_strips' ? $t('guardian.notebook.strips') : $t('guardian.notebook.review') }}</p></div>
+          <div><h3 class="font-medium">{{ $t('guardian.notebook.guide') }}</h3>
+            <p>{{ book.recommendation.activity === 'paper_strips' ? $t('guardian.notebook.askStrips') : $t('guardian.notebook.askReview') }}</p></div>
         </div>
-        <div class="rounded-xl border border-border bg-card p-5">
-          <p class="text-xs text-muted-foreground">{{ $t('guardian.detail.statElementsCompleted') }}</p>
-          <p class="mt-1 text-2xl font-bold text-foreground">{{ totals.completedElements }}</p>
+        <AppButton variant="outline" size="sm" @click="openId = book.recommendation.evidence.id">{{ $t('guardian.notebook.evidence') }}</AppButton>
+      </section>
+      <section v-if="scores.length" class="space-y-3 rounded-xl border border-border bg-card p-5" :data-accent="book?.cover.accent_color" :data-pattern="book?.cover.chart_pattern">
+        <h2 class="font-semibold">{{ $t('guardian.notebook.scores') }}</h2>
+        <div v-for="point in scores" :key="point.id">
+          <p class="flex justify-between gap-2 text-sm"><span>{{ point.title }}</span><span>{{ pct(point.score) }}</span></p>
+          <div aria-hidden="true" class="mt-1 h-3 rounded-sm border border-border"><div class="notebook-pattern h-full" :style="{ width: pct(point.score) }" /></div>
         </div>
-        <div class="rounded-xl border border-border bg-card p-5">
-          <p class="text-xs text-muted-foreground">{{ $t('guardian.detail.statTimeSpent') }}</p>
-          <p class="mt-1 text-2xl font-bold text-foreground">{{ totals.timeSpentHours }}h</p>
-        </div>
-        <div class="rounded-xl border border-border bg-card p-5">
-          <p class="text-xs text-muted-foreground">{{ $t('guardian.detail.statAvgScore') }}</p>
-          <p class="mt-1 text-2xl font-bold text-foreground">{{ pct(totals.avgScore) }}</p>
-        </div>
-        <div class="rounded-xl border border-border bg-card p-5">
-          <p class="text-xs text-muted-foreground">{{ $t('guardian.detail.statSubmissions') }}</p>
-          <p class="mt-1 text-2xl font-bold text-foreground">{{ totals.submissions }}</p>
-        </div>
-        <div class="rounded-xl border border-border bg-card p-5">
-          <p class="text-xs text-muted-foreground">{{ $t('guardian.detail.statClassrooms') }}</p>
-          <p class="mt-1 text-2xl font-bold text-foreground">{{ totals.classrooms }}</p>
-        </div>
-      </div>
-
-      <!-- What the child asked to be allowed: AI models, record stores, organisation grants -->
-      <GuardianRequests :link-id="linkId" :ward-name="link?.peer_display_name ?? $t('guardian.detail.unnamedChild')" />
-
-      <!-- Recent activity -->
-      <div class="rounded-xl border border-border bg-card p-5">
-        <h2 class="mb-3 text-sm font-semibold text-foreground">{{ $t('guardian.detail.recentActivity') }}</h2>
-        <EmptyState
-          v-if="!progress.length"
-          :title="$t('guardian.detail.noActivityTitle')"
-          :description="$t('guardian.detail.noActivityDescription')"
-        />
-        <ul v-else class="space-y-2">
-          <li
-            v-for="p in [...progress].sort((a, b) => b.updated_at.localeCompare(a.updated_at)).slice(0, 10)"
-            :key="p.id"
-            class="flex items-center gap-3 text-sm"
-          >
-            <span
-              class="h-2 w-2 shrink-0 rounded-full"
-              :class="p.status === 'completed' ? 'bg-success' : 'bg-warning'"
-            />
-            <span class="text-foreground capitalize">{{ p.status.replace('_', ' ') }}</span>
-            <span class="text-muted-foreground">{{ $t('guardian.detail.anElement') }}</span>
-            <span v-if="p.score !== null" class="text-muted-foreground">{{ $t('guardian.detail.scored', { score: pct(p.score) }) }}</span>
-            <span class="ml-auto shrink-0 text-xs text-muted-foreground">{{ p.updated_at.slice(0, 16) }}</span>
-          </li>
-        </ul>
-      </div>
+      </section>
+      <GuardianRequests :link-id="linkId" :ward-name="book?.display_name || link?.peer_display_name || $t('guardian.detail.unnamedChild')" />
+      <section class="space-y-2 rounded-xl border border-border bg-card p-5">
+        <h2 class="font-semibold">{{ $t('guardian.detail.recentActivity') }}</h2>
+        <p v-if="!history.length">{{ $t('guardian.notebook.nothing') }}</p>
+        <button v-for="item in history" :key="item.id" class="pressable block w-full rounded-md border border-border p-3 text-start" @click="openId = item.id">
+          <strong>{{ item.title || item.summary }}</strong><NotebookTime :date="item.received_at" />
+        </button>
+      </section>
     </template>
 
     <!-- Courses -->
@@ -329,5 +303,14 @@ function pct(v: number | null): string {
       </div>
     </template>
     </div>
+    <AppModal :open="!!evidence && !!link" :title="$t('guardian.notebook.evidence')" @close="openId = null">
+      <div v-if="evidence && link" class="space-y-4">
+        <div class="flex items-center gap-3">
+          <NotebookCover :cover="book?.cover" />
+          <strong class="break-words">{{ book?.display_name || link.peer_display_name || $t('guardian.detail.unnamedChild') }}</strong>
+        </div>
+        <NotebookEvidence :item="evidence" />
+      </div>
+    </AppModal>
   </div>
 </template>

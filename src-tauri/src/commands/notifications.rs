@@ -252,7 +252,8 @@ pub async fn notifications_emit_test(
         NotificationKind::parse(&kind).ok_or(format!("unknown notification kind `{kind}`"))?;
     let id = uuid::Uuid::new_v4().to_string();
     let notification = match notifications::cloud_copy(kind, &id) {
-        Some((title, body, route)) => NewNotification::new(kind, title, body).route(route),
+        Some((title, body, route)) => NewNotification::new(kind, title, body)
+            .route(notifications::cloud_destination(kind, route, &id)),
         None => NewNotification::new(
             kind,
             format!("Test: {kind}"),

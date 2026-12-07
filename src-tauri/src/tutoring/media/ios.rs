@@ -1092,7 +1092,9 @@ impl MediaDevices for IosMedia {
         // Configure the audio session first — required before any CoreAudio
         // usage. CoreAudio (cpal) init also needs the main thread on iOS.
         configure_ios_audio_session_with_selection(Some(selection));
-        let backend = run_on_main_thread(|| AudioBackend::new_with_devices(None, None));
+        let backend = run_on_main_thread(|| {
+            AudioBackend::with_microphone(None, None, !selection.start_microphone_off)
+        });
         crate::diag::log("open_audio: OK");
         Ok(IosAudio { backend })
     }

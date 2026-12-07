@@ -6,6 +6,7 @@ import type {
   CreateProfileResponse,
   Identity,
   ProfileSummary,
+  ProfileUnlockMode,
   UnlockProfileResponse,
   WalletInfo,
 } from '@/types'
@@ -311,6 +312,37 @@ async function runProfileLockedCallbacks(): Promise<void> {
   if (errors.length > 0) throw new Error('Profile cleanup did not finish')
 }
 
+async function createLocalChildProfile(displayName: string, birthdate: string, password: string) {
+  const summary = await invoke<ProfileSummary>('create_local_child_profile', { displayName, birthdate, password })
+  await refreshProfiles()
+  return summary
+}
+
+async function completeProfileHandover(currentPassword: string, unlockMode: ProfileUnlockMode, newPassword: string,
+  reviews: { link_id: string; previous_status: string; decision: 'keep' | 'pause' }[]) {
+  const generation = profileGeneration
+  const id = activeProfileId.value
+  try {
+    await invoke('complete_profile_handover', { currentPassword, unlockMode, newPassword, reviews })
+  } catch (error) {
+    // Validation failures keep the assisted session. If commit succeeded and
+    // the reply or teardown failed, reconcile against the actual picker state.
+    const [active, cleanup] = await Promise.all([
+      invoke<string | null>('get_active_profile_id'),
+      invoke<boolean>('get_profile_cleanup_required'),
+    ])
+    requireCurrentGeneration(generation)
+    if (active !== null && (!cleanup || active !== id)) throw error
+    await lockProfile()
+    await refreshProfiles()
+    if (!profiles.value.some(p => p.id === id && p.management_mode === 'self_managed' && p.unlock_mode === unlockMode)) throw error
+    return
+  }
+  requireCurrentGeneration(generation)
+  await lockProfile()
+  await refreshProfiles()
+}
+
 async function renameProfile(id: string, display_name: string): Promise<ProfileSummary> {
   const summary = await invoke<ProfileSummary>('rename_profile', {
     id,
@@ -355,6 +387,8 @@ export function useProfiles() {
     refreshActiveIdentity,
     refreshActiveWallet,
     createProfile,
+    createLocalChildProfile,
+    completeProfileHandover,
     restoreProfileWithMnemonic,
     unlockProfile,
     lockProfile,

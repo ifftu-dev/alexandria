@@ -69,5 +69,43 @@
     "liveView": "Sentinel Dev · ⌘⇧S",
     "liveNote": "Enable the camera below for a local live preview. During a skill assessment, it also supplies face and gaze signals. Closing this window stops its camera."
   },
-  "talentIndex": {}
+  "talentIndex": {},
+  "family": {
+    "create": "Crear un cuaderno infantil local",
+    "createHint": "Empieza un cuaderno nuevo en este dispositivo. La vinculación y el envío se hacen por separado.",
+    "created": "{name} tiene un cuaderno nuevo. Elígelo en Perfiles y escribe su contraseña asistida para abrirlo.",
+    "assistedPassword": "Contraseña del cuaderno gestionada por un adulto",
+    "repeat": "Repite la nueva clave",
+    "handover": "Tomar el control de mi cuaderno",
+    "help": "Buscar ayuda independiente",
+    "listen": "Leer en voz alta",
+    "screenReader": "Usa tu lector de pantalla. No hay una voz local para este idioma.",
+    "assistedAccess": "Un dibujo sin compartir queda fuera de las actualizaciones. Un adulto que conozca la contraseña asistida puede abrir este cuaderno aquí.",
+    "personalAccess": "Un dibujo sin compartir queda fuera de las actualizaciones. Quien tenga la clave del cuaderno puede abrirlo en este dispositivo.",
+    "pin": "PIN (6–12 dígitos)",
+    "method": "Elige tu nueva clave",
+    "audience": "Con tus ajustes actuales, {names} recibiría el resultado de una evaluación completada. Señala a quienes lo reciben.",
+    "nobody": "Nadie",
+    "tryAgain": "Inténtalo de nuevo. Puedes leer o escuchar las opciones.",
+    "keepDrawing": "Guardar el dibujo en mi cuaderno",
+    "sendDrawing": "Enviar el dibujo",
+    "practicePause": "Practica cómo detener las futuras actualizaciones para {name}.",
+    "futurePause": "Imagina un vínculo futuro. ¿Cómo detendrías sus actualizaciones?",
+    "keep": "Mantener este ajuste",
+    "pause": "Pausar actualizaciones",
+    "receives": "Recibe resultados de evaluaciones",
+    "off": "No recibe resultados",
+    "pauseNotice": "{name} recibirá un aviso de pausa. Se descartan {count} actualizaciones pendientes. Conserva lo que ya recibió.",
+    "finish": "Completar el traspaso y bloquear el cuaderno",
+    "pair": "Vincular con un tutor",
+    "activity": "Ordenar y comparar en familia",
+    "activityPrompt": "Busca tres objetos y ordénalos por tamaño. Pide a alguien que los ordene de otra forma y explique qué cambió.",
+    "steps": {
+      "adult": "Escribe la contraseña asistida y pasa el dispositivo al estudiante.",
+      "assessment": "¿Quién vería tu resultado?",
+      "drawing": "¿Cómo evitarías enviar el dibujo a los tutores?",
+      "pause": "Practica cómo pausar un vínculo",
+      "review": "Elige tu clave y revisa a cada adulto"
+    }
+  }
 }

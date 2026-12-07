@@ -2,6 +2,7 @@
 import { ref, computed, onMounted, nextTick, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter, useRoute } from 'vue-router'
+import { usePhoneTopBar } from '@/composables/usePhoneTopBar'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { useAuth } from '@/composables/useAuth'
 import { useProfiles } from '@/composables/useProfiles'
@@ -38,6 +39,7 @@ import OrganisationsSettings from '@/components/organisations/OrganisationsSetti
 import CloudOriginField from '@/components/settings/CloudOriginField.vue'
 import IntegrityHistorySection from '@/components/integrity/IntegrityHistorySection.vue'
 import AssistantAccessPanel from '@/components/settings/AssistantAccessPanel.vue'
+import SearchHistoryPrivacy from '@/components/settings/SearchHistoryPrivacy.vue'
 import LanguageSelector from '@/components/settings/LanguageSelector.vue'
 import type { SettingsSectionId } from '@/composables/useSettingsModal'
 import type { Identity, PluginSettingsIndexEntry, SeedCatalog } from '@/types'
@@ -47,7 +49,7 @@ import { pluginMonogram, pluginThumbGradient } from '@/utils/pluginThumb'
 const { t } = useI18n()
 const { invoke } = useLocalApi()
 const { identity, lockVault: authLock, exportMnemonic: authExport, refreshProfile } = useAuth()
-const { activeProfileId } = useProfiles()
+const { activeProfileId, activeProfile, profiles } = useProfiles()
 const { status: p2pStatus, refreshStatus: refreshP2pStatus } = useP2P()
 const { theme, setTheme } = useTheme()
 const { shortcuts, updateShortcut, resetShortcut, resetAll: resetAllShortcuts } =
@@ -62,6 +64,9 @@ interface SectionMeta {
   desc: string
   /** Free-text terms the search box matches against, beyond label/desc. */
   keywords: string[]
+  /** Groups a search can land on: when every search term occurs in one of
+   *  these, opening the section scrolls to that group (`?group=<id>`). */
+  groups?: { id: string, keywords: string[] }[]
 }
 const developerEnabled = ref(false)
 const localDecisionsOnly = useSetting<boolean>('dev.local_decisions_only')
@@ -103,7 +108,9 @@ const SECTIONS = computed<SectionMeta[]>(() => [
   { id: 'account', label: t('settings.nav.sections.account.label'), desc: t('settings.nav.sections.account.desc'),
     keywords: ['display name', 'bio', 'stake address', 'payment address', 'peer id', 'profile hash', 'publish', 'did'] },
   { id: 'security', label: t('settings.nav.sections.security.label'), desc: t('settings.nav.sections.security.desc'),
-    keywords: ['recovery phrase', 'mnemonic', 'export', 'seed', 'lock wallet', 'vault', 'biometric', 'touch id', 'face id', 'password'] },
+    keywords: ['recovery phrase', 'mnemonic', 'export', 'seed', 'lock wallet', 'vault', 'biometric', 'touch id', 'face id', 'password',
+               'search history', 'recent searches', 'clear'],
+    groups: [{ id: 'privacy', keywords: ['privacy', 'search history', 'recent searches', 'clear'] }] },
   { id: 'personalization', label: t('settings.nav.sections.personalization.label'), desc: t('settings.nav.sections.personalization.desc'),
     keywords: ['language', 'locale', 'translation', 'idioma', 'langue', 'भाषा', 'motion', 'animation', 'reduced', 'theme', 'light', 'dark', 'system', 'appearance', 'keyboard shortcuts', 'keybindings', 'hotkeys'] },
   { id: 'system', label: t('settings.nav.sections.system.label'), desc: t('settings.nav.sections.system.desc'),
@@ -181,10 +188,17 @@ function matchedKeywords(s: SectionMeta): string[] {
   return s.keywords.filter((k) => terms.some((t) => k.toLowerCase().includes(t))).slice(0, 4)
 }
 
+/** The group of `s` the current search lands on, if any. */
+function matchedGroup(s: SectionMeta): string | undefined {
+  const terms = searchTerms(searchQuery.value)
+  if (!terms.length) return undefined
+  return s.groups?.find((g) => matchesAllTerms(g.keywords, terms))?.id
+}
+
 function onSearchEnter() {
   const first = filteredSections.value[0]
   if (first) {
-    setSection(first.id)
+    setSection(first.id, matchedGroup(first))
     return
   }
   const plugin = pluginResults.value[0]
@@ -200,9 +214,9 @@ const activeSection = computed<SettingsSectionId>(() => {
     : 'account'
 })
 
-function setSection(id: SettingsSectionId) {
-  if (route.params.section === id && !activePluginCid.value) return
-  void router.push(`/settings/${id}`)
+function setSection(id: SettingsSectionId, group?: string) {
+  if (route.params.section === id && !activePluginCid.value && route.query.group === group) return
+  void router.push({ path: `/settings/${id}`, query: group ? { group } : {} })
 }
 
 /** `/settings/plugins/:cid` — one plugin's settings page inside the shell. */
@@ -213,18 +227,36 @@ const activePluginCid = computed<string | null>(() =>
 )
 
 const showingSection = computed(() => typeof route.params.section === 'string' && SECTION_IDS.includes(route.params.section as SettingsSectionId))
+const sectionTitle = computed(() => SECTIONS.value.find(s => s.id === activeSection.value)?.label ?? t('settings.nav.heading'))
+usePhoneTopBar(() => ({
+  title: showingSection.value ? sectionTitle.value : t('settings.nav.heading'),
+  backTo: showingSection.value ? (activePluginCid.value ? '/settings/plugins' : '/settings') : undefined,
+}))
+
 const contentScroll = ref<HTMLElement | null>(null)
 const sectionHeading = ref<HTMLElement | null>(null)
 const navigationHeading = ref<HTMLElement | null>(null)
 // The new section settles in where the old one stood; focus and scroll
 // never wait for it.
 const settleSection = useSettleIn()
-watch(() => [route.params.section, route.params.cid], async () => {
+// `?group=<id>` (a search that named a group) scrolls to that group instead
+// of the top of the section.
+function revealGroup(): boolean {
+  const group = typeof route.query.group === 'string' ? route.query.group : null
+  const el = group ? contentScroll.value?.querySelector<HTMLElement>(`[data-settings-group="${CSS.escape(group)}"]`) : null
+  el?.scrollIntoView({ block: 'start' })
+  return Boolean(el)
+}
+watch(() => [route.params.section, route.params.cid, route.query.group], async () => {
   await nextTick()
-  contentScroll.value?.scrollTo?.({ top: 0 })
+  if (!revealGroup()) contentScroll.value?.scrollTo?.({ top: 0 })
   if (showingSection.value) sectionHeading.value?.focus({ preventScroll: true })
   else navigationHeading.value?.focus({ preventScroll: true })
   settleSection(showingSection.value ? contentScroll.value : null)
+})
+onMounted(async () => {
+  await nextTick()
+  revealGroup()
 })
 
 // ---- Profile ----
@@ -557,8 +589,8 @@ async function copyText(value: string | undefined | null) {
   }
 }
 
-function onSectionClick(id: SettingsSectionId) {
-  setSection(id)
+function onSectionClick(s: SectionMeta) {
+  setSection(s.id, matchedGroup(s))
 }
 </script>
 
@@ -566,8 +598,8 @@ function onSectionClick(id: SettingsSectionId) {
   <div class="settings-page flex w-full flex-1 min-h-0 flex-col md:flex-row overflow-hidden bg-background" :class="{ 'settings-page--detail': showingSection }">
             <!-- Sidebar nav -->
             <aside class="settings-sidebar min-h-0 md:w-64 md:border-e border-border bg-muted/20 flex flex-col">
-              <div class="px-4 pt-5 pb-3">
-                <h2 ref="navigationHeading" tabindex="-1" class="text-2xl md:text-sm font-semibold md:tracking-wide md:uppercase text-foreground md:text-muted-foreground mb-4">
+              <div class="px-4 py-3 md:pt-5">
+                <h2 ref="navigationHeading" tabindex="-1" class="hidden md:block md:text-sm font-semibold md:tracking-wide md:uppercase text-foreground md:text-muted-foreground mb-4">
                   {{ $t('settings.nav.heading') }}
                 </h2>
                 <!-- Search -->
@@ -580,7 +612,7 @@ function onSectionClick(id: SettingsSectionId) {
                     type="search"
                     :aria-label="$t('settings.nav.searchPlaceholder')"
                     :placeholder="$t('settings.nav.searchPlaceholder')"
-                    class="w-full rounded-lg border border-border bg-background min-h-11 py-2 ps-8 pe-11 text-base md:text-sm text-foreground outline-none focus:border-primary"
+                    class="w-full rounded-lg border border-border bg-background h-11 min-h-11 md:h-auto py-2 ps-8 pe-11 text-base md:text-sm text-foreground outline-none focus:border-primary"
                     @keyup.enter="onSearchEnter"
                   >
                   <button
@@ -606,7 +638,7 @@ function onSectionClick(id: SettingsSectionId) {
                   class="settings-nav-item pressable selection-indicator"
                   :class="{ 'settings-nav-item--active': activeSection === s.id && showingSection }"
                   :aria-current="activeSection === s.id && showingSection ? 'page' : undefined"
-                  @click="onSectionClick(s.id)"
+                  @click="onSectionClick(s)"
                 >
                   <span class="settings-nav-icon" aria-hidden="true">
                     <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75">
@@ -670,17 +702,13 @@ function onSectionClick(id: SettingsSectionId) {
 
             <!-- Content panel -->
             <section class="settings-content flex-1 flex flex-col min-w-0 min-h-0">
-              <header class="settings-section-header shrink-0 border-b border-border px-4 py-3 md:px-6 md:py-4">
+              <header class="settings-section-header hidden md:block shrink-0 border-b border-border px-4 py-3 md:px-6 md:py-4">
                 <router-link v-if="activePluginCid" to="/settings/plugins" class="mb-1 inline-flex min-h-11 md:min-h-0 items-center gap-1 text-sm font-medium text-primary">
                   <svg class="h-5 w-5 md:h-4 md:w-4 rtl:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg>
                   {{ $t('plugins.settingsPage.back') }}
                 </router-link>
-                <router-link v-else to="/settings" class="mb-1 inline-flex min-h-11 items-center gap-1 text-sm font-medium text-primary md:hidden">
-                  <svg class="h-5 w-5 rtl:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg>
-                  {{ $t('settings.nav.heading') }}
-                </router-link>
                 <h3 ref="sectionHeading" tabindex="-1" class="text-xl md:text-base font-semibold text-foreground outline-none">
-                  {{ SECTIONS.find(s => s.id === activeSection)?.label }}
+                  {{ sectionTitle }}
                 </h3>
               </header>
 
@@ -831,7 +859,7 @@ function onSectionClick(id: SettingsSectionId) {
                     </div>
                   </div>
 
-                  <div>
+                  <div v-if="profiles.length === 1 && !activeProfile?.local_child">
                     <h4 class="settings-group-title">{{ $t('settings.security.deviceTitle') }}</h4>
                     <div class="rounded-lg border border-border p-4">
                       <div class="settings-action-row flex items-center justify-between gap-4">
@@ -879,6 +907,11 @@ function onSectionClick(id: SettingsSectionId) {
                         {{ biometricDiagnostics }}
                       </p>
                     </div>
+                  </div>
+
+                  <div data-settings-group="privacy" class="scroll-mt-4">
+                    <h4 class="settings-group-title">{{ $t('settings.security.privacyTitle') }}</h4>
+                    <SearchHistoryPrivacy />
                   </div>
                 </template>
 
@@ -1069,6 +1102,7 @@ function onSectionClick(id: SettingsSectionId) {
 
                 <!-- ──────────── Guardian (oversight transparency) ──────────── -->
                 <template v-else-if="activeSection === 'guardian'">
+                  <RouterLink class="block text-primary underline" to="/safety/contacts">{{ $t('guardian.safety.contacts') }}</RouterLink>
                   <GuardianPanel />
                 </template>
 
@@ -1382,9 +1416,6 @@ function onSectionClick(id: SettingsSectionId) {
   .settings-body :deep(input[type="checkbox"]) { width: 20px; height: 20px; flex-shrink: 0; }
   .settings-action-row { flex-wrap: wrap; }
   .settings-action-row > div { flex: 1 1 12rem; }
-  .settings-section-header { display: flex; align-items: center; gap: 1rem; padding-block: 0.5rem; }
-  .settings-section-header > a { margin: 0; flex-shrink: 0; }
-  .settings-section-header > h3 { font-size: 1.125rem; line-height: 1.5rem; }
 }
 
 </style>

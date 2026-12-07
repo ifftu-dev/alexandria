@@ -1,5 +1,92 @@
 {
   "navLabel": "Interviews",
+  "candidate": {
+    "title": "Interviews",
+    "subtitle": "Invitations, upcoming interviews, offers and your panel seats, in one place.",
+    "refresh": "Check now",
+    "checking": "Checking…",
+    "loading": "Loading your interviews",
+    "empty": {
+      "title": "Nothing here yet",
+      "description": "When an organisation invites you to an interview or sends you an offer, it appears here."
+    },
+    "next": {
+      "label": "Next interview",
+      "join": "Join interview",
+      "openNow": "Open now",
+      "opensInMinutes": "Opens in {count} min",
+      "opensInHours": "Opens in {count} h",
+      "opensInDays": "Opens in {count} d",
+      "meetingLink": "Open meeting link",
+      "more": "Also coming up"
+    },
+    "sections": {
+      "invitations": "Invitations",
+      "offers": "Offers",
+      "seats": "Panel seats",
+      "history": "History"
+    },
+    "mode": {
+      "video": "Video call",
+      "call": "Phone call",
+      "inPerson": "In person",
+      "alexandria": "In Alexandria"
+    },
+    "invitation": {
+      "where": "Where",
+      "toBeArranged": "To be arranged by the organisation",
+      "followsRun": "Follows your assessment",
+      "integrityAsked": "They ask you to run Alexandria's integrity check during the call. You decide when you join, and you can say no.",
+      "times": "Proposed times",
+      "note": "Note to the organisation (optional)",
+      "accept": "Accept",
+      "noneWork": "None of these work",
+      "decline": "Decline",
+      "otherTimesNote": "Which times would work for you?",
+      "otherTimesHint": "The organisation sees this note and can send you a new invitation.",
+      "otherTimesRequired": "Say which times would work, so they can offer new ones.",
+      "send": "Ask for other times",
+      "cancel": "Cancel",
+      "sending": "Sending…",
+      "expires": "Answer by {when}"
+    },
+    "offer": {
+      "starts": "Starts {date}",
+      "note": "Note to the organisation (optional)",
+      "accept": "Accept offer",
+      "decline": "Decline offer",
+      "expires": "Answer by {when}"
+    },
+    "answered": {
+      "accepted": "You accepted {when}",
+      "acceptedPlain": "You accepted",
+      "otherTimes": "You asked for other times",
+      "declined": "You declined",
+      "offerAccepted": "You accepted the offer",
+      "offerDeclined": "You declined the offer",
+      "answeredOn": "Answered {when}"
+    },
+    "kind": {
+      "interview": "Interview",
+      "offer": "Offer"
+    },
+    "seat": {
+      "open": "Open seat",
+      "status": {
+        "draft": "Not started",
+        "ready": "Ready",
+        "live": "In progress",
+        "completed": "Finished"
+      },
+      "scorecardSent": "Scorecard sent {when}"
+    },
+    "home": {
+      "title": "Your interviews",
+      "invitations": "No invitations | 1 invitation waiting | {count} invitations waiting",
+      "open": "Open Interviews"
+    },
+    "problems": "Some organisations could not be reached"
+  },
   "common": {
     "cancel": "Cancel",
     "apply": "Apply",
@@ -11,7 +98,8 @@
     "days": "days",
     "peers": "peers",
     "loading": "Loading interview…",
-    "notFound": "Interview not found."
+    "notFound": "Interview not found.",
+    "unknown": "Unknown"
   },
   "index": {
     "eyebrow": "Instructor workspace",
@@ -50,7 +138,46 @@
     "createPlan": "Create plan",
     "deleteConfirmTitle": "Delete interview data?",
     "deleteConfirmDescription": "This permanently removes the local plan, participant consent record, transcript, notes, and review draft. Tutoring transport history is managed separately.",
-    "deleteLocal": "Delete local data"
+    "deleteLocal": "Delete local data",
+    "segments": {
+      "upcoming": "Upcoming",
+      "in_progress": "In progress",
+      "completed": "Completed"
+    },
+    "status": {
+      "draft": "Draft",
+      "ready": "Ready to start",
+      "live": "In progress",
+      "completed": "Completed"
+    },
+    "action": {
+      "upcoming": "Open plan",
+      "in_progress": "Rejoin call",
+      "completed": "Open review"
+    },
+    "time": {
+      "created": "Created {time}",
+      "started": "Started {time}",
+      "ended": "Ended {time}"
+    },
+    "deleteNamed": "Delete {title}",
+    "loading": "Loading interviews",
+    "coverage": {
+      "planned": "{count} criterion | {count} criteria",
+      "covered": "{covered} of {count} criterion covered | {covered} of {count} criteria covered"
+    },
+    "segmentEmpty": {
+      "upcoming": "No upcoming interviews",
+      "in_progress": "No interviews in progress",
+      "completed": "No completed interviews"
+    },
+    "defaultCriteria": "Communication\nProblem solving\nTechnical depth\nReflection and learning",
+    "defaultAssessmentTitle": "{role} interview",
+    "assessmentStatus": {
+      "draft": "Draft",
+      "published": "Published",
+      "archived": "Archived"
+    }
   },
   "session": {
     "back": "Back to interviews",
@@ -60,29 +187,22 @@
     "invite": "Invite",
     "structuredInterview": "Structured interview",
     "preparation": "Preparation",
-    "consentTitle": "Consent before capture",
     "consentDescription": "Each person chooses transcription, recording, Sentinel, and camera separately. Starting the room never overrides a missing choice.",
     "retention": "Retention",
-    "storedAs": "stored as {pseudonym} when de-identified",
     "transcriptState": "Transcript {state}",
     "sentinelState": "Sentinel {state}",
-    "cameraState": "Camera {state}",
     "on": "on",
     "off": "off",
-    "reviewParticipant": "Review with participant",
     "criteria": "Interview criteria",
     "criteriaHint": "Used by the local follow-up recommender",
     "readyCheck": "Ready check",
     "consentReady": "Requested consent {state}",
-    "choiceRecorded": "Recorded",
-    "choiceNeeded": "Needed",
     "recorded": "recorded",
     "needed": "still needed",
     "localRecord": "Transcript and notes stay in the active profile database",
     "notGossiped": "No interview content is published to P2P gossip",
     "expires": "Expires {date}",
     "start": "Start interview",
-    "recordChoicesFirst": "Record every requested participant choice first.",
     "liveTranscript": "Live transcript",
     "attributedLocal": "Attributed · local record",
     "unassignedRemote": "{count} remote caption segment(s) were not stored because no consenting participant could be matched.",
@@ -106,7 +226,6 @@
     "privateNotes": "Private notes",
     "notesPlaceholder": "Only this active profile can see these notes.",
     "saveNote": "Save note",
-    "consentIntro": "Review each choice with the participant. They can decline any optional capture or revoke all choices later.",
     "attributedTranscript": "Attributed transcript",
     "attributedTranscriptHelp": "Stores text with this participant's display label.",
     "audioRecording": "Audio recording",
@@ -154,10 +273,31 @@
     "partialEvidence": "Partial evidence",
     "deletesLocally": "Deletes locally",
     "sectionsLabel": "Review sections",
+    "evidenceLabel": "Interview evidence",
     "tabs": {
+      "scorecard": "Scorecard",
       "summary": "Summary",
       "transcript": "Transcript",
+      "notes": "Notes",
+      "integrity": "Integrity",
       "privacy": "Privacy"
+    },
+    "notesTitle": "Private notes",
+    "notesEmpty": "No private notes were taken.",
+    "integrityNotRequested": "No integrity check was requested for this interview.",
+    "integrityOffline": "Integrity results appear when connected to {org}.",
+    "notFoundTitle": "Interview not found",
+    "notFoundBody": "This interview may have expired or been removed from this device.",
+    "backToPrevious": "Go back",
+    "coverageStatus": {
+      "covered": "Covered",
+      "partial": "Partial",
+      "not_covered": "Not covered"
+    },
+    "source": {
+      "local_stt": "On-device transcript",
+      "remote_stt": "Remote transcript",
+      "manual": "Manual entry"
     },
     "summaryTitle": "Evidence-linked summary",
     "summaryHint": "Generated locally from coverage states and recent attributed excerpts.",
@@ -200,16 +340,19 @@
     "roomOpen": "The room is open. Starting joins it.",
     "roomClosed": "Nobody has opened the room yet. Starting opens it for the panel and the candidate.",
     "notAccepted": "The candidate hasn't accepted this interview yet. You can start once they have.",
+    "noRoomTicket": "The room has no invite ticket to share.",
+    "roomChanged": "The interview room changed; try joining again.",
     "evidence": "What the candidate has shared with you",
     "score": "score {level}/5",
     "scorecardTitle": "Scorecard for {org}",
     "scorecardHint": "Only your ratings, the criteria coverage, your recommendation and these notes are sent. The transcript and your private notes stay on this device.",
     "ratingFor": "Rating for {criterion}",
     "notRated": "Not rated",
-    "rating1": "1 · Weak",
-    "rating2": "2 · Mixed",
-    "rating3": "3 · Good",
-    "rating4": "4 · Strong",
+    "clearRating": "Clear",
+    "rating1": "1 Weak",
+    "rating2": "2 Mixed",
+    "rating3": "3 Good",
+    "rating4": "4 Strong",
     "recommendation": "Recommendation",
     "recommend": {
       "strong_yes": "Strong yes",
@@ -220,6 +363,10 @@
     "scorecardNotes": "Notes for the organisation",
     "sendScorecard": "Send to {org}",
     "scorecardSent": "Sent",
+    "sentAt": "Sent at {time}",
+    "editAndSendAgain": "Edit and send again",
+    "cancelEdit": "Cancel",
+    "scorecardLockedHint": "Sent to {org}. Edit and send again to replace it.",
     "writeScorecard": "Write scorecard",
     "integrity": {
       "title": "Candidate's integrity check",
@@ -233,7 +380,12 @@
       "cameraOn": "camera on for {percent}%",
       "cameraOff": "camera not allowed",
       "noFlags": "No flags",
-      "caveat": "Reported by the candidate's own app. Treat a flag as a reason to ask, not a verdict."
+      "caveat": "Reported by the candidate's own app. Treat a flag as a reason to ask, not a verdict.",
+      "severity": {
+        "critical": "Critical",
+        "warning": "Warning",
+        "info": "Info"
+      }
     }
   },
   "signals": {
@@ -251,5 +403,106 @@
     },
     "secondVoice": "Another voice was heard",
     "seconds": "{value} s"
+  },
+  "shell": {
+    "panels": "Call panels",
+    "panel": {
+      "guide": "Guide",
+      "transcript": "Transcript",
+      "notes": "Notes",
+      "chat": "Chat",
+      "people": "People",
+      "signals": "Signals",
+      "invite": "Invite"
+    },
+    "resize": "Resize call panel",
+    "more": "More",
+    "connection": "Connection details",
+    "good": "Good",
+    "unstable": "Unstable",
+    "reconnecting": "Reconnecting",
+    "chatAudience": "Everyone in this call",
+    "end": "End interview",
+    "confirmEnd": "End this interview?",
+    "confirmMessage": "The call will close and the interview review will open.",
+    "remote": "Remote participant",
+    "local": "This device",
+    "interviewer": "Interviewer",
+    "cameraOff": "Turn camera off",
+    "cameraOn": "Turn camera on",
+    "stopShare": "Stop sharing",
+    "coverage": {
+      "not_covered": "Not covered",
+      "partial": "Partly covered",
+      "covered": "Covered"
+    },
+    "source": {
+      "local_stt": "On-device captions",
+      "remote_stt": "Remote captions",
+      "manual": "Manual entry"
+    },
+    "general": "Other suggestions",
+    "role": {
+      "candidate": "Candidate",
+      "interviewer": "Interviewer",
+      "observer": "Observer"
+    }
+  },
+  "call": {
+    "title": "Interview",
+    "roomTitle": "Interview · {title}",
+    "preview": "Interview preview",
+    "stripTitle": "{role} at {organisation}",
+    "waitingPanel": "Waiting for the panel to join…",
+    "checksOn": "Checks on",
+    "checksTitle": "What is running",
+    "cameraChecks": "Camera checks on",
+    "cameraChecksHint": "Checks that a face is in view and where you are looking. Frames are checked on this device and never kept.",
+    "endedTitle": "The interview has ended",
+    "endedBody": "The call is closed on this device. Thank you for your time.",
+    "sharedNothing": "Nothing was shared with the organisation from this device.",
+    "answerWhere": "When {organisation} replies, their answer appears in Settings under Organisations.",
+    "answerWhereGeneric": "When the organisation replies, their answer appears in Settings under Organisations.",
+    "openOrganisations": "Open Organisations",
+    "notJoinedTitle": "You are not in this interview",
+    "notJoinedBody": "Go back to the waiting room. You can join again while the panel has the room open.",
+    "backToRoom": "Back to the waiting room",
+    "people": "People in this call",
+    "you": "You"
+  },
+  "consent": {
+    "title": "Everyone’s choices",
+    "ownDeviceNote": "Each person makes their own choices on their own device. You see what they chose; you cannot choose for them.",
+    "handOverNote": "Make your own choices. Anyone without a device in this interview chooses on this one: hand it to them.",
+    "ownFirst": "Make your own choices first.",
+    "outstanding": "Not answered yet:",
+    "yourChoices": "Your choices",
+    "handOverTitle": "Hand this device to {name}",
+    "ownIntro": "Choose what this interview may capture from you. You can change these at any time during the call.",
+    "handOverIntro": "These are {name}’s choices. Give them this device so they can choose for themselves, then take it back.",
+    "choice": {
+      "transcript": "Transcript",
+      "integrity": "Integrity check",
+      "camera": "Camera checks",
+      "voice": "Voice checks"
+    },
+    "state": {
+      "on": "on",
+      "declined": "declined",
+      "unanswered": "not answered yet"
+    },
+    "choseHere": "chose on this device",
+    "choseOnTheirDevice": "chose on their own device",
+    "onThisDevice": "chooses on this device",
+    "onTheirDevice": "chooses on their own device",
+    "change": "Change",
+    "chooseOwn": "Choose",
+    "handOver": "Hand over",
+    "candidateTranscript": "Let the panel keep a transcript of what I say",
+    "candidateTranscriptHint": "The transcript stays on the panel’s devices. Leave this off and nothing you say is written down.",
+    "changeIntro": "The panel sees these choices. A change is sent to them straight away, and anything you turn off stops on this device at once.",
+    "turnOnLater": "A check you turn off cannot be turned back on during this call.",
+    "withdraw": "Stop the checks",
+    "save": "Save changes"
   }
 }

@@ -212,6 +212,7 @@ export function useInterviewCheck() {
     begin,
     listen,
     abandon,
+    stopVoiceChecks,
     finish,
     send,
     sent,

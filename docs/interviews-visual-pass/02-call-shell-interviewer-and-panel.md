@@ -1,6 +1,6 @@
 # The call shell and the role-to-panels rule, for the interviewer and the panel seat
 
-Triage: ready-for-agent
+Triage: done
 Type: task
 Repos: alexandria
 Part of: docs/interviews-visual-pass-spec.md
@@ -24,12 +24,21 @@ The interviewer's and the panel seat's call move into one **call shell** compone
 
 ## Acceptance criteria
 
-- [ ] Vitest: a table test for the role-to-panels rule beside `callKinds.test.ts` covers all four seats, Signals with and without voice checks, no Invite on a panel seat, and the phone bar's five controls per seat.
-- [ ] Vitest: the stage layout choice beside `videoGrid.test.ts` gives large-plus-inset for two, a grid for four on desktop and speaker-plus-strip for four on a phone.
-- [ ] `LiveSessionControls.test.ts` moves with the control bar and stays green; `Session.test.ts` keeps its existing cases green.
-- [ ] Desktop UI (call fixture), interviewer and panel seat, light and dark, at 1100×800 and 1440×900: panels and control-bar buttons match the rule; the panel is a drawer, closed by default, at 1100 and a side panel at 1440; opening Chat leaves the stage's box uncovered at 1440; there is exactly one End; no Invite button on a panel seat; the chat header reads "Everyone in this call".
-- [ ] Desktop UI: two participants give one large tile and an inset; four give a grid; with a long transcript and long notes the control bar stays inside the viewport and the notes field stays at the panel's bottom edge.
-- [ ] Desktop UI: ticket 01's stage and control-bar checks still pass at 390×844 and 360×800.
-- [ ] Desktop UI: More holds Devices, connection details and Sentinel state; the strip shows elapsed and planned time when the plan has a length.
-- [ ] Desktop UI: the sidebar is collapsed during the call and restored to its earlier state afterwards.
-- [ ] `vue-tsc -b --noEmit`, `npm test` and `npm run test:desktop-ui` pass.
+- [x] Vitest: a table test for the role-to-panels rule beside `callKinds.test.ts` covers all four seats, Signals with and without voice checks, no Invite on a panel seat, and the phone bar's five controls per seat.
+- [x] Vitest: the stage layout choice beside `videoGrid.test.ts` gives large-plus-inset for two, a grid for four on desktop and speaker-plus-strip for four on a phone.
+- [x] `LiveSessionControls.test.ts` moves with the control bar and stays green; `Session.test.ts` keeps its existing cases green.
+- [x] Desktop UI (call fixture), interviewer and panel seat, light and dark, at 1100×800 and 1440×900: panels and control-bar buttons match the rule; the panel is a drawer, closed by default, at 1100 and a side panel at 1440; opening Chat leaves the stage's box uncovered at 1440; there is exactly one End; no Invite button on a panel seat; the chat header reads "Everyone in this call".
+- [x] Desktop UI: two participants give one large tile and an inset; four give a grid; with a long transcript and long notes the control bar stays inside the viewport and the notes field stays at the panel's bottom edge.
+- [x] Desktop UI: ticket 01's stage and control-bar checks still pass at 390×844 and 360×800.
+- [x] Desktop UI: More holds Devices, connection details and Sentinel state; the strip shows elapsed and planned time when the plan has a length.
+- [x] Desktop UI: the sidebar is collapsed during the call and restored to its earlier state afterwards.
+- [x] `vue-tsc -b --noEmit`, `npm test` and `npm run test:desktop-ui` pass.
+
+## Notes
+
+- 2026-12-05 — `13d3c9bd` adds the call shell for the interviewer and panel seat. The side panel resizes between 360 and 480 pixels. At narrow desktop widths Guide opens over the stage, Chat opens alongside it, and both leave the control bar accessible. Ending the fixture interview restores the saved sidebar preference.
+- The four-seat rule and stage-layout tests failed before implementation. The first browser test found four controls where the interviewer needed seven. A later fixture found the Guide drawer extending 60 pixels into the control bar. All 104 interview-call checks passed in Chromium and WebKit on the implementation commit, including the drawer boundary, long notes and transcript, sidebar restoration and the two phone sizes.
+- The shell expects an explicit `consent_voice` choice on the candidate record. It hides Signals when the choice is absent, declined or revoked. The fixture covers a candidate who allowed voice checks. The current host bundle omits the choice, so the production Signals tab depends on the own-device consent work in ticket 07. Confirm the field name when that work lands.
+- `npx vue-tsc -b --noEmit`, `npm run check:tauri-commands`, `npm run i18n:parity`, `npm run i18n:no-raw-text` and `bash scripts/check-docs.sh` passed. `VITEST_MAX_WORKERS=2 npm test -- --testTimeout=30000` passed all 1,237 tests. An earlier concurrent run had timeouts and used the old session-test setup.
+- The full gate `DESKTOP_UI_PORT=5372 npm run test:desktop-ui -- --workers=2 --max-failures=1 --retries=1` exited successfully with 975 passes, four skips and one Chromium settings-motion test that passed on retry. The 104 call checks passed separately without retries. All calls and media in the fixtures were simulated.
+- The proposed edit to the shared live-session section of [Interview assistant](../interview-assistant.md) covers the desktop panels, More, the two-person stage and the End confirmation. It awaits owner approval.

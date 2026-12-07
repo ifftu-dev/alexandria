@@ -18,6 +18,7 @@ export function learnerReviewBackend(fallback: (command: string, args?: Record<s
       case 'course_staff_list_my_courses': return []
       case 'list_elements': return [{ id: elementId, title: 'Field notes', chapter_id: 'chapter-sorting', element_type: 'plugin',
         plugin_id: manifest.id, plugin_min_version: manifest.version, content_inline: JSON.stringify(config), position: 0 }]
+      case 'resume_lesson': return { chapter_id: 'chapter-sorting', element_id: elementId }
       case 'plugin_resolve': return installed
       case 'plugin_get_manifest': return manifest
       case 'plugin_list_permissions':

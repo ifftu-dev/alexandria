@@ -402,6 +402,9 @@ fn apply_classroom_meta(
             if !sender_is_member || !local_is_member || sender_address != started_by {
                 return Ok(false);
             }
+            if crate::tutoring::safety::check(db.conn(), ticket).is_err() {
+                return Ok(false);
+            }
             db.conn()
                 .execute(
                     "INSERT OR IGNORE INTO classroom_calls \

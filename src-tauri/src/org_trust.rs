@@ -72,7 +72,10 @@ impl OrgCheck {
     }
 }
 
-fn cached(conn: &Connection, domain: &str) -> Result<Option<(OrgDescriptor, i64)>, String> {
+pub(crate) fn cached(
+    conn: &Connection,
+    domain: &str,
+) -> Result<Option<(OrgDescriptor, i64)>, String> {
     let row: Option<(String, i64)> = conn
         .query_row(
             "SELECT descriptor_json, fetched_at FROM org_descriptors WHERE domain = ?1",
@@ -84,7 +87,7 @@ fn cached(conn: &Connection, domain: &str) -> Result<Option<(OrgDescriptor, i64)
     Ok(row.and_then(|(json, at)| Some((serde_json::from_str(&json).ok()?, at))))
 }
 
-fn store(conn: &Connection, descriptor: &OrgDescriptor, now: i64) -> Result<(), String> {
+pub(crate) fn store(conn: &Connection, descriptor: &OrgDescriptor, now: i64) -> Result<(), String> {
     conn.execute(
         "INSERT INTO org_descriptors (domain, descriptor_json, fetched_at) VALUES (?1, ?2, ?3)
          ON CONFLICT(domain) DO UPDATE SET descriptor_json = excluded.descriptor_json,

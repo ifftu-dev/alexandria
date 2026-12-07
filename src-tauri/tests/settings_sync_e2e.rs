@@ -159,3 +159,39 @@ fn lww_stale_inbound_does_not_clobber_newer_local() {
         "newer local value must win under LWW"
     );
 }
+
+#[test]
+fn search_history_stays_on_the_device_that_recorded_it() {
+    use app_lib::search_history::{self, OpenedItem};
+    let (a, b) = (device(), device());
+    pair_with_a(b.conn());
+    let opened = OpenedItem {
+        id: "skill:local".into(),
+        kind: "skill".into(),
+        title: "Private title".into(),
+        subtitle: None,
+        icon: None,
+        route: "/skills/local".into(),
+    };
+    SettingsStore::set_raw(a.conn(), "search.remember_recent", "true").unwrap();
+    search_history::record(a.conn(), Some("private search"), &opened, 100).unwrap();
+    // A profile last opened by a build which synced recents.
+    a.conn().execute(
+        "INSERT INTO app_settings(key,value,scope) VALUES ('ui.omni_recents','private legacy title','sync')", []
+    ).unwrap();
+    SettingsStore::set_raw(a.conn(), SYNC_KEY, "dark").unwrap();
+    let rows = sync::settings_outbound_snapshot(a.conn()).unwrap();
+    assert_eq!(
+        rows.iter().map(|r| r.key.as_str()).collect::<Vec<_>>(),
+        [SYNC_KEY]
+    );
+    assert_eq!(sync_a_to_b(a.conn(), b.conn()), 1);
+    assert_eq!(
+        search_history::list(a.conn(), 101).unwrap().searches.len(),
+        1
+    );
+    assert_eq!(
+        search_history::list(b.conn(), 101).unwrap(),
+        Default::default()
+    );
+}

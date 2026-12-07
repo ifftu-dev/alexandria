@@ -1,4 +1,5 @@
 import { useLocalApi } from '@/composables/useLocalApi'
+import type { InterviewSentScorecard } from '@/types'
 
 /** One person on an organisation's interview panel. */
 export interface PanelMember {
@@ -66,6 +67,7 @@ export interface PanelRating {
 /** Where an interview held in Alexandria can be joined, once it is open. */
 export interface CandidateRoom {
   directoryUrl?: string
+  openingId?: string
   ticket: string | null
   openedAt: string | null
   /** The organisation asked the candidate to run the integrity check. */
@@ -95,7 +97,7 @@ export function usePanel() {
     recommendation: PanelRecommendation,
     notes: string,
   ) {
-    return invoke<unknown>('interview_panel_scorecard', { sessionId, ratings, recommendation, notes })
+    return invoke<InterviewSentScorecard>('interview_panel_scorecard', { sessionId, ratings, recommendation, notes })
   }
 
   /** For the candidate: the room of an accepted interview held in Alexandria. */

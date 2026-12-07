@@ -233,6 +233,37 @@ impl ProfileLease {
     }
 }
 
+// A locally created notebook can be used before pairing. Only the offline
+// notebook, pairing gate, handover and verified help surfaces are admitted.
+fn available_before_local_child_activation(command: &str) -> bool {
+    matches!(
+        command,
+        "get_account_status"
+            | "get_wallet_info"
+            | "get_profile"
+            | "get_local_did"
+            | "list_settings"
+            | "guardian_list_links"
+            | "guardian_get_my_cover"
+            | "guardian_set_my_cover"
+            | "guardian_preview_assessment_disclosure"
+            | "guardian_preview_pause_link"
+            | "complete_profile_handover"
+            | "p2p_start"
+            | "p2p_status"
+            | "p2p_stop"
+            | "guardian_create_invite"
+            | "guardian_pending_offers"
+            | "guardian_decide_offer"
+            | "family_learner_contacts"
+            | "family_learner_plan"
+            | "family_personal_goals"
+            | "safety_help_view"
+            | "safety_help_send"
+            | "safety_help_refresh"
+    )
+}
+
 impl<'de, R: tauri::Runtime> CommandArg<'de, R> for ProfileLease {
     fn from_command(command: CommandItem<'de, R>) -> Result<Self, InvokeError> {
         let state = command
@@ -246,10 +277,49 @@ impl<'de, R: tauri::Runtime> CommandArg<'de, R> for ProfileLease {
             .get(SESSION_HEADER)
             .and_then(|value| value.to_str().ok())
             .ok_or_else(|| InvokeError::from("profile session header is required"))?;
-        state
+        let lease = state
             .profile_operations
             .admit(&ProfileSession::from_webview(session))
-            .map_err(InvokeError::from)
+            .map_err(InvokeError::from)?;
+        if !available_before_local_child_activation(command.name)
+            && state
+                .active_id()
+                .and_then(|id| state.profile_manager.get(&id))
+                .is_some_and(|p| p.local_child)
+        {
+            if state
+                .active
+                .read()
+                .map_err(|_| InvokeError::from("notebook unavailable"))?
+                .as_ref()
+                .is_some_and(|p| p.offline_family_session)
+            {
+                return Err(InvokeError::from(
+                    "Unlock the activated notebook before using this feature.",
+                ));
+            }
+            let guard = state
+                .db
+                .lock()
+                .map_err(|_| InvokeError::from("database unavailable"))?;
+            let db = guard
+                .as_ref()
+                .ok_or_else(|| InvokeError::from("notebook locked"))?;
+            let active: bool = db
+                .conn()
+                .query_row(
+                    "SELECT activation_state = 'active' FROM local_identity WHERE id=1",
+                    [],
+                    |r| r.get(0),
+                )
+                .map_err(|e| InvokeError::from(e.to_string()))?;
+            if !active {
+                return Err(InvokeError::from(
+                    "This feature requires guardian activation.",
+                ));
+            }
+        }
+        Ok(lease)
     }
 }
 
@@ -294,7 +364,7 @@ impl ProfileState<'_, AppState> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -322,6 +392,16 @@ mod tests {
         webview: &tauri::WebviewWindow<MockRuntime>,
         session: Option<&str>,
     ) -> Result<String, serde_json::Value> {
+        request_command(webview, session, "scoped_probe")
+            .await
+            .map(|v| v.as_str().unwrap().to_owned())
+    }
+
+    pub(crate) async fn request_command(
+        webview: &tauri::WebviewWindow<MockRuntime>,
+        session: Option<&str>,
+        cmd: &'static str,
+    ) -> Result<serde_json::Value, serde_json::Value> {
         let mut headers = tauri::http::HeaderMap::new();
         if let Some(session) = session {
             headers.insert(SESSION_HEADER, session.parse().expect("header value"));
@@ -331,7 +411,7 @@ mod tests {
             get_ipc_response(
                 &webview,
                 tauri::webview::InvokeRequest {
-                    cmd: "scoped_probe".into(),
+                    cmd: cmd.into(),
                     callback: tauri::ipc::CallbackFn(0),
                     error: tauri::ipc::CallbackFn(1),
                     url: if cfg!(any(target_os = "windows", target_os = "android")) {
@@ -346,7 +426,10 @@ mod tests {
                     invoke_key: tauri::test::INVOKE_KEY.to_string(),
                 },
             )
-            .map(|body| body.deserialize::<String>().expect("string response"))
+            .map(|body| {
+                body.deserialize::<serde_json::Value>()
+                    .expect("JSON response")
+            })
         })
         .await
         .expect("IPC task")
@@ -568,5 +651,44 @@ mod tests {
         assert!(job.await.unwrap().is_none());
         admission.drain().await;
         assert_eq!(calls.load(Ordering::SeqCst), 0);
+    }
+}
+
+#[cfg(test)]
+mod pending_local_child_tests {
+    #[test]
+    fn pending_local_child_can_review_links_and_seek_help_but_cannot_share_or_use_remote_ai() {
+        for name in [
+            "safety_help_view",
+            "safety_help_send",
+            "safety_help_refresh",
+            "complete_profile_handover",
+            "guardian_get_my_cover",
+            "guardian_set_my_cover",
+            "guardian_create_invite",
+            "guardian_pending_offers",
+            "guardian_decide_offer",
+        ] {
+            assert!(super::available_before_local_child_activation(name));
+        }
+        for name in [
+            "guardian_send_one_time_share",
+            "guardian_get_notebook",
+            "guardian_list_local_notebooks",
+            "ai_chat_send",
+            "claim_username",
+            "set_account_roles",
+            "safety_inbox",
+            "safety_read",
+            "safety_family_available",
+            "safety_set_family_available",
+            "safety_approve_room",
+            "safety_block_invitation",
+            "safety_settings",
+            "safety_install_appointment",
+            "safety_issue_appointment",
+        ] {
+            assert!(!super::available_before_local_child_activation(name));
+        }
     }
 }

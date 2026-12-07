@@ -120,7 +120,23 @@
     "biometricCleared": "Biometric credential cleared for this profile.",
     "biometricClearFailed": "Failed to clear biometric credential: {msg}",
     "statusError": "Status error: {msg}",
-    "statusErrorCode": "Status error ({code}): {msg}"
+    "statusErrorCode": "Status error ({code}): {msg}",
+    "privacyTitle": "Privacy",
+    "searchHistory": {
+      "remember": "Remember recent searches",
+      "title": "Search history",
+      "count": "{count} saved search | {count} saved searches",
+      "clear": "Clear search history",
+      "whereKept": "Kept on this device. Never synced, never shown to a guardian, never read by chat.",
+      "whatIsKept": "Nothing is saved during an assessment. Searches older than 90 days are removed.",
+      "failed": "Couldn't change search history: {msg}",
+      "offTitle": "Stop remembering searches?",
+      "offMessage": "This also clears the recent searches and opened items saved on this device.",
+      "offConfirm": "Turn off",
+      "clearTitle": "Clear search history?",
+      "clearMessage": "This removes the recent searches and opened items saved on this device. It can't be undone.",
+      "clearConfirm": "Clear"
+    }
   },
   "personalization": {
     "themeTitle": "Theme",
@@ -328,6 +344,8 @@
     "system": "System",
     "reduced": "Reduced",
     "off": "Off",
-    "hint": "Saved on this device. System follows your accessibility preference."
+    "hint": "Saved on this device. System follows your accessibility preference.",
+    "haptics": "Haptics",
+    "hapticsHint": "A light tap when you complete a lesson or change tab. Your phone's own vibration setting still applies."
   }
 }

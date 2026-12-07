@@ -4,7 +4,7 @@ use std::sync::Arc;
 use tokio::sync::Mutex;
 use tokio::task::JoinSet;
 
-use super::scope::ProfileSession;
+use super::scope::{ProfileLease, ProfileSession};
 
 #[derive(Clone, Default)]
 pub(crate) struct ProfileOperations {
@@ -107,6 +107,35 @@ impl ProfileOperations {
         .map_err(|e| format!("profile lock failed: {e}"))?
     }
 
+    /// Validate an active session, apply its final change, and close admission
+    /// before releasing the transition gate. Dropping the IPC future cannot
+    /// leave the previous holder's session open after a successful handover.
+    pub(crate) async fn finish_and_lock<F>(
+        &self,
+        session: ProfileSession,
+        finish: impl FnOnce(ProfileLease) -> F + Send + 'static,
+        cleanup: impl Future<Output = Result<(), String>> + Send + 'static,
+    ) -> Result<(), String>
+    where
+        F: Future<Output = Result<(), String>> + Send,
+    {
+        let gate = self.gate.clone();
+        let admission = self.admission.clone();
+        tokio::spawn(async move {
+            let mut phase = gate.lock().await;
+            let lease = admission.admit(&session)?;
+            finish(lease).await?;
+            *phase = Phase::CleanupRequired;
+            admission.close();
+            admission.drain().await;
+            cleanup.await?;
+            *phase = Phase::Locked;
+            Ok(())
+        })
+        .await
+        .map_err(|e| format!("profile handover failed: {e}"))?
+    }
+
     pub(crate) async fn spawn_job(&self, job: impl Future<Output = ()> + Send + 'static) {
         self.jobs.lock().await.spawn(job);
     }
@@ -152,6 +181,29 @@ impl ProfileOperations {
 mod tests {
     use super::*;
     use tokio::sync::oneshot;
+
+    #[tokio::test]
+    async fn rejected_handover_keeps_the_session_and_successful_handover_locks_it() {
+        let ops = ProfileOperations::default();
+        ops.activate(async { Ok(()) }, async { Ok(()) })
+            .await
+            .unwrap();
+        let before = ops.session().unwrap();
+        assert!(ops
+            .finish_and_lock(
+                before.clone(),
+                |_| async { Err("review changed".into()) },
+                async { Ok(()) }
+            )
+            .await
+            .is_err());
+        assert_eq!(ops.session(), Some(before.clone()));
+        ops.finish_and_lock(before.clone(), |_| async { Ok(()) }, async { Ok(()) })
+            .await
+            .unwrap();
+        assert!(ops.session().is_none());
+        assert!(ops.admit(&before).is_err());
+    }
 
     #[tokio::test]
     async fn locking_during_startup_cancels_publication_and_rolls_back() {

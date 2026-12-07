@@ -39,6 +39,7 @@ export interface ElementHostContext {
   /** True once the course/enrollment is completed. Assessment elements
    *  become read-only: prior responses are shown but can't be re-submitted. */
   readOnly: boolean
+  onTextReady: () => void
   onDownload: () => void
   onComplete: () => void
   onScoredComplete: (score: number) => void
@@ -66,6 +67,7 @@ const builtinRegistry = new Map<string, ElementBinding>([
     props: ({ element }) => ({
       contentCid: element.content_cid,
       title: element.title,
+      titleInPhoneHeader: true,
     }),
     events: ({ onComplete }) => ({ complete: onComplete }),
   }],
@@ -75,7 +77,7 @@ const builtinRegistry = new Map<string, ElementBinding>([
       contentCid: element.content_cid,
       contentInline: element.content_inline,
     }),
-    events: ({ onComplete }) => ({ complete: onComplete }),
+    events: ({ onComplete, onTextReady }) => ({ complete: onComplete, ready: onTextReady }),
   }],
   ['pdf', {
     component: PdfViewer,

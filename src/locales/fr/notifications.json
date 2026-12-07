@@ -45,6 +45,14 @@
       "title": "Justificatif délivré",
       "body": "Un nouveau justificatif a été ajouté à votre portefeuille."
     },
+    "guardian_learning_update": {
+      "title": "Nouvelles des apprentissages",
+      "body": "Vous avez une nouvelle concernant les apprentissages."
+    },
+    "guardian_safety_alert": {
+      "title": "Message urgent",
+      "body": "Veuillez ouvrir Alexandria maintenant."
+    },
     "guardian_request": {
       "title": "Un responsable légal est lié à votre compte",
       "body": "Un responsable légal supervise désormais ce compte."

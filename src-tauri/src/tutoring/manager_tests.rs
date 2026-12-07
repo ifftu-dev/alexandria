@@ -4,14 +4,19 @@
 //! shutdown without a room; room tests bind iroh endpoints on this machine
 //! and never leave it (no relay, no address lookup beyond memory).
 
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::sync::oneshot;
 
+use super::audio_state::{self, AudioState};
 use super::events::RecordedEvents;
+use super::interview_consent::{ConsentChoices, ConsentMessage, ConsentSubject};
 use super::interview_signal::InterviewSignal;
-use super::manager::CallManager;
+use super::manager::{
+    apply_audio_announcement, apply_interview_consent, CallManager, TutoringPeer,
+};
 use super::media::synthetic::SyntheticMedia;
 
 type Manager = CallManager<SyntheticMedia>;
@@ -22,6 +27,85 @@ fn manager() -> (Manager, Arc<RecordedEvents>) {
         CallManager::new(SyntheticMedia::new(), events.clone()),
         events,
     )
+}
+
+#[test]
+fn a_discovered_peer_without_an_announcement_has_unknown_audio_state() {
+    let peer: TutoringPeer = serde_json::from_value(serde_json::json!({
+        "node_id": "fixture-peer", "display_name": null, "broadcasts": ["main"], "connected": true,
+    }))
+    .unwrap();
+    assert_eq!((peer.mic_on, peer.speaking), (None, None));
+}
+
+fn audio_of(
+    peers: &HashMap<String, TutoringPeer>,
+    key: &iroh::SecretKey,
+) -> (Option<bool>, Option<bool>) {
+    let peer = &peers[&key.public().to_string()];
+    (peer.mic_on, peer.speaking)
+}
+
+#[test]
+fn an_announcement_changes_only_the_record_of_the_node_that_signed_it() {
+    let room = [5; 32];
+    let amara = iroh::SecretKey::from_bytes(&[21; 32]);
+    let kenji = iroh::SecretKey::from_bytes(&[22; 32]);
+    let stranger = iroh::SecretKey::from_bytes(&[23; 32]);
+    let mut peers: HashMap<String, TutoringPeer> = [&amara, &kenji]
+        .into_iter()
+        .map(|key| {
+            let node_id = key.public().to_string();
+            (
+                node_id.clone(),
+                TutoringPeer {
+                    node_id,
+                    ..Default::default()
+                },
+            )
+        })
+        .collect();
+
+    let muted = audio_state::encode(&amara, &room, 10, AudioState::Muted);
+    let applied = apply_audio_announcement(&mut peers, &muted, &room);
+    assert_eq!(
+        applied,
+        Some((amara.public().to_string(), AudioState::Muted))
+    );
+    assert_eq!(audio_of(&peers, &amara), (Some(false), Some(false)));
+    assert_eq!(
+        audio_of(&peers, &kenji),
+        (None, None),
+        "Kenji never announced"
+    );
+
+    let speaking = audio_state::encode(&kenji, &room, 3, AudioState::Speaking);
+    apply_audio_announcement(&mut peers, &speaking, &room).expect("Kenji's own announcement");
+    assert_eq!(audio_of(&peers, &kenji), (Some(true), Some(true)));
+    assert_eq!(audio_of(&peers, &amara), (Some(false), Some(false)));
+
+    let replay = audio_state::encode(&amara, &room, 9, AudioState::Speaking);
+    assert!(apply_audio_announcement(&mut peers, &replay, &room).is_none());
+    assert_eq!(
+        audio_of(&peers, &amara),
+        (Some(false), Some(false)),
+        "an older announcement is ignored"
+    );
+
+    let unknown = audio_state::encode(&stranger, &room, 11, AudioState::Speaking);
+    assert!(apply_audio_announcement(&mut peers, &unknown, &room).is_none());
+    assert_eq!(peers.len(), 2, "an announcement never adds a peer");
+
+    let other_room = audio_state::encode(&kenji, &[6; 32], 12, AudioState::Muted);
+    let oversized = [
+        audio_state::encode(&kenji, &room, 13, AudioState::Muted),
+        vec![0; 4096],
+    ]
+    .concat();
+    for bytes in [other_room, oversized, audio_state::PREFIX.to_vec()] {
+        assert!(apply_audio_announcement(&mut peers, &bytes, &room).is_none());
+    }
+    assert_eq!(audio_of(&peers, &kenji), (Some(true), Some(true)));
 }
 
 // ── Lifecycle without a room ───────────────────────────────────────
@@ -215,6 +299,16 @@ async fn a_call_records_its_kind_and_refuses_reentry_as_another_kind() {
     assert!(manager.is_active().await);
     assert!(manager.media().session_running());
 
+    let status = manager.status().await.unwrap();
+    assert!(
+        !status.video_enabled && !status.audio_enabled,
+        "create starts private"
+    );
+    assert_eq!(manager.media().capturing(), (false, false));
+    assert!(manager.toggle_audio(true).await.unwrap());
+    #[cfg(tutoring_video)]
+    assert!(manager.toggle_video(true).await.unwrap());
+    assert_eq!(manager.media().capturing(), (cfg!(tutoring_video), true));
     let (kind, context, status, room) = session_row(&records, &id);
     assert_eq!(kind, "interview_panel");
     assert_eq!(context.as_deref(), Some("int-7"));
@@ -225,6 +319,7 @@ async fn a_call_records_its_kind_and_refuses_reentry_as_another_kind() {
     );
 
     manager.leave_room(&records).await.expect("leave");
+    assert_eq!(manager.media().capturing(), (false, false));
     assert!(!manager.is_active().await);
     assert!(!manager.media().session_running());
     let occupied: Option<i64> = records.with(|db| {
@@ -266,8 +361,18 @@ async fn a_call_records_its_kind_and_refuses_reentry_as_another_kind() {
         )
         .await
         .expect("same kind rejoins");
+    let status = manager.status().await.unwrap();
+    assert!(
+        !status.video_enabled && !status.audio_enabled,
+        "join starts private"
+    );
     assert!(manager.is_active().await);
+    assert_eq!(manager.media().capturing(), (false, false));
+    assert!(manager.toggle_audio(true).await.unwrap());
+    #[cfg(tutoring_video)]
+    assert!(manager.toggle_video(true).await.unwrap());
     manager.shutdown().await.expect("cleanup");
+    assert_eq!(manager.media().capturing(), (false, false));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -278,24 +383,23 @@ async fn chat_transcript_and_names_reach_the_other_device_and_never_echo() {
     let (guest, guest_events) = manager();
     let (host_records, guest_records) = (MemoryRecords::migrated(), MemoryRecords::migrated());
 
+    let mut panel = request("Host", CallKind::InterviewPanel, Some("int-1"));
+    panel.devices.start_microphone_off = false;
     let ticket = host
-        .create_room(
-            request("Host", CallKind::InterviewPanel, Some("int-1")),
-            host_node.network(),
-            &host_records,
-        )
+        .create_room(panel, host_node.network(), &host_records)
         .await
         .expect("host creates");
+    #[cfg(tutoring_video)]
+    assert!(host.toggle_video(true).await.unwrap());
     // The candidate joins with the ticket the panel published.
+    let mut candidate = request("Guest", CallKind::InterviewCandidate, Some("int-1"));
+    candidate.devices.start_microphone_off = false;
     guest
-        .join_room(
-            request("Guest", CallKind::InterviewCandidate, Some("int-1")),
-            &ticket,
-            guest_node.network(),
-            &guest_records,
-        )
+        .join_room(candidate, &ticket, guest_node.network(), &guest_records)
         .await
         .expect("guest joins");
+    #[cfg(tutoring_video)]
+    assert!(guest.toggle_video(true).await.unwrap());
 
     // The chat topic forms its neighbours once the room has met the peer,
     // so keep saying hello until it lands.
@@ -346,6 +450,30 @@ async fn chat_transcript_and_names_reach_the_other_device_and_never_echo() {
             .iter()
             .all(|p| p["text"] != "a caption"),
         "a transcript is never shown as chat"
+    );
+
+    guest
+        .toggle_audio(false)
+        .await
+        .expect("mute guest microphone");
+    let guest_id = guest_node.endpoint.id().to_string();
+    tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            if host.peers().await.iter().any(|peer| {
+                peer.node_id == guest_id
+                    && peer.mic_on == Some(false)
+                    && peer.speaking == Some(false)
+            }) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .expect("guest mute reaches host peer record");
+    assert!(
+        host.status().await.unwrap().audio_enabled,
+        "the guest only mutes itself"
     );
 
     // The panel marks a question; the candidate's app answers with timing.
@@ -560,6 +688,10 @@ async fn device_events_and_route_changes_reach_the_running_call() {
         manager.media().route().speaker_device_id.as_deref(),
         Some("void")
     );
+
+    assert!(manager.toggle_audio(true).await.unwrap());
+    #[cfg(tutoring_video)]
+    assert!(manager.toggle_video(true).await.unwrap());
 
     // A route change, an interruption and a trip to the background leave
     // the call running and answering.
@@ -785,6 +917,7 @@ async fn only_a_camera_taken_for_the_background_comes_back() {
         )
         .await
         .expect("create");
+    assert!(manager.toggle_video(true).await.unwrap());
     assert!(manager.status().await.unwrap().video_enabled);
 
     // The app takes the camera for the background and gives it back.
@@ -839,6 +972,7 @@ async fn audio_resumes_without_waiting_for_the_camera_to_come_back() {
         )
         .await
         .expect("create");
+    assert!(manager.toggle_video(true).await.unwrap());
     manager.media().raise(MediaEvent::AppBackgrounded);
     wait_for_status(&manager, Duration::from_secs(2), |s| !s.video_enabled).await;
 
@@ -860,4 +994,69 @@ async fn audio_resumes_without_waiting_for_the_camera_to_come_back() {
         "the camera had not come back yet"
     );
     manager.shutdown().await.expect("cleanup");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn lobby_can_join_without_publishing_either_input_then_unmute() {
+    let book = MemoryLookup::new();
+    let node = Node::bind(&book).await;
+    let records = MemoryRecords::migrated();
+    let (manager, _) = manager();
+    let mut request = request("Panelist", CallKind::InterviewPanel, Some("interview"));
+    request.devices.start_camera_off = true;
+    request.devices.start_microphone_off = true;
+    manager
+        .create_room(request, node.network(), &records)
+        .await
+        .expect("create");
+    let status = manager.status().await.expect("joined");
+    assert!(!status.audio_enabled && !status.video_enabled);
+    assert!(manager.toggle_audio(true).await.expect("unmute"));
+    manager.leave_room(&records).await.expect("leave");
+}
+
+fn answer(sender: &str, timestamp: u64, transcript: bool) -> ConsentMessage {
+    ConsentMessage {
+        sender: sender.into(),
+        sender_name: None,
+        subject: ConsentSubject::Candidate,
+        choices: ConsentChoices {
+            transcript,
+            integrity: false,
+            camera: false,
+            voice: false,
+        },
+        timestamp,
+    }
+}
+
+#[test]
+fn a_repeated_or_older_answer_changes_nothing_and_a_newer_one_replaces_it() {
+    let mut consents = HashMap::new();
+    assert!(apply_interview_consent(
+        &mut consents,
+        &answer("node-a", 10, true)
+    ));
+    // The re-announcement of the same answer, and a stale one, are not news.
+    assert!(!apply_interview_consent(
+        &mut consents,
+        &answer("node-a", 10, true)
+    ));
+    assert!(!apply_interview_consent(
+        &mut consents,
+        &answer("node-a", 9, false)
+    ));
+    assert!(consents["node-a"].choices.transcript);
+    // Another node's answer is kept apart.
+    assert!(apply_interview_consent(
+        &mut consents,
+        &answer("node-b", 1, false)
+    ));
+    // A withdrawal sent later replaces the answer.
+    assert!(apply_interview_consent(
+        &mut consents,
+        &answer("node-a", 11, false)
+    ));
+    assert!(!consents["node-a"].choices.transcript);
+    assert!(!consents["node-b"].choices.transcript);
 }

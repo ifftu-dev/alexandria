@@ -20,6 +20,8 @@ use crate::learning_records;
 /// return.
 #[derive(Debug, thiserror::Error)]
 pub enum EnrollmentError {
+    #[error("{0}")]
+    Audience(String),
     #[error("no identity found — generate a wallet first: {0}")]
     NoIdentity(#[source] rusqlite::Error),
     #[error("course has no verified document to enroll in; publish or hydrate it first")]
@@ -30,6 +32,12 @@ pub enum EnrollmentError {
     ReviewProgress,
     #[error("no such enrolment")]
     NotEnrolled,
+    #[error("that lesson is not in this enrolment's course")]
+    NotInCourse,
+    #[error("reading position is only recorded for text lessons")]
+    NotTextLesson,
+    #[error("reading position must be a finite non-negative offset")]
+    InvalidReadingPosition,
     #[error("only a completed or left course can be restarted")]
     NotFinished,
     #[error("verified course document CID must be canonical lowercase 32-byte hex")]
@@ -51,41 +59,35 @@ pub enum EnrollmentError {
     Database(#[from] rusqlite::Error),
 }
 
+// Order by most recent learner activity so the dashboard "pick up where
+// you left off" card surfaces the course/tutorial the user last
+// viewed/progressed. Activity is the latest element_progress.updated_at
+// (written whenever an element is opened or completed); enrollments with
+// no progress yet fall back to enrolled_at.
+const LAST_ACTIVITY: &str = "COALESCE(\
+    (SELECT MAX(ep.updated_at) FROM element_progress ep \
+     WHERE ep.enrollment_id = enrollments.id), enrolled_at)";
+
 /// The learner's enrolments, optionally with one status, most recently
 /// active first.
 pub fn list(
     db: &crate::db::Database,
     status: Option<String>,
 ) -> Result<Vec<Enrollment>, EnrollmentError> {
-    // Order by most recent learner activity so the dashboard "pick up where
-    // you left off" card surfaces the course/tutorial the user last
-    // viewed/progressed. Activity is the latest element_progress.updated_at
-    // (written whenever an element is opened or completed); enrollments with
-    // no progress yet fall back to enrolled_at.
-    const LAST_ACTIVITY: &str = "COALESCE(\
-        (SELECT MAX(ep.updated_at) FROM element_progress ep \
-         WHERE ep.enrollment_id = enrollments.id), enrolled_at)";
-
     let (sql, param_values): (String, Vec<Box<dyn rusqlite::types::ToSql>>) = if let Some(ref s) =
         status
     {
         (
                 format!(
-                    "SELECT id, course_id, course_document_cid, course_document_version, completion_policy_json, \
-                            enrolled_at, completed_at, status, updated_at \
-                     FROM enrollments WHERE status = ?1 ORDER BY {LAST_ACTIVITY} DESC"
+                    "SELECT {ENROLLMENT_COLUMNS} FROM enrollments WHERE status = ?1 ORDER BY {LAST_ACTIVITY} DESC"
                 ),
                 vec![Box::new(s.clone())],
             )
     } else {
         (
-                format!(
-                    "SELECT id, course_id, course_document_cid, course_document_version, completion_policy_json, \
-                            enrolled_at, completed_at, status, updated_at \
-                     FROM enrollments ORDER BY {LAST_ACTIVITY} DESC"
-                ),
-                vec![],
-            )
+            format!("SELECT {ENROLLMENT_COLUMNS} FROM enrollments ORDER BY {LAST_ACTIVITY} DESC"),
+            vec![],
+        )
     };
 
     let params_ref: Vec<&dyn rusqlite::types::ToSql> =
@@ -94,19 +96,7 @@ pub fn list(
     let mut stmt = db.conn().prepare(&sql)?;
 
     let enrollments = stmt
-        .query_map(params_ref.as_slice(), |row| {
-            Ok(Enrollment {
-                id: row.get(0)?,
-                course_id: row.get(1)?,
-                course_document_cid: row.get(2)?,
-                course_document_version: row.get(3)?,
-                completion_policy_json: row.get(4)?,
-                enrolled_at: row.get(5)?,
-                completed_at: row.get(6)?,
-                status: row.get(7)?,
-                updated_at: row.get(8)?,
-            })
-        })?
+        .query_map(params_ref.as_slice(), enrollment_from_row)?
         .collect::<Result<Vec<_>, _>>()?;
 
     Ok(enrollments)
@@ -182,25 +172,31 @@ fn get(db: &crate::db::Database, id: &str) -> Result<Option<Enrollment>, Enrollm
     Ok(db
         .conn()
         .query_row(
-            "SELECT id, course_id, course_document_cid, course_document_version, completion_policy_json, \
-                    enrolled_at, completed_at, status, updated_at \
-             FROM enrollments WHERE id = ?1",
+            &format!("SELECT {ENROLLMENT_COLUMNS} FROM enrollments WHERE id = ?1"),
             params![id],
-            |row| {
-                Ok(Enrollment {
-                    id: row.get(0)?,
-                    course_id: row.get(1)?,
-                    course_document_cid: row.get(2)?,
-                    course_document_version: row.get(3)?,
-                    completion_policy_json: row.get(4)?,
-                    enrolled_at: row.get(5)?,
-                    completed_at: row.get(6)?,
-                    status: row.get(7)?,
-                    updated_at: row.get(8)?,
-                })
-            },
+            enrollment_from_row,
         )
         .optional()?)
+}
+
+/// The columns [`enrollment_from_row`] reads, in its order.
+const ENROLLMENT_COLUMNS: &str = "id, course_id, course_document_cid, course_document_version, \
+     completion_policy_json, enrolled_at, completed_at, status, updated_at, \
+     (SELECT b.element_id FROM enrollment_bookmarks b WHERE b.id = enrollments.id)";
+
+fn enrollment_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Enrollment> {
+    Ok(Enrollment {
+        id: row.get(0)?,
+        course_id: row.get(1)?,
+        course_document_cid: row.get(2)?,
+        course_document_version: row.get(3)?,
+        completion_policy_json: row.get(4)?,
+        enrolled_at: row.get(5)?,
+        completed_at: row.get(6)?,
+        status: row.get(7)?,
+        updated_at: row.get(8)?,
+        last_element_id: row.get(9)?,
+    })
 }
 
 /// Leaves a course: the enrolment becomes `dropped`. Its progress, recorded
@@ -218,7 +214,8 @@ pub fn leave(db: &crate::db::Database, enrollment_id: &str) -> Result<Enrollment
 }
 
 /// Starts a completed or left course again, against the same course
-/// document: the enrolment becomes `active` with no progress. Recorded
+/// document: the enrolment becomes `active` with no progress and no last
+/// lesson, so the player opens the first lesson. Recorded
 /// answers and credentials stay, as evidence of the earlier run. Refused
 /// while another enrolment in the course is active.
 pub fn restart(
@@ -249,12 +246,209 @@ pub fn restart(
         params![current.course_id],
     )?;
     tx.execute(
-        "UPDATE enrollments SET status = 'active', completed_at = NULL, \
+        "DELETE FROM reading_positions WHERE course_id = ?1",
+        params![current.course_id],
+    )?;
+    tx.execute(
+        "UPDATE enrollments SET status = 'active', completed_at = NULL, last_element_id = NULL, \
              enrolled_at = datetime('now'), updated_at = datetime('now') WHERE id = ?1",
         params![enrollment_id],
     )?;
+    write_bookmark(&tx, enrollment_id, None)?;
     tx.commit()?;
     get(db, enrollment_id)?.ok_or(EnrollmentError::NotEnrolled)
+}
+
+/// Where the player opens a course: a lesson and its chapter.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ResumeLesson {
+    pub chapter_id: String,
+    pub element_id: String,
+}
+
+/// The lesson the player opens in a course, in order of preference: the
+/// lesson the URL names (`requested`), the last lesson opened in the
+/// course's enrolment, its first incomplete lesson, the first lesson. A
+/// lesson no longer in the course falls through to the next rule. `None`
+/// only for a course with no lessons. Home's continue action opens the
+/// player without a lesson, so it lands on the same one.
+pub fn resume_lesson(
+    db: &crate::db::Database,
+    course_id: &str,
+    requested: Option<&str>,
+) -> Result<Option<ResumeLesson>, EnrollmentError> {
+    let lessons = course_lessons(db, course_id)?;
+    // The course's first enrolment in `list` order, which is the one the
+    // player shows and records into.
+    let enrollment: Option<(String, Option<String>)> = db
+        .conn()
+        .query_row(
+            &format!(
+                "SELECT id, (SELECT b.element_id FROM enrollment_bookmarks b WHERE b.id = enrollments.id) FROM enrollments WHERE course_id = ?1 \
+                 ORDER BY {LAST_ACTIVITY} DESC LIMIT 1"
+            ),
+            params![course_id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?;
+    let (enrollment_id, last) = enrollment.unzip();
+    let completed: std::collections::HashSet<String> = match &enrollment_id {
+        Some(id) => db
+            .conn()
+            .prepare(
+                "SELECT element_id FROM element_progress \
+                 WHERE enrollment_id = ?1 AND status = 'completed'",
+            )?
+            .query_map(params![id], |row| row.get(0))?
+            .collect::<Result<_, _>>()?,
+        None => Default::default(),
+    };
+    let named = |id: Option<&str>| id.and_then(|id| lessons.iter().find(|l| l.element_id == id));
+    Ok(named(requested)
+        .or_else(|| named(last.flatten().as_deref()))
+        .or_else(|| lessons.iter().find(|l| !completed.contains(&l.element_id)))
+        .or_else(|| lessons.first())
+        .cloned())
+}
+
+/// Every lesson in a course, in course order.
+fn course_lessons(
+    db: &crate::db::Database,
+    course_id: &str,
+) -> Result<Vec<ResumeLesson>, EnrollmentError> {
+    let mut stmt = db.conn().prepare(
+        "SELECT e.chapter_id, e.id FROM course_elements e \
+         JOIN course_chapters c ON c.id = e.chapter_id \
+         WHERE c.course_id = ?1 ORDER BY c.position, e.position",
+    )?;
+    let lessons = stmt
+        .query_map(params![course_id], |row| {
+            Ok(ResumeLesson {
+                chapter_id: row.get(0)?,
+                element_id: row.get(1)?,
+            })
+        })?
+        .collect::<Result<_, _>>()?;
+    Ok(lessons)
+}
+
+/// Records the lesson the learner opened as the enrolment's last lesson.
+/// The bookmark has its own sync timestamp. Refused for a
+/// lesson outside the enrolment's course.
+pub fn record_last_lesson(
+    db: &crate::db::Database,
+    enrollment_id: &str,
+    element_id: &str,
+) -> Result<(), EnrollmentError> {
+    let course_id: String = db
+        .conn()
+        .query_row(
+            "SELECT course_id FROM enrollments WHERE id = ?1",
+            params![enrollment_id],
+            |row| row.get(0),
+        )
+        .optional()?
+        .ok_or(EnrollmentError::NotEnrolled)?;
+    if !course_lessons(db, &course_id)?
+        .iter()
+        .any(|lesson| lesson.element_id == element_id)
+    {
+        return Err(EnrollmentError::NotInCourse);
+    }
+    write_bookmark(db.conn(), enrollment_id, Some(element_id))?;
+    Ok(())
+}
+
+fn write_bookmark(
+    conn: &rusqlite::Connection,
+    enrollment_id: &str,
+    element_id: Option<&str>,
+) -> rusqlite::Result<usize> {
+    conn.execute(
+        "INSERT INTO enrollment_bookmarks(id, element_id, updated_at)
+         VALUES (?1, ?2, strftime('%Y-%m-%d %H:%M:%f','now'))
+         ON CONFLICT(id) DO UPDATE SET element_id=excluded.element_id,
+             updated_at=max(excluded.updated_at, strftime('%Y-%m-%d %H:%M:%f', enrollment_bookmarks.updated_at, '+0.001 seconds'))
+         WHERE element_id IS NOT excluded.element_id",
+        params![enrollment_id, element_id],
+    )
+}
+
+/// Saves how far down a text lesson the learner has read on this device.
+/// Stored in a device-only, per-profile table outside `SYNCABLE_TABLES`,
+/// settings sync and the guardian snapshot. Refused for lessons outside the
+/// course, non-text lessons, and negative or non-finite offsets.
+pub fn save_reading_position(
+    db: &crate::db::Database,
+    course_id: &str,
+    element_id: &str,
+    scroll_top: f64,
+) -> Result<(), EnrollmentError> {
+    if !scroll_top.is_finite() || scroll_top < 0.0 {
+        return Err(EnrollmentError::InvalidReadingPosition);
+    }
+    let element_type: String = db
+        .conn()
+        .query_row(
+            "SELECT e.element_type FROM course_elements e \
+             JOIN course_chapters c ON c.id = e.chapter_id \
+             WHERE c.course_id = ?1 AND e.id = ?2",
+            params![course_id, element_id],
+            |row| row.get(0),
+        )
+        .optional()?
+        .ok_or(EnrollmentError::NotInCourse)?;
+    if element_type != "text" {
+        return Err(EnrollmentError::NotTextLesson);
+    }
+    db.conn().execute(
+        &format!(
+            "INSERT INTO reading_positions (course_id, element_id, scroll_top)
+             SELECT ?1, ?2, ?3 WHERE NOT EXISTS (
+                 SELECT 1 FROM element_progress
+                 WHERE element_id = ?2 AND status = 'completed' AND enrollment_id = (
+                     SELECT id FROM enrollments WHERE course_id = ?1
+                     ORDER BY {LAST_ACTIVITY} DESC LIMIT 1
+                 )
+             )
+             ON CONFLICT(course_id, element_id) DO UPDATE SET
+                 scroll_top = excluded.scroll_top, updated_at = datetime('now')"
+        ),
+        params![course_id, element_id, scroll_top],
+    )?;
+    Ok(())
+}
+
+/// Returns the saved scroll offset for a text lesson on this device, or `None`
+/// if none has been saved (or it was cleared on completion).
+pub fn get_reading_position(
+    db: &crate::db::Database,
+    course_id: &str,
+    element_id: &str,
+) -> Result<Option<f64>, EnrollmentError> {
+    Ok(db
+        .conn()
+        .query_row(
+            "SELECT scroll_top FROM reading_positions \
+             WHERE course_id = ?1 AND element_id = ?2",
+            params![course_id, element_id],
+            |row| row.get(0),
+        )
+        .optional()?)
+}
+
+/// Clears the saved reading position for a lesson on this device (for example
+/// once the learner completes it). Idempotent when nothing is saved.
+pub fn clear_reading_position(
+    db: &crate::db::Database,
+    course_id: &str,
+    element_id: &str,
+) -> Result<(), EnrollmentError> {
+    db.conn().execute(
+        "DELETE FROM reading_positions WHERE course_id = ?1 AND element_id = ?2",
+        params![course_id, element_id],
+    )?;
+    Ok(())
 }
 
 fn validate_course_binding(
@@ -461,6 +655,26 @@ pub fn record_submission(
     answers_json: String,
     score: f64,
 ) -> Result<(), EnrollmentError> {
+    record_quiz_submission(
+        db,
+        enrollment_id,
+        element_id,
+        element_type,
+        answers_json,
+        score,
+        None,
+    )
+}
+
+pub fn record_quiz_submission(
+    db: &crate::db::Database,
+    enrollment_id: String,
+    element_id: String,
+    element_type: String,
+    answers_json: String,
+    score: f64,
+    attempt_id: Option<String>,
+) -> Result<(), EnrollmentError> {
     let conn = db.conn();
 
     let score = score.clamp(0.0, 1.0);
@@ -497,31 +711,105 @@ pub fn record_submission(
         .or_else(|| content_inline.map(|c| blake3::hash(c.as_bytes()).to_hex().to_string()))
         .unwrap_or_default();
 
-    let id = entity_id(&[&element_id, &enrollment_id, &submission_cid]);
+    let id = if let Some(attempt_id) = attempt_id {
+        let binding = serde_json::json!([enrollment_id, element_id]);
+        let nonce = attempt_id.strip_prefix(&format!("quiz:{binding}/"));
+        if nonce.and_then(|n| uuid::Uuid::parse_str(n).ok()).is_none() {
+            return Err(EnrollmentError::Audience("invalid quiz attempt".into()));
+        }
+        attempt_id
+    } else {
+        entity_id(&[&element_id, &enrollment_id, &submission_cid])
+    };
 
-    conn.execute(
-        "INSERT INTO element_submissions \
+    crate::db::with_typed_transaction(conn, || {
+        if id.starts_with("quiz:") {
+            let locked: bool = conn.query_row(
+                "SELECT EXISTS(SELECT 1 FROM guardian_attempt_audiences WHERE attempt_id = ?1)",
+                [&id],
+                |r| r.get(0),
+            )?;
+            if !locked {
+                return Err(EnrollmentError::Audience(
+                    "preview this quiz audience first".into(),
+                ));
+            }
+            let existing: Option<String> = conn
+                .query_row(
+                    "SELECT submission_cid FROM element_submissions WHERE id = ?1",
+                    [&id],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            if let Some(cid) = existing {
+                return if cid == submission_cid {
+                    Ok(())
+                } else {
+                    Err(EnrollmentError::Audience(
+                        "quiz attempt already submitted".into(),
+                    ))
+                };
+            }
+            let shared_retry: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM element_submissions WHERE enrollment_id = ?1 AND element_id = ?2)
+                AND EXISTS(SELECT 1 FROM guardian_assessment_disclosures WHERE attempt_id = ?3 AND disclosure_scope != 'none')",
+            params![enrollment_id, element_id, id], |r| r.get(0))?;
+            if shared_retry {
+                return Err(EnrollmentError::Audience("start a private retry".into()));
+            }
+        }
+
+        conn.execute(
+            "INSERT INTO element_submissions \
          (id, element_id, enrollment_id, submission_cid, grader_cid, content_cid, \
           score, answers_json, learner_did, grader_version, created_at) \
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, datetime('now')) \
          ON CONFLICT(id) DO UPDATE SET \
             score = ?7, answers_json = ?8, created_at = datetime('now')",
-        params![
-            id,
-            element_id,
-            enrollment_id,
-            submission_cid,
-            grader_cid,
-            content_cid,
-            score,
-            answers_json,
-            learner_did,
-            grader_version,
-        ],
-    )
-    .map_err(EnrollmentError::RecordSubmission)?;
+            params![
+                id,
+                element_id,
+                enrollment_id,
+                submission_cid,
+                grader_cid,
+                content_cid,
+                score,
+                answers_json,
+                learner_did,
+                grader_version,
+            ],
+        )
+        .map_err(EnrollmentError::RecordSubmission)?;
 
-    Ok(())
+        // Only the opted-in recipient rows retain the quiz grader's aggregate.
+        // The guardian projection never opens the local answer document.
+        if element_type == "quiz" {
+            #[derive(serde::Deserialize)]
+            struct QuizGrade {
+                result: GradedAnswers,
+            }
+            #[derive(serde::Deserialize)]
+            struct GradedAnswers {
+                answers: Vec<ItemGrade>,
+            }
+            #[derive(serde::Deserialize)]
+            struct ItemGrade {
+                correct: bool,
+            }
+            if let Ok(grade) = serde_json::from_str::<QuizGrade>(&answers_json) {
+                let items = grade.result.answers;
+                if !items.is_empty() {
+                    conn.execute(
+                        "UPDATE guardian_assessment_disclosures SET graded_items=?,full_credit_items=?
+                         WHERE attempt_id=? AND disclosure_scope='outcome_and_evidence'
+                         AND share_breakdown=1 AND is_practice=0",
+                        params![items.len() as i64, items.iter().filter(|item| item.correct).count() as i64, id],
+                    )?;
+                }
+            }
+        }
+        Ok(())
+    })
 }
 
 /// Return the learner's latest recorded response for an element so the
@@ -536,7 +824,7 @@ pub fn latest_submission(
         .query_row(
             "SELECT element_id, answers_json, score, created_at FROM element_submissions \
              WHERE enrollment_id = ?1 AND element_id = ?2 \
-             ORDER BY created_at DESC LIMIT 1",
+             ORDER BY created_at DESC, rowid DESC LIMIT 1",
             params![enrollment_id, element_id],
             |row| {
                 Ok(ElementSubmissionRecord {
@@ -554,9 +842,13 @@ pub fn latest_submission(
 
 #[cfg(test)]
 mod tests {
-    use super::{enroll, leave, list, restart, EnrollmentError};
+    use super::{
+        clear_reading_position, enroll, get_reading_position, leave, list, record_last_lesson,
+        restart, resume_lesson, save_reading_position, update_progress, EnrollmentError,
+    };
     use crate::crypto::hash::entity_id;
     use crate::db::Database;
+    use crate::domain::enrollment::UpdateProgressRequest;
     use alexandria_verify::course::{
         AuthorizedAttestor, CourseCompletionPolicy, EvidenceRequirement,
         COMPLETION_POLICY_FORMAT_VERSION,
@@ -944,6 +1236,209 @@ mod tests {
         assert_eq!(status2, "completed");
         assert_eq!(score2, Some(0.95));
         assert_eq!(time2, 120);
+    }
+
+    /// Course `c1` with an enrolment and three lessons over two chapters, in
+    /// course order: `l1`, `l2` (chapter one), `l3` (chapter two). Chapters
+    /// and lessons are inserted out of order so position, not insertion,
+    /// decides the order.
+    fn course_with_three_lessons(db: &Database) -> String {
+        let (enrollment_id, _) = setup_enrollment(db);
+        db.conn()
+            .execute_batch(
+                "INSERT INTO course_chapters (id, course_id, title, position) VALUES ('ch2', 'c1', 'Two', 1);
+                 INSERT INTO course_chapters (id, course_id, title, position) VALUES ('ch1', 'c1', 'One', 0);
+                 INSERT INTO course_elements (id, chapter_id, title, element_type, position) VALUES ('l3', 'ch2', 'Three', 'text', 0);
+                 INSERT INTO course_elements (id, chapter_id, title, element_type, position) VALUES ('l2', 'ch1', 'Two', 'text', 1);
+                 INSERT INTO course_elements (id, chapter_id, title, element_type, position) VALUES ('l1', 'ch1', 'One', 'text', 0);",
+            )
+            .unwrap();
+        enrollment_id
+    }
+
+    fn complete(db: &Database, enrollment_id: &str, element_id: &str) {
+        db.conn()
+            .execute(
+                "INSERT INTO element_progress (id, enrollment_id, element_id, status) \
+                 VALUES (?1, ?2, ?3, 'completed')",
+                params![format!("p-{element_id}"), enrollment_id, element_id],
+            )
+            .unwrap();
+    }
+
+    fn resumed(db: &Database, requested: Option<&str>) -> Option<(String, String)> {
+        resume_lesson(db, "c1", requested)
+            .unwrap()
+            .map(|lesson| (lesson.chapter_id, lesson.element_id))
+    }
+
+    fn at(chapter: &str, element: &str) -> Option<(String, String)> {
+        Some((chapter.into(), element.into()))
+    }
+
+    #[test]
+    fn resume_opens_the_lesson_named_in_the_url_first() {
+        let db = test_db();
+        let enrollment_id = course_with_three_lessons(&db);
+        record_last_lesson(&db, &enrollment_id, "l3").unwrap();
+        assert_eq!(resumed(&db, Some("l2")), at("ch1", "l2"));
+    }
+
+    #[test]
+    fn resume_opens_the_last_lesson_opened_when_the_url_names_none() {
+        let db = test_db();
+        let enrollment_id = course_with_three_lessons(&db);
+        complete(&db, &enrollment_id, "l1");
+        record_last_lesson(&db, &enrollment_id, "l3").unwrap();
+        assert_eq!(resumed(&db, None), at("ch2", "l3"));
+        // A URL lesson that is not in the course falls through as well.
+        assert_eq!(resumed(&db, Some("elsewhere")), at("ch2", "l3"));
+    }
+
+    #[test]
+    fn resume_opens_the_first_incomplete_lesson_with_no_last_lesson() {
+        let db = test_db();
+        let enrollment_id = course_with_three_lessons(&db);
+        complete(&db, &enrollment_id, "l1");
+        assert_eq!(resumed(&db, None), at("ch1", "l2"));
+    }
+
+    #[test]
+    fn resume_skips_a_last_lesson_no_longer_in_the_course() {
+        let db = test_db();
+        let enrollment_id = course_with_three_lessons(&db);
+        complete(&db, &enrollment_id, "l1");
+        record_last_lesson(&db, &enrollment_id, "l2").unwrap();
+        // The author removes that lesson; the first incomplete one is next.
+        db.conn()
+            .execute("DELETE FROM course_elements WHERE id = 'l2'", [])
+            .unwrap();
+        assert_eq!(resumed(&db, None), at("ch2", "l3"));
+    }
+
+    #[test]
+    fn resume_opens_the_first_lesson_once_every_lesson_is_complete() {
+        let db = test_db();
+        let enrollment_id = course_with_three_lessons(&db);
+        for lesson in ["l1", "l2", "l3"] {
+            complete(&db, &enrollment_id, lesson);
+        }
+        assert_eq!(resumed(&db, None), at("ch1", "l1"));
+    }
+
+    #[test]
+    fn resume_opens_the_first_lesson_without_an_enrolment() {
+        let db = test_db();
+        course_with_three_lessons(&db);
+        db.conn().execute("DELETE FROM enrollments", []).unwrap();
+        assert_eq!(resumed(&db, None), at("ch1", "l1"));
+        assert_eq!(resume_lesson(&db, "no-such-course", None).unwrap(), None);
+    }
+
+    #[test]
+    fn recording_the_last_lesson_preserves_the_enrolment_clock() {
+        let db = test_db();
+        let enrollment_id = course_with_three_lessons(&db);
+        db.conn()
+            .execute(
+                "UPDATE enrollments SET updated_at = '2000-01-01 00:00:00' WHERE id = ?1",
+                params![enrollment_id],
+            )
+            .unwrap();
+        record_last_lesson(&db, &enrollment_id, "l2").unwrap();
+        let row = list(&db, None).unwrap().remove(0);
+        assert_eq!(row.last_element_id.as_deref(), Some("l2"));
+        assert_eq!(row.updated_at, "2000-01-01 00:00:00");
+
+        assert!(matches!(
+            record_last_lesson(&db, &enrollment_id, "elsewhere"),
+            Err(EnrollmentError::NotInCourse)
+        ));
+        assert!(matches!(
+            record_last_lesson(&db, "missing", "l1"),
+            Err(EnrollmentError::NotEnrolled)
+        ));
+    }
+
+    #[test]
+    fn restarting_forgets_the_last_lesson() {
+        let db = test_db();
+        let enrollment_id = course_with_three_lessons(&db);
+        record_last_lesson(&db, &enrollment_id, "l3").unwrap();
+        save_reading_position(&db, "c1", "l3", 420.5).unwrap();
+        leave(&db, &enrollment_id).unwrap();
+        let again = restart(&db, &enrollment_id).unwrap();
+        assert_eq!(again.last_element_id, None);
+        assert_eq!(resumed(&db, None), at("ch1", "l1"));
+        assert_eq!(get_reading_position(&db, "c1", "l3").unwrap(), None);
+    }
+
+    #[test]
+    fn reading_position_saves_updates_and_clears_for_text_lessons_only() {
+        let db = test_db();
+        let enrollment_id = course_with_three_lessons(&db);
+        db.conn()
+            .execute(
+                "INSERT INTO course_elements (id, chapter_id, title, element_type, position) \
+                 VALUES ('q1', 'ch1', 'Quiz', 'quiz', 2)",
+                [],
+            )
+            .unwrap();
+
+        assert_eq!(get_reading_position(&db, "c1", "l1").unwrap(), None);
+
+        save_reading_position(&db, "c1", "l1", 312.5).unwrap();
+        assert_eq!(get_reading_position(&db, "c1", "l1").unwrap(), Some(312.5));
+        assert_eq!(get_reading_position(&db, "c1", "l2").unwrap(), None);
+
+        // Overwriting replaces the stored offset.
+        save_reading_position(&db, "c1", "l1", 640.0).unwrap();
+        assert_eq!(get_reading_position(&db, "c1", "l1").unwrap(), Some(640.0));
+
+        // Clearing removes only that lesson's offset and is idempotent.
+        save_reading_position(&db, "c1", "l2", 180.0).unwrap();
+        clear_reading_position(&db, "c1", "l1").unwrap();
+        assert_eq!(get_reading_position(&db, "c1", "l1").unwrap(), None);
+        assert_eq!(get_reading_position(&db, "c1", "l2").unwrap(), Some(180.0));
+        clear_reading_position(&db, "c1", "l1").unwrap();
+
+        // Completing a text lesson clears its reading position too.
+        update_progress(
+            &db,
+            enrollment_id,
+            UpdateProgressRequest {
+                element_id: "l2".into(),
+                status: "completed".into(),
+                score: None,
+                time_spent: None,
+                integrity_score: None,
+                integrity_session_id: None,
+            },
+        )
+        .unwrap();
+        assert_eq!(get_reading_position(&db, "c1", "l2").unwrap(), None);
+
+        // A scroll write queued before completion may reach the command afterwards.
+        save_reading_position(&db, "c1", "l2", 181.0).unwrap();
+        assert_eq!(get_reading_position(&db, "c1", "l2").unwrap(), None);
+
+        // Non-text lessons, lessons outside the course, and invalid offsets are refused.
+        assert!(matches!(
+            save_reading_position(&db, "c1", "q1", 100.0),
+            Err(EnrollmentError::NotTextLesson)
+        ));
+        assert!(matches!(
+            save_reading_position(&db, "c1", "elsewhere", 100.0),
+            Err(EnrollmentError::NotInCourse)
+        ));
+        assert!(matches!(
+            save_reading_position(&db, "c1", "l1", -1.0),
+            Err(EnrollmentError::InvalidReadingPosition)
+        ));
+        assert!(matches!(
+            save_reading_position(&db, "c1", "l1", f64::NAN),
+            Err(EnrollmentError::InvalidReadingPosition)
+        ));
     }
 
     #[test]

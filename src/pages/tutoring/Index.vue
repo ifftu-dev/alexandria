@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useLocalApi } from '@/composables/useLocalApi'
 import { useRouter } from 'vue-router'
 import { useTutoringRoom } from '@/composables/useTutoringRoom'
 import QrCodeScanner from '@/components/tutoring/QrCodeScanner.vue'
@@ -8,6 +9,16 @@ import type { DeviceCheckResult, DeviceList } from '@/types'
 
 const { t } = useI18n()
 const router = useRouter()
+const { invoke } = useLocalApi()
+const blockFailed = ref(false)
+const hostApproval = ref<string | null>(null)
+async function blockInvitation() {
+  try {
+    await invoke('safety_block_invitation', { ticket: joinTicket.value.trim() })
+    blockFailed.value = false
+    resetJoinModal()
+  } catch { blockFailed.value = true }
+}
 const {
   tutoringSessions: sessions,
   lastError,
@@ -120,6 +131,7 @@ async function handleCreatePreview() {
     selectedCamera.value = devList.cameras[0]?.index ?? null
     selectedMicInput.value = devList.selected_audio_input ?? devList.audio_inputs.find(d => d.is_default)?.id ?? devList.audio_inputs[0]?.id ?? null
     selectedAudioOutput.value = devList.selected_audio_output ?? devList.audio_outputs.find(d => d.is_default)?.id ?? devList.audio_outputs[0]?.id ?? null
+    hostApproval.value = await invoke<string | null>('tutoring_host_invitation')
     createStep.value = 'preview'
   } finally {
     checkingDevices.value = false
@@ -386,6 +398,9 @@ function formatDate(iso: string) {
 
             <!-- Step 2: Device preview -->
             <template v-else>
+              <label v-if="hostApproval" class="block text-sm">{{ t('guardian.safety.hostApproval') }}
+                <textarea readonly class="block w-full rounded border bg-background p-2" :value="hostApproval" />
+              </label>
               <h2 class="text-lg font-semibold text-foreground">{{ $t('tutoring.device.title') }}</h2>
               <p class="mt-1 text-sm text-muted-foreground">{{ $t('tutoring.device.subtitleStart') }}</p>
 
@@ -582,6 +597,8 @@ function formatDate(iso: string) {
                 >
                   {{ $t('common.actions.cancel') }}
                 </button>
+                <button v-if="joinTicket.trim()" class="underline" @click="blockInvitation">{{ t('guardian.safety.declineBlock') }}</button>
+                <p v-if="blockFailed" role="alert">{{ t('guardian.safety.failed') }}</p>
                 <button
                   class="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
                   :disabled="!joinTicket.trim() || checkingDevices"

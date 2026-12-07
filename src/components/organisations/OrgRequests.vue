@@ -9,11 +9,11 @@ const notNow = moduleRef<Set<string>>(new Set())
 /**
  * Everything organisations have asked of the learner, in one inbox.
  *
- * Four kinds arrive through Alexandria Cloud — requests to see skills,
- * assessment requests, interview invitations and offers — and from the
- * learner's side they are one question: "someone wants something from me".
- * Splitting them by kind made the learner check four lists to learn that
- * nothing was waiting.
+ * Two kinds arrive through Alexandria Cloud, requests to see skills and
+ * assessment requests, and from the learner's side they are one question:
+ * "someone wants something from me". Interview invitations and offers are
+ * answered on the candidate's Interviews page instead (`/my-interviews`),
+ * beside the interviews they lead to.
  *
  * Every card leads with who sent it, as the sender's own domain vouches for
  * it (OrgBadge). A sender that does not verify is still shown, so the learner
@@ -64,11 +64,8 @@ import type {
   GrantOutcome,
   GrantView,
   GuardianGrantRequest,
-  HiringRecord,
   OrgCheck,
   OrgCredentialRequest,
-  OrgInterview,
-  OrgOffer,
   RecordConsentDecision,
   RecordShareDecision,
   ShareableCredential,
@@ -78,16 +75,9 @@ import type {
 
 const emit = defineEmits<{ shared: [grant?: GrantView] }>()
 
-/** An Alexandria-hosted interview can be joined from this long before it starts. */
-const JOIN_EARLY_MS = 15 * 60 * 1000
-/** …and is still listed as upcoming for this long after its start time. */
-const JOIN_LATE_MS = 3 * 60 * 60 * 1000
-
 type Entry =
   | { kind: 'access'; key: string; created: number; expires: number; org: OrgCheck; item: AccessRequestItem }
   | { kind: 'assessment'; key: string; created: number; expires: number; org: OrgCheck; item: OrgCredentialRequest }
-  | { kind: 'interview'; key: string; created: number; expires: number; org: OrgCheck; item: OrgInterview }
-  | { kind: 'offer'; key: string; created: number; expires: number; org: OrgCheck; item: OrgOffer }
 
 const { invoke } = useLocalApi()
 const { t, locale } = useI18n()
@@ -118,9 +108,6 @@ const bloomWord = (name: string) => t(`common.bloom.${name}`)
 
 const access = ref<AccessRequestItem[]>([])
 const assessments = ref<OrgCredentialRequest[]>([])
-const interviews = ref<OrgInterview[]>([])
-const offers = ref<OrgOffer[]>([])
-const history = ref<HiringRecord[]>([])
 const problems = ref<string[]>([])
 const loading = ref(false)
 const busy = ref('')
@@ -186,12 +173,6 @@ function credentialLabel(credential: ShareableCredential): string {
   return `${base} · ${t('organisations.requests.assessment.refusedOption', { reason: refusalReason(credential.refusal_code, credential.refusal) })}`
 }
 
-// Interview / offer answers.
-const slot = ref<Record<string, number | ''>>({})
-const notes = ref<Record<string, string>>({})
-
-const now = ref(Date.now())
-let clock: ReturnType<typeof setInterval> | undefined
 /** Guards against a late answer landing after a newer one. Separate counters, so
  *  picking a credential cannot strand a refresh half-way (or the reverse). */
 let loadRevision = 0
@@ -209,40 +190,9 @@ const entries = computed<Entry[]>(() => {
       kind: 'assessment' as const, key: `assessment:${item.request.id}`, created: item.request.created_at,
       expires: item.request.expires_at, org: item.org, item,
     })),
-    ...interviews.value.map((item) => ({
-      kind: 'interview' as const, key: `interview:${item.invite.id}`, created: item.invite.created_at,
-      expires: item.invite.expires_at, org: item.org, item,
-    })),
-    ...offers.value.map((item) => ({
-      kind: 'offer' as const, key: `offer:${item.offer.id}`, created: item.offer.created_at,
-      expires: item.offer.expires_at, org: item.org, item,
-    })),
   ]
   return all.sort((a, b) => b.created - a.created)
 })
-
-function alexandriaHosted(record: HiringRecord): boolean {
-  try {
-    return JSON.parse(record.payload_json)?.response?.invite?.mode === 'alexandria'
-  } catch {
-    return false
-  }
-}
-
-/** Accepted interviews held inside Alexandria, soonest first. */
-const upcoming = computed(() =>
-  history.value
-    .filter((r) => r.kind === 'interview' && r.decision === 'accept' && r.chosen_slot !== null)
-    .filter((r) => r.chosen_slot! * 1000 + JOIN_LATE_MS > now.value)
-    .filter(alexandriaHosted)
-    .sort((a, b) => a.chosen_slot! - b.chosen_slot!),
-)
-
-const canJoin = (record: HiringRecord) => now.value >= record.chosen_slot! * 1000 - JOIN_EARLY_MS
-
-function join(record: HiringRecord) {
-  void router.push({ path: `/interview-room/${record.id}`, query: { cloud: record.directory_url } })
-}
 
 function when(unix: number): string {
   return new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(unix * 1000))
@@ -264,15 +214,6 @@ function skillDetail(skill: SkillChoice): string {
   return parts.join(' · ')
 }
 
-function modeLabel(mode: string): string {
-  switch (mode) {
-    case 'call': return t('organisations.requests.interview.mode.call')
-    case 'in_person': return t('organisations.requests.interview.mode.inPerson')
-    case 'alexandria': return t('organisations.requests.interview.mode.alexandria')
-    default: return t('organisations.requests.interview.mode.video')
-  }
-}
-
 function setError(key: string, error: unknown) {
   // A supervised profile with no guardian linked has nobody to ask.
   const message = String(error).startsWith('no_guardian') ? t('organisations.requests.guardian.noGuardian') : String(error)
@@ -280,8 +221,8 @@ function setError(key: string, error: unknown) {
 }
 
 /**
- * Ask for all four kinds at once. Each is settled on its own: one that fails
- * becomes a line under the inbox instead of hiding the three that answered.
+ * Ask for both kinds at once. Each is settled on its own: one that fails
+ * becomes a line under the inbox instead of hiding the one that answered.
  * Problems are deduplicated, since one unreachable Cloud fails every call.
  */
 async function refresh() {
@@ -290,12 +231,9 @@ async function refresh() {
   // Allowed grants go first, so a request they answer is not offered again.
   await approvals.refreshGrants()
   if (generation !== loadRevision) return
-  const [a, r, i, o, h] = await Promise.allSettled([
+  const [a, r] = await Promise.allSettled([
     invoke<CloudPull<AccessRequestItem>>('org_access_requests'),
     invoke<CloudPull<OrgCredentialRequest>>('exchange_requests'),
-    invoke<CloudPull<OrgInterview>>('hiring_interviews'),
-    invoke<CloudPull<OrgOffer>>('hiring_offers'),
-    invoke<HiringRecord[]>('hiring_history'),
   ])
   if (generation !== loadRevision) return
   const found: string[] = []
@@ -309,10 +247,6 @@ async function refresh() {
   }
   access.value = take(a)
   assessments.value = take(r)
-  interviews.value = take(i)
-  offers.value = take(o)
-  if (h.status === 'fulfilled') history.value = h.value
-  else found.push(String(h.reason))
   problems.value = [...new Set(found)]
 
   for (const item of access.value) {
@@ -500,55 +434,9 @@ async function sendCredential(entry: Extract<Entry, { kind: 'assessment' }>) {
   }
 }
 
-async function answerInterview(entry: Extract<Entry, { kind: 'interview' }>, decision: 'accept' | 'decline') {
-  if (busy.value) return
-  const chosen = slot.value[entry.key]
-  if (decision === 'accept' && (chosen === undefined || chosen === '')) return
-  busy.value = entry.key
-  setError(entry.key, '')
-  try {
-    const result = await invoke<{ received: boolean; status: string }>('hiring_interview_respond', {
-      directoryUrl: entry.item.directory_url,
-      invite: entry.item.invite,
-      orgProof: entry.item.orgProof,
-      decision,
-      chosenSlot: decision === 'accept' ? chosen : null,
-      note: notes.value[entry.key] || null,
-    })
-    if (result.received) receipts.value = { ...receipts.value, [entry.key]: result.status }
-    await refresh()
-  } catch (e) {
-    setError(entry.key, e)
-  } finally {
-    busy.value = ''
-  }
-}
-
-async function answerOffer(entry: Extract<Entry, { kind: 'offer' }>, decision: 'accept' | 'decline') {
-  if (busy.value) return
-  busy.value = entry.key
-  setError(entry.key, '')
-  try {
-    const result = await invoke<{ received: boolean; status: string }>('hiring_offer_respond', {
-      directoryUrl: entry.item.directory_url,
-      offer: entry.item.offer,
-      orgProof: entry.item.orgProof,
-      decision,
-      note: notes.value[entry.key] || null,
-    })
-    if (result.received) receipts.value = { ...receipts.value, [entry.key]: result.status }
-    await refresh()
-  } catch (e) {
-    setError(entry.key, e)
-  } finally {
-    busy.value = ''
-  }
-}
-
 defineExpose({ refresh })
 
 onMounted(() => {
-  clock = setInterval(() => { now.value = Date.now() }, 30_000)
   void refresh()
 })
 // A guardian's answer arrived: what it allowed was sent, so re-read the inbox.
@@ -559,7 +447,6 @@ watch(() => approvals.grantsSent.value, () => {
 onUnmounted(() => {
   loadRevision++
   pickRevision++
-  if (clock) clearInterval(clock)
 })
 </script>
 
@@ -576,26 +463,6 @@ onUnmounted(() => {
     </header>
 
     <p v-if="notice" role="status" class="text-sm text-success">{{ notice }}</p>
-
-    <!-- Interviews held inside Alexandria that the learner has accepted. -->
-    <div v-if="upcoming.length" class="space-y-2" data-testid="upcoming">
-      <h3 class="text-sm font-medium text-foreground">{{ t('organisations.requests.upcoming.title') }}</h3>
-      <div
-        v-for="record in upcoming"
-        :key="record.id"
-        class="flex flex-wrap items-center gap-3 rounded-lg border border-primary/30 bg-primary/5 p-3"
-        data-testid="upcoming-interview"
-      >
-        <span class="min-w-0 flex-1">
-          <span class="block truncate text-sm font-medium text-foreground">{{ record.organization }} · {{ record.role_label }}</span>
-          <span class="block text-xs text-muted-foreground">{{ when(record.chosen_slot!) }}</span>
-        </span>
-        <AppButton v-if="canJoin(record)" size="sm" @click="join(record)">
-          {{ t('organisations.requests.upcoming.join') }}
-        </AppButton>
-        <span v-else class="text-xs text-muted-foreground">{{ t('organisations.requests.upcoming.opensSoon') }}</span>
-      </div>
-    </div>
 
     <p v-if="!loading && !entries.length && !lapsed.length" class="text-sm text-muted-foreground">
       {{ t('organisations.requests.empty') }}
@@ -846,89 +713,6 @@ onUnmounted(() => {
         </div>
       </template>
 
-      <!-- ── Interview invitation ── -->
-      <template v-else-if="entry.kind === 'interview'">
-        <p class="text-sm font-medium text-foreground">{{ entry.item.invite.role_label }} · {{ modeLabel(entry.item.invite.mode) }}</p>
-        <p class="whitespace-pre-wrap text-sm text-foreground">{{ entry.item.invite.message }}</p>
-        <p class="text-xs text-muted-foreground">
-          <span>{{ t('organisations.requests.interview.where') }}: </span>
-          <span v-if="entry.item.invite.mode === 'alexandria'">{{ t('organisations.requests.interview.inAlexandria') }}</span>
-          <a
-            v-else-if="entry.item.invite.meeting_url"
-            :href="entry.item.invite.meeting_url"
-            target="_blank"
-            rel="noopener"
-            class="text-primary underline"
-          >{{ entry.item.invite.meeting_url }}</a>
-          <span v-else>{{ t('organisations.requests.interview.toBeArranged') }}</span>
-          <span v-if="entry.item.invite.run_id"> · {{ t('organisations.requests.interview.followsRun') }}</span>
-        </p>
-        <p v-if="entry.item.invite.integrity_check" class="text-xs text-muted-foreground" data-testid="invite-integrity">
-          {{ t('organisations.requests.interview.integrityAsked') }}
-        </p>
-        <template v-if="!receipts[entry.key]">
-          <label class="block text-sm text-foreground">{{ t('organisations.requests.interview.chooseTime') }}
-            <select
-              v-model="slot[entry.key]"
-              class="mt-1 w-full rounded border border-border bg-background p-2"
-              :disabled="!!busy || !entry.org.verified"
-            >
-              <option value="">{{ t('organisations.requests.interview.chooseTime') }}</option>
-              <option v-for="s in entry.item.invite.proposed_slots" :key="s" :value="s">{{ when(s) }}</option>
-            </select>
-          </label>
-          <label class="block text-sm text-foreground">{{ t('organisations.requests.noteLabel') }}
-            <input
-              v-model="notes[entry.key]"
-              class="mt-1 w-full rounded border border-border bg-background p-2"
-              maxlength="2000"
-              :disabled="!!busy || !entry.org.verified"
-            >
-          </label>
-          <div class="flex flex-wrap gap-2">
-            <AppButton
-              size="sm"
-              :disabled="!!busy || !entry.org.verified || slot[entry.key] === undefined || slot[entry.key] === ''"
-              @click="answerInterview(entry, 'accept')"
-            >
-              {{ t('organisations.requests.interview.accept') }}
-            </AppButton>
-            <AppButton size="sm" variant="outline" :disabled="!!busy || !entry.org.verified" @click="answerInterview(entry, 'decline')">
-              {{ t('organisations.requests.interview.decline') }}
-            </AppButton>
-          </div>
-        </template>
-        <p v-else role="status" class="text-sm text-foreground">{{ t('organisations.requests.answered', { status: receipts[entry.key] }) }}</p>
-      </template>
-
-      <!-- ── Offer ── -->
-      <template v-else-if="entry.kind === 'offer'">
-        <p class="text-sm font-medium text-foreground">{{ entry.item.offer.role_label }}</p>
-        <p class="whitespace-pre-wrap text-sm text-foreground">{{ entry.item.offer.terms }}</p>
-        <p v-if="entry.item.offer.start_date" class="text-xs text-muted-foreground">
-          {{ t('organisations.requests.offer.starts', { date: entry.item.offer.start_date }) }}
-        </p>
-        <template v-if="!receipts[entry.key]">
-          <label class="block text-sm text-foreground">{{ t('organisations.requests.noteLabel') }}
-            <input
-              v-model="notes[entry.key]"
-              class="mt-1 w-full rounded border border-border bg-background p-2"
-              maxlength="2000"
-              :disabled="!!busy || !entry.org.verified"
-            >
-          </label>
-          <div class="flex flex-wrap gap-2">
-            <AppButton size="sm" :disabled="!!busy || !entry.org.verified" @click="answerOffer(entry, 'accept')">
-              {{ t('organisations.requests.offer.accept') }}
-            </AppButton>
-            <AppButton size="sm" variant="outline" :disabled="!!busy || !entry.org.verified" @click="answerOffer(entry, 'decline')">
-              {{ t('organisations.requests.offer.decline') }}
-            </AppButton>
-          </div>
-        </template>
-        <p v-else role="status" class="text-sm text-foreground">{{ t('organisations.requests.answered', { status: receipts[entry.key] }) }}</p>
-      </template>
-
       <p
         v-if="!(entry.kind === 'access' && askFor(entry.item.request.id)?.status === 'pending')"
         class="text-xs text-muted-foreground"
@@ -969,28 +753,6 @@ onUnmounted(() => {
         <AppButton size="sm" variant="ghost" @click="dismissAsk(ask.id)">{{ t('organisations.requests.guardian.dismiss') }}</AppButton>
       </div>
     </article>
-
-    <details v-if="history.length" data-testid="history">
-      <summary class="cursor-pointer text-sm font-medium text-foreground">
-        {{ t('organisations.requests.history.title', { count: history.length }) }}
-      </summary>
-      <ul class="mt-2 space-y-2 text-sm">
-        <li v-for="record in history" :key="`${record.kind}:${record.id}`" class="rounded border border-border p-3">
-          <span class="font-medium">{{ record.organization }} · {{ record.role_label }}</span>
-          · {{ record.kind === 'interview' ? t('organisations.requests.kind.interview') : t('organisations.requests.kind.offer') }}
-          · {{ record.decision === 'accept' ? t('organisations.requests.history.accepted') : t('organisations.requests.history.declined') }}
-          <span v-if="record.chosen_slot"> · {{ when(record.chosen_slot) }}</span>
-          <a
-            v-if="record.meeting_url && record.decision === 'accept'"
-            :href="record.meeting_url"
-            target="_blank"
-            rel="noopener"
-            class="ms-1 text-primary underline"
-          >{{ t('organisations.requests.interview.meetingLink') }}</a>
-          <span class="text-muted-foreground"> · {{ whenIso(record.responded_at) }}</span>
-        </li>
-      </ul>
-    </details>
 
     <div v-if="problems.length" class="space-y-1" data-testid="request-problems">
       <h3 class="text-sm font-medium text-foreground">{{ t('organisations.problems.heading') }}</h3>

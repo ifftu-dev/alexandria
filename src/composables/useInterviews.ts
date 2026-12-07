@@ -17,6 +17,7 @@ import type {
 import { errorMessage } from '@/utils/errorMessage'
 
 const interviews = ref<InterviewSession[]>([])
+let interviewRead = 0
 const activeInterview = ref<InterviewBundle | null>(null)
 const loading = ref(false)
 const error = ref<string | null>(null)
@@ -45,7 +46,9 @@ export function useInterviews() {
   }
 
   async function getInterview(id: string): Promise<InterviewBundle | null> {
+    const request = ++interviewRead
     const result = await run(() => invoke<InterviewBundle | null>('interview_get', { id }))
+    if (interviewRead !== request) return null
     activeInterview.value = result
     return result
   }
@@ -82,6 +85,19 @@ export function useInterviews() {
       consent,
     }))
     if (activeInterview.value) {
+      const index = activeInterview.value.participants.findIndex(item => item.id === participant.id)
+      if (index >= 0) activeInterview.value.participants[index] = participant
+    }
+    return participant
+  }
+
+  /**
+   * Record the choices a participant's own device announced in this call.
+   * The backend reads the signed message it verified, not the page's copy.
+   */
+  async function receiveConsent(sessionId: string, sender: string): Promise<InterviewParticipant> {
+    const participant = await invoke<InterviewParticipant>('interview_receive_consent', { sessionId, sender })
+    if (activeInterview.value?.session.id === sessionId) {
       const index = activeInterview.value.participants.findIndex(item => item.id === participant.id)
       if (index >= 0) activeInterview.value.participants[index] = participant
     }
@@ -190,6 +206,7 @@ export function useInterviews() {
     createInterview,
     setStatus,
     recordConsent,
+    receiveConsent,
     appendTranscript,
     recommendFollowups,
     followupsForSignal,

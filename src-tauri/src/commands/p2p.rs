@@ -5,7 +5,7 @@
 //! connected peers, and publishing gossip messages.
 
 use crate::profile::scope::ProfileState as State;
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 
 use crate::crypto::wallet;
 use crate::db::executor::DatabaseWorkload;
@@ -15,6 +15,44 @@ use crate::p2p::inbound::{self, InboundDatabase};
 use crate::p2p::network::{self, derive_libp2p_keypair};
 use crate::p2p::types::NetworkStatus;
 use crate::AppState;
+
+pub(crate) async fn profile_transport_identity(
+    state: &AppState,
+) -> Result<libp2p::identity::Keypair, String> {
+    profile_network_keys(state)
+        .await
+        .map(|(keypair, _)| keypair)
+}
+
+async fn profile_network_keys(
+    state: &AppState,
+) -> Result<(libp2p::identity::Keypair, ed25519_dalek::SigningKey), String> {
+    diag::log("p2p_start: retrieving keystore...");
+
+    // Get the payment key from the unlocked wallet
+    let (payment_key_bytes, review_key) = {
+        let ks_guard = state.keystore.lock().await;
+        let ks = ks_guard
+            .as_ref()
+            .ok_or_else(|| "wallet is locked — unlock first".to_string())?;
+        let mnemonic = ks.retrieve_mnemonic().map_err(|e| e.to_string())?;
+        let w = wallet::wallet_from_mnemonic(&mnemonic).map_err(|e| e.to_string())?;
+        let mut bytes = [0u8; 32];
+        bytes.copy_from_slice(&w.payment_key_extended[..32]);
+        (bytes, w.signing_key.clone())
+    };
+
+    diag::log("p2p_start: loading device id...");
+
+    // Per-device secret keeps the libp2p PeerId distinct across installs
+    // unlocked with the same vault. Generated on first launch, persisted
+    // under app_data_dir.
+    let device_id_bytes =
+        device_id::load_or_create(&state.app_data_dir).map_err(|e| e.to_string())?;
+    let keypair =
+        derive_libp2p_keypair(&payment_key_bytes, &device_id_bytes).map_err(|e| e.to_string())?;
+    Ok((keypair, review_key))
+}
 
 /// Start the P2P network node in the background.
 ///
@@ -39,39 +77,7 @@ pub async fn p2p_start(app: AppHandle, state: State<'_, AppState>) -> Result<Str
         }
     }
 
-    diag::log("p2p_start: retrieving keystore...");
-
-    // Get the payment key from the unlocked wallet
-    let (payment_key_bytes, review_key) = {
-        let ks_guard = state.keystore.lock().await;
-        let ks = ks_guard
-            .as_ref()
-            .ok_or_else(|| "wallet is locked — unlock first".to_string())?;
-        let mnemonic = ks.retrieve_mnemonic().map_err(|e| e.to_string())?;
-        let w = wallet::wallet_from_mnemonic(&mnemonic).map_err(|e| e.to_string())?;
-        let mut bytes = [0u8; 32];
-        bytes.copy_from_slice(&w.payment_key_extended[..32]);
-        (bytes, w.signing_key.clone())
-    };
-
-    diag::log("p2p_start: loading device id...");
-
-    // Per-device secret keeps the libp2p PeerId distinct across installs
-    // unlocked with the same vault. Generated on first launch, persisted
-    // under app_data_dir.
-    let device_id_bytes = {
-        let app_data_dir = app
-            .path()
-            .app_data_dir()
-            .map_err(|e| format!("app_data_dir: {e}"))?;
-        device_id::load_or_create(&app_data_dir).map_err(|e| format!("device_id: {e}"))?
-    };
-
-    diag::log("p2p_start: deriving keypair...");
-
-    // Derive a per-device libp2p keypair from the wallet payment key + device id
-    let keypair =
-        derive_libp2p_keypair(&payment_key_bytes, &device_id_bytes).map_err(|e| e.to_string())?;
+    let (keypair, review_key) = profile_network_keys(&state).await?;
     let peer_id = keypair.public().to_peer_id().to_string();
 
     diag::log(&format!(

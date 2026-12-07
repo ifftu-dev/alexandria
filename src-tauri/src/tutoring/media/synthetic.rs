@@ -22,6 +22,8 @@ use super::{
 
 /// Generated frames and silent audio; no device is ever opened.
 pub struct SyntheticMedia {
+    microphone: Arc<Mutex<std::sync::Weak<()>>>,
+    camera: Mutex<std::sync::Weak<()>>,
     events: broadcast::Sender<MediaEvent>,
     route: Mutex<DeviceSelection>,
     /// Whether [`MediaDevices::open_camera`] succeeds. Tests flip it to stand
@@ -45,6 +47,8 @@ impl SyntheticMedia {
             events,
             route: Mutex::new(DeviceSelection::default()),
             camera_available: AtomicBool::new(true),
+            microphone: Arc::default(),
+            camera: Mutex::default(),
             sessions_started: AtomicBool::new(false),
             resumes: Arc::new(AtomicUsize::new(0)),
         }
@@ -64,6 +68,18 @@ impl SyntheticMedia {
     /// Make the camera open fail from now on (or succeed again).
     pub fn set_camera_available(&self, available: bool) {
         self.camera_available.store(available, Ordering::SeqCst);
+    }
+
+    /// Whether any generated input source is still held by the call.
+    pub fn capturing(&self) -> (bool, bool) {
+        (
+            self.camera.lock().expect("camera poisoned").strong_count() > 0,
+            self.microphone
+                .lock()
+                .expect("microphone poisoned")
+                .strong_count()
+                > 0,
+        )
     }
 
     /// The route the last session asked for.
@@ -147,6 +163,7 @@ impl MediaDevices for SyntheticMedia {
     fn open_audio(&self, selection: &DeviceSelection) -> Result<SilentAudio, String> {
         *self.route.lock().expect("route poisoned") = selection.clone();
         Ok(SilentAudio {
+            microphone: self.microphone.clone(),
             resumes: self.resumes.clone(),
         })
     }
@@ -160,7 +177,11 @@ impl MediaDevices for SyntheticMedia {
             return Err("camera unavailable: no synthetic camera".into());
         }
         Ok(super::OpenedVideo {
-            source: video::TestPattern::new(),
+            source: {
+                let lease = Arc::new(());
+                *self.camera.lock().expect("camera poisoned") = Arc::downgrade(&lease);
+                video::TestPattern::observed(lease)
+            },
             camera_name: Some("Test pattern".into()),
             presets: vec![live::media::av::VideoPreset::P180],
         })
@@ -195,6 +216,7 @@ impl MediaDevices for SyntheticMedia {
 /// into the void.
 #[derive(Debug, Clone)]
 pub struct SilentAudio {
+    microphone: Arc<Mutex<std::sync::Weak<()>>>,
     resumes: Arc<AtomicUsize>,
 }
 
@@ -203,7 +225,9 @@ impl AudioSession for SilentAudio {
     type Output = SilentOutput;
 
     async fn input(&self) -> Result<SilentInput, String> {
-        Ok(SilentInput)
+        let lease = Arc::new(());
+        *self.microphone.lock().expect("microphone poisoned") = Arc::downgrade(&lease);
+        Ok(SilentInput { _lease: lease })
     }
 
     async fn output(&self) -> Result<SilentOutput, String> {
@@ -216,7 +240,9 @@ impl AudioSession for SilentAudio {
 
 /// A microphone that only ever produces silence.
 #[derive(Debug, Clone)]
-pub struct SilentInput;
+pub struct SilentInput {
+    _lease: Arc<()>,
+}
 
 impl AudioSource for SilentInput {
     fn cloned_boxed(&self) -> Box<dyn AudioSource> {
@@ -310,6 +336,7 @@ pub mod video {
     /// A camera showing a bar that sweeps across a gradient, so each frame
     /// differs from the last.
     pub struct TestPattern {
+        _lease: Option<std::sync::Arc<()>>,
         started: Option<Instant>,
         last: Option<Instant>,
         count: u32,
@@ -322,8 +349,15 @@ pub mod video {
     }
 
     impl TestPattern {
+        pub(super) fn observed(lease: std::sync::Arc<()>) -> Self {
+            Self {
+                _lease: Some(lease),
+                ..Self::new()
+            }
+        }
         pub fn new() -> Self {
             Self {
+                _lease: None,
                 started: None,
                 last: None,
                 count: 0,

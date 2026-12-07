@@ -1,10 +1,25 @@
 // Guardian-link state for both sides: a parent's children list and a
-// ward's "my guardian" view, plus typed accessors over the mirrored
-// activity rows.
+// ward's "linked adults" view, plus typed accessors over sanitized
+// per-recipient activity items, pause/resume, assessment disclosure
+// locking, one-time selective sharing, and outbound delivery status.
 
 import { computed, readonly, ref } from 'vue'
 
-import type { GuardianLinkInfo } from '@/types'
+import type {
+  AssessmentDisclosureInput,
+  AssessmentDisclosurePreview,
+  AssessmentDisclosureRecord,
+  GuardianActivityItemRecord,
+  GuardianLinkInfo,
+  GuardianNotebook,
+  NotebookCover,
+  LocalNotebook,
+  GuardianOutboxRecord,
+  GuardianShareRecord,
+  OneTimeShareInput,
+  OneTimeSharePreview,
+  PauseNoticePreview,
+} from '@/types'
 
 import { useLocalApi } from './useLocalApi'
 import { onProfileLocked, onProfileReady } from './useProfiles'
@@ -50,7 +65,72 @@ async function revokeLink(linkId: string): Promise<void> {
   if (generation === profileGeneration) await refreshLinks()
 }
 
-/** Mirrored child activity rows for one table (guardian side). */
+async function previewPauseLink(linkId: string): Promise<PauseNoticePreview> {
+  return invoke<PauseNoticePreview>('guardian_preview_pause_link', { linkId })
+}
+
+async function pauseLink(linkId: string, privateReason?: string | null): Promise<GuardianLinkInfo> {
+  const generation = profileGeneration
+  const updated = await invoke<GuardianLinkInfo>('guardian_pause_link', {
+    linkId,
+    privateReason: privateReason ?? null,
+  })
+  if (generation === profileGeneration) await refreshLinks()
+  return updated
+}
+
+async function resumeLink(linkId: string): Promise<GuardianLinkInfo> {
+  const generation = profileGeneration
+  const updated = await invoke<GuardianLinkInfo>('guardian_resume_link', { linkId })
+  if (generation === profileGeneration) await refreshLinks()
+  return updated
+}
+
+async function previewOneTimeShare(input: OneTimeShareInput): Promise<OneTimeSharePreview> {
+  return invoke<OneTimeSharePreview>('guardian_preview_one_time_share', { input })
+}
+
+async function sendOneTimeShare(input: OneTimeShareInput): Promise<GuardianShareRecord[]> {
+  return invoke<GuardianShareRecord[]>('guardian_send_one_time_share', { input })
+}
+
+async function listShares(linkId?: string | null): Promise<GuardianShareRecord[]> {
+  return invoke<GuardianShareRecord[]>('guardian_list_shares', { linkId: linkId ?? null })
+}
+
+async function previewAssessmentDisclosure(
+  attemptId: string,
+  isPractice: boolean,
+): Promise<AssessmentDisclosurePreview[]> {
+  return invoke<AssessmentDisclosurePreview[]>('guardian_preview_assessment_disclosure', {
+    attemptId,
+    isPractice,
+  })
+}
+
+async function lockAssessmentDisclosure(
+  attemptId: string,
+  isPractice: boolean,
+  entries: AssessmentDisclosureInput[],
+): Promise<AssessmentDisclosureRecord[]> {
+  return invoke<AssessmentDisclosureRecord[]>('guardian_lock_assessment_disclosure', {
+    attemptId,
+    isPractice,
+    entries,
+  })
+}
+
+/** Sanitized received activity items for one child link (guardian side). */
+async function listActivityItems(linkId: string): Promise<GuardianActivityItemRecord[]> {
+  return invoke<GuardianActivityItemRecord[]>('guardian_list_activity_items', { linkId })
+}
+
+/** Ward-side outbound queue records (optionally filtered to one link). */
+async function listOutbox(linkId?: string | null): Promise<GuardianOutboxRecord[]> {
+  return invoke<GuardianOutboxRecord[]>('guardian_list_outbox', { linkId: linkId ?? null })
+}
+
+/** Sanitized child activity rows for one logical table (guardian side). */
 async function childActivity<T = Record<string, unknown>>(
   linkId: string,
   table: string,
@@ -89,6 +169,20 @@ export function useGuardian() {
     acceptInvite,
     syncNow,
     revokeLink,
+    previewPauseLink,
+    pauseLink,
+    resumeLink,
+    previewOneTimeShare,
+    sendOneTimeShare,
+    listShares,
+    previewAssessmentDisclosure,
+    lockAssessmentDisclosure,
+    listActivityItems,
+    listOutbox,
     childActivity,
+    getNotebook: (linkId: string) => invoke<GuardianNotebook>('guardian_get_notebook', { linkId }),
+    localNotebooks: () => invoke<LocalNotebook[]>('guardian_list_local_notebooks'),
+    getMyCover: () => invoke<NotebookCover>('guardian_get_my_cover'),
+    setMyCover: (cover: NotebookCover) => invoke<void>('guardian_set_my_cover', { cover }),
   }
 }

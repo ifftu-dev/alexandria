@@ -19,7 +19,12 @@
 use serde::{Deserialize, Serialize};
 
 /// Tables eligible for cross-device sync.
-pub const SYNCABLE_TABLES: &[&str] = &["enrollments", "element_progress", "course_notes"];
+pub const SYNCABLE_TABLES: &[&str] = &[
+    "enrollments",
+    "enrollment_bookmarks",
+    "element_progress",
+    "course_notes",
+];
 
 /// Information about a known device.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -195,7 +200,7 @@ mod tests {
 
     #[test]
     fn syncable_tables_count() {
-        assert_eq!(SYNCABLE_TABLES.len(), 3);
+        assert_eq!(SYNCABLE_TABLES.len(), 4);
     }
 
     #[test]

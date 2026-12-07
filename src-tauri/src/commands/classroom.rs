@@ -1397,6 +1397,7 @@ pub async fn classroom_start_call(
             camera_index: camera_id,
             mic_device_id: mic_id,
             speaker_device_id: speaker_id,
+            ..Default::default()
         },
         // Its classroom_calls row is written with the call's own row.
         classroom_call: Some(crate::tutoring::call_kind::ClassroomCallRow {
@@ -1491,6 +1492,7 @@ pub async fn classroom_join_call(
             camera_index: camera_id,
             mic_device_id: mic_id,
             speaker_device_id: speaker_id,
+            ..Default::default()
         },
         classroom_call: None,
     };

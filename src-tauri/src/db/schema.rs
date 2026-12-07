@@ -206,6 +206,29 @@ pub const MIGRATIONS: &[(i64, &str, &str)] = &[
     // bare signature, and says whether this device issues it or holds a copy
     // received by gossip or fetch. See `crate::credentials::status_list`.
     (56, "status_list_documents", include_str!("status_list_documents.sql")),
+    // The last scorecard a panelist sent to Cloud for this seat, and when it
+    // arrived, so the review keeps showing it across reloads and offline.
+    (
+        57,
+        "interview_panel_sent_scorecard",
+        MIGRATION_057_INTERVIEW_PANEL_SENT_SCORECARD,
+    ),
+    // What the search palette remembers, on this device only. See
+    // `crate::search_history`.
+    (58, "search_history", include_str!("search_history.sql")),
+    // The lesson the learner last opened in each enrolment, so the player
+    // reopens it on any of their devices: the column travels with the
+    // enrolment rows device sync already sends. No new synced table.
+    (59, "enrollment_last_lesson", "ALTER TABLE enrollments ADD COLUMN last_element_id TEXT;"),
+    // Each interview participant answers their own choices on their own
+    // device: voice checks join the recorded choices, with where they were
+    // given (own device or a hand-over on the interviewer's), the panel
+    // member id devices share, and which participant is this device.
+    (
+        60,
+        "interview_consent_provenance",
+        MIGRATION_060_INTERVIEW_CONSENT_PROVENANCE,
+    ),
     // How much of a chat answer's input the provider read from its prompt
     // cache, when it said. See `crate::ai_chat::store`.
     (61, "chat_message_cached_input", "ALTER TABLE chat_messages ADD COLUMN cached_input_tokens INTEGER;"),
@@ -214,24 +237,54 @@ pub const MIGRATIONS: &[(i64, &str, &str)] = &[
     // the person typed. A typed title is never replaced. See
     // `crate::ai_chat::title`.
     (62, "chat_title_origin", include_str!("chat_title_origin.sql")),
+    // How far down a text lesson the learner has read on this device, per
+    // profile. Device-only: outside SYNCABLE_TABLES, settings sync and the
+    // guardian snapshot.
+    (63, "reading_positions", include_str!("reading_positions.sql")),
     (64, "ranked_keyword_search", alexandria_studio::keyword_search::SCHEMA),
     (65, "meaning_search_vectors", include_str!("meaning_search.sql")),
+    (66, "enrollment_bookmarks", include_str!("enrollment_bookmarks.sql")),
+    (67, "authenticated_interview_choices", include_str!("authenticated_interview_choices.sql")),
+    // Family learning and per-recipient guardian access: paused links and
+    // fresh-start watermarks, outbound delivery queue, per-attempt assessment
+    // disclosures, one-time selective shares, sanitized activity items, child
+    // notebook identities, offline family planner, observations, goals,
+    // private saved questions, and child safety tables.
+    (68, "guardian_family_learning", include_str!("guardian_family_learning.sql")),
+    (69, "guardian_notebook_covers", include_str!("guardian_notebook_covers.sql")),
+    (70, "safety_delivery", include_str!("safety_delivery.sql")),
+    (71, "guardian_link_offers", include_str!("guardian_link_offers.sql")),
+    (72, "guardian_assessment_breakdown", include_str!("guardian_assessment_breakdown.sql")),
+    (73, "family_planner_receipts", include_str!("family_planner_receipts.sql")),
+    (74, "guardian_offer_identity", include_str!("guardian_offer_identity.sql")),
     // Course-scoped staff lists, active grants, and removal handoff history.
     // See `crate::course_staff`.
-    (66, "course_staff_lists", include_str!("course_staff.sql")),
+    (75, "course_staff_lists", include_str!("course_staff.sql")),
     // IRL Review dual-preview verification receipts per assessment config hash.
     (
-        67,
+        76,
         "irl_preview_receipts",
         include_str!("irl_preview_receipts.sql"),
     ),
-    (68, "irl_attempts", include_str!("irl_attempts.sql")),
-    (69, "irl_reviews", include_str!("irl_reviews.sql")),
-    (70, "irl_delivery", include_str!("irl_delivery.sql")),
-    (71, "submission_review_context", "ALTER TABLE plugin_irl_submissions ADD COLUMN frozen_prompt TEXT;
+    (77, "irl_attempts", include_str!("irl_attempts.sql")),
+    (78, "irl_reviews", include_str!("irl_reviews.sql")),
+    (79, "irl_delivery", include_str!("irl_delivery.sql")),
+    (80, "submission_review_context", "ALTER TABLE plugin_irl_submissions ADD COLUMN frozen_prompt TEXT;
         ALTER TABLE plugin_irl_submissions ADD COLUMN plugin_version TEXT;"),
-    (72, "irl_replacement_receipt", "ALTER TABLE irl_evidence_revisions ADD COLUMN replacement_blocked INTEGER NOT NULL DEFAULT 0;"),
+    (81, "irl_replacement_receipt", "ALTER TABLE irl_evidence_revisions ADD COLUMN replacement_blocked INTEGER NOT NULL DEFAULT 0;"),
 ];
+
+const MIGRATION_060_INTERVIEW_CONSENT_PROVENANCE: &str = r#"
+ALTER TABLE interview_participants ADD COLUMN consent_voice INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE interview_participants ADD COLUMN consent_source TEXT CHECK (consent_source IS NULL OR consent_source IN ('own_device', 'hand_over'));
+ALTER TABLE interview_participants ADD COLUMN member_id TEXT;
+ALTER TABLE interview_participants ADD COLUMN this_device INTEGER NOT NULL DEFAULT 0;
+"#;
+
+const MIGRATION_057_INTERVIEW_PANEL_SENT_SCORECARD: &str = r#"
+ALTER TABLE interview_sessions ADD COLUMN sent_scorecard_json TEXT CHECK (sent_scorecard_json IS NULL OR json_valid(sent_scorecard_json));
+ALTER TABLE interview_sessions ADD COLUMN sent_scorecard_at TEXT;
+"#;
 
 pub(crate) const MIGRATION_018_CALL_KINDS: &str = r#"
 ALTER TABLE tutoring_sessions ADD COLUMN kind TEXT NOT NULL DEFAULT 'tutoring'

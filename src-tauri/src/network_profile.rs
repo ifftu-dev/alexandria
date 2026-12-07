@@ -47,6 +47,9 @@ const EMBEDDED_GOVERNANCE_GENESIS: Option<&[u8]> = Some(include_bytes!(
 pub struct NetworkProfile {
     pub schema_version: u32,
     pub network_id: String,
+    /// Domains authorised to appoint independent support contacts for this network.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub safety_organisation_domains: Vec<String>,
     pub profile_revision: u32,
     pub cardano_network: String,
     pub cardano_network_magic: u64,
@@ -266,6 +269,19 @@ impl NetworkProfile {
     pub fn validate(&self) -> Result<(), NetworkProfileError> {
         if self.schema_version != NETWORK_PROFILE_SCHEMA_VERSION {
             return Err(NetworkProfileError::UnsupportedSchema(self.schema_version));
+        }
+        let mut seen_domains = std::collections::HashSet::new();
+        for domain in &self.safety_organisation_domains {
+            if alexandria_verify::org::normalise_domain(domain)
+                .as_ref()
+                .ok()
+                != Some(domain)
+                || !seen_domains.insert(domain)
+            {
+                return Err(NetworkProfileError::Invalid(
+                    "invalid or duplicate safety organisation domain".into(),
+                ));
+            }
         }
         validate_identifier("network_id", &self.network_id)?;
         if self.profile_revision == 0 {

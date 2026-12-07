@@ -116,7 +116,23 @@
     "biometricCleared": "Justificatif biométrique effacé pour ce profil.",
     "biometricClearFailed": "Échec de l'effacement du justificatif biométrique : {msg}",
     "statusError": "Erreur d'état : {msg}",
-    "statusErrorCode": "Erreur d'état ({code}) : {msg}"
+    "statusErrorCode": "Erreur d'état ({code}) : {msg}",
+    "privacyTitle": "Confidentialité",
+    "searchHistory": {
+      "remember": "Mémoriser les recherches récentes",
+      "title": "Historique de recherche",
+      "count": "{count} recherche enregistrée | {count} recherches enregistrées",
+      "clear": "Effacer l'historique de recherche",
+      "whereKept": "Conservé sur cet appareil. Jamais synchronisé, jamais montré à un tuteur, jamais lu par le chat.",
+      "whatIsKept": "Rien n'est enregistré pendant une évaluation. Les recherches de plus de 90 jours sont supprimées.",
+      "failed": "Impossible de modifier l'historique de recherche : {msg}",
+      "offTitle": "Ne plus mémoriser les recherches ?",
+      "offMessage": "Cela efface aussi les recherches récentes et les éléments ouverts enregistrés sur cet appareil.",
+      "offConfirm": "Désactiver",
+      "clearTitle": "Effacer l'historique de recherche ?",
+      "clearMessage": "Cela supprime les recherches récentes et les éléments ouverts enregistrés sur cet appareil. Action irréversible.",
+      "clearConfirm": "Effacer"
+    }
   },
   "personalization": {
     "themeTitle": "Thème",
@@ -313,6 +329,8 @@
     "system": "Système",
     "reduced": "Réduites",
     "off": "Désactivées",
-    "hint": "Enregistré sur cet appareil. Système suit votre préférence d’accessibilité."
+    "hint": "Enregistré sur cet appareil. Système suit votre préférence d’accessibilité.",
+    "haptics": "Retour haptique",
+    "hapticsHint": "Une légère vibration lorsque vous terminez une leçon ou changez d’onglet. Le réglage de vibration de votre téléphone s’applique toujours."
   }
 }

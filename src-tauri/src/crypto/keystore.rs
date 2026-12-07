@@ -132,6 +132,17 @@ impl Keystore {
     /// Loads the snapshot file, decrypts with the derived key, and
     /// returns an unlocked Keystore.
     pub fn open(vault_dir: &Path, password: &str) -> Result<Self, KeystoreError> {
+        let family = super::family_unlock::read(vault_dir, password)
+            .map_err(|_| KeystoreError::IncorrectPassword)?;
+        let vault_password = family
+            .as_ref()
+            .map_or(password, |(_, inner)| inner.as_str());
+        let mut opened = Self::open_vault(vault_dir, vault_password)?;
+        opened.password = Zeroizing::new(password.to_string());
+        Ok(opened)
+    }
+
+    fn open_vault(vault_dir: &Path, password: &str) -> Result<Self, KeystoreError> {
         let snapshot_file = vault_dir.join(SNAPSHOT_FILENAME);
         if !snapshot_file.exists() {
             return Err(KeystoreError::VaultNotFound(snapshot_file));
@@ -246,6 +257,12 @@ impl Keystore {
     ///
     /// Uses constant-time comparison to prevent timing side-channels.
     pub fn check_password(&self, candidate: &str) -> Result<(), KeystoreError> {
+        if super::family_unlock::read(&self.vault_dir, candidate)
+            .map_err(|_| KeystoreError::IncorrectPassword)?
+            .is_some()
+        {
+            return Ok(());
+        }
         use subtle::ConstantTimeEq;
         let stored = self.password.as_bytes();
         let given = candidate.as_bytes();

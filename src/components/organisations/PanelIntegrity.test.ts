@@ -44,6 +44,7 @@ describe('PanelIntegrity', () => {
     expect(text).toContain('{"percent":97}')
     const items = wrapper.findAll('li').map(li => li.text())
     expect(items[0]).toContain('sentinel.flags.items.appSwitch.description')
-    expect(items[1]).toContain('tab_switching')
+    expect(items[0]).toContain('interviews.panel.integrity.severity.warning')
+    expect(items[1]).toContain('interviews.common.unknown')
   })
 })

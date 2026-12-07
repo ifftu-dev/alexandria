@@ -236,7 +236,11 @@ describe('profile-scoped media and classroom caches', () => {
     )
     const search = (await import('../useOmniSearch')).useOmniSearch()
     const sync = (await import('../useContentSync')).useContentSync()
+    mocks.invoke.mockImplementation(async command => command === 'search_history_list'
+      ? { searches: [{ id: 'q1', query: 'Private search' }], items: [] }
+      : [])
     search.open()
+    await vi.waitFor(() => expect(search.visibleItems.value.map(row => row.title)).toEqual(['Private search']))
     search.setQuery('private')
     sync.startContentSync()
     sync.completeContentSync({
@@ -251,11 +255,23 @@ describe('profile-scoped media and classroom caches', () => {
     expect(search.isOpen.value).toBe(false)
     expect(search.query.value).toBe('')
     expect(search.results.value).toEqual([])
-    expect(search.recents.value).toEqual([])
+    expect(search.visibleItems.value).toEqual([])
     expect(window.localStorage.getItem('alexandria:omni-search-recents')).toBeNull()
     expect(sync.phase.value).toBe('idle')
     expect(sync.stats.value).toBeNull()
     expect(sync.visible.value).toBe(false)
+  })
+
+  it('a late history response cannot repopulate a locked palette', async () => {
+    const pending = deferred<{ searches: { id: string; query: string }[]; items: [] }>()
+    mocks.invoke.mockImplementation(async command => command === 'search_history_list' ? pending.promise : [])
+    const search = (await import('../useOmniSearch')).useOmniSearch()
+    search.open()
+    expect(mocks.invoke).toHaveBeenCalledWith('search_history_list')
+    await lockProfile()
+    pending.resolve({ searches: [{ id: 'private', query: 'Private query' }], items: [] })
+    await pending.promise
+    expect(search.visibleItems.value).toEqual([])
   })
 
   it('removes a classroom listener installed after locking and ignores its callback', async () => {
@@ -365,7 +381,8 @@ describe('profile-scoped media and classroom caches', () => {
     expect(tutoringStore.videoFrames.value).toEqual({})
     expect(tutoringStore.micLevel.value).toBe(0)
     expect(tutoringStore.outputLevel.value).toBe(0)
-    expect([...unlisteners.values()]).toHaveLength(6)
+    expect(unlisteners.has('tutoring:participant-audio')).toBe(true)
+    expect([...unlisteners.values()]).toHaveLength(7)
     for (const unlisten of unlisteners.values()) expect(unlisten).toHaveBeenCalledOnce()
   })
 })

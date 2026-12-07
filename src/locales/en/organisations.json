@@ -13,6 +13,9 @@
     "noCloud": "No Alexandria Cloud is set up for this network yet, so organisations can't reach you here.",
     "noCloudDev": "Developers can point the app at one in the Developer settings.",
     "openDeveloper": "Open Developer settings",
+    "interviewsTitle": "Interviews",
+    "interviewsDesc": "Invitations, upcoming interviews and offers from organisations, and your panel seats, are on the Interviews page.",
+    "interviewsOpen": "Open Interviews",
     "cloudLabel": "Alexandria Cloud address",
     "cloudDesc": "Use a different Alexandria Cloud, such as one running locally. Leave empty for the network's own.",
     "cloudSaved": "Saved.",
@@ -28,13 +31,9 @@
     "checking": "Checking…",
     "empty": "Nothing is waiting for you.",
     "expires": "Expires {when}",
-    "noteLabel": "Note to the organisation (optional)",
-    "answered": "Answer sent: {status}",
     "kind": {
       "access": "Wants to see your skills",
-      "assessment": "Assessment request",
-      "interview": "Interview invitation",
-      "offer": "Offer"
+      "assessment": "Assessment request"
     },
     "access": {
       "purpose": "Why: {purpose}",
@@ -112,38 +111,6 @@
         "score_below_pass": "the score is below their pass mark",
         "no_score": "it states no score"
       }
-    },
-    "interview": {
-      "where": "Where",
-      "meetingLink": "Meeting link",
-      "inAlexandria": "In Alexandria",
-      "toBeArranged": "To be arranged by the organisation",
-      "followsRun": "Follows your assessment",
-      "chooseTime": "Choose a time",
-      "accept": "Accept",
-      "decline": "Decline",
-      "mode": {
-        "video": "Video call",
-        "call": "Phone call",
-        "inPerson": "In person",
-        "alexandria": "In Alexandria"
-      },
-      "integrityAsked": "They ask you to run Alexandria's integrity check during the call. You decide when you join, and you can say no."
-    },
-    "offer": {
-      "starts": "Starts {date}",
-      "accept": "Accept offer",
-      "decline": "Decline offer"
-    },
-    "history": {
-      "title": "Your answers ({count})",
-      "accepted": "Accepted",
-      "declined": "Declined"
-    },
-    "upcoming": {
-      "title": "Upcoming interviews",
-      "join": "Join interview",
-      "opensSoon": "Opens 15 minutes before"
     },
     "guardian": {
       "waiting": "Waiting for {guardian}",

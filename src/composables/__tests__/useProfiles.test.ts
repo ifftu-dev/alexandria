@@ -245,3 +245,19 @@ describe('profile lock lifecycle', () => {
     expect(failing).toHaveBeenCalledTimes(2)
   })
 })
+
+it('recovers a committed handover when its reply is lost and clears the old session', async () => {
+  const service = (await freshProfiles()).useProfiles()
+  await service.unlockProfile('profile-1', 'assisted password')
+  mocks.invoke.mockImplementation(async command => {
+    if (command === 'complete_profile_handover') throw new Error('lost reply')
+    if (command === 'get_active_profile_id') return null
+    if (command === 'get_profile_cleanup_required') return false
+    if (command === 'list_profiles') return [{ id: 'profile-1', management_mode: 'self_managed', unlock_mode: 'age_appropriate_pin' }]
+    if (command === 'lock_profile') return null
+    throw new Error('unexpected invocation')
+  })
+  await service.completeProfileHandover('assisted password', 'age_appropriate_pin', '247139', [])
+  expect(service.activeProfileId.value).toBeNull()
+  expect(service.profiles.value[0]?.unlock_mode).toBe('age_appropriate_pin')
+})

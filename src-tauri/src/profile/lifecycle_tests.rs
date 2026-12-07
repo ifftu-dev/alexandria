@@ -73,6 +73,7 @@ async fn profile_cleanup_purges_materialized_media_before_unlock_can_resume() {
     std::fs::create_dir(&nested).expect("nested cache directory");
     std::fs::write(nested.join("segment.bin"), b"private segment").expect("cached segment");
     *state.active.write().expect("active profile lock") = Some(ActiveProfile {
+        offline_family_session: false,
         id: paths.id.clone(),
         paths: paths.clone(),
     });

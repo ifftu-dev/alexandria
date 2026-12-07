@@ -87,5 +87,43 @@
   "exchange": {
     "liveView": "Sentinel Dev · ⌘⇧S",
     "liveNote": "Enable the camera below for a local live preview. During a skill assessment, it also supplies face and gaze signals. Closing this window stops its camera."
+  },
+  "family": {
+    "create": "Create a local child notebook",
+    "createHint": "Start a new notebook on this device. Pairing and sharing are separate steps.",
+    "created": "{name} has a new notebook. Choose it in Profiles and enter its assisted password to open it.",
+    "assistedPassword": "Adult-assisted notebook password",
+    "repeat": "Enter the new unlock again",
+    "handover": "Take control of my notebook",
+    "help": "Get independent help",
+    "listen": "Read aloud",
+    "screenReader": "Use your screen reader to listen. No local voice is available for this language.",
+    "assistedAccess": "An unshared drawing stays out of guardian updates. An adult who knows the assisted password can open this notebook here.",
+    "personalAccess": "An unshared drawing stays out of guardian updates. Anyone with the notebook unlock can open it on this device.",
+    "pin": "PIN (6–12 digits)",
+    "method": "Choose your new unlock",
+    "audience": "With your current settings, a completed assessment would send an outcome to {names}. Point to everyone who receives it.",
+    "nobody": "Nobody",
+    "tryAgain": "Try again. You can read or listen to the choices.",
+    "keepDrawing": "Keep the drawing in my notebook",
+    "sendDrawing": "Send the drawing",
+    "practicePause": "Practise stopping future updates to {name}.",
+    "futurePause": "Imagine a future link. How would you stop its updates?",
+    "keep": "Keep this setting",
+    "pause": "Pause updates",
+    "receives": "Receives assessment outcomes",
+    "off": "No assessment outcomes",
+    "pauseNotice": "{name} will receive a pause notice. Pausing discards {count} waiting updates. Earlier deliveries stay with them.",
+    "finish": "Finish handover and lock notebook",
+    "pair": "Pair with a guardian",
+    "activity": "Sort and compare together",
+    "activityPrompt": "Find three objects. Sort them by size. Ask someone to sort them another way and explain what changed.",
+    "steps": {
+      "adult": "Enter the assisted password, then pass the device to the learner.",
+      "assessment": "Who would see your assessment outcome?",
+      "drawing": "How would you keep a drawing off guardian updates?",
+      "pause": "Practise pausing a link",
+      "review": "Set your unlock and review each adult"
+    }
   }
 }

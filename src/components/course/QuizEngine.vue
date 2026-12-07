@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue'
+import AssessmentAudience from './AssessmentAudience.vue'
 import { useI18n } from 'vue-i18n'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { AppButton, AppSpinner, AppAlert } from '@/components/ui'
@@ -30,7 +31,27 @@ const loading = ref(false)
 const error = ref<string | null>(null)
 
 // Quiz state
+const attemptId = ref('')
+const privateRetry = ref(false)
+const audienceReady = ref(false)
+const initializing = ref(true)
+const saving = ref(false)
+const responseJson = ref('')
 const currentIndex = ref(0)
+
+function newAttempt(retry: boolean) {
+  responseJson.value = ''
+  error.value = null
+  privateRetry.value = retry
+  audienceReady.value = !props.enrollmentId
+  attemptId.value = 'quiz:' + JSON.stringify([props.enrollmentId, props.elementId]) + '/' + crypto.randomUUID()
+  submitted.value = false
+  result.value = null
+  answers.value = {}
+  revealedHints.value = {}
+  currentIndex.value = 0
+  startTime.value = Date.now()
+}
 const answers = ref<Record<string, number[] | string>>({})
 const revealedHints = ref<Record<string, number>>({})
 const submitted = ref(false)
@@ -142,7 +163,7 @@ function prevQuestion() {
 }
 
 async function gradeQuiz() {
-  if (!quiz.value || submitted.value || props.readOnly) return
+  if (!quiz.value || submitted.value || props.readOnly || !audienceReady.value || saving.value) return
 
   const questionResults: { question_id: string; correct: boolean; points: number }[] = []
   let totalPoints = 0
@@ -189,26 +210,35 @@ async function gradeQuiz() {
     time_spent_seconds: timeSpent,
   }
 
-  submitted.value = true
-  await persistSubmission()
-  emit('complete', result.value)
+  responseJson.value = JSON.stringify({ answers: answers.value, result: result.value })
+  await persistResult()
 }
 
-// Persist the raw answers + graded result so the response survives reload
-// and feeds the course-completion assembler. Best-effort: a persistence
-// hiccup never blocks the learner from seeing their score.
-async function persistSubmission() {
-  if (!props.enrollmentId || !result.value) return
+async function persistResult() {
+  const graded = result.value
+  const id = attemptId.value
+  if (!graded || !responseJson.value || saving.value) return
+  saving.value = true
   try {
-    await invoke('record_element_submission', {
-      enrollmentId: props.enrollmentId,
-      elementId: props.elementId,
-      elementType: props.elementType ?? 'quiz',
-      answersJson: JSON.stringify({ answers: answers.value, result: result.value }),
-      score: result.value.score,
-    })
+    if (props.enrollmentId) {
+      await invoke('record_element_submission', {
+        enrollmentId: props.enrollmentId,
+        elementId: props.elementId,
+        elementType: props.elementType ?? 'quiz',
+        attemptId: id,
+        answersJson: responseJson.value,
+        score: graded.score,
+      })
+    }
+    if (id !== attemptId.value) return
+    error.value = null
+    submitted.value = true
+    responseJson.value = ''
+    emit('complete', graded)
   } catch (e) {
-    console.error('Failed to record quiz submission:', e)
+    if (id === attemptId.value) error.value = String(e)
+  } finally {
+    saving.value = false
   }
 }
 
@@ -221,6 +251,7 @@ async function loadPriorSubmission() {
       enrollmentId: props.enrollmentId,
       elementId: props.elementId,
     })
+    if (prior) privateRetry.value = true
     if (!prior?.answers_json) return
     const parsed = JSON.parse(prior.answers_json) as {
       answers?: Record<string, number[] | string>
@@ -232,13 +263,17 @@ async function loadPriorSubmission() {
       submitted.value = true
     }
   } catch (e) {
-    console.error('Failed to load prior quiz submission:', e)
+    error.value = String(e)
   }
 }
 
 async function init() {
+  initializing.value = true
+  error.value = null
+  newAttempt(false)
   await loadQuiz()
   await loadPriorSubmission()
+  initializing.value = false
 }
 
 function isOptionSelected(questionId: string, optionIndex: number): boolean {
@@ -253,21 +288,24 @@ function questionResult(questionId: string): boolean | null {
 }
 
 onMounted(init)
-watch(() => [props.contentCid, props.contentInline, props.elementId], init)
+watch(() => [props.contentCid, props.contentInline, props.elementId, props.enrollmentId], init)
 </script>
 
 <template>
   <div class="quiz-engine">
-    <AppSpinner v-if="loading" :label="t('courses.quiz.loading')" />
+    <AppSpinner v-if="loading || initializing" :label="t('courses.quiz.loading')" />
 
     <div v-else-if="error" class="text-sm text-destructive">
-      {{ error }}
+      <p role="alert">{{ error }}</p>
+      <AppButton v-if="responseJson" data-retry-save :disabled="saving" @click="persistResult">{{ $t('common.actions.retry') }}</AppButton>
     </div>
 
     <div v-else-if="!quiz" class="text-sm text-muted-foreground italic">
       {{ $t('courses.quiz.noContent') }}
     </div>
 
+    <AssessmentAudience v-else-if="enrollmentId && !submitted && !audienceReady && !readOnly"
+      :key="attemptId" :attempt-id="attemptId" :practice="privateRetry" quiz @ready="audienceReady = true" />
     <div v-else class="space-y-6">
       <!-- Header -->
       <div class="flex items-center justify-between">
@@ -286,7 +324,7 @@ watch(() => [props.contentCid, props.contentInline, props.elementId], init)
       </div>
 
       <!-- Results banner -->
-      <AppButton v-if="submitted && !readOnly && !result?.passed" size="sm" variant="secondary" @click="submitted = false; result = null; answers = {}; revealedHints = {}; currentIndex = 0; startTime = Date.now()">{{ $t('common.actions.retry') }}</AppButton>
+      <AppButton v-if="submitted && !readOnly && !result?.passed" size="sm" variant="secondary" @click="newAttempt(true)">{{ $t('common.actions.retry') }}</AppButton>
       <AppAlert v-if="submitted && result" :variant="result.passed ? 'success' : 'warning'">
         <template #title>{{ result.passed ? $t('courses.quiz.passed') : $t('courses.quiz.notYet') }}</template>
         {{ $t('courses.quiz.scoreLine', { pct: Math.round(result.score * 100), earned: result.earned_points, total: result.total_points }) }}
@@ -326,7 +364,7 @@ watch(() => [props.contentCid, props.contentInline, props.elementId], init)
                 ? 'border-destructive bg-destructive/8'
                 : '',
             ]"
-            :disabled="submitted"
+            :disabled="submitted || saving"
             @click="selectOption(currentQuestion.id, idx, currentQuestion.type === 'multiple_choice')"
           >
             <span class="inline-flex items-center gap-2">
@@ -347,7 +385,7 @@ watch(() => [props.contentCid, props.contentInline, props.elementId], init)
             class="input w-full"
             :placeholder="t('courses.quiz.shortAnswerPlaceholder')"
             :value="(currentAnswer as string) ?? ''"
-            :disabled="submitted"
+            :disabled="submitted || saving"
             @input="setTextAnswer(currentQuestion.id, ($event.target as HTMLInputElement).value)"
           />
         </div>

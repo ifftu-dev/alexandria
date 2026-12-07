@@ -13,8 +13,8 @@ for (const mode of ['System', 'Reduced', 'Off'] as const) {
 
     await page.getByRole('button', { name: 'Open search' }).click()
     const search = page.getByRole('dialog', { name: /search/i })
-    await search.getByRole('textbox').fill('Sorting')
-    await expectPressFeedback(page, search.getByRole('button', { name: /Sorting algorithms/ }), mode)
+    await search.getByRole('combobox').fill('Sorting')
+    await expectPressFeedback(page, search.getByRole('option', { name: /Sorting algorithms/ }), mode)
     await expect(page.locator('output')).toHaveText('/courses/course-sorting')
 
     await sidebar.getByRole('button', { name: 'Home', exact: true }).click()
@@ -72,15 +72,15 @@ for (const mode of ['System', 'Reduced', 'Off'] as const) {
     expectMotion(await motionOnArrival(page, () => page.getByRole('button', { name: 'Open search' }).click(), '[role="dialog"]', ''), mode)
     const search = page.getByRole('dialog', { name: 'Search' })
     await expect(search).toBeVisible()
-    await expect(search.getByRole('textbox')).toBeFocused()
+    await expect(search.getByRole('combobox')).toBeFocused()
 
-    const entry = await motionOnArrival(page, () => search.getByRole('textbox').fill('Sort'), '[role="dialog"] button', 'Sorting algorithms')
+    const entry = await motionOnArrival(page, () => search.getByRole('combobox').fill('Sort'), '[role="dialog"] [role="option"]', 'Sorting algorithms')
     expectMotion(entry, mode)
-    await expect(search.getByRole('button', { name: /Sorting algorithms/ })).toHaveCSS('opacity', '1')
+    await expect(search.getByRole('option', { name: /Sorting algorithms/ })).toHaveCSS('opacity', '1')
 
     // Closing never holds the page: the next pointer lands at once.
     const goals = page.locator('aside').getByRole('button', { name: 'Goals', exact: true })
-    expect(await reachableAfter(search.getByRole('textbox'), goals, input => {
+    expect(await reachableAfter(search.getByRole('combobox'), goals, input => {
       input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     })).toBe(true)
     await expect(search).toHaveCount(0)
@@ -213,7 +213,7 @@ async function lessonStep(action: Locator) {
 
 for (const mode of ['System', 'Reduced', 'Off'] as const) {
   test(`lesson steps arrive from the reading direction under the motion setting (${mode})`, async ({ page }) => {
-    await open(page, '/learn/course-sorting')
+    await open(page, '/learn/course-sorting?element=reading-1')
     await setMode(page, mode)
     await expect(page.getByRole('heading', { name: 'Bubble sort' })).toBeVisible()
 

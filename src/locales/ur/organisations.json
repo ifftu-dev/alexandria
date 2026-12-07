@@ -13,6 +13,9 @@
     "noCloud": "اس نیٹ ورک کے لیے ابھی کوئی Alexandria Cloud سیٹ نہیں ہے، اس لیے ادارے یہاں آپ تک نہیں پہنچ سکتے۔",
     "noCloudDev": "ڈیولپرز اسے ڈیولپر ترتیبات میں سیٹ کر سکتے ہیں۔",
     "openDeveloper": "ڈیولپر ترتیبات کھولیں",
+    "interviewsTitle": "انٹرویوز",
+    "interviewsDesc": "اداروں کی دعوتیں، آنے والے انٹرویوز اور آفرز، اور آپ کی پینل نشستیں انٹرویوز کے صفحے پر ہیں۔",
+    "interviewsOpen": "انٹرویوز کھولیں",
     "cloudLabel": "Alexandria Cloud کا پتا",
     "cloudDesc": "کوئی دوسرا Alexandria Cloud استعمال کریں، جیسے مقامی طور پر چلنے والا۔ نیٹ ورک کے اپنے کے لیے خالی چھوڑ دیں۔",
     "cloudSaved": "محفوظ ہو گیا۔",
@@ -28,13 +31,9 @@
     "checking": "چیک ہو رہا ہے…",
     "empty": "آپ کے لیے کچھ بھی منتظر نہیں۔",
     "expires": "{when} کو ختم",
-    "noteLabel": "ادارے کے لیے نوٹ (اختیاری)",
-    "answered": "جواب بھیج دیا گیا: {status}",
     "kind": {
       "access": "آپ کی مہارتیں دیکھنا چاہتا ہے",
-      "assessment": "جائزے کی درخواست",
-      "interview": "انٹرویو کی دعوت",
-      "offer": "پیشکش"
+      "assessment": "جائزے کی درخواست"
     },
     "access": {
       "purpose": "وجہ: {purpose}",
@@ -67,38 +66,6 @@
       "exact": "بالکل کیا بھیجا جائے گا",
       "share": "اس ادارے کے ساتھ شیئر کریں",
       "received": "موصول ہو گیا۔ ان کی جانچ: {outcome}"
-    },
-    "interview": {
-      "where": "کہاں",
-      "meetingLink": "میٹنگ لنک",
-      "inAlexandria": "Alexandria میں",
-      "toBeArranged": "ادارہ طے کرے گا",
-      "followsRun": "آپ کے جائزے کے بعد",
-      "chooseTime": "وقت منتخب کریں",
-      "accept": "قبول کریں",
-      "decline": "مسترد کریں",
-      "mode": {
-        "video": "ویڈیو کال",
-        "call": "فون کال",
-        "inPerson": "بالمشافہ",
-        "alexandria": "Alexandria میں"
-      },
-      "integrityAsked": "وہ کال کے دوران Alexandria کی دیانت داری کی جانچ چلانے کو کہتے ہیں۔ شامل ہوتے وقت آپ فیصلہ کرتے ہیں، اور انکار کر سکتے ہیں۔"
-    },
-    "offer": {
-      "starts": "{date} سے آغاز",
-      "accept": "پیشکش قبول کریں",
-      "decline": "پیشکش مسترد کریں"
-    },
-    "history": {
-      "title": "آپ کے جوابات ({count})",
-      "accepted": "قبول کیا",
-      "declined": "مسترد کیا"
-    },
-    "upcoming": {
-      "title": "آنے والے انٹرویوز",
-      "join": "انٹرویو میں شامل ہوں",
-      "opensSoon": "15 منٹ پہلے کھلتا ہے"
     },
     "guardian": {
       "waiting": "{guardian} کا انتظار ہے",

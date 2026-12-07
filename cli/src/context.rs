@@ -163,6 +163,10 @@ impl ProjectContext {
     /// Reads the vault salt from disk and runs Argon2id + HKDF-SHA256,
     /// matching the key derivation in the Tauri app.
     pub fn derive_db_key(&self, password: &str) -> Result<[u8; 32]> {
+        if app_lib::crypto::is_family_vault(&self.vault_dir())? {
+            let vault = app_lib::crypto::keystore::Keystore::open(&self.vault_dir(), password)?;
+            return Ok(vault.derive_db_key());
+        }
         let salt = self.read_vault_salt(password)?;
         Ok(derive_subkey(password, &salt, b"alexandria-db-key"))
     }

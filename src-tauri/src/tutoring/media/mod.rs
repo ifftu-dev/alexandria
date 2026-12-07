@@ -69,8 +69,10 @@ pub const VIDEO_DISABLED_ERROR: &str = "video support is disabled in this build"
 // ── Devices as the webview sees them ─────────────────────────────────
 
 /// User-selected devices for a session. `None` means the platform default.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct DeviceSelection {
+    pub start_camera_off: bool,
+    pub start_microphone_off: bool,
     /// Camera index string as [`MediaDevices::cameras`] reports it, e.g.
     /// "Index(0)" on the desktop. Phones have one camera and ignore it.
     pub camera_index: Option<String>,
@@ -78,6 +80,18 @@ pub struct DeviceSelection {
     pub mic_device_id: Option<String>,
     /// Audio output id as [`MediaDevices::audio_devices`] reports it.
     pub speaker_device_id: Option<String>,
+}
+
+impl Default for DeviceSelection {
+    fn default() -> Self {
+        Self {
+            start_camera_off: true,
+            start_microphone_off: true,
+            camera_index: None,
+            mic_device_id: None,
+            speaker_device_id: None,
+        }
+    }
 }
 
 /// An available camera.

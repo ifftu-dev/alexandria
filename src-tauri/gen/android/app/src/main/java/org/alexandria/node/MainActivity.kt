@@ -13,10 +13,12 @@ import android.provider.Settings
 import android.view.MotionEvent
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityManager
+import android.webkit.WebView
 import android.accessibilityservice.AccessibilityServiceInfo
 import androidx.activity.enableEdgeToEdge
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.view.doOnAttach
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -36,10 +38,10 @@ class MainActivity : TauriActivity() {
     private const val AV_PERMISSION_REQUEST = 0x4156
 
     /** Runtime permissions the native A/V pipeline needs. */
-    private val AV_PERMISSIONS = arrayOf(
-      Manifest.permission.CAMERA,
-      Manifest.permission.RECORD_AUDIO,
-    )
+    private fun avPermissions(mask: Int) = buildList {
+      if ((mask and 1) != 0) add(Manifest.permission.CAMERA)
+      if ((mask and 2) != 0) add(Manifest.permission.RECORD_AUDIO)
+    }
 
     /**
      * The foreground activity, for the Rust side to reach.
@@ -49,6 +51,15 @@ class MainActivity : TauriActivity() {
      * class loader and calls the two static methods below.
      */
     @Volatile private var current: MainActivity? = null
+
+    @JvmStatic
+    fun openAppSettings() {
+      val a = current ?: return
+      a.runOnUiThread {
+        val uri = android.net.Uri.fromParts("package", a.packageName, null)
+        a.startActivity(android.content.Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, uri))
+      }
+    }
 
     @JvmStatic
     fun personhoodLab(action: String): String = PersonhoodLab.dispatch(action)
@@ -69,9 +80,9 @@ class MainActivity : TauriActivity() {
      * 2 = not granted and nothing pending (denied, or never asked).
      */
     @JvmStatic
-    fun avPermissionState(): Int {
+    fun avPermissionState(mask: Int): Int {
       val a = current ?: return 2
-      val granted = AV_PERMISSIONS.all {
+      val granted = avPermissions(mask).all {
         ContextCompat.checkSelfPermission(a, it) == PackageManager.PERMISSION_GRANTED
       }
       return if (granted) 1 else if (pending) 0 else 2
@@ -91,10 +102,10 @@ class MainActivity : TauriActivity() {
      * first and refuses cleanly if the answer is no.
      */
     @JvmStatic
-    fun requestAvPermissions() {
+    fun requestAvPermissions(mask: Int) {
       val a = current ?: return
       if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
-      val missing = AV_PERMISSIONS.filter {
+      val missing = avPermissions(mask).filter {
         ContextCompat.checkSelfPermission(a, it) != PackageManager.PERMISSION_GRANTED
       }
       if (missing.isEmpty()) return
@@ -312,6 +323,17 @@ class MainActivity : TauriActivity() {
     // task keeps its peer connections instead of being killed by Doze /
     // battery optimisation. See P2pForegroundService for details.
     P2pForegroundService.start(this)
+  }
+
+  /**
+   * Hand the window's insets to the page as `--sat`/`--sab`/`--sal`/`--sar`,
+   * which older WebViews cannot read through `env()`. See [SafeAreaInjector].
+   */
+  override fun onWebViewCreate(webView: WebView) {
+    super.onWebViewCreate(webView)
+    webView.doOnAttach {
+      SafeAreaInjector(webView).install(findViewById(android.R.id.content))
+    }
   }
 
   /**

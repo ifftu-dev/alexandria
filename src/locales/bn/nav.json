@@ -9,7 +9,8 @@
     "dashboard": "ড্যাশবোর্ড",
     "myCourses": "আমার কোর্স",
     "inbox": "ইনবক্স",
-    "myChildren": "আমার সন্তানরা"
+    "myChildren": "আমার সন্তানরা",
+    "interviews": "সাক্ষাৎকার"
   },
   "sections": {
     "liveTutoring": "লাইভ টিউটরিং",
@@ -65,6 +66,7 @@
     "roleInstructor": "প্রশিক্ষক",
     "roleInstructorLearner": "প্রশিক্ষক · শিক্ষার্থী মোড",
     "myProfile": "আমার প্রোফাইল",
+    "interviews": "সাক্ষাৎকার",
     "myLearning": "আমার শিক্ষা",
     "myCredentials": "আমার ক্রেডেনশিয়াল",
     "sponsor": "পৃষ্ঠপোষক",

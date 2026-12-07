@@ -69,5 +69,43 @@
     "liveView": "Sentinel Dev · ⌘⇧S",
     "liveNote": "Enable the camera below for a local live preview. During a skill assessment, it also supplies face and gaze signals. Closing this window stops its camera."
   },
-  "talentIndex": {}
+  "talentIndex": {},
+  "family": {
+    "create": "Créer un cahier local pour enfant",
+    "createHint": "Commencez un nouveau cahier sur cet appareil. L’association et le partage se font séparément.",
+    "created": "{name} a un nouveau cahier. Choisissez-le dans Profils et saisissez son mot de passe accompagné.",
+    "assistedPassword": "Mot de passe du cahier géré par un adulte",
+    "repeat": "Saisissez à nouveau le nouveau code",
+    "handover": "Prendre le contrôle de mon cahier",
+    "help": "Obtenir une aide indépendante",
+    "listen": "Lire à voix haute",
+    "screenReader": "Utilise ton lecteur d’écran. Aucune voix locale n’est disponible dans cette langue.",
+    "assistedAccess": "Un dessin non partagé reste en dehors des nouvelles envoyées. Un adulte qui connaît le mot de passe accompagné peut ouvrir ce cahier ici.",
+    "personalAccess": "Un dessin non partagé reste en dehors des nouvelles envoyées. Toute personne qui connaît le code du cahier peut l’ouvrir ici.",
+    "pin": "Code PIN (6 à 12 chiffres)",
+    "method": "Choisis ton nouveau code",
+    "audience": "Avec tes réglages actuels, {names} recevrait le résultat d’une évaluation terminée. Montre toutes les personnes qui le recevraient.",
+    "nobody": "Personne",
+    "tryAgain": "Réessaie. Tu peux lire ou écouter les choix.",
+    "keepDrawing": "Garder le dessin dans mon cahier",
+    "sendDrawing": "Envoyer le dessin",
+    "practicePause": "Entraîne-toi à arrêter les nouvelles destinées à {name}.",
+    "futurePause": "Imagine un futur lien. Comment en arrêterais-tu les nouvelles ?",
+    "keep": "Conserver ce réglage",
+    "pause": "Suspendre les nouvelles",
+    "receives": "Reçoit les résultats",
+    "off": "Ne reçoit pas les résultats",
+    "pauseNotice": "{name} recevra un avis de suspension. Les {count} mises à jour en attente seront écartées. Les envois déjà reçus restent disponibles.",
+    "finish": "Terminer la passation et verrouiller le cahier",
+    "pair": "Associer un responsable",
+    "activity": "Classer et comparer ensemble",
+    "activityPrompt": "Trouve trois objets. Classe-les par taille. Demande à quelqu’un de les classer autrement et d’expliquer ce qui change.",
+    "steps": {
+      "adult": "Saisissez le mot de passe accompagné puis passez l’appareil à l’enfant.",
+      "assessment": "Qui verrait ton résultat ?",
+      "drawing": "Comment garderais-tu un dessin hors des nouvelles envoyées ?",
+      "pause": "Entraîne-toi à suspendre un lien",
+      "review": "Choisis ton code et vérifie chaque adulte"
+    }
+  }
 }

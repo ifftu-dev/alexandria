@@ -54,6 +54,8 @@ pub struct ServedQuestion {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct StartedAttempt {
+    pub private_retry: bool,
+    pub audience_locked: bool,
     pub attempt_id: String,
     pub skill_id: String,
     pub pass_threshold: f64,
@@ -982,6 +984,8 @@ fn start_attempt_core(
     }
 
     Ok(StartedAttempt {
+        audience_locked: crate::p2p::guardian::audience_closed(conn, &attempt_id)?,
+        private_retry: crate::p2p::guardian::private_assessment_retry(conn, &attempt_id)?,
         attempt_id,
         skill_id,
         pass_threshold,
@@ -2071,6 +2075,86 @@ mod tests {
     }
 
     #[test]
+    fn graded_item_counts_follow_the_locked_audience_after_ordinary_submission() {
+        use crate::p2p::guardian::{self, AssessmentDisclosureInput};
+        let ctx = setup();
+        let conn = ctx.db.conn();
+        conn.execute_batch(
+            "INSERT INTO subject_fields(id,name) VALUES('maths','Maths');
+             INSERT INTO subjects(id,name,subject_field_id) VALUES('fractions','Fractions','maths');
+             INSERT INTO skills(id,name,subject_id) VALUES('skill_rust','Compare thirds and sixths','fractions')"
+        ).unwrap();
+        for link in ["A", "B"] {
+            conn.execute(
+                "INSERT INTO guardian_links(id,side,peer_did,shared_key,status,linked_from)
+                VALUES (?1,'ward',?1,zeroblob(32),'active','2024-01-01T00:00:00Z')",
+                [link],
+            )
+            .unwrap();
+        }
+        let inputs = [
+            ("A", "outcome_and_evidence", true),
+            ("B", "outcome_only", false),
+        ]
+        .map(|(id, scope, share_breakdown)| AssessmentDisclosureInput {
+            link_id: id.into(),
+            disclosure_scope: scope.into(),
+            preview_summary: String::new(),
+            share_breakdown,
+        });
+        guardian::lock_assessment_disclosure(conn, "att_1", false, &inputs).unwrap();
+        assert_eq!(
+            grade(&ctx, &[answer("q1", &[0]), answer("q2", &[2])]).score,
+            0.5
+        );
+        for id in ["A", "B"] {
+            let payload = guardian::build_recipient_payload(conn, id).unwrap();
+            let evidence = payload
+                .items
+                .iter()
+                .find(|item| item.source_entity_id == "att_1")
+                .unwrap();
+            assert_eq!(evidence.data["score"], 0.5);
+            assert_eq!(
+                evidence.data["full_credit_items"].as_i64(),
+                (id == "A").then_some(1)
+            );
+            assert_eq!(
+                evidence.data["graded_items"].as_i64(),
+                (id == "A").then_some(2)
+            );
+            assert!(!serde_json::to_string(&payload)
+                .unwrap()
+                .contains("selected_positions"));
+            assert!(evidence.data.get("feedback").is_none());
+            let adult = Database::open_in_memory().unwrap();
+            adult.run_migrations().unwrap();
+            adult
+                .conn()
+                .execute(
+                    "INSERT INTO guardian_links(id,side,peer_did,shared_key,status)
+                 VALUES(?,'guardian',?,zeroblob(32),'active')",
+                    params![id, ctx.did.as_str()],
+                )
+                .unwrap();
+            guardian::apply_activity_payload(adult.conn(), id, &payload).unwrap();
+            let suggestion = crate::guardian_notebooks::notebook(adult.conn(), id)
+                .unwrap()
+                .recommendation
+                .unwrap();
+            assert_eq!(suggestion.evidence.data["score"], 0.5);
+            assert_eq!(
+                suggestion.activity,
+                if id == "A" {
+                    "paper_strips"
+                } else {
+                    "review_together"
+                }
+            );
+        }
+    }
+
+    #[test]
     fn all_correct_passes_and_issues_a_credential() {
         let ctx = setup();
         let r = grade(&ctx, &[answer("q1", &[0]), answer("q2", &[1])]);
@@ -2798,6 +2882,13 @@ mod tests {
         assert_eq!(score, 1.0);
         assert_eq!(passed, 1);
         assert!(graded_at.is_some());
+        assert!(crate::p2p::guardian::lock_assessment_disclosure(
+            ctx.db.conn(),
+            "att_1",
+            false,
+            &[]
+        )
+        .is_err());
     }
 
     #[test]
@@ -2858,6 +2949,53 @@ mod tests {
             "the seeded attempt has not been graded yet"
         );
         assert!(history[0].passed.is_none());
+    }
+
+    #[test]
+    fn guardian_retry_preview_and_lock_stay_private_even_if_the_caller_requests_an_outcome() {
+        use crate::p2p::guardian::{
+            lock_assessment_disclosure, preview_assessment_disclosure, AssessmentDisclosureInput,
+        };
+        let ctx = setup();
+        let conn = ctx.db.conn();
+        conn.execute(
+            "UPDATE assessment_attempts SET attempt_ordinal = 2 WHERE id = 'att_1'",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO guardian_links (id, side, peer_did, status, shared_key)
+             VALUES ('link-fern', 'ward', 'did:key:fern', 'active', zeroblob(32))",
+            [],
+        )
+        .unwrap();
+        let preview = preview_assessment_disclosure(conn, "att_1", false).unwrap();
+        assert!(!preview[0].will_share);
+        let locked = lock_assessment_disclosure(
+            conn,
+            "att_1",
+            false,
+            &[AssessmentDisclosureInput {
+                share_breakdown: false,
+                link_id: "link-fern".into(),
+                disclosure_scope: "outcome_only".into(),
+                preview_summary: String::new(),
+            }],
+        )
+        .unwrap();
+        assert_eq!(locked[0].disclosure_scope, "none");
+        assert!(locked[0].is_practice);
+    }
+
+    #[test]
+    fn first_answer_freezes_an_omitted_guardian_audience_even_if_draft_is_cleared() {
+        let ctx = setup();
+        let conn = ctx.db.conn();
+        save_draft_impl(conn, "att_1", &[answer("q1", &[0])]).unwrap();
+        save_draft_impl(conn, "att_1", &[]).unwrap();
+        assert!(
+            crate::p2p::guardian::lock_assessment_disclosure(conn, "att_1", false, &[]).is_err()
+        );
     }
 
     #[test]

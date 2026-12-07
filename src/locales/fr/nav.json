@@ -9,6 +9,7 @@
     "dashboard": "Tableau de bord",
     "myCourses": "Mes cours",
     "inbox": "Boîte de réception",
+    "interviews": "Entretiens",
     "myChildren": "Mes enfants"
   },
   "sections": {
@@ -65,6 +66,7 @@
     "roleInstructor": "instructeur",
     "roleInstructorLearner": "instructeur · mode apprenant",
     "myProfile": "Mon profil",
+    "interviews": "Entretiens",
     "myLearning": "Mon apprentissage",
     "myCredentials": "Mes justificatifs",
     "sponsor": "Sponsor",

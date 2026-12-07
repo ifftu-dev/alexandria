@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import GuardianInvitePreview from '@/components/guardian/GuardianInvitePreview.vue'
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { listen } from '@tauri-apps/api/event'
@@ -239,6 +240,7 @@ const childInviteCode = ref('')
 const linkingChild = ref(false)
 const linkChildError = ref('')
 const linkedChildName = ref<string | null>(null)
+const childLinkStatus = ref('pending')
 
 async function linkChild() {
   if (!childInviteCode.value.trim()) return
@@ -249,6 +251,7 @@ async function linkChild() {
       'guardian_accept_invite',
       { code: childInviteCode.value.trim() },
     )
+    childLinkStatus.value = link.status
     linkedChildName.value = link.peer_display_name ?? t('onboarding.linkChild.childFallback')
     step.value = 'done'
   } catch (e) {
@@ -387,7 +390,7 @@ async function createWallet() {
     )
     mnemonic.value = result.mnemonic
     try {
-      if (enableBiometricOnSetup.value && biometricAvailable.value) {
+      if (enableBiometricOnSetup.value && profiles.value.length === 1 && biometricAvailable.value) {
         const mode = await storeVaultPasswordForBiometric(result.summary.id, password.value)
         biometricHint.value = mode === 'secure'
           ? t('onboarding.biometric.enabledSecure')
@@ -433,7 +436,7 @@ async function restoreWallet() {
       },
     )
     try {
-      if (enableBiometricOnSetup.value && biometricAvailable.value && activeProfileId.value) {
+      if (enableBiometricOnSetup.value && profiles.value.length === 1 && biometricAvailable.value && activeProfileId.value) {
         const mode = await storeVaultPasswordForBiometric(activeProfileId.value, password.value)
         biometricHint.value = mode === 'secure'
           ? t('onboarding.biometric.enabledSecure')
@@ -845,7 +848,7 @@ function enterApp() {
           </p>
         </div>
 
-        <div v-if="biometricAvailable" class="card p-4 mb-4">
+        <div v-if="biometricAvailable && profiles.length === 0" class="card p-4 mb-4">
           <label class="flex items-start gap-3 cursor-pointer">
             <input
               v-model="enableBiometricOnSetup"
@@ -1045,7 +1048,7 @@ function enterApp() {
       <div v-else-if="step === 'link-child'">
         <h1 class="onb-h2">{{ $t('onboarding.linkChild.heading') }}</h1>
         <p class="onb-sub">
-          {{ $t('onboarding.linkChild.subtitle') }}
+          {{ $t('guardian.consent.terms') }}
         </p>
 
         <div class="card p-5 mb-4">
@@ -1058,9 +1061,7 @@ function enterApp() {
             :placeholder="$t('onboarding.linkChild.placeholder')"
             class="w-full px-3 py-2 text-sm font-mono rounded-md border border-border bg-background focus:outline-none focus:ring-2 focus:ring-ring resize-none"
           />
-          <p class="mt-1 text-xs text-muted-foreground">
-            {{ $t('onboarding.linkChild.hint') }}
-          </p>
+          <GuardianInvitePreview :code="childInviteCode" />
         </div>
 
         <div
@@ -1111,12 +1112,12 @@ function enterApp() {
 
         <div v-if="isMinor" class="card p-4 mb-4 border-warning bg-warning/5 text-start">
           <p class="text-sm text-warning-text font-medium">
-            {{ $t('onboarding.done.minorNotice') }}
+            {{ $t('guardian.consent.terms') }}
           </p>
         </div>
 
         <p v-if="linkedChildName" class="text-sm text-success mb-4">
-          {{ $t('onboarding.done.linkedWith', { name: linkedChildName }) }}
+          {{ linkedChildName }} · {{ $t(childLinkStatus === 'active' ? 'guardian.children.statusActive' : childLinkStatus === 'pending' ? 'guardian.consent.waiting' : 'guardian.children.statusInactive') }}
         </p>
 
         <button

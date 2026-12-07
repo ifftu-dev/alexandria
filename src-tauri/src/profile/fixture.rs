@@ -43,10 +43,17 @@ pub fn state_in(directory: &Path) -> Arc<AppState> {
 }
 
 #[cfg(feature = "review-acceptance")]
-pub async fn activate(state: &AppState) -> String {
+pub async fn activate(state: &Arc<AppState>, paths: super::ProfilePaths) -> String {
+    let profile = state.clone();
     state
         .profile_operations
-        .activate(async { Ok(()) }, async { Ok(()) })
+        .activate(
+            async move {
+                profile.studio.activate();
+                profile.publish_active_profile(paths, false)
+            },
+            async { Ok(()) },
+        )
         .await
         .unwrap();
     state.profile_operations.session().unwrap().to_string()

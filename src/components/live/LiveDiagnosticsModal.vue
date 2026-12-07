@@ -45,10 +45,10 @@ async function copyJson() {
 
     <template #footer>
       <div class="flex flex-wrap items-center gap-2">
-        <AppButton variant="outline" size="sm" @click="emit('refresh')">{{ $t('interviews.common.refresh') }}</AppButton>
-        <AppButton v-if="diagnostics" variant="outline" size="sm" @click="copyJson">{{ copied ? $t('interviews.common.copied') : manualCopy ? $t('tutoring.diagnostics.selectManual') : $t('tutoring.diagnostics.copyJson') }}</AppButton>
+        <AppButton class="min-h-11" variant="outline" size="sm" @click="emit('refresh')">{{ $t('interviews.common.refresh') }}</AppButton>
+        <AppButton v-if="diagnostics" class="min-h-11" variant="outline" size="sm" @click="copyJson">{{ copied ? $t('interviews.common.copied') : manualCopy ? $t('tutoring.diagnostics.selectManual') : $t('tutoring.diagnostics.copyJson') }}</AppButton>
         <span class="flex-1" />
-        <AppButton size="sm" @click="emit('close')">{{ $t('interviews.common.close') }}</AppButton>
+        <AppButton class="min-h-11" size="sm" @click="emit('close')">{{ $t('interviews.common.close') }}</AppButton>
       </div>
     </template>
   </AppModal>

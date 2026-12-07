@@ -45,6 +45,14 @@
       "title": "凭证已签发",
       "body": "新凭证已添加到您的钱包。"
     },
+    "guardian_learning_update": {
+      "title": "学习动态",
+      "body": "你有一条新的学习动态。"
+    },
+    "guardian_safety_alert": {
+      "title": "紧急提醒",
+      "body": "请立即打开 Alexandria。"
+    },
     "guardian_request": {
       "title": "监护人已关联您的账户",
       "body": "一位监护人现在可以监督此账户。"

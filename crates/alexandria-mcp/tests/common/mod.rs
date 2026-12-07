@@ -18,6 +18,7 @@ use rmcp::{
     model::CallToolRequestParams, service::RunningService, transport::TokioChildProcess,
     RoleClient, ServiceExt,
 };
+use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
 use rusqlite::Connection;
 use serde_json::{json, Value};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -79,7 +80,30 @@ impl BrokerHost for Profile {
             pause.entered.send(()).unwrap();
             pause.proceed.recv().unwrap();
         }
-        f(&db).map_err(|error| error.to_string())
+        // Exercise every broker operation in this harness with the same privacy boundary.
+        let history_read = Arc::new(AtomicBool::new(false));
+        let read = history_read.clone();
+        db.authorizer(Some(move |ctx: AuthContext<'_>| {
+            if matches!(
+                ctx.action,
+                AuthAction::Read {
+                    table_name: "search_history",
+                    ..
+                }
+            ) {
+                read.store(true, Ordering::Relaxed);
+            }
+            Authorization::Allow
+        }))
+        .unwrap();
+        let result = f(&db);
+        db.authorizer(None::<fn(AuthContext<'_>) -> Authorization>)
+            .unwrap();
+        assert!(
+            !history_read.load(Ordering::Relaxed),
+            "broker read palette history"
+        );
+        result.map_err(|error| error.to_string())
     }
 
     fn fetch_content(&self, blob: &str) -> broker::ContentFuture<'_> {

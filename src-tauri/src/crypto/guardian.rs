@@ -1,16 +1,14 @@
 //! Guardian invite codes (cross-device parental oversight).
 //!
-//! A gated minor generates an invite carrying their dial info plus a
-//! fresh 32-byte shared key — the same shape as device pairing
-//! ([`super::pairing`]) but deliberately CROSS-USER: the accepting
-//! parent has a different identity, so there is no stake-address
-//! match. Possession of the (out-of-band) code is what authorises the
-//! link; every subsequent guardian exchange is sealed under the key.
+//! The learner creates a single-use code containing dial information and a
+//! fresh 32-byte link key. The adult confirms the named learner on their own
+//! profile and sends a credential-backed offer. The learner reviews that adult
+//! and an example of future updates before confirming on their own profile.
 //!
-//! Invites live longer than pairing codes (days, not minutes): the
-//! parent may be remote and offline — the *code* waits, not a
-//! connection. It is still a one-time secret; the child side consumes
-//! it on first use.
+//! An unexpired offer survives disconnects. The adult's next matching request
+//! after learner confirmation consumes the invite, activates the ward link and
+//! records the boundary for future sharing. The sealed completion reply lets
+//! the adult activate their side. Earlier learning activity stays private.
 
 use base64::Engine;
 use serde::{Deserialize, Serialize};

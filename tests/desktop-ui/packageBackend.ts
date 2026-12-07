@@ -109,7 +109,8 @@ export function packageBackend(options: PackageBackendOptions = {}) {
     version: 1, status: 'published', published_at: '2026-11-01', on_chain_tx: null, created_at: '2026-11-01', updated_at: '2026-11-01',
   }
   const enrollment: Enrollment = { id: ENROLLMENT, course_id: course.id, course_document_cid: null, course_document_version: null,
-    completion_policy_json: null, enrolled_at: '2026-11-01', completed_at: null, status: 'active', updated_at: '2026-11-01' }
+    completion_policy_json: null, enrolled_at: '2026-11-01', completed_at: null, status: 'active', updated_at: '2026-11-01',
+    last_element_id: null }
   const chapter: Chapter = { id: 'chapter-safety', course_id: course.id, title: 'The package', description: null, position: 0 }
   const element: Element = { id: ELEMENT, chapter_id: chapter.id, title: 'Workshop safety', element_type: 'package',
     content_cid: HASH, content_inline: null, position: 0, duration_seconds: null }
@@ -306,6 +307,7 @@ export function packageBackend(options: PackageBackendOptions = {}) {
       case 'list_elements': return args.chapterId === chapter.id ? [element] : []
       case 'list_enrollments': return [enrollment]
       case 'get_progress': return [...progress.values()]
+      case 'resume_lesson': return { chapter_id: chapter.id, element_id: element.id }
       case 'update_progress': {
         const req = args.req as { status: string, score: number | null }
         return writeProgress(req.status, req.score)

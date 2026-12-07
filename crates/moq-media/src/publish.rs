@@ -35,7 +35,7 @@ use hang::catalog::VideoConfig;
 #[cfg(any(feature = "video", feature = "video-ios"))]
 use std::sync::atomic::AtomicU32;
 #[cfg(any(feature = "video", feature = "video-ios"))]
-use tokio_util::sync::DropGuard;
+use std::sync::mpsc;
 #[cfg(any(feature = "video", feature = "video-ios"))]
 use tracing::debug;
 
@@ -379,7 +379,7 @@ pub struct VideoRenditions {
     make_encoder: Box<dyn Fn(VideoPreset) -> Result<Box<dyn VideoEncoder>> + Send>,
     source: SharedVideoSource,
     renditions: HashMap<String, VideoPreset>,
-    _shared_source_cancel_guard: DropGuard,
+    _capture_worker: CaptureWorker,
 }
 
 #[cfg(any(feature = "video", feature = "video-ios"))]
@@ -388,8 +388,7 @@ impl VideoRenditions {
         source: impl VideoSource,
         presets: impl IntoIterator<Item = VideoPreset>,
     ) -> Self {
-        let shutdown_token = CancellationToken::new();
-        let source = SharedVideoSource::new(source, shutdown_token.clone());
+        let (source, capture_worker) = SharedVideoSource::new(source);
         let renditions = presets
             .into_iter()
             .map(|preset| (format!("video-{preset}"), preset))
@@ -398,7 +397,7 @@ impl VideoRenditions {
             make_encoder: Box::new(|preset| Ok(Box::new(E::with_preset(preset)?))),
             renditions,
             source,
-            _shared_source_cancel_guard: shutdown_token.drop_guard(),
+            _capture_worker: capture_worker,
         }
     }
 
@@ -440,83 +439,111 @@ pub(crate) struct SharedVideoSource {
     name: String,
     frames_rx: tokio::sync::watch::Receiver<Option<crate::av::VideoFrame>>,
     format: crate::av::VideoFormat,
-    running: Arc<AtomicBool>,
-    thread: Arc<std::thread::JoinHandle<()>>,
+    thread: std::thread::Thread,
     subscriber_count: Arc<AtomicU32>,
 }
 
 #[cfg(any(feature = "video", feature = "video-ios"))]
+struct CaptureWorker {
+    shutdown: CancellationToken,
+    thread: std::thread::Thread,
+    released: mpsc::Receiver<()>,
+}
+
+#[cfg(any(feature = "video", feature = "video-ios"))]
+impl Drop for CaptureWorker {
+    fn drop(&mut self) {
+        self.shutdown.cancel();
+        self.thread.unpark();
+        // A stalled native capture call must not freeze the room controls.
+        if let Err(mpsc::RecvTimeoutError::Timeout) =
+            self.released.recv_timeout(Duration::from_millis(250))
+        {
+            warn!("video source is still finishing a native capture call");
+        }
+    }
+}
+
+#[cfg(any(feature = "video", feature = "video-ios"))]
 impl SharedVideoSource {
-    fn new(mut source: impl VideoSource, shutdown: CancellationToken) -> Self {
+    fn new(mut source: impl VideoSource) -> (Self, CaptureWorker) {
         let name = source.name().to_string();
         let format = source.format();
         let (tx, rx) = tokio::sync::watch::channel(None);
-        let running = Arc::new(AtomicBool::new(false));
+        let shutdown = CancellationToken::new();
+        let (released_tx, released_rx) = mpsc::channel();
+        let subscribers = Arc::new(AtomicU32::new(0));
         let thread = spawn_thread(format!("vshr-{}", source.name()), {
             let shutdown = shutdown.clone();
-            let running = running.clone();
+            let subscribers = subscribers.clone();
             move || {
                 const STATS_WINDOW: u32 = 300;
                 let frame_time = Duration::from_secs_f32(1. / 30.);
-                let start = Instant::now();
                 let mut window_started = Instant::now();
                 let mut delivered: u32 = 0;
                 let mut reading = Duration::ZERO;
-                for i in 0.. {
+                'capture: loop {
+                    if let Err(err) = source.stop() {
+                        warn!("Failed to stop video source: {err:#}");
+                    }
+                    while subscribers.load(Ordering::Acquire) == 0 {
+                        if shutdown.is_cancelled() {
+                            break 'capture;
+                        }
+                        std::thread::park();
+                    }
                     if shutdown.is_cancelled() {
                         break;
                     }
-
-                    loop {
-                        if running.load(Ordering::Relaxed) {
-                            break;
-                        }
-                        if let Err(err) = source.stop() {
-                            warn!("Failed to stop video source: {err:#}");
-                        }
-                        std::thread::park();
-                        if let Err(err) = source.start() {
-                            warn!("Failed to stop video source: {err:#}");
-                        }
+                    if let Err(err) = source.start() {
+                        warn!("Failed to start video source: {err:#}");
+                        break;
                     }
 
-                    let read_started = Instant::now();
-                    match source.pop_frame() {
-                        Ok(Some(frame)) => {
-                            reading += read_started.elapsed();
-                            delivered += 1;
-                            let _ = tx.send(Some(frame));
+                    while !shutdown.is_cancelled() && subscribers.load(Ordering::Acquire) > 0 {
+                        let read_started = Instant::now();
+                        match source.pop_frame() {
+                            Ok(Some(frame)) if !shutdown.is_cancelled() => {
+                                reading += read_started.elapsed();
+                                delivered += 1;
+                                let _ = tx.send(Some(frame));
+                            }
+                            Ok(_) => {}
+                            Err(_) => break 'capture,
                         }
-                        Ok(None) => {}
-                        Err(_) => break,
-                    }
-                    if delivered == STATS_WINDOW {
-                        info!(
-                            "video source {}: {:.1} fps, {:.1} ms a frame to read",
-                            source.name(),
-                            f64::from(delivered) / window_started.elapsed().as_secs_f64(),
-                            reading.as_secs_f64() * 1000.0 / f64::from(delivered),
-                        );
-                        delivered = 0;
-                        reading = Duration::ZERO;
-                        window_started = Instant::now();
-                    }
-                    let expected = frame_time * i;
-                    let actual = start.elapsed();
-                    if actual < expected {
-                        std::thread::sleep(expected - actual);
+                        if delivered == STATS_WINDOW {
+                            info!(
+                                "video source {}: {:.1} fps, {:.1} ms a frame to read",
+                                source.name(),
+                                f64::from(delivered) / window_started.elapsed().as_secs_f64(),
+                                reading.as_secs_f64() * 1000.0 / f64::from(delivered),
+                            );
+                            delivered = 0;
+                            reading = Duration::ZERO;
+                            window_started = Instant::now();
+                        }
+                        if let Some(remaining) = frame_time.checked_sub(read_started.elapsed()) {
+                            std::thread::park_timeout(remaining);
+                        }
                     }
                 }
+                drop(source);
+                let _ = released_tx.send(());
             }
         });
-        Self {
+        let source = Self {
             name,
             format,
             frames_rx: rx,
-            thread: Arc::new(thread),
-            running,
-            subscriber_count: Default::default(),
-        }
+            thread: thread.thread().clone(),
+            subscriber_count: subscribers,
+        };
+        let worker = CaptureWorker {
+            shutdown,
+            thread: thread.thread().clone(),
+            released: released_rx,
+        };
+        (source, worker)
     }
 }
 
@@ -531,10 +558,9 @@ impl VideoSource for SharedVideoSource {
     }
 
     fn start(&mut self) -> anyhow::Result<()> {
-        let prev_count = self.subscriber_count.fetch_add(1, Ordering::Relaxed);
+        let prev_count = self.subscriber_count.fetch_add(1, Ordering::AcqRel);
         if prev_count == 0 {
-            self.running.store(true, Ordering::Relaxed);
-            self.thread.thread().unpark();
+            self.thread.unpark();
         }
         Ok(())
     }
@@ -548,7 +574,7 @@ impl VideoSource for SharedVideoSource {
             .expect("always returns Some")
             == 1
         {
-            self.running.store(false, Ordering::Relaxed);
+            self.thread.unpark();
         }
         Ok(())
     }
@@ -784,7 +810,7 @@ impl Drop for EncoderThread {
 mod shared_source_tests {
     use std::time::{Duration, Instant};
 
-    use tokio_util::sync::CancellationToken;
+    use std::sync::mpsc;
 
     use super::SharedVideoSource;
     use crate::av::{PixelFormat, VideoFormat, VideoFrame, VideoSource};
@@ -792,6 +818,8 @@ mod shared_source_tests {
     /// A camera that blocks for each frame, like nokhwa's, numbering them.
     struct CountingCamera {
         next: u8,
+        events: Option<mpsc::Sender<&'static str>>,
+        blocked_read: Option<mpsc::Receiver<()>>,
     }
 
     impl VideoSource for CountingCamera {
@@ -805,6 +833,10 @@ mod shared_source_tests {
             }
         }
         fn pop_frame(&mut self) -> anyhow::Result<Option<VideoFrame>> {
+            if let Some(blocked) = self.blocked_read.take() {
+                self.events.as_ref().unwrap().send("reading").unwrap();
+                blocked.recv().unwrap();
+            }
             std::thread::sleep(Duration::from_millis(5));
             self.next = self.next.wrapping_add(1);
             Ok(Some(VideoFrame {
@@ -813,17 +845,75 @@ mod shared_source_tests {
             }))
         }
         fn start(&mut self) -> anyhow::Result<()> {
+            if let Some(events) = &self.events {
+                let _ = events.send("started");
+            }
             Ok(())
         }
         fn stop(&mut self) -> anyhow::Result<()> {
+            if let Some(events) = &self.events {
+                let _ = events.send("stopped");
+            }
             Ok(())
         }
     }
 
+    impl Drop for CountingCamera {
+        fn drop(&mut self) {
+            if let Some(events) = &self.events {
+                let _ = events.send("released");
+            }
+        }
+    }
+
+    #[test]
+    fn dropping_an_idle_capture_releases_the_camera_without_restarting_it() {
+        let (tx, rx) = mpsc::channel();
+        let (mut preview, worker) = SharedVideoSource::new(CountingCamera {
+            next: 0,
+            events: Some(tx),
+            blocked_read: None,
+        });
+        assert_eq!(rx.recv_timeout(Duration::from_secs(1)).unwrap(), "stopped");
+        drop(worker);
+        assert_eq!(rx.try_recv().unwrap(), "released");
+        preview.start().unwrap();
+        assert!(matches!(
+            rx.try_recv(),
+            Err(mpsc::TryRecvError::Disconnected)
+        ));
+    }
+
+    #[test]
+    fn a_late_native_read_cannot_publish_or_restart_after_leaving() {
+        let (events, observed) = mpsc::channel();
+        let (unblock, blocked_read) = mpsc::channel();
+        let (mut preview, worker) = SharedVideoSource::new(CountingCamera {
+            next: 0,
+            events: Some(events),
+            blocked_read: Some(blocked_read),
+        });
+        let event = || observed.recv_timeout(Duration::from_secs(2)).unwrap();
+        assert_eq!(event(), "stopped");
+        preview.start().unwrap();
+        assert_eq!(event(), "started");
+        assert_eq!(event(), "reading");
+        drop(worker);
+        assert!(observed.try_recv().is_err());
+        preview.start().unwrap();
+        unblock.send(()).unwrap();
+        assert_eq!(event(), "stopped");
+        assert_eq!(event(), "released");
+        assert!(preview.frames_rx.borrow().is_none());
+    }
+
     #[test]
     fn a_consumer_never_gets_the_same_frame_twice() {
-        let shutdown = CancellationToken::new();
-        let mut shared = SharedVideoSource::new(CountingCamera { next: 0 }, shutdown.clone());
+        let (mut shared, _worker) = SharedVideoSource::new(CountingCamera {
+            next: 0,
+            events: None,
+            blocked_read: None,
+        });
         shared.start().unwrap();
         let mut seen = Vec::new();
         let deadline = Instant::now() + Duration::from_millis(500);
@@ -833,7 +923,6 @@ mod shared_source_tests {
             }
             std::thread::sleep(Duration::from_millis(1));
         }
-        shutdown.cancel();
         assert!(seen.len() > 5, "frames arrived: {seen:?}");
         assert!(
             seen.windows(2).all(|w| w[0] != w[1]),

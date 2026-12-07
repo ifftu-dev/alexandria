@@ -45,6 +45,14 @@
       "title": "Credencial emitida",
       "body": "Se ha añadido una nueva credencial a tu cartera."
     },
+    "guardian_learning_update": {
+      "title": "Novedad de aprendizaje",
+      "body": "Tienes una novedad sobre el aprendizaje."
+    },
+    "guardian_safety_alert": {
+      "title": "Aviso urgente",
+      "body": "Abre Alexandria ahora, por favor."
+    },
     "guardian_request": {
       "title": "Un tutor se ha vinculado a tu cuenta",
       "body": "Un tutor supervisa ahora esta cuenta."

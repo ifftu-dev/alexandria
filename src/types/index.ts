@@ -1,12 +1,39 @@
-// ============================================
+// =====================================
 // Alexandria v2 — Shared TypeScript Types
 // Generated from Rust domain structs (src-tauri/src/domain/)
-// ============================================
+// =====================================
 
 import type { ChatLocation, ConnectionLocation, ProposalKind, Protocol } from '@/generated/chat-vocab'
 import type { NotificationKind, NotificationSource, PushErrorCode } from '@/generated/notification-vocab'
 
 export type { ChatLocation }
+
+// ---- Search history ----
+
+export interface OpenedItem {
+  id: string
+  kind: 'skill' | 'course' | 'catalog' | 'classroom'
+  title: string
+  subtitle: string | null
+  icon: string | null
+  route: string
+}
+
+export interface RecentItem extends OpenedItem {
+  used_at: number
+}
+
+export interface RecentSearch {
+  id: string
+  surface: string
+  query: string
+  used_at: number
+}
+
+export interface SearchHistory {
+  searches: RecentSearch[]
+  items: RecentItem[]
+}
 
 // ---- Identity & Profile ----
 
@@ -37,6 +64,7 @@ export interface AccountStatus {
   birthdate: string | null
   is_minor: boolean
   /** 'active' | 'pending_guardian' (minor awaiting guardian link). */
+  reopen_after_activation?: boolean
   activation_state: string
 }
 
@@ -75,7 +103,12 @@ export type Avatar =
   | { kind: 'image'; value: { hash: string } }
   | { kind: 'identicon' }
 
+export type ProfileUnlockMode = 'password' | 'age_appropriate_pin' | 'adult_assisted'
+
 export interface ProfileSummary {
+  management_mode?: 'self_managed' | 'adult_managed'
+  unlock_mode?: ProfileUnlockMode
+  local_child?: boolean
   id: string
   network_id: string
   display_name: string
@@ -804,6 +837,14 @@ export interface Enrollment {
   completed_at: string | null
   status: string
   updated_at: string
+  /** The lesson last opened in this enrolment, on any of the learner's devices. */
+  last_element_id: string | null
+}
+
+/** Where the player opens a course (`resume_lesson`). */
+export interface ResumeLesson {
+  chapter_id: string
+  element_id: string
 }
 
 export interface ElementProgress {
@@ -1983,15 +2024,20 @@ export interface TutoringPeer {
   display_name: string | null
   broadcasts: string[]
   connected: boolean
+  mic_on?: boolean | null
+  speaking?: boolean | null
 }
 
 export interface TutoringSessionStatus {
+  requires_guardian: boolean
+  invitation?: string | null
   session_id: string
   session_title: string
   ticket: string
   peers: TutoringPeer[]
   video_enabled: boolean
   audio_enabled: boolean
+  self_speaking?: boolean
   screen_sharing: boolean
   /** The camera peers see, by the system's name for it; null when the camera is off or the screen is shared. */
   camera_name?: string | null
@@ -2052,6 +2098,26 @@ export type InterviewSignal =
   | { live_segment: { segment_id: string } }
 
 /** `tutoring:interview-signal`: a signal from another participant in the call. */
+/** Whose interview choices a room-channel message carries. */
+export type InterviewConsentSubject = 'candidate' | { panelist: { member_id: string } }
+
+/** One participant's interview choices. Camera and voice checks are part of the integrity check. */
+export interface InterviewConsentChoices {
+  transcript: boolean
+  integrity: boolean
+  camera: boolean
+  voice: boolean
+}
+
+/** A participant's choices as their own device announced them; `sender` is the signing node. */
+export interface InterviewConsentMessage {
+  sender: string
+  sender_name: string | null
+  subject: InterviewConsentSubject
+  choices: InterviewConsentChoices
+  timestamp: number
+}
+
 export interface InterviewSignalMessage {
   sender: string
   sender_name: string | null
@@ -2131,9 +2197,19 @@ export interface InterviewParticipant {
   consent_video_recording: boolean
   consent_sentinel: boolean
   consent_camera: boolean
+  /** Voice checks in the participant's integrity check. */
+  consent_voice: boolean
   consented_at: string | null
   revoked_at: string | null
+  /** Where the recorded choices were given; null until they answer. */
+  consent_source: InterviewConsentSource | null
+  /** The organisation's id for a panel member, shared by the panel's devices. */
+  member_id: string | null
+  /** The participant this device answers for itself. */
+  this_device: boolean
 }
+
+export type InterviewConsentSource = 'own_device' | 'hand_over'
 
 export interface InterviewCriterion {
   id: string
@@ -2180,6 +2256,36 @@ export interface InterviewFollowup {
   created_at: string
 }
 
+export interface InterviewScorecardRating {
+  coverage: InterviewCriterionStatus
+  criterion: string
+  rating: number | null
+}
+
+export interface InterviewSentScorecard {
+  ratings: InterviewScorecardRating[]
+  recommendation: 'strong_yes' | 'yes' | 'no' | 'strong_no'
+  notes: string
+  sent_at: string
+}
+
+export interface InterviewPanelSeat {
+  organization: string
+  sent_scorecard: InterviewSentScorecard | null
+}
+
+/** A seat on an organisation's interview panel held on this device (`interview_panel_seats`). */
+export interface HeldPanelSeat {
+  /** The local interview session the seat is attached to; its lobby is `/panel/{session_id}`. */
+  session_id: string
+  organization: string
+  title: string
+  status: InterviewStatus
+  created_at: string
+  ended_at: string | null
+  scorecard_sent_at: string | null
+}
+
 export interface InterviewBundle {
   session: InterviewSession
   participants: InterviewParticipant[]
@@ -2187,6 +2293,7 @@ export interface InterviewBundle {
   transcript: InterviewTranscriptSegment[]
   notes: InterviewNote[]
   followups: InterviewFollowup[]
+  panel_seat?: InterviewPanelSeat | null
 }
 
 export interface CreateInterviewRequest {
@@ -2217,6 +2324,7 @@ export interface InterviewConsentRequest {
   consent_video_recording: boolean
   consent_sentinel: boolean
   consent_camera: boolean
+  consent_voice: boolean
 }
 
 export interface AppendInterviewTranscriptRequest {
@@ -3042,10 +3150,10 @@ export interface DerivedSkillState {
   computed_at: string
 }
 
-// ============================================================
+// =====================================================
 // Community plugin system — Phase 1
 // See docs/plugins.md
-// ============================================================
+// =====================================================
 
 /** Capabilities a plugin can declare. Only these are recognized at the
  *  protocol level in v1; adding more requires a host release. */
@@ -3237,7 +3345,9 @@ export interface PreviewReceipt {
   verified: boolean
 }
 
-// ---- Guardian links (parental oversight) ----
+// ---- Guardian links (parental oversight & per-recipient family access) ----
+
+export type GuardianLinkStatus = 'pending' | 'active' | 'paused' | 'revoked'
 
 export interface GuardianLinkInfo {
   id: string
@@ -3245,10 +3355,152 @@ export interface GuardianLinkInfo {
   side: 'ward' | 'guardian'
   peer_did: string
   peer_display_name: string | null
-  status: 'pending' | 'active' | 'revoked'
+  status: GuardianLinkStatus
   child_birthdate: string | null
   created_at: string
   last_sync_at: string | null
+  linked_from: string | null
+  paused_at: string | null
+  resume_from: string | null
+  link_label: string
+}
+
+export interface PauseNoticePreview {
+  link_id: string
+  recipient_name: string
+  notice_text: string
+  effective_at: string
+  already_delivered_count: number
+  pending_discard_count: number
+  reason_stays_private: boolean
+}
+
+export type AssessmentDisclosureScope =
+  | 'none'
+  | 'outcome_only'
+  | 'outcome_and_feedback'
+  | 'outcome_and_evidence'
+
+export interface AssessmentDisclosureInput {
+  share_breakdown?: boolean
+  link_id: string
+  disclosure_scope: AssessmentDisclosureScope
+  preview_summary?: string
+}
+
+export interface AssessmentDisclosurePreview {
+  share_breakdown?: boolean
+  link_id: string
+  recipient_name: string
+  link_status: GuardianLinkStatus
+  disclosure_scope: AssessmentDisclosureScope
+  will_share: boolean
+  example_summary: string
+  locked: boolean
+}
+
+export interface AssessmentDisclosureRecord {
+  id: string
+  attempt_id: string
+  link_id: string
+  disclosure_scope: AssessmentDisclosureScope
+  is_practice: boolean
+  preview_summary: string
+  locked_at: string
+}
+
+export type OneTimeShareItemKind =
+  | 'drawing'
+  | 'note'
+  | 'attempt'
+  | 'work_sample'
+  | 'activity_response'
+
+export type ShareHelpStyle =
+  | 'let_me_try_first'
+  | 'work_it_out_with_me'
+  | 'just_showing'
+
+export interface OneTimeShareInput {
+  recipient_link_ids: string[]
+  item_kind: OneTimeShareItemKind
+  source_id?: string | null
+  title: string
+  summary: string
+  learner_words?: string | null
+  help_style?: ShareHelpStyle | null
+  attachment_cid?: string | null
+}
+
+export interface ShareRecipientSummary {
+  link_id: string
+  display_name: string
+  status: GuardianLinkStatus
+}
+
+export interface OneTimeSharePreview {
+  recipients: ShareRecipientSummary[]
+  excluded_recipients: ShareRecipientSummary[]
+  item_kind: OneTimeShareItemKind
+  title: string
+  summary: string
+  learner_words: string | null
+  help_style: ShareHelpStyle | null
+  attachment_cid: string | null
+}
+
+export interface GuardianShareRecord {
+  id: string
+  share_group_id: string
+  link_id: string
+  item_kind: OneTimeShareItemKind
+  source_id: string | null
+  title: string
+  summary: string
+  learner_words: string | null
+  help_style: ShareHelpStyle | null
+  attachment_cid: string | null
+  delivery_status: 'waiting_for_connection' | 'delivered' | 'seen' | 'recipient_unavailable' | 'discarded'
+  created_at: string
+  delivered_at: string | null
+  seen_at: string | null
+}
+
+export interface GuardianActivityItemRecord {
+  id: string
+  link_id: string
+  idempotency_key: string
+  item_kind: string
+  source_entity_id: string
+  title: string
+  summary: string
+  evidence_level:
+    | 'summary'
+    | 'score_only'
+    | 'feedback'
+    | 'evidence'
+    | 'shared_item'
+    | 'notice'
+    | 'help_request'
+  data: Record<string, unknown>
+  occurred_at: string
+  received_at: string
+  seen_at: string | null
+}
+
+export interface GuardianOutboxRecord {
+  id: string
+  link_id: string
+  idempotency_key: string
+  item_kind: string
+  source_entity_id: string | null
+  status: 'queued' | 'held' | 'delivered' | 'discarded'
+  auth_state: 'authorized' | 'uncertain' | 'revoked' | 'paused'
+  attempts: number
+  last_error: string | null
+  created_at: string
+  updated_at: string
+  delivered_at: string | null
 }
 
 // ---- Instructor dashboard ----
@@ -3495,6 +3747,8 @@ export interface ServedQuestion {
 }
 
 export interface StartedAttempt {
+  private_retry?: boolean
+  audience_locked?: boolean
   attempt_id: string
   skill_id: string
   pass_threshold: number
@@ -4388,6 +4642,68 @@ export interface NotificationOpen {
   route: string
 }
 
+export interface SafetyEndpoint {
+  addresses: string[]
+  did: string
+  peer: string
+}
+export interface SafetyHelpView {
+  can_provision: boolean
+  endpoint: SafetyEndpoint | null
+  contacts: { id: string; name: string; kind: 'family' | 'verified_independent' }[]
+  untested: SafetyHelpView['contacts']
+  requests: { id: string; route: string; recipient: string; status: 'waiting_for_connection' | 'delivered' | 'seen' | 'recipient_unavailable' }[]
+}
+export interface SafetyInboxItem {
+  sender: string
+  route: string
+  id: string
+  seen: boolean
+  received_at: string
+}
+
+export interface NotebookCover {
+  cover_preset: 'paper_fox' | 'garden' | 'stars'
+  cover_image: string | null
+  cover_story: string
+  accent_color: 'copper' | 'teal' | 'violet'
+  chart_pattern: 'solid' | 'striped' | 'dotted'
+}
+
+export interface GuardianNotebook {
+  display_name: string | null
+  cover: NotebookCover
+  highlight: GuardianActivityItemRecord | null
+  last_received_at: string | null
+  recommendation: {
+    activity: 'paper_strips' | 'review_together'
+    evidence: GuardianActivityItemRecord
+  } | null
+}
+
+export interface LocalNotebook {
+  child_key: string
+  display_name: string
+  cover: NotebookCover
+}
+
+export interface SavedRecallQuestion {
+  id: string
+  question_text: string
+  course_id: string | null
+  element_id: string | null
+  lesson_title: string
+}
+
+export interface NotebookWork {
+  id: string
+  kind: 'note' | 'attempt' | 'lesson' | 'activity'
+  title: string
+  body: string | null
+  score: number | null
+}
+
+export type * from './familyPlanner'
 export interface SearchPackStatus {
   state: 'absent' | 'downloading' | 'ready' | 'damaged' | 'wrong_revision'
   size_bytes: number

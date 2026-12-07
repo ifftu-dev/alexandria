@@ -72,3 +72,69 @@ it('does not unlock from a biometric result after the picker has been left', asy
   await flushPromises()
   expect(mocks.invoke.mock.calls.some(([command]) => command === 'unlock_profile')).toBe(false)
 })
+
+it('requires the local child’s own unlock on a shared tablet after handover', async () => {
+  mocks.biometric.mockResolvedValue(true)
+  mocks.invoke.mockImplementation(async command => {
+    if (command === 'list_profiles') return [{
+      id: 'child', local_child: true, management_mode: 'self_managed', unlock_mode: 'age_appropriate_pin',
+      display_name: 'Learner', avatar: { kind: 'identicon' }, color: '#000', created_at: '',
+    }]
+    return null
+  })
+  const Picker = (await import('./ProfileSelect.vue')).default
+  const wrapper = mount(Picker, { global: {
+    plugins: [createI18n({ legacy: false, locale: 'en', missingWarn: false, fallbackWarn: false })],
+    stubs: { Starfield: true, Transition: true, AddProfileTile: true },
+  } })
+  await flushPromises()
+  await wrapper.get('button[aria-pressed]').trigger('click')
+  await flushPromises()
+  expect(mocks.vaultPassword).not.toHaveBeenCalled()
+  expect(wrapper.get('input[type=password]').attributes('inputmode')).toBe('numeric')
+  expect(mocks.invoke.mock.calls.some(([command]) => command === 'unlock_profile')).toBe(false)
+  wrapper.unmount()
+})
+
+it('requires a personal credential on a shared device for an existing self-managed learner', async () => {
+  mocks.biometric.mockResolvedValue(true)
+  mocks.invoke.mockImplementation(async command => command === 'list_profiles' ? ['Guardian', 'Learner'].map(id => ({
+    id, display_name: id, avatar: { kind: 'identicon' }, color: '#000', created_at: '',
+  })) : null)
+  const Picker = (await import('./ProfileSelect.vue')).default
+  const wrapper = mount(Picker, { global: {
+    plugins: [createI18n({ legacy: false, locale: 'en', missingWarn: false, fallbackWarn: false })],
+    stubs: { Starfield: true, Transition: true, AddProfileTile: true },
+  } })
+  await flushPromises()
+  await wrapper.findAll('button[aria-pressed]')[1]!.trigger('click')
+  await flushPromises()
+  expect(mocks.vaultPassword).not.toHaveBeenCalled()
+  expect(wrapper.get('input[type=password]').isVisible()).toBe(true)
+  wrapper.unmount()
+})
+
+it.each(['password', 'biometric'])('opens the opted-in parent’s planner after %s unlock', async method => {
+  mocks.biometric.mockResolvedValue(method === 'biometric')
+  const fixture = mocks.invoke.getMockImplementation()!
+  mocks.invoke.mockImplementation(async cmd => {
+    if (cmd === 'get_account_status') return { roles: ['learner','parent'], activation_state: 'active' }
+    if (cmd === 'list_settings') return [{ key: 'guardian.start_screen', current_value: 'planner', kind: 'string' }]
+    return fixture(cmd)
+  })
+  const Picker = (await import('./ProfileSelect.vue')).default
+  const wrapper = mount(Picker, { global: {
+    plugins: [createI18n({ legacy: false, locale: 'en', missingWarn: false, fallbackWarn: false })],
+    stubs: { Starfield: true, Transition: true, AddProfileTile: true },
+  } })
+  await flushPromises()
+  await wrapper.get('button[aria-pressed]').trigger('click')
+  await flushPromises()
+  if (method === 'password') {
+    await wrapper.get('input[type=password]').setValue('password')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+  }
+  expect(mocks.replace).toHaveBeenCalledWith('/guardian')
+  wrapper.unmount()
+})

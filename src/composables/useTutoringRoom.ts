@@ -59,6 +59,7 @@ let chatUnlisten: (() => void) | null = null
 let transcriptUnlisten: (() => void) | null = null
 let peerEndedUnlisten: (() => void) | null = null
 let peerNameUnlisten: (() => void) | null = null
+let participantAudioUnlisten: (() => void) | null = null
 let audioLevelUnlisten: (() => void) | null = null
 let listenerSetup: Promise<void> | null = null
 let profileGeneration = 0
@@ -139,6 +140,7 @@ async function setupEventListeners() {
     && transcriptUnlisten
     && peerEndedUnlisten
     && peerNameUnlisten
+    && participantAudioUnlisten
     && audioLevelUnlisten
   ) return
   if (listenerSetup) return listenerSetup
@@ -206,6 +208,26 @@ async function setupEventListeners() {
       installed.push(nextPeerNameUnlisten)
       if (!isCurrentProfile(generation)) return
 
+      const nextParticipantAudio = await listen<{ session_id: string, node_id: string, mic_on: boolean, speaking: boolean }>(
+        'tutoring:participant-audio',
+        ({ payload }) => {
+          const status = sessionStatus.value
+          if (!isCurrentProfile(generation) || !status || status.session_id !== payload.session_id) return
+          if (payload.node_id === 'self') {
+            status.self_speaking = payload.speaking
+            status.audio_enabled = payload.mic_on
+          } else {
+            const peer = status.peers.find(item => item.node_id === payload.node_id)
+            if (peer) {
+              peer.mic_on = payload.mic_on
+              peer.speaking = payload.speaking
+            }
+          }
+        },
+      )
+      installed.push(nextParticipantAudio)
+      if (!isCurrentProfile(generation)) return
+
       const nextAudioLevelUnlisten = await listen<AudioLevelEvent>(
         'tutoring:audio-level',
         (event) => {
@@ -222,6 +244,7 @@ async function setupEventListeners() {
       transcriptUnlisten = nextTranscriptUnlisten
       peerEndedUnlisten = nextPeerEndedUnlisten
       peerNameUnlisten = nextPeerNameUnlisten
+      participantAudioUnlisten = nextParticipantAudio
       audioLevelUnlisten = nextAudioLevelUnlisten
       installed.length = 0
     } finally {
@@ -259,6 +282,8 @@ function teardownEventListeners() {
     peerNameUnlisten()
     peerNameUnlisten = null
   }
+  participantAudioUnlisten?.()
+  participantAudioUnlisten = null
   if (audioLevelUnlisten) {
     audioLevelUnlisten()
     audioLevelUnlisten = null
@@ -331,6 +356,7 @@ async function refreshSessions(): Promise<void> {
 
 /** What a call is for, recorded with it when it is created or joined. */
 export interface CallContext {
+  media?: { camera: boolean; microphone: boolean }
   kind?: CallKind
   /** The classroom, interview or plugin element it belongs to. */
   contextId?: string | null
@@ -354,6 +380,7 @@ async function createRoom(
       cameraId: cameraId || null,
       micId: micId || null,
       speakerId: speakerId || null,
+      ...(call.media && { media: call.media }),
       kind: call.kind ?? 'tutoring',
       contextId: call.contextId ?? null,
     })
@@ -397,6 +424,7 @@ async function joinRoom(
       cameraId: cameraId || null,
       micId: micId || null,
       speakerId: speakerId || null,
+      ...(call.media && { media: call.media }),
       kind: call.kind ?? 'tutoring',
       contextId: call.contextId ?? null,
     })

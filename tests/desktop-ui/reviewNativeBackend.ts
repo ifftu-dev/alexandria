@@ -11,7 +11,7 @@ export function reviewNativeBackend(dispatch: (name: string, args: unknown) => P
     'plugin_list', 'plugin_list_available', 'plugin_capability_summary', 'plugin_get_manifest', 'plugin_get_settings',
     'plugin_resolve', 'plugin_list_permissions', 'content_add', 'content_get_text', 'content_resolve_text',
     'update_element', 'publish_course', 'list_enrollments', 'enroll', 'course_required_plugins',
-    'list_element_skill_tags', 'get_course_completion_status', 'update_progress', 'get_progress',
+    'list_element_skill_tags', 'get_course_completion_status', 'update_progress', 'get_progress', 'resume_lesson', 'record_last_lesson',
     'instructor_inbox', 'instructor_overview',
   ])
   return async (name: string, args: Record<string, unknown> = {}) => {

@@ -19,6 +19,7 @@ pub mod registry;
 pub mod registry_chain;
 pub mod relay_discovery;
 pub mod relay_registry;
+mod safety_sender;
 pub mod scoring;
 pub mod sentinel;
 pub mod signing;

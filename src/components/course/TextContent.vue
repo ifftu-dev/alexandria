@@ -12,6 +12,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'complete'): void
+  (e: 'ready'): void
 }>()
 
 const { t } = useI18n()
@@ -40,6 +41,7 @@ async function loadContent() {
   }
 }
 
+watch(content, html => { if (html) emit('ready') }, { flush: 'post' })
 onMounted(loadContent)
 watch(() => [props.contentCid, props.contentInline], loadContent)
 </script>

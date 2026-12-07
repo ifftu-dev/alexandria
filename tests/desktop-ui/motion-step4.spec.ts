@@ -4,20 +4,26 @@ import { MODES, expectMotion, expectPressFeedback, motionAfter, motionOnArrival,
 // Rollout step 4: settings, chat, live calls, instructor authoring and
 // classrooms, and guardian oversight, each under System, Reduced and Off.
 
-/**
- * Click a control and, on the first frame its `attribute` reads `value`,
- * report the motion running on it. The change itself never waits for motion.
- */
+/** Sample the mic's colour transition at its state change, before the next paint. */
 async function motionOnChange(control: Locator, attribute: string, value: string): Promise<number> {
-  return control.evaluate((el, [attribute, value]) => new Promise<number>(resolve => {
-    (el as HTMLElement).click()
-    const check = () => {
-      if (el.getAttribute(attribute) !== value) return requestAnimationFrame(check)
-      requestAnimationFrame(() => resolve(el.getAnimations({ subtree: true })
-        .filter(a => a.playState === 'running' && Number(a.effect?.getComputedTiming().duration) > 1).length))
-    }
-    check()
-  }), [attribute, value] as const)
+  return control.evaluate(async (el, [attribute, value]) => {
+    // The preceding pointer release can still be animating the muted state.
+    getComputedStyle(el).backgroundColor
+    await Promise.allSettled(el.getAnimations().map(animation => animation.finished))
+    return new Promise<number>(resolve => {
+      const observer = new MutationObserver(() => {
+        if (el.getAttribute(attribute) !== value) return
+        observer.disconnect()
+        getComputedStyle(el).backgroundColor
+        resolve(el.getAnimations().filter(animation =>
+          animation instanceof CSSTransition && animation.transitionProperty === 'background-color'
+          && Number(animation.effect?.getComputedTiming().duration) > 1).length)
+      })
+      observer.observe(el, { attributes: true, attributeFilter: [attribute] })
+      const button = el as HTMLElement
+      button.click()
+    })
+  }, [attribute, value] as const)
 }
 
 for (const mode of MODES) {
@@ -75,8 +81,8 @@ for (const mode of MODES) {
     const unmute = page.getByRole('button', { name: 'Unmute microphone' })
     await expect(unmute).toBeVisible()
     expectMotion(await motionOnChange(unmute, 'title', 'Mute microphone'), mode)
-    await expectPressFeedback(page, page.getByRole('button', { name: 'Turn on camera' }), mode)
-    await expect(page.getByRole('button', { name: 'Turn off camera' })).toBeVisible()
+    await expectPressFeedback(page, page.getByRole('button', { name: 'Turn camera on' }), mode)
+    await expect(page.getByRole('button', { name: 'Turn camera off' })).toBeVisible()
 
     await page.getByRole('button', { name: 'Chat', exact: true }).click()
     const input = page.getByPlaceholder('Type a message…')

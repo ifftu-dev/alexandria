@@ -34,7 +34,7 @@ it('disposes a losing local publication and joins the authoritative winner after
   })
   const wrapper = shallowMount(Session, { global: {
     plugins: [createI18n({ legacy: false, locale: 'en', messages: { en: {} }, missingWarn: false, fallbackWarn: false })],
-    stubs: { AppButton: false },
+    stubs: { AppButton: false, InterviewLobby: false },
   } })
   await flushPromises()
   const start = wrapper.findAllComponents(AppButton).find(button => button.text() === 'interviews.session.start')
@@ -65,7 +65,7 @@ it('does not replace an unreachable room while another panelist remains live', a
   })
   const wrapper = shallowMount(Session, { global: {
     plugins: [createI18n({ legacy: false, locale: 'en', messages: { en: {} }, missingWarn: false, fallbackWarn: false })],
-    stubs: { AppButton: false },
+    stubs: { AppButton: false, InterviewLobby: false },
   } })
   await flushPromises()
   const start = wrapper.findAllComponents(AppButton).find(button => button.text() === 'interviews.session.start')
@@ -93,15 +93,18 @@ it('asks a suggested follow-up through the call and turns a live signal on its a
     if (command === 'interview_get') return bundle
     if (command === 'interview_panel_status') return null
     if (command === 'tutoring_status') return null
+    if (command === 'tutoring_list_devices') return { audio_inputs: [], audio_outputs: [], cameras: [] }
     if (command === 'tutoring_list_sessions') return []
     if (command === 'interview_followups_for_signal') return [followup]
     return undefined
   })
   const wrapper = shallowMount(Session, { global: {
     plugins: [createI18n({ legacy: false, locale: 'en', messages: { en: {} }, missingWarn: false, fallbackWarn: false })],
-    stubs: { AppButton: false },
+    stubs: { AppButton: false, CallShell: false, LiveSessionControls: false },
   } })
   await flushPromises()
+  const guide = wrapper.findAll('button').find(button => button.text() === 'interviews.shell.panel.guide')
+  await guide!.trigger('click')
   const ask = wrapper.findAllComponents(AppButton).find(button => button.text() === 'interviews.session.askNow')
   expect(ask).toBeDefined()
   await ask!.trigger('click'); await flushPromises()
@@ -122,5 +125,119 @@ it('asks a suggested follow-up through the call and turns a live signal on its a
   } })
   await flushPromises()
   expect(mocks.invoke.mock.calls.filter(([cmd]) => cmd === 'interview_followups_for_signal')).toHaveLength(asked)
+  wrapper.unmount()
+})
+
+it('places the reason Start is waiting before the Prepare section', async () => {
+  const bundle = {
+    session: { id: 'seat', title: 'Design interview', status: 'draft', duration_minutes: 45 },
+    participants: [{ id: 'p1', display_name: 'Jordan', role: 'candidate', consented_at: null }],
+    notes: [], transcript: [], followups: [], criteria: [],
+  }
+  mocks.invoke.mockImplementation(async (command: string) => {
+    if (command === 'interview_get') return bundle
+    if (command === 'tutoring_list_devices') return { cameras: [], audio_inputs: [], audio_outputs: [] }
+    return null
+  })
+  const wrapper = shallowMount(Session, { global: {
+    plugins: [createI18n({ legacy: false, locale: 'en', messages: { en: {} }, missingWarn: false, fallbackWarn: false })],
+    stubs: { AppButton: false, InterviewLobby: false },
+  } })
+  await flushPromises()
+  const start = wrapper.get('[data-testid=start-interview]')
+  expect(start.attributes('disabled')).toBeDefined()
+  expect(wrapper.get('#start-reason').text()).toContain('tutoring.lobby.waitingChoices')
+  expect(start.element.compareDocumentPosition(wrapper.get('[data-testid=prepare]').element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  wrapper.unmount()
+})
+
+// ── Each person's choices on their own device ───────────────────────
+
+const answered = { consent_audio_recording: false, consent_video_recording: false, revoked_at: null }
+function seatPeople() {
+  return [
+    { id: 'p1', display_name: 'Priya Raman', role: 'interviewer', member_id: 'panelist-1', this_device: true, peer_id: null,
+      consent_transcription: true, consent_sentinel: false, consent_camera: false, consent_voice: false,
+      consented_at: '2026-12-05T09:00:00Z', consent_source: 'own_device', ...answered },
+    { id: 'p2', display_name: 'Amara Okafor', role: 'interviewer', member_id: 'panelist-2', this_device: false, peer_id: 'node-a',
+      consent_transcription: false, consent_sentinel: false, consent_camera: false, consent_voice: false,
+      consented_at: '2026-12-05T09:01:00Z', consent_source: 'own_device', ...answered },
+    { id: 'p3', display_name: 'Jordan Ellis', role: 'candidate', member_id: null, this_device: false, peer_id: null,
+      consent_transcription: false, consent_sentinel: false, consent_camera: false, consent_voice: false,
+      consented_at: null, consent_source: null, ...answered },
+  ]
+}
+
+function mountSeat(people: ReturnType<typeof seatPeople>, extra: (command: string, args?: Record<string, unknown>) => unknown = () => undefined) {
+  const bundle = { session: { id: 'seat', title: 'Panel', status: 'draft', duration_minutes: 45, sentinel_enabled: false }, participants: people, notes: [], transcript: [], followups: [], criteria: [] }
+  const panel = { interviewId: 'interview', status: 'accepted', organization: 'Org', panel: [], criteria: [], candidate: { did: 'candidate' }, candidateEvidence: [], room: { ticket: null, openingId: null, live: false } }
+  mocks.invoke.mockImplementation(async (command: string, args?: Record<string, unknown>) => {
+    const answer = extra(command, args)
+    if (answer !== undefined) return answer
+    if (command === 'interview_get') return bundle
+    if (command === 'interview_panel_status') return panel
+    if (command === 'tutoring_list_devices') return { audio_inputs: [], audio_outputs: [], cameras: [] }
+    return null
+  })
+  return shallowMount(Session, { global: {
+    plugins: [createI18n({ legacy: false, locale: 'en', messages: { en: {} }, missingWarn: false, fallbackWarn: false })],
+    stubs: { AppButton: false, InterviewLobby: false, InterviewConsentRows: false },
+  } })
+}
+
+it('shows the host each participant as answered, declined or not answered yet, and never answers for a remote one', async () => {
+  const wrapper = mountSeat(seatPeople())
+  await flushPromises()
+  const rows = wrapper.findAll('[data-testid=consent-row]')
+  expect(rows).toHaveLength(3)
+  const [priya, amara, jordan] = rows
+  expect(priya!.text()).toContain('interviews.consent.state.on')
+  expect(amara!.text()).toContain('interviews.consent.state.declined')
+  expect(jordan!.text()).toContain('interviews.consent.state.unanswered')
+  expect(jordan!.text()).not.toContain('interviews.consent.state.declined')
+  // Only this device's own seat has a control; remote people answer on their own devices.
+  expect(priya!.findAll('button')).toHaveLength(1)
+  expect(amara!.findAll('button')).toHaveLength(0)
+  expect(jordan!.findAll('button')).toHaveLength(0)
+  // Start follows the interviewer's own choices; the reason names who is outstanding.
+  const start = wrapper.get('[data-testid=start-interview]')
+  expect(start.attributes('disabled')).toBeUndefined()
+  expect(wrapper.get('#start-reason').text()).toContain('Jordan Ellis')
+  expect(wrapper.get('#start-reason').text()).not.toContain('Amara Okafor')
+  wrapper.unmount()
+})
+
+it('keeps Start off until the interviewer has made their own choices', async () => {
+  const people = seatPeople()
+  Object.assign(people[0]!, { consented_at: null, consent_source: null, consent_transcription: false })
+  const wrapper = mountSeat(people)
+  await flushPromises()
+  expect(wrapper.get('[data-testid=start-interview]').attributes('disabled')).toBeDefined()
+  expect(wrapper.get('#start-reason').text()).toContain('interviews.consent.ownFirst')
+  wrapper.unmount()
+})
+
+it('records a choice that arrives from a participant’s own device against that participant only', async () => {
+  const handlers = new Map<string, (event: { payload: unknown }) => void>()
+  const { listen } = await import('@tauri-apps/api/event')
+  vi.mocked(listen).mockImplementation(async (name, handler) => {
+    handlers.set(name, handler as (event: { payload: unknown }) => void)
+    return () => undefined
+  })
+  const people = seatPeople()
+  const wrapper = mountSeat(people, (command, args) => command === 'interview_receive_consent'
+    ? { ...people[2]!, peer_id: args?.sender, consent_transcription: true, consented_at: '2026-12-05T09:05:00Z', consent_source: 'own_device' }
+    : undefined)
+  await flushPromises()
+  handlers.get('tutoring:interview-consent')!({ payload: {
+    sender: 'node-j', sender_name: 'Jordan Ellis', subject: 'candidate', timestamp: 5,
+    choices: { transcript: true, integrity: false, camera: false, voice: false },
+  } })
+  await flushPromises()
+  expect(mocks.invoke).toHaveBeenCalledWith('interview_receive_consent', { sessionId: 'seat', sender: 'node-j' })
+  const rows = wrapper.findAll('[data-testid=consent-row]')
+  expect(rows[2]!.text()).not.toContain('interviews.consent.state.unanswered')
+  expect(rows[1]!.text()).toContain('interviews.consent.state.declined')
+  expect(wrapper.find('#start-reason').exists()).toBe(false)
   wrapper.unmount()
 })

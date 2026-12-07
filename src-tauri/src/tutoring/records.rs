@@ -9,10 +9,10 @@ use std::future::Future;
 
 use crate::db::executor::{DatabaseExecutor, DatabaseWorkload};
 use crate::db::Database;
-use crate::profile::scope::ProfileLease;
+use crate::profile::{operations::ProfileOperations, scope::ProfileSession};
 
 /// Runs database work for the call manager on the current profile.
-pub trait SessionRecords: Send + Sync {
+pub trait SessionRecords: Clone + Send + Sync + 'static {
     fn run<T: Send + 'static>(
         &self,
         label: &'static str,
@@ -22,9 +22,11 @@ pub trait SessionRecords: Send + Sync {
 
 /// The unlocked profile's database, through the executor and lease a
 /// command holds.
+#[derive(Clone)]
 pub struct ProfileRecords {
     pub(crate) executor: DatabaseExecutor,
-    pub(crate) lease: ProfileLease,
+    pub(crate) profiles: ProfileOperations,
+    pub(crate) session: ProfileSession,
 }
 
 impl SessionRecords for ProfileRecords {
@@ -34,7 +36,12 @@ impl SessionRecords for ProfileRecords {
         work: impl FnOnce(&Database) -> Result<T, String> + Send + 'static,
     ) -> Result<T, String> {
         self.executor
-            .execute(DatabaseWorkload::Learner, self.lease.clone(), label, work)
+            .execute(
+                DatabaseWorkload::Learner,
+                self.profiles.admit(&self.session)?,
+                label,
+                work,
+            )
             .await
     }
 }

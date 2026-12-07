@@ -9,7 +9,8 @@
     "dashboard": "డాష్‌బోర్డ్",
     "myCourses": "నా కోర్సులు",
     "inbox": "ఇన్‌బాక్స్",
-    "myChildren": "నా పిల్లలు"
+    "myChildren": "నా పిల్లలు",
+    "interviews": "ఇంటర్వ్యూలు"
   },
   "sections": {
     "liveTutoring": "లైవ్ ట్యూటరింగ్",
@@ -65,6 +66,7 @@
     "roleInstructor": "బోధకుడు",
     "roleInstructorLearner": "బోధకుడు · అభ్యాసకుడు మోడ్",
     "myProfile": "నా ప్రొఫైల్",
+    "interviews": "ఇంటర్వ్యూలు",
     "myLearning": "నా అభ్యాసం",
     "myCredentials": "నా క్రెడెన్షియల్‌లు",
     "sponsor": "స్పాన్సర్",

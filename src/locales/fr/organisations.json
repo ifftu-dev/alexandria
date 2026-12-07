@@ -13,6 +13,9 @@
     "noCloud": "Aucun Alexandria Cloud n'est encore configuré pour ce réseau : les organisations ne peuvent donc pas vous joindre ici.",
     "noCloudDev": "Les développeurs peuvent en indiquer un dans les réglages développeur.",
     "openDeveloper": "Ouvrir les réglages développeur",
+    "interviewsTitle": "Entretiens",
+    "interviewsDesc": "Les invitations, les entretiens à venir et les offres des organisations, ainsi que vos places dans un jury, se trouvent sur la page Entretiens.",
+    "interviewsOpen": "Ouvrir Entretiens",
     "cloudLabel": "Adresse d'Alexandria Cloud",
     "cloudDesc": "Utiliser un autre Alexandria Cloud, par exemple un serveur local. Laisser vide pour celui du réseau.",
     "cloudSaved": "Enregistré.",
@@ -28,13 +31,9 @@
     "checking": "Vérification…",
     "empty": "Rien ne vous attend.",
     "expires": "Expire le {when}",
-    "noteLabel": "Note à l'organisation (facultatif)",
-    "answered": "Réponse envoyée : {status}",
     "kind": {
       "access": "Souhaite voir vos compétences",
-      "assessment": "Demande d'évaluation",
-      "interview": "Invitation à un entretien",
-      "offer": "Offre"
+      "assessment": "Demande d'évaluation"
     },
     "access": {
       "purpose": "Motif : {purpose}",
@@ -67,38 +66,6 @@
       "exact": "Exactement ce qui sera envoyé",
       "share": "Partager avec cette organisation",
       "received": "Reçu. Leur vérification : {outcome}"
-    },
-    "interview": {
-      "where": "Où",
-      "meetingLink": "Lien de la réunion",
-      "inAlexandria": "Dans Alexandria",
-      "toBeArranged": "À organiser par l'organisation",
-      "followsRun": "Fait suite à votre évaluation",
-      "chooseTime": "Choisissez un horaire",
-      "accept": "Accepter",
-      "decline": "Refuser",
-      "mode": {
-        "video": "Appel vidéo",
-        "call": "Appel téléphonique",
-        "inPerson": "En personne",
-        "alexandria": "Dans Alexandria"
-      },
-      "integrityAsked": "Ils vous demandent de lancer la vérification d'intégrité d'Alexandria pendant l'appel. Vous décidez en rejoignant, et vous pouvez refuser."
-    },
-    "offer": {
-      "starts": "Début le {date}",
-      "accept": "Accepter l'offre",
-      "decline": "Refuser l'offre"
-    },
-    "history": {
-      "title": "Vos réponses ({count})",
-      "accepted": "Acceptée",
-      "declined": "Refusée"
-    },
-    "upcoming": {
-      "title": "Entretiens à venir",
-      "join": "Rejoindre l'entretien",
-      "opensSoon": "Ouvre 15 minutes avant"
     },
     "guardian": {
       "waiting": "En attente de {guardian}",

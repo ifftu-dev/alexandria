@@ -93,6 +93,16 @@ describe('OrganisationsSettings', () => {
     expect(on.get('[data-testid=record-destinations]').text()).toBe('no-log')
   })
 
+  it('links to the Interviews page, which holds invitations and offers', async () => {
+    arm('https://cloud.example')
+    const wrapper = mount(OrganisationsSettings, { props: { cloudSettingsSection: 'developer' }, global: { stubs } })
+    await flushPromises()
+    const link = wrapper.get('[data-testid=interviews-link]')
+    expect(link.text()).toContain('organisations.settings.interviewsTitle')
+    await link.get('button').trigger('click')
+    expect(mocks.push).toHaveBeenCalledWith('/my-interviews')
+  })
+
   it('opens a pasted panel link and goes to the seat', async () => {
     mocks.invoke.mockImplementation(async (command: string, args?: Record<string, unknown>) => {
       if (command === 'org_cloud') return 'https://cloud.example'

@@ -135,6 +135,12 @@ pub async fn get_account_status(
             },
         )
         .await?;
+    let offline_session = state
+        .active
+        .read()
+        .map_err(|e| e.to_string())?
+        .as_ref()
+        .is_some_and(|a| a.offline_family_session);
     Ok(row.map(|(roles_json, birthdate, activation_state)| {
         let today = chrono::Utc::now().date_naive();
         let is_minor = birthdate
@@ -146,6 +152,7 @@ pub async fn get_account_status(
             roles,
             birthdate,
             is_minor,
+            reopen_after_activation: offline_session && activation_state == "active",
             activation_state,
         }
     }))

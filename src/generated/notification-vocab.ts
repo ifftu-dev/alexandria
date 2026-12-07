@@ -12,6 +12,8 @@ export const NOTIFICATION_KINDS = [
   "classroom_call_started",
   "classroom_join_requested",
   "credential_issued",
+  "guardian_learning_update",
+  "guardian_safety_alert",
   "guardian_request",
   "guardian_approval_requested",
   "guardian_approval_allowed",

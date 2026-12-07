@@ -118,11 +118,6 @@ const PENDING_TRANSLATION = [
   'instructor.compose.blockerPolicyUnsaved',
   'instructor.inbox.endorsement',
   'courses.completion.endorsement',
-  // Interview assistant and participant caption consent. English-only until
-  // the next translation pass; consent copy should be prioritised in that pass.
-  'interviews.',
-  'tutoring.captions.',
-  'nav.primary.interviews',
   // The package player (learning standards ticket 06): label, table of
   // contents, self-reported result, blocked-capability notices. English-only
   // until the next learner translation pass; the label's safety wording is

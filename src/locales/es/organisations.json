@@ -13,6 +13,9 @@
     "noCloud": "Todavía no hay ningún Alexandria Cloud configurado para esta red, así que las organizaciones no pueden contactarte aquí.",
     "noCloudDev": "Los desarrolladores pueden configurar uno en los ajustes de desarrollador.",
     "openDeveloper": "Abrir ajustes de desarrollador",
+    "interviewsTitle": "Entrevistas",
+    "interviewsDesc": "Las invitaciones, las próximas entrevistas y las ofertas de las organizaciones, y tus puestos en paneles, están en la página Entrevistas.",
+    "interviewsOpen": "Abrir Entrevistas",
     "cloudLabel": "Dirección de Alexandria Cloud",
     "cloudDesc": "Usa otro Alexandria Cloud, por ejemplo uno local. Déjalo vacío para usar el de la red.",
     "cloudSaved": "Guardado.",
@@ -28,13 +31,9 @@
     "checking": "Comprobando…",
     "empty": "No tienes nada pendiente.",
     "expires": "Caduca {when}",
-    "noteLabel": "Nota para la organización (opcional)",
-    "answered": "Respuesta enviada: {status}",
     "kind": {
       "access": "Quiere ver tus habilidades",
-      "assessment": "Solicitud de evaluación",
-      "interview": "Invitación a entrevista",
-      "offer": "Oferta"
+      "assessment": "Solicitud de evaluación"
     },
     "access": {
       "purpose": "Motivo: {purpose}",
@@ -67,38 +66,6 @@
       "exact": "Exactamente lo que se enviará",
       "share": "Compartir con esta organización",
       "received": "Recibido. Su comprobación: {outcome}"
-    },
-    "interview": {
-      "where": "Dónde",
-      "meetingLink": "Enlace de la reunión",
-      "inAlexandria": "En Alexandria",
-      "toBeArranged": "La organización lo concretará",
-      "followsRun": "Sigue a tu evaluación",
-      "chooseTime": "Elige una hora",
-      "accept": "Aceptar",
-      "decline": "Rechazar",
-      "mode": {
-        "video": "Videollamada",
-        "call": "Llamada telefónica",
-        "inPerson": "En persona",
-        "alexandria": "En Alexandria"
-      },
-      "integrityAsked": "Te piden hacer la comprobación de integridad de Alexandria durante la llamada. Lo decides al unirte, y puedes decir que no."
-    },
-    "offer": {
-      "starts": "Empieza el {date}",
-      "accept": "Aceptar oferta",
-      "decline": "Rechazar oferta"
-    },
-    "history": {
-      "title": "Tus respuestas ({count})",
-      "accepted": "Aceptada",
-      "declined": "Rechazada"
-    },
-    "upcoming": {
-      "title": "Próximas entrevistas",
-      "join": "Unirse a la entrevista",
-      "opensSoon": "Se abre 15 minutos antes"
     },
     "guardian": {
       "waiting": "Esperando a {guardian}",

@@ -1,8 +1,9 @@
 import type {
   AppNotification, Chapter, ChatMessage, ChatPreparedMessage, ChatThread, Classroom, ClassroomChannel, ClassroomMessage, Course, Element, Enrollment,
-  Goal, GoalTemplate, GuardianLinkInfo, GuardianWardRequest, Identity, SkillInfo, StudioConnection, StudioDocument, TutoringSessionInfo,
+  Goal, GoalTemplate, GuardianLinkInfo, GuardianWardRequest, Identity, InterviewBundle, SkillInfo, StudioConnection, StudioDocument, TutoringSessionInfo,
   TutoringSessionStatus,
 } from '@/types'
+import { familyPlannerFixture } from './familyPlannerFixture'
 import type { SettingEntry } from '@/composables/useSettings'
 
 /**
@@ -10,10 +11,23 @@ import type { SettingEntry } from '@/composables/useSettings'
  * goals, a small catalog and one enrolled course of three readings: enough for
  * the motion surfaces to render real data. The chat thread already holds
  * more history than its panel shows, and answers each question at once.
+ * Each reading runs several screens on a phone and links its skill. An
+ * unlisted course, `course-mixed`, holds a quiz and a plugin lesson.
  * Unknown commands are recorded, then
  * answered with an empty list (`list_*`, `*_list`) or null.
+ * `inCall: false` leaves this device out of the live tutoring call.
+ * `motion` stores a `ui.motion` preference on the device.
  */
-export function motionBackend(theme: 'light' | 'dark' = 'light', developerBuild = false, previewPack: string | null = null) {
+export function motionBackend({ inCall = true, theme = 'light', locale = 'en', instructor = false, callKind = 'tutoring', motion, developerBuild = false, previewPack = null }: {
+  developerBuild?: boolean
+  previewPack?: string | null
+  callKind?: TutoringSessionInfo['kind']
+  inCall?: boolean
+  theme?: 'light' | 'dark'
+  locale?: string
+  instructor?: boolean
+  motion?: 'system' | 'reduced' | 'off'
+} = {}) {
   const course = (id: string, title: string, kind: 'course' | 'tutorial'): Course => ({
     id, title, kind, description: 'Fixture learning content', author_address: 'stake-instructor', author_name: 'Fixture instructor',
     content_cid: null, thumbnail_cid: null, thumbnail_svg: null, tags: null, skill_ids: ['skill-sorting'],
@@ -25,12 +39,37 @@ export function motionBackend(theme: 'light' | 'dark' = 'light', developerBuild 
     course('tutorial-recursion', 'Recursion in ten minutes', 'tutorial'),
   ]
   const enrollments: Enrollment[] = [{ id: 'enrollment-sorting', course_id: 'course-sorting', course_document_cid: null, course_document_version: null,
-    completion_policy_json: null, enrolled_at: '2026-11-01', completed_at: null, status: 'active', updated_at: '2026-11-01' }]
+    completion_policy_json: null, enrolled_at: '2026-11-01', completed_at: null, status: 'active', updated_at: '2026-11-01',
+    last_element_id: null }]
   const chapters: Chapter[] = [{ id: 'chapter-sorting', course_id: 'course-sorting', title: 'Comparison sorts', description: null, position: 0 }]
+  const paragraph = (title: string, n: number) => `<p>${title}, step ${n}: compare two neighbouring items, swap them when they are out of order, and move one place along. Each pass leaves one more item where it belongs, so the unsorted part of the list shrinks from the end.</p>`
   const elements: Element[] = ['Bubble sort', 'Insertion sort', 'Merge sort'].map((title, position) => ({
     id: `reading-${position + 1}`, chapter_id: 'chapter-sorting', title, element_type: 'text',
-    content_inline: `<p>${title} compares neighbouring items and moves the larger one along.</p><pre><code>compare(left, right)</code></pre>`, content_cid: null, position, duration_seconds: null,
+    content_inline: `<p>${title} compares neighbouring items and moves the larger one along.</p>`
+      + '<pre><code>compare(left, right)</code></pre>'
+      + Array.from({ length: 14 }, (_, n) => paragraph(title, n + 1)).join('')
+      + '<p>Read more in <a href="https://example.org/further-reading">further reading</a>.</p>',
+    content_cid: null, position, duration_seconds: null,
   }))
+  // One text lesson comes from the content store and lays out after entry.
+  const fetchedReading = elements[1]!.content_inline
+  elements[1]!.content_inline = null
+  elements[1]!.content_cid = 'fixture-insertion-sort'
+  const readingPositions = new Map<string, number>()
+  const completedReadings = new Set<string>()
+  chapters.push({ id: 'chapter-mixed', course_id: 'course-mixed', title: 'Practice', description: null, position: 0 })
+  const quiz = { title: 'Check', pass_threshold: 0.5, questions: Array.from({ length: 3 }, (_, n) => ({
+    id: `q${n + 1}`, type: 'single_choice', prompt: `Which pass places item ${n + 1}?`, options: ['The first', 'The last', 'Any'], correct_indices: [1], points: 1, difficulty: 1,
+  })) }
+  elements.push(
+    { id: 'quiz-mixed', chapter_id: 'chapter-mixed', title: 'Sorting check', element_type: 'quiz',
+      content_inline: JSON.stringify(quiz), content_cid: null, position: 0, duration_seconds: null },
+    { id: 'plugin-mixed', chapter_id: 'chapter-mixed', title: 'Sort it yourself', element_type: 'plugin',
+      content_inline: null, content_cid: null, position: 1, duration_seconds: null },
+  )
+  chapters.push({ id: 'chapter-recursion', course_id: 'tutorial-recursion', title: 'Recursion', description: null, position: 0 })
+  elements.push({ id: 'video-recursion', chapter_id: 'chapter-recursion', title: 'The base case', element_type: 'video',
+    content_inline: null, content_cid: null, position: 0, duration_seconds: null })
   const skills: SkillInfo[] = ['Sorting', 'Searching', 'Recursion'].map(name => ({
     id: `skill-${name.toLowerCase()}`, name, description: null, subject_id: null, subject_name: 'Computer Science',
     subject_field_id: null, subject_field_name: null, bloom_level: 'apply', prerequisite_count: 0, dependent_count: 0, created_at: null,
@@ -48,11 +87,16 @@ export function motionBackend(theme: 'light' | 'dark' = 'light', developerBuild 
     ...(developerBuild ? [entry('dev.local_decisions_only', 'device', 'bool', 'false')] : []),
     entry('chat.auto_titles', 'sync', 'bool', 'true'),
     entry('learner.targets', 'sync', 'json', JSON.stringify(goals)),
+    entry('ui.active_mode', 'device', 'string', instructor ? 'instructor' : 'learner'),
     entry('ui.theme', 'sync', 'string', theme),
     entry('ui.sidebar_collapsed', 'sync', 'bool', 'false'),
-    entry('ui.active_mode', 'device', 'string', 'learner'),
+    entry('user.language', 'sync', 'string', locale),
     entry('ui.sidebar_sections', 'sync', 'json', '{}'),
+    entry('guardian.start_screen', 'sync', 'string', 'notebooks'),
+    entry('guardian.high_contrast', 'device', 'bool', 'false'),
     entry('notifications.enabled', 'sync', 'bool', 'true'),
+    entry('ui.haptics', 'device', 'bool', 'true'),
+    ...motion ? [entry('ui.motion', 'device', 'string', motion)] : [],
   ]
   const identity: Identity = { stake_address: 'stake-instructor', payment_address: 'payment-fixture', username: null,
     display_name: 'Motion learner', bio: null, avatar_cid: null, visibility: null, profile_hash: null, created_at: '', updated_at: '' }
@@ -82,10 +126,19 @@ export function motionBackend(theme: 'light' | 'dark' = 'light', developerBuild 
   let pendingQuestion = ''
 
   // A live tutoring call this device is in, with the camera off.
-  const call: TutoringSessionStatus = { session_id: 'session-fixture', session_title: 'Sorting help', ticket: 'ticket-fixture',
+  const call: TutoringSessionStatus = { requires_guardian: false, session_id: 'session-fixture', session_title: 'Sorting help', ticket: 'ticket-fixture',
     peers: [], video_enabled: false, audio_enabled: true, screen_sharing: false, camera_name: null, started_at: Date.now() }
   const callInfo: TutoringSessionInfo = { id: call.session_id, title: call.session_title, ticket: call.ticket, status: 'active',
-    created_at: '2026-11-04', ended_at: null, kind: 'tutoring', context_id: null }
+    created_at: '2026-11-04', ended_at: null, kind: callKind, context_id: callKind === 'tutoring' ? null : 'interview-fixture' }
+
+  const interview: InterviewBundle = {
+    session: { id: 'interview-fixture', title: 'Algorithms interview', objective: null, role_assessment_id: null,
+      tutoring_session_id: call.session_id, status: 'live', duration_minutes: 30, retention_days: 7,
+      record_audio: false, record_video: false, sentinel_enabled: false, integrity_session_id: null,
+      summary: null, conclusion: null, created_at: callInfo.created_at, started_at: callInfo.created_at,
+      ended_at: null, expires_at: '2026-12-12' },
+    participants: [], criteria: [], transcript: [], notes: [], followups: [],
+  }
 
   // A classroom with one channel and a short conversation.
   const classroom: Classroom = { id: 'classroom-fixture', name: 'Algorithms club', description: null, icon_emoji: null,
@@ -99,7 +152,8 @@ export function motionBackend(theme: 'light' | 'dark' = 'light', developerBuild 
 
   // One linked child, who asked to use a remote model.
   const child: GuardianLinkInfo = { id: 'link-fixture', side: 'guardian', peer_did: 'did:fixture:child-learner-0001', peer_display_name: 'Asha',
-    status: 'active', child_birthdate: '2015-03-01', created_at: '2026-11-01', last_sync_at: '2026-11-04T08:00:00Z' }
+    status: 'active', child_birthdate: '2015-03-01', created_at: '2026-11-01', last_sync_at: '2026-11-04T08:00:00Z',
+    linked_from: '2026-11-01', paused_at: null, resume_from: null, link_label: 'linked_adult' }
   const aiRequests: GuardianWardRequest[] = [{ id: 'ai-request-fixture', link_id: child.id, ward_name: 'Asha', kind: 'ai_connection',
     payload: { kind: 'ai_connection', connection_name: 'Study helper', endpoint: 'https://models.example/v1', model: 'helper-small' },
     status: 'pending', by_other: false, by_name: null, requested_at: '2026-11-04', expires_at: null, received_at: '2026-11-04',
@@ -132,16 +186,22 @@ export function motionBackend(theme: 'light' | 'dark' = 'light', developerBuild 
     get_account_status: { roles: ['learner', 'instructor'], activation_state: 'active', is_minor: false },
     get_local_did: 'did:fixture:motion', 'plugin:event|listen': 1, hydrate_catalog_courses: 0,
     list_courses: courses, list_enrollments: enrollments, list_skills: skills, list_goal_templates: templates,
-    get_reputation: [], get_progress: [], get_course_completion_status: { ready: false, missing_elements: [], required_count: 0, preview: null },
+    get_reputation: [], get_course_completion_status: { ready: false, missing_elements: [], required_count: 0, preview: null },
+    search_history_list: { searches: [], items: [] }, search_history_record: null,
     assessment_plan_goal: { steps: [] }, instructor_inbox: [], search_catalog: [], decision_search: {},
     chat_status: { assessment_active: false }, chat_get_draft: '',
     get_wallet_info: { stake_address: 'stake-instructor', payment_address: 'payment-fixture', has_mnemonic_backup: true },
+    interview_get: interview, interview_panel_status: null,
     tutoring_list_sessions: [callInfo], tutoring_peers: [], tutoring_send_chat: null,
     classroom_list: [classroom], classroom_get: classroom, classroom_list_channels: [channel], classroom_get_active_call: null, classroom_list_join_requests: [], classroom_subscribe: null,
     classroom_list_members: [{ classroom_id: classroom.id, stake_address: 'stake-instructor', role: 'owner', display_name: 'Fixture instructor', joined_at: '2026-11-01' }],
     studio_get_course: { id: 'studio-course-sorting', revision: 1, value: { audience: '', prerequisites: '', outcome: '', initial_prompt: '',
       sources: [], tutor: { enabled: false, guidance: 'socratic', initial_prompt: '' } } },
     studio_list_lesson_feedback: [], studio_list_drafts: [], get_course_completion_policy: null,
+    family_planner_week: familyPlannerFixture(),
+    guardian_list_local_notebooks: [], guardian_list_activity_items: [],
+    safety_inbox: [], safety_family_available: false,
+    guardian_get_notebook: { display_name: 'Asha', cover: { cover_preset: 'paper_fox', cover_image: null, cover_story: '', accent_color: 'copper', chart_pattern: 'solid' }, highlight: null, last_received_at: null, recommendation: null },
     guardian_list_links: [child], guardian_get_child_activity: [], guardian_sync_now: 0,
   }
 
@@ -179,9 +239,43 @@ export function motionBackend(theme: 'light' | 'dark' = 'light', developerBuild 
         if (found) found.current_value = String(args?.value)
         return null
       }
-      case 'get_course': return courses.find(item => item.id === args?.courseId) ?? null
+      case 'get_course': return [...courses, course('course-mixed', 'Sorting practice', 'course')].find(item => item.id === args?.courseId) ?? null
       case 'list_chapters': return chapters.filter(item => item.course_id === args?.courseId)
       case 'list_elements': return elements.filter(item => item.chapter_id === args?.chapterId)
+      // The resume order the backend owns, over lessons with no progress: the
+      // lesson the URL names, the last lesson opened, the first lesson.
+      case 'resume_lesson': {
+        const lessons = chapters.filter(chapter => chapter.course_id === args?.courseId)
+          .flatMap(chapter => elements.filter(item => item.chapter_id === chapter.id))
+        const last = enrollments.find(item => item.course_id === args?.courseId)?.last_element_id
+        const lesson = lessons.find(item => item.id === args?.elementId) ?? lessons.find(item => item.id === last) ?? lessons[0]
+        return lesson ? { chapter_id: lesson.chapter_id, element_id: lesson.id } : null
+      }
+      case 'content_resolve_text':
+        if (args?.identifier !== 'fixture-insertion-sort') return null
+        await new Promise(resolve => setTimeout(resolve, 150))
+        return fetchedReading
+      case 'get_reading_position': return readingPositions.get(String(args?.elementId)) ?? null
+      case 'save_reading_position':
+        readingPositions.set(String(args?.elementId), Number(args?.scrollTop))
+        return null
+      case 'clear_reading_position':
+        readingPositions.delete(String(args?.elementId))
+        return null
+      case 'get_progress': return Array.from(completedReadings, element_id => ({ element_id, status: 'completed' }))
+      case 'update_progress': {
+        const req = args?.req as { element_id: string, status: string }
+        if (req.status === 'completed') {
+          completedReadings.add(req.element_id)
+          readingPositions.delete(req.element_id)
+        }
+        return null
+      }
+      case 'record_last_lesson': {
+        const found = enrollments.find(item => item.id === args?.enrollmentId)
+        if (found) found.last_element_id = String(args?.elementId)
+        return null
+      }
       case 'create_element': {
         const req = args?.req as { title: string, element_type: string }
         const created: Element = { id: `element-${elements.length + 1}`, chapter_id: String(args?.chapterId), title: req.title,
@@ -190,6 +284,11 @@ export function motionBackend(theme: 'light' | 'dark' = 'light', developerBuild 
         return structuredClone(created)
       }
       case 'resolve_goal': return { label: 'Data engineer', goal_skill_ids: ['skill-searching'], suggestions: [], resolution_provenance: 'template', taxonomy_version: 'fixture' }
+      case 'studio_get_tutor_policy': return { enabled: args?.courseId === 'course-sorting', guidance: 'socratic', initial_prompt: '' }
+      case 'studio_get_tutor_thread': return { provider_location: 'local', thread: {
+        id: 'lesson-thread', course_id: args?.courseId, element_id: args?.elementId, connection_id: connection.id, messages: [],
+      } }
+      case 'list_element_skill_tags': return args?.elementId === 'reading-1' ? [{ skill_id: 'skill-sorting', skill_name: 'Sorting' }] : []
       case 'studio_list_connections': return [connection]
       case 'chat_create_thread': return thread
       case 'chat_list_threads': return [thread]
@@ -204,7 +303,7 @@ export function motionBackend(theme: 'light' | 'dark' = 'light', developerBuild 
         return { run_id: `run-${answer.id}`, thread_id: thread.id, user_message: question, assistant_message: answer, existing: false }
       }
       case 'chat_get_thread': return { thread, messages: structuredClone(chatMessages), bindings: [], practice: [], memory_proposals: [], artifacts: [], active_run_id: null }
-      case 'tutoring_status': return structuredClone(call)
+      case 'tutoring_status': return inCall ? structuredClone(call) : null
       case 'tutoring_toggle_audio': call.audio_enabled = Boolean(args?.enable); return call.audio_enabled
       case 'tutoring_toggle_video': call.video_enabled = Boolean(args?.enable); return call.video_enabled
       case 'classroom_get_messages': {

@@ -1,23 +1,66 @@
 <script setup lang="ts">
-// Parent home: linked children with add-child + sync controls.
-import { onMounted, ref, watch } from 'vue'
+import GuardianInvitePreview from '@/components/guardian/GuardianInvitePreview.vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useGuardian, childAge } from '@/composables/useGuardian'
-import { AppButton, AppBadge, AppInput, AppModal, EmptyState, MotionList } from '@/components/ui'
+import { AppTabs, AppButton, AppBadge, AppInput, AppModal, EmptyState, MotionList } from '@/components/ui'
+import FamilyWeekPlanner from '@/components/guardian/FamilyWeekPlanner.vue'
+import NotebookCover from '@/components/guardian/NotebookCover.vue'
+import NotebookTime from '@/components/guardian/NotebookTime.vue'
+import { useGuardianNotebookRefresh } from '@/composables/useGuardianNotebookRefresh'
+import type { GuardianNotebook, LocalNotebook } from '@/types'
+import { useSetting } from '@/composables/useSettings'
 
 const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
-const { children, loaded, refreshLinks, acceptInvite, syncNow } = useGuardian()
+const { children, loaded, refreshLinks, getNotebook, localNotebooks, acceptInvite } = useGuardian()
 
 const showAdd = ref(false)
 const inviteCode = ref('')
 const accepting = ref(false)
 const addError = ref('')
-const syncing = ref(false)
+const start = useSetting<string>('guardian.start_screen')
+const selected = ref<string | null>(null)
+const activeTab = computed({
+  get: () => selected.value ?? (start.ref.value === 'planner' ? 'planner' : 'notebooks'),
+  set: value => { selected.value = value },
+})
+const tabs = computed(() => [
+  { key: 'notebooks', label: t('guardian.notebook.notebooks') },
+  { key: 'planner', label: t('guardian.notebook.planner') },
+])
 
-onMounted(() => void refreshLinks())
+const contrast = useSetting<boolean>('guardian.high_contrast')
+const notebooks = ref<Record<string, GuardianNotebook>>({})
+const local = ref<LocalNotebook[]>([])
+const readError = ref(false)
+const cards = computed(() => children.value.filter(child => !local.value.some(book => book.child_key === child.peer_did)).map(child => ({
+  child, book: notebooks.value[child.id],
+})).sort((a, b) => Number(isHelp(b.book)) - Number(isHelp(a.book))))
+function isHelp(book?: GuardianNotebook) {
+  return book?.highlight?.item_kind === 'help_request' && book.highlight.evidence_level === 'help_request' && !book.highlight.seen_at
+}
+useGuardianNotebookRefresh(async () => {
+  try {
+    await refreshLinks()
+    local.value = await localNotebooks()
+  } catch {
+    readError.value = true
+    return
+  }
+  const readings = await Promise.allSettled(children.value.map(async child =>
+    [child.id, await getNotebook(child.id)] as const,
+  ))
+  readError.value = readings.some(result => result.status === 'rejected')
+  for (const result of readings) {
+    if (result.status === 'fulfilled') notebooks.value[result.value[0]] = result.value[1]
+  }
+})
+async function changePreference(change: Promise<void>) {
+  try { await change } catch { readError.value = true }
+}
 
 // Arrived from a deep link (alexandria://guardian/accept?code=…): prefill the
 // add-child modal so the parent can confirm, then drop the query so a refresh
@@ -40,12 +83,9 @@ async function submitInvite() {
   accepting.value = true
   addError.value = ''
   try {
-    const link = await acceptInvite(inviteCode.value.trim())
+    await acceptInvite(inviteCode.value.trim())
     inviteCode.value = ''
     showAdd.value = false
-    if (link.status === 'pending') {
-      addError.value = ''
-    }
   } catch (e) {
     addError.value = String(e)
   } finally {
@@ -53,100 +93,77 @@ async function submitInvite() {
   }
 }
 
-async function runSync() {
-  syncing.value = true
-  try {
-    await syncNow()
-  } finally {
-    syncing.value = false
-  }
-}
-
-function statusVariant(status: string): 'success' | 'warning' | 'error' {
-  if (status === 'active') return 'success'
-  if (status === 'pending') return 'warning'
-  return 'error'
-}
-
 function statusLabel(status: string): string {
   if (status === 'active') return t('guardian.children.statusActive')
-  if (status === 'pending') return t('guardian.children.statusWaiting')
+  if (status === 'pending') return t('guardian.consent.waiting')
+  if (status === 'paused') return t('guardian.notebook.paused')
   return t('guardian.children.statusInactive')
 }
 </script>
 
 <template>
   <div class="space-y-6">
-    <div class="flex items-start justify-between gap-4">
-      <div>
-        <h1 class="text-2xl font-bold text-foreground">{{ $t('guardian.children.title') }}</h1>
-        <p class="mt-1 text-sm text-muted-foreground">
-          {{ $t('guardian.children.subtitle') }}
-        </p>
+    <header class="flex flex-wrap items-start justify-between gap-4">
+      <h1 class="text-2xl font-bold text-foreground">{{ $t('guardian.notebook.notebooks') }}</h1>
+      <div class="flex flex-wrap gap-2">
+        <RouterLink to="/guardian/local-child" class="rounded-lg border border-border px-3 py-2 text-sm">{{ $t('guardian.notebook.createLocal') }}</RouterLink>
+        <AppButton size="sm" @click="showAdd = true">{{ $t('guardian.children.linkChild') }}</AppButton>
       </div>
-      <div class="flex shrink-0 gap-2">
-        <AppButton variant="outline" size="sm" :loading="syncing" @click="runSync">
-          {{ $t('guardian.actions.syncNow') }}
-        </AppButton>
-        <AppButton size="sm" @click="showAdd = true">{{ $t('guardian.actions.addChild') }}</AppButton>
-      </div>
+    </header>
+    <div class="flex flex-wrap gap-x-6 gap-y-2 text-sm">
+      <label class="flex items-center gap-2">
+        <input type="checkbox" :checked="start.ref.value === 'planner'" @change="changePreference(start.set(($event.target as HTMLInputElement).checked ? 'planner' : 'notebooks'))">
+        {{ $t('guardian.notebook.startPlanner') }}
+      </label>
+      <label class="flex items-center gap-2">
+        <input type="checkbox" :checked="contrast.ref.value === true" @change="changePreference(contrast.set(($event.target as HTMLInputElement).checked))">
+        {{ $t('guardian.notebook.contrast') }}
+      </label>
     </div>
-
-    <div v-if="!loaded" class="grid gap-4 sm:grid-cols-2">
-      <div v-for="i in 2" :key="i" class="h-36 animate-pulse rounded-xl bg-muted-foreground/8" />
-    </div>
-
-    <EmptyState
-      v-else-if="!children.length"
-      :title="$t('guardian.children.emptyTitle')"
-      :description="$t('guardian.children.emptyDescription')"
-    />
-
-    <MotionList
-      v-else
-      appear
-      class="grid gap-4 sm:grid-cols-2"
-    >
+    <p v-if="readError" role="status">{{ $t('guardian.notebook.unavailable') }}</p>
+    <AppTabs v-model="activeTab" :tabs="tabs" />
+    <section v-if="activeTab === 'planner'" role="tabpanel">
+      <RouterLink v-for="{ child, book } in cards.filter(card => isHelp(card.book))" :key="child.id"
+        :to="{ path: '/guardian/child/' + child.id, query: { evidence: book?.highlight?.id } }" class="mb-3 block rounded-lg border border-border p-3">
+        {{ $t('guardian.notebook.help') }} · {{ book?.display_name || child.peer_display_name }} · {{ book?.highlight?.title || book?.highlight?.summary }}
+      </RouterLink>
+      <FamilyWeekPlanner />
+    </section>
+    <p v-else-if="!loaded" role="status">{{ $t('common.actions.loading') }}</p>
+    <EmptyState v-else-if="!children.length && !local.length" :title="$t('guardian.children.emptyTitle')" :description="$t('guardian.children.emptyDescription')" />
+    <MotionList v-else appear class="grid gap-4 sm:grid-cols-2">
       <button
-        v-for="child in children"
-        :key="child.id"
-        class="pressable rounded-xl border border-border bg-card p-5 text-start hover:border-primary/50 [--press-scale:0.985]"
-        @click="router.push(`/guardian/child/${child.id}`)"
+        v-for="{ child, book } in cards" :key="child.id"
+        class="notebook-card pressable flex items-start gap-4 rounded-xl border border-border bg-card p-4 text-start hover:border-primary/50"
+        @click="router.push({ path: '/guardian/child/' + child.id, query: isHelp(book) ? { evidence: book?.highlight?.id } : {} })"
       >
-        <div class="flex items-center gap-3">
-          <span class="flex h-11 w-11 items-center justify-center rounded-full bg-[color:var(--mode-guardian-accent)]/15 text-lg font-bold text-[color:var(--mode-guardian-accent)]">
-            {{ (child.peer_display_name ?? '?').charAt(0).toUpperCase() }}
-          </span>
-          <div class="min-w-0">
-            <p class="truncate font-semibold text-foreground">
-              {{ child.peer_display_name ?? $t('guardian.children.unnamedChild') }}
-              <span v-if="childAge(child) !== null" class="ms-1 text-sm font-normal text-muted-foreground">
-                · {{ $t('guardian.children.ageShort', { age: childAge(child) }) }}
-              </span>
-            </p>
-            <p class="truncate text-xs text-muted-foreground">{{ child.peer_did.slice(0, 28) }}…</p>
-          </div>
-          <AppBadge :variant="statusVariant(child.status)" class="ms-auto shrink-0 capitalize">
-            {{ statusLabel(child.status) }}
-          </AppBadge>
-        </div>
-        <p class="mt-3 text-xs text-muted-foreground">
-          {{ child.last_sync_at ? $t('guardian.children.lastSynced', { time: child.last_sync_at.slice(0, 16) }) : $t('guardian.children.notSynced') }}
-        </p>
+        <NotebookCover :cover="book?.cover" />
+        <span class="min-w-0 flex-1 space-y-1">
+          <strong class="block break-words">{{ book?.display_name || child.peer_display_name || $t('guardian.children.unnamedChild') }}</strong>
+          <span v-if="childAge(child) !== null" class="text-xs text-muted-foreground">{{ $t('guardian.children.ageShort', { age: childAge(child) }) }}</span>
+          <AppBadge v-if="child.status !== 'active'" variant="secondary">{{ statusLabel(child.status) }}</AppBadge>
+          <strong v-if="isHelp(book)" class="block text-sm">{{ $t('guardian.notebook.help') }}</strong>
+          <span v-if="book?.highlight" class="block break-words text-sm">{{ book.highlight.title || book.highlight.summary }}</span>
+          <NotebookTime :date="book?.last_received_at" />
+        </span>
+      </button>
+      <button v-for="book in local" :key="book.child_key" class="notebook-card pressable flex items-center gap-4 rounded-xl border border-border bg-card p-4 text-start" @click="activeTab = 'planner'">
+        <NotebookCover :cover="book.cover" />
+        <span><strong class="block">{{ book.display_name }}</strong><span class="text-sm">{{ $t('guardian.notebook.planner') }}</span></span>
       </button>
     </MotionList>
-
     <!-- Add child modal -->
     <AppModal :open="showAdd" :title="$t('guardian.children.addModalTitle')" @close="showAdd = false">
       <div class="space-y-4">
         <p class="text-sm text-muted-foreground">
-          {{ $t('guardian.children.addModalBody') }}
+          {{ $t('guardian.consent.terms') }}
         </p>
         <AppInput
           v-model="inviteCode"
           :label="$t('guardian.children.inviteCodeLabel')"
           :placeholder="$t('guardian.children.inviteCodePlaceholder')"
         />
+        <GuardianInvitePreview :code="inviteCode" />
         <p v-if="addError" class="text-sm text-error">{{ addError }}</p>
         <div class="flex justify-end gap-2">
           <AppButton variant="ghost" @click="showAdd = false">{{ $t('common.actions.cancel') }}</AppButton>

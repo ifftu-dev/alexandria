@@ -25,3 +25,14 @@ it.each(Object.keys(contract.locales).filter(locale => locale !== 'en'))('transl
     expect(value, key).not.toBe(english[key])
   }
 })
+
+it.each(Object.keys(contract.locales))('provides discreet learning and urgent safety alerts in %s', locale => {
+  const catalog = leaves(resources[`../../locales/${locale}/notifications.json`]!.default)
+  for (const kind of ['guardian_learning_update', 'guardian_safety_alert']) {
+    const body = catalog[`.kinds.${kind}.body`]
+    expect(body).toBeTruthy()
+    expect(body).not.toMatch(/[{}]/)
+  }
+  expect(catalog['.kinds.guardian_learning_update.body']).not.toBe(catalog['.kinds.guardian_safety_alert.body'])
+  if (locale === 'en') expect(catalog['.kinds.guardian_learning_update.body']).toBe('You have a learning update.')
+})

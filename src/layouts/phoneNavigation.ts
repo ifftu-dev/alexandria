@@ -1,0 +1,85 @@
+import type { MessageKey } from '@/i18n/keys'
+
+export const phoneTabs = [
+  {
+    labelKey: 'nav.primary.home',
+    path: '/home',
+    icon: 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6',
+  },
+  {
+    labelKey: 'nav.sections.liveTutoring',
+    path: '/tutoring',
+    icon: 'M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z',
+  },
+  {
+    labelKey: 'nav.sections.classrooms',
+    path: '/classrooms',
+    icon: 'M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253',
+  },
+  {
+    labelKey: 'nav.sections.skillGraph',
+    path: '/skills',
+    icon: 'M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 0 0 1.946-.806 3.42 3.42 0 0 1 4.438 0 3.42 3.42 0 0 0 1.946.806 3.42 3.42 0 0 1 3.138 3.138 3.42 3.42 0 0 0 .806 1.946 3.42 3.42 0 0 1 0 4.438 3.42 3.42 0 0 0-.806 1.946 3.42 3.42 0 0 1-3.138 3.138 3.42 3.42 0 0 0-1.946.806 3.42 3.42 0 0 1-4.438 0 3.42 3.42 0 0 0-1.946-.806 3.42 3.42 0 0 1-3.138-3.138 3.42 3.42 0 0 0-.806-1.946 3.42 3.42 0 0 1 0-4.438 3.42 3.42 0 0 0 .806-1.946 3.42 3.42 0 0 1 3.138-3.138z',
+  },
+] as const
+
+export const instructorPhoneTabs = [
+  { labelKey: 'instructor.workspace.courses', path: '/instructor/courses', icon: 'M3 5q4-2 9 1 5-3 9-1v14q-4-2-9 1-5-3-9-1zM12 6v14' },
+  { labelKey: 'nav.primary.inbox', path: '/instructor/inbox', icon: 'M3 15l3-10h12l3 10v5H3zM3 15h5l2 2h4l2-2h5' },
+  { labelKey: 'instructor.workspace.team', path: '/instructor/team', icon: 'M16 21v-2a5 5 0 00-10 0v2M15 5a3.5 3.5 0 11-7 0 3.5 3.5 0 017 0zM20 19a5 5 0 00-3-4' },
+] as const
+
+// Titles for routes outside the four tab roots. Pages can supply a more
+// specific title once their content is available.
+export const routeTitles: Readonly<Record<string, MessageKey>> = {
+  courses: 'courses.index.title',
+  'course-detail': 'courses.index.title',
+  'guardian-children': 'guardian.children.title',
+  'guardian-child-detail': 'guardian.children.title',
+  'instructor-dashboard': 'instructor.dashboard.title',
+  'instructor-course-learners': 'instructor.courseLearners.eyebrow',
+  'instructor-inbox': 'instructor.inbox.title',
+  'instructor-review': 'instructor.submissionReview.title',
+  'instructor-workflows': 'instructor.studio.workflows',
+  'instructor-ai': 'instructor.studio.aiSettings',
+  'composer-new': 'instructor.compose.newCourse',
+  composer: 'instructor.studio.courseCreator',
+  'instructor-courses': 'instructor.myCourses.title',
+  opinions: 'opinions.index.title',
+  'opinion-create': 'opinions.new.title',
+  'opinion-detail': 'opinions.index.title',
+  'legacy-opinion-detail': 'opinions.index.title',
+  classroom: 'nav.sections.classrooms',
+  'classroom-settings': 'classrooms.settings.title',
+  'classroom-requests': 'classrooms.requests.title',
+  interviews: 'interviews.index.title',
+  'interview-review': 'nav.primary.interviews',
+  'panel-review': 'nav.primary.interviews',
+  'interview-room': 'nav.primary.interviews',
+  'skills-import': 'skills.bootstrap.title',
+  assessment: 'learn.player.elementType.assessment',
+  'hosted-assessment': 'learn.player.elementType.assessment',
+  'skill-detail': 'nav.primary.skills',
+  goals: 'goals.index.title',
+  'user-profile': 'settings.profile.title',
+  'my-profile': 'nav.userMenu.myProfile',
+  'community-import': 'nav.primary.community',
+  learning: 'nav.userMenu.myLearning',
+  credentials: 'credentials.page.title',
+  sponsor: 'dashboard.sponsor.title',
+  'credential-detail': 'credentials.title',
+  'activity-log': 'dashboard.activityLog.title',
+  reputation: 'dashboard.reputation.title',
+  'network-status': 'network.title',
+  'sync-status': 'dashboard.sync.title',
+  'dashboard-sentinel': 'sentinel.title',
+  'dashboard-sentinel-holdout-evaluate': 'sentinel.holdoutEval.title',
+  'dashboard-sentinel-companion': 'sentinel.title',
+  'dashboard-sentinel-cheat-test': 'sentinel.cheatTest.title',
+  'plugins-installed': 'plugins.installed.title',
+  'plugins-browse': 'plugins.browse.title',
+  'plugin-docs': 'plugins.installed.title',
+  notifications: 'notifications.title',
+  settings: 'settings.nav.heading',
+  'not-found': 'common.notFound.title',
+}

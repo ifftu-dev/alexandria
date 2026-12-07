@@ -19,14 +19,14 @@ use crate::cloud::client;
 use crate::commands::exchange::{directory, response_json};
 use crate::commands::holder_pull::{Directory, Problem, PullResult};
 use crate::credentials::Issuer;
-use crate::crypto::did::{resolve_did_key, Did};
+use crate::crypto::did::{derive_did_key, resolve_did_key, Did};
 use crate::db::executor::DatabaseWorkload;
 use crate::org_trust::{self, OrgCheck};
 use crate::profile::scope::ProfileState as State;
 use crate::AppState;
 use alexandria_verify::org::OrgProof;
 
-pub const FORMAT: &str = "alexandria-hiring-response/1";
+pub const FORMAT: &str = "alexandria-hiring-response/2";
 pub const RESPONSE_LIFETIME_SECS: i64 = 300;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -59,8 +59,21 @@ pub struct InterviewResponse {
     pub decision: String,
     pub chosen_slot: Option<i64>,
     pub note: Option<String>,
+    /// Optional on declines. Giving a reason requires a non-blank note.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decline_reason: Option<DeclineReason>,
     pub issued_at: i64,
     pub expires_at: i64,
+}
+
+/// A machine-readable reason on a declined invitation. Unknown values are
+/// refused when the response is read.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum DeclineReason {
+    /// "None of these work": the candidate is interested but can make none
+    /// of the proposed times, and says which others might suit in the note.
+    NoTimeWorks,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -219,16 +232,17 @@ pub fn sign_interview_response(
     decision: &str,
     chosen_slot: Option<i64>,
     note: Option<String>,
+    decline_reason: Option<DeclineReason>,
     key: &SigningKey,
-    did: &str,
     now: i64,
 ) -> Result<SignedInterviewResponse, String> {
+    let did = derive_did_key(key);
     check_request(
         &invite.audience,
         &invite.nonce,
         &invite.subject_did,
         invite.expires_at,
-        did,
+        did.as_str(),
         now,
     )?;
     check_decision(decision)?;
@@ -243,12 +257,21 @@ pub fn sign_interview_response(
     if note.as_ref().is_some_and(|n| n.len() > 2000) {
         return Err("note is limited to 2000 characters".into());
     }
+    if decline_reason.is_some() {
+        if decision != "decline" {
+            return Err("an accepted invitation has no decline reason".into());
+        }
+        if note.is_none() {
+            return Err("asking for other times requires a note".into());
+        }
+    }
     let response = InterviewResponse {
         format: FORMAT.into(),
         invite,
         decision: decision.into(),
         chosen_slot,
         note,
+        decline_reason,
         issued_at: now,
         expires_at: now + RESPONSE_LIFETIME_SECS,
     };
@@ -257,7 +280,7 @@ pub fn sign_interview_response(
         response,
         signature,
     };
-    check_signature(&signed.response, &signed.signature, did)?;
+    check_signature(&signed.response, &signed.signature, did.as_str())?;
     Ok(signed)
 }
 
@@ -427,6 +450,7 @@ fn store_record(conn: &rusqlite::Connection, record: &HiringRecord) -> Result<()
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)] // Keep the IPC fields individually addressable.
 #[tauri::command]
 pub async fn hiring_interview_respond(
     state: State<'_, AppState>,
@@ -436,22 +460,22 @@ pub async fn hiring_interview_respond(
     decision: String,
     chosen_slot: Option<i64>,
     note: Option<String>,
+    decline_reason: Option<DeclineReason>,
 ) -> Result<serde_json::Value, String> {
     let dir = directory(&state, &directory_url).await?;
     org_trust::check_item(&state, &invite, org_proof.as_ref())
         .await
         .require()?;
-    let (key, did) = Issuer::from_keystore(&state.keystore)
+    let issuer = Issuer::from_keystore(&state.keystore)
         .await
-        .map_err(|e| e.to_string())?
-        .into_parts();
+        .map_err(|e| e.to_string())?;
     let signed = sign_interview_response(
         invite,
         &decision,
         chosen_slot,
         note,
-        &key,
-        did.as_str(),
+        decline_reason,
+        issuer.key(),
         chrono::Utc::now().timestamp(),
     )?;
     let id = uuid::Uuid::parse_str(&signed.response.invite.id).map_err(|e| e.to_string())?;
@@ -1301,8 +1325,8 @@ mod tests {
             "accept",
             Some(now + 86_400),
             Some("  Looking forward to it.  ".into()),
+            None,
             &key,
-            &did,
             now,
         )
         .unwrap();
@@ -1334,7 +1358,7 @@ mod tests {
         let mut other = invite(&did, now);
         other.subject_did = "did:key:z6MkSomeoneElse".into();
         assert!(
-            sign_interview_response(other, "decline", None, None, &key, &did, now)
+            sign_interview_response(other, "decline", None, None, None, &key, now)
                 .unwrap_err()
                 .contains("another identity")
         );
@@ -1343,8 +1367,8 @@ mod tests {
             "accept",
             Some(now + 99),
             None,
+            None,
             &key,
-            &did,
             now,
         )
         .unwrap_err();
@@ -1354,32 +1378,116 @@ mod tests {
             "decline",
             Some(now + 86_400),
             None,
+            None,
             &key,
-            &did,
             now
         )
         .is_err());
         assert!(
-            sign_interview_response(invite(&did, now), "maybe", None, None, &key, &did, now)
+            sign_interview_response(invite(&did, now), "maybe", None, None, None, &key, now)
                 .is_err()
         );
         let mut expired = invite(&did, now);
         expired.expires_at = now - 1;
-        assert!(sign_interview_response(expired, "decline", None, None, &key, &did, now).is_err());
+        assert!(sign_interview_response(expired, "decline", None, None, None, &key, now).is_err());
         let mut unbound = invite(&did, now);
         unbound.nonce.clear();
-        assert!(sign_interview_response(unbound, "decline", None, None, &key, &did, now).is_err());
+        assert!(sign_interview_response(unbound, "decline", None, None, None, &key, now).is_err());
         let fine = sign_interview_response(
             invite(&did, now),
             "decline",
             None,
             Some("   ".into()),
+            None,
             &key,
-            &did,
             now,
         )
         .unwrap();
         assert_eq!(fine.response.note, None);
+    }
+
+    #[test]
+    fn none_of_these_work_is_a_signed_decline_with_its_reason_and_note() {
+        assert_eq!(FORMAT, "alexandria-hiring-response/2");
+        let (key, did) = holder();
+        let now = 1_800_000_000;
+        let signed = sign_interview_response(
+            invite(&did, now),
+            "decline",
+            None,
+            Some("  Could we try the week after?  ".into()),
+            Some(DeclineReason::NoTimeWorks),
+            &key,
+            now,
+        )
+        .unwrap();
+        assert_eq!(signed.response.format, "alexandria-hiring-response/2");
+        // Cloud verifies this fixed vector with its own wire types.
+        assert_eq!(signed.signature, "7F6vgpMCgZ1xQIEh10QP7L-5rAyDqfcud9zfIIu80XMgCydrqSHX4jEzSe6vDS4U2NNHuaO4tA59FcimwZ55BA");
+        assert_eq!(signed.response.decision, "decline");
+        assert_eq!(
+            signed.response.decline_reason,
+            Some(DeclineReason::NoTimeWorks)
+        );
+        assert_eq!(
+            signed.response.note.as_deref(),
+            Some("Could we try the week after?")
+        );
+        let bytes = signing_bytes(&signed.response).unwrap();
+        let json = std::str::from_utf8(&bytes[FORMAT.len() + 1..]).unwrap();
+        assert!(
+            json.contains("\"decline_reason\":\"no_time_works\""),
+            "{json}"
+        );
+        check_signature(&signed.response, &signed.signature, &did).unwrap();
+
+        // Ordinary decline is unchanged: no note required and decline_reason omitted.
+        let ordinary =
+            sign_interview_response(invite(&did, now), "decline", None, None, None, &key, now)
+                .unwrap();
+        assert_eq!(ordinary.response.decline_reason, None);
+        let ordinary_bytes = signing_bytes(&ordinary.response).unwrap();
+        let ordinary_json = std::str::from_utf8(&ordinary_bytes[FORMAT.len() + 1..]).unwrap();
+        assert!(!ordinary_json.contains("decline_reason"), "{ordinary_json}");
+        check_signature(&ordinary.response, &ordinary.signature, &did).unwrap();
+
+        // Reason on an accept is refused.
+        assert!(sign_interview_response(
+            invite(&did, now),
+            "accept",
+            Some(now + 86_400),
+            Some("Sounds great".into()),
+            Some(DeclineReason::NoTimeWorks),
+            &key,
+            now,
+        )
+        .is_err());
+
+        // Reason with no note or whitespace-only note is refused.
+        for missing in [None, Some(String::new()), Some("   ".into())] {
+            assert!(
+                sign_interview_response(
+                    invite(&did, now),
+                    "decline",
+                    None,
+                    missing,
+                    Some(DeclineReason::NoTimeWorks),
+                    &key,
+                    now,
+                )
+                .is_err(),
+                "reason without a note must be refused"
+            );
+        }
+
+        // Unknown reason value and unknown fields are refused on deserialize.
+        let mut unknown_reason = serde_json::to_value(&signed.response).unwrap();
+        unknown_reason["decline_reason"] = serde_json::json!("too_busy");
+        assert!(serde_json::from_value::<InterviewResponse>(unknown_reason).is_err());
+
+        let mut unknown_field = serde_json::to_value(&signed.response).unwrap();
+        unknown_field["extra"] = serde_json::json!(true);
+        assert!(serde_json::from_value::<InterviewResponse>(unknown_field).is_err());
     }
 
     #[test]
@@ -1604,14 +1712,14 @@ mod tests {
     fn accepted(invite: &InterviewInvite, purpose: &str) -> Database {
         let db = Database::open_in_memory().unwrap();
         db.run_migrations().unwrap();
-        let (key, did) = holder();
+        let (key, _) = holder();
         let signed = sign_interview_response(
             invite.clone(),
             "accept",
             Some(invite.proposed_slots[0]),
             None,
+            None,
             &key,
-            &did,
             invite.created_at + 60,
         )
         .unwrap();

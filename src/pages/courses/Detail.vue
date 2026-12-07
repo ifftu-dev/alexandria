@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { listen } from '@tauri-apps/api/event'
 import type { UnlistenFn } from '@tauri-apps/api/event'
+import { usePhoneTopBar } from '@/composables/usePhoneTopBar'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { useProfiles } from '@/composables/useProfiles'
 import { AppButton, StatusBadge, EmptyState, ProvenanceBadge } from '@/components/ui'
@@ -26,6 +27,9 @@ const { metered, refresh: refreshNetwork } = useNetwork()
 const { deferUntilWifi } = useCourseDownloads()
 
 const course = ref<Course | null>(null)
+usePhoneTopBar(() => ({
+  title: course.value && course.value.id === route.params.id ? course.value.title : t('courses.index.title'),
+}))
 const chapters = ref<Chapter[]>([])
 const elements = ref<Record<string, Element[]>>({})
 const enrollment = ref<Enrollment | null>(null)
@@ -58,9 +62,9 @@ onMounted(async () => {
   try {
     const c = await invoke<Course | null>('get_course', { courseId })
     // Tutorials have no meaningful detail/enroll step — clicking one should
-    // start playing immediately. Whatever entry point routed here, hand off to
-    // the player, which auto-enrolls tutorials and resumes the first element.
-    if (c?.kind === 'tutorial') {
+    // start playing immediately. The player's explicit Back to course action
+    // opens the overview so the learner can leave the full-screen task.
+    if (c?.kind === 'tutorial' && route.query.overview !== '1') {
       router.replace(`/learn/${courseId}`)
       return
     }

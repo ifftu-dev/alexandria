@@ -32,7 +32,7 @@ function sorted(r: PanelIntegrityResult) {
     <div class="flex items-center justify-between gap-2">
       <p class="text-xs font-semibold text-foreground">{{ $t('interviews.panel.integrity.title') }}</p>
       <span
-        class="rounded-full px-2 py-0.5 text-[0.65rem] font-medium"
+        class="rounded-full px-2 py-0.5 text-xs font-medium"
         :class="!latest ? 'bg-muted text-muted-foreground' : latest.outcome === 'clear' ? 'bg-success/10 text-success' : 'bg-warning/15 text-warning-text'"
       >
         {{ !latest ? $t('interviews.panel.integrity.noResult') : latest.outcome === 'clear' ? $t('interviews.panel.integrity.clear') : $t('interviews.panel.integrity.flagged') }}
@@ -48,12 +48,12 @@ function sorted(r: PanelIntegrityResult) {
       </p>
       <ul v-if="r.flags.length" class="mt-1 space-y-0.5">
         <li v-for="f in sorted(r)" :key="f.flag" class="text-foreground">
-          {{ $te(flagKey(f.flag)) ? $t(flagKey(f.flag)) : f.flag }}
-          <span class="text-muted-foreground">× {{ f.count }} · {{ f.severity }}</span>
+          {{ $te(flagKey(f.flag)) ? $t(flagKey(f.flag)) : $t('interviews.common.unknown') }}
+          <span class="text-muted-foreground">× {{ f.count }} · {{ $t(`interviews.panel.integrity.severity.${f.severity}`) }}</span>
         </li>
       </ul>
       <p v-else class="mt-1">{{ $t('interviews.panel.integrity.noFlags') }}</p>
     </div>
-    <p class="mt-2 text-[0.7rem] leading-relaxed text-muted-foreground">{{ $t('interviews.panel.integrity.caveat') }}</p>
+    <p class="mt-2 text-xs leading-relaxed text-muted-foreground">{{ $t('interviews.panel.integrity.caveat') }}</p>
   </div>
 </template>

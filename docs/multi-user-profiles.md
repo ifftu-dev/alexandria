@@ -1,7 +1,7 @@
 # Multi-User Profiles
 
 Status: implemented
-Updated: 2026-12-04
+Updated: 2026-12-06
 
 ## Motivation
 
@@ -14,7 +14,7 @@ Multi-user accounts let one device host several learners, each with their own cr
 - One device, many learners — no practical cap.
 - A profile picker that is the first thing the user sees once any profile exists.
 - Full isolation of identity, vault, database, content cache, and peer ID per profile.
-- Painless switch: lock current, pick another, unlock with that profile's password.
+- Switching learners locks the current profile. Each learner opens their tile with its own unlock credential.
 - Detect the pre-profile single-vault layout, refuse it with an explicit report, and leave it untouched.
 - Beautiful and clean UI — avatar tiles, large hit targets, friendly enough for a child.
 
@@ -23,19 +23,11 @@ Multi-user accounts let one device host several learners, each with their own cr
 - Remote push notifications (planned, using Firebase Cloud Messaging).
 - Deep linking (see [deeplink/README.md](deeplink/README.md); deep links queue until a profile is unlocked).
 - Cross-profile content deduplication. Each profile keeps its own iroh blob cache for now; a shared read-only blob pool can come later.
-- Per-profile parental controls / content filtering. **Update:** account roles
-  and cross-device parental oversight shipped in a follow-up — a minor learner's
-  profile stays gated until a parent on a *separate device* activates it. That
-  work builds on this per-profile foundation (roles are a set on
-  `local_identity.account_roles`, always including `learner`); see
-  [`architecture.md`](architecture.md#roles-modes--guardianship) and
-  [`protocol-specification.md`](protocol-specification.md#guardian-link-protocol).
-
-> **Update:** biometric unlock at the picker has since shipped (see _Security
-> properties_ below). Selecting a profile offers Touch ID / Face ID, with the
-> vault password held in the OS keychain keyed per profile. Fully
-> password-free switching across _every_ profile still depends on each having
-> enrolled biometrics on the device.
+- Per-profile content filtering. Account roles live in `local_identity.account_roles`.
+  Guardian activation gates remote AI and guardian sharing for minors. A child
+  with a locally created notebook can start an offline activity before pairing.
+  See [roles and guardianship](architecture.md#roles-modes--guardianship) and
+  the [guardian link protocol](protocol-specification.md#guardian-link-protocol).
 
 ## Architecture
 
@@ -46,7 +38,7 @@ Multi-user accounts let one device host several learners, each with their own cr
   profiles/
     <profile-uuid-1>/
       vault/           # Stronghold (desktop) or AES-GCM portable vault (mobile)
-      alexandria.db    # SQLCipher, password-derived key
+      alexandria.db    # SQLCipher, profile-specific key
       iroh/            # iroh blob store, per-profile peer id
       plugins/         # installed plugin bundles
       videocache/      # materialized video files for asset:// protocol; wiped on lock
@@ -65,7 +57,10 @@ Multi-user accounts let one device host several learners, each with their own cr
   "profiles": [
     {
       "id": "0f5a…",
-      "network_id": "preprod",
+      "network_id": "<network ID from the embedded profile>",
+      "management_mode": "self_managed",
+      "unlock_mode": "password",
+      "local_child": false,
       "display_name": "Ada",
       "avatar": { "kind": "emoji", "value": "🦊" },
       "color": "#7c3aed",
@@ -78,10 +73,16 @@ Multi-user accounts let one device host several learners, each with their own cr
 
 - **Public** because the picker must render before any vault is unlocked.
 - Holds the immutable network ID plus what's needed for the tile: display name, avatar (emoji or local image hash), accent color, timestamps.
+- `management_mode` is `self_managed` or `adult_managed`. `unlock_mode` is
+  `password`, `age_appropriate_pin`, or `adult_assisted`. `local_child` marks
+  a locally created child notebook and stays true after handover. For older
+  version-2 entries, missing fields default to `self_managed`, `password`,
+  and `false`, respectively.
 - Never contains stake addresses, DIDs, keys, or anything cryptographically linked to the user's chain identity. Treat it as user-public listing data.
-- Version 1, unknown future versions, and profiles for a different network fail
-  before row deserialization or profile activation. There is no network mutation
-  API; moving identities between networks requires an explicit future migration.
+- The loader checks the index version before reading profile rows and rejects
+  profiles for a different network before activation. When it opens a local
+  child vault’s index entry, it reads the unlock mode from the vault’s credential
+  envelope so the picker reflects the credential that opens the notebook.
 
 ### Usernames are mandatory
 
@@ -147,7 +148,9 @@ The cost: in-flight tutoring sessions are terminated on switch. We surface a con
 
 ### SQLCipher key per profile
 
-Each DB's encryption key is derived from that profile's password via the existing `db_key` derivation. No cross-profile key reuse. Forgetting a profile password means that profile's data is unrecoverable — same trust model as today, scoped per profile.
+The keystore derives a distinct SQLCipher key from each profile’s vault master
+key. A locally created child notebook has a random internal vault password.
+Its unlock credential protects that password in an encrypted envelope.
 
 ## Pre-profile layout
 
@@ -203,20 +206,41 @@ async function renameProfile(id: string, name: string): Promise<void>
 async function setAvatar(id: string, avatar: Avatar): Promise<void>
 ```
 
-The composable supplies `networkId: 'preprod'` to creation and mnemonic-restore
-IPC. The backend independently checks it against the embedded network profile;
-the frontend constant is not a trust decision.
+The backend checks the network ID supplied during creation and mnemonic
+restore against the embedded network profile.
 
 `useAuth` is kept as a thin compatibility shim — it delegates to `useProfiles` and exposes the same `isAuthenticated`/`displayName`/`stakeAddress` reactive properties that 10 components already consume. No mass rewrite.
 
+### Local child notebooks and handover
+
+An active adult profile with the parent role can create a child notebook on the
+device. Each creation generates a fresh profile UUID, wallet and DID, even if
+the name and birthdate match an existing learner. The adult’s database records
+the new local notebook in the family planner. Guardian pairing requires a
+separate invitation and acceptance. Before activation, the child can open the
+offline sorting activity. Remote AI and guardian sharing require activation.
+
+The new notebook is `adult_managed` with an `adult_assisted` password. Anyone
+who knows that password can open it on the device. The guardian dashboard
+stays in the adult’s profile. To enter the child’s notebook, open the picker,
+which locks the active profile, select the child’s tile and enter its credential.
+
+In the unlocked notebook, handover uses the current assessment audience to
+practise identifying recipients, keeping a drawing private and pausing a link.
+The learner can read the prompts, tap answers or listen when a local voice is
+available in their language. For each non-revoked adult link, they can keep its
+current state or pause an active link. Completion verifies the assisted password and replaces
+it with a different learner-chosen password or a PIN of 6 to 12 digits. It
+rewraps the same internal vault password, preserving the wallet mnemonic and
+the database, node and content keys. The notebook becomes `self_managed` and
+locks. The learner reopens it at the picker with their new credential. The old
+assisted password no longer opens it, and handover preserves activation state.
+
 ### Picker UI
 
-- Centered avatar grid, 4 columns desktop / 2 columns mobile.
-- Each tile: avatar (emoji or generated identicon), display name, last-active relative time ("Today", "Yesterday", "3 days ago").
-- One "+" tile at the end labeled **Add user**.
-- Tile hover: subtle lift + accent ring in the profile's color.
-- Click → password field slides in over the tile, with a back arrow. ESC dismisses.
-- Top-right corner: settings icon (global app settings, not profile-scoped).
+The picker shows each profile’s avatar, display name and last-active time,
+alongside an **Add user** tile. Selecting a tile opens its unlock form. A PIN
+notebook requests numeric input. Back or Escape returns to the profile list.
 
 ### Header switch
 
@@ -230,11 +254,17 @@ Keyboard shortcut: `Cmd/Ctrl + Shift + U` invokes Switch user from anywhere.
 
 ## Privacy & security
 
-- **At rest:** each profile's data is encrypted with that profile's password-derived key. A compromised host filesystem reveals only `profiles_index.json` (network IDs, avatars, display names) plus ciphertext.
+- **At rest.** Each profile has a separate encrypted vault and SQLCipher database.
+  The sidecar exposes picker metadata, including local child status, management
+  mode and unlock mode.
 - **In memory:** only the active profile's keystore and database connection are held. Lock zeroes them.
 - **Auto-lock:** existing inactivity timeout applies, scoped to the active profile.
 - **Peer ID rotation:** distinct profiles cannot be linked through libp2p observation. Two profiles on one device look like two separate devices to the network.
-- **No "remember me":** the picker shows display names by default but does not auto-fill passwords. Biometric unlock is the password-free path — when a profile has enrolled Touch ID / Face ID, selecting it prompts the OS and retrieves that profile's vault password from the keychain. Credentials are keyed per profile (`vault_password_<profileId>`) so one device can biometric-unlock any enrolled profile; see `useBiometricVault.ts` and `ProfileSelect.vue`.
+- **Biometrics.** The picker offers biometric unlock only on a supported device
+  with one profile, when that profile has an enrolled credential and
+  `local_child` is false. With multiple profiles, each tile requires its own
+  password or PIN. A locally created child notebook always requires its
+  current credential, including after handover.
 - **Delete profile:** wipes the profile's directory and removes its index entry. Best-effort overwrite (not cryptographic erasure — the user already has password protection).
 
 ## File-surface impact

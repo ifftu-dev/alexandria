@@ -6,7 +6,7 @@ import { createDefaultIrlReviewConfig, createDefaultIrlRubricCriterion } from '@
 import { motionBackend } from './motionBackend'
 
 export function reviewBackend(theme: 'light' | 'dark', actor: string) {
-  const shell = motionBackend(theme)
+  const shell = motionBackend({ theme })
   const capabilities = { role: actor === 'ta' ? 'teaching_assistant' : 'owner', can_review: true,
     can_manage_staff: actor !== 'ta', can_release_grades: actor !== 'ta', can_edit_course: actor !== 'ta' }
   const membership = { course_id: 'botany', course_title: 'Botany', owner_did: 'author', capabilities }

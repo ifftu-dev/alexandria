@@ -13,6 +13,9 @@
     "noCloud": "此网络尚未设置 Alexandria Cloud，因此组织无法在这里联系到你。",
     "noCloudDev": "开发者可以在开发者设置中进行设置。",
     "openDeveloper": "打开开发者设置",
+    "interviewsTitle": "面试",
+    "interviewsDesc": "组织发来的邀请、即将进行的面试和录用通知，以及你的面试小组席位，都在“面试”页面。",
+    "interviewsOpen": "打开面试",
     "cloudLabel": "Alexandria Cloud 地址",
     "cloudDesc": "使用其他 Alexandria Cloud，例如在本地运行的服务。留空则使用网络自带的。",
     "cloudSaved": "已保存。",
@@ -28,13 +31,9 @@
     "checking": "正在检查…",
     "empty": "目前没有待处理的事项。",
     "expires": "{when} 到期",
-    "noteLabel": "给组织的备注（可选）",
-    "answered": "已发送回复：{status}",
     "kind": {
       "access": "想查看你的技能",
-      "assessment": "评估请求",
-      "interview": "面试邀请",
-      "offer": "录用通知"
+      "assessment": "评估请求"
     },
     "access": {
       "purpose": "原因：{purpose}",
@@ -67,38 +66,6 @@
       "exact": "将发送的确切内容",
       "share": "与该组织分享",
       "received": "已收到。对方的核查结果：{outcome}"
-    },
-    "interview": {
-      "where": "地点",
-      "meetingLink": "会议链接",
-      "inAlexandria": "在 Alexandria 内",
-      "toBeArranged": "由组织安排",
-      "followsRun": "在你的评估之后",
-      "chooseTime": "选择时间",
-      "accept": "接受",
-      "decline": "拒绝",
-      "mode": {
-        "video": "视频通话",
-        "call": "电话",
-        "inPerson": "当面",
-        "alexandria": "在 Alexandria 内"
-      },
-      "integrityAsked": "他们请你在通话期间进行 Alexandria 的诚信检查。你在加入时决定，也可以拒绝。"
-    },
-    "offer": {
-      "starts": "{date} 开始",
-      "accept": "接受录用",
-      "decline": "拒绝录用"
-    },
-    "history": {
-      "title": "你的回复（{count}）",
-      "accepted": "已接受",
-      "declined": "已拒绝"
-    },
-    "upcoming": {
-      "title": "即将进行的面试",
-      "join": "加入面试",
-      "opensSoon": "开始前 15 分钟开放"
     },
     "guardian": {
       "waiting": "正在等待 {guardian}",

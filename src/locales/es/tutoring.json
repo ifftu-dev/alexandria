@@ -10,6 +10,23 @@
     "joinDesc": "Introduce una invitación para unirte a una sesión iniciada por otra persona. Tu cámara y micrófono se encienden al unirte."
   },
   "lobby": {
+    "roleAtOrg": "{role} en {org}",
+    "unscheduled": "Sin hora programada",
+    "preview": "Probar la cámara y el micrófono",
+    "meter": "Nivel del micrófono",
+    "testSound": "Probar sonido",
+    "refused": "Se denegó el acceso. Permite el uso de la cámara o el micrófono para Alexandria en los ajustes del dispositivo.",
+    "settings": "Abrir ajustes",
+    "audioOnly": "Unirse solo con audio",
+    "missing": "No se encontró la cámara o el micrófono seleccionado.",
+    "busy": "Otra aplicación está usando el dispositivo. Ciérrala e inténtalo de nuevo.",
+    "failed": "No se pudo iniciar la vista previa. Inténtalo de nuevo.",
+    "soundError": "El altavoz seleccionado no pudo reproducir el sonido de prueba.",
+    "settingsError": "Abre los ajustes de privacidad del dispositivo para cambiar los permisos.",
+    "autoJoin": "Unirme cuando el panel abra la sala",
+    "checkDetails": "Qué usa y comparte la comprobación",
+    "prepare": "Preparar",
+    "waitingChoices": "Esperando las elecciones de la persona candidata",
     "rejoinHint": "Sesión en curso: toca para volver a unirte",
     "pastSessions": "Sesiones pasadas",
     "emptyTitle": "Aún no hay sesiones",
@@ -107,9 +124,9 @@
     "dismiss": "Descartar",
     "selfPreviewAlt": "Tu vista previa",
     "peerVideoAlt": "Video de {name}",
-    "endedDescription": "This session has ended. Empty rooms close automatically after five minutes. Ask the host for a new session invite.",
-    "notJoinedTitle": "You are not in this session",
-    "notJoinedDescription": "Join with a current invite to take part. Your camera and microphone turn on when you join."
+    "endedDescription": "Esta sesión ha terminado. Las salas vacías se cierran automáticamente pasados cinco minutos. Pide una nueva invitación al anfitrión.",
+    "notJoinedTitle": "No estás en esta sesión",
+    "notJoinedDescription": "Únete con una invitación vigente para participar. Tu cámara y tu micrófono se activan al unirte."
   },
   "controls": {
     "mute": "Silenciar",
@@ -141,6 +158,8 @@
     "applying": "Aplicando…"
   },
   "leave": {
+    "endInterviewTitle": "¿Finalizar la entrevista?",
+    "endInterview": "Finalizar entrevista",
     "title": "¿Salir de la llamada?",
     "desc": "Tu cámara y micrófono se detendrán. Otras personas verán que te vas.",
     "stay": "Quedarme",
@@ -168,6 +187,17 @@
     "connected": "{connected}/{total} conectados",
     "micOn": "Micrófono activado",
     "micOff": "Micrófono apagado"
+  },
+  "captions": {
+    "button": "Subtítulos",
+    "startTitle": "Compartir subtítulos generados en el dispositivo con la sala",
+    "stopTitle": "Dejar de compartir subtítulos generados en el dispositivo",
+    "title": "¿Compartir subtítulos en directo?",
+    "description": "Alexandria transcribirá el micrófono de este dispositivo solo cuando el WebView garantice el procesamiento local, y compartirá los fragmentos finales de texto y tu nombre en la sala con quienes participan ahora. Las tutorías no guardan estos subtítulos.",
+    "unavailable": "El reconocimiento de voz en el dispositivo no está disponible en este WebView, por lo que no se pueden activar los subtítulos sin riesgo de que el audio salga del dispositivo.",
+    "cancel": "Cancelar",
+    "enable": "Activar y compartir texto",
+    "descriptionInterview": "Alexandria transcribirá el micrófono de este dispositivo solo cuando el WebView garantice el procesamiento local, y compartirá los fragmentos finales de texto y tu nombre en la sala con las personas de esta entrevista. En una entrevista, el dispositivo del panel conserva estos subtítulos como transcripción."
   },
   "interviewRoom": {
     "eyebrow": "Entrevista en Alexandria",

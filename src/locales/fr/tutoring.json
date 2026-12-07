@@ -10,6 +10,23 @@
     "joinDesc": "Saisissez une invitation pour rejoindre une session lancée par quelqu'un d'autre. Votre caméra et votre micro s'activent lorsque vous rejoignez."
   },
   "lobby": {
+    "roleAtOrg": "{role} chez {org}",
+    "unscheduled": "Aucun horaire prévu",
+    "preview": "Tester la caméra et le micro",
+    "meter": "Niveau du micro",
+    "testSound": "Tester le son",
+    "refused": "Accès refusé. Dans les réglages de votre appareil, autorisez la caméra ou le micro pour Alexandria.",
+    "settings": "Ouvrir les réglages",
+    "audioOnly": "Rejoindre en audio uniquement",
+    "missing": "Aucune caméra ni aucun micro correspondant.",
+    "busy": "Une autre application utilise cet appareil. Fermez-la et réessayez.",
+    "failed": "Impossible de lancer l’aperçu. Réessayez.",
+    "soundError": "Le haut-parleur choisi n’a pas pu diffuser le son de test.",
+    "settingsError": "Ouvrez les réglages de confidentialité pour modifier les autorisations.",
+    "autoJoin": "Rejoindre dès que le jury ouvre la salle",
+    "checkDetails": "Données utilisées et partagées par le contrôle",
+    "prepare": "Préparer",
+    "waitingChoices": "En attente des choix de la personne candidate",
     "rejoinHint": "Session en cours — touchez pour rejoindre à nouveau",
     "pastSessions": "Sessions passées",
     "emptyTitle": "Aucune session pour l'instant",
@@ -107,9 +124,9 @@
     "dismiss": "Ignorer",
     "selfPreviewAlt": "Votre aperçu",
     "peerVideoAlt": "Vidéo de {name}",
-    "endedDescription": "This session has ended. Empty rooms close automatically after five minutes. Ask the host for a new session invite.",
-    "notJoinedTitle": "You are not in this session",
-    "notJoinedDescription": "Join with a current invite to take part. Your camera and microphone turn on when you join."
+    "endedDescription": "Cette session est terminée. Les salons vides se ferment automatiquement après cinq minutes. Demandez une nouvelle invitation à l’hôte.",
+    "notJoinedTitle": "Vous n’êtes pas dans cette session",
+    "notJoinedDescription": "Rejoignez avec une invitation valide pour participer. Votre caméra et votre microphone s’activent lorsque vous rejoignez."
   },
   "controls": {
     "mute": "Couper le micro",
@@ -141,6 +158,8 @@
     "applying": "Application…"
   },
   "leave": {
+    "endInterviewTitle": "Terminer l’entretien ?",
+    "endInterview": "Terminer l’entretien",
     "title": "Quitter l'appel ?",
     "desc": "Votre caméra et votre microphone s'arrêteront. Les autres personnes vous verront partir.",
     "stay": "Rester",
@@ -168,6 +187,17 @@
     "connected": "{connected}/{total} connectés",
     "micOn": "Micro activé",
     "micOff": "Micro coupé"
+  },
+  "captions": {
+    "button": "Sous-titres",
+    "startTitle": "Partager des sous-titres locaux avec le salon",
+    "stopTitle": "Arrêter de partager les sous-titres locaux",
+    "title": "Partager des sous-titres en direct ?",
+    "description": "Alexandria transcrira le microphone de cet appareil uniquement lorsque la WebView garantit un traitement local, puis partagera les segments finaux et votre nom d’affichage avec les participants actuels. Le tutorat ne conserve pas ces sous-titres.",
+    "unavailable": "La reconnaissance vocale sur l’appareil n’est pas disponible dans cette WebView ; les sous-titres ne peuvent donc pas être activés sans risquer que l’audio quitte l’appareil.",
+    "cancel": "Annuler",
+    "enable": "Activer et partager le texte",
+    "descriptionInterview": "Alexandria transcrira le microphone de cet appareil uniquement lorsque la WebView garantit un traitement local, puis partagera les segments finaux et votre nom d’affichage avec les participants de cet entretien. Lors d’un entretien, l’appareil du jury conserve ces sous-titres comme transcription."
   },
   "interviewRoom": {
     "eyebrow": "Entretien dans Alexandria",

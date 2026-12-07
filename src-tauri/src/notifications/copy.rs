@@ -98,3 +98,28 @@ pub(super) fn channel(locale: &str) -> (&'static str, &'static str) {
     let channel = &catalog(locale).channel;
     (&channel.name, &channel.description)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::notification::NotificationKind::{
+        GuardianLearningUpdate, GuardianSafetyAlert,
+    };
+
+    #[test]
+    fn guardian_banners_are_distinct_fixed_copy_in_every_profile_language() {
+        assert_eq!(
+            localized("en", GuardianLearningUpdate).1,
+            "You have a learning update."
+        );
+        assert_eq!(CATALOGS.len(), 9);
+        for locale in CATALOGS.keys() {
+            let routine = localized(locale, GuardianLearningUpdate);
+            let urgent = localized(locale, GuardianSafetyAlert);
+            assert_ne!(routine, urgent);
+            for text in [routine.0, routine.1, urgent.0, urgent.1] {
+                assert!(!text.contains(['{', '}']) && !text.is_empty());
+            }
+        }
+    }
+}

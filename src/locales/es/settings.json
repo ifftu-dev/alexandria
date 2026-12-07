@@ -116,7 +116,23 @@
     "biometricCleared": "Credencial biométrica borrada para este perfil.",
     "biometricClearFailed": "No se pudo borrar la credencial biométrica: {msg}",
     "statusError": "Error de estado: {msg}",
-    "statusErrorCode": "Error de estado ({code}): {msg}"
+    "statusErrorCode": "Error de estado ({code}): {msg}",
+    "privacyTitle": "Privacidad",
+    "searchHistory": {
+      "remember": "Recordar búsquedas recientes",
+      "title": "Historial de búsqueda",
+      "count": "{count} búsqueda guardada | {count} búsquedas guardadas",
+      "clear": "Borrar historial de búsqueda",
+      "whereKept": "Se guarda en este dispositivo. Nunca se sincroniza, nunca se muestra a un tutor y el chat nunca lo lee.",
+      "whatIsKept": "No se guarda nada durante una evaluación. Las búsquedas de hace más de 90 días se eliminan.",
+      "failed": "No se pudo cambiar el historial de búsqueda: {msg}",
+      "offTitle": "¿Dejar de recordar búsquedas?",
+      "offMessage": "También se borran las búsquedas recientes y los elementos abiertos guardados en este dispositivo.",
+      "offConfirm": "Desactivar",
+      "clearTitle": "¿Borrar el historial de búsqueda?",
+      "clearMessage": "Se eliminan las búsquedas recientes y los elementos abiertos guardados en este dispositivo. No se puede deshacer.",
+      "clearConfirm": "Borrar"
+    }
   },
   "personalization": {
     "themeTitle": "Tema",
@@ -313,6 +329,8 @@
     "system": "Sistema",
     "reduced": "Reducido",
     "off": "Desactivado",
-    "hint": "Se guarda en este dispositivo. Sistema sigue tu preferencia de accesibilidad."
+    "hint": "Se guarda en este dispositivo. Sistema sigue tu preferencia de accesibilidad.",
+    "haptics": "Respuesta háptica",
+    "hapticsHint": "Un toque ligero al completar una lección o cambiar de pestaña. El ajuste de vibración de tu teléfono sigue aplicándose."
   }
 }

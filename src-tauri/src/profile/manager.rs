@@ -14,7 +14,7 @@ use thiserror::Error;
 
 use crate::network_profile::embedded_preprod;
 
-use super::index::{Avatar, IndexError, ProfileIndex, ProfileSummary};
+use super::index::{Avatar, IndexError, ManagementMode, ProfileIndex, ProfileSummary, UnlockMode};
 
 /// Root directory for all per-profile data (relative to app_data_dir).
 pub const PROFILES_DIRNAME: &str = "profiles";
@@ -147,6 +147,8 @@ pub enum ProfileError {
     IncompatibleData(String),
     #[error("no incompatible profile data to move aside")]
     NoIncompatibleData,
+    #[error("profile initialization failed: {0}")]
+    Initialization(String),
     #[error("profile index error: {0}")]
     Index(#[from] IndexError),
     #[error("IO error: {0}")]
@@ -157,7 +159,7 @@ pub enum ProfileError {
 /// other than the one embedded in this build. The app and CLI share this gate
 /// so neither can select a profile the other would refuse to open.
 pub fn load_network_index(app_data_dir: &Path) -> Result<ProfileIndex, ProfileError> {
-    let index = ProfileIndex::load(app_data_dir)?;
+    let mut index = ProfileIndex::load(app_data_dir)?;
     let expected_network = &embedded_preprod()
         .map_err(|error| ProfileError::NetworkProfile(error.to_string()))?
         .network_id;
@@ -171,6 +173,23 @@ pub fn load_network_index(app_data_dir: &Path) -> Result<ProfileIndex, ProfileEr
             expected: expected_network.clone(),
             actual: profile.network_id.clone(),
         });
+    }
+    // A power loss between saving picker metadata and replacing the unlock
+    // envelope leaves the actual vault credential authoritative on reopen.
+    for summary in &mut index.profiles {
+        let id = ProfileId::parse(summary.id.as_str())?;
+        let paths = ProfilePaths::for_id(app_data_dir, &id);
+        if !summary.local_child && !crate::crypto::is_family_vault(&paths.vault_dir)? {
+            continue;
+        }
+        summary.local_child = true;
+        summary.unlock_mode = crate::crypto::family_unlock::picker_mode(&paths.vault_dir)
+            .map_err(|e| ProfileError::Initialization(e.to_string()))?;
+        summary.management_mode = if summary.unlock_mode == UnlockMode::AdultAssisted {
+            ManagementMode::AdultManaged
+        } else {
+            ManagementMode::SelfManaged
+        };
     }
     Ok(index)
 }
@@ -324,6 +343,33 @@ impl ProfileManager {
         avatar: Avatar,
         network_id: &str,
     ) -> Result<ProfilePaths, ProfileError> {
+        self.create_initialized(display_name, avatar, network_id, false, |_| Ok(()))
+    }
+
+    pub(crate) fn create_local_child(
+        &self,
+        display_name: &str,
+        initialize: impl FnOnce(&ProfilePaths) -> Result<(), String>,
+    ) -> Result<ProfilePaths, ProfileError> {
+        let network =
+            embedded_preprod().map_err(|e| ProfileError::NetworkProfile(e.to_string()))?;
+        self.create_initialized(
+            display_name,
+            Avatar::default(),
+            &network.network_id,
+            true,
+            initialize,
+        )
+    }
+
+    fn create_initialized(
+        &self,
+        display_name: &str,
+        avatar: Avatar,
+        network_id: &str,
+        local_child: bool,
+        initialize: impl FnOnce(&ProfilePaths) -> Result<(), String>,
+    ) -> Result<ProfilePaths, ProfileError> {
         self.ensure_compatible()?;
         let display_name = display_name.trim();
         if display_name.is_empty() || display_name.chars().count() > 64 {
@@ -342,10 +388,21 @@ impl ProfileManager {
 
         let id = ProfileId::new();
         let paths = ProfilePaths::for_id(&self.app_data_dir, &id);
-        paths.ensure_dirs()?;
+        std::fs::create_dir(&paths.root)?;
 
         let summary = ProfileSummary {
             id: id.clone(),
+            management_mode: if local_child {
+                ManagementMode::AdultManaged
+            } else {
+                ManagementMode::SelfManaged
+            },
+            unlock_mode: if local_child {
+                UnlockMode::AdultAssisted
+            } else {
+                UnlockMode::Password
+            },
+            local_child,
             network_id: network_id.to_string(),
             display_name: display_name.to_string(),
             avatar,
@@ -354,14 +411,45 @@ impl ProfileManager {
             last_unlocked_at: None,
         };
 
-        {
-            let mut guard = self.index.lock().expect("profile index mutex poisoned");
-            guard.upsert(summary);
-            guard.save(&self.app_data_dir)?;
+        let result = (|| {
+            paths.ensure_dirs()?;
+            initialize(&paths).map_err(ProfileError::Initialization)?;
+            let mut index = self.index.lock().expect("profile index mutex poisoned");
+            let mut next = index.clone();
+            next.upsert(summary);
+            next.save(&self.app_data_dir)?;
+            *index = next;
+            Ok::<_, ProfileError>(())
+        })();
+        if let Err(error) = result {
+            std::fs::remove_dir_all(&paths.root)?;
+            return Err(error);
         }
-
         log::info!("created profile {id}");
         Ok(paths)
+    }
+
+    pub(crate) fn finish_handover(
+        &self,
+        id: &ProfileId,
+        mode: UnlockMode,
+        change: crate::crypto::family_unlock::PreparedUnlock,
+    ) -> Result<(), String> {
+        let mut index = self.index.lock().expect("profile index mutex poisoned");
+        let mut next = index.clone();
+        let entry = next.get_mut(id).ok_or("Profile missing from picker.")?;
+        if entry.management_mode != ManagementMode::AdultManaged {
+            return Err("This notebook has already been handed over.".into());
+        }
+        entry.management_mode = ManagementMode::SelfManaged;
+        entry.unlock_mode = mode;
+        next.save(&self.app_data_dir).map_err(|e| e.to_string())?;
+        if let Err(error) = change.commit() {
+            index.save(&self.app_data_dir).map_err(|e| e.to_string())?;
+            return Err(error.to_string());
+        }
+        *index = next;
+        Ok(())
     }
 
     /// Rename a profile. Display-name validation matches `create`.

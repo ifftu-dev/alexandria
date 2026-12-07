@@ -69,5 +69,43 @@
     "liveView": "Sentinel Dev · ⌘⇧S",
     "liveNote": "Enable the camera below for a local live preview. During a skill assessment, it also supplies face and gaze signals. Closing this window stops its camera."
   },
-  "talentIndex": {}
+  "talentIndex": {},
+  "family": {
+    "create": "创建本地儿童笔记本",
+    "createHint": "在此设备上新建笔记本。配对和分享需另行操作。",
+    "created": "已为{name}创建笔记本。请在个人资料中选择它并输入成人协助密码。",
+    "assistedPassword": "成人协助密码",
+    "repeat": "再次输入新密码或 PIN 码",
+    "handover": "接管我的笔记本",
+    "help": "寻求独立帮助",
+    "listen": "朗读",
+    "screenReader": "请使用屏幕阅读器。此语言暂无本地语音。",
+    "assistedAccess": "未分享的画不会出现在监护人动态中。知道协助密码的成人可以在此打开笔记本。",
+    "personalAccess": "未分享的画不会出现在监护人动态中。知道笔记本解锁凭据的人可以在此设备上打开它。",
+    "pin": "PIN 码（6至12位数字）",
+    "method": "选择新的解锁方式",
+    "audience": "按当前设置，完成评估后，{names}将收到结果。请指出所有接收者。",
+    "nobody": "没有人",
+    "tryAgain": "再试一次。你可以阅读或听取选项。",
+    "keepDrawing": "将画保存在我的笔记本中",
+    "sendDrawing": "发送这幅画",
+    "practicePause": "练习停止向{name}发送后续动态。",
+    "futurePause": "想象将来建立了关联。你会怎样停止发送动态？",
+    "keep": "保留此设置",
+    "pause": "暂停动态",
+    "receives": "接收评估结果",
+    "off": "不接收评估结果",
+    "pauseNotice": "{name}将收到暂停通知。暂停会丢弃{count}条待发送动态。已经收到的内容仍会保留。",
+    "finish": "完成交接并锁定笔记本",
+    "pair": "与监护人配对",
+    "activity": "一起分类和比较",
+    "activityPrompt": "找三个物品，按大小分类。请别人用另一种方式分类，说说有什么不同。",
+    "steps": {
+      "adult": "输入协助密码，然后把设备交给学习者。",
+      "assessment": "谁会看到你的评估结果？",
+      "drawing": "怎样让这幅画不出现在监护人动态中？",
+      "pause": "练习暂停关联",
+      "review": "设置解锁方式，并逐一确认关联的成人"
+    }
+  }
 }

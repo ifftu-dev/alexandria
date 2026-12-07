@@ -81,6 +81,8 @@ pub struct AccountStatus {
     pub is_minor: bool,
     /// `"active"` or `"pending_guardian"` (minor awaiting guardian link).
     pub activation_state: String,
+    #[serde(default)]
+    pub reopen_after_activation: bool,
 }
 
 /// Whether a birthdate makes the holder a minor (< 18) as of `today`.

@@ -5,7 +5,10 @@
 // `utils/sentinel/interviewFeed.ts` for the candidate's side and
 // `tutoring::interview_signal` for the wire.
 import { listen } from '@tauri-apps/api/event'
-import type { AudioLevelEvent, InterviewSignal, InterviewSignalMessage, VoiceOnsetEvent } from '@/types'
+import type {
+  AudioLevelEvent, InterviewConsentChoices, InterviewConsentMessage, InterviewConsentSubject, InterviewSignal,
+  InterviewSignalMessage, VoiceOnsetEvent,
+} from '@/types'
 import { useLocalApi } from '@/composables/useLocalApi'
 
 type Unlisten = () => void
@@ -21,6 +24,14 @@ export function useInterviewSignals() {
     send: (signal: InterviewSignal) => invoke<void>('tutoring_send_interview_signal', { signal }),
     /** Signals from the other participants. */
     onSignal: (handler: (message: InterviewSignalMessage) => void) => on('tutoring:interview-signal', handler),
+    /**
+     * Announce this device's own interview choices to the call. The backend
+     * signs them and announces them again for anyone who joins later.
+     */
+    sendConsent: (subject: InterviewConsentSubject, choices: InterviewConsentChoices, openingId?: string) =>
+      invoke<void>('tutoring_send_interview_consent', { subject, choices, ...(openingId ? { openingId } : {}) }),
+    /** Choices other participants' devices announced. */
+    onConsent: (handler: (message: InterviewConsentMessage) => void) => on('tutoring:interview-consent', handler),
     /** Voice onsets the voice checks heard on this device's microphone. */
     onVoiceOnset: (handler: (onset: VoiceOnsetEvent) => void) => on('tutoring:voice-onset', handler),
     /** This device's microphone and playback levels. */

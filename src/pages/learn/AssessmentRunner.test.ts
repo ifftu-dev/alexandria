@@ -86,7 +86,7 @@ function render() {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  mocks.invoke.mockReset().mockResolvedValue(null)
+  mocks.invoke.mockReset().mockImplementation(async (command: string) => command === 'guardian_preview_assessment_disclosure' ? [] : null)
   mocks.query = {}
   mocks.active.value = false
   mocks.suspended.value = false
@@ -535,6 +535,7 @@ describe('answering a credential request', () => {
       switch (command) {
         case 'exchange_prepare_assessment': return prepared
         case 'exchange_start_assessment': return attempt
+        case 'guardian_preview_assessment_disclosure': return []
         default: return null
       }
     })
@@ -588,6 +589,28 @@ describe('answering a credential request', () => {
 })
 
 describe('question rendering', () => {
+  it('shows the named audience before displaying or timing the first question', async () => {
+    mocks.invoke.mockImplementation(async (command: string) => {
+      if (command === 'guardian_preview_assessment_disclosure') return [{
+        link_id: 'link-fern', recipient_name: 'Fern', link_status: 'active',
+        disclosure_scope: 'outcome_only', will_share: true, locked: false, example_summary: 'Score only',
+      }]
+      return null
+    })
+    const wrapper = render()
+    await flushPromises()
+    expect(wrapper.text()).toContain('Fern')
+    expect(wrapper.text()).not.toContain('Question')
+    expect(mocks.present).not.toHaveBeenCalled()
+    await wrapper.get('[data-testid="confirm-audience"]').trigger('click')
+    await flushPromises()
+    expect(mocks.invoke).toHaveBeenCalledWith('guardian_lock_assessment_disclosure', {
+      attemptId: 'attempt-1', isPractice: false,
+      entries: [{ link_id: 'link-fern', disclosure_scope: 'outcome_only' }],
+    })
+    expect(wrapper.text()).toContain('Question')
+  })
+
   it('keeps one selection for a single-answer question', async () => {
     mocks.startAttempt.mockResolvedValue({
       ...attempt,
@@ -670,4 +693,53 @@ describe('question rendering', () => {
     await flushPromises()
     expect(wrapper.find('[data-testid="session-bound-evidence"]').exists()).toBe(false)
   })
+})
+
+it('withholds questions and response timing when locking fails', async () => {
+  const row = { link_id: 'fern', recipient_name: 'Fern', link_status: 'active', disclosure_scope: 'outcome_only', will_share: true, locked: false }
+  mocks.invoke.mockImplementation(async (cmd: string) => {
+    if (cmd === 'guardian_preview_assessment_disclosure') return [row]
+    if (cmd === 'guardian_lock_assessment_disclosure') throw new Error('Access changed')
+    return null
+  })
+  const wrapper = render()
+  await flushPromises()
+  await wrapper.get('[data-testid="confirm-audience"]').trigger('click')
+  await flushPromises()
+  expect(wrapper.text()).toContain('Access changed')
+  expect(wrapper.text()).not.toContain('Question')
+  expect(mocks.present).not.toHaveBeenCalled()
+  expect(mocks.saveDraft).not.toHaveBeenCalled()
+})
+
+it('resumes the original frozen audience without locking it a second time', async () => {
+  mocks.startAttempt.mockResolvedValue({ ...attempt, private_retry: true, audience_locked: true })
+  mocks.invoke.mockImplementation(async (cmd: string) => cmd === 'guardian_preview_assessment_disclosure'
+    ? [{ link_id: 'fern', recipient_name: 'Fern', link_status: 'active', disclosure_scope: 'none', will_share: false, locked: true }]
+    : null)
+  const wrapper = render()
+  await flushPromises()
+  expect(wrapper.text()).toContain('learn.notebook.privateAttempt')
+  expect(wrapper.find('input').exists()).toBe(false)
+  await wrapper.get('[data-testid="confirm-audience"]').trigger('click')
+  await flushPromises()
+  expect(wrapper.text()).toContain('Question')
+  expect(mocks.invoke.mock.calls.some(([cmd]) => cmd === 'guardian_lock_assessment_disclosure')).toBe(false)
+})
+
+it('locks additional graded evidence for only the adult the learner selects before answering', async () => {
+  mocks.invoke.mockImplementation(async (cmd: string) => cmd === 'guardian_preview_assessment_disclosure'
+    ? ['Fern','Jo'].map(name => ({ link_id: name, recipient_name: name, link_status: 'active', disclosure_scope: 'outcome_only', will_share: true, locked: false })) : null)
+  const runner = render()
+  await flushPromises()
+  expect(mocks.present).not.toHaveBeenCalled()
+  await runner.get('[data-evidence="Fern"]').setValue(true)
+  await runner.get('[data-testid="confirm-audience"]').trigger('click')
+  await flushPromises()
+  expect(mocks.invoke).toHaveBeenCalledWith('guardian_lock_assessment_disclosure', {
+    attemptId: 'attempt-1', isPractice: false,
+    entries: [{ link_id: 'Fern', disclosure_scope: 'outcome_and_evidence', share_breakdown: true },
+      { link_id: 'Jo', disclosure_scope: 'outcome_only' }],
+  })
+  expect(runner.text()).toContain('Question')
 })

@@ -113,6 +113,25 @@ describe('inbox state', () => {
   })
 })
 
+describe('interview notifications', () => {
+  // The routes as the backend records them for Cloud's two interview kinds.
+  const row = (kind: AppNotification['kind'], route: string): AppNotification => ({
+    id: kind, kind, title: '', body: '', route, source: 'push', created_at: 'now', read_at: null, payload: null,
+  })
+
+  it('opens an invitation on the candidate Interviews page', async () => {
+    const notifications = await fresh()
+    await notifications.open(row('interview_invited', '/my-interviews?invite=inv-1'))
+    expect(mocks.openPath).toHaveBeenCalledWith('/my-interviews?invite=inv-1')
+  })
+
+  it('opens the lobby when the interview room opens', async () => {
+    const notifications = await fresh()
+    await notifications.open(row('interview_room_opened', '/interview-room/int-1?cloud=https%3A%2F%2Fcloud.example'))
+    expect(mocks.openPath).toHaveBeenCalledWith('/interview-room/int-1?cloud=https%3A%2F%2Fcloud.example')
+  })
+})
+
 describe('profile changes during actions', () => {
   it('does not follow an old row after mark-read rejects on profile lock', async () => {
     const notifications = await fresh()

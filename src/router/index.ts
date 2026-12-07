@@ -1,4 +1,4 @@
-import { createRouter, createWebHistory } from 'vue-router'
+import { createRouter, createWebHistory, type RouteLocationNormalized } from 'vue-router'
 import type { AccountRole } from '@/types'
 
 const router = createRouter({
@@ -46,6 +46,19 @@ const router = createRouter({
       meta: { layout: 'app' },
     },
 
+    {
+      path: '/safety/help',
+      name: 'safety-help',
+      component: () => import('@/pages/safety/Help.vue'),
+      meta: { layout: 'blank' },
+    },
+    {
+      path: '/safety/contacts',
+      name: 'safety-contacts',
+      component: () => import('@/pages/safety/Contacts.vue'),
+      meta: { layout: 'app' },
+    },
+
     // Courses — catalog
     {
       path: '/courses',
@@ -72,6 +85,25 @@ const router = createRouter({
       name: 'guardian-child-detail',
       component: () => import('@/pages/guardian/ChildDetail.vue'),
       meta: { layout: 'app', requiresRole: 'parent' },
+    },
+
+    {
+      path: '/guardian/local-child',
+      name: 'local-child-create',
+      component: () => import('@/pages/LocalChildCreate.vue'),
+      meta: { layout: 'app', requiresRole: 'parent' },
+    },
+    {
+      path: '/profile/local-notebook',
+      name: 'local-child-notebook',
+      component: () => import('@/pages/LocalChildNotebook.vue'),
+      meta: { layout: 'blank' },
+    },
+    {
+      path: '/profile/handover',
+      name: 'profile-handover',
+      component: () => import('@/pages/ProfileHandover.vue'),
+      meta: { layout: 'blank' },
     },
 
     // Instructor — dashboard, learners, inbox
@@ -170,6 +202,12 @@ const router = createRouter({
       meta: { layout: 'app' },
     },
 
+    {
+      path: '/learning/notebook',
+      name: 'learner-notebook',
+      component: () => import('@/pages/learn/LearnerNotebook.vue'),
+      meta: { layout: 'app' },
+    },
     // Learning player
     {
       path: '/learn/:id',
@@ -259,6 +297,15 @@ const router = createRouter({
       path: '/panel/:id/review',
       name: 'panel-review',
       component: () => import('@/pages/interviews/Review.vue'),
+      meta: { layout: 'app' },
+    },
+    // The candidate's interviews: invitations, the next interview, offers,
+    // panel seats held here and answers sent. No Instructor mode: anyone can
+    // be invited. Distinct from the interviewer's `/interviews` list.
+    {
+      path: '/my-interviews',
+      name: 'candidate-interviews',
+      component: () => import('@/pages/interviews/Mine.vue'),
       meta: { layout: 'app' },
     },
     // The candidate's way into an interview held in Alexandria.
@@ -467,27 +514,34 @@ const router = createRouter({
   ],
 })
 
-// Global access guard:
-// 1. A gated (pending_guardian) profile can only see the blank-layout
-//    auth pages and its gate screen — every app route redirects there.
-// 2. Instructor routes use the active mode. Course staff have access to the
-//    course list, review queue and team that their grants cover.
-// 3. `requiresRole` routes (e.g. the guardian dashboard) need that role
-//    in the account's role set. Everybody is a learner; the check is for
-//    the roles added on top.
-router.beforeEach(async (to) => {
-  const openNames = new Set(['onboarding', 'profiles', 'guardian-gate', 'incompatible-data'])
-  if (openNames.has(String(to.name))) return true
-
+// Boot and later navigations enforce the same active-profile, role and
+// activation decisions, including when the app opens directly on a deep link.
+export async function profileAccess(to: RouteLocationNormalized) {
   const { useProfiles } = await import('@/composables/useProfiles')
   const { useAccountStatus } = await import('@/composables/useAccountStatus')
-  const { isUnlocked } = useProfiles()
-  if (!isUnlocked.value) return true // App.vue handles onboarding/picker routing
+  const profiles = useProfiles()
+  if (to.name === 'profiles' && profiles.isUnlocked.value) await profiles.lockProfile()
+  if (['onboarding', 'profiles', 'incompatible-data'].includes(String(to.name))) return true
+  if (!profiles.isUnlocked.value) return { name: 'profiles' }
 
-  const { loaded, refreshAccountStatus, isPendingGuardian, hasRole } = useAccountStatus()
-  if (!loaded.value) await refreshAccountStatus()
-  if (isPendingGuardian.value) return { name: 'guardian-gate' }
-
+  const { loaded, status, refreshAccountStatus, isPendingGuardian, hasRole } = useAccountStatus()
+  if (!loaded.value || !status.value) await refreshAccountStatus()
+  const profile = profiles.activeProfile.value
+  if (to.name === 'profile-handover' && profile?.management_mode !== 'adult_managed') return { name: 'home' }
+  if (to.name === 'local-child-notebook' && !profile?.local_child) return { name: 'home' }
+  if (to.path === '/safety/help' || to.name === 'guardian-gate') return true
+  if (status.value?.reopen_after_activation) {
+    await profiles.lockProfile()
+    return { name: 'profiles' }
+  }
+  if (!status.value || isPendingGuardian.value) {
+    if (profile?.local_child) {
+      if (to.name === 'profile-handover' || to.name === 'local-child-notebook') return true
+      return { name: 'local-child-notebook' }
+    }
+    return { name: 'guardian-gate' }
+  }
+  if (to.name === 'local-child-create' && status.value.is_minor) return { name: 'home' }
   if (to.meta.requiresInstructorMode) {
     const { useMode } = await import('@/composables/useMode')
     if (!useMode().isInstructorMode.value) return { name: 'home' }
@@ -502,6 +556,12 @@ router.beforeEach(async (to) => {
   }
 
   return true
+}
+
+router.beforeEach(async to => {
+  const { useProfiles } = await import('@/composables/useProfiles')
+  if (!useProfiles().initialized.value) return true // App.vue rechecks the initial route after bootstrap.
+  return profileAccess(to)
 })
 
 export default router

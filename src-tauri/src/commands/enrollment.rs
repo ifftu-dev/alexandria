@@ -197,6 +197,115 @@ pub async fn get_progress(
         .await
 }
 
+/// The lesson the player opens in a course: `element_id` when the URL names
+/// one, else the resume order in [`enrollment::resume_lesson`]. `None` for a
+/// course with no lessons.
+#[tauri::command]
+pub async fn resume_lesson(
+    state: State<'_, AppState>,
+    course_id: String,
+    element_id: Option<String>,
+) -> Result<Option<enrollment::ResumeLesson>, String> {
+    state
+        .db_executor
+        .execute(
+            DatabaseWorkload::Learner,
+            state.profile_lease(),
+            "enrollment.resume_lesson",
+            move |db| {
+                enrollment::resume_lesson(db, &course_id, element_id.as_deref())
+                    .map_err(|e| e.to_string())
+            },
+        )
+        .await
+}
+
+/// Record the lesson the learner opened as the enrolment's last lesson, so
+/// the course reopens there on any of their devices.
+#[tauri::command]
+pub async fn record_last_lesson(
+    state: State<'_, AppState>,
+    enrollment_id: String,
+    element_id: String,
+) -> Result<(), String> {
+    state
+        .db_executor
+        .execute(
+            DatabaseWorkload::Learner,
+            state.profile_lease(),
+            "enrollment.record_last_lesson",
+            move |db| {
+                enrollment::record_last_lesson(db, &enrollment_id, &element_id)
+                    .map_err(|e| e.to_string())
+            },
+        )
+        .await
+}
+
+/// Save how far down a text lesson the learner has read on this device.
+#[tauri::command]
+pub async fn save_reading_position(
+    state: State<'_, AppState>,
+    course_id: String,
+    element_id: String,
+    scroll_top: f64,
+) -> Result<(), String> {
+    state
+        .db_executor
+        .execute(
+            DatabaseWorkload::Learner,
+            state.profile_lease(),
+            "enrollment.save_reading_position",
+            move |db| {
+                enrollment::save_reading_position(db, &course_id, &element_id, scroll_top)
+                    .map_err(|e| e.to_string())
+            },
+        )
+        .await
+}
+
+/// Read the saved scroll offset for a text lesson on this device, if any.
+#[tauri::command]
+pub async fn get_reading_position(
+    state: State<'_, AppState>,
+    course_id: String,
+    element_id: String,
+) -> Result<Option<f64>, String> {
+    state
+        .db_executor
+        .execute(
+            DatabaseWorkload::Learner,
+            state.profile_lease(),
+            "enrollment.get_reading_position",
+            move |db| {
+                enrollment::get_reading_position(db, &course_id, &element_id)
+                    .map_err(|e| e.to_string())
+            },
+        )
+        .await
+}
+
+/// Clear the saved reading position for a text lesson on this device.
+#[tauri::command]
+pub async fn clear_reading_position(
+    state: State<'_, AppState>,
+    course_id: String,
+    element_id: String,
+) -> Result<(), String> {
+    state
+        .db_executor
+        .execute(
+            DatabaseWorkload::Learner,
+            state.profile_lease(),
+            "enrollment.clear_reading_position",
+            move |db| {
+                enrollment::clear_reading_position(db, &course_id, &element_id)
+                    .map_err(|e| e.to_string())
+            },
+        )
+        .await
+}
+
 /// Record a built-in assessment response. See
 /// [`enrollment::record_submission`].
 #[tauri::command]
@@ -205,6 +314,7 @@ pub async fn record_element_submission(
     enrollment_id: String,
     element_id: String,
     element_type: String,
+    attempt_id: Option<String>,
     answers_json: String,
     score: f64,
 ) -> Result<(), String> {
@@ -215,13 +325,14 @@ pub async fn record_element_submission(
             state.profile_lease(),
             "enrollment.record_submission",
             move |db| {
-                enrollment::record_submission(
+                enrollment::record_quiz_submission(
                     db,
                     enrollment_id,
                     element_id,
                     element_type,
                     answers_json,
                     score,
+                    attempt_id,
                 )
                 .map_err(|e| e.to_string())
             },

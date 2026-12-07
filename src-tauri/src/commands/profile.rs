@@ -21,7 +21,7 @@ use crate::AppState;
 /// Mirror of `commands::identity` constant. NIST SP 800-63B guidance.
 const MIN_PASSWORD_LENGTH: usize = 12;
 
-fn validate_password(password: &str) -> Result<(), String> {
+pub(super) fn validate_password(password: &str) -> Result<(), String> {
     if password.len() < MIN_PASSWORD_LENGTH {
         return Err(format!(
             "Your password must be at least {MIN_PASSWORD_LENGTH} characters long."
@@ -83,7 +83,7 @@ struct AccountFields {
 /// Record the self-asserted birthdate as a `SelfAssertion` VC (subject =
 /// own DID). The credentials table is the canonical local record store;
 /// this VC is local-only and must never be announced or exported publicly.
-fn issue_birthdate_vc(
+pub(super) fn issue_birthdate_vc(
     conn: &rusqlite::Connection,
     issuer: &crate::credentials::Issuer,
     birthdate: &str,

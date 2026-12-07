@@ -1,7 +1,7 @@
 # Alexandria Protocol Specification
 
 Status: live
-Updated: 2026-12-05
+Updated: 2026-12-06
 Category: Standards Track
 
 ---
@@ -442,38 +442,42 @@ by the `vc-fetch/1.0` request-response protocol.
 
 #### Guardian Link Protocol
 
-`/alexandria/guardian/1.0` is the sixth request-response protocol and the only
-**cross-user** one: it links a minor learner to a parent/guardian who is a
-*different identity on a different device*. Unlike device sync — which pairs two
-devices of the *same* user and authenticates on a matching stake address — the
-guardian link is authorised purely by possession of a single-use invite code,
-then by a per-link AEAD key for everything after.
+`/alexandria/guardian/1.0` carries cross-user CBOR requests between a learner
+and each linked adult. Before sending a link or pull request, the adult requires
+a matching `SanitizedProtocol` response to its `SanitizedProtocol` probe. An
+unsupported probe stops the exchange. The wire names are `NamedGuardianOffer`,
+`SanitizedPush` and `SanitizedPull`. Updated peers reject the old `SanitizedLink`, `Link`,
+`ActivityPush` and `ActivityPull` variants at decode time. Neither direction
+falls back to a full-row snapshot.
 
-Flow:
+**Pairing.** The learner chooses to create a single-use, seven-day invite.
+It carries their DID, stake address, peer ID, dial addresses, optional display
+name and a fresh 32-byte link key. The adult enters the code and confirms on
+their device. Their device persists a pending link and sends the invite hash,
+its identity and an adult-signed guardian `RoleCredential` naming the learner.
+The learner's device verifies the credential and binds the offer to the adult,
+peer, link and credential. Its first reply, `Acknowledged`, contains no notebook
+metadata or activity. The account and its sharing permissions stay as they were.
 
-1. A gated minor (`activation_state = pending_guardian`) calls
-   `guardian_create_invite`, producing a `GuardianInvite` — the same base64url
-   shape as a `PairingCode` (child DID, stake, peer id, dial addresses, a fresh
-   32-byte shared key, display name). Its `code_hash` is stored in
-   `guardian_pending_invites`; the code is shown on the holding screen and is
-   valid ~7 days (the code waits for an offline parent, not a live connection).
-2. The parent runs `guardian_accept_invite(code)`, dials the child, and sends
-   `GuardianRequest::Link` carrying a **guardianship** W3C VC (issuer = parent
-   DID, subject = child DID, Ed25519 proof) plus AEAD-sealed metadata.
-3. The child verifies the VC, consumes the invite (single-use — replays are
-   rejected), stores the link + VC, issues a reciprocal **ward** VC, sets
-   `activation_state = active`, and replies `Linked` with an initial sealed
-   activity snapshot. A `guardian-link-changed` Tauri event live-unblocks the
-   gate.
-4. Ongoing oversight: the child pushes AES-256-GCM-sealed `SyncRow` payloads
-   (`GuardianRequest::ActivityPush`, reusing the `p2p::sync` seal/LWW helpers)
-   over an allowlist of tables (enrollments, progress, submissions, …); the
-   guardian merges them into `guardian_activity_rows` and can `ActivityPull` on
-   dashboard open.
+In the learner's profile, the learner reviews the named adult and an example
+of future learning updates. Declining consumes the offer. Confirming records
+the decision on that device. The adult's next matching request must arrive
+before the invite expires. The learner's device rechecks the credential and
+atomically consumes the invite, stores the link and credential, activates a
+pending account and sets the fresh-start boundary. The boundary records the
+UTC link time and the revisions already present at completion. Earlier work,
+including work done while the offer was pending, stays outside routine updates.
 
-The wire requests are `Link`, `ActivityPush`, `ActivityPull`, `Revoke`,
-`ApprovalRequest`, `ApprovalUpdate` and `ApprovalAnswer`. Each approval is
-sealed for its guardian link. A model connection (`ai_connection`) binds to
+The sealed `Linked` reply contains the learner's DID, optional display name and
+birthdate, and their current cover if saved. The adult opens it and activates
+their own link in one transaction. Both sides persist pending state across
+disconnects and restarts. Background sync retries the adult's exchange.
+If a completion reply is lost, the same active peer, DID, invite hash and link
+can retrieve the initial metadata again without moving the boundary. A denied
+or expired invite is refused. Upgrading discards outstanding codes issued
+before this confirmation protocol and preserves established links.
+
+Each approval is sealed for its guardian link. A model connection (`ai_connection`) binds to
 its endpoint. A `record_destination` or `org_grant` binds to a digest of
 the exact request. A grant carries its expiry. Scopes allow up to 64 courses,
 grants up to 64 skills, and titles up to 200 characters.
@@ -481,23 +485,165 @@ grants up to 64 skills, and titles up to 200 characters.
 The ward sends the request to every active guardian link. The first answer
 matching a pending, unexpired request and its binding settles it. The ward
 notifies the other guardians and can cancel a pending request. Any linked
-guardian can withdraw an approval. The response variants are `Linked`,
-`Merged`, `Sealed`, `Acknowledged`, `Unauthorized` and `Error`.
+guardian can withdraw an approval.
 The handler is the pure fn `handle_guardian_request(conn, peer_id, req)`
 (unit-tested in `tests/guardian_e2e.rs` with real wallets and VC signing).
 
-Turning 18 / revocation: `is_minor` is recomputed from the birthdate on every
-unlock, so a ward automatically ages out and gains `guardian_revoke_link` (VC
-status-list revocation + a `Revoke` message). While still a minor the ward
-cannot revoke; a guardian-side revoke returns the child to the
-`pending_guardian` gate.
+**Notebook cover.** Each active linked adult can receive the learner's current
+`notebook_cover` in a sealed recipient payload. The adult checks that
+`source_entity_id` matches the learner DID recorded on that link and keeps the
+newest `occurred_at` revision as notebook metadata. A pending link shows the
+default cover. Pausing stops cover updates, and resuming makes the current
+cover eligible again. The cover data accepts only the following fields.
 
-**Privacy invariants (test-enforced):** guardianship VCs and the birthdate are
-never announced on any VC gossip topic, are excluded from the public
-`profile-fetch` / `graph-fetch` responses and credential-export defaults, and
-travel exclusively over this sealed protocol. `guardian_links` and
-`guardian_activity_rows` are **not** in the device-sync `SYNCABLE_TABLES`.
-Handler + payloads: `p2p::guardian`; commands: `commands::guardian`.
+| Field | Accepted values |
+|---|---|
+| `cover_preset` | `paper_fox`, `garden`, `stars` |
+| `accent_color` | `copper`, `teal`, `violet` |
+| `chart_pattern` | `solid`, `striped`, `dotted` |
+| `cover_story` | Up to 160 Unicode scalar values |
+| `cover_image` | Optional base64 JPEG data URL, up to 44,000 bytes including the prefix |
+
+The editor accepts JPEG, PNG or WebP files up to 12 MiB and crops the selected
+image to a 144 × 180 JPEG thumbnail. On receipt, the adult validates the data
+URL prefix, base64 encoding and JPEG start and end markers.
+
+**What an adult receives.** The learner projects items separately for each
+active link. Routine activity covers enrollments and their course metadata,
+completed non-assessment learning elements, and classroom membership summaries.
+Quiz progress cannot independently disclose a quiz title or score. Assessment
+and submission outcomes require a non-practice disclosure locked for that
+recipient before answering. The audience can be empty and cannot be widened
+retroactively.
+
+| Per-attempt scope | Fields available to that adult |
+|---|---|
+| `none`, practice or no entry | No outcome item |
+| `outcome_only` | Outcome summary, identifiers, times and score or status, including pass/fail on graded assessments |
+| `outcome_and_feedback` | Outcome fields plus available feedback and assessed Bloom level on graded assessments |
+| `outcome_and_evidence` with learner-selected item counts | Score, topic and, when the grader recorded them, the number of items graded and the number that earned full credit. Only adults selected for this breakdown receive the counts. |
+| Existing `outcome_and_evidence` without that selection | Feedback fields plus the credential ID on graded assessments when present |
+
+Routine items exclude raw answers, submission bodies, in-progress retries,
+private notes, goals and saved questions. An explicit `ShareItem` sends the
+item title and summary, plus any selected learner words, help style or attachment
+CID, only to the named links. The learner can select a paused adult. Other
+adults receive no share item or notice. Guardian links, outbox entries
+and received items stay outside device sync.
+
+**Family planner.** From their own profile the learner selects a named planner
+owner and previews a goal or response before sending it. On a remote active link,
+the sealed request binds the planner purpose, link ID, fresh nonce and optional
+learner choice. The adult checks the active link key and sending peer and applies
+the choice to the learner identified by that link. The reply contains that
+learner’s roles and goals, sealed with the reply purpose, same link and nonce.
+The learner checks these fields and their active link revision before displaying
+it. Retrying the same choice ID records the decision once.
+
+On a shared tablet, each locally managed learner and planner owner use a
+separate encrypted exchange. The learner opens their own profile, reviews the
+adult’s proposal and confirms it. Their profile signs the choice for that
+owner and queues it locally. When the adult next opens the planner, their
+profile verifies the learner’s signature and records acceptance. A pending
+choice can be declined if the proposal has changed. Guardian observations
+remain adult-authored, and private learner goals stay in the learner’s profile.
+
+**Delivery.** The learner queues projected items in `guardian_outbox` per link.
+Before draining that link, it requires a nonce-bound, sealed
+`CheckAccess` / `AccessProof` exchange with the adult and repeats the check
+after an acknowledged access notice. Unconfirmed access holds the queue.
+For each copy the sender reserves network capacity, then checks current local
+authority, seals and dispatches in the same database operation. A pause or
+revocation committed while the sender waited therefore applies before dispatch.
+An `Unauthorized` reply holds that link's queue pending another access check.
+The adult accepts routine pushes only on an active link and deduplicates items
+in `guardian_activity_items` by link and idempotency key.
+
+A pull proves possession of the link key with a sealed `pull:<link_id>`
+marker. The learner checks its active link and returns a sealed projection for
+that adult. The adult records its active link revision at dispatch and applies
+the reply only if that revision is still active. Both push and pull payloads
+must match the recipient's current `resume_from` value.
+
+**Access changes.** Pausing drops that adult's pending routine copies and sends
+a neutral `AccessNotice`. The optional reason stays on the learner's device.
+Already delivered items remain with the adult. Creating or resuming a link
+records a fresh boundary, including which items already existed within the
+same clock second, so automatic updates skip earlier and paused-interval work.
+
+The adult can revoke a link at any time. The learner can revoke on turning 18.
+Local revocation discards that link's pending copies and persists
+`revoke_pending`. Sync retries the sealed `Revoke` until the peer acknowledges
+it. A reconnecting learner can also learn of revocation from the adult's
+access proof before draining the queue. Other adults keep their own deliveries.
+A minor returns to `pending_guardian` when a received revocation leaves no
+other active guardian link.
+
+**Legacy reads.** The guardian dashboard projects only allowlisted enrollment,
+course and classroom fields from old `guardian_activity_rows`. It omits legacy
+progress and submission rows, which lack the element type or disclosure
+audience needed to release an outcome. New activity uses
+`guardian_activity_items`. The same stream carries sealed `ApprovalRequest`, `ApprovalUpdate` and
+`ApprovalAnswer` messages.
+
+#### Help requests on the guardian protocol
+
+**Who can appoint a contact.** The network profile's
+`safety_organisation_domains` lists the domains authorised to appoint independent
+contacts. An empty or omitted list grants no appointment authority. The
+organisation publishes its signing profile's `did:key` in its domain's
+`_alexandria` DNS TXT descriptor. At each profile's next unlock, the app
+retires appointments whose domain has been removed, before starting transport.
+Reinstating the domain requires a higher signed revision to restore service.
+
+**Provisioning.** The learner copies their profile and device code from **Get
+help**, including before handover or activation. The recipient copies theirs
+from **Safety contacts**. The organisation uses both codes and the recipient's
+name to issue a signed appointment in **Safety contacts**. Issuing installs it
+on the signing device. The recipient installs the code in **Safety contacts**.
+The learner installs it on **Get help**, which verifies it belongs to that
+learner and device. Use the same screens for signed updates and withdrawals.
+
+The signature binds the network, purpose, organisation, recipient name, three
+endpoints, revision, expiry and enabled state. The learner, recipient and
+authority each need distinct DIDs and peer IDs. Family links, including paused
+and revoked links, exclude linked adults from serving as an independent
+recipient or authority. Revisions increase per domain and learner. Reinstalling
+an identical current revision is idempotent. Issued appointments last 30 days.
+Installation accepts an unexpired proof with at most 31 days remaining.
+Withdrawal issues a higher, disabled revision. Queued requests remain bound to
+their original revision and recipient.
+
+**Reachability.** A linked adult can opt in to family help on an active or
+paused link. Independent help requires a current, enabled appointment. A named
+recipient becomes selectable for writing only after a successful authenticated
+probe within the past 24 hours. The learner can test a selected route even
+before activation using a temporary outbound-only transport when the ordinary
+network is off. The authority and independent recipient must both be reachable,
+using the signed dial addresses or an existing connection. With no tested
+recipient, the page offers in-person help and the Child Helpline International
+directory before asking for words. Opening the directory passes no profile or
+request data. A learner who can reach only a family recipient also sees the
+outside-help option.
+
+For each independent probe, send or receipt query, the learner checks the
+network domain list and the signer in the domain descriptor, cached for up to
+one hour. The online authority seals a permit for that route revision and the
+digest of the exact encrypted packet. The permit lasts at most 30 seconds and
+expires with the appointment if sooner. The recipient verifies the learner
+peer, current appointment, permit and packet before processing the action.
+
+**Receipts.** A queued request starts as `waiting_for_connection`. The learner
+accepts a delivery receipt from the addressed peer only after opening it with
+the pairwise key and verifying the `safety receipt` purpose and the nonce of
+that exact exchange. The recipient reports `delivered` after storing the words
+and `seen` after opening the request. Listing the inbox leaves it unread.
+Retries use the same request ID, and the receiving device stores one copy per
+route and ID. A stopped or ineligible route shows `recipient_unavailable` for
+unconfirmed delivery. A connection failure alone cannot confirm delivery.
+Independent-only requests produce no family payload, feed item or guardian
+notification. Directly addressed family requests appear in the receiving
+guardian's notebook with discreet lock-screen copy.
 
 #### Discussion Events on the Opinions Topic
 

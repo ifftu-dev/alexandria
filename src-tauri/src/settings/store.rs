@@ -22,6 +22,10 @@ pub enum SettingsError {
         kind: &'static str,
         value: String,
     },
+    #[error("Turn off search history after the assessment or interview check ends.")]
+    SearchHistoryPaused,
+    #[error("could not check whether search history is paused: {0}")]
+    SearchHistoryGate(alexandria_studio::Error),
     #[error("database error: {0}")]
     Db(#[from] rusqlite::Error),
 }
@@ -70,16 +74,8 @@ impl SettingsStore {
         key: SettingKey<T>,
         value: T,
     ) -> Result<(), SettingsError> {
-        conn.execute(
-            "INSERT INTO app_settings (key, value, scope, updated_at)
-             VALUES (?1, ?2, ?3, datetime('now'))
-             ON CONFLICT(key) DO UPDATE SET
-                 value      = excluded.value,
-                 scope      = excluded.scope,
-                 updated_at = excluded.updated_at",
-            params![key.key, value.to_setting_string(), key.scope.as_str()],
-        )?;
-        Ok(())
+        let encoded = value.to_setting_string();
+        write_setting(conn, key.key, &encoded, key.scope)
     }
 
     /// Persist a setting by string key (used by IPC). Validates the
@@ -102,18 +98,7 @@ impl SettingsStore {
                 value: value.to_string(),
             });
         }
-        let scope = meta.scope;
-
-        conn.execute(
-            "INSERT INTO app_settings (key, value, scope, updated_at)
-             VALUES (?1, ?2, ?3, datetime('now'))
-             ON CONFLICT(key) DO UPDATE SET
-                 value      = excluded.value,
-                 scope      = excluded.scope,
-                 updated_at = excluded.updated_at",
-            params![key, value, scope.as_str()],
-        )?;
-        Ok(())
+        write_setting(conn, key, value, meta.scope)
     }
 
     /// Delete the override for a key, restoring the registry default.
@@ -156,7 +141,10 @@ impl SettingsStore {
                 ))
             })?
             .collect::<Result<Vec<_>, _>>()?;
-        Ok(rows)
+        Ok(rows
+            .into_iter()
+            .filter(|(key, _, _)| matches!(registry::lookup_meta(key), Some((Scope::Sync, _))))
+            .collect())
     }
 
     /// Apply an incoming syncable row using last-write-wins on
@@ -205,6 +193,63 @@ impl SettingsStore {
             params![key, value, remote_updated_at],
         )?;
         Ok(true)
+    }
+}
+
+fn upsert_setting(
+    conn: &Connection,
+    key: &str,
+    value: &str,
+    scope: Scope,
+) -> Result<(), SettingsError> {
+    conn.execute(
+        "INSERT INTO app_settings (key, value, scope, updated_at)
+         VALUES (?1, ?2, ?3, datetime('now'))
+         ON CONFLICT(key) DO UPDATE SET
+             value      = excluded.value,
+             scope      = excluded.scope,
+             updated_at = excluded.updated_at",
+        params![key, value, scope.as_str()],
+    )?;
+    Ok(())
+}
+
+/// Write a setting row, and when turning `search.remember_recent` off, clear
+/// `search_history` in the same savepoint so "off" always means nothing is kept.
+fn write_setting(
+    conn: &Connection,
+    key: &str,
+    value: &str,
+    scope: Scope,
+) -> Result<(), SettingsError> {
+    let wipe_search = key == registry::keys::SEARCH_REMEMBER_RECENT.key
+        && bool::from_setting_string(value) == Some(false);
+    if wipe_search {
+        conn.execute_batch("SAVEPOINT settings_write")?;
+        let res = (|| -> Result<(), SettingsError> {
+            if alexandria_studio::gate::assessment_in_progress(conn)
+                .map_err(SettingsError::SearchHistoryGate)?
+            {
+                return Err(SettingsError::SearchHistoryPaused);
+            }
+            upsert_setting(conn, key, value, scope)?;
+            crate::search_history::wipe(conn)?;
+            Ok(())
+        })();
+        match res {
+            Ok(()) => {
+                conn.execute_batch("RELEASE SAVEPOINT settings_write")?;
+                Ok(())
+            }
+            Err(e) => {
+                let _ = conn.execute_batch(
+                    "ROLLBACK TO SAVEPOINT settings_write; RELEASE SAVEPOINT settings_write",
+                );
+                Err(e)
+            }
+        }
+    } else {
+        upsert_setting(conn, key, value, scope)
     }
 }
 

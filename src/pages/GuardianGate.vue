@@ -5,11 +5,12 @@ import { useAccountStatus } from '@/composables/useAccountStatus'
 import { useProfiles } from '@/composables/useProfiles'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { useP2P } from '@/composables/useP2P'
+import GuardianOffers from '@/components/guardian/GuardianOffers.vue'
 import Starfield from '@/components/auth/Starfield.vue'
 
 const router = useRouter()
 const { refreshAccountStatus } = useAccountStatus()
-const { lockProfile } = useProfiles()
+const { activeProfile, lockProfile } = useProfiles()
 const { invoke } = useLocalApi()
 // The gate uses the blank layout, so the app shell (which normally
 // brings the P2P node online) never mounts here. Guardian invite
@@ -27,17 +28,6 @@ let pollTimer: ReturnType<typeof setInterval> | null = null
 
 onMounted(async () => {
   void ensureStillGated()
-  // Bring the P2P node online before minting an invite, then poll its
-  // status so the "network still starting" hint clears on its own.
-  startPolling(2000)
-  try {
-    await startP2P()
-  } catch {
-    // Non-fatal — generateInvite surfaces its own error and can retry.
-  }
-  void generateInvite()
-  // The link handshake happens in the background the moment the parent
-  // accepts — poll so the gate lifts without a manual refresh.
   pollTimer = setInterval(() => void ensureStillGated(true), 5000)
 })
 
@@ -49,28 +39,32 @@ async function ensureStillGated(silent = false) {
   if (!silent) checking.value = true
   try {
     const status = await refreshAccountStatus()
-    if (!status || status.activation_state !== 'pending_guardian') {
-      router.replace('/home')
+    if (status?.activation_state === 'active') {
+      if (activeProfile.value?.local_child) {
+        // Reopening brings the newly activated notebook's network services online.
+        await backToProfiles()
+      } else {
+        await router.replace('/home')
+      }
     }
   } finally {
     if (!silent) checking.value = false
   }
 }
 
-async function generateInvite(retries = 8) {
+async function startPairing() {
+  startPolling(2000)
+  await startP2P()
+}
+
+async function generateInvite() {
   generating.value = true
   inviteError.value = ''
   try {
+    await startPairing()
     inviteCode.value = await invoke<string>('guardian_create_invite')
   } catch (e) {
-    const msg = String(e)
-    // The node needs a moment to acquire a PeerId + dial addresses on a
-    // cold start. Retry silently a few times before surfacing the error.
-    if (retries > 0 && /still starting|PeerId|no PeerId/i.test(msg)) {
-      setTimeout(() => void generateInvite(retries - 1), 1500)
-      return
-    }
-    inviteError.value = msg
+    inviteError.value = String(e)
   } finally {
     generating.value = false
   }
@@ -102,9 +96,10 @@ async function backToProfiles() {
           </svg>
         </div>
 
+        <RouterLink class="block text-primary underline" to="/safety/help">{{ $t('guardian.safety.help') }}</RouterLink>
         <h1 class="text-2xl font-bold mb-2 text-foreground">{{ $t('onboarding.guardianGate.heading') }}</h1>
         <p class="text-sm text-muted-foreground mb-6">
-          {{ $t('onboarding.guardianGate.subtitle') }}
+          {{ $t('guardian.consent.terms') }}
         </p>
 
         <div class="card p-5 mb-5 text-start">
@@ -120,12 +115,12 @@ async function backToProfiles() {
             </li>
             <li class="flex items-start gap-2">
               <span class="text-primary mt-0.5 font-mono text-xs w-4 text-end shrink-0">03</span>
-              {{ $t('onboarding.guardianGate.how3') }}
+              {{ $t('learn.notebook.activeExample') }}
             </li>
           </ul>
         </div>
 
-        <!-- Invite code -->
+        <GuardianOffers @waiting-for-peer="startPairing" />
         <div class="card p-5 mb-5 text-start">
           <div class="flex items-center justify-between mb-2">
             <h2 class="text-sm font-semibold text-foreground">{{ $t('onboarding.guardianGate.codeHeading') }}</h2>
@@ -138,7 +133,7 @@ async function backToProfiles() {
             </button>
           </div>
           <p class="mb-2 text-xs text-muted-foreground">
-            {{ $t('onboarding.guardianGate.codeHint') }}
+            {{ $t('guardian.consent.terms') }}
           </p>
           <div v-if="inviteCode" class="space-y-2">
             <code class="block max-h-24 overflow-y-auto break-all rounded-lg bg-muted/30 p-3 font-mono text-xs text-foreground">{{ inviteCode }}</code>
@@ -151,7 +146,7 @@ async function backToProfiles() {
             </button>
           </div>
           <p v-else-if="inviteError" class="text-sm text-error">{{ inviteError }}</p>
-          <div v-else class="h-16 animate-pulse rounded-lg bg-muted/30" />
+          <div v-else-if="generating" class="h-16 animate-pulse rounded-lg bg-muted/30" />
         </div>
 
         <button

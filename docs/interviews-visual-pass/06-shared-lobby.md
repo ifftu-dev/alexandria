@@ -1,6 +1,6 @@
 # One lobby for the interviewer, the panel seat and the candidate
 
-Triage: ready-for-agent
+Triage: done
 Type: task
 Repos: alexandria
 Part of: docs/interviews-visual-pass-spec.md
@@ -24,10 +24,19 @@ One **lobby** replaces the interviewer's and panel seat's preparation screen (`p
 
 ## Acceptance criteria
 
-- [ ] Desktop UI (call fixture, with a fake preview and meter), interviewer and candidate, light and dark, at 390×844, 360×800 and 1440×900: the primary button's box lies inside the viewport on a phone without scrolling; on desktop the two columns sit side by side.
-- [ ] Desktop UI: the refused, no-device and busy states each render their own message, and the refused state offers "Open settings" and "Join with audio only".
-- [ ] Desktop UI: loading the lobby starts no preview until the person acts (the fixture records no preview request on load).
-- [ ] Desktop UI: the session page's not-found state shows a way back.
-- [ ] Vitest, `CandidateRoom.test.ts`: auto-join is off by default; with it on, the lobby joins when the room opens, using the toggles' current state; it does not join while the choices are unanswered. Existing cases stay green.
-- [ ] Vitest, `Session.test.ts`: Start shows its waiting reason, and the Prepare section sits after the primary button; existing cases stay green.
-- [ ] `vue-tsc -b --noEmit`, `npm test`, `npm run test:desktop-ui` and, if commands changed, `npm run check:tauri-commands`, `cargo fmt --check`, `cargo clippy -- -D warnings` and the iOS `cargo check` with `--features tutoring-video-ios` pass.
+- [x] Desktop UI (call fixture, with a fake preview and meter), interviewer and candidate, light and dark, at 390×844, 360×800 and 1440×900: the primary button's box lies inside the viewport on a phone without scrolling; on desktop the two columns sit side by side.
+- [x] Desktop UI: the refused, no-device and busy states each render their own message, and the refused state offers "Open settings" and "Join with audio only".
+- [x] Desktop UI: loading the lobby starts no preview until the person acts (the fixture records no preview request on load).
+- [x] Desktop UI: the session page's not-found state shows a way back.
+- [x] Vitest, `CandidateRoom.test.ts`: auto-join is off by default; with it on, the lobby joins when the room opens, using the toggles' current state; it does not join while the choices are unanswered. Existing cases stay green.
+- [x] Vitest, `Session.test.ts`: Start shows its waiting reason, and the Prepare section sits after the primary button; existing cases stay green.
+- [x] `vue-tsc -b --noEmit`, `npm test`, `npm run test:desktop-ui` and, if commands changed, `npm run check:tauri-commands`, `cargo fmt --check`, `cargo clippy -- -D warnings` and the iOS `cargo check` with `--features tutoring-video-ios` pass.
+
+## Notes
+
+- 2026-12-05 — `d92afb9d` shares the lobby across the interviewer, panel seat and candidate routes. The room command applies the selected camera, microphone and speaker and the two on/off choices before publishing. A muted join opens playback only. Preview tracks are released on Join, navigation and late permission grants. Auto-join applies to the current lobby visit and rechecks the room before joining.
+- `7646a4ad` defers device enumeration on phones until the person opens Devices or requests a preview. `5f963f3c` registers the new keys. All eight target locales have the new strings. Candidate invitations supply the role, organisation and chosen slot when saved locally. The invitation has no duration field. Local interviews without a slot show that no time is scheduled.
+- The candidate auto-join and session Start tests failed before implementation. On the integrated code, all 23 candidate, session and scorecard cases passed. The baseline live-session fixture returned an undefined device list and emitted a Vue prop warning. The fixture now supplies the native command's list shape and the focused run with console interception disabled emitted no device warning.
+- All 32 lobby Playwright cases passed across Chromium and WebKit, including both roles, both themes, all three ticket viewports, a generated preview and meter, three permission outcomes and the missing-seat Back action. The fixture used canvas frames and an oscillator, and intercepted native calls.
+- 2026-12-06 — Resumed and verified. With the integration branch's `CandidateRoom.vue` and `Session.vue` restored, all seven new or updated candidate and session cases failed; with the lobby they pass. `b9c08199` merges the phone call shell (ticket 03): phones use its full-screen task rule, the call fixture accepts `lobby=1` and `lobby=true`, and the phone exit check reads the candidate lobby's wait from its status line. `666aea4f` merges the decline ticket.
+- Checks on `666aea4f` or its tree: `vue-tsc -b --noEmit`, `npm test` (1245 passed), `npm run test:desktop-ui` (1078 passed), `check:tauri-commands`, `i18n:parity`, `i18n:no-raw-text`, `check-docs.sh`, `cargo fmt --check`, clippy with `-D warnings`, the tutoring and media-permission Rust tests (38 passed) and `cargo check -p alexandria-node --target aarch64-apple-ios --features tutoring-video-ios,dev-seeding` all pass. Homebrew ffmpeg 9.1 cannot build `moq-media` with video locally, so clippy ran on the workspace without `moq-media` and `live`, and on those two without default features.

@@ -1,6 +1,6 @@
 # Remove, Clear all and Undo in the palette
 
-Triage: ready-for-agent
+Triage: done
 Type: task
 Repos: alexandria
 Part of: docs/search-history-spec.md
@@ -23,6 +23,16 @@ Every remembered row in the palette can be removed, both groups can be cleared a
 
 ## Acceptance criteria
 
-- [ ] Vitest, extending the `useOmniSearch` test: remove deletes one row and the next kept row appears; Clear all empties both groups; Undo inside the window restores exactly the cleared rows; Undo after the window, or after the palette closes, restores nothing.
-- [ ] Desktop UI suite (`tests/desktop-ui`, prior art the skill graph keyboard and confirm dialog checks): removal by Shift+Delete, Shift+Backspace and the remove cell, with the highlight landing on the next row or the previous one at the end; focus staying in the field; Clear all and Undo; both status announcements; the phone layout with an always-visible 44 by 44 pixel ✕; a right-to-left locale; light and dark themes.
-- [ ] `npm run i18n:parity`, `npm run i18n:no-raw-text`, `vue-tsc -b --noEmit` and the Vitest suite pass.
+- [x] Vitest, extending the `useOmniSearch` test: remove deletes one row and the next kept row appears; Clear all empties both groups; Undo inside the window restores exactly the cleared rows; Undo after the window, or after the palette closes, restores nothing.
+- [x] Desktop UI suite (`tests/desktop-ui`, prior art the skill graph keyboard and confirm dialog checks): removal by Shift+Delete, Shift+Backspace and the remove cell, with the highlight landing on the next row or the previous one at the end; focus staying in the field; Clear all and Undo; both status announcements; the phone layout with an always-visible 44 by 44 pixel ✕; a right-to-left locale; light and dark themes.
+- [x] `npm run i18n:parity`, `npm run i18n:no-raw-text`, `vue-tsc -b --noEmit` and the Vitest suite pass.
+
+## Notes
+
+2026-12-06
+
+- `b405eda3` implements single-row removal (`search_history_delete`), **Clear all** (`search_history_clear`) with a six-second in-memory **Undo** bar (`search_history_restore`), ARIA combobox + two-cell grid semantics with `aria-activedescendant` and `role="status"` announcements, `MotionList` row leave transitions, fine/coarse pointer sizing (28×28 px hover/selected on fine pointers; 44×44 px always-visible on coarse pointers), full-screen phone layout, RTL inline-end layout and directional arrow handling, footer copy ("On this device only" always, removal shortcut on fine pointers), translations for all nine `omni.json` locales plus regenerated `src/i18n/keys.d.ts`, and removes the three newly wired commands from `scripts/tauri-command-allowlist.json`.
+- Checks: `npx vue-tsc -b --noEmit`, `npm run check:tauri-commands` (577 registered, 523 invoked, 54 allowlisted), `npm run i18n:parity` (4,416 keys across 8 locales), `npm run i18n:no-raw-text` (224 `.vue` files), `npm test` (154 files, 1,227 tests), `bash scripts/check-docs.sh`, and Playwright desktop UI across Chromium and WebKit (`tests/desktop-ui/omni-history.spec.ts`, `motion-surfaces.spec.ts`, `top-bar-drag.spec.ts`: 92 passed, 2 Windows-only skipped on WebKit; light/dark contrast checks, 390×844 and 360×800 touch phone viewports, and Urdu RTL).
+- Proposed doc edit (pending owner go-ahead): add a short **Search history** subsection under `## Where your data is stored` in `docs/user-guide.md` covering the palette's Recent searches and Jump back in groups, removing one row (✕ or Shift+Delete / Shift+Backspace), Clear all with six-second Undo, device-only encrypted profile storage, 90-day expiry, and suppression during assessments.
+
+- Post-review, `2914ee05` makes the combobox announce the history grids and the results listbox. Result groups take their accessible names from their headings. An Urdu browser test checks the field direction with both Latin and Urdu text and verifies that Left Arrow reaches the remove cell.

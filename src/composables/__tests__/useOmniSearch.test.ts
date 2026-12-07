@@ -19,8 +19,7 @@ const mockInvokedCommands: string[] = []
 
 vi.mock('@tauri-apps/api/event', () => ({ listen: async () => () => {} }))
 
-vi.mock('@tauri-apps/api/core', () => ({
-  invoke: vi.fn(async (cmd: string) => {
+const invoke = vi.fn(async (cmd: string, _args?: unknown, _options?: unknown) => {
     mockInvokedCommands.push(cmd)
     if (cmd === 'claim_search_pack_offer') {
       const bytes = mockResults.claim_search_pack_offer
@@ -32,8 +31,8 @@ vi.mock('@tauri-apps/api/core', () => ({
     }
     if (cmd in mockResults) return mockResults[cmd]
     return []
-  }),
-}))
+})
+vi.mock('@tauri-apps/api/core', () => ({ invoke: (...args: Parameters<typeof invoke>) => invoke(...args) }))
 
 // ── Test helpers ───────────────────────────────────────────────────
 
@@ -58,6 +57,8 @@ async function freshUseOmniSearch(): Promise<UseOmniSearch> {
 beforeEach(() => {
   window.localStorage.removeItem('alexandria:omni-search-recents')
   for (const key of Object.keys(mockResults)) delete mockResults[key]
+  vi.mocked(invoke).mockClear()
+  mockResults.search_history_list = { searches: [], items: [] }
   mockInvokedCommands.length = 0
 })
 
@@ -90,7 +91,6 @@ describe('useOmniSearch', () => {
     expect(s.visibleItems.value.map(item => [item.id, item.meaning])).toEqual([['skill:s', true], ['course:c', undefined]])
     expect(s.correctedQuery.value).toBe('Geometry')
     expect(s.query.value).toBe('Geomtery')
-    const { invoke } = await import('@tauri-apps/api/core')
     expect(invoke).toHaveBeenCalledWith('meaning_search', {
       query: 'Geomtery', substrings: [{ kind: 'skill', id: 'other:skill', title: 'Substring' }],
     }, expect.anything())
@@ -101,7 +101,7 @@ describe('useOmniSearch', () => {
       ],
     }, expect.anything())
     expect(s.select()).toBe('/skills/s')
-    expect(s.recents.value[0]).not.toHaveProperty('meaning')
+    expect(invoke).toHaveBeenCalledWith('search_history_record', { query: 'Geomtery', item: { id: 'skill:s', kind: 'skill', route: '/skills/s', title: 'Geometry' } }, expect.anything())
     expect(s.correctedQuery.value).toBeNull()
   })
 
@@ -208,7 +208,6 @@ describe('useOmniSearch', () => {
     const expected = ['course:c', 'skill:s', 'skill:extra']
     expect(s.visibleItems.value.map(item => item.id)).toEqual(expected)
     expect(s.groupedItems.value.flatMap(group => group.items.map(item => item.id))).toEqual(expected)
-    const { invoke } = await import('@tauri-apps/api/core')
     expect(invoke).toHaveBeenCalledWith('decision_search', {
       query: 'graph', candidates: [
         { id: 'course:c', title: 'Graph theory', description: '' },
@@ -449,17 +448,18 @@ describe('useOmniSearch', () => {
     s.setQuery('graph')
     await waitForDebounce()
 
+    const storageWrite = vi.spyOn(Storage.prototype, 'setItem')
     const route = s.select()
     expect(route).toBe('/skills/sk-graph')
     // Palette closes after select
     expect(s.isOpen.value).toBe(false)
 
-    // Recents is now populated
-    const raw = window.localStorage.getItem('alexandria:omni-search-recents')
-    expect(raw).not.toBeNull()
-    const recents = JSON.parse(raw!) as Array<{ id: string; route: string }>
-    expect(recents).toHaveLength(1)
-    expect(recents[0]!.route).toBe('/skills/sk-graph')
+    expect(invoke).toHaveBeenCalledWith('search_history_record', {
+      query: 'graph',
+      item: { id: 'skill:sk-graph', kind: 'skill', title: 'Graph Theory', subtitle: 'Analyze · Discrete Math', route: '/skills/sk-graph' },
+    }, expect.anything())
+    expect(storageWrite).not.toHaveBeenCalled()
+    storageWrite.mockRestore()
   })
 
   it('setQuery("") clears results and cancels pending fetch', async () => {
@@ -477,5 +477,92 @@ describe('useOmniSearch', () => {
     expect(s.query.value).toBe('')
     // Only recents would show here; recents are empty in this test
     expect(s.visibleItems.value).toEqual([])
+  })
+
+  describe('remembered rows', () => {
+    const searches = Array.from({ length: 10 }, (_, i) => ({ id: 'q' + i, surface: 'omni', query: 'Search ' + i, used_at: 1000 - i }))
+    const items = Array.from({ length: 4 }, (_, i) => ({ id: 'skill:' + i, kind: 'skill', title: 'Skill ' + i, subtitle: null, icon: null, route: '/skills/' + i, used_at: 900 - i }))
+    const titles = (s: ReturnType<UseOmniSearch>) => s.visibleItems.value.map(row => row.title)
+
+    async function openWithHistory() {
+      mockResults.search_history_list = { searches, items }
+      const s = (await freshUseOmniSearch())()
+      s.open()
+      await vi.waitFor(() => expect(s.visibleItems.value).toHaveLength(11))
+      return s
+    }
+
+    it('remove deletes one row, the next kept row fills its group and the highlight stays on the next row', async () => {
+      const s = await openWithHistory()
+      s.highlight(2)
+      await s.remove()
+      expect(invoke).toHaveBeenCalledWith('search_history_delete', { id: 'q2' }, expect.anything())
+      expect(titles(s).slice(0, 8)).toEqual(['Search 0', 'Search 1', 'Search 3', 'Search 4', 'Search 5', 'Search 6', 'Search 7', 'Search 8'])
+      expect(s.selectedIndex.value).toBe(2)
+      expect(s.announcement.value).toEqual({ kind: 'removed', title: 'Search 2' })
+      // The last row: the highlight moves to the previous one.
+      s.highlight(10)
+      await s.remove()
+      expect(invoke).toHaveBeenCalledWith('search_history_delete', { id: 'skill:2' }, expect.anything())
+      expect(titles(s).slice(8)).toEqual(['Skill 0', 'Skill 1', 'Skill 3'])
+      s.highlight(10)
+      await s.remove()
+      expect(titles(s).slice(8)).toEqual(['Skill 0', 'Skill 1'])
+      expect(s.selectedIndex.value).toBe(9)
+    })
+
+    it('Clear all empties both groups, and Undo inside the window restores exactly the cleared rows', async () => {
+      const s = await openWithHistory()
+      mockResults.search_history_clear = { searches, items }
+      await s.clearAll()
+      expect(s.visibleItems.value).toEqual([])
+      expect(s.undoAvailable.value).toBe(true)
+      expect(s.announcement.value).toEqual({ kind: 'cleared' })
+      mockResults.search_history_list = { searches, items }
+      await s.undo()
+      expect(invoke).toHaveBeenCalledWith('search_history_restore', { history: { searches, items } }, expect.anything())
+      // The rows go back as plain data, exactly as clear returned them, not as reactive proxies.
+      const restoreArgs = invoke.mock.calls.find(([cmd]) => cmd === 'search_history_restore')![1]
+      expect(() => structuredClone(restoreArgs)).not.toThrow()
+      expect(s.undoAvailable.value).toBe(false)
+      await vi.waitFor(() => expect(s.visibleItems.value).toHaveLength(11))
+    })
+
+    it('Undo after the window restores nothing', async () => {
+      const s = await openWithHistory()
+      vi.useFakeTimers()
+      try {
+        mockResults.search_history_clear = { searches, items }
+        await s.clearAll()
+        vi.advanceTimersByTime(6000)
+        expect(s.undoAvailable.value).toBe(false)
+        await s.undo()
+      } finally {
+        vi.useRealTimers()
+      }
+      expect(mockInvokedCommands).not.toContain('search_history_restore')
+    })
+
+    it('Undo after the palette closes restores nothing', async () => {
+      const s = await openWithHistory()
+      mockResults.search_history_clear = { searches, items }
+      await s.clearAll()
+      s.close()
+      expect(s.undoAvailable.value).toBe(false)
+      await s.undo()
+      s.open()
+      await s.undo()
+      expect(mockInvokedCommands).not.toContain('search_history_restore')
+    })
+
+    it('removal applies only to remembered rows, never to search results', async () => {
+      mockResults.list_skills = [{ id: 's1', name: 'A', description: null, subject_id: null, subject_name: null, subject_field_id: null, subject_field_name: null, bloom_level: 'apply', prerequisite_count: 0, dependent_count: 0, created_at: null }]
+      const s = await openWithHistory()
+      s.setQuery('a')
+      await waitForDebounce()
+      await s.remove()
+      expect(mockInvokedCommands).not.toContain('search_history_delete')
+      expect(s.visibleItems.value).toHaveLength(1)
+    })
   })
 })

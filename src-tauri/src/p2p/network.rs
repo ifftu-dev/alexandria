@@ -412,6 +412,7 @@ pub enum SwarmCommand {
     /// [`GuardianResponse`] (or an outbound failure).
     SendGuardianRequest {
         peer: PeerId,
+        addresses: Vec<libp2p::Multiaddr>,
         request: GuardianRequest,
         reply: oneshot::Sender<Result<GuardianResponse, NetworkError>>,
     },
@@ -1115,7 +1116,7 @@ fn build_behaviour(
     // link requests; a guardian serves activity pushes.
     let guardian = request_response::cbor::Behaviour::<GuardianRequest, GuardianResponse>::new(
         [(
-            StreamProtocol::new("/alexandria/guardian/1.0"),
+            StreamProtocol::new(super::guardian::PROTOCOL),
             ProtocolSupport::Full,
         )],
         request_response::Config::default(),
@@ -1914,11 +1915,11 @@ async fn swarm_event_loop(
                             .device_sync
                             .send_response(channel, response);
                     }
-                    Some(SwarmCommand::SendGuardianRequest { peer, request, reply }) => {
+                    Some(SwarmCommand::SendGuardianRequest { peer, request, addresses, reply }) => {
                         let request_id = swarm
                             .behaviour_mut()
                             .guardian
-                            .send_request(&peer, request);
+                            .send_request_with_addresses(&peer, request, addresses);
                         outbound_guardian_replies.insert(request_id, reply);
                     }
                     Some(SwarmCommand::SendGraphFetchRequest { peer, request, reply }) => {
@@ -2729,27 +2730,19 @@ async fn swarm_event_loop(
                                         let peer_id = peer.to_string();
                                         let events = event_tx.clone();
                                         inbound_requests.spawn(async move {
-                                            let (response, session) = job_db
-                                                .run_in_session("p2p.guardian", move |database| {
-                                                    Ok(super::guardian::handle_guardian_request(
-                                                        database.conn(),
-                                                        &peer_id,
-                                                        &request,
-                                                    ))
-                                                })
-                                                .await
-                                                .map_or_else(
-                                                    |error| (GuardianResponse::Error(inbound::refusal_text(&error)), None),
-                                                    |(response, session)| (response, Some(session)),
-                                                );
-                                            let (notification, approvals_changed) = match &response {
-                                                GuardianResponse::Linked { notification, .. } => (notification.clone(), false),
-                                                GuardianResponse::Acknowledged { notification, approvals_changed } => (notification.clone(), *approvals_changed),
-                                                _ => (None, false),
+                                            let result = job_db.run_in_session("p2p.guardian", move |database| {
+                                                super::guardian::receive_and_notify(database.conn(), &peer_id, &request)
+                                            }).await;
+                                            let response = match result {
+                                                Ok(((response, notification), session)) => {
+                                                    let approvals_changed = matches!(response, GuardianResponse::Acknowledged { approvals_changed: true, .. });
+                                                    if notification.is_some() || approvals_changed {
+                                                        let _ = events.send(P2pEvent::GuardianNotified { session, notification, approvals_changed }).await;
+                                                    }
+                                                    response
+                                                }
+                                                Err(error) => GuardianResponse::Error(inbound::refusal_text(&error)),
                                             };
-                                            if let Some(session) = session.filter(|_| notification.is_some() || approvals_changed) {
-                                                let _ = events.send(P2pEvent::GuardianNotified { session, notification, approvals_changed }).await;
-                                            }
                                             InboundCompletion::Guardian(channel, response)
                                         });
                                     }
@@ -3018,6 +3011,37 @@ async fn swarm_event_loop(
 }
 
 impl P2pNode {
+    pub(super) fn from_safety_transport(
+        peer_id: PeerId,
+        command_tx: mpsc::Sender<SwarmCommand>,
+        task: tokio::task::JoinHandle<()>,
+    ) -> Self {
+        Self {
+            command_tx,
+            peer_id,
+            task: Some(task),
+            running: true,
+            review_client: None,
+            review_worker: None,
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn test_transport() -> (Self, mpsc::Receiver<SwarmCommand>) {
+        let (command_tx, rx) = mpsc::channel(1);
+        (
+            Self {
+                command_tx,
+                peer_id: Keypair::generate_ed25519().public().to_peer_id(),
+                running: true,
+                task: None,
+                review_client: None,
+                review_worker: None,
+            },
+            rx,
+        )
+    }
+
     /// Get the local PeerId.
     pub fn peer_id(&self) -> &PeerId {
         &self.peer_id
@@ -3208,6 +3232,50 @@ impl P2pNode {
         reply_rx.await.map_err(|_| NetworkError::NotRunning)?
     }
 
+    /// Reserve transport capacity before the database worker authorizes and dispatches a delivery.
+    pub(crate) async fn reserve_guardian_request(
+        &self,
+        peer: PeerId,
+    ) -> Result<
+        impl FnOnce(GuardianRequest) -> oneshot::Receiver<Result<GuardianResponse, NetworkError>>
+            + Send
+            + 'static,
+        NetworkError,
+    > {
+        self.reserve_guardian_request_at(peer, Vec::new()).await
+    }
+
+    pub async fn reserve_guardian_request_at(
+        &self,
+        peer: PeerId,
+        addresses: Vec<libp2p::Multiaddr>,
+    ) -> Result<
+        impl FnOnce(GuardianRequest) -> oneshot::Receiver<Result<GuardianResponse, NetworkError>>
+            + Send
+            + 'static,
+        NetworkError,
+    > {
+        if !self.running {
+            return Err(NetworkError::NotRunning);
+        }
+        let slot = self
+            .command_tx
+            .clone()
+            .reserve_owned()
+            .await
+            .map_err(|_| NetworkError::NotRunning)?;
+        Ok(move |request| {
+            let (reply, rx) = oneshot::channel();
+            slot.send(SwarmCommand::SendGuardianRequest {
+                addresses,
+                peer,
+                request,
+                reply,
+            });
+            rx
+        })
+    }
+
     /// Run one guardian exchange (link / push / pull / revoke) with the
     /// counterparty over `/alexandria/guardian/1.0`.
     pub async fn guardian_request(
@@ -3215,12 +3283,42 @@ impl P2pNode {
         peer: PeerId,
         request: super::guardian::GuardianRequest,
     ) -> Result<super::guardian::GuardianResponse, NetworkError> {
+        if matches!(
+            &request,
+            GuardianRequest::Link { .. } | GuardianRequest::ActivityPull { .. }
+        ) {
+            self.require_sanitized_guardian(peer).await?;
+        }
+        self.exchange_guardian_request(peer, request).await
+    }
+
+    pub(crate) async fn require_sanitized_guardian(
+        &self,
+        peer: PeerId,
+    ) -> Result<(), NetworkError> {
+        match self
+            .exchange_guardian_request(peer, GuardianRequest::SanitizedProtocol)
+            .await?
+        {
+            GuardianResponse::SanitizedProtocol => Ok(()),
+            _ => Err(NetworkError::Publish(
+                "peer has not agreed to sanitized guardian updates".into(),
+            )),
+        }
+    }
+
+    async fn exchange_guardian_request(
+        &self,
+        peer: PeerId,
+        request: GuardianRequest,
+    ) -> Result<GuardianResponse, NetworkError> {
         if !self.running {
             return Err(NetworkError::NotRunning);
         }
         let (reply_tx, reply_rx) = oneshot::channel();
         self.command_tx
             .send(SwarmCommand::SendGuardianRequest {
+                addresses: Vec::new(),
                 peer,
                 request,
                 reply: reply_tx,
