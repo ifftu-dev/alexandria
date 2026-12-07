@@ -557,9 +557,9 @@ jobs:
           # The cli synth crate pins blake2b-512 hashes for SYNTH_VERSION=v2
           # at count=64, seed=42 per attack class (see
           # cli/src/synth/generators.rs `golden_hashes_match_synth_v2`).
-          # Use the exact workspace feature set from `Run Rust tests` so Cargo
-          # reuses the already-built test binary instead of recompiling.
-          cargo test --workspace --features tutoring-video-static,personhood-lab,dev-seeding --quiet \
+          # Use `--bins` and the exact workspace feature set from `Run Rust tests`
+          # so Cargo reuses the already-built CLI binary without running doc-tests.
+          cargo test --workspace --bins --features tutoring-video-static,personhood-lab,dev-seeding --quiet \
             -- synth::generators::tests::golden_hashes_match_synth_v2
 
       - name: Sentinel certification gate
