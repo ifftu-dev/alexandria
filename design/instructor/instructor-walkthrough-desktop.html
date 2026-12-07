@@ -1,0 +1,136 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Data storytelling · Instructor walkthrough</title><link rel="stylesheet" href="alexandria-theme.css"><link rel="stylesheet" href="instructor-walkthrough-desktop.css"></head><body><main id="board" class="desktop"><div class="shell" id="app"></div></main><script>
+const app=document.getElementById('app');
+const icons={inbox:'M3 4h18v14H15l-2 3h-2l-2-3H3z M3 13h5l2 3h4l2-3h5',team:'M15 20v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2 M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M17 4a4 4 0 0 1 0 7 M18 14a4 4 0 0 1 3 4v2',book:'M3 5q4-2 9 1 5-3 9-1v14q-5-1-9 2-5-3-9-2z M12 6v15',release:'M12 16V3m-5 5 5-5 5 5 M4 14v6h16v-6',file:'M5 3h9l5 5v13H5z M14 3v6h5 M8 16l3-4 5 5',chev:'m9 5 7 7-7 7',back:'m14 5-7 7 7 7',sun:'M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M12 2v2m0 16v2M2 12h2m16 0h2M5 5l2 2m10 10 2 2M5 19l2-2m10-10 2-2',check:'m4 12 5 5L20 6',clock:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0 M12 6v6l4 2',panel:'M3 4h18v16H3z M9 4v16'};
+const icon=k=>'<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+icons[k]+'"></path></svg>';
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const btn=(id,title,primary=false,disabled=false)=>'<button class="btn '+(primary?'btn-primary':'btn-secondary')+'" data-act="'+id+'" '+(disabled?'disabled':'')+'>'+title+'</button>';
+const link=(id,title)=>'<button class="link" data-act="'+id+'">'+title+'</button>';
+const badge=(t,kind='secondary')=>'<span class="badge badge-'+kind+'">'+esc(t)+'</span>';
+const card=(title,body,extra='')=>'<section class="card"><div class="panel-head"><h2>'+title+'</h2>'+extra+'</div><div class="section">'+body+'</div></section>';
+const head=(area,title,sub)=>'<div class="mast"><div class="breadcrumbs">Data storytelling <span>/</span> '+area+'</div><h1>'+title+'</h1><div class="lead minor">'+sub+'</div></div>';
+const row=(id,title,sub,tag='',glyph='file')=>'<button class="rowbtn" data-act="'+id+'"><span class="glyph">'+icon(glyph)+'</span><span class="grow"><strong>'+title+'</strong><br><span class="meta">'+sub+'</span></span>'+tag+icon('chev')+'</button>';
+const field=(key,title,value)=>'<label class="field">'+title+'<textarea class="input" data-field="'+key+'">'+esc(value)+'</textarea></label>';
+const tabs=(items,current,prefix)=>items.map(([k,v])=>'<button class="subtab" data-act="'+prefix+k+'" '+(current===k?'aria-current="page"':'')+'>'+v+'</button>').join('');
+function chart(revised=false){return '<figure class="chart"><figcaption>Weekly rainfall</figcaption><svg viewBox="0 0 320 144" role="img" aria-label="Bar chart. Monday 8, Tuesday 16, Wednesday 24, Thursday 12. '+(revised?'Axis labelled in millimetres.':'Axis unit missing.')+'"><text x="0" y="15">'+(revised?'Rainfall (mm)':'Rainfall')+'</text>'+[0,12,24].map((v,i)=>'<path class="gridline" d="M25 '+(113-v*3.1)+'h289"/><text x="3" y="'+(116-v*3.1)+'">'+v+'</text>').join('')+[8,16,24,12].map((v,i)=>'<rect class="bar" x="'+(40+i*70)+'" y="'+(113-v*3.1)+'" width="37" height="'+v*3.1+'" rx="3"/><text x="'+(59+i*70)+'" y="134" text-anchor="middle">'+['Mon','Tue','Wed','Thu'][i]+'</text>').join('')+'</svg></figure>'}
+const roles={author:['Course author','Configuration & release','AU'],leo:['Leo Chen','Learner','LC'],jo:['Jo Rivera','Teaching assistant','JR']};
+const initialPrompt='Plot the four daily rainfall totals. Label the vertical axis in millimetres and identify the wettest day.';
+const fresh=()=>({role:'author',phase:'draft',preview:'',verified:false,prompt:initialPrompt,photo:true,rule:'pass',file:'Digital chart',attached:false,attempt:0,tries:1,due:'10 Dec, 17:00 UTC',deadline:'2026-12-12',revisions:[],history:[],feedback:'',privateNote:'',notes:[],marks:[null,null],pane:'evidence',zoom:false,x:0,y:0,claimed:false,receipt:[],thread:[],message:'',ask:'',reply:'',topic:'',team:false,proposal:'',proposed:'',reset:false,reason:'',outcome:'',releaseConfirm:false});
+const storage='alexandria-course-walkthrough-v1-'+document.querySelector('#board').className;
+let s=fresh();try{const saved=JSON.parse(sessionStorage.getItem(storage));if(saved)s={...s,...saved}}catch{}
+const save=()=>{try{sessionStorage.setItem(storage,JSON.stringify(s))}catch{}};
+const author=()=>s.role==='author',learner=()=>s.role==='leo';
+const score=()=>s.marks.reduce((sum,n)=>sum+(n??0),0);
+const log=t=>s.history.unshift(t);
+const opt=(v,label,sel)=>'<option value="'+v+'" '+(v===sel?'selected':'')+'>'+label+'</option>';
+const choose=(key,title,opts,sel)=>'<label class="field">'+title+'<select class="input control" data-key="'+key+'">'+opts.map(o=>opt(o[0],o[1],sel)).join('')+'</select></label>';
+const ta=(key,label,value)=>'<label class="field">'+label+'<textarea class="input" data-key="'+key+'">'+esc(value)+'</textarea></label>';
+const gate=(act,str,primary=true,disabled=false)=>btn(act,str,primary,disabled);
+const act=(...items)=>'<div class="actions">'+items.join('')+'</div>';
+const hand=(role,txt)=>gate(role,txt,false);
+const info=(title,body)=>'<div class="callout"><strong>'+title+'</strong><p>'+body+'</p></div>';
+const ruleText=()=>s.rule==='pass'?'A released score of at least 3 / 4 completes this activity.':'Delivery of the complete submission completes this activity.';
+const receipt=t=>'<div class="event"><span class="dot">'+icon('check')+'</span><div>'+esc(t)+'</div></div>';
+const timeline=items=>'<div class="receipt">'+items.map(receipt).join('')+'</div>';
+const rubricHelp='<div class="tight"><strong>Plot accuracy · 2 points</strong><span class="minor">All four bars match the daily totals.</span></div><div class="tight"><strong>Axis label · 2 points</strong><span class="minor">Name the measurement and include its unit.</span></div>';
+const rev=()=>s.revisions.at(-1);
+function fileCard(revised,format){return '<div class="file"><span class="glyph">'+icon('file')+'</span><div><strong>'+((format||s.file)==='Photographed chart'?'chart-photo':'rainfall')+(revised?'-revised':'')+((format||s.file)==='Photographed chart'?'.jpg':'.png')+'</strong><div class="meta">Leo Chen · '+(revised?'Revised':'Original')+' evidence</div></div></div>'}
+function setup(){return head('Course creator','Plot weekly rainfall','Weather data · Human-reviewed activity')+'<div class="dual">'+card('Activity settings',ta('prompt','Learner instructions',s.prompt)+choose('rule','Completion rule',[['pass','Released passing grade · 3 of 4'],['submit','Submission received']],s.rule)+'<label class="radio-row"><input type="checkbox" data-key="photo" '+(s.photo?'checked':'')+'><span><strong>Accept a photographed chart</strong><small class="minor">The same rubric applies to digital and hand-drawn charts.</small></span></label>')+card('Publication check','<div class="file"><span class="glyph">'+icon('inbox')+'</span><div><strong>IRL Review</strong><div class="meta">Bundled plugin · Staff assess the attachment</div></div></div><div class="sep tight"><strong>Rubric v1</strong>'+rubricHelp+'</div><p class="minor">Unclaimed work goes to the course author. Jo can claim it from this course’s queue.</p>'+act(gate('preview','Try learner preview',!s.verified),gate('publish','Publish activity',s.verified,!s.verified||!s.prompt.trim())),badge(s.verified?'Preview checked':'Preview required',s.verified?'success':'warning'))+'</div>'}
+function preview(){const made=s.preview==='review';return head('Course creator','Activity preview',badge('Practice session')+' &nbsp; Data storytelling')+'<div class="dual">'+card('Learner sees','<p>'+esc(s.prompt)+'</p>'+rubricHelp+'<p class="minor">'+ruleText()+'</p>'+gate('sample','Submit sample chart',!made))+
+card('Reviewer receives',made?'<div class="sample">'+chart(false)+'</div><p>Sample attachment and learner comment · Awaiting human review</p>'+gate('verified','Finish preview',true):'<p>Submit the sample to inspect the evidence before publication.</p>')+'</div>'}
+function track(){return '<details class="audit"><summary>Attempt history</summary><div class="section">'+(s.revisions.length?s.revisions.map(r=>'<div><strong>Attempt '+r.n+' · Revision requested</strong><p>'+esc(r.text)+'</p><small>Rubric v1 · '+r.marks.map(v=>v??'—').join(' + ')+' points</small></div>').join(''):'<p class="minor">No earlier revision requests.</p>')+'</div></details>'}
+const instruct=()=>'<p class="instruction">'+esc(s.prompt)+'</p><p class="minor">Mon 8 mm · Tue 16 mm · Wed 24 mm · Thu 12 mm</p><div class="sep tight"><strong>Accepted evidence</strong><span>'+ (s.photo?'Digital chart or photographed chart':'Digital chart')+'</span></div><div class="sep tight">'+rubricHelp+'<p class="minor">'+ruleText()+'</p></div>';
+function learnerPage(){
+ if(s.phase==='draft')return head('My courses','Data storytelling','Learner workspace')+card('Activity availability','<p>The author is preparing this activity.</p>'+hand('author','Continue as author'));
+ const n=s.attempt||1;
+ let body='',title='';
+ if(['published','returned'].includes(s.phase)){
+ const second=s.phase==='returned';title=second?'Submit your revision':'Prepare submission';
+ body=(second?info(rev().by+' requested a revision',esc(rev().text))+'<p class="minor">One additional attempt · Due '+esc(s.due)+'</p>':'<p class="minor">One attempt · Due 10 Dec at 17:00 UTC</p>')+choose('file','Sample attachment',s.photo?[['Digital chart','Digital chart (PNG)'],['Photographed chart','Photographed hand-drawn chart (JPG)']]:[['Digital chart','Digital chart (PNG)']],s.file)+
+ (s.attached?fileCard(second)+'<div class="sample">'+chart(second)+'</div>':'')+act(gate('attach',s.attached?'Refresh sample':'Preview attachment',!s.attached),s.attached?gate('submit','Submit offline',true):'');
+ }else if(s.phase==='local'||s.phase==='sending'){
+ title='Delivery receipt';body=badge(s.phase==='local'?'Saved on this device':'Sending attachment','warning')+fileCard(n>1)+'<div class="meta">Attempt '+n+' · '+esc(s.frozenTime)+'</div>'+timeline(s.receipt)+gate(s.phase==='local'?'reconnect':'deliver',s.phase==='local'?'Reconnect learner’s device':'Finish attachment transfer',true);
+ }else if(s.phase==='released'){
+ title='Released result';body='<div class="resultnum">'+score()+' / 4</div>'+badge(s.rule==='submit'||score()>=3?'Activity complete':'Below passing score',s.rule==='submit'||score()>=3?'success':'warning')+'<p>'+esc(s.feedback)+'</p><div class="minor">Plot accuracy '+s.marks[0]+' / 2 · Axis label '+s.marks[1]+' / 2<br>Attempt '+n+' · Course v1 · Rubric v1</div>'+track();
+ }else{
+ title='Delivery receipt';body=badge(s.phase==='claimed'||s.phase==='ready'?(s.owner==='author'?'Claimed by course author':'Claimed by Jo'):'Received by course staff','success')+fileCard(n>1)+timeline(s.receipt)+'<p>'+(s.rule==='submit'?'Activity complete · Feedback pending.':'Submitted · Awaiting review. You can continue to the next lesson.')+'</p>'+act(s.phase==='received'&&!s.replaced?link('replace','Replace submission'): '',hand(s.phase==='ready'||s.owner==='author'?'author':'jo',s.phase==='ready'||s.owner==='author'?'Continue as author':'Continue as Jo'));
+ if(s.replace)body+=info('Replace the delivered file?', 'The original remains eligible at its submission time. This sample replacement arrives after the deadline and is marked late. Both files stay in the attempt history.')+act(gate('confirmReplace','Use late replacement'),link('cancelReplace','Keep original'));
+ }
+ return head('My coursework','Plot weekly rainfall','Data storytelling · Leo Chen')+'<div class="dual">'+card(title,body)+card('Assignment brief',instruct()+(!['published','released'].includes(s.phase)?track():''),badge('Course v1'))+'</div>'+discussion();
+}
+function discussion(){if(!s.attempt||['local','sending','published','draft'].includes(s.phase))return '';let body=s.thread.map(m=>'<div class="item"><strong>'+esc(m.who)+' · '+esc(m.type)+'</strong><p>'+esc(m.text)+'</p></div>').join('');
+ if(learner())body+=(s.phase==='released'?choose('criterion','Criterion for a grade review',[['accuracy','Plot accuracy'],['axis','Axis label']],s.criterion||'accuracy'):'')+ta('ask','Message course staff',s.ask)+act(gate('ask','Ask a question',false),s.phase==='released'?gate('appeal','Request grade review',false):'');
+ else if(s.thread.length)body+=ta('reply','Reply to learner',s.reply)+gate('reply','Send to Leo',false);
+ return body?'<div class="stack sep">'+card('Learner conversation',body)+'</div>':''}
+function appealReview(){const i=s.appealCriterion==='axis'?1:0;return info('Reconsideration requested',esc(s.thread.filter(m=>m.type.startsWith('Grade review requested')).at(-1)?.text||''))+'<p>Released result · '+score()+' / 4</p>'+choose('adjustMark',i?'Axis label':'Plot accuracy',[[0,'Missing · 0'],[1,'Partial · 1'],[2,'Meets · 2']],s.adjustMark??s.marks[i])+ta('reason','Decision and reason visible to Leo',s.reason)+'<p class="minor">'+(s.rule==='submit'?'Completion was earned on submission.':((Number(s.adjustMark??s.marks[i])+s.marks[1-i]>=3)?'The activity will count as complete.':'The activity will be below the passing threshold.'))+'</p>'+gate('resolveAppeal','Send reviewed decision to Leo');}
+function evidence(){return card('Submitted evidence',(s.replaced?choose('evidenceVersion','Evidence for this decision',[['original','Original · On time'],['replacement','Replacement · Late']],s.evidenceVersion||'original'):'')+fileCard(s.attempt>1||(s.replaced&&s.evidenceVersion==='replacement'))+'<div class="previewpane '+(s.zoom?'zoom':'')+'" tabindex="0" aria-label="Scrollable chart evidence">'+chart(s.attempt>1||(s.replaced&&s.evidenceVersion==='replacement'))+'</div>'+link('zoom',s.zoom?'Fit chart to screen':'Zoom into original')+'<p class="minor">“Wednesday was the wettest day.”</p><details><summary>Instructions for this attempt</summary><p>'+esc(s.prompt)+'</p><p class="meta">IRL Review · Course v1 · Rubric v1</p></details>'+track(),badge('Attempt '+s.attempt))}
+function criterion(i,t){return '<div class="criterion"><strong>'+t+'</strong><div class="grade" role="group" aria-label="'+t+'">'+['Missing','Partial','Meets'].map((v,j)=>'<button data-act="mark-'+i+'-'+j+'" aria-pressed="'+(s.marks[i]===j)+'">'+v+' · '+j+'</button>').join('')+'</div></div>'}
+function reviewForm(){return card('Rubric & feedback',criterion(0,'Plot accuracy')+criterion(1,'Axis label')+ta('feedback','Feedback to Leo',s.feedback)+
+ '<details '+(s.revisionForm?'open':'')+'><summary>Revision deadline</summary><label class="field">New due date (17:00 UTC)<input class="input" type="date" min="2026-12-11" data-key="deadline" value="'+esc(s.deadline)+'"></label><p class="meta">Returning work grants one additional submission.</p></details>'+act(gate('return','Return for revision',true),gate('ready','Send for grade release',false))+'<details><summary>Private staff notes ('+s.notes.length+')</summary>'+s.notes.map(t=>'<p>'+esc(t)+'</p>').join('')+ta('privateNote','Only visible to course staff',s.privateNote)+link('note','Save staff note')+'</details>',badge('v1'))}
+function releaseCard(){return card('Grade release','<div class="resultnum">'+score()+' / 4</div><p>'+esc(s.feedback)+'</p><p class="minor">Recommendation · Attempt '+s.attempt+' · Rubric v1</p>'+(!author()?hand('author','Continue as author'):s.releaseConfirm?info('Release this grade to Leo?',s.rule==='submit'?'The activity is already complete.':score()>=3?'This grade completes the activity.':'This grade is below the completion threshold.')+act(gate('release','Release grade and notify Leo'),link('cancelRelease','Go back')):gate('confirmRelease','Review release')))}
+function history(){return '<details class="audit"><summary>Course staff activity</summary><div class="section">'+timeline(s.history)+'</div></details>'}
+function queuePage(){let b='';
+ if(s.phase==='published'||s.phase==='local'||s.phase==='sending')b='<p>No complete submissions have arrived.</p>'+hand('leo','Continue as Leo');
+ else if(s.phase==='received')b='<div class="file"><span class="glyph">'+icon('inbox')+'</span><div><strong>Plot weekly rainfall</strong><div class="meta">Human review · Unclaimed · Attempt '+s.attempt+'</div></div></div><p class="minor">Course author is the fallback reviewer.</p>'+act(author()?hand('jo','Continue as Jo'):'',gate('claim','Claim and inspect',!author()));
+ else if(s.phase==='returned')b=info('Revision request delivered',esc(rev().text))+'<p class="minor">Leo owns the next action · One extra attempt granted</p>'+hand('leo','Continue as Leo');
+ else if(s.phase==='released'&&author()&&s.appeal)b=appealReview();
+ else if(s.phase==='released')b=info('Grade released to Leo',score()+' / 4 · Attempt '+s.attempt)+hand('leo','Open Leo’s final receipt');
+ else b='<p>No work in this queue yet.</p>'+hand('author','Continue as author');
+ return card('Course review queue',b);
+}
+function staff(){
+ if(author()&&s.phase==='draft')return s.preview?preview():setup();
+ if(s.team)return team();
+ const marking=s.phase==='claimed',ready=s.phase==='ready';
+ const title=marking?'Review Leo’s chart':ready?'Review grade release':s.phase==='published'&&author()?'Activity published':'Submissions';
+ let body=marking||ready?'<div class="reviewtabs">'+tabs([['evidence','Evidence'],['rubric',ready?'Grade release':'Rubric & feedback']],s.pane,'pane-')+'</div><div class="dual"><div class="'+(s.pane==='evidence'?'':'phonehide')+'">'+evidence()+'</div><div class="'+(s.pane==='rubric'?'':'phonehide')+'">'+(ready?releaseCard():s.owner!==s.role?card('Assigned reviewer','<p>'+ (s.owner==='jo'?'Jo':'The author')+' has claimed this attempt.</p>'+act(hand(s.owner,'Continue as assigned reviewer'),author()?link('takeover','Take over review'):'')):reviewForm())+'</div></div>':
+ '<div class="dual">'+queuePage()+card('Activity settings','<strong>IRL Review · Human assessment</strong><p>'+ruleText()+'</p><p class="meta">Course v1 · Rubric v1 · Due 10 Dec, 17:00 UTC</p>')+'</div>';
+ return head('Submissions',title,'Data storytelling · '+(author()?'Course author':'Jo Rivera, teaching assistant'))+body+discussion()+'<div class="sep">'+history()+'</div>';
+}
+function team(){return head('Teaching team','Course support','Data storytelling · 1 author and 1 TA')+'<div class="dual">'+card('Work awaiting action','<strong>'+({draft:'Author · Configure activity',published:'Leo · Prepare submission',local:'Leo · Reconnect device',sending:'Leo · Finish transfer',received:'Course staff · Claim submission',claimed:'Jo · Assess evidence',returned:'Leo · Submit revision',ready:'Author · Release grade',released:'Leo · View released result'}[s.phase])+'</strong>'+link('inbox','Open course workspace')+history())+card('Lesson edits',s.proposed?'<strong>Jo’s proposal</strong><p>'+esc(s.proposed)+'</p>'+ (author()?gate('acceptEdit','Accept into next draft'): '<p class="meta">Awaiting the course author.</p>'):s.accepted?'<p>Accepted into the next draft. Published instructions and active attempts retain v1.</p>':author()?'<p>No proposed edits.</p>':ta('proposal','Proposed wording for the author',s.proposal)+gate('propose','Propose lesson edit',false))+'</div>'}
+function chrome(){return '<header class="chrome"><div class="line"><span class="desktop-only">'+icon('panel')+'</span>'+badge(learner()?'Learner Mode':'Instructor Mode',learner()?'secondary':'governance')+'</div><div class="line">'+(!learner()&&s.phase!=='draft'?link(s.team?'inbox':'team',s.team?'Course workspace':'Teaching team'):'')+'<button class="iconbtn" data-act="theme" aria-label="Switch theme">'+icon('sun')+'</button></div></header>'}
+function cast(){return '<nav class="cast" aria-label="Switch walkthrough role">'+Object.entries(roles).map(([id,[name,role,initials]])=>'<button class="role" data-act="'+id+'" '+(s.role===id?'aria-current="page"':'')+'><span class="chip">'+initials+'</span><span><strong>'+name+'</strong><small>'+role+'</small></span></button>').join('')+'</nav>'}
+function paint(focus=false){app.classList.toggle('learner',learner());app.innerHTML=chrome()+cast()+'<article class="content"><div class="status" role="status">'+esc(s.message)+'</div>'+(learner()?learnerPage():staff())+'</article><div class="foottools"><span>Sample course · Walkthrough</span>'+link(s.reset?'restart':'reset',s.reset?'Confirm restart':'Restart walkthrough')+'</div>';const region=app.querySelector('.previewpane');if(region){region.scrollLeft=s.x;region.scrollTop=s.y;region.onscroll=()=>{s.x=region.scrollLeft;s.y=region.scrollTop;save()}}if(focus){const title=app.querySelector('h1');if(title){title.tabIndex=-1;title.focus({preventScroll:true})}}save()}
+function setInput(e){
+ const el=e.target,k=el.dataset.key;if(!k)return;
+ s[k]=el.type==='checkbox'?el.checked:el.value;
+ if(['prompt','photo','rule'].includes(k)){s.verified=false;const b=app.querySelector('[data-act="publish"]');if(b)b.disabled=true;if(k!=='prompt')paint();else if(app.querySelector('.panel-head .badge'))app.querySelector('.panel-head .badge').textContent='Preview required'}
+ if(k==='adjustMark'){s.adjustMark=Number(el.value);paint()}if(k==='evidenceVersion'){s.zoom=false;s.x=s.y=0;paint()}if(k==='file'){s.attached=false;paint()}save();
+}
+app.addEventListener('input',setInput);
+app.addEventListener('click',e=>{
+ const b=e.target.closest('[data-act]');if(!b||b.disabled)return;const k=b.dataset.act;let focus=true;s.message='';
+ if(k==='theme'){document.documentElement.classList.toggle('dark');return}
+ if(k==='reset'){s.reset=true;paint();return}if(k==='restart'){s=fresh();paint(true);return}s.reset=false;
+ if(roles[k]){s.role=k;s.team=false;s.replace=false;if(s.phase==='ready')s.pane='rubric'}
+ else if(k==='team'||k==='inbox')s.team=k==='team';
+ else if(k==='preview'){if(!s.prompt.trim())s.message='Enter learner instructions first.';else s.preview='learner'}
+ else if(k==='sample')s.preview='review';
+ else if(k==='verified'){s.preview='';s.verified=true;s.message='Sample evidence checked. This configuration is ready to publish.'}
+ else if(k==='publish'&&s.verified){s.phase='published';log('Author published activity v1')}
+ else if(k==='attach')s.attached=true;
+ else if(k==='submit'&&s.attached){s.phase='local';s.attempt++;s.attached=false;s.claimed=false;s.owner='';s.feedback='';s.marks=[null,null];s.privateNote='';s.releaseConfirm=false;s.frozenTime=s.attempt===1?'10 Dec, 16:59 UTC':s.due.replace('17:00','16:59');s.receipt=['Saved on this device · '+s.frozenTime];s.receivedTime=s.attempt===1?'10 Dec, 17:10 UTC':s.due.replace('17:00','17:10');s.zoom=false;s.x=s.y=0;s.pane='evidence';s.replace=false;s.replaced=false;s.evidenceVersion='original'}
+ else if(k==='reconnect'&&s.phase==='local'){s.phase='sending';s.receipt.push('Connection restored · Attachment transfer in progress')}
+ else if(k==='deliver'&&s.phase==='sending'){s.phase='received';s.receipt.push('Received by course staff · '+s.receivedTime,'On time · Based on the saved submission time');log('Complete evidence received for attempt '+s.attempt)}
+ else if(k==='replace')s.replace=true;
+ else if(k==='cancelReplace')s.replace=false;
+ else if(k==='confirmReplace'&&s.phase==='received'){s.replace=false;s.replaced=true;s.receipt.push('Replacement received late · Original on-time version retained');log('Leo submitted a late replacement within attempt '+s.attempt)}
+ else if(k==='claim'&&s.phase==='received'||k==='takeover'&&s.phase==='claimed'&&author()){s.phase='claimed';s.owner=s.role;s.claimed=true;s.pane='evidence';s.receipt.push('Claimed by '+(author()?'course author':'Jo Rivera'));log((author()?'Author':'Jo')+' took responsibility for attempt '+s.attempt)}
+ else if(k.startsWith('pane-')){s.pane=k.slice(5);focus=false}
+ else if(k==='zoom'){s.zoom=!s.zoom;if(!s.zoom)s.x=s.y=0;focus=false}
+ else if(k.startsWith('mark-')){const [,i,j]=k.split('-');s.marks[+i]=+j;focus=false}
+ else if(k==='note'){if(s.privateNote.trim()){s.notes.push(s.privateNote.trim());s.privateNote='';s.message='Staff note saved privately.'}}
+ else if(k==='return'){if(!s.feedback.trim())s.message='Add feedback so Leo knows what to revise.';else if(!s.deadline||s.deadline<(s.lastDue||'2026-12-11')){s.revisionForm=true;s.message='Choose a new revision deadline.'}else{s.lastDue=s.deadline;s.due=new Date(s.deadline+'T12:00:00Z').toLocaleString('en-GB',{day:'numeric',month:'short',timeZone:'UTC'})+', 17:00 UTC';s.revisions.push({n:s.attempt,text:s.feedback,marks:[...s.marks],by:author()?'The course author':'Jo',file:s.file,receipt:[...s.receipt]});s.phase='returned';s.tries++;s.attached=false;s.revisionForm=false;log((author()?'Author':'Jo')+' returned attempt '+s.attempt+' and granted another attempt')}}
+ else if(k==='ready'){if(s.marks.includes(null)||!s.feedback.trim())s.message='Mark both criteria and add feedback before sending the grade.';else{s.phase='ready';s.pane='rubric';log((author()?'Author':'Jo')+' marked attempt '+s.attempt+' ready for release')}}
+ else if(k==='confirmRelease')s.releaseConfirm=true;
+ else if(k==='cancelRelease')s.releaseConfirm=false;
+ else if(k==='release'&&author()&&s.releaseConfirm){s.phase='released';log('Author released '+score()+' / 4 to Leo');s.releaseConfirm=false}
+ else if(k==='ask'||k==='appeal'){if(!s.ask.trim())s.message='Enter the question or explain which criterion should be reviewed.';else{s.thread.push({who:'Leo',type:k==='ask'?'Question':'Grade review requested · '+(s.criterion==='axis'?'Axis label':'Plot accuracy'),text:s.ask.trim()});s.ask='';log(k==='ask'?'Leo asked a question':'Leo requested reconsideration');if(k==='appeal'){s.appeal=true;s.appealCriterion=s.criterion||'accuracy';s.adjustMark=null}}}
+ else if(k==='resolveAppeal'&&author()&&s.appeal){if(!s.reason.trim())s.message='Give Leo a reason for the decision.';else{const i=s.appealCriterion==='axis'?1:0,old=score();s.marks[i]=Number(s.adjustMark??s.marks[i]);const result=(old===score()?'Upheld '+score()+' / 4':'Corrected '+old+' / 4 to '+score()+' / 4');s.thread.push({who:'Course author',type:result,text:s.reason});log(result);s.appeal=false;s.reason='';s.adjustMark=null}}
+ else if(k==='reply'){if(s.reply.trim()){s.thread.push({who:author()?'Course author':'Jo',type:'Reply to Leo',text:s.reply.trim()});s.reply=''}}
+ else if(k==='propose'&&s.proposal.trim()){s.proposed=s.proposal;s.proposal='';log('Jo proposed revised lesson wording')}
+ else if(k==='acceptEdit'&&author()){s.accepted=s.proposed;s.proposed='';log('Author accepted Jo’s edit into the next draft')}
+ paint(focus);if(!focus){const a=app.querySelector('[data-act="'+k+'"]');if(a)a.focus({preventScroll:true})}
+});
+if(window.matchMedia('(prefers-color-scheme: dark)').matches)document.documentElement.classList.add('dark');
+paint();
+</script></body></html>

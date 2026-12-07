@@ -1,0 +1,70 @@
+html,body{height:auto;overflow:visible;background:transparent}html{font-size:16px}#axstudio{font-family:var(--font-sans);background:var(--app-background);color:var(--app-foreground);line-height:1.5;font-size:14px}#axstudio [hidden]{display:none!important}#axstudio .topbar{position:relative;top:auto}#axstudio .ax-shell{display:flex;align-items:stretch}#axstudio .ax-body{flex:1;min-width:0;padding:24px}#axstudio .sb-root{height:auto}#axstudio .sb-root--collapsed .sb-section-header,#axstudio .sb-root--collapsed .sb-preview-list,#axstudio .sb-root--collapsed .sb-label,#axstudio .sb-root--collapsed .sb-badge{display:none}#axstudio .sb-root--collapsed .sb-item{justify-content:center}#axstudio .ax-mobile{display:none}#axstudio .ax-worknav{width:max-content;max-width:100%}#axstudio .ax-worknav button{white-space:normal}#axstudio .creator-card,#axstudio .box{border:1px solid var(--app-border);border-radius:.75rem;background:var(--app-card)}#axstudio .creator-card{overflow:hidden}#axstudio .box{padding:16px}#axstudio .padded{padding:16px}#axstudio .ax-subhead{padding:16px 16px 0}#axstudio .ax-footer{border-top:1px solid var(--app-border);padding:12px 16px}#axstudio .cols,#axstudio .duo{display:grid;grid-template-columns:minmax(145px,.7fr) minmax(0,1.7fr);gap:16px;align-items:start}#axstudio .duo{grid-template-columns:repeat(2,minmax(0,1fr))}#axstudio .line,#axstudio .actions,#axstudio .who{display:flex;align-items:center;gap:8px;flex-wrap:wrap}#axstudio .spacer{flex:1}#axstudio .sectionhead{justify-content:space-between}#axstudio .outline{padding:5px;border-radius:.5rem}#axstudio .outline>.kicker{padding:7px;border-bottom:1px solid var(--app-border);color:var(--app-foreground);font-weight:500}#axstudio .kicker,#axstudio .minor,#axstudio .who small,#axstudio .row small{font-size:.75rem;color:var(--app-muted-foreground)}#axstudio .row{display:block;width:100%;text-align:start;padding:8px;border-radius:.375rem;font-size:.875rem}#axstudio .row.active{background:color-mix(in srgb,var(--app-primary) 10%,transparent);color:var(--app-primary)}#axstudio .row small,#axstudio .who small{display:block}#axstudio .stack>*+*{margin-top:12px}#axstudio .stack h2{font-size:1.125rem;font-weight:600}#axstudio .stack h3{font-weight:600}#axstudio .minor,#axstudio .field{display:block}#axstudio .field{font-size:.8125rem;font-weight:500}#axstudio .field .input{display:block;width:100%;margin-top:4px;font-weight:400}#axstudio textarea{min-height:70px}#axstudio .rule,#axstudio .item{border-top:1px solid var(--app-border);padding-top:12px}#axstudio .item{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}#axstudio .draw,#axstudio .band,#axstudio pre{border-radius:.5rem;background:var(--app-background);padding:12px}#axstudio .band{background:color-mix(in srgb,var(--app-primary) 6%,var(--app-card))}#axstudio .avatar{width:32px;height:32px;border-radius:100%;display:grid;place-items:center;background:color-mix(in srgb,var(--app-primary) 10%,var(--app-card));color:var(--app-primary);font-weight:600;font-size:12px}#axstudio .draw svg{width:100%;max-height:150px}#axstudio .draw .bar{fill:var(--app-primary)}#axstudio .draw .mark{fill:var(--app-muted-foreground);font-size:12px}#axstudio .draw svg{color:var(--app-muted-foreground)}#axstudio pre{font:12px/1.6 var(--font-mono);white-space:pre-wrap}#axstudio .policy{display:flex;align-items:baseline;gap:8px}#axstudio input[type=checkbox]{accent-color:var(--app-primary)}#axstudio #ax-note:empty{display:none}#axstudio .ax-mobile .tab-item{display:flex}#axstudio #ax-main{min-width:0}#axstudio .bottom-bar{position:static}#axstudio .box>*,#axstudio .cols>*{min-width:0}#axstudio [aria-disabled=true]{cursor:default}
+@media(min-width:1000px){#axstudio .padded{padding:24px}#axstudio .ax-body{padding:24px 32px}#axstudio .ax-subhead{padding:24px 24px 0}#axstudio .cols{grid-template-columns:215px minmax(0,1fr)}}
+@media(max-width:767px){#axstudio .sb-root{display:none}#axstudio .ax-body{padding:16px}#axstudio .ax-mobile{display:block}#axstudio .bottom-bar{display:none}}
+@media(max-width:540px){#axstudio .cols,#axstudio .duo{grid-template-columns:1fr}#axstudio .ax-body{padding:14px 12px}#axstudio .padded,#axstudio .box{padding:12px}#axstudio .outline{padding:4px}#axstudio .tab{padding:7px 9px}#axstudio .ax-worknav{width:100%}#axstudio .ax-footer{flex-wrap:wrap}#axstudio .topbar-search-wrapper{min-width:0}#axstudio .topbar{padding-inline:4px}#axstudio .topbar-left{min-width:0}}
+
+#axstudio .box.outline{outline:0}
+#axstudio .tab{white-space:nowrap}
+#axstudio .ax-worknav .tab{flex:0 0 auto}
+#axstudio .sb-root--collapsed .sb-skill-graph{display:none}
+#axstudio .field textarea{min-height:94px}
+#axstudio .topbar .topbar-search-wrapper{flex:1;min-width:0}
+@media(max-width:640px){#axstudio .topbar-left .topbar-icon-btn{display:none}#axstudio .topbar .topbar-search-wrapper{display:flex;justify-content:end}#axstudio .topbar-search{min-width:30px;width:32px;padding:5px;justify-content:center}#axstudio .topbar-search-placeholder,#axstudio .topbar-search-kbd{display:none}#axstudio .topbar-right{gap:1px}#axstudio .topbar{gap:4px}#axstudio .ax-worknav button{padding-inline:7px}#axstudio .ax-worknav{width:fit-content}}
+@media(max-width:420px){#axstudio .ax-worknav{width:100%;display:flex}#axstudio .ax-worknav .tab{flex:1 1 0;padding:7px 4px;min-width:0;white-space:normal}#axstudio .topbar-alpha-badge{display:none}}@media(min-width:641px) and (max-width:900px){#axstudio .topbar-search-kbd{display:none}#axstudio .topbar-search{overflow:hidden;padding-inline:6px}#axstudio .topbar-search-placeholder{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
+#axstudio .m-device{display:none}
+#axstudio[data-phone]>.topbar,#axstudio[data-phone]>.ax-shell,#axstudio[data-phone]>.bottom-bar,#axstudio[data-phone]>.ax-mobile{display:none}
+#axstudio[data-phone]{background:transparent}
+#axstudio[data-phone]>.m-device{display:flex;flex-direction:column;height:var(--phone-height,706px);min-height:265px;position:relative;isolation:isolate;overflow:hidden;background:var(--app-background);color:var(--app-foreground);padding-inline:var(--sal,env(safe-area-inset-left,0px)) var(--sar,env(safe-area-inset-right,0px))}
+#axstudio[data-showcase]{max-width:405px;margin-inline:auto}
+#axstudio .m-bar,#axstudio .m-nav{flex:none;display:flex;align-items:center;background:var(--app-card);border-color:var(--app-border)}
+#axstudio .m-bar{border-bottom:1px solid var(--app-border);background:var(--app-background);padding:var(--sat,env(safe-area-inset-top,0px)) 12px 0;min-height:48px;gap:8px}
+#axstudio .m-bar .badge{text-transform:uppercase;letter-spacing:.04em}#axstudio .m-bar button{display:inline-flex;align-items:center;justify-content:center;background:transparent;border:0;color:var(--app-muted-foreground);padding:8px}
+#axstudio .m-bar svg{width:20px;height:20px}
+#axstudio .m-scroll{flex:1;overflow-y:auto;overscroll-behavior:contain;min-height:0;padding:16px;scroll-padding-block:12px;-webkit-overflow-scrolling:touch}
+#axstudio .m-nav{border-top:1px solid var(--app-border);padding:2px 4px var(--sab,env(safe-area-inset-bottom,0px));justify-content:space-around}
+#axstudio .m-nav button{display:grid;justify-items:center;align-content:center;flex:1;font-size:11px;line-height:1.25;gap:2px;font-weight:500;color:var(--app-muted-foreground)}
+#axstudio .m-nav button svg{width:20px;height:20px}#axstudio .m-nav button[aria-current=page]{color:var(--app-primary);background:color-mix(in srgb,var(--app-primary) 9%,transparent);border-radius:8px}
+#axstudio .m-device button,#axstudio .m-device select,#axstudio .m-device summary{min-height:44px;touch-action:manipulation}
+#axstudio .m-device :focus-visible{outline:2px solid var(--app-ring);outline-offset:1px}
+#axstudio .m-device .m-title:focus{outline:none}
+#axstudio .m-title{font-size:1.45rem;line-height:1.22;font-weight:700;letter-spacing:-.025em;margin:4px 0 8px;overflow-wrap:anywhere}
+#axstudio .m-device h3{font-size:.9375rem;line-height:1.35;font-weight:600}
+#axstudio .m-device h4{font-size:.875rem;font-weight:600}
+#axstudio .m-card{border:1px solid var(--app-border);border-radius:.75rem;background:var(--app-card);overflow:hidden}
+#axstudio .m-pad{padding:14px}
+#axstudio .m-block{margin-block:14px}
+#axstudio .m-space{display:grid;gap:12px}
+#axstudio .m-sub{font-size:.8125rem;line-height:1.45;color:var(--app-muted-foreground);overflow-wrap:anywhere}
+#axstudio .m-cap{font-size:.75rem;line-height:1.45;color:var(--app-muted-foreground)}
+#axstudio .m-flex{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#axstudio .m-spread{justify-content:space-between}
+#axstudio .m-device .m-back{font-size:.8125rem;font-weight:500;color:var(--app-primary);padding-inline:0;text-align:start}
+#axstudio .m-device .m-item{width:100%;display:flex;align-items:center;gap:10px;text-align:start;padding:12px;background:var(--app-card);font-size:.875rem;line-height:1.4}
+#axstudio .m-item+.m-item{border-top:1px solid var(--app-border)}
+#axstudio .m-item:hover{background:var(--app-muted)}
+#axstudio .m-grow{min-width:0;flex:1}#axstudio .m-item small{display:block;color:var(--app-muted-foreground);font-size:.75rem}#axstudio .m-item .mark{color:var(--app-muted-foreground)}
+#axstudio .m-square{display:grid;place-items:center;width:30px;height:30px;flex:none;color:var(--app-primary);background:color-mix(in srgb,var(--app-primary) 9%,transparent);border-radius:.4rem;font-weight:600}
+#axstudio .m-stages{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-bottom:1px solid var(--app-border)}
+#axstudio .m-stages button{display:grid;justify-items:center;align-content:center;gap:5px;min-height:62px;font-size:11px;font-weight:600;color:var(--app-muted-foreground)}
+#axstudio .m-stages button+button{border-left:1px solid var(--app-border)}
+#axstudio .m-stages span{border:1px solid var(--app-border);border-radius:50%;height:22px;width:22px;display:grid;place-items:center;font-size:11px}
+#axstudio .m-stages [aria-current=step]{background:color-mix(in srgb,var(--app-primary) 9%,var(--app-card));box-shadow:inset 0 -3px 0 var(--app-primary);color:var(--app-primary)}
+#axstudio .m-stages [aria-current=step] span{background:var(--app-primary);color:var(--app-primary-foreground);border-color:transparent}
+#axstudio .m-device .m-action{width:100%}#axstudio .m-device .m-field{display:grid;gap:5px;font-size:.8125rem;font-weight:500}
+#axstudio .m-device .input{font-size:16px;width:100%;min-height:44px;max-width:100%;font-weight:400}
+#axstudio .m-device textarea{min-height:96px;resize:vertical}
+#axstudio .m-device .m-claim{border-inline-start:3px solid var(--app-governance);background:color-mix(in srgb,var(--app-governance) 7%,var(--app-card));border-radius:6px;padding:10px 12px}
+#axstudio .m-device .m-note:not(:empty){margin:10px 0;padding:8px 12px;color:var(--app-foreground);background:var(--app-muted);border-radius:6px;font-size:.8125rem}
+#axstudio .m-device .m-tool{width:100%;font-weight:500}
+#axstudio .m-device .m-choice{display:flex;align-items:center;gap:10px;min-height:44px;font-size:14px}
+#axstudio .m-device input[type=checkbox]{width:18px;height:18px}
+#axstudio .m-device .draw{padding:8px}#axstudio .m-device .draw svg{max-height:180px}
+#axstudio .m-device pre{font-size:.8125rem;overflow-wrap:anywhere}
+#axstudio .m-device .m-navoff{display:none}
+#axstudio .m-focusbar{padding:8px 12px var(--sab,env(safe-area-inset-bottom,0px));background:var(--app-card);border-top:1px solid var(--app-border)}
+#axstudio .m-focusbar:empty{display:none}#axstudio .m-cap button{font:inherit}
+#axstudio .m-device .m-check{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#axstudio .m-device .m-pick{border:1px solid var(--app-border);border-radius:7px;font-size:.8125rem;padding:6px}
+#axstudio .m-device .m-pick[aria-pressed=true]{border-color:var(--app-primary);color:var(--app-primary);background:color-mix(in srgb,var(--app-primary) 8%,var(--app-card))}
+#axstudio .m-nav svg,#axstudio .m-bar svg{flex:none}
+#axstudio .m-device button{min-width:44px}
