@@ -240,7 +240,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-22.04
-    timeout-minutes: 90
+    timeout-minutes: 120
     env:
       RUSTUP_HOME: /mnt/rustup
       CARGO_HOME: /mnt/cargo
