@@ -120,6 +120,10 @@ pub struct DocumentElement {
     /// (`authoring`), `content_hash` is the public lesson configuration.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plugin: Option<PluginRef>,
+    /// BLAKE3 hash of a non-visual plugin's public configuration blob (such as
+    /// IRL Review's authored prompt, accepted formats, rubric, and terms).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plugin_config_cid: Option<String>,
     /// Duration in seconds (for video/audio elements).
     pub duration_seconds: Option<i64>,
     /// Optional timestamp-based chapter markers for video elements.
@@ -232,6 +236,7 @@ mod tests {
                     content_hash: Some("hash1".into()),
                     duration_seconds: None,
                     plugin: None,
+                    plugin_config_cid: None,
                     video_chapters: vec![],
                 }],
             }],
@@ -310,6 +315,7 @@ mod tests {
                     content_hash: Some("hash".into()),
                     duration_seconds: Some(300),
                     plugin: None,
+                    plugin_config_cid: None,
                     video_chapters: vec![VideoChapter {
                         title: "Intro".into(),
                         start_seconds: 0,
@@ -324,6 +330,7 @@ mod tests {
                     content_hash: None,
                     duration_seconds: None,
                     plugin: None,
+                    plugin_config_cid: None,
                     video_chapters: vec![],
                 },
             ],

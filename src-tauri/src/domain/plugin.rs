@@ -316,10 +316,32 @@ pub struct InstalledPlugin {
     pub enabled: bool,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReviewReason {
+    Conflict,
+    Recommended,
+    Escalated,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ReviewQueueItem {
+    pub review_reason: Option<ReviewReason>,
+    pub reviewer_did: Option<String>,
+    pub course_id: Option<String>,
+    pub review_type: String,
+    pub review_course_id: Option<String>,
+    pub id: String,
+    pub activity_title: String,
+    pub created_at: String,
+}
+
 /// One row in `plugin_irl_submissions` — a learner's submission to the
 /// local instructor inbox for the IRL Review plugin.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct IrlSubmission {
+    pub frozen_prompt: Option<String>,
+    pub plugin_version: Option<String>,
     pub id: String,
     /// The reviewing plugin's manifest id.
     pub plugin_id: String,

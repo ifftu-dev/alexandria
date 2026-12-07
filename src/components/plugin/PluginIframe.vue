@@ -79,6 +79,7 @@ const props = defineProps<{
   mode: 'learn' | 'author' | 'review'
   locale?: string
   /** Caller-controlled element id — used for scoped state and telemetry. */
+  durableReview?: boolean
   elementId: string
 }>()
 
@@ -304,6 +305,7 @@ function onPluginMessage(ev: MessageEvent) {
           granted_capabilities: props.grantedCapabilities,
           locale: props.locale ?? 'en',
           element_id: props.elementId,
+          durable_review: props.durableReview === true,
           theme: collectHostThemeVars(),
         },
       })

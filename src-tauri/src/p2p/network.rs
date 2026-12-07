@@ -19,8 +19,10 @@ use super::device_sync::{SyncRequest, SyncResponse};
 use super::graph_fetch::{GraphFetchRequest, GraphFetchResponse};
 use super::guardian::{GuardianRequest, GuardianResponse};
 use super::profile_fetch::{ProfileFetchRequest, ProfileFetchResponse};
+use super::review_delivery::{self, Client as ReviewClient, Frame};
 use super::username_reg::{ReceiptRequest, ReceiptResponse};
 use super::vc_fetch::{FetchRequest, FetchResponse};
+use ed25519_dalek::SigningKey;
 
 use crate::db::Database;
 
@@ -299,6 +301,7 @@ pub struct AlexandriaBehaviour {
     /// are forwarded to the application layer via
     /// `P2pEvent::FetchRequestReceived`; the application calls
     /// `P2pNode::send_fetch_response` to reply.
+    pub review_delivery: request_response::cbor::Behaviour<Frame, Frame>,
     pub vc_fetch: request_response::cbor::Behaviour<FetchRequest, FetchResponse>,
     /// Cross-device sync — `/alexandria/sync/1.0` request-response
     /// protocol between explicitly paired devices. Payloads are sealed
@@ -337,10 +340,17 @@ pub struct P2pNode {
     /// Whether the node is running.
     running: bool,
     task: Option<tokio::task::JoinHandle<()>>,
+    pub(crate) review_client: Option<ReviewClient>,
+    review_worker: Option<tokio::task::JoinHandle<()>>,
 }
 
 /// Commands sent to the swarm event loop from the application layer.
 pub enum SwarmCommand {
+    Review {
+        peer: PeerId,
+        frame: Frame,
+        reply: oneshot::Sender<Result<Frame, NetworkError>>,
+    },
     /// Publish a message on a gossip topic.
     Publish {
         topic: String,
@@ -525,8 +535,18 @@ pub(crate) async fn start_node_with_db(
     known_peers: Vec<KnownPeer>,
     db: Option<InboundDatabase>,
     dht_server: bool,
+    review_key: Option<SigningKey>,
 ) -> Result<P2pNode, NetworkError> {
-    start_configured_node(keypair, event_tx, known_peers, db, dht_server, false).await
+    start_configured_node(
+        keypair,
+        event_tx,
+        known_peers,
+        db,
+        dht_server,
+        false,
+        review_key,
+    )
+    .await
 }
 
 /// Start a loopback-only fixture using the real transport and protocol handlers.
@@ -548,7 +568,28 @@ pub async fn start_loopback_node_with_db(
         ),
         None => None,
     };
-    start_configured_node(keypair, event_tx, vec![], db, false, true).await
+    start_configured_node(keypair, event_tx, vec![], db, false, true, None).await
+}
+
+#[cfg(test)]
+pub(crate) async fn start_loopback_review_relay(
+    keypair: Keypair,
+    events: mpsc::Sender<P2pEvent>,
+) -> Result<P2pNode, NetworkError> {
+    start_configured_node(keypair, events, vec![], None, true, true, None).await
+}
+
+#[cfg(any(test, feature = "review-acceptance"))]
+pub async fn start_review_loopback_node(
+    keypair: Keypair,
+    events: mpsc::Sender<P2pEvent>,
+    db: Arc<StdMutex<Option<Database>>>,
+    key: SigningKey,
+) -> Result<P2pNode, NetworkError> {
+    let db = InboundDatabase::detached(db)
+        .await
+        .map_err(NetworkError::SwarmBuild)?;
+    start_configured_node(keypair, events, vec![], Some(db), false, true, Some(key)).await
 }
 
 async fn start_configured_node(
@@ -558,6 +599,7 @@ async fn start_configured_node(
     db: Option<InboundDatabase>,
     dht_server: bool,
     loopback_only: bool,
+    review_key: Option<SigningKey>,
 ) -> Result<P2pNode, NetworkError> {
     let peer_id = keypair.public().to_peer_id();
     diag::log(&format!("start_node: PeerId: {peer_id}"));
@@ -873,6 +915,12 @@ async fn start_configured_node(
     // Spawn the swarm event loop. The db handle (None for tests /
     // dev tooling, populated by every production call site) lets
     // the loop answer inbound requests through bounded executor jobs.
+    let review_key = review_key.map(Arc::new);
+    let review_client = review_key
+        .clone()
+        .zip(db.clone())
+        .map(|(key, db)| ReviewClient::new(command_tx.clone(), peer_id, key, db, event_tx.clone()));
+    let review_worker = review_client.clone().map(|c| tokio::spawn(c.drive()));
     let task = tokio::spawn(swarm_event_loop(
         swarm,
         command_rx,
@@ -881,6 +929,7 @@ async fn start_configured_node(
         db,
         dht_server,
         loopback_only,
+        review_key,
     ));
 
     diag::log("start_node: event loop spawned, node running");
@@ -890,6 +939,8 @@ async fn start_configured_node(
         peer_id,
         running: true,
         task: Some(task),
+        review_client,
+        review_worker,
     })
 }
 
@@ -1031,6 +1082,16 @@ fn build_behaviour(
     // Pull-based credential fetch (§9 vc-fetch). CBOR codec is
     // ergonomic + small over the wire. Full bidirectional support so
     // every node can both serve and request credentials.
+    let review_delivery = request_response::cbor::Behaviour::with_codec(
+        request_response::cbor::codec::Codec::default()
+            .set_request_size_maximum(12 * 1024 * 1024)
+            .set_response_size_maximum(12 * 1024 * 1024),
+        [(
+            StreamProtocol::new(review_delivery::PROTOCOL),
+            ProtocolSupport::Full,
+        )],
+        request_response::Config::default().with_request_timeout(Duration::from_secs(6)),
+    );
     let vc_fetch = request_response::cbor::Behaviour::<FetchRequest, FetchResponse>::new(
         [(
             StreamProtocol::new("/alexandria/vc-fetch/1.0"),
@@ -1110,6 +1171,7 @@ fn build_behaviour(
         relay_server,
         relay_client: relay_behaviour,
         vc_fetch,
+        review_delivery,
         device_sync,
         graph_fetch,
         profile_fetch,
@@ -1202,6 +1264,7 @@ fn try_forward_gossip(
 enum InboundCompletion {
     /// `None` omits the response: busy work on a protocol without an error
     /// variant.
+    Review(ResponseChannel<Frame>, Option<Frame>),
     VcFetch(ResponseChannel<FetchResponse>, Option<FetchResponse>),
     DeviceSync(ResponseChannel<SyncResponse>, SyncResponse),
     Guardian(ResponseChannel<GuardianResponse>, GuardianResponse),
@@ -1269,6 +1332,7 @@ fn load_dht_records(conn: &rusqlite::Connection) -> DhtRecordRows {
 /// Runs as a background task, processing both swarm events and
 /// application commands. Events are forwarded to the application
 /// via the `event_tx` channel.
+#[allow(clippy::too_many_arguments)]
 async fn swarm_event_loop(
     mut swarm: Swarm<AlexandriaBehaviour>,
     mut command_rx: mpsc::Receiver<SwarmCommand>,
@@ -1277,6 +1341,7 @@ async fn swarm_event_loop(
     db: Option<InboundDatabase>,
     dht_server: bool,
     loopback_only: bool,
+    review_key: Option<Arc<SigningKey>>,
 ) {
     use libp2p::swarm::SwarmEvent;
 
@@ -1285,6 +1350,8 @@ async fn swarm_event_loop(
     // Inbound database work never runs on this task. Each class has its own
     // bounded job set so a gossip flood cannot starve request replies; the
     // loop drains them in the `select!` below and never waits for capacity.
+    let mut review_replies: HashMap<_, oneshot::Sender<Result<Frame, NetworkError>>> =
+        HashMap::new();
     let mut inbound_requests: JoinSet<InboundCompletion> = JoinSet::new();
     let mut identity_checks: JoinSet<IdentityVerdict> = JoinSet::new();
     let mut persistence_jobs: JoinSet<()> = JoinSet::new();
@@ -1544,6 +1611,10 @@ async fn swarm_event_loop(
             // Inbound request/response answers computed on the database executor.
             Some(joined) = inbound_requests.join_next(), if !inbound_requests.is_empty() => {
                 match joined {
+                    Ok(InboundCompletion::Review(channel,Some(response)))=>{
+                        let _=swarm.behaviour_mut().review_delivery.send_response(channel,response);
+                    }
+                    Ok(InboundCompletion::Review(_,None))=>{}
                     Ok(InboundCompletion::VcFetch(channel, Some(response))) => {
                         let _ = swarm.behaviour_mut().vc_fetch.send_response(channel, response);
                     }
@@ -1811,6 +1882,10 @@ async fn swarm_event_loop(
                         );
                         let _ = swarm.behaviour_mut().kademlia.bootstrap();
                         let _ = reply.send(()).await;
+                    }
+                    Some(SwarmCommand::Review{peer,frame,reply})=>{
+                        let id=swarm.behaviour_mut().review_delivery.send_request(&peer,frame);
+                        review_replies.insert(id,reply);
                     }
                     Some(SwarmCommand::SendFetchRequest { peer, request, reply }) => {
                         let request_id = swarm
@@ -2456,6 +2531,26 @@ async fn swarm_event_loop(
                             }
                         }
                     }
+                    SwarmEvent::Behaviour(AlexandriaBehaviourEvent::ReviewDelivery(event))=>{
+                        match event {
+                            request_response::Event::Message{peer,message:request_response::Message::Request{request,channel,..},..}=>{
+                                if let Some((db,key))=db.clone().zip(review_key.clone()) {
+                                    let me=*swarm.local_peer_id();
+                                    inbound::try_spawn_bounded(&mut inbound_requests,MAX_INBOUND_REQUEST_JOBS,async move{
+                                        let response=db.run("p2p.review",move|db|review_delivery::respond(db,&key,me,peer,request).map_err(|e|e.to_string())).await.ok();
+                                        InboundCompletion::Review(channel,response)
+                                    });
+                                }
+                            }
+                            request_response::Event::Message{message:request_response::Message::Response{request_id,response},..}=>{
+                                if let Some(tx)=review_replies.remove(&request_id){let _=tx.send(Ok(response));}
+                            }
+                            request_response::Event::OutboundFailure{request_id,..}=>{
+                                if let Some(tx)=review_replies.remove(&request_id){let _=tx.send(Err(NetworkError::NotRunning));}
+                            }
+                            _=>()
+                        }
+                    }
                     // ---- vc-fetch (request-response) -----------------
                     SwarmEvent::Behaviour(AlexandriaBehaviourEvent::VcFetch(
                         request_response::Event::Message { peer, message, .. }
@@ -2926,6 +3021,8 @@ impl P2pNode {
             peer_id,
             task: Some(task),
             running: true,
+            review_client: None,
+            review_worker: None,
         }
     }
 
@@ -2938,6 +3035,8 @@ impl P2pNode {
                 peer_id: Keypair::generate_ed25519().public().to_peer_id(),
                 running: true,
                 task: None,
+                review_client: None,
+                review_worker: None,
             },
             rx,
         )
@@ -3368,8 +3467,26 @@ impl P2pNode {
         reply_rx.await.map_err(|_| NetworkError::NotRunning)?
     }
 
-    /// Shutdown the node.
+    #[cfg(any(test, feature = "review-acceptance"))]
+    pub async fn pause_review_retries(&mut self) {
+        if let Some(worker) = self.review_worker.take() {
+            worker.abort();
+            let _ = worker.await;
+        }
+    }
+
+    #[cfg(any(test, feature = "review-acceptance"))]
+    pub fn resume_review_retries(&mut self) {
+        if self.review_worker.is_none() {
+            self.review_worker = self.review_client.clone().map(|c| tokio::spawn(c.drive()));
+        }
+    }
+
     pub async fn shutdown(&mut self) {
+        if let Some(worker) = self.review_worker.take() {
+            worker.abort();
+            let _ = worker.await;
+        }
         self.running = false;
         if let Some(task) = self.task.as_mut() {
             // A full event/reply channel must not prevent shutdown. Aborting
@@ -3388,6 +3505,9 @@ impl P2pNode {
 
 impl Drop for P2pNode {
     fn drop(&mut self) {
+        if let Some(worker) = self.review_worker.take() {
+            worker.abort();
+        }
         if let Some(task) = self.task.as_ref() {
             task.abort();
         }
@@ -3415,6 +3535,8 @@ mod tests {
             peer_id: Keypair::generate_ed25519().public().to_peer_id(),
             running: true,
             task: Some(task),
+            review_client: None,
+            review_worker: None,
         }
     }
 
@@ -3561,7 +3683,7 @@ mod tests {
         let keypair = derive_libp2p_keypair(&[0x42u8; 32], &TEST_DEVICE_ID).unwrap();
         let (event_tx, _event_rx) = mpsc::channel(16);
 
-        let mut node = start_node_with_db(keypair, event_tx, vec![], None, false)
+        let mut node = start_node_with_db(keypair, event_tx, vec![], None, false, None)
             .await
             .expect("node should start");
 

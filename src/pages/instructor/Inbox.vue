@@ -5,8 +5,10 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useLocalApi } from '@/composables/useLocalApi'
+import ReviewQueueLink from '@/components/course/ReviewQueueLink.vue'
 import { AppButton, AppTabs, AppTextarea, EmptyState, MotionList } from '@/components/ui'
 import type {
+  CourseStaffMembership,
   CourseCompletionBinding,
   CourseCompletionEndorsement,
   InboxItem,
@@ -16,6 +18,12 @@ const { invoke } = useLocalApi()
 const router = useRouter()
 const { t } = useI18n()
 
+const courses = ref<CourseStaffMembership[]>([])
+const course = computed({
+  get: () => typeof router.currentRoute?.value.query.course === 'string' ? router.currentRoute.value.query.course : '',
+  set: (value: string) => { void router.replace({ query: { ...router.currentRoute.value.query, course: value || undefined } }) },
+})
+const queueError = ref('')
 const items = ref<InboxItem[]>([])
 const loading = ref(true)
 const activeTab = ref('all')
@@ -31,39 +39,36 @@ const signedEndorsementJson = computed(() => signedEndorsement.value
   ? JSON.stringify(signedEndorsement.value, null, 2)
   : '')
 
+const scoped = computed(() => items.value.filter(item => !course.value || (item.course_id ?? item.review_course_id) === course.value))
+
 const tabs = computed(() => [
-  { key: 'all', label: t('instructor.inbox.tabAll'), count: items.value.length },
-  { key: 'irl_submission', label: t('instructor.inbox.tabSubmissions'), count: items.value.filter(i => i.kind === 'irl_submission').length },
-  { key: 'join_request', label: t('instructor.inbox.tabJoinRequests'), count: items.value.filter(i => i.kind === 'join_request').length },
+  { key: 'all', label: t('instructor.inbox.tabAll'), count: scoped.value.length },
+  { key: 'irl_submission', label: t('instructor.inbox.tabSubmissions'), count: scoped.value.filter(i => i.kind === 'irl_submission').length },
+  { key: 'join_request', label: t('instructor.inbox.tabJoinRequests'), count: scoped.value.filter(i => i.kind === 'join_request').length },
 ])
 
 const visible = computed(() =>
-  activeTab.value === 'all' ? items.value : items.value.filter(i => i.kind === activeTab.value),
+  scoped.value.filter(i => activeTab.value === 'all' || i.kind === activeTab.value),
 )
 
 onMounted(refresh)
 
 async function refresh() {
   loading.value = true
+  queueError.value = ''
   try {
-    items.value = await invoke<InboxItem[]>('instructor_inbox')
+    const [queue, memberships] = await Promise.all([
+      invoke<InboxItem[]>('instructor_inbox'), invoke<CourseStaffMembership[]>('course_staff_list_my_courses'),
+    ])
+    items.value = queue
+    courses.value = memberships
+  } catch (cause) {
+    items.value = []
+    courses.value = []
+    queueError.value = String(cause)
   } finally {
     loading.value = false
   }
-}
-
-function open(item: InboxItem) {
-  if (item.kind === 'irl_submission') {
-    router.push(`/instructor/review/${item.target_id}`)
-  } else {
-    router.push(`/classrooms/${item.target_id}`)
-  }
-}
-
-function iconFor(kind: InboxItem['kind']): string {
-  return kind === 'irl_submission'
-    ? 'M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z'
-    : 'M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z'
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -156,6 +161,38 @@ async function copySignedEndorsement() {
       </p>
     </div>
 
+    <p v-if="queueError" role="alert">{{ queueError }}</p>
+    <label class="grid gap-1 text-sm">{{ $t('instructor.workspace.course') }}
+      <select v-model="course" class="rounded-lg border border-border bg-card p-2">
+        <option value="">{{ $t('instructor.workspace.allCourses') }}</option>
+        <option v-for="row in courses" :key="row.course_id" :value="row.course_id">{{ row.course_title }}</option>
+      </select>
+    </label>
+    <AppButton variant="outline" size="sm" :disabled="loading" @click="refresh">{{ $t('instructor.workspace.refresh') }}</AppButton>
+    <AppTabs v-model="activeTab" :tabs="tabs" />
+
+    <div v-if="loading" class="space-y-2">
+      <div v-for="i in 3" :key="i" class="h-16 animate-pulse rounded-lg bg-muted-foreground/8" />
+    </div>
+
+    <EmptyState
+      v-else-if="!visible.length"
+      :title="$t('instructor.inbox.emptyTitle')"
+      :description="$t('instructor.inbox.emptyDesc')"
+    />
+
+    <MotionList v-else appear class="space-y-2">
+      <template v-for="item in visible" :key="item.kind + item.id">
+        <ReviewQueueLink v-if="item.kind === 'irl_submission'" :item="item" />
+        <button v-else class="pressable flex w-full flex-wrap items-center gap-3 rounded-xl border border-border bg-card p-4 text-start hover:border-primary/50" @click="router.push('/classrooms/' + item.target_id)">
+          <span class="min-w-0 flex-1">
+            <strong class="block truncate text-sm">{{ item.title }}</strong>
+            <span v-if="item.subtitle" class="block truncate text-xs text-muted-foreground">{{ item.subtitle }}</span>
+          </span>
+          <time :datetime="item.created_at" class="text-xs text-muted-foreground">{{ item.created_at.slice(0, 16) }}</time>
+        </button>
+      </template>
+    </MotionList>
     <section class="rounded-xl border border-border bg-card p-5 space-y-4">
       <div>
         <h2 class="font-semibold text-foreground">{{ $t('instructor.inbox.endorsementTitle') }}</h2>
@@ -217,36 +254,6 @@ async function copySignedEndorsement() {
       <p v-if="endorsementError" class="text-sm text-error" role="alert">{{ endorsementError }}</p>
     </section>
 
-    <AppTabs v-model="activeTab" :tabs="tabs" />
 
-    <div v-if="loading" class="space-y-2">
-      <div v-for="i in 3" :key="i" class="h-16 animate-pulse rounded-lg bg-muted-foreground/8" />
-    </div>
-
-    <EmptyState
-      v-else-if="!visible.length"
-      :title="$t('instructor.inbox.emptyTitle')"
-      :description="$t('instructor.inbox.emptyDesc')"
-    />
-
-    <MotionList v-else appear class="space-y-2">
-      <button
-        v-for="item in visible"
-        :key="`${item.kind}-${item.id}`"
-        class="pressable flex w-full items-center gap-3 rounded-xl border border-border bg-card p-4 text-start hover:border-primary/50 [--press-scale:0.99] [&>*]:pointer-events-none"
-        @click="open(item)"
-      >
-        <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-          <svg class="h-4.5 w-4.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75">
-            <path stroke-linecap="round" stroke-linejoin="round" :d="iconFor(item.kind)" />
-          </svg>
-        </span>
-        <span class="min-w-0 flex-1">
-          <span class="block truncate text-sm font-medium text-foreground">{{ item.title }}</span>
-          <span v-if="item.subtitle" class="block truncate text-xs text-muted-foreground">{{ item.subtitle }}</span>
-        </span>
-        <span class="shrink-0 text-xs text-muted-foreground">{{ item.created_at.slice(0, 16) }}</span>
-      </button>
-    </MotionList>
   </div>
 </template>

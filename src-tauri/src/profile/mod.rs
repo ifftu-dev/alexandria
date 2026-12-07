@@ -30,6 +30,9 @@ pub mod manager;
 pub(crate) mod operations;
 pub mod scope;
 
+#[cfg(any(test, feature = "review-acceptance"))]
+pub mod fixture;
+
 #[cfg(test)]
 pub(crate) mod lifecycle_tests;
 

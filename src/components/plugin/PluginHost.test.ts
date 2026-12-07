@@ -1,8 +1,12 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { open as openFileDialog } from '@tauri-apps/plugin-dialog'
+import { readFile } from '@tauri-apps/plugin-fs'
+import { basename } from '@tauri-apps/api/path'
 import { CREDENTIALS_CHANGED } from '@/composables/credentialEvents'
 import type { Element, PluginManifest } from '@/types'
 import PluginHost from './PluginHost.vue'
+import { IRL_REVIEW_PLUGIN_ID } from '@/utils/irlReviewConfig'
 
 const invoke = vi.hoisted(() => vi.fn<(command: string, args?: Record<string, unknown>) => Promise<unknown>>())
 vi.mock('@/composables/useLocalApi', () => ({ useLocalApi: () => ({ invoke }) }))
@@ -14,22 +18,24 @@ vi.mock('@tauri-apps/api/event', () => ({
     return () => { progress.handler = null }
   }),
 }))
+vi.mock('@tauri-apps/api/path', () => ({ basename: vi.fn() }))
 vi.mock('@tauri-apps/plugin-dialog', () => ({ open: vi.fn() }))
 vi.mock('@tauri-apps/plugin-fs', () => ({ readFile: vi.fn() }))
 
-const { PluginIframe, resolveSubmit, resolveCapabilityRequest } = vi.hoisted(() => {
+const { PluginIframe, resolveSubmit, resolveCapabilityRequest, resolvePickFiles } = vi.hoisted(() => {
   const resolveSubmit = vi.fn()
+  const resolvePickFiles = vi.fn()
   const resolveCapabilityRequest = vi.fn()
   // A stand-in frame: the host drives it through the exposed port methods.
   const PluginIframe = {
     name: 'PluginIframe',
     emits: ['ready', 'request-capability', 'persist-state', 'emit-event', 'submit', 'complete', 'pick-files', 'progress', 'error'],
     setup(_: unknown, { expose }: { expose: (api: Record<string, unknown>) => void }) {
-      expose({ resolveSubmit, sendSubmitAck: vi.fn(), resolveCapabilityRequest, resolveEvent: vi.fn(), resolvePickFiles: vi.fn(), sendCapabilityGranted: vi.fn(), sendCapabilityRevoked: vi.fn() })
+      expose({ resolveSubmit, sendSubmitAck: vi.fn(), resolveCapabilityRequest, resolveEvent: vi.fn(), resolvePickFiles, sendCapabilityGranted: vi.fn(), sendCapabilityRevoked: vi.fn() })
       return () => null
     },
   }
-  return { PluginIframe, resolveSubmit, resolveCapabilityRequest }
+  return { PluginIframe, resolveSubmit, resolveCapabilityRequest, resolvePickFiles }
 })
 vi.mock('./PluginIframe.vue', () => ({ default: PluginIframe }))
 
@@ -52,6 +58,27 @@ function backend(grade: () => Promise<unknown>) {
 const announced = vi.fn()
 beforeEach(() => { invoke.mockReset(); resolveSubmit.mockReset(); resolveCapabilityRequest.mockReset(); window.addEventListener(CREDENTIALS_CHANGED, announced) })
 afterEach(() => { window.removeEventListener(CREDENTIALS_CHANGED, announced); announced.mockReset() })
+
+it.each([
+  ['uses the display name', () => Promise.resolve('leaf.png'), 'leaf.png'],
+  ['handles an empty display name', () => Promise.resolve(''), 'attachment'],
+  ['handles an unavailable display name', () => Promise.reject(new Error('no basename')), 'attachment'],
+] as const)('Android picker %s and keeps the original selected bytes', async (_, resolveName, name) => {
+  const uri = 'content://com.android.providers.downloads.documents/document/raw%3A%2Fstorage%2Femulated%2F0%2FDownload%2Fleaf.png'
+  const data = new Uint8Array([1, 2, 3])
+  vi.mocked(openFileDialog).mockResolvedValue([uri])
+  vi.mocked(readFile).mockResolvedValue(data)
+  vi.mocked(basename).mockImplementation(resolveName)
+  resolvePickFiles.mockClear()
+  backend(() => Promise.resolve(null))
+  const wrapper = mount(PluginHost, { props: { element }, global: { mocks: { $t: (key: string) => key } } })
+  await flushPromises()
+  wrapper.getComponent(PluginIframe).vm.$emit('pick-files', 17, { multiple: true })
+  await flushPromises()
+  expect(readFile).toHaveBeenCalledWith(uri)
+  expect(resolvePickFiles).toHaveBeenCalledWith(17, { files: [{ name, size: 3, data }] })
+  wrapper.unmount()
+})
 
 it.each([
   ['a graded submission announces credential changes', () => Promise.resolve({ version: '1', score: 0.9, details: null }), 1],
@@ -354,5 +381,158 @@ it("floats the plugin's setup progress over the activity until it clears it", as
   frame.vm.$emit('progress', null)
   await flushPromises()
   expect(wrapper.find('[data-testid="plugin-progress-overlay"]').exists()).toBe(false)
+  wrapper.unmount()
+})
+
+it('resolves a published IRL Review configuration by its signed reference', async () => {
+  const irlConfig = {
+    format_version: 1,
+    prompt: 'Upload a photograph of your circuit.',
+    accept: 'image/*,application/pdf',
+    max_file_bytes: 10_485_760,
+    max_files: 3,
+    rubric: [
+      {
+        id: 'clarity',
+        title: 'Clarity',
+        description: 'Labels are legible.',
+        weight: 1,
+        levels: [{ id: 'pass', label: 'Meets', description: 'Clear labels', score: 1 }],
+      },
+    ],
+    completion_rule: 'released_passing',
+    pass_score: 0.7,
+    due_at: '2026-12-20T17:00:00Z',
+    cutoff_at: null,
+    max_attempts: 2,
+    default_skills: ['circuits'],
+  }
+  const configHash = 'b'.repeat(64)
+  invoke.mockImplementation(async (command, args) => {
+    if (command === 'plugin_resolve') return resolved
+    if (command === 'plugin_get_manifest') {
+      return { ...manifest, name: 'IRL Review', authoring: false, kinds: ['interactive'], grader: null }
+    }
+    if (command === 'plugin_list_permissions') return []
+    if (command === 'irl_attempt_history') return []
+    if (command === 'irl_enrolled_config_cid') return configHash
+    if (command === 'content_resolve_text') return args?.identifier === configHash ? JSON.stringify(irlConfig) : null
+    return null
+  })
+  const hydratedElement = {
+    ...element,
+    plugin_id: IRL_REVIEW_PLUGIN_ID,
+    // The saved config is authoritative even when an older draft has inline content.
+    content_inline: '{"prompt":"Old draft"}',
+    content_cid: null,
+    plugin_config_cid: configHash,
+  } as unknown as Element
+  const wrapper = mount(PluginHost, {
+    props: { element: hydratedElement, enrollmentId: 'enr-1' },
+    global: { mocks: { $t: (key: string) => key } },
+  })
+  await flushPromises()
+  expect(invoke).toHaveBeenCalledWith('content_resolve_text', { identifier: configHash, maxBytes: 2_000_000 })
+  expect(wrapper.getComponent(PluginIframe).vm.$attrs.content).toEqual(irlConfig)
+  wrapper.unmount()
+})
+
+it('in preview mode intercepts IRL Review submissions in-memory with zero production side effects', async () => {
+  invoke.mockImplementation(async (command) => {
+    if (command === 'plugin_resolve') return resolved
+    if (command === 'plugin_get_manifest') {
+      return { ...manifest, name: 'IRL Review', authoring: false, kinds: ['interactive'], grader: null }
+    }
+    if (command === 'plugin_list_permissions') return []
+    return null
+  })
+  const wrapper = mount(PluginHost, {
+    props: { element, preview: true },
+    global: { mocks: { $t: (key: string) => key } },
+  })
+  await flushPromises()
+  const frame = wrapper.getComponent(PluginIframe)
+  const samplePayload = { files: [{ name: 'sketch.png', mime: 'image/png', size: 42, data_b64: 'AAAA' }], comment: 'Preview sample' }
+  frame.vm.$emit('persist-state', { draft: 'ignore' })
+  frame.vm.$emit('submit', 9, samplePayload, { type: 'irl_review', skills: ['circuits'] })
+  await flushPromises()
+
+  frame.vm.$emit('complete', 1, null)
+  frame.vm.$emit('complete', 1, 0.8)
+  expect(wrapper.emitted('complete')).toBeUndefined()
+  expect(wrapper.emitted('scored-complete')).toBeUndefined()
+  expect(wrapper.emitted('preview-submit')).toEqual([[samplePayload]])
+  expect(resolveSubmit).toHaveBeenCalledWith(9, expect.objectContaining({ preview: true }))
+  const commands = invoke.mock.calls.map(([command]) => command)
+  expect(commands).not.toContain('irl_submit_for_review')
+  expect(commands).not.toContain('irl_post_review')
+  expect(commands).not.toContain('plugin_submit_and_grade')
+  expect(commands).not.toContain('plugin_load_element_state')
+  expect(commands).not.toContain('plugin_save_element_state')
+  expect(announced).not.toHaveBeenCalled()
+  wrapper.unmount()
+})
+
+it('opens and saves an enrolled upload with the frozen attempt id and applies only host-recorded progress', async () => {
+  const attempt = { id: 'offline-1', revisions: [] }
+  const progress = { element_id: element.id, enrollment_id: 'enr-1', status: 'submitted', score: null }
+  invoke.mockImplementation(async command => {
+    if (command === 'plugin_resolve') return resolved
+    if (command === 'plugin_get_manifest') return { ...manifest, kinds: ['interactive'], grader: null }
+    if (command === 'plugin_list_permissions') return []
+    if (command === 'irl_attempt_history') return []
+    if (command === 'get_progress') return [{ ...progress, status: 'completed', score: 0.91 }]
+    if (command === 'irl_list_my_submissions') return []
+    if (command === 'irl_start_attempt') return attempt
+    if (command === 'irl_save_evidence') return { attempt, progress }
+    return null
+  })
+  const wrapper = mount(PluginHost, {
+    props: { element: { ...element, plugin_id: IRL_REVIEW_PLUGIN_ID }, enrollmentId: 'enr-1' },
+    global: { mocks: { $t: (key: string) => key } },
+  })
+  await flushPromises()
+  const frame = wrapper.getComponent(PluginIframe)
+  frame.vm.$emit('emit-event', 1, 'irl_start', { number: 1 })
+  await flushPromises()
+  frame.vm.$emit('submit', 2, { files: [], comment: 'Draft' }, { type: 'irl_review', attempt_id: attempt.id, revision: 1 })
+  await flushPromises()
+  expect(invoke).toHaveBeenCalledWith('irl_save_evidence', {
+    attemptId: attempt.id, revision: 1, confirmLate: false, evidence: { files: [], comment: 'Draft', skills: [] },
+  })
+  expect(wrapper.emitted('progress')).toEqual([[progress]])
+  frame.vm.$emit('emit-event', 3, 'irl_refresh', {})
+  await flushPromises()
+  expect(wrapper.emitted('progress')).toEqual([[progress], [{ ...progress, status: 'completed', score: 0.91 }]])
+  frame.vm.$emit('complete', 1, 1)
+  expect(wrapper.emitted('scored-complete')).toBeUndefined()
+  expect(wrapper.emitted('complete')).toBeUndefined()
+  wrapper.unmount()
+})
+
+it('saves a cached 0.1.0 submission twice against the same host-bound evidence revision', async () => {
+  const attempt = { id: 'first', number: 1, revisions: [{ number: 1, receipt: 'saved_local' }] }
+  invoke.mockImplementation(async cmd => {
+    if (cmd === 'plugin_resolve') return { ...resolved, version: '0.1.0', plugin_id: IRL_REVIEW_PLUGIN_ID }
+    if (cmd === 'plugin_get_manifest') return { ...manifest, id: IRL_REVIEW_PLUGIN_ID, version: '0.1.0', kinds: ['interactive'], grader: null }
+    if (cmd === 'irl_attempt_history' || cmd === 'plugin_list_permissions') return []
+    if (cmd === 'irl_start_attempt') return attempt
+    if (cmd === 'irl_save_evidence') return { attempt, progress: {} }
+    return null
+  })
+  const wrapper = mount(PluginHost, {
+    props: { element: { ...element, plugin_id: IRL_REVIEW_PLUGIN_ID, plugin_min_version: '0.1.0' }, enrollmentId: 'en' },
+    global: { mocks: { $t: (key: string) => key } },
+  })
+  await flushPromises()
+  const payload = { files: [{ name: 'leaf.txt', mime: 'text/plain', size: 1, data_b64: 'YQ==' }], comment: 'Leaf' }
+  for (const id of [1, 2]) wrapper.getComponent(PluginIframe).vm.$emit('submit', id, payload, { type: 'irl_review', skills: ['botany'] })
+  await flushPromises()
+  const saves = invoke.mock.calls.filter(([command]) => command === 'irl_save_evidence')
+  expect(saves).toHaveLength(2)
+  for (const [, args] of saves) expect(args).toEqual({
+    attemptId: 'first', revision: 1, confirmLate: false, evidence: { ...payload, skills: ['botany'] },
+  })
+  expect(invoke).toHaveBeenCalledWith('irl_start_attempt', { enrollmentId: 'en', elementId: element.id, number: 1, publishedConfig: null, pluginCid: resolved.plugin_cid })
   wrapper.unmount()
 })

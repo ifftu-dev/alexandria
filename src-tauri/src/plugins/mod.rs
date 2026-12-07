@@ -20,6 +20,7 @@
 
 pub mod asset_protocol;
 pub mod builtins;
+pub mod capabilities;
 pub mod catalog;
 pub mod files;
 pub mod identity;
@@ -42,3 +43,5 @@ pub mod grade_contract;
 // also work everywhere.
 #[cfg(grader)]
 pub mod wasm_runtime;
+
+pub mod irl_attempts;

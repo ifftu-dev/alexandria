@@ -216,6 +216,7 @@ mod tests {
                     content_hash: Some("element-cid".into()),
                     duration_seconds: None,
                     plugin: None,
+                    plugin_config_cid: None,
                     video_chapters: vec![],
                 }],
             }],
@@ -534,11 +535,11 @@ pub(crate) fn hydrate_catalog_course_db(
             .map_err(|error| error.to_string())?;
 
         conn.execute(
-            "INSERT INTO courses (id, title, description, author_address, content_cid, thumbnail_cid, tags, skill_ids, version, course_document_version, completion_policy_json, creator_did, status, published_at, updated_at) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, 'published', datetime('now'), datetime('now')) \
+            "INSERT INTO courses (id, title, description, author_address, content_cid, thumbnail_cid, tags, skill_ids, version, course_document_version, completion_policy_json, creator_did, kind, status, published_at, updated_at) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, 'published', datetime('now'), datetime('now')) \
              ON CONFLICT(id) DO UPDATE SET \
              creator_did = COALESCE(courses.creator_did, excluded.creator_did), \
-             title = excluded.title, description = excluded.description, \
+             title = excluded.title, description = excluded.description, kind = excluded.kind, \
              author_address = excluded.author_address, content_cid = excluded.content_cid, \
              thumbnail_cid = excluded.thumbnail_cid, tags = excluded.tags, \
              skill_ids = excluded.skill_ids, version = excluded.version, \
@@ -558,15 +559,10 @@ pub(crate) fn hydrate_catalog_course_db(
                 i64::from(signed_doc.version),
                 completion_policy_json,
                 signed_doc.author_did.as_ref().map(|did| did.as_str()),
+                signed_doc.kind,
             ],
         )
         .map_err(|e| format!("upsert course failed: {e}"))?;
-
-        conn.execute(
-            "DELETE FROM course_chapters WHERE course_id = ?1",
-            params![signed_doc.course_id],
-        )
-        .map_err(|e| format!("clear chapters failed: {e}"))?;
 
         alexandria_studio::store::write_tutor_policy(
             conn,
@@ -575,9 +571,16 @@ pub(crate) fn hydrate_catalog_course_db(
         )
         .map_err(|e| format!("save tutor policy failed: {e}"))?;
 
+        let mut chapters = std::collections::BTreeSet::new();
+        let mut elements = std::collections::BTreeSet::new();
         for chapter in &signed_doc.chapters {
-            conn.execute(
-                "INSERT INTO course_chapters (id, course_id, title, description, position) VALUES (?1, ?2, ?3, ?4, ?5)",
+            if !chapters.insert(&chapter.id) {
+                return Err("duplicate chapter in course document".into());
+            }
+            let updated = conn.execute(
+                "INSERT INTO course_chapters (id, course_id, title, description, position) VALUES (?1, ?2, ?3, ?4, ?5)
+                 ON CONFLICT(id) DO UPDATE SET title=excluded.title, description=excluded.description,
+                     position=excluded.position WHERE course_chapters.course_id=excluded.course_id",
                 params![
                     chapter.id,
                     signed_doc.course_id,
@@ -587,8 +590,14 @@ pub(crate) fn hydrate_catalog_course_db(
                 ],
             )
             .map_err(|e| format!("insert chapter failed: {e}"))?;
+            if updated == 0 {
+                return Err("chapter belongs to another course".into());
+            }
 
             for element in &chapter.elements {
+                if !elements.insert(&element.id) {
+                    return Err("duplicate element in course document".into());
+                }
                 // A plugin lesson stores the name and minimum version the
                 // signed document carries, so enrolling installs the plugin
                 // and the lesson resolves like one authored here. Its public
@@ -598,8 +607,18 @@ pub(crate) fn hydrate_catalog_course_db(
                     .plugin
                     .as_ref()
                     .filter(|_| element.element_type == "plugin");
-                conn.execute(
-                    "INSERT INTO course_elements (id, chapter_id, title, element_type, content_cid, position, duration_seconds, plugin_id, plugin_min_version) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                let plugin_config_cid = element
+                    .plugin_config_cid
+                    .as_deref()
+                    .filter(|_| element.element_type == "plugin");
+                let updated = conn.execute(
+                    "INSERT INTO course_elements (id, chapter_id, title, element_type, content_cid, position, duration_seconds, plugin_id, plugin_min_version, plugin_config_cid) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+                     ON CONFLICT(id) DO UPDATE SET chapter_id=excluded.chapter_id, title=excluded.title,
+                         element_type=excluded.element_type, content_cid=excluded.content_cid, position=excluded.position,
+                         duration_seconds=excluded.duration_seconds, plugin_id=excluded.plugin_id,
+                         plugin_min_version=excluded.plugin_min_version, plugin_config_cid=excluded.plugin_config_cid,
+                         content_inline=NULL
+                     WHERE course_elements.chapter_id IN (SELECT id FROM course_chapters WHERE course_id=?11)",
                     params![
                         element.id,
                         chapter.id,
@@ -610,11 +629,27 @@ pub(crate) fn hydrate_catalog_course_db(
                         element.duration_seconds,
                         binding.as_ref().map(|b| &b.plugin_id),
                         binding.as_ref().map(|b| &b.min_version),
+                        plugin_config_cid,
+                        signed_doc.course_id,
                     ],
                 )
                 .map_err(|e| format!("insert element failed: {e}"))?;
+                if updated == 0 {
+                    return Err("element belongs to another course".into());
+                }
             }
         }
+        // Update retained rows in place so frozen attempts and progress keep their
+        // foreign keys when a catalog release changes the rubric or the outline.
+        conn.execute(
+            "DELETE FROM course_elements WHERE chapter_id IN (SELECT id FROM course_chapters WHERE course_id=?1)
+             AND id NOT IN (SELECT value FROM json_each(?2))",
+            params![signed_doc.course_id, serde_json::to_string(&elements).map_err(|e| e.to_string())?],
+        ).map_err(|e| format!("clear removed elements failed: {e}"))?;
+        conn.execute(
+            "DELETE FROM course_chapters WHERE course_id=?1 AND id NOT IN (SELECT value FROM json_each(?2))",
+            params![signed_doc.course_id, serde_json::to_string(&chapters).map_err(|e| e.to_string())?],
+        ).map_err(|e| format!("clear removed chapters failed: {e}"))?;
         Ok(())
     })
 }

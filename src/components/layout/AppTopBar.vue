@@ -23,7 +23,7 @@ import { useChatAvailability } from '@/composables/useChatAvailability'
 import { CANDIDATE_INTERVIEWS_PATH } from '@/utils/candidateInterviews'
 
 import { usePhoneTopBar } from '@/composables/usePhoneTopBar'
-import { phoneTabs, routeTitles } from '@/layouts/phoneNavigation'
+import { instructorPhoneTabs, phoneTabs, routeTitles } from '@/layouts/phoneNavigation'
 
 const { t } = useI18n()
 defineProps<{ sidebarCollapsed: boolean }>()
@@ -31,7 +31,7 @@ const emit = defineEmits<{ toggleSidebar: [] }>()
 
 const router = useRouter()
 const route = useRoute()
-const tab = computed(() => phoneTabs.find(item => route.path.replace(/\/$/, '') === item.path))
+const tab = computed(() => (isInstructorMode.value ? instructorPhoneTabs : phoneTabs).find(item => route.path.replace(/\/$/, '') === item.path))
 const phonePage = usePhoneTopBar()
 const phoneHeading = ref<HTMLElement | null>(null)
 const phoneTitle = computed(() => {
@@ -52,7 +52,7 @@ const { theme, setTheme } = useTheme()
 const { status: p2pStatus, startPolling } = useP2P()
 const { displayName, lockProfile, activeProfile } = useProfiles()
 const { isInstructorMode, toggleMode, canSwitchModes } = useMode()
-const { isInstructor, isParent } = useAccountStatus()
+const { isInstructor, isParent, refreshAccountStatus } = useAccountStatus()
 const { isMobilePlatform, isMac, platform } = usePlatform()
 const omniSearch = useOmniSearch()
 const { shortcuts, registerAction } = useKeyboardShortcuts()
@@ -143,6 +143,7 @@ function onClickOutsideUser(e: MouseEvent) {
 }
 
 // Close dropdown on route change
+watch(userMenuOpen, open => { if (open) void refreshAccountStatus() })
 watch(() => route.path, () => { userMenuOpen.value = false })
 watch(() => route.fullPath, () => { syncNavButtons() })
 
@@ -434,6 +435,7 @@ const avatarEmoji = computed(() => {
           leave-to-class="transform scale-95 opacity-0"
         >
           <div v-if="userMenuOpen" data-tauri-drag-region="false" class="account-dropdown absolute end-0 mt-2 w-56 origin-top-right rounded-xl border border-border bg-card shadow-lg z-50">
+            <div class="flex justify-center md:hidden" @click="userMenuOpen = false"><ModeSwitcher /></div>
             <!-- User info header -->
             <div class="border-b border-border px-4 py-3">
               <!-- Wraps the role badge under the name rather than squeezing
@@ -443,7 +445,7 @@ const avatarEmoji = computed(() => {
                   {{ displayName || $t('nav.userMenu.anonymous') }}
                 </p>
                 <span class="inline-block whitespace-nowrap rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium capitalize leading-none text-muted-foreground">
-                  {{ isInstructor ? (isInstructorMode ? $t('nav.userMenu.roleInstructor') : $t('nav.userMenu.roleInstructorLearner')) : isParent ? $t('onboarding.roles.parentTitle') : $t('nav.mode.learner') }}
+                  {{ isInstructor ? (isInstructorMode ? $t('nav.userMenu.roleInstructor') : $t('nav.userMenu.roleInstructorLearner')) : isInstructorMode ? $t('instructor.workspace.staff') : isParent ? $t('onboarding.roles.parentTitle') : $t('nav.mode.learner') }}
                 </span>
               </div>
               <p class="truncate text-xs text-muted-foreground mt-0.5">

@@ -21,6 +21,7 @@ const { invoke } = useLocalApi()
 const isActive = (path: string) => {
   if (path === '/discussions' && route.path.startsWith('/opinions')) return true
   if (path === '/home') return route.path === '/home'
+  if (path === '/instructor/inbox' && route.path.startsWith('/instructor/review/')) return true
   if (path === '/instructor') return route.path === '/instructor'
   return route.path.startsWith(path)
 }
@@ -29,7 +30,7 @@ const isActive = (path: string) => {
 // Primary nav — branches by surface: learner mode, instructor mode,
 // or parent role (parents get the oversight-first nav).
 const { isInstructorMode } = useMode()
-const { isParent } = useAccountStatus()
+const { isParent, isInstructor } = useAccountStatus()
 
 interface NavItem {
   path: string
@@ -50,6 +51,7 @@ const INSTRUCTOR_NAV: NavItem[] = [
   { path: '/instructor', labelKey: 'nav.primary.dashboard', icon: 'M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z' },
   { path: '/interviews', labelKey: 'nav.primary.interviews', icon: 'M8.25 6.75h7.5M8.25 10.5h7.5M8.25 14.25h4.5M6 21h12a2.25 2.25 0 002.25-2.25V5.25A2.25 2.25 0 0018 3H6a2.25 2.25 0 00-2.25 2.25v13.5A2.25 2.25 0 006 21z' },
   { path: '/instructor/courses', labelKey: 'nav.primary.myCourses', icon: 'M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253' },
+  { path: '/instructor/team', labelKey: 'instructor.workspace.team', icon: 'M4 20a6 6 0 0112 0M14 7a4 4 0 11-8 0 4 4 0 018 0zM20 20a6 6 0 00-3-5' },
   { path: '/instructor/workflows', labelKey: 'instructor.studio.workflows', icon: 'M4 4h6v6H4zM14 14h6v6h-6zM14 7h3v7M7 10v7h7' },
   { path: '/instructor/ai', labelKey: 'instructor.studio.aiSettings', icon: 'M4 7h16M4 17h16M8 4v6M16 14v6' },
   { path: '/instructor/inbox', labelKey: 'nav.primary.inbox', icon: 'M2.25 13.5h3.86a2.25 2.25 0 012.012 1.244l.256.512a2.25 2.25 0 002.013 1.244h3.218a2.25 2.25 0 002.013-1.244l.256-.512a2.25 2.25 0 012.013-1.244h3.859m-19.5.338V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18v-4.162c0-.224-.034-.447-.1-.661L19.24 5.338a2.25 2.25 0 00-2.15-1.588H6.911a2.25 2.25 0 00-2.15 1.588L2.35 13.177a2.25 2.25 0 00-.1.661z' },
@@ -61,7 +63,7 @@ const INSTRUCTOR_NAV: NavItem[] = [
 const CHILDREN_NAV_ITEM: NavItem = { path: '/guardian', labelKey: 'nav.primary.myChildren', icon: 'M15 19.128a9.38 9.38 0 002.625.372 9.337 9.337 0 004.121-.952 4.125 4.125 0 00-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 018.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0111.964-3.07M12 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zm8.25 2.25a2.625 2.625 0 11-5.25 0 2.625 2.625 0 015.25 0z' }
 
 const primaryNav = computed<NavItem[]>(() => {
-  if (isInstructorMode.value) return INSTRUCTOR_NAV
+  if (isInstructorMode.value) return isInstructor.value ? INSTRUCTOR_NAV : INSTRUCTOR_NAV.filter(item => ['/instructor/courses', '/instructor/inbox', '/instructor/team'].includes(item.path))
   return isParent.value ? [CHILDREN_NAV_ITEM, ...LEARNER_NAV] : LEARNER_NAV
 })
 

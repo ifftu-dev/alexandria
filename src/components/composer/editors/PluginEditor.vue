@@ -1,18 +1,36 @@
 <script setup lang="ts">
-// Plugin element editor: bind a plugin (e.g. a code editor) and author its
-// per-element config, stored as a blob → plugin_config_cid. A plugin that is
-// not on this device yet is held in the draft when picked and stored when the
-// author saves the lesson.
+// Plugin element editor: bind a plugin (e.g. IRL Review or a code editor) and
+// author its per-element config, stored as a blob → plugin_config_cid. A plugin
+// that is not on this device yet is held in the draft when picked and stored
+// when the author saves the lesson.
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { AppAlert, AppBadge, AppButton } from '@/components/ui'
 import PluginHost from '@/components/plugin/PluginHost.vue'
-import type { AvailablePlugin, Element, InstalledPlugin, PluginManifest } from '@/types'
+import PluginCapabilityCard from './PluginCapabilityCard.vue'
+import IrlReviewEditor from './IrlReviewEditor.vue'
+import IrlReviewPreviewModal from './IrlReviewPreviewModal.vue'
+import type {
+  AvailablePlugin,
+  Element,
+  InstalledPlugin,
+  IrlReviewConfig,
+  PluginCapabilitySummary,
+  PluginManifest,
+  PreviewReceipt,
+} from '@/types'
 import { newestPerPlugin } from '@/utils/pluginVersion'
+import {
+  IRL_REVIEW_PLUGIN_ID,
+  createDefaultIrlReviewConfig,
+  parseIrlReviewConfig,
+  serializeIrlReviewConfig,
+  validateIrlReviewConfig,
+} from '@/utils/irlReviewConfig'
 
 const props = defineProps<{ element: Element }>()
-const emit = defineEmits<{ updated: [Element]; dirty: [boolean] }>()
+const emit = defineEmits<{ updated: [Element]; dirty: [boolean]; 'preview-verified': [PreviewReceipt] }>()
 
 const { invoke } = useLocalApi()
 const { t, locale } = useI18n()
@@ -24,6 +42,11 @@ const installing = ref(false)
 const selectedId = ref(props.element.plugin_id ?? '')
 const configJson = ref('')
 let savedConfigJson = ''
+const irlConfig = ref<IrlReviewConfig>(createDefaultIrlReviewConfig())
+const capabilitySummary = ref<PluginCapabilitySummary | null>(null)
+const previewReceipt = ref<PreviewReceipt | null>(null)
+const checkingReceipt = ref(false)
+const previewModalOpen = ref(false)
 const configLoaded = ref(false)
 const dirty = ref(false)
 watch(dirty, value => emit('dirty', value), { flush: 'sync' })
@@ -39,6 +62,9 @@ const pendingDownload = computed(() =>
   selectedPlugin.value ? null : available.value.find(p => p.plugin_id === selectedId.value) ?? null,
 )
 const keepsPlugin = computed(() => selectedId.value === props.element.plugin_id)
+const isIrlReview = computed(() => selectedId.value === IRL_REVIEW_PLUGIN_ID)
+const serializedIrlConfig = computed(() => serializeIrlReviewConfig(irlConfig.value))
+
 /** The oldest version the lesson accepts: what it was saved with while the
  *  plugin is unchanged, otherwise the version it is being written against. */
 const minVersion = computed(() =>
@@ -58,6 +84,11 @@ function stageConfig(json: string) {
   authorJson.value = json
   dirty.value = true
 }
+function updateIrlConfig(next: IrlReviewConfig) {
+  irlConfig.value = next
+  configJson.value = serializeIrlReviewConfig(next)
+  dirty.value = true
+}
 function size(bytes: number) {
   const large = bytes >= 1_000_000
   return new Intl.NumberFormat(locale.value, {
@@ -74,16 +105,81 @@ async function loadPlugins() {
   plugins.value = installed
   available.value = waiting
 }
+function isCapabilitySummary(value: unknown): value is PluginCapabilitySummary {
+  if (!value || typeof value !== 'object') return false
+  const obj = value as Record<string, unknown>
+  return (
+    typeof obj.plugin_id === 'string'
+    && typeof obj.expected_evidence === 'string'
+    && typeof obj.evaluator_kind === 'string'
+    && Array.isArray(obj.platforms)
+    && typeof obj.mobile_compatibility_declared === 'boolean'
+    && typeof obj.credential_eligible === 'boolean'
+  )
+}
+async function loadCapabilitySummary(pluginId: string) {
+  capabilitySummary.value = null
+  if (!pluginId) return
+  const summary = await invoke<unknown>('plugin_capability_summary', {
+    pluginId,
+  }).catch(() => null)
+  if (selectedId.value === pluginId) {
+    capabilitySummary.value = isCapabilitySummary(summary) ? summary : null
+  }
+}
+let receiptRevision = 0
+async function refreshPreviewReceipt() {
+  const revision = ++receiptRevision
+  previewReceipt.value = null
+  if (!isIrlReview.value || !configLoaded.value) {
+    checkingReceipt.value = false
+    return
+  }
+  checkingReceipt.value = true
+  const currentJson = serializedIrlConfig.value
+  try {
+    const receipt = await invoke<PreviewReceipt | null>('irl_get_preview_receipt', {
+      elementId: props.element.id,
+      configJson: currentJson,
+    }).catch(() => null)
+    if (revision === receiptRevision) {
+      previewReceipt.value = receipt
+    }
+  } finally {
+    if (revision === receiptRevision) checkingReceipt.value = false
+  }
+}
+function onPreviewVerified(receipt: PreviewReceipt) {
+  receiptRevision++
+  checkingReceipt.value = false
+  previewReceipt.value = receipt
+  emit('preview-verified', receipt)
+}
 function changePlugin() {
   // A waiting plugin is only held in the draft here; save() stores it.
   error.value = ''
   installError.value = ''
   configJson.value = keepsPlugin.value ? savedConfigJson : ''
   authorJson.value = keepsPlugin.value ? props.element.content_inline ?? '' : ''
+  if (selectedId.value === IRL_REVIEW_PLUGIN_ID) {
+    irlConfig.value = parseIrlReviewConfig(configJson.value)
+    configJson.value = serializeIrlReviewConfig(irlConfig.value)
+  }
   dirty.value = true
 }
 
+watch(selectedId, (id) => {
+  void loadCapabilitySummary(id)
+})
+
+watch([isIrlReview, serializedIrlConfig, configLoaded], () => {
+  void refreshPreviewReceipt()
+})
+
 const configValid = computed(() => {
+  if (isIrlReview.value) {
+    return validateIrlReviewConfig(irlConfig.value).length === 0
+  }
   if (!configJson.value.trim()) return true
   try {
     JSON.parse(configJson.value)
@@ -119,6 +215,9 @@ async function retryInstall() {
 onMounted(async () => {
   await installLessonPlugin()
   await loadPlugins()
+  if (selectedId.value) {
+    await loadCapabilitySummary(selectedId.value)
+  }
   // Load existing config blob for display, best-effort.
   if (props.element.plugin_config_cid) {
     try {
@@ -126,6 +225,10 @@ onMounted(async () => {
         hash: props.element.plugin_config_cid,
       })
     } catch { /* config stays blank; saving writes a fresh blob */ }
+  }
+  if (selectedId.value === IRL_REVIEW_PLUGIN_ID) {
+    irlConfig.value = parseIrlReviewConfig(configJson.value)
+    configJson.value = serializeIrlReviewConfig(irlConfig.value)
   }
   savedConfigJson = configJson.value
   configLoaded.value = true
@@ -159,9 +262,10 @@ async function save() {
         installing.value = false
       }
     }
+    const rawConfig = isIrlReview.value ? serializedIrlConfig.value : configJson.value
     let configCid: string | null = keepsPlugin.value ? props.element.plugin_config_cid ?? null : null
-    if (!visualEditor.value && configJson.value.trim()) {
-      const bytes = Array.from(new TextEncoder().encode(configJson.value))
+    if (!visualEditor.value && rawConfig.trim()) {
+      const bytes = Array.from(new TextEncoder().encode(rawConfig))
       const result = await invoke<{ hash: string }>('content_add', { data: bytes })
       configCid = result.hash
     }
@@ -175,7 +279,7 @@ async function save() {
           : { plugin_config_cid: configCid }),
       },
     })
-    savedConfigJson = configJson.value
+    savedConfigJson = rawConfig
     emit('updated', updated)
     dirty.value = false
   } catch (e) {
@@ -190,7 +294,9 @@ async function save() {
   <div class="space-y-4">
     <div class="flex items-center justify-between">
       <h3 class="text-sm font-semibold text-foreground">{{ $t('instructor.editors.plugin.heading') }}</h3>
-      <AppButton v-if="dirty" size="xs" :loading="saving" @click="save">{{ $t('common.actions.save') }}</AppButton>
+      <AppButton v-if="dirty" size="xs" data-testid="plugin-editor-save" :loading="saving" @click="save">
+        {{ $t('common.actions.save') }}
+      </AppButton>
     </div>
 
     <div>
@@ -219,6 +325,8 @@ async function save() {
       <code class="truncate">{{ selectedPlugin.plugin_cid.slice(0, 24) }}…</code>
     </div>
 
+    <PluginCapabilityCard :summary="capabilitySummary" />
+
     <AppAlert v-if="installError" variant="error" role="alert">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <span>{{ installError }}</span>
@@ -244,6 +352,14 @@ async function save() {
       mode="author"
       @author-config="stageConfig"
     />
+    <IrlReviewEditor
+      v-else-if="isIrlReview && configLoaded"
+      :model-value="irlConfig"
+      :receipt="previewReceipt"
+      :checking-receipt="checkingReceipt"
+      @update:model-value="updateIrlConfig"
+      @open-preview="previewModalOpen = true"
+    />
     <div v-else>
       <label class="mb-1 block text-xs font-medium text-muted-foreground">
         {{ $t('instructor.editors.plugin.configLabel') }}
@@ -258,6 +374,16 @@ async function save() {
       />
       <p v-if="!configValid" class="text-xs text-error">{{ $t('instructor.editors.plugin.invalidJson') }}</p>
     </div>
+
+    <IrlReviewPreviewModal
+      v-if="isIrlReview && previewModalOpen"
+      :key="serializedIrlConfig"
+      :element="{ ...element, plugin_id: selectedId, plugin_min_version: minVersion, content_inline: serializedIrlConfig }"
+      :config="irlConfig"
+      :config-json="serializedIrlConfig"
+      @close="previewModalOpen = false"
+      @verified="onPreviewVerified"
+    />
 
     <p v-if="error" class="text-sm text-error">{{ error }}</p>
   </div>

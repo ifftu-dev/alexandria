@@ -23,6 +23,12 @@ export const phoneTabs = [
   },
 ] as const
 
+export const instructorPhoneTabs = [
+  { labelKey: 'instructor.workspace.courses', path: '/instructor/courses', icon: 'M3 5q4-2 9 1 5-3 9-1v14q-4-2-9 1-5-3-9-1zM12 6v14' },
+  { labelKey: 'nav.primary.inbox', path: '/instructor/inbox', icon: 'M3 15l3-10h12l3 10v5H3zM3 15h5l2 2h4l2-2h5' },
+  { labelKey: 'instructor.workspace.team', path: '/instructor/team', icon: 'M16 21v-2a5 5 0 00-10 0v2M15 5a3.5 3.5 0 11-7 0 3.5 3.5 0 017 0zM20 19a5 5 0 00-3-4' },
+] as const
+
 // Titles for routes outside the four tab roots. Pages can supply a more
 // specific title once their content is available.
 export const routeTitles: Readonly<Record<string, MessageKey>> = {

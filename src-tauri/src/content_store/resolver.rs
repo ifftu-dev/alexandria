@@ -717,7 +717,7 @@ mod tests {
 
         // Set up iroh node
         let node = Arc::new(ContentNode::new(tmp.path()));
-        node.start(None).await.expect("start node");
+        node.start_on_loopback_for_test().await.expect("start node");
 
         // Short timeout — tests never reach a real HTTP origin.
         let http = HttpClient::new(Duration::from_millis(50)).expect("http client");

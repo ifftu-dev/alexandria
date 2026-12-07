@@ -231,8 +231,8 @@ fn the_schema_keeps_what_the_runtime_reads() {
         .iter()
         .any(|v| v == "current_reputation_assertions"));
     // Integrity (3), chat search (3), package grading (4), palette search (16),
-    // reading positions (2), and guardian access and assessment audiences (3).
-    assert_eq!(names(db.conn(), "trigger").len(), 31);
+    // reading positions (2), guardian access and assessment audiences (3), and local review references (2).
+    assert_eq!(names(db.conn(), "trigger").len(), 33);
 }
 
 /// Asserting that a wanted object is present cannot catch an unwanted one
@@ -288,6 +288,8 @@ fn the_view_set_is_exact() {
 /// Learning record tombstones add 1 table and 1 index (by registration).
 /// The guardian approval queue replaces the 2 model-connection approval
 /// tables and their index with 3 tables and 1 index (requests by subject).
+/// Course staff lists add 3 tables (lists, active grants, handoffs) and 2
+/// indexes (grants by staff, handoffs by course).
 /// Reading positions add 1 device-only table (keyed by course and element,
 /// without rowid, so no named index) and 2 triggers to clear it on completion.
 /// Guardian family learning
@@ -303,11 +305,11 @@ fn the_schema_object_counts_are_pinned() {
         .into_iter()
         .filter(|t| t != "_migrations" && t != "_schema_identity")
         .count();
-    assert_eq!(tables, 194, "table count changed");
-    assert_eq!(names(db.conn(), "index").len(), 153, "index count changed");
+    assert_eq!(tables, 219, "table count changed");
+    assert_eq!(names(db.conn(), "index").len(), 158, "index count changed");
     assert_eq!(
         names(db.conn(), "trigger").len(),
-        31,
+        33,
         "trigger count changed"
     );
     assert_eq!(names(db.conn(), "view").len(), 2, "view count changed");
@@ -811,7 +813,14 @@ fn provisional_notifications_upgrade_preserves_data_and_backfills_call_kinds() {
             (71, "guardian_link_offers".into()),
             (72, "guardian_assessment_breakdown".into()),
             (73, "family_planner_receipts".into()),
-            (74, "guardian_offer_identity".into())
+            (74, "guardian_offer_identity".into()),
+            (75, "course_staff_lists".into()),
+            (76, "irl_preview_receipts".into()),
+            (77, "irl_attempts".into()),
+            (78, "irl_reviews".into()),
+            (79, "irl_delivery".into()),
+            (80, "submission_review_context".into()),
+            (81, "irl_replacement_receipt".into())
         ]
     );
     let applied_at: String = db
@@ -1201,4 +1210,183 @@ fn keyword_search_backfills_existing_course_metadata_on_upgrade() {
     let hits = crate::keyword_search::search(db.conn(), "geom").unwrap();
     assert_eq!(hits.len(), 1);
     assert_eq!(hits[0].id, "c");
+}
+
+#[test]
+fn review_context_preserves_custom_submissions_across_profile_reopens() {
+    let directory = tempfile::tempdir().unwrap();
+    let key = [0x37; 32];
+    for previous in [None, Some(65), Some(74), Some(78), Some(79), Some(80)] {
+        let path = directory
+            .path()
+            .join(format!("profile-{}.db", previous.unwrap_or(0)));
+        {
+            let db = Database::open_encrypted(&path, &key).unwrap();
+            if let Some(previous) = previous {
+                let count = MIGRATIONS.partition_point(|(version, _, _)| *version <= previous);
+                db.run_migrations_from(&MIGRATIONS[..count]).unwrap();
+                db.conn().execute(
+                    "INSERT INTO plugin_irl_submissions(id,plugin_id,learner_did,submission_json,skills_json,status)
+                     VALUES ('attempt','field-notes','learner','{\"comment\":\"Original field notes\"}','[]','pending')",
+                    [],
+                ).unwrap();
+            } else {
+                db.run_migrations().unwrap();
+                crate::plugins::irl_review::submit(
+                    &db,
+                    "field-notes",
+                    None,
+                    None,
+                    None,
+                    "learner",
+                    r#"{"comment":"Original field notes"}"#,
+                    "[]",
+                    Some(&crate::plugins::irl_review::SubmissionContext {
+                        prompt: Some("Observe three roots".into()),
+                        plugin_version: "2.7".into(),
+                    }),
+                )
+                .unwrap();
+            }
+        }
+        let mut first_history = None;
+        for _ in 0..2 {
+            let db = Database::open_encrypted(&path, &key).unwrap();
+            db.run_migrations().unwrap();
+            let rows = crate::plugins::irl_review::list_for_learner(&db, "learner", None).unwrap();
+            assert_eq!(rows.len(), 1);
+            assert_eq!(
+                rows[0].submission_json,
+                r#"{"comment":"Original field notes"}"#
+            );
+            assert_eq!(rows[0].status, "pending");
+            assert_eq!(
+                rows[0].frozen_prompt.as_deref(),
+                previous.is_none().then_some("Observe three roots")
+            );
+            assert_eq!(
+                rows[0].plugin_version.as_deref(),
+                previous.is_none().then_some("2.7")
+            );
+            let history: Vec<(i64, String, String)> = db
+                .conn()
+                .prepare("SELECT version, name, applied_at FROM _migrations ORDER BY version")
+                .unwrap()
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+                .unwrap()
+                .collect::<Result<_, _>>()
+                .unwrap();
+            assert_eq!(
+                history
+                    .iter()
+                    .map(|(v, name, _)| (*v, name.as_str()))
+                    .collect::<Vec<_>>(),
+                MIGRATIONS
+                    .iter()
+                    .map(|(v, name, _)| (*v, *name))
+                    .collect::<Vec<_>>()
+            );
+            if let Some(first) = &first_history {
+                assert_eq!(&history, first);
+            } else {
+                first_history = Some(history);
+            }
+        }
+    }
+}
+
+#[test]
+fn private_delivery_upgrade_keeps_local_evidence_and_drafts() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("profile.db");
+    let key = [0x42; 32];
+    let db = Database::open_encrypted(&path, &key).unwrap();
+    let previous = MIGRATIONS.partition_point(|(version, _, _)| *version < 79);
+    db.run_migrations_from(&MIGRATIONS[..previous]).unwrap();
+    db.conn().execute_batch(
+        "INSERT INTO courses(id,title,author_address) VALUES('course','Circuit','author');
+         INSERT INTO course_chapters(id,course_id,title) VALUES('chapter','course','Lab');
+         INSERT INTO course_elements(id,chapter_id,title,element_type)
+             VALUES('activity','chapter','Upload','plugin');
+         INSERT INTO enrollments(id,course_id) VALUES('en','course');
+         INSERT INTO irl_attempts(id,learner_did,enrollment_id,element_id,number,course_id,
+             activity_version,plugin_cid,plugin_version,config_json,started_at)
+             VALUES('attempt','learner','en','activity',1,'course','v','bundle','1','{}','t');
+         INSERT INTO irl_evidence_revisions(attempt_id,number,submitted_at,late,evidence_hash,comment,skills_json)
+             VALUES('attempt',1,'t',0,'hash','comment','[]');
+         INSERT INTO irl_private_files VALUES('attempt',1,0,'file.txt','text/plain',x'0102');
+         INSERT INTO irl_review_drafts VALUES('attempt','ta','draft');
+         ALTER TABLE irl_attempts RENAME COLUMN reviewer_did TO prior_reviewer;
+         ALTER TABLE irl_attempts ADD COLUMN reviewer_did TEXT;
+         UPDATE irl_attempts SET reviewer_did='ta';
+         ALTER TABLE irl_attempts DROP COLUMN prior_reviewer;",
+    ).unwrap();
+    db.run_migrations().unwrap();
+    drop(db);
+    let db = Database::open_encrypted(&path, &key).unwrap();
+    db.run_migrations().unwrap();
+    let stored = db
+        .conn()
+        .query_row(
+            "SELECT a.remote, r.receipt, f.bytes, d.draft_json, a.reviewer_did
+         FROM irl_attempts a JOIN irl_evidence_revisions r ON r.attempt_id=a.id
+         JOIN irl_private_files f ON f.attempt_id=a.id AND f.revision=r.number
+         JOIN irl_review_drafts d ON d.attempt_id=a.id WHERE a.id='attempt'",
+            [],
+            |r| {
+                Ok((
+                    r.get::<_, bool>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, Vec<u8>>(2)?,
+                    r.get::<_, String>(3)?,
+                    r.get::<_, String>(4)?,
+                ))
+            },
+        )
+        .unwrap();
+    assert_eq!(
+        stored,
+        (
+            false,
+            "saved_local".into(),
+            vec![1, 2],
+            "draft".into(),
+            "ta".into()
+        )
+    );
+    assert!(!db
+        .conn()
+        .prepare("PRAGMA foreign_key_check")
+        .unwrap()
+        .exists([])
+        .unwrap());
+    let insert_attempt =
+        "INSERT INTO irl_attempts(id,learner_did,enrollment_id,element_id,number,course_id,
+        activity_version,plugin_cid,plugin_version,config_json,started_at,remote)
+        VALUES(?1,'peer',?2,'activity',1,'course','v','bundle','1','{}','t',?3)";
+    assert!(db
+        .conn()
+        .execute(
+            insert_attempt,
+            rusqlite::params!["orphan", "missing", false]
+        )
+        .is_err());
+    db.conn()
+        .execute(insert_attempt, rusqlite::params!["remote", "en", true])
+        .unwrap();
+    db.conn()
+        .execute("DELETE FROM enrollments WHERE id='en'", [])
+        .unwrap();
+    assert!(!db
+        .conn()
+        .prepare("SELECT 1 FROM irl_private_files")
+        .unwrap()
+        .exists([])
+        .unwrap());
+    assert!(db
+        .conn()
+        .prepare("SELECT 1 FROM irl_attempts WHERE id='remote' AND remote")
+        .unwrap()
+        .exists([])
+        .unwrap());
 }

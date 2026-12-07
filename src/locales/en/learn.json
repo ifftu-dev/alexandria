@@ -54,6 +54,7 @@
     "requestAttestationNote": "Their requirements need a device that proves it runs a genuine app."
   },
   "player": {
+    "awaitingReview": "Submitted · awaiting review",
     "courseFallback": "Course",
     "cameraUnavailable": "Camera unavailable",
     "noFileAttached": "No file attached to this yet.",

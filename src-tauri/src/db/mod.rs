@@ -292,35 +292,56 @@ fn run_migrations_from_connection(
     }
 
     for (version, name, sql) in migrations.iter().skip(applied.len()) {
-        let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
-        // Another connection may have migrated while this one waited for
-        // the writer lock. Recheck under that lock before executing SQL.
-        let recorded_name: Option<String> = tx
-            .query_row(
-                "SELECT name FROM _migrations WHERE version = ?1",
-                [version],
-                |row| row.get(0),
-            )
-            .optional()?;
-        if let Some(recorded_name) = recorded_name {
-            if recorded_name != *name {
-                return Err(DbError::Migration(format!(
-                    "migration {version} has unexpected name {recorded_name}"
-                )));
+        let rebuild = (*version, *name) == (79, "irl_delivery");
+        let foreign_keys = rebuild && pragma_i32(conn, "foreign_keys")? != 0;
+        if foreign_keys {
+            conn.pragma_update(None, "foreign_keys", false)?;
+        }
+        let apply = || -> Result<bool, DbError> {
+            let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
+            // Another connection may have migrated while this one waited for
+            // the writer lock. Recheck under that lock before executing SQL.
+            let recorded_name: Option<String> = tx
+                .query_row(
+                    "SELECT name FROM _migrations WHERE version = ?1",
+                    [version],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            if let Some(recorded_name) = recorded_name {
+                if recorded_name != *name {
+                    return Err(DbError::Migration(format!(
+                        "migration {version} has unexpected name {recorded_name}"
+                    )));
+                }
+                tx.commit()?;
+                return Ok(false);
+            }
+            log::info!("Running migration {}: {}", version, name);
+            apply_profile_migration(&tx, *version, name, sql).map_err(|e| {
+                DbError::Migration(format!("migration {} ({}) failed: {}", version, name, e))
+            })?;
+            tx.execute(
+                "INSERT INTO _migrations (version, name) VALUES (?1, ?2)",
+                rusqlite::params![version, name],
+            )?;
+            if rebuild
+                && tx
+                    .prepare("PRAGMA foreign_key_check(irl_attempts)")?
+                    .exists([])?
+            {
+                return Err(DbError::Migration(
+                    "invalid review attempt reference".into(),
+                ));
             }
             tx.commit()?;
-            continue;
+            Ok(true)
+        };
+        let result = apply();
+        if foreign_keys {
+            conn.pragma_update(None, "foreign_keys", true)?;
         }
-        log::info!("Running migration {}: {}", version, name);
-        apply_profile_migration(&tx, *version, name, sql).map_err(|e| {
-            DbError::Migration(format!("migration {} ({}) failed: {}", version, name, e))
-        })?;
-        tx.execute(
-            "INSERT INTO _migrations (version, name) VALUES (?1, ?2)",
-            rusqlite::params![version, name],
-        )?;
-        tx.commit()?;
-        migrated += 1;
+        migrated += usize::from(result?);
     }
 
     Ok(migrated)

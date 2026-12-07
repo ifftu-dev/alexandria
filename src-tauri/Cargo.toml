@@ -10,7 +10,12 @@ edition = "2021"
 rust-version = "1.91.0"
 default-run = "alexandria-node"
 
+[[test]]
+name = "instructor_submissions_e2e"
+required-features = ["review-acceptance"]
+
 [features]
+review-acceptance = []
 # Internal device-check builds only until ticket 08 passes.
 meaning-search-preview = []
 default = []
@@ -339,6 +344,9 @@ objc2-core-foundation = { version = "0.3", features = ["objc2"] }
 tauri-plugin-haptics = "~2.3.3"
 
 [dev-dependencies]
+# Integration tests link the normal library (without cfg(test)). Enable the
+# isolated profile fixture only when building the test dependency graph.
+alexandria-node = { path = ".", features = ["review-acceptance"] }
 rusqlite = { version = "0.38", features = ["hooks"] }
 tokio = { version = "1", features = ["test-util"] }
 # Synthetic App Attest certificate chains and Play Integrity tokens for the

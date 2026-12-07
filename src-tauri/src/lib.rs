@@ -11,6 +11,7 @@ pub mod cloud;
 pub mod commands;
 pub mod content_store;
 pub mod course_notes;
+pub mod course_staff;
 pub mod credentials;
 pub mod crypto;
 pub mod db;
@@ -2051,6 +2052,12 @@ pub fn run() {
             commands::instructor::instructor_overview,
             commands::instructor::instructor_course_learners,
             commands::instructor::instructor_inbox,
+            // Course-scoped staff grants and permissions
+            commands::course_staff::course_staff_get_list,
+            commands::course_staff::course_staff_set_member,
+            commands::course_staff::course_staff_remove_member,
+            commands::course_staff::course_staff_my_capabilities,
+            commands::course_staff::course_staff_list_my_courses,
             // Course publishing (iroh)
             commands::courses::publish_course,
             commands::courses::prepare_local_course,
@@ -2437,12 +2444,25 @@ pub fn run() {
             commands::plugins::plugin_resolve,
             commands::plugins::plugin_download_state,
             commands::network::network_is_metered,
-            // IRL Review — local instructor inbox
+            // IRL Review — local instructor inbox & authoring capability/preview
+            commands::plugins::plugin_capability_summary,
+            commands::plugins::irl_get_preview_receipt,
+            commands::plugins::irl_record_preview_step,
+            commands::plugins::irl_enrolled_config_cid,
+            commands::plugins::irl_start_attempt,
+            commands::plugins::irl_attempt_history,
+            commands::plugins::irl_staff_review,
+            commands::plugins::irl_review_decide,
+            commands::plugins::irl_review_attachment,
+            commands::plugins::irl_save_evidence,
+            commands::plugins::irl_request_replacement,
+            commands::plugins::irl_read_attachment,
             commands::plugins::irl_submit_for_review,
             commands::plugins::irl_list_my_submissions,
             commands::plugins::irl_list_pending,
             commands::plugins::irl_get_submission,
             commands::plugins::irl_post_review,
+            commands::plugins::irl_reassign_submission,
             // Phase 2 — submit-and-grade against deterministic WASM graders.
             // The real wasmtime grader runs on every platform now (desktop and
             // Android via the Cranelift JIT, iOS via the Pulley interpreter);

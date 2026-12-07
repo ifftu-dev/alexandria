@@ -19,10 +19,18 @@ use crate::AppState;
 pub(crate) async fn profile_transport_identity(
     state: &AppState,
 ) -> Result<libp2p::identity::Keypair, String> {
+    profile_network_keys(state)
+        .await
+        .map(|(keypair, _)| keypair)
+}
+
+async fn profile_network_keys(
+    state: &AppState,
+) -> Result<(libp2p::identity::Keypair, ed25519_dalek::SigningKey), String> {
     diag::log("p2p_start: retrieving keystore...");
 
     // Get the payment key from the unlocked wallet
-    let payment_key_bytes: [u8; 32] = {
+    let (payment_key_bytes, review_key) = {
         let ks_guard = state.keystore.lock().await;
         let ks = ks_guard
             .as_ref()
@@ -31,7 +39,7 @@ pub(crate) async fn profile_transport_identity(
         let w = wallet::wallet_from_mnemonic(&mnemonic).map_err(|e| e.to_string())?;
         let mut bytes = [0u8; 32];
         bytes.copy_from_slice(&w.payment_key_extended[..32]);
-        bytes
+        (bytes, w.signing_key.clone())
     };
 
     diag::log("p2p_start: loading device id...");
@@ -41,7 +49,9 @@ pub(crate) async fn profile_transport_identity(
     // under app_data_dir.
     let device_id_bytes =
         device_id::load_or_create(&state.app_data_dir).map_err(|e| e.to_string())?;
-    derive_libp2p_keypair(&payment_key_bytes, &device_id_bytes).map_err(|e| e.to_string())
+    let keypair =
+        derive_libp2p_keypair(&payment_key_bytes, &device_id_bytes).map_err(|e| e.to_string())?;
+    Ok((keypair, review_key))
 }
 
 /// Start the P2P network node in the background.
@@ -67,7 +77,7 @@ pub async fn p2p_start(app: AppHandle, state: State<'_, AppState>) -> Result<Str
         }
     }
 
-    let keypair = profile_transport_identity(&state).await?;
+    let (keypair, review_key) = profile_network_keys(&state).await?;
     let peer_id = keypair.public().to_peer_id().to_string();
 
     diag::log(&format!(
@@ -119,6 +129,7 @@ pub async fn p2p_start(app: AppHandle, state: State<'_, AppState>) -> Result<Str
     let peer_id_for_return = peer_id.clone();
     let app_for_events = app.clone();
     let operations = state.profile_operations.clone();
+    let review_content = state.content_node.clone();
 
     // Spawn the heavy work (node startup + event loop) in a background task.
     state
@@ -186,6 +197,16 @@ pub async fn p2p_start(app: AppHandle, state: State<'_, AppState>) -> Result<Str
                                         &session,
                                     );
                                 }
+                            }
+                            crate::p2p::types::P2pEvent::ReviewNotification {
+                                session,
+                                recorded,
+                            } => {
+                                crate::notifications::announce(
+                                    &app_for_guardian,
+                                    &session,
+                                    &recorded,
+                                );
                             }
                             crate::p2p::types::P2pEvent::SettingsSynced { session, keys } => {
                                 // A paired device changed these settings here.
@@ -333,12 +354,24 @@ pub async fn p2p_start(app: AppHandle, state: State<'_, AppState>) -> Result<Str
                     .await;
             }
 
+            let review_db = inbound_db.clone();
+            operations
+                .spawn_job(async move {
+                    if crate::p2p::review_delivery::recover_pending_terms(review_db, review_content)
+                        .await
+                        .is_err()
+                    {
+                        log::debug!("private review release recovery deferred");
+                    }
+                })
+                .await;
             match network::start_node_with_db(
                 keypair,
                 event_tx,
                 known_peers,
                 Some(inbound_db.clone()),
                 dht_server,
+                Some(review_key),
             )
             .await
             {

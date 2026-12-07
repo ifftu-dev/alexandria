@@ -33,6 +33,7 @@
     "probePreparing": "अनुवर्ती प्रश्न तैयार हो रहे हैं…"
   },
   "player": {
+    "awaitingReview": "जमा किया गया · समीक्षा की प्रतीक्षा है",
     "courseFallback": "कोर्स",
     "cameraUnavailable": "कैमरा अनुपलब्ध",
     "noFileAttached": "इसमें अभी तक कोई फ़ाइल संलग्न नहीं है।",

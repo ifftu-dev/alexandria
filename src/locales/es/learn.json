@@ -33,6 +33,7 @@
     "probePreparing": "Preparando las preguntas de seguimiento…"
   },
   "player": {
+    "awaitingReview": "Entregado · pendiente de revisión",
     "courseFallback": "Curso",
     "cameraUnavailable": "Cámara no disponible",
     "noFileAttached": "Aún no hay ningún archivo adjunto a esto.",

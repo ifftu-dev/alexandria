@@ -27,10 +27,12 @@
  */
 
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
+import { IRL_REVIEW_PLUGIN_ID } from '@/utils/irlReviewConfig'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { open as openFileDialog } from '@tauri-apps/plugin-dialog'
 import { readFile } from '@tauri-apps/plugin-fs'
+import { basename } from '@tauri-apps/api/path'
 import { listen } from '@tauri-apps/api/event'
 import type { UnlistenFn } from '@tauri-apps/api/event'
 import { useLocalApi } from '@/composables/useLocalApi'
@@ -47,6 +49,8 @@ import { AppSpinner, AppAlert, AppButton } from '@/components/ui'
 import type { SpeechCheckResult } from '@/types'
 import type {
   Element,
+  ElementProgress,
+  IrlAttempt,
   InstalledPlugin,
   IrlSubmission,
   PluginManifest,
@@ -80,12 +84,17 @@ const props = defineProps<{
   /** A hosted attempt's plugin item: submissions go to the page, nothing is
    *  graded or stored here. */
   hosted?: boolean
+  /** Isolated author preview: runs in memory only with zero enrollment,
+   *  submission, grade, state, or credential side effects. */
+  preview?: boolean
 }>()
 
 const emit = defineEmits<{
   (e: 'complete'): void
+  (e: 'progress', progress: ElementProgress): void
   (e: 'scored-complete', score: number): void
   (e: 'submission', submission: unknown): void
+  (e: 'preview-submit', submission: unknown): void
   (e: 'author-config', json: string): void
 }>()
 
@@ -172,6 +181,26 @@ const minVersion = computed(() => props.element.plugin_min_version ?? '')
  *  manifest, settings and files. Grants and saved state follow `pluginId`. */
 const pluginCid = ref('')
 
+const durableReview = computed(() => pluginId.value === IRL_REVIEW_PLUGIN_ID &&
+  !props.hosted && !props.preview && (props.mode ?? 'learn') === 'learn')
+let legacyAttempt: IrlAttempt | undefined
+const attemptIds = new Set<string>()
+let reviewRefresh = 0
+
+async function loadAttemptHistory() {
+  if (!props.enrollmentId) return []
+  const attempts = await invoke<IrlAttempt[]>('irl_attempt_history', {
+    enrollmentId: props.enrollmentId, elementId: props.element.id,
+  })
+  for (const attempt of attempts) attemptIds.add(attempt.id)
+  return attempts
+}
+
+function activityAttemptId(id: unknown): string {
+  if (typeof id !== 'string' || !attemptIds.has(id)) throw new Error('Refresh the attempt history first')
+  return id
+}
+
 /** Parsed `content_inline` JSON passed to the iframe in `init`. Plugins
  *  see this as `msg.payload.content` and use it to configure their UI
  *  (e.g. Music Reviews reads its target-notes sequence here).
@@ -182,8 +211,21 @@ const pluginCid = ref('')
  *  receives, but the deterministic grader still gets the full content because
  *  `submitElement` passes the raw `content_inline` to `plugin_submit_and_grade`. */
 const publishedConfig = ref<string | null>(null)
+let frozenAttemptNumber: number | null = null
+
+async function readEnrolledConfig(): Promise<string | null> {
+  const cid = await invoke<string | null>('irl_enrolled_config_cid', {
+    enrollmentId: props.enrollmentId, elementId: props.element.id,
+  })
+  if (!cid) return null
+  if (!/^[0-9a-f]{64}$/.test(cid)) throw new Error('Invalid enrolled configuration hash')
+  return invoke<string>('content_resolve_text', { identifier: cid, maxBytes: 2_000_000 })
+}
+
 const elementContent = computed<unknown>(() => {
-  const raw = props.element.content_inline ?? publishedConfig.value
+  const raw = pluginId.value === IRL_REVIEW_PLUGIN_ID
+    ? publishedConfig.value ?? props.element.content_inline
+    : props.element.content_inline ?? publishedConfig.value
   if (!raw) return null
   let parsed: unknown
   try {
@@ -198,6 +240,16 @@ const elementContent = computed<unknown>(() => {
   }
   return parsed
 })
+
+function submissionPrompt(): string | null {
+  const content = elementContent.value
+  if (typeof content === 'string') return content
+  if (content && typeof content === 'object') {
+    if ('prompt' in content && typeof content.prompt === 'string') return content.prompt
+    if ('instructions' in content && typeof content.instructions === 'string') return content.instructions
+  }
+  return null
+}
 
 /** Capabilities the mounted version may use. Grants are stored per plugin
  *  and capability, so consent carries to a newer version; only what this
@@ -324,7 +376,7 @@ async function load() {
     const [m, perms, savedState, settings] = await Promise.all([
       invoke<PluginManifest>('plugin_get_manifest', { pluginCid: pluginCid.value }),
       invoke<PluginPermissionRecord[]>('plugin_list_permissions', { pluginId: pluginId.value }),
-      props.hosted || props.mode === 'author'
+      props.hosted || props.preview || props.mode === 'author'
         ? Promise.resolve(null)
         : invoke<string | null>('plugin_load_element_state', { elementId: props.element.id }).catch(
           () => null,
@@ -347,10 +399,30 @@ async function load() {
       permissions.value = perms
       return
     }
-    if (m.authoring && !props.element.content_inline && props.element.content_cid) {
-      const hash = props.element.content_cid
-      if (!/^[0-9a-f]{64}$/.test(hash)) throw new Error('Invalid lesson content hash')
-      publishedConfig.value = await invoke<string>('content_resolve_text', { identifier: hash, maxBytes: 2_000_000 })
+    let configHash: string | null | undefined
+    frozenAttemptNumber = null
+    if (durableReview.value && props.enrollmentId) {
+      const [latest] = await loadAttemptHistory()
+      legacyAttempt = latest
+      if (latest && (!latest.submitted_at || latest.config.max_attempts === latest.number)) {
+        frozenAttemptNumber = latest.number
+        publishedConfig.value = JSON.stringify(latest.config)
+      } else {
+        try {
+          publishedConfig.value = await readEnrolledConfig()
+        } catch (error) {
+          if (!latest) throw error
+          frozenAttemptNumber = latest.number
+          publishedConfig.value = JSON.stringify(latest.config)
+        }
+      }
+    } else {
+      if (m.authoring && !props.element.content_inline) configHash = props.element.content_cid
+      else if (durableReview.value) configHash = props.element.plugin_config_cid
+      if (configHash) {
+        if (!/^[0-9a-f]{64}$/.test(configHash)) throw new Error('Invalid lesson content hash')
+        publishedConfig.value = await invoke<string>('content_resolve_text', { identifier: configHash, maxBytes: 2_000_000 })
+      }
     }
     manifest.value = m
     permissions.value = perms
@@ -514,7 +586,9 @@ async function onPickFiles(requestId: number, options: unknown) {
     const files = await Promise.all(
       paths.map(async (p) => {
         const data = await readFile(p)
-        const name = p.split(/[\\/]/).pop() ?? p
+        // Android document providers expose the display name separately from the opaque URI.
+        const pathOrName = p.startsWith('content://') ? await basename(p).catch(() => '') : p
+        const name = pathOrName.split(/[\\/]/).pop() || 'attachment'
         return { name, size: data.byteLength, data }
       }),
     )
@@ -531,8 +605,8 @@ function onPersistState(blob: unknown) {
   // plugin. Reloaded into the plugin's `init` payload on next mount.
   if (props.mode === 'author') return
   elementState.value = blob
-  // A hosted item's work stays in memory: nothing about it is stored here.
-  if (props.hosted) return
+  // A hosted or isolated-preview item's work stays in memory: nothing about it is stored here.
+  if (props.hosted || props.preview) return
   void invoke('plugin_save_element_state', {
     elementId: props.element.id,
     pluginId: pluginId.value,
@@ -578,12 +652,56 @@ async function onEmitEvent(requestId: number, type: string, payload: unknown) {
     return
   }
   // Special-cased events the plugin awaits a real response from.
+  if (durableReview.value && ['irl_start', 'irl_request_replacement', 'irl_read_attachment'].includes(type)) {
+    try {
+      if (!props.enrollmentId) throw new Error('Enroll in this course to start an attempt')
+      const data = (payload ?? {}) as Record<string, unknown>
+      let result: unknown
+      if (type === 'irl_start') {
+        // A frozen attempt can be reopened offline. A new revision must bind to
+        // the exact bytes in the enrollment's signed course document.
+        const terms = frozenAttemptNumber !== null && typeof data.number === 'number' && data.number > frozenAttemptNumber
+          ? await readEnrolledConfig() : publishedConfig.value
+        const attempt = await invoke<IrlAttempt>('irl_start_attempt', {
+          enrollmentId: props.enrollmentId, elementId: props.element.id, number: data.number,
+          publishedConfig: terms, pluginCid: pluginCid.value,
+        })
+        attemptIds.add(attempt.id)
+        result = attempt
+      } else {
+        const attemptId = activityAttemptId(data.attempt_id)
+        result = type === 'irl_request_replacement'
+          ? await invoke<IrlAttempt>('irl_request_replacement', { attemptId })
+          : await invoke<string>('irl_read_attachment', { attemptId, revision: data.revision, position: data.position })
+      }
+      iframeRef.value?.resolveEvent(requestId, result)
+    } catch (e) {
+      iframeRef.value?.resolveEvent(requestId, null, String(e))
+    }
+    return
+  }
   if (type === 'irl_refresh') {
+    if (props.preview) {
+      iframeRef.value?.resolveEvent(requestId, { submissions: [] })
+      return
+    }
+    const refresh = ++reviewRefresh
     try {
       const submissions = await invoke<IrlSubmission[]>('irl_list_my_submissions', {
         pluginId: pluginId.value,
       })
-      iframeRef.value?.resolveEvent(requestId, { submissions })
+      if (durableReview.value) {
+        const [attempts, progress] = await Promise.all([
+          loadAttemptHistory(), invoke<ElementProgress[]>('get_progress', { enrollmentId: props.enrollmentId }),
+        ])
+        const activity = progress.find(row => row.element_id === props.element.id && row.enrollment_id === props.enrollmentId)
+        if (activity && refresh === reviewRefresh) emit('progress', activity)
+        iframeRef.value?.resolveEvent(requestId, {
+          attempts, progress: activity ? { status: activity.status } : null, submissions: submissions.filter(row => row.element_id === props.element.id && row.enrollment_id === props.enrollmentId),
+        })
+      } else {
+        iframeRef.value?.resolveEvent(requestId, { submissions })
+      }
     } catch (e) {
       iframeRef.value?.resolveEvent(requestId, null, String(e))
     }
@@ -645,6 +763,13 @@ async function onSubmit(requestId: number, submission: unknown, metadata: unknow
     return
   }
 
+  // Isolated composer preview — capture in-memory only with zero DB/grade/credential writes.
+  if (props.preview) {
+    emit('preview-submit', submission ?? {})
+    iframeRef.value?.resolveSubmit(requestId, { submission_id: 'preview-sample', preview: true })
+    return
+  }
+
   // Review mode — the instructor's review UI is posting its verdict for the
   // submission being reviewed. Route to the generalized review-post IPC.
   if (props.mode === 'review') {
@@ -677,6 +802,31 @@ async function onSubmit(requestId: number, submission: unknown, metadata: unknow
     return
   }
 
+  if (durableReview.value) {
+    try {
+      const legacy = m.id === IRL_REVIEW_PLUGIN_ID && m.version === '0.1.0' && meta?.type === 'irl_review'
+      if (legacy && !legacyAttempt) {
+        legacyAttempt = await invoke<IrlAttempt>('irl_start_attempt', {
+          enrollmentId: props.enrollmentId, elementId: props.element.id, number: 1,
+          publishedConfig: publishedConfig.value, pluginCid: pluginCid.value,
+        })
+      }
+      const attemptId = legacy && legacyAttempt ? legacyAttempt.id : activityAttemptId(meta?.attempt_id)
+      const revision = legacy ? 1 : meta?.revision
+      const payload = (submission ?? {}) as Record<string, unknown>
+      const result = await invoke<{ attempt: IrlAttempt; progress: ElementProgress }>('irl_save_evidence', {
+        attemptId, revision, confirmLate: !legacy && meta?.confirm_late === true,
+        evidence: { files: payload.files, comment: payload.comment ?? '', skills: meta?.skills ?? [] },
+      })
+      emit('progress', result.progress)
+      const receipt = result.attempt.revisions.find(r => r.number === revision)?.receipt
+      iframeRef.value?.resolveSubmit(requestId, { submission_id: attemptId, receipt, attempt: result.attempt })
+    } catch (e) {
+      iframeRef.value?.resolveSubmit(requestId, null, String(e))
+    }
+    return
+  }
+
   // Learner submit → instructor inbox, for any plugin that declares the
   // `instructor_review` capability (the IRL Review plugin's `type:'irl_review'`
   // metadata is still honoured for backward compatibility).
@@ -689,6 +839,7 @@ async function onSubmit(requestId: number, submission: unknown, metadata: unknow
         pluginId: pluginId.value,
         elementId: props.element.id,
         enrollmentId: props.enrollmentId ?? null,
+        context: { prompt: submissionPrompt(), plugin_version: m.version },
         submissionJson: JSON.stringify(submission ?? {}),
         skillsJson: JSON.stringify(skills),
       })
@@ -774,7 +925,7 @@ function blake3HexHint(): string {
 }
 
 function onComplete(progress: number, advisoryScore: number | null) {
-  if (progress >= 1) {
+  if (!durableReview.value && !props.preview && progress >= 1) {
     if (advisoryScore !== null) {
       emit('scored-complete', advisoryScore)
     } else {
@@ -872,6 +1023,7 @@ function onIframeError(msg: string) {
           :granted-capabilities="grantedCapabilities"
           :content="elementContent"
           :state="elementState"
+          :durable-review="durableReview"
           :settings="pluginSettings"
           :mode="props.mode ?? 'learn'"
           :element-id="props.element.id"

@@ -789,11 +789,11 @@ pub fn build_recipient_payload(
                  FROM plugin_irl_submissions ps \
                  INNER JOIN guardian_assessment_disclosures d \
                      ON d.attempt_id = ps.id AND d.link_id = ?1 \
-                 WHERE d.is_practice = 0 AND d.disclosure_scope != 'none'",
+                 WHERE ps.learner_did = ?2 AND ps.learner_did <> '' AND d.is_practice = 0 AND d.disclosure_scope != 'none'",
             )
             .map_err(|e| e.to_string())?;
         let rows = stmt
-            .query_map(rusqlite::params![link_id], |r| {
+            .query_map(rusqlite::params![link_id, child_did], |r| {
                 Ok((
                     r.get::<_, String>(0)?,
                     r.get::<_, Option<String>>(1)?,
@@ -3325,6 +3325,48 @@ mod tests {
                 "guardian/family table `{t}` must not be device-synced"
             );
         }
+    }
+
+    #[test]
+    fn guardian_receives_only_the_wards_own_disclosed_review_submissions() {
+        let db = test_db();
+        let conn = db.conn();
+        seed_guardian_link(conn, "link", "ward", [1; 32]);
+        crate::settings::SettingsStore::set(
+            conn,
+            crate::settings::registry::keys::IDENTITY_LOCAL_DID,
+            "ward".to_owned(),
+        )
+        .unwrap();
+        for (id, learner, disclosed) in [
+            ("mine", "ward", true),
+            ("assigned", "peer", true),
+            ("private", "ward", false),
+            ("unknown", "", true),
+        ] {
+            conn.execute(
+                "INSERT INTO plugin_irl_submissions(id, plugin_id, learner_did, submission_json, created_at)
+                 VALUES (?1, 'irl', ?2, '{}', '2026-06-01T10:00:00Z')",
+                [id, learner],
+            )
+            .unwrap();
+            if disclosed {
+                conn.execute(
+                    "INSERT INTO guardian_assessment_disclosures(id, attempt_id, link_id, disclosure_scope)
+                     VALUES (?1, ?1, 'link', 'outcome_only')",
+                    [id],
+                )
+                .unwrap();
+            }
+        }
+        let payload = build_recipient_payload(conn, "link").unwrap();
+        let reviews: Vec<_> = payload
+            .items
+            .iter()
+            .filter(|item| item.item_kind == "submission_outcome")
+            .map(|item| item.source_entity_id.as_str())
+            .collect();
+        assert_eq!(reviews, ["mine"]);
     }
 
     #[test]

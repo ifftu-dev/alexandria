@@ -25,20 +25,18 @@ use tempfile::TempDir;
 async fn start_node() -> (ContentNode, TempDir) {
     let tmp = TempDir::new().expect("temp dir");
     let node = ContentNode::new(tmp.path());
-    node.start(None).await.expect("start node");
+    node.start_on_loopback_for_test().await.expect("start node");
     (node, tmp)
 }
 
 async fn loopback_addr(node: &ContentNode) -> iroh::EndpointAddr {
     let endpoint = node.endpoint().await.expect("running peer endpoint");
-    let port = endpoint
+    let socket = endpoint
         .bound_sockets()
         .into_iter()
-        .find(|addr| addr.is_ipv4())
-        .expect("bound IPv4 socket")
-        .port();
-    iroh::EndpointAddr::new(endpoint.id())
-        .with_ip_addr((std::net::Ipv4Addr::LOCALHOST, port).into())
+        .find(|addr| addr.ip().is_loopback())
+        .expect("bound loopback socket");
+    iroh::EndpointAddr::new(endpoint.id()).with_ip_addr(socket)
 }
 
 #[tokio::test]

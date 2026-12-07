@@ -169,6 +169,12 @@ const PENDING_TRANSLATION = [
   // confirmation says what happens to unsent records, so prioritise it.
   'dashboard.activityLog.',
   'nav.userMenu.activityLog',
+  // IRL Review authoring, plugin capability summary, and isolated dual preview
+  // (instructor submissions & review ticket 02). English-only pending the next
+  // instructor translation pass; renders in English via the i18n fallback.
+  'instructor.compose.blockerIrlPreviewRequired',
+  'instructor.editors.plugin.capabilities.',
+  'instructor.editors.irlReview.',
 ]
 
 const isPending = (key) => PENDING_TRANSLATION.some((p) => key.startsWith(p))

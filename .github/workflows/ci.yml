@@ -131,7 +131,7 @@ jobs:
         working-directory: alexandria
         env:
           PLAYWRIGHT_BLOB_OUTPUT_NAME: shard-${{ matrix.shard }}.zip
-        run: npx playwright test --project=chromium --project=webkit --shard=${{ matrix.shard }}/3 --reporter=list,blob
+        run: npx playwright test --project=chromium --project=webkit --grep-invert '@native-review' --shard=${{ matrix.shard }}/3 --reporter=list,blob
       - name: Upload the shard's report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
@@ -240,7 +240,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-22.04
-    timeout-minutes: 90
+    timeout-minutes: 120
     env:
       RUSTUP_HOME: /mnt/rustup
       CARGO_HOME: /mnt/cargo
@@ -266,7 +266,6 @@ jobs:
           path: alexandria
 
       - name: Install Linux system dependencies
-        if: needs.changes.outputs.backend == 'true'
         run: |
           sudo add-apt-repository universe -y
           sudo env TMPDIR="$TMPDIR" apt-get update
@@ -302,7 +301,6 @@ jobs:
           cache-dependency-path: alexandria/package-lock.json
 
       - name: Setup Rust 1.91.0 (MSRV)
-        if: needs.changes.outputs.backend == 'true'
         uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable
         with:
           # Pinned, because the step's name is a promise. The action's `stable`
@@ -314,7 +312,6 @@ jobs:
           components: rustfmt, clippy
 
       - name: Cache Rust artifacts
-        if: needs.changes.outputs.backend == 'true'
         uses: swatinem/rust-cache@49a0bdc70d2e1b713ca9e2869b211fcce03d3c1c # v2
         with:
           workspaces: 'alexandria/src-tauri -> target'
@@ -361,6 +358,23 @@ jobs:
           CARGO_PROFILE_TEST_DEBUG: "0"
           CARGO_BUILD_JOBS: "2"
         run: cargo test --workspace --features tutoring-video-static,personhood-lab,dev-seeding
+
+      # This walkthrough drives Rust IPC on three real profiles. Run it where
+      # Tauri's build dependencies and the compiled Rust tests are available.
+      - name: Instructor review on Chromium and WebKit
+        if: needs.changes.outputs.frontend == 'true'
+        working-directory: alexandria
+        env:
+          CARGO_PROFILE_TEST_DEBUG: "0"
+          CARGO_BUILD_JOBS: "2"
+        run: |
+          set -euo pipefail
+          npx playwright install --with-deps chromium webkit
+          cargo test --workspace --test instructor_submissions_e2e --no-run \
+            --features tutoring-video-static,personhood-lab,dev-seeding --message-format=json > "$RUNNER_TEMP/review-artifacts.jsonl"
+          REVIEW_ACCEPTANCE_HOST=$(jq -ers 'map(select(.target.name == "instructor_submissions_e2e" and .executable)) | last.executable' "$RUNNER_TEMP/review-artifacts.jsonl")
+          export REVIEW_ACCEPTANCE_HOST
+          npx playwright test instructor-journey --project=chromium --project=webkit --workers=1
 
       - name: Tauri command guard
         # Cross-checks lib.rs (backend) against invoke() sites (frontend), so

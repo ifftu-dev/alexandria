@@ -33,6 +33,7 @@
     "probePreparing": "正在准备追问…"
   },
   "player": {
+    "awaitingReview": "已提交 · 等待评阅",
     "courseFallback": "课程",
     "cameraUnavailable": "摄像头不可用",
     "noFileAttached": "尚未附加任何文件。",

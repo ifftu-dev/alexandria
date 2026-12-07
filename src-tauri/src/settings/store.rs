@@ -12,6 +12,8 @@ use super::registry::{self, Scope, SettingEntry, SettingKey, SettingValue};
 
 #[derive(Error, Debug)]
 pub enum SettingsError {
+    #[error("this setting is managed by the profile")]
+    ProfileManaged,
     #[error("unknown setting key: {0}")]
     UnknownKey(String),
     #[error("invalid value for {key} ({kind}): {value}")]
@@ -81,6 +83,9 @@ impl SettingsStore {
     /// only protection against a stale frontend smuggling arbitrary
     /// rows into `app_settings`.
     pub fn set_raw(conn: &Connection, key: &str, value: &str) -> Result<(), SettingsError> {
+        if key == registry::keys::IDENTITY_LOCAL_DID.key {
+            return Err(SettingsError::ProfileManaged);
+        }
         let meta =
             registry::lookup(key).ok_or_else(|| SettingsError::UnknownKey(key.to_string()))?;
 
@@ -98,6 +103,9 @@ impl SettingsStore {
 
     /// Delete the override for a key, restoring the registry default.
     pub fn reset(conn: &Connection, key: &str) -> Result<(), SettingsError> {
+        if key == registry::keys::IDENTITY_LOCAL_DID.key {
+            return Err(SettingsError::ProfileManaged);
+        }
         if registry::lookup_meta(key).is_none() {
             return Err(SettingsError::UnknownKey(key.to_string()));
         }
@@ -311,6 +319,16 @@ mod tests {
         let db = db();
         let err = SettingsStore::set_raw(db.conn(), "totally.bogus", "x").unwrap_err();
         assert!(matches!(err, SettingsError::UnknownKey(_)));
+    }
+
+    #[test]
+    fn settings_cannot_change_the_profile_identity() {
+        let db = db();
+        let key = keys::IDENTITY_LOCAL_DID;
+        SettingsStore::set(db.conn(), keys::IDENTITY_LOCAL_DID, "profile".to_owned()).unwrap();
+        assert!(SettingsStore::set_raw(db.conn(), key.key, "other").is_err());
+        assert!(SettingsStore::reset(db.conn(), key.key).is_err());
+        assert_eq!(SettingsStore::get(db.conn(), key), "profile");
     }
 
     #[test]

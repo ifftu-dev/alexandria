@@ -33,6 +33,7 @@
     "probePreparing": "অনুসরণমূলক প্রশ্ন তৈরি হচ্ছে…"
   },
   "player": {
+    "awaitingReview": "জমা দেওয়া হয়েছে · পর্যালোচনার অপেক্ষায়",
     "courseFallback": "কোর্স",
     "cameraUnavailable": "ক্যামেরা অনুপলব্ধ",
     "noFileAttached": "এতে এখনও কোনো ফাইল সংযুক্ত নেই।",

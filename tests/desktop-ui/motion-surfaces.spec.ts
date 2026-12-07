@@ -57,11 +57,11 @@ for (const mode of ['System', 'Reduced', 'Off'] as const) {
     await expect(page.locator('output')).toHaveText('/instructor')
 
     await page.setViewportSize({ width: 390, height: 844 })
-    const tabs = page.locator('nav').filter({ has: page.getByRole('button', { name: 'Live Tutoring' }) }).last()
-    const tutoring = tabs.getByRole('button', { name: 'Live Tutoring' })
-    expectMotion(await motionAfter(tutoring, tabs), mode)
-    await expect(tutoring).toHaveAttribute('aria-current', 'page')
-    if (mode !== 'System') expect(await indicator(tutoring)).toBe('1')
+    const tabs = page.locator('nav').filter({ has: page.getByRole('button', { name: 'Courses' }) }).last()
+    const courses = tabs.getByRole('button', { name: 'Courses' })
+    expectMotion(await motionAfter(courses, tabs), mode)
+    await expect(courses).toHaveAttribute('aria-current', 'page')
+    if (mode !== 'System') expect(await indicator(courses)).toBe('1')
   })
 }
 

@@ -1,18 +1,22 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { phoneTabs } from '@/layouts/phoneNavigation'
+import { instructorPhoneTabs, phoneTabs } from '@/layouts/phoneNavigation'
 import { useHaptics } from '@/composables/useHaptics'
 import { useI18n } from 'vue-i18n'
 import { useRouter, useRoute } from 'vue-router'
 
 import { useAccountStatus } from '@/composables/useAccountStatus'
 
+import { useMode } from '@/composables/useMode'
+
+const { mode } = useMode()
 const { isParent } = useAccountStatus()
 const { t } = useI18n()
 const router = useRouter()
 const route = useRoute()
 const haptics = useHaptics()
 const tabs = computed(() => {
+  if (mode.value === 'instructor') return instructorPhoneTabs
   if (!isParent.value) return phoneTabs
   return [phoneTabs[0], {
     labelKey: 'nav.primary.myChildren' as const, path: '/guardian',
@@ -21,6 +25,7 @@ const tabs = computed(() => {
 })
 
 function isActive(path: string) {
+  if (path === '/instructor/inbox' && route.path.startsWith('/instructor/review/')) return true
   return route.path === path || route.path.startsWith(path + '/')
 }
 

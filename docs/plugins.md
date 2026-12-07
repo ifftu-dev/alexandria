@@ -380,9 +380,10 @@ tabs:
   full-page docs viewer at `/settings/plugins/:cid/docs`
   (`pages/PluginDocs.vue`) — rendered README Markdown with screenshots
   inlined from the bundle.
-- **Instructor Inbox** — pending IRL Review submissions on this device,
-  with a review form (score slider, per-skill ratings, feedback, file
-  previews). Submitters shown by username.
+- **Instructor Inbox** lists the activity and submission time for pending work
+  in courses the profile owns or staffs. Opening an unassigned review claims it.
+  A teaching assistant can inspect the learner’s identity, files and skill tags
+  after claiming the review.
 - **My Submissions** — the learner's own IRL Review submissions with their
   returned scores/feedback.
 
@@ -504,9 +505,12 @@ Local, no-network instructor review:
    calls `alex.submit(submission, { type: 'irl_review', skills })`.
    `PluginHost` routes this to `irl_submit_for_review`, queuing a `pending`
    row in `plugin_irl_submissions`.
-2. **Instructor reviews** — Settings → Plugins → Instructor Inbox lists
-   pending rows across the node; posting a review (`irl_post_review`) writes
-   score + feedback + per-skill ratings and flips status to `reviewed`.
+2. **Staff review and release** — Settings → Plugins → Instructor Inbox opens
+   course-scoped work. With no teaching assistants, unclaimed reviews go to
+   the owner. Removing a staff member returns their pending claims to the owner.
+   The owner, a co-instructor, or the assigned TA with explicit release authority
+   can post the score, feedback and per-skill ratings through `irl_post_review`.
+   The submission then has status `reviewed`.
 3. **Learner sees the result** — the plugin polls `irl_list_my_submissions`
    (via an `irl_refresh` event) and renders the reply.
 

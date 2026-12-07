@@ -339,6 +339,7 @@ dependencies = [
  "alexandria-ai",
  "alexandria-decisions",
  "alexandria-learning-contracts",
+ "alexandria-node",
  "alexandria-personhood",
  "alexandria-plugin-screens",
  "alexandria-studio",

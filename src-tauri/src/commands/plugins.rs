@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::collections::HashSet;
 
 use crate::profile::scope::ProfileState as State;
-use rusqlite::params;
+use rusqlite::{params, OptionalExtension};
 use tauri::{AppHandle, Emitter};
 
 use crate::credentials::Issuer;
@@ -17,10 +17,11 @@ use crate::crypto::hash::entity_id;
 use crate::db::{executor::DatabaseWorkload, Database};
 use crate::domain::plugin::{
     InstalledPlugin, IrlSubmission, PluginCapability, PluginCatalogEntry, PluginManifest,
-    PluginPermissionRecord,
+    PluginPermissionRecord, ReviewQueueItem,
 };
 use crate::plugins::files::{self, DeviceStore};
 use crate::plugins::identity::PluginRef;
+use crate::plugins::irl_attempts::{self, review, Attempt, Evidence, SaveResult};
 use crate::plugins::lifecycle;
 use crate::plugins::settings as plugin_settings;
 #[cfg(grader)]
@@ -28,7 +29,7 @@ use crate::plugins::wasm_runtime::{GraderBudgets, ScoreRecord};
 use crate::plugins::{builtins, catalog, irl_review, manifest, registry, verifier};
 use crate::AppState;
 
-async fn plugin_db<T, F>(
+pub(super) async fn plugin_db<T, F>(
     state: &State<'_, AppState>,
     workload: DatabaseWorkload,
     label: &'static str,
@@ -1840,6 +1841,249 @@ fn check_rate_limit(state: &State<'_, AppState>, command: &str) -> Result<(), St
 
 // ---- IRL Review inbox -----------------------------------------------------
 
+async fn enrolled_activity(
+    state: &State<'_, AppState>,
+    enrollment: &str,
+    element: &str,
+) -> Result<irl_attempts::Activity, String> {
+    let enrollment_id = enrollment.to_string();
+    let element_id = element.to_string();
+    let mut activity = plugin_db(
+        state,
+        DatabaseWorkload::Learner,
+        "irl.activity",
+        move |db| {
+            irl_attempts::activity(db, &enrollment_id, &element_id).map_err(|e| e.to_string())
+        },
+    )
+    .await?;
+    if let Some(cid) = &activity.release {
+        let document =
+            crate::content_store::course::resolve_course_document(&state.content_node, cid)
+                .await
+                .map_err(|e| e.to_string())?;
+        activity
+            .bind_document(&document, element)
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(activity)
+}
+
+#[tauri::command]
+pub async fn irl_enrolled_config_cid(
+    state: State<'_, AppState>,
+    enrollment_id: String,
+    element_id: String,
+) -> Result<Option<String>, String> {
+    Ok(enrolled_activity(&state, &enrollment_id, &element_id)
+        .await?
+        .config_cid)
+}
+
+#[tauri::command]
+pub async fn irl_start_attempt(
+    state: State<'_, AppState>,
+    enrollment_id: String,
+    element_id: String,
+    number: u32,
+    published_config: Option<String>,
+    plugin_cid: String,
+) -> Result<Attempt, String> {
+    let activity = enrolled_activity(&state, &enrollment_id, &element_id).await?;
+    plugin_db(&state, DatabaseWorkload::Learner, "irl.start", move |db| {
+        irl_attempts::start(
+            db,
+            &profile_did(db)?,
+            &enrollment_id,
+            &element_id,
+            number,
+            &activity,
+            published_config.as_deref(),
+            &plugin_cid,
+            chrono::Utc::now(),
+        )
+        .map_err(|e| e.to_string())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn irl_attempt_history(
+    state: State<'_, AppState>,
+    enrollment_id: String,
+    element_id: String,
+) -> Result<Vec<Attempt>, String> {
+    plugin_db(
+        &state,
+        DatabaseWorkload::Learner,
+        "irl.history",
+        move |db| {
+            irl_attempts::history(db, &profile_did(db)?, &enrollment_id, &element_id)
+                .map_err(|e| e.to_string())
+        },
+    )
+    .await
+}
+
+#[tauri::command]
+pub async fn irl_save_evidence(
+    state: State<'_, AppState>,
+    attempt_id: String,
+    revision: u32,
+    evidence: Evidence,
+    confirm_late: bool,
+) -> Result<SaveResult, String> {
+    plugin_db(&state, DatabaseWorkload::Learner, "irl.save", move |db| {
+        irl_attempts::save(
+            db,
+            &profile_did(db)?,
+            &attempt_id,
+            revision,
+            &evidence,
+            confirm_late,
+            chrono::Utc::now(),
+        )
+        .map_err(|e| e.to_string())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn irl_request_replacement(
+    state: State<'_, AppState>,
+    attempt_id: String,
+) -> Result<Attempt, String> {
+    plugin_db(
+        &state,
+        DatabaseWorkload::Learner,
+        "irl.request-replacement",
+        move |db| {
+            irl_attempts::request_replacement(
+                db,
+                &profile_did(db)?,
+                &attempt_id,
+                chrono::Utc::now(),
+            )
+            .map_err(|e| e.to_string())
+        },
+    )
+    .await
+}
+
+#[tauri::command]
+pub async fn irl_read_attachment(
+    state: State<'_, AppState>,
+    attempt_id: String,
+    revision: u32,
+    position: u32,
+) -> Result<String, String> {
+    use base64::Engine;
+    plugin_db(
+        &state,
+        DatabaseWorkload::Learner,
+        "irl.attachment",
+        move |db| {
+            irl_attempts::attachment(
+                db.conn(),
+                &profile_did(db)?,
+                &attempt_id,
+                revision,
+                position,
+            )
+            .map(|bytes| base64::engine::general_purpose::STANDARD.encode(bytes))
+            .map_err(|e| e.to_string())
+        },
+    )
+    .await
+}
+
+#[tauri::command]
+pub async fn irl_staff_review(
+    state: State<'_, AppState>,
+    course_id: String,
+    attempt_id: String,
+    action: review::StaffAction,
+) -> Result<review::Review, String> {
+    if let Some(owner) = super::private_reviews::owner(&state, &course_id).await? {
+        return super::private_reviews::act(&state, &owner, course_id, attempt_id, action).await;
+    }
+    plugin_db(
+        &state,
+        DatabaseWorkload::Instructor,
+        "irl.staff-review",
+        move |db| {
+            review::act(db, &profile_did(db)?, &course_id, &attempt_id, action)
+                .map_err(|e| e.to_string())
+        },
+    )
+    .await
+}
+
+#[tauri::command]
+pub async fn irl_review_attachment(
+    state: State<'_, AppState>,
+    course_id: String,
+    attempt_id: String,
+    revision: u32,
+    position: u32,
+) -> Result<String, String> {
+    use base64::Engine;
+    if let Some(owner) = super::private_reviews::owner(&state, &course_id).await? {
+        return super::private_reviews::attachment(
+            &state, &owner, course_id, attempt_id, revision, position,
+        )
+        .await;
+    }
+    plugin_db(
+        &state,
+        DatabaseWorkload::Instructor,
+        "irl.staff-attachment",
+        move |db| {
+            review::read_attachment(
+                db,
+                &profile_did(db)?,
+                &course_id,
+                &attempt_id,
+                revision,
+                position,
+            )
+            .map(|bytes| base64::engine::general_purpose::STANDARD.encode(bytes))
+            .map_err(|e| e.to_string())
+        },
+    )
+    .await
+}
+
+#[tauri::command]
+pub async fn irl_review_decide(
+    state: State<'_, AppState>,
+    course_id: String,
+    attempt_id: String,
+    request: review::Decision,
+) -> Result<review::DecisionReceipt, String> {
+    if let Some(owner) = super::private_reviews::owner(&state, &course_id).await? {
+        return super::private_reviews::decide(&state, &owner, course_id, attempt_id, request)
+            .await;
+    }
+    plugin_db(
+        &state,
+        DatabaseWorkload::Instructor,
+        "irl.review-decide",
+        move |db| {
+            review::decide(
+                db,
+                &profile_did(db)?,
+                &course_id,
+                &attempt_id,
+                &request,
+                chrono::Utc::now(),
+            )
+            .map_err(|e| e.to_string())
+        },
+    )
+    .await
+}
+
 /// Submit a learner's work to the IRL Review local instructor inbox.
 /// `submission_json` is the opaque plugin-defined payload (files +
 /// comment); `skills_json` is the JSON array of self-declared skill tags.
@@ -1852,6 +2096,7 @@ pub async fn irl_submit_for_review(
     enrollment_id: Option<String>,
     submission_json: String,
     skills_json: String,
+    context: Option<irl_review::SubmissionContext>,
 ) -> Result<String, String> {
     check_rate_limit(&state, "irl_submit_for_review")?;
 
@@ -1862,7 +2107,7 @@ pub async fn irl_submit_for_review(
         move |db| {
             let learner_did = profile_did(db)?;
             let course_id =
-                resolve_submission_course_id(db, enrollment_id.as_deref(), element_id.as_deref());
+                resolve_submission_course_id(db, enrollment_id.as_deref(), element_id.as_deref())?;
 
             irl_review::submit(
                 db,
@@ -1873,39 +2118,35 @@ pub async fn irl_submit_for_review(
                 &learner_did,
                 &submission_json,
                 &skills_json,
+                context.as_ref(),
             )
         },
     )
     .await
 }
 
-/// Resolve the course a review submission belongs to: prefer the enrollment's
-/// course, else the element's chapter/course. `None` if neither resolves.
 fn resolve_submission_course_id(
     db: &Database,
     enrollment_id: Option<&str>,
     element_id: Option<&str>,
-) -> Option<String> {
-    if let Some(eid) = enrollment_id {
-        if let Ok(cid) = db.conn().query_row(
+) -> Result<Option<String>, String> {
+    let enrollment: Option<String> = db
+        .conn()
+        .query_row(
             "SELECT course_id FROM enrollments WHERE id = ?1",
-            params![eid],
-            |r| r.get::<_, String>(0),
-        ) {
-            return Some(cid);
-        }
+            [enrollment_id],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+    let element: Option<String> = db.conn().query_row(
+        "SELECT ch.course_id FROM course_elements el JOIN course_chapters ch ON el.chapter_id = ch.id
+         WHERE el.id = ?1", [element_id], |r| r.get(0)
+    ).optional().map_err(|e| e.to_string())?;
+    if enrollment_id.is_some() && element_id.is_some() && enrollment != element {
+        return Err("submission element and enrollment must belong to the same course".into());
     }
-    if let Some(elid) = element_id {
-        if let Ok(cid) = db.conn().query_row(
-            "SELECT ch.course_id FROM course_elements ce \
-             JOIN course_chapters ch ON ce.chapter_id = ch.id WHERE ce.id = ?1",
-            params![elid],
-            |r| r.get::<_, String>(0),
-        ) {
-            return Some(cid);
-        }
-    }
-    None
+    Ok(enrollment.or(element))
 }
 
 /// List the caller's own IRL Review submissions, newest first. Optionally
@@ -1926,7 +2167,7 @@ pub async fn irl_list_my_submissions(
 
 /// The profile's DID, read from its identity: the review inbox records and
 /// lists whose work is whose, and signs nothing, so it needs no keys.
-fn profile_did(db: &Database) -> Result<String, String> {
+pub(super) fn profile_did(db: &Database) -> Result<String, String> {
     crate::commands::identity::local_did(db.conn())
         .ok_or_else(|| "this profile has no identity yet".to_string())
 }
@@ -1941,18 +2182,25 @@ fn my_submissions(db: &Database, plugin_id: Option<&str>) -> Result<Vec<IrlSubmi
 #[tauri::command]
 pub async fn irl_list_pending(
     state: State<'_, AppState>,
+    course_id: Option<String>,
     plugin_id: Option<String>,
-) -> Result<Vec<IrlSubmission>, String> {
-    // Single-user local node: the local user is the instructor and sees every
-    // pending row, so course scoping stays disabled here (`None`). The
-    // course-scoped path exists for multi-instructor / federated review later.
+) -> Result<Vec<ReviewQueueItem>, String> {
     plugin_db(
         &state,
         DatabaseWorkload::Instructor,
         "plugin.irl-list-pending",
-        move |db| irl_review::list_pending(db, plugin_id.as_deref(), None),
+        move |db| irl_list_pending_impl(db, course_id.as_deref(), plugin_id.as_deref()),
     )
     .await
+}
+
+fn irl_list_pending_impl(
+    db: &Database,
+    course_id: Option<&str>,
+    plugin_id: Option<&str>,
+) -> Result<Vec<ReviewQueueItem>, String> {
+    irl_review::course_queue(db.conn(), &profile_did(db)?, course_id, plugin_id)
+        .map_err(|e| e.to_string())
 }
 
 /// Fetch a single submission by id (for instructors to open the review
@@ -1961,12 +2209,38 @@ pub async fn irl_list_pending(
 pub async fn irl_get_submission(
     state: State<'_, AppState>,
     submission_id: String,
+    claim_if_unassigned: Option<bool>,
 ) -> Result<Option<IrlSubmission>, String> {
     plugin_db(
         &state,
         DatabaseWorkload::Learner,
         "plugin.irl-get",
-        move |db| irl_review::get(db, &submission_id),
+        move |db| irl_get_submission_impl(db, &submission_id, claim_if_unassigned.unwrap_or(false)),
+    )
+    .await
+}
+
+fn irl_get_submission_impl(
+    db: &Database,
+    submission_id: &str,
+    claim_if_unassigned: bool,
+) -> Result<Option<IrlSubmission>, String> {
+    irl_review::read_submission(db, &profile_did(db)?, submission_id, claim_if_unassigned)
+}
+
+#[tauri::command]
+pub async fn irl_reassign_submission(
+    state: State<'_, AppState>,
+    submission_id: String,
+    reviewer_did: String,
+) -> Result<(), String> {
+    plugin_db(
+        &state,
+        DatabaseWorkload::Instructor,
+        "irl.reassign-submission",
+        move |db| {
+            irl_review::reassign_submission(db, &profile_did(db)?, &submission_id, &reviewer_did)
+        },
     )
     .await
 }
@@ -1989,18 +2263,83 @@ pub async fn irl_post_review(
         DatabaseWorkload::Instructor,
         "plugin.irl-post-review",
         move |db| {
-            irl_review::post_review(
-                db,
-                &submission_id,
-                &profile_did(db)?,
-                score,
-                &feedback,
-                &skill_ratings_json,
-            )?;
+            irl_post_review_impl(db, &submission_id, score, &feedback, &skill_ratings_json)?;
             // A plugin installed only for this review goes again.
             release_unused_plugins(db, &store);
             Ok(())
         },
+    )
+    .await
+}
+
+fn irl_post_review_impl(
+    db: &Database,
+    submission_id: &str,
+    score: f64,
+    feedback: &str,
+    skill_ratings_json: &str,
+) -> Result<(), String> {
+    irl_review::release_grade(
+        db,
+        &profile_did(db)?,
+        submission_id,
+        score,
+        feedback,
+        skill_ratings_json,
+    )
+}
+
+/// Author-facing capability summary for a plugin in the composer picker
+/// (expected evidence, evaluator kind, platform matrix, mobile support,
+/// and credential eligibility).
+#[tauri::command]
+pub async fn plugin_capability_summary(
+    state: State<'_, AppState>,
+    plugin_id: String,
+) -> Result<crate::domain::irl_review_config::PluginCapabilitySummary, String> {
+    plugin_db(
+        &state,
+        DatabaseWorkload::Instructor,
+        "plugin.capability-summary",
+        move |db| crate::plugins::capabilities::capability_summary(db, &plugin_id),
+    )
+    .await
+}
+
+/// Return the current dual-preview verification receipt for an IRL Review
+/// activity's configuration JSON. Any change to assessment-significant fields
+/// produces a new `config_hash` with `verified == false`.
+#[tauri::command]
+pub async fn irl_get_preview_receipt(
+    state: State<'_, AppState>,
+    element_id: String,
+    config_json: String,
+) -> Result<crate::domain::irl_review_config::PreviewReceipt, String> {
+    plugin_db(
+        &state,
+        DatabaseWorkload::Instructor,
+        "plugin.irl-preview-get",
+        move |db| irl_review::get_preview_receipt(db, &element_id, &config_json),
+    )
+    .await
+}
+
+/// Record completion of either the isolated `"learner"` or `"reviewer"` preview
+/// step for an IRL Review activity configuration. Touches only
+/// `plugin_irl_preview_receipts` and creates zero enrollments, submissions, grades,
+/// or credentials.
+#[tauri::command]
+pub async fn irl_record_preview_step(
+    state: State<'_, AppState>,
+    element_id: String,
+    config_json: String,
+    role: String,
+) -> Result<crate::domain::irl_review_config::PreviewReceipt, String> {
+    plugin_db(
+        &state,
+        DatabaseWorkload::Instructor,
+        "plugin.irl-preview-record",
+        move |db| irl_review::record_preview_step(db, &element_id, &config_json, &role),
     )
     .await
 }
@@ -2741,6 +3080,7 @@ mod review_tests {
                 learner,
                 "{}",
                 "[]",
+                None,
             )
             .unwrap();
         }
@@ -2751,5 +3091,238 @@ mod review_tests {
         assert!(my_submissions(&db, Some("another-plugin"))
             .unwrap()
             .is_empty());
+    }
+
+    #[test]
+    fn irl_review_enforces_course_scoped_staff_grants_and_immediate_revocation() {
+        use alexandria_verify::did::derive_did_key;
+        use ed25519_dalek::SigningKey;
+
+        use crate::course_staff;
+        use crate::domain::course_staff::CourseStaffRole;
+
+        let db = Database::open_in_memory().unwrap();
+        db.run_migrations().unwrap();
+
+        let owner_key = SigningKey::from_bytes(&[21u8; 32]);
+        let ta_key = SigningKey::from_bytes(&[22u8; 32]);
+        let other_ta_key = SigningKey::from_bytes(&[23u8; 32]);
+        let learner_key = SigningKey::from_bytes(&[24u8; 32]);
+        let unrelated_learner_key = SigningKey::from_bytes(&[25u8; 32]);
+
+        let owner_did = derive_did_key(&owner_key);
+        let ta_did = derive_did_key(&ta_key);
+        let other_ta_did = derive_did_key(&other_ta_key);
+        let learner_did = derive_did_key(&learner_key);
+        let unrelated_did = derive_did_key(&unrelated_learner_key);
+
+        db.conn()
+            .execute(
+                "INSERT INTO courses (id, title, author_address, creator_did, status) \
+                 VALUES ('course-public', 'Public Course', 'stake_owner', ?1, 'published'), \
+                        ('course-other', 'Other Course', 'stake_owner', ?1, 'published')",
+                params![owner_did.as_str()],
+            )
+            .unwrap();
+
+        let solo = irl_review::submit(
+            &db,
+            "irl",
+            None,
+            None,
+            Some("course-public"),
+            learner_did.as_str(),
+            "{}",
+            "[]",
+            None,
+        )
+        .unwrap();
+        SettingsStore::set(db.conn(), keys::IDENTITY_LOCAL_DID, owner_did.0.clone()).unwrap();
+        assert_eq!(
+            irl_get_submission_impl(&db, &solo, false)
+                .unwrap()
+                .unwrap()
+                .reviewer_did
+                .as_deref(),
+            Some(owner_did.as_str())
+        );
+        irl_post_review_impl(&db, &solo, 1.0, "solo grade", "{}").unwrap();
+
+        // Appoint TA on course-public (no grade release yet) and other_ta on course-other.
+        course_staff::set_staff_member(
+            db.conn(),
+            &owner_key,
+            "course-public",
+            ta_did.as_str(),
+            CourseStaffRole::TeachingAssistant,
+            false,
+        )
+        .unwrap();
+        course_staff::set_staff_member(
+            db.conn(),
+            &owner_key,
+            "course-other",
+            other_ta_did.as_str(),
+            CourseStaffRole::TeachingAssistant,
+            true,
+        )
+        .unwrap();
+
+        let sub_id = irl_review::submit(
+            &db,
+            "did:key:zAuthor#irl-review",
+            None,
+            None,
+            Some("course-public"),
+            learner_did.as_str(),
+            r#"{"comment":"private work"}"#,
+            "[]",
+            Some(&irl_review::SubmissionContext {
+                prompt: Some("Record the original cadence".into()),
+                plugin_version: "1.2.0".into(),
+            }),
+        )
+        .unwrap();
+
+        // Unrelated learner cannot list queue, read evidence, or post review on public course.
+        SettingsStore::set(
+            db.conn(),
+            keys::IDENTITY_LOCAL_DID,
+            unrelated_did.as_str().to_string(),
+        )
+        .unwrap();
+        assert!(irl_list_pending_impl(&db, None, None).unwrap().is_empty());
+        assert!(irl_get_submission_impl(&db, &sub_id, true).is_err());
+        assert!(irl_get_submission_impl(&db, &sub_id, false).is_err());
+        assert!(irl_post_review_impl(&db, &sub_id, 0.9, "hi", "{}").is_err());
+
+        // Staff from another course cannot list queue, read evidence, or post review on course-public.
+        SettingsStore::set(
+            db.conn(),
+            keys::IDENTITY_LOCAL_DID,
+            other_ta_did.as_str().to_string(),
+        )
+        .unwrap();
+        assert!(irl_list_pending_impl(&db, None, None).unwrap().is_empty());
+        assert!(irl_get_submission_impl(&db, &sub_id, true).is_err());
+        assert!(irl_get_submission_impl(&db, &sub_id, false).is_err());
+        assert!(irl_post_review_impl(&db, &sub_id, 0.9, "hi", "{}").is_err());
+
+        // Submitting learner can read their own submission, but cannot list staff queue or review it.
+        SettingsStore::set(
+            db.conn(),
+            keys::IDENTITY_LOCAL_DID,
+            learner_did.as_str().to_string(),
+        )
+        .unwrap();
+        assert!(irl_list_pending_impl(&db, None, None).unwrap().is_empty());
+        assert!(irl_get_submission_impl(&db, &sub_id, false)
+            .unwrap()
+            .is_some());
+        assert!(irl_post_review_impl(&db, &sub_id, 1.0, "self-grade", "{}").is_err());
+
+        // Course TA can list and read evidence, but cannot release grade without delegation.
+        SettingsStore::set(
+            db.conn(),
+            keys::IDENTITY_LOCAL_DID,
+            ta_did.as_str().to_string(),
+        )
+        .unwrap();
+        assert_eq!(irl_list_pending_impl(&db, None, None).unwrap().len(), 1);
+        assert!(irl_get_submission_impl(&db, &sub_id, false).is_err());
+        let queue = serde_json::to_value(irl_list_pending_impl(&db, None, None).unwrap()).unwrap();
+        assert!(queue[0].get("submission_json").is_none());
+        assert!(queue[0].get("learner_did").is_none());
+        let claim = irl_get_submission_impl(&db, &sub_id, true)
+            .unwrap()
+            .unwrap();
+        assert_eq!(claim.reviewer_did.as_deref(), Some(ta_did.as_str()));
+        assert_eq!(claim.submission_json, r#"{"comment":"private work"}"#);
+        assert_eq!(
+            claim.frozen_prompt.as_deref(),
+            Some("Record the original cadence")
+        );
+        assert_eq!(claim.plugin_version.as_deref(), Some("1.2.0"));
+        assert!(irl_review::reassign_submission(
+            &db,
+            ta_did.as_str(),
+            &sub_id,
+            other_ta_did.as_str()
+        )
+        .is_err());
+        assert!(irl_review::reassign_submission(
+            &db,
+            other_ta_did.as_str(),
+            &sub_id,
+            owner_did.as_str()
+        )
+        .is_err());
+        irl_review::reassign_submission(&db, ta_did.as_str(), &sub_id, owner_did.as_str()).unwrap();
+        assert!(irl_get_submission_impl(&db, &sub_id, false).is_err());
+        irl_review::reassign_submission(&db, owner_did.as_str(), &sub_id, ta_did.as_str()).unwrap();
+        assert!(irl_get_submission_impl(&db, &sub_id, false)
+            .unwrap()
+            .is_some());
+        assert!(irl_post_review_impl(&db, &sub_id, 0.85, "good", "{}").is_err());
+
+        // Release delegation is course-specific and rechecked when posting.
+        let to_release = irl_review::submit(
+            &db,
+            "did:key:zAuthor#irl-review",
+            None,
+            None,
+            Some("course-public"),
+            learner_did.as_str(),
+            "{}",
+            "[]",
+            None,
+        )
+        .unwrap();
+        course_staff::set_staff_member(
+            db.conn(),
+            &owner_key,
+            "course-public",
+            ta_did.as_str(),
+            CourseStaffRole::TeachingAssistant,
+            true,
+        )
+        .unwrap();
+        assert!(irl_post_review_impl(&db, &to_release, 0.85, "good", "{}").is_err());
+        irl_get_submission_impl(&db, &to_release, true)
+            .unwrap()
+            .unwrap();
+        irl_post_review_impl(&db, &to_release, 0.85, "good", "{}").unwrap();
+        course_staff::set_staff_member(
+            db.conn(),
+            &owner_key,
+            "course-public",
+            ta_did.as_str(),
+            CourseStaffRole::TeachingAssistant,
+            false,
+        )
+        .unwrap();
+        assert!(irl_post_review_impl(&db, &sub_id, 0.85, "good", "{}").is_err());
+
+        // Remove the TA -> immediate denial of queue listing and evidence reads!
+        course_staff::remove_staff_member(db.conn(), &owner_key, "course-public", ta_did.as_str())
+            .unwrap();
+        assert!(irl_list_pending_impl(&db, None, None).unwrap().is_empty());
+        assert!(irl_get_submission_impl(&db, &sub_id, true).is_err());
+        assert!(irl_get_submission_impl(&db, &sub_id, false).is_err());
+
+        assert!(irl_post_review_impl(&db, &sub_id, 0.85, "late", "{}").is_err());
+
+        // Course owner can list, read, and release grade cleanly.
+        SettingsStore::set(
+            db.conn(),
+            keys::IDENTITY_LOCAL_DID,
+            owner_did.as_str().to_string(),
+        )
+        .unwrap();
+        assert_eq!(irl_list_pending_impl(&db, None, None).unwrap().len(), 1);
+        assert!(irl_get_submission_impl(&db, &sub_id, false)
+            .unwrap()
+            .is_some());
+        irl_post_review_impl(&db, &sub_id, 0.9, "great work", "{}").unwrap();
     }
 }

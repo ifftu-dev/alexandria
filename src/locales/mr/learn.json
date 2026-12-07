@@ -33,6 +33,7 @@
     "probePreparing": "पाठपुरावा प्रश्न तयार होत आहेत…"
   },
   "player": {
+    "awaitingReview": "सादर केले · पुनरावलोकनाच्या प्रतीक्षेत",
     "courseFallback": "अभ्यासक्रम",
     "cameraUnavailable": "कॅमेरा उपलब्ध नाही",
     "noFileAttached": "याला अजून कोणतीही फाइल जोडलेली नाही.",

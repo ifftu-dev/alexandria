@@ -3290,6 +3290,61 @@ export interface InstalledPlugin {
   enabled: boolean
 }
 
+export type IrlCompletionRule = 'submission' | 'released_passing'
+
+export interface IrlRubricLevel {
+  id: string
+  label: string
+  description: string
+  /** Fraction in 0.0..=1.0 (e.g. 0.0, 0.5, 0.8, 1.0). */
+  score: number
+}
+
+export interface IrlRubricCriterion {
+  id: string
+  title: string
+  description: string
+  /** Positive weight; normalized across criteria. */
+  weight: number
+  levels: IrlRubricLevel[]
+}
+
+export interface IrlReviewConfig {
+  format_version: number
+  prompt: string
+  /** Comma-separated MIME/extensions (e.g. "image/*,application/pdf,.png"). */
+  accept: string
+  max_file_bytes: number
+  max_files: number
+  rubric: IrlRubricCriterion[]
+  completion_rule: IrlCompletionRule
+  /** Score threshold (0.0..=1.0) for `released_passing`; defaults to 0.6. */
+  pass_score: number
+  due_at: string | null
+  cutoff_at: string | null
+  max_attempts: number | null
+  default_skills: string[]
+}
+
+export type PluginEvaluatorKind = 'human' | 'automatic' | 'mixed' | 'practice'
+
+export interface PluginCapabilitySummary {
+  plugin_id: string
+  expected_evidence: string
+  evaluator_kind: PluginEvaluatorKind
+  platforms: string[]
+  mobile_compatibility_declared: boolean
+  credential_eligible: boolean
+}
+
+export interface PreviewReceipt {
+  element_id: string
+  config_hash: string
+  learner_previewed_at: string | null
+  reviewer_previewed_at: string | null
+  verified: boolean
+}
+
 // ---- Guardian links (parental oversight & per-recipient family access) ----
 
 export type GuardianLinkStatus = 'pending' | 'active' | 'paused' | 'revoked'
@@ -3475,7 +3530,14 @@ export interface CourseLearner {
   last_activity: string | null
 }
 
+export type ReviewReason = 'conflict' | 'recommended' | 'escalated'
+
 export interface InboxItem {
+  review_reason?: ReviewReason | null
+  delivery?: IrlStaffReview['delivery']
+  reviewer_did?: string | null
+  course_id?: string | null
+  review_course_id?: string | null
   kind: 'irl_submission' | 'join_request'
   id: string
   title: string
@@ -3484,8 +3546,22 @@ export interface InboxItem {
   target_id: string
 }
 
+export interface ReviewQueueItem {
+  review_reason?: ReviewReason | null
+  reviewer_did?: string | null
+  course_id?: string | null
+  review_type: string
+  review_course_id?: string | null
+  id: string
+  activity_title: string
+  created_at: string
+}
+
 /** One row in the IRL Review submission inbox. */
 export interface IrlSubmission {
+  course_id?: string | null
+  frozen_prompt?: string | null
+  plugin_version?: string | null
   id: string
   /** The reviewing plugin's manifest id. */
   plugin_id: string
@@ -4676,4 +4752,145 @@ export interface SpeechCheckResult {
   heard: string
   overall: number
   words: SpeechWordScore[]
+}
+
+// ─── Course-scoped staff grants (src-tauri/src/domain/course_staff.rs) ─────
+
+export type CourseStaffRole = 'owner' | 'co_instructor' | 'teaching_assistant'
+
+export interface CourseStaffEntry {
+  staff_did: string
+  role: CourseStaffRole
+  can_release_grades: boolean
+  granted_at: string
+}
+
+export interface CourseStaffListPayload {
+  format_version: number
+  course_id: string
+  owner_did: string
+  version: number
+  updated_at: string
+  entries: CourseStaffEntry[]
+}
+
+export interface CourseStaffList {
+  payload: CourseStaffListPayload
+  owner_public_key_hex: string
+  signature_hex: string
+}
+
+export interface StaffCapabilities {
+  role: CourseStaffRole | null
+  can_review: boolean
+  can_manage_staff: boolean
+  can_manage_co_instructors: boolean
+  can_release_grades: boolean
+  can_edit_course: boolean
+}
+
+export interface CourseStaffMembership {
+  course_id: string
+  course_title: string
+  owner_did: string
+  capabilities: StaffCapabilities
+}
+
+export interface CourseStaffHandoff {
+  id: string
+  course_id: string
+  from_staff_did: string
+  to_owner_did: string
+  attempt_id: string | null
+  reason: string
+  list_version: number
+  handed_off_at: string
+}
+
+export type UnclaimedRouting =
+  | { kind: 'course_owner'; owner_did: string }
+  | { kind: 'staff_pool'; owner_did: string; active_staff_dids: string[] }
+
+export interface IrlEvidenceRevision {
+  evidence_hash: string
+  number: number
+  submitted_at: string
+  late: boolean
+  receipt: 'saved_local' | 'transferring' | 'received_by_staff' | 'replacement_needs_reopen'
+  received_at: string | null
+  comment: string
+  skills: string[]
+  files: { name: string; mime: string; size: number }[]
+}
+
+export interface IrlAttempt {
+  revision_of_attempt_id: string | null
+  id: string
+  number: number
+  enrollment_id: string
+  element_id: string
+  course_id: string
+  course_document_cid: string | null
+  course_document_version: number | null
+  course_version: number | null
+  activity_version: string
+  plugin_cid: string
+  plugin_version: string
+  config: IrlReviewConfig
+  started_at: string
+  submitted_at: string | null
+  review_state: 'claimed' | 'revision_requested' | 'recommended' | 'released' | null
+  replacement_requested_at: string | null
+  outcomes: IrlLearnerOutcome[]
+  revisions: IrlEvidenceRevision[]
+}
+
+export interface IrlReviewDraft {
+  manual_score: number | null
+  revision: number
+  base_version: number
+  viewport: Record<string, unknown>
+  criterion: string | null
+  marks: Record<string, string>
+  feedback: string
+  private_note: string
+}
+
+export type IrlDecisionKind =
+  | { kind: 'release' | 'recommend'; score: number }
+  | { kind: 'revision'; new_due_at: string | null }
+  | { kind: 'escalate'; reason: string }
+
+export interface IrlDecision {
+  operation_id: string
+  draft: IrlReviewDraft
+  decision: IrlDecisionKind
+}
+
+export interface IrlLearnerOutcome {
+  operation_id: string
+  version: number
+  revision: number
+  kind: 'released' | 'revision_requested'
+  score: number | null
+  marks: Record<string, string>
+  feedback: string
+  new_due_at: string | null
+  correction_reason: string | null
+  created_at: string
+}
+
+export interface IrlStaffReview {
+  delivery?: 'queued' | 'saved' | 'delivered' | 'rejected' | 'conflict' | null
+  actor_did: string
+  learner_did: string
+  attempt: IrlAttempt
+  reviewer_did: string | null
+  capabilities: StaffCapabilities
+  decision_version: number
+  conflicted: boolean
+  draft: IrlReviewDraft | null
+  notes: { clock: 'submitted_at' | 'received_at' | null; disputed_at: string | null; author_did: string; text: string; revision: number | null; created_at: string }[]
+  decisions: { applied_version: number | null; reviewer_did: string; request: IrlDecision; created_at: string }[]
+  conflict_ids: string[]
 }

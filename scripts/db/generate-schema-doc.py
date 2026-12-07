@@ -44,10 +44,10 @@ DOMAINS = [
     ("Child safety", r"^(safety_|blocked_hosts$|tutor_room_approvals$)"),
     ("Palette search", r"^(keyword|meaning)_"),
     ("Taxonomy", r"^(subject_fields|subjects|skills|skill_prerequisites|skill_relations|taxonomy_versions)$"),
-    ("Courses and learning", r"^(courses|course_chapters|course_elements|element_skill_tags|enrollments|enrollment_bookmarks|element_progress|course_notes|learner_saved_questions|reading_positions|video_chapters|catalog)$"),
+    ("Courses and learning", r"^(courses|course_chapters|course_elements|element_skill_tags|enrollments|enrollment_bookmarks|element_progress|course_notes|course_staff_lists|course_staff_grants|course_staff_handoffs|learner_saved_questions|reading_positions|video_chapters|catalog)$"),
     ("Assessments", r"^(question_banks|assessment_items|assessment_item_skills|assessment_item_probes|assessment_attempts|assessment_probes|attempt_items|hosted_attempt_keys)$"),
     ("Goals", r"^goal_template"),
-    ("Community plugins", r"^(plugin_|element_submissions$)"),
+    ("Community plugins", r"^(plugin_|irl_|element_submissions$)"),
     ("Verifiable credentials", r"^(key_registry|credentials|credential_status_lists|credential_anchors|anchor_batches|anchor_receipts|anchor_observations|credentials_pending_verification|credential_allowlist|presentations_seen|pinboard_observations|exchange_requests)$"),
     ("Chain journal", r"^chain_submission"),
     ("Completion and endorsements", r"^(completion_|course_completion_endorsements$)"),
@@ -96,7 +96,8 @@ def migrations():
         name = json.loads(encoded_name)
         local = re.search(rf'const {re.escape(source)}: &str = r#"(.*?)"#;', text, re.S)
         if source.startswith('"'):
-            sql = json.loads(source)
+            # Rust string literals allow literal newlines as well as escaped quotes.
+            sql = json.loads(source, strict=False)
         elif source.startswith("include_str!"):
             path = json.loads(re.search(quoted, source).group())
             sql = (SCHEMA.parent / path).read_text()

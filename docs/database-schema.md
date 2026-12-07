@@ -9,8 +9,8 @@ Status: live
 > it with `--check` to see whether this file is stale.
 
 **Engine**: SQLCipher (rusqlite, `bundled-sqlcipher`) — each profile is its own encrypted database, opened with `PRAGMA key`.
-**Schema**: 74 migrations from a baseline, family `alexandria.profile`, epoch 1.
-**Objects**: 185 tables, 153 indexes, 2 views, 31 triggers.
+**Schema**: 81 migrations from a baseline, family `alexandria.profile`, epoch 1.
+**Objects**: 210 tables, 158 indexes, 2 views, 33 triggers.
 
 ---
 
@@ -97,6 +97,13 @@ and requires a database's history to be an exact prefix of this list:
 72. `guardian_assessment_breakdown`
 73. `family_planner_receipts`
 74. `guardian_offer_identity`
+75. `course_staff_lists`
+76. `irl_preview_receipts`
+77. `irl_attempts`
+78. `irl_reviews`
+79. `irl_delivery`
+80. `submission_review_context`
+81. `irl_replacement_receipt`
 
 A database is stamped with its schema family before any normal query runs:
 
@@ -581,7 +588,7 @@ Columns dropped with them: `local_identity.account_role` (superseded by the
 - `signature` TEXT — Ed25519 signature
 - `applied_at` TEXT NOT NULL default `datetime('now')`
 
-### Courses and learning (12)
+### Courses and learning (15)
 
 #### `catalog`
 
@@ -639,6 +646,34 @@ Columns dropped with them: `local_identity.account_role` (superseded by the
 - `body` TEXT
 - `origin` TEXT
 - `deleted_at` TEXT
+
+#### `course_staff_grants`
+
+- `course_id` TEXT PK → `courses.id`
+- `staff_did` TEXT PK
+- `role` TEXT NOT NULL
+- `can_release_grades` INTEGER NOT NULL default `0`
+- `granted_at` TEXT NOT NULL
+- `list_version` INTEGER NOT NULL
+
+#### `course_staff_handoffs`
+
+- `id` TEXT PK
+- `course_id` TEXT NOT NULL → `courses.id`
+- `from_staff_did` TEXT NOT NULL
+- `to_owner_did` TEXT NOT NULL
+- `attempt_id` TEXT
+- `reason` TEXT NOT NULL
+- `list_version` INTEGER NOT NULL
+- `handed_off_at` TEXT NOT NULL
+
+#### `course_staff_lists`
+
+- `course_id` TEXT PK → `courses.id`
+- `owner_did` TEXT NOT NULL
+- `version` INTEGER NOT NULL
+- `updated_at` TEXT NOT NULL
+- `staff_list_json` TEXT NOT NULL
 
 #### `courses`
 
@@ -898,7 +933,7 @@ Columns dropped with them: `local_identity.account_role` (superseded by the
 - `created_at` TEXT NOT NULL default `datetime('now')`
 - `updated_at` TEXT NOT NULL default `datetime('now')`
 
-### Community plugins (7)
+### Community plugins (29)
 
 #### `element_submissions`
 
@@ -917,6 +952,189 @@ Columns dropped with them: `local_identity.account_role` (superseded by the
 - `answers_json` TEXT
 - `evidence_published` INTEGER NOT NULL default `0`
 - `plugin_manifest_cid` TEXT
+
+#### `irl_attempts`
+
+- `id` TEXT PK
+- `learner_did` TEXT NOT NULL
+- `enrollment_id` TEXT NOT NULL
+- `element_id` TEXT NOT NULL → `course_elements.id`
+- `number` INTEGER NOT NULL
+- `course_id` TEXT NOT NULL
+- `course_document_cid` TEXT
+- `course_document_version` INTEGER
+- `course_version` INTEGER
+- `activity_version` TEXT NOT NULL
+- `plugin_cid` TEXT NOT NULL
+- `plugin_version` TEXT NOT NULL
+- `config_json` TEXT NOT NULL
+- `started_at` TEXT NOT NULL
+- `submitted_at` TEXT
+- `review_state` TEXT
+- `replacement_requested_at` TEXT
+- `reviewer_did` TEXT
+- `revision_of_attempt_id` TEXT → `irl_attempts.id`
+- `decision_version` INTEGER NOT NULL default `0`
+- `conflicted` INTEGER NOT NULL default `0`
+- `remote` INTEGER NOT NULL default `0`
+- `published_config` TEXT
+- `replacement_ack` INTEGER NOT NULL default `0`
+
+#### `irl_chunks`
+
+- `id` TEXT PK → `irl_incoming.id`
+- `revision` INTEGER PK → `irl_incoming.revision`
+- `position` INTEGER PK
+- `offset` INTEGER PK
+- `bytes` BLOB NOT NULL
+
+#### `irl_evidence_revisions`
+
+- `attempt_id` TEXT PK → `irl_attempts.id`
+- `number` INTEGER PK
+- `submitted_at` TEXT NOT NULL
+- `late` INTEGER NOT NULL
+- `receipt` TEXT NOT NULL default `'saved_local'`
+- `received_at` TEXT
+- `evidence_hash` TEXT NOT NULL
+- `comment` TEXT NOT NULL
+- `skills_json` TEXT NOT NULL
+- `replacement_blocked` INTEGER NOT NULL default `0`
+
+#### `irl_feedback_delivery`
+
+- `attempt_id` TEXT PK → `irl_attempts.id`
+- `receipt` TEXT NOT NULL
+
+#### `irl_incoming`
+
+- `id` TEXT PK
+- `revision` INTEGER PK
+- `course` TEXT NOT NULL
+- `learner` TEXT NOT NULL
+- `manifest` TEXT NOT NULL
+- `position` INTEGER NOT NULL default `0`
+- `offset` INTEGER NOT NULL default `0`
+
+#### `irl_learner_outcomes`
+
+- `attempt_id` TEXT PK → `irl_attempts.id`
+- `version` INTEGER PK
+- `outcome_json` TEXT NOT NULL
+
+#### `irl_notification_events`
+
+- `id` TEXT PK → `notifications.id`
+- `row_json` TEXT NOT NULL
+
+#### `irl_pending_claims`
+
+- `course` TEXT PK
+- `attempt` TEXT PK
+
+#### `irl_pending_decisions`
+
+- `course` TEXT PK
+- `attempt` TEXT PK
+- `operation` TEXT PK
+- `decision` TEXT NOT NULL
+- `status` TEXT NOT NULL default `'queued'`
+
+#### `irl_private_files`
+
+- `attempt_id` TEXT PK → `irl_evidence_revisions.attempt_id`
+- `revision` INTEGER PK → `irl_evidence_revisions.number`
+- `position` INTEGER PK
+- `name` TEXT NOT NULL
+- `mime` TEXT NOT NULL
+- `bytes` BLOB NOT NULL
+- `file_hash` TEXT
+
+#### `irl_published_terms`
+
+- `course` TEXT PK
+- `release` TEXT PK
+- `element` TEXT PK
+- `version` INTEGER NOT NULL
+- `config_hash` TEXT NOT NULL
+
+#### `irl_release_proofs`
+
+- `release` TEXT PK
+- `document` TEXT NOT NULL
+
+#### `irl_remote_drafts`
+
+- `course` TEXT PK
+- `attempt` TEXT PK
+- `reviewer` TEXT PK
+- `snapshot` TEXT NOT NULL
+
+#### `irl_remote_queue`
+
+- `course` TEXT PK
+- `rows_json` TEXT NOT NULL
+
+#### `irl_review_drafts`
+
+- `attempt_id` TEXT PK → `irl_attempts.id`
+- `reviewer_did` TEXT PK
+- `draft_json` TEXT NOT NULL
+
+#### `irl_review_notes`
+
+- `id` INTEGER PK
+- `attempt_id` TEXT NOT NULL → `irl_attempts.id`
+- `author_did` TEXT NOT NULL
+- `revision` INTEGER
+- `clock` TEXT
+- `disputed_at` TEXT
+- `text` TEXT NOT NULL
+- `created_at` TEXT NOT NULL
+
+#### `irl_review_observations`
+
+- `attempt_id` TEXT PK → `irl_attempts.id`
+- `reviewer_did` TEXT PK
+- `base_version` INTEGER PK
+- `revision` INTEGER PK
+
+#### `irl_review_resolutions`
+
+- `attempt_id` TEXT PK → `irl_attempts.id`
+- `base_version` INTEGER PK
+- `reviewer_did` TEXT NOT NULL
+- `selected_id` TEXT NOT NULL
+- `reason` TEXT NOT NULL
+- `created_at` TEXT NOT NULL
+
+#### `irl_reviewer_chunks`
+
+- `course` TEXT PK → `irl_remote_drafts.course`
+- `attempt` TEXT PK → `irl_remote_drafts.attempt`
+- `reviewer` TEXT PK → `irl_remote_drafts.reviewer`
+- `revision` INTEGER PK
+- `position` INTEGER PK
+- `offset` INTEGER PK
+- `bytes` BLOB NOT NULL
+- `file_hash` TEXT NOT NULL
+- `complete` INTEGER NOT NULL
+
+#### `irl_staff_decisions`
+
+- `attempt_id` TEXT PK → `irl_attempts.id`
+- `operation_id` TEXT PK
+- `reviewer_did` TEXT NOT NULL
+- `request_json` TEXT NOT NULL
+- `candidate` INTEGER NOT NULL default `0`
+- `applied_version` INTEGER
+- `created_at` TEXT NOT NULL
+
+#### `irl_staff_sync`
+
+- `course` TEXT PK
+- `recipient` TEXT PK
+- `version` INTEGER NOT NULL
 
 #### `plugin_catalog`
 
@@ -962,6 +1180,14 @@ Columns dropped with them: `local_identity.account_role` (superseded by the
 - `enabled` INTEGER NOT NULL default `1`
 - `plugin_id` TEXT NOT NULL default `''`
 
+#### `plugin_irl_preview_receipts`
+
+- `element_id` TEXT PK
+- `config_hash` TEXT PK
+- `learner_previewed_at` TEXT
+- `reviewer_previewed_at` TEXT
+- `updated_at` TEXT NOT NULL default `datetime('now')`
+
 #### `plugin_irl_submissions`
 
 - `id` TEXT PK
@@ -979,6 +1205,8 @@ Columns dropped with them: `local_identity.account_role` (superseded by the
 - `created_at` TEXT NOT NULL default `datetime('now')`
 - `reviewed_at` TEXT
 - `course_id` TEXT
+- `frozen_prompt` TEXT
+- `plugin_version` TEXT
 
 #### `plugin_permissions`
 
@@ -2381,7 +2609,7 @@ WHERE d.kind <> 'classroom' OR (r.status = 'active' AND EXISTS (
 ));
 ```
 
-Triggers: `chat_message_search_delete`, `chat_message_search_insert`, `chat_message_search_update`, `completion_request_existing_journal`, `completion_request_journal_handoff`, `guardian_access_revision`, `guardian_freeze_adaptive_audience`, `guardian_freeze_attempt_audience`, `invalidate_meaning_vector`, `keyword_catalog_delete`, `keyword_catalog_insert`, `keyword_catalog_update`, `keyword_classroom_delete`, `keyword_classroom_insert`, `keyword_classroom_update`, `keyword_course_delete`, `keyword_course_insert`, `keyword_course_update`, `keyword_document_delete`, `keyword_document_insert`, `keyword_document_update`, `keyword_skill_delete`, `keyword_skill_insert`, `keyword_skill_update`, `package_element_never_graded`, `package_element_never_skill_tagged`, `package_element_no_grading_insert`, `package_element_no_grading_update`, `reading_position_on_completed_insert`, `reading_position_on_completed_update`, `snapshot_submission_checkpoint`.
+Triggers: `chat_message_search_delete`, `chat_message_search_insert`, `chat_message_search_update`, `completion_request_existing_journal`, `completion_request_journal_handoff`, `guardian_access_revision`, `guardian_freeze_adaptive_audience`, `guardian_freeze_attempt_audience`, `invalidate_meaning_vector`, `irl_check_local_enrollment`, `irl_local_enrollment_deleted`, `keyword_catalog_delete`, `keyword_catalog_insert`, `keyword_catalog_update`, `keyword_classroom_delete`, `keyword_classroom_insert`, `keyword_classroom_update`, `keyword_course_delete`, `keyword_course_insert`, `keyword_course_update`, `keyword_document_delete`, `keyword_document_insert`, `keyword_document_update`, `keyword_skill_delete`, `keyword_skill_insert`, `keyword_skill_update`, `package_element_never_graded`, `package_element_never_skill_tagged`, `package_element_no_grading_insert`, `package_element_no_grading_update`, `reading_position_on_completed_insert`, `reading_position_on_completed_update`, `snapshot_submission_checkpoint`.
 
 ---
 
@@ -2438,6 +2666,9 @@ erDiagram
     course_elements ||--o{ course_notes : element_id
     course_chapters ||--o{ course_notes : chapter_id
     enrollments ||--o{ course_notes : enrollment_id
+    courses ||--o{ course_staff_grants : course_id
+    courses ||--o{ course_staff_handoffs : course_id
+    courses ||--o{ course_staff_lists : course_id
     courses ||--o{ course_tutor_policies : course_id
     anchor_batches ||--o{ credential_anchors : batch_id
     credentials ||--o{ credential_anchors : credential_id
@@ -2483,6 +2714,24 @@ erDiagram
     role_assessments ||--o{ interview_sessions : role_assessment_id
     interview_participants ||--o{ interview_transcript_segments : participant_id
     interview_sessions ||--o{ interview_transcript_segments : session_id
+    irl_attempts ||--o{ irl_attempts : revision_of_attempt_id
+    course_elements ||--o{ irl_attempts : element_id
+    irl_incoming ||--o{ irl_chunks : id
+    irl_incoming ||--o{ irl_chunks : revision
+    irl_attempts ||--o{ irl_evidence_revisions : attempt_id
+    irl_attempts ||--o{ irl_feedback_delivery : attempt_id
+    irl_attempts ||--o{ irl_learner_outcomes : attempt_id
+    notifications ||--o{ irl_notification_events : id
+    irl_evidence_revisions ||--o{ irl_private_files : attempt_id
+    irl_evidence_revisions ||--o{ irl_private_files : revision
+    irl_attempts ||--o{ irl_review_drafts : attempt_id
+    irl_attempts ||--o{ irl_review_notes : attempt_id
+    irl_attempts ||--o{ irl_review_observations : attempt_id
+    irl_attempts ||--o{ irl_review_resolutions : attempt_id
+    irl_remote_drafts ||--o{ irl_reviewer_chunks : course
+    irl_remote_drafts ||--o{ irl_reviewer_chunks : attempt
+    irl_remote_drafts ||--o{ irl_reviewer_chunks : reviewer
+    irl_attempts ||--o{ irl_staff_decisions : attempt_id
     chat_messages ||--o{ learning_memory : source_message_id
     chat_threads ||--o{ learning_memory : thread_id
     learning_records ||--o{ learning_record_outbox : record_id

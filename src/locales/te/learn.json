@@ -33,6 +33,7 @@
     "probePreparing": "అనుబంధ ప్రశ్నలు సిద్ధమవుతున్నాయి…"
   },
   "player": {
+    "awaitingReview": "సమర్పించబడింది · సమీక్ష కోసం వేచి ఉంది",
     "courseFallback": "కోర్సు",
     "cameraUnavailable": "కెమెరా అందుబాటులో లేదు",
     "noFileAttached": "దీనికి ఇంకా ఫైల్ జతచేయబడలేదు.",

@@ -257,6 +257,21 @@ pub const MIGRATIONS: &[(i64, &str, &str)] = &[
     (72, "guardian_assessment_breakdown", include_str!("guardian_assessment_breakdown.sql")),
     (73, "family_planner_receipts", include_str!("family_planner_receipts.sql")),
     (74, "guardian_offer_identity", include_str!("guardian_offer_identity.sql")),
+    // Course-scoped staff lists, active grants, and removal handoff history.
+    // See `crate::course_staff`.
+    (75, "course_staff_lists", include_str!("course_staff.sql")),
+    // IRL Review dual-preview verification receipts per assessment config hash.
+    (
+        76,
+        "irl_preview_receipts",
+        include_str!("irl_preview_receipts.sql"),
+    ),
+    (77, "irl_attempts", include_str!("irl_attempts.sql")),
+    (78, "irl_reviews", include_str!("irl_reviews.sql")),
+    (79, "irl_delivery", include_str!("irl_delivery.sql")),
+    (80, "submission_review_context", "ALTER TABLE plugin_irl_submissions ADD COLUMN frozen_prompt TEXT;
+        ALTER TABLE plugin_irl_submissions ADD COLUMN plugin_version TEXT;"),
+    (81, "irl_replacement_receipt", "ALTER TABLE irl_evidence_revisions ADD COLUMN replacement_blocked INTEGER NOT NULL DEFAULT 0;"),
 ];
 
 const MIGRATION_060_INTERVIEW_CONSENT_PROVENANCE: &str = r#"
