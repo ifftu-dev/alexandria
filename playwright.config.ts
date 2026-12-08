@@ -14,7 +14,10 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
-  workers: process.env.CI ? 4 : undefined,
+  // Two workers on 4-vCPU CI runners keeps WebKit's CSS animation frames from
+  // starving under contention (4 concurrent WebKit workers starve the 20-frame
+  // motion sampling window in tests/desktop-ui/motionHelpers.ts).
+  workers: process.env.CI ? 2 : undefined,
   reporter: [['list'], ['html', { open: 'never' }]],
   use: {
     baseURL: `http://127.0.0.1:${port}`,

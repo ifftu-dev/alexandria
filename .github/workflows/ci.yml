@@ -149,12 +149,13 @@ jobs:
         run: npm test
 
   # The desktop UI suite runs in parallel jobs: fast layout/interaction specs
-  # in 2 shards, the 30-min ADL SCORM 2004 conformance replay in its own
+  # in 3 shards (splitting WebKit across shards so it does not concentrate on
+  # one runner), the 30-min ADL SCORM 2004 conformance replay in its own
   # path-gated 2-shard job (always run on main pushes), and the isolated
   # main-thread budget check in parallel on its own runner. One aggregator job
   # merges the reports and carries the check name pull requests require.
   desktop-ui-shard:
-    name: Desktop UI shard ${{ matrix.shard }}/2
+    name: Desktop UI shard ${{ matrix.shard }}/3
     needs: changes
     if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-24.04
@@ -162,7 +163,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3]
     steps:
       - name: Checkout alexandria
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -188,7 +189,7 @@ jobs:
         working-directory: alexandria
         env:
           PLAYWRIGHT_BLOB_OUTPUT_NAME: shard-${{ matrix.shard }}.zip
-        run: npx playwright test --project=chromium --project=webkit --grep-invert '@native-review' --shard=${{ matrix.shard }}/2 --reporter=list,blob
+        run: npx playwright test --project=chromium --project=webkit --grep-invert '@native-review' --shard=${{ matrix.shard }}/3 --reporter=list,blob
       - name: Upload the shard's report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
@@ -239,7 +240,7 @@ jobs:
         working-directory: alexandria
         env:
           PLAYWRIGHT_BLOB_OUTPUT_NAME: scorm2004-${{ matrix.shard }}.zip
-        run: npx playwright test --project=scorm2004-chromium --project=scorm2004-webkit --shard=${{ matrix.shard }}/2 --reporter=list,blob
+        run: npx playwright test --project=scorm2004-chromium --project=scorm2004-webkit --workers=4 --shard=${{ matrix.shard }}/2 --reporter=list,blob
       - name: Upload the shard's report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
