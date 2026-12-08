@@ -454,7 +454,7 @@ scoring, agreement and completion measured, published without identifiers."
 | Pilot protocol end to end | Cloud `tests/pilot.rs` |
 | Independent verifier | `node --test scripts/demo/verify-credential.test.mjs` against every credential and bundle vector, plus a served status list |
 | Hosted status lists | app `credentials.rs` tests (host, URL ids, pending, push); Cloud `tests/status_lists.rs` (publish, serve, forgery, rollback, share refusal) |
-| The whole path, live | `src-tauri/src/commands/live_demo.rs`, two tests: inner functions, and the real Tauri commands via a mock app — `scripts/demo/rehearse.sh`, see §0 step 5 |
+| The whole path, live | `src-tauri/src/commands/live_demo.rs` (gated behind `--features live-demo`), two tests: inner functions, and the real Tauri commands via a mock app — `scripts/demo/rehearse.sh`, see §0 step 5 |
 | The desktop screens | Driven once by hand through macOS accessibility on 2026-10-09 (onboarding, directory, Big-O assess, revoke, requested JavaScript assess, share, interview, offer, consent, publish, search); not automated in CI |
 | The Cloud console screens | Cloud `web/scripts/console-walkthrough.mjs --write` (Chrome via playwright-core): sign-in, Talent, receipt, interview, request and invitation forms, a pilot study through its forms |
 | Revoke screen | `src/pages/dashboard/CredentialDetail.test.ts` (revoke → publish → where the list landed) |
