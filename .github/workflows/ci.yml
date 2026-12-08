@@ -14,6 +14,7 @@ on:
       - 'core/**'
       - 'crates/**'
       - 'patches/**'
+      - 'plugins/builtin/**'
       - 'scripts/**'
       - 'src-tauri/**'
       - 'src-tauri/tauri*.json'
@@ -39,6 +40,7 @@ on:
       - 'core/**'
       - 'crates/**'
       - 'patches/**'
+      - 'plugins/builtin/**'
       - 'scripts/**'
       - 'src-tauri/**'
       - 'src-tauri/tauri*.json'
@@ -72,6 +74,10 @@ jobs:
     outputs:
       backend: ${{ steps.detect.outputs.backend }}
       frontend: ${{ steps.detect.outputs.frontend }}
+      mobile: ${{ steps.detect.outputs.mobile }}
+      android_grader: ${{ steps.detect.outputs.android_grader }}
+      verify_wasm: ${{ steps.detect.outputs.verify_wasm }}
+      scorm2004: ${{ steps.detect.outputs.scorm2004 }}
       security: ${{ steps.detect.outputs.security }}
       release: ${{ steps.detect.outputs.release }}
     steps:
@@ -97,16 +103,63 @@ jobs:
 
           node scripts/classify-ci-changes.mjs "${changed_files[@]}" >> "${GITHUB_OUTPUT}"
 
-  # The desktop UI suite runs in shards (the SCORM 2004 test suite replay
-  # alone took about 14 minutes in one job), then the main-thread budgets
-  # alone after them, then one job merges the reports and carries the check
-  # name pull requests require.
+  frontend-check:
+    name: Frontend Lint & Unit Tests
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout alexandria
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          path: alexandria
+
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24.22.1'
+          cache: 'npm'
+          cache-dependency-path: alexandria/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: alexandria
+        run: npm ci
+
+      - name: Tauri command guard
+        working-directory: alexandria
+        run: |
+          node scripts/check-tauri-commands.mjs
+          node --test scripts/check-tauri-commands.test.mjs
+
+      - name: CSP style hashes match the libraries that inject styles
+        # style-src carries sha256 hashes for the <style> blocks two libraries
+        # inject at runtime. A version bump changes the CSS, the hash stops
+        # matching, and the graph loses its styling without an error anywhere
+        # but the webview console. Pure Node, reads node_modules.
+        working-directory: alexandria
+        run: node scripts/check-csp-style-hashes.mjs
+
+      - name: TypeScript type-check
+        working-directory: alexandria
+        run: npx vue-tsc -b --noEmit
+
+      - name: Frontend tests (vitest)
+        working-directory: alexandria
+        run: npm test
+
+  # The desktop UI suite runs in parallel jobs: fast layout/interaction specs
+  # in 3 shards (splitting WebKit across shards so it does not concentrate on
+  # one runner), the 30-min ADL SCORM 2004 conformance replay in its own
+  # path-gated 2-shard job (always run on main pushes), and the isolated
+  # main-thread budget check in parallel on its own runner. One aggregator job
+  # merges the reports and carries the check name pull requests require.
   desktop-ui-shard:
     name: Desktop UI shard ${{ matrix.shard }}/3
     needs: changes
     if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -122,6 +175,11 @@ jobs:
           node-version: '24.22.1'
           cache: npm
           cache-dependency-path: alexandria/package-lock.json
+      - name: Cache Playwright browsers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-browsers-${{ hashFiles('alexandria/package-lock.json') }}
       - name: Install dependencies and browser runtimes
         working-directory: alexandria
         run: |
@@ -147,9 +205,61 @@ jobs:
           path: alexandria/test-results/
           retention-days: 14
 
+  desktop-ui-scorm2004:
+    name: Desktop UI SCORM 2004 shard ${{ matrix.shard }}/2
+    needs: changes
+    if: needs.changes.outputs.scorm2004 == 'true' || (github.event_name != 'pull_request' && needs.changes.outputs.frontend == 'true')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - name: Checkout alexandria
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          path: alexandria
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24.22.1'
+          cache: npm
+          cache-dependency-path: alexandria/package-lock.json
+      - name: Cache Playwright browsers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-browsers-${{ hashFiles('alexandria/package-lock.json') }}
+      - name: Install dependencies and browser runtimes
+        working-directory: alexandria
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium webkit
+      - name: Replay ADL SCORM 2004 conformance suite
+        working-directory: alexandria
+        env:
+          PLAYWRIGHT_BLOB_OUTPUT_NAME: scorm2004-${{ matrix.shard }}.zip
+        run: npx playwright test --project=scorm2004-chromium --project=scorm2004-webkit --workers=4 --shard=${{ matrix.shard }}/2 --reporter=list,blob
+      - name: Upload the shard's report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: desktop-ui-blob-scorm2004-${{ matrix.shard }}
+          path: alexandria/blob-report/
+          retention-days: 1
+      - name: Upload failure screenshots and traces
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: desktop-ui-results-scorm2004-${{ matrix.shard }}
+          path: alexandria/test-results/
+          retention-days: 14
+
   desktop-ui-performance:
     name: Desktop UI main-thread budgets
-    needs: desktop-ui-shard
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -163,6 +273,11 @@ jobs:
           node-version: '24.22.1'
           cache: npm
           cache-dependency-path: alexandria/package-lock.json
+      - name: Cache Playwright browsers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-browsers-${{ hashFiles('alexandria/package-lock.json') }}
       - name: Install dependencies and browser runtime
         working-directory: alexandria
         run: |
@@ -190,7 +305,7 @@ jobs:
 
   desktop-ui:
     name: Desktop UI (Chromium and WebKit)
-    needs: [changes, desktop-ui-shard, desktop-ui-performance]
+    needs: [changes, desktop-ui-shard, desktop-ui-scorm2004, desktop-ui-performance]
     if: ${{ always() && needs.changes.outputs.frontend == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -230,22 +345,29 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           SHARDS: ${{ needs.desktop-ui-shard.result }}
+          SCORM2004: ${{ needs.desktop-ui-scorm2004.result }}
           PERFORMANCE: ${{ needs.desktop-ui-performance.result }}
         run: |
-          echo "shards: ${SHARDS}; main-thread budgets: ${PERFORMANCE}"
-          test "${SHARDS}" = success && test "${PERFORMANCE}" = success
+          echo "shards: ${SHARDS}; scorm2004: ${SCORM2004}; main-thread budgets: ${PERFORMANCE}"
+          test "${SHARDS}" = success
+          test "${PERFORMANCE}" = success
+          test "${SCORM2004}" = success || test "${SCORM2004}" = skipped
 
   check:
     name: Lint & Test
     needs: changes
     if: needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-22.04
-    timeout-minutes: 120
+    timeout-minutes: 90
     env:
       RUSTUP_HOME: /mnt/rustup
       CARGO_HOME: /mnt/cargo
-      CARGO_TARGET_DIR: /mnt/target
       TMPDIR: /mnt/tmp
+      # Unify zero debuginfo across clippy, tests, and auxiliary checks so Cargo
+      # reuses a single set of compiled artifacts and stays within 16 GB RAM.
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: "-C link-arg=-fuse-ld=lld"
 
     steps:
       - name: Free Linux disk space
@@ -265,12 +387,22 @@ jobs:
         with:
           path: alexandria
 
+      # Bind-mount the large /mnt/target disk onto alexandria/target so Cargo
+      # builds on /mnt AND swatinem/rust-cache (`alexandria -> target`) actually
+      # caches compiled artifacts (previously CARGO_TARGET_DIR pointed at
+      # /mnt/target while rust-cache watched src-tauri/target).
+      - name: Mount /mnt/target onto alexandria/target
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/alexandria/target"
+          sudo mount --bind /mnt/target "$GITHUB_WORKSPACE/alexandria/target"
+
       - name: Install Linux system dependencies
         run: |
           sudo add-apt-repository universe -y
           sudo env TMPDIR="$TMPDIR" apt-get update
           sudo env TMPDIR="$TMPDIR" apt-get install -y --no-install-recommends \
             cmake \
+            lld \
             libwebkit2gtk-4.1-dev \
             libappindicator3-dev \
             librsvg2-dev \
@@ -293,7 +425,6 @@ jobs:
             libvdpau-dev
 
       - name: Setup Node.js
-        if: needs.changes.outputs.frontend == 'true'
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '24.22.1'
@@ -314,12 +445,19 @@ jobs:
       - name: Cache Rust artifacts
         uses: swatinem/rust-cache@49a0bdc70d2e1b713ca9e2869b211fcce03d3c1c # v2
         with:
-          workspaces: 'alexandria/src-tauri -> target'
+          workspaces: 'alexandria -> target'
           # Save the build even when the job fails. Without this, a red run
           # discards the cold build it just paid for, so the next run pays
           # again — which is how one lint failure turned into three runs that
           # each hit the ninety-minute ceiling and were cancelled.
           cache-on-failure: true
+
+      - name: Cache Playwright browsers
+        if: needs.changes.outputs.frontend == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-browsers-${{ hashFiles('alexandria/package-lock.json') }}
 
       - name: Install frontend dependencies
         if: needs.changes.outputs.frontend == 'true'
@@ -349,14 +487,6 @@ jobs:
       - name: Run Rust tests
         if: needs.changes.outputs.backend == 'true'
         working-directory: alexandria
-        # Linking the test binaries for this large workspace (wasmtime,
-        # candle, tract-onnx, ffmpeg, libp2p, pallas, alexandria-node...)
-        # exhausts the 16 GB runner and the VM is terminated (exit 143).
-        # Drop test debuginfo (the bulk of link-time RAM and disk) and cap
-        # concurrent link jobs to keep peak memory in budget.
-        env:
-          CARGO_PROFILE_TEST_DEBUG: "0"
-          CARGO_BUILD_JOBS: "2"
         run: cargo test --workspace --features tutoring-video-static,personhood-lab,dev-seeding
 
       # This walkthrough drives Rust IPC on three real profiles. Run it where
@@ -364,9 +494,6 @@ jobs:
       - name: Instructor review on Chromium and WebKit
         if: needs.changes.outputs.frontend == 'true'
         working-directory: alexandria
-        env:
-          CARGO_PROFILE_TEST_DEBUG: "0"
-          CARGO_BUILD_JOBS: "2"
         run: |
           set -euo pipefail
           npx playwright install --with-deps chromium webkit
@@ -377,9 +504,9 @@ jobs:
           npx playwright test instructor-journey --project=chromium --project=webkit --workers=1
 
       - name: Tauri command guard
-        # Cross-checks lib.rs (backend) against invoke() sites (frontend), so
-        # run whenever either surface changed. Pure Node, no npm deps needed.
-        if: needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true'
+        # Cross-checks lib.rs (backend) against invoke() sites (frontend).
+        # Also runs in `frontend-check` for fast frontend feedback.
+        if: needs.changes.outputs.backend == 'true'
         working-directory: alexandria
         run: |
           node scripts/check-tauri-commands.mjs
@@ -409,24 +536,6 @@ jobs:
         if: needs.changes.outputs.backend == 'true'
         working-directory: alexandria
         run: node --test scripts/classify-ci-changes.test.mjs
-      - name: CSP style hashes match the libraries that inject styles
-        # style-src carries sha256 hashes for the <style> blocks two libraries
-        # inject at runtime. A version bump changes the CSS, the hash stops
-        # matching, and the graph loses its styling without an error anywhere
-        # but the webview console. Pure Node, reads node_modules.
-        if: needs.changes.outputs.frontend == 'true'
-        working-directory: alexandria
-        run: node scripts/check-csp-style-hashes.mjs
-
-      - name: TypeScript type-check
-        if: needs.changes.outputs.frontend == 'true'
-        working-directory: alexandria
-        run: npx vue-tsc -b --noEmit
-
-      - name: Frontend tests (vitest)
-        if: needs.changes.outputs.frontend == 'true'
-        working-directory: alexandria
-        run: npm test
 
       - name: Sentinel model artifact integrity
         if: needs.changes.outputs.backend == 'true'
@@ -449,9 +558,10 @@ jobs:
           # The cli synth crate pins blake2b-512 hashes for SYNTH_VERSION=v2
           # at count=64, seed=42 per attack class (see
           # cli/src/synth/generators.rs `golden_hashes_match_synth_v2`).
-          # Runs as part of `cargo test`, but call out explicitly so the
-          # log surfaces it clearly.
-          cargo test -p alexandria --quiet synth::generators::tests::golden_hashes_match_synth_v2
+          # Use `--bins` and the exact workspace feature set from `Run Rust tests`
+          # so Cargo reuses the already-built CLI binary without running doc-tests.
+          cargo test --workspace --bins --features tutoring-video-static,personhood-lab,dev-seeding --quiet \
+            -- synth::generators::tests::golden_hashes_match_synth_v2
 
       - name: Sentinel certification gate
         if: needs.changes.outputs.backend == 'true'
@@ -475,7 +585,7 @@ jobs:
   mobile-check:
     name: Mobile Compile Check (${{ matrix.label }})
     needs: changes
-    if: needs.changes.outputs.backend == 'true'
+    if: needs.changes.outputs.mobile == 'true' || (github.event_name != 'pull_request' && needs.changes.outputs.backend == 'true')
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
@@ -613,9 +723,12 @@ jobs:
   mobile-grader-test:
     name: Android grader (on-device)
     needs: changes
-    if: needs.changes.outputs.backend == 'true'
+    if: needs.changes.outputs.android_grader == 'true' || (github.event_name != 'pull_request' && needs.changes.outputs.backend == 'true')
     runs-on: ubuntu-22.04
     timeout-minutes: 60
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
     steps:
       # x86_64 hosted runners expose /dev/kvm but not to the runner user; the
       # udev rule is the standard fix. Best-effort so a runner image that
@@ -747,7 +860,7 @@ jobs:
   verify-wasm:
     name: Browser verifier (wasm32)
     needs: changes
-    if: needs.changes.outputs.backend == 'true'
+    if: needs.changes.outputs.verify_wasm == 'true' || (github.event_name != 'pull_request' && needs.changes.outputs.backend == 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -824,15 +937,10 @@ jobs:
         with:
           path: alexandria
 
-      # Deliberately NOT pinned to the MSRV. This job compiles none of our
-      # code — it builds cargo-audit and reads Cargo.lock — and `cargo install
-      # cargo-audit` needs a current compiler. Pinning it to 1.91.0 only broke
-      # the tool install. The MSRV pin belongs on the jobs that build us.
-      - name: Setup Rust (current stable — this job builds tooling, not us)
-        uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable
-
-      - name: Install cargo-audit
-        run: cargo install cargo-audit
+      - name: Install prebuilt cargo-audit
+        uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2
+        with:
+          tool: cargo-audit
 
       - name: Run cargo audit
         working-directory: alexandria

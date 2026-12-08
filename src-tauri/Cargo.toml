@@ -347,7 +347,7 @@ tauri-plugin-haptics = "~2.3.3"
 # Integration tests link the normal library (without cfg(test)). Enable the
 # isolated profile fixture only when building the test dependency graph.
 alexandria-node = { path = ".", features = ["review-acceptance"] }
-rusqlite = { version = "0.38", features = ["hooks"] }
+rusqlite = { version = "0.38", features = ["hooks", "serialize"] }
 tokio = { version = "1", features = ["test-util"] }
 # Synthetic App Attest certificate chains and Play Integrity tokens for the
 # attestation tests.

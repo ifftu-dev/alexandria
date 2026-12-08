@@ -188,7 +188,37 @@ fn apply_ios_tuning(config: &mut Config) {
 /// wasmtime-version-specific — never ship it between machines; always
 /// regenerate from the CID-verified `grader.wasm`. Deserialization that fails
 /// (version/arch mismatch) is non-fatal at grade time: it falls back to JIT.
+#[cfg(not(test))]
 pub fn precompile_grader(wasm: &[u8]) -> Result<Vec<u8>, String> {
+    precompile_grader_uncached(wasm)
+}
+
+/// In tests, memoize deterministic Cranelift precompilation by BLAKE3 hash of
+/// the input Wasm bytes. Built-in graders (JS/TS/Python/C++/MCQ) are identical
+/// embedded byte slices installed into fresh temp dirs across many tests;
+/// compiling each unique module once per test binary preserves every install,
+/// digest-binding, and tamper check without repeating multi-second Cranelift
+/// compiles dozens of times.
+#[cfg(test)]
+pub fn precompile_grader(wasm: &[u8]) -> Result<Vec<u8>, String> {
+    use std::sync::OnceLock;
+
+    type Entry = Arc<OnceLock<Result<Vec<u8>, String>>>;
+    static CACHE: OnceLock<Mutex<HashMap<[u8; 32], Entry>>> = OnceLock::new();
+
+    let key = *blake3::hash(wasm).as_bytes();
+    let cell = {
+        let mut map = CACHE
+            .get_or_init(|| Mutex::new(HashMap::new()))
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        Arc::clone(map.entry(key).or_insert_with(|| Arc::new(OnceLock::new())))
+    };
+    cell.get_or_init(|| precompile_grader_uncached(wasm))
+        .clone()
+}
+
+fn precompile_grader_uncached(wasm: &[u8]) -> Result<Vec<u8>, String> {
     let engine = Engine::new(&grader_config())
         .map_err(|e| format!("failed to create wasmtime engine: {e}"))?;
     engine
@@ -884,8 +914,17 @@ mod tests {
     const MCQ_GRADER_WASM: &[u8] =
         include_bytes!("../../../plugins/builtin/mcq-grader/dist/mcq_grader.wasm");
 
+    /// Shared `GraderRuntime` for tests that exercise grader execution rather
+    /// than engine construction or `.cwasm` corruption. Each `grade()` call
+    /// still instantiates a fresh `Store` and `Instance`, so sharing only avoids
+    /// repeating multi-MB Cranelift compiles of the same embedded builtins.
+    fn shared_test_runtime() -> &'static GraderRuntime {
+        static RUNTIME: std::sync::OnceLock<GraderRuntime> = std::sync::OnceLock::new();
+        RUNTIME.get_or_init(|| GraderRuntime::new().expect("runtime"))
+    }
+
     fn run_mcq(content: serde_json::Value, submission: serde_json::Value) -> ScoreRecord {
-        let runtime = GraderRuntime::new().expect("runtime");
+        let runtime = shared_test_runtime();
         let cid = blake3::hash(MCQ_GRADER_WASM).to_hex().to_string();
         let input = serde_json::to_vec(&serde_json::json!({
             "version": "1",
@@ -966,7 +1005,7 @@ mod tests {
         // same input, every run, on every node. Run the grader 100 times
         // against fixed inputs and assert each ScoreRecord serialization is
         // identical at the byte level.
-        let runtime = GraderRuntime::new().expect("runtime");
+        let runtime = shared_test_runtime();
         let cid = blake3::hash(MCQ_GRADER_WASM).to_hex().to_string();
         let input = serde_json::to_vec(&serde_json::json!({
             "version": "1",
@@ -1015,7 +1054,7 @@ mod tests {
     );
 
     fn run_editor_js(content: serde_json::Value, source: &str) -> ScoreRecord {
-        let runtime = GraderRuntime::new().expect("runtime");
+        let runtime = shared_test_runtime();
         let cid = blake3::hash(EDITOR_JS_GRADER_WASM).to_hex().to_string();
         let input = serde_json::to_vec(&serde_json::json!({
             "version": "1",
@@ -1039,7 +1078,7 @@ mod tests {
         // The grader must run under the empty linker. If the stub step regressed
         // and left a wasm-bindgen import, module compilation would still succeed
         // but instantiation against the empty linker would fail — assert here.
-        let runtime = GraderRuntime::new().expect("runtime");
+        let runtime = shared_test_runtime();
         let cid = blake3::hash(EDITOR_JS_GRADER_WASM).to_hex().to_string();
         let input = serde_json::to_vec(&serde_json::json!({
             "version": "1",
@@ -1166,7 +1205,7 @@ mod tests {
 
     #[test]
     fn editor_js_grader_is_byte_reproducible() {
-        let runtime = GraderRuntime::new().expect("runtime");
+        let runtime = shared_test_runtime();
         let cid = blake3::hash(EDITOR_JS_GRADER_WASM).to_hex().to_string();
         let input = serde_json::to_vec(&serde_json::json!({
             "version": "1",
@@ -1214,7 +1253,7 @@ mod tests {
     );
 
     fn run_editor_ts(content: serde_json::Value, source: &str) -> ScoreRecord {
-        let runtime = GraderRuntime::new().expect("runtime");
+        let runtime = shared_test_runtime();
         let cid = blake3::hash(EDITOR_TS_GRADER_WASM).to_hex().to_string();
         let input = serde_json::to_vec(&serde_json::json!({
             "version": "1",
@@ -1254,7 +1293,7 @@ mod tests {
 
     #[test]
     fn editor_ts_grader_is_byte_reproducible() {
-        let runtime = GraderRuntime::new().expect("runtime");
+        let runtime = shared_test_runtime();
         let cid = blake3::hash(EDITOR_TS_GRADER_WASM).to_hex().to_string();
         let input = serde_json::to_vec(&serde_json::json!({
             "version": "1",
@@ -1292,7 +1331,7 @@ mod tests {
         include_bytes!("../../../plugins/builtin/editor-cpp/grader/dist/editor_cpp_grader.wasm");
 
     fn run_editor_cpp(content: serde_json::Value, source: &str) -> ScoreRecord {
-        let runtime = GraderRuntime::new().expect("runtime");
+        let runtime = shared_test_runtime();
         let cid = blake3::hash(EDITOR_CPP_GRADER_WASM).to_hex().to_string();
         let input = serde_json::to_vec(&serde_json::json!({
             "version": "1",
@@ -1326,7 +1365,7 @@ mod tests {
 
     #[test]
     fn editor_cpp_grader_is_byte_reproducible() {
-        let runtime = GraderRuntime::new().expect("runtime");
+        let runtime = shared_test_runtime();
         let cid = blake3::hash(EDITOR_CPP_GRADER_WASM).to_hex().to_string();
         let input = serde_json::to_vec(&serde_json::json!({
             "version": "1",
@@ -1365,7 +1404,7 @@ mod tests {
     );
 
     fn run_editor_python(content: serde_json::Value, source: &str) -> ScoreRecord {
-        let runtime = GraderRuntime::new().expect("runtime");
+        let runtime = shared_test_runtime();
         let cid = blake3::hash(EDITOR_PYTHON_GRADER_WASM).to_hex().to_string();
         let input = serde_json::to_vec(&serde_json::json!({
             "version": "1",
@@ -1407,7 +1446,7 @@ mod tests {
 
     #[test]
     fn editor_python_grader_is_byte_reproducible() {
-        let runtime = GraderRuntime::new().expect("runtime");
+        let runtime = shared_test_runtime();
         let cid = blake3::hash(EDITOR_PYTHON_GRADER_WASM).to_hex().to_string();
         let input = serde_json::to_vec(&serde_json::json!({
             "version": "1",

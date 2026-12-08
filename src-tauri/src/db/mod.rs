@@ -126,7 +126,92 @@ impl Database {
 /// Apply the shared, atomic migration runner to an externally owned connection.
 /// Returns the number of migrations committed by this call.
 pub fn run_migrations_on_connection(conn: &Connection) -> Result<usize, DbError> {
+    #[cfg(test)]
+    if let Some(count) = try_restore_migrated_in_memory_template(conn)? {
+        return Ok(count);
+    }
     run_migrations_from_connection(conn, schema::MIGRATIONS)
+}
+
+/// Fast path for tests: migrating a brand-new empty `:memory:` database runs
+/// all 81 schema migrations from scratch (~0.3–1.5s each under SQLCipher), and
+/// the test suite creates over a thousand of them. Run the real migration chain
+/// once per test binary to build an immutable serialized page image, then
+/// restore that exact image into subsequent empty `:memory:` connections via
+/// `sqlite3_deserialize`. File-backed databases, non-empty databases, and custom
+/// migration lists (`run_migrations_from`) always execute the SQL path directly.
+#[cfg(test)]
+fn try_restore_migrated_in_memory_template(conn: &Connection) -> Result<Option<usize>, DbError> {
+    use std::sync::OnceLock;
+
+    let is_in_memory = conn.path().is_none_or(str::is_empty);
+    if !is_in_memory {
+        return Ok(None);
+    }
+    let main_objects: i64 =
+        conn.query_row("SELECT COUNT(*) FROM sqlite_master", [], |row| row.get(0))?;
+    let temp_objects: i64 =
+        conn.query_row("SELECT COUNT(*) FROM sqlite_temp_master", [], |row| {
+            row.get(0)
+        })?;
+    if pragma_i32(conn, "application_id")? != 0
+        || pragma_i32(conn, "user_version")? != 0
+        || main_objects > 0
+        || temp_objects > 0
+    {
+        return Ok(None);
+    }
+
+    static TEMPLATE: OnceLock<Result<Vec<u8>, String>> = OnceLock::new();
+    let template = TEMPLATE
+        .get_or_init(|| {
+            let seed = Connection::open_in_memory().map_err(|e| e.to_string())?;
+            seed.pragma_update(None, "foreign_keys", "ON")
+                .map_err(|e| e.to_string())?;
+            run_migrations_from_connection(&seed, schema::MIGRATIONS).map_err(|e| e.to_string())?;
+            let data = seed
+                .serialize(rusqlite::MAIN_DB)
+                .map_err(|e| e.to_string())?;
+            Ok(data.to_vec())
+        })
+        .as_ref()
+        .map_err(|e| DbError::Migration(e.clone()))?;
+
+    let len = template.len();
+    let len_i64 = i64::try_from(len)
+        .map_err(|_| DbError::Migration("serialized schema template exceeds i64::MAX".into()))?;
+    // SAFETY: `conn` is an open, idle `:memory:` SQLite connection owned by the
+    // caller (no active statements), `buf` is allocated via `sqlite3_malloc64`
+    // and filled with `len` valid SQLite database bytes produced by
+    // `Connection::serialize`, and `SQLITE_DESERIALIZE_FREEONCLOSE` hands
+    // ownership of `buf` to SQLite (or we free it on error).
+    unsafe {
+        let buf = rusqlite::ffi::sqlite3_malloc64(len as u64).cast::<u8>();
+        if buf.is_null() {
+            return Err(DbError::Migration(
+                "sqlite3_malloc64 failed while cloning schema template".into(),
+            ));
+        }
+        std::ptr::copy_nonoverlapping(template.as_ptr(), buf, len);
+        let flags = rusqlite::ffi::SQLITE_DESERIALIZE_FREEONCLOSE
+            | rusqlite::ffi::SQLITE_DESERIALIZE_RESIZEABLE;
+        let rc = rusqlite::ffi::sqlite3_deserialize(
+            conn.handle(),
+            c"main".as_ptr(),
+            buf,
+            len_i64,
+            len_i64,
+            flags,
+        );
+        if rc != rusqlite::ffi::SQLITE_OK {
+            rusqlite::ffi::sqlite3_free(buf.cast());
+            return Err(DbError::Migration(format!(
+                "sqlite3_deserialize failed with rc={rc}"
+            )));
+        }
+    }
+    conn.pragma_update(None, "foreign_keys", "ON")?;
+    Ok(Some(schema::MIGRATIONS.len()))
 }
 
 /// Alexandria's mark in the SQLite file header. A database carrying any other

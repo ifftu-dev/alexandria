@@ -520,9 +520,11 @@ impl AppState {
         // Package launches belong to this profile's session; their prefixes
         // must not serve anything once it ends.
         self.package_launches.close_all();
-        // Extractions under way stop and remove what they wrote; the next
-        // launch extracts again.
-        packages::stop_extractions().await;
+        // Extractions under way for this profile stop and remove what they
+        // wrote; the next launch extracts again.
+        if let Some(paths) = active_paths.as_ref() {
+            packages::stop_extractions_under(&paths.package_cache_dir).await;
+        }
         // cmi5 endpoints go with them; a session left open is abandoned at
         // the attempt's next launch.
         self.cmi5_sessions.close_all();
