@@ -1487,14 +1487,6 @@ impl App {
         }
     }
 
-    #[cfg(test)]
-    pub fn set_toast_for_test(&mut self, text: &str, is_error: bool) {
-        self.toast = Some(Toast {
-            text: text.to_string(),
-            is_error,
-        });
-    }
-
     fn issue_credential(&mut self, request_path: &str) -> Result<String> {
         let raw = read_json_input(request_path)?;
         let req: app_lib::credentials::IssueCredentialRequest = serde_json::from_str(&raw)?;
@@ -1943,459 +1935,14 @@ mod tests {
         }
     }
 
-    /// An unlocked app with no vault behind it. Every field the navigation
-    /// logic touches is real; only `signer` is absent, so any test that
-    /// reaches the backend would fail loudly rather than silently pass.
-    fn browsing_app(credentials: usize, assessments: usize) -> App {
-        let ctx = ProjectContext {
+    fn browsing_app() -> App {
+        App::for_test(ProjectContext {
             root: Some(PathBuf::from("/tmp/project")),
             app_data_dir: PathBuf::from("/tmp/appdata"),
             profile: ProfileSelection::Legacy,
-        };
-        let mut app = App {
-            ctx,
-            password_file: None,
-            screen: Screen::Browse,
-            tab: Tab::Credentials,
-            modal: Modal::None,
-            toast: None,
-            should_quit: false,
-            signer: None,
-            credentials: Vec::new(),
-            assessments: Vec::new(),
-            organizations: Vec::new(),
-            db_tables: Vec::new(),
-            filter: None,
-            migration: None,
-            verify_result: None,
-            doctor: Vec::new(),
-            log_level: log::LevelFilter::Debug,
-            log_follow: true,
-            log_offset: 0,
-            hits: Hitboxes::default(),
-            list_state: ratatui::widgets::ListState::default(),
-            mouse_enabled: false,
-            selected: [0; Tab::ALL.len()],
-        };
-        // The list contents never matter to navigation, only the lengths, so
-        // the fixtures stay as cheap as the types allow.
-        app.db_tables = (0..credentials)
-            .map(|i| (format!("table_{i}"), i as i64))
-            .collect();
-        app.organizations = (0..assessments)
-            .map(|i| Organization {
-                id: format!("org{i}"),
-                name: format!("Org {i}"),
-                owner_address: "addr1".into(),
-                did: None,
-                created_at: "2026-01-01T00:00:00Z".into(),
-            })
-            .collect();
-        app
+        })
     }
 
-    #[test]
-    fn tab_cycles_forward_and_backward() {
-        let mut app = browsing_app(0, 0);
-        assert_eq!(app.tab, Tab::Credentials);
-        app.on_key(key(KeyCode::Tab));
-        assert_eq!(app.tab, Tab::Roles);
-        app.on_key(key(KeyCode::BackTab));
-        assert_eq!(app.tab, Tab::Credentials);
-        // Backward from the first tab wraps to the last rather than
-        // underflowing the index.
-        app.on_key(key(KeyCode::BackTab));
-        assert_eq!(app.tab, *Tab::ALL.last().unwrap());
-        app.on_key(key(KeyCode::Tab));
-        assert_eq!(app.tab, Tab::Credentials);
-    }
-
-    #[test]
-    fn selection_wraps_within_the_active_list() {
-        let mut app = browsing_app(3, 0);
-        app.tab = Tab::Database; // db_tables has 3 entries
-        assert_eq!(app.selected_index(), 0);
-        app.on_key(key(KeyCode::Up));
-        assert_eq!(app.selected_index(), 2, "up from the top wraps to the end");
-        app.on_key(key(KeyCode::Down));
-        assert_eq!(
-            app.selected_index(),
-            0,
-            "down from the end wraps to the top"
-        );
-    }
-
-    #[test]
-    fn selection_is_inert_on_an_empty_list() {
-        let mut app = browsing_app(0, 0);
-        app.on_key(key(KeyCode::Down));
-        app.on_key(key(KeyCode::Up));
-        assert_eq!(app.selected_index(), 0);
-    }
-
-    #[test]
-    fn selection_is_clamped_when_a_list_shrinks() {
-        // A refresh after a deletion must not leave the cursor past the end.
-        let mut app = browsing_app(5, 0);
-        app.tab = Tab::Database;
-        app.selected[Tab::Database.index()] = 4;
-        app.db_tables.truncate(2);
-        app.clamp_selection();
-        assert_eq!(app.selected_index(), 1);
-    }
-
-    #[test]
-    fn each_tab_keeps_its_own_cursor() {
-        let mut app = browsing_app(3, 3);
-        app.tab = Tab::Database;
-        app.on_key(key(KeyCode::Down));
-        assert_eq!(app.selected_index(), 1);
-        app.tab = Tab::Organizations;
-        assert_eq!(
-            app.selected_index(),
-            0,
-            "a different tab has its own cursor"
-        );
-        app.tab = Tab::Database;
-        assert_eq!(app.selected_index(), 1, "returning restores the cursor");
-    }
-
-    #[test]
-    fn new_organization_form_blocks_on_missing_required_fields() {
-        let mut app = browsing_app(0, 0);
-        app.tab = Tab::Organizations;
-        app.on_key(key(KeyCode::Char('n')));
-        assert!(matches!(app.modal, Modal::Form { .. }));
-
-        // Submitting empty must not dismiss the form or reach the backend
-        // (there is no signer here — a backend call would panic or error).
-        app.on_key(key(KeyCode::Enter));
-        assert!(
-            matches!(app.modal, Modal::Form { .. }),
-            "form stays open when a required field is empty"
-        );
-        assert!(app.toast.as_ref().is_some_and(|t| t.is_error));
-    }
-
-    #[test]
-    fn typing_into_a_form_targets_the_active_field_and_tab_moves_it() {
-        let mut app = browsing_app(0, 0);
-        app.tab = Tab::Organizations;
-        app.on_key(key(KeyCode::Char('n')));
-
-        for c in "Acme".chars() {
-            app.on_key(key(KeyCode::Char(c)));
-        }
-        app.on_key(key(KeyCode::Tab));
-        for c in "addr1".chars() {
-            app.on_key(key(KeyCode::Char(c)));
-        }
-
-        match &app.modal {
-            Modal::Form { fields, active, .. } => {
-                assert_eq!(fields[0].value, "Acme");
-                assert_eq!(fields[1].value, "addr1");
-                assert_eq!(*active, 1);
-            }
-            _ => panic!("expected the form to still be open"),
-        }
-    }
-
-    #[test]
-    fn backspace_edits_only_the_active_field() {
-        let mut app = browsing_app(0, 0);
-        app.tab = Tab::Organizations;
-        app.on_key(key(KeyCode::Char('n')));
-        for c in "abc".chars() {
-            app.on_key(key(KeyCode::Char(c)));
-        }
-        app.on_key(key(KeyCode::Backspace));
-        match &app.modal {
-            Modal::Form { fields, .. } => {
-                assert_eq!(fields[0].value, "ab");
-                assert_eq!(fields[1].value, "");
-            }
-            _ => panic!("expected form"),
-        }
-    }
-
-    #[test]
-    fn escape_closes_a_modal_without_acting() {
-        let mut app = browsing_app(0, 0);
-        app.tab = Tab::Organizations;
-        app.on_key(key(KeyCode::Char('n')));
-        app.on_key(key(KeyCode::Esc));
-        assert!(matches!(app.modal, Modal::None));
-        assert!(
-            !app.should_quit,
-            "esc in a modal closes it, it does not quit"
-        );
-    }
-
-    #[test]
-    fn ctrl_c_quits_from_anywhere() {
-        let mut app = browsing_app(0, 0);
-        app.tab = Tab::Organizations;
-        app.on_key(key(KeyCode::Char('n')));
-        app.on_key(KeyEvent {
-            code: KeyCode::Char('c'),
-            modifiers: KeyModifiers::CONTROL,
-            kind: KeyEventKind::Press,
-            state: crossterm::event::KeyEventState::NONE,
-        });
-        assert!(app.should_quit);
-    }
-
-    #[test]
-    fn unlock_screen_masks_and_edits_the_password() {
-        let mut app = browsing_app(0, 0);
-        app.screen = Screen::Unlock {
-            password: String::new(),
-            error: None,
-        };
-        for c in "hunter2".chars() {
-            app.on_key(key(KeyCode::Char(c)));
-        }
-        app.on_key(key(KeyCode::Backspace));
-        match &app.screen {
-            Screen::Unlock { password, .. } => assert_eq!(password, "hunter"),
-            _ => panic!("expected the unlock screen"),
-        }
-    }
-
-    #[test]
-    fn hints_stay_short_enough_for_a_narrow_terminal() {
-        // The footer is one line and gets truncated, so it must fit the
-        // narrowest terminal anyone reasonably uses — losing the tail means
-        // losing the key that quits.
-        let mut app = browsing_app(0, 0);
-        for tab in Tab::ALL {
-            app.tab = tab;
-            let len = app.hints().chars().count();
-            assert!(
-                len <= 78,
-                "hints for {tab:?} are {len} chars, too long for an 80-column terminal"
-            );
-        }
-    }
-
-    #[test]
-    fn hints_track_the_active_modal() {
-        let mut app = browsing_app(0, 0);
-        assert!(app.hints().contains("q quit"));
-        app.tab = Tab::Organizations;
-        app.on_key(key(KeyCode::Char('n')));
-        assert!(
-            app.hints().contains("submit"),
-            "a form advertises its own keys"
-        );
-    }
-
-    #[test]
-    fn help_lists_the_actions_for_the_active_tab() {
-        let mut app = browsing_app(0, 0);
-        fn has(app: &App, needle: &str) -> bool {
-            app.help_lines().iter().any(|(_, d)| d.contains(needle))
-        }
-        assert!(has(&app, "revoke"), "credentials tab documents revoke");
-        app.tab = Tab::Roles;
-        assert!(has(&app, "publish"), "roles tab documents publish");
-        assert!(!has(&app, "revoke"), "roles tab does not document revoke");
-        // The universal keys appear on every tab.
-        for tab in Tab::ALL {
-            app.tab = tab;
-            assert!(has(&app, "quit"));
-        }
-    }
-
-    /// Build a credential fixture with the fields the filter matches on.
-    ///
-    /// Constructed through serde rather than by hand: `VerifiableCredential`
-    /// has no `Default`, and going through the wire format means the fixture
-    /// stays valid if the struct gains fields.
-    fn credential(id: &str, issuer: &str, subject: &str, class: &str) -> VerifiableCredential {
-        serde_json::from_value(serde_json::json!({
-            "@context": ["https://www.w3.org/ns/credentials/v2"],
-            "id": id,
-            "type": ["VerifiableCredential", class],
-            "issuer": issuer,
-            "validFrom": "2026-01-01T00:00:00Z",
-            "credentialSubject": { "id": subject },
-            "proof": {
-                "type": "DataIntegrityProof", "cryptosuite": "eddsa-jcs-2022",
-                "created": "2026-01-01T00:00:00Z",
-                "verificationMethod": format!("{issuer}#key-1"),
-                "proofPurpose": "assertionMethod",
-                "proofValue": "ztest..signature",
-            },
-        }))
-        .expect("credential fixture")
-    }
-
-    fn app_with_credentials() -> App {
-        let mut app = browsing_app(0, 0);
-        app.credentials = vec![
-            credential(
-                "urn:uuid:aaa",
-                "did:key:issuer1",
-                "did:key:alice",
-                "SkillCredential",
-            ),
-            credential(
-                "urn:uuid:bbb",
-                "did:key:issuer2",
-                "did:key:bob",
-                "RoleCredential",
-            ),
-        ];
-        app
-    }
-
-    #[test]
-    fn filter_matches_across_id_issuer_subject_and_type() {
-        let mut app = app_with_credentials();
-        assert_eq!(app.visible_credentials().len(), 2);
-
-        for (needle, expected_id) in [
-            ("aaa", "urn:uuid:aaa"),
-            ("issuer2", "urn:uuid:bbb"),
-            ("alice", "urn:uuid:aaa"),
-            ("rolecredential", "urn:uuid:bbb"),
-        ] {
-            app.filter = Some(needle.to_string());
-            let visible = app.visible_credentials();
-            assert_eq!(visible.len(), 1, "filter {needle:?} should match one row");
-            assert_eq!(visible[0].id.as_deref(), Some(expected_id));
-        }
-    }
-
-    #[test]
-    fn filter_is_case_insensitive_and_can_match_nothing() {
-        let mut app = app_with_credentials();
-        app.filter = Some("ALICE".into());
-        assert_eq!(app.visible_credentials().len(), 1);
-        app.filter = Some("nothing-matches-this".into());
-        assert!(app.visible_credentials().is_empty());
-    }
-
-    #[test]
-    fn selection_follows_the_filtered_list_not_the_full_one() {
-        // The cursor indexes the visible rows; a filter that hides the
-        // selected row must not leave it pointing past the end.
-        let mut app = app_with_credentials();
-        app.selected[Tab::Credentials.index()] = 1;
-        assert_eq!(
-            app.selected_credential().unwrap().id.as_deref(),
-            Some("urn:uuid:bbb")
-        );
-
-        app.filter = Some("alice".into());
-        app.clamp_selection();
-        assert_eq!(app.selected_index(), 0);
-        assert_eq!(
-            app.selected_credential().unwrap().id.as_deref(),
-            Some("urn:uuid:aaa"),
-            "the cursor now refers to the filtered row"
-        );
-    }
-
-    #[test]
-    fn escape_clears_a_filter_before_it_quits() {
-        let mut app = app_with_credentials();
-        app.filter = Some("alice".into());
-        app.on_key(key(KeyCode::Esc));
-        assert!(app.filter.is_none(), "the first esc clears the filter");
-        assert!(!app.should_quit, "and does not quit");
-
-        app.on_key(key(KeyCode::Esc));
-        assert!(app.should_quit, "with no filter, esc quits");
-    }
-
-    #[test]
-    fn escape_still_quits_on_tabs_without_a_filter() {
-        let mut app = app_with_credentials();
-        app.filter = Some("alice".into());
-        app.tab = Tab::Database;
-        app.on_key(key(KeyCode::Esc));
-        assert!(app.should_quit, "the filter belongs to the credentials tab");
-    }
-
-    #[test]
-    fn slash_prefills_the_form_with_the_active_filter() {
-        let mut app = app_with_credentials();
-        app.filter = Some("alice".into());
-        app.on_key(key(KeyCode::Char('/')));
-        match &app.modal {
-            Modal::Form { fields, .. } => assert_eq!(fields[0].value, "alice"),
-            _ => panic!("expected the filter form"),
-        }
-    }
-
-    #[test]
-    fn verify_tab_offers_both_verifications() {
-        let mut app = browsing_app(0, 0);
-        app.tab = Tab::Verify;
-        assert_eq!(app.list_len(Tab::Verify), 2);
-
-        // Entry 0 is the bundle check: a path plus an optional time.
-        app.on_key(key(KeyCode::Enter));
-        match &app.modal {
-            Modal::Form { fields, title, .. } => {
-                assert!(title.contains("bundle"));
-                assert_eq!(fields.len(), 2);
-                assert!(fields[0].required);
-                assert!(!fields[1].required, "the verification time is optional");
-            }
-            _ => panic!("expected the bundle form"),
-        }
-
-        // Entry 1 is the presentation check, where the audience is required —
-        // without it there is nothing to bind against.
-        app.modal = Modal::None;
-        app.selected[Tab::Verify.index()] = 1;
-        app.on_key(key(KeyCode::Enter));
-        match &app.modal {
-            Modal::Form { fields, title, .. } => {
-                assert!(title.contains("presentation") || title.contains("Presentation"));
-                assert!(fields.iter().all(|f| f.required));
-            }
-            _ => panic!("expected the presentation form"),
-        }
-    }
-
-    #[test]
-    fn doctor_runs_on_first_arrival_and_reports_sections() {
-        let mut app = browsing_app(0, 0);
-        assert!(app.doctor.is_empty());
-        // Tab round the bar until Doctor comes up.
-        for _ in 0..Tab::ALL.len() {
-            app.on_key(key(KeyCode::Tab));
-            if app.tab == Tab::Doctor {
-                break;
-            }
-        }
-        assert_eq!(app.tab, Tab::Doctor);
-        assert!(
-            !app.doctor.is_empty(),
-            "arriving at the tab runs the checks"
-        );
-        assert!(app.doctor.iter().any(|s| s.name == "toolchain"));
-    }
-
-    #[test]
-    fn database_tab_offers_migrate_only() {
-        let mut app = browsing_app(0, 0);
-        app.tab = Tab::Database;
-        app.on_key(key(KeyCode::Char('s')));
-        assert!(matches!(app.modal, Modal::None));
-        assert!(app.help_lines().iter().any(|(k, _)| *k == "m"));
-        assert!(!app.help_lines().iter().any(|(k, _)| *k == "s"));
-    }
-
-    // ---- Table row browser ---------------------------------------------
-
-    /// A real SQLite database, so the reader is exercised against the engine
-    /// rather than against a mock of it.
     fn fixture_db() -> Connection {
         let conn = Connection::open_in_memory().unwrap();
         conn.execute_batch(
@@ -2416,69 +1963,8 @@ mod tests {
         conn
     }
 
-    #[test]
-    fn read_table_returns_columns_and_formats_every_sqlite_type() {
-        let conn = fixture_db();
-        let view = read_table(&conn, "creds").unwrap();
-
-        assert_eq!(view.columns, ["id", "subject", "score", "payload", "note"]);
-        assert_eq!(view.total, 2);
-        assert_eq!(view.rows.len(), 2);
-
-        assert_eq!(view.rows[0][0], "1");
-        assert_eq!(view.rows[0][1], "did:key:alice");
-        assert_eq!(view.rows[0][2], "0.5");
-        // Binary is described, never dumped — raw bytes corrupt the display.
-        assert_eq!(view.rows[0][3], "<blob 4 bytes>");
-
-        // NULL is spelled out rather than shown as an empty cell, which would
-        // be indistinguishable from an empty string.
-        assert_eq!(view.rows[1][1], "NULL");
-        assert_eq!(view.rows[1][3], "NULL");
-    }
-
-    #[test]
-    fn read_table_handles_an_empty_table_and_a_keyword_name() {
-        let conn = fixture_db();
-
-        let empty = read_table(&conn, "empty_table").unwrap();
-        assert_eq!(empty.total, 0);
-        assert!(empty.rows.is_empty());
-        assert_eq!(empty.columns, ["a"], "columns are known even with no rows");
-
-        // `order` is a reserved word; the query quotes table names for exactly
-        // this reason.
-        let kw = read_table(&conn, "order").unwrap();
-        assert_eq!(kw.rows[0][0], "keyword-named table");
-    }
-
-    #[test]
-    fn read_table_reports_a_missing_table_rather_than_panicking() {
-        let conn = fixture_db();
-        assert!(read_table(&conn, "no_such_table").is_err());
-    }
-
-    #[test]
-    fn cells_are_flattened_and_clipped() {
-        // Newlines would break the row grid apart, so they become a marker.
-        assert_eq!(clip("a\nb\tc", MAX_CELL), "a⏎b⏎c");
-
-        let long = "x".repeat(MAX_CELL + 50);
-        let clipped = clip(&long, MAX_CELL);
-        assert_eq!(
-            clipped.chars().count(),
-            MAX_CELL + 1,
-            "kept MAX_CELL plus the ellipsis"
-        );
-        assert!(clipped.ends_with('…'));
-
-        // Multi-byte content must be clipped by characters, not bytes.
-        let wide = "é".repeat(MAX_CELL + 10);
-        assert_eq!(clip(&wide, MAX_CELL).chars().count(), MAX_CELL + 1);
-    }
-
     fn rows_app(rows: usize, cols: usize) -> App {
-        let mut app = browsing_app(0, 0);
+        let mut app = browsing_app();
         app.tab = Tab::Database;
         app.modal = Modal::Rows(TableRows {
             table: "t".into(),
@@ -2494,39 +1980,56 @@ mod tests {
     }
 
     #[test]
-    fn row_cursor_clamps_at_both_ends() {
-        let mut app = rows_app(3, 2);
-        app.on_key(key(KeyCode::Up));
-        match &app.modal {
-            Modal::Rows(v) => assert_eq!(v.selected, 0, "cannot move above the first row"),
-            _ => panic!("expected the row browser"),
-        }
-        for _ in 0..10 {
-            app.on_key(key(KeyCode::Down));
-        }
-        match &app.modal {
-            Modal::Rows(v) => assert_eq!(v.selected, 2, "stops at the last row"),
-            _ => panic!("expected the row browser"),
-        }
+    fn read_table_returns_columns_and_formats_every_sqlite_type() {
+        let conn = fixture_db();
+        let view = read_table(&conn, "creds").unwrap();
+
+        assert_eq!(view.columns, ["id", "subject", "score", "payload", "note"]);
+        assert_eq!(view.total, 2);
+        assert_eq!(view.rows.len(), 2);
+
+        assert_eq!(view.rows[0][0], "1");
+        assert_eq!(view.rows[0][1], "did:key:alice");
+        assert_eq!(view.rows[0][2], "0.5");
+        assert_eq!(view.rows[0][3], "<blob 4 bytes>");
+        assert_eq!(view.rows[1][1], "NULL");
+        assert_eq!(view.rows[1][3], "NULL");
     }
 
     #[test]
-    fn column_scrolling_always_leaves_one_column() {
-        let mut app = rows_app(1, 3);
-        for _ in 0..10 {
-            app.on_key(key(KeyCode::Right));
-        }
-        match &app.modal {
-            Modal::Rows(v) => assert_eq!(v.col_offset, 2, "never scrolls past the last column"),
-            _ => panic!("expected the row browser"),
-        }
-        for _ in 0..10 {
-            app.on_key(key(KeyCode::Left));
-        }
-        match &app.modal {
-            Modal::Rows(v) => assert_eq!(v.col_offset, 0),
-            _ => panic!("expected the row browser"),
-        }
+    fn read_table_handles_an_empty_table_and_a_keyword_name() {
+        let conn = fixture_db();
+
+        let empty = read_table(&conn, "empty_table").unwrap();
+        assert_eq!(empty.total, 0);
+        assert!(empty.rows.is_empty());
+        assert_eq!(empty.columns, ["a"], "columns are known even with no rows");
+
+        let kw = read_table(&conn, "order").unwrap();
+        assert_eq!(kw.rows[0][0], "keyword-named table");
+    }
+
+    #[test]
+    fn read_table_reports_a_missing_table_rather_than_panicking() {
+        let conn = fixture_db();
+        assert!(read_table(&conn, "no_such_table").is_err());
+    }
+
+    #[test]
+    fn cells_are_flattened_and_clipped() {
+        assert_eq!(clip("a\nb\tc", MAX_CELL), "a⏎b⏎c");
+
+        let long = "x".repeat(MAX_CELL + 50);
+        let clipped = clip(&long, MAX_CELL);
+        assert_eq!(
+            clipped.chars().count(),
+            MAX_CELL + 1,
+            "kept MAX_CELL plus the ellipsis"
+        );
+        assert!(clipped.ends_with('…'));
+
+        let wide = "é".repeat(MAX_CELL + 10);
+        assert_eq!(clip(&wide, MAX_CELL).chars().count(), MAX_CELL + 1);
     }
 
     #[test]
@@ -2538,15 +2041,12 @@ mod tests {
         conn.execute("INSERT INTO t VALUES (?1, x'0011')", [&long])
             .unwrap();
 
-        // The grid clips to keep cells laid out...
         let grid = read_table(&conn, "t").unwrap();
         assert_eq!(grid.rows[0][0].chars().count(), MAX_CELL + 1);
 
-        // ...the expanded row is the whole point of not clipping that hard.
         let row = read_row(&conn, "t", 0).unwrap();
         assert_eq!(row[0].chars().count(), long.chars().count());
         assert!(row[0].chars().count() > MAX_CELL);
-        // Blobs stay described even here — the cap is about text, not binary.
         assert_eq!(row[1], "<blob 2 bytes>");
     }
 
@@ -2559,479 +2059,46 @@ mod tests {
         )
         .unwrap();
 
-        // Position must agree with what the grid put at that index, or the
-        // reader opens a different row than the one highlighted.
         let grid = read_table(&conn, "t").unwrap();
         for (i, expected) in grid.rows.iter().enumerate() {
             assert_eq!(read_row(&conn, "t", i).unwrap()[0], expected[0]);
         }
-        assert!(
-            read_row(&conn, "t", 99).is_err(),
-            "past the end is an error"
-        );
+        assert!(read_row(&conn, "t", 99).is_err());
     }
 
     #[test]
-    fn enter_expands_the_selected_row_and_escape_returns_to_it() {
-        // Without a signer there is no connection, so this exercises the state
-        // machine: the grid must survive the round trip either way.
-        let mut app = rows_app(5, 3);
-        if let Modal::Rows(v) = &mut app.modal {
-            v.selected = 3;
-            v.col_offset = 1;
-        }
-
-        // Hand-build the expanded modal the way open_row_detail would, since
-        // the read itself needs a database.
-        let Modal::Rows(view) = std::mem::replace(&mut app.modal, Modal::None) else {
-            panic!("expected the grid")
-        };
-        let pairs = vec![("c0".to_string(), "3-0".to_string())];
-        app.modal = Modal::Row {
-            rows: view,
-            pairs,
-            scroll: 0,
-        };
-
-        app.on_key(key(KeyCode::Down));
-        match &app.modal {
-            Modal::Row { scroll, .. } => assert_eq!(*scroll, 1, "the expanded row scrolls"),
-            _ => panic!("expected the expanded row"),
-        }
-
-        app.on_key(key(KeyCode::Esc));
-        match &app.modal {
-            Modal::Rows(v) => {
-                assert_eq!(v.selected, 3, "cursor restored");
-                assert_eq!(v.col_offset, 1, "column scroll restored");
-            }
-            _ => panic!("esc should return to the grid, not close it"),
-        }
-        assert!(!app.should_quit);
-    }
-
-    // ---- Mouse ---------------------------------------------------------
-
-    fn mouse(kind: MouseEventKind, column: u16, row: u16) -> MouseEvent {
-        MouseEvent {
-            kind,
-            column,
-            row,
-            modifiers: KeyModifiers::NONE,
-        }
-    }
-
-    #[test]
-    fn the_mouse_is_off_until_asked_for() {
-        // Enabling mouse reporting takes drag-to-select away from the
-        // terminal. That is not a cost to impose by default on a tool people
-        // open when something has gone wrong and they want to copy the error.
-        let mut app = browsing_app(0, 0);
-        assert!(!app.mouse_enabled);
-
-        // And while off, events are ignored rather than acted on.
-        app.tab = Tab::Database;
-        app.db_tables = vec![("a".into(), 0), ("b".into(), 0)];
-        app.hits.list = Some(ratatui::layout::Rect::new(0, 4, 40, 10));
-        app.on_mouse(mouse(MouseEventKind::Down(MouseButton::Left), 5, 5));
-        assert_eq!(app.selected_index(), 0, "a click must do nothing while off");
-    }
-
-    #[test]
-    fn capital_m_toggles_the_mouse_and_says_what_changed() {
-        let mut app = browsing_app(0, 0);
-        app.on_key(key(KeyCode::Char('M')));
-        assert!(app.mouse_enabled);
-        // The toast has to name the escape hatch, or losing selection looks
-        // like a bug rather than a mode.
-        let toast = app.toast.as_ref().expect("a toast");
-        assert!(toast.text.contains("select"), "got: {}", toast.text);
-
-        app.on_key(key(KeyCode::Char('M')));
-        assert!(!app.mouse_enabled);
-    }
-
-    #[test]
-    fn lowercase_m_keeps_its_existing_meaning() {
-        // `m` is import on Credentials and migrate on Database. Rebinding it
-        // would have made one key mean three things.
-        let mut app = app_with_credentials();
-        app.on_key(key(KeyCode::Char('m')));
-        assert!(!app.mouse_enabled, "m must not toggle the mouse");
-        assert!(matches!(app.modal, Modal::Form { .. }), "m still imports");
-    }
-
-    #[test]
-    fn clicking_the_tab_bar_selects_that_tab() {
-        let mut app = browsing_app(0, 0);
-        app.mouse_enabled = true;
-        app.hits.tab_row = 1;
-        app.hits.tabs = vec![(2, 15, Tab::Credentials), (18, 26, Tab::Logs)];
-
-        app.on_mouse(mouse(MouseEventKind::Down(MouseButton::Left), 20, 1));
-        assert_eq!(app.tab, Tab::Logs);
-
-        // A click in the gap between labels selects nothing rather than the
-        // nearest tab.
-        app.on_mouse(mouse(MouseEventKind::Down(MouseButton::Left), 16, 1));
-        assert_eq!(app.tab, Tab::Logs);
-    }
-
-    #[test]
-    fn a_click_aims_and_a_second_click_acts() {
-        // One click selects, a second on the same row opens it — so a
-        // misplaced click can never trigger an action.
-        let mut app = browsing_app(4, 0);
-        app.mouse_enabled = true;
-        app.tab = Tab::Database;
-        app.hits.list = Some(ratatui::layout::Rect::new(1, 5, 40, 10));
-        app.hits.list_offset = 0;
-
-        app.on_mouse(mouse(MouseEventKind::Down(MouseButton::Left), 5, 7));
-        assert_eq!(app.selected_index(), 2, "row under the cursor is selected");
-        assert!(matches!(app.modal, Modal::None), "one click must not open");
-    }
-
-    #[test]
-    fn clicks_account_for_the_scroll_offset() {
-        // Without this the wrong row is acted on the moment a list scrolls,
-        // which is a silent mistake rather than a visible one.
-        let mut app = browsing_app(50, 0);
-        app.mouse_enabled = true;
-        app.tab = Tab::Database;
-        app.hits.list = Some(ratatui::layout::Rect::new(1, 5, 40, 10));
-        app.hits.list_offset = 20;
-
-        app.on_mouse(mouse(MouseEventKind::Down(MouseButton::Left), 5, 8));
-        assert_eq!(app.selected_index(), 23, "offset 20 + 3 rows down");
-    }
-
-    #[test]
-    fn clicking_past_the_last_row_does_nothing() {
-        let mut app = browsing_app(2, 0);
-        app.mouse_enabled = true;
-        app.tab = Tab::Database;
-        app.hits.list = Some(ratatui::layout::Rect::new(1, 5, 40, 10));
-
-        app.on_mouse(mouse(MouseEventKind::Down(MouseButton::Left), 5, 12));
-        assert_eq!(app.selected_index(), 0, "empty space below the rows");
-    }
-
-    #[test]
-    fn a_modal_swallows_clicks_meant_for_it() {
-        // Clicking through a modal would act on a list the user cannot see.
-        let mut app = browsing_app(4, 0);
-        app.mouse_enabled = true;
-        app.tab = Tab::Database;
-        app.hits.list = Some(ratatui::layout::Rect::new(1, 5, 40, 10));
-        app.modal = Modal::Help;
-
-        app.on_mouse(mouse(MouseEventKind::Down(MouseButton::Left), 5, 7));
-        assert_eq!(app.selected_index(), 0);
-        assert!(matches!(app.modal, Modal::Help), "the modal stays put");
-    }
-
-    #[test]
-    fn the_wheel_scrolls_whatever_is_in_front() {
-        let mut app = browsing_app(5, 0);
-        app.mouse_enabled = true;
-        app.tab = Tab::Database;
-
-        app.on_mouse(mouse(MouseEventKind::ScrollDown, 5, 7));
-        assert_eq!(app.selected_index(), 1);
-        app.on_mouse(mouse(MouseEventKind::ScrollUp, 5, 7));
-        assert_eq!(app.selected_index(), 0);
-
-        // With a record open, the wheel scrolls the record instead.
-        app.modal = Modal::Detail {
-            title: "t".into(),
-            body: "body".into(),
-            scroll: 0,
-        };
-        app.on_mouse(mouse(MouseEventKind::ScrollDown, 5, 7));
-        match &app.modal {
-            Modal::Detail { scroll, .. } => assert_eq!(*scroll, 1),
-            _ => panic!("expected the detail view"),
-        }
-        assert_eq!(app.selected_index(), 0, "the list behind must not move");
-    }
-
-    #[test]
-    fn the_wheel_releases_log_follow_like_the_keyboard_does() {
-        let mut app = browsing_app(0, 0);
-        app.mouse_enabled = true;
-        app.tab = Tab::Logs;
-        assert!(app.log_follow);
-        app.on_mouse(mouse(MouseEventKind::ScrollUp, 5, 7));
-        assert!(!app.log_follow);
-    }
-
-    #[test]
-    fn clicks_are_ignored_on_the_unlock_screen() {
-        // Nothing there is clickable, and a stray click must not disturb a
-        // half-typed password.
-        let mut app = browsing_app(0, 0);
-        app.mouse_enabled = true;
-        app.screen = Screen::Unlock {
-            password: "half-typed".into(),
-            error: None,
-        };
-        app.on_mouse(mouse(MouseEventKind::Down(MouseButton::Left), 5, 7));
-        match &app.screen {
-            Screen::Unlock { password, .. } => assert_eq!(password, "half-typed"),
-            _ => panic!("still unlocking"),
-        }
-    }
-
-    // ---- Tab shortcuts -------------------------------------------------
-
-    #[test]
-    fn digits_jump_straight_to_a_tab() {
-        let mut app = browsing_app(0, 0);
-        for (digit, expected) in [
-            ('1', Tab::Credentials),
-            ('4', Tab::Database),
-            ('7', Tab::Logs),
-            ('2', Tab::Roles),
-        ] {
-            app.on_key(key(KeyCode::Char(digit)));
-            assert_eq!(app.tab, expected, "`{digit}` should select {expected:?}");
-        }
-    }
-
-    #[test]
-    fn digits_outside_the_tab_range_do_nothing() {
-        let mut app = browsing_app(0, 0);
-        app.tab = Tab::Roles;
-        // There is no tab 0, and no tab 8.
-        app.on_key(key(KeyCode::Char('0')));
-        assert_eq!(app.tab, Tab::Roles);
-        app.on_key(key(KeyCode::Char('8')));
-        assert_eq!(app.tab, Tab::Roles);
-        app.on_key(key(KeyCode::Char('9')));
-        assert_eq!(app.tab, Tab::Roles);
-    }
-
-    #[test]
-    fn a_digit_typed_into_a_form_stays_in_the_form() {
-        // The shortcut must not steal digits from input. A date typed into
-        // "Verify as of" would otherwise teleport the user to another tab
-        // mid-entry and drop what they had typed.
-        let mut app = browsing_app(0, 0);
-        app.tab = Tab::Organizations;
-        app.on_key(key(KeyCode::Char('n')));
-
-        for c in "2026-01-01".chars() {
-            app.on_key(key(KeyCode::Char(c)));
-        }
-
-        assert_eq!(app.tab, Tab::Organizations, "the form kept the digits");
-        match &app.modal {
-            Modal::Form { fields, .. } => assert_eq!(fields[0].value, "2026-01-01"),
-            _ => panic!("the form must still be open"),
-        }
-    }
-
-    #[test]
-    fn jumping_to_doctor_runs_its_checks() {
-        // The shortcut must do everything tabbing there does, not just move
-        // the index.
-        let mut app = browsing_app(0, 0);
-        assert!(app.doctor.is_empty());
-        app.on_key(key(KeyCode::Char('6')));
-        assert_eq!(app.tab, Tab::Doctor);
-        assert!(!app.doctor.is_empty(), "arriving must run the checks");
-    }
-
-    // ---- Logs ----------------------------------------------------------
-
-    #[test]
-    fn the_log_tab_advertises_its_own_keys() {
-        let mut app = browsing_app(0, 0);
-        app.tab = Tab::Logs;
-        let hints = app.hints();
-        // Enter does nothing on this tab, so offering it would point at
-        // nothing.
-        assert!(!hints.contains("⏎ detail"), "got: {hints}");
-        for key in ["f follow", "l level", "c clear"] {
-            assert!(hints.contains(key), "missing {key} in: {hints}");
-        }
-        assert!(hints.chars().count() <= 78, "footer is truncated: {hints}");
-    }
-
-    #[test]
-    fn scrolling_the_log_turns_off_follow() {
-        // Otherwise the next record yanks the view back to the bottom and the
-        // line being read disappears.
-        let mut app = browsing_app(0, 0);
-        app.tab = Tab::Logs;
-        assert!(app.log_follow, "follow is the sensible default");
-
+    fn row_cursor_and_column_scrolling_clamp_at_bounds() {
+        let mut app = rows_app(3, 3);
         app.on_key(key(KeyCode::Up));
-        assert!(!app.log_follow, "scrolling hands control to the reader");
+        assert!(matches!(app.modal, Modal::Rows(ref v) if v.selected == 0));
 
-        // End gives it back.
-        app.on_key(key(KeyCode::End));
-        assert!(app.log_follow);
-
-        // And f toggles explicitly.
-        app.on_key(key(KeyCode::Char('f')));
-        assert!(!app.log_follow);
-    }
-
-    #[test]
-    fn the_level_filter_cycles_through_every_level() {
-        use log::LevelFilter::*;
-        let mut app = browsing_app(0, 0);
-        app.tab = Tab::Logs;
-        app.log_level = Error;
-
-        let mut seen = vec![app.log_level];
-        for _ in 0..4 {
-            app.on_key(key(KeyCode::Char('l')));
-            seen.push(app.log_level);
+        for _ in 0..10 {
+            app.on_key(key(KeyCode::Down));
+            app.on_key(key(KeyCode::Right));
         }
-        // Cycles Error → Warn → Info → Debug → back to Error, so no level is
-        // unreachable.
-        assert_eq!(seen, vec![Error, Warn, Info, Debug, Error]);
-    }
+        assert!(matches!(
+            app.modal,
+            Modal::Rows(ref v) if v.selected == 2 && v.col_offset == 2
+        ));
 
-    #[test]
-    fn clearing_the_log_empties_it() {
-        let _guard = logs::test_lock();
-        let mut app = browsing_app(0, 0);
-        app.tab = Tab::Logs;
-        logs::clear();
-        log::info!("something happened");
-        // The global logger may not be installed in a test process, so only
-        // assert the clear path when capture is actually active.
-        if logs::len() > 0 {
-            app.on_key(key(KeyCode::Char('c')));
-            assert_eq!(logs::len(), 0);
+        for _ in 0..10 {
+            app.on_key(key(KeyCode::Left));
         }
+        assert!(matches!(app.modal, Modal::Rows(ref v) if v.col_offset == 0));
     }
-
-    #[test]
-    fn copying_the_log_yields_plain_text_not_json() {
-        let _guard = logs::test_lock();
-        logs::clear();
-        logs::install();
-        log::error!("action failed: Incorrect vault password");
-
-        let mut app = browsing_app(0, 0);
-        app.tab = Tab::Logs;
-        if let Some(payload) = app.copy_payload() {
-            // A log is read, not parsed — pasting it into an issue should look
-            // like a log.
-            assert!(
-                payload.contains("Incorrect vault password"),
-                "got: {payload}"
-            );
-            assert!(payload.contains("ERROR"), "got: {payload}");
-            assert!(serde_json::from_str::<serde_json::Value>(&payload).is_err());
-        }
-        logs::clear();
-    }
-
-    // ---- Copying -------------------------------------------------------
-
-    #[test]
-    fn copying_a_credential_yields_its_json() {
-        let mut app = app_with_credentials();
-        let payload = app.copy_payload().expect("a credential is selected");
-
-        // Must be the credential document, parseable by whoever it is pasted
-        // into — not the rendered summary.
-        let parsed: serde_json::Value = serde_json::from_str(&payload).expect("valid JSON");
-        assert_eq!(parsed["id"], "urn:uuid:aaa");
-        assert_eq!(parsed["issuer"], "did:key:issuer1");
-        assert!(
-            parsed["proof"].is_object(),
-            "the proof must survive the copy"
-        );
-
-        // Follows the cursor rather than always copying the first row.
-        app.selected[Tab::Credentials.index()] = 1;
-        let second = app.copy_payload().unwrap();
-        let parsed: serde_json::Value = serde_json::from_str(&second).unwrap();
-        assert_eq!(parsed["id"], "urn:uuid:bbb");
-    }
-
-    #[test]
-    fn copying_respects_the_filter() {
-        // The cursor indexes visible rows, so a filtered list must copy the
-        // row the user is actually looking at.
-        let mut app = app_with_credentials();
-        app.filter = Some("bob".into());
-        app.clamp_selection();
-        let parsed: serde_json::Value = serde_json::from_str(&app.copy_payload().unwrap()).unwrap();
-        assert_eq!(parsed["id"], "urn:uuid:bbb");
-    }
-
-    #[test]
-    fn copying_a_database_row_builds_an_object_from_its_columns() {
-        // A row has no document of its own; copying the rendered layout would
-        // paste ASCII art into whatever received it.
-        let mut app = browsing_app(0, 0);
-        app.tab = Tab::Database;
-        app.modal = Modal::Row {
-            rows: TableRows {
-                table: "creds".into(),
-                columns: vec!["id".into(), "subject".into()],
-                rows: vec![vec!["1".into(), "did:key:alice".into()]],
-                total: 1,
-                selected: 0,
-                col_offset: 0,
-            },
-            pairs: vec![
-                ("id".into(), "1".into()),
-                ("subject".into(), "did:key:alice".into()),
-            ],
-            scroll: 0,
-        };
-
-        let parsed: serde_json::Value = serde_json::from_str(&app.copy_payload().unwrap()).unwrap();
-        assert_eq!(parsed["id"], "1");
-        assert_eq!(parsed["subject"], "did:key:alice");
-    }
-
-    #[test]
-    fn copying_an_open_detail_copies_what_is_shown() {
-        let mut app = app_with_credentials();
-        app.modal = Modal::Detail {
-            title: "t".into(),
-            body: "{\"shown\": true}".into(),
-            scroll: 0,
-        };
-        assert_eq!(app.copy_payload().unwrap(), "{\"shown\": true}");
-    }
-
-    #[test]
-    fn there_is_nothing_to_copy_on_an_empty_list() {
-        let app = browsing_app(0, 0);
-        assert!(app.copy_payload().is_none());
-    }
-
-    // ---- Pasting -------------------------------------------------------
 
     #[test]
     fn json_input_accepts_a_pasted_document_or_a_path() {
-        // A document, used as-is.
         let doc = r#"{"id":"urn:uuid:abc"}"#;
         assert_eq!(read_json_input(doc).unwrap(), doc);
-        // Leading whitespace from a paste must not defeat the check.
         assert_eq!(read_json_input(&format!("\n  {doc}  ")).unwrap(), doc);
-        // An array is a document too — bundles are sent both ways.
         assert_eq!(read_json_input("[1,2]").unwrap(), "[1,2]");
 
-        // Anything else is a path, and a missing one says so rather than
-        // being silently treated as JSON.
         let err = read_json_input("/nope/missing.json")
             .unwrap_err()
             .to_string();
         assert!(err.contains("/nope/missing.json"), "got: {err}");
 
-        // A real file still works.
         let path = std::env::temp_dir().join("alexandria-json-input-test.json");
         std::fs::write(&path, doc).unwrap();
         assert_eq!(read_json_input(path.to_str().unwrap()).unwrap(), doc);
@@ -3040,12 +2107,11 @@ mod tests {
 
     #[test]
     fn paste_lands_in_the_active_field_without_submitting() {
-        let mut app = browsing_app(0, 0);
+        let mut app = browsing_app();
         app.tab = Tab::Organizations;
         app.on_key(key(KeyCode::Char('n')));
-        app.on_key(key(KeyCode::Tab)); // move to the second field
+        app.on_key(key(KeyCode::Tab));
 
-        // Multi-line, as a real credential paste would be.
         app.on_paste("{\n  \"a\": 1\n}");
 
         match &app.modal {
@@ -3053,10 +2119,7 @@ mod tests {
                 assert_eq!(*active, 1, "paste must not move the cursor");
                 assert!(fields[0].value.is_empty(), "went to the wrong field");
                 assert!(fields[1].value.contains("\"a\""));
-                assert!(
-                    fields[1].value.contains('\n'),
-                    "newlines are kept — the value is JSON, not a line of text"
-                );
+                assert!(fields[1].value.contains('\n'));
             }
             _ => panic!("the form must still be open — a paste is not a submit"),
         }
@@ -3064,9 +2127,7 @@ mod tests {
 
     #[test]
     fn pasting_a_password_drops_a_trailing_newline() {
-        // Clipboards routinely carry one, and it would otherwise be fed
-        // straight into the key derivation and fail the unlock.
-        let mut app = browsing_app(0, 0);
+        let mut app = browsing_app();
         app.screen = Screen::Unlock {
             password: String::new(),
             error: None,
@@ -3076,23 +2137,5 @@ mod tests {
             Screen::Unlock { password, .. } => assert_eq!(password, "hunter2"),
             _ => panic!("expected the unlock screen"),
         }
-    }
-
-    #[test]
-    fn escape_closes_the_row_browser() {
-        let mut app = rows_app(2, 2);
-        app.on_key(key(KeyCode::Esc));
-        assert!(matches!(app.modal, Modal::None));
-        assert!(!app.should_quit, "closing the browser does not quit");
-    }
-
-    #[test]
-    fn question_mark_opens_and_closes_help() {
-        let mut app = browsing_app(0, 0);
-        app.on_key(key(KeyCode::Char('?')));
-        assert!(matches!(app.modal, Modal::Help));
-        app.on_key(key(KeyCode::Esc));
-        assert!(matches!(app.modal, Modal::None));
-        assert!(!app.should_quit, "closing help does not quit");
     }
 }

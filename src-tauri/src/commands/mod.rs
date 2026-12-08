@@ -51,7 +51,7 @@ pub mod interview;
 pub mod keyword_search;
 pub mod learner_notebook;
 pub mod learning_records;
-#[cfg(test)]
+#[cfg(all(test, feature = "live-demo"))]
 mod live_demo;
 pub mod meaning_search;
 pub mod network;

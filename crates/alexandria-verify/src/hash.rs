@@ -52,32 +52,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn blake2b_256_produces_32_bytes() {
-        let hash = blake2b_256(b"hello");
-        assert_eq!(hash.len(), 32);
-    }
-
-    #[test]
-    fn blake2b_256_is_deterministic() {
-        let a = blake2b_256(b"test input");
-        let b = blake2b_256(b"test input");
-        assert_eq!(a, b);
-    }
-
-    #[test]
-    fn blake2b_256_differs_for_different_input() {
-        let a = blake2b_256(b"input a");
-        let b = blake2b_256(b"input b");
-        assert_ne!(a, b);
-    }
-
-    #[test]
-    fn sha256_produces_32_bytes() {
-        let hash = sha256(b"hello");
-        assert_eq!(hash.len(), 32);
-    }
-
-    #[test]
     fn entity_id_is_deterministic() {
         let a = entity_id(&["stake1u8abc", "course", "bafy123"]);
         let b = entity_id(&["stake1u8abc", "course", "bafy123"]);

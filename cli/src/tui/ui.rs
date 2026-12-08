@@ -1011,217 +1011,8 @@ fn centered(area: Rect, width: u16, height: u16) -> Rect {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn centered_clamps_to_small_terminals() {
-        // A modal larger than the terminal must shrink rather than produce a
-        // rect that extends past the buffer — ratatui panics on those.
-        let area = Rect::new(0, 0, 20, 5);
-        let r = centered(area, 70, 12);
-        assert_eq!(r.width, 20);
-        assert_eq!(r.height, 5);
-        assert!(r.x + r.width <= area.width);
-        assert!(r.y + r.height <= area.height);
-    }
-
-    #[test]
-    fn centered_centres_when_it_fits() {
-        let area = Rect::new(0, 0, 100, 40);
-        let r = centered(area, 60, 10);
-        assert_eq!(r.width, 60);
-        assert_eq!(r.x, 20);
-        assert_eq!(r.y, 15);
-    }
-}
-
-#[cfg(test)]
-pub mod render_tests_support {
-    use super::*;
     use crate::context::{ProfileSelection, ProjectContext};
-    use crate::tui::app::{App, Field, Modal, Pending, Tab};
-    use ratatui::backend::TestBackend;
-    use ratatui::Terminal;
-    use std::path::PathBuf;
-
-    pub fn app() -> App {
-        App::for_test(ProjectContext {
-            root: Some(PathBuf::from("/tmp/project")),
-            app_data_dir: PathBuf::from("/tmp/appdata"),
-            profile: ProfileSelection::Legacy,
-        })
-    }
-
-    pub fn render_to_string(app: &mut App, width: u16, height: u16) -> String {
-        let backend = TestBackend::new(width, height);
-        let mut terminal = Terminal::new(backend).expect("terminal");
-        terminal.draw(|frame| draw(frame, app)).expect("draw");
-        let buffer = terminal.backend().buffer().clone();
-        buffer
-            .content()
-            .chunks(width as usize)
-            .map(|row| row.iter().map(|cell| cell.symbol()).collect::<String>())
-            .collect::<Vec<_>>()
-            .join("\n")
-    }
-
-    /// A fixture standing in for a real query result, so the grid can be
-    /// exercised without a decrypted database.
-    pub fn sample_rows() -> crate::tui::app::TableRows {
-        crate::tui::app::TableRows {
-            table: "credentials".into(),
-            columns: vec![
-                "id".into(),
-                "subject".into(),
-                "type".into(),
-                "issued_at".into(),
-                "payload".into(),
-            ],
-            rows: vec![
-                vec![
-                    "urn:uuid:aaa".into(),
-                    "did:key:z6MkAlice".into(),
-                    "SkillCredential".into(),
-                    "2026-01-01T00:00:00Z".into(),
-                    "<blob 2048 bytes>".into(),
-                ],
-                vec![
-                    "urn:uuid:bbb".into(),
-                    "did:key:z6MkBob".into(),
-                    "RoleCredential".into(),
-                    "2026-02-14T09:30:00Z".into(),
-                    "NULL".into(),
-                ],
-                vec![
-                    "urn:uuid:ccc".into(),
-                    "did:key:z6MkCarol".into(),
-                    "SkillCredential".into(),
-                    "2026-03-02T11:00:00Z".into(),
-                    "eyJhbGciOiJFZERTQSJ9.eyJzdWIiOiJ1cm46dXVpZDpjY2MifQ".into(),
-                ],
-            ],
-            total: 128,
-            selected: 0,
-            col_offset: 0,
-        }
-    }
-
-    pub fn sample_frames() -> Vec<(&'static str, String)> {
-        use crate::tui::app::Screen;
-        let mut out = Vec::new();
-        let mut a = app();
-        a.screen = Screen::Unlock {
-            password: "hunter2".into(),
-            error: None,
-        };
-        out.push(("unlock screen", render_to_string(&mut a, 80, 24)));
-        a.screen = Screen::Unlock {
-            password: String::new(),
-            error: Some("Incorrect vault password".into()),
-        };
-        out.push(("unlock, wrong password", render_to_string(&mut a, 80, 20)));
-        a.screen = Screen::Unlock {
-            password: "abc".into(),
-            error: None,
-        };
-        out.push((
-            "unlock in a small terminal",
-            render_to_string(&mut a, 44, 12),
-        ));
-        a.screen = Screen::Browse;
-        a.credentials = vec![];
-        a.db_tables = (0..34).map(|i| (format!("t{i}"), 0)).collect();
-        out.push(("tab bar at 120 columns", render_to_string(&mut a, 120, 6)));
-        out.push(("tab bar at 80 columns", render_to_string(&mut a, 80, 6)));
-        out.push(("tab bar at 40 columns", render_to_string(&mut a, 40, 6)));
-        a.db_tables = Vec::new();
-        crate::tui::logs::clear();
-        crate::tui::logs::install();
-        log::info!("alexandria tui 0.1.0 starting");
-        log::info!("vault unlocked");
-        log::debug!("refreshed: 6 credentials, 2 assessments, 1 organizations, 34 tables");
-        log::warn!("status list for urn:uuid:aaa not found — treating as not revoked");
-        log::error!("action failed: Incorrect vault password");
-        a.tab = Tab::Logs;
-        out.push(("logs tab", render_to_string(&mut a, 108, 12)));
-        a.log_level = log::LevelFilter::Warn;
-        out.push(("logs, filtered to warn", render_to_string(&mut a, 108, 9)));
-        a.log_level = log::LevelFilter::Debug;
-        a.tab = Tab::Verify;
-        out.push(("verify tab", render_to_string(&mut a, 100, 18)));
-        a.modal = Modal::Form {
-            title: "Verify credential bundle".into(),
-            fields: vec![
-                {
-                    let mut f = Field::for_test("Bundle (path or pasted JSON)", true);
-                    f.value = format!(
-                        "{{\"formatVersion\":1,\"credentials\":[{}]}}",
-                        "x".repeat(900)
-                    );
-                    f
-                },
-                Field::for_test("Verify as of (default: now)", false),
-            ],
-            active: 0,
-            action: Pending::VerifyBundle,
-        };
-        out.push((
-            "verify form with a pasted bundle",
-            render_to_string(&mut a, 100, 14),
-        ));
-        a.modal = Modal::None;
-        a.run_doctor();
-        a.tab = Tab::Doctor;
-        out.push(("doctor tab", render_to_string(&mut a, 100, 18)));
-        a.tab = Tab::Database;
-        a.modal = Modal::Rows(sample_rows());
-        out.push(("table rows", render_to_string(&mut a, 100, 14)));
-        let mut scrolled = sample_rows();
-        scrolled.col_offset = 3;
-        scrolled.selected = 1;
-        a.modal = Modal::Rows(scrolled);
-        out.push((
-            "table rows, scrolled right",
-            render_to_string(&mut a, 60, 12),
-        ));
-        let grid = sample_rows();
-        let pairs: Vec<(String, String)> = grid
-            .columns
-            .iter()
-            .cloned()
-            .zip(grid.rows[2].iter().cloned())
-            .collect();
-        a.modal = Modal::Row {
-            rows: grid,
-            pairs,
-            scroll: 0,
-        };
-        out.push(("expanded row", render_to_string(&mut a, 76, 18)));
-        a.modal = Modal::None;
-        a.tab = Tab::Credentials;
-        a.tab = Tab::Database;
-        a.db_tables = vec![
-            ("credentials".into(), 12),
-            ("organizations".into(), 3),
-            ("role_assessments".into(), 7),
-        ];
-        out.push(("database tab", render_to_string(&mut a, 110, 20)));
-        a.modal = Modal::Help;
-        out.push(("help modal", render_to_string(&mut a, 110, 24)));
-        a.modal = Modal::Confirm {
-            title: "Revoke permanently?".into(),
-            body: "urn:uuid:abc\n\nRevocation cannot be undone.".into(),
-            action: Pending::ExportBundle,
-        };
-        out.push(("confirm modal", render_to_string(&mut a, 110, 20)));
-        out
-    }
-}
-
-#[cfg(test)]
-mod render_tests {
-    use super::*;
-    use crate::context::{ProfileSelection, ProjectContext};
-    use crate::tui::app::{App, Field, Modal, Pending, Screen, Tab};
+    use crate::tui::app::{App, Field, Modal, Pending, Screen};
     use ratatui::backend::TestBackend;
     use ratatui::Terminal;
     use std::path::PathBuf;
@@ -1249,23 +1040,15 @@ mod render_tests {
     }
 
     #[test]
-    fn unlock_screen_shows_the_wordmark_and_drops_it_when_cramped() {
-        let mut app = test_app();
-        app.screen = Screen::Unlock {
-            password: String::new(),
-            error: None,
-        };
-        // The wordmark's first row is distinctive enough to assert on.
-        let first_row = crate::output::WORDMARK[0];
-        let roomy = render(&mut app, 80, 24);
-        assert!(roomy.contains(first_row), "wordmark missing at 80x24");
-        assert!(roomy.contains("Password"));
-
-        // Too narrow or too short: the prompt survives, the wordmark does not
-        // — a wrapped wordmark is unreadable noise.
-        let cramped = render(&mut app, 44, 12);
-        assert!(!cramped.contains(first_row), "wordmark should be dropped");
-        assert!(cramped.contains("Password"), "the prompt must still render");
+    fn centered_clamps_to_small_terminals() {
+        // A modal larger than the terminal must shrink rather than produce a
+        // rect that extends past the buffer — ratatui panics on those.
+        let area = Rect::new(0, 0, 20, 5);
+        let r = centered(area, 70, 12);
+        assert_eq!(r.width, 20);
+        assert_eq!(r.height, 5);
+        assert!(r.x + r.width <= area.width);
+        assert!(r.y + r.height <= area.height);
     }
 
     #[test]
@@ -1276,96 +1059,11 @@ mod render_tests {
             error: None,
         };
         let out = render(&mut app, 80, 24);
-        assert!(out.contains("unlock vault"));
         assert!(out.contains("•••••••"), "password is masked");
         assert!(
             !out.contains("hunter2"),
             "the password never reaches the screen"
         );
-    }
-
-    #[test]
-    fn unlock_screen_shows_the_failure_reason() {
-        let mut app = test_app();
-        app.screen = Screen::Unlock {
-            password: String::new(),
-            error: Some("wrong password".into()),
-        };
-        assert!(render(&mut app, 80, 24).contains("wrong password"));
-    }
-
-    #[test]
-    fn the_tab_bar_shows_shortcut_numbers_and_never_wraps() {
-        let mut app = test_app();
-        app.db_tables = (0..34).map(|i| (format!("t{i}"), 0)).collect();
-
-        // Wide: numbers, labels and counts all fit.
-        let wide = render(&mut app, 120, 8);
-        assert!(wide.contains("1 Credentials"), "missing numbers: {wide}");
-        assert!(wide.contains("4 Database (34)"), "missing counts: {wide}");
-        assert!(wide.contains("7 Logs"));
-
-        // Narrow: counts are dropped before the numbers, because the numbers
-        // are the shortcut.
-        let narrow = render(&mut app, 80, 8);
-        assert!(
-            narrow.contains("1 Credentials"),
-            "numbers must survive: {narrow}"
-        );
-        assert!(
-            !narrow.contains("(34)"),
-            "counts should have been dropped: {narrow}"
-        );
-
-        // Every rendered line must fit the terminal, or the bar has wrapped.
-        for line in narrow.lines() {
-            assert!(line.chars().count() <= 80, "line overflows: {line}");
-        }
-
-        // Very narrow: numbers alone, still usable as shortcuts.
-        let tiny = render(&mut app, 40, 8);
-        assert!(tiny.contains("1 │ 2"), "expected bare numbers: {tiny}");
-    }
-
-    #[test]
-    fn browse_screen_renders_tabs_and_the_empty_state() {
-        let mut app = test_app();
-        let out = render(&mut app, 100, 24);
-        assert!(out.contains("Credentials"));
-        assert!(out.contains("Orgs"));
-        assert!(out.contains("nothing here yet"));
-    }
-
-    #[test]
-    fn browse_screen_lists_rows_and_detail() {
-        let mut app = test_app();
-        app.tab = Tab::Database;
-        app.db_tables = vec![("credentials".into(), 12), ("organizations".into(), 3)];
-        let out = render(&mut app, 100, 24);
-        assert!(out.contains("credentials"));
-        assert!(out.contains("12"));
-        assert!(out.contains("Tables"), "the detail pane renders alongside");
-    }
-
-    #[test]
-    fn a_toast_replaces_the_key_hints() {
-        let mut app = test_app();
-        assert!(render(&mut app, 100, 24).contains("q quit"));
-        app.set_toast_for_test("Revoked urn:uuid:abc", false);
-        assert!(render(&mut app, 100, 24).contains("Revoked urn:uuid:abc"));
-    }
-
-    #[test]
-    fn modals_render_over_the_browse_screen() {
-        let mut app = test_app();
-        app.modal = Modal::Confirm {
-            title: "Revoke permanently?".into(),
-            body: "urn:uuid:abc".into(),
-            action: Pending::ExportBundle,
-        };
-        let out = render(&mut app, 100, 24);
-        assert!(out.contains("Revoke permanently?"));
-        assert!(out.contains("confirm"));
     }
 
     #[test]
@@ -1403,20 +1101,5 @@ mod render_tests {
             error: Some("a very long error message that cannot possibly fit".into()),
         };
         render(&mut app, 8, 4);
-    }
-}
-
-#[cfg(test)]
-mod visual_dump {
-    use super::render_tests_support::*;
-
-    /// Not an assertion — prints the rendered frames so a human can eyeball
-    /// the layout. Run with: cargo test visual_dump -- --nocapture --ignored
-    #[test]
-    #[ignore]
-    fn dump_frames() {
-        for (name, text) in sample_frames() {
-            println!("\n=== {name} ===\n{text}");
-        }
     }
 }

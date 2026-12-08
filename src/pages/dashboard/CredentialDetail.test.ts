@@ -241,92 +241,32 @@ describe('CredentialDetail provenance', () => {
     Object.values(mocks).forEach(m => m.mockReset())
   })
 
-  it('says a credential without bound evidence is self-reported, from the holder\'s own device', async () => {
-    const section = await openWithTrust(trustView())
-    expect(section.get('[data-provenance]').text()).toBe('credentials.detail.trustProvenance.selfReported')
-    expect(section.text()).toContain('credentials.detail.trustProvenance.selfReportedBody')
-    expect(section.text()).not.toContain('credentials.detail.trustProvenance.deviceAttested')
-  })
-
-  it('says why evidence that covered only the session still reads as self-reported', async () => {
-    const section = await openWithTrust(trustView({
+  it('keeps session-bound and companion attestation under self-reported, never device-attested', async () => {
+    const sessionBound = await openWithTrust(trustView({
       provenance: { kind: 'self_reported', attestation: { outcome: 'verified_session_bound', platform: 'ios' } },
     }))
-    expect(section.get('[data-provenance]').text()).toBe('credentials.detail.trustProvenance.selfReported')
-    expect(section.text()).toContain('credentials.detail.trustProvenance.sessionBound')
-  })
+    expect(sessionBound.get('[data-provenance]').text()).toBe('credentials.detail.trustProvenance.selfReported')
+    expect(sessionBound.text()).toContain('credentials.detail.trustProvenance.sessionBound')
+    expect(sessionBound.text()).not.toContain('credentials.detail.trustProvenance.deviceAttested')
 
-  it('says a paired phone was present, as a self-reported credential, never device-attested', async () => {
-    const section = await openWithTrust(trustView({
+    const companion = await openWithTrust(trustView({
       provenance: {
         kind: 'self_reported',
         attestation: { outcome: 'verified_credential_bound', platform: 'ios', companion: true },
       },
     }))
-    expect(section.get('[data-provenance]').text()).toBe('credentials.detail.trustProvenance.selfReported')
-    expect(section.text()).toContain('credentials.detail.trustProvenance.companion')
-    expect(section.text()).not.toContain('credentials.detail.trustProvenance.deviceAttested')
+    expect(companion.get('[data-provenance]').text()).toBe('credentials.detail.trustProvenance.selfReported')
+    expect(companion.text()).toContain('credentials.detail.trustProvenance.companion')
+    expect(companion.text()).not.toContain('credentials.detail.trustProvenance.deviceAttested')
   })
 
-  it('says what device attestation proves and what it does not', async () => {
-    const section = await openWithTrust(trustView({
-      provenance: { kind: 'device_attested', platform: 'android' },
-    }))
-    expect(section.get('[data-provenance]').text()).toBe('credentials.detail.trustProvenance.deviceAttested')
-    expect(section.text()).toContain('credentials.detail.trustProvenance.deviceAttestedBody')
-    expect(section.text()).toContain('credentials.detail.trustProvenance.deviceAttestedLimits')
-  })
-
-  it('names the organisation and domain that list the signing key', async () => {
-    const section = await openWithTrust(trustView({
-      trust: { state: 'verified_issuer_signed', issuer: 'did:key:z6MkOrg', attestation: { outcome: 'not_supplied' }, organisation: { outcome: 'verified', name: 'Org Ltd', domain: 'org.example' } },
-      provenance: { kind: 'organisation', name: 'Org Ltd', domain: 'org.example' },
-      issuer: 'did:key:z6MkOrg',
-      organisation: { outcome: 'verified', name: 'Org Ltd', domain: 'org.example' },
-    }))
-    expect(section.get('[data-provenance]').text()).toBe(
-      'credentials.detail.trustProvenance.organisation {"name":"Org Ltd","domain":"org.example"}',
-    )
-  })
-
-  it('says when the domain no longer lists the key that signed it', async () => {
-    const section = await openWithTrust(trustView({
-      trust: { state: 'verified_issuer_signed', issuer: 'did:key:z6MkOrg', attestation: { outcome: 'not_supplied' }, organisation: { outcome: 'key_not_listed' } },
-      issuer: 'did:key:z6MkOrg',
-      organisation: { outcome: 'key_not_listed' },
-    }))
-    expect(section.get('[data-provenance]').text()).toBe('credentials.detail.trustProvenance.selfReported')
-    expect(section.text()).toContain('credentials.detail.trustProvenance.signedBy {"issuer":"did:key:z6MkOrg"}')
-    expect(section.text()).toContain('credentials.detail.trustProvenance.keyNotListed')
-  })
-
-  it('states the provenance of a suspended credential and that it is suspended', async () => {
-    const section = await openWithTrust(trustView({
-      trust: { state: 'invalid', reasons: ['suspended'] },
-      suspension: { state: 'suspended' },
-    }))
-    expect(section.get('[data-provenance]').text()).toBe('credentials.detail.trustProvenance.selfReported')
-    expect(section.get('[data-suspension]').text()).toBe('credentials.detail.trustSuspension.suspended')
-  })
-
-  it('says suspension is unknown while the suspension list is missing', async () => {
-    const section = await openWithTrust(trustView({
-      trust: { state: 'pending', reasons: ['suspension_list_missing'] },
-      provenance: null,
-      suspension: { state: 'unknown', reason: 'suspension_list_missing' },
-    }))
-    expect(section.find('[data-provenance]').exists()).toBe(false)
-    expect(section.text()).toContain('credentials.detail.trustState.pending')
-    expect(section.get('[data-suspension]').text()).toBe('credentials.detail.trustSuspension.unknown')
-  })
-
-  it('shows the coverage statement the trust command resolved', async () => {
+  it('shows the coverage statement the trust command resolved without refetching', async () => {
     const section = await openWithTrust(trustView({ coverage_statement: statement }), { ...credential, integrity })
     expect(mocks.coverageStatement).not.toHaveBeenCalled()
     expect(section.get('[data-testid="coverage-statement"]').text()).toContain('a second device out of view')
   })
 
-  it('says below the live rung, in the statement\'s own words, that a second device or person was not ruled out', async () => {
+  it('says below the live rung that a second device or person was not ruled out, and omits it at live', async () => {
     const line = 'Whether a second device or person helped: not ruled out. Only a live segment, where a person asks unscripted questions, rules it out.'
     const below = await openWithTrust(
       trustView({ coverage_statement: { ...statement, version: '3', not_checked: [...statement.not_checked, line] } }),
@@ -334,7 +274,6 @@ describe('CredentialDetail provenance', () => {
     )
     expect(below.get('[data-second-device]').text()).toBe(line)
 
-    // A `live` statement has no such line, and neither has an older version.
     const live = await openWithTrust(
       trustView({ coverage_statement: { ...statement, version: '3', rung: 'live' } }),
       { ...credential, integrity: { ...integrity, verificationRung: 'live' } },

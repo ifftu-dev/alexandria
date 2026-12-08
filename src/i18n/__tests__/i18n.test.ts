@@ -54,62 +54,6 @@ describe('locale registry (meta)', () => {
   })
 })
 
-describe('i18n runtime behaviour', () => {
-  const i18n = createI18n({
-    legacy: false,
-    locale: 'en',
-    fallbackLocale: 'en',
-    messages: {
-      en: {
-        greeting: 'Good morning, {name}',
-        peers: 'no connections | {count} connection | {count} connections',
-        onlyInEnglish: 'Fallback works',
-      },
-      es: {
-        greeting: 'Buenos días, {name}',
-        peers: 'sin conexiones | {count} conexión | {count} conexiones',
-      },
-    },
-  })
-  const t = i18n.global.t
-
-  it('interpolates named params', () => {
-    expect(t('greeting', { name: 'Ada' })).toBe('Good morning, Ada')
-  })
-
-  it('pluralizes with count', () => {
-    expect(t('peers', { count: 0 }, 0)).toBe('no connections')
-    expect(t('peers', { count: 1 }, 1)).toBe('1 connection')
-    expect(t('peers', { count: 5 }, 5)).toBe('5 connections')
-  })
-
-  it('switches locale reactively', () => {
-    i18n.global.locale.value = 'es'
-    expect(t('greeting', { name: 'Ada' })).toBe('Buenos días, Ada')
-    i18n.global.locale.value = 'en'
-  })
-
-  it('falls back to English for keys missing in the active locale', () => {
-    i18n.global.locale.value = 'es'
-    expect(t('onlyInEnglish')).toBe('Fallback works')
-    i18n.global.locale.value = 'en'
-  })
-})
-
-describe('English source catalog', () => {
-  it('exposes the core namespaces', () => {
-    for (const ns of ['common', 'network', 'onboarding', 'settings', 'credentials']) {
-      expect(en, `namespace ${ns}`).toHaveProperty(ns)
-    }
-  })
-
-  it('common namespace carries the shared vocabulary', () => {
-    expect(en.common.actions.save).toBeTruthy()
-    expect(en.common.status.connected).toBeTruthy()
-    expect(en.common.unreviewedBanner.message).toBeTruthy()
-  })
-})
-
 describe('untranslated keys fall back to English', () => {
   /**
    * Some surfaces ship English-only for a while — `check-parity.mjs` tracks

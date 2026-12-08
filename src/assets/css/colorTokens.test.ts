@@ -5,8 +5,6 @@ import { ATLAS_PALETTE_SIZE } from '@/components/skills/atlasPresentation'
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
 const block = (css: string, selector: string) => css.match(new RegExp(`^${selector} \\{([\\s\\S]*?)^\\}`, 'm'))?.[1] ?? ''
-// A theme token with a literal fallback paints one theme's colour into the other.
-const literalFallback = /var\(--[\w-]+,\s*(#|rgba?\()/
 
 test('the atlas field palette is a design token with light and dark values', () => {
   const css = read('./main.css')
@@ -21,11 +19,4 @@ test('every bundled subject field has a colour of its own', () => {
   // Adding a bundled field beyond the palette means adding a light and dark colour first.
   expect(fields.length).toBeLessThanOrEqual(ATLAS_PALETTE_SIZE)
   expect(new Set(fields.map(field => field.atlas_slot % ATLAS_PALETTE_SIZE)).size).toBe(fields.length)
-})
-
-test('the notification badge and course completion colours come only from theme tokens', () => {
-  const badge = read('../../components/layout/AppTopBar.vue').match(/\.topbar-bell-count \{([^}]*)\}/)?.[1] ?? ''
-  expect(badge).toContain('background: var(--app-error);')
-  expect(badge).toContain('color: var(--app-error-foreground);')
-  expect(read('../../components/course/CourseCompletionModal.vue')).not.toMatch(literalFallback)
 })

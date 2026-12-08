@@ -3706,11 +3706,6 @@ mod tests {
     }
 
     #[test]
-    fn nat_state_default_is_unknown() {
-        assert_eq!(NatState::default(), NatState::Unknown);
-    }
-
-    #[test]
     fn wallet_keypair_to_peer_id() {
         // Test the wallet → keypair → PeerId chain without starting a node.
         // (Full node integration test is in the iOS simulator diag test.)

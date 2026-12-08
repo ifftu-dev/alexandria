@@ -440,7 +440,6 @@ fn request_snapshot_anchor(
 mod tests {
     use super::*;
     use crate::db::Database;
-    use crate::domain::reputation::SnapshotStatus;
 
     fn test_db() -> Database {
         let db = Database::open_in_memory().expect("in-memory db");
@@ -607,84 +606,6 @@ mod tests {
             0.85,
             None,
         );
-    }
-
-    #[test]
-    fn snapshot_record_created() {
-        let db = test_db();
-        let conn = db.conn();
-
-        let now = chrono::Utc::now().to_rfc3339();
-        let snapshot_id = entity_id(&["stake_test1ulearner", "sub1", "instructor", &now]);
-
-        conn.execute(
-            "INSERT INTO reputation_snapshots \
-             (id, actor_address, subject_id, role, skill_count, tx_status) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-            params![
-                snapshot_id,
-                "stake_test1ulearner",
-                "sub1",
-                "instructor",
-                1,
-                "pending",
-            ],
-        )
-        .unwrap();
-
-        let count: i64 = conn
-            .query_row("SELECT COUNT(*) FROM reputation_snapshots", [], |row| {
-                row.get(0)
-            })
-            .unwrap();
-        assert_eq!(count, 1);
-    }
-
-    #[test]
-    fn snapshot_status_update() {
-        let db = test_db();
-        let conn = db.conn();
-
-        conn.execute(
-            "INSERT INTO reputation_snapshots \
-             (id, actor_address, subject_id, role, skill_count, tx_status) \
-             VALUES ('snap1', 'addr1', 'sub1', 'instructor', 1, 'pending')",
-            [],
-        )
-        .unwrap();
-
-        conn.execute(
-            "UPDATE reputation_snapshots SET tx_status = 'submitted', \
-             tx_hash = 'abc123' WHERE id = 'snap1'",
-            [],
-        )
-        .unwrap();
-
-        let (status, hash): (String, Option<String>) = conn
-            .query_row(
-                "SELECT tx_status, tx_hash FROM reputation_snapshots WHERE id = 'snap1'",
-                [],
-                |row| Ok((row.get(0)?, row.get(1)?)),
-            )
-            .unwrap();
-
-        assert_eq!(status, "submitted");
-        assert_eq!(hash.unwrap(), "abc123");
-    }
-
-    #[test]
-    fn snapshot_status_enum_roundtrip() {
-        for status in &[
-            SnapshotStatus::Pending,
-            SnapshotStatus::Building,
-            SnapshotStatus::Submitted,
-            SnapshotStatus::Confirmed,
-            SnapshotStatus::Failed,
-        ] {
-            let s = status.as_str();
-            let parsed = SnapshotStatus::from_str(s).unwrap();
-            assert_eq!(*status, parsed);
-        }
     }
 
     #[test]

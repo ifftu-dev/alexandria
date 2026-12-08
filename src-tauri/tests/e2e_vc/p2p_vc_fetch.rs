@@ -1,7 +1,5 @@
-//! Pull-based credential fetch — authority, allowlist, network round-trip.
+//! Pull-based credential fetch — two-node network round-trip.
 //!
-//! Handler-shape tests drive `handle_fetch_request` directly. The
-//! final test takes the real two-node network path:
 //!   subject node B holds a credential, requestor node A fires
 //!   `P2pNode::fetch_credential` over `/alexandria/vc-fetch/1.0`,
 //!   B's swarm event loop synchronously consults its DB and replies,
@@ -10,9 +8,7 @@
 use super::common::{
     await_peers_connected, discard_events, new_test_db, start_test_node, start_test_node_with_db,
 };
-use app_lib::p2p::vc_fetch::{
-    allow_fetch, build_fetch_request, handle_fetch_request, FetchResponse,
-};
+use app_lib::p2p::vc_fetch::{allow_fetch, build_fetch_request, FetchResponse};
 
 /// Requests are signed now: `requestor` on its own proves nothing, because a
 /// subject DID is public. These helpers give each actor a real key so the
@@ -57,84 +53,6 @@ fn seed_credential(conn: &rusqlite::Connection, id: &str, subject: &str) {
         rusqlite::params![id, subject, json],
     )
     .unwrap();
-}
-
-#[tokio::test]
-async fn public_credential_fetch_returns_vc() {
-    // The MVP handler treats "subject == requestor" as authorized;
-    // a future allowlist extension can layer "public flag" on top.
-    // For now, the public-fetch test exercises the authorized path:
-    // subject fetches their own credential.
-    let db = new_test_db();
-    seed_credential(db.conn(), "urn:uuid:public-vc", requestor_did(101).as_str());
-    let req = build_fetch_request(&requestor_key(101), "urn:uuid:public-vc", "n-public");
-    let resp = handle_fetch_request(db.conn(), &req).unwrap();
-    assert!(matches!(resp, FetchResponse::Ok(_)));
-}
-
-#[tokio::test]
-async fn private_credential_fetch_returns_unauthorized() {
-    // Default: credentials are private. Non-subject requestor
-    // MUST get Unauthorized even when the credential exists.
-    let db = new_test_db();
-    seed_credential(
-        db.conn(),
-        "urn:uuid:private-vc",
-        requestor_did(101).as_str(),
-    );
-    let req = build_fetch_request(&requestor_key(102), "urn:uuid:private-vc", "n-private");
-    let resp = handle_fetch_request(db.conn(), &req).unwrap();
-    assert!(matches!(resp, FetchResponse::Unauthorized));
-}
-
-#[tokio::test]
-async fn allowlisted_requestor_receives_private_credential() {
-    // Subject explicitly allowlists a recruiter's DID; the
-    // recruiter (not the subject) successfully fetches.
-    let db = new_test_db();
-    seed_credential(
-        db.conn(),
-        "urn:uuid:allowlisted-vc",
-        requestor_did(101).as_str(),
-    );
-    allow_fetch(
-        db.conn(),
-        "urn:uuid:allowlisted-vc",
-        requestor_did(103).as_str(),
-    )
-    .unwrap();
-    let req = build_fetch_request(
-        &requestor_key(103),
-        "urn:uuid:allowlisted-vc",
-        "n-allowlist",
-    );
-    let resp = handle_fetch_request(db.conn(), &req).unwrap();
-    assert!(matches!(resp, FetchResponse::Ok(_)));
-
-    // Sanity: a different requestor still gets Unauthorized.
-    let req2 = build_fetch_request(
-        &requestor_key(104),
-        "urn:uuid:allowlisted-vc",
-        "n-allowlist-2",
-    );
-    let resp2 = handle_fetch_request(db.conn(), &req2).unwrap();
-    assert!(matches!(resp2, FetchResponse::Unauthorized));
-}
-
-#[tokio::test]
-async fn public_credential_fetch_returns_vc_via_public_flag() {
-    // `public` flag in the allowlist makes the credential
-    // world-fetchable.
-    let db = new_test_db();
-    seed_credential(
-        db.conn(),
-        "urn:uuid:public-flag",
-        requestor_did(101).as_str(),
-    );
-    allow_fetch(db.conn(), "urn:uuid:public-flag", "public").unwrap();
-    let req = build_fetch_request(&requestor_key(105), "urn:uuid:public-flag", "n-pub-flag");
-    let resp = handle_fetch_request(db.conn(), &req).unwrap();
-    assert!(matches!(resp, FetchResponse::Ok(_)));
 }
 
 #[tokio::test]

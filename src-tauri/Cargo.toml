@@ -20,6 +20,9 @@ review-acceptance = []
 meaning-search-preview = []
 default = []
 dev-seeding = []
+# Manual end-to-end live-Cloud demo rehearsal harness (`commands/live_demo.rs`).
+# Opt-in so the 1,361-line ignored runbook is not compiled into routine `cargo test` builds.
+live-demo = []
 personhood-lab = ["dep:alexandria-personhood"]
 
 # Enable desktop tutoring video without acoustic echo cancellation.

@@ -54,6 +54,8 @@ fn the_attestation_feature_links_no_io_either() {
 }
 
 fn assert_no_io(features: &[&str]) {
+    // `--edges normal` deliberately excludes dev-dependencies: a test-only
+    // dependency does not end up in a downstream verifier's binary.
     let out = std::process::Command::new(env!("CARGO"))
         .args([
             "tree",
@@ -92,13 +94,4 @@ fn assert_no_io(features: &[&str]) {
          new code behind `VerificationStore` in the consuming crate instead — \
          see the module docs in src/lib.rs."
     );
-}
-
-/// `--edges normal` above excludes dev-dependencies, which is intentional: a
-/// test-only dependency does not end up in a downstream verifier's binary.
-/// This test pins the reason so nobody "fixes" the flag later.
-#[test]
-fn dev_dependencies_are_deliberately_not_checked() {
-    // Nothing to assert — the comment above is the point. Kept as a test so it
-    // shows up next to the check it explains.
 }

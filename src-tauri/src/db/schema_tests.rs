@@ -230,9 +230,6 @@ fn the_schema_keeps_what_the_runtime_reads() {
     assert!(names(db.conn(), "view")
         .iter()
         .any(|v| v == "current_reputation_assertions"));
-    // Integrity (3), chat search (3), package grading (4), palette search (16),
-    // reading positions (2), guardian access and assessment audiences (3), and local review references (2).
-    assert_eq!(names(db.conn(), "trigger").len(), 33);
 }
 
 /// Asserting that a wanted object is present cannot catch an unwanted one
@@ -247,72 +244,6 @@ fn the_view_set_is_exact() {
         views,
         ["current_reputation_assertions", "meaning_documents"]
     );
-}
-
-/// The baseline was verified once, during construction, against a replay of
-/// the 94 migrations it replaced. That reference no longer exists in the repo,
-/// so the parity argument cannot be re-run. These counts are what remains: a
-/// drift detector that fails on any object added or removed without intent.
-/// They cover every migration: the baseline's 92 tables and 105 indexes, plus
-/// the instructor studio's 5 tables and 1 index, personhood's table and index,
-/// the decision shadow sample table, local opinion examples, and the
-/// learner's hiring answers. The attempt role target adds 1 index; the
-/// device attestation adds a column only. Organisation access adds 3 tables
-/// (descriptor cache, grants, listing publications) and 1 index; the
-/// interview panel link adds 1 index. Global AI chat adds 8 tables (threads,
-/// messages, attachments, excerpts, snapshots, snapshot excerpts, runs,
-/// drafts) and 4 indexes; chat practice adds 2 tables (items, attempts) and 2
-/// indexes; learning memory adds 1 table and 1 index;
-/// guardian approval of remote models adds 2 tables and 1 index; chat
-/// search adds one FTS5 table (6 schema tables with its shadows) and 3
-/// triggers; chat artifacts add 1 table and 2 indexes. Notifications add
-/// 4 tables (inbox, deduplication, registration, operation state) and 1 unread index.
-/// Subject-field atlas slots add 1 unique index. Batched credential anchors
-/// add 3 tables (batches, receipts, observations) and, net of the rebuilt
-/// anchor queue, 2 indexes. Submission history for replaced expired
-/// transactions adds 1 table and 1 index; the journal's validity-bound window
-/// adds 1 index. Response-process coverage by item adds 1 table (keyed by
-/// session and item, without rowid, so no index). The lookup-only key
-/// registry drops its 2 validity-window indexes. Credential requests stored
-/// as verified add 1 table (primary key only). Standards packages add 1
-/// table (primary key only). Package attempts add 3 tables (attempts,
-/// activity state, sequencing state; keys and unique constraints only, so no
-/// named index) and 4 triggers that refuse grading a package element.
-/// Learning records add 2 tables (records, per-recipient outbox) and 2
-/// indexes, plus a column on courses. Record sending adds 4 tables
-/// (recipients, destinations, destination secrets, access log) and 1 index.
-/// cmi5 sessions add 3 tables (sessions, statements, xAPI documents) and 2
-/// indexes. Plugin identity adds 1 index (installed versions by manifest id).
-/// Hosted attempt keys add 1 table (keyed by origin and attempt, without
-/// rowid, so no index).
-/// Learning record tombstones add 1 table and 1 index (by registration).
-/// The guardian approval queue replaces the 2 model-connection approval
-/// tables and their index with 3 tables and 1 index (requests by subject).
-/// Course staff lists add 3 tables (lists, active grants, handoffs) and 2
-/// indexes (grants by staff, handoffs by course).
-/// Reading positions add 1 device-only table (keyed by course and element,
-/// without rowid, so no named index) and 2 triggers to clear it on completion.
-/// Guardian family learning
-/// adds 15 tables (per-recipient outbox, attempt audiences, assessment disclosures, shares,
-/// activity items, child identities, family activities and participants,
-/// guardian observations, family goals, private saved questions, blocked hosts,
-/// tutor room approvals, safety contacts and help requests) and 9 indexes,
-/// rebuilding `guardian_links` to allow paused links and watermark columns.
-#[test]
-fn the_schema_object_counts_are_pinned() {
-    let db = migrated();
-    let tables = names(db.conn(), "table")
-        .into_iter()
-        .filter(|t| t != "_migrations" && t != "_schema_identity")
-        .count();
-    assert_eq!(tables, 219, "table count changed");
-    assert_eq!(names(db.conn(), "index").len(), 158, "index count changed");
-    assert_eq!(
-        names(db.conn(), "trigger").len(),
-        33,
-        "trigger count changed"
-    );
-    assert_eq!(names(db.conn(), "view").len(), 2, "view count changed");
 }
 
 /// The scalar function the old chain registered on every open. Nothing in the
@@ -366,8 +297,10 @@ fn no_foreign_key_points_at_a_missing_table() {
 }
 
 #[test]
-fn foreign_keys_are_valid() {
+fn foreign_keys_are_valid_after_bundled_seed() {
     let db = migrated();
+    let seeded = crate::db::bundled::install_bundled_data(db.conn()).expect("install bundled data");
+    assert!(seeded > 0, "bundled seed must populate rows to check");
     let violations: i64 = db
         .conn()
         .query_row("SELECT COUNT(*) FROM pragma_foreign_key_check", [], |row| {

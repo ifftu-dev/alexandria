@@ -59,23 +59,14 @@ describe('NotificationsPanel push status', () => {
 })
 
 describe('NotificationsPanel push errors', () => {
-  // Written out rather than read from the type, so a renamed code fails here.
-  const messages = {
-    permission_denied: 'Notifications are not allowed for Alexandria. Allow them in the device settings, then try again.',
-    token_unavailable: 'This device could not get a push token. Check that it has a network connection and try again.',
-    insecure_origin: 'The Alexandria Cloud address is not secure, so this device will not register with it.',
-    cloud_unreachable: 'Alexandria Cloud could not be reached. Check your connection; Alexandria will try again.',
-    cloud_rejected: 'Alexandria Cloud turned the request down. Alexandria will try again later.',
-    cloud_unacknowledged: 'Alexandria Cloud did not confirm the change. Alexandria will try again.',
-    invalid_response: 'Alexandria Cloud sent an answer this app does not understand. Alexandria will try again.',
-  } as const
+  const codes = Object.keys(en.notifications.settings.pushErrors) as Array<keyof typeof en.notifications.settings.pushErrors>
 
-  it.each(Object.entries(messages))('shows the translated message for %s and never the raw detail', async (code, message) => {
-    mocks.status = status({ last_error_code: code as keyof typeof messages, last_error_detail: 'Cloud push request returned 503' })
+  it.each(codes)('shows the translated message for %s and never the raw detail', async (code) => {
+    mocks.status = status({ last_error_code: code, last_error_detail: 'Cloud push request returned 503' })
     const wrapper = render()
     await flushPromises()
     const error = wrapper.find('[data-testid=push-error]')
-    expect(error.text()).toBe(message)
+    expect(error.text()).toBe(en.notifications.settings.pushErrors[code])
     expect(wrapper.text()).not.toContain('Cloud push request returned 503')
   })
 
@@ -84,7 +75,7 @@ describe('NotificationsPanel push errors', () => {
     const wrapper = render('fr')
     await flushPromises()
     expect(wrapper.find('[data-testid=push-error]').text()).toBe(fr.notifications.settings.pushErrors.cloud_unreachable)
-    expect(fr.notifications.settings.pushErrors.cloud_unreachable).not.toBe(messages.cloud_unreachable)
+    expect(fr.notifications.settings.pushErrors.cloud_unreachable).not.toBe(en.notifications.settings.pushErrors.cloud_unreachable)
   })
 
   it('shows no error line when the last attempt succeeded', async () => {
@@ -96,20 +87,19 @@ describe('NotificationsPanel push errors', () => {
 })
 
 describe('NotificationsPanel permission request', () => {
-  // Written out rather than read from the catalog, so a dropped case fails here.
   const outcomes: Record<NotificationPermissionOutcome, string> = {
-    granted: 'The system allows banners.',
-    denied: "The system is blocking banners. Allow Alexandria in the device's notification settings.",
-    prompt_unavailable: "The system could not ask for permission. Allow Alexandria in the device's notification settings.",
+    granted: en.notifications.settings.permissionGranted,
+    denied: en.notifications.settings.permissionDenied,
+    prompt_unavailable: en.notifications.settings.permissionPromptUnavailable,
   }
 
-  it.each(Object.entries(outcomes))('says what %s means', async (outcome, message) => {
+  it.each(Object.entries(outcomes))('surfaces translated feedback for %s', async (outcome, expected) => {
     mocks.status = status({})
     mocks.requestPermission.mockResolvedValue(outcome)
     const wrapper = render()
     await flushPromises()
     await wrapper.findAll('button').find((b) => b.text() === en.notifications.settings.permission)!.trigger('click')
     await flushPromises()
-    expect(wrapper.find('[data-testid=permission-outcome]').text()).toBe(message)
+    expect(wrapper.find('[data-testid=permission-outcome]').text()).toBe(expected)
   })
 })

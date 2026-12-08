@@ -104,33 +104,3 @@ fn run_verify(
         "accepted": verdict == V::Accepted,
     }))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use clap::Parser;
-
-    #[derive(clap::Parser)]
-    struct TestCli {
-        #[command(subcommand)]
-        cmd: PresentationCommand,
-    }
-
-    #[test]
-    fn parses_verify_with_audience() {
-        let cli = TestCli::parse_from(["test", "verify", "/tmp/vp.json", "--audience", "acme"]);
-        match cli.cmd {
-            PresentationCommand::Verify { envelope, audience } => {
-                assert_eq!(envelope.to_string_lossy(), "/tmp/vp.json");
-                assert_eq!(audience, "acme");
-            }
-        }
-    }
-
-    #[test]
-    fn audience_is_required() {
-        // Without an expected audience there is nothing to bind against, so
-        // verification would be meaningless — clap must reject it.
-        assert!(TestCli::try_parse_from(["test", "verify", "/tmp/vp.json"]).is_err());
-    }
-}

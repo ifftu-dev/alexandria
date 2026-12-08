@@ -16,7 +16,7 @@
 //! in the Cloud checkout) and the Node verifier on PATH:
 //!
 //!   ALEXANDRIA_DEMO_CLOUD=http://127.0.0.1:8787 \
-//!   cargo test --lib live_demo -- --ignored --nocapture
+//!   cargo test --features live-demo --lib live_demo -- --ignored --nocapture
 
 use alexandria_verify::exchange::{
     present_credential, verify_share, CredentialRequest, IssuerState,

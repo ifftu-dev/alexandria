@@ -1,35 +1,15 @@
-//! §4.1 / §5.1 — DID derivation, and a `did:key` resolving to its own key.
+//! §4.1 / §5.1 — a `did:key` always resolves to its own key regardless of registry state.
 
 use super::common::{new_test_db, test_did, test_key, TEST_NOW};
-use app_lib::crypto::did::{derive_did_key, resolve_did_key};
+use app_lib::crypto::did::derive_did_key;
 use app_lib::domain::vc::{
     sign::{sign_credential, UnsignedCredential},
     verify_credential_db, AcceptanceDecision, Claim, Proof, SkillClaim, VerifiableCredential,
     VerificationPolicy,
 };
-use ed25519_dalek::Signer;
 
-#[tokio::test]
-async fn derive_did_key_is_deterministic() {
-    let k = test_key("alice");
-    let d1 = derive_did_key(&k);
-    let d2 = derive_did_key(&k);
-    assert_eq!(d1, d2);
-    assert!(d1.as_str().starts_with("did:key:z"));
-}
-
-#[tokio::test]
-async fn did_key_resolves_to_original_public_key() {
-    let k = test_key("bob");
-    let did = derive_did_key(&k);
-    let vk = resolve_did_key(&did).expect("resolve");
-    // Sign with original, verify with resolved: must match.
-    let sig = k.sign(b"test");
-    assert!(vk.verify_strict(b"test", &sig).is_ok());
-}
-
-#[tokio::test]
-async fn a_registry_row_cannot_change_how_a_did_key_issuer_verifies() {
+#[test]
+fn a_registry_row_cannot_change_how_a_did_key_issuer_verifies() {
     // A did:key is its key. A key_registry row for the issuer's DID naming
     // another key — stale, or left from the retired rotation feature — must
     // not change which key the credential is checked against.

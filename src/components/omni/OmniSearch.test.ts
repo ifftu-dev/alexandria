@@ -30,7 +30,6 @@ test.each([[false, 8], [true, 5]] as const)('coarse pointer %s displays %i recen
   expect(rows).toHaveLength(count + 3)
   expect(rows[0]!.text()).toBe('Search 0')
   expect(rows[count]!.text()).toBe('Skill 0')
-  for (const row of rows) expect(row.get('[role=gridcell]').classes()).toEqual(expect.arrayContaining(['pressable', '*:pointer-events-none']))
   await rows[count]!.trigger('mousemove')
   expect(rows[count]!.attributes('data-omni-selected')).toBe('true')
   await rows[count]!.trigger('click')

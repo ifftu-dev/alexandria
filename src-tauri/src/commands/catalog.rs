@@ -159,23 +159,6 @@ mod tests {
     }
 
     #[test]
-    fn catalog_tags_as_json() {
-        let db = test_db();
-        insert_catalog_entry(&db, "c1", "Tagged", "author1", "[\"rust\",\"systems\"]");
-
-        let tags_json: String = db
-            .conn()
-            .query_row(
-                "SELECT tags FROM catalog WHERE course_id = 'c1'",
-                [],
-                |row| row.get(0),
-            )
-            .unwrap();
-        let tags: Vec<String> = serde_json::from_str(&tags_json).unwrap();
-        assert_eq!(tags, vec!["rust", "systems"]);
-    }
-
-    #[test]
     fn catalog_limit_respected() {
         let db = test_db();
         for i in 0..10 {

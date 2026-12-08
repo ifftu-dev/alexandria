@@ -320,7 +320,6 @@ mod tests {
     fn query_builder_respects_filters() {
         let db = Database::open_in_memory().expect("open");
         db.run_migrations().expect("migrate");
-        // Taxonomy for FKs
         db.conn()
             .execute(
                 "INSERT INTO subject_fields (id, name) VALUES ('sf', 'CS')",
@@ -340,91 +339,60 @@ mod tests {
                 [],
             )
             .unwrap();
-        db.conn()
-            .execute(
-                "INSERT INTO reputation_assertions \
-                   (id, actor_address, role, skill_id, proficiency_level, score, \
-                    evidence_count, computation_spec) \
-                 VALUES ('a', 'did:A', 'learner', 'sk', 'apply', 0.9, 1, 'v3-vc'), \
-                        ('b', 'did:B', 'instructor', 'sk', 'apply', 0.8, 3, 'v3-vc')",
-                [],
-            )
-            .unwrap();
 
-        // No filter → both rows
-        let all = fetch(&db, ReputationQuery::default());
+        let learner_key = ed25519_dalek::SigningKey::from_bytes(&[21; 32]);
+        let instructor_key = ed25519_dalek::SigningKey::from_bytes(&[22; 32]);
+        let learner = crate::crypto::did::derive_did_key(&learner_key);
+        let instructor = crate::crypto::did::derive_did_key(&instructor_key);
+        crate::db::opinion_eligibility::test_support::store_scored_credential(
+            &db,
+            "c-assessed",
+            &instructor_key,
+            &learner,
+            "sk",
+            2,
+            0.9,
+            None,
+        );
+        reputation::recompute_for_subject(db.conn(), learner.as_str()).unwrap();
+        reputation::recompute_for_subject(db.conn(), instructor.as_str()).unwrap();
+
+        let all = list_reputation_rows_db(&db, ReputationQuery::default()).unwrap();
         assert_eq!(all.len(), 2);
 
-        // Actor filter
-        let one = fetch(
+        let by_actor = list_reputation_rows_db(
             &db,
             ReputationQuery {
-                actor: Some("did:A".into()),
+                actor: Some(learner.as_str().into()),
                 ..Default::default()
             },
-        );
-        assert_eq!(one.len(), 1);
-        assert_eq!(one[0].role, "learner");
+        )
+        .unwrap();
+        assert_eq!(by_actor.len(), 1);
+        assert_eq!(by_actor[0].role, "learner");
 
-        // Role filter
-        let instructors = fetch(
+        let by_role = list_reputation_rows_db(
             &db,
             ReputationQuery {
                 role: Some("instructor".into()),
                 ..Default::default()
             },
-        );
-        assert_eq!(instructors.len(), 1);
-        assert_eq!(instructors[0].actor_address, "did:B");
-    }
+        )
+        .unwrap();
+        assert_eq!(by_role.len(), 1);
+        assert_eq!(by_role[0].actor_address, instructor.as_str());
 
-    fn fetch(db: &Database, q: ReputationQuery) -> Vec<ReputationRow> {
-        // Mirror the command body without going through Tauri State.
-        let conn = db.conn();
-        let mut conditions: Vec<String> = Vec::new();
-        let mut values: Vec<Box<dyn rusqlite::types::ToSql>> = Vec::new();
-        let mut i = 1;
-        if let Some(ref v) = q.actor {
-            conditions.push(format!("actor_address = ?{i}"));
-            values.push(Box::new(v.clone()));
-            i += 1;
-        }
-        if let Some(ref v) = q.role {
-            conditions.push(format!("role = ?{i}"));
-            values.push(Box::new(v.clone()));
-            i += 1;
-        }
-        let where_clause = if conditions.is_empty() {
-            String::new()
-        } else {
-            format!("WHERE {}", conditions.join(" AND "))
-        };
-        values.push(Box::new(1000i64));
-        let sql = format!(
-            "SELECT id, actor_address, role, skill_id, proficiency_level, \
-                    score, evidence_count, computation_spec, updated_at \
-             FROM reputation_assertions {where_clause} \
-             ORDER BY updated_at DESC LIMIT ?{i}"
-        );
-        let params_ref: Vec<&dyn rusqlite::types::ToSql> =
-            values.iter().map(|v| v.as_ref()).collect();
-        let mut stmt = conn.prepare(&sql).unwrap();
-        stmt.query_map(params_ref.as_slice(), |row| {
-            Ok(ReputationRow {
-                id: row.get(0)?,
-                actor_address: row.get(1)?,
-                role: row.get(2)?,
-                skill_id: row.get(3)?,
-                proficiency_level: row.get(4)?,
-                score: row.get(5)?,
-                evidence_count: row.get(6)?,
-                computation_spec: row.get(7)?,
-                updated_at: row.get(8)?,
-            })
-        })
-        .unwrap()
-        .collect::<Result<Vec<_>, _>>()
-        .unwrap()
+        let full = get_reputation_db(
+            &db,
+            ReputationQuery {
+                skill_id: Some("sk".into()),
+                role: Some("learner".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(full.len(), 1);
+        assert_eq!(full[0].actor_address, learner.as_str());
     }
 
     #[test]
