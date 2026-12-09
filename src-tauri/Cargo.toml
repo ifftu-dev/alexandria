@@ -370,6 +370,11 @@ wasmtime = { version = "36.0.24", default-features = false, features = [
 # readable by writing the test fixtures inline as WAT instead of shipping
 # pre-compiled .wasm blobs in the repo.
 wat = "1"
+# Key-exchange baseline probe integration test (`tests/key_exchange_probe.rs`).
+# All three crates and features are already in the workspace dependency graph.
+rcgen = "0.14"
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std"] }
+tokio-rustls = { version = "0.26", default-features = false }
 
 # Live Cardano preprod anchor-tx submission, used to hand-verify
 # PR 16's label-1697 metadata path against a funded testnet wallet.
