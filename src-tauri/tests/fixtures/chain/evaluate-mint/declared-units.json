@@ -1,0 +1,9 @@
+[
+  {
+    "purpose": "mint",
+    "tx_index": 0,
+    "script_hash": "6380450179a6933acdf76213732f8626e1486b9ed5cc7fe7f46c98e0",
+    "unit_mem": "112514",
+    "unit_steps": "35533278"
+  }
+]

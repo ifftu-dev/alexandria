@@ -1,0 +1,17 @@
+{
+  "type": "jsonwsp/response",
+  "version": "1.0",
+  "servicename": "ogmios",
+  "methodname": "EvaluateTx",
+  "result": {
+    "EvaluationResult": {
+      "mint:0": {
+        "memory": 112514,
+        "steps": 35533278
+      }
+    }
+  },
+  "reflection": {
+    "id": "1d12439c-12e6-42da-a20a-3792c3090f24"
+  }
+}
