@@ -22,10 +22,7 @@ use pallas_txbuilder::{BuildConway, ExUnits, Input, Output, ScriptKind, StagingT
 
 use super::blockfrost::BlockfrostClient;
 use super::cost_models::PLUTUS_V3_COST_MODEL;
-use super::gov_tx_builder::GovTxResult;
-use super::tx_builder::{
-    extended_private_key, parse_tx_hash, sign_raw_tx, TxBuildError, TTL_OFFSET,
-};
+use super::tx_builder::{parse_tx_hash, TxBuildError, TTL_OFFSET};
 
 pub(crate) const PRICE_MEM_NUM: u64 = 577;
 const PRICE_MEM_DEN: u64 = 10_000;
@@ -91,21 +88,6 @@ pub struct SpendScript<'a> {
     /// Validity-range lower bound slot (`valid_from_slot`) — set for
     /// `after_deadline` checks.
     pub valid_from_slot: Option<u64>,
-}
-
-/// Build + sign a spend tx per `spec`. Returns signed CBOR + tx hash.
-pub async fn build_spend_tx(
-    blockfrost: &BlockfrostClient,
-    spec: SpendScript<'_>,
-) -> Result<GovTxResult, TxBuildError> {
-    let unsigned = build_spend_unsigned(blockfrost, &spec).await?;
-    let private_key = extended_private_key(spec.payment_key_extended)?;
-    let signed = sign_raw_tx(&unsigned, &private_key)?;
-    let tx_hash = super::tx_builder::compute_tx_hash(&signed)?;
-    Ok(GovTxResult {
-        tx_cbor: signed,
-        tx_hash,
-    })
 }
 
 /// Build the unsigned spend tx (final fee + ex-units, ready to witness).
