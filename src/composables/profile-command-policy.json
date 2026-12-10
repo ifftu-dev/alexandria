@@ -12,6 +12,8 @@
     "cli_install_status": "Device CLI installation state.",
     "cli_install": "Device CLI installation.",
     "cli_uninstall": "Device CLI removal.",
+    "check_desktop_update": "Application updates must work while locked.",
+    "install_desktop_update": "Application updates must work while locked.",
     "fetch_update_manifest": "Application updates must work while locked.",
     "list_profiles": "Public profile picker metadata.",
     "get_active_profile_id": "Profile lifecycle bootstrap.",

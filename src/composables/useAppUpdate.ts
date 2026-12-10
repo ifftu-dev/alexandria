@@ -1,7 +1,7 @@
 import { readonly, ref } from 'vue'
-import { check, type Update } from '@tauri-apps/plugin-updater'
+import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { relaunch } from '@tauri-apps/plugin-process'
-import { useLocalApi } from "@/composables/useLocalApi"
+import { useLocalApi } from '@/composables/useLocalApi'
 import { getVersion } from '@tauri-apps/api/app'
 import { isMobilePlatform, currentPlatform } from '@/composables/usePlatform'
 import { errorMessage as messageOf } from '@/utils/errorMessage'
@@ -11,15 +11,17 @@ const { invoke } = useLocalApi()
 /**
  * In-app auto-update flow (desktop only).
  *
- * The Rust side registers `tauri-plugin-updater` (pubkey + GitHub `latest.json`
- * endpoint in `tauri.conf.json`) and `tauri-plugin-process` (for relaunch).
- * This composable is the frontend half: a silent check on launch that surfaces
- * a banner when a signed update is available, plus a manual "Check for updates"
- * control in Settings. Nothing downloads or installs without the user asking.
+ * The Rust side owns the entire check/download/verify/install pipeline via
+ * `check_desktop_update` and `install_desktop_update` (requiring both Tauri's
+ * minisign signature and a detached SLH-DSA-SHA2-192s signature over the
+ * downloaded bytes before calling install). This composable is the frontend
+ * half: a silent check on launch that surfaces a banner when an update is
+ * available, plus a manual "Check for updates" control in Settings. Nothing
+ * downloads or installs without the user asking.
  *
  * Guarded so it is inert outside a desktop Tauri runtime — the browser dev
  * server and mobile builds (which update through their app stores) never call
- * the plugin.
+ * the desktop installer commands.
  */
 
 export type UpdatePhase =
@@ -30,6 +32,19 @@ export type UpdatePhase =
   | 'downloading'
   | 'ready'
   | 'error'
+
+interface DesktopUpdateInfo {
+  version: string
+  current_version: string
+  body: string | null
+}
+
+type DesktopUpdateProgressEvent =
+  | { event: 'started'; content_length: number | null }
+  | { event: 'progress'; chunk_length: number }
+  | { event: 'finished' }
+
+const UPDATE_PROGRESS_EVENT = 'app-update-progress'
 
 const phase = ref<UpdatePhase>('idle')
 const availableVersion = ref<string | null>(null)
@@ -50,7 +65,7 @@ const manualOnly = ref(false)
 /** Where to send the user to get the update manually (mobile). */
 const manualUrl = ref<string | null>(null)
 
-let pendingUpdate: Update | null = null
+let hasPendingUpdate = false
 
 /**
  * Desktop Tauri (macOS/Windows/Linux) — where the updater plugin can actually
@@ -120,16 +135,16 @@ async function checkForUpdate(opts: { silent?: boolean } = {}): Promise<void> {
   phase.value = 'checking'
   errorMessage.value = null
   try {
-    const update = await check()
+    const update = await invoke<DesktopUpdateInfo | null>('check_desktop_update')
     if (update) {
-      pendingUpdate = update
+      hasPendingUpdate = true
       availableVersion.value = update.version
-      currentVersion.value = update.currentVersion
+      currentVersion.value = update.current_version
       releaseNotes.value = update.body ?? null
       bannerDismissed.value = false
       phase.value = 'available'
     } else {
-      pendingUpdate = null
+      hasPendingUpdate = false
       availableVersion.value = null
       phase.value = opts.silent ? 'idle' : 'uptodate'
     }
@@ -147,11 +162,12 @@ async function checkForUpdate(opts: { silent?: boolean } = {}): Promise<void> {
 }
 
 /**
- * Download the pending update (signature-verified by the plugin against the
- * configured pubkey) and install it, then relaunch into the new version.
+ * Download the pending update (verified by Rust against both minisign and the
+ * detached SLH-DSA-SHA2-192s signature) and install it, then relaunch into the
+ * new version.
  */
 async function downloadAndInstall(): Promise<void> {
-  if (!pendingUpdate || phase.value === 'downloading') return
+  if (!hasPendingUpdate || phase.value === 'downloading') return
 
   phase.value = 'downloading'
   downloadProgress.value = null
@@ -159,29 +175,35 @@ async function downloadAndInstall(): Promise<void> {
 
   let total = 0
   let received = 0
+  let unlisten: UnlistenFn | null = null
   try {
-    await pendingUpdate.downloadAndInstall((event) => {
-      switch (event.event) {
-        case 'Started':
-          total = event.data.contentLength ?? 0
+    unlisten = await listen<DesktopUpdateProgressEvent>(UPDATE_PROGRESS_EVENT, ({ payload }) => {
+      switch (payload.event) {
+        case 'started':
+          total = payload.content_length ?? 0
           received = 0
           downloadProgress.value = total > 0 ? 0 : null
           break
-        case 'Progress':
-          received += event.data.chunkLength
+        case 'progress':
+          received += payload.chunk_length
           if (total > 0) downloadProgress.value = Math.min(1, received / total)
           break
-        case 'Finished':
+        case 'finished':
           downloadProgress.value = 1
           break
       }
     })
+
+    await invoke<void>('install_desktop_update')
+    hasPendingUpdate = false
     phase.value = 'ready'
     await relaunch()
   } catch (e) {
     console.error('[update] install failed:', e)
     errorMessage.value = messageOf(e)
     phase.value = 'error'
+  } finally {
+    if (unlisten) unlisten()
   }
 }
 

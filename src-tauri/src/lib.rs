@@ -1591,6 +1591,7 @@ pub fn run() {
                 model_packs::registry::SEARCH_PACK,
             ));
             app.manage(app_state);
+            app.manage(commands::updater::PendingUpdateState::default());
             if cfg!(feature = "meaning-search-preview") {
                 model_packs::meaning::start_worker(app.handle().clone());
             }
@@ -1784,6 +1785,8 @@ pub fn run() {
             commands::health::read_diag_log,
             commands::health::frontend_log,
             commands::health::release_secure_input,
+            commands::updater::check_desktop_update,
+            commands::updater::install_desktop_update,
             commands::updater::fetch_update_manifest,
             commands::cli_install::cli_install_status,
             commands::cli_install::cli_install,
