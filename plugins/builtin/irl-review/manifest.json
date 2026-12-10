@@ -1,11 +1,11 @@
 {
-  "id": "did:key:z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z#irl-review",
+  "id": "did:peer:4zQmWJsTd59GJNhbQtse6XtcUU8wqS4BgQ2f4axw3P1GGw2G#irl-review",
   "version": "0.1.2",
   "api_version": "1",
   "host_min_version": "0.1.0",
   "name": "IRL Review",
   "description": "Inspect your evidence, save work offline for human review, and track each attempt and its receipts.",
-  "author_did": "did:key:z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z",
+  "author_did": "did:peer:4zQmWJsTd59GJNhbQtse6XtcUU8wqS4BgQ2f4axw3P1GGw2G",
   "kinds": ["interactive"],
   "scope": "course",
   "capabilities": [],

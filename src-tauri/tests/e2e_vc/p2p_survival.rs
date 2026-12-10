@@ -5,7 +5,6 @@ use super::common::{
     start_test_node,
 };
 use app_lib::content_store::pinboard::{declare_commitment, list_pinners_for, revoke_commitment};
-use app_lib::crypto::did::Did;
 use app_lib::p2p::pinboard::{handle_pinboard_message, PinboardCommitment};
 use base64::Engine as _;
 use ed25519_dalek::Signer as _;
@@ -28,9 +27,11 @@ async fn credential_resolvable_when_subject_offline_via_pinboard() {
     let db = new_test_db();
     // A commitment is signed at declaration now — receivers verify it against
     // the pinner DID, so the DID has to be one a key actually resolves to.
-    let pinner_key = ed25519_dalek::SigningKey::from_bytes(&[71u8; 32]);
-    let pinner = alexandria_verify::did::derive_did_key(&pinner_key);
-    let subject = Did("did:key:zSubjectSurv".into());
+    let pinner_key = alexandria_verify::vc::sign::HybridSigningKey::from_ed25519_derived(
+        ed25519_dalek::SigningKey::from_bytes(&[71u8; 32]),
+    );
+    let pinner = pinner_key.short_did().clone();
+    let subject = super::common::test_did("subject-surv");
     declare_commitment(
         db.conn(),
         &pinner,
@@ -67,12 +68,15 @@ async fn pinboard_observation_propagates_via_gossip() {
     // peers pin a subject are how a node talks itself into dropping content
     // that exists nowhere else. The literal outlived the fix and was hidden by
     // the former discovery skip when mDNS did not connect.
-    let key = super::common::test_key("pinboard-b");
-    let pinner = alexandria_verify::did::derive_did_key(&key);
+    let hybrid = super::common::test_hybrid("pinboard-b");
+    let key = hybrid.ed25519().clone();
+    let pinner = hybrid.short_did().clone();
+    let subject_e2e = super::common::test_did("subject-e2e");
     let mut commit = PinboardCommitment {
         id: "urn:uuid:commit-e2e".into(),
         pinner_did: pinner.as_str().to_string(),
-        subject_did: "did:key:zSubjectE2E".into(),
+        pinner_did_document: Some(hybrid.long_did().0.clone()),
+        subject_did: subject_e2e.as_str().to_string(),
         scope: vec!["credentials".into()],
         commitment_since: "2026-04-13T00:00:00Z".into(),
         revoked_at: None,
@@ -95,7 +99,7 @@ async fn pinboard_observation_propagates_via_gossip() {
     let db = new_test_db();
     handle_pinboard_message(&db, &msg).unwrap();
 
-    let found = list_pinners_for(db.conn(), &Did("did:key:zSubjectE2E".into())).unwrap();
+    let found = list_pinners_for(db.conn(), &subject_e2e).unwrap();
     assert!(found.iter().any(|c| c.id == "urn:uuid:commit-e2e"));
 
     b.shutdown().await;
@@ -108,9 +112,11 @@ async fn revoking_commitment_drops_pinboard_observation() {
     // stamp. This is what downstream eviction logic reads to
     // demote the pin from tier 2 to the default tier.
     let db = new_test_db();
-    let pinner_key = ed25519_dalek::SigningKey::from_bytes(&[72u8; 32]);
-    let pinner = alexandria_verify::did::derive_did_key(&pinner_key);
-    let subject = Did("did:key:zRevokerSubject".into());
+    let pinner_key = alexandria_verify::vc::sign::HybridSigningKey::from_ed25519_derived(
+        ed25519_dalek::SigningKey::from_bytes(&[72u8; 32]),
+    );
+    let pinner = pinner_key.short_did().clone();
+    let subject = super::common::test_did("revoker-subject");
     let commit = declare_commitment(
         db.conn(),
         &pinner,

@@ -117,7 +117,7 @@
     "policyThreshold": "Required signatures",
     "policyAttestorDid": "Authorized attestor DID",
     "policyAttestorKey": "Authorized Ed25519 public key",
-    "policyDidPlaceholder": "did:key:z…",
+    "policyDidPlaceholder": "did:peer:4zQm…",
     "policyKeyPlaceholder": "32-byte lowercase hex",
     "policyAddAttestor": "Add authorized attestor",
     "policyRequireLeaves": "Require individual completion leaves",

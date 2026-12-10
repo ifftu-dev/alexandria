@@ -29,13 +29,12 @@ use std::io::{Read, Write};
 
 use super::{
     sign::{sign_credential, HybridSigningKey, UnsignedCredential},
-    suite::{builtin_suite, SuitePublicKey, DEFAULT_REQUIRED_SUITES},
+    suite::{builtin_suite, DEFAULT_REQUIRED_SUITES},
     verify::resolve_proof_key,
     CredentialSubject, Proof, VcError, VerifiableCredential, BITSTRING_STATUS_LIST,
     BITSTRING_STATUS_LIST_CREDENTIAL, DATA_INTEGRITY_PROOF,
 };
-use crate::did::Did;
-use ed25519_dalek::VerifyingKey;
+use crate::did::{did_matches, parse_short_did, Did, IdentityPublicKeys};
 
 /// The specification's minimum list size, in bits.
 pub const MIN_BITS: usize = 131_072;
@@ -145,7 +144,7 @@ pub fn parse_list_url(url: &str) -> Option<ListLocation> {
     if segments.next()? != &STATUS_LIST_PATH[1..] {
         return None;
     }
-    let issuer = crate::did::parse_did_key(segments.next()?).ok()?;
+    let issuer = parse_short_did(segments.next()?).ok()?;
     let number_text = segments.next()?;
     if segments.next().is_some()
         || number_text.is_empty()
@@ -206,15 +205,28 @@ pub fn status_purpose(document: &VerifiableCredential) -> Option<&str> {
 /// led to it, and return its bitstring.
 ///
 /// The document must be the list the credential named (`id == url`), must be
-/// issued by the credential's issuer and signed by the key that issuer's
-/// `did:key` resolves to, and must declare the status purpose the credential
-/// uses it for. A list that fails any of these says nothing about the
-/// credential — it is somebody else's list, or nobody's.
+/// issued by the credential's issuer and signed by both `assertionMethod` keys
+/// committed in the issuer's `did:peer:4` document, and must declare the status
+/// purpose the credential uses it for. A list that fails any of these says
+/// nothing about the credential — it is somebody else's list, or nobody's.
 pub fn verify_fetched_list(
     document: &VerifiableCredential,
     url: &str,
     issuer: &Did,
     status_purpose: &str,
+) -> Result<Vec<u8>, VcError> {
+    verify_fetched_list_with_doc(document, url, issuer, status_purpose, None)
+}
+
+/// Like [`verify_fetched_list`], using `fallback_long_did` when the status list
+/// document omits `issuerDidDocument` (for example, inside a bundle that
+/// deduplicates issuer documents).
+pub fn verify_fetched_list_with_doc(
+    document: &VerifiableCredential,
+    url: &str,
+    issuer: &Did,
+    status_purpose: &str,
+    fallback_long_did: Option<&str>,
 ) -> Result<Vec<u8>, VcError> {
     if document.id.as_deref() != Some(url) {
         return Err(VcError::InvalidCredential(format!(
@@ -222,14 +234,18 @@ pub fn verify_fetched_list(
             document.id
         )));
     }
-    if &document.issuer != issuer {
+    if !did_matches(document.issuer.as_str(), issuer.as_str()) {
         return Err(VcError::InvalidCredential(
             "status list is not issued by the credential issuer".into(),
         ));
     }
-    let key = crate::did::resolve_did_key(issuer)
+    let long_doc = document
+        .issuer_did_document
+        .as_deref()
+        .or(fallback_long_did);
+    let keys = IdentityPublicKeys::resolve_from_did_or_doc(document.issuer.id(), long_doc)
         .map_err(|e| VcError::InvalidCredential(format!("status list issuer: {e}")))?;
-    let bits = verify_status_list_credential(document, &key)?;
+    let bits = verify_status_list_credential(document, &keys)?;
     let purpose = self::status_purpose(document);
     if purpose != Some(status_purpose) {
         return Err(VcError::InvalidCredential(format!(
@@ -270,6 +286,7 @@ pub fn status_list_credential(
             BITSTRING_STATUS_LIST_CREDENTIAL.into(),
         ],
         issuer: issuer.clone().into(),
+        issuer_did_document: None,
         valid_from: created.to_string(),
         valid_until: None,
         credential_subject: CredentialSubject {
@@ -288,11 +305,11 @@ pub fn status_list_credential(
 }
 
 /// Check a status list credential's shape and hybrid proof set
-/// (`eddsa-jcs-2022` + `mldsa65-jcs-2024`) against `key`, and return its
-/// bitstring.
+/// (`eddsa-jcs-2022` + `mldsa65-jcs-2024`) against the issuer's verified
+/// `did:peer:4` keys, and return its bitstring.
 pub fn verify_status_list_credential(
     credential: &VerifiableCredential,
-    key: &VerifyingKey,
+    keys: &IdentityPublicKeys,
 ) -> Result<Vec<u8>, VcError> {
     if !credential
         .type_
@@ -325,7 +342,6 @@ pub fn verify_status_list_credential(
         .as_array()
         .ok_or_else(|| VcError::InvalidCredential("status list proof is not a proof set".into()))?;
 
-    let issuer_pk = SuitePublicKey::Ed25519(*key);
     let issuer_did = credential.issuer.as_str();
     for (proof, proof_json) in credential.proof.iter().zip(proof_values.iter()) {
         let Some(suite) = builtin_suite(&proof.cryptosuite) else {
@@ -334,7 +350,7 @@ pub fn verify_status_list_credential(
         if proof.type_ != DATA_INTEGRITY_PROOF || proof.proof_purpose != "assertionMethod" {
             return Err(VcError::InvalidCredential("unsupported proof".into()));
         }
-        let proof_key = resolve_proof_key(&issuer_pk, issuer_did, proof)
+        let proof_key = resolve_proof_key(keys, issuer_did, proof)
             .ok_or_else(|| VcError::Signature("status list proof key invalid".into()))?;
         if !suite.verify_proof(&doc, proof_json, &proof_key)? {
             return Err(VcError::Signature(format!(
@@ -359,7 +375,6 @@ pub fn verify_status_list_credential(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::did::derive_did_key;
     use ed25519_dalek::SigningKey;
 
     fn hybrid(seed: u8) -> HybridSigningKey {
@@ -405,7 +420,7 @@ mod tests {
     #[test]
     fn a_status_list_credential_is_signed_and_reads_back() {
         let key = hybrid(5);
-        let issuer = derive_did_key(key.ed25519());
+        let issuer = key.short_did().clone();
         let mut bits = vec![0u8; MIN_BITS / 8];
         set_bit(&mut bits, 42, true).unwrap();
         let vc = status_list_credential(
@@ -422,11 +437,11 @@ mod tests {
         assert_eq!(json["credentialSubject"]["type"], "BitstringStatusList");
         assert_eq!(json["credentialSubject"]["id"], "urn:uuid:list-1#list");
         assert_eq!(json["credentialSubject"]["statusPurpose"], "revocation");
-        let decoded = verify_status_list_credential(&vc, &key.ed25519().verifying_key()).unwrap();
+        let decoded = verify_status_list_credential(&vc, key.identity_keys()).unwrap();
         assert_eq!(get_bit(&decoded, 42), Some(true));
         assert_eq!(get_bit(&decoded, 41), Some(false));
-        let other = SigningKey::from_bytes(&[6; 32]);
-        assert!(verify_status_list_credential(&vc, &other.verifying_key()).is_err());
+        let other = hybrid(6);
+        assert!(verify_status_list_credential(&vc, other.identity_keys()).is_err());
         let mut short = vec![0u8; 8];
         set_bit(&mut short, 9, true).unwrap();
         let padded = status_list_credential(
@@ -438,8 +453,7 @@ mod tests {
             &key,
         )
         .unwrap();
-        let decoded =
-            verify_status_list_credential(&padded, &key.ed25519().verifying_key()).unwrap();
+        let decoded = verify_status_list_credential(&padded, key.identity_keys()).unwrap();
         assert_eq!(
             decoded.len() * 8,
             MIN_BITS,
@@ -450,8 +464,7 @@ mod tests {
 
     #[test]
     fn list_urls_round_trip_and_reject_other_shapes() {
-        let key = SigningKey::from_bytes(&[7; 32]);
-        let issuer = derive_did_key(&key);
+        let issuer = hybrid(7).short_did().clone();
         let url = list_url("https://cloud.example/", &issuer, 1);
         assert_eq!(
             url,
@@ -487,8 +500,8 @@ mod tests {
 
     #[test]
     fn a_list_id_names_its_issuer_in_url_or_urn_form_only() {
-        let issuer = derive_did_key(&SigningKey::from_bytes(&[7; 32]));
-        let other = derive_did_key(&SigningKey::from_bytes(&[9; 32]));
+        let issuer = hybrid(7).short_did().clone();
+        let other = hybrid(9).short_did().clone();
         assert!(list_names_issuer(&list_urn(&issuer, 1), &issuer));
         assert!(list_names_issuer(
             &list_url("https://cloud.example", &issuer, 2),
@@ -509,7 +522,7 @@ mod tests {
     #[test]
     fn a_fetched_list_must_be_the_one_named_by_the_issuer() {
         let key = hybrid(8);
-        let issuer = derive_did_key(key.ed25519());
+        let issuer = key.short_did().clone();
         let url = list_url("https://cloud.example", &issuer, 1);
         let mut bits = vec![0u8; MIN_BITS / 8];
         set_bit(&mut bits, 3, true).unwrap();
@@ -528,7 +541,7 @@ mod tests {
         let other_url = list_url("https://cloud.example", &issuer, 2);
         assert!(verify_fetched_list(&vc, &other_url, &issuer, "revocation").is_err());
         assert!(verify_fetched_list(&vc, &url, &issuer, "suspension").is_err());
-        let other = derive_did_key(&SigningKey::from_bytes(&[9; 32]));
+        let other = hybrid(9).short_did().clone();
         assert!(verify_fetched_list(&vc, &url, &other, "revocation").is_err());
 
         let mut tampered = vc.clone();

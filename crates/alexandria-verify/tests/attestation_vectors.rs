@@ -38,7 +38,7 @@ use alexandria_verify::attestation::{
     CompanionBinding, DeviceAttestation, InvalidReason, Platform, PlayIntegrityKeys,
     PlayIntegrityTrust, VerifiedAssuranceLevel,
 };
-use alexandria_verify::did::{derive_did_key, Did};
+use alexandria_verify::did::Did;
 use alexandria_verify::vc::sign::{sign_credential, HybridSigningKey, UnsignedCredential};
 use alexandria_verify::vc::verify::verify_credential_with_attestation;
 use alexandria_verify::vc::{
@@ -155,6 +155,7 @@ fn credential(
         id: Some("urn:uuid:attestation-vector".into()),
         type_: vec!["VerifiableCredential".into(), "AssessmentCredential".into()],
         issuer: learner.clone().into(),
+        issuer_did_document: None,
         valid_from: GENERATED.into(),
         valid_until: None,
         credential_subject: subject(learner, score),
@@ -169,8 +170,8 @@ fn credential(
 }
 
 fn sign(vc: VerifiableCredential, key: &SigningKey) -> VerifiableCredential {
-    let did = derive_did_key(key);
     let hybrid = HybridSigningKey::from_ed25519_derived(key.clone());
+    let did = hybrid.short_did().clone();
     sign_credential(UnsignedCredential { credential: vc }, &hybrid, &did).expect("sign")
 }
 
@@ -260,7 +261,9 @@ fn build_all() -> Vec<(&'static str, Vector)> {
     use VerifiedAssuranceLevel::{CompanionAttested, DeviceAttested, Local};
 
     let learner_key = ed_key("attestation-vector-learner");
-    let learner = derive_did_key(&learner_key);
+    let learner = HybridSigningKey::from_ed25519_derived(learner_key.clone())
+        .short_did()
+        .clone();
     let session = session_nonce(SESSION, STARTED);
     let world = ios_world("vector-ios", APPLE_APP_ID, session);
     let full_trust = AttestationTrust {
@@ -485,7 +488,8 @@ fn build_all() -> Vec<(&'static str, Vector)> {
     let paired = companion_nonce(&session, learner.as_str(), PHONE);
     let phone = ios_world("vector-ios-phone", APPLE_APP_ID, paired);
     let companion_record = |key: &SigningKey| {
-        let did = derive_did_key(key);
+        let hybrid = HybridSigningKey::from_ed25519_derived(key.clone());
+        let did = hybrid.short_did().clone();
         let mut record = DeviceAttestation {
             platform: Platform::Ios,
             nonce_hex: hex::encode(companion_nonce(&session, did.as_str(), PHONE)),
@@ -502,6 +506,7 @@ fn build_all() -> Vec<(&'static str, Vector)> {
         let signature = key.sign(&companion_statement(&record, did.as_str(), PHONE));
         record.companion = Some(CompanionBinding {
             learner_did: did.as_str().into(),
+            learner_did_document: Some(hybrid.long_did().0.clone()),
             phone_endpoint: PHONE.into(),
             did_signature_b64: b64(&signature.to_bytes()),
         });

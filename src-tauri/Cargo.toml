@@ -113,6 +113,10 @@ percent-encoding = "2"
 # Cryptography (always available — needed for wallet on all platforms)
 ed25519-dalek = { version = "2", features = ["serde", "rand_core", "zeroize"] }
 x25519-dalek = { version = "2", features = ["static_secrets"] }
+# Post-quantum reserve (SLH-DSA-SHA2-192s, FIPS 205) and hybrid sealing (X-Wing) keys
+# derived from the recovery phrase and committed in the `did:peer:4` identity document.
+slh-dsa = { version = "0.2.0", default-features = false, features = ["zeroize"] }
+x-wing = { version = "0.1.1", default-features = false, features = ["zeroize"] }
 blake2 = "0.10"
 sha2 = "0.10"
 # Verifies OpenAI ID tokens (RS256) for Sign in with ChatGPT; already in the tree via libp2p/quinn.

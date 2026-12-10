@@ -522,7 +522,7 @@ fn cmi5_records_build_for_a_recipient_with_the_cmi5_categories_and_their_own_act
         build_statement, Action, ActivityRef, BuildOptions, LearningEvent, Outcome, Profile,
         Recipient, Target,
     };
-    let creator = "did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK";
+    let creator = "did:peer:4zQmWJsTd59GJNhbQtse6XtcUU8wqS4BgQ2f4axw3P1GGw2G";
     let element = ActivityRef::course(creator, "aa".repeat(32)).element("bb".repeat(32));
     let unit = element.package_activity("cc".repeat(32), PUBLISHER);
     let block = element.package_activity("cc".repeat(32), "https://example.org/block");

@@ -13,12 +13,14 @@ use app_lib::p2p::vc_fetch::{allow_fetch, build_fetch_request, FetchResponse};
 /// Requests are signed now: `requestor` on its own proves nothing, because a
 /// subject DID is public. These helpers give each actor a real key so the
 /// tests exercise the same path a peer does.
-fn requestor_key(seed: u8) -> ed25519_dalek::SigningKey {
-    ed25519_dalek::SigningKey::from_bytes(&[seed; 32])
+fn requestor_key(seed: u8) -> alexandria_verify::vc::sign::HybridSigningKey {
+    alexandria_verify::vc::sign::HybridSigningKey::from_ed25519_derived(
+        ed25519_dalek::SigningKey::from_bytes(&[seed; 32]),
+    )
 }
 
 fn requestor_did(seed: u8) -> app_lib::crypto::did::Did {
-    alexandria_verify::did::derive_did_key(&requestor_key(seed))
+    requestor_key(seed).short_did().clone()
 }
 
 fn seed_credential(conn: &rusqlite::Connection, id: &str, subject: &str) {

@@ -103,7 +103,7 @@ pub async fn fetch_access_log(
     let (sk, did) = Issuer::from_keystore(&state.keystore)
         .await
         .map_err(|e| e.to_string())?
-        .into_parts();
+        .into_hybrid_parts();
     let client = crate::cloud::client()?;
 
     let mut items = Vec::new();
@@ -111,7 +111,7 @@ pub async fn fetch_access_log(
 
     for dir in &dirs {
         let path = format!("/api/cohorts/access-log/{}", did.as_str());
-        match signed_get(&client, dir, &sk, &path).await {
+        match signed_get(&client, dir, sk.ed25519(), &path).await {
             Ok(value) => {
                 let rows: Vec<serde_json::Value> = value
                     .get("accesses")
@@ -170,7 +170,7 @@ pub async fn fetch_visibility(state: State<'_, AppState>) -> Result<PullResult<G
     let (sk, did) = Issuer::from_keystore(&state.keystore)
         .await
         .map_err(|e| e.to_string())?
-        .into_parts();
+        .into_hybrid_parts();
     let client = crate::cloud::client()?;
 
     let mut items = Vec::new();
@@ -178,7 +178,7 @@ pub async fn fetch_visibility(state: State<'_, AppState>) -> Result<PullResult<G
 
     for dir in &dirs {
         let path = format!("/api/cohorts/visibility/{}", did.as_str());
-        match signed_get(&client, dir, &sk, &path).await {
+        match signed_get(&client, dir, sk.ed25519(), &path).await {
             Ok(value) => {
                 let rows: Vec<serde_json::Value> = value
                     .get("grants")
@@ -225,7 +225,7 @@ pub async fn set_visibility(
     let (sk, did) = Issuer::from_keystore(&state.keystore)
         .await
         .map_err(|e| e.to_string())?
-        .into_parts();
+        .into_hybrid_parts();
     let now = crate::clock::now_rfc3339();
 
     // A record with no skills in it. The endpoint checks the signature and the
@@ -277,7 +277,7 @@ pub async fn publish_listing(state: State<'_, AppState>) -> Result<(), String> {
     let (key, did) = Issuer::from_keystore(&state.keystore)
         .await
         .map_err(|e| e.to_string())?
-        .into_parts();
+        .into_hybrid_parts();
     let now = crate::clock::now_rfc3339();
     let now_unix = chrono::Utc::now().timestamp();
     let (sign_key, subject, at) = (key.clone(), did.as_str().to_string(), now.clone());
@@ -327,7 +327,7 @@ pub async fn publish_listing(state: State<'_, AppState>) -> Result<(), String> {
 mod tests {
     use super::*;
     use crate::cloud;
-    use crate::crypto::did::derive_did_key;
+    use crate::crypto::did::test_did as derive_did_key;
     use crate::db::Database;
     use crate::settings::{registry::keys, SettingsStore};
     use base64::Engine;

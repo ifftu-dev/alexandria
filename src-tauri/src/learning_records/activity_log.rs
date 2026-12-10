@@ -14,7 +14,6 @@
 
 use alexandria_studio::xapi::{Action, BuildOptions, LearningEvent};
 use alexandria_verify::record_export;
-use ed25519_dalek::SigningKey;
 use rusqlite::{params, Connection, OptionalExtension};
 
 use super::write::learner_did;
@@ -107,8 +106,11 @@ enum Exported {
 /// Builds every record into one statement file, oldest first, then what
 /// cmi5 units wrote on their own (rewritten for the learner), and signs it
 /// with the learner's key.
-pub fn export(conn: &Connection, key: &SigningKey) -> Result<Export, RecordError> {
-    let secret = key.to_bytes();
+pub fn export(
+    conn: &Connection,
+    key: &alexandria_verify::vc::sign::HybridSigningKey,
+) -> Result<Export, RecordError> {
+    let secret = key.ed25519().to_bytes();
     let mut records = list(conn)?;
     records.reverse();
     let options = BuildOptions::default();

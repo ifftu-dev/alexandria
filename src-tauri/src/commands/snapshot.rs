@@ -96,7 +96,7 @@ fn create_snapshot(
     let role = ReputationRole::from_str(&request.role)
         .filter(|role| matches!(role, ReputationRole::Instructor | ReputationRole::Learner))
         .ok_or("only learner and instructor snapshot roles are supported")?;
-    let actor_did = crate::crypto::did::did_from_verifying_key(&wallet.signing_key.verifying_key());
+    let actor_did = wallet.did.clone();
     let now = chrono::DateTime::from_timestamp_millis(now_ms)
         .ok_or("invalid snapshot time")?
         .to_rfc3339();
@@ -453,8 +453,8 @@ mod tests {
         let wallet = crate::crypto::wallet::wallet_from_mnemonic(
             "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
         ).unwrap();
-        let did = crate::crypto::did::did_from_verifying_key(&wallet.signing_key.verifying_key());
-        setup_reputation_data(&db, &wallet.signing_key);
+        let did = wallet.did.clone();
+        setup_reputation_data(&db, &wallet.hybrid_signing_key());
         let request = CreateSnapshotParams {
             subject_id: "sub1".into(),
             role: "instructor".into(),
@@ -554,9 +554,12 @@ mod tests {
         );
     }
 
-    fn setup_reputation_data(db: &Database, actor_key: &ed25519_dalek::SigningKey) {
+    fn setup_reputation_data(
+        db: &Database,
+        hybrid: &alexandria_verify::vc::sign::HybridSigningKey,
+    ) {
         let conn = db.conn();
-        let actor = crate::crypto::did::did_from_verifying_key(&actor_key.verifying_key());
+        let actor = hybrid.short_did().clone();
         let actor_did = actor.as_str();
 
         // Identity
@@ -595,11 +598,11 @@ mod tests {
         // A genuinely signed credential the actor issued to another learner:
         // snapshot evidence is re-verified, so an unsigned row would not count.
         let learner =
-            crate::crypto::did::derive_did_key(&ed25519_dalek::SigningKey::from_bytes(&[5; 32]));
-        crate::db::opinion_eligibility::test_support::store_scored_credential(
+            crate::crypto::did::test_did(&ed25519_dalek::SigningKey::from_bytes(&[5; 32]));
+        crate::db::opinion_eligibility::test_support::store_scored_credential_with_hybrid(
             db,
             "source-credential",
-            actor_key,
+            hybrid,
             &learner,
             "sk1",
             2,
@@ -612,9 +615,9 @@ mod tests {
     fn snapshot_rejects_a_stale_evidence_count() {
         let db = test_db();
         let instructor = ed25519_dalek::SigningKey::from_bytes(&[21; 32]);
-        let instructor_did =
-            crate::crypto::did::did_from_verifying_key(&instructor.verifying_key());
-        setup_reputation_data(&db, &instructor);
+        let instructor_hybrid = crate::crypto::did::test_hybrid(&instructor);
+        let instructor_did = instructor_hybrid.short_did().clone();
+        setup_reputation_data(&db, &instructor_hybrid);
         db.conn()
             .execute(
                 "UPDATE reputation_assertions SET evidence_count = 2 WHERE id = 'ra1'",
@@ -669,7 +672,7 @@ mod tests {
             "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
         )
         .unwrap();
-        setup_reputation_data(&db, &wallet.signing_key);
+        setup_reputation_data(&db, &wallet.hybrid_signing_key());
         let request = CreateSnapshotParams {
             subject_id: "sub1".into(),
             role: "instructor".into(),

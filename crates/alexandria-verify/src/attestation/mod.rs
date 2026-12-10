@@ -134,6 +134,9 @@ pub struct DeviceAttestation {
 #[serde(deny_unknown_fields)]
 pub struct CompanionBinding {
     pub learner_did: String,
+    /// Long-form `did:peer:4zQm...:z...` document for `learner_did`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub learner_did_document: Option<String>,
     /// The phone's iroh endpoint id (hex), as authenticated by the
     /// connection that delivered the attestation.
     pub phone_endpoint: String,
@@ -200,10 +203,12 @@ pub fn companion_bound_nonce(
     session_nonce: &[u8; 32],
 ) -> Result<[u8; 32], Unverified> {
     let failed = |reason: &str| Unverified::failed(InvalidReason::CompanionMismatch, reason);
-    let did = crate::did::parse_did_key(&binding.learner_did)
-        .map_err(|_| failed("companion: binding names no did:key learner"))?;
-    let key = crate::did::resolve_did_key(&did)
-        .map_err(|_| failed("companion: binding names no did:key learner"))?;
+    let keys = crate::did::IdentityPublicKeys::resolve_from_did_or_doc(
+        &crate::did::Did(binding.learner_did.clone()),
+        binding.learner_did_document.as_deref(),
+    )
+    .map_err(|_| failed("companion: binding names no valid did:peer:4 learner"))?;
+    let key = keys.ed25519;
     let signature = base64::engine::general_purpose::STANDARD
         .decode(binding.did_signature_b64.trim())
         .ok()

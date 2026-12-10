@@ -18,11 +18,11 @@ const { goals, addGoal, removeGoal } = useGoals()
 
 // The route accepts a DID or a username (with or without a leading @).
 // Mobile keyboards capitalize typed input, and the owner-match on the
-// serving node is exact — normalize the did:key: scheme prefix only.
+// serving node is exact — normalize the did:peer:4 scheme prefix only.
 const param = computed(() => String(route.params.id ?? '').trim())
-const isDid = computed(() => /^did:key:/i.test(param.value))
+const isDid = computed(() => /^did:peer:4/i.test(param.value))
 const lookupDid = computed(() =>
-  isDid.value ? param.value.replace(/^did:key:/i, 'did:key:') : null,
+  isDid.value ? param.value.replace(/^did:peer:4/i, 'did:peer:4') : null,
 )
 const lookupUsername = computed(() =>
   isDid.value ? null : param.value.replace(/^@/, '').toLowerCase(),

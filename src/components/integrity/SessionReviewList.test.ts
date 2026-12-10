@@ -7,7 +7,7 @@ import type { RoleSessionReview } from '@/types'
 // suspicious first), each signal with its certified rates or marked advisory.
 function review(id: string, posterior: number, signals: RoleSessionReview['review']['signals']): RoleSessionReview {
   return {
-    attempt_id: `att-${id}`, subject_did: `did:key:z6Mk${id}`, integrity_session_id: id, score: 0.8, passed: true,
+    attempt_id: `att-${id}`, subject_did: `did:peer:4zQm${id}`, integrity_session_id: id, score: 0.8, passed: true,
     review: {
       session_id: id, status: 'completed', trust_profile: 'core', rung: 'process',
       posterior_llr: posterior, threshold: 2, manifest_version: 'cert-1', signals,

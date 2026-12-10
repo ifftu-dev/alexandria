@@ -28,8 +28,9 @@ use super::{
     canonicalize::canonicalize, Proof, VcError, VerifiableCredential, DATA_INTEGRITY_PROOF,
 };
 use crate::did::{
-    derive_did_key, derive_mldsa65_did_key, encode_mldsa65_multibase, Did, VerificationMethodRef,
-    MLDSA65_PUBLIC_KEY_LEN, MLDSA65_SIGNATURE_LEN,
+    encode_mldsa65_multibase, hkdf_sha256_expand, Did, IdentityPublicKeys, VerificationMethodRef,
+    KEY_ID_ED25519, KEY_ID_MLDSA65, MLDSA65_PUBLIC_KEY_LEN, MLDSA65_SIGNATURE_LEN,
+    SLHDSA192S_PUBLIC_KEY_LEN, XWING_PUBLIC_KEY_LEN,
 };
 
 /// ML-DSA-65 (FIPS 204) credential signing keypair, derived from a 32-byte
@@ -37,8 +38,8 @@ use crate::did::{
 /// `fips204::ml_dsa_65::PrivateKey`).
 #[derive(Clone)]
 pub struct MlDsa65SigningKey {
-    public_key: [u8; MLDSA65_PUBLIC_KEY_LEN],
-    private_key: MlDsa65PrivateKey,
+    public_key: Box<[u8; MLDSA65_PUBLIC_KEY_LEN]>,
+    private_key: Box<MlDsa65PrivateKey>,
 }
 
 impl std::fmt::Debug for MlDsa65SigningKey {
@@ -56,8 +57,8 @@ impl MlDsa65SigningKey {
     pub fn from_seed(seed: &[u8; 32]) -> Self {
         let (pk, sk) = ml_dsa_65::KG::keygen_from_seed(seed);
         Self {
-            public_key: pk.into_bytes(),
-            private_key: sk,
+            public_key: Box::new(pk.into_bytes()),
+            private_key: Box::new(sk),
         }
     }
 
@@ -72,18 +73,9 @@ impl MlDsa65SigningKey {
         encode_mldsa65_multibase(&self.public_key)
     }
 
-    /// Standalone `did:key:u...` identifier for this ML-DSA-65 key.
-    pub fn did_key(&self) -> Did {
-        derive_mldsa65_did_key(&self.public_key)
-    }
-
-    /// Verification method reference under `issuer`: `<issuer>#<publicKeyMultibase>`.
+    /// Verification method reference under `issuer`: `<issuer>#key-mldsa65`.
     pub fn verification_method(&self, issuer: &Did) -> VerificationMethodRef {
-        VerificationMethodRef(format!(
-            "{}#{}",
-            issuer.as_str(),
-            self.public_key_multibase()
-        ))
+        mldsa65_verification_method(issuer)
     }
 
     /// Pure FIPS 204 ML-DSA-65 deterministic signature (`rnd = [0; 32]`, empty
@@ -106,12 +98,15 @@ impl MlDsa65SigningKey {
     }
 }
 
-/// Classical Ed25519 + post-quantum ML-DSA-65 signing keys for an Alexandria
-/// credential issuer.
+/// Classical Ed25519 + post-quantum ML-DSA-65 signing keys paired with the
+/// full 4-key `did:peer:4` identity document for an Alexandria credential issuer.
 #[derive(Clone)]
 pub struct HybridSigningKey {
     ed25519: SigningKey,
     mldsa65: MlDsa65SigningKey,
+    identity: Box<IdentityPublicKeys>,
+    short_did: Did,
+    long_did: Did,
 }
 
 impl std::fmt::Debug for HybridSigningKey {
@@ -119,32 +114,72 @@ impl std::fmt::Debug for HybridSigningKey {
         f.debug_struct("HybridSigningKey")
             .field("ed25519", &"<redacted>")
             .field("mldsa65", &"<redacted>")
+            .field("short_did", &self.short_did)
             .finish()
     }
 }
 
 impl HybridSigningKey {
-    /// Pair an Ed25519 signing key with an independently derived ML-DSA-65
-    /// credential signing key.
-    pub fn new(ed25519: SigningKey, mldsa65: MlDsa65SigningKey) -> Self {
-        Self { ed25519, mldsa65 }
+    /// Pair Ed25519 and ML-DSA-65 signing keys with the identity's SLH-DSA-SHA2-192s
+    /// reserve public key and X-Wing sealing public key, computing the committed
+    /// `did:peer:4` short and long identifiers.
+    pub fn new_with_identity(
+        ed25519: SigningKey,
+        mldsa65: MlDsa65SigningKey,
+        slhdsa192s_pk: [u8; SLHDSA192S_PUBLIC_KEY_LEN],
+        xwing_pk: [u8; XWING_PUBLIC_KEY_LEN],
+    ) -> Self {
+        let identity = Box::new(IdentityPublicKeys::new(
+            ed25519.verifying_key(),
+            *mldsa65.public_key_bytes(),
+            slhdsa192s_pk,
+            xwing_pk,
+        ));
+        let (short_did, long_did) = identity.to_did_pair();
+        Self {
+            ed25519,
+            mldsa65,
+            identity,
+            short_did,
+            long_did,
+        }
     }
 
-    /// Deterministically derive a domain-separated ML-DSA-65 seed from
-    /// `ed25519` via HKDF-SHA256 when no separate root mnemonic is available
-    /// (for example in unit tests or standalone fixture issuers). Production
-    /// wallets derive their ML-DSA-65 credential key directly from the BIP-39
-    /// recovery seed with its own domain tag.
+    /// Deterministically derive ML-DSA-65 and synthetic SLH-DSA/X-Wing public
+    /// key slots from `ed25519` via domain-separated HKDF-SHA256 when no full
+    /// BIP-39 wallet is available (unit tests and offline fixtures inside
+    /// `alexandria-verify`, which does not link `slh-dsa` or `x-wing`).
+    /// Production wallets always call [`Self::new_with_identity`] with real
+    /// keys derived independently from the recovery phrase.
     pub fn from_ed25519_derived(ed25519: SigningKey) -> Self {
-        let mut seed = hkdf_sha256_32(
-            &ed25519.to_bytes(),
-            b"alexandria-pqc-kdf-v1",
+        const SALT: &[u8] = b"alexandria-pqc-kdf-v1";
+        let ikm = ed25519.to_bytes();
+        let mut mldsa_seed = [0u8; 32];
+        hkdf_sha256_expand(
+            &ikm,
+            SALT,
             b"alexandria:credential-signing:ml-dsa-65-from-ed25519:v1",
+            &mut mldsa_seed,
         );
-        let mldsa65 = MlDsa65SigningKey::from_seed(&seed);
-        // Zeroize temporary seed bytes on the stack.
-        seed.fill(0);
-        Self { ed25519, mldsa65 }
+        let mldsa65 = MlDsa65SigningKey::from_seed(&mldsa_seed);
+        mldsa_seed.fill(0);
+
+        let mut slhdsa192s_pk = [0u8; SLHDSA192S_PUBLIC_KEY_LEN];
+        hkdf_sha256_expand(
+            &ikm,
+            SALT,
+            b"alexandria:synthetic-reserve:slh-dsa-sha2-192s-pk:v1",
+            &mut slhdsa192s_pk,
+        );
+        let mut xwing_pk = [0u8; XWING_PUBLIC_KEY_LEN];
+        hkdf_sha256_expand(
+            &ikm,
+            SALT,
+            b"alexandria:synthetic-sealing:x-wing-pk:v1",
+            &mut xwing_pk,
+        );
+
+        Self::new_with_identity(ed25519, mldsa65, slhdsa192s_pk, xwing_pk)
     }
 
     pub fn ed25519(&self) -> &SigningKey {
@@ -154,45 +189,20 @@ impl HybridSigningKey {
     pub fn mldsa65(&self) -> &MlDsa65SigningKey {
         &self.mldsa65
     }
-}
 
-/// Minimal RFC 5869 HKDF-SHA256 producing a single 32-byte output block (L=32)
-/// without adding extra crate dependencies to `alexandria-verify`.
-fn hkdf_sha256_32(ikm: &[u8], salt: &[u8], info: &[u8]) -> [u8; 32] {
-    let prk = hmac_sha256(salt, ikm);
-    let mut t1_input = Vec::with_capacity(info.len() + 1);
-    t1_input.extend_from_slice(info);
-    t1_input.push(0x01);
-    hmac_sha256(&prk, &t1_input)
-}
-
-fn hmac_sha256(key: &[u8], data: &[u8]) -> [u8; 32] {
-    const BLOCK: usize = 64;
-    let mut key_block = [0u8; BLOCK];
-    if key.len() > BLOCK {
-        key_block[..32].copy_from_slice(&Sha256::digest(key));
-    } else {
-        key_block[..key.len()].copy_from_slice(key);
+    pub fn identity_keys(&self) -> &IdentityPublicKeys {
+        &self.identity
     }
-    let mut ipad = [0x36u8; BLOCK];
-    let mut opad = [0x5cu8; BLOCK];
-    for i in 0..BLOCK {
-        ipad[i] ^= key_block[i];
-        opad[i] ^= key_block[i];
-    }
-    let mut inner = Sha256::new();
-    inner.update(ipad);
-    inner.update(data);
-    let inner_digest = inner.finalize();
 
-    let mut outer = Sha256::new();
-    outer.update(opad);
-    outer.update(inner_digest);
-    let out: [u8; 32] = outer.finalize().into();
-    key_block.fill(0);
-    ipad.fill(0);
-    opad.fill(0);
-    out
+    /// Short-form `did:peer:4zQm...` identifier committing to all four keys.
+    pub fn short_did(&self) -> &Did {
+        &self.short_did
+    }
+
+    /// Long-form `did:peer:4zQm...:z...` identifier carrying the encoded key document.
+    pub fn long_did(&self) -> &Did {
+        &self.long_did
+    }
 }
 
 /// The unsigned portion of a VC — everything except completed `proof` entries.
@@ -280,17 +290,14 @@ pub fn verify_document(
         .is_ok())
 }
 
-/// The verification method for `signing_key` under `issuer`: the issuer's
-/// DID with the key's own multibase identifier as the fragment. For a
-/// `did:key` signed by its own key that is `did:key:z6Mk…#z6Mk…`, the method
-/// id its DID document defines.
-pub fn did_key_verification_method(
-    issuer: &Did,
-    signing_key: &SigningKey,
-) -> VerificationMethodRef {
-    let key_did = derive_did_key(signing_key);
-    let fragment = key_did.as_str().trim_start_matches("did:key:");
-    VerificationMethodRef(format!("{}#{fragment}", issuer.as_str()))
+/// The Ed25519 verification method reference under `issuer`: `<issuer>#key-ed25519`.
+pub fn ed25519_verification_method(issuer: &Did) -> VerificationMethodRef {
+    VerificationMethodRef(format!("{}{KEY_ID_ED25519}", issuer.as_str()))
+}
+
+/// The ML-DSA-65 verification method reference under `issuer`: `<issuer>#key-mldsa65`.
+pub fn mldsa65_verification_method(issuer: &Did) -> VerificationMethodRef {
+    VerificationMethodRef(format!("{}{KEY_ID_MLDSA65}", issuer.as_str()))
 }
 
 fn document_without_proof(vc: &VerifiableCredential) -> Result<serde_json::Value, VcError> {
@@ -327,7 +334,7 @@ fn build_eddsa_proof(
         proof.proof_purpose = "assertionMethod".into();
     }
     if !is_controlled_method(&proof.verification_method, issuer_did) {
-        proof.verification_method = did_key_verification_method(issuer_did, signing_key);
+        proof.verification_method = ed25519_verification_method(issuer_did);
     }
     proof.proof_value.clear();
 
@@ -402,6 +409,9 @@ pub fn sign_credential_hedged(
     let vc = &mut unsigned.credential;
     if vc.issuer.id() != issuer_did {
         vc.issuer = issuer_did.clone().into();
+    }
+    if vc.issuer_did_document.is_none() && !crate::did::is_long_peer_did_4(issuer_did.as_str()) {
+        vc.issuer_did_document = Some(signing_key.long_did().0.clone());
     }
     let created = vc
         .proof
@@ -575,6 +585,7 @@ mod tests {
                 id: Some("urn:uuid:sign-unit-test".into()),
                 type_: vec!["VerifiableCredential".into(), "FormalCredential".into()],
                 issuer: issuer.into(),
+                issuer_did_document: None,
                 valid_from: "2026-04-13T00:00:00Z".into(),
                 valid_until: None,
                 credential_subject: claim.into_subject(subject),
@@ -592,11 +603,15 @@ mod tests {
     #[test]
     fn sign_credential_emits_a_dual_data_integrity_proof_set() {
         let key = test_signing_key("issuer");
-        let issuer = derive_did_key(key.ed25519());
-        let subject = derive_did_key(test_signing_key("subject").ed25519());
+        let issuer = key.short_did().clone();
+        let subject = test_signing_key("subject").short_did().clone();
         let signed =
             sign_credential(unsigned_skeleton(issuer.clone(), subject), &key, &issuer).unwrap();
         assert_eq!(signed.proof.len(), 2);
+        assert_eq!(
+            signed.issuer_did_document.as_deref(),
+            Some(key.long_did().as_str())
+        );
 
         let ed = &signed.proof[0];
         assert_eq!(ed.type_, DATA_INTEGRITY_PROOF);
@@ -607,9 +622,10 @@ mod tests {
             multibase_base58btc_decode(&ed.proof_value).unwrap().len(),
             64
         );
-        let (did, fragment) = ed.verification_method.0.split_once('#').unwrap();
-        assert_eq!(did, issuer.as_str());
-        assert_eq!(format!("did:key:{fragment}"), issuer.as_str());
+        assert_eq!(
+            ed.verification_method.0,
+            format!("{}#key-ed25519", issuer.as_str())
+        );
 
         let pq = &signed.proof[1];
         assert_eq!(pq.type_, DATA_INTEGRITY_PROOF);
@@ -621,19 +637,17 @@ mod tests {
             multibase_base64url_decode(&pq.proof_value).unwrap().len(),
             MLDSA65_SIGNATURE_LEN
         );
-        let (pq_did, pq_frag) = pq.verification_method.0.split_once('#').unwrap();
-        assert_eq!(pq_did, issuer.as_str());
         assert_eq!(
-            crate::did::decode_mldsa65_multibase(pq_frag).unwrap(),
-            *key.mldsa65().public_key_bytes()
+            pq.verification_method.0,
+            format!("{}#key-mldsa65", issuer.as_str())
         );
     }
 
     #[test]
     fn both_proof_values_verify_against_the_published_algorithms_by_hand() {
         let key = test_signing_key("issuer");
-        let issuer = derive_did_key(key.ed25519());
-        let subject = derive_did_key(test_signing_key("subject").ed25519());
+        let issuer = key.short_did().clone();
+        let subject = test_signing_key("subject").short_did().clone();
         let signed =
             sign_credential(unsigned_skeleton(issuer.clone(), subject), &key, &issuer).unwrap();
 
@@ -681,8 +695,8 @@ mod tests {
     #[test]
     fn sign_credential_is_deterministic_for_same_inputs() {
         let key = test_signing_key("issuer");
-        let issuer = derive_did_key(key.ed25519());
-        let subject = derive_did_key(test_signing_key("subject").ed25519());
+        let issuer = key.short_did().clone();
+        let subject = test_signing_key("subject").short_did().clone();
         let a = sign_credential(
             unsigned_skeleton(issuer.clone(), subject.clone()),
             &key,
@@ -697,8 +711,8 @@ mod tests {
     #[test]
     fn a_preset_verification_method_under_the_issuer_is_kept() {
         let key = test_signing_key("issuer");
-        let issuer = derive_did_key(key.ed25519());
-        let subject = derive_did_key(test_signing_key("subject").ed25519());
+        let issuer = key.short_did().clone();
+        let subject = test_signing_key("subject").short_did().clone();
         let mut unsigned = unsigned_skeleton(issuer.clone(), subject);
         unsigned.credential.proof[0].verification_method =
             VerificationMethodRef(format!("{}#key-2", issuer.as_str()));
@@ -709,8 +723,8 @@ mod tests {
     #[test]
     fn signed_credential_serializes_proof_as_a_w3c_proof_set_array() {
         let key = test_signing_key("issuer");
-        let issuer = derive_did_key(key.ed25519());
-        let subject = derive_did_key(test_signing_key("subject").ed25519());
+        let issuer = key.short_did().clone();
+        let subject = test_signing_key("subject").short_did().clone();
         let signed =
             sign_credential(unsigned_skeleton(issuer.clone(), subject), &key, &issuer).unwrap();
         let v = serde_json::to_value(&signed).unwrap();

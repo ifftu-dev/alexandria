@@ -3502,9 +3502,9 @@ mod tests {
         let w = ward_db.conn();
         seed_identity(w, Some("2012-01-01"), "pending_guardian");
         let g_key = ed25519_dalek::SigningKey::from_bytes(&[11; 32]);
-        let guardian_did = crate::crypto::did::did_from_verifying_key(&g_key.verifying_key());
+        let guardian_did = crate::crypto::did::test_did(&g_key);
         let w_key = ed25519_dalek::SigningKey::from_bytes(&[12; 32]);
-        let ward_did = crate::crypto::did::did_from_verifying_key(&w_key.verifying_key());
+        let ward_did = crate::crypto::did::test_did(&w_key);
         w.execute(
             "INSERT INTO app_settings (key, value) VALUES ('identity.local_did', ?1)",
             [ward_did.as_str()],
@@ -4245,9 +4245,9 @@ mod tests {
         let ward_db = test_db();
         seed_identity(ward_db.conn(), Some("2012-01-01"), "pending_guardian");
         let key = ed25519_dalek::SigningKey::from_bytes(&[7; 32]);
-        let guardian = crate::crypto::did::did_from_verifying_key(&key.verifying_key());
+        let guardian = crate::crypto::did::test_did(&key);
         let ward_key = ed25519_dalek::SigningKey::from_bytes(&[8; 32]);
-        let ward = crate::crypto::did::did_from_verifying_key(&ward_key.verifying_key());
+        let ward = crate::crypto::did::test_did(&ward_key);
         ward_db
             .conn()
             .execute(

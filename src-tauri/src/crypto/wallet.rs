@@ -1,4 +1,7 @@
-use alexandria_verify::vc::sign::MlDsa65SigningKey;
+use alexandria_verify::did::{
+    Did, IdentityPublicKeys, SLHDSA192S_PUBLIC_KEY_LEN, XWING_PUBLIC_KEY_LEN,
+};
+use alexandria_verify::vc::sign::{HybridSigningKey, MlDsa65SigningKey};
 use bip39::{Language, Mnemonic};
 use ed25519_dalek::SigningKey;
 use hkdf::Hkdf;
@@ -9,7 +12,10 @@ use pallas_crypto::hash::Hasher;
 use pallas_crypto::key::ed25519::SecretKeyExtended;
 use pallas_wallet::hd::Bip32PrivateKey;
 use sha2::Sha256;
+use slh_dsa::signature::Keypair as SlhKeypair;
+use slh_dsa::{Sha2_192s, SigningKey as SlhDsa192sSigningKey};
 use thiserror::Error;
+use x_wing::{DecapsulationKey as XWingDecapsulationKey, Decapsulator as _, KeyExport as _};
 use zeroize::{Zeroize, Zeroizing};
 
 #[derive(Error, Debug)]
@@ -37,13 +43,28 @@ pub enum WalletError {
 pub struct Wallet {
     /// The BIP-39 mnemonic phrase (24 words).
     pub mnemonic: String,
-    /// Ed25519 signing key derived at m/1852'/1815'/0'/0/0.
+    /// Ed25519 identity/credential signing key (`#key-ed25519`), derived from
+    /// the BIP-39 seed via domain-separated HKDF-SHA256 (separate from Cardano
+    /// chain keys and P2P transport keys per RFC 10073).
     pub signing_key: SigningKey,
-    /// Post-quantum ML-DSA-65 (FIPS 204) credential signing key derived
-    /// directly from the BIP-39 recovery seed via domain-separated HKDF-SHA256.
-    /// Dedicated solely to credential signing (separate from transport and
-    /// Cardano chain keys). Wiped on drop via `ZeroizeOnDrop`.
+    /// Post-quantum ML-DSA-65 (FIPS 204) credential signing key (`#key-mldsa65`)
+    /// derived from the BIP-39 seed via domain-separated HKDF-SHA256.
+    /// Wiped on drop via `ZeroizeOnDrop`.
     pub credential_mldsa65_key: MlDsa65SigningKey,
+    /// Post-quantum SLH-DSA-SHA2-192s (FIPS 205) hash-based reserve key
+    /// (`#key-slhdsa192s`), derived from the BIP-39 seed via domain-separated
+    /// HKDF-SHA256. Signs nothing day-to-day; wiped on drop via `ZeroizeOnDrop`.
+    pub reserve_slhdsa192s_key: Box<SlhDsa192sSigningKey<Sha2_192s>>,
+    /// Post-quantum hybrid X-Wing (ML-KEM-768 + X25519) sealing decapsulation
+    /// key (`#key-xwing`), derived from the BIP-39 seed via domain-separated
+    /// HKDF-SHA256. Wiped on drop via `ZeroizeOnDrop`.
+    pub sealing_xwing_key: Box<XWingDecapsulationKey>,
+    /// The four public keys committed to by this identity's `did:peer:4` document.
+    pub identity_keys: Box<IdentityPublicKeys>,
+    /// Short-form `did:peer:4zQm...` identifier (57 chars) committing to all 4 keys.
+    pub did: Did,
+    /// Long-form `did:peer:4zQm...:z...` identifier carrying the encoded key document.
+    pub did_long: Did,
     /// Raw BIP32-Ed25519 extended payment key (64 bytes: 32-byte scalar + 32-byte extension).
     /// Needed by pallas-txbuilder for Cardano transaction signing (uses `PrivateKey::Extended`).
     pub payment_key_extended: [u8; 64],
@@ -64,6 +85,19 @@ pub struct Wallet {
     /// stake-pubkey registration as the on-chain identifier and to
     /// populate `required_signers` on registration txs.
     pub stake_key_hash: [u8; 28],
+}
+
+impl Wallet {
+    /// Construct the hybrid credential signing keypair paired with this wallet's
+    /// full four-key `did:peer:4` identity document.
+    pub fn hybrid_signing_key(&self) -> HybridSigningKey {
+        HybridSigningKey::new_with_identity(
+            SigningKey::from_bytes(&self.signing_key.to_bytes()),
+            self.credential_mldsa65_key.clone(),
+            self.identity_keys.slhdsa192s,
+            *self.identity_keys.xwing,
+        )
+    }
 }
 
 impl std::fmt::Debug for Wallet {
@@ -106,10 +140,16 @@ const ADDRESS_INDEX: u32 = 0;
 /// Pallas encodes an HD private key as a 64-byte extended Ed25519 secret
 /// followed by a 32-byte chain code.
 const BIP32_PRIVATE_KEY_SIZE: usize = SecretKeyExtended::SIZE + 32;
-/// HKDF-SHA256 salt for post-quantum credential key derivation.
+/// HKDF-SHA256 salt for post-quantum 4-key identity derivation.
 const PQC_KDF_SALT: &[u8] = b"alexandria-pqc-kdf-v1";
-/// HKDF-SHA256 domain info for the ML-DSA-65 credential signing key.
+/// HKDF-SHA256 domain info for the Ed25519 identity/credential signing key (`#key-ed25519`).
+const IDENTITY_ED25519_INFO: &[u8] = b"alexandria:identity-signing:ed25519:v1";
+/// HKDF-SHA256 domain info for the ML-DSA-65 credential signing key (`#key-mldsa65`).
 const CREDENTIAL_MLDSA65_INFO: &[u8] = b"alexandria:credential-signing:ml-dsa-65:v1";
+/// HKDF-SHA256 domain info for the SLH-DSA-SHA2-192s reserve key (`#key-slhdsa192s`).
+const RESERVE_SLHDSA192S_INFO: &[u8] = b"alexandria:identity-reserve:slh-dsa-sha2-192s:v1";
+/// HKDF-SHA256 domain info for the X-Wing sealing key (`#key-xwing`).
+const SEALING_XWING_INFO: &[u8] = b"alexandria:identity-sealing:x-wing:v1";
 
 /// Generate a new wallet with a fresh 24-word mnemonic.
 pub fn generate_wallet() -> Result<Wallet, WalletError> {
@@ -171,23 +211,49 @@ pub fn wallet_from_mnemonic(phrase: &str) -> Result<Wallet, WalletError> {
     let payment_key_extended = extract_extended_key_bytes(&payment_bip32)?;
     let stake_key_extended = extract_extended_key_bytes(&stake_bip32)?;
 
-    // Extract Ed25519 signing key (first 32 bytes of extended key) for
-    // ed25519-dalek compatibility (used in our signing module).
-    let signing_key = SigningKey::from_bytes(
-        &payment_key_extended[..32]
-            .try_into()
-            .map_err(|_| WalletError::DerivationFailed("signing key slice failed".into()))?,
-    );
-
-    // Derive the post-quantum ML-DSA-65 credential signing key directly from
-    // the BIP-39 seed via domain-separated HKDF-SHA256 so credential keys stay
-    // independent of Cardano chain keys and P2P transport keys.
+    // Derive all four `did:peer:4` identity keys independently from the BIP-39
+    // recovery seed via domain-separated HKDF-SHA256 so identity/credential
+    // keys never share secret material with Cardano chain keys or P2P
+    // transport keys (RFC 10073 key separation).
     let bip39_seed = Zeroizing::new(mnemonic.to_seed(""));
     let hk = Hkdf::<Sha256>::new(Some(PQC_KDF_SALT), &*bip39_seed);
+
+    let mut ed25519_seed = Zeroizing::new([0u8; 32]);
+    hk.expand(IDENTITY_ED25519_INFO, &mut *ed25519_seed)
+        .map_err(|_| WalletError::DerivationFailed("Ed25519 HKDF expand failed".into()))?;
+    let signing_key = SigningKey::from_bytes(&ed25519_seed);
+
     let mut mldsa65_seed = Zeroizing::new([0u8; 32]);
     hk.expand(CREDENTIAL_MLDSA65_INFO, &mut *mldsa65_seed)
         .map_err(|_| WalletError::DerivationFailed("ML-DSA-65 HKDF expand failed".into()))?;
     let credential_mldsa65_key = MlDsa65SigningKey::from_seed(&mldsa65_seed);
+
+    // FIPS 205 SLH-DSA-SHA2-192s takes 3 * n = 72 bytes (sk_seed || sk_prf || pk_seed, n = 24).
+    let mut slhdsa_seed = Zeroizing::new([0u8; 72]);
+    hk.expand(RESERVE_SLHDSA192S_INFO, &mut *slhdsa_seed)
+        .map_err(|_| WalletError::DerivationFailed("SLH-DSA-192s HKDF expand failed".into()))?;
+    let reserve_slhdsa192s_key = SlhDsa192sSigningKey::<Sha2_192s>::slh_keygen_internal(
+        &slhdsa_seed[0..24],
+        &slhdsa_seed[24..48],
+        &slhdsa_seed[48..72],
+    );
+    let mut slhdsa192s_pk = [0u8; SLHDSA192S_PUBLIC_KEY_LEN];
+    slhdsa192s_pk.copy_from_slice(reserve_slhdsa192s_key.verifying_key().to_bytes().as_slice());
+
+    let mut xwing_seed = Zeroizing::new([0u8; 32]);
+    hk.expand(SEALING_XWING_INFO, &mut *xwing_seed)
+        .map_err(|_| WalletError::DerivationFailed("X-Wing HKDF expand failed".into()))?;
+    let sealing_xwing_key = XWingDecapsulationKey::from(*xwing_seed);
+    let mut xwing_pk = [0u8; XWING_PUBLIC_KEY_LEN];
+    xwing_pk.copy_from_slice(sealing_xwing_key.encapsulation_key().to_bytes().as_slice());
+
+    let identity_keys = IdentityPublicKeys::new(
+        signing_key.verifying_key(),
+        *credential_mldsa65_key.public_key_bytes(),
+        slhdsa192s_pk,
+        xwing_pk,
+    );
+    let (did, did_long) = identity_keys.to_did_pair();
 
     // Store the payment key hash (28 bytes) for policy/signer use.
     let payment_key_hash_pallas = payment_key_hash;
@@ -200,6 +266,11 @@ pub fn wallet_from_mnemonic(phrase: &str) -> Result<Wallet, WalletError> {
         mnemonic: mnemonic_str,
         signing_key,
         credential_mldsa65_key,
+        reserve_slhdsa192s_key: Box::new(reserve_slhdsa192s_key),
+        sealing_xwing_key: Box::new(sealing_xwing_key),
+        identity_keys: Box::new(identity_keys),
+        did,
+        did_long,
         payment_key_extended,
         stake_key_extended,
         stake_address,
@@ -415,6 +486,53 @@ mod tests {
             w1.credential_mldsa65_key.public_key_bytes(),
             from_ed.mldsa65().public_key_bytes(),
             "wallet ML-DSA-65 key must derive from BIP-39 seed, not from the Ed25519 payment key"
+        );
+        // Ed25519 identity key must also be separated from Cardano payment key (RFC 10073).
+        assert_ne!(
+            w1.signing_key.to_bytes(),
+            w1.payment_key_extended[..32],
+            "Ed25519 identity key must be domain-separated from Cardano payment key"
+        );
+    }
+
+    #[test]
+    fn fixed_recovery_phrase_derives_deterministic_did_peer_4_and_all_four_keys() {
+        // Standard BIP-39 test vector (24x "abandon" .. "art")
+        const PHRASE: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art";
+        let w1 = wallet_from_mnemonic(PHRASE).expect("derive wallet 1");
+        let w2 = wallet_from_mnemonic(PHRASE).expect("derive wallet 2");
+
+        assert_eq!(w1.did, w2.did);
+        assert_eq!(w1.did_long, w2.did_long);
+        assert_eq!(w1.identity_keys, w2.identity_keys);
+        assert!(w1.did.as_str().starts_with("did:peer:4zQm"));
+        assert_eq!(
+            w1.did.as_str().len(),
+            alexandria_verify::did::SHORT_PEER_DID_4_LEN
+        );
+        // Decoded long-form DID must match all four derived public keys exactly.
+        let decoded =
+            IdentityPublicKeys::from_long_did_matching_short(&w1.did, w1.did_long.as_str())
+                .expect("long DID must hash-verify against short DID");
+        assert_eq!(decoded, *w1.identity_keys);
+        assert_eq!(decoded.ed25519, w1.signing_key.verifying_key());
+        assert_eq!(
+            *decoded.mldsa65,
+            *w1.credential_mldsa65_key.public_key_bytes()
+        );
+        assert_eq!(
+            decoded.slhdsa192s.as_slice(),
+            w1.reserve_slhdsa192s_key
+                .verifying_key()
+                .to_bytes()
+                .as_slice()
+        );
+        assert_eq!(
+            decoded.xwing.as_slice(),
+            w1.sealing_xwing_key
+                .encapsulation_key()
+                .to_bytes()
+                .as_slice()
         );
     }
 }

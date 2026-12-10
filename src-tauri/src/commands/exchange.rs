@@ -64,11 +64,11 @@ async fn requests(
     let (key, did) = Issuer::from_keystore(&state.keystore)
         .await
         .map_err(|e| e.to_string())?
-        .into_parts();
+        .into_hybrid_parts();
     let path = format!("/api/assessment-requests/for/{}", did.as_str());
     let timestamp = chrono::Utc::now().timestamp();
     let nonce = uuid::Uuid::new_v4().to_string();
-    let proof = super::holder_pull::proof(&key, "GET", &path, timestamp, &nonce);
+    let proof = super::holder_pull::proof(key.ed25519(), "GET", &path, timestamp, &nonce);
     let response = client()?
         .get(format!("{}{path}", dir.url.trim_end_matches('/')))
         .header("x-alexandria-timestamp", timestamp.to_string())
@@ -442,7 +442,7 @@ pub async fn exchange_preview(
     let (key, did) = Issuer::from_keystore(&state.keystore)
         .await
         .map_err(|e| e.to_string())?
-        .into_parts();
+        .into_hybrid_parts();
     validate_request(&request, did.as_str())?;
     // The presentation is bound to this organisation and is what leaves the
     // device, so it is only made for one whose domain vouches for it.

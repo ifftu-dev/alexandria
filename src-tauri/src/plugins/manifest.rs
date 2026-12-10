@@ -5,7 +5,7 @@
 //! content-addressed by BLAKE3 of its raw bytes. The shape is frozen at
 //! `api_version = "1"` — a manifest written in 2026 must still parse in 2046.
 
-use crate::crypto::did::parse_did_key;
+use crate::crypto::did::{parse_short_did, Did, IdentityPublicKeys};
 use crate::domain::plugin::{PluginCapability, PluginKind, PluginManifest};
 
 /// Current host-supported manifest API version.
@@ -77,9 +77,14 @@ pub fn validate(manifest: &PluginManifest) -> Result<(), String> {
         return Err("plugin manifest must declare at least one kind".into());
     }
 
-    // Author DID must be a valid did:key:z... — parse_did_key is
-    // exhaustive (checks multibase, multicodec, key length).
-    parse_did_key(&manifest.author_did).map_err(|e| format!("invalid author_did: {e}"))?;
+    // Author DID must be a valid short-form did:peer:4zQm...
+    let author_did =
+        parse_short_did(&manifest.author_did).map_err(|e| format!("invalid author_did: {e}"))?;
+    if let Some(doc) = manifest.author_did_document.as_deref() {
+        IdentityPublicKeys::from_long_did_matching_short(&author_did, doc)
+            .map_err(|e| format!("invalid author_did_document: {e}"))?;
+    }
+    let _ = Did(manifest.author_did.clone());
 
     // Plugin id should namespace under the author DID. We require the
     // form `<author_did>#<slug>` so that two authors can't collide on
@@ -263,13 +268,13 @@ mod tests {
     fn sample_manifest_json(api_version: &str) -> String {
         format!(
             r#"{{
-                "id": "did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK#pitch-trainer",
+                "id": "did:peer:4zQmWJsTd59GJNhbQtse6XtcUU8wqS4BgQ2f4axw3P1GGw2G#pitch-trainer",
                 "version": "0.1.0",
                 "api_version": "{api_version}",
                 "host_min_version": "0.1.0",
                 "name": "Pitch Trainer",
                 "description": "Play the shown notes; get real-time feedback.",
-                "author_did": "did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK",
+                "author_did": "did:peer:4zQmWJsTd59GJNhbQtse6XtcUU8wqS4BgQ2f4axw3P1GGw2G",
                 "kinds": ["interactive"],
                 "capabilities": ["microphone"],
                 "platforms": ["macos","linux","windows"],
@@ -319,12 +324,12 @@ mod tests {
     #[test]
     fn rejects_id_not_namespaced_under_author_did() {
         let bad = r#"{
-            "id": "did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK#x",
+            "id": "did:peer:4zQmWJsTd59GJNhbQtse6XtcUU8wqS4BgQ2f4axw3P1GGw2G#x",
             "version": "0.1.0",
             "api_version": "1",
             "host_min_version": "0.1.0",
             "name": "X",
-            "author_did": "did:key:z6MkubM4drVzMMYqS5wyWo2tqtWgLrGCMY4qNsEaUjHbLbAN",
+            "author_did": "did:peer:4zQmTPcR94Bv5cYpydMAztkTrfGiy4twmV5zLamXx9Ba2Kyu",
             "kinds": ["interactive"]
         }"#;
         assert!(parse_and_validate(bad.as_bytes()).is_err());
@@ -333,12 +338,12 @@ mod tests {
     #[test]
     fn rejects_path_traversal_in_entry() {
         let bad = r#"{
-                "id": "did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK#x",
+                "id": "did:peer:4zQmWJsTd59GJNhbQtse6XtcUU8wqS4BgQ2f4axw3P1GGw2G#x",
                 "version": "0.1.0",
                 "api_version": "1",
                 "host_min_version": "0.1.0",
                 "name": "X",
-                "author_did": "did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK",
+                "author_did": "did:peer:4zQmWJsTd59GJNhbQtse6XtcUU8wqS4BgQ2f4axw3P1GGw2G",
                 "kinds": ["interactive"],
                 "entry": "../outside/index.html"
             }"#;
@@ -384,7 +389,7 @@ mod tests {
 
     #[test]
     fn parses_dependencies() {
-        let did = "did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK";
+        let did = "did:peer:4zQmWJsTd59GJNhbQtse6XtcUU8wqS4BgQ2f4axw3P1GGw2G";
         let json = format!(
             r#"{{
                 "id": "{did}#parent",
@@ -403,7 +408,7 @@ mod tests {
 
     #[test]
     fn rejects_self_dependency() {
-        let did = "did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK";
+        let did = "did:peer:4zQmWJsTd59GJNhbQtse6XtcUU8wqS4BgQ2f4axw3P1GGw2G";
         let json = format!(
             r#"{{
                 "id": "{did}#x",
@@ -440,12 +445,12 @@ mod tests {
     #[test]
     fn rejects_unknown_capability() {
         let bad = r#"{
-            "id": "did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK#x",
+            "id": "did:peer:4zQmWJsTd59GJNhbQtse6XtcUU8wqS4BgQ2f4axw3P1GGw2G#x",
             "version": "0.1.0",
             "api_version": "1",
             "host_min_version": "0.1.0",
             "name": "X",
-            "author_did": "did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK",
+            "author_did": "did:peer:4zQmWJsTd59GJNhbQtse6XtcUU8wqS4BgQ2f4axw3P1GGw2G",
             "kinds": ["interactive"],
             "capabilities": ["shell_exec"]
         }"#;

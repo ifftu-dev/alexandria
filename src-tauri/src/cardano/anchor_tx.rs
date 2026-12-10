@@ -4,13 +4,13 @@
 //! The anchor record is label-1697 metadata, version 2:
 //!
 //! ```text
-//! { 1697: { "root": <hex>, "leaf_count": <n>, "issuer_did": <did:key:z…>,
+//! { 1697: { "root": <hex>, "leaf_count": <n>, "issuer_did": <did:peer:4zQm…>,
 //!           "anchored_from": <ISO 8601>, "v": 2 } }
 //! ```
 //!
 //! `root` is the Merkle root over the batch's integrity hashes
-//! (`alexandria_verify::vc::anchor`). The issuer's payment key, which is also
-//! its `did:key`, is a required signer however the fee is paid.
+//! (`alexandria_verify::vc::anchor`). The issuer's `#key-ed25519` key, committed
+//! in its `did:peer:4` document, is a required signer however the fee is paid.
 //!
 //! Two ways to pay:
 //!
@@ -125,9 +125,10 @@ pub async fn build_anchor_tx<L: Ledger>(
     let metadata = build_anchor_metadata(record);
     let payment_key = tx_builder::extended_private_key(&wallet.payment_key_extended)
         .map_err(|e| format!("payment key: {e}"))?;
-    // The issuer's `did:key` key is the required signer, so a verifier can
-    // tie the anchor to the DID with nothing but the DID. It is not the
-    // wallet's payment key, which only witnesses the inputs it pays from.
+    // The issuer's `#key-ed25519` key (committed in its `did:peer:4` document)
+    // is the required signer, so a verifier can tie the anchor to the DID
+    // without touching the wallet's payment key, which only witnesses the
+    // inputs it pays from.
     let did_key = pallas_wallet::PrivateKey::Normal(pallas_crypto::key::ed25519::SecretKey::from(
         wallet.signing_key.to_bytes(),
     ));
@@ -404,8 +405,8 @@ fn smallest_ada_only(utxos: &[UTxO], needed: u64) -> Option<&UTxO> {
         .min_by_key(|u| u.lovelace())
 }
 
-/// Blake2b-224 of the wallet's `did:key` public key: the anchor's required
-/// signer (`alexandria_verify::vc::anchor::issuer_key_hash` of its DID).
+/// Blake2b-224 of the wallet's `#key-ed25519` public key: the anchor's required
+/// signer (`alexandria_verify::vc::anchor::issuer_key_hash` of its long-form DID).
 pub fn did_key_hash(wallet: &Wallet) -> Hash<28> {
     pallas_crypto::hash::Hasher::<224>::hash(wallet.signing_key.verifying_key().as_bytes())
 }
@@ -561,7 +562,7 @@ mod tests {
         let record = AnchorRecord {
             root: hex::encode(alexandria_verify::vc::anchor::merkle_root(&[leaf])),
             leaf_count: 1,
-            issuer_did: crate::crypto::did::derive_did_key(&wallet.signing_key),
+            issuer_did: wallet.did.clone(),
             anchored_from: issued_at,
         };
 

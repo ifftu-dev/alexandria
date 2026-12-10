@@ -12,10 +12,14 @@ fn independently_verifies_native_proof_and_rejects_every_changed_signal() {
 }
 
 use alexandria_personhood::{
-    canonical, issue_challenge, local_verifier_key, signal_hash, store, verify_receipt,
-    verify_submission, Policy, SignedChallenge, Submission, FIXTURE_TIMESTAMP,
+    canonical, issue_challenge, local_verifier_key, signal_hash, store, validate_challenge,
+    verify_receipt, verify_submission, Policy, SignedChallenge, Submission, FIXTURE_TIMESTAMP,
 };
 use ed25519_dalek::SigningKey;
+
+// The pre-recorded Anon Aadhaar Groth16 proof in `fixtures/bound.proof.json`
+// commits to this fixture subject identifier via `signal_hash`.
+const FIXTURE_SUBJECT_DID: &str = "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX";
 
 fn fixture() -> (SigningKey, SigningKey, Policy, SignedChallenge, Submission) {
     let account = SigningKey::from_bytes(&[1; 32]);
@@ -23,6 +27,7 @@ fn fixture() -> (SigningKey, SigningKey, Policy, SignedChallenge, Submission) {
     let policy = Policy::synthetic("test-network", &verifier.verifying_key());
     let challenge = issue_challenge(
         &policy,
+        FIXTURE_SUBJECT_DID,
         &account.verifying_key(),
         &verifier,
         [2; 32],
@@ -37,15 +42,60 @@ fn fixture() -> (SigningKey, SigningKey, Policy, SignedChallenge, Submission) {
 }
 
 #[test]
+fn did_peer_4_challenge_issues_and_validates() {
+    let account = SigningKey::from_bytes(&[7; 32]);
+    let subject_did =
+        alexandria_verify::vc::sign::HybridSigningKey::from_ed25519_derived(account.clone())
+            .short_did()
+            .0
+            .clone();
+    let verifier = local_verifier_key(&account).unwrap();
+    let policy = Policy::synthetic("preprod", &verifier.verifying_key());
+    let challenge = issue_challenge(
+        &policy,
+        &subject_did,
+        &account.verifying_key(),
+        &verifier,
+        [9; 32],
+        [10; 32],
+        FIXTURE_TIMESTAMP + 1,
+    )
+    .unwrap();
+    assert_eq!(challenge.body.subject_did, subject_did);
+    validate_challenge(
+        &policy,
+        &challenge,
+        &subject_did,
+        &account.verifying_key(),
+        FIXTURE_TIMESTAMP + 2,
+    )
+    .unwrap();
+}
+
+#[test]
 fn bound_proof_produces_signed_private_receipt() {
     let (a, v, p, c, s) = fixture();
     let vector: serde_json::Value =
         serde_json::from_slice(include_bytes!("fixtures/bound.vector.json")).unwrap();
     assert_eq!(signal_hash(&c.body).unwrap(), vector["signal_hash"]);
     assert_eq!(serde_json::to_value(&c).unwrap(), vector["challenge"]);
-    let verified = verify_submission(&p, &c, s, &a.verifying_key(), FIXTURE_TIMESTAMP + 2).unwrap();
+    let verified = verify_submission(
+        &p,
+        &c,
+        s,
+        FIXTURE_SUBJECT_DID,
+        &a.verifying_key(),
+        FIXTURE_TIMESTAMP + 2,
+    )
+    .unwrap();
     let receipt = verified
-        .receipt(&p, &a.verifying_key(), &v, FIXTURE_TIMESTAMP + 3)
+        .receipt(
+            &p,
+            FIXTURE_SUBJECT_DID,
+            &a.verifying_key(),
+            &v,
+            FIXTURE_TIMESTAMP + 3,
+        )
         .unwrap();
     verify_receipt(&receipt, &v.verifying_key()).unwrap();
     assert_ne!(a.verifying_key(), v.verifying_key());
@@ -56,10 +106,22 @@ fn bound_proof_produces_signed_private_receipt() {
     let mut revoked = p.clone();
     revoked.issuer_revoked = true;
     assert!(verified
-        .receipt(&revoked, &a.verifying_key(), &v, FIXTURE_TIMESTAMP + 3)
+        .receipt(
+            &revoked,
+            FIXTURE_SUBJECT_DID,
+            &a.verifying_key(),
+            &v,
+            FIXTURE_TIMESTAMP + 3
+        )
         .is_err());
     assert!(verified
-        .receipt(&p, &a.verifying_key(), &v, c.body.expires_at)
+        .receipt(
+            &p,
+            FIXTURE_SUBJECT_DID,
+            &a.verifying_key(),
+            &v,
+            c.body.expires_at
+        )
         .is_err());
 }
 
@@ -71,6 +133,7 @@ fn rejects_cross_account_network_policy_session_nonce_and_purpose() {
         &p,
         &c,
         s.clone(),
+        FIXTURE_SUBJECT_DID,
         &other.verifying_key(),
         FIXTURE_TIMESTAMP + 2
     )
@@ -101,6 +164,7 @@ fn rejects_cross_account_network_policy_session_nonce_and_purpose() {
                 &p,
                 &c,
                 submission.clone(),
+                FIXTURE_SUBJECT_DID,
                 &a.verifying_key(),
                 FIXTURE_TIMESTAMP + 2
             )
@@ -112,6 +176,7 @@ fn rejects_cross_account_network_policy_session_nonce_and_purpose() {
                 &p,
                 &changed,
                 submission,
+                FIXTURE_SUBJECT_DID,
                 &a.verifying_key(),
                 FIXTURE_TIMESTAMP + 2
             )
@@ -121,9 +186,25 @@ fn rejects_cross_account_network_policy_session_nonce_and_purpose() {
     }
     let wrong =
         Submission::signed(c.clone(), s.proof.clone(), s.public_signals.clone(), &other).unwrap();
-    assert!(verify_submission(&p, &c, wrong, &a.verifying_key(), FIXTURE_TIMESTAMP + 2).is_err());
+    assert!(verify_submission(
+        &p,
+        &c,
+        wrong,
+        FIXTURE_SUBJECT_DID,
+        &a.verifying_key(),
+        FIXTURE_TIMESTAMP + 2
+    )
+    .is_err());
     for time in [FIXTURE_TIMESTAMP, c.body.expires_at] {
-        assert!(verify_submission(&p, &c, s.clone(), &a.verifying_key(), time).is_err());
+        assert!(verify_submission(
+            &p,
+            &c,
+            s.clone(),
+            FIXTURE_SUBJECT_DID,
+            &a.verifying_key(),
+            time
+        )
+        .is_err());
     }
     let mut p2 = p.clone();
     p2.issuer_revoked = true;
@@ -131,13 +212,22 @@ fn rejects_cross_account_network_policy_session_nonce_and_purpose() {
         &p2,
         &c,
         s.clone(),
+        FIXTURE_SUBJECT_DID,
         &a.verifying_key(),
         FIXTURE_TIMESTAMP + 2
     )
     .is_err());
     p2 = p.clone();
     p2.issuer_hash = "1".into();
-    assert!(verify_submission(&p2, &c, s, &a.verifying_key(), FIXTURE_TIMESTAMP + 2).is_err());
+    assert!(verify_submission(
+        &p2,
+        &c,
+        s,
+        FIXTURE_SUBJECT_DID,
+        &a.verifying_key(),
+        FIXTURE_TIMESTAMP + 2
+    )
+    .is_err());
 }
 
 #[test]
@@ -179,11 +269,20 @@ fn challenge_consumption_is_atomic_session_bound_and_cancellable() {
         "session-b",
         &c.body.nonce,
         &p,
+        FIXTURE_SUBJECT_DID,
         &a.verifying_key(),
         FIXTURE_TIMESTAMP + 2
     )
     .is_err());
-    let verified = verify_submission(&p, &c, s, &a.verifying_key(), FIXTURE_TIMESTAMP + 2).unwrap();
+    let verified = verify_submission(
+        &p,
+        &c,
+        s,
+        FIXTURE_SUBJECT_DID,
+        &a.verifying_key(),
+        FIXTURE_TIMESTAMP + 2,
+    )
+    .unwrap();
     {
         let tx = db.unchecked_transaction().unwrap();
         store::consume(
@@ -191,6 +290,7 @@ fn challenge_consumption_is_atomic_session_bound_and_cancellable() {
             "session-a",
             &verified,
             &p,
+            FIXTURE_SUBJECT_DID,
             &a.verifying_key(),
             &v,
             FIXTURE_TIMESTAMP + 3,
@@ -206,6 +306,7 @@ fn challenge_consumption_is_atomic_session_bound_and_cancellable() {
         "session-a",
         &c.body.nonce,
         &p,
+        FIXTURE_SUBJECT_DID,
         &a.verifying_key(),
         FIXTURE_TIMESTAMP + 3,
     )
@@ -216,6 +317,7 @@ fn challenge_consumption_is_atomic_session_bound_and_cancellable() {
         "session-a",
         &verified,
         &p,
+        FIXTURE_SUBJECT_DID,
         &a.verifying_key(),
         &v,
         FIXTURE_TIMESTAMP + 3,
@@ -228,6 +330,7 @@ fn challenge_consumption_is_atomic_session_bound_and_cancellable() {
         "session-a",
         &verified,
         &p,
+        FIXTURE_SUBJECT_DID,
         &a.verifying_key(),
         &v,
         FIXTURE_TIMESTAMP + 3,
@@ -252,6 +355,7 @@ fn challenge_consumption_is_atomic_session_bound_and_cancellable() {
     );
     let next = issue_challenge(
         &p,
+        FIXTURE_SUBJECT_DID,
         &a.verifying_key(),
         &v,
         [2; 32],
@@ -266,6 +370,7 @@ fn challenge_consumption_is_atomic_session_bound_and_cancellable() {
         "session-a",
         &next.body.nonce,
         &p,
+        FIXTURE_SUBJECT_DID,
         &a.verifying_key(),
         FIXTURE_TIMESTAMP + 5
     )
@@ -278,6 +383,7 @@ fn rejects_stale_synthetic_document_before_issuing_a_receipt() {
     p.max_document_age_seconds = 1;
     let c = issue_challenge(
         &p,
+        FIXTURE_SUBJECT_DID,
         &a.verifying_key(),
         &v,
         [2; 32],
@@ -293,6 +399,7 @@ fn rejects_stale_synthetic_document_before_issuing_a_receipt() {
             &p,
             &c,
             submission,
+            FIXTURE_SUBJECT_DID,
             &a.verifying_key(),
             FIXTURE_TIMESTAMP + 2
         ),
@@ -309,8 +416,17 @@ fn concurrent_duplicate_submissions_store_one_receipt() {
     db.execute_batch(store::SCHEMA).unwrap();
     let (a, v, p, c, s) = fixture();
     store::prepare(&db, "session", &c).unwrap();
-    let verified =
-        Arc::new(verify_submission(&p, &c, s, &a.verifying_key(), FIXTURE_TIMESTAMP + 2).unwrap());
+    let verified = Arc::new(
+        verify_submission(
+            &p,
+            &c,
+            s,
+            FIXTURE_SUBJECT_DID,
+            &a.verifying_key(),
+            FIXTURE_TIMESTAMP + 2,
+        )
+        .unwrap(),
+    );
     let barrier = Arc::new(Barrier::new(2));
     let mut workers = Vec::new();
     for _ in 0..2 {
@@ -334,6 +450,7 @@ fn concurrent_duplicate_submissions_store_one_receipt() {
                 "session",
                 &verified,
                 &p,
+                FIXTURE_SUBJECT_DID,
                 &a.verifying_key(),
                 &v,
                 FIXTURE_TIMESTAMP + 3,

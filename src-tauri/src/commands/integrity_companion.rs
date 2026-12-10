@@ -43,7 +43,9 @@ pub struct CompanionJoined {
     pub camera: bool,
 }
 
-async fn learner_key(state: &AppState) -> Result<ed25519_dalek::SigningKey, String> {
+async fn learner_key(
+    state: &AppState,
+) -> Result<alexandria_verify::vc::sign::HybridSigningKey, String> {
     let keystore = state.keystore.lock().await;
     let mnemonic = keystore
         .as_ref()
@@ -53,7 +55,7 @@ async fn learner_key(state: &AppState) -> Result<ed25519_dalek::SigningKey, Stri
     drop(keystore);
     let wallet =
         crate::crypto::wallet::wallet_from_mnemonic(&mnemonic).map_err(|e| e.to_string())?;
-    Ok(wallet.signing_key.clone())
+    Ok(wallet.hybrid_signing_key())
 }
 
 /// Desktop: open a one-time code for the learner's phone to join this
@@ -64,7 +66,8 @@ pub async fn integrity_companion_offer(
     session_id: String,
     camera: bool,
 ) -> Result<CompanionOfferResponse, String> {
-    let did = alexandria_verify::did::derive_did_key(&learner_key(&state).await?);
+    let key = learner_key(&state).await?;
+    let did = key.short_did().clone();
     let node = state.content_node_required().await?;
     let desktop = node
         .endpoint_addr()

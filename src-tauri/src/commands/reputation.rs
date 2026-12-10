@@ -342,8 +342,8 @@ mod tests {
 
         let learner_key = ed25519_dalek::SigningKey::from_bytes(&[21; 32]);
         let instructor_key = ed25519_dalek::SigningKey::from_bytes(&[22; 32]);
-        let learner = crate::crypto::did::derive_did_key(&learner_key);
-        let instructor = crate::crypto::did::derive_did_key(&instructor_key);
+        let learner = crate::crypto::did::test_did(&learner_key);
+        let instructor = crate::crypto::did::test_did(&instructor_key);
         crate::db::opinion_eligibility::test_support::store_scored_credential(
             &db,
             "c-assessed",
@@ -421,7 +421,7 @@ mod tests {
 
         // A genuinely signed self-assertion.
         let learner_key = ed25519_dalek::SigningKey::from_bytes(&[11; 32]);
-        let learner = crate::crypto::did::derive_did_key(&learner_key);
+        let learner = crate::crypto::did::test_did(&learner_key);
         crate::db::opinion_eligibility::test_support::store_scored_credential(
             &db,
             "c1",

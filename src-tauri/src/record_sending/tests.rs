@@ -35,7 +35,7 @@ const UNIT_PACKAGE: &str = "cccccccccccccccccccccccccccccccccccccccccccccccccccc
 pub(super) const UNIT_OBJECT: &str = "https://example.org/forklift/q1";
 
 pub(super) fn did(seed: u8) -> String {
-    crate::crypto::did::derive_did_key(&SigningKey::from_bytes(&[seed; 32]))
+    crate::crypto::did::test_did(&SigningKey::from_bytes(&[seed; 32]))
         .as_str()
         .to_string()
 }
@@ -75,6 +75,13 @@ impl Learner {
             )
             .unwrap();
             SettingsStore::set(conn, keys::IDENTITY_LOCAL_DID, learner_did.clone()).unwrap();
+            crate::crypto::key_registry::store_did_document(
+                conn,
+                &crate::crypto::did::test_hybrid(&SigningKey::from_bytes(&[LEARNER_SEED; 32]))
+                    .long_did()
+                    .0,
+            )
+            .unwrap();
             for (id, title, chapter) in [
                 (&course, "Warehouse safety", "ch1"),
                 (&other_course, "Forklift basics", "ch2"),
@@ -580,7 +587,7 @@ async fn each_destination_sees_identifiers_made_only_for_it_unless_the_learner_c
 
     learner.pass(t0()).await;
 
-    let learner_name = learner.did.strip_prefix("did:key:").unwrap().to_string();
+    let learner_name = learner.did.strip_prefix("did:peer:4").unwrap().to_string();
     let (a, b, c) = (first.accepted(), second.accepted(), real.accepted());
     assert_eq!(a.len(), 4);
     let actor = |s: &[Value]| actor_names(s)[0].clone();

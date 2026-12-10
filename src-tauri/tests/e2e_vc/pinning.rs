@@ -107,19 +107,25 @@ async fn did_docs_and_status_lists_retained_for_verification() {
     // the DB holds key_registry + status_lists doesn't include them
     // (they aren't even candidates).
     let db = new_test_db();
+    let issuer = super::common::test_hybrid("pinning-issuer");
     db.conn()
         .execute(
-            "INSERT INTO key_registry (did, key_id, public_key_hex) \
-             VALUES ('did:web:issuer.example', 'key-1', ?1)",
-            ["ab".repeat(32)],
+            "INSERT INTO key_registry (did, long_did) VALUES (?1, ?2)",
+            rusqlite::params![issuer.short_did().as_str(), issuer.long_did().as_str()],
         )
         .unwrap();
     db.conn()
         .execute(
             "INSERT INTO credential_status_lists \
              (list_id, issuer_did, version, bits) \
-             VALUES ('urn:alexandria:status-list:did:key:zI:1', 'did:key:zI', 1, X'00')",
-            [],
+             VALUES (?1, ?2, 1, X'00')",
+            rusqlite::params![
+                format!(
+                    "urn:alexandria:status-list:{}:1",
+                    issuer.short_did().as_str()
+                ),
+                issuer.short_did().as_str(),
+            ],
         )
         .unwrap();
     seed_pin(&db, "cache_hash", "cache", 1_000, true, Some("2026-04-13"));

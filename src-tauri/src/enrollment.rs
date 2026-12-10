@@ -853,7 +853,6 @@ mod tests {
         AuthorizedAttestor, CourseCompletionPolicy, EvidenceRequirement,
         COMPLETION_POLICY_FORMAT_VERSION,
     };
-    use alexandria_verify::did::did_from_verifying_key;
     use ed25519_dalek::SigningKey;
     use rusqlite::params;
 
@@ -879,7 +878,8 @@ mod tests {
             format_version: COMPLETION_POLICY_FORMAT_VERSION,
             required_attestors: 1,
             authorized_attestors: vec![AuthorizedAttestor {
-                did: did_from_verifying_key(&key.verifying_key()),
+                did: crate::crypto::did::test_did(&key),
+                did_document: Some(crate::crypto::did::test_hybrid(&key).long_did().0.clone()),
                 public_key_hex: hex::encode(key.verifying_key().as_bytes()),
             }],
             evidence_requirements: vec![EvidenceRequirement {

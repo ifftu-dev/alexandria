@@ -8,7 +8,7 @@ use crate::AppState;
 
 use crate::content_store::course as content_course;
 use crate::content_store::node::ContentNode;
-use crate::crypto::did::did_from_verifying_key;
+use crate::crypto::did::Did;
 use crate::crypto::wallet;
 use crate::domain::catalog::CatalogAnnouncement;
 use crate::domain::course_document::PACKAGE_ELEMENT_TYPE;
@@ -394,6 +394,8 @@ async fn prepare_course_document(
         &dirs,
         CourseSigner {
             key: &w.signing_key,
+            did: &w.did,
+            did_long: &w.did_long,
             stake_address: &w.stake_address,
         },
         &course_id,
@@ -437,6 +439,8 @@ async fn prepare_course_document(
 /// The author's key and stake address, from the unlocked wallet.
 pub(crate) struct CourseSigner<'a> {
     pub key: &'a SigningKey,
+    pub did: &'a Did,
+    pub did_long: &'a Did,
     pub stake_address: &'a str,
 }
 
@@ -467,7 +471,8 @@ pub(crate) async fn prepare_course_document_core(
     publish: bool,
     profile_unchanged: &(dyn Fn() -> bool + Sync),
 ) -> Result<PreparedCourse, String> {
-    let author_did = did_from_verifying_key(&signer.key.verifying_key());
+    let author_did = signer.did.clone();
+    let author_did_document = signer.did_long.as_str().to_string();
     let signer_address = signer.stake_address.to_string();
 
     // Read course data off the async runtime before iroh calls.
@@ -644,6 +649,7 @@ pub(crate) async fn prepare_course_document_core(
                     course_id: course.id.clone(),
                     author_address: course.author_address.clone(),
                     author_did: Some(author_did),
+                    author_did_document: Some(author_did_document),
                     title: course.title.clone(),
                     description: course.description.clone(),
                     thumbnail_hash: course.thumbnail_cid.clone(),
@@ -1391,12 +1397,15 @@ mod tests {
             }
 
             async fn prepare(&self, publish: bool) -> Result<PreparedCourse, String> {
+                let hybrid = crate::crypto::did::test_hybrid(&self.key);
                 prepare_course_document_core(
                     &self.db,
                     &self.node,
                     &self.dirs,
                     CourseSigner {
                         key: &self.key,
+                        did: hybrid.short_did(),
+                        did_long: hybrid.long_did(),
                         stake_address: AUTHOR,
                     },
                     "course-induction",

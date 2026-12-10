@@ -680,7 +680,7 @@ mod tests {
     use super::*;
     use crate::cardano::fake_ledger::{ada, FakeLedger};
     use crate::cardano::test_chain::{self, FakeChain, TestProfile, SHORT_LIMITS};
-    use crate::crypto::did::derive_did_key;
+    use crate::crypto::did::test_did as derive_did_key;
     use crate::crypto::wallet::Wallet;
     use crate::db::Database;
     use ed25519_dalek::SigningKey;
@@ -1222,7 +1222,7 @@ mod tests {
     fn claim(seed: u8, name: &str) -> UsernameClaim {
         let key = SigningKey::from_bytes(&[seed; 32]);
         let did = derive_did_key(&key);
-        UsernameClaim::create(name, &did, 100, &key)
+        UsernameClaim::create(name, &did, 100, &crate::crypto::did::test_hybrid(&key))
     }
 
     #[test]

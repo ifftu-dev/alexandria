@@ -46,7 +46,7 @@ pub fn host(conn: &Connection) -> Option<String> {
             && alexandria_verify::vc::status::parse_list_url(
                 &alexandria_verify::vc::status::list_url(
                     origin,
-                    &Did("did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK".into()),
+                    &Did("did:peer:4zQmWJsTd59GJNhbQtse6XtcUU8wqS4BgQ2f4axw3P1GGw2G".into()),
                     1,
                 ),
             )
@@ -469,7 +469,7 @@ mod tests {
     use super::*;
     use crate::credentials::fixtures::{sample_request, setup, test_key, NOW};
     use crate::credentials::{self, lifecycle};
-    use crate::crypto::did::derive_did_key;
+    use crate::crypto::did::test_did as derive_did_key;
 
     #[test]
     fn only_https_or_loopback_hosts_count() {

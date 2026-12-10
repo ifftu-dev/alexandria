@@ -6,7 +6,7 @@ import type {
 } from '@/types'
 
 export const IRL_REVIEW_PLUGIN_ID =
-  'did:key:z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z#irl-review'
+  'did:peer:4zQmWJsTd59GJNhbQtse6XtcUU8wqS4BgQ2f4axw3P1GGw2G#irl-review'
 
 export const IRL_REVIEW_CONFIG_FORMAT_VERSION = 1
 export const DEFAULT_IRL_MAX_FILE_BYTES = 20 * 1024 * 1024

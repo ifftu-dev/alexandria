@@ -249,7 +249,7 @@ export interface Element {
   content_inline: string | null
   position: number
   duration_seconds: number | null
-  /** Manifest id (`did:key:<author>#<slug>`) of the plugin the lesson plays
+  /** Manifest id (`did:peer:4<hash>#<slug>`) of the plugin the lesson plays
    *  in. Non-null when `element_type === 'plugin'`. */
   plugin_id?: string | null
   /** Oldest plugin version the lesson accepts: any compatible installed version
@@ -2665,6 +2665,8 @@ export interface VerifiableCredential {
   type: string[]
   /** The issuer's DID, or an issuer object whose `id` is the DID (VC 2.0). */
   issuer: CredentialIssuer
+  /** Optional long-form `did:peer:4` document committing to the issuer's four keys. */
+  issuerDidDocument?: string | null
   validFrom: string
   validUntil?: string | null
   credentialSubject: CredentialSubject
@@ -3029,6 +3031,8 @@ export interface CredentialTrustView {
 export interface CredentialBundle {
   /** `alexandria-credential-bundle/2.0` as written; `/1.0` still opens. */
   format_version: string
+  /** Long-form `did:peer:4` documents for issuers referenced in this bundle. */
+  did_documents?: string[]
   credentials: VerifiableCredential[]
   /** The issuer's signed list document for each status list the credentials name and the exporter holds. */
   status_list_credentials: VerifiableCredential[]
@@ -3147,6 +3151,7 @@ export type PresentationVerification =
 export interface PinboardCommitment {
   id: string
   pinner_did: string
+  pinner_did_document?: string | null
   subject_did: string
   scope: string[]
   commitment_since: string
@@ -3210,6 +3215,7 @@ export interface PluginManifest {
   name: string
   description: string | null
   author_did: string
+  author_did_document?: string | null
   kinds: PluginKind[]
   authoring?: boolean
   capabilities: PluginCapability[]
@@ -3225,7 +3231,7 @@ export interface PluginManifest {
   /** Optional external URL where users can donate to the plugin author.
    *  Surfaced as a button in the Settings → Plugins page. */
   donate_url: string | null
-  /** Plugin ids this plugin depends on (`did:key:<author>#<slug>`). Installing
+  /** Plugin ids this plugin depends on (`did:peer:4<hash>#<slug>`). Installing
    *  this plugin auto-installs them; uninstalling a still-depended-on plugin
    *  is refused. */
   dependencies: string[]
@@ -3644,7 +3650,7 @@ export interface PluginCatalogEntry {
   last_seen_at: string
   /** The author is a first-party publisher (network profile trust roots). */
   first_party: boolean
-  /** Manifest id (`did:key:<author>#<slug>`) for a built-in in this build; null otherwise. */
+  /** Manifest id (`did:peer:4<hash>#<slug>`) for a built-in in this build; null otherwise. */
   plugin_id: string | null
 }
 

@@ -3,7 +3,7 @@ import { useLocalApi } from '@/composables/useLocalApi'
 import { onProfileLocked } from '@/composables/useProfiles'
 
 /**
- * Resolve `did:key` strings to human display names, app-wide.
+ * Resolve `did:peer:4` strings to human display names, app-wide.
  *
  * DIDs are opaque to humans, so the UI shows usernames wherever possible.
  * The backend (`resolve_display_names`) names what it can — the active
@@ -30,10 +30,11 @@ onProfileLocked(() => {
 
 export function shortDid(did: string | null | undefined): string {
   if (!did) return 'Unknown'
-  // did:key:z6Mk… — show a compact, stable fragment.
-  const body = did.startsWith('did:key:') ? did.slice('did:key:'.length) : did
-  if (body.length <= 14) return body
-  return `${body.slice(0, 8)}…${body.slice(-4)}`
+  // did:peer:4zQm… — show a compact, stable fragment.
+  const body = did.startsWith('did:peer:4') ? did.slice('did:peer:4'.length) : did
+  const short = body.includes(':') ? body.slice(0, body.indexOf(':')) : body
+  if (short.length <= 14) return short
+  return `${short.slice(0, 8)}…${short.slice(-4)}`
 }
 
 export function useDisplayNames() {

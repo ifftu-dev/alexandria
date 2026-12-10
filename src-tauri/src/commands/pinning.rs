@@ -6,11 +6,11 @@
 //! unit tests hit the impls directly.
 
 use crate::profile::scope::ProfileState as State;
-use ed25519_dalek::SigningKey;
+use alexandria_verify::vc::sign::HybridSigningKey;
 use rusqlite::Connection;
 
 use crate::content_store::pinboard::{declare_commitment, list_pinners_for, revoke_commitment};
-use crate::crypto::did::{derive_did_key, Did};
+use crate::crypto::did::Did;
 use crate::crypto::wallet;
 use crate::db::executor::DatabaseWorkload;
 use crate::p2p::pinboard::PinboardCommitment;
@@ -35,7 +35,7 @@ pub fn declare_my_commitment_impl(
     pinner_did: &Did,
     subject_did: &Did,
     scope: &[String],
-    signing_key: &ed25519_dalek::SigningKey,
+    signing_key: &HybridSigningKey,
 ) -> Result<PinboardCommitment, String> {
     declare_commitment(conn, pinner_did, subject_did, scope, signing_key)
 }
@@ -59,6 +59,7 @@ pub fn list_my_commitments_impl(
             Ok(PinboardCommitment {
                 id: r.get(0)?,
                 pinner_did: r.get(1)?,
+                pinner_did_document: None,
                 subject_did: r.get(2)?,
                 scope,
                 commitment_since: r.get(4)?,
@@ -122,14 +123,14 @@ pub fn quota_breakdown_impl(conn: &Connection) -> Result<QuotaBreakdown, String>
     })
 }
 
-async fn load_pinner_key(state: &State<'_, AppState>) -> Result<(SigningKey, Did), String> {
+async fn load_pinner_key(state: &State<'_, AppState>) -> Result<(HybridSigningKey, Did), String> {
     let ks_guard = state.keystore.lock().await;
     let ks = ks_guard.as_ref().ok_or("vault is locked — unlock first")?;
     let mnemonic = ks.retrieve_mnemonic().map_err(|e| e.to_string())?;
     drop(ks_guard);
     let w = wallet::wallet_from_mnemonic(&mnemonic).map_err(|e| e.to_string())?;
-    let signing_key = SigningKey::from_bytes(&w.signing_key.to_bytes());
-    let did = derive_did_key(&signing_key);
+    let signing_key = w.hybrid_signing_key();
+    let did = w.did.clone();
     Ok((signing_key, did))
 }
 
@@ -257,11 +258,16 @@ mod tests {
         let db = Database::open_in_memory().unwrap();
         db.run_migrations().unwrap();
         let sk = ed25519_dalek::SigningKey::from_bytes(&[3u8; 32]);
-        let pinner = derive_did_key(&sk);
+        let pinner = crate::crypto::did::test_did(&sk);
         let subject = Did("did:key:zSubject".into());
-        let c =
-            declare_my_commitment_impl(db.conn(), &pinner, &subject, &["credentials".into()], &sk)
-                .unwrap();
+        let c = declare_my_commitment_impl(
+            db.conn(),
+            &pinner,
+            &subject,
+            &["credentials".into()],
+            &crate::crypto::did::test_hybrid(&sk),
+        )
+        .unwrap();
         let mine = list_my_commitments_impl(db.conn(), &pinner).unwrap();
         assert!(mine.iter().any(|x| x.id == c.id));
     }
@@ -276,9 +282,15 @@ mod tests {
         db.run_migrations().unwrap();
         let me = Did("did:key:zMe".into());
         let other_sk = ed25519_dalek::SigningKey::from_bytes(&[4u8; 32]);
-        let other = derive_did_key(&other_sk);
-        declare_my_commitment_impl(db.conn(), &other, &me, &["credentials".into()], &other_sk)
-            .unwrap();
+        let other = crate::crypto::did::test_did(&other_sk);
+        declare_my_commitment_impl(
+            db.conn(),
+            &other,
+            &me,
+            &["credentials".into()],
+            &crate::crypto::did::test_hybrid(&other_sk),
+        )
+        .unwrap();
         let incoming = list_incoming_commitments_impl(db.conn(), &me).unwrap();
         assert!(incoming.iter().any(|c| c.pinner_did == other.as_str()));
     }

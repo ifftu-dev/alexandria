@@ -3,13 +3,14 @@
 //! Pure, I/O-free verification and authorization rules for owner-signed,
 //! rising-version [`CourseStaffList`] documents.
 
-use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
+use ed25519_dalek::{Signature, Signer, VerifyingKey};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use crate::did::{did_from_verifying_key, parse_did_key, resolve_did_key, Did};
+use crate::did::{parse_did, Did, IdentityPublicKeys};
 use crate::json::{decode_untrusted, JsonLimits, UntrustedJsonError};
 use crate::time::rfc3339_to_unix;
+use crate::vc::sign::HybridSigningKey;
 
 pub const COURSE_STAFF_LIST_FORMAT_VERSION: u32 = 1;
 pub const MAX_COURSE_STAFF_ENTRIES: usize = 64;
@@ -24,7 +25,7 @@ pub const COURSE_STAFF_LIST_JSON_LIMITS: JsonLimits = JsonLimits {
     max_depth: 6,
     max_array_len: MAX_COURSE_STAFF_ENTRIES,
     max_object_entries: 16,
-    max_string_bytes: 512,
+    max_string_bytes: 16 * 1024,
 };
 
 /// Decode untrusted JSON bytes into a [`CourseStaffList`] under explicit limits.
@@ -69,6 +70,8 @@ pub struct CourseStaffListPayload {
 pub struct CourseStaffList {
     pub payload: CourseStaffListPayload,
     pub owner_public_key_hex: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner_did_document: Option<String>,
     pub signature_hex: String,
 }
 
@@ -129,7 +132,7 @@ impl CourseStaffListPayload {
             ));
         }
         validate_identifier(&self.course_id)?;
-        parse_did_key(self.owner_did.as_str())
+        parse_did(self.owner_did.as_str())
             .map_err(|_| CourseStaffError::InvalidList("invalid owner DID".into()))?;
         if !(1..=crate::governance::MAX_JCS_SAFE_INTEGER).contains(&self.version) {
             return Err(CourseStaffError::InvalidList(
@@ -149,7 +152,7 @@ impl CourseStaffListPayload {
 
         let mut previous_did: Option<&str> = None;
         for entry in &self.entries {
-            parse_did_key(entry.staff_did.as_str())
+            parse_did(entry.staff_did.as_str())
                 .map_err(|_| CourseStaffError::InvalidList("invalid staff DID".into()))?;
             if previous_did.is_some_and(|prev| prev >= entry.staff_did.as_str()) {
                 return Err(CourseStaffError::InvalidList(
@@ -180,18 +183,18 @@ impl CourseStaffListPayload {
 
 pub fn sign_course_staff_list(
     payload: CourseStaffListPayload,
-    owner_key: &SigningKey,
+    owner_key: &HybridSigningKey,
 ) -> Result<CourseStaffList, CourseStaffError> {
     payload.validate()?;
-    let signer_did = did_from_verifying_key(&owner_key.verifying_key());
-    if signer_did != payload.owner_did {
+    if owner_key.short_did() != &payload.owner_did {
         return Err(CourseStaffError::NotCourseOwner);
     }
     let signing_bytes = staff_list_signing_bytes(&payload)?;
-    let signature = owner_key.sign(&signing_bytes);
+    let signature = owner_key.ed25519().sign(&signing_bytes);
     let list = CourseStaffList {
         payload,
-        owner_public_key_hex: hex::encode(owner_key.verifying_key().as_bytes()),
+        owner_public_key_hex: hex::encode(owner_key.ed25519().verifying_key().as_bytes()),
+        owner_did_document: Some(owner_key.long_did().0.clone()),
         signature_hex: hex::encode(signature.to_bytes()),
     };
     let encoded = serde_json_canonicalizer::to_vec(&list)
@@ -237,12 +240,12 @@ pub fn verify_course_staff_list<'a>(
     }
 
     let vk = decode_verifying_key(&list.owner_public_key_hex)?;
-    if did_from_verifying_key(&vk) != list.payload.owner_did {
-        return Err(CourseStaffError::OwnerIdentityMismatch);
-    }
-    let resolved =
-        resolve_did_key(&list.payload.owner_did).map_err(|_| CourseStaffError::InvalidPublicKey)?;
-    if resolved != vk {
+    let identity = IdentityPublicKeys::resolve_from_did_or_doc(
+        &list.payload.owner_did,
+        list.owner_did_document.as_deref(),
+    )
+    .map_err(|_| CourseStaffError::OwnerIdentityMismatch)?;
+    if identity.ed25519 != vk {
         return Err(CourseStaffError::OwnerIdentityMismatch);
     }
 
@@ -405,10 +408,10 @@ fn validate_identifier(value: &str) -> Result<(), CourseStaffError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::did::derive_did_key;
+    use ed25519_dalek::SigningKey;
 
-    fn key(seed: u8) -> SigningKey {
-        SigningKey::from_bytes(&[seed; 32])
+    fn key(seed: u8) -> HybridSigningKey {
+        HybridSigningKey::from_ed25519_derived(SigningKey::from_bytes(&[seed; 32]))
     }
 
     #[test]
@@ -416,9 +419,9 @@ mod tests {
         let owner_key = key(1);
         let ta_key = key(2);
         let co_key = key(3);
-        let owner_did = derive_did_key(&owner_key);
-        let ta_did = derive_did_key(&ta_key);
-        let co_did = derive_did_key(&co_key);
+        let owner_did = owner_key.short_did().clone();
+        let ta_did = ta_key.short_did().clone();
+        let co_did = co_key.short_did().clone();
 
         let mut entries = vec![
             CourseStaffEntry {
@@ -454,7 +457,7 @@ mod tests {
     }
 
     fn signed_list(
-        owner_key: &SigningKey,
+        owner_key: &HybridSigningKey,
         course_id: &str,
         version: u64,
         mut entries: Vec<CourseStaffEntry>,
@@ -463,7 +466,7 @@ mod tests {
         let payload = CourseStaffListPayload {
             format_version: COURSE_STAFF_LIST_FORMAT_VERSION,
             course_id: course_id.into(),
-            owner_did: derive_did_key(owner_key),
+            owner_did: owner_key.short_did().clone(),
             version,
             updated_at: "2026-12-06T12:05:00Z".into(),
             entries,
@@ -476,8 +479,8 @@ mod tests {
         let owner_key = key(1);
         let impostor_key = key(9);
         let ta_key = key(2);
-        let owner_did = derive_did_key(&owner_key);
-        let ta_did = derive_did_key(&ta_key);
+        let owner_did = owner_key.short_did().clone();
+        let ta_did = ta_key.short_did().clone();
 
         let list = signed_list(
             &owner_key,
@@ -567,11 +570,11 @@ mod tests {
         let ta_release_key = key(4);
         let outsider_key = key(5);
 
-        let owner_did = derive_did_key(&owner_key);
-        let co_did = derive_did_key(&co_key);
-        let ta_plain_did = derive_did_key(&ta_plain_key);
-        let ta_release_did = derive_did_key(&ta_release_key);
-        let outsider_did = derive_did_key(&outsider_key);
+        let owner_did = owner_key.short_did().clone();
+        let co_did = co_key.short_did().clone();
+        let ta_plain_did = ta_plain_key.short_did().clone();
+        let ta_release_did = ta_release_key.short_did().clone();
+        let outsider_did = outsider_key.short_did().clone();
 
         // Solo author fallback (no staff list): owner has all capabilities, outsider has none.
         let solo_owner = evaluate_capabilities(&owner_did, None, &owner_did);

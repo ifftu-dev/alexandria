@@ -25,9 +25,7 @@ const TIP: u64 = 120_000_000;
 fn issue(profile: &TestProfile, issuer: &Issuer, skill: &str) -> VerifiableCredential {
     let req = IssueCredentialRequest {
         credential_type: CredentialType::FormalCredential,
-        subject: alexandria_verify::did::derive_did_key(&ed25519_dalek::SigningKey::from_bytes(
-            &[9; 32],
-        )),
+        subject: crate::crypto::did::test_did(&ed25519_dalek::SigningKey::from_bytes(&[9; 32])),
         claim: Claim::Skill(SkillClaim {
             skill_id: skill.into(),
             level: 2,

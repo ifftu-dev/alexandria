@@ -389,7 +389,7 @@ fn snapshot_history(conn: &Connection, state: &DerivedSkillState) -> Result<(), 
 mod tests {
     use super::*;
     use crate::credentials::{self, IssueCredentialRequest};
-    use crate::crypto::did::derive_did_key;
+    use crate::crypto::did::test_did as derive_did_key;
     use crate::db::scoring_inputs::test_support::{
         store_attested_credential, with_test_trust, Evidence, TestCredential,
     };
@@ -983,6 +983,7 @@ mod tests {
             provenance: None,
         });
         let vc = VerifiableCredential {
+            issuer_did_document: None,
             context: vec![],
             id: Some("x".into()),
             type_: vec![

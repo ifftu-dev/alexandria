@@ -36,6 +36,8 @@ pub struct PanelMember {
 #[serde(rename_all = "camelCase")]
 pub struct PanelCandidate {
     pub did: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub did_document: Option<String>,
     pub display_name: Option<String>,
 }
 
@@ -568,14 +570,29 @@ pub async fn interview_panel_set_room(
         .map_err(|e| e.to_string())?
         .try_into()
         .map_err(|_| "invalid opening key")?;
+    let candidate_did = crate::crypto::did::Did(panel.candidate.did.clone());
+    let candidate_doc = panel.candidate.did_document.clone();
+    let candidate_key = state
+        .db_executor
+        .execute(
+            DatabaseWorkload::Instructor,
+            state.profile_lease(),
+            "interview.panel.candidate-key",
+            move |db| {
+                crate::crypto::did::resolve_ed25519_with_doc(
+                    db.conn(),
+                    &candidate_did,
+                    candidate_doc.as_deref(),
+                )
+                .map_err(|e| e.to_string())
+            },
+        )
+        .await?;
     let authority = SeatAuthority {
         opening,
         member: receipt.member,
         panel_key: ed25519_dalek::VerifyingKey::from_bytes(&key).map_err(|e| e.to_string())?,
-        candidate_key: crate::crypto::did::resolve_did_key(&crate::crypto::did::Did(
-            panel.candidate.did.clone(),
-        ))
-        .map_err(|e| e.to_string())?,
+        candidate_key,
         panel_receipt: hex::decode(receipt.signature).map_err(|e| e.to_string())?,
     };
     let runtime = room_session_id.clone();
@@ -726,6 +743,7 @@ mod tests {
             status: "accepted".into(),
             chosen_slot: Some(1_790_000_000),
             candidate: PanelCandidate {
+                did_document: None,
                 did: "did:key:z6Mk".into(),
                 display_name: Some("Demo Learner".into()),
             },

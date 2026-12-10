@@ -46,6 +46,9 @@ pub struct DiscussionPayload {
 pub struct DiscussionEvent {
     pub discussion_version: u32,
     pub payload: DiscussionPayload,
+    /// Long-form `did:peer:4zQm...:z...` document matching `payload.actor_did`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub actor_did_document: Option<String>,
     pub public_key: String,
     pub signature: String,
 }

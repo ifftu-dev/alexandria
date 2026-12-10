@@ -181,6 +181,7 @@ mod tests {
             course_id: row.course_id.clone(),
             author_address: row.author_address.clone(),
             author_did: None,
+            author_did_document: None,
             title: "Hydrated course".into(),
             description: None,
             thumbnail_hash: None,
@@ -303,15 +304,14 @@ mod tests {
             version: 1,
         };
         let did = |seed: u8| {
-            alexandria_verify::did::derive_did_key(&ed25519_dalek::SigningKey::from_bytes(
-                &[seed; 32],
-            ))
+            crate::crypto::did::test_did(&ed25519_dalek::SigningKey::from_bytes(&[seed; 32]))
         };
         let document = |author: u8| SignedCourseDocument {
             version: 2,
             course_id: row.course_id.clone(),
             author_address: row.author_address.clone(),
             author_did: Some(did(author)),
+            author_did_document: None,
             title: "Hydrated course".into(),
             description: None,
             thumbnail_hash: None,

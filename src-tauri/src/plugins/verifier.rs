@@ -7,7 +7,7 @@
 
 use ed25519_dalek::Signature;
 
-use crate::crypto::did::{parse_did_key, resolve_did_key};
+use crate::crypto::did::{Did, IdentityPublicKeys};
 
 /// Expected length of a raw Ed25519 signature.
 pub const SIGNATURE_LEN: usize = 64;
@@ -23,14 +23,14 @@ pub fn compute_plugin_cid(manifest_bytes: &[u8]) -> String {
 /// Verify a detached Ed25519 signature on the manifest.
 ///
 /// `sig_bytes` is the raw 64-byte signature (the on-disk `manifest.sig`).
-/// The verifying key is resolved from the author's `did:key:z...`. The DID
-/// is *supposed* to match `manifest.author_did` — the caller is responsible
-/// for reading it from the manifest and passing it in so this function stays
-/// narrow and testable without a full `PluginManifest` import.
+/// The verifying key is resolved from the author's hash-verified `did:peer:4`
+/// document (either `author_did` if long-form or `author_did_document` matched
+/// against short-form `author_did`).
 pub fn verify_manifest_signature(
     manifest_bytes: &[u8],
     sig_bytes: &[u8],
     author_did: &str,
+    author_did_document: Option<&str>,
 ) -> Result<(), String> {
     if sig_bytes.len() != SIGNATURE_LEN {
         return Err(format!(
@@ -44,17 +44,22 @@ pub fn verify_manifest_signature(
         .map_err(|_| "manifest signature length check passed but conversion failed".to_string())?;
     let signature = Signature::from_bytes(&sig_array);
 
-    let did = parse_did_key(author_did).map_err(|e| format!("invalid author DID: {e}"))?;
-    let vkey = resolve_did_key(&did).map_err(|e| format!("cannot resolve author DID: {e}"))?;
+    let identity = IdentityPublicKeys::resolve_from_did_or_doc(
+        &Did(author_did.to_string()),
+        author_did_document,
+    )
+    .map_err(|e| format!("cannot resolve author DID: {e}"))?;
 
-    vkey.verify_strict(manifest_bytes, &signature)
+    identity
+        .ed25519
+        .verify_strict(manifest_bytes, &signature)
         .map_err(|e| format!("manifest signature verification failed: {e}"))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::crypto::did::did_from_verifying_key;
+    use alexandria_verify::vc::sign::HybridSigningKey;
     use ed25519_dalek::{Signer, SigningKey};
     use rand::rngs::OsRng;
 
@@ -70,48 +75,74 @@ mod tests {
     #[test]
     fn roundtrip_sign_verify() {
         let sk = SigningKey::generate(&mut OsRng);
-        let vk = sk.verifying_key();
-        let did = did_from_verifying_key(&vk);
+        let hybrid = HybridSigningKey::from_ed25519_derived(sk.clone());
 
         let manifest = br#"{"name":"test","author_did":"..."}"#;
         let sig = sk.sign(manifest);
         let sig_bytes = sig.to_bytes();
 
-        verify_manifest_signature(manifest, &sig_bytes, did.as_str()).expect("should verify");
+        verify_manifest_signature(
+            manifest,
+            &sig_bytes,
+            hybrid.short_did().as_str(),
+            Some(hybrid.long_did().as_str()),
+        )
+        .expect("should verify");
     }
 
     #[test]
     fn rejects_tampered_manifest() {
         let sk = SigningKey::generate(&mut OsRng);
-        let vk = sk.verifying_key();
-        let did = did_from_verifying_key(&vk);
+        let hybrid = HybridSigningKey::from_ed25519_derived(sk.clone());
 
         let manifest = br#"{"name":"test"}"#;
         let tampered = br#"{"name":"evil"}"#;
         let sig = sk.sign(manifest);
 
-        assert!(verify_manifest_signature(tampered, &sig.to_bytes(), did.as_str()).is_err());
+        assert!(verify_manifest_signature(
+            tampered,
+            &sig.to_bytes(),
+            hybrid.short_did().as_str(),
+            Some(hybrid.long_did().as_str()),
+        )
+        .is_err());
     }
 
     #[test]
     fn rejects_wrong_signer() {
         let author_sk = SigningKey::generate(&mut OsRng);
         let attacker_sk = SigningKey::generate(&mut OsRng);
-        let author_did = did_from_verifying_key(&author_sk.verifying_key());
+        let author = HybridSigningKey::from_ed25519_derived(author_sk);
 
         let manifest = br#"{"name":"test"}"#;
         let attacker_sig = attacker_sk.sign(manifest);
 
-        assert!(
-            verify_manifest_signature(manifest, &attacker_sig.to_bytes(), author_did.as_str(),)
-                .is_err()
-        );
+        assert!(verify_manifest_signature(
+            manifest,
+            &attacker_sig.to_bytes(),
+            author.short_did().as_str(),
+            Some(author.long_did().as_str()),
+        )
+        .is_err());
     }
 
     #[test]
     fn rejects_wrong_signature_length() {
-        let did = "did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK";
-        assert!(verify_manifest_signature(b"x", &[0u8; 32], did).is_err());
-        assert!(verify_manifest_signature(b"x", &[0u8; 128], did).is_err());
+        let sk = SigningKey::generate(&mut OsRng);
+        let author = HybridSigningKey::from_ed25519_derived(sk);
+        assert!(verify_manifest_signature(
+            b"x",
+            &[0u8; 32],
+            author.short_did().as_str(),
+            Some(author.long_did().as_str()),
+        )
+        .is_err());
+        assert!(verify_manifest_signature(
+            b"x",
+            &[0u8; 128],
+            author.short_did().as_str(),
+            Some(author.long_did().as_str()),
+        )
+        .is_err());
     }
 }

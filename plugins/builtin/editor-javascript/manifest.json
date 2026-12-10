@@ -1,11 +1,11 @@
 {
-  "id": "did:key:z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z#editor-javascript",
+  "id": "did:peer:4zQmWJsTd59GJNhbQtse6XtcUU8wqS4BgQ2f4axw3P1GGw2G#editor-javascript",
   "version": "0.1.1",
   "api_version": "1",
   "host_min_version": "0.1.0",
   "name": "Code Editor: JavaScript",
   "description": "Write and run JavaScript with syntax highlighting and live evaluation. Your code runs locally in a sandboxed Boa engine (WebAssembly) against test cases \u2014 no network, no server. Graded submissions are re-run by the host's deterministic grader for credential-bearing scoring.",
-  "author_did": "did:key:z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z",
+  "author_did": "did:peer:4zQmWJsTd59GJNhbQtse6XtcUU8wqS4BgQ2f4axw3P1GGw2G",
   "kinds": [
     "graded"
   ],

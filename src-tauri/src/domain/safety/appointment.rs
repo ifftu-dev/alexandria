@@ -1,11 +1,11 @@
 //! The organisation signs a network- and learner-specific appointment. Its
 //! online profile must also authorise each sealed packet to this exact revision.
 use alexandria_verify::{
-    did,
+    did::{self, Did, IdentityPublicKeys},
     org::{self, OrgDescriptor, OrgProof},
+    vc::sign::HybridSigningKey,
 };
 use anyhow::{ensure, Context, Result};
-use ed25519_dalek::SigningKey;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use x25519_dalek::{PublicKey, StaticSecret};
@@ -18,6 +18,8 @@ pub const PURPOSE: &str = "alexandria-independent-help-v1";
 #[serde(deny_unknown_fields)]
 pub struct Endpoint {
     pub did: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub did_document: Option<String>,
     pub peer: String,
     pub addresses: Vec<String>,
 }
@@ -55,11 +57,14 @@ impl Document {
     }
 }
 
-fn shared(key: &SigningKey, other: &Endpoint, context: &str) -> Result<[u8; 32]> {
-    let did = did::parse_did_key(&other.did)?;
-    let public = did::resolve_did_key(&did)?;
+fn shared(key: &HybridSigningKey, other: &Endpoint, context: &str) -> Result<[u8; 32]> {
+    let identity = IdentityPublicKeys::resolve_from_did_or_doc(
+        &Did(other.did.clone()),
+        other.did_document.as_deref(),
+    )?;
+    let public = identity.ed25519;
     ensure!(!public.is_weak(), "invalid appointment key");
-    let secret = StaticSecret::from(key.to_scalar_bytes());
+    let secret = StaticSecret::from(key.ed25519().to_scalar_bytes());
     let shared = secret.diffie_hellman(&PublicKey::from(public.to_montgomery().to_bytes()));
     ensure!(shared.was_contributory(), "invalid shared key");
     Ok(blake3::derive_key(context, shared.as_bytes()))
@@ -76,7 +81,7 @@ pub fn issue(
     conn: &Connection,
     profile: &NetworkProfile,
     desc: &OrgDescriptor,
-    key: &SigningKey,
+    key: &HybridSigningKey,
     authority: Endpoint,
     decision: Decision,
     now: i64,
@@ -137,13 +142,13 @@ pub fn install_learner(
     profile: &NetworkProfile,
     descriptor: &OrgDescriptor,
     document: &Document,
-    key: &SigningKey,
+    key: &HybridSigningKey,
     peer: &str,
     now: i64,
 ) -> Result<()> {
     let learner = &document.appointment.learner;
     ensure!(
-        learner.peer == peer && learner.did == did::derive_did_key(key).as_str(),
+        learner.peer == peer && learner.did == key.short_did().as_str(),
         "appointment belongs to another learner or device"
     );
     install(conn, profile, descriptor, document, key, peer, now)
@@ -154,7 +159,7 @@ pub fn install(
     profile: &NetworkProfile,
     descriptor: &OrgDescriptor,
     document: &Document,
-    key: &SigningKey,
+    key: &HybridSigningKey,
     local_peer: &str,
     now: i64,
 ) -> Result<()> {
@@ -188,7 +193,11 @@ pub fn install(
             ensure!(address.len() <= 512, "address too long");
             let _: libp2p::Multiaddr = address.parse()?;
         }
-        did::parse_did_key(&endpoint.did)?;
+        did::parse_short_did(&endpoint.did)?;
+        IdentityPublicKeys::resolve_from_did_or_doc(
+            &Did(endpoint.did.clone()),
+            endpoint.did_document.as_deref(),
+        )?;
     }
     ensure!(
         a.learner.did != a.recipient.did
@@ -199,7 +208,7 @@ pub fn install(
             && a.recipient.did != a.authority.did,
         "appointment requires distinct profiles"
     );
-    let local_did = did::derive_did_key(key);
+    let local_did = key.short_did();
     let matches = |e: &Endpoint| e.did == local_did.as_str() && e.peer == local_peer;
     let (side, first, second) = if matches(&a.authority) {
         ("issuer", &a.learner, &a.recipient)

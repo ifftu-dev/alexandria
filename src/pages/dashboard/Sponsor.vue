@@ -318,7 +318,7 @@ onMounted(async () => {
           <p v-else-if="sessionReviews.length === 0" class="mt-1 text-xs text-muted-foreground">{{ $t('dashboard.sponsor.review.empty') }}</p>
           <SessionReviewList v-else class="mt-2" :reviews="sessionReviews" @use="useReview" />
         </div>
-        <AppInput v-model="issueForm.subject" :label="$t('dashboard.sponsor.issue.candidateLabel')" placeholder="did:key:z6Mk…" />
+        <AppInput v-model="issueForm.subject" :label="$t('dashboard.sponsor.issue.candidateLabel')" placeholder="did:peer:4zQm…" />
         <AppInput v-model="issueForm.integrity_session_id" :label="$t('dashboard.sponsor.issue.sessionLabel')" placeholder="isess_…" />
         <div>
           <AppButton variant="primary" size="sm" :disabled="issueBusy" @click="issue">

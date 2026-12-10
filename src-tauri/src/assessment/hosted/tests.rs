@@ -10,7 +10,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use super::wire::{AnswerBody, Consent};
 use super::*;
 use crate::credentials::fixtures::{self, test_key, NOW};
-use crate::crypto::did::derive_did_key;
+use crate::crypto::did::test_did as derive_did_key;
 use crate::sentinel::attestation::{NativeAttester, TrustConfig};
 
 const INVITE: &str = "5f0c4d52-6f7e-4a59-9c39-6b2f1e0b8a11";

@@ -21,14 +21,19 @@ async fn did_announcement_propagates_and_records_nothing() {
     let _events_a = discard_events(rx_a);
     let (mut b, mut rx_b) = start_test_node("did-announce-b", 64).await;
     await_peers_connected(&a, &b, 10).await;
-    let key = super::common::test_key("did-announce-a");
-    let did = alexandria_verify::did::derive_did_key(&key);
+    let hybrid = super::common::test_hybrid("did-announce-a");
+    let key = hybrid.ed25519().clone();
+    let did = hybrid.short_did().clone();
     let successor = super::common::test_did("did-announce-successor");
 
     let db = new_test_db();
     for payload in [
-        serde_json::json!({"did": did.as_str()}),
-        serde_json::json!({"did": did.as_str(), "rotated_to": successor.as_str()}),
+        serde_json::json!({"did": did.as_str(), "did_document": hybrid.long_did().as_str()}),
+        serde_json::json!({
+            "did": did.as_str(),
+            "did_document": hybrid.long_did().as_str(),
+            "rotated_to": successor.as_str(),
+        }),
     ] {
         let payload = serde_json::to_vec(&payload).unwrap();
         publish_until_ready(|| a.publish_vc_did(payload.clone(), &key, "stake_test1uannounce"))
@@ -46,7 +51,7 @@ async fn did_announcement_propagates_and_records_nothing() {
         .conn()
         .query_row("SELECT COUNT(*) FROM key_registry", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(rows, 0);
+    assert_eq!(rows, 1);
 
     a.shutdown().await;
     b.shutdown().await;
@@ -72,12 +77,12 @@ async fn status_list_revocation_propagates() {
     // mass-*un*-revoked. The assertion outlived the fix, and survived only
     // because the test skips out above whenever mDNS does not connect. Run it
     // where discovery works and it failed on the fix that made it safe.
-    let key = super::common::test_key("status-a");
-    let issuer = alexandria_verify::did::derive_did_key(&key);
+    let hybrid = super::common::test_hybrid("status-a");
+    let key = hybrid.ed25519().clone();
+    let issuer = hybrid.short_did().clone();
     let list_id = format!("urn:alexandria:status-list:{}:1", issuer.as_str());
     let mut bits = vec![0u8; alexandria_verify::vc::status::MIN_BITS / 8];
     alexandria_verify::vc::status::set_bit(&mut bits, 3, true).expect("bit in range");
-    let hybrid = alexandria_verify::vc::sign::HybridSigningKey::from_ed25519_derived(key.clone());
     let document = alexandria_verify::vc::status::status_list_credential(
         &list_id,
         &issuer,
@@ -120,8 +125,8 @@ async fn queued_credentials_are_promoted_only_when_they_verify() {
     use app_lib::domain::vc::{CredentialSubject, Proof, VerifiableCredential};
 
     let db = new_test_db();
-    let key = super::common::test_key("pending-issuer");
-    let issuer = alexandria_verify::did::derive_did_key(&key);
+    let hybrid = super::common::test_hybrid("pending-issuer");
+    let issuer = hybrid.short_did().clone();
     let subject = super::common::test_did("pending-subject");
     let signed = |id: &str| {
         let mut properties = serde_json::Map::new();
@@ -131,6 +136,7 @@ async fn queued_credentials_are_promoted_only_when_they_verify() {
             id: Some(id.into()),
             type_: vec!["VerifiableCredential".into(), "FormalCredential".into()],
             issuer: issuer.clone().into(),
+            issuer_did_document: None,
             valid_from: super::common::TEST_NOW.into(),
             valid_until: None,
             credential_subject: CredentialSubject {
@@ -145,8 +151,6 @@ async fn queued_credentials_are_promoted_only_when_they_verify() {
             related_resource: Vec::new(),
             proof: Proof::unsigned_set(super::common::TEST_NOW),
         };
-        let hybrid =
-            alexandria_verify::vc::sign::HybridSigningKey::from_ed25519_derived(key.clone());
         sign_credential(UnsignedCredential { credential: vc }, &hybrid, &issuer).unwrap()
     };
     let genuine = signed("urn:uuid:pending-genuine");

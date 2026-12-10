@@ -123,6 +123,9 @@ pub struct RecordProof {
 #[serde(rename_all = "camelCase")]
 pub struct SignedTalentIndexRecord {
     pub record: TalentIndexRecord,
+    /// Long-form `did:peer:4zQm...:z...` document matching `record.subjectDid`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subject_did_document: Option<String>,
     pub proof: RecordProof,
 }
 
@@ -174,13 +177,13 @@ fn signing_input(record: &TalentIndexRecord, header_b64: &str) -> Result<Vec<u8>
 /// here, where the cause is obvious.
 pub fn sign_record(
     record: &TalentIndexRecord,
-    signing_key: &ed25519_dalek::SigningKey,
+    signing_key: &crate::vc::sign::HybridSigningKey,
     now: &str,
 ) -> Result<SignedTalentIndexRecord, String> {
     use ed25519_dalek::Signer;
 
-    let did = crate::did::derive_did_key(signing_key);
-    if did.as_str() != record.subject_did {
+    let did = signing_key.short_did();
+    if !crate::did::did_matches(did.as_str(), &record.subject_did) {
         return Err(format!(
             "cannot sign a record for {} with the key for {}",
             record.subject_did,
@@ -190,15 +193,16 @@ pub fn sign_record(
 
     let header_b64 = crate::vc::sign::b64url(JWS_HEADER_JSON.as_bytes());
     let input = signing_input(record, &header_b64)?;
-    let sig = signing_key.sign(&input);
+    let sig = signing_key.ed25519().sign(&input);
     let sig_b64 = crate::vc::sign::b64url(&sig.to_bytes());
 
     Ok(SignedTalentIndexRecord {
         record: record.clone(),
+        subject_did_document: Some(signing_key.long_did().0.clone()),
         proof: RecordProof {
             type_: "DataIntegrityProof".into(),
             created: now.to_string(),
-            verification_method: format!("{}#key-1", did.as_str()),
+            verification_method: format!("{}{}", did.as_str(), crate::did::KEY_ID_ED25519),
             jws: format!("{header_b64}..{sig_b64}"),
         },
     })
@@ -222,8 +226,12 @@ pub fn verify_record(
     }
 
     let subject = crate::did::Did(signed.record.subject_did.clone());
-    let key =
-        crate::did::resolve_did_key(&subject).map_err(|_| RecordError::UnresolvableSubject)?;
+    let identity = crate::did::IdentityPublicKeys::resolve_from_did_or_doc(
+        &subject,
+        signed.subject_did_document.as_deref(),
+    )
+    .map_err(|_| RecordError::UnresolvableSubject)?;
+    let key = identity.ed25519;
 
     let (header_b64, sig_b64) = signed
         .proof

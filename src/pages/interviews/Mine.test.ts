@@ -17,7 +17,7 @@ function invitation(id = 'inv-1'): OrgInterview {
   return {
     directory_url: CLOUD,
     invite: {
-      id, audience: 'a', nonce: 'n', organization: 'Acme', subject_did: 'did:key:z6MkMe', role_label: 'Junior engineer',
+      id, audience: 'a', nonce: 'n', organization: 'Acme', subject_did: 'did:peer:4zQmMe', role_label: 'Junior engineer',
       message: 'Let us talk.', mode: 'alexandria', proposed_slots: [NOW + 86_400, NOW + 2 * 86_400], meeting_url: null,
       run_id: null, created_at: NOW - 100, expires_at: NOW + 7 * 86_400,
     },
@@ -30,7 +30,7 @@ function offer(): OrgOffer {
   return {
     directory_url: CLOUD,
     offer: {
-      id: 'off-1', audience: 'a', nonce: 'n', organization: 'Acme', subject_did: 'did:key:z6MkMe', interview_id: 'int-0',
+      id: 'off-1', audience: 'a', nonce: 'n', organization: 'Acme', subject_did: 'did:peer:4zQmMe', interview_id: 'int-0',
       role_label: 'Senior engineer', terms: 'Full time, Bengaluru.', start_date: '2027-01-04', created_at: NOW - 50, expires_at: NOW + 86_400,
     },
     orgProof: null,

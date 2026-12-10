@@ -29,8 +29,8 @@ use alexandria_verify::course::{
     COMPLETION_ENDORSEMENT_FORMAT_VERSION, COMPLETION_ENDORSEMENT_JSON_LIMITS,
     COMPLETION_POLICY_FORMAT_VERSION,
 };
-use alexandria_verify::did::did_from_verifying_key;
 use alexandria_verify::json::UntrustedJsonError;
+use alexandria_verify::vc::sign::HybridSigningKey;
 
 const DOMAIN: &[u8] = b"alexandria/course-completion-endorsement/v1";
 
@@ -77,16 +77,17 @@ fn endorsements_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/vectors/endorsements")
 }
 
-fn key(seed: u8) -> SigningKey {
-    SigningKey::from_bytes(&[seed; 32])
+fn key(seed: u8) -> HybridSigningKey {
+    HybridSigningKey::from_ed25519_derived(SigningKey::from_bytes(&[seed; 32]))
 }
 
 fn policy() -> CourseCompletionPolicy {
     let mut authorized_attestors = [key(1), key(2)]
         .iter()
         .map(|attestor| AuthorizedAttestor {
-            did: did_from_verifying_key(&attestor.verifying_key()),
-            public_key_hex: hex::encode(attestor.verifying_key().as_bytes()),
+            did: attestor.short_did().clone(),
+            did_document: Some(attestor.long_did().0.clone()),
+            public_key_hex: hex::encode(attestor.ed25519().verifying_key().as_bytes()),
         })
         .collect::<Vec<_>>();
     authorized_attestors.sort_by(|left, right| left.did.as_str().cmp(right.did.as_str()));
@@ -105,7 +106,7 @@ fn binding() -> CourseCompletionBinding {
     CourseCompletionBinding {
         format_version: COMPLETION_ENDORSEMENT_FORMAT_VERSION,
         network_id: "preprod".into(),
-        subject_did: did_from_verifying_key(&key(9).verifying_key()),
+        subject_did: key(9).short_did().clone(),
         course_id: "course".into(),
         course_document_cid: "11".repeat(32),
         course_document_version: 2,
@@ -121,14 +122,14 @@ fn binding() -> CourseCompletionBinding {
 }
 
 fn signature_hex(
-    signer: &SigningKey,
+    signer: &HybridSigningKey,
     domain: &[u8],
     signed_binding: &CourseCompletionBinding,
 ) -> String {
     let mut message = domain.to_vec();
     message.push(0);
     message.extend(serde_json_canonicalizer::to_vec(signed_binding).unwrap());
-    hex::encode(signer.sign(&message).to_bytes())
+    hex::encode(signer.ed25519().sign(&message).to_bytes())
 }
 
 fn outcome(
@@ -164,7 +165,7 @@ type BuiltCase = (&'static str, &'static str, Vec<u8>, &'static str);
 fn build_cases() -> Vec<BuiltCase> {
     let policy = policy();
     let binding = binding();
-    let signed = |signer: &SigningKey| {
+    let signed = |signer: &HybridSigningKey| {
         serde_json::to_value(sign_completion_endorsement(&policy, binding.clone(), signer).unwrap())
             .unwrap()
     };
@@ -190,11 +191,11 @@ fn build_cases() -> Vec<BuiltCase> {
     let outsider = key(3);
     let unlisted = serde_json::json!({
         "binding": binding,
-        "attestor_did": did_from_verifying_key(&outsider.verifying_key()),
-        "attestor_public_key_hex": hex::encode(outsider.verifying_key().as_bytes()),
+        "attestor_did": outsider.short_did(),
+        "attestor_public_key_hex": hex::encode(outsider.ed25519().verifying_key().as_bytes()),
         "signature_hex": signature_hex(&outsider, DOMAIN, &binding),
     });
-    let second_key_hex = hex::encode(key(2).verifying_key().as_bytes());
+    let second_key_hex = hex::encode(key(2).ed25519().verifying_key().as_bytes());
     let wrong_domain = signature_hex(
         &key(1),
         b"alexandria/course-completion-endorsement/v0",
@@ -243,9 +244,7 @@ fn build_cases() -> Vec<BuiltCase> {
             "06-tampered-subject.json",
             "The embedded binding names another learner.",
             tampered(&|value| {
-                value["binding"]["subject_did"] = did_from_verifying_key(&key(10).verifying_key())
-                    .as_str()
-                    .into()
+                value["binding"]["subject_did"] = key(10).short_did().as_str().into()
             }),
             "binding_mismatch",
         ),

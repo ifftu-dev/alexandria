@@ -7,7 +7,7 @@ use rusqlite::{params, Connection};
 
 use crate::credentials::issue::IssueCredentialRequest;
 use crate::credentials::Issuer;
-use crate::crypto::did::{derive_did_key, Did};
+use crate::crypto::did::{test_did as derive_did_key, Did};
 use crate::db::Database;
 use crate::domain::vc::{Claim, CredentialType, SkillClaim, VerifiableCredential};
 

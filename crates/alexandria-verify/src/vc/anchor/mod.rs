@@ -409,16 +409,37 @@ pub fn receipt_root(credential_hash: &str, receipt: &AnchorReceipt) -> Option<St
     (snode == 0).then(|| hex::encode(r))
 }
 
-/// The Cardano key hash of a `did:key` issuer: Blake2b-224 of its Ed25519
-/// public key, lower-case hex. `None` for anything that is not a `did:key`.
-pub fn issuer_key_hash(issuer_did: &str) -> Option<String> {
-    let key = crate::did::resolve_did_key(&crate::did::Did(issuer_did.to_string())).ok()?;
-    Some(hex::encode(crate::hash::blake2b_224(key.as_bytes())))
+/// The Cardano key hash of an issuer's Ed25519 verifying key: Blake2b-224
+/// lower-case hex.
+pub fn issuer_key_hash_from_verifying_key(vk: &ed25519_dalek::VerifyingKey) -> String {
+    hex::encode(crate::hash::blake2b_224(vk.as_bytes()))
+}
+
+/// The Cardano key hash of a long-form `did:peer:4` issuer: Blake2b-224 of its
+/// `#key-ed25519` public key, lower-case hex. `None` for anything that is not
+/// a valid long-form `did:peer:4`.
+pub fn issuer_key_hash(issuer_long_did: &str) -> Option<String> {
+    let keys = crate::did::IdentityPublicKeys::from_long_did(&crate::did::Did(
+        issuer_long_did.to_string(),
+    ))
+    .ok()?;
+    Some(issuer_key_hash_from_verifying_key(&keys.ed25519))
 }
 
 /// Check the Merkle proof and self-contained offline proof bytes of `receipt`
 /// for `credential_hash` (without needing the full credential or any chain API).
 pub fn receipt_is_structurally_valid(credential_hash: &str, receipt: &AnchorReceipt) -> bool {
+    receipt_is_structurally_valid_with_doc(credential_hash, receipt, None)
+}
+
+/// Like [`receipt_is_structurally_valid`], additionally binding a Cardano
+/// receipt's witness signature to the `#key-ed25519` key committed in
+/// `issuer_did_document` when supplied.
+pub fn receipt_is_structurally_valid_with_doc(
+    credential_hash: &str,
+    receipt: &AnchorReceipt,
+    issuer_did_document: Option<&str>,
+) -> bool {
     if receipt.v != RECEIPT_VERSION {
         return false;
     }
@@ -430,18 +451,35 @@ pub fn receipt_is_structurally_valid(credential_hash: &str, receipt: &AnchorRece
     }
     match &receipt.anchor {
         AnchorRecord::Cardano(c) => {
+            let expected_vk = match issuer_did_document {
+                Some(doc) => {
+                    let Ok(keys) = crate::did::IdentityPublicKeys::resolve_from_did_or_doc(
+                        &crate::did::Did(receipt.issuer_did.clone()),
+                        Some(doc),
+                    ) else {
+                        return false;
+                    };
+                    Some(keys.ed25519)
+                }
+                None => None,
+            };
             let Ok(cbor) = hex::decode(&c.signed_tx_cbor) else {
                 return false;
             };
-            let Ok(parsed) = verify_cardano_tx_bytes(&cbor, &c.tx_hash, &c.network) else {
+            let Ok(parsed) =
+                verify_cardano_tx_bytes(&cbor, &c.tx_hash, &c.network, expected_vk.as_ref())
+            else {
                 return false;
             };
             parsed.root.eq_ignore_ascii_case(&receipt.root)
                 && parsed.leaf_count == receipt.leaf_count
-                && parsed.issuer_did == receipt.issuer_did
+                && crate::did::did_matches(&parsed.issuer_did, &receipt.issuer_did)
         }
         AnchorRecord::Opentimestamps(o) => {
             if !ots_network_valid(&o.network) {
+                return false;
+            }
+            if crate::did::parse_did(&receipt.issuer_did).is_err() {
                 return false;
             }
             let Some(root_bytes) = decode32(&receipt.root) else {
@@ -456,14 +494,32 @@ pub fn receipt_is_structurally_valid(credential_hash: &str, receipt: &AnchorRece
 }
 
 /// Verify a Cardano [`AnchorReceipt`] completely offline with zero chain API:
-/// checks receipt version, issuer match, Merkle leaf inclusion proof, CBOR
-/// transaction hash, metadata hash binding, label-1697 version-2 fields,
-/// network agreement, required signers, and the issuer's Ed25519 witness
-/// signature.
+/// resolves `#key-ed25519` from `credential`'s `did:peer:4` identity (long-form
+/// issuer or attached `issuerDidDocument`) and delegates to
+/// [`verify_cardano_anchor_offline_with_key`].
 pub fn verify_cardano_anchor_offline(
     receipt: &AnchorReceipt,
     credential: &VerifiableCredential,
     credential_hash: &str,
+) -> Result<ParsedCardanoAnchorTx, AnchorVerifyError> {
+    let keys = crate::did::IdentityPublicKeys::resolve_from_did_or_doc(
+        credential.issuer.id(),
+        credential.issuer_did_document.as_deref(),
+    )
+    .map_err(|_| AnchorVerifyError::Cardano(CardanoTxError::UnsupportedIssuerDid))?;
+    verify_cardano_anchor_offline_with_key(receipt, credential, credential_hash, &keys.ed25519)
+}
+
+/// Verify a Cardano [`AnchorReceipt`] completely offline against an already
+/// resolved issuer `#key-ed25519` verifying key: checks receipt version, issuer
+/// match, Merkle leaf inclusion proof, CBOR transaction hash, metadata hash
+/// binding, label-1697 version-2 fields, network agreement, required signers,
+/// and the issuer's Ed25519 witness signature.
+pub fn verify_cardano_anchor_offline_with_key(
+    receipt: &AnchorReceipt,
+    credential: &VerifiableCredential,
+    credential_hash: &str,
+    issuer_ed25519: &ed25519_dalek::VerifyingKey,
 ) -> Result<ParsedCardanoAnchorTx, AnchorVerifyError> {
     if receipt.v != RECEIPT_VERSION {
         return Err(AnchorVerifyError::UnsupportedReceiptVersion(receipt.v));
@@ -474,7 +530,7 @@ pub fn verify_cardano_anchor_offline(
             actual: receipt.kind().as_str(),
         });
     };
-    if receipt.issuer_did != credential.issuer.as_str() {
+    if !crate::did::did_matches(&receipt.issuer_did, credential.issuer.as_str()) {
         return Err(AnchorVerifyError::IssuerMismatch);
     }
     let folded =
@@ -483,10 +539,15 @@ pub fn verify_cardano_anchor_offline(
         return Err(AnchorVerifyError::MerkleProofMismatch);
     }
     let cbor = hex::decode(&cardano.signed_tx_cbor).map_err(|_| AnchorVerifyError::InvalidHex)?;
-    let parsed = verify_cardano_tx_bytes(&cbor, &cardano.tx_hash, &cardano.network)?;
+    let parsed = verify_cardano_tx_bytes(
+        &cbor,
+        &cardano.tx_hash,
+        &cardano.network,
+        Some(issuer_ed25519),
+    )?;
     if !parsed.root.eq_ignore_ascii_case(&receipt.root)
         || parsed.leaf_count != receipt.leaf_count
-        || parsed.issuer_did != receipt.issuer_did
+        || !crate::did::did_matches(&parsed.issuer_did, &receipt.issuer_did)
     {
         return Err(AnchorVerifyError::CardanoReceiptMismatch);
     }
@@ -511,7 +572,7 @@ pub fn verify_ots_anchor_offline(
             actual: receipt.kind().as_str(),
         });
     };
-    if receipt.issuer_did != credential.issuer.as_str() {
+    if !crate::did::did_matches(&receipt.issuer_did, credential.issuer.as_str()) {
         return Err(AnchorVerifyError::IssuerMismatch);
     }
     if !ots_network_valid(&ots_rec.network) {
@@ -550,11 +611,26 @@ pub fn verify_anchor_offline(
     credential: &VerifiableCredential,
     credential_hash: &str,
 ) -> Result<OfflineAnchorVerification, AnchorVerifyError> {
+    verify_anchor_offline_with_key(receipt, credential, credential_hash, None)
+}
+
+/// Like [`verify_anchor_offline`], using a caller-resolved issuer `#key-ed25519`
+/// key for Cardano receipts when available (e.g. when the credential carries
+/// only a short-form `did:peer:4` and the document lives in a store).
+pub fn verify_anchor_offline_with_key(
+    receipt: &AnchorReceipt,
+    credential: &VerifiableCredential,
+    credential_hash: &str,
+    issuer_ed25519: Option<&ed25519_dalek::VerifyingKey>,
+) -> Result<OfflineAnchorVerification, AnchorVerifyError> {
     match &receipt.anchor {
-        AnchorRecord::Cardano(_) => {
-            verify_cardano_anchor_offline(receipt, credential, credential_hash)
-                .map(OfflineAnchorVerification::Cardano)
+        AnchorRecord::Cardano(_) => match issuer_ed25519 {
+            Some(vk) => {
+                verify_cardano_anchor_offline_with_key(receipt, credential, credential_hash, vk)
+            }
+            None => verify_cardano_anchor_offline(receipt, credential, credential_hash),
         }
+        .map(OfflineAnchorVerification::Cardano),
         AnchorRecord::Opentimestamps(_) => {
             verify_ots_anchor_offline(receipt, credential, credential_hash)
                 .map(OfflineAnchorVerification::Opentimestamps)
@@ -564,10 +640,10 @@ pub fn verify_anchor_offline(
 
 /// Whether `evidence` anchors this credential:
 ///
-/// - For **Cardano**: `evidence.receipt` passes [`verify_cardano_anchor_offline`]
-///   and `evidence.observed` confirms the same network, transaction hash,
-///   signed CBOR bytes, root, leaf count, issuer DID, and required signer on
-///   chain.
+/// - For **Cardano**: `evidence.receipt` passes
+///   [`verify_cardano_anchor_offline_with_key`] against `issuer_ed25519` and
+///   `evidence.observed` confirms the same network, transaction hash, signed
+///   CBOR bytes, root, leaf count, issuer DID, and required signer on chain.
 /// - For **OpenTimestamps**: `evidence.receipt` passes
 ///   [`verify_ots_anchor_offline`] with a Bitcoin block header attestation
 ///   whose height and Merkle root match the 80-byte PoW-valid Bitcoin header
@@ -578,6 +654,7 @@ pub fn anchor_matches(
     evidence: &AnchorEvidence,
     credential: &VerifiableCredential,
     credential_hash: &str,
+    issuer_ed25519: &ed25519_dalek::VerifyingKey,
 ) -> bool {
     let receipt = &evidence.receipt;
     match (&receipt.anchor, &evidence.observed) {
@@ -594,18 +671,20 @@ pub fn anchor_matches(
                 ..
             },
         ) => {
-            let Ok(parsed) = verify_cardano_anchor_offline(receipt, credential, credential_hash)
-            else {
+            let Ok(parsed) = verify_cardano_anchor_offline_with_key(
+                receipt,
+                credential,
+                credential_hash,
+                issuer_ed25519,
+            ) else {
                 return false;
             };
-            let Some(key_hash) = issuer_key_hash(credential.issuer.as_str()) else {
-                return false;
-            };
+            let key_hash = issuer_key_hash_from_verifying_key(issuer_ed25519);
             rec.network == *network
                 && parsed.root.eq_ignore_ascii_case(root)
                 && parsed.leaf_count == *leaf_count
                 && parsed.tx_hash.eq_ignore_ascii_case(tx_hash)
-                && parsed.issuer_did == *issuer_did
+                && crate::did::did_matches(&parsed.issuer_did, issuer_did)
                 && rec.signed_tx_cbor.eq_ignore_ascii_case(signed_tx_cbor)
                 && required_signers
                     .iter()
@@ -698,11 +777,13 @@ mod tests {
     }
 
     fn receipt_for(leaves: &[[u8; 32]], index: usize) -> AnchorReceipt {
-        let key = ed25519_dalek::SigningKey::from_bytes(&[7; 32]);
-        let issuer_did = crate::did::derive_did_key(&key).as_str().to_string();
+        let key = crate::vc::sign::HybridSigningKey::from_ed25519_derived(
+            ed25519_dalek::SigningKey::from_bytes(&[7; 32]),
+        );
+        let issuer_did = key.short_did().as_str().to_string();
         let root = hex::encode(merkle_root(leaves));
         let (cbor, tx_hash) = build_signed_anchor_tx(
-            &key,
+            key.ed25519(),
             &issuer_did,
             &root,
             leaves.len() as u64,
@@ -774,15 +855,22 @@ mod tests {
     }
 
     #[test]
-    fn the_issuer_key_hash_is_blake2b_224_of_the_did_key() {
-        let key = ed25519_dalek::SigningKey::from_bytes(&[7; 32]);
-        let did = crate::did::derive_did_key(&key);
-        let expected = hex::encode(crate::hash::blake2b_224(key.verifying_key().as_bytes()));
+    fn the_issuer_key_hash_is_blake2b_224_of_the_did_peer_4_ed25519_key() {
+        let key = crate::vc::sign::HybridSigningKey::from_ed25519_derived(
+            ed25519_dalek::SigningKey::from_bytes(&[7; 32]),
+        );
+        let expected = hex::encode(crate::hash::blake2b_224(
+            key.ed25519().verifying_key().as_bytes(),
+        ));
         assert_eq!(
-            issuer_key_hash(did.as_str()).as_deref(),
+            issuer_key_hash(key.long_did().as_str()).as_deref(),
             Some(expected.as_str())
         );
         assert_eq!(issuer_key_hash("did:web:example.org"), None);
+        assert_eq!(
+            issuer_key_hash("did:key:z6MkvwtuLDu19TcdGubq4U8c81JmgULwCSrdExbBCCZ6oVQT"),
+            None
+        );
     }
 
     #[test]
@@ -800,29 +888,63 @@ mod tests {
 
     #[test]
     fn cardano_offline_tx_verification_rejects_tampering_wrong_network_and_bad_witness() {
-        let key = ed25519_dalek::SigningKey::from_bytes(&[9; 32]);
-        let issuer_did = crate::did::derive_did_key(&key).as_str().to_string();
+        let hybrid = crate::vc::sign::HybridSigningKey::from_ed25519_derived(
+            ed25519_dalek::SigningKey::from_bytes(&[9; 32]),
+        );
+        let key = hybrid.ed25519();
+        let vk = key.verifying_key();
+        let other_vk = ed25519_dalek::SigningKey::from_bytes(&[10; 32]).verifying_key();
+        let issuer_did = hybrid.short_did().as_str().to_string();
         let root = hex::encode(merkle_root(&[leaf(42)]));
         let (cbor, tx_hash) =
-            build_signed_anchor_tx(&key, &issuer_did, &root, 1, "2026-12-10T00:00:00Z", 0);
+            build_signed_anchor_tx(key, &issuer_did, &root, 1, "2026-12-10T00:00:00Z", 0);
 
-        // Honest preprod verification succeeds offline.
-        let parsed = verify_cardano_tx_bytes(&cbor, &tx_hash, "preprod").unwrap();
+        // Honest preprod verification succeeds offline (both with explicit
+        // `#key-ed25519` and during key-less ledger observation).
+        let parsed = verify_cardano_tx_bytes(&cbor, &tx_hash, "preprod", Some(&vk)).unwrap();
         assert_eq!(parsed.tx_hash, tx_hash);
         assert_eq!(parsed.root, root);
         assert_eq!(parsed.leaf_count, 1);
         assert_eq!(parsed.issuer_did, issuer_did);
         assert_eq!(parsed.network_id, Some(0));
+        assert_eq!(
+            verify_cardano_tx_bytes(&cbor, &tx_hash, "preprod", None).unwrap(),
+            parsed
+        );
+
+        // Wrong expected issuer verifying key is rejected.
+        assert_eq!(
+            verify_cardano_tx_bytes(&cbor, &tx_hash, "preprod", Some(&other_vk)),
+            Err(CardanoTxError::IssuerNotRequiredSigner)
+        );
+
+        // Legacy did:key in label-1697 metadata is rejected outright.
+        let (legacy_cbor, legacy_tx_hash) = build_signed_anchor_tx(
+            key,
+            "did:key:z6MkvwtuLDu19TcdGubq4U8c81JmgULwCSrdExbBCCZ6oVQT",
+            &root,
+            1,
+            "2026-12-10T00:00:00Z",
+            0,
+        );
+        assert_eq!(
+            verify_cardano_tx_bytes(&legacy_cbor, &legacy_tx_hash, "preprod", Some(&vk)),
+            Err(CardanoTxError::UnsupportedIssuerDid)
+        );
+        assert_eq!(
+            verify_cardano_tx_bytes(&legacy_cbor, &legacy_tx_hash, "preprod", None),
+            Err(CardanoTxError::UnsupportedIssuerDid)
+        );
 
         // Wrong network ("mainnet" expects network_id == 1, tx has 0).
         assert!(matches!(
-            verify_cardano_tx_bytes(&cbor, &tx_hash, "mainnet"),
+            verify_cardano_tx_bytes(&cbor, &tx_hash, "mainnet", Some(&vk)),
             Err(CardanoTxError::NetworkMismatch { .. })
         ));
 
         // Wrong tx_hash.
         assert!(matches!(
-            verify_cardano_tx_bytes(&cbor, &"00".repeat(32), "preprod"),
+            verify_cardano_tx_bytes(&cbor, &"00".repeat(32), "preprod", Some(&vk)),
             Err(CardanoTxError::TxHashMismatch { .. })
         ));
 
@@ -830,13 +952,13 @@ mod tests {
         let mut tampered_aux = cbor.clone();
         let last = tampered_aux.len() - 5;
         tampered_aux[last] ^= 0x01;
-        assert!(verify_cardano_tx_bytes(&tampered_aux, &tx_hash, "preprod").is_err());
+        assert!(verify_cardano_tx_bytes(&tampered_aux, &tx_hash, "preprod", Some(&vk)).is_err());
 
         // Trailing bytes rejected.
         let mut trailing = cbor.clone();
         trailing.push(0x00);
         assert_eq!(
-            verify_cardano_tx_bytes(&trailing, &tx_hash, "preprod"),
+            verify_cardano_tx_bytes(&trailing, &tx_hash, "preprod", Some(&vk)),
             Err(CardanoTxError::TrailingBytes)
         );
 
@@ -849,7 +971,7 @@ mod tests {
             .expect("64-byte signature bstr");
         bad_sig[sig_marker + 10] ^= 0xff;
         assert_eq!(
-            verify_cardano_tx_bytes(&bad_sig, &tx_hash, "preprod"),
+            verify_cardano_tx_bytes(&bad_sig, &tx_hash, "preprod", Some(&vk)),
             Err(CardanoTxError::InvalidWitnessSignature)
         );
 
@@ -861,7 +983,7 @@ mod tests {
             .expect("is_valid true marker");
         invalid_script[is_valid_pos] = 0xf4;
         assert_eq!(
-            verify_cardano_tx_bytes(&invalid_script, &tx_hash, "preprod"),
+            verify_cardano_tx_bytes(&invalid_script, &tx_hash, "preprod", Some(&vk)),
             Err(CardanoTxError::ScriptValidationFailed)
         );
     }
@@ -1076,6 +1198,9 @@ mod tests {
             "https://alice.btc.calendar.opentimestamps.org",
             "https://bob.btc.calendar.opentimestamps.org",
         );
+        let pending_issuer = crate::vc::sign::HybridSigningKey::from_ed25519_derived(
+            ed25519_dalek::SigningKey::from_bytes(&[11; 32]),
+        );
         let pending_receipt = AnchorReceipt {
             v: RECEIPT_VERSION,
             leaf_index: 0,
@@ -1085,7 +1210,7 @@ mod tests {
                 .map(hex::encode)
                 .collect(),
             root: hex::encode(batch_root),
-            issuer_did: "did:key:zIssuer".into(),
+            issuer_did: pending_issuer.short_did().as_str().to_string(),
             anchor: AnchorRecord::Opentimestamps(OpenTimestampsAnchorRecord {
                 network: "bitcoin-mainnet".into(),
                 ots_proof: hex::encode(&pending_bytes),

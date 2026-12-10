@@ -8,9 +8,9 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
-import { createHash, generateKeyPairSync, sign as cryptoSign } from 'node:crypto'
+import { createHash, generateKeyPairSync, randomBytes, sign as cryptoSign } from 'node:crypto'
 import { createServer } from 'node:http'
-import { decodeEncodedList, describeListSource, didKeyToPublicKey, isListUrl, jcs, loadInput, resolveStatusLists, verifyCredential } from './verify-credential.mjs'
+import { decodeEncodedList, describeListSource, isListUrl, jcs, loadInput, resolveDidPeer4, resolveStatusLists, verifyCredential } from './verify-credential.mjs'
 
 const VECTORS = join(import.meta.dirname, '../../crates/alexandria-verify/tests/vectors')
 const vector = (name) => JSON.parse(readFileSync(join(VECTORS, name), 'utf8'))
@@ -18,20 +18,26 @@ const vector = (name) => JSON.parse(readFileSync(join(VECTORS, name), 'utf8'))
 function contextOf(v) {
   const statusLists = {}
   for (const [id, hex] of Object.entries(v.store?.statusLists ?? {})) statusLists[id] = new Uint8Array(Buffer.from(hex, 'hex'))
-  const keyRegistry = (v.store?.keyRegistry ?? []).map((k) => ({
-    did: k.did, key_id: k.keyId, public_key_hex: k.publicKeyHex,
-  }))
-  return { now: new Date(v.verificationTime), keyRegistry, statusLists }
+  const didDocuments = { ...(v.store?.didDocuments ?? {}) }
+  return {
+    now: new Date(v.verificationTime),
+    didDocuments,
+    statusLists,
+    requiredSuites: v.policy?.required_suites ?? ['eddsa-jcs-2022', 'mldsa65-jcs-2024'],
+  }
 }
 
 test('JCS sorts keys, keeps numbers in ES6 form and escapes strings', () => {
   assert.equal(jcs({ b: 1, a: [true, null, 'x"y'], c: { z: 0.5, y: 1e21 } }), '{"a":[true,null,"x\\"y"],"b":1,"c":{"y":1e+21,"z":0.5}}')
 })
 
-test('did:key resolves to a 32-byte Ed25519 key', () => {
-  const key = didKeyToPublicKey('did:key:z6MkvwtuLDu19TcdGubq4U8c81JmgULwCSrdExbBCCZ6oVQT')
-  assert.equal(key.length, 32)
-  assert.throws(() => didKeyToPublicKey('did:web:example.com'))
+test('did:peer:4 resolves to verified Ed25519 and ML-DSA-65 keys and rejects legacy did:key', () => {
+  const v = vector('01-valid.json')
+  const resolved = resolveDidPeer4(v.credential.issuerDidDocument, v.credential.issuer)
+  assert.equal(resolved.ed25519.length, 32)
+  assert.equal(resolved.mldsa65.length, 1952)
+  assert.throws(() => resolveDidPeer4('did:key:z6MkvwtuLDu19TcdGubq4U8c81JmgULwCSrdExbBCCZ6oVQT'))
+  assert.throws(() => resolveDidPeer4('did:web:example.com'))
 })
 
 test('agrees with every published vector on signature, expiry and revocation', () => {
@@ -43,20 +49,12 @@ test('agrees with every published vector on signature, expiry and revocation', (
     assert.equal(r.signature === 'valid', v.expect.validSignature, `${file}: signature`)
     assert.equal(r.validity === 'expired', v.expect.expired, `${file}: expiry`)
     assert.equal(r.status === 'revoked', v.expect.revoked, `${file}: revocation`)
-    // Policy-only outcomes (allowed types, permissive expiry, suspension) are
-    // the verifier's caller's business, and answer custody (the integrity
-    // assertion and hosted attempt evidence) is not judged here yet; on
-    // everything else the decision agrees.
     const policyOnly = file.startsWith('09-') || file.startsWith('10-')
     const custody = (v.expect.custodyDefects ?? []).length > 0
     if (!policyOnly && !custody) assert.equal(r.decision, v.expect.acceptanceDecision, `${file}: decision (${r.reasons.join('; ')})`)
   }
 })
 
-// A bundle comes from the person presenting it, so a status list in it counts
-// only when the credential's issuer signed it for that entry. The bundle
-// vectors are the authority; this verifier must reach the same result for
-// every credential in each.
 test('agrees with every bundle vector on each credential’s result', async (t) => {
   const BUNDLES = join(VECTORS, 'bundles')
   const files = readdirSync(BUNDLES).filter((f) => /^\d\d-.*\.json$/.test(f)).sort()
@@ -130,19 +128,15 @@ test('reads the format 1.0 export shape, but never its unsigned status rows', ()
 })
 
 test('recognises which status list references can be fetched', () => {
-  assert.equal(isListUrl('https://cloud.example/status-lists/did:key:z6Mk/1'), true)
-  assert.equal(isListUrl('http://127.0.0.1:8080/status-lists/did:key:z6Mk/1'), true)
-  assert.equal(isListUrl('http://cloud.example/status-lists/did:key:z6Mk/1'), false)
-  assert.equal(isListUrl('urn:alexandria:status-list:did:key:z6Mk:1'), false)
+  assert.equal(isListUrl('https://cloud.example/status-lists/did:peer:4zQmExample/1'), true)
+  assert.equal(isListUrl('http://127.0.0.1:8080/status-lists/did:peer:4zQmExample/1'), true)
+  assert.equal(isListUrl('http://cloud.example/status-lists/did:peer:4zQmExample/1'), false)
+  assert.equal(isListUrl('urn:alexandria:status-list:did:peer:4zQmExample:1'), false)
 })
 
 test('fetches a URL-named status list, checks it is the issuer’s, and reads the bit', async () => {
-  // 07-revoked carries the signed list document in its store; serve it over
-  // HTTP under a URL, and point the credential at that URL. The document's
-  // own id must be the URL, so the stored one (a URN) is a stand-in that must
-  // be rejected, and a fresh fixture is built from the bundle shape instead.
   const bundle = JSON.parse(readFileSync(join(import.meta.dirname, 'fixtures/status-list-bundle.json'), 'utf8'))
-  const { credentials, keyRegistry, statusLists: offline } = loadInput(bundle)
+  const { credentials, didDocuments, statusLists: offline } = loadInput(bundle)
   const listVcs = bundle.status_list_credentials
   const pathOf = (id) => new URL(id).pathname
   const served = new Map()
@@ -155,7 +149,6 @@ test('fetches a URL-named status list, checks it is the issuer’s, and reads th
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
   const origin = `http://127.0.0.1:${server.address().port}`
   try {
-    // Rewrite both the credential reference and the list id to the live origin.
     const rebase = (s) => s.replace(bundle.origin, origin)
     for (const listVc of listVcs) {
       const live = structuredClone(listVc); live.id = rebase(live.id); live.credentialSubject.id = rebase(live.credentialSubject.id)
@@ -168,47 +161,39 @@ test('fetches a URL-named status list, checks it is the issuer’s, and reads th
     })
     assert.equal(Object.keys(offline).length, 2, 'the export carries both lists offline too; the fetch path below ignores them')
 
-    // The rebased list documents were signed under their original ids, so
-    // their signatures no longer verify: a list that is not what the issuer
-    // signed is left out and the credential stays pending.
     const lists = {}
-    let problems = await resolveStatusLists(vcs, lists)
+    let problems = await resolveStatusLists(vcs, lists, { didDocuments })
     assert.equal(problems.length, 2)
     for (const problem of problems) assert.match(problem, /signature/)
-    assert.match(verifyCredential(vcs[0], { keyRegistry, statusLists: lists }).status, /^pending/)
+    assert.match(verifyCredential(vcs[0], { didDocuments, statusLists: lists }).status, /^pending/)
 
-    // Serve the documents exactly as signed, at their own URLs.
     for (const listVc of listVcs) served.set(pathOf(listVc.id), listVc)
     const fetchAt = (url, init) => fetch(rebase(url), init)
     const lists2 = {}
-    problems = await resolveStatusLists(credentials, lists2, { fetch: fetchAt })
+    problems = await resolveStatusLists(credentials, lists2, { fetch: fetchAt, didDocuments })
     assert.deepEqual(problems, [])
-    const results = credentials.map((vc) => verifyCredential(vc, { keyRegistry, statusLists: lists2 }))
+    const results = credentials.map((vc) => verifyCredential(vc, { didDocuments, statusLists: lists2 }))
     assert.deepEqual(results.map((r) => r.status), ['revoked', 'active'])
     assert.deepEqual(results.map((r) => r.decision), ['reject', 'accept'])
 
-    // A list signed by somebody else for the same URL is refused.
     const forged = structuredClone(listVcs[0]); forged.issuer = credentials[1].credentialSubject.id
     served.set(pathOf(listVcs[0].id), forged)
     const lists3 = {}
-    problems = await resolveStatusLists(credentials, lists3, { fetch: fetchAt })
+    problems = await resolveStatusLists(credentials, lists3, { fetch: fetchAt, didDocuments })
     assert.equal(problems.length, 1)
     assert.match(problems[0], /not issued by the credential issuer/)
 
-    // A missing list is a problem, not a silent pass.
     served.clear()
     const lists4 = {}
-    problems = await resolveStatusLists(credentials, lists4, { fetch: fetchAt })
+    problems = await resolveStatusLists(credentials, lists4, { fetch: fetchAt, didDocuments })
     assert.match(problems[0], /404/)
-    assert.match(verifyCredential(credentials[0], { keyRegistry, statusLists: lists4 }).status, /not fetched/)
+    assert.match(verifyCredential(credentials[0], { didDocuments, statusLists: lists4 }).status, /not fetched/)
   } finally {
     server.close()
   }
 })
 
-// ---------- a test issuer, signing with node:crypto ----------
-// Signed material the tests can vary: lists before and after a revocation,
-// dated as each case needs. Signing is the verifier's check run forwards.
+// ---------- a test issuer, signing four-key did:peer:4 with node:crypto ----------
 const ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
 function base58Encode(bytes) {
   let n = BigInt(`0x${Buffer.from(bytes).toString('hex') || '0'}`)
@@ -219,19 +204,56 @@ function base58Encode(bytes) {
 }
 
 function testIssuer() {
-  const { publicKey, privateKey } = generateKeyPairSync('ed25519')
-  const raw = publicKey.export({ format: 'der', type: 'spki' }).subarray(-32)
-  const did = `did:key:z${base58Encode(Buffer.concat([Buffer.from([0xed, 0x01]), raw]))}`
+  const ed = generateKeyPairSync('ed25519')
+  const ml = generateKeyPairSync('ml-dsa-65')
+  const edRaw = ed.publicKey.export({ format: 'der', type: 'spki' }).subarray(-32)
+  const mlRaw = ml.publicKey.export({ format: 'der', type: 'spki' }).subarray(-1952)
+  const slhRaw = randomBytes(48)
+  const xwRaw = randomBytes(1216)
+  const inputDoc = {
+    '@context': ['https://www.w3.org/ns/did/v1', 'https://w3id.org/security/multikey/v1'],
+    verificationMethod: [
+      { id: '#key-ed25519', type: 'Multikey', publicKeyMultibase: `z${base58Encode(Buffer.concat([Buffer.from([0xed, 0x01]), edRaw]))}` },
+      { id: '#key-mldsa65', type: 'Multikey', publicKeyMultibase: `u${Buffer.concat([Buffer.from([0x91, 0x24]), mlRaw]).toString('base64url')}` },
+      { id: '#key-slhdsa192s', type: 'Multikey', publicKeyMultibase: `u${Buffer.concat([Buffer.from([0xa4, 0x24]), slhRaw]).toString('base64url')}` },
+      { id: '#key-xwing', type: 'Multikey', publicKeyMultibase: `u${Buffer.concat([Buffer.from([0x8e, 0x24]), xwRaw]).toString('base64url')}` },
+    ],
+    authentication: ['#key-ed25519'],
+    assertionMethod: ['#key-ed25519', '#key-mldsa65'],
+    keyAgreement: ['#key-xwing'],
+  }
+  const encodedDoc = `z${base58Encode(Buffer.concat([Buffer.from([0x80, 0x04]), Buffer.from(JSON.stringify(inputDoc), 'utf8')]))}`
+  const digest = createHash('sha256').update(Buffer.from(encodedDoc, 'ascii')).digest()
+  const hashPart = `z${base58Encode(Buffer.concat([Buffer.from([0x12, 0x20]), digest]))}`
+  const did = `did:peer:4${hashPart}`
+  const longDid = `${did}:${encodedDoc}`
+
   const sign = (document, created) => {
-    const proof = {
+    const docWithDid = { ...document, issuerDidDocument: longDid }
+    const edProof = {
       type: 'DataIntegrityProof', cryptosuite: 'eddsa-jcs-2022', proofPurpose: 'assertionMethod',
-      verificationMethod: `${did}#${did.slice('did:key:'.length)}`, created,
+      verificationMethod: `${did}#key-ed25519`, created,
     }
-    const hashData = Buffer.concat([
-      createHash('sha256').update(jcs({ ...proof, '@context': document['@context'] })).digest(),
-      createHash('sha256').update(jcs(document)).digest(),
+    const edHashData = Buffer.concat([
+      createHash('sha256').update(jcs({ ...edProof, '@context': docWithDid['@context'] })).digest(),
+      createHash('sha256').update(jcs(docWithDid)).digest(),
     ])
-    return { ...document, proof: { ...proof, proofValue: `z${base58Encode(cryptoSign(null, hashData, privateKey))}` } }
+    const mlProof = {
+      '@context': docWithDid['@context'],
+      type: 'DataIntegrityProof', cryptosuite: 'mldsa65-jcs-2024', proofPurpose: 'assertionMethod',
+      verificationMethod: `${did}#key-mldsa65`, created,
+    }
+    const mlHashData = Buffer.concat([
+      createHash('sha384').update(jcs(mlProof)).digest(),
+      createHash('sha384').update(jcs(docWithDid)).digest(),
+    ])
+    return {
+      ...docWithDid,
+      proof: [
+        { ...edProof, proofValue: `z${base58Encode(cryptoSign(null, edHashData, ed.privateKey))}` },
+        { ...mlProof, proofValue: `u${cryptoSign(null, mlHashData, ml.privateKey).toString('base64url')}` },
+      ],
+    }
   }
   const credential = (id, entries) => sign({
     '@context': ['https://www.w3.org/ns/credentials/v2'], id, type: ['VerifiableCredential', 'FormalCredential'],
@@ -251,7 +273,7 @@ function testIssuer() {
       credentialSubject: { id: `${id}#list`, type: 'BitstringStatusList', statusPurpose: purpose, encodedList },
     }, validFrom)
   }
-  return { did, credential, list }
+  return { did, longDid, credential, list }
 }
 
 test('the test issuer signs what this verifier accepts', () => {
@@ -260,9 +282,6 @@ test('the test issuer signs what this verifier accepts', () => {
 })
 
 test('a bundle copy of a URL-named list is refreshed from the host, unless the host is older', async () => {
-  // The demo path: export, revoke, verify the same export again. The export
-  // carries the list as it was; the host has the revocation. The fetched list
-  // must win, and the report must say which one was read.
   const origin = 'https://cloud.example'
   const issuer = testIssuer()
   const listId = `${origin}/status-lists/${issuer.did}/1`
@@ -273,10 +292,12 @@ test('a bundle copy of a URL-named list is refreshed from the host, unless the h
   const EXPORTED = '2026-11-01T00:00:00Z'
   const REVOKED = '2026-11-16T00:00:00Z'
   const suspensionVc = issuer.list(suspensionId, 'suspension', [], EXPORTED)
-  // The host's list after the revocation, and an export taken before it.
   const hostList = issuer.list(listId, 'revocation', [0], REVOKED)
   const exported = (revocationList) => loadInput({
-    format_version: 'alexandria-credential-bundle/2.0', credentials, status_list_credentials: [revocationList, suspensionVc],
+    format_version: 'alexandria-credential-bundle/2.0',
+    did_documents: [issuer.longDid],
+    credentials,
+    status_list_credentials: [revocationList, suspensionVc],
   })
   const beforeRevocation = () => exported(issuer.list(listId, 'revocation', [], EXPORTED))
 
@@ -294,35 +315,30 @@ test('a bundle copy of a URL-named list is refreshed from the host, unless the h
   try {
     serve(hostList, suspensionVc)
 
-    // Offline, the export's copy is all there is, and the report says so.
     let input = beforeRevocation()
     assert.equal(verifyCredential(revokedVc, input).status, 'active')
     assert.equal(describeListSource(listId, input.listInfo[listId]), `  (list from the exported bundle, as of ${EXPORTED})`)
 
-    // Online, the host's list replaces the copy and the revocation shows.
     input = beforeRevocation()
-    let problems = await resolveStatusLists(credentials, input.statusLists, { fetch: fetchAt, keyRegistry: input.keyRegistry, listInfo: input.listInfo })
+    let problems = await resolveStatusLists(credentials, input.statusLists, { fetch: fetchAt, didDocuments: input.didDocuments, listInfo: input.listInfo })
     assert.deepEqual(problems, [])
     assert.equal(verifyCredential(revokedVc, input).status, 'revoked')
     assert.equal(verifyCredential(activeVc, input).status, 'active')
     assert.deepEqual(input.listInfo[listId], { source: 'fetched', validFrom: REVOKED })
     assert.equal(describeListSource(listId, input.listInfo[listId]), `  (list fetched from ${listId})`)
 
-    // A host that cannot answer leaves the copy in place, and says so.
     served.clear()
     input = beforeRevocation()
-    problems = await resolveStatusLists(credentials, input.statusLists, { fetch: fetchAt, keyRegistry: input.keyRegistry, listInfo: input.listInfo })
+    problems = await resolveStatusLists(credentials, input.statusLists, { fetch: fetchAt, didDocuments: input.didDocuments, listInfo: input.listInfo })
     assert.equal(problems.length, 2)
     assert.match(problems[0], /404; using the exported copy/)
     assert.equal(verifyCredential(revokedVc, input).status, 'active')
     assert.equal(input.listInfo[listId].source, 'bundle')
 
-    // A host serving a list older than the copy must not undo what the copy
-    // shows: the copy here is signed after the served list and is kept.
     serve(issuer.list(listId, 'revocation', [0], EXPORTED), suspensionVc)
     const LATER = '2026-12-01T00:00:00Z'
     input = exported(issuer.list(listId, 'revocation', [], LATER))
-    problems = await resolveStatusLists(credentials, input.statusLists, { fetch: fetchAt, keyRegistry: input.keyRegistry, listInfo: input.listInfo })
+    problems = await resolveStatusLists(credentials, input.statusLists, { fetch: fetchAt, didDocuments: input.didDocuments, listInfo: input.listInfo })
     assert.equal(problems.length, 1)
     assert.match(problems[0], /older than the exported copy/)
     assert.equal(verifyCredential(revokedVc, input).status, 'active')
@@ -333,9 +349,6 @@ test('a bundle copy of a URL-named list is refreshed from the host, unless the h
 })
 
 test('a decoy list under the issuer’s id cannot make the host’s newer list look older', async () => {
-  // The presenter signs a document of their own under the issuer's list id,
-  // dated far ahead. It never counts for the credential, so it must not set
-  // the date the host's revoked list is compared with either.
   const origin = 'https://cloud.example'
   const issuer = testIssuer()
   const presenter = testIssuer()
@@ -343,6 +356,7 @@ test('a decoy list under the issuer’s id cannot make the host’s newer list l
   const revokedVc = issuer.credential('urn:uuid:revoked', [['revocation', listId, 0]])
   const input = loadInput({
     format_version: 'alexandria-credential-bundle/2.0',
+    did_documents: [issuer.longDid, presenter.longDid],
     credentials: [revokedVc],
     status_list_credentials: [
       issuer.list(listId, 'revocation', [], '2026-11-01T00:00:00Z'),
@@ -351,7 +365,7 @@ test('a decoy list under the issuer’s id cannot make the host’s newer list l
   })
   const hostList = issuer.list(listId, 'revocation', [0], '2026-11-16T00:00:00Z')
   const fetchHost = async () => new Response(JSON.stringify(hostList), { status: 200 })
-  const problems = await resolveStatusLists([revokedVc], input.statusLists, { fetch: fetchHost, keyRegistry: input.keyRegistry, listInfo: input.listInfo })
+  const problems = await resolveStatusLists([revokedVc], input.statusLists, { fetch: fetchHost, didDocuments: input.didDocuments, listInfo: input.listInfo })
   assert.deepEqual(problems, [])
   assert.equal(verifyCredential(revokedVc, input).status, 'revoked')
 })

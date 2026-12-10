@@ -47,7 +47,7 @@ fn fixture_files(dir: &Path, prefix: &str, out: &mut Vec<(String, Vec<u8>)>) {
 }
 
 pub(super) fn did(seed: u8) -> String {
-    crate::crypto::did::derive_did_key(&SigningKey::from_bytes(&[seed; 32]))
+    crate::crypto::did::test_did(&SigningKey::from_bytes(&[seed; 32]))
         .as_str()
         .to_string()
 }

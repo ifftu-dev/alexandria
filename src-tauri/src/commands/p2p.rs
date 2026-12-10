@@ -26,7 +26,13 @@ pub(crate) async fn profile_transport_identity(
 
 async fn profile_network_keys(
     state: &AppState,
-) -> Result<(libp2p::identity::Keypair, ed25519_dalek::SigningKey), String> {
+) -> Result<
+    (
+        libp2p::identity::Keypair,
+        alexandria_verify::vc::sign::HybridSigningKey,
+    ),
+    String,
+> {
     diag::log("p2p_start: retrieving keystore...");
 
     // Get the payment key from the unlocked wallet
@@ -39,7 +45,7 @@ async fn profile_network_keys(
         let w = wallet::wallet_from_mnemonic(&mnemonic).map_err(|e| e.to_string())?;
         let mut bytes = [0u8; 32];
         bytes.copy_from_slice(&w.payment_key_extended[..32]);
-        (bytes, w.signing_key.clone())
+        (bytes, w.hybrid_signing_key())
     };
 
     diag::log("p2p_start: loading device id...");

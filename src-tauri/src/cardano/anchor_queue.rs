@@ -22,8 +22,9 @@
 //! transaction. A credential belongs to one open batch at a time.
 
 use alexandria_verify::vc::anchor::{
-    anchor_matches, merkle_path, merkle_root, verify_anchor_offline, AnchorEvidence, AnchorReceipt,
-    AnchorRecord as VerifyAnchorRecord, CardanoAnchorRecord, IntegrityAnchor, RECEIPT_VERSION,
+    anchor_matches, merkle_path, merkle_root, verify_anchor_offline_with_key, AnchorEvidence,
+    AnchorReceipt, AnchorRecord as VerifyAnchorRecord, CardanoAnchorRecord, IntegrityAnchor,
+    RECEIPT_VERSION,
 };
 use alexandria_verify::StoreLookup;
 use rusqlite::{params, Connection, OptionalExtension};
@@ -35,7 +36,7 @@ use crate::cardano::reservations::ReservedOutpoints;
 use crate::cardano::submission::{
     self, Journal, Operation, Submission, SubmissionStatus, SubmitError,
 };
-use crate::crypto::did::{derive_did_key, Did};
+use crate::crypto::did::Did;
 use crate::crypto::wallet::Wallet;
 use crate::domain::vc::VerifiableCredential;
 use crate::network_profile::AnchorSponsorProfile;
@@ -550,7 +551,7 @@ async fn flush<L: Ledger>(
     policy: &BatchPolicy,
     now: &str,
 ) -> Result<u32, String> {
-    let issuer = derive_did_key(&wallet.signing_key);
+    let issuer = wallet.did.clone();
     let (queued, due) = {
         let (issuer, policy, now) = (issuer.clone(), policy.clone(), now.to_owned());
         journal
@@ -966,8 +967,16 @@ fn refresh_verified(
                 let credential = serde_json::from_str::<VerifiableCredential>(&credential).ok();
                 match (evidence, credential) {
                     (Some(evidence), Some(credential)) => {
-                        crate::domain::vc::integrity_hash_of(&credential).is_ok_and(|own| {
-                            own == hash && anchor_matches(&evidence, &credential, &own)
+                        let issuer_ed25519 = crate::crypto::did::resolve_ed25519_with_doc(
+                            conn,
+                            credential.issuer.id(),
+                            credential.issuer_did_document.as_deref(),
+                        )
+                        .ok();
+                        issuer_ed25519.is_some_and(|vk| {
+                            crate::domain::vc::integrity_hash_of(&credential).is_ok_and(|own| {
+                                own == hash && anchor_matches(&evidence, &credential, &own, &vk)
+                            })
                         })
                     }
                     _ => false,
@@ -1025,7 +1034,13 @@ pub fn import_receipt(
     receipt: &AnchorReceipt,
 ) -> Result<(), String> {
     let hash = crate::domain::vc::integrity_hash_of(credential)?;
-    verify_anchor_offline(receipt, credential, &hash)
+    let issuer_ed25519 = crate::crypto::did::resolve_ed25519_with_doc(
+        conn,
+        credential.issuer.id(),
+        credential.issuer_did_document.as_deref(),
+    )
+    .ok();
+    verify_anchor_offline_with_key(receipt, credential, &hash, issuer_ed25519.as_ref())
         .map_err(|e| format!("invalid anchor receipt: {e}"))?;
     store_receipt(conn, &hash, receipt, "imported")
 }

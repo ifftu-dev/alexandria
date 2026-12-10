@@ -533,9 +533,15 @@ pub struct VerifiableCredential {
     pub id: Option<String>,
     #[serde(rename = "type")]
     pub type_: Vec<String>,
-    /// The issuer: a DID string, or an object whose `id` is the DID (VC Data
-    /// Model 2.0 §4.7). The proof is checked against [`CredentialIssuer::id`].
+    /// The issuer: a short-form `did:peer:4zQm...` string (or object whose `id`
+    /// is that DID, VC Data Model 2.0 §4.7). The proof set is checked against
+    /// the hash-verified `did:peer:4` document matching [`CredentialIssuer::id`].
     pub issuer: CredentialIssuer,
+    /// Optional long-form `did:peer:4zQm...:z...` document for `issuer`,
+    /// allowing offline verification without consulting a store. When present,
+    /// its SHA2-256 multihash must match `issuer.id()` or verification rejects.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issuer_did_document: Option<String>,
     pub valid_from: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub valid_until: Option<String>,

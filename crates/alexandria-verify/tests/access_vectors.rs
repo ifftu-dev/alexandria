@@ -33,6 +33,7 @@ use alexandria_verify::access::{
     self, AccessError, AccessRequest, GrantAction, GrantStatement, RecordAccount, RecordKind,
     RecordScope, SignedGrantStatement, GRANT_FORMAT,
 };
+use alexandria_verify::vc::sign::HybridSigningKey;
 use ed25519_dalek::SigningKey;
 use serde::{Deserialize, Serialize};
 
@@ -58,14 +59,12 @@ fn dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/vectors/access")
 }
 
-fn key() -> SigningKey {
-    SigningKey::from_bytes(&[7; 32])
+fn key() -> HybridSigningKey {
+    HybridSigningKey::from_ed25519_derived(SigningKey::from_bytes(&[7; 32]))
 }
 
 fn did() -> String {
-    alexandria_verify::did::derive_did_key(&key())
-        .as_str()
-        .to_string()
+    key().short_did().as_str().to_string()
 }
 
 fn hr_account() -> RecordAccount {

@@ -19,7 +19,7 @@ vi.mock('@/composables/useP2P', () => ({ useP2P: () => ({ start, startPolling: v
 vi.mock('vue-router', () => ({ useRouter: () => ({ replace: vi.fn() }) }))
 
 it('requires a deliberate invite and a separate choice about the named adult and future updates', async () => {
-  const offer = { id: 'offer-1', adult_name: 'Jo', adult_did: 'did:key:jo', confirmed: false }
+  const offer = { id: 'offer-1', adult_name: 'Jo', adult_did: 'did:peer:4zQmjo', confirmed: false }
   let pending = [offer]
   invoke.mockImplementation(async cmd => {
     if (cmd === 'guardian_pending_offers') return { has_invite: true, offers: pending }

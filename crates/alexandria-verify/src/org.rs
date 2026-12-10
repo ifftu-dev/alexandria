@@ -71,8 +71,12 @@ pub struct OrgDescriptor {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct OrgProof {
     pub domain: String,
-    /// The `did:key` that signed. Must be listed in the domain's descriptor.
+    /// The short-form `did:peer:4zQm...` that signed. Must be listed in the
+    /// domain's descriptor.
     pub verification_method: String,
+    /// Long-form `did:peer:4zQm...:z...` document matching `verification_method`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub did_document: Option<String>,
     pub created: String,
     /// Detached compact JWS: `header..signature`.
     pub jws: String,
@@ -248,8 +252,8 @@ pub fn check_descriptor(descriptor: &OrgDescriptor, fetched_from: &str) -> Resul
         return bad("lists no keys, or too many");
     }
     for key in &descriptor.keys {
-        crate::did::resolve_did_key(&crate::did::Did(key.clone()))
-            .map_err(|_| OrgError::BadDescriptor(format!("not a did:key: {key}")))?;
+        crate::did::parse_short_did(key)
+            .map_err(|_| OrgError::BadDescriptor(format!("not a short-form did:peer:4: {key}")))?;
     }
     Ok(())
 }
@@ -280,19 +284,20 @@ fn signing_input(
 pub fn sign(
     payload: &Value,
     domain: &str,
-    signing_key: &ed25519_dalek::SigningKey,
+    signing_key: &crate::vc::sign::HybridSigningKey,
     now: &str,
 ) -> Result<OrgProof, String> {
     use ed25519_dalek::Signer;
 
     let domain = normalise_domain(domain).map_err(|e| e.to_string())?;
-    let method = crate::did::derive_did_key(signing_key).as_str().to_string();
+    let method = signing_key.short_did().as_str().to_string();
     let header_b64 = crate::vc::sign::b64url(JWS_HEADER_JSON.as_bytes());
     let input = signing_input(payload, &domain, &method, now, &header_b64)?;
-    let sig = signing_key.sign(&input);
+    let sig = signing_key.ed25519().sign(&input);
     Ok(OrgProof {
         domain,
         verification_method: method,
+        did_document: Some(signing_key.long_did().0.clone()),
         created: now.to_string(),
         jws: format!("{header_b64}..{}", crate::vc::sign::b64url(&sig.to_bytes())),
     })
@@ -337,8 +342,14 @@ pub fn verify(
         }
     }
 
-    let key = crate::did::resolve_did_key(&crate::did::Did(proof.verification_method.clone()))
-        .map_err(|_| OrgError::MalformedProof("verification method is not a did:key".into()))?;
+    let identity = crate::did::IdentityPublicKeys::resolve_from_did_or_doc(
+        &crate::did::Did(proof.verification_method.clone()),
+        proof.did_document.as_deref(),
+    )
+    .map_err(|_| {
+        OrgError::MalformedProof("verification method is not a valid did:peer:4".into())
+    })?;
+    let key = identity.ed25519;
     let (header_b64, sig_b64) = proof
         .jws
         .split_once("..")
@@ -419,21 +430,22 @@ pub fn organisation_backing(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::vc::sign::HybridSigningKey;
     use ed25519_dalek::SigningKey;
     use serde_json::json;
 
     const NOW: &str = "2026-10-12T00:00:00Z";
 
-    fn key(seed: u8) -> SigningKey {
-        SigningKey::from_bytes(&[seed; 32])
+    fn key(seed: u8) -> HybridSigningKey {
+        HybridSigningKey::from_ed25519_derived(SigningKey::from_bytes(&[seed; 32]))
     }
 
-    fn descriptor(k: &SigningKey) -> OrgDescriptor {
+    fn descriptor(k: &HybridSigningKey) -> OrgDescriptor {
         OrgDescriptor {
             format: DESCRIPTOR_FORMAT.into(),
             domain: "alexandria.ifftu.dev".into(),
             name: "IFFTU".into(),
-            keys: vec![crate::did::derive_did_key(k).as_str().to_string()],
+            keys: vec![k.short_did().as_str().to_string()],
         }
     }
 
@@ -474,7 +486,7 @@ mod tests {
     fn the_txt_record_round_trips_and_ignores_other_records() {
         let d = descriptor(&key(1));
         let value = txt_value(&d);
-        assert!(value.starts_with("v=alexandria-org1; name=IFFTU; key=did:key:"));
+        assert!(value.starts_with("v=alexandria-org1; name=IFFTU; key=did:peer:4zQm"));
         let records = vec![
             "v=spf1 include:_spf.google.com ~all".to_string(),
             value.clone(),

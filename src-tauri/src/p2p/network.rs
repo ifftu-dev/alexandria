@@ -21,7 +21,6 @@ use super::protocols::WireProtocols;
 use super::review_delivery::{self, Client as ReviewClient, Frame};
 use super::username_reg::{ReceiptRequest, ReceiptResponse};
 use super::vc_fetch::{FetchRequest, FetchResponse};
-use ed25519_dalek::SigningKey;
 
 use crate::db::Database;
 
@@ -536,7 +535,7 @@ pub(crate) async fn start_node_with_db(
     known_peers: Vec<KnownPeer>,
     db: Option<InboundDatabase>,
     dht_server: bool,
-    review_key: Option<SigningKey>,
+    review_key: Option<alexandria_verify::vc::sign::HybridSigningKey>,
 ) -> Result<P2pNode, NetworkError> {
     start_configured_node(
         keypair,
@@ -607,7 +606,7 @@ pub async fn start_review_loopback_node(
     keypair: Keypair,
     events: mpsc::Sender<P2pEvent>,
     db: Arc<StdMutex<Option<Database>>>,
-    key: SigningKey,
+    key: alexandria_verify::vc::sign::HybridSigningKey,
 ) -> Result<P2pNode, NetworkError> {
     let db = InboundDatabase::detached(db)
         .await
@@ -633,7 +632,7 @@ async fn start_configured_node(
     db: Option<InboundDatabase>,
     dht_server: bool,
     loopback_only: bool,
-    review_key: Option<SigningKey>,
+    review_key: Option<alexandria_verify::vc::sign::HybridSigningKey>,
     protocols: WireProtocols,
 ) -> Result<P2pNode, NetworkError> {
     let peer_id = keypair.public().to_peer_id();
@@ -1378,7 +1377,7 @@ async fn swarm_event_loop(
     db: Option<InboundDatabase>,
     dht_server: bool,
     loopback_only: bool,
-    review_key: Option<Arc<SigningKey>>,
+    review_key: Option<Arc<alexandria_verify::vc::sign::HybridSigningKey>>,
     protocols: WireProtocols,
 ) {
     use libp2p::swarm::SwarmEvent;

@@ -368,9 +368,7 @@ mod tests {
             format: org::DESCRIPTOR_FORMAT.into(),
             domain: "alexandria.ifftu.dev".into(),
             name: "IFFTU".into(),
-            keys: vec![alexandria_verify::did::derive_did_key(&key)
-                .as_str()
-                .to_string()],
+            keys: vec![crate::crypto::did::test_did(&key).as_str().to_string()],
         }
     }
 
@@ -423,11 +421,10 @@ mod tests {
         let lease = operations.admit(&operations.session().unwrap()).unwrap();
 
         let old_key = descriptor().keys[0].clone();
-        let new_key = alexandria_verify::did::derive_did_key(
-            &ed25519_dalek::SigningKey::from_bytes(&[4; 32]),
-        )
-        .as_str()
-        .to_string();
+        let new_key =
+            crate::crypto::did::test_did(&ed25519_dalek::SigningKey::from_bytes(&[4; 32]))
+                .as_str()
+                .to_string();
         let mut rotated = descriptor();
         rotated.keys.push(new_key.clone());
 

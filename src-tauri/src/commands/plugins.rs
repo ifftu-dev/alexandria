@@ -2572,7 +2572,7 @@ pub(crate) mod install_on_use_tests {
 #[cfg(test)]
 mod grade_credential_tests {
     use super::*;
-    use crate::crypto::did::derive_did_key;
+    use crate::crypto::did::test_did as derive_did_key;
     use crate::db::Database;
     use ed25519_dalek::SigningKey;
 
@@ -3095,7 +3095,7 @@ mod review_tests {
 
     #[test]
     fn irl_review_enforces_course_scoped_staff_grants_and_immediate_revocation() {
-        use alexandria_verify::did::derive_did_key;
+        use crate::crypto::did::test_did as derive_did_key;
         use ed25519_dalek::SigningKey;
 
         use crate::course_staff;
@@ -3151,7 +3151,7 @@ mod review_tests {
         // Appoint TA on course-public (no grade release yet) and other_ta on course-other.
         course_staff::set_staff_member(
             db.conn(),
-            &owner_key,
+            &crate::crypto::did::test_hybrid(&owner_key),
             "course-public",
             ta_did.as_str(),
             CourseStaffRole::TeachingAssistant,
@@ -3160,7 +3160,7 @@ mod review_tests {
         .unwrap();
         course_staff::set_staff_member(
             db.conn(),
-            &owner_key,
+            &crate::crypto::did::test_hybrid(&owner_key),
             "course-other",
             other_ta_did.as_str(),
             CourseStaffRole::TeachingAssistant,
@@ -3280,7 +3280,7 @@ mod review_tests {
         .unwrap();
         course_staff::set_staff_member(
             db.conn(),
-            &owner_key,
+            &crate::crypto::did::test_hybrid(&owner_key),
             "course-public",
             ta_did.as_str(),
             CourseStaffRole::TeachingAssistant,
@@ -3294,7 +3294,7 @@ mod review_tests {
         irl_post_review_impl(&db, &to_release, 0.85, "good", "{}").unwrap();
         course_staff::set_staff_member(
             db.conn(),
-            &owner_key,
+            &crate::crypto::did::test_hybrid(&owner_key),
             "course-public",
             ta_did.as_str(),
             CourseStaffRole::TeachingAssistant,
@@ -3304,8 +3304,13 @@ mod review_tests {
         assert!(irl_post_review_impl(&db, &sub_id, 0.85, "good", "{}").is_err());
 
         // Remove the TA -> immediate denial of queue listing and evidence reads!
-        course_staff::remove_staff_member(db.conn(), &owner_key, "course-public", ta_did.as_str())
-            .unwrap();
+        course_staff::remove_staff_member(
+            db.conn(),
+            &crate::crypto::did::test_hybrid(&owner_key),
+            "course-public",
+            ta_did.as_str(),
+        )
+        .unwrap();
         assert!(irl_list_pending_impl(&db, None, None).unwrap().is_empty());
         assert!(irl_get_submission_impl(&db, &sub_id, true).is_err());
         assert!(irl_get_submission_impl(&db, &sub_id, false).is_err());

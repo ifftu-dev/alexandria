@@ -70,6 +70,8 @@ pub async fn package_open_file(
         &dirs,
         CourseSigner {
             key: &wallet.signing_key,
+            did: &wallet.did,
+            did_long: &wallet.did_long,
             stake_address: &wallet.stake_address,
         },
         &PathBuf::from(path),
@@ -242,12 +244,15 @@ mod tests {
         async fn open(&self) -> OpenedPackageCourse {
             let source = self.root.path().join("induction.zip");
             std::fs::write(&source, induction_package()).expect("write package");
+            let hybrid = crate::crypto::did::test_hybrid(&self.key);
             open_for_learning(
                 &self.db,
                 &self.node,
                 &self.dirs,
                 CourseSigner {
                     key: &self.key,
+                    did: hybrid.short_did(),
+                    did_long: hybrid.long_did(),
                     stake_address: LEARNER,
                 },
                 &source,

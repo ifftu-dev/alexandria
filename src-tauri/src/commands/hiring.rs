@@ -19,12 +19,13 @@ use crate::cloud::client;
 use crate::commands::exchange::{directory, response_json};
 use crate::commands::holder_pull::{Directory, Problem, PullResult};
 use crate::credentials::Issuer;
-use crate::crypto::did::{derive_did_key, resolve_did_key, Did};
+use crate::crypto::did::{Did, IdentityPublicKeys};
 use crate::db::executor::DatabaseWorkload;
 use crate::org_trust::{self, OrgCheck};
 use crate::profile::scope::ProfileState as State;
 use crate::AppState;
 use alexandria_verify::org::OrgProof;
+use alexandria_verify::vc::sign::HybridSigningKey;
 
 pub const FORMAT: &str = "alexandria-hiring-response/2";
 pub const RESPONSE_LIFETIME_SECS: i64 = 300;
@@ -80,6 +81,8 @@ pub enum DeclineReason {
 #[serde(deny_unknown_fields)]
 pub struct SignedInterviewResponse {
     pub response: InterviewResponse,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signer_did_document: Option<String>,
     pub signature: String,
 }
 
@@ -114,6 +117,8 @@ pub struct OfferResponse {
 #[serde(deny_unknown_fields)]
 pub struct SignedOfferResponse {
     pub response: OfferResponse,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signer_did_document: Option<String>,
     pub signature: String,
 }
 
@@ -186,8 +191,15 @@ fn sign<T: Serialize>(message: &T, key: &SigningKey) -> Result<String, String> {
     Ok(URL_SAFE_NO_PAD.encode(key.sign(&signing_bytes(message)?).to_bytes()))
 }
 
-fn check_signature<T: Serialize>(message: &T, signature: &str, did: &str) -> Result<(), String> {
-    let key = resolve_did_key(&Did(did.to_string())).map_err(|e| e.to_string())?;
+fn check_signature<T: Serialize>(
+    message: &T,
+    signature: &str,
+    did: &str,
+    did_document: Option<&str>,
+) -> Result<(), String> {
+    let key = IdentityPublicKeys::resolve_from_did_or_doc(&Did(did.to_string()), did_document)
+        .map_err(|e| e.to_string())?
+        .ed25519;
     let signature = Signature::from_slice(
         &URL_SAFE_NO_PAD
             .decode(signature)
@@ -233,10 +245,10 @@ pub fn sign_interview_response(
     chosen_slot: Option<i64>,
     note: Option<String>,
     decline_reason: Option<DeclineReason>,
-    key: &SigningKey,
+    key: &HybridSigningKey,
     now: i64,
 ) -> Result<SignedInterviewResponse, String> {
-    let did = derive_did_key(key);
+    let did = key.short_did();
     check_request(
         &invite.audience,
         &invite.nonce,
@@ -275,12 +287,18 @@ pub fn sign_interview_response(
         issued_at: now,
         expires_at: now + RESPONSE_LIFETIME_SECS,
     };
-    let signature = sign(&response, key)?;
+    let signature = sign(&response, key.ed25519())?;
     let signed = SignedInterviewResponse {
         response,
+        signer_did_document: Some(key.long_did().as_str().to_string()),
         signature,
     };
-    check_signature(&signed.response, &signed.signature, did.as_str())?;
+    check_signature(
+        &signed.response,
+        &signed.signature,
+        did.as_str(),
+        signed.signer_did_document.as_deref(),
+    )?;
     Ok(signed)
 }
 
@@ -288,7 +306,7 @@ pub fn sign_offer_response(
     offer: Offer,
     decision: &str,
     note: Option<String>,
-    key: &SigningKey,
+    key: &HybridSigningKey,
     did: &str,
     now: i64,
 ) -> Result<SignedOfferResponse, String> {
@@ -313,12 +331,18 @@ pub fn sign_offer_response(
         issued_at: now,
         expires_at: now + RESPONSE_LIFETIME_SECS,
     };
-    let signature = sign(&response, key)?;
+    let signature = sign(&response, key.ed25519())?;
     let signed = SignedOfferResponse {
         response,
+        signer_did_document: Some(key.long_did().as_str().to_string()),
         signature,
     };
-    check_signature(&signed.response, &signed.signature, did)?;
+    check_signature(
+        &signed.response,
+        &signed.signature,
+        did,
+        signed.signer_did_document.as_deref(),
+    )?;
     Ok(signed)
 }
 
@@ -475,7 +499,7 @@ pub async fn hiring_interview_respond(
         chosen_slot,
         note,
         decline_reason,
-        issuer.key(),
+        issuer.signing_keys(),
         chrono::Utc::now().timestamp(),
     )?;
     let id = uuid::Uuid::parse_str(&signed.response.invite.id).map_err(|e| e.to_string())?;
@@ -532,7 +556,7 @@ pub async fn hiring_offer_respond(
     let (key, did) = Issuer::from_keystore(&state.keystore)
         .await
         .map_err(|e| e.to_string())?
-        .into_parts();
+        .into_hybrid_parts();
     let signed = sign_offer_response(
         offer,
         &decision,
@@ -1238,12 +1262,11 @@ pub async fn hiring_history(state: State<'_, AppState>) -> Result<Vec<HiringReco
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::crypto::did::derive_did_key;
     use crate::db::Database;
 
-    fn holder() -> (SigningKey, String) {
-        let key = SigningKey::from_bytes(&[42; 32]);
-        let did = derive_did_key(&key).as_str().to_string();
+    fn holder() -> (alexandria_verify::vc::sign::HybridSigningKey, String) {
+        let key = crate::crypto::did::test_hybrid(&SigningKey::from_bytes(&[42; 32]));
+        let did = key.short_did().as_str().to_string();
         (key, did)
     }
 
@@ -1340,13 +1363,24 @@ mod tests {
             Some("Looking forward to it.")
         );
         assert_eq!(signed.response.expires_at, now + RESPONSE_LIFETIME_SECS);
-        let verifying = derive_did_key(&key);
-        assert_eq!(verifying.as_str(), did);
-        check_signature(&signed.response, &signed.signature, &did).unwrap();
+        assert_eq!(key.short_did().as_str(), did);
+        check_signature(
+            &signed.response,
+            &signed.signature,
+            &did,
+            signed.signer_did_document.as_deref(),
+        )
+        .unwrap();
         let mut tampered = signed.clone();
         tampered.response.decision = "decline".into();
         assert_eq!(
-            check_signature(&tampered.response, &tampered.signature, &did).unwrap_err(),
+            check_signature(
+                &tampered.response,
+                &tampered.signature,
+                &did,
+                tampered.signer_did_document.as_deref(),
+            )
+            .unwrap_err(),
             "invalid holder signature"
         );
     }
@@ -1356,7 +1390,7 @@ mod tests {
         let (key, did) = holder();
         let now = 1_800_000_000;
         let mut other = invite(&did, now);
-        other.subject_did = "did:key:z6MkSomeoneElse".into();
+        other.subject_did = crate::crypto::did::test_did(&SigningKey::from_bytes(&[99; 32])).0;
         assert!(
             sign_interview_response(other, "decline", None, None, None, &key, now)
                 .unwrap_err()
@@ -1423,7 +1457,10 @@ mod tests {
         .unwrap();
         assert_eq!(signed.response.format, "alexandria-hiring-response/2");
         // Cloud verifies this fixed vector with its own wire types.
-        assert_eq!(signed.signature, "7F6vgpMCgZ1xQIEh10QP7L-5rAyDqfcud9zfIIu80XMgCydrqSHX4jEzSe6vDS4U2NNHuaO4tA59FcimwZ55BA");
+        assert_eq!(
+            signed.signature,
+            "pjMgXutKGeGhE9qDBC-JyiNxxhy7Y_JDjlrUzVyR6sU9xubxzHgzOiwkyFiYaxfoY7RQIZS_up7KQI1Mc5NYCQ"
+        );
         assert_eq!(signed.response.decision, "decline");
         assert_eq!(
             signed.response.decline_reason,
@@ -1439,7 +1476,13 @@ mod tests {
             json.contains("\"decline_reason\":\"no_time_works\""),
             "{json}"
         );
-        check_signature(&signed.response, &signed.signature, &did).unwrap();
+        check_signature(
+            &signed.response,
+            &signed.signature,
+            &did,
+            signed.signer_did_document.as_deref(),
+        )
+        .unwrap();
 
         // Ordinary decline is unchanged: no note required and decline_reason omitted.
         let ordinary =
@@ -1449,7 +1492,13 @@ mod tests {
         let ordinary_bytes = signing_bytes(&ordinary.response).unwrap();
         let ordinary_json = std::str::from_utf8(&ordinary_bytes[FORMAT.len() + 1..]).unwrap();
         assert!(!ordinary_json.contains("decline_reason"), "{ordinary_json}");
-        check_signature(&ordinary.response, &ordinary.signature, &did).unwrap();
+        check_signature(
+            &ordinary.response,
+            &ordinary.signature,
+            &did,
+            ordinary.signer_did_document.as_deref(),
+        )
+        .unwrap();
 
         // Reason on an accept is refused.
         assert!(sign_interview_response(
@@ -1497,12 +1546,18 @@ mod tests {
         let signed =
             sign_offer_response(offer(&did, now), "accept", None, &key, &did, now).unwrap();
         assert_eq!(signed.response.format, FORMAT);
-        check_signature(&signed.response, &signed.signature, &did).unwrap();
+        check_signature(
+            &signed.response,
+            &signed.signature,
+            &did,
+            signed.signer_did_document.as_deref(),
+        )
+        .unwrap();
         let long = "x".repeat(2001);
         assert!(
             sign_offer_response(offer(&did, now), "accept", Some(long), &key, &did, now).is_err()
         );
-        let wrong = SigningKey::from_bytes(&[7; 32]);
+        let wrong = crate::crypto::did::test_hybrid(&SigningKey::from_bytes(&[7; 32]));
         assert!(sign_offer_response(offer(&did, now), "accept", None, &wrong, &did, now).is_err());
     }
 
@@ -1574,22 +1629,25 @@ mod tests {
             ],
             "counted once per snapshot; a word outside the vocabulary is dropped"
         );
-        let signed = sign_integrity_report(report, &key, &did).unwrap();
+        let signed = sign_integrity_report(report, key.ed25519(), &did).unwrap();
         let bytes = signing_bytes_as(INTEGRITY_FORMAT, &signed.report).unwrap();
         let sig =
             Signature::from_slice(&URL_SAFE_NO_PAD.decode(&signed.signature).unwrap()).unwrap();
-        resolve_did_key(&Did(did.clone()))
-            .unwrap()
-            .verify(&bytes, &sig)
-            .unwrap();
+        key.ed25519().verifying_key().verify(&bytes, &sig).unwrap();
         // Not a signature an interview answer would accept.
-        assert!(check_signature(&signed.report, &signed.signature, &did).is_err());
+        assert!(check_signature(
+            &signed.report,
+            &signed.signature,
+            &did,
+            Some(key.long_did().as_str())
+        )
+        .is_err());
         let (_, stranger) = {
             let k = SigningKey::from_bytes(&[9; 32]);
-            let d = crate::crypto::did::derive_did_key(&k).as_str().to_string();
+            let d = crate::crypto::did::test_did(&k).as_str().to_string();
             (k, d)
         };
-        assert!(sign_integrity_report(signed.report, &key, &stranger).is_err());
+        assert!(sign_integrity_report(signed.report, key.ed25519(), &stranger).is_err());
     }
 
     #[test]
@@ -1692,7 +1750,7 @@ mod tests {
             now,
         )
         .unwrap();
-        let signed = sign_integrity_report(report, &key, &did).unwrap();
+        let signed = sign_integrity_report(report, key.ed25519(), &did).unwrap();
         db.conn()
             .execute(
                 "INSERT INTO interview_integrity_reports VALUES ('s1', ?1, 'https://cloud.test', 'Alexandria Demo', '2026-10-12T10:00:00Z', ?2)",

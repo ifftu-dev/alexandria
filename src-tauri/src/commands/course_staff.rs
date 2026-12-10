@@ -51,7 +51,7 @@ pub async fn course_staff_set_member(
     let (owner_key, _) = Issuer::from_keystore(&state.keystore)
         .await
         .map_err(|e| e.to_string())?
-        .into_parts();
+        .into_hybrid_parts();
     state
         .db_executor
         .execute(
@@ -84,7 +84,7 @@ pub async fn course_staff_remove_member(
     let (owner_key, _) = Issuer::from_keystore(&state.keystore)
         .await
         .map_err(|e| e.to_string())?
-        .into_parts();
+        .into_hybrid_parts();
     state
         .db_executor
         .execute(

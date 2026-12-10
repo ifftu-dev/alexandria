@@ -20,7 +20,7 @@ fn key(seed: u8) -> SigningKey {
 }
 
 fn did(seed: u8) -> String {
-    crate::crypto::did::derive_did_key(&key(seed))
+    crate::crypto::did::test_did(&key(seed))
         .as_str()
         .to_string()
 }
@@ -122,7 +122,11 @@ impl Learner {
 fn an_export_verifies_against_the_learners_key_over_the_exact_file() {
     let learner = Learner::with_video_completed();
 
-    let exported = export(learner.db.conn(), &key(LEARNER_SEED)).expect("export");
+    let exported = export(
+        learner.db.conn(),
+        &crate::crypto::did::test_hybrid(&key(LEARNER_SEED)),
+    )
+    .expect("export");
 
     let signer = record_export::verify(&exported.statements, &exported.signature)
         .expect("the signature verifies over the statement file");
@@ -133,7 +137,11 @@ fn an_export_verifies_against_the_learners_key_over_the_exact_file() {
 fn an_export_holds_every_record_as_a_statement_naming_the_learner_oldest_first() {
     let learner = Learner::with_video_completed();
 
-    let exported = export(learner.db.conn(), &key(LEARNER_SEED)).expect("export");
+    let exported = export(
+        learner.db.conn(),
+        &crate::crypto::did::test_hybrid(&key(LEARNER_SEED)),
+    )
+    .expect("export");
 
     let statements: Vec<serde_json::Value> =
         serde_json::from_slice(&exported.statements).expect("a JSON array of statements");
@@ -154,7 +162,7 @@ fn an_export_holds_every_record_as_a_statement_naming_the_learner_oldest_first()
     for statement in &statements {
         assert_eq!(
             statement["actor"]["account"]["name"],
-            learner_key.strip_prefix("did:key:").unwrap()
+            learner_key.strip_prefix("did:peer:4").unwrap()
         );
         assert!(statement.get("signature").is_none());
         assert!(statement.get("attachments").is_none());
@@ -169,7 +177,11 @@ fn an_export_holds_every_record_as_a_statement_naming_the_learner_oldest_first()
 #[test]
 fn a_changed_export_no_longer_verifies() {
     let learner = Learner::with_video_completed();
-    let exported = export(learner.db.conn(), &key(LEARNER_SEED)).expect("export");
+    let exported = export(
+        learner.db.conn(),
+        &crate::crypto::did::test_hybrid(&key(LEARNER_SEED)),
+    )
+    .expect("export");
 
     let text = String::from_utf8(exported.statements.clone()).unwrap();
     let tampered = text.replacen("verbs/completed", "verbs/passed", 1);
@@ -177,7 +189,8 @@ fn a_changed_export_no_longer_verifies() {
 
     assert!(record_export::verify(tampered.as_bytes(), &exported.signature).is_err());
     // Nor does the right file with another learner's signature.
-    let other = export(learner.db.conn(), &key(2)).expect("export");
+    let other =
+        export(learner.db.conn(), &crate::crypto::did::test_hybrid(&key(2))).expect("export");
     let mut forged: serde_json::Value = serde_json::from_slice(&other.signature).unwrap();
     forged["signer"] = did(LEARNER_SEED).into();
     forged["sha256"] =
@@ -192,7 +205,11 @@ fn an_empty_log_exports_an_empty_signed_file() {
     let db = Database::open_in_memory().expect("in-memory db");
     db.run_migrations().expect("migrations");
 
-    let exported = export(db.conn(), &key(LEARNER_SEED)).expect("export");
+    let exported = export(
+        db.conn(),
+        &crate::crypto::did::test_hybrid(&key(LEARNER_SEED)),
+    )
+    .expect("export");
 
     assert_eq!(exported.statements, b"[]\n");
     assert!(record_export::verify(&exported.statements, &exported.signature).is_ok());
@@ -259,7 +276,11 @@ fn deleting_one_record_removes_only_that_record() {
     assert_eq!(left, vec![ids[0].clone(), ids[2].clone(), ids[3].clone()]);
     assert_eq!(usage(learner.db.conn()).unwrap().records, 3);
     // And the export no longer holds it.
-    let exported = export(learner.db.conn(), &key(LEARNER_SEED)).expect("export");
+    let exported = export(
+        learner.db.conn(),
+        &crate::crypto::did::test_hybrid(&key(LEARNER_SEED)),
+    )
+    .expect("export");
     let statements: Vec<serde_json::Value> = serde_json::from_slice(&exported.statements).unwrap();
     assert_eq!(statements.len(), 3);
 }
@@ -424,7 +445,11 @@ fn what_a_unit_wrote_is_listed_counted_and_exported_for_the_learner() {
     assert_eq!(after.interaction_records, before.interaction_records + 1);
     assert_eq!(after.bytes, before.bytes + entry.bytes);
 
-    let exported = export(learner.db.conn(), &key(LEARNER_SEED)).expect("export");
+    let exported = export(
+        learner.db.conn(),
+        &crate::crypto::did::test_hybrid(&key(LEARNER_SEED)),
+    )
+    .expect("export");
     let text = String::from_utf8(exported.statements.clone()).unwrap();
     assert!(
         !text.contains(UNIT_ACTOR),
@@ -436,7 +461,9 @@ fn what_a_unit_wrote_is_listed_counted_and_exported_for_the_learner() {
         .iter()
         .find(|s| s["object"]["id"] == "https://example.org/forklift/q1")
         .expect("exported");
-    let learner_name = did(LEARNER_SEED).trim_start_matches("did:key:").to_string();
+    let learner_name = did(LEARNER_SEED)
+        .trim_start_matches("did:peer:4")
+        .to_string();
     assert_eq!(unit["actor"]["account"]["name"], learner_name.as_str());
     assert_ne!(
         unit["context"]["registration"],

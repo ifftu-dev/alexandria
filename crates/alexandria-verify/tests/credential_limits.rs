@@ -29,7 +29,7 @@ fn padded_to(len: usize) -> Vec<u8> {
 #[test]
 fn the_valid_vector_decodes() {
     let credential = decode_credential(&serde_json::to_vec(&valid_credential()).unwrap()).unwrap();
-    assert!(credential.issuer.as_str().starts_with("did:key:"));
+    assert!(credential.issuer.as_str().starts_with("did:peer:4zQm"));
 }
 
 #[test]
@@ -96,7 +96,7 @@ fn object_entries_accept_the_boundary_and_refuse_one_more() {
 #[test]
 fn duplicate_keys_unsafe_numbers_and_trailing_bytes_are_refused() {
     assert_eq!(
-        decode_credential(&with_member("\"issuer\":\"did:key:z6MkOther\"")).unwrap_err(),
+        decode_credential(&with_member("\"issuer\":\"did:peer:4zQmOther\"")).unwrap_err(),
         UntrustedJsonError::DuplicateKey("issuer".into())
     );
     assert!(decode_credential(&with_member("\"seats\":9007199254740991")).is_ok());

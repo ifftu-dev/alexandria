@@ -1329,8 +1329,7 @@ Columns dropped with them: `local_identity.account_role` (superseded by the
 #### `key_registry`
 
 - `did` TEXT PK
-- `key_id` TEXT PK
-- `public_key_hex` TEXT NOT NULL
+- `long_did` TEXT NOT NULL
 
 #### `pinboard_observations`
 

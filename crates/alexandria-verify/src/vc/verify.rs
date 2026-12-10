@@ -27,8 +27,6 @@
 
 use std::collections::HashSet;
 
-use ed25519_dalek::VerifyingKey;
-
 use super::suite::{
     builtin_suite, Cryptosuite, SuitePublicKey, SuiteRegistry, EDDSA_JCS_2022, MLDSA65_JCS_2024,
 };
@@ -38,8 +36,8 @@ use super::{
 };
 use crate::attestation::{AttestationOutcome, AttestationTrust, VerifiedAssuranceLevel};
 use crate::did::{
-    decode_mldsa65_multibase, parse_did_key, resolve_did_key, resolve_mldsa65_did_key, Did,
-    DidError,
+    is_long_peer_did_4, parse_did, parse_short_did, IdentityPublicKeys, KEY_FRAGMENT_ED25519,
+    KEY_FRAGMENT_MLDSA65,
 };
 use crate::time::rfc3339_to_unix;
 use crate::{StoreLookup, VerificationStore};
@@ -139,12 +137,9 @@ fn verify_credential_inner(
     result.verified_assurance_level = result.attestation.verified_assurance_level();
 
     // -- subject binding ----------------------------------------------------
-    // Subject MUST have a DID identifier. §10: semantic non-transferability.
-    result.subject_bound = credential
-        .credential_subject
-        .id
-        .as_str()
-        .starts_with("did:");
+    // Subject MUST have a valid `did:peer:4` identifier. §10: semantic
+    // non-transferability. Legacy `did:key` subjects are rejected outright.
+    result.subject_bound = parse_did(credential.credential_subject.id.as_str()).is_ok();
 
     // -- expiration ---------------------------------------------------------
     // String comparison on ISO 8601 is well-defined (strings sort lexically
@@ -236,25 +231,6 @@ fn verify_credential_inner(
     // assertion states and what its hosted attempt entry says.
     result.custody_defects = crate::custody::custody_defects(credential);
 
-    // -- integrity anchor (§11.3.1) ------------------------------------------
-    // The store supplies what the caller saw on the ledger; the hash is
-    // recomputed here, so an anchor of different content or by a different
-    // issuer is not this credential's anchor. A failed lookup only matters
-    // when the policy requires an anchor.
-    if let Ok(credential_hash) = super::anchor::integrity_hash(credential) {
-        match db.integrity_anchor(&credential_hash) {
-            StoreLookup::Found(anchor) => {
-                result.integrity_anchored =
-                    super::anchor::anchor_matches(&anchor, credential, &credential_hash);
-            }
-            StoreLookup::Missing => {}
-            StoreLookup::Unavailable if policy.require_integrity_anchor => result
-                .pending_reasons
-                .push(VerificationPendingReason::IntegrityAnchorUnavailable),
-            StoreLookup::Unavailable => {}
-        }
-    }
-
     // -- required suites check ----------------------------------------------
     // Detect missing required suites up front so single-proof credentials
     // always fail with a distinct reason rather than a generic signature
@@ -268,81 +244,116 @@ fn verify_credential_inner(
     }
 
     // -- issuer resolution --------------------------------------------------
-    let issuer_pk = match resolve_issuer_key(db, credential.issuer.id()) {
-        IssuerKeyResolution::Found(pk) => {
+    let issuer_keys = match resolve_issuer_identity(db, credential) {
+        IssuerKeyResolution::Found(keys) => {
             result.issuer_resolved = true;
-            pk
+            Some(keys)
         }
         IssuerKeyResolution::Missing => {
             result
                 .pending_reasons
                 .push(VerificationPendingReason::IssuerKeyMissing);
-            return finalize(result, credential, policy);
+            None
         }
         IssuerKeyResolution::Unavailable => {
             result
                 .pending_reasons
                 .push(VerificationPendingReason::IssuerKeyUnavailable);
-            return finalize(result, credential, policy);
+            None
         }
-        IssuerKeyResolution::Invalid => return finalize(result, credential, policy),
+        IssuerKeyResolution::Invalid => None,
+    };
+
+    // -- integrity anchor (§11.3.1) ------------------------------------------
+    // The store supplies what the caller saw on the ledger; the hash is
+    // recomputed here, so an anchor of different content or by a different
+    // issuer is not this credential's anchor. A failed lookup only matters
+    // when the policy requires an anchor.
+    if let Ok(credential_hash) = super::anchor::integrity_hash(credential) {
+        match db.integrity_anchor(&credential_hash) {
+            StoreLookup::Found(anchor) => {
+                if let Some(ref keys) = issuer_keys {
+                    result.integrity_anchored = super::anchor::anchor_matches(
+                        &anchor,
+                        credential,
+                        &credential_hash,
+                        &keys.ed25519,
+                    );
+                }
+            }
+            StoreLookup::Missing => {}
+            StoreLookup::Unavailable if policy.require_integrity_anchor => result
+                .pending_reasons
+                .push(VerificationPendingReason::IntegrityAnchorUnavailable),
+            StoreLookup::Unavailable => {}
+        }
+    }
+
+    let Some(issuer_keys) = issuer_keys else {
+        return finalize(result, credential, policy);
     };
 
     // -- signature verification --------------------------------------------
     if result.missing_required_suites.is_empty() {
         result.valid_signature =
-            verify_proof_set(&issuer_pk, credential, policy, registry).unwrap_or(false);
+            verify_proof_set(&issuer_keys, credential, policy, registry).unwrap_or(false);
     }
 
     finalize(result, credential, policy)
 }
 
-/// How an issuer DID resolved to its primary public key.
+/// How an issuer `did:peer:4` resolved to its four committed public keys.
 enum IssuerKeyResolution {
-    Found(Box<SuitePublicKey>),
+    Found(Box<IdentityPublicKeys>),
     Missing,
     Unavailable,
     Invalid,
 }
 
-/// Resolve an issuer DID to its primary public key.
+/// Resolve an issuer `did:peer:4` to its four hash-verified public keys.
 ///
-/// A `did:key` is its key: it resolves to the key in its identifier and the
-/// store is never asked, so no registry state can change the result. Both
-/// Ed25519 (`did:key:z...`) and standalone ML-DSA-65 (`did:key:u...`) keys
-/// are self-resolving. Only a DID method that is not self-resolving is looked
-/// up in the registry.
-fn resolve_issuer_key(db: &dyn VerificationStore, issuer: &Did) -> IssuerKeyResolution {
-    if issuer.as_str().starts_with("did:key:u") {
-        return resolve_mldsa65_did_key(issuer)
-            .map(|pk| SuitePublicKey::MlDsa65(Box::new(pk)))
-            .map(|pk| IssuerKeyResolution::Found(Box::new(pk)))
+/// Resolution order:
+/// 1. Long-form `did:peer:4` in `credential.issuer`: self-resolves directly
+///    (hash checked; if `issuerDidDocument` is also present it must match).
+/// 2. Short-form `did:peer:4` with `credential.issuerDidDocument` attached:
+///    verifies that the attached long-form document hashes to `issuer` and
+///    decodes all four keys. A tampered attached document rejects immediately
+///    without falling back to the store.
+/// 3. Short-form `did:peer:4` without an attached document: consults
+///    `db.did_document(issuer)` and verifies the returned long-form document's
+///    SHA2-256 multihash against `issuer`.
+///
+/// Legacy `did:key` and all non-`did:peer:4` identifiers are rejected outright.
+fn resolve_issuer_identity(
+    db: &dyn VerificationStore,
+    credential: &VerifiableCredential,
+) -> IssuerKeyResolution {
+    let issuer = credential.issuer.id();
+    if is_long_peer_did_4(issuer.as_str()) {
+        return IdentityPublicKeys::resolve_from_did_or_doc(
+            issuer,
+            credential.issuer_did_document.as_deref(),
+        )
+        .map(|k| IssuerKeyResolution::Found(Box::new(k)))
+        .unwrap_or(IssuerKeyResolution::Invalid);
+    }
+    let Ok(short_issuer) = parse_short_did(issuer.as_str()) else {
+        return IssuerKeyResolution::Invalid;
+    };
+    if let Some(ref attached_doc) = credential.issuer_did_document {
+        return IdentityPublicKeys::from_long_did_matching_short(&short_issuer, attached_doc)
+            .map(|k| IssuerKeyResolution::Found(Box::new(k)))
             .unwrap_or(IssuerKeyResolution::Invalid);
     }
-    match parse_did_key(issuer.as_str()) {
-        Ok(_) => resolve_did_key(issuer)
-            .map(SuitePublicKey::Ed25519)
-            .map(|pk| IssuerKeyResolution::Found(Box::new(pk)))
-            .unwrap_or(IssuerKeyResolution::Invalid),
-        Err(DidError::InvalidFormat(_)) => IssuerKeyResolution::Invalid,
-        Err(DidError::UnsupportedMethod) => match db.registered_key(issuer) {
-            StoreLookup::Found(entry) => verifying_key_from_slice(&entry.public_key_bytes)
-                .map(SuitePublicKey::Ed25519)
-                .map(|pk| IssuerKeyResolution::Found(Box::new(pk)))
-                .unwrap_or(IssuerKeyResolution::Invalid),
-            StoreLookup::Missing => IssuerKeyResolution::Missing,
-            StoreLookup::Unavailable => IssuerKeyResolution::Unavailable,
-        },
+    match db.did_document(&short_issuer) {
+        StoreLookup::Found(long_did) => {
+            IdentityPublicKeys::from_long_did_matching_short(&short_issuer, &long_did)
+                .map(|k| IssuerKeyResolution::Found(Box::new(k)))
+                .unwrap_or(IssuerKeyResolution::Invalid)
+        }
+        StoreLookup::Missing => IssuerKeyResolution::Missing,
+        StoreLookup::Unavailable => IssuerKeyResolution::Unavailable,
     }
-}
-
-fn verifying_key_from_slice(bytes: &[u8]) -> Result<VerifyingKey, String> {
-    if bytes.len() != 32 {
-        return Err(format!("expected 32 pubkey bytes, got {}", bytes.len()));
-    }
-    let mut arr = [0u8; 32];
-    arr.copy_from_slice(bytes);
-    VerifyingKey::from_bytes(&arr).map_err(|e| format!("bad ed25519 pk: {e}"))
 }
 
 fn lookup_suite<'a>(
@@ -356,56 +367,29 @@ fn lookup_suite<'a>(
 }
 
 /// Resolve the cryptosuite-specific public key for `proof`, verifying that
-/// `proof.verification_method` is controlled by `issuer`.
+/// `proof.verification_method` names the exact `assertionMethod` key committed
+/// in `issuer_keys` (`#key-ed25519` or `#key-mldsa65`) under `issuer_did`.
+///
+/// References to `#key-slhdsa192s` (reserve key), `#key-xwing` (sealing key),
+/// unknown fragments, or keys outside the `did:peer:4` document return `None`.
 pub(crate) fn resolve_proof_key(
-    issuer_pk: &SuitePublicKey,
+    issuer_keys: &IdentityPublicKeys,
     issuer_did: &str,
     proof: &Proof,
 ) -> Option<SuitePublicKey> {
     let method = proof.verification_method.0.as_str();
+    let (controller, fragment) = method.split_once('#')?;
+    if controller != issuer_did {
+        return None;
+    }
     match proof.cryptosuite.as_str() {
-        EDDSA_JCS_2022 => {
-            let SuitePublicKey::Ed25519(vk) = issuer_pk else {
-                return None;
-            };
-            let (controller, fragment) = method.split_once('#')?;
-            if controller != issuer_did || fragment.is_empty() {
-                return None;
-            }
-            Some(SuitePublicKey::Ed25519(*vk))
+        EDDSA_JCS_2022 if fragment == KEY_FRAGMENT_ED25519 => {
+            Some(SuitePublicKey::Ed25519(issuer_keys.ed25519))
         }
-        MLDSA65_JCS_2024 => match issuer_pk {
-            SuitePublicKey::MlDsa65(pk) => {
-                // Standalone ML-DSA-65 `did:key:u...` issuer: verificationMethod
-                // may be either `did:key:u...` or `did:key:u...#<fragment>`.
-                if method == issuer_did {
-                    return Some(SuitePublicKey::MlDsa65(pk.clone()));
-                }
-                let (controller, fragment) = method.split_once('#')?;
-                if controller != issuer_did || fragment.is_empty() {
-                    return None;
-                }
-                Some(SuitePublicKey::MlDsa65(pk.clone()))
-            }
-            SuitePublicKey::Ed25519(_) => {
-                // Hybrid `did:key:z...` (or registered) issuer: verificationMethod
-                // must sit under the issuer DID and carry the W3C Multikey
-                // `publicKeyMultibase` (`u` + `0x91 0x24` + 1952B key) as fragment.
-                let (controller, fragment) = method.split_once('#')?;
-                if controller != issuer_did || fragment.is_empty() {
-                    return None;
-                }
-                let pk = decode_mldsa65_multibase(fragment).ok()?;
-                Some(SuitePublicKey::MlDsa65(Box::new(pk)))
-            }
-        },
-        _ => {
-            let (controller, fragment) = method.split_once('#')?;
-            if controller != issuer_did || fragment.is_empty() {
-                return None;
-            }
-            Some(issuer_pk.clone())
+        MLDSA65_JCS_2024 if fragment == KEY_FRAGMENT_MLDSA65 => {
+            Some(SuitePublicKey::MlDsa65(issuer_keys.mldsa65.clone()))
         }
+        _ => None,
     }
 }
 
@@ -415,7 +399,7 @@ pub(crate) fn resolve_proof_key(
 /// cryptosuite entries are permitted, and every recognized suite present in
 /// the proof set must verify (a tampered extra proof never silently passes).
 fn verify_proof_set(
-    issuer_pk: &SuitePublicKey,
+    issuer_keys: &IdentityPublicKeys,
     credential: &VerifiableCredential,
     policy: &VerificationPolicy,
     registry: Option<&SuiteRegistry>,
@@ -463,7 +447,7 @@ fn verify_proof_set(
         if proof.type_ != DATA_INTEGRITY_PROOF || proof.proof_purpose != "assertionMethod" {
             return Ok(false);
         }
-        let Some(key) = resolve_proof_key(issuer_pk, issuer_did, proof) else {
+        let Some(key) = resolve_proof_key(issuer_keys, issuer_did, proof) else {
             return Ok(false);
         };
         let ok = suite
@@ -548,7 +532,7 @@ fn finalize(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::did::{derive_did_key, KeyRegistryEntry};
+    use crate::did::Did;
     use crate::vc::sign::{
         sign_credential, sign_credential_eddsa_only, sign_credential_mldsa65_only,
         HybridSigningKey, UnsignedCredential,
@@ -589,6 +573,7 @@ mod tests {
             id: Some("urn:uuid:verify-unit-test".into()),
             type_: vec!["VerifiableCredential".into(), "FormalCredential".into()],
             issuer: issuer.into(),
+            issuer_did_document: None,
             valid_from: "2026-01-01T00:00:00Z".into(),
             valid_until: expiration,
             credential_subject: claim.into_subject(subject),
@@ -604,8 +589,8 @@ mod tests {
 
     fn signed(expiration: Option<String>) -> (NullStore, VerifiableCredential) {
         let key = test_hybrid_key("issuer");
-        let issuer = derive_did_key(key.ed25519());
-        let subject = derive_did_key(&test_signing_key("subject"));
+        let issuer = key.short_did().clone();
+        let subject = test_hybrid_key("subject").short_did().clone();
         let vc = sign_credential(
             UnsignedCredential {
                 credential: skeleton(issuer.clone(), subject, expiration),
@@ -620,7 +605,7 @@ mod tests {
     struct UnavailableStore;
 
     impl VerificationStore for UnavailableStore {
-        fn registered_key(&self, _did: &Did) -> StoreLookup<KeyRegistryEntry> {
+        fn did_document(&self, _did: &Did) -> StoreLookup<String> {
             StoreLookup::Unavailable
         }
 
@@ -647,7 +632,7 @@ mod tests {
         // Re-sign so the only thing standing between this VC and acceptance
         // is the policy's type list.
         let key = test_hybrid_key("issuer");
-        let issuer = derive_did_key(key.ed25519());
+        let issuer = key.short_did().clone();
         let vc = sign_credential(UnsignedCredential { credential: vc }, &key, &issuer).unwrap();
 
         let result = verify_credential(&db, &vc, NOW, &VerificationPolicy::default());
@@ -681,7 +666,7 @@ mod tests {
             CredentialType::EntitlementCredential.as_str().to_string(),
         ];
         let key = test_hybrid_key("issuer");
-        let issuer = derive_did_key(key.ed25519());
+        let issuer = key.short_did().clone();
         let vc = sign_credential(UnsignedCredential { credential: vc }, &key, &issuer).unwrap();
 
         let policy = VerificationPolicy {
@@ -738,8 +723,8 @@ mod tests {
     #[test]
     fn missing_status_list_is_pending_not_active() {
         let key = test_hybrid_key("issuer");
-        let issuer = derive_did_key(key.ed25519());
-        let subject = derive_did_key(&test_signing_key("subject"));
+        let issuer = key.short_did().clone();
+        let subject = test_hybrid_key("subject").short_did().clone();
         let mut credential = skeleton(issuer.clone(), subject, None);
         credential.credential_status = Some(
             CredentialStatus {
@@ -788,9 +773,9 @@ mod tests {
     #[test]
     fn unavailable_external_issuer_lookup_is_distinct_from_a_missing_key() {
         let key = test_hybrid_key("issuer");
-        let issuer = Did("did:web:issuer.example".into());
-        let subject = derive_did_key(&test_signing_key("subject"));
-        let credential = sign_credential(
+        let issuer = key.short_did().clone();
+        let subject = test_hybrid_key("subject").short_did().clone();
+        let mut credential = sign_credential(
             UnsignedCredential {
                 credential: skeleton(issuer.clone(), subject, None),
             },
@@ -798,6 +783,7 @@ mod tests {
             &issuer,
         )
         .unwrap();
+        credential.issuer_did_document = None;
 
         let result = verify_credential(
             &UnavailableStore,
@@ -830,8 +816,8 @@ mod tests {
     /// A credential carrying both entries at index 3, as issuance writes it.
     fn with_both_entries() -> VerifiableCredential {
         let key = test_hybrid_key("issuer");
-        let issuer = derive_did_key(key.ed25519());
-        let subject = derive_did_key(&test_signing_key("subject"));
+        let issuer = key.short_did().clone();
+        let subject = test_hybrid_key("subject").short_did().clone();
         let mut credential = skeleton(issuer.clone(), subject, None);
         credential.credential_status = Some(
             vec![
@@ -847,7 +833,7 @@ mod tests {
     struct Lists(Vec<(&'static str, Vec<u8>)>);
 
     impl VerificationStore for Lists {
-        fn registered_key(&self, _did: &Did) -> StoreLookup<KeyRegistryEntry> {
+        fn did_document(&self, _did: &Did) -> StoreLookup<String> {
             StoreLookup::Missing
         }
         fn status_list_bits(&self, list_id: &str) -> StoreLookup<Vec<u8>> {
@@ -924,8 +910,8 @@ mod tests {
         // credential signed with the single-object form must keep it on
         // re-serialisation, or its signature would no longer cover it.
         let key = test_hybrid_key("issuer");
-        let issuer = derive_did_key(key.ed25519());
-        let subject = derive_did_key(&test_signing_key("subject"));
+        let issuer = key.short_did().clone();
+        let subject = test_hybrid_key("subject").short_did().clone();
         let mut credential = skeleton(issuer.clone(), subject, None);
         credential.credential_status = Some(entry("revocation", REVOCATION_LIST, 3).into());
         let signed = sign_credential(UnsignedCredential { credential }, &key, &issuer).unwrap();
@@ -943,8 +929,8 @@ mod tests {
     #[test]
     fn malformed_or_out_of_range_status_reference_is_rejected() {
         let key = test_hybrid_key("issuer");
-        let issuer = derive_did_key(key.ed25519());
-        let subject = derive_did_key(&test_signing_key("subject"));
+        let issuer = key.short_did().clone();
+        let subject = test_hybrid_key("subject").short_did().clone();
         let mut credential = skeleton(issuer.clone(), subject, None);
         credential.credential_status = Some(
             CredentialStatus {
@@ -959,7 +945,7 @@ mod tests {
         let credential = sign_credential(UnsignedCredential { credential }, &key, &issuer).unwrap();
         struct ShortList;
         impl VerificationStore for ShortList {
-            fn registered_key(&self, _did: &Did) -> StoreLookup<KeyRegistryEntry> {
+            fn did_document(&self, _did: &Did) -> StoreLookup<String> {
                 StoreLookup::Missing
             }
             fn status_list_bits(&self, _list_id: &str) -> StoreLookup<Vec<u8>> {
@@ -1044,7 +1030,7 @@ mod tests {
         // string id that isn't a DID cannot be bound.
         let db = NullStore;
         let key = test_hybrid_key("issuer");
-        let issuer = derive_did_key(key.ed25519());
+        let issuer = key.short_did().clone();
         let bogus_subject = Did("not-a-did".into());
         let vc = sign_credential(
             UnsignedCredential {
@@ -1073,7 +1059,7 @@ mod tests {
     struct AnchorStore(StoreLookup<AnchorEvidence>);
 
     impl VerificationStore for AnchorStore {
-        fn registered_key(&self, _did: &Did) -> StoreLookup<KeyRegistryEntry> {
+        fn did_document(&self, _did: &Did) -> StoreLookup<String> {
             StoreLookup::Missing
         }
         fn status_list_bits(&self, _list_id: &str) -> StoreLookup<Vec<u8>> {
@@ -1134,7 +1120,10 @@ mod tests {
                 network: "preprod".into(),
                 root,
                 leaf_count: 3,
-                required_signers: vec![crate::vc::anchor::issuer_key_hash(&issuer).unwrap()],
+                required_signers: vec![crate::vc::anchor::issuer_key_hash(
+                    vc.issuer_did_document.as_deref().unwrap_or(&issuer),
+                )
+                .unwrap()],
                 issuer_did: issuer,
                 tx_hash,
                 signed_tx_cbor,
@@ -1179,9 +1168,9 @@ mod tests {
     fn a_forged_or_borrowed_receipt_leaves_the_credential_unanchored() {
         let (_, vc) = signed(None);
         let honest = evidence_for(&vc);
-        let someone = derive_did_key(&test_signing_key("someone"))
-            .as_str()
-            .to_string();
+        let someone_key = test_hybrid_key("someone");
+        let someone = someone_key.short_did().as_str().to_string();
+        let someone_long = someone_key.long_did().as_str().to_string();
         let mut cases = Vec::new();
         // Another credential's receipt: the path no longer reaches the root.
         let mut e = honest.clone();
@@ -1232,7 +1221,7 @@ mod tests {
             required_signers, ..
         } = &mut e.observed
         {
-            *required_signers = vec![crate::vc::anchor::issuer_key_hash(&someone).unwrap()];
+            *required_signers = vec![crate::vc::anchor::issuer_key_hash(&someone_long).unwrap()];
         }
         cases.push(e);
         for evidence in cases {
@@ -1384,14 +1373,16 @@ mod tests {
 
     #[test]
     fn single_proof_credential_is_rejected_with_distinct_missing_suite_reason() {
-        let key = test_signing_key("issuer");
-        let issuer = derive_did_key(&key);
-        let subject = derive_did_key(&test_signing_key("subject"));
+        let key = test_hybrid_key("issuer");
+        let issuer = key.short_did().clone();
+        let subject = test_hybrid_key("subject").short_did().clone();
+        let mut base = skeleton(issuer.clone(), subject.clone(), None);
+        base.issuer_did_document = Some(key.long_did().0.clone());
         let eddsa_only = sign_credential_eddsa_only(
             UnsignedCredential {
-                credential: skeleton(issuer.clone(), subject.clone(), None),
+                credential: base.clone(),
             },
-            &key,
+            key.ed25519(),
             &issuer,
         )
         .unwrap();
@@ -1415,15 +1406,11 @@ mod tests {
         assert!(accepted.valid_signature);
         assert_eq!(accepted.acceptance_decision, AcceptanceDecision::Accept);
 
-        // Standalone ML-DSA-65 did:key:u... issuer works when policy requires mldsa65-jcs-2024.
-        let pq_key = crate::vc::sign::MlDsa65SigningKey::from_seed(&[42u8; 32]);
-        let pq_issuer = pq_key.did_key();
+        // ML-DSA-65-only proof over a did:peer:4 issuer works when policy requires mldsa65-jcs-2024.
         let pq_only = sign_credential_mldsa65_only(
-            UnsignedCredential {
-                credential: skeleton(pq_issuer.clone(), subject, None),
-            },
-            &pq_key,
-            &pq_issuer,
+            UnsignedCredential { credential: base },
+            key.mldsa65(),
+            &issuer,
         )
         .unwrap();
         let default_res =
@@ -1452,5 +1439,143 @@ mod tests {
         let result = verify_credential(&db, &vc, NOW, &VerificationPolicy::default());
         assert!(!result.valid_signature);
         assert_eq!(result.acceptance_decision, AcceptanceDecision::Reject);
+    }
+
+    #[test]
+    fn proof_made_with_key_outside_document_or_tampered_document_is_rejected() {
+        let issuer_key = test_hybrid_key("issuer");
+        let outsider_key = test_hybrid_key("outsider");
+        let issuer = issuer_key.short_did().clone();
+        let subject = test_hybrid_key("subject").short_did().clone();
+
+        // 1. Credential signed with outsider's keys but claiming issuer's DID + document.
+        let mut forged = skeleton(issuer.clone(), subject.clone(), None);
+        forged.issuer_did_document = Some(issuer_key.long_did().0.clone());
+        let forged = sign_credential(
+            UnsignedCredential { credential: forged },
+            &outsider_key,
+            &issuer,
+        )
+        .unwrap();
+        let res = verify_credential(&NullStore, &forged, NOW, &VerificationPolicy::default());
+        assert!(!res.valid_signature);
+        assert_eq!(res.acceptance_decision, AcceptanceDecision::Reject);
+
+        // 2. Credential whose attached issuerDidDocument has one key swapped (outsider's).
+        let mut swapped = sign_credential(
+            UnsignedCredential {
+                credential: skeleton(issuer.clone(), subject.clone(), None),
+            },
+            &issuer_key,
+            &issuer,
+        )
+        .unwrap();
+        swapped.issuer_did_document = Some(outsider_key.long_did().0.clone());
+        let res = verify_credential(&NullStore, &swapped, NOW, &VerificationPolicy::default());
+        assert!(!res.issuer_resolved);
+        assert!(!res.valid_signature);
+        assert_eq!(res.acceptance_decision, AcceptanceDecision::Reject);
+
+        // 3. Proof naming reserve key (#key-slhdsa192s) or sealing key (#key-xwing) fails.
+        let (_, mut bad_vm) = signed(None);
+        bad_vm.proof[0].verification_method =
+            crate::did::VerificationMethodRef(format!("{}#key-slhdsa192s", issuer.as_str()));
+        let res = verify_credential(&NullStore, &bad_vm, NOW, &VerificationPolicy::default());
+        assert!(!res.valid_signature);
+        assert_eq!(res.acceptance_decision, AcceptanceDecision::Reject);
+
+        // 4. Legacy did:key issuer and did:key subject are rejected outright.
+        let (_, mut legacy_issuer) = signed(None);
+        legacy_issuer.issuer =
+            Did("did:key:z6MkvwtuLDu19TcdGubq4U8c81JmgULwCSrdExbBCCZ6oVQT".into()).into();
+        let res = verify_credential(
+            &NullStore,
+            &legacy_issuer,
+            NOW,
+            &VerificationPolicy::default(),
+        );
+        assert!(!res.issuer_resolved);
+        assert_eq!(res.acceptance_decision, AcceptanceDecision::Reject);
+
+        let (_, mut legacy_subject) = signed(None);
+        legacy_subject.credential_subject.id =
+            Did("did:key:z6MkvwtuLDu19TcdGubq4U8c81JmgULwCSrdExbBCCZ6oVQT".into());
+        let res = verify_credential(
+            &NullStore,
+            &legacy_subject,
+            NOW,
+            &VerificationPolicy::default(),
+        );
+        assert!(!res.subject_bound);
+        assert_eq!(res.acceptance_decision, AcceptanceDecision::Reject);
+    }
+
+    #[test]
+    fn short_form_issuer_without_attached_document_resolves_via_store_and_verifies_hash() {
+        let key = test_hybrid_key("issuer");
+        let issuer = key.short_did().clone();
+        let subject = test_hybrid_key("subject").short_did().clone();
+
+        let ed = sign_credential_eddsa_only(
+            UnsignedCredential {
+                credential: skeleton(issuer.clone(), subject.clone(), None),
+            },
+            key.ed25519(),
+            &issuer,
+        )
+        .unwrap();
+        let pq = sign_credential_mldsa65_only(
+            UnsignedCredential {
+                credential: skeleton(issuer.clone(), subject, None),
+            },
+            key.mldsa65(),
+            &issuer,
+        )
+        .unwrap();
+        let mut stripped = ed;
+        stripped.proof.push(pq.proof[0].clone());
+        assert!(stripped.issuer_did_document.is_none());
+
+        // Missing in NullStore -> Pending(IssuerKeyMissing).
+        let pending = verify_credential(&NullStore, &stripped, NOW, &VerificationPolicy::default());
+        assert!(!pending.issuer_resolved);
+        assert_eq!(pending.acceptance_decision, AcceptanceDecision::Pending);
+        assert_eq!(
+            pending.pending_reasons,
+            vec![VerificationPendingReason::IssuerKeyMissing]
+        );
+
+        // Present and valid in store -> Accepted!
+        struct DocStore(String);
+        impl VerificationStore for DocStore {
+            fn did_document(&self, _did: &Did) -> StoreLookup<String> {
+                StoreLookup::Found(self.0.clone())
+            }
+            fn status_list_bits(&self, _list_id: &str) -> StoreLookup<Vec<u8>> {
+                StoreLookup::Missing
+            }
+            fn is_superseded(&self, _credential_id: &str) -> StoreLookup<bool> {
+                StoreLookup::Found(false)
+            }
+        }
+        let ok = verify_credential(
+            &DocStore(key.long_did().0.clone()),
+            &stripped,
+            NOW,
+            &VerificationPolicy::default(),
+        );
+        assert!(ok.issuer_resolved);
+        assert!(ok.valid_signature);
+        assert_eq!(ok.acceptance_decision, AcceptanceDecision::Accept);
+
+        // Poisoned store returning another identity's long-form DID -> Rejected!
+        let bad = verify_credential(
+            &DocStore(test_hybrid_key("impostor").long_did().0.clone()),
+            &stripped,
+            NOW,
+            &VerificationPolicy::default(),
+        );
+        assert!(!bad.issuer_resolved);
+        assert_eq!(bad.acceptance_decision, AcceptanceDecision::Reject);
     }
 }

@@ -2,6 +2,7 @@
 //! pin specific subjects' content for community redundancy.
 //! Stub — implementation in PR 10.
 
+use crate::crypto::did::{Did, IdentityPublicKeys};
 use crate::db::Database;
 use crate::p2p::types::SignedGossipMessage;
 
@@ -9,6 +10,8 @@ use crate::p2p::types::SignedGossipMessage;
 pub struct PinboardCommitment {
     pub id: String,
     pub pinner_did: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pinner_did_document: Option<String>,
     pub subject_did: String,
     pub scope: Vec<String>,
     pub commitment_since: String,
@@ -46,14 +49,17 @@ pub fn canonical_commitment_bytes(c: &PinboardCommitment) -> Vec<u8> {
 /// commitment cannot be signed by one key and labelled with another.
 pub fn sign_commitment(
     commitment: &mut PinboardCommitment,
-    signing_key: &ed25519_dalek::SigningKey,
+    signing_key: &alexandria_verify::vc::sign::HybridSigningKey,
 ) {
     use base64::Engine;
     use ed25519_dalek::Signer;
-    let sig = signing_key.sign(&canonical_commitment_bytes(commitment));
+    commitment.pinner_did_document = Some(signing_key.long_did().as_str().to_string());
+    let sig = signing_key
+        .ed25519()
+        .sign(&canonical_commitment_bytes(commitment));
     commitment.signature = base64::engine::general_purpose::STANDARD.encode(sig.to_bytes());
-    commitment.public_key =
-        base64::engine::general_purpose::STANDARD.encode(signing_key.verifying_key().to_bytes());
+    commitment.public_key = base64::engine::general_purpose::STANDARD
+        .encode(signing_key.ed25519().verifying_key().to_bytes());
 }
 
 /// Whether `commitment` carries a valid signature by the DID it names.
@@ -84,8 +90,14 @@ pub fn commitment_is_signed(commitment: &PinboardCommitment) -> bool {
     let Ok(vk) = ed25519_dalek::VerifyingKey::from_bytes(&pk_array) else {
         return false;
     };
-    // The key must be the one the claimed DID resolves to, not merely *a* key.
-    if alexandria_verify::did::did_from_verifying_key(&vk).as_str() != commitment.pinner_did {
+    // The key must be the one the claimed did:peer:4 document commits to.
+    let Ok(identity) = IdentityPublicKeys::resolve_from_did_or_doc(
+        &Did(commitment.pinner_did.clone()),
+        commitment.pinner_did_document.as_deref(),
+    ) else {
+        return false;
+    };
+    if identity.ed25519 != vk {
         return false;
     }
     vk.verify_strict(
@@ -126,7 +138,8 @@ mod tests {
     fn stub_commitment(revoked_at: Option<&str>) -> PinboardCommitment {
         PinboardCommitment {
             id: "commit-1".into(),
-            pinner_did: "did:key:zPinner".into(),
+            pinner_did: "did:peer:4zPinner".into(),
+            pinner_did_document: None,
             subject_did: "did:key:zSubject".into(),
             scope: vec!["credentials".into()],
             commitment_since: "2026-04-13T00:00:00Z".into(),
@@ -166,10 +179,8 @@ mod tests {
     fn signed_commitment(revoked_at: Option<&str>) -> PinboardCommitment {
         let sk = pinner_key();
         let mut c = stub_commitment(revoked_at);
-        c.pinner_did = alexandria_verify::did::derive_did_key(&sk)
-            .as_str()
-            .to_string();
-        sign_commitment(&mut c, &sk);
+        c.pinner_did = crate::crypto::did::test_did(&sk).as_str().to_string();
+        sign_commitment(&mut c, &crate::crypto::did::test_hybrid(&sk));
         c
     }
 

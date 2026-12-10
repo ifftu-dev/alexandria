@@ -60,10 +60,10 @@ describe('useSkillBootstrap.confirm', () => {
 describe('useSponsor.issueRoleCredential', () => {
   it('announces once the role credential is issued, and not on failure', async () => {
     invoke.mockResolvedValueOnce({ id: 'urn:uuid:role-1' })
-    await useSponsor().issueRoleCredential('role-1', 'did:key:z6Mk', 'session-1')
+    await useSponsor().issueRoleCredential('role-1', 'did:peer:4zQm', 'session-1')
     expect(announced).toHaveBeenCalledTimes(1)
     invoke.mockRejectedValueOnce(new Error('not passed'))
-    expect(await useSponsor().issueRoleCredential('role-1', 'did:key:z6Mk', 'session-1')).toBeNull()
+    expect(await useSponsor().issueRoleCredential('role-1', 'did:peer:4zQm', 'session-1')).toBeNull()
     expect(announced).toHaveBeenCalledTimes(1)
   })
 })

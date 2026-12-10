@@ -87,7 +87,7 @@ pub async fn fetch_public_graph(
     }
 
     let requestor = Did(if local_did.is_empty() {
-        "did:key:unknown".to_string()
+        "did:peer:4unknown".to_string()
     } else {
         local_did
     });

@@ -12,7 +12,7 @@ describe('portable instructor endorsement requests', () => {
     const wrapper = mount(Inbox, { global: { mocks: { $t: (key: string) => key } } })
     await flushPromises()
     const binding = {
-      format_version: 1, network_id: 'demo', subject_did: 'did:key:learner',
+      format_version: 1, network_id: 'demo', subject_did: 'did:peer:4zQmlearner',
       course_id: 'course', course_document_cid: 'ab'.repeat(32), course_document_version: 2,
       completion_root: 'cd'.repeat(32), evidence: [], course_document_json: '{"signed":"public document"}',
     }

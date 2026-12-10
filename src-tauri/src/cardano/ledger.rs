@@ -269,7 +269,8 @@ fn posix_secs_rfc3339(secs: u64) -> Option<String> {
 /// Read and verify a version-2 anchor record out of signed Cardano transaction
 /// bytes using `alexandria-verify`'s pure-Rust offline CBOR verifier. The
 /// bytes must hash to `tx_hash`, match `network`, bind `auxiliary_data_hash`,
-/// and carry a valid Ed25519 witness from the issuer's `did:key`.
+/// carry a valid `did:peer:4` issuer DID, and carry valid Ed25519 witnesses
+/// covering all `required_signers`.
 pub fn parse_anchor_tx(
     cbor: &[u8],
     network: &str,
@@ -278,7 +279,7 @@ pub fn parse_anchor_tx(
     block_height: Option<u64>,
     slot: Option<u64>,
 ) -> Option<IntegrityAnchor> {
-    let parsed = verify_cardano_tx_bytes(cbor, tx_hash, network).ok()?;
+    let parsed = verify_cardano_tx_bytes(cbor, tx_hash, network, None).ok()?;
     Some(IntegrityAnchor::Cardano {
         network: network.to_string(),
         root: parsed.root,

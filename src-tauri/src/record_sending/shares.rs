@@ -356,6 +356,10 @@ pub struct SignedRecordBatch {
     pub batch: RecordBatch,
     /// base64url Ed25519 signature over [`batch_signing_bytes`].
     pub signature: String,
+    /// Long-form `did:peer:4` document of `batch.subject_did` so a stateless
+    /// verifier can hash-verify the subject's Ed25519 key offline.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subject_did_document: Option<String>,
 }
 
 pub fn batch_signing_bytes(batch: &RecordBatch) -> Result<Vec<u8>, SendError> {
@@ -368,10 +372,19 @@ pub fn batch_signing_bytes(batch: &RecordBatch) -> Result<Vec<u8>, SendError> {
 }
 
 pub fn sign_batch(batch: RecordBatch, key: &SigningKey) -> Result<SignedRecordBatch, SendError> {
+    sign_batch_with_document(batch, key, None)
+}
+
+pub fn sign_batch_with_document(
+    batch: RecordBatch,
+    key: &SigningKey,
+    subject_did_document: Option<String>,
+) -> Result<SignedRecordBatch, SendError> {
     let signature = key.sign(&batch_signing_bytes(&batch)?);
     Ok(SignedRecordBatch {
         batch,
         signature: URL_SAFE_NO_PAD.encode(signature.to_bytes()),
+        subject_did_document,
     })
 }
 
@@ -381,11 +394,12 @@ struct ShareTransport {
     grant_id: String,
     key: SigningKey,
     did: String,
+    did_long: Option<String>,
 }
 
 impl ShareTransport {
     async fn post(&self, statements: &[Statement]) -> Result<(), LrsError> {
-        let signed = sign_batch(
+        let signed = sign_batch_with_document(
             RecordBatch {
                 format: RECORD_BATCH_FORMAT.into(),
                 grant_id: self.grant_id.clone(),
@@ -395,6 +409,7 @@ impl ShareTransport {
                 statements: statements.to_vec(),
             },
             &self.key,
+            self.did_long.clone(),
         )
         .map_err(|e| LrsError::InvalidResponse(e.to_string()))?;
         let http = crate::cloud::client().map_err(LrsError::Unreachable)?;
@@ -484,14 +499,26 @@ fn active(conn: &Connection) -> Result<Vec<ActiveShare>, SendError> {
 pub async fn send_pending<D: RecordDb>(
     db: &D,
     key: &SigningKey,
+    did: &str,
     now: DateTime<Utc>,
 ) -> Result<BatchOutcome, SendError> {
-    let shares = super::run_step(db, "records.shares.load", |db| active(db.conn())).await?;
+    let did_owned = did.to_string();
+    let (shares, did_long) = super::run_step(db, "records.shares.load", move |db| {
+        let shares = active(db.conn())?;
+        let did_long = crate::crypto::key_registry::did_document(
+            db.conn(),
+            &crate::crypto::did::Did(did_owned.clone()),
+        )
+        .ok()
+        .flatten();
+        Ok::<_, SendError>((shares, did_long))
+    })
+    .await?;
     if shares.is_empty() {
         return Ok(BatchOutcome::default());
     }
     let secret = zeroize::Zeroizing::new(key.to_bytes());
-    let did = crate::crypto::did::derive_did_key(key).as_str().to_string();
+    let did = did.to_string();
     let mut total = BatchOutcome::default();
     for share in shares {
         let transport = ShareTransport {
@@ -503,6 +530,7 @@ pub async fn send_pending<D: RecordDb>(
             grant_id: share.entry.id.clone(),
             key: key.clone(),
             did: did.clone(),
+            did_long: did_long.clone(),
         };
         match send_due(
             db,
@@ -538,7 +566,7 @@ pub(crate) mod tests_support {
     pub fn vector() -> SignedRecordBatch {
         let key = SigningKey::from_bytes(&[1; 32]);
         let secret = key.to_bytes();
-        let creator = crate::crypto::did::derive_did_key(&SigningKey::from_bytes(&[9; 32]))
+        let creator = crate::crypto::did::test_did(&SigningKey::from_bytes(&[9; 32]))
             .as_str()
             .to_string();
         let at = Utc.with_ymd_and_hms(2026, 11, 20, 9, 0, 0).unwrap();
@@ -560,18 +588,18 @@ pub(crate) mod tests_support {
                 .unwrap();
         let statement =
             xapi::build_statement(&event, &recipient, &BuildOptions::default()).unwrap();
-        sign_batch(
+        let hybrid = crate::crypto::did::test_hybrid(&key);
+        sign_batch_with_document(
             RecordBatch {
                 format: RECORD_BATCH_FORMAT.into(),
                 grant_id: "0d5b8f3e-1c2a-4b6d-8e9f-7a1b2c3d4e5f".into(),
-                subject_did: crate::crypto::did::derive_did_key(&key)
-                    .as_str()
-                    .to_string(),
+                subject_did: hybrid.short_did().as_str().to_string(),
                 batch_id: "9b2f6c1e-4d3a-4e8b-a7c5-1f0e2d3c4b5a".into(),
                 created: at.timestamp(),
                 statements: vec![statement],
             },
             &key,
+            Some(hybrid.long_did().0.clone()),
         )
         .unwrap()
     }

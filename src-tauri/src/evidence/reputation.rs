@@ -552,7 +552,7 @@ mod tests {
 
     /// The `did:key` of a named party.
     fn did(name: &str) -> String {
-        crate::crypto::did::derive_did_key(&key(name))
+        crate::crypto::did::test_did(&key(name))
             .as_str()
             .to_string()
     }

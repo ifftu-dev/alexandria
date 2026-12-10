@@ -44,7 +44,7 @@ pub mod session;
 pub mod transport;
 
 use base64::Engine as _;
-use ed25519_dalek::{Signer as _, SigningKey};
+use ed25519_dalek::Signer as _;
 use serde::{Deserialize, Serialize};
 
 use crate::sentinel::attestation::{
@@ -173,7 +173,7 @@ pub fn answer_offer(
 /// Phone side: wrap the platform's output into the hello.
 pub fn build_hello(
     offer: &CompanionOffer,
-    learner_key: &SigningKey,
+    learner_key: &alexandria_verify::vc::sign::HybridSigningKey,
     phone_endpoint: &str,
     nonce: &[u8; 32],
     captured: Captured,
@@ -188,13 +188,17 @@ pub fn build_hello(
         captured_at: captured_at.into(),
         companion: None,
     };
-    let signature = learner_key.sign(&alexandria_verify::attestation::companion_statement(
-        &record,
-        &offer.learner_did,
-        phone_endpoint,
-    ));
+    let signature =
+        learner_key
+            .ed25519()
+            .sign(&alexandria_verify::attestation::companion_statement(
+                &record,
+                &offer.learner_did,
+                phone_endpoint,
+            ));
     record.companion = Some(CompanionBinding {
         learner_did: offer.learner_did.clone(),
+        learner_did_document: Some(learner_key.long_did().as_str().to_string()),
         phone_endpoint: phone_endpoint.into(),
         did_signature_b64: base64::engine::general_purpose::STANDARD.encode(signature.to_bytes()),
     });
@@ -300,6 +304,7 @@ pub(crate) mod tests {
         apple_app_id, effective_assurance, Platform, SessionAttestationFacts,
     };
     use alexandria_verify::attestation::test_support::{build_assertion, build_world, World};
+    use ed25519_dalek::SigningKey;
 
     pub(crate) const SESSION: &str = "isess_desktop";
     pub(crate) const STARTED: &str = "2026-11-12T10:00:00Z";
@@ -310,9 +315,7 @@ pub(crate) mod tests {
     }
 
     pub(crate) fn did_of(key: &SigningKey) -> String {
-        alexandria_verify::did::derive_did_key(key)
-            .as_str()
-            .to_string()
+        crate::crypto::did::test_did(key).as_str().to_string()
     }
 
     pub(crate) fn desktop_addr() -> iroh::EndpointAddr {
@@ -363,7 +366,15 @@ pub(crate) mod tests {
     ) -> (World, CompanionHello) {
         let nonce = answer_offer(offer, &did_of(key), PHONE, now).unwrap();
         let (w, captured) = phone_capture(nonce);
-        let hello = build_hello(offer, key, PHONE, &nonce, captured, STARTED, None);
+        let hello = build_hello(
+            offer,
+            &crate::crypto::did::test_hybrid(key),
+            PHONE,
+            &nonce,
+            captured,
+            STARTED,
+            None,
+        );
         (w, hello)
     }
 

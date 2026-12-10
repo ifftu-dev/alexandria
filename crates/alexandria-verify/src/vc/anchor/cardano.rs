@@ -12,10 +12,11 @@
 //!    `Blake2b-256(auxiliary_data_bytes)` so metadata cannot be swapped
 //!    without changing `tx_hash`.
 //! 5. Parses label-1697 version-2 anchor metadata (`root`, `leaf_count`,
-//!    `issuer_did`, optional `anchored_from`), cross-checks `network` against
-//!    `transaction_body[15]` (`network_id`) when present, and checks that the
-//!    issuer's `did:key` key hash appears in both `required_signers`
-//!    (`transaction_body[14]`) and `verified_signers`.
+//!    `issuer_did`, optional `anchored_from`), requires `issuer_did` to be a
+//!    valid `did:peer:4` identifier (rejecting legacy `did:key`), cross-checks
+//!    `network` against `transaction_body[15]` (`network_id`) when present, and
+//!    checks that the issuer's `#key-ed25519` key hash appears in both
+//!    `required_signers` (`transaction_body[14]`) and `verified_signers`.
 
 use ed25519_dalek::{Signature, VerifyingKey};
 use minicbor::data::Type;
@@ -197,11 +198,22 @@ pub fn parse_cardano_tx_summary(cbor: &[u8]) -> Result<CardanoTxSummary, Cardano
 
 /// Verify a signed Cardano anchor transaction CBOR offline against an expected
 /// `tx_hash` and `network`, checking metadata hash binding, label-1697 schema,
-/// required signers, and the issuer's Ed25519 witness signature.
+/// `did:peer:4` issuer validity, required signers, and Ed25519 witness
+/// signatures.
+///
+/// When `expected_issuer_ed25519` is supplied (resolved from the issuer's
+/// `did:peer:4` document `#key-ed25519` key), its Blake2b-224 key hash must
+/// appear in both `required_signers` and `verified_signers`. When `None` and
+/// `issuer_did` is short-form `did:peer:4`, the transaction must still carry at
+/// least one `required_signer` and every `required_signer` must have a verified
+/// Ed25519 witness; callers pairing the transaction with a credential must then
+/// bind the issuer's resolved `#key-ed25519` key hash against `required_signers`
+/// and `verified_signers`.
 pub fn verify_cardano_tx_bytes(
     cbor: &[u8],
     expected_tx_hash: &str,
     expected_network: &str,
+    expected_issuer_ed25519: Option<&VerifyingKey>,
 ) -> Result<ParsedCardanoAnchorTx, CardanoTxError> {
     let summary = parse_cardano_tx_summary(cbor)?;
     if !summary.is_valid {
@@ -240,17 +252,46 @@ pub fn verify_cardano_tx_bytes(
         return Err(CardanoTxError::InvalidMetadata("root must be 32-byte hex"));
     }
 
-    let issuer_hash_hex =
-        super::issuer_key_hash(&meta.issuer_did).ok_or(CardanoTxError::UnsupportedIssuerDid)?;
-    let issuer_hash: [u8; 28] = hex::decode(&issuer_hash_hex)
-        .ok()
-        .and_then(|b| b.try_into().ok())
-        .ok_or(CardanoTxError::UnsupportedIssuerDid)?;
-    if !summary.required_signers.contains(&issuer_hash) {
-        return Err(CardanoTxError::IssuerNotRequiredSigner);
-    }
-    if !summary.verified_signers.contains(&issuer_hash) {
-        return Err(CardanoTxError::IssuerWitnessMissing);
+    // Legacy `did:key` and non-`did:peer:4` issuers are rejected outright.
+    crate::did::parse_did(&meta.issuer_did).map_err(|_| CardanoTxError::UnsupportedIssuerDid)?;
+
+    let resolved_issuer_hash: Option<[u8; 28]> = if crate::did::is_long_peer_did_4(&meta.issuer_did)
+    {
+        let keys = crate::did::IdentityPublicKeys::from_long_did(&crate::did::Did(
+            meta.issuer_did.clone(),
+        ))
+        .map_err(|_| CardanoTxError::UnsupportedIssuerDid)?;
+        if let Some(expected_vk) = expected_issuer_ed25519 {
+            if keys.ed25519 != *expected_vk {
+                return Err(CardanoTxError::UnsupportedIssuerDid);
+            }
+        }
+        Some(blake2b_224(keys.ed25519.as_bytes()))
+    } else {
+        expected_issuer_ed25519.map(|vk| blake2b_224(vk.as_bytes()))
+    };
+
+    match resolved_issuer_hash {
+        Some(issuer_hash) => {
+            if !summary.required_signers.contains(&issuer_hash) {
+                return Err(CardanoTxError::IssuerNotRequiredSigner);
+            }
+            if !summary.verified_signers.contains(&issuer_hash) {
+                return Err(CardanoTxError::IssuerWitnessMissing);
+            }
+        }
+        None => {
+            if summary.required_signers.is_empty() {
+                return Err(CardanoTxError::IssuerNotRequiredSigner);
+            }
+            if !summary
+                .required_signers
+                .iter()
+                .all(|signer| summary.verified_signers.contains(signer))
+            {
+                return Err(CardanoTxError::IssuerWitnessMissing);
+            }
+        }
     }
 
     Ok(ParsedCardanoAnchorTx {

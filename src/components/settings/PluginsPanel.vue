@@ -103,7 +103,7 @@ function monogram(name: string): string {
   return (name.trim()[0] || '?').toUpperCase()
 }
 
-// Resolve a dependency plugin id (`did:key:…#slug`) to a friendly name: the
+// Resolve a dependency plugin id (`did:peer:4…#slug`) to a friendly name: the
 // installed plugin carrying that manifest id, else the slug.
 function nameForPluginId(id: string): string {
   for (const p of plugins.value) {

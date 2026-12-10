@@ -298,10 +298,7 @@ fn input_fingerprint(
                             WHERE e.type = 'object' \
                         ) \
                         ORDER BY l.list_id)), \
-                    (SELECT group_concat(entry, ';') FROM ( \
-                        SELECT k.key_id || '|' || k.public_key_hex AS entry \
-                        FROM key_registry k WHERE k.did = c.issuer_did \
-                        ORDER BY k.key_id)), \
+                    (SELECT k.long_did FROM key_registry k WHERE k.did = c.issuer_did), \
                     (SELECT group_concat(entry, ';') FROM ( \
                         SELECT cc.id || '|' || e.id AS entry \
                         FROM completion_claims cc \
@@ -372,6 +369,7 @@ pub(crate) mod test_support {
     use std::cell::Cell;
     use std::sync::OnceLock;
 
+    use crate::crypto::did::test_did as derive_did_key;
     use alexandria_verify::attestation::test_support::{
         mint_play_token, p256_key, play_keys_b64, play_verdict,
     };
@@ -380,7 +378,6 @@ pub(crate) mod test_support {
         AttestationEvidence, AttestationPayload, AttestationTrust, CompanionBinding,
         DeviceAttestation, Platform, PlayIntegrityKeys, PlayIntegrityTrust,
     };
-    use alexandria_verify::did::derive_did_key;
     use alexandria_verify::vc::sign::{sign_credential, UnsignedCredential};
     use alexandria_verify::vc::{Claim, IntegrityAssertion, Proof, SkillClaim};
     use alexandria_verify::Did;
@@ -538,6 +535,12 @@ pub(crate) mod test_support {
                 .signer
                 .sign(&companion_statement(&record, issuer.as_str(), PHONE));
             record.companion = Some(CompanionBinding {
+                learner_did_document: Some(
+                    crate::crypto::did::test_hybrid(spec.signer)
+                        .long_did()
+                        .0
+                        .clone(),
+                ),
                 learner_did: issuer.as_str().into(),
                 phone_endpoint: PHONE.into(),
                 did_signature_b64: base64::engine::general_purpose::STANDARD
@@ -564,6 +567,7 @@ pub(crate) mod test_support {
             }
         };
         let unsigned = VerifiableCredential {
+            issuer_did_document: None,
             context: vec!["https://www.w3.org/ns/credentials/v2".into()],
             id: Some(spec.id.into()),
             type_: vec!["VerifiableCredential".into(), spec.credential_type.into()],
@@ -612,7 +616,7 @@ pub(crate) mod test_support {
 
 #[cfg(test)]
 mod tests {
-    use alexandria_verify::did::derive_did_key;
+    use crate::crypto::did::test_did as derive_did_key;
     use alexandria_verify::vc::CredentialStatus;
     use ed25519_dalek::SigningKey;
 

@@ -28,7 +28,7 @@ use serde_json::{json, Value};
 
 use alexandria_verify::attestation::AttestationTrust;
 use alexandria_verify::bundle;
-use alexandria_verify::did::{Did, KeyRegistryEntry};
+use alexandria_verify::did::Did;
 use alexandria_verify::org::{self, OrgDescriptor};
 use alexandria_verify::share_link;
 use alexandria_verify::vc::verify::{verify_credential, verify_credential_with_attestation};
@@ -80,39 +80,24 @@ fn is_default_policy(vector: &Value) -> bool {
 #[serde(rename_all = "camelCase")]
 struct VectorStore {
     #[serde(default)]
-    key_registry: Vec<RegistryRow>,
+    did_documents: BTreeMap<String, String>,
     #[serde(default)]
     status_lists: BTreeMap<String, String>,
     #[serde(default)]
     superseded: Vec<String>,
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct RegistryRow {
-    did: String,
-    key_id: String,
-    public_key_hex: String,
-}
-
 impl VectorStore {
     fn is_empty(&self) -> bool {
-        self.key_registry.is_empty() && self.status_lists.is_empty() && self.superseded.is_empty()
+        self.did_documents.is_empty() && self.status_lists.is_empty() && self.superseded.is_empty()
     }
 }
 
 impl VerificationStore for VectorStore {
-    fn registered_key(&self, did: &Did) -> StoreLookup<KeyRegistryEntry> {
-        self.key_registry
-            .iter()
-            .find(|r| r.did == did.as_str())
-            .and_then(|r| {
-                Some(KeyRegistryEntry {
-                    did: did.clone(),
-                    key_id: r.key_id.clone(),
-                    public_key_bytes: hex::decode(&r.public_key_hex).ok()?,
-                })
-            })
+    fn did_document(&self, did: &Did) -> StoreLookup<String> {
+        self.did_documents
+            .get(did.as_str())
+            .cloned()
             .map_or(StoreLookup::Missing, StoreLookup::Found)
     }
 
@@ -440,7 +425,7 @@ fn answer_for(name: &str) -> (String, Value) {
 
 #[test]
 fn provenance_is_one_of_the_five_cases() {
-    const KEY: &str = "did:key:z6MkvwtuLDu19TcdGubq4U8c81JmgULwCSrdExbBCCZ6oVQT";
+    const KEY: &str = "did:peer:4zQmV4fUJ7Qq5XXPrMH8GrXpy5jFTXHeFvebfWfqgL9frLQc";
 
     // Names no organisation; the issuer is not the holder.
     assert_eq!(

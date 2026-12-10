@@ -53,10 +53,10 @@
     "sha256": "4c7868f14ba85533a8f68da42af90c1596374f2057a919312bb0983454872c4c"
   },
   "subject_qualification_policy_digests": [
-    "aa865fde03b37ff6d49e8c45c655c68065d9e21fb1c834ad32bcc4146857eb40"
+    "6f48ec42e6b26bc496c5e00e8ffcc4a61dcf97d9235d837d6238d472ba228994"
   ],
   "first_party_plugin_publishers": [
-    "did:key:z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z"
+    "did:peer:4zQmWJsTd59GJNhbQtse6XtcUU8wqS4BgQ2f4axw3P1GGw2G"
   ],
   "plugin_file_origins": [
     "https://github.com/ifftu-dev/alexandria/releases/download"
@@ -70,8 +70,8 @@
   "protocol_namespace": "/alexandria/preprod",
   "optional_governance_anchor_address": null,
   "default_governance_anchor": {
-    "dao_id": "af785f1d14788f2d43c8ce8e29c15cd82c4c4cd0e3f56d1646df0dd116e0b671",
-    "envelope_blake3": "44961c11e052776f04f8b851b3a69a5a039b433690fd6fbd59bf4aa18cd23f3e"
+    "dao_id": "3d2ced0e6fd0287f30e990e8be93873100ba4bcfa437f0756eec31d1c9ac5fee",
+    "envelope_blake3": "7c280c48fd42a21f08b9bfeffbc58e0cae113fc3e4852d12b762553d19f1d60f"
   },
   "anchor_sponsor": {
     "script_hash": "b6467c8ac00884023575fc42a0278b2bbe83f1516b60fc7bde5399dd",

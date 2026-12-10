@@ -291,7 +291,7 @@ pub struct PendingSnapshot {
 /// Decide which synced grants need a fresh record, and sign those records.
 pub fn plan_sync(
     conn: &Connection,
-    key: &SigningKey,
+    key: &alexandria_verify::vc::sign::HybridSigningKey,
     did: &str,
     now_unix: i64,
     now: &str,
@@ -403,7 +403,7 @@ pub fn record_sync(
 /// The listing a learner asked to keep up to date, when it changed.
 pub fn plan_listing(
     conn: &Connection,
-    key: &SigningKey,
+    key: &alexandria_verify::vc::sign::HybridSigningKey,
     did: &str,
     now_unix: i64,
     now: &str,
@@ -468,7 +468,7 @@ pub(crate) async fn sync_for(state: &State<'_, AppState>) -> Result<SyncReport, 
     let (key, did) = Issuer::from_keystore(&state.keystore)
         .await
         .map_err(|e| e.to_string())?
-        .into_parts();
+        .into_hybrid_parts();
     let now_unix = chrono::Utc::now().timestamp();
     let now = now_rfc3339();
     let (plan_key, plan_did, plan_now) = (key.clone(), did.as_str().to_string(), now.clone());
@@ -822,7 +822,7 @@ async fn grant_now(
     let (key, did) = Issuer::from_keystore(&state.keystore)
         .await
         .map_err(|e| e.to_string())?
-        .into_parts();
+        .into_hybrid_parts();
     let at = chrono::Utc::now();
     let now_unix = at.timestamp();
     let now = now_rfc3339();
@@ -830,7 +830,7 @@ async fn grant_now(
 
     let (approval, statement) = answer(
         request,
-        &key,
+        key.ed25519(),
         did.as_str(),
         &grant_id,
         &skill_ids,
@@ -1038,11 +1038,18 @@ pub async fn org_grants(state: State<'_, AppState>) -> Result<GrantsView, String
 async fn read_grant(
     state: &State<'_, AppState>,
     grant_id: String,
-) -> Result<(SigningKey, String, GrantRow), String> {
+) -> Result<
+    (
+        alexandria_verify::vc::sign::HybridSigningKey,
+        String,
+        GrantRow,
+    ),
+    String,
+> {
     let (key, did) = Issuer::from_keystore(&state.keystore)
         .await
         .map_err(|e| e.to_string())?
-        .into_parts();
+        .into_hybrid_parts();
     let current = state
         .db_executor
         .execute(
@@ -1062,7 +1069,7 @@ async fn read_grant(
 /// record scope is applied to the share once Cloud has accepted it.
 async fn send_statement(
     state: &State<'_, AppState>,
-    key: &SigningKey,
+    key: &alexandria_verify::vc::sign::HybridSigningKey,
     subject: String,
     current: &GrantRow,
     next: GrantStatement,
@@ -1377,9 +1384,7 @@ mod tests {
     }
 
     fn did() -> String {
-        alexandria_verify::did::derive_did_key(&key())
-            .as_str()
-            .to_string()
+        crate::crypto::did::test_did(&key()).as_str().to_string()
     }
 
     fn row(sync: bool) -> GrantRow {
@@ -1442,16 +1447,28 @@ mod tests {
     fn nothing_is_planned_without_evidence_or_with_sync_off() {
         let db = db();
         insert_grant(db.conn(), &row(true)).unwrap();
-        let (pending, unchanged) =
-            plan_sync(db.conn(), &key(), &did(), 1_000, "2026-10-12T00:00:00Z").unwrap();
+        let (pending, unchanged) = plan_sync(
+            db.conn(),
+            &crate::crypto::did::test_hybrid(&key()),
+            &did(),
+            1_000,
+            "2026-10-12T00:00:00Z",
+        )
+        .unwrap();
         // No derived skill state for skill_big_o in an empty profile.
         assert!(pending.is_empty());
         assert_eq!(unchanged, 1);
 
         db.conn().execute("DELETE FROM org_grants", []).unwrap();
         insert_grant(db.conn(), &row(false)).unwrap();
-        let (pending, unchanged) =
-            plan_sync(db.conn(), &key(), &did(), 1_000, "2026-10-12T00:00:00Z").unwrap();
+        let (pending, unchanged) = plan_sync(
+            db.conn(),
+            &crate::crypto::did::test_hybrid(&key()),
+            &did(),
+            1_000,
+            "2026-10-12T00:00:00Z",
+        )
+        .unwrap();
         assert!(pending.is_empty());
         assert_eq!(unchanged, 0);
     }
@@ -1461,9 +1478,15 @@ mod tests {
         let db = db();
         insert_grant(db.conn(), &row(true)).unwrap();
         let planned = |db: &Database| {
-            plan_sync(db.conn(), &key(), &did(), 1_000, "2026-10-12T00:00:00Z")
-                .unwrap()
-                .1
+            plan_sync(
+                db.conn(),
+                &crate::crypto::did::test_hybrid(&key()),
+                &did(),
+                1_000,
+                "2026-10-12T00:00:00Z",
+            )
+            .unwrap()
+            .1
         };
         assert_eq!(planned(&db), 1);
         // The revoke has not reached the organisation yet.
@@ -1495,7 +1518,12 @@ mod tests {
             grant_id: "grant-1".into(),
             cloud_url: "http://127.0.0.1:9".into(),
             digest: "d1".into(),
-            signed: sign_record(&record, &key(), "2026-10-12T00:00:00Z").unwrap(),
+            signed: sign_record(
+                &record,
+                &crate::crypto::did::test_hybrid(&key()),
+                "2026-10-12T00:00:00Z",
+            )
+            .unwrap(),
         }];
         let report = record_sync(
             db.conn(),

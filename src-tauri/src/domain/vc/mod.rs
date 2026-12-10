@@ -10,7 +10,7 @@
 pub use alexandria_verify::vc::*;
 pub use alexandria_verify::{NullStore, StoreLookup, VerificationStore};
 
-use alexandria_verify::did::{Did, KeyRegistryEntry};
+use alexandria_verify::did::Did;
 use rusqlite::{Connection, OptionalExtension};
 
 /// [`VerificationStore`] backed by the local encrypted database.
@@ -20,9 +20,9 @@ use rusqlite::{Connection, OptionalExtension};
 pub struct SqliteVerificationStore<'a>(pub &'a Connection);
 
 impl VerificationStore for SqliteVerificationStore<'_> {
-    fn registered_key(&self, did: &Did) -> StoreLookup<KeyRegistryEntry> {
-        match crate::crypto::key_registry::registered_key(self.0, did) {
-            Ok(Some(entry)) => StoreLookup::Found(entry),
+    fn did_document(&self, did: &Did) -> StoreLookup<String> {
+        match crate::crypto::key_registry::did_document(self.0, did) {
+            Ok(Some(long_did)) => StoreLookup::Found(long_did),
             Ok(None) => StoreLookup::Missing,
             Err(_) => StoreLookup::Unavailable,
         }
@@ -135,11 +135,11 @@ mod tests {
 
     #[test]
     fn sqlite_store_distinguishes_missing_rows_from_failed_queries() {
-        let did = Did("did:key:zMissing".into());
+        let did = Did("did:peer:4zQmMissing00000000000000000000000000000000000000".into());
         let unavailable = Connection::open_in_memory().unwrap();
         let unavailable = SqliteVerificationStore(&unavailable);
         assert!(matches!(
-            unavailable.registered_key(&did),
+            unavailable.did_document(&did),
             StoreLookup::Unavailable
         ));
         assert_eq!(
@@ -154,10 +154,7 @@ mod tests {
         let db = crate::db::Database::open_in_memory().unwrap();
         db.run_migrations().unwrap();
         let available = SqliteVerificationStore(db.conn());
-        assert!(matches!(
-            available.registered_key(&did),
-            StoreLookup::Missing
-        ));
+        assert!(matches!(available.did_document(&did), StoreLookup::Missing));
         assert_eq!(available.status_list_bits("missing"), StoreLookup::Missing);
         assert_eq!(
             available.is_superseded("missing"),
@@ -200,7 +197,7 @@ mod tests {
         let vc = crate::credentials::issue(db.conn(), &key, &sample_request(subject), NOW).unwrap();
         db.conn()
             .execute(
-                "UPDATE credential_status_lists SET issuer_did = 'did:key:z6MkOther'",
+                "UPDATE credential_status_lists SET issuer_did = 'did:peer:4zQmOther0000000000000000000000000000000000000000'",
                 [],
             )
             .unwrap();

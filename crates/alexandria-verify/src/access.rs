@@ -215,6 +215,9 @@ pub struct SignedGrantStatement {
     pub statement: GrantStatement,
     /// base64url Ed25519 signature over [`signing_bytes`].
     pub signature: String,
+    /// Long-form `did:peer:4zQm...:z...` document for `statement.subject_did`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signer_did_document: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -261,18 +264,19 @@ pub fn signing_bytes(statement: &GrantStatement) -> Result<Vec<u8>, AccessError>
 /// subject's, for the same reason [`crate::talent::sign_record`] does.
 pub fn sign(
     statement: &GrantStatement,
-    key: &ed25519_dalek::SigningKey,
+    key: &crate::vc::sign::HybridSigningKey,
 ) -> Result<SignedGrantStatement, AccessError> {
     use ed25519_dalek::Signer;
-    if crate::did::derive_did_key(key).as_str() != statement.subject_did {
+    if !crate::did::did_matches(key.short_did().as_str(), &statement.subject_did) {
         return Err(AccessError::Malformed(
             "signing key is not the subject's".into(),
         ));
     }
-    let sig = key.sign(&signing_bytes(statement)?);
+    let sig = key.ed25519().sign(&signing_bytes(statement)?);
     Ok(SignedGrantStatement {
         statement: statement.clone(),
         signature: URL_SAFE_NO_PAD.encode(sig.to_bytes()),
+        signer_did_document: Some(key.long_did().0.clone()),
     })
 }
 
@@ -309,8 +313,12 @@ pub fn verify(signed: &SignedGrantStatement, now: i64) -> Result<(), AccessError
     if (s.created - now).abs() > STATEMENT_SKEW_SECS {
         return Err(AccessError::Stale);
     }
-    let key = crate::did::resolve_did_key(&crate::did::Did(s.subject_did.clone()))
-        .map_err(|_| AccessError::Malformed("subject is not a did:key".into()))?;
+    let keys = crate::did::IdentityPublicKeys::resolve_from_did_or_doc(
+        &crate::did::Did(s.subject_did.clone()),
+        signed.signer_did_document.as_deref(),
+    )
+    .map_err(|_| AccessError::Malformed("subject is not a valid did:peer:4".into()))?;
+    let key = keys.ed25519;
     let sig: [u8; 64] = URL_SAFE_NO_PAD
         .decode(&signed.signature)
         .ok()
@@ -450,16 +458,17 @@ pub fn check_snapshot(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::vc::sign::HybridSigningKey;
     use ed25519_dalek::SigningKey;
 
     const NOW: i64 = 1_791_000_000;
 
-    fn key() -> SigningKey {
-        SigningKey::from_bytes(&[7; 32])
+    fn key() -> HybridSigningKey {
+        HybridSigningKey::from_ed25519_derived(SigningKey::from_bytes(&[7; 32]))
     }
 
     fn did() -> String {
-        crate::did::derive_did_key(&key()).as_str().to_string()
+        key().short_did().as_str().to_string()
     }
 
     fn request() -> AccessRequest {
@@ -772,7 +781,7 @@ mod tests {
         assert_eq!(verify(&signed, NOW + 3_600), Err(AccessError::Stale));
         signed.statement.sync = false;
         assert_eq!(verify(&signed, NOW), Err(AccessError::BadSignature));
-        let other = SigningKey::from_bytes(&[8; 32]);
+        let other = HybridSigningKey::from_ed25519_derived(SigningKey::from_bytes(&[8; 32]));
         assert!(sign(&grant(&["skill_big_o"]), &other).is_err());
     }
 

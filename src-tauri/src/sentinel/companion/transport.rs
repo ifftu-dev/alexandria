@@ -18,7 +18,6 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use ed25519_dalek::SigningKey;
 use iroh::endpoint::Connection;
 use iroh::protocol::{AcceptError, ProtocolHandler};
 use iroh::Endpoint;
@@ -427,13 +426,13 @@ impl CompanionHub {
         &self,
         endpoint: &Endpoint,
         offer: &CompanionOffer,
-        learner_key: &SigningKey,
+        learner_key: &alexandria_verify::vc::sign::HybridSigningKey,
         capture: Capture,
         signer: PhoneSigner,
         camera_benchmark: Option<BenchmarkResult>,
     ) -> Result<String, String> {
         let phone = endpoint.id().to_string();
-        let did = alexandria_verify::did::derive_did_key(learner_key);
+        let did = learner_key.short_did();
         let nonce = answer_offer(offer, did.as_str(), &phone, self.now())?;
         let captured = tokio::task::spawn_blocking(move || capture(nonce))
             .await
@@ -827,7 +826,7 @@ mod tests {
                 .join(
                     &self.phone_ep,
                     &self.offer,
-                    &learner(),
+                    &crate::crypto::did::test_hybrid(&learner()),
                     Box::new(move |n| {
                         assert_eq!(n, nonce, "the phone attests the companion nonce");
                         Ok(Some(captured))

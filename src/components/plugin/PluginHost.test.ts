@@ -39,10 +39,10 @@ const { PluginIframe, resolveSubmit, resolveCapabilityRequest, resolvePickFiles 
 })
 vi.mock('./PluginIframe.vue', () => ({ default: PluginIframe }))
 
-const manifest = { name: 'Code runner', kinds: ['graded'], grader: 'grader.wasm', capabilities: [], entry: 'index.html', author_did: 'did:key:z' } as unknown as PluginManifest
-const element = { id: 'el-1', plugin_id: 'did:key:z#runner', plugin_min_version: '1.2.0', content_inline: '{}' } as unknown as Element
+const manifest = { name: 'Code runner', kinds: ['graded'], grader: 'grader.wasm', capabilities: [], entry: 'index.html', author_did: 'did:peer:4zQm' } as unknown as PluginManifest
+const element = { id: 'el-1', plugin_id: 'did:peer:4zQm#runner', plugin_min_version: '1.2.0', content_inline: '{}' } as unknown as Element
 /** The installed version `plugin_resolve` picks for the lesson. */
-const resolved = { plugin_cid: 'cid-1-9', plugin_id: 'did:key:z#runner', version: '1.9.0', enabled: true }
+const resolved = { plugin_cid: 'cid-1-9', plugin_id: 'did:peer:4zQm#runner', version: '1.9.0', enabled: true }
 
 function backend(grade: () => Promise<unknown>) {
   invoke.mockImplementation(async (command) => {
@@ -195,11 +195,11 @@ it('plays a lesson in the installed version it resolves to and grades by the plu
   backend(() => Promise.resolve({ version: '1', score: 1, details: null }))
   const wrapper = mount(PluginHost, { props: { element, enrollmentId: 'enr-1' }, global: { mocks: { $t: (key: string) => key } } })
   await flushPromises()
-  const lesson = { pluginId: 'did:key:z#runner', minVersion: '1.2.0' }
+  const lesson = { pluginId: 'did:peer:4zQm#runner', minVersion: '1.2.0' }
   expect(invoke).toHaveBeenCalledWith('plugin_ensure_installed', lesson)
   expect(invoke).toHaveBeenCalledWith('plugin_resolve', lesson)
   expect(invoke).toHaveBeenCalledWith('plugin_get_manifest', { pluginCid: 'cid-1-9' })
-  expect(invoke).toHaveBeenCalledWith('plugin_list_permissions', { pluginId: 'did:key:z#runner' })
+  expect(invoke).toHaveBeenCalledWith('plugin_list_permissions', { pluginId: 'did:peer:4zQm#runner' })
   expect(wrapper.getComponent(PluginIframe).vm.$attrs['plugin-cid']).toBe('cid-1-9')
   wrapper.getComponent(PluginIframe).vm.$emit('submit', 1, { answer: 1 }, null)
   await flushPromises()
@@ -214,7 +214,7 @@ function mountNewerVersion(capabilities: string[]) {
     if (command === 'plugin_resolve') return resolved
     if (command === 'plugin_get_manifest') return { ...manifest, kinds: ['interactive'], capabilities }
     if (command === 'plugin_list_permissions') {
-      return [{ plugin_id: 'did:key:z#runner', capability: 'camera', scope: 'always', granted_at: '', granted_until: null }]
+      return [{ plugin_id: 'did:peer:4zQm#runner', capability: 'camera', scope: 'always', granted_at: '', granted_until: null }]
     }
     return undefined
   })
@@ -283,7 +283,7 @@ it('on mobile data a download over 20 MB waits for Wi-Fi until Download now', as
   expect(invoke).not.toHaveBeenCalledWith('plugin_ensure_installed', expect.anything())
   await wrapper.get('[data-testid="plugin-download-now"]').trigger('click')
   await flushPromises()
-  expect(invoke).toHaveBeenCalledWith('plugin_ensure_installed', { pluginId: 'did:key:z#runner', minVersion: '1.2.0' })
+  expect(invoke).toHaveBeenCalledWith('plugin_ensure_installed', { pluginId: 'did:peer:4zQm#runner', minVersion: '1.2.0' })
   expect(wrapper.findComponent(PluginIframe).exists()).toBe(true)
   wrapper.unmount()
 })
@@ -311,7 +311,7 @@ it('under 20 MB on mobile data downloads at once and shows its progress', async 
   const wrapper = mountLesson()
   await flushPromises()
   expect(view(wrapper)).toBe('downloading')
-  progress.handler?.({ payload: { plugin_id: 'did:key:z#runner', done: 4_100_000, total: 7_300_000 } })
+  progress.handler?.({ payload: { plugin_id: 'did:peer:4zQm#runner', done: 4_100_000, total: 7_300_000 } })
   await flushPromises()
   expect(wrapper.get('[role="progressbar"]').attributes('aria-valuenow')).toBe('56')
   finish(true)

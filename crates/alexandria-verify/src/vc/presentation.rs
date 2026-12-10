@@ -14,10 +14,9 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::sign::{did_key_verification_method, sign_document, verify_document};
+use super::sign::{ed25519_verification_method, sign_document, verify_document, HybridSigningKey};
 use super::{context::W3C_VC_V2, Proof, VcError, DATA_INTEGRITY_PROOF, EDDSA_JCS_2022};
-use crate::did::{derive_did_key, resolve_did_key, Did};
-use ed25519_dalek::SigningKey;
+use crate::did::{did_matches, Did, IdentityPublicKeys, KEY_FRAGMENT_ED25519};
 
 pub const VERIFIABLE_PRESENTATION: &str = "VerifiablePresentation";
 /// How long a presentation proof may remain valid after `created`.
@@ -37,6 +36,9 @@ pub struct VerifiablePresentation {
     #[serde(rename = "type")]
     pub type_: Vec<String>,
     pub holder: Did,
+    /// Long-form `did:peer:4zQm...:z...` document matching `holder`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub holder_did_document: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub verifiable_credential: Vec<Value>,
     #[serde(flatten)]
@@ -61,6 +63,7 @@ impl VerifiablePresentation {
             id,
             type_: vec![VERIFIABLE_PRESENTATION.into()],
             holder,
+            holder_did_document: None,
             verifiable_credential,
             properties: serde_json::Map::new(),
             proof: Proof::for_presentation(created, expires, challenge, domain),
@@ -71,9 +74,9 @@ impl VerifiablePresentation {
 /// Sign `presentation` as its holder. The key must control the holder DID.
 pub fn sign_presentation(
     mut presentation: VerifiablePresentation,
-    key: &SigningKey,
+    key: &HybridSigningKey,
 ) -> Result<VerifiablePresentation, VcError> {
-    if derive_did_key(key) != presentation.holder {
+    if !did_matches(key.short_did().as_str(), presentation.holder.as_str()) {
         return Err(VcError::InvalidCredential(
             "the signing key does not control the presentation holder".into(),
         ));
@@ -85,12 +88,17 @@ pub fn sign_presentation(
     {
         presentation.type_.insert(0, VERIFIABLE_PRESENTATION.into());
     }
+    if presentation.holder_did_document.is_none()
+        && !crate::did::is_long_peer_did_4(presentation.holder.as_str())
+    {
+        presentation.holder_did_document = Some(key.long_did().0.clone());
+    }
     presentation.proof.type_ = DATA_INTEGRITY_PROOF.into();
     presentation.proof.cryptosuite = EDDSA_JCS_2022.into();
     presentation.proof.proof_purpose = "authentication".into();
-    presentation.proof.verification_method = did_key_verification_method(&presentation.holder, key);
+    presentation.proof.verification_method = ed25519_verification_method(&presentation.holder);
     let mut document = serde_json::to_value(&presentation)?;
-    sign_document(&mut document, key)?;
+    sign_document(&mut document, key.ed25519())?;
     Ok(serde_json::from_value(document)?)
 }
 
@@ -149,10 +157,15 @@ pub fn verify_presentation_proof(
     let Some((controller, fragment)) = proof.verification_method.0.split_once('#') else {
         return Err("verificationMethod is not a fragment of the holder".into());
     };
-    if controller != holder || fragment.is_empty() {
+    if controller != holder || fragment != KEY_FRAGMENT_ED25519 {
         return Err("verificationMethod is not controlled by the holder".into());
     }
-    let key = resolve_did_key(&presentation.holder).map_err(|e| e.to_string())?;
+    let identity = IdentityPublicKeys::resolve_from_did_or_doc(
+        &presentation.holder,
+        presentation.holder_did_document.as_deref(),
+    )
+    .map_err(|e| e.to_string())?;
+    let key = identity.ed25519;
     let document = serde_json::to_value(presentation).map_err(|e| e.to_string())?;
     if !verify_document(&document, &key).map_err(|e| e.to_string())? {
         return Err("invalid holder signature".into());
@@ -204,9 +217,11 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    fn holder() -> (SigningKey, Did) {
-        let key = SigningKey::from_bytes(&[42; 32]);
-        let did = derive_did_key(&key);
+    fn holder() -> (HybridSigningKey, Did) {
+        let key = HybridSigningKey::from_ed25519_derived(ed25519_dalek::SigningKey::from_bytes(
+            &[42; 32],
+        ));
+        let did = key.short_did().clone();
         (key, did)
     }
 
@@ -269,7 +284,8 @@ mod tests {
             verify_presentation_proof(&signed, now - 60).is_err(),
             "not yet created"
         );
-        let other = SigningKey::from_bytes(&[7; 32]);
+        let other =
+            HybridSigningKey::from_ed25519_derived(ed25519_dalek::SigningKey::from_bytes(&[7; 32]));
         assert!(
             sign_presentation(vp.clone(), &other).is_err(),
             "key must control the holder"

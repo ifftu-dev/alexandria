@@ -2,7 +2,8 @@
 
 use std::fmt;
 
-use alexandria_verify::did::{derive_did_key, parse_did_key, Did};
+use alexandria_verify::did::{parse_short_did, Did};
+use alexandria_verify::vc::sign::HybridSigningKey;
 use ed25519_dalek::SigningKey;
 use hkdf::Hkdf;
 use hmac::{Hmac, Mac};
@@ -147,7 +148,7 @@ impl ActivityRef {
     /// the forms never collide.
     pub fn iri(&self) -> Result<String, StatementError> {
         let level = self.level()?;
-        parse_did_key(&self.creator_did)
+        parse_short_did(&self.creator_did)
             .map_err(|e| StatementError::InvalidDid(format!("course creator: {e}")))?;
         let course = format!(
             "{}/courses/{}",
@@ -257,13 +258,17 @@ fn recipient_label(label: &str) -> Result<&str, StatementError> {
     }
 }
 
-/// The recipient's own `did:key`: an Ed25519 key whose seed is
+/// The recipient's own pairwise `did:peer:4` short identifier: derived from
 /// HKDF-SHA256(learner key material, info `alexandria/xapi/recipient/v1|<label>`).
 /// It cannot be linked to the learner's DID without the learner's key.
 pub fn pairwise_did(learner_secret: &[u8; 32], label: &str) -> Result<Did, StatementError> {
     let label = recipient_label(label)?;
     let seed = hkdf32(learner_secret, &format!("{RECIPIENT_KEY_INFO}{label}"));
-    Ok(derive_did_key(&SigningKey::from_bytes(&seed)))
+    Ok(
+        HybridSigningKey::from_ed25519_derived(SigningKey::from_bytes(&seed))
+            .short_did()
+            .clone(),
+    )
 }
 
 /// The key statement and registration identifiers are derived from for one
@@ -369,11 +374,11 @@ impl Recipient {
 }
 
 impl Account {
-    /// The account for a `did:key`: [`ACCOUNT_HOME_PAGE`] and the DID without
-    /// its `did:key:` prefix (48 characters for Ed25519).
+    /// The account for a `did:peer:4` short identifier: [`ACCOUNT_HOME_PAGE`]
+    /// and the DID without its `did:peer:4` prefix (47 characters: `zQm…`).
     pub fn for_did(did: &str) -> Result<Self, StatementError> {
-        parse_did_key(did).map_err(|e| StatementError::InvalidDid(e.to_string()))?;
-        let name = did.strip_prefix("did:key:").unwrap_or(did);
+        parse_short_did(did).map_err(|e| StatementError::InvalidDid(e.to_string()))?;
+        let name = did.strip_prefix("did:peer:4").unwrap_or(did);
         let account = Self {
             home_page: ACCOUNT_HOME_PAGE.to_string(),
             name: name.to_string(),

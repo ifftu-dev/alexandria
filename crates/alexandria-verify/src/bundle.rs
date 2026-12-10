@@ -7,7 +7,7 @@
 //! status list in a bundle counts for a credential only when it is a signed
 //! `BitstringStatusListCredential` and all of these hold:
 //!
-//! - its proof verifies against the key its issuer's `did:key` names;
+//! - its proof verifies against the key committed in its issuer's `did:peer:4` document;
 //! - its issuer is the credential's issuer;
 //! - its `id` is the list the credential's status entry names;
 //! - its `statusPurpose` is the entry's purpose.
@@ -27,16 +27,18 @@
 //!
 //! Like the rest of the crate this performs no I/O: callers hand over bytes.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::attestation::AttestationTrust;
 use crate::coverage::CoverageStatement;
-use crate::did::{Did, KeyRegistryEntry};
+use crate::did::{did_matches, long_to_short, Did};
 use crate::json::{parse_untrusted, JsonLimits, UntrustedJsonError};
 use crate::time::rfc3339_to_unix;
-use crate::vc::anchor::{receipt_is_structurally_valid, AnchorEvidence, AnchorReceipt};
-use crate::vc::status::{status_purpose, verify_fetched_list, MAX_DECODED_BYTES};
+use crate::vc::anchor::{receipt_is_structurally_valid_with_doc, AnchorEvidence, AnchorReceipt};
+use crate::vc::status::{status_purpose, verify_fetched_list_with_doc, MAX_DECODED_BYTES};
 use crate::vc::verify::verify_credential_with_attestation;
 use crate::vc::{
     decode_credential, CredentialStatus, VerifiableCredential, VerificationPolicy,
@@ -87,6 +89,11 @@ pub struct CredentialBundle {
     /// itself.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub coverage_statements: Vec<CoverageStatement>,
+    /// Long-form `did:peer:4zQm...:z...` documents carried for issuers in this
+    /// bundle so offline verifiers can check short-form issuer DIDs without a
+    /// database or network lookup. Each entry is hash-verified on open.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub did_documents: Vec<String>,
 }
 
 /// Why a bundle could not be opened at all.
@@ -183,9 +190,26 @@ pub fn open_value(value: &Value) -> Result<OpenedBundle, BundleError> {
         .collect::<Result<Vec<_>, _>>()?;
     let anchor_receipts: Vec<AnchorReceipt> = decodable(optional("anchor_receipts"));
     let coverage_statements: Vec<CoverageStatement> = decodable(optional("coverage_statements"));
+    let mut did_documents: BTreeMap<String, String> = BTreeMap::new();
+    for entry in optional("did_documents") {
+        if let Some(long_did) = entry.as_str() {
+            if let Ok(short) = long_to_short(long_did) {
+                did_documents.insert(short.0, long_did.to_string());
+            }
+        }
+    }
+    for vc in &credentials {
+        if let Some(ref long_did) = vc.issuer_did_document {
+            if let Ok(short) = long_to_short(long_did) {
+                did_documents
+                    .entry(short.0)
+                    .or_insert_with(|| long_did.clone());
+            }
+        }
+    }
     let lists = optional("status_list_credentials")
         .iter()
-        .map(SignedList::check)
+        .map(|entry| SignedList::check(entry, &did_documents))
         .collect();
 
     Ok(OpenedBundle {
@@ -195,6 +219,7 @@ pub fn open_value(value: &Value) -> Result<OpenedBundle, BundleError> {
         store: BundleStore {
             lists,
             anchor_receipts,
+            did_documents,
         },
     })
 }
@@ -231,7 +256,7 @@ enum SignedList {
 }
 
 impl SignedList {
-    fn check(entry: &Value) -> Self {
+    fn check(entry: &Value, did_documents: &BTreeMap<String, String>) -> Self {
         let Some(id) = entry.get("id").and_then(Value::as_str) else {
             return Self::Anonymous;
         };
@@ -245,10 +270,19 @@ impl SignedList {
         let Some(signed_at) = rfc3339_to_unix(&document.valid_from) else {
             return bad();
         };
+        let fallback_doc = did_documents
+            .get(document.issuer.as_str())
+            .map(String::as_str);
         // The fetched-list check against the document's own claims verifies
         // its proof, shape and encoding. Issuer and purpose are compared with
         // the naming credential's at lookup.
-        match verify_fetched_list(&document, id, document.issuer.id(), purpose) {
+        match verify_fetched_list_with_doc(
+            &document,
+            id,
+            document.issuer.id(),
+            purpose,
+            fallback_doc,
+        ) {
             Ok(bits) => Self::Verified {
                 id: id.to_string(),
                 issuer: document.issuer.id().clone(),
@@ -275,18 +309,22 @@ impl SignedList {
 /// [`VerificationStore::status_list`], which applies the four checks. Asked
 /// for a list by id alone it cannot tell whose credential the list is for, so
 /// [`VerificationStore::status_list_bits`] is always unavailable. Issuer keys
-/// come from `did:key` identifiers, so no registered key is ever found here.
-/// Supersession is a fact about a local collection, which a bundle is not,
-/// so it is never known.
+/// come from hash-verified `did:peer:4` documents carried on credentials or in
+/// `did_documents`. Supersession is a fact about a local collection, which a
+/// bundle is not, so it is never known.
 #[derive(Debug, Clone)]
 pub struct BundleStore {
     lists: Vec<SignedList>,
     anchor_receipts: Vec<AnchorReceipt>,
+    did_documents: BTreeMap<String, String>,
 }
 
 impl VerificationStore for BundleStore {
-    fn registered_key(&self, _did: &Did) -> StoreLookup<KeyRegistryEntry> {
-        StoreLookup::Missing
+    fn did_document(&self, did: &Did) -> StoreLookup<String> {
+        match self.did_documents.get(did.as_str()) {
+            Some(long_did) => StoreLookup::Found(long_did.clone()),
+            None => StoreLookup::Missing,
+        }
     }
 
     fn status_list_bits(&self, _list_id: &str) -> StoreLookup<Vec<u8>> {
@@ -314,7 +352,7 @@ impl VerificationStore for BundleStore {
             else {
                 continue;
             };
-            if signer != issuer || purpose != &entry.status_purpose {
+            if !did_matches(signer.as_str(), issuer.as_str()) || purpose != &entry.status_purpose {
                 continue;
             }
             // Two good copies of one list: the later signing is the more
@@ -344,10 +382,13 @@ impl VerificationStore for BundleStore {
     /// the transaction it names, so an anchor with a receipt is unavailable
     /// here rather than confirmed.
     fn integrity_anchor(&self, credential_hash: &str) -> StoreLookup<AnchorEvidence> {
-        let holds_receipt = self
-            .anchor_receipts
-            .iter()
-            .any(|receipt| receipt_is_structurally_valid(credential_hash, receipt));
+        let holds_receipt = self.anchor_receipts.iter().any(|receipt| {
+            let issuer_doc = self
+                .did_documents
+                .get(&receipt.issuer_did)
+                .map(String::as_str);
+            receipt_is_structurally_valid_with_doc(credential_hash, receipt, issuer_doc)
+        });
         if holds_receipt {
             StoreLookup::Unavailable
         } else {

@@ -416,7 +416,7 @@ async fn sponsor_spend_builds_with_zero_http_evaluate_requests() {
     let record = AnchorRecord {
         root: "aa".repeat(32),
         leaf_count: 1,
-        issuer_did: crate::crypto::did::derive_did_key(&wallet.signing_key),
+        issuer_did: wallet.did.clone(),
         anchored_from: "2026-11-10T00:00:00Z".into(),
     };
 
@@ -453,12 +453,15 @@ async fn sponsor_spend_builds_with_zero_http_evaluate_requests() {
     );
 
     // Offline verification of the real Conway sponsored anchor tx CBOR with
-    // zero chain API: verify_cardano_tx_bytes succeeds for preprod and rejects
-    // tampered bytes, wrong network, and wrong tx_hash.
+    // zero chain API: verify_cardano_tx_bytes succeeds for preprod against the
+    // wallet's `#key-ed25519` key and rejects wrong keys, tampered bytes, wrong
+    // network, and wrong tx_hash.
+    let issuer_vk = wallet.signing_key.verifying_key();
     let parsed = alexandria_verify::vc::anchor::verify_cardano_tx_bytes(
         &built.signed_cbor,
         &built.tx_hash,
         "preprod",
+        Some(&issuer_vk),
     )
     .expect("real Conway sponsored anchor tx verifies offline without chain API");
     assert_eq!(parsed.root, record.root);
@@ -466,11 +469,24 @@ async fn sponsor_spend_builds_with_zero_http_evaluate_requests() {
     assert_eq!(parsed.issuer_did, record.issuer_did.as_str());
     assert_eq!(parsed.network_id, Some(0));
 
+    let wrong_vk = ed25519_dalek::SigningKey::from_bytes(&[0x42; 32]).verifying_key();
+    assert!(
+        alexandria_verify::vc::anchor::verify_cardano_tx_bytes(
+            &built.signed_cbor,
+            &built.tx_hash,
+            "preprod",
+            Some(&wrong_vk),
+        )
+        .is_err(),
+        "wrong issuer Ed25519 key must fail offline verification"
+    );
+
     assert!(
         alexandria_verify::vc::anchor::verify_cardano_tx_bytes(
             &built.signed_cbor,
             &built.tx_hash,
             "mainnet",
+            Some(&issuer_vk),
         )
         .is_err(),
         "preprod tx (network_id=0) must fail mainnet verification"
@@ -484,6 +500,7 @@ async fn sponsor_spend_builds_with_zero_http_evaluate_requests() {
             &tampered,
             &built.tx_hash,
             "preprod",
+            Some(&issuer_vk),
         )
         .is_err(),
         "tampered tx CBOR must fail offline verification"
@@ -513,7 +530,7 @@ fn recorded_preprod_tx_anchor_cbor_decodes_offline_with_pure_rust_cbor_verifier(
     );
     // Rejects as an anchor record because it has no label-1697 auxiliary data.
     assert!(alexandria_verify::vc::anchor::verify_cardano_tx_bytes(
-        &raw_bytes, ANCHOR_TX, "preprod"
+        &raw_bytes, ANCHOR_TX, "preprod", None
     )
     .is_err());
 }

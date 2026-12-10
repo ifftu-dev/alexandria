@@ -15,7 +15,7 @@ const CLOUD = 'https://cloud.example'
 const invitation: OrgInterview = {
   directory_url: CLOUD,
   invite: {
-    id: 'inv-1', audience: 'a', nonce: 'n', organization: 'Acme', subject_did: 'did:key:z6MkMe', role_label: 'Junior engineer',
+    id: 'inv-1', audience: 'a', nonce: 'n', organization: 'Acme', subject_did: 'did:peer:4zQmMe', role_label: 'Junior engineer',
     message: '', mode: 'alexandria', proposed_slots: [NOW + 86_400], meeting_url: null, run_id: null,
     created_at: NOW - 100, expires_at: NOW + 86_400,
   },

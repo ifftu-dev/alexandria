@@ -8,7 +8,7 @@ function installed(plugin_id: string, version: string): InstalledPlugin {
     plugin_id,
     name: plugin_id,
     version,
-    author_did: 'did:key:z',
+    author_did: 'did:peer:4zQm',
     install_path: '/p',
     source: 'builtin',
     manifest_json: '{}',
@@ -26,13 +26,13 @@ describe('pluginVersion', () => {
 
   it('lists each plugin once, at its newest installed version', () => {
     const list = newestPerPlugin([
-      installed('did:key:z#editor', '1.2.0'),
-      installed('did:key:z#editor', '1.10.0'),
-      installed('did:key:z#mcq', '1.0.0'),
+      installed('did:peer:4zQm#editor', '1.2.0'),
+      installed('did:peer:4zQm#editor', '1.10.0'),
+      installed('did:peer:4zQm#mcq', '1.0.0'),
     ])
     expect(list.map(p => `${p.plugin_id} ${p.version}`)).toEqual([
-      'did:key:z#editor 1.10.0',
-      'did:key:z#mcq 1.0.0',
+      'did:peer:4zQm#editor 1.10.0',
+      'did:peer:4zQm#mcq 1.0.0',
     ])
   })
 })

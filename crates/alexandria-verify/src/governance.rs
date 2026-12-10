@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use ed25519_dalek::{Signature, VerifyingKey};
 use serde::{Deserialize, Serialize};
 
-use crate::did::did_from_verifying_key;
+use crate::did::{parse_short_did, Did, IdentityPublicKeys};
 
 pub const GOVERNANCE_CERTIFICATE_VERSION: u16 = 1;
 pub const GOVERNANCE_GENESIS_VERSION: u16 = 1;
@@ -54,7 +54,7 @@ pub enum GenesisError {
     InvalidRules,
     #[error("governance genesis must contain seven canonically ordered independent members")]
     InvalidMembers,
-    #[error("governance genesis member id is not the did:key of that member's identity key")]
+    #[error("governance genesis member id is not the did:peer:4 of that member's identity key")]
     UnboundMemberId,
     #[error("governance genesis contains a malformed or reused member key")]
     InvalidMemberKey,
@@ -82,8 +82,13 @@ pub struct GenesisScope {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct GenesisMember {
-    /// Must equal the `did:key` derived from `identity_public_key_hex`.
+    /// Must equal the short-form `did:peer:4zQm...` derived from
+    /// `identity_did_document`, whose `#key-ed25519` matches
+    /// `identity_public_key_hex`.
     pub member_id: String,
+    /// Long-form `did:peer:4zQm...:z...` document committing to this member's
+    /// four identity keys.
+    pub identity_did_document: String,
     pub identity_public_key_hex: String,
     pub consensus_public_key_hex: String,
     pub governance_public_key_hex: String,
@@ -224,6 +229,11 @@ impl FoundingGenesisCore {
             MAX_GENESIS_ISSUER_BYTES,
         )
         .and_then(|_| {
+            for issuer in &self.qualification_policy.accepted_issuers {
+                if parse_short_did(issuer).is_err() {
+                    return Err(());
+                }
+            }
             validate_sorted_unique_identifiers(
                 &self.qualification_policy.accepted_assessment_evidence,
                 MAX_GENESIS_IDENTIFIER_BYTES,
@@ -264,7 +274,12 @@ impl FoundingGenesisCore {
                 }
             }
             let identity = decode_canonical_verifying_key(&member.identity_public_key_hex)?;
-            if member.member_id != did_from_verifying_key(&identity).as_str() {
+            let parsed_id = IdentityPublicKeys::from_long_did_matching_short(
+                &Did(member.member_id.clone()),
+                &member.identity_did_document,
+            )
+            .map_err(|_| GenesisError::UnboundMemberId)?;
+            if parsed_id.ed25519 != identity {
                 return Err(GenesisError::UnboundMemberId);
             }
         }
@@ -1015,19 +1030,21 @@ mod tests {
     }
 
     struct FounderKeys {
-        identity: SigningKey,
+        identity: crate::vc::sign::HybridSigningKey,
         consensus: SigningKey,
         governance: SigningKey,
     }
 
     fn member_id(keys: &FounderKeys) -> String {
-        did_from_verifying_key(&keys.identity.verifying_key()).0
+        keys.identity.short_did().0.clone()
     }
 
     fn genesis() -> (FoundingGenesisEnvelope, Vec<FounderKeys>) {
         let mut founder_keys: Vec<_> = (0..GOVERNANCE_COMMITTEE_SIZE)
             .map(|index| FounderKeys {
-                identity: SigningKey::from_bytes(&[20 + index as u8; 32]),
+                identity: crate::vc::sign::HybridSigningKey::from_ed25519_derived(
+                    SigningKey::from_bytes(&[20 + index as u8; 32]),
+                ),
                 consensus: SigningKey::from_bytes(&[40 + index as u8; 32]),
                 governance: SigningKey::from_bytes(&[1 + index as u8; 32]),
             })
@@ -1037,11 +1054,29 @@ mod tests {
             .iter()
             .map(|keys| GenesisMember {
                 member_id: member_id(keys),
-                identity_public_key_hex: hex::encode(keys.identity.verifying_key().to_bytes()),
+                identity_did_document: keys.identity.long_did().0.clone(),
+                identity_public_key_hex: hex::encode(
+                    keys.identity.ed25519().verifying_key().to_bytes(),
+                ),
                 consensus_public_key_hex: hex::encode(keys.consensus.verifying_key().to_bytes()),
                 governance_public_key_hex: hex::encode(keys.governance.verifying_key().to_bytes()),
             })
             .collect();
+        let mut accepted_issuers = vec![
+            crate::vc::sign::HybridSigningKey::from_ed25519_derived(SigningKey::from_bytes(
+                &[101; 32],
+            ))
+            .short_did()
+            .0
+            .clone(),
+            crate::vc::sign::HybridSigningKey::from_ed25519_derived(SigningKey::from_bytes(
+                &[102; 32],
+            ))
+            .short_did()
+            .0
+            .clone(),
+        ];
+        accepted_issuers.sort();
         let core = FoundingGenesisCore {
             genesis_version: GOVERNANCE_GENESIS_VERSION,
             protocol_version: GOVERNANCE_CERTIFICATE_VERSION,
@@ -1062,7 +1097,7 @@ mod tests {
             },
             qualification_policy: GenesisQualificationPolicy {
                 policy_version: "1".into(),
-                accepted_issuers: vec!["did:key:issuer-a".into(), "did:key:issuer-b".into()],
+                accepted_issuers,
                 accepted_assessment_evidence: vec![
                     "assessment-credential".into(),
                     "instructor-endorsement".into(),
@@ -1080,7 +1115,9 @@ mod tests {
             .iter()
             .map(|keys| FoundingAcceptance {
                 member_id: member_id(keys),
-                identity_signature_hex: hex::encode(keys.identity.sign(&signing_bytes).to_bytes()),
+                identity_signature_hex: hex::encode(
+                    keys.identity.ed25519().sign(&signing_bytes).to_bytes(),
+                ),
                 consensus_signature_hex: hex::encode(
                     keys.consensus.sign(&signing_bytes).to_bytes(),
                 ),
@@ -1186,11 +1223,22 @@ mod tests {
         );
 
         let (mut changed_policy, _) = genesis();
+        let extra = crate::vc::sign::HybridSigningKey::from_ed25519_derived(
+            SigningKey::from_bytes(&[103; 32]),
+        )
+        .short_did()
+        .0
+        .clone();
         changed_policy
             .core
             .qualification_policy
             .accepted_issuers
-            .push("did:key:issuer-c".into());
+            .push(extra);
+        changed_policy
+            .core
+            .qualification_policy
+            .accepted_issuers
+            .sort();
         assert_eq!(
             changed_policy.verify(None),
             Err(GenesisError::InvalidAcceptances)
@@ -1220,7 +1268,8 @@ mod tests {
         second.core.scope.scope_id = "data-science".into();
         let bytes = second.core.acceptance_signing_bytes().unwrap();
         for (acceptance, keys) in second.acceptances.iter_mut().zip(keys) {
-            acceptance.identity_signature_hex = hex::encode(keys.identity.sign(&bytes).to_bytes());
+            acceptance.identity_signature_hex =
+                hex::encode(keys.identity.ed25519().sign(&bytes).to_bytes());
             acceptance.consensus_signature_hex =
                 hex::encode(keys.consensus.sign(&bytes).to_bytes());
             acceptance.governance_signature_hex =
@@ -1233,7 +1282,7 @@ mod tests {
     }
 
     /// Pins the DAO id derivation. A change here is a wire-format change.
-    const FIXTURE_DAO_ID: &str = "d7e67e0c8cae9c3714f47ec6eb9a353bd5eac209d6ac6989a2a5ee791356f928";
+    const FIXTURE_DAO_ID: &str = "95aab4e2ad7fa61947ed9baa9ac80253be3d408744e8bd7d0ab345a6fcfa39b7";
 
     #[test]
     fn dao_id_is_the_domain_separated_hash_of_the_core_alone() {
@@ -1269,7 +1318,10 @@ mod tests {
         // keys, is not an identity binding.
         let mut claimed = genesis.core.clone();
         for (member, keys) in claimed.members.iter_mut().zip(&keys) {
-            member.member_id = did_from_verifying_key(&keys.consensus.verifying_key()).0;
+            let consensus_id =
+                crate::vc::sign::HybridSigningKey::from_ed25519_derived(keys.consensus.clone());
+            member.member_id = consensus_id.short_did().0.clone();
+            member.identity_did_document = consensus_id.long_did().0.clone();
         }
         claimed
             .members

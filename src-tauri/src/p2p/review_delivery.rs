@@ -14,9 +14,10 @@ use crate::{
         irl_review,
     },
 };
-use alexandria_verify::did::{derive_did_key, parse_did_key, resolve_did_key};
+use alexandria_verify::did::{Did, IdentityPublicKeys};
+use alexandria_verify::vc::sign::HybridSigningKey;
 use anyhow::{anyhow, ensure, Context, Result};
-use ed25519_dalek::{Signature, Signer, SigningKey};
+use ed25519_dalek::{Signature, Signer};
 use libp2p::PeerId;
 use serde::{Deserialize, Serialize};
 use std::{sync::Arc, time::Duration};
@@ -198,6 +199,8 @@ fn handle(db: &Database, local: &str, actor: &str, request: Request) -> Result<R
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Frame {
     did: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    did_document: Option<String>,
     nonce: String,
     at: i64,
     body: String,
@@ -238,7 +241,7 @@ impl Frame {
         ))?)
     }
     fn sign(
-        key: &SigningKey,
+        key: &HybridSigningKey,
         from: PeerId,
         to: PeerId,
         nonce: String,
@@ -246,13 +249,18 @@ impl Frame {
         body: &impl Serialize,
     ) -> Result<Self> {
         let mut f = Self {
-            did: derive_did_key(key).0,
+            did: key.short_did().0.clone(),
+            did_document: Some(key.long_did().0.clone()),
             nonce,
             at: chrono::Utc::now().timestamp(),
             body: serde_json::to_string(body)?,
             signature: String::new(),
         };
-        f.signature = hex::encode(key.sign(&f.signing_bytes(from, to, reply)?).to_bytes());
+        f.signature = hex::encode(
+            key.ed25519()
+                .sign(&f.signing_bytes(from, to, reply)?)
+                .to_bytes(),
+        );
         Ok(f)
     }
     fn verify(&self, from: PeerId, to: PeerId, reply: bool) -> Result<()> {
@@ -260,7 +268,11 @@ impl Frame {
             self.at.abs_diff(chrono::Utc::now().timestamp()) <= 120 && self.nonce.len() == 36,
             "expired request"
         );
-        let key = resolve_did_key(&parse_did_key(&self.did)?)?;
+        let key = IdentityPublicKeys::resolve_from_did_or_doc(
+            &Did(self.did.clone()),
+            self.did_document.as_deref(),
+        )?
+        .ed25519;
         key.verify_strict(
             &self.signing_bytes(from, to, reply)?,
             &Signature::from_slice(&hex::decode(&self.signature)?)?,
@@ -271,13 +283,13 @@ impl Frame {
 
 pub(crate) fn respond(
     db: &Database,
-    key: &SigningKey,
+    key: &HybridSigningKey,
     me: PeerId,
     peer: PeerId,
     f: Frame,
 ) -> Result<Frame> {
     f.verify(peer, me, false)?;
-    let local = derive_did_key(key);
+    let local = key.short_did();
     ensure!(
         crate::settings::SettingsStore::get(
             db.conn(),
@@ -325,7 +337,7 @@ pub(crate) fn respond(
 pub(crate) struct Client {
     tx: mpsc::Sender<SwarmCommand>,
     me: PeerId,
-    key: Arc<SigningKey>,
+    key: Arc<HybridSigningKey>,
     db: InboundDatabase,
     events: mpsc::Sender<super::types::P2pEvent>,
     identities: Arc<tokio::sync::RwLock<std::collections::HashMap<PeerId, String>>>,
@@ -334,7 +346,7 @@ impl Client {
     pub fn new(
         tx: mpsc::Sender<SwarmCommand>,
         me: PeerId,
-        key: Arc<SigningKey>,
+        key: Arc<HybridSigningKey>,
         db: InboundDatabase,
         events: mpsc::Sender<super::types::P2pEvent>,
     ) -> Self {
@@ -407,7 +419,7 @@ impl Client {
         &self,
         f: impl FnOnce(&Database, &str) -> Result<T> + Send + 'static,
     ) -> Result<T> {
-        let did = derive_did_key(&self.key).0;
+        let did = self.key.short_did().0.clone();
         self.db
             .run("p2p.review-delivery", move |db| {
                 if crate::settings::SettingsStore::get(
@@ -726,13 +738,14 @@ pub(crate) async fn recover_pending_terms(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ed25519_dalek::SigningKey;
 
     #[test]
     fn review_uses_a_stable_stream_and_signs_the_profile_network() {
         let signer = SigningKey::from_bytes(&[63; 32]);
         let (from, to) = (PeerId::random(), PeerId::random());
         let frame = Frame::sign(
-            &signer,
+            &crate::crypto::did::test_hybrid(&signer),
             from,
             to,
             uuid::Uuid::new_v4().to_string(),
@@ -754,9 +767,9 @@ mod tests {
     fn queue_retries_database_failures_and_denies_a_non_member() {
         let db = Database::open_in_memory().unwrap();
         db.run_migrations().unwrap();
-        let owner = SigningKey::from_bytes(&[61; 32]);
-        let owner_did = derive_did_key(&owner);
-        let other = SigningKey::from_bytes(&[62; 32]);
+        let owner = crate::crypto::did::test_hybrid(&SigningKey::from_bytes(&[61; 32]));
+        let owner_did = owner.short_did().clone();
+        let other = crate::crypto::did::test_hybrid(&SigningKey::from_bytes(&[62; 32]));
         db.conn().execute("INSERT INTO courses(id,title,author_address,creator_did) VALUES('c','Course','addr',?1)", [owner_did.as_str()]).unwrap();
         db.conn()
             .execute(

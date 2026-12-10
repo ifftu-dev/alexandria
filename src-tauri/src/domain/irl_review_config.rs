@@ -7,7 +7,7 @@ use crate::domain::course_document::ASSESSMENT_PASS_SCORE;
 
 /// Canonical manifest id of the bundled IRL Review plugin.
 pub const IRL_REVIEW_PLUGIN_ID: &str =
-    "did:key:z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z#irl-review";
+    "did:peer:4zQmWJsTd59GJNhbQtse6XtcUU8wqS4BgQ2f4axw3P1GGw2G#irl-review";
 
 pub const IRL_REVIEW_CONFIG_FORMAT_VERSION: u32 = 1;
 pub const DEFAULT_IRL_MAX_FILE_BYTES: u64 = 20 * 1024 * 1024;

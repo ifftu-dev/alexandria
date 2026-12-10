@@ -199,8 +199,8 @@ pub async fn set_account_roles(
         .await
 }
 
-/// Derive the active profile's `did:key`. Returns `None` when the
-/// vault is locked so the UI can render in locked-read-only mode.
+/// Derive the active profile's `did:peer:4` short identifier. Returns `None`
+/// when the vault is locked so the UI can render in locked-read-only mode.
 #[tauri::command]
 pub async fn get_local_did(state: State<'_, AppState>) -> Result<Option<String>, String> {
     let ks_guard = state.keystore.lock().await;
@@ -213,12 +213,13 @@ pub async fn get_local_did(state: State<'_, AppState>) -> Result<Option<String>,
     };
     drop(ks_guard);
     let w = wallet::wallet_from_mnemonic(&mnemonic).map_err(|e| e.to_string())?;
-    let did = crate::crypto::did::derive_did_key(&w.signing_key);
-    let did_str = did.as_str().to_string();
+    let did_str = w.did.as_str().to_string();
+    let did_long_str = w.did_long.as_str().to_string();
 
-    // Cache the DID (device scope) so the swarm event loop — which has
-    // no keystore access — can answer graph-fetch requests for its own
-    // owner. Best-effort: a failure here must not break DID resolution.
+    // Cache the DID (device scope) and verified long-form document so the swarm
+    // event loop — which has no keystore access — can answer graph-fetch and
+    // verification requests for its own owner. Best-effort: a failure here must
+    // not break DID resolution.
     let cached_did = did_str.clone();
     let _ = state
         .db_executor
@@ -232,7 +233,10 @@ pub async fn get_local_did(state: State<'_, AppState>) -> Result<Option<String>,
                     crate::settings::registry::keys::IDENTITY_LOCAL_DID,
                     cached_did,
                 )
-                .map_err(|e| e.to_string())
+                .map_err(|e| e.to_string())?;
+                crate::crypto::did::store_did_document(db.conn(), &did_long_str)
+                    .map_err(|e| e.to_string())?;
+                Ok(())
             },
         )
         .await;
@@ -265,11 +269,9 @@ pub async fn resolve_display_names(
         match ks_guard.as_ref().and_then(|ks| ks.retrieve_mnemonic().ok()) {
             Some(mnemonic) => {
                 drop(ks_guard);
-                wallet::wallet_from_mnemonic(&mnemonic).ok().map(|w| {
-                    crate::crypto::did::derive_did_key(&w.signing_key)
-                        .as_str()
-                        .to_string()
-                })
+                wallet::wallet_from_mnemonic(&mnemonic)
+                    .ok()
+                    .map(|w| w.did.as_str().to_string())
             }
             None => None,
         }

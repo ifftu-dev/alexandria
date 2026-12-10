@@ -31,7 +31,6 @@
 //!      - Legacy full-row `guardian_activity_rows` filtered on read.
 
 use app_lib::credentials::{self, IssueCredentialRequest};
-use app_lib::crypto::did::derive_did_key;
 use app_lib::crypto::guardian as invite_codec;
 use app_lib::crypto::wallet;
 use app_lib::db::Database;
@@ -58,7 +57,9 @@ const CHILD_PEER: &str = "12D3KooWChildDevice";
 
 struct Person {
     db: Database,
+    wallet: wallet::Wallet,
     signing_key: SigningKey,
+    hybrid_key: alexandria_verify::vc::sign::HybridSigningKey,
     did: String,
     stake: String,
 }
@@ -68,10 +69,13 @@ struct Person {
 fn person(role: &str, name: &str, birthdate: Option<&str>, activation: &str) -> Person {
     let w = wallet::generate_wallet().expect("generate wallet");
     let signing_key = SigningKey::from_bytes(&w.signing_key.to_bytes());
-    let did = derive_did_key(&signing_key).as_str().to_string();
+    let hybrid_key = w.hybrid_signing_key();
+    let did = w.did.as_str().to_string();
 
     let db = Database::open_in_memory().expect("in-memory db");
     db.run_migrations().expect("migrations");
+    app_lib::crypto::key_registry::store_did_document(db.conn(), w.did_long.as_str())
+        .expect("store did document");
     db.conn()
         .execute(
             "INSERT INTO local_identity \
@@ -101,9 +105,11 @@ fn person(role: &str, name: &str, birthdate: Option<&str>, activation: &str) -> 
 
     Person {
         db,
-        signing_key,
-        did,
         stake: w.stake_address.clone(),
+        wallet: w,
+        signing_key,
+        hybrid_key,
+        did,
     }
 }
 
@@ -148,7 +154,7 @@ fn parent_builds_link(
     code: &str,
     link_id: &str,
 ) -> GuardianRequest {
-    let parent_did = app_lib::credentials::Issuer::from_key(parent.signing_key.clone());
+    let parent_did = app_lib::credentials::Issuer::from_wallet(&parent.wallet);
     let req = IssueCredentialRequest {
         credential_type: CredentialType::RoleCredential,
         subject: app_lib::crypto::did::Did(invite.child_did.clone()),
@@ -1270,7 +1276,14 @@ fn with<T>(store: &Store, f: impl FnOnce(&rusqlite::Connection) -> T) -> T {
     let guard = store.lock().unwrap();
     f(guard.as_ref().unwrap().conn())
 }
-async fn node(person: Person) -> (P2pNode, Store, SigningKey, Endpoint) {
+async fn node(
+    person: Person,
+) -> (
+    P2pNode,
+    Store,
+    alexandria_verify::vc::sign::HybridSigningKey,
+    Endpoint,
+) {
     let transport = derive_libp2p_keypair(&person.signing_key.to_bytes(), &[7; 32]).unwrap();
     let store = Arc::new(Mutex::new(Some(person.db)));
     let (tx, mut rx) = tokio::sync::mpsc::channel(128);
@@ -1291,10 +1304,11 @@ async fn node(person: Person) -> (P2pNode, Store, SigningKey, Endpoint) {
     .unwrap();
     let endpoint = Endpoint {
         did: person.did,
+        did_document: Some(person.hybrid_key.long_did().0.clone()),
         peer: n.peer_id().to_string(),
         addresses,
     };
-    (n, store, person.signing_key, endpoint)
+    (n, store, person.hybrid_key, endpoint)
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1331,7 +1345,7 @@ async fn independent_help_requires_a_current_org_appointment_and_real_recipient_
     link_adult_to_child(&child, &b, "Adult B", ADULT_B_PEER, "adult-b", "2016-01-01");
     let (mut ordinary, ward, wkey, w) = node(child).await;
     ordinary.shutdown().await;
-    let child_key = derive_libp2p_keypair(&wkey.to_bytes(), &[7; 32]).unwrap();
+    let child_key = derive_libp2p_keypair(&wkey.ed25519().to_bytes(), &[7; 32]).unwrap();
     let mut child = P2pNode::safety_sender(child_key).unwrap();
     assert_eq!(child.peer_id().to_string(), w.peer);
     let (mut org_node, issuer, ikey, o) =
@@ -1362,7 +1376,8 @@ async fn independent_help_requires_a_current_org_appointment_and_real_recipient_
         expires: now + 3600,
         enabled: true,
     };
-    let signed = |appointment: &Appointment, key: &SigningKey| {
+    let signed = |appointment: &Appointment,
+                  key: &alexandria_verify::vc::sign::HybridSigningKey| {
         let proof = org::sign(
             &serde_json::to_value(appointment).unwrap(),
             &descriptor.domain,
@@ -1383,7 +1398,7 @@ async fn independent_help_requires_a_current_org_appointment_and_real_recipient_
             db,
             &network,
             &descriptor,
-            &signed(&appointment, &a.signing_key),
+            &signed(&appointment, &a.hybrid_key),
             &wkey,
             &w.peer,
             now

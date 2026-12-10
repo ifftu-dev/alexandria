@@ -89,7 +89,7 @@ async fn registration_response_binds_receipt_to_the_registered_profile() {
         let mut request = [0; 8192];
         let count = socket.read(&mut request).await.unwrap();
         let request = String::from_utf8_lossy(&request[..count]);
-        assert!(request.starts_with("PUT /api/push/devices/for/did:key:"));
+        assert!(request.starts_with("PUT /api/push/devices/for/did:peer:4"));
         assert!(request.contains("x-alexandria-proof:"));
         let body = r#"{"recipient":"11111111-1111-4111-8111-111111111111"}"#;
         versioned_response(&mut socket, 200, body, wire_version(&request)).await;
@@ -130,7 +130,7 @@ async fn registration_response_binds_receipt_to_the_registered_profile() {
         "recipient": "11111111-1111-4111-8111-111111111111",
         "kind": "offer_sent", "id": "22222222-2222-4222-8222-222222222222",
         "eventId": "offer_sent:22222222-2222-4222-8222-222222222222",
-        "route": "/settings/organisations", "title": "Private provider name", "body": "did:key:private-provider-content"
+        "route": "/settings/organisations", "title": "Private provider name", "body": "did:peer:4private-provider-content"
     }});
     let recorded = receive(&state, admitted(&state), received)
         .await
@@ -209,7 +209,7 @@ async fn offline_opt_out_survives_restart_and_rotation_until_original_device_is_
         for code in [503, 204] {
             let (mut socket, _) = listener.accept().await.unwrap();
             let (header, _) = request(&mut socket).await;
-            assert!(header.starts_with("DELETE /api/push/devices/for/did:key:"));
+            assert!(header.starts_with("DELETE /api/push/devices/for/did:peer:4"));
             assert!(header
                 .lines()
                 .next()
@@ -499,7 +499,7 @@ async fn interrupted_put_is_cleaned_at_original_origin_after_restart_and_origin_
         // Cloud has committed the PUT; its response is lost with the connection.
         let (mut cleanup, _) = old.accept().await.unwrap();
         let (header, _) = request(&mut cleanup).await;
-        assert!(header.starts_with("DELETE /api/push/devices/for/did:key:"));
+        assert!(header.starts_with("DELETE /api/push/devices/for/did:peer:4"));
         assert!(header
             .lines()
             .next()
@@ -1686,7 +1686,7 @@ async fn native_and_transport_failures_have_their_own_codes() {
         "http://cloud.example",
         &key,
         reqwest::Method::PUT,
-        "/api/push/devices/for/did:key:z",
+        "/api/push/devices/for/did:peer:4z",
         None,
         1,
     )

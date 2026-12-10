@@ -42,10 +42,14 @@ fn uuid_like() -> String {
     format!("{nanos}-{}-{seq}", std::process::id())
 }
 
-/// Derive a `did:key` from a role-keyed signing key.
+/// Derive a deterministic four-key hybrid signing key from a role label.
+pub fn test_hybrid(role: &str) -> alexandria_verify::vc::sign::HybridSigningKey {
+    alexandria_verify::vc::sign::HybridSigningKey::from_ed25519_derived(test_key(role))
+}
+
+/// Derive a `did:peer:4` short DID from a role-keyed signing key.
 pub fn test_did(role: &str) -> Did {
-    let key = test_key(role);
-    app_lib::crypto::did::derive_did_key(&key)
+    test_hybrid(role).short_did().clone()
 }
 
 /// Deterministic ISO-8601 timestamp for snapshot tests.

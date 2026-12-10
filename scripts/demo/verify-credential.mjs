@@ -1,37 +1,26 @@
 #!/usr/bin/env node
 // Verify an Alexandria credential with nothing but Node's standard library.
 //
-// No Alexandria code, no Alexandria server, no npm packages. The credential
-// is a W3C Verifiable Credential (Data Model 2.0) secured with a Data
-// Integrity proof, cryptosuite `eddsa-jcs-2022`, so the whole check is three
-// standard primitives — JCS (RFC 8785), SHA-256 and Ed25519 — plus the
-// did:key encoding (multibase base58btc, multicodec 0xed01). Revocation is a
-// Bitstring Status List. The algorithm is the W3C one, restated with the test
-// vectors in crates/alexandria-verify/tests/vectors/README.md; this file is an
+// No Alexandria code, no Alexandria server, no npm packages. Identities are
+// four-key DIF `did:peer:4` identifiers committing via SHA2-256 to an Ed25519
+// signing key, an ML-DSA-65 signing key, an SLH-DSA-SHA2-192s reserve key, and
+// an X-Wing sealing key. The credential is a W3C Verifiable Credential (Data
+// Model 2.0) secured with a Data Integrity proof set (`eddsa-jcs-2022` and
+// `mldsa65-jcs-2024`). Revocation is a Bitstring Status List. The algorithm is
+// the W3C one, restated with the test vectors in
+// crates/alexandria-verify/tests/vectors/README.md; this file is an
 // independent implementation of it.
 //
 //   node scripts/demo/verify-credential.mjs <file.json> [--at 2026-10-09T00:00:00Z]
 //
 // <file.json> may be: a bare credential, an array of credentials, or the
 // bundle the app exports from Credentials → Export (which also carries the
-// status lists, so revocation can be checked offline). The bundle comes from
-// the person presenting it, so a list in it counts for a credential only as a
-// document that credential's issuer signed for that entry; anything else
-// leaves the credential pending. Unsigned `status_lists` rows are never read.
-//
-// A credential whose `statusListCredential` is an https URL names a list the
-// issuer publishes; this fetches it (plain GET, one request per list), checks
-// that what came back is that list signed by that issuer, and reads the bit.
-// It fetches even when a bundle carries a copy of the list: the copy is the
-// list as of export, and a revocation made after the export is only on the
-// host. The fetched list replaces the copy unless it is older than the copy.
-// `--offline` skips the fetch: a bundle's copy is used, and a list nobody
-// supplied is reported as pending.
+// status lists and issuer DID documents, so revocation can be checked offline).
 //
 // Output, per credential: who issued it, to whom, what it claims, whether the
-// signature verifies against the issuer's did:key, whether it is in its
-// validity window, and its revocation status with where that list came from.
-// Three separate answers on purpose; never one green tick.
+// proof set verifies against the issuer's hash-verified did:peer:4 document,
+// whether it is in its validity window, and its revocation status with where
+// that list came from. Three separate answers on purpose; never one green tick.
 
 import { readFileSync } from 'node:fs'
 import { createHash, createPublicKey, verify as cryptoVerify } from 'node:crypto'
@@ -54,9 +43,10 @@ export function jcs(value) {
   throw new Error(`JCS: unsupported value ${typeof value}`)
 }
 
-// ---------- base58btc + did:key ----------
+// ---------- base58btc + did:peer:4 ----------
 const ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
 export function base58Decode(text) {
+  if (!text.length) throw new Error('base58: empty input')
   let n = 0n
   for (const ch of text) {
     const i = ALPHABET.indexOf(ch)
@@ -69,15 +59,125 @@ export function base58Decode(text) {
   return Uint8Array.from(bytes)
 }
 
-/** did:key:z6Mk… → 32-byte Ed25519 public key. */
-export function didKeyToPublicKey(did) {
-  const m = /^did:key:z([1-9A-HJ-NP-Za-km-z]+)$/.exec(did)
-  if (!m) throw new Error(`not a did:key: ${did}`)
-  const decoded = base58Decode(m[1])
-  if (decoded.length !== 34 || decoded[0] !== 0xed || decoded[1] !== 0x01) {
-    throw new Error('did:key is not an Ed25519 key (expected multicodec 0xed01)')
+const ED25519_SPKI_PREFIX = Buffer.from('302a300506032b6570032100', 'hex')
+const MLDSA65_SPKI_PREFIX = Buffer.from('308207b2300b0609608648016503040312038207a100', 'hex')
+
+function parseShortPeerDid4Digest(did) {
+  if (typeof did !== 'string' || !did.startsWith('did:peer:4z')) return null
+  const rest = did.slice('did:peer:4'.length)
+  if (rest.includes(':') || rest.includes('#')) return null
+  try {
+    const mh = base58Decode(rest.slice(1))
+    if (mh.length !== 34 || mh[0] !== 0x12 || mh[1] !== 0x20) return null
+    return Buffer.from(mh.slice(2))
+  } catch {
+    return null
   }
-  return decoded.slice(2)
+}
+
+function isLongPeerDid4(did) {
+  return typeof did === 'string' && did.startsWith('did:peer:4z') && did.slice('did:peer:4'.length).includes(':')
+}
+
+function isValidPeerDid4(did) {
+  if (parseShortPeerDid4Digest(did)) return true
+  if (isLongPeerDid4(did)) {
+    try {
+      resolveDidPeer4(did)
+      return true
+    } catch {
+      return false
+    }
+  }
+  return false
+}
+
+/**
+ * Resolve a long-form `did:peer:4zQm…:z…` into its hash-verified Ed25519 and
+ * ML-DSA-65 public keys (and verify all four committed Multikey entries).
+ */
+export function resolveDidPeer4(longDid, expectedShortDid = null) {
+  if (typeof longDid !== 'string' || !longDid.startsWith('did:peer:4z')) {
+    throw new Error(`not a did:peer:4: ${longDid}`)
+  }
+  const rest = longDid.slice('did:peer:4'.length)
+  const colon = rest.indexOf(':')
+  if (colon < 0 || rest.indexOf(':', colon + 1) >= 0) {
+    throw new Error('not a long-form did:peer:4')
+  }
+  const hashPart = rest.slice(0, colon)
+  const encodedDoc = rest.slice(colon + 1)
+  const shortDid = `did:peer:4${hashPart}`
+  if (expectedShortDid && shortDid !== expectedShortDid) {
+    throw new Error('did:peer:4 short DID does not match expected issuer')
+  }
+  const expectedDigest = parseShortPeerDid4Digest(shortDid)
+  if (!expectedDigest) throw new Error('did:peer:4 hash is not a SHA2-256 multihash')
+  if (!encodedDoc.startsWith('z')) throw new Error('did:peer:4 encoded document is not base58btc')
+  const actualDigest = createHash('sha256').update(Buffer.from(encodedDoc, 'ascii')).digest()
+  if (!actualDigest.equals(expectedDigest)) {
+    throw new Error('did:peer:4 SHA2-256 document hash mismatch')
+  }
+  const prefixed = base58Decode(encodedDoc.slice(1))
+  if (prefixed.length < 2 || prefixed[0] !== 0x80 || prefixed[1] !== 0x04) {
+    throw new Error('did:peer:4 document multicodec is not JSON (0x0200)')
+  }
+  const doc = JSON.parse(Buffer.from(prefixed.slice(2)).toString('utf8'))
+  if (!Array.isArray(doc.verificationMethod) || doc.verificationMethod.length !== 4) {
+    throw new Error('did:peer:4 document must contain exactly 4 verification methods')
+  }
+  const methods = new Map()
+  for (const vm of doc.verificationMethod) {
+    if (vm.type !== 'Multikey' || typeof vm.id !== 'string' || typeof vm.publicKeyMultibase !== 'string') {
+      throw new Error('invalid Multikey verificationMethod entry')
+    }
+    methods.set(vm.id, vm.publicKeyMultibase)
+  }
+
+  const edMb = methods.get('#key-ed25519')
+  if (!edMb?.startsWith('z')) throw new Error('missing #key-ed25519')
+  const edDecoded = base58Decode(edMb.slice(1))
+  if (edDecoded.length !== 34 || edDecoded[0] !== 0xed || edDecoded[1] !== 0x01) {
+    throw new Error('#key-ed25519 is not multicodec 0xed01')
+  }
+  const ed25519 = edDecoded.slice(2)
+
+  const mlMb = methods.get('#key-mldsa65')
+  if (!mlMb?.startsWith('u')) throw new Error('missing #key-mldsa65')
+  const mlDecoded = Buffer.from(mlMb.slice(1), 'base64url')
+  if (mlDecoded.length !== 1954 || mlDecoded[0] !== 0x91 || mlDecoded[1] !== 0x24) {
+    throw new Error('#key-mldsa65 is not multicodec 0x1211')
+  }
+  const mldsa65 = mlDecoded.subarray(2)
+
+  const slhMb = methods.get('#key-slhdsa192s')
+  if (!slhMb?.startsWith('u')) throw new Error('missing #key-slhdsa192s')
+  const slhDecoded = Buffer.from(slhMb.slice(1), 'base64url')
+  if (slhDecoded.length !== 50 || slhDecoded[0] !== 0xa4 || slhDecoded[1] !== 0x24) {
+    throw new Error('#key-slhdsa192s is not multicodec 0x1224')
+  }
+
+  const xwMb = methods.get('#key-xwing')
+  if (!xwMb?.startsWith('u')) throw new Error('missing #key-xwing')
+  const xwDecoded = Buffer.from(xwMb.slice(1), 'base64url')
+  if (xwDecoded.length !== 1218 || xwDecoded[0] !== 0x8e || xwDecoded[1] !== 0x24) {
+    throw new Error('#key-xwing is not multicodec 0x120e')
+  }
+
+  const rel = (name) => (Array.isArray(doc[name]) ? doc[name] : [])
+  const auth = rel('authentication')
+  const assertM = rel('assertionMethod')
+  const ka = rel('keyAgreement')
+  if (!auth.includes('#key-ed25519')) throw new Error('#key-ed25519 missing from authentication')
+  if (!assertM.includes('#key-ed25519') || !assertM.includes('#key-mldsa65')) {
+    throw new Error('assertionMethod must contain #key-ed25519 and #key-mldsa65')
+  }
+  if (!ka.includes('#key-xwing')) throw new Error('#key-xwing missing from keyAgreement')
+  if (auth.includes('#key-slhdsa192s') || assertM.includes('#key-slhdsa192s') || ka.includes('#key-slhdsa192s')) {
+    throw new Error('#key-slhdsa192s reserve key must not be in day-to-day relationships')
+  }
+
+  return { shortDid, ed25519, mldsa65 }
 }
 
 /** The issuer's DID: `issuer` itself, or the `id` of an issuer object (VC 2.0). */
@@ -86,26 +186,60 @@ export function issuerId(vc) {
   return issuer && typeof issuer === 'object' ? issuer.id ?? null : issuer ?? null
 }
 
-function b64urlDecode(s) {
-  return new Uint8Array(Buffer.from(s.replace(/-/g, '+').replace(/_/g, '/'), 'base64'))
+function ed25519Verify(publicKey, message, signature) {
+  const key = createPublicKey({
+    key: Buffer.concat([ED25519_SPKI_PREFIX, Buffer.from(publicKey)]),
+    format: 'der',
+    type: 'spki',
+  })
+  return cryptoVerify(null, Buffer.from(message), key, Buffer.from(signature))
 }
 
-function ed25519Verify(publicKey, message, signature) {
-  // Raw Ed25519 public key → SubjectPublicKeyInfo DER, which node:crypto accepts.
-  const spkiPrefix = Buffer.from('302a300506032b6570032100', 'hex')
-  const key = createPublicKey({ key: Buffer.concat([spkiPrefix, Buffer.from(publicKey)]), format: 'der', type: 'spki' })
+function mldsa65Verify(publicKey, message, signature) {
+  const key = createPublicKey({
+    key: Buffer.concat([MLDSA65_SPKI_PREFIX, Buffer.from(publicKey)]),
+    format: 'der',
+    type: 'spki',
+  })
   return cryptoVerify(null, Buffer.from(message), key, Buffer.from(signature))
+}
+
+function hoistContextMatches(docCtx, proofCtx) {
+  if (docCtx === undefined) return false
+  if (JSON.stringify(docCtx) === JSON.stringify(proofCtx)) return true
+  if (Array.isArray(docCtx) && Array.isArray(proofCtx)) {
+    return docCtx.length >= proofCtx.length &&
+      proofCtx.every((entry, idx) => JSON.stringify(docCtx[idx]) === JSON.stringify(entry))
+  }
+  return false
+}
+
+function suiteHashData(document, proof, alg) {
+  const config = { ...proof }
+  delete config.proofValue
+  if (Object.hasOwn(config, '@context')) {
+    if (!hoistContextMatches(document['@context'], config['@context'])) {
+      throw new Error('proof @context does not match document @context')
+    }
+  } else {
+    config['@context'] = document['@context']
+  }
+  return Buffer.concat([
+    createHash(alg).update(Buffer.from(jcs(config), 'utf8')).digest(),
+    createHash(alg).update(Buffer.from(jcs(document), 'utf8')).digest(),
+  ])
 }
 
 // ---------- the check ----------
 /**
  * Verify one credential.
  * @param {object} vc the signed credential
- * @param {object} [context] { now: Date, keyRegistry: [{did,key_id,public_key_hex}], statusLists: { [listId]: Uint8Array } }
+ * @param {object} [context] { now: Date, didDocuments: { [shortDid]: longDid }, statusLists: { [listId]: Uint8Array }, requiredSuites?: string[] }
  */
 export function verifyCredential(vc, context = {}) {
   const now = context.now ?? new Date()
   const issuer = issuerId(vc)
+  const requiredSuites = context.requiredSuites ?? ['eddsa-jcs-2022', 'mldsa65-jcs-2024']
   const result = {
     id: vc.id ?? null,
     issuer,
@@ -119,53 +253,98 @@ export function verifyCredential(vc, context = {}) {
     validity: 'unknown',
     status: 'unknown',
     reasons: [],
-    // Why the result is pending, in the verification library's terms.
     pendingReasons: [],
-    // The bits read, whatever the decision; and the earliest `validFrom` of
-    // the lists they were read from, null when none was dated.
     revoked: false,
     suspended: false,
     statusValidFrom: null,
   }
 
-  // 1. Issuer key: a did:key is its key, whatever the registry says; any
-  // other DID method is looked up in the registry.
-  let publicKey = null
-  const registered = (context.keyRegistry ?? []).find((k) => k.did === issuer)
-  if (registered && !String(issuer).startsWith('did:key:')) publicKey = Buffer.from(registered.public_key_hex, 'hex')
-  else {
-    try { publicKey = didKeyToPublicKey(issuer) } catch (e) {
-      // Not self-resolving and no registry entry: the signature cannot be
-      // judged either way. That is pending, not a forgery.
-      result.signature = 'unverified: issuer key not available'
+  // 1. Issuer identity: resolve four-key did:peer:4 from long issuer DID,
+  // attached `issuerDidDocument`, or `context.didDocuments`. Legacy `did:key`
+  // and unknown methods are rejected outright.
+  let keys = null
+  if (isLongPeerDid4(issuer)) {
+    try {
+      if (vc.issuerDidDocument && vc.issuerDidDocument !== issuer) {
+        throw new Error('issuerDidDocument disagrees with long issuer DID')
+      }
+      keys = resolveDidPeer4(issuer)
+    } catch (e) {
       result.reasons.push(`issuer: ${e.message}`)
-      result.pendingReasons.push('issuer_key_missing')
     }
+  } else if (parseShortPeerDid4Digest(issuer)) {
+    if (typeof vc.issuerDidDocument === 'string') {
+      try {
+        keys = resolveDidPeer4(vc.issuerDidDocument, issuer)
+      } catch (e) {
+        result.reasons.push(`issuer: ${e.message}`)
+      }
+    } else {
+      const stored = context.didDocuments?.[issuer]
+      if (typeof stored === 'string') {
+        try {
+          keys = resolveDidPeer4(stored, issuer)
+        } catch (e) {
+          result.reasons.push(`issuer: ${e.message}`)
+        }
+      } else {
+        result.signature = 'unverified: issuer DID document not available'
+        result.reasons.push('issuer: did:peer:4 document not supplied')
+        result.pendingReasons.push('issuer_key_missing')
+      }
+    }
+  } else {
+    result.reasons.push(`issuer: unsupported DID method (${issuer})`)
   }
 
-  // 2-5. eddsa-jcs-2022: hashData = SHA-256(JCS(proof config)) || SHA-256(JCS(document)),
-  // proofValue = multibase base58btc of Ed25519(hashData).
-  const proof = vc.proof
-  if (!proof || typeof proof !== 'object') result.reasons.push('credential has no proof')
-  else if (proof.type !== 'DataIntegrityProof' || proof.cryptosuite !== 'eddsa-jcs-2022') {
-    result.reasons.push(`unsupported proof: ${proof.type} / ${proof.cryptosuite ?? 'no cryptosuite'}`)
-  } else if (proof.proofPurpose !== 'assertionMethod') result.reasons.push('proofPurpose is not assertionMethod')
-  else if (typeof proof.verificationMethod !== 'string' || proof.verificationMethod.split('#')[0] !== issuer || !proof.verificationMethod.split('#')[1]) {
-    result.reasons.push('verificationMethod is not controlled by the issuer')
-  } else if (publicKey) {
+  // 2-5. Proof set: verify every required and present cryptosuite against the
+  // issuer's hash-verified #key-ed25519 and #key-mldsa65 keys.
+  const proofs = Array.isArray(vc.proof) ? vc.proof : (vc.proof && typeof vc.proof === 'object' ? [vc.proof] : [])
+  const missingSuites = requiredSuites.filter((req) => !proofs.some((p) => p?.cryptosuite === req))
+  if (missingSuites.length > 0) {
+    result.reasons.push(`missing required cryptosuite(s): ${missingSuites.join(', ')}`)
+  } else if (proofs.length === 0) {
+    result.reasons.push('credential has no proof')
+  } else if (keys) {
     try {
       const document = structuredClone(vc); delete document.proof
-      const config = { ...proof, '@context': vc['@context'] }; delete config.proofValue
-      const hashData = Buffer.concat([
-        createHash('sha256').update(Buffer.from(jcs(config), 'utf8')).digest(),
-        createHash('sha256').update(Buffer.from(jcs(document), 'utf8')).digest(),
-      ])
-      if (typeof proof.proofValue !== 'string' || !proof.proofValue.startsWith('z')) throw new Error('proofValue is not multibase base58btc')
-      const signature = base58Decode(proof.proofValue.slice(1))
-      if (signature.length !== 64) throw new Error('proofValue is not a 64-byte Ed25519 signature')
-      if (ed25519Verify(publicKey, hashData, signature)) result.signature = 'valid'
-      else result.reasons.push('signature does not verify against the issuer key')
-    } catch (e) { result.reasons.push(`signature: ${e.message}`) }
+      const seen = new Set()
+      let verified = 0
+      for (const proof of proofs) {
+        if (!proof || typeof proof !== 'object') throw new Error('malformed proof entry')
+        if (!proof.cryptosuite || seen.has(proof.cryptosuite)) throw new Error('duplicate cryptosuite')
+        seen.add(proof.cryptosuite)
+        if (proof.cryptosuite !== 'eddsa-jcs-2022' && proof.cryptosuite !== 'mldsa65-jcs-2024') {
+          if (requiredSuites.includes(proof.cryptosuite)) throw new Error(`unsupported suite ${proof.cryptosuite}`)
+          continue
+        }
+        if (proof.type !== 'DataIntegrityProof') throw new Error(`unsupported proof type ${proof.type}`)
+        if (proof.proofPurpose !== 'assertionMethod') throw new Error('proofPurpose is not assertionMethod')
+        const [controller, fragment] = String(proof.verificationMethod ?? '').split('#')
+        if (controller !== issuer || !fragment) throw new Error('verificationMethod is not controlled by the issuer')
+        if (proof.cryptosuite === 'eddsa-jcs-2022') {
+          if (fragment !== 'key-ed25519') throw new Error('eddsa-jcs-2022 must reference #key-ed25519')
+          if (typeof proof.proofValue !== 'string' || !proof.proofValue.startsWith('z')) throw new Error('proofValue is not multibase base58btc')
+          const signature = base58Decode(proof.proofValue.slice(1))
+          if (signature.length !== 64) throw new Error('proofValue is not a 64-byte Ed25519 signature')
+          const hashData = suiteHashData(document, proof, 'sha256')
+          if (!ed25519Verify(keys.ed25519, hashData, signature)) throw new Error('Ed25519 signature does not verify')
+          verified++
+        } else if (proof.cryptosuite === 'mldsa65-jcs-2024') {
+          if (fragment !== 'key-mldsa65') throw new Error('mldsa65-jcs-2024 must reference #key-mldsa65')
+          if (typeof proof.proofValue !== 'string' || !proof.proofValue.startsWith('u')) throw new Error('proofValue is not multibase base64url')
+          const signature = Buffer.from(proof.proofValue.slice(1), 'base64url')
+          if (signature.length !== 3309) throw new Error('proofValue is not a 3309-byte ML-DSA-65 signature')
+          const hashData = suiteHashData(document, proof, 'sha384')
+          if (!mldsa65Verify(keys.mldsa65, hashData, signature)) throw new Error('ML-DSA-65 signature does not verify')
+          verified++
+        }
+      }
+      if (verified > 0) result.signature = 'valid'
+      else result.reasons.push('no supported proofs verified')
+    } catch (e) {
+      result.reasons.push(`signature: ${e.message}`)
+    }
   }
 
   // 6. Validity window and subject binding.
@@ -175,33 +354,25 @@ export function verifyCredential(vc, context = {}) {
   else if (from && now < from) { result.validity = 'not yet valid'; result.reasons.push('validFrom is in the future') }
   else if (until && now >= until) { result.validity = 'expired'; result.reasons.push(`expired at ${vc.validUntil}`) }
   else result.validity = until ? `valid until ${vc.validUntil}` : 'valid, no expiry'
-  const subjectBound = typeof result.subject === 'string' && result.subject.startsWith('did:')
-  if (!subjectBound) result.reasons.push('credentialSubject.id is not a DID, so the credential is not bound to a holder')
+  const subjectBound = isValidPeerDid4(result.subject)
+  if (!subjectBound) result.reasons.push('credentialSubject.id is not a valid did:peer:4 identifier')
 
-  // Bitstring Status Lists, if the bundle carries them: a revocation entry and
-  // a suspension entry, each into its own list. Bit n = byte n/8, bit n%8 from
-  // the most significant bit. A list not at hand is pending, never "clear".
-  // A list is a bitstring already checked for this credential (fetched, or
-  // supplied by the caller), or a bundle's signed documents under that id, of
-  // which only one the credential's issuer signed for this purpose counts.
+  // Bitstring Status Lists.
   const entries = statusEntries(vc).filter((e) => e.statusPurpose === 'revocation' || e.statusPurpose === 'suspension')
   if (!entries.length) result.status = 'no status list named'
   else {
-    /** `{ bits, validFrom }` of the list that counts for `entry`, or null. */
     const listFor = (entry) => {
       const id = entry.statusListCredential
       const held = context.statusLists?.[id]
       if (held == null) return null
       if (!Array.isArray(held)) return { bits: held, validFrom: context.listInfo?.[id]?.validFrom ?? null }
       const counted = held.filter((l) => l.issuer === issuer && l.purpose === entry.statusPurpose)
-      // Two good copies of one list: the later signing is the more current.
       return counted.reduce((best, l) => (!best || isOlder(best.validFrom, l.validFrom) ? l : best), null)
     }
     const read = (entry) => {
       const id = entry.statusListCredential
       const found = listFor(entry)
       const list = found?.bits
-      // The status is as current as the oldest list it was read from.
       if (found?.validFrom && (!result.statusValidFrom || isOlder(found.validFrom, result.statusValidFrom))) {
         result.statusValidFrom = found.validFrom
       }
@@ -209,8 +380,6 @@ export function verifyCredential(vc, context = {}) {
       const what = entry.statusPurpose === 'suspension' ? 'suspension list' : 'status list'
       const present = context.statusLists?.[id] != null || (context.rejectedListIds ?? []).includes(id)
       if (!list) {
-        // The library's reasons: `*_unavailable` when a list was there but
-        // does not count, `*_missing` when there was none.
         const reason = `${entry.statusPurpose === 'suspension' ? 'suspension' : 'status'}_list_${present ? 'unavailable' : 'missing'}`
         if (!result.pendingReasons.includes(reason)) result.pendingReasons.push(reason)
       }
@@ -232,10 +401,7 @@ export function verifyCredential(vc, context = {}) {
     else result.status = 'active'
   }
 
-  // 7. A coverage statement named by `relatedResource` must be the one the
-  // integrity assertion names by digest. The digest is the address's last
-  // part (URN, or a URL path ending `/coverage-statements/{digest}`), so this
-  // needs no statement registry.
+  // 7. Coverage statement digest binding.
   const namedDigest = vc.integrity?.coverageStatementDigest ?? null
   const coverageMismatch = (Array.isArray(vc.relatedResource) ? vc.relatedResource : [])
     .map((r) => coverageStatementDigest(String(r?.id ?? '')))
@@ -243,7 +409,7 @@ export function verifyCredential(vc, context = {}) {
   if (coverageMismatch) result.reasons.push('relatedResource names a coverage statement other than the integrity assertion’s')
 
   const rejected =
-    result.signature === 'invalid' || !subjectBound || result.validity === 'expired' || result.validity === 'not yet valid'
+    result.signature === 'invalid' || missingSuites.length > 0 || !subjectBound || result.validity === 'expired' || result.validity === 'not yet valid'
     || result.status === 'revoked' || result.status === 'suspended' || result.status === 'invalid status reference'
     || coverageMismatch
   const pending = result.signature.startsWith('unverified') || result.status.startsWith('pending')
@@ -281,26 +447,20 @@ export function isListUrl(reference) {
 
 /**
  * Fetch every URL-named status list the credentials reference, including one
- * a bundle already supplied: the bundle's copy is the list as of export, and
- * the host has any revocation made since. A fetched document counts only if it
- * is a `BitstringStatusListCredential` whose `id` is the URL fetched, whose
- * issuer is the credential's issuer, and whose signature verifies against that
- * issuer — anything else is somebody else's list and is left out, so the
- * credential reads as pending rather than wrongly active.
- *
- * When a copy was already supplied, the fetched list replaces it unless the
- * fetched one is older (`validFrom`): a host serving a stale list must not
- * undo a revocation the exported copy already shows. A failed fetch keeps the
- * copy and says so.
- * @param {object[]} credentials
- * @param {{ [listId]: Uint8Array }} statusLists already-known lists, extended or replaced in place
- * @param {{ fetch?: typeof fetch, keyRegistry?: object[], listInfo?: { [listId]: { source: 'bundle' | 'fetched', validFrom: string | null } } }} [options]
- *   `listInfo` records where each list came from; updated in place
- * @returns {Promise<string[]>} one line per list that could not be used
+ * a bundle already supplied.
  */
 export async function resolveStatusLists(credentials, statusLists, options = {}) {
   const doFetch = options.fetch ?? globalThis.fetch
   const listInfo = options.listInfo ?? {}
+  const didDocuments = { ...(options.didDocuments ?? {}) }
+  for (const vc of credentials) {
+    if (typeof vc?.issuerDidDocument === 'string') {
+      try {
+        const resolved = resolveDidPeer4(vc.issuerDidDocument)
+        didDocuments[resolved.shortDid] = vc.issuerDidDocument
+      } catch { /* ignore invalid attached doc */ }
+    }
+  }
   const problems = []
   const wanted = new Map()
   for (const vc of credentials) {
@@ -323,7 +483,7 @@ export async function resolveStatusLists(credentials, statusLists, options = {})
       const subject = listVc.credentialSubject ?? {}
       if (subject.type !== 'BitstringStatusList') throw new Error('subject is not a BitstringStatusList')
       if (subject.statusPurpose !== purpose) throw new Error(`list purpose ${subject.statusPurpose} is not ${purpose}`)
-      const checked = verifyCredential(listVc, { keyRegistry: options.keyRegistry ?? [] })
+      const checked = verifyCredential(listVc, { didDocuments })
       if (checked.signature !== 'valid') throw new Error(`list signature: ${checked.reasons.join('; ') || checked.signature}`)
       const fetched = decodeEncodedList(subject.encodedList)
       const fetchedFrom = typeof listVc.validFrom === 'string' ? listVc.validFrom : null
@@ -341,13 +501,6 @@ export async function resolveStatusLists(credentials, statusLists, options = {})
   return problems
 }
 
-/**
- * The copy already held for a list, as `{ validFrom }`, counting only what
- * could count for the credential: a bitstring already checked, or a bundle
- * document its issuer signed for this purpose. A document someone else signed
- * under the same id is not a copy, so its date cannot make the host's list
- * look older. Null when nothing counts.
- */
 function heldCopy(held, info, issuer, purpose) {
   if (held == null) return null
   if (!Array.isArray(held)) return { validFrom: info?.validFrom ?? null }
@@ -356,14 +509,12 @@ function heldCopy(held, info, issuer, purpose) {
   return { validFrom: counted.reduce((best, l) => (best === null || isOlder(best, l.validFrom) ? l.validFrom : best), null) }
 }
 
-/** Is `a` strictly earlier than `b`? Unknown dates are never older, so a list without one does not lose to a dated copy by default. */
 function isOlder(a, b) {
   if (!a || !b) return false
   const ta = Date.parse(a), tb = Date.parse(b)
   return Number.isFinite(ta) && Number.isFinite(tb) && ta < tb
 }
 
-/** Where a credential's status list came from, for the report. */
 export function describeListSource(listId, info) {
   if (!info) return ''
   if (info.source === 'fetched') return `  (list fetched from ${listId})`
@@ -377,18 +528,12 @@ export function decodeEncodedList(encoded) {
   return new Uint8Array(gunzipSync(compressed, { maxOutputLength: 1 << 20 }))
 }
 
-/**
- * A bundle's `BitstringStatusListCredential` document, if it is a status list
- * signed by its own issuer: `{ id, issuer, purpose, bits, validFrom }`.
- * Whether it counts for a credential is decided per credential, in
- * `verifyCredential`. Anything else is null.
- */
-function signedList(listVc) {
+function signedList(listVc, didDocuments) {
   if (!listVc || typeof listVc !== 'object' || typeof listVc.id !== 'string') return null
   const subject = listVc.credentialSubject ?? {}
   if (!(Array.isArray(listVc.type) && listVc.type.includes('BitstringStatusListCredential'))) return null
   if (subject.type !== 'BitstringStatusList' || typeof subject.statusPurpose !== 'string') return null
-  if (verifyCredential(listVc, { keyRegistry: [] }).signature !== 'valid') return null
+  if (verifyCredential(listVc, { didDocuments }).signature !== 'valid') return null
   try {
     return {
       id: listVc.id,
@@ -402,41 +547,42 @@ function signedList(listVc) {
 
 /**
  * Accept a bare credential, an array, or an exported bundle.
- *
- * A bundle comes from the person presenting it, so its status lists are
- * believed only as signed `BitstringStatusListCredential` documents, and a
- * document counts for a credential only when its proof verifies against its
- * issuer's did:key, its issuer is the credential's issuer, its `id` is the
- * list the credential's entry names, and its purpose is the entry's purpose.
- * `statusLists[id]` holds the documents that verify, for that per-credential
- * check; `rejectedListIds` names lists present only as documents that do not,
- * so a credential naming one is pending as unavailable rather than missing.
- * Unsigned `status_lists` rows (format 1.0) are never read.
  */
 export function loadInput(json) {
-  if (Array.isArray(json)) return { credentials: json, keyRegistry: [], statusLists: {}, listInfo: {}, rejectedListIds: [] }
+  if (Array.isArray(json)) return { credentials: json, didDocuments: {}, statusLists: {}, listInfo: {}, rejectedListIds: [] }
   if (json && typeof json.format_version === 'string' && Array.isArray(json.credentials)) {
     const statusLists = {}
     const listInfo = {}
     const rejectedListIds = []
-    // A `key_registry` field in an older bundle is ignored: issuer keys come
-    // from the issuers' did:key identifiers.
-    const keyRegistry = []
+    const didDocuments = {}
+    for (const longDid of Array.isArray(json.did_documents) ? json.did_documents : []) {
+      try {
+        const resolved = resolveDidPeer4(longDid)
+        didDocuments[resolved.shortDid] = longDid
+      } catch { /* ignore invalid document */ }
+    }
+    for (const vc of json.credentials) {
+      if (typeof vc?.issuerDidDocument === 'string') {
+        try {
+          const resolved = resolveDidPeer4(vc.issuerDidDocument)
+          didDocuments[resolved.shortDid] = vc.issuerDidDocument
+        } catch { /* ignore invalid attached doc */ }
+      }
+    }
     for (const listVc of Array.isArray(json.status_list_credentials) ? json.status_list_credentials : []) {
-      const list = signedList(listVc)
+      const list = signedList(listVc, didDocuments)
       if (!list) {
         if (typeof listVc?.id === 'string') rejectedListIds.push(listVc.id)
         continue
       }
       ;(statusLists[list.id] ??= []).push(list)
-      // For a caller's report; the fetch path dates a copy per credential.
       if (!listInfo[list.id] || isOlder(listInfo[list.id].validFrom, list.validFrom)) {
         listInfo[list.id] = { source: 'bundle', validFrom: list.validFrom }
       }
     }
-    return { credentials: json.credentials, keyRegistry, statusLists, listInfo, rejectedListIds }
+    return { credentials: json.credentials, didDocuments, statusLists, listInfo, rejectedListIds }
   }
-  if (json && json.proof) return { credentials: [json], keyRegistry: [], statusLists: {}, listInfo: {}, rejectedListIds: [] }
+  if (json && json.proof) return { credentials: [json], didDocuments: {}, statusLists: {}, listInfo: {}, rejectedListIds: [] }
   throw new Error('input is not a credential, an array of credentials, or an alexandria-credential-bundle')
 }
 
@@ -449,9 +595,9 @@ async function main(argv) {
   const atIndex = argv.indexOf('--at')
   const now = atIndex >= 0 ? new Date(argv[atIndex + 1]) : new Date()
   const input = loadInput(JSON.parse(readFileSync(file, 'utf8')))
-  const { credentials, keyRegistry, statusLists, listInfo } = input
+  const { credentials, didDocuments, statusLists, listInfo } = input
   if (!argv.includes('--offline')) {
-    for (const problem of await resolveStatusLists(credentials, statusLists, { keyRegistry, listInfo })) console.error(`status list: ${problem}`)
+    for (const problem of await resolveStatusLists(credentials, statusLists, { didDocuments, listInfo })) console.error(`status list: ${problem}`)
   }
   let worst = 0
   for (const vc of credentials) {
@@ -464,12 +610,10 @@ async function main(argv) {
     console.log(`  validity   ${r.validity}`)
     const listId = statusEntries(vc).find((e) => e.statusPurpose === 'revocation')?.statusListCredential
     const listRead = listId && statusLists[listId] && !r.status.startsWith('pending')
-    // A bundle copy is dated by the documents that counted for this credential.
     const source = listInfo[listId]?.source === 'fetched' ? listInfo[listId] : { source: 'bundle', validFrom: r.statusValidFrom ?? null }
     console.log(`  status     ${r.status}${listRead ? describeListSource(listId, source) : ''}`)
     console.log(`  decision   ${r.decision.toUpperCase()}`)
     for (const reason of r.reasons) console.log(`             - ${reason}`)
-    if (r.issuer) console.log(`  resolve    https://dev.uniresolver.io/#${r.issuer}  (third-party did:key resolver)`)
     worst = Math.max(worst, r.decision === 'accept' ? 0 : r.decision === 'pending' ? 1 : 3)
   }
   console.log(`\nChecked ${credentials.length} credential(s) at ${now.toISOString()} with node:crypto only.`)

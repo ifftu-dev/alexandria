@@ -397,6 +397,7 @@ pub fn issue_with_evidence(
         id: Some(credential_id.clone()),
         type_: vec!["VerifiableCredential".into(), type_name.to_string()],
         issuer: issuer_did.clone().into(),
+        issuer_did_document: Some(issuer_keys.long_did().as_str().to_string()),
         valid_from: now.to_string(),
         valid_until: req.expiration_date.clone(),
         credential_subject: claim.into_subject(req.subject.clone()),

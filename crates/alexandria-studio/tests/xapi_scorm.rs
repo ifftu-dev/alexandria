@@ -11,12 +11,12 @@ use alexandria_studio::xapi::{
     build_statement, Account, Action, ActivityRef, BuildOptions, IdKey, InteractionType,
     LearningEvent, Outcome, Profile, Recipient, RecordKind, Score,
 };
-use alexandria_verify::did::derive_did_key;
 use alexandria_verify::hash::sha256;
+use alexandria_verify::vc::sign::HybridSigningKey;
 use ed25519_dalek::SigningKey;
 use serde_json::{json, Value};
 
-const CREATOR: &str = "did:key:z6MkoRwQfNfmnSY6h11tXjnjt58Ta512cEk3QitVxRh3xU1g";
+const CREATOR: &str = "did:peer:4zQmWJsTd59GJNhbQtse6XtcUU8wqS4BgQ2f4axw3P1GGw2G";
 const COURSE: &str = "59fb4b553e7cf374392d9387f819a087afd1f135663d1a92473845def73c4a66";
 const ELEMENT: &str = "b7159f93e1ce2ea232131615ea188b904138b52267893a3f8af92f1ea7a73c8c";
 const PACKAGE: &str = "19ffd3ae8430b64d88265892dc4ab2f08bb6ff63010912ee50f76dcae620134a";
@@ -50,8 +50,10 @@ fn cmi(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
 }
 
 fn recipient_a() -> Recipient {
-    let pairwise = SigningKey::from_bytes(&sha256(b"ls12:test:learner|recipient-a"));
-    let account = Account::for_did(derive_did_key(&pairwise).as_str()).unwrap();
+    let pairwise = HybridSigningKey::from_ed25519_derived(SigningKey::from_bytes(&sha256(
+        b"ls12:test:learner|recipient-a",
+    )));
+    let account = Account::for_did(pairwise.short_did().as_str()).unwrap();
     let learner = sha256(b"ls12:test:learner");
     Recipient::new(account, IdKey::derive(&learner, "recipient-a").unwrap())
 }

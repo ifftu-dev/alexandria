@@ -258,6 +258,9 @@ pub async fn create_profile(
                     )
                     .map_err(|e| e.to_string())?;
 
+                // Cache the local did:peer:4 short DID + verified 4-key document.
+                cache_local_did(db.conn(), &w)?;
+
                 // The birthdate doubles as a self-asserted record in the
                 // credentials store (VC-first). Local-only — never gossiped.
                 if let Some(b) = &birthdate {
@@ -384,6 +387,8 @@ pub async fn restore_profile_with_mnemonic(
                     )
                     .map_err(|e| e.to_string())?;
 
+                cache_local_did(db.conn(), &w)?;
+
                 if let Some(b) = &birthdate {
                     issue_birthdate_vc(db.conn(), &crate::credentials::Issuer::from_wallet(&w), b)?;
                 }
@@ -497,6 +502,7 @@ pub async fn unlock_profile(
                         )
                         .map_err(|e| e.to_string())?;
                 }
+                cache_local_did(db.conn(), &w)?;
             }
 
             emit_progress(&app, "content", "Preparing bundled courses and plugins...");
@@ -608,6 +614,17 @@ pub async fn delete_profile(app: AppHandle, id: String, password: String) -> Res
             state.profile_manager.delete(&id).map_err(|e| e.to_string())
         })
         .await
+}
+
+fn cache_local_did(conn: &rusqlite::Connection, w: &wallet::Wallet) -> Result<(), String> {
+    crate::settings::SettingsStore::set(
+        conn,
+        crate::settings::registry::keys::IDENTITY_LOCAL_DID,
+        w.did.as_str().to_string(),
+    )
+    .map_err(|e| e.to_string())?;
+    crate::crypto::did::store_did_document(conn, w.did_long.as_str()).map_err(|e| e.to_string())?;
+    Ok(())
 }
 
 fn read_profile_from_db(state: &State<'_, AppState>) -> Result<Option<Identity>, String> {

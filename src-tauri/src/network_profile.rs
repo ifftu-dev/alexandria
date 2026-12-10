@@ -428,7 +428,7 @@ impl NetworkProfile {
         }
         let mut publishers = HashSet::new();
         for publisher in &self.first_party_plugin_publishers {
-            alexandria_verify::did::parse_did_key(publisher).map_err(|e| {
+            alexandria_verify::did::parse_short_did(publisher).map_err(|e| {
                 NetworkProfileError::Invalid(format!(
                     "invalid first-party plugin publisher {publisher}: {e}"
                 ))

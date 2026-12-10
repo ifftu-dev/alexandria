@@ -24,11 +24,12 @@
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use crate::did::{derive_did_key, Did, KeyRegistryEntry};
+use crate::did::{did_matches, Did};
 use crate::policy::IssuancePolicy;
 use crate::vc::presentation::{
     sign_presentation, verify_presentation_proof, VerifiablePresentation, MAX_LIFETIME_SECS,
 };
+use crate::vc::sign::HybridSigningKey;
 use crate::vc::{
     verify::verify_credential, SkillClaim, VerifiableCredential, VerificationPolicy,
     VerificationResult,
@@ -124,11 +125,11 @@ pub fn present_credential(
     credential: VerifiableCredential,
     issuer_state: Option<IssuerState>,
     now: i64,
-    key: &ed25519_dalek::SigningKey,
+    key: &HybridSigningKey,
 ) -> Result<VerifiablePresentation, String> {
     request.check()?;
-    let holder = derive_did_key(key);
-    if holder.as_str() != request.subject_did {
+    let holder = key.short_did().clone();
+    if !did_matches(holder.as_str(), &request.subject_did) {
         return Err("the active identity is not the requested candidate".into());
     }
     let expires = (now + MAX_LIFETIME_SECS).min(request.expires_at);
@@ -291,7 +292,7 @@ struct ShareStore<'a> {
 }
 
 impl VerificationStore for ShareStore<'_> {
-    fn registered_key(&self, _: &Did) -> StoreLookup<KeyRegistryEntry> {
+    fn did_document(&self, _: &Did) -> StoreLookup<String> {
         StoreLookup::Missing
     }
 

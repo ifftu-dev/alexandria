@@ -6,7 +6,7 @@ use app_lib::commands::{
     instructor, plugins,
 };
 use app_lib::content_store::{content, fetch, http::HttpClient, resolver::ContentResolver};
-use app_lib::crypto::{did::derive_did_key, keystore::Keystore, wallet};
+use app_lib::crypto::{keystore::Keystore, wallet};
 use app_lib::db::Database;
 use app_lib::domain::irl_review_config::IRL_REVIEW_PLUGIN_ID;
 use app_lib::p2p::network::{derive_libp2p_keypair, start_review_loopback_node};
@@ -28,6 +28,7 @@ pub struct Actor {
     window: tauri::WebviewWindow<MockRuntime>,
     session: String,
     key: SigningKey,
+    hybrid_key: alexandria_verify::vc::sign::HybridSigningKey,
     pub did: String,
     pub plugin: String,
     root: Arc<TempDir>,
@@ -46,7 +47,9 @@ impl Actor {
         vault.store_mnemonic(&wallet.mnemonic).unwrap();
         let db = Database::open_encrypted(&paths.db_path, &vault.derive_db_key()).unwrap();
         db.run_migrations().unwrap();
-        let did = derive_did_key(&wallet.signing_key).0;
+        let did = wallet.did.0.clone();
+        app_lib::crypto::key_registry::store_did_document(db.conn(), wallet.did_long.as_str())
+            .unwrap();
         db.conn().execute(
             "INSERT INTO local_identity(id,stake_address,payment_address,display_name) VALUES(1,?1,?2,?3)",
             params![wallet.stake_address, wallet.payment_address, name],
@@ -86,8 +89,10 @@ impl Actor {
         let state = fixture::state_in(root.path());
         let vault = Keystore::open(&paths.vault_dir, "fixture-passphrase").unwrap();
         let wallet = wallet::wallet_from_mnemonic(&vault.retrieve_mnemonic().unwrap()).unwrap();
-        let did = derive_did_key(&wallet.signing_key).0;
+        let did = wallet.did.0.clone();
         let db = Database::open_encrypted(&paths.db_path, &vault.derive_db_key()).unwrap();
+        app_lib::crypto::key_registry::store_did_document(db.conn(), wallet.did_long.as_str())
+            .unwrap();
         state
             .content_node
             .set_data_dir(paths.iroh_dir.clone())
@@ -178,6 +183,7 @@ impl Actor {
             window,
             session,
             key: wallet.signing_key.clone(),
+            hybrid_key: wallet.hybrid_signing_key(),
             did,
             plugin,
             root,
@@ -228,9 +234,10 @@ impl Actor {
         let keypair = derive_libp2p_keypair(&self.key.to_bytes(), &[3; 32]).unwrap();
         let (tx, mut rx) = tokio::sync::mpsc::channel(64);
         tokio::spawn(async move { while rx.recv().await.is_some() {} });
-        let node = start_review_loopback_node(keypair, tx, state.db.clone(), self.key.clone())
-            .await
-            .unwrap();
+        let node =
+            start_review_loopback_node(keypair, tx, state.db.clone(), self.hybrid_key.clone())
+                .await
+                .unwrap();
         *state.p2p_node.lock().await = Some(node);
     }
     pub async fn dial(&self, other: &Actor) {

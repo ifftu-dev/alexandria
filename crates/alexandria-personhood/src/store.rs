@@ -54,6 +54,7 @@ pub fn pending(
     session: &str,
     nonce: &str,
     policy: &Policy,
+    subject_did: &str,
     account: &VerifyingKey,
     now: u64,
 ) -> StoreResult<SignedChallenge> {
@@ -64,7 +65,7 @@ pub fn pending(
             .as_bytes(),
     )
     .map_err(|e| e.to_string())?;
-    validate_challenge(policy, &challenge, account, now).map_err(|e| e.to_string())?;
+    validate_challenge(policy, &challenge, subject_did, account, now).map_err(|e| e.to_string())?;
     Ok(challenge)
 }
 
@@ -77,10 +78,13 @@ pub fn existing(
     db: &Connection,
     session: &str,
     nonce: &str,
-    account: &VerifyingKey,
+    subject_did: &str,
     policy: &Policy,
 ) -> StoreResult<Option<Receipt>> {
-    let subject = alexandria_verify::did::did_from_verifying_key(account).0;
+    if subject_did.is_empty() || subject_did.len() > 256 {
+        return Err("Invalid subject DID".into());
+    }
+    let subject = subject_did.to_owned();
     let encoded: Option<String> = db.query_row("SELECT receipt_json FROM personhood_private_challenges WHERE nonce = ?1 AND session_id = ?2 AND subject_did = ?3 AND network_id = ?4 AND state = 'consumed'", params![nonce,session,subject,policy.network_id], |r| r.get(0)).optional().map_err(|e| e.to_string())?;
     encoded
         .map(|json| {
@@ -102,11 +106,13 @@ pub fn existing(
 }
 
 // Caller owns the transaction and commits under its profile-session admission gate.
+#[allow(clippy::too_many_arguments)]
 pub fn consume(
     db: &rusqlite::Transaction<'_>,
     session: &str,
     verified: &VerifiedSubmission,
     policy: &Policy,
+    subject_did: &str,
     account: &VerifyingKey,
     verifier: &SigningKey,
     now: u64,
@@ -115,7 +121,7 @@ pub fn consume(
         db,
         session,
         &verified.challenge().body.nonce,
-        account,
+        subject_did,
         policy,
     )? {
         if receipt.body.submission_digest
@@ -130,6 +136,7 @@ pub fn consume(
         session,
         &verified.challenge().body.nonce,
         policy,
+        subject_did,
         account,
         now,
     )?;
@@ -137,7 +144,7 @@ pub fn consume(
         return Err("Stored challenge changed".into());
     }
     let receipt = verified
-        .receipt(policy, account, verifier, now)
+        .receipt(policy, subject_did, account, verifier, now)
         .map_err(|e| e.to_string())?;
     let json = String::from_utf8(canonical(&receipt).map_err(|e| e.to_string())?)
         .map_err(|e| e.to_string())?;

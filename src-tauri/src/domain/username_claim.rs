@@ -16,11 +16,12 @@
 
 use std::cmp::Ordering;
 
+use alexandria_verify::vc::sign::HybridSigningKey;
 use ed25519_dalek::{Signer, SigningKey};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::crypto::did::{parse_did_key, resolve_did_key, Did};
+use crate::crypto::did::{Did, IdentityPublicKeys};
 
 pub const CLAIM_VERSION: u32 = 1;
 
@@ -69,6 +70,10 @@ pub struct UsernameClaim {
     /// Normalized handle: lowercase `[a-z0-9_]{3,32}`.
     pub username: String,
     pub did: String,
+    /// Long-form `did:peer:4zQm...:z...` document matching `did` for offline
+    /// claim verification.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub did_document: Option<String>,
     /// Self-asserted claim time (unix seconds). Trust tier: weakest.
     pub claimed_at: i64,
     /// Ed25519 signature (hex) by the DID key over [`canonical_bytes`].
@@ -101,12 +106,15 @@ fn canonical_bytes(username: &str, did: &str, claimed_at: i64) -> Vec<u8> {
 
 impl UsernameClaim {
     /// Create + sign a bare claim with the DID's signing key.
-    pub fn create(username: &str, did: &Did, claimed_at: i64, key: &SigningKey) -> Self {
-        let sig = key.sign(&canonical_bytes(username, did.as_str(), claimed_at));
+    pub fn create(username: &str, did: &Did, claimed_at: i64, key: &HybridSigningKey) -> Self {
+        let sig = key
+            .ed25519()
+            .sign(&canonical_bytes(username, did.as_str(), claimed_at));
         UsernameClaim {
             version: CLAIM_VERSION,
             username: username.to_string(),
             did: did.as_str().to_string(),
+            did_document: Some(key.long_did().as_str().to_string()),
             claimed_at,
             sig: hex::encode(sig.to_bytes()),
             receipts: Vec::new(),
@@ -135,12 +143,13 @@ impl UsernameClaim {
         let Some(ref rel) = self.release else {
             return false;
         };
-        let Ok(did) = parse_did_key(&self.did) else {
+        let Ok(identity) = IdentityPublicKeys::resolve_from_did_or_doc(
+            &Did(self.did.clone()),
+            self.did_document.as_deref(),
+        ) else {
             return false;
         };
-        let Ok(vk) = resolve_did_key(&did) else {
-            return false;
-        };
+        let vk = identity.ed25519;
         let Ok(bytes) = hex::decode(&rel.sig) else {
             return false;
         };
@@ -192,8 +201,12 @@ impl UsernameClaim {
         if self.version != CLAIM_VERSION {
             return Err(format!("unsupported claim version {}", self.version));
         }
-        let did = parse_did_key(&self.did).map_err(|e| format!("bad did: {e:?}"))?;
-        let vk = resolve_did_key(&did).map_err(|e| format!("bad did key: {e:?}"))?;
+        let identity = IdentityPublicKeys::resolve_from_did_or_doc(
+            &Did(self.did.clone()),
+            self.did_document.as_deref(),
+        )
+        .map_err(|e| format!("bad did: {e:?}"))?;
+        let vk = identity.ed25519;
         let sig_bytes: [u8; 64] = hex::decode(&self.sig)
             .map_err(|e| format!("bad sig hex: {e}"))?
             .try_into()
@@ -284,7 +297,7 @@ pub fn best_claim(claims: Vec<UsernameClaim>) -> Option<UsernameClaim> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::crypto::did::derive_did_key;
+    use crate::crypto::did::test_did as derive_did_key;
 
     fn keypair(seed: u8) -> (SigningKey, Did) {
         let key = SigningKey::from_bytes(&[seed; 32]);
@@ -295,19 +308,21 @@ mod tests {
     #[test]
     fn claim_signs_and_verifies() {
         let (key, did) = keypair(7);
-        let c = UsernameClaim::create("ada_99", &did, 1000, &key);
+        let c = UsernameClaim::create("ada_99", &did, 1000, &crate::crypto::did::test_hybrid(&key));
         assert!(c.verify().is_ok());
     }
 
     #[test]
     fn tampered_claim_fails_verification() {
         let (key, did) = keypair(7);
-        let mut c = UsernameClaim::create("ada_99", &did, 1000, &key);
+        let mut c =
+            UsernameClaim::create("ada_99", &did, 1000, &crate::crypto::did::test_hybrid(&key));
         c.username = "eve_99".into();
         assert!(c.verify().is_err());
         // Binding to a different DID also fails.
         let (_, other_did) = keypair(9);
-        let mut c2 = UsernameClaim::create("ada_99", &did, 1000, &key);
+        let mut c2 =
+            UsernameClaim::create("ada_99", &did, 1000, &crate::crypto::did::test_hybrid(&key));
         c2.did = other_did.as_str().to_string();
         assert!(c2.verify().is_err());
     }
@@ -316,8 +331,8 @@ mod tests {
     fn ordering_earlier_bare_claim_wins() {
         let (k1, d1) = keypair(1);
         let (k2, d2) = keypair(2);
-        let a = UsernameClaim::create("x_name", &d1, 100, &k1);
-        let b = UsernameClaim::create("x_name", &d2, 200, &k2);
+        let a = UsernameClaim::create("x_name", &d1, 100, &crate::crypto::did::test_hybrid(&k1));
+        let b = UsernameClaim::create("x_name", &d2, 200, &crate::crypto::did::test_hybrid(&k2));
         assert!(a.beats(&b));
         assert!(!b.beats(&a));
         assert_eq!(best_claim(vec![b, a.clone()]), Some(a));
@@ -328,15 +343,17 @@ mod tests {
         let (k1, d1) = keypair(1);
         let (k2, d2) = keypair(2);
         // Later anchored claim still beats earlier bare claim.
-        let mut anchored = UsernameClaim::create("x_name", &d2, 900, &k2);
+        let mut anchored =
+            UsernameClaim::create("x_name", &d2, 900, &crate::crypto::did::test_hybrid(&k2));
         anchored.anchor = Some(CardanoAnchor {
             tx_hash: "tx".into(),
             slot: 5000,
         });
-        let bare = UsernameClaim::create("x_name", &d1, 100, &k1);
+        let bare = UsernameClaim::create("x_name", &d1, 100, &crate::crypto::did::test_hybrid(&k1));
         assert!(anchored.beats(&bare));
 
-        let mut receipted = UsernameClaim::create("x_name", &d1, 100, &k1);
+        let mut receipted =
+            UsernameClaim::create("x_name", &d1, 100, &crate::crypto::did::test_hybrid(&k1));
         receipted.receipts = vec![RelayReceipt {
             relay_peer_id: "12D3".into(),
             received_at: 150,
@@ -350,8 +367,8 @@ mod tests {
     fn equal_time_tiebreaks_on_did() {
         let (k1, d1) = keypair(1);
         let (k2, d2) = keypair(2);
-        let a = UsernameClaim::create("x_name", &d1, 100, &k1);
-        let b = UsernameClaim::create("x_name", &d2, 100, &k2);
+        let a = UsernameClaim::create("x_name", &d1, 100, &crate::crypto::did::test_hybrid(&k1));
+        let b = UsernameClaim::create("x_name", &d2, 100, &crate::crypto::did::test_hybrid(&k2));
         let (lo, hi) = if d1.as_str() < d2.as_str() {
             (a, b)
         } else {
@@ -370,12 +387,14 @@ mod tests {
             sig: String::new(),
         };
         // Honest claim: receipts at 100 and 110 from two relays.
-        let mut honest = UsernameClaim::create("x_name", &d1, 100, &k1);
+        let mut honest =
+            UsernameClaim::create("x_name", &d1, 100, &crate::crypto::did::test_hybrid(&k1));
         honest.add_receipt(rcpt("relayA", 100));
         honest.add_receipt(rcpt("relayB", 110));
         // Attacker claimed later (real time 500) but one colluding
         // relay backdates to 1; the honest relay says 500.
-        let mut attacker = UsernameClaim::create("x_name", &d2, 1, &k2);
+        let mut attacker =
+            UsernameClaim::create("x_name", &d2, 1, &crate::crypto::did::test_hybrid(&k2));
         attacker.add_receipt(rcpt("relayA", 500));
         attacker.add_receipt(rcpt("evil", 1));
         // Upper median: honest = 110, attacker = 500 → honest wins.
@@ -386,7 +405,8 @@ mod tests {
     #[test]
     fn normalize_keeps_one_receipt_per_relay() {
         let (k1, d1) = keypair(1);
-        let mut c = UsernameClaim::create("x_name", &d1, 100, &k1);
+        let mut c =
+            UsernameClaim::create("x_name", &d1, 100, &crate::crypto::did::test_hybrid(&k1));
         c.receipts = vec![
             RelayReceipt {
                 relay_peer_id: "relayA".into(),
@@ -409,7 +429,8 @@ mod tests {
     #[test]
     fn a_claim_carrying_the_retired_receipt_field_is_refused() {
         let (k1, d1) = keypair(1);
-        let claim = UsernameClaim::create("x_name", &d1, 100, &k1);
+        let claim =
+            UsernameClaim::create("x_name", &d1, 100, &crate::crypto::did::test_hybrid(&k1));
         let mut value = serde_json::to_value(&claim).expect("claim to json");
         value.as_object_mut().expect("object").insert(
             "receipt".into(),
@@ -432,11 +453,13 @@ mod tests {
     fn release_tombstone_lifecycle() {
         let (k1, d1) = keypair(1);
         let (k2, d2) = keypair(2);
-        let mut released = UsernameClaim::create("x_name", &d1, 100, &k1);
+        let mut released =
+            UsernameClaim::create("x_name", &d1, 100, &crate::crypto::did::test_hybrid(&k1));
         released.release(1000, &k1);
         assert!(released.release_valid());
         // Within grace: still wins against a later claimant.
-        let newcomer = UsernameClaim::create("x_name", &d2, 2000, &k2);
+        let newcomer =
+            UsernameClaim::create("x_name", &d2, 2000, &crate::crypto::did::test_hybrid(&k2));
         let in_grace = 1000 + RELEASE_GRACE_SECS - 1;
         assert_eq!(
             best_claim_at(vec![released.clone(), newcomer.clone()], in_grace),
@@ -450,8 +473,10 @@ mod tests {
             Some(newcomer)
         );
         // Forged release (wrong key) is ignored entirely.
-        let mut forged = UsernameClaim::create("x_name", &d1, 100, &k1);
-        let bogus = UsernameClaim::create("x_name", &d1, 100, &k2); // sig by k2
+        let mut forged =
+            UsernameClaim::create("x_name", &d1, 100, &crate::crypto::did::test_hybrid(&k1));
+        let bogus =
+            UsernameClaim::create("x_name", &d1, 100, &crate::crypto::did::test_hybrid(&k2)); // sig by k2
         forged.release = Some(Release {
             released_at: 1000,
             sig: bogus.sig.clone(),
@@ -464,10 +489,11 @@ mod tests {
     fn best_claim_skips_invalid() {
         let (k1, d1) = keypair(1);
         let (k2, d2) = keypair(2);
-        let good = UsernameClaim::create("x_name", &d2, 500, &k2);
+        let good = UsernameClaim::create("x_name", &d2, 500, &crate::crypto::did::test_hybrid(&k2));
         // Forged earlier claim: signed by k1 but bound to d2's name slot
         // with a fudged timestamp and broken sig.
-        let mut forged = UsernameClaim::create("x_name", &d1, 1, &k1);
+        let mut forged =
+            UsernameClaim::create("x_name", &d1, 1, &crate::crypto::did::test_hybrid(&k1));
         forged.sig = "00".repeat(64);
         assert_eq!(best_claim(vec![forged, good.clone()]), Some(good));
     }

@@ -57,9 +57,7 @@ async fn a_completion_mint_and_an_issuer_paid_anchor_in_one_pass_spend_different
     let issuer = Issuer::from_wallet(&wallet);
     let request = IssueCredentialRequest {
         credential_type: CredentialType::FormalCredential,
-        subject: alexandria_verify::did::derive_did_key(&ed25519_dalek::SigningKey::from_bytes(
-            &[9; 32],
-        )),
+        subject: crate::crypto::did::test_did(&ed25519_dalek::SigningKey::from_bytes(&[9; 32])),
         claim: Claim::Skill(SkillClaim {
             skill_id: "skill".into(),
             level: 2,

@@ -5,12 +5,13 @@
 
 use std::collections::HashSet;
 
-use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
+use ed25519_dalek::{Signature, Signer, Verifier, VerifyingKey};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use crate::did::{did_from_verifying_key, parse_did_key, Did};
+use crate::did::{parse_did, Did, IdentityPublicKeys};
 use crate::json::{decode_untrusted, JsonLimits, UntrustedJsonError};
+use crate::vc::sign::HybridSigningKey;
 
 pub const COMPLETION_POLICY_FORMAT_VERSION: u32 = 1;
 pub const COMPLETION_ENDORSEMENT_FORMAT_VERSION: u32 = 1;
@@ -54,6 +55,8 @@ pub struct CourseCompletionPolicy {
 #[serde(deny_unknown_fields)]
 pub struct AuthorizedAttestor {
     pub did: Did,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub did_document: Option<String>,
     pub public_key_hex: String,
 }
 
@@ -156,7 +159,7 @@ impl CourseCompletionPolicy {
         let mut previous_did: Option<&str> = None;
         let mut public_keys = HashSet::new();
         for attestor in &self.authorized_attestors {
-            parse_did_key(attestor.did.as_str())
+            parse_did(attestor.did.as_str())
                 .map_err(|_| CourseTrustError::InvalidPolicy("invalid attestor DID".into()))?;
             if previous_did.is_some_and(|previous| previous >= attestor.did.as_str()) {
                 return invalid_policy("authorized_attestors must be uniquely sorted by DID");
@@ -164,7 +167,12 @@ impl CourseCompletionPolicy {
             previous_did = Some(attestor.did.as_str());
 
             let key = decode_verifying_key(&attestor.public_key_hex)?;
-            if did_from_verifying_key(&key) != attestor.did {
+            let identity = IdentityPublicKeys::resolve_from_did_or_doc(
+                &attestor.did,
+                attestor.did_document.as_deref(),
+            )
+            .map_err(|_| CourseTrustError::AttestorIdentityMismatch)?;
+            if identity.ed25519 != key {
                 return Err(CourseTrustError::AttestorIdentityMismatch);
             }
             if !public_keys.insert(attestor.public_key_hex.as_str()) {
@@ -188,10 +196,14 @@ impl CourseCompletionPolicy {
         Ok(())
     }
 
-    fn authorized_key(&self, did: &Did) -> Option<&str> {
+    fn authorized_attestor(&self, did: &Did) -> Option<&AuthorizedAttestor> {
         self.authorized_attestors
             .iter()
             .find(|attestor| &attestor.did == did)
+    }
+
+    fn authorized_key(&self, did: &Did) -> Option<&str> {
+        self.authorized_attestor(did)
             .map(|attestor| attestor.public_key_hex.as_str())
     }
 }
@@ -205,7 +217,7 @@ impl CourseCompletionBinding {
             ));
         }
         validate_identifier(&self.network_id).map_err(CourseTrustError::InvalidBinding)?;
-        parse_did_key(self.subject_did.as_str())
+        parse_did(self.subject_did.as_str())
             .map_err(|_| CourseTrustError::InvalidBinding("invalid subject DID".into()))?;
         validate_identifier(&self.course_id).map_err(CourseTrustError::InvalidBinding)?;
         if self.course_document_version == 0 {
@@ -248,15 +260,17 @@ impl CourseCompletionBinding {
 pub fn sign_completion_endorsement(
     policy: &CourseCompletionPolicy,
     binding: CourseCompletionBinding,
-    key: &SigningKey,
+    key: &HybridSigningKey,
 ) -> Result<CourseCompletionEndorsement, CourseTrustError> {
     binding.validate(policy)?;
-    let attestor_did = did_from_verifying_key(&key.verifying_key());
-    let public_key_hex = hex::encode(key.verifying_key().as_bytes());
+    let attestor_did = key.short_did().clone();
+    let public_key_hex = hex::encode(key.ed25519().verifying_key().as_bytes());
     if policy.authorized_key(&attestor_did) != Some(public_key_hex.as_str()) {
         return Err(CourseTrustError::UnauthorizedAttestor);
     }
-    let signature = key.sign(&completion_endorsement_signing_bytes(&binding)?);
+    let signature = key
+        .ed25519()
+        .sign(&completion_endorsement_signing_bytes(&binding)?);
     Ok(CourseCompletionEndorsement {
         binding,
         attestor_did,
@@ -280,14 +294,19 @@ pub fn verify_completion_endorsement(
         return Err(CourseTrustError::TooLarge);
     }
 
-    let authorized_key = policy
-        .authorized_key(&endorsement.attestor_did)
+    let attestor = policy
+        .authorized_attestor(&endorsement.attestor_did)
         .ok_or(CourseTrustError::UnauthorizedAttestor)?;
-    if authorized_key != endorsement.attestor_public_key_hex {
+    if attestor.public_key_hex != endorsement.attestor_public_key_hex {
         return Err(CourseTrustError::UnauthorizedAttestor);
     }
     let key = decode_verifying_key(&endorsement.attestor_public_key_hex)?;
-    if did_from_verifying_key(&key) != endorsement.attestor_did {
+    let identity = IdentityPublicKeys::resolve_from_did_or_doc(
+        &attestor.did,
+        attestor.did_document.as_deref(),
+    )
+    .map_err(|_| CourseTrustError::AttestorIdentityMismatch)?;
+    if identity.ed25519 != key {
         return Err(CourseTrustError::AttestorIdentityMismatch);
     }
     let signature = decode_signature(&endorsement.signature_hex)?;
@@ -397,19 +416,21 @@ fn invalid_binding<T>(message: impl Into<String>) -> Result<T, CourseTrustError>
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ed25519_dalek::SigningKey;
 
-    fn key(seed: u8) -> SigningKey {
-        SigningKey::from_bytes(&[seed; 32])
+    fn key(seed: u8) -> HybridSigningKey {
+        HybridSigningKey::from_ed25519_derived(SigningKey::from_bytes(&[seed; 32]))
     }
 
-    fn attestor(key: &SigningKey) -> AuthorizedAttestor {
+    fn attestor(key: &HybridSigningKey) -> AuthorizedAttestor {
         AuthorizedAttestor {
-            did: did_from_verifying_key(&key.verifying_key()),
-            public_key_hex: hex::encode(key.verifying_key().as_bytes()),
+            did: key.short_did().clone(),
+            did_document: Some(key.long_did().0.clone()),
+            public_key_hex: hex::encode(key.ed25519().verifying_key().as_bytes()),
         }
     }
 
-    fn policy(keys: &[&SigningKey], required: u16) -> CourseCompletionPolicy {
+    fn policy(keys: &[&HybridSigningKey], required: u16) -> CourseCompletionPolicy {
         let mut authorized_attestors = keys.iter().map(|key| attestor(key)).collect::<Vec<_>>();
         authorized_attestors.sort_by(|left, right| left.did.as_str().cmp(right.did.as_str()));
         CourseCompletionPolicy {
@@ -423,11 +444,11 @@ mod tests {
         }
     }
 
-    fn binding(subject: &SigningKey) -> CourseCompletionBinding {
+    fn binding(subject: &HybridSigningKey) -> CourseCompletionBinding {
         CourseCompletionBinding {
             format_version: COMPLETION_ENDORSEMENT_FORMAT_VERSION,
             network_id: "preprod".into(),
-            subject_did: did_from_verifying_key(&subject.verifying_key()),
+            subject_did: subject.short_did().clone(),
             course_id: "course-1".into(),
             course_document_cid: "11".repeat(32),
             course_document_version: 2,
@@ -537,8 +558,9 @@ mod tests {
         let binding = binding(&subject);
         let mut endorsement =
             sign_completion_endorsement(&policy, binding.clone(), &first).unwrap();
-        endorsement.attestor_did = did_from_verifying_key(&second.verifying_key());
-        endorsement.attestor_public_key_hex = hex::encode(second.verifying_key().as_bytes());
+        endorsement.attestor_did = second.short_did().clone();
+        endorsement.attestor_public_key_hex =
+            hex::encode(second.ed25519().verifying_key().as_bytes());
         assert_eq!(
             verify_completion_endorsement(&policy, &binding, &endorsement),
             Err(CourseTrustError::InvalidSignature)

@@ -133,7 +133,22 @@ fn handle_opinion_message_with(
 
     // Ed25519 signature verification over the canonical payload.
     let verifying_key = verify_payload_signature(&payload, message)?;
-    let author_did = crate::crypto::did::did_from_verifying_key(&verifying_key);
+    let author_did = if let Some(long_did) = payload.author_did_document.as_deref() {
+        let identity = alexandria_verify::did::IdentityPublicKeys::from_long_did(
+            &alexandria_verify::did::Did(long_did.to_string()),
+        )
+        .map_err(|e| format!("invalid opinion author did:peer:4 document: {e}"))?;
+        if identity.ed25519 != verifying_key {
+            return Err("opinion author DID document does not match signing key".into());
+        }
+        let short = crate::crypto::did::store_did_document(db.conn(), long_did)
+            .map_err(|e| format!("failed to cache opinion author DID document: {e}"))?;
+        short
+    } else {
+        crate::crypto::did::find_did_by_ed25519(db.conn(), &verifying_key)
+            .map_err(|e| e.to_string())?
+            .ok_or_else(|| "opinion missing verified did:peer:4 author document".to_string())?
+    };
 
     // subject_field must exist locally (can't verify credentials if
     // we don't know the taxonomy yet — drop, don't queue. Taxonomy
@@ -329,7 +344,13 @@ fn promote_pending_opinions_with(
                 Ok(verifying_key) => verifying_key,
                 Err(_) => continue,
             };
-            let author_did = crate::crypto::did::did_from_verifying_key(&verifying_key);
+            let Some(author_did) =
+                crate::crypto::did::find_did_by_ed25519(db.conn(), &verifying_key)
+                    .ok()
+                    .flatten()
+            else {
+                continue;
+            };
             let proof_ids: Vec<String> = serde_json::from_str(&proof_ids_json).unwrap_or_default();
             let mut qualifies = false;
             for pid in proof_ids.iter().take(MAX_OPINION_CREDENTIAL_PROOFS) {
@@ -426,7 +447,7 @@ mod tests {
     }
 
     fn test_did() -> String {
-        crate::crypto::did::did_from_verifying_key(&test_key().verifying_key())
+        crate::crypto::did::test_did(&test_key())
             .as_str()
             .to_string()
     }
@@ -590,6 +611,12 @@ mod tests {
         OpinionPayload {
             opinion_id,
             author_address: author.to_string(),
+            author_did_document: Some(
+                crate::crypto::did::test_hybrid(&test_key())
+                    .long_did()
+                    .0
+                    .clone(),
+            ),
             subject_field_id: "sf_cs".into(),
             title: "Take".into(),
             summary: None,

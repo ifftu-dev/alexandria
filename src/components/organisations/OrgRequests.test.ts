@@ -37,7 +37,7 @@ vi.mock('@/composables/useGuardianApprovals', () => ({
 }))
 
 const CLOUD = 'http://127.0.0.1:8787'
-const proof: OrgProof = { domain: 'acme.example', verificationMethod: 'did:key:z6MkOrg', created: '2026-10-12T00:00:00Z', jws: 'h..s' }
+const proof: OrgProof = { domain: 'acme.example', verificationMethod: 'did:peer:4zQmOrg', created: '2026-10-12T00:00:00Z', jws: 'h..s' }
 const verified: OrgCheck = { domain: 'acme.example', name: 'Acme Hiring', verified: true, problem: null }
 const unverified: OrgCheck = { domain: 'acme.example', name: null, verified: false, problem: 'acme.example does not publish an organisation file (404)' }
 const future = 1_950_000_000
@@ -47,7 +47,7 @@ function accessItem(id: string, org: OrgCheck = verified, created = 300): Access
     directoryUrl: CLOUD,
     request: {
       id, audience: 'urn:alexandria:org:acme.example', nonce: 'n', organization: 'Totally Real Bank',
-      subject_did: 'did:key:z6MkMe', skill_ids: ['skill_big_o', 'skill_graphs'], purpose: 'Backend engineer shortlist',
+      subject_did: 'did:peer:4zQmMe', skill_ids: ['skill_big_o', 'skill_graphs'], purpose: 'Backend engineer shortlist',
       network_id: 'preprod', created_at: created, expires_at: future,
     },
     orgProof: proof,
@@ -90,7 +90,7 @@ function assessmentItem(org: OrgCheck = verified, created = 200): OrgCredentialR
   return {
     directory_url: CLOUD,
     request: {
-      id: 'cr-1', audience: 'a', nonce: 'n', organization: 'Acme', subject_did: 'did:key:z6MkMe', skill_id: 'skill_big_o',
+      id: 'cr-1', audience: 'a', nonce: 'n', organization: 'Acme', subject_did: 'did:peer:4zQmMe', skill_id: 'skill_big_o',
       network_id: 'preprod', taxonomy_digest: 'd', purpose: 'Screening', role_label: 'Backend engineer',
       require_new_assessment: true, created_at: created, expires_at: future,
     },
@@ -103,7 +103,7 @@ function interviewItem(org: OrgCheck = verified, mode: OrgInterview['invite']['m
   return {
     directory_url: CLOUD,
     invite: {
-      id: 'int-1', audience: 'a', nonce: 'n', organization: 'Acme', subject_did: 'did:key:z6MkMe', role_label: 'Junior engineer',
+      id: 'int-1', audience: 'a', nonce: 'n', organization: 'Acme', subject_did: 'did:peer:4zQmMe', role_label: 'Junior engineer',
       message: 'Let us talk.', mode, proposed_slots: [1_900_000_000, 1_900_100_000],
       meeting_url: mode === 'alexandria' ? null : 'https://meet.example/room', run_id: null, created_at: created, expires_at: future,
     },
@@ -116,7 +116,7 @@ function offerItem(org: OrgCheck = verified): OrgOffer {
   return {
     directory_url: CLOUD,
     offer: {
-      id: 'off-1', audience: 'a', nonce: 'n', organization: 'Acme', subject_did: 'did:key:z6MkMe', interview_id: 'int-1',
+      id: 'off-1', audience: 'a', nonce: 'n', organization: 'Acme', subject_did: 'did:peer:4zQmMe', interview_id: 'int-1',
       role_label: 'Junior engineer', terms: 'Full time, Bengaluru.', start_date: '2026-11-09', created_at: 50, expires_at: future,
     },
     orgProof: proof,
@@ -136,7 +136,7 @@ interface Inbox {
 }
 
 const shareable: ShareableCredential = {
-  id: 'cred-1', issuer: 'did:key:z6MkIssuer', issued_at: '2026-10-01T00:00:00Z',
+  id: 'cred-1', issuer: 'did:peer:4zQmIssuer', issued_at: '2026-10-01T00:00:00Z',
   meets_policy: true, refusal_code: null, refusal: null,
 }
 

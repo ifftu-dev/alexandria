@@ -95,7 +95,8 @@ pub async fn publish_opinion(
     let mnemonic = ks.retrieve_mnemonic().map_err(|e| e.to_string())?;
     drop(keystore);
     let w = wallet::wallet_from_mnemonic(&mnemonic).map_err(|e| e.to_string())?;
-    let author_did = crate::crypto::did::did_from_verifying_key(&w.signing_key.verifying_key());
+    let author_did = w.did.clone();
+    let author_did_document = w.did_long.as_str().to_string();
     let expected_author_address = w.stake_address.clone();
     let opinion_signing_key = w.signing_key.clone();
 
@@ -179,6 +180,7 @@ pub async fn publish_opinion(
                 let payload = OpinionPayload {
                     opinion_id: opinion_id.clone(),
                     author_address: author_address.clone(),
+                    author_did_document: Some(author_did_document.clone()),
                     subject_field_id: req.subject_field_id.clone(),
                     title: req.title.clone(),
                     summary: req.summary.clone(),
@@ -199,6 +201,7 @@ pub async fn publish_opinion(
                 let announcement = OpinionAnnouncement {
                     opinion_id: payload.opinion_id.clone(),
                     author_address: payload.author_address.clone(),
+                    author_did_document: payload.author_did_document.clone(),
                     subject_field_id: payload.subject_field_id.clone(),
                     title: payload.title.clone(),
                     summary: payload.summary.clone(),
@@ -391,7 +394,7 @@ pub async fn list_eligible_subject_fields_for_posting(
             .retrieve_mnemonic()
             .map_err(|error| error.to_string())?;
         let wallet = wallet::wallet_from_mnemonic(&mnemonic).map_err(|error| error.to_string())?;
-        crate::crypto::did::did_from_verifying_key(&wallet.signing_key.verifying_key())
+        wallet.did.clone()
     };
     let policies = embedded_qualification_policies().map_err(|error| error.to_string())?;
     let verification_time = verification_time_now();
