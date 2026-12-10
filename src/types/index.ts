@@ -2575,6 +2575,7 @@ export interface TermsOfUse {
 }
 
 export interface Proof {
+  '@context'?: string[]
   type: string
   cryptosuite: string
   created: string
@@ -2677,7 +2678,8 @@ export interface VerifiableCredential {
   /** VC 2.0 `evidence`: attestation, assessed-credential or hosted-attempt
    *  entries, read with guards (`utils/hostedEvidence`). */
   evidence?: unknown[]
-  proof: Proof
+  /** W3C Data Integrity proof set (`eddsa-jcs-2022` + `mldsa65-jcs-2024`). */
+  proof: Proof[]
 }
 
 /**
@@ -2838,6 +2840,8 @@ export interface CreateRoleAssessmentRequest {
 export interface VerificationResult {
   credentialId: string
   validSignature: boolean
+  /** Required cryptosuites absent from the credential's proof set; omitted while empty. */
+  missingRequiredSuites?: string[]
   issuerResolved: boolean
   revoked: boolean
   statusValid: boolean
@@ -2911,6 +2915,7 @@ export type TrustInvalidReason =
   | 'inconsistent_verification_result'
   | 'issuer_unresolved'
   | 'invalid_signature'
+  | 'missing_required_suite'
   | 'subject_not_bound'
   | 'invalid_status_reference'
   | 'revoked'

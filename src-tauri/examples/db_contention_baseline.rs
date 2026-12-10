@@ -400,13 +400,13 @@ fn populate_fixture(conn: &Connection, workload: Workload) -> Result<()> {
                     "id": subject,
                     "skill": { "skillId": skill, "level": 0.75, "score": 0.8 }
                 },
-                "proof": {
+                "proof": [{
                     "type": "DataIntegrityProof", "cryptosuite": "eddsa-jcs-2022",
                     "created": timestamp,
                     "verificationMethod": "did:key:fixture#key-1",
                     "proofPurpose": "assertionMethod",
                     "proofValue": "zfixture-signature"
-                }
+                }]
             })
             .to_string();
             credential.execute(params![

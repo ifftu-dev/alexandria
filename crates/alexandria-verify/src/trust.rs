@@ -40,7 +40,9 @@ use crate::vc::{
 /// 6: a credential signed by someone other than its subject that states
 ///    `issuer` custody with no hosted attempt entry is invalid
 ///    (`issuer_custody_unproven`).
-pub const TRUST_CALCULATION_VERSION: u32 = 6;
+/// 7: proof sets require every policy-configured cryptosuite
+///    (`missing_required_suite` is a distinct invalid reason).
+pub const TRUST_CALCULATION_VERSION: u32 = 7;
 
 const COURSE_DOCUMENT_EVIDENCE_PREFIX: &str = "course-document:blake3:";
 const COMPLETION_ROOT_EVIDENCE_PREFIX: &str = "completion-root:";
@@ -110,6 +112,9 @@ pub enum TrustInvalidReason {
     InconsistentVerificationResult,
     IssuerUnresolved,
     InvalidSignature,
+    /// A cryptosuite required by the verification policy is absent from the
+    /// credential's proof set.
+    MissingRequiredSuite,
     SubjectNotBound,
     InvalidStatusReference,
     Revoked,
@@ -297,7 +302,9 @@ fn invalid_reasons(
         )
     });
     let mut reasons = Vec::new();
-    if !verification.issuer_resolved {
+    if !verification.missing_required_suites.is_empty() {
+        reasons.push(TrustInvalidReason::MissingRequiredSuite);
+    } else if !verification.issuer_resolved {
         if !issuer_evidence_pending {
             // Nothing was verified; a signature failure would be misleading.
             return vec![TrustInvalidReason::IssuerUnresolved];
@@ -492,13 +499,14 @@ mod tests {
             integrity: None,
             evidence: Vec::new(),
             related_resource: Vec::new(),
-            proof: Proof::unsigned("2026-01-01T00:00:00Z"),
+            proof: Proof::unsigned_set("2026-01-01T00:00:00Z"),
         };
+        let hybrid = crate::vc::sign::HybridSigningKey::from_ed25519_derived(issuer.clone());
         sign_credential(
             UnsignedCredential {
                 credential: unsigned,
             },
-            issuer,
+            &hybrid,
             &issuer_did,
         )
         .expect("sign credential")
@@ -742,11 +750,12 @@ mod tests {
         let learner = derive_did_key(&key(1));
         let mut unsigned = credential(&org_key, &learner, Vec::new());
         unsigned.issuer = CredentialIssuer::organisation(org_did.clone(), "Org", "org.example");
+        let hybrid = crate::vc::sign::HybridSigningKey::from_ed25519_derived(org_key.clone());
         let vc = sign_credential(
             UnsignedCredential {
                 credential: unsigned,
             },
-            &org_key,
+            &hybrid,
             &org_did,
         )
         .unwrap();
@@ -886,7 +895,8 @@ mod tests {
             probe: None,
             answer_custody: Some(crate::integrity::AnswerCustody::Issuer),
         });
-        let vc = sign_credential(UnsignedCredential { credential: vc }, &learner, &subject)
+        let hybrid = crate::vc::sign::HybridSigningKey::from_ed25519_derived(learner.clone());
+        let vc = sign_credential(UnsignedCredential { credential: vc }, &hybrid, &subject)
             .expect("sign");
         assert_eq!(
             classify(&vc, None),
@@ -923,7 +933,8 @@ mod tests {
             .into(),
         );
         let issuer_did = derive_did_key(&learner);
-        let vc = sign_credential(UnsignedCredential { credential: vc }, &learner, &issuer_did)
+        let hybrid = crate::vc::sign::HybridSigningKey::from_ed25519_derived(learner.clone());
+        let vc = sign_credential(UnsignedCredential { credential: vc }, &hybrid, &issuer_did)
             .expect("re-sign with status");
 
         assert_eq!(
@@ -967,7 +978,8 @@ mod tests {
         let mut vc = vc;
         vc.evidence = entries;
         let issuer = derive_did_key(learner);
-        sign_credential(UnsignedCredential { credential: vc }, learner, &issuer).expect("sign")
+        let hybrid = crate::vc::sign::HybridSigningKey::from_ed25519_derived(learner.clone());
+        sign_credential(UnsignedCredential { credential: vc }, &hybrid, &issuer).expect("sign")
     }
 
     #[test]

@@ -577,13 +577,16 @@ pub(crate) mod test_support {
             integrity: (spec.evidence != Evidence::NoAssertion).then_some(integrity),
             evidence,
             related_resource: Vec::new(),
-            proof: Proof::unsigned(spec.valid_from),
+            proof: Proof::unsigned_set(spec.valid_from),
         };
+        let hybrid = alexandria_verify::vc::sign::HybridSigningKey::from_ed25519_derived(
+            spec.signer.clone(),
+        );
         let credential = sign_credential(
             UnsignedCredential {
                 credential: unsigned,
             },
-            spec.signer,
+            &hybrid,
             &issuer,
         )
         .unwrap();

@@ -691,28 +691,32 @@ fn rejection_reason(
         R::Revoked => (2, "Revoked by its issuer."),
         R::Suspended => (3, "Suspended by its issuer, who may reinstate it."),
         R::Expired => (4, "Expired."),
-        R::InvalidAttestation => (5, "Its device attestation evidence is invalid."),
-        R::SubjectNotBound => (6, "It is not bound to a person: its subject is not a DID."),
-        R::InvalidStatusReference => (7, "Its status reference is invalid."),
-        R::Superseded => (8, "A newer credential replaces it."),
-        R::IntegrityAnchorMissing => (9, "A required public record is missing."),
-        R::TypeNotAllowed => (10, "This kind of credential is not accepted."),
+        R::MissingRequiredSuite => (
+            5,
+            "A required cryptographic signature suite is missing from the proof set.",
+        ),
+        R::InvalidAttestation => (6, "Its device attestation evidence is invalid."),
+        R::SubjectNotBound => (7, "It is not bound to a person: its subject is not a DID."),
+        R::InvalidStatusReference => (8, "Its status reference is invalid."),
+        R::Superseded => (9, "A newer credential replaces it."),
+        R::IntegrityAnchorMissing => (10, "A required public record is missing."),
+        R::TypeNotAllowed => (11, "This kind of credential is not accepted."),
         R::IssuerCustodySelfIssued => (
-            11,
+            12,
             "It says the issuer held the answers, but it is self-issued.",
         ),
         R::IssuerCustodyUnproven => (
-            12,
+            13,
             "It says the issuer held the answers, but names no hosted attempt.",
         ),
-        R::HostedAttemptSelfIssued => (13, "It names a hosted attempt, but it is self-issued."),
-        R::HostedAttemptInvalid => (14, "Its hosted attempt record is invalid."),
+        R::HostedAttemptSelfIssued => (14, "It names a hosted attempt, but it is self-issued."),
+        R::HostedAttemptInvalid => (15, "Its hosted attempt record is invalid."),
         R::HostedAttemptCustodyMismatch => (
-            15,
+            16,
             "Its hosted attempt record contradicts who it says held the answers.",
         ),
         R::InconsistentVerificationResult => {
-            (16, "The check result does not match this credential.")
+            (17, "The check result does not match this credential.")
         }
     }
 }

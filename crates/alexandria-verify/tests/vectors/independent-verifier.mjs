@@ -2,8 +2,9 @@
 //
 // It exists as evidence rather than as shipped code: it uses no Alexandria
 // library, imports nothing but Node's standard crypto, and implements JCS by
-// hand in a dozen lines. The proof is the W3C Data Integrity `eddsa-jcs-2022`
-// cryptosuite, so the only primitives are JCS, SHA-256 and Ed25519.
+// hand in a dozen lines. Credentials carry a W3C Data Integrity proof set with
+// both `eddsa-jcs-2022` (JCS, SHA-256, Ed25519) and `mldsa65-jcs-2024` (JCS,
+// SHA-384, pure FIPS 204 ML-DSA-65). Both verify with Node's built-in crypto.
 // If this file passes every vector — and it does — then
 // the format is documented well enough for somebody else to implement, which is
 // the whole claim. It also implements the strict bounded JSON limits by hand
@@ -51,6 +52,47 @@ function pubkeyFromDidKey(did) {
   return createPublicKey({ key: spki, format: 'der', type: 'spki' })
 }
 
+const MLDSA65_SPKI_PREFIX = Buffer.from(
+  '308207b2300b0609608648016503040312038207a100',
+  'hex',
+)
+
+function mldsa65PubkeyFromMultibase(mb) {
+  if (!mb.startsWith('u')) throw new Error('not multibase base64url')
+  const raw = Buffer.from(mb.slice(1), 'base64url')
+  if (raw.length !== 1954 || raw[0] !== 0x91 || raw[1] !== 0x24) {
+    throw new Error('not mldsa-65-pub (0x91 0x24)')
+  }
+  const spki = Buffer.concat([MLDSA65_SPKI_PREFIX, raw.subarray(2)])
+  return createPublicKey({ key: spki, format: 'der', type: 'spki' })
+}
+
+function hoistContextMatches(docCtx, proofCtx) {
+  if (docCtx === undefined) return false
+  if (JSON.stringify(docCtx) === JSON.stringify(proofCtx)) return true
+  if (Array.isArray(docCtx) && Array.isArray(proofCtx)) {
+    return docCtx.length >= proofCtx.length &&
+      proofCtx.every((entry, idx) => JSON.stringify(docCtx[idx]) === JSON.stringify(entry))
+  }
+  return false
+}
+
+function suiteHashData(document, proof, alg) {
+  const proofConfig = { ...proof }
+  delete proofConfig.proofValue
+  if (Object.hasOwn(proofConfig, '@context')) {
+    if (!hoistContextMatches(document['@context'], proofConfig['@context'])) {
+      throw new Error('proof @context mismatch')
+    }
+  } else {
+    proofConfig['@context'] = document['@context']
+  }
+  return Buffer.concat([
+    createHash(alg).update(Buffer.from(jcs(proofConfig), 'utf8')).digest(),
+    createHash(alg).update(Buffer.from(jcs(document), 'utf8')).digest(),
+  ])
+}
+
 function allowedType(vc, policy) {
   const allowed = policy.allowed_types ?? []
   return allowed.length === 0 || vc.type.some(type => allowed.includes(type))
@@ -91,15 +133,18 @@ for (const f of readdirSync(here('.')).filter(f => f.endsWith('.json')).sort()) 
   const v = JSON.parse(readFileSync(here(f), 'utf8'))
   const vc = v.credential
 
-  // 1-2: eddsa-jcs-2022 hash data = SHA-256(JCS(proof config)) || SHA-256(JCS(document))
+  // 1-2: document without proof set
   const document = JSON.parse(JSON.stringify(vc)); delete document.proof
-  const proofConfig = { ...vc.proof, '@context': vc['@context'] }; delete proofConfig.proofValue
-  const hashData = Buffer.concat([
-    createHash('sha256').update(Buffer.from(jcs(proofConfig), 'utf8')).digest(),
-    createHash('sha256').update(Buffer.from(jcs(document), 'utf8')).digest(),
-  ])
+  const proofs = Array.isArray(vc.proof) ? vc.proof : []
+  const requiredSuites = v.policy.required_suites ?? ['eddsa-jcs-2022', 'mldsa65-jcs-2024']
+  const missingRequiredSuites = []
+  for (const req of requiredSuites) {
+    if (!proofs.some(p => p.cryptosuite === req) && !missingRequiredSuites.includes(req)) {
+      missingRequiredSuites.push(req)
+    }
+  }
 
-  // 3-5: the issuer's key, then the multibase proofValue over the hash data.
+  // 3-5: the issuer's key, then every proof in the proof set.
   // `issuer` is the DID, or an object whose `id` is the DID (VC 2.0).
   const issuerId = typeof vc.issuer === 'string' ? vc.issuer : String(vc.issuer?.id)
   let validSignature = false
@@ -110,7 +155,10 @@ for (const f of readdirSync(here('.')).filter(f => f.endsWith('.json')).sort()) 
     // Key: a did:key is its key, whatever the registry says; any other DID
     // method is looked up in the registry.
     const row = (v.store?.keyRegistry ?? []).find(r => r.did === issuerId)
-    if (issuerId.startsWith('did:key:')) {
+    if (issuerId.startsWith('did:key:u')) {
+      key = mldsa65PubkeyFromMultibase(issuerId.slice('did:key:'.length))
+      issuerResolved = true
+    } else if (issuerId.startsWith('did:key:')) {
       key = pubkeyFromDidKey(issuerId)
       issuerResolved = true
     } else if (row) {
@@ -124,18 +172,41 @@ for (const f of readdirSync(here('.')).filter(f => f.endsWith('.json')).sort()) 
   } catch {
     issuerResolved = false
   }
-  if (key) {
+  if (key && missingRequiredSuites.length === 0) {
     try {
-      const p = vc.proof
-      if (p.type !== 'DataIntegrityProof' || p.cryptosuite !== 'eddsa-jcs-2022' ||
-          p.proofPurpose !== 'assertionMethod') throw new Error('unsupported proof')
-      // The verification method must be the issuer's: `<issuer DID>#<fragment>`.
-      const [controller, fragment] = String(p.verificationMethod).split('#')
-      if (controller !== issuerId || !fragment) throw new Error('method not controlled by issuer')
-      if (!String(p.proofValue).startsWith('z')) throw new Error('not multibase base58btc')
-      const sig = b58decode(p.proofValue.slice(1))
-      if (sig.length !== 64) throw new Error('not an Ed25519 signature')
-      validSignature = verify(null, hashData, key, sig)
+      if (proofs.length === 0) throw new Error('empty proof set')
+      const seen = new Set()
+      let verified = 0
+      for (const p of proofs) {
+        if (!p.cryptosuite || seen.has(p.cryptosuite)) throw new Error('duplicate cryptosuite')
+        seen.add(p.cryptosuite)
+        if (p.cryptosuite !== 'eddsa-jcs-2022' && p.cryptosuite !== 'mldsa65-jcs-2024') {
+          if (requiredSuites.includes(p.cryptosuite)) throw new Error('unknown required suite')
+          continue
+        }
+        if (p.type !== 'DataIntegrityProof' || p.proofPurpose !== 'assertionMethod') {
+          throw new Error('unsupported proof')
+        }
+        const [controller, fragment] = String(p.verificationMethod).split('#')
+        if (controller !== issuerId || !fragment) throw new Error('method not controlled by issuer')
+        if (p.cryptosuite === 'eddsa-jcs-2022') {
+          if (!String(p.proofValue).startsWith('z')) throw new Error('not multibase base58btc')
+          const sig = b58decode(p.proofValue.slice(1))
+          if (sig.length !== 64) throw new Error('not an Ed25519 signature')
+          const hashData = suiteHashData(document, p, 'sha256')
+          if (!verify(null, hashData, key, sig)) throw new Error('eddsa verify failed')
+          verified++
+        } else if (p.cryptosuite === 'mldsa65-jcs-2024') {
+          const pqKey = mldsa65PubkeyFromMultibase(fragment)
+          if (!String(p.proofValue).startsWith('u')) throw new Error('not multibase base64url')
+          const sig = Buffer.from(p.proofValue.slice(1), 'base64url')
+          if (sig.length !== 3309) throw new Error('not an ML-DSA-65 signature')
+          const hashData = suiteHashData(document, p, 'sha384')
+          if (!verify(null, hashData, pqKey, sig)) throw new Error('mldsa65 verify failed')
+          verified++
+        }
+      }
+      validSignature = verified > 0
     } catch { validSignature = false }
   }
 
@@ -219,7 +290,7 @@ for (const f of readdirSync(here('.')).filter(f => f.endsWith('.json')).sort()) 
 
   const issuerCanComplete = (validSignature && issuerResolved) ||
     (!issuerResolved && pendingReasons.includes('issuer_key_missing'))
-  const passes = issuerCanComplete && statusValid && subjectBound &&
+  const passes = issuerCanComplete && missingRequiredSuites.length === 0 && statusValid && subjectBound &&
     allowedType(vc, v.policy) && !revoked &&
     !(v.policy.reject_expired && expired) &&
     !(v.policy.reject_suspended && suspended) &&
@@ -228,11 +299,11 @@ for (const f of readdirSync(here('.')).filter(f => f.endsWith('.json')).sort()) 
     !coverageStatementMismatch && custodyDefects.length === 0
   const acceptanceDecision = !passes ? 'reject' : pendingReasons.length ? 'pending' : 'accept'
 
-  // coverageStatementMismatch and custodyDefects are omitted from a result
-  // while false or empty.
-  const e = { coverageStatementMismatch: false, custodyDefects: [], ...v.expect }
+  // coverageStatementMismatch, custodyDefects, and missingRequiredSuites are
+  // omitted from a result while false or empty.
+  const e = { coverageStatementMismatch: false, custodyDefects: [], missingRequiredSuites: [], ...v.expect }
   const got = {
-    validSignature, issuerResolved, revoked, statusValid, expired, subjectBound,
+    validSignature, missingRequiredSuites, issuerResolved, revoked, statusValid, expired, subjectBound,
     integrityAnchored, suspended, superseded, coverageStatementMismatch,
     custodyDefects, pendingReasons, acceptanceDecision,
   }

@@ -23,7 +23,7 @@ const edge = (skillId: string, prerequisiteId: string) => ({
 const credential = (skillId: string, level: number): VerifiableCredential => ({
   '@context': [], type: [], issuer: 'did:issuer', validFrom: '',
   credentialSubject: { id: 'did:me', skillId, level },
-  proof: { type: '', cryptosuite: '', created: '', verificationMethod: '', proofPurpose: '', proofValue: '' },
+  proof: [{ type: '', cryptosuite: '', created: '', verificationMethod: '', proofPurpose: '', proofValue: '' }],
 })
 // Algebra (earned) → Bridges → Calculus; Data is related to Algebra; Essays stands alone.
 const model = buildSkillAtlas({

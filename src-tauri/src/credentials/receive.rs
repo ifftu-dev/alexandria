@@ -46,6 +46,7 @@ pub fn policy() -> VerificationPolicy {
         allowed_types: vec![],
         reject_suspended: true,
         reject_superseded: true,
+        ..VerificationPolicy::default()
     }
 }
 

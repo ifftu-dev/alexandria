@@ -180,11 +180,11 @@ fn issue_new_observation(
         integrity: None,
         evidence: Vec::new(),
         related_resource: Vec::new(),
-        proof: Proof::unsigned(now.clone()),
+        proof: Proof::unsigned_set(now.clone()),
     };
     let signed = sign_credential(
         UnsignedCredential { credential: vc },
-        learner.key(),
+        learner.signing_keys(),
         learner_did,
     )
     .map_err(CredentialError::Sign)?;

@@ -185,7 +185,7 @@ mod tests {
             integrity: None,
             evidence: Vec::new(),
             related_resource: Vec::new(),
-            proof: Proof::unsigned("2026-11-16T10:00:00Z"),
+            proof: Proof::unsigned_set("2026-11-16T10:00:00Z"),
         }
     }
 

@@ -387,9 +387,11 @@ mod tests {
             integrity: None,
             evidence: Vec::new(),
             related_resource: Vec::new(),
-            proof: Proof::unsigned("2026-01-01T00:00:00Z"),
+            proof: Proof::unsigned_set("2026-01-01T00:00:00Z"),
         };
-        sign_credential(UnsignedCredential { credential: vc }, issuer_key, &issuer).unwrap()
+        let hybrid =
+            alexandria_verify::vc::sign::HybridSigningKey::from_ed25519_derived(issuer_key.clone());
+        sign_credential(UnsignedCredential { credential: vc }, &hybrid, &issuer).unwrap()
     }
 
     fn entitlement_props() -> serde_json::Value {
@@ -491,7 +493,9 @@ mod tests {
             }
             .into(),
         );
-        let vc = sign_credential(UnsignedCredential { credential: vc }, &issuer_key, &issuer)
+        let hybrid =
+            alexandria_verify::vc::sign::HybridSigningKey::from_ed25519_derived(issuer_key.clone());
+        let vc = sign_credential(UnsignedCredential { credential: vc }, &hybrid, &issuer)
             .expect("re-sign status-bearing credential");
 
         let err = import_credential_impl(db.conn(), &vc, NOW).unwrap_err();

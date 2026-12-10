@@ -21,7 +21,7 @@ const identity: Identity = {
 const vc = (level: unknown, subject = 'did:a'): VerifiableCredential => ({
   '@context': [], type: ['VerifiableCredential'], issuer: 'issuer', validFrom: '2026-01-01T00:00:00Z',
   credentialSubject: { id: subject, skillId: 's', level },
-  proof: { type: '', cryptosuite: '', created: '', verificationMethod: '', proofPurpose: '', proofValue: '' },
+  proof: [{ type: '', cryptosuite: '', created: '', verificationMethod: '', proofPurpose: '', proofValue: '' }],
 })
 
 function deferred<T>() {

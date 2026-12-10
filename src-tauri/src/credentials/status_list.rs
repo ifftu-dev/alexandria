@@ -309,7 +309,7 @@ fn sign_document(
         status_purpose,
         bits,
         &created,
-        issuer.key(),
+        issuer.signing_keys(),
     )
     .map_err(|source| CredentialError::SignStatusList {
         list_id: list_id.to_string(),
@@ -568,7 +568,7 @@ mod tests {
                 "revocation",
                 &bits,
                 NOW,
-                &key,
+                &alexandria_verify::vc::sign::HybridSigningKey::from_ed25519_derived(key.clone()),
             )
             .unwrap(),
         }];
@@ -603,7 +603,9 @@ mod tests {
                     "revocation",
                     &[0; 16],
                     NOW,
-                    &key,
+                    &alexandria_verify::vc::sign::HybridSigningKey::from_ed25519_derived(
+                        key.clone(),
+                    ),
                 )
                 .unwrap(),
                 list_id,
@@ -736,7 +738,7 @@ mod tests {
             STATUS_PURPOSE_REVOCATION,
             &[0u8; BITS / 8],
             NOW,
-            key.key(),
+            key.signing_keys(),
         )
         .unwrap();
         assert_eq!(gossip_to(&db, &received), StatusIngest::Applied);

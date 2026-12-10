@@ -95,7 +95,7 @@ mod tests {
         AttestationTrust, DeviceAttestation, Platform, APPLE_APP_ATTEST_ROOT_PEM,
     };
     use alexandria_verify::did::{derive_did_key, Did};
-    use alexandria_verify::vc::sign::{sign_credential, UnsignedCredential};
+    use alexandria_verify::vc::sign::{sign_credential, HybridSigningKey, UnsignedCredential};
     use alexandria_verify::vc::{
         CredentialSubject, IntegrityAssertion, Proof, VerifiableCredential,
     };
@@ -253,9 +253,11 @@ mod tests {
             integrity: Some(integrity()),
             evidence: vec![evidence.into_entry()],
             related_resource: Vec::new(),
-            proof: Proof::unsigned(GENERATED),
+            proof: Proof::unsigned_set(GENERATED),
         };
-        let signed = sign_credential(UnsignedCredential { credential: vc }, key, &learner).unwrap();
+        let hybrid = HybridSigningKey::from_ed25519_derived(key.clone());
+        let signed =
+            sign_credential(UnsignedCredential { credential: vc }, &hybrid, &learner).unwrap();
         serde_json::to_string(&signed).unwrap()
     }
 

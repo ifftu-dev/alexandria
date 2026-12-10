@@ -298,13 +298,15 @@ mod tests {
             integrity: None,
             evidence: Vec::new(),
             related_resource: Vec::new(),
-            proof: Proof::unsigned("2026-01-01T00:00:00Z"),
+            proof: Proof::unsigned_set("2026-01-01T00:00:00Z"),
         };
+        let hybrid =
+            alexandria_verify::vc::sign::HybridSigningKey::from_ed25519_derived(subject.clone());
         let credential = sign_credential(
             UnsignedCredential {
                 credential: unsigned,
             },
-            &subject,
+            &hybrid,
             &subject_did,
         )
         .unwrap();
@@ -449,13 +451,15 @@ mod tests {
             integrity: None,
             evidence: Vec::new(),
             related_resource: Vec::new(),
-            proof: Proof::unsigned("2026-01-01T00:00:00Z"),
+            proof: Proof::unsigned_set("2026-01-01T00:00:00Z"),
         };
+        let hybrid =
+            alexandria_verify::vc::sign::HybridSigningKey::from_ed25519_derived(org.clone());
         let credential = sign_credential(
             UnsignedCredential {
                 credential: unsigned,
             },
-            &org,
+            &hybrid,
             &org_did,
         )
         .unwrap();
@@ -688,13 +692,15 @@ mod tests {
             }),
             evidence: Vec::new(),
             related_resource: Vec::new(),
-            proof: Proof::unsigned("2026-01-01T00:00:00Z"),
+            proof: Proof::unsigned_set("2026-01-01T00:00:00Z"),
         };
+        let hybrid =
+            alexandria_verify::vc::sign::HybridSigningKey::from_ed25519_derived(learner.clone());
         let credential = sign_credential(
             UnsignedCredential {
                 credential: unsigned,
             },
-            &learner,
+            &hybrid,
             &did,
         )
         .unwrap();

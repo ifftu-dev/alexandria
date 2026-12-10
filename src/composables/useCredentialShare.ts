@@ -102,6 +102,7 @@ export interface ShareDelivery {
 
 /** Not valid reasons, worst first, as the wording table orders them. */
 const REASON_ORDER: TrustInvalidReason[] = [
+  'missing_required_suite',
   'invalid_signature',
   'issuer_unresolved',
   'revoked',
@@ -124,7 +125,8 @@ function verdictOf(result: VerificationResult): ShareVerdict {
 /** The single reason sentence for a rejected credential, worst first. */
 export function worstReason(result: VerificationResult, view: CredentialTrustView): TrustInvalidReason | null {
   const reasons = new Set<TrustInvalidReason>(view.trust.state === 'invalid' ? view.trust.reasons : [])
-  if (!result.validSignature) reasons.add('invalid_signature')
+  if (result.missingRequiredSuites?.length) reasons.add('missing_required_suite')
+  else if (!result.validSignature) reasons.add('invalid_signature')
   if (!result.issuerResolved) reasons.add('issuer_unresolved')
   if (result.revoked) reasons.add('revoked')
   if (result.suspended) reasons.add('suspended')

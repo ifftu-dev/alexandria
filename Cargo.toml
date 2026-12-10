@@ -153,6 +153,30 @@ strip = true
 inherits = "release"
 opt-level = "z"
 
+# Optimize signature and hash primitives for speed in the browser verifier so
+# dual-proof (Ed25519 + ML-DSA-65) verification stays well within the latency
+# budget while keeping the overall WASM bundle compact.
+[profile.wasm-release.package.fips204]
+opt-level = 3
+
+[profile.wasm-release.package.sha3]
+opt-level = 3
+
+[profile.wasm-release.package.keccak]
+opt-level = 3
+
+[profile.wasm-release.package.sha2]
+opt-level = 3
+
+[profile.wasm-release.package.curve25519-dalek]
+opt-level = 3
+
+[profile.wasm-release.package.ed25519-dalek]
+opt-level = 3
+
+[profile.wasm-release.package.alexandria-verify]
+opt-level = 2
+
 # ── Crate patches ─────────────────────────────────────────────────────
 # if-watch 3.2.1 uses SCDynamicStore on iOS which returns NULL and panics.
 # Our patch routes iOS to the fallback (timer-based) backend instead.

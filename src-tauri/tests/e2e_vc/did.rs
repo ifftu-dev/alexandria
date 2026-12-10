@@ -50,10 +50,12 @@ fn a_registry_row_cannot_change_how_a_did_key_issuer_verifies() {
             integrity: None,
             evidence: Vec::new(),
             related_resource: Vec::new(),
-            proof: Proof::unsigned(TEST_NOW),
+            proof: Proof::unsigned_set(TEST_NOW),
         },
     };
-    let signed = sign_credential(unsigned, &issuer_key, &issuer).expect("sign");
+    let hybrid =
+        alexandria_verify::vc::sign::HybridSigningKey::from_ed25519_derived(issuer_key.clone());
+    let signed = sign_credential(unsigned, &hybrid, &issuer).expect("sign");
     let result = verify_credential_db(db.conn(), &signed, TEST_NOW, &VerificationPolicy::default());
     assert!(result.issuer_resolved);
     assert!(result.valid_signature);

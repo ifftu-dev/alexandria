@@ -253,13 +253,13 @@ mod tests {
                 "score": 0.7,
                 "evidenceRefs": [],
             },
-            "proof": {
+            "proof": [{
                 "type": "DataIntegrityProof", "cryptosuite": "eddsa-jcs-2022",
                 "created": "2026-04-13T00:00:00Z",
                 "verificationMethod": "did:key:zIssuer#key-1",
                 "proofPurpose": "assertionMethod",
                 "proofValue": "zfake..jws"
-            }
+            }]
         })
         .to_string();
         conn.execute(

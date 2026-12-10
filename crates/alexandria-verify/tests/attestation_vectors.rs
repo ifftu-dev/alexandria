@@ -39,7 +39,7 @@ use alexandria_verify::attestation::{
     PlayIntegrityTrust, VerifiedAssuranceLevel,
 };
 use alexandria_verify::did::{derive_did_key, Did};
-use alexandria_verify::vc::sign::{sign_credential, UnsignedCredential};
+use alexandria_verify::vc::sign::{sign_credential, HybridSigningKey, UnsignedCredential};
 use alexandria_verify::vc::verify::verify_credential_with_attestation;
 use alexandria_verify::vc::{
     AcceptanceDecision, CredentialSubject, IntegrityAssertion, Proof, VerifiableCredential,
@@ -164,13 +164,14 @@ fn credential(
         integrity: Some(integrity()),
         evidence: evidence.into_iter().map(|e| e.into_entry()).collect(),
         related_resource: Vec::new(),
-        proof: Proof::unsigned(GENERATED),
+        proof: Proof::unsigned_set(GENERATED),
     }
 }
 
 fn sign(vc: VerifiableCredential, key: &SigningKey) -> VerifiableCredential {
     let did = derive_did_key(key);
-    sign_credential(UnsignedCredential { credential: vc }, key, &did).expect("sign")
+    let hybrid = HybridSigningKey::from_ed25519_derived(key.clone());
+    sign_credential(UnsignedCredential { credential: vc }, &hybrid, &did).expect("sign")
 }
 
 fn digest(learner: &Did, score: f64) -> [u8; 32] {
