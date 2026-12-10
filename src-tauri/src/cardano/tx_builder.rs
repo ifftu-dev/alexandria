@@ -39,6 +39,9 @@ pub enum TxBuildError {
     /// A [`Ledger`](super::ledger::Ledger) read failed.
     #[error("ledger error: {0}")]
     Ledger(String),
+    /// Local Plutus script evaluation failed.
+    #[error("script evaluation failed: {0}")]
+    ScriptEvaluation(String),
     /// Only UTxOs this node's in-flight transactions spend would do.
     #[error(transparent)]
     WalletBusy(#[from] super::reservations::WalletBusy),
@@ -225,6 +228,10 @@ mod tests {
             coins_per_utxo_size: Some("4310".into()),
             coins_per_utxo_word: None,
             key_deposit: None,
+            protocol_major_ver: None,
+            max_tx_ex_mem: None,
+            max_tx_ex_steps: None,
+            cost_models_raw: None,
         };
         let fee = estimate_fee(&params, 1);
         // 44 * 600 + 155381 = 181781, less than the 300_000 floor.

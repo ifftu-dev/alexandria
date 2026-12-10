@@ -84,8 +84,20 @@ impl UTxO {
     }
 }
 
+/// Raw Plutus cost models from `/epochs/latest/parameters` (`cost_models_raw`),
+/// each in canonical ledger order for `script_data_hash` and local Plutus
+/// evaluation.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ProtocolCostModels {
+    #[serde(rename = "PlutusV1", default)]
+    pub plutus_v1: Option<Vec<i64>>,
+    #[serde(rename = "PlutusV2", default)]
+    pub plutus_v2: Option<Vec<i64>>,
+    #[serde(rename = "PlutusV3", default)]
+    pub plutus_v3: Option<Vec<i64>>,
+}
+
 /// Protocol parameters from `/epochs/latest/parameters`.
-/// Only the fields we need for fee calculation and min-UTxO.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProtocolParameters {
     /// Fee coefficient A (lovelace per byte).
@@ -103,6 +115,18 @@ pub struct ProtocolParameters {
     /// Stake key registration deposit.
     #[serde(default)]
     pub key_deposit: Option<String>,
+    /// Active protocol major version.
+    #[serde(default)]
+    pub protocol_major_ver: Option<u16>,
+    /// Maximum Plutus execution memory units per transaction.
+    #[serde(default)]
+    pub max_tx_ex_mem: Option<String>,
+    /// Maximum Plutus execution CPU steps per transaction.
+    #[serde(default)]
+    pub max_tx_ex_steps: Option<String>,
+    /// Canonical ordered Plutus cost models per language version.
+    #[serde(default)]
+    pub cost_models_raw: Option<ProtocolCostModels>,
 }
 
 impl ProtocolParameters {
@@ -119,6 +143,20 @@ impl ProtocolParameters {
             .or(self.coins_per_utxo_word.as_deref())
             .and_then(|s| s.parse::<u64>().ok())
             .unwrap_or(4310) // sensible default
+    }
+
+    /// Maximum Plutus memory units allowed in one transaction.
+    pub fn max_tx_ex_mem_units(&self) -> Option<u64> {
+        self.max_tx_ex_mem
+            .as_deref()
+            .and_then(|s| s.parse::<u64>().ok())
+    }
+
+    /// Maximum Plutus CPU steps allowed in one transaction.
+    pub fn max_tx_ex_steps_units(&self) -> Option<u64> {
+        self.max_tx_ex_steps
+            .as_deref()
+            .and_then(|s| s.parse::<u64>().ok())
     }
 }
 
@@ -181,6 +219,10 @@ mod tests {
             coins_per_utxo_size: Some("4310".into()),
             coins_per_utxo_word: None,
             key_deposit: None,
+            protocol_major_ver: None,
+            max_tx_ex_mem: None,
+            max_tx_ex_steps: None,
+            cost_models_raw: None,
         };
         // For a 300-byte tx: 44 * 300 + 155381 = 168581
         assert_eq!(params.calculate_min_fee(300), 168_581);
@@ -195,6 +237,10 @@ mod tests {
             coins_per_utxo_size: Some("4310".into()),
             coins_per_utxo_word: Some("999".into()),
             key_deposit: None,
+            protocol_major_ver: None,
+            max_tx_ex_mem: None,
+            max_tx_ex_steps: None,
+            cost_models_raw: None,
         };
         // Should prefer coins_per_utxo_size over coins_per_utxo_word
         assert_eq!(params.coins_per_utxo_byte(), 4310);
@@ -206,6 +252,10 @@ mod tests {
             coins_per_utxo_size: None,
             coins_per_utxo_word: Some("4310".into()),
             key_deposit: None,
+            protocol_major_ver: None,
+            max_tx_ex_mem: None,
+            max_tx_ex_steps: None,
+            cost_models_raw: None,
         };
         assert_eq!(params_fallback.coins_per_utxo_byte(), 4310);
     }

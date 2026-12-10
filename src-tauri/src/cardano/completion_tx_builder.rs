@@ -17,7 +17,8 @@ use pallas_addresses::Address as PallasAddress;
 use pallas_crypto::hash::Hash;
 use pallas_txbuilder::{BuildConway, ExUnits, Input, Output, ScriptKind, StagingTransaction};
 
-use super::cost_models::PLUTUS_V3_COST_MODEL;
+use super::cost_models;
+use super::evaluate;
 use super::gov_tx_builder::{self, GovTxResult};
 use super::ledger::Ledger;
 use super::plutus_data;
@@ -234,6 +235,8 @@ pub async fn build_completion_mint_tx<L: Ledger>(
     let ref_utxo = script_refs::COMPLETION_MINTING_REF_UTXO;
     let ref_hash = parse_tx_hash(ref_utxo.0)?;
     let coll_hash = parse_tx_hash(&collateral.tx_hash)?;
+    let plutus_v3_cost_model = cost_models::plutus_v3(&params)
+        .map_err(|e| TxBuildError::ScriptEvaluation(e.to_string()))?;
 
     // Build the staging tx for a given fee + ex-units. Output 0 carries
     // the minted token + inline CompletionDatum; output 1 is change.
@@ -261,7 +264,7 @@ pub async fn build_completion_mint_tx<L: Ledger>(
             .reference_input(Input::new(ref_hash, ref_utxo.1))
             .collateral_input(Input::new(coll_hash, collateral.tx_index))
             .add_mint_redeemer(policy_id, redeemer_cbor.clone(), Some(ex))
-            .language_view(ScriptKind::PlutusV3, PLUTUS_V3_COST_MODEL.to_vec())
+            .language_view(ScriptKind::PlutusV3, plutus_v3_cost_model.to_vec())
             .disclosed_signer(Hash::<28>::from(*payment_key_hash))
             .fee(fee)
             .invalid_from_slot(tip_slot + TTL_OFFSET)
@@ -273,7 +276,7 @@ pub async fn build_completion_mint_tx<L: Ledger>(
             .0)
     };
 
-    // 5. Pass 1 — generous estimate so evaluate_tx can run.
+    // 5. Pass 1 — generous estimate so local UPLC evaluation can run.
     let draft = build(
         est_fee,
         ExUnits {
@@ -282,22 +285,30 @@ pub async fn build_completion_mint_tx<L: Ledger>(
         },
     )?;
 
-    // 6. Evaluate real execution units, then recompute fee from the
-    //    drafted size + true ex-units. Falls back to the estimate if the
-    //    evaluator is unavailable.
-    let (mem, steps) = match ledger.evaluate(&draft).await {
-        Ok(units) => units
-            .into_iter()
-            .fold((0u64, 0u64), |(m, s), (um, us)| (m.max(um), s.max(us))),
-        Err(e) => {
-            log::debug!("completion_mint: evaluate_tx failed, using estimate: {e}");
-            (EST_MEM, EST_STEPS)
-        }
-    };
-    let real_ex = ExUnits {
-        mem: if mem == 0 { EST_MEM } else { mem },
-        steps: if steps == 0 { EST_STEPS } else { steps },
-    };
+    // 6. Evaluate real execution units locally with `uplc`, then recompute
+    //    fee from the drafted size + true ex-units. Any evaluation failure
+    //    aborts the build.
+    let selected_resolved = evaluate::utxo_to_resolved_input(funding_address, selected)
+        .map_err(|e| TxBuildError::ScriptEvaluation(e.to_string()))?;
+    let slot_config = evaluate::preprod_slot_config();
+    let evaluated = evaluate::evaluate_tx_with_ledger(
+        ledger,
+        &draft,
+        &[selected_resolved],
+        &params,
+        &slot_config,
+    )
+    .await
+    .map_err(|e| TxBuildError::ScriptEvaluation(e.to_string()))?;
+    let first = evaluated
+        .first()
+        .ok_or_else(|| TxBuildError::ScriptEvaluation("evaluator returned no redeemers".into()))?;
+    let (mem, steps) = evaluated
+        .iter()
+        .fold((first.mem, first.steps), |(m, s), r| {
+            (m.max(r.mem), s.max(r.steps))
+        });
+    let real_ex = ExUnits { mem, steps };
     // +200 bytes covers the witness signature added at signing time.
     let tx_size = draft.len() as u64 + 200;
     let fee = plutus_fee(

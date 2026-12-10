@@ -437,45 +437,6 @@ impl ChainHttpClient {
         Ok(tx_hash)
     }
 
-    /// Evaluate a transaction to get execution unit estimates for Plutus scripts.
-    /// Calls `/utils/txs/evaluate` with the unsigned tx CBOR.
-    pub async fn evaluate_tx(&self, tx_cbor: &[u8]) -> Result<Vec<(u64, u64)>, ChainHttpError> {
-        let resp = self
-            .send_with_failover(|client, endpoint| {
-                let url = format!("{}/utils/txs/evaluate", endpoint.base_url);
-                client
-                    .post(url)
-                    .header("Content-Type", "application/cbor")
-                    .body(tx_cbor.to_vec())
-            })
-            .await?;
-
-        let status = resp.status().as_u16();
-        if status != 200 {
-            let body = resp.text().await.unwrap_or_default();
-            return Err(ChainHttpError::Api { status, body });
-        }
-
-        // Returns: { "result": { "EvaluationResult": { "spend:0": { "memory": N, "steps": N }, ... } } }
-        let body: serde_json::Value = resp
-            .json()
-            .await
-            .map_err(|e| ChainHttpError::Deserialize(e.to_string()))?;
-
-        let mut units = Vec::new();
-        if let Some(result) = body.get("result").and_then(|r| r.get("EvaluationResult")) {
-            if let Some(obj) = result.as_object() {
-                for (_key, val) in obj {
-                    let mem = val.get("memory").and_then(|v| v.as_u64()).unwrap_or(0);
-                    let steps = val.get("steps").and_then(|v| v.as_u64()).unwrap_or(0);
-                    units.push((mem, steps));
-                }
-            }
-        }
-
-        Ok(units)
-    }
-
     /// List every asset ever minted under a policy ID.
     ///
     /// Used by the completion observer to discover new completion

@@ -301,25 +301,154 @@ fn evaluation_cases_match_the_units_declared_in_the_transactions() {
     }
 }
 
-#[tokio::test]
-async fn client_reads_the_recorded_evaluation_units() {
+#[test]
+fn local_evaluator_matches_recorded_evaluation_units_exactly() {
+    use super::cost_models;
+    use super::evaluate::{
+        self,
+        test_support::{fixture_to_resolved_input, FixtureResolvedInput},
+    };
+    use super::types::ProtocolParameters;
+
+    let params: ProtocolParameters =
+        serde_json::from_str(&fixture("epochs-latest-parameters.json")).unwrap();
+    let models = cost_models::from_protocol_params(&params).unwrap();
+    let budget = evaluate::ex_budget_from_params(&params);
+    let slot_config = evaluate::preprod_slot_config();
+
     for case in ["evaluate-anchor", "evaluate-mint"] {
-        let body = fixture(&format!("{case}/response.json"));
-        let chain = FakeChain::start(move |method, path, _| {
-            assert_eq!((method, path), ("POST", "/utils/txs/evaluate"));
-            Reply::Json(200, body.clone())
-        })
-        .await;
-        let client = chain.client(SHORT_LIMITS);
         let request = fixture_json(&format!("{case}/request.json"));
         let bytes = hex::decode(request["cbor"].as_str().unwrap()).unwrap();
-        let mut units = client.evaluate_tx(&bytes).await.unwrap();
-        units.sort();
-        let mut expected: Vec<(u64, u64)> = evaluator_units(case)
-            .into_iter()
-            .map(|(_, m, s)| (m, s))
+        let resolved_entries: Vec<FixtureResolvedInput> =
+            serde_json::from_str(&fixture(&format!("{case}/resolved-inputs.json"))).unwrap();
+        let resolved: Vec<_> = resolved_entries
+            .iter()
+            .map(fixture_to_resolved_input)
             .collect();
-        expected.sort();
-        assert_eq!(units, expected, "{case}");
+
+        let mut units: Vec<(String, u64, u64)> = evaluate::evaluate_tx(
+            &bytes,
+            &resolved,
+            &models,
+            &slot_config,
+            Some(&budget),
+            params.protocol_major_ver,
+        )
+        .unwrap_or_else(|e| panic!("{case}: local eval failed: {e}"))
+        .into_iter()
+        .map(|r| (r.key(), r.mem, r.steps))
+        .collect();
+        units.sort();
+        assert_eq!(units, evaluator_units(case), "{case}");
     }
+}
+
+#[tokio::test]
+async fn sponsor_spend_builds_with_zero_http_evaluate_requests() {
+    use super::anchor_tx::{self, AnchorRecord, Funding};
+    use super::evaluate::test_support::{synthetic_ref_script_tx_cbor, FixtureResolvedInput};
+    use super::reservations::ReservedOutpoints;
+    use super::types::{AmountEntry, UTxO};
+
+    let profile = crate::network_profile::embedded_preprod()
+        .unwrap()
+        .anchor_sponsor
+        .clone()
+        .expect("preprod anchor_sponsor");
+    let (ref_tx_hash, ref_index) = profile.reference().unwrap();
+    let resolved_entries: Vec<FixtureResolvedInput> =
+        serde_json::from_str(&fixture("evaluate-anchor/resolved-inputs.json")).unwrap();
+    let ref_entry = resolved_entries
+        .iter()
+        .find(|e| e.tx_hash == ref_tx_hash && e.output_index == ref_index)
+        .expect("sponsor reference script in fixture");
+    let ref_script = ref_entry.reference_script.as_ref().unwrap();
+    let ref_tx_cbor = synthetic_ref_script_tx_cbor(
+        ref_index as usize,
+        &ref_entry.address,
+        10_000_000,
+        &ref_script.cbor,
+    );
+    let ref_cbor_json = serde_json::json!({ "cbor": hex::encode(ref_tx_cbor) }).to_string();
+
+    let wallet = super::test_chain::wallet();
+    let wallet_utxos_json = serde_json::json!([{
+        "tx_hash": "11".repeat(32),
+        "tx_index": 0,
+        "output_index": 0,
+        "amount": [{ "unit": "lovelace", "quantity": "20000000" }],
+        "reference_script_hash": null,
+        "inline_datum": null
+    }])
+    .to_string();
+    let params_json = fixture("epochs-latest-parameters.json");
+    let wallet_path = format!("/addresses/{}/utxos", wallet.payment_address);
+    let ref_cbor_path = format!("/txs/{ref_tx_hash}/cbor");
+
+    let chain = FakeChain::start(move |method, path, _| {
+        assert_ne!(
+            path, "/utils/txs/evaluate",
+            "no HTTP evaluate request may be sent"
+        );
+        let route = path.split('?').next().unwrap_or(path);
+        match (method, route) {
+            ("GET", p) if p == wallet_path => Reply::Json(200, wallet_utxos_json.clone()),
+            ("GET", "/epochs/latest/parameters") => Reply::Json(200, params_json.clone()),
+            ("GET", p) if p == ref_cbor_path => Reply::Json(200, ref_cbor_json.clone()),
+            _ => Reply::Json(404, r#"{"status_code":404}"#.into()),
+        }
+    })
+    .await;
+
+    let client = chain.client(SHORT_LIMITS);
+    let tip_slot = 138_646_292;
+    let datum = super::plutus_data::encode_sponsor_datum(0).unwrap();
+    let sponsor_utxo = UTxO {
+        tx_hash: "22".repeat(32),
+        tx_index: 0,
+        amount: vec![AmountEntry {
+            unit: "lovelace".into(),
+            quantity: "25000000".into(),
+        }],
+        reference_script_hash: None,
+        inline_datum: Some(hex::encode(datum)),
+    };
+    let record = AnchorRecord {
+        root: "aa".repeat(32),
+        leaf_count: 1,
+        issuer_did: crate::crypto::did::derive_did_key(&wallet.signing_key),
+        anchored_from: "2026-11-10T00:00:00Z".into(),
+    };
+
+    let built = anchor_tx::build_anchor_tx(
+        &record,
+        Funding::Sponsor {
+            profile: &profile,
+            utxo: &sponsor_utxo,
+        },
+        &wallet,
+        &client,
+        tip_slot,
+        &ReservedOutpoints::default(),
+    )
+    .await
+    .expect("sponsored anchor builds with local Plutus evaluation");
+
+    let tx = pallas_traverse::MultiEraTx::decode(&built.signed_cbor).unwrap();
+    assert_eq!(tx.redeemers().len(), 1);
+    let ex = tx.redeemers()[0].ex_units();
+    assert!(ex.mem > 0 && ex.mem < super::plutus_spend::EST_MEM);
+    assert!(ex.steps > 0 && ex.steps < super::plutus_spend::EST_STEPS);
+
+    let requests = chain.requests();
+    assert!(
+        !requests.iter().any(|r| r.contains("evaluate")),
+        "expected zero evaluate HTTP requests, saw: {requests:?}"
+    );
+    assert!(
+        requests
+            .iter()
+            .any(|r| r == &format!("GET /txs/{ref_tx_hash}/cbor")),
+        "expected reference script fetch via tx_cbor, saw: {requests:?}"
+    );
 }

@@ -1,36 +1,108 @@
-//! Plutus cost models for script_data_hash computation.
+//! Plutus cost models extracted from chain protocol parameters.
 //!
-//! script_data_hash = blake2b-256( redeemers || datums || language_views ),
-//! where the language view embeds the protocol's cost model for the
-//! script's Plutus version. The values + order MUST match the node's
-//! protocol parameters exactly, or the ledger rejects the tx with
-//! ScriptIntegrityHashMismatch. Sourced from Cardano preprod
-//! `/epochs/latest/parameters` (cost_models.PlutusV3), preprod/mainnet
-//! (identical at the current protocol version).
-//!
-//! If a future hard fork changes the cost model, refresh this array.
+//! Both `script_data_hash` (`blake2b-256(redeemers || datums || language_views)`)
+//! and local UPLC evaluation MUST use the active epoch's cost models from
+//! `/epochs/latest/parameters` (`cost_models_raw`) rather than a hard-coded
+//! array, so hard-fork updates take effect without shipping a new build.
 
-/// PlutusV3 cost model — 350 parameters in canonical ledger order.
-pub const PLUTUS_V3_COST_MODEL: [i64; 350] = [
-    100788, 420, 1, 1, 1000, 173, 0, 1, 1000, 59957, 4, 1, 11183, 32, 201305, 8356, 4, 16000, 100,
-    16000, 100, 16000, 100, 16000, 100, 16000, 100, 16000, 100, 100, 100, 16000, 100, 94375, 32,
-    132994, 32, 61462, 4, 72010, 178, 0, 1, 22151, 32, 91189, 769, 4, 2, 85848, 123203, 7305, -900,
-    1716, 960, 57, 85848, 0, 1, 1, 1000, 42921, 4, 2, 30623, 28755, 75, 1, 898148, 27279, 1, 51775,
-    558, 1, 39184, 1000, 60594, 1, 141895, 32, 83150, 32, 15299, 32, 76049, 1, 13169, 4, 22100, 10,
-    28999, 74, 1, 28999, 74, 1, 43285, 552, 1, 44749, 541, 1, 33852, 32, 68246, 32, 72362, 32,
-    7243, 32, 7391, 32, 11546, 32, 85848, 123203, 7305, -900, 1716, 960, 57, 85848, 0, 1, 90434,
-    519, 0, 1, 74433, 32, 85848, 123203, 7305, -900, 1716, 960, 57, 85848, 0, 1, 1, 85848, 123203,
-    7305, -900, 1716, 960, 57, 85848, 0, 1, 955506, 213312, 0, 2, 270652, 22588, 4, 1457325, 64566,
-    4, 20467, 1, 4, 0, 141992, 32, 100788, 420, 1, 1, 81663, 32, 59498, 32, 20142, 32, 24588, 32,
-    20744, 32, 25933, 32, 24623, 32, 43053543, 10, 53384111, 14333, 10, 43574283, 26308, 10, 16000,
-    100, 16000, 100, 962335, 18, 2780678, 6, 442008, 1, 52538055, 3756, 18, 267929, 18, 76433006,
-    8868, 18, 52948122, 18, 1995836, 36, 3227919, 12, 901022, 1, 166917843, 4307, 36, 284546, 36,
-    158221314, 26549, 36, 74698472, 36, 333849714, 1, 254006273, 72, 2174038, 72, 2261318, 64571,
-    4, 207616, 8310, 4, 1293828, 28716, 63, 0, 1, 1006041, 43623, 251, 0, 1, 100181, 726, 719, 0,
-    1, 100181, 726, 719, 0, 1, 100181, 726, 719, 0, 1, 107878, 680, 0, 1, 95336, 1, 281145, 18848,
-    0, 1, 180194, 159, 1, 1, 158519, 8942, 0, 1, 159378, 8813, 0, 1, 107490, 3298, 1, 106057, 655,
-    1, 1964219, 24520, 3, 607153, 231697, 53144, 0, 1, 116711, 1957, 4, 231883, 10, 1000, 24838, 7,
-    1, 232010, 32, 321837444, 25087669, 18, 617887431, 67302824, 36, 356924, 18413, 45, 21, 219951,
-    9444, 1, 1000, 172116, 183150, 6, 24, 21, 213283, 618401, 1998, 28258, 1, 1000, 38159, 2, 22,
-    1000, 95933, 1, 1, 11, 1000, 277577, 12, 21,
-];
+use pallas_primitives::conway::CostModels;
+use thiserror::Error;
+
+use super::types::ProtocolParameters;
+
+#[derive(Debug, Error, PartialEq, Eq)]
+pub enum CostModelError {
+    #[error("protocol parameters are missing cost_models_raw")]
+    MissingCostModels,
+    #[error("protocol parameters are missing the {0} cost model")]
+    MissingLanguage(&'static str),
+}
+
+/// Extract all available Plutus cost models from chain protocol parameters.
+pub fn from_protocol_params(params: &ProtocolParameters) -> Result<CostModels, CostModelError> {
+    let raw = params
+        .cost_models_raw
+        .as_ref()
+        .ok_or(CostModelError::MissingCostModels)?;
+    if raw.plutus_v1.is_none() && raw.plutus_v2.is_none() && raw.plutus_v3.is_none() {
+        return Err(CostModelError::MissingCostModels);
+    }
+    Ok(CostModels {
+        plutus_v1: raw.plutus_v1.clone(),
+        plutus_v2: raw.plutus_v2.clone(),
+        plutus_v3: raw.plutus_v3.clone(),
+    })
+}
+
+/// Extract the canonical PlutusV3 cost-model vector from chain protocol
+/// parameters (used for `language_view` / `script_data_hash`).
+pub fn plutus_v3(params: &ProtocolParameters) -> Result<&[i64], CostModelError> {
+    let raw = params
+        .cost_models_raw
+        .as_ref()
+        .ok_or(CostModelError::MissingCostModels)?;
+    let model = raw
+        .plutus_v3
+        .as_deref()
+        .filter(|m| !m.is_empty())
+        .ok_or(CostModelError::MissingLanguage("PlutusV3"))?;
+    Ok(model)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cardano::types::ProtocolCostModels;
+
+    fn empty_params() -> ProtocolParameters {
+        ProtocolParameters {
+            min_fee_a: 44,
+            min_fee_b: 155_381,
+            max_tx_size: 16_384,
+            coins_per_utxo_size: Some("4310".into()),
+            coins_per_utxo_word: None,
+            key_deposit: None,
+            protocol_major_ver: None,
+            max_tx_ex_mem: None,
+            max_tx_ex_steps: None,
+            cost_models_raw: None,
+        }
+    }
+
+    #[test]
+    fn missing_cost_models_returns_error() {
+        let params = empty_params();
+        assert_eq!(
+            from_protocol_params(&params),
+            Err(CostModelError::MissingCostModels)
+        );
+        assert_eq!(plutus_v3(&params), Err(CostModelError::MissingCostModels));
+    }
+
+    #[test]
+    fn missing_plutus_v3_returns_error() {
+        let mut params = empty_params();
+        params.cost_models_raw = Some(ProtocolCostModels {
+            plutus_v1: Some(vec![1, 2, 3]),
+            plutus_v2: None,
+            plutus_v3: None,
+        });
+        assert!(from_protocol_params(&params).is_ok());
+        assert_eq!(
+            plutus_v3(&params),
+            Err(CostModelError::MissingLanguage("PlutusV3"))
+        );
+    }
+
+    #[test]
+    fn recorded_protocol_params_contain_plutus_v3_model() {
+        let json = include_str!("../../tests/fixtures/chain/epochs-latest-parameters.json");
+        let params: ProtocolParameters = serde_json::from_str(json).unwrap();
+        let v3 = plutus_v3(&params).unwrap();
+        assert_eq!(v3.len(), 350);
+        let all = from_protocol_params(&params).unwrap();
+        assert!(all.plutus_v1.is_some());
+        assert!(all.plutus_v2.is_some());
+        assert_eq!(all.plutus_v3.as_deref(), Some(v3));
+    }
+}

@@ -208,6 +208,13 @@ swift-rs = { path = "patches/swift-rs" }
 # UIKit retains freed memory a moment later and the app dies in objc_retain
 # before its first frame. Our patch autoreleases the return instead.
 tao = { path = "patches/tao" }
+# uplc 1.1.24 verbatim (minus test snapshots), except its Cargo.toml declares
+# rust-version = "1.94.1" (inherited from the Aiken workspace) while using no
+# language or std feature past 1.91.0. Lowering rust-version to 1.91.0 lets
+# the workspace build on its pinned 1.91.0 MSRV toolchain and stay on the
+# pallas 0.35 line with 350-element PlutusV3 cost models. Drop this patch once
+# the workspace MSRV reaches 1.94.1.
+uplc = { path = "patches/uplc" }
 
 # live / iroh-moq / moq-media are owned in-tree under crates/ (on iroh 1.0),
 # referenced by path from src-tauri — no git dependency or patch. `live` is our

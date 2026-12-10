@@ -483,9 +483,6 @@ mod tests {
         async fn tip_slot(&self) -> Result<u64, String> {
             self.inner.tip_slot().await
         }
-        async fn evaluate(&self, tx: &[u8]) -> Result<Vec<(u64, u64)>, String> {
-            self.inner.evaluate(tx).await
-        }
         async fn submit(&self, tx: &[u8]) -> Result<String, String> {
             self.inner.submit(tx).await
         }

@@ -30,7 +30,8 @@ use pallas_crypto::hash::Hash;
 use pallas_primitives::{Metadatum, MetadatumLabel};
 use pallas_txbuilder::{BuildConway, ExUnits, Input, Output, ScriptKind, StagingTransaction};
 
-use crate::cardano::cost_models::PLUTUS_V3_COST_MODEL;
+use crate::cardano::cost_models;
+use crate::cardano::evaluate;
 use crate::cardano::ledger::{Ledger, ANCHOR_RECORD_VERSION};
 use crate::cardano::plutus_data;
 use crate::cardano::plutus_spend::{plutus_fee, EST_MEM, EST_STEPS, MIN_COLLATERAL_LOVELACE};
@@ -164,11 +165,14 @@ pub async fn build_anchor_tx<L: Ledger>(
         Funding::Sponsor { profile, utxo } => {
             let plan = SponsorPlan::new(profile, utxo, tip_slot)?;
             let collateral = sponsor_collateral(&wallet_utxos, reserved)?.clone();
+            let plutus_v3_cost_model = cost_models::plutus_v3(&params)
+                .map_err(|e| AnchorBuildError::Other(format!("sponsor cost model: {e}")))?;
             // Execution units as `(mem, steps)`; `ExUnits` is not `Copy`.
             let build = |fee: u64, (mem, steps): (u64, u64)| -> Result<Vec<u8>, String> {
                 plan.build(
                     fee,
                     ExUnits { mem, steps },
+                    plutus_v3_cost_model,
                     &collateral,
                     issuer_hash,
                     metadata.clone(),
@@ -182,17 +186,32 @@ pub async fn build_anchor_tx<L: Ledger>(
                 estimate(est_units, 1_500).min(profile.fee_cap_lovelace),
                 est_units,
             )?;
-            let units = match ledger.evaluate(&draft).await {
-                Ok(units) if !units.is_empty() => units
-                    .into_iter()
-                    .fold((0, 0), |(m, s), (um, us)| (m.max(um), s.max(us))),
-                Ok(_) => est_units,
-                Err(e) => {
-                    return Err(AnchorBuildError::Other(format!(
-                        "sponsor script evaluation failed: {e}"
-                    )))
-                }
-            };
+            let sponsor_resolved = evaluate::utxo_to_resolved_input(&profile.address, utxo)
+                .map_err(|e| {
+                    AnchorBuildError::Other(format!("sponsor script evaluation failed: {e}"))
+                })?;
+            let slot_config = evaluate::slot_config_from_offset_secs(profile.slot_offset_secs);
+            let evaluated = evaluate::evaluate_tx_with_ledger(
+                ledger,
+                &draft,
+                &[sponsor_resolved],
+                &params,
+                &slot_config,
+            )
+            .await
+            .map_err(|e| {
+                AnchorBuildError::Other(format!("sponsor script evaluation failed: {e}"))
+            })?;
+            let first = evaluated.first().ok_or_else(|| {
+                AnchorBuildError::Other(
+                    "sponsor script evaluation failed: evaluator returned no redeemers".into(),
+                )
+            })?;
+            let units = evaluated
+                .iter()
+                .fold((first.mem, first.steps), |(m, s), r| {
+                    (m.max(r.mem), s.max(r.steps))
+                });
             let fee = estimate(units, draft.len() as u64 + 200);
             if fee > profile.fee_cap_lovelace {
                 return Err(AnchorBuildError::Other(format!(
@@ -270,6 +289,7 @@ impl<'a> SponsorPlan<'a> {
         &self,
         fee: u64,
         units: ExUnits,
+        plutus_v3_cost_model: &[i64],
         collateral: &UTxO,
         issuer: Hash<28>,
         metadata: KeyValuePairs<MetadatumLabel, Metadatum>,
@@ -295,7 +315,7 @@ impl<'a> SponsorPlan<'a> {
                 parse_hash(&collateral.tx_hash)?,
                 collateral.tx_index,
             ))
-            .language_view(ScriptKind::PlutusV3, PLUTUS_V3_COST_MODEL.to_vec())
+            .language_view(ScriptKind::PlutusV3, plutus_v3_cost_model.to_vec())
             .disclosed_signer(issuer)
             .fee(fee)
             .valid_from_slot(self.valid_from_slot)

@@ -7,11 +7,12 @@
 //! submitted transaction can be dropped so it never lands.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 
 use pallas_primitives::conway::PseudoDatumOption;
 use pallas_traverse::{MultiEraOutput, MultiEraTx};
 
+use super::evaluate::test_support::{synthetic_ref_script_tx_cbor, FixtureResolvedInput};
 use super::ledger::{
     LabelMetadataTx, Ledger, PolicyAsset, TransactionReceipt, TxInput, TxOutput, TxUtxos,
 };
@@ -33,8 +34,8 @@ struct State {
     /// Included transactions already reflected in `utxos`.
     indexed: HashSet<String>,
     reject_submissions: Option<String>,
-    evaluations: usize,
     tip_reads: usize,
+    protocol_params_override: Option<ProtocolParameters>,
     /// Explicitly seeded chain reads (independent of `submitted`).
     tx_cbors: HashMap<String, Vec<u8>>,
     tx_outputs: HashMap<String, TxUtxos>,
@@ -119,18 +120,70 @@ fn as_utxo(tx_hash: &str, index: usize, output: &MultiEraOutput<'_>) -> Option<(
     ))
 }
 
+fn recorded_protocol_params() -> &'static ProtocolParameters {
+    static PARAMS: OnceLock<ProtocolParameters> = OnceLock::new();
+    PARAMS.get_or_init(|| {
+        serde_json::from_str(include_str!(
+            "../../tests/fixtures/chain/epochs-latest-parameters.json"
+        ))
+        .expect("recorded protocol parameters fixture")
+    })
+}
+
+fn default_ref_script_txs() -> &'static [(String, Vec<u8>)] {
+    static REFS: OnceLock<Vec<(String, Vec<u8>)>> = OnceLock::new();
+    REFS.get_or_init(|| {
+        let mut out = Vec::new();
+        for json in [
+            include_str!("../../tests/fixtures/chain/evaluate-anchor/resolved-inputs.json"),
+            include_str!("../../tests/fixtures/chain/evaluate-mint/resolved-inputs.json"),
+        ] {
+            let entries: Vec<FixtureResolvedInput> =
+                serde_json::from_str(json).expect("recorded resolved-inputs fixture");
+            for entry in entries {
+                let Some(ref script) = entry.reference_script else {
+                    continue;
+                };
+                let lovelace = entry
+                    .amount
+                    .iter()
+                    .find(|a| a.unit == "lovelace")
+                    .and_then(|a| a.quantity.parse::<u64>().ok())
+                    .unwrap_or(10_000_000);
+                let cbor = synthetic_ref_script_tx_cbor(
+                    entry.output_index as usize,
+                    &entry.address,
+                    lovelace,
+                    &script.cbor,
+                );
+                out.push((entry.tx_hash, cbor));
+            }
+        }
+        out
+    })
+}
+
 pub(crate) struct FakeLedger {
     state: Mutex<State>,
 }
 
 impl FakeLedger {
     pub(crate) fn at_tip(tip: u64) -> Self {
+        let mut tx_cbors = HashMap::new();
+        for (tx_hash, cbor) in default_ref_script_txs() {
+            tx_cbors.insert(tx_hash.clone(), cbor.clone());
+        }
         Self {
             state: Mutex::new(State {
                 tip,
+                tx_cbors,
                 ..State::default()
             }),
         }
+    }
+
+    pub(crate) fn set_protocol_params(&self, params: ProtocolParameters) {
+        self.state.lock().unwrap().protocol_params_override = Some(params);
     }
 
     pub(crate) fn set_tip(&self, tip: u64) {
@@ -186,10 +239,6 @@ impl FakeLedger {
     /// Every submission so far: `(tx hash, signed bytes)`.
     pub(crate) fn submissions(&self) -> Vec<(String, Vec<u8>)> {
         self.state.lock().unwrap().submitted.clone()
-    }
-
-    pub(crate) fn evaluations(&self) -> usize {
-        self.state.lock().unwrap().evaluations
     }
 
     /// How many times the tip was requested.
@@ -305,19 +354,15 @@ impl Ledger for FakeLedger {
             .unwrap_or_default())
     }
     async fn protocol_params(&self) -> Result<ProtocolParameters, String> {
-        serde_json::from_value(serde_json::json!({
-            "min_fee_a": 44, "min_fee_b": 155_381, "max_tx_size": 16_384
-        }))
-        .map_err(|e| e.to_string())
+        if let Some(params) = self.state.lock().unwrap().protocol_params_override.clone() {
+            return Ok(params);
+        }
+        Ok(recorded_protocol_params().clone())
     }
     async fn tip_slot(&self) -> Result<u64, String> {
         let mut state = self.state.lock().unwrap();
         state.tip_reads += 1;
         Ok(state.tip)
-    }
-    async fn evaluate(&self, _tx: &[u8]) -> Result<Vec<(u64, u64)>, String> {
-        self.state.lock().unwrap().evaluations += 1;
-        Ok(vec![(400_000, 150_000_000)])
     }
     async fn submit(&self, tx: &[u8]) -> Result<String, String> {
         let hash = super::tx_builder::compute_tx_hash(tx).map_err(|e| e.to_string())?;

@@ -8,6 +8,7 @@ pub mod completion_queue;
 pub mod completion_recovery;
 pub mod completion_tx_builder;
 pub mod cost_models;
+pub mod evaluate;
 #[cfg(test)]
 pub(crate) mod fake_ledger;
 pub mod gov_tx_builder;
