@@ -301,7 +301,7 @@ async fn main() -> Result<()> {
             bail!(
                 "expected entry for stake={} pubkey={} tx={} not found — \
                  either the witness check rejected it (sign-with-stake-key bug) \
-                 or Blockfrost hasn't indexed the UTxO yet",
+                 or the chain provider hasn't indexed the UTxO yet",
                 km.stake_address,
                 want_pubkey_hex,
                 submit_hash

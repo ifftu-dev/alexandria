@@ -4,7 +4,7 @@
 //!
 //! This is the acceptance test for the "iroh as a real storage layer" work.
 //! Before it, the iroh store was a local cache only: a node that lacked a blob
-//! fetched it over HTTP from the Blockfrost/external URL origin, and nothing
+//! fetched it over HTTP from an external URL origin, and nothing
 //! honored PinBoard commitments. `content_store::fetch` adds true peer blob transfer;
 //! this test proves the survival property end to end:
 //!

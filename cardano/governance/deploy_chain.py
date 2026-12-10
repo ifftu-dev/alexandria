@@ -2,21 +2,23 @@
 """Node-free reference-script deployer for preprod.
 
 Builds reference-script-output transactions with `cardano-cli ... build-raw`
-(offline), signs them, and submits via the Blockfrost API — no local
-cardano-node required. UTxOs + protocol params come from Blockfrost.
+(offline), signs them, and submits via a Cardano HTTP chain endpoint — no local
+cardano-node required. UTxOs + protocol params come from the chain endpoint.
 
-Env: BLOCKFROST_PROJECT_ID, DEPLOYER_SIGNING_KEY (.skey path), DEPLOYER_ADDRESS.
+Env: ALEXANDRIA_CHAIN_ENDPOINT, DEPLOYER_SIGNING_KEY (.skey path),
+DEPLOYER_ADDRESS, optional ALEXANDRIA_CHAIN_API_KEY.
 """
 import json
 import os
 import subprocess
 import sys
-import tempfile
-import time
+import urllib.error
 import urllib.request
 
-BF = "https://cardano-preprod.blockfrost.io/api/v0"
-PID = os.environ["BLOCKFROST_PROJECT_ID"]
+CHAIN_ENDPOINT = os.environ["ALEXANDRIA_CHAIN_ENDPOINT"].strip().rstrip("/")
+if not CHAIN_ENDPOINT:
+    sys.exit("ALEXANDRIA_CHAIN_ENDPOINT must be non-empty")
+API_KEY = os.environ.get("ALEXANDRIA_CHAIN_API_KEY", "").strip()
 SKEY = os.environ["DEPLOYER_SIGNING_KEY"]
 ADDR = os.environ["DEPLOYER_ADDRESS"]
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -45,8 +47,15 @@ BATCHES = [
 FEE = 2_000_000  # flat 2 ADA — well above min fee for these sizes
 
 
-def bf_get(path):
-    req = urllib.request.Request(f"{BF}/{path}", headers={"project_id": PID})
+def chain_headers(extra=None):
+    headers = dict(extra or {})
+    if API_KEY:
+        headers["project_id"] = API_KEY
+    return headers
+
+
+def chain_get(path):
+    req = urllib.request.Request(f"{CHAIN_ENDPOINT}/{path}", headers=chain_headers())
     with urllib.request.urlopen(req) as r:
         return json.load(r)
 
@@ -130,8 +139,8 @@ def deploy_batch(names, utxo, sizes, files):
     raw = os.path.join(OUT, "_signed.cbor")
     open(raw, "wb").write(bytes.fromhex(cbor_hex))
     req = urllib.request.Request(
-        f"{BF}/tx/submit", data=open(raw, "rb").read(),
-        headers={"project_id": PID, "Content-Type": "application/cbor"}, method="POST")
+        f"{CHAIN_ENDPOINT}/tx/submit", data=open(raw, "rb").read(),
+        headers=chain_headers({"Content-Type": "application/cbor"}), method="POST")
     try:
         with urllib.request.urlopen(req) as r:
             submitted = r.read().decode().strip().strip('"')
@@ -144,7 +153,7 @@ def deploy_batch(names, utxo, sizes, files):
 def main():
     print(f"Deployer: {ADDR}")
     sizes, files = extract_scripts()
-    utxos = [u for u in bf_get(f"addresses/{ADDR}/utxos?count=100")
+    utxos = [u for u in chain_get(f"addresses/{ADDR}/utxos?count=100")
              if all(a["unit"] == "lovelace" for a in u["amount"])]
     utxos.sort(key=lambda u: -int(u["amount"][0]["quantity"]))
     if len(utxos) < len(BATCHES):

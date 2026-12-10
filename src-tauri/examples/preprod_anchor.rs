@@ -218,7 +218,7 @@ async fn main() -> Result<()> {
     if submit_hash != local_tx_hash {
         eprintln!(
             "  note: local hash differs from chain hash — this is expected when \
-             Blockfrost normalizes the CBOR"
+             the chain provider normalizes the CBOR"
         );
     }
 

@@ -5,7 +5,8 @@
 # Prerequisites:
 #   - aiken CLI installed and validators compiled (aiken build)
 #   - cardano-cli installed
-#   - BLOCKFROST_PROJECT_ID env var set
+#   - ALEXANDRIA_CHAIN_ENDPOINT env var set (Cardano HTTP chain endpoint base URL)
+#   - ALEXANDRIA_CHAIN_API_KEY env var (optional; only if the endpoint requires a key)
 #   - DEPLOYER_SIGNING_KEY env var pointing to a .skey file with preprod tADA
 #   - DEPLOYER_ADDRESS env var with the bech32 address for the signing key
 #
@@ -13,7 +14,8 @@
 # After deployment, update script_refs.rs with the output tx hashes.
 #
 # Usage:
-#   export BLOCKFROST_PROJECT_ID="preprodXXX..."
+#   export ALEXANDRIA_CHAIN_ENDPOINT="https://..."
+#   # export ALEXANDRIA_CHAIN_API_KEY="..."   # optional
 #   export DEPLOYER_SIGNING_KEY="$HOME/.cardano/deployer.skey"
 #   export DEPLOYER_ADDRESS="addr_test1..."
 #   ./deploy_reference_scripts.sh
@@ -27,11 +29,22 @@ NETWORK="--testnet-magic 1"
 LOCKED_ADA=5000000  # 5 ADA per reference script UTxO
 
 # Validate env
-: "${BLOCKFROST_PROJECT_ID:?Set BLOCKFROST_PROJECT_ID}"
+: "${ALEXANDRIA_CHAIN_ENDPOINT:?Set ALEXANDRIA_CHAIN_ENDPOINT}"
 : "${DEPLOYER_SIGNING_KEY:?Set DEPLOYER_SIGNING_KEY to a .skey file path}"
 : "${DEPLOYER_ADDRESS:?Set DEPLOYER_ADDRESS to the deployer bech32 address}"
 
-BF_URL="https://cardano-preprod.blockfrost.io/api/v0"
+CHAIN_URL="${ALEXANDRIA_CHAIN_ENDPOINT%/}"
+
+# Pass any optional API key via curl stdin config so it never appears in `ps`.
+chain_get() {
+  local path="$1"
+  if [ -n "${ALEXANDRIA_CHAIN_API_KEY:-}" ]; then
+    printf 'header = "project_id: %s"\n' "$ALEXANDRIA_CHAIN_API_KEY" |
+      curl -sS -K - "$CHAIN_URL/$path"
+  else
+    curl -sS "$CHAIN_URL/$path"
+  fi
+}
 
 mkdir -p "$OUTPUT_DIR"
 
@@ -96,8 +109,7 @@ done
 
 echo ""
 echo "--- Querying deployer UTxOs ---"
-UTXOS=$(curl -s "$BF_URL/addresses/$DEPLOYER_ADDRESS/utxos" \
-  -H "project_id: $BLOCKFROST_PROJECT_ID")
+UTXOS=$(chain_get "addresses/$DEPLOYER_ADDRESS/utxos")
 
 echo "$UTXOS" | python3 -c "
 import json, sys
@@ -130,8 +142,7 @@ for i in "${!VALIDATORS[@]}"; do
   # Query protocol parameters
   cardano-cli conway query protocol-parameters $NETWORK \
     --out-file "$OUTPUT_DIR/protocol-params.json" 2>/dev/null || \
-  curl -s "$BF_URL/epochs/latest/parameters" \
-    -H "project_id: $BLOCKFROST_PROJECT_ID" > "$OUTPUT_DIR/protocol-params.json"
+  chain_get "epochs/latest/parameters" > "$OUTPUT_DIR/protocol-params.json"
 
   # Build transaction with reference script
   cardano-cli conway transaction build \
@@ -179,8 +190,7 @@ for u in utxos:
   PREV_COUNT=$(echo "$UTXOS" | python3 -c "import json,sys; print(len(json.load(sys.stdin)))")
   for _attempt in $(seq 1 15); do
     sleep 2
-    UTXOS=$(curl -s "$BF_URL/addresses/$DEPLOYER_ADDRESS/utxos" \
-      -H "project_id: $BLOCKFROST_PROJECT_ID")
+    UTXOS=$(chain_get "addresses/$DEPLOYER_ADDRESS/utxos")
     NEW_COUNT=$(echo "$UTXOS" | python3 -c "import json,sys; print(len(json.load(sys.stdin)))")
     if [ "$NEW_COUNT" != "$PREV_COUNT" ]; then
       break
