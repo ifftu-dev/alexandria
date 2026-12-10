@@ -1,9 +1,9 @@
 //! Live preprod smoke test for the stake-pubkey registry pipeline.
 //!
 //! Builds + submits one real `stake_pubkey_registration` transaction,
-//! waits for confirmation, then runs the same `BlockfrostFetcher` the
-//! production refresh task uses and checks that the new entry comes
-//! back with a valid witness signature.
+//! waits for confirmation, then runs `fetch_chain_entries` (the same
+//! path the production refresh task uses) and checks that the new entry
+//! comes back with a valid witness signature.
 //!
 //! Two key-source modes:
 //!
@@ -17,10 +17,10 @@
 //!    the funding UTxOs).
 //!
 //! Exercises end-to-end:
-//! - `cardano::stake_pubkey::build_registration_tx` (PR B-2)
-//! - `BlockfrostClient::submit_tx`
-//! - `BlockfrostClient::get_tx_cbor` + `tx_witnesses_include_stake_key`
-//! - `p2p::registry_chain::BlockfrostFetcher::fetch` (PR B-1)
+//! - `cardano::stake_pubkey::build_registration_tx`
+//! - `Ledger::submit`
+//! - `Ledger::receipt` + `Ledger::tx_cbor` + `tx_witnesses_include_stake_key`
+//! - `p2p::registry_chain::fetch_chain_entries`
 //!
 //! Required env (one of the two modes above) plus:
 //!   BLOCKFROST_PROJECT_ID    preprod project id
@@ -32,15 +32,14 @@
 //!                               default 1 year.
 
 use anyhow::{anyhow, bail, Context, Result};
-use app_lib::cardano::blockfrost::BlockfrostClient;
+use app_lib::cardano::ledger::{self, Ledger};
 use app_lib::cardano::stake_pubkey::{build_registration_tx, stake_address_from_key_hash, Network};
 use app_lib::crypto::hash::blake2b_224;
 use app_lib::crypto::wallet::wallet_from_mnemonic;
-use app_lib::p2p::registry_chain::{BlockfrostFetcher, ChainFetcher};
+use app_lib::p2p::registry_chain::fetch_chain_entries;
 use pallas_crypto::key::ed25519::SecretKeyExtended;
 use pallas_wallet::PrivateKey;
 use std::env;
-use std::sync::Arc;
 use std::time::Duration;
 
 /// Loaded signing material, normalized between the two modes.
@@ -184,12 +183,12 @@ async fn main() -> Result<()> {
         );
     }
 
-    let blockfrost = BlockfrostClient::new(project_id.clone())
-        .map_err(|e| anyhow!("BlockfrostClient::new: {e}"))?;
+    let ledger =
+        ledger::preprod(project_id.clone()).map_err(|e| anyhow!("ledger::preprod: {e}"))?;
 
     eprintln!("[smoke] building registration tx…");
     let tx_result = build_registration_tx(
-        &blockfrost,
+        &ledger,
         &km.payment_address,
         &km.payment_key_hash,
         &km.payment_key,
@@ -208,17 +207,14 @@ async fn main() -> Result<()> {
         tx_result.tx_cbor.len()
     );
 
-    eprintln!("[smoke] submitting to Blockfrost preprod…");
-    let submit_hash = blockfrost
-        .submit_tx(&tx_result.tx_cbor)
-        .await
-        .map_err(|e| {
-            anyhow!(
-                "submit_tx: {e}\n  outcome unknown: {} may still reach the chain; \
-                 check it before re-running, which builds a different transaction",
-                tx_result.tx_hash
-            )
-        })?;
+    eprintln!("[smoke] submitting to preprod…");
+    let submit_hash = ledger.submit(&tx_result.tx_cbor).await.map_err(|e| {
+        anyhow!(
+            "submit: {e}\n  outcome unknown: {} may still reach the chain; \
+             check it before re-running, which builds a different transaction",
+            tx_result.tx_hash
+        )
+    })?;
     if submit_hash != tx_result.tx_hash {
         eprintln!(
             "[smoke] WARN: submitted hash {} != locally computed {}",
@@ -236,10 +232,12 @@ async fn main() -> Result<()> {
     let mut confirmed = false;
     for _ in 0..24 {
         tokio::time::sleep(Duration::from_secs(10)).await;
-        if blockfrost
-            .is_tx_confirmed(&submit_hash)
+        if ledger
+            .receipt(&submit_hash)
             .await
-            .unwrap_or(false)
+            .ok()
+            .flatten()
+            .is_some_and(|r| r.valid_contract)
         {
             confirmed = true;
             break;
@@ -254,16 +252,14 @@ async fn main() -> Result<()> {
     }
     eprintln!("[smoke] tx confirmed on-chain");
 
-    // Now drive the production fetcher and assert the entry comes
+    // Now drive the production chain reader and assert the entry comes
     // back with `stake_address == km.stake_address` and the
     // pubkey we just bound. This is the exact code path that the
     // refresh task runs in production.
-    eprintln!("[smoke] running BlockfrostFetcher.fetch() …");
-    let fetcher = BlockfrostFetcher::new(Arc::new(blockfrost), Network::Preprod);
-    let entries = fetcher
-        .fetch()
+    eprintln!("[smoke] running fetch_chain_entries() …");
+    let entries = fetch_chain_entries(&ledger, Network::Preprod)
         .await
-        .map_err(|e| anyhow!("fetcher.fetch: {e}"))?;
+        .map_err(|e| anyhow!("fetch_chain_entries: {e}"))?;
     eprintln!(
         "[smoke] fetcher returned {} witness-verified entries",
         entries.len()

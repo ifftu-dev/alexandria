@@ -20,9 +20,11 @@
 //! `e0`-prefixed (testnet) stake credentials. We accept both during
 //! decode and emit whichever matches the [`Network`] passed in.
 
-use crate::cardano::blockfrost::BlockfrostClient;
 use crate::cardano::gov_tx_builder::inject_plutus_fields;
-use crate::cardano::tx_builder::{parse_tx_hash, sign_raw_tx, TxBuildError, TTL_OFFSET};
+use crate::cardano::ledger::Ledger;
+use crate::cardano::tx_builder::{
+    parse_tx_hash, select_utxo, sign_raw_tx, TxBuildError, TTL_OFFSET,
+};
 use pallas_addresses::{Address as PallasAddress, StakePayload};
 use pallas_codec::minicbor::data::{Tag, Type};
 use pallas_crypto::hash::Hash;
@@ -236,7 +238,7 @@ pub const MIN_FUNDING_LOVELACE: u64 = 5_000_000;
 /// Result of [`build_registration_tx`].
 #[derive(Debug)]
 pub struct RegistrationTxResult {
-    /// Fully signed transaction CBOR ready for `blockfrost.submit_tx`.
+    /// Fully signed transaction CBOR ready for [`Ledger::submit`].
     pub tx_cbor: Vec<u8>,
     /// Hex-encoded transaction hash.
     pub tx_hash: String,
@@ -256,13 +258,13 @@ pub struct RegistrationTxResult {
 ///   and the stake key (to authorise the binding claim)
 ///
 /// Submission is the caller's responsibility — pass `tx_cbor` to
-/// `BlockfrostClient::submit_tx`. Caller should also record the
+/// [`Ledger::submit`]. Caller should also record the
 /// returned hash in the local `stake_pubkey_registry` table with
 /// `source = 'snapshot'` until the chain refresh promotes it to
 /// `'chain'`.
 #[allow(clippy::too_many_arguments)]
-pub async fn build_registration_tx(
-    blockfrost: &BlockfrostClient,
+pub async fn build_registration_tx<L: Ledger>(
+    ledger: &L,
     payment_address: &str,
     payment_key_hash: &[u8; 28],
     payment_key: &PrivateKey,
@@ -275,22 +277,21 @@ pub async fn build_registration_tx(
 ) -> Result<RegistrationTxResult, TxBuildError> {
     // 1. Query chain state in parallel.
     let (utxos_res, params_res, tip_res) = tokio::join!(
-        blockfrost.get_utxos(payment_address),
-        blockfrost.get_protocol_params(),
-        blockfrost.get_tip_slot(),
+        ledger.utxos(payment_address),
+        ledger.protocol_params(),
+        ledger.tip_slot(),
     );
-    let utxos = utxos_res?;
-    let params = params_res?;
-    let tip_slot = tip_res?;
+    let utxos = utxos_res.map_err(TxBuildError::Ledger)?;
+    let params = params_res.map_err(TxBuildError::Ledger)?;
+    let tip_slot = tip_res.map_err(TxBuildError::Ledger)?;
     if utxos.is_empty() {
         return Err(TxBuildError::NoUtxos);
     }
-    let selected = BlockfrostClient::select_utxo(&utxos, MIN_FUNDING_LOVELACE).ok_or(
-        TxBuildError::InsufficientFunds {
+    let selected =
+        select_utxo(&utxos, MIN_FUNDING_LOVELACE).ok_or(TxBuildError::InsufficientFunds {
             needed: MIN_FUNDING_LOVELACE,
             available: utxos.iter().map(|u| u.lovelace()).sum(),
-        },
-    )?;
+        })?;
 
     // 2. Parse addresses.
     let pallas_addr = PallasAddress::from_bech32(payment_address)

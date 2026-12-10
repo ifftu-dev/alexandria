@@ -20,7 +20,7 @@ use pallas_traverse::ComputeHash;
 use pallas_wallet::PrivateKey;
 use thiserror::Error;
 
-use super::types::ProtocolParameters;
+use super::types::{ProtocolParameters, UTxO};
 
 #[derive(Error, Debug)]
 pub enum TxBuildError {
@@ -36,8 +36,6 @@ pub enum TxBuildError {
     Cbor(String),
     #[error("transaction decoding failed: {0}")]
     TxDecode(String),
-    #[error("Blockfrost error: {0}")]
-    Blockfrost(#[from] super::blockfrost::BlockfrostError),
     /// A [`Ledger`](super::ledger::Ledger) read failed.
     #[error("ledger error: {0}")]
     Ledger(String),
@@ -161,6 +159,19 @@ pub fn sign_raw_tx_many(tx_bytes: &[u8], keys: &[&PrivateKey]) -> Result<Vec<u8>
         .map_err(|e| TxBuildError::Cbor(e.to_string()))
 }
 
+/// Select the first UTxO with at least `min_lovelace` from the list.
+///
+/// This is a simple linear-scan coin selection matching v1 behavior.
+/// Returns `None` if no UTxO meets the threshold. UTxOs carrying a
+/// reference script are skipped — consuming one would destroy a
+/// deployed validator's reference script and add the Conway
+/// reference-script fee.
+pub fn select_utxo(utxos: &[UTxO], min_lovelace: u64) -> Option<&UTxO> {
+    utxos
+        .iter()
+        .find(|u| u.lovelace() >= min_lovelace && !u.has_reference_script())
+}
+
 /// Compute the transaction hash from signed CBOR bytes.
 pub fn compute_tx_hash(signed_tx_bytes: &[u8]) -> Result<String, TxBuildError> {
     let tx =
@@ -256,5 +267,52 @@ mod tests {
             new_hash, built.tx_hash.0,
             "tx hash should change after metadata injection"
         );
+    }
+
+    #[test]
+    fn select_utxo_finds_adequate() {
+        use super::super::types::AmountEntry;
+        let utxos = vec![
+            UTxO {
+                tx_hash: "aaa".into(),
+                tx_index: 0,
+                amount: vec![AmountEntry {
+                    unit: "lovelace".into(),
+                    quantity: "2000000".into(),
+                }],
+                reference_script_hash: None,
+                inline_datum: None,
+            },
+            UTxO {
+                tx_hash: "bbb".into(),
+                tx_index: 1,
+                amount: vec![AmountEntry {
+                    unit: "lovelace".into(),
+                    quantity: "10000000".into(),
+                }],
+                reference_script_hash: None,
+                inline_datum: None,
+            },
+        ];
+        let selected = select_utxo(&utxos, 5_000_000);
+        assert!(selected.is_some());
+        assert_eq!(selected.unwrap().tx_hash, "bbb");
+    }
+
+    #[test]
+    fn select_utxo_none_when_insufficient() {
+        use super::super::types::AmountEntry;
+        let utxos = vec![UTxO {
+            tx_hash: "aaa".into(),
+            tx_index: 0,
+            amount: vec![AmountEntry {
+                unit: "lovelace".into(),
+                quantity: "1000000".into(),
+            }],
+            reference_script_hash: None,
+            inline_datum: None,
+        }];
+        let selected = select_utxo(&utxos, 5_000_000);
+        assert!(selected.is_none());
     }
 }

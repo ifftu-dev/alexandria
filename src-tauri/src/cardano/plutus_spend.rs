@@ -20,8 +20,8 @@ use pallas_addresses::Address as PallasAddress;
 use pallas_crypto::hash::Hash;
 use pallas_txbuilder::{BuildConway, ExUnits, Input, Output, ScriptKind, StagingTransaction};
 
-use super::blockfrost::BlockfrostClient;
 use super::cost_models::PLUTUS_V3_COST_MODEL;
+use super::ledger::Ledger;
 use super::tx_builder::{parse_tx_hash, TxBuildError, TTL_OFFSET};
 
 pub(crate) const PRICE_MEM_NUM: u64 = 577;
@@ -93,18 +93,18 @@ pub struct SpendScript<'a> {
 /// Build the unsigned spend tx (final fee + ex-units, ready to witness).
 /// Exposed for callers that sign out-of-band (e.g. a cardano-cli admin
 /// key whose witness scheme differs from the app's extended key).
-pub async fn build_spend_unsigned(
-    blockfrost: &BlockfrostClient,
+pub async fn build_spend_unsigned<L: Ledger>(
+    ledger: &L,
     spec: &SpendScript<'_>,
 ) -> Result<Vec<u8>, TxBuildError> {
     let (utxos_res, params_res, tip_res) = tokio::join!(
-        blockfrost.get_utxos(spec.payment_address),
-        blockfrost.get_protocol_params(),
-        blockfrost.get_tip_slot(),
+        ledger.utxos(spec.payment_address),
+        ledger.protocol_params(),
+        ledger.tip_slot(),
     );
-    let utxos = utxos_res?;
-    let params = params_res?;
-    let tip_slot = tip_res?;
+    let utxos = utxos_res.map_err(TxBuildError::Ledger)?;
+    let params = params_res.map_err(TxBuildError::Ledger)?;
+    let tip_slot = tip_res.map_err(TxBuildError::Ledger)?;
     if utxos.is_empty() {
         return Err(TxBuildError::NoUtxos);
     }
@@ -230,15 +230,15 @@ pub async fn build_spend_unsigned(
     let mint_est = spec.mint.as_ref().map(|_| ex(EST_MEM, EST_STEPS));
     let draft = build(est_fee, ex(EST_MEM, EST_STEPS), mint_est)?;
 
-    // evaluate_tx returns per-redeemer ex-units; take the max so both the
+    // evaluate returns per-redeemer ex-units; take the max so both the
     // spend and any mint redeemer get a safe budget.
-    let (mem, steps) = match blockfrost.evaluate_tx(&draft).await {
+    let (mem, steps) = match ledger.evaluate(&draft).await {
         Ok(units) if !units.is_empty() => units
             .into_iter()
             .fold((0u64, 0u64), |(m, s), (um, us)| (m.max(um), s.max(us))),
         Ok(_) => (EST_MEM, EST_STEPS),
         Err(e) => {
-            log::debug!("plutus_spend: evaluate_tx failed, using estimate: {e}");
+            log::debug!("plutus_spend: evaluate failed, using estimate: {e}");
             (EST_MEM, EST_STEPS)
         }
     };

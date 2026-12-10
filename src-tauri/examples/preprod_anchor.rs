@@ -24,7 +24,7 @@ use std::env;
 
 use anyhow::{anyhow, bail, Context, Result};
 use app_lib::cardano::anchor_tx::{build_anchor_metadata, AnchorRecord};
-use app_lib::cardano::blockfrost::BlockfrostClient;
+use app_lib::cardano::ledger::{self, Ledger};
 use app_lib::cardano::tx_builder::{self, MIN_UTXO_LOVELACE, TTL_OFFSET};
 use app_lib::crypto::did::Did;
 use pallas_addresses::Address as PallasAddress;
@@ -108,23 +108,23 @@ async fn main() -> Result<()> {
         hex::encode(pub_key.as_ref())
     );
 
-    let blockfrost = BlockfrostClient::new(project_id.clone())
-        .map_err(|e| anyhow!("BlockfrostClient::new: {e}"))?;
+    let ledger =
+        ledger::preprod(project_id.clone()).map_err(|e| anyhow!("ledger::preprod: {e}"))?;
 
     // Pull UTxOs + chain tip + protocol params.
     eprintln!("[preprod_anchor] querying chain state for {address}");
     let (utxos_res, params_res, tip_res) = tokio::join!(
-        blockfrost.get_utxos(&address),
-        blockfrost.get_protocol_params(),
-        blockfrost.get_tip_slot(),
+        ledger.utxos(&address),
+        ledger.protocol_params(),
+        ledger.tip_slot(),
     );
-    let utxos = utxos_res.map_err(|e| anyhow!("get_utxos: {e}"))?;
-    let params = params_res.map_err(|e| anyhow!("get_protocol_params: {e}"))?;
-    let tip_slot = tip_res.map_err(|e| anyhow!("get_tip_slot: {e}"))?;
+    let utxos = utxos_res.map_err(|e| anyhow!("utxos: {e}"))?;
+    let params = params_res.map_err(|e| anyhow!("protocol_params: {e}"))?;
+    let tip_slot = tip_res.map_err(|e| anyhow!("tip_slot: {e}"))?;
     if utxos.is_empty() {
         bail!("no UTxOs at {address} — wallet is empty?");
     }
-    let selected = BlockfrostClient::select_utxo(&utxos, MIN_UTXO_LOVELACE)
+    let selected = tx_builder::select_utxo(&utxos, MIN_UTXO_LOVELACE)
         .ok_or_else(|| anyhow!("no UTxO with ≥ {MIN_UTXO_LOVELACE} lovelace"))?;
     eprintln!(
         "[preprod_anchor] selected UTxO {}#{} with {} lovelace",
@@ -200,10 +200,10 @@ async fn main() -> Result<()> {
     eprintln!("    issuer_did      = {}", issuer_did.as_str());
     eprintln!("    issued_at       = {issued_at}");
 
-    eprintln!("\n[preprod_anchor] submitting to Blockfrost preprod…");
-    let submit_hash = blockfrost.submit_tx(&signed_cbor).await.map_err(|e| {
+    eprintln!("\n[preprod_anchor] submitting to preprod…");
+    let submit_hash = ledger.submit(&signed_cbor).await.map_err(|e| {
         anyhow!(
-            "submit_tx: {e}\n  outcome unknown: {local_tx_hash} may still reach the chain; \
+            "submit: {e}\n  outcome unknown: {local_tx_hash} may still reach the chain; \
                  check it before re-running, which builds a different transaction"
         )
     })?;

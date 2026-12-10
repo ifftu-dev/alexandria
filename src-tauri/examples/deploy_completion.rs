@@ -23,7 +23,7 @@
 use std::env;
 
 use anyhow::{anyhow, bail, Context, Result};
-use app_lib::cardano::blockfrost::BlockfrostClient;
+use app_lib::cardano::ledger::{self, Ledger};
 use app_lib::cardano::tx_builder::{self, MIN_UTXO_LOVELACE, TTL_OFFSET};
 use pallas_addresses::Address as PallasAddress;
 use pallas_codec::utils::{Bytes, CborWrap};
@@ -138,24 +138,24 @@ async fn main() -> Result<()> {
     let pub_key = private_key.public_key();
 
     // 3. Query chain state.
-    let blockfrost = BlockfrostClient::new(project_id.clone())
-        .map_err(|e| anyhow!("BlockfrostClient::new: {e}"))?;
+    let ledger =
+        ledger::preprod(project_id.clone()).map_err(|e| anyhow!("ledger::preprod: {e}"))?;
     eprintln!("[deploy_completion] querying chain state for {address}");
     let (utxos_res, params_res, tip_res) = tokio::join!(
-        blockfrost.get_utxos(&address),
-        blockfrost.get_protocol_params(),
-        blockfrost.get_tip_slot(),
+        ledger.utxos(&address),
+        ledger.protocol_params(),
+        ledger.tip_slot(),
     );
-    let utxos = utxos_res.map_err(|e| anyhow!("get_utxos: {e}"))?;
-    let params = params_res.map_err(|e| anyhow!("get_protocol_params: {e}"))?;
-    let tip_slot = tip_res.map_err(|e| anyhow!("get_tip_slot: {e}"))?;
+    let utxos = utxos_res.map_err(|e| anyhow!("utxos: {e}"))?;
+    let params = params_res.map_err(|e| anyhow!("protocol_params: {e}"))?;
+    let tip_slot = tip_res.map_err(|e| anyhow!("tip_slot: {e}"))?;
     if utxos.is_empty() {
         bail!("no UTxOs at {address}");
     }
     // Reference-script outputs need a fatter UTxO than ordinary anchors;
     // budget for the ~1.2KB script body plus fee + change minimum.
     let min_input = REF_SCRIPT_LOVELACE + MIN_UTXO_LOVELACE;
-    let selected = BlockfrostClient::select_utxo(&utxos, min_input)
+    let selected = tx_builder::select_utxo(&utxos, min_input)
         .ok_or_else(|| anyhow!("no UTxO with ≥ {min_input} lovelace"))?;
     eprintln!(
         "[deploy_completion] selected UTxO {}#{} ({} lovelace)",
@@ -227,10 +227,10 @@ async fn main() -> Result<()> {
         REF_SCRIPT_LOVELACE
     );
 
-    eprintln!("\n[deploy_completion] submitting via Blockfrost…");
-    let submit_hash = blockfrost.submit_tx(&signed_cbor).await.map_err(|e| {
+    eprintln!("\n[deploy_completion] submitting via ledger…");
+    let submit_hash = ledger.submit(&signed_cbor).await.map_err(|e| {
         anyhow!(
-            "submit_tx: {e}\n  outcome unknown: {local_tx_hash} may still reach the chain; \
+            "submit: {e}\n  outcome unknown: {local_tx_hash} may still reach the chain; \
                  check it before re-running, which builds a different transaction"
         )
     })?;

@@ -322,19 +322,6 @@ impl BlockfrostClient {
         Ok(tx_hash)
     }
 
-    /// Select the first UTxO with at least `min_lovelace` from the list.
-    ///
-    /// This is a simple linear-scan coin selection matching v1 behavior.
-    /// Returns `None` if no UTxO meets the threshold. UTxOs carrying a
-    /// reference script are skipped — consuming one would destroy a
-    /// deployed validator's reference script and add the Conway
-    /// reference-script fee.
-    pub fn select_utxo(utxos: &[UTxO], min_lovelace: u64) -> Option<&UTxO> {
-        utxos
-            .iter()
-            .find(|u| u.lovelace() >= min_lovelace && !u.has_reference_script())
-    }
-
     /// Evaluate a transaction to get execution unit estimates for Plutus scripts.
     /// Calls Blockfrost's `/utils/txs/evaluate` endpoint with the unsigned tx CBOR.
     pub async fn evaluate_tx(&self, tx_cbor: &[u8]) -> Result<Vec<(u64, u64)>, BlockfrostError> {
@@ -566,17 +553,6 @@ impl BlockfrostClient {
         hex::decode(wrapped.cbor.trim()).map_err(|e| BlockfrostError::Deserialize(e.to_string()))
     }
 
-    /// Check if a transaction has been confirmed on-chain.
-    ///
-    /// Queries `GET /txs/{hash}`. Returns `true` if Blockfrost returns 200
-    /// (transaction exists on-chain), `false` for 404 (not yet confirmed).
-    pub async fn is_tx_confirmed(&self, tx_hash: &str) -> Result<bool, BlockfrostError> {
-        Ok(self
-            .get_transaction_receipt(tx_hash)
-            .await?
-            .is_some_and(|r| r.valid_contract))
-    }
-
     pub async fn get_transaction_receipt(
         &self,
         tx_hash: &str,
@@ -717,52 +693,5 @@ mod tests {
             }
         ));
         assert_eq!(chain.requests().len(), 2);
-    }
-
-    #[test]
-    fn select_utxo_finds_adequate() {
-        use super::super::types::AmountEntry;
-        let utxos = vec![
-            UTxO {
-                tx_hash: "aaa".into(),
-                tx_index: 0,
-                amount: vec![AmountEntry {
-                    unit: "lovelace".into(),
-                    quantity: "2000000".into(),
-                }],
-                reference_script_hash: None,
-                inline_datum: None,
-            },
-            UTxO {
-                tx_hash: "bbb".into(),
-                tx_index: 1,
-                amount: vec![AmountEntry {
-                    unit: "lovelace".into(),
-                    quantity: "10000000".into(),
-                }],
-                reference_script_hash: None,
-                inline_datum: None,
-            },
-        ];
-        let selected = BlockfrostClient::select_utxo(&utxos, 5_000_000);
-        assert!(selected.is_some());
-        assert_eq!(selected.unwrap().tx_hash, "bbb");
-    }
-
-    #[test]
-    fn select_utxo_none_when_insufficient() {
-        use super::super::types::AmountEntry;
-        let utxos = vec![UTxO {
-            tx_hash: "aaa".into(),
-            tx_index: 0,
-            amount: vec![AmountEntry {
-                unit: "lovelace".into(),
-                quantity: "1000000".into(),
-            }],
-            reference_script_hash: None,
-            inline_datum: None,
-        }];
-        let selected = BlockfrostClient::select_utxo(&utxos, 5_000_000);
-        assert!(selected.is_none());
     }
 }

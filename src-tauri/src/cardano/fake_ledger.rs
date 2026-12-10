@@ -12,8 +12,9 @@ use std::sync::Mutex;
 use pallas_primitives::conway::PseudoDatumOption;
 use pallas_traverse::{MultiEraOutput, MultiEraTx};
 
-use super::blockfrost::TransactionReceipt;
-use super::ledger::Ledger;
+use super::ledger::{
+    LabelMetadataTx, Ledger, PolicyAsset, TransactionReceipt, TxInput, TxOutput, TxUtxos,
+};
 use super::types::{AmountEntry, ProtocolParameters, UTxO};
 
 type Outpoint = (String, u64);
@@ -21,6 +22,7 @@ type Outpoint = (String, u64);
 #[derive(Default)]
 struct State {
     utxos: HashMap<String, Vec<UTxO>>,
+    outpoint_owners: HashMap<Outpoint, String>,
     tip: u64,
     submitted: Vec<(String, Vec<u8>)>,
     /// Submissions the mempool took, as opposed to rejected ones.
@@ -33,6 +35,12 @@ struct State {
     reject_submissions: Option<String>,
     evaluations: usize,
     tip_reads: usize,
+    /// Explicitly seeded chain reads (independent of `submitted`).
+    tx_cbors: HashMap<String, Vec<u8>>,
+    tx_outputs: HashMap<String, TxUtxos>,
+    label_metadata: HashMap<u64, Vec<LabelMetadataTx>>,
+    policy_assets: HashMap<String, Vec<PolicyAsset>>,
+    asset_mint_txs: HashMap<String, String>,
 }
 
 /// What signed bytes spend, and until when they can land.
@@ -130,11 +138,49 @@ impl FakeLedger {
     }
 
     pub(crate) fn set_utxos(&self, address: &str, utxos: Vec<UTxO>) {
+        let mut state = self.state.lock().unwrap();
+        for utxo in &utxos {
+            state
+                .outpoint_owners
+                .insert((utxo.tx_hash.clone(), utxo.tx_index), address.to_owned());
+        }
+        state.utxos.insert(address.to_owned(), utxos);
+    }
+
+    pub(crate) fn set_tx_cbor(&self, tx_hash: &str, cbor: Vec<u8>) {
         self.state
             .lock()
             .unwrap()
-            .utxos
-            .insert(address.to_owned(), utxos);
+            .tx_cbors
+            .insert(tx_hash.to_owned(), cbor);
+    }
+
+    pub(crate) fn set_tx_outputs(&self, tx_hash: &str, utxos: TxUtxos) {
+        self.state
+            .lock()
+            .unwrap()
+            .tx_outputs
+            .insert(tx_hash.to_owned(), utxos);
+    }
+
+    pub(crate) fn set_label_metadata(&self, label: u64, txs: Vec<LabelMetadataTx>) {
+        self.state.lock().unwrap().label_metadata.insert(label, txs);
+    }
+
+    pub(crate) fn set_policy_assets(&self, policy_id: &str, assets: Vec<PolicyAsset>) {
+        self.state
+            .lock()
+            .unwrap()
+            .policy_assets
+            .insert(policy_id.to_owned(), assets);
+    }
+
+    pub(crate) fn set_asset_mint_tx(&self, unit: &str, tx_hash: &str) {
+        self.state
+            .lock()
+            .unwrap()
+            .asset_mint_txs
+            .insert(unit.to_owned(), tx_hash.to_owned());
     }
 
     /// Every submission so far: `(tx hash, signed bytes)`.
@@ -217,6 +263,9 @@ impl FakeLedger {
             };
             for (index, output) in produced {
                 if let Some((address, utxo)) = as_utxo(&hash, index, &output) {
+                    state
+                        .outpoint_owners
+                        .insert((utxo.tx_hash.clone(), utxo.tx_index), address.clone());
                     state.utxos.entry(address).or_default().push(utxo);
                 }
             }
@@ -308,6 +357,9 @@ impl Ledger for FakeLedger {
     }
     async fn tx_cbor(&self, tx_hash: &str) -> Result<Option<Vec<u8>>, String> {
         let state = self.state.lock().unwrap();
+        if let Some(bytes) = state.tx_cbors.get(tx_hash) {
+            return Ok(Some(bytes.clone()));
+        }
         if !state.included.contains_key(tx_hash) {
             return Ok(None);
         }
@@ -316,6 +368,78 @@ impl Ledger for FakeLedger {
             .iter()
             .find(|(hash, _)| hash == tx_hash)
             .map(|(_, bytes)| bytes.clone()))
+    }
+    async fn tx_outputs(&self, tx_hash: &str) -> Result<Option<TxUtxos>, String> {
+        let state = self.state.lock().unwrap();
+        if let Some(utxos) = state.tx_outputs.get(tx_hash) {
+            return Ok(Some(utxos.clone()));
+        }
+        if !state.included.contains_key(tx_hash) {
+            return Ok(None);
+        }
+        let Some((_, bytes)) = state.submitted.iter().find(|(hash, _)| hash == tx_hash) else {
+            return Ok(None);
+        };
+        let tx = MultiEraTx::decode(bytes).map_err(|e| e.to_string())?;
+        let mut inputs = Vec::new();
+        for input in tx.inputs() {
+            if let Some(address) = state
+                .outpoint_owners
+                .get(&(input.hash().to_string(), input.index()))
+            {
+                inputs.push(TxInput {
+                    address: address.clone(),
+                    collateral: false,
+                });
+            }
+        }
+        for input in tx.collateral() {
+            if let Some(address) = state
+                .outpoint_owners
+                .get(&(input.hash().to_string(), input.index()))
+            {
+                inputs.push(TxInput {
+                    address: address.clone(),
+                    collateral: true,
+                });
+            }
+        }
+        let mut outputs = Vec::new();
+        for (index, output) in tx.outputs().iter().enumerate() {
+            if let Some((address, utxo)) = as_utxo(tx_hash, index, output) {
+                outputs.push(TxOutput {
+                    address,
+                    amount: utxo.amount,
+                    inline_datum: utxo.inline_datum,
+                    data_hash: None,
+                    output_index: index as u32,
+                });
+            }
+        }
+        Ok(Some(TxUtxos { inputs, outputs }))
+    }
+    async fn latest_tx_by_label(&self, label: u64) -> Result<Vec<LabelMetadataTx>, String> {
+        Ok(self
+            .state
+            .lock()
+            .unwrap()
+            .label_metadata
+            .get(&label)
+            .cloned()
+            .unwrap_or_default())
+    }
+    async fn policy_assets(&self, policy_id: &str) -> Result<Vec<PolicyAsset>, String> {
+        Ok(self
+            .state
+            .lock()
+            .unwrap()
+            .policy_assets
+            .get(policy_id)
+            .cloned()
+            .unwrap_or_default())
+    }
+    async fn asset_mint_tx(&self, unit: &str) -> Result<Option<String>, String> {
+        Ok(self.state.lock().unwrap().asset_mint_txs.get(unit).cloned())
     }
 }
 

@@ -927,7 +927,7 @@ async fn live_batch_anchor_preprod() {
     let wallet = crate::crypto::wallet::wallet_from_mnemonic(mnemonic.trim()).unwrap();
     let issuer = Issuer::from_wallet(&wallet);
     let profile = TestProfile::migrated();
-    let ledger = crate::cardano::blockfrost::BlockfrostClient::new(pid).unwrap();
+    let ledger = crate::cardano::ledger::preprod(pid).unwrap();
     let policy = BatchPolicy {
         cap: 2,
         ..BatchPolicy::default()

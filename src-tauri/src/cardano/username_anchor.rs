@@ -22,7 +22,6 @@ use rusqlite::OptionalExtension;
 use serde::{Deserialize, Serialize};
 
 use crate::cardano::anchor_tx::AnchorBuildError;
-use crate::cardano::blockfrost::BlockfrostClient;
 use crate::cardano::ledger::{Ledger, PassTip};
 use crate::cardano::reservations::{select_unreserved, ReservedOutpoints};
 use crate::cardano::submission::{
@@ -121,7 +120,7 @@ pub async fn build_batch_anchor_tx<L: Ledger>(
     let fee = tx_builder::estimate_fee(&params, 1);
     let needed = fee + MIN_UTXO_LOVELACE;
     let selected = select_unreserved(&utxos, reserved, |utxos| {
-        BlockfrostClient::select_utxo(utxos, needed)
+        tx_builder::select_utxo(utxos, needed)
     })?
     .ok_or_else(|| AnchorBuildError::NeedsFunds(format!("no UTxO holds {needed} lovelace")))?;
 

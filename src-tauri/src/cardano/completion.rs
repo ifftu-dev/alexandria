@@ -42,7 +42,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use super::blockfrost::{BlockfrostClient, BlockfrostError};
+use super::ledger::Ledger;
 use crate::db::Database;
 
 /// Script hash of the `completion.ak` validator (aka the policy ID
@@ -56,8 +56,8 @@ pub const WITNESS_VALIDATOR_NAME: &str = "completion_minting";
 
 #[derive(Error, Debug)]
 pub enum CompletionError {
-    #[error("blockfrost: {0}")]
-    Blockfrost(#[from] BlockfrostError),
+    #[error("ledger: {0}")]
+    Ledger(String),
     #[error("db: {0}")]
     Db(String),
     #[error("datum decode: {0}")]
@@ -101,12 +101,15 @@ pub struct CompletionObservation {
 /// `(policy_id, asset_name)` pairs are silently skipped — idempotent
 /// by design so the observer can run every minute without producing
 /// duplicate VCs.
-pub async fn tick(
+pub async fn tick<L: Ledger>(
     db: &Arc<Mutex<Option<Database>>>,
-    bf: &BlockfrostClient,
+    ledger: &L,
     policy_id: &str,
 ) -> Result<usize, CompletionError> {
-    let assets = bf.list_policy_assets(policy_id).await?;
+    let assets = ledger
+        .policy_assets(policy_id)
+        .await
+        .map_err(CompletionError::Ledger)?;
 
     let mut new_rows = 0;
     for asset in assets {
@@ -131,7 +134,7 @@ pub async fn tick(
             continue;
         }
 
-        match observe_one(bf, &asset.asset, policy_id, asset_name_hex).await {
+        match observe_one(ledger, &asset.asset, policy_id, asset_name_hex).await {
             Ok(obs) => {
                 let guard = db
                     .lock()
@@ -152,18 +155,23 @@ pub async fn tick(
 
 /// Fetch the mint tx and decode its inline datum into a full
 /// observation record.
-async fn observe_one(
-    bf: &BlockfrostClient,
+async fn observe_one<L: Ledger>(
+    ledger: &L,
     asset_unit: &str,
     policy_id: &str,
     asset_name_hex: &str,
 ) -> Result<CompletionObservation, CompletionError> {
-    let history = bf
-        .get_asset_history(asset_unit)
-        .await?
+    let tx_hash = ledger
+        .asset_mint_tx(asset_unit)
+        .await
+        .map_err(CompletionError::Ledger)?
         .ok_or_else(|| CompletionError::Datum("no mint history for asset".into()))?;
 
-    let utxos = bf.get_tx_utxos(&history.tx_hash).await?;
+    let utxos = ledger
+        .tx_outputs(&tx_hash)
+        .await
+        .map_err(CompletionError::Ledger)?
+        .ok_or_else(|| CompletionError::MissingWitnessOutput(tx_hash.clone()))?;
 
     // Find the output carrying this token; that's the one with the
     // inline CompletionDatum. The validator guarantees there is
@@ -175,7 +183,7 @@ async fn observe_one(
         .outputs
         .into_iter()
         .find(|o| o.amount.iter().any(|a| a.unit == asset_unit_owned))
-        .ok_or_else(|| CompletionError::MissingWitnessOutput(history.tx_hash.clone()))?;
+        .ok_or_else(|| CompletionError::MissingWitnessOutput(tx_hash.clone()))?;
 
     let datum_hex = output.inline_datum.ok_or_else(|| {
         CompletionError::Datum(format!(
@@ -189,7 +197,7 @@ async fn observe_one(
     Ok(CompletionObservation {
         policy_id: policy_id.to_string(),
         asset_name_hex: asset_name_hex.to_string(),
-        tx_hash: history.tx_hash,
+        tx_hash,
         subject_pubkey: hex::encode(&datum.subject_pubkey),
         course_id: hex::encode(&datum.course_id),
         completion_root: hex::encode(&datum.completion_root),
@@ -558,5 +566,87 @@ mod tests {
     #[test]
     fn format_posix_ms_roundtrip_zero() {
         assert_eq!(format_posix_ms(0), "1970-01-01T00:00:00Z");
+    }
+
+    #[tokio::test]
+    async fn tick_observes_new_mints_idempotently_against_fake_ledger() {
+        use crate::cardano::fake_ledger::FakeLedger;
+        use crate::cardano::ledger::{PolicyAsset, TxOutput, TxUtxos};
+        use crate::cardano::types::AmountEntry;
+
+        let policy_id = "6380450179a6933acdf76213732f8626e1486b9ed5cc7fe7f46c98e0";
+        let asset_name_hex = "aa".repeat(16);
+        let unit = format!("{policy_id}{asset_name_hex}");
+        let burned_unit = format!("{policy_id}{}", "bb".repeat(16));
+        let missing_mint_unit = format!("{policy_id}{}", "cc".repeat(16));
+        let tx_hash = "d1".repeat(32);
+
+        let pk = [0x11u8; 32];
+        let cid = [0x22u8; 16];
+        let root = [0x33u8; 32];
+        let ts = 1_714_000_000_000i64;
+        let datum_hex = encode_datum(&pk, &cid, &root, ts);
+
+        let ledger = FakeLedger::at_tip(100);
+        ledger.set_policy_assets(
+            policy_id,
+            vec![
+                PolicyAsset {
+                    asset: unit.clone(),
+                    quantity: "1".into(),
+                },
+                PolicyAsset {
+                    asset: burned_unit,
+                    quantity: "0".into(),
+                },
+                PolicyAsset {
+                    asset: missing_mint_unit,
+                    quantity: "1".into(),
+                },
+            ],
+        );
+        ledger.set_asset_mint_tx(&unit, &tx_hash);
+        ledger.set_tx_outputs(
+            &tx_hash,
+            TxUtxos {
+                inputs: vec![],
+                outputs: vec![TxOutput {
+                    address: "addr_test1_witness".into(),
+                    amount: vec![
+                        AmountEntry {
+                            unit: "lovelace".into(),
+                            quantity: "2000000".into(),
+                        },
+                        AmountEntry {
+                            unit: unit.clone(),
+                            quantity: "1".into(),
+                        },
+                    ],
+                    inline_datum: Some(datum_hex),
+                    data_hash: None,
+                    output_index: 0,
+                }],
+            },
+        );
+
+        let db = Arc::new(Mutex::new(Some(test_db())));
+        let added = tick(&db, &ledger, policy_id).await.unwrap();
+        assert_eq!(added, 1);
+
+        {
+            let guard = db.lock().unwrap();
+            let obs = find_by_asset(guard.as_ref().unwrap().conn(), policy_id, &asset_name_hex)
+                .unwrap()
+                .expect("observation persisted");
+            assert_eq!(obs.tx_hash, tx_hash);
+            assert_eq!(obs.subject_pubkey, hex::encode(pk));
+            assert_eq!(obs.course_id, hex::encode(cid));
+            assert_eq!(obs.completion_root, hex::encode(root));
+            assert_eq!(obs.completion_time, format_posix_ms(ts));
+        }
+
+        // Second tick is idempotent: already-observed asset is not re-ingested.
+        let added_again = tick(&db, &ledger, policy_id).await.unwrap();
+        assert_eq!(added_again, 0);
     }
 }
