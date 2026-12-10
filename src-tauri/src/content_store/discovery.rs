@@ -25,7 +25,7 @@ use std::time::{Duration, Instant};
 
 use iroh::{Endpoint, EndpointAddr};
 use iroh_blobs::Hash;
-use iroh_gossip::net::Gossip;
+use iroh_gossip::{Event, Gossip, GossipSender, TopicId};
 use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
 use tokio::task::JoinHandle;
@@ -62,7 +62,7 @@ pub struct ContentDiscovery {
 }
 
 struct RunningDiscovery {
-    sender: Option<iroh_gossip::api::GossipSender>,
+    sender: Option<GossipSender>,
     task: Option<JoinHandle<()>>,
 }
 
@@ -89,9 +89,9 @@ impl ContentDiscovery {
     }
 
     /// The shared discovery topic id (BLAKE3 of the domain-separated seed).
-    fn topic_id() -> iroh_gossip::proto::TopicId {
+    fn topic_id() -> TopicId {
         let hash = blake3::hash(DISCOVERY_TOPIC_SEED);
-        iroh_gossip::proto::TopicId::from_bytes(*hash.as_bytes())
+        TopicId::from_bytes(*hash.as_bytes())
     }
 
     /// Directly record that `addr` can serve `hash` (fresh TTL).
@@ -144,7 +144,7 @@ impl ContentDiscovery {
         let task = tokio::spawn(async move {
             use futures::StreamExt;
             while let Some(Ok(event)) = receiver.next().await {
-                let iroh_gossip::api::Event::Received(msg) = event else {
+                let Event::Received(msg) = event else {
                     continue;
                 };
                 match postcard::from_bytes::<Announce>(&msg.content) {

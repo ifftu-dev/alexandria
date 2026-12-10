@@ -197,7 +197,7 @@ async fn leaving_returns_while_a_blocked_native_task_finishes_in_the_background(
 use iroh::address_lookup::MemoryLookup;
 use iroh::protocol::Router;
 use iroh::{Endpoint, EndpointAddr, RelayMode, TransportAddr};
-use iroh_gossip::net::Gossip;
+use iroh_gossip::Gossip;
 use live::Live;
 
 use super::call_kind::CallKind;

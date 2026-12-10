@@ -33,8 +33,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use iroh::{Endpoint, EndpointAddr, EndpointId, SecretKey};
-use iroh_gossip::Gossip;
-use iroh_gossip::api::{Event, GossipReceiver, GossipSender};
+use iroh_gossip::{Event, Gossip, GossipReceiver, GossipSender};
 use iroh_moq::MoqSession;
 use moq_lite::BroadcastProducer;
 use moq_media::subscribe::SubscribeBroadcast;

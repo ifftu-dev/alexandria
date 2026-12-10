@@ -27,7 +27,7 @@ use std::time::{Duration, Instant};
 
 use bytes::Bytes;
 use iroh::{Endpoint, EndpointId};
-use iroh_gossip::net::Gossip;
+use iroh_gossip::{Event, Gossip, GossipSender, TopicId};
 #[cfg(tutoring_video)]
 use live::media::av::DecodeConfig;
 use live::media::av::{AudioPreset, AudioSinkHandle};
@@ -349,12 +349,12 @@ pub(super) struct ActiveSession<M: MediaDevices> {
     screen_sharing: bool,
     camera_name: Option<String>,
     /// Chat sender for the derived gossip topic.
-    chat_sender: Option<iroh_gossip::api::GossipSender>,
+    chat_sender: Option<GossipSender>,
     /// Names sender for the /names gossip topic. Kept alongside `chat_sender`
     /// so the event loop can seed both topics with peer node IDs as the MoQ
     /// room discovers them (without this, gossip subscriptions start with an
     /// empty neighbour set and messages never propagate).
-    names_sender: Option<iroh_gossip::api::GossipSender>,
+    names_sender: Option<GossipSender>,
     our_node_id: String,
     /// This node's key, which signs the interview signals it sends.
     signal_key: iroh::SecretKey,
@@ -2061,7 +2061,7 @@ impl<M: MediaDevices> Core<M> {
 
     /// Announce this device's stored interview choices again every few
     /// seconds, for devices that join after they were first sent.
-    fn start_consent_announcements(&self, sender: iroh_gossip::api::GossipSender) -> TaskHandle {
+    fn start_consent_announcements(&self, sender: GossipSender) -> TaskHandle {
         let core = self.clone();
         self.tasks.spawn(async move {
             let mut ticks = tokio::time::interval(CONSENT_REANNOUNCE);
@@ -2084,7 +2084,7 @@ impl<M: MediaDevices> Core<M> {
 
     fn start_audio_announcements(
         &self,
-        sender: iroh_gossip::api::GossipSender,
+        sender: GossipSender,
         key: iroh::SecretKey,
         topic: Vec<u8>,
     ) -> TaskHandle {
@@ -2402,7 +2402,7 @@ impl<M: MediaDevices> Core<M> {
         panel: interview_signal::Panel,
         announce_audio: bool,
         consent: (bool, u64, impl SessionRecords),
-    ) -> Option<iroh_gossip::api::GossipSender> {
+    ) -> Option<GossipSender> {
         let (interview, generation, records) = consent;
         let topic_id = derived_topic(topic_seed, b"/chat");
         let room_topic = topic_seed.to_vec();
@@ -2419,7 +2419,7 @@ impl<M: MediaDevices> Core<M> {
         self.tasks.clone().spawn(async move {
             use futures::StreamExt;
             while let Some(Ok(event)) = receiver.next().await {
-                let iroh_gossip::api::Event::Received(msg) = event else {
+                let Event::Received(msg) = event else {
                     continue;
                 };
                 if msg.content.starts_with(audio_state::PREFIX) {
@@ -2506,7 +2506,7 @@ impl<M: MediaDevices> Core<M> {
         topic_seed: &[u8],
         our_node_id: &str,
         our_display_name: &str,
-    ) -> Option<(iroh_gossip::api::GossipSender, TaskHandle)> {
+    ) -> Option<(GossipSender, TaskHandle)> {
         let topic_id = derived_topic(topic_seed, b"/names");
         let topic = match gossip.subscribe(topic_id, vec![]).await {
             Ok(topic) => topic,
@@ -2541,7 +2541,7 @@ impl<M: MediaDevices> Core<M> {
                     }
                     msg = receiver.next() => {
                         match msg {
-                            Some(Ok(iroh_gossip::api::Event::Received(msg))) => {
+                            Some(Ok(Event::Received(msg))) => {
                                 let Ok(learned) = postcard::from_bytes::<NameAnnouncement>(&msg.content) else {
                                     continue;
                                 };
@@ -2913,9 +2913,9 @@ pub(super) fn apply_interview_consent(
 }
 
 /// A gossip topic derived from the room's by a suffix.
-fn derived_topic(topic_seed: &[u8], suffix: &[u8]) -> iroh_gossip::proto::TopicId {
+fn derived_topic(topic_seed: &[u8], suffix: &[u8]) -> TopicId {
     let mut hasher = blake3::Hasher::new();
     hasher.update(topic_seed);
     hasher.update(suffix);
-    iroh_gossip::proto::TopicId::from_bytes(*hasher.finalize().as_bytes())
+    TopicId::from_bytes(*hasher.finalize().as_bytes())
 }

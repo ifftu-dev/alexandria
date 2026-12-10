@@ -5,7 +5,7 @@ use std::time::Duration;
 use bytes::Bytes;
 use ed25519_dalek::{Signature, VerifyingKey};
 use futures::StreamExt;
-use iroh_gossip::api::{Event, GossipSender};
+use iroh_gossip::{Event, GossipSender, TopicId};
 use live::rooms::RoomTicket;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -29,8 +29,8 @@ struct Presence {
 fn room_id(ticket: &RoomTicket) -> String {
     hex::encode(ticket.topic_id.as_bytes())
 }
-fn topic(room: &str) -> iroh_gossip::proto::TopicId {
-    iroh_gossip::proto::TopicId::from_bytes(
+fn topic(room: &str) -> TopicId {
+    TopicId::from_bytes(
         *blake3::hash(format!("alexandria-tutoring-presence-v1:{room}").as_bytes()).as_bytes(),
     )
 }

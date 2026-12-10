@@ -469,6 +469,11 @@ jobs:
         working-directory: alexandria
         run: cargo fmt --all -- --check
 
+      - name: Check iroh TLS backend (no tls-ring)
+        if: needs.changes.outputs.backend == 'true'
+        working-directory: alexandria
+        run: ./scripts/check-iroh-tls-backend.sh --workspace --features tutoring-video-static,personhood-lab,dev-seeding
+
       - name: Run Clippy (lint)
         if: needs.changes.outputs.backend == 'true'
         working-directory: alexandria
