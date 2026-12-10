@@ -1,9 +1,9 @@
 [package]
 name = "alexandria-verify"
 version = "0.10.0"
-description = "Alexandria credential verification — W3C VC Data Model 2.0, Data Integrity eddsa-jcs-2022, Bitstring Status List, did:key"
+description = "Alexandria credential verification — W3C VC Data Model 2.0, Data Integrity proof sets (eddsa-jcs-2022, mldsa65-jcs-2024), Bitstring Status List, did:key"
 edition = "2021"
-rust-version = "1.83.0"
+rust-version = "1.85.0"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/ifftu-dev/alexandria"
 homepage = "https://alexandria.ifftu.dev"
@@ -41,6 +41,8 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 serde_json_canonicalizer = "0.3"
 ed25519-dalek = { version = "2", features = ["serde", "rand_core", "zeroize"] }
+# Pure-Rust FIPS 204 ML-DSA-65 for post-quantum hybrid proof sets (`mldsa65-jcs-2024`); no I/O, no default RNG.
+fips204 = { version = "0.5.0", default-features = false, features = ["ml-dsa-65"] }
 blake2 = "0.10"
 blake3 = "1"
 sha2 = "0.10"

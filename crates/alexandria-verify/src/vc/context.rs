@@ -166,12 +166,34 @@ mod v2_conformance_tests {
         }
     }
 
-    /// A Data Integrity proof document round-trips through the envelope.
+    /// A Data Integrity proof-set document round-trips through the envelope,
+    /// while a legacy single-object `proof` is rejected.
     #[test]
     fn a_data_integrity_credential_deserialises() {
         let doc = serde_json::json!({
             "@context": ["https://www.w3.org/ns/credentials/v2"],
             "id": "urn:uuid:di",
+            "type": ["VerifiableCredential", "FormalCredential"],
+            "issuer": "did:key:z6MkIssuer",
+            "validFrom": "2026-01-01T00:00:00Z",
+            "credentialSubject": { "id": "did:key:z6MkSubject" },
+            "proof": [{
+                "type": "DataIntegrityProof",
+                "cryptosuite": "eddsa-jcs-2022",
+                "created": "2026-01-01T00:00:00Z",
+                "verificationMethod": "did:key:z6MkIssuer#z6MkIssuer",
+                "proofPurpose": "assertionMethod",
+                "proofValue": "z3FXQjecWufY46yg5abdVZsXqLhxhueuSoZgNSARiKBsrHtHd7m7bLv1JvmRf8wVPdvmJtTdZnHSUtrTv9hnKaZ8W"
+            }]
+        });
+        let vc: VerifiableCredential = serde_json::from_value(doc).expect("parses");
+        assert_eq!(vc.proof.len(), 1);
+        assert_eq!(vc.proof[0].cryptosuite, "eddsa-jcs-2022");
+        assert!(vc.proof[0].proof_value.starts_with('z'));
+
+        let legacy_single = serde_json::json!({
+            "@context": ["https://www.w3.org/ns/credentials/v2"],
+            "id": "urn:uuid:di-legacy",
             "type": ["VerifiableCredential", "FormalCredential"],
             "issuer": "did:key:z6MkIssuer",
             "validFrom": "2026-01-01T00:00:00Z",
@@ -185,8 +207,6 @@ mod v2_conformance_tests {
                 "proofValue": "z3FXQjecWufY46yg5abdVZsXqLhxhueuSoZgNSARiKBsrHtHd7m7bLv1JvmRf8wVPdvmJtTdZnHSUtrTv9hnKaZ8W"
             }
         });
-        let vc: VerifiableCredential = serde_json::from_value(doc).expect("parses");
-        assert_eq!(vc.proof.cryptosuite, "eddsa-jcs-2022");
-        assert!(vc.proof.proof_value.starts_with('z'));
+        assert!(serde_json::from_value::<VerifiableCredential>(legacy_single).is_err());
     }
 }

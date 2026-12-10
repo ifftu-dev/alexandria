@@ -17,7 +17,10 @@ pub mod id;
 pub mod presentation;
 pub mod sign;
 pub mod status;
+pub mod suite;
 pub mod verify;
+
+pub use suite::{DEFAULT_REQUIRED_SUITES, EDDSA_JCS_2022, MLDSA65_JCS_2024};
 
 use serde::{Deserialize, Serialize};
 
@@ -565,7 +568,10 @@ pub struct VerifiableCredential {
     /// `coverageStatementDigest`. Signed over by the proof.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub related_resource: Vec<RelatedResource>,
-    pub proof: Proof,
+    /// W3C Data Integrity proof set. Alexandria-issued credentials carry two
+    /// proofs (`eddsa-jcs-2022` and `mldsa65-jcs-2024`); single-proof JSON
+    /// objects are not accepted on the wire.
+    pub proof: Vec<Proof>,
 }
 
 /// A credential's `issuer` (VC Data Model 2.0 §4.7): the issuer's DID as a
@@ -706,8 +712,6 @@ impl VerifiableCredential {
 
 /// `proof.type` for every credential this crate signs: W3C Data Integrity.
 pub const DATA_INTEGRITY_PROOF: &str = "DataIntegrityProof";
-/// The cryptosuite: Ed25519 over SHA-256 of JCS-canonical JSON (VC-DI-EdDSA §3.3).
-pub const EDDSA_JCS_2022: &str = "eddsa-jcs-2022";
 /// `credentialStatus.type` (Bitstring Status List v1.0).
 pub const BITSTRING_STATUS_LIST_ENTRY: &str = "BitstringStatusListEntry";
 /// The type of the credential that carries a status list.
@@ -723,6 +727,8 @@ pub const BITSTRING_STATUS_LIST: &str = "BitstringStatusList";
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Proof {
+    #[serde(rename = "@context", default, skip_serializing_if = "Option::is_none")]
+    pub context: Option<Vec<String>>,
     #[serde(rename = "type")]
     pub type_: String,
     #[serde(default)]
@@ -747,9 +753,15 @@ impl Proof {
     /// method is filled by `sign_credential` from the signing key unless the
     /// caller sets one under the issuer's DID.
     pub fn unsigned(created: impl Into<String>) -> Self {
+        Self::unsigned_for_suite(created, EDDSA_JCS_2022)
+    }
+
+    /// Proof options for a specific cryptosuite.
+    pub fn unsigned_for_suite(created: impl Into<String>, cryptosuite: impl Into<String>) -> Self {
         Proof {
+            context: None,
             type_: DATA_INTEGRITY_PROOF.into(),
-            cryptosuite: EDDSA_JCS_2022.into(),
+            cryptosuite: cryptosuite.into(),
             created: created.into(),
             verification_method: VerificationMethodRef(String::new()),
             proof_purpose: "assertionMethod".into(),
@@ -758,6 +770,11 @@ impl Proof {
             expires: None,
             proof_value: String::new(),
         }
+    }
+
+    /// Unsigned proof-set template for a credential carrying `created`.
+    pub fn unsigned_set(created: impl Into<String>) -> Vec<Self> {
+        vec![Self::unsigned(created)]
     }
 
     /// Proof options for a holder's presentation: purpose `authentication`,
@@ -790,6 +807,12 @@ pub struct VerificationResult {
     /// when the credential carries no `id` (W3C VC v2 allows this).
     pub credential_id: String,
     pub valid_signature: bool,
+    /// Required cryptosuites (from [`VerificationPolicy::required_suites`])
+    /// that were absent from the credential's proof set. Non-empty always
+    /// rejects, distinct from a cryptographic signature failure on a present
+    /// proof. Omitted while empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub missing_required_suites: Vec<String>,
     pub issuer_resolved: bool,
     pub revoked: bool,
     /// False only when a present status reference is malformed or outside the
@@ -884,10 +907,23 @@ pub struct VerificationPolicy {
     /// the current active state. Default true.
     #[serde(default = "default_true")]
     pub reject_superseded: bool,
+    /// Cryptosuites a credential's proof set MUST carry and verify.
+    ///
+    /// Alexandria's default policy requires both `eddsa-jcs-2022` and
+    /// `mldsa65-jcs-2024`. External verifiers may configure a different set.
+    #[serde(default = "default_required_suites")]
+    pub required_suites: Vec<String>,
 }
 
 fn default_true() -> bool {
     true
+}
+
+fn default_required_suites() -> Vec<String> {
+    DEFAULT_REQUIRED_SUITES
+        .iter()
+        .map(|s| (*s).to_string())
+        .collect()
 }
 
 impl Default for VerificationPolicy {
@@ -911,6 +947,7 @@ impl Default for VerificationPolicy {
             ],
             reject_suspended: true,
             reject_superseded: true,
+            required_suites: default_required_suites(),
         }
     }
 }
@@ -921,6 +958,8 @@ pub enum VcError {
     Canonicalize(String),
     #[error("signature error: {0}")]
     Signature(String),
+    #[error("missing required cryptosuite: {0}")]
+    MissingRequiredSuite(String),
     #[error("invalid credential: {0}")]
     InvalidCredential(String),
     #[error("did error: {0}")]

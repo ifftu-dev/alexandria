@@ -24,7 +24,7 @@ use serde::{Deserialize, Serialize};
 use alexandria_verify::bundle;
 use alexandria_verify::did::{derive_did_key, Did};
 use alexandria_verify::json::UntrustedJsonError;
-use alexandria_verify::vc::sign::{sign_credential, UnsignedCredential};
+use alexandria_verify::vc::sign::{sign_credential, HybridSigningKey, UnsignedCredential};
 use alexandria_verify::vc::status::{encode_list, set_bit, status_list_credential, MIN_BITS};
 use alexandria_verify::vc::{
     AcceptanceDecision, CredentialStatus, CredentialSubject, Proof, VerifiableCredential,
@@ -147,14 +147,11 @@ impl Material {
             integrity: None,
             evidence: Vec::new(),
             related_resource: Vec::new(),
-            proof: Proof::unsigned("2026-01-01T00:00:00Z"),
+            proof: Proof::unsigned_set("2026-01-01T00:00:00Z"),
         };
-        sign_credential(
-            UnsignedCredential { credential },
-            &self.issuer_key,
-            &self.issuer,
-        )
-        .expect("sign credential")
+        let hybrid = HybridSigningKey::from_ed25519_derived(self.issuer_key.clone());
+        sign_credential(UnsignedCredential { credential }, &hybrid, &self.issuer)
+            .expect("sign credential")
     }
 
     fn bits(set: &[usize]) -> Vec<u8> {
@@ -174,7 +171,8 @@ impl Material {
         set: &[usize],
         signed: &str,
     ) -> VerifiableCredential {
-        status_list_credential(id, issuer, purpose, &Self::bits(set), signed, key)
+        let hybrid = HybridSigningKey::from_ed25519_derived(key.clone());
+        status_list_credential(id, issuer, purpose, &Self::bits(set), signed, &hybrid)
             .expect("sign list")
     }
 

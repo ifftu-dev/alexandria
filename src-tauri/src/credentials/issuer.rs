@@ -1,7 +1,9 @@
-//! The identity that signs credentials: a signing key and the `did:key`
-//! derived from it, carried as one value so a credential can never be
+//! The identity that signs credentials: a classical Ed25519 signing key, its
+//! post-quantum ML-DSA-65 credential signing key, and the `did:key` derived
+//! from the Ed25519 key, carried as one value so a credential can never be
 //! signed with one key and stamped with another DID.
 
+use alexandria_verify::vc::sign::HybridSigningKey;
 use ed25519_dalek::SigningKey;
 
 use super::CredentialError;
@@ -9,26 +11,32 @@ use crate::crypto::did::{derive_did_key, Did};
 use crate::crypto::keystore::Keystore;
 use crate::crypto::wallet::{self, Wallet};
 
-/// A signing key and its DID. Only ever built from a key, the DID derived
-/// from it, so the two always belong together: a `did:key` is its key.
+/// A hybrid signing keypair (Ed25519 + ML-DSA-65) and its DID.
 #[derive(Clone)]
 pub struct Issuer {
-    key: SigningKey,
+    signing_keys: HybridSigningKey,
     did: Did,
 }
 
 impl Issuer {
-    /// The issuer behind `key`; its DID is derived from the key.
+    /// The issuer behind `key`; its DID is derived from `key` and a
+    /// deterministic domain-separated ML-DSA-65 key is paired beside it
+    /// (for tests and standalone key callers without a BIP-39 mnemonic).
     pub fn from_key(key: SigningKey) -> Self {
         let did = derive_did_key(&key);
-        Self { key, did }
+        let signing_keys = HybridSigningKey::from_ed25519_derived(key);
+        Self { signing_keys, did }
     }
 
-    /// The issuer behind an unlocked wallet.
+    /// The issuer behind an unlocked wallet, pairing its Ed25519 signing key
+    /// with the wallet's independently derived ML-DSA-65 credential key.
     pub fn from_wallet(wallet: &Wallet) -> Self {
         // `Wallet` implements `Drop` (zeroize) so we can't move out — clone
         // the signing key bytes instead.
-        Self::from_key(SigningKey::from_bytes(&wallet.signing_key.to_bytes()))
+        let ed_key = SigningKey::from_bytes(&wallet.signing_key.to_bytes());
+        let did = derive_did_key(&ed_key);
+        let signing_keys = HybridSigningKey::new(ed_key, wallet.credential_mldsa65_key.clone());
+        Self { signing_keys, did }
     }
 
     /// The profile's issuer, read from its keystore. Refused while the
@@ -48,18 +56,24 @@ impl Issuer {
         Ok(Self::from_wallet(&w))
     }
 
+    /// The Ed25519 signing key (for presentations, directory proofs, etc.).
     pub fn key(&self) -> &SigningKey {
-        &self.key
+        self.signing_keys.ed25519()
+    }
+
+    /// Both credential signing keys (Ed25519 + ML-DSA-65).
+    pub fn signing_keys(&self) -> &HybridSigningKey {
+        &self.signing_keys
     }
 
     pub fn did(&self) -> &Did {
         &self.did
     }
 
-    /// The key and DID apart, for signing something other than a
+    /// The Ed25519 key and DID apart, for signing something other than a
     /// credential (a directory proof, an organisation response).
     pub fn into_parts(self) -> (SigningKey, Did) {
-        (self.key, self.did)
+        (self.signing_keys.ed25519().clone(), self.did)
     }
 }
 

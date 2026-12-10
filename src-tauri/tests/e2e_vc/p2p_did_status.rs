@@ -77,13 +77,14 @@ async fn status_list_revocation_propagates() {
     let list_id = format!("urn:alexandria:status-list:{}:1", issuer.as_str());
     let mut bits = vec![0u8; alexandria_verify::vc::status::MIN_BITS / 8];
     alexandria_verify::vc::status::set_bit(&mut bits, 3, true).expect("bit in range");
+    let hybrid = alexandria_verify::vc::sign::HybridSigningKey::from_ed25519_derived(key.clone());
     let document = alexandria_verify::vc::status::status_list_credential(
         &list_id,
         &issuer,
         "revocation",
         &bits,
         super::common::TEST_NOW,
-        &key,
+        &hybrid,
     )
     .expect("list signs");
     let payload = serde_json::to_vec(&document).expect("payload serialises");
@@ -142,9 +143,11 @@ async fn queued_credentials_are_promoted_only_when_they_verify() {
             integrity: None,
             evidence: Vec::new(),
             related_resource: Vec::new(),
-            proof: Proof::unsigned(super::common::TEST_NOW),
+            proof: Proof::unsigned_set(super::common::TEST_NOW),
         };
-        sign_credential(UnsignedCredential { credential: vc }, &key, &issuer).unwrap()
+        let hybrid =
+            alexandria_verify::vc::sign::HybridSigningKey::from_ed25519_derived(key.clone());
+        sign_credential(UnsignedCredential { credential: vc }, &hybrid, &issuer).unwrap()
     };
     let genuine = signed("urn:uuid:pending-genuine");
     let mut forged = signed("urn:uuid:pending-forged");

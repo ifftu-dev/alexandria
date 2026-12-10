@@ -36,7 +36,10 @@ use alexandria_verify::custody::{CustodyDefect, Grader, HostedAttemptEvidence};
 use alexandria_verify::did::{derive_did_key, Did, KeyRegistryEntry};
 use alexandria_verify::integrity::AnswerCustody;
 use alexandria_verify::org::{organisation_backing, OrgDescriptor, OrganisationBacking};
-use alexandria_verify::vc::sign::{sign_credential, UnsignedCredential};
+use alexandria_verify::vc::sign::{
+    multibase_base64url, multibase_base64url_decode, sign_credential, sign_credential_eddsa_only,
+    HybridSigningKey, UnsignedCredential,
+};
 use alexandria_verify::vc::verify::verify_credential;
 use alexandria_verify::vc::{
     AcceptanceDecision, CredentialIssuer, CredentialStatus, CredentialSubject, CredentialType,
@@ -174,7 +177,7 @@ fn skeleton(issuer: Did, subject: Did, valid_until: Option<&str>) -> VerifiableC
         integrity: None,
         evidence: Vec::new(),
         related_resource: Vec::new(),
-        proof: Proof::unsigned("2026-01-01T00:00:00Z"),
+        proof: Proof::unsigned_set("2026-01-01T00:00:00Z"),
     }
 }
 
@@ -193,7 +196,8 @@ fn build_all() -> Vec<(&'static str, Vector)> {
     let default_policy = VerificationPolicy::default();
 
     let signed = |vc: VerifiableCredential, k: &SigningKey, did: &Did| {
-        sign_credential(UnsignedCredential { credential: vc }, k, did).expect("sign")
+        let hybrid = HybridSigningKey::from_ed25519_derived(k.clone());
+        sign_credential(UnsignedCredential { credential: vc }, &hybrid, did).expect("sign")
     };
 
     let mut out: Vec<(&'static str, Vector)> = Vec::new();
@@ -340,7 +344,7 @@ fn build_all() -> Vec<(&'static str, Vector)> {
             &issuer_key,
             &issuer,
         );
-        vc.proof.proof_value = "not-multibase".into();
+        vc.proof[0].proof_value = "not-multibase".into();
         let expect = verify_credential(&VectorStore::default(), &vc, NOW, &default_policy);
         out.push((
             "04-malformed-proof-value",
@@ -993,6 +997,67 @@ fn build_all() -> Vec<(&'static str, Vector)> {
         );
     }
 
+    // --- post-quantum hybrid proof sets -----------------------------------
+    {
+        let mut vc = signed(
+            skeleton(issuer.clone(), subject.clone(), None),
+            &issuer_key,
+            &issuer,
+        );
+        let pq = vc
+            .proof
+            .iter_mut()
+            .find(|p| p.cryptosuite == alexandria_verify::vc::MLDSA65_JCS_2024)
+            .expect("mldsa65 proof");
+        let mut raw = multibase_base64url_decode(&pq.proof_value).expect("valid mldsa65 sig");
+        *raw.last_mut().unwrap() ^= 0x01;
+        pq.proof_value = multibase_base64url(&raw);
+        let expect = verify_credential(&VectorStore::default(), &vc, NOW, &default_policy);
+        out.push((
+            "32-tampered-mldsa65-proof",
+            Vector {
+                description: "The classical eddsa-jcs-2022 proof is intact, but the post-quantum \
+                              mldsa65-jcs-2024 proofValue was tampered with. Both proofs must \
+                              verify, so the credential is rejected."
+                    .into(),
+                verification_time: NOW.into(),
+                policy: default_policy.clone(),
+                credential: vc,
+                store: VectorStore::default(),
+                expect,
+                organisation_descriptor: None,
+                expect_organisation_backing: None,
+            },
+        ));
+    }
+    {
+        let vc = sign_credential_eddsa_only(
+            UnsignedCredential {
+                credential: skeleton(issuer.clone(), subject.clone(), None),
+            },
+            &issuer_key,
+            &issuer,
+        )
+        .expect("sign eddsa only");
+        let expect = verify_credential(&VectorStore::default(), &vc, NOW, &default_policy);
+        out.push((
+            "33-missing-required-suite",
+            Vector {
+                description: "A credential carrying only an eddsa-jcs-2022 proof under \
+                              Alexandria's default hybrid policy. Rejected with a distinct \
+                              missingRequiredSuites entry naming mldsa65-jcs-2024."
+                    .into(),
+                verification_time: NOW.into(),
+                policy: default_policy.clone(),
+                credential: vc,
+                store: VectorStore::default(),
+                expect,
+                organisation_descriptor: None,
+                expect_organisation_backing: None,
+            },
+        ));
+    }
+
     out
 }
 
@@ -1058,6 +1123,12 @@ fn vectors_match_this_implementation() {
             got.valid_signature,
             v.expect.valid_signature,
             "{}: validSignature",
+            path.display()
+        );
+        assert_eq!(
+            got.missing_required_suites,
+            v.expect.missing_required_suites,
+            "{}: missingRequiredSuites",
             path.display()
         );
         assert_eq!(

@@ -251,6 +251,9 @@ pub fn rejection_reasons(result: &VerificationResult) -> Vec<&'static str> {
             })
             .collect();
     }
+    if !result.missing_required_suites.is_empty() {
+        return vec!["credential is missing a required signature suite"];
+    }
     if !result.issuer_resolved {
         return vec!["issuer DID could not be resolved — signature not checked"];
     }
@@ -800,9 +803,14 @@ mod tests {
             "issuer":"did:key:z6MkSeedAuthor5CivicsInstructorXXXXXXXXXXXXXXX",
             "validFrom":"2026-04-08T11:15:00Z",
             "credentialSubject":{"id":"did:key:z6MkDemoLearnerPlaceholderXXXXXXXXXXXXXXXXXXXX"},
-            "proof":{"type": "DataIntegrityProof", "cryptosuite": "eddsa-jcs-2022","created":"2026-04-08T11:15:00Z",
-                     "verificationMethod":"did:key:z6MkSeedAuthor5CivicsInstructorXXXXXXXXXXXXXXX#key-1",
-                     "proofPurpose":"assertionMethod","proofValue": "zseed..signature"}
+            "proof":[
+                {"type": "DataIntegrityProof", "cryptosuite": "eddsa-jcs-2022","created":"2026-04-08T11:15:00Z",
+                 "verificationMethod":"did:key:z6MkSeedAuthor5CivicsInstructorXXXXXXXXXXXXXXX#key-1",
+                 "proofPurpose":"assertionMethod","proofValue": "zseed..signature"},
+                {"type": "DataIntegrityProof", "cryptosuite": "mldsa65-jcs-2024","created":"2026-04-08T11:15:00Z",
+                 "verificationMethod":"did:key:z6MkSeedAuthor5CivicsInstructorXXXXXXXXXXXXXXX#ukSRplaceholder",
+                 "proofPurpose":"assertionMethod","proofValue": "useed..signature"}
+            ]
         }"#;
 
         let report = verify_offline(placeholder, NOW).unwrap();
@@ -999,7 +1007,9 @@ mod tests {
             .type_
             .iter()
             .any(|t| t == "BitstringStatusListCredential"));
-        assert_eq!(list.proof.cryptosuite, "eddsa-jcs-2022");
+        assert_eq!(list.proof.len(), 2);
+        assert_eq!(list.proof[0].cryptosuite, "eddsa-jcs-2022");
+        assert_eq!(list.proof[1].cryptosuite, "mldsa65-jcs-2024");
         let bits = alexandria_verify::vc::status::verify_status_list_credential(
             list,
             &key.key().verifying_key(),

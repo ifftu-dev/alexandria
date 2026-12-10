@@ -7,7 +7,7 @@ use alexandria_verify::integrity::{TrustProfile, VerificationRung};
 use alexandria_verify::policy::{IssuancePolicy, ProbePolicy};
 use alexandria_verify::vc::presentation::{verify_presentation_proof, VerifiablePresentation};
 use alexandria_verify::vc::{
-    sign::{sign_credential, UnsignedCredential},
+    sign::{sign_credential, HybridSigningKey, UnsignedCredential},
     AcceptanceDecision, VerifiableCredential,
 };
 use ed25519_dalek::SigningKey;
@@ -31,7 +31,8 @@ fn fixture() -> Fixture {
     raw["credential"]["credentialSubject"]["id"] = json!(did.as_str());
     raw["credential"]["credentialStatus"] = json!({"id":"urn:status#0","type":"BitstringStatusListEntry","statusPurpose":"revocation","statusListIndex":"0","statusListCredential":"urn:status"});
     let vc: VerifiableCredential = serde_json::from_value(raw["credential"].clone()).unwrap();
-    let credential = sign_credential(UnsignedCredential { credential: vc }, &key, &did).unwrap();
+    let hybrid = HybridSigningKey::from_ed25519_derived(key.clone());
+    let credential = sign_credential(UnsignedCredential { credential: vc }, &hybrid, &did).unwrap();
     Fixture {
         key,
         request: CredentialRequest {
@@ -191,7 +192,8 @@ fn with_both_status_entries(mut f: Fixture) -> Fixture {
     ]);
     let vc: VerifiableCredential = serde_json::from_value(raw).unwrap();
     let did = derive_did_key(&f.key);
-    f.credential = sign_credential(UnsignedCredential { credential: vc }, &f.key, &did).unwrap();
+    let hybrid = HybridSigningKey::from_ed25519_derived(f.key.clone());
+    f.credential = sign_credential(UnsignedCredential { credential: vc }, &hybrid, &did).unwrap();
     f
 }
 
@@ -227,7 +229,7 @@ fn existing_credential_cannot_fulfill_new_assessment() {
 #[test]
 fn holder_cannot_assert_another_issuers_status_or_hide_bad_vc_signature() {
     let mut f = fixture();
-    f.credential.proof.proof_value.push('x');
+    f.credential.proof[0].proof_value.push('x');
     assert_eq!(
         decision(&present(&f), &f.request),
         AcceptanceDecision::Reject
@@ -241,11 +243,12 @@ fn holder_cannot_assert_another_issuers_status_or_hide_bad_vc_signature() {
 fn issuer_revocation_is_respected_even_without_a_status_list_pointer() {
     let mut f = fixture();
     f.credential.credential_status = None;
+    let hybrid = HybridSigningKey::from_ed25519_derived(f.key.clone());
     f.credential = sign_credential(
         UnsignedCredential {
             credential: f.credential,
         },
-        &f.key,
+        &hybrid,
         &derive_did_key(&f.key),
     )
     .unwrap();

@@ -3089,6 +3089,7 @@ fn verify_guardian_offer(
         allowed_types: vec![crate::domain::vc::CredentialType::RoleCredential],
         reject_suspended: true,
         reject_superseded: true,
+        ..VerificationPolicy::default()
     };
     let result = verify_credential_db(conn, &vc, &now, &policy);
     if !result.valid_signature || !result.issuer_resolved {

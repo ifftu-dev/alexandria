@@ -32,7 +32,10 @@ function credential(id: string, { withStatus = true, issuer = ISSUER } = {}): Ve
     credentialStatus: withStatus
       ? { id: 'urn:list#1', type: 'BitstringStatusListEntry', statusPurpose: 'revocation', statusListIndex: '1', statusListCredential: 'urn:list' }
       : null,
-    proof: { type: 'DataIntegrityProof', cryptosuite: 'eddsa-jcs-2022', created: NOW, verificationMethod: `${issuer}#k`, proofPurpose: 'assertionMethod', proofValue: 'z' },
+    proof: [
+      { type: 'DataIntegrityProof', cryptosuite: 'eddsa-jcs-2022', created: NOW, verificationMethod: `${issuer}#k`, proofPurpose: 'assertionMethod', proofValue: 'z' },
+      { type: 'DataIntegrityProof', cryptosuite: 'mldsa65-jcs-2024', created: NOW, verificationMethod: `${issuer}#ukSR`, proofPurpose: 'assertionMethod', proofValue: 'u' },
+    ],
   } as VerifiableCredential
 }
 

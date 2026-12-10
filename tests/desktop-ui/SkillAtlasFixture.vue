@@ -38,7 +38,7 @@ const revision = ref(0)
 function credential(skillId: string, level: unknown): VerifiableCredential {
   return { '@context': [], type: [], issuer: 'did:fixture:issuer', validFrom: '2026-10-27T00:00:00Z',
     credentialSubject: { id: 'did:fixture:learner', skillId, level },
-    proof: { type: '', cryptosuite: '', created: '', verificationMethod: '', proofPurpose: '', proofValue: '' } }
+    proof: [{ type: '', cryptosuite: '', created: '', verificationMethod: '', proofPurpose: '', proofValue: '' }] }
 }
 const model = computed(() => buildSkillAtlas({ skills, edges, relations, subjectDid: 'did:fixture:learner', subjectFields: taxonomy.subject_fields,
   activeCredentials: params.get('scenario') === 'empty-earned' ? [] : [

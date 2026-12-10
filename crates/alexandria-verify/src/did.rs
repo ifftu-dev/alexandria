@@ -57,11 +57,25 @@ pub struct DidDoc {
 /// See <https://github.com/multiformats/multicodec/blob/master/table.csv>.
 const ED25519_MULTICODEC: [u8; 2] = [0xed, 0x01];
 
+/// ML-DSA-65 public-key multicodec varint: `0x1211` (`mldsa-65-pub`) encoded
+/// as unsigned LEB128 `[0x91, 0x24]`, per the Multicodec table and the W3C
+/// Quantum-Resistant Cryptosuites draft.
+pub const MLDSA65_MULTICODEC: [u8; 2] = [0x91, 0x24];
+
+/// Raw FIPS 204 ML-DSA-65 public key length in bytes.
+pub const MLDSA65_PUBLIC_KEY_LEN: usize = 1952;
+
+/// Raw FIPS 204 ML-DSA-65 signature length in bytes.
+pub const MLDSA65_SIGNATURE_LEN: usize = 3309;
+
 /// The `did:key:` scheme prefix.
 const DID_KEY_PREFIX: &str = "did:key:";
 
 /// Multibase base58btc prefix (lowercase 'z').
 const MULTIBASE_BASE58BTC: char = 'z';
+
+/// Multibase unpadded base64url prefix (lowercase 'u').
+const MULTIBASE_BASE64URL: char = 'u';
 
 /// Derive a `did:key:z...` identifier from an Ed25519 signing key.
 ///
@@ -80,6 +94,65 @@ pub fn did_from_verifying_key(vk: &VerifyingKey) -> Did {
     out.push(MULTIBASE_BASE58BTC);
     out.push_str(&bs58::encode(&payload).into_string());
     Did(out)
+}
+
+/// Encode a raw 1,952-byte FIPS 204 ML-DSA-65 public key as a W3C Multikey
+/// `publicKeyMultibase` string: `'u'` + unpadded base64url of
+/// `[0x91, 0x24] || raw_public_key`.
+pub fn encode_mldsa65_multibase(pk: &[u8; MLDSA65_PUBLIC_KEY_LEN]) -> String {
+    use base64::Engine;
+    let mut payload = Vec::with_capacity(MLDSA65_MULTICODEC.len() + MLDSA65_PUBLIC_KEY_LEN);
+    payload.extend_from_slice(&MLDSA65_MULTICODEC);
+    payload.extend_from_slice(pk);
+    format!(
+        "{MULTIBASE_BASE64URL}{}",
+        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&payload)
+    )
+}
+
+/// Decode a W3C Multikey `publicKeyMultibase` string (`u` + unpadded
+/// base64url of `[0x91, 0x24] || raw_public_key`) into a 1,952-byte FIPS 204
+/// ML-DSA-65 public key.
+pub fn decode_mldsa65_multibase(multibase: &str) -> Result<[u8; MLDSA65_PUBLIC_KEY_LEN], DidError> {
+    use base64::Engine;
+    let body = multibase.strip_prefix(MULTIBASE_BASE64URL).ok_or_else(|| {
+        DidError::InvalidFormat(
+            "ML-DSA-65 multikey must use base64url-nopad multibase prefix 'u'".into(),
+        )
+    })?;
+    let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(body.as_bytes())
+        .map_err(|e| DidError::InvalidFormat(format!("base64url decode failed: {e}")))?;
+    let expected = MLDSA65_MULTICODEC.len() + MLDSA65_PUBLIC_KEY_LEN;
+    if bytes.len() != expected {
+        return Err(DidError::InvalidFormat(format!(
+            "expected {expected} decoded ML-DSA-65 key bytes, got {}",
+            bytes.len()
+        )));
+    }
+    if bytes[..MLDSA65_MULTICODEC.len()] != MLDSA65_MULTICODEC {
+        return Err(DidError::InvalidFormat(
+            "multicodec header is not mldsa-65-pub (0x91 0x24)".into(),
+        ));
+    }
+    let mut pk = [0u8; MLDSA65_PUBLIC_KEY_LEN];
+    pk.copy_from_slice(&bytes[MLDSA65_MULTICODEC.len()..]);
+    Ok(pk)
+}
+
+/// Derive a `did:key:u...` identifier from a raw ML-DSA-65 public key.
+pub fn derive_mldsa65_did_key(pk: &[u8; MLDSA65_PUBLIC_KEY_LEN]) -> Did {
+    Did(format!("{DID_KEY_PREFIX}{}", encode_mldsa65_multibase(pk)))
+}
+
+/// Resolve a `did:key:u...` identifier into its raw 1,952-byte ML-DSA-65
+/// public key.
+pub fn resolve_mldsa65_did_key(did: &Did) -> Result<[u8; MLDSA65_PUBLIC_KEY_LEN], DidError> {
+    let rest = did
+        .as_str()
+        .strip_prefix(DID_KEY_PREFIX)
+        .ok_or(DidError::UnsupportedMethod)?;
+    decode_mldsa65_multibase(rest)
 }
 
 // Historical public-derived key, retained only to recognize its issuer DID.
@@ -248,5 +321,40 @@ mod tests {
         let vk = resolve_did_key(&did).expect("resolve");
         let sig = k.sign(b"payload");
         assert!(vk.verify_strict(b"payload", &sig).is_ok());
+    }
+
+    #[test]
+    fn mldsa65_multibase_and_did_key_round_trip() {
+        let mut raw = [0u8; MLDSA65_PUBLIC_KEY_LEN];
+        raw[0] = 0x55;
+        raw[MLDSA65_PUBLIC_KEY_LEN - 1] = 0xaa;
+        let mb = encode_mldsa65_multibase(&raw);
+        assert!(
+            mb.starts_with("ukSR"),
+            "0x91 0x24 prefix encodes as ukSR: {mb}"
+        );
+        assert_eq!(decode_mldsa65_multibase(&mb).unwrap(), raw);
+
+        let did = derive_mldsa65_did_key(&raw);
+        assert!(did.as_str().starts_with("did:key:ukSR"));
+        assert_eq!(resolve_mldsa65_did_key(&did).unwrap(), raw);
+
+        // Wrong multibase prefix rejected.
+        assert!(matches!(
+            decode_mldsa65_multibase("z1234"),
+            Err(DidError::InvalidFormat(_))
+        ));
+        // Wrong multicodec header (0x90 0x24 = ML-DSA-44) rejected.
+        use base64::Engine;
+        let mut wrong = vec![0x90, 0x24];
+        wrong.extend_from_slice(&raw);
+        let bad = format!(
+            "u{}",
+            base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&wrong)
+        );
+        assert!(matches!(
+            decode_mldsa65_multibase(&bad),
+            Err(DidError::InvalidFormat(_))
+        ));
     }
 }

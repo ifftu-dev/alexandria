@@ -139,8 +139,10 @@ mod tests {
             status::set_bit(&mut bits, index, true).unwrap();
         }
         let did = alexandria_verify::did::derive_did_key(sk);
-        let vc =
-            status::status_list_credential(list_id, &did, purpose, &bits, valid_from, sk).unwrap();
+        let hybrid =
+            alexandria_verify::vc::sign::HybridSigningKey::from_ed25519_derived(sk.clone());
+        let vc = status::status_list_credential(list_id, &did, purpose, &bits, valid_from, &hybrid)
+            .unwrap();
         serde_json::to_value(vc).unwrap()
     }
 
@@ -203,7 +205,7 @@ mod tests {
         let db = fresh_db();
         let list_id = urn(&sk, 1);
         let mut doc = document(&sk, &list_id, "revocation", Some(7), SIGNED_AT);
-        doc["proof"]["proofValue"] = serde_json::json!("");
+        doc["proof"][0]["proofValue"] = serde_json::json!("");
         assert!(unverified(gossip(&db, &doc)));
         doc.as_object_mut().unwrap().remove("proof");
         assert!(unverified(gossip(&db, &doc)));
@@ -219,13 +221,15 @@ mod tests {
         let list_id = urn(&real, 1);
         let mut bits = vec![0u8; status::MIN_BITS / 8];
         status::set_bit(&mut bits, 7, true).unwrap();
+        let impostor_hybrid =
+            alexandria_verify::vc::sign::HybridSigningKey::from_ed25519_derived(impostor.clone());
         let forged = status::status_list_credential(
             &list_id,
             &alexandria_verify::did::derive_did_key(&real),
             "revocation",
             &bits,
             SIGNED_AT,
-            &impostor,
+            &impostor_hybrid,
         )
         .unwrap();
         assert!(unverified(gossip(
@@ -285,13 +289,15 @@ mod tests {
         let sk = issuer_key();
         let db = fresh_db();
         let list_id = urn(&sk, 1);
+        let sk_hybrid =
+            alexandria_verify::vc::sign::HybridSigningKey::from_ed25519_derived(sk.clone());
         let huge = status::status_list_credential(
             &list_id,
             &alexandria_verify::did::derive_did_key(&sk),
             "revocation",
             &vec![0u8; received_list::MAX_BITS_BYTES + 1],
             SIGNED_AT,
-            &sk,
+            &sk_hybrid,
         )
         .unwrap();
         let payload = serde_json::to_vec(&huge).unwrap();

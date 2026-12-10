@@ -24,13 +24,12 @@ use crate::domain::vc::{
 
 /// The longest share link offered, in characters.
 ///
-/// Set so that a credential carrying full-size device attestation evidence
-/// (estimated at up to about 10,600 characters with the verify page's
-/// address) still goes as a link. That is above the 8,000 octets RFC 9110
-/// §4.1 asks every sender and recipient to support, so a link near the limit
-/// can be cut by a mail or chat client; the file remains the fallback.
-/// Measurements: `docs/credential-share-spec.md`, `## Notes`.
-pub const MAX_LINK_CHARS: usize = 11_000;
+/// Sized so a hybrid-signed credential (`eddsa-jcs-2022` + `mldsa65-jcs-2024`)
+/// together with its two signed status lists and device attestation evidence
+/// still fits inside a browser URL `#fragment` (which is never sent over HTTP).
+/// The share file remains the fallback for oversized bundles or mail/chat
+/// clients that truncate long URLs.
+pub const MAX_LINK_CHARS: usize = 32_000;
 
 /// Share the credential `credential_id` names, as of `now`.
 ///
@@ -365,7 +364,7 @@ mod tests {
         let mut request = sample_request(subject);
         // Hex digests, which compress about half, so the link outgrows the
         // limit.
-        request.evidence_refs = (0u32..600)
+        request.evidence_refs = (0u32..1200)
             .map(|i| format!("urn:x:{}", blake3::hash(&i.to_le_bytes()).to_hex()))
             .collect();
         let vc = credentials::issue(db.conn(), &key, &request, NOW).unwrap();

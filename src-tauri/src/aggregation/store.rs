@@ -999,7 +999,7 @@ mod tests {
             integrity: None,
             evidence: Vec::new(),
             related_resource: Vec::new(),
-            proof: crate::domain::vc::Proof::unsigned(NOW),
+            proof: crate::domain::vc::Proof::unsigned_set(NOW),
         };
         assert_eq!(
             parse_credential_type(&vc),

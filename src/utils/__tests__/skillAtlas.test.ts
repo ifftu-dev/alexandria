@@ -10,7 +10,7 @@ const skill = (id: string, overrides: Partial<SkillInfo> = {}): SkillInfo => ({
 const credential = (skillId: string, level: unknown, subject = 'did:me'): VerifiableCredential => ({
   '@context': [], type: [], issuer: 'did:issuer', validFrom: '2026-01-01T00:00:00Z',
   credentialSubject: { id: subject, skillId, level },
-  proof: { type: 'DataIntegrityProof', cryptosuite: 'eddsa-jcs-2022', created: '', verificationMethod: '', proofPurpose: '', proofValue: '' },
+  proof: [{ type: 'DataIntegrityProof', cryptosuite: 'eddsa-jcs-2022', created: '', verificationMethod: '', proofPurpose: '', proofValue: '' }],
 })
 
 describe('buildSkillAtlas', () => {

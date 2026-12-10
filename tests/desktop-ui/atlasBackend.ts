@@ -130,7 +130,7 @@ export function atlasBackend(scenario: AtlasScenario | null = null, options: Atl
   function credential(skillId: string, level: unknown): VerifiableCredential {
     return { '@context': [], id: `vc-${skillId}`, type: ['VerifiableCredential'], issuer: 'did:fixture:issuer', validFrom: '2026-10-27T00:00:00Z',
       credentialSubject: { id: `did:fixture:${state.profile}`, skillId, level, score: 1 },
-      proof: { type: '', cryptosuite: '', created: '', verificationMethod: '', proofPurpose: '', proofValue: '' } }
+      proof: [{ type: '', cryptosuite: '', created: '', verificationMethod: '', proofPurpose: '', proofValue: '' }] }
   }
   async function invoke(command: string, args?: Record<string, unknown>): Promise<unknown> {
     switch (command) {

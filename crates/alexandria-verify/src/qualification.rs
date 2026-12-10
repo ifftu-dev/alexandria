@@ -525,13 +525,14 @@ mod tests {
             integrity: None,
             evidence: Vec::new(),
             related_resource: Vec::new(),
-            proof: Proof::unsigned("2026-01-01T00:00:00Z"),
+            proof: Proof::unsigned_set("2026-01-01T00:00:00Z"),
         };
+        let hybrid = crate::vc::sign::HybridSigningKey::from_ed25519_derived(issuer.clone());
         sign_credential(
             UnsignedCredential {
                 credential: unsigned,
             },
-            issuer,
+            &hybrid,
             &issuer_did,
         )
         .expect("sign credential")
@@ -1044,11 +1045,12 @@ mod tests {
             .into(),
         );
         let issuer = derive_did_key(&instructor);
+        let hybrid = crate::vc::sign::HybridSigningKey::from_ed25519_derived(instructor.clone());
         let with_status = sign_credential(
             UnsignedCredential {
                 credential: with_status,
             },
-            &instructor,
+            &hybrid,
             &issuer,
         )
         .unwrap();

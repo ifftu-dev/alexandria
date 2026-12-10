@@ -18,7 +18,7 @@ const skill = (id: string, name: string, field: string | null, overrides: Partia
 const credential = (skillId: string, level: unknown): VerifiableCredential => ({
   '@context': [], type: [], issuer: 'did:issuer', validFrom: '',
   credentialSubject: { id: 'did:me', skillId, level },
-  proof: { type: '', cryptosuite: '', created: '', verificationMethod: '', proofPurpose: '', proofValue: '' },
+  proof: [{ type: '', cryptosuite: '', created: '', verificationMethod: '', proofPurpose: '', proofValue: '' }],
 })
 const model = buildSkillAtlas({
   skills: [skill('a', 'Algebra', 'Mathematics'), skill('b', 'Bridges', 'Engineering', { prerequisite_count: 2 }), skill('c', 'Craft', null)],

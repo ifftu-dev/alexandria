@@ -237,9 +237,11 @@ mod tests {
             integrity: None,
             evidence: Vec::new(),
             related_resource: Vec::new(),
-            proof: Proof::unsigned("2026-04-13T00:00:00Z"),
+            proof: Proof::unsigned_set("2026-04-13T00:00:00Z"),
         };
-        let vc = sign_credential(UnsignedCredential { credential: vc }, sk, &issuer).unwrap();
+        let hybrid =
+            alexandria_verify::vc::sign::HybridSigningKey::from_ed25519_derived(sk.clone());
+        let vc = sign_credential(UnsignedCredential { credential: vc }, &hybrid, &issuer).unwrap();
         queue_pending(
             db.conn(),
             QUEUED_ID,

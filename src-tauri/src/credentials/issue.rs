@@ -333,7 +333,7 @@ pub fn issue_with_evidence(
     evidence: &EvidenceSource<'_>,
     entries: Vec<alexandria_verify::vc::EvidenceEntry>,
 ) -> Result<Issued, CredentialError> {
-    let (issuer_key, issuer_did) = (issuer.key(), issuer.did());
+    let (issuer_keys, issuer_did) = (issuer.signing_keys(), issuer.did());
     if !req.subject.as_str().starts_with("did:") {
         return Err(CredentialError::SubjectNotDid);
     }
@@ -406,7 +406,7 @@ pub fn issue_with_evidence(
         related_resource: coverage_related_resource(conn, integrity.as_ref())?,
         integrity,
         evidence: entries,
-        proof: Proof::unsigned(now.to_string()),
+        proof: Proof::unsigned_set(now.to_string()),
     };
     // Attestation evidence over the finished content, then the policy over
     // the envelope with that evidence, both before signing: a refusal still
@@ -418,7 +418,7 @@ pub fn issue_with_evidence(
     }
     let signed = sign_credential(
         UnsignedCredential { credential: vc },
-        issuer_key,
+        issuer_keys,
         issuer_did,
     )
     .map_err(CredentialError::Sign)?;
@@ -1275,7 +1275,8 @@ mod tests {
         });
         let vc = issue(db.conn(), &key, &req, NOW).unwrap();
         assert!(vc.integrity.is_some());
-        assert!(!vc.proof.proof_value.is_empty());
+        assert_eq!(vc.proof.len(), 2);
+        assert!(vc.proof.iter().all(|p| !p.proof_value.is_empty()));
     }
 
     #[test]
@@ -1309,7 +1310,8 @@ mod tests {
     fn issue_credential_returns_signed_vc_with_status_slot() {
         let (db, key, _, subject) = setup();
         let vc = issue(db.conn(), &key, &sample_request(subject), NOW).unwrap();
-        assert!(!vc.proof.proof_value.is_empty());
+        assert_eq!(vc.proof.len(), 2);
+        assert!(vc.proof.iter().all(|p| !p.proof_value.is_empty()));
         assert!(vc.id.as_deref().unwrap().starts_with("urn:alexandria:vc:"));
         // Two entries: revocation and suspension, each a Bitstring Status
         // List entry into its own list, at the same index.

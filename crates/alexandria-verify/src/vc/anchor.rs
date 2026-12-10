@@ -84,7 +84,9 @@ pub struct AnchorEvidence {
 /// it, and it is the leaf value an anchor commits to.
 pub fn integrity_hash(credential: &VerifiableCredential) -> Result<String, VcError> {
     let mut unsigned = credential.clone();
-    unsigned.proof.proof_value.clear();
+    for proof in &mut unsigned.proof {
+        proof.proof_value.clear();
+    }
     let value = serde_json::to_value(&unsigned)?;
     let bytes = canonicalize(&value)?;
     Ok(hex::encode(blake3::hash(&bytes).as_bytes()))

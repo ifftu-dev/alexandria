@@ -1,11 +1,14 @@
+use alexandria_verify::vc::sign::MlDsa65SigningKey;
 use bip39::{Language, Mnemonic};
 use ed25519_dalek::SigningKey;
+use hkdf::Hkdf;
 use pallas_addresses::{
     Address, Network, ShelleyAddress, ShelleyDelegationPart, ShelleyPaymentPart, StakeAddress,
 };
 use pallas_crypto::hash::Hasher;
 use pallas_crypto::key::ed25519::SecretKeyExtended;
 use pallas_wallet::hd::Bip32PrivateKey;
+use sha2::Sha256;
 use thiserror::Error;
 use zeroize::{Zeroize, Zeroizing};
 
@@ -36,6 +39,11 @@ pub struct Wallet {
     pub mnemonic: String,
     /// Ed25519 signing key derived at m/1852'/1815'/0'/0/0.
     pub signing_key: SigningKey,
+    /// Post-quantum ML-DSA-65 (FIPS 204) credential signing key derived
+    /// directly from the BIP-39 recovery seed via domain-separated HKDF-SHA256.
+    /// Dedicated solely to credential signing (separate from transport and
+    /// Cardano chain keys). Wiped on drop via `ZeroizeOnDrop`.
+    pub credential_mldsa65_key: MlDsa65SigningKey,
     /// Raw BIP32-Ed25519 extended payment key (64 bytes: 32-byte scalar + 32-byte extension).
     /// Needed by pallas-txbuilder for Cardano transaction signing (uses `PrivateKey::Extended`).
     pub payment_key_extended: [u8; 64],
@@ -98,6 +106,10 @@ const ADDRESS_INDEX: u32 = 0;
 /// Pallas encodes an HD private key as a 64-byte extended Ed25519 secret
 /// followed by a 32-byte chain code.
 const BIP32_PRIVATE_KEY_SIZE: usize = SecretKeyExtended::SIZE + 32;
+/// HKDF-SHA256 salt for post-quantum credential key derivation.
+const PQC_KDF_SALT: &[u8] = b"alexandria-pqc-kdf-v1";
+/// HKDF-SHA256 domain info for the ML-DSA-65 credential signing key.
+const CREDENTIAL_MLDSA65_INFO: &[u8] = b"alexandria:credential-signing:ml-dsa-65:v1";
 
 /// Generate a new wallet with a fresh 24-word mnemonic.
 pub fn generate_wallet() -> Result<Wallet, WalletError> {
@@ -167,6 +179,16 @@ pub fn wallet_from_mnemonic(phrase: &str) -> Result<Wallet, WalletError> {
             .map_err(|_| WalletError::DerivationFailed("signing key slice failed".into()))?,
     );
 
+    // Derive the post-quantum ML-DSA-65 credential signing key directly from
+    // the BIP-39 seed via domain-separated HKDF-SHA256 so credential keys stay
+    // independent of Cardano chain keys and P2P transport keys.
+    let bip39_seed = Zeroizing::new(mnemonic.to_seed(""));
+    let hk = Hkdf::<Sha256>::new(Some(PQC_KDF_SALT), &*bip39_seed);
+    let mut mldsa65_seed = Zeroizing::new([0u8; 32]);
+    hk.expand(CREDENTIAL_MLDSA65_INFO, &mut *mldsa65_seed)
+        .map_err(|_| WalletError::DerivationFailed("ML-DSA-65 HKDF expand failed".into()))?;
+    let credential_mldsa65_key = MlDsa65SigningKey::from_seed(&mldsa65_seed);
+
     // Store the payment key hash (28 bytes) for policy/signer use.
     let payment_key_hash_pallas = payment_key_hash;
     let mut pkh_bytes = [0u8; 28];
@@ -177,6 +199,7 @@ pub fn wallet_from_mnemonic(phrase: &str) -> Result<Wallet, WalletError> {
     Ok(Wallet {
         mnemonic: mnemonic_str,
         signing_key,
+        credential_mldsa65_key,
         payment_key_extended,
         stake_key_extended,
         stake_address,
@@ -366,5 +389,32 @@ mod tests {
         // Re-encode and compare
         let re_encoded = parsed.to_bech32().expect("re-encoding should succeed");
         assert_eq!(wallet.stake_address, re_encoded);
+    }
+
+    #[test]
+    fn credential_mldsa65_key_is_deterministic_and_separated_from_ed25519_key() {
+        let w1 = generate_wallet().expect("wallet 1");
+        let w1_restored = wallet_from_mnemonic(&w1.mnemonic).expect("restore wallet 1");
+        let w2 = generate_wallet().expect("wallet 2");
+
+        assert_eq!(
+            w1.credential_mldsa65_key.public_key_bytes(),
+            w1_restored.credential_mldsa65_key.public_key_bytes(),
+            "same mnemonic must derive the exact same ML-DSA-65 credential key"
+        );
+        assert_ne!(
+            w1.credential_mldsa65_key.public_key_bytes(),
+            w2.credential_mldsa65_key.public_key_bytes(),
+            "distinct mnemonics must derive distinct ML-DSA-65 credential keys"
+        );
+        // Must differ from key derived from the Ed25519 scalar alone (key separation).
+        let from_ed = alexandria_verify::vc::sign::HybridSigningKey::from_ed25519_derived(
+            SigningKey::from_bytes(&w1.signing_key.to_bytes()),
+        );
+        assert_ne!(
+            w1.credential_mldsa65_key.public_key_bytes(),
+            from_ed.mldsa65().public_key_bytes(),
+            "wallet ML-DSA-65 key must derive from BIP-39 seed, not from the Ed25519 payment key"
+        );
     }
 }

@@ -5,6 +5,7 @@ export const INVALID_REASON_KEY: Record<TrustInvalidReason, string> = {
   inconsistent_verification_result: 'credentials.detail.trustReason.inconsistent',
   issuer_unresolved: 'credentials.detail.trustReason.issuerUnresolved',
   invalid_signature: 'credentials.detail.trustReason.invalidSignature',
+  missing_required_suite: 'credentials.detail.trustReason.missingRequiredSuite',
   subject_not_bound: 'credentials.detail.trustReason.subjectNotBound',
   invalid_status_reference: 'credentials.detail.trustReason.invalidStatusReference',
   revoked: 'credentials.detail.trustReason.revoked',

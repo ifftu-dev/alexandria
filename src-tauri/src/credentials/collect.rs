@@ -505,8 +505,11 @@ mod tests {
                 (2, STATUS_PURPOSE_SUSPENSION),
             ] {
                 let url = status::list_url(&self.origin, &issuer, number);
+                let hybrid = alexandria_verify::vc::sign::HybridSigningKey::from_ed25519_derived(
+                    signer.clone(),
+                );
                 let document = status::status_list_credential(
-                    &url, &issuer, purpose, &[0u8; 16], ISSUED, signer,
+                    &url, &issuer, purpose, &[0u8; 16], ISSUED, &hybrid,
                 )
                 .unwrap();
                 let path = url.strip_prefix(&self.origin).unwrap().to_lowercase();
@@ -597,13 +600,15 @@ mod tests {
             integrity: Some(integrity),
             evidence: vec![EvidenceEntry(assessed)],
             related_resource: Vec::new(),
-            proof: Proof::unsigned(ISSUED),
+            proof: Proof::unsigned_set(ISSUED),
         };
+        let hybrid =
+            alexandria_verify::vc::sign::HybridSigningKey::from_ed25519_derived(signer.clone());
         sign_credential(
             UnsignedCredential {
                 credential: unsigned,
             },
-            signer,
+            &hybrid,
             &issuer,
         )
         .unwrap()
@@ -780,13 +785,15 @@ mod tests {
     ) -> FetchedList {
         let issuer = derive_did_key(signer);
         let url = status::list_url(origin, &issuer, number);
+        let hybrid =
+            alexandria_verify::vc::sign::HybridSigningKey::from_ed25519_derived(signer.clone());
         let document = status::status_list_credential(
             &url,
             &issuer,
             STATUS_PURPOSE_REVOCATION,
             bits,
             valid_from,
-            signer,
+            &hybrid,
         )
         .unwrap();
         FetchedList {
@@ -902,13 +909,15 @@ mod tests {
         let org = org_key();
         let list_id = status::list_url(origin, &derive_did_key(&org), 1);
         let gossip = |bits: &[u8], valid_from: &str| {
+            let hybrid =
+                alexandria_verify::vc::sign::HybridSigningKey::from_ed25519_derived(org.clone());
             let document = status::status_list_credential(
                 &list_id,
                 &derive_did_key(&org),
                 STATUS_PURPOSE_REVOCATION,
                 bits,
                 valid_from,
-                &org,
+                &hybrid,
             )
             .unwrap();
             let envelope = crate::p2p::vc_status::stub_msg(&serde_json::to_vec(&document).unwrap());
@@ -964,9 +973,11 @@ mod tests {
             entries[0].id = format!("{victim_url}#7");
             vc.credential_status = Some(entries.into());
         }
+        let attacker_hybrid =
+            alexandria_verify::vc::sign::HybridSigningKey::from_ed25519_derived(attacker.clone());
         vc = sign_credential(
             UnsignedCredential { credential: vc },
-            &attacker,
+            &attacker_hybrid,
             &derive_did_key(&attacker),
         )
         .unwrap();
@@ -976,7 +987,7 @@ mod tests {
             STATUS_PURPOSE_REVOCATION,
             &[0u8; 16],
             ISSUED,
-            &attacker,
+            &attacker_hybrid,
         )
         .unwrap();
         cloud.publish_lists(&attacker);

@@ -861,6 +861,7 @@ export type MessageKey =
   | 'credentials.detail.trustReason.issuerCustodySelfIssued'
   | 'credentials.detail.trustReason.issuerCustodyUnproven'
   | 'credentials.detail.trustReason.issuerUnresolved'
+  | 'credentials.detail.trustReason.missingRequiredSuite'
   | 'credentials.detail.trustReason.revoked'
   | 'credentials.detail.trustReason.subjectNotBound'
   | 'credentials.detail.trustReason.superseded'
