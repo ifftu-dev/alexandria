@@ -59,6 +59,11 @@ pub struct NetworkProfile {
     /// enforces non-empty presence.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub chain_providers: Vec<ChainProviderProfile>,
+    /// Public Cardano node-to-node (N2N) relays for direct transaction
+    /// submission alongside the HTTP chain provider. Empty until populated by
+    /// a profile revision.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cardano_relays: Vec<CardanoRelayProfile>,
     pub relays: Vec<RelayProfile>,
     pub receipt_issuer_keys: Vec<String>,
     pub stake_registry_founder_keys: Vec<NamedVerifyingKey>,
@@ -176,6 +181,16 @@ pub struct ChainProviderProfile {
 pub enum ChainProviderKind {
     /// Cardano HTTP REST API shape (e.g. Dolos minibf).
     CardanoHttp,
+}
+
+/// A Cardano node-to-node (N2N) relay endpoint in a network profile.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
+#[serde(deny_unknown_fields)]
+pub struct CardanoRelayProfile {
+    /// Lowercase DNS hostname or public IP literal.
+    pub host: String,
+    /// TCP port serving the Ouroboros node-to-node protocol.
+    pub port: u16,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -313,6 +328,7 @@ impl NetworkProfile {
         }
         validate_identifier("cardano_network", &self.cardano_network)?;
         validate_chain_provider_entries(&self.chain_providers)?;
+        validate_cardano_relay_entries(&self.cardano_relays)?;
         if self.relays.is_empty() {
             return invalid("at least one relay is required");
         }
@@ -685,8 +701,50 @@ fn validate_chain_provider_entries(
     Ok(())
 }
 
+fn validate_cardano_relay_entries(
+    relays: &[CardanoRelayProfile],
+) -> Result<(), NetworkProfileError> {
+    let mut seen = HashSet::new();
+    for relay in relays {
+        validate_cardano_relay_host(&relay.host)?;
+        if relay.port == 0 {
+            return invalid(format!("cardano relay {} has port zero", relay.host));
+        }
+        if !seen.insert((relay.host.as_str(), relay.port)) {
+            return invalid(format!(
+                "duplicate cardano relay endpoint: {}:{}",
+                relay.host, relay.port
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn validate_cardano_relay_host(value: &str) -> Result<(), NetworkProfileError> {
+    reject_blank("cardano relay host", value)?;
+    if let Ok(ip) = value.parse::<IpAddr>() {
+        if !is_public_ip(&ip) {
+            return invalid(format!("cardano relay has non-public IP: {value}"));
+        }
+        return Ok(());
+    }
+    if !value.contains('.')
+        || value
+            .rsplit('.')
+            .next()
+            .is_some_and(|tld| tld.bytes().all(|b| b.is_ascii_digit()))
+    {
+        return invalid(format!("invalid cardano relay host: {value}"));
+    }
+    validate_dns_name_for("cardano relay host", value)
+}
+
 fn validate_dns_name(value: &str) -> Result<(), NetworkProfileError> {
-    reject_blank("relay dns_name", value)?;
+    validate_dns_name_for("relay dns_name", value)
+}
+
+fn validate_dns_name_for(field: &str, value: &str) -> Result<(), NetworkProfileError> {
+    reject_blank(field, value)?;
     if value.len() > 253
         || value.starts_with('.')
         || value.ends_with('.')
@@ -700,7 +758,7 @@ fn validate_dns_name(value: &str) -> Result<(), NetworkProfileError> {
                     .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
         })
     {
-        return invalid(format!("invalid relay dns_name: {value}"));
+        return invalid(format!("invalid {field}: {value}"));
     }
     Ok(())
 }
@@ -1282,5 +1340,112 @@ mod tests {
             { "base_url": "https://chain.example", "kind": "cardano_http" }
         ])));
         assert!(dup.is_err(), "duplicate chain provider was accepted");
+    }
+
+    fn parse_with_cardano_relays(
+        value: Option<serde_json::Value>,
+    ) -> Result<NetworkProfile, NetworkProfileError> {
+        let mut doc: serde_json::Value = serde_json::from_slice(EMBEDDED_PREPROD_JSON).unwrap();
+        let root = doc.as_object_mut().unwrap();
+        match value {
+            Some(value) => root.insert("cardano_relays".into(), value),
+            None => root.remove("cardano_relays"),
+        };
+        NetworkProfile::parse(&serde_json::to_vec(&doc).unwrap())
+    }
+
+    #[test]
+    fn cardano_relays_default_empty_and_accept_dns_or_public_ip() {
+        let omitted = parse_with_cardano_relays(None).unwrap();
+        assert!(omitted.cardano_relays.is_empty());
+
+        let profile = parse_with_cardano_relays(Some(json!([
+            { "host": "preprod-node.play.dev.cardano.org", "port": 3001 },
+            { "host": "cf1r1.preprod.pool.cardanofoundation.org", "port": 30000 },
+            { "host": "195.48.82.218", "port": 30000 },
+            { "host": "2600:1f16:1825:b402:bfa4:985e:c275:4a16", "port": 3001 }
+        ])))
+        .unwrap();
+        assert_eq!(profile.cardano_relays.len(), 4);
+        assert_eq!(
+            profile.cardano_relays[0],
+            CardanoRelayProfile {
+                host: "preprod-node.play.dev.cardano.org".into(),
+                port: 3001,
+            }
+        );
+    }
+
+    #[test]
+    fn cardano_relays_refuse_invalid_hosts_ports_duplicates_and_extra_fields() {
+        assert!(matches!(
+            parse_with_cardano_relays(Some(json!([
+                { "host": "relay.example.org", "port": 3001, "extra": true }
+            ]))),
+            Err(NetworkProfileError::InvalidJson(_))
+        ));
+
+        for (entry, what) in [
+            (json!({ "host": "", "port": 3001 }), "blank host"),
+            (
+                json!({ "host": "localhost", "port": 3001 }),
+                "single-label host",
+            ),
+            (
+                json!({ "host": "Relay.Example.Org", "port": 3001 }),
+                "uppercase host",
+            ),
+            (
+                json!({ "host": "relay.example.org.", "port": 3001 }),
+                "trailing dot",
+            ),
+            (
+                json!({ "host": "127.0.0.1", "port": 3001 }),
+                "loopback IPv4",
+            ),
+            (json!({ "host": "10.0.0.1", "port": 3001 }), "private IPv4"),
+            (
+                json!({ "host": "192.168.1.5", "port": 3001 }),
+                "RFC1918 IPv4",
+            ),
+            (json!({ "host": "::1", "port": 3001 }), "loopback IPv6"),
+            (
+                json!({ "host": "fe80::1", "port": 3001 }),
+                "link-local IPv6",
+            ),
+            (
+                json!({ "host": "999.999.999.999", "port": 3001 }),
+                "all-numeric TLD",
+            ),
+            (
+                json!({ "host": "placeholder.example", "port": 3001 }),
+                "placeholder",
+            ),
+            (
+                json!({ "host": "relay.example.org", "port": 0 }),
+                "port zero",
+            ),
+        ] {
+            assert!(
+                parse_with_cardano_relays(Some(json!([entry]))).is_err(),
+                "{what} was accepted"
+            );
+        }
+
+        let dup = parse_with_cardano_relays(Some(json!([
+            { "host": "relay.example.org", "port": 3001 },
+            { "host": "relay.example.org", "port": 3001 }
+        ])));
+        assert!(dup.is_err(), "duplicate cardano relay was accepted");
+
+        // Same host on different ports is allowed.
+        let diff_port = parse_with_cardano_relays(Some(json!([
+            { "host": "relay.example.org", "port": 3001 },
+            { "host": "relay.example.org", "port": 30000 }
+        ])));
+        assert!(
+            diff_port.is_ok(),
+            "same host on different ports was rejected"
+        );
     }
 }

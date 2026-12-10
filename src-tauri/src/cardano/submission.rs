@@ -12,11 +12,14 @@
 
 use std::fmt;
 use std::future::Future;
+use std::pin::Pin;
 
+use futures::stream::{FuturesUnordered, StreamExt};
 use pallas_traverse::MultiEraTx;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
+use super::relay_submit::{self, RelaySubmitLimits, RelayTarget};
 use super::reservations::{Outpoint, ReservedOutpoints};
 use super::{chain_http::TransactionReceipt, ledger::Ledger, tx_builder};
 use crate::db::executor::{DatabaseExecutor, DatabaseWorkload};
@@ -281,6 +284,84 @@ pub fn mark_applied(
         return Err("cannot finish projection before a verified ledger receipt or expiry".into());
     }
     Ok(())
+}
+
+/// Submit `signed_cbor` concurrently to the HTTP chain provider and every
+/// configured Cardano N2N relay.
+///
+/// The transaction hash is deterministic, so duplicate reception across routes
+/// is harmless. Returns `Ok(tx_hash)` as soon as either the provider (with a
+/// matching transaction hash) or at least one relay acknowledges the
+/// transaction. Refused handshakes, unreachable relays, or a blocked provider
+/// submit route are logged as individual route failures and only fail the
+/// submission if every route fails. Inclusion observed through
+/// [`Ledger::receipt`] remains the sole confirmation signal.
+pub(crate) async fn fanout_submit<F, Fut>(
+    provider_submit: F,
+    relays: &[RelayTarget],
+    network_magic: u64,
+    relay_limits: RelaySubmitLimits,
+    signed_cbor: &[u8],
+) -> Result<String, String>
+where
+    F: FnOnce() -> Fut,
+    Fut: Future<Output = Result<String, String>> + Send,
+{
+    if relays.is_empty() {
+        return provider_submit().await;
+    }
+
+    let prepared = match relay_submit::prepare_tx(signed_cbor) {
+        Ok(prepared) => prepared,
+        Err(err) => {
+            log::warn!("skipping Cardano relay fan-out: {err}");
+            return provider_submit().await;
+        }
+    };
+    let expected_hash = prepared.tx_hash_hex.clone();
+
+    type RouteFuture<'a> =
+        Pin<Box<dyn Future<Output = (&'static str, String, Result<String, String>)> + Send + 'a>>;
+    let mut routes: FuturesUnordered<RouteFuture<'_>> = FuturesUnordered::new();
+
+    let provider_fut = provider_submit();
+    let provider_expected = expected_hash.clone();
+    routes.push(Box::pin(async move {
+        let outcome = match provider_fut.await {
+            Ok(hash) if hash.eq_ignore_ascii_case(&provider_expected) => Ok(provider_expected),
+            Ok(_) => Err("submission response transaction hash mismatch".to_owned()),
+            Err(err) => Err(err),
+        };
+        ("provider", "http".to_owned(), outcome)
+    }));
+
+    for relay in relays {
+        let label = relay.to_string();
+        let tx = prepared.clone();
+        routes.push(Box::pin(async move {
+            let outcome =
+                relay_submit::submit_prepared_to_relay(relay, network_magic, &tx, relay_limits)
+                    .await
+                    .map_err(|err| err.to_string());
+            ("relay", label, outcome)
+        }));
+    }
+
+    let mut errors = Vec::new();
+    while let Some((kind, label, outcome)) = routes.next().await {
+        match outcome {
+            Ok(hash) => {
+                log::debug!("transaction {hash} accepted via {kind} ({label})");
+                return Ok(hash);
+            }
+            Err(err) => {
+                log::warn!("transaction submission route {kind} ({label}) failed: {err}");
+                errors.push(format!("{kind}({label}): {err}"));
+            }
+        }
+    }
+
+    Err(errors.join("; "))
 }
 
 /// Submit only if this operation has never been journaled. A repeated call
@@ -2169,5 +2250,231 @@ mod tests {
             .unwrap()
             .is_empty());
         assert!(ledger.submissions().is_empty());
+    }
+
+    type RecordedRelayTxs = std::sync::Arc<std::sync::Mutex<Vec<(u16, Vec<u8>)>>>;
+
+    /// Spawn a loopback Ouroboros N2N relay that accepts one transaction via
+    /// `TxSubmission` v2 and records `(era_tag, raw_tx_cbor)`.
+    async fn spawn_accepting_loopback_relay(
+        magic: u64,
+    ) -> (RelayTarget, RecordedRelayTxs, tokio::task::JoinHandle<()>) {
+        use pallas_network::facades::PeerServer;
+        use pallas_network::miniprotocols::txsubmission;
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let recorded = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let recorded_server = recorded.clone();
+        let handle = tokio::spawn(async move {
+            let mut peer = PeerServer::accept(&listener, magic).await.unwrap();
+            let txsub = peer.txsubmission();
+            txsub.wait_for_init().await.unwrap();
+            txsub
+                .acknowledge_and_request_tx_ids(true, 0, 10)
+                .await
+                .unwrap();
+            let ids = match txsub.receive_next_reply().await.unwrap() {
+                txsubmission::Reply::TxIds(ids) => ids,
+                _ => panic!("expected Reply::TxIds"),
+            };
+            txsub
+                .request_txs(ids.into_iter().map(|entry| entry.0).collect())
+                .await
+                .unwrap();
+            let bodies = match txsub.receive_next_reply().await.unwrap() {
+                txsubmission::Reply::Txs(bodies) => bodies,
+                _ => panic!("expected Reply::Txs"),
+            };
+            {
+                let mut guard = recorded_server.lock().unwrap();
+                for body in bodies {
+                    guard.push((body.0, body.1));
+                }
+            }
+            txsub
+                .acknowledge_and_request_tx_ids(true, 1, 10)
+                .await
+                .unwrap();
+            let _ = txsub.receive_next_reply().await;
+            peer.abort().await;
+        });
+        (RelayTarget::new("127.0.0.1", port), recorded, handle)
+    }
+
+    /// Spawn a loopback N2N relay configured with a different network magic so
+    /// it refuses the client's handshake with `MsgRefuse`.
+    async fn spawn_refusing_loopback_relay(
+        server_magic: u64,
+    ) -> (RelayTarget, tokio::task::JoinHandle<()>) {
+        use pallas_network::facades::PeerServer;
+        use pallas_network::miniprotocols::handshake::n2n;
+        use pallas_network::multiplexer::Bearer;
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let handle = tokio::spawn(async move {
+            let (bearer, _) = Bearer::accept_tcp(&listener).await.unwrap();
+            let mut peer = PeerServer::new(bearer);
+            let _ = peer
+                .handshake()
+                .handshake(n2n::VersionTable::v7_and_above(server_magic))
+                .await;
+            // Allow the muxer task to flush MsgRefuse before aborting.
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            peer.abort().await;
+        });
+        (RelayTarget::new("127.0.0.1", port), handle)
+    }
+
+    fn fast_relay_limits() -> RelaySubmitLimits {
+        RelaySubmitLimits {
+            connect: std::time::Duration::from_secs(2),
+            handshake: std::time::Duration::from_secs(2),
+            total: std::time::Duration::from_secs(5),
+        }
+    }
+
+    #[tokio::test]
+    async fn submission_succeeds_via_loopback_relay_when_http_provider_fails() {
+        let profile = TestProfile::migrated();
+        let journal = profile.background();
+        let bytes = signed_transaction(200_000);
+        let expected_hash = tx_builder::compute_tx_hash(&bytes).unwrap();
+
+        let provider_failed = std::sync::Arc::new(tokio::sync::Notify::new());
+        let notify_failed = provider_failed.clone();
+        let chain = FakeChain::start(move |_, _, _| {
+            notify_failed.notify_one();
+            Reply::Json(503, r#"{"error":"submit route blocked"}"#.into())
+        })
+        .await;
+
+        let (relay_target, recorded, server) = spawn_accepting_loopback_relay(1).await;
+        let client = chain
+            .client(test_chain::SHORT_LIMITS)
+            .with_relays(vec![relay_target], 1)
+            .with_relay_limits(fast_relay_limits());
+
+        let submitted = submit_once(&journal, &client, OPERATION, &bytes, CONTEXT)
+            .await
+            .unwrap();
+        server.await.unwrap();
+        // Wait briefly in case the loopback relay beat the loopback HTTP 503.
+        let _ = tokio::time::timeout(
+            std::time::Duration::from_secs(1),
+            provider_failed.notified(),
+        )
+        .await;
+
+        assert_eq!(submitted.status, SubmissionStatus::Submitted);
+        assert_eq!(submitted.tx_hash, expected_hash);
+        assert_eq!(submitted.last_error, None);
+        let captured = recorded.lock().unwrap();
+        assert_eq!(captured.len(), 1);
+        assert_eq!(captured[0].0, 6, "Conway N2N era tag");
+        assert_eq!(captured[0].1, bytes);
+    }
+
+    #[tokio::test]
+    async fn refused_relay_handshake_is_non_fatal_when_another_route_succeeds() {
+        let profile = TestProfile::migrated();
+        let journal = profile.background();
+        let bytes = signed_transaction(200_000);
+        let expected_hash = tx_builder::compute_tx_hash(&bytes).unwrap();
+
+        // Case 1: provider fails + one relay refuses handshake + second relay accepts.
+        let chain =
+            FakeChain::start(|_, _, _| Reply::Json(500, r#"{"error":"provider error"}"#.into()))
+                .await;
+        let (bad_relay, bad_server) = spawn_refusing_loopback_relay(764_824_073).await;
+        let (good_relay, recorded, good_server) = spawn_accepting_loopback_relay(1).await;
+
+        let client = chain
+            .client(test_chain::SHORT_LIMITS)
+            .with_relays(vec![bad_relay, good_relay], 1)
+            .with_relay_limits(fast_relay_limits());
+
+        let submitted = submit_once(&journal, &client, OPERATION, &bytes, CONTEXT)
+            .await
+            .unwrap();
+        bad_server.await.unwrap();
+        good_server.await.unwrap();
+
+        assert_eq!(submitted.status, SubmissionStatus::Submitted);
+        assert_eq!(submitted.tx_hash, expected_hash);
+        assert_eq!(recorded.lock().unwrap().as_slice(), &[(6, bytes.clone())]);
+
+        // Case 2: relay refuses handshake first, then HTTP provider accepts.
+        let (bad_relay_2, bad_server_2) = spawn_refusing_loopback_relay(764_824_073).await;
+        let expected_for_provider = expected_hash.clone();
+        let accepted = fanout_submit(
+            || async move {
+                // Ensure the relay handshake refusal completes before the HTTP
+                // provider answers, proving a refused relay never aborts the
+                // submission.
+                bad_server_2.await.unwrap();
+                Ok(expected_for_provider)
+            },
+            &[bad_relay_2],
+            1,
+            fast_relay_limits(),
+            &bytes,
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(accepted, expected_hash);
+    }
+
+    #[tokio::test]
+    async fn all_routes_failing_records_outcome_unknown_until_receipt_confirms() {
+        let profile = TestProfile::migrated();
+        let journal = profile.background();
+        let bytes = signed_transaction(200_000);
+        let expected_hash = tx_builder::compute_tx_hash(&bytes).unwrap();
+
+        let chain = FakeChain::start(|_, _, _| {
+            Reply::Json(503, r#"{"error":"submit unavailable"}"#.into())
+        })
+        .await;
+        let (bad_relay, bad_server) = spawn_refusing_loopback_relay(764_824_073).await;
+
+        let client = chain
+            .client(test_chain::SHORT_LIMITS)
+            .with_relays(vec![bad_relay], 1)
+            .with_relay_limits(fast_relay_limits());
+
+        let unknown = submit_once(&journal, &client, OPERATION, &bytes, CONTEXT)
+            .await
+            .unwrap();
+        bad_server.await.unwrap();
+
+        assert_eq!(unknown.status, SubmissionStatus::OutcomeUnknown);
+        let err = unknown.last_error.as_deref().unwrap_or("");
+        assert!(
+            err.contains("provider(http)"),
+            "missing provider error: {err}"
+        );
+        assert!(
+            err.contains("refused N2N handshake"),
+            "missing refused handshake error: {err}"
+        );
+
+        // Inclusion observed through receipt remains the confirmation authority.
+        let confirmed = reconcile_with(&journal, OPERATION, |hash| async move {
+            assert_eq!(hash, expected_hash);
+            Ok(Some(TransactionReceipt {
+                hash,
+                slot: 123,
+                valid_contract: true,
+                block_time: None,
+                block_height: None,
+            }))
+        })
+        .await
+        .unwrap()
+        .unwrap();
+        assert_eq!(confirmed.status, SubmissionStatus::Confirmed);
     }
 }
