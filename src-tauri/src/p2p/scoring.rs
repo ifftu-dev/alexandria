@@ -14,54 +14,54 @@ use std::time::Duration;
 
 use libp2p::gossipsub::{IdentTopic, PeerScoreParams, PeerScoreThresholds, TopicScoreParams};
 
-use super::types::{
-    ALL_TOPICS, TOPIC_CATALOG, TOPIC_GOAL_TEMPLATES, TOPIC_GOVERNANCE, TOPIC_OPINIONS,
-    TOPIC_PEER_EXCHANGE, TOPIC_PINBOARD, TOPIC_PLUGINS, TOPIC_PLUGIN_ATTESTATIONS, TOPIC_PROFILES,
-    TOPIC_QUESTION_BANKS, TOPIC_SENTINEL_PRIORS, TOPIC_TAXONOMY, TOPIC_VC_DID,
-    TOPIC_VC_PRESENTATION, TOPIC_VC_STATUS,
-};
+use super::protocols::{TopicKind, WireProtocols};
 
 /// Classification used to pick a topic's scoring profile.
 ///
-/// Tagged so the mapping from `ALL_TOPICS` to scoring parameters is
-/// exhaustive: a new topic added to [`crate::p2p::types::ALL_TOPICS`]
-/// has to be classified here, or `build_peer_score_params` will fail
-/// the regression test that asserts full coverage.
-fn classify_topic(topic: &str) -> Option<TopicScoreParams> {
-    match topic {
+/// Exhaustive over [`TopicKind`]: adding a new topic variant requires
+/// classifying it here at compile time.
+fn classify_topic(kind: TopicKind) -> Option<TopicScoreParams> {
+    match kind {
         // ---- Privileged DAO-authorised topics --------------------------
-        TOPIC_TAXONOMY => Some(topic_params_taxonomy()),
-        TOPIC_GOVERNANCE => Some(topic_params_governance()),
-        TOPIC_SENTINEL_PRIORS => Some(topic_params_sentinel_priors()),
-        TOPIC_PLUGIN_ATTESTATIONS => Some(topic_params_plugin_attestations()),
+        TopicKind::Taxonomy => Some(topic_params_taxonomy()),
+        TopicKind::Governance => Some(topic_params_governance()),
+        TopicKind::SentinelPriors => Some(topic_params_sentinel_priors()),
+        TopicKind::PluginAttestations => Some(topic_params_plugin_attestations()),
         // Ratified community content — same trust class as taxonomy.
-        TOPIC_GOAL_TEMPLATES | TOPIC_QUESTION_BANKS => Some(topic_params_taxonomy()),
+        TopicKind::GoalTemplates | TopicKind::QuestionBanks => Some(topic_params_taxonomy()),
         // ---- VC layer (medium-value signed credentials / status) -------
-        TOPIC_VC_DID | TOPIC_VC_STATUS | TOPIC_VC_PRESENTATION => Some(topic_params_vc_layer()),
-        TOPIC_PINBOARD => Some(topic_params_vc_layer()),
+        TopicKind::VcDid | TopicKind::VcStatus | TopicKind::VcPresentation => {
+            Some(topic_params_vc_layer())
+        }
+        TopicKind::Pinboard => Some(topic_params_vc_layer()),
         // ---- Community content -----------------------------------------
-        TOPIC_CATALOG => Some(topic_params_catalog()),
-        TOPIC_OPINIONS => Some(topic_params_opinions()),
-        TOPIC_PROFILES => Some(topic_params_profiles()),
-        TOPIC_PLUGINS => Some(topic_params_plugins()),
+        TopicKind::Catalog => Some(topic_params_catalog()),
+        TopicKind::Opinions => Some(topic_params_opinions()),
+        TopicKind::Profiles => Some(topic_params_profiles()),
+        TopicKind::Plugins => Some(topic_params_plugins()),
         // ---- Peer exchange is not gossiped as signed envelopes; the
         //      scoring layer doesn't apply to it.
-        TOPIC_PEER_EXCHANGE => None,
-        _ => None,
+        TopicKind::PeerExchange => None,
     }
 }
 
-/// Build Alexandria-specific GossipSub peer score parameters.
+/// Build Alexandria-specific GossipSub peer score parameters for the active
+/// network profile.
+pub fn build_peer_score_params() -> PeerScoreParams {
+    build_peer_score_params_for(WireProtocols::active())
+}
+
+/// Build Alexandria-specific GossipSub peer score parameters for `protocols`.
 ///
-/// Iterates `ALL_TOPICS` and pulls a [`TopicScoreParams`] for each via
+/// Iterates [`TopicKind::ALL`] and pulls a [`TopicScoreParams`] for each via
 /// [`classify_topic`]. The peer-exchange topic intentionally has no
 /// scoring entry — it carries unsigned PeerInfo bundles that bypass
 /// the signed-envelope validation pipeline.
-pub fn build_peer_score_params() -> PeerScoreParams {
+pub fn build_peer_score_params_for(protocols: &WireProtocols) -> PeerScoreParams {
     let mut topics = HashMap::new();
-    for &topic in ALL_TOPICS {
-        if let Some(params) = classify_topic(topic) {
-            topics.insert(IdentTopic::new(topic).hash(), params);
+    for kind in TopicKind::ALL {
+        if let Some(params) = classify_topic(kind) {
+            topics.insert(IdentTopic::new(protocols.topic(kind)).hash(), params);
         }
     }
 
@@ -387,7 +387,10 @@ fn topic_params_plugins() -> TopicScoreParams {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::p2p::types::ALL_TOPICS;
+    use crate::p2p::types::{
+        all_topics, topic_goal_templates, topic_governance, topic_peer_exchange,
+        topic_plugin_attestations, topic_question_banks, topic_sentinel_priors, topic_taxonomy,
+    };
 
     #[test]
     fn peer_score_params_are_valid() {
@@ -408,23 +411,22 @@ mod tests {
     fn all_scored_topics_have_params() {
         let params = build_peer_score_params();
         // Every subscribed topic except peer-exchange must have a
-        // scoring profile. If this fails after adding a topic to
-        // `ALL_TOPICS`, extend `classify_topic` in scoring.rs.
-        let expected = ALL_TOPICS
+        // scoring profile.
+        let expected = all_topics()
             .iter()
-            .filter(|t| **t != TOPIC_PEER_EXCHANGE)
+            .filter(|t| **t != topic_peer_exchange())
             .count();
         assert_eq!(
             params.topics.len(),
             expected,
-            "expected one scoring profile per non-peer-exchange topic in ALL_TOPICS"
+            "expected one scoring profile per non-peer-exchange topic"
         );
     }
 
     #[test]
     fn taxonomy_has_strongest_invalid_penalty_tie_with_other_privileged() {
         let params = build_peer_score_params();
-        let taxonomy_hash = IdentTopic::new(TOPIC_TAXONOMY).hash();
+        let taxonomy_hash = IdentTopic::new(topic_taxonomy()).hash();
         let taxonomy_params = params.topics.get(&taxonomy_hash).unwrap();
         for topic_params in params.topics.values() {
             assert!(
@@ -439,12 +441,12 @@ mod tests {
     fn privileged_topics_have_strongest_invalid_penalty() {
         let params = build_peer_score_params();
         let privileged = [
-            TOPIC_TAXONOMY,
-            TOPIC_GOVERNANCE,
-            TOPIC_SENTINEL_PRIORS,
-            TOPIC_PLUGIN_ATTESTATIONS,
-            TOPIC_GOAL_TEMPLATES,
-            TOPIC_QUESTION_BANKS,
+            topic_taxonomy(),
+            topic_governance(),
+            topic_sentinel_priors(),
+            topic_plugin_attestations(),
+            topic_goal_templates(),
+            topic_question_banks(),
         ];
         // Non-privileged topics should have a weaker (less negative)
         // P4 penalty than each privileged topic.
@@ -491,7 +493,7 @@ mod tests {
     #[test]
     fn peer_exchange_has_no_scoring_profile() {
         let params = build_peer_score_params();
-        let pe_hash = IdentTopic::new(TOPIC_PEER_EXCHANGE).hash();
+        let pe_hash = IdentTopic::new(topic_peer_exchange()).hash();
         assert!(
             !params.topics.contains_key(&pe_hash),
             "peer-exchange traffic intentionally bypasses scoring"

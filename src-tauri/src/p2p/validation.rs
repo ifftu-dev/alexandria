@@ -35,11 +35,12 @@ use thiserror::Error;
 use crate::crypto::hash::blake2b_256;
 use crate::db::Database;
 
+use super::protocols::WireProtocols;
 use super::registry;
 use super::signing::verify_gossip_signature;
 use super::types::{
     PeerExchangeMessage, SignedGossipMessage, GOSSIP_ENVELOPE_JSON_LIMITS,
-    GOSSIP_PAYLOAD_JSON_LIMITS, PEER_EXCHANGE_JSON_LIMITS, TOPIC_TAXONOMY,
+    GOSSIP_PAYLOAD_JSON_LIMITS, PEER_EXCHANGE_JSON_LIMITS,
 };
 
 /// Decode raw gossip bytes as a signed envelope under
@@ -113,6 +114,7 @@ pub struct MessageValidator {
     /// path, tests). Production wires this via
     /// [`MessageValidator::with_db`].
     db: Option<Arc<Mutex<Option<Database>>>>,
+    taxonomy_topic: String,
 }
 
 impl MessageValidator {
@@ -121,9 +123,15 @@ impl MessageValidator {
     /// `start_node` path and tests that only exercise non-privileged
     /// topics.
     pub fn new() -> Self {
+        Self::for_protocols(WireProtocols::active())
+    }
+
+    /// Create a validator scoped to `protocols`.
+    pub fn for_protocols(protocols: &WireProtocols) -> Self {
         Self {
             seen: Mutex::new(LruCache::new(NonZeroUsize::new(DEDUP_CACHE_MAX).unwrap())),
             db: None,
+            taxonomy_topic: protocols.topic_taxonomy.clone(),
         }
     }
 
@@ -138,6 +146,7 @@ impl MessageValidator {
         Self {
             seen: Mutex::new(LruCache::new(NonZeroUsize::new(DEDUP_CACHE_MAX).unwrap())),
             db: Some(db),
+            taxonomy_topic: WireProtocols::active().topic_taxonomy.clone(),
         }
     }
 
@@ -300,7 +309,7 @@ impl MessageValidator {
     /// handle_taxonomy_message`) rejects every message before any database
     /// access.
     fn check_authority(&self, message: &SignedGossipMessage) -> ValidationResult {
-        if message.topic == TOPIC_TAXONOMY {
+        if message.topic == self.taxonomy_topic {
             // Lightweight check: taxonomy messages must have a non-empty
             // stake address (the retired domain handler rejects them).
             if message.stake_address.is_empty() {
@@ -600,6 +609,7 @@ mod tests {
         let validator = MessageValidator {
             seen: Mutex::new(LruCache::new(NonZeroUsize::new(2).unwrap())),
             db: None,
+            taxonomy_topic: WireProtocols::active().topic_taxonomy.clone(),
         };
         assert!(validator.validate(&messages[0]).is_ok());
         assert!(validator.validate(&messages[1]).is_ok());
@@ -741,7 +751,7 @@ mod tests {
         let key = test_key();
         let validator = MessageValidator::with_db(db_handle());
         let msg = sign_gossip_message(
-            super::TOPIC_TAXONOMY,
+            crate::p2p::types::topic_taxonomy(),
             b"{\"version\":1}".to_vec(),
             &key,
             "stake_test1uqfu74w3wh4gfzu8m6e7j987h4lq9r3t7ef5gaw497uu8q0kd9u4",
@@ -780,7 +790,7 @@ mod tests {
         }
         let validator = MessageValidator::with_db(handle);
         let msg = sign_gossip_message(
-            super::TOPIC_TAXONOMY,
+            crate::p2p::types::topic_taxonomy(),
             b"{\"version\":1}".to_vec(),
             &key,
             "stake_test1uqfu74w3wh4gfzu8m6e7j987h4lq9r3t7ef5gaw497uu8q0kd9u4",
@@ -798,7 +808,7 @@ mod tests {
         let key = test_key();
         let validator = MessageValidator::new();
         let msg = sign_gossip_message(
-            super::TOPIC_TAXONOMY,
+            crate::p2p::types::topic_taxonomy(),
             b"{\"version\":1}".to_vec(),
             &key,
             "stake_test1uqfu74w3wh4gfzu8m6e7j987h4lq9r3t7ef5gaw497uu8q0kd9u4",
@@ -819,7 +829,7 @@ mod tests {
         let handle: Arc<Mutex<Option<Database>>> = Arc::new(Mutex::new(None));
         let validator = MessageValidator::with_db(handle);
         let msg = sign_gossip_message(
-            super::TOPIC_TAXONOMY,
+            crate::p2p::types::topic_taxonomy(),
             b"{\"version\":1}".to_vec(),
             &key,
             "stake_test1uqfu74w3wh4gfzu8m6e7j987h4lq9r3t7ef5gaw497uu8q0kd9u4",
@@ -882,7 +892,7 @@ mod tests {
     #[test]
     fn taxonomy_message_passes_authority_stub() {
         let key = test_key();
-        let msg = valid_message(&key, "/alexandria/taxonomy/1.0");
+        let msg = valid_message(&key, crate::p2p::types::topic_taxonomy());
 
         let validator = MessageValidator::new();
         // Authority is stubbed — should pass with a debug log

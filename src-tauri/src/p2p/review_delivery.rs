@@ -204,8 +204,6 @@ pub struct Frame {
     signature: String,
 }
 
-pub(crate) const PROTOCOL: &str = "/alexandria/private-review/1.0";
-
 fn clear_staff_cache(db: &Database, course: &str, reviewer: &str) -> Result<()> {
     let tx = db.conn().unchecked_transaction()?;
     tx.execute(
@@ -225,11 +223,11 @@ fn clear_staff_cache(db: &Database, course: &str, reviewer: &str) -> Result<()> 
 
 impl Frame {
     fn signing_bytes(&self, from: PeerId, to: PeerId, reply: bool) -> Result<Vec<u8>> {
+        let profile = crate::network_profile::embedded_preprod().map_err(|e| anyhow!("{e}"))?;
+        let protocol = profile.wire_protocols().private_review;
         Ok(serde_json::to_vec(&(
-            PROTOCOL,
-            &crate::network_profile::embedded_preprod()
-                .map_err(|e| anyhow!("{e}"))?
-                .network_id,
+            protocol.as_ref(),
+            &profile.network_id,
             from.to_string(),
             to.to_string(),
             reply,
@@ -744,13 +742,12 @@ mod tests {
         .unwrap();
         let domain: serde_json::Value =
             serde_json::from_slice(&frame.signing_bytes(from, to, false).unwrap()).unwrap();
-        assert_eq!(domain[0], "/alexandria/private-review/1.0");
+        let profile = crate::network_profile::embedded_preprod().unwrap();
         assert_eq!(
-            domain[1],
-            crate::network_profile::embedded_preprod()
-                .unwrap()
-                .network_id
+            domain[0],
+            format!("{}/private-review/1.0", profile.protocol_namespace)
         );
+        assert_eq!(domain[1], profile.network_id);
     }
 
     #[test]

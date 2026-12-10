@@ -1,4 +1,4 @@
-//! The companion protocol on the shared iroh endpoint ([`super::ALPN`]).
+//! The companion protocol on the shared iroh endpoint ([`super::alpn`]).
 //!
 //! Each exchange is one bidirectional QUIC stream carrying one JSON
 //! message each way. The phone dials the desktop and sends its hello;
@@ -213,7 +213,7 @@ impl CompanionHub {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// The handler to register on the router under [`super::ALPN`].
+    /// The handler to register on the router under [`super::alpn`].
     pub fn protocol(&self) -> CompanionProtocol {
         CompanionProtocol { hub: self.clone() }
     }
@@ -453,7 +453,7 @@ impl CompanionHub {
             camera_benchmark,
         );
         let conn = endpoint
-            .connect(offer.desktop.clone(), super::ALPN)
+            .connect(offer.desktop.clone(), super::alpn())
             .await
             .map_err(|e| format!("could not reach the desktop: {e}"))?;
         let reply: DesktopReply = exchange(&conn, &PhoneMessage::Hello(Box::new(hello))).await?;
@@ -622,7 +622,7 @@ impl crate::sentinel::attestation::BindingAttester for PairedAttester {
     }
 }
 
-/// The desktop's handler for [`super::ALPN`] connections.
+/// The desktop's handler for [`super::alpn`] connections.
 #[derive(Debug, Clone)]
 pub struct CompanionProtocol {
     hub: CompanionHub,
@@ -757,7 +757,7 @@ mod tests {
         let cfg = trust(&world);
         let desktop = CompanionHub::with(Arc::new(move || cfg.clone()), Arc::new(|| NOW));
         let router = Router::builder(desktop_ep)
-            .accept(super::super::ALPN, desktop.protocol())
+            .accept(super::super::alpn(), desktop.protocol())
             .spawn();
         desktop.offer(offer.clone());
         Pair {

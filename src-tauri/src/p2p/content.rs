@@ -23,7 +23,7 @@ pub fn handle_content_version_message(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::p2p::types::{TOPIC_GOAL_TEMPLATES, TOPIC_QUESTION_BANKS};
+    use crate::p2p::types::{topic_goal_templates, topic_question_banks};
 
     fn seeded_db() -> Database {
         let db = Database::open_in_memory().expect("in-memory db");
@@ -107,8 +107,8 @@ mod tests {
         let before = content_state(&db);
 
         for (topic, doc) in [
-            (TOPIC_QUESTION_BANKS, hostile_question_bank_doc()),
-            (TOPIC_GOAL_TEMPLATES, hostile_goal_template_doc()),
+            (topic_question_banks(), hostile_question_bank_doc()),
+            (topic_goal_templates(), hostile_goal_template_doc()),
         ] {
             let error = handle_content_version_message(&db, &message(topic, &doc)).unwrap_err();
             assert_eq!(error, LEGACY_CONTENT_GOSSIP_DISABLED);

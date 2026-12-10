@@ -8,9 +8,7 @@ use libp2p::identity::Keypair;
 use libp2p::kad::store::MemoryStore;
 use libp2p::request_response::{self, ProtocolSupport, ResponseChannel};
 use libp2p::swarm::NetworkBehaviour;
-use libp2p::{
-    autonat, dcutr, identify, kad, relay, tls, yamux, PeerId, StreamProtocol, Swarm, SwarmBuilder,
-};
+use libp2p::{autonat, dcutr, identify, kad, relay, tls, yamux, PeerId, Swarm, SwarmBuilder};
 use thiserror::Error;
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinSet;
@@ -19,6 +17,7 @@ use super::device_sync::{SyncRequest, SyncResponse};
 use super::graph_fetch::{GraphFetchRequest, GraphFetchResponse};
 use super::guardian::{GuardianRequest, GuardianResponse};
 use super::profile_fetch::{ProfileFetchRequest, ProfileFetchResponse};
+use super::protocols::WireProtocols;
 use super::review_delivery::{self, Client as ReviewClient, Frame};
 use super::username_reg::{ReceiptRequest, ReceiptResponse};
 use super::vc_fetch::{FetchRequest, FetchResponse};
@@ -34,9 +33,9 @@ use super::inbound::{self, DropLog, InboundDatabase};
 use super::nat::build_autonat_config;
 use super::rate_limit::PeerRateLimiter;
 use super::registry;
-use super::scoring::{build_peer_score_params, build_peer_score_thresholds};
+use super::scoring::{build_peer_score_params_for, build_peer_score_thresholds};
 use super::types::{
-    NatState, NetworkStatus, P2pEvent, SignedGossipMessage, ALL_TOPICS, MAX_GOSSIP_MESSAGE_BYTES,
+    NatState, NetworkStatus, P2pEvent, SignedGossipMessage, MAX_GOSSIP_MESSAGE_BYTES,
 };
 use super::validation::{decode_envelope, decode_peer_exchange, MessageValidator};
 
@@ -337,6 +336,8 @@ pub struct P2pNode {
     command_tx: mpsc::Sender<SwarmCommand>,
     /// The local PeerId.
     peer_id: PeerId,
+    /// Network-scoped wire protocols for this node.
+    protocols: WireProtocols,
     /// Whether the node is running.
     running: bool,
     task: Option<tokio::task::JoinHandle<()>>,
@@ -545,6 +546,7 @@ pub(crate) async fn start_node_with_db(
         dht_server,
         false,
         review_key,
+        WireProtocols::active().clone(),
     )
     .await
 }
@@ -560,6 +562,17 @@ pub async fn start_loopback_node_with_db(
     event_tx: mpsc::Sender<P2pEvent>,
     db: Option<Arc<StdMutex<Option<Database>>>>,
 ) -> Result<P2pNode, NetworkError> {
+    start_loopback_node_with_protocols(keypair, event_tx, db, WireProtocols::active().clone()).await
+}
+
+/// Start a loopback-only fixture configured with an explicit [`WireProtocols`]
+/// namespace (e.g. for cross-namespace isolation integration tests).
+pub async fn start_loopback_node_with_protocols(
+    keypair: Keypair,
+    event_tx: mpsc::Sender<P2pEvent>,
+    db: Option<Arc<StdMutex<Option<Database>>>>,
+    protocols: WireProtocols,
+) -> Result<P2pNode, NetworkError> {
     let db = match db {
         Some(handle) => Some(
             InboundDatabase::detached(handle)
@@ -568,7 +581,7 @@ pub async fn start_loopback_node_with_db(
         ),
         None => None,
     };
-    start_configured_node(keypair, event_tx, vec![], db, false, true, None).await
+    start_configured_node(keypair, event_tx, vec![], db, false, true, None, protocols).await
 }
 
 #[cfg(test)]
@@ -576,7 +589,17 @@ pub(crate) async fn start_loopback_review_relay(
     keypair: Keypair,
     events: mpsc::Sender<P2pEvent>,
 ) -> Result<P2pNode, NetworkError> {
-    start_configured_node(keypair, events, vec![], None, true, true, None).await
+    start_configured_node(
+        keypair,
+        events,
+        vec![],
+        None,
+        true,
+        true,
+        None,
+        WireProtocols::active().clone(),
+    )
+    .await
 }
 
 #[cfg(any(test, feature = "review-acceptance"))]
@@ -589,9 +612,20 @@ pub async fn start_review_loopback_node(
     let db = InboundDatabase::detached(db)
         .await
         .map_err(NetworkError::SwarmBuild)?;
-    start_configured_node(keypair, events, vec![], Some(db), false, true, Some(key)).await
+    start_configured_node(
+        keypair,
+        events,
+        vec![],
+        Some(db),
+        false,
+        true,
+        Some(key),
+        WireProtocols::active().clone(),
+    )
+    .await
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn start_configured_node(
     keypair: Keypair,
     event_tx: mpsc::Sender<P2pEvent>,
@@ -600,6 +634,7 @@ async fn start_configured_node(
     dht_server: bool,
     loopback_only: bool,
     review_key: Option<SigningKey>,
+    protocols: WireProtocols,
 ) -> Result<P2pNode, NetworkError> {
     let peer_id = keypair.public().to_peer_id();
     diag::log(&format!("start_node: PeerId: {peer_id}"));
@@ -635,7 +670,14 @@ async fn start_configured_node(
         .with_relay_client(tls::Config::new, yamux::Config::default)
         .map_err(|e| NetworkError::SwarmBuild(format!("relay client: {e}")))?
         .with_behaviour(|key, relay_behaviour| {
-            build_behaviour(key, peer_id, relay_behaviour, dht_server, exempt_relays)
+            build_behaviour(
+                key,
+                peer_id,
+                relay_behaviour,
+                dht_server,
+                exempt_relays,
+                &protocols,
+            )
         })
         .map_err(|e| NetworkError::SwarmBuild(e.to_string()))?
         .with_swarm_config(|c| c.with_idle_connection_timeout(Duration::from_secs(300)))
@@ -674,7 +716,14 @@ async fn start_configured_node(
         let builder = builder
             .with_behaviour(|key, relay_behaviour| {
                 diag::log("start_node: inside build_behaviour callback");
-                build_behaviour(key, peer_id, relay_behaviour, dht_server, exempt_relays)
+                build_behaviour(
+                    key,
+                    peer_id,
+                    relay_behaviour,
+                    dht_server,
+                    exempt_relays,
+                    &protocols,
+                )
             })
             .map_err(|e| {
                 diag::log(&format!("start_node: with_behaviour FAILED: {e}"));
@@ -717,7 +766,14 @@ async fn start_configured_node(
         let builder = builder
             .with_behaviour(|key, relay_behaviour| {
                 diag::log("start_node: inside build_behaviour callback");
-                build_behaviour(key, peer_id, relay_behaviour, dht_server, exempt_relays)
+                build_behaviour(
+                    key,
+                    peer_id,
+                    relay_behaviour,
+                    dht_server,
+                    exempt_relays,
+                    &protocols,
+                )
             })
             .map_err(|e| {
                 diag::log(&format!("start_node: with_behaviour FAILED: {e}"));
@@ -733,9 +789,9 @@ async fn start_configured_node(
 
     diag::log("start_node: swarm built, subscribing to topics...");
 
-    // Subscribe to all gossip topics
-    for topic_str in ALL_TOPICS {
-        let topic = IdentTopic::new(*topic_str);
+    // Subscribe to all network-scoped gossip topics
+    for topic_str in protocols.all_topics() {
+        let topic = IdentTopic::new(topic_str);
         swarm
             .behaviour_mut()
             .gossipsub
@@ -910,7 +966,7 @@ async fn start_configured_node(
              the no-DB path exists for tests / dev tooling only."
         );
     }
-    let validator = Arc::new(MessageValidator::new());
+    let validator = Arc::new(MessageValidator::for_protocols(&protocols));
 
     // Spawn the swarm event loop. The db handle (None for tests /
     // dev tooling, populated by every production call site) lets
@@ -930,6 +986,7 @@ async fn start_configured_node(
         dht_server,
         loopback_only,
         review_key,
+        protocols.clone(),
     ));
 
     diag::log("start_node: event loop spawned, node running");
@@ -937,6 +994,7 @@ async fn start_configured_node(
     Ok(P2pNode {
         command_tx,
         peer_id,
+        protocols,
         running: true,
         task: Some(task),
         review_client,
@@ -954,6 +1012,7 @@ fn build_behaviour(
     relay_behaviour: relay::client::Behaviour,
     contribute: bool,
     exempt_relays: Vec<PeerId>,
+    protocols: &WireProtocols,
 ) -> Result<AlexandriaBehaviour, Box<dyn std::error::Error + Send + Sync>> {
     diag::log("build_behaviour: creating gossipsub config...");
 
@@ -999,7 +1058,7 @@ fn build_behaviour(
 
     // Enable peer scoring per spec §7.3: "Peers that repeatedly send
     // invalid messages are scored down, eventually disconnected."
-    let score_params = build_peer_score_params();
+    let score_params = build_peer_score_params_for(protocols);
     let score_thresholds = build_peer_score_thresholds();
     gossipsub
         .with_peer_score(score_params, score_thresholds)
@@ -1007,11 +1066,10 @@ fn build_behaviour(
 
     diag::log("build_behaviour: creating kademlia...");
 
-    // Kademlia DHT — private Alexandria DHT for peer discovery.
-    // Using `/alexandria/kad/1.0` isolates us from the public IPFS DHT.
-    // All nodes on this DHT are Alexandria nodes. The relay server is
-    // the bootstrap node and always runs in Kademlia server mode.
-    let mut kademlia_config = kad::Config::new(libp2p::StreamProtocol::new("/alexandria/kad/1.0"));
+    // Kademlia DHT — network-scoped Alexandria DHT for peer discovery.
+    // Using `{protocol_namespace}/kad/1.0` isolates this network from the
+    // public IPFS DHT and from other Alexandria networks.
+    let mut kademlia_config = kad::Config::new(protocols.kademlia.clone());
     kademlia_config.set_query_timeout(Duration::from_secs(60));
     // Lower replication factor for small-network friendliness (default is 20)
     kademlia_config.set_replication_factor(std::num::NonZeroUsize::new(8).unwrap());
@@ -1043,7 +1101,7 @@ fn build_behaviour(
 
     // Identify protocol (needed by GossipSub and Kademlia)
     let identify = identify::Behaviour::new(
-        identify::Config::new("/alexandria/id/1.0".to_string(), keypair.public())
+        identify::Config::new(protocols.identify.clone(), keypair.public())
             .with_agent_version(identify_agent_version())
             .with_push_listen_addr_updates(true),
     );
@@ -1086,17 +1144,11 @@ fn build_behaviour(
         request_response::cbor::codec::Codec::default()
             .set_request_size_maximum(12 * 1024 * 1024)
             .set_response_size_maximum(12 * 1024 * 1024),
-        [(
-            StreamProtocol::new(review_delivery::PROTOCOL),
-            ProtocolSupport::Full,
-        )],
+        [(protocols.private_review.clone(), ProtocolSupport::Full)],
         request_response::Config::default().with_request_timeout(Duration::from_secs(6)),
     );
     let vc_fetch = request_response::cbor::Behaviour::<FetchRequest, FetchResponse>::new(
-        [(
-            StreamProtocol::new("/alexandria/vc-fetch/1.0"),
-            ProtocolSupport::Full,
-        )],
+        [(protocols.vc_fetch.clone(), ProtocolSupport::Full)],
         request_response::Config::default(),
     );
 
@@ -1104,10 +1156,7 @@ fn build_behaviour(
     // bidirectional support — every node both serves and initiates
     // sync with its own paired devices.
     let device_sync = request_response::cbor::Behaviour::<SyncRequest, SyncResponse>::new(
-        [(
-            StreamProtocol::new("/alexandria/sync/1.0"),
-            ProtocolSupport::Full,
-        )],
+        [(protocols.sync.clone(), ProtocolSupport::Full)],
         request_response::Config::default(),
     );
 
@@ -1115,10 +1164,7 @@ fn build_behaviour(
     // codec, full bidirectional support — a ward serves pulls and
     // link requests; a guardian serves activity pushes.
     let guardian = request_response::cbor::Behaviour::<GuardianRequest, GuardianResponse>::new(
-        [(
-            StreamProtocol::new(super::guardian::PROTOCOL),
-            ProtocolSupport::Full,
-        )],
+        [(protocols.guardian.clone(), ProtocolSupport::Full)],
         request_response::Config::default(),
     );
 
@@ -1127,19 +1173,13 @@ fn build_behaviour(
     // and requests other owners' graphs.
     let graph_fetch =
         request_response::cbor::Behaviour::<GraphFetchRequest, GraphFetchResponse>::new(
-            [(
-                StreamProtocol::new("/alexandria/graph-fetch/1.0"),
-                ProtocolSupport::Full,
-            )],
+            [(protocols.graph_fetch.clone(), ProtocolSupport::Full)],
             request_response::Config::default(),
         );
 
     // Username receipt protocol — outbound to the relay only.
     let username_reg = request_response::cbor::Behaviour::<ReceiptRequest, ReceiptResponse>::new(
-        [(
-            StreamProtocol::new("/alexandria/username-reg/1.0"),
-            ProtocolSupport::Outbound,
-        )],
+        [(protocols.username_reg.clone(), ProtocolSupport::Outbound)],
         request_response::Config::default(),
     );
 
@@ -1148,10 +1188,7 @@ fn build_behaviour(
     // requests other owners' profiles by DID or username.
     let profile_fetch =
         request_response::cbor::Behaviour::<ProfileFetchRequest, ProfileFetchResponse>::new(
-            [(
-                StreamProtocol::new("/alexandria/profile-fetch/1.0"),
-                ProtocolSupport::Full,
-            )],
+            [(protocols.profile_fetch.clone(), ProtocolSupport::Full)],
             request_response::Config::default(),
         );
 
@@ -1342,10 +1379,11 @@ async fn swarm_event_loop(
     dht_server: bool,
     loopback_only: bool,
     review_key: Option<Arc<SigningKey>>,
+    protocols: WireProtocols,
 ) {
     use libp2p::swarm::SwarmEvent;
 
-    use super::types::{PeerExchangeMessage, TOPIC_PEER_EXCHANGE};
+    use super::types::PeerExchangeMessage;
 
     // Inbound database work never runs on this task. Each class has its own
     // bounded job set so a gossip flood cannot starve request replies; the
@@ -1492,7 +1530,7 @@ async fn swarm_event_loop(
     peer_exchange_interval.tick().await; // consume the immediate first tick
 
     /// Helper: build and publish a peer exchange message.
-    fn publish_peer_exchange(swarm: &mut Swarm<AlexandriaBehaviour>) {
+    fn publish_peer_exchange(swarm: &mut Swarm<AlexandriaBehaviour>, topic_name: &str) {
         let addresses: Vec<String> = swarm.listeners().map(|a| a.to_string()).collect();
         if addresses.is_empty() {
             return;
@@ -1503,7 +1541,7 @@ async fn swarm_event_loop(
             addresses,
         };
         if let Ok(data) = serde_json::to_vec(&msg) {
-            let topic = IdentTopic::new(TOPIC_PEER_EXCHANGE);
+            let topic = IdentTopic::new(topic_name);
             match swarm.behaviour_mut().gossipsub.publish(topic, data) {
                 Ok(_) => {
                     diag::log(&format!("Peer exchange: broadcast {addr_count} addresses"));
@@ -1784,7 +1822,7 @@ async fn swarm_event_loop(
             }
             // Periodic peer exchange broadcast
             _ = peer_exchange_interval.tick(), if !loopback_only => {
-                publish_peer_exchange(&mut swarm);
+                publish_peer_exchange(&mut swarm, &protocols.topic_peer_exchange);
             }
             // Process commands from the application
             cmd = command_rx.recv() => {
@@ -2047,7 +2085,7 @@ async fn swarm_event_loop(
                         // pipeline. An announcement naming its gossip
                         // signer is Accepted so gossipsub propagates it;
                         // any other is Ignored.
-                        if topic == TOPIC_PEER_EXCHANGE {
+                        if topic == protocols.topic_peer_exchange {
                             let acceptance = handle_peer_exchange(
                                 &mut swarm,
                                 &mut peer_exchange_dials,
@@ -2099,7 +2137,7 @@ async fn swarm_event_loop(
                         // verdict arrives (the `identity_checks` branch).
                         if let Some(inbound_db) = db
                             .as_ref()
-                            .filter(|_| registry::is_privileged_topic(&topic))
+                            .filter(|_| registry::is_privileged_topic_for(&protocols, &topic))
                         {
                             if let Err(e) = validator.check_before_identity(&envelope) {
                                 log::debug!(
@@ -2505,7 +2543,7 @@ async fn swarm_event_loop(
                                     &namespace_key,
                                     "relay reservation accepted",
                                 );
-                                publish_peer_exchange(&mut swarm);
+                                publish_peer_exchange(&mut swarm, &protocols.topic_peer_exchange);
                             }
                             _ => {
                                 log::debug!("Relay client event: {event:?}");
@@ -2959,7 +2997,7 @@ async fn swarm_event_loop(
                         log::info!("Listening on {address}");
                         if is_circuit_listener(&address) {
                             diag::log("Peer exchange: rebroadcasting after relay circuit listen address appeared");
-                            publish_peer_exchange(&mut swarm);
+                            publish_peer_exchange(&mut swarm, &protocols.topic_peer_exchange);
                         }
                     }
                     SwarmEvent::ConnectionEstablished { peer_id, endpoint, .. } => {
@@ -2970,7 +3008,7 @@ async fn swarm_event_loop(
                         }).await;
                         // Broadcast our addresses via peer exchange so this
                         // new peer (and its peers) can discover us.
-                        publish_peer_exchange(&mut swarm);
+                        publish_peer_exchange(&mut swarm, &protocols.topic_peer_exchange);
                         // Persist the peer's address so we reconnect on next startup.
                         let addr = endpoint.get_remote_address().to_string();
                         save_peer_to_db(
@@ -3019,6 +3057,7 @@ impl P2pNode {
         Self {
             command_tx,
             peer_id,
+            protocols: WireProtocols::active().clone(),
             task: Some(task),
             running: true,
             review_client: None,
@@ -3033,6 +3072,7 @@ impl P2pNode {
             Self {
                 command_tx,
                 peer_id: Keypair::generate_ed25519().public().to_peer_id(),
+                protocols: WireProtocols::active().clone(),
                 running: true,
                 task: None,
                 review_client: None,
@@ -3040,6 +3080,11 @@ impl P2pNode {
             },
             rx,
         )
+    }
+
+    /// Network-scoped wire protocol identifiers for this node.
+    pub fn protocols(&self) -> &WireProtocols {
+        &self.protocols
     }
 
     /// Get the local PeerId.
@@ -3533,6 +3578,7 @@ mod tests {
         P2pNode {
             command_tx,
             peer_id: Keypair::generate_ed25519().public().to_peer_id(),
+            protocols: WireProtocols::active().clone(),
             running: true,
             task: Some(task),
             review_client: None,

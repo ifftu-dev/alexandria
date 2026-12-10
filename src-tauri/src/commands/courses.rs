@@ -875,7 +875,7 @@ pub(crate) async fn prepare_course_document_core(
             // Sign the announcement payload to get the signature for the catalog entry
             let ann_json = serde_json::to_vec(&announcement).map_err(|e| e.to_string())?;
             let signed_ann = crate::p2p::signing::sign_gossip_message(
-                crate::p2p::types::TOPIC_CATALOG,
+                crate::p2p::types::topic_catalog(),
                 ann_json,
                 &signing_key,
                 &stake_address,

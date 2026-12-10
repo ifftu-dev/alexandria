@@ -55,7 +55,7 @@ mod tests {
             "ratified_at": "2026-04-18T00:00:00Z",
         });
         let message = SignedGossipMessage {
-            topic: crate::p2p::types::TOPIC_SENTINEL_PRIORS.into(),
+            topic: crate::p2p::types::topic_sentinel_priors().into(),
             payload: serde_json::to_vec(&announcement).unwrap(),
             signature: vec![0xDE, 0xAD],
             public_key: vec![0; 32],

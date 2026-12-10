@@ -128,7 +128,7 @@ pub async fn act_on_discussion(
         payload.entity_id=id.clone();
         if matches!(payload.action, DiscussionAction::Post{..}) {payload.thread_id=id.clone();}
         let event=discussions::sign(payload,&key)?;
-        let wire = crate::p2p::signing::sign_gossip_message(crate::p2p::types::TOPIC_OPINIONS,serde_json::to_vec(&event).map_err(|e|e.to_string())?,&key,&address);
+        let wire = crate::p2p::signing::sign_gossip_message(crate::p2p::types::topic_opinions(),serde_json::to_vec(&event).map_err(|e|e.to_string())?,&key,&address);
         if serde_json::to_vec(&wire).map_err(|e|e.to_string())?.len()>crate::p2p::types::MAX_GOSSIP_MESSAGE_BYTES {return Err("Post and qualification proof exceed the network message limit; shorten the text.".into());}
         // Local writes must be immediately valid; never report success for a pending action.
         crate::db::with_transaction(conn,|| {

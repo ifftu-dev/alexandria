@@ -1,18 +1,21 @@
 use serde::{Deserialize, Serialize};
 
-/// Returns the gossip topic for text messages in a classroom.
+use crate::p2p::protocols::WireProtocols;
+
+/// Returns the network-scoped gossip topic for text messages in a classroom.
 pub fn classroom_message_topic(classroom_id: &str) -> String {
-    format!("/alexandria/classroom/{}/1.0", classroom_id)
+    WireProtocols::active().classroom_message_topic(classroom_id)
 }
 
-/// Returns the gossip topic for meta/control events in a classroom.
+/// Returns the network-scoped gossip topic for meta/control events in a classroom.
 pub fn classroom_meta_topic(classroom_id: &str) -> String {
-    format!("/alexandria/classroom/{}/meta/1.0", classroom_id)
+    WireProtocols::active().classroom_meta_topic(classroom_id)
 }
 
-/// Returns true if the topic is a classroom message or meta topic.
+/// Returns true if the topic is a classroom message or meta topic in the active
+/// network namespace.
 pub fn is_classroom_topic(topic: &str) -> bool {
-    topic.starts_with("/alexandria/classroom/")
+    WireProtocols::active().is_classroom_topic(topic)
 }
 
 /// Payload for a text message broadcast on the classroom message topic.

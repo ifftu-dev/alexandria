@@ -590,6 +590,13 @@ impl NetworkProfile {
         Ok(Some(bytes))
     }
 
+    /// Derive every libp2p and iroh wire protocol identifier scoped under this
+    /// profile's validated `protocol_namespace`.
+    pub fn wire_protocols(&self) -> crate::p2p::protocols::WireProtocols {
+        crate::p2p::protocols::WireProtocols::for_namespace(&self.protocol_namespace)
+            .expect("validated network profile carries a valid protocol_namespace")
+    }
+
     /// Build the policy set from exact policy documents. Every pinned digest
     /// must be supplied exactly once and nothing unpinned is accepted.
     pub fn qualification_policies(

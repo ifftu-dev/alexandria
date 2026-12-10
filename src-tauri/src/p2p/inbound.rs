@@ -45,11 +45,8 @@ use crate::db::Database;
 use crate::profile::operations::ProfileOperations;
 use crate::profile::scope::{ProfileLease, ProfileSession};
 
-use super::types::{
-    SignedGossipMessage, TOPIC_CATALOG, TOPIC_GOAL_TEMPLATES, TOPIC_GOVERNANCE, TOPIC_OPINIONS,
-    TOPIC_PINBOARD, TOPIC_QUESTION_BANKS, TOPIC_SENTINEL_PRIORS, TOPIC_TAXONOMY, TOPIC_VC_DID,
-    TOPIC_VC_PRESENTATION, TOPIC_VC_STATUS,
-};
+use super::protocols::{TopicKind, WireProtocols};
+use super::types::SignedGossipMessage;
 
 /// Error text the database executor returns when a lane has no waiting slot.
 pub(crate) const DATABASE_BUSY: &str = "database is busy; retry the operation";
@@ -427,25 +424,34 @@ enum GossipWork {
 
 impl GossipWork {
     fn decode(topic: &str, message: &SignedGossipMessage) -> Option<Self> {
-        Some(match topic {
-            TOPIC_CATALOG => Self::Catalog,
-            TOPIC_TAXONOMY => Self::Taxonomy,
-            TOPIC_GOVERNANCE => Self::Governance,
-            TOPIC_OPINIONS => Self::Opinion,
-            TOPIC_VC_DID => Self::Did,
-            TOPIC_VC_STATUS => Self::Status,
-            TOPIC_VC_PRESENTATION => Self::Presentation,
-            TOPIC_PINBOARD => Self::Pinboard,
-            TOPIC_SENTINEL_PRIORS => Self::SentinelPrior,
-            TOPIC_GOAL_TEMPLATES | TOPIC_QUESTION_BANKS => Self::ContentVersion,
-            _ if is_classroom_topic(topic) && topic.ends_with("/meta/1.0") => {
+        let protocols = WireProtocols::active();
+        if let Some(kind) = protocols.parse_topic(topic) {
+            return Some(match kind {
+                TopicKind::Catalog => Self::Catalog,
+                TopicKind::Taxonomy => Self::Taxonomy,
+                TopicKind::Governance => Self::Governance,
+                TopicKind::Opinions => Self::Opinion,
+                TopicKind::VcDid => Self::Did,
+                TopicKind::VcStatus => Self::Status,
+                TopicKind::VcPresentation => Self::Presentation,
+                TopicKind::Pinboard => Self::Pinboard,
+                TopicKind::SentinelPriors => Self::SentinelPrior,
+                TopicKind::GoalTemplates | TopicKind::QuestionBanks => Self::ContentVersion,
+                TopicKind::Profiles
+                | TopicKind::PeerExchange
+                | TopicKind::Plugins
+                | TopicKind::PluginAttestations => return None,
+            });
+        }
+        Some(
+            if is_classroom_topic(topic) && topic.ends_with("/meta/1.0") {
                 Self::ClassroomMeta(classroom_manager::decode_incoming_meta(message)?)
-            }
-            _ if is_classroom_topic(topic) => {
+            } else if is_classroom_topic(topic) {
                 Self::ClassroomMessage(classroom_manager::decode_incoming_message(message)?)
-            }
-            _ => return None,
-        })
+            } else {
+                return None;
+            },
+        )
     }
 
     fn label(&self) -> &'static str {
@@ -605,7 +611,7 @@ mod tests {
             "course",
         );
         let message = SignedGossipMessage {
-            topic: TOPIC_CATALOG.into(),
+            topic: crate::p2p::types::topic_catalog().into(),
             payload: serde_json::to_vec(&announcement).expect("catalog payload"),
             signature: vec![0; 64],
             public_key: vec![0; 32],
@@ -755,7 +761,7 @@ mod tests {
         // Queuing gossip behind the blocked job returns without waiting.
         let (mut ingest, _dispatcher) = gossip_ingest(inbound.clone(), |_, _| {});
         let (_, message) = catalog_message("cid-responsive");
-        assert!(ingest.offer(TOPIC_CATALOG.into(), message));
+        assert!(ingest.offer(crate::p2p::types::topic_catalog().into(), message));
 
         gate.release();
         assert_eq!(
@@ -777,7 +783,7 @@ mod tests {
 
         // Control: the pinned session is current, so the handler commits.
         let (current_id, current) = catalog_message("cid-current");
-        assert!(ingest.offer(TOPIC_CATALOG.into(), current));
+        assert!(ingest.offer(crate::p2p::types::topic_catalog().into(), current));
         wait_until(|| counters.completed.load(Ordering::Relaxed) == 1).await;
         assert_eq!(catalog_rows(&shared, &current_id), 1);
 
@@ -785,7 +791,11 @@ mod tests {
         let (gate, blocker) = block_database(&executor, &operations, &session);
         wait_until(|| gate.started()).await;
         let (queued_id, queued) = catalog_message("cid-queued");
-        let mut queued_job = Box::pin(apply_gossip(&inbound, TOPIC_CATALOG, queued));
+        let mut queued_job = Box::pin(apply_gossip(
+            &inbound,
+            crate::p2p::types::topic_catalog(),
+            queued,
+        ));
         assert!(futures::poll!(&mut queued_job).is_pending());
         let lock_operations = operations.clone();
         let lock = tokio::spawn(async move { lock_operations.lock(async { Ok(()) }).await });
@@ -807,7 +817,7 @@ mod tests {
 
         // Arriving after the switch: refused at admission, never queued.
         let (late_id, late) = catalog_message("cid-late");
-        assert!(ingest.offer(TOPIC_CATALOG.into(), late));
+        assert!(ingest.offer(crate::p2p::types::topic_catalog().into(), late));
         wait_until(|| counters.refused.load(Ordering::Relaxed) == 1).await;
 
         assert_eq!(catalog_rows(&shared, &queued_id), 0);
@@ -849,7 +859,7 @@ mod tests {
         let counters = ingest.counters();
         let dispatcher = tokio::spawn(dispatcher);
         let (dropped_id, dropped) = catalog_message("cid-overloaded");
-        assert!(ingest.offer(TOPIC_CATALOG.into(), dropped));
+        assert!(ingest.offer(crate::p2p::types::topic_catalog().into(), dropped));
         wait_until(|| counters.busy_drops.load(Ordering::Relaxed) == 1).await;
 
         // Request/response replies on a busy lane stay retryable.
@@ -877,10 +887,10 @@ mod tests {
         let stalled_counters = stalled.counters();
         for index in 0..GOSSIP_QUEUE_CAPACITY {
             let (_, message) = catalog_message(&format!("cid-queued-{index}"));
-            assert!(stalled.offer(TOPIC_CATALOG.into(), message));
+            assert!(stalled.offer(crate::p2p::types::topic_catalog().into(), message));
         }
         let (_, extra) = catalog_message("cid-queue-overflow");
-        assert!(!stalled.offer(TOPIC_CATALOG.into(), extra));
+        assert!(!stalled.offer(crate::p2p::types::topic_catalog().into(), extra));
         assert_eq!(stalled_counters.queue_drops.load(Ordering::Relaxed), 1);
         let mut jobs = JoinSet::new();
         assert!(try_spawn_bounded(

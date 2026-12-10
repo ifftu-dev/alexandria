@@ -68,7 +68,7 @@ mod tests {
             },
         });
         let message = SignedGossipMessage {
-            topic: crate::p2p::types::TOPIC_TAXONOMY.into(),
+            topic: crate::p2p::types::topic_taxonomy().into(),
             payload: serde_json::to_vec(&update).unwrap(),
             signature: vec![0xDE, 0xAD],
             public_key: vec![0; 32],
