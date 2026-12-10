@@ -1,7 +1,7 @@
 use pallas_traverse::{MultiEraInput, MultiEraTx};
 
 use super::*;
-use crate::cardano::blockfrost::BlockfrostClient;
+use crate::cardano::chain_http::ChainHttpClient;
 use crate::cardano::fake_ledger::{ada, FakeLedger};
 use crate::cardano::test_chain::TestProfile;
 use crate::cardano::tx_builder::TTL_OFFSET;
@@ -101,7 +101,7 @@ fn unsigned_request_survives_reopen_and_freezes_evidence() {
 
 #[tokio::test]
 async fn every_signed_status_is_excluded_from_building_or_resubmission() {
-    let bf = BlockfrostClient::with_base_url("test".into(), "http://127.0.0.1:1".into()).unwrap();
+    let client = ChainHttpClient::with_endpoint("http://127.0.0.1:1".into(), None).unwrap();
     for (saved_status, expected) in [
         (
             SubmissionStatus::OutcomeUnknown,
@@ -122,7 +122,9 @@ async fn every_signed_status_is_excluded_from_building_or_resubmission() {
         assert!(next_request(db.conn()).unwrap().is_none());
         assert_eq!(state(db.conn(), "claim").unwrap().status, expected);
         let profile = TestProfile::new(db);
-        tick(&profile.background(), &bf, &wallet()).await.unwrap();
+        tick(&profile.background(), &client, &wallet())
+            .await
+            .unwrap();
         submission::with_database(&profile.db, |conn| {
             let attempts: i64 = conn
                 .query_row(
@@ -149,8 +151,10 @@ async fn wrong_wallet_request_is_blocked_before_io() {
     context.subject_pubkey = [3; 32];
     enqueue(db.conn(), "claim", &context).unwrap();
     let profile = TestProfile::new(db);
-    let bf = BlockfrostClient::with_base_url("test".into(), "http://127.0.0.1:1".into()).unwrap();
-    tick(&profile.background(), &bf, &wallet()).await.unwrap();
+    let client = ChainHttpClient::with_endpoint("http://127.0.0.1:1".into(), None).unwrap();
+    tick(&profile.background(), &client, &wallet())
+        .await
+        .unwrap();
     submission::with_database(&profile.db, |conn| {
         assert_eq!(
             state(conn, "claim").unwrap().status,
@@ -245,9 +249,8 @@ async fn cancelled_unsigned_build_preserves_intent_and_restart_backoff() {
     let shared = TestProfile::new(db);
     let journal = shared.background();
     let job = tokio::spawn(async move {
-        let bf =
-            BlockfrostClient::with_base_url("test".into(), format!("http://{address}")).unwrap();
-        tick(&journal, &bf, &wallet()).await
+        let client = ChainHttpClient::with_endpoint(format!("http://{address}"), None).unwrap();
+        tick(&journal, &client, &wallet()).await
     });
     let started = tokio::time::timeout(std::time::Duration::from_secs(5), started_rx).await;
     job.abort();

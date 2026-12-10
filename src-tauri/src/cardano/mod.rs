@@ -1,8 +1,8 @@
 pub mod anchor_queue;
 pub mod anchor_tx;
-pub mod blockfrost;
 #[cfg(test)]
 mod chain_fixtures_tests;
+pub mod chain_http;
 pub mod completion;
 pub mod completion_queue;
 pub mod completion_recovery;

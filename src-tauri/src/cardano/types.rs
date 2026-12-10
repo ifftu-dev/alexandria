@@ -1,8 +1,8 @@
 use serde::{Deserialize, Serialize};
 
-/// A UTxO (Unspent Transaction Output) as returned by Blockfrost.
+/// A UTxO (Unspent Transaction Output) as returned by the Cardano HTTP API.
 ///
-/// Blockfrost's live response includes BOTH `tx_index` and
+/// Live responses may include BOTH `tx_index` and
 /// `output_index` (identical values) for the same output slot —
 /// a serde `alias` can't handle that, because `alias` means "one
 /// of these spellings MAY appear" and with both present serde
@@ -84,7 +84,7 @@ impl UTxO {
     }
 }
 
-/// Protocol parameters from Blockfrost `/epochs/latest/parameters`.
+/// Protocol parameters from `/epochs/latest/parameters`.
 /// Only the fields we need for fee calculation and min-UTxO.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProtocolParameters {
@@ -122,7 +122,7 @@ impl ProtocolParameters {
     }
 }
 
-/// Chain tip information from Blockfrost `/blocks/latest`.
+/// Chain tip information from `/blocks/latest`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChainTip {
     pub slot: u64,

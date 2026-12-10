@@ -12,8 +12,8 @@ use alexandria_verify::vc::anchor::IntegrityAnchor;
 use pallas_primitives::Metadatum;
 use pallas_traverse::MultiEraTx;
 
-use super::blockfrost::BlockfrostClient;
-pub use super::blockfrost::{
+use super::chain_http::{ChainEndpoint, ChainHttpClient, ChainHttpError};
+pub use super::chain_http::{
     LabelMetadataTx, PolicyAsset, TransactionReceipt, TxInput, TxOutput, TxUtxos,
 };
 use super::script_refs::ALEXANDRIA_ANCHOR_LABEL;
@@ -66,10 +66,20 @@ pub trait Ledger: Sync {
     ) -> impl Future<Output = Result<Option<String>, String>> + Send;
 }
 
-/// Construct the production preprod ledger for the given provider key.
+/// Construct a production ledger backed by the given ordered HTTP endpoints.
 /// Callers depend on [`Ledger`], not on the underlying client type.
-pub fn preprod(project_id: String) -> Result<impl Ledger + Clone + Send + 'static, String> {
-    BlockfrostClient::new(project_id).map_err(|e| e.to_string())
+pub fn from_endpoints(
+    endpoints: Vec<ChainEndpoint>,
+) -> Result<impl Ledger + Clone + Send + 'static, String> {
+    ChainHttpClient::new(endpoints).map_err(|e| e.to_string())
+}
+
+/// Construct a production ledger backed by a single HTTP endpoint and optional API key.
+pub fn for_endpoint(
+    base_url: String,
+    api_key: Option<String>,
+) -> Result<impl Ledger + Clone + Send + 'static, String> {
+    ChainHttpClient::with_endpoint(base_url, api_key).map_err(|e| e.to_string())
 }
 
 impl<L: Ledger + Send> Ledger for Arc<L> {
@@ -152,12 +162,12 @@ impl<'a, L: Ledger> PassTip<'a, L> {
     }
 }
 
-impl Ledger for BlockfrostClient {
+impl Ledger for ChainHttpClient {
     async fn utxos(&self, address: &str) -> Result<Vec<UTxO>, String> {
         match self.get_utxos(address).await {
             Ok(utxos) => Ok(utxos),
-            // Blockfrost answers 404 for an address that never held funds.
-            Err(super::blockfrost::BlockfrostError::Api { status: 404, .. }) => Ok(Vec::new()),
+            // HTTP providers answer 404 for an address that never held funds.
+            Err(ChainHttpError::Api { status: 404, .. }) => Ok(Vec::new()),
             Err(e) => Err(e.to_string()),
         }
     }
@@ -181,14 +191,14 @@ impl Ledger for BlockfrostClient {
     async fn tx_cbor(&self, tx_hash: &str) -> Result<Option<Vec<u8>>, String> {
         match self.get_tx_cbor(tx_hash).await {
             Ok(bytes) => Ok(Some(bytes)),
-            Err(super::blockfrost::BlockfrostError::Api { status: 404, .. }) => Ok(None),
+            Err(ChainHttpError::Api { status: 404, .. }) => Ok(None),
             Err(e) => Err(e.to_string()),
         }
     }
     async fn tx_outputs(&self, tx_hash: &str) -> Result<Option<TxUtxos>, String> {
         match self.get_tx_utxos(tx_hash).await {
             Ok(utxos) => Ok(Some(utxos)),
-            Err(super::blockfrost::BlockfrostError::Api { status: 404, .. }) => Ok(None),
+            Err(ChainHttpError::Api { status: 404, .. }) => Ok(None),
             Err(e) => Err(e.to_string()),
         }
     }
@@ -203,9 +213,8 @@ impl Ledger for BlockfrostClient {
             .map_err(|e| e.to_string())
     }
     async fn asset_mint_tx(&self, unit: &str) -> Result<Option<String>, String> {
-        self.get_asset_history(unit)
+        self.get_asset_mint_tx(unit)
             .await
-            .map(|entry| entry.map(|e| e.tx_hash))
             .map_err(|e| e.to_string())
     }
 }

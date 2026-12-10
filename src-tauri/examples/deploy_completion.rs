@@ -2,16 +2,16 @@
 //! script on Cardano preprod.
 //!
 //! Mirrors `preprod_anchor.rs`: takes the mark2-style `PaymentSigningKeyShelley_ed25519`
-//! treasury skey + bech32 address, queries Blockfrost for state, builds
+//! treasury skey + bech32 address, queries the chain HTTP API for state, builds
 //! a Conway tx that locks ~5 ADA at the deployer's address with the
 //! compiled `completion_minting` script attached as `script_ref`,
 //! signs, and submits.
 //!
 //! Bypasses `cardano-cli` so it works without a local node socket —
-//! all chain queries go through Blockfrost.
+//! all chain queries go through the configured chain HTTP provider.
 //!
 //! Usage:
-//!   BLOCKFROST_PROJECT_ID=<preprod-id> \
+//!   ALEXANDRIA_CHAIN_ENDPOINT=https://… \
 //!       cargo run --manifest-path src-tauri/Cargo.toml \
 //!       --example deploy_completion -- \
 //!       --key /path/to/treasury.skey \
@@ -95,8 +95,10 @@ async fn main() -> Result<()> {
         .validator_title
         .unwrap_or_else(|| "completion.completion_minting.mint".into());
 
-    let project_id = env::var("BLOCKFROST_PROJECT_ID")
-        .context("BLOCKFROST_PROJECT_ID env var must be set to a preprod project id")?;
+    let endpoints = app_lib::cardano::chain_http::resolve_endpoints(None);
+    if endpoints.is_empty() {
+        bail!("set ALEXANDRIA_CHAIN_ENDPOINT or configure chain_providers in preprod.json");
+    }
 
     // 1. Load the compiled validator bytes from plutus.json. These
     //    are the raw Plutus V3 program bytes that go on-chain as the
@@ -140,7 +142,7 @@ async fn main() -> Result<()> {
 
     // 3. Query chain state.
     let ledger =
-        ledger::preprod(project_id.clone()).map_err(|e| anyhow!("ledger::preprod: {e}"))?;
+        ledger::from_endpoints(endpoints).map_err(|e| anyhow!("ledger::from_endpoints: {e}"))?;
     eprintln!("[deploy_completion] querying chain state for {address}");
     let (utxos_res, params_res, tip_res) = tokio::join!(
         ledger.utxos(&address),

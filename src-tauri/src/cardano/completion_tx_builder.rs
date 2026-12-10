@@ -368,12 +368,16 @@ mod tests {
 
     /// Live preprod end-to-end mint. Ignored by default; run with a
     /// funded wallet:
-    ///   BLOCKFROST_PROJECT_ID=preprod… TEST_MNEMONIC="…24 words…" \
+    ///   ALEXANDRIA_CHAIN_ENDPOINT=https://… TEST_MNEMONIC="…24 words…" \
     ///     cargo test -p alexandria-node live_completion_mint_preprod -- --ignored --nocapture
     #[test]
     #[ignore]
     fn live_completion_mint_preprod() {
-        let pid = std::env::var("BLOCKFROST_PROJECT_ID").expect("BLOCKFROST_PROJECT_ID");
+        let endpoints = crate::cardano::chain_http::resolve_endpoints(None);
+        assert!(
+            !endpoints.is_empty(),
+            "set ALEXANDRIA_CHAIN_ENDPOINT or configure chain_providers in preprod.json"
+        );
         let mnemonic = std::env::var("TEST_MNEMONIC").expect("TEST_MNEMONIC");
         let course_id = b"course_plugin_demo";
         let leaves: Vec<[u8; 32]> = vec![[7u8; 32]];
@@ -385,7 +389,7 @@ mod tests {
 
         let rt = tokio::runtime::Runtime::new().unwrap();
         let outcome = rt.block_on(async {
-            let ledger = crate::cardano::ledger::preprod(pid).unwrap();
+            let ledger = crate::cardano::ledger::from_endpoints(endpoints).unwrap();
             let wallet = crate::crypto::wallet::wallet_from_mnemonic(&mnemonic).unwrap();
             let subject_pubkey: [u8; 32] = *wallet.signing_key.verifying_key().as_bytes();
             // Exercises the treasury-payer path when ALEXANDRIA_TREASURY_*

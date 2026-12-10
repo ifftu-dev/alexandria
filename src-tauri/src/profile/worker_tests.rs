@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-use crate::cardano::blockfrost::BlockfrostClient;
+use crate::cardano::chain_http::ChainHttpClient;
 use crate::cardano::submission::{self, Journal, Operation, SubmissionStatus};
 use crate::cardano::tx_builder;
 use crate::crypto::keystore::Keystore;
@@ -137,11 +137,9 @@ async fn locking_stalled_post_cleans_profile_and_recovers_original_after_switch(
     let bytes = signed_transaction(200_000);
     let expected = tx_builder::compute_tx_hash(&bytes).unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let client = BlockfrostClient::with_base_url(
-        "test".into(),
-        format!("http://{}", listener.local_addr().unwrap()),
-    )
-    .unwrap();
+    let client =
+        ChainHttpClient::with_endpoint(format!("http://{}", listener.local_addr().unwrap()), None)
+            .unwrap();
     let (posted_tx, posted_rx) = tokio::sync::oneshot::channel();
     let (late_tx, late_rx) = tokio::sync::oneshot::channel();
     let (sent_tx, sent_rx) = tokio::sync::oneshot::channel();

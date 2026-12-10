@@ -24,7 +24,7 @@ const FILE_SKIP = ['SentinelDebugPip.vue', 'EntitlementDevPanel.vue', 'InstallCl
 
 // Brand / proper nouns — matched as substrings.
 const ALLOW_SUBSTR = [
-  'Alexandria', 'Sentinel', 'IFFTU', 'Blockfrost', 'Cardano', 'GitHub',
+  'Alexandria', 'Sentinel', 'IFFTU', 'Cardano', 'GitHub',
 ]
 // Non-translatable literals — matched against the exact trimmed text: units,
 // abbreviations, keyboard keys, and the fixed footer attribution fragments.

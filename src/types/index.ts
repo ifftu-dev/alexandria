@@ -2587,7 +2587,7 @@ export interface Proof {
 /**
  * On-chain witness for auto-earned credentials. When present, the
  * credential was minted by a Cardano completion validator and the
- * tx hash can be resolved on Blockfrost to confirm the witness.
+ * tx hash can be resolved on Cardano to confirm the witness.
  */
 export interface Witness {
   tx_hash: string

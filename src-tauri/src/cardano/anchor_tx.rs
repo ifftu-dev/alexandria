@@ -481,13 +481,17 @@ mod tests {
     /// The wallet needs a little tADA (fee, or collateral when sponsored).
     /// With `ALEXANDRIA_ANCHOR_SPONSOR` set to an `anchor_sponsor` profile
     /// object (JSON), a spendable sponsor UTxO pays instead of the wallet:
-    ///   BLOCKFROST_PROJECT_ID=preprod… ALEXANDRIA_TEST_MNEMONIC="…" \
+    ///   ALEXANDRIA_CHAIN_ENDPOINT=https://… ALEXANDRIA_TEST_MNEMONIC="…" \
     ///   [ALEXANDRIA_ANCHOR_SPONSOR='{…}'] cargo test -p alexandria-node \
     ///     live_anchor_preprod -- --ignored --nocapture
     #[test]
     #[ignore]
     fn live_anchor_preprod() {
-        let pid = std::env::var("BLOCKFROST_PROJECT_ID").expect("BLOCKFROST_PROJECT_ID");
+        let endpoints = crate::cardano::chain_http::resolve_endpoints(None);
+        assert!(
+            !endpoints.is_empty(),
+            "set ALEXANDRIA_CHAIN_ENDPOINT or configure chain_providers in preprod.json"
+        );
         let mnemonic = std::env::var("ALEXANDRIA_TEST_MNEMONIC").expect("ALEXANDRIA_TEST_MNEMONIC");
         let sponsor: Option<AnchorSponsorProfile> = std::env::var("ALEXANDRIA_ANCHOR_SPONSOR")
             .ok()
@@ -504,11 +508,11 @@ mod tests {
 
         let rt = tokio::runtime::Runtime::new().unwrap();
         let outcome = rt.block_on(async {
-            let bf = crate::cardano::ledger::preprod(pid).unwrap();
-            let tip = bf.tip_slot().await?;
+            let ledger = crate::cardano::ledger::from_endpoints(endpoints).unwrap();
+            let tip = ledger.tip_slot().await?;
             let funding = match &sponsor {
                 Some(profile) => {
-                    let utxos = bf.utxos(&profile.address).await?;
+                    let utxos = ledger.utxos(&profile.address).await?;
                     let utxo = select_sponsor_utxo(
                         profile,
                         &utxos,
@@ -528,7 +532,7 @@ mod tests {
                     &record,
                     Funding::Sponsor { profile, utxo },
                     &wallet,
-                    &bf,
+                    &ledger,
                     tip,
                     &ReservedOutpoints::default(),
                 )
@@ -538,14 +542,14 @@ mod tests {
                     &record,
                     Funding::Issuer,
                     &wallet,
-                    &bf,
+                    &ledger,
                     tip,
                     &ReservedOutpoints::default(),
                 )
                 .await
                 .map_err(|e| e.to_string())?,
             };
-            bf.submit(&built.signed_cbor).await
+            ledger.submit(&built.signed_cbor).await
         });
         println!(
             "LIVE_ANCHOR_RESULT: {outcome:?} root={} issuer={}",

@@ -7,7 +7,7 @@
 //!   to submit before pulling the wallet.
 //! * [`claim_course_completion`] — derives the Merkle root from persisted,
 //!   passing submissions, commits learner self-claims, and queues an optional
-//!   mint when Blockfrost is configured. Network work belongs to the profile
+//!   mint when a chain provider is configured. Network work belongs to the profile
 //!   worker.
 //!
 //! These are the bridge between the plugin-reported completion state
@@ -606,8 +606,7 @@ async fn submit_witness(
             state.profile_lease(),
             "completion.witness.persist",
             move |db| {
-                let configured =
-                    crate::cardano::blockfrost::resolve_project_id(Some(db.conn())).is_some();
+                let configured = crate::cardano::chain_http::is_chain_configured(Some(db.conn()));
                 persist_completion(
                     db.conn(),
                     &wallet,

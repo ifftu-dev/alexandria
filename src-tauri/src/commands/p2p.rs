@@ -306,27 +306,36 @@ pub async fn p2p_start(app: AppHandle, state: State<'_, AppState>) -> Result<Str
                 let registry_db = inbound_db.clone();
                 operations
                     .spawn_job(async move {
-                        // Resolve the Blockfrost project id in its own job; no
+                        // Resolve chain endpoints in its own job; no
                         // database work spans the chain round-trip.
-                        let project_id = match registry_db
-                            .run("p2p.relay-registry-project-id", |database| {
-                                Ok(crate::cardano::blockfrost::resolve_project_id(Some(
+                        let endpoints = match registry_db
+                            .run("p2p.relay-registry-endpoints", |database| {
+                                Ok(crate::cardano::chain_http::resolve_endpoints(Some(
                                     database.conn(),
                                 )))
                             })
                             .await
                         {
-                            Ok(project_id) => project_id,
+                            Ok(endpoints) => endpoints,
                             Err(error) => {
                                 log::debug!("relay registry refresh skipped: {error}");
                                 return;
                             }
                         };
-                        let Some(pid) = project_id else {
+                        if endpoints.is_empty() {
+                            log::debug!(
+                                "relay registry refresh skipped: no chain provider configured"
+                            );
                             return;
-                        };
-                        let Ok(ledger) = crate::cardano::ledger::preprod(pid) else {
-                            return;
+                        }
+                        let ledger = match crate::cardano::ledger::from_endpoints(endpoints) {
+                            Ok(ledger) => ledger,
+                            Err(error) => {
+                                log::warn!(
+                                    "relay registry refresh failed to build chain client: {error}"
+                                );
+                                return;
+                            }
                         };
                         if let Some((seq, issuers)) =
                             crate::cardano::relay_registry_chain::refresh_from_chain(&ledger).await

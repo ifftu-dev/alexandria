@@ -1,6 +1,6 @@
 //! §12.3 — integrity anchor queue. Every credential gets its hash
 //! anchored on Cardano as a metadata-only tx. Idempotent; retries
-//! with backoff; silently skips without Blockfrost creds.
+//! with backoff.
 //!
 //! `anchor_queue::tick` runs its database phases through a profile-fenced
 //! executor journal that only the application crate can construct. Its

@@ -60,7 +60,7 @@ serde_json = "1.0"
 
 [dependencies]
 tempfile = "3"
-# Loads a local .env (dev) so BLOCKFROST_PROJECT_ID etc. are available; no-op in
+# Loads a local .env (dev) so ALEXANDRIA_CHAIN_ENDPOINT etc. are available; no-op in
 # a packaged build where no .env is present.
 dotenvy = "0.15"
 # Tauri

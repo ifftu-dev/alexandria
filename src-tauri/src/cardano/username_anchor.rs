@@ -2,10 +2,9 @@
 //!
 //! One metadata-only tx (label 1698) carries up to [`MAX_BATCH`] claim
 //! digests — ~0.011 ADA per username instead of ~0.18 for individual
-//! anchoring. Any node with a funded wallet + Blockfrost key may run
-//! the batcher (altruistic anchoring: claims are public and an anchor
-//! only timestamps them; the operator node pays). Idle-node contract:
-//! no chain credentials ⇒ silent no-op.
+//! anchoring. Any node with a funded wallet and a configured chain provider
+//! may run the batcher (altruistic anchoring: claims are public and an anchor
+//! only timestamps them; the operator node pays).
 //!
 //! Metadata shape under label 1698:
 //!   { "v": 1, "c": [ { "u": <username>, "h": <blake3(claim.sig)> }… ] }
@@ -211,12 +210,9 @@ impl std::fmt::Display for UsernamePassError {
 /// per-username there).
 pub(crate) async fn tick<L: Ledger>(
     journal: &Journal,
-    ledger: Option<&L>,
+    ledger: &L,
     wallet: Option<&crate::crypto::wallet::Wallet>,
 ) -> Result<Vec<UsernameClaim>, UsernamePassError> {
-    let Some(ledger) = ledger else {
-        return Ok(Vec::new());
-    };
     let mut anchored = Vec::new();
     match pass(journal, ledger, wallet, &mut anchored).await {
         Ok(()) => Ok(anchored),
@@ -695,12 +691,12 @@ mod tests {
         let original = claim(1, "ada_99");
         profile.with_conn(|conn| cache(conn, &original));
         let (chain, included) = FakeChain::stalled_submit(42).await;
-        let client = Some(chain.client(SHORT_LIMITS));
+        let client = chain.client(SHORT_LIMITS);
         let wallet = Some(test_chain::wallet());
         let journal = profile.background();
 
         // The POST reaches the provider, then the client deadline expires.
-        assert!(tick(&journal, client.as_ref(), wallet.as_ref())
+        assert!(tick(&journal, &client, wallet.as_ref())
             .await
             .unwrap()
             .is_empty());
@@ -721,7 +717,7 @@ mod tests {
         assert_eq!(saved.status, SubmissionStatus::OutcomeUnknown);
 
         // "Not found" neither anchors nor frees the reserved claim for a new batch.
-        assert!(tick(&journal, client.as_ref(), wallet.as_ref())
+        assert!(tick(&journal, &client, wallet.as_ref())
             .await
             .unwrap()
             .is_empty());
@@ -731,9 +727,7 @@ mod tests {
         );
 
         included.store(true, Ordering::Release);
-        let anchored = tick(&journal, client.as_ref(), wallet.as_ref())
-            .await
-            .unwrap();
+        let anchored = tick(&journal, &client, wallet.as_ref()).await.unwrap();
         assert_eq!(anchored.len(), 1);
         let anchor = anchored[0].anchor.as_ref().unwrap();
         assert_eq!(
@@ -762,7 +756,7 @@ mod tests {
         );
         let journal = profile.background();
 
-        assert!(tick(&journal, Some(&ledger), Some(&wallet))
+        assert!(tick(&journal, &ledger, Some(&wallet))
             .await
             .unwrap()
             .is_empty());
@@ -778,14 +772,14 @@ mod tests {
         assert_eq!(spent, vec![format!("{}#3", "11".repeat(32))]);
 
         // Submitted claims are not rebatched while the batch is unconfirmed.
-        assert!(tick(&journal, Some(&ledger), Some(&wallet))
+        assert!(tick(&journal, &ledger, Some(&wallet))
             .await
             .unwrap()
             .is_empty());
         assert_eq!(ledger.submissions().len(), 1);
 
         ledger.include(tx_hash, 120_000_042);
-        let anchored = tick(&journal, Some(&ledger), Some(&wallet)).await.unwrap();
+        let anchored = tick(&journal, &ledger, Some(&wallet)).await.unwrap();
         assert_eq!(anchored.len(), 1);
         let anchor = anchored[0].anchor.as_ref().unwrap();
         assert_eq!(
@@ -855,12 +849,12 @@ mod tests {
             vec![ada(0x11, 0, 20_000_000), ada(0x22, 1, 20_000_000)],
         );
         let journal = profile.background();
-        tick(&journal, Some(&ledger), Some(&wallet)).await.unwrap();
+        tick(&journal, &ledger, Some(&wallet)).await.unwrap();
 
         // A second claim arrives while the first batch is in flight and the
         // provider still lists the UTxO that batch spends.
         profile.with_conn(|conn| cache(conn, &claim(2, "bob_22")));
-        tick(&journal, Some(&ledger), Some(&wallet)).await.unwrap();
+        tick(&journal, &ledger, Some(&wallet)).await.unwrap();
 
         let submissions = ledger.submissions();
         assert_eq!(submissions.len(), 2);
@@ -884,13 +878,13 @@ mod tests {
         let ledger = FakeLedger::at_tip(TIP);
         ledger.set_utxos(&wallet.payment_address, vec![ada(0x11, 0, 20_000_000)]);
         let journal = profile.background();
-        tick(&journal, Some(&ledger), Some(&wallet)).await.unwrap();
+        tick(&journal, &ledger, Some(&wallet)).await.unwrap();
         let first = ledger.submissions()[0].0.clone();
 
         // The only UTxO is spent by the in-flight batch: wait, don't fail.
         let waiting = claim(2, "bob_22");
         profile.with_conn(|conn| cache(conn, &waiting));
-        assert!(tick(&journal, Some(&ledger), Some(&wallet))
+        assert!(tick(&journal, &ledger, Some(&wallet))
             .await
             .unwrap()
             .is_empty());
@@ -905,7 +899,7 @@ mod tests {
         // waiting claim goes out on that change.
         ledger.include(&first, TIP + 20);
         ledger.catch_up();
-        tick(&journal, Some(&ledger), Some(&wallet)).await.unwrap();
+        tick(&journal, &ledger, Some(&wallet)).await.unwrap();
         let submissions = ledger.submissions();
         assert_eq!(submissions.len(), 2);
         assert_eq!(spent(&submissions[1].1), vec![format!("{first}#0")]);
@@ -924,13 +918,13 @@ mod tests {
             vec![ada(0x11, 0, 20_000_000), ada(0x22, 0, 5_000_000)],
         );
         let journal = profile.background();
-        tick(&journal, Some(&ledger), Some(&wallet)).await.unwrap();
+        tick(&journal, &ledger, Some(&wallet)).await.unwrap();
         assert_eq!(spent(&ledger.submissions()[0].1), vec![outpoint(0x11, 0)]);
 
         // Only the in-flight batch's UTxO could pay: a wait, not an error.
         let waiting = claim(2, "bob_22");
         profile.with_conn(|conn| cache(conn, &waiting));
-        assert!(tick(&journal, Some(&ledger), Some(&wallet))
+        assert!(tick(&journal, &ledger, Some(&wallet))
             .await
             .unwrap()
             .is_empty());
@@ -953,20 +947,20 @@ mod tests {
         let ledger = FakeLedger::at_tip(TIP);
         ledger.set_utxos(&wallet.payment_address, vec![ada(0x11, 0, 20_000_000)]);
         let journal = profile.background();
-        tick(&journal, Some(&ledger), Some(&wallet)).await.unwrap();
+        tick(&journal, &ledger, Some(&wallet)).await.unwrap();
         let (dead, dead_bytes) = ledger.submissions()[0].clone();
         ledger.drop_tx(&dead);
 
         // Inside the margin the batch is still in flight: no rebuild.
         let bound = TIP + TTL_OFFSET + submission::EXPIRY_MARGIN_SLOTS;
         ledger.set_tip(bound);
-        tick(&journal, Some(&ledger), Some(&wallet)).await.unwrap();
+        tick(&journal, &ledger, Some(&wallet)).await.unwrap();
         assert_eq!(ledger.submissions().len(), 1);
 
         // Past it, the batch expires and the same claims go out again under
         // the same operation, on the input the dead transaction freed.
         ledger.set_tip(bound + 1);
-        assert!(tick(&journal, Some(&ledger), Some(&wallet))
+        assert!(tick(&journal, &ledger, Some(&wallet))
             .await
             .unwrap()
             .is_empty());
@@ -999,7 +993,7 @@ mod tests {
         );
 
         ledger.include(&rebuilt, bound + 30);
-        let anchored = tick(&journal, Some(&ledger), Some(&wallet)).await.unwrap();
+        let anchored = tick(&journal, &ledger, Some(&wallet)).await.unwrap();
         assert_eq!(anchored.len(), 1);
         assert_eq!(
             anchored[0].anchor,
@@ -1045,7 +1039,7 @@ mod tests {
     /// tip pass its window, so the next pass finds it expired.
     async fn expire_first_batch(journal: &Journal, ledger: &FakeLedger, wallet: &Wallet) {
         use crate::cardano::tx_builder::TTL_OFFSET;
-        tick(journal, Some(ledger), Some(wallet)).await.unwrap();
+        tick(journal, ledger, Some(wallet)).await.unwrap();
         let (dead, _) = ledger.submissions()[0].clone();
         ledger.drop_tx(&dead);
         ledger.set_tip(TIP + TTL_OFFSET + submission::EXPIRY_MARGIN_SLOTS + 1);
@@ -1074,7 +1068,7 @@ mod tests {
             cache(conn, &released);
             cache(conn, &arrived);
         });
-        tick(&journal, Some(&ledger), Some(&wallet)).await.unwrap();
+        tick(&journal, &ledger, Some(&wallet)).await.unwrap();
 
         // Nobody pays to anchor the released claim; the claim still valid
         // goes out with the new one under a fresh operation.
@@ -1116,13 +1110,13 @@ mod tests {
 
         // The rebuild cannot be paid for.
         ledger.set_utxos(&wallet.payment_address, vec![]);
-        assert!(tick(&journal, Some(&ledger), Some(&wallet)).await.is_err());
+        assert!(tick(&journal, &ledger, Some(&wallet)).await.is_err());
         assert_eq!(ledger.submissions().len(), 1);
 
         // A new claim arrives and the wallet is funded: one batch carries both.
         profile.with_conn(|conn| cache(conn, &claim(3, "carl_33")));
         ledger.set_utxos(&wallet.payment_address, vec![ada(0x33, 0, 20_000_000)]);
-        tick(&journal, Some(&ledger), Some(&wallet)).await.unwrap();
+        tick(&journal, &ledger, Some(&wallet)).await.unwrap();
         let submissions = ledger.submissions();
         assert_eq!(submissions.len(), 2);
         assert_eq!(
@@ -1142,11 +1136,11 @@ mod tests {
         expire_first_batch(&journal, &ledger, &wallet).await;
         let (dead, _) = ledger.submissions()[0].clone();
         ledger.set_utxos(&wallet.payment_address, vec![]);
-        assert!(tick(&journal, Some(&ledger), Some(&wallet)).await.is_err());
+        assert!(tick(&journal, &ledger, Some(&wallet)).await.is_err());
 
         // Nothing new arrived: the same claims rebuild the same operation.
         ledger.set_utxos(&wallet.payment_address, vec![ada(0x33, 0, 20_000_000)]);
-        tick(&journal, Some(&ledger), Some(&wallet)).await.unwrap();
+        tick(&journal, &ledger, Some(&wallet)).await.unwrap();
         let submissions = ledger.submissions();
         assert_eq!(submissions.len(), 2);
         let journaled = batches(&profile);
@@ -1170,7 +1164,7 @@ mod tests {
         assert_eq!(history[0].tx_hash, dead);
 
         // Its claim is bound to it again: no second batch takes it.
-        tick(&journal, Some(&ledger), Some(&wallet)).await.unwrap();
+        tick(&journal, &ledger, Some(&wallet)).await.unwrap();
         assert_eq!(ledger.submissions().len(), 2);
     }
 
@@ -1183,16 +1177,14 @@ mod tests {
         let ledger = FakeLedger::at_tip(TIP);
         ledger.set_utxos(&wallet.payment_address, vec![ada(0x11, 0, 20_000_000)]);
         let journal = profile.background();
-        tick(&journal, Some(&ledger), Some(&wallet)).await.unwrap();
+        tick(&journal, &ledger, Some(&wallet)).await.unwrap();
         let (landed, _) = ledger.submissions()[0].clone();
 
         // The first batch lands; the next one cannot be paid for.
         ledger.include(&landed, TIP + 20);
         profile.with_conn(|conn| cache(conn, &claim(2, "bob_22")));
         ledger.set_utxos(&wallet.payment_address, vec![]);
-        let stopped = tick(&journal, Some(&ledger), Some(&wallet))
-            .await
-            .unwrap_err();
+        let stopped = tick(&journal, &ledger, Some(&wallet)).await.unwrap_err();
 
         assert!(stopped.error.contains("no UTxOs"), "{}", stopped.error);
         assert_eq!(stopped.anchored.len(), 1, "republished despite the error");
@@ -1217,12 +1209,12 @@ mod tests {
             vec![ada(0x11, 0, 20_000_000), ada(0x22, 0, 20_000_000)],
         );
         let journal = profile.background();
-        tick(&journal, Some(&ledger), Some(&wallet)).await.unwrap();
+        tick(&journal, &ledger, Some(&wallet)).await.unwrap();
 
         // Recover the in-flight batch and build the next in the same pass.
         profile.with_conn(|conn| cache(conn, &claim(2, "bob_22")));
         let before = ledger.tip_reads();
-        tick(&journal, Some(&ledger), Some(&wallet)).await.unwrap();
+        tick(&journal, &ledger, Some(&wallet)).await.unwrap();
         assert_eq!(ledger.submissions().len(), 2);
         assert_eq!(ledger.tip_reads() - before, 1);
     }

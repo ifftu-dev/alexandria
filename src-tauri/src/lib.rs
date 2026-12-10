@@ -475,8 +475,10 @@ impl AppState {
             self.profile_operations.clone(),
         );
         let ledger_factory = |settings: &p2p::registry_chain::RefreshSettings| {
-            let project_id = settings.project_id.clone()?;
-            cardano::ledger::preprod(project_id).ok()
+            if settings.endpoints.is_empty() {
+                return None;
+            }
+            cardano::ledger::from_endpoints(settings.endpoints.clone()).ok()
         };
         self.profile_operations
             .spawn_job(p2p::registry_chain::refresh_loop(
@@ -787,8 +789,8 @@ pub fn run() {
     install_tls_provider();
 
     // Load a local `.env` if present (dev convenience) so config like
-    // BLOCKFROST_PROJECT_ID is picked up by `resolve_project_id`'s env
-    // fallback. No-op in a packaged build with no `.env`.
+    // ALEXANDRIA_CHAIN_ENDPOINT is picked up by `resolve_endpoints`.
+    // No-op in a packaged build with no `.env`.
     let _ = dotenvy::dotenv();
 
     // Bridge tracing → log so that tracing events from iroh / the live crate
@@ -1088,9 +1090,9 @@ pub fn run() {
                 Arc::new(std::sync::RwLock::new(None));
             let profile_operations = profile::operations::ProfileOperations::default();
 
-            // Spawn on-chain queue processor (runs every 60s). Its passes
-            // silently skip when BLOCKFROST_PROJECT_ID is unset or the vault
-            // isn't unlocked yet.
+            // Spawn on-chain queue processor (runs every 60s). Uses the
+            // network profile's chain providers or a device/env endpoint
+            // override when configured.
             {
                 let db_for_queue = db.clone();
                 let db_executor_for_queue = db_executor.clone();
@@ -1122,25 +1124,31 @@ pub fn run() {
                         // signed transactions already have durable checkpoints.
                         let completed = lease
                             .run_until_closed(async {
-                                // Try to create a Blockfrost client from the
-                                // active profile's `cardano.blockfrost_project_id`
-                                // setting (read fresh each tick so the queue
-                                // picks up changes without restart). Falls
-                                // back to the `BLOCKFROST_PROJECT_ID` env var.
-                                let project_id = {
+                                // Resolve chain endpoints fresh each tick from
+                                // the active profile's `cardano.chain_endpoint`
+                                // override, `ALEXANDRIA_CHAIN_ENDPOINT`, or the
+                                // network profile's `chain_providers`.
+                                let endpoints = {
                                     let guard = db_for_queue.lock().ok();
                                     let conn = guard
                                         .as_deref()
                                         .and_then(|opt| opt.as_ref())
                                         .map(|db| db.conn());
-                                    cardano::blockfrost::resolve_project_id(conn)
+                                    cardano::chain_http::resolve_endpoints(conn)
                                 };
-                                let bf =
-                                    project_id.and_then(|id| cardano::ledger::preprod(id).ok());
+                                let chain_client = if endpoints.is_empty() {
+                                    None
+                                } else {
+                                    match cardano::ledger::from_endpoints(endpoints) {
+                                        Ok(client) => Some(client),
+                                        Err(error) => {
+                                            log::warn!("chain client: {error}");
+                                            None
+                                        }
+                                    }
+                                };
 
-                                // Derive wallet from the unlocked keystore. If the vault
-                                // is still locked (keystore is None), wallet will be None
-                                // and both queues skip silently.
+                                // Derive wallet from the unlocked keystore.
                                 let wallet: Option<crypto::wallet::Wallet> = {
                                     let guard = ks_for_queue.lock().await;
                                     guard.as_ref().and_then(|ks| {
@@ -1150,6 +1158,9 @@ pub fn run() {
                                     })
                                 };
 
+                                // One issuer for the passes below that sign.
+                                let issuer = wallet.as_ref().map(credentials::Issuer::from_wallet);
+
                                 // Chain submission/recovery database phases run as
                                 // background-lane executor jobs. The journal owns a
                                 // lease clone that is released with this pass.
@@ -1158,7 +1169,7 @@ pub fn run() {
                                     chain_lease,
                                     db::executor::DatabaseWorkload::Background,
                                 );
-                                if let Some(client) = bf.as_ref() {
+                                if let Some(client) = chain_client.as_ref() {
                                     if let Some(wallet) = wallet.as_ref() {
                                         if let Err(error) = cardano::completion_queue::tick(
                                             &chain_journal,
@@ -1176,142 +1187,138 @@ pub fn run() {
                                     {
                                         log::debug!("completion recovery: {error}");
                                     }
-                                }
 
-                                // Credential anchors: batched Merkle roots, paid by the
-                                // network profile's anchor sponsor when one is deployed.
-                                let anchor_sponsor = network_profile::embedded_preprod()
-                                    .ok()
-                                    .and_then(|profile| profile.anchor_sponsor.clone());
-                                match cardano::anchor_queue::tick(
-                                    &chain_journal,
-                                    bf.as_ref(),
-                                    wallet.as_ref(),
-                                    anchor_sponsor.as_ref(),
-                                    &cardano::anchor_queue::BatchPolicy::default(),
-                                    &clock::now_rfc3339(),
-                                )
-                                .await
-                                {
-                                    Ok(n) if n > 0 => {
-                                        log::info!("anchor queue: processed {n} items");
-                                    }
-                                    Err(e) => {
-                                        log::debug!("anchor queue: {e}");
-                                    }
-                                    _ => {}
-                                }
-
-                                // Username claim batch anchoring (registry phase 3):
-                                // one metadata tx (label 1698) anchors up to 80
-                                // unanchored claims. Silent no-op without chain creds.
-                                // Claims anchored before a later error in the
-                                // pass are committed and republish all the same.
-                                let anchored = match cardano::username_anchor::tick(
-                                    &chain_journal,
-                                    bf.as_ref(),
-                                    wallet.as_ref(),
-                                )
-                                .await
-                                {
-                                    Ok(anchored) => anchored,
-                                    Err(stopped) => {
-                                        log::debug!("username anchors: {stopped}");
-                                        stopped.anchored
-                                    }
-                                };
-                                if !anchored.is_empty() {
-                                    log::info!(
-                                        "username anchors: {} claims anchored",
-                                        anchored.len()
-                                    );
-                                    // Republish enriched (tier 2) claims to the DHT.
-                                    let node_guard = node_for_sync.lock().await;
-                                    if let Some(node) = node_guard.as_ref() {
-                                        for claim in anchored {
-                                            if let Ok(payload) = serde_json::to_vec(&claim) {
-                                                let key = crate::domain::username_claim::dht_key(
-                                                    &claim.username,
-                                                );
-                                                let _ = node.put_dht_record(key, payload).await;
-                                            }
-                                        }
-                                    }
-                                }
-
-                                // One issuer for the passes below that sign.
-                                let issuer = wallet.as_ref().map(credentials::Issuer::from_wallet);
-
-                                // Completion-witness observer + auto-issuance pipeline.
-                                // Gated on ALEXANDRIA_COMPLETION_POLICY_ID + the vault
-                                // being unlocked (wallet present). Silent no-op otherwise.
-                                if let (Some(bf_client), Some(learner)) =
-                                    (bf.as_ref(), issuer.as_ref())
-                                {
-                                    if let Ok(policy_id_raw) =
-                                        std::env::var("ALEXANDRIA_COMPLETION_POLICY_ID")
+                                    // Credential anchors: batched Merkle roots, paid by the
+                                    // network profile's anchor sponsor when one is deployed.
+                                    let anchor_sponsor = network_profile::embedded_preprod()
+                                        .ok()
+                                        .and_then(|profile| profile.anchor_sponsor.clone());
+                                    match cardano::anchor_queue::tick(
+                                        &chain_journal,
+                                        client,
+                                        wallet.as_ref(),
+                                        anchor_sponsor.as_ref(),
+                                        &cardano::anchor_queue::BatchPolicy::default(),
+                                        &clock::now_rfc3339(),
+                                    )
+                                    .await
                                     {
-                                        let policy_id = policy_id_raw.trim().to_string();
-                                        if !policy_id.is_empty() {
-                                            // Observer: takes the shared DB handle
-                                            // so locks stay short across awaits.
-                                            match cardano::completion::tick(
-                                                &db_for_queue,
-                                                bf_client,
-                                                &policy_id,
-                                            )
-                                            .await
-                                            {
-                                                Ok(n) if n > 0 => log::info!(
-                                                    "completion observer: ingested {n} new mint(s)"
-                                                ),
-                                                Err(e) => log::debug!("completion observer: {e}"),
-                                                _ => {}
+                                        Ok(n) if n > 0 => {
+                                            log::info!("anchor queue: processed {n} items");
+                                        }
+                                        Err(e) => {
+                                            log::debug!("anchor queue: {e}");
+                                        }
+                                        _ => {}
+                                    }
+
+                                    // Username claim batch anchoring (registry phase 3):
+                                    // one metadata tx (label 1698) anchors up to 80
+                                    // unanchored claims. Claims anchored before a later
+                                    // error in the pass are committed and republish all
+                                    // the same.
+                                    let anchored = match cardano::username_anchor::tick(
+                                        &chain_journal,
+                                        client,
+                                        wallet.as_ref(),
+                                    )
+                                    .await
+                                    {
+                                        Ok(anchored) => anchored,
+                                        Err(stopped) => {
+                                            log::debug!("username anchors: {stopped}");
+                                            stopped.anchored
+                                        }
+                                    };
+                                    if !anchored.is_empty() {
+                                        log::info!(
+                                            "username anchors: {} claims anchored",
+                                            anchored.len()
+                                        );
+                                        // Republish enriched (tier 2) claims to the DHT.
+                                        let node_guard = node_for_sync.lock().await;
+                                        if let Some(node) = node_guard.as_ref() {
+                                            for claim in anchored {
+                                                if let Ok(payload) = serde_json::to_vec(&claim) {
+                                                    let key =
+                                                        crate::domain::username_claim::dht_key(
+                                                            &claim.username,
+                                                        );
+                                                    let _ = node.put_dht_record(key, payload).await;
+                                                }
                                             }
                                         }
                                     }
 
-                                    // Auto-issuance over the ingested rows.
-                                    let issuance = {
-                                        let guard = db_for_queue.lock();
-                                        match guard.as_deref() {
-                                            Ok(Some(db)) => {
-                                                Some(credentials::auto::tick(db.conn(), learner))
+                                    // Completion-witness observer + auto-issuance pipeline.
+                                    if let Some(learner) = issuer.as_ref() {
+                                        if let Ok(policy_id_raw) =
+                                            std::env::var("ALEXANDRIA_COMPLETION_POLICY_ID")
+                                        {
+                                            let policy_id = policy_id_raw.trim().to_string();
+                                            if !policy_id.is_empty() {
+                                                // Observer: takes the shared DB handle
+                                                // so locks stay short across awaits.
+                                                match cardano::completion::tick(
+                                                    &db_for_queue,
+                                                    client,
+                                                    &policy_id,
+                                                )
+                                                .await
+                                                {
+                                                    Ok(n) if n > 0 => log::info!(
+                                                        "completion observer: ingested {n} new mint(s)"
+                                                    ),
+                                                    Err(e) => {
+                                                        log::debug!("completion observer: {e}")
+                                                    }
+                                                    _ => {}
+                                                }
                                             }
-                                            _ => None,
                                         }
-                                    };
-                                    let issued_notifications = match issuance {
-                                        Some(Ok(report)) => {
-                                            if report.issued > 0 {
-                                                log::info!(
-                                                    "auto-issuance: issued {} VC(s)",
-                                                    report.issued,
-                                                );
+
+                                        // Auto-issuance over the ingested rows.
+                                        let issuance = {
+                                            let guard = db_for_queue.lock();
+                                            match guard.as_deref() {
+                                                Ok(Some(db)) => {
+                                                    Some(credentials::auto::tick(db.conn(), learner))
+                                                }
+                                                _ => None,
                                             }
-                                            if !report.errors.is_empty() {
-                                                log::warn!(
-                                                    "auto-issuance: {} error(s): {:?}",
-                                                    report.errors.len(),
-                                                    report.errors
-                                                );
+                                        };
+                                        let issued_notifications = match issuance {
+                                            Some(Ok(report)) => {
+                                                if report.issued > 0 {
+                                                    log::info!(
+                                                        "auto-issuance: issued {} VC(s)",
+                                                        report.issued,
+                                                    );
+                                                }
+                                                if !report.errors.is_empty() {
+                                                    log::warn!(
+                                                        "auto-issuance: {} error(s): {:?}",
+                                                        report.errors.len(),
+                                                        report.errors
+                                                    );
+                                                }
+                                                report.notifications
                                             }
-                                            report.notifications
+                                            Some(Err(e)) => {
+                                                log::debug!("auto-issuance: {e}");
+                                                Vec::new()
+                                            }
+                                            None => Vec::new(),
+                                        };
+                                        // Each new credential is something to tell
+                                        // the learner about.
+                                        for recorded in issued_notifications {
+                                            notifications::announce(
+                                                &app_for_notifications,
+                                                &session,
+                                                &recorded,
+                                            );
                                         }
-                                        Some(Err(e)) => {
-                                            log::debug!("auto-issuance: {e}");
-                                            Vec::new()
-                                        }
-                                        None => Vec::new(),
-                                    };
-                                    // Each new credential is something to tell
-                                    // the learner about.
-                                    for recorded in issued_notifications {
-                                        notifications::announce(
-                                            &app_for_notifications,
-                                            &session,
-                                            &recorded,
-                                        );
                                     }
                                 }
 
@@ -1514,7 +1521,7 @@ pub fn run() {
                                 }
 
                                 drop(wallet);
-                                drop(bf);
+                                drop(chain_client);
                             })
                             .await;
                         // Release every lease clone before sleeping, so a lock

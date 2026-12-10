@@ -5,7 +5,7 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use super::blockfrost::BlockfrostClient;
+use super::chain_http::ChainHttpClient;
 use super::ledger::Ledger;
 use super::test_chain::{FakeChain, Reply, SHORT_LIMITS};
 use crate::db::Database;
@@ -58,8 +58,8 @@ async fn recorded_chain() -> FakeChain {
             fixture("assets-policy.json"),
         ),
         (
-            format!("/assets/{MINT_UNIT}/history"),
-            fixture("asset-history.json"),
+            format!("/assets/{MINT_UNIT}/txs"),
+            fixture("asset-txs.json"),
         ),
         (format!("/txs/{ANCHOR_TX}"), fixture("tx-anchor.json")),
         (
@@ -91,7 +91,7 @@ async fn recorded_chain() -> FakeChain {
     .await
 }
 
-async fn client() -> (FakeChain, BlockfrostClient) {
+async fn client() -> (FakeChain, ChainHttpClient) {
     let chain = recorded_chain().await;
     let client = chain.client(SHORT_LIMITS);
     (chain, client)
@@ -195,8 +195,8 @@ async fn registry_label_metadata_parses_into_an_issuer_set() {
 }
 
 #[tokio::test]
-async fn policy_assets_and_history_parse() {
-    let (_chain, client) = client().await;
+async fn policy_assets_and_mint_tx_parse() {
+    let (chain, client) = client().await;
     let assets = client.policy_assets(POLICY_ID).await.unwrap();
     assert!(assets
         .iter()
@@ -216,9 +216,12 @@ async fn policy_assets_and_history_parse() {
         .unwrap()
         .is_none());
 
-    // The planned replacement for history: a bare list of transaction hashes.
-    let txs: Vec<String> = serde_json::from_value(fixture_json("asset-txs.json")).unwrap();
-    assert_eq!(txs, vec![MINT_TX.to_string()]);
+    // Confirm /assets/{unit}/txs was queried and /history was never called.
+    let seen = chain.requests();
+    assert!(seen
+        .iter()
+        .any(|r| r == &format!("GET /assets/{MINT_UNIT}/txs")));
+    assert!(!seen.iter().any(|r| r.contains("/history")));
 }
 
 #[tokio::test]

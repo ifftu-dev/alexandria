@@ -436,15 +436,26 @@ pub mod keys {
     };
 
     // ── Cardano integration overrides ──────────────────────────
-    pub const CARDANO_BLOCKFROST_KEY: SettingKey<String> = SettingKey {
-        key: "cardano.blockfrost_project_id",
+    pub const CARDANO_CHAIN_ENDPOINT: SettingKey<String> = SettingKey {
+        key: "cardano.chain_endpoint",
         scope: Scope::Device,
         allowed_values: None,
         category: "Cardano",
-        label: "Blockfrost project id",
+        label: "Chain API endpoint",
         description:
-            "Optional per-device Blockfrost API key. When set, overrides the BLOCKFROST_PROJECT_ID env var.",
-        default: || String::new(),
+            "Optional per-device Cardano chain HTTP base URL. When set, overrides the network profile's provider list and the ALEXANDRIA_CHAIN_ENDPOINT env var.",
+        default: String::new,
+    };
+
+    pub const CARDANO_CHAIN_API_KEY: SettingKey<String> = SettingKey {
+        key: "cardano.chain_api_key",
+        scope: Scope::Device,
+        allowed_values: None,
+        category: "Cardano",
+        label: "Chain API key",
+        description:
+            "Optional per-device API key sent with requests to the chain endpoint override. Leave empty for keyless nodes; overrides the ALEXANDRIA_CHAIN_API_KEY env var.",
+        default: String::new,
     };
 
     pub const CARDANO_COMPLETION_POLICY: SettingKey<String> = SettingKey {
@@ -466,7 +477,7 @@ pub mod keys {
         label: "Stake-pubkey registry refresh interval (seconds)",
         description: "Cadence at which the stake-pubkey registry reconciles against on-chain \
              stake_pubkey_registration UTxOs. Clamped up to 60s at runtime to avoid \
-             hammering Blockfrost. Default 3600 (1 hour).",
+             hammering the chain provider. Default 3600 (1 hour).",
         default: || crate::p2p::registry_chain::DEFAULT_REFRESH_SECS,
     };
 
@@ -757,7 +768,8 @@ pub fn all_entries(
         entry!(UI_DISMISSED_LOCALE_NOTICES),
         entry!(VIDEO_DEFAULT_VOLUME),
         entry!(VIDEO_DEFAULT_MUTED),
-        entry!(CARDANO_BLOCKFROST_KEY),
+        entry!(CARDANO_CHAIN_ENDPOINT),
+        entry!(CARDANO_CHAIN_API_KEY),
         entry!(CARDANO_COMPLETION_POLICY),
         entry!(REGISTRY_REFRESH_SECS),
         entry!(DEVICE_LABEL),
@@ -838,7 +850,8 @@ pub fn lookup(key: &str) -> Option<KeyMeta> {
     check!(UI_DISMISSED_LOCALE_NOTICES);
     check!(VIDEO_DEFAULT_VOLUME);
     check!(VIDEO_DEFAULT_MUTED);
-    check!(CARDANO_BLOCKFROST_KEY);
+    check!(CARDANO_CHAIN_ENDPOINT);
+    check!(CARDANO_CHAIN_API_KEY);
     check!(CARDANO_COMPLETION_POLICY);
     check!(REGISTRY_REFRESH_SECS);
     check!(DEVICE_LABEL);

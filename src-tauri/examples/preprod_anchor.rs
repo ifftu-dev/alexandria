@@ -9,7 +9,7 @@
 //! directly via `PrivateKey::Normal`.
 //!
 //! Usage:
-//!   BLOCKFROST_PROJECT_ID=<preprod-id> \
+//!   ALEXANDRIA_CHAIN_ENDPOINT=https://… \
 //!       cargo run --manifest-path src-tauri/Cargo.toml \
 //!       --example preprod_anchor -- \
 //!       --key /path/to/treasury.skey \
@@ -85,8 +85,10 @@ async fn main() -> Result<()> {
         .unwrap_or_else(|| "did:key:zPR16PreprodSmoke".into()));
     let issued_at = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
 
-    let project_id = env::var("BLOCKFROST_PROJECT_ID")
-        .context("BLOCKFROST_PROJECT_ID env var must be set to a preprod project id")?;
+    let endpoints = app_lib::cardano::chain_http::resolve_endpoints(None);
+    if endpoints.is_empty() {
+        bail!("set ALEXANDRIA_CHAIN_ENDPOINT or configure chain_providers in preprod.json");
+    }
 
     // Load the Shelley Ed25519 key. Format: Cardano CLI .skey JSON
     // with `cborHex` = 5820 + 32 raw bytes (total 68 hex chars).
@@ -110,7 +112,7 @@ async fn main() -> Result<()> {
     );
 
     let ledger =
-        ledger::preprod(project_id.clone()).map_err(|e| anyhow!("ledger::preprod: {e}"))?;
+        ledger::from_endpoints(endpoints).map_err(|e| anyhow!("ledger::from_endpoints: {e}"))?;
 
     // Pull UTxOs + chain tip + protocol params.
     eprintln!("[preprod_anchor] querying chain state for {address}");

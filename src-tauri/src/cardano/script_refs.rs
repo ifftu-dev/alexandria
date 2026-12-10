@@ -56,8 +56,7 @@ pub const COMPLETION_MINTING_SCRIPT_HASH: &str =
 // as a reference script (CIP-33). Transactions reference these instead
 // of including the full ~14KB script inline.
 
-// Deployed to preprod 2026-05-22 (block 4736927) via
-// `cardano/governance/deploy_blockfrost.py`. Batch A tx
+// Deployed to preprod 2026-05-22 (block 4736927). Batch A tx
 // 448db85c…974551 carries proposal/election/dao_registry; batch B tx
 // 12daa5f2…1cdae0 carries the remaining six. Each output's
 // reference_script_hash was verified to match the SCRIPT_HASH above.

@@ -13,7 +13,7 @@
 //! - **`bootstrap_registry.json`** — multisig-signed (2-of-3 founder
 //!   keys) snapshot shipped with the release. Loaded on first boot.
 //! - **On-chain `StakePubkeyRegistration` txs** — pulled in the
-//!   background via Blockfrost. Chain entries authoritative on
+//!   background via the chain provider. Chain entries authoritative on
 //!   conflict.
 //!
 //! All lookups are stateless (`fn(conn, …)`). The validator pulls a

@@ -30,7 +30,7 @@ const SHARED_KEY: [u8; 32] = [7u8; 32];
 // A registered `Scope::Sync` key and a registered `Scope::Device` key
 // (see `settings/registry.rs`).
 const SYNC_KEY: &str = "ui.theme";
-const DEVICE_KEY: &str = "cardano.blockfrost_project_id";
+const DEVICE_KEY: &str = "cardano.chain_api_key";
 
 fn device() -> Database {
     let db = Database::open_in_memory().expect("in-memory db");
@@ -114,7 +114,7 @@ fn device_scoped_setting_does_not_cross() {
     let (a, b) = (device(), device());
     pair_with_a(b.conn());
 
-    // A sets a device-scoped secret (Blockfrost key).
+    // A sets a device-scoped secret (chain API key override).
     SettingsStore::set_raw(a.conn(), DEVICE_KEY, "preprodSECRET").expect("set on A");
     assert_eq!(
         value_of(a.conn(), DEVICE_KEY).as_deref(),
