@@ -37,6 +37,7 @@ step() {
 
 cd "$ROOT"
 step "cargo fmt --check" cargo fmt --all -- --check
+step "iroh TLS backend (no tls-ring)" ./scripts/check-iroh-tls-backend.sh
 step "cargo clippy -D warnings" cargo clippy --workspace --all-targets -- -D warnings
 if [[ $FAST -eq 0 ]]; then
   step "cargo test" cargo test --workspace

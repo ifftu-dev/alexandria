@@ -60,7 +60,7 @@ const STEP_TIMEOUT: Duration = Duration::from_secs(15);
 const EXPECTED_LIBP2P_QUIC: KeyExchange = KeyExchange::Group(NamedGroup::X25519MLKEM768);
 const EXPECTED_LIBP2P_TCP: KeyExchange = KeyExchange::Noise;
 const EXPECTED_LIBP2P_RELAY_CIRCUIT: KeyExchange = KeyExchange::Noise;
-const EXPECTED_IROH: KeyExchange = KeyExchange::Group(NamedGroup::X25519);
+const EXPECTED_IROH: KeyExchange = KeyExchange::Group(NamedGroup::X25519MLKEM768);
 const EXPECTED_HTTPS: KeyExchange = KeyExchange::Group(NamedGroup::X25519);
 
 /// What a connection negotiated on the wire.
