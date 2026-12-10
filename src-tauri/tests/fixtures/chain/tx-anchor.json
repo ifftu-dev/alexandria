@@ -1,0 +1,30 @@
+{
+  "hash": "762ad4e6068dccb07a7467597db138e344205b230a60f3dfedc1f31ca37ea141",
+  "block": "ce2654a445220af6bc60d14b92b44b5ac98eff93f47115336023ad9156538091",
+  "block_height": 5396285,
+  "block_time": 1794325928,
+  "slot": 138642728,
+  "index": 0,
+  "output_amount": [
+    {
+      "unit": "lovelace",
+      "quantity": "9384633319"
+    }
+  ],
+  "fees": "284412",
+  "deposit": "0",
+  "size": 492,
+  "invalid_before": null,
+  "invalid_hereafter": "138646292",
+  "utxo_count": 4,
+  "withdrawal_count": 0,
+  "mir_cert_count": 0,
+  "delegation_count": 0,
+  "stake_cert_count": 0,
+  "pool_update_count": 0,
+  "pool_retire_count": 0,
+  "asset_mint_or_burn_count": 0,
+  "redeemer_count": 1,
+  "valid_contract": true,
+  "treasury_donation": "0"
+}

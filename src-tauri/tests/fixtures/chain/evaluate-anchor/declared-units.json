@@ -1,0 +1,9 @@
+[
+  {
+    "purpose": "spend",
+    "tx_index": 0,
+    "script_hash": "b6467c8ac00884023575fc42a0278b2bbe83f1516b60fc7bde5399dd",
+    "unit_mem": "39845",
+    "unit_steps": "11301270"
+  }
+]

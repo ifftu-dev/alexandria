@@ -1,0 +1,38 @@
+{
+  "hash": "ddc5cc765cdbdeab8c4a0d89e7527668b7009d8153110077fbb5ab900afad137",
+  "inputs": [
+    {
+      "address": "addr_test1vzdrft6lj8p2ca7t0ru0wc3tsjtgcws2cyhaa3zemw7hgechm5qry",
+      "amount": [
+        {
+          "unit": "lovelace",
+          "quantity": "10000000000"
+        }
+      ],
+      "tx_hash": "c750fe8de2412a1441c2bfac9a353ae55d8cc570f11fc074083048d786400655",
+      "output_index": 0,
+      "data_hash": null,
+      "inline_datum": null,
+      "reference_script_hash": null,
+      "collateral": false,
+      "reference": false
+    }
+  ],
+  "outputs": [
+    {
+      "address": "addr_test1vzdrft6lj8p2ca7t0ru0wc3tsjtgcws2cyhaa3zemw7hgechm5qry",
+      "amount": [
+        {
+          "unit": "lovelace",
+          "quantity": "9999800000"
+        }
+      ],
+      "output_index": 0,
+      "data_hash": null,
+      "inline_datum": null,
+      "collateral": false,
+      "reference_script_hash": null,
+      "consumed_by_tx": null
+    }
+  ]
+}
