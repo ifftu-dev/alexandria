@@ -6,9 +6,9 @@ use super::network::{NetworkError, P2pNode, SwarmCommand};
 use futures::StreamExt;
 use libp2p::{
     identity::Keypair,
-    noise, relay, request_response,
+    relay, request_response,
     swarm::{NetworkBehaviour, SwarmEvent},
-    yamux, StreamProtocol, SwarmBuilder,
+    tls, yamux, StreamProtocol, SwarmBuilder,
 };
 use std::collections::HashMap;
 use tokio::sync::mpsc;
@@ -26,14 +26,14 @@ impl P2pNode {
             .with_tokio()
             .with_tcp(
                 libp2p::tcp::Config::default(),
-                noise::Config::new,
+                tls::Config::new,
                 yamux::Config::default,
             )
             .map_err(|e| NetworkError::SwarmBuild(e.to_string()))?;
         #[cfg(not(target_os = "ios"))]
         let builder = builder.with_quic();
         let mut swarm = builder
-            .with_relay_client(noise::Config::new, yamux::Config::default)
+            .with_relay_client(tls::Config::new, yamux::Config::default)
             .map_err(|e| NetworkError::SwarmBuild(e.to_string()))?
             .with_behaviour(|_, relay| Outgoing {
                 relay,

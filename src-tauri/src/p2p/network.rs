@@ -9,7 +9,7 @@ use libp2p::kad::store::MemoryStore;
 use libp2p::request_response::{self, ProtocolSupport, ResponseChannel};
 use libp2p::swarm::NetworkBehaviour;
 use libp2p::{
-    autonat, dcutr, identify, kad, noise, relay, yamux, PeerId, StreamProtocol, Swarm, SwarmBuilder,
+    autonat, dcutr, identify, kad, relay, tls, yamux, PeerId, StreamProtocol, Swarm, SwarmBuilder,
 };
 use thiserror::Error;
 use tokio::sync::{mpsc, oneshot};
@@ -611,7 +611,7 @@ async fn start_configured_node(
     // iOS:     TCP + relay client (QUIC still crashes there)
     //
     // The relay client transport enables connecting via circuit relay v2
-    // when behind NAT. It requires noise + yamux for the relay hop.
+    // when behind NAT. It requires TLS + yamux for the relay hop.
     diag::log("start_node: building swarm...");
 
     // Relays stay connected whatever the connection caps (see
@@ -627,12 +627,12 @@ async fn start_configured_node(
         .with_tokio()
         .with_tcp(
             libp2p::tcp::Config::default(),
-            noise::Config::new,
+            tls::Config::new,
             yamux::Config::default,
         )
         .map_err(|e| NetworkError::SwarmBuild(format!("tcp: {e}")))?
         .with_quic()
-        .with_relay_client(noise::Config::new, yamux::Config::default)
+        .with_relay_client(tls::Config::new, yamux::Config::default)
         .map_err(|e| NetworkError::SwarmBuild(format!("relay client: {e}")))?
         .with_behaviour(|key, relay_behaviour| {
             build_behaviour(key, peer_id, relay_behaviour, dht_server, exempt_relays)
@@ -648,7 +648,7 @@ async fn start_configured_node(
             .with_tokio()
             .with_tcp(
                 libp2p::tcp::Config::default(),
-                noise::Config::new,
+                tls::Config::new,
                 yamux::Config::default,
             )
             .map_err(|e| {
@@ -663,7 +663,7 @@ async fn start_configured_node(
 
         diag::log("start_node: with_relay_client...");
         let builder = builder
-            .with_relay_client(noise::Config::new, yamux::Config::default)
+            .with_relay_client(tls::Config::new, yamux::Config::default)
             .map_err(|e| {
                 diag::log(&format!("start_node: with_relay_client FAILED: {e}"));
                 NetworkError::SwarmBuild(format!("relay client: {e}"))
@@ -695,7 +695,7 @@ async fn start_configured_node(
             .with_tokio()
             .with_tcp(
                 libp2p::tcp::Config::default(),
-                noise::Config::new,
+                tls::Config::new,
                 yamux::Config::default,
             )
             .map_err(|e| {
@@ -706,7 +706,7 @@ async fn start_configured_node(
 
         diag::log("start_node: with_relay_client...");
         let builder = builder
-            .with_relay_client(noise::Config::new, yamux::Config::default)
+            .with_relay_client(tls::Config::new, yamux::Config::default)
             .map_err(|e| {
                 diag::log(&format!("start_node: with_relay_client FAILED: {e}"));
                 NetworkError::SwarmBuild(format!("relay client: {e}"))
