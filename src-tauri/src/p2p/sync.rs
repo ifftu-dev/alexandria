@@ -9,7 +9,7 @@
 //! one-time pairing code (shown on-screen / scanned) out of band. The
 //! code carries a fresh 32-byte `shared_key`; both devices persist it
 //! against the peer in the `devices` table. Every sync payload is then
-//! sealed with AES-256-GCM under that key (on top of the libp2p Noise
+//! sealed with AES-256-GCM under that key (on top of the libp2p TLS
 //! transport), so a peer that has not completed pairing — even one
 //! presenting the same stake address — cannot read or inject rows.
 //!

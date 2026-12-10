@@ -8,7 +8,7 @@
 //!
 //! Authentication chain:
 //!   1. The requesting peer's libp2p `PeerId` is authenticated by the
-//!      Noise transport handshake — it cannot be spoofed.
+//!      TLS transport handshake — it cannot be spoofed.
 //!   2. We look up the 32-byte `shared_key` stored for that PeerId at
 //!      pairing time. No pairing row → [`SyncResponse::Unauthorized`].
 //!   3. The payload is sealed with that key (AES-256-GCM); a peer that

@@ -4,7 +4,7 @@
 //! match. The authentication chain:
 //!
 //!   1. The counterparty's libp2p `PeerId` is authenticated by the
-//!      Noise transport handshake.
+//!      TLS transport handshake.
 //!   2. `Link` is authorised by possession of a single-use invite code
 //!      the child generated (consumed on first use, replay-proof).
 //!   3. Everything else is authorised by the per-link 32-byte AEAD

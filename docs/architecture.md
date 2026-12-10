@@ -337,7 +337,7 @@ Scoring reads `credentials` directly, re-verifies each input, and records a fing
 
 ## 5. Content Storage (iroh)
 
-**Engine**: iroh 1.0.2 / iroh-blobs 0.103 with `fs-store` backend
+**Engine**: iroh 1.6.0 / iroh-blobs 0.105 with `fs-store` backend (`aws-lc-rs` TLS provider)
 
 iroh provides a BLAKE3 content-addressed blob store. Content is
 identified by its hash, ensuring integrity and deduplication.
@@ -566,7 +566,7 @@ See [Protocol Specification](protocol-specification.md) for full wire formats.
 ## 7. Cardano Integration
 
 **Network**: Preprod testnet
-**Client**: Blockfrost REST API
+**Port**: `cardano::ledger::Ledger` (single trait for all on-chain reads and writes; currently backed by `BlockfrostClient`)
 **Tx builder**: pallas 0.35 (Conway era)
 
 ### Capabilities
