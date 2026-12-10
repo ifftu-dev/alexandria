@@ -451,4 +451,69 @@ async fn sponsor_spend_builds_with_zero_http_evaluate_requests() {
             .any(|r| r == &format!("GET /txs/{ref_tx_hash}/cbor")),
         "expected reference script fetch via tx_cbor, saw: {requests:?}"
     );
+
+    // Offline verification of the real Conway sponsored anchor tx CBOR with
+    // zero chain API: verify_cardano_tx_bytes succeeds for preprod and rejects
+    // tampered bytes, wrong network, and wrong tx_hash.
+    let parsed = alexandria_verify::vc::anchor::verify_cardano_tx_bytes(
+        &built.signed_cbor,
+        &built.tx_hash,
+        "preprod",
+    )
+    .expect("real Conway sponsored anchor tx verifies offline without chain API");
+    assert_eq!(parsed.root, record.root);
+    assert_eq!(parsed.leaf_count, 1);
+    assert_eq!(parsed.issuer_did, record.issuer_did.as_str());
+    assert_eq!(parsed.network_id, Some(0));
+
+    assert!(
+        alexandria_verify::vc::anchor::verify_cardano_tx_bytes(
+            &built.signed_cbor,
+            &built.tx_hash,
+            "mainnet",
+        )
+        .is_err(),
+        "preprod tx (network_id=0) must fail mainnet verification"
+    );
+
+    let mut tampered = built.signed_cbor.clone();
+    let last = tampered.len() - 4;
+    tampered[last] ^= 0x01;
+    assert!(
+        alexandria_verify::vc::anchor::verify_cardano_tx_bytes(
+            &tampered,
+            &built.tx_hash,
+            "preprod",
+        )
+        .is_err(),
+        "tampered tx CBOR must fail offline verification"
+    );
+}
+
+#[test]
+fn recorded_preprod_tx_anchor_cbor_decodes_offline_with_pure_rust_cbor_verifier() {
+    let cbor_json = fixture_json("tx-anchor-cbor.json");
+    let raw_hex = cbor_json["cbor"].as_str().expect("cbor hex in fixture");
+    let raw_bytes = hex::decode(raw_hex).expect("valid hex");
+    let tx_json = fixture_json("tx-anchor.json");
+    assert_eq!(tx_json["hash"].as_str(), Some(ANCHOR_TX));
+    assert_eq!(tx_json["block_height"].as_u64(), Some(5_396_285));
+
+    let summary = alexandria_verify::vc::anchor::parse_cardano_tx_summary(&raw_bytes)
+        .expect("real preprod Conway tx decodes and Ed25519 witnesses verify offline");
+    assert_eq!(hex::encode(summary.tx_hash), ANCHOR_TX);
+    assert!(summary.is_valid);
+    assert_eq!(summary.network_id, Some(0));
+    assert_eq!(summary.required_signers.len(), 1);
+    assert_eq!(summary.verified_signers.len(), 1);
+    assert_eq!(summary.required_signers[0], summary.verified_signers[0]);
+    assert!(
+        summary.anchor_metadata.is_none(),
+        "sponsor spend fixture carries no label-1697 metadata"
+    );
+    // Rejects as an anchor record because it has no label-1697 auxiliary data.
+    assert!(alexandria_verify::vc::anchor::verify_cardano_tx_bytes(
+        &raw_bytes, ANCHOR_TX, "preprod"
+    )
+    .is_err());
 }

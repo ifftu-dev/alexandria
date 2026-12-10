@@ -448,6 +448,45 @@ pub fn build_anchor_metadata(record: &AnchorRecord) -> KeyValuePairs<MetadatumLa
     KeyValuePairs::from(vec![(ALEXANDRIA_ANCHOR_LABEL, inner)])
 }
 
+/// Build a minimal Conway-signed label-1697 anchor transaction for unit tests
+/// (no ledger or UTxO fetch needed; `slot_salt` varies the TTL so distinct
+/// transactions hash differently).
+#[cfg(test)]
+pub(crate) fn test_signed_anchor_tx(
+    signing_key: &ed25519_dalek::SigningKey,
+    record: &AnchorRecord,
+    slot_salt: u64,
+) -> AnchorTx {
+    let issuer_hash =
+        pallas_crypto::hash::Hasher::<224>::hash(signing_key.verifying_key().as_bytes());
+    let did_key = pallas_wallet::PrivateKey::Normal(pallas_crypto::key::ed25519::SecretKey::from(
+        signing_key.to_bytes(),
+    ));
+    let address = PallasAddress::from_bech32(
+        "addr_test1qps9dhjrekj8d7nuf94ltzeslzwfj30u0f5tgy6ddmecxvm5wes3g9ja43ewdtq6ww3rccuzjvv7gdd4hghj9jdg7njqpu4uns",
+    )
+    .expect("valid preprod test address");
+    let built = StagingTransaction::new()
+        .input(Input::new(Hash::from([0x11; 32]), 0))
+        .output(Output::new(address, 2_000_000))
+        .disclosed_signer(issuer_hash)
+        .fee(200_000)
+        .invalid_from_slot(120_000_000 + slot_salt)
+        .network_id(0)
+        .build_conway_raw()
+        .expect("build conway anchor tx");
+    let metadata = build_anchor_metadata(record);
+    let (with_metadata, _) =
+        tx_builder::inject_metadata(&built.tx_bytes.0, metadata).expect("inject metadata");
+    let signed_cbor =
+        tx_builder::sign_raw_tx_many(&with_metadata, &[&did_key]).expect("sign anchor tx");
+    let tx_hash = tx_builder::compute_tx_hash(&signed_cbor).expect("hash anchor tx");
+    AnchorTx {
+        signed_cbor,
+        tx_hash,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

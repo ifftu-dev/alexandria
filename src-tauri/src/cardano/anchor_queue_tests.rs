@@ -273,7 +273,7 @@ async fn confirmation_stores_receipts_the_verifier_accepts() {
             .with_conn(|conn| receipt_for(conn, vc).unwrap())
             .unwrap();
         assert_eq!(receipt.root, tx.root);
-        assert_eq!(receipt.tx_hash, tx.hash);
+        assert_eq!(receipt.tx_hash(), Some(tx.hash.as_str()));
     }
     // The anchor names the stored content: an altered copy is not anchored.
     let mut altered = a.clone();
@@ -533,20 +533,54 @@ async fn an_imported_receipt_is_observed_on_the_ledger_and_then_verifies() {
         .profile
         .with_conn(|conn| receipt_for(conn, &vc).unwrap())
         .unwrap();
+    // Newly confirmed Cardano batches embed kind, network, and signed_tx_cbor
+    // directly in the permanent anchor receipt, verifiable completely offline.
+    let vc_hash = crate::domain::vc::integrity_hash_of(&vc).unwrap();
+    let offline =
+        alexandria_verify::vc::anchor::verify_cardano_anchor_offline(&receipt, &vc, &vc_hash)
+            .expect("confirmed batch receipt verifies offline with zero chain API");
+    assert_eq!(
+        receipt.kind(),
+        alexandria_verify::vc::anchor::AnchorKind::Cardano
+    );
+    assert_eq!(receipt.network(), "preprod");
+    assert_eq!(offline.tx_hash, tx.hash);
 
     // A holder's node imports the credential and its receipt, then looks
     // the transaction up on the same ledger.
     let holder = TestProfile::migrated();
     holder.with_conn(|conn| {
         store_received(conn, &vc);
-        // A made-up receipt arrives first, and more receipts naming
-        // transactions the ledger never shows than one pass looks up.
+        // A forged receipt whose tx_hash does not match its signed_tx_cbor is
+        // rejected offline immediately on import.
         let mut forged = receipt.clone();
-        forged.tx_hash = "ee".repeat(32);
-        import_receipt(conn, &vc, &forged).unwrap();
-        for n in 0..(OBSERVATIONS_PER_TICK as u8) {
+        if let VerifyAnchorRecord::Cardano(c) = &mut forged.anchor {
+            c.tx_hash = "ee".repeat(32);
+        }
+        assert!(
+            import_receipt(conn, &vc, &forged).is_err(),
+            "forged tx_hash must be rejected offline before hitting the ledger"
+        );
+        // More valid signed-but-unconfirmed receipts than one observation pass
+        // inspects: the first pass puts them on backoff, the second reaches
+        // the confirmed receipt.
+        let anchor_record = AnchorRecord {
+            root: receipt.root.clone(),
+            leaf_count: receipt.leaf_count,
+            issuer_did: vc.issuer.id().clone(),
+            anchored_from: T0.into(),
+        };
+        for n in 0..(OBSERVATIONS_PER_TICK as u64) {
+            let stray_tx = anchor_tx::test_signed_anchor_tx(
+                &issuer_node.wallet.signing_key,
+                &anchor_record,
+                1000 + n,
+            );
             let mut stray = receipt.clone();
-            stray.tx_hash = format!("{n:02x}").repeat(32);
+            if let VerifyAnchorRecord::Cardano(c) = &mut stray.anchor {
+                c.tx_hash = stray_tx.tx_hash;
+                c.signed_tx_cbor = hex::encode(&stray_tx.signed_cbor);
+            }
             import_receipt(conn, &vc, &stray).unwrap();
         }
         import_receipt(conn, &vc, &receipt).unwrap();
@@ -587,6 +621,93 @@ async fn an_imported_receipt_is_observed_on_the_ledger_and_then_verifies() {
         .unwrap();
     assert_eq!(state.status, AnchorStatus::Confirmed);
     assert_eq!(state.tx_hash.as_deref(), Some(tx.hash.as_str()));
+}
+
+#[test]
+fn imported_opentimestamps_receipt_verifies_when_bitcoin_header_is_observed() {
+    use alexandria_verify::vc::anchor::{
+        merkle_root, AnchorReceipt, AnchorRecord as VerifyRecord, IntegrityAnchor,
+        OpenTimestampsAnchorRecord, RECEIPT_VERSION,
+    };
+
+    let wallet = test_chain::wallet();
+    let issuer = Issuer::from_wallet(&wallet);
+    let profile = TestProfile::migrated();
+    let vc = issue(&profile, &issuer, "ots-skill");
+    let vc_hash = crate::domain::vc::integrity_hash_of(&vc).unwrap();
+    let leaf: [u8; 32] = hex::decode(&vc_hash).unwrap().try_into().unwrap();
+    let root_bytes = merkle_root(&[leaf]);
+
+    // Build a valid Bitcoin-attested OTS v1 proof committing directly to `root_bytes`.
+    let mut ots = Vec::new();
+    ots.extend_from_slice(alexandria_verify::vc::anchor::ots::OTS_HEADER_MAGIC);
+    ots.push(0x01); // version 1
+    ots.push(0x08); // SHA256
+    ots.extend_from_slice(&root_bytes);
+    ots.push(0x00); // TAG_ATTESTATION
+    ots.extend_from_slice(&[0x05, 0x88, 0x96, 0x0d, 0x73, 0xd7, 0x19, 0x01]); // Bitcoin
+    ots.push(0x03); // payload len = 3 (varuint 880_000 -> 0x80 0xdb 0x35)
+    ots.extend_from_slice(&[0x80, 0xdb, 0x35]); // 880_000 in 7-bit LEB128
+
+    // Mine a regtest-difficulty 80-byte Bitcoin header with `merkle_root = root_bytes`.
+    let mut header = [0u8; 80];
+    header[0..4].copy_from_slice(&0x2000_0000u32.to_le_bytes());
+    header[36..68].copy_from_slice(&root_bytes);
+    header[68..72].copy_from_slice(&1_765_000_000u32.to_le_bytes());
+    let bits = 0x207f_ffffu32;
+    header[72..76].copy_from_slice(&bits.to_le_bytes());
+    for nonce in 0..u32::MAX {
+        header[76..80].copy_from_slice(&nonce.to_le_bytes());
+        let h = alexandria_verify::hash::sha256(&alexandria_verify::hash::sha256(&header));
+        if h[31] < 0x7f {
+            break;
+        }
+    }
+
+    let receipt = AnchorReceipt {
+        v: RECEIPT_VERSION,
+        leaf_index: 0,
+        leaf_count: 1,
+        path: vec![],
+        root: hex::encode(root_bytes),
+        issuer_did: vc.issuer.as_str().to_string(),
+        anchor: VerifyRecord::Opentimestamps(OpenTimestampsAnchorRecord {
+            network: "bitcoin-regtest".into(),
+            ots_proof: hex::encode(&ots),
+            bitcoin_block_height: Some(880_000),
+            anchored_at: Some(T0_PLUS_1H.into()),
+        }),
+    };
+
+    let holder = TestProfile::migrated();
+    holder.with_conn(|conn| {
+        store_received(conn, &vc);
+        import_receipt(conn, &vc, &receipt).unwrap();
+        assert!(
+            !verify_credential_db(conn, &vc, T0_PLUS_1H, &VerificationPolicy::default())
+                .integrity_anchored,
+            "unobserved OTS proof is not confirmed until a Bitcoin header is recorded"
+        );
+        store_ots_observation(
+            conn,
+            &receipt,
+            &IntegrityAnchor::Opentimestamps {
+                network: "bitcoin-regtest".into(),
+                bitcoin_block_height: 880_000,
+                block_header_hex: hex::encode(header),
+                anchored_at: Some(T0_PLUS_1H.into()),
+            },
+        )
+        .unwrap();
+        assert!(
+            verify_credential_db(conn, &vc, T0_PLUS_1H, &VerificationPolicy::default())
+                .integrity_anchored
+        );
+        let st = state(conn, vc.id.as_deref().unwrap()).unwrap().unwrap();
+        assert_eq!(st.status, AnchorStatus::Confirmed);
+        assert_eq!(st.tx_hash, None);
+        assert_eq!(st.confirmed_at.as_deref(), Some(T0_PLUS_1H));
+    });
 }
 
 // -- in-flight spends -----------------------------------------------------------
@@ -989,16 +1110,25 @@ async fn live_batch_anchor_preprod() {
     }
     // The ledger's own copy of the transaction reads back as the anchor.
     let tx_hash = state(&vcs[0]).tx_hash.unwrap();
-    let observed = crate::cardano::ledger::observe_anchor(&ledger, &tx_hash)
+    let observed = crate::cardano::ledger::observe_anchor(&ledger, "preprod", &tx_hash)
         .await
         .unwrap()
         .expect("ledger shows the anchor");
+    let IntegrityAnchor::Cardano {
+        root,
+        leaf_count,
+        required_signers,
+        anchored_at,
+        ..
+    } = observed
+    else {
+        panic!("expected Cardano IntegrityAnchor");
+    };
     assert_eq!(
-        observed.required_signers,
+        required_signers,
         vec![crate::cardano::anchor_tx::did_key_hash(&wallet).to_string()]
     );
     println!(
-        "LIVE_BATCH_CONFIRMED: tx={tx_hash} root={} leaves={} anchored_at={:?}",
-        observed.root, observed.leaf_count, observed.anchored_at
+        "LIVE_BATCH_CONFIRMED: tx={tx_hash} root={root} leaves={leaf_count} anchored_at={anchored_at:?}"
     );
 }

@@ -220,6 +220,9 @@ pub struct TransactionReceipt {
     pub hash: String,
     pub slot: u64,
     pub valid_contract: bool,
+    /// Block height where the transaction landed, when known.
+    #[serde(default)]
+    pub block_height: Option<u64>,
     /// Block time, POSIX seconds.
     #[serde(default)]
     pub block_time: Option<u64>,

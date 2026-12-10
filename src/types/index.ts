@@ -3065,19 +3065,44 @@ export interface CredentialShare {
   preview: SharePreview
 }
 
-/** Proof that a credential is a leaf of an anchored batch (verification library `AnchorReceipt`). */
-export interface AnchorReceipt {
+/** Anchor ledger / timestamping backend kind (verification library `AnchorKind`). */
+export type AnchorKind = 'cardano' | 'opentimestamps'
+
+/** Common Merkle inclusion fields shared by every anchor receipt. */
+export interface AnchorReceiptBase {
   v: number
   /** The leaf's position in the batch, from 0. */
   leaf_index: number
   leaf_count: number
-  /** RFC 9162 audit path, leaf to root, hex. */
+  /** RFC 9162 audit path, leaf to root, lower-case hex. */
   path: string[]
-  /** The batch root, hex. */
+  /** The batch root, lower-case hex. */
   root: string
-  tx_hash: string
   issuer_did: string
 }
+
+/** Cardano anchor receipt carrying signed transaction CBOR for offline verification. */
+export interface CardanoAnchorReceipt extends AnchorReceiptBase {
+  kind: 'cardano'
+  network: string
+  tx_hash: string
+  signed_tx_cbor: string
+  anchored_at?: string
+  block_height?: number
+  slot?: number
+}
+
+/** OpenTimestamps v1 anchor receipt carrying a hash-only `.ots` proof. */
+export interface OpenTimestampsAnchorReceipt extends AnchorReceiptBase {
+  kind: 'opentimestamps'
+  network: string
+  ots_proof: string
+  bitcoin_block_height?: number
+  anchored_at?: string
+}
+
+/** Proof that a credential is a leaf of an anchored batch (verification library `AnchorReceipt`). */
+export type AnchorReceipt = CardanoAnchorReceipt | OpenTimestampsAnchorReceipt
 
 // --- Selective-disclosure presentations (§18) ----------------------------
 

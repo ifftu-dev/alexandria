@@ -658,3 +658,72 @@ fn malformed_dns_answers_or_trust_are_refused_with_a_code() {
         json!({"error": "trust"})
     );
 }
+
+#[test]
+fn verify_anchor_checks_ots_receipt_offline_and_against_bitcoin_header() {
+    use alexandria_verify::vc::anchor::{
+        integrity_hash, merkle_root, AnchorReceipt, AnchorRecord, OpenTimestampsAnchorRecord,
+        RECEIPT_VERSION,
+    };
+
+    let valid_json = load(&vectors().join("01-valid.json"))["credential"].to_string();
+    let vc = alexandria_verify::vc::decode_credential(valid_json.as_bytes()).unwrap();
+    let hash_hex = integrity_hash(&vc).unwrap();
+    let leaf: [u8; 32] = hex::decode(&hash_hex).unwrap().try_into().unwrap();
+    let root_bytes = merkle_root(&[leaf]);
+
+    // Build a minimal pending OTS v1 proof directly over `root_bytes`.
+    let mut pending_ots = Vec::new();
+    pending_ots.extend_from_slice(alexandria_verify::vc::anchor::ots::OTS_HEADER_MAGIC);
+    pending_ots.push(0x01); // version 1
+    pending_ots.push(0x08); // OP_SHA256
+    pending_ots.extend_from_slice(&root_bytes);
+    pending_ots.push(0x00); // TAG_ATTESTATION
+    pending_ots.extend_from_slice(&[0x83, 0xdf, 0xe3, 0x0d, 0x2e, 0xf9, 0x0c, 0x8e]); // PENDING
+    let uri = b"https://alice.btc.calendar.opentimestamps.org";
+    pending_ots.push((uri.len() + 1) as u8);
+    pending_ots.push(uri.len() as u8);
+    pending_ots.extend_from_slice(uri);
+
+    let receipt = AnchorReceipt {
+        v: RECEIPT_VERSION,
+        leaf_index: 0,
+        leaf_count: 1,
+        path: vec![],
+        root: hex::encode(root_bytes),
+        issuer_did: vc.issuer.as_str().to_string(),
+        anchor: AnchorRecord::Opentimestamps(OpenTimestampsAnchorRecord {
+            network: "bitcoin-mainnet".into(),
+            ots_proof: hex::encode(&pending_ots),
+            bitcoin_block_height: None,
+            anchored_at: None,
+        }),
+    };
+    let receipt_json = serde_json::to_string(&receipt).unwrap();
+
+    let out: Value =
+        serde_json::from_str(&verify_anchor(&valid_json, &receipt_json, None).unwrap()).unwrap();
+    assert_eq!(out["kind"], "opentimestamps");
+    assert_eq!(out["network"], "bitcoin-mainnet");
+    assert_eq!(out["offline"]["status"], "pending");
+    assert_eq!(
+        out["offline"]["pending_uris"],
+        json!(["https://alice.btc.calendar.opentimestamps.org"])
+    );
+
+    // Passing a malformed receipt returns structured error code.
+    let err: Value =
+        serde_json::from_str(&verify_anchor(&valid_json, "{}", None).unwrap_err()).unwrap();
+    assert_eq!(err["error"], "anchor_receipt");
+
+    // Passing a tampered OTS proof returns anchor_invalid.
+    let mut bad = receipt;
+    if let AnchorRecord::Opentimestamps(o) = &mut bad.anchor {
+        o.ots_proof = "deadbeef".into();
+    }
+    let err: Value = serde_json::from_str(
+        &verify_anchor(&valid_json, &serde_json::to_string(&bad).unwrap(), None).unwrap_err(),
+    )
+    .unwrap();
+    assert_eq!(err["error"], "anchor_invalid");
+}

@@ -22,8 +22,8 @@
 //! transaction. A credential belongs to one open batch at a time.
 
 use alexandria_verify::vc::anchor::{
-    anchor_matches, merkle_path, merkle_root, AnchorEvidence, AnchorReceipt, IntegrityAnchor,
-    RECEIPT_VERSION,
+    anchor_matches, merkle_path, merkle_root, verify_anchor_offline, AnchorEvidence, AnchorReceipt,
+    AnchorRecord as VerifyAnchorRecord, CardanoAnchorRecord, IntegrityAnchor, RECEIPT_VERSION,
 };
 use alexandria_verify::StoreLookup;
 use rusqlite::{params, Connection, OptionalExtension};
@@ -44,6 +44,12 @@ pub use crate::domain::credential_anchor::{AnchorStatus, CredentialAnchorState};
 
 const BATCH_KIND: &str = "credential_anchor_batch";
 const NETWORK: &str = "cardano-preprod";
+
+fn cardano_network() -> Result<String, String> {
+    crate::network_profile::embedded_preprod()
+        .map(|profile| profile.cardano_network.clone())
+        .map_err(|e| format!("network profile: {e}"))
+}
 
 /// Failed batch attempts before a credential is marked failed. A failure
 /// needs the user's retry after that.
@@ -330,18 +336,27 @@ fn confirm_batch(
             |r| r.get(0),
         )
         .map_err(|e| e.to_string())?;
+    let network = cardano_network()?;
     // Confirmed no later than now; the receipt carries no block time.
-    let observed = ledger::parse_anchor_tx(&signed, &submission.tx_hash, Some(now.to_owned()))
-        .ok_or("the journaled anchor transaction carries no anchor record")?;
+    let observed = ledger::parse_anchor_tx(
+        &signed,
+        &network,
+        &submission.tx_hash,
+        Some(now.to_owned()),
+        None,
+        submission.confirmed_slot,
+    )
+    .ok_or("the journaled anchor transaction carries no anchor record")?;
     let leaves = context
         .members
         .iter()
         .map(|m| decode_hash(&m.credential_hash))
         .collect::<Result<Vec<_>, _>>()?;
     let confirmed_at = observed
-        .anchored_at
-        .clone()
+        .anchored_at()
+        .map(str::to_owned)
         .unwrap_or_else(|| now.to_owned());
+    let signed_tx_cbor = hex::encode(&signed);
 
     let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
     for (index, member) in context.members.iter().enumerate() {
@@ -354,8 +369,15 @@ fn confirm_batch(
                 .map(hex::encode)
                 .collect(),
             root: context.root.clone(),
-            tx_hash: submission.tx_hash.clone(),
             issuer_did: context.issuer_did.clone(),
+            anchor: VerifyAnchorRecord::Cardano(CardanoAnchorRecord {
+                network: network.clone(),
+                tx_hash: submission.tx_hash.clone(),
+                signed_tx_cbor: signed_tx_cbor.clone(),
+                anchored_at: Some(confirmed_at.clone()),
+                block_height: None,
+                slot: submission.confirmed_slot,
+            }),
         };
         store_receipt(&tx, &member.credential_hash, &receipt, "local")?;
     }
@@ -779,15 +801,19 @@ async fn observe_receipts<L: Ledger>(
     ledger: &L,
     now: &str,
 ) -> Result<u32, String> {
+    let network = cardano_network()?;
     let unobserved: Vec<String> = {
         let now = now.to_owned();
+        let network = network.clone();
         journal
             .run("anchor_queue.unobserved", move |db| {
                 let mut stmt = db
                     .conn()
                     .prepare(
                         "SELECT r.tx_hash FROM anchor_receipts r
-                         WHERE NOT EXISTS
+                         WHERE json_extract(r.receipt_json, '$.kind') = 'cardano'
+                           AND json_extract(r.receipt_json, '$.network') = ?3
+                           AND NOT EXISTS
                              (SELECT 1 FROM anchor_observations o WHERE o.tx_hash = r.tx_hash)
                          GROUP BY r.tx_hash
                          HAVING MAX(r.next_observe_at IS NULL
@@ -796,7 +822,7 @@ async fn observe_receipts<L: Ledger>(
                     )
                     .map_err(|e| e.to_string())?;
                 let rows = stmt
-                    .query_map(params![now, OBSERVATIONS_PER_TICK], |r| r.get(0))
+                    .query_map(params![now, OBSERVATIONS_PER_TICK, network], |r| r.get(0))
                     .map_err(|e| e.to_string())?
                     .collect::<Result<Vec<_>, _>>()
                     .map_err(|e| e.to_string());
@@ -806,7 +832,7 @@ async fn observe_receipts<L: Ledger>(
     };
     let mut observed = 0;
     for tx_hash in unobserved {
-        let found = match ledger::observe_anchor(ledger, &tx_hash).await {
+        let found = match ledger::observe_anchor(ledger, &network, &tx_hash).await {
             Ok(found) => found,
             Err(error) => {
                 log::debug!("anchor observation {tx_hash}: {error}");
@@ -840,6 +866,9 @@ fn store_receipt(
     receipt: &AnchorReceipt,
     source: &str,
 ) -> Result<(), String> {
+    let reference_id = receipt
+        .reference_id()
+        .ok_or_else(|| "anchor receipt carries no valid reference identifier".to_string())?;
     let json = serde_json::to_string(receipt).map_err(|e| e.to_string())?;
     // The same receipt arriving again changes nothing, except that this
     // node's own confirmation marks it local.
@@ -853,7 +882,7 @@ fn store_receipt(
              root = CASE WHEN excluded.source = 'local' THEN excluded.root ELSE root END",
         params![
             credential_hash,
-            receipt.tx_hash.to_ascii_lowercase(),
+            reference_id,
             receipt.root.to_ascii_lowercase(),
             json,
             source
@@ -864,15 +893,41 @@ fn store_receipt(
 }
 
 fn store_observation(conn: &Connection, anchor: &IntegrityAnchor) -> Result<(), String> {
+    let IntegrityAnchor::Cardano { tx_hash, root, .. } = anchor else {
+        return Err("store_observation requires a Cardano observation".into());
+    };
     let json = serde_json::to_string(anchor).map_err(|e| e.to_string())?;
-    let tx_hash = anchor.tx_hash.to_ascii_lowercase();
+    let tx_hash = tx_hash.to_ascii_lowercase();
     conn.execute(
         "INSERT OR REPLACE INTO anchor_observations (tx_hash, root, anchor_json)
          VALUES (?1, ?2, ?3)",
-        params![tx_hash, anchor.root.to_ascii_lowercase(), json],
+        params![tx_hash, root.to_ascii_lowercase(), json],
     )
     .map_err(|e| format!("store anchor observation: {e}"))?;
     refresh_verified(conn, None, Some(&tx_hash))
+}
+
+/// Record an observed Bitcoin block header for an OpenTimestamps [`AnchorReceipt`],
+/// refreshing the cached `verified` flag for every receipt referencing that proof.
+pub fn store_ots_observation(
+    conn: &Connection,
+    receipt: &AnchorReceipt,
+    anchor: &IntegrityAnchor,
+) -> Result<(), String> {
+    if !matches!(anchor, IntegrityAnchor::Opentimestamps { .. }) {
+        return Err("store_ots_observation requires an OpenTimestamps observation".into());
+    }
+    let reference_id = receipt
+        .reference_id()
+        .ok_or_else(|| "anchor receipt carries no valid reference identifier".to_string())?;
+    let json = serde_json::to_string(anchor).map_err(|e| e.to_string())?;
+    conn.execute(
+        "INSERT OR REPLACE INTO anchor_observations (tx_hash, root, anchor_json)
+         VALUES (?1, ?2, ?3)",
+        params![reference_id, receipt.root.to_ascii_lowercase(), json],
+    )
+    .map_err(|e| format!("store OTS anchor observation: {e}"))?;
+    refresh_verified(conn, None, Some(&reference_id))
 }
 
 /// Recompute the cached `verified` flag of the receipts for one credential
@@ -970,10 +1025,8 @@ pub fn import_receipt(
     receipt: &AnchorReceipt,
 ) -> Result<(), String> {
     let hash = crate::domain::vc::integrity_hash_of(credential)?;
-    let hex64 = |s: &str| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit());
-    if !hex64(&receipt.tx_hash) || !hex64(&receipt.root) {
-        return Err("receipt names no transaction or root".into());
-    }
+    verify_anchor_offline(receipt, credential, &hash)
+        .map_err(|e| format!("invalid anchor receipt: {e}"))?;
     store_receipt(conn, &hash, receipt, "imported")
 }
 
@@ -1055,15 +1108,20 @@ fn received_states(
         .map(|(id, observed)| {
             let observed: IntegrityAnchor =
                 serde_json::from_str(&observed).map_err(|e| format!("observation: {e}"))?;
+            let tx_hash = match &observed {
+                IntegrityAnchor::Cardano { tx_hash, .. } => Some(tx_hash.clone()),
+                IntegrityAnchor::Opentimestamps { .. } => None,
+            };
+            let confirmed_at = observed.anchored_at().map(str::to_owned);
             Ok(CredentialAnchorState {
                 credential_id: id,
                 status: AnchorStatus::Confirmed,
-                tx_hash: Some(observed.tx_hash),
+                tx_hash,
                 attempts: 0,
                 last_error: None,
                 needs_funds: false,
-                enqueued_at: observed.anchored_at.clone().unwrap_or_default(),
-                confirmed_at: observed.anchored_at,
+                enqueued_at: confirmed_at.clone().unwrap_or_default(),
+                confirmed_at,
             })
         })
         .collect()

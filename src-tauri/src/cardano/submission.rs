@@ -1137,6 +1137,7 @@ mod tests {
                 hash,
                 slot: 42,
                 valid_contract: true,
+                block_height: None,
                 block_time: None,
             }))
         })
@@ -1252,6 +1253,7 @@ mod tests {
                 hash,
                 slot: 42,
                 valid_contract: true,
+                block_height: None,
                 block_time: None,
             }))
         })
@@ -1599,6 +1601,7 @@ mod tests {
                 hash,
                 slot: 42,
                 valid_contract: false,
+                block_height: None,
                 block_time: None,
             }))
         })
@@ -1647,6 +1650,7 @@ mod tests {
                 hash,
                 slot: 42,
                 valid_contract: false,
+                block_height: None,
                 block_time: None,
             }))
         })
@@ -1666,6 +1670,7 @@ mod tests {
                 hash: "0".repeat(64),
                 slot: 42,
                 valid_contract: true,
+                block_height: None,
                 block_time: None,
             }))
         })
@@ -1795,6 +1800,7 @@ mod tests {
                 hash,
                 slot: 42,
                 valid_contract,
+                block_height: None,
                 block_time: None,
             }))
         })

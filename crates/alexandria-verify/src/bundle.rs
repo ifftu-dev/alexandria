@@ -35,7 +35,7 @@ use crate::coverage::CoverageStatement;
 use crate::did::{Did, KeyRegistryEntry};
 use crate::json::{parse_untrusted, JsonLimits, UntrustedJsonError};
 use crate::time::rfc3339_to_unix;
-use crate::vc::anchor::{receipt_root, AnchorEvidence, AnchorReceipt};
+use crate::vc::anchor::{receipt_is_structurally_valid, AnchorEvidence, AnchorReceipt};
 use crate::vc::status::{status_purpose, verify_fetched_list, MAX_DECODED_BYTES};
 use crate::vc::verify::verify_credential_with_attestation;
 use crate::vc::{
@@ -344,10 +344,10 @@ impl VerificationStore for BundleStore {
     /// the transaction it names, so an anchor with a receipt is unavailable
     /// here rather than confirmed.
     fn integrity_anchor(&self, credential_hash: &str) -> StoreLookup<AnchorEvidence> {
-        let holds_receipt = self.anchor_receipts.iter().any(|receipt| {
-            receipt_root(credential_hash, receipt)
-                .is_some_and(|root| root.eq_ignore_ascii_case(&receipt.root))
-        });
+        let holds_receipt = self
+            .anchor_receipts
+            .iter()
+            .any(|receipt| receipt_is_structurally_valid(credential_hash, receipt));
         if holds_receipt {
             StoreLookup::Unavailable
         } else {

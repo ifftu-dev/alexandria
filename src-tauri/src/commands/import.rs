@@ -236,8 +236,8 @@ fn anchor_receipts_in(payload: &str) -> Vec<alexandria_verify::vc::anchor::Ancho
         .unwrap_or_default()
 }
 
-/// Keep the receipt that folds from this credential's own integrity hash to
-/// its root. It counts once the ledger shows the transaction it names.
+/// Keep the receipt that verifies offline for this credential. It counts
+/// toward `integrity_anchored` once the ledger confirms inclusion.
 fn keep_anchor_receipt(
     conn: &rusqlite::Connection,
     vc: &VerifiableCredential,
@@ -247,8 +247,7 @@ fn keep_anchor_receipt(
         return;
     };
     let own = receipts.iter().find(|receipt| {
-        alexandria_verify::vc::anchor::receipt_root(&hash, receipt)
-            .is_some_and(|root| root.eq_ignore_ascii_case(&receipt.root))
+        alexandria_verify::vc::anchor::verify_anchor_offline(receipt, vc, &hash).is_ok()
     });
     if let Some(receipt) = own {
         if let Err(error) = crate::cardano::anchor_queue::import_receipt(conn, vc, receipt) {
@@ -750,18 +749,22 @@ mod tests {
 
     #[test]
     fn a_bundle_keeps_only_receipts_that_fold_from_its_credentials() {
-        use alexandria_verify::vc::anchor::{merkle_path, merkle_root, AnchorReceipt};
+        use alexandria_verify::vc::anchor::{
+            merkle_path, merkle_root, AnchorReceipt, AnchorRecord, CardanoAnchorRecord,
+            RECEIPT_VERSION,
+        };
 
         let db = open_db();
+        let issuer = key("issuer");
         let a = signed_vc(
-            &key("issuer"),
+            &issuer,
             CredentialType::EntitlementCredential,
             "urn:test:receipt:a",
             entitlement_props(),
             None,
         );
         let b = signed_vc(
-            &key("issuer"),
+            &issuer,
             CredentialType::EntitlementCredential,
             "urn:test:receipt:b",
             entitlement_props(),
@@ -774,17 +777,35 @@ mod tests {
                 .unwrap()
         };
         let leaves = [leaf(&a), leaf(&b)];
+        let root = hex::encode(merkle_root(&leaves));
+        let anchor_tx = crate::cardano::anchor_tx::test_signed_anchor_tx(
+            &issuer,
+            &crate::cardano::anchor_tx::AnchorRecord {
+                root: root.clone(),
+                leaf_count: 2,
+                issuer_did: a.issuer.id().clone(),
+                anchored_from: NOW.into(),
+            },
+            1,
+        );
         let receipt = |index: usize| AnchorReceipt {
-            v: 1,
+            v: RECEIPT_VERSION,
             leaf_index: index as u64,
             leaf_count: 2,
             path: merkle_path(&leaves, index)
                 .iter()
                 .map(hex::encode)
                 .collect(),
-            root: hex::encode(merkle_root(&leaves)),
-            tx_hash: "ab".repeat(32),
+            root: root.clone(),
             issuer_did: a.issuer.as_str().to_string(),
+            anchor: AnchorRecord::Cardano(CardanoAnchorRecord {
+                network: "preprod".into(),
+                tx_hash: anchor_tx.tx_hash.clone(),
+                signed_tx_cbor: hex::encode(&anchor_tx.signed_cbor),
+                anchored_at: Some(NOW.into()),
+                block_height: None,
+                slot: None,
+            }),
         };
         let mut wrong = receipt(1);
         wrong.path = vec!["00".repeat(32)];
