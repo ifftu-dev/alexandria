@@ -84,7 +84,7 @@ The architecture MUST satisfy:
 | Backend | Rust (2021 edition), tokio async runtime |
 | Frontend | Vue 3, TypeScript, Vite, Tailwind CSS v4 |
 | Database | SQLite (rusqlite, bundled) |
-| Content storage | iroh 1.0.2 / iroh-blobs 0.103 (BLAKE3 content-addressed blobs) |
+| Content storage | iroh 1.6.0 / iroh-blobs 0.105 (BLAKE3 content-addressed blobs, `aws-lc-rs` TLS) |
 | P2P networking | libp2p 0.56 (TCP, QUIC, GossipSub, Kademlia, Relay, DCUtR) |
 | Wallet (desktop) | BIP-39 + CIP-1852 (pallas), per-profile IOTA Stronghold vault |
 | Wallet (mobile) | BIP-39 + CIP-1852 (pallas), per-profile AES-256-GCM + Argon2id vault |
@@ -366,7 +366,7 @@ All messages are JSON-encoded, wrapped in a signed envelope, and published via G
 |-----------|---------|----------|
 | QUIC v1 | `/ip4/0.0.0.0/udp/0/quic-v1` | Desktop |
 | QUIC v1 (IPv6) | `/ip6/::/udp/0/quic-v1` | Desktop (best-effort) |
-| TCP + Noise + Yamux | `/ip4/0.0.0.0/tcp/0` | Mobile (iOS — QUIC unavailable) |
+| TCP + TLS + Yamux | `/ip4/0.0.0.0/tcp/0` | All platforms (TLS-only; Noise removed) |
 | Relay Circuit | Full relay multiaddr + `/p2p-circuit` | All (NAT traversal) |
 
 ### 6.4 Network Behaviour
@@ -2587,7 +2587,7 @@ The reference implementation is a Tauri v2 application — a single binary that 
 | Backend | Rust (tokio) | Business logic, wallet, P2P, database, evidence, governance |
 | Frontend | Vue 3, TypeScript, Tailwind CSS v4 | Pages, reusable components, and singleton composables |
 | Database | SQLite (rusqlite, bundled) | Local encrypted store, 27 migrations |
-| Content | iroh 1.0.2 / iroh-blobs 0.103 | BLAKE3 content-addressed blob store |
+| Content | iroh 1.6.0 / iroh-blobs 0.105 | BLAKE3 content-addressed blob store (`aws-lc-rs` TLS) |
 | P2P | libp2p 0.56 | Kademlia, GossipSub, Relay, DCUtR, request-response/CBOR for vc-fetch, sync, graph-fetch, profile-fetch, username-reg, guardian (`/alexandria/guardian/1.0`) |
 | Wallet | pallas 0.35, Stronghold / AES-256-GCM | Conway era transactions, encrypted key storage |
 | Cardano | pallas, Blockfrost | VC integrity anchoring (label 1697), completion-witness minting, stake-key registration, username anchoring (label 1698) |

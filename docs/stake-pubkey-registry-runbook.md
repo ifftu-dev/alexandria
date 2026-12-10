@@ -148,8 +148,8 @@ End-to-end exercise of:
 
 - `build_registration_tx` (PR B-2) → real `stake_pubkey_registration`
   UTxO submitted to preprod via Blockfrost
-- `BlockfrostClient::get_tx_cbor` + witness verification (PR B-1)
-- `BlockfrostFetcher::fetch` → confirms the entry roundtrips
+- `Ledger::tx_cbor` + witness verification (PR B-1)
+- `p2p::registry_chain::fetch_chain_entries` → confirms the entry roundtrips
 
 ### 2.1 Prerequisites
 
@@ -204,8 +204,8 @@ The example logs each step; expected sequence:
 2. Builds the tx; prints the locally-computed hash + tx size.
 3. Submits via Blockfrost. Prints
    `https://preprod.cardanoscan.io/transaction/<hash>`.
-4. Polls `is_tx_confirmed` every 10s (up to 4 minutes).
-5. Runs `BlockfrostFetcher::fetch()` against the live script address.
+4. Polls `Ledger::receipt` every 10s (up to 4 minutes).
+5. Runs `p2p::registry_chain::fetch_chain_entries()` against the live script address.
 6. Asserts the entry roundtrips with matching `stake_address`,
    `public_key_hex`, and `on_chain_tx`.
 
