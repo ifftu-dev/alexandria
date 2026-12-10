@@ -66,6 +66,7 @@ fn parse(url: &str) -> Option<Url> {
 
 /// An HTTP client that follows no redirects and gives up after 15 seconds.
 pub fn client() -> Result<reqwest::Client, String> {
+    crate::install_tls_provider();
     reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(std::time::Duration::from_secs(15))

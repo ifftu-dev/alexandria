@@ -223,6 +223,9 @@ impl Endpoint {
 
     /// An HTTP client bound to this endpoint's policy.
     pub(crate) fn client(&self, total_timeout: Option<Duration>) -> Result<reqwest::Client> {
+        if rustls::crypto::CryptoProvider::get_default().is_none() {
+            let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+        }
         let mut builder = reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(10))
             .redirect(reqwest::redirect::Policy::none());

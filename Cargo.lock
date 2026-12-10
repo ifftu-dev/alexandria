@@ -282,6 +282,7 @@ version = "0.1.0"
 dependencies = [
  "bytes",
  "reqwest 0.12.28",
+ "rustls",
  "serde",
  "serde_json",
  "thiserror 2.0.18",
@@ -295,6 +296,7 @@ version = "0.1.0"
 dependencies = [
  "alexandria-learning-contracts",
  "reqwest 0.12.28",
+ "rustls",
  "serde",
  "serde_json",
  "thiserror 2.0.18",
@@ -12278,7 +12280,6 @@ dependencies = [
  "log",
  "percent-encoding",
  "pin-project-lite",
- "quinn",
  "rustls",
  "rustls-pki-types",
  "serde",

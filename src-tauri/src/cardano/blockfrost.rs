@@ -203,6 +203,7 @@ impl BlockfrostClient {
         if project_id.is_empty() {
             return Err(BlockfrostError::MissingProjectId);
         }
+        crate::install_tls_provider();
         // Every request made through this client inherits both deadlines.
         let client = Client::builder()
             .connect_timeout(limits.connect)

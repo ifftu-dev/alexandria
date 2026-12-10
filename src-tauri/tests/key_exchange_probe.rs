@@ -61,7 +61,7 @@ const EXPECTED_LIBP2P_QUIC: KeyExchange = KeyExchange::Group(NamedGroup::X25519M
 const EXPECTED_LIBP2P_TCP: KeyExchange = KeyExchange::Group(NamedGroup::X25519MLKEM768);
 const EXPECTED_LIBP2P_RELAY_CIRCUIT: KeyExchange = KeyExchange::Group(NamedGroup::X25519MLKEM768);
 const EXPECTED_IROH: KeyExchange = KeyExchange::Group(NamedGroup::X25519MLKEM768);
-const EXPECTED_HTTPS: KeyExchange = KeyExchange::Group(NamedGroup::X25519);
+const EXPECTED_HTTPS: KeyExchange = KeyExchange::Group(NamedGroup::X25519MLKEM768);
 
 /// What a connection negotiated on the wire.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -118,6 +118,8 @@ fn format_table(rows: &[ProbeRow]) -> String {
 
 #[tokio::test]
 async fn transport_key_exchange_baseline() {
+    app_lib::install_tls_provider();
+
     let relay = LocalRelay::start().await;
 
     let quic = probe_libp2p_quic(&relay).await;

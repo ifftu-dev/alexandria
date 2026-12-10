@@ -135,6 +135,7 @@ fn load_keys() -> Result<KeyMaterial> {
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    app_lib::install_tls_provider();
     let project_id = env::var("BLOCKFROST_PROJECT_ID")
         .context("BLOCKFROST_PROJECT_ID env var required (preprod)")?;
     let valid_secs: i64 = env::var("ALEXANDRIA_TEST_VALID_SECS")

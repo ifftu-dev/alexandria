@@ -773,8 +773,19 @@ pub extern "C" fn JNI_OnLoad(vm: jni::JavaVM, _reserved: *mut std::ffi::c_void) 
     }
 }
 
+/// Installs the process-wide `rustls` crypto provider (`aws-lc-rs`, with
+/// `X25519MLKEM768` preferred first) for HTTPS clients (`reqwest`) and any
+/// other consumer of the default provider. Safe to call more than once.
+pub fn install_tls_provider() {
+    if rustls::crypto::CryptoProvider::get_default().is_none() {
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    install_tls_provider();
+
     // Load a local `.env` if present (dev convenience) so config like
     // BLOCKFROST_PROJECT_ID is picked up by `resolve_project_id`'s env
     // fallback. No-op in a packaged build with no `.env`.

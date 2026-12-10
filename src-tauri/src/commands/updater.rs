@@ -37,6 +37,7 @@ pub struct UpdateManifestInfo {
 /// surface an error to the user (they simply see no update notice).
 #[tauri::command]
 pub async fn fetch_update_manifest() -> Result<Option<UpdateManifestInfo>, String> {
+    crate::install_tls_provider();
     let client = match reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(10))
         .build()

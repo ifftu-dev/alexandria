@@ -95,6 +95,7 @@ impl HttpClient {
         timeout: Duration,
         resolver: Arc<R>,
     ) -> Result<Self, HttpError> {
+        crate::install_tls_provider();
         let builder = |redirect: reqwest::redirect::Policy| {
             reqwest::Client::builder()
                 .timeout(timeout)

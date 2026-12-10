@@ -236,7 +236,10 @@ impl Unit {
             actor: serde_json::from_str(&param("actor")).expect("actor is JSON"),
             registration: param("registration"),
             activity_id: param("activityId"),
-            client: reqwest::Client::new(),
+            client: {
+                crate::install_tls_provider();
+                reqwest::Client::new()
+            },
             token: None,
             template: Value::Null,
             mastery: None,

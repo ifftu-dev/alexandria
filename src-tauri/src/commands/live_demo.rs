@@ -47,6 +47,7 @@ struct Cloud {
 
 impl Cloud {
     async fn connect(base: &str) -> Self {
+        crate::install_tls_provider();
         let client = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
             .build()

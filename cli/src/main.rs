@@ -120,6 +120,8 @@ fn is_help(args: &[String]) -> bool {
 }
 
 fn main() {
+    app_lib::install_tls_provider();
+
     let args: Vec<String> = std::env::args().collect();
 
     // The banner belongs with help: help is where somebody meets this tool for

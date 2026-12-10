@@ -163,7 +163,8 @@ anyhow = "1"
 # installed from. Already in the tree at 4.0 via tauri.
 dirs = "4"
 bytes = "1"
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots-no-provider", "json"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std"] }
 # Parsing URLs by hand is how an SSRF guard gets bypassed. Already in the tree
 # via reqwest; named explicitly because `content_store::resolver` depends on it
 # for a security check rather than for convenience.
@@ -369,9 +370,8 @@ wasmtime = { version = "36.0.24", default-features = false, features = [
 # pre-compiled .wasm blobs in the repo.
 wat = "1"
 # Key-exchange baseline probe integration test (`tests/key_exchange_probe.rs`).
-# All three crates and features are already in the workspace dependency graph.
+# Both crates are already in the workspace dependency graph.
 rcgen = "0.14"
-rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std"] }
 tokio-rustls = { version = "0.26", default-features = false }
 
 # Live Cardano preprod anchor-tx submission, used to hand-verify

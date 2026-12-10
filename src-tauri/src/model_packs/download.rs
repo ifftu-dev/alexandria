@@ -38,6 +38,7 @@ pub(crate) fn file_sha256(path: &Path) -> std::io::Result<String> {
 /// HTTP client for pack downloads: no overall deadline (packs are large),
 /// but a stalled connection fails.
 pub fn download_client() -> Result<reqwest::Client, Error> {
+    crate::install_tls_provider();
     reqwest::Client::builder()
         .connect_timeout(std::time::Duration::from_secs(30))
         .read_timeout(std::time::Duration::from_secs(60))
