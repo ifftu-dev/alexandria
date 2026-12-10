@@ -82,12 +82,6 @@ impl UTxO {
     pub fn has_reference_script(&self) -> bool {
         self.reference_script_hash.is_some()
     }
-
-    /// Check if this UTxO holds a specific asset (policy_id + asset_name_hex).
-    pub fn has_asset(&self, policy_id: &str, asset_name_hex: &str) -> bool {
-        let full = format!("{policy_id}{asset_name_hex}");
-        self.amount.iter().any(|a| a.unit == full)
-    }
 }
 
 /// Protocol parameters from Blockfrost `/epochs/latest/parameters`.
