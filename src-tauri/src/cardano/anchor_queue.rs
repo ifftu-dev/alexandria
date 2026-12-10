@@ -93,21 +93,17 @@ struct BatchMember {
     credential_hash: String,
 }
 
-/// One anchoring pass. A node with no ledger does nothing; a node without an
-/// unlocked wallet still reconciles and observes but anchors nothing new.
-/// Returns how many batches or observations changed.
+/// One anchoring pass. A node without an unlocked wallet still reconciles
+/// and observes but anchors nothing new. Returns how many batches or
+/// observations changed.
 pub(crate) async fn tick<L: Ledger>(
     journal: &Journal,
-    ledger: Option<&L>,
+    ledger: &L,
     wallet: Option<&Wallet>,
     sponsor: Option<&AnchorSponsorProfile>,
     policy: &BatchPolicy,
     now: &str,
 ) -> Result<u32, String> {
-    let Some(ledger) = ledger else {
-        log::debug!("anchor_queue::tick: no ledger, skipping");
-        return Ok(0);
-    };
     // Reconciliation and the flush share one tip request.
     let tip = PassTip::new(ledger);
     let mut changed = journal

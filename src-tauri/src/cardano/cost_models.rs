@@ -4,7 +4,7 @@
 //! where the language view embeds the protocol's cost model for the
 //! script's Plutus version. The values + order MUST match the node's
 //! protocol parameters exactly, or the ledger rejects the tx with
-//! ScriptIntegrityHashMismatch. Sourced from Blockfrost
+//! ScriptIntegrityHashMismatch. Sourced from Cardano preprod
 //! `/epochs/latest/parameters` (cost_models.PlutusV3), preprod/mainnet
 //! (identical at the current protocol version).
 //!

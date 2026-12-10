@@ -27,7 +27,7 @@
 //!
 //! Before-profile-unlock the task uses [`BOOTSTRAP_REFRESH_SECS`] as
 //! the inter-tick sleep instead of the configured interval, so a
-//! newly-set `cardano.blockfrost_project_id` is picked up within
+//! newly-set `cardano.chain_endpoint` is picked up within
 //! tens of seconds rather than waiting out the default hour.
 
 use std::time::Duration;
@@ -46,13 +46,13 @@ use crate::cardano::stake_pubkey::{self, Network};
 pub const DEFAULT_REFRESH_SECS: u64 = 3600;
 
 /// Lower bound on the per-tick sleep. Stops a misconfigured setting
-/// (e.g. 0 or 1) from hot-looping Blockfrost.
+/// (e.g. 0 or 1) from hot-looping the chain provider.
 pub const MIN_REFRESH_SECS: u64 = 60;
 
 /// Inter-tick sleep used while the refresh task is still in its
-/// "bootstrap" phase — either no Blockfrost project id is configured
+/// "bootstrap" phase — either no chain provider is configured
 /// or no profile has been unlocked yet. Shorter than `MIN_REFRESH_SECS`
-/// because the loop produces zero Blockfrost traffic in this state
+/// because the loop produces zero chain traffic in this state
 /// (the factory returns `None`), so a faster poll just means a
 /// newly-unlocked profile picks up its setting in tens of seconds
 /// rather than waiting out the full refresh interval.
@@ -262,8 +262,8 @@ pub async fn fetch_chain_entries<L: Ledger>(
 
 /// Profile settings one refresh tick needs, read in a single executor job.
 pub(crate) struct RefreshSettings {
-    /// Blockfrost project id from the profile setting or the environment.
-    pub(crate) project_id: Option<String>,
+    /// Resolved chain HTTP endpoints from device override, environment, or profile.
+    pub(crate) endpoints: Vec<crate::cardano::chain_http::ChainEndpoint>,
     /// Configured `registry.refresh_secs`.
     pub(crate) interval_secs: u64,
 }
@@ -271,7 +271,7 @@ pub(crate) struct RefreshSettings {
 /// What a refresh tick observed; decides the following sleep.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum TickOutcome {
-    /// No Blockfrost traffic was useful: no fetcher could be built, or the
+    /// No chain traffic was useful: no fetcher could be built, or the
     /// profile database was unavailable (locked, replaced, or busy).
     Bootstrap,
     /// The tick reached the chain; wait the configured interval.
@@ -279,7 +279,7 @@ pub(crate) enum TickOutcome {
 }
 
 /// Inter-tick sleep. Bootstrap ticks retry after [`BOOTSTRAP_REFRESH_SECS`]
-/// so a late profile unlock or a newly-set Blockfrost project id is picked
+/// so a late profile unlock or a newly-set chain endpoint is picked
 /// up within tens of seconds; otherwise the configured interval applies,
 /// clamped up to [`MIN_REFRESH_SECS`].
 pub(crate) fn next_delay(outcome: &TickOutcome) -> Duration {
@@ -327,7 +327,7 @@ where
     let settings = match db
         .run("registry.refresh-settings", |database| {
             Ok(RefreshSettings {
-                project_id: crate::cardano::blockfrost::resolve_project_id(Some(database.conn())),
+                endpoints: crate::cardano::chain_http::resolve_endpoints(Some(database.conn())),
                 interval_secs: crate::settings::SettingsStore::get(
                     database.conn(),
                     crate::settings::registry::keys::REGISTRY_REFRESH_SECS,
@@ -350,8 +350,8 @@ where
     };
     let Some(ledger) = ledger_factory(&settings) else {
         log::debug!(
-            "registry refresh: skipping tick — no Blockfrost project id configured \
-                 (set in Settings → Cardano or via BLOCKFROST_PROJECT_ID); \
+            "registry refresh: skipping tick — no chain provider configured \
+                 (set in Settings → Cardano or via ALEXANDRIA_CHAIN_ENDPOINT); \
                  polling again in {BOOTSTRAP_REFRESH_SECS}s"
         );
         return TickOutcome::Bootstrap;
@@ -384,7 +384,7 @@ where
         Ok(Err(e)) => log::warn!("registry refresh: apply failed: {e}"),
         // The profile was locked or replaced, or the lane was busy, after the
         // fetch. Nothing was written; retry soon. A fast retry costs one
-        // Blockfrost call per BOOTSTRAP_REFRESH_SECS until the database is
+        // chain call per BOOTSTRAP_REFRESH_SECS until the database is
         // available again — an acceptable trade for prompt pickup.
         Err(error) => {
             log::warn!("registry refresh: chain entries not applied: {error}");
@@ -701,8 +701,8 @@ mod tests {
         // Regression for the P2 round-2 finding: without
         // `BOOTSTRAP_REFRESH_SECS`, a profile unlocked after the
         // first tick had to wait the full `DEFAULT_REFRESH_SECS`
-        // (~1h) before the next tick picked up its Blockfrost
-        // project id.
+        // (~1h) before the next tick picked up its chain provider
+        // configuration.
         use std::sync::atomic::{AtomicUsize, Ordering};
 
         let handle = Arc::new(Mutex::new(Some(test_db())));
@@ -749,8 +749,8 @@ mod tests {
     #[tokio::test]
     async fn refresh_picks_up_fetcher_after_late_arrival() {
         // Regression for the P2 bug where the refresh launcher
-        // resolved Blockfrost once at boot and returned forever if
-        // the project id wasn't set yet. The ledger_factory is
+        // resolved the chain client once at boot and returned forever if
+        // no provider was configured yet. The ledger_factory is
         // queried on every tick — a `None` early and a `Some` later
         // means the entry should still land without restart.
         use std::sync::atomic::{AtomicUsize, Ordering};

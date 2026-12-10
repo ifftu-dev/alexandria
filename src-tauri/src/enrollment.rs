@@ -584,7 +584,7 @@ pub(crate) fn persist_progress(
     // Post-migration 040: completion no longer triggers evidence
     // creation or aggregation. In the VC-first model, element
     // completion is expected to produce a Cardano completion-witness
-    // tx; the Blockfrost observer (Session 2) auto-issues a signed
+    // tx; the chain observer (Session 2) auto-issues a signed
     // VC referencing that tx and writes it to `credentials`. That
     // wiring lands in a follow-up session; for now progress tracking
     // alone is preserved so learners still see their course state

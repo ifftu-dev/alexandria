@@ -18,12 +18,12 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
 use super::reservations::{Outpoint, ReservedOutpoints};
-use super::{blockfrost::TransactionReceipt, ledger::Ledger, tx_builder};
+use super::{chain_http::TransactionReceipt, ledger::Ledger, tx_builder};
 use crate::db::executor::{DatabaseExecutor, DatabaseWorkload};
 use crate::db::Database;
 use crate::profile::scope::ProfileLease;
 
-// The production Blockfrost client and transaction builders only support
+// The production chain HTTP client and transaction builders only support
 // preprod. Network identity is not a project/API key or a particular provider.
 const NETWORK: &str = "cardano-preprod";
 const MAX_ERROR_CHARS: usize = 2048;
@@ -288,7 +288,7 @@ pub fn mark_applied(
 /// Different recovery context for the same operation is an error.
 pub(crate) async fn submit_once<L: Ledger>(
     journal: &Journal,
-    blockfrost: &L,
+    ledger: &L,
     operation: Operation<'_>,
     signed_cbor: &[u8],
     context_json: &str,
@@ -298,14 +298,14 @@ pub(crate) async fn submit_once<L: Ledger>(
         operation,
         signed_cbor,
         context_json,
-        |bytes| async move { blockfrost.submit(&bytes).await },
+        |bytes| async move { ledger.submit(&bytes).await },
     )
     .await
 }
 
 pub(crate) async fn submit_once_with_members<L: Ledger>(
     journal: &Journal,
-    blockfrost: &L,
+    ledger: &L,
     operation: Operation<'_>,
     signed_cbor: &[u8],
     context_json: &str,
@@ -317,7 +317,7 @@ pub(crate) async fn submit_once_with_members<L: Ledger>(
         signed_cbor,
         context_json,
         members,
-        |bytes| async move { blockfrost.submit(&bytes).await },
+        |bytes| async move { ledger.submit(&bytes).await },
     )
     .await
 }
@@ -1701,7 +1701,7 @@ mod tests {
             }
         })
         .await;
-        let client = chain.client(crate::cardano::blockfrost::RequestLimits::PRODUCTION);
+        let client = chain.client(crate::cardano::chain_http::RequestLimits::PRODUCTION);
         let task_journal = journal.clone();
         let task_client = client.clone();
         let task_bytes = bytes.clone();

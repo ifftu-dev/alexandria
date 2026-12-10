@@ -1,7 +1,7 @@
 //! Reader for the on-chain relay registry (metadata label
 //! [`REGISTRY_LABEL`]). The governance key publishes a metadata-only tx
 //! listing the relay PeerIds authorized to issue username receipts; this
-//! module fetches the latest such tx via Blockfrost, verifies it was
+//! module fetches the latest such tx via the ledger, verifies it was
 //! authored by the pinned governance address, and feeds the result into
 //! [`relay_registry::set_onchain_issuers`].
 //!
@@ -23,7 +23,7 @@ use crate::p2p::relay_registry::{self, REGISTRY_LABEL};
 /// Metadata payload shape under the label: `{ "v": 1, "seq": N,
 /// "r": [ "<peer_id>", … ] }`. Returns `(seq, peer_ids)`.
 ///
-/// Integers may arrive from Blockfrost as JSON numbers or strings
+/// Integers may arrive from the chain API as JSON numbers or strings
 /// (metadata encodings differ); both are accepted.
 pub fn parse_registry_metadata(json: &serde_json::Value) -> Option<(u64, Vec<String>)> {
     let seq = json.get("seq").and_then(|s| {

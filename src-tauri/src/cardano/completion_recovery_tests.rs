@@ -514,7 +514,7 @@ impl Ledger for NoTip<'_> {
     async fn receipt(
         &self,
         tx_hash: &str,
-    ) -> Result<Option<super::super::blockfrost::TransactionReceipt>, String> {
+    ) -> Result<Option<super::super::ledger::TransactionReceipt>, String> {
         self.0.receipt(tx_hash).await
     }
     async fn tx_cbor(&self, tx_hash: &str) -> Result<Option<Vec<u8>>, String> {

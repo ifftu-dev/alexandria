@@ -53,6 +53,12 @@ pub struct NetworkProfile {
     pub profile_revision: u32,
     pub cardano_network: String,
     pub cardano_network_magic: u64,
+    /// Ordered list of Cardano chain HTTP providers for this network, tried in
+    /// order with automatic failover. Empty until the Release 1 profile
+    /// revision populates a default endpoint; [`Self::validate_chain_providers`]
+    /// enforces non-empty presence.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub chain_providers: Vec<ChainProviderProfile>,
     pub relays: Vec<RelayProfile>,
     pub receipt_issuer_keys: Vec<String>,
     pub stake_registry_founder_keys: Vec<NamedVerifyingKey>,
@@ -152,6 +158,24 @@ impl AnchorSponsorProfile {
         }
         Ok(())
     }
+}
+
+/// A Cardano chain HTTP provider entry in a network profile.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct ChainProviderProfile {
+    /// Public HTTPS base URL of the provider, without a trailing `/`.
+    pub base_url: String,
+    /// Wire protocol served by this endpoint.
+    pub kind: ChainProviderKind,
+}
+
+/// Wire protocol spoken by a [`ChainProviderProfile`].
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]
+#[serde(rename_all = "snake_case")]
+pub enum ChainProviderKind {
+    /// Cardano HTTP REST API shape (e.g. Dolos minibf).
+    CardanoHttp,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -288,6 +312,7 @@ impl NetworkProfile {
             return invalid("profile_revision must be greater than zero");
         }
         validate_identifier("cardano_network", &self.cardano_network)?;
+        validate_chain_provider_entries(&self.chain_providers)?;
         if self.relays.is_empty() {
             return invalid("at least one relay is required");
         }
@@ -497,6 +522,16 @@ impl NetworkProfile {
         Ok(())
     }
 
+    /// Require that this profile lists at least one valid chain provider.
+    /// Kept separate from [`Self::validate`] until the bundled preprod profile
+    /// ships its default provider list in the Release 1 profile revision.
+    pub fn validate_chain_providers(&self) -> Result<(), NetworkProfileError> {
+        if self.chain_providers.is_empty() {
+            return invalid("at least one chain provider is required");
+        }
+        validate_chain_provider_entries(&self.chain_providers)
+    }
+
     /// Where to download the screen file with BLAKE3 `blake3` of the release
     /// tagged `release_tag`, one address per origin, in profile order.
     pub fn plugin_file_urls(&self, release_tag: &str, blake3: &str) -> Vec<String> {
@@ -617,6 +652,28 @@ fn validate_relay_transports(
         return invalid(format!(
             "relay {dns_name} must list tcp among its transports"
         ));
+    }
+    Ok(())
+}
+
+fn validate_chain_provider_entries(
+    providers: &[ChainProviderProfile],
+) -> Result<(), NetworkProfileError> {
+    let mut seen = HashSet::new();
+    for provider in providers {
+        validate_https_page(&provider.base_url)?;
+        if provider.base_url.ends_with('/') {
+            return invalid(format!(
+                "chain provider base_url must not end with '/': {}",
+                provider.base_url
+            ));
+        }
+        if !seen.insert(provider.base_url.as_str()) {
+            return invalid(format!(
+                "duplicate chain provider base_url: {}",
+                provider.base_url
+            ));
+        }
     }
     Ok(())
 }
@@ -1127,5 +1184,96 @@ mod tests {
             profile.verify_embedded_resources(),
             Err(NetworkProfileError::BootstrapRegistryMismatch)
         ));
+    }
+
+    fn parse_with_chain_providers(
+        value: Option<serde_json::Value>,
+    ) -> Result<NetworkProfile, NetworkProfileError> {
+        let mut doc: serde_json::Value = serde_json::from_slice(EMBEDDED_PREPROD_JSON).unwrap();
+        let root = doc.as_object_mut().unwrap();
+        match value {
+            Some(value) => root.insert("chain_providers".into(), value),
+            None => root.remove("chain_providers"),
+        };
+        NetworkProfile::parse(&serde_json::to_vec(&doc).unwrap())
+    }
+
+    #[test]
+    fn profile_without_chain_providers_fails_validation() {
+        let missing = parse_with_chain_providers(None).unwrap();
+        let err = missing.validate_chain_providers().unwrap_err().to_string();
+        assert!(err.contains("at least one chain provider"), "{err}");
+
+        let empty = parse_with_chain_providers(Some(json!([]))).unwrap();
+        let err = empty.validate_chain_providers().unwrap_err().to_string();
+        assert!(err.contains("at least one chain provider"), "{err}");
+    }
+
+    #[test]
+    fn chain_providers_accept_ordered_https_entries() {
+        let profile = parse_with_chain_providers(Some(json!([
+            { "base_url": "https://chain-a.example", "kind": "cardano_http" },
+            { "base_url": "https://chain-b.example/api/v0", "kind": "cardano_http" }
+        ])))
+        .unwrap();
+        profile.validate_chain_providers().unwrap();
+        assert_eq!(
+            profile.chain_providers,
+            vec![
+                ChainProviderProfile {
+                    base_url: "https://chain-a.example".into(),
+                    kind: ChainProviderKind::CardanoHttp,
+                },
+                ChainProviderProfile {
+                    base_url: "https://chain-b.example/api/v0".into(),
+                    kind: ChainProviderKind::CardanoHttp,
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn chain_providers_refuse_unknown_kind_extra_fields_or_bad_urls() {
+        for (value, what) in [
+            (
+                json!([{ "base_url": "https://chain.example", "kind": "unknown_kind" }]),
+                "unknown kind",
+            ),
+            (
+                json!([{ "base_url": "https://chain.example", "kind": "cardano_http", "api_key": "secret" }]),
+                "unknown field",
+            ),
+            (json!("https://chain.example"), "not a list"),
+        ] {
+            assert!(
+                matches!(
+                    parse_with_chain_providers(Some(value)),
+                    Err(NetworkProfileError::InvalidJson(_))
+                ),
+                "{what} was accepted"
+            );
+        }
+
+        for bad_url in [
+            "http://chain.example",
+            "https://chain.example/",
+            "https://chain.example/api/v0/",
+            "https://chain.example?x=1",
+            "https://user@chain.example",
+            "https://chain.example#frag",
+            "https://placeholder.example",
+            "not a url",
+        ] {
+            let result = parse_with_chain_providers(Some(json!([
+                { "base_url": bad_url, "kind": "cardano_http" }
+            ])));
+            assert!(result.is_err(), "{bad_url} was accepted");
+        }
+
+        let dup = parse_with_chain_providers(Some(json!([
+            { "base_url": "https://chain.example", "kind": "cardano_http" },
+            { "base_url": "https://chain.example", "kind": "cardano_http" }
+        ])));
+        assert!(dup.is_err(), "duplicate chain provider was accepted");
     }
 }

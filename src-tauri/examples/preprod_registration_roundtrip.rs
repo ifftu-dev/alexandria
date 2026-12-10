@@ -22,8 +22,8 @@
 //! - `Ledger::receipt` + `Ledger::tx_cbor` + `tx_witnesses_include_stake_key`
 //! - `p2p::registry_chain::fetch_chain_entries`
 //!
-//! Required env (one of the two modes above) plus:
-//!   BLOCKFROST_PROJECT_ID    preprod project id
+//! Required env (one of the two modes above) plus (unless profile lists a provider):
+//!   ALEXANDRIA_CHAIN_ENDPOINT  Cardano HTTP chain endpoint base URL
 //!
 //! Optional env:
 //!   ALEXANDRIA_TEST_PUBKEY   32-byte hex pubkey to register. Defaults to
@@ -136,8 +136,10 @@ fn load_keys() -> Result<KeyMaterial> {
 #[tokio::main]
 async fn main() -> Result<()> {
     app_lib::install_tls_provider();
-    let project_id = env::var("BLOCKFROST_PROJECT_ID")
-        .context("BLOCKFROST_PROJECT_ID env var required (preprod)")?;
+    let endpoints = app_lib::cardano::chain_http::resolve_endpoints(None);
+    if endpoints.is_empty() {
+        bail!("set ALEXANDRIA_CHAIN_ENDPOINT or configure chain_providers in preprod.json");
+    }
     let valid_secs: i64 = env::var("ALEXANDRIA_TEST_VALID_SECS")
         .ok()
         .and_then(|s| s.parse().ok())
@@ -185,7 +187,7 @@ async fn main() -> Result<()> {
     }
 
     let ledger =
-        ledger::preprod(project_id.clone()).map_err(|e| anyhow!("ledger::preprod: {e}"))?;
+        ledger::from_endpoints(endpoints).map_err(|e| anyhow!("ledger::from_endpoints: {e}"))?;
 
     eprintln!("[smoke] building registration tx…");
     let tx_result = build_registration_tx(

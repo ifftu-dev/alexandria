@@ -1,6 +1,6 @@
 //! Completion-witness observer (post-migration 040 VC-first path).
 //!
-//! Watches Blockfrost for mints under the `completion_minting` policy
+//! Watches the chain ledger for mints under the `completion_minting` policy
 //! (compiled from `cardano/governance/validators/completion.ak`) and
 //! turns each newly-observed mint into a [`CompletionObservation`] row
 //! in the local DB. The auto-issuance pipeline (see
@@ -32,7 +32,7 @@
 //!
 //! Encoded as a Plutus `Constr 0 [ByteString, ByteString, ByteString, Int]`.
 //! We parse that shape directly from the hex-encoded CBOR returned by
-//! Blockfrost — no script-side validation is repeated here (the
+//! the chain provider — no script-side validation is repeated here (the
 //! validator already enforced the invariants on-chain).
 
 use std::sync::{Arc, Mutex};
@@ -329,7 +329,7 @@ fn insert_observation(
 /// ([`crate::commands::completion`]): right after the learner submits
 /// their own completion-mint tx, we already know every field the
 /// observer would later decode from the chain, so we persist the row
-/// immediately. Recording it here means the async Blockfrost observer
+/// immediately. Recording it here means the async chain observer
 /// dedups against this same row (via [`observation_exists`]) instead of
 /// re-ingesting the mint it eventually sees on-chain and issuing a
 /// duplicate VC.

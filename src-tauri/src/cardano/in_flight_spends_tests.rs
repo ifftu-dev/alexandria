@@ -94,7 +94,7 @@ async fn a_completion_mint_and_an_issuer_paid_anchor_in_one_pass_spend_different
         .unwrap();
     anchor_queue::tick(
         &journal,
-        Some(&ledger),
+        &ledger,
         Some(&wallet),
         None,
         &BatchPolicy::default(),

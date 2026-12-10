@@ -129,7 +129,7 @@ impl Node {
     async fn tick(&self, now: &str) -> u32 {
         tick(
             &self.profile.background(),
-            Some(&self.ledger),
+            &self.ledger,
             Some(&self.wallet),
             self.sponsor.as_ref(),
             &self.policy,
@@ -484,7 +484,7 @@ async fn an_expired_batch_releases_its_credentials_into_a_new_batch() {
     // After the release's backoff.
     tick(
         &node.profile.background(),
-        Some(&ledger_ok),
+        &ledger_ok,
         Some(&node.wallet),
         None,
         &node.policy,
@@ -521,22 +521,6 @@ async fn credentials_of_another_issuer_are_never_anchored() {
     node.tick(T0_PLUS_7H).await;
     assert!(node.ledger.submissions().is_empty());
     assert_eq!(node.state(&vc).status, AnchorStatus::Pending);
-}
-
-#[tokio::test]
-async fn an_idle_node_without_a_ledger_does_nothing() {
-    let profile = TestProfile::migrated();
-    let processed = tick::<FakeLedger>(
-        &profile.background(),
-        None,
-        None,
-        None,
-        &BatchPolicy::default(),
-        T0,
-    )
-    .await
-    .unwrap();
-    assert_eq!(processed, 0);
 }
 
 #[tokio::test]
@@ -584,7 +568,7 @@ async fn an_imported_receipt_is_observed_on_the_ledger_and_then_verifies() {
         // back; the second reaches the real one.
         tick(
             &holder.background(),
-            Some(&issuer_node.ledger),
+            &issuer_node.ledger,
             None,
             None,
             &BatchPolicy::default(),
@@ -904,12 +888,16 @@ async fn one_anchoring_pass_reads_the_tip_once() {
 /// `ALEXANDRIA_ANCHOR_SPONSOR` (an `anchor_sponsor` JSON object) or
 /// `ALEXANDRIA_ANCHOR_FUNDING=issuer` says otherwise. The wallet needs an
 /// ADA-only UTxO of 5 tADA or more:
-///   BLOCKFROST_PROJECT_ID=preprod… ALEXANDRIA_TEST_MNEMONIC_FILE=… \
+///   ALEXANDRIA_CHAIN_ENDPOINT=https://… ALEXANDRIA_TEST_MNEMONIC_FILE=… \
 ///     cargo test -p alexandria-node live_batch_anchor_preprod -- --ignored --nocapture
 #[tokio::test]
 #[ignore]
 async fn live_batch_anchor_preprod() {
-    let pid = std::env::var("BLOCKFROST_PROJECT_ID").expect("BLOCKFROST_PROJECT_ID");
+    let endpoints = crate::cardano::chain_http::resolve_endpoints(None);
+    assert!(
+        !endpoints.is_empty(),
+        "set ALEXANDRIA_CHAIN_ENDPOINT or configure chain_providers in preprod.json"
+    );
     let mnemonic = std::fs::read_to_string(
         std::env::var("ALEXANDRIA_TEST_MNEMONIC_FILE").expect("ALEXANDRIA_TEST_MNEMONIC_FILE"),
     )
@@ -927,7 +915,7 @@ async fn live_batch_anchor_preprod() {
     let wallet = crate::crypto::wallet::wallet_from_mnemonic(mnemonic.trim()).unwrap();
     let issuer = Issuer::from_wallet(&wallet);
     let profile = TestProfile::migrated();
-    let ledger = crate::cardano::ledger::preprod(pid).unwrap();
+    let ledger = crate::cardano::ledger::from_endpoints(endpoints).unwrap();
     let policy = BatchPolicy {
         cap: 2,
         ..BatchPolicy::default()
@@ -942,7 +930,7 @@ async fn live_batch_anchor_preprod() {
         async move {
             tick(
                 &journal,
-                Some(ledger),
+                ledger,
                 Some(wallet),
                 sponsor,
                 policy,
