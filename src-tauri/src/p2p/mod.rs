@@ -14,6 +14,7 @@ pub mod network;
 pub mod opinions;
 pub mod peer_exchange;
 pub mod profile_fetch;
+pub mod protocols;
 pub mod rate_limit;
 pub mod registry;
 pub mod registry_chain;

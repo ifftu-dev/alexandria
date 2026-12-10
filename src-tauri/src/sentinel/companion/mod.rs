@@ -51,8 +51,11 @@ use crate::sentinel::attestation::{
     self as att, native::Captured, DeviceAttestation, TrustConfig, Unverified,
 };
 
-/// ALPN of the companion protocol on the shared iroh endpoint.
-pub const ALPN: &[u8] = b"alexandria/sentinel-companion/1";
+/// Network-scoped ALPN of the companion protocol on the shared iroh endpoint
+/// (`{protocol_namespace}/sentinel-companion/1`).
+pub fn alpn() -> &'static [u8] {
+    &crate::p2p::protocols::WireProtocols::active().sentinel_companion_alpn
+}
 /// How long an offer stays valid (seconds).
 pub const OFFER_TTL_SECS: i64 = 300;
 

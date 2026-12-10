@@ -3,12 +3,13 @@
 //! discovery, gossip, sync or inbound application protocols.
 use super::guardian::{GuardianRequest, GuardianResponse};
 use super::network::{NetworkError, P2pNode, SwarmCommand};
+use super::protocols::WireProtocols;
 use futures::StreamExt;
 use libp2p::{
     identity::Keypair,
     relay, request_response,
     swarm::{NetworkBehaviour, SwarmEvent},
-    tls, yamux, StreamProtocol, SwarmBuilder,
+    tls, yamux, SwarmBuilder,
 };
 use std::collections::HashMap;
 use tokio::sync::mpsc;
@@ -39,7 +40,7 @@ impl P2pNode {
                 relay,
                 guardian: request_response::cbor::Behaviour::new(
                     [(
-                        StreamProtocol::new(super::guardian::PROTOCOL),
+                        WireProtocols::active().guardian.clone(),
                         request_response::ProtocolSupport::Outbound,
                     )],
                     request_response::Config::default()

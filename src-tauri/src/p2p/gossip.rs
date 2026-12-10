@@ -1,11 +1,9 @@
 use ed25519_dalek::SigningKey;
 
 use super::network::{NetworkError, P2pNode};
+use super::protocols::TopicKind;
 use super::signing::sign_gossip_message;
-use super::types::{
-    SignedGossipMessage, TOPIC_CATALOG, TOPIC_GOVERNANCE, TOPIC_OPINIONS, TOPIC_PINBOARD,
-    TOPIC_PROFILES, TOPIC_VC_DID, TOPIC_VC_PRESENTATION, TOPIC_VC_STATUS,
-};
+use super::types::SignedGossipMessage;
 
 /// High-level gossip operations for publishing typed messages.
 ///
@@ -17,7 +15,7 @@ use super::types::{
 /// Each `publish_*` method:
 /// 1. Wraps the payload in a `SignedGossipMessage` envelope (signed)
 /// 2. Serializes the envelope to JSON bytes
-/// 3. Publishes via the GossipSub topic
+/// 3. Publishes via the node's network-scoped GossipSub topic
 impl P2pNode {
     /// Publish a course announcement to the catalog topic.
     pub async fn publish_catalog(
@@ -26,8 +24,13 @@ impl P2pNode {
         signing_key: &SigningKey,
         stake_address: &str,
     ) -> Result<(), NetworkError> {
-        self.sign_and_publish(TOPIC_CATALOG, payload, signing_key, stake_address)
-            .await
+        self.sign_and_publish(
+            self.protocols().topic(TopicKind::Catalog),
+            payload,
+            signing_key,
+            stake_address,
+        )
+        .await
     }
 
     /// Publish a governance announcement to the governance topic.
@@ -37,8 +40,13 @@ impl P2pNode {
         signing_key: &SigningKey,
         stake_address: &str,
     ) -> Result<(), NetworkError> {
-        self.sign_and_publish(TOPIC_GOVERNANCE, payload, signing_key, stake_address)
-            .await
+        self.sign_and_publish(
+            self.protocols().topic(TopicKind::Governance),
+            payload,
+            signing_key,
+            stake_address,
+        )
+        .await
     }
 
     /// Publish a profile CID announcement to the profiles topic.
@@ -48,8 +56,13 @@ impl P2pNode {
         signing_key: &SigningKey,
         stake_address: &str,
     ) -> Result<(), NetworkError> {
-        self.sign_and_publish(TOPIC_PROFILES, payload, signing_key, stake_address)
-            .await
+        self.sign_and_publish(
+            self.protocols().topic(TopicKind::Profiles),
+            payload,
+            signing_key,
+            stake_address,
+        )
+        .await
     }
 
     /// Publish a Field Commentary opinion to the opinions topic.
@@ -59,8 +72,13 @@ impl P2pNode {
         signing_key: &SigningKey,
         stake_address: &str,
     ) -> Result<(), NetworkError> {
-        self.sign_and_publish(TOPIC_OPINIONS, payload, signing_key, stake_address)
-            .await
+        self.sign_and_publish(
+            self.protocols().topic(TopicKind::Opinions),
+            payload,
+            signing_key,
+            stake_address,
+        )
+        .await
     }
 
     // ---- VC-first migration (PRs 9, 10, 11) -----------------------------
@@ -73,8 +91,13 @@ impl P2pNode {
         signing_key: &SigningKey,
         stake_address: &str,
     ) -> Result<(), NetworkError> {
-        self.sign_and_publish(TOPIC_VC_DID, payload, signing_key, stake_address)
-            .await
+        self.sign_and_publish(
+            self.protocols().topic(TopicKind::VcDid),
+            payload,
+            signing_key,
+            stake_address,
+        )
+        .await
     }
 
     /// Publish a status list snapshot or delta, revocation or suspension (§11.2).
@@ -84,8 +107,13 @@ impl P2pNode {
         signing_key: &SigningKey,
         stake_address: &str,
     ) -> Result<(), NetworkError> {
-        self.sign_and_publish(TOPIC_VC_STATUS, payload, signing_key, stake_address)
-            .await
+        self.sign_and_publish(
+            self.protocols().topic(TopicKind::VcStatus),
+            payload,
+            signing_key,
+            stake_address,
+        )
+        .await
     }
 
     /// Publish a selective-disclosure presentation envelope (§18).
@@ -95,8 +123,13 @@ impl P2pNode {
         signing_key: &SigningKey,
         stake_address: &str,
     ) -> Result<(), NetworkError> {
-        self.sign_and_publish(TOPIC_VC_PRESENTATION, payload, signing_key, stake_address)
-            .await
+        self.sign_and_publish(
+            self.protocols().topic(TopicKind::VcPresentation),
+            payload,
+            signing_key,
+            stake_address,
+        )
+        .await
     }
 
     /// Publish a PinBoard pinning commitment (§12 + §20.4).
@@ -106,8 +139,13 @@ impl P2pNode {
         signing_key: &SigningKey,
         stake_address: &str,
     ) -> Result<(), NetworkError> {
-        self.sign_and_publish(TOPIC_PINBOARD, payload, signing_key, stake_address)
-            .await
+        self.sign_and_publish(
+            self.protocols().topic(TopicKind::Pinboard),
+            payload,
+            signing_key,
+            stake_address,
+        )
+        .await
     }
 
     /// Sign a payload, wrap it in an envelope, and publish to the topic.

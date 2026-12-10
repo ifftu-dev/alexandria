@@ -33,9 +33,6 @@ use tokio::task::JoinHandle;
 /// How long a learned provider entry stays valid before it must be re-announced.
 const PROVIDER_TTL: Duration = Duration::from_secs(15 * 60);
 
-/// Domain-separated seed for the shared content-discovery gossip topic.
-const DISCOVERY_TOPIC_SEED: &[u8] = b"alexandria/content-discovery/v1";
-
 /// A wire announcement: the sender endpoint holds these hashes.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct Announce {
@@ -88,9 +85,10 @@ impl ContentDiscovery {
         }
     }
 
-    /// The shared discovery topic id (BLAKE3 of the domain-separated seed).
+    /// The network-scoped discovery topic id (BLAKE3 of `{protocol_namespace}/content-discovery/v1`).
     fn topic_id() -> TopicId {
-        let hash = blake3::hash(DISCOVERY_TOPIC_SEED);
+        let seed = &crate::p2p::protocols::WireProtocols::active().content_discovery_seed;
+        let hash = blake3::hash(seed.as_bytes());
         TopicId::from_bytes(*hash.as_bytes())
     }
 

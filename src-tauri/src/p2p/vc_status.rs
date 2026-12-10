@@ -96,7 +96,7 @@ pub async fn publish_documents(
 #[cfg(test)]
 pub(crate) fn stub_msg(payload: &[u8]) -> SignedGossipMessage {
     SignedGossipMessage {
-        topic: crate::p2p::types::TOPIC_VC_STATUS.into(),
+        topic: crate::p2p::types::topic_vc_status().into(),
         payload: payload.to_vec(),
         signature: vec![0u8; 64],
         public_key: vec![0u8; 32],

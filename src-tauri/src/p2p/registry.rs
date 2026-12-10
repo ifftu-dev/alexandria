@@ -31,10 +31,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::network_profile::{embedded_preprod, NamedVerifyingKey};
 
-use super::types::{
-    SignedGossipMessage, TOPIC_GOAL_TEMPLATES, TOPIC_GOVERNANCE, TOPIC_PLUGIN_ATTESTATIONS,
-    TOPIC_QUESTION_BANKS, TOPIC_SENTINEL_PRIORS, TOPIC_TAXONOMY,
-};
+use super::protocols::{TopicKind, WireProtocols};
+use super::types::SignedGossipMessage;
 
 /// Snapshot format version. Bump if the canonical-bytes layout changes
 /// so old releases reject incompatible snapshots instead of silently
@@ -408,14 +406,21 @@ pub fn load_bootstrap_if_present(
 /// in the registry. Non-privileged topics skip the check entirely so
 /// arbitrary peers (profiles, opinions, catalog, …) can still gossip.
 pub fn is_privileged_topic(topic: &str) -> bool {
+    is_privileged_topic_for(WireProtocols::active(), topic)
+}
+
+/// [`is_privileged_topic`] scoped to a specific [`WireProtocols`] namespace.
+pub fn is_privileged_topic_for(protocols: &WireProtocols, topic: &str) -> bool {
     matches!(
-        topic,
-        TOPIC_TAXONOMY
-            | TOPIC_GOVERNANCE
-            | TOPIC_SENTINEL_PRIORS
-            | TOPIC_PLUGIN_ATTESTATIONS
-            | TOPIC_GOAL_TEMPLATES
-            | TOPIC_QUESTION_BANKS
+        protocols.parse_topic(topic),
+        Some(
+            TopicKind::Taxonomy
+                | TopicKind::Governance
+                | TopicKind::SentinelPriors
+                | TopicKind::PluginAttestations
+                | TopicKind::GoalTemplates
+                | TopicKind::QuestionBanks
+        )
     )
 }
 
@@ -726,17 +731,22 @@ mod tests {
 
     #[test]
     fn privileged_topics_recognized() {
-        assert!(is_privileged_topic(TOPIC_TAXONOMY));
-        assert!(is_privileged_topic(TOPIC_GOVERNANCE));
-        assert!(is_privileged_topic(TOPIC_SENTINEL_PRIORS));
-        assert!(is_privileged_topic(TOPIC_PLUGIN_ATTESTATIONS));
+        use crate::p2p::types::{
+            topic_governance, topic_plugin_attestations, topic_sentinel_priors, topic_taxonomy,
+        };
+        assert!(is_privileged_topic(topic_taxonomy()));
+        assert!(is_privileged_topic(topic_governance()));
+        assert!(is_privileged_topic(topic_sentinel_priors()));
+        assert!(is_privileged_topic(topic_plugin_attestations()));
+        // Unscoped legacy topic names are not privileged topics in the active namespace.
+        assert!(!is_privileged_topic("/alexandria/taxonomy/1.0"));
     }
 
     #[test]
     fn non_privileged_topics_pass_through() {
-        use crate::p2p::types::{TOPIC_CATALOG, TOPIC_OPINIONS, TOPIC_PROFILES};
-        assert!(!is_privileged_topic(TOPIC_CATALOG));
-        assert!(!is_privileged_topic(TOPIC_PROFILES));
-        assert!(!is_privileged_topic(TOPIC_OPINIONS));
+        use crate::p2p::types::{topic_catalog, topic_opinions, topic_profiles};
+        assert!(!is_privileged_topic(topic_catalog()));
+        assert!(!is_privileged_topic(topic_profiles()));
+        assert!(!is_privileged_topic(topic_opinions()));
     }
 }

@@ -1,4 +1,4 @@
-//! Guardian link protocol (`/alexandria/guardian/1.0`).
+//! Guardian link protocol (`{protocol_namespace}/guardian/1.0`).
 //!
 //! Cross-USER by design — unlike device sync there is no stake-address
 //! match. The authentication chain:
@@ -27,8 +27,6 @@
 use chrono::{DateTime, NaiveDateTime, SecondsFormat, Utc};
 use rusqlite::{Connection, OptionalExtension};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
-
-pub(crate) const PROTOCOL: &str = "/alexandria/guardian/1.0";
 
 pub use crate::domain::guardian::{
     AssessmentDisclosureInput, AssessmentDisclosurePreview, AssessmentDisclosureRecord,
@@ -4348,7 +4346,9 @@ mod tests {
                 sealed_marker: vec![],
             },
         ];
-        let protocol = libp2p::StreamProtocol::new("/alexandria/guardian/1.0");
+        let protocol = crate::p2p::protocols::WireProtocols::active()
+            .guardian
+            .clone();
         let mut current = Codec::<GuardianRequest, ()>::default();
         let mut legacy = Codec::<Legacy, ()>::default();
         for req in requests {

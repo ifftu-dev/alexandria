@@ -365,7 +365,10 @@ impl ContentNode {
             .accept(iroh_blobs::ALPN, blobs)
             .accept(iroh_gossip::ALPN, gossip.clone())
             .accept(live::ALPN, live.protocol_handler())
-            .accept(crate::sentinel::companion::ALPN, self.companion.protocol())
+            .accept(
+                crate::sentinel::companion::alpn(),
+                self.companion.protocol(),
+            )
             .spawn();
         crate::diag::log("node.start: router spawned OK");
 
