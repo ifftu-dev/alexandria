@@ -38,7 +38,7 @@ use libp2p::core::upgrade;
 use libp2p::identity::Keypair;
 use libp2p::multiaddr::Protocol;
 use libp2p::swarm::{NetworkBehaviour, SwarmEvent};
-use libp2p::{identify, noise, relay, tcp, yamux, Multiaddr, PeerId, SwarmBuilder, Transport};
+use libp2p::{identify, relay, tcp, tls, yamux, Multiaddr, PeerId, SwarmBuilder, Transport};
 use rcgen::{BasicConstraints, CertificateParams, IsCa, Issuer, KeyPair};
 use rustls::pki_types::PrivateKeyDer;
 use rustls::quic::{DirectionalKeys, Keys, Version};
@@ -58,8 +58,8 @@ const STEP_TIMEOUT: Duration = Duration::from_secs(15);
 // ── Recorded baseline expectations ───────────────────────────────────
 
 const EXPECTED_LIBP2P_QUIC: KeyExchange = KeyExchange::Group(NamedGroup::X25519MLKEM768);
-const EXPECTED_LIBP2P_TCP: KeyExchange = KeyExchange::Noise;
-const EXPECTED_LIBP2P_RELAY_CIRCUIT: KeyExchange = KeyExchange::Noise;
+const EXPECTED_LIBP2P_TCP: KeyExchange = KeyExchange::Group(NamedGroup::X25519MLKEM768);
+const EXPECTED_LIBP2P_RELAY_CIRCUIT: KeyExchange = KeyExchange::Group(NamedGroup::X25519MLKEM768);
 const EXPECTED_IROH: KeyExchange = KeyExchange::Group(NamedGroup::X25519MLKEM768);
 const EXPECTED_HTTPS: KeyExchange = KeyExchange::Group(NamedGroup::X25519);
 
@@ -169,6 +169,135 @@ async fn transport_key_exchange_baseline() {
     );
 }
 
+// ── Noise refusal test ───────────────────────────────────────────────
+
+/// Minimal security upgrade that proposes only `/noise`, without pulling
+/// `libp2p-noise` or `snow` into the dependency tree.
+#[derive(Clone, Debug, Default)]
+struct NoiseOnlyOffer;
+
+impl libp2p::core::UpgradeInfo for NoiseOnlyOffer {
+    type Info = &'static str;
+    type InfoIter = std::iter::Once<Self::Info>;
+
+    fn protocol_info(&self) -> Self::InfoIter {
+        std::iter::once("/noise")
+    }
+}
+
+impl<C> libp2p::core::upgrade::OutboundConnectionUpgrade<C> for NoiseOnlyOffer
+where
+    C: Send + 'static,
+{
+    type Output = (PeerId, C);
+    type Error = io::Error;
+    type Future = std::future::Ready<Result<Self::Output, Self::Error>>;
+
+    fn upgrade_outbound(self, _socket: C, _info: Self::Info) -> Self::Future {
+        std::future::ready(Err(io::Error::other(
+            "listener unexpectedly accepted /noise security upgrade",
+        )))
+    }
+}
+
+impl<C> libp2p::core::upgrade::InboundConnectionUpgrade<C> for NoiseOnlyOffer
+where
+    C: Send + 'static,
+{
+    type Output = (PeerId, C);
+    type Error = io::Error;
+    type Future = std::future::Ready<Result<Self::Output, Self::Error>>;
+
+    fn upgrade_inbound(self, _socket: C, _info: Self::Info) -> Self::Future {
+        std::future::ready(Err(io::Error::other(
+            "dialer unexpectedly accepted /noise security upgrade",
+        )))
+    }
+}
+
+#[tokio::test]
+async fn noise_only_peer_is_refused() {
+    use libp2p::core::transport::upgrade::Version;
+    use libp2p::swarm::dial_opts::DialOpts;
+    use libp2p::swarm::{dummy, DialError};
+
+    let (event_tx, _event_rx) = mpsc::channel(64);
+    let mut app_node = start_loopback_node_with_db(Keypair::generate_ed25519(), event_tx, None)
+        .await
+        .expect("start app P2pNode");
+    let app_peer_id = *app_node.peer_id();
+
+    let listen_addr: Multiaddr = tokio::time::timeout(STEP_TIMEOUT, async {
+        loop {
+            let status = app_node.status().await.expect("node status");
+            if let Some(addr) = status
+                .listening_addresses
+                .iter()
+                .filter_map(|s| s.parse::<Multiaddr>().ok())
+                .find(|a| a.iter().any(|p| matches!(p, Protocol::Tcp(_))))
+            {
+                return addr;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("app P2pNode failed to report TCP listen address");
+
+    let noise_transport = tcp::tokio::Transport::new(tcp::Config::default())
+        .upgrade(Version::V1)
+        .authenticate(NoiseOnlyOffer)
+        .multiplex(yamux::Config::default())
+        .map(|(peer, muxer), _| (peer, StreamMuxerBox::new(muxer)));
+
+    let mut dialer = SwarmBuilder::with_new_identity()
+        .with_tokio()
+        .with_other_transport(|_| noise_transport)
+        .expect("noise-only dialer transport")
+        .with_behaviour(|_| dummy::Behaviour)
+        .expect("dummy behaviour")
+        .with_swarm_config(|c| c.with_idle_connection_timeout(STEP_TIMEOUT))
+        .build();
+
+    dialer
+        .dial(
+            DialOpts::peer_id(app_peer_id)
+                .addresses(vec![listen_addr])
+                .build(),
+        )
+        .expect("start noise-only dial");
+
+    let error = tokio::time::timeout(STEP_TIMEOUT, async {
+        loop {
+            match dialer.select_next_some().await {
+                SwarmEvent::ConnectionEstablished { peer_id, .. } => {
+                    panic!("noise-only peer unexpectedly connected to {peer_id}");
+                }
+                SwarmEvent::OutgoingConnectionError { error, .. } => return error,
+                _ => {}
+            }
+        }
+    })
+    .await
+    .expect("noise-only dial did not fail in time");
+
+    let error_text = format!("{error:?}");
+    assert!(
+        matches!(error, DialError::Transport(_)) && error_text.contains("Select(Failed)"),
+        "expected multistream-select negotiation failure refusing /noise, got: {error_text}"
+    );
+    assert!(
+        app_node
+            .connected_peers()
+            .await
+            .expect("connected_peers")
+            .is_empty(),
+        "app P2pNode should have no connected peers after refusing a Noise-only dialer"
+    );
+
+    app_node.shutdown().await;
+}
+
 // ── Local libp2p relay fixture ───────────────────────────────────────
 
 #[derive(NetworkBehaviour)]
@@ -192,7 +321,7 @@ impl LocalRelay {
             .with_tokio()
             .with_tcp(
                 tcp::Config::default(),
-                noise::Config::new,
+                tls::Config::new,
                 yamux::Config::default,
             )
             .expect("relay tcp transport")
@@ -345,7 +474,7 @@ async fn probe_libp2p_relay_circuit(relay: &LocalRelay) -> KeyExchange {
     let tapped_relay_transport = relay_transport
         .map(move |conn, _| TapAsyncStream::new(conn, circuit_tx.clone()))
         .upgrade(upgrade::Version::V1Lazy)
-        .authenticate(noise::Config::new(&peer_b_key).expect("peer B noise config"))
+        .authenticate(tls::Config::new(&peer_b_key).expect("peer B tls config"))
         .multiplex(yamux::Config::default())
         .map(|(peer, muxer), _| (peer, StreamMuxerBox::new(muxer)));
 
@@ -353,7 +482,7 @@ async fn probe_libp2p_relay_circuit(relay: &LocalRelay) -> KeyExchange {
         .with_tokio()
         .with_tcp(
             tcp::Config::default(),
-            noise::Config::new,
+            tls::Config::new,
             yamux::Config::default,
         )
         .expect("peer B tcp transport")
