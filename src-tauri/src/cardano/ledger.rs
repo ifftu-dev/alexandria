@@ -28,8 +28,6 @@ pub trait Ledger: Sync {
     fn utxos(&self, address: &str) -> impl Future<Output = Result<Vec<UTxO>, String>> + Send;
     fn protocol_params(&self) -> impl Future<Output = Result<ProtocolParameters, String>> + Send;
     fn tip_slot(&self) -> impl Future<Output = Result<u64, String>> + Send;
-    /// Execution units per redeemer, `(mem, steps)`.
-    fn evaluate(&self, tx: &[u8]) -> impl Future<Output = Result<Vec<(u64, u64)>, String>> + Send;
     /// Submit signed bytes; the ledger's transaction id on acceptance.
     fn submit(&self, tx: &[u8]) -> impl Future<Output = Result<String, String>> + Send;
     /// Inclusion receipt; `None` while the transaction is not on chain.
@@ -91,9 +89,6 @@ impl<L: Ledger + Send> Ledger for Arc<L> {
     }
     fn tip_slot(&self) -> impl Future<Output = Result<u64, String>> + Send {
         (**self).tip_slot()
-    }
-    fn evaluate(&self, tx: &[u8]) -> impl Future<Output = Result<Vec<(u64, u64)>, String>> + Send {
-        (**self).evaluate(tx)
     }
     fn submit(&self, tx: &[u8]) -> impl Future<Output = Result<String, String>> + Send {
         (**self).submit(tx)
@@ -176,9 +171,6 @@ impl Ledger for ChainHttpClient {
     }
     async fn tip_slot(&self) -> Result<u64, String> {
         self.get_tip_slot().await.map_err(|e| e.to_string())
-    }
-    async fn evaluate(&self, tx: &[u8]) -> Result<Vec<(u64, u64)>, String> {
-        self.evaluate_tx(tx).await.map_err(|e| e.to_string())
     }
     async fn submit(&self, tx: &[u8]) -> Result<String, String> {
         self.submit_tx(tx).await.map_err(|e| e.to_string())

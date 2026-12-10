@@ -505,9 +505,6 @@ impl Ledger for NoTip<'_> {
     async fn tip_slot(&self) -> Result<u64, String> {
         Err("tip unavailable".into())
     }
-    async fn evaluate(&self, tx: &[u8]) -> Result<Vec<(u64, u64)>, String> {
-        self.0.evaluate(tx).await
-    }
     async fn submit(&self, tx: &[u8]) -> Result<String, String> {
         self.0.submit(tx).await
     }

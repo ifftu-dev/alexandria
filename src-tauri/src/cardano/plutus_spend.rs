@@ -12,15 +12,17 @@
 //! redeemer at index 0 and never set `script_data_hash`, so every script
 //! tx it built was rejected on-chain.
 //!
-//! Flow: build (estimate) → `evaluate_tx` for real execution units →
-//! rebuild with a real Plutus fee → sign (or hand back unsigned for
-//! out-of-band cardano-cli signing).
+//! Flow: build (initial budget) → local `evaluate_tx_with_ledger` for exact
+//! execution units → rebuild with a real Plutus fee → sign (or hand back
+//! unsigned for out-of-band cardano-cli signing).
 
 use pallas_addresses::Address as PallasAddress;
 use pallas_crypto::hash::Hash;
+use pallas_primitives::conway::RedeemerTag;
 use pallas_txbuilder::{BuildConway, ExUnits, Input, Output, ScriptKind, StagingTransaction};
 
-use super::cost_models::PLUTUS_V3_COST_MODEL;
+use super::cost_models;
+use super::evaluate;
 use super::ledger::Ledger;
 use super::tx_builder::{parse_tx_hash, TxBuildError, TTL_OFFSET};
 
@@ -140,6 +142,8 @@ pub async fn build_spend_unsigned<L: Ledger>(
     // continuing output's lovelace comes from the spent script UTxO plus
     // any top-up from the funding wallet.
     let mint_lovelace = spec.mint.as_ref().map(|(_, _, _, l)| *l).unwrap_or(0);
+    let plutus_v3_cost_model = cost_models::plutus_v3(&params)
+        .map_err(|e| TxBuildError::ScriptEvaluation(e.to_string()))?;
 
     let build =
         |fee: u64, spend_ex: ExUnits, mint_ex: Option<ExUnits>| -> Result<Vec<u8>, TxBuildError> {
@@ -174,7 +178,7 @@ pub async fn build_spend_unsigned<L: Ledger>(
                 )
                 .output(continuing)
                 .collateral_input(Input::new(coll_hash, collateral.tx_index))
-                .language_view(ScriptKind::PlutusV3, PLUTUS_V3_COST_MODEL.to_vec())
+                .language_view(ScriptKind::PlutusV3, plutus_v3_cost_model.to_vec())
                 .fee(fee)
                 .network_id(0);
 
@@ -230,32 +234,50 @@ pub async fn build_spend_unsigned<L: Ledger>(
     let mint_est = spec.mint.as_ref().map(|_| ex(EST_MEM, EST_STEPS));
     let draft = build(est_fee, ex(EST_MEM, EST_STEPS), mint_est)?;
 
-    // evaluate returns per-redeemer ex-units; take the max so both the
-    // spend and any mint redeemer get a safe budget.
-    let (mem, steps) = match ledger.evaluate(&draft).await {
-        Ok(units) if !units.is_empty() => units
-            .into_iter()
-            .fold((0u64, 0u64), |(m, s), (um, us)| (m.max(um), s.max(us))),
-        Ok(_) => (EST_MEM, EST_STEPS),
-        Err(e) => {
-            log::debug!("plutus_spend: evaluate failed, using estimate: {e}");
-            (EST_MEM, EST_STEPS)
-        }
+    // Evaluate locally with `uplc`; any evaluation failure aborts the build.
+    let funding_resolved = evaluate::utxo_to_resolved_input(spec.payment_address, funding)
+        .map_err(|e| TxBuildError::ScriptEvaluation(e.to_string()))?;
+    let slot_config = evaluate::preprod_slot_config();
+    let evaluated = evaluate::evaluate_tx_with_ledger(
+        ledger,
+        &draft,
+        &[funding_resolved],
+        &params,
+        &slot_config,
+    )
+    .await
+    .map_err(|e| TxBuildError::ScriptEvaluation(e.to_string()))?;
+
+    let spend_redeemer = evaluated
+        .iter()
+        .find(|r| r.tag == RedeemerTag::Spend)
+        .ok_or_else(|| {
+            TxBuildError::ScriptEvaluation("evaluator returned no spend redeemer".into())
+        })?;
+    let spend_ex = ex(spend_redeemer.mem, spend_redeemer.steps);
+    let mint_ex = if spec.mint.is_some() {
+        let mint_redeemer = evaluated
+            .iter()
+            .find(|r| r.tag == RedeemerTag::Mint)
+            .ok_or_else(|| {
+                TxBuildError::ScriptEvaluation("evaluator returned no mint redeemer".into())
+            })?;
+        Some(ex(mint_redeemer.mem, mint_redeemer.steps))
+    } else {
+        None
     };
-    let real_mem = if mem == 0 { EST_MEM } else { mem };
-    let real_steps = if steps == 0 { EST_STEPS } else { steps };
+
+    let (total_mem, total_steps) = evaluated
+        .iter()
+        .fold((0u64, 0u64), |(m, s), r| (m + r.mem, s + r.steps));
     let tx_size = draft.len() as u64 + 200;
     let fee = plutus_fee(
         params.min_fee_a,
         params.min_fee_b,
         tx_size,
-        real_mem,
-        real_steps,
+        total_mem,
+        total_steps,
     );
 
-    build(
-        fee,
-        ex(real_mem, real_steps),
-        spec.mint.as_ref().map(|_| ex(real_mem, real_steps)),
-    )
+    build(fee, spend_ex, mint_ex)
 }

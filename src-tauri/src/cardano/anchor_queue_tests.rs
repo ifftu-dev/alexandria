@@ -69,30 +69,11 @@ fn funded(ledger: &FakeLedger, wallet: &Wallet) {
 }
 
 fn sponsor() -> AnchorSponsorProfile {
-    AnchorSponsorProfile {
-        script_hash: "5a".repeat(28),
-        address: script_address(&"5a".repeat(28)),
-        reference_input: format!("{}#0", "7e".repeat(32)),
-        fee_cap_lovelace: 2_000_000,
-        window_ms: 3_600_000,
-        max_validity_ms: 600_000,
-        // Preprod: Shelley slot 86 400 began at 2022-06-21T00:00:00Z.
-        slot_offset_secs: 1_655_683_200,
-    }
-}
-
-fn script_address(script_hash: &str) -> String {
-    use pallas_addresses::{
-        Address, Network, ShelleyAddress, ShelleyDelegationPart, ShelleyPaymentPart,
-    };
-    let hash: [u8; 28] = hex::decode(script_hash).unwrap().try_into().unwrap();
-    Address::from(ShelleyAddress::new(
-        Network::Testnet,
-        ShelleyPaymentPart::script_hash(hash.into()),
-        ShelleyDelegationPart::Null,
-    ))
-    .to_bech32()
-    .unwrap()
+    crate::network_profile::embedded_preprod()
+        .unwrap()
+        .anchor_sponsor
+        .clone()
+        .expect("embedded preprod profile carries anchor_sponsor")
 }
 
 /// A sponsor UTxO whose `next_allowed` is `next_allowed_ms`.
@@ -164,6 +145,7 @@ struct Submitted {
     leaf_count: i64,
     continuing_datum: Option<Vec<u8>>,
     valid_from: Option<u64>,
+    redeemer_units: Vec<(u64, u64)>,
 }
 
 fn decode(hash: &str, bytes: &[u8]) -> Submitted {
@@ -209,6 +191,11 @@ fn decode(hash: &str, bytes: &[u8]) -> Submitted {
         leaf_count: i64::try_from(i128::from(count)).unwrap(),
         continuing_datum,
         valid_from: tx.validity_start(),
+        redeemer_units: tx
+            .redeemers()
+            .iter()
+            .map(|r| (r.ex_units().mem, r.ex_units().steps))
+            .collect(),
     }
 }
 
@@ -327,7 +314,16 @@ async fn a_spendable_sponsor_pays_and_the_issuer_signs_and_lends_collateral() {
         &tx.continuing_datum.expect("continuing datum"),
     );
     assert_eq!(next_allowed, Some((now_ms + profile.window_ms) as i64));
-    assert!(node.ledger.evaluations() > 0, "fee from evaluated units");
+    assert_eq!(tx.redeemer_units.len(), 1, "one sponsor spend redeemer");
+    let (mem, steps) = tx.redeemer_units[0];
+    assert!(
+        mem > 0 && mem < crate::cardano::plutus_spend::EST_MEM,
+        "mem {mem} came from local evaluation, not estimate"
+    );
+    assert!(
+        steps > 0 && steps < crate::cardano::plutus_spend::EST_STEPS,
+        "steps {steps} came from local evaluation, not estimate"
+    );
     assert_eq!(node.state(&vc).status, AnchorStatus::Submitted);
 }
 
