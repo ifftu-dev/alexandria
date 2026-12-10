@@ -17,7 +17,7 @@
 
 use libp2p::PeerId;
 
-use super::blockfrost::BlockfrostClient;
+use super::ledger::Ledger;
 use crate::p2p::relay_registry::{self, REGISTRY_LABEL};
 
 /// Metadata payload shape under the label: `{ "v": 1, "seq": N,
@@ -46,12 +46,19 @@ pub fn parse_registry_metadata(json: &serde_json::Value) -> Option<(u64, Vec<Str
 /// `(seq, peer_ids)` of the highest-seq registry tx that was authored by
 /// the configured governance anchor, or `None` when governance is disabled,
 /// none exists, or the chain is unreachable.
-pub async fn fetch_authorized_issuers(blockfrost: &BlockfrostClient) -> Option<(u64, Vec<String>)> {
+pub async fn fetch_authorized_issuers<L: Ledger>(ledger: &L) -> Option<(u64, Vec<String>)> {
     let governance_anchor = relay_registry::governance_anchor_address()?;
-    let txs = blockfrost
-        .get_metadata_by_label(REGISTRY_LABEL)
-        .await
-        .ok()?;
+    fetch_authorized_issuers_for(ledger, governance_anchor).await
+}
+
+/// Same as [`fetch_authorized_issuers`], parameterized over the trusted
+/// governance anchor address so tests can exercise provenance verification
+/// without mutating the network profile.
+pub(crate) async fn fetch_authorized_issuers_for<L: Ledger>(
+    ledger: &L,
+    governance_anchor: &str,
+) -> Option<(u64, Vec<String>)> {
+    let txs = ledger.latest_tx_by_label(REGISTRY_LABEL).await.ok()?;
 
     let mut best: Option<(u64, Vec<String>)> = None;
     for tx in txs {
@@ -65,7 +72,7 @@ pub async fn fetch_authorized_issuers(blockfrost: &BlockfrostClient) -> Option<(
         // Provenance: a non-collateral input must come from the gov
         // address. Only the gov key can spend the gov UTxO, so this
         // proves authorship without trusting the metadata itself.
-        let Ok(utxos) = blockfrost.get_tx_utxos(&tx.tx_hash).await else {
+        let Ok(Some(utxos)) = ledger.tx_outputs(&tx.tx_hash).await else {
             continue;
         };
         let authored_by_gov = utxos
@@ -84,8 +91,8 @@ pub async fn fetch_authorized_issuers(blockfrost: &BlockfrostClient) -> Option<(
 /// on-chain issuer set. Returns the installed `(seq, peer_ids)` so the
 /// caller can cache it (last-known-good). A failed/empty fetch leaves
 /// the current set untouched — genesis issuers always remain trusted.
-pub async fn refresh_from_chain(blockfrost: &BlockfrostClient) -> Option<(u64, Vec<String>)> {
-    let (seq, issuers) = fetch_authorized_issuers(blockfrost).await?;
+pub async fn refresh_from_chain<L: Ledger>(ledger: &L) -> Option<(u64, Vec<String>)> {
+    let (seq, issuers) = fetch_authorized_issuers(ledger).await?;
     relay_registry::set_onchain_issuers(issuers.clone());
     Some((seq, issuers))
 }
@@ -131,5 +138,90 @@ mod tests {
         assert!(parse_registry_metadata(&json!({ "v": 1, "r": [] })).is_none()); // no seq
         assert!(parse_registry_metadata(&json!({ "v": 1, "seq": 1 })).is_none());
         // no r
+    }
+
+    #[tokio::test]
+    async fn fetch_selects_highest_seq_authored_by_governance_via_fake_ledger() {
+        use crate::cardano::fake_ledger::FakeLedger;
+        use crate::cardano::ledger::{LabelMetadataTx, TxInput, TxUtxos};
+
+        let gov_addr = "addr_test1_governance_anchor";
+        let attacker_addr = "addr_test1_attacker";
+        let peer_v1 = valid_peer();
+        let peer_v2 = valid_peer();
+        let peer_spoof = valid_peer();
+
+        let ledger = FakeLedger::at_tip(100);
+        ledger.set_label_metadata(
+            REGISTRY_LABEL,
+            vec![
+                // Spoofed higher seq from attacker (must be rejected).
+                LabelMetadataTx {
+                    tx_hash: "ff".repeat(32),
+                    json_metadata: json!({ "v": 1, "seq": 99, "r": [peer_spoof] }),
+                },
+                // Collateral-only input from governance (must be rejected).
+                LabelMetadataTx {
+                    tx_hash: "ee".repeat(32),
+                    json_metadata: json!({ "v": 1, "seq": 50, "r": [peer_spoof] }),
+                },
+                // Legitimate seq 2.
+                LabelMetadataTx {
+                    tx_hash: "02".repeat(32),
+                    json_metadata: json!({ "v": 1, "seq": 2, "r": [peer_v2.clone()] }),
+                },
+                // Older legitimate seq 1.
+                LabelMetadataTx {
+                    tx_hash: "01".repeat(32),
+                    json_metadata: json!({ "v": 1, "seq": 1, "r": [peer_v1] }),
+                },
+            ],
+        );
+        ledger.set_tx_outputs(
+            &"ff".repeat(32),
+            TxUtxos {
+                inputs: vec![TxInput {
+                    address: attacker_addr.into(),
+                    collateral: false,
+                }],
+                outputs: vec![],
+            },
+        );
+        ledger.set_tx_outputs(
+            &"ee".repeat(32),
+            TxUtxos {
+                inputs: vec![TxInput {
+                    address: gov_addr.into(),
+                    collateral: true,
+                }],
+                outputs: vec![],
+            },
+        );
+        ledger.set_tx_outputs(
+            &"02".repeat(32),
+            TxUtxos {
+                inputs: vec![TxInput {
+                    address: gov_addr.into(),
+                    collateral: false,
+                }],
+                outputs: vec![],
+            },
+        );
+        ledger.set_tx_outputs(
+            &"01".repeat(32),
+            TxUtxos {
+                inputs: vec![TxInput {
+                    address: gov_addr.into(),
+                    collateral: false,
+                }],
+                outputs: vec![],
+            },
+        );
+
+        let (seq, peers) = fetch_authorized_issuers_for(&ledger, gov_addr)
+            .await
+            .expect("legitimate governance registry found");
+        assert_eq!(seq, 2);
+        assert_eq!(peers, vec![peer_v2]);
     }
 }

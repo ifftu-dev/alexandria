@@ -1,26 +1,29 @@
-//! The `Ledger` port: the chain operations credential anchoring needs.
+//! The `Ledger` port: the single chain interface every Cardano caller uses.
 //!
-//! Anchoring talks to Cardano only through this trait. Production uses the
-//! Blockfrost client; tests use an in-memory ledger. Replacing Blockfrost with
-//! direct relay submission and Mithril-certified reads means adding another
-//! implementation, not changing the anchorer.
+//! Anchoring, completion observation, relay-registry refresh, and stake-key
+//! registry reads talk to Cardano only through this trait. Production uses the
+//! configured chain client; tests use an in-memory ledger. Replacing the
+//! provider means adding another implementation, not changing callers.
 
 use std::future::Future;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use alexandria_verify::vc::anchor::IntegrityAnchor;
 use pallas_primitives::Metadatum;
 use pallas_traverse::MultiEraTx;
 
-use super::blockfrost::{BlockfrostClient, TransactionReceipt};
+use super::blockfrost::BlockfrostClient;
+pub use super::blockfrost::{
+    LabelMetadataTx, PolicyAsset, TransactionReceipt, TxInput, TxOutput, TxUtxos,
+};
 use super::script_refs::ALEXANDRIA_ANCHOR_LABEL;
 use super::types::{ProtocolParameters, UTxO};
 
 /// Version of the label-1697 anchor record this build writes and reads.
 pub const ANCHOR_RECORD_VERSION: i64 = 2;
 
-/// Chain reads and writes for anchoring. Every future is `Send` so a
-/// background pass can hold one across `.await`.
+/// Chain reads and writes. Every future is `Send` so background passes can
+/// hold one across `.await`.
 pub trait Ledger: Sync {
     fn utxos(&self, address: &str) -> impl Future<Output = Result<Vec<UTxO>, String>> + Send;
     fn protocol_params(&self) -> impl Future<Output = Result<ProtocolParameters, String>> + Send;
@@ -39,6 +42,88 @@ pub trait Ledger: Sync {
         &self,
         tx_hash: &str,
     ) -> impl Future<Output = Result<Option<Vec<u8>>, String>> + Send;
+    /// Transaction outputs (including inline datums) and input addresses;
+    /// `None` when the transaction is not on chain.
+    fn tx_outputs(
+        &self,
+        tx_hash: &str,
+    ) -> impl Future<Output = Result<Option<TxUtxos>, String>> + Send;
+    /// Transactions carrying metadata under `label`, newest first. Callers
+    /// verify provenance because anyone can post metadata under any label.
+    fn latest_tx_by_label(
+        &self,
+        label: u64,
+    ) -> impl Future<Output = Result<Vec<LabelMetadataTx>, String>> + Send;
+    /// All assets minted under `policy_id`.
+    fn policy_assets(
+        &self,
+        policy_id: &str,
+    ) -> impl Future<Output = Result<Vec<PolicyAsset>, String>> + Send;
+    /// The transaction that minted `unit`; `None` when unknown or unminted.
+    fn asset_mint_tx(
+        &self,
+        unit: &str,
+    ) -> impl Future<Output = Result<Option<String>, String>> + Send;
+}
+
+/// Construct the production preprod ledger for the given provider key.
+/// Callers depend on [`Ledger`], not on the underlying client type.
+pub fn preprod(project_id: String) -> Result<impl Ledger + Clone + Send + 'static, String> {
+    BlockfrostClient::new(project_id).map_err(|e| e.to_string())
+}
+
+impl<L: Ledger + Send> Ledger for Arc<L> {
+    fn utxos(&self, address: &str) -> impl Future<Output = Result<Vec<UTxO>, String>> + Send {
+        (**self).utxos(address)
+    }
+    fn protocol_params(&self) -> impl Future<Output = Result<ProtocolParameters, String>> + Send {
+        (**self).protocol_params()
+    }
+    fn tip_slot(&self) -> impl Future<Output = Result<u64, String>> + Send {
+        (**self).tip_slot()
+    }
+    fn evaluate(&self, tx: &[u8]) -> impl Future<Output = Result<Vec<(u64, u64)>, String>> + Send {
+        (**self).evaluate(tx)
+    }
+    fn submit(&self, tx: &[u8]) -> impl Future<Output = Result<String, String>> + Send {
+        (**self).submit(tx)
+    }
+    fn receipt(
+        &self,
+        tx_hash: &str,
+    ) -> impl Future<Output = Result<Option<TransactionReceipt>, String>> + Send {
+        (**self).receipt(tx_hash)
+    }
+    fn tx_cbor(
+        &self,
+        tx_hash: &str,
+    ) -> impl Future<Output = Result<Option<Vec<u8>>, String>> + Send {
+        (**self).tx_cbor(tx_hash)
+    }
+    fn tx_outputs(
+        &self,
+        tx_hash: &str,
+    ) -> impl Future<Output = Result<Option<TxUtxos>, String>> + Send {
+        (**self).tx_outputs(tx_hash)
+    }
+    fn latest_tx_by_label(
+        &self,
+        label: u64,
+    ) -> impl Future<Output = Result<Vec<LabelMetadataTx>, String>> + Send {
+        (**self).latest_tx_by_label(label)
+    }
+    fn policy_assets(
+        &self,
+        policy_id: &str,
+    ) -> impl Future<Output = Result<Vec<PolicyAsset>, String>> + Send {
+        (**self).policy_assets(policy_id)
+    }
+    fn asset_mint_tx(
+        &self,
+        unit: &str,
+    ) -> impl Future<Output = Result<Option<String>, String>> + Send {
+        (**self).asset_mint_tx(unit)
+    }
 }
 
 /// The tip as one background pass sees it: requested from the ledger the
@@ -99,6 +184,29 @@ impl Ledger for BlockfrostClient {
             Err(super::blockfrost::BlockfrostError::Api { status: 404, .. }) => Ok(None),
             Err(e) => Err(e.to_string()),
         }
+    }
+    async fn tx_outputs(&self, tx_hash: &str) -> Result<Option<TxUtxos>, String> {
+        match self.get_tx_utxos(tx_hash).await {
+            Ok(utxos) => Ok(Some(utxos)),
+            Err(super::blockfrost::BlockfrostError::Api { status: 404, .. }) => Ok(None),
+            Err(e) => Err(e.to_string()),
+        }
+    }
+    async fn latest_tx_by_label(&self, label: u64) -> Result<Vec<LabelMetadataTx>, String> {
+        self.get_metadata_by_label(label)
+            .await
+            .map_err(|e| e.to_string())
+    }
+    async fn policy_assets(&self, policy_id: &str) -> Result<Vec<PolicyAsset>, String> {
+        self.list_policy_assets(policy_id)
+            .await
+            .map_err(|e| e.to_string())
+    }
+    async fn asset_mint_tx(&self, unit: &str) -> Result<Option<String>, String> {
+        self.get_asset_history(unit)
+            .await
+            .map(|entry| entry.map(|e| e.tx_hash))
+            .map_err(|e| e.to_string())
     }
 }
 

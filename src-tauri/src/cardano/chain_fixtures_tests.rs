@@ -6,10 +6,13 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use super::blockfrost::BlockfrostClient;
+use super::ledger::Ledger;
 use super::test_chain::{FakeChain, Reply, SHORT_LIMITS};
 use crate::db::Database;
 
 const SPONSOR_ADDRESS: &str = "addr_test1wzmyvly2cqyggq34wh7y9gp83v4maql3294kplrmmefenhga9qkh0";
+const REGISTRY_GOV_ADDRESS: &str =
+    "addr_test1vzdrft6lj8p2ca7t0ru0wc3tsjtgcws2cyhaa3zemw7hgechm5qry";
 const ANCHOR_TX: &str = "762ad4e6068dccb07a7467597db138e344205b230a60f3dfedc1f31ca37ea141";
 const MINT_TX: &str = "c943e10421f08bb8af5b8f48aa51cc4cdc63d704e95ebf5511375fcba2783b83";
 const REGISTRY_TX: &str = "ddc5cc765cdbdeab8c4a0d89e7527668b7009d8153110077fbb5ab900afad137";
@@ -143,14 +146,14 @@ async fn confirmed_transactions_parse_as_receipts_and_cbor() {
 #[tokio::test]
 async fn tx_utxos_parse_with_inputs_and_inline_datum() {
     let (_chain, client) = client().await;
-    let anchor = client.get_tx_utxos(ANCHOR_TX).await.unwrap();
+    let anchor = client.tx_outputs(ANCHOR_TX).await.unwrap().unwrap();
     assert!(anchor
         .inputs
         .iter()
         .any(|i| i.address == SPONSOR_ADDRESS && !i.collateral));
     assert!(anchor.inputs.iter().any(|i| i.collateral));
 
-    let mint = client.get_tx_utxos(MINT_TX).await.unwrap();
+    let mint = client.tx_outputs(MINT_TX).await.unwrap().unwrap();
     let witness = mint
         .outputs
         .iter()
@@ -158,32 +161,60 @@ async fn tx_utxos_parse_with_inputs_and_inline_datum() {
         .expect("the witness output carries the minted unit");
     assert!(witness.inline_datum.is_some());
 
-    let registry = client.get_tx_utxos(REGISTRY_TX).await.unwrap();
+    let registry = client.tx_outputs(REGISTRY_TX).await.unwrap().unwrap();
     assert!(registry.inputs.iter().any(|i| !i.collateral));
+
+    // Unknown transaction maps 404 to None on the Ledger port.
+    assert!(client.tx_outputs(&"00".repeat(32)).await.unwrap().is_none());
 }
 
 #[tokio::test]
 async fn registry_label_metadata_parses_into_an_issuer_set() {
     let (_chain, client) = client().await;
-    let txs = client.get_metadata_by_label(REGISTRY_LABEL).await.unwrap();
+    let txs = client.latest_tx_by_label(REGISTRY_LABEL).await.unwrap();
     assert_eq!(txs[0].tx_hash, REGISTRY_TX);
     let (seq, peers) =
         crate::cardano::relay_registry_chain::parse_registry_metadata(&txs[0].json_metadata)
             .expect("recorded registry metadata parses");
     assert!(seq >= 1);
     assert!(!peers.is_empty());
+
+    // End-to-end relay-registry read through the Ledger port (latest_tx_by_label + tx_outputs).
+    let (fetched_seq, fetched_peers) =
+        crate::cardano::relay_registry_chain::fetch_authorized_issuers_for(
+            &client,
+            REGISTRY_GOV_ADDRESS,
+        )
+        .await
+        .expect("recorded governance registry resolves end-to-end");
+    assert_eq!(fetched_seq, seq);
+    assert_eq!(fetched_peers, peers);
+
+    // Unknown label maps 404 to an empty list on the Ledger port.
+    assert!(client.latest_tx_by_label(9_999).await.unwrap().is_empty());
 }
 
 #[tokio::test]
 async fn policy_assets_and_history_parse() {
     let (_chain, client) = client().await;
-    let assets = client.list_policy_assets(POLICY_ID).await.unwrap();
+    let assets = client.policy_assets(POLICY_ID).await.unwrap();
     assert!(assets
         .iter()
         .any(|a| a.asset == MINT_UNIT && a.quantity == "1"));
-    let minted = client.get_asset_history(MINT_UNIT).await.unwrap().unwrap();
-    assert_eq!(minted.tx_hash, MINT_TX);
-    assert_eq!(minted.action.as_deref(), Some("minted"));
+    let mint_tx = client.asset_mint_tx(MINT_UNIT).await.unwrap().unwrap();
+    assert_eq!(mint_tx, MINT_TX);
+
+    // Unknown policy / asset map 404 cleanly on the Ledger port.
+    assert!(client
+        .policy_assets(&"00".repeat(28))
+        .await
+        .unwrap()
+        .is_empty());
+    assert!(client
+        .asset_mint_tx(&"00".repeat(32))
+        .await
+        .unwrap()
+        .is_none());
 
     // The planned replacement for history: a bare list of transaction hashes.
     let txs: Vec<String> = serde_json::from_value(fixture_json("asset-txs.json")).unwrap();

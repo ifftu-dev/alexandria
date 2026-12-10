@@ -504,7 +504,7 @@ mod tests {
 
         let rt = tokio::runtime::Runtime::new().unwrap();
         let outcome = rt.block_on(async {
-            let bf = crate::cardano::blockfrost::BlockfrostClient::new(pid).unwrap();
+            let bf = crate::cardano::ledger::preprod(pid).unwrap();
             let tip = bf.tip_slot().await?;
             let funding = match &sponsor {
                 Some(profile) => {

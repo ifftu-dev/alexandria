@@ -325,11 +325,11 @@ pub async fn p2p_start(app: AppHandle, state: State<'_, AppState>) -> Result<Str
                         let Some(pid) = project_id else {
                             return;
                         };
-                        let Ok(bf) = crate::cardano::blockfrost::BlockfrostClient::new(pid) else {
+                        let Ok(ledger) = crate::cardano::ledger::preprod(pid) else {
                             return;
                         };
                         if let Some((seq, issuers)) =
-                            crate::cardano::relay_registry_chain::refresh_from_chain(&bf).await
+                            crate::cardano::relay_registry_chain::refresh_from_chain(&ledger).await
                         {
                             let cache = crate::settings::registry::JsonSetting(serde_json::json!({
                                 "seq": seq,

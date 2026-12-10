@@ -474,18 +474,15 @@ impl AppState {
             self.db_executor.clone(),
             self.profile_operations.clone(),
         );
-        let fetcher_factory = |settings: &p2p::registry_chain::RefreshSettings| -> Option<Arc<dyn p2p::registry_chain::ChainFetcher>> {
+        let ledger_factory = |settings: &p2p::registry_chain::RefreshSettings| {
             let project_id = settings.project_id.clone()?;
-            let bf = cardano::blockfrost::BlockfrostClient::new(project_id).ok()?;
-            Some(Arc::new(p2p::registry_chain::BlockfrostFetcher::new(
-                Arc::new(bf),
-                cardano::stake_pubkey::Network::Preprod,
-            )))
+            cardano::ledger::preprod(project_id).ok()
         };
         self.profile_operations
             .spawn_job(p2p::registry_chain::refresh_loop(
                 registry_db,
-                fetcher_factory,
+                cardano::stake_pubkey::Network::Preprod,
+                ledger_factory,
             ))
             .await;
     }
@@ -1127,9 +1124,8 @@ pub fn run() {
                                         .map(|db| db.conn());
                                     cardano::blockfrost::resolve_project_id(conn)
                                 };
-                                let bf = project_id.and_then(|id| {
-                                    cardano::blockfrost::BlockfrostClient::new(id).ok()
-                                });
+                                let bf =
+                                    project_id.and_then(|id| cardano::ledger::preprod(id).ok());
 
                                 // Derive wallet from the unlocked keystore. If the vault
                                 // is still locked (keystore is None), wallet will be None

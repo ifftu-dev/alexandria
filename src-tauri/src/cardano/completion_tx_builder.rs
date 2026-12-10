@@ -338,7 +338,7 @@ pub const MIN_NFT_UTXO: u64 = MIN_NFT_LOVELACE;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cardano::blockfrost::BlockfrostClient;
+    use crate::cardano::ledger::Ledger;
 
     #[test]
     fn asset_name_has_expected_length_and_structure() {
@@ -385,15 +385,15 @@ mod tests {
 
         let rt = tokio::runtime::Runtime::new().unwrap();
         let outcome = rt.block_on(async {
-            let bf = BlockfrostClient::new(pid).unwrap();
+            let ledger = crate::cardano::ledger::preprod(pid).unwrap();
             let wallet = crate::crypto::wallet::wallet_from_mnemonic(&mnemonic).unwrap();
             let subject_pubkey: [u8; 32] = *wallet.signing_key.verifying_key().as_bytes();
             // Exercises the treasury-payer path when ALEXANDRIA_TREASURY_*
             // env config is present, else the learner-funded path.
             let treasury = crate::cardano::treasury::TreasuryPayer::from_env();
-            let tip = bf.get_tip_slot().await.map_err(|e| format!("tip: {e}"))?;
+            let tip = ledger.tip_slot().await.map_err(|e| format!("tip: {e}"))?;
             let built = build_completion_mint_tx(
-                &bf,
+                &ledger,
                 &wallet.payment_address,
                 &wallet.payment_key_hash,
                 &wallet.payment_key_extended,
@@ -408,7 +408,8 @@ mod tests {
             )
             .await
             .map_err(|e| format!("build: {e}"))?;
-            bf.submit_tx(&built.tx_cbor)
+            ledger
+                .submit(&built.tx_cbor)
                 .await
                 .map_err(|e| format!("submit: {e}"))
         });

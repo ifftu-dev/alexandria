@@ -409,7 +409,7 @@ name = "snapshot_verify"
 path = "examples/snapshot_verify.rs"
 
 # Live preprod round-trip for the stake-pubkey registry pipeline:
-# build_registration_tx → submit → confirm → BlockfrostFetcher.fetch
+# build_registration_tx → submit → confirm → fetch_chain_entries
 # → assert entry roundtrips with valid witness.
 [[example]]
 name = "preprod_registration_roundtrip"

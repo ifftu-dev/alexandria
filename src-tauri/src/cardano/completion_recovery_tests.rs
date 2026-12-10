@@ -520,6 +520,27 @@ impl Ledger for NoTip<'_> {
     async fn tx_cbor(&self, tx_hash: &str) -> Result<Option<Vec<u8>>, String> {
         self.0.tx_cbor(tx_hash).await
     }
+    async fn tx_outputs(
+        &self,
+        tx_hash: &str,
+    ) -> Result<Option<super::super::ledger::TxUtxos>, String> {
+        self.0.tx_outputs(tx_hash).await
+    }
+    async fn latest_tx_by_label(
+        &self,
+        label: u64,
+    ) -> Result<Vec<super::super::ledger::LabelMetadataTx>, String> {
+        self.0.latest_tx_by_label(label).await
+    }
+    async fn policy_assets(
+        &self,
+        policy_id: &str,
+    ) -> Result<Vec<super::super::ledger::PolicyAsset>, String> {
+        self.0.policy_assets(policy_id).await
+    }
+    async fn asset_mint_tx(&self, unit: &str) -> Result<Option<String>, String> {
+        self.0.asset_mint_tx(unit).await
+    }
 }
 
 #[tokio::test]

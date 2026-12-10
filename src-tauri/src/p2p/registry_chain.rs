@@ -7,20 +7,20 @@
 //!
 //! Four pieces live in this module:
 //!
-//! - [`ChainEntry`] — the wire shape that comes back from Blockfrost
-//!   after parsing the registration UTxO's inline datum.
+//! - [`ChainEntry`] — the parsed registration record extracted from a
+//!   registration UTxO's inline datum.
 //! - [`apply_chain_entries`] — pure function that applies a batch of
 //!   chain entries to the local registry, calling
 //!   [`crate::p2p::registry::upsert_chain_entry`] and
 //!   [`crate::p2p::registry::evict_contradicted_snapshot`] as needed.
-//! - [`BlockfrostFetcher`] — production implementation of
-//!   [`ChainFetcher`]. Walks the `stake_pubkey_registration` script
-//!   address, decodes each inline datum, witness-verifies the
-//!   creating tx, and emits one [`ChainEntry`] per surviving UTxO.
-//! - [`refresh_loop`] — profile background job that polls the fetcher at
+//! - [`fetch_chain_entries`] — walks the `stake_pubkey_registration`
+//!   script address through a [`Ledger`], decodes each inline datum,
+//!   witness-verifies the creating tx, and emits one [`ChainEntry`]
+//!   per surviving UTxO.
+//! - [`refresh_loop`] — profile background job that polls the ledger at
 //!   a configurable interval and feeds [`apply_chain_entries`]. The
-//!   Blockfrost project id and interval are read from the profile, and
-//!   the fetcher is built from them, **per tick**, so the task survives
+//!   provider setting and interval are read from the profile, and the
+//!   ledger is built from them, **per tick**, so the task survives
 //!   operators unlocking a profile or tuning settings after boot. Its
 //!   database reads and writes run as profile-fenced executor jobs; no
 //!   database access spans the chain round-trip.
@@ -30,13 +30,14 @@
 //! newly-set `cardano.blockfrost_project_id` is picked up within
 //! tens of seconds rather than waiting out the default hour.
 
-use std::sync::Arc;
 use std::time::Duration;
 
 use rusqlite::Connection;
 
 use super::inbound::InboundDatabase;
 use super::registry::{evict_contradicted_snapshot, upsert_chain_entry};
+use crate::cardano::ledger::Ledger;
+use crate::cardano::stake_pubkey::{self, Network};
 
 /// Default cadence for the background refresh task. Used when no
 /// per-profile `registry.refresh_secs` setting is present. Production
@@ -118,113 +119,90 @@ pub struct ApplyStats {
     pub evicted: usize,
 }
 
-/// Abstraction over the chain fetch so production can call Blockfrost
-/// while tests provide a canned response. The future is `Send` so the
-/// refresh task can `.await` it across threads.
-pub trait ChainFetcher: Send + Sync {
-    fn fetch<'a>(
-        &'a self,
-    ) -> std::pin::Pin<
-        Box<dyn std::future::Future<Output = Result<Vec<ChainEntry>, String>> + Send + 'a>,
-    >;
-}
-
-/// Real Blockfrost-backed fetcher. Walks the
-/// `stake_pubkey_registration` script address, decodes inline datums,
-/// verifies the creating tx was signed by the claimed stake key, and
-/// emits one [`ChainEntry`] per surviving registration UTxO.
+/// Walk the `stake_pubkey_registration` script address on `ledger`, decode
+/// inline datums, verify the creating tx was signed by the claimed stake key,
+/// and return one [`ChainEntry`] per surviving registration UTxO.
 ///
-/// Entries whose witness check fails are dropped with a `WARN` log —
-/// they can't bind privileged authority because possession of the
-/// stake key wasn't proven on chain.
-pub struct BlockfrostFetcher {
-    pub client: std::sync::Arc<crate::cardano::blockfrost::BlockfrostClient>,
-    pub network: crate::cardano::stake_pubkey::Network,
-}
+/// Entries whose witness check fails are dropped with a `WARN` log — they
+/// can't bind privileged authority because possession of the stake key
+/// wasn't proven on chain.
+pub async fn fetch_chain_entries<L: Ledger>(
+    ledger: &L,
+    network: Network,
+) -> Result<Vec<ChainEntry>, String> {
+    let script_addr =
+        stake_pubkey::script_address(network).map_err(|e| format!("script address: {e}"))?;
 
-impl BlockfrostFetcher {
-    pub fn new(
-        client: std::sync::Arc<crate::cardano::blockfrost::BlockfrostClient>,
-        network: crate::cardano::stake_pubkey::Network,
-    ) -> Self {
-        Self { client, network }
+    let utxos = ledger
+        .utxos(&script_addr)
+        .await
+        .map_err(|e| format!("utxos: {e}"))?;
+    if utxos.is_empty() {
+        return Ok(vec![]);
     }
 
-    async fn fetch_inner(&self) -> Result<Vec<ChainEntry>, String> {
-        use crate::cardano::stake_pubkey;
-
-        let script_addr = stake_pubkey::script_address(self.network)
-            .map_err(|e| format!("script address: {e}"))?;
-
-        let utxos = self
-            .client
-            .get_utxos(&script_addr)
-            .await
-            .map_err(|e| format!("get_utxos: {e}"))?;
-        if utxos.is_empty() {
-            return Ok(vec![]);
-        }
-
-        let mut out = Vec::with_capacity(utxos.len());
-        for utxo in utxos {
-            // Pull the full tx outputs so we can read the inline datum
-            // at this output index.
-            let tx_utxos = match self.client.get_tx_utxos(&utxo.tx_hash).await {
-                Ok(t) => t,
-                Err(e) => {
-                    log::warn!(
-                        "registry refresh: get_tx_utxos({}) failed: {e}",
-                        utxo.tx_hash
-                    );
-                    continue;
-                }
-            };
-            let target = tx_utxos
-                .outputs
-                .into_iter()
-                .find(|o| o.output_index as u64 == utxo.tx_index);
-            let Some(out_struct) = target else {
+    let mut out = Vec::with_capacity(utxos.len());
+    for utxo in utxos {
+        // Pull the full tx outputs so we can read the inline datum
+        // at this output index.
+        let tx_utxos = match ledger.tx_outputs(&utxo.tx_hash).await {
+            Ok(Some(t)) => t,
+            Ok(None) => {
                 log::warn!(
-                    "registry refresh: no output {} in tx {} — skipping",
-                    utxo.tx_index,
+                    "registry refresh: tx_outputs({}) not found — skipping",
                     utxo.tx_hash
                 );
                 continue;
-            };
-            let Some(datum_hex) = out_struct.inline_datum else {
+            }
+            Err(e) => {
+                log::warn!("registry refresh: tx_outputs({}) failed: {e}", utxo.tx_hash);
+                continue;
+            }
+        };
+        let target = tx_utxos
+            .outputs
+            .into_iter()
+            .find(|o| o.output_index as u64 == utxo.tx_index);
+        let Some(out_struct) = target else {
+            log::warn!(
+                "registry refresh: no output {} in tx {} — skipping",
+                utxo.tx_index,
+                utxo.tx_hash
+            );
+            continue;
+        };
+        let Some(datum_hex) = out_struct.inline_datum else {
+            log::debug!(
+                "registry refresh: UTxO {}:{} has no inline datum — skipping",
+                utxo.tx_hash,
+                utxo.tx_index
+            );
+            continue;
+        };
+        // Per-UTxO datum parse failures are logged at debug, not warn:
+        // scanning the script address routinely encounters UTxOs whose
+        // inline datum is not a registry entry (other formats / unrelated
+        // outputs), and warning on each one every refresh tick floods the
+        // logs. Operational failures (fetch/witness) stay at warn below.
+        let datum_bytes = match hex::decode(&datum_hex) {
+            Ok(b) => b,
+            Err(e) => {
+                log::debug!("registry refresh: bad datum hex on {}: {e}", utxo.tx_hash);
+                continue;
+            }
+        };
+        let datum = match stake_pubkey::decode_datum(&datum_bytes) {
+            Ok(d) => d,
+            Err(e) => {
                 log::debug!(
-                    "registry refresh: UTxO {}:{} has no inline datum — skipping",
-                    utxo.tx_hash,
-                    utxo.tx_index
+                    "registry refresh: non-registry datum on {}: {e}",
+                    utxo.tx_hash
                 );
                 continue;
-            };
-            // Per-UTxO datum parse failures are logged at debug, not warn:
-            // scanning the script address routinely encounters UTxOs whose
-            // inline datum is not a registry entry (other formats / unrelated
-            // outputs), and warning on each one every refresh tick floods the
-            // logs. Operational failures (fetch/witness) stay at warn below.
-            let datum_bytes = match hex::decode(&datum_hex) {
-                Ok(b) => b,
-                Err(e) => {
-                    log::debug!("registry refresh: bad datum hex on {}: {e}", utxo.tx_hash);
-                    continue;
-                }
-            };
-            let datum = match stake_pubkey::decode_datum(&datum_bytes) {
-                Ok(d) => d,
-                Err(e) => {
-                    log::debug!(
-                        "registry refresh: non-registry datum on {}: {e}",
-                        utxo.tx_hash
-                    );
-                    continue;
-                }
-            };
-            let stake_address = match stake_pubkey::stake_address_from_key_hash(
-                &datum.stake_key_hash,
-                self.network,
-            ) {
+            }
+        };
+        let stake_address =
+            match stake_pubkey::stake_address_from_key_hash(&datum.stake_key_hash, network) {
                 Ok(s) => s,
                 Err(e) => {
                     log::debug!(
@@ -234,56 +212,52 @@ impl BlockfrostFetcher {
                     continue;
                 }
             };
-            // Witness check: fetch raw tx CBOR and confirm the
-            // creating tx was signed by the claimed stake key.
-            // Without this an attacker can post a UTxO at the script
-            // address with any datum they like.
-            let tx_cbor = match self.client.get_tx_cbor(&utxo.tx_hash).await {
-                Ok(b) => b,
-                Err(e) => {
-                    log::warn!(
-                        "registry refresh: get_tx_cbor({}) failed: {e} — skipping entry",
-                        utxo.tx_hash
-                    );
-                    continue;
-                }
-            };
-            match stake_pubkey::tx_witnesses_include_stake_key(&tx_cbor, &datum.stake_key_hash) {
-                stake_pubkey::WitnessCheck::SignedByStakeKey => {}
-                other => {
-                    log::warn!(
-                        "registry refresh: rejecting {} on tx {} — witness check: {:?}",
-                        stake_address,
-                        utxo.tx_hash,
-                        other
-                    );
-                    continue;
-                }
+        // Witness check: fetch raw tx CBOR and confirm the
+        // creating tx was signed by the claimed stake key.
+        // Without this an attacker can post a UTxO at the script
+        // address with any datum they like.
+        let tx_cbor = match ledger.tx_cbor(&utxo.tx_hash).await {
+            Ok(Some(b)) => b,
+            Ok(None) => {
+                log::warn!(
+                    "registry refresh: tx_cbor({}) not found — skipping entry",
+                    utxo.tx_hash
+                );
+                continue;
             }
-            out.push(ChainEntry {
-                stake_address,
-                public_key_hex: hex::encode(datum.public_key),
-                valid_from: datum.valid_from.max(0) as u64,
-                valid_until: if datum.valid_until > 0 {
-                    Some(datum.valid_until as u64)
-                } else {
-                    None
-                },
-                on_chain_tx: utxo.tx_hash,
-            });
+            Err(e) => {
+                log::warn!(
+                    "registry refresh: tx_cbor({}) failed: {e} — skipping entry",
+                    utxo.tx_hash
+                );
+                continue;
+            }
+        };
+        match stake_pubkey::tx_witnesses_include_stake_key(&tx_cbor, &datum.stake_key_hash) {
+            stake_pubkey::WitnessCheck::SignedByStakeKey => {}
+            other => {
+                log::warn!(
+                    "registry refresh: rejecting {} on tx {} — witness check: {:?}",
+                    stake_address,
+                    utxo.tx_hash,
+                    other
+                );
+                continue;
+            }
         }
-        Ok(out)
+        out.push(ChainEntry {
+            stake_address,
+            public_key_hex: hex::encode(datum.public_key),
+            valid_from: datum.valid_from.max(0) as u64,
+            valid_until: if datum.valid_until > 0 {
+                Some(datum.valid_until as u64)
+            } else {
+                None
+            },
+            on_chain_tx: utxo.tx_hash,
+        });
     }
-}
-
-impl ChainFetcher for BlockfrostFetcher {
-    fn fetch<'a>(
-        &'a self,
-    ) -> std::pin::Pin<
-        Box<dyn std::future::Future<Output = Result<Vec<ChainEntry>, String>> + Send + 'a>,
-    > {
-        Box::pin(self.fetch_inner())
-    }
+    Ok(out)
 }
 
 /// Profile settings one refresh tick needs, read in a single executor job.
@@ -319,34 +293,36 @@ pub(crate) fn next_delay(outcome: &TickOutcome) -> Duration {
 
 /// Run the background refresh loop as a profile job.
 ///
-/// `fetcher_factory` is invoked **once per tick** with that tick's
-/// settings, so the task picks up configuration changes (Blockfrost
-/// project id arriving, network switching, etc.) without an app restart.
-/// A `None` return value means "not configured this tick" — the loop logs
-/// at debug and continues. Once the operator sets the
-/// `cardano.blockfrost_project_id` setting (or exports
-/// `BLOCKFROST_PROJECT_ID`) the very next tick will build a fresh fetcher
-/// and start pulling chain state.
+/// `ledger_factory` is invoked **once per tick** with that tick's
+/// settings, so the task picks up configuration changes without an
+/// app restart. A `None` return value means "not configured this tick"
+/// — the loop logs at debug and continues.
 ///
 /// The first tick runs immediately so a freshly-started node catches up
 /// before privileged-topic traffic flows; the sleep applies *between*
 /// ticks. Failures are logged and swallowed — registry state is unchanged
 /// on error, and the next tick retries.
-pub(crate) async fn refresh_loop<F>(db: InboundDatabase, fetcher_factory: F)
+pub(crate) async fn refresh_loop<L, F>(db: InboundDatabase, network: Network, ledger_factory: F)
 where
-    F: Fn(&RefreshSettings) -> Option<Arc<dyn ChainFetcher>> + Send + Sync + 'static,
+    L: Ledger + Send + 'static,
+    F: Fn(&RefreshSettings) -> Option<L> + Send + Sync + 'static,
 {
     loop {
-        let outcome = refresh_tick(&db, &fetcher_factory).await;
+        let outcome = refresh_tick(&db, network, &ledger_factory).await;
         tokio::time::sleep(next_delay(&outcome)).await;
     }
 }
 
 /// One refresh pass: read settings, fetch from the chain, apply. Each
 /// database phase is its own Background-lane job; none spans the fetch.
-pub(crate) async fn refresh_tick<F>(db: &InboundDatabase, fetcher_factory: &F) -> TickOutcome
+pub(crate) async fn refresh_tick<L, F>(
+    db: &InboundDatabase,
+    network: Network,
+    ledger_factory: &F,
+) -> TickOutcome
 where
-    F: Fn(&RefreshSettings) -> Option<Arc<dyn ChainFetcher>>,
+    L: Ledger,
+    F: Fn(&RefreshSettings) -> Option<L>,
 {
     let settings = match db
         .run("registry.refresh-settings", |database| {
@@ -372,7 +348,7 @@ where
     let completed = TickOutcome::Completed {
         interval_secs: settings.interval_secs,
     };
-    let Some(fetcher) = fetcher_factory(&settings) else {
+    let Some(ledger) = ledger_factory(&settings) else {
         log::debug!(
             "registry refresh: skipping tick — no Blockfrost project id configured \
                  (set in Settings → Cardano or via BLOCKFROST_PROJECT_ID); \
@@ -380,7 +356,7 @@ where
         );
         return TickOutcome::Bootstrap;
     };
-    let entries = match fetcher.fetch().await {
+    let entries = match fetch_chain_entries(&ledger, network).await {
         Ok(e) => e,
         Err(e) => {
             log::warn!("registry refresh: fetch failed: {e}");
@@ -420,9 +396,16 @@ where
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Mutex;
+    use std::sync::{Arc, Mutex};
+
+    use pallas_crypto::key::ed25519::SecretKeyExtended;
+    use pallas_wallet::PrivateKey;
 
     use super::*;
+    use crate::cardano::fake_ledger::{ada, FakeLedger};
+    use crate::cardano::ledger::{LabelMetadataTx, PolicyAsset, TransactionReceipt, TxUtxos};
+    use crate::cardano::test_chain;
+    use crate::cardano::types::{ProtocolParameters, UTxO};
     use crate::db::Database;
     use crate::p2p::registry::{lookup, upsert_snapshot_entry, SnapshotEntry};
 
@@ -442,22 +425,87 @@ mod tests {
         }
     }
 
-    struct DelayedFetcher {
+    /// Build, submit, and index one real stake-pubkey registration transaction
+    /// on a [`FakeLedger`]. Returns `(ledger, stake_address, pubkey_hex, tx_hash)`.
+    async fn seeded_registration_ledger(
+        pubkey: [u8; 32],
+        valid_from: i64,
+        valid_until: i64,
+    ) -> (Arc<FakeLedger>, String, String, String) {
+        let wallet = test_chain::wallet();
+        let ledger = FakeLedger::at_tip(1_000);
+        ledger.set_utxos(&wallet.payment_address, vec![ada(0x11, 0, 10_000_000)]);
+        let payment_key = PrivateKey::Extended(
+            SecretKeyExtended::from_bytes(wallet.payment_key_extended).unwrap(),
+        );
+        let stake_key =
+            PrivateKey::Extended(SecretKeyExtended::from_bytes(wallet.stake_key_extended).unwrap());
+        let built = stake_pubkey::build_registration_tx(
+            &ledger,
+            &wallet.payment_address,
+            &wallet.payment_key_hash,
+            &payment_key,
+            &wallet.stake_key_hash,
+            &stake_key,
+            &pubkey,
+            valid_from,
+            valid_until,
+            Network::Preprod,
+        )
+        .await
+        .expect("build registration tx");
+        let tx_hash = ledger.submit(&built.tx_cbor).await.expect("submit");
+        ledger.include(&tx_hash, 1_010);
+        ledger.catch_up();
+        (
+            Arc::new(ledger),
+            wallet.stake_address.clone(),
+            hex::encode(pubkey),
+            tx_hash,
+        )
+    }
+
+    struct DelayedLedger {
+        inner: Arc<FakeLedger>,
         started: tokio::sync::Notify,
         release: tokio::sync::Notify,
     }
 
-    impl ChainFetcher for DelayedFetcher {
-        fn fetch<'a>(
-            &'a self,
-        ) -> std::pin::Pin<
-            Box<dyn std::future::Future<Output = Result<Vec<ChainEntry>, String>> + Send + 'a>,
-        > {
-            Box::pin(async move {
-                self.started.notify_one();
-                self.release.notified().await;
-                Ok(vec![entry("stake1u_old", "aa", 0, None, "tx-old")])
-            })
+    impl Ledger for DelayedLedger {
+        async fn utxos(&self, address: &str) -> Result<Vec<UTxO>, String> {
+            self.started.notify_one();
+            self.release.notified().await;
+            self.inner.utxos(address).await
+        }
+        async fn protocol_params(&self) -> Result<ProtocolParameters, String> {
+            self.inner.protocol_params().await
+        }
+        async fn tip_slot(&self) -> Result<u64, String> {
+            self.inner.tip_slot().await
+        }
+        async fn evaluate(&self, tx: &[u8]) -> Result<Vec<(u64, u64)>, String> {
+            self.inner.evaluate(tx).await
+        }
+        async fn submit(&self, tx: &[u8]) -> Result<String, String> {
+            self.inner.submit(tx).await
+        }
+        async fn receipt(&self, tx_hash: &str) -> Result<Option<TransactionReceipt>, String> {
+            self.inner.receipt(tx_hash).await
+        }
+        async fn tx_cbor(&self, tx_hash: &str) -> Result<Option<Vec<u8>>, String> {
+            self.inner.tx_cbor(tx_hash).await
+        }
+        async fn tx_outputs(&self, tx_hash: &str) -> Result<Option<TxUtxos>, String> {
+            self.inner.tx_outputs(tx_hash).await
+        }
+        async fn latest_tx_by_label(&self, label: u64) -> Result<Vec<LabelMetadataTx>, String> {
+            self.inner.latest_tx_by_label(label).await
+        }
+        async fn policy_assets(&self, policy_id: &str) -> Result<Vec<PolicyAsset>, String> {
+            self.inner.policy_assets(policy_id).await
+        }
+        async fn asset_mint_tx(&self, unit: &str) -> Result<Option<String>, String> {
+            self.inner.asset_mint_tx(unit).await
         }
     }
 
@@ -479,35 +527,100 @@ mod tests {
     async fn profile_cleanup_cancels_inflight_registry_fetch_before_database_reuse() {
         let handle = Arc::new(Mutex::new(Some(test_db())));
         let operations = crate::profile::operations::ProfileOperations::default();
-        let fetcher = Arc::new(DelayedFetcher {
+        let (inner, stake_address, pubkey_hex, _) =
+            seeded_registration_ledger([0xaa; 32], 0, 0).await;
+        let delayed = Arc::new(DelayedLedger {
+            inner,
             started: tokio::sync::Notify::new(),
             release: tokio::sync::Notify::new(),
         });
-        let factory = fetcher.clone();
+        let factory = delayed.clone();
         let db = registry_database(&handle).await;
         operations
-            .spawn_job(refresh_loop(db, move |_| {
-                Some(factory.clone() as Arc<dyn ChainFetcher>)
+            .spawn_job(refresh_loop(db, Network::Preprod, move |_| {
+                Some(factory.clone())
             }))
             .await;
-        tokio::time::timeout(Duration::from_secs(5), fetcher.started.notified())
+        tokio::time::timeout(Duration::from_secs(5), delayed.started.notified())
             .await
             .expect("fetch starts");
         operations.stop_jobs().await;
-        // Only the fixture keeps the fetcher alive now: no detached request
+        // Only the fixture keeps the ledger alive now: no detached request
         // can resume and apply its result through the shared database slot.
-        assert_eq!(Arc::strong_count(&fetcher), 1);
+        assert_eq!(Arc::strong_count(&delayed), 1);
         *handle.lock().expect("database slot") = Some(test_db());
-        fetcher.release.notify_one();
+        delayed.release.notify_one();
         tokio::task::yield_now().await;
         let guard = handle.lock().expect("database slot");
         assert!(!lookup(
             guard.as_ref().expect("new database").conn(),
-            "stake1u_old",
-            "aa",
+            &stake_address,
+            &pubkey_hex,
             0
         )
         .expect("lookup old row"));
+    }
+
+    #[tokio::test]
+    async fn fetch_chain_entries_roundtrips_signed_and_rejects_forged_registration() {
+        let (ledger, stake_address, pubkey_hex, tx_hash) =
+            seeded_registration_ledger([0x42; 32], 10, 0).await;
+        let entries = fetch_chain_entries(&ledger, Network::Preprod)
+            .await
+            .expect("fetch");
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].stake_address, stake_address);
+        assert_eq!(entries[0].public_key_hex, pubkey_hex);
+        assert_eq!(entries[0].valid_from, 10);
+        assert_eq!(entries[0].valid_until, None);
+        assert_eq!(entries[0].on_chain_tx, tx_hash);
+
+        // A registration UTxO claiming a different stake key than the tx's
+        // witness set must be rejected by the witness check.
+        let forged_hash = "99".repeat(32);
+        let script_addr = stake_pubkey::script_address(Network::Preprod).unwrap();
+        let forged_datum =
+            stake_pubkey::encode_datum(&stake_pubkey::StakePubkeyRegistrationDatum {
+                stake_key_hash: [0xee; 28],
+                public_key: [0x55; 32],
+                valid_from: 0,
+                valid_until: 0,
+            })
+            .unwrap();
+        let forged_ledger = FakeLedger::at_tip(1_000);
+        forged_ledger.set_utxos(
+            &script_addr,
+            vec![UTxO {
+                tx_hash: forged_hash.clone(),
+                tx_index: 0,
+                amount: vec![crate::cardano::types::AmountEntry {
+                    unit: "lovelace".into(),
+                    quantity: "3000000".into(),
+                }],
+                reference_script_hash: None,
+                inline_datum: Some(hex::encode(&forged_datum)),
+            }],
+        );
+        forged_ledger.set_tx_outputs(
+            &forged_hash,
+            TxUtxos {
+                inputs: vec![],
+                outputs: vec![crate::cardano::ledger::TxOutput {
+                    address: script_addr,
+                    amount: vec![],
+                    inline_datum: Some(hex::encode(&forged_datum)),
+                    data_hash: None,
+                    output_index: 0,
+                }],
+            },
+        );
+        // Reuse the valid tx's CBOR (signed by a different stake key).
+        let signed_cbor = ledger.tx_cbor(&tx_hash).await.unwrap().unwrap();
+        forged_ledger.set_tx_cbor(&forged_hash, signed_cbor);
+        let forged = fetch_chain_entries(&forged_ledger, Network::Preprod)
+            .await
+            .expect("fetch");
+        assert!(forged.is_empty(), "forged registration must be rejected");
     }
 
     #[test]
@@ -583,19 +696,6 @@ mod tests {
         assert!(lookup(db.conn(), "stake1u_alice", "bbbb", 50).unwrap());
     }
 
-    /// Tiny canned fetcher used by the refresh-task tests below.
-    struct StaticFetcher(Vec<ChainEntry>);
-    impl ChainFetcher for StaticFetcher {
-        fn fetch<'a>(
-            &'a self,
-        ) -> std::pin::Pin<
-            Box<dyn std::future::Future<Output = Result<Vec<ChainEntry>, String>> + Send + 'a>,
-        > {
-            let entries = self.0.clone();
-            Box::pin(async move { Ok(entries) })
-        }
-    }
-
     #[tokio::test]
     async fn unconfigured_or_unavailable_ticks_use_bootstrap_cadence() {
         // Regression for the P2 round-2 finding: without
@@ -607,25 +707,25 @@ mod tests {
 
         let handle = Arc::new(Mutex::new(Some(test_db())));
         let db = registry_database(&handle).await;
-        let unconfigured = |_: &RefreshSettings| -> Option<Arc<dyn ChainFetcher>> { None };
+        let unconfigured = |_: &RefreshSettings| -> Option<Arc<FakeLedger>> { None };
         assert_eq!(
-            refresh_tick(&db, &unconfigured).await,
+            refresh_tick(&db, Network::Preprod, &unconfigured).await,
             TickOutcome::Bootstrap
         );
 
-        // A locked profile is refused before the fetcher is consulted, so a
-        // late unlock is also picked up on the bootstrap cadence.
+        // A locked profile is refused before the ledger factory is consulted,
+        // so a late unlock is also picked up on the bootstrap cadence.
         let locked = InboundDatabase::pin_on_first_use(
             crate::db::executor::DatabaseExecutor::new(Arc::clone(&handle)),
             crate::profile::operations::ProfileOperations::default(),
         );
         let calls = AtomicUsize::new(0);
-        let counting = |_: &RefreshSettings| -> Option<Arc<dyn ChainFetcher>> {
+        let counting = |_: &RefreshSettings| -> Option<Arc<FakeLedger>> {
             calls.fetch_add(1, Ordering::SeqCst);
             None
         };
         assert_eq!(
-            refresh_tick(&locked, &counting).await,
+            refresh_tick(&locked, Network::Preprod, &counting).await,
             TickOutcome::Bootstrap
         );
         assert_eq!(calls.load(Ordering::SeqCst), 0);
@@ -650,7 +750,7 @@ mod tests {
     async fn refresh_picks_up_fetcher_after_late_arrival() {
         // Regression for the P2 bug where the refresh launcher
         // resolved Blockfrost once at boot and returned forever if
-        // the project id wasn't set yet. The fetcher_factory is
+        // the project id wasn't set yet. The ledger_factory is
         // queried on every tick — a `None` early and a `Some` later
         // means the entry should still land without restart.
         use std::sync::atomic::{AtomicUsize, Ordering};
@@ -658,31 +758,29 @@ mod tests {
         let handle = Arc::new(Mutex::new(Some(test_db())));
         let db = registry_database(&handle).await;
         let calls = AtomicUsize::new(0);
-        let canned: Arc<dyn ChainFetcher> = Arc::new(StaticFetcher(vec![entry(
-            "stake1u_late",
-            "fe",
-            0,
-            None,
-            "tx-late",
-        )]));
+        let (ledger, stake_address, pubkey_hex, _) =
+            seeded_registration_ledger([0xfe; 32], 0, 0).await;
         // First call returns None (operator hasn't configured
-        // Blockfrost yet); subsequent calls return the real fetcher.
-        let factory = |_: &RefreshSettings| -> Option<Arc<dyn ChainFetcher>> {
+        // a provider yet); subsequent calls return the real ledger.
+        let factory = |_: &RefreshSettings| -> Option<Arc<FakeLedger>> {
             if calls.fetch_add(1, Ordering::SeqCst) == 0 {
                 None
             } else {
-                Some(canned.clone())
+                Some(ledger.clone())
             }
         };
 
-        assert_eq!(refresh_tick(&db, &factory).await, TickOutcome::Bootstrap);
-        assert!(!registered(&handle, "stake1u_late", "fe"));
+        assert_eq!(
+            refresh_tick(&db, Network::Preprod, &factory).await,
+            TickOutcome::Bootstrap
+        );
+        assert!(!registered(&handle, &stake_address, &pubkey_hex));
         assert!(matches!(
-            refresh_tick(&db, &factory).await,
+            refresh_tick(&db, Network::Preprod, &factory).await,
             TickOutcome::Completed { .. }
         ));
         assert!(
-            registered(&handle, "stake1u_late", "fe"),
+            registered(&handle, &stake_address, &pubkey_hex),
             "refresh must apply entries after a late config arrival"
         );
         assert_eq!(calls.load(Ordering::SeqCst), 2);
@@ -691,19 +789,16 @@ mod tests {
     #[tokio::test]
     async fn refresh_loop_applies_fetcher_output() {
         let handle = Arc::new(Mutex::new(Some(test_db())));
-        let fetcher: Arc<dyn ChainFetcher> = Arc::new(StaticFetcher(vec![entry(
-            "stake1u_x",
-            "ff",
-            0,
-            None,
-            "tx-x",
-        )]));
+        let (ledger, stake_address, pubkey_hex, _) =
+            seeded_registration_ledger([0xff; 32], 0, 0).await;
         let db = registry_database(&handle).await;
-        let h = tokio::spawn(refresh_loop(db, move |_| Some(fetcher.clone())));
+        let h = tokio::spawn(refresh_loop(db, Network::Preprod, move |_| {
+            Some(ledger.clone())
+        }));
         // Spin until the row lands or we time out (~1s budget).
         let mut found = false;
         for _ in 0..50 {
-            if registered(&handle, "stake1u_x", "ff") {
+            if registered(&handle, &stake_address, &pubkey_hex) {
                 found = true;
                 break;
             }
