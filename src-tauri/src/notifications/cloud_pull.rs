@@ -178,6 +178,7 @@ pub fn parse_items(
 /// Read every list from `origin`. Each list is independent; one that fails
 /// is logged and the others still count.
 pub async fn fetch(origin: &str, signing_key: &SigningKey, did: &str) -> Vec<PendingItem> {
+    crate::install_tls_provider();
     let Ok(client) = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .build()

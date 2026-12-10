@@ -182,6 +182,7 @@ async fn signed_send(
     let timestamp = chrono::Utc::now().timestamp();
     let n = nonce();
     let signature = proof(key, method.as_str(), path, timestamp, &n);
+    crate::install_tls_provider();
     // A redirect must never forward holder proofs to another origin.
     let client = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())

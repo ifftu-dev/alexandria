@@ -32,6 +32,7 @@ pub(crate) const FIXTURE: PackSpec<'static, 2> = PackSpec {
 
 #[tokio::test]
 async fn metered_install_waits_for_explicit_consent_before_fetch_or_storage() {
+    crate::install_tls_provider();
     let root = tempfile::tempdir().unwrap();
     let store = SearchPackStore::new(root.path().into(), FIXTURE);
     let outcome = store
@@ -84,6 +85,7 @@ async fn respond(listener: &tokio::net::TcpListener, body: &str) {
 
 #[tokio::test]
 async fn failed_second_file_leaves_no_pack_and_retry_installs_both_files() {
+    crate::install_tls_provider();
     let (listener, pack) = server().await;
     let root = tempfile::tempdir().unwrap();
     let store = SearchPackStore::new(root.path().into(), pack);
@@ -109,6 +111,7 @@ async fn failed_second_file_leaves_no_pack_and_retry_installs_both_files() {
 
 #[tokio::test]
 async fn cancel_or_remove_during_a_stalled_download_waits_for_cleanup() {
+    crate::install_tls_provider();
     for remove in [false, true] {
         let root = tempfile::tempdir().unwrap();
         let (listener, pack) = server().await;
@@ -147,7 +150,10 @@ async fn interrupted_replacement_restores_previous_pack_and_retry_failure_preser
         store.status().await.unwrap().state,
         PackState::WrongRevision
     );
-    let client = reqwest::Client::new();
+    let client = {
+        crate::install_tls_provider();
+        reqwest::Client::new()
+    };
     let result = exercise(
         store.install(&client, false, || Some(false)),
         respond(&listener, "bad"),

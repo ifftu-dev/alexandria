@@ -97,6 +97,7 @@ pub fn pkce() -> (String, String) {
 /// The HTTP client for provider sign-in endpoints: TLS, no redirects, short
 /// timeouts.
 pub fn http_client() -> Result<reqwest::Client, SignInError> {
+    crate::install_tls_provider();
     reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(Duration::from_secs(15))

@@ -80,6 +80,7 @@ fn parse_args() -> Args {
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    app_lib::install_tls_provider();
     let args = parse_args();
     let key_path = args
         .key_path

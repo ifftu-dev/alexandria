@@ -272,6 +272,7 @@ pub async fn check_username_availability(
     // No P2P yet (e.g. signup runs before any profile/wallet exists) —
     // ask the relays' HTTP registry endpoints instead. Receipt stores
     // are per-relay (and one region may run ephemeral), so query ALL
+    crate::install_tls_provider();
     // relays: taken if any says taken; authoritative if any answered.
     let mut any_answered = false;
     for endpoint in crate::p2p::discovery::relay_http_endpoints() {
@@ -709,6 +710,7 @@ pub async fn set_username(
 /// from the DHT (slow mobile link, sparse DHT). Returns the DID the
 /// first answering relay reports as the current holder.
 pub async fn resolve_username_did_via_relay(username: &str) -> Option<String> {
+    crate::install_tls_provider();
     let username = username.trim().trim_start_matches('@').to_lowercase();
     for endpoint in crate::p2p::discovery::relay_http_endpoints() {
         let url = format!("{endpoint}/username/{username}");

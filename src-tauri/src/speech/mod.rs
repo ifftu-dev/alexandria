@@ -680,6 +680,7 @@ mod pack_download_tests {
 
     #[tokio::test]
     async fn failed_language_install_leaves_no_partial_model_directory() {
+        crate::install_tls_provider();
         let root = tempfile::tempdir().unwrap();
         let service = SpeechService::new(root.path().into());
         let proxy = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
