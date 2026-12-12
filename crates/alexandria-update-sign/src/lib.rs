@@ -37,7 +37,8 @@ use zeroize::Zeroizing;
 ///
 /// While empty, [`pinned_public_key`] fails closed so no build can silently
 /// skip post-quantum update verification.
-pub const PINNED_UPDATE_PUBLIC_KEY: &str = "";
+pub const PINNED_UPDATE_PUBLIC_KEY: &str =
+    "slhdsa-sha2-192s-pk1:2a144f44b95408de8a977a99c72292d062922ba5dce9b2f6e396546564c30beaa1b48c17c7663b578839121c41eb234a";
 
 /// Filename / URL suffix for detached SLH-DSA update signatures.
 pub const DETACHED_SIG_SUFFIX: &str = ".slhdsa.sig";
@@ -535,14 +536,7 @@ mod tests {
             parse_pinned_public_key("   \n\t "),
             Err(UpdateSignError::PublicKeyNotConfigured)
         ));
-        // If production key is not yet provisioned, pinned_public_key() must fail closed.
-        if PINNED_UPDATE_PUBLIC_KEY.trim().is_empty() {
-            assert!(matches!(
-                pinned_public_key(),
-                Err(UpdateSignError::PublicKeyNotConfigured)
-            ));
-        } else {
-            pinned_public_key().expect("configured pinned public key must parse");
-        }
+        let pinned = pinned_public_key().expect("configured pinned public key must parse");
+        assert_eq!(pinned.encode(), PINNED_UPDATE_PUBLIC_KEY);
     }
 }
