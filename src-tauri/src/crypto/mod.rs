@@ -24,6 +24,7 @@ pub mod keystore;
 #[path = "keystore_portable.rs"]
 mod keystore_portable_on_desktop;
 pub mod pairing;
+pub mod seal;
 pub mod shamir;
 pub mod signing;
 pub mod wallet;

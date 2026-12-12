@@ -1,15 +1,22 @@
 //! The organisation signs a network- and learner-specific appointment. Its
 //! online profile must also authorise each sealed packet to this exact revision.
+//!
+//! All independent-help traffic seals directly to the recipient's published
+//! `#key-xwing` (`EncapsulationKey`, 1,216 bytes) resolved from the hash-verified
+//! `did:peer:4` document in each appointment [`Endpoint`]. No sealing key is
+//! derived from long-term Ed25519 identity keys.
 use alexandria_verify::{
     did::{self, Did, IdentityPublicKeys},
     org::{self, OrgDescriptor, OrgProof},
     vc::sign::HybridSigningKey,
 };
 use anyhow::{ensure, Context, Result};
+use ed25519_dalek::SigningKey;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
-use x25519_dalek::{PublicKey, StaticSecret};
+use x_wing::{DecapsulationKey, Decapsulator as _, EncapsulationKey, KeyExport as _};
 
+use crate::crypto::seal::{self, encapsulation_key_from_identity};
 use crate::network_profile::NetworkProfile;
 
 pub const PURPOSE: &str = "alexandria-independent-help-v1";
@@ -57,17 +64,18 @@ impl Document {
     }
 }
 
-fn shared(key: &HybridSigningKey, other: &Endpoint, context: &str) -> Result<[u8; 32]> {
+/// Resolve and hash-verify an endpoint's `did:peer:4` document and parse its
+/// `#key-xwing` encapsulation key (1,216 bytes).
+pub(super) fn resolve_endpoint_keys(
+    endpoint: &Endpoint,
+) -> Result<(IdentityPublicKeys, EncapsulationKey)> {
     let identity = IdentityPublicKeys::resolve_from_did_or_doc(
-        &Did(other.did.clone()),
-        other.did_document.as_deref(),
+        &Did(endpoint.did.clone()),
+        endpoint.did_document.as_deref(),
     )?;
-    let public = identity.ed25519;
-    ensure!(!public.is_weak(), "invalid appointment key");
-    let secret = StaticSecret::from(key.ed25519().to_scalar_bytes());
-    let shared = secret.diffie_hellman(&PublicKey::from(public.to_montgomery().to_bytes()));
-    ensure!(shared.was_contributory(), "invalid shared key");
-    Ok(blake3::derive_key(context, shared.as_bytes()))
+    ensure!(!identity.ed25519.is_weak(), "invalid appointment key");
+    let xwing_pk = encapsulation_key_from_identity(&identity)?;
+    Ok((identity, xwing_pk))
 }
 
 pub struct Decision {
@@ -77,11 +85,13 @@ pub struct Decision {
     pub enabled: bool,
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn issue(
     conn: &Connection,
     profile: &NetworkProfile,
     desc: &OrgDescriptor,
     key: &HybridSigningKey,
+    sealing_key: &DecapsulationKey,
     authority: Endpoint,
     decision: Decision,
     now: i64,
@@ -117,7 +127,16 @@ pub fn issue(
     )
     .map_err(anyhow::Error::msg)?;
     let doc = Document { appointment, proof };
-    install(conn, profile, desc, &doc, key, &authority.peer, now)?;
+    install(
+        conn,
+        profile,
+        desc,
+        &doc,
+        key,
+        sealing_key,
+        &authority.peer,
+        now,
+    )?;
     Ok(doc)
 }
 
@@ -137,12 +156,14 @@ pub fn retire_outside_policy(conn: &Connection, profile: &NetworkProfile) -> Res
 }
 
 /// The admitted learner operation can only apply a decision to this learner.
+#[allow(clippy::too_many_arguments)]
 pub fn install_learner(
     conn: &Connection,
     profile: &NetworkProfile,
     descriptor: &OrgDescriptor,
     document: &Document,
     key: &HybridSigningKey,
+    sealing_key: &DecapsulationKey,
     peer: &str,
     now: i64,
 ) -> Result<()> {
@@ -151,15 +172,26 @@ pub fn install_learner(
         learner.peer == peer && learner.did == key.short_did().as_str(),
         "appointment belongs to another learner or device"
     );
-    install(conn, profile, descriptor, document, key, peer, now)
+    install(
+        conn,
+        profile,
+        descriptor,
+        document,
+        key,
+        sealing_key,
+        peer,
+        now,
+    )
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn install(
     conn: &Connection,
     profile: &NetworkProfile,
     descriptor: &OrgDescriptor,
     document: &Document,
     key: &HybridSigningKey,
+    sealing_key: &DecapsulationKey,
     local_peer: &str,
     now: i64,
 ) -> Result<()> {
@@ -194,10 +226,7 @@ pub fn install(
             let _: libp2p::Multiaddr = address.parse()?;
         }
         did::parse_short_did(&endpoint.did)?;
-        IdentityPublicKeys::resolve_from_did_or_doc(
-            &Did(endpoint.did.clone()),
-            endpoint.did_document.as_deref(),
-        )?;
+        resolve_endpoint_keys(endpoint)?;
     }
     ensure!(
         a.learner.did != a.recipient.did
@@ -208,43 +237,35 @@ pub fn install(
             && a.recipient.did != a.authority.did,
         "appointment requires distinct profiles"
     );
+    ensure!(
+        sealing_key.encapsulation_key().to_bytes().as_slice()
+            == key.identity_keys().xwing.as_slice(),
+        "sealing key does not match local did:peer:4 identity"
+    );
     let local_did = key.short_did();
     let matches = |e: &Endpoint| e.did == local_did.as_str() && e.peer == local_peer;
-    let (side, first, second) = if matches(&a.authority) {
-        ("issuer", &a.learner, &a.recipient)
+    let side = if matches(&a.authority) {
+        "issuer"
     } else if matches(&a.learner) {
         ensure_independent(conn, a)?;
-        ("learner", &a.authority, &a.recipient)
+        "learner"
     } else if matches(&a.recipient) {
         ensure_independent(conn, a)?;
-        ("recipient", &a.authority, &a.learner)
+        "recipient"
     } else {
         anyhow::bail!("appointment is for a different profile or device")
     };
-    let scope = document.route();
-    let first_context = if side == "recipient" {
-        "recipient permit"
-    } else {
-        "issuer challenge"
+    let stored_sealing_key: Option<&[u8]> = match side {
+        "issuer" | "recipient" => Some(sealing_key.as_bytes().as_slice()),
+        _ => None,
     };
-    let second_context = if side == "issuer" {
-        "recipient permit"
+    let issuer_key_bytes = zeroize::Zeroizing::new(key.ed25519().to_bytes());
+    let stored_issuer_signing_key: Option<&[u8]> = if side == "issuer" {
+        Some(issuer_key_bytes.as_slice())
     } else {
-        "recipient message"
-    };
-    let derive = |other, use_for| {
-        shared(
-            key,
-            other,
-            &format!(
-                "Alexandria independent help v1 {} {scope} {use_for}",
-                profile.network_id
-            ),
-        )
+        None
     };
     let encoded = serde_json::to_string(document)?;
-    let authority_key = derive(first, first_context)?;
-    let recipient_key = derive(second, second_context)?;
     let old: Option<(i64, String, bool)> = conn
         .query_row(
             "SELECT revision,document,policy_retired FROM safety_appointments WHERE slot=?1",
@@ -271,10 +292,20 @@ pub fn install(
             )],
         )?;
     }
-    tx.execute("INSERT INTO safety_appointments(slot,revision,document,side,authority_key,recipient_key)
-                  VALUES(?1,?2,?3,?4,?5,?6) ON CONFLICT(slot) DO UPDATE SET policy_retired=0,revision=excluded.revision,
-                  document=excluded.document,side=excluded.side,authority_key=excluded.authority_key,recipient_key=excluded.recipient_key",
-                 params![document.slot(),a.revision,encoded,side,authority_key,recipient_key])?;
+    tx.execute(
+        "INSERT INTO safety_appointments(slot,revision,document,side,sealing_key,issuer_signing_key)
+         VALUES(?1,?2,?3,?4,?5,?6) ON CONFLICT(slot) DO UPDATE SET policy_retired=0,revision=excluded.revision,
+         document=excluded.document,side=excluded.side,sealing_key=excluded.sealing_key,
+         issuer_signing_key=excluded.issuer_signing_key",
+        params![
+            document.slot(),
+            a.revision,
+            encoded,
+            side,
+            stored_sealing_key,
+            stored_issuer_signing_key
+        ],
+    )?;
     tx.commit()?;
     Ok(())
 }
@@ -303,8 +334,8 @@ pub(super) fn ensure_independent(conn: &Connection, a: &Appointment) -> Result<(
 
 pub(super) struct Installed {
     pub doc: Document,
-    pub authority: [u8; 32],
-    pub recipient: [u8; 32],
+    pub sealing_key: Option<DecapsulationKey>,
+    pub issuer_signing_key: Option<SigningKey>,
 }
 
 pub(super) fn current(conn: &Connection, route: &str, side: &str, now: i64) -> Result<Installed> {
@@ -312,18 +343,35 @@ pub(super) fn current(conn: &Connection, route: &str, side: &str, now: i64) -> R
         .rsplit_once(':')
         .context("invalid appointment route")?
         .0;
-    let (json,authority,recipient):(String,[u8;32],[u8;32])=conn.query_row(
-        "SELECT document,authority_key,recipient_key FROM safety_appointments WHERE slot=?1 AND side=?2 AND policy_retired=0",
-        [slot,side],|r| Ok((r.get(0)?,r.get(1)?,r.get(2)?)))?;
+    let (json, sealing_bytes, signing_bytes): (String, Option<Vec<u8>>, Option<Vec<u8>>) = conn
+        .query_row(
+            "SELECT document,sealing_key,issuer_signing_key FROM safety_appointments
+             WHERE slot=?1 AND side=?2 AND policy_retired=0",
+            [slot, side],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )?;
     let doc: Document = serde_json::from_str(&json)?;
     ensure!(
         doc.route() == route && doc.appointment.expires > now && doc.appointment.enabled,
         "appointment is no longer current"
     );
     ensure_independent(conn, &doc.appointment)?;
+    let sealing_key = sealing_bytes
+        .as_deref()
+        .map(seal::parse_decapsulation_key)
+        .transpose()?;
+    let issuer_signing_key = signing_bytes
+        .as_deref()
+        .map(|bytes| {
+            let arr: [u8; 32] = bytes
+                .try_into()
+                .map_err(|_| anyhow::anyhow!("invalid issuer signing key length"))?;
+            Ok::<_, anyhow::Error>(SigningKey::from_bytes(&arr))
+        })
+        .transpose()?;
     Ok(Installed {
         doc,
-        authority,
-        recipient,
+        sealing_key,
+        issuer_signing_key,
     })
 }

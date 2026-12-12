@@ -4,7 +4,6 @@ use crate::domain::safety::appointment::{Appointment, Document, Endpoint};
 use crate::p2p::network::{derive_libp2p_keypair, start_loopback_node_with_db, P2pNode};
 use crate::profile::scope::Admission;
 use alexandria_verify::org;
-use ed25519_dalek::SigningKey;
 use rusqlite::params;
 use std::{
     sync::{Arc, Mutex},
@@ -28,10 +27,11 @@ fn keys(
     seed: u8,
 ) -> (
     alexandria_verify::vc::sign::HybridSigningKey,
+    x_wing::DecapsulationKey,
     libp2p::identity::Keypair,
     Endpoint,
 ) {
-    let signer = crate::crypto::did::test_hybrid(&SigningKey::from_bytes(&[seed; 32]));
+    let (signer, sealing_key) = crate::crypto::did::test_sealing_identity(seed);
     let key = derive_libp2p_keypair(&signer.ed25519().to_bytes(), &[7; 32]).unwrap();
     let endpoint = Endpoint {
         did: signer.short_did().as_str().into(),
@@ -39,7 +39,7 @@ fn keys(
         peer: key.public().to_peer_id().to_string(),
         addresses: Vec::new(),
     };
-    (signer, key, endpoint)
+    (signer, sealing_key, key, endpoint)
 }
 
 async fn receiver(
@@ -48,10 +48,11 @@ async fn receiver(
     P2pNode,
     Store,
     alexandria_verify::vc::sign::HybridSigningKey,
+    x_wing::DecapsulationKey,
     Endpoint,
 ) {
     let store = database();
-    let (key, transport, mut endpoint) = keys(seed);
+    let (key, sealing_key, transport, mut endpoint) = keys(seed);
     let (events, mut rx) = tokio::sync::mpsc::channel(32);
     tokio::spawn(async move { while rx.recv().await.is_some() {} });
     let node = start_loopback_node_with_db(transport, events, Some(store.clone()))
@@ -68,7 +69,7 @@ async fn receiver(
     })
     .await
     .unwrap();
-    (node, store, key, endpoint)
+    (node, store, key, sealing_key, endpoint)
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -80,9 +81,9 @@ async fn prehandover_refresh_only_dials_the_chosen_appointment_and_lock_closes_t
     let ordinary = Arc::new(tokio::sync::Mutex::new(None));
     let ward = database();
     let db = DatabaseExecutor::new(ward.clone());
-    let (wkey, transport, w) = keys(1);
-    let (mut org_node, issuer, ikey, i) = receiver(2).await;
-    let (mut recipient_node, recipient, rkey, mut r) = receiver(3).await;
+    let (wkey, wseal, transport, w) = keys(1);
+    let (mut org_node, issuer, ikey, iseal, i) = receiver(2).await;
+    let (mut recipient_node, recipient, rkey, rseal, mut r) = receiver(3).await;
     let recipient_port: u16 = r
         .addresses
         .iter()
@@ -118,7 +119,7 @@ async fn prehandover_refresh_only_dials_the_chosen_appointment_and_lock_closes_t
         }
     });
     let other = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let unselected = keys(4).2;
+    let unselected = keys(4).3;
     with(&ward, |conn| {
         conn.execute("INSERT INTO local_identity(id,stake_address,payment_address,activation_state) VALUES(1,'fixture','fixture','pending_guardian')",[]).unwrap();
         conn.execute(
@@ -151,6 +152,7 @@ async fn prehandover_refresh_only_dials_the_chosen_appointment_and_lock_closes_t
                 &profile,
                 &desc,
                 &ikey,
+                &iseal,
                 i.clone(),
                 appointment::Decision {
                     learner: w.clone(),
@@ -178,7 +180,16 @@ async fn prehandover_refresh_only_dials_the_chosen_appointment_and_lock_closes_t
     };
     with(&ward, |conn| {
         let install = |doc: &Document| {
-            appointment::install_learner(conn, &profile, &desc, doc, &wkey, &own.peer, now())
+            appointment::install_learner(
+                conn,
+                &profile,
+                &desc,
+                doc,
+                &wkey,
+                &wseal,
+                &own.peer,
+                now(),
+            )
         };
         for action in [
             "issue_appointment",
@@ -204,18 +215,33 @@ async fn prehandover_refresh_only_dials_the_chosen_appointment_and_lock_closes_t
             &desc,
             &doc,
             &wkey,
+            &wseal,
             &unselected.peer,
             now()
         )
         .is_err());
-        assert!(
-            appointment::install_learner(conn, &profile, &desc, &doc, &rkey, &r.peer, now())
-                .is_err()
-        );
-        assert!(
-            appointment::install_learner(conn, &profile, &desc, &doc, &ikey, &i.peer, now())
-                .is_err()
-        );
+        assert!(appointment::install_learner(
+            conn,
+            &profile,
+            &desc,
+            &doc,
+            &rkey,
+            &rseal,
+            &r.peer,
+            now()
+        )
+        .is_err());
+        assert!(appointment::install_learner(
+            conn,
+            &profile,
+            &desc,
+            &doc,
+            &ikey,
+            &iseal,
+            &i.peer,
+            now()
+        )
+        .is_err());
         let mut changed = doc.appointment.clone();
         changed.network_id = "different-network".into();
         assert!(install(&sign(&changed, &ikey)).is_err());
@@ -239,9 +265,12 @@ async fn prehandover_refresh_only_dials_the_chosen_appointment_and_lock_closes_t
             assert_eq!(conn.query_row(&sql, [], |r| r.get::<_, i64>(0)).unwrap(), 0);
         }
     });
-    for (store, key, peer) in [(&issuer, &ikey, &i.peer), (&recipient, &rkey, &r.peer)] {
+    for (store, key, seal, peer) in [
+        (&issuer, &ikey, &iseal, &i.peer),
+        (&recipient, &rkey, &rseal, &r.peer),
+    ] {
         with(store, |conn| {
-            appointment::install(conn, &profile, &desc, &doc, key, peer, now())
+            appointment::install(conn, &profile, &desc, &doc, key, seal, peer, now())
         })
         .unwrap();
     }
@@ -336,15 +365,31 @@ async fn prehandover_refresh_only_dials_the_chosen_appointment_and_lock_closes_t
         appointment::retire_outside_policy(conn, &removed).unwrap();
         assert!(safety::view(conn, now()).unwrap().contacts.is_empty());
         assert!(safety::queue(conn, &route, "removed organisation", now()).is_err());
-        assert!(
-            appointment::install_learner(conn, &profile, &desc, &doc, &wkey, &w.peer, now())
-                .is_err()
-        );
+        assert!(appointment::install_learner(
+            conn,
+            &profile,
+            &desc,
+            &doc,
+            &wkey,
+            &wseal,
+            &w.peer,
+            now()
+        )
+        .is_err());
     });
     with(&ward, |conn| {
         let withdrawn = issue(false);
-        appointment::install_learner(conn, &profile, &desc, &withdrawn, &wkey, &w.peer, now())
-            .unwrap();
+        appointment::install_learner(
+            conn,
+            &profile,
+            &desc,
+            &withdrawn,
+            &wkey,
+            &wseal,
+            &w.peer,
+            now(),
+        )
+        .unwrap();
         assert_eq!(
             safety::view(conn, now())
                 .unwrap()
@@ -355,10 +400,17 @@ async fn prehandover_refresh_only_dials_the_chosen_appointment_and_lock_closes_t
                 .status,
             "recipient_unavailable"
         );
-        assert!(
-            appointment::install_learner(conn, &profile, &desc, &doc, &wkey, &w.peer, now())
-                .is_err()
-        );
+        assert!(appointment::install_learner(
+            conn,
+            &profile,
+            &desc,
+            &doc,
+            &wkey,
+            &wseal,
+            &w.peer,
+            now()
+        )
+        .is_err());
         assert!(safety::view(conn, now()).unwrap().contacts.is_empty());
         assert!(safety::queue(conn, &route, "withdrawn", now()).is_err());
     });

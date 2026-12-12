@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 
+use base64::Engine as _;
 use rusqlite::OptionalExtension;
 use tokio::sync::Mutex;
 
@@ -460,6 +461,20 @@ fn apply_classroom_meta(
                 );
                 return Ok(false);
             }
+            let Ok(sealed_bytes) =
+                base64::engine::general_purpose::STANDARD.decode(encrypted_group_key)
+            else {
+                log::warn!(
+                    "[classroom] ignoring KeyDistribution for {classroom_id}: invalid base64"
+                );
+                return Ok(false);
+            };
+            if let Err(err) = crate::crypto::group_key::validate_sealed_group_key(&sealed_bytes) {
+                log::warn!(
+                    "[classroom] ignoring legacy or malformed KeyDistribution for {classroom_id}: {err}"
+                );
+                return Ok(false);
+            }
             db.conn()
                 .execute(
                     "INSERT INTO classroom_group_keys \
@@ -470,7 +485,7 @@ fn apply_classroom_meta(
                        key_version = excluded.key_version, \
                        updated_at = datetime('now') \
                      WHERE excluded.key_version > classroom_group_keys.key_version",
-                    rusqlite::params![classroom_id, encrypted_group_key.as_bytes(), key_version],
+                    rusqlite::params![classroom_id, sealed_bytes, key_version],
                 )
                 .map(|changed| changed == 1)
                 .map_err(|error| error.to_string())
@@ -665,23 +680,41 @@ mod tests {
 
     #[test]
     fn incoming_group_key_replay_cannot_downgrade_the_version() {
+        use base64::Engine as _;
         let db = test_db();
+        let (member_id, member_sk) = crate::crypto::did::test_sealing_identity(51);
+        let key_v2 = crate::crypto::group_key::generate_group_key();
+        let sealed_v2 = crate::crypto::group_key::encrypt_key_for_identity(
+            &key_v2,
+            member_id.identity_keys(),
+            b"classroom-1:2",
+        )
+        .unwrap();
+        let sealed_v2_b64 = base64::engine::general_purpose::STANDARD.encode(&sealed_v2);
+
         let version_two = ClassroomMetaEvent::KeyDistribution {
             classroom_id: "classroom-1".into(),
             stake_address: "member-a".into(),
-            encrypted_group_key: "new-key".into(),
+            encrypted_group_key: sealed_v2_b64,
             key_version: 2,
         };
         assert!(apply_classroom_meta(&db, &version_two, "moderator", Some("member-a")).unwrap());
 
+        let key_v1 = crate::crypto::group_key::generate_group_key();
+        let sealed_v1 = crate::crypto::group_key::encrypt_key_for_identity(
+            &key_v1,
+            member_id.identity_keys(),
+            b"classroom-1:1",
+        )
+        .unwrap();
         let version_one = ClassroomMetaEvent::KeyDistribution {
             classroom_id: "classroom-1".into(),
             stake_address: "member-a".into(),
-            encrypted_group_key: "old-key".into(),
+            encrypted_group_key: base64::engine::general_purpose::STANDARD.encode(&sealed_v1),
             key_version: 1,
         };
         assert!(!apply_classroom_meta(&db, &version_one, "moderator", Some("member-a")).unwrap());
-        let (key, version): (Vec<u8>, i64) = db
+        let (stored_sealed, version): (Vec<u8>, i64) = db
             .conn()
             .query_row(
                 "SELECT group_key_enc, key_version FROM classroom_group_keys \
@@ -690,8 +723,25 @@ mod tests {
                 |row| Ok((row.get(0)?, row.get(1)?)),
             )
             .unwrap();
-        assert_eq!(key, b"new-key");
+        assert_eq!(stored_sealed, sealed_v2);
         assert_eq!(version, 2);
+        let recovered = crate::crypto::group_key::decrypt_key_from_member(
+            &stored_sealed,
+            &member_sk,
+            b"classroom-1:2",
+        )
+        .unwrap();
+        assert_eq!(recovered, key_v2);
+
+        // Legacy 60-byte X25519 KeyDistribution must be rejected even at a higher version.
+        let legacy_60 = crate::crypto::group_key::encrypt_message(&[3u8; 32], &key_v1).unwrap();
+        let legacy_event = ClassroomMetaEvent::KeyDistribution {
+            classroom_id: "classroom-1".into(),
+            stake_address: "member-a".into(),
+            encrypted_group_key: base64::engine::general_purpose::STANDARD.encode(&legacy_60),
+            key_version: 3,
+        };
+        assert!(!apply_classroom_meta(&db, &legacy_event, "moderator", Some("member-a")).unwrap());
     }
 
     #[test]

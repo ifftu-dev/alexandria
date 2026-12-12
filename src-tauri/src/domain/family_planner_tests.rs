@@ -431,10 +431,9 @@ fn local_goal_acceptance_crosses_two_unlocked_profiles_offline() {
     let dir = tempfile::tempdir().unwrap();
     let manager = ProfileManager::open(dir.path()).unwrap();
     let paths = manager.create_local_child("River", |_| Ok(())).unwrap();
-    let adult = crate::crypto::did::test_hybrid(&ed25519_dalek::SigningKey::from_bytes(&[14; 32]));
-    let child = crate::crypto::did::test_hybrid(&ed25519_dalek::SigningKey::from_bytes(&[15; 32]));
-    let sibling =
-        crate::crypto::did::test_hybrid(&ed25519_dalek::SigningKey::from_bytes(&[16; 32]));
+    let (adult, adult_seal) = crate::crypto::did::test_sealing_identity(14);
+    let (child, child_seal) = crate::crypto::did::test_sealing_identity(15);
+    let (sibling, sibling_seal) = crate::crypto::did::test_sealing_identity(16);
     let child_did = child.short_did().clone();
     let adult_did = adult.short_did().clone();
     let parent = family_db();
@@ -454,9 +453,11 @@ fn local_goal_acceptance_crosses_two_unlocked_profiles_offline() {
         },
     )
     .unwrap();
-    local::sync_parent(conn, &manager, &adult).unwrap();
-    assert!(local::learner_exchange(&paths.root, &sibling, &adult_did, None).is_err());
-    let offer = local::learner_exchange(&paths.root, &child, &adult_did, None)
+    local::sync_parent(conn, &manager, &adult, &adult_seal).unwrap();
+    assert!(
+        local::learner_exchange(&paths.root, &sibling, &sibling_seal, &adult_did, None).is_err()
+    );
+    let offer = local::learner_exchange(&paths.root, &child, &child_seal, &adult_did, None)
         .unwrap()
         .plan
         .goals
@@ -469,12 +470,13 @@ fn local_goal_acceptance_crosses_two_unlocked_profiles_offline() {
     // Even the adult who can decrypt this shared local exchange cannot supply
     // a learner signature when recording a response in the parent's planner.
     {
-        let exchange = local::open(
+        let exchange = local::open_for_adult(
             &paths.root,
-            adult.ed25519(),
-            &child.ed25519().verifying_key(),
+            &adult_seal,
             &adult_did,
-            Some(adult.long_did().as_str()),
+            adult.long_did().as_str(),
+            &child_did,
+            child.identity_keys(),
             false,
         )
         .unwrap();
@@ -489,24 +491,24 @@ fn local_goal_acceptance_crosses_two_unlocked_profiles_offline() {
             )
             .unwrap();
     }
-    local::sync_parent(conn, &manager, &adult).unwrap();
+    local::sync_parent(conn, &manager, &adult, &adult_seal).unwrap();
     assert!(!week(conn).goals[0].learner_accepted);
     let request = LearnerRequest {
         id: Uuid::new_v4(),
         ..request
     };
     assert_eq!(
-        local::learner_exchange(&paths.root, &child, &adult_did, Some(&request))
+        local::learner_exchange(&paths.root, &child, &child_seal, &adult_did, Some(&request))
             .unwrap()
             .waiting,
         1
     );
     assert!(!week(conn).goals[0].learner_accepted);
-    local::sync_parent(conn, &manager, &adult).unwrap();
+    local::sync_parent(conn, &manager, &adult, &adult_seal).unwrap();
     assert!(week(conn).goals[0].learner_accepted);
     assert_eq!(week(conn).goals[0].authorship, "shared");
     assert_eq!(
-        local::learner_exchange(&paths.root, &child, &adult_did, None)
+        local::learner_exchange(&paths.root, &child, &child_seal, &adult_did, None)
             .unwrap()
             .waiting,
         0
@@ -517,21 +519,104 @@ fn local_goal_acceptance_crosses_two_unlocked_profiles_offline() {
             title: "Before the pause".into(),
         },
     };
-    local::learner_exchange(&paths.root, &child, &adult_did, Some(&proposal)).unwrap();
+    local::learner_exchange(
+        &paths.root,
+        &child,
+        &child_seal,
+        &adult_did,
+        Some(&proposal),
+    )
+    .unwrap();
     conn.execute(
         "INSERT INTO guardian_links(id,side,peer_did,shared_key,status) VALUES('local-link','guardian',?,zeroblob(32),'paused')",
         [child_did.as_str()]
     ).unwrap();
-    local::sync_parent(conn, &manager, &adult).unwrap();
-    assert!(local::owners(&paths.root, &child).unwrap().is_empty());
+    local::sync_parent(conn, &manager, &adult, &adult_seal).unwrap();
+    assert!(local::owners(&paths.root, &child, &child_seal)
+        .unwrap()
+        .is_empty());
     conn.execute(
         "UPDATE guardian_links SET status='active' WHERE id='local-link'",
         [],
     )
     .unwrap();
-    local::sync_parent(conn, &manager, &adult).unwrap();
+    local::sync_parent(conn, &manager, &adult, &adult_seal).unwrap();
     assert!(week(conn)
         .goals
         .iter()
         .all(|g| g.title != "Before the pause"));
+}
+
+#[test]
+fn local_planner_rejects_legacy_unsealed_db_wrong_version_and_tampered_key_envelope() {
+    use crate::profile::ProfileManager;
+    use base64::Engine as _;
+    let dir = tempfile::tempdir().unwrap();
+    let manager = ProfileManager::open(dir.path()).unwrap();
+    let paths = manager.create_local_child("Legacy", |_| Ok(())).unwrap();
+    let (adult, adult_seal) = crate::crypto::did::test_sealing_identity(21);
+    let (child, child_seal) = crate::crypto::did::test_sealing_identity(22);
+    let adult_did = adult.short_did().clone();
+    let child_did = child.short_did().clone();
+    let fp = adult_did.as_str().strip_prefix("did:peer:4").unwrap();
+    let plans_dir = paths.root.join("family-plans");
+    std::fs::create_dir_all(&plans_dir).unwrap();
+
+    // 1. Legacy static-DH DB without a `.key` envelope must be refused by both sides.
+    let db_path = plans_dir.join(fp).with_extension("db");
+    let key_path = plans_dir.join(fp).with_extension("key");
+    std::fs::write(&db_path, b"legacy-sqlcipher-bytes").unwrap();
+    assert!(local::open_for_adult(
+        &paths.root,
+        &adult_seal,
+        &adult_did,
+        adult.long_did().as_str(),
+        &child_did,
+        child.identity_keys(),
+        true,
+    )
+    .is_err());
+    assert!(local::learner_exchange(&paths.root, &child, &child_seal, &adult_did, None).is_err());
+
+    // 2. Fresh v2 creation succeeds; tampering with the envelope version or X-Wing bytes fails.
+    std::fs::remove_file(&db_path).unwrap();
+    let parent = family_db();
+    let conn = parent.conn();
+    crate::crypto::key_registry::store_did_document(conn, child.long_did().as_str()).unwrap();
+    conn.execute("DELETE FROM guardian_child_identities", [])
+        .unwrap();
+    conn.execute(
+        "INSERT INTO guardian_child_identities(child_key,local_profile_id,display_name) VALUES(?,?,'Legacy')",
+        params![child_did.as_str(), paths.id.as_str()],
+    )
+    .unwrap();
+    local::sync_parent(conn, &manager, &adult, &adult_seal).unwrap();
+    let original_key_json = std::fs::read_to_string(&key_path).unwrap();
+
+    // Wrong version (v1) rejected.
+    let mut v1: serde_json::Value = serde_json::from_str(&original_key_json).unwrap();
+    v1["version"] = serde_json::json!(1);
+    std::fs::write(&key_path, serde_json::to_vec(&v1).unwrap()).unwrap();
+    assert!(local::learner_exchange(&paths.root, &child, &child_seal, &adult_did, None).is_err());
+
+    // Tampered X-Wing ciphertext rejected.
+    let mut tampered: serde_json::Value = serde_json::from_str(&original_key_json).unwrap();
+    let mut raw = base64::engine::general_purpose::STANDARD
+        .decode(tampered["child_sealed_key"].as_str().unwrap())
+        .unwrap();
+    let last = raw.len() - 1;
+    raw[last] ^= 0xff;
+    tampered["child_sealed_key"] =
+        serde_json::json!(base64::engine::general_purpose::STANDARD.encode(raw));
+    std::fs::write(&key_path, serde_json::to_vec(&tampered).unwrap()).unwrap();
+    assert!(local::learner_exchange(&paths.root, &child, &child_seal, &adult_did, None).is_err());
+
+    // Restore valid envelope: child opens, but wrong recipient key fails.
+    std::fs::write(&key_path, &original_key_json).unwrap();
+    assert!(local::learner_exchange(&paths.root, &child, &child_seal, &adult_did, None).is_ok());
+    let wrong_seal = x_wing::DecapsulationKey::from([0x99u8; 32]);
+    assert!(local::learner_exchange(&paths.root, &child, &wrong_seal, &adult_did, None).is_err());
+    // Ed25519 identity key bytes cannot decapsulate the planner DB key either.
+    let ed_as_seal = x_wing::DecapsulationKey::from(child.ed25519().to_bytes());
+    assert!(local::learner_exchange(&paths.root, &child, &ed_as_seal, &adult_did, None).is_err());
 }

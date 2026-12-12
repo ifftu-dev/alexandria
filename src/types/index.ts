@@ -1066,12 +1066,13 @@ export interface SentinelHoldoutRef {
 export interface SentinelHoldoutSealedShare {
   share_index: number
   stake_address: string
-  x25519_pubkey_hex: string
-  sender_x25519_pubkey_hex: string
+  member_did: string
   sealed_share_hex: string
 }
 
 export interface SentinelHoldoutKeyPolicy {
+  version: number
+  model_kind: string
   threshold: number
   shares: SentinelHoldoutSealedShare[]
 }

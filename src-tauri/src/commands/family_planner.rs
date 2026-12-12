@@ -1,7 +1,7 @@
 use crate::ai_access::{no_attempt_in_progress, Surface};
 use crate::ai_chat::vocab::refused;
-use crate::credentials::Issuer;
 use crate::crypto::did::Did;
+use crate::crypto::wallet;
 use crate::db::executor::DatabaseWorkload;
 use crate::domain::family_planner::{
     self, local, LearnerPlan, LearnerRequest, PlannerEdit, PlannerReply, PlannerWeek,
@@ -18,13 +18,14 @@ pub async fn family_planner_week(
     state: State<'_, AppState>,
     start: NaiveDate,
 ) -> Result<PlannerWeek, String> {
-    let (signer, _) = Issuer::from_keystore(&state.keystore)
+    let w = wallet::from_keystore(&state.keystore)
         .await
-        .map_err(|e| e.to_string())?
-        .into_hybrid_parts();
+        .map_err(|e| e.to_string())?;
+    let signer = w.hybrid_signing_key();
+    let sealing_key = (*w.sealing_xwing_key).clone();
     let manager = state.profile_manager.clone();
     super::with_conn(&state, "family.planner.week", move |conn| {
-        local::sync_parent(conn, &manager, &signer).map_err(|e| e.to_string())?;
+        local::sync_parent(conn, &manager, &signer, &sealing_key).map_err(|e| e.to_string())?;
         family_planner::read_week(conn, start).map_err(|e| e.to_string())
     })
     .await
@@ -51,16 +52,17 @@ pub struct PlannerContact {
 pub async fn family_learner_contacts(
     state: State<'_, AppState>,
 ) -> Result<Vec<PlannerContact>, String> {
-    let (signer, _) = Issuer::from_keystore(&state.keystore)
+    let w = wallet::from_keystore(&state.keystore)
         .await
-        .map_err(|e| e.to_string())?
-        .into_hybrid_parts();
+        .map_err(|e| e.to_string())?;
+    let signer = w.hybrid_signing_key();
+    let sealing_key = (*w.sealing_xwing_key).clone();
     let root = state.active_paths()?.root;
     super::with_conn(&state, "family.learner.contacts", move |conn| {
         no_attempt_in_progress(conn, Surface::CourseNotes).map_err(refused)?;
         let mut contacts = Vec::new();
         let mut local_dids = std::collections::HashSet::new();
-        for (did, name) in local::owners(&root, &signer).map_err(|e| e.to_string())? {
+        for (did, name) in local::owners(&root, &signer, &sealing_key).map_err(|e| e.to_string())? {
             if local_available(conn, &did)? {
                 contacts.push(PlannerContact { route: format!("local:{did}"), name });
                 local_dids.insert(did);
@@ -94,17 +96,18 @@ pub async fn family_learner_plan(
 ) -> Result<PlannerReply, String> {
     if let Some(adult) = route.strip_prefix("local:") {
         let root = state.active_paths()?.root;
-        let (signer, _) = Issuer::from_keystore(&state.keystore)
+        let w = wallet::from_keystore(&state.keystore)
             .await
-            .map_err(|e| e.to_string())?
-            .into_hybrid_parts();
+            .map_err(|e| e.to_string())?;
+        let signer = w.hybrid_signing_key();
+        let sealing_key = (*w.sealing_xwing_key).clone();
         let adult = Did(adult.into());
         return super::with_conn(&state, "family.learner.local", move |conn| {
             no_attempt_in_progress(conn, Surface::CourseNotes).map_err(refused)?;
             if !local_available(conn, adult.as_str())? {
                 return Err("Planner access changed".into());
             }
-            local::learner_exchange(&root, &signer, &adult, request.as_ref())
+            local::learner_exchange(&root, &signer, &sealing_key, &adult, request.as_ref())
                 .map_err(|e| e.to_string())
         })
         .await;

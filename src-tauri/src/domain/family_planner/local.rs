@@ -1,14 +1,45 @@
 //! One encrypted exchange per locally managed child and planner owner. The
 //! parent profile keeps the calendar; the exchange contains only this role.
+//!
+//! The SQLCipher database key is generated randomly from `OsRng` and sealed
+//! independently to the adult's and child's published `#key-xwing` keys
+//! (resolved from their hash-verified `did:peer:4` documents) in a versioned
+//! sidecar `.key` envelope. Legacy static-DH databases without a v2 X-Wing key
+//! envelope are rejected.
 use super::{learner_plan, receive_learner_choice, LearnerPlan, LearnerRequest};
-use crate::crypto::did::{parse_short_did, resolve_ed25519_with_doc, Did, IdentityPublicKeys};
+use crate::crypto::did::{parse_short_did, resolve_identity, Did, IdentityPublicKeys};
+use crate::crypto::seal;
 use crate::db::Database;
 use crate::profile::{ProfileId, ProfileManager};
 use alexandria_verify::vc::sign::HybridSigningKey;
-use anyhow::{ensure, Result};
-use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
+use anyhow::{ensure, Context, Result};
+use base64::Engine as _;
+use ed25519_dalek::{Signature, Signer};
+use rand::rngs::OsRng;
+use rand::RngCore;
 use rusqlite::{params, Connection, OptionalExtension};
-use std::path::Path;
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+use x_wing::{DecapsulationKey, Decapsulator as _, KeyExport as _};
+use zeroize::Zeroizing;
+
+/// Version 2 replaces legacy static-static Ed25519->X25519 DH with a random
+/// SQLCipher key sealed per recipient via X-Wing (`AXW1`).
+const LOCAL_PLAN_KEY_VERSION: u8 = 2;
+const LOCAL_PLAN_SEAL_DOMAIN: &[u8] = b"alexandria:seal:family-planner-local:v1";
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LocalPlanKeyEnvelope {
+    version: u8,
+    adult_did: String,
+    adult_long_did: String,
+    child_did: String,
+    /// Base64-encoded `AXW1` X-Wing envelope sealing the 32-byte DB key to the adult.
+    adult_sealed_key: String,
+    /// Base64-encoded `AXW1` X-Wing envelope sealing the 32-byte DB key to the child.
+    child_sealed_key: String,
+}
 
 fn owner_fingerprint(adult: &Did) -> Result<&str> {
     parse_short_did(adult.as_str())?;
@@ -18,37 +49,127 @@ fn owner_fingerprint(adult: &Did) -> Result<&str> {
         .ok_or_else(|| anyhow::anyhow!("Invalid planner owner"))
 }
 
-pub(super) fn open(
-    root: &Path,
-    signer: &SigningKey,
-    peer_key: &VerifyingKey,
-    adult: &Did,
-    adult_long_did: Option<&str>,
-    create: bool,
-) -> Result<Database> {
+fn plan_paths(root: &Path, adult: &Did) -> Result<(PathBuf, PathBuf, PathBuf)> {
     let fingerprint = owner_fingerprint(adult)?;
     let dir = root.join("family-plans");
-    let path = dir.join(fingerprint).with_extension("db");
-    let did_path = dir.join(fingerprint).with_extension("did");
-    if create {
-        std::fs::create_dir_all(&dir)?;
-        if let Some(long_did) = adult_long_did {
-            IdentityPublicKeys::from_long_did_matching_short(adult, long_did)?;
-            std::fs::write(&did_path, long_did)?;
-        }
+    let db_path = dir.join(fingerprint).with_extension("db");
+    let key_path = dir.join(fingerprint).with_extension("key");
+    Ok((dir, db_path, key_path))
+}
+
+fn key_aad(adult: &Did, child: &Did, role: &str) -> Vec<u8> {
+    format!("{}\0{}\0{role}", adult.as_str(), child.as_str()).into_bytes()
+}
+
+fn read_envelope(key_path: &Path, adult: &Did, child: &Did) -> Result<LocalPlanKeyEnvelope> {
+    let raw = std::fs::read(key_path)
+        .map_err(|_| anyhow::anyhow!("Local planner key envelope unavailable or legacy format"))?;
+    let env: LocalPlanKeyEnvelope =
+        serde_json::from_slice(&raw).context("Invalid local planner key envelope")?;
+    ensure!(
+        env.version == LOCAL_PLAN_KEY_VERSION,
+        "Unsupported local planner key envelope version {}",
+        env.version
+    );
+    ensure!(
+        env.adult_did == adult.as_str() && env.child_did == child.as_str(),
+        "Local planner key envelope does not match participants"
+    );
+    IdentityPublicKeys::from_long_did_matching_short(adult, env.adult_long_did.trim())?;
+    Ok(env)
+}
+
+fn unseal_db_key(
+    sealing_key: &DecapsulationKey,
+    adult: &Did,
+    child: &Did,
+    role: &str,
+    sealed_b64: &str,
+) -> Result<Zeroizing<[u8; 32]>> {
+    let sealed = base64::engine::general_purpose::STANDARD
+        .decode(sealed_b64)
+        .context("Invalid base64 in local planner key envelope")?;
+    let aad = key_aad(adult, child, role);
+    let plain = Zeroizing::new(seal::open(
+        sealing_key,
+        LOCAL_PLAN_SEAL_DOMAIN,
+        &aad,
+        &sealed,
+    )?);
+    let key_bytes: [u8; 32] = plain
+        .as_slice()
+        .try_into()
+        .map_err(|_| anyhow::anyhow!("Invalid unwrapped local planner key length"))?;
+    Ok(Zeroizing::new(key_bytes))
+}
+
+pub(super) fn open_for_adult(
+    root: &Path,
+    adult_sealing_key: &DecapsulationKey,
+    adult: &Did,
+    adult_long_did: &str,
+    child: &Did,
+    child_identity: &IdentityPublicKeys,
+    create: bool,
+) -> Result<Database> {
+    let (dir, db_path, key_path) = plan_paths(root, adult)?;
+    let adult_identity = IdentityPublicKeys::from_long_did_matching_short(adult, adult_long_did)?;
+    ensure!(
+        adult_sealing_key.encapsulation_key().to_bytes().as_slice()
+            == adult_identity.xwing.as_slice(),
+        "Adult sealing key does not match did:peer:4 identity"
+    );
+
+    let key = if key_path.is_file() {
+        let env = read_envelope(&key_path, adult, child)?;
+        unseal_db_key(
+            adult_sealing_key,
+            adult,
+            child,
+            "adult",
+            &env.adult_sealed_key,
+        )?
     } else {
-        ensure!(path.is_file(), "Local plan unavailable");
-    }
-    let secret = x25519_dalek::StaticSecret::from(signer.to_scalar_bytes());
-    let shared = secret.diffie_hellman(&x25519_dalek::PublicKey::from(
-        peer_key.to_montgomery().to_bytes(),
-    ));
-    ensure!(shared.was_contributory(), "Invalid planner identity");
-    let mut key = zeroize::Zeroizing::new([0u8; 32]);
-    hkdf::Hkdf::<sha2::Sha256>::new(None, shared.as_bytes())
-        .expand(b"Alexandria local family planner v1", key.as_mut())
-        .map_err(|_| anyhow::anyhow!("Cannot derive planner key"))?;
-    let db = Database::open_encrypted(&path, &key)?;
+        ensure!(
+            !db_path.is_file(),
+            "Legacy local family planner database without X-Wing key envelope is unsupported"
+        );
+        ensure!(create, "Local plan unavailable");
+        std::fs::create_dir_all(&dir)?;
+
+        let mut db_key = Zeroizing::new([0u8; 32]);
+        OsRng.fill_bytes(db_key.as_mut());
+
+        let adult_pk = seal::encapsulation_key_from_identity(&adult_identity)?;
+        let child_pk = seal::encapsulation_key_from_identity(child_identity)?;
+        let adult_sealed = seal::seal(
+            &adult_pk,
+            LOCAL_PLAN_SEAL_DOMAIN,
+            &key_aad(adult, child, "adult"),
+            &*db_key,
+        )?;
+        let child_sealed = seal::seal(
+            &child_pk,
+            LOCAL_PLAN_SEAL_DOMAIN,
+            &key_aad(adult, child, "child"),
+            &*db_key,
+        )?;
+
+        let env = LocalPlanKeyEnvelope {
+            version: LOCAL_PLAN_KEY_VERSION,
+            adult_did: adult.as_str().to_string(),
+            adult_long_did: adult_long_did.to_string(),
+            child_did: child.as_str().to_string(),
+            adult_sealed_key: base64::engine::general_purpose::STANDARD.encode(&adult_sealed),
+            child_sealed_key: base64::engine::general_purpose::STANDARD.encode(&child_sealed),
+        };
+        let tmp_path = key_path.with_extension("key.tmp");
+        std::fs::write(&tmp_path, serde_json::to_vec(&env)?)?;
+        std::fs::rename(&tmp_path, &key_path)?;
+        db_key
+    };
+
+    let db = Database::open_encrypted(&db_path, &key)?;
     if create {
         db.conn().execute_batch("CREATE TABLE IF NOT EXISTS plan (id INTEGER PRIMARY KEY CHECK(id=1), data TEXT NOT NULL, access TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS choices (id TEXT PRIMARY KEY, data TEXT NOT NULL, signature BLOB NOT NULL, declined INTEGER NOT NULL DEFAULT 0);")?;
@@ -56,16 +177,23 @@ pub(super) fn open(
     Ok(db)
 }
 
-fn read_owner_ed25519(root: &Path, adult: &Did) -> Result<VerifyingKey> {
-    let fingerprint = owner_fingerprint(adult)?;
-    let did_path = root
-        .join("family-plans")
-        .join(fingerprint)
-        .with_extension("did");
-    let long_did = std::fs::read_to_string(&did_path)
-        .map_err(|_| anyhow::anyhow!("Local planner owner document unavailable"))?;
-    let identity = IdentityPublicKeys::from_long_did_matching_short(adult, long_did.trim())?;
-    Ok(identity.ed25519)
+fn open_for_child(
+    root: &Path,
+    child_sealing_key: &DecapsulationKey,
+    child: &Did,
+    adult: &Did,
+) -> Result<Database> {
+    let (_dir, db_path, key_path) = plan_paths(root, adult)?;
+    ensure!(db_path.is_file(), "Local plan unavailable");
+    let env = read_envelope(&key_path, adult, child)?;
+    let key = unseal_db_key(
+        child_sealing_key,
+        adult,
+        child,
+        "child",
+        &env.child_sealed_key,
+    )?;
+    Ok(Database::open_encrypted(&db_path, &key)?)
 }
 
 fn confirmation(adult: &Did, learner: &Did, access: &str, data: &str) -> Result<Vec<u8>> {
@@ -82,6 +210,7 @@ pub fn sync_parent(
     conn: &Connection,
     manager: &ProfileManager,
     signer: &HybridSigningKey,
+    sealing_key: &DecapsulationKey,
 ) -> Result<()> {
     super::require_guardian(conn)?;
     let adult = signer.short_did().clone();
@@ -110,13 +239,15 @@ pub fn sync_parent(
         };
         let path = manager.paths_for(&id);
         let learner = Did(child);
-        let child_key = resolve_ed25519_with_doc(conn, &learner, None)?;
-        let db = open(
+        let child_identity = resolve_identity(conn, &learner)?
+            .ok_or_else(|| anyhow::anyhow!("No verified did:peer:4 document cached for child"))?;
+        let db = open_for_adult(
             &path.root,
-            signer.ed25519(),
-            &child_key,
+            sealing_key,
             &adult,
-            Some(adult_long),
+            adult_long,
+            &learner,
+            &child_identity,
             true,
         )?;
         let tx = db.conn().unchecked_transaction()?;
@@ -143,7 +274,7 @@ pub fn sync_parent(
                 .collect::<rusqlite::Result<Vec<_>>>()?;
             for (id, data, signature) in entries {
                 let result = (|| -> Result<()> {
-                    child_key.verify_strict(
+                    child_identity.ed25519.verify_strict(
                         &confirmation(&adult, &learner, &access, &data)?,
                         &Signature::from_slice(&signature)?,
                     )?;
@@ -175,7 +306,11 @@ pub fn sync_parent(
     Ok(())
 }
 
-pub fn owners(root: &Path, signer: &HybridSigningKey) -> Result<Vec<(String, String)>> {
+pub fn owners(
+    root: &Path,
+    signer: &HybridSigningKey,
+    sealing_key: &DecapsulationKey,
+) -> Result<Vec<(String, String)>> {
     let dir = root.join("family-plans");
     if !dir.exists() {
         return Ok(Vec::new());
@@ -190,8 +325,7 @@ pub fn owners(root: &Path, signer: &HybridSigningKey) -> Result<Vec<(String, Str
             continue;
         };
         let did = Did(format!("did:peer:4{key}"));
-        let owner_key = read_owner_ed25519(root, &did)?;
-        let db = open(root, signer.ed25519(), &owner_key, &did, None, false)?;
+        let db = open_for_child(root, sealing_key, signer.short_did(), &did)?;
         let name: Option<String> = db
             .conn()
             .query_row(
@@ -211,11 +345,11 @@ pub fn owners(root: &Path, signer: &HybridSigningKey) -> Result<Vec<(String, Str
 pub fn learner_exchange(
     root: &Path,
     signer: &HybridSigningKey,
+    sealing_key: &DecapsulationKey,
     adult: &Did,
     request: Option<&LearnerRequest>,
 ) -> Result<super::PlannerReply> {
-    let owner_key = read_owner_ed25519(root, adult)?;
-    let db = open(root, signer.ed25519(), &owner_key, adult, None, false)?;
+    let db = open_for_child(root, sealing_key, signer.short_did(), adult)?;
     let tx = db.conn().unchecked_transaction()?;
     let (data, access): (String, String) =
         tx.query_row("SELECT data,access FROM plan WHERE id=1", [], |r| {
