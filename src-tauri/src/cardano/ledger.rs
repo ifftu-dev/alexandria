@@ -16,6 +16,7 @@ use super::chain_http::{ChainEndpoint, ChainHttpClient, ChainHttpError};
 pub use super::chain_http::{
     LabelMetadataTx, PolicyAsset, TransactionReceipt, TxInput, TxOutput, TxUtxos,
 };
+use super::relay_submit::{self, RelayTarget};
 use super::types::{ProtocolParameters, UTxO};
 
 /// Version of the label-1697 anchor record this build writes and reads.
@@ -63,12 +64,26 @@ pub trait Ledger: Sync {
     ) -> impl Future<Output = Result<Option<String>, String>> + Send;
 }
 
-/// Construct a production ledger backed by the given ordered HTTP endpoints.
-/// Callers depend on [`Ledger`], not on the underlying client type.
+/// Construct a production ledger backed by the given ordered HTTP endpoints
+/// plus the embedded network profile's Cardano N2N relays for concurrent
+/// submission. Callers depend on [`Ledger`], not on the underlying client type.
 pub fn from_endpoints(
     endpoints: Vec<ChainEndpoint>,
 ) -> Result<impl Ledger + Clone + Send + 'static, String> {
-    ChainHttpClient::new(endpoints).map_err(|e| e.to_string())
+    let (relays, magic) = relay_submit::profile_relays();
+    from_endpoints_with_relays(endpoints, relays, magic)
+}
+
+/// Construct a production ledger backed by explicit HTTP endpoints and Cardano
+/// N2N relays.
+pub fn from_endpoints_with_relays(
+    endpoints: Vec<ChainEndpoint>,
+    relays: Vec<RelayTarget>,
+    network_magic: u64,
+) -> Result<impl Ledger + Clone + Send + 'static, String> {
+    ChainHttpClient::new(endpoints)
+        .map(|client| client.with_relays(relays, network_magic))
+        .map_err(|e| e.to_string())
 }
 
 /// Construct a production ledger backed by a single HTTP endpoint and optional API key.
@@ -172,7 +187,14 @@ impl Ledger for ChainHttpClient {
         self.get_tip_slot().await.map_err(|e| e.to_string())
     }
     async fn submit(&self, tx: &[u8]) -> Result<String, String> {
-        self.submit_tx(tx).await.map_err(|e| e.to_string())
+        super::submission::fanout_submit(
+            || async move { self.submit_tx(tx).await.map_err(|e| e.to_string()) },
+            self.cardano_relays(),
+            self.cardano_network_magic(),
+            self.relay_limits(),
+            tx,
+        )
+        .await
     }
     async fn receipt(&self, tx_hash: &str) -> Result<Option<TransactionReceipt>, String> {
         self.get_transaction_receipt(tx_hash)

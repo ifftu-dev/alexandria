@@ -5,6 +5,7 @@ use rusqlite::Connection;
 use serde::Deserialize;
 use thiserror::Error;
 
+use super::relay_submit::{RelaySubmitLimits, RelayTarget};
 use super::types::{ChainTip, ProtocolParameters, UTxO};
 use crate::network_profile::{ChainProviderKind, NetworkProfile};
 use crate::settings::registry::keys::{CARDANO_CHAIN_API_KEY, CARDANO_CHAIN_ENDPOINT};
@@ -190,6 +191,9 @@ pub struct ChainHttpClient {
     client: Client,
     endpoints: Vec<ChainEndpoint>,
     limits: RequestLimits,
+    cardano_relays: Vec<RelayTarget>,
+    cardano_network_magic: u64,
+    relay_limits: RelaySubmitLimits,
 }
 
 /// Per-request deadlines for every chain-provider call, submissions and
@@ -293,7 +297,24 @@ impl ChainHttpClient {
             client,
             endpoints: normalized,
             limits,
+            cardano_relays: Vec::new(),
+            cardano_network_magic: 0,
+            relay_limits: RelaySubmitLimits::PRODUCTION,
         })
+    }
+
+    /// Attach Cardano N2N relays for concurrent direct submission alongside
+    /// the HTTP provider.
+    pub fn with_relays(mut self, relays: Vec<RelayTarget>, network_magic: u64) -> Self {
+        self.cardano_relays = relays;
+        self.cardano_network_magic = network_magic;
+        self
+    }
+
+    /// Override deadlines used for direct N2N relay submissions.
+    pub fn with_relay_limits(mut self, limits: RelaySubmitLimits) -> Self {
+        self.relay_limits = limits;
+        self
     }
 
     /// Deadlines applied to every request made through this client.
@@ -304,6 +325,21 @@ impl ChainHttpClient {
     /// Configured provider endpoints in failover order.
     pub fn endpoints(&self) -> &[ChainEndpoint] {
         &self.endpoints
+    }
+
+    /// Configured Cardano N2N relays used for direct submission fan-out.
+    pub fn cardano_relays(&self) -> &[RelayTarget] {
+        &self.cardano_relays
+    }
+
+    /// Cardano network magic sent during N2N handshakes with `cardano_relays`.
+    pub fn cardano_network_magic(&self) -> u64 {
+        self.cardano_network_magic
+    }
+
+    /// Deadlines applied to direct N2N relay submissions.
+    pub fn relay_limits(&self) -> RelaySubmitLimits {
+        self.relay_limits
     }
 
     /// Execute one HTTP request across configured endpoints in order, failing

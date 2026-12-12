@@ -131,7 +131,7 @@ bs58 = "0.5"
 rand = "0.8"
 bip39 = { version = "2", features = ["rand"] }
 
-# Cardano (pallas 0.35 — always available for wallet + tx building + local Plutus evaluation)
+# Cardano (pallas 0.35 — always available for wallet + tx building + local Plutus evaluation + N2N relay submit)
 pallas-wallet = "0.35"
 pallas-addresses = "0.35"
 pallas-crypto = "0.35"
@@ -139,6 +139,7 @@ pallas-txbuilder = "0.35"
 pallas-primitives = "0.35"
 pallas-traverse = "0.35"
 pallas-codec = "0.35"
+pallas-network = "0.35.1"
 uplc = "1.1.24"
 
 # LRU cache (used for gossip dedup — avoids full-clear replay window)
