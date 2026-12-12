@@ -397,6 +397,7 @@ impl Ledger for FakeLedger {
                 hash: tx_hash.to_owned(),
                 slot: *slot,
                 valid_contract: *ok,
+                block_height: None,
                 block_time: None,
             }))
     }

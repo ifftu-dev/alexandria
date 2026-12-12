@@ -8,19 +8,18 @@
 use std::future::Future;
 use std::sync::{Arc, OnceLock};
 
-use alexandria_verify::vc::anchor::IntegrityAnchor;
-use pallas_primitives::Metadatum;
-use pallas_traverse::MultiEraTx;
+use alexandria_verify::vc::anchor::{
+    verify_cardano_tx_bytes, IntegrityAnchor, CARDANO_ANCHOR_METADATA_VERSION,
+};
 
 use super::chain_http::{ChainEndpoint, ChainHttpClient, ChainHttpError};
 pub use super::chain_http::{
     LabelMetadataTx, PolicyAsset, TransactionReceipt, TxInput, TxOutput, TxUtxos,
 };
-use super::script_refs::ALEXANDRIA_ANCHOR_LABEL;
 use super::types::{ProtocolParameters, UTxO};
 
 /// Version of the label-1697 anchor record this build writes and reads.
-pub const ANCHOR_RECORD_VERSION: i64 = 2;
+pub const ANCHOR_RECORD_VERSION: i64 = CARDANO_ANCHOR_METADATA_VERSION;
 
 /// Chain reads and writes. Every future is `Send` so background passes can
 /// hold one across `.await`.
@@ -212,10 +211,12 @@ impl Ledger for ChainHttpClient {
 }
 
 /// Observe an anchor on the ledger: the transaction must be included with a
-/// valid script outcome, and its bytes must carry a version-2 anchor record.
-/// `Ok(None)` when it is not (yet) on chain or is not an anchor.
+/// valid script outcome, and its signed CBOR bytes must verify offline as a
+/// label-1697 version-2 anchor record for `network`. `Ok(None)` when it is not
+/// (yet) on chain or is not an anchor.
 pub async fn observe_anchor<L: Ledger>(
     ledger: &L,
+    network: &str,
     tx_hash: &str,
 ) -> Result<Option<IntegrityAnchor>, String> {
     let Some(receipt) = ledger.receipt(tx_hash).await? else {
@@ -228,7 +229,14 @@ pub async fn observe_anchor<L: Ledger>(
         return Ok(None);
     };
     let anchored_at = receipt.block_time.and_then(posix_secs_rfc3339);
-    Ok(parse_anchor_tx(&cbor, tx_hash, anchored_at))
+    Ok(parse_anchor_tx(
+        &cbor,
+        network,
+        tx_hash,
+        anchored_at,
+        receipt.block_height,
+        Some(receipt.slot),
+    ))
 }
 
 fn posix_secs_rfc3339(secs: u64) -> Option<String> {
@@ -236,49 +244,29 @@ fn posix_secs_rfc3339(secs: u64) -> Option<String> {
         .map(|t| t.to_rfc3339_opts(chrono::SecondsFormat::Secs, true))
 }
 
-/// Read a version-2 anchor record out of signed transaction bytes. The bytes
-/// must hash to `tx_hash`, so an observation is always of the named
-/// transaction. `anchored_at` is when the ledger confirmed it, when known.
+/// Read and verify a version-2 anchor record out of signed Cardano transaction
+/// bytes using `alexandria-verify`'s pure-Rust offline CBOR verifier. The
+/// bytes must hash to `tx_hash`, match `network`, bind `auxiliary_data_hash`,
+/// and carry a valid Ed25519 witness from the issuer's `did:key`.
 pub fn parse_anchor_tx(
     cbor: &[u8],
+    network: &str,
     tx_hash: &str,
     anchored_at: Option<String>,
+    block_height: Option<u64>,
+    slot: Option<u64>,
 ) -> Option<IntegrityAnchor> {
-    let tx = MultiEraTx::decode(cbor).ok()?;
-    if !tx.hash().to_string().eq_ignore_ascii_case(tx_hash) {
-        return None;
-    }
-    let Metadatum::Map(fields) = tx.metadata().find(ALEXANDRIA_ANCHOR_LABEL)?.clone() else {
-        return None;
-    };
-    let text = |name: &str| {
-        fields.iter().find_map(|(k, v)| match (k, v) {
-            (Metadatum::Text(k), Metadatum::Text(v)) if k == name => Some(v.clone()),
-            _ => None,
-        })
-    };
-    let int = |name: &str| {
-        fields.iter().find_map(|(k, v)| match (k, v) {
-            (Metadatum::Text(k), Metadatum::Int(v)) if k == name => {
-                i64::try_from(i128::from(*v)).ok()
-            }
-            _ => None,
-        })
-    };
-    if int("v")? != ANCHOR_RECORD_VERSION {
-        return None;
-    }
-    let required_signers = tx
-        .required_signers()
-        .as_alonzo()
-        .map(|signers| signers.iter().map(|s| s.to_string()).collect())
-        .unwrap_or_default();
-    Some(IntegrityAnchor {
-        root: text("root")?,
-        leaf_count: u64::try_from(int("leaf_count")?).ok()?,
-        issuer_did: text("issuer_did")?,
-        required_signers,
-        tx_hash: tx_hash.to_ascii_lowercase(),
+    let parsed = verify_cardano_tx_bytes(cbor, tx_hash, network).ok()?;
+    Some(IntegrityAnchor::Cardano {
+        network: network.to_string(),
+        root: parsed.root,
+        leaf_count: parsed.leaf_count,
+        issuer_did: parsed.issuer_did,
+        required_signers: parsed.required_signers,
+        tx_hash: parsed.tx_hash,
+        signed_tx_cbor: hex::encode(cbor),
         anchored_at,
+        block_height,
+        slot,
     })
 }

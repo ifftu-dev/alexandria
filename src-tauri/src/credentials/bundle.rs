@@ -1118,7 +1118,9 @@ mod tests {
     #[test]
     fn anchor_receipts_travel_with_the_bundle_without_changing_acceptance() {
         use crate::domain::vc::VerificationStore;
-        use alexandria_verify::vc::anchor::{merkle_root, AnchorReceipt};
+        use alexandria_verify::vc::anchor::{
+            merkle_root, AnchorReceipt, AnchorRecord, CardanoAnchorRecord, RECEIPT_VERSION,
+        };
 
         let (db, key, _issuer, subject) = setup();
         let vc = credentials::issue(db.conn(), &key, &sample_request(subject), NOW).unwrap();
@@ -1131,14 +1133,32 @@ mod tests {
 
         let hash = crate::domain::vc::integrity_hash_of(&vc).unwrap();
         let leaf: [u8; 32] = hex::decode(&hash).unwrap().try_into().unwrap();
+        let root = hex::encode(merkle_root(&[leaf]));
+        let anchor_tx = crate::cardano::anchor_tx::test_signed_anchor_tx(
+            key.key(),
+            &crate::cardano::anchor_tx::AnchorRecord {
+                root: root.clone(),
+                leaf_count: 1,
+                issuer_did: vc.issuer.id().clone(),
+                anchored_from: NOW.into(),
+            },
+            1,
+        );
         let receipt = AnchorReceipt {
-            v: 1,
+            v: RECEIPT_VERSION,
             leaf_index: 0,
             leaf_count: 1,
             path: vec![],
-            root: hex::encode(merkle_root(&[leaf])),
-            tx_hash: "ab".repeat(32),
+            root,
             issuer_did: vc.issuer.as_str().to_string(),
+            anchor: AnchorRecord::Cardano(CardanoAnchorRecord {
+                network: "preprod".into(),
+                tx_hash: anchor_tx.tx_hash,
+                signed_tx_cbor: hex::encode(&anchor_tx.signed_cbor),
+                anchored_at: Some(NOW.into()),
+                block_height: None,
+                slot: None,
+            }),
         };
         crate::cardano::anchor_queue::import_receipt(db.conn(), &vc, &receipt).unwrap();
 

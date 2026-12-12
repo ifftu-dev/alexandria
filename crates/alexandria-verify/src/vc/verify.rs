@@ -1064,7 +1064,10 @@ mod tests {
         assert_eq!(result.acceptance_decision, AcceptanceDecision::Reject);
     }
 
-    use crate::vc::anchor::{AnchorEvidence, AnchorReceipt, IntegrityAnchor};
+    use crate::vc::anchor::{
+        AnchorEvidence, AnchorReceipt, AnchorRecord, CardanoAnchorRecord, IntegrityAnchor,
+        OpenTimestampsAnchorRecord, RECEIPT_VERSION,
+    };
 
     /// A store that knows nothing except one answer about anchors.
     struct AnchorStore(StoreLookup<AnchorEvidence>);
@@ -1086,20 +1089,30 @@ mod tests {
         }
     }
 
-    /// A three-credential batch holding `vc` at index 1, anchored by its
-    /// issuer: the evidence an honest store would hand over.
+    /// A three-credential batch holding `vc` at index 1, anchored on Cardano
+    /// preprod by its issuer (`test_signing_key("issuer")`): the evidence an
+    /// honest store hands over.
     fn evidence_for(vc: &VerifiableCredential) -> AnchorEvidence {
+        let issuer_key = test_signing_key("issuer");
         let own: [u8; 32] = hex::decode(crate::vc::anchor::integrity_hash(vc).unwrap())
             .unwrap()
             .try_into()
             .unwrap();
         let leaves = [[1u8; 32], own, [3u8; 32]];
         let root = hex::encode(crate::vc::anchor::merkle_root(&leaves));
-        let tx_hash = "ab".repeat(32);
         let issuer = vc.issuer.as_str().to_string();
+        let (signed_cbor, tx_hash) = crate::vc::anchor::cardano::test_cbor::build_signed_anchor_tx(
+            &issuer_key,
+            &issuer,
+            &root,
+            3,
+            NOW,
+            0,
+        );
+        let signed_tx_cbor = hex::encode(&signed_cbor);
         AnchorEvidence {
             receipt: AnchorReceipt {
-                v: 1,
+                v: RECEIPT_VERSION,
                 leaf_index: 1,
                 leaf_count: 3,
                 path: crate::vc::anchor::merkle_path(&leaves, 1)
@@ -1107,16 +1120,27 @@ mod tests {
                     .map(hex::encode)
                     .collect(),
                 root: root.clone(),
-                tx_hash: tx_hash.clone(),
                 issuer_did: issuer.clone(),
+                anchor: AnchorRecord::Cardano(CardanoAnchorRecord {
+                    network: "preprod".into(),
+                    tx_hash: tx_hash.clone(),
+                    signed_tx_cbor: signed_tx_cbor.clone(),
+                    anchored_at: Some(NOW.into()),
+                    block_height: Some(5_396_285),
+                    slot: Some(138_642_728),
+                }),
             },
-            observed: IntegrityAnchor {
+            observed: IntegrityAnchor::Cardano {
+                network: "preprod".into(),
                 root,
                 leaf_count: 3,
                 required_signers: vec![crate::vc::anchor::issuer_key_hash(&issuer).unwrap()],
                 issuer_did: issuer,
                 tx_hash,
+                signed_tx_cbor,
                 anchored_at: Some(NOW.into()),
+                block_height: Some(5_396_285),
+                slot: Some(138_642_728),
             },
         }
     }
@@ -1168,19 +1192,48 @@ mod tests {
         cases.push(e);
         // A root the ledger never recorded.
         let mut e = honest.clone();
-        e.observed.root = "11".repeat(32);
+        if let IntegrityAnchor::Cardano { root, .. } = &mut e.observed {
+            *root = "11".repeat(32);
+        }
         cases.push(e);
         // A receipt naming another transaction.
         let mut e = honest.clone();
-        e.receipt.tx_hash = "cd".repeat(32);
+        if let AnchorRecord::Cardano(c) = &mut e.receipt.anchor {
+            c.tx_hash = "cd".repeat(32);
+        }
+        cases.push(e);
+        // Tampered signed CBOR bytes inside the receipt.
+        let mut e = honest.clone();
+        if let AnchorRecord::Cardano(c) = &mut e.receipt.anchor {
+            let mut bytes = hex::decode(&c.signed_tx_cbor).unwrap();
+            let last = bytes.len() - 4;
+            bytes[last] ^= 0x01;
+            c.signed_tx_cbor = hex::encode(bytes);
+        }
+        cases.push(e);
+        // Network mismatch ("mainnet" vs preprod tx network_id = 0).
+        let mut e = honest.clone();
+        if let AnchorRecord::Cardano(c) = &mut e.receipt.anchor {
+            c.network = "mainnet".into();
+        }
+        if let IntegrityAnchor::Cardano { network, .. } = &mut e.observed {
+            *network = "mainnet".into();
+        }
         cases.push(e);
         // Anchored under another issuer's name.
         let mut e = honest.clone();
-        e.observed.issuer_did = someone.clone();
+        if let IntegrityAnchor::Cardano { issuer_did, .. } = &mut e.observed {
+            *issuer_did = someone.clone();
+        }
         cases.push(e);
         // The metadata names the issuer, but the issuer never signed.
         let mut e = honest.clone();
-        e.observed.required_signers = vec![crate::vc::anchor::issuer_key_hash(&someone).unwrap()];
+        if let IntegrityAnchor::Cardano {
+            required_signers, ..
+        } = &mut e.observed
+        {
+            *required_signers = vec![crate::vc::anchor::issuer_key_hash(&someone).unwrap()];
+        }
         cases.push(e);
         for evidence in cases {
             let store = AnchorStore(StoreLookup::Found(evidence));
@@ -1193,6 +1246,103 @@ mod tests {
             assert!(!result.integrity_anchored);
             assert_eq!(result.acceptance_decision, AcceptanceDecision::Accept);
         }
+    }
+
+    #[test]
+    fn opentimestamps_anchor_with_valid_bitcoin_header_marks_credential_anchored() {
+        let (_, vc) = signed(None);
+        let own: [u8; 32] = hex::decode(crate::vc::anchor::integrity_hash(&vc).unwrap())
+            .unwrap()
+            .try_into()
+            .unwrap();
+        let leaves = [[1u8; 32], own, [3u8; 32]];
+        let root_bytes = crate::vc::anchor::merkle_root(&leaves);
+        let root = hex::encode(root_bytes);
+        let issuer = vc.issuer.as_str().to_string();
+
+        let (ots_bytes, btc_merkle_root) =
+            crate::vc::anchor::ots::test_ots::build_bitcoin_attested_proof(
+                &crate::hash::sha256(&root_bytes),
+                b"ots-batch-nonce",
+                &[0xbb; 32],
+                890_000,
+                Some("https://alice.btc.calendar.opentimestamps.org"),
+            );
+        let header =
+            crate::vc::anchor::ots::test_ots::mine_regtest_header(&btc_merkle_root, 1_765_000_000);
+
+        let evidence = AnchorEvidence {
+            receipt: AnchorReceipt {
+                v: RECEIPT_VERSION,
+                leaf_index: 1,
+                leaf_count: 3,
+                path: crate::vc::anchor::merkle_path(&leaves, 1)
+                    .iter()
+                    .map(hex::encode)
+                    .collect(),
+                root,
+                issuer_did: issuer,
+                anchor: AnchorRecord::Opentimestamps(OpenTimestampsAnchorRecord {
+                    network: "bitcoin-regtest".into(),
+                    ots_proof: hex::encode(&ots_bytes),
+                    bitcoin_block_height: Some(890_000),
+                    anchored_at: Some(NOW.into()),
+                }),
+            },
+            observed: IntegrityAnchor::Opentimestamps {
+                network: "bitcoin-regtest".into(),
+                bitcoin_block_height: 890_000,
+                block_header_hex: hex::encode(header),
+                anchored_at: Some(NOW.into()),
+            },
+        };
+
+        let store = AnchorStore(StoreLookup::Found(evidence.clone()));
+        let ok = verify_credential(&store, &vc, NOW, &requiring_anchor());
+        assert!(ok.integrity_anchored);
+        assert_eq!(ok.acceptance_decision, AcceptanceDecision::Accept);
+
+        // Wrong Bitcoin header rejects anchor.
+        let mut wrong_header = evidence.clone();
+        let other =
+            crate::vc::anchor::ots::test_ots::mine_regtest_header(&[0x00; 32], 1_765_000_000);
+        if let IntegrityAnchor::Opentimestamps {
+            block_header_hex, ..
+        } = &mut wrong_header.observed
+        {
+            *block_header_hex = hex::encode(other);
+        }
+        let bad = verify_credential(
+            &AnchorStore(StoreLookup::Found(wrong_header)),
+            &vc,
+            NOW,
+            &requiring_anchor(),
+        );
+        assert!(!bad.integrity_anchored);
+        assert_eq!(bad.acceptance_decision, AcceptanceDecision::Reject);
+
+        // Pending-only OTS proof is not Bitcoin-confirmed yet -> unanchored.
+        let mut pending = evidence;
+        let pending_bytes = crate::vc::anchor::ots::test_ots::build_pending_proof(
+            &root_bytes,
+            b"nonce",
+            "https://alice.btc.calendar.opentimestamps.org",
+            "https://bob.btc.calendar.opentimestamps.org",
+        );
+        if let AnchorRecord::Opentimestamps(o) = &mut pending.receipt.anchor {
+            o.ots_proof = hex::encode(pending_bytes);
+        }
+        let not_confirmed = verify_credential(
+            &AnchorStore(StoreLookup::Found(pending)),
+            &vc,
+            NOW,
+            &requiring_anchor(),
+        );
+        assert!(!not_confirmed.integrity_anchored);
+        assert_eq!(
+            not_confirmed.acceptance_decision,
+            AcceptanceDecision::Reject
+        );
     }
 
     #[test]

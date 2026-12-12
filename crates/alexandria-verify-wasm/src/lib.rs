@@ -31,6 +31,9 @@ use alexandria_verify::bundle::{self, BundleError, OpenedBundle, BUNDLE_JSON_LIM
 use alexandria_verify::json::{parse_untrusted, UntrustedJsonError};
 use alexandria_verify::org::{self, OrgError, OrganisationBacking};
 use alexandria_verify::share_link::{self, LinkError};
+use alexandria_verify::vc::anchor::{
+    self, AnchorKind, AnchorReceipt, BitcoinHeaderMatch, OfflineAnchorVerification,
+};
 use alexandria_verify::vc::verify::verify_credential_with_attestation;
 use alexandria_verify::vc::{
     decode_credential, AcceptanceDecision, VerifiableCredential, VerificationPendingReason,
@@ -90,6 +93,12 @@ pub enum InputError {
     DnsAnswers,
     /// The trust inputs are not the JSON of an `AttestationTrust`.
     Trust,
+    /// The anchor receipt JSON could not be decoded.
+    AnchorReceipt,
+    /// The Bitcoin block header JSON could not be decoded or was not 80 bytes of hex.
+    BitcoinHeader,
+    /// Offline anchor verification failed.
+    AnchorInvalid { detail: String },
 }
 
 impl InputError {
@@ -434,6 +443,101 @@ pub fn verify(
     )
     .map_err(|e| e.to_thrown_json())?;
     Ok(serde_json::to_string(&verification).expect("a verification serialises"))
+}
+
+#[derive(Debug, Deserialize)]
+struct BitcoinHeaderInput {
+    block_height: u64,
+    block_header_hex: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AnchorVerificationOutcome {
+    credential_hash: String,
+    kind: AnchorKind,
+    network: String,
+    offline: OfflineAnchorVerification,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    bitcoin_header_match: Option<BitcoinHeaderMatch>,
+}
+
+fn run_verify_anchor(
+    credential_json: &str,
+    receipt_json: &str,
+    bitcoin_header: Option<&str>,
+) -> Result<AnchorVerificationOutcome, InputError> {
+    let vc = decode_credential(credential_json.as_bytes()).map_err(|e| InputError::Credential {
+        index: None,
+        reason: json_reason(&e),
+    })?;
+    let receipt: AnchorReceipt =
+        serde_json::from_str(receipt_json).map_err(|_| InputError::AnchorReceipt)?;
+    let credential_hash = anchor::integrity_hash(&vc).map_err(|e| InputError::AnchorInvalid {
+        detail: e.to_string(),
+    })?;
+    let offline = anchor::verify_anchor_offline(&receipt, &vc, &credential_hash).map_err(|e| {
+        InputError::AnchorInvalid {
+            detail: e.to_string(),
+        }
+    })?;
+    let bitcoin_header_match = match bitcoin_header {
+        None | Some("") => None,
+        Some(json) => {
+            let input: BitcoinHeaderInput =
+                serde_json::from_str(json).map_err(|_| InputError::BitcoinHeader)?;
+            let bytes = decode_hex_80(&input.block_header_hex).ok_or(InputError::BitcoinHeader)?;
+            let matched = anchor::verify_ots_anchor_with_header(
+                &receipt,
+                &vc,
+                &credential_hash,
+                input.block_height,
+                &bytes,
+            )
+            .map_err(|e| InputError::AnchorInvalid {
+                detail: e.to_string(),
+            })?;
+            Some(matched)
+        }
+    };
+    Ok(AnchorVerificationOutcome {
+        credential_hash,
+        kind: receipt.kind(),
+        network: receipt.network().to_string(),
+        offline,
+        bitcoin_header_match,
+    })
+}
+
+fn decode_hex_80(s: &str) -> Option<[u8; 80]> {
+    if s.len() != 160 {
+        return None;
+    }
+    let mut out = [0u8; 80];
+    let bytes = s.as_bytes();
+    for (i, slot) in out.iter_mut().enumerate() {
+        let hi = (bytes[i * 2] as char).to_digit(16)? as u8;
+        let lo = (bytes[i * 2 + 1] as char).to_digit(16)? as u8;
+        *slot = (hi << 4) | lo;
+    }
+    Some(out)
+}
+
+/// Verify an [`AnchorReceipt`] (Cardano signed CBOR or OpenTimestamps `.ots`)
+/// against a credential completely offline.
+///
+/// For OpenTimestamps receipts, an optional `bitcoin_header` JSON object
+/// (`{"block_height": <u64>, "block_header_hex": "<160-char hex>"}`) also
+/// verifies proof-of-work and Merkle root inclusion against that header.
+#[wasm_bindgen]
+pub fn verify_anchor(
+    credential_json: &str,
+    receipt_json: &str,
+    bitcoin_header: Option<String>,
+) -> Result<String, String> {
+    let outcome = run_verify_anchor(credential_json, receipt_json, bitcoin_header.as_deref())
+        .map_err(|e| e.to_thrown_json())?;
+    Ok(serde_json::to_string(&outcome).expect("an anchor verification serialises"))
 }
 
 #[cfg(test)]
