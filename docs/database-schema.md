@@ -448,8 +448,8 @@ Columns dropped with them: `local_identity.account_role` (superseded by the
 - `policy_retired` INTEGER NOT NULL default `0`
 - `document` TEXT NOT NULL
 - `side` TEXT NOT NULL
-- `authority_key` BLOB NOT NULL
-- `recipient_key` BLOB NOT NULL
+- `sealing_key` BLOB
+- `issuer_signing_key` BLOB
 
 #### `safety_contacts`
 
