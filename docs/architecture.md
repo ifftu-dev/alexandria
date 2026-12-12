@@ -535,11 +535,11 @@ Nodes subscribe/unsubscribe as they join/leave classrooms.
 Classroom messages are encrypted with AES-256-GCM using a per-classroom group key:
 
 1. **Key generation** — Owner generates a random AES-256 group key when the classroom is created.
-2. **Key distribution** — When a member is approved, the owner/moderator encrypts the group key for the new member's X25519 public key via ECDH and broadcasts a `KeyDistribution` meta event (base64-encoded `nonce || ciphertext`).
+2. **Key distribution** — When a member is approved, the owner/moderator seals the group key to the new member's published `#key-xwing` (`did:peer:4`) using X-Wing hybrid KEM + AES-256-GCM (`AXW1` envelope) and broadcasts a `KeyDistribution` meta event.
 3. **Message encryption** — Senders encrypt message content with the group key. The `ClassroomMessagePayload` carries `encrypted: true` and `key_version` to identify the key used.
 4. **Key rotation** — On member removal (kick/leave), the group key is rotated and redistributed to remaining members. The `key_version` field is incremented.
 
-Database tables: `classroom_group_keys` (encrypted key + version per classroom), with `x25519_public_key` columns on `classroom_members` and `local_identity`.
+Database tables: `classroom_group_keys` (encrypted key + version per classroom), with legacy `x25519_public_key` columns on `classroom_members` and `local_identity` unused (sealing keys resolve from `did:peer:4` documents in `key_registry`).
 
 ### Cross-Device Sync
 
