@@ -1,7 +1,7 @@
 # Skills & Reputation
 
 Status: live
-Updated: 2026-11-21
+Updated: 2026-12-12
 
 > Open skill graph, evidence-based credentials, and reputation system.
 
@@ -207,7 +207,7 @@ a login, or a local row never makes a policy applicable.
 | Derived skill states | `commands/aggregation.rs`, `db/scoring_inputs.rs` | re-verified proofs; self-issued claims gain no independence weight; fingerprinted cache invalidation | calculation version `1.5` | implemented; no privilege is granted |
 | Reputation rows and snapshots | `evidence/reputation.rs`, `commands/snapshot.rs` | re-verified proofs; instructor credit only from verified issuer-signed credentials; empty samples excluded; snapshots cite the same verified set | computation spec `v5-session-status` | implemented; no privilege is granted |
 
-A policy lists accepted `did:key` issuers, permitted routes
+A policy lists accepted `did:peer:4` issuers, permitted routes
 (`accepted_issuer`, `accepted_course_endorsement`), the governed subject fields,
 a minimum level, and the minimum number of accepted attestors for the
 course-endorsement route. At most one pinned policy may govern an action in a
@@ -283,9 +283,9 @@ The celebration shows local credential readiness separately from the optional wi
 ## 7. Credentials
 
 Credentials are W3C Verifiable Credentials (Data Model 2.0) stored in the `credentials` table:
-- Subject- and skill-scoped, signed with a W3C Data Integrity proof, cryptosuite `eddsa-jcs-2022` (Ed25519 over SHA-256 of RFC 8785 JCS bytes)
+- Subject- and skill-scoped, signed with a W3C Data Integrity proof set (`eddsa-jcs-2022` and `mldsa65-jcs-2024` over RFC 8785 JCS bytes)
 - Lifecycle (issue / suspend / reinstate / revoke) published in two Bitstring Status Lists per issuer (`credential_status_lists`): list 1 for revocation and list 2 for suspension, with each credential at the same index in both. A verifier reads suspension from the published list, so every reader sees it; a timed suspension is lifted by the issuer's node. Only the credential issuer may revoke, suspend, or reinstate it; the command path verifies both the credential issuer and status-list issuer against the active signing DID.
-- Issuer identity: a `did:key` is always its own key; there is no personal key rotation. An **organisation-issued** credential is signed by a key the organisation's domain lists in its DNS TXT descriptor, with an issuer object naming the organisation. Removing a key from that list withdraws the organisation's backing from everything the key signed, while the signatures still verify ([ADR 0007](adr/0007-did-key-never-rotates.md), [ADR 0008](adr/0008-hosted-organisation-issued-credentials.md)). The app collects organisation-issued credentials from the hosted service in its background pass, verifies them and stores them like any received credential.
+- Issuer identity: a four-key DIF `did:peer:4` commits by SHA2-256 multihash to its exact key document and never rotates; legacy `did:key` is rejected. An **organisation-issued** credential is signed by a key the organisation's domain lists in its DNS TXT descriptor, with an issuer object naming the organisation. Removing a key from that list withdraws the organisation's backing from everything the key signed, while the signatures still verify ([ADR 0010](adr/0010-did-peer-4-four-key-identity.md), [ADR 0008](adr/0008-hosted-organisation-issued-credentials.md)). The app collects organisation-issued credentials from the hosted service in its background pass, verifies them and stores them like any received credential.
 - Credential **integrity** is anchored on Cardano with a metadata-only transaction (label 1697) that timestamps the canonical VC hash — no NFT mint, no on-chain credential content
 
 A reputation snapshot is a self-signed `DerivedCredential`: its subject properties freeze an explicit as-of time, the `as_of_all_eligible_evidence` scope, scaled scores, confidence method, computation specification, and the ID plus integrity hash of every contributing eligible credential. The normal credential-hash queue can optionally anchor the snapshot VC's canonical hash without publishing the credential or delaying local creation. `submit_snapshot_tx` only schedules that background anchor; it never performs provider I/O itself.
@@ -490,7 +490,7 @@ screen shows progress rings + the next unlocked step per goal;
 |---|---|---|
 | `instructor.graph_prefs` | sync | `{ skill_id: { public, teaching } }` |
 | `learner.targets` | sync | `Goal[]` |
-| `identity.local_did` | device | cached `did:key` (lets the swarm loop answer graph-fetch) |
+| `identity.local_did` | device | cached short-form `did:peer:4` (lets the swarm loop answer graph-fetch) |
 
 ---
 

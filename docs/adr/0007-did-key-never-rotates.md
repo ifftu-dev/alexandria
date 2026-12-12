@@ -1,7 +1,8 @@
 # 0007. A `did:key` never rotates
 
-Status: implemented
+Status: superseded
 Date: 2026-11-16
+Superseded-by: [0010](0010-did-peer-4-four-key-identity.md)
 
 ## Context
 

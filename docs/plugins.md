@@ -1,7 +1,7 @@
 # Community Plugin System
 
 Status: live
-Updated: 2026-12-04
+Updated: 2026-12-12
 
 Phase 1–2 implemented (iframe-sandboxed interactive plugins,
 WASM graders, capability consent, management UI). Built-in plugin screens
@@ -27,8 +27,9 @@ own UI flows through the same contract, which keeps it production-grade.
 
 ### Identity & addressing
 
-- A plugin's name is its manifest `id`, `did:key:<author>#<slug>`; the
-  manifest is signed by the author's Ed25519 DID-Key. Built-ins skip
+- A plugin's name is its manifest `id`, `did:peer:4zQm…#<slug>`; the
+  manifest is signed by the author's `#key-ed25519` key (verified against their
+  hash-verified `did:peer:4` document). Built-ins skip
   signature verification — the host binary is their trust root.
 - Lessons, assessment items, grants, saved state and signed course documents
   name a plugin by `id` plus a minimum `version` (semantic). The newest
@@ -52,12 +53,12 @@ own UI flows through the same contract, which keeps it production-grade.
 ### Dependencies
 
 A manifest may declare other plugins it requires via an optional
-`dependencies` array of plugin **ids** (`did:key:<author>#<slug>`):
+`dependencies` array of plugin **ids** (`did:peer:4zQm…#<slug>`):
 
 ```json
 "dependencies": [
-  "did:key:z6Mk…#editor-javascript",
-  "did:key:z6Mk…#editor-typescript"
+  "did:peer:4zQm…#editor-javascript",
+  "did:peer:4zQm…#editor-typescript"
 ]
 ```
 

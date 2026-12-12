@@ -477,7 +477,7 @@ All 28 wire protocol identifiers (Identify, Kademlia, 7 request-response protoco
 | Profiles | `{ns}/profiles/1.0` | User profile announcements |
 | Opinions | `{ns}/opinions/1.0` | Subjective ratings on courses, peers |
 | Peer Exchange | `{ns}/peer-exchange/1.0` | Known peer address propagation |
-| VC DID | `{ns}/vc-did/1.0` | DID announcements; a `did:key` announcement registers nothing |
+| VC DID | `{ns}/vc-did/1.0` | `did:peer:4` document announcements; peers hash-verify the long-form document and envelope signer before caching in `key_registry` and promoting pending credentials (rotation fields are ignored) |
 | VC Status | `{ns}/vc-status/1.0` | The issuer's signed status list documents |
 | VC Presentation | `{ns}/vc-presentation/1.0` | Opt-in selective-disclosure presentation envelopes |
 | PinBoard | `{ns}/pinboard/1.0` | PinBoard pinning commitment observations |
@@ -656,7 +656,7 @@ arbitrary peer cannot mutate another issuer's credential status.
 
 - One DAO per subject field or subject
 - Each DAO identity is the domain-separated BLAKE2b-256 digest of its founding-genesis core; it identifies a DAO only once all seven founders' acceptances verify
-- A founding genesis names seven independently controlled committee members; every member accepts the same core with its identity, consensus, and governance keys, and each member ID must be the `did:key` of that member's identity key
+- A founding genesis names seven independently controlled committee members; every member accepts the same core with its identity, consensus, and governance keys, and each member ID must be the short-form `did:peer:4` derived from that member's `identity_did_document` (whose `#key-ed25519` matches its declared identity public key)
 - Operational submission receipts and final outcomes require five of the seven committee members
 - Taxonomy, goal-template and question-bank updates have no local ratification path; the bundled taxonomy, goal templates and question banks are authoritative until a certificate-backed update path exists (see [Features](#features))
 
@@ -835,10 +835,13 @@ Alexandria infrastructure (§20.4 survivability).
 
 ### Six layers
 
-1. **Identity** — `did:key` self-resolving DIDs over Ed25519 keys
-   (`crypto::did`, PR 3). A `did:key` always resolves to its own key;
-   `key_registry` serves only DID methods that are not self-resolving
-   ([ADR 0007](adr/0007-did-key-never-rotates.md)).
+1. **Identity** — four-key DIF `did:peer:4` identities (`crypto::did`,
+   `#key-ed25519`, `#key-mldsa65`, reserve `#key-slhdsa192s`, `#key-xwing`),
+   derived from the BIP-39 seed via domain-separated HKDF-SHA256 separately
+   from Cardano and libp2p keys. A `did:peer:4` never rotates; `key_registry`
+   (`did`, `long_did`) caches hash-verified long-form documents keyed by their
+   57-character short form, and legacy `did:key` is rejected outright
+   ([ADR 0010](adr/0010-did-peer-4-four-key-identity.md)).
 2. **Credential** — W3C Verifiable Credentials with W3C Data Integrity
    proof sets carrying `eddsa-jcs-2022` and `mldsa65-jcs-2024` proofs over
    JCS-canonical bytes (`domain::vc`, `alexandria-verify`). Stored in
@@ -852,7 +855,7 @@ Alexandria infrastructure (§20.4 survivability).
    (`cardano::anchor_queue`). The issuer's node anchors one Merkle
    root over its queued credentials' BLAKE3(JCS) hashes per batch
    (six hours or 256 credentials) in a label-1697 metadata tx signed
-   by the issuer's `did:key` key. The `anchor_sponsor` script, the
+   by the issuer's `#key-ed25519` key. The `anchor_sponsor` script, the
    treasury's anchoring funds, pays when the network profile names
    one; otherwise the issuer's wallet does. Each credential keeps a v2
    anchor receipt (`kind: "cardano"` with `network` + `signed_tx_cbor`,

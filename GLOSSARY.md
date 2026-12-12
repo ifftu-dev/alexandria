@@ -1,7 +1,7 @@
 # Alexandria app
 
 Status: live
-Updated: 2026-12-04
+Updated: 2026-12-12
 
 The desktop and mobile app: learning, assessment, credentials and the integrity checks behind them. This glossary holds the app's domain vocabulary; terms enter it as they are settled.
 
@@ -113,6 +113,10 @@ _Avoid_: Statement table, statement cache
 
 ### Credential trust
 
+**Identity DID**:
+An immutable four-key `did:peer:4` identifier committing by hash to a holder's classical signing key, post-quantum signing key, reserve key and sealing key: a short form for compact references and a long form carrying the full key document.
+_Avoid_: `did:key`, personal key
+
 **Self-issued credential**:
 A credential whose issuer is its subject: the holder's own word, scored as a self-claim whatever type it declares.
 _Avoid_: Self-signed credential, learner credential
@@ -178,7 +182,7 @@ The issuer's signed and dated `BitstringStatusListCredential` for one status lis
 _Avoid_: Status row, list snapshot
 
 **Credential bundle**:
-One exported file of credentials with the signed list documents they name, checkable with nothing else to hand. It comes from the person presenting it, so a list in it counts for a credential only when that credential's issuer signed it.
+One exported file of credentials with the signed list documents and issuer key documents they name, checkable with nothing else to hand. It comes from the person presenting it, so a list in it counts for a credential only when that credential's issuer signed it.
 _Avoid_: Export file, survivability package
 
 **Share file**:

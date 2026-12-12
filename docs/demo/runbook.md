@@ -1,7 +1,7 @@
 # Demo runbook — learner to offer, and the validity pilot
 
 Status: live
-Updated: 2026-12-01
+Updated: 2026-12-12
 
 The operator's sheet: what is where, in which order to click, what to say, and
 what to do when something does not arrive. Machine preparation, seeded content
@@ -19,7 +19,7 @@ and limits are in [setup](setup.md); the one-page cue card is
 | Cloud launcher | `scripts/demo-assessment.sh` in the Cloud repository (needs Docker Desktop running) |
 | App Cloud setting | Alexandria → **Settings → Developer → Alexandria Cloud address** = `http://127.0.0.1:8787` (setting `organisations.cloud_origin`; in a build without the Developer section it is under **Settings → Advanced**). **Settings → Organisations → Receive requests from organisations** must be on, which is the default |
 | Learner inbox (requests, interviews, offers) | Alexandria → **Settings → Organisations**. *Requests* holds access requests, assessment requests, interview invitations and offers in one list, newest first, then *Upcoming interviews* and your own answers under *Your answers*. Below it, *Who has access* |
-| Organisation identity | Cloud → **Settings → Organisation identity**. The demo organisation claims `alexandria.ifftu.dev` as **IFFTU**. The proof is the DNS TXT record `_alexandria.alexandria.ifftu.dev` = `v=alexandria-org1; name=IFFTU; key=did:key:…`; the key's seed is `.demo/org-signing-seed` in the Cloud checkout |
+| Organisation identity | Cloud → **Settings → Organisation identity**. The demo organisation claims `alexandria.ifftu.dev` as **IFFTU**. The proof is the DNS TXT record `_alexandria.alexandria.ifftu.dev` = `v=alexandria-org1; name=IFFTU; key=did:peer:4zQm…`; the key's seed is `.demo/org-signing-seed` in the Cloud checkout |
 | Cloud access requests and grants | Cloud → **Hiring → Access** (`/access`), and the **Access** panel on a person record |
 | Panel seat | The panelist's join link, `alexandria://interview/join?cloud=…&id=…&panelist=…&token=…`, opens `/panel/:id` in the desktop app; the review is `/panel/:id/review`. Neither needs instructor mode |
 | Candidate's interview room | `/interview-room/:id`, from **Join interview** under *Upcoming interviews* |
@@ -35,7 +35,7 @@ and limits are in [setup](setup.md); the one-page cue card is
 | Independent verifier | `scripts/demo/verify-credential.mjs` (Node standard library only; see §6) |
 | Hosted status list | `http://127.0.0.1:8787/status-lists/<issuer did>/1` — the URL every credential issued while the app points at the local Cloud names in `credentialStatus`; `GET` it in a browser |
 | Status list host setting | Alexandria → **Settings → Privacy → Status list host** (empty = the Alexandria Cloud the app talks to stands in, so the local Cloud is used) |
-| Third-party DID resolver | <https://dev.uniresolver.io/> — paste the issuer `did:key:…` |
+| Third-party DID resolver | <https://dev.uniresolver.io/> — paste the issuer's long-form `did:peer:4zQm…:z…` (`issuerDidDocument`) |
 
 Bundled assessable skills: **JavaScript** (`skill_javascript`) and **Big-O
 Analysis** (`skill_big_o`). Three questions each, 70% to pass, so all three
@@ -281,8 +281,9 @@ node scripts/demo/verify-credential.mjs ~/Downloads/alexandria-credentials-<date
 
 The script is ~450 lines, imports only `node:fs`, `node:crypto` and
 `node:zlib`, and implements the published algorithm: JCS-canonicalise the
-credential and its proof options, verify the `eddsa-jcs-2022` Data Integrity
-proof against the key decoded from the issuer's `did:key`, check the validity
+credential and its proof options, verify the `eddsa-jcs-2022` and
+`mldsa65-jcs-2024` Data Integrity proofs against the keys decoded from the
+issuer's hash-verified `did:peer:4` document, check the validity
 window, and read the revocation bit. The bundle comes from the person
 presenting it, so a status list in it counts for a credential only when that
 credential's issuer signed it, for the list and purpose the credential names.
@@ -313,16 +314,18 @@ jq '.credentials[] | select(.credentialSubject.skillId=="skill_big_o")' \
 node scripts/demo/verify-credential.mjs credential.json
 ```
 
-To show the key resolution is not ours either: paste the issuer DID into
-<https://dev.uniresolver.io/> — the Universal Resolver returns the same
-Ed25519 public key the script decoded.
+To show the key resolution is not ours either: paste the issuer's long-form
+`did:peer:4` (`issuerDidDocument`) into <https://dev.uniresolver.io/> — the
+Universal Resolver returns the same four-key DID document (`#key-ed25519`,
+`#key-mldsa65`, `#key-slhdsa192s`, `#key-xwing`) the script decoded.
 
 What to say: the credential is a W3C Verifiable Credential (Data Model 2.0)
-with a standard Data Integrity proof, cryptosuite `eddsa-jcs-2022`, and a
-Bitstring Status List entry. Any conforming Data Integrity verifier — for
-example `@digitalbazaar/data-integrity` with
-`@digitalbazaar/eddsa-jcs-2022-cryptosuite` — accepts it with no Alexandria
-code; the script exists so the audience can read the whole check in one file.
+with a standard Data Integrity proof set (`eddsa-jcs-2022` and
+`mldsa65-jcs-2024`), a DIF `did:peer:4` identity, and a Bitstring Status List
+entry. Any conforming Data Integrity verifier — for example
+`@digitalbazaar/data-integrity` with `@digitalbazaar/eddsa-jcs-2022-cryptosuite`
+for the classical proof — accepts it with no Alexandria code; the script exists
+so the audience can read the whole check in one file.
 The signed test vectors in
 `crates/alexandria-verify/tests/vectors/README.md` are the contract, including
 the bundle vectors, which hand a verifier forged and stripped bundles.
@@ -341,7 +344,7 @@ participants, 45 completed, practical pass score 70). Open it.
    *screens the capability arm*, two *scores the practical task (blind)*. One
    name, one role; the server refuses a second role for the same name.
 3. **Enrol a participant** — tick *Consent recorded* (required), optionally the
-   participant's `did:key`. The server assigns the arm with balanced
+   participant's `did:peer:4`. The server assigns the arm with balanced
    randomisation (never more than one apart) and issues the code `P-001`,
    `P-002`, … The code is the only identifier that leaves the database.
 4. **Screening decision** — pick a participant; the reviewer list shows only
@@ -367,7 +370,7 @@ scoring, agreement and completion measured, published without identifiers."
 ## 8. What to answer when asked
 
 - **Who holds the issuing key?** The learner. Assessment credentials are
-  self-issued by the learner's own `did:key`, so the subject and issuer are the
+  self-issued by the learner's own `did:peer:4`, so the subject and issuer are the
   same key. What attests beyond the learner's signature: the Sentinel integrity
   summary signed inside the credential; the request/nonce binding when an
   organisation asked for the assessment; and endorsements from trusted

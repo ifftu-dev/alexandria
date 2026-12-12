@@ -1,7 +1,7 @@
 # Multi-User Profiles
 
 Status: implemented
-Updated: 2026-12-06
+Updated: 2026-12-12
 
 ## Motivation
 
@@ -97,7 +97,7 @@ both layers:
   name.
 
 The username is the primary human label for an identity everywhere in the
-app. DIDs (`did:key:…`) are never shown as the primary identifier — the
+app. DIDs (`did:peer:4zQm…`) are never shown as the primary identifier — the
 `resolve_display_names` IPC + `useDisplayNames` composable map a DID to a
 username (own DID → your display name; first-party plugin publishers →
 "Alexandria"; unknown DIDs → a short-DID fallback). Used across plugins,
