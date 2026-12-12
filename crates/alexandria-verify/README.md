@@ -4,8 +4,8 @@ Verify [Alexandria](https://github.com/ifftu-dev/alexandria) credentials: W3C
 Verifiable Credentials Data Model 2.0 secured with Data Integrity proof sets
 (`proof` array of `DataIntegrityProof` entries, cryptosuites `eddsa-jcs-2022`
 and `mldsa65-jcs-2024` via an extensible `SuiteRegistry`), Bitstring Status List
-revocation and suspension, `did:key` resolution, and JCS canonicalization
-(RFC 8785).
+revocation and suspension, four-key DIF `did:peer:4` resolution, and JCS
+canonicalization (RFC 8785).
 
 New in 0.10.0: a pass mark per role in the issuance policy (`pass_mark`,
 0.7 unless set), judged on every path against the score the rule can see, and
@@ -24,8 +24,10 @@ ability to check a signature has to be everywhere to be worth anything.
 ## No I/O
 
 The crate does not open a socket, a file, or a database. Verification needs
-persistent state in four places — the registered key of an issuer whose DID is
-not self-resolving (a `did:key` is always its own key and never asks), the bits
+persistent state in four places — the long-form `did:peer:4` document for an
+issuer whose short-form `did:peer:4zQm...` appears without an attached
+`issuerDidDocument` (always hash-verified via SHA2-256 against the short DID;
+legacy `did:key` identifiers are rejected outright), the bits
 of the revocation and suspension status lists, whether something supersedes the
 credential, and the credential's anchor receipt (`RECEIPT_VERSION = 2`: `kind: "cardano"` with
 `network` + `signed_tx_cbor` for offline CBOR/witness verification, or
@@ -36,7 +38,7 @@ arguments: attestation trust inputs (`AttestationTrust`) and an organisation's
 domain descriptor, which the caller resolves. The anchor lookup has a default that knows no
 anchors. Otherwise the verifier recomputes the credential's hash, folds the
 receipt's Merkle path up to the anchored root (RFC 9162 tree, BLAKE3), and
-checks the root, the issuer and that the issuer's `did:key` key signed the
+checks the root, the issuer and that the issuer's `#key-ed25519` key signed the
 transaction (or verifies the OTS proof and Bitcoin block header PoW + Merkle
 root) before setting `integrityAnchored`. `vc::anchor` also builds the
 trees and audit paths, so issuers and verifiers share one implementation.
@@ -44,14 +46,18 @@ trees and audit paths, so issuers and verifiers share one implementation.
 ## Proof sets and `SuiteRegistry`
 
 `VerifiableCredential.proof` is a JSON Data Integrity proof set (an array of
-`DataIntegrityProof` objects). Built-in cryptosuites live in `SuiteRegistry`:
+`DataIntegrityProof` objects). Every issuer and subject uses a four-key DIF
+`did:peer:4` identity (`#key-ed25519`, `#key-mldsa65`, reserve `#key-slhdsa192s`,
+and `#key-xwing`), carrying `issuerDidDocument` (or a bundle's `did_documents`
+entry) so short-form `did:peer:4zQm...` identifiers verify offline via
+SHA2-256 multihash. Built-in cryptosuites live in `SuiteRegistry`:
 
-- **`eddsa-jcs-2022`** (W3C VC-DI-EdDSA 1.0): JCS, SHA-256, Ed25519, multibase
-  base58btc (`z`).
+- **`eddsa-jcs-2022`** (W3C VC-DI-EdDSA 1.0): JCS, SHA-256, Ed25519
+  (`#key-ed25519`, multicodec `0xed` / `0xed 0x01`), multibase base58btc (`z`).
 - **`mldsa65-jcs-2024`** (W3C Quantum-Resistant Cryptosuites Editor's Draft):
   JCS with `injectContext`/`hoistContext`, SHA-384 96-byte `hashData`, pure
-  FIPS 204 ML-DSA-65 with empty context string (`fips204`), multibase
-  base64url-nopad (`u`), multicodec `0x1211` (`0x91 0x24`).
+  FIPS 204 ML-DSA-65 with empty context string (`fips204`, `#key-mldsa65`),
+  multibase base64url-nopad (`u`), multicodec `0x1211` (`0x91 0x24`).
 
 `VerificationPolicy.required_suites` names the cryptosuites a credential's
 proof set MUST carry and verify. By default Alexandria requires both
@@ -93,7 +99,10 @@ dependency that reaches the outside world is ever added.
 
 `bundle::open(bytes)` opens a credential bundle and returns its credentials
 and a `BundleStore` built from it; `OpenedBundle::verify` checks every
-credential against that store. A bundle comes from the person presenting it,
+credential against that store. Bundles carry `did_documents` (long-form
+`did:peer:4zQm...:z...` documents, hash-verified on open) alongside credentials
+and `status_list_credentials` so short-form `did:peer:4` issuers verify offline
+even if a credential omits `issuerDidDocument`. A bundle comes from the person presenting it,
 so a list in `status_list_credentials` counts for a credential only when its
 proof verifies, its issuer is the credential's issuer, its `id` is the list the
 credential's status entry names, and its purpose is the entry's purpose. A list
@@ -204,9 +213,11 @@ carry no privilege; policy qualification is a separate decision.
 `tests/vectors/` holds signed credentials with known-good and known-bad
 outcomes, plus `independent-verifier.mjs` — a small Node implementation
 written against the specification rather than against this code, verifying both
-`eddsa-jcs-2022` and `mldsa65-jcs-2024` proofs using Node's built-in OpenSSL
-crypto. It passes all 33 credential vectors (including tampered ML-DSA-65 proof
-and missing required suite cases), the W3C / NIST ACVP / Wycheproof FIPS 204
+`eddsa-jcs-2022` and `mldsa65-jcs-2024` proofs against four-key DIF `did:peer:4`
+identities using Node's built-in OpenSSL
+crypto. It passes all 35 credential vectors (including tampered ML-DSA-65 proof,
+missing required suite, tampered `issuerDidDocument`, and legacy `did:key`
+rejection cases), the W3C / NIST ACVP / Wycheproof FIPS 204
 KATs in `tests/vectors/mldsa65/`, the exact-byte limit vectors in
 `tests/vectors/limits/`, and the course completion endorsement vectors in
 `tests/vectors/endorsements/`. `tests/limit_vectors.rs` and

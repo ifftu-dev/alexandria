@@ -15,6 +15,7 @@ Status values:
 | [0004](0004-tauri-free-runtime-crate-boundary.md) | The Tauri-free runtime lives behind a crate boundary (`alexandria-studio`) | active | 2026-09-16 |
 | [0005](0005-sponsored-batched-anchoring.md) | Credential anchors are batched Merkle roots, paid by an on-chain sponsor instead of a treasury key | active | 2026-11-10 |
 | [0006](0006-checkable-integrity-evidence.md) | Integrity evidence is checkable by the relying party or labelled self-reported | implemented | 2026-11-16 |
-| [0007](0007-did-key-never-rotates.md) | A `did:key` never rotates; organisations rotate through their domain's key list | implemented | 2026-11-16 |
+| [0007](0007-did-key-never-rotates.md) | A `did:key` never rotates; organisations rotate through their domain's key list | superseded | 2026-11-16 |
 | [0008](0008-hosted-organisation-issued-credentials.md) | The hosted service issues organisation-signed credentials under the organisation's domain-listed key | implemented | 2026-11-16 |
 | [0009](0009-hosted-attempts-issuer-holds-answers.md) | For a hosted attempt the issuer holds the answers and computes the outcome; the device contributes integrity evidence only | implemented | 2026-11-20 |
+| [0010](0010-did-peer-4-four-key-identity.md) | Identities are immutable four-key DIF `did:peer:4` commitments; legacy `did:key` is rejected | implemented | 2026-12-12 |

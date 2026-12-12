@@ -1,7 +1,7 @@
 # Assessment → credential → Cloud demo: setup
 
 Status: live
-Updated: 2026-12-02
+Updated: 2026-12-12
 
 The demo runs Alexandria and Alexandria Cloud side by side on one machine. It
 shows:
@@ -43,7 +43,7 @@ It does not need Jev or an AI provider key.
    key in `.demo/org-signing-seed` (when that file exists), claims
    `alexandria.ifftu.dev` for it as **IFFTU**, and verifies the claim against
    the DNS TXT record `_alexandria.alexandria.ifftu.dev`, which must read
-   `v=alexandria-org1; name=IFFTU; key=<did:key of that seed>`. If the record
+   `v=alexandria-org1; name=IFFTU; key=<short-form did:peer:4 of that seed>`. If the record
    is missing or lists another key, the launcher warns and carries on, but
    Cloud refuses to send assessment requests, access requests, interview
    invitations and offers until the claim verifies. **Settings → Organisation
@@ -178,7 +178,7 @@ viewpoints are gone; activation deletes only those known bundled rows. Old
 `/opinions` links still work; navigation uses `/discussions`.
 
 The pinned demo policy trusts the `demo` profile's public DID
-`did:key:z6MkrgAA1UeVKMFvnerXN4S4Z1cTnzY31Adih31whBp9KY5U` for `sf_cs` and
+`did:peer:4zQmTPcR94Bv5cYpydMAztkTrfGiy4twmV5zLamXx9Ba2Kyu` for `sf_cs` and
 `sf_web` at Apply (2) or above, through the accepted-issuer or accepted
 course-endorsement routes. Owning that profile grants nothing by itself and
 creates no qualifying credentials.

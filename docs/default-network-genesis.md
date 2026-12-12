@@ -1,7 +1,7 @@
 # Default-network demo genesis
 
 Status: live
-Updated: 2026-10-02
+Updated: 2026-12-12
 
 The current `preprod` demo uses **temporary single-operator governance**, explicitly
 chosen for the demo. Seven founder entries satisfy the protocol format; all seven
@@ -11,9 +11,9 @@ This is not a production governance launch.
 ## Public artifact
 
 - Signed canonical document: [`src-tauri/resources/networks/preprod-demo-genesis.json`](../src-tauri/resources/networks/preprod-demo-genesis.json).
-- Network binding: [`src-tauri/resources/networks/preprod.json`](../src-tauri/resources/networks/preprod.json), revision 2, `default_governance_anchor`.
-- DAO ID: `af785f1d14788f2d43c8ce8e29c15cd82c4c4cd0e3f56d1646df0dd116e0b671`.
-- Exact envelope BLAKE3: `44961c11e052776f04f8b851b3a69a5a039b433690fd6fbd59bf4aa18cd23f3e`.
+- Network binding: [`src-tauri/resources/networks/preprod.json`](../src-tauri/resources/networks/preprod.json), revision 6, `default_governance_anchor`.
+- DAO ID: `3d2ced0e6fd0287f30e990e8be93873100ba4bcfa437f0756eec31d1c9ac5fee`.
+- Exact envelope BLAKE3: `7c280c48fd42a21f08b9bfeffbc58e0cae113fc3e4852d12b762553d19f1d60f`.
 
 The file contains public keys and signatures only. Keep its exact canonical bytes:
 pretty-printing, adding a newline or reordering keys invalidates the bundled digest.
@@ -26,7 +26,7 @@ identity, consensus and governance keys: 21 verified signatures. Rules retain th
 protocol's 5-of-7 receipt/outcome thresholds and two-thirds proposal approval;
 minimum turnout is one for the demo. The qualification policy accepts
 `assessment-credential` evidence from the existing `demo` instructor:
-`did:key:z6MkrgAA1UeVKMFvnerXN4S4Z1cTnzY31Adih31whBp9KY5U`.
+`did:peer:4zQmTPcR94Bv5cYpydMAztkTrfGiy4twmV5zLamXx9Ba2Kyu`.
 
 These signed terms do not create credentials, start a committee, or implement voting.
 The activation timestamp is a genesis term, not evidence that services were launched.
@@ -52,7 +52,7 @@ From the app repository:
 ```sh
 cargo run -p alexandria -- --json governance verify-genesis \
   src-tauri/resources/networks/preprod-demo-genesis.json \
-  --expected-dao-id af785f1d14788f2d43c8ce8e29c15cd82c4c4cd0e3f56d1646df0dd116e0b671
+  --expected-dao-id 3d2ced0e6fd0287f30e990e8be93873100ba4bcfa437f0756eec31d1c9ac5fee
 ```
 
 The same `governance verify-genesis` command is included in the bundled CLI and

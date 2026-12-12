@@ -39,10 +39,12 @@ or dereferences it.
    - For **`mldsa65-jcs-2024`**: `hashData = SHA-384(canonical proof configuration) || SHA-384(canonical document)` (96 bytes). `proofValue` is multibase base64url-nopad (`u`) of the 3,309-byte pure FIPS 204 ML-DSA-65 signature over `hashData` (empty context string).
    - Check the proof options: `type` is `DataIntegrityProof`, `cryptosuite` is
      a supported suite in `SuiteRegistry`, `proofPurpose` is `assertionMethod`,
-     and `verificationMethod` is `<issuer DID>#<fragment>` controlled by the
-     issuer (for `did:key` `eddsa-jcs-2022`, the key's `z6Mk...` identifier; for
-     `mldsa65-jcs-2024`, multibase `u` / `z` carrying multicodec `0x1211`, varint
-     `0x91 0x24`, plus the 1,952-byte ML-DSA-65 public key).
+     and `verificationMethod` is `<issuer DID>#key-ed25519` (for
+     `eddsa-jcs-2022`) or `<issuer DID>#key-mldsa65` (for `mldsa65-jcs-2024`)
+     matching the corresponding `assertionMethod` key in the issuer's
+     hash-verified `did:peer:4` document. References to `#key-slhdsa192s`
+     (reserve key), `#key-xwing` (sealing key), or unknown fragments are
+     rejected.
 3. Every recognized proof in the proof set MUST verify, and every suite listed
    in `policy.required_suites` (default: `["eddsa-jcs-2022", "mldsa65-jcs-2024"]`)
    MUST be present and verified. Missing required suites are recorded in
@@ -68,28 +70,60 @@ Verify the holder's signature first, then each credential inside
 
 ## Resolving the issuer key
 
-`did:key` is self-resolving: the public key is embedded in the identifier, so no
-lookup is required in the common case. Decode the multibase (`z`, base58btc),
-strip the `0xed 0x01` multicodec prefix, and the remaining 32 bytes are the
-Ed25519 public key.
+Alexandria uses four-key [DIF `did:peer:4`](https://identity.foundation/peer-did-method-spec/#method-4-short-form-and-long-form)
+exclusively; legacy `did:key` and all other DID methods are rejected outright
+(`35-legacy-did-key-rejected.json`).
 
-A `did:key` always resolves to the key in its identifier. `store.keyRegistry`
-is consulted only for a DID method that is not self-resolving, and an entry
-for a `did:key` is ignored: `08-did-key-ignores-registry.json` supplies one
-naming another key and still accepts.
+A `did:peer:4` has a 57-character short form (`did:peer:4zQm...`) and a long
+form (`did:peer:4zQm...:z...`):
+
+```text
+encoded_doc = "z" + base58btc([0x80, 0x04] || compact_json_utf8)
+hash        = "z" + base58btc([0x12, 0x20] || SHA2-256(encoded_doc.as_bytes()))
+short_did   = "did:peer:4" + hash
+long_did    = "did:peer:4" + hash + ":" + encoded_doc
+```
+
+The decoded JSON Input Document (`@context` including DID Core v1 and Multikey
+v1, max 32 KiB) commits to exactly four `Multikey` verification methods:
+
+- `#key-ed25519` (`authentication`, `assertionMethod`): multicodec `0xed`
+  (`0xed 0x01`), 32 B, multibase `z` (base58btc)
+- `#key-mldsa65` (`assertionMethod`): multicodec `0x1211` (`0x91 0x24`),
+  1,952 B, multibase `u` (base64url-nopad)
+- `#key-slhdsa192s` (`verificationMethod` only — reserve key, rejected for
+  routine proofs): multicodec `0x1224` (`0xa4 0x24`), 48 B, multibase `u`
+- `#key-xwing` (`keyAgreement`): multicodec `0x120e` (`0x8e 0x24`), 1,216 B,
+  multibase `u`
+
+Resolution order:
+
+1. **Long-form `issuer`**: decode and verify the SHA2-256 multihash directly
+   (if `issuerDidDocument` is also present, it must match identically).
+2. **Short-form `issuer` with attached `issuerDidDocument`**: verify that
+   `issuerDidDocument` hashes to `issuer` and decode all four keys. A tampered
+   attached document rejects immediately without consulting the store
+   (`34-tampered-did-document.json`). A poisoned `store.didDocuments` entry
+   cannot override a valid attached document (`08-did-key-ignores-registry.json`).
+3. **Short-form `issuer` without `issuerDidDocument`**: look up
+   `store.didDocuments[issuer]` and verify that the returned long-form document
+   hashes to `issuer`. Missing documents leave the credential `pending` with
+   `issuer_key_missing` (`12-missing-issuer-key.json`).
 
 The issuer is either the DID string or an object whose `id` is the DID, with
 other properties (an organisation's `name` and `domain`) covered by the proof
-like any other field. Resolve the key and check the verification method
-against `id`.
+like any other field. Resolve the document and check each proof's
+`verificationMethod` against `id`.
 
 ## What a bare credential cannot tell you
 
-`did:key` is self-resolving, so the signature verifies with nothing but the
-document in front of you. Status does not: a credential names its revocation
+A credential carrying a long-form `did:peer:4` or an attached
+`issuerDidDocument` is self-certifying, so the proof set verifies with nothing
+but the document in front of you. Status does not: a credential names its revocation
 and suspension lists; it does not carry them. That needs no contact with
 Alexandria, only having been given the lists, which is what a credential
-*bundle* is for: it carries the issuer's signed status list documents next to
+*bundle* is for: it carries the issuer's signed status list documents and
+long-form `did_documents` next to
 the credentials, and verifies entirely offline. A list in a bundle counts only
 when the credential's issuer signed it; see [Bundle vectors](#bundle-vectors).
 A status
@@ -162,7 +196,7 @@ reject when any is set:
 
 A vector may supply `organisationDescriptor`, the `alexandria-org/1` record an
 organisation publishes in its domain's DNS TXT record (`domain`, `name`,
-`keys`: one to eight `did:key` identifiers), and `expectOrganisationBacking`.
+`keys`: one to eight short-form `did:peer:4zQm...` identifiers), and `expectOrganisationBacking`.
 Backing is judged apart from the verification result, which it never changes:
 
 | Outcome | When |
@@ -182,7 +216,7 @@ Backing is judged apart from the verification result, which it never changes:
   "policy": { ... },                            // acceptance rules
   "credential": { ... },                        // the signed credential
   "store": {                                    // optional; empty = no local context
-    "keyRegistry":  [ { "did", "keyId", "publicKeyHex" } ],  // non-did:key issuers only
+    "didDocuments": { "<short did:peer:4>": "<long did:peer:4>" }, // cached issuer documents
     "statusLists":  { "<list id>": "<hex bytes>" },  // revocation and suspension lists
     "superseded":   [ "<credential id>" ]
   },
@@ -214,11 +248,11 @@ in what the policy does about it.
 | `05-expired` | `validUntil` precedes the verification time |
 | `06-non-did-subject` | Subject id is not a DID, so nothing is bound |
 | `07-revoked` | Status-list bit set. Pins the bit-order convention |
-| `08-did-key-ignores-registry` | Registry state names another key for a `did:key` issuer; it is ignored and the credential accepted |
+| `08-did-key-ignores-registry` | A `did:peer:4` issuer with a hash-verified `issuerDidDocument` alongside a poisoned `store.didDocuments` entry mapping that DID to another key; the attached document verifies and the poisoned store entry cannot redirect verification |
 | `09-expired-permissive-policy` | Same expired credential, policy does not reject. `expired` stays true |
 | `10-type-not-allowed` | Every cryptographic check passes; policy still rejects |
 | `11-missing-status-list` | Signature verifies, but the referenced status list is absent; decision is pending |
-| `12-missing-issuer-key` | A non-self-resolving issuer has no supplied key binding; decision is pending |
+| `12-missing-issuer-key` | A short-form `did:peer:4` issuer with no attached `issuerDidDocument` and no matching document in `store.didDocuments`; decision is pending with `issuer_key_missing` |
 | `13-coverage-statement-v1` | A version-1 statement named by digest alone; accepted |
 | `14-coverage-statement-v2` | A version-2 statement named by digest and by a `relatedResource` URL; accepted |
 | `15-coverage-statement-mismatch` | `relatedResource` names a different statement; rejected with `coverageStatementMismatch` |
@@ -240,6 +274,8 @@ in what the policy does about it.
 | `31-hosted-attempt-score-out-of-range` | A hosted attempt entry stating a score above 1; rejected with `hosted_attempt_invalid` |
 | `32-tampered-mldsa65-proof` | Classical `eddsa-jcs-2022` proof is intact, but the post-quantum `mldsa65-jcs-2024` `proofValue` was tampered with; both proofs must verify, so rejected |
 | `33-missing-required-suite` | Credential carrying only an `eddsa-jcs-2022` proof under Alexandria's default hybrid policy; rejected with `missingRequiredSuites: ["mldsa65-jcs-2024"]` |
+| `34-tampered-did-document` | A `did:peer:4` credential whose attached `issuerDidDocument` hashes to a different short DID than `issuer`; rejected before any signature is accepted |
+| `35-legacy-did-key-rejected` | A legacy `did:key` issuer credential; rejected outright because only four-key `did:peer:4` identities are accepted |
 
 `mldsa65/` holds official W3C `mldsa65-jcs-2024` hashing/signing vectors and
 NIST ACVP / Wycheproof FIPS 204 ML-DSA-65 known-answer tests.
@@ -259,7 +295,9 @@ and, when a dated list was read, `statusValidFrom`.
 
 A bundle comes from the person presenting it, so a list in its
 `status_list_credentials` counts for a credential only when all four hold: its
-proof verifies against its issuer's `did:key`, its issuer is the credential's
+proof verifies against the `#key-ed25519` key committed in its issuer's
+hash-verified `did:peer:4` document (carried on the list, on a credential's
+`issuerDidDocument`, or in `did_documents`), its issuer is the credential's
 issuer, its `id` is the list the credential's status entry names, and its
 `statusPurpose` is the entry's purpose. A list document present under that
 `id` that fails any of them is pending with `status_list_unavailable`
@@ -331,10 +369,12 @@ from its vendored copy. The independent verifier below does not check this set.
 `manifest.json`, which pairs each statement file with a signature file and the
 outcome it must produce: `accept` (with the expected `signer`), `wrong_file`,
 `bad_signature`, `unknown_format`, `malformed` or `invalid_signer`. A signature
-file is `{format, signer, sha256, signature}` with `format`
-`alexandria-record-export/1`; the signature is Ed25519 by the signer's
-`did:key` over the ASCII format tag, one zero byte, then the statement file's
-exact bytes. `tests/record_export.rs` runs them against
+file is `{format, signer, signer_did_document, sha256, signature}` with
+`format` `alexandria-record-export/1`; `signer` is the learner's short-form
+`did:peer:4zQm...`, `signer_did_document` carries the hash-verified long-form
+`did:peer:4zQm...:z...` document, and the signature is Ed25519 by
+`#key-ed25519` over the ASCII format tag, one zero byte, then the statement
+file's exact bytes. `tests/record_export.rs` runs them against
 `alexandria_verify::record_export`. The independent verifier below does not
 check this set.
 
@@ -449,9 +489,10 @@ To verify one endorsement against the policy and expected binding:
 3. `attestor_did` must name an entry in `policy.authorized_attestors`, and
    `attestor_public_key_hex` must equal that entry's key exactly. If not:
    `unauthorized_attestor`.
-4. The key must be 64 lowercase hex digits (else `invalid_public_key`). Its
-   `did:key` must equal `attestor_did` (else `identity_mismatch`). A
-   `did:key` is `z` plus base58btc of `0xed 0x01` plus the 32 key bytes.
+4. The key must be 64 lowercase hex digits (else `invalid_public_key`). The
+   attestor's `did:peer:4` (with its `did_document` when short-form) must
+   hash-verify and commit to that exact `#key-ed25519` key (else
+   `identity_mismatch`).
 5. `signature_hex` must be 128 lowercase hex digits. It must be a valid
    Ed25519 signature over `domain || 0x00 || JCS(expected binding)`. If
    either check fails: `invalid_signature`.
@@ -465,9 +506,11 @@ satisfied when the count reaches `required_attestors`.
 
 `independent-verifier.mjs` in this directory is a complete verifier written from
 this document alone — no Alexandria library, nothing but Node's standard OpenSSL
-crypto (verifying both Ed25519 and FIPS 204 ML-DSA-65), with JCS implemented by
-hand. It passes all 33 credential vectors in this directory (including
-organisation backing, tampered ML-DSA-65 proof, and missing required suite),
+crypto (verifying both Ed25519 and FIPS 204 ML-DSA-65 against four-key DIF
+`did:peer:4` documents), with JCS implemented by
+hand. It passes all 35 credential vectors in this directory (including
+organisation backing, tampered ML-DSA-65 proof, missing required suite, tampered
+`issuerDidDocument`, and legacy `did:key` rejection),
 the limit vectors and the endorsement vectors, and runs from any directory.
 
 ```sh

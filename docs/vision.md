@@ -1,7 +1,7 @@
 # Alexandria: Free Knowledge, Verified Skills, No Gatekeepers
 
 Status: live
-Updated: 2026-10-27
+Updated: 2026-12-12
 
 > **What this document is:** the destination, not a description of the
 > software as it stands. It argues for what Alexandria is trying to be and
@@ -41,7 +41,7 @@ But content delivery is only the beginning. Alexandria's real contribution is wh
 
 ### Skills Replace Resumes
 
-Traditional resumes are proxy documents. They summarise claims about education and experience but provide no verifiable evidence of what someone can actually do. Alexandria replaces this with **verifiable, skill-based credentials** — self-signed W3C Verifiable Credentials (under a `did:key` identity) stored locally on the learner's device, optionally anchored on a public blockchain (Cardano), and independently verifiable by anyone without relying on the platform.
+Traditional resumes are proxy documents. They summarise claims about education and experience but provide no verifiable evidence of what someone can actually do. Alexandria replaces this with **verifiable, skill-based credentials** — self-signed W3C Verifiable Credentials (under a `did:peer:4` identity) stored locally on the learner's device, optionally anchored on a public blockchain (Cardano), and independently verifiable by anyone without relying on the platform.
 
 When a learner demonstrates proficiency (through assessments, projects, and peer-attested evidence), they earn a **Verifiable Credential**: a cryptographic credential that records exactly what they know, at what Bloom's taxonomy level, backed by weighted evidence with confidence scores.
 

@@ -16,9 +16,10 @@ hardened by relay receipts, made trustless by batched Cardano anchors.
 UsernameClaim {
   version:    1,
   username:   "ada_99",              // [a-z0-9_]{3,32}, normalized
-  did:        "did:key:z6Mk…",
-  claimed_at: unix_ts,               // self-asserted (tier 0)
-  sig:        Ed25519(did key) over "alexandria-username-claim-v1|u|did|t",
+  did:          "did:peer:4zQm…",
+  did_document?: "did:peer:4zQm…:z…", // long-form document for offline verification
+  claimed_at:   unix_ts,              // self-asserted (tier 0)
+  sig:          Ed25519(#key-ed25519) over "alexandria-username-claim-v1|u|did|t",
   receipts?:  [{ relay_peer_id, received_at, sig }], // tier 1 (one per relay)
   anchor?:    { tx_hash, slot },                     // tier 2
 }
@@ -28,7 +29,8 @@ UsernameClaim {
 parse: the record type rejects unknown fields, so such a claim is treated as
 absent rather than silently counted at a lower tier.)
 
-`did:key` embeds the public key, so claims verify offline with no PKI.
+`did_document` carries the long-form `did:peer:4` matching `did` by SHA2-256
+multihash, so claims verify offline with no PKI.
 Forging a claim *for someone else's DID* is impossible; the attack
 surface is competing claims, resolved by deterministic ordering.
 

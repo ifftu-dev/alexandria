@@ -107,25 +107,28 @@ The frontend communicates with the Rust backend through Tauri IPC commands regis
 ```
 24-word BIP-39 mnemonic
     |
-    v
-BIP32-Ed25519 master key (Icarus / CIP-1852 via pallas-wallet)
+    +--> BIP32-Ed25519 master key (Icarus / CIP-1852 via pallas-wallet)
+    |        |
+    |        +-- m/1852'/1815'/0'/0/0 --> Cardano payment key
+    |        |                              +-- bech32: addr_test1...
+    |        |                              +-- HKDF(payment_key, device_id)
+    |        |                                    +-- per-device libp2p Ed25519 keypair
+    |        |                                          +-- PeerId: 12D3KooW...
+    |        |
+    |        +-- m/1852'/1815'/0'/2/0 --> Cardano stake key
+    |                                       +-- bech32: stake_test1...
+    |                                       +-- signs `stake_pubkey_registration` txs
+    |                                           (binds stake addr → gossip pubkey)
     |
-    +-- m/1852'/1815'/0'/0/0 --> payment key (signing + verification)
-    |                              +-- bech32: addr_test1...
-    |                              +-- GossipSub envelope signing key
-    |                              +-- DID-key signing material (VC §14.5)
-    |                              |
-    |                              +-- HKDF(payment_key, device_id)
-    |                                    +-- per-device libp2p Ed25519 keypair
-    |                                          +-- PeerId: 12D3KooW...
-    |
-    +-- m/1852'/1815'/0'/2/0 --> stake key
-                                   +-- bech32: stake_test1...
-                                   +-- signs `stake_pubkey_registration` txs
-                                       (binds stake addr → gossip pubkey)
+    +--> BIP-39 64-byte seed --> HKDF-SHA256 (salt: "alexandria-pqc-kdf-v1")
+             |
+             +-- info "alexandria:identity-signing:ed25519:v1"       (32 B) --> #key-ed25519
+             +-- info "alexandria:credential-signing:ml-dsa-65:v1"   (32 B) --> #key-mldsa65
+             +-- info "alexandria:identity-reserve:slh-dsa-sha2-192s:v1" (72 B) --> #key-slhdsa192s
+             +-- info "alexandria:identity-sealing:x-wing:v1"        (32 B) --> #key-xwing
 ```
 
-The payment key MUST serve as: (1) Cardano payment signing key, (2) GossipSub envelope signing key, (3) content/profile document signing key, and (4) DID-key signing material for the VC layer. The libp2p peer identity is intentionally **not** the payment key — it is derived per device via `HKDF(payment_key, device_id)` so the same mnemonic restored onto multiple devices produces distinct `PeerId`s. The stake key signs the `stake_pubkey_registration` transactions that anchor a stake address's gossip-envelope public key on chain (see [`docs/stake-pubkey-registry.md`](./stake-pubkey-registry.md)).
+All four `did:peer:4` identity keys derive independently from the BIP-39 seed via domain-separated HKDF-SHA256 and never share secret material with CIP-1852 Cardano payment/stake keys or per-device libp2p transport keys. `#key-ed25519` serves as the classical identity/credential signing key, GossipSub envelope signing key, content/profile document signing key, and Cardano anchor required signer. The libp2p peer identity is derived per device via `HKDF(payment_key, device_id)` so the same mnemonic restored onto multiple devices produces distinct `PeerId`s. The stake key signs the `stake_pubkey_registration` transactions that anchor a stake address's gossip-envelope public key on chain (see [`docs/stake-pubkey-registry.md`](./stake-pubkey-registry.md)).
 
 ### 3.2 Vault Storage
 
@@ -148,7 +151,7 @@ Presentation envelopes and PinBoard commitments still allocate `urn:uuid:` ids; 
 
 ### 3.4 DID Identity for the VC Layer
 
-For the DID identity model used by the verifiable credentials layer (§14), see §14.5. A `did:key` always resolves to the key in its identifier; there is no personal key rotation (§14.5.3). The wallet-level key derivation defined in §3.1 supplies the underlying Ed25519 signing material; the VC layer binds a `did:key` identifier to that same key by multicodec-wrapping the Ed25519 public key (varint `0xed01`) and encoding it as multibase base58btc.
+For the DID identity model used by the verifiable credentials layer (§14), see §14.5 and [ADR 0010](./adr/0010-did-peer-4-four-key-identity.md). Every Alexandria identity is a four-key DIF `did:peer:4` commitment over the four domain-separated HKDF-SHA256 keys derived in §3.1 (`#key-ed25519`, `#key-mldsa65`, reserve `#key-slhdsa192s`, and `#key-xwing`). The 57-character short form (`did:peer:4zQm...`) is the SHA2-256 multihash of the multibase-encoded canonical Input Document, so an identity never rotates (§14.5.3) and legacy `did:key` identifiers are rejected outright.
 
 ---
 
@@ -400,7 +403,7 @@ Seven base libp2p protocols plus seven request-response protocols (§6.5) compos
 | `{ns}/profiles/1.0` | User profile updates |
 | `{ns}/opinions/1.0` | Qualified field commentary and signed discussion threads/interactions |
 | `{ns}/peer-exchange/1.0` | Known peer address propagation |
-| `{ns}/vc-did/1.0` | DID announcements (§14.5); a `did:key` announcement registers nothing and only retries credentials from that issuer still pending verification |
+| `{ns}/vc-did/1.0` | DID announcements (§14.5); peers hash-verify the announced long-form `did:peer:4` document and envelope signer before caching in `key_registry` and retrying pending credentials (rotation fields are ignored) |
 | `{ns}/vc-status/1.0` | The issuer's signed status list documents (§14.11.2) |
 | `{ns}/vc-presentation/1.0` | Opt-in selective-disclosure presentation envelopes (§14.18) |
 | `{ns}/pinboard/1.0` | PinBoard pinning-commitment observations (§14.12, §14.20.4) |
@@ -599,7 +602,7 @@ audience needed to release an outcome. New activity uses
 **Who can appoint a contact.** The network profile's
 `safety_organisation_domains` lists the domains authorised to appoint independent
 contacts. An empty or omitted list grants no appointment authority. The
-organisation publishes its signing profile's `did:key` in its domain's
+organisation publishes its signing profile's short-form `did:peer:4` in its domain's
 `_alexandria` DNS TXT descriptor. At each profile's next unlock, the app
 retires appointments whose domain has been removed, before starting transport.
 Reinstating the domain requires a higher signed revision to restore service.
@@ -898,7 +901,7 @@ The governance hierarchy mirrors the platform's knowledge taxonomy. When a new S
 
 An active DAO MUST begin from a public, one-time founding-genesis document accepted by exactly seven independently controlled founding members. Its canonical core MUST contain the human-readable name and scope, protocol and rules versions, all seven member identifiers and their distinct identity, consensus, and governance public keys, five-of-seven receipt and outcome thresholds, the two-thirds proposal-approval fraction, a positive minimum eligible-voter turnout count, the initial qualification policy, and CometBFT activation parameters. The core MUST NOT contain a DAO ID or genesis hash.
 
-Each listed founder MUST prove control of all three declared keys by signing the same domain-separated, JCS-canonical core bytes. Each member identifier MUST equal the `did:key` derived from that member's identity public key. Member identifiers, members, acceptances, issuer identifiers, and assessment-evidence identifiers MUST use their specified canonical ordering, and key material and signatures MUST use canonical lowercase encodings. A conforming verifier MUST reject missing, duplicate, reordered, reused, malformed, or invalid members, keys, and acceptances. Five operational signatures are insufficient to create a founding roster: all seven founding acceptances are required.
+Each listed founder MUST prove control of all three declared keys by signing the same domain-separated, JCS-canonical core bytes. Each member identifier MUST equal the short-form `did:peer:4zQm...` derived from that member's `identity_did_document`, whose `#key-ed25519` public key MUST match the member's declared `identity_public_key_hex`. Member identifiers, members, acceptances, issuer identifiers, and assessment-evidence identifiers MUST use their specified canonical ordering, and key material and signatures MUST use canonical lowercase encodings. A conforming verifier MUST reject missing, duplicate, reordered, reused, malformed, or invalid members, keys, and acceptances. Five operational signatures are insufficient to create a founding roster: all seven founding acceptances are required.
 
 Every accepted value MUST have one reviewable spelling. The display name MUST be at most 256 UTF-8 bytes with no leading or trailing space, and MUST NOT contain control or format characters (including bidirectional overrides and zero-width characters), other invisible default-ignorable characters, private-use or noncharacter code points, or any whitespace other than an inner U+0020 space. Scope, version, assessment-evidence, and member identifiers MUST be non-empty printable ASCII without spaces, at most 128 bytes; accepted issuer identifiers follow the same rule with a 256-byte limit; and each qualification-policy list MUST contain at most 64 entries. The CometBFT chain ID MUST be at most 50 bytes of lowercase ASCII letters, digits, `-`, `_`, and `.`, beginning and ending with a letter or digit. Because JCS encodes numbers as IEEE-754 doubles, integers whose magnitude exceeds 2^53−1 MUST be rejected.
 
@@ -971,13 +974,13 @@ Credential integrity is anchored via the W3C-VC integrity-anchoring path (§11.3
 The §14 Verifiable Credentials path anchors credential integrity on Cardano in batches. An issuer's node collects the integrity hashes `H(c)` of the credentials it issued, builds a Merkle tree over them (§14.12.3), and records the root in one transaction under metadata label `1697` (`ALEXANDRIA_ANCHOR_LABEL`), version 2:
 
 ```
-{ 1697: { "root": <hex>, "leaf_count": <n>, "issuer_did": <did:key:z…>,
+{ 1697: { "root": <hex>, "leaf_count": <n>, "issuer_did": <did:peer:4zQm…>,
           "anchored_from": <ISO 8601>, "v": 2 } }
 ```
 
 `anchored_from` is the earliest issuance time in the batch. `H(c)` is `blake3` of the JCS-canonical bytes of the VC with `proofValue` emptied (§14.23.2). The full credential is NOT stored on-chain. Anchoring is an integrity-timestamping mechanism; it neither creates nor transfers a token and does not replace the signature-based verification defined in §14.13. Version-1 records (one hash per transaction) are no longer written or read.
 
-The key of the issuer's `did:key` MUST be a required signer of the anchor transaction, however it is funded, so the anchor is attributable to the DID itself. Only the issuer's own node anchors; a credential received from elsewhere is never anchored by its holder. A node flushes a batch once its oldest queued credential was issued six hours ago, or once 256 are queued. A batch is bound to its exact signed bytes before it is sent and is never rebuilt. It is replaced by a new batch only when it failed on chain or can no longer be included (the tip has passed its validity interval by a margin).
+The `#key-ed25519` key committed in the issuer's `did:peer:4` MUST be a required signer of the anchor transaction, however it is funded, so the anchor is attributable to the DID itself. Only the issuer's own node anchors; a credential received from elsewhere is never anchored by its holder. A node flushes a batch once its oldest queued credential was issued six hours ago, or once 256 are queued. A batch is bound to its exact signed bytes before it is sent and is never rebuilt. It is replaced by a new batch only when it failed on chain or can no longer be included (the tip has passed its validity interval by a margin).
 
 Each credential in a confirmed batch gets an **anchor receipt** (§14.12.3), kept beside the credential and exported in credential bundles (§14.20.5). A holder's node keeps the receipts that arrive with a bundle and looks their transactions up on the ledger.
 
@@ -993,7 +996,7 @@ The validator never reads the anchor record: Plutus scripts cannot see metadata,
 
 ### 11.4 Decentralised Identity
 
-The user's 24-word BIP-39 mnemonic IS their identity. Key derivation follows CIP-1852 via pallas-wallet, producing a payment key (m/1852'/1815'/0'/0/0) and a stake key (m/1852'/1815'/0'/2/0). The payment key serves as the Cardano signing key, the message signing key for gossip envelopes, and the DID-key signing material for the VC layer (§14.5). The libp2p peer identity is derived **per device** by HKDF over the payment key plus a device-local secret (`device_id`), so the same mnemonic loaded onto two devices yields distinct `PeerId`s. The stake key signs `stake_pubkey_registration` transactions that bind the stake address to the gossip-envelope public key for privileged-topic authority (see [`docs/stake-pubkey-registry.md`](./stake-pubkey-registry.md)). There is no email, no OAuth, and no custodial wallet service.
+The user's 24-word BIP-39 mnemonic IS their identity. Cardano payment (`m/1852'/1815'/0'/0/0`) and stake (`m/1852'/1815'/0'/2/0`) keys follow CIP-1852 via pallas-wallet, while all four `did:peer:4` identity keys (`#key-ed25519`, `#key-mldsa65`, reserve `#key-slhdsa192s`, and `#key-xwing`) derive independently from the BIP-39 seed via domain-separated HKDF-SHA256 (§3.1, §14.5). `#key-ed25519` serves as the classical credential/message signing key, and `#key-mldsa65` signs post-quantum credential proofs. The libp2p peer identity is derived **per device** by HKDF over the payment key plus a device-local secret (`device_id`), so the same mnemonic loaded onto two devices yields distinct `PeerId`s. The stake key signs `stake_pubkey_registration` transactions that bind the stake address to the gossip-envelope public key for privileged-topic authority (see [`docs/stake-pubkey-registry.md`](./stake-pubkey-registry.md)). There is no email, no OAuth, and no custodial wallet service.
 
 ### 11.5 Selective Disclosure
 
@@ -1020,7 +1023,7 @@ Identifiers are capped at 2083 characters; a longer package or interaction ident
 
 **Record batches.** Under a record share the learner's app sends signed batches of statements to the organisation's hosted service at `POST /api/grants/{id}/records`. A request is `{batch, signature}`. The batch carries `format` `alexandria-record-batch/1`, the grant id, the learner's DID as `subject_did`, a fresh `batch_id`, `created` and the statements. The signature is Ed25519 by the learner's key over the ASCII format tag, one zero byte, then the JCS form of the batch, as for grant statements, and `created` must be within the clock skew grant statements allow. The service checks the batch against the grant: the grant is in force and shares records, every statement's actor is the grant's account, and every statement is inside the scope.
 
-**Record export.** The activity log exports as two files: a JSON array of xAPI statements, and a signature file `{format, signer, sha256, signature}` with `format` `alexandria-record-export/1`, the learner's `did:key` as `signer`, the statement file's SHA-256, and a base64url Ed25519 signature over the ASCII format tag, one zero byte, then the statement file's exact bytes. `alexandria_verify::record_export::verify` checks it. Shared vectors: `crates/alexandria-verify/tests/vectors/record-export/`.
+**Record export.** The activity log exports as two files: a JSON array of xAPI statements, and a signature file `{format, signer, signer_did_document, sha256, signature}` with `format` `alexandria-record-export/1`, the learner's short-form `did:peer:4zQm...` as `signer`, their long-form `did:peer:4zQm...:z...` document in `signer_did_document`, the statement file's SHA-256, and a base64url Ed25519 signature by `#key-ed25519` over the ASCII format tag, one zero byte, then the statement file's exact bytes. `alexandria_verify::record_export::verify` checks it. Shared vectors: `crates/alexandria-verify/tests/vectors/record-export/`.
 
 ---
 
@@ -1172,7 +1175,7 @@ These guarantees are architectural — they are enforced by the code structure, 
 
 **Threat**: Theft of an issuer's signing key enables the attacker to mint arbitrary VCs in the issuer's name.
 
-**Mitigations**: A `did:key` cannot rotate (§14.5.3). A learner whose key is compromised starts a new identity; identity recovery is unspecified. An organisation removes the compromised key from its domain descriptor, which withdraws organisation backing from every credential that key signed while their signatures still verify. The compromised issuer SHOULD revoke affected credentials via the §14.11.2 status list while it still controls the key. §14.14.4 permits verifiers to downgrade the issuer weight for an issuer with a history of compromise or bad-faith revocation.
+**Mitigations**: A `did:peer:4` cannot rotate (§14.5.3). A learner whose key is compromised starts a new identity; identity recovery is unspecified. An organisation removes the compromised key from its domain descriptor, which withdraws organisation backing from every credential that key signed while their signatures still verify. The compromised issuer SHOULD revoke affected credentials via the §14.11.2 status list while it still controls the key. §14.14.4 permits verifiers to downgrade the issuer weight for an issuer with a history of compromise or bad-faith revocation.
 
 ### 13.11 Status List Poisoning
 
@@ -1246,7 +1249,7 @@ The protocol consists of six layers:
 The **Subject** is the entity about whom a claim is made. A Subject MUST be identified by a DID or DID-compatible identifier.
 
 ```json
-{ "id": "did:key:z6MkUser123..." }
+{ "id": "did:peer:4zQmSubject..." }
 ```
 
 #### 14.4.2 Primary Issuer
@@ -1279,11 +1282,23 @@ An **Attestor** is an issuer of lightweight attestations such as peer validation
 
 #### 14.5.1 DID Support
 
-Implementations MUST support at least one DID method and SHOULD support multiple. Recommended methods include `did:key` (required minimum) and additional pluggable methods such as `did:ethr`.
+Alexandria uses four-key [DIF `did:peer:4`](https://identity.foundation/peer-did-method-spec/#method-4-short-form-and-long-form) as its sole DID method ([ADR 0010](./adr/0010-did-peer-4-four-key-identity.md)). Parsers and verifiers MUST reject legacy `did:key` and all other unrecognised DID methods outright.
 
-A DID document resolver MUST yield sufficient public key material to verify signatures.
+Every identity builds a canonical JCS-encoded DIF `did:peer:4` Input Document (`@context`: `["https://www.w3.org/ns/did/v1", "https://w3id.org/security/multikey/v1"]`, max 32 KiB decoded) committing to four `Multikey` verification methods:
 
-*v1 implementation note: the reference implementation ships `did:key` only (multicodec `0xed01` + multibase base58btc over an Ed25519 verification key; see §3.4). Additional DID methods are scoped for a future version. Parsers MUST reject unrecognised methods with a clear error rather than silently accepting them.*
+- `#key-ed25519` (`authentication`, `assertionMethod`): multicodec `0xed` (`0xed 0x01`), 32 B, multibase `z` (base58btc)
+- `#key-mldsa65` (`assertionMethod`): multicodec `0x1211` (`0x91 0x24`), 1,952 B, multibase `u` (base64url-nopad)
+- `#key-slhdsa192s` (`verificationMethod` only — reserve key; rejected for routine proofs): multicodec `0x1224` (`0xa4 0x24`), 48 B, multibase `u`
+- `#key-xwing` (`keyAgreement`): multicodec `0x120e` (`0x8e 0x24`), 1,216 B (`1,184 B` ML-KEM-768 `||` `32 B` X25519), multibase `u`
+
+Encoding follows DIF `did:peer:4`:
+
+```text
+encoded_doc = "z" + base58btc([0x80, 0x04] || compact_json_utf8)
+hash        = "z" + base58btc([0x12, 0x20] || SHA2-256(encoded_doc.as_bytes()))
+short_did   = "did:peer:4" + hash                       // 57 chars: did:peer:4zQm...
+long_did    = "did:peer:4" + hash + ":" + encoded_doc
+```
 
 #### 14.5.2 Subject Binding
 
@@ -1297,9 +1312,9 @@ This binding MUST NOT be alterable after issuance except through explicit supers
 
 #### 14.5.3 Issuer Keys
 
-A `did:key` resolves to the key in its identifier, always. There is no personal key rotation: no registry entry, gossip announcement or bundle can change how a `did:key` resolves, and a verifier MUST NOT consult a key registry for one. A key registry is consulted only for a DID method that is not self-resolving.
+A `did:peer:4` short identifier is the SHA2-256 multihash commitment over its exact four-key document, always. There is no personal key rotation: no registry entry, gossip announcement or bundle can change which keys a `did:peer:4` resolves to. Verifiers resolve an issuer in strict order: (1) long-form `did:peer:4` in `issuer` directly (hash-checked), (2) short-form `issuer` with an attached `issuerDidDocument` (hash-verified against `issuer`; a tampered attachment rejects immediately without falling back to any store), or (3) short-form `issuer` via `VerificationStore::did_document` (fed by a bundle's `did_documents` or the local `key_registry (did, long_did)` cache, always hash-recomputed against `issuer`).
 
-An organisation is identified by its domain: a DNS TXT descriptor (`alexandria-org/1`) lists the `did:key` identifiers allowed to sign for it. The credential's issuer MAY be an object whose `id` is the signing key's DID and which carries the organisation's `name` and `domain`, covered by the proof. Organisation backing is checked against the descriptor, which the verifier resolves and supplies: `verified` (with the descriptor's name and domain), `key_not_listed`, `wrong_domain`, `invalid_descriptor` or `descriptor_not_supplied`. Backing never changes the verification result. An organisation rotates by editing its key list; removing a key withdraws backing from everything that key signed, while the signatures still verify as plain keys. See [ADR 0007](./adr/0007-did-key-never-rotates.md).
+An organisation is identified by its domain: a DNS TXT descriptor (`alexandria-org/1`) lists one to eight short-form `did:peer:4zQm...` identifiers allowed to sign for it. The credential's issuer MAY be an object whose `id` is the signing key's DID and which carries the organisation's `name` and `domain`, covered by the proof. Organisation backing is checked against the descriptor, which the verifier resolves and supplies: `verified` (with the descriptor's name and domain), `key_not_listed`, `wrong_domain`, `invalid_descriptor` or `descriptor_not_supplied`. Backing never changes the verification result. An organisation rotates by editing its key list; removing a key withdraws backing from everything that key signed, while the signatures still verify as plain keys. See [ADR 0010](./adr/0010-did-peer-4-four-key-identity.md) (superseding [ADR 0007](./adr/0007-did-key-never-rotates.md)).
 
 ### 14.6 Credential Taxonomy
 
@@ -1334,11 +1349,12 @@ Each credential MUST conform to the following logical structure.
   "@context": ["https://www.w3.org/ns/credentials/v2"],
   "id": "urn:uuid:credential-id",
   "type": ["VerifiableCredential", "FormalCredential"],
-  "issuer": "did:key:z6MkIssuer123",
+  "issuer": "did:peer:4zQmIssuer...",
+  "issuerDidDocument": "did:peer:4zQmIssuer...:z...",
   "validFrom": "2026-04-13T00:00:00Z",
   "validUntil": "2028-04-13T00:00:00Z",
   "credentialSubject": {
-    "id": "did:key:z6MkSubject456",
+    "id": "did:peer:4zQmSubject...",
     "claim": {
       "kind": "skill",
       "skillId": "skill:logistics.network_optimization",
@@ -1349,18 +1365,18 @@ Each credential MUST conform to the following logical structure.
   },
   "credentialStatus": [
     {
-      "id": "https://cloud.example/status-lists/did:key:z6MkIssuer123/1#271",
+      "id": "https://cloud.example/status-lists/did:peer:4zQmIssuer.../1#271",
       "type": "BitstringStatusListEntry",
       "statusPurpose": "revocation",
       "statusListIndex": "271",
-      "statusListCredential": "https://cloud.example/status-lists/did:key:z6MkIssuer123/1"
+      "statusListCredential": "https://cloud.example/status-lists/did:peer:4zQmIssuer.../1"
     },
     {
-      "id": "https://cloud.example/status-lists/did:key:z6MkIssuer123/2#271",
+      "id": "https://cloud.example/status-lists/did:peer:4zQmIssuer.../2#271",
       "type": "BitstringStatusListEntry",
       "statusPurpose": "suspension",
       "statusListIndex": "271",
-      "statusListCredential": "https://cloud.example/status-lists/did:key:z6MkIssuer123/2"
+      "statusListCredential": "https://cloud.example/status-lists/did:peer:4zQmIssuer.../2"
     }
   ],
   "termsOfUse": {
@@ -1392,24 +1408,35 @@ Each credential MUST conform to the following logical structure.
       "mediaType": "application/json"
     }
   ],
-  "proof": {
-    "type": "DataIntegrityProof",
-    "cryptosuite": "eddsa-jcs-2022",
-    "created": "2026-04-13T00:00:00Z",
-    "verificationMethod": "did:key:z6MkIssuer123#z6MkIssuer123",
-    "proofPurpose": "assertionMethod",
-    "proofValue": "z..."
-  }
+  "proof": [
+    {
+      "type": "DataIntegrityProof",
+      "cryptosuite": "eddsa-jcs-2022",
+      "created": "2026-04-13T00:00:00Z",
+      "verificationMethod": "did:peer:4zQmIssuer...#key-ed25519",
+      "proofPurpose": "assertionMethod",
+      "proofValue": "z..."
+    },
+    {
+      "@context": ["https://www.w3.org/ns/credentials/v2"],
+      "type": "DataIntegrityProof",
+      "cryptosuite": "mldsa65-jcs-2024",
+      "created": "2026-04-13T00:00:00Z",
+      "verificationMethod": "did:peer:4zQmIssuer...#key-mldsa65",
+      "proofPurpose": "assertionMethod",
+      "proofValue": "u..."
+    }
+  ]
 }
 ```
 
 The envelope is a W3C Verifiable Credentials Data Model 2.0 credential. It
 declares only the W3C v2 context; Alexandria's own terms (`skillId`, `level`,
-`score`, `evidenceRefs`, `integrity`, `witness`, the credential classes) resolve
+`score`, `evidenceRefs`, `integrity`, `witness`, `issuerDidDocument`, the credential classes) resolve
 through that context's issuer-dependent default vocabulary, so a JSON-LD
 processor expands the document without fetching anything that is not a W3C
-document. The proof is a W3C Data Integrity proof using the `eddsa-jcs-2022`
-cryptosuite. `credentialStatus` is one Bitstring Status List entry or a list;
+document. The `proof` field is a W3C Data Integrity proof set carrying both
+`eddsa-jcs-2022` and `mldsa65-jcs-2024` (§14.12a). `credentialStatus` is one Bitstring Status List entry or a list;
 Alexandria issues a revocation entry and a suspension entry at the same index
 (§14.11). `issuer` is the DID string, or an object with the DID as `id` (§14.5.3).
 
@@ -1549,7 +1576,7 @@ An **organization** (sponsor) defines **role assessments** that map a job descri
 
 `issue_role_credential(role_assessment_id, subject, integrity_session_id)` is the keystone: it loads the role's policy, folds in the required assurance level, and issues a `RoleCredential` (claim `{ role: role_title, scope: org_name }`) through the §14.9.5 gated pipeline — so the role credential is refused unless the bound integrity session satisfies the sponsor's rules, and carries the integrity attestation for verifiers. Issuance first requires that the session belongs to a graded, passed attempt for that role made by the named subject. When that attempt has its own `AssessmentCredential`, the role credential carries an `AssessedCredentialEvidence` entry naming it by id and integrity hash, with the attestation outcome and verified assurance level found for it, and the policy is judged from that entry (`policy::evaluate_assessed`). Candidates' devices hold the answers on this path, so every role made on a sponsor's device stores `required_answer_custody: device` and refuses `issuer`. A role requiring the `live` rung cannot yet issue here from a real interview: the candidate's live segment is recorded only in the interview's own check, never in the role attempt's session.
 
-**Organisation-issued credentials from the hosted service.** A remote candidate answers an organisation's credential request (§14.18.4) from their own device. The hosted service verifies the share, including its attestation evidence, judges the role's policy with the same rule, and issues a `RoleCredential` signed with the organisation's hosted key under its domain-listed `did:key`, with an issuer object naming the organisation, the candidate's integrity assertion unchanged and an `AssessedCredentialEvidence` entry. It carries revocation and suspension entries in lists the service hosts for that key. This share path stays for roles that accept `device` custody; a role requiring `issuer` custody (the hosted service's default for a new role, with the `probed` rung) refuses it with `custody_below_required` and is taken as a hosted attempt (§14.9.7). The candidate's app collects it with the signed `GET /api/credentials/for/{did}`, verifies it and stores it like any received credential. See [ADR 0008](./adr/0008-hosted-organisation-issued-credentials.md).
+**Organisation-issued credentials from the hosted service.** A remote candidate answers an organisation's credential request (§14.18.4) from their own device. The hosted service verifies the share, including its attestation evidence, judges the role's policy with the same rule, and issues a `RoleCredential` signed with the organisation's hosted key under its domain-listed `did:peer:4`, with an issuer object naming the organisation, the candidate's integrity assertion unchanged and an `AssessedCredentialEvidence` entry. It carries revocation and suspension entries in lists the service hosts for that key. This share path stays for roles that accept `device` custody; a role requiring `issuer` custody (the hosted service's default for a new role, with the `probed` rung) refuses it with `custody_below_required` and is taken as a hosted attempt (§14.9.7). The candidate's app collects it with the signed `GET /api/credentials/for/{did}`, verifies it and stores it like any received credential. See [ADR 0008](./adr/0008-hosted-organisation-issued-credentials.md).
 
 **The policy in the request.** A credential request MAY carry the organisation's `issuance_policy` (§14.18.4). Before an attempt answering it starts, `exchange_prepare_assessment` fetches the request, checks the organisation's proof, and stores the request as verified; `exchange_start_assessment` does so again, judges the request's floor before any item, and stores the policy on the attempt. Trust profile selection takes the floor from the stored request named by `ProfileRequest.exchange_request_id` (never together with a role). `integrity_device_support` reports whether this device can attest a session or pair a phone, so the request view can say up front when a floor is out of reach. `exchange_credentials` marks each shareable credential with `meets_policy`, `refusal_code` and `refusal`, judged by the shared rule; a refused credential stays shareable, but the organisation will not issue its own credential for it. Backing IPCs: `create_organization`, `list_organizations`, `create_role_assessment`, `list_role_assessments`, `get_role_assessment`, `set_role_assessment_status`, `issue_role_credential`, `assessment_open_roles`, `list_role_attempts`.
 
@@ -1713,7 +1740,7 @@ An **anchor receipt** (`RECEIPT_VERSION = 2`) proves one credential's place in a
   "leaf_count": 1,
   "path": ["<hex>", "..."],
   "root": "<hex>",
-  "issuer_did": "did:key:z...",
+  "issuer_did": "did:peer:4zQm...",
   "kind": "cardano",
   "network": "preprod",
   "tx_hash": "<blake2b-256 hex>",
@@ -1735,7 +1762,7 @@ An **anchor receipt** (`RECEIPT_VERSION = 2`) proves one credential's place in a
   "leaf_count": 1,
   "path": ["<hex>", "..."],
   "root": "<hex>",
-  "issuer_did": "did:key:z...",
+  "issuer_did": "did:peer:4zQm...",
   "kind": "opentimestamps",
   "network": "bitcoin-mainnet",
   "ots_proof": "<detached .ots v1 bytes hex>",
@@ -1789,15 +1816,18 @@ Callers verifying external single-suite issuers MAY configure
 Canonicalization for both suites is **JCS (RFC 8785)**, not JSON-LD
 canonicalization (URDNA2015 / RDF Dataset Canonicalization). No JSON-LD
 expansion, no context resolution, and no network fetch happens at any point in
-signing or verification. `verificationMethod` is `<issuer DID>#<fragment>` —
-for `did:key` `eddsa-jcs-2022`, the key's own multibase identifier — and a
-verifier MUST reject a method the issuer does not control.
+signing or verification. `verificationMethod` MUST be
+`<issuer DID>#key-ed25519` for `eddsa-jcs-2022` and `<issuer DID>#key-mldsa65`
+for `mldsa65-jcs-2024`, resolving to the corresponding `assertionMethod` key in
+the issuer's hash-verified `did:peer:4` document; a verifier MUST reject
+`#key-slhdsa192s`, `#key-xwing`, unknown fragments, or keys outside the
+issuer's document.
 
 `@context` is therefore declarative: it states which vocabulary the terms come
 from, and it is covered by the signature like any other field, but nothing
 processes it. A verifier needs JCS, SHA-256, Ed25519, SHA-384, and FIPS 204
 ML-DSA-65 — which is also why `crates/alexandria-verify/tests/vectors/independent-verifier.mjs`
-verifies all 33 conformance vectors using only Node's built-in OpenSSL crypto.
+verifies all 35 conformance vectors using only Node's built-in OpenSSL crypto.
 
 Two consequences worth being plain about. The context value must still be
 correct, because a consumer that *does* process JSON-LD will act on it — and a
@@ -1808,8 +1838,9 @@ why an independent implementation is a few hundred lines rather than a project.
 
 ### 14.12b What a bare credential cannot tell you
 
-A credential is self-verifying in the common case: `did:key` embeds the issuer's
-public key, so no lookup is needed and no service is consulted.
+A credential is self-verifying in the common case: `issuerDidDocument` (or a
+long-form `did:peer:4` `issuer`) carries the hash-verified four-key document
+directly, so no lookup is needed and no service is consulted.
 
 Two facts are not in the credential, and an implementer should know before
 meeting them in production rather than after.
@@ -1979,8 +2010,11 @@ facts and final classification:
 2. validate subject binding and applicable time fields
 3. resolve each referenced status-list bit (revocation and suspension)
 4. consult supersession state
-5. resolve the issuer key: `did:key` self-resolution, or a supplied key
-   binding for a DID method that is not self-resolving
+5. resolve the issuer's four-key `did:peer:4` document: directly when `issuer`
+   is long-form, from `issuerDidDocument` (hash-verified against `issuer`; a
+   tampered attachment rejects immediately), or via `VerificationStore::did_document`
+   (hash-verified against `issuer`; missing/unavailable returns pending).
+   Reject legacy `did:key` and non-`did:peer:4` issuers outright.
 6. verify every recognized proof in the credential's proof set via
    `SuiteRegistry` (`eddsa-jcs-2022`, `mldsa65-jcs-2024`, etc.) and check that
    every suite in `policy.required_suites` is present and verified
@@ -2261,7 +2295,7 @@ The aggregation layer MUST produce an explainable object:
 
 ```json
 {
-  "subject": "did:key:z6MkSubject456",
+  "subject": "did:peer:4zQmSubject...",
   "skillId": "skill:logistics.network_optimization",
   "rawScore": 0.81,
   "confidence": 0.74,
@@ -2361,11 +2395,13 @@ No credential issued under this protocol SHALL require Alexandria-controlled inf
 
 A credential bundle is one JCS-canonical JSON document that carries
 credentials together with what a verifier needs to check them with nothing else
-to hand. Format `alexandria-credential-bundle/2.0` has four fields:
+to hand. Format `alexandria-credential-bundle/2.0` has five fields:
 `credentials`, `status_list_credentials` (the signed
 `BitstringStatusListCredential` of every status list the credentials name and
-the exporter holds), `anchor_receipts` (§14.12.3) and `coverage_statements`
-(§14.7). Issuer keys are not carried: a `did:key` is its key.
+the exporter holds), `anchor_receipts` (§14.12.3), `coverage_statements`
+(§14.7), and `did_documents` (hash-verified long-form `did:peer:4zQm...:z...`
+documents for issuers in the bundle so short-form issuer DIDs verify offline
+even if a credential omits `issuerDidDocument`).
 
 An export takes a set of credentials; "export all" is every credential the
 node holds. A list the exporting profile issues is signed again at export time,
@@ -2378,8 +2414,8 @@ The bundle comes from the person presenting it, who is the party with a motive
 to hide a revocation. A verifier therefore counts a list in it for a credential
 only when all of these hold:
 
-1. the list document's proof verifies against the key its issuer's `did:key`
-   names;
+1. the list document's proof verifies against the `#key-ed25519` key committed
+   in its issuer's hash-verified `did:peer:4` document;
 2. its issuer is the credential's issuer;
 3. its `id` is the list the credential's status entry names;
 4. its `statusPurpose` is the entry's purpose.
@@ -2722,7 +2758,7 @@ stress and credential-sync merge races are tracked there as follow-ups.
 - **[W3C VC-DI-EDDSA]** Sporny, M., Longley, D., et al., "Data Integrity EdDSA Cryptosuites v1.0", W3C Recommendation, May 2025 — the `eddsa-jcs-2022` cryptosuite in §14.12a. https://www.w3.org/TR/vc-di-eddsa/
 - **[FIPS 204]** NIST, "Module-Lattice-Based Digital Signature Standard (ML-DSA)", FIPS 204, August 2024 — underlying primitive for `mldsa65-jcs-2024` in §14.12a. https://csrc.nist.gov/pubs/fips/204/final
 - **[FIPS 205]** NIST, "Stateless Hash-Based Digital Signature Standard (SLH-DSA)", FIPS 205, August 2024 — `SLH-DSA-SHA2-192s` detached desktop update signatures in §15.1. https://csrc.nist.gov/pubs/fips/205/final
-- **[did:key]** Longley, D., Zundel, B., Sporny, M., "The did:key Method v0.7", W3C CCG Draft — DID method used in §14.5.1. https://w3c-ccg.github.io/did-key-spec/
+- **[did:peer:4]** Decentralized Identity Foundation, "Peer DID Method Specification — Method 4: Short-Form and Long-Form", DIF Specification — four-key DID method used in §14.5.1. https://identity.foundation/peer-did-method-spec/#method-4-short-form-and-long-form
 - **[W3C BITSTRING-STATUS-LIST]** Sporny, M., Longley, D., et al., "Bitstring Status List v1.0", W3C Recommendation, May 2025 — revocation model in §14.11.2. https://www.w3.org/TR/vc-bitstring-status-list/
 - **[BIP-39]** Palatinus, M., Rusnak, P., Voisine, A., Bowe, S., "Mnemonic code for generating deterministic keys", Bitcoin Improvement Proposal 39, 2013. https://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki
 - **[CIP-30]** Cardano Improvement Proposal 30, "Cardano dApp-Wallet Web Bridge", 2021. https://cips.cardano.org/cip/CIP-0030

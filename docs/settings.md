@@ -150,7 +150,7 @@ These keys back the skill-graph surfaces and the reputation home surface (see
 | `ui.skill_graph_expanded_view` | sync | string | `simple` (default) or `detailed`: the remembered view of the graph expanded from the sidebar. Same validation as `ui.skill_graph_view` (`web` is refused); read through `useSkillGraphView('modal')`, which treats anything unknown as `simple`. |
 | `instructor.graph_prefs` | sync | json | `{ skill_id: { public, teaching } }` — per-skill visibility + teaching highlight. Read by `p2p::graph_fetch` when serving the owner's public graph. |
 | `learner.targets` | sync | json | `Goal[]` the user is working toward. Each goal carries `kind`, optional `source_key` / `source_url`, `resolution_provenance`, and `taxonomy_version` — resolved from the bundled `goal_templates` (exam/curriculum/job-role) or on-device job-description parsing. |
-| `identity.local_did` | device | string | Cached `did:key` of the active profile, written by `get_local_did`. Lets the swarm event loop (no keystore access) answer `graph-fetch` requests for its own owner. Internal — not user-facing. |
+| `identity.local_did` | device | string | Cached short-form `did:peer:4` of the active profile, written by `get_local_did`. Lets the swarm event loop (no keystore access) answer `graph-fetch` requests for its own owner. Internal — not user-facing. |
 
 ## Guardian notebook settings
 

@@ -59,7 +59,7 @@ copying a URN between commands. Press `?` for the key list on the active tab.
 
 ```bash
 alexandria credentials list                           # every credential in the store
-alexandria credentials list --subject did:key:z6Mk…   # filter by subject
+alexandria credentials list --subject did:peer:4zQm…  # filter by subject
 alexandria credentials list --skill rust-basics       # filter by skill
 
 alexandria credentials get urn:uuid:…                 # one credential as JSON
@@ -113,8 +113,8 @@ alexandria credentials verify bundle.json --at 2026-01-01T00:00:00Z
   Can't confirm yet
   ? urn:uuid:…: Status information is missing. Ask the holder for a new share file.
   ```
-- `verify --at` checks expiry as of that moment. A `did:key` is always its own
-  key, so the time never changes which key a signature is checked against.
+- `verify --at` checks expiry as of that moment. A `did:peer:4` never rotates,
+  so the time never changes which keys a signature is checked against.
 
 ### Presentations
 
@@ -129,7 +129,7 @@ in the JSON form.
 ### Role assessments
 
 ```bash
-alexandria role-assessment org create "Acme Corp" --owner addr1… [--did did:key:…]
+alexandria role-assessment org create "Acme Corp" --owner addr1… [--did did:peer:4zQm…]
 alexandria role-assessment org list [--owner addr1…]
 alexandria role-assessment org get <org-id>
 
@@ -137,7 +137,7 @@ alexandria role-assessment create --request role.json   # `-` reads stdin
 alexandria role-assessment list [--org <org-id>]
 alexandria role-assessment get <id>
 alexandria role-assessment status <id> published        # draft | published | archived
-alexandria role-assessment issue <id> --subject did:key:z6Mk… --session <integrity-session-id>
+alexandria role-assessment issue <id> --subject did:peer:4zQm… --session <integrity-session-id>
 ```
 
 The headless half of the role-assessment surface, for callers with no Tauri
@@ -149,7 +149,7 @@ assessment was sat under, so the issuance is auditable back to that run.
 ```bash
 alexandria governance create-demo-genesis \
   --network-profile src-tauri/resources/networks/preprod.json \
-  --issuer did:key:… --private-dir <new-dir-outside-repo> --out genesis.json
+  --issuer did:peer:4zQm… --private-dir <new-dir-outside-repo> --out genesis.json
 alexandria governance verify-genesis genesis.json [--expected-dao-id <id>]
 ```
 
