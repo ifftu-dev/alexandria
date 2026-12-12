@@ -111,9 +111,15 @@ async fn same_namespace_communicates_and_different_namespaces_cannot_crosstalk()
     let proto_a = WireProtocols::for_namespace("/alexandria/net-a").unwrap();
     let proto_b = WireProtocols::for_namespace("/alexandria/net-b").unwrap();
 
-    let requestor_key = SigningKey::from_bytes(&[42; 32]);
-    let requestor_did = alexandria_verify::did::derive_did_key(&requestor_key);
-    let subject_did = alexandria_verify::did::derive_did_key(&SigningKey::from_bytes(&[43; 32]));
+    let requestor_key = alexandria_verify::vc::sign::HybridSigningKey::from_ed25519_derived(
+        SigningKey::from_bytes(&[42; 32]),
+    );
+    let requestor_did = requestor_key.short_did().clone();
+    let subject_did = alexandria_verify::vc::sign::HybridSigningKey::from_ed25519_derived(
+        SigningKey::from_bytes(&[43; 32]),
+    )
+    .short_did()
+    .clone();
 
     let db_b = new_db_with_vc(
         "urn:uuid:ns-a-vc",

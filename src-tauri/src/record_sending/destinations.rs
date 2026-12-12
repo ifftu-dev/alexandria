@@ -539,7 +539,7 @@ async fn pass(
     if let Err(error) = send_pending(db, &secret, &did, Utc::now()).await {
         log::warn!("record destinations pass failed: {error}");
     }
-    if let Err(error) = super::shares::send_pending(db, issuer.key(), Utc::now()).await {
+    if let Err(error) = super::shares::send_pending(db, issuer.key(), &did, Utc::now()).await {
         log::warn!("record shares pass failed: {error}");
     }
     let next = db

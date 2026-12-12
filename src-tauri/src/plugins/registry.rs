@@ -483,7 +483,12 @@ pub fn install_from_directory(
     let manifest = manifest::parse_and_validate(&manifest_bytes)?;
     manifest::require_every_platform(&manifest)?;
 
-    verifier::verify_manifest_signature(&manifest_bytes, &signature_bytes, &manifest.author_did)?;
+    verifier::verify_manifest_signature(
+        &manifest_bytes,
+        &signature_bytes,
+        &manifest.author_did,
+        manifest.author_did_document.as_deref(),
+    )?;
 
     // The per-file cap depends on the publisher, now that the signature
     // proves who it is.
@@ -580,6 +585,7 @@ pub fn install_from_directory(
         &copied_manifest,
         &copied_signature,
         &manifest.author_did,
+        manifest.author_did_document.as_deref(),
     ) {
         let _ = fs::remove_dir_all(&dest_dir);
         return Err(format!(
@@ -1614,7 +1620,6 @@ pub fn resolve_asset(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::crypto::did::did_from_verifying_key;
     use ed25519_dalek::{Signer, SigningKey};
     use rand::rngs::OsRng;
     use tempfile::TempDir;
@@ -1649,7 +1654,9 @@ mod tests {
 
     fn build_bundle(dir: &Path) -> (String, SigningKey) {
         let sk = SigningKey::generate(&mut OsRng);
-        let did = did_from_verifying_key(&sk.verifying_key());
+        let hybrid = crate::crypto::did::test_hybrid(&sk);
+        let did = hybrid.short_did();
+        let did_doc = hybrid.long_did();
 
         let manifest_json = format!(
             r#"{{
@@ -1659,12 +1666,14 @@ mod tests {
                 "host_min_version": "0.1.0",
                 "name": "Demo",
                 "author_did": "{}",
+                "author_did_document": "{}",
                 "kinds": ["interactive"],
                 "platforms": ["macos", "windows", "linux", "ios", "android"],
                 "entry": "ui/index.html"
             }}"#,
             did.as_str(),
-            did.as_str()
+            did.as_str(),
+            did_doc.as_str()
         );
 
         fs::write(dir.join(MANIFEST_FILENAME), &manifest_json).unwrap();
@@ -1705,7 +1714,9 @@ mod tests {
         version: &str,
         deps: &[String],
     ) -> String {
-        let did = did_from_verifying_key(&sk.verifying_key());
+        let hybrid = crate::crypto::did::test_hybrid(sk);
+        let did = hybrid.short_did();
+        let did_doc = hybrid.long_did();
         let id = format!("{}#{}", did.as_str(), slug);
         let deps_json = serde_json::to_string(deps).unwrap();
         let manifest_json = format!(
@@ -1716,12 +1727,14 @@ mod tests {
                 "host_min_version": "0.1.0",
                 "name": "Plugin {slug}",
                 "author_did": "{did}",
+                "author_did_document": "{did_doc}",
                 "kinds": ["interactive"],
                 "platforms": ["macos", "windows", "linux", "ios", "android"],
                 "entry": "ui/index.html",
                 "dependencies": {deps_json}
             }}"#,
-            did = did.as_str()
+            did = did.as_str(),
+            did_doc = did_doc.as_str()
         );
         fs::write(dir.join(MANIFEST_FILENAME), &manifest_json).unwrap();
         let sig = sk.sign(manifest_json.as_bytes());

@@ -45,10 +45,14 @@ pub struct CourseDocumentPayload {
     pub course_id: String,
     /// Cardano stake address of the author.
     pub author_address: String,
-    /// Exact Ed25519 author identity. Required in v2 and bound to the embedded
-    /// document signing key; absent from legacy v1 documents.
+    /// Short-form `did:peer:4zQm...` author identity. Required in v2 and bound
+    /// to `author_did_document` and the embedded document signing key.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub author_did: Option<alexandria_verify::Did>,
+    /// Long-form `did:peer:4zQm...:z...` document committing to all four author
+    /// keys so peers verify `author_did` offline against `public_key`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author_did_document: Option<String>,
     /// Course title.
     pub title: String,
     /// Course description.
@@ -154,6 +158,8 @@ pub struct SignedCourseDocument {
     pub author_address: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub author_did: Option<alexandria_verify::Did>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author_did_document: Option<String>,
     pub title: String,
     pub description: Option<String>,
     pub thumbnail_hash: Option<String>,
@@ -184,6 +190,7 @@ impl SignedCourseDocument {
             course_id: self.course_id.clone(),
             author_address: self.author_address.clone(),
             author_did: self.author_did.clone(),
+            author_did_document: self.author_did_document.clone(),
             title: self.title.clone(),
             description: self.description.clone(),
             thumbnail_hash: self.thumbnail_hash.clone(),

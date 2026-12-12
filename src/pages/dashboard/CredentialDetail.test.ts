@@ -31,17 +31,17 @@ const credential = {
   '@context': ['https://www.w3.org/ns/credentials/v2'],
   id: 'urn:alexandria:vc:demo',
   type: ['VerifiableCredential', 'AssessmentCredential'],
-  issuer: 'did:key:z6MkIssuer',
+  issuer: 'did:peer:4zQmIssuer',
   validFrom: '2026-10-09T00:00:00Z',
-  credentialSubject: { id: 'did:key:z6MkIssuer', skillId: 'skill_javascript', level: 1, score: 1 },
+  credentialSubject: { id: 'did:peer:4zQmIssuer', skillId: 'skill_javascript', level: 1, score: 1 },
   credentialStatus: {
-    id: 'http://127.0.0.1:8787/status-lists/did:key:z6MkIssuer/1#0',
+    id: 'http://127.0.0.1:8787/status-lists/did:peer:4zQmIssuer/1#0',
     type: 'BitstringStatusListEntry',
     statusPurpose: 'revocation',
     statusListIndex: '0',
-    statusListCredential: 'http://127.0.0.1:8787/status-lists/did:key:z6MkIssuer/1',
+    statusListCredential: 'http://127.0.0.1:8787/status-lists/did:peer:4zQmIssuer/1',
   },
-  proof: { type: 'DataIntegrityProof', cryptosuite: 'eddsa-jcs-2022', created: '2026-10-09T00:00:00Z', verificationMethod: 'did:key:z6MkIssuer#z6MkIssuer', proofPurpose: 'assertionMethod', proofValue: 'z1' },
+  proof: { type: 'DataIntegrityProof', cryptosuite: 'eddsa-jcs-2022', created: '2026-10-09T00:00:00Z', verificationMethod: 'did:peer:4zQmIssuer#z6MkIssuer', proofPurpose: 'assertionMethod', proofValue: 'z1' },
 }
 const verification = {
   credentialId: 'urn:alexandria:vc:demo', validSignature: true, issuerResolved: true, revoked: false, statusValid: true,
@@ -83,7 +83,7 @@ describe('CredentialDetail revoke', () => {
   })
 
   it('revokes, publishes the status list and says which host now serves it', async () => {
-    mocks.publishStatusLists.mockResolvedValue({ published: ['http://127.0.0.1:8787/status-lists/did:key:z6MkIssuer/1'], errors: [] })
+    mocks.publishStatusLists.mockResolvedValue({ published: ['http://127.0.0.1:8787/status-lists/did:peer:4zQmIssuer/1'], errors: [] })
     const wrapper = await open()
     await pressRevoke(wrapper)
     expect(mocks.revoke).toHaveBeenCalledWith('urn:alexandria:vc:demo', 'credentials.detail.revokeDefaultReason')
@@ -97,7 +97,7 @@ describe('CredentialDetail revoke', () => {
   })
 
   it('keeps the revocation and warns when the host could not be reached', async () => {
-    mocks.publishStatusLists.mockResolvedValue({ published: [], errors: ['http://127.0.0.1:8787/status-lists/did:key:z6MkIssuer/1: connection refused'] })
+    mocks.publishStatusLists.mockResolvedValue({ published: [], errors: ['http://127.0.0.1:8787/status-lists/did:peer:4zQmIssuer/1: connection refused'] })
     const wrapper = await open()
     await pressRevoke(wrapper)
     expect(mocks.revoke).toHaveBeenCalledTimes(1)

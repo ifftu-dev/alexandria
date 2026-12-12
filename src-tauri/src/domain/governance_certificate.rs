@@ -5,7 +5,6 @@ pub use alexandria_verify::governance::*;
 /// Deterministic, fully signed founding genesis fixtures for app tests.
 #[cfg(test)]
 pub(crate) mod test_support {
-    use alexandria_verify::did::did_from_verifying_key;
     use ed25519_dalek::{Signer, SigningKey};
 
     use super::*;
@@ -29,7 +28,7 @@ pub(crate) mod test_support {
     }
 
     pub(crate) fn member_id(keys: &FounderKeys) -> String {
-        did_from_verifying_key(&keys.identity.verifying_key()).0
+        crate::crypto::did::test_did(&keys.identity).0
     }
 
     pub(crate) fn core(name: &str, scope_id: &str) -> FoundingGenesisCore {
@@ -43,15 +42,21 @@ pub(crate) mod test_support {
             },
             members: founder_keys()
                 .iter()
-                .map(|keys| GenesisMember {
-                    member_id: member_id(keys),
-                    identity_public_key_hex: hex::encode(keys.identity.verifying_key().to_bytes()),
-                    consensus_public_key_hex: hex::encode(
-                        keys.consensus.verifying_key().to_bytes(),
-                    ),
-                    governance_public_key_hex: hex::encode(
-                        keys.governance.verifying_key().to_bytes(),
-                    ),
+                .map(|keys| {
+                    let hybrid = crate::crypto::did::test_hybrid(&keys.identity);
+                    GenesisMember {
+                        member_id: hybrid.short_did().0.clone(),
+                        identity_did_document: hybrid.long_did().0.clone(),
+                        identity_public_key_hex: hex::encode(
+                            keys.identity.verifying_key().to_bytes(),
+                        ),
+                        consensus_public_key_hex: hex::encode(
+                            keys.consensus.verifying_key().to_bytes(),
+                        ),
+                        governance_public_key_hex: hex::encode(
+                            keys.governance.verifying_key().to_bytes(),
+                        ),
+                    }
                 })
                 .collect(),
             rules: GenesisRules {
@@ -65,7 +70,9 @@ pub(crate) mod test_support {
             },
             qualification_policy: GenesisQualificationPolicy {
                 policy_version: "1".into(),
-                accepted_issuers: vec!["did:key:issuer".into()],
+                accepted_issuers: vec![
+                    crate::crypto::did::test_did(&SigningKey::from_bytes(&[99u8; 32])).0,
+                ],
                 accepted_assessment_evidence: vec!["assessment-credential".into()],
             },
             activation: GenesisActivation {

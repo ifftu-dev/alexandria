@@ -1,11 +1,11 @@
 {
-  "id": "did:key:z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z#language-lab",
+  "id": "did:peer:4zQmWJsTd59GJNhbQtse6XtcUU8wqS4BgQ2f4axw3P1GGw2G#language-lab",
   "version": "0.1.0",
   "api_version": "1",
   "host_min_version": "0.1.0",
   "name": "Language Lab",
   "description": "Practise a new language: dictation, reading with a tap-to-translate glossary, guided writing, sentence building and read-aloud recordings with an on-device pronunciation check. Instructions in Hindi and English.",
-  "author_did": "did:key:z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z",
+  "author_did": "did:peer:4zQmWJsTd59GJNhbQtse6XtcUU8wqS4BgQ2f4axw3P1GGw2G",
   "kinds": ["graded", "interactive"],
   "scope": "course",
   "capabilities": ["microphone", "ml_inference"],

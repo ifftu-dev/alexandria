@@ -966,7 +966,6 @@ fn self_issue_completion(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::crypto::did::did_from_verifying_key;
     use ed25519_dalek::SigningKey;
 
     #[test]
@@ -1074,7 +1073,13 @@ mod tests {
             format_version: COMPLETION_POLICY_FORMAT_VERSION,
             required_attestors: 1,
             authorized_attestors: vec![AuthorizedAttestor {
-                did: did_from_verifying_key(&attestor_key.verifying_key()),
+                did: crate::crypto::did::test_did(&attestor_key),
+                did_document: Some(
+                    crate::crypto::did::test_hybrid(&attestor_key)
+                        .long_did()
+                        .0
+                        .clone(),
+                ),
                 public_key_hex: hex::encode(attestor_key.verifying_key().as_bytes()),
             }],
             evidence_requirements: vec![EvidenceRequirement {
@@ -1089,7 +1094,7 @@ mod tests {
             completion_policy: Some(policy),
         };
         let subject_key = SigningKey::from_bytes(&[9; 32]);
-        let subject = did_from_verifying_key(&subject_key.verifying_key());
+        let subject = crate::crypto::did::test_did(&subject_key);
         let root = "22".repeat(32);
 
         let (request, missing) =
@@ -1377,10 +1382,7 @@ mod tests {
         assert_eq!(ids.len(), 1);
         let credentials = crate::credentials::store::list(db.conn(), None, None).unwrap();
         assert_eq!(credentials.len(), 1);
-        assert_eq!(
-            credentials[0].issuer,
-            did_from_verifying_key(&key.verifying_key())
-        );
+        assert_eq!(credentials[0].issuer, crate::crypto::did::test_did(&key));
         assert!(credentials[0].type_.contains(&"SelfAssertion".to_owned()));
         assert!(!credentials[0]
             .type_

@@ -454,8 +454,7 @@ mod tests {
         sign_completion_endorsement, AuthorizedAttestor, CompletionEvidence, EvidenceRequirement,
         COMPLETION_ENDORSEMENT_FORMAT_VERSION, COMPLETION_POLICY_FORMAT_VERSION,
     };
-    use crate::did::derive_did_key;
-    use crate::vc::sign::{sign_credential, UnsignedCredential};
+    use crate::vc::sign::{sign_credential, HybridSigningKey, UnsignedCredential};
     use crate::vc::verify::verify_credential;
     use crate::vc::{Claim, CredentialStatus, Proof};
     use crate::NullStore;
@@ -466,16 +465,20 @@ mod tests {
     const COMPLETION_ROOT: &str =
         "2222222222222222222222222222222222222222222222222222222222222222";
 
-    fn key(seed: u8) -> SigningKey {
-        SigningKey::from_bytes(&[seed; 32])
+    fn key(seed: u8) -> HybridSigningKey {
+        HybridSigningKey::from_ed25519_derived(SigningKey::from_bytes(&[seed; 32]))
+    }
+
+    fn test_did(key: &HybridSigningKey) -> Did {
+        key.short_did().clone()
     }
 
     fn credential(
-        issuer: &SigningKey,
+        issuer: &HybridSigningKey,
         subject: &Did,
         evidence_refs: Vec<String>,
     ) -> VerifiableCredential {
-        let issuer_did = derive_did_key(issuer);
+        let issuer_did = test_did(issuer);
         let claim = Claim::Skill(SkillClaim {
             skill_id: "skill".into(),
             level: 3,
@@ -490,6 +493,7 @@ mod tests {
             id: Some("urn:uuid:trust-test".into()),
             type_: vec!["VerifiableCredential".into(), "SelfAssertion".into()],
             issuer: issuer_did.clone().into(),
+            issuer_did_document: None,
             valid_from: "2026-01-01T00:00:00Z".into(),
             valid_until: None,
             credential_subject: claim.into_subject(subject.clone()),
@@ -501,12 +505,11 @@ mod tests {
             related_resource: Vec::new(),
             proof: Proof::unsigned_set("2026-01-01T00:00:00Z"),
         };
-        let hybrid = crate::vc::sign::HybridSigningKey::from_ed25519_derived(issuer.clone());
         sign_credential(
             UnsignedCredential {
                 credential: unsigned,
             },
-            &hybrid,
+            issuer,
             &issuer_did,
         )
         .expect("sign credential")
@@ -519,12 +522,13 @@ mod tests {
         ]
     }
 
-    fn policy(attestors: &[&SigningKey], required: u16) -> CourseCompletionPolicy {
+    fn policy(attestors: &[&HybridSigningKey], required: u16) -> CourseCompletionPolicy {
         let mut authorized_attestors = attestors
             .iter()
             .map(|attestor| AuthorizedAttestor {
-                did: derive_did_key(attestor),
-                public_key_hex: hex::encode(attestor.verifying_key().as_bytes()),
+                did: test_did(attestor),
+                did_document: Some(attestor.long_did().0.clone()),
+                public_key_hex: hex::encode(attestor.ed25519().verifying_key().as_bytes()),
             })
             .collect::<Vec<_>>();
         authorized_attestors.sort_by(|left, right| left.did.as_str().cmp(right.did.as_str()));
@@ -570,7 +574,7 @@ mod tests {
     #[test]
     fn authentic_self_claim_without_completion_evidence_is_only_a_self_claim() {
         let learner = key(1);
-        let vc = credential(&learner, &derive_did_key(&learner), completion_refs());
+        let vc = credential(&learner, &test_did(&learner), completion_refs());
         assert_eq!(
             classify(&vc, None),
             CredentialTrust::VerifiedSelfClaim {
@@ -583,7 +587,7 @@ mod tests {
     #[test]
     fn satisfied_exact_endorsement_classifies_as_course_endorsement() {
         let learner = key(1);
-        let subject = derive_did_key(&learner);
+        let subject = test_did(&learner);
         let (first, second) = (key(7), key(8));
         let policy = policy(&[&first, &second], 2);
         let binding = binding(&subject);
@@ -592,7 +596,7 @@ mod tests {
             sign_completion_endorsement(&policy, binding.clone(), &second).unwrap(),
         ];
         let vc = credential(&learner, &subject, completion_refs());
-        let mut attestors = vec![derive_did_key(&first), derive_did_key(&second)];
+        let mut attestors = vec![test_did(&first), test_did(&second)];
         attestors.sort_by(|left, right| left.as_str().cmp(right.as_str()));
 
         assert_eq!(
@@ -617,7 +621,7 @@ mod tests {
     #[test]
     fn repeated_or_unlisted_endorsements_leave_the_threshold_unmet() {
         let learner = key(1);
-        let subject = derive_did_key(&learner);
+        let subject = test_did(&learner);
         let (listed, other, outsider) = (key(7), key(8), key(9));
         let policy = policy(&[&listed, &other], 2);
         let binding = binding(&subject);
@@ -650,7 +654,7 @@ mod tests {
     #[test]
     fn endorsement_for_another_document_subject_or_network_does_not_apply() {
         let learner = key(1);
-        let subject = derive_did_key(&learner);
+        let subject = test_did(&learner);
         let attestor = key(7);
         let policy = policy(&[&attestor], 1);
         let exact = binding(&subject);
@@ -703,7 +707,7 @@ mod tests {
             }
         );
 
-        let other_subject = binding(&derive_did_key(&key(2)));
+        let other_subject = binding(&test_did(&key(2)));
         assert_eq!(
             outcome(classify(&vc, Some(evidence(&other_subject)))),
             EndorsementOutcome::NotApplicable {
@@ -714,7 +718,7 @@ mod tests {
 
     #[test]
     fn third_party_issuer_is_issuer_signed_even_with_completion_evidence() {
-        let learner = derive_did_key(&key(1));
+        let learner = test_did(&key(1));
         let issuer = key(5);
         let attestor = key(7);
         let policy = policy(&[&attestor], 1);
@@ -733,7 +737,7 @@ mod tests {
                 })
             ),
             CredentialTrust::VerifiedIssuerSigned {
-                issuer: derive_did_key(&issuer),
+                issuer: test_did(&issuer),
                 attestation: AttestationOutcome::NotSupplied,
                 organisation: None,
             }
@@ -746,16 +750,15 @@ mod tests {
         use crate::vc::CredentialIssuer;
 
         let org_key = key(4);
-        let org_did = derive_did_key(&org_key);
-        let learner = derive_did_key(&key(1));
+        let org_did = test_did(&org_key);
+        let learner = test_did(&key(1));
         let mut unsigned = credential(&org_key, &learner, Vec::new());
         unsigned.issuer = CredentialIssuer::organisation(org_did.clone(), "Org", "org.example");
-        let hybrid = crate::vc::sign::HybridSigningKey::from_ed25519_derived(org_key.clone());
         let vc = sign_credential(
             UnsignedCredential {
                 credential: unsigned,
             },
-            &hybrid,
+            &org_key,
             &org_did,
         )
         .unwrap();
@@ -821,7 +824,7 @@ mod tests {
     #[test]
     fn tampered_credential_is_invalid() {
         let learner = key(1);
-        let mut vc = credential(&learner, &derive_did_key(&learner), completion_refs());
+        let mut vc = credential(&learner, &test_did(&learner), completion_refs());
         vc.credential_subject
             .properties
             .insert("level".into(), serde_json::json!(5));
@@ -836,7 +839,7 @@ mod tests {
     #[test]
     fn supplied_results_that_contradict_the_credential_are_invalid() {
         let learner = key(1);
-        let vc = credential(&learner, &derive_did_key(&learner), completion_refs());
+        let vc = credential(&learner, &test_did(&learner), completion_refs());
         let policy = VerificationPolicy::default();
         let accepted = verify_credential(&NullStore, &vc, NOW, &policy);
         let inconsistent = CredentialTrust::Invalid {
@@ -873,7 +876,7 @@ mod tests {
     #[test]
     fn issuer_custody_on_a_self_issued_credential_is_invalid() {
         let learner = key(1);
-        let subject = derive_did_key(&learner);
+        let subject = test_did(&learner);
         let mut vc = credential(&learner, &subject, completion_refs());
         vc.integrity = Some(crate::vc::IntegrityAssertion {
             session_id: "isess_custody".into(),
@@ -895,8 +898,7 @@ mod tests {
             probe: None,
             answer_custody: Some(crate::integrity::AnswerCustody::Issuer),
         });
-        let hybrid = crate::vc::sign::HybridSigningKey::from_ed25519_derived(learner.clone());
-        let vc = sign_credential(UnsignedCredential { credential: vc }, &hybrid, &subject)
+        let vc = sign_credential(UnsignedCredential { credential: vc }, &learner, &subject)
             .expect("sign");
         assert_eq!(
             classify(&vc, None),
@@ -920,7 +922,7 @@ mod tests {
     #[test]
     fn missing_status_evidence_is_pending_not_verified() {
         let learner = key(1);
-        let subject = derive_did_key(&learner);
+        let subject = test_did(&learner);
         let mut vc = credential(&learner, &subject, completion_refs());
         vc.credential_status = Some(
             CredentialStatus {
@@ -932,9 +934,8 @@ mod tests {
             }
             .into(),
         );
-        let issuer_did = derive_did_key(&learner);
-        let hybrid = crate::vc::sign::HybridSigningKey::from_ed25519_derived(learner.clone());
-        let vc = sign_credential(UnsignedCredential { credential: vc }, &hybrid, &issuer_did)
+        let issuer_did = test_did(&learner);
+        let vc = sign_credential(UnsignedCredential { credential: vc }, &learner, &issuer_did)
             .expect("re-sign with status");
 
         assert_eq!(
@@ -971,21 +972,20 @@ mod tests {
 
     /// `vc` re-signed with `entries` in its `evidence`.
     fn with_evidence(
-        learner: &SigningKey,
+        learner: &HybridSigningKey,
         vc: VerifiableCredential,
         entries: Vec<crate::vc::EvidenceEntry>,
     ) -> VerifiableCredential {
         let mut vc = vc;
         vc.evidence = entries;
-        let issuer = derive_did_key(learner);
-        let hybrid = crate::vc::sign::HybridSigningKey::from_ed25519_derived(learner.clone());
-        sign_credential(UnsignedCredential { credential: vc }, &hybrid, &issuer).expect("sign")
+        let issuer = test_did(learner);
+        sign_credential(UnsignedCredential { credential: vc }, learner, &issuer).expect("sign")
     }
 
     #[test]
     fn invalid_attestation_evidence_is_an_invalid_classification() {
         let learner = key(1);
-        let vc = credential(&learner, &derive_did_key(&learner), completion_refs());
+        let vc = credential(&learner, &test_did(&learner), completion_refs());
         let entry: crate::vc::EvidenceEntry = serde_json::from_value(serde_json::json!({
             "type": crate::attestation::ATTESTATION_EVIDENCE_TYPE
         }))
@@ -1002,7 +1002,7 @@ mod tests {
     #[test]
     fn a_result_whose_attestation_contradicts_the_credential_is_inconsistent() {
         let learner = key(1);
-        let vc = credential(&learner, &derive_did_key(&learner), completion_refs());
+        let vc = credential(&learner, &test_did(&learner), completion_refs());
         let policy = VerificationPolicy::default();
         let mut claimed = verify_credential(&NullStore, &vc, NOW, &policy);
         claimed.attestation = AttestationOutcome::VerifiedCredentialBound {
@@ -1025,7 +1025,7 @@ mod tests {
     fn a_result_raising_companion_evidence_to_device_attested_is_inconsistent() {
         use crate::attestation::{Platform, VerifiedAssuranceLevel};
         let learner = key(1);
-        let subject = derive_did_key(&learner);
+        let subject = test_did(&learner);
         let vc = credential(&learner, &subject, completion_refs());
         let entry: crate::vc::EvidenceEntry = serde_json::from_value(serde_json::json!({
             "type": crate::attestation::ATTESTATION_EVIDENCE_TYPE
@@ -1072,7 +1072,7 @@ mod tests {
 
         const APP: &str = "TEAM.org.example.trust";
         let learner = key(1);
-        let subject = derive_did_key(&learner);
+        let subject = test_did(&learner);
         let mut vc = credential(&learner, &subject, completion_refs());
         vc.integrity = Some(crate::vc::IntegrityAssertion {
             session_id: "isess_trust".into(),

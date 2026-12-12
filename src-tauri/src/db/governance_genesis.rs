@@ -166,7 +166,7 @@ mod tests {
     /// (`hash_prefix = [0x55; 32]`). The app crate does not enable
     /// `ed25519-dalek/hazmat`, so it is a fixed vector. It stays valid only
     /// while `test_support::core` is unchanged.
-    const RESIGNED_GOVERNANCE_SIGNATURE: &str = "8f32007f700c1b5a648f27d3a658cc048357f061397a6ca28158cf96caebd2cb31a20f52bb7b80df680d87f363ce59c9030d316921f2b7a04cf70793c4f72202";
+    const RESIGNED_GOVERNANCE_SIGNATURE: &str = "39ec64595c17a2d6e4d8713ac22e6400e39c0cfdf7c1a889a9a495cd49021011ff61aa9ccd3100dd1db8d6909f778c8c060fafed47d133b780a03ac7cc4cca00";
 
     fn migrated() -> Database {
         let db = Database::open_in_memory().unwrap();

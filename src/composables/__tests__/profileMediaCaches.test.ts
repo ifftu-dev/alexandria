@@ -102,33 +102,33 @@ describe('profile-scoped media and classroom caches', () => {
         '@context': [],
         id: 'credential-private',
         type: ['VerifiableCredential'],
-        issuer: 'did:key:issuer-private',
+        issuer: 'did:peer:4zQmissuer-private',
         validFrom: '2026-09-14T00:00:00Z',
-        credentialSubject: { id: 'did:key:z6MkLearnerPrivate' },
+        credentialSubject: { id: 'did:peer:4zQmLearnerPrivate' },
         proof: [{
           type: 'DataIntegrityProof',
           cryptosuite: 'eddsa-jcs-2022',
           created: '2026-09-14T00:00:00Z',
-          verificationMethod: 'did:key:issuer-private#key-1',
+          verificationMethod: 'did:peer:4zQmissuer-private#key-1',
           proofPurpose: 'assertionMethod',
           proofValue: 'zsignature-private',
         }],
       },
     ]
 
-    const resolving = names.ensureNames(['did:key:z6MkLearnerPrivate'])
+    const resolving = names.ensureNames(['did:peer:4zQmLearnerPrivate'])
     await lockProfile()
-    pendingNames.resolve({ 'did:key:z6MkLearnerPrivate': 'Private learner' })
+    pendingNames.resolve({ 'did:peer:4zQmLearnerPrivate': 'Private learner' })
     pendingProfiles.resolve({
-      'did:key:z6MkLearnerPrivate': {
+      'did:peer:4zQmLearnerPrivate': {
         username: 'private-learner',
         display_name: 'Private learner',
       },
     })
     await resolving
 
-    expect(names.displayName('did:key:z6MkLearnerPrivate')).toBe('z6MkLear…vate')
-    expect(names.username('did:key:z6MkLearnerPrivate')).toBeNull()
+    expect(names.displayName('did:peer:4zQmLearnerPrivate')).toBe('zQmLearn…vate')
+    expect(names.username('did:peer:4zQmLearnerPrivate')).toBeNull()
     expect(graph.credentials.value).toEqual([])
   })
 
@@ -206,7 +206,7 @@ describe('profile-scoped media and classroom caches', () => {
       {
         id: 'link-private',
         side: 'ward',
-        peer_did: 'did:key:guardian-private',
+        peer_did: 'did:peer:4zQmguardian-private',
         peer_display_name: 'Private guardian',
         status: 'active',
         child_birthdate: '2010-01-01',

@@ -105,12 +105,27 @@ pub fn export(
         .filter_map(crate::sentinel::scoring::resolve_coverage_statement)
         .collect();
 
+    // Collect verified long-form did:peer:4 documents for issuers/status lists
+    // so bundles verify completely offline without a local key_registry.
+    let mut did_documents_set: BTreeSet<String> = BTreeSet::new();
+    for vc in credentials.iter().chain(status_list_credentials.iter()) {
+        if let Some(doc) = vc.issuer_did_document.as_deref() {
+            did_documents_set.insert(doc.to_string());
+        } else if alexandria_verify::did::is_long_peer_did_4(vc.issuer.id().as_str()) {
+            did_documents_set.insert(vc.issuer.id().as_str().to_string());
+        } else if let Ok(Some(doc)) = crate::crypto::did::did_document(conn, vc.issuer.id()) {
+            did_documents_set.insert(doc);
+        }
+    }
+    let did_documents: Vec<String> = did_documents_set.into_iter().collect();
+
     let bundle = CredentialBundle {
         format_version: FORMAT_VERSION.into(),
         credentials,
         status_list_credentials,
         anchor_receipts,
         coverage_statements,
+        did_documents,
     };
     serde_json_canonicalizer::to_string(&bundle).map_err(CredentialError::Canonicalize)
 }
@@ -1012,7 +1027,7 @@ mod tests {
         assert_eq!(list.proof[1].cryptosuite, "mldsa65-jcs-2024");
         let bits = alexandria_verify::vc::status::verify_status_list_credential(
             list,
-            &key.key().verifying_key(),
+            key.signing_keys().identity_keys(),
         )
         .unwrap();
         assert_eq!(bits.len() * 8, alexandria_verify::vc::status::MIN_BITS);

@@ -52,14 +52,14 @@ function retrievedWith(overrides: Partial<RetrievedGenesisPreview['preview']> = 
       receipt_threshold: 5,
       outcome_threshold: 5,
       qualification_policy_version: '1',
-      accepted_issuers: ['did:key:issuer'],
+      accepted_issuers: ['did:peer:4zQmissuer'],
       accepted_assessment_evidence: ['assessment-credential'],
       cometbft_chain_id: 'alexandria-computing-1',
       initial_epoch: 0,
       initial_height: 1,
       activation_time_unix: 1_800_000_000,
       members: Array.from({ length: 7 }, (_, index) => ({
-        member_id: `did:key:z6Mkmember${index}`,
+        member_id: `did:peer:4zQmmember${index}`,
         identity_public_key_hex: `${index}`.repeat(64),
         consensus_public_key_hex: `${index + 1}`.repeat(64),
         governance_public_key_hex: `${index + 2}`.repeat(64),
@@ -239,7 +239,7 @@ describe('governance genesis import', () => {
     const spoofed = retrievedWith({
       name: 'Computing DAO ‮lanoiciffo',
       members: retrieved.preview.members.map((member, index) =>
-        index === 0 ? { ...member, member_id: `did:key:z6Mk​spoof` } : member,
+        index === 0 ? { ...member, member_id: `did:peer:4zQm​spoof` } : member,
       ),
     })
     mocks.invoke.mockImplementation(async command => {
@@ -256,7 +256,7 @@ describe('governance genesis import', () => {
     const name = wrapper.get('[data-testid="genesis-name"]')
     expect(name.find('bdi').exists()).toBe(true)
     expect(name.text()).toBe('Computing DAO [U+202E]lanoiciffo')
-    expect(wrapper.text()).toContain('did:key:z6Mk[U+200B]spoof')
+    expect(wrapper.text()).toContain('did:peer:4zQm[U+200B]spoof')
     expect(wrapper.html()).not.toContain('‮')
     expect(wrapper.html()).not.toContain('​')
   })

@@ -39,6 +39,10 @@ pub struct OpinionAnnouncement {
     pub opinion_id: String,
     /// Cardano stake address of the author.
     pub author_address: String,
+    /// Optional long-form `did:peer:4zQm...:z...` document committing to the
+    /// author's Ed25519 key (binds the opinion to their credential DID).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author_did_document: Option<String>,
     /// Subject field the opinion is scoped to.
     pub subject_field_id: String,
     /// Title (free text).
@@ -71,6 +75,7 @@ impl OpinionAnnouncement {
         OpinionPayload {
             opinion_id: self.opinion_id.clone(),
             author_address: self.author_address.clone(),
+            author_did_document: self.author_did_document.clone(),
             subject_field_id: self.subject_field_id.clone(),
             title: self.title.clone(),
             summary: self.summary.clone(),
@@ -90,6 +95,8 @@ impl OpinionAnnouncement {
 pub struct OpinionPayload {
     pub opinion_id: String,
     pub author_address: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author_did_document: Option<String>,
     pub subject_field_id: String,
     pub title: String,
     pub summary: Option<String>,
@@ -174,6 +181,7 @@ mod tests {
         OpinionAnnouncement {
             opinion_id: "op_test_001".into(),
             author_address: "stake_test1uqfu74w3wh4gfzu8m6e7j987h4lq9r3t7ef5gaw497uu85qsqfy".into(),
+            author_did_document: None,
             subject_field_id: "sf_cs".into(),
             title: "Why functional-first is the wrong default for CS1".into(),
             summary: Some("A counter-take to Racket-first curricula.".into()),

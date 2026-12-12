@@ -287,7 +287,7 @@ mod tests {
     use super::*;
     use crate::credentials::fixtures::{sample_request, setup, test_key, NOW};
     use crate::credentials::{self, CredentialError, Issuer, StatusChange};
-    use crate::crypto::did::derive_did_key;
+    use crate::crypto::did::test_did as derive_did_key;
 
     #[test]
     fn revoke_sets_bit_and_marks_row_revoked() {
@@ -499,10 +499,7 @@ mod tests {
     struct Served(Vec<(String, Vec<u8>)>);
 
     impl crate::domain::vc::VerificationStore for Served {
-        fn registered_key(
-            &self,
-            _did: &Did,
-        ) -> crate::domain::vc::StoreLookup<alexandria_verify::did::KeyRegistryEntry> {
+        fn did_document(&self, _did: &Did) -> crate::domain::vc::StoreLookup<String> {
             crate::domain::vc::StoreLookup::Missing
         }
         fn status_list_bits(&self, list_id: &str) -> crate::domain::vc::StoreLookup<Vec<u8>> {

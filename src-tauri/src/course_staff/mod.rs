@@ -10,8 +10,8 @@ use alexandria_verify::course_staff::{
     decode_course_staff_list, evaluate_capabilities, sign_course_staff_list,
     verify_course_staff_list, CourseStaffError, COURSE_STAFF_LIST_FORMAT_VERSION,
 };
-use alexandria_verify::did::{derive_did_key, parse_did_key, Did};
-use ed25519_dalek::SigningKey;
+use alexandria_verify::did::{parse_short_did, Did};
+use alexandria_verify::vc::sign::HybridSigningKey;
 use rusqlite::{params, Connection, OptionalExtension};
 use thiserror::Error;
 
@@ -71,7 +71,7 @@ pub fn resolve_course_owner_did(conn: &Connection, course_id: &str) -> Result<Di
         .optional()?;
     let did = row.ok_or_else(|| StaffAuthError::CourseNotFound(course_id.into()))?;
     if let Some(did) = did.filter(|did| !did.is_empty()) {
-        return parse_did_key(&did).map_err(|_| StaffAuthError::InvalidDid(did));
+        return parse_short_did(&did).map_err(|_| StaffAuthError::InvalidDid(did));
     }
     Err(StaffAuthError::CourseOwnerUnknown(course_id.to_string()))
 }
@@ -79,10 +79,10 @@ pub fn resolve_course_owner_did(conn: &Connection, course_id: &str) -> Result<Di
 fn verify_owner_for_mutation(
     conn: &Connection,
     course_id: &str,
-    owner_key: &SigningKey,
+    owner_key: &HybridSigningKey,
     action: StaffAction,
 ) -> Result<Did, StaffAuthError> {
-    let signer_did = derive_did_key(owner_key);
+    let signer_did = owner_key.short_did().clone();
     if resolve_course_owner_did(conn, course_id)? == signer_did {
         return Ok(signer_did);
     }
@@ -272,7 +272,7 @@ pub fn apply_signed_staff_list(
 /// version number.
 pub fn set_staff_member(
     conn: &Connection,
-    owner_key: &SigningKey,
+    owner_key: &HybridSigningKey,
     course_id: &str,
     staff_did: &str,
     role: CourseStaffRole,
@@ -289,8 +289,8 @@ pub fn set_staff_member(
     };
 
     let owner_did = verify_owner_for_mutation(conn, course_id, owner_key, required_action)?;
-    let target_did =
-        parse_did_key(staff_did).map_err(|_| StaffAuthError::InvalidDid(staff_did.to_string()))?;
+    let target_did = parse_short_did(staff_did)
+        .map_err(|_| StaffAuthError::InvalidDid(staff_did.to_string()))?;
     if target_did == owner_did {
         return Err(StaffAuthError::InvalidStaffChange(
             "course owner cannot be modified through staff grants".into(),
@@ -342,7 +342,7 @@ pub fn set_staff_member(
 /// handing any open claims back to the course owner with preserved history.
 pub fn remove_staff_member(
     conn: &Connection,
-    owner_key: &SigningKey,
+    owner_key: &HybridSigningKey,
     course_id: &str,
     staff_did: &str,
 ) -> Result<(CourseStaffList, Vec<CourseStaffHandoff>), StaffAuthError> {
@@ -352,8 +352,8 @@ pub fn remove_staff_member(
         owner_key,
         StaffAction::ManageTeachingAssistants,
     )?;
-    let target_did =
-        parse_did_key(staff_did).map_err(|_| StaffAuthError::InvalidDid(staff_did.to_string()))?;
+    let target_did = parse_short_did(staff_did)
+        .map_err(|_| StaffAuthError::InvalidDid(staff_did.to_string()))?;
     if target_did == owner_did {
         return Err(StaffAuthError::InvalidStaffChange(
             "course owner cannot be removed from their own course".into(),
@@ -396,8 +396,8 @@ pub fn capabilities_for_actor(
     course_id: &str,
     actor_did: &str,
 ) -> Result<StaffCapabilities, StaffAuthError> {
-    let actor =
-        parse_did_key(actor_did).map_err(|_| StaffAuthError::InvalidDid(actor_did.to_string()))?;
+    let actor = parse_short_did(actor_did)
+        .map_err(|_| StaffAuthError::InvalidDid(actor_did.to_string()))?;
     let owner_did = match resolve_course_owner_did(conn, course_id) {
         Ok(did) => did,
         Err(StaffAuthError::CourseOwnerUnknown(_)) => return Ok(StaffCapabilities::none()),
@@ -453,7 +453,7 @@ pub fn list_courses_for_staff(
     conn: &Connection,
     actor_did: &str,
 ) -> Result<Vec<CourseStaffMembership>, StaffAuthError> {
-    parse_did_key(actor_did).map_err(|_| StaffAuthError::InvalidDid(actor_did.to_string()))?;
+    parse_short_did(actor_did).map_err(|_| StaffAuthError::InvalidDid(actor_did.to_string()))?;
     let local_did = SettingsStore::get(conn, keys::IDENTITY_LOCAL_DID);
     let is_local_actor = i64::from(!local_did.is_empty() && local_did == actor_did);
 
@@ -620,7 +620,8 @@ pub fn list_handoffs(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use alexandria_verify::did::derive_did_key;
+    use crate::crypto::did::test_did as derive_did_key;
+    use ed25519_dalek::SigningKey;
     use rusqlite::params;
 
     use crate::db::Database;
@@ -687,7 +688,7 @@ mod tests {
 
         assert!(set_staff_member(
             db.conn(),
-            &outsider_key,
+            &crate::crypto::did::test_hybrid(&outsider_key),
             "course-solo",
             outsider_did.as_str(),
             CourseStaffRole::TeachingAssistant,
@@ -766,7 +767,7 @@ mod tests {
         // Appoint TA on course-1 without grade release delegation.
         let list_v1 = set_staff_member(
             db.conn(),
-            &owner_key,
+            &crate::crypto::did::test_hybrid(&owner_key),
             "course-1",
             ta_did.as_str(),
             CourseStaffRole::TeachingAssistant,
@@ -778,7 +779,7 @@ mod tests {
         // Appoint different TA on course-2.
         set_staff_member(
             db.conn(),
-            &owner_key,
+            &crate::crypto::did::test_hybrid(&owner_key),
             "course-2",
             other_course_ta_did.as_str(),
             CourseStaffRole::TeachingAssistant,
@@ -832,7 +833,7 @@ mod tests {
         // Non-owner TA cannot modify staff list.
         assert!(set_staff_member(
             db.conn(),
-            &ta_key,
+            &crate::crypto::did::test_hybrid(&ta_key),
             "course-1",
             other_course_ta_did.as_str(),
             CourseStaffRole::TeachingAssistant,
@@ -843,7 +844,7 @@ mod tests {
         // Delegate grade-release authority to TA on course-1 -> version rises to 2.
         let list_v2 = set_staff_member(
             db.conn(),
-            &owner_key,
+            &crate::crypto::did::test_hybrid(&owner_key),
             "course-1",
             ta_did.as_str(),
             CourseStaffRole::TeachingAssistant,
@@ -894,9 +895,13 @@ mod tests {
         .unwrap();
 
         // Remove the TA -> version rises to 3, open claim returns to owner, handoff recorded!
-        let (list_v3, handoffs) =
-            remove_staff_member(db.conn(), &owner_key, "course-1", ta_did.as_str())
-                .expect("remove TA");
+        let (list_v3, handoffs) = remove_staff_member(
+            db.conn(),
+            &crate::crypto::did::test_hybrid(&owner_key),
+            "course-1",
+            ta_did.as_str(),
+        )
+        .expect("remove TA");
         assert_eq!(list_v3.payload.version, 3);
         assert!(list_v3.payload.entries.is_empty());
         assert_eq!(handoffs.len(), 1);

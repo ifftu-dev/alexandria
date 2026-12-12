@@ -353,7 +353,7 @@ mod tests {
     use super::*;
     use crate::credentials::store as credential_store;
     use crate::credentials::trust::trust_view;
-    use crate::crypto::did::derive_did_key;
+    use crate::crypto::did::test_did as derive_did_key;
     use crate::db::Database;
     use crate::domain::credential_trust::{Provenance, SuspensionState};
     use crate::domain::vc::sign::{sign_credential, UnsignedCredential};
@@ -574,6 +574,7 @@ mod tests {
             unreachable!()
         };
         let unsigned = VerifiableCredential {
+            issuer_did_document: None,
             context: vec!["https://www.w3.org/ns/credentials/v2".into()],
             id: Some("urn:uuid:22222222-2222-4222-8222-222222222222".into()),
             type_: vec!["VerifiableCredential".into(), "RoleCredential".into()],

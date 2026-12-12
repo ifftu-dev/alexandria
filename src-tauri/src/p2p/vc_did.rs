@@ -1,26 +1,29 @@
-//! `TOPIC_VC_DID` handler — issuers announce their DID.
+//! `TOPIC_VC_DID` handler — issuers announce their `did:peer:4` identity document.
 //!
-//! A `did:key` is its key, so an announcement records nothing: no registry
-//! row is written and nothing can change how the DID resolves. Its one effect
-//! is to retry, through full verification, the credentials from that issuer
-//! still waiting in the pending queue. Rotation announcements are retired; a
-//! `rotated_to` field is ignored.
+//! A `did:peer:4` short identifier is the SHA2-256 hash of its encoded four-key
+//! document. Announcements carry the long-form `did:peer:4` (either in `did`
+//! directly or in `did_document`), which this handler hash-verifies against the
+//! short DID and checks against the gossip envelope's Ed25519 key before caching
+//! it in `key_registry` and retrying queued credentials. Rotation announcements
+//! are retired; a `rotated_to` field is ignored.
 
-use crate::crypto::did::Did;
+use crate::crypto::did::{Did, IdentityPublicKeys};
 use crate::db::Database;
 use crate::p2p::types::SignedGossipMessage;
 
-/// Wire shape of a DID gossip payload: `{"did": "..."}`. Unknown fields,
-/// including the retired `rotated_to`, are ignored.
+/// Wire shape of a DID gossip payload: `{"did": "...", "did_document": "..."}`.
+/// Unknown fields, including the retired `rotated_to`, are ignored.
 #[derive(serde::Deserialize)]
 struct DidMessage {
     did: String,
+    #[serde(default)]
+    did_document: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DidIngest {
-    /// The DID's holder announced it; `promoted` credentials waiting on it
-    /// verified and moved into the main table.
+    /// The DID's holder announced a valid `did:peer:4` document; `promoted`
+    /// credentials waiting on it verified and moved into the main table.
     Announced {
         promoted: u32,
     },
@@ -30,21 +33,25 @@ pub enum DidIngest {
     IgnoredNotTheSubject,
 }
 
-/// Whether the gossip envelope was signed by the key `did` resolves to.
-///
-/// `did:key` is self-resolving, so this is a byte comparison against the
-/// envelope's public key — no registry lookup, no trust-on-first-use, nothing
-/// an attacker can arrange in advance. `p2p::signing` has already verified that
-/// the envelope signature is valid for that public key, so an equal key means
-/// the sender holds the DID's private key.
-fn envelope_signer_controls(did: &Did, message: &SignedGossipMessage) -> bool {
+/// Resolve and hash-verify the announced `did:peer:4` identity document.
+fn resolve_announcement_identity(parsed: &DidMessage) -> Option<(IdentityPublicKeys, Did, Did)> {
+    let did = Did(parsed.did.clone());
+    let identity =
+        IdentityPublicKeys::resolve_from_did_or_doc(&did, parsed.did_document.as_deref()).ok()?;
+    let (short_did, long_did) = identity.to_did_pair();
+    Some((identity, short_did, long_did))
+}
+
+/// Whether the gossip envelope was signed by the Ed25519 key committed in the
+/// verified `did:peer:4` document.
+fn envelope_signer_controls(identity: &IdentityPublicKeys, message: &SignedGossipMessage) -> bool {
     let Ok(vk_bytes): Result<[u8; 32], _> = message.public_key.clone().try_into() else {
         return false;
     };
     let Ok(vk) = ed25519_dalek::VerifyingKey::from_bytes(&vk_bytes) else {
         return false;
     };
-    alexandria_verify::did::did_from_verifying_key(&vk).as_str() == did.as_str()
+    vk == identity.ed25519
 }
 
 pub fn handle_did_message(
@@ -56,24 +63,37 @@ pub fn handle_did_message(
         Ok(p) => p,
         Err(_) => return Ok(DidIngest::Ignored),
     };
-    let did = Did(parsed.did);
+
+    let Some((identity, short_did, long_did)) = resolve_announcement_identity(&parsed) else {
+        return Ok(DidIngest::Ignored);
+    };
 
     // A DID announcement speaks for exactly one identity, so only the holder
     // of that identity's key may make one. That also keeps a peer from
     // promoting credentials queued under someone else's DID.
-    if !envelope_signer_controls(&did, message) {
+    if !envelope_signer_controls(&identity, message) {
         log::warn!(
             "vc-did: announcement for {} was not signed by that DID — dropping",
-            did.as_str()
+            short_did.as_str()
         );
         return Ok(DidIngest::IgnoredNotTheSubject);
+    }
+
+    if let Err(error) = crate::crypto::did::store_did_document(db.conn(), long_did.as_str()) {
+        log::warn!(
+            "vc-did: caching document for {}: {error}",
+            short_did.as_str()
+        );
     }
 
     // Credentials from this issuer that landed before its announcement can
     // now be promoted into the main `credentials` table. A failed sweep is
     // retried on the next announcement, so it does not fail the message.
-    let promoted = promote_pending_for(db, did.as_str()).unwrap_or_else(|e| {
-        log::warn!("vc-did: promoting credentials for {}: {e}", did.as_str());
+    let promoted = promote_pending_for(db, short_did.as_str()).unwrap_or_else(|e| {
+        log::warn!(
+            "vc-did: promoting credentials for {}: {e}",
+            short_did.as_str()
+        );
         0
     });
     Ok(DidIngest::Announced { promoted })
@@ -217,7 +237,14 @@ mod tests {
     ) {
         use crate::domain::vc::sign::{sign_credential, UnsignedCredential};
         use crate::domain::vc::{CredentialSubject, Proof, VerifiableCredential};
-        let issuer = alexandria_verify::did::derive_did_key(sk);
+        let hybrid =
+            alexandria_verify::vc::sign::HybridSigningKey::from_ed25519_derived(sk.clone());
+        let issuer = hybrid.short_did().clone();
+        let subject = alexandria_verify::vc::sign::HybridSigningKey::from_ed25519_derived(
+            SigningKey::from_bytes(&[99u8; 32]),
+        )
+        .short_did()
+        .clone();
         let mut properties = serde_json::Map::new();
         properties.insert("skillId".into(), serde_json::json!("s"));
         let vc = VerifiableCredential {
@@ -225,10 +252,11 @@ mod tests {
             id: Some(QUEUED_ID.into()),
             type_: vec!["VerifiableCredential".into(), "FormalCredential".into()],
             issuer: issuer.clone().into(),
+            issuer_did_document: None,
             valid_from: "2026-04-13T00:00:00Z".into(),
             valid_until: None,
             credential_subject: CredentialSubject {
-                id: Did("did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK".into()),
+                id: subject,
                 properties,
             },
             credential_status: status,
@@ -239,8 +267,6 @@ mod tests {
             related_resource: Vec::new(),
             proof: Proof::unsigned_set("2026-04-13T00:00:00Z"),
         };
-        let hybrid =
-            alexandria_verify::vc::sign::HybridSigningKey::from_ed25519_derived(sk.clone());
         let vc = sign_credential(UnsignedCredential { credential: vc }, &hybrid, &issuer).unwrap();
         queue_pending(
             db.conn(),
@@ -271,8 +297,13 @@ mod tests {
     }
 
     fn announce(db: &Database, sk: &SigningKey) -> DidIngest {
-        let did = alexandria_verify::did::derive_did_key(sk);
-        let payload = format!(r#"{{"did":"{}"}}"#, did.as_str());
+        let hybrid =
+            alexandria_verify::vc::sign::HybridSigningKey::from_ed25519_derived(sk.clone());
+        let payload = serde_json::json!({
+            "did": hybrid.short_did().as_str(),
+            "did_document": hybrid.long_did().as_str(),
+        })
+        .to_string();
         handle_did_message(db, &msg_from(sk, payload.as_bytes())).unwrap()
     }
 
@@ -294,7 +325,9 @@ mod tests {
     fn a_revoked_credential_is_not_promoted() {
         let db = test_db();
         let sk = SigningKey::from_bytes(&[4u8; 32]);
-        let issuer = alexandria_verify::did::derive_did_key(&sk);
+        let hybrid =
+            alexandria_verify::vc::sign::HybridSigningKey::from_ed25519_derived(sk.clone());
+        let issuer = hybrid.short_did().clone();
         let list_id = format!("urn:alexandria:status-list:{}:1", issuer.as_str());
         let mut bits = vec![0u8; alexandria_verify::vc::status::MIN_BITS / 8];
         bits[0] = 0x80;
@@ -332,58 +365,81 @@ mod tests {
         assert_eq!(count(&db, "credentials_pending_verification"), 0);
     }
 
-    /// A `did:key` is its key, so an announcement has nothing to record: it
-    /// only promotes credentials that were waiting on that issuer.
+    /// A valid `did:peer:4` announcement caches the hash-verified long-form
+    /// document and promotes credentials waiting on that issuer.
     #[test]
-    fn an_announcement_promotes_waiting_credentials_and_writes_no_registry_row() {
+    fn an_announcement_promotes_waiting_credentials_and_caches_verified_document() {
         let db = test_db();
         let sk = SigningKey::from_bytes(&[1u8; 32]);
-        let did = alexandria_verify::did::derive_did_key(&sk);
+        let hybrid =
+            alexandria_verify::vc::sign::HybridSigningKey::from_ed25519_derived(sk.clone());
+        let did = hybrid.short_did().clone();
         queue_credential_from(&db, &sk, None);
 
         assert_eq!(announce(&db, &sk), DidIngest::Announced { promoted: 1 });
         assert_eq!(count(&db, "credentials"), 1);
         assert_eq!(count(&db, "credentials_pending_verification"), 0);
-        assert_eq!(registry_rows(&db, did.as_str()), 0);
+        assert_eq!(registry_rows(&db, did.as_str()), 1);
     }
 
     /// Rotation announcements are retired. A payload that still carries a
-    /// `rotated_to` field is read as a plain announcement: it writes nothing
-    /// and cannot change how the DID resolves.
+    /// `rotated_to` field is read as a plain announcement: it caches only the
+    /// verified `did:peer:4` document and ignores `rotated_to`.
     #[test]
-    fn a_rotation_field_writes_no_registry_row() {
+    fn a_rotation_field_is_ignored_and_cannot_redirect_did() {
         let db = test_db();
         let sk = SigningKey::from_bytes(&[2u8; 32]);
-        let did = alexandria_verify::did::derive_did_key(&sk);
+        let hybrid =
+            alexandria_verify::vc::sign::HybridSigningKey::from_ed25519_derived(sk.clone());
+        let did = hybrid.short_did().clone();
 
-        let rotation = format!(r#"{{"did":"{}","rotated_to":"did:key:zA2"}}"#, did.as_str());
+        let rotation = serde_json::json!({
+            "did": did.as_str(),
+            "did_document": hybrid.long_did().as_str(),
+            "rotated_to": "did:key:zA2"
+        })
+        .to_string();
         let outcome = handle_did_message(&db, &msg_from(&sk, rotation.as_bytes())).unwrap();
 
         assert_eq!(outcome, DidIngest::Announced { promoted: 0 });
-        let rows: i64 = db
-            .conn()
-            .query_row("SELECT COUNT(*) FROM key_registry", [], |r| r.get(0))
-            .unwrap();
-        assert_eq!(rows, 0);
+        assert_eq!(registry_rows(&db, did.as_str()), 1);
+        assert_eq!(registry_rows(&db, "did:key:zA2"), 0);
     }
 
-    /// The same gate stops the unauthenticated insert that let a peer
-    /// manufacture the "known issuer" precondition the status-list handler
-    /// used to rely on.
+    /// An announcement signed by someone other than the document's Ed25519 key
+    /// is rejected and writes nothing to `key_registry`.
     #[test]
     fn an_announcement_for_someone_elses_did_does_not_populate_the_registry() {
         let db = test_db();
         let attacker = SigningKey::from_bytes(&[5u8; 32]);
-        let victim_did =
-            alexandria_verify::did::derive_did_key(&SigningKey::from_bytes(&[6u8; 32]));
+        let victim = alexandria_verify::vc::sign::HybridSigningKey::from_ed25519_derived(
+            SigningKey::from_bytes(&[6u8; 32]),
+        );
 
-        let payload = format!(r#"{{"did":"{}"}}"#, victim_did.as_str());
+        let payload = serde_json::json!({
+            "did": victim.short_did().as_str(),
+            "did_document": victim.long_did().as_str(),
+        })
+        .to_string();
         assert_eq!(
             handle_did_message(&db, &msg_from(&attacker, payload.as_bytes())).unwrap(),
             DidIngest::IgnoredNotTheSubject
         );
 
-        assert_eq!(registry_rows(&db, victim_did.as_str()), 0);
+        assert_eq!(registry_rows(&db, victim.short_did().as_str()), 0);
+    }
+
+    /// Legacy `did:key` announcements are ignored and write nothing.
+    #[test]
+    fn legacy_did_key_announcement_is_ignored() {
+        let db = test_db();
+        let sk = SigningKey::from_bytes(&[9u8; 32]);
+        let payload = r#"{"did":"did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK"}"#;
+        assert_eq!(
+            handle_did_message(&db, &msg_from(&sk, payload.as_bytes())).unwrap(),
+            DidIngest::Ignored
+        );
+        assert_eq!(count(&db, "key_registry"), 0);
     }
 
     #[test]

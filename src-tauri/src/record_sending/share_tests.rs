@@ -103,7 +103,7 @@ fn approve(
         t0().timestamp(),
     );
     access::check_answers(request, &statement, t0().timestamp()).expect("answers the request");
-    let signed = access::sign(&statement, &key()).expect("sign");
+    let signed = access::sign(&statement, &crate::crypto::did::test_hybrid(&key())).expect("sign");
     access::verify(&signed, t0().timestamp()).expect("verifies");
     learner.with_conn(|conn| {
         conn.execute(
@@ -126,7 +126,7 @@ fn approve(
 }
 
 async fn pass(learner: &Learner, at: chrono::DateTime<chrono::Utc>) -> BatchOutcome {
-    shares::send_pending(&learner.db, &key(), at)
+    shares::send_pending(&learner.db, &key(), &learner.did, at)
         .await
         .expect("pass")
 }
@@ -160,7 +160,7 @@ async fn a_request_alone_sends_nothing_and_the_consent_screen_shows_what_it_asks
     assert_eq!(offer.proposed_account, Some(hr_account()));
     assert_eq!(
         offer.real_did_actor,
-        learner.did.trim_start_matches("did:key:")
+        learner.did.trim_start_matches("did:peer:4")
     );
     assert_ne!(offer.pairwise_actor, offer.real_did_actor);
 }
@@ -332,7 +332,11 @@ async fn narrowing_a_share_stops_sending_what_falls_outside_it() {
     .expect("narrowed");
     assert_eq!(next.action, GrantAction::Update);
     access::check_follows(&current, &next).expect("an update that narrows");
-    access::verify(&access::sign(&next, &key()).unwrap(), t0().timestamp() + 10).unwrap();
+    access::verify(
+        &access::sign(&next, &crate::crypto::did::test_hybrid(&key())).unwrap(),
+        t0().timestamp() + 10,
+    )
+    .unwrap();
     learner.with_conn(|conn| shares::narrow(conn, &current.grant_id, &scope).unwrap());
 
     pass(&learner, t0()).await;
@@ -552,7 +556,7 @@ fn send_allowed(
     );
     access::check_answers(&choices.request, &statement, t0().timestamp())
         .expect("answers the request");
-    access::sign(&statement, &key()).expect("sign");
+    access::sign(&statement, &crate::crypto::did::test_hybrid(&key())).expect("sign");
     learner.with_conn(|conn| {
         let tx = conn.unchecked_transaction().unwrap();
         conn.execute(

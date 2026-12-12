@@ -94,7 +94,7 @@ mod tests {
         binding_digest_of, session_nonce, AttestationEvidence, AttestationPayload,
         AttestationTrust, DeviceAttestation, Platform, APPLE_APP_ATTEST_ROOT_PEM,
     };
-    use alexandria_verify::did::{derive_did_key, Did};
+    use alexandria_verify::did::Did;
     use alexandria_verify::vc::sign::{sign_credential, HybridSigningKey, UnsignedCredential};
     use alexandria_verify::vc::{
         CredentialSubject, IntegrityAssertion, Proof, VerifiableCredential,
@@ -238,12 +238,14 @@ mod tests {
     /// A learner's self-issued credential carrying `evidence`, signed, as
     /// JSON input for the wrapper.
     fn credential(key: &SigningKey, evidence: AttestationEvidence) -> String {
-        let learner = derive_did_key(key);
+        let hybrid = HybridSigningKey::from_ed25519_derived(key.clone());
+        let learner = hybrid.short_did().clone();
         let vc = VerifiableCredential {
             context: vec!["https://www.w3.org/ns/credentials/v2".into()],
             id: Some("urn:uuid:trust-inputs".into()),
             type_: vec!["VerifiableCredential".into(), "AssessmentCredential".into()],
             issuer: learner.clone().into(),
+            issuer_did_document: Some(hybrid.long_did().0.clone()),
             valid_from: GENERATED.into(),
             valid_until: None,
             credential_subject: subject(&learner),
@@ -255,7 +257,6 @@ mod tests {
             related_resource: Vec::new(),
             proof: Proof::unsigned_set(GENERATED),
         };
-        let hybrid = HybridSigningKey::from_ed25519_derived(key.clone());
         let signed =
             sign_credential(UnsignedCredential { credential: vc }, &hybrid, &learner).unwrap();
         serde_json::to_string(&signed).unwrap()
@@ -286,7 +287,9 @@ mod tests {
         let trust = generated();
         let app_id = trust.apple.as_ref().unwrap().app_id.clone();
         let key = SigningKey::from_bytes(&[7; 32]);
-        let learner = derive_did_key(&key);
+        let learner = HybridSigningKey::from_ed25519_derived(key.clone())
+            .short_did()
+            .clone();
         let session = session_nonce(SESSION, STARTED);
         let world = build_world_seeded(b"trust-inputs", &app_id, session, AAGUID_PROD, 0);
         let record = DeviceAttestation {
@@ -351,7 +354,9 @@ mod tests {
         assert_eq!(package, tauri_conf()["identifier"].as_str().unwrap());
 
         let key = SigningKey::from_bytes(&[8; 32]);
-        let learner = derive_did_key(&key);
+        let learner = HybridSigningKey::from_ed25519_derived(key.clone())
+            .short_did()
+            .clone();
         let session = session_nonce(SESSION, STARTED);
         let token = |nonce: &[u8; 32], iv| {
             mint_play_token(&play_verdict(nonce, &package), &kek, &signer, [iv; 12])

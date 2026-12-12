@@ -444,7 +444,7 @@ mod tests {
 
     #[test]
     fn inbox_scopes_irl_submissions_to_owned_and_staffed_courses_only() {
-        use alexandria_verify::did::derive_did_key;
+        use crate::crypto::did::test_did as derive_did_key;
         use ed25519_dalek::SigningKey;
 
         use crate::course_staff;
@@ -478,7 +478,7 @@ mod tests {
 
         course_staff::set_staff_member(
             db.conn(),
-            &owner_key,
+            &crate::crypto::did::test_hybrid(&owner_key),
             "c_assigned",
             ta_did.as_str(),
             CourseStaffRole::TeachingAssistant,

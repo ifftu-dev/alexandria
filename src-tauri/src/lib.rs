@@ -1389,7 +1389,8 @@ pub fn run() {
                                 // recorded after. Unchanged records are skipped,
                                 // so most passes send nothing.
                                 if let Some(issuer) = issuer.as_ref() {
-                                    let (signing_key, did) = (issuer.key(), issuer.did());
+                                    let (signing_key, did) =
+                                        (issuer.signing_keys(), issuer.did());
                                     let now = crate::clock::now_rfc3339();
                                     let now_unix = chrono::Utc::now().timestamp();
                                     let plan = {

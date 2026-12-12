@@ -146,7 +146,7 @@ fn build_all() -> Vec<(&'static str, &'static str, Vec<u8>, &'static str)> {
         ("11-string-over-limit.json", "The same string with one more byte.", with_member(&format!("\"note\":\"{}a\"", "\u{e9}".repeat(half))), "string_too_long"),
         ("12-string-escapes-at-limit.json", "Escaped characters are counted by their decoded UTF-8 bytes, not their escaped spelling.", with_member(&format!("\"note\":\"{}\"", "\\u00e9".repeat(half))), "accept"),
         ("13-string-escapes-over-limit.json", "The same escaped string with one more decoded byte.", with_member(&format!("\"note\":\"{}a\"", "\\u00e9".repeat(half))), "string_too_long"),
-        ("14-duplicate-top-level-key.json", "The issuer key appears twice.", with_member("\"issuer\":\"did:key:z6MkOther\""), "duplicate_key"),
+        ("14-duplicate-top-level-key.json", "The issuer key appears twice.", with_member("\"issuer\":\"did:peer:4zQmOther\""), "duplicate_key"),
         ("15-duplicate-nested-key.json", "A key repeated inside the credential subject.", with_subject_member("\"skillId\":\"other\""), "duplicate_key"),
         ("16-integers-at-safe-limit.json", "Integers at exactly plus and minus 2^53-1.", with_member("\"seats\":[9007199254740991,-9007199254740991]"), "accept"),
         ("17-integer-over-safe-limit.json", "An integer of 2^53.", with_member("\"seats\":9007199254740992"), "unsafe_number"),

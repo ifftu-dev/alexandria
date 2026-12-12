@@ -171,6 +171,7 @@ fn issue_new_observation(
         id: Some(credential_id.clone()),
         type_: vec!["VerifiableCredential".into(), "SelfAssertion".into()],
         issuer: learner_did.clone().into(),
+        issuer_did_document: Some(learner.long_did().as_str().to_string()),
         valid_from: now.clone(),
         valid_until: None,
         credential_subject: claim.into_subject(learner_did.clone()),

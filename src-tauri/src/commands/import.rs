@@ -246,8 +246,20 @@ fn keep_anchor_receipt(
     let Ok(hash) = crate::domain::vc::integrity_hash_of(vc) else {
         return;
     };
+    let issuer_ed25519 = crate::crypto::did::resolve_ed25519_with_doc(
+        conn,
+        vc.issuer.id(),
+        vc.issuer_did_document.as_deref(),
+    )
+    .ok();
     let own = receipts.iter().find(|receipt| {
-        alexandria_verify::vc::anchor::verify_anchor_offline(receipt, vc, &hash).is_ok()
+        alexandria_verify::vc::anchor::verify_anchor_offline_with_key(
+            receipt,
+            vc,
+            &hash,
+            issuer_ed25519.as_ref(),
+        )
+        .is_ok()
     });
     if let Some(receipt) = own {
         if let Err(error) = crate::cardano::anchor_queue::import_receipt(conn, vc, receipt) {
@@ -336,7 +348,7 @@ pub async fn import_credentials(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::crypto::did::{derive_did_key, Did};
+    use crate::crypto::did::test_did as derive_did_key;
     use crate::db::Database;
     use crate::domain::vc::sign::{sign_credential, UnsignedCredential};
     use crate::domain::vc::{
@@ -370,6 +382,7 @@ mod tests {
     ) -> VerifiableCredential {
         let issuer = derive_did_key(issuer_key);
         let vc = VerifiableCredential {
+            issuer_did_document: None,
             context: vec!["https://www.w3.org/ns/credentials/v2".into()],
             id: Some(id.to_string()),
             type_: vec!["VerifiableCredential".into(), class.as_str().to_string()],
@@ -377,7 +390,7 @@ mod tests {
             valid_from: "2026-01-01T00:00:00Z".into(),
             valid_until: valid_until.map(str::to_string),
             credential_subject: CredentialSubject {
-                id: Did("did:key:z6MkTheSubject".into()),
+                id: derive_did_key(&key("subject")),
                 properties: properties.as_object().unwrap().clone(),
             },
             credential_status: None,
@@ -586,7 +599,7 @@ mod tests {
         assert_eq!(ctype, CredentialType::EntitlementCredential.as_str());
         assert_eq!(kind, "entitlement");
         assert_eq!(issuer, vc.issuer.as_str());
-        assert_eq!(subject, "did:key:z6MkTheSubject");
+        assert_eq!(subject, derive_did_key(&key("subject")).as_str());
     }
 
     /// Role credentials import too — Unit 2's per-org route needs membership

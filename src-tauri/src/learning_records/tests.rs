@@ -11,9 +11,9 @@ use crate::db::Database;
 use crate::domain::enrollment::UpdateProgressRequest;
 use crate::settings::{registry::keys, SettingsStore};
 
-/// A did:key for a seed.
+/// A did:peer:4 for a seed.
 fn did(seed: u8) -> String {
-    crate::crypto::did::derive_did_key(&SigningKey::from_bytes(&[seed; 32]))
+    crate::crypto::did::test_did(&SigningKey::from_bytes(&[seed; 32]))
         .as_str()
         .to_string()
 }
@@ -260,7 +260,7 @@ fn a_record_becomes_a_statement_naming_the_learner_by_did_in_the_local_log() {
     let json = serde_json::to_value(&built).unwrap();
     assert_eq!(
         json["actor"]["account"]["name"],
-        serde_json::json!(profile.learner_did.trim_start_matches("did:key:"))
+        serde_json::json!(profile.learner_did.trim_start_matches("did:peer:4"))
     );
     assert_eq!(json["object"]["id"], serde_json::json!(record.activity_id));
     assert_eq!(

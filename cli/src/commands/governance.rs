@@ -7,8 +7,9 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context, Result};
-use app_lib::crypto::did::{derive_did_key, parse_did_key, resolve_did_key};
+use app_lib::crypto::did::parse_short_did;
 use app_lib::domain::governance_certificate::*;
+use app_lib::domain::vc::sign::HybridSigningKey;
 use app_lib::network_profile::NetworkProfile;
 use clap::Subcommand;
 use ed25519_dalek::{Signer, SigningKey};
@@ -50,8 +51,8 @@ pub fn execute(command: &GovernanceCommand) -> Result<()> {
             out,
         } => {
             let profile = NetworkProfile::parse(&fs::read(network_profile)?)?;
-            resolve_did_key(&parse_did_key(issuer)?)
-                .context("issuer must be a valid Ed25519 did:key")?;
+            parse_short_did(issuer)
+                .context("issuer must be a valid short-form did:peer:4 identifier")?;
             let envelope = demo_genesis(&profile.network_id, issuer)?;
             // The private directory is created exclusively with owner-only
             // permissions. Existing ceremonies and public files are never overwritten.
@@ -78,7 +79,7 @@ pub fn execute(command: &GovernanceCommand) -> Result<()> {
 }
 
 struct FounderKeys {
-    identity: SigningKey,
+    identity: HybridSigningKey,
     consensus: SigningKey,
     governance: SigningKey,
 }
@@ -86,8 +87,11 @@ struct FounderKeys {
 impl FounderKeys {
     fn member(&self) -> GenesisMember {
         GenesisMember {
-            member_id: derive_did_key(&self.identity).0,
-            identity_public_key_hex: hex::encode(self.identity.verifying_key().to_bytes()),
+            member_id: self.identity.short_did().0.clone(),
+            identity_did_document: self.identity.long_did().0.clone(),
+            identity_public_key_hex: hex::encode(
+                self.identity.ed25519().verifying_key().to_bytes(),
+            ),
             consensus_public_key_hex: hex::encode(self.consensus.verifying_key().to_bytes()),
             governance_public_key_hex: hex::encode(self.governance.verifying_key().to_bytes()),
         }
@@ -100,7 +104,7 @@ fn demo_genesis(
 ) -> Result<(FoundingGenesisEnvelope, Vec<FounderKeys>)> {
     let mut keys: Vec<_> = (0..GOVERNANCE_COMMITTEE_SIZE)
         .map(|_| FounderKeys {
-            identity: SigningKey::generate(&mut OsRng),
+            identity: HybridSigningKey::from_ed25519_derived(SigningKey::generate(&mut OsRng)),
             consensus: SigningKey::generate(&mut OsRng),
             governance: SigningKey::generate(&mut OsRng),
         })
@@ -141,7 +145,7 @@ fn demo_genesis(
         .iter()
         .map(|keys| FoundingAcceptance {
             member_id: keys.member().member_id,
-            identity_signature_hex: hex::encode(keys.identity.sign(&bytes).to_bytes()),
+            identity_signature_hex: hex::encode(keys.identity.ed25519().sign(&bytes).to_bytes()),
             consensus_signature_hex: hex::encode(keys.consensus.sign(&bytes).to_bytes()),
             governance_signature_hex: hex::encode(keys.governance.sign(&bytes).to_bytes()),
         })
@@ -169,7 +173,7 @@ fn persist_demo(
             .context("create a new private directory (its parent must exist)")?;
         for (index, keys) in keys.iter().enumerate() {
             for (role, key) in [
-                ("identity", &keys.identity),
+                ("identity", keys.identity.ed25519()),
                 ("consensus", &keys.consensus),
                 ("governance", &keys.governance),
             ] {
@@ -223,7 +227,10 @@ mod tests {
 
     #[test]
     fn demo_ceremony_uses_fresh_keys_and_all_signatures_bind_demo_terms() {
-        let issuer = derive_did_key(&SigningKey::generate(&mut OsRng)).0;
+        let issuer = HybridSigningKey::from_ed25519_derived(SigningKey::generate(&mut OsRng))
+            .short_did()
+            .0
+            .clone();
         let (first, _) = demo_genesis("preprod", &issuer).unwrap();
         let (second, _) = demo_genesis("preprod", &issuer).unwrap();
         assert_ne!(first.core.members, second.core.members);
@@ -242,7 +249,10 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let private = root.path().join("keys");
         let public = root.path().join("genesis.json");
-        let issuer = derive_did_key(&SigningKey::generate(&mut OsRng)).0;
+        let issuer = HybridSigningKey::from_ed25519_derived(SigningKey::generate(&mut OsRng))
+            .short_did()
+            .0
+            .clone();
         let ceremony = demo_genesis("preprod", &issuer).unwrap();
         persist_demo(&ceremony, &private, &public).unwrap();
         assert_eq!(

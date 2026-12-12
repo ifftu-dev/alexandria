@@ -6,7 +6,7 @@
 //! 3. Store the signed JSON as an iroh blob
 //! 4. Resolve (fetch + verify) course documents by BLAKE3 hash
 
-use alexandria_verify::did::did_from_verifying_key;
+use alexandria_verify::did::IdentityPublicKeys;
 use alexandria_verify::json::{decode_untrusted, JsonLimits, UntrustedJsonError};
 use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
 use thiserror::Error;
@@ -73,12 +73,22 @@ pub fn sign_course_document(
     key: &SigningKey,
 ) -> Result<SignedCourseDocument, CourseDocError> {
     validate_payload(payload)?;
-    if payload.version == COURSE_DOCUMENT_VERSION
-        && payload.author_did.as_ref() != Some(&did_from_verifying_key(&key.verifying_key()))
-    {
-        return Err(CourseDocError::InvalidPublicKey(
-            "v2 author DID does not match the signing key".into(),
-        ));
+    if payload.version == COURSE_DOCUMENT_VERSION {
+        let Some(author_did) = payload.author_did.as_ref() else {
+            return Err(CourseDocError::InvalidPublicKey(
+                "version 2 requires an author DID".into(),
+            ));
+        };
+        let identity = IdentityPublicKeys::resolve_from_did_or_doc(
+            author_did,
+            payload.author_did_document.as_deref(),
+        )
+        .map_err(|e| CourseDocError::InvalidPublicKey(format!("invalid v2 author DID: {e}")))?;
+        if identity.ed25519 != key.verifying_key() {
+            return Err(CourseDocError::InvalidPublicKey(
+                "v2 author DID does not match the signing key".into(),
+            ));
+        }
     }
     let payload_json = signing_bytes(payload)?;
 
@@ -90,6 +100,7 @@ pub fn sign_course_document(
         course_id: payload.course_id.clone(),
         author_address: payload.author_address.clone(),
         author_did: payload.author_did.clone(),
+        author_did_document: payload.author_did_document.clone(),
         title: payload.title.clone(),
         description: payload.description.clone(),
         thumbnail_hash: payload.thumbnail_hash.clone(),
@@ -127,12 +138,22 @@ pub fn verify_course_document(signed: &SignedCourseDocument) -> Result<(), Cours
 
     let verifying_key = VerifyingKey::from_bytes(&pub_bytes)
         .map_err(|e| CourseDocError::InvalidPublicKey(e.to_string()))?;
-    if signed.version == COURSE_DOCUMENT_VERSION
-        && signed.author_did.as_ref() != Some(&did_from_verifying_key(&verifying_key))
-    {
-        return Err(CourseDocError::InvalidPublicKey(
-            "v2 author DID does not match the document key".into(),
-        ));
+    if signed.version == COURSE_DOCUMENT_VERSION {
+        let Some(author_did) = signed.author_did.as_ref() else {
+            return Err(CourseDocError::InvalidPublicKey(
+                "version 2 requires an author DID".into(),
+            ));
+        };
+        let identity = IdentityPublicKeys::resolve_from_did_or_doc(
+            author_did,
+            signed.author_did_document.as_deref(),
+        )
+        .map_err(|e| CourseDocError::InvalidPublicKey(format!("invalid v2 author DID: {e}")))?;
+        if identity.ed25519 != verifying_key {
+            return Err(CourseDocError::InvalidPublicKey(
+                "v2 author DID does not match the document key".into(),
+            ));
+        }
     }
 
     let signature = Signature::from_bytes(&sig_bytes);
@@ -300,7 +321,6 @@ mod tests {
         AuthorizedAttestor, CourseCompletionPolicy, EvidenceRequirement,
         COMPLETION_POLICY_FORMAT_VERSION,
     };
-    use alexandria_verify::did::did_from_verifying_key;
     use ed25519_dalek::SigningKey;
     use tempfile::TempDir;
 
@@ -317,7 +337,8 @@ mod tests {
             course_id: "test_course_001".to_string(),
             author_address: "stake_test1uqfu74w3wh4gfzu8m6e7j987h4lq9r3t7ef5gaw497uu85qsqfy"
                 .to_string(),
-            author_did: Some(did_from_verifying_key(&key.verifying_key())),
+            author_did: Some(crate::crypto::did::test_did(key)),
+            author_did_document: Some(crate::crypto::did::test_hybrid(key).long_did().0.clone()),
             title: "Algorithm Design and Analysis".to_string(),
             description: Some("A comprehensive course on algorithms".to_string()),
             thumbnail_hash: None,
@@ -366,7 +387,8 @@ mod tests {
             format_version: COMPLETION_POLICY_FORMAT_VERSION,
             required_attestors: 1,
             authorized_attestors: vec![AuthorizedAttestor {
-                did: did_from_verifying_key(&key.verifying_key()),
+                did: crate::crypto::did::test_did(key),
+                did_document: Some(crate::crypto::did::test_hybrid(key).long_did().0.clone()),
                 public_key_hex: hex::encode(key.verifying_key().as_bytes()),
             }],
             evidence_requirements: vec![EvidenceRequirement {

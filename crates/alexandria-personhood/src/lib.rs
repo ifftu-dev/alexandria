@@ -1,7 +1,6 @@
 pub mod groth16;
 pub mod store;
 
-use alexandria_verify::did::did_from_verifying_key;
 use alexandria_verify::json::{decode_untrusted, JsonLimits};
 use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use num_bigint::BigUint;
@@ -228,6 +227,7 @@ pub struct SignedChallenge {
 
 pub fn issue_challenge(
     policy: &Policy,
+    subject_did: &str,
     account: &VerifyingKey,
     verifier: &SigningKey,
     session: [u8; 32],
@@ -235,6 +235,9 @@ pub fn issue_challenge(
     now: u64,
 ) -> Result<SignedChallenge> {
     policy.validate(now)?;
+    if subject_did.is_empty() || subject_did.len() > 256 {
+        return Err(Error::Binding);
+    }
     if hex::encode(verifier.verifying_key().to_bytes()) != policy.verifier_public_key {
         return Err(Error::Policy);
     }
@@ -244,7 +247,7 @@ pub fn issue_challenge(
         network_id: policy.network_id.clone(),
         purpose: PURPOSE.into(),
         verifier_public_key: policy.verifier_public_key.clone(),
-        subject_did: did_from_verifying_key(account).0,
+        subject_did: subject_did.to_owned(),
         subject_public_key: hex::encode(account.to_bytes()),
         session_nonce: hex::encode(session),
         nonce: hex::encode(nonce),
@@ -268,10 +271,14 @@ pub fn signal_hash(challenge: &Challenge) -> Result<String> {
 pub fn validate_challenge(
     policy: &Policy,
     signed: &SignedChallenge,
+    subject_did: &str,
     account: &VerifyingKey,
     now: u64,
 ) -> Result<()> {
     policy.validate(now)?;
+    if subject_did.is_empty() || subject_did.len() > 256 {
+        return Err(Error::Binding);
+    }
     let c = &signed.body;
     hex_bytes::<32>(&c.nonce)?;
     hex_bytes::<32>(&c.session_nonce)?;
@@ -282,7 +289,7 @@ pub fn validate_challenge(
         || c.policy_digest != digest(policy)?
         || c.circuit_id != policy.circuit_id
         || c.subject_public_key != hex::encode(account.to_bytes())
-        || c.subject_did != did_from_verifying_key(account).0
+        || c.subject_did != subject_did
     {
         return Err(Error::Binding);
     }
@@ -368,13 +375,14 @@ fn verify_context(
     policy: &Policy,
     stored: &SignedChallenge,
     submission: &Submission,
+    subject_did: &str,
     account: &VerifyingKey,
     now: u64,
 ) -> Result<u64> {
     if &submission.challenge != stored {
         return Err(Error::Binding);
     }
-    validate_challenge(policy, stored, account, now)?;
+    validate_challenge(policy, stored, subject_did, account, now)?;
     verify_signature(
         b"alexandria/personhood-submission/v1",
         &submission.payload(),
@@ -410,10 +418,11 @@ pub fn verify_submission(
     policy: &Policy,
     stored: &SignedChallenge,
     submission: Submission,
+    subject_did: &str,
     account: &VerifyingKey,
     now: u64,
 ) -> Result<VerifiedSubmission> {
-    let document_expiry = verify_context(policy, stored, &submission, account, now)?;
+    let document_expiry = verify_context(policy, stored, &submission, subject_did, account, now)?;
     groth16::verify(&submission.proof, &submission.public_signals)?;
     Ok(VerifiedSubmission {
         submission,
@@ -432,11 +441,19 @@ impl VerifiedSubmission {
     pub fn receipt(
         &self,
         policy: &Policy,
+        subject_did: &str,
         account: &VerifyingKey,
         verifier: &SigningKey,
         now: u64,
     ) -> Result<Receipt> {
-        verify_context(policy, self.challenge(), &self.submission, account, now)?;
+        verify_context(
+            policy,
+            self.challenge(),
+            &self.submission,
+            subject_did,
+            account,
+            now,
+        )?;
         if hex::encode(verifier.verifying_key().to_bytes()) != policy.verifier_public_key {
             return Err(Error::Policy);
         }

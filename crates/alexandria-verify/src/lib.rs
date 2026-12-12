@@ -1,23 +1,24 @@
 //! Alexandria credential verification.
 //!
 //! Everything needed to decide whether an Alexandria credential is genuine:
-//! the VC envelope types, JCS canonicalization, the Data Integrity proof
-//! (`DataIntegrityProof`, cryptosuite `eddsa-jcs-2022`), `did:key`
-//! resolution, and Bitstring Status List revocation and suspension. Around
-//! them sit the checks a reader makes of what a credential says: device
-//! attestation evidence ([`attestation`]), organisation backing ([`org`]),
-//! the coverage statement registry ([`coverage`]), the issuance policy
-//! rule an issuer and a hosted service share ([`policy`]), the evidence
+//! the VC envelope types, JCS canonicalization, the Data Integrity proof set
+//! (`DataIntegrityProof`, cryptosuites `eddsa-jcs-2022` and `mldsa65-jcs-2024`),
+//! `did:peer:4` four-key resolution, and Bitstring Status List revocation and
+//! suspension. Around them sit the checks a reader makes of what a credential
+//! says: device attestation evidence ([`attestation`]), organisation backing
+//! ([`org`]), the coverage statement registry ([`coverage`]), the issuance
+//! policy rule an issuer and a hosted service share ([`policy`]), the evidence
 //! entry naming the credential a role credential was issued on
 //! ([`assessed`]), and answer custody with the evidence entry naming a hosted
 //! attempt ([`custody`]).
 //!
 //! The crate performs no I/O. Verification needs to consult persistent state
-//! in four places — the key registered for an issuer whose DID is not
-//! self-resolving, a status list's bits (revocation and suspension alike),
-//! whether something supersedes the credential, and an observed ledger anchor
-//! of its hash — and each of those arrives through
-//! [`VerificationStore`] rather than a database handle or a chain client. Callers implement the trait over whatever they have:
+//! in four places — the long-form `did:peer:4` document for an issuer whose
+//! short-form DID is referenced without an attached document, a status list's
+//! bits (revocation and suspension alike), whether something supersedes the
+//! credential, and an observed ledger anchor of its hash — and each of those
+//! arrives through [`VerificationStore`] rather than a database handle or a
+//! chain client. Callers implement the trait over whatever they have:
 //! SQLite in the app, a credential bundle in the CLI, Postgres on a server.
 //!
 //! That indirection is the point. A verifier should link a signature checker,
@@ -48,7 +49,7 @@ pub mod vc;
 
 pub(crate) mod time;
 
-pub use did::{Did, DidError, KeyRegistryEntry, VerificationMethodRef};
+pub use did::{Did, DidError, IdentityPublicKeys, VerificationMethodRef};
 
 /// Persistent state that verification consults.
 ///
@@ -56,12 +57,13 @@ pub use did::{Did, DidError, KeyRegistryEntry, VerificationMethodRef};
 /// unavailable lookup. Verification must never turn missing status evidence or
 /// a storage failure into a clean active credential.
 pub trait VerificationStore {
-    /// The key registered for an issuer whose DID method is not
-    /// self-resolving, if the registry holds one.
+    /// The long-form `did:peer:4` (`did:peer:4zQm...:z...`) document for a
+    /// short-form `did:peer:4zQm...`, if the store holds one.
     ///
-    /// Never consulted for a `did:key`: that resolves to the key in its
-    /// identifier, and no registry state can change it.
-    fn registered_key(&self, did: &Did) -> StoreLookup<KeyRegistryEntry>;
+    /// The verifier always recomputes the SHA2-256 multihash of the returned
+    /// document against `did`, so a tampered store entry can never substitute
+    /// different keys.
+    fn did_document(&self, did: &Did) -> StoreLookup<String>;
 
     /// Raw bits of a known status list, whatever its purpose. Suspension is
     /// read from here too: a credential's suspension entry names a list of
@@ -129,13 +131,14 @@ pub struct StatusListEvidence {
 
 /// A store that knows nothing.
 ///
-/// Use it to verify a credential purely on its own contents — the signature,
-/// the expiry, and `did:key` self-resolution. A credential that references a
-/// status list remains pending because this store cannot supply that list.
+/// Use it to verify a credential purely on its own contents — the signatures,
+/// the expiry, and its attached or long-form `did:peer:4` document. A
+/// credential that references a status list or omits its issuer document
+/// remains pending because this store cannot supply them.
 pub struct NullStore;
 
 impl VerificationStore for NullStore {
-    fn registered_key(&self, _did: &Did) -> StoreLookup<KeyRegistryEntry> {
+    fn did_document(&self, _did: &Did) -> StoreLookup<String> {
         StoreLookup::Missing
     }
     fn status_list_bits(&self, _list_id: &str) -> StoreLookup<Vec<u8>> {

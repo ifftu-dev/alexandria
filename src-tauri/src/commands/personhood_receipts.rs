@@ -121,7 +121,7 @@ mod implementation {
             .map_err(|e| e.to_string())
     }
 
-    async fn account(state: &State<'_, AppState>) -> Result<SigningKey, String> {
+    async fn account(state: &State<'_, AppState>) -> Result<(SigningKey, String), String> {
         let guard = state.keystore.lock().await;
         let mnemonic = Zeroizing::new(
             guard
@@ -133,7 +133,7 @@ mod implementation {
         drop(guard);
         let wallet =
             crate::crypto::wallet::wallet_from_mnemonic(&mnemonic).map_err(|e| e.to_string())?;
-        Ok(wallet.signing_key.clone())
+        Ok((wallet.signing_key.clone(), wallet.did.0.clone()))
     }
 
     fn policy(account: &SigningKey) -> Result<(Policy, SigningKey), String> {
@@ -146,7 +146,7 @@ mod implementation {
     }
 
     pub async fn prepare(state: State<'_, AppState>) -> Result<String, String> {
-        let account = account(&state).await?;
+        let (account, subject_did) = account(&state).await?;
         let (policy, verifier) = policy(&account)?;
         let mut session_nonce = [0; 32];
         let mut nonce = [0; 32];
@@ -154,6 +154,7 @@ mod implementation {
         rand::rngs::OsRng.fill_bytes(&mut nonce);
         let challenge = protocol::issue_challenge(
             &policy,
+            &subject_did,
             &account.verifying_key(),
             &verifier,
             session_nonce,
@@ -202,6 +203,7 @@ mod implementation {
         state: &State<'_, AppState>,
         id: String,
         policy: Policy,
+        subject_did: String,
         account: SigningKey,
     ) -> Result<SignedChallenge, String> {
         let lease = state.profile_lease();
@@ -217,6 +219,7 @@ mod implementation {
                         lease.session_id().as_str(),
                         &id,
                         &policy,
+                        &subject_did,
                         &account.verifying_key(),
                         now()?,
                     )
@@ -232,11 +235,11 @@ mod implementation {
         let _permit = PROVER
             .try_acquire()
             .map_err(|_| "A private receipt proof is already running")?;
-        let account = account(&state).await?;
+        let (account, subject_did) = account(&state).await?;
         let (policy, verifier) = policy(&account)?;
         let lookup_id = id.clone();
         let lookup_policy = policy.clone();
-        let lookup_account = account.clone();
+        let lookup_did = subject_did.clone();
         let lookup_lease = state.profile_lease();
         let existing = state
             .db_executor
@@ -249,7 +252,7 @@ mod implementation {
                         db.conn(),
                         lookup_lease.session_id().as_str(),
                         &lookup_id,
-                        &lookup_account.verifying_key(),
+                        &lookup_did,
                         &lookup_policy,
                     )
                 },
@@ -258,7 +261,14 @@ mod implementation {
         if let Some(receipt) = existing {
             return Ok(summary(receipt));
         }
-        let challenge = pending(&state, id.clone(), policy.clone(), account.clone()).await?;
+        let challenge = pending(
+            &state,
+            id.clone(),
+            policy.clone(),
+            subject_did.clone(),
+            account.clone(),
+        )
+        .await?;
         let _cleanup = NativeGuard(id.clone());
         let start: NativeReceipt = invoke_native(&serde_json::json!({"action":"receipt_prove", "job_id":id,
             "signal_hash":protocol::signal_hash(&challenge.body).map_err(|e| e.to_string())?, "nullifier_seed":policy.nullifier_seed}).to_string())?;
@@ -269,7 +279,14 @@ mod implementation {
             if !state.profile_lease().is_current() {
                 return Err("Profile locked during receipt generation".into());
             }
-            pending(&state, id.clone(), policy.clone(), account.clone()).await?;
+            pending(
+                &state,
+                id.clone(),
+                policy.clone(),
+                subject_did.clone(),
+                account.clone(),
+            )
+            .await?;
             let response = native("receipt_status", &id)?;
             if response.job_id.as_deref() != Some(&id) {
                 return Err("Receipt worker changed".into());
@@ -294,6 +311,7 @@ mod implementation {
         )
         .map_err(|e| e.to_string())?;
         let verification_policy = policy.clone();
+        let verification_did = subject_did.clone();
         let public_key = account.verifying_key();
         // Keep the lease alive and join the CPU work, even if the profile closes.
         let verification_lease = state.profile_lease();
@@ -303,6 +321,7 @@ mod implementation {
                 &verification_policy,
                 &challenge,
                 submission,
+                &verification_did,
                 &public_key,
                 now()?,
             )
@@ -327,6 +346,7 @@ mod implementation {
                         lease.session_id().as_str(),
                         &verified,
                         &policy,
+                        &subject_did,
                         &account.verifying_key(),
                         &verifier,
                         now()?,
@@ -367,9 +387,8 @@ mod implementation {
     }
 
     pub async fn list(state: State<'_, AppState>) -> Result<Vec<PersonhoodPrivateReceipt>, String> {
-        let account = account(&state).await?;
+        let (account, did) = account(&state).await?;
         let (policy, verifier) = policy(&account)?;
-        let did = alexandria_verify::did::did_from_verifying_key(&account.verifying_key()).0;
         state
             .db_executor
             .execute(

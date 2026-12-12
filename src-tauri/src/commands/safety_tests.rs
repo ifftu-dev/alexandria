@@ -24,20 +24,32 @@ fn with<T>(store: &Store, work: impl FnOnce(&Connection) -> T) -> T {
     work(store.lock().unwrap().as_ref().unwrap().conn())
 }
 
-fn keys(seed: u8) -> (SigningKey, libp2p::identity::Keypair, Endpoint) {
-    let signer = SigningKey::from_bytes(&[seed; 32]);
-    let key = derive_libp2p_keypair(&signer.to_bytes(), &[7; 32]).unwrap();
+fn keys(
+    seed: u8,
+) -> (
+    alexandria_verify::vc::sign::HybridSigningKey,
+    libp2p::identity::Keypair,
+    Endpoint,
+) {
+    let signer = crate::crypto::did::test_hybrid(&SigningKey::from_bytes(&[seed; 32]));
+    let key = derive_libp2p_keypair(&signer.ed25519().to_bytes(), &[7; 32]).unwrap();
     let endpoint = Endpoint {
-        did: alexandria_verify::did::derive_did_key(&signer)
-            .as_str()
-            .into(),
+        did: signer.short_did().as_str().into(),
+        did_document: Some(signer.long_did().as_str().into()),
         peer: key.public().to_peer_id().to_string(),
         addresses: Vec::new(),
     };
     (signer, key, endpoint)
 }
 
-async fn receiver(seed: u8) -> (P2pNode, Store, SigningKey, Endpoint) {
+async fn receiver(
+    seed: u8,
+) -> (
+    P2pNode,
+    Store,
+    alexandria_verify::vc::sign::HybridSigningKey,
+    Endpoint,
+) {
     let store = database();
     let (key, transport, mut endpoint) = keys(seed);
     let (events, mut rx) = tokio::sync::mpsc::channel(32);
@@ -154,7 +166,7 @@ async fn prehandover_refresh_only_dials_the_chosen_appointment_and_lock_closes_t
     let doc = issue(true);
     let own = learner_endpoint(&wkey, &[7; 32]).unwrap();
     assert_eq!(w, own);
-    let sign = |a: &Appointment, key: &SigningKey| Document {
+    let sign = |a: &Appointment, key: &alexandria_verify::vc::sign::HybridSigningKey| Document {
         appointment: a.clone(),
         proof: org::sign(
             &serde_json::to_value(a).unwrap(),

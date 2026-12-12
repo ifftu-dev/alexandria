@@ -427,18 +427,21 @@ fn unknown_children_roll_back_the_whole_plan_and_parent_permission_is_rechecked(
 
 #[test]
 fn local_goal_acceptance_crosses_two_unlocked_profiles_offline() {
-    use crate::crypto::did::derive_did_key;
     use crate::profile::ProfileManager;
     let dir = tempfile::tempdir().unwrap();
     let manager = ProfileManager::open(dir.path()).unwrap();
     let paths = manager.create_local_child("River", |_| Ok(())).unwrap();
-    let adult = ed25519_dalek::SigningKey::from_bytes(&[14; 32]);
-    let child = ed25519_dalek::SigningKey::from_bytes(&[15; 32]);
-    let sibling = ed25519_dalek::SigningKey::from_bytes(&[16; 32]);
-    let child_did = derive_did_key(&child);
-    let adult_did = derive_did_key(&adult);
+    let adult = crate::crypto::did::test_hybrid(&ed25519_dalek::SigningKey::from_bytes(&[14; 32]));
+    let child = crate::crypto::did::test_hybrid(&ed25519_dalek::SigningKey::from_bytes(&[15; 32]));
+    let sibling =
+        crate::crypto::did::test_hybrid(&ed25519_dalek::SigningKey::from_bytes(&[16; 32]));
+    let child_did = child.short_did().clone();
+    let adult_did = adult.short_did().clone();
     let parent = family_db();
     let conn = parent.conn();
+    crate::crypto::key_registry::store_did_document(conn, child.long_did().as_str()).unwrap();
+    crate::crypto::key_registry::store_did_document(conn, adult.long_did().as_str()).unwrap();
+    crate::crypto::key_registry::store_did_document(conn, sibling.long_did().as_str()).unwrap();
     conn.execute("DELETE FROM guardian_child_identities", [])
         .unwrap();
     conn.execute("INSERT INTO guardian_child_identities(child_key,local_profile_id,display_name) VALUES(?,?,'River')",params![child_did.as_str(),paths.id.as_str()]).unwrap();
@@ -466,7 +469,15 @@ fn local_goal_acceptance_crosses_two_unlocked_profiles_offline() {
     // Even the adult who can decrypt this shared local exchange cannot supply
     // a learner signature when recording a response in the parent's planner.
     {
-        let exchange = local::open(&paths.root, &adult, &child_did, &adult_did, false).unwrap();
+        let exchange = local::open(
+            &paths.root,
+            adult.ed25519(),
+            &child.ed25519().verifying_key(),
+            &adult_did,
+            Some(adult.long_did().as_str()),
+            false,
+        )
+        .unwrap();
         exchange
             .conn()
             .execute(

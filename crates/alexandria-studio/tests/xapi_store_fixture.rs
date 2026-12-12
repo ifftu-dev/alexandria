@@ -27,13 +27,13 @@ use alexandria_studio::xapi::{
     InteractionType, LearningEvent, Names, Outcome, Profile, Recipient, Satisfiable, Score, Target,
     ACCOUNT_HOME_PAGE, MAX_IRI_LEN,
 };
-use alexandria_verify::did::derive_did_key;
 use alexandria_verify::hash::sha256;
+use alexandria_verify::vc::sign::HybridSigningKey;
 use chrono::{DateTime, Utc};
 use ed25519_dalek::SigningKey;
 use serde_json::{json, Value};
 
-const CREATOR: &str = "did:key:z6MkoRwQfNfmnSY6h11tXjnjt58Ta512cEk3QitVxRh3xU1g";
+const CREATOR: &str = "did:peer:4zQmWJsTd59GJNhbQtse6XtcUU8wqS4BgQ2f4axw3P1GGw2G";
 const COURSE: &str = "59fb4b553e7cf374392d9387f819a087afd1f135663d1a92473845def73c4a66";
 const ELEMENT: &str = "b7159f93e1ce2ea232131615ea188b904138b52267893a3f8af92f1ea7a73c8c";
 const PACKAGE: &str = "19ffd3ae8430b64d88265892dc4ab2f08bb6ff63010912ee50f76dcae620134a";
@@ -84,7 +84,9 @@ fn scored(scaled: f64) -> Outcome {
 fn corpus() -> Vec<(String, LearningEvent, Recipient, Names)> {
     let secret = secret();
     let share = Recipient::pairwise(&secret, "share|fixture-org").unwrap();
-    let learner_did = derive_did_key(&SigningKey::from_bytes(&secret));
+    let learner_did = HybridSigningKey::from_ed25519_derived(SigningKey::from_bytes(&secret))
+        .short_did()
+        .clone();
     let real = Recipient::real_did(&secret, learner_did.as_str(), "share|fixture-org").unwrap();
     let proposed = Recipient::proposed(
         &secret,
@@ -203,7 +205,7 @@ fn corpus() -> Vec<(String, LearningEvent, Recipient, Names)> {
             event(
                 "launched|attempt-1|cap",
                 Action::Launched {
-                    target: Target::new(package_activity(&"x".repeat(1794))),
+                    target: Target::new(package_activity(&"x".repeat(1793))),
                 },
             ),
         ),
@@ -212,7 +214,7 @@ fn corpus() -> Vec<(String, LearningEvent, Recipient, Names)> {
             event(
                 "launched|attempt-1|digest",
                 Action::Launched {
-                    target: Target::new(package_activity(&"x".repeat(1795))),
+                    target: Target::new(package_activity(&"x".repeat(1794))),
                 },
             ),
         ),
@@ -221,7 +223,7 @@ fn corpus() -> Vec<(String, LearningEvent, Recipient, Names)> {
     // An interaction under an activity at the cap: its id falls back to a
     // digest too.
     let mut interaction = Interaction::new(
-        package_activity(&"x".repeat(1794)).interaction("q1"),
+        package_activity(&"x".repeat(1793)).interaction("q1"),
         InteractionType::Choice,
     );
     interaction.correct_responses = Some(vec!["b".into()]);
@@ -422,7 +424,7 @@ fn the_fixture_exercises_the_identifier_scheme() {
         .collect();
     // Activity ids are DID URLs under the creator, within the cap, with the
     // digest fallbacks in use.
-    let activities: Vec<&&str> = ids.iter().filter(|i| i.starts_with("did:key:")).collect();
+    let activities: Vec<&&str> = ids.iter().filter(|i| i.starts_with("did:peer:4")).collect();
     assert!(activities.iter().all(|i| i.len() <= MAX_IRI_LEN));
     assert!(activities.iter().any(|i| i.len() == MAX_IRI_LEN));
     assert!(activities.iter().any(|i| i.contains("/activity-digests/")));

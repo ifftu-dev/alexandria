@@ -6,25 +6,27 @@
 //! spellings that must never verify. Only the public API is used, the same
 //! surface a third-party verifier has.
 
-use alexandria_verify::did::did_from_verifying_key;
 use alexandria_verify::governance::*;
+use alexandria_verify::vc::sign::HybridSigningKey;
 use ed25519_dalek::hazmat::{raw_sign, ExpandedSecretKey};
 use ed25519_dalek::{Signer, SigningKey};
 
 struct FounderKeys {
-    identity: SigningKey,
+    identity: HybridSigningKey,
     consensus: SigningKey,
     governance: SigningKey,
 }
 
 fn member_id(keys: &FounderKeys) -> String {
-    did_from_verifying_key(&keys.identity.verifying_key()).0
+    keys.identity.short_did().0.clone()
 }
 
 fn founder_keys() -> Vec<FounderKeys> {
     let mut keys: Vec<_> = (0..GOVERNANCE_COMMITTEE_SIZE)
         .map(|index| FounderKeys {
-            identity: SigningKey::from_bytes(&[20 + index as u8; 32]),
+            identity: HybridSigningKey::from_ed25519_derived(SigningKey::from_bytes(
+                &[20 + index as u8; 32],
+            )),
             consensus: SigningKey::from_bytes(&[40 + index as u8; 32]),
             governance: SigningKey::from_bytes(&[1 + index as u8; 32]),
         })
@@ -34,6 +36,16 @@ fn founder_keys() -> Vec<FounderKeys> {
 }
 
 fn core_for(keys: &[FounderKeys]) -> FoundingGenesisCore {
+    let issuer_a = HybridSigningKey::from_ed25519_derived(SigningKey::from_bytes(&[101; 32]))
+        .short_did()
+        .0
+        .clone();
+    let issuer_b = HybridSigningKey::from_ed25519_derived(SigningKey::from_bytes(&[102; 32]))
+        .short_did()
+        .0
+        .clone();
+    let mut accepted_issuers = vec![issuer_a, issuer_b];
+    accepted_issuers.sort();
     FoundingGenesisCore {
         genesis_version: GOVERNANCE_GENESIS_VERSION,
         protocol_version: GOVERNANCE_CERTIFICATE_VERSION,
@@ -46,7 +58,10 @@ fn core_for(keys: &[FounderKeys]) -> FoundingGenesisCore {
             .iter()
             .map(|keys| GenesisMember {
                 member_id: member_id(keys),
-                identity_public_key_hex: hex::encode(keys.identity.verifying_key().to_bytes()),
+                identity_did_document: keys.identity.long_did().0.clone(),
+                identity_public_key_hex: hex::encode(
+                    keys.identity.ed25519().verifying_key().to_bytes(),
+                ),
                 consensus_public_key_hex: hex::encode(keys.consensus.verifying_key().to_bytes()),
                 governance_public_key_hex: hex::encode(keys.governance.verifying_key().to_bytes()),
             })
@@ -62,7 +77,7 @@ fn core_for(keys: &[FounderKeys]) -> FoundingGenesisCore {
         },
         qualification_policy: GenesisQualificationPolicy {
             policy_version: "1".into(),
-            accepted_issuers: vec!["did:key:issuer-a".into(), "did:key:issuer-b".into()],
+            accepted_issuers,
             accepted_assessment_evidence: vec!["assessment-credential".into()],
         },
         activation: GenesisActivation {
@@ -80,7 +95,7 @@ fn sign_all(core: FoundingGenesisCore, keys: &[FounderKeys]) -> FoundingGenesisE
         .iter()
         .map(|keys| FoundingAcceptance {
             member_id: member_id(keys),
-            identity_signature_hex: hex::encode(keys.identity.sign(&bytes).to_bytes()),
+            identity_signature_hex: hex::encode(keys.identity.ed25519().sign(&bytes).to_bytes()),
             consensus_signature_hex: hex::encode(keys.consensus.sign(&bytes).to_bytes()),
             governance_signature_hex: hex::encode(keys.governance.sign(&bytes).to_bytes()),
         })
@@ -122,7 +137,7 @@ fn resigning_an_identical_core_cannot_mint_a_second_dao_id() {
 
     let mut resigned = original.clone();
     resigned.acceptances[3].governance_signature_hex = resign(&keys[3].governance, &bytes);
-    resigned.acceptances[5].identity_signature_hex = resign(&keys[5].identity, &bytes);
+    resigned.acceptances[5].identity_signature_hex = resign(keys[5].identity.ed25519(), &bytes);
     assert_ne!(resigned.acceptances, original.acceptances);
 
     let twin = resigned.verify(None).unwrap();
@@ -170,8 +185,8 @@ fn a_stable_dao_id_still_requires_all_twenty_one_key_proofs() {
 fn a_genesis_cannot_claim_someone_elses_did_key() {
     let keys = founder_keys();
     let mut core = core_for(&keys);
-    let victim = SigningKey::from_bytes(&[99; 32]);
-    core.members[0].member_id = did_from_verifying_key(&victim.verifying_key()).0;
+    let victim = HybridSigningKey::from_ed25519_derived(SigningKey::from_bytes(&[99; 32]));
+    core.members[0].member_id = victim.short_did().0.clone();
     core.members
         .sort_by(|left, right| left.member_id.cmp(&right.member_id));
     let error = core.acceptance_signing_bytes().unwrap_err();
@@ -186,7 +201,8 @@ fn a_genesis_cannot_claim_someone_elses_did_key() {
     // A free-text label that keeps canonical member order still fails, on
     // the binding rather than on ordering.
     let mut label = core_for(&keys);
-    label.members[GOVERNANCE_COMMITTEE_SIZE - 1].member_id = "did:key:zzVictimFounder".into();
+    label.members[GOVERNANCE_COMMITTEE_SIZE - 1].member_id =
+        "did:peer:4zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz".into();
     assert_eq!(label.validate(), Err(GenesisError::UnboundMemberId));
 }
 
@@ -363,12 +379,11 @@ fn hostile_nesting_and_structural_mutations_fail_without_panicking() {
     assert!(decode_and_verify_genesis(bare.as_bytes(), None).is_err());
 
     // Structural single-byte substitutions and deletions at every byte that
-    // is not a hex digit, plus a sample of hex positions. Hex runs are long
-    // and uniform, and digit substitution inside signatures is covered by the
-    // key-proof test above; mutating every one would make this loop dominate
-    // the debug test run.
+    // is not ASCII alphanumeric, plus a sample of alphanumeric positions.
+    // Hex and base58 runs (signatures, public keys, did:peer:4 documents) are
+    // long and uniform; mutating every character would dominate the debug run.
     let positions = (0..bytes.len())
-        .filter(|&index| !bytes[index].is_ascii_hexdigit() || index % 16 == 0)
+        .filter(|&index| !bytes[index].is_ascii_alphanumeric() || index % 64 == 0)
         .collect::<Vec<_>>();
     for index in positions {
         for substitute in [b'"', b'\\', 0xff] {

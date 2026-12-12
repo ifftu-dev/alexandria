@@ -160,7 +160,8 @@ pub async fn sign_course_completion_endorsement(
         .map_err(|error| error.to_string())?;
     drop(keystore);
     let instructor = wallet::wallet_from_mnemonic(&mnemonic).map_err(|error| error.to_string())?;
-    sign_completion_endorsement(&policy, binding, &instructor.signing_key)
+    let instructor_keys = instructor.hybrid_signing_key();
+    sign_completion_endorsement(&policy, binding, &instructor_keys)
         .map_err(|error| error.to_string())
 }
 
@@ -210,7 +211,6 @@ mod tests {
     use crate::evidence::completion::fixtures::fixture;
     use crate::evidence::completion::import_completion_endorsement_impl;
     use alexandria_verify::attestation::AttestationOutcome;
-    use alexandria_verify::did::did_from_verifying_key;
     use alexandria_verify::trust::CredentialTrust;
     use ed25519_dalek::SigningKey;
     use rusqlite::params;
@@ -222,7 +222,8 @@ mod tests {
             version: 2,
             course_id: "demo-course".into(),
             author_address: "demo-author".into(),
-            author_did: Some(did_from_verifying_key(&key.verifying_key())),
+            author_did: Some(crate::crypto::did::test_did(&key)),
+            author_did_document: Some(crate::crypto::did::test_hybrid(&key).long_did().0.clone()),
             title: "Public demo course".into(),
             description: None,
             thumbnail_hash: None,
@@ -267,7 +268,7 @@ mod tests {
         use alexandria_verify::vc::{Claim, Proof, SkillClaim, VerifiableCredential};
 
         let subject = SigningKey::from_bytes(&[9; 32]);
-        let subject_did = did_from_verifying_key(&subject.verifying_key());
+        let subject_did = crate::crypto::did::test_did(&subject);
         assert_eq!(subject_did, binding.subject_did);
         let claim = Claim::Skill(SkillClaim {
             skill_id: "skill".into(),
@@ -288,6 +289,7 @@ mod tests {
             context: vec!["https://www.w3.org/ns/credentials/v2".into()],
             id: Some(CREDENTIAL_ID.into()),
             type_: vec!["VerifiableCredential".into(), "SelfAssertion".into()],
+            issuer_did_document: None,
             issuer: subject_did.clone().into(),
             valid_from: "2026-01-01T00:00:00Z".into(),
             valid_until: None,
@@ -373,8 +375,12 @@ mod tests {
             })
         );
 
-        let first_endorsement =
-            sign_completion_endorsement(&policy, binding.clone(), &first).unwrap();
+        let first_endorsement = sign_completion_endorsement(
+            &policy,
+            binding.clone(),
+            &crate::crypto::did::test_hybrid(&first),
+        )
+        .unwrap();
         import_completion_endorsement_impl(db.conn(), "claim", &first_endorsement).unwrap();
         assert_eq!(
             trust("preprod"),
@@ -384,8 +390,12 @@ mod tests {
             })
         );
 
-        let second_endorsement =
-            sign_completion_endorsement(&policy, binding.clone(), &second).unwrap();
+        let second_endorsement = sign_completion_endorsement(
+            &policy,
+            binding.clone(),
+            &crate::crypto::did::test_hybrid(&second),
+        )
+        .unwrap();
         import_completion_endorsement_impl(db.conn(), "claim", &second_endorsement).unwrap();
         match trust("preprod") {
             CredentialTrust::VerifiedCourseEndorsement {
@@ -431,12 +441,13 @@ mod tests {
         };
 
         let org = SigningKey::from_bytes(&[4; 32]);
-        let org_did = did_from_verifying_key(&org.verifying_key());
-        let learner = did_from_verifying_key(&SigningKey::from_bytes(&[9; 32]).verifying_key());
+        let org_did = crate::crypto::did::test_did(&org);
+        let learner = crate::crypto::did::test_did(&SigningKey::from_bytes(&[9; 32]));
         let unsigned = VerifiableCredential {
             context: vec!["https://www.w3.org/ns/credentials/v2".into()],
             id: Some(ORG_CREDENTIAL_ID.into()),
             type_: vec!["VerifiableCredential".into(), "RoleCredential".into()],
+            issuer_did_document: None,
             issuer: CredentialIssuer::organisation(org_did.clone(), "Org", "org.example"),
             valid_from: "2026-01-01T00:00:00Z".into(),
             valid_until: None,
@@ -529,7 +540,7 @@ mod tests {
                 domain: "org.example".into(),
             })
         );
-        let successor = did_from_verifying_key(&SigningKey::from_bytes(&[5; 32]).verifying_key());
+        let successor = crate::crypto::did::test_did(&SigningKey::from_bytes(&[5; 32]));
         assert_eq!(
             backing_with(Some(listing(vec![successor.as_str().into()]))),
             Some(OrganisationBacking::KeyNotListed)
@@ -623,7 +634,7 @@ mod tests {
 
         // The domain withdrew the key: the signature still verifies, but the
         // credential no longer reads as the organisation's.
-        let successor = did_from_verifying_key(&SigningKey::from_bytes(&[5; 32]).verifying_key());
+        let successor = crate::crypto::did::test_did(&SigningKey::from_bytes(&[5; 32]));
         let withdrawn = view_with(vec![successor.as_str().into()]);
         assert_eq!(
             withdrawn.provenance,
@@ -649,11 +660,12 @@ mod tests {
         };
 
         let learner = SigningKey::from_bytes(&[11; 32]);
-        let did = did_from_verifying_key(&learner.verifying_key());
+        let did = crate::crypto::did::test_did(&learner);
         let unsigned = VerifiableCredential {
             context: vec!["https://www.w3.org/ns/credentials/v2".into()],
             id: Some(REPORT_ID.into()),
             type_: vec!["VerifiableCredential".into(), "SelfAssertion".into()],
+            issuer_did_document: None,
             issuer: did.clone().into(),
             valid_from: "2026-01-01T00:00:00Z".into(),
             valid_until: None,
@@ -766,7 +778,7 @@ mod tests {
         let db = crate::db::Database::open_in_memory().unwrap();
         db.run_migrations().unwrap();
         let learner = SigningKey::from_bytes(&[12; 32]);
-        let did = did_from_verifying_key(&learner.verifying_key());
+        let did = crate::crypto::did::test_did(&learner);
         for (id, evidence) in [
             ("urn:uuid:bound", Evidence::CredentialBound),
             ("urn:uuid:session", Evidence::SessionBound),
@@ -824,7 +836,7 @@ mod tests {
         let db = crate::db::Database::open_in_memory().unwrap();
         db.run_migrations().unwrap();
         let learner = SigningKey::from_bytes(&[12; 32]);
-        let did = did_from_verifying_key(&learner.verifying_key());
+        let did = crate::crypto::did::test_did(&learner);
         store_attested_credential(
             &db,
             &TestCredential {

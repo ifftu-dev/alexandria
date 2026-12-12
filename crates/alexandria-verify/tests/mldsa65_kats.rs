@@ -10,7 +10,7 @@
 //!    encoding, and boundary norm/hint conditions).
 
 use alexandria_verify::did::{
-    resolve_mldsa65_did_key, Did, MLDSA65_PUBLIC_KEY_LEN, MLDSA65_SIGNATURE_LEN,
+    decode_mldsa65_multibase, MLDSA65_PUBLIC_KEY_LEN, MLDSA65_SIGNATURE_LEN,
 };
 use alexandria_verify::vc::suite::{
     Cryptosuite, MlDsa65Jcs2024Suite, SuitePublicKey, SuiteRegistry, MLDSA65_JCS_2024,
@@ -42,12 +42,17 @@ fn official_w3c_mldsa65_jcs_2024_vector_verifies_bit_for_bit() {
     assert_eq!(hash_data.len(), 96);
     assert_eq!(hex::encode(&hash_data), expected_hash);
 
-    // 2. Public key resolves from did:key:ukSR... (multicodec 0x1211 -> 0x91 0x24).
+    // 2. Public key decodes from the W3C vector's Multikey multibase (`ukSR...`, multicodec 0x1211).
     let vm = proof["verificationMethod"]
         .as_str()
         .expect("verificationMethod");
-    let pk = resolve_mldsa65_did_key(&Did(vm.split('#').next().unwrap().to_string()))
-        .expect("resolve ML-DSA-65 did:key");
+    let multibase = vm
+        .strip_prefix("did:key:")
+        .expect("W3C test vector verificationMethod")
+        .split('#')
+        .next()
+        .unwrap();
+    let pk = decode_mldsa65_multibase(multibase).expect("decode ML-DSA-65 multibase key");
     let key = SuitePublicKey::MlDsa65(Box::new(pk));
 
     // 3. Valid signature verifies.

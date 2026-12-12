@@ -98,7 +98,7 @@ pub enum PluginScope {
 /// itself because the signature is over the canonical JSON bytes.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PluginManifest {
-    /// `did:key:<author>#<slug>` — uniquely names the plugin within its author's DID.
+    /// `<short did:peer:4>#<slug>` — uniquely names the plugin within its author's DID.
     pub id: String,
     /// Semver. Human-facing; pinning is by CID.
     pub version: String,
@@ -110,9 +110,12 @@ pub struct PluginManifest {
     pub name: String,
     /// One-line summary.
     pub description: Option<String>,
-    /// `did:key:z...` of the plugin author. The signature is verified
-    /// against the Ed25519 key embedded in this DID.
+    /// Short-form `did:peer:4zQm...` of the plugin author.
     pub author_did: String,
+    /// Optional long-form `did:peer:4zQm...:z...` document committing to the
+    /// author's four keys, used to verify `manifest.sig` offline.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author_did_document: Option<String>,
     /// Which element kinds the plugin provides.
     pub kinds: Vec<PluginKind>,
     /// Offers a visual editor for public lesson content in author mode.

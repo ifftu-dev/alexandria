@@ -699,7 +699,7 @@ pub mod keys {
         default: || JsonSetting(serde_json::json!({ "seq": 0, "issuers": [] })),
     };
 
-    /// Device-local cache of the active profile's `did:key`. Written by
+    /// Device-local cache of the active profile's `did:peer:4` short DID. Written by
     /// `get_local_did` so the swarm event loop (which has no keystore
     /// access) can answer graph-fetch requests for its own owner.
     pub const IDENTITY_LOCAL_DID: SettingKey<String> = SettingKey {
@@ -708,7 +708,7 @@ pub mod keys {
         allowed_values: None,
         category: "Identity",
         label: "Local DID cache",
-        description: "Cached did:key of the active profile (internal).",
+        description: "Cached did:peer:4 short DID of the active profile (internal).",
         default: String::new,
     };
 }

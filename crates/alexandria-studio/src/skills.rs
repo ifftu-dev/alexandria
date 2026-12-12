@@ -16,7 +16,7 @@ use serde::Serialize;
 use crate::jd_parser::{extract_skills, SkillEntry};
 use crate::{Error, Result};
 
-/// Device-local cache of the active profile's `did:key`.
+/// Device-local cache of the active profile's `did:peer:4` short identifier.
 const LOCAL_DID_KEY: &str = "identity.local_did";
 /// Per-skill `{public, teaching}` preferences, keyed by skill id.
 const GRAPH_PREFS_KEY: &str = "instructor.graph_prefs";

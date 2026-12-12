@@ -327,7 +327,7 @@ pub async fn sign_consented_record(
     let (signing_key, did) = Issuer::from_keystore(&state.keystore)
         .await
         .map_err(|e| e.to_string())?
-        .into_parts();
+        .into_hybrid_parts();
     let now = crate::clock::now_rfc3339();
     let only = only.map(<[String]>::to_vec);
     state
@@ -394,7 +394,7 @@ pub fn grant_snapshot_record(
 mod tests {
     use super::*;
     use crate::aggregation::store::recompute_all_impl;
-    use crate::crypto::did::{derive_did_key, Did};
+    use crate::crypto::did::{test_did as derive_did_key, Did};
     use crate::db::opinion_eligibility::test_support::store_skill_credential;
     use crate::db::Database;
     use ed25519_dalek::SigningKey;

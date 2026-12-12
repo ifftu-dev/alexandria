@@ -19,6 +19,9 @@ pub struct FetchRequest {
     /// `TOPIC_VC_DID`, sits inside every credential, and is the primary key of
     /// the talent index. It is authorised only in combination with `proof`.
     pub requestor: Did,
+    /// Optional long-form `did:peer:4zQm...:z...` document matching `requestor`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requestor_did_document: Option<String>,
     /// Freshness token, echoed into the signed material so a captured proof
     /// cannot be replayed for a different request.
     pub nonce: String,
@@ -51,13 +54,14 @@ pub fn canonical_fetch_bytes(credential_id: &str, requestor: &str, nonce: &str) 
 /// Build a signed fetch request. The only supported way to make one, so a
 /// caller cannot produce an unsigned request by forgetting a field.
 pub fn build_fetch_request(
-    signing_key: &ed25519_dalek::SigningKey,
+    signing_key: &alexandria_verify::vc::sign::HybridSigningKey,
     credential_id: &str,
     nonce: &str,
 ) -> FetchRequest {
     use ed25519_dalek::Signer;
-    let requestor = alexandria_verify::did::derive_did_key(signing_key);
+    let requestor = signing_key.short_did().clone();
     let proof = signing_key
+        .ed25519()
         .sign(&canonical_fetch_bytes(
             credential_id,
             requestor.as_str(),
@@ -68,27 +72,27 @@ pub fn build_fetch_request(
     FetchRequest {
         credential_id: credential_id.to_string(),
         requestor,
+        requestor_did_document: Some(signing_key.long_did().as_str().to_string()),
         nonce: nonce.to_string(),
         proof,
     }
 }
 
 /// Whether `req.proof` proves control of `req.requestor`.
-///
-/// `did:key` is self-resolving, so the key is read straight out of the claimed
-/// DID and there is nothing to look up and nothing to poison in advance.
 fn requestor_proved(req: &FetchRequest) -> bool {
     let Ok(sig_array): Result<[u8; 64], _> = req.proof.clone().try_into() else {
         return false;
     };
-    let Ok(parsed) = alexandria_verify::did::parse_did_key(req.requestor.as_str()) else {
-        return false;
-    };
-    let Ok(vk) = alexandria_verify::did::resolve_did_key(&parsed) else {
+    let Ok(identity) = alexandria_verify::did::IdentityPublicKeys::resolve_from_did_or_doc(
+        &req.requestor,
+        req.requestor_did_document.as_deref(),
+    ) else {
         return false;
     };
     let signed = canonical_fetch_bytes(&req.credential_id, req.requestor.as_str(), &req.nonce);
-    vk.verify_strict(&signed, &ed25519_dalek::Signature::from_bytes(&sig_array))
+    identity
+        .ed25519
+        .verify_strict(&signed, &ed25519_dalek::Signature::from_bytes(&sig_array))
         .is_ok()
 }
 
@@ -232,7 +236,7 @@ mod tests {
     }
 
     fn subject_did(seed: u8) -> Did {
-        alexandria_verify::did::derive_did_key(&key(seed))
+        crate::crypto::did::test_did(&key(seed))
     }
 
     fn seed_credential(conn: &rusqlite::Connection, id: &str, subject: &str) {
@@ -277,7 +281,11 @@ mod tests {
     fn unknown_credential_returns_not_found() {
         let db = Database::open_in_memory().unwrap();
         db.run_migrations().unwrap();
-        let req = build_fetch_request(&key(1), "urn:uuid:missing", "n-1");
+        let req = build_fetch_request(
+            &crate::crypto::did::test_hybrid(&key(1)),
+            "urn:uuid:missing",
+            "n-1",
+        );
         let resp = handle_fetch_request(db.conn(), &req).unwrap();
         assert!(matches!(resp, FetchResponse::NotFound));
     }
@@ -289,7 +297,11 @@ mod tests {
         let db = Database::open_in_memory().unwrap();
         db.run_migrations().unwrap();
         seed_credential(db.conn(), "urn:uuid:private", subject_did(2).as_str());
-        let req = build_fetch_request(&key(99), "urn:uuid:private", "n-2");
+        let req = build_fetch_request(
+            &crate::crypto::did::test_hybrid(&key(99)),
+            "urn:uuid:private",
+            "n-2",
+        );
         let resp = handle_fetch_request(db.conn(), &req).unwrap();
         assert!(matches!(resp, FetchResponse::Unauthorized));
     }
@@ -302,7 +314,11 @@ mod tests {
         let db = Database::open_in_memory().unwrap();
         db.run_migrations().unwrap();
         seed_credential(db.conn(), "urn:uuid:mine", subject_did(3).as_str());
-        let req = build_fetch_request(&key(3), "urn:uuid:mine", "n-3");
+        let req = build_fetch_request(
+            &crate::crypto::did::test_hybrid(&key(3)),
+            "urn:uuid:mine",
+            "n-3",
+        );
         let resp = handle_fetch_request(db.conn(), &req).unwrap();
         assert!(matches!(resp, FetchResponse::Ok(_)));
     }
@@ -313,7 +329,11 @@ mod tests {
         db.run_migrations().unwrap();
         seed_credential(db.conn(), "urn:uuid:al", subject_did(4).as_str());
         allow_fetch(db.conn(), "urn:uuid:al", subject_did(5).as_str()).unwrap();
-        let req = build_fetch_request(&key(5), "urn:uuid:al", "n-allow");
+        let req = build_fetch_request(
+            &crate::crypto::did::test_hybrid(&key(5)),
+            "urn:uuid:al",
+            "n-allow",
+        );
         let resp = handle_fetch_request(db.conn(), &req).unwrap();
         assert!(matches!(resp, FetchResponse::Ok(_)));
     }
@@ -324,7 +344,11 @@ mod tests {
         db.run_migrations().unwrap();
         seed_credential(db.conn(), "urn:uuid:pub", subject_did(6).as_str());
         allow_fetch(db.conn(), "urn:uuid:pub", "public").unwrap();
-        let req = build_fetch_request(&key(7), "urn:uuid:pub", "n-pub");
+        let req = build_fetch_request(
+            &crate::crypto::did::test_hybrid(&key(7)),
+            "urn:uuid:pub",
+            "n-pub",
+        );
         let resp = handle_fetch_request(db.conn(), &req).unwrap();
         assert!(matches!(resp, FetchResponse::Ok(_)));
     }
@@ -336,7 +360,11 @@ mod tests {
         seed_credential(db.conn(), "urn:uuid:rev", subject_did(8).as_str());
         allow_fetch(db.conn(), "urn:uuid:rev", subject_did(9).as_str()).unwrap();
         disallow_fetch(db.conn(), "urn:uuid:rev", subject_did(9).as_str()).unwrap();
-        let req = build_fetch_request(&key(9), "urn:uuid:rev", "n-rev");
+        let req = build_fetch_request(
+            &crate::crypto::did::test_hybrid(&key(9)),
+            "urn:uuid:rev",
+            "n-rev",
+        );
         let resp = handle_fetch_request(db.conn(), &req).unwrap();
         assert!(matches!(resp, FetchResponse::Unauthorized));
     }
@@ -373,6 +401,7 @@ mod tests {
 
         // Exactly what an attacker sends: the subject's public DID, no proof.
         let req = FetchRequest {
+            requestor_did_document: None,
             credential_id: "urn:uuid:spoof".into(),
             requestor: subject.clone(),
             nonce: "n-spoof".into(),
@@ -384,7 +413,11 @@ mod tests {
         ));
 
         // And with a proof from the wrong key, which is the other half of it.
-        let mut forged = build_fetch_request(&key(21), "urn:uuid:spoof", "n-spoof");
+        let mut forged = build_fetch_request(
+            &crate::crypto::did::test_hybrid(&key(21)),
+            "urn:uuid:spoof",
+            "n-spoof",
+        );
         forged.requestor = subject;
         assert!(matches!(
             handle_fetch_request(db.conn(), &forged).unwrap(),
@@ -402,7 +435,11 @@ mod tests {
         seed_credential(db.conn(), "urn:uuid:open", subject.as_str());
         seed_credential(db.conn(), "urn:uuid:closed", subject.as_str());
 
-        let mut req = build_fetch_request(&key(30), "urn:uuid:open", "n");
+        let mut req = build_fetch_request(
+            &crate::crypto::did::test_hybrid(&key(30)),
+            "urn:uuid:open",
+            "n",
+        );
         req.credential_id = "urn:uuid:closed".into();
         assert!(matches!(
             handle_fetch_request(db.conn(), &req).unwrap(),

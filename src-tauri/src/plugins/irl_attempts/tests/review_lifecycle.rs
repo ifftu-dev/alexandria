@@ -1,7 +1,7 @@
 use super::*;
 
 fn staff(db: &Database) -> (ed25519_dalek::SigningKey, String, String) {
-    use alexandria_verify::did::derive_did_key;
+    use crate::crypto::did::test_did as derive_did_key;
     use ed25519_dalek::SigningKey;
     let owner = SigningKey::from_bytes(&[12; 32]);
     let owner_did = derive_did_key(&owner).as_str().to_owned();
@@ -16,7 +16,7 @@ fn staff(db: &Database) -> (ed25519_dalek::SigningKey, String, String) {
         .unwrap();
     crate::course_staff::set_staff_member(
         db.conn(),
-        &owner,
+        &crate::crypto::did::test_hybrid(&owner),
         "course",
         &ta,
         crate::domain::course_staff::CourseStaffRole::TeachingAssistant,
@@ -108,8 +108,13 @@ fn staff_claim_limits_evidence_to_received_revisions_and_tracks_reassignment_and
         },
     )
     .unwrap();
-    let (_, changes) =
-        crate::course_staff::remove_staff_member(db.conn(), &key, "course", &ta).unwrap();
+    let (_, changes) = crate::course_staff::remove_staff_member(
+        db.conn(),
+        &crate::crypto::did::test_hybrid(&key),
+        "course",
+        &ta,
+    )
+    .unwrap();
     assert_eq!(changes[0].attempt_id.as_ref(), Some(&a.id));
     assert_eq!(
         act(&owner, Action::Open).unwrap().reviewer_did.as_deref(),
@@ -242,8 +247,15 @@ fn recommendation_requires_separate_authorized_release_and_updates_frozen_comple
     );
     // An explicit release grant still requires an assignment, and is checked on arrival.
     use crate::domain::course_staff::CourseStaffRole::TeachingAssistant;
-    crate::course_staff::set_staff_member(db.conn(), &key, "course", &ta, TeachingAssistant, true)
-        .unwrap();
+    crate::course_staff::set_staff_member(
+        db.conn(),
+        &crate::crypto::did::test_hybrid(&key),
+        "course",
+        &ta,
+        TeachingAssistant,
+        true,
+    )
+    .unwrap();
     act(
         &db,
         &owner,
@@ -256,11 +268,25 @@ fn recommendation_requires_separate_authorized_release_and_updates_frozen_comple
     .unwrap();
     act(&db, &ta, "course", &a.id, Open).unwrap();
     let release = request("grade", 1, Release { score: 1.0 });
-    crate::course_staff::set_staff_member(db.conn(), &key, "course", &ta, TeachingAssistant, false)
-        .unwrap();
+    crate::course_staff::set_staff_member(
+        db.conn(),
+        &crate::crypto::did::test_hybrid(&key),
+        "course",
+        &ta,
+        TeachingAssistant,
+        false,
+    )
+    .unwrap();
     assert!(dispatch(&ta, &release).is_err());
-    crate::course_staff::set_staff_member(db.conn(), &key, "course", &ta, TeachingAssistant, true)
-        .unwrap();
+    crate::course_staff::set_staff_member(
+        db.conn(),
+        &crate::crypto::did::test_hybrid(&key),
+        "course",
+        &ta,
+        TeachingAssistant,
+        true,
+    )
+    .unwrap();
     dispatch(&ta, &release).unwrap();
     dispatch(&ta, &release).unwrap();
     let result = read_attempt(db.conn(), "learner", &a.id).unwrap();
@@ -388,7 +414,7 @@ fn concurrent_offline_decisions_freeze_both_snapshots_and_require_visible_author
     record_staff_receipt(db.conn(), &pending(db.conn()).unwrap()[0], now).unwrap();
     crate::course_staff::set_staff_member(
         db.conn(),
-        &key,
+        &crate::crypto::did::test_hybrid(&key),
         "course",
         &ta,
         crate::domain::course_staff::CourseStaffRole::TeachingAssistant,
@@ -453,7 +479,13 @@ fn concurrent_offline_decisions_freeze_both_snapshots_and_require_visible_author
     let progress = crate::enrollment::progress(&db, "en").unwrap();
     assert_eq!(progress[0].score, None);
     assert_eq!(progress[0].status, "submitted");
-    crate::course_staff::remove_staff_member(db.conn(), &key, "course", &ta).unwrap();
+    crate::course_staff::remove_staff_member(
+        db.conn(),
+        &crate::crypto::did::test_hybrid(&key),
+        "course",
+        &ta,
+    )
+    .unwrap();
     let stale = request("removed", 0, Recommend { score: 0.2 });
     assert!(decide(&db, &ta, "course", &a.id, &stale, now).is_err());
 }
@@ -471,7 +503,7 @@ fn co_instructor_marks_the_selected_received_revision_under_its_original_complet
         let (key, _, co) = staff(&db);
         crate::course_staff::set_staff_member(
             db.conn(),
-            &key,
+            &crate::crypto::did::test_hybrid(&key),
             "course",
             &co,
             CourseStaffRole::CoInstructor,
@@ -532,13 +564,12 @@ fn competing_staff_replica_claim_can_submit_its_snapshot_without_displacing_the_
     let db = Database::open_in_memory().unwrap();
     seed(&db);
     let (key, owner, ta) = staff(&db);
-    let second =
-        alexandria_verify::did::derive_did_key(&ed25519_dalek::SigningKey::from_bytes(&[15; 32]))
-            .as_str()
-            .to_owned();
+    let second = crate::crypto::did::test_did(&ed25519_dalek::SigningKey::from_bytes(&[15; 32]))
+        .as_str()
+        .to_owned();
     crate::course_staff::set_staff_member(
         db.conn(),
-        &key,
+        &crate::crypto::did::test_hybrid(&key),
         "course",
         &second,
         crate::domain::course_staff::CourseStaffRole::TeachingAssistant,

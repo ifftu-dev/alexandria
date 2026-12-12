@@ -19,13 +19,13 @@ use alexandria_studio::xapi::{
     InteractionComponent, InteractionType, LearningEvent, Names, Outcome, Profile, Recipient,
     RecordKind, Score, Statement, Target, ACCOUNT_HOME_PAGE,
 };
-use alexandria_verify::did::derive_did_key;
 use alexandria_verify::hash::sha256;
+use alexandria_verify::vc::sign::HybridSigningKey;
 use chrono::{DateTime, Utc};
 use ed25519_dalek::SigningKey;
 use serde_json::{json, Value};
 
-const CREATOR: &str = "did:key:z6MkoRwQfNfmnSY6h11tXjnjt58Ta512cEk3QitVxRh3xU1g";
+const CREATOR: &str = "did:peer:4zQmWJsTd59GJNhbQtse6XtcUU8wqS4BgQ2f4axw3P1GGw2G";
 const COURSE: &str = "59fb4b553e7cf374392d9387f819a087afd1f135663d1a92473845def73c4a66";
 const ELEMENT: &str = "b7159f93e1ce2ea232131615ea188b904138b52267893a3f8af92f1ea7a73c8c";
 const PACKAGE: &str = "19ffd3ae8430b64d88265892dc4ab2f08bb6ff63010912ee50f76dcae620134a";
@@ -60,8 +60,10 @@ fn learner_secret() -> [u8; 32] {
 }
 
 fn recipient_a() -> Recipient {
-    let pairwise = SigningKey::from_bytes(&sha256(b"ls12:test:learner|recipient-a"));
-    let account = Account::for_did(derive_did_key(&pairwise).as_str()).unwrap();
+    let pairwise = HybridSigningKey::from_ed25519_derived(SigningKey::from_bytes(&sha256(
+        b"ls12:test:learner|recipient-a",
+    )));
+    let account = Account::for_did(pairwise.short_did().as_str()).unwrap();
     Recipient::new(
         account,
         IdKey::derive(&learner_secret(), "recipient-a").unwrap(),
@@ -131,7 +133,7 @@ fn enrolment_builds_the_canonical_registered_statement() {
     }
 }
 
-const PREFIX_ACTIVITIES: &str = "did:key:z6MkoRwQfNfmnSY6h11tXjnjt58Ta512cEk3QitVxRh3xU1g/courses/59fb4b553e7cf374392d9387f819a087afd1f135663d1a92473845def73c4a66/elements/b7159f93e1ce2ea232131615ea188b904138b52267893a3f8af92f1ea7a73c8c/packages/19ffd3ae8430b64d88265892dc4ab2f08bb6ff63010912ee50f76dcae620134a/activities/";
+const PREFIX_ACTIVITIES: &str = "did:peer:4zQmWJsTd59GJNhbQtse6XtcUU8wqS4BgQ2f4axw3P1GGw2G/courses/59fb4b553e7cf374392d9387f819a087afd1f135663d1a92473845def73c4a66/elements/b7159f93e1ce2ea232131615ea188b904138b52267893a3f8af92f1ea7a73c8c/packages/19ffd3ae8430b64d88265892dc4ab2f08bb6ff63010912ee50f76dcae620134a/activities/";
 
 #[test]
 fn package_activity_ids_take_one_canonical_percent_encoding() {
@@ -167,15 +169,15 @@ fn package_activity_ids_take_one_canonical_percent_encoding() {
 
 #[test]
 fn identifiers_past_the_store_limit_fall_back_to_a_digest() {
-    // 289 characters of prefix: an id of 1794 fits exactly at 2083.
-    assert_eq!(PREFIX_ACTIVITIES.len(), 289);
-    let fits = "x".repeat(1794);
+    // 290 characters of prefix: an id of 1793 fits exactly at 2083.
+    assert_eq!(PREFIX_ACTIVITIES.len(), 290);
+    let fits = "x".repeat(1793);
     assert_eq!(package_activity(&fits).iri().unwrap().len(), 2083);
 
-    let long = "x".repeat(1795);
+    let long = "x".repeat(1794);
     let iri = package_activity(&long).iri().unwrap();
     let element_prefix = &PREFIX_ACTIVITIES[..PREFIX_ACTIVITIES.len() - "activities/".len()];
-    // SHA-256 of 1795 'x' characters.
+    // SHA-256 of 1794 'x' characters.
     assert_eq!(
         iri,
         format!(
@@ -197,7 +199,9 @@ fn hex(bytes: &[u8]) -> String {
 #[test]
 fn two_recipients_never_share_an_actor_statement_or_registration_id() {
     let secret = learner_secret();
-    let learner_did = derive_did_key(&SigningKey::from_bytes(&secret));
+    let learner_did = HybridSigningKey::from_ed25519_derived(SigningKey::from_bytes(&secret))
+        .short_did()
+        .clone();
     let a = Recipient::pairwise(&secret, "destination|https://lrs.one.invalid/xapi|key-1").unwrap();
     let b = Recipient::pairwise(&secret, "share|org-2").unwrap();
     let launch = event(
@@ -216,10 +220,10 @@ fn two_recipients_never_share_an_actor_statement_or_registration_id() {
     assert_ne!(registration(&for_a), registration(&for_b));
 
     // Neither carries the learner's DID.
-    let learner_name = learner_did.as_str().strip_prefix("did:key:").unwrap();
+    let learner_name = learner_did.as_str().strip_prefix("did:peer:4").unwrap();
     for recipient in [&a, &b] {
         assert_ne!(recipient.account().name, learner_name);
-        assert_eq!(recipient.account().name.len(), 48);
+        assert_eq!(recipient.account().name.len(), 47);
         assert_eq!(recipient.account().home_page, ACCOUNT_HOME_PAGE);
     }
 
@@ -231,11 +235,13 @@ fn two_recipients_never_share_an_actor_statement_or_registration_id() {
 #[test]
 fn the_learners_own_did_appears_only_when_chosen() {
     let secret = learner_secret();
-    let learner_did = derive_did_key(&SigningKey::from_bytes(&secret));
+    let learner_did = HybridSigningKey::from_ed25519_derived(SigningKey::from_bytes(&secret))
+        .short_did()
+        .clone();
     let chosen = Recipient::real_did(&secret, learner_did.as_str(), "share|org-2").unwrap();
     assert_eq!(
         chosen.account().name,
-        learner_did.as_str().strip_prefix("did:key:").unwrap()
+        learner_did.as_str().strip_prefix("did:peer:4").unwrap()
     );
     // The statement ids stay per recipient even then.
     let pairwise = Recipient::pairwise(&secret, "share|org-2").unwrap();

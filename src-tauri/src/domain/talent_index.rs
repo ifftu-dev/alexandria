@@ -418,14 +418,14 @@ mod tests {
 
     /// A record for whoever holds `key`, signed by it.
     fn signed_for(key: &ed25519_dalek::SigningKey) -> SignedTalentIndexRecord {
-        let did = crate::crypto::did::derive_did_key(key);
+        let did = crate::crypto::did::test_did(key);
         let consent = TalentIndexConsent {
             skills: vec!["skill_rust".into()],
             ..Default::default()
         };
         let record =
             build_record(did.as_str(), &candidates(), &profile(), &consent, SIGN_TERM).unwrap();
-        sign_record(&record, key, SIGN_NOW).unwrap()
+        sign_record(&record, &crate::crypto::did::test_hybrid(key), SIGN_NOW).unwrap()
     }
 
     #[test]
@@ -439,7 +439,7 @@ mod tests {
     /// contradicted them. Forging now requires the subject's private key.
     #[test]
     fn a_record_forged_for_someone_elses_did_does_not_verify() {
-        let victim = crate::crypto::did::derive_did_key(&learner_key(1));
+        let victim = crate::crypto::did::test_did(&learner_key(1));
         let attacker = learner_key(2);
 
         // The attacker names the victim and signs with their own key. Signing
@@ -457,13 +457,24 @@ mod tests {
         )
         .unwrap();
         assert!(
-            sign_record(&record, &attacker, SIGN_NOW).is_err(),
+            sign_record(
+                &record,
+                &crate::crypto::did::test_hybrid(&attacker),
+                SIGN_NOW
+            )
+            .is_err(),
             "signing a record for another DID must be refused at the source"
         );
 
         // Hand-built: the attacker's signature over the victim's record.
+        let victim_hybrid = crate::crypto::did::test_hybrid(&learner_key(1));
         let mut forged = signed_for(&attacker);
         forged.record.subject_did = victim.as_str().to_string();
+        assert_eq!(
+            verify_record(&forged, SIGN_NOW),
+            Err(RecordError::UnresolvableSubject)
+        );
+        forged.subject_did_document = Some(victim_hybrid.long_did().0.clone());
         assert_eq!(
             verify_record(&forged, SIGN_NOW),
             Err(RecordError::BadSignature)
@@ -476,12 +487,14 @@ mod tests {
     /// would degrade to "is this internally consistent".
     #[test]
     fn a_proof_cannot_nominate_the_key_that_checks_it() {
-        let victim = crate::crypto::did::derive_did_key(&learner_key(1));
+        let victim_hybrid = crate::crypto::did::test_hybrid(&learner_key(1));
+        let victim = victim_hybrid.short_did().clone();
         let attacker = learner_key(2);
-        let attacker_did = crate::crypto::did::derive_did_key(&attacker);
+        let attacker_did = crate::crypto::did::test_did(&attacker);
 
         let mut forged = signed_for(&attacker);
         forged.record.subject_did = victim.as_str().to_string();
+        forged.subject_did_document = Some(victim_hybrid.long_did().0.clone());
         // Proof still honestly points at the attacker's key…
         assert!(forged
             .proof
@@ -584,14 +597,15 @@ mod tests {
     #[test]
     fn signing_leaves_the_payload_untouched() {
         let key = learner_key(1);
-        let did = crate::crypto::did::derive_did_key(&key);
+        let did = crate::crypto::did::test_did(&key);
         let consent = TalentIndexConsent {
             skills: vec!["skill_rust".into()],
             ..Default::default()
         };
         let record =
             build_record(did.as_str(), &candidates(), &profile(), &consent, SIGN_TERM).unwrap();
-        let signed = sign_record(&record, &key, SIGN_NOW).unwrap();
+        let signed =
+            sign_record(&record, &crate::crypto::did::test_hybrid(&key), SIGN_NOW).unwrap();
         assert_eq!(signed.record, record);
     }
 }

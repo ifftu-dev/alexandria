@@ -29,7 +29,7 @@ const payload = {
 const binding: CourseCompletionBinding = {
   format_version: 1,
   network_id: 'preprod',
-  subject_did: 'did:key:learner',
+  subject_did: 'did:peer:4zQmlearner',
   course_id: 'course',
   course_document_cid: 'bafy-course',
   course_document_version: 2,
@@ -156,7 +156,7 @@ describe('durable completion witness display', () => {
       if (command === 'get_course_completion_endorsement_status') return endorsementStatus
       if (command === 'import_course_completion_endorsement') return {
         binding,
-        attestor_did: 'did:key:instructor',
+        attestor_did: 'did:peer:4zQminstructor',
         attestor_public_key_hex: '00',
         signature_hex: '11',
       }
@@ -168,7 +168,7 @@ describe('durable completion witness display', () => {
     expect(service.endorsementRequest.value).toEqual(binding)
     expect(service.endorsementStatus.value).toEqual(endorsementStatus)
 
-    const json = JSON.stringify({ binding, attestor_did: 'did:key:instructor' })
+    const json = JSON.stringify({ binding, attestor_did: 'did:peer:4zQminstructor' })
     expect(await service.importEndorsementJson(json)).toBe(true)
     expect(mocks.invoke).toHaveBeenCalledWith('import_course_completion_endorsement', {
       claimId: 'claim',

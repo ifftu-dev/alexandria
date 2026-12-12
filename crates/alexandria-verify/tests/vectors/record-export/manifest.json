@@ -6,7 +6,7 @@
       "signature": "statements.json.sig",
       "description": "The file and the signature the learner made over it.",
       "expect": "accept",
-      "signer": "did:key:z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z"
+      "signer": "did:peer:4zQmfD4kF7sPtk53qDVsbo9up1UZ4psTmzxJQDUH5a9FJQAY"
     },
     {
       "statements": "statements-tampered.json",

@@ -21,7 +21,7 @@ pub async fn family_planner_week(
     let (signer, _) = Issuer::from_keystore(&state.keystore)
         .await
         .map_err(|e| e.to_string())?
-        .into_parts();
+        .into_hybrid_parts();
     let manager = state.profile_manager.clone();
     super::with_conn(&state, "family.planner.week", move |conn| {
         local::sync_parent(conn, &manager, &signer).map_err(|e| e.to_string())?;
@@ -54,7 +54,7 @@ pub async fn family_learner_contacts(
     let (signer, _) = Issuer::from_keystore(&state.keystore)
         .await
         .map_err(|e| e.to_string())?
-        .into_parts();
+        .into_hybrid_parts();
     let root = state.active_paths()?.root;
     super::with_conn(&state, "family.learner.contacts", move |conn| {
         no_attempt_in_progress(conn, Surface::CourseNotes).map_err(refused)?;
@@ -97,7 +97,7 @@ pub async fn family_learner_plan(
         let (signer, _) = Issuer::from_keystore(&state.keystore)
             .await
             .map_err(|e| e.to_string())?
-            .into_parts();
+            .into_hybrid_parts();
         let adult = Did(adult.into());
         return super::with_conn(&state, "family.learner.local", move |conn| {
             no_attempt_in_progress(conn, Surface::CourseNotes).map_err(refused)?;

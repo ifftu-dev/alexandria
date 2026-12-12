@@ -177,7 +177,7 @@ it('offers each plugin once and names it by id with the version it was written f
   invoke.mockReset()
   const element = { id: 'lesson', plugin_id: null, content_inline: null } as Element
   const versions = ['1.2.0', '1.10.0'].map(version => ({
-    plugin_cid: `editor@${version}`, plugin_id: 'did:key:z#editor', name: 'Editor', version,
+    plugin_cid: `editor@${version}`, plugin_id: 'did:peer:4zQm#editor', name: 'Editor', version,
     enabled: true, manifest_json: '{"authoring":true}',
   }))
   invoke.mockImplementation(async (cmd: string) =>
@@ -192,26 +192,26 @@ it('offers each plugin once and names it by id with the version it was written f
   })
   await flushPromises()
   expect(wrapper.findAll('option').map(o => o.text())).toEqual(['instructor.editors.plugin.pickOption', 'Editor v1.10.0'])
-  await wrapper.get('select').setValue('did:key:z#editor')
+  await wrapper.get('select').setValue('did:peer:4zQm#editor')
   expect(wrapper.getComponent(PluginHost).props('element')).toMatchObject({
-    plugin_id: 'did:key:z#editor', plugin_min_version: '1.10.0',
+    plugin_id: 'did:peer:4zQm#editor', plugin_min_version: '1.10.0',
   })
   wrapper.getComponent(PluginHost).vm.$emit('author-config', '{"a":1}')
   await wrapper.get('button').trigger('click')
   await flushPromises()
   expect(invoke).toHaveBeenCalledWith('update_element', {
-    elementId: 'lesson', req: { plugin_id: 'did:key:z#editor', plugin_min_version: '1.10.0', content_inline: '{"a":1}' },
+    elementId: 'lesson', req: { plugin_id: 'did:peer:4zQm#editor', plugin_min_version: '1.10.0', content_inline: '{"a":1}' },
   })
   wrapper.unmount()
 })
 
-const IRL_PLUGIN_ID = 'did:key:z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z#irl-review'
+const IRL_PLUGIN_ID = 'did:peer:4zQmWJsTd59GJNhbQtse6XtcUU8wqS4BgQ2f4axw3P1GGw2G#irl-review'
 const irlInstalledPlugin = {
   plugin_cid: 'irl-cid-010',
   plugin_id: IRL_PLUGIN_ID,
   name: 'IRL Review',
   version: '0.1.0',
-  author_did: 'did:key:z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z',
+  author_did: 'did:peer:4zQmWJsTd59GJNhbQtse6XtcUU8wqS4BgQ2f4axw3P1GGw2G',
   install_path: '/tmp/irl',
   source: 'builtin',
   enabled: true,

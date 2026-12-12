@@ -167,16 +167,21 @@ mod tests {
             context: vec![crate::vc::context::W3C_VC_V2.into()],
             id: Some("urn:uuid:11111111-1111-4111-8111-111111111111".into()),
             type_: vec!["VerifiableCredential".into(), "AssessmentCredential".into()],
-            issuer: crate::did::Did(
-                "did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK".into(),
+            issuer: crate::vc::sign::HybridSigningKey::from_ed25519_derived(
+                ed25519_dalek::SigningKey::from_bytes(&[1; 32]),
             )
+            .short_did()
+            .clone()
             .into(),
+            issuer_did_document: None,
             valid_from: "2026-11-16T10:00:00Z".into(),
             valid_until: None,
             credential_subject: CredentialSubject {
-                id: crate::did::Did(
-                    "did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK".into(),
-                ),
+                id: crate::vc::sign::HybridSigningKey::from_ed25519_derived(
+                    ed25519_dalek::SigningKey::from_bytes(&[1; 32]),
+                )
+                .short_did()
+                .clone(),
                 properties: Default::default(),
             },
             credential_status: None,

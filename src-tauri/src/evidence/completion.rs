@@ -257,7 +257,6 @@ pub(crate) mod fixtures {
         AuthorizedAttestor, CompletionEvidence, EvidenceRequirement,
         COMPLETION_ENDORSEMENT_FORMAT_VERSION, COMPLETION_POLICY_FORMAT_VERSION,
     };
-    use alexandria_verify::did::did_from_verifying_key;
     use ed25519_dalek::SigningKey;
     use rusqlite::params;
 
@@ -281,7 +280,8 @@ pub(crate) mod fixtures {
         let mut authorized_attestors = [&first, &second]
             .into_iter()
             .map(|key| AuthorizedAttestor {
-                did: did_from_verifying_key(&key.verifying_key()),
+                did: crate::crypto::did::test_did(key),
+                did_document: Some(crate::crypto::did::test_hybrid(key).long_did().0.clone()),
                 public_key_hex: hex::encode(key.verifying_key().as_bytes()),
             })
             .collect::<Vec<_>>();
@@ -298,7 +298,7 @@ pub(crate) mod fixtures {
         let binding = CourseCompletionBinding {
             format_version: COMPLETION_ENDORSEMENT_FORMAT_VERSION,
             network_id: "preprod".into(),
-            subject_did: did_from_verifying_key(&subject.verifying_key()),
+            subject_did: crate::crypto::did::test_did(&subject),
             course_id: "course".into(),
             course_document_cid: "11".repeat(32),
             course_document_version: 2,
@@ -354,16 +354,24 @@ mod tests {
     #[test]
     fn only_valid_distinct_exact_binding_endorsements_are_persisted_and_counted() {
         let (db, policy, binding, first, second) = fixture();
-        let first_endorsement =
-            sign_completion_endorsement(&policy, binding.clone(), &first).unwrap();
+        let first_endorsement = sign_completion_endorsement(
+            &policy,
+            binding.clone(),
+            &crate::crypto::did::test_hybrid(&first),
+        )
+        .unwrap();
         import_completion_endorsement_impl(db.conn(), "claim", &first_endorsement).unwrap();
         import_completion_endorsement_impl(db.conn(), "claim", &first_endorsement).unwrap();
         let partial = completion_endorsement_status_impl(db.conn(), "claim").unwrap();
         assert!(!partial.satisfied);
         assert_eq!(partial.valid_attestors.len(), 1);
 
-        let second_endorsement =
-            sign_completion_endorsement(&policy, binding.clone(), &second).unwrap();
+        let second_endorsement = sign_completion_endorsement(
+            &policy,
+            binding.clone(),
+            &crate::crypto::did::test_hybrid(&second),
+        )
+        .unwrap();
         import_completion_endorsement_impl(db.conn(), "claim", &second_endorsement).unwrap();
         let complete = completion_endorsement_status_impl(db.conn(), "claim").unwrap();
         assert!(complete.satisfied);

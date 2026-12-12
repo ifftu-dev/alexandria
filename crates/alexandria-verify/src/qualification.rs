@@ -15,7 +15,7 @@ use std::collections::HashSet;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use crate::did::{parse_did_key, Did};
+use crate::did::{parse_short_did, Did};
 use crate::hash::sha256;
 use crate::trust::{
     classify_credential, CourseEndorsementEvidence, CredentialTrust, TRUST_CALCULATION_VERSION,
@@ -138,7 +138,7 @@ impl SubjectQualificationPolicy {
             return invalid("accepted_issuers must be uniquely sorted");
         }
         for issuer in &self.accepted_issuers {
-            parse_did_key(issuer.as_str())
+            parse_short_did(issuer.as_str())
                 .map_err(|_| QualificationPolicyError::Invalid("invalid accepted issuer".into()))?;
         }
         if self.routes.is_empty() || !self.routes.windows(2).all(|pair| pair[0] < pair[1]) {
@@ -462,9 +462,8 @@ mod tests {
         CourseCompletionBinding, CourseCompletionPolicy, EvidenceRequirement,
         COMPLETION_ENDORSEMENT_FORMAT_VERSION, COMPLETION_POLICY_FORMAT_VERSION,
     };
-    use crate::did::derive_did_key;
     use crate::trust::{completion_root_evidence_ref, course_document_evidence_ref};
-    use crate::vc::sign::{sign_credential, UnsignedCredential};
+    use crate::vc::sign::{sign_credential, HybridSigningKey, UnsignedCredential};
     use crate::vc::verify::verify_credential;
     use crate::vc::{Claim, CredentialStatus, Proof};
     use crate::NullStore;
@@ -477,26 +476,27 @@ mod tests {
     const COMPLETION_ROOT: &str =
         "2222222222222222222222222222222222222222222222222222222222222222";
 
-    fn key(seed: u8) -> SigningKey {
-        SigningKey::from_bytes(&[seed; 32])
+    fn key(seed: u8) -> HybridSigningKey {
+        HybridSigningKey::from_ed25519_derived(SigningKey::from_bytes(&[seed; 32]))
     }
 
-    fn sorted_dids(keys: &[&SigningKey]) -> Vec<Did> {
-        let mut dids = keys
-            .iter()
-            .map(|key| derive_did_key(key))
-            .collect::<Vec<_>>();
+    fn test_did(key: &HybridSigningKey) -> Did {
+        key.short_did().clone()
+    }
+
+    fn sorted_dids(keys: &[&HybridSigningKey]) -> Vec<Did> {
+        let mut dids = keys.iter().map(|key| test_did(key)).collect::<Vec<_>>();
         dids.sort_by(|left, right| left.as_str().cmp(right.as_str()));
         dids
     }
 
     fn skill_credential(
-        issuer: &SigningKey,
+        issuer: &HybridSigningKey,
         subject: &Did,
         level: u8,
         evidence_refs: Vec<String>,
     ) -> VerifiableCredential {
-        let issuer_did = derive_did_key(issuer);
+        let issuer_did = test_did(issuer);
         let class = if issuer_did == *subject {
             "SelfAssertion"
         } else {
@@ -516,6 +516,7 @@ mod tests {
             id: Some("urn:uuid:qualification-test".into()),
             type_: vec!["VerifiableCredential".into(), class.into()],
             issuer: issuer_did.clone().into(),
+            issuer_did_document: None,
             valid_from: "2026-01-01T00:00:00Z".into(),
             valid_until: None,
             credential_subject: claim.into_subject(subject.clone()),
@@ -527,19 +528,18 @@ mod tests {
             related_resource: Vec::new(),
             proof: Proof::unsigned_set("2026-01-01T00:00:00Z"),
         };
-        let hybrid = crate::vc::sign::HybridSigningKey::from_ed25519_derived(issuer.clone());
         sign_credential(
             UnsignedCredential {
                 credential: unsigned,
             },
-            &hybrid,
+            issuer,
             &issuer_did,
         )
         .expect("sign credential")
     }
 
     fn policy(
-        accepted: &[&SigningKey],
+        accepted: &[&HybridSigningKey],
         routes: Vec<QualificationRoute>,
     ) -> SubjectQualificationPolicy {
         SubjectQualificationPolicy {
@@ -598,12 +598,13 @@ mod tests {
         }
     }
 
-    fn completion_policy(attestors: &[&SigningKey], required: u16) -> CourseCompletionPolicy {
+    fn completion_policy(attestors: &[&HybridSigningKey], required: u16) -> CourseCompletionPolicy {
         let mut authorized_attestors = attestors
             .iter()
             .map(|attestor| AuthorizedAttestor {
-                did: derive_did_key(attestor),
-                public_key_hex: hex::encode(attestor.verifying_key().as_bytes()),
+                did: test_did(attestor),
+                did_document: Some(attestor.long_did().0.clone()),
+                public_key_hex: hex::encode(attestor.ed25519().verifying_key().as_bytes()),
             })
             .collect::<Vec<_>>();
         authorized_attestors.sort_by(|left, right| left.did.as_str().cmp(right.did.as_str()));
@@ -691,7 +692,7 @@ mod tests {
         let mut unsorted = valid.clone();
         unsorted.accepted_issuers.reverse();
         let mut duplicate = valid.clone();
-        duplicate.accepted_issuers = vec![derive_did_key(&first), derive_did_key(&first)];
+        duplicate.accepted_issuers = vec![test_did(&first), test_did(&first)];
         let mut malformed_issuer = valid.clone();
         malformed_issuer.accepted_issuers = vec![Did("did:web:example.com".into())];
         let mut no_routes = valid.clone();
@@ -767,7 +768,7 @@ mod tests {
     #[test]
     fn accepted_issuer_credential_qualifies_only_in_its_policy_scope() {
         let instructor = key(3);
-        let learner = derive_did_key(&key(1));
+        let learner = test_did(&key(1));
         let set = policy_set(&[policy(
             &[&instructor],
             vec![QualificationRoute::AcceptedIssuer],
@@ -779,7 +780,7 @@ mod tests {
                 assert_eq!(qualification.route, QualificationRoute::AcceptedIssuer);
                 assert_eq!(
                     qualification.qualifying_issuers,
-                    vec![derive_did_key(&instructor)]
+                    vec![test_did(&instructor)]
                 );
                 assert_eq!(qualification.policy_digest, set.policies()[0].digest());
                 assert_eq!(qualification.level, 3);
@@ -817,7 +818,7 @@ mod tests {
     fn self_claims_and_unaccepted_issuers_do_not_qualify() {
         let instructor = key(3);
         let learner_key = key(1);
-        let learner = derive_did_key(&learner_key);
+        let learner = test_did(&learner_key);
         let set = policy_set(&[policy(
             &[&instructor],
             vec![
@@ -840,7 +841,7 @@ mod tests {
         );
 
         // Being an accepted issuer does not let that identity vouch for itself.
-        let instructor_did = derive_did_key(&instructor);
+        let instructor_did = test_did(&instructor);
         let instructor_self_claim = skill_credential(&instructor, &instructor_did, 5, vec![]);
         assert_eq!(
             refusal(evaluate(
@@ -874,7 +875,7 @@ mod tests {
     fn course_endorsement_route_requires_accepted_attestors() {
         let instructor = key(3);
         let learner_key = key(1);
-        let learner = derive_did_key(&learner_key);
+        let learner = test_did(&learner_key);
         let set = policy_set(&[policy(
             &[&instructor],
             vec![QualificationRoute::AcceptedCourseEndorsement],
@@ -907,7 +908,7 @@ mod tests {
                 );
                 assert_eq!(
                     qualification.qualifying_issuers,
-                    vec![derive_did_key(&instructor)]
+                    vec![test_did(&instructor)]
                 );
             }
             other => panic!("expected qualification, got {other:?}"),
@@ -966,14 +967,14 @@ mod tests {
     #[test]
     fn actor_taxonomy_and_level_are_checked_against_signed_content() {
         let instructor = key(3);
-        let learner = derive_did_key(&key(1));
+        let learner = test_did(&key(1));
         let set = policy_set(&[policy(
             &[&instructor],
             vec![QualificationRoute::AcceptedIssuer],
         )]);
         let credential = skill_credential(&instructor, &learner, 3, vec![]);
 
-        let other_actor = derive_did_key(&key(9));
+        let other_actor = test_did(&key(9));
         assert_eq!(
             refusal(evaluate(
                 &set,
@@ -1010,7 +1011,7 @@ mod tests {
     #[test]
     fn invalid_or_pending_credentials_never_qualify() {
         let instructor = key(3);
-        let learner = derive_did_key(&key(1));
+        let learner = test_did(&key(1));
         let set = policy_set(&[policy(
             &[&instructor],
             vec![QualificationRoute::AcceptedIssuer],
@@ -1044,13 +1045,12 @@ mod tests {
             }
             .into(),
         );
-        let issuer = derive_did_key(&instructor);
-        let hybrid = crate::vc::sign::HybridSigningKey::from_ed25519_derived(instructor.clone());
+        let issuer = test_did(&instructor);
         let with_status = sign_credential(
             UnsignedCredential {
                 credential: with_status,
             },
-            &hybrid,
+            &instructor,
             &issuer,
         )
         .unwrap();

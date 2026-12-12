@@ -85,7 +85,7 @@ pub const VERIFY_ENTRIES: [(&str, &str); 2] = [
 /// Extra guidance shown under the selected verification.
 pub const VERIFY_HELP: [&str; 2] = [
     "Paste a credential straight in, or give a path. A bare credential \
-     verifies on its own — the issuer's did:key carries the public key — but \
+     verifies on its own — the issuer's did:peer:4 document commits to its public keys — but \
      revocation stays unknown without a bundle. Verify as of: check validity \
      at a past moment; defaults to now.",
     "The audience is required: a presentation built for one verifier is \

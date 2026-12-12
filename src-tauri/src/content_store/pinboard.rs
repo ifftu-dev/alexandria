@@ -29,12 +29,13 @@ pub fn declare_commitment(
     pinner_did: &Did,
     subject_did: &Did,
     scope: &[String],
-    signing_key: &ed25519_dalek::SigningKey,
+    signing_key: &alexandria_verify::vc::sign::HybridSigningKey,
 ) -> Result<PinboardCommitment, String> {
     let now = crate::clock::now_rfc3339();
     let mut commit = PinboardCommitment {
         id: format!("urn:uuid:{}", Uuid::new_v4()),
         pinner_did: pinner_did.as_str().to_string(),
+        pinner_did_document: Some(signing_key.long_did().as_str().to_string()),
         subject_did: subject_did.as_str().to_string(),
         scope: scope.to_vec(),
         commitment_since: now,
@@ -89,6 +90,7 @@ pub fn list_pinners_for(
             Ok(PinboardCommitment {
                 id: r.get(0)?,
                 pinner_did: r.get(1)?,
+                pinner_did_document: None,
                 subject_did: r.get(2)?,
                 scope,
                 commitment_since: r.get(4)?,
@@ -140,10 +142,16 @@ mod tests {
         let db = Database::open_in_memory().unwrap();
         db.run_migrations().unwrap();
         let sk = ed25519_dalek::SigningKey::from_bytes(&[1u8; 32]);
-        let pinner = crate::crypto::did::did_from_verifying_key(&sk.verifying_key());
+        let pinner = crate::crypto::did::test_did(&sk);
         let subject = Did("did:key:zSubject".into());
-        let commit =
-            declare_commitment(db.conn(), &pinner, &subject, &["credentials".into()], &sk).unwrap();
+        let commit = declare_commitment(
+            db.conn(),
+            &pinner,
+            &subject,
+            &["credentials".into()],
+            &crate::crypto::did::test_hybrid(&sk),
+        )
+        .unwrap();
         assert!(!commit.signature.is_empty());
         assert!(!commit.public_key.is_empty());
         assert_eq!(commit.subject_did, subject.as_str());
@@ -156,10 +164,16 @@ mod tests {
         let db = Database::open_in_memory().unwrap();
         db.run_migrations().unwrap();
         let sk = ed25519_dalek::SigningKey::from_bytes(&[2u8; 32]);
-        let pinner = crate::crypto::did::did_from_verifying_key(&sk.verifying_key());
+        let pinner = crate::crypto::did::test_did(&sk);
         let subject = Did("did:key:zSubject".into());
-        let c =
-            declare_commitment(db.conn(), &pinner, &subject, &["credentials".into()], &sk).unwrap();
+        let c = declare_commitment(
+            db.conn(),
+            &pinner,
+            &subject,
+            &["credentials".into()],
+            &crate::crypto::did::test_hybrid(&sk),
+        )
+        .unwrap();
         revoke_commitment(db.conn(), &c.id).unwrap();
         let rows = list_pinners_for(db.conn(), &subject).unwrap();
         assert!(
@@ -182,7 +196,8 @@ mod tests {
         db.run_migrations().unwrap();
         let commit = PinboardCommitment {
             id: "remote-1".into(),
-            pinner_did: "did:key:zRemote".into(),
+            pinner_did: "did:peer:4zRemote".into(),
+            pinner_did_document: None,
             subject_did: "did:key:zSubject".into(),
             scope: vec!["credentials".into()],
             commitment_since: "2026-04-13T00:00:00Z".into(),

@@ -2,13 +2,16 @@
 //
 // It exists as evidence rather than as shipped code: it uses no Alexandria
 // library, imports nothing but Node's standard crypto, and implements JCS by
-// hand in a dozen lines. Credentials carry a W3C Data Integrity proof set with
-// both `eddsa-jcs-2022` (JCS, SHA-256, Ed25519) and `mldsa65-jcs-2024` (JCS,
-// SHA-384, pure FIPS 204 ML-DSA-65). Both verify with Node's built-in crypto.
-// If this file passes every vector — and it does — then
-// the format is documented well enough for somebody else to implement, which is
-// the whole claim. It also implements the strict bounded JSON limits by hand
-// and checks them against the exact bytes in `limits/`.
+// hand in a dozen lines. Identities are four-key DIF `did:peer:4` identifiers
+// committing via SHA2-256 to an Ed25519 signing key, an ML-DSA-65 signing key,
+// an SLH-DSA-SHA2-192s reserve key, and an X-Wing sealing key. Credentials
+// carry a W3C Data Integrity proof set with both `eddsa-jcs-2022` (JCS,
+// SHA-256, Ed25519) and `mldsa65-jcs-2024` (JCS, SHA-384, pure FIPS 204
+// ML-DSA-65). Both verify with Node's built-in crypto. If this file passes
+// every vector — and it does — then the format is documented well enough for
+// somebody else to implement, which is the whole claim. It also implements the
+// strict bounded JSON limits by hand and checks them against the exact bytes
+// in `limits/`.
 //
 //   node crates/alexandria-verify/tests/vectors/independent-verifier.mjs
 //
@@ -29,10 +32,24 @@ const here = path => fileURLToPath(new URL(path, import.meta.url))
 
 const ALPHA = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
 function b58decode(s) {
+  if (!s.length) throw new Error('empty base58')
   let n = 0n
-  for (const c of s) n = n * 58n + BigInt(ALPHA.indexOf(c))
-  let hex = n.toString(16); if (hex.length % 2) hex = '0' + hex
-  return Buffer.from(hex, 'hex')
+  for (const c of s) {
+    const idx = ALPHA.indexOf(c)
+    if (idx < 0) throw new Error(`bad base58 char ${c}`)
+    n = n * 58n + BigInt(idx)
+  }
+  const bytes = []
+  while (n > 0n) {
+    bytes.push(Number(n & 0xffn))
+    n >>= 8n
+  }
+  bytes.reverse()
+  for (const c of s) {
+    if (c !== '1') break
+    bytes.unshift(0)
+  }
+  return Buffer.from(bytes)
 }
 
 // JCS (RFC 8785): keys sorted by UTF-16 code unit, no whitespace.
@@ -44,27 +61,142 @@ function jcs(v) {
   return '{' + keys.map(k => JSON.stringify(k) + ':' + jcs(v[k])).join(',') + '}'
 }
 
-function pubkeyFromDidKey(did) {
-  const mb = did.split(':')[2]
-  const raw = b58decode(mb.slice(1))            // strip 'z' multibase prefix
-  if (raw[0] !== 0xed || raw[1] !== 0x01) throw new Error('not ed25519-pub')
-  const spki = Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'), raw.subarray(2)])
-  return createPublicKey({ key: spki, format: 'der', type: 'spki' })
-}
-
+const ED25519_SPKI_PREFIX = Buffer.from('302a300506032b6570032100', 'hex')
 const MLDSA65_SPKI_PREFIX = Buffer.from(
   '308207b2300b0609608648016503040312038207a100',
   'hex',
 )
 
-function mldsa65PubkeyFromMultibase(mb) {
-  if (!mb.startsWith('u')) throw new Error('not multibase base64url')
-  const raw = Buffer.from(mb.slice(1), 'base64url')
-  if (raw.length !== 1954 || raw[0] !== 0x91 || raw[1] !== 0x24) {
-    throw new Error('not mldsa-65-pub (0x91 0x24)')
-  }
-  const spki = Buffer.concat([MLDSA65_SPKI_PREFIX, raw.subarray(2)])
+function ed25519KeyFromRaw(raw32) {
+  const spki = Buffer.concat([ED25519_SPKI_PREFIX, raw32])
   return createPublicKey({ key: spki, format: 'der', type: 'spki' })
+}
+
+function mldsa65KeyFromRaw(raw1952) {
+  const spki = Buffer.concat([MLDSA65_SPKI_PREFIX, raw1952])
+  return createPublicKey({ key: spki, format: 'der', type: 'spki' })
+}
+
+function parseDidPeer4ShortHash(did) {
+  if (typeof did !== 'string' || !did.startsWith('did:peer:4z')) return null
+  const rest = did.slice('did:peer:4'.length)
+  if (rest.includes(':') || rest.includes('#')) return null
+  try {
+    const mh = b58decode(rest.slice(1))
+    if (mh.length !== 34 || mh[0] !== 0x12 || mh[1] !== 0x20) return null
+    return mh.subarray(2)
+  } catch {
+    return null
+  }
+}
+
+function isLongDidPeer4(did) {
+  return typeof did === 'string' && did.startsWith('did:peer:4z') && did.slice('did:peer:4'.length).includes(':')
+}
+
+function isValidDidPeer4(did) {
+  if (parseDidPeer4ShortHash(did)) return true
+  if (isLongDidPeer4(did)) {
+    try {
+      resolveDidPeer4Long(did)
+      return true
+    } catch {
+      return false
+    }
+  }
+  return false
+}
+
+// Resolve a long-form `did:peer:4zQm...:z...`, verifying the SHA2-256 multihash
+// over the ASCII bytes of the encoded document and validating all four
+// Multikey verification methods and their relationships.
+function resolveDidPeer4Long(longDid, expectedShortDid = null) {
+  if (typeof longDid !== 'string' || !longDid.startsWith('did:peer:4z')) {
+    throw new Error('not a did:peer:4')
+  }
+  const rest = longDid.slice('did:peer:4'.length)
+  const colon = rest.indexOf(':')
+  if (colon < 0 || rest.indexOf(':', colon + 1) >= 0) {
+    throw new Error('not a long-form did:peer:4')
+  }
+  const hashPart = rest.slice(0, colon)
+  const encodedDoc = rest.slice(colon + 1)
+  const shortDid = `did:peer:4${hashPart}`
+  if (expectedShortDid && shortDid !== expectedShortDid) {
+    throw new Error('did:peer:4 short DID mismatch')
+  }
+  const expectedDigest = parseDidPeer4ShortHash(shortDid)
+  if (!expectedDigest) throw new Error('invalid SHA2-256 multihash')
+  if (!encodedDoc.startsWith('z')) throw new Error('encoded document is not base58btc')
+  const actualDigest = createHash('sha256').update(Buffer.from(encodedDoc, 'ascii')).digest()
+  if (!actualDigest.equals(expectedDigest)) {
+    throw new Error('did:peer:4 SHA2-256 hash mismatch')
+  }
+  const prefixed = b58decode(encodedDoc.slice(1))
+  if (prefixed.length < 2 || prefixed[0] !== 0x80 || prefixed[1] !== 0x04) {
+    throw new Error('did:peer:4 multicodec is not JSON (0x0200)')
+  }
+  const doc = JSON.parse(prefixed.subarray(2).toString('utf8'))
+  if (!Array.isArray(doc.verificationMethod) || doc.verificationMethod.length !== 4) {
+    throw new Error('did:peer:4 must commit to exactly 4 verification methods')
+  }
+  const methods = new Map()
+  for (const vm of doc.verificationMethod) {
+    if (vm.type !== 'Multikey' || typeof vm.id !== 'string' || typeof vm.publicKeyMultibase !== 'string') {
+      throw new Error('invalid Multikey entry')
+    }
+    methods.set(vm.id, vm.publicKeyMultibase)
+  }
+
+  const edMb = methods.get('#key-ed25519')
+  if (!edMb?.startsWith('z')) throw new Error('missing #key-ed25519')
+  const edPrefixed = b58decode(edMb.slice(1))
+  if (edPrefixed.length !== 34 || edPrefixed[0] !== 0xed || edPrefixed[1] !== 0x01) {
+    throw new Error('invalid #key-ed25519 multicodec')
+  }
+  const ed25519Raw = edPrefixed.subarray(2)
+
+  const mlMb = methods.get('#key-mldsa65')
+  if (!mlMb?.startsWith('u')) throw new Error('missing #key-mldsa65')
+  const mlPrefixed = Buffer.from(mlMb.slice(1), 'base64url')
+  if (mlPrefixed.length !== 1954 || mlPrefixed[0] !== 0x91 || mlPrefixed[1] !== 0x24) {
+    throw new Error('invalid #key-mldsa65 multicodec')
+  }
+  const mldsa65Raw = mlPrefixed.subarray(2)
+
+  const slhMb = methods.get('#key-slhdsa192s')
+  if (!slhMb?.startsWith('u')) throw new Error('missing #key-slhdsa192s')
+  const slhPrefixed = Buffer.from(slhMb.slice(1), 'base64url')
+  if (slhPrefixed.length !== 50 || slhPrefixed[0] !== 0xa4 || slhPrefixed[1] !== 0x24) {
+    throw new Error('invalid #key-slhdsa192s multicodec')
+  }
+
+  const xwMb = methods.get('#key-xwing')
+  if (!xwMb?.startsWith('u')) throw new Error('missing #key-xwing')
+  const xwPrefixed = Buffer.from(xwMb.slice(1), 'base64url')
+  if (xwPrefixed.length !== 1218 || xwPrefixed[0] !== 0x8e || xwPrefixed[1] !== 0x24) {
+    throw new Error('invalid #key-xwing multicodec')
+  }
+
+  const rel = name => Array.isArray(doc[name]) ? doc[name] : []
+  const auth = rel('authentication')
+  const assertM = rel('assertionMethod')
+  const ka = rel('keyAgreement')
+  if (!auth.includes('#key-ed25519')) throw new Error('#key-ed25519 missing from authentication')
+  if (!assertM.includes('#key-ed25519') || !assertM.includes('#key-mldsa65')) {
+    throw new Error('assertionMethod must include #key-ed25519 and #key-mldsa65')
+  }
+  if (!ka.includes('#key-xwing')) throw new Error('#key-xwing missing from keyAgreement')
+  if (auth.includes('#key-slhdsa192s') || assertM.includes('#key-slhdsa192s') || ka.includes('#key-slhdsa192s')) {
+    throw new Error('#key-slhdsa192s reserve key must not hold day-to-day relationships')
+  }
+
+  return {
+    shortDid,
+    ed25519Raw,
+    ed25519Key: ed25519KeyFromRaw(ed25519Raw),
+    mldsa65Key: mldsa65KeyFromRaw(mldsa65Raw),
+  }
 }
 
 function hoistContextMatches(docCtx, proofCtx) {
@@ -113,9 +245,7 @@ function descriptorValid(d) {
   const name = String(d.name)
   if (!name || name.trim() !== name || [...name].length > 120 || /\p{Cc}/u.test(name)) return false
   if (!Array.isArray(d.keys) || d.keys.length === 0 || d.keys.length > 8) return false
-  return d.keys.every(k => {
-    try { return String(k).startsWith('did:key:') && !!pubkeyFromDidKey(k) } catch { return false }
-  })
+  return d.keys.every(k => parseDidPeer4ShortHash(k) !== null)
 }
 
 function organisationBacking(issuerId, issuerDomain, descriptor) {
@@ -144,35 +274,40 @@ for (const f of readdirSync(here('.')).filter(f => f.endsWith('.json')).sort()) 
     }
   }
 
-  // 3-5: the issuer's key, then every proof in the proof set.
-  // `issuer` is the DID, or an object whose `id` is the DID (VC 2.0).
+  // 3-5: resolve the issuer's hash-verified four-key did:peer:4 document,
+  // then verify every proof in the proof set against its committed keys.
   const issuerId = typeof vc.issuer === 'string' ? vc.issuer : String(vc.issuer?.id)
   let validSignature = false
   let issuerResolved = false
   const pendingReasons = []
-  let key
+  let keys = null
   try {
-    // Key: a did:key is its key, whatever the registry says; any other DID
-    // method is looked up in the registry.
-    const row = (v.store?.keyRegistry ?? []).find(r => r.did === issuerId)
-    if (issuerId.startsWith('did:key:u')) {
-      key = mldsa65PubkeyFromMultibase(issuerId.slice('did:key:'.length))
+    if (isLongDidPeer4(issuerId)) {
+      if (vc.issuerDidDocument && vc.issuerDidDocument !== issuerId) {
+        throw new Error('issuerDidDocument disagrees with long issuer DID')
+      }
+      keys = resolveDidPeer4Long(issuerId)
       issuerResolved = true
-    } else if (issuerId.startsWith('did:key:')) {
-      key = pubkeyFromDidKey(issuerId)
-      issuerResolved = true
-    } else if (row) {
-      const spki = Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'),
-                                  Buffer.from(row.publicKeyHex, 'hex')])
-      key = createPublicKey({ key: spki, format: 'der', type: 'spki' })
-      issuerResolved = true
-    } else {
-      pendingReasons.push('issuer_key_missing')
+    } else if (parseDidPeer4ShortHash(issuerId)) {
+      if (typeof vc.issuerDidDocument === 'string') {
+        keys = resolveDidPeer4Long(vc.issuerDidDocument, issuerId)
+        issuerResolved = true
+      } else {
+        const stored = (v.store?.didDocuments ?? {})[issuerId]
+        if (typeof stored === 'string') {
+          keys = resolveDidPeer4Long(stored, issuerId)
+          issuerResolved = true
+        } else {
+          pendingReasons.push('issuer_key_missing')
+        }
+      }
     }
+    // Any non-did:peer:4 identifier (including legacy did:key) is rejected outright.
   } catch {
     issuerResolved = false
+    keys = null
   }
-  if (key && missingRequiredSuites.length === 0) {
+  if (keys && missingRequiredSuites.length === 0) {
     try {
       if (proofs.length === 0) throw new Error('empty proof set')
       const seen = new Set()
@@ -190,19 +325,20 @@ for (const f of readdirSync(here('.')).filter(f => f.endsWith('.json')).sort()) 
         const [controller, fragment] = String(p.verificationMethod).split('#')
         if (controller !== issuerId || !fragment) throw new Error('method not controlled by issuer')
         if (p.cryptosuite === 'eddsa-jcs-2022') {
+          if (fragment !== 'key-ed25519') throw new Error('unexpected Ed25519 fragment')
           if (!String(p.proofValue).startsWith('z')) throw new Error('not multibase base58btc')
           const sig = b58decode(p.proofValue.slice(1))
           if (sig.length !== 64) throw new Error('not an Ed25519 signature')
           const hashData = suiteHashData(document, p, 'sha256')
-          if (!verify(null, hashData, key, sig)) throw new Error('eddsa verify failed')
+          if (!verify(null, hashData, keys.ed25519Key, sig)) throw new Error('eddsa verify failed')
           verified++
         } else if (p.cryptosuite === 'mldsa65-jcs-2024') {
-          const pqKey = mldsa65PubkeyFromMultibase(fragment)
+          if (fragment !== 'key-mldsa65') throw new Error('unexpected ML-DSA-65 fragment')
           if (!String(p.proofValue).startsWith('u')) throw new Error('not multibase base64url')
           const sig = Buffer.from(p.proofValue.slice(1), 'base64url')
           if (sig.length !== 3309) throw new Error('not an ML-DSA-65 signature')
           const hashData = suiteHashData(document, p, 'sha384')
-          if (!verify(null, hashData, pqKey, sig)) throw new Error('mldsa65 verify failed')
+          if (!verify(null, hashData, keys.mldsa65Key, sig)) throw new Error('mldsa65 verify failed')
           verified++
         }
       }
@@ -212,9 +348,7 @@ for (const f of readdirSync(here('.')).filter(f => f.endsWith('.json')).sort()) 
 
   // 6: expiry, subject binding, and conclusive status evidence
   const expired = !!(vc.validUntil && vc.validUntil < v.verificationTime)
-  const subjectBound = String(vc.credentialSubject.id).startsWith('did:')
-  // `credentialStatus` is one entry or a list of them. Each entry's purpose
-  // says which fact its list's bit decides; other purposes are skipped.
+  const subjectBound = isValidDidPeer4(vc.credentialSubject?.id)
   const facts = { revocation: false, suspension: false }
   const missingReason = { revocation: 'status_list_missing', suspension: 'suspension_list_missing' }
   let statusValid = true
@@ -244,8 +378,7 @@ for (const f of readdirSync(here('.')).filter(f => f.endsWith('.json')).sort()) 
   const integrityAnchored = false
 
   // 7: a coverage statement named by relatedResource must be the one the
-  // integrity assertion names by digest. The digest is the address's last
-  // part, so this needs no statement registry and no BLAKE3.
+  // integrity assertion names by digest.
   const statementDigest = id => {
     const urn = 'urn:alexandria:coverage-statement:'
     let digest = null
@@ -261,13 +394,7 @@ for (const f of readdirSync(here('.')).filter(f => f.endsWith('.json')).sort()) 
     .map(r => statementDigest(String(r.id)))
     .some(d => d !== null && d !== namedDigest)
 
-  // 8: answer custody. A self-issued credential (issuer is the subject)
-  // cannot state `issuer` custody or carry a hosted attempt entry; a hosted
-  // attempt entry must be the only one, say the issuer held the answers and
-  // graded (with any score a fraction in [0,1]), and sit beside an assertion stating `issuer` custody. Any other
-  // credential stating `issuer` custody without such an entry is unproven:
-  // a candidate's second key is not self-issued by the DID test. An
-  // assertion that states no custody reads as `device`.
+  // 8: answer custody.
   const selfIssued = issuerId === String(vc.credentialSubject.id)
   const custody = vc.integrity ? (vc.integrity.answerCustody ?? 'device') : null
   const hostedEntries = (vc.evidence ?? []).filter(e =>
@@ -299,15 +426,12 @@ for (const f of readdirSync(here('.')).filter(f => f.endsWith('.json')).sort()) 
     !coverageStatementMismatch && custodyDefects.length === 0
   const acceptanceDecision = !passes ? 'reject' : pendingReasons.length ? 'pending' : 'accept'
 
-  // coverageStatementMismatch, custodyDefects, and missingRequiredSuites are
-  // omitted from a result while false or empty.
   const e = { coverageStatementMismatch: false, custodyDefects: [], missingRequiredSuites: [], ...v.expect }
   const got = {
     validSignature, missingRequiredSuites, issuerResolved, revoked, statusValid, expired, subjectBound,
     integrityAnchored, suspended, superseded, coverageStatementMismatch,
     custodyDefects, pendingReasons, acceptanceDecision,
   }
-  // Organisation backing: only vectors that state an expectation test it.
   if (v.expectOrganisationBacking) {
     got.organisationBacking = organisationBacking(issuerId, vc.issuer?.domain, v.organisationDescriptor)
     e.organisationBacking = v.expectOrganisationBacking
@@ -324,9 +448,8 @@ for (const f of readdirSync(here('.')).filter(f => f.endsWith('.json')).sort()) 
     fail++
   } else pass++
 }
-// Untrusted input limits (README.md, "Untrusted input limits"). Each case is
-// exact raw bytes: a verifier must accept them, or refuse them for the same
-// reason, before any typed decoding or signature work.
+
+// Untrusted input limits (README.md, "Untrusted input limits").
 function strictParse(bytes, limits) {
   if (bytes.length > limits.maxBytes) return 'too_large'
   let text
@@ -387,7 +510,6 @@ function strictParse(bytes, limits) {
       if ((n < 0n ? -n : n) > MAX_SAFE) refuse('unsafe_number')
     } else {
       const x = Number(m[0])
-      // A literal that overflows a double is malformed, not merely unsafe.
       if (!Number.isFinite(x)) refuse('invalid')
       if (Math.abs(x) > Number(MAX_SAFE)) refuse('unsafe_number')
     }
@@ -461,21 +583,8 @@ for (const c of manifest.cases) {
 
 // Course completion endorsements (README.md, "Course completion
 // endorsements"). Strict bounded parsing first, then the binding, attestor
-// authorization, key identity, and the domain-separated Ed25519 signature.
-function b58encode(bytes) {
-  let n = BigInt('0x' + Buffer.from(bytes).toString('hex'))
-  let out = ''
-  while (n > 0n) {
-    out = ALPHA[Number(n % 58n)] + out
-    n /= 58n
-  }
-  for (const byte of bytes) {
-    if (byte !== 0) break
-    out = '1' + out
-  }
-  return out
-}
-
+// authorization, hash-verified did:peer:4 key identity, and the
+// domain-separated Ed25519 signature.
 function endorsementOutcome(bytes, context) {
   const structural = strictParse(bytes, context.limits)
   if (structural !== 'accept') return structural
@@ -487,21 +596,22 @@ function endorsementOutcome(bytes, context) {
     return 'unauthorized_attestor'
   }
   if (!/^[0-9a-f]{64}$/.test(endorsement.attestor_public_key_hex)) return 'invalid_public_key'
-  const rawKey = Buffer.from(endorsement.attestor_public_key_hex, 'hex')
-  const did = 'did:key:z' + b58encode(Buffer.concat([Buffer.from([0xed, 0x01]), rawKey]))
-  if (did !== endorsement.attestor_did) return 'identity_mismatch'
+  let resolved
+  try {
+    resolved = resolveDidPeer4Long(authorized.did_document, endorsement.attestor_did)
+  } catch {
+    return 'identity_mismatch'
+  }
+  if (resolved.ed25519Raw.toString('hex') !== endorsement.attestor_public_key_hex) {
+    return 'identity_mismatch'
+  }
   if (!/^[0-9a-f]{128}$/.test(endorsement.signature_hex)) return 'invalid_signature'
-  const key = createPublicKey({
-    key: Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'), rawKey]),
-    format: 'der',
-    type: 'spki',
-  })
   const message = Buffer.concat([
     Buffer.from(context.domain, 'utf8'),
     Buffer.from([0]),
     Buffer.from(jcs(context.expectedBinding), 'utf8'),
   ])
-  return verify(null, message, key, Buffer.from(endorsement.signature_hex, 'hex'))
+  return verify(null, message, resolved.ed25519Key, Buffer.from(endorsement.signature_hex, 'hex'))
     ? 'valid'
     : 'invalid_signature'
 }

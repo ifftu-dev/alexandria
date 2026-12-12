@@ -17,8 +17,8 @@ vi.mock('../useLocalApi', () => ({ useLocalApi: () => ({ invoke: mocks.invoke })
 
 const NOW = '2026-12-01T10:00:00Z'
 const STATUS_DATE = '2026-11-12T08:00:00Z'
-const ISSUER = 'did:key:issuer'
-const LEARNER = 'did:key:learner'
+const ISSUER = 'did:peer:4zQmissuer'
+const LEARNER = 'did:peer:4zQmlearner'
 const NOT_SUPPLIED = { outcome: 'not_supplied' } as const
 
 function credential(id: string, { withStatus = true, issuer = ISSUER } = {}): VerifiableCredential {

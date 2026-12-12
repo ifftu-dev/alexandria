@@ -348,15 +348,14 @@ pub async fn claim_username(state: State<'_, AppState>) -> Result<UsernameClaim,
     }
 
     // Signing key from the unlocked wallet.
-    let signing_key = {
+    let (hybrid_key, did) = {
         let ks_guard = state.keystore.lock().await;
         let ks = ks_guard.as_ref().ok_or("vault is locked — unlock first")?;
         let mnemonic = ks.retrieve_mnemonic().map_err(|e| e.to_string())?;
         drop(ks_guard);
         let w = wallet::wallet_from_mnemonic(&mnemonic).map_err(|e| e.to_string())?;
-        w.signing_key.clone()
+        (w.hybrid_signing_key(), w.did.clone())
     };
-    let did = crate::crypto::did::derive_did_key(&signing_key);
 
     // Refuse to claim over a verified earlier claim by someone else.
     let (existing, _) = resolve_claims(&state, &username).await?;
@@ -375,7 +374,7 @@ pub async fn claim_username(state: State<'_, AppState>) -> Result<UsernameClaim,
             e.release = None;
             e
         }
-        _ => UsernameClaim::create(&username, &did, claimed_at, &signing_key),
+        _ => UsernameClaim::create(&username, &did, claimed_at, &hybrid_key),
     };
 
     // Cache locally first; DHT publish is best-effort (offline nodes
@@ -597,20 +596,19 @@ pub async fn set_username(
     // UI returns immediately. Receipt + DHT publish run in the
     // background — they're best-effort (republished on every p2p
     // start) and can take several network round-trips.
-    let signing_key = {
+    let (hybrid_key, did) = {
         let ks_guard = state.keystore.lock().await;
         let ks = ks_guard.as_ref().ok_or("vault is locked — unlock first")?;
         let mnemonic = ks.retrieve_mnemonic().map_err(|e| e.to_string())?;
         drop(ks_guard);
         let w =
             crate::crypto::wallet::wallet_from_mnemonic(&mnemonic).map_err(|e| e.to_string())?;
-        w.signing_key.clone()
+        (w.hybrid_signing_key(), w.did.clone())
     };
-    let did = crate::crypto::did::derive_did_key(&signing_key);
     let claimed_at = current_unix_seconds()?;
-    let claim = UsernameClaim::create(&username, &did, claimed_at, &signing_key);
+    let claim = UsernameClaim::create(&username, &did, claimed_at, &hybrid_key);
     let released_old = old_released.filter(|c| c.did == did.as_str()).map(|mut c| {
-        c.release(claimed_at, &signing_key);
+        c.release(claimed_at, hybrid_key.ed25519());
         c
     });
     let persisted_username = username.clone();
@@ -732,7 +730,7 @@ mod tests {
     use ed25519_dalek::SigningKey;
 
     use super::*;
-    use crate::crypto::did::derive_did_key;
+    use crate::crypto::did::test_did as derive_did_key;
     use crate::db::Database;
 
     fn test_db() -> Database {
@@ -752,7 +750,12 @@ mod tests {
     fn claim(username: &str) -> UsernameClaim {
         let key = SigningKey::from_bytes(&[7; 32]);
         let did = derive_did_key(&key);
-        UsernameClaim::create(username, &did, 1_700_000_000, &key)
+        UsernameClaim::create(
+            username,
+            &did,
+            1_700_000_000,
+            &crate::crypto::did::test_hybrid(&key),
+        )
     }
 
     #[test]

@@ -36,7 +36,7 @@ const baseBundle = {
 
 const panel = {
   interviewId: 'int-1', organization: 'IFFTU', orgDomain: 'alexandria.ifftu.dev', roleLabel: 'Engineering Manager',
-  status: 'accepted', chosenSlot: null, candidate: { did: 'did:key:z6Mk', displayName: 'Demo Learner' },
+  status: 'accepted', chosenSlot: null, candidate: { did: 'did:peer:4zQm', displayName: 'Demo Learner' },
   criteria: ['Communication', 'Technical depth'], me: { id: 'p1', name: 'Asha' }, panel: [{ id: 'p1', name: 'Asha' }],
   room: { ticket: null, openingId: null, eventId: null, openedAt: null, expiresAt: null, live: false },
   candidateEvidence: [],

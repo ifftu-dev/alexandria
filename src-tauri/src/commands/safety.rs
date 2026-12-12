@@ -330,15 +330,16 @@ pub(crate) async fn check_routes(
 }
 
 fn learner_endpoint(
-    key: &ed25519_dalek::SigningKey,
+    key: &alexandria_verify::vc::sign::HybridSigningKey,
     device_id: &[u8; 32],
 ) -> Result<Endpoint, String> {
-    let peer = crate::p2p::network::derive_libp2p_keypair(&key.to_bytes(), device_id)
+    let peer = crate::p2p::network::derive_libp2p_keypair(&key.ed25519().to_bytes(), device_id)
         .map_err(|e| e.to_string())?
         .public()
         .to_peer_id();
     Ok(Endpoint {
-        did: alexandria_verify::did::derive_did_key(key).as_str().into(),
+        did: key.short_did().as_str().into(),
+        did_document: Some(key.long_did().as_str().into()),
         peer: peer.to_string(),
         addresses: Vec::new(),
     })
@@ -346,11 +347,11 @@ fn learner_endpoint(
 
 async fn learner_identity(
     state: &State<'_, AppState>,
-) -> Result<(ed25519_dalek::SigningKey, Endpoint), String> {
+) -> Result<(alexandria_verify::vc::sign::HybridSigningKey, Endpoint), String> {
     let (key, _) = Issuer::from_keystore(&state.keystore)
         .await
         .map_err(|e| e.to_string())?
-        .into_parts();
+        .into_hybrid_parts();
     let device =
         crate::p2p::device_id::load_or_create(&state.app_data_dir).map_err(|e| e.to_string())?;
     let endpoint = learner_endpoint(&key, &device)?;
@@ -583,11 +584,11 @@ pub struct Settings {
 
 async fn identity(
     state: &State<'_, AppState>,
-) -> Result<(ed25519_dalek::SigningKey, Endpoint), String> {
+) -> Result<(alexandria_verify::vc::sign::HybridSigningKey, Endpoint), String> {
     let (key, did) = Issuer::from_keystore(&state.keystore)
         .await
         .map_err(|e| e.to_string())?
-        .into_parts();
+        .into_hybrid_parts();
     let status = state
         .p2p_node
         .lock()
@@ -624,10 +625,12 @@ async fn identity(
     );
     addresses.dedup();
     addresses.truncate(16);
+    let did_document = Some(key.long_did().as_str().into());
     Ok((
         key,
         Endpoint {
             did: did.as_str().into(),
+            did_document,
             peer,
             addresses,
         },
@@ -658,7 +661,7 @@ async fn descriptor(domain: &str) -> Result<alexandria_verify::org::OrgDescripto
 }
 
 fn parse_appointment(code: &str) -> Result<Document, String> {
-    if code.len() > 16000 {
+    if code.len() > 64_000 {
         return Err("appointment is too large".into());
     }
     serde_json::from_str(code).map_err(|e| e.to_string())

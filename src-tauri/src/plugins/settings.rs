@@ -393,7 +393,7 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    const DID: &str = "did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK";
+    const DID: &str = "did:peer:4zQmWJsTd59GJNhbQtse6XtcUU8wqS4BgQ2f4axw3P1GGw2G";
 
     fn test_db() -> Database {
         let db = Database::open_in_memory().expect("db");

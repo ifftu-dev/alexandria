@@ -33,7 +33,7 @@ use serde::{Deserialize, Serialize};
 use alexandria_verify::attestation::{AttestationOutcome, Platform};
 use alexandria_verify::coverage::{self, CoverageStatement};
 use alexandria_verify::custody::{CustodyDefect, Grader, HostedAttemptEvidence};
-use alexandria_verify::did::{derive_did_key, Did, KeyRegistryEntry};
+use alexandria_verify::did::Did;
 use alexandria_verify::integrity::AnswerCustody;
 use alexandria_verify::org::{organisation_backing, OrgDescriptor, OrganisationBacking};
 use alexandria_verify::vc::sign::{
@@ -82,10 +82,9 @@ struct Vector {
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct VectorStore {
-    /// Registered issuer keys, hex-encoded, keyed by DID. Consulted only for
-    /// an issuer whose DID is not self-resolving; a `did:key` ignores it.
+    /// Cached long-form `did:peer:4` documents, keyed by short DID.
     #[serde(default)]
-    key_registry: Vec<RegistryRow>,
+    did_documents: BTreeMap<String, String>,
     /// Status-list bits, hex-encoded, keyed by list id.
     #[serde(default)]
     status_lists: BTreeMap<String, String>,
@@ -93,26 +92,11 @@ struct VectorStore {
     superseded: Vec<String>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct RegistryRow {
-    did: String,
-    key_id: String,
-    public_key_hex: String,
-}
-
 impl VerificationStore for VectorStore {
-    fn registered_key(&self, did: &Did) -> StoreLookup<KeyRegistryEntry> {
-        self.key_registry
-            .iter()
-            .find(|r| r.did == did.as_str())
-            .and_then(|r| {
-                Some(KeyRegistryEntry {
-                    did: did.clone(),
-                    key_id: r.key_id.clone(),
-                    public_key_bytes: hex::decode(&r.public_key_hex).ok()?,
-                })
-            })
+    fn did_document(&self, did: &Did) -> StoreLookup<String> {
+        self.did_documents
+            .get(did.as_str())
+            .cloned()
             .map(StoreLookup::Found)
             .unwrap_or(StoreLookup::Missing)
     }
@@ -159,6 +143,7 @@ fn skeleton(issuer: Did, subject: Did, valid_until: Option<&str>) -> VerifiableC
         id: Some("urn:uuid:vector-credential".into()),
         type_: vec!["VerifiableCredential".into(), "FormalCredential".into()],
         issuer: issuer.into(),
+        issuer_did_document: None,
         valid_from: "2026-01-01T00:00:00Z".into(),
         valid_until: valid_until.map(str::to_string),
         credential_subject: CredentialSubject {
@@ -191,8 +176,11 @@ fn vectors_dir() -> PathBuf {
 
 fn build_all() -> Vec<(&'static str, Vector)> {
     let issuer_key = key("vector-issuer");
-    let issuer = derive_did_key(&issuer_key);
-    let subject = derive_did_key(&key("vector-subject"));
+    let issuer_hybrid = HybridSigningKey::from_ed25519_derived(issuer_key.clone());
+    let issuer = issuer_hybrid.short_did().clone();
+    let subject = HybridSigningKey::from_ed25519_derived(key("vector-subject"))
+        .short_did()
+        .clone();
     let default_policy = VerificationPolicy::default();
 
     let signed = |vc: VerifiableCredential, k: &SigningKey, did: &Did| {
@@ -215,7 +203,8 @@ fn build_all() -> Vec<(&'static str, Vector)> {
             Vector {
                 description:
                     "A correctly signed credential with no expiry, verified with no local \
-                              context. did:key self-resolution supplies the issuer key."
+                              context. Hash-verified did:peer:4 self-resolution supplies the \
+                              issuer's Ed25519 and ML-DSA-65 keys."
                         .into(),
                 verification_time: NOW.into(),
                 policy: default_policy.clone(),
@@ -259,17 +248,22 @@ fn build_all() -> Vec<(&'static str, Vector)> {
         ));
     }
     {
-        let external_issuer = Did("did:web:issuer.example".into());
-        let vc = signed(
-            skeleton(external_issuer.clone(), subject.clone(), None),
+        let mut vc = signed(
+            skeleton(issuer.clone(), subject.clone(), None),
             &issuer_key,
-            &external_issuer,
+            &issuer,
         );
+        vc.issuer_did_document = None;
         let expect = verify_credential(&VectorStore::default(), &vc, NOW, &default_policy);
+        assert_eq!(expect.acceptance_decision, AcceptanceDecision::Pending);
+        assert_eq!(
+            expect.pending_reasons,
+            vec![alexandria_verify::vc::VerificationPendingReason::IssuerKeyMissing]
+        );
         out.push((
             "12-missing-issuer-key",
             Vector {
-                description: "The issuer uses a DID method that is not self-resolving in this verifier and no key binding is supplied. The decision remains pending until that binding is acquired."
+                description: "The credential carries a short-form did:peer:4 issuer without an attached issuerDidDocument and no matching document is supplied in the store. The decision remains pending until the hash-verified document is acquired."
                     .into(),
                 verification_time: NOW.into(),
                 policy: default_policy.clone(),
@@ -567,32 +561,32 @@ fn build_all() -> Vec<(&'static str, Vector)> {
 
     // --- issuer resolution ----------------------------------------------
     {
-        // A did:key is its key. The verifier is handed registry state for the
-        // issuer's DID naming some other key (stale, forged, or left over from
-        // the retired rotation feature): it must not change which key the
-        // signature is checked against.
+        // A did:peer:4 short DID commits cryptographically to its 4-key
+        // document via SHA2-256. The verifier is handed a poisoned store entry
+        // mapping the issuer's DID to another key's document: the attached
+        // hash-verified issuerDidDocument takes precedence and verifies.
         let vc = signed(
             skeleton(issuer.clone(), subject.clone(), None),
             &issuer_key,
             &issuer,
         );
+        let other = HybridSigningKey::from_ed25519_derived(key("vector-issuer-v2"));
+        let mut did_documents = BTreeMap::new();
+        did_documents.insert(issuer.as_str().to_string(), other.long_did().0.clone());
         let store = VectorStore {
-            key_registry: vec![RegistryRow {
-                did: issuer.as_str().to_string(),
-                key_id: "key-2".into(),
-                public_key_hex: hex::encode(key("vector-issuer-v2").verifying_key().as_bytes()),
-            }],
+            did_documents,
             ..Default::default()
         };
         let expect = verify_credential(&store, &vc, NOW, &default_policy);
         out.push((
             "08-did-key-ignores-registry",
             Vector {
-                description: "A did:key issuer, verified with registry state supplied for that \
-                              DID that names a different key. A did:key resolves to the key in \
-                              its identifier, always: the registry entry is ignored and the \
-                              credential verifies under the embedded key."
-                    .into(),
+                description:
+                    "A did:peer:4 issuer with a hash-verified issuerDidDocument, verified \
+                              with a poisoned store entry mapping that DID to a different key's \
+                              document. The self-certifying document verifies and the poisoned \
+                              store entry cannot redirect verification."
+                        .into(),
                 verification_time: NOW.into(),
                 policy: default_policy.clone(),
                 credential: vc,
@@ -651,7 +645,9 @@ fn build_all() -> Vec<(&'static str, Vector)> {
             organisation_descriptor: Some(descriptor),
         }
     };
-    let successor = derive_did_key(&key("vector-org-successor"));
+    let successor = HybridSigningKey::from_ed25519_derived(key("vector-org-successor"))
+        .short_did()
+        .clone();
     let descriptor = |domain: &str, name: &str, keys: &[&Did]| OrgDescriptor {
         format: alexandria_verify::org::DESCRIPTOR_FORMAT.into(),
         domain: domain.into(),
@@ -845,7 +841,9 @@ fn build_all() -> Vec<(&'static str, Vector)> {
     // --- answer custody and hosted attempts -------------------------------
     {
         let learner_key = key("vector-learner");
-        let learner = derive_did_key(&learner_key);
+        let learner = HybridSigningKey::from_ed25519_derived(learner_key.clone())
+            .short_did()
+            .clone();
         let core_probed = coverage::statement("3", "core", "probed", None).expect("v3 statement");
         let attested_probed =
             coverage::statement("3", "attested", "probed", None).expect("v3 statement");
@@ -970,7 +968,9 @@ fn build_all() -> Vec<(&'static str, Vector)> {
         // self-issued by the DID test, yet nobody but the candidate stands
         // behind it.
         let second_key = key("vector-second-key");
-        let second = derive_did_key(&second_key);
+        let second = HybridSigningKey::from_ed25519_derived(second_key.clone())
+            .short_did()
+            .clone();
         let mut unproven = skeleton(second.clone(), learner.clone(), None);
         unproven.integrity = Some(stating(&core_probed, AnswerCustody::Issuer));
         unproven.related_resource = vec![coverage::related_resource(&core_probed, None)];
@@ -1031,9 +1031,11 @@ fn build_all() -> Vec<(&'static str, Vector)> {
         ));
     }
     {
+        let mut unsigned = skeleton(issuer.clone(), subject.clone(), None);
+        unsigned.issuer_did_document = Some(issuer_hybrid.long_did().0.clone());
         let vc = sign_credential_eddsa_only(
             UnsignedCredential {
-                credential: skeleton(issuer.clone(), subject.clone(), None),
+                credential: unsigned,
             },
             &issuer_key,
             &issuer,
@@ -1046,6 +1048,60 @@ fn build_all() -> Vec<(&'static str, Vector)> {
                 description: "A credential carrying only an eddsa-jcs-2022 proof under \
                               Alexandria's default hybrid policy. Rejected with a distinct \
                               missingRequiredSuites entry naming mldsa65-jcs-2024."
+                    .into(),
+                verification_time: NOW.into(),
+                policy: default_policy.clone(),
+                credential: vc,
+                store: VectorStore::default(),
+                expect,
+                organisation_descriptor: None,
+                expect_organisation_backing: None,
+            },
+        ));
+    }
+    {
+        // Tampered issuerDidDocument (different key's long-form document
+        // attached to issuer's short DID) must fail hash verification.
+        let mut vc = signed(
+            skeleton(issuer.clone(), subject.clone(), None),
+            &issuer_key,
+            &issuer,
+        );
+        let other = HybridSigningKey::from_ed25519_derived(key("vector-tampered-doc"));
+        vc.issuer_did_document = Some(other.long_did().0.clone());
+        let expect = verify_credential(&VectorStore::default(), &vc, NOW, &default_policy);
+        out.push((
+            "34-tampered-did-document",
+            Vector {
+                description: "A did:peer:4 credential whose attached issuerDidDocument hashes \
+                              to a different short DID than the credential's issuer. Hash \
+                              verification rejects it before any signature is accepted."
+                    .into(),
+                verification_time: NOW.into(),
+                policy: default_policy.clone(),
+                credential: vc,
+                store: VectorStore::default(),
+                expect,
+                organisation_descriptor: None,
+                expect_organisation_backing: None,
+            },
+        ));
+    }
+    {
+        // Legacy did:key issuer is rejected outright under did:peer:4.
+        let mut vc = signed(
+            skeleton(issuer.clone(), subject.clone(), None),
+            &issuer_key,
+            &issuer,
+        );
+        vc.issuer = Did("did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK".into()).into();
+        vc.issuer_did_document = None;
+        let expect = verify_credential(&VectorStore::default(), &vc, NOW, &default_policy);
+        out.push((
+            "35-legacy-did-key-rejected",
+            Vector {
+                description: "A legacy did:key issuer credential is rejected outright: only \
+                              four-key did:peer:4 issuers are accepted."
                     .into(),
                 verification_time: NOW.into(),
                 policy: default_policy.clone(),
@@ -1363,8 +1419,8 @@ fn a_did_key_issuer_resolves_its_embedded_key_despite_registry_state() {
         .find(|(name, _)| *name == "08-did-key-ignores-registry")
         .expect("the stale-registry vector exists");
     assert!(
-        !v.store.key_registry.is_empty(),
-        "the vector must supply registry state for the issuer"
+        !v.store.did_documents.is_empty(),
+        "the vector must supply poisoned store state for the issuer"
     );
     assert!(v.expect.issuer_resolved);
     assert!(v.expect.valid_signature);

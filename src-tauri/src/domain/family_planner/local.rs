@@ -1,31 +1,41 @@
 //! One encrypted exchange per locally managed child and planner owner. The
 //! parent profile keeps the calendar; the exchange contains only this role.
 use super::{learner_plan, receive_learner_choice, LearnerPlan, LearnerRequest};
-use crate::crypto::did::{derive_did_key, resolve_did_key, Did};
+use crate::crypto::did::{parse_short_did, resolve_ed25519_with_doc, Did, IdentityPublicKeys};
 use crate::db::Database;
 use crate::profile::{ProfileId, ProfileManager};
+use alexandria_verify::vc::sign::HybridSigningKey;
 use anyhow::{ensure, Result};
-use ed25519_dalek::{Signature, Signer, SigningKey};
+use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use rusqlite::{params, Connection, OptionalExtension};
 use std::path::Path;
+
+fn owner_fingerprint(adult: &Did) -> Result<&str> {
+    parse_short_did(adult.as_str())?;
+    adult
+        .as_str()
+        .strip_prefix("did:peer:4")
+        .ok_or_else(|| anyhow::anyhow!("Invalid planner owner"))
+}
 
 pub(super) fn open(
     root: &Path,
     signer: &SigningKey,
-    peer: &Did,
+    peer_key: &VerifyingKey,
     adult: &Did,
+    adult_long_did: Option<&str>,
     create: bool,
 ) -> Result<Database> {
-    let peer_key = resolve_did_key(peer)?;
-    let fingerprint = adult
-        .as_str()
-        .strip_prefix("did:key:")
-        .ok_or_else(|| anyhow::anyhow!("Invalid planner owner"))?;
-    resolve_did_key(adult)?;
+    let fingerprint = owner_fingerprint(adult)?;
     let dir = root.join("family-plans");
     let path = dir.join(fingerprint).with_extension("db");
+    let did_path = dir.join(fingerprint).with_extension("did");
     if create {
         std::fs::create_dir_all(&dir)?;
+        if let Some(long_did) = adult_long_did {
+            IdentityPublicKeys::from_long_did_matching_short(adult, long_did)?;
+            std::fs::write(&did_path, long_did)?;
+        }
     } else {
         ensure!(path.is_file(), "Local plan unavailable");
     }
@@ -46,6 +56,18 @@ pub(super) fn open(
     Ok(db)
 }
 
+fn read_owner_ed25519(root: &Path, adult: &Did) -> Result<VerifyingKey> {
+    let fingerprint = owner_fingerprint(adult)?;
+    let did_path = root
+        .join("family-plans")
+        .join(fingerprint)
+        .with_extension("did");
+    let long_did = std::fs::read_to_string(&did_path)
+        .map_err(|_| anyhow::anyhow!("Local planner owner document unavailable"))?;
+    let identity = IdentityPublicKeys::from_long_did_matching_short(adult, long_did.trim())?;
+    Ok(identity.ed25519)
+}
+
 fn confirmation(adult: &Did, learner: &Did, access: &str, data: &str) -> Result<Vec<u8>> {
     Ok(serde_json::to_vec(&(
         "family-planner-choice-v1",
@@ -56,9 +78,14 @@ fn confirmation(adult: &Did, learner: &Did, access: &str, data: &str) -> Result<
     ))?)
 }
 
-pub fn sync_parent(conn: &Connection, manager: &ProfileManager, signer: &SigningKey) -> Result<()> {
+pub fn sync_parent(
+    conn: &Connection,
+    manager: &ProfileManager,
+    signer: &HybridSigningKey,
+) -> Result<()> {
     super::require_guardian(conn)?;
-    let adult = derive_did_key(signer);
+    let adult = signer.short_did().clone();
+    let adult_long = signer.long_did().as_str();
     let mut stmt = conn.prepare(
         "SELECT child_key,local_profile_id FROM guardian_child_identities
          WHERE local_profile_id IS NOT NULL",
@@ -83,8 +110,15 @@ pub fn sync_parent(conn: &Connection, manager: &ProfileManager, signer: &Signing
         };
         let path = manager.paths_for(&id);
         let learner = Did(child);
-        let child_key = resolve_did_key(&learner)?;
-        let db = open(&path.root, signer, &learner, &adult, true)?;
+        let child_key = resolve_ed25519_with_doc(conn, &learner, None)?;
+        let db = open(
+            &path.root,
+            signer.ed25519(),
+            &child_key,
+            &adult,
+            Some(adult_long),
+            true,
+        )?;
         let tx = db.conn().unchecked_transaction()?;
         if !available {
             tx.execute("DELETE FROM plan", [])?;
@@ -141,7 +175,7 @@ pub fn sync_parent(conn: &Connection, manager: &ProfileManager, signer: &Signing
     Ok(())
 }
 
-pub fn owners(root: &Path, signer: &SigningKey) -> Result<Vec<(String, String)>> {
+pub fn owners(root: &Path, signer: &HybridSigningKey) -> Result<Vec<(String, String)>> {
     let dir = root.join("family-plans");
     if !dir.exists() {
         return Ok(Vec::new());
@@ -155,8 +189,9 @@ pub fn owners(root: &Path, signer: &SigningKey) -> Result<Vec<(String, String)>>
         let Some(key) = path.file_stem().and_then(|e| e.to_str()) else {
             continue;
         };
-        let did = Did(format!("did:key:{key}"));
-        let db = open(root, signer, &did, &did, false)?;
+        let did = Did(format!("did:peer:4{key}"));
+        let owner_key = read_owner_ed25519(root, &did)?;
+        let db = open(root, signer.ed25519(), &owner_key, &did, None, false)?;
         let name: Option<String> = db
             .conn()
             .query_row(
@@ -175,11 +210,12 @@ pub fn owners(root: &Path, signer: &SigningKey) -> Result<Vec<(String, String)>>
 
 pub fn learner_exchange(
     root: &Path,
-    signer: &SigningKey,
+    signer: &HybridSigningKey,
     adult: &Did,
     request: Option<&LearnerRequest>,
 ) -> Result<super::PlannerReply> {
-    let db = open(root, signer, adult, adult, false)?;
+    let owner_key = read_owner_ed25519(root, adult)?;
+    let db = open(root, signer.ed25519(), &owner_key, adult, None, false)?;
     let tx = db.conn().unchecked_transaction()?;
     let (data, access): (String, String) =
         tx.query_row("SELECT data,access FROM plan WHERE id=1", [], |r| {
@@ -188,12 +224,10 @@ pub fn learner_exchange(
     let plan: LearnerPlan = serde_json::from_str(&data)?;
     if let Some(req) = request {
         let data = serde_json::to_string(req)?;
-        let signature = signer.sign(&confirmation(
-            adult,
-            &derive_did_key(signer),
-            &access,
-            &data,
-        )?);
+        let signature =
+            signer
+                .ed25519()
+                .sign(&confirmation(adult, signer.short_did(), &access, &data)?);
         tx.execute(
             "INSERT OR IGNORE INTO choices(id,data,signature) VALUES(?,?,?)",
             params![req.id.to_string(), data, signature.to_bytes().as_slice()],

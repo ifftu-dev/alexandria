@@ -233,7 +233,7 @@ fn skill_subject_field(conn: &Connection, skill_id: &str) -> Result<Option<Strin
 /// unrelated to any hosted identity.
 #[cfg(test)]
 pub(crate) mod test_support {
-    use alexandria_verify::did::derive_did_key;
+    use crate::crypto::did::test_did as derive_did_key;
     use alexandria_verify::qualification::{
         qualification_policy_digest, QualificationAction, QualificationPolicySet,
         QualificationRoute, SubjectQualificationPolicy, QUALIFICATION_POLICY_FORMAT_VERSION,
@@ -328,7 +328,32 @@ pub(crate) mod test_support {
         score: f64,
         status: Option<crate::domain::vc::CredentialStatuses>,
     ) {
-        let issuer_did = derive_did_key(issuer);
+        let hybrid =
+            alexandria_verify::vc::sign::HybridSigningKey::from_ed25519_derived(issuer.clone());
+        store_scored_credential_with_hybrid(
+            db,
+            credential_id,
+            &hybrid,
+            subject,
+            skill_id,
+            level,
+            score,
+            status,
+        );
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn store_scored_credential_with_hybrid(
+        db: &Database,
+        credential_id: &str,
+        hybrid: &alexandria_verify::vc::sign::HybridSigningKey,
+        subject: &Did,
+        skill_id: &str,
+        level: u8,
+        score: f64,
+        status: Option<crate::domain::vc::CredentialStatuses>,
+    ) {
+        let issuer_did = hybrid.short_did().clone();
         let class = if issuer_did == *subject {
             "SelfAssertion"
         } else {
@@ -344,6 +369,7 @@ pub(crate) mod test_support {
             provenance: None,
         });
         let unsigned = VerifiableCredential {
+            issuer_did_document: None,
             context: vec!["https://www.w3.org/ns/credentials/v2".into()],
             id: Some(credential_id.into()),
             type_: vec!["VerifiableCredential".into(), class.into()],
@@ -359,13 +385,11 @@ pub(crate) mod test_support {
             related_resource: Vec::new(),
             proof: Proof::unsigned_set("2026-01-01T00:00:00Z"),
         };
-        let hybrid =
-            alexandria_verify::vc::sign::HybridSigningKey::from_ed25519_derived(issuer.clone());
         let credential = sign_credential(
             UnsignedCredential {
                 credential: unsigned,
             },
-            &hybrid,
+            hybrid,
             &issuer_did,
         )
         .unwrap();
@@ -390,7 +414,7 @@ pub(crate) mod test_support {
 
 #[cfg(test)]
 mod tests {
-    use alexandria_verify::did::derive_did_key;
+    use crate::crypto::did::test_did as derive_did_key;
     use alexandria_verify::vc::CredentialStatus;
     use ed25519_dalek::SigningKey;
 

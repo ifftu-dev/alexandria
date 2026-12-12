@@ -31,7 +31,7 @@ use serde_json::Value;
 mod schema;
 
 /// The learner this profile belongs to, and the one whose work it holds.
-const OWNER_DID: &str = "did:key:z6MkfixtureOwnerAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+const OWNER_DID: &str = "did:peer:4zQmWJsTd59GJNhbQtse6XtcUU8wqS4BgQ2f4axw3P1GGw2G";
 const GRANT_SCOPES: &[&str] = &[
     "learning:read",
     "credentials:read",
@@ -92,7 +92,7 @@ INSERT INTO skill_prerequisites(skill_id, prerequisite_id) VALUES
 -- beta is the one assessment that unlocks the next.
 INSERT INTO credentials(id, issuer_did, subject_did, credential_type, claim_kind, skill_id,
                         issuance_date, signed_vc_json, integrity_hash, revoked, received_at)
-     VALUES ('urn:uuid:fixture-alpha', 'did:key:z6MkfixtureIssuerAAAAAAAAAAAAAAAAAAAAAAAAA',
+     VALUES ('urn:uuid:fixture-alpha', 'did:peer:4zQmTPcR94Bv5cYpydMAztkTrfGiy4twmV5zLamXx9Ba2Kyu',
              '__OWNER__', 'FormalCredential', 'skill', 'skill-alpha', '2026-01-01',
              '{"note":"fixture credential; verify_credential takes caller-supplied JSON"}',
              'fixture-hash-alpha', 0, '2026-01-02');

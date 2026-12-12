@@ -151,7 +151,7 @@ pub async fn fetch_user_profile(
 
     // 3: network broadcast.
     let requestor = Did(if requestor_did.is_empty() {
-        "did:key:unknown".to_string()
+        "did:peer:4unknown".to_string()
     } else {
         requestor_did
     });

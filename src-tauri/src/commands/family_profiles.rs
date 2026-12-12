@@ -76,6 +76,10 @@ fn create_child(
             ).map_err(|e| e.to_string())?;
             super::profile::issue_birthdate_vc(conn, &issuer, &birthdate)?;
             SettingsStore::set(conn, IDENTITY_LOCAL_DID, did.clone()).map_err(|e| e.to_string())?;
+            crate::crypto::did::store_did_document(conn, wallet.did_long.as_str())
+                .map_err(|e| e.to_string())?;
+            crate::crypto::did::store_did_document(adult, wallet.did_long.as_str())
+                .map_err(|e| e.to_string())?;
             adult.execute(
                 "INSERT INTO guardian_child_identities(child_key,local_profile_id,display_name) VALUES (?1,?2,?3)",
                 params![did, paths.id.as_str(), display_name],
@@ -292,7 +296,7 @@ mod tests {
             );
             let adult_key: String = adult.conn().query_row("SELECT child_key FROM guardian_child_identities WHERE local_profile_id=?1 AND link_id IS NULL", [summary.id.as_str()], |r| r.get(0)).unwrap();
             assert_eq!(adult_key, did);
-            assert!(did.starts_with("did:key:"));
+            assert!(did.starts_with("did:peer:4zQm"));
             assert_eq!(
                 child
                     .conn()
@@ -346,7 +350,7 @@ mod tests {
         let local = guardian_notebooks::local_notebooks(adult.conn()).unwrap();
         assert_eq!(local.len(), 1);
         let did = &local[0].child_key;
-        assert!(did.starts_with("did:key:"));
+        assert!(did.starts_with("did:peer:4zQm"));
         adult.conn().execute("INSERT INTO family_activities(id,title,scheduled_day) VALUES ('plan','Seed study','2026-12-07')", []).unwrap();
         adult.conn().execute("INSERT INTO family_activity_participants(activity_id,child_key,role_title) VALUES ('plan',?1,'Draw a seed')", [did]).unwrap();
 

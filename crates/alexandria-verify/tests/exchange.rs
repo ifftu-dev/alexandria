@@ -1,7 +1,6 @@
 //! The credential exchange over W3C Verifiable Presentations: the holder's
 //! presentation must be bound to the exact request, short-lived, signed by
 //! the requested candidate, and carry a credential that verifies on its own.
-use alexandria_verify::did::derive_did_key;
 use alexandria_verify::exchange::*;
 use alexandria_verify::integrity::{TrustProfile, VerificationRung};
 use alexandria_verify::policy::{IssuancePolicy, ProbePolicy};
@@ -17,22 +16,23 @@ const NOW: i64 = 1_780_272_000; // 2026-06-01T00:00:00Z
 const NOW_ISO: &str = "2026-06-01T00:00:00Z";
 
 struct Fixture {
-    key: SigningKey,
+    key: HybridSigningKey,
     request: CredentialRequest,
     credential: VerifiableCredential,
     issuer_state: Option<IssuerState>,
 }
 
 fn fixture() -> Fixture {
-    let key = SigningKey::from_bytes(&[91; 32]);
-    let did = derive_did_key(&key);
+    let key = HybridSigningKey::from_ed25519_derived(SigningKey::from_bytes(&[91; 32]));
+    let did = key.short_did().clone();
     let mut raw: serde_json::Value =
         serde_json::from_str(include_str!("vectors/01-valid.json")).unwrap();
     raw["credential"]["credentialSubject"]["id"] = json!(did.as_str());
+    raw["credential"]["issuer"] = json!(did.as_str());
+    raw["credential"]["issuerDidDocument"] = json!(key.long_did().as_str());
     raw["credential"]["credentialStatus"] = json!({"id":"urn:status#0","type":"BitstringStatusListEntry","statusPurpose":"revocation","statusListIndex":"0","statusListCredential":"urn:status"});
     let vc: VerifiableCredential = serde_json::from_value(raw["credential"].clone()).unwrap();
-    let hybrid = HybridSigningKey::from_ed25519_derived(key.clone());
-    let credential = sign_credential(UnsignedCredential { credential: vc }, &hybrid, &did).unwrap();
+    let credential = sign_credential(UnsignedCredential { credential: vc }, &key, &did).unwrap();
     Fixture {
         key,
         request: CredentialRequest {
@@ -160,7 +160,7 @@ fn rejects_tampering_and_other_request_recipient_or_nonce() {
         verify_share(&vp, &f.request, NOW - 60, NOW_ISO).is_err(),
         "a presentation from the future is refused"
     );
-    let other = SigningKey::from_bytes(&[92; 32]);
+    let other = HybridSigningKey::from_ed25519_derived(SigningKey::from_bytes(&[92; 32]));
     assert!(
         present_credential(f.request.clone(), f.credential.clone(), None, NOW, &other).is_err(),
         "only the requested candidate can present"
@@ -191,9 +191,8 @@ fn with_both_status_entries(mut f: Fixture) -> Fixture {
         {"id":"urn:status:2#0","type":"BitstringStatusListEntry","statusPurpose":"suspension","statusListIndex":"0","statusListCredential":"urn:status:2"}
     ]);
     let vc: VerifiableCredential = serde_json::from_value(raw).unwrap();
-    let did = derive_did_key(&f.key);
-    let hybrid = HybridSigningKey::from_ed25519_derived(f.key.clone());
-    f.credential = sign_credential(UnsignedCredential { credential: vc }, &hybrid, &did).unwrap();
+    let did = f.key.short_did().clone();
+    f.credential = sign_credential(UnsignedCredential { credential: vc }, &f.key, &did).unwrap();
     f
 }
 
@@ -235,7 +234,10 @@ fn holder_cannot_assert_another_issuers_status_or_hide_bad_vc_signature() {
         AcceptanceDecision::Reject
     );
     let mut f = fixture();
-    f.credential.issuer = derive_did_key(&SigningKey::from_bytes(&[92; 32])).into();
+    f.credential.issuer = HybridSigningKey::from_ed25519_derived(SigningKey::from_bytes(&[92; 32]))
+        .short_did()
+        .clone()
+        .into();
     assert!(verify_share(&present(&f), &f.request, NOW + 10, NOW_ISO).is_err());
 }
 
@@ -243,13 +245,12 @@ fn holder_cannot_assert_another_issuers_status_or_hide_bad_vc_signature() {
 fn issuer_revocation_is_respected_even_without_a_status_list_pointer() {
     let mut f = fixture();
     f.credential.credential_status = None;
-    let hybrid = HybridSigningKey::from_ed25519_derived(f.key.clone());
     f.credential = sign_credential(
         UnsignedCredential {
             credential: f.credential,
         },
-        &hybrid,
-        &derive_did_key(&f.key),
+        &f.key,
+        f.key.short_did(),
     )
     .unwrap();
     f.issuer_state.as_mut().unwrap().revoked = true;

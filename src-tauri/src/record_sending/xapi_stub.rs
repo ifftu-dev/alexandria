@@ -49,11 +49,16 @@ pub(super) fn batch_signature_checks(signed: &Value) -> bool {
     else {
         return false;
     };
-    let Ok(key) =
-        alexandria_verify::did::resolve_did_key(&alexandria_verify::did::Did(subject.to_string()))
-    else {
+    let Some(doc) = signed["subject_did_document"].as_str() else {
         return false;
     };
+    let Ok(keys) = alexandria_verify::did::IdentityPublicKeys::from_long_did_matching_short(
+        &alexandria_verify::did::Did(subject.to_string()),
+        doc,
+    ) else {
+        return false;
+    };
+    let key = keys.ed25519;
     let Some(signature) = signed["signature"]
         .as_str()
         .and_then(|s| {

@@ -1943,7 +1943,7 @@ mod interruption_tests {
 #[cfg(all(test, desktop))]
 mod tests {
     use super::*;
-    use crate::crypto::did::{derive_did_key, Did};
+    use crate::crypto::did::{test_did as derive_did_key, Did};
     use crate::db::Database;
     use crate::plugins::wasm_runtime::GraderRuntime;
     use crate::plugins::{builtins, registry};
@@ -2584,7 +2584,7 @@ mod tests {
                 superseded: false,
             }),
             now,
-            ctx.issuer.key(),
+            ctx.issuer.signing_keys(),
         )
         .unwrap();
         let verdict = verify_share(&signed, &request, now, NOW).unwrap();

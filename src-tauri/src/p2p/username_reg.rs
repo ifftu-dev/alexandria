@@ -82,9 +82,13 @@ mod tests {
         let kp = libp2p::identity::Keypair::generate_ed25519();
         let pid = kp.public().to_peer_id().to_string();
         let key = ed25519_dalek::SigningKey::from_bytes(&[1; 32]);
-        let did = crate::crypto::did::derive_did_key(&key);
-        let mut claim =
-            crate::domain::username_claim::UsernameClaim::create("ada_99", &did, 100, &key);
+        let did = crate::crypto::did::test_did(&key);
+        let mut claim = crate::domain::username_claim::UsernameClaim::create(
+            "ada_99",
+            &did,
+            100,
+            &crate::crypto::did::test_hybrid(&key),
+        );
         let bytes = canonical_receipt_bytes(&claim.sig, 200, &pid);
         claim.receipts = vec![RelayReceipt {
             relay_peer_id: pid,
@@ -99,9 +103,13 @@ mod tests {
     #[test]
     fn garbage_receipt_is_stripped() {
         let key = ed25519_dalek::SigningKey::from_bytes(&[1; 32]);
-        let did = crate::crypto::did::derive_did_key(&key);
-        let mut claim =
-            crate::domain::username_claim::UsernameClaim::create("ada_99", &did, 100, &key);
+        let did = crate::crypto::did::test_did(&key);
+        let mut claim = crate::domain::username_claim::UsernameClaim::create(
+            "ada_99",
+            &did,
+            100,
+            &crate::crypto::did::test_hybrid(&key),
+        );
         claim.receipts = vec![RelayReceipt {
             relay_peer_id: "not-a-peer-id".into(),
             received_at: 200,

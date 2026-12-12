@@ -808,7 +808,7 @@ mod tests {
         let record = AnchorRecord {
             root: "aa".repeat(32),
             leaf_count: 1,
-            issuer_did: crate::crypto::did::derive_did_key(&wallet.signing_key),
+            issuer_did: crate::crypto::did::test_did(&wallet.signing_key),
             anchored_from: "2026-11-10T00:00:00Z".into(),
         };
 

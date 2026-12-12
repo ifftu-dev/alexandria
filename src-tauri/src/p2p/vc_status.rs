@@ -120,7 +120,7 @@ mod tests {
     }
 
     fn urn(sk: &SigningKey, number: u32) -> String {
-        let did = alexandria_verify::did::derive_did_key(sk);
+        let did = crate::crypto::did::test_did(sk);
         format!("urn:alexandria:status-list:{}:{number}", did.as_str())
     }
 
@@ -138,7 +138,7 @@ mod tests {
         if let Some(index) = revoked {
             status::set_bit(&mut bits, index, true).unwrap();
         }
-        let did = alexandria_verify::did::derive_did_key(sk);
+        let did = crate::crypto::did::test_did(sk);
         let hybrid =
             alexandria_verify::vc::sign::HybridSigningKey::from_ed25519_derived(sk.clone());
         let vc = status::status_list_credential(list_id, &did, purpose, &bits, valid_from, &hybrid)
@@ -185,7 +185,7 @@ mod tests {
 
         assert_eq!(gossip(&db, &doc), StatusIngest::Applied);
 
-        let did = alexandria_verify::did::derive_did_key(&sk);
+        let did = crate::crypto::did::test_did(&sk);
         assert_eq!(
             held(&db, &list_id),
             Some((did.as_str().to_string(), true, Some(doc)))
@@ -225,7 +225,7 @@ mod tests {
             alexandria_verify::vc::sign::HybridSigningKey::from_ed25519_derived(impostor.clone());
         let forged = status::status_list_credential(
             &list_id,
-            &alexandria_verify::did::derive_did_key(&real),
+            &crate::crypto::did::test_did(&real),
             "revocation",
             &bits,
             SIGNED_AT,
@@ -293,7 +293,7 @@ mod tests {
             alexandria_verify::vc::sign::HybridSigningKey::from_ed25519_derived(sk.clone());
         let huge = status::status_list_credential(
             &list_id,
-            &alexandria_verify::did::derive_did_key(&sk),
+            &crate::crypto::did::test_did(&sk),
             "revocation",
             &vec![0u8; received_list::MAX_BITS_BYTES + 1],
             SIGNED_AT,
@@ -330,7 +330,7 @@ mod tests {
     fn a_peer_cannot_write_another_issuers_list() {
         let victim = issuer_key();
         let attacker = SigningKey::from_bytes(&[9u8; 32]);
-        let victim_did = alexandria_verify::did::derive_did_key(&victim);
+        let victim_did = crate::crypto::did::test_did(&victim);
         for list_id in [
             urn(&victim, 1),
             format!(
@@ -384,7 +384,7 @@ mod tests {
     #[test]
     fn a_list_issued_here_is_never_replaced() {
         let local = SigningKey::from_bytes(&[5u8; 32]);
-        let local_did = alexandria_verify::did::derive_did_key(&local);
+        let local_did = crate::crypto::did::test_did(&local);
         let db = fresh_db();
         let list_id = urn(&local, 1);
         hold(&db, &list_id, local_did.as_str(), true);
@@ -403,7 +403,7 @@ mod tests {
     #[test]
     fn a_list_of_the_local_issuer_not_yet_held_is_refused() {
         let local = SigningKey::from_bytes(&[5u8; 32]);
-        let local_did = alexandria_verify::did::derive_did_key(&local);
+        let local_did = crate::crypto::did::test_did(&local);
         let db = fresh_db();
         hold(&db, &urn(&local, 1), local_did.as_str(), true);
 
@@ -417,7 +417,7 @@ mod tests {
     #[test]
     fn an_issuers_hosted_suspension_list_is_applied_as_one() {
         let sk = issuer_key();
-        let did = alexandria_verify::did::derive_did_key(&sk);
+        let did = crate::crypto::did::test_did(&sk);
         let db = fresh_db();
         let list_id = format!("https://status.example.org/status-lists/{}/2", did.as_str());
         let doc = document(&sk, &list_id, "suspension", Some(7), SIGNED_AT);

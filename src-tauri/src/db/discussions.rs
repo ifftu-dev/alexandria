@@ -1,8 +1,10 @@
+use alexandria_verify::did::{Did, IdentityPublicKeys};
 use alexandria_verify::qualification::QualificationPolicySet;
-use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
+use alexandria_verify::vc::sign::HybridSigningKey;
+use ed25519_dalek::{Signature, Signer, VerifyingKey};
 use rusqlite::{params, Connection, OptionalExtension};
 
-use crate::crypto::{did::did_from_verifying_key, hash::entity_id};
+use crate::crypto::hash::entity_id;
 use crate::domain::discussions::*;
 
 use super::opinion_eligibility::{
@@ -11,13 +13,14 @@ use super::opinion_eligibility::{
 
 pub const MAX_EVENT_BYTES: usize = 64 * 1024;
 
-pub fn sign(payload: DiscussionPayload, key: &SigningKey) -> Result<DiscussionEvent, String> {
+pub fn sign(payload: DiscussionPayload, key: &HybridSigningKey) -> Result<DiscussionEvent, String> {
     let bytes = serde_json_canonicalizer::to_vec(&payload).map_err(|e| e.to_string())?;
     Ok(DiscussionEvent {
         discussion_version: 1,
         payload,
-        public_key: hex::encode(key.verifying_key().to_bytes()),
-        signature: hex::encode(key.sign(&bytes).to_bytes()),
+        actor_did_document: Some(key.long_did().as_str().to_string()),
+        public_key: hex::encode(key.ed25519().verifying_key().to_bytes()),
+        signature: hex::encode(key.ed25519().sign(&bytes).to_bytes()),
     })
 }
 
@@ -37,7 +40,12 @@ fn verify(event: &DiscussionEvent, network: &str) -> Result<String, String> {
         .try_into()
         .map_err(|_| "invalid public key")?;
     let key = VerifyingKey::from_bytes(&key_bytes).map_err(|e| e.to_string())?;
-    if did_from_verifying_key(&key).as_str() != event.payload.actor_did {
+    let identity = IdentityPublicKeys::resolve_from_did_or_doc(
+        &Did(event.payload.actor_did.clone()),
+        event.actor_did_document.as_deref(),
+    )
+    .map_err(|_| "discussion actor does not match signing key")?;
+    if identity.ed25519 != key {
         return Err("discussion actor does not match signing key".into());
     }
     let sig = Signature::from_slice(&hex::decode(&event.signature).map_err(|e| e.to_string())?)
@@ -425,6 +433,7 @@ pub fn creation_id(p: &DiscussionPayload) -> Result<String, String> {
 mod tests {
     use super::*;
     use crate::db::{opinion_eligibility::test_support, Database};
+    use ed25519_dalek::SigningKey;
     fn db() -> Database {
         let db = Database::open_in_memory().unwrap();
         db.run_migrations().unwrap();
@@ -432,7 +441,7 @@ mod tests {
         db
     }
     fn post(db: &Database, author: &SigningKey, issuer: &SigningKey) -> DiscussionEvent {
-        let did = did_from_verifying_key(&author.verifying_key());
+        let did = crate::crypto::did::test_did(author);
         let credential_id = format!("urn:credential:{}", did.as_str());
         test_support::store_skill_credential(db, &credential_id, issuer, &did, "skill", 2);
         let json: String = db
@@ -472,7 +481,7 @@ mod tests {
         };
         p.entity_id = creation_id(&p).unwrap();
         p.thread_id = p.entity_id.clone();
-        sign(p, author).unwrap()
+        sign(p, &crate::crypto::did::test_hybrid(author)).unwrap()
     }
     fn change(
         original: &DiscussionEvent,
@@ -481,10 +490,10 @@ mod tests {
         revision: i64,
     ) -> DiscussionEvent {
         let mut p = original.payload.clone();
-        p.actor_did = did_from_verifying_key(&key.verifying_key()).as_str().into();
+        p.actor_did = crate::crypto::did::test_did(key).as_str().into();
         p.action = action;
         p.revision = revision;
-        sign(p, key).unwrap()
+        sign(p, &crate::crypto::did::test_hybrid(key)).unwrap()
     }
     fn receive(
         db: &Database,
@@ -514,7 +523,7 @@ mod tests {
             body: "It depends on the learning goal.".into(),
         };
         reply.entity_id = creation_id(&reply).unwrap();
-        let reply = sign(reply, &author).unwrap();
+        let reply = sign(reply, &crate::crypto::did::test_hybrid(&author)).unwrap();
         let up = change(&reply, &reader, DiscussionAction::Vote { value: 1 }, 1);
         let down = change(&reply, &reader, DiscussionAction::Vote { value: -1 }, 2);
         assert!(!receive(&b, &up, &policy).unwrap());
@@ -524,7 +533,7 @@ mod tests {
             receive(peer, &up, &policy).unwrap();
             promote(peer.conn(), &policy, "preprod", test_support::NOW).unwrap();
         }
-        let actor = did_from_verifying_key(&reader.verifying_key());
+        let actor = crate::crypto::did::test_did(&reader);
         let first = load_item(a.conn(), &reply.payload.entity_id, actor.as_str())
             .unwrap()
             .unwrap();
@@ -583,9 +592,7 @@ mod tests {
         let root = post(&a, &author, &issuer);
         receive(&b, &root, &policy).unwrap();
         let mut bad = root.clone();
-        bad.payload.actor_did = did_from_verifying_key(&stranger.verifying_key())
-            .as_str()
-            .into();
+        bad.payload.actor_did = crate::crypto::did::test_did(&stranger).as_str().into();
         assert!(receive(&b, &bad, &policy).is_err());
         assert!(receive(
             &b,
@@ -602,14 +609,24 @@ mod tests {
         comment.qualification_proofs.clear();
         comment.credential_proof_ids.clear();
         comment.entity_id = creation_id(&comment).unwrap();
-        assert!(receive(&b, &sign(comment, &author).unwrap(), &policy).is_err());
+        assert!(receive(
+            &b,
+            &sign(comment, &crate::crypto::did::test_hybrid(&author)).unwrap(),
+            &policy
+        )
+        .is_err());
         let own = post(&a, &stranger, &stranger);
         assert!(receive(&b, &own, &policy).is_err());
         let mut wrong = root.payload.clone();
         wrong.subject_field_id = "other".into();
         wrong.entity_id = creation_id(&wrong).unwrap();
         wrong.thread_id = wrong.entity_id.clone();
-        assert!(receive(&b, &sign(wrong, &author).unwrap(), &policy).is_err());
+        assert!(receive(
+            &b,
+            &sign(wrong, &crate::crypto::did::test_hybrid(&author)).unwrap(),
+            &policy
+        )
+        .is_err());
         let mut tampered = root.clone();
         tampered.payload.qualification_proofs[0].credential.id = Some("forged".into());
         assert!(receive(&b, &tampered, &policy).is_err());
@@ -646,7 +663,7 @@ mod tests {
             receive(&b, event, &policy).unwrap();
         }
         promote(b.conn(), &policy, "preprod", test_support::NOW).unwrap();
-        let actor = did_from_verifying_key(&reader.verifying_key());
+        let actor = crate::crypto::did::test_did(&reader);
         for peer in [&a, &b] {
             let item = load_item(peer.conn(), &root.payload.entity_id, actor.as_str())
                 .unwrap()

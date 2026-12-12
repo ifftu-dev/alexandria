@@ -39,7 +39,7 @@ pub async fn learning_records_export(
     let (key, _) = Issuer::from_keystore(&state.keystore)
         .await
         .map_err(|e| e.to_string())?
-        .into_parts();
+        .into_hybrid_parts();
     let export = state
         .db_executor
         .execute(

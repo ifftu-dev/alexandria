@@ -18,13 +18,13 @@
 use std::fs;
 use std::path::PathBuf;
 
-use alexandria_verify::did::derive_did_key;
 use alexandria_verify::record_export::{self, ExportError, ExportSignature, EXPORT_FORMAT};
+use alexandria_verify::vc::sign::HybridSigningKey;
 use ed25519_dalek::SigningKey;
 use serde::{Deserialize, Serialize};
 
-fn key(seed: u8) -> SigningKey {
-    SigningKey::from_bytes(&[seed; 32])
+fn key(seed: u8) -> HybridSigningKey {
+    HybridSigningKey::from_ed25519_derived(SigningKey::from_bytes(&[seed; 32]))
 }
 
 /// The learner's key in every vector.
@@ -92,7 +92,7 @@ fn a_signed_file_verifies_and_names_its_signer() {
 
     let signer = record_export::verify(&statements(), &signature_file).expect("verifies");
 
-    assert_eq!(signer, derive_did_key(&key(LEARNER_SEED)));
+    assert_eq!(signer, *key(LEARNER_SEED).short_did());
 }
 
 #[test]
@@ -132,7 +132,9 @@ fn a_digest_updated_to_match_a_changed_file_fails_the_signature() {
 #[test]
 fn a_signature_claimed_for_another_learner_fails() {
     let mut signature = record_export::sign(&statements(), &key(LEARNER_SEED));
-    signature.signer = derive_did_key(&key(8)).as_str().to_string();
+    let other = key(8);
+    signature.signer = other.short_did().as_str().to_string();
+    signature.signer_did_document = Some(other.long_did().as_str().to_string());
 
     let error = record_export::verify(&statements(), &record_export::signature_file(&signature))
         .unwrap_err();
@@ -201,8 +203,10 @@ fn signature_files() -> Vec<(&'static str, Vec<u8>)> {
         sha256: record_export::sign(&tampered(), &key(LEARNER_SEED)).sha256,
         ..valid.clone()
     };
+    let other = key(8);
     let other_signer = ExportSignature {
-        signer: derive_did_key(&key(8)).as_str().to_string(),
+        signer: other.short_did().as_str().to_string(),
+        signer_did_document: Some(other.long_did().as_str().to_string()),
         ..valid.clone()
     };
     vec![
@@ -237,7 +241,7 @@ fn signature_files() -> Vec<(&'static str, Vec<u8>)> {
 }
 
 fn manifest() -> Manifest {
-    let learner = derive_did_key(&key(LEARNER_SEED)).as_str().to_string();
+    let learner = key(LEARNER_SEED).short_did().as_str().to_string();
     let case = |statements: &str, signature: &str, description: &str, expect: &str| Case {
         statements: statements.into(),
         signature: signature.into(),

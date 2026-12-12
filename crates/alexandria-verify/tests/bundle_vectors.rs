@@ -22,7 +22,7 @@ use ed25519_dalek::SigningKey;
 use serde::{Deserialize, Serialize};
 
 use alexandria_verify::bundle;
-use alexandria_verify::did::{derive_did_key, Did};
+use alexandria_verify::did::Did;
 use alexandria_verify::json::UntrustedJsonError;
 use alexandria_verify::vc::sign::{sign_credential, HybridSigningKey, UnsignedCredential};
 use alexandria_verify::vc::status::{encode_list, set_bit, status_list_credential, MIN_BITS};
@@ -104,11 +104,15 @@ struct Material {
 impl Material {
     fn new() -> Self {
         let issuer_key = key("vector-issuer");
-        let issuer = derive_did_key(&issuer_key);
+        let issuer = HybridSigningKey::from_ed25519_derived(issuer_key.clone())
+            .short_did()
+            .clone();
         Material {
             issuer_key,
             issuer,
-            subject: derive_did_key(&key("vector-subject")),
+            subject: HybridSigningKey::from_ed25519_derived(key("vector-subject"))
+                .short_did()
+                .clone(),
         }
     }
 
@@ -129,6 +133,7 @@ impl Material {
             id: Some(id.into()),
             type_: vec!["VerifiableCredential".into(), "FormalCredential".into()],
             issuer: self.issuer.clone().into(),
+            issuer_did_document: None,
             valid_from: "2026-01-01T00:00:00Z".into(),
             valid_until: None,
             credential_subject: CredentialSubject {
@@ -192,6 +197,7 @@ fn bundle_v2(
         status_list_credentials: lists.to_vec(),
         anchor_receipts: Vec::new(),
         coverage_statements: Vec::new(),
+        did_documents: Vec::new(),
     })
     .expect("bundle serialises")
 }
@@ -378,7 +384,9 @@ fn build_all() -> Vec<(&'static str, BundleVector)> {
     {
         let id = "urn:uuid:bundle-credential-other-issuer";
         let other_key = key("vector-other-issuer");
-        let other = derive_did_key(&other_key);
+        let other = HybridSigningKey::from_ed25519_derived(other_key.clone())
+            .short_did()
+            .clone();
         out.push((
             "05-list-from-another-issuer",
             vector(

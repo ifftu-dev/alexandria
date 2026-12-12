@@ -204,8 +204,8 @@ pub fn verify_presentation(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use alexandria_verify::did::did_from_verifying_key;
     use alexandria_verify::vc::presentation::sign_presentation;
+    use alexandria_verify::vc::sign::HybridSigningKey;
     use ed25519_dalek::SigningKey;
 
     fn db() -> Connection {
@@ -237,7 +237,8 @@ mod tests {
     }
 
     fn present(key: &SigningKey, audience: &str, nonce: &str) -> PresentationEnvelope {
-        let holder = did_from_verifying_key(&key.verifying_key());
+        let hybrid = HybridSigningKey::from_ed25519_derived(key.clone());
+        let holder = hybrid.short_did().clone();
         let now = chrono::Utc::now();
         let created = now.to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
         let expires = (now + chrono::Duration::seconds(240))
@@ -251,7 +252,7 @@ mod tests {
             nonce,
             audience,
         );
-        sign_presentation(vp, key).unwrap()
+        sign_presentation(vp, &hybrid).unwrap()
     }
 
     #[test]

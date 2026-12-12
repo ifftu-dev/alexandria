@@ -457,7 +457,7 @@ async function exportBundle() {
             <option value="SelfAssertion">{{ $t('credentials.issue.typeSelf') }}</option>
           </select>
         </div>
-        <AppInput v-model="issueForm.subject" :label="$t('credentials.issue.subject')" placeholder="did:key:z…" />
+        <AppInput v-model="issueForm.subject" :label="$t('credentials.issue.subject')" placeholder="did:peer:4zQm…" />
         <AppInput v-model="issueForm.skill_id" :label="$t('credentials.issue.skill')" placeholder="skill_x" />
         <div class="grid grid-cols-2 gap-3">
           <AppInput v-model="issueForm.level" :label="$t('credentials.issue.level')" type="number" />

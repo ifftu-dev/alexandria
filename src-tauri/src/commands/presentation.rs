@@ -25,11 +25,11 @@
 
 use crate::profile::scope::ProfileState as State;
 use alexandria_verify::vc::presentation::{sign_presentation, VerifiablePresentation};
-use ed25519_dalek::SigningKey;
+use alexandria_verify::vc::sign::HybridSigningKey;
 use rusqlite::{params, Connection, OptionalExtension};
 use uuid::Uuid;
 
-use crate::crypto::did::{derive_did_key, Did};
+use crate::crypto::did::Did;
 use crate::crypto::wallet;
 use crate::db::executor::DatabaseWorkload;
 use crate::AppState;
@@ -64,7 +64,7 @@ const STRUCTURAL_KEYS: &[&str] = &[
 /// Build a presentation envelope. Pure function — no AppState.
 pub fn create_presentation_impl(
     conn: &Connection,
-    subject_signing_key: &SigningKey,
+    subject_signing_key: &HybridSigningKey,
     subject_did: &Did,
     req: &CreatePresentationRequest,
 ) -> Result<PresentationEnvelope, String> {
@@ -197,14 +197,14 @@ fn path_has_descendant_kept(path: &[String], keep: &[Vec<String>]) -> bool {
         .any(|p| p.len() > path.len() && p[..path.len()] == path[..])
 }
 
-async fn load_subject_key(state: &State<'_, AppState>) -> Result<(SigningKey, Did), String> {
+async fn load_subject_key(state: &State<'_, AppState>) -> Result<(HybridSigningKey, Did), String> {
     let ks_guard = state.keystore.lock().await;
     let ks = ks_guard.as_ref().ok_or("vault is locked — unlock first")?;
     let mnemonic = ks.retrieve_mnemonic().map_err(|e| e.to_string())?;
     drop(ks_guard);
     let w = wallet::wallet_from_mnemonic(&mnemonic).map_err(|e| e.to_string())?;
-    let signing_key = SigningKey::from_bytes(&w.signing_key.to_bytes());
-    let did = derive_did_key(&signing_key);
+    let signing_key = w.hybrid_signing_key();
+    let did = w.did.clone();
     Ok((signing_key, did))
 }
 
@@ -248,6 +248,7 @@ mod tests {
     use crate::credentials::{self, IssueCredentialRequest};
     use crate::db::Database;
     use crate::domain::vc::{Claim, CredentialType, SkillClaim};
+    use ed25519_dalek::SigningKey;
 
     const NOW: &str = "2026-04-13T00:00:00Z";
 
@@ -276,7 +277,13 @@ mod tests {
             audience: "did:web:hirer".into(),
             nonce: "nonce-rt".into(),
         };
-        let env = create_presentation_impl(db.conn(), &subject_key, &subject, &req).unwrap();
+        let env = create_presentation_impl(
+            db.conn(),
+            &crate::crypto::did::test_hybrid(&subject_key),
+            &subject,
+            &req,
+        )
+        .unwrap();
         let s = serde_json::to_string(&env).unwrap();
         let back: PresentationEnvelope = serde_json::from_str(&s).unwrap();
         assert_eq!(back.id, env.id);
@@ -302,7 +309,7 @@ mod tests {
         let issuer_key = test_key("issuer");
         let issuer = crate::credentials::Issuer::from_key(issuer_key.clone());
         let subject_key = test_key("subject");
-        let subject = derive_did_key(&subject_key);
+        let subject = crate::crypto::did::test_did(&subject_key);
         let req = IssueCredentialRequest {
             credential_type: CredentialType::FormalCredential,
             subject: subject.clone(),
@@ -336,7 +343,13 @@ mod tests {
             audience: "did:web:hirer".into(),
             nonce: "n-1".into(),
         };
-        let env = create_presentation_impl(db.conn(), &subject_key, &subject, &req).unwrap();
+        let env = create_presentation_impl(
+            db.conn(),
+            &crate::crypto::did::test_hybrid(&subject_key),
+            &subject,
+            &req,
+        )
+        .unwrap();
         let payload = serde_json::to_string(&env.verifiable_credential).unwrap();
         assert!(!payload.contains("\"score\""));
         assert!(!payload.contains("evidenceRefs"));
@@ -352,7 +365,13 @@ mod tests {
             audience: "did:web:hirer".into(),
             nonce: "n-2".into(),
         };
-        let env = create_presentation_impl(db.conn(), &subject_key, &subject, &req).unwrap();
+        let env = create_presentation_impl(
+            db.conn(),
+            &crate::crypto::did::test_hybrid(&subject_key),
+            &subject,
+            &req,
+        )
+        .unwrap();
         let outcome = verify_presentation_impl(db.conn(), &env, "did:web:hirer").unwrap();
         assert_eq!(outcome, PresentationVerification::Accepted);
     }
@@ -366,7 +385,13 @@ mod tests {
             audience: "did:web:hirer".into(),
             nonce: "n-replay".into(),
         };
-        let env = create_presentation_impl(db.conn(), &subject_key, &subject, &req).unwrap();
+        let env = create_presentation_impl(
+            db.conn(),
+            &crate::crypto::did::test_hybrid(&subject_key),
+            &subject,
+            &req,
+        )
+        .unwrap();
         assert_eq!(
             verify_presentation_impl(db.conn(), &env, "did:web:hirer").unwrap(),
             PresentationVerification::Accepted
@@ -386,7 +411,13 @@ mod tests {
             audience: "did:web:hirer-A".into(),
             nonce: "n-aud".into(),
         };
-        let env = create_presentation_impl(db.conn(), &subject_key, &subject, &req).unwrap();
+        let env = create_presentation_impl(
+            db.conn(),
+            &crate::crypto::did::test_hybrid(&subject_key),
+            &subject,
+            &req,
+        )
+        .unwrap();
         let outcome = verify_presentation_impl(db.conn(), &env, "did:web:hirer-B").unwrap();
         assert_eq!(outcome, PresentationVerification::AudienceMismatch);
     }
@@ -400,7 +431,13 @@ mod tests {
             audience: "".into(),
             nonce: "n".into(),
         };
-        assert!(create_presentation_impl(db.conn(), &subject_key, &subject, &req).is_err());
+        assert!(create_presentation_impl(
+            db.conn(),
+            &crate::crypto::did::test_hybrid(&subject_key),
+            &subject,
+            &req
+        )
+        .is_err());
 
         let req2 = CreatePresentationRequest {
             credential_ids: vec![cred_id],
@@ -408,7 +445,13 @@ mod tests {
             audience: "did:web:hirer".into(),
             nonce: "".into(),
         };
-        assert!(create_presentation_impl(db.conn(), &subject_key, &subject, &req2).is_err());
+        assert!(create_presentation_impl(
+            db.conn(),
+            &crate::crypto::did::test_hybrid(&subject_key),
+            &subject,
+            &req2
+        )
+        .is_err());
     }
 
     #[test]
@@ -417,13 +460,19 @@ mod tests {
         // of every credential they wrap.
         let (db, _other_key, _other_did, cred_id) = setup_with_credential();
         let imposter_key = test_key("imposter");
-        let imposter_did = derive_did_key(&imposter_key);
+        let imposter_did = crate::crypto::did::test_did(&imposter_key);
         let req = CreatePresentationRequest {
             credential_ids: vec![cred_id],
             reveal: vec!["credentialSubject.level".into()],
             audience: "did:web:hirer".into(),
             nonce: "n-imposter".into(),
         };
-        assert!(create_presentation_impl(db.conn(), &imposter_key, &imposter_did, &req).is_err());
+        assert!(create_presentation_impl(
+            db.conn(),
+            &crate::crypto::did::test_hybrid(&imposter_key),
+            &imposter_did,
+            &req
+        )
+        .is_err());
     }
 }

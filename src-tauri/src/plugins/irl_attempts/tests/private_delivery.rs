@@ -1,15 +1,18 @@
 use super::*;
+use crate::crypto::did::test_did as derive_did_key;
 use crate::p2p::network::{derive_libp2p_keypair, start_review_loopback_node};
-use alexandria_verify::did::derive_did_key;
 use ed25519_dalek::SigningKey;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 fn signed_terms(owner: &SigningKey, terms: &str, minimum: &str) -> (String, String) {
     use crate::content_store::course::sign_course_document;
+    let hybrid = crate::crypto::did::test_hybrid(owner);
     let payload = serde_json::from_value(serde_json::json!({
         "version": crate::domain::course_document::COURSE_DOCUMENT_VERSION,
-        "course_id": "course", "author_address": "author", "author_did": derive_did_key(owner),
+        "course_id": "course", "author_address": "author",
+        "author_did": hybrid.short_did().as_str(),
+        "author_did_document": hybrid.long_did().as_str(),
         "title": "Circuit", "tags": [], "skill_ids": [], "created_at": 1, "updated_at": 2,
         "chapters": [{"id":"chapter","position":0,"title":"Lab","elements":[{
             "id":"activity","position":0,"title":"Upload","element_type":"plugin",
@@ -26,17 +29,19 @@ async fn node(
     db: Database,
     key: SigningKey,
 ) -> (crate::p2p::network::P2pNode, Arc<Mutex<Option<Database>>>) {
+    let hybrid = crate::crypto::did::test_hybrid(&key);
     db.conn()
         .execute(
             "INSERT OR REPLACE INTO app_settings(key,value) VALUES('identity.local_did',?1)",
-            [derive_did_key(&key).as_str()],
+            [hybrid.short_did().as_str()],
         )
         .unwrap();
+    crate::crypto::key_registry::store_did_document(db.conn(), hybrid.long_did().as_str()).unwrap();
     let db = Arc::new(Mutex::new(Some(db)));
     let kp = derive_libp2p_keypair(&key.to_bytes(), &[3; 32]).unwrap();
     let (tx, mut rx) = tokio::sync::mpsc::channel(64);
     tokio::spawn(async move { while rx.recv().await.is_some() {} });
-    let node = start_review_loopback_node(kp, tx, db.clone(), key)
+    let node = start_review_loopback_node(kp, tx, db.clone(), hybrid)
         .await
         .unwrap();
     (node, db)
@@ -63,9 +68,14 @@ async fn private_delivery_resumes_after_restart_and_returns_the_original() {
     let config = content::add_bytes_unencrypted(&public_content, TERMS.as_bytes())
         .await
         .unwrap();
+    let owner_doc = crate::crypto::did::test_hybrid(&owner_key)
+        .long_did()
+        .0
+        .clone();
     let payload = serde_json::from_value(serde_json::json!({
         "version": crate::domain::course_document::COURSE_DOCUMENT_VERSION,
         "course_id":"course", "author_address":"author", "author_did":owner,
+        "author_did_document": owner_doc,
         "title":"Circuit", "tags":[], "skill_ids":[], "created_at":1, "updated_at":2,
         "chapters":[{"id":"chapter","position":0,"title":"Lab","elements":[{
             "id":"activity","position":0,"title":"Upload","element_type":"plugin",
@@ -352,7 +362,7 @@ async fn private_delivery_lost_ack_partial_chunks_and_staff_handoffs() {
     let staff = profile(&ak, false, &terms);
     crate::course_staff::set_staff_member(
         staff.conn(),
-        &ak,
+        &crate::crypto::did::test_hybrid(&ak),
         "course",
         &ta,
         crate::domain::course_staff::CourseStaffRole::TeachingAssistant,
@@ -362,7 +372,7 @@ async fn private_delivery_lost_ack_partial_chunks_and_staff_handoffs() {
     staff.conn().execute("INSERT INTO courses(id,title,author_address,creator_did) VALUES('other','Other','other-address',?1)",[&author]).unwrap();
     crate::course_staff::set_staff_member(
         staff.conn(),
-        &ak,
+        &crate::crypto::did::test_hybrid(&ak),
         "other",
         &learner,
         crate::domain::course_staff::CourseStaffRole::TeachingAssistant,
@@ -758,7 +768,13 @@ async fn private_delivery_lost_ack_partial_chunks_and_staff_handoffs() {
         )
         .unwrap();
         assert_eq!(view.conflict_ids.len(), 2);
-        crate::course_staff::remove_staff_member(db.conn(), &ak, "course", &ta).unwrap();
+        crate::course_staff::remove_staff_member(
+            db.conn(),
+            &crate::crypto::did::test_hybrid(&ak),
+            "course",
+            &ta,
+        )
+        .unwrap();
     });
     assert!(matches!(
         rpc(&teaching, &author, req()).await,
@@ -1166,8 +1182,16 @@ async fn queued_work_requests_swarm_discovery_without_connected_peers() {
         .unwrap();
     let (tx, mut commands) = mpsc::channel(8);
     let (events, _rx) = mpsc::channel(8);
-    let worker =
-        tokio::spawn(Client::new(tx, libp2p::PeerId::random(), Arc::new(key), db, events).drive());
+    let worker = tokio::spawn(
+        Client::new(
+            tx,
+            libp2p::PeerId::random(),
+            Arc::new(crate::crypto::did::test_hybrid(&key)),
+            db,
+            events,
+        )
+        .drive(),
+    );
     let discovery = tokio::time::timeout(Duration::from_secs(5), async {
         while let Some(command) = commands.recv().await {
             match command {

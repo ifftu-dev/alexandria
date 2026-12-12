@@ -14,7 +14,7 @@ function invitation(org: OrgCheck = verified): OrgInterview {
   return {
     directory_url: 'https://cloud.example',
     invite: {
-      id: 'int-1', audience: 'a', nonce: 'n', organization: 'Acme', subject_did: 'did:key:z6MkMe', role_label: 'Junior engineer',
+      id: 'int-1', audience: 'a', nonce: 'n', organization: 'Acme', subject_did: 'did:peer:4zQmMe', role_label: 'Junior engineer',
       message: 'Let us talk.', mode: 'alexandria', proposed_slots: SLOTS, meeting_url: null, run_id: null,
       created_at: 100, expires_at: 1_950_000_000,
     },
