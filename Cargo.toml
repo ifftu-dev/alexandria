@@ -5,6 +5,7 @@ members = [
     "cli",
     "crates/alexandria-verify",
     "crates/alexandria-verify-wasm",
+    "crates/alexandria-update-sign",
     "crates/alexandria-learning-contracts",
     "crates/alexandria-decisions",
     "crates/alexandria-plugin-screens",
@@ -123,6 +124,14 @@ opt-level = 3
 [profile.dev.package.ark-poly]
 opt-level = 3
 
+# SLH-DSA-SHA2-192s update signing/verification runs in unit tests; unoptimised
+# debug builds of fips205 + sha2 make each signing test take ~15-20s instead of ~1s.
+[profile.dev.package.fips205]
+opt-level = 3
+
+[profile.dev.package.sha2]
+opt-level = 3
+
 # Whisper inference for pronunciation checks (`speech`): unoptimised candle
 # kernels make one check take tens of seconds instead of about one.
 [profile.dev.package.candle-core]
@@ -146,6 +155,15 @@ lto = true
 opt-level = "s"
 panic = "abort"
 strip = true
+
+# Keep SLH-DSA-SHA2-192s update signing/verification fast under the release
+# profile's default `opt-level = "s"`: cuts 50 MiB artifact signing from ~8.3s
+# to ~1.7s with zero binary-size growth.
+[profile.release.package.fips205]
+opt-level = 3
+
+[profile.release.package.sha2]
+opt-level = 3
 
 # The browser build of the verifier (crates/alexandria-verify-wasm), built with
 # `--profile wasm-release`: release, optimised for size over speed.

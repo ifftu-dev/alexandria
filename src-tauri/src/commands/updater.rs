@@ -1,15 +1,36 @@
-//! Cross-platform update-availability check.
+//! Cross-platform update checks and hybrid-signed desktop update installation.
 //!
-//! The desktop auto-updater (`tauri-plugin-updater`) is desktop-only — its
-//! iOS/Android support level is `none`, and app stores forbid self-updating
-//! binaries. So on mobile we can't *install* an update, but we can still tell
-//! the user one exists: this command fetches the same signed `latest.json`
-//! manifest the desktop updater polls and returns its version, so the UI can
-//! compare it to the running version and surface a "new version available"
-//! notice with a link. Runs through Rust (reqwest) because the webview CSP
-//! blocks direct `fetch()` to GitHub.
+//! Desktop updates require **two** independent signatures before installation:
+//! 1. Tauri's built-in minisign (Ed25519) signature embedded in `latest.json`,
+//!    verified by `tauri-plugin-updater` during [`tauri_plugin_updater::Update::download`].
+//! 2. A detached `HashSLH-DSA-SHA2-192s` (FIPS 205) signature published
+//!    alongside each update artifact at `<artifact_url>.slhdsa.sig`, fetched
+//!    over HTTPS and verified over the exact downloaded bytes before
+//!    [`tauri_plugin_updater::Update::install`] is ever invoked.
+//!
+//! Verification fails closed: an unconfigured pinned public key, a missing
+//! `.slhdsa.sig` (HTTP 404), an HTTPS downgrade, invalid encoding, a wrong key,
+//! or tampered artifact bytes all refuse installation with an error.
+//!
+//! On mobile (iOS/Android), app stores forbid self-updating binaries, so
+//! [`fetch_update_manifest`] fetches `latest.json` via Rust (`reqwest`, since
+//! the webview CSP blocks direct fetches to GitHub) to surface a manual-update
+//! notice linking to the releases page.
 
+use std::sync::Mutex;
+use std::time::Duration;
+
+#[cfg(desktop)]
+use alexandria_update_sign::pinned_public_key;
+use alexandria_update_sign::{
+    verify_bytes, UpdatePublicKey, DETACHED_SIG_SUFFIX, MAX_SIG_FILE_BYTES,
+};
 use serde::Serialize;
+#[cfg(desktop)]
+use tauri::Emitter;
+#[cfg(desktop)]
+use tauri_plugin_updater::UpdaterExt;
+use url::Url;
 
 /// The published updater manifest URL (mirrors `tauri.conf.json` → updater
 /// endpoints). GitHub resolves `releases/latest/download/...` to the current
@@ -20,6 +41,25 @@ const MANIFEST_URL: &str =
 /// The human-facing releases page a mobile user is sent to (there is no
 /// in-app install path on mobile).
 const RELEASES_URL: &str = "https://github.com/ifftu-dev/alexandria/releases/latest";
+
+/// Tauri event name emitted while downloading a desktop update.
+#[cfg(desktop)]
+const UPDATE_PROGRESS_EVENT: &str = "app-update-progress";
+
+/// Timeout for fetching the detached `.slhdsa.sig` (~21.7 KiB).
+const DETACHED_SIG_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Holds the pending desktop update discovered by [`check_desktop_update`] so
+/// [`install_desktop_update`] can download, verify both signatures, and install
+/// it entirely on the Rust side without exposing raw `tauri-plugin-updater` IPC
+/// to the webview.
+#[derive(Default)]
+pub struct PendingUpdateState {
+    #[cfg(desktop)]
+    pending: Mutex<Option<tauri_plugin_updater::Update>>,
+    #[cfg(not(desktop))]
+    _mobile: Mutex<()>,
+}
 
 #[derive(Debug, Serialize)]
 pub struct UpdateManifestInfo {
@@ -32,12 +72,275 @@ pub struct UpdateManifestInfo {
     pub releases_url: String,
 }
 
+#[derive(Debug, Serialize)]
+pub struct DesktopUpdateInfo {
+    /// Version announced by `latest.json`.
+    pub version: String,
+    /// Currently running application version.
+    pub current_version: String,
+    /// Release notes, if present.
+    pub body: Option<String>,
+}
+
+#[cfg(desktop)]
+#[derive(Debug, Clone, Serialize)]
+#[serde(tag = "event", rename_all = "snake_case")]
+enum DesktopUpdateProgress {
+    Started { content_length: Option<u64> },
+    Progress { chunk_length: usize },
+    Finished,
+}
+
+/// Derive the deterministic detached signature URL `<artifact_url>.slhdsa.sig`.
+///
+/// Fails closed if `require_https` is set and the artifact URL is not HTTPS, or
+/// if the artifact URL does not point to a concrete filename path.
+pub fn detached_signature_url(artifact_url: &Url, require_https: bool) -> Result<Url, String> {
+    if require_https && artifact_url.scheme() != "https" {
+        return Err(format!(
+            "refusing update: artifact URL must use HTTPS (got `{}`)",
+            artifact_url.scheme()
+        ));
+    }
+
+    let path = artifact_url.path();
+    if path.is_empty() || path.ends_with('/') {
+        return Err(format!(
+            "refusing update: artifact URL `{artifact_url}` has no filename"
+        ));
+    }
+
+    let mut sig_url = artifact_url.clone();
+    sig_url.set_path(&format!("{path}{DETACHED_SIG_SUFFIX}"));
+    sig_url.set_query(None);
+    sig_url.set_fragment(None);
+    Ok(sig_url)
+}
+
+/// Build an HTTP client for fetching the detached `.slhdsa.sig` file.
+///
+/// When `require_https` is true, redirects that attempt to downgrade from HTTPS
+/// to any other scheme are rejected.
+pub fn build_signature_http_client(require_https: bool) -> Result<reqwest::Client, String> {
+    crate::install_tls_provider();
+
+    let redirect_policy = reqwest::redirect::Policy::custom(move |attempt| {
+        if attempt.previous().len() >= 10 {
+            return attempt.error("too many redirects while fetching detached SLH-DSA signature");
+        }
+        if require_https && attempt.url().scheme() != "https" {
+            return attempt.error("refusing non-HTTPS redirect for detached SLH-DSA signature");
+        }
+        attempt.follow()
+    });
+
+    reqwest::Client::builder()
+        .timeout(DETACHED_SIG_TIMEOUT)
+        .redirect(redirect_policy)
+        .build()
+        .map_err(|e| format!("failed to build HTTP client for detached SLH-DSA signature: {e}"))
+}
+
+/// Fetch `<artifact_url>.slhdsa.sig` and verify it over `artifact_bytes`
+/// against `pubkey`.
+pub async fn fetch_and_verify_detached_signature(
+    client: &reqwest::Client,
+    artifact_url: &Url,
+    artifact_bytes: &[u8],
+    pubkey: &UpdatePublicKey,
+    require_https: bool,
+) -> Result<(), String> {
+    let sig_url = detached_signature_url(artifact_url, require_https)?;
+
+    let mut resp = client.get(sig_url.clone()).send().await.map_err(|e| {
+        format!("refusing update: failed to fetch detached SLH-DSA signature from {sig_url}: {e}")
+    })?;
+
+    if !resp.status().is_success() {
+        return Err(format!(
+            "refusing update: detached SLH-DSA signature missing or unreachable at {sig_url} (HTTP {})",
+            resp.status().as_u16()
+        ));
+    }
+
+    if let Some(len) = resp.content_length() {
+        if len > MAX_SIG_FILE_BYTES as u64 {
+            return Err(format!(
+                "refusing update: detached SLH-DSA signature exceeds maximum size ({len} > {MAX_SIG_FILE_BYTES} bytes)"
+            ));
+        }
+    }
+
+    let mut raw_sig = Vec::new();
+    while let Some(chunk) = resp.chunk().await.map_err(|e| {
+        format!("refusing update: failed to read detached SLH-DSA signature body: {e}")
+    })? {
+        if raw_sig.len().saturating_add(chunk.len()) > MAX_SIG_FILE_BYTES {
+            return Err(format!(
+                "refusing update: detached SLH-DSA signature exceeds maximum size ({MAX_SIG_FILE_BYTES} bytes)"
+            ));
+        }
+        raw_sig.extend_from_slice(&chunk);
+    }
+
+    let sig_text = std::str::from_utf8(&raw_sig).map_err(|e| {
+        format!("refusing update: detached SLH-DSA signature is not valid UTF-8: {e}")
+    })?;
+
+    verify_bytes(artifact_bytes, sig_text, pubkey).map_err(|e| format!("refusing update: {e}"))
+}
+
+/// Verify the detached `SLH-DSA-SHA2-192s` signature over `artifact_bytes` and
+/// invoke `install` **only** if verification succeeds.
+pub async fn verify_detached_and_install<F>(
+    client: &reqwest::Client,
+    artifact_url: &Url,
+    artifact_bytes: &[u8],
+    pubkey: &UpdatePublicKey,
+    require_https: bool,
+    install: F,
+) -> Result<(), String>
+where
+    F: FnOnce(&[u8]) -> Result<(), String>,
+{
+    fetch_and_verify_detached_signature(
+        client,
+        artifact_url,
+        artifact_bytes,
+        pubkey,
+        require_https,
+    )
+    .await?;
+    install(artifact_bytes)
+}
+
+/// Check for an available desktop update via `tauri-plugin-updater` and store
+/// the pending handle in Rust-managed state.
+#[tauri::command]
+pub async fn check_desktop_update(
+    #[cfg_attr(not(desktop), allow(unused_variables))] app: tauri::AppHandle,
+    #[cfg_attr(not(desktop), allow(unused_variables))] pending: tauri::State<
+        '_,
+        PendingUpdateState,
+    >,
+) -> Result<Option<DesktopUpdateInfo>, String> {
+    #[cfg(not(desktop))]
+    {
+        Ok(None)
+    }
+
+    #[cfg(desktop)]
+    {
+        crate::install_tls_provider();
+
+        let updater = app
+            .updater()
+            .map_err(|e| format!("updater initialization failed: {e}"))?;
+        let update = updater
+            .check()
+            .await
+            .map_err(|e| format!("update check failed: {e}"))?;
+
+        let info = update.as_ref().map(|u| DesktopUpdateInfo {
+            version: u.version.clone(),
+            current_version: u.current_version.clone(),
+            body: u.body.clone(),
+        });
+
+        *pending.pending.lock().unwrap() = update;
+        Ok(info)
+    }
+}
+
+/// Download the pending desktop update, verify **both** Tauri's minisign
+/// (Ed25519) signature and the detached `SLH-DSA-SHA2-192s` signature over the
+/// downloaded bytes, and install only when both pass.
+#[tauri::command]
+pub async fn install_desktop_update(
+    #[cfg_attr(not(desktop), allow(unused_variables))] app: tauri::AppHandle,
+    #[cfg_attr(not(desktop), allow(unused_variables))] pending: tauri::State<
+        '_,
+        PendingUpdateState,
+    >,
+) -> Result<(), String> {
+    #[cfg(not(desktop))]
+    {
+        Err("In-app updates are only supported on desktop.".to_string())
+    }
+
+    #[cfg(desktop)]
+    {
+        // Fail closed immediately before downloading anything if the pinned
+        // SLH-DSA-SHA2-192s public key has not been provisioned in this build.
+        let pubkey = pinned_public_key().map_err(|e| format!("refusing update: {e}"))?;
+
+        let update = pending
+            .pending
+            .lock()
+            .unwrap()
+            .clone()
+            .ok_or_else(|| "no pending desktop update; check for updates first".to_string())?;
+
+        // Validate the detached signature URL before spending bandwidth on the
+        // artifact download.
+        let _ = detached_signature_url(&update.download_url, true)?;
+        let sig_client = build_signature_http_client(true)?;
+
+        // 1. Download artifact and verify Tauri's classical minisign signature.
+        let app_for_progress = app.clone();
+        let app_for_finish = app.clone();
+        let mut first_chunk = true;
+        let bytes = update
+            .download(
+                move |chunk_length, content_length| {
+                    if first_chunk {
+                        first_chunk = false;
+                        let _ = app_for_progress.emit(
+                            UPDATE_PROGRESS_EVENT,
+                            DesktopUpdateProgress::Started { content_length },
+                        );
+                    }
+                    let _ = app_for_progress.emit(
+                        UPDATE_PROGRESS_EVENT,
+                        DesktopUpdateProgress::Progress { chunk_length },
+                    );
+                },
+                move || {
+                    let _ =
+                        app_for_finish.emit(UPDATE_PROGRESS_EVENT, DesktopUpdateProgress::Finished);
+                },
+            )
+            .await
+            .map_err(|e| format!("update download or minisign verification failed: {e}"))?;
+
+        // 2. Fetch `<artifact_url>.slhdsa.sig` and verify SLH-DSA-SHA2-192s
+        //    over the exact downloaded bytes before calling `update.install`.
+        verify_detached_and_install(
+            &sig_client,
+            &update.download_url,
+            &bytes,
+            &pubkey,
+            true,
+            |verified_bytes| {
+                update
+                    .install(verified_bytes)
+                    .map_err(|e| format!("update installation failed: {e}"))
+            },
+        )
+        .await?;
+
+        *pending.pending.lock().unwrap() = None;
+        Ok(())
+    }
+}
+
 /// Fetch the published updater manifest and return its version. Returns `Ok(None)`
 /// when the manifest can't be reached or parsed — a best-effort check must never
 /// surface an error to the user (they simply see no update notice).
 #[tauri::command]
 pub async fn fetch_update_manifest() -> Result<Option<UpdateManifestInfo>, String> {
     crate::install_tls_provider();
+
     let client = match reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(10))
         .build()
@@ -82,4 +385,303 @@ pub async fn fetch_update_manifest() -> Result<Option<UpdateManifestInfo>, Strin
             .to_string(),
         releases_url: RELEASES_URL.to_string(),
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use std::collections::HashMap;
+    use std::convert::Infallible;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
+
+    use alexandria_update_sign::{
+        format_detached_signature, parse_detached_signature, UpdateSecretKey,
+    };
+    use http_body_util::Full;
+    use hyper::body::Bytes;
+    use hyper::server::conn::http1;
+    use hyper::service::service_fn;
+    use hyper::{Request, Response, StatusCode};
+    use hyper_util::rt::TokioIo;
+    use tokio::net::TcpListener;
+
+    async fn spawn_fixture_server(
+        routes: HashMap<String, (StatusCode, Vec<u8>)>,
+    ) -> (Url, tokio::task::JoinHandle<()>) {
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind loopback");
+        let addr = listener.local_addr().expect("local_addr");
+        let routes = Arc::new(routes);
+
+        let handle = tokio::spawn(async move {
+            loop {
+                let Ok((stream, _)) = listener.accept().await else {
+                    break;
+                };
+                let routes = Arc::clone(&routes);
+                tokio::spawn(async move {
+                    let io = TokioIo::new(stream);
+                    let svc = service_fn(move |req: Request<hyper::body::Incoming>| {
+                        let routes = Arc::clone(&routes);
+                        async move {
+                            let resp = match routes.get(req.uri().path()) {
+                                Some((status, body)) => Response::builder()
+                                    .status(*status)
+                                    .body(Full::new(Bytes::from(body.clone())))
+                                    .unwrap(),
+                                None => Response::builder()
+                                    .status(StatusCode::NOT_FOUND)
+                                    .body(Full::new(Bytes::from_static(b"not found")))
+                                    .unwrap(),
+                            };
+                            Ok::<_, Infallible>(resp)
+                        }
+                    });
+                    let _ = http1::Builder::new().serve_connection(io, svc).await;
+                });
+            }
+        });
+
+        let base = Url::parse(&format!("http://{addr}/releases/Alexandria-1.0.0.AppImage"))
+            .expect("fixture url");
+        (base, handle)
+    }
+
+    #[test]
+    fn detached_signature_url_derivation_and_https_gate() {
+        let https_url = Url::parse(
+            "https://github.com/ifftu-dev/alexandria/releases/download/v0.12.0/Alexandria.app.tar.gz",
+        )
+        .unwrap();
+        let sig_url = detached_signature_url(&https_url, true).unwrap();
+        assert_eq!(
+            sig_url.as_str(),
+            "https://github.com/ifftu-dev/alexandria/releases/download/v0.12.0/Alexandria.app.tar.gz.slhdsa.sig"
+        );
+
+        let http_url = Url::parse("http://example.com/Alexandria.app.tar.gz").unwrap();
+        assert!(detached_signature_url(&http_url, true).is_err());
+        assert!(detached_signature_url(&http_url, false).is_ok());
+
+        let trailing_slash = Url::parse("https://example.com/releases/").unwrap();
+        assert!(detached_signature_url(&trailing_slash, true).is_err());
+    }
+
+    #[tokio::test]
+    async fn valid_artifact_and_detached_signature_installs() {
+        let (pk, sk) = UpdateSecretKey::generate().expect("keygen");
+        let artifact = b"valid-signed-alexandria-desktop-installer-bytes".to_vec();
+        let sig = sk.sign_bytes(&artifact).expect("sign");
+
+        let mut routes = HashMap::new();
+        routes.insert(
+            "/releases/Alexandria-1.0.0.AppImage.slhdsa.sig".to_string(),
+            (StatusCode::OK, sig.into_bytes()),
+        );
+        let (artifact_url, server) = spawn_fixture_server(routes).await;
+        let client = build_signature_http_client(false).expect("client");
+
+        let installed = Arc::new(AtomicBool::new(false));
+        let installed_flag = Arc::clone(&installed);
+        let expected = artifact.clone();
+
+        verify_detached_and_install(
+            &client,
+            &artifact_url,
+            &artifact,
+            &pk,
+            false,
+            move |bytes| {
+                assert_eq!(bytes, expected.as_slice());
+                installed_flag.store(true, Ordering::SeqCst);
+                Ok(())
+            },
+        )
+        .await
+        .expect("valid detached signature must allow install");
+
+        assert!(installed.load(Ordering::SeqCst));
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn tampered_artifact_refuses_install() {
+        let (pk, sk) = UpdateSecretKey::generate().expect("keygen");
+        let mut artifact = b"valid-signed-alexandria-desktop-installer-bytes".to_vec();
+        let sig = sk.sign_bytes(&artifact).expect("sign");
+        artifact[0] ^= 0xFF;
+
+        let mut routes = HashMap::new();
+        routes.insert(
+            "/releases/Alexandria-1.0.0.AppImage.slhdsa.sig".to_string(),
+            (StatusCode::OK, sig.into_bytes()),
+        );
+        let (artifact_url, server) = spawn_fixture_server(routes).await;
+        let client = build_signature_http_client(false).expect("client");
+
+        let installed = Arc::new(AtomicBool::new(false));
+        let installed_flag = Arc::clone(&installed);
+
+        let err =
+            verify_detached_and_install(&client, &artifact_url, &artifact, &pk, false, move |_| {
+                installed_flag.store(true, Ordering::SeqCst);
+                Ok(())
+            })
+            .await
+            .expect_err("tampered artifact must be refused");
+
+        assert!(
+            err.contains("verification failed"),
+            "unexpected error: {err}"
+        );
+        assert!(!installed.load(Ordering::SeqCst), "install must not run");
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn tampered_detached_signature_refuses_install() {
+        let (pk, sk) = UpdateSecretKey::generate().expect("keygen");
+        let artifact = b"valid-signed-alexandria-desktop-installer-bytes".to_vec();
+        let sig_text = sk.sign_bytes(&artifact).expect("sign");
+        let mut raw = parse_detached_signature(&sig_text).expect("parse sig");
+        raw[42] ^= 0x01;
+        let bad_sig = format_detached_signature(&raw);
+
+        let mut routes = HashMap::new();
+        routes.insert(
+            "/releases/Alexandria-1.0.0.AppImage.slhdsa.sig".to_string(),
+            (StatusCode::OK, bad_sig.into_bytes()),
+        );
+        let (artifact_url, server) = spawn_fixture_server(routes).await;
+        let client = build_signature_http_client(false).expect("client");
+
+        let installed = Arc::new(AtomicBool::new(false));
+        let installed_flag = Arc::clone(&installed);
+
+        let err =
+            verify_detached_and_install(&client, &artifact_url, &artifact, &pk, false, move |_| {
+                installed_flag.store(true, Ordering::SeqCst);
+                Ok(())
+            })
+            .await
+            .expect_err("tampered signature must be refused");
+
+        assert!(
+            err.contains("verification failed"),
+            "unexpected error: {err}"
+        );
+        assert!(!installed.load(Ordering::SeqCst), "install must not run");
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn missing_detached_signature_404_refuses_install() {
+        let (pk, _sk) = UpdateSecretKey::generate().expect("keygen");
+        let artifact = b"unsigned-artifact-bytes".to_vec();
+
+        // Empty route map -> 404 for .slhdsa.sig.
+        let (artifact_url, server) = spawn_fixture_server(HashMap::new()).await;
+        let client = build_signature_http_client(false).expect("client");
+
+        let installed = Arc::new(AtomicBool::new(false));
+        let installed_flag = Arc::clone(&installed);
+
+        let err =
+            verify_detached_and_install(&client, &artifact_url, &artifact, &pk, false, move |_| {
+                installed_flag.store(true, Ordering::SeqCst);
+                Ok(())
+            })
+            .await
+            .expect_err("missing .slhdsa.sig must be refused");
+
+        assert!(err.contains("HTTP 404"), "unexpected error: {err}");
+        assert!(!installed.load(Ordering::SeqCst), "install must not run");
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn wrong_public_key_refuses_install() {
+        let (_pk1, sk1) = UpdateSecretKey::generate().expect("keygen 1");
+        let (pk2, _sk2) = UpdateSecretKey::generate().expect("keygen 2");
+        let artifact = b"valid-signed-alexandria-desktop-installer-bytes".to_vec();
+        let sig = sk1.sign_bytes(&artifact).expect("sign");
+
+        let mut routes = HashMap::new();
+        routes.insert(
+            "/releases/Alexandria-1.0.0.AppImage.slhdsa.sig".to_string(),
+            (StatusCode::OK, sig.into_bytes()),
+        );
+        let (artifact_url, server) = spawn_fixture_server(routes).await;
+        let client = build_signature_http_client(false).expect("client");
+
+        let installed = Arc::new(AtomicBool::new(false));
+        let installed_flag = Arc::clone(&installed);
+
+        let err = verify_detached_and_install(
+            &client,
+            &artifact_url,
+            &artifact,
+            &pk2,
+            false,
+            move |_| {
+                installed_flag.store(true, Ordering::SeqCst);
+                Ok(())
+            },
+        )
+        .await
+        .expect_err("wrong public key must be refused");
+
+        assert!(
+            err.contains("verification failed"),
+            "unexpected error: {err}"
+        );
+        assert!(!installed.load(Ordering::SeqCst), "install must not run");
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn invalid_encoding_and_oversized_signature_refuse_install() {
+        let (pk, _sk) = UpdateSecretKey::generate().expect("keygen");
+        let artifact = b"artifact".to_vec();
+
+        // Invalid encoding (e.g. HTML page served with 200 OK).
+        let mut routes = HashMap::new();
+        routes.insert(
+            "/releases/Alexandria-1.0.0.AppImage.slhdsa.sig".to_string(),
+            (StatusCode::OK, b"<html>error</html>".to_vec()),
+        );
+        let (artifact_url, server) = spawn_fixture_server(routes).await;
+        let client = build_signature_http_client(false).expect("client");
+
+        let err =
+            verify_detached_and_install(&client, &artifact_url, &artifact, &pk, false, |_| {
+                panic!("install must not run for malformed signature")
+            })
+            .await
+            .expect_err("malformed signature must be refused");
+        assert!(
+            err.contains("invalid detached SLH-DSA signature"),
+            "err: {err}"
+        );
+        server.abort();
+
+        // Oversized response body (> MAX_SIG_FILE_BYTES).
+        let mut routes = HashMap::new();
+        routes.insert(
+            "/releases/Alexandria-1.0.0.AppImage.slhdsa.sig".to_string(),
+            (StatusCode::OK, vec![b'A'; MAX_SIG_FILE_BYTES + 128]),
+        );
+        let (artifact_url, server) = spawn_fixture_server(routes).await;
+        let err =
+            verify_detached_and_install(&client, &artifact_url, &artifact, &pk, false, |_| {
+                panic!("install must not run for oversized signature")
+            })
+            .await
+            .expect_err("oversized signature must be refused");
+        assert!(err.contains("maximum size"), "err: {err}");
+        server.abort();
+    }
 }

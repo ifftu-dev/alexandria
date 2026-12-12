@@ -175,6 +175,7 @@ unicode-normalization = "0.1"
 chrono = { version = "0.4", features = ["serde"] }
 thiserror = "2"
 alexandria-verify = { path = "../crates/alexandria-verify", features = ["attestation"] }
+alexandria-update-sign = { path = "../crates/alexandria-update-sign" }
 alexandria-decisions = { path = "../crates/alexandria-decisions" }
 alexandria-learning-contracts = { path = "../crates/alexandria-learning-contracts" }
 alexandria-personhood = { path = "../crates/alexandria-personhood", optional = true }
