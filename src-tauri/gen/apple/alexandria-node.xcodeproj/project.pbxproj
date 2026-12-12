@@ -111,7 +111,7 @@
 		B9377126C877ACEA070565C3 /* Security.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Security.framework; path = System/Library/Frameworks/Security.framework; sourceTree = SDKROOT; };
 		BB1B3E3CB10198127C9CBE8D /* seed.rs */ = {isa = PBXFileReference; lastKnownFileType = text; path = seed.rs; sourceTree = "<group>"; };
 		BCB4EFD329BDF729FDDF7D7B /* mod.rs */ = {isa = PBXFileReference; lastKnownFileType = text; path = mod.rs; sourceTree = "<group>"; };
-		BCEE18D9CDBE928F33E9AB01 /* blockfrost.rs */ = {isa = PBXFileReference; lastKnownFileType = text; path = blockfrost.rs; sourceTree = "<group>"; };
+		BCEE18D9CDBE928F33E9AB01 /* chain_http.rs */ = {isa = PBXFileReference; lastKnownFileType = text; path = chain_http.rs; sourceTree = "<group>"; };
 		BF3E8754DD585C0B711F0399 /* alexandria-node_iOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "alexandria-node_iOS.entitlements"; sourceTree = "<group>"; };
 		C9127CDB2387BF8A989EDCC7 /* taxonomy.rs */ = {isa = PBXFileReference; lastKnownFileType = text; path = taxonomy.rs; sourceTree = "<group>"; };
 		C958E9928EB50CDACA4E9A6F /* mod.rs */ = {isa = PBXFileReference; lastKnownFileType = text; path = mod.rs; sourceTree = "<group>"; };
@@ -288,7 +288,7 @@
 		7B9A3C9E4200D04E10C9070C /* cardano */ = {
 			isa = PBXGroup;
 			children = (
-				BCEE18D9CDBE928F33E9AB01 /* blockfrost.rs */,
+				BCEE18D9CDBE928F33E9AB01 /* chain_http.rs */,
 				B59585034D311861D54816A9 /* governance.rs */,
 				BCB4EFD329BDF729FDDF7D7B /* mod.rs */,
 				435DCB037993CE89C8179302 /* policy.rs */,

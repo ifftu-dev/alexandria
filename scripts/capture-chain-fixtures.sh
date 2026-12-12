@@ -9,13 +9,13 @@
 # the inputs are supplied as the additional UTxO set.
 #
 # Read-only: never calls /tx/submit, builds nothing, uses no wallet key.
-# The fixtures are public chain data; the project id is never written.
+# The fixtures are public chain data; any API key is never written.
 #
-#   BLOCKFROST_PROJECT_ID=... scripts/capture-chain-fixtures.sh
+#   ALEXANDRIA_CHAIN_ENDPOINT=https://... scripts/capture-chain-fixtures.sh
 #
 # Environment:
-#   BLOCKFROST_PROJECT_ID  required
-#   BLOCKFROST_BASE_URL    default: preprod URL in src-tauri/src/cardano/blockfrost.rs
+#   ALEXANDRIA_CHAIN_ENDPOINT  required: Cardano HTTP chain endpoint base URL
+#   ALEXANDRIA_CHAIN_API_KEY   optional: sent as project_id header when set
 #   SPONSOR_ADDRESS        default: anchor_sponsor.address in the preprod profile
 #   ANCHOR_TX, MINT_TX     confirmed sponsor-spend / completion-mint tx hashes
 #   POLICY_ID, ASSET_UNIT  completion policy id (script_refs.rs) and one minted unit
@@ -23,8 +23,8 @@
 
 set -euo pipefail
 
-: "${BLOCKFROST_PROJECT_ID:?set BLOCKFROST_PROJECT_ID}"
-BASE_URL="${BLOCKFROST_BASE_URL:-https://cardano-preprod.blockfrost.io/api/v0}"
+: "${ALEXANDRIA_CHAIN_ENDPOINT:?set ALEXANDRIA_CHAIN_ENDPOINT}"
+BASE_URL="${ALEXANDRIA_CHAIN_ENDPOINT%/}"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="$ROOT/src-tauri/tests/fixtures/chain"
@@ -41,10 +41,14 @@ mkdir -p "$OUT/evaluate-anchor" "$OUT/evaluate-mint"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-# curl reads the header from stdin so the key never appears in `ps`.
+# curl reads the optional header from stdin so the key never appears in `ps`.
 call() { # call <curl args...>; prints the HTTP status, writes the body to $TMP/body
-  printf 'header = "project_id: %s"\n' "$BLOCKFROST_PROJECT_ID" |
-    curl -sS -K - -o "$TMP/body" -w '%{http_code}' "$@"
+  if [ -n "${ALEXANDRIA_CHAIN_API_KEY:-}" ]; then
+    printf 'header = "project_id: %s"\n' "$ALEXANDRIA_CHAIN_API_KEY" |
+      curl -sS -K - -o "$TMP/body" -w '%{http_code}' "$@"
+  else
+    curl -sS -o "$TMP/body" -w '%{http_code}' "$@"
+  fi
 }
 
 # get <path> <outfile>: save a 200 response pretty-printed, fail otherwise.

@@ -25,8 +25,8 @@ check() {
 echo "=== preflight: completion-witness deploy ==="
 
 # Env vars
-[ -n "${BLOCKFROST_PROJECT_ID:-}" ] && check "BLOCKFROST_PROJECT_ID set" y "" \
-    || check "BLOCKFROST_PROJECT_ID set" n "set to your preprod project id"
+[ -n "${ALEXANDRIA_CHAIN_ENDPOINT:-}" ] && check "ALEXANDRIA_CHAIN_ENDPOINT set" y "" \
+    || check "ALEXANDRIA_CHAIN_ENDPOINT set" n "set to your Cardano HTTP chain endpoint URL"
 [ -n "${DEPLOYER_SIGNING_KEY:-}" ] && check "DEPLOYER_SIGNING_KEY set" y "" \
     || check "DEPLOYER_SIGNING_KEY set" n "path to a cardano-cli .skey file"
 [ -n "${DEPLOYER_ADDRESS:-}" ] && check "DEPLOYER_ADDRESS set" y "" \
@@ -67,10 +67,16 @@ sys.exit(0 if 'completion.completion_minting.mint' in titles else 1)
     fi
 fi
 
-# Funds — only probed when Blockfrost credentials are in place.
-if [ -n "${BLOCKFROST_PROJECT_ID:-}" ] && [ -n "${DEPLOYER_ADDRESS:-}" ]; then
-    lovelace=$(curl -s -H "project_id: $BLOCKFROST_PROJECT_ID" \
-        "https://cardano-preprod.blockfrost.io/api/v0/addresses/$DEPLOYER_ADDRESS" \
+# Funds — only probed when chain endpoint and deployer address are in place.
+if [ -n "${ALEXANDRIA_CHAIN_ENDPOINT:-}" ] && [ -n "${DEPLOYER_ADDRESS:-}" ]; then
+    chain_url="${ALEXANDRIA_CHAIN_ENDPOINT%/}"
+    if [ -n "${ALEXANDRIA_CHAIN_API_KEY:-}" ]; then
+        addr_json=$(printf 'header = "project_id: %s"\n' "$ALEXANDRIA_CHAIN_API_KEY" | \
+            curl -s -K - "$chain_url/addresses/$DEPLOYER_ADDRESS")
+    else
+        addr_json=$(curl -s "$chain_url/addresses/$DEPLOYER_ADDRESS")
+    fi
+    lovelace=$(printf '%s' "$addr_json" \
         | python3 -c "
 import json, sys
 try:
