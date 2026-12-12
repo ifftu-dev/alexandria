@@ -89,7 +89,7 @@ Background reading behind specs and decisions. Each note records what was read a
 | [motion-design-research.md](motion-design-research.md) | Motion and animation references |
 | [skill-graph-ui-research.md](skill-graph-ui-research.md), [skill-graph-visual-research.md](skill-graph-visual-research.md) | Graph interfaces and visual references for the skill graph |
 | [blacksmith-ci-research.md](blacksmith-ci-research.md), [ci-runner-alternatives-research.md](ci-runner-alternatives-research.md) | CI runner fit, cost and alternatives |
-| [blockfrost-dependency-research.md](blockfrost-dependency-research.md) | Whether the Blockfrost dependency is needed, and what could replace it |
+| [blockfrost-dependency-research.md](blockfrost-dependency-research.md) | Superseded research snapshot on removing the Blockfrost dependency (now replaced by keyless `chain_providers`, local `uplc` evaluation, and N2N relay submission) |
 | [node2shell-http2shell-research.md](node2shell-http2shell-research.md) | Node2Shell and HTTP2Shell, with repository recommendations |
 
 ## Decisions and audits

@@ -1,9 +1,9 @@
 # DHT Username Registry
 
 Status: implemented
-Updated: 2026-11-14
+Updated: 2026-12-12
 
-**Protocols:** Kademlia records · `/alexandria/username-reg/1.0` · Cardano metadata label 1698
+**Protocols:** Kademlia records · `{protocol_namespace}/username-reg/1.0` · Cardano metadata label 1698
 
 First-come-first-served `@username → DID` bindings, verifiable by any
 node. A pure DHT cannot give consensus-grade uniqueness (no global
@@ -55,7 +55,7 @@ Tier hygiene at resolution: receipts not signed by a configured relay
 after this node has verified the digest on-chain (`anchor_verified`).
 A forged receipt or tx hash cannot inflate a claim's tier.
 
-## Relay receipts (`/alexandria/username-reg/1.0`)
+## Relay receipts (`{protocol_namespace}/username-reg/1.0`)
 
 The relay verifies a claim's signature, applies first-come-first-served
 per username, and countersigns
@@ -87,7 +87,8 @@ individual anchoring:
 ```
 
 `cardano::username_anchor::tick` runs in the scheduler: any node with
-a funded wallet + Blockfrost key batches unanchored claims
+a funded wallet and a configured chain provider (`chain_providers` /
+`cardano.chain_endpoint` / `ALEXANDRIA_CHAIN_ENDPOINT`) batches unanchored claims
 altruistically (claims are public; an anchor only timestamps them),
 attaches anchors, and republishes tier-2 claims to the DHT. The same
 tick verifies foreign-anchored claims arriving via the DHT and demotes
@@ -111,7 +112,7 @@ any whose digest is absent from the anchoring tx.
 
 - **No release tombstones yet** — an abandoned handle frees in the DHT
   at record expiry but stays reserved at the relay indefinitely.
-- Nodes without Blockfrost cannot verify anchors locally and rank such
+- Nodes without a configured chain endpoint cannot verify anchors locally and rank such
   claims by their receipt tier until a verifying node's view reaches
   them.
 - Anchor `slot` is the tip estimate at submission, not the inclusion
@@ -126,7 +127,7 @@ any whose digest is absent from the anchoring tx.
    `bom`, which refused volume creation before Fly retired it. Issued
    receipts stay valid there; only refusal history resets.
 2. `RELAY_SEED` set as a Fly secret — stable countersigning identity.
-3. Batcher node: `BLOCKFROST_PROJECT_ID` + funded payment address.
+3. Batcher node: `ALEXANDRIA_CHAIN_ENDPOINT` (or profile `chain_providers` / `cardano.chain_endpoint`, plus optional `ALEXANDRIA_CHAIN_API_KEY`) + funded payment address.
 4. Deploys are tag-triggered (`v*`) via the relay repo's CI, which
    scales each region to one machine (the receipt store is
    single-writer sqlite).

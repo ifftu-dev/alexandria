@@ -74,16 +74,19 @@ A deployment script is provided to deploy the 8 retained validators as reference
 
 - `cardano-cli` installed (Conway-era compatible)
 - A funded preprod wallet with enough test ADA for 8 reference-script outputs and fees
-- `BLOCKFROST_PROJECT_ID` environment variable set (get one from [blockfrost.io](https://blockfrost.io))
+- `ALEXANDRIA_CHAIN_ENDPOINT` environment variable set to a Cardano HTTP chain endpoint base URL (and optional `ALEXANDRIA_CHAIN_API_KEY` if that endpoint requires one; keyless endpoints need no key)
 
 ### Deploy
 
 ```sh
-export BLOCKFROST_PROJECT_ID="preprodXXX..."
+export ALEXANDRIA_CHAIN_ENDPOINT="https://..."
+# export ALEXANDRIA_CHAIN_API_KEY="..."   # optional, omit for keyless endpoints
 export DEPLOYER_SIGNING_KEY="$HOME/.cardano/deployer.skey"
 export DEPLOYER_ADDRESS="addr_test1..."
 ./deploy_reference_scripts.sh
 ```
+
+For node-free deployment without a local `cardano-node`, `deploy_chain.py` uses the same environment variables (`ALEXANDRIA_CHAIN_ENDPOINT`, optional `ALEXANDRIA_CHAIN_API_KEY`, `DEPLOYER_SIGNING_KEY`, `DEPLOYER_ADDRESS`) to build offline with `cardano-cli ... build-raw` and submit through the HTTP chain endpoint.
 
 The script:
 1. Extracts compiled UPLC from `plutus.json`

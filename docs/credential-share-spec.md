@@ -1,7 +1,7 @@
 # Sharing one credential
 
 Status: implemented
-Updated: 2026-12-01
+Updated: 2026-12-12
 Triage: done
 Repos: alexandria
 Blocked by: alexandria/docs/status-list-authenticity-spec.md
@@ -114,3 +114,4 @@ A good test here shares a credential and checks what a verifier makes of the res
 - 2026-12-01: link limit raised to 11,000 characters at the owner's request, so that a credential with full-size device attestation evidence (estimated 9,207 to 10,545 characters of fragment) is offered as a link. This is above the 8,000 octets RFC 9110 §4.1 asks every sender and recipient to support; some mail and chat clients may cut a link that long, and the file stays the fallback.
 
 - **2026-12-01, closed.** Both tickets implemented, code-reviewed on two axes and fixed. The share link stays off until the network profile names a verify page, which waits on the verify page change.
+- **2026-12-12, hybrid proof-set link limit:** With credentials and signed status lists carrying hybrid `eddsa-jcs-2022` + `mldsa65-jcs-2024` Data Integrity proof sets (each ML-DSA-65 signature is 3,309 bytes and incompressible), `credentials::share::MAX_LINK_CHARS` was raised to `32_000` characters so hybrid share files remain shareable by link while keeping the share file as the fallback for larger payloads.

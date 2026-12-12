@@ -1,7 +1,7 @@
 # Stake-Pubkey Registry — Pre-Launch Runbook
 
 Status: live
-Updated: 2026-09-15
+Updated: 2026-12-12
 
 Operational steps for rotating the founder trust roots and signed bootstrap
 snapshot, plus repeating the preprod registration smoke test. The original
@@ -147,7 +147,7 @@ using their embedded profile and snapshot until upgraded.
 End-to-end exercise of:
 
 - `build_registration_tx` (PR B-2) → real `stake_pubkey_registration`
-  UTxO submitted to preprod via Blockfrost
+  UTxO submitted to preprod via `Ledger::submit` (`ChainHttpClient` + concurrent `pallas-network` N2N relay fan-out)
 - `Ledger::tx_cbor` + witness verification (PR B-1)
 - `p2p::registry_chain::fetch_chain_entries` → confirms the entry roundtrips
 
@@ -156,10 +156,12 @@ End-to-end exercise of:
 - A funded preprod wallet. The `keys/` directory + `.env` from
   `alexandria-mark2` already carry a funded deployer wallet that
   works here.
-- A preprod Blockfrost project id. The smoke test reads it from the
-  `BLOCKFROST_PROJECT_ID` env var (production code prefers the
-  `cardano.blockfrost_project_id` setting and falls back to env — see
-  `cardano::blockfrost::resolve_project_id`).
+- A preprod Cardano HTTP chain endpoint (unless the bundled network profile
+  already lists `chain_providers`). The smoke test reads
+  `ALEXANDRIA_CHAIN_ENDPOINT` and optional `ALEXANDRIA_CHAIN_API_KEY` from the
+  environment (production code prefers the per-device `cardano.chain_endpoint`
+  / `cardano.chain_api_key` settings, then env, then the network profile's
+  ordered `chain_providers` — see `cardano::chain_http::resolve_endpoints`).
 - The wallet's 24-word BIP-39 mnemonic (Mode A) or `.skey` files
   (Mode B). Export temporarily; never commit.
 
@@ -170,7 +172,7 @@ Two key-source modes:
 **Mode A — BIP-39 wallet (preferred for Alexandria-derived wallets):**
 
 ```bash
-BLOCKFROST_PROJECT_ID=<preprod project id> \
+ALEXANDRIA_CHAIN_ENDPOINT=https://<preprod chain endpoint> \
 ALEXANDRIA_TEST_MNEMONIC="word1 word2 … word24" \
     cargo run --manifest-path src-tauri/Cargo.toml \
     --example preprod_registration_roundtrip
@@ -179,13 +181,16 @@ ALEXANDRIA_TEST_MNEMONIC="word1 word2 … word24" \
 **Mode B — Raw Cardano-CLI `.skey` files (used by the mark2 treasury):**
 
 ```bash
-BLOCKFROST_PROJECT_ID=<preprod project id> \
+ALEXANDRIA_CHAIN_ENDPOINT=https://<preprod chain endpoint> \
 ALEXANDRIA_TEST_PAYMENT_SKEY=./keys/treasury.skey \
 ALEXANDRIA_TEST_STAKE_SKEY=./keys/treasury-stake.skey \
 ALEXANDRIA_TEST_ADDRESS=addr_test1q... \
     cargo run --manifest-path src-tauri/Cargo.toml \
     --example preprod_registration_roundtrip
 ```
+
+If your endpoint requires an API key, also pass `ALEXANDRIA_CHAIN_API_KEY=...`;
+keyless endpoints omit it.
 
 The `.skey` files must be `PaymentSigningKeyShelley_ed25519` /
 `StakeSigningKeyShelley_ed25519` JSON wrapping a 32-byte CBOR-tagged
@@ -202,7 +207,7 @@ The example logs each step; expected sequence:
 
 1. Wallet derivation: prints stake address + payment address.
 2. Builds the tx; prints the locally-computed hash + tx size.
-3. Submits via Blockfrost. Prints
+3. Submits via `Ledger::submit` (`ChainHttpClient` + configured `cardano_relays`). Prints
    `https://preprod.cardanoscan.io/transaction/<hash>`.
 4. Polls `Ledger::receipt` every 10s (up to 4 minutes).
 5. Runs `p2p::registry_chain::fetch_chain_entries()` against the live script address.
@@ -225,9 +230,9 @@ On success:
 | Symptom | Likely cause | Fix |
 | ------- | ------------ | --- |
 | `build_registration_tx` `NoUtxos` / `InsufficientFunds` | Wallet not funded on preprod | Top up via the [preprod faucet](https://docs.cardano.org/cardano-testnets/tools/faucet/) |
-| `submit_tx` 400 from Blockfrost | Plutus-era encoding mismatch or stake key not signing | Inspect the tx CBOR; confirm both vkey witnesses are present |
+| `submit_tx` 400 from chain endpoint | Plutus-era encoding mismatch or stake key not signing | Inspect the tx CBOR; confirm both vkey witnesses are present |
 | Confirmation never lands | Network congestion or wrong network | Check the Cardanoscan link manually |
-| Fetcher returns 0 entries | Blockfrost UTxO index hasn't caught up | Re-run after a minute; Blockfrost indexes lag tx confirmation by a few seconds |
+| Fetcher returns 0 entries | Chain endpoint UTxO index hasn't caught up | Re-run after a minute; indexer snapshots lag tx confirmation by a few seconds |
 | Fetcher returns entries but ours is missing | Witness check rejected it | `tx_witnesses_include_stake_key` returned `NoMatchingWitness`; means the stake key signature was not in the witness set (bug in `build_registration_tx`) |
 
 ### 2.4 Cost

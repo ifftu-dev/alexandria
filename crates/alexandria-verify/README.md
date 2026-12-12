@@ -1,8 +1,9 @@
 # alexandria-verify
 
 Verify [Alexandria](https://github.com/ifftu-dev/alexandria) credentials: W3C
-Verifiable Credentials Data Model 2.0 secured with Data Integrity proofs
-(`DataIntegrityProof`, cryptosuite `eddsa-jcs-2022`), Bitstring Status List
+Verifiable Credentials Data Model 2.0 secured with Data Integrity proof sets
+(`proof` array of `DataIntegrityProof` entries, cryptosuites `eddsa-jcs-2022`
+and `mldsa65-jcs-2024` via an extensible `SuiteRegistry`), Bitstring Status List
 revocation and suspension, `did:key` resolution, and JCS canonicalization
 (RFC 8785).
 
@@ -26,16 +27,40 @@ The crate does not open a socket, a file, or a database. Verification needs
 persistent state in four places — the registered key of an issuer whose DID is
 not self-resolving (a `did:key` is always its own key and never asks), the bits
 of the revocation and suspension status lists, whether something supersedes the
-credential, and the credential's anchor receipt with the caller's observation of
-the Cardano transaction it names — and each arrives through the
+credential, and the credential's anchor receipt (`RECEIPT_VERSION = 2`: `kind: "cardano"` with
+`network` + `signed_tx_cbor` for offline CBOR/witness verification, or
+`kind: "opentimestamps"` with `.ots` v1 proofs and 80-byte Bitcoin block
+headers) with the caller's ledger observation — and each arrives through the
 `VerificationStore` trait. Inputs that are not per-credential state are plain
 arguments: attestation trust inputs (`AttestationTrust`) and an organisation's
 domain descriptor, which the caller resolves. The anchor lookup has a default that knows no
 anchors. Otherwise the verifier recomputes the credential's hash, folds the
 receipt's Merkle path up to the anchored root (RFC 9162 tree, BLAKE3), and
 checks the root, the issuer and that the issuer's `did:key` key signed the
-transaction before setting `integrityAnchored`. `vc::anchor` also builds the
+transaction (or verifies the OTS proof and Bitcoin block header PoW + Merkle
+root) before setting `integrityAnchored`. `vc::anchor` also builds the
 trees and audit paths, so issuers and verifiers share one implementation.
+
+## Proof sets and `SuiteRegistry`
+
+`VerifiableCredential.proof` is a JSON Data Integrity proof set (an array of
+`DataIntegrityProof` objects). Built-in cryptosuites live in `SuiteRegistry`:
+
+- **`eddsa-jcs-2022`** (W3C VC-DI-EdDSA 1.0): JCS, SHA-256, Ed25519, multibase
+  base58btc (`z`).
+- **`mldsa65-jcs-2024`** (W3C Quantum-Resistant Cryptosuites Editor's Draft):
+  JCS with `injectContext`/`hoistContext`, SHA-384 96-byte `hashData`, pure
+  FIPS 204 ML-DSA-65 with empty context string (`fips204`), multibase
+  base64url-nopad (`u`), multicodec `0x1211` (`0x91 0x24`).
+
+`VerificationPolicy.required_suites` names the cryptosuites a credential's
+proof set MUST carry and verify. By default Alexandria requires both
+`eddsa-jcs-2022` and `mldsa65-jcs-2024`; single-proof credentials are rejected
+with `missing_required_suites` populated on `VerificationResult` and the
+distinct `missing_required_suite` invalid reason in `trust::TrustInvalidReason`
+(calculation version 7). Callers verifying external single-suite issuers can
+override `VerificationPolicy.required_suites` and register custom suites in
+`SuiteRegistry`.
 
 ```rust
 use alexandria_verify::{
@@ -178,8 +203,11 @@ carry no privilege; policy qualification is a separate decision.
 
 `tests/vectors/` holds signed credentials with known-good and known-bad
 outcomes, plus `independent-verifier.mjs` — a small Node implementation
-written against the specification rather than against this code. It passes all
-29 credential vectors, the exact-byte limit vectors in
+written against the specification rather than against this code, verifying both
+`eddsa-jcs-2022` and `mldsa65-jcs-2024` proofs using Node's built-in OpenSSL
+crypto. It passes all 33 credential vectors (including tampered ML-DSA-65 proof
+and missing required suite cases), the W3C / NIST ACVP / Wycheproof FIPS 204
+KATs in `tests/vectors/mldsa65/`, the exact-byte limit vectors in
 `tests/vectors/limits/`, and the course completion endorsement vectors in
 `tests/vectors/endorsements/`. `tests/limit_vectors.rs` and
 `tests/endorsement_vectors.rs` check those against this crate, and the app's
@@ -199,12 +227,13 @@ holder `DataIntegrityProof` of purpose `authentication`, bound to the
 verifier's `challenge` and `domain` and valid for at most five minutes; the
 credential exchange (`exchange`) is built on them.
 
-The proof is the standard `eddsa-jcs-2022` cryptosuite, so a general-purpose
-Data Integrity verifier (for example `@digitalbazaar/data-integrity` with
-`@digitalbazaar/eddsa-jcs-2022-cryptosuite`) verifies an Alexandria credential
-without any Alexandria code. The one detail independent implementations get
-wrong is the status list bit order: Bitstring Status List counts from the most
-significant bit of each byte.
+Each proof in the proof set uses a standard W3C Data Integrity cryptosuite
+(`eddsa-jcs-2022` and `mldsa65-jcs-2024`), so a general-purpose Data Integrity
+verifier that supports those suites (for example `@digitalbazaar/data-integrity`
+with `@digitalbazaar/eddsa-jcs-2022-cryptosuite` for the classical proof)
+verifies an Alexandria credential without any Alexandria code. The one detail
+independent implementations get wrong is the status list bit order: Bitstring
+Status List counts from the most significant bit of each byte.
 
 A credential's `statusListCredential` is either a `urn:` (the list travels
 between nodes and in credential bundles) or the URL a host serves it at,
@@ -217,13 +246,14 @@ issuer, and returns the bitstring; the crate does no I/O itself.
 ## Browser build
 
 `crates/alexandria-verify-wasm` wraps this crate for JavaScript with
-`wasm-bindgen`, under the same licence and with no I/O. It has two calls:
+`wasm-bindgen`, under the same licence and with no I/O. It has three calls:
 `inspect(input)` says what the input is, how many credentials it holds and
 which TXT names to look up for the organisations they name;
 `verify(input, now, dnsAnswers?, trust?)` returns, per credential, the
 decision, pending reasons, the full result, the provenance case and the status
-date. Both return codes, never sentences, and throw a JSON error code for input
-they cannot read. The input is a share link or its fragment, a bundle of either
+date; and `verify_anchor(credentialJson, receiptJson, bitcoinHeader?)` verifies
+a v2 Cardano or OpenTimestamps `AnchorReceipt` completely offline. All return
+codes, never sentences, and throw a JSON error code for input they cannot read. The input is a share link or its fragment, a bundle of either
 format version, a bare credential or an array of credentials. It applies the
 default policy, and its tests run every credential, bundle and attestation
 vector against this crate.

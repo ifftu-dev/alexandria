@@ -1,7 +1,7 @@
 # Releasing Alexandria
 
 Status: live
-Updated: 2026-10-27
+Updated: 2026-12-12
 
 How the CI/CD workflows are laid out, how to cut a release, and the secrets
 they need.
@@ -85,8 +85,13 @@ Artifacts are named `Alexandria-<version>-<platform>.<ext>`:
 | iOS | `Alexandria-<version>-iOS.ipa` |
 | Android | `Alexandria-<version>-Android.apk`, `.aab` |
 
-Signed artifacts also produce `.sig` files. The desktop `finalize` job
-generates and uploads `latest.json` for the auto-updater.
+Signed desktop artifacts also produce two detached signatures: Tauri's minisign
+`.sig` file (embedded in `latest.json`) and a post-quantum
+`<artifact>.slhdsa.sig` file (`SLH-DSA-SHA2-192s`, FIPS 205, over the SHA-512
+digest of the final release artifact bytes). The desktop `finalize` job signs
+every final updater artifact with `alexandria-update-sign`, verifies each
+`<artifact>.slhdsa.sig` against `PINNED_UPDATE_PUBLIC_KEY`, uploads it to the
+release, and generates and uploads `latest.json` for the auto-updater.
 
 ## Gates
 
@@ -159,8 +164,9 @@ Set these under **Settings → Secrets and variables → Actions**.
 | `APPLE_API_ISSUER_ID` | App Store Connect API issuer ID | App Store Connect → Users and Access → Integrations → App Store Connect API |
 | `APPLE_API_KEY_ID` | App Store Connect API key ID | Same page (e.g. "ABC123DEF4") |
 | `APPLE_API_KEY_P8` | Raw contents of the `.p8` key, including the BEGIN/END lines | Download from App Store Connect |
-| `TAURI_SIGNING_PRIVATE_KEY` | Tauri updater private key | `cargo tauri signer generate` |
+| `TAURI_SIGNING_PRIVATE_KEY` | Tauri updater private key (minisign / Ed25519) | `cargo tauri signer generate` |
 | `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | Password for that key | Set when generating |
+| `ALEXANDRIA_UPDATE_SLHDSA_SECRET_KEY` | Post-quantum updater signing key (`slhdsa-sha2-192s-sk1:...`) | `cargo run --release -p alexandria-update-sign -- keygen` |
 | `FIREBASE_IOS_PLIST` | Raw contents of `GoogleService-Info.plist` for iOS releases | Download the Apple app configuration from Firebase project settings |
 | `FIREBASE_ANDROID_JSON` | Raw contents of `google-services.json` for Android releases | Download the Android app configuration from the same Firebase project |
 | `ANDROID_KEYSTORE` | Android signing keystore (.jks) | `keytool`; `base64 -i release.jks \| pbcopy` |
@@ -172,6 +178,16 @@ Set these under **Settings → Secrets and variables → Actions**.
 
 ### Auto-updater
 
+Desktop updates require **both** Tauri's built-in minisign (Ed25519) signature
+in `latest.json` and a detached `SLH-DSA-SHA2-192s` signature at
+`<artifact_url>.slhdsa.sig`. The app's `check_desktop_update` and
+`install_desktop_update` commands verify both signatures over the exact
+downloaded bytes before installation and fail closed if
+`PINNED_UPDATE_PUBLIC_KEY` is unconfigured or either signature is missing or
+invalid.
+
+**Minisign (Tauri built-in):**
+
 1. Generate keys: `cargo tauri signer generate -w ~/.tauri-signer`.
 2. Put the public key in `src-tauri/tauri.conf.json` under
    `plugins.updater.pubkey`.
@@ -179,6 +195,22 @@ Set these under **Settings → Secrets and variables → Actions**.
    `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
 4. Check the updater endpoint in `tauri.conf.json` is
    `https://github.com/ifftu-dev/alexandria/releases/latest/download/latest.json`.
+
+**Detached `SLH-DSA-SHA2-192s` (`crates/alexandria-update-sign`):**
+
+1. Generate a keypair:
+   `cargo run --release -p alexandria-update-sign -- keygen`.
+2. Paste the printed `slhdsa-sha2-192s-pk1:...` public key into
+   `PINNED_UPDATE_PUBLIC_KEY` in `crates/alexandria-update-sign/src/lib.rs`.
+3. Store the printed `slhdsa-sha2-192s-sk1:...` secret key in the repository
+   CI secret `ALEXANDRIA_UPDATE_SLHDSA_SECRET_KEY`.
+4. During `Release (Desktop)`, `desktop-shared.yml` runs a preflight
+   `alexandria-update-sign check-key` + sign/verify check before building, and
+   the `finalize` job signs each final release artifact with
+   `alexandria-update-sign sign <artifact> --out <artifact>.slhdsa.sig`,
+   verifies it against `PINNED_UPDATE_PUBLIC_KEY`, and uploads
+   `<artifact>.slhdsa.sig` alongside the artifact and its minisign `.sig`
+   before publishing `latest.json`.
 
 ### iOS code signing (manual)
 
