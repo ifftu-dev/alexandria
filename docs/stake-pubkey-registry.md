@@ -1,7 +1,7 @@
 # Stake-Address → Public-Key Registry
 
 Status: implemented
-Updated: 2026-10-27
+Updated: 2026-12-12
 
 The `stake_pubkey_registry` table, registry module, chain-side fetcher with
 witness verification, registration tx builder, validator integration, embedded
@@ -38,9 +38,9 @@ Consequences:
 
 1. Replace the in-memory TOFU binding with a persistent, evidence-backed
    one.
-2. Keep first-boot startup fast — no synchronous Blockfrost call gating
+2. Keep first-boot startup fast — no synchronous chain HTTP call gating
    the app.
-3. Survive Blockfrost outages without grinding to a halt.
+3. Survive chain-provider outages without grinding to a halt.
 4. Support ad-hoc committee rotation without requiring an app release.
 5. Preserve auditability: every binding must be traceable to either an
    on-chain transaction or a signed bootstrap snapshot.
@@ -116,23 +116,25 @@ remain verifiable, while new traffic uses the new key.
    verify its 2-of-3 founder signatures; an invalid snapshot returns an error
    rather than seeding authority.
 3. The background refresh task starts at the same time and begins
-   reconciling against Blockfrost (§4.4).
+   reconciling against the configured Cardano chain provider (§4.4).
 
 ### 4.4 Background refresh
 
 - Tokio task spawned at startup. Tick interval = `registry.refresh_secs`
-  setting (default 3600, clamped up to 60s to avoid hammering
-  Blockfrost). The setting and the Blockfrost project id are both
+  setting (default 3600, clamped up to 60s to avoid hammering the
+  chain provider). The setting and the chain endpoints (`chain_providers` /
+  `cardano.chain_endpoint` / `ALEXANDRIA_CHAIN_ENDPOINT`, plus optional
+  `cardano.chain_api_key` / `ALEXANDRIA_CHAIN_API_KEY`) are
   re-resolved fresh **on every tick** via factory closures handed
   to `spawn_refresh_task`, so:
   - the task survives the operator unlocking a profile or setting
-    `cardano.blockfrost_project_id` after boot,
+    `cardano.chain_endpoint` after boot,
   - tuning `registry.refresh_secs` is live.
 - Each tick:
   1. List all current UTxOs at the `stake_pubkey_registration`
-     script address via Blockfrost
+     script address via `ChainHttpClient` (`Ledger`)
      `GET /addresses/{script_addr}/utxos`. This is a full scan, not
-     a "since `last_verified`" delta — Blockfrost has no such
+     a "since `last_verified`" delta — the Cardano HTTP REST shape has no such
      filter, and the cost is bounded by the number of *active*
      committee bindings, which stays small. An incremental fetch
      keyed off the indexed `last_verified` column is on the roadmap
@@ -155,7 +157,7 @@ remain verifiable, while new traffic uses the new key.
   7. For any snapshot row whose binding **contradicts** the chain
      (different pubkey for an overlapping window), evict the
      snapshot row and emit a `WARN`. Chain wins.
-- Failures (Blockfrost outage, network error, lock poisoning,
+- Failures (chain-provider outage, network error, lock poisoning,
   missing profile DB) are logged and the next tick retries.
   Registry state is unchanged across a failed tick.
 
@@ -188,20 +190,21 @@ No in-memory binding. No TOFU. Unregistered stake addresses fail closed.
 
 The registry guards messages whose stake address is checked downstream
 for authority. Today that's exactly the set returned by
-`p2p::registry::is_privileged_topic`:
+`p2p::registry::is_privileged_topic` (each scoped under the active network
+profile's `protocol_namespace`, `{ns}`):
 
-- `/alexandria/taxonomy/1.0` — retired taxonomy updates; the handler
+- `{ns}/taxonomy/1.0` — retired taxonomy updates; the handler
   rejects every message.
-- `/alexandria/governance/1.0` — retired governance events; the handler
+- `{ns}/governance/1.0` — retired governance events; the handler
   rejects every message.
-- `/alexandria/sentinel-priors/1.0` — retired Sentinel prior
+- `{ns}/sentinel-priors/1.0` — retired Sentinel prior
   announcements; the handler rejects every message.
-- `/alexandria/plugin-attestations/1.0` — Reserved compatibility topic. The
+- `{ns}/plugin-attestations/1.0` — Reserved compatibility topic. The
   envelope still receives registry validation and peer scoring, but there is
   no inbound persistence handler and it cannot approve a plugin or grader.
-- `/alexandria/goal-templates/1.0` — retired goal-template
+- `{ns}/goal-templates/1.0` — retired goal-template
   publications; the handler rejects every message.
-- `/alexandria/question-banks/1.0` — retired question-bank
+- `{ns}/question-banks/1.0` — retired question-bank
   publications; the handler rejects every message.
 
 The registry check still runs on every privileged topic. Separately, release
@@ -250,7 +253,7 @@ version)`.
 - **`registry.refresh_secs`** *(implemented; per-device, default 3600)* —
   cadence at which the background refresh task reconciles against
   on-chain registrations. Clamped up to 60s at runtime to avoid
-  hot-looping Blockfrost. Lives in the standard
+  hot-looping the chain provider. Lives in the standard
   `app_settings`/registry plumbing and is
   re-read on every tick, so changes take effect on the next
   reconciliation without a restart.
@@ -276,9 +279,9 @@ profile's `network_id`.
   - UPSERT: chain row upgrades matching snapshot row's `source` field
     without inserting a duplicate.
 - Integration:
-  - Mock Blockfrost: bg task pulls 1 new registration, table reflects
+  - Mock chain HTTP provider: bg task pulls 1 new registration, table reflects
     it inside one tick.
-  - Mock Blockfrost: outage at tick time, registry unchanged, no
+  - Mock chain HTTP provider: outage at tick time, registry unchanged, no
     retries blocked.
   - Privileged-topic replay attack: forged envelope with unregistered
     pubkey for a known committee stake address → rejected at
@@ -294,17 +297,13 @@ profile's `network_id`.
 | Risk | Mitigation |
 |---|---|
 | Org multisig key compromise | Snapshot only seeds initial state; chain entries override. Compromised snapshot can't outlast next chain refresh. |
-| Blockfrost extended outage | Snapshot remains authoritative for its windows; node keeps working with stale-but-valid state. `last_verified` lets ops detect stale data. |
+| Chain-provider extended outage | Snapshot remains authoritative for its windows; node keeps working with stale-but-valid state. `last_verified` lets ops detect stale data. |
 | Committee rotation race (member's old key revoked before new key signs) | `valid_until` overlap handled by leaving both rows valid during the overlap window. Operationally: rotators publish new tx before old tx's `valid_until`. |
 | `bootstrap_registry.json` tampering in release pipeline | Multisig requires 2 of 3 founder keys; one compromise insufficient. Release SBOM should hash the file. |
 | Backward compatibility for in-flight messages mid-rotation | Validity windows are inclusive on `valid_from`, exclusive on `valid_until`. Message freshness window (±5 min) is already smaller than expected rotation overlap, so verification at message timestamp avoids races. |
 
 ## 8. Remaining work
 
-- Move every GossipSub, request-response, Kademlia, relay, and monitoring
-  protocol identifier under the profile's `/alexandria/preprod` namespace in
-  one synchronized deployment. At present only DHT provider-record keys consume
-  the configured namespace.
 - Add a reviewed, signed profile-update mechanism before any trust root can be
   rotated without shipping a new application release.
 - Decide whether `registry.require_chain_verification` is needed for the hosted

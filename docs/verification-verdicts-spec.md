@@ -1,7 +1,7 @@
 # Verification verdicts people can read
 
 Status: implemented
-Updated: 2026-12-01
+Updated: 2026-12-12
 Triage: done
 Repos: alexandria, website
 Blocked by: alexandria/docs/status-list-authenticity-spec.md
@@ -87,7 +87,7 @@ Applies to the verify page, the CLI, the app's share preview and the hosted cons
 | Verdict | Shown when the decision is | Carries |
 |---|---|---|
 | Valid | accept | who stands behind it; the status date, or that the credential names no status list and so cannot be revoked |
-| Not valid | reject | one reason sentence, worst first: signature, issuer, revoked, suspended, expired, then the rest |
+| Not valid | reject | one reason sentence, worst first: missing required cryptosuite (`missing_required_suite`), signature, issuer, revoked, suspended, expired, then the rest |
 | Can't confirm yet | pending | what is missing in plain words and one next step |
 
 Who stands behind it, one of:
@@ -203,3 +203,4 @@ A good test here gives a tool an input and a time and asserts the decision, or g
   - Trust inputs come from the caller as JSON (`AttestationTrust`). The page needs the same Apple root, app id and Play Integrity keys the app reads from its network profile. Decide how the website gets them when the release asset is built.
 
 - **2026-12-01, closed.** All five tickets implemented, code-reviewed on two axes and fixed. Landing order: an app release must carry the browser-build archive before the website can pin it and merge; the website branch fails its build until then by design. A domain with no Alexandria record reads "does not list this key" here and "could not be checked" in the app; malformed or duplicate records read "could not be checked" in both.
+- **2026-12-12, proof sets & `missing_required_suite`:** Credentials now carry W3C Data Integrity proof sets (`eddsa-jcs-2022` + `mldsa65-jcs-2024`), and `VerificationPolicy.required_suites` rejects a credential missing a required suite with a distinct `missing_required_suite` invalid reason (`TRUST_CALCULATION_VERSION = 7`) and its own localised sentence in `trustSentences.ts`. The browser build (`alexandria-verify-wasm`) also exposes `verify_anchor` for offline v2 Cardano and OpenTimestamps anchor-receipt verification.

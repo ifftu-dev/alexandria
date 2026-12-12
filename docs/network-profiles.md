@@ -1,12 +1,12 @@
 # Network Profiles
 
 Status: live
-Updated: 2026-12-04
+Updated: 2026-12-12
 
-The version-1 preprod profile is implemented in the main app. Moving the
-remaining wire protocol IDs under the namespace is still to do (see
-[Coordinated work still required](#coordinated-work-still-required)). Decision
-record: [ADR 0002](adr/0002-bundled-network-profiles.md).
+The version-1 preprod profile is implemented in the main app, and all 28 wire
+protocol IDs are derived from `protocol_namespace` across the app, relay, and
+monitoring services (see [Wire protocol scoping](#wire-protocol-scoping)).
+Decision record: [ADR 0002](adr/0002-bundled-network-profiles.md).
 
 ## Purpose
 
@@ -33,6 +33,8 @@ opens the profile manager or activates a user profile.
 | `network_id` | Immutable application-network identity | `preprod` |
 | `profile_revision` | Revision of this network's configuration | See the bundled profile |
 | `cardano_network` / `cardano_network_magic` | Ledger selection | Cardano preprod / `1` |
+| `chain_providers` | Optional ordered list of Cardano HTTP chain providers (`{ base_url, kind }`, with `kind: "cardano_http"`). Keyless by default; `ChainHttpClient` tries entries in order and fails over on connect error, timeout, HTTP 429, and HTTP 5xx. Each `base_url` must be a unique public HTTPS URL with no trailing `/` | Empty until populated in a coordinated profile revision |
+| `cardano_relays` | Optional list of Cardano Ouroboros node-to-node (N2N) relay endpoints (`{ host, port }`, lowercase DNS hostname or public IP literal, non-zero port, unique). `Ledger::submit` fans out concurrently via `pallas-network` TxSubmission v2 alongside the HTTP provider | Empty until populated in a coordinated profile revision |
 | `relays` | Relay PeerId, DNS name, port, fallback IPs, and registry HTTPS origin | Singapore and Frankfurt Fly.io relays |
 | `relays[].transports` | Required list of distinct transport names. Every entry includes `tcp` and may include `quic`. Bootstrap dials QUIC on the relay’s DNS name and fallback IPs only when listed. | See each relay entry in the bundled profile |
 | `receipt_issuer_keys` | Relay PeerIds trusted to sign username receipts | Both configured relays |
@@ -44,7 +46,7 @@ opens the profile manager or activates a user profile.
 | `cloud_https_origin` / `cloud_service_id` | Optional Alexandria Cloud identity | Disabled (`null`) |
 | `verify_page_https_url` | Optional public verify page a share link points at: the link is this address, `#`, then the share file (protocol specification §14.20.5). An HTTPS address with an optional path and no query or fragment; when absent, Share offers the file only | Absent, until the verify page reads share links |
 | `governance_locator` / committee fields | Optional governance/committee service identity | Disabled |
-| `protocol_namespace` | Namespace intended for all network protocols | `/alexandria/preprod` |
+| `protocol_namespace` | Namespace scoping DHT provider-record keys and all 28 wire protocol IDs (`{protocol_namespace}/...`) | `/alexandria/preprod` |
 | `optional_governance_anchor_address` | Optional Cardano governance anchor | Disabled |
 | `default_governance_anchor` | Governance DAO pinned for new profiles (`dao_id`, `envelope_blake3`) | Demo genesis pinned |
 
@@ -66,6 +68,7 @@ The parser rejects:
 - duplicate relay, receipt-issuer, founder, or first-party publisher identities;
 - relay receipt issuers that are not configured relays;
 - invalid DNS names, zero ports, non-public fallback IPs, or non-HTTPS origins;
+- invalid or duplicate `chain_providers` entries (non-HTTPS `base_url`, trailing `/`, query/fragment, or non-public host) or invalid/duplicate `cardano_relays` entries (non-public IP, invalid hostname, or port zero);
 - a verify page address that is not HTTPS or carries credentials, a query or
   a fragment;
 - a protocol namespace other than `/alexandria/<network_id>`;
@@ -104,32 +107,39 @@ The main app currently reads the profile for:
   built-in plugin screen downloads ([plugins.md](plugins.md#downloads));
 - stake-registry founder verification keys;
 - the embedded bootstrap-registry digest;
-- the optional governance anchor; and
-- DHT provider-record key namespacing.
+- the optional governance anchor;
+- optional Cardano HTTP `chain_providers` (ordered failover) and Ouroboros N2N `cardano_relays` (concurrent tx fan-out);
+- DHT provider-record key namespacing; and
+- all 28 wire protocol identifiers derived from `protocol_namespace` via `p2p::protocols::WireProtocols`.
 
 Public relay-registry queries use HTTPS. User-supplied extra relays may help
 transport connectivity but do not become authoritative registry HTTP sources.
 
-## Coordinated work still required
+## Wire protocol scoping
 
-The main app still advertises the historical unscoped GossipSub,
-request-response, Identify, and Kademlia protocol IDs such as
-`/alexandria/catalog/1.0` and `/alexandria/vc-fetch/1.0`. The relay and monitoring
-services expect those IDs too. Changing only one component would partition or
-misreport the network.
+`p2p::protocols::WireProtocols` is the single source of truth for every wire
+protocol identifier in the app. All 28 identifiers are derived from the active
+profile's `protocol_namespace` (`{ns}` = `/alexandria/<network_id>`) with no
+unscoped fallback:
 
-They must therefore switch in one reviewed compatibility plan:
+- **Identify & Kademlia (2):** `{ns}/id/1.0`, `{ns}/kad/1.0`.
+- **Request-Response (7):** `{ns}/private-review/1.0`, `{ns}/vc-fetch/1.0`,
+  `{ns}/sync/1.0`, `{ns}/guardian/1.0`, `{ns}/graph-fetch/1.0`,
+  `{ns}/username-reg/1.0`, `{ns}/profile-fetch/1.0`.
+- **Static GossipSub topics (15):** `{ns}/{name}/1.0` for `catalog`,
+  `taxonomy`, `governance`, `profiles`, `opinions`, `peer-exchange`, `vc-did`,
+  `vc-status`, `vc-presentation`, `pinboard`, `plugins`, `plugin-attestations`,
+  `sentinel-priors`, `goal-templates`, and `question-banks`.
+- **Dynamic classroom GossipSub templates (2):** `{ns}/classroom/{id}/1.0` and
+  `{ns}/classroom/{id}/meta/1.0`.
+- **Alexandria-owned iroh overlay identifiers (2):**
+  `{ns}/content-discovery/v1` (iroh-gossip discovery seed) and
+  `{ns}/sentinel-companion/1` (companion ALPN).
 
-1. main-app GossipSub topics;
-2. main-app request-response, Identify, and Kademlia protocol IDs;
-3. relay protocol names and registry behavior;
-4. monitoring subscriptions, labels, and health interpretation;
-5. any DNS/bootstrap transport changes and mobile fallback behavior; and
-6. deployment ordering plus rollback rules.
-
-Until that synchronized slice lands, `/alexandria/preprod` is enforced for DHT
-provider-record keys only. Documentation and code must not describe full wire
-isolation as complete.
+The relay and monitoring services consume the same `protocol_namespace` so
+nodes on distinct namespaces cannot cross-talk. Any future wire-protocol or
+namespace change must still be rolled out in coordination across the app,
+relay, and monitoring repositories.
 
 ## Updating a profile
 

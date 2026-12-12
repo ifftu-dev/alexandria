@@ -1,7 +1,7 @@
 # Alexandria — Architecture
 
 Status: live
-Updated: 2026-12-05
+Updated: 2026-12-12
 
 > Offline-first, trustless, multi-platform.
 
@@ -82,7 +82,8 @@ central API, no hosted database, and no Docker infrastructure.
 |                             |  +----------------+  |  |
 |                             |                      |  |
 |                             |  +----------------+  |  |
-|                             |  | Blockfrost     |--+-->  Cardano (preprod)
+|                             |  | ChainHttpClient|--+-->  Cardano (preprod)
+|                             |  | + N2N relays   |  |
 |                             |  +----------------+  |  |
 |                             +----------------------+  |
 +-------------------------------------------------------+
@@ -224,7 +225,7 @@ that exchanged the request.
 - **Activation.** A minor learner starts `activation_state = pending_guardian`
   and is funnelled to a holding screen (`GuardianGate.vue`) by the router guard.
   The profile flips to `active` — unblocking the app — only once a guardian link
-  is established over `/alexandria/guardian/1.0` (see
+  is established over `{protocol_namespace}/guardian/1.0` (see
   [`protocol-specification.md`](protocol-specification.md#guardian-link-protocol)).
   This is deliberately **cross-device and cross-user**: the parent is a separate
   identity on their own device, so oversight can never be forged locally.
@@ -289,12 +290,11 @@ for every profile. The manager rejects a version-1 index, a future index format,
 or any profile whose network differs from the embedded profile. New-profile and
 mnemonic-restore IPC requests must name the expected network.
 
-The profile currently supplies relay discovery, relay receipt trust, bootstrap
-founder keys, HTTPS relay-registry origins, the optional governance anchor, and
-the namespace used in DHT provider-record keys. Its
-`protocol_namespace = "/alexandria/preprod"` is the target for all wire protocol
-IDs, but GossipSub and request-response paths remain the unscoped paths below
-until the app, relay, and monitoring services migrate in lockstep.
+The profile supplies relay discovery, relay receipt trust, bootstrap
+founder keys, HTTPS relay-registry origins, optional `chain_providers` and
+`cardano_relays`, the optional governance anchor, DHT provider-record key
+namespacing, and the `protocol_namespace` (`{protocol_namespace}/...`) used for
+all 28 wire protocol IDs (`p2p::protocols::WireProtocols`).
 
 See [Database Schema](database-schema.md) for the full DDL.
 
@@ -455,11 +455,13 @@ path within the same process hangs indefinitely.
 
 ### Protocols
 
+All 28 wire protocol identifiers (Identify, Kademlia, 7 request-response protocols, 15 static GossipSub topics, 2 dynamic classroom templates, and 2 Alexandria-owned iroh overlay identifiers) are derived from the active network profile's `protocol_namespace` (`{ns}` below, e.g. `/alexandria/preprod`) via `p2p::protocols::WireProtocols`.
+
 | Protocol | Purpose |
 |----------|---------|
 | GossipSub v1.1 | Topic-based pub/sub with peer scoring |
-| Kademlia | Private DHT (`/alexandria/kad/1.0`) — peer discovery via relay bootstrap |
-| Identify | Peer info exchange, agent version |
+| Kademlia | Private DHT (`{ns}/kad/1.0`) — peer discovery via relay bootstrap |
+| Identify | Peer info exchange, agent version (`{ns}/id/1.0`) |
 | AutoNAT | NAT reachability detection |
 | Relay Server | Circuit Relay v2 server (for nodes that can serve as relays) |
 | Relay Client | Circuit Relay v2 client (NAT traversal via relay) |
@@ -469,31 +471,32 @@ path within the same process hangs indefinitely.
 
 | Topic | Path | Content |
 |-------|------|---------|
-| Catalog | `/alexandria/catalog/1.0` | Course announcements |
-| Taxonomy | `/alexandria/taxonomy/1.0` | Retired; subscribed until coordinated removal, and every inbound message is rejected |
-| Governance | `/alexandria/governance/1.0` | Proposals, elections, committee updates |
-| Profiles | `/alexandria/profiles/1.0` | User profile announcements |
-| Opinions | `/alexandria/opinions/1.0` | Subjective ratings on courses, peers |
-| Peer Exchange | `/alexandria/peer-exchange/1.0` | Known peer address propagation |
-| VC DID | `/alexandria/vc-did/1.0` | DID announcements; a `did:key` announcement registers nothing |
-| VC Status | `/alexandria/vc-status/1.0` | The issuer's signed status list documents |
-| VC Presentation | `/alexandria/vc-presentation/1.0` | Opt-in selective-disclosure presentation envelopes |
-| PinBoard | `/alexandria/pinboard/1.0` | PinBoard pinning commitment observations |
-| Plugins | `/alexandria/plugins/1.0` | Community plugin announcements |
-| Plugin Attestations | `/alexandria/plugin-attestations/1.0` | Reserved compatibility topic; subscribed and scored, but grants no authority and has no inbound persistence handler |
-| Sentinel Priors | `/alexandria/sentinel-priors/1.0` | Retired; subscribed until coordinated removal, and every inbound message is rejected |
-| Goal Templates | `/alexandria/goal-templates/1.0` | Retired; subscribed until coordinated removal, and every inbound message is rejected |
-| Question Banks | `/alexandria/question-banks/1.0` | Retired; subscribed until coordinated removal, and every inbound message is rejected |
+| Catalog | `{ns}/catalog/1.0` | Course announcements |
+| Taxonomy | `{ns}/taxonomy/1.0` | Retired; subscribed until coordinated removal, and every inbound message is rejected |
+| Governance | `{ns}/governance/1.0` | Proposals, elections, committee updates |
+| Profiles | `{ns}/profiles/1.0` | User profile announcements |
+| Opinions | `{ns}/opinions/1.0` | Subjective ratings on courses, peers |
+| Peer Exchange | `{ns}/peer-exchange/1.0` | Known peer address propagation |
+| VC DID | `{ns}/vc-did/1.0` | DID announcements; a `did:key` announcement registers nothing |
+| VC Status | `{ns}/vc-status/1.0` | The issuer's signed status list documents |
+| VC Presentation | `{ns}/vc-presentation/1.0` | Opt-in selective-disclosure presentation envelopes |
+| PinBoard | `{ns}/pinboard/1.0` | PinBoard pinning commitment observations |
+| Plugins | `{ns}/plugins/1.0` | Community plugin announcements |
+| Plugin Attestations | `{ns}/plugin-attestations/1.0` | Reserved compatibility topic; subscribed and scored, but grants no authority and has no inbound persistence handler |
+| Sentinel Priors | `{ns}/sentinel-priors/1.0` | Retired; subscribed until coordinated removal, and every inbound message is rejected |
+| Goal Templates | `{ns}/goal-templates/1.0` | Retired; subscribed until coordinated removal, and every inbound message is rejected |
+| Question Banks | `{ns}/question-banks/1.0` | Retired; subscribed until coordinated removal, and every inbound message is rejected |
 
 The taxonomy, governance, Sentinel prior, goal-template, and question-bank topics are still subscribed and validated, but release builds reject every inbound message on them before any database read or write (no rows, sync-log entry, or UI event) until handlers consume verified committee outcome certificates. Their apply paths are deleted; the handlers only reject.
 
-Six request-response protocols (libp2p `request-response` + CBOR
+Seven request-response protocols (libp2p `request-response` + CBOR
 codec) run alongside the gossip mesh and are not part of the
-gossip-topic set: `/alexandria/vc-fetch/1.0` handles
-authority-respecting credential pull, `/alexandria/sync/1.0`
+gossip-topic set: `{ns}/vc-fetch/1.0` handles
+authority-respecting credential pull, `{ns}/sync/1.0`
 carries AES-256-GCM-sealed cross-device sync payloads between paired
-devices, and `/alexandria/guardian/1.0`, `/alexandria/graph-fetch/1.0`,
-`/alexandria/profile-fetch/1.0`, and `/alexandria/username-reg/1.0` carry
+devices, `{ns}/private-review/1.0` carries private review delivery, and
+`{ns}/guardian/1.0`, `{ns}/graph-fetch/1.0`,
+`{ns}/profile-fetch/1.0`, and `{ns}/username-reg/1.0` carry
 the guardian link, public skill-graph, public profile, and username-receipt
 exchanges.
 
@@ -521,9 +524,9 @@ Per-peer token-bucket rate limiter (20 messages per 60 seconds, 1 refill per 3 s
 
 ### Dynamic Topics
 
-In addition to the 15 global topics, classrooms use per-classroom dynamic topics:
-- Message topic: `/alexandria/classroom/{id}/1.0`
-- Meta topic: `/alexandria/classroom/{id}/meta/1.0`
+In addition to the 15 global topics, classrooms use per-classroom dynamic topics under `{protocol_namespace}`:
+- Message topic: `{ns}/classroom/{id}/1.0`
+- Meta topic: `{ns}/classroom/{id}/meta/1.0`
 
 Nodes subscribe/unsubscribe as they join/leave classrooms.
 
@@ -566,17 +569,19 @@ See [Protocol Specification](protocol-specification.md) for full wire formats.
 ## 7. Cardano Integration
 
 **Network**: Preprod testnet
-**Port**: `cardano::ledger::Ledger` (single trait for all on-chain reads and writes; currently backed by `BlockfrostClient`)
-**Tx builder**: pallas 0.35 (Conway era)
+**Port**: `cardano::ledger::Ledger` (single trait for all on-chain reads and writes, backed by keyless multi-endpoint `cardano::chain_http::ChainHttpClient` with ordered provider failover and concurrent N2N relay submission)
+**Tx builder & evaluator**: pallas 0.35 (Conway era), local Phase-2 Plutus evaluation via `cardano::evaluate` (`uplc` 1.1.24 with protocol-parameter cost models), and Ouroboros N2N submission via `cardano::relay_submit` (`pallas-network` 0.35.1)
 
 ### Capabilities
 
 | Feature | Implementation |
 |---------|---------------|
-| UTxO queries | Blockfrost REST (`/addresses/{addr}/utxos`) |
-| Protocol parameters | Blockfrost REST (`/epochs/latest/parameters`) |
-| Transaction submission | Blockfrost REST (`/tx/submit`) |
-| Fee estimation | Linear fee model from protocol params |
+| Chain HTTP access | `ChainHttpClient` over ordered `chain_providers` from the network profile, or per-device `cardano.chain_endpoint` / `ALEXANDRIA_CHAIN_ENDPOINT` override (keyless by default; optional `cardano.chain_api_key` / `ALEXANDRIA_CHAIN_API_KEY`). Fails over across providers on connect error, timeout, HTTP 429, and HTTP 5xx |
+| UTxO queries | Cardano HTTP REST (`/addresses/{addr}/utxos`) |
+| Protocol parameters | Cardano HTTP REST (`/epochs/latest/parameters`, including `cost_models_raw` and execution budgets) |
+| Plutus script evaluation | Local Phase-2 evaluation in `cardano::evaluate` via `uplc` using chain protocol-parameter cost models (no remote `/utils/txs/evaluate` call) |
+| Transaction submission | Concurrent fan-out (`submission::fanout_submit`) across `ChainHttpClient` (`POST /tx/submit`) and configured Ouroboros N2N `cardano_relays` (`cardano::relay_submit`, TxSubmission v2 over `pallas-network`); `Ledger::receipt` remains the sole confirmation signal |
+| Fee estimation | Linear fee model from protocol params plus locally evaluated Plutus ExUnits |
 | VC integrity anchoring | Metadata-only tx (label 1697) timestamping a Merkle root over a batch of canonical VC hashes; fee from the `anchor_sponsor` script or the issuer |
 | Completion-witness minting | Merkle-root completion witness; validator deployed |
 | Reputation snapshots | Signed as-of `DerivedCredential`; optional metadata-only anchor of its canonical VC hash |
@@ -834,9 +839,10 @@ Alexandria infrastructure (§20.4 survivability).
    (`crypto::did`, PR 3). A `did:key` always resolves to its own key;
    `key_registry` serves only DID methods that are not self-resolving
    ([ADR 0007](adr/0007-did-key-never-rotates.md)).
-2. **Credential** — W3C-style Verifiable Credentials with
-   W3C Data Integrity `eddsa-jcs-2022` proofs over JCS-canonical
-   bytes (`domain::vc`, PR 4). Stored in `credentials` (PR 5).
+2. **Credential** — W3C Verifiable Credentials with W3C Data Integrity
+   proof sets carrying `eddsa-jcs-2022` and `mldsa65-jcs-2024` proofs over
+   JCS-canonical bytes (`domain::vc`, `alexandria-verify`). Stored in
+   `credentials` (PR 5).
 3. **Status** — Bitstring Status List bitmaps per issuer in
    `credential_status_lists`: list 1 for revocation, list 2 for suspension.
    Each list is kept beside the issuer's signed list document; copies are
@@ -848,12 +854,15 @@ Alexandria infrastructure (§20.4 survivability).
    (six hours or 256 credentials) in a label-1697 metadata tx signed
    by the issuer's `did:key` key. The `anchor_sponsor` script, the
    treasury's anchoring funds, pays when the network profile names
-   one; otherwise the issuer's wallet does. Each credential keeps a
-   Merkle receipt, exported in bundles. Chain access goes through
-   the `cardano::ledger::Ledger` port (Blockfrost today).
-   Idle-node contract: silently no-ops without a ledger. A
-   credential is `integrityAnchored` when its receipt folds to a
-   root this node observed on chain.
+   one; otherwise the issuer's wallet does. Each credential keeps a v2
+   anchor receipt (`kind: "cardano"` with `network` + `signed_tx_cbor`,
+   or `kind: "opentimestamps"`), exported in bundles. Chain access goes
+   through the `cardano::ledger::Ledger` port (`ChainHttpClient` with
+   ordered `chain_providers` failover + concurrent `pallas-network` N2N
+   relay submission, and local `uplc` Plutus evaluation). Idle-node
+   contract: silently no-ops when no chain provider or override endpoint
+   is configured. A credential is `integrityAnchored` when its receipt
+   folds to a root verified against the observed anchor.
 5. **Aggregation** — Deterministic, explainable trust scores via
    the §14 weighted-mean + saturating-confidence pipeline
    (`aggregation::aggregate_skill_state`, PR 6) + anti-gaming
@@ -910,13 +919,13 @@ resolution, so an author cannot publish a document other nodes would refuse.
 
 ### P2P propagation
 
-Four new gossip topics carry VC-layer messages:
-- `/alexandria/vc-did/1.0` → DID announcements
-- `/alexandria/vc-status/1.0` → the issuer's signed status list documents
-- `/alexandria/vc-presentation/1.0` → opt-in selective presentations
-- `/alexandria/pinboard/1.0` → PinBoard pinning commitments
+Four VC-layer gossip topics (scoped under `{protocol_namespace}`, `{ns}`):
+- `{ns}/vc-did/1.0` → DID announcements
+- `{ns}/vc-status/1.0` → the issuer's signed status list documents
+- `{ns}/vc-presentation/1.0` → opt-in selective presentations
+- `{ns}/pinboard/1.0` → PinBoard pinning commitments
 
-Plus a request-response protocol on `/alexandria/vc-fetch/1.0` for
+Plus a request-response protocol on `{ns}/vc-fetch/1.0` for
 authority-respecting credential pull. Handlers in `p2p::vc_did`,
 `p2p::vc_status`, `p2p::vc_fetch`, `p2p::presentation`,
 `p2p::pinboard`. PR 9 + PR 10. Dispatched from the gossip event
@@ -938,7 +947,7 @@ this on every test run.
 | §6–§7 (credential taxonomy + canonical structure) | PR 4 | Implemented |
 | §8–§10 (required fields, issuance, non-transferability) | PR 4–5 | Implemented |
 | §11 (expiration, revocation, suspension, supersession) | PR 5 | Implemented |
-| §12 (storage, durability, integrity anchoring) | PR 8 + PR 10 + PR 145 | Storage + anchor queue + PinBoard implemented. The anchor tick runs every 60s with the wallet derived from the unlocked keystore and batches the issuer's credentials under one Merkle root; the `anchor_sponsor` script pays when the network profile names it, else the issuer's wallet does; transactions go to Cardano preprod when a Blockfrost project id is configured (Settings → Cardano, or `BLOCKFROST_PROJECT_ID` env var). The sponsor is deployed on preprod; mainnet reference-script deployment is still pending. |
+| §12 (storage, durability, integrity anchoring) | PR 8 + PR 10 + PR 145 | Storage + anchor queue + PinBoard implemented. The anchor tick runs every 60s with the wallet derived from the unlocked keystore and batches the issuer's credentials under one Merkle root; the `anchor_sponsor` script pays when the network profile names it, else the issuer's wallet does; transactions go to Cardano preprod when the network profile lists `chain_providers` or a chain endpoint is configured (`Settings → Cardano → Chain API endpoint` / `cardano.chain_endpoint`, or `ALEXANDRIA_CHAIN_ENDPOINT`, with optional `cardano.chain_api_key` / `ALEXANDRIA_CHAIN_API_KEY`), with local `uplc` script evaluation and concurrent N2N fan-out to `cardano_relays`. The sponsor is deployed on preprod; mainnet reference-script deployment is still pending. |
 | §13 (verification algorithm + acceptance predicate) | PR 4–5 | Implemented with typed accept/pending/reject results and missing/unavailable store evidence |
 | §14 (trust aggregation, weights, confidence, levels) | PR 6 | Implemented |
 | §15 (anti-gaming controls) | PR 7 | Cluster cap + inflation penalty implemented; cluster_issuers is per-DID until governance signals land |

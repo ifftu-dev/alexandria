@@ -11,37 +11,49 @@ access anywhere in the verification path.
 
 ## What a verifier needs
 
-Three primitives, and no more:
+Five primitives, and no more:
 
 - **JCS** — JSON Canonicalization Scheme, [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785)
-- **SHA-256**
-- **Ed25519** — [RFC 8032](https://www.rfc-editor.org/rfc/rfc8032)
+- **SHA-256** and **Ed25519** ([RFC 8032](https://www.rfc-editor.org/rfc/rfc8032)) — for `eddsa-jcs-2022`
+- **SHA-384** and **ML-DSA-65** (pure [FIPS 204](https://csrc.nist.gov/pubs/fips/204/final) with empty context string) — for `mldsa65-jcs-2024`
 
-The proof is a W3C Data Integrity proof using the `eddsa-jcs-2022`
-cryptosuite ([VC Data Integrity 1.0](https://www.w3.org/TR/vc-data-integrity/),
-[VC-DI-EdDSA 1.0 §3.3](https://www.w3.org/TR/vc-di-eddsa/#eddsa-jcs-2022)),
-so any conforming Data Integrity verifier accepts it as-is. You do **not** need
-JSON-LD tooling: the suite canonicalizes JSON, not RDF. `@context` is covered
-by the signature like any other field, and nothing expands or dereferences it.
+`proof` is a W3C Data Integrity proof set (a JSON array of `DataIntegrityProof`
+entries). Alexandria credentials carry both `eddsa-jcs-2022`
+([VC Data Integrity 1.0](https://www.w3.org/TR/vc-data-integrity/),
+[VC-DI-EdDSA 1.0 §3.3](https://www.w3.org/TR/vc-di-eddsa/#eddsa-jcs-2022)) and
+`mldsa65-jcs-2024` (W3C Quantum-Resistant Cryptosuites Editor's Draft), so any
+conforming Data Integrity verifier supporting those suites accepts them as-is.
+You do **not** need JSON-LD tooling: both suites canonicalize JSON, not RDF.
+`@context` is covered by the signature like any other field, and nothing expands
+or dereferences it.
 
 ## The algorithm, in short
 
-1. Take the credential without its `proof`. Canonicalize it with JCS.
-2. Take the `proof` without `proofValue`, add the credential's `@context` to
-   it, and canonicalize that with JCS. This is the proof configuration.
-3. `hashData = SHA-256(canonical proof configuration) || SHA-256(canonical document)` — 64 bytes.
-4. `proofValue` is multibase base58btc (`z` prefix) of the 64-byte Ed25519
-   signature over `hashData`. Decode it and verify against the issuer's key.
-5. Check the proof options: `type` is `DataIntegrityProof`, `cryptosuite` is
-   `eddsa-jcs-2022`, `proofPurpose` is `assertionMethod`, and
-   `verificationMethod` is `<issuer DID>#<fragment>` — a method the issuer
-   controls. For `did:key` the fragment is the key's own multibase identifier.
-6. Apply the remaining checks: expiry, subject binding, the revocation and
+1. Take the credential without its `proof` array. Canonicalize it with JCS.
+2. For each proof entry in the `proof` array:
+   - Take the proof without `proofValue`. If it carries `@context`, check that
+     it matches the credential's `@context` (`hoistContext`); otherwise inject
+     the credential's `@context` (`injectContext`). Canonicalize that proof
+     configuration with JCS.
+   - For **`eddsa-jcs-2022`**: `hashData = SHA-256(canonical proof configuration) || SHA-256(canonical document)` (64 bytes). `proofValue` is multibase base58btc (`z`) of the 64-byte Ed25519 signature over `hashData`.
+   - For **`mldsa65-jcs-2024`**: `hashData = SHA-384(canonical proof configuration) || SHA-384(canonical document)` (96 bytes). `proofValue` is multibase base64url-nopad (`u`) of the 3,309-byte pure FIPS 204 ML-DSA-65 signature over `hashData` (empty context string).
+   - Check the proof options: `type` is `DataIntegrityProof`, `cryptosuite` is
+     a supported suite in `SuiteRegistry`, `proofPurpose` is `assertionMethod`,
+     and `verificationMethod` is `<issuer DID>#<fragment>` controlled by the
+     issuer (for `did:key` `eddsa-jcs-2022`, the key's `z6Mk...` identifier; for
+     `mldsa65-jcs-2024`, multibase `u` / `z` carrying multicodec `0x1211`, varint
+     `0x91 0x24`, plus the 1,952-byte ML-DSA-65 public key).
+3. Every recognized proof in the proof set MUST verify, and every suite listed
+   in `policy.required_suites` (default: `["eddsa-jcs-2022", "mldsa65-jcs-2024"]`)
+   MUST be present and verified. Missing required suites are recorded in
+   `missingRequiredSuites` and reject the credential (distinct
+   `missing_required_suite` trust invalid reason).
+4. Apply the remaining checks: expiry, subject binding, the revocation and
    suspension status lists, supersession, the coverage statement cross-check,
    answer custody, and the supplied verification policy.
-7. Return `accept`, `pending`, or `reject`. Missing issuer-key or referenced
-   status-list evidence is pending. A failed cryptographic/policy check or an
-   invalid status reference is rejected.
+5. Return `accept`, `pending`, or `reject`. Missing issuer-key or referenced
+   status-list evidence is pending. A failed cryptographic/policy check, a
+   missing required suite, or an invalid status reference is rejected.
 
 ## Presentations
 
@@ -180,7 +192,8 @@ Backing is judged apart from the verification result, which it never changes:
 }
 ```
 
-Compare at least `validSignature`, `issuerResolved`, `statusValid`, `expired`,
+Compare at least `validSignature`, `issuerResolved`, `missingRequiredSuites`
+(omitted from `expect` while empty), `statusValid`, `expired`,
 `revoked`, `suspended`, `subjectBound`, `coverageStatementMismatch` (omitted
 from `expect` while false), `custodyDefects` (omitted while empty),
 `pendingReasons`, and `acceptanceDecision`. Every
@@ -225,11 +238,16 @@ in what the policy does about it.
 | `29-hosted-attempt-graded-by-device` | A hosted attempt entry that says the device graded; rejected with `hosted_attempt_invalid` |
 | `30-issuer-custody-unproven` | A credential signed by a key other than its subject's stating `issuer` custody with no hosted attempt entry; rejected with `issuer_custody_unproven` |
 | `31-hosted-attempt-score-out-of-range` | A hosted attempt entry stating a score above 1; rejected with `hosted_attempt_invalid` |
+| `32-tampered-mldsa65-proof` | Classical `eddsa-jcs-2022` proof is intact, but the post-quantum `mldsa65-jcs-2024` `proofValue` was tampered with; both proofs must verify, so rejected |
+| `33-missing-required-suite` | Credential carrying only an `eddsa-jcs-2022` proof under Alexandria's default hybrid policy; rejected with `missingRequiredSuites: ["mldsa65-jcs-2024"]` |
+
+`mldsa65/` holds official W3C `mldsa65-jcs-2024` hashing/signing vectors and
+NIST ACVP / Wycheproof FIPS 204 ML-DSA-65 known-answer tests.
 
 The suite contains accepted, rejected, and pending cases, including independent
-signature, expiry, subject-binding, revocation, suspension, type-policy,
-coverage-statement, answer-custody, organisation-backing and missing-evidence
-outcomes.
+signature, missing-required-suite, expiry, subject-binding, revocation,
+suspension, type-policy, coverage-statement, answer-custody, organisation-backing
+and missing-evidence outcomes.
 
 ## Bundle vectors
 
@@ -446,10 +464,11 @@ satisfied when the count reaches `required_attestors`.
 ## A worked implementation
 
 `independent-verifier.mjs` in this directory is a complete verifier written from
-this document alone — no Alexandria library, nothing but Node's standard crypto,
-JCS implemented by hand. It passes every credential vector in this directory
-(including organisation backing), the limit vectors and the endorsement
-vectors, and runs from any directory.
+this document alone — no Alexandria library, nothing but Node's standard OpenSSL
+crypto (verifying both Ed25519 and FIPS 204 ML-DSA-65), with JCS implemented by
+hand. It passes all 33 credential vectors in this directory (including
+organisation backing, tampered ML-DSA-65 proof, and missing required suite),
+the limit vectors and the endorsement vectors, and runs from any directory.
 
 ```sh
 node crates/alexandria-verify/tests/vectors/independent-verifier.mjs

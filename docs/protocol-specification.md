@@ -1,20 +1,24 @@
 # Alexandria Protocol Specification
 
 Status: live
-Updated: 2026-12-06
+Updated: 2026-12-12
 Category: Standards Track
 
 ---
 
 ## Implementation Status
 
-Credentials are W3C Verifiable Credentials (Data Model 2.0) secured by a
-`DataIntegrityProof` using the `eddsa-jcs-2022` cryptosuite, with revocation
-and suspension through Bitstring Status Lists (§14). §14 is the only credential
-path. Credential status is issuer-bound (§5.3). Cardano carries optional VC
-integrity anchors (§11.3), the completion witness (§5.1), stake-key
-registrations (§3.1) and batched username anchors (§6.5); the DAO validators
-are deployed, but no application path submits governance transactions (§10.5).
+Credentials are W3C Verifiable Credentials (Data Model 2.0) secured by a W3C
+Data Integrity proof set (`proof` array) carrying both `eddsa-jcs-2022` and
+`mldsa65-jcs-2024` proofs, with revocation and suspension through Bitstring
+Status Lists (§14). §14 is the only credential path. Credential status is
+issuer-bound (§5.3). Cardano carries optional VC integrity anchors (§11.3,
+version-2 receipts with offline-verifiable signed CBOR alongside OpenTimestamps
+`.ots` receipts), the completion witness (§5.1), stake-key registrations (§3.1)
+and batched username anchors (§6.5); the DAO validators are deployed, but no
+application path submits governance transactions (§10.5). Desktop updates
+require hybrid minisign (Ed25519) plus detached `SLH-DSA-SHA2-192s`
+verification (`check_desktop_update` / `install_desktop_update`).
 Decision records: [`adr/0001-vc-first-credentials.md`](./adr/0001-vc-first-credentials.md),
 [`adr/0003-credential-authority.md`](./adr/0003-credential-authority.md),
 [`adr/0006-checkable-integrity-evidence.md`](./adr/0006-checkable-integrity-evidence.md),
@@ -88,7 +92,7 @@ The architecture MUST satisfy:
 | P2P networking | libp2p 0.56 (TCP, QUIC, GossipSub, Kademlia, Relay, DCUtR) |
 | Wallet (desktop) | BIP-39 + CIP-1852 (pallas), per-profile IOTA Stronghold vault |
 | Wallet (mobile) | BIP-39 + CIP-1852 (pallas), per-profile AES-256-GCM + Argon2id vault |
-| Cardano | pallas 0.35 (Conway tx builder), Blockfrost preprod |
+| Cardano | pallas 0.35 (Conway tx builder), `uplc` 1.1.24 (local Plutus evaluation), `ChainHttpClient` (`chain_providers` ordered failover, keyless by default), `pallas-network` 0.35.1 (Ouroboros N2N relay submission) |
 
 ### 2.4 IPC Boundary
 
@@ -245,11 +249,12 @@ claim_course_completion
     |
     +--> optional completion endorsements (§5.2)
     |
-    +--> optional completion witness: when Blockfrost is configured, a mint
-         under the `completion` validator is queued; the observer records
-         each observed mint in `completion_observations`, and auto-issuance
-         signs a VC whose `witness` block carries the mint tx hash and
-         validator script hash
+    +--> optional completion witness: when a Cardano chain provider is
+         configured (`chain_providers` or `cardano.chain_endpoint` /
+         `ALEXANDRIA_CHAIN_ENDPOINT`), a mint under the `completion` validator
+         is queued; the observer records each observed mint in
+         `completion_observations`, and auto-issuance signs a VC whose
+         `witness` block carries the mint tx hash and validator script hash
     |
     v
 Reputation recomputed for the subject (§4.5)
@@ -330,13 +335,15 @@ falls back to relays operated by a third party.
 
 The application also embeds a strict versioned network profile at
 `src-tauri/resources/networks/preprod.json`. It is validated before profile
-state opens and centralizes the network ID, Cardano magic, relay identities and
+state opens and centralizes the network ID, Cardano magic, optional
+`chain_providers` and `cardano_relays`, relay identities and
 HTTPS registry origins, receipt issuers, stake-registry founder keys, bootstrap
 resource digest, and optional service identities. Each local profile is
-immutably bound to that network ID. The configured protocol namespace is
-`/alexandria/preprod`; today it namespaces DHT provider-record keys, while the
-wire protocol IDs in §6.4–§6.5 remain unscoped pending a synchronized app,
-relay, and monitoring migration.
+immutably bound to that network ID. The configured `protocol_namespace`
+(e.g. `/alexandria/preprod`) scopes DHT provider-record keys and all 28 wire
+protocol IDs across the app, relay, and monitoring services
+(`p2p::protocols::WireProtocols`, with no unscoped fallback). In §6.4–§6.5
+below, `{ns}` denotes the active profile's `protocol_namespace`.
 
 | Layer | Name | Description |
 |:-----:|------|-------------|
@@ -371,13 +378,13 @@ All messages are JSON-encoded, wrapped in a signed envelope, and published via G
 
 ### 6.4 Network Behaviour
 
-Seven base libp2p protocols plus six request-response protocols (§6.5) compose `AlexandriaBehaviour`:
+Seven base libp2p protocols plus seven request-response protocols (§6.5) compose `AlexandriaBehaviour`:
 
 | Protocol | Version | Purpose |
 |----------|---------|---------|
 | GossipSub v1.1 | — | Topic-based pub/sub with peer scoring |
-| Kademlia | `/alexandria/kad/1.0` | Private DHT — peer discovery via relay bootstrap |
-| Identify | `/alexandria/id/1.0` | Peer info exchange, push listen addr updates |
+| Kademlia | `{ns}/kad/1.0` | Private DHT — peer discovery via relay bootstrap |
+| Identify | `{ns}/id/1.0` | Peer info exchange, push listen addr updates |
 | AutoNAT | — | NAT reachability detection |
 | Relay Server | — | Circuit Relay v2 server |
 | Relay Client | — | Circuit Relay v2 client (NAT traversal) |
@@ -387,32 +394,33 @@ Seven base libp2p protocols plus six request-response protocols (§6.5) compose 
 
 | Topic Path | Description |
 |------------|-------------|
-| `/alexandria/catalog/1.0` | Course announcements |
-| `/alexandria/taxonomy/1.0` | DAO-ratified skill graph updates |
-| `/alexandria/governance/1.0` | Governance events |
-| `/alexandria/profiles/1.0` | User profile updates |
-| `/alexandria/opinions/1.0` | Qualified field commentary and signed discussion threads/interactions |
-| `/alexandria/peer-exchange/1.0` | Known peer address propagation |
-| `/alexandria/vc-did/1.0` | DID announcements (§14.5); a `did:key` announcement registers nothing and only retries credentials from that issuer still pending verification |
-| `/alexandria/vc-status/1.0` | The issuer's signed status list documents (§14.11.2) |
-| `/alexandria/vc-presentation/1.0` | Opt-in selective-disclosure presentation envelopes (§14.18) |
-| `/alexandria/pinboard/1.0` | PinBoard pinning-commitment observations (§14.12, §14.20.4) |
-| `/alexandria/plugins/1.0` | Community plugin announcements (manifest CID + metadata) |
-| `/alexandria/plugin-attestations/1.0` | Reserved compatibility topic. It is subscribed and scored but has no inbound persistence handler and grants no credential authority. |
-| `/alexandria/sentinel-priors/1.0` | Ratified Sentinel adversarial-prior metadata |
-| `/alexandria/goal-templates/1.0` | DAO-ratified goal → skill-graph templates (exam/curriculum/job-role) |
-| `/alexandria/question-banks/1.0` | DAO-ratified assessment question banks |
+| `{ns}/catalog/1.0` | Course announcements |
+| `{ns}/taxonomy/1.0` | DAO-ratified skill graph updates |
+| `{ns}/governance/1.0` | Governance events |
+| `{ns}/profiles/1.0` | User profile updates |
+| `{ns}/opinions/1.0` | Qualified field commentary and signed discussion threads/interactions |
+| `{ns}/peer-exchange/1.0` | Known peer address propagation |
+| `{ns}/vc-did/1.0` | DID announcements (§14.5); a `did:key` announcement registers nothing and only retries credentials from that issuer still pending verification |
+| `{ns}/vc-status/1.0` | The issuer's signed status list documents (§14.11.2) |
+| `{ns}/vc-presentation/1.0` | Opt-in selective-disclosure presentation envelopes (§14.18) |
+| `{ns}/pinboard/1.0` | PinBoard pinning-commitment observations (§14.12, §14.20.4) |
+| `{ns}/plugins/1.0` | Community plugin announcements (manifest CID + metadata) |
+| `{ns}/plugin-attestations/1.0` | Reserved compatibility topic. It is subscribed and scored but has no inbound persistence handler and grants no credential authority. |
+| `{ns}/sentinel-priors/1.0` | Ratified Sentinel adversarial-prior metadata |
+| `{ns}/goal-templates/1.0` | DAO-ratified goal → skill-graph templates (exam/curriculum/job-role) |
+| `{ns}/question-banks/1.0` | DAO-ratified assessment question banks |
 
 Until domain handlers consume verified committee outcome certificates (§10.2.1), the current implementation still subscribes to and validates the taxonomy, governance, Sentinel prior, goal-template, and question-bank topics, but its handlers reject every inbound message on them before any database read or write, so no rows, sync-log entry, or UI event result.
 
-All 15 topics MUST be subscribed on node startup. In addition, six
+All 15 topics MUST be subscribed on node startup. In addition, seven
 request-response protocols (libp2p `request-response` + CBOR codec)
 run alongside the gossip mesh and are 1-to-1, not gossip topics:
-`/alexandria/vc-fetch/1.0` handles authority-respecting credential
+`{ns}/vc-fetch/1.0` handles authority-respecting credential
 pull (enabled when the node has a `Database` wired into its swarm
-event loop); `/alexandria/sync/1.0` carries AES-256-GCM-sealed
-cross-device sync payloads between explicitly paired devices; and
-`/alexandria/graph-fetch/1.0` serves a node owner's **public skill
+event loop); `{ns}/sync/1.0` carries AES-256-GCM-sealed
+cross-device sync payloads between explicitly paired devices;
+`{ns}/private-review/1.0` delivers private reviews; and
+`{ns}/graph-fetch/1.0` serves a node owner's **public skill
 graph** on demand. A graph-fetch request carries the `subject_did`
 being asked for; a node answers `Ok(PublicSkillGraph)` only if it
 owns that DID (matched against the device-local `identity.local_did`
@@ -422,13 +430,13 @@ DID→PeerId registry, so a fetch is broadcast across the requester's
 connected peers and the first `Ok` wins; a same-DID call is served
 locally (loopback). Handler + payloads: `p2p::graph_fetch`.
 
-`/alexandria/profile-fetch/1.0` serves a node owner's **public
+`{ns}/profile-fetch/1.0` serves a node owner's **public
 profile** (username, display name, bio, avatar) addressable by DID or
 by username. Private profiles answer `Private` by DID and `NotOwner`
 by username so the username→DID binding never leaks. Handler:
 `p2p::profile_fetch`.
 
-`/alexandria/username-reg/1.0` is client→relay only: a node submits
+`{ns}/username-reg/1.0` is client→relay only: a node submits
 its signed username claim and the relay counters­igns a first-seen
 receipt (see [`docs/username-registry.md`](./username-registry.md)).
 Username uniqueness itself rides on Kademlia **records** (not a
@@ -442,7 +450,7 @@ by the `vc-fetch/1.0` request-response protocol.
 
 #### Guardian Link Protocol
 
-`/alexandria/guardian/1.0` carries cross-user CBOR requests between a learner
+`{ns}/guardian/1.0` carries cross-user CBOR requests between a learner
 and each linked adult. Before sending a link or pull request, the adult requires
 a matching `SanitizedProtocol` response to its `SanitizedProtocol` probe. An
 unsupported probe stops the exchange. The wire names are `NamedGuardianOffer`,
@@ -954,7 +962,7 @@ Once published, content hashes are immutable. Content updates produce a new hash
 
 ### 11.3 Credential Anchoring
 
-**Blockchain**: Cardano (Conway era) via pallas 0.35 and Blockfrost.
+**Blockchain & timestamping**: Cardano (Conway era) via pallas 0.35, local Phase-2 Plutus evaluation (`cardano::evaluate` via `uplc`), keyless multi-endpoint `ChainHttpClient` (`chain_providers` / `cardano.chain_endpoint` / `ALEXANDRIA_CHAIN_ENDPOINT`), and concurrent `pallas-network` Ouroboros N2N submission to `cardano_relays` (`cardano::relay_submit`); plus hash-only OpenTimestamps (`.ots` v1) receipts anchored to Bitcoin block headers (§14.12.3).
 
 Credential integrity is anchored via the W3C-VC integrity-anchoring path (§11.3.1), which timestamps a verifiable hash of the canonical VC without publishing credential content. A credential is never itself a token (the completion witness in §5.1 is a separate mint). Reputation snapshots (§4.7) are `DerivedCredential` VCs and use the same anchor.
 
@@ -1694,44 +1702,102 @@ MTH({d})   = leaf(d)
 MTH(D[n])  = node(MTH(D[0:k]), MTH(D[k:n]))    k = largest power of two < n
 ```
 
-An **anchor receipt** proves one credential's place in an anchored batch:
+An **anchor receipt** (`RECEIPT_VERSION = 2`) proves one credential's place in an anchored batch together with the self-contained proof bytes for its anchor `kind` (`"cardano"` or `"opentimestamps"`):
 
-```
-{ "v": 1, "leaf_index": i, "leaf_count": n, "path": [<hex>, …],
-  "root": <hex>, "tx_hash": <hex>, "issuer_did": <did> }
+**Cardano (`kind: "cardano"`):**
+
+```json
+{
+  "v": 2,
+  "leaf_index": 0,
+  "leaf_count": 1,
+  "path": ["<hex>", "..."],
+  "root": "<hex>",
+  "issuer_did": "did:key:z...",
+  "kind": "cardano",
+  "network": "preprod",
+  "tx_hash": "<blake2b-256 hex>",
+  "signed_tx_cbor": "<exact signed tx CBOR hex>",
+  "anchored_at": "2026-12-12T00:00:00Z",
+  "block_height": 123456,
+  "slot": 78901234
+}
 ```
 
-`path` is the RFC 9162 audit path for leaf `i`, ordered from the leaf up. A receipt is a sidecar: it is never embedded in the credential, so the credential's signature is unaffected. A verifier folds `H(c)` up the path with the RFC 9162 §2.1.3.2 algorithm and accepts the receipt only if it reaches `root`. The reference implementation (`alexandria_verify::vc::anchor`) carries worked examples for 1, 2, 3 and 5 leaves.
+`anchored_at`, `block_height`, and `slot` are optional confirmation metadata. Because `signed_tx_cbor` carries the exact signed Cardano transaction bytes, `alexandria-verify` (`vc::anchor::cardano`) verifies the transaction completely offline with zero chain API: `Blake2b-256(body) == tx_hash`, `auxiliary_data_hash` binding, label-1697 version-2 metadata (`root`, `leaf_count`, `issuer_did`), `network_id` agreement with `network`, `required_signers`, and the Ed25519 witness signatures over `tx_hash`.
+
+**OpenTimestamps (`kind: "opentimestamps"`):**
+
+```json
+{
+  "v": 2,
+  "leaf_index": 0,
+  "leaf_count": 1,
+  "path": ["<hex>", "..."],
+  "root": "<hex>",
+  "issuer_did": "did:key:z...",
+  "kind": "opentimestamps",
+  "network": "bitcoin-mainnet",
+  "ots_proof": "<detached .ots v1 bytes hex>",
+  "bitcoin_block_height": 870000,
+  "anchored_at": "2026-12-12T00:00:00Z"
+}
+```
+
+`bitcoin_block_height` and `anchored_at` are optional once upgraded from a pending calendar attestation. `alexandria-verify` (`vc::anchor::ots`) runs a minimal bounded pure-Rust OTS v1 verifier supporting `SHA256`, `Append`, `Prepend`, `Reverse`, `Hexlify`, `Fork`, `BitcoinBlockHeaderAttestation`, and `PendingAttestation`, and verifies 80-byte Bitcoin block headers (Merkle-root match and compact proof-of-work target) offline. Because OpenTimestamps depends only on SHA-256 and Bitcoin headers, a credential timestamped before a signature break remains provable afterward.
+
+`path` is the RFC 9162 audit path for leaf `i`, ordered from the leaf up. A receipt is a sidecar: it is never embedded in the credential, so the credential's signature is unaffected. A verifier folds `H(c)` up the path with the RFC 9162 §2.1.3.2 algorithm and accepts the receipt only if it reaches `root`. The reference implementation (`alexandria_verify::vc::anchor`, also exposed to browsers as `alexandria_verify_wasm::verify_anchor`) carries worked examples for 1, 2, 3 and 5 leaves.
 
 The full credential SHOULD NOT be stored on-chain unless explicitly required and privacy-compatible.
 
-### 14.12a The proof is Data Integrity `eddsa-jcs-2022`
+### 14.12a Proof sets: `eddsa-jcs-2022` and `mldsa65-jcs-2024`
 
 Stated explicitly because an implementer will otherwise assume the wrong
-canonicalization and build a verifier that disagrees with every other one.
+canonicalization or single-proof shape and build a verifier that disagrees with
+every other one.
 
-Every credential carries a `DataIntegrityProof` with cryptosuite
-`eddsa-jcs-2022` (W3C VC Data Integrity 1.0; VC-DI-EdDSA 1.0 §3.3). The
-signing input is, exactly as that specification states it:
+`VerifiableCredential.proof` is a W3C Data Integrity **proof set** (a JSON
+array of `DataIntegrityProof` objects) resolved through an extensible
+`SuiteRegistry`. Alexandria-issued credentials carry two proofs in the set:
 
-```text
-proofConfig = proof without proofValue, plus the credential's @context
-hashData    = SHA-256(JCS(proofConfig)) || SHA-256(JCS(credential without proof))
-proofValue  = multibase-base58btc( Ed25519-sign(hashData) )
-```
+1. **`eddsa-jcs-2022`** (W3C VC Data Integrity 1.0; VC-DI-EdDSA 1.0 §3.3):
+   ```text
+   proofConfig = proof without proofValue (with credential @context injected/checked)
+   hashData    = SHA-256(JCS(proofConfig)) || SHA-256(JCS(credential without proof))  # 64 bytes
+   proofValue  = multibase-base58btc('z', Ed25519-sign(hashData))
+   ```
+2. **`mldsa65-jcs-2024`** (W3C Quantum-Resistant Cryptosuites Editor's Draft):
+   ```text
+   proofConfig = proof without proofValue (JCS with injectContext / hoistContext)
+   hashData    = SHA-384(JCS(proofConfig)) || SHA-384(JCS(credential without proof))  # 96 bytes
+   proofValue  = multibase-base64url-nopad('u', ML-DSA-65-sign(hashData, ctx=""))
+   ```
+   Pure FIPS 204 ML-DSA-65 with an empty context string; public keys carry
+   multicodec `0x1211` (varint `0x91 0x24`, 1,952-byte key). Each wallet
+   derives its credential ML-DSA-65 signing key deterministically from the
+   BIP-39 mnemonic seed via domain-separated HKDF-SHA256, keeping credential
+   signing separate from transport and wallet keys.
 
-Canonicalization is **JCS (RFC 8785)**, not JSON-LD canonicalization
-(URDNA2015 / RDF Dataset Canonicalization). No JSON-LD expansion, no context
-resolution, and no network fetch happens at any point in signing or
-verification. `verificationMethod` is `<issuer DID>#<fragment>` — for
-`did:key`, the key's own multibase identifier — and a verifier MUST reject a
-method the issuer does not control.
+`VerificationPolicy.required_suites` names the cryptosuites that MUST be
+present and verify in the proof set. Alexandria's default policy requires both
+`eddsa-jcs-2022` and `mldsa65-jcs-2024`; a credential missing a required suite
+is rejected with `missingRequiredSuites` populated and the distinct
+`missing_required_suite` trust invalid reason (`TRUST_CALCULATION_VERSION = 7`).
+Callers verifying external single-suite issuers MAY configure
+`VerificationPolicy.required_suites`.
+
+Canonicalization for both suites is **JCS (RFC 8785)**, not JSON-LD
+canonicalization (URDNA2015 / RDF Dataset Canonicalization). No JSON-LD
+expansion, no context resolution, and no network fetch happens at any point in
+signing or verification. `verificationMethod` is `<issuer DID>#<fragment>` —
+for `did:key` `eddsa-jcs-2022`, the key's own multibase identifier — and a
+verifier MUST reject a method the issuer does not control.
 
 `@context` is therefore declarative: it states which vocabulary the terms come
 from, and it is covered by the signature like any other field, but nothing
-processes it. A verifier needs JCS, SHA-256 and Ed25519, and nothing else —
-which is also why any conforming Data Integrity verifier accepts the
-credential as-is.
+processes it. A verifier needs JCS, SHA-256, Ed25519, SHA-384, and FIPS 204
+ML-DSA-65 — which is also why `crates/alexandria-verify/tests/vectors/independent-verifier.mjs`
+verifies all 33 conformance vectors using only Node's built-in OpenSSL crypto.
 
 Two consequences worth being plain about. The context value must still be
 correct, because a consumer that *does* process JSON-LD will act on it — and a
@@ -1872,9 +1938,12 @@ credential carries `HostedAttemptEvidence`), `hosted_attempt_invalid` (a
 duplicate or unparsable entry, one not stating `issuer` custody and grader,
 or one stating a score outside [0,1])
 and `hosted_attempt_custody_mismatch` (the entry beside an assertion not
-stating `issuer`). Trust classification (`alexandria_verify::trust`,
-calculation version 6) recomputes them and calls a result that disagrees
-inconsistent. `statusValid` is false when a present status
+stating `issuer`). `missingRequiredSuites` (omitted while empty) lists every
+cryptosuite required by `VerificationPolicy.required_suites` that was absent
+from the credential's proof set; any entry rejects with the distinct
+`missing_required_suite` trust invalid reason. Trust classification
+(`alexandria_verify::trust`, calculation version 7) recomputes them and calls
+a result that disagrees inconsistent. `statusValid` is false when a present status
 reference is malformed or its bit index lies outside the supplied list.
 `statusValidFrom` is the earliest `validFrom` among the signed status lists
 read for the credential: how current its revocation and suspension state is.
@@ -1883,20 +1952,22 @@ proves the status when it was signed and nothing later.
 `integrity_anchor_unavailable` is reported only when the policy requires an
 integrity anchor and the anchor lookup failed.
 
-The shared verifier reads no chain. The caller supplies the credential's anchor
-receipt (§14.12.3) together with what it observed of the transaction the receipt
-names (§11.3.1): the recorded root, leaf count and issuer, and the transaction's
-required signers. The verifier recomputes `H(c)` and sets `integrityAnchored`
-only when the receipt folds from `H(c)` to its root, the root, leaf count and
-transaction match the observation, the receipt and the observation both name
-the credential's issuer, and the issuer's `did:key` key hash (Blake2b-224 of
-its Ed25519 public key) is a required signer. A missing receipt leaves
-`integrityAnchored` false, which rejects under a policy that requires it; a
-receipt whose transaction has not been observed is pending under such a policy.
-The application supplies receipts for credentials its node anchored and for
-those that arrived with a bundle once their transaction is observed. A bundle
-verified offline carries receipts but no observation, so it never claims an
-anchor.
+The shared verifier reads no chain. For Cardano anchors (`kind: "cardano"`),
+the version-2 receipt (§14.12.3) embeds `network` and `signed_tx_cbor`, so the
+verifier can check the Merkle path, transaction hash, metadata binding,
+`network_id`, `required_signers`, and Ed25519 witness signatures completely
+offline; confirming ledger inclusion pairs the receipt with the caller's
+`IntegrityAnchor::Cardano` observation. For OpenTimestamps anchors
+(`kind: "opentimestamps"`), the verifier evaluates the `.ots` v1 proof offline
+and pairs it with an `IntegrityAnchor::Opentimestamps` 80-byte Bitcoin block
+header to check Merkle-root inclusion and proof of work. A missing receipt
+leaves `integrityAnchored` false, which rejects under a policy that requires
+it; a receipt whose ledger inclusion has not been observed is pending under
+such a policy. The application supplies receipts for credentials its node
+anchored and for those that arrived with a bundle once confirmed. A bundle
+verified offline carries receipts (verifiable for cryptographic self-consistency
+via `verify_anchor`), but without a ledger observation it never claims confirmed
+ledger inclusion.
 
 #### 14.13.2 Verification Procedure
 
@@ -1910,7 +1981,9 @@ facts and final classification:
 4. consult supersession state
 5. resolve the issuer key: `did:key` self-resolution, or a supplied key
    binding for a DID method that is not self-resolving
-6. recompute the `eddsa-jcs-2022` hash data and verify `proofValue`
+6. verify every recognized proof in the credential's proof set via
+   `SuiteRegistry` (`eddsa-jcs-2022`, `mldsa65-jcs-2024`, etc.) and check that
+   every suite in `policy.required_suites` is present and verified
 7. evaluate credential type, expiry, lifecycle, and integrity-anchor policy,
    the coverage statement cross-check (§14.7) and any attestation evidence
    (§14.9.5)
@@ -2588,13 +2661,14 @@ The reference implementation is a Tauri v2 application — a single binary that 
 | Frontend | Vue 3, TypeScript, Tailwind CSS v4 | Pages, reusable components, and singleton composables |
 | Database | SQLite (rusqlite, bundled) | Local encrypted store, 27 migrations |
 | Content | iroh 1.6.0 / iroh-blobs 0.105 | BLAKE3 content-addressed blob store (`aws-lc-rs` TLS) |
-| P2P | libp2p 0.56 | Kademlia, GossipSub, Relay, DCUtR, request-response/CBOR for vc-fetch, sync, graph-fetch, profile-fetch, username-reg, guardian (`/alexandria/guardian/1.0`) |
+| P2P | libp2p 0.56 | Kademlia, GossipSub, Relay, DCUtR, request-response/CBOR for `vc-fetch`, `sync`, `private-review`, `graph-fetch`, `profile-fetch`, `username-reg`, `guardian` — all 28 wire protocol IDs scoped under `{protocol_namespace}` |
 | Wallet | pallas 0.35, Stronghold / AES-256-GCM | Conway era transactions, encrypted key storage |
-| Cardano | pallas, Blockfrost | VC integrity anchoring (label 1697), completion-witness minting, stake-key registration, username anchoring (label 1698) |
+| Cardano | pallas 0.35, `uplc` 1.1.24, `ChainHttpClient`, `pallas-network` 0.35.1 | Keyless multi-endpoint HTTP failover, local Phase-2 Plutus evaluation, concurrent N2N relay submission; VC integrity anchoring (label 1697, v2 receipts + OpenTimestamps), completion-witness minting, stake-key registration, username anchoring (label 1698) |
+| Updater | Tauri updater + `alexandria-update-sign` (`fips205`) | Hybrid desktop update verification (`check_desktop_update` / `install_desktop_update`): requires both Tauri minisign (Ed25519) in `latest.json` and detached `SLH-DSA-SHA2-192s` (`<artifact_url>.slhdsa.sig`) verified against `PINNED_UPDATE_PUBLIC_KEY` before install |
 | Integrity | Rust (candle) + TypeScript | Keystroke autoencoder (candle), mouse CNN (candle), face embedder (hand-written TypeScript LBP) |
 | Tutoring | live (+ iroh-moq, moq-media) | Video + audio on desktop and mobile; screenshare desktop-only; opt-in on-device caption text over encrypted room gossip |
 | CLI | Rust, clap 4 | Developer tooling (`alexandria`) |
-| **VC sign/verify** | `domain::vc/{mod,canonicalize,context,sign,status,verify}` | Data Integrity `eddsa-jcs-2022` proofs over RFC 8785 JCS, Bitstring Status List, §14.7 / §14.13 |
+| **VC sign/verify** | `domain::vc/{mod,canonicalize,context,sign,status,verify}` + `alexandria-verify` | Data Integrity proof sets (`eddsa-jcs-2022` + `mldsa65-jcs-2024` via `SuiteRegistry`) over RFC 8785 JCS, Bitstring Status List, v2 Cardano/OTS anchor receipts, §14.7 / §14.13 |
 | **Trust aggregation** | `aggregation::{mod,weights,level,independence,antigaming,config}` | §14.14 engine + §14.15 anti-gaming; reproduces the §14.26 worked example |
 | **VC P2P layer** | `p2p::{vc_did,vc_status,vc_fetch,presentation,pinboard,archive}` | Wire layer for §14.5, §14.11.2, §14.18, §14.12.2 |
 | **VC storage** | `commands::{credentials,presentation,pinning,aggregation}`; tables `credentials`, `credential_status_lists`, `key_registry`, `credential_allowlist`, `credential_anchors`, `anchor_batches`, `anchor_receipts`, `anchor_observations` | Issuance, verification, revocation, suspension, allowlist, presentation envelopes, PinBoard commitments |
@@ -2646,6 +2720,8 @@ stress and credential-sync merge races are tracked there as follow-ups.
 - **[W3C VC-DATA-MODEL]** Sporny, M., Jones, T., Longley, D., et al., "Verifiable Credentials Data Model v2.0", W3C Recommendation, May 2025 — model underlying §14.6–§14.8. https://www.w3.org/TR/vc-data-model-2.0/
 - **[W3C VC-DATA-INTEGRITY]** Sporny, M., Longley, D., Allen, G., et al., "Verifiable Credential Data Integrity 1.0", W3C Recommendation, May 2025 — proof envelope in §14.7. https://www.w3.org/TR/vc-data-integrity/
 - **[W3C VC-DI-EDDSA]** Sporny, M., Longley, D., et al., "Data Integrity EdDSA Cryptosuites v1.0", W3C Recommendation, May 2025 — the `eddsa-jcs-2022` cryptosuite in §14.12a. https://www.w3.org/TR/vc-di-eddsa/
+- **[FIPS 204]** NIST, "Module-Lattice-Based Digital Signature Standard (ML-DSA)", FIPS 204, August 2024 — underlying primitive for `mldsa65-jcs-2024` in §14.12a. https://csrc.nist.gov/pubs/fips/204/final
+- **[FIPS 205]** NIST, "Stateless Hash-Based Digital Signature Standard (SLH-DSA)", FIPS 205, August 2024 — `SLH-DSA-SHA2-192s` detached desktop update signatures in §15.1. https://csrc.nist.gov/pubs/fips/205/final
 - **[did:key]** Longley, D., Zundel, B., Sporny, M., "The did:key Method v0.7", W3C CCG Draft — DID method used in §14.5.1. https://w3c-ccg.github.io/did-key-spec/
 - **[W3C BITSTRING-STATUS-LIST]** Sporny, M., Longley, D., et al., "Bitstring Status List v1.0", W3C Recommendation, May 2025 — revocation model in §14.11.2. https://www.w3.org/TR/vc-bitstring-status-list/
 - **[BIP-39]** Palatinus, M., Rusnak, P., Voisine, A., Bowe, S., "Mnemonic code for generating deterministic keys", Bitcoin Improvement Proposal 39, 2013. https://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki

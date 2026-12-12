@@ -1,12 +1,12 @@
 # Operational scripts
 
 Helpers for the runtime-prerequisite work that has to happen on a
-machine with your Blockfrost credentials and `cardano-cli` installed.
+machine with your Cardano HTTP chain endpoint (`ALEXANDRIA_CHAIN_ENDPOINT`, plus optional `ALEXANDRIA_CHAIN_API_KEY`) and `cardano-cli` installed.
 
 ## End-to-end deploy walkthrough
 
 ```bash
-# 1. Fill in your Blockfrost project id + deployer address.
+# 1. Fill in ALEXANDRIA_CHAIN_ENDPOINT (optional ALEXANDRIA_CHAIN_API_KEY) + deployer address.
 cp scripts/env.completion.example scripts/env.completion
 $EDITOR scripts/env.completion
 source scripts/env.completion

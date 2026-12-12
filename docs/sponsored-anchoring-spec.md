@@ -1,7 +1,7 @@
 # Sponsored, batched credential anchoring
 
 Status: active
-Updated: 2026-11-10
+Updated: 2026-12-12
 Triage: ready-for-agent
 Repos: alexandria
 
@@ -62,7 +62,7 @@ Learners see the same anchor badge as now. "Pending" may now last until the next
 26. As a founder, I want a multisig of founder keys to be able to reclaim or reconfigure the sponsor's funds, so that a bad parameter choice or a validator bug can be recovered from before on-chain governance is active.
 27. As an operator, I want the sponsor's script hash, address, reference-script UTxO and parameters published in the network profile, so that every node reads the same values and none are hard-coded.
 28. As a developer, I want the treasury-key anchor path deleted, so that no build can ever read a treasury secret for anchoring.
-29. As a developer, I want the anchor queue to talk to the chain through a `Ledger` port, so that I can test batching, sponsor selection and fallback against a fake ledger, and later swap Blockfrost for direct relay submission.
+29. As a developer, I want the anchor queue to talk to the chain through a `Ledger` port, so that I can test batching, sponsor selection and fallback against a fake ledger, and swap HTTP providers or add direct relay submission without changing anchoring logic.
 30. As a developer, I want the anchor badge and the verifier to read receipts from one store, so that the UI and verification can't disagree.
 31. As a learner with several profiles on one device, I want each profile's credentials batched under that profile's own issuer identity, so that one profile's anchors never name another profile.
 
@@ -103,13 +103,13 @@ Learners see the same anchor badge as now. "Pending" may now last until the next
 
 ### `Ledger` port (node)
 
-- A new trait owned by the anchoring module, with the operations anchoring needs:
+- A trait owned by the anchoring module, with the operations anchoring needs:
   - fetch UTxOs at an address;
-  - fetch protocol parameters and the tip;
-  - evaluate execution units;
+  - fetch protocol parameters (including Plutus cost models and execution budgets) and the tip;
   - submit a transaction;
-  - read an anchor transaction as an `IntegrityAnchor` (its metadata, required signers and confirmation).
-- Production implementation: the existing Blockfrost client. Tests use an in-memory fake that holds UTxOs, records submissions, and confirms on demand.
+  - read an anchor transaction as an `IntegrityAnchor` (its metadata, required signers, signed CBOR, and confirmation).
+- Plutus Phase-2 execution units are evaluated locally in `cardano::evaluate` via `uplc` using the protocol parameters' cost models (no remote `/utils/txs/evaluate` call on the `Ledger` port).
+- Production implementation: keyless multi-endpoint `ChainHttpClient` (`cardano::chain_http`, ordered failover across the network profile's `chain_providers` or `cardano.chain_endpoint` / `ALEXANDRIA_CHAIN_ENDPOINT`, optional API key) paired with concurrent `pallas-network` N2N relay submission (`cardano::relay_submit` to `cardano_relays`). Tests use an in-memory fake that holds UTxOs, records submissions, and confirms on demand.
 - No other module moves onto the port in this spec.
 
 ### Anchor queue becomes a batch anchorer
@@ -206,7 +206,7 @@ There are also frontend unit tests for the badge and detail copy (prior art: the
 
 ## Out of Scope
 
-- **Replacing Blockfrost.** Submitting through `pallas-network` to public Cardano relays, and reading anchors with Mithril-certified transaction proofs, are a follow-up spec. The `Ledger` port exists so that swap can be made without touching this design.
+- **Mithril-certified reads.** Keyless HTTP provider failover (`ChainHttpClient`), local `uplc` Plutus evaluation (`cardano::evaluate`), and concurrent `pallas-network` N2N submission to `cardano_relays` (`cardano::relay_submit`) are now implemented behind the `Ledger` port. Reading anchors with Mithril-certified transaction proofs remains a follow-up spec.
 - **Governance control of sponsor parameters.** Until committee outcome certificates are active, parameters change only by founder-multisig reclaim and redeploy.
 - **Eligibility gating.** Limiting sponsor use to registered issuers (an identity token, or a DAO-maintained allowlist). The fee cap and rate limit bound abuse instead.
 - **Sharing one root across nodes.** Nodes gossiping hashes so that one elected node anchors for many.

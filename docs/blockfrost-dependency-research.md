@@ -1,6 +1,10 @@
 # Blockfrost dependency: is it needed, and what replaces it?
 
-Status: research snapshot (2026-11-10); provider tiers, limits and crate versions reflect the research date.
+Status: superseded
+Superseded-by: docs/architecture.md
+Updated: 2026-12-12
+
+> **Superseded:** The Blockfrost dependency has been removed from the app, operator scripts, and examples. Current chain access (`ChainHttpClient` with ordered keyless `chain_providers` failover, local Plutus evaluation via `uplc`, and concurrent `pallas-network` N2N relay submission) is documented in [architecture.md](architecture.md), [building.md](building.md), [settings.md](settings.md), and [network-profiles.md](network-profiles.md). The snapshot below is retained as historical research from 2026-11-10.
 
 **Scope:** every Blockfrost touchpoint across the five repositories, the minimal
 set of chain operations the app actually performs, and alternatives judged

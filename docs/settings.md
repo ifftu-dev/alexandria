@@ -1,7 +1,7 @@
 # App Settings
 
 Status: implemented
-Updated: 2026-12-06
+Updated: 2026-12-12
 
 Every user-controlled preference Alexandria has — theme, sidebar
 collapsed, keyboard shortcuts, sentinel toggles, video defaults,
@@ -11,7 +11,7 @@ storage quota, window geometry — lives in one place: the per-profile
 - **`sync`** — replicated to the user's other **explicitly paired**
   devices. Pairing is a one-time exchange of a pairing code that
   carries a 32-byte shared key; sync payloads are then AES-256-GCM
-  sealed over the `/alexandria/sync/1.0` request-response protocol and
+  sealed over the `{protocol_namespace}/sync/1.0` request-response protocol and
   merged last-write-wins on `updated_at`. Default for new keys.
 - **`device`** — stays on this device only. Use sparingly: storage
   quota, window geometry, per-device API key overrides.
@@ -168,7 +168,7 @@ Before this work, preferences were scattered:
 | `localStorage` | theme, sidebar collapsed, sidebar sections, keyboard shortcuts, omni recents, sentinel AI / paste toggles | Per-device only, lost on profile switch, never synced |
 | `app_settings` table (ad hoc) | `storage_quota_bytes` | One-off SQL, no schema |
 | Module-level refs | video volume / mute | Lost on remount |
-| Env vars | `BLOCKFROST_PROJECT_ID`, `ALEXANDRIA_COMPLETION_POLICY_ID`, `ALEXANDRIA_DEVICE_LABEL` | Process-wide fallback. `BLOCKFROST_PROJECT_ID` is now overridden by the per-device `cardano.blockfrost_project_id` setting (resolved via `cardano::blockfrost::resolve_project_id`); the env var stays as a CI / dev-script convenience. |
+| Env vars | `ALEXANDRIA_CHAIN_ENDPOINT`, `ALEXANDRIA_CHAIN_API_KEY`, `ALEXANDRIA_COMPLETION_POLICY_ID`, `ALEXANDRIA_DEVICE_LABEL` | Process-wide fallback. `ALEXANDRIA_CHAIN_ENDPOINT` and the optional `ALEXANDRIA_CHAIN_API_KEY` are overridden by the per-device `cardano.chain_endpoint` and `cardano.chain_api_key` settings (resolved via `cardano::chain_http::resolve_endpoints`, falling back to the network profile's `chain_providers`); the env vars stay as a CI / dev-script convenience. |
 
 All of these now live in one table, with one API, with sync.
 
@@ -182,9 +182,9 @@ All of these now live in one table, with one API, with sync.
   content-scoped, not user-preference, and may eventually move into a
   dedicated `drafts` table.
 - **Secrets**: vault passwords, mnemonics, API tokens that the user
-  could not safely share with another device. `cardano.blockfrost_project_id`
-  is a borderline case — declared as `Scope::Device` so it does *not*
-  sync.
+  could not safely share with another device. `cardano.chain_api_key`
+  (and `cardano.chain_endpoint`) are declared as `Scope::Device` so they do
+  *not* sync.
 
 ## Sync semantics
 

@@ -1,7 +1,7 @@
 # Building Alexandria
 
 Status: live
-Updated: 2026-12-03
+Updated: 2026-12-12
 
 System requirements, prerequisites, optional Cardano setup, and desktop
 development builds. iOS and Android are in [building for mobile](building-mobile.md);
@@ -120,22 +120,32 @@ first. Signed, published builds come from CI; see [releasing](releasing.md).
 
 ## Cardano (optional)
 
-On-chain features (NFT wrappers, governance transactions, soulbound and
-reputation flows) need a Blockfrost project and test ADA. Without them the app
-works fully offline and blockchain features are simply unavailable.
+On-chain features (VC integrity anchoring, completion witnesses, stake-key
+registration, username anchoring) talk to Cardano through `ChainHttpClient`
+(ordered `chain_providers` from the network profile, keyless by default) plus
+local `uplc` Plutus evaluation and concurrent Ouroboros N2N fan-out to
+`cardano_relays`. Without a configured chain provider (or endpoint override)
+and test ADA, the app works fully offline and blockchain features are simply
+unavailable.
 
-- **Blockfrost project id:** sign up at [blockfrost.io](https://blockfrost.io)
-  and create a **preprod** project. Configure it either:
-  - in the app (recommended): **Settings → Cardano → Blockfrost project id**.
-    Stored per device and picked up without a restart; or
-  - as an environment variable for CI and scripts:
-    `export BLOCKFROST_PROJECT_ID="preprodXXX..."`.
+- **Chain HTTP endpoint:** point the app at any Cardano HTTP REST endpoint
+  (such as a keyless Dolos MiniBF node) either:
+  - in the app (recommended): **Settings → Cardano → Chain API endpoint**
+    (`cardano.chain_endpoint`, plus optional **Chain API key** /
+    `cardano.chain_api_key` if the endpoint requires an API key). Stored per
+    device and picked up without a restart; or
+  - as environment variables for CI and scripts:
+    ```bash
+    export ALEXANDRIA_CHAIN_ENDPOINT="https://..."
+    # export ALEXANDRIA_CHAIN_API_KEY="..."   # optional; omit for keyless endpoints
+    ```
 
-  The in-app setting wins over the environment variable.
+  The in-app per-device setting wins over the environment variable, which in
+  turn overrides the network profile's `chain_providers` list.
 - **Test ADA:** fund your wallet address from the
   [Cardano faucet](https://docs.cardano.org/cardano-testnets/tools/faucet/):
-  at least 5 tADA for wrapper/NFT minting, about 40 tADA to deploy governance
-  validators.
+  at least 5 tADA for anchoring/completion-witness fees and collateral, about
+  40 tADA to deploy governance validators.
 - **Aiken** v1.1.21+ for smart-contract development:
   [aiken-lang.org](https://aiken-lang.org/installation-instructions).
 
