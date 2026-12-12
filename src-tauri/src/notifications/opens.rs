@@ -1,52 +1,60 @@
 //! One durable, recipient-bound destination. Reading does not consume it;
 //! only the matching admitted profile may acknowledge successful navigation.
+//!
+//! Pending tap destinations are sealed to a profile-bound X-Wing hybrid
+//! encapsulation key (`notification_open.pub`, 1,216 bytes) derived from the
+//! profile's unlocked vault, so notifications received while the vault is
+//! locked are protected by ML-KEM-768 + X25519.
 use super::recipients;
 use super::NotificationError;
 use super::NotificationOpen;
-use crate::crypto::{group_key, keystore::Keystore};
+use crate::crypto::{keystore::Keystore, seal};
 use crate::profile::{ProfileId, ProfilePaths};
 use crate::{profile::scope::ProfileLease, AppState};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::sync::Mutex;
-use x25519_dalek::{PublicKey, StaticSecret};
+use x_wing::{DecapsulationKey, Decapsulator as _, KeyExport as _};
 use zeroize::Zeroizing;
 
 const PUBLIC_KEY: &str = "notification_open.pub";
+const NOTIFICATION_OPEN_SEAL_DOMAIN: &[u8] = b"alexandria:seal:notification-open:v1";
 
-fn secret(keystore: &Keystore, profile: &str) -> Result<StaticSecret, NotificationError> {
+fn secret(keystore: &Keystore, profile: &str) -> Result<DecapsulationKey, NotificationError> {
     let db_key = Zeroizing::new(keystore.derive_db_key());
-    let mut bytes = Zeroizing::new([0; 32]);
+    let mut bytes = Zeroizing::new([0u8; seal::XWING_DECAPSULATION_KEY_LEN]);
     hkdf::Hkdf::<Sha256>::new(Some(profile.as_bytes()), db_key.as_ref())
-        .expand(b"alexandria-notification-open-v1", bytes.as_mut())
+        .expand(b"alexandria-notification-open-xwing-v1", bytes.as_mut())
         .map_err(|_| NotificationError::KeyDerivation)?;
-    Ok(StaticSecret::from(*bytes))
+    Ok(DecapsulationKey::from(*bytes))
 }
 
-/// Publish only an encryption key during the existing profile startup. The
-/// private key remains derivable only from this profile's unlocked vault.
+/// Publish only an X-Wing encapsulation key during the existing profile
+/// startup. The decapsulation key remains derivable only from this profile's
+/// unlocked vault.
 pub(crate) fn prepare(paths: &ProfilePaths, keystore: &Keystore) -> Result<(), NotificationError> {
-    let key = PublicKey::from(&secret(keystore, paths.id.as_str())?);
+    let key = secret(keystore, paths.id.as_str())?;
     let temp = paths.root.join(format!("{PUBLIC_KEY}.tmp"));
-    std::fs::write(&temp, key.as_bytes())?;
+    std::fs::write(&temp, key.encapsulation_key().to_bytes().as_slice())?;
     Ok(std::fs::rename(temp, paths.root.join(PUBLIC_KEY))?)
 }
 
 #[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct SealedOpen {
     routing: NotificationOpen,
-    ephemeral: [u8; 32],
-    encrypted_key: Vec<u8>,
-    ciphertext: Vec<u8>,
+    sealed_intent: Vec<u8>,
 }
 
 static FILE_LOCK: Mutex<()> = Mutex::new(());
 const FILE: &str = "notification_open.json";
-/// Version 2 is snake_case throughout. Earlier files (camelCase, or the
-/// unversioned plaintext prototype) are pre-launch data, discarded unread.
-const FORMAT_VERSION: u8 = 2;
+/// Version 3 seals pending intents with X-Wing (`AXW1`). Earlier files
+/// (v2 classical X25519, camelCase v1, or unversioned plaintext) are rejected
+/// or discarded unread.
+const FORMAT_VERSION: u8 = 3;
 
 #[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct OpenState {
     format_version: u8,
     pending: Option<SealedOpen>,
@@ -63,6 +71,10 @@ impl Default for OpenState {
     }
 }
 
+fn routing_aad(routing: &NotificationOpen) -> Result<Vec<u8>, NotificationError> {
+    Ok(serde_json::to_vec(routing)?)
+}
+
 fn load(state: &AppState) -> Result<OpenState, NotificationError> {
     match std::fs::read(state.app_data_dir.join(FILE)) {
         Ok(bytes) => {
@@ -74,10 +86,11 @@ fn load(state: &AppState) -> Result<OpenState, NotificationError> {
                 let _ = std::fs::remove_file(state.app_data_dir.join(format!("{FILE}.tmp")));
                 return Ok(OpenState::default());
             }
-            let opens: OpenState = serde_json::from_value(value)?;
-            if opens.format_version != FORMAT_VERSION {
+            let version = value.get("format_version").and_then(|v| v.as_u64());
+            if version != Some(u64::from(FORMAT_VERSION)) {
                 return Err(NotificationError::UnsupportedOpenFormat);
             }
+            let opens: OpenState = serde_json::from_value(value)?;
             Ok(opens)
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(OpenState::default()),
@@ -138,24 +151,23 @@ pub fn hold(
         &ProfileId::parse(&intent.profile_id)
             .map_err(|e| NotificationError::Profile(e.to_string()))?,
     );
-    let bytes: [u8; 32] = std::fs::read(paths.root.join(PUBLIC_KEY))?
-        .try_into()
-        .map_err(|_| NotificationError::InvalidKey)?;
-    let ephemeral = StaticSecret::random_from_rng(rand::rngs::OsRng);
-    let key = Zeroizing::new(group_key::generate_group_key());
-    let encrypted_key =
-        group_key::encrypt_key_for_member(&key, &PublicKey::from(bytes), &ephemeral)
-            .map_err(|e| NotificationError::Crypto(e.to_string()))?;
-    let plaintext = Zeroizing::new(serde_json::to_vec(&intent)?);
-    let ciphertext = group_key::encrypt_message(&key, &plaintext)
-        .map_err(|e| NotificationError::Crypto(e.to_string()))?;
+    let key_bytes = std::fs::read(paths.root.join(PUBLIC_KEY))?;
+    let recipient_pk =
+        seal::parse_encapsulation_key(&key_bytes).map_err(|_| NotificationError::InvalidKey)?;
     let mut routing = intent.clone();
     routing.route.clear();
+    let aad = routing_aad(&routing)?;
+    let plaintext = Zeroizing::new(serde_json::to_vec(&intent)?);
+    let sealed_intent = seal::seal(
+        &recipient_pk,
+        NOTIFICATION_OPEN_SEAL_DOMAIN,
+        &aad,
+        &plaintext,
+    )
+    .map_err(|e| NotificationError::Crypto(e.to_string()))?;
     opens.pending = Some(SealedOpen {
         routing,
-        ephemeral: PublicKey::from(&ephemeral).to_bytes(),
-        encrypted_key,
-        ciphertext,
+        sealed_intent,
     });
     save(state, &opens)?;
     Ok(Some(intent))
@@ -187,17 +199,15 @@ pub async fn pending(state: &AppState) -> Result<Option<NotificationOpen>, Notif
         keystore.as_ref().ok_or(NotificationError::VaultLocked)?,
         &sealed.routing.profile_id,
     )?;
-    let key = Zeroizing::new(
-        group_key::decrypt_key_from_member(
-            &sealed.encrypted_key,
-            &PublicKey::from(sealed.ephemeral),
+    let aad = routing_aad(&sealed.routing)?;
+    let plaintext = Zeroizing::new(
+        seal::open(
             &private,
+            NOTIFICATION_OPEN_SEAL_DOMAIN,
+            &aad,
+            &sealed.sealed_intent,
         )
         .map_err(|e| NotificationError::Crypto(e.to_string()))?,
-    );
-    let plaintext = Zeroizing::new(
-        group_key::decrypt_message(&key, &sealed.ciphertext)
-            .map_err(|e| NotificationError::Crypto(e.to_string()))?,
     );
     let intent: NotificationOpen = serde_json::from_slice(&plaintext)?;
     let mut routing = intent.clone();

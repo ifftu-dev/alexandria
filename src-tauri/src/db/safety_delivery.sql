@@ -5,8 +5,8 @@ CREATE TABLE safety_appointments (
     policy_retired INTEGER NOT NULL DEFAULT 0 CHECK(policy_retired IN (0,1)),
     document TEXT NOT NULL,
     side TEXT NOT NULL CHECK (side IN ('issuer','learner','recipient')),
-    authority_key BLOB NOT NULL CHECK(length(authority_key)=32),
-    recipient_key BLOB NOT NULL CHECK(length(recipient_key)=32)
+    sealing_key BLOB CHECK(sealing_key IS NULL OR length(sealing_key)=32),
+    issuer_signing_key BLOB CHECK(issuer_signing_key IS NULL OR length(issuer_signing_key)=32)
 );
 CREATE TABLE safety_inbox (
     route TEXT NOT NULL,

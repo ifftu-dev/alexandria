@@ -82,15 +82,17 @@ pub enum ClassroomMetaEvent {
         classroom_id: String,
         call_id: String,
     },
-    /// Distribute an encrypted group key to a specific member.
+    /// Distribute a sealed group key to a specific member.
     ///
     /// Sent by the owner/moderator when a member is approved or when
-    /// the group key is rotated. The `encrypted_group_key` is encrypted
-    /// via X25519 ECDH for the target member's public key.
+    /// the group key is rotated. The `encrypted_group_key` is sealed
+    /// to the target member's published X-Wing encapsulation key
+    /// (`#key-xwing` in their `did:peer:4` document) via
+    /// [`crate::crypto::group_key::encrypt_key_for_member`].
     KeyDistribution {
         classroom_id: String,
         stake_address: String,
-        /// Base64-encoded encrypted group key (nonce || ciphertext).
+        /// Base64-encoded `AXW1` X-Wing sealed group key (1,184 bytes raw).
         encrypted_group_key: String,
         key_version: u32,
     },

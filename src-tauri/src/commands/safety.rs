@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use crate::{
     commands::pairing::NodeHandle,
-    credentials::Issuer,
+    crypto::wallet,
     db::executor::{DatabaseExecutor, DatabaseWorkload},
     domain::safety::{
         self,
@@ -347,15 +347,23 @@ fn learner_endpoint(
 
 async fn learner_identity(
     state: &State<'_, AppState>,
-) -> Result<(alexandria_verify::vc::sign::HybridSigningKey, Endpoint), String> {
-    let (key, _) = Issuer::from_keystore(&state.keystore)
+) -> Result<
+    (
+        alexandria_verify::vc::sign::HybridSigningKey,
+        x_wing::DecapsulationKey,
+        Endpoint,
+    ),
+    String,
+> {
+    let w = wallet::from_keystore(&state.keystore)
         .await
-        .map_err(|e| e.to_string())?
-        .into_hybrid_parts();
+        .map_err(|e| e.to_string())?;
+    let key = w.hybrid_signing_key();
+    let sealing_key = (*w.sealing_xwing_key).clone();
     let device =
         crate::p2p::device_id::load_or_create(&state.app_data_dir).map_err(|e| e.to_string())?;
     let endpoint = learner_endpoint(&key, &device)?;
-    Ok((key, endpoint))
+    Ok((key, sealing_key, endpoint))
 }
 
 #[tauri::command]
@@ -366,7 +374,7 @@ pub async fn safety_help_view(
     let mut view = local(&state, |conn| safety::view(conn, now())).await?;
     view.can_provision = !network()?.safety_organisation_domains.is_empty();
     if view.can_provision && include_endpoint == Some(true) {
-        view.endpoint = Some(learner_identity(&state).await?.1);
+        view.endpoint = Some(learner_identity(&state).await?.2);
     }
     Ok(view)
 }
@@ -455,7 +463,7 @@ pub async fn safety_help_refresh(
     }
     if let Some(LearnerHelpAction::InstallLearnerAppointment { code }) = action {
         let document = parse_appointment(&code)?;
-        let (key, endpoint) = learner_identity(&state).await?;
+        let (key, sealing_key, endpoint) = learner_identity(&state).await?;
         if document.appointment.learner.did != endpoint.did
             || document.appointment.learner.peer != endpoint.peer
         {
@@ -470,6 +478,7 @@ pub async fn safety_help_refresh(
                 &desc,
                 &document,
                 &key,
+                &sealing_key,
                 &endpoint.peer,
                 now(),
             )?;
@@ -584,11 +593,20 @@ pub struct Settings {
 
 async fn identity(
     state: &State<'_, AppState>,
-) -> Result<(alexandria_verify::vc::sign::HybridSigningKey, Endpoint), String> {
-    let (key, did) = Issuer::from_keystore(&state.keystore)
+) -> Result<
+    (
+        alexandria_verify::vc::sign::HybridSigningKey,
+        x_wing::DecapsulationKey,
+        Endpoint,
+    ),
+    String,
+> {
+    let w = wallet::from_keystore(&state.keystore)
         .await
-        .map_err(|e| e.to_string())?
-        .into_hybrid_parts();
+        .map_err(|e| e.to_string())?;
+    let key = w.hybrid_signing_key();
+    let sealing_key = (*w.sealing_xwing_key).clone();
+    let did = w.did.clone();
     let status = state
         .p2p_node
         .lock()
@@ -628,6 +646,7 @@ async fn identity(
     let did_document = Some(key.long_did().as_str().into());
     Ok((
         key,
+        sealing_key,
         Endpoint {
             did: did.as_str().into(),
             did_document,
@@ -644,7 +663,7 @@ fn network() -> Result<&'static crate::network_profile::NetworkProfile, String> 
 #[tauri::command]
 pub async fn safety_settings(state: State<'_, AppState>) -> Result<Settings, String> {
     Ok(Settings {
-        endpoint: identity(&state).await?.1,
+        endpoint: identity(&state).await?.2,
         domains: network()?.safety_organisation_domains.clone(),
     })
 }
@@ -674,11 +693,20 @@ pub async fn safety_install_appointment(
 ) -> Result<(), String> {
     let doc = parse_appointment(&code)?;
     let desc = descriptor(&doc.proof.domain).await?;
-    let (key, endpoint) = identity(&state).await?;
+    let (key, sealing_key, endpoint) = identity(&state).await?;
     let profile = network()?;
     local(&state, move |conn| {
         crate::org_trust::store(conn, &desc, now()).map_err(anyhow::Error::msg)?;
-        appointment::install(conn, profile, &desc, &doc, &key, &endpoint.peer, now())
+        appointment::install(
+            conn,
+            profile,
+            &desc,
+            &doc,
+            &key,
+            &sealing_key,
+            &endpoint.peer,
+            now(),
+        )
     })
     .await
 }
@@ -693,7 +721,7 @@ pub async fn safety_issue_appointment(
     enabled: bool,
 ) -> Result<String, String> {
     let desc = descriptor(&domain).await?;
-    let (key, authority) = identity(&state).await?;
+    let (key, sealing_key, authority) = identity(&state).await?;
     let profile = network()?;
     local(&state, move |conn| {
         let doc = appointment::issue(
@@ -701,6 +729,7 @@ pub async fn safety_issue_appointment(
             profile,
             &desc,
             &key,
+            &sealing_key,
             authority,
             appointment::Decision {
                 learner,

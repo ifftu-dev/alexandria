@@ -280,6 +280,24 @@ pub fn wallet_from_mnemonic(phrase: &str) -> Result<Wallet, WalletError> {
     })
 }
 
+/// Restore a wallet from the active profile's unlocked keystore.
+///
+/// Releases the keystore lock before running BIP-39 / HKDF derivation so
+/// callers never hold the mutex across key generation.
+pub async fn from_keystore(
+    keystore: &tokio::sync::Mutex<Option<crate::crypto::keystore::Keystore>>,
+) -> Result<Wallet, WalletError> {
+    let ks_guard = keystore.lock().await;
+    let ks = ks_guard
+        .as_ref()
+        .ok_or_else(|| WalletError::DerivationFailed("vault is locked — unlock first".into()))?;
+    let mnemonic = ks
+        .retrieve_mnemonic()
+        .map_err(|e| WalletError::DerivationFailed(e.to_string()))?;
+    drop(ks_guard);
+    wallet_from_mnemonic(&mnemonic)
+}
+
 /// Apply hardened derivation offset to an index.
 fn harden(index: u32) -> u32 {
     0x8000_0000 + index

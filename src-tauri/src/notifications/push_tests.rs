@@ -1270,6 +1270,16 @@ async fn locked_startup_removes_incompatible_plaintext_prototype_activity() {
         !path.exists(),
         "camelCase tap files must not remain on disk"
     );
+    // Legacy v2 classical X25519 tap files are rejected outright.
+    std::fs::write(
+        &path,
+        r#"{"format_version":2,"pending":{"routing":{"id":"x","profile_id":"p","recipient":null,"route":"","network_id":"n"},"ephemeral":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"encrypted_key":[1,2,3],"ciphertext":[4,5,6]},"consumed":[]}"#,
+    )
+    .unwrap();
+    assert!(matches!(
+        super::super::opens::pending(&state).await,
+        Err(crate::notifications::NotificationError::UnsupportedOpenFormat)
+    ));
 }
 
 fn set_organisations(state: &AppState, enabled: bool) {

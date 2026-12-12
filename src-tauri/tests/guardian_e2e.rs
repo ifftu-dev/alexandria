@@ -1282,9 +1282,11 @@ async fn node(
     P2pNode,
     Store,
     alexandria_verify::vc::sign::HybridSigningKey,
+    x_wing::DecapsulationKey,
     Endpoint,
 ) {
     let transport = derive_libp2p_keypair(&person.signing_key.to_bytes(), &[7; 32]).unwrap();
+    let sealing_key = (*person.wallet.sealing_xwing_key).clone();
     let store = Arc::new(Mutex::new(Some(person.db)));
     let (tx, mut rx) = tokio::sync::mpsc::channel(128);
     tokio::spawn(async move { while rx.recv().await.is_some() {} });
@@ -1308,7 +1310,7 @@ async fn node(
         peer: n.peer_id().to_string(),
         addresses,
     };
-    (n, store, person.hybrid_key, endpoint)
+    (n, store, person.hybrid_key, sealing_key, endpoint)
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1343,14 +1345,14 @@ async fn independent_help_requires_a_current_org_appointment_and_real_recipient_
     let b = person("parent", "Adult B", None, "active");
     link_adult_to_child(&child, &a, "Adult A", ADULT_A_PEER, "adult-a", "2016-01-01");
     link_adult_to_child(&child, &b, "Adult B", ADULT_B_PEER, "adult-b", "2016-01-01");
-    let (mut ordinary, ward, wkey, w) = node(child).await;
+    let (mut ordinary, ward, wkey, wseal, w) = node(child).await;
     ordinary.shutdown().await;
     let child_key = derive_libp2p_keypair(&wkey.ed25519().to_bytes(), &[7; 32]).unwrap();
     let mut child = P2pNode::safety_sender(child_key).unwrap();
     assert_eq!(child.peer_id().to_string(), w.peer);
-    let (mut org_node, issuer, ikey, o) =
+    let (mut org_node, issuer, ikey, iseal, o) =
         node(person("instructor", "Organisation", None, "active")).await;
-    let (mut contact, recipient, rkey, r) =
+    let (mut contact, recipient, rkey, rseal, r) =
         node(person("instructor", "School contact", None, "active")).await;
     let now = chrono::Utc::now().timestamp();
     let profile = app_lib::network_profile::embedded_preprod().unwrap();
@@ -1393,27 +1395,31 @@ async fn independent_help_requires_a_current_org_appointment_and_real_recipient_
     let doc = signed(&appointment, &ikey);
     let route = doc.route();
     with(&ward, |db| {
-        assert!(appointment::install(db, profile, &descriptor, &doc, &wkey, &w.peer, now).is_err());
+        assert!(
+            appointment::install(db, profile, &descriptor, &doc, &wkey, &wseal, &w.peer, now)
+                .is_err()
+        );
         assert!(appointment::install(
             db,
             &network,
             &descriptor,
             &signed(&appointment, &a.hybrid_key),
             &wkey,
+            &wseal,
             &w.peer,
             now
         )
         .is_err());
-        appointment::install(db, &network, &descriptor, &doc, &wkey, &w.peer, now).unwrap();
+        appointment::install(db, &network, &descriptor, &doc, &wkey, &wseal, &w.peer, now).unwrap();
         assert!(safety::view(db, now).unwrap().contacts.is_empty());
         assert!(safety::queue(db, &route, "before a test", now).is_err());
     });
     with(&issuer, |db| {
-        appointment::install(db, &network, &descriptor, &doc, &ikey, &o.peer, now)
+        appointment::install(db, &network, &descriptor, &doc, &ikey, &iseal, &o.peer, now)
     })
     .unwrap();
     with(&recipient, |db| {
-        appointment::install(db, &network, &descriptor, &doc, &rkey, &r.peer, now)
+        appointment::install(db, &network, &descriptor, &doc, &rkey, &rseal, &r.peer, now)
     })
     .unwrap();
     let transfer = |action| {
@@ -1508,12 +1514,14 @@ async fn independent_help_requires_a_current_org_appointment_and_real_recipient_
             &descriptor,
             &signed(&appointment, &ikey),
             &ikey,
+            &iseal,
             &o.peer,
             now,
         )
         .unwrap();
         assert!(
-            appointment::install(db, &network, &descriptor, &doc, &ikey, &o.peer, now).is_err()
+            appointment::install(db, &network, &descriptor, &doc, &ikey, &iseal, &o.peer, now)
+                .is_err()
         );
     });
     let x = transfer(deliver());
@@ -1521,20 +1529,25 @@ async fn independent_help_requires_a_current_org_appointment_and_real_recipient_
     assert!(x
         .packet(Some(send(&child, &x, &peer, challenge).await))
         .is_err());
-    let (mut replacement, new_store, replacement_key, endpoint) =
+    let (mut replacement, new_store, replacement_key, replacement_seal, endpoint) =
         node(person("instructor", "Other listener", None, "active")).await;
     appointment.enabled = true;
     appointment.revision = 3;
     appointment.recipient = endpoint.clone();
     appointment.recipient_name = "Replacement listener".into();
     let new_doc = signed(&appointment, &ikey);
-    for (store, key, peer) in [
-        (&ward, &wkey, &w.peer),
-        (&issuer, &ikey, &o.peer),
-        (&new_store, &replacement_key, &endpoint.peer),
+    for (store, key, seal, peer) in [
+        (&ward, &wkey, &wseal, &w.peer),
+        (&issuer, &ikey, &iseal, &o.peer),
+        (
+            &new_store,
+            &replacement_key,
+            &replacement_seal,
+            &endpoint.peer,
+        ),
     ] {
         with(store, |db| {
-            appointment::install(db, &network, &descriptor, &new_doc, key, peer, now)
+            appointment::install(db, &network, &descriptor, &new_doc, key, seal, peer, now)
         })
         .unwrap();
     }
@@ -1695,9 +1708,9 @@ async fn two_network_offers_and_a_learner_planner_choice_stay_with_their_named_p
     let (jo_code, jo_invite) = child_makes_invite(&child);
     let sam_request = parent_builds_link(&sam, "Sam", &sam_invite, &sam_code, "sam");
     let jo_request = parent_builds_link(&jo, "Jo", &jo_invite, &jo_code, "jo");
-    let (mut ward, ward_store, _, ward_ep) = node(child).await;
-    let (mut sam, sam_store, _, sam_ep) = node(sam).await;
-    let (mut jo, jo_store, _, _) = node(jo).await;
+    let (mut ward, ward_store, _, _, ward_ep) = node(child).await;
+    let (mut sam, sam_store, _, _, sam_ep) = node(sam).await;
+    let (mut jo, jo_store, _, _, _) = node(jo).await;
     let peer = *ward.peer_id();
     for (adult, offer) in [(&sam, &sam_request), (&jo, &jo_request)] {
         adult
