@@ -87,7 +87,9 @@ impl Default for AggregationConfig {
             // 1.5: only `device_attested` evidence takes `attested_weight` and
             // makes session status count; a paired phone's evidence
             // (`companion_attested`) weighs as a plain self-claim.
-            version: "1.5".into(),
+            // 1.6: wire §14.15.1 cluster influence cap (`kappa_cluster`) and
+            // §14.15.3 issuer inflation penalty (`p_I`) into aggregation.
+            version: "1.6".into(),
             type_weights,
             // 0.30: credential-bound evidence shows a genuine build on a
             // genuine device produced this credential's content, which is more

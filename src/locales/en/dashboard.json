@@ -85,7 +85,6 @@
       "learner": "Learning profile"
     },
     "stats": {
-      "totalImpact": "Total impact",
       "skillsTaught": "Skills taught",
       "skillsDemonstrated": "Skills shown",
       "avgConfidence": "Average confidence"
@@ -102,6 +101,7 @@
       "confidenceSuffix": "{value} confidence",
       "confidence": "Confidence",
       "median": "Median",
+      "iqr": "P25–P75",
       "learners": "Learners",
       "variance": "Variance",
       "evidence": "Evidence"

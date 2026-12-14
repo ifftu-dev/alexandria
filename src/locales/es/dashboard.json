@@ -85,7 +85,6 @@
       "learner": "Perfil de aprendizaje"
     },
     "stats": {
-      "totalImpact": "Impacto total",
       "skillsTaught": "Habilidades enseñadas",
       "skillsDemonstrated": "Habilidades mostradas",
       "avgConfidence": "Confianza promedio"
@@ -102,6 +101,7 @@
       "confidenceSuffix": "{value} de confianza",
       "confidence": "Confianza",
       "median": "Mediana",
+      "iqr": "P25–P75",
       "learners": "Estudiantes",
       "variance": "Varianza",
       "evidence": "Evidencia"

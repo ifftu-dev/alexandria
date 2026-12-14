@@ -190,7 +190,7 @@ fn collect_scores(
     let mut stmt = conn
         .prepare(
             "SELECT ra.skill_id, ra.proficiency_level, ra.score, ra.evidence_count,
-                    ra.computation_spec
+                    ra.learner_count, ra.computation_spec
          FROM current_reputation_assertions ra JOIN skills s ON s.id = ra.skill_id
          WHERE ra.actor_address = ?1 AND ra.role = ?2 AND s.subject_id = ?3
          ORDER BY ra.skill_id, ra.proficiency_level",
@@ -203,56 +203,51 @@ fn collect_scores(
                 row.get::<_, String>(1)?,
                 row.get::<_, f64>(2)?,
                 row.get::<_, i64>(3)?,
-                row.get::<_, String>(4)?,
+                row.get::<_, Option<i64>>(4)?,
+                row.get::<_, String>(5)?,
             ))
         })
         .map_err(|e| e.to_string())?
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| e.to_string())?;
     rows.into_iter()
-        .map(|(skill_id, level, score, count, computation_spec)| {
-            if !score.is_finite()
-                || !(0.0..=1.0).contains(&score)
-                || count < 0
-                || computation_spec.is_empty()
-                || ![
-                    "remember",
-                    "understand",
-                    "apply",
-                    "analyze",
-                    "evaluate",
-                    "create",
-                ]
-                .contains(&level.as_str())
-            {
-                return Err("invalid reputation score in snapshot input".into());
-            }
-            let evidence = collect_evidence(conn, actor_did, role, &skill_id, &level)?;
-            if i64::try_from(evidence.len()).ok() != Some(count) {
-                return Err(format!(
-                    "reputation input count changed for {skill_id}/{level}; recompute before snapshotting"
-                ));
-            }
-            let confidence = if role == ReputationRole::Instructor {
-                count as f64 / (count as f64 + 5.0)
-            } else {
-                score
-            };
-            Ok(SnapshotSkill {
-                skill_id,
-                proficiency_level: level,
-                impact_score_ppm: (score * SCORE_SCALE as f64).round() as i64,
-                confidence_bps: (confidence * CONFIDENCE_SCALE as f64).round() as i64,
-                confidence_method: if role == ReputationRole::Instructor {
-                    "sample_count_over_sample_count_plus_5".into()
-                } else {
-                    "headline_score".into()
-                },
-                evidence_count: count,
-                computation_spec,
-                evidence,
-            })
-        })
+        .map(
+            |(skill_id, level, score, count, learner_count, computation_spec)| {
+                if !score.is_finite()
+                    || !(0.0..=1.0).contains(&score)
+                    || count < 0
+                    || computation_spec.is_empty()
+                    || ![
+                        "remember",
+                        "understand",
+                        "apply",
+                        "analyze",
+                        "evaluate",
+                        "create",
+                    ]
+                    .contains(&level.as_str())
+                {
+                    return Err("invalid reputation score in snapshot input".into());
+                }
+                let evidence = collect_evidence(conn, actor_did, role, &skill_id, &level)?;
+                if i64::try_from(evidence.len()).ok() != Some(count) {
+                    return Err(format!(
+                        "reputation input count changed for {skill_id}/{level}; recompute before snapshotting"
+                    ));
+                }
+                let confidence = crate::evidence::reputation::sample_confidence(learner_count);
+                Ok(SnapshotSkill {
+                    skill_id,
+                    proficiency_level: level,
+                    impact_score_ppm: (score * SCORE_SCALE as f64).round() as i64,
+                    confidence_bps: (confidence * CONFIDENCE_SCALE as f64).round() as i64,
+                    confidence_method: "distinct_counterparties_over_plus_5".into(),
+                    evidence_count: count,
+                    computation_spec,
+                    evidence,
+                })
+            },
+        )
         .collect()
 }
 
@@ -484,6 +479,11 @@ mod tests {
         assert_eq!(original.scope, SNAPSHOT_SCOPE);
         assert_eq!(original.as_of, "2024-04-24T23:06:40+00:00");
         assert_eq!(original.skills[0].impact_score_ppm, 850_000);
+        assert_eq!(
+            original.skills[0].confidence_method,
+            "distinct_counterparties_over_plus_5"
+        );
+        assert_eq!(original.skills[0].confidence_bps, 1_667);
         assert_eq!(original.skills[0].computation_spec, "v5-session-status");
         let source_hash: String = db
             .conn()
@@ -698,5 +698,87 @@ mod tests {
             )
             .unwrap();
         assert_eq!(before, after);
+    }
+
+    #[test]
+    fn snapshot_confidence_uses_distinct_counterparties_for_both_roles() {
+        let db = test_db();
+        let wallet = crate::crypto::wallet::wallet_from_mnemonic(
+            "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
+        )
+        .unwrap();
+        setup_reputation_data(&db, &wallet.hybrid_signing_key());
+
+        // Issue a second credential to the SAME learner: evidence_count becomes 2,
+        // but distinct learner_count remains 1, so confidence must stay 1/6 (1667 bps),
+        // matching `commands::reputation::get_reputation`.
+        let same_learner =
+            crate::crypto::did::test_did(&ed25519_dalek::SigningKey::from_bytes(&[5; 32]));
+        crate::db::opinion_eligibility::test_support::store_scored_credential_with_hybrid(
+            &db,
+            "source-credential-2",
+            &wallet.hybrid_signing_key(),
+            &same_learner,
+            "sk1",
+            2,
+            0.95,
+            None,
+        );
+        let inst_req = CreateSnapshotParams {
+            subject_id: "sub1".into(),
+            role: "instructor".into(),
+        };
+        let inst_rec = create_snapshot(db.conn(), &wallet, &inst_req, 1_714_000_001_000).unwrap();
+        let inst_json: String = db
+            .conn()
+            .query_row(
+                "SELECT context_json FROM reputation_snapshot_inputs WHERE snapshot_id = ?1",
+                [&inst_rec.id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        let inst_claim: ReputationSnapshotClaim = serde_json::from_str(&inst_json).unwrap();
+        assert_eq!(inst_claim.skills[0].evidence_count, 2);
+        assert_eq!(
+            inst_claim.skills[0].confidence_method,
+            "distinct_counterparties_over_plus_5"
+        );
+        assert_eq!(inst_claim.skills[0].confidence_bps, 1_667);
+
+        // Learner snapshot must also use distinct issuers / (n + 5), not raw score.
+        let issuer =
+            crate::crypto::did::test_hybrid(&ed25519_dalek::SigningKey::from_bytes(&[7; 32]));
+        crate::db::opinion_eligibility::test_support::store_scored_credential_with_hybrid(
+            &db,
+            "learner-credential-1",
+            &issuer,
+            &wallet.did,
+            "sk1",
+            2,
+            0.92,
+            None,
+        );
+        crate::evidence::reputation::recompute_for_subject(db.conn(), wallet.did.as_str()).unwrap();
+        let learner_req = CreateSnapshotParams {
+            subject_id: "sub1".into(),
+            role: "learner".into(),
+        };
+        let learner_rec =
+            create_snapshot(db.conn(), &wallet, &learner_req, 1_714_000_002_000).unwrap();
+        let learner_json: String = db
+            .conn()
+            .query_row(
+                "SELECT context_json FROM reputation_snapshot_inputs WHERE snapshot_id = ?1",
+                [&learner_rec.id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        let learner_claim: ReputationSnapshotClaim = serde_json::from_str(&learner_json).unwrap();
+        assert_eq!(learner_claim.skills[0].impact_score_ppm, 920_000);
+        assert_eq!(
+            learner_claim.skills[0].confidence_method,
+            "distinct_counterparties_over_plus_5"
+        );
+        assert_eq!(learner_claim.skills[0].confidence_bps, 1_667);
     }
 }

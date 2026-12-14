@@ -176,6 +176,7 @@ mod tests {
             self_issued: false,
             attestation: Default::default(),
             session_status: None,
+            inflation_penalty: 1.0,
         }
     }
 

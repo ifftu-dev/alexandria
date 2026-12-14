@@ -85,7 +85,6 @@
       "learner": "سیکھنے کا پروفائل"
     },
     "stats": {
-      "totalImpact": "کل اثر",
       "skillsTaught": "پڑھائی گئی مہارتیں",
       "skillsDemonstrated": "دکھائی گئی مہارتیں",
       "avgConfidence": "اوسط اعتماد"
@@ -102,6 +101,7 @@
       "confidenceSuffix": "{value} اعتماد",
       "confidence": "اعتماد",
       "median": "وسط",
+      "iqr": "P25–P75",
       "learners": "سیکھنے والے",
       "variance": "تغیر",
       "evidence": "شواہد"

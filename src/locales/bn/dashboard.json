@@ -85,7 +85,6 @@
       "learner": "শেখার প্রোফাইল"
     },
     "stats": {
-      "totalImpact": "মোট প্রভাব",
       "skillsTaught": "শেখানো দক্ষতা",
       "skillsDemonstrated": "প্রদর্শিত দক্ষতা",
       "avgConfidence": "গড় আস্থা"
@@ -102,6 +101,7 @@
       "confidenceSuffix": "{value} আস্থা",
       "confidence": "আস্থা",
       "median": "মধ্যমা",
+      "iqr": "P25–P75",
       "learners": "শিক্ষার্থী",
       "variance": "প্রকরণ",
       "evidence": "প্রমাণ"

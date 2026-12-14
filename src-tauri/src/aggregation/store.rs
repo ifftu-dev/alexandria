@@ -15,7 +15,9 @@
 
 use rusqlite::{params, Connection, OptionalExtension};
 
-use super::{aggregate_skill_state, AggregationConfig, AggregationInput, DerivedSkillState};
+use super::{
+    aggregate_skill_state, antigaming, AggregationConfig, AggregationInput, DerivedSkillState,
+};
 use crate::clock::now_rfc3339;
 use crate::crypto::did::Did;
 use crate::db::scoring_inputs::{
@@ -55,6 +57,23 @@ pub fn get_derived_skill_state_impl(
     })
 }
 
+fn state_fingerprint(
+    conn: &Connection,
+    subject_did: &str,
+    skill_id: &str,
+    version: &str,
+) -> Result<String, AggregationError> {
+    let base = scoring_input_fingerprint(conn, subject_did, skill_id, version)
+        .map_err(AggregationError::Inputs)?;
+    let inflation = antigaming::inflation_fingerprint(conn)?;
+    let mut hasher = blake3::Hasher::new();
+    hasher.update(b"alexandria/derived-state-fingerprint/v1");
+    hasher.update(base.as_bytes());
+    hasher.update(&[0]);
+    hasher.update(inflation.as_bytes());
+    Ok(hasher.finalize().to_hex().to_string())
+}
+
 fn get_derived_skill_state_in_transaction(
     conn: &Connection,
     subject_did: &Did,
@@ -62,8 +81,7 @@ fn get_derived_skill_state_in_transaction(
     now: &str,
 ) -> Result<Option<DerivedSkillState>, AggregationError> {
     let cfg = AggregationConfig::default();
-    let fingerprint = scoring_input_fingerprint(conn, subject_did.as_str(), skill_id, &cfg.version)
-        .map_err(AggregationError::Inputs)?;
+    let fingerprint = state_fingerprint(conn, subject_did.as_str(), skill_id, &cfg.version)?;
 
     // A cached state is served only while its inputs are unchanged.
     if let Some(state) = read_cached(conn, subject_did, skill_id, &cfg.version, &fingerprint)? {
@@ -125,8 +143,7 @@ pub(crate) fn revalidate_cached_states(
     drop(stmt);
     for (subject, skill, stored) in cached {
         let did = Did(subject);
-        let fingerprint = scoring_input_fingerprint(conn, did.as_str(), &skill, &cfg.version)
-            .map_err(AggregationError::Inputs)?;
+        let fingerprint = state_fingerprint(conn, did.as_str(), &skill, &cfg.version)?;
         if stored.as_deref() != Some(fingerprint.as_str()) {
             refresh_pair(conn, &did, &skill, now, &cfg, &fingerprint)?;
         }
@@ -194,8 +211,7 @@ fn recompute_all_in_transaction(conn: &Connection, now: &str) -> Result<u32, Agg
     let mut count = 0u32;
     for (subject, skill) in pairs {
         let did = Did(subject);
-        let fingerprint = scoring_input_fingerprint(conn, did.as_str(), &skill, &cfg.version)
-            .map_err(AggregationError::Inputs)?;
+        let fingerprint = state_fingerprint(conn, did.as_str(), &skill, &cfg.version)?;
         if refresh_pair(conn, &did, &skill, now, &cfg, &fingerprint)?.is_some() {
             count += 1;
         }
@@ -248,9 +264,16 @@ fn load_evidence_for(
             let session_status = input.session_status().map(str::to_string);
             let credential_type = parse_credential_type(&input.credential);
             let (rubric, proctoring, traceability) = config.quality_triple(input.claim.provenance);
+            let issuer = input.credential.issuer.id().clone();
+            let inflation_penalty = if self_issued {
+                1.0
+            } else {
+                let z = antigaming::inflation_z_score(&issuer, conn, credential_type.as_str());
+                antigaming::inflation_penalty(z, config)
+            };
             AggregationInput {
                 credential_id: input.credential_id,
-                issuer: input.credential.issuer.id().clone(),
+                issuer,
                 credential_type,
                 raw_score: input.claim.score.clamp(0.0, 1.0),
                 issuance_time: input.credential.valid_from,
@@ -261,6 +284,7 @@ fn load_evidence_for(
                 self_issued,
                 attestation,
                 session_status,
+                inflation_penalty,
             }
         })
         .collect();
@@ -1084,5 +1108,62 @@ mod tests {
         assert_eq!(h.len(), 3, "three distinct days, three points");
         // Trust falls across the snapshots as the evidence ages.
         assert!(h[0].1 > h[2].1, "the curve should decline: {:?}", h);
+    }
+
+    #[test]
+    fn inflating_issuer_is_penalized_and_cache_refreshes_when_population_shifts() {
+        let db = Database::open_in_memory().unwrap();
+        db.run_migrations().unwrap();
+        let inflater = crate::credentials::Issuer::from_key(key("inflater"));
+        let strict = crate::credentials::Issuer::from_key(key("strict-peer"));
+        let alice = derive_did_key(&key("alice"));
+
+        // Alice holds one credential from `inflater` (0.99); with no peer baseline yet,
+        // inflation z-score is 0 so mass is full 0.8 * 0.90 = 0.72.
+        credentials::issue(
+            db.conn(),
+            &inflater,
+            &skill_request(CredentialType::AssessmentCredential, &alice, 0.99),
+            NOW,
+        )
+        .unwrap();
+        let before = get_derived_skill_state_impl(db.conn(), &alice, "skill_provenance", NOW)
+            .unwrap()
+            .expect("initial derived state");
+        assert!((before.evidence_mass - 0.8 * 0.90).abs() < 1e-9);
+
+        // Give `inflater` a second high score (for another learner) and seed a larger
+        // baseline of normal-scoring credentials from `strict` so `inflater` has z > 1.5.
+        let bob = derive_did_key(&key("bob"));
+        credentials::issue(
+            db.conn(),
+            &inflater,
+            &skill_request(CredentialType::AssessmentCredential, &bob, 0.99),
+            "2026-04-13T00:01:00Z",
+        )
+        .unwrap();
+        for i in 0..10 {
+            let learner = derive_did_key(&key(&format!("peer-learner-{i}")));
+            let score = 0.40 + (i % 3) as f64 * 0.05;
+            credentials::issue(
+                db.conn(),
+                &strict,
+                &skill_request(CredentialType::AssessmentCredential, &learner, score),
+                &format!("2026-04-13T00:{:02}:00Z", i + 2),
+            )
+            .unwrap();
+        }
+
+        // Reading Alice's cached state must detect the shifted inflation fingerprint
+        // and apply `inflation_penalty` < 1.0.
+        let after = get_derived_skill_state_impl(db.conn(), &alice, "skill_provenance", NOW)
+            .unwrap()
+            .expect("recomputed derived state");
+        assert!(
+            after.evidence_mass < before.evidence_mass - 1e-3,
+            "expected penalized mass < {}, got {}",
+            before.evidence_mass,
+            after.evidence_mass
+        );
     }
 }

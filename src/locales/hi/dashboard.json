@@ -85,7 +85,6 @@
       "learner": "अधिगम प्रोफ़ाइल"
     },
     "stats": {
-      "totalImpact": "कुल प्रभाव",
       "skillsTaught": "पढ़ाए गए कौशल",
       "skillsDemonstrated": "दिखाए गए कौशल",
       "avgConfidence": "औसत विश्वास"
@@ -102,6 +101,7 @@
       "confidenceSuffix": "{value} विश्वास",
       "confidence": "विश्वास",
       "median": "माध्यिका",
+      "iqr": "P25–P75",
       "learners": "शिक्षार्थी",
       "variance": "विचरण",
       "evidence": "साक्ष्य"

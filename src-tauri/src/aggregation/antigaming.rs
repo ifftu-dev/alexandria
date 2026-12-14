@@ -69,7 +69,8 @@ fn issuer_stats(
     let rows = collect_scores(
         db,
         "SELECT signed_vc_json FROM credentials \
-         WHERE issuer_did = ?1 AND credential_type = ?2",
+         WHERE issuer_did = ?1 AND credential_type = ?2 \
+           AND claim_kind = 'skill' AND revoked = 0 AND issuer_did != subject_did",
         rusqlite::params![issuer.as_str(), credential_type],
     )?;
     let n = rows.len() as i64;
@@ -86,7 +87,9 @@ fn global_stats(
 ) -> Result<(i64, f64, f64), rusqlite::Error> {
     let rows = collect_scores(
         db,
-        "SELECT signed_vc_json FROM credentials WHERE credential_type = ?1",
+        "SELECT signed_vc_json FROM credentials \
+         WHERE credential_type = ?1 \
+           AND claim_kind = 'skill' AND revoked = 0 AND issuer_did != subject_did",
         rusqlite::params![credential_type],
     )?;
     let n = rows.len() as i64;
@@ -96,6 +99,47 @@ fn global_stats(
     let mean = rows.iter().sum::<f64>() / rows.len() as f64;
     let variance = rows.iter().map(|q| (q - mean).powi(2)).sum::<f64>() / rows.len() as f64;
     Ok((n, mean, variance.sqrt()))
+}
+
+/// Fingerprint of the issuer-signed skill credential score population that
+/// feeds [`inflation_z_score`]. Folded into the derived-state cache
+/// fingerprint so a new or revoked peer credential that shifts an issuer's
+/// inflation z-score triggers recomputation.
+pub(crate) fn inflation_fingerprint(db: &rusqlite::Connection) -> Result<String, rusqlite::Error> {
+    let mut stmt = db.prepare(
+        "SELECT credential_type, issuer_did, signed_vc_json FROM credentials \
+         WHERE claim_kind = 'skill' AND revoked = 0 AND issuer_did != subject_did \
+         ORDER BY credential_type, issuer_did, id",
+    )?;
+    let mut hasher = blake3::Hasher::new();
+    hasher.update(b"alexandria/inflation-population/v1");
+    let rows = stmt.query_map([], |r| {
+        Ok((
+            r.get::<_, String>(0)?,
+            r.get::<_, String>(1)?,
+            r.get::<_, String>(2)?,
+        ))
+    })?;
+    for row in rows {
+        let (cred_type, issuer, json) = row?;
+        if let Some(score) = extract_vc_score(&json) {
+            hasher.update(cred_type.as_bytes());
+            hasher.update(&[0]);
+            hasher.update(issuer.as_bytes());
+            hasher.update(&[0]);
+            hasher.update(&score.to_le_bytes());
+            hasher.update(&[0xff]);
+        }
+    }
+    Ok(hasher.finalize().to_hex().to_string())
+}
+
+fn extract_vc_score(json: &str) -> Option<f64> {
+    let v = serde_json::from_str::<serde_json::Value>(json).ok()?;
+    let cs = v.get("credentialSubject")?;
+    cs.get("score")
+        .and_then(|x| x.as_f64())
+        .filter(|x| x.is_finite())
 }
 
 fn collect_scores(
@@ -108,15 +152,8 @@ fn collect_scores(
     let mut out = Vec::new();
     for r in rows {
         let json = r?;
-        if let Ok(v) = serde_json::from_str::<serde_json::Value>(&json) {
-            if let Some(s) = v
-                .get("credentialSubject")
-                .and_then(|cs| cs.get("claim"))
-                .and_then(|c| c.get("score"))
-                .and_then(|x| x.as_f64())
-            {
-                out.push(s);
-            }
+        if let Some(s) = extract_vc_score(&json) {
+            out.push(s);
         }
     }
     Ok(out)
@@ -217,6 +254,52 @@ mod tests {
         assert!(z > 1.0, "expected inflation z > 1, got {z}");
     }
 
+    #[test]
+    fn inflation_z_score_ignores_revoked_and_self_issued_credentials() {
+        let db = Database::open_in_memory().unwrap();
+        db.run_migrations().unwrap();
+        // Self-issued scores from issuer A must not enter issuer-inflation stats.
+        for i in 0..5 {
+            let json = serde_json::json!({
+                "credentialSubject": {
+                    "id": "did:key:zA",
+                    "skillId": "s",
+                    "level": 3,
+                    "score": 1.0
+                }
+            })
+            .to_string();
+            db.conn()
+                .execute(
+                    "INSERT INTO credentials \
+                     (id, issuer_did, subject_did, credential_type, claim_kind, issuance_date, \
+                      signed_vc_json, integrity_hash, revoked) \
+                     VALUES (?1, 'did:key:zA', 'did:key:zA', 'AssessmentCredential', 'skill', \
+                             '2026-04-13T00:00:00Z', ?2, 'h', 0)",
+                    rusqlite::params![format!("self-{i}"), json],
+                )
+                .unwrap();
+        }
+        // Revoked rows from issuer A must also be excluded.
+        for i in 0..3 {
+            insert_score_row(
+                db.conn(),
+                &format!("rev-{i}"),
+                "did:key:zA",
+                "AssessmentCredential",
+                1.0,
+            );
+            db.conn()
+                .execute(
+                    "UPDATE credentials SET revoked = 1 WHERE id = ?1",
+                    rusqlite::params![format!("rev-{i}")],
+                )
+                .unwrap();
+        }
+        let z = inflation_z_score(&Did("did:key:zA".into()), db.conn(), "AssessmentCredential");
+        assert_eq!(z, 0.0);
+    }
+
     fn insert_score_row(
         conn: &rusqlite::Connection,
         id: &str,
@@ -227,7 +310,9 @@ mod tests {
         let json = serde_json::json!({
             "credentialSubject": {
                 "id": "did:key:zSubject",
-                "claim": { "kind": "skill", "skillId": "s", "level": 3, "score": score }
+                "skillId": "s",
+                "level": 3,
+                "score": score
             }
         })
         .to_string();

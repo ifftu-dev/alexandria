@@ -35,8 +35,8 @@
 //! `learner_count` on read (see `commands::reputation`).
 //!
 //! Entry point: [`on_credential_accepted`]. Callers — the VC
-//! issuance paths in `credentials::issue` and
-//! `credentials::auto` — should invoke it after a credential
+//! acceptance paths in `credentials::issue`, `credentials::receive`, and
+//! `credentials::auto` — invoke it after a credential
 //! lands. `recompute_for_subject` is available for full rebuild from
 //! scratch (seeds/tests).
 
@@ -52,9 +52,20 @@ use crate::network_profile::embedded_preprod;
 
 /// The computation spec stamped on rows this engine writes. It is part of
 /// every row's input fingerprint, so changing it recomputes stored rows.
-/// v5: a suspended or flagged session that an issuer or credential-bound
+/// v5: a suspended or flagged session that an issuer or `device_attested`
 /// attestation evidence vouches for no longer enters a row.
 pub(crate) const COMPUTATION_SPEC: &str = "v5-session-status";
+
+/// Shrinkage smoothing constant for sample-size confidence:
+/// `confidence = n / (n + K)` where `n` is the distinct-counterparty
+/// (`learner_count`) sample size. Shared by `commands::reputation` and
+/// `commands::snapshot` so reads and snapshots report identical confidence.
+pub(crate) const CONFIDENCE_SMOOTHING: f64 = 5.0;
+
+pub(crate) fn sample_confidence(learner_count: Option<i64>) -> f64 {
+    let n = learner_count.unwrap_or(0).max(0) as f64;
+    n / (n + CONFIDENCE_SMOOTHING)
+}
 
 /// Map a SkillClaim integer level (0..=5) to the canonical string.
 pub fn level_to_str(level: i64) -> &'static str {
