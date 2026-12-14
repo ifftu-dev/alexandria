@@ -1,38 +1,51 @@
 {
   "schema_version": 1,
   "network_id": "preprod",
-  "profile_revision": 6,
+  "profile_revision": 7,
   "cardano_network": "preprod",
   "cardano_network_magic": 1,
-  "relays": [
+  "chain_providers": [
     {
-      "peer_id": "12D3KooWENHQjSydcHUXVTuq4wVNvCP4VGXzxueBtdKi1D3mS6wR",
-      "dns_name": "alexandria-relay.fly.dev",
-      "port": 4001,
-      "fallback_ips": [
-        "168.220.86.30"
-      ],
-      "transports": [
-        "tcp"
-      ],
-      "registry_https_origin": "https://alexandria-relay.fly.dev"
+      "base_url": "https://chain.preprod.alexandria.ifftu.dev",
+      "kind": "cardano_http"
+    }
+  ],
+  "cardano_relays": [
+    {
+      "host": "preprod-node.play.dev.cardano.org",
+      "port": 3001
     },
     {
-      "peer_id": "12D3KooWFDVfPBwa6EVEp8v8cqXpgmiksV7qMarHCYLF174XV9xj",
-      "dns_name": "alexandria-relay-eu.fly.dev",
+      "host": "cf1r1.preprod.pool.cardanofoundation.org",
+      "port": 30000
+    },
+    {
+      "host": "cf1r2.preprod.pool.cardanofoundation.org",
+      "port": 30000
+    },
+    {
+      "host": "relay1.preprod.blinklabs.cloud",
+      "port": 3001
+    }
+  ],
+  "relays": [
+    {
+      "peer_id": "12D3KooWBudyE8B4tgF5j9o68d8DPWrZi6yuyRUcCpK7bpSMHisn",
+      "dns_name": "relay.preprod.alexandria.ifftu.dev",
       "port": 4001,
       "fallback_ips": [
-        "66.51.123.68"
+        "178.105.157.81",
+        "2a01:4f8:c016:2714::1"
       ],
       "transports": [
+        "quic",
         "tcp"
       ],
-      "registry_https_origin": "https://alexandria-relay-eu.fly.dev"
+      "registry_https_origin": "https://relay.preprod.alexandria.ifftu.dev"
     }
   ],
   "receipt_issuer_keys": [
-    "12D3KooWENHQjSydcHUXVTuq4wVNvCP4VGXzxueBtdKi1D3mS6wR",
-    "12D3KooWFDVfPBwa6EVEp8v8cqXpgmiksV7qMarHCYLF174XV9xj"
+    "12D3KooWBudyE8B4tgF5j9o68d8DPWrZi6yuyRUcCpK7bpSMHisn"
   ],
   "stake_registry_founder_keys": [
     {
