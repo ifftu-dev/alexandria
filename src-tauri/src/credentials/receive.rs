@@ -168,5 +168,121 @@ pub fn receive(conn: &Connection, vc: &VerifiableCredential, now: &str) -> Resul
     )
     .map_err(|e| format!("insert received credential: {e}"))?;
 
+    // Reputation feedback. Skill-kind credentials update the learner's row
+    // and, when issued by another party, the issuer's instructor row.
+    // Soft-fail: reputation is a derived view.
+    if let Err(e) = crate::evidence::reputation::on_credential_accepted(conn, &credential_id) {
+        log::warn!("reputation update failed for received credential {credential_id}: {e}");
+    }
+
     Ok(Receipt::Stored)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::credentials::fixtures::{gossip_to, holder_of, sample_request, setup, NOW};
+    use crate::db::Database;
+    use crate::domain::vc::{Claim, CredentialType, RoleClaim, SkillClaim};
+
+    #[test]
+    fn receive_updates_learner_and_instructor_reputation_for_skill_credentials() {
+        let (issuer_db, issuer, issuer_did, learner_did) = setup();
+
+        let mut req = sample_request(learner_did.clone());
+        req.credential_type = CredentialType::AssessmentCredential;
+        req.claim = Claim::Skill(SkillClaim {
+            skill_id: "skill_receive_rep".into(),
+            level: 3,
+            score: 0.88,
+            evidence_refs: vec![],
+            rubric_version: Some("v1".into()),
+            assessment_method: Some("exam".into()),
+            provenance: None,
+        });
+        let vc = crate::credentials::issue(issuer_db.conn(), &issuer, &req, NOW).unwrap();
+
+        let holder_db = Database::open_in_memory().unwrap();
+        holder_db.run_migrations().unwrap();
+        holder_db
+            .conn()
+            .execute(
+                "INSERT INTO subject_fields (id, name) VALUES ('sf_rep', 'CS')",
+                [],
+            )
+            .unwrap();
+        holder_db
+            .conn()
+            .execute(
+                "INSERT INTO subjects (id, name, subject_field_id) VALUES ('sub_rep', 'Algo', 'sf_rep')",
+                [],
+            )
+            .unwrap();
+        holder_db
+            .conn()
+            .execute(
+                "INSERT INTO skills (id, name, subject_id) VALUES ('skill_receive_rep', 'Graphs', 'sub_rep')",
+                [],
+            )
+            .unwrap();
+        for document in
+            crate::credentials::status_list::sign_changed(issuer_db.conn(), &issuer, NOW).unwrap()
+        {
+            gossip_to(&holder_db, &document);
+        }
+        assert_eq!(
+            receive(holder_db.conn(), &vc, NOW).unwrap(),
+            Receipt::Stored
+        );
+
+        let learner_row: (f64, i64, i64) = holder_db
+            .conn()
+            .query_row(
+                "SELECT score, evidence_count, learner_count \
+                 FROM current_reputation_assertions \
+                 WHERE actor_address = ?1 AND role = 'learner' AND skill_id = 'skill_receive_rep'",
+                [learner_did.as_str()],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap();
+        assert!((learner_row.0 - 0.88).abs() < 1e-9);
+        assert_eq!(learner_row.1, 1);
+        assert_eq!(learner_row.2, 1);
+
+        let instructor_row: (f64, i64, i64) = holder_db
+            .conn()
+            .query_row(
+                "SELECT score, evidence_count, learner_count \
+                 FROM current_reputation_assertions \
+                 WHERE actor_address = ?1 AND role = 'instructor' AND skill_id = 'skill_receive_rep'",
+                [issuer_did.as_str()],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap();
+        assert!((instructor_row.0 - 0.88).abs() < 1e-9);
+        assert_eq!(instructor_row.1, 1);
+        assert_eq!(instructor_row.2, 1);
+    }
+
+    #[test]
+    fn receive_ignores_non_skill_credentials_for_reputation() {
+        let (issuer_db, issuer, _issuer_did, learner_did) = setup();
+
+        let mut req = sample_request(learner_did);
+        req.credential_type = CredentialType::RoleCredential;
+        req.claim = Claim::Role(RoleClaim {
+            role: "sre".into(),
+            scope: Some("Acme".into()),
+        });
+        let vc = crate::credentials::issue(issuer_db.conn(), &issuer, &req, NOW).unwrap();
+        let holder_db = holder_of(&issuer_db, &issuer, &vc);
+
+        let count: i64 = holder_db
+            .conn()
+            .query_row("SELECT COUNT(*) FROM reputation_assertions", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(count, 0);
+    }
 }

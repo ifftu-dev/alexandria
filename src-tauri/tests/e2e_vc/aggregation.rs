@@ -22,6 +22,7 @@ fn spec_26_evidence() -> Vec<AggregationInput> {
             self_issued: false,
             attestation: Default::default(),
             session_status: None,
+            inflation_penalty: 1.0,
         },
         AggregationInput {
             credential_id: "ev2".into(),
@@ -36,6 +37,7 @@ fn spec_26_evidence() -> Vec<AggregationInput> {
             self_issued: false,
             attestation: Default::default(),
             session_status: None,
+            inflation_penalty: 1.0,
         },
         AggregationInput {
             credential_id: "ev3".into(),
@@ -50,6 +52,7 @@ fn spec_26_evidence() -> Vec<AggregationInput> {
             self_issued: false,
             attestation: Default::default(),
             session_status: None,
+            inflation_penalty: 1.0,
         },
     ]
 }
@@ -74,6 +77,6 @@ fn worked_example_26_matches_protocol_spec() {
         state.confidence
     );
     assert_eq!(state.level, 5);
-    assert_eq!(state.calculation_version, "1.5");
+    assert_eq!(state.calculation_version, "1.6");
     assert!((state.trust_score - state.raw_score * state.confidence).abs() < 1e-6);
 }

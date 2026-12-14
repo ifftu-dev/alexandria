@@ -85,7 +85,6 @@
       "learner": "అభ్యాస ప్రొఫైల్"
     },
     "stats": {
-      "totalImpact": "మొత్తం ప్రభావం",
       "skillsTaught": "బోధించిన నైపుణ్యాలు",
       "skillsDemonstrated": "చూపిన నైపుణ్యాలు",
       "avgConfidence": "సగటు విశ్వాసం"
@@ -102,6 +101,7 @@
       "confidenceSuffix": "{value} విశ్వాసం",
       "confidence": "విశ్వాసం",
       "median": "మధ్యస్థం",
+      "iqr": "P25–P75",
       "learners": "అభ్యాసకులు",
       "variance": "వైవిధ్యం",
       "evidence": "సాక్ష్యం"

@@ -85,7 +85,6 @@
       "learner": "学习档案"
     },
     "stats": {
-      "totalImpact": "总影响力",
       "skillsTaught": "教授的技能",
       "skillsDemonstrated": "展示的技能",
       "avgConfidence": "平均置信度"
@@ -102,6 +101,7 @@
       "confidenceSuffix": "置信度 {value}",
       "confidence": "置信度",
       "median": "中位数",
+      "iqr": "P25–P75",
       "learners": "学习者",
       "variance": "方差",
       "evidence": "证据"

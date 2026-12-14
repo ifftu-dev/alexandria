@@ -27,9 +27,6 @@ const learnerAssertions = computed(() => assertions.value.filter(a => a.role ===
 const currentAssertions = computed(() => activeTab.value === 'instructor' ? instructorAssertions.value : learnerAssertions.value)
 
 // Stats
-const totalImpact = computed(() => {
-  return instructorAssertions.value.reduce((sum, a) => sum + a.score, 0)
-})
 const avgConfidence = computed(() => {
   const list = currentAssertions.value
   if (list.length === 0) return 0
@@ -94,11 +91,7 @@ function formatConfidence(n: number): string {
       </div>
 
       <!-- Stats -->
-      <div class="mb-8 grid gap-4" :class="activeTab === 'instructor' ? 'sm:grid-cols-3' : 'sm:grid-cols-2'">
-        <div v-if="activeTab === 'instructor'" class="rounded-xl bg-card shadow-sm p-6">
-          <p class="text-sm text-muted-foreground">{{ $t('dashboard.reputation.stats.totalImpact') }}</p>
-          <p class="mt-2 text-3xl font-bold text-primary">{{ totalImpact.toFixed(2) }}</p>
-        </div>
+      <div class="mb-8 grid gap-4 sm:grid-cols-2">
         <div class="rounded-xl bg-card shadow-sm p-6">
           <p class="text-sm text-muted-foreground">{{ activeTab === 'instructor' ? $t('dashboard.reputation.stats.skillsTaught') : $t('dashboard.reputation.stats.skillsDemonstrated') }}</p>
           <p class="mt-2 text-3xl font-bold text-foreground">{{ currentAssertions.length }}</p>
@@ -167,10 +160,14 @@ function formatConfidence(n: number): string {
           </div>
 
           <!-- Distribution metrics -->
-          <div v-if="assertion.distribution" class="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-3 border-t border-border/50 pt-3">
+          <div v-if="assertion.distribution" class="mt-3 grid grid-cols-2 sm:grid-cols-5 gap-3 border-t border-border/50 pt-3">
             <div>
               <p class="text-[10px] uppercase tracking-wider text-muted-foreground">{{ $t('dashboard.reputation.assertion.median') }}</p>
               <p class="text-sm font-medium font-mono text-foreground">{{ assertion.distribution.median_impact.toFixed(3) }}</p>
+            </div>
+            <div>
+              <p class="text-[10px] uppercase tracking-wider text-muted-foreground">{{ $t('dashboard.reputation.assertion.iqr') }}</p>
+              <p class="text-sm font-medium font-mono text-foreground">{{ assertion.distribution.impact_p25.toFixed(3) }}–{{ assertion.distribution.impact_p75.toFixed(3) }}</p>
             </div>
             <div>
               <p class="text-[10px] uppercase tracking-wider text-muted-foreground">{{ $t('dashboard.reputation.assertion.learners') }}</p>

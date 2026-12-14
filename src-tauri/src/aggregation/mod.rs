@@ -74,6 +74,15 @@ pub struct AggregationInput {
     /// so every input that reaches [`aggregate_skill_state`] counts.
     #[serde(default)]
     pub session_status: Option<String>,
+    /// Issuer-level inflation penalty `p_I ∈ (0, 1]` (§14.15.3), computed
+    /// from the local credential population by `store::load_evidence_for`
+    /// (`1.0` when unpenalized or for pure unit callers).
+    #[serde(default = "default_inflation_penalty")]
+    pub inflation_penalty: f64,
+}
+
+fn default_inflation_penalty() -> f64 {
+    1.0
 }
 
 /// Run the aggregation pipeline (§22.2) and return an explainable
@@ -108,21 +117,44 @@ pub fn aggregate_skill_state(
         };
     }
 
-    // Per-item weights (§14.3).
-    let mut weights_sum = 0.0_f64;
-    let mut weighted_score_sum = 0.0_f64;
+    // Per-item weights (§14.3, §14.15.3) and cluster influence cap (§14.15.1).
+    let mut item_weights: Vec<f64> = Vec::with_capacity(evidence.len());
+    let mut cluster_totals: std::collections::HashMap<&str, f64> = std::collections::HashMap::new();
     let mut sources = Vec::with_capacity(evidence.len());
 
     for e in evidence {
-        let w_issuer = issuer_weight(&e.issuer, config);
+        let penalty = if e.inflation_penalty.is_finite() {
+            e.inflation_penalty.clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+        let w_issuer = issuer_weight(&e.issuer, config) * penalty;
         let w_type = provenance_weight(e, config);
         let w_fresh = freshness_weight(e, skill_id, verification_time, config);
         let w_quality = quality_weight(e, config);
         let w_ind = independence_weight(e, evidence, config);
         let w = w_issuer * w_type * w_fresh * w_quality * w_ind;
+        item_weights.push(w);
+        *cluster_totals.entry(e.issuer.as_str()).or_insert(0.0) += w;
+        sources.push(e.credential_id.clone());
+    }
+
+    let mut weights_sum = 0.0_f64;
+    let mut weighted_score_sum = 0.0_f64;
+    for (e, raw_w) in evidence.iter().zip(item_weights) {
+        let cluster_sum = cluster_totals
+            .get(e.issuer.as_str())
+            .copied()
+            .unwrap_or(0.0);
+        let capped = antigaming::apply_cluster_cap(cluster_sum, config);
+        let scale = if cluster_sum > capped && cluster_sum > 0.0 {
+            capped / cluster_sum
+        } else {
+            1.0
+        };
+        let w = raw_w * scale;
         weighted_score_sum += w * e.raw_score.clamp(0.0, 1.0);
         weights_sum += w;
-        sources.push(e.credential_id.clone());
     }
 
     // Q: weighted mean (§14.10). If Σw = 0 no active score exists.
@@ -188,6 +220,7 @@ mod tests {
             self_issued: false,
             attestation: Default::default(),
             session_status: None,
+            inflation_penalty: 1.0,
         }
     }
 
@@ -230,6 +263,7 @@ mod tests {
             self_issued: false,
             attestation: Default::default(),
             session_status: None,
+            inflation_penalty: 1.0,
         };
         let low = aggregate_skill_state(
             &Did("did:key:zA".into()),
@@ -378,5 +412,55 @@ mod tests {
         assert_eq!(padded.active_evidence_count, 3);
         assert_eq!(only_self.unique_issuer_clusters, 0);
         assert!(only_self.confidence.abs() < 1e-12);
+    }
+
+    #[test]
+    fn cluster_cap_bounds_single_cluster_contribution() {
+        let cfg = AggregationConfig {
+            kappa_cluster: 0.4,
+            ..AggregationConfig::default()
+        };
+        let state = aggregate_skill_state(
+            &Did("did:key:zAlice".into()),
+            "skill_x",
+            &[ev("e1", "Uni", CredentialType::FormalCredential, 0.9)],
+            TEST_NOW,
+            &cfg,
+        );
+        // Uncapped weight would be 0.8 * 1.0 * 0.87 ≈ 0.696 > 0.4.
+        assert!(
+            (state.evidence_mass - 0.4).abs() < 1e-9,
+            "expected cluster mass capped at 0.4, got {}",
+            state.evidence_mass
+        );
+        assert!((state.raw_score - 0.9).abs() < 1e-9);
+    }
+
+    #[test]
+    fn inflation_penalty_discounts_issuer_weight() {
+        let cfg = AggregationConfig::default();
+        let clean = ev("e1", "Uni", CredentialType::FormalCredential, 0.9);
+        let mut penalized = clean.clone();
+        penalized.inflation_penalty = 0.5;
+        let s_clean = aggregate_skill_state(
+            &Did("did:key:zAlice".into()),
+            "skill_x",
+            &[clean],
+            TEST_NOW,
+            &cfg,
+        );
+        let s_pen = aggregate_skill_state(
+            &Did("did:key:zAlice".into()),
+            "skill_x",
+            &[penalized],
+            TEST_NOW,
+            &cfg,
+        );
+        assert!(
+            (s_pen.evidence_mass - 0.5 * s_clean.evidence_mass).abs() < 1e-9,
+            "expected halved mass: {} vs {}",
+            s_pen.evidence_mass,
+            s_clean.evidence_mass
+        );
     }
 }

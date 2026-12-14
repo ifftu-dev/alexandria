@@ -84,16 +84,7 @@ pub struct FullReputationAssertion {
     pub updated_at: String,
 }
 
-/// Shrinkage smoothing constant for the sample-size confidence:
-/// `confidence = n / (n + K)` where `n` is the distinct-counterparty
-/// (`learner_count`) sample size. K=5 means a row needs ~5 distinct
-/// learners/issuers before it reads as high confidence.
-const CONFIDENCE_SMOOTHING: f64 = 5.0;
-
-fn sample_confidence(learner_count: Option<i64>) -> f64 {
-    let n = learner_count.unwrap_or(0).max(0) as f64;
-    n / (n + CONFIDENCE_SMOOTHING)
-}
+// Confidence uses `reputation::sample_confidence` so reads and snapshots agree.
 
 #[tauri::command]
 pub async fn list_reputation_rows(
@@ -295,7 +286,7 @@ fn get_reputation_db(
                 skill_id: row.get(3)?,
                 proficiency_level: row.get(4)?,
                 score: row.get(5)?,
-                confidence: sample_confidence(learner_count),
+                confidence: reputation::sample_confidence(learner_count),
                 evidence_count: row.get(6)?,
                 distribution,
                 computation_spec: row.get(14)?,
