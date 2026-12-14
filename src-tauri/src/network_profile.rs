@@ -1264,6 +1264,32 @@ mod tests {
     }
 
     #[test]
+    fn embedded_preprod_profile_has_chain_providers_relays_and_no_fly_dev() {
+        let raw = std::str::from_utf8(EMBEDDED_PREPROD_JSON).expect("preprod.json is UTF-8");
+        assert!(
+            !raw.to_ascii_lowercase().contains("fly.dev"),
+            "embedded preprod.json must not contain any fly.dev values"
+        );
+
+        let profile = embedded_preprod().expect("embedded preprod profile is valid");
+        assert_eq!(profile.profile_revision, 7);
+        profile
+            .validate_chain_providers()
+            .expect("embedded preprod profile must declare chain_providers");
+        assert!(
+            !profile.cardano_relays.is_empty(),
+            "embedded preprod profile must declare cardano_relays"
+        );
+        assert!(
+            profile
+                .relays
+                .iter()
+                .all(|r| r.serves(RelayTransport::Quic) && r.serves(RelayTransport::Tcp)),
+            "preprod relays must serve both QUIC and TCP"
+        );
+    }
+
+    #[test]
     fn profile_without_chain_providers_fails_validation() {
         let missing = parse_with_chain_providers(None).unwrap();
         let err = missing.validate_chain_providers().unwrap_err().to_string();

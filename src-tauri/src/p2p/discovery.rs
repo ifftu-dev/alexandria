@@ -292,10 +292,10 @@ pub fn bootstrap_peers() -> Vec<Multiaddr> {
     addrs
 }
 
-/// Bootstrap addresses for profile relays: TCP on each relay's DNS name and
-/// every fallback IP, and QUIC on the same hosts only when the relay's entry
-/// lists `quic`. A relay that does not serve QUIC advertises no QUIC address,
-/// so addresses learned later need no such filter.
+/// Bootstrap addresses for profile relays: QUIC first when the relay lists
+/// `quic`, followed by TCP on each relay's DNS name and every fallback IP.
+/// A relay that does not serve QUIC advertises no QUIC address, so addresses
+/// learned later need no such filter.
 fn built_in_bootstrap_addrs(relays: &[RelayProfile]) -> Vec<Multiaddr> {
     let mut addrs = Vec::new();
     for relay in relays {
@@ -303,10 +303,10 @@ fn built_in_bootstrap_addrs(relays: &[RelayProfile]) -> Vec<Multiaddr> {
         let hosts = std::iter::once(format!("/dns4/{}", relay.dns_name))
             .chain(relay.fallback_ips.iter().map(ip_prefix));
         for host in hosts {
-            let tcp = format!("{host}/tcp/{}/p2p/{}", relay.port, relay.peer_id);
             let quic = serves_quic
                 .then(|| format!("{host}/udp/{}/quic-v1/p2p/{}", relay.port, relay.peer_id));
-            for addr in std::iter::once(tcp).chain(quic) {
+            let tcp = format!("{host}/tcp/{}/p2p/{}", relay.port, relay.peer_id);
+            for addr in quic.into_iter().chain(std::iter::once(tcp)) {
                 if let Ok(addr) = addr.parse::<Multiaddr>() {
                     addrs.push(addr);
                 }
@@ -406,16 +406,17 @@ mod tests {
 
     #[test]
     fn bootstrap_dials_quic_only_to_relays_that_list_it() {
-        // A test profile: the embedded relays, the first serving QUIC and
-        // the rest TCP alone.
-        let mut relays = built_in_relays().to_vec();
-        for (i, relay) in relays.iter_mut().enumerate() {
-            relay.transports = if i == 0 {
-                vec![RelayTransport::Tcp, RelayTransport::Quic]
-            } else {
-                vec![RelayTransport::Tcp]
-            };
-        }
+        // Two test relays seeded from the embedded profile: the first serving
+        // QUIC + TCP and the second TCP alone.
+        let base = built_in_relays()[0].clone();
+        let mut quic_relay = base.clone();
+        quic_relay.transports = vec![RelayTransport::Tcp, RelayTransport::Quic];
+        let mut tcp_only_relay = base;
+        tcp_only_relay.peer_id = EXTRA_PEER.into();
+        tcp_only_relay.dns_name = "tcp-only.relay.test".into();
+        tcp_only_relay.transports = vec![RelayTransport::Tcp];
+        let relays = [quic_relay, tcp_only_relay];
+
         let addrs: Vec<String> = built_in_bootstrap_addrs(&relays)
             .iter()
             .map(ToString::to_string)
@@ -424,27 +425,25 @@ mod tests {
         let (tcp, quic) = expected_bootstrap(&relays[0]);
         assert_eq!(
             addrs_of(&addrs, &relays[0]),
-            tcp.iter()
-                .zip(&quic)
-                .flat_map(|(t, q)| [t, q])
+            quic.iter()
+                .zip(&tcp)
+                .flat_map(|(q, t)| [q, t])
                 .collect::<Vec<_>>(),
-            "TCP and QUIC on the DNS name and every fallback IP"
+            "QUIC before TCP on the DNS name and every fallback IP"
         );
-        for relay in &relays[1..] {
-            let (tcp, _) = expected_bootstrap(relay);
-            assert_eq!(
-                addrs_of(&addrs, relay),
-                tcp.iter().collect::<Vec<_>>(),
-                "TCP alone for {}",
-                relay.dns_name
-            );
-        }
+        let (tcp, _) = expected_bootstrap(&relays[1]);
+        assert_eq!(
+            addrs_of(&addrs, &relays[1]),
+            tcp.iter().collect::<Vec<_>>(),
+            "TCP alone for {}",
+            relays[1].dns_name
+        );
     }
 
     #[test]
     fn registry_lookup_uses_https_profile_origins_only() {
         let endpoints = relay_http_endpoints();
-        assert_eq!(endpoints.len(), 2);
+        assert_eq!(endpoints.len(), 1);
         assert!(endpoints
             .iter()
             .all(|endpoint| endpoint.starts_with("https://")));
@@ -461,7 +460,7 @@ mod tests {
     #[test]
     fn relay_peer_ids_returns_all() {
         let ids = relay_peer_ids();
-        assert_eq!(ids.len(), 2, "should have 2 relay peer IDs");
+        assert_eq!(ids.len(), 1, "should have 1 relay peer ID");
         for id in &ids {
             assert!(
                 id.to_string().starts_with("12D3KooW"),
@@ -473,7 +472,7 @@ mod tests {
     #[test]
     fn relay_circuit_addrs_returns_all() {
         let addrs = relay_circuit_addrs();
-        assert_eq!(addrs.len(), 2, "should have circuit addr per relay");
+        assert_eq!(addrs.len(), 1, "should have circuit addr per relay");
         for addr in &addrs {
             let s = addr.to_string();
             assert!(s.contains("p2p-circuit"), "should contain p2p-circuit");
@@ -506,19 +505,26 @@ mod tests {
         let addrs = relay_circuit_dial_addrs(&peer);
         assert_eq!(
             addrs.len(),
-            2,
+            1,
             "should return one DNS circuit addr per relay (no IPv4 fanout — keeps relay per-peer circuit limit headroom)"
         );
         assert!(addrs
             .iter()
             .all(|addr| addr.to_string().contains("p2p-circuit")));
         assert!(addrs.iter().all(|addr| addr.to_string().contains("/dns4/")));
-        assert!(addrs
-            .iter()
-            .any(|addr| addr.to_string().contains("alexandria-relay.fly.dev")));
-        assert!(addrs
-            .iter()
-            .any(|addr| addr.to_string().contains("alexandria-relay-eu.fly.dev")));
+        assert!(addrs.iter().any(|addr| addr
+            .to_string()
+            .contains("relay.preprod.alexandria.ifftu.dev")));
+    }
+
+    #[test]
+    fn bootstrap_peers_dial_quic_before_tcp_when_relay_serves_quic() {
+        let addrs: Vec<String> = bootstrap_peers().iter().map(ToString::to_string).collect();
+        let first = addrs.first().expect("preprod profile has bootstrap addrs");
+        assert!(
+            first.contains("/udp/4001/quic-v1/"),
+            "expected QUIC bootstrap address first, got {first}"
+        );
     }
 
     const EXTRA_PEER: &str = "12D3KooWDpJ7As7BWAwRMfu1VU2WCqNjvq387JEYKDBj4kx6nXTN";
