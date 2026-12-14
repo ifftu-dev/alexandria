@@ -1,7 +1,7 @@
 # Alexandria Protocol Specification
 
 Status: live
-Updated: 2026-12-12
+Updated: 2026-12-14
 Category: Standards Track
 
 ---
@@ -20,10 +20,14 @@ application path submits governance transactions (§10.5). Desktop updates
 require hybrid minisign (Ed25519) plus detached `SLH-DSA-SHA2-192s`
 verification (`check_desktop_update` / `install_desktop_update`).
 Decision records: [`adr/0001-vc-first-credentials.md`](./adr/0001-vc-first-credentials.md),
+[`adr/0002-bundled-network-profiles.md`](./adr/0002-bundled-network-profiles.md),
 [`adr/0003-credential-authority.md`](./adr/0003-credential-authority.md),
+[`adr/0005-sponsored-batched-anchoring.md`](./adr/0005-sponsored-batched-anchoring.md),
 [`adr/0006-checkable-integrity-evidence.md`](./adr/0006-checkable-integrity-evidence.md),
-[`adr/0007-did-key-never-rotates.md`](./adr/0007-did-key-never-rotates.md) and
-[`adr/0008-hosted-organisation-issued-credentials.md`](./adr/0008-hosted-organisation-issued-credentials.md).
+[`adr/0008-hosted-organisation-issued-credentials.md`](./adr/0008-hosted-organisation-issued-credentials.md),
+[`adr/0009-hosted-attempts-issuer-holds-answers.md`](./adr/0009-hosted-attempts-issuer-holds-answers.md) and
+[`adr/0010-did-peer-4-four-key-identity.md`](./adr/0010-did-peer-4-four-key-identity.md)
+(superseding [`adr/0007-did-key-never-rotates.md`](./adr/0007-did-key-never-rotates.md)).
 
 ---
 
@@ -62,12 +66,12 @@ This specification defines the data models, verifiable credentials, reputation m
 
 Alexandria is a **Tauri v2 application** — a single binary that bundles a Rust backend with a Vue 3 frontend. Every user runs a full node. There is no application server, no Docker container, and no external database. Relays assist peer discovery and NAT traversal; they hold no application state and cannot read the traffic they forward (see §6.1).
 
-All state lives on the user's device in three locations:
+All state lives on the user's device in four locations:
 
 | Store | Purpose |
 |-------|---------|
 | Profile index | Format-version-2 public sidecar `profiles_index.json` — immutable network IDs, display names, and avatars only (no crypto material). Rendered by the picker before any vault is unlocked. |
-| SQLite | Per-profile relational data (courses, skills, interviews, governance, verifiable credentials) across 27 migrations. One DB per profile at `profiles/<uuid>/alexandria.db`. |
+| SQLite | Per-profile SQLCipher-encrypted relational data (courses, skills, assessments, interviews, learning records, family/guardian state, verifiable credentials) across 81 migrations (210 live tables). One DB per profile at `profiles/<uuid>/alexandria.db`. |
 | Encrypted vault | Per-profile wallet keys and mnemonic — IOTA Stronghold (desktop) or AES-256-GCM + Argon2id (mobile). One vault per profile under `profiles/<uuid>/vault/`. |
 | iroh | Per-profile content-addressed blobs (course HTML, profiles) — BLAKE3 hashes. One blob store + node secret per profile at `profiles/<uuid>/iroh/`. |
 
@@ -78,25 +82,26 @@ The architecture MUST satisfy:
 - **Offline-first**: Every operation MUST work without network access. Sync is opportunistic.
 - **Self-sovereign identity**: The user's 24-word BIP-39 mnemonic IS their account. No email, no password recovery service, no OAuth provider.
 - **Trustless verification**: Credentials anchored on Cardano MUST be independently verifiable without contacting the platform.
-- **Privacy by architecture**: Raw behavioral data (Sentinel) MUST NOT leave the device. Only derived scores MAY cross the network.
+- **Privacy by architecture**: Raw behavioral data (Sentinel) MUST NOT leave the device by default; only derived scores and categorical flags cross the network, except when a learner explicitly retains and releases appeal evidence for a `review` or `flagged` session (§12.7).
 
 ### 2.3 Technology Stack
 
 | Layer | Technology |
 |-------|------------|
-| Shell | Tauri 2.10, WebKit (macOS/iOS) / WebView2 (Windows) / Android WebView |
-| Backend | Rust (2021 edition), tokio async runtime |
+| Shell | Tauri 2 (2.10+ / 2.11), WebKit (macOS/iOS) / WebView2 (Windows) / Android WebView |
+| Backend | Rust (2021 edition, MSRV 1.91), tokio async runtime |
 | Frontend | Vue 3, TypeScript, Vite, Tailwind CSS v4 |
-| Database | SQLite (rusqlite, bundled) |
+| Database | SQLite encrypted at rest via SQLCipher (`rusqlite` `bundled-sqlcipher`) |
 | Content storage | iroh 1.6.0 / iroh-blobs 0.105 (BLAKE3 content-addressed blobs, `aws-lc-rs` TLS) |
-| P2P networking | libp2p 0.56 (TCP, QUIC, GossipSub, Kademlia, Relay, DCUtR) |
+| P2P networking | libp2p 0.57.1 (TCP, QUIC, GossipSub, Kademlia, Relay, DCUtR) |
 | Wallet (desktop) | BIP-39 + CIP-1852 (pallas), per-profile IOTA Stronghold vault |
 | Wallet (mobile) | BIP-39 + CIP-1852 (pallas), per-profile AES-256-GCM + Argon2id vault |
 | Cardano | pallas 0.35 (Conway tx builder), `uplc` 1.1.24 (local Plutus evaluation), `ChainHttpClient` (`chain_providers` ordered failover, keyless by default), `pallas-network` 0.35.1 (Ouroboros N2N relay submission) |
+| Sandboxed grading & on-device ML | `wasmtime` 36.0.24 (WASM plugin graders), `candle` (per-user Sentinel models & Whisper), `tract-onnx` (frozen Sentinel ONNX models) |
 
 ### 2.4 IPC Boundary
 
-The frontend communicates with the Rust backend through Tauri IPC commands registered in `tauri::generate_handler!`. Commands are split across domain-facing modules including profile, settings, classroom, governance, taxonomy, tutoring, interview, identity, credentials, sync, courses, attestation, opinions, integrity, content, pinning, storage, snapshot, reputation, enrollment, elements, chapters, catalog, P2P, aggregation, presentation, health, guardian, instructor, completion, pairing, assessment, goal templates, skill bootstrap, content governance, role assessment, Sentinel, updater, users, and username registry. CI (`scripts/check-tauri-commands.mjs`) fails if any command in `scripts/retired-tauri-commands.json` (credential challenge, escrow, plugin-attestation ingest/status, local DAO/election/proposal authority) is registered, invoked, or allowlisted. The `profile` module owns the multi-user lifecycle (`list_profiles`, `create_profile`, `restore_profile_with_mnemonic`, `unlock_profile`, `lock_profile`, `rename_profile`, `set_profile_avatar`, `delete_profile`, `get_active_profile_id`); the `identity` module is reduced to operations against the active profile (`export_mnemonic`, `is_biometric_available`, `get_wallet_info`, `get_local_did`, `get_profile`, `update_profile`, `publish_profile`, `resolve_profile`); the `settings` module owns the unified per-profile preference store (`list_settings`, `set_setting`, `reset_setting`), with `scope='sync'` rows propagated across the user's other devices via the existing cross-device sync (LWW on `updated_at`). Interview records are local application state rather than a normative Alexandria gossip protocol; see [`interview-assistant.md`](interview-assistant.md).
+The frontend communicates with the Rust backend through Tauri IPC commands registered in `tauri::generate_handler!`. Commands are split across domain-facing modules (100 modules in `src-tauri/src/commands/`, 661 registered commands) including profile, family profiles, settings, classroom, governance genesis (`governance_genesis`), taxonomy, tutoring, interview, identity, credentials, import, exchange, holder pull/release, sync, courses, attestation, opinions, integrity, content, pinning, storage, snapshot, reputation, enrollment, elements, chapters, catalog, P2P, aggregation, presentation, health, guardian, safety, instructor, completion, pairing, assessment, hosted attempts, goal templates, skill bootstrap, role assessment, packages, learning records, Sentinel, updater, users, and username registry. CI (`scripts/check-tauri-commands.mjs`) fails if any command in `scripts/retired-tauri-commands.json` (credential challenge, escrow, plugin-attestation ingest/status, local DAO/election/proposal/content-ratification authority) is registered, invoked, or allowlisted. The `profile` module owns the multi-user lifecycle (`list_profiles`, `create_profile`, `restore_profile_with_mnemonic`, `unlock_profile`, `lock_profile`, `rename_profile`, `set_profile_avatar`, `delete_profile`, `get_active_profile_id`, `get_profile_cleanup_required`, `get_incompatible_profile_data`, `move_incompatible_profile_data`, `get_profile_session_token`); the `identity` module owns operations against the active profile (`export_mnemonic`, `is_biometric_available`, `get_wallet_info`, `get_local_did`, `get_profile`, `update_profile`, `publish_profile`, `resolve_profile`, `get_account_status`, `set_account_roles`, `resolve_display_names`); the `settings` module owns the unified per-profile preference store (`list_settings`, `set_setting`, `reset_setting`), with `scope='sync'` rows propagated across the user's other devices via cross-device sync (LWW on `updated_at`). Interview records are local application state rather than a normative Alexandria gossip protocol; see [`interview-assistant.md`](interview-assistant.md).
 
 ---
 
@@ -136,9 +141,9 @@ Keys MUST be stored in a per-profile encrypted vault under `<app_data>/profiles/
 
 **Desktop (IOTA Stronghold)**: Password → Argon2id (64 MB, 3 iterations, 4 lanes) with random salt → derived key. Salt file includes HMAC-SHA256 integrity tag. Mnemonic stored encrypted at a fixed vault path.
 
-**Mobile (Portable AES-256-GCM + Argon2id)**: Password → Argon2id (64 MB, 3 iterations) → 256-bit key. Mnemonic encrypted with AES-256-GCM (random 96-bit nonce). Vault file contains salt + nonce + ciphertext.
+**Mobile (Portable AES-256-GCM + Argon2id)**: Password → Argon2id (64 MB, 3 iterations, 4 lanes) with random salt → 256-bit key. The 32-byte salt and its HMAC-SHA256 integrity tag live in a separate `vault_salt.bin` file (same layout as desktop). Mnemonic encrypted with AES-256-GCM (random 96-bit nonce) into `vault.bin` (`nonce || ciphertext + tag`).
 
-Both platforms MUST enforce a minimum 12-character password. The Wallet struct MUST implement `Drop` with zeroization; `Clone` MUST NOT be derived.
+Both platforms MUST enforce a minimum 12-character password for standard profiles (local child/family profiles MAY wrap a random 32-byte internal vault password under an Argon2id-protected `AgeAppropriatePin` or `AdultAssisted` unlock). The Wallet struct MUST implement `Drop` with zeroization; `Clone` MUST NOT be derived.
 
 ### 3.3 Deterministic Entity IDs
 
@@ -196,8 +201,8 @@ A conforming ReputationAssertion MUST contain the following fields:
 ReputationAssertion {
     actor_address: string         // The actor being evaluated (subject or issuer DID)
     role: instructor | assessor | author | learner | mentor
-    skill_id: string | null       // Skill scope (nullable for broad role assertions)
-    proficiency_level: ProficiencyLevel | null
+    skill_id: string              // Skill scope (rows omitting skill_id are excluded)
+    proficiency_level: ProficiencyLevel
     score: number                 // Aggregated reputation score
     evidence_count: number        // Supporting evidence count
     median_impact: number | null
@@ -208,26 +213,26 @@ ReputationAssertion {
 }
 ```
 
-Assertions are stored in `reputation_assertions`. Each row records its `computation_spec` and a fingerprint of the credentials it was computed from. Readers revalidate first: a row whose inputs were revoked, altered or removed is recomputed before it is presented, and a row whose verified sample becomes empty is marked excluded rather than rewritten with a zero score.
+Assertions are stored in `reputation_assertions`. Each row records its `computation_spec` and a fingerprint of the credentials it was computed from. Readers revalidate first: a row whose inputs were revoked, altered or removed is recomputed before it is presented, and a row whose verified sample becomes empty — or whose shape omits `skill_id`, `proficiency_level`, or uses an unimplemented role — is marked excluded rather than rewritten with a zero score.
 
 ### 4.5 Computation
 
-The reference engine (`evidence::reputation`, computation spec `v5-session-status`) runs after each credential is accepted into the local store and derives two row kinds from `credentials`:
+The reference engine (`evidence::reputation`, computation spec `v5-session-status`) runs after each credential is accepted into the local store (`credentials::issue`, `credentials::receive`, `credentials::auto`) and derives two row kinds from `credentials` (`assessor`, `author`, and `mentor` are reserved):
 
 | Role | Scope | Inputs | Score |
 |------|-------|--------|-------|
 | `learner` | (subject, skill, level) | Every skill-kind VC that verifies now and whose signed subject, skill and id match its row | Highest `SkillClaim.score` observed |
 | `instructor` | (issuer, skill, level) | Only credentials classified as verified issuer-signed: a distinct issuer's valid signature over someone else's claim | Mean of the scores that issuer awarded |
 
-Self-asserted, self-witnessed, and course-endorsed self-claims contribute only to the learner row. Issuer inequality alone does not credit an instructor; the signature classification does. A credential whose integrity session ended `suspended` or `flagged` enters no row when that status is reliable: the credential is issuer-signed, or its attestation evidence verified credential-bound (§14.9.5). For any other credential the status is the holder's word and is ignored.
+Self-asserted, self-witnessed, and course-endorsed self-claims contribute only to the learner row. Issuer inequality alone does not credit an instructor; the signature classification does. A credential whose integrity session ended `suspended` or `flagged` enters no row when that status is reliable: the credential is issuer-signed, or its attestation evidence verified `device_attested` (§14.9.5; `companion_attested` is excluded). For any other credential the status is the holder's word and is ignored.
 
 ### 4.6 Reputation Distribution Model
 
-Reputation MUST be exposed as a distribution, not as a single scalar. A conforming view MUST include median impact, 25th/75th percentile impact, variance, and learner count, computed over the sampled scores backing the row: instructor rows over the scores they issued across distinct learners, learner rows over the scores they were awarded across distinct issuers. A sample-size confidence is derived from `learner_count` on read.
+Reputation MUST be exposed as a distribution, not as a single scalar. A conforming view MUST include median impact, 25th/75th percentile impact, variance, and learner count, computed over the sampled scores backing the row: instructor rows over the scores they issued across distinct learners, learner rows over the scores they were awarded across distinct issuers. Sample-size confidence is derived from `learner_count` as `n / (n + 5)` on both reads and snapshots.
 
 ### 4.7 Reputation Snapshots
 
-A reputation snapshot is a self-issued `DerivedCredential` (§14.6.5). Its signed payload freezes every score and the contributing eligible credentials (credential ID and integrity hash). Its integrity hash MAY be anchored through the ordinary credential-anchor queue (§11.3).
+A reputation snapshot is a self-issued `DerivedCredential` (§14.6.5). Its signed payload freezes every score, its distinct-counterparty confidence (`learner_count / (learner_count + 5)`), and the contributing eligible credentials (credential ID and integrity hash). Its integrity hash MAY be anchored through the ordinary credential-anchor queue (§11.3).
 
 ### 4.8 Learner Ownership
 
@@ -327,7 +332,7 @@ reversible by that issuer.
 
 ### 6.1 Overview
 
-Alexandria uses libp2p 0.56 to build a decentralized P2P mesh where every user runs a local node. The protocol has 8 logical layers:
+Alexandria uses libp2p 0.57.1 to build a decentralized P2P mesh where every user runs a local node. The protocol has 8 logical layers:
 
 This section describes the **libp2p mesh only**. Content blobs and live tutoring
 media travel over a second, independent stack (iroh + iroh-blobs + MoQ) with its
@@ -351,40 +356,45 @@ below, `{ns}` denotes the active profile's `protocol_namespace`.
 | Layer | Name | Description |
 |:-----:|------|-------------|
 | 8 | Application | Tauri IPC commands, frontend events |
-| 7 | P2P Events | PeerConnected, GossipMessage, NatChanged |
+| 7 | P2P Events | PeerConnected, PeerDisconnected, GossipMessage, NatStatusChanged, RelayReservation, DirectConnectionUpgraded, GuardianNotified, ReviewNotification, SettingsSynced |
 | 6 | Sync | Cross-device sync (encrypted, LWW) |
 | 5 | Domain | Catalog, Evidence, Taxonomy, Governance, Profiles, Classrooms |
 | 4 | Validation | Signature, Identity, Freshness, Dedup, Schema, Authority |
 | 3 | GossipSub | 15 global topics + per-classroom dynamic topics, peer scoring, rate limiting |
-| 2 | Transport | QUIC, TCP, Kademlia, AutoNAT, Relay, DCUtR |
-| 1 | Crypto | Ed25519, Blake2b-256, SHA-256 |
+| 2 | Transport | QUIC, TCP, Kademlia, AutoNAT, Relay, DCUtR, Connection Limits |
+| 1 | Crypto | Ed25519, ML-DSA-65, X-Wing (ML-KEM-768 + X25519), AES-256-GCM, HKDF-SHA256, Blake2b-256, BLAKE3, SHA-256 |
 
-All messages are JSON-encoded, wrapped in a signed envelope, and published via GossipSub v1.1. Every sender is identified by their Cardano stake address and Ed25519 public key — creating a cryptographic link between P2P identity and on-chain identity.
+All signed gossip messages are JSON-encoded, wrapped in a signed envelope, and published via GossipSub v1.1. Every signed sender identifies themselves with their Cardano stake address and `#key-ed25519` identity signing public key (§3.1) — bound on chain for privileged topics via `stake_pubkey_registration`.
 
 ### 6.2 Cryptographic Primitives
 
 | Function | Algorithm | Usage |
 |----------|-----------|-------|
-| `blake2b_256(data)` | Blake2b, 32-byte digest | Message dedup, entity IDs, sync keys, GossipSub message IDs |
-| `sha256(data)` | SHA-256 | Signature pre-hashing |
-| `entity_id(parts)` | `hex(blake2b_256(parts.join("\|")))` | Deterministic IDs for courses, evidence, votes |
-| Ed25519 | RFC 8032 via ed25519-dalek | All message signing |
+| `blake2b_256(data)` | Blake2b, 32-byte digest | Message dedup, entity IDs, GossipSub message IDs |
+| `blake3(data)` | BLAKE3 | Content addressing (iroh), VC integrity hashes, Merkle trees, genesis locators, safety route slots |
+| `sha256(data)` | SHA-256 | Envelope signature pre-hashing, DID multihash, HKDF-SHA256 key derivation |
+| `entity_id(parts)` | `hex(blake2b_256(parts.join("\|")))` | Deterministic IDs for courses, evidence, credentials |
+| Ed25519 | RFC 8032 via `ed25519-dalek` | Gossip envelopes, classical VC proofs, document signatures |
+| X-Wing (`AXW1`) | ML-KEM-768 + X25519 + HKDF-SHA256 + AES-256-GCM | Post-quantum hybrid public-key sealing to `#key-xwing` (`crypto::seal`: classroom group keys, independent safety help packets/permits, shared-tablet family planner key, Sentinel holdout shares, pending notification intents) |
+| AES-256-GCM | Authenticated symmetric encryption | Cross-device sync, guardian pairwise envelopes, independent safety `AXR1` replies, mobile vault |
 
 ### 6.3 Transports
 
 | Transport | Address | Platform |
 |-----------|---------|----------|
-| QUIC v1 | `/ip4/0.0.0.0/udp/0/quic-v1` | Desktop |
-| QUIC v1 (IPv6) | `/ip6/::/udp/0/quic-v1` | Desktop (best-effort) |
+| QUIC v1 | `/ip4/0.0.0.0/udp/0/quic-v1` | Desktop, Android (omitted on iOS) |
+| QUIC v1 (IPv6) | `/ip6/::/udp/0/quic-v1` | Desktop, Android (best-effort) |
 | TCP + TLS + Yamux | `/ip4/0.0.0.0/tcp/0` | All platforms (TLS-only; Noise removed) |
+| TCP + TLS + Yamux (IPv6) | `/ip6/::/tcp/0` | All platforms (best-effort) |
 | Relay Circuit | Full relay multiaddr + `/p2p-circuit` | All (NAT traversal) |
 
 ### 6.4 Network Behaviour
 
-Seven base libp2p protocols plus seven request-response protocols (§6.5) compose `AlexandriaBehaviour`:
+Eight base libp2p protocols (including connection limits) plus seven request-response protocols (§6.5) compose `AlexandriaBehaviour`:
 
 | Protocol | Version | Purpose |
 |----------|---------|---------|
+| Connection Limits | — | Bound total, per-peer, and pending connections (`p2p::connection_limits`) |
 | GossipSub v1.1 | — | Topic-based pub/sub with peer scoring |
 | Kademlia | `{ns}/kad/1.0` | Private DHT — peer discovery via relay bootstrap |
 | Identify | `{ns}/id/1.0` | Peer info exchange, push listen addr updates |
@@ -400,14 +410,14 @@ Seven base libp2p protocols plus seven request-response protocols (§6.5) compos
 | `{ns}/catalog/1.0` | Course announcements |
 | `{ns}/taxonomy/1.0` | DAO-ratified skill graph updates |
 | `{ns}/governance/1.0` | Governance events |
-| `{ns}/profiles/1.0` | User profile updates |
+| `{ns}/profiles/1.0` | User profile announcements (subscribed and scored; profile resolution uses `{ns}/profile-fetch/1.0`, with no inbound gossip persistence handler) |
 | `{ns}/opinions/1.0` | Qualified field commentary and signed discussion threads/interactions |
 | `{ns}/peer-exchange/1.0` | Known peer address propagation |
 | `{ns}/vc-did/1.0` | DID announcements (§14.5); peers hash-verify the announced long-form `did:peer:4` document and envelope signer before caching in `key_registry` and retrying pending credentials (rotation fields are ignored) |
 | `{ns}/vc-status/1.0` | The issuer's signed status list documents (§14.11.2) |
 | `{ns}/vc-presentation/1.0` | Opt-in selective-disclosure presentation envelopes (§14.18) |
 | `{ns}/pinboard/1.0` | PinBoard pinning-commitment observations (§14.12, §14.20.4) |
-| `{ns}/plugins/1.0` | Community plugin announcements (manifest CID + metadata) |
+| `{ns}/plugins/1.0` | Community plugin announcements (subscribed and scored; no inbound gossip persistence handler yet) |
 | `{ns}/plugin-attestations/1.0` | Reserved compatibility topic. It is subscribed and scored but has no inbound persistence handler and grants no credential authority. |
 | `{ns}/sentinel-priors/1.0` | Ratified Sentinel adversarial-prior metadata |
 | `{ns}/goal-templates/1.0` | DAO-ratified goal → skill-graph templates (exam/curriculum/job-role) |
@@ -644,10 +654,7 @@ digest of the exact encrypted packet. The permit lasts at most 30 seconds and
 expires with the appointment if sooner. The recipient verifies the learner
 peer, current appointment, permit and packet before processing the action.
 
-**Receipts.** A queued request starts as `waiting_for_connection`. The learner
-accepts a delivery receipt from the addressed peer only after opening it with
-the pairwise key and verifying the `safety receipt` purpose and the nonce of
-that exact exchange. The recipient reports `delivered` after storing the words
+**Receipts.** A queued request starts as `waiting_for_connection`. Family help requests use the pairwise guardian link key. Independent help requests seal outbound packets and challenges per message with X-Wing (`AXW1`) to the recipient's `#key-xwing` key and embed a fresh random 32-byte per-exchange `reply_key`; delivery receipts (`safety receipt`) and authority permit replies (`authorised`) return inside an `AXR1` AES-256-GCM envelope bound to AAD `alexandria:safety:<kind>:v1\0<network_id>\0<route>\0<nonce>` and are accepted only after opening with that exchange's key and verifying the purpose and nonce. The recipient reports `delivered` after storing the words
 and `seen` after opening the request. Listing the inbox leaves it unread.
 Retries use the same request ID, and the receiving device stores one copy per
 route and ID. A stopped or ineligible route shows `recipient_unavailable` for
@@ -682,46 +689,63 @@ requires a credential satisfying a pinned subject qualification policy (§14.14.
 
 ### 6.6 Message Envelope
 
-Every message on the network MUST be wrapped in a `SignedGossipMessage`:
+Every signed message on the gossip mesh MUST be wrapped in a `SignedGossipMessage`:
 
 ```json
 {
-    "topic": "/alexandria/catalog/1.0",
+    "topic": "/alexandria/preprod/catalog/1.0",
     "payload": "<bytes>",
     "signature": "<bytes:64>",
     "public_key": "<bytes:32>",
     "stake_address": "stake_test1u...",
-    "timestamp": 1740000000
+    "timestamp": 1740000000,
+    "encrypted": false,
+    "key_id": null
 }
 ```
 
 | Field | Type | Size | Description |
 |-------|------|------|-------------|
-| `topic` | String | variable | GossipSub topic this was published on |
-| `payload` | `Vec<u8>` | variable | JSON-encoded, topic-specific data |
+| `topic` | String | variable | Namespaced GossipSub topic (`{ns}/...`) this was published on |
+| `payload` | `Vec<u8>` | variable | JSON-encoded (or ciphertext) topic-specific data |
 | `signature` | `Vec<u8>` | 64 bytes | Ed25519 signature over canonical bytes |
-| `public_key` | `Vec<u8>` | 32 bytes | Sender's Cardano payment verification key |
+| `public_key` | `Vec<u8>` | 32 bytes | Sender's `#key-ed25519` identity signing public key (§3.1) |
 | `stake_address` | String | ~60 chars | Sender's Cardano stake address (bech32) |
 | `timestamp` | u64 | 8 bytes | Unix timestamp (seconds) of message creation |
+| `encrypted` | bool | 1 byte | `true` when `payload` carries encrypted classroom/group bytes |
+| `key_id` | `Option<String>` | variable | Optional group key identifier when `encrypted` is `true` |
 
-The signature MUST cover ALL envelope fields: `SHA-256(topic || timestamp_be_bytes || stake_address || payload)`. The `public_key` is the Cardano payment verification key, NOT the libp2p peer key — this links messages to on-chain identity.
+The signature MUST cover ALL envelope fields (`p2p::signing::canonical_signed_bytes`):
+
+```text
+SHA-256(
+    topic
+    || timestamp_be_bytes
+    || stake_address
+    || u8::from(encrypted)
+    || (0x00 if key_id is None else 0x01 || (key_id.len() as u64)_be || key_id)
+    || payload
+)
+```
+
+The `public_key` is the sender's `#key-ed25519` identity signing key (NOT the per-device libp2p peer key or CIP-1852 payment key) and is bound to `stake_address` on chain via `stake_pubkey_registration` for privileged topics (§3.1).
 
 ### 6.7 Validation Pipeline
 
-Every incoming gossip message MUST pass through a 6-step validation pipeline. A per-peer token-bucket rate limiter (20 msgs/60s) is applied before the pipeline.
+Every incoming signed gossip message MUST pass through a 6-step validation pipeline. A per-peer token-bucket rate limiter (20 msgs/60s) is applied before the pipeline.
 
 | Step | Check | Rejection Error |
 |------|-------|-----------------|
 | 1. Signature | Ed25519 verify over canonical bytes | `InvalidSignature` |
 | 2. Identity | For privileged topics (taxonomy, governance, Sentinel priors, goal templates, question banks, and the reserved plugin-attestation compatibility topic), `(stake_address, public_key)` MUST appear in `stake_pubkey_registry` within the current validity window. Non-privileged topics skip. This check does not grant domain authority to the reserved topic. See [`docs/stake-pubkey-registry.md`](./stake-pubkey-registry.md). | `IdentityMismatch` |
-| 3. Freshness | Timestamp within ±5 minutes of local clock | `ExpiredMessage` |
-| 4. Dedup | Blake2b-256 hash not in LRU cache (100,000 entries) | `DuplicateMessage` |
-| 5. Schema | Payload is strict JSON within the payload limits (64 KiB, depth 32, 4096 elements, 256 entries, 64 KiB strings) with no duplicate keys, integers outside ±(2^53−1), non-finite numbers or trailing bytes; topic handlers then decode the expected type | `InvalidSchema` |
-| 6. Authority | Topic-specific permission checks; release builds reject taxonomy, governance, goal-template and question-bank messages outright (§6.5) | `Unauthorized` |
+| 3. Freshness | Timestamp within ±5 minutes of local clock | `TooOld` / `FromFuture` |
+| 4. Dedup | Length-prefixed Blake2b-256 hash of `(topic, stake_address, timestamp_be, payload)` not in LRU cache (100,000 entries) | `Duplicate` |
+| 5. Schema | Payload is strict JSON within the payload limits (64 KiB, depth 32, 4096 elements, 256 entries, 64 KiB strings) with no duplicate keys, integers outside ±(2^53−1), non-finite numbers or trailing bytes; topic handlers then decode the expected type | `InvalidPayload` |
+| 6. Authority | Topic-specific permission checks in `MessageValidator` (non-empty `stake_address` on taxonomy); post-validation domain handlers (`p2p::inbound`) unconditionally reject taxonomy, governance, Sentinel prior, goal-template, and question-bank messages in all builds before any DB access (§6.5) | `Unauthorized` |
 
 Before step 1, the envelope MUST decode as strict JSON within 64 KiB, depth 2, 65,536 array elements (the byte arrays), 16 entries and 1024-byte strings; otherwise it is a protocol violation. Unsigned peer exchange announcements are limited to depth 2, 64 addresses, 8 entries and 1024-byte strings. A receiver uses a peer exchange announcement only when the peer it names is the peer that signed it at the gossip layer, ignores any other (no forwarding, no score penalty for the forwarder), and bounds the dials it makes from one announcement and per minute.
 
-The first failing step rejects the message. Validation outcomes MUST feed gossipsub peer scoring via `report_message_validation_result` — `Reject` on protocol-violation failures (signature, envelope parse, identity binding), `Ignore` on rate-limit drops, `Accept` on success — so the source's per-topic `invalid_message_deliveries` score moves correctly.
+The first failing step rejects the message. Validation outcomes MUST feed gossipsub peer scoring via `report_message_validation_result` — `Reject` on protocol-violation failures (signature, envelope parse, identity binding), `Ignore` on rate-limit drops, identity-check queue overflow, or unbound peer-exchange announcements, and `Accept` on success — so the source's per-topic `invalid_message_deliveries` score moves correctly.
 
 ### 6.8 Peer Scoring
 
@@ -748,7 +772,7 @@ The first failing step rejects the message. Validation outcomes MUST feed gossip
 
 #### 6.8.3 Per-Topic Parameters
 
-Fourteen of the fifteen signed topics carry per-topic scoring parameters; peer-exchange traffic intentionally bypasses scoring because its payload is unsigned. The privileged-tier topics (taxonomy, governance, Sentinel priors, the reserved plugin-attestation channel, goal templates, question banks) share the strongest `invalid_message_deliveries_weight = -50.0`. Plugin-attestation messages receive transport validation and scoring for compatibility, but the domain layer ignores them and they cannot authorize grading or issuance.
+Fourteen of the fifteen signed topics carry per-topic scoring parameters; peer-exchange traffic intentionally bypasses scoring because its payload is unsigned. Five of the privileged-tier topics (taxonomy, Sentinel priors, the reserved plugin-attestation channel, goal templates, question banks) share the strongest `invalid_message_deliveries_weight = -50.0`, while governance carries `-30.0`. Plugin-attestation messages receive transport validation and scoring for compatibility, but the domain layer ignores them and they cannot authorize grading or issuance.
 
 | Topic | Weight | First Delivery | Invalid Penalty | Invalid Decay |
 |-------|--------|----------------|-----------------|---------------|
@@ -778,27 +802,32 @@ The relay server serves as the bootstrap node and has no special protocol author
 
 ### 7.1 Design
 
-Sync messages are encrypted with a key derived from the wallet signing key (AES-256-GCM). Only devices with the same BIP-39 mnemonic can decrypt sync data.
+Sync runs over the 1-to-1 `{ns}/sync/1.0` request-response protocol (§6.5). Devices sharing an identity pair explicitly via a short-lived out-of-band `PairingCode` carrying a fresh CSPRNG 32-byte `shared_key` (`crypto::pairing`); payloads are encrypted with AES-256-GCM under that pairing key, and matching `stake_address` acts as a secondary identity guard. Having the same BIP-39 mnemonic alone cannot decrypt sync traffic without pairing.
 
 ### 7.2 Syncable Tables
 
 | Table | Merge Strategy | Description |
 |-------|---------------|-------------|
-| `enrollments` | LWW | Course enrollment status |
+| `enrollments` | LWW (with active-status `enrolled_at` tie-break) | Course enrollment status |
+| `enrollment_bookmarks` | LWW | Independent lesson bookmarks per enrollment |
 | `element_progress` | LWW | Learning progress per element |
 | `course_notes` | LWW | User's course notes |
+| `app_settings` (`scope = 'sync'`) | LWW | Sync-scoped user preferences |
 
-`SYNCABLE_TABLES` (`domain/sync.rs`) currently holds exactly these three tables, all Last-Writer-Wins. No append-only table ships.
+`SYNCABLE_TABLES` (`domain/sync.rs`) holds the four relational tables above, and `SyncPayload` carries them alongside `sync`-scoped `app_settings` rows, all Last-Writer-Wins. No append-only table ships.
 
 ### 7.3 Merge Strategies
 
-**LWW (Last-Writer-Wins)**: Compare `updated_at` timestamps (ISO 8601 string comparison). Remote wins only if `remote.updated_at > local.updated_at` (strictly newer). Ties: local wins.
+**LWW (Last-Writer-Wins)**: Compare `updated_at` timestamps (ISO 8601 string comparison). Remote wins only if `remote.updated_at > local.updated_at` (strictly newer). Ties: local wins. Exception for `enrollments`: when `status == "active"` differs between remote and local, resolution compares `enrolled_at` (`started > local_start`, or `started == local_start && status != "active"`).
 
 **Append-Only Union**: Insert if primary key does not exist. Never update or delete existing records. The merge helper is implemented but unused: no table in `SYNCABLE_TABLES` uses this strategy.
 
 ### 7.4 Sync Message Protocol
 
-Four message types: Hello (handshake with platform and sync vector), RequestSync (request rows newer than timestamps), SyncData (response with rows and operations), SyncAck (acknowledgement with merge counts).
+`{ns}/sync/1.0` uses a single bidirectional CBOR request-response exchange (`p2p::device_sync`):
+
+- **`SyncRequest`**: `{ device_id, stake_address, sealed, pairing: Option<PairingHandshake> }` carrying an AES-256-GCM-sealed `SyncPayload { settings, tables }`.
+- **`SyncResponse`**: `Ok { sealed, merged }` (returning the responder's sealed state plus merged row count), `Unauthorized`, or `Error(String)`.
 
 ### 7.5 Security
 
@@ -816,18 +845,18 @@ The DAG MUST be validated for cycles before inserting any prerequisite edge.
 
 ### 8.2 Interoperability
 
-Skills carry references to external taxonomies (ESCO, O*NET) to support interoperability.
+External taxonomy mappings (e.g. ESCO, O*NET) are an interoperability goal; the current `skills` schema does not yet carry ESCO or O*NET reference columns.
 
 ### 8.3 Taxonomy Governance
 
-Taxonomy updates are committee-gated via the governance system and propagated over the `/alexandria/taxonomy/1.0` GossipSub topic. All taxonomy changes are versioned (`taxonomy_versions`), and existing credentials remain valid across taxonomy versions. Backward-compatible parsing is required. The implementation has no local ratification path: the bundled public taxonomy is authoritative, and inbound taxonomy gossip is rejected before any database access (§6.5).
+Taxonomy updates are committee-gated via the governance system and propagated over the `{ns}/taxonomy/1.0` GossipSub topic. All taxonomy changes are versioned (`taxonomy_versions`), and existing credentials remain valid across taxonomy versions. Backward-compatible parsing is required. The implementation has no local ratification path: the bundled public taxonomy is authoritative, and inbound taxonomy gossip is rejected before any database access (§6.5).
 
 ### 8.4 Content Ratification (Goal Templates & Question Banks)
 
 Two further content types are DAO-ratified through the same committee-gated, versioned, gossip-propagated flow as taxonomy:
 
-- **Goal templates** — exam / curriculum / job-role → ideal-skill-graph maps (`goal_templates`, versioned in `goal_template_versions`), propagated on `/alexandria/goal-templates/1.0` under the `goal_template_change` governance category.
-- **Question banks** — assessment question banks (`question_banks`, whose items live in `assessment_items`), propagated on `/alexandria/question-banks/1.0` under the `question_bank_change` category. Answer keys and hidden test cases (`assessment_items.grader_private`) are held locally and **never** published in the ratified document or sent to a client.
+- **Goal templates** — exam / curriculum / job-role → ideal-skill-graph maps (`goal_templates`, versioned in `goal_template_versions`), propagated on `{ns}/goal-templates/1.0` under the `goal_template_change` governance category.
+- **Question banks** — assessment question banks (`question_banks`, whose items live in `assessment_items`), propagated on `{ns}/question-banks/1.0` under the `question_bank_change` category. Answer keys and hidden test cases (`assessment_items.grader_private`) are held locally and **never** published in the ratified document or sent to a client.
 
 Both follow propose → signed-vote → resolve → publish (content CID) → peers fetch + apply, mirroring taxonomy ratification. Bundled templates and banks ship with the app, labelled `taxonomy_version = 'bundled'`, so day-one offline use works.
 
@@ -836,6 +865,8 @@ Both follow propose → signed-vote → resolve → publish (content CID) → pe
 ---
 
 ## 9. Query and Consumption Model
+
+*Implementation status: §9.2–§9.5 define the target normative query types. The reference implementation currently exposes derived skill states (`get_derived_skill_state`, `list_derived_states`), filtered reputation queries (`get_reputation`), opt-in `TalentIndexRecord` exports (`domain::talent_index`), `{ns}/graph-fetch/1.0`, and `commands::hiring`; composite `SkillQuery` / `CompositeSkillQuery` / `ReputationConstraint` endpoints are not yet implemented.*
 
 ### 9.1 Query Principles
 
@@ -937,7 +968,7 @@ DAO membership is any actor who holds the relevant skill levels within the scope
 
 To participate in governance (open an election, nominate, accept a nomination, start/finalize voting, submit/approve/vote on proposals), an actor's stake address MUST be bound to its signing public key in the persistent `stake_pubkey_registry`. Peers verify this binding before accepting a gossiped governance action, and the local node refuses to produce one without it. The binding is established by a signed on-chain `stake_pubkey_registration` or a multisig-signed bootstrap snapshot.
 
-The lifecycle above describes the target governance rules. The application has no local DAO, election, nomination, committee, or proposal actions and submits no governance transactions; inbound `/alexandria/governance/1.0` events are rejected before any database access until verified committee certificates exist (§6.5). The DAO validators in `cardano/governance/validators/` (`dao_registry`, `dao_minting`, `election`, `proposal`, `vote_minting`) are deployed as preprod reference scripts but are not an authority path.
+The lifecycle above describes the target governance rules. The application has no local DAO, election, nomination, committee, or proposal actions and submits no governance transactions; inbound `{ns}/governance/1.0` events are rejected before any database access until verified committee certificates exist (§6.5). The DAO validators in `cardano/governance/validators/` (`dao_registry`, `dao_minting`, `election`, `proposal`, `vote_minting`) are deployed as preprod reference scripts but are not an authority path.
 
 ### 10.6 Spec Stewardship
 
@@ -959,13 +990,13 @@ Alexandria MUST avoid dependence on any single provider for content storage, cre
 
 ### 11.2 Content Distribution
 
-All learning content MUST be stored in the iroh content-addressed blob store and addressed by BLAKE3 hash. Published course content MAY also be available via public URLs with local BLAKE3 caching. Content is propagated across the P2P network via the catalog GossipSub topic.
+All learning content MUST be stored in the iroh content-addressed blob store (`iroh 1.6.0` / `iroh-blobs 0.105`) and addressed by BLAKE3 hash. Published course content MAY also be available via public URLs with local BLAKE3 caching. Content is propagated across the P2P network via the catalog GossipSub topic. Local blob serving is gated by `plugins::sharing::may_serve`.
 
-Once published, content hashes are immutable. Content updates produce a new hash and a new version record.
+Once published, content hashes are immutable. Content updates produce a new hash and a new version record. *Current transport caveat:* the iroh endpoint currently uses the `N0` preset (third-party relays and DNS discovery, with Cloudflare DNS fallback on iOS); self-hosted iroh relays are tracked separately from the self-hosted libp2p relay stack.
 
 ### 11.3 Credential Anchoring
 
-**Blockchain & timestamping**: Cardano (Conway era) via pallas 0.35, local Phase-2 Plutus evaluation (`cardano::evaluate` via `uplc`), keyless multi-endpoint `ChainHttpClient` (`chain_providers` / `cardano.chain_endpoint` / `ALEXANDRIA_CHAIN_ENDPOINT`), and concurrent `pallas-network` Ouroboros N2N submission to `cardano_relays` (`cardano::relay_submit`); plus hash-only OpenTimestamps (`.ots` v1) receipts anchored to Bitcoin block headers (§14.12.3).
+**Blockchain & timestamping**: Cardano (Conway era) via pallas 0.35, local Phase-2 Plutus evaluation (`cardano::evaluate` via `uplc`), keyless multi-endpoint `ChainHttpClient` (`chain_providers` / `cardano.chain_endpoint` / `ALEXANDRIA_CHAIN_ENDPOINT`), and concurrent `pallas-network` Ouroboros N2N submission to `cardano_relays` (`cardano::relay_submit`); plus hash-only OpenTimestamps (`.ots` v1) receipts anchored to Bitcoin block headers (§14.12.3; currently verified and observed on import in `alexandria-verify` and `anchor_queue`, while app-initiated anchoring submits Cardano batches).
 
 Credential integrity is anchored via the W3C-VC integrity-anchoring path (§11.3.1), which timestamps a verifiable hash of the canonical VC without publishing credential content. A credential is never itself a token (the completion witness in §5.1 is a separate mint). Reputation snapshots (§4.7) are `DerivedCredential` VCs and use the same anchor.
 
@@ -992,7 +1023,7 @@ Each credential in a confirmed batch gets an **anchor receipt** (§14.12.3), kep
 - the output datum's `next_allowed` is the interval's lower bound plus the window;
 - at least one key signed.
 
-The validator never reads the anchor record: Plutus scripts cannot see metadata, and sponsored and self-funded anchors verify the same way. A spender gains nothing from the fee, so the worst a malicious node can do is spend `fee cap × pool UTxOs` per window. `Reclaim` passes with m-of-n reclaim signatures and recovers or moves the funds. A sponsored spend needs collateral from the issuer's own wallet, which the ledger takes only if the script fails. The sponsor's script hash, address, reference-script UTxO, parameters and the network's slot-to-POSIX offset are read from the network profile (`anchor_sponsor`); until it is deployed there, issuers fund their own anchors. A batch that cannot be built or paid for stays queued with the reason; only a batch that failed on chain or expired counts toward a credential's attempts.
+The validator never reads the anchor record: Plutus scripts cannot see metadata, and sponsored and self-funded anchors verify the same way. A spender gains nothing from the fee, so the worst a malicious node can do is spend `fee cap × pool UTxOs` per window. `Reclaim` passes with m-of-n reclaim signatures and recovers or moves the funds. A sponsored spend needs collateral from the issuer's own wallet, which the ledger takes only if the script fails. The sponsor's script hash, address, reference-script UTxO, parameters and the network's slot-to-POSIX offset are read from the network profile (`anchor_sponsor`, deployed in the bundled preprod profile); when a profile omits `anchor_sponsor` or no sponsor UTxO is spendable, issuers fund their own anchors. A batch that cannot be built or paid for stays queued with the reason; only a batch that failed on chain or expired counts toward a credential's attempts.
 
 ### 11.4 Decentralised Identity
 
@@ -1021,7 +1052,7 @@ Identifiers are capped at 2083 characters; a longer package or interaction ident
 
 **Record scope.** `AccessRequest` and `GrantStatement` (`alexandria-verify` 0.9.0) carry an optional `records` scope: `course_ids` (1 to 64), `kinds` (`completion`, always included, and optionally `interaction`) and `account` (`home_page`, `name`). In a request the account is the organisation's proposal and may be absent; in a grant it is required and is the account the records carry. A grant names skills, records or both. An update MAY narrow the scope and MUST NOT widen it or change the account. The field is omitted when absent, so older statements keep their bytes. Shared vectors: `crates/alexandria-verify/tests/vectors/access/`.
 
-**Record batches.** Under a record share the learner's app sends signed batches of statements to the organisation's hosted service at `POST /api/grants/{id}/records`. A request is `{batch, signature}`. The batch carries `format` `alexandria-record-batch/1`, the grant id, the learner's DID as `subject_did`, a fresh `batch_id`, `created` and the statements. The signature is Ed25519 by the learner's key over the ASCII format tag, one zero byte, then the JCS form of the batch, as for grant statements, and `created` must be within the clock skew grant statements allow. The service checks the batch against the grant: the grant is in force and shares records, every statement's actor is the grant's account, and every statement is inside the scope.
+**Record batches.** Under a record share the learner's app sends signed batches of statements to the organisation's hosted service at `POST /api/grants/{id}/records`. A request is `{batch, signature, subject_did_document}`, carrying the learner's long-form `did:peer:4zQm...:z...` document so a stateless verifier resolves `#key-ed25519` offline. The batch carries `format` `alexandria-record-batch/1`, the grant id, the learner's DID as `subject_did`, a fresh `batch_id`, `created` and the statements. The signature is Ed25519 by the learner's key over the ASCII format tag, one zero byte, then the JCS form of the batch, as for grant statements, and `created` must be within the clock skew grant statements allow. The service checks the batch against the grant: the grant is in force and shares records, every statement's actor is the grant's account, and every statement is inside the scope.
 
 **Record export.** The activity log exports as two files: a JSON array of xAPI statements, and a signature file `{format, signer, signer_did_document, sha256, signature}` with `format` `alexandria-record-export/1`, the learner's short-form `did:peer:4zQm...` as `signer`, their long-form `did:peer:4zQm...:z...` document in `signer_did_document`, the statement file's SHA-256, and a base64url Ed25519 signature by `#key-ed25519` over the ASCII format tag, one zero byte, then the statement file's exact bytes. `alexandria_verify::record_export::verify` checks it. Shared vectors: `crates/alexandria-verify/tests/vectors/record-export/`.
 
@@ -1031,14 +1062,14 @@ Identifiers are capped at 2083 characters; a longer package or interaction ident
 
 ### 12.1 Overview
 
-Sentinel is a client-side anti-cheat system that monitors assessment integrity through multi-signal behavioral fingerprinting. All processing happens on-device. Raw behavioral data MUST NOT leave the client.
+Sentinel is a client-side anti-cheat system that monitors assessment integrity through multi-signal behavioral fingerprinting, native environment probes, and optional platform attestation. All behavioral processing happens on-device; raw behavioral data MUST NOT leave the client except under a learner-initiated appeal (§12.7).
 
 ### 12.2 Design Principles
 
-1. **Privacy-first** — All behavioral data (keystrokes, mouse movements, video frames) is processed entirely on-device. Only numeric scores and categorical flags are stored and broadcast.
+1. **Privacy-first** — All behavioral data (keystrokes, mouse movements, video frames) is processed entirely on-device. Only numeric scores and categorical flags are stored and broadcast by default; a learner may optionally retain and release evidence from a `review` or `flagged` session to contest it (§12.7).
 2. **Non-punitive by default** — Sentinel informs rather than punishes. A single flag sends a session to review; a credential-affecting outcome needs two independent channels over a certified threshold or a failed verification step. Only backend-recorded assistant use suspends.
 3. **Measured before it counts** — Every signal is advisory until a reviewed certification admits it with an error rate measured on a labelled corpus. No certification is in force yet.
-4. **On-device, no downloads** — All ML models run on-device with no model downloads or remote inference. The keystroke autoencoder and mouse-trajectory CNN run in Rust on the `candle` framework; the face embedder is hand-written TypeScript (LBP histograms). The paste classifier runs via `tract` (pure Rust ONNX); its weights are embedded with `include_bytes!`, and no command replaces them at runtime.
+4. **On-device, no downloads** — All ML models run on-device with no model downloads or remote inference. The keystroke autoencoder, mouse-trajectory CNN, and gaze calibration MLP run in Rust on the `candle` framework; the face embedder is hand-written TypeScript (LBP histograms). Three frozen ONNX models — the paste classifier, YuNet face detector (dynamic frame resolution padded to a multiple of 32), and MiniFASNetV2 liveness detector — run via `tract` (pure Rust ONNX) with weights embedded at compile time (`include_bytes!`) and SHA-256 lockfiles, and no command replaces them at runtime.
 5. **Incremental trust** — Behavioral profiles build over time. Consistency scoring activates after 10+ samples.
 
 ### 12.3 Signal Taxonomy
@@ -1051,10 +1082,10 @@ Sentinel is a client-side anti-cheat system that monitors assessment integrity t
 | `tab_switches` | Rule | count | 0.15 |
 | `paste_events` / `pasted_chars` | Rule | count | 0.10 |
 | `face_present` / `face_count` | Rule | bool/int | 0.15 (camera opted in) |
-| `ai_keystroke_anomaly` | AI | 0-1 | advisory |
-| `ai_mouse_human_prob` | AI | 0-1 | advisory |
-| `ai_face_similarity` | AI | 0-1 | advisory |
-| `ai_paste_anomaly` | AI | 0-1 | advisory |
+| `ai_keystroke_anomaly` | AI | 0-1 | advisory (0.05 in descriptive composite when enabled) |
+| `ai_mouse_human_prob` | AI | 0-1 | advisory (0.05 in descriptive composite when enabled) |
+| `ai_face_similarity` | AI | 0-1 | advisory (0.05 in descriptive composite when enabled) |
+| `ai_paste_anomaly` | AI | 0-1 | advisory (0.05 in descriptive composite when enabled) |
 | `gaze_offscreen_ratio` | AI | 0-1 | advisory |
 | `liveness_real_prob` / `liveness_checks` / `liveness_spoof_checks` | AI | 0-1 / int | advisory |
 | `app_switch` | Native | event | advisory |
@@ -1065,14 +1096,15 @@ Sentinel is a client-side anti-cheat system that monitors assessment integrity t
 | `global_hotkeys` / `phantom_hotkeys` | Native (desktop) | int | advisory |
 | `camera_device_virtual` | Rule | bool | advisory |
 
-The client submits raw per-window features; the issuing device derives every score and flag from them, and a snapshot carrying any client-computed score or flag (including the retired `devtools_score`) is rejected. The weights build a descriptive composite score: relative coefficients divided by the coefficients actually present, so a missing optional signal contributes neither score nor denominator. The composite no longer decides a session's outcome. Response-process signals (time to first input against a reading floor, uniform relay lag, idle-then-burst, answer change after idle, gaze-down or second voice just before a response) and longitudinal divergence at grading are further advisory signals. Each signal's thresholds, the flag it raises, and that flag's severity are specified in [`docs/sentinel.md`](sentinel.md) (Signal Taxonomy, Flagging Logic); flag severity is authoritative on the issuing device, and an unknown flag counts as info.
+The client submits raw per-window features; the issuing device derives every score and flag from them, and a snapshot carrying any client-computed score or flag (including the retired `devtools_score`) is rejected. The weights build a descriptive composite score: relative coefficients divided by the coefficients actually present (`AI_ADVISORY_WEIGHT = 0.05` per enabled AI signal), so a missing optional signal contributes neither score nor denominator. The composite no longer decides a session's outcome, and AI signals remain advisory for outcomes. Response-process signals (time to first input against a reading floor, uniform relay lag, idle-then-burst, answer change after idle, gaze-down or second voice just before a response) and longitudinal divergence at grading are further advisory signals. Each signal's thresholds, the flag it raises, and that flag's severity are specified in [`docs/sentinel.md`](sentinel.md) (Signal Taxonomy, Flagging Logic); flag severity is authoritative on the issuing device, and an unknown flag counts as info.
 
 ### 12.4 ML Models
 
-Three per-user models are trained on-device. The keystroke autoencoder and mouse-trajectory CNN run in Rust on the `candle` ML framework (`src-tauri/src/sentinel/keystroke_ae.rs`, `mouse_cnn.rs`); the face embedder is hand-written TypeScript. Frozen models (paste classifier, YuNet face detector, MiniFASNetV2 liveness) are embedded ONNX run by `tract`, each pinned by a SHA-256 lockfile; the gaze calibration MLP is per-user `candle`:
+Four per-user models are trained on-device — three in Rust on the `candle` ML framework (`src-tauri/src/sentinel/keystroke_ae.rs`, `mouse_cnn.rs`, `gaze.rs`) plus the hand-written TypeScript LBP face embedder (`src/utils/sentinel/face-embedder.ts`). Three frozen models (`paste-v1.onnx`, `yunet.onnx`, `minifasnet-v2-80.onnx`) are embedded ONNX run by `tract`, each pinned by a SHA-256 lockfile under `src-tauri/resources/sentinel/`:
 
 - **Keystroke Autoencoder** (4→8→4→8→4) — Digraph timing features, anomaly detection via reconstruction error. Requires 20+ samples. Threshold: 0.65.
 - **Mouse Trajectory CNN** (Conv1D(3→8)→Conv1D(8→16)→Dense→Sigmoid) — 50-point segments with dx/dy/dt channels. Human threshold: 0.50. Conv layers use reservoir computing (random feature extractors).
+- **Gaze Calibration MLP** (5→16→2, `candle`) — Per-user head-pose-to-screen gaze mapping.
 - **Face Embedder** (LBP histograms, 4×4 spatial binning, 944-dimensional) — Cosine similarity for continuous identity verification. Match threshold: 0.70. Uses YCbCr skin-color segmentation.
 
 ### 12.5 Session Outcomes
@@ -1086,11 +1118,13 @@ Signals are grouped into independent evidence channels. Each window a signal fir
 
 Status only moves up. Flag severity is authoritative on the issuing device, and an unknown flag counts as info in a channel of its own.
 
-### 12.6 Trust Profiles and Verification Rungs
+### 12.6 Trust Profiles, Assurance Levels, and Verification Rungs
 
-At session start the issuing device locks the session to one trust profile: `core`, `attested` (core + device attestation), `camera` (core + camera) or `full` (core + both), the highest the device's attestation, capabilities, a camera benchmark, per-capability consent and the sponsor's policy floor permit. The selection is the first link of the session's commitment chain. A signal lost afterwards is recorded as degraded, never renegotiated, and a signal the profile does not include is recorded as not run.
+At session start the issuing device locks the session to one trust profile: `core`, `attested` (core + device attestation), `camera` (core + camera) or `full` (core + both), the highest the device's attestation, capabilities, a camera benchmark, per-capability consent and the sponsor's policy floor permit. When a companion phone pairs with consent (over iroh ALPN `{protocol_namespace}/sentinel-companion/1`), `companion|...` is the first link of the commitment chain and `trust_profile|...` is folded on top of it; otherwise the trust-profile selection is the first link. A signal lost afterwards is recorded as degraded, never renegotiated, and a signal the profile does not include is recorded as not run.
 
-The verification rung records positive evidence independent of the device, as a strict ladder: `none` → `process` (response-process signals observed over every served item, from the backend's draw) → `probed` (every follow-up probe on the learner's own answers satisfied, at least one of them asking a question the learner had not already answered) → `consistent` (the outcome agrees with the learner's own history on the skill) → `live` (a live segment in an interview held in Alexandria). Missing or skipped evidence leaves a session a rung lower and never counts against the learner; a failed probe flags the session.
+Assurance levels form a three-rung device axis (`local` < `companion_attested` < `device_attested`; §14.9.5). `device_attested` requires platform attestation from the device running the attempt (iOS App Attest or Android Play Integrity; desktop cannot self-attest). `companion_attested` covers a desktop session backed by a paired attested phone; it never credits the `device_attestation` signal for `attested`/`full` trust profiles and never raises self-issued aggregation weight above `SelfAssertion`.
+
+For assessment sessions, the verification rung records positive evidence independent of the device as a strict ladder: `none` → `process` (response-process signals observed over every served item, from the backend's draw) → `probed` (every follow-up probe on the learner's own answers satisfied, at least one of them asking a question the learner had not already answered) → `consistent` (the outcome agrees with the learner's own history on the skill) → `live` (a live segment in an interview held in Alexandria). Interview-purpose sessions bypass the ladder — their rung is `live` if a live segment was satisfied and `none` otherwise — and produce no coverage statement. Missing or skipped evidence leaves a session a rung lower and never counts against the learner; a failed probe flags the session.
 
 Probe rules. A same-item probe (`reseed`: the item again with a new seed) still runs, and a failed one still flags the session, but it never earns `probed`: only an authored follow-up or variant, a plugin's own probe or a generated probe does. A probe's time limit is fixed by the item, never by the attempt's pace: the limit its author set, or else the response-process reading floor over its prompt and option text at its difficulty, times 4, plus 20 seconds, clamped to 15 seconds–5 minutes. Plugin probes keep the grader's time box; a generated probe gets the reading-floor default from its own text and the item's difficulty. In a hosted attempt (§14.9.7) a probe is another item on the same skill the candidate was never sent, drawn, timed and graded by the issuer; one answered after its limit fails.
 
@@ -1102,12 +1136,12 @@ These guarantees are architectural — they are enforced by the code structure, 
 
 - Raw keystrokes never stored: Only anonymized timing features (dwell/flight in ms).
 - Raw mouse coordinates never transmitted: Only deltas used for CNN features.
-- Video frames leave the device only on a learner-initiated appeal: face processing happens on a canvas element and frames are never written to disk by default. A *flagged* session's frames may be retained on-device for 14 days at the learner's explicit choice, and released by them to contest the flag — see `sentinel.md` §Review and adjudication.
+- Video frames and appeal evidence leave the device only on a learner-initiated appeal: LBP face embedding runs on a canvas element while frames cross in-process IPC to Rust for YuNet, MiniFASNetV2, and gaze in memory and are never written to disk by default. A `review` or `flagged` session's evidence (`camera_frame`, `keystroke`, `mouse`, `gaze`) may be retained on-device for 14 days at the learner's explicit choice, and released by them to contest the flag — see `sentinel.md` §Review and adjudication.
 - AI model weights are not biometric data: Weights encode statistical patterns, not recoverable input data.
 - Profile keyed to device: Profiles are device-specific.
-- No server-side data: All behavioral processing happens on-device.
+- On-device behavioral processing: All behavioral processing happens on-device; only derived integrity assertions, attestation evidence (on hosted attempt close), or organisation interview check summaries leave the device when the learner explicitly submits them.
 - Native environment checks return matches, not inventories: process and window enumerations stay in the backend (only watchlist matches and suspicious windows' owner and reason cross IPC, never titles); the shortcut monitor records only modifier combos and refuses text-entry chords; a camera's device label is never persisted.
-- Device attestation carries no identity: the platform key is per-app, per-install, and the stored blobs bind a nonce and an app id, not a person.
+- Device attestation carries no identity: the platform key is per-app, per-install, and the stored blobs bind a nonce and an app id, not a person. (When a companion phone pairs, its signed companion binding explicitly binds the learner's DID and the phone's iroh endpoint ID.)
 - Consent is per capability: camera, microphone and companion phone are separate choices recorded on the session; none is enabled because the device has it.
 - Voice checks in interviews are never recorded, transcribed or stored: only voice onset times and whether a second voice was present are used.
 - Under a sponsor's `llm` probe policy, the skill and the text of the learner's chosen options leave the device for the sponsor's model connection, only with the learner's consent at attempt start; the item's prompt, other options and key never do.
@@ -1121,13 +1155,13 @@ These guarantees are architectural — they are enforced by the code structure, 
 
 **Threat**: Actors attempt to inflate reputation via low-signal instruction, collusion, or selective assessment.
 
-**Mitigations**: Reputation inputs are credentials that verify now, are not revoked, and whose signed subject, skill and id match their row; stored rows are recomputed when those inputs change. Signature validity alone grants no privilege. Reputation remains skill- and proficiency-scoped, with distribution statistics, provenance/type weights, and independence penalties.
+**Mitigations**: Reputation inputs are credentials that verify now, are not revoked, and whose signed subject, skill and id match their row; stored rows are recomputed when those inputs change. Signature validity alone grants no privilege. Reputation (`evidence::reputation`) remains skill- and proficiency-scoped with distribution statistics and distinct-counterparty confidence, while §14.14 derived skill states additionally apply provenance/type weights, independence discounting, cluster caps, and issuer-inflation penalties.
 
 ### 13.2 Assessment Inflation
 
 **Threat**: Instructors or assessors inflate scores to boost downstream reputation.
 
-**Mitigations**: Assessment definitions are independent of the instructor. Difficulty and assessment type weighting, Sentinel integrity state, variance, confidence penalties, exact bundled-grader byte binding, and issuer policy determine whether an outcome contributes trust or a privilege. Proficiency-derived privileges additionally require an accepted issuer under a pinned subject qualification policy (§14.14.4).
+**Mitigations**: Assessment definitions are independent of the instructor. Sentinel integrity state (excluding issuer-signed or `device_attested` suspended/flagged sessions), §14.14 provenance/type weighting, §14.15.3 issuer-inflation z-score penalties, distribution variance visibility, distinct-counterparty confidence, exact bundled-grader byte binding, and issuer policy determine whether an outcome contributes trust or a privilege. Proficiency-derived privileges additionally require an accepted issuer under a pinned subject qualification policy (§14.14.4).
 
 ### 13.3 Sybil Attacks
 
@@ -1139,7 +1173,7 @@ These guarantees are architectural — they are enforced by the code structure, 
 
 **Threat**: Forged or tampered gossip messages.
 
-**Mitigations**: Ed25519 signatures on all gossip messages, covering all envelope fields (topic, timestamp, stake_address, payload). 6-step validation pipeline with per-peer rate limiting.
+**Mitigations**: Ed25519 signatures on all 14 signed gossip topics (`peer-exchange` intentionally carries unsigned peer-info bundles verified at the gossip layer), covering all envelope fields (`topic`, `timestamp`, `stake_address`, `encrypted`, `key_id`, `payload`). 6-step validation pipeline with per-peer rate limiting.
 
 ### 13.5 Taxonomy Corruption
 
@@ -1147,11 +1181,11 @@ These guarantees are architectural — they are enforced by the code structure, 
 
 **Mitigations**: Highest topic weight (1.0) and strongest invalid penalty (-50.0) in peer scoring. Privileged-topic identity binding at the validation layer (§6.7). Until handlers consume verified committee outcome certificates, every inbound taxonomy, governance, goal-template, and question-bank message is rejected before any database access (§6.5), so no single signer and no gossiped committee event can change local state.
 
-### 13.6 Content Tampering
+### 13.6 Content Tampering & Post-Quantum Adversaries
 
-**Threat**: Modification of course content or credential metadata.
+**Threat**: Modification of course content or credential metadata, or harvest-now-decrypt-later / future quantum forgery against long-lived credentials and sealed payloads.
 
-**Mitigations**: BLAKE3 content addressing (iroh). Ed25519 signed documents. Published content hashes are immutable.
+**Mitigations**: BLAKE3 content addressing (iroh) with immutable published hashes. Dual classical + post-quantum credential proof sets (`eddsa-jcs-2022` + `mldsa65-jcs-2024`, §14.12a), `#key-slhdsa192s` stateless reserve key in `did:peer:4` (§14.5.1), X-Wing (`ML-KEM-768 + X25519`) hybrid public-key sealing (`AXW1`, §6.2), post-quantum TLS key exchange (`rustls` `prefer-post-quantum`), hybrid `SLH-DSA-SHA2-192s` desktop update signatures (§15.1), and hash-only Cardano/OpenTimestamps anchors (§11.3).
 
 ### 13.7 Replay Attacks
 
@@ -1163,13 +1197,13 @@ These guarantees are architectural — they are enforced by the code structure, 
 
 **Threat**: Someone else taking assessments on behalf of the learner, or use of automated tools.
 
-**Mitigations**: Sentinel behavioral fingerprinting (keystroke, mouse, face). Client-side ML models for continuous identity verification. Native environment signals (displays, overlays, watched processes, hotkeys). Integrity-gated issuance (§14.9.5) carries the session outcome inside the signed credential.
+**Mitigations**: Sentinel behavioral fingerprinting (keystroke, mouse, face, gaze, liveness), client-side ML models, native environment signals (displays, overlays, watched processes, hotkeys, Android environment checks), response-process signals, follow-up probes, longitudinal consistency, live interview segments, platform device attestation (`device_attested` / `companion_attested`), hosted attempts with issuer answer custody (§14.9.7), and integrity-gated issuance (§14.9.5) carrying the session outcome and coverage statement inside the signed credential.
 
 ### 13.9 Key Theft
 
 **Threat**: Compromise of wallet keys or mnemonic.
 
-**Mitigations**: Per-profile encrypted vault — Stronghold (desktop) or AES-256-GCM + Argon2id (mobile), one vault per profile. 12-character minimum password. Salt file HMAC-SHA256 integrity protection. Wallet struct implements Drop with zeroization; Clone removed. Biometric session password auto-clears after 15 minutes. A stolen device exposes only the data of profiles whose passwords are also compromised; other profiles on the same device remain encrypted.
+**Mitigations**: Per-profile encrypted vault — Stronghold (desktop) or AES-256-GCM + Argon2id (mobile), one vault per profile. 12-character minimum password for standard profiles (child/family profiles wrap a random 32-byte internal vault password with Argon2id under `AgeAppropriatePin` or `AdultAssisted` unlock). Salt file HMAC-SHA256 integrity protection. Wallet struct implements Drop with zeroization; Clone removed. Biometric session password auto-clears after 15 minutes. A stolen device exposes only the data of profiles whose passwords are also compromised; other profiles on the same device remain encrypted.
 
 ### 13.10 Credential Issuer Compromise
 
@@ -1181,13 +1215,13 @@ These guarantees are architectural — they are enforced by the code structure, 
 
 **Threat**: An adversarial or compromised issuer flips valid credentials to revoked in the status list, de-platforming legitimate subjects.
 
-**Mitigations**: Status lists MUST be issuer-signed and version-pinned (§14.11.2), so a reader can detect forgery and rollback. Subjects MAY retain pre-revocation evidence of good standing by caching signed status-list snapshots locally. Verifiers MAY downgrade issuer trust weight (§14.14.4) when observing statistically anomalous revocation rates from a given issuer.
+**Mitigations**: Status lists MUST be issuer-signed (with all required suites) and monotonically ordered by signed `validFrom` timestamp (§14.11.2), so a reader can detect forgery and rollback. Subjects MAY retain pre-revocation evidence of good standing by caching signed status-list snapshots locally. Verifiers MAY downgrade issuer trust weight (§14.14.4) when observing statistically anomalous revocation rates from a given issuer.
 
 ### 13.12 Aggregation Gaming
 
 **Threat**: An adversarial issuer floods the network with self-attestations, duplicate credentials, or inflated assessment scores to game the §14.14 trust score.
 
-**Mitigations**: §14.15 anti-gaming controls — cluster-based Sybil cap (§14.15.1), self-attestation type-weight floor (§14.15.2), inflation z-score penalty (§14.15.3), and re-issuance spam discount (§14.15.4) — combine to bound the influence of any single issuer cluster and to discount correlated or inflated evidence.
+**Mitigations**: §14.15 anti-gaming controls — cluster-based Sybil cap (`κ_cluster`, §14.15.1), self-attestation type-weight floor (§14.15.2), same-DID independence discounting (§14.14.8), and issuer inflation z-score penalty (`p_I`, §14.15.3) — are enforced in aggregation (calculation version `1.6`). Multi-DID cluster inference (`aggregation::independence::cluster_issuers` is currently 1:1 per DID) and automatic re-issuance spam discounting (§14.15.4) remain follow-up work beyond explicit supersession (§14.11.4).
 
 ---
 
@@ -1262,13 +1296,7 @@ A **Primary Issuer** is the single authority that originates and signs a credent
 
 #### 14.4.3 Co-Signer
 
-A **Co-Signer** is an optional secondary signer that endorses the credential payload. A credential MAY have zero or more co-signers:
-
-```
-|CoSigners(c)| ≥ 0
-```
-
-Co-signers MUST NOT replace or obscure the primary issuer.
+A **Co-Signer** is a reserved concept for an optional secondary signer endorsing a credential payload (`|CoSigners(c)| ≥ 0`). Co-signers MUST NOT replace or obscure the primary issuer. *Implementation status:* co-signer proofs are not yet implemented; the current `alexandria-verify` proof-set verifier rejects duplicate cryptosuites and rejects any recognized proof whose `verificationMethod` controller differs from `credential.issuer`.
 
 #### 14.4.4 Verifier
 
@@ -1338,16 +1366,24 @@ Credential asserting a governance role, teaching role, maintainer role, reviewer
 
 #### 14.6.5 DerivedCredential
 
-A computed artifact representing system-level aggregation or reputation. A DerivedCredential MUST NOT be confused with source-issued credentials — it is a computation over source evidence, not a replacement for it.
+A computed artifact representing system-level aggregation or reputation. A DerivedCredential MUST NOT be confused with source-issued credentials — it is a computation over source evidence, not a replacement for it (default aggregation type weight `0.00`).
+
+#### 14.6.6 SelfAssertion
+
+A learner-originated self-claim (e.g. from local completion or resume bootstrap). Receives the low `SelfAssertion` type weight (`0.25`, or `0.30` if `device_attested`) and never increments `uniqueIssuerClusters` (§14.14.5, §14.15.2).
+
+#### 14.6.7 EntitlementCredential
+
+A commercial Enterprise Edition license artifact. Carries no capability claim, is excluded from `VerificationPolicy::default().allowed_types`, and is pinned to type weight `0.00` so it can never influence skill aggregation.
 
 ### 14.7 Canonical Credential Structure
 
-Each credential MUST conform to the following logical structure.
+Each credential MUST conform to the following logical structure (note that skill claim properties are inlined directly on `credentialSubject` per W3C VC Data Model 2.0):
 
 ```json
 {
   "@context": ["https://www.w3.org/ns/credentials/v2"],
-  "id": "urn:uuid:credential-id",
+  "id": "urn:alexandria:vc:<hex>",
   "type": ["VerifiableCredential", "FormalCredential"],
   "issuer": "did:peer:4zQmIssuer...",
   "issuerDidDocument": "did:peer:4zQmIssuer...:z...",
@@ -1355,13 +1391,10 @@ Each credential MUST conform to the following logical structure.
   "validUntil": "2028-04-13T00:00:00Z",
   "credentialSubject": {
     "id": "did:peer:4zQmSubject...",
-    "claim": {
-      "kind": "skill",
-      "skillId": "skill:logistics.network_optimization",
-      "level": 4,
-      "score": 0.87,
-      "evidenceRefs": ["urn:uuid:evidence-1", "urn:uuid:evidence-2"]
-    }
+    "skillId": "skill:logistics.network_optimization",
+    "level": 4,
+    "score": 0.87,
+    "evidenceRefs": ["urn:uuid:evidence-1", "urn:uuid:evidence-2"]
   },
   "credentialStatus": [
     {
@@ -1460,7 +1493,7 @@ The optional `integrity` block is the **Sentinel integrity attestation** (§14.9
 
 ### 14.8 Required Credential Fields
 
-Each credential MUST include: `id`, `type`, `issuer`, `validFrom`, `credentialSubject.id`, `proof`.
+Each locally issued credential MUST include: `id`, `type`, `issuer`, `validFrom`, `credentialSubject.id`, `proof`. (External W3C VC Data Model 2.0 credentials without `id` are accepted by `alexandria-verify` during standalone verification, though local storage and receipt require an envelope `id`.)
 
 Formal and assessment credentials SHOULD include: `validUntil`, `credentialStatus`, claim metadata, evidence references, and rubric or evaluation metadata where relevant.
 
@@ -1488,11 +1521,13 @@ These credentials are independent attestations, not duplicates of a jointly owne
 
 #### 14.9.3 Co-Signed Credentials
 
-A credential MAY include co-signers. If co-signers are present:
+Co-signed credentials are a reserved future extension. When supported:
 
 - the primary issuer MUST remain explicit
 - each co-signer MUST supply its own proof
 - verifiers MAY consider co-signers in trust scoring
+
+*(Current `alexandria-verify` rejects proofs whose `verificationMethod` controller differs from `credential.issuer`.)*
 
 #### 14.9.4 Issuance Preconditions
 
@@ -1507,10 +1542,10 @@ Before issuance, the issuer MUST verify:
 
 #### 14.9.5 Integrity-gated issuance (Integrity→VC bridge)
 
-A credential MAY be bound to a Sentinel integrity session at issuance. The request carries:
+A credential MAY be bound to a Sentinel integrity session at issuance. The request (`IssueCredentialRequest`) carries:
 
-- `integritySessionId` — the `integrity_sessions.id` whose terminal state backs the assessment.
-- `integrityPolicy` (optional) — an issuance gate evaluated against that session.
+- `integrity_session_id` — the `integrity_sessions.id` whose terminal state backs the assessment.
+- `integrity_policy` (optional) — an issuance gate evaluated against that session.
 
 When a session is bound, the issuer summarises its terminal state into the `integrity` attestation block (§14.7) and embeds it in the signed envelope. Every field is re-derived from the session at issuance, never copied from stored client text. The block carries:
 
@@ -1541,7 +1576,7 @@ The profile, rung, digest, signal lists, camera coverage, probe summary and answ
 Levels form a ladder, `local` < `companion_attested` < `device_attested`:
 
 - `"companion_attested"` — a desktop session backed by the learner's own attested phone, joined as a companion. A genuine app on the learner's phone was present and attested during the session; nothing is claimed about the desktop or what it showed.
-- `"device_attested"` — the attempt ran in the attested app on the attested device: the issuing device's statement that it re-verified, at issuance, a platform attestation bound to the session: Apple App Attest (an attestation object chaining to Apple's App Attestation Root CA over the session nonce, plus an assertion by the attested key over the terminal `commitmentRoot`) or Google Play Integrity (a classic token for the session nonce, decrypted and verified with the developer's response keys, `PLAY_RECOGNIZED` and `MEETS_DEVICE_INTEGRITY`). The platform vouches that an unmodified build of the app on a genuine device produced the session; it does not vouch for the person. A desktop cannot attest itself (App Attest reports unsupported on every Mac) and never reaches this level. When Android attestation is enabled, this level requires the strong (hardware-backed) integrity verdict; the basic device verdict alone yields `local`.
+- `"device_attested"` — the attempt ran in the attested app on the attested device: the issuing device's statement that it re-verified, at issuance, a platform attestation bound to the session: Apple App Attest (an attestation object chaining to Apple's App Attestation Root CA over the session nonce, plus an assertion by the attested key over the terminal `commitmentRoot`) or Google Play Integrity (a classic token for the session nonce, decrypted and verified with the developer's response keys, requiring `PLAY_RECOGNIZED` and `MEETS_DEVICE_INTEGRITY`). The platform vouches that an unmodified build of the app on a genuine device produced the session; it does not vouch for the person. A desktop cannot attest itself (App Attest reports unsupported on every Mac) and never reaches this level.
 - `"anchored"` and `"high_assurance"` — reserved for a snapshot-commitment root anchored with a timestamp and immutability proof, and for an independently witnessed session. The implementation has no verified path to either, and a policy requiring a reserved level refuses issuance.
 
 The session nonce is `SHA-256("alexandria-device-attest-v1" ‖ 0x00 ‖ session_id ‖ 0x00 ‖ started_at)`. A stored level is never copied into a credential: the issuer recomputes the nonce and re-verifies the stored attestation, and embeds `"local"` when it does not verify. A companion phone's attestation is credited, as `companion_attested`, only when its binding names the issuing profile's own learner DID.
@@ -1562,7 +1597,7 @@ The `integrityPolicy` (`IssuancePolicy`, snake_case fields) bounds are each opti
 | `min_verification_rung` (the required rung) | The credited rung is below it. A stated `probed`, `consistent` or `live` is credited only beside a probe step whose outcome is `satisfied` with `satisfied > 0`, `failed = 0` and `skipped = 0`; otherwise the rule credits `process`, and the refusal names the credited rung | `rung_below_minimum` |
 | `probe_policy` | A policy other than `none` did not run, or a probe failed. A skipped probe is accepted; require a satisfied one with `min_verification_rung: probed` | `probe_policy_not_run`, `probe_failed` |
 
-The rule is judged over verifier-visible facts only (the policy, the integrity assertion and the attestation outcome) by one function, `alexandria_verify::policy::evaluate`, in the table's order (custody, status, score, flags, assurance, floor, rung, probes; custody first, since no retake of the same kind of attempt can meet it), so an issuing device, a hosted service and a candidate's picker reach the same answer. The issuing device additionally judges the floor when the attempt starts and refuses unless the two judgements agree. `probe_connection_id` names the model connection that writes generated probes under the `llm` policy; it is not judged at issuance. The camera coverage bound of earlier revisions (`minCameraCoverage`) is removed: coverage is now a property of the `camera` and `full` profiles. If **any** set bound is violated, issuance MUST be refused (no credential is minted); the issuer returns the first violated bound. A policy without a bound session is a request error. A bound session without a policy embeds the attestation but gates on nothing.
+The rule is judged over verifier-visible facts only (the policy, the integrity assertion and the attestation outcome) by one function, `alexandria_verify::policy::evaluate`, in the table's order (custody, pass mark, status, integrity score, flags, assurance, floor, rung, probes; custody first, since no retake of the same kind of attempt can meet it), so an issuing device, a hosted service and a candidate's picker reach the same answer. The issuing device additionally judges the floor when the attempt starts and refuses unless the two judgements agree. `probe_connection_id` names the model connection that writes generated probes under the `llm` policy; it is not judged at issuance. The camera coverage bound of earlier revisions (`minCameraCoverage`) is removed: coverage is now a property of the `camera` and `full` profiles. If **any** set bound is violated, issuance MUST be refused (no credential is minted); the issuer returns the first violated bound. A policy without a bound session is a request error. A bound session without a policy embeds the attestation but gates on nothing.
 
 This makes a "trusted" credential one that was only minted when the assessment behind it satisfied the sponsor's integrity rules, with the evidence travelling inside the signed credential for any verifier to check.
 
@@ -1578,13 +1613,13 @@ An **organization** (sponsor) defines **role assessments** that map a job descri
 
 **Organisation-issued credentials from the hosted service.** A remote candidate answers an organisation's credential request (§14.18.4) from their own device. The hosted service verifies the share, including its attestation evidence, judges the role's policy with the same rule, and issues a `RoleCredential` signed with the organisation's hosted key under its domain-listed `did:peer:4`, with an issuer object naming the organisation, the candidate's integrity assertion unchanged and an `AssessedCredentialEvidence` entry. It carries revocation and suspension entries in lists the service hosts for that key. This share path stays for roles that accept `device` custody; a role requiring `issuer` custody (the hosted service's default for a new role, with the `probed` rung) refuses it with `custody_below_required` and is taken as a hosted attempt (§14.9.7). The candidate's app collects it with the signed `GET /api/credentials/for/{did}`, verifies it and stores it like any received credential. See [ADR 0008](./adr/0008-hosted-organisation-issued-credentials.md).
 
-**The policy in the request.** A credential request MAY carry the organisation's `issuance_policy` (§14.18.4). Before an attempt answering it starts, `exchange_prepare_assessment` fetches the request, checks the organisation's proof, and stores the request as verified; `exchange_start_assessment` does so again, judges the request's floor before any item, and stores the policy on the attempt. Trust profile selection takes the floor from the stored request named by `ProfileRequest.exchange_request_id` (never together with a role). `integrity_device_support` reports whether this device can attest a session or pair a phone, so the request view can say up front when a floor is out of reach. `exchange_credentials` marks each shareable credential with `meets_policy`, `refusal_code` and `refusal`, judged by the shared rule; a refused credential stays shareable, but the organisation will not issue its own credential for it. Backing IPCs: `create_organization`, `list_organizations`, `create_role_assessment`, `list_role_assessments`, `get_role_assessment`, `set_role_assessment_status`, `issue_role_credential`, `assessment_open_roles`, `list_role_attempts`.
+**The policy in the request.** A credential request MAY carry the organisation's `issuance_policy` (§14.18.4). Before an attempt answering it starts, `exchange_prepare_assessment` fetches the request, checks the organisation's proof, and stores the request as verified; `exchange_start_assessment` does so again, judges the request's floor before any item, and stores the policy on the attempt. Trust profile selection takes the floor from the stored request named by `ProfileRequest.exchange_request_id` (never together with a role). `integrity_device_support` reports whether this device can attest a session or pair a phone, so the request view can say up front when a floor is out of reach. `exchange_credentials` marks each shareable credential with `meets_policy`, `refusal_code` and `refusal`, judged by the shared rule; a refused credential stays shareable, but the organisation will not issue its own credential for it. Backing IPCs: `create_organization`, `list_organizations`, `create_role_assessment`, `list_role_assessments`, `get_role_assessment`, `set_role_assessment_status`, `issue_role_credential`, `assessment_open_roles`, `list_role_attempts`, `list_role_session_reviews`. (Top-level `create_role_assessment` accepts `"local"` or `"device_attested"` for `required_assurance_level`.)
 
 #### 14.9.7 Hosted attempts (issuer-held answers)
 
 An organisation MAY hold a role's items and answers in its hosted service (a hosted item bank) and run the attempt itself. The service draws the items, sends one at a time, stamps its own clock on send and receipt, grades and probes; the candidate's device shows the items and contributes integrity evidence only. A score or timing the device reports decides nothing. See [ADR 0009](./adr/0009-hosted-attempts-issuer-holds-answers.md); the candidate API is specified in the Cloud repository's hosted attempts document.
 
-- **Items on the wire.** A choice item carries `kind: "choice"`, the question, the options in this attempt's shuffled order and `select` (`one` or `many`). A plugin item carries `kind: "plugin"`, `plugin: {cid, starter}` naming a plugin the app bundles by its manifest's BLAKE3, the prompt as `question`, no options and `select: "submission"`; the device answers with `submission`, and the issuer grades it with the exact bundled grader over hidden test cases the device never receives, full marks counting as correct. A device MUST refuse an item naming a plugin it does not bundle. Item text MUST stay in memory and out of storage and logs on the device.
+- **Items on the wire.** A choice item carries `kind: "choice"`, the question, the options in this attempt's shuffled order and `select` (`one` or `many`). A plugin item carries `kind: "plugin"`, `plugin: {id, min_version, starter}` (with legacy `cid` fallback) naming a plugin the app bundles, the prompt as `question`, no options and `select: "submission"`; the device answers with `submission`, and the issuer grades it with the exact bundled grader over hidden test cases the device never receives, full marks counting as correct. A device MUST refuse an item naming a plugin it does not bundle. Item text MUST stay in memory and out of storage and logs on the device.
 - **Close.** The device sends its integrity assertion and, on an attested phone, a credential-bound `DeviceAttestationEvidence` whose binding proof covers the close digest `SHA-256("alexandria-hosted-attempt-close-v1" ‖ 0x00 ‖ commitmentRoot ‖ 0x00 ‖ did ‖ 0x00 ‖ attempt id)` (attempt id lowercase hyphenated) instead of a credential's binding digest: an App Attest assertion over it, or a Play Integrity token with it as nonce. Evidence from a companion phone verifies as `companion_attested`. The issuer checks the evidence's certificates at its own clock when the attempt closes, never at the assertion's `generatedAt`. On an attested role the close request itself carries an assertion from the registered key over its body, which holds the evidence.
 - **Attested requests.** When the role requires `device_attested`, the open request registers an App Attest key (challenge `SHA-256("alexandria-hosted-attempt-key-v1" ‖ 0x00 ‖ did ‖ 0x00 ‖ invite id ‖ 0x00 ‖ nonce)`), and every answer and the close carry an assertion from it over the request's signed challenge, a newline and the hex SHA-256 of the body, with the counter advancing. A request without a valid assertion is refused.
 - **Credential.** When the policy is met (judged by `alexandria_verify::policy::evaluate_hosted`), the issuer signs a `RoleCredential` whose assertion it writes: the device's session facts with `answerCustody: "issuer"`, the issuer's rung, probe step and verified level, and the coverage statement for that profile and rung. Its one evidence entry is a `HostedAttemptEvidence`:
@@ -1751,7 +1786,7 @@ An **anchor receipt** (`RECEIPT_VERSION = 2`) proves one credential's place in a
 }
 ```
 
-`anchored_at`, `block_height`, and `slot` are optional confirmation metadata. Because `signed_tx_cbor` carries the exact signed Cardano transaction bytes, `alexandria-verify` (`vc::anchor::cardano`) verifies the transaction completely offline with zero chain API: `Blake2b-256(body) == tx_hash`, `auxiliary_data_hash` binding, label-1697 version-2 metadata (`root`, `leaf_count`, `issuer_did`), `network_id` agreement with `network`, `required_signers`, and the Ed25519 witness signatures over `tx_hash`.
+`anchored_at`, `block_height`, and `slot` are optional confirmation metadata. Because `signed_tx_cbor` carries the exact signed Cardano transaction bytes, `alexandria-verify` (`vc::anchor::cardano`) verifies the transaction completely offline with zero chain API: `Blake2b-256(body) == tx_hash`, `auxiliary_data_hash` binding, label-1697 version-2 metadata (`root`, `leaf_count`, `issuer_did`, optional `anchored_from`), `network_id` agreement with `network`, `required_signers`, and the Ed25519 witness signatures over `tx_hash`.
 
 **OpenTimestamps (`kind: "opentimestamps"`):**
 
@@ -2291,25 +2326,26 @@ If the same issuer repeatedly issues nearly identical credentials for the same c
 
 ### 14.16 Derived Skill State Output
 
-The aggregation layer MUST produce an explainable object:
+The aggregation layer MUST produce an explainable object (serialized in `snake_case` by `aggregation::DerivedSkillState`):
 
 ```json
 {
   "subject": "did:peer:4zQmSubject...",
-  "skillId": "skill:logistics.network_optimization",
-  "rawScore": 0.81,
+  "skill_id": "skill:logistics.network_optimization",
+  "raw_score": 0.81,
   "confidence": 0.74,
-  "trustScore": 0.5994,
+  "trust_score": 0.5994,
   "level": 5,
-  "evidenceMass": 3.92,
-  "uniqueIssuerClusters": 3,
-  "activeEvidenceCount": 5,
-  "calculationVersion": "1.1",
+  "evidence_mass": 3.92,
+  "unique_issuer_clusters": 3,
+  "active_evidence_count": 5,
+  "calculation_version": "1.6",
   "sources": [
-    "urn:uuid:credential-1",
-    "urn:uuid:credential-2",
-    "urn:uuid:credential-3"
-  ]
+    "urn:alexandria:vc:credential-1",
+    "urn:alexandria:vc:credential-2",
+    "urn:alexandria:vc:credential-3"
+  ],
+  "computed_at": "2026-12-14T00:00:00Z"
 }
 ```
 
@@ -2343,12 +2379,14 @@ Schemas SHOULD be designed so that claim structures can later support zero-knowl
 
 A holder hands credentials to a verifier as a W3C Verifiable Presentation
 (VC Data Model 2.0 §4.13): `type` includes `VerifiablePresentation`,
-`holder` is the subject's DID, and `verifiableCredential` carries the
-credentials — complete, or redacted under §14.18.2. The presentation is
-secured with a holder `DataIntegrityProof` (`eddsa-jcs-2022`) whose
-`proofPurpose` is `authentication`, whose `challenge` is the nonce the
-verifier issued and whose `domain` is the verifier's audience, with `created`
-and `expires` at most five minutes apart. A verifier MUST check all four
+`holder` is the subject's DID (accompanied by `holderDidDocument`, the
+long-form `did:peer:4`, so short-form holder DIDs verify offline), and
+`verifiableCredential` carries the credentials — complete, or redacted under
+§14.18.2. The presentation is secured with a holder `DataIntegrityProof`
+(`eddsa-jcs-2022`) whose `proofPurpose` is `authentication`, whose `challenge`
+is the nonce the verifier issued and whose `domain` is the verifier's audience,
+with `created` (allowing up to 30 seconds forward clock skew) and `expires` at
+most five minutes apart. A verifier MUST check all four
 bindings and the holder's signature before reading anything the presentation
 carries, and MUST record `(domain, challenge)` so the same presentation is
 accepted once.
@@ -2395,7 +2433,8 @@ No credential issued under this protocol SHALL require Alexandria-controlled inf
 
 A credential bundle is one JCS-canonical JSON document that carries
 credentials together with what a verifier needs to check them with nothing else
-to hand. Format `alexandria-credential-bundle/2.0` has five fields:
+to hand. Format `alexandria-credential-bundle/2.0` carries `format_version`
+plus five payload fields:
 `credentials`, `status_list_credentials` (the signed
 `BitstringStatusListCredential` of every status list the credentials name and
 the exporter holds), `anchor_receipts` (§14.12.3), `coverage_statements`
@@ -2414,8 +2453,10 @@ The bundle comes from the person presenting it, who is the party with a motive
 to hide a revocation. A verifier therefore counts a list in it for a credential
 only when all of these hold:
 
-1. the list document's proof verifies against the `#key-ed25519` key committed
-   in its issuer's hash-verified `did:peer:4` document;
+1. the list document's proof set verifies for every required suite
+   (`DEFAULT_REQUIRED_SUITES`: both `eddsa-jcs-2022` against `#key-ed25519` and
+   `mldsa65-jcs-2024` against `#key-mldsa65`) committed in its issuer's
+   hash-verified `did:peer:4` document;
 2. its issuer is the credential's issuer;
 3. its `id` is the list the credential's status entry names;
 4. its `statusPurpose` is the entry's purpose.
@@ -2488,25 +2529,27 @@ does not control.
 ```text
 function verifyCredential(c, t_v, policy):
     require schemaValid(c)
-    issuerDoc = resolveDID(c.issuer)
-    if issuerDoc == null:
-        return reject("issuer_unresolved")
-
-    if !verifySignature(c, issuerDoc):
-        return reject("bad_signature")
-
     if !subjectBindingValid(c):
         return reject("bad_subject_binding")
 
-    if isRevoked(c, t_v):
-        return reject("revoked")
+    issuerDoc = resolveDID(c.issuer, c.issuerDidDocument, store)
+    if issuerDoc == tampered:
+        return reject("issuer_did_mismatch")
+    if issuerDoc == null:
+        pending.add("issuer_key_missing")
+    else:
+        if !verifyProofSet(c, issuerDoc, policy.requiredSuites):
+            return reject("bad_signature_or_missing_suite")
 
-    if isExpired(c, t_v) and policy.rejectExpired:
-        return reject("expired")
+    checkStatusLists(c, t_v, store, policy)        // reject on revoked/suspended; pending if list missing
+    checkExpirationAndSupersession(c, t_v, policy) // reject if expired/superseded
+    checkAttestationAndCustody(c, policy)          // reject on invalid attestation, custody defect, or coverage mismatch
 
     if !policyCompatible(c, policy):
         return reject("policy_incompatible")
 
+    if anyReject:  return reject(reasons)
+    if anyPending: return pending(pendingReasons)
     return accept(metadata)
 ```
 
@@ -2612,9 +2655,9 @@ Implementations MAY seed these values in an `AggregationConfig`-style per-skill 
 
 Recommended: `β = 0.6`, `γ = 0.7`. Quality-weight component coefficients: `α_r = 0.4`, `α_a = 0.3`, `α_x = 0.3`.
 
-#### 14.25.4 Inflation Penalty
+#### 14.25.4 Inflation Penalty & Cluster Cap
 
-Recommended threshold: `z_max = 1.5`, `η = 0.5`.
+Recommended threshold: `z_max = 1.5`, `η = 0.5`, cluster cap `κ_cluster = 3.0`, default unknown-issuer prior `default_issuer_weight = 0.8`.
 
 ### 14.26 Example Worked Computation
 
@@ -2665,7 +2708,7 @@ C_{s,k} = (1 - exp(-0.6 × 1.464665)) × (1 - exp(-0.7 × 3))
 
 **Level**: Using the §14.14.14 mapping, `Q_{s,k} ≈ 0.846 ⇒ L_{s,k} = 5`.
 
-This yields strong underlying evidence quality, moderate confidence due to still-limited total evidence mass, and an elite provisional level with room for confidence growth. The reference implementation reproduces these numbers in `tests/e2e_vc/aggregation.rs`.
+This yields strong underlying evidence quality, moderate confidence due to still-limited total evidence mass, and an elite provisional level with room for confidence growth. `src-tauri/tests/e2e_vc/aggregation.rs` verifies this three-credential shape under `AggregationConfig::default()` (uniform default issuer prior `0.8`, fresh, `±0.05` tolerance around `Q ≈ 0.846` and `C ≈ 0.514`, `L = 5`).
 
 ### 14.27 Summary of Normative Conclusions
 
@@ -2693,54 +2736,55 @@ The reference implementation is a Tauri v2 application — a single binary that 
 
 | Component | Technology | Purpose |
 |-----------|------------|---------|
-| Backend | Rust (tokio) | Business logic, wallet, P2P, database, evidence, governance |
-| Frontend | Vue 3, TypeScript, Tailwind CSS v4 | Pages, reusable components, and singleton composables |
-| Database | SQLite (rusqlite, bundled) | Local encrypted store, 27 migrations |
-| Content | iroh 1.6.0 / iroh-blobs 0.105 | BLAKE3 content-addressed blob store (`aws-lc-rs` TLS) |
-| P2P | libp2p 0.56 | Kademlia, GossipSub, Relay, DCUtR, request-response/CBOR for `vc-fetch`, `sync`, `private-review`, `graph-fetch`, `profile-fetch`, `username-reg`, `guardian` — all 28 wire protocol IDs scoped under `{protocol_namespace}` |
-| Wallet | pallas 0.35, Stronghold / AES-256-GCM | Conway era transactions, encrypted key storage |
-| Cardano | pallas 0.35, `uplc` 1.1.24, `ChainHttpClient`, `pallas-network` 0.35.1 | Keyless multi-endpoint HTTP failover, local Phase-2 Plutus evaluation, concurrent N2N relay submission; VC integrity anchoring (label 1697, v2 receipts + OpenTimestamps), completion-witness minting, stake-key registration, username anchoring (label 1698) |
+| Backend | Rust (tokio) | Business logic, wallet, P2P, database, evidence, Sentinel, plugins, AI chat, learning standards |
+| Frontend | Vue 3, TypeScript, Tailwind CSS v4 | Pages (93 views), reusable components, and singleton composables (79 composables) |
+| Database | SQLite via SQLCipher (`rusqlite` `bundled-sqlcipher`) | Local encrypted store, 81 migrations (210 live tables) |
+| Content | iroh 1.6.0 / iroh-blobs 0.105 | BLAKE3 content-addressed blob store (`aws-lc-rs` TLS, `N0` relay/DNS preset) |
+| P2P | libp2p 0.57.1 | Connection limits, Kademlia, GossipSub, Relay, DCUtR, request-response/CBOR for `vc-fetch`, `sync`, `private-review`, `graph-fetch`, `profile-fetch`, `username-reg`, `guardian` — all 28 wire protocol IDs scoped under `{protocol_namespace}` |
+| Wallet | pallas 0.35, Stronghold / AES-256-GCM | Conway era transactions, encrypted key storage, X-Wing (`AXW1`) hybrid sealing |
+| Cardano | pallas 0.35, `uplc` 1.1.24, `ChainHttpClient`, `pallas-network` 0.35.1 | Keyless multi-endpoint HTTP failover, local Phase-2 Plutus evaluation, concurrent N2N relay submission; VC integrity anchoring (label 1697, v2 receipts + OpenTimestamps verification), completion-witness minting, stake-key registration, username anchoring (label 1698) |
 | Updater | Tauri updater + `alexandria-update-sign` (`fips205`) | Hybrid desktop update verification (`check_desktop_update` / `install_desktop_update`): requires both Tauri minisign (Ed25519) in `latest.json` and detached `SLH-DSA-SHA2-192s` (`<artifact_url>.slhdsa.sig`) verified against `PINNED_UPDATE_PUBLIC_KEY` before install |
-| Integrity | Rust (candle) + TypeScript | Keystroke autoencoder (candle), mouse CNN (candle), face embedder (hand-written TypeScript LBP) |
-| Tutoring | live (+ iroh-moq, moq-media) | Video + audio on desktop and mobile; screenshare desktop-only; opt-in on-device caption text over encrypted room gossip |
+| Integrity | Rust (`candle`, `tract-onnx`) + TypeScript | Per-user keystroke AE, mouse CNN, gaze MLP (`candle`) & LBP face embedder (TS); frozen paste classifier, dynamic-resolution YuNet, MiniFASNetV2 (`tract`); native environment/interview probes, App Attest / Play Integrity, iroh companion phone |
+| Tutoring | `live` (+ `iroh-moq`, `moq-media`) | Video + audio on desktop and mobile; screenshare desktop-only; opt-in on-device caption text over encrypted room gossip |
+| Sandboxed grading | `wasmtime` 36.0.24 | Deterministic WASM plugin graders (Pulley interpreter on iOS) |
 | CLI | Rust, clap 4 | Developer tooling (`alexandria`) |
-| **VC sign/verify** | `domain::vc/{mod,canonicalize,context,sign,status,verify}` + `alexandria-verify` | Data Integrity proof sets (`eddsa-jcs-2022` + `mldsa65-jcs-2024` via `SuiteRegistry`) over RFC 8785 JCS, Bitstring Status List, v2 Cardano/OTS anchor receipts, §14.7 / §14.13 |
-| **Trust aggregation** | `aggregation::{mod,weights,level,independence,antigaming,config}` | §14.14 engine + §14.15 anti-gaming; reproduces the §14.26 worked example |
+| **VC sign/verify** | `crates/alexandria-verify/src/vc/*` (re-exported by `domain::vc`) + `src-tauri/src/credentials/*` | Data Integrity proof sets (`eddsa-jcs-2022` + `mldsa65-jcs-2024` via `SuiteRegistry`) over RFC 8785 JCS, Bitstring Status List, v2 Cardano/OTS anchor receipts, §14.7 / §14.13 |
+| **Trust aggregation** | `aggregation::{mod,weights,level,independence,antigaming,config,store}` | §14.14 engine + §14.15 cluster cap & inflation penalty (`calculation_version = "1.6"`) |
 | **VC P2P layer** | `p2p::{vc_did,vc_status,vc_fetch,presentation,pinboard,archive}` | Wire layer for §14.5, §14.11.2, §14.18, §14.12.2 |
-| **VC storage** | `commands::{credentials,presentation,pinning,aggregation}`; tables `credentials`, `credential_status_lists`, `key_registry`, `credential_allowlist`, `credential_anchors`, `anchor_batches`, `anchor_receipts`, `anchor_observations` | Issuance, verification, revocation, suspension, allowlist, presentation envelopes, PinBoard commitments |
+| **VC storage** | `commands::{credentials,import,exchange,holder_pull,holder_release,role_assessment,hosted_attempt,presentation,pinning,aggregation}` | Issuance, receipt, verification, revocation, suspension, allowlist, presentation envelopes, PinBoard commitments |
 
 ### 15.2 Database
 
-**Engine**: SQLite (rusqlite 0.38, bundled). **Migrations**: 27 — a baseline (migration 1) plus migrations 2–27, listed in `db::schema::MIGRATIONS`.
+**Engine**: SQLite encrypted at rest via SQLCipher (`rusqlite` `bundled-sqlcipher`). **Migrations**: 81 — a baseline (migration 1) plus migrations 2–81, listed in `db::schema::MIGRATIONS` (210 live tables; representative core domains below, full schema in [`database-schema.md`](./database-schema.md)).
 
-| Domain | Tables |
-|--------|--------|
+| Domain | Representative Tables |
+|--------|-----------------------|
 | Identity | `local_identity` |
 | Taxonomy | `subject_fields`, `subjects`, `skills`, `skill_prerequisites`, `skill_relations`, `taxonomy_versions` |
-| Courses | `courses`, `course_chapters`, `course_elements`, `element_skill_tags` |
-| Learning | `enrollments`, `element_progress`, `course_notes` |
-| Credentials | `credentials`, `credential_status_lists`, `key_registry`, `credential_anchors`, `anchor_batches`, `anchor_receipts`, `anchor_observations` |
+| Courses & Studio | `courses`, `course_chapters`, `course_elements`, `element_skill_tags`, `studio_documents`, `course_tutor_policies` |
+| Learning & Standards | `enrollments`, `enrollment_bookmarks`, `element_progress`, `course_notes`, `packages`, `package_attempts`, `cmi5_sessions`, `cmi5_statements`, `xapi_documents`, `learning_records`, `record_destinations` |
+| Assessments & Plugins | `assessment_items`, `assessment_attempts`, `attempt_items`, `assessment_probes`, `hosted_attempt_keys`, `role_assessments`, `plugin_catalog`, `plugin_installed`, `plugin_irl_submissions` |
+| Credentials | `credentials`, `credential_status_lists`, `key_registry`, `credential_allowlist`, `credential_anchors`, `anchor_batches`, `anchor_receipts`, `anchor_observations`, `derived_skill_states`, `derived_skill_state_history`, `credentials_pending_verification` |
 | Reputation | `reputation_assertions` (derived from `credentials`), `reputation_snapshots`, `reputation_snapshot_inputs` |
-| Integrity | `integrity_sessions`, `integrity_snapshots` |
-| P2P | `peers`, `pins`, `sync_log`, `catalog` |
+| Integrity | `integrity_sessions`, `integrity_snapshots`, `integrity_evidence`, `sentinel_user_models` |
+| P2P & Discussions | `peers`, `pins`, `sync_log`, `catalog`, `opinions`, `discussion_items`, `discussion_events`, `username_claims`, `stake_pubkey_registry` |
+| Guardian & Safety | `guardian_links`, `guardian_approval_requests`, `family_activities`, `safety_help_requests` |
+| Organisations & Notifications | `organizations`, `org_descriptors`, `org_grants`, `exchange_requests`, `notifications`, `push_registrations` |
 | Governance | `governance_genesis_trust_anchors` |
 | Content | `content_mappings` |
 | Sync | `devices`, `sync_state`, `sync_queue` |
 | Completion | `completion_claims`, `course_completion_endorsements`, `completion_observations`, `completion_witness_requests`; exact policy/CID snapshots are stored on `enrollments` |
-| Tutoring | `tutoring_sessions` |
+| Tutoring | `tutoring_sessions`, `tutoring_presence` |
 | Interviews | `interview_sessions`, `interview_participants`, `interview_criteria`, `interview_transcript_segments`, `interview_notes`, `interview_followups` (local-only; not a global gossip or device-sync domain) |
 | Classrooms | `classrooms`, `classroom_members`, `classroom_join_requests`, `classroom_channels`, `classroom_messages`, `classroom_calls`, `classroom_group_keys` |
+| AI Chat & Search | `chat_threads`, `chat_messages`, `chat_runs`, `chat_message_search`, `keyword_search_fts`, `meaning_vectors`, `search_history` |
 | Settings | `app_settings` |
 
 Key design decisions: deterministic IDs via `hex(blake2b_256(parts.join("|")))`, singleton identity table with `CHECK (id = 1)`, content stored externally in iroh blobs.
 
 ### 15.3 Test Suite
 
-The workspace has unit and integration coverage across `crypto`, `db`, `p2p`,
-`evidence`, `cardano`, `domain`, `aggregation`, `commands`, and
-`content_store`, including `e2e_vc`, `guardian_e2e`, and
-`settings_sync_e2e`. The §14.26 worked example is locked in by
-`tests/e2e_vc/aggregation.rs`.
+The workspace has unit and integration coverage across `src-tauri` (including `crypto`, `db`, `p2p`, `evidence`, `cardano`, `domain`, `aggregation`, `credentials`, `sentinel`, `plugins`, `assessment`, `packages`, `learning_records`, `record_sending`, `ai_chat`, `tutoring`, `notifications`, `commands`, `content_store`), workspace crates (`alexandria-verify`, `alexandria-verify-wasm`, `alexandria-update-sign`, `alexandria-studio`, `alexandria-ai`, `alexandria-mcp`, `cli`, `moq-media`, `tauri-plugin-mobile-push`), and integration binaries (`e2e_vc`, `guardian_e2e`, `settings_sync_e2e`, `wire_protocol_scoping`, `key_exchange_probe`, `instructor_submissions_e2e`), plus frontend Vitest and Playwright suites. `src-tauri/tests/e2e_vc/aggregation.rs` covers the §14.26 three-credential aggregation shape.
 
 `p2p/stress.rs` is a stub: there is no live P2P stress coverage. VC gossip
 stress and credential-sync merge races are tracked there as follow-ups.
@@ -2752,12 +2796,20 @@ stress and credential-sync merge races are tracked there as follow-ups.
 ### Normative References
 
 - **[RFC 2119]** Bradner, S., "Key words for use in RFCs to Indicate Requirement Levels", BCP 14, RFC 2119, March 1997. https://www.rfc-editor.org/rfc/rfc2119
+- **[RFC 1951]** Deutsch, P., "DEFLATE Compressed Data Format Specification version 1.3", RFC 1951, May 1996 — raw DEFLATE compression for share links in §14.20.5. https://www.rfc-editor.org/rfc/rfc1951
+- **[RFC 4648]** Josefsson, S., "The Base16, Base32, and Base64 Data Encodings", RFC 4648, October 2006 — base64url without padding in §14.5.1, §14.12a, §14.20.5. https://www.rfc-editor.org/rfc/rfc4648
+- **[RFC 5869]** Krawczyk, H., Eronen, P., "HMAC-based Extract-and-Expand Key Derivation Function (HKDF)", RFC 5869, May 2010 — key derivation in §3.1 and §14.12a. https://www.rfc-editor.org/rfc/rfc5869
 - **[RFC 8785]** Rundgren, A., Jordan, B., Erdtman, S., "JSON Canonicalization Scheme (JCS)", RFC 8785, June 2020 — used as the canonicalisation algorithm feeding signing and anchoring in §14.7, §14.12.3, §14.23.2. https://www.rfc-editor.org/rfc/rfc8785
+- **[RFC 9162]** Laurie, B., Messeri, E., Stradling, R., "Certificate Transparency Version 2.0", RFC 9162, December 2021 — Merkle tree and audit-path folding in §11.3.1, §14.12.3. https://www.rfc-editor.org/rfc/rfc9162
 - **[W3C VC-DATA-MODEL]** Sporny, M., Jones, T., Longley, D., et al., "Verifiable Credentials Data Model v2.0", W3C Recommendation, May 2025 — model underlying §14.6–§14.8. https://www.w3.org/TR/vc-data-model-2.0/
 - **[W3C VC-DATA-INTEGRITY]** Sporny, M., Longley, D., Allen, G., et al., "Verifiable Credential Data Integrity 1.0", W3C Recommendation, May 2025 — proof envelope in §14.7. https://www.w3.org/TR/vc-data-integrity/
 - **[W3C VC-DI-EDDSA]** Sporny, M., Longley, D., et al., "Data Integrity EdDSA Cryptosuites v1.0", W3C Recommendation, May 2025 — the `eddsa-jcs-2022` cryptosuite in §14.12a. https://www.w3.org/TR/vc-di-eddsa/
+- **[W3C VC-DI-POST-QUANTUM]** W3C Credentials Community Group, "Post-Quantum Data Integrity Cryptosuites" (Editor's Draft) — the `mldsa65-jcs-2024` cryptosuite in §14.12a. https://w3c.github.io/vc-di-post-quantum/
 - **[FIPS 204]** NIST, "Module-Lattice-Based Digital Signature Standard (ML-DSA)", FIPS 204, August 2024 — underlying primitive for `mldsa65-jcs-2024` in §14.12a. https://csrc.nist.gov/pubs/fips/204/final
 - **[FIPS 205]** NIST, "Stateless Hash-Based Digital Signature Standard (SLH-DSA)", FIPS 205, August 2024 — `SLH-DSA-SHA2-192s` detached desktop update signatures in §15.1. https://csrc.nist.gov/pubs/fips/205/final
+- **[X-Wing]** Barbosa, M., Connolly, D., Duarte, J. D., Kaiser, A., Schwabe, P., Varner, K., Westerbaan, B., "X-Wing: The Hybrid KEM You've Been Looking For", IETF Internet-Draft (`draft-connolly-cfrg-xwing-kem`) — `#key-xwing` hybrid sealing in §6.2, §14.5.1. https://datatracker.ietf.org/doc/draft-connolly-cfrg-xwing-kem/
+- **[BLAKE3]** O'Connor, J., Aumasson, J.-P., Neves, S., Wilcox-O'Hearn, Z., "BLAKE3: one function, fast everywhere", 2020 — content addressing, integrity hashes, Merkle trees, and coverage statement digests. https://github.com/BLAKE3-team/BLAKE3-specs
+- **[OpenTimestamps]** Todd, P., "OpenTimestamps Protocol", v1 — `.ots` v1 proof verification in §11.3, §14.12.3. https://opentimestamps.org
 - **[did:peer:4]** Decentralized Identity Foundation, "Peer DID Method Specification — Method 4: Short-Form and Long-Form", DIF Specification — four-key DID method used in §14.5.1. https://identity.foundation/peer-did-method-spec/#method-4-short-form-and-long-form
 - **[W3C BITSTRING-STATUS-LIST]** Sporny, M., Longley, D., et al., "Bitstring Status List v1.0", W3C Recommendation, May 2025 — revocation model in §14.11.2. https://www.w3.org/TR/vc-bitstring-status-list/
 - **[BIP-39]** Palatinus, M., Rusnak, P., Voisine, A., Bowe, S., "Mnemonic code for generating deterministic keys", Bitcoin Improvement Proposal 39, 2013. https://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki

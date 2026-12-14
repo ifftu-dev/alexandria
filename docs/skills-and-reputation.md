@@ -361,7 +361,7 @@ ReputationAssertion {
 }
 ```
 
-Stored in `reputation_assertions`, computed from non-revoked credentials that verify now and whose signed subject, skill and id match their row (`db::scoring_inputs`). The engine (`evidence/reputation.rs`) runs `on_credential_accepted` after each credential lands (`commands::credentials`, `commands::auto_issuance`) and writes only `learner` and `instructor` rows; the other roles are reserved. Each row records a fingerprint of the inputs it was computed from (`input_fingerprint`). Readers revalidate rows first: a row whose inputs changed is recomputed in place, and a row whose verified inputs are gone is kept but excluded. Current readers use `current_reputation_assertions`, which presents only valid rows. The `median_impact`, `impact_p25`, `impact_p75`, `impact_variance`, and `learner_count` columns are persisted; a sample-size confidence (`learner_count / (learner_count + 5)`) is derived on read by `commands::reputation::get_reputation`.
+Stored in `reputation_assertions`, computed from non-revoked credentials that verify now and whose signed subject, skill and id match their row (`db::scoring_inputs`). The engine (`evidence/reputation.rs`) runs `on_credential_accepted` after each credential lands (`credentials::issue`, `credentials::receive`, `credentials::auto`) and writes only `learner` and `instructor` rows; the other roles are reserved. Each row records a fingerprint of the inputs it was computed from (`input_fingerprint`). Readers revalidate rows first: a row whose inputs changed is recomputed in place, and a row whose verified inputs are gone is kept but excluded. Current readers use `current_reputation_assertions`, which presents only valid rows. The `median_impact`, `impact_p25`, `impact_p75`, `impact_variance`, and `learner_count` columns are persisted; a sample-size confidence (`learner_count / (learner_count + 5)`) is derived on read by `commands::reputation::get_reputation` and on snapshot creation by `commands::snapshot`.
 
 ### 12.4 Scoring
 
@@ -554,8 +554,8 @@ Spec section numbers below refer to that document.
 | Dynamic Sentinel-gated assessments (randomized draw, host-side grade) | `assessment::*`, `commands::assessment`, `commands::adaptive` |
 | W3C Verifiable Credentials | `domain::vc` (re-exports `alexandria-verify`), `commands::credentials` |
 | Deterministic aggregation engine (Q, M, U, C, T, L) | `aggregation::aggregate_skill_state` |
-| Type weights by verified provenance, session-status rule, freshness, provenance-weighted quality, independence (§14.14) | `aggregation::weights`, `aggregation::config` (`quality_triple`, `attested_weight`, calc version 1.5) |
-| Anti-gaming (cluster cap, inflation z-score, §14.15) | `aggregation::antigaming` |
+| Type weights by verified provenance, session-status rule, freshness, provenance-weighted quality, independence (§14.14) | `aggregation::weights`, `aggregation::config` (`quality_triple`, `attested_weight`, calc version 1.6) |
+| Anti-gaming (cluster cap `κ_cluster`, issuer inflation z-score penalty `p_I`, §14.15) | `aggregation::antigaming`, wired in `aggregation::aggregate_skill_state` and `aggregation::store` |
 | Issuer clustering / pairwise dependence (one cluster per DID) | `aggregation::independence` |
 | Persisted derived-state cache (§14.16) | `commands::aggregation` (`derived_skill_states` table) |
 | Verified scoring inputs, fingerprinted skill-state caches and reputation revalidation ([§6.1](#authenticity-trust-and-privilege), [§12.3](#123-reputationassertion)) | `db::scoring_inputs`, `commands::aggregation`, `evidence::reputation` |

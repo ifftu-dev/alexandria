@@ -1,7 +1,7 @@
 # Alexandria: Free Knowledge, Verified Skills, No Gatekeepers
 
 Status: live
-Updated: 2026-12-12
+Updated: 2026-12-14
 
 > **What this document is:** the destination, not a description of the
 > software as it stands. It argues for what Alexandria is trying to be and
@@ -41,56 +41,56 @@ But content delivery is only the beginning. Alexandria's real contribution is wh
 
 ### Skills Replace Resumes
 
-Traditional resumes are proxy documents. They summarise claims about education and experience but provide no verifiable evidence of what someone can actually do. Alexandria replaces this with **verifiable, skill-based credentials** — self-signed W3C Verifiable Credentials (under a `did:peer:4` identity) stored locally on the learner's device, optionally anchored on a public blockchain (Cardano), and independently verifiable by anyone without relying on the platform.
+Traditional resumes are proxy documents. They summarise claims about education and experience but provide no verifiable evidence of what someone can actually do. Alexandria replaces this with **verifiable, skill-based credentials** — W3C Verifiable Credentials secured with dual classical and post-quantum proofs (`eddsa-jcs-2022` and `mldsa65-jcs-2024`) under a `did:peer:4` identity, stored locally on the learner's device, optionally anchored via hash-only receipts on Cardano or OpenTimestamps, and independently verifiable by anyone without relying on the platform.
 
 When a learner demonstrates proficiency (through assessments, projects, and peer-attested evidence), they earn a **Verifiable Credential**: a cryptographic credential that records exactly what they know, at what Bloom's taxonomy level, backed by weighted evidence with confidence scores.
 
 ### Reputation Is Earned, Not Declared
 
-Instructors, assessors, and content authors build reputation not by self-promotion but through the **measurable progress of their learners**. If your students demonstrably improve, your reputation reflects that — scoped to the specific skill and level you teach, exposed as a distribution with confidence bounds rather than a single score.
+Instructors, assessors, and content authors are intended to build reputation not by self-promotion but through the **verifiable outcomes of their learners** — scoped to a specific skill and proficiency level and exposed as a distribution (median, quartiles, variance, and distinct-counterparty confidence) rather than a single global score.
 
-This means a brilliant calculus instructor isn't automatically assumed to be a brilliant statistics instructor. Expertise is granular, evidence-based, and transparent. Reputation snapshots can be anchored on-chain as CIP-68 soulbound tokens for independent verification.
+Today, the live engine computes `instructor` and `learner` reputation directly from verified Verifiable Credentials (`assessor`, `author`, and `mentor` are reserved for future pipelines): instructor rows aggregate the scores an issuer awards to distinct learners, and learner rows summarize verified skill credentials alongside the weighted §14 derived skill state. Expertise stays granular, evidence-based, and transparent. Reputation snapshots are self-issued `DerivedCredential` VCs whose hashes can be anchored on Cardano via metadata label `1697` for independent verification (the earlier CIP-68 soulbound token minting path is retired).
 
 ### Assessment Integrity Is Built In
 
-The Sentinel anti-cheat system monitors assessment integrity through multi-signal behavioral fingerprinting. Six signals run on-device, almost all of them in Rust (`src-tauri/src/sentinel/`):
+The Sentinel anti-cheat system monitors assessment integrity through multi-signal behavioral fingerprinting, native environment probes, and optional platform attestation (`device_attested` via App Attest / Play Integrity or `companion_attested` via a paired phone camera). Core on-device signals run in Rust (`src-tauri/src/sentinel/`):
 
 | Signal | Implementation |
 |---|---|
 | Keystroke autoencoder | Rust + `candle`, per-user, trained on-device (`keystroke_ae.rs`) |
 | Mouse-trajectory CNN | Rust + `candle`, reservoir-style (`mouse_cnn.rs`) |
 | Paste / typing-bot classifier | Rust, frozen ONNX via `tract` (`paste_classifier.rs`, `features.rs`) |
-| Face detection | Rust, YuNet ONNX via `tract` — bundled at compile time, fixed 640×640 input (`face_detect.rs`) |
+| Face detection & liveness | Rust, YuNet (dynamic frame resolution padded to a multiple of 32) and MiniFASNetV2 ONNX via `tract` (`face_detect.rs`, `liveness.rs`) |
 | Gaze / second-device detection | Rust, head-pose proxies + per-user calibration MLP (`gaze.rs`) |
-| Frontmost-application detection | Rust, native platform APIs (`active_app.rs`) |
+| Native environment & interview probes | Rust platform APIs for frontmost app, global hotkeys, hidden overlays, process watchlists, display topology, Android environment checks, voice activity, and longitudinal consistency (`active_app.rs`, `global_hotkeys.rs`, `hidden_overlay.rs`, `processes.rs`, `display_topology.rs`, `android_environment.rs`, `voice_activity.rs`, `consistency.rs`) |
 
-`tract` is pure Rust — no WASM, no native ONNX runtime — so every model compiles for all Tauri targets including iOS and Android. The only ML remaining in TypeScript is the LBP face embedder (`src/utils/sentinel/face-embedder.ts`, pure pixel math), which consumes the boxes YuNet detects. The per-user models are trained on-device during a calibration wizard.
+`tract` is pure Rust — no WASM, no native ONNX runtime — so every model compiles for all Tauri targets including iOS and Android. The only ML remaining in TypeScript is the LBP face embedder (`src/utils/sentinel/face-embedder.ts`, pure pixel math), which consumes the boxes YuNet detects. The four per-user models (keystroke autoencoder, mouse CNN, gaze calibration MLP, and LBP face embedder) are trained on-device during calibration.
 
-Raw behavioral data — keystrokes, mouse movements, video frames — **leaves the device only if the learner sends it**. Only derived integrity scores (0.0–1.0) and categorical flags are stored and transmitted otherwise, and that is enforced by the code architecture rather than by policy. The single exception exists for the learner's benefit: if a session is flagged, they may keep that session's evidence on-device and release it to contest the accusation. Nothing can ask them for it.
+Raw behavioral data — keystrokes, mouse movements, gaze samples, video frames — **leaves the device only if the learner sends it**. Only derived integrity scores (0.0–1.0) and categorical flags are stored and transmitted otherwise, and that is enforced by the code architecture rather than by policy. The single exception exists for the learner's benefit: if a session is flagged or placed under review, they may keep that session's evidence on-device for 14 days and release it to contest the accusation. Nothing can ask them for it.
 
 ### Governance Belongs to the Qualified
 
-Platform decisions — from curriculum standards to assessment policies — are made through **decentralised governance** where voting power derives from demonstrated expertise, not from wealth, seniority, or title. The governance structure mirrors the knowledge taxonomy: each subject area has its own DAO, elected from its highest-impact contributors.
+Platform decisions — from curriculum standards to assessment policies — are designed to be made through **decentralised governance** where voting power derives from demonstrated expertise, not from wealth, seniority, or title. The target governance structure mirrors the knowledge taxonomy: each subject area has its own DAO, elected from its highest-impact contributors with 2/3 supermajority voting and signed, verifiable governance events.
 
-Elections use 2/3 supermajority voting. Taxonomy updates are committee-gated and ratified via the P2P governance topic. Governance events are broadcast, signed, and verifiable.
+Today, the Cardano governance validators are deployed on preprod, while local DAO submission and P2P taxonomy-ratification handlers remain retired — the skill taxonomy ships bundled with the app until live DAO governance is connected.
 
 ### No Single Point of Failure
 
-Course content lives in iroh, a BLAKE3 content-addressed blob store on each device. Credentials can be anchored on Cardano (Conway era). Identity is derived from a 24-word BIP-39 mnemonic: the Cardano payment key (CIP-1852) doubles as the gossip-envelope signing key, while the libp2p peer identity is derived per device via HKDF over the payment key plus a device-local secret — so the same mnemonic on two devices produces distinct `PeerId`s. Peer discovery happens through a private Kademlia DHT with relay-based NAT traversal.
+Course content lives in iroh, a BLAKE3 content-addressed blob store on each device. Credential hashes can be anchored on Cardano (Conway era, metadata label `1697`) and verified against OpenTimestamps `.ots` proofs. Identity is derived from a 24-word BIP-39 mnemonic: four `did:peer:4` keys are derived via domain-separated HKDF-SHA256 (`#key-ed25519` signs gossip envelopes and classical VC proofs, `#key-mldsa65` signs post-quantum VC proofs, `#key-slhdsa192s` is a stateless reserve key, and `#key-xwing` seals encrypted payloads), separate from the CIP-1852 Cardano payment and stake keys; the libp2p peer identity is derived per device via HKDF over the payment key plus a device-local secret so the same mnemonic on two devices produces distinct `PeerId`s. Peer discovery happens through a private Kademlia DHT with relay-based NAT traversal.
 
-If Alexandria the organisation disappeared tomorrow, every learner's locally-held credentials would remain verifiable, every anchored credential would remain provable on-chain, and every piece of content would remain in the iroh stores of every node that pinned it. Discovery of *new* peers still depends on a hardcoded set of Alexandria relay nodes today — fully infrastructure-independent bootstrap (DNS seeds + user-pinned bootstrap lists) is on the post-launch roadmap.
+If Alexandria the organisation disappeared tomorrow, every learner's locally-held credentials would remain verifiable, every anchored credential would remain provable on-chain, and every piece of content would remain in the iroh stores of every node that pinned it. Discovery of *new* peers still depends on the bundled Alexandria relay nodes in the network profile today — fully infrastructure-independent bootstrap (DNS seeds + user-pinned bootstrap lists) is on the post-launch roadmap.
 
 ### Offline-First by Design
 
-Every operation works without network access. The local SQLite database (~96 live tables), iroh content store, and encrypted vault provide complete functionality offline. Sync is opportunistic — when connectivity returns, nodes exchange updates via GossipSub topics and cross-device sync.
+Every operation works without network access. The local SQLCipher-encrypted SQLite database (210 live tables across 81 migrations), iroh content store, and encrypted vault provide complete functionality offline. Sync is opportunistic — when connectivity returns, nodes exchange updates via GossipSub topics and encrypted cross-device sync.
 
 ### Shared Devices, Separate Lives
 
-A single laptop or phone can host any number of fully isolated learner profiles — each with its own vault, database, content cache, and network peer id. This is a first-class capability, not an afterthought: households, classrooms, and internet cafés in regions where personal hardware isn't a given can still give every learner a private, verifiable identity. Switching between profiles is one tap and one password.
+A single laptop or phone can host any number of fully isolated learner profiles — each with its own vault, database, content cache, and network peer id. This is a first-class capability, not an afterthought: households, classrooms, and internet cafés in regions where personal hardware isn't a given can still give every learner a private, verifiable identity. Switching between profiles takes one tap and a password, biometric unlock, or family PIN/adult-assisted unlock.
 
 ### Mobile Is a First-Class Node
 
-iOS and Android are not thin clients. The mobile app is a fully functional node — same P2P networking, content storage, and wallet as desktop. Multi-device support works via shared BIP-39 mnemonic with encrypted sync. Biometric unlock (Face ID / Touch ID) unlocks the selected profile via platform APIs.
+iOS and Android are not thin clients. The mobile app is a fully functional node — same P2P networking, content storage, and wallet as desktop. Multi-device support pairs devices sharing a BIP-39 mnemonic via an out-of-band pairing code with a fresh AES-256-GCM shared key. Biometric unlock (Face ID / Touch ID) unlocks the selected profile via platform APIs.
 
 ---
 
@@ -119,8 +119,8 @@ iOS and Android are not thin clients. The mobile app is a fully functional node 
 
 ### For Learners
 
-- You own your credentials. They live on your device. No platform can revoke them. No institution can gate access to your own record.
-- You control your privacy. You choose what to mint on-chain and what to keep local.
+- You own your credentials. They live on your device. No platform can revoke a third-party credential — status authority (revocation and suspension) belongs strictly to the issuer that signed it — and no institution can gate access to your own record.
+- You control your privacy. You choose what to share and what to keep local; optional on-chain anchoring records only cryptographic hashes, never personal data.
 - You learn for free. Not freemium. Not free-with-ads. Free.
 - Your identity is self-sovereign. A 24-word mnemonic is your account — no email, no password recovery service, no OAuth provider. A single device can hold multiple independent identities (profiles) when hardware is shared.
 - Your app works offline. Everything functions without connectivity. Sync happens when you're ready.
@@ -147,7 +147,7 @@ Alexandria is not another MOOC. It is an attempt to rebuild the infrastructure l
 
 By putting a full node on every device — desktop and mobile — the platform's properties (credential ownership, censorship resistance, privacy) are guaranteed by architecture rather than by policy. There is no application server to shut down, no central database to seize, no API to throttle. A credential verifies with no network at all.
 
-The honest qualification: peers still need to find each other and get through NAT, and that is what relays do. Alexandria's libp2p relays are self-hosted, open-source, listed in an on-chain registry, and runnable by anyone — losing them degrades discovery, not ownership. The iroh side is weaker today: blob transfer and tutoring media fall back to relays and DNS discovery run by a third party. Traffic is end-to-end encrypted throughout, so a relay sees who talks to whom and never what is said. Closing that gap by self-hosting iroh relays is tracked work, not a settled property.
+The honest qualification: peers still need to find each other and get through NAT, and that is what relays do. Alexandria's libp2p relays are self-hosted, open-source, bundled in the network profile, and runnable by anyone — losing them degrades discovery, not ownership (an optional on-chain registry also authorizes username-receipt issuers when configured). The iroh side is weaker today: blob transfer and tutoring media fall back to relays and DNS discovery run by a third party. Traffic is end-to-end encrypted throughout, so a relay sees who talks to whom and never what is said. Closing that gap by self-hosting iroh relays is tracked work, not a settled property. Likewise, optional server-side components — such as Alexandria Cloud for organisations running hosted assessments, the self-hosted Dolos chain HTTP endpoint, and mobile push delivery — exist for convenience without holding core learner-local records.
 
 The bet is simple: **if you make knowledge free and make proof of knowledge verifiable, the systems built on top — hiring, governance, funding, collaboration — get fairer by default.**
 

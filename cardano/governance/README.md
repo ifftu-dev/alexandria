@@ -112,7 +112,7 @@ The Rust backend integrates with these validators through:
 | Module | Purpose |
 |--------|---------|
 | `cardano/gov_tx_builder.rs` | Shared Plutus helpers (script addresses, field injection, script-hash parsing); the governance tx builders are deleted |
-| `cardano/plutus_data.rs` | Soulbound, reputation-mint and completion datum/redeemer CBOR encoding; the governance encoders are deleted |
+| `cardano/plutus_data.rs` | Completion-witness and anchor-sponsor datum/redeemer CBOR encoding; the soulbound, reputation-mint, and governance encoders are deleted |
 | `cardano/script_refs.rs` | Script hashes and reference UTxO locations |
 | `commands/snapshot.rs` | Creates signed `DerivedCredential` snapshots and optionally queues their canonical credential hash for anchoring |
 
