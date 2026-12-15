@@ -84,6 +84,10 @@ fn main() {
         // Link AVFoundation for camera capture (AVCaptureSession).
         println!("cargo:rustc-link-lib=framework=AVFoundation");
         println!("cargo:rustc-link-lib=framework=CoreFoundation");
+
+        // Link libresolv for netdev (pulled in by iroh/netwatch), which calls
+        // _res_9_ninit / _res_9_getservers / _res_9_ndestroy on Apple targets.
+        println!("cargo:rustc-link-lib=resolv");
     }
 }
 

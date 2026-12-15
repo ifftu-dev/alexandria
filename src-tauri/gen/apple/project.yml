@@ -118,8 +118,9 @@ targets:
         # time and fail at runtime with "unrecognized selector". libz and
         # CoreTelephony are what its Messaging graph (GoogleUtilities,
         # GoogleDataTransport) declares in its own linker settings, which do
-        # not reach Xcode through a static archive.
-        OTHER_LDFLAGS: $(inherited) -ObjC -lz -framework CoreTelephony
+        # not reach Xcode through a static archive. libresolv provides
+        # _res_9_{ninit,getservers,ndestroy} for netdev (via iroh/netwatch).
+        OTHER_LDFLAGS: $(inherited) -ObjC -lz -lresolv -framework CoreTelephony
       groups: [app]
     dependencies:
       - framework: libapp.a
