@@ -369,6 +369,12 @@ export function useCredentialShare(env: ShareEnvironment = defaultEnvironment())
     settle(null)
   }
 
+  /** Re-prepare the currently chosen credential (e.g. after a privacy policy change). */
+  async function recheck() {
+    if (!chosen.value || loading.value) return
+    await choose(chosen.value)
+  }
+
   function snapshotDelivery(): DeliverySnapshot | null {
     const credentialId = chosen.value?.id
     const value = share.value
@@ -524,6 +530,7 @@ export function useCredentialShare(env: ShareEnvironment = defaultEnvironment())
     open,
     choose,
     back,
+    recheck,
     invalidate,
     copyLink,
     saveFile,

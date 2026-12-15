@@ -41,7 +41,17 @@ const CREDENTIAL: VerifiableCredential = {
   issuer: 'did:peer:4zQmissuer',
   validFrom: '2026-11-01T00:00:00Z',
   credentialSubject: { id: 'did:peer:4zQmlearner', skillId: 'rust', level: 4, score: 0.9 },
-} as VerifiableCredential
+  proof: [
+    {
+      type: 'DataIntegrityProof',
+      cryptosuite: 'eddsa-jcs-2022',
+      created: '2026-12-01T10:00:00Z',
+      verificationMethod: 'did:peer:4zQmissuer#k',
+      proofPurpose: 'assertionMethod',
+      proofValue: 'z123',
+    },
+  ],
+}
 
 function sharePayload(link: string | null = 'https://verify.example/#v1.abc'): CredentialShare {
   return {
@@ -66,6 +76,17 @@ function sharePayload(link: string | null = 'https://verify.example/#v1.abc'): C
         attestation: { outcome: 'not_supplied' },
         verifiedAssuranceLevel: 'local',
         acceptanceDecision: 'accept',
+        id: 'vr-1',
+        session_id: 'sess-1',
+        attempt_id: null,
+        step: 'verify',
+        policy: 'default',
+        outcome: 'satisfied',
+        reason: null,
+        subject_ref: null,
+        detail: {},
+        commitment_hash: '00',
+        recorded_at: '2026-12-01T10:00:00Z',
       },
       trust: {
         trust: {
@@ -81,7 +102,13 @@ function sharePayload(link: string | null = 'https://verify.example/#v1.abc'): C
       },
       issuer_status_missing: false,
     },
-  } as CredentialShare
+  }
+}
+
+function setMockSetting(key: string, value: unknown): void {
+  const cell = mocks.settings[key]
+  if (cell) cell.value = value
+  else mocks.settings[key] = ref(value)
 }
 
 const render = () =>
@@ -141,13 +168,13 @@ describe('ShareCredentialModal', () => {
     expect(mocks.invoke).not.toHaveBeenCalledWith('record_credential_disclosure', expect.anything())
 
     // Turning off share links re-prepares preview without a link.
-    mocks.settings['privacy.credential_share_links_enabled'].value = false
+    setMockSetting('privacy.credential_share_links_enabled', false)
     await flushPromises()
     expect(wrapper.find('[data-testid=share-copy-link-button]').exists()).toBe(false)
     expect(wrapper.find('[data-testid=share-save-file-button]').exists()).toBe(true)
 
     // Pausing sharing invalidates the prepared preview and shows the paused warning.
-    mocks.settings['privacy.credential_sharing_enabled'].value = false
+    setMockSetting('privacy.credential_sharing_enabled', false)
     await flushPromises()
     expect(wrapper.find('[data-testid=share-preview-paused]').exists()).toBe(true)
     expect(wrapper.find('[data-testid=share-save-file-button]').exists()).toBe(false)

@@ -105,7 +105,7 @@ watch(
       return
     }
     if (flow.preview.value.kind !== 'loading') {
-      void flow.choose(flow.chosen.value)
+      void flow.recheck()
     }
   },
 )

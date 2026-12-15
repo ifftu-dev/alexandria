@@ -58,6 +58,12 @@ async function preparePresentation(wrapper: ReturnType<typeof render>) {
   await flushPromises()
 }
 
+function setMockSetting(key: string, value: unknown): void {
+  const cell = mocks.settings[key]
+  if (cell) cell.value = value
+  else mocks.settings[key] = ref(value)
+}
+
 beforeEach(() => {
   mocks.session = 'session-1'
   for (const key of Object.keys(mocks.settings)) delete mocks.settings[key]
@@ -172,12 +178,12 @@ describe('SelectiveShareModal', () => {
     await flushPromises()
     await preparePresentation(wrapper)
 
-    mocks.settings['privacy.credential_sharing_enabled'].value = false
+    setMockSetting('privacy.credential_sharing_enabled', false)
     await flushPromises()
     expect(wrapper.find('[data-testid=selective-share-copy]').attributes('disabled')).toBeDefined()
     expect(wrapper.find('[data-testid=selective-share-paused]').exists()).toBe(true)
 
-    mocks.settings['privacy.credential_sharing_enabled'].value = true
+    setMockSetting('privacy.credential_sharing_enabled', true)
     await flushPromises()
     await wrapper.find('[data-testid=selective-share-copy]').trigger('click')
     await flushPromises()
