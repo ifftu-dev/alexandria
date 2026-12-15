@@ -836,6 +836,10 @@ pub mod keys {
         default: || true,
     };
 
+    pub use crate::p2p::sync::backup::setting_keys::{
+        SYNC_CATEGORIES, SYNC_CONFLICT_STRATEGY, SYNC_PENDING_CONFLICTS,
+    };
+
     pub const USER_LANGUAGE: SettingKey<String> = SettingKey {
         key: "user.language",
         scope: Scope::Sync,
@@ -1251,6 +1255,9 @@ pub fn all_entries(
         entry!(NOTIFICATIONS_ENABLED),
         entry!(NOTIFICATIONS_PUSH_ENABLED),
         entry!(SYNC_AUTO),
+        entry!(SYNC_CATEGORIES),
+        entry!(SYNC_CONFLICT_STRATEGY),
+        entry!(SYNC_PENDING_CONFLICTS),
         entry!(USER_LANGUAGE),
         entry!(UI_DISMISSED_LOCALE_NOTICES),
         entry!(VIDEO_DEFAULT_VOLUME),
@@ -1374,6 +1381,9 @@ pub fn lookup(key: &str) -> Option<KeyMeta> {
     check!(NOTIFICATIONS_ENABLED);
     check!(NOTIFICATIONS_PUSH_ENABLED);
     check!(SYNC_AUTO);
+    check!(SYNC_CATEGORIES);
+    check!(SYNC_CONFLICT_STRATEGY);
+    check!(SYNC_PENDING_CONFLICTS);
     check!(USER_LANGUAGE);
     check!(UI_DISMISSED_LOCALE_NOTICES);
     check!(VIDEO_DEFAULT_VOLUME);
@@ -1702,6 +1712,29 @@ mod tests {
         assert_eq!(
             lookup("learning.revision_cadence").unwrap().allowed_values,
             Some(&["daily", "every_two_days", "weekly"][..])
+        );
+    }
+
+    #[test]
+    fn sync_backup_keys_are_registered_with_expected_scopes() {
+        let entries = all_entries(&std::collections::HashMap::new());
+        let expected = [
+            ("sync.categories", Scope::Sync, "json"),
+            ("sync.conflict_strategy", Scope::Device, "string"),
+            ("sync.pending_conflicts", Scope::Device, "json"),
+        ];
+        for (key, scope, kind) in expected {
+            assert_eq!(lookup_meta(key), Some((scope, kind)), "key {key}");
+            assert!(
+                entries
+                    .iter()
+                    .any(|e| e.key == key && e.scope == scope && e.kind == kind),
+                "missing entry {key}"
+            );
+        }
+        assert_eq!(
+            lookup("sync.conflict_strategy").unwrap().allowed_values,
+            Some(&["lww", "keep_local", "keep_remote", "manual"][..])
         );
     }
 }

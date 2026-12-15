@@ -125,7 +125,10 @@ const SECTIONS = computed<SectionMeta[]>(() => [
       { id: 'input', keywords: ['keyboard shortcuts', 'keybindings', 'hotkeys', 'touch gestures', 'gestures', 'swipe', 'double tap'] },
     ] },
   { id: 'system', label: t('settings.nav.sections.system.label'), desc: t('settings.nav.sections.system.desc'),
-    keywords: ['storage', 'disk', 'quota', 'cache', 'free space', 'evict', 'network', 'p2p', 'node', 'peers'] },
+    keywords: ['storage', 'disk', 'quota', 'cache', 'free space', 'evict', 'network', 'p2p', 'node', 'peers', 'sync', 'devices', 'paired devices', 'conflicts', 'offline', 'backup', 'recovery', 'encrypted backup'],
+    groups: [
+      { id: 'sync-backup', keywords: ['sync', 'devices', 'paired devices', 'conflicts', 'offline', 'backup', 'recovery', 'encrypted backup'] },
+    ] },
   { id: 'plugins', label: t('settings.nav.sections.plugins.label'), desc: t('settings.nav.sections.plugins.desc'),
     keywords: ['plugin', 'install', 'uninstall', 'enable', 'disable', 'capability', 'donate', 'instructor', 'review', 'irl', 'music'] },
   { id: 'guardian', label: t('settings.nav.sections.guardian.label'), desc: t('settings.nav.sections.guardian.desc'),
@@ -1048,6 +1051,23 @@ function onSectionClick(s: SectionMeta) {
                   <UpdatePanel />
                   <NotificationsPanel />
                   <SearchPackSetting />
+
+                  <div data-settings-group="sync-backup" class="scroll-mt-4">
+                    <h4 class="settings-group-title">{{ $t('dashboard.sync.title') }}</h4>
+                    <div class="rounded-lg border border-border p-4 flex flex-wrap items-center justify-between gap-3">
+                      <p class="text-sm text-muted-foreground">{{ $t('dashboard.sync.subtitle') }}</p>
+                      <div class="flex flex-wrap items-center gap-2">
+                        <AppButton
+                          variant="outline"
+                          size="sm"
+                          data-testid="settings-open-sync"
+                          @click="router.push('/sync')"
+                        >
+                          {{ $t('dashboard.sync.title') }}
+                        </AppButton>
+                      </div>
+                    </div>
+                  </div>
 
                   <div>
                     <h4 class="settings-group-title">{{ $t('settings.storage.title') }}</h4>
