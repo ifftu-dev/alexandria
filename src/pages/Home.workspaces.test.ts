@@ -21,6 +21,10 @@ vi.mock('vue-router', () => ({
   useRouter: () => ({ push: mocks.push }),
 }))
 vi.mock('@/composables/useProfiles', () => ({
+  useProfiles: () => ({
+    activeProfileId: ref<string | null>('profile-1'),
+    isLockBlocked: ref(false),
+  }),
   onProfileLocked: vi.fn(() => () => {}),
   onProfileReady: vi.fn(() => () => {}),
 }))

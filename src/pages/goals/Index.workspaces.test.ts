@@ -1,6 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ref } from 'vue'
 import type { SettingEntry } from '@/composables/useSettings'
 import goalsLocale from '@/locales/en/goals.json'
 import commonLocale from '@/locales/en/common.json'
@@ -21,6 +22,10 @@ vi.mock('vue-router', () => ({
   useRouter: () => ({ push: mocks.push, replace: mocks.replace }),
 }))
 vi.mock('@/composables/useProfiles', () => ({
+  useProfiles: () => ({
+    activeProfileId: ref<string | null>('profile-1'),
+    isLockBlocked: ref(false),
+  }),
   onProfileLocked: vi.fn(() => () => {}),
   onProfileReady: vi.fn(() => () => {}),
 }))
