@@ -32,9 +32,7 @@ export async function profileLanding(): Promise<string | null> {
       && !status.reopen_after_activation
       && account.isParent.value
     ) {
-      path = settings.byKey.value.get('guardian.start_screen')?.current_value === 'planner'
-        ? '/guardian?tab=planner'
-        : '/guardian?tab=notebooks'
+      path = '/guardian'
     }
   } catch {
     /* An unavailable preference falls back to the normal home. */

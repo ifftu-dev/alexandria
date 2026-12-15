@@ -68,7 +68,7 @@ export function useWidgetConfig() {
   const { roles } = useAccountStatus()
 
   const configuredWidgets = computed<ResolvedDashboardWidget[]>(() =>
-    resolveWidgetsForRoles(configMap.value, roles.value),
+    resolveWidgetsForRoles(configMap.value, roles?.value ?? ['learner']),
   )
 
   /** Enabled, role-filtered widgets sorted in configured order. */

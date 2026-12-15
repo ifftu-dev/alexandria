@@ -14,8 +14,7 @@ import { useGoals } from '@/composables/useGoals'
 import { useAccountStatus } from '@/composables/useAccountStatus'
 import { useDashboardWidgetPreferences } from '@/composables/useWidgetConfig'
 import { useAutomationRules } from '@/composables/useAutomationRules'
-import { useGuardian } from '@/composables/useGuardian'
-import { pluginAutomationText } from '@/domain/pluginAutomationMessages'
+import { usePluginAutomationI18n } from '@/domain/pluginAutomationMessages'
 import { ALL_LEARNING_WORKSPACE_ID, useWorkspaces } from '@/composables/useWorkspaces'
 import { StatusBadge, AppButton, InfoTip, AppModal, MotionList } from '@/components/ui'
 import WidgetConfigPanel from '@/components/settings/WidgetConfigPanel.vue'
@@ -50,7 +49,8 @@ const {
   getWidgetOption: getDashboardWidgetOption,
 } = useDashboardWidgetPreferences()
 const { reminders: automationReminders, dismissReminder } = useAutomationRules()
-const { children: guardianChildren, refreshLinks: refreshGuardianLinks } = useGuardian()
+const { pt: pluginAutomationText } = usePluginAutomationI18n()
+const guardianChildCount = ref(0)
 const instructorInboxCount = ref(0)
 
 function widgetSlotOrder(id: Parameters<typeof isDashboardWidgetEnabled>[0]): number {
@@ -67,15 +67,15 @@ const continueLearningShowProgress = computed(() =>
 const displayedEnrollments = computed(() =>
   filteredEnrollments.value.slice(0, Math.max(1, continueLearningMaxItems.value)),
 )
-const remindersShowDismissed = computed(() =>
-  getDashboardWidgetOption('automation_reminders', 'showDismissed', false),
+const remindersShowCompleted = computed(() =>
+  getDashboardWidgetOption('automation_reminders', 'showCompleted', false),
 )
 const remindersMaxItems = computed(() =>
-  getDashboardWidgetOption('automation_reminders', 'maxItems', 5),
+  getDashboardWidgetOption('automation_reminders', 'maxItems', 4),
 )
 const visibleAutomationReminders = computed(() =>
   automationReminders.value
-    .filter((r) => remindersShowDismissed.value || !r.dismissedAt)
+    .filter((r) => remindersShowCompleted.value || !r.completed)
     .slice(0, Math.max(1, remindersMaxItems.value)),
 )
 const {
@@ -214,8 +214,12 @@ onMounted(() => {
       .then((items) => { instructorInboxCount.value = items.length })
       .catch(() => { instructorInboxCount.value = 0 })
   }
-  if (isParent.value) {
-    void refreshGuardianLinks().catch(() => {})
+  if (isParent?.value) {
+    void invoke<{ role: string }[]>('guardian_list_links')
+      .then((links) => {
+        guardianChildCount.value = links.filter((l) => l.role === 'guardian').length
+      })
+      .catch(() => { guardianChildCount.value = 0 })
   }
 })
 
@@ -935,7 +939,7 @@ onMounted(async () => {
           <p class="text-xs text-muted-foreground mt-0.5">{{ pluginAutomationText('widgets.items.family_planner.description') }}</p>
         </div>
         <AppButton variant="outline" size="xs" @click="router.push('/guardian?tab=planner')">
-          {{ $t('guardian.notebook.planner') }} ({{ guardianChildren.length }})
+          {{ $t('guardian.notebook.planner') }} ({{ guardianChildCount }})
         </AppButton>
       </section>
 
@@ -959,14 +963,17 @@ onMounted(async () => {
             class="flex items-start justify-between gap-3 rounded-lg border border-border/70 bg-background/60 px-3 py-2 text-xs"
             :data-testid="`home-reminder-${rem.id}`"
           >
-            <span class="text-foreground">{{ rem.message }}</span>
+            <span class="min-w-0 flex-1 text-foreground">
+              <strong class="font-medium">{{ rem.title }}</strong>
+              <span v-if="rem.note" class="block text-muted-foreground">{{ rem.note }}</span>
+            </span>
             <AppButton
-              v-if="!rem.dismissedAt"
+              v-if="!rem.completed"
               variant="ghost"
               size="xs"
               @click="dismissReminder(rem.id)"
             >
-              {{ pluginAutomationText('automation.dismissReminder') }}
+              {{ pluginAutomationText('automation.reminders.dismiss') }}
             </AppButton>
           </li>
         </ul>
