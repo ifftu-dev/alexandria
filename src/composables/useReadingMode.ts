@@ -53,6 +53,8 @@ export interface ReadingModeOptions {
   phone: Ref<boolean>
   /** Changes on entry to every lesson. */
   lessonKey: Ref<string | null | undefined>
+  /** When false, keep mobile reading bars static instead of hiding on scroll. */
+  autoHide?: Ref<boolean>
   onPositionChange: () => void
 }
 
@@ -62,12 +64,12 @@ export interface ReadingModeOptions {
  * scroller plus taps, focus and lesson entry (`readingChromeShown`).
  * `active` is false wherever chrome stays static.
  */
-export function useReadingMode({ scroller, header, footer, lessonType, phone, lessonKey, onPositionChange }: ReadingModeOptions) {
+export function useReadingMode({ scroller, header, footer, lessonType, phone, lessonKey, autoHide, onPositionChange }: ReadingModeOptions) {
   const shown = ref(true)
   // The bars' heights, so the lesson can pad its own ends while they overlay it.
   const insets = ref({ top: 0, bottom: 0 })
   const bars = [header, footer]
-  const active = computed(() => phone.value && lessonType.value === 'text')
+  const active = computed(() => phone.value && lessonType.value === 'text' && (autoHide?.value ?? true))
   let lastTop = 0
   let direction: 'up' | 'down' | null = null
   let travel = 0

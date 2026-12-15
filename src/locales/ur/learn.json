@@ -200,5 +200,120 @@
     "privateAttempt": "یہ کوشش اس بالغ کو نہیں بھیجی جائے گی۔",
     "shorterTitle": "تصویر کی وضاحت مختصر کریں۔",
     "recallAloud": "سبق دوبارہ کھولنے سے پہلے جواب بولنے کی کوشش کریں۔"
+  },
+  "personalization": {
+    "controlsButton": "Reading & focus",
+    "modalTitle": "Reading & focus preferences",
+    "tabReading": "Reading",
+    "tabFocus": "Focus",
+    "fontScale": "Text size",
+    "scales": {
+      "compact": "Compact",
+      "default": "Default",
+      "large": "Large",
+      "xlarge": "Extra large"
+    },
+    "lineHeight": "Line spacing",
+    "lineHeights": {
+      "tight": "Tight",
+      "comfortable": "Comfortable",
+      "relaxed": "Relaxed"
+    },
+    "measure": "Reading width",
+    "measures": {
+      "narrow": "Narrow",
+      "medium": "Medium",
+      "wide": "Wide"
+    },
+    "fontFamily": "Typeface",
+    "fontFamilies": {
+      "sans": "Sans",
+      "serif": "Serif",
+      "mono": "Mono"
+    },
+    "previewSample": "Readable typography helps you stay immersed in long lessons across phone and desktop screens.",
+    "focusModeLabel": "Focus mode",
+    "focusModeDesc": "Collapse the chapter sidebar and secondary header chrome while studying.",
+    "focusBanner": "Focus mode active",
+    "exitFocusMode": "Exit focus mode",
+    "autoHideLabel": "Auto-hide mobile reading bars",
+    "autoHideDesc": "Hide the top and bottom player bars when scrolling down a text lesson on phones.",
+    "dimControlsLabel": "Dim secondary controls",
+    "dimControlsDesc": "Soften surrounding player controls until you hover or focus them.",
+    "assessmentFocusNote": "Integrity monitoring stays visible during graded assessments.",
+    "focusTimerTitle": "Focus session timer",
+    "focusTimerDesc": "Choose a session length and run a quiet countdown while you study.",
+    "timerStart": "Start session",
+    "timerPause": "Pause",
+    "timerReset": "Reset timer",
+    "resetDefaults": "Reset defaults"
+  },
+  "planner": {
+    "title": "Study planner",
+    "subtitle": "Personalize your weekly study target and pace using your enrolled courses.",
+    "dailyGoalLabel": "Daily study goal",
+    "paceLabel": "Study pace",
+    "paces": {
+      "steady": "Steady",
+      "balanced": "Balanced",
+      "intensive": "Intensive"
+    },
+    "studyDaysLabel": "Study days",
+    "days": {
+      "mon": "Mon",
+      "tue": "Tue",
+      "wed": "Wed",
+      "thu": "Thu",
+      "fri": "Fri",
+      "sat": "Sat",
+      "sun": "Sun"
+    },
+    "weeklyTarget": "Weekly target",
+    "remainingLessons": "Remaining lessons",
+    "estimatedHorizon": "Estimated horizon",
+    "weeksCount": "{count} wk",
+    "allCaughtUp": "All caught up",
+    "emptyCourses": "Enroll in a course to build a personalized study schedule from your remaining lessons.",
+    "courseEstimate": "{lessons} lessons left · ~{minutes} min · ~{days} study days",
+    "nextLesson": "Next: {title}",
+    "resumeLesson": "Resume"
+  },
+  "revision": {
+    "title": "Revision queue",
+    "subtitle": "Tune how often recall questions and course reviews appear in your study sessions.",
+    "cadenceLabel": "Revision cadence",
+    "cadences": {
+      "daily": "Daily",
+      "every_two_days": "Every 2 days",
+      "weekly": "Weekly"
+    },
+    "limitLabel": "Session cap",
+    "autoPromptLabel": "Surface due revisions automatically",
+    "autoPromptDesc": "Combine saved recall questions with completed lessons and lower-scoring quizzes.",
+    "pausedNote": "Automatic revision prompts are paused. Turn them back on to view your due queue.",
+    "emptyQueue": "Nothing is due for revision yet. Save recall questions or complete lessons to build your queue.",
+    "queueCount": "Showing {count} of up to {limit} items for this session.",
+    "reasonRecall": "Recall question",
+    "reasonLowScore": "Review · {score}%",
+    "reasonSpaced": "Spaced review",
+    "openLesson": "Open lesson"
+  },
+  "analytics": {
+    "title": "Learning analytics",
+    "subtitle": "Choose the window and signals shown from your local course progress.",
+    "windowLabel": "Time window",
+    "windowDays": "Last {count} days",
+    "showPaceLabel": "Show pace forecast",
+    "showRetentionLabel": "Show mastery & retention",
+    "activeCourses": "Active courses",
+    "completedCourses": "Completed",
+    "lessonsInWindow": "Lessons ({count}d)",
+    "studyTime": "Completed time",
+    "paceTitle": "Pace attainment",
+    "paceSummary": "{completed} min completed against a {target} min weekly target.",
+    "retentionTitle": "Mastery & retention",
+    "averageScore": "Avg score: {score}% ({count} graded)",
+    "noScoresYet": "No graded assessments yet",
+    "recallSaved": "Saved recall questions: {count}"
   }
 }

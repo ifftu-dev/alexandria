@@ -1,15 +1,20 @@
 <script setup lang="ts">
 import LearnerPlanner from '@/components/guardian/LearnerPlanner.vue'
+import StudyPlannerPanel from '@/components/learn/StudyPlannerPanel.vue'
+import RevisionDeckPanel from '@/components/learn/RevisionDeckPanel.vue'
+import LearningAnalyticsPanel from '@/components/learn/LearningAnalyticsPanel.vue'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import NotebookTransparency from '@/components/guardian/NotebookTransparency.vue'
 import NotebookShare from '@/components/guardian/NotebookShare.vue'
 import { AppButton } from '@/components/ui'
 import { useLearnerNotebook } from '@/composables/useLearnerNotebook'
+import { useLearningInsights } from '@/composables/useLearningInsights'
 import type { SavedRecallQuestion } from '@/types'
 
 const route = useRoute()
 const notebook = useLearnerNotebook()
+const insights = useLearningInsights()
 const questions = ref<SavedRecallQuestion[]>([])
 const draft = ref('')
 const busy = ref(false)
@@ -37,11 +42,18 @@ async function save() {
     draft.value = ''
   })
 }
-onMounted(() => refresh())
+async function reviewRecall(id: string, retire: boolean) {
+  await refresh(() => notebook.reviewQuestion(id, retire))
+}
+
+onMounted(() => {
+  void refresh()
+  void insights.refresh()
+})
 </script>
 
 <template>
-  <main class="mx-auto max-w-2xl space-y-6 p-4">
+  <main class="mx-auto max-w-3xl space-y-6 p-4">
     <h1 class="text-2xl font-bold">{{ $t('learn.notebook.title') }}</h1>
     <section class="space-y-3 rounded-xl border border-border p-4">
       <h2 class="text-lg font-semibold">{{ $t('learn.notebook.recall') }}</h2>
@@ -65,6 +77,18 @@ onMounted(() => refresh())
       </article>
       <p v-if="error" role="alert">{{ error }}</p>
     </section>
+    <StudyPlannerPanel :snapshots="insights.snapshots.value" :loading="insights.loading.value" />
+    <RevisionDeckPanel
+      :questions="questions"
+      :snapshots="insights.snapshots.value"
+      :busy="busy"
+      @review-recall="reviewRecall"
+    />
+    <LearningAnalyticsPanel
+      :snapshots="insights.snapshots.value"
+      :recall-count="questions.length"
+      :loading="insights.loading.value"
+    />
     <NotebookShare :lesson-id="element" />
     <NotebookTransparency />
     <LearnerPlanner />
