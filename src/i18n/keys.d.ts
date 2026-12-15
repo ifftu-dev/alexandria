@@ -4841,6 +4841,7 @@ export type MessageKey =
   | 'settings.personalization.input.gestureNames.two-finger-swipe-left'
   | 'settings.personalization.input.gestureNames.two-finger-swipe-right'
   | 'settings.personalization.input.gestureNames.two-finger-swipe-up'
+  | 'settings.personalization.input.gestureUnavailableError'
   | 'settings.personalization.input.gesturesActionAria'
   | 'settings.personalization.input.gesturesAlternative'
   | 'settings.personalization.input.gesturesDeviceNote'

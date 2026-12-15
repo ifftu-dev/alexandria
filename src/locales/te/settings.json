@@ -185,7 +185,8 @@
         "two-finger-double-tap": "Two-finger double tap"
       },
       "saveShortcutError": "Could not save keyboard shortcuts: {msg}",
-      "saveGestureError": "Could not save touch gesture settings: {msg}"
+      "saveGestureError": "Could not save touch gesture settings: {msg}",
+      "gestureUnavailableError": "ఈ పరికరంలో టచ్ జెస్చర్ సెట్టింగ్‌లు ఇంకా సిద్ధంగా లేవు."
     }
   },
   "storage": {

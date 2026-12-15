@@ -200,7 +200,8 @@
         "two-finger-double-tap": "Two-finger double tap"
       },
       "saveShortcutError": "Could not save keyboard shortcuts: {msg}",
-      "saveGestureError": "Could not save touch gesture settings: {msg}"
+      "saveGestureError": "Could not save touch gesture settings: {msg}",
+      "gestureUnavailableError": "Touch gesture settings are not ready on this device yet."
     }
   },
   "storage": {
