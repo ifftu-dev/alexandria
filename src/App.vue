@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch, watchEffect } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watchEffect } from 'vue'
 import { profileLanding } from '@/composables/profileLanding'
 import { profileAccess } from '@/router'
 import { useRoute, useRouter } from 'vue-router'
@@ -7,11 +7,12 @@ import { useLocalApi } from '@/composables/useLocalApi'
 import { useProfiles, onProfileLocked, onProfileReady } from '@/composables/useProfiles'
 import { useAccountStatus } from '@/composables/useAccountStatus'
 import { initTheme, initThemeFromSettings } from '@/composables/useTheme'
+import { initAppearanceFromSettings } from '@/composables/useAppearance'
 import { initLocaleFromSettings } from '@/composables/useLocale'
 import { initShortcutsFromSettings } from '@/composables/useKeyboardShortcuts'
 import { initSentinelFlagsFromSettings, useSentinel } from '@/composables/useSentinel'
 import { initUpdateCheck } from '@/composables/useAppUpdate'
-import { clearSettingsCache, useSetting, useSettings } from '@/composables/useSettings'
+import { clearSettingsCache, useSettings } from '@/composables/useSettings'
 import { isMac } from '@/composables/usePlatform'
 import { useSentinelView } from '@/composables/useSentinelView'
 import { useDiagnostics } from '@/composables/useDiagnostics'
@@ -32,12 +33,6 @@ import InstallCliDialog from '@/components/developer/InstallCliDialog.vue'
 import DiagnosticsControls from '@/components/developer/DiagnosticsControls.vue'
 import UpdateBanner from '@/components/update/UpdateBanner.vue'
 import InterviewLinkConfirm from '@/components/organisations/InterviewLinkConfirm.vue'
-
-const contrast = useSetting<boolean>('guardian.high_contrast')
-watch(contrast.ref, enabled => {
-  if (enabled) document.documentElement.dataset.contrast = 'high'
-  else delete document.documentElement.dataset.contrast
-}, { immediate: true })
 
 const { invoke } = useLocalApi()
 
@@ -170,6 +165,7 @@ async function hydrateProfileScopedState() {
     await useSettings().initialize()
     await Promise.all([
       initThemeFromSettings(),
+      initAppearanceFromSettings(),
       initLocaleFromSettings(),
       initShortcutsFromSettings(),
       initSentinelFlagsFromSettings(),

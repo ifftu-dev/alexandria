@@ -163,6 +163,14 @@ const dash = computed(() => 2 * Math.PI * 20)
       </div>
       <div class="flex shrink-0 flex-wrap items-center gap-2">
         <AppButton
+          variant="outline"
+          size="sm"
+          data-testid="goals-open-skills"
+          @click="router.push('/skills')"
+        >
+          {{ $t('nav.goalsBar.openSkills') }}
+        </AppButton>
+        <AppButton
           v-if="goals.length > 1"
           variant="outline"
           size="sm"

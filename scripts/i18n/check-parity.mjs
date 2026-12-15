@@ -175,6 +175,22 @@ const PENDING_TRANSLATION = [
   'instructor.compose.blockerIrlPreviewRequired',
   'instructor.editors.plugin.capabilities.',
   'instructor.editors.irlReview.',
+  // Personalization 01–06 (settings hub, mobile/desktop navigation, More hub,
+  // appearance preview, Home widgets, private workspaces). English-only pending
+  // the next translation pass; renders in English via the i18n fallback.
+  'nav.primary.more',
+  'nav.primary.family',
+  'nav.primary.progress',
+  'nav.primary.alerts',
+  'nav.primary.classes',
+  'nav.primary.tutoring',
+  'nav.more.',
+  'nav.goalsBar.',
+  'settings.hub.',
+  'settings.navigation.',
+  'settings.appearance.',
+  'settings.dashboard.',
+  'settings.workspaces.',
 ]
 
 const isPending = (key) => PENDING_TRANSLATION.some((p) => key.startsWith(p))

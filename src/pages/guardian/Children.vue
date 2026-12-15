@@ -23,6 +23,14 @@ const accepting = ref(false)
 const addError = ref('')
 const start = useSetting<string>('guardian.start_screen')
 const selected = ref<string | null>(null)
+watch(
+  () => route.query.tab,
+  (tab) => {
+    if (tab === 'planner' || tab === 'notebooks') selected.value = tab
+    else if (tab === undefined) selected.value = null
+  },
+  { immediate: true },
+)
 const activeTab = computed({
   get: () => selected.value ?? (start.ref.value === 'planner' ? 'planner' : 'notebooks'),
   set: value => { selected.value = value },

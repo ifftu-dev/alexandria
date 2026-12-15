@@ -23,7 +23,8 @@ import { useChatAvailability } from '@/composables/useChatAvailability'
 import { CANDIDATE_INTERVIEWS_PATH } from '@/utils/candidateInterviews'
 
 import { usePhoneTopBar } from '@/composables/usePhoneTopBar'
-import { instructorPhoneTabs, phoneTabs, routeTitles } from '@/layouts/phoneNavigation'
+import { useNavigationLayout } from '@/composables/useNavigationLayout'
+import { routeTitles } from '@/layouts/phoneNavigation'
 
 const { t } = useI18n()
 defineProps<{ sidebarCollapsed: boolean }>()
@@ -31,7 +32,10 @@ const emit = defineEmits<{ toggleSidebar: [] }>()
 
 const router = useRouter()
 const route = useRoute()
-const tab = computed(() => (isInstructorMode.value ? instructorPhoneTabs : phoneTabs).find(item => route.path.replace(/\/$/, '') === item.path))
+const { mobileTabs, topBarPinned } = useNavigationLayout()
+const tab = computed(() =>
+  mobileTabs.value.find((item) => route.path.replace(/\/$/, '') === item.path.split('?')[0]),
+)
 const phonePage = usePhoneTopBar()
 const phoneHeading = ref<HTMLElement | null>(null)
 const phoneTitle = computed(() => {
@@ -309,8 +313,22 @@ const avatarEmoji = computed(() => {
       </button>
     </div>
 
-    <!-- Right: mode switch + P2P + theme + avatar -->
+    <!-- Right: pinned shortcuts + mode switch + P2P + theme + avatar -->
     <div class="topbar-right">
+      <div v-if="topBarPinned.length > 0" class="hidden lg:flex items-center gap-1" data-testid="topbar-pinned">
+        <button
+          v-for="pin in topBarPinned"
+          :key="pin.id"
+          type="button"
+          class="pressable inline-flex items-center gap-1 rounded-md border border-border/70 bg-card/80 px-2 py-1 text-xs font-medium text-foreground hover:border-primary/50 hover:text-primary"
+          :class="route.path === pin.path.split('?')[0] ? 'border-primary/60 text-primary bg-primary/5' : ''"
+          :title="t(pin.labelKey)"
+          @click="router.push(pin.path)"
+        >
+          <span class="max-w-24 truncate">{{ t(pin.mobileLabelKey ?? pin.labelKey) }}</span>
+        </button>
+      </div>
+
       <!-- Learner ⇄ Instructor switch (instructor accounts only).
            The utility sits on a plain wrapper: the component's own scoped
            `.mode-switcher[data-v-…] { display: flex }` outranks `hidden`, so on

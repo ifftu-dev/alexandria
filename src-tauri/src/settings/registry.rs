@@ -277,6 +277,172 @@ pub mod keys {
         default: || JsonSetting(serde_json::json!({})),
     };
 
+    pub const UI_ACCENT: SettingKey<String> = SettingKey {
+        key: "ui.accent",
+        scope: Scope::Sync,
+        allowed_values: Some(&["indigo", "emerald", "amber", "rose", "sky", "violet"]),
+        category: "Appearance",
+        label: "Accent colour",
+        description: "Primary accent palette used for interactive highlights and focus rings.",
+        default: || "indigo".to_string(),
+    };
+
+    pub const UI_DENSITY: SettingKey<String> = SettingKey {
+        key: "ui.density",
+        scope: Scope::Device,
+        allowed_values: Some(&["compact", "comfortable", "spacious"]),
+        category: "Appearance",
+        label: "Interface density",
+        description: "Controls spacing and card padding on this device.",
+        default: || "comfortable".to_string(),
+    };
+
+    pub const UI_FONT_SCALE: SettingKey<String> = SettingKey {
+        key: "ui.font_scale",
+        scope: Scope::Device,
+        allowed_values: Some(&["sm", "md", "lg", "xl"]),
+        category: "Appearance",
+        label: "Text size",
+        description: "Adjusts interface text scale on this device.",
+        default: || "md".to_string(),
+    };
+
+    pub const UI_HIGH_CONTRAST: SettingKey<bool> = SettingKey {
+        key: "ui.high_contrast",
+        scope: Scope::Device,
+        allowed_values: None,
+        category: "Appearance",
+        label: "High contrast",
+        description: "Strengthens borders, focus outlines, and text contrast on this device.",
+        default: || false,
+    };
+
+    pub const UI_REDUCE_TRANSPARENCY: SettingKey<bool> = SettingKey {
+        key: "ui.reduce_transparency",
+        scope: Scope::Device,
+        allowed_values: None,
+        category: "Appearance",
+        label: "Reduce transparency",
+        description:
+            "Replaces translucent overlays and blur effects with solid surfaces on this device.",
+        default: || false,
+    };
+
+    // ── Settings hub ───────────────────────────────────────────
+    pub const SETTINGS_FAVORITES: SettingKey<JsonSetting> = SettingKey {
+        key: "settings.favorites",
+        scope: Scope::Sync,
+        allowed_values: None,
+        category: "Settings",
+        label: "Favorite settings",
+        description: "Pinned setting keys and section ids for quick access.",
+        default: || JsonSetting(serde_json::json!([])),
+    };
+
+    pub const SETTINGS_VIEW_TIER: SettingKey<String> = SettingKey {
+        key: "settings.view_tier",
+        scope: Scope::Device,
+        allowed_values: Some(&["essentials", "advanced", "all"]),
+        category: "Settings",
+        label: "Settings detail level",
+        description:
+            "Whether Settings defaults to Essentials, Advanced, or All settings on this device.",
+        default: || "essentials".to_string(),
+    };
+
+    // ── Navigation (device-local layouts) ──────────────────────
+    pub const NAV_MOBILE_TABS: SettingKey<JsonSetting> = SettingKey {
+        key: "nav.mobile_tabs",
+        scope: Scope::Device,
+        allowed_values: None,
+        category: "Navigation",
+        label: "Mobile tab bar layout",
+        description: "Per-role mobile bottom tabs (3-5 tabs, More always last) on this device.",
+        default: || JsonSetting(serde_json::json!({})),
+    };
+
+    pub const NAV_DESKTOP_LAYOUT: SettingKey<JsonSetting> = SettingKey {
+        key: "nav.desktop_layout",
+        scope: Scope::Device,
+        allowed_values: None,
+        category: "Navigation",
+        label: "Desktop sidebar layout",
+        description:
+            "Per-role desktop sidebar item order, hidden items, and sections on this device.",
+        default: || JsonSetting(serde_json::json!({})),
+    };
+
+    pub const NAV_TOPBAR_PINNED: SettingKey<JsonSetting> = SettingKey {
+        key: "nav.topbar_pinned",
+        scope: Scope::Device,
+        allowed_values: None,
+        category: "Navigation",
+        label: "Pinned top bar shortcuts",
+        description: "Destination ids pinned to the desktop top bar on this device.",
+        default: || JsonSetting(serde_json::json!([])),
+    };
+
+    pub const NAV_LANDING_PAGE: SettingKey<String> = SettingKey {
+        key: "nav.landing_page",
+        scope: Scope::Device,
+        allowed_values: Some(&[
+            "auto",
+            "/home",
+            "/goals",
+            "/skills",
+            "/classrooms",
+            "/tutoring",
+            "/courses",
+            "/discussions",
+            "/community",
+            "/instructor",
+            "/instructor/courses",
+            "/instructor/inbox",
+            "/guardian",
+        ]),
+        category: "Navigation",
+        label: "Default landing page",
+        description: "Where Alexandria opens after unlocking this profile on this device.",
+        default: || "auto".to_string(),
+    };
+
+    // ── Home dashboard & workspaces ────────────────────────────
+    pub const HOME_WIDGETS: SettingKey<JsonSetting> = SettingKey {
+        key: "home.widgets",
+        scope: Scope::Sync,
+        allowed_values: None,
+        category: "Dashboard",
+        label: "Home dashboard widgets",
+        description: "Order and visibility of widgets on the Home dashboard.",
+        default: || {
+            JsonSetting(serde_json::json!({
+                "order": ["hero", "interviews", "cockpit", "goals", "enrolled", "recommended", "tutorials"],
+                "hidden": []
+            }))
+        },
+    };
+
+    pub const WORKSPACES_LIST: SettingKey<JsonSetting> = SettingKey {
+        key: "workspaces.list",
+        scope: Scope::Sync,
+        allowed_values: None,
+        category: "Workspaces",
+        label: "Private workspaces",
+        description:
+            "Named private learning workspaces over your existing courses, goals, and classrooms.",
+        default: || JsonSetting(serde_json::json!([])),
+    };
+
+    pub const WORKSPACES_ACTIVE_ID: SettingKey<String> = SettingKey {
+        key: "workspaces.active_id",
+        scope: Scope::Device,
+        allowed_values: None,
+        category: "Workspaces",
+        label: "Active workspace",
+        description: "Currently selected workspace id on this device (`all` for All Learning).",
+        default: || "all".to_string(),
+    };
+
     // ── Input ──────────────────────────────────────────────────
     pub const UI_KEYBOARD_SHORTCUTS: SettingKey<JsonSetting> = SettingKey {
         key: "input.keyboard_shortcuts",
@@ -751,6 +917,20 @@ pub fn all_entries(
         entry!(UI_ACTIVE_MODE),
         entry!(UI_SIDEBAR_COLLAPSED),
         entry!(UI_SIDEBAR_SECTIONS),
+        entry!(UI_ACCENT),
+        entry!(UI_DENSITY),
+        entry!(UI_FONT_SCALE),
+        entry!(UI_HIGH_CONTRAST),
+        entry!(UI_REDUCE_TRANSPARENCY),
+        entry!(SETTINGS_FAVORITES),
+        entry!(SETTINGS_VIEW_TIER),
+        entry!(NAV_MOBILE_TABS),
+        entry!(NAV_DESKTOP_LAYOUT),
+        entry!(NAV_TOPBAR_PINNED),
+        entry!(NAV_LANDING_PAGE),
+        entry!(HOME_WIDGETS),
+        entry!(WORKSPACES_LIST),
+        entry!(WORKSPACES_ACTIVE_ID),
         entry!(UI_SKILL_GRAPH_VIEW),
         entry!(UI_SKILL_GRAPH_EXPANDED_VIEW),
         entry!(UI_KEYBOARD_SHORTCUTS),
@@ -833,6 +1013,20 @@ pub fn lookup(key: &str) -> Option<KeyMeta> {
     check!(UI_ACTIVE_MODE);
     check!(UI_SIDEBAR_COLLAPSED);
     check!(UI_SIDEBAR_SECTIONS);
+    check!(UI_ACCENT);
+    check!(UI_DENSITY);
+    check!(UI_FONT_SCALE);
+    check!(UI_HIGH_CONTRAST);
+    check!(UI_REDUCE_TRANSPARENCY);
+    check!(SETTINGS_FAVORITES);
+    check!(SETTINGS_VIEW_TIER);
+    check!(NAV_MOBILE_TABS);
+    check!(NAV_DESKTOP_LAYOUT);
+    check!(NAV_TOPBAR_PINNED);
+    check!(NAV_LANDING_PAGE);
+    check!(HOME_WIDGETS);
+    check!(WORKSPACES_LIST);
+    check!(WORKSPACES_ACTIVE_ID);
     check!(UI_SKILL_GRAPH_VIEW);
     check!(UI_SKILL_GRAPH_EXPANDED_VIEW);
     check!(UI_KEYBOARD_SHORTCUTS);
@@ -956,5 +1150,45 @@ mod tests {
             lookup_meta("search.remember_recent"),
             Some((Scope::Device, "bool"))
         );
+    }
+
+    #[test]
+    fn personalization_01_to_06_keys_are_registered_with_expected_scopes() {
+        let entries = all_entries(&std::collections::HashMap::new());
+        let expected = [
+            ("ui.accent", Scope::Sync, "string"),
+            ("ui.density", Scope::Device, "string"),
+            ("ui.font_scale", Scope::Device, "string"),
+            ("ui.high_contrast", Scope::Device, "bool"),
+            ("ui.reduce_transparency", Scope::Device, "bool"),
+            ("settings.favorites", Scope::Sync, "json"),
+            ("settings.view_tier", Scope::Device, "string"),
+            ("nav.mobile_tabs", Scope::Device, "json"),
+            ("nav.desktop_layout", Scope::Device, "json"),
+            ("nav.topbar_pinned", Scope::Device, "json"),
+            ("nav.landing_page", Scope::Device, "string"),
+            ("home.widgets", Scope::Sync, "json"),
+            ("workspaces.list", Scope::Sync, "json"),
+            ("workspaces.active_id", Scope::Device, "string"),
+        ];
+        for (key, scope, kind) in expected {
+            assert_eq!(lookup_meta(key), Some((scope, kind)), "key {key}");
+            assert!(
+                entries
+                    .iter()
+                    .any(|e| e.key == key && e.scope == scope && e.kind == kind),
+                "missing entry {key}"
+            );
+        }
+        assert!(lookup("ui.accent")
+            .unwrap()
+            .allowed_values
+            .unwrap()
+            .contains(&"indigo"));
+        assert!(lookup("nav.landing_page")
+            .unwrap()
+            .allowed_values
+            .unwrap()
+            .contains(&"/home"));
     }
 }

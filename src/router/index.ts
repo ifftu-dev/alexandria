@@ -45,6 +45,12 @@ const router = createRouter({
       component: () => import('@/pages/Home.vue'),
       meta: { layout: 'app' },
     },
+    {
+      path: '/more',
+      name: 'more',
+      component: () => import('@/pages/More.vue'),
+      meta: { layout: 'app' },
+    },
 
     {
       path: '/safety/help',

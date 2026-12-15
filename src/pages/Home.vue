@@ -12,7 +12,10 @@ import { usePlatform } from '@/composables/usePlatform'
 import { useSettings } from '@/composables/useSettings'
 import { useGoals } from '@/composables/useGoals'
 import { useAccountStatus } from '@/composables/useAccountStatus'
+import { useHomeLayout } from '@/composables/useHomeLayout'
+import { ALL_LEARNING_WORKSPACE_ID, useWorkspaces } from '@/composables/useWorkspaces'
 import { StatusBadge, AppButton, InfoTip, AppModal, MotionList } from '@/components/ui'
+import HomeWidgetsPanel from '@/components/settings/HomeWidgetsPanel.vue'
 import { bloomFill } from '@/utils/bloom'
 import { sanitizeSvg } from '@/utils/sanitize'
 import CourseCard from '@/components/course/CourseCard.vue'
@@ -37,6 +40,16 @@ const { isMobilePlatform } = usePlatform()
 const { goals, pathFor } = useGoals()
 // Teaching impact means nothing to someone who has not taken the instructor role.
 const { isInstructor } = useAccountStatus()
+const { visibleWidgets } = useHomeLayout()
+const {
+  customWorkspaces,
+  activeWorkspaceId,
+  activeWorkspace,
+  switchWorkspace,
+  includesCourse,
+  includesGoal,
+} = useWorkspaces()
+const showCustomizeHome = ref(false)
 
 const loading = ref(true)
 const enrollments = ref<Enrollment[]>([])
@@ -166,13 +179,19 @@ const firstName = computed(() => {
   return displayName.value.split(' ')[0] || ''
 })
 
-// Split non-enrolled courses into tutorials and full courses
+// Split non-enrolled courses into tutorials and full courses, filtered by active private workspace.
+const filteredGoals = computed(() =>
+  goals.value.filter((g) => includesGoal(g.id)),
+)
+const filteredEnrollments = computed(() =>
+  enrollments.value.filter((e) => includesCourse(e.course_id)),
+)
 const enrolledCourseIds = computed(() => new Set(enrollments.value.map(e => e.course_id)))
 const recommendedCourses = computed(() =>
-  courses.value.filter(c => !enrolledCourseIds.value.has(c.id) && c.kind !== 'tutorial')
+  courses.value.filter(c => !enrolledCourseIds.value.has(c.id) && c.kind !== 'tutorial' && includesCourse(c.id))
 )
 const tutorials = computed(() =>
-  courses.value.filter(c => c.kind === 'tutorial')
+  courses.value.filter(c => c.kind === 'tutorial' && includesCourse(c.id))
 )
 
 // Open a content author's public instructor profile. Cards are router-links,
@@ -284,14 +303,72 @@ onMounted(async () => {
 <template>
   <div>
     <!-- Greeting -->
-    <div class="mb-6">
-      <RouterLink class="float-end text-primary underline" to="/safety/help">{{ t('guardian.safety.help') }}</RouterLink>
-      <h1 class="home-greeting">
-        {{ greeting }}{{ firstName ? `, ${firstName}` : '' }}
-      </h1>
-      <p class="mt-1 text-sm text-muted-foreground">
-        {{ p2pStatus?.is_running ? t('network.appOnline') : p2pStatus != null ? t('network.appOffline') : t('network.appStarting') }}
-      </p>
+    <div class="mb-6 flex flex-wrap items-start justify-between gap-4">
+      <div>
+        <h1 class="home-greeting">
+          {{ greeting }}{{ firstName ? `, ${firstName}` : '' }}
+        </h1>
+        <p class="mt-1 text-sm text-muted-foreground">
+          {{ p2pStatus?.is_running ? t('network.appOnline') : p2pStatus != null ? t('network.appOffline') : t('network.appStarting') }}
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-3">
+        <RouterLink class="text-sm text-primary underline" to="/safety/help">{{ t('guardian.safety.help') }}</RouterLink>
+        <AppButton
+          variant="outline"
+          size="xs"
+          data-testid="home-customize-btn"
+          @click="showCustomizeHome = true"
+        >
+          {{ $t('settings.dashboard.customizeButton') }}
+        </AppButton>
+      </div>
+    </div>
+
+    <!-- Private Workspace Switcher (Area 06) -->
+    <div
+      v-if="customWorkspaces.length > 0"
+      class="mb-6 flex flex-wrap items-center gap-2"
+      data-testid="home-workspace-switcher"
+    >
+      <button
+        type="button"
+        class="pressable rounded-full border px-3 py-1 text-xs font-medium transition-colors"
+        :class="activeWorkspaceId === ALL_LEARNING_WORKSPACE_ID
+          ? 'border-primary bg-primary/10 text-primary'
+          : 'border-border bg-card text-muted-foreground hover:text-foreground'"
+        data-testid="home-ws-all"
+        @click="switchWorkspace(ALL_LEARNING_WORKSPACE_ID)"
+      >
+        {{ $t('settings.workspaces.allLearning') }}
+      </button>
+      <button
+        v-for="ws in customWorkspaces"
+        :key="ws.id"
+        type="button"
+        class="pressable rounded-full border px-3 py-1 text-xs font-medium transition-colors"
+        :class="activeWorkspaceId === ws.id
+          ? 'border-primary bg-primary/10 text-primary'
+          : 'border-border bg-card text-muted-foreground hover:text-foreground'"
+        :data-testid="`home-ws-${ws.id}`"
+        @click="switchWorkspace(ws.id)"
+      >
+        {{ ws.name }}
+      </button>
+      <button
+        type="button"
+        class="text-xs text-primary hover:underline ms-1"
+        @click="router.push('/settings/personalization?group=workspaces')"
+      >
+        {{ $t('settings.workspaces.title') }}
+      </button>
+      <span v-if="activeWorkspace" class="basis-full text-[11px] text-muted-foreground">
+        {{ $t('settings.workspaces.filteredCount', {
+          shown: filteredEnrollments.length + filteredGoals.length,
+          total: enrollments.length + goals.length,
+          workspace: activeWorkspace.name,
+        }) }}
+      </span>
     </div>
 
     <!-- Username conflict banner (deterministic registry loser) -->
@@ -308,29 +385,47 @@ onMounted(async () => {
       </button>
     </div>
 
-    <!-- An interview to join or an invitation to answer comes before everything else. -->
-    <HomeInterviewCard />
-
-    <!-- ═══ Hero: single highest-value next action ═══ -->
-    <button
-      v-if="!loading"
-      class="home-hero pressable group mb-6"
-      @click="router.push(heroAction.to)"
-    >
-      <div class="min-w-0 text-start">
-        <p class="home-hero-eyebrow">{{ heroAction.eyebrow }}</p>
-        <p class="home-hero-title">{{ heroAction.title }}</p>
+    <!-- Dynamic Home Dashboard Widgets (Area 05: user-ordered & hideable) -->
+    <div class="flex flex-col">
+      <!-- An interview to join or an invitation to answer -->
+      <div
+        v-if="visibleWidgets.includes('interviews')"
+        :style="{ order: visibleWidgets.indexOf('interviews') }"
+        data-testid="home-widget-interviews"
+      >
+        <HomeInterviewCard />
       </div>
-      <span class="home-hero-cta">
-        {{ heroAction.cta }}
-        <svg class="h-4 w-4 transition-transform group-hover:translate-x-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m0 0l-6-6m6 6l-6 6" />
-        </svg>
-      </span>
-    </button>
 
-    <!-- ═══ Reputation stat band ═══ -->
-    <section class="mb-6">
+      <!-- ═══ Hero: single highest-value next action ═══ -->
+      <div
+        v-if="!loading && visibleWidgets.includes('hero')"
+        :style="{ order: visibleWidgets.indexOf('hero') }"
+        data-testid="home-widget-hero"
+      >
+        <button
+          class="home-hero pressable group mb-6"
+          @click="router.push(heroAction.to)"
+        >
+          <div class="min-w-0 text-start">
+            <p class="home-hero-eyebrow">{{ heroAction.eyebrow }}</p>
+            <p class="home-hero-title">{{ heroAction.title }}</p>
+          </div>
+          <span class="home-hero-cta">
+            {{ heroAction.cta }}
+            <svg class="h-4 w-4 transition-transform group-hover:translate-x-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m0 0l-6-6m6 6l-6 6" />
+            </svg>
+          </span>
+        </button>
+      </div>
+
+      <!-- ═══ Reputation stat band + Skill graph summary ═══ -->
+      <div
+        v-if="visibleWidgets.includes('cockpit')"
+        :style="{ order: visibleWidgets.indexOf('cockpit') }"
+        data-testid="home-widget-cockpit"
+      >
+      <section class="mb-6">
       <div class="grid grid-cols-2 gap-3" :class="isInstructor ? 'sm:grid-cols-4' : 'sm:grid-cols-3'">
         <div v-if="isInstructor" class="relative">
           <button class="stat-card pressable w-full" @click="router.push('/reputation')">
@@ -397,14 +492,20 @@ onMounted(async () => {
           />
         </div>
       </div>
-    </section>
+      </section>
+      </div>
 
-    <!-- ═══ Goals rail ═══ -->
-    <section class="mb-8">
+      <!-- ═══ Goals rail ═══ -->
+      <section
+        v-if="visibleWidgets.includes('goals')"
+        :style="{ order: visibleWidgets.indexOf('goals') }"
+        class="mb-8"
+        data-testid="home-widget-goals"
+      >
       <div class="mb-3 flex items-center justify-between">
         <div class="flex items-center gap-2">
           <h2 class="text-base font-semibold text-foreground">{{ $t('dashboard.home.goals.title') }}</h2>
-          <span v-if="goals.length" class="text-xs text-muted-foreground">{{ goals.length }}</span>
+          <span v-if="filteredGoals.length" class="text-xs text-muted-foreground">{{ filteredGoals.length }}</span>
         </div>
         <button class="sb-view-all text-xs text-primary hover:underline" @click="router.push('/goals')">
           {{ $t('dashboard.home.goals.viewAll') }}
@@ -417,7 +518,7 @@ onMounted(async () => {
       >
         <!-- goal cards -->
         <button
-          v-for="t in goals"
+          v-for="t in filteredGoals"
           :key="t.id"
           class="goal-card pressable group *:pointer-events-none"
           @click="openGoalModal(t)"
@@ -460,7 +561,11 @@ onMounted(async () => {
     </section>
 
     <!-- ═══ Skill graph summary (collapsible) ═══ -->
-    <section class="mb-8">
+    <section
+      v-if="visibleWidgets.includes('cockpit')"
+      :style="{ order: visibleWidgets.indexOf('cockpit') }"
+      class="mb-8"
+    >
       <div class="card overflow-hidden">
         <button
           class="flex w-full items-center justify-between p-4 text-start"
@@ -534,7 +639,12 @@ onMounted(async () => {
 
     <template v-else>
       <!-- Continue Learning -->
-      <section v-if="enrollments.length > 0" class="mb-10">
+      <section
+        v-if="filteredEnrollments.length > 0 && visibleWidgets.includes('enrolled')"
+        :style="{ order: visibleWidgets.indexOf('enrolled') }"
+        class="mb-10"
+        data-testid="home-widget-enrolled"
+      >
         <div class="flex items-center justify-between mb-4">
           <h2 class="text-base font-semibold text-foreground">{{ $t('dashboard.home.continue') }}</h2>
         </div>
@@ -543,7 +653,7 @@ onMounted(async () => {
           class="-mx-4 flex gap-5 snap-x snap-mandatory overflow-x-auto px-4 pb-2 scrollbar-thin sm:mx-0 sm:px-0"
         >
           <router-link
-            v-for="enrollment in enrollments"
+            v-for="enrollment in filteredEnrollments"
             :key="enrollment.id"
             :to="`/learn/${enrollment.course_id}`"
             class="w-64 shrink-0 snap-start group pressable [--press-scale:0.985]"
@@ -595,7 +705,12 @@ onMounted(async () => {
       </section>
 
       <!-- Quick Tutorials -->
-      <section v-if="tutorials.length > 0" class="mb-10">
+      <section
+        v-if="tutorials.length > 0 && visibleWidgets.includes('tutorials')"
+        :style="{ order: visibleWidgets.indexOf('tutorials') }"
+        class="mb-10"
+        data-testid="home-widget-tutorials"
+      >
         <div class="flex items-center justify-between mb-4">
           <div class="flex items-center gap-2">
             <svg class="h-5 w-5 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -659,7 +774,11 @@ onMounted(async () => {
       </section>
 
       <!-- Courses -->
-      <section>
+      <section
+        v-if="visibleWidgets.includes('recommended')"
+        :style="{ order: visibleWidgets.indexOf('recommended') }"
+        data-testid="home-widget-recommended"
+      >
         <div class="flex items-center justify-between mb-4">
           <h2 class="text-base font-semibold text-foreground">
             {{ enrollments.length > 0 ? $t('dashboard.home.courses.recommendedTitle') : $t('dashboard.home.courses.title') }}
@@ -703,6 +822,16 @@ onMounted(async () => {
         </MotionList>
       </section>
     </template>
+    </div>
+
+    <!-- Customize Home Dashboard modal (Area 05) -->
+    <AppModal
+      :open="showCustomizeHome"
+      :title="$t('settings.dashboard.title')"
+      @close="showCustomizeHome = false"
+    >
+      <HomeWidgetsPanel />
+    </AppModal>
 
     <!-- Floating diagnostic button (mobile only, for iOS freeze debugging) -->
     <button
