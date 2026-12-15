@@ -283,7 +283,7 @@
       "neverSynced": "Never synced: vault keys, mnemonics, API keys, organisation or assistant grants, guardian links, and device-only layouts.",
       "appearance": {
         "label": "Appearance & media",
-        "desc": "Theme, language, skill graph view, and video defaults"
+        "desc": "Theme, accent color, language, skill graph view, dashboard widgets, pinned settings, and video defaults"
       },
       "input": {
         "label": "Keyboard shortcuts",
@@ -291,19 +291,19 @@
       },
       "learning": {
         "label": "Learning progress & goals",
-        "desc": "Enrollments, lesson progress, bookmarks, notes, and learning goals"
+        "desc": "Enrollments, lesson progress, bookmarks, notes, goals, study/reader preferences, workspaces, classrooms, instructor view, and automation rules"
       },
       "notifications": {
         "label": "Notifications",
-        "desc": "In-app notification preferences (push tokens stay per-device)"
+        "desc": "Notification preferences, quiet hours, and channel toggles (push tokens stay per-device)"
       },
       "chat": {
         "label": "AI chat preferences",
-        "desc": "Review-before-send and automatic title settings"
+        "desc": "AI chat preferences, review-before-send, auto-titles, and assistant safeguard toggles"
       },
       "guardian": {
         "label": "Guardian view",
-        "desc": "Guardian home start screen preference"
+        "desc": "Guardian home start screen and child view overrides"
       },
       "integrity": {
         "label": "Integrity checks",
@@ -311,7 +311,7 @@
       },
       "privacy": {
         "label": "Privacy & visibility",
-        "desc": "Organisation requests, status host, and talent index consent"
+        "desc": "Privacy & visibility, skill graph visibility, credential sharing, organisation toggles, plugin grant settings, status host, and talent index consent"
       }
     },
     "conflicts": {
@@ -339,7 +339,10 @@
       "localValue": "This device",
       "remoteValue": "Paired device",
       "keepLocalAction": "Keep local",
-      "applyRemoteAction": "Apply remote"
+      "applyRemoteAction": "Apply remote",
+      "staleNotice": "This conflict changed since you last reviewed it. Review the updated local and remote values below before choosing.",
+      "refreshAction": "Refresh & re-review",
+      "relaxesRestrictionBadge": "Relaxes privacy/security restriction"
     },
     "holds": {
       "heading": "Restored preferences held locally ({count})",
@@ -354,7 +357,13 @@
       "confirmBody": "Releasing {count} restored preferences lets them propagate to your paired devices on the next sync. Unselected preferences remain held locally.",
       "confirmAction": "Release to sync",
       "releasedNotice": "Released {count} preferences for cross-device sync.",
-      "heldAt": "Held since {time}"
+      "heldAt": "Held since {time}",
+      "currentValue": "Current value to sync",
+      "restoredValue": "Originally restored",
+      "resetToDefault": "Reset to default",
+      "changedSinceRestore": "Changed since restore",
+      "staleNotice": "One or more held preferences changed since you last reviewed them. Review the updated values below before releasing.",
+      "refreshAction": "Refresh & re-review"
     },
     "backup": {
       "heading": "Encrypted preference backups",
@@ -415,6 +424,13 @@
     "errors": {
       "partialSyncRefresh": "Sync completed, but refreshing local state partially failed: {detail}",
       "autoSyncPartial": "Auto-sync was updated, but mirroring the setting failed: {detail}"
+    },
+    "suspended": {
+      "title": "Sync replication is suspended",
+      "body": "Your sync category policy or conflict rule could not be read or is malformed. Inbound and outbound replication are paused instead of silently falling back to defaults or automatic overwrites.",
+      "pauseAllCategories": "Pause all categories (safe reset)",
+      "setManualConflicts": "Set conflict rule to Ask me to review (safe)",
+      "retry": "Retry loading"
     }
   },
   "activityLog": {

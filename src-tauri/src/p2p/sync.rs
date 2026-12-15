@@ -739,10 +739,11 @@ pub struct SettingsSyncRow {
 /// filtered by the active profile's per-category sync policy and excluding
 /// any restored preferences currently on local hold pending sync review.
 ///
-/// Propagates errors if restored hold state is corrupt or unreadable rather
-/// than replicating held preferences without review.
+/// Propagates errors if category policy, conflict strategy, conflict state, or
+/// restored hold state is corrupt or unreadable rather than replicating under
+/// silent fallback defaults.
 pub fn settings_outbound_snapshot(conn: &Connection) -> Result<Vec<SettingsSyncRow>, String> {
-    let policy = backup::get_category_policy(conn);
+    let (policy, _strategy) = backup::ensure_sync_policy_readable(conn)?;
     let held = backup::held_restored_keys(conn)?;
     crate::settings::SettingsStore::list_syncable(conn)
         .map(|rows| {
@@ -774,17 +775,16 @@ pub fn settings_apply_inbound(
 
 /// Merge a batch of inbound settings rows from a specific `peer_id`,
 /// respecting the profile's category policy, restored local holds, and
-/// conflict strategy. Fails closed if hold/conflict state is corrupt or
-/// unreadable. Returns `(applied_keys, conflicts_detected)`.
+/// conflict strategy. Fails closed if policy, strategy, hold, or conflict state
+/// is corrupt or unreadable. Returns `(applied_keys, conflicts_detected)`.
 pub fn settings_apply_inbound_with_peer(
     conn: &Connection,
     rows: &[SettingsSyncRow],
     peer_id: &str,
 ) -> Result<(Vec<String>, i64), String> {
-    // Fail closed up front even when `rows` is empty if hold state is corrupt.
-    let _ = backup::held_restored_keys(conn)?;
-    let policy = backup::get_category_policy(conn);
-    let strategy = backup::get_conflict_strategy(conn);
+    // Fail closed up front even when `rows` is empty if policy, strategy,
+    // conflict, or hold state is corrupt or unreadable.
+    let (policy, strategy) = backup::ensure_sync_policy_readable(conn)?;
     let mut applied = Vec::new();
     let mut conflicts = 0i64;
     for row in rows {
@@ -1050,7 +1050,7 @@ fn table_rows_as_sync(conn: &Connection, table: &str) -> Result<Vec<SyncRow>, St
 /// snapshot plus a full-state snapshot of syncable learning tables when the
 /// `learning` category is enabled. Idempotent under the receiver's LWW merge.
 pub fn build_sync_payload(conn: &Connection) -> Result<SyncPayload, String> {
-    let policy = backup::get_category_policy(conn);
+    let (policy, _strategy) = backup::ensure_sync_policy_readable(conn)?;
     let settings = settings_outbound_snapshot(conn)?;
     let mut tables = Vec::new();
     if policy.is_enabled(SyncCategoryId::Learning) {
@@ -1095,7 +1095,7 @@ pub fn apply_sync_payload_with_peer(
     peer_id: &str,
 ) -> Result<SyncApplied, String> {
     crate::db::with_transaction(conn, || {
-        let policy = backup::get_category_policy(conn);
+        let (policy, _strategy) = backup::ensure_sync_policy_readable(conn)?;
         let (settings, conflicts) =
             settings_apply_inbound_with_peer(conn, &payload.settings, peer_id)?;
         let mut rows = 0i64;

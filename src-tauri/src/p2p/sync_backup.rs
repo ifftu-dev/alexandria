@@ -32,9 +32,10 @@ use zeroize::Zeroizing;
 use crate::domain::sync::{
     BackupCategorySummary, BackupDiffStatus, BackupExportResult, BackupInspectResult,
     BackupKdfParams, BackupRestoreResult, BackupSettingDiff, EncryptedBackupEnvelope,
-    RestoredLocalHoldEntry, SyncCategoryId, SyncCategoryPolicy, SyncConflict, SyncConflictChoice,
-    SyncConflictStrategy,
+    RestoredHoldReleaseApproval, RestoredLocalHoldEntry, SyncCategoryId, SyncCategoryPolicy,
+    SyncConflict, SyncConflictChoice, SyncConflictStrategy,
 };
+pub use crate::settings::policy::{backup_category_for_key, sync_category_for_key};
 use crate::settings::registry::{self, JsonSetting, Scope, SettingEntry, SettingKey};
 use crate::settings::SettingsStore;
 
@@ -122,91 +123,6 @@ pub const EXCLUDED_BACKUP_CLASSES: &[&str] = &[
     "sync_policy",
 ];
 
-/// Consent, external sharing, and sync-policy keys that must never be
-/// automatically re-enabled or altered by restoring a backup.
-const CONSENT_SHARING_AND_SYNC_POLICY_KEYS: &[&str] = &[
-    "talent_index.consent",
-    "talent_index.sync",
-    "organisations.enabled",
-    "credentials.status_host",
-    "sync.categories",
-    "sync.auto",
-    "sync.auto_enabled",
-    "sync.conflict_strategy",
-    "sync.pending_conflicts",
-    "sync.restored_local_hold",
-    // AI safeguards & memory consent must never be weakened or granted via backup restore.
-    "ai.local_only",
-    "ai.memory_enabled",
-    "ai.memory_proposals_enabled",
-    // Privacy, public profile publishing, credential sharing, and stop lists must
-    // never be re-enabled or cleared by restoring an older backup.
-    "privacy.profile_discoverable",
-    "privacy.profile_show_bio",
-    "privacy.profile_show_avatar",
-    "privacy.credential_sharing_enabled",
-    "privacy.credential_share_links_enabled",
-    "privacy.credential_selective_only",
-    "privacy.credential_stopped_ids",
-];
-
-/// Keys that represent per-device layout/chrome state and must never be
-/// carried into portable preference backups.
-const DEVICE_LAYOUT_KEYS: &[&str] = &[
-    "ui.window_geometry",
-    "ui.sidebar_collapsed",
-    "ui.sidebar_sections",
-    "ui.active_mode",
-    "nav.mobile_tabs",
-    "nav.desktop_layout",
-    "nav.topbar_pinned",
-    "nav.landing_page",
-    "workspaces.active_id",
-    "classrooms.member_panel_default",
-    "settings.view_tier",
-    "learning.focus_mode",
-    "learning.focus_auto_hide_chrome",
-];
-
-/// Substrings that indicate secrets or credential/access material.
-const SECRET_KEY_FRAGMENTS: &[&str] = &[
-    "api_key",
-    "secret",
-    "password",
-    "mnemonic",
-    "token",
-    "private_key",
-    "shared_key",
-    "passphrase",
-    "vault",
-];
-
-/// Substrings that indicate access grants, permissions, or link authority.
-const GRANT_OR_PERMISSION_FRAGMENTS: &[&str] = &[
-    "grant",
-    "permission",
-    "capability",
-    "approval",
-    "guardian_link",
-    "mcp",
-];
-
-/// Substrings that indicate sensitive local history or evidence logs.
-const SENSITIVE_HISTORY_FRAGMENTS: &[&str] = &[
-    "search_history",
-    "search.remember_recent",
-    "recent_search",
-    "chat_history",
-    "session_history",
-    "integrity_evidence",
-    "audit_log",
-    "disclosure_history",
-];
-
-/// Explicit UI display toggles whose names contain a blocked fragment
-/// (e.g. `grant`) but hold only a benign view filter, not actual grant state.
-const BENIGN_DISPLAY_TOGGLE_KEYS: &[&str] = &["organisations.show_revoked_grants"];
-
 #[derive(Error, Debug)]
 pub enum BackupError {
     #[error("passphrase must be at least {MIN_PASSPHRASE_LEN} characters")]
@@ -230,135 +146,14 @@ pub enum BackupError {
 // ===================================================================
 // Category classification & exclusion policy
 // ===================================================================
-
-/// Map a registered setting key to its [`SyncCategoryId`], if it is eligible
-/// for cross-device sync. Returns `None` for device-scoped, unknown, or
-/// meta/internal keys.
-pub fn sync_category_for_key(key: &str) -> Option<SyncCategoryId> {
-    // Sync policy itself always replicates as part of sync config (or stays
-    // independent of category toggles so turning off a category still syncs).
-    if key == setting_keys::SYNC_CATEGORIES.key || key == registry::keys::SYNC_AUTO.key {
-        return None;
-    }
-
-    let meta = registry::lookup(key)?;
-    if meta.scope != Scope::Sync {
-        return None;
-    }
-
-    match key {
-        "ui.theme"
-        | "ui.sidebar_collapsed"
-        | "ui.sidebar_sections"
-        | "ui.skill_graph_view"
-        | "ui.skill_graph_expanded_view"
-        | "user.language"
-        | "video.default_volume"
-        | "video.default_muted" => Some(SyncCategoryId::Appearance),
-        "input.keyboard_shortcuts" => Some(SyncCategoryId::Input),
-        "learner.targets" | "instructor.graph_prefs" => Some(SyncCategoryId::Learning),
-        "notifications.enabled" => Some(SyncCategoryId::Notifications),
-        "chat.review_before_send" | "chat.auto_titles" => Some(SyncCategoryId::Chat),
-        "guardian.start_screen" => Some(SyncCategoryId::Guardian),
-        "sentinel.ai_scoring_enabled"
-        | "sentinel.paste_classifier_enabled"
-        | "sentinel.camera_enabled"
-        | "sentinel.keyboard_enabled" => Some(SyncCategoryId::Integrity),
-        "talent_index.consent"
-        | "talent_index.sync"
-        | "credentials.status_host"
-        | "organisations.enabled" => Some(SyncCategoryId::Privacy),
-        _ => {
-            // Fallback by key prefix for forward-compatible sync-scoped keys
-            // (including the personalization, learning, classroom, workspace,
-            // and dashboard keys introduced in 1b543b64).
-            if key.starts_with("ui.")
-                || key.starts_with("user.")
-                || key.starts_with("video.")
-                || key.starts_with("settings.")
-                || key.starts_with("home.")
-                || key.starts_with("dashboard.")
-                || key.starts_with("workspaces.")
-            {
-                Some(SyncCategoryId::Appearance)
-            } else if key.starts_with("input.") {
-                Some(SyncCategoryId::Input)
-            } else if key.starts_with("learner.")
-                || key.starts_with("learning.")
-                || key.starts_with("instructor.")
-                || key.starts_with("classrooms.")
-                || key.starts_with("automation.")
-            {
-                Some(SyncCategoryId::Learning)
-            } else if key.starts_with("notifications.") {
-                Some(SyncCategoryId::Notifications)
-            } else if key.starts_with("chat.") || key.starts_with("ai.") {
-                Some(SyncCategoryId::Chat)
-            } else if key.starts_with("guardian.") {
-                Some(SyncCategoryId::Guardian)
-            } else if key.starts_with("sentinel.") {
-                Some(SyncCategoryId::Integrity)
-            } else if key.starts_with("talent_index.")
-                || key.starts_with("credentials.")
-                || key.starts_with("organisations.")
-                || key.starts_with("privacy.")
-                || key.starts_with("plugins.")
-            {
-                Some(SyncCategoryId::Privacy)
-            } else {
-                None
-            }
-        }
-    }
-}
-
-/// Check whether a key is eligible for encrypted preference backup & restore.
-///
-/// Explicitly rejects secrets, grants, permissions, device layouts, sensitive
-/// history, device-scoped keys, internal keys, and unknown keys.
-pub fn backup_category_for_key(key: &str) -> Result<SyncCategoryId, &'static str> {
-    let lower = key.to_ascii_lowercase();
-    if SECRET_KEY_FRAGMENTS.iter().any(|f| lower.contains(f)) {
-        return Err("secrets are excluded from preference backups");
-    }
-    if !BENIGN_DISPLAY_TOGGLE_KEYS.contains(&key)
-        && GRANT_OR_PERMISSION_FRAGMENTS
-            .iter()
-            .any(|f| lower.contains(f))
-    {
-        return Err("grants and permissions are excluded from preference backups");
-    }
-    if SENSITIVE_HISTORY_FRAGMENTS
-        .iter()
-        .any(|f| lower.contains(f))
-    {
-        return Err("sensitive history is excluded from preference backups");
-    }
-    if DEVICE_LAYOUT_KEYS.contains(&key) {
-        return Err("device layout settings are excluded from preference backups");
-    }
-    if CONSENT_SHARING_AND_SYNC_POLICY_KEYS.contains(&key) {
-        return Err("consent, sharing, and sync policy settings cannot be restored from backups");
-    }
-    if key == registry::keys::IDENTITY_LOCAL_DID.key
-        || key == setting_keys::SYNC_PENDING_CONFLICTS.key
-        || key == setting_keys::SYNC_CONFLICT_STRATEGY.key
-        || key == setting_keys::SYNC_RESTORED_LOCAL_HOLD.key
-    {
-        return Err("device-internal setting is excluded from preference backups");
-    }
-
-    let Some(meta) = registry::lookup(key) else {
-        return Err("unknown setting key");
-    };
-    if meta.scope != Scope::Sync {
-        return Err("device-scoped settings are excluded from preference backups");
-    }
-
-    sync_category_for_key(key).ok_or("setting is not eligible for preference backup")
-}
+//
+// `sync_category_for_key` and `backup_category_for_key` are re-exported from
+// `crate::settings::policy` so sync and backup share one authoritative registry.
 
 /// Check whether a key should be replicated given the active profile's policy.
+///
+/// Preserves the sync-policy exemption (`sync.categories` and `sync.auto`) so
+/// turning off a category still replicates the policy change across devices.
 pub fn is_key_allowed_by_policy(key: &str, policy: &SyncCategoryPolicy) -> bool {
     if key == setting_keys::SYNC_CATEGORIES.key || key == registry::keys::SYNC_AUTO.key {
         return true;
@@ -373,18 +168,69 @@ pub fn is_key_allowed_by_policy(key: &str, policy: &SyncCategoryPolicy) -> bool 
 // Per-profile sync policy & conflict persistence
 // ===================================================================
 
-/// Read the active profile's category sync policy (defaults to all enabled).
-pub fn get_category_policy(conn: &Connection) -> SyncCategoryPolicy {
-    conn.query_row(
-        "SELECT value FROM app_settings WHERE key = ?1",
-        params![setting_keys::SYNC_CATEGORIES.key],
-        |row| row.get::<_, String>(0),
-    )
-    .optional()
-    .ok()
-    .flatten()
-    .and_then(|raw| serde_json::from_str::<SyncCategoryPolicy>(&raw).ok())
-    .unwrap_or_default()
+/// Strictly parse a serialized [`SyncCategoryPolicy`] JSON object.
+///
+/// Rejects invalid JSON, non-object payloads, unknown category keys, missing
+/// category keys, and non-boolean values so malformed policy state never
+/// silently falls back to permissive defaults.
+pub fn parse_category_policy(raw: &str) -> Result<SyncCategoryPolicy, String> {
+    let value: serde_json::Value =
+        serde_json::from_str(raw).map_err(|e| format!("corrupt sync category policy: {e}"))?;
+    let Some(map) = value.as_object() else {
+        return Err("corrupt sync category policy: expected JSON object".to_string());
+    };
+    for key in map.keys() {
+        if SyncCategoryId::parse(key).is_none() {
+            return Err(format!(
+                "corrupt sync category policy: unknown category '{key}'"
+            ));
+        }
+    }
+    fn required_bool(
+        map: &serde_json::Map<String, serde_json::Value>,
+        field: &str,
+    ) -> Result<bool, String> {
+        match map.get(field) {
+            Some(serde_json::Value::Bool(v)) => Ok(*v),
+            Some(_) => Err(format!(
+                "corrupt sync category policy: '{field}' must be a boolean"
+            )),
+            None => Err(format!(
+                "corrupt sync category policy: missing category '{field}'"
+            )),
+        }
+    }
+    Ok(SyncCategoryPolicy {
+        appearance: required_bool(map, "appearance")?,
+        input: required_bool(map, "input")?,
+        learning: required_bool(map, "learning")?,
+        notifications: required_bool(map, "notifications")?,
+        chat: required_bool(map, "chat")?,
+        guardian: required_bool(map, "guardian")?,
+        integrity: required_bool(map, "integrity")?,
+        privacy: required_bool(map, "privacy")?,
+    })
+}
+
+/// Read the active profile's category sync policy.
+///
+/// Distinguishes a genuinely absent row (`Ok(SyncCategoryPolicy::default())`)
+/// from unreadable DB state or malformed policy JSON (`Err`), so replication
+/// suspends rather than silently falling back to defaults.
+pub fn get_category_policy(conn: &Connection) -> Result<SyncCategoryPolicy, String> {
+    let raw: Option<String> = conn
+        .query_row(
+            "SELECT value FROM app_settings WHERE key = ?1",
+            params![setting_keys::SYNC_CATEGORIES.key],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|e| format!("failed to read sync category policy: {e}"))?;
+
+    match raw {
+        None => Ok(SyncCategoryPolicy::default()),
+        Some(s) => parse_category_policy(&s),
+    }
 }
 
 /// Persist the active profile's category sync policy.
@@ -406,18 +252,38 @@ pub fn set_category_policy(
     Ok(policy.clone())
 }
 
-/// Read the device's conflict handling strategy (defaults to LWW).
-pub fn get_conflict_strategy(conn: &Connection) -> SyncConflictStrategy {
-    conn.query_row(
-        "SELECT value FROM app_settings WHERE key = ?1",
-        params![setting_keys::SYNC_CONFLICT_STRATEGY.key],
-        |row| row.get::<_, String>(0),
-    )
-    .optional()
-    .ok()
-    .flatten()
-    .and_then(|raw| SyncConflictStrategy::parse(&raw))
-    .unwrap_or_default()
+/// Read this device's conflict handling strategy.
+///
+/// Distinguishes a genuinely absent row (`Ok(SyncConflictStrategy::default())`)
+/// from unreadable DB state or an unknown/malformed strategy value (`Err`),
+/// avoiding any silent fallback to LWW.
+pub fn get_conflict_strategy(conn: &Connection) -> Result<SyncConflictStrategy, String> {
+    let raw: Option<String> = conn
+        .query_row(
+            "SELECT value FROM app_settings WHERE key = ?1",
+            params![setting_keys::SYNC_CONFLICT_STRATEGY.key],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|e| format!("failed to read sync conflict strategy: {e}"))?;
+
+    match raw {
+        None => Ok(SyncConflictStrategy::default()),
+        Some(s) => SyncConflictStrategy::parse(&s)
+            .ok_or_else(|| format!("corrupt sync conflict strategy: '{s}'")),
+    }
+}
+
+/// Verify that category policy, conflict strategy, restored holds, and conflict
+/// state are all readable and valid before allowing inbound or outbound sync.
+pub fn ensure_sync_policy_readable(
+    conn: &Connection,
+) -> Result<(SyncCategoryPolicy, SyncConflictStrategy), String> {
+    let policy = get_category_policy(conn)?;
+    let strategy = get_conflict_strategy(conn)?;
+    let _ = list_restored_holds(conn)?;
+    let _ = list_conflicts(conn)?;
+    Ok((policy, strategy))
 }
 
 /// Persist the device's conflict handling strategy (`scope = 'device'`).
@@ -438,6 +304,23 @@ pub fn set_conflict_strategy(
     Ok(strategy)
 }
 
+fn conflict_review_revision(c: &SyncConflict) -> String {
+    let mut hasher = Sha256::new();
+    for part in [
+        c.key.as_str(),
+        c.local_value.as_str(),
+        c.local_updated_at.as_str(),
+        c.remote_value.as_str(),
+        c.remote_updated_at.as_str(),
+        c.peer_id.as_str(),
+        c.detected_at.as_str(),
+    ] {
+        hasher.update(part.as_bytes());
+        hasher.update(b"\x1f");
+    }
+    hex::encode(hasher.finalize())
+}
+
 /// List pending setting conflicts on this device.
 ///
 /// Distinguishes a genuinely absent row (`Ok(vec![])`) from unreadable DB state
@@ -454,8 +337,19 @@ pub fn list_conflicts(conn: &Connection) -> Result<Vec<SyncConflict>, String> {
 
     match raw {
         None => Ok(Vec::new()),
-        Some(s) => serde_json::from_str::<Vec<SyncConflict>>(&s)
-            .map_err(|e| format!("corrupt sync conflict state: {e}")),
+        Some(s) => {
+            let mut conflicts = serde_json::from_str::<Vec<SyncConflict>>(&s)
+                .map_err(|e| format!("corrupt sync conflict state: {e}"))?;
+            for conflict in &mut conflicts {
+                conflict.review_revision = conflict_review_revision(conflict);
+                conflict.relaxes_restriction = is_relaxing_sync_change(
+                    &conflict.key,
+                    &conflict.local_value,
+                    &conflict.remote_value,
+                );
+            }
+            Ok(conflicts)
+        }
     }
 }
 
@@ -475,8 +369,11 @@ fn save_conflicts(conn: &Connection, conflicts: &[SyncConflict]) -> Result<(), S
 }
 
 /// Upsert a pending conflict for a setting key (one pending entry per key).
-pub fn record_conflict(conn: &Connection, conflict: SyncConflict) -> Result<(), String> {
+pub fn record_conflict(conn: &Connection, mut conflict: SyncConflict) -> Result<(), String> {
     let mut conflicts = list_conflicts(conn)?;
+    conflict.review_revision = conflict_review_revision(&conflict);
+    conflict.relaxes_restriction =
+        is_relaxing_sync_change(&conflict.key, &conflict.local_value, &conflict.remote_value);
     conflicts.retain(|c| c.key != conflict.key);
     conflicts.push(conflict);
     save_conflicts(conn, &conflicts)
@@ -485,33 +382,61 @@ pub fn record_conflict(conn: &Connection, conflict: SyncConflict) -> Result<(), 
 /// Resolve a pending conflict by keeping the local value or applying the
 /// remote value. Returns `Ok(Some(key))` when the local setting value changed.
 ///
-/// Runs atomically, refuses stale review data if the local setting changed
-/// after the conflict was recorded, and never implicitly drops any restored
-/// local hold.
+/// Runs atomically, refuses stale review data if either the local setting or
+/// the remote conflict changed since the user reviewed it, and never implicitly
+/// drops any restored local hold.
 pub fn resolve_conflict(
     conn: &Connection,
     key: &str,
     choice: SyncConflictChoice,
+    expected_local_value: &str,
+    expected_remote_value: &str,
+    expected_revision: &str,
 ) -> Result<Option<String>, String> {
     crate::db::with_transaction(conn, || {
         // Fail closed if restored hold state is corrupt or unreadable; resolving
         // a conflict must never proceed over broken hold state or drop holds.
-        let _ = list_restored_holds(conn)?;
+        let _ = read_stored_restored_holds(conn)?;
 
         let mut conflicts = list_conflicts(conn)?;
         let Some(pos) = conflicts.iter().position(|c| c.key == key) else {
-            return Err(format!("no pending conflict for setting '{key}'"));
+            return Err(format!(
+                "stale conflict review for '{key}': conflict is no longer pending"
+            ));
         };
         let conflict = conflicts.remove(pos);
 
-        // Guard against stale review data: verify the current local value still
-        // matches what the user reviewed when the conflict was recorded.
-        let current_local = current_effective_setting_value(conn, &conflict.key)?;
+        // Guard against stale remote conflict replacement or concurrent changes.
+        if conflict.remote_value != expected_remote_value
+            || conflict.local_value != expected_local_value
+            || conflict.review_revision != expected_revision
+        {
+            return Err(format!(
+                "stale conflict review for '{}': conflict changed since you reviewed it; refresh and re-review",
+                conflict.key
+            ));
+        }
+
+        // Guard against stale local state: verify the current local value and
+        // row revision still match what the user reviewed.
+        let local_row = current_setting_row(conn, &conflict.key)?;
+        let current_local = match &local_row {
+            Some((v, _)) => v.clone(),
+            None => setting_default_value(conn, &conflict.key)?,
+        };
         if current_local != conflict.local_value {
             return Err(format!(
                 "stale conflict review for '{}': local value changed since conflict was recorded",
                 conflict.key
             ));
+        }
+        if let Some((_, current_ts)) = &local_row {
+            if current_ts != &conflict.local_updated_at {
+                return Err(format!(
+                    "stale conflict review for '{}': local revision changed since conflict was recorded",
+                    conflict.key
+                ));
+            }
         }
 
         let changed = match choice {
@@ -526,6 +451,12 @@ pub fn resolve_conflict(
                 None
             }
             SyncConflictChoice::ApplyRemote => {
+                if !is_valid_setting_value(&conflict.key, &conflict.remote_value) {
+                    return Err(format!(
+                        "invalid remote value for setting '{}'",
+                        conflict.key
+                    ));
+                }
                 SettingsStore::set_raw(conn, &conflict.key, &conflict.remote_value)
                     .map_err(|e| e.to_string())?;
                 Some(conflict.key)
@@ -537,12 +468,19 @@ pub fn resolve_conflict(
     })
 }
 
-/// List restored preferences currently held locally pending explicit sync review.
-///
-/// Distinguishes a genuinely absent row (`Ok(vec![])`) from unreadable DB state
-/// or malformed JSON (`Err`), so callers fail closed rather than silently
-/// treating corrupt hold state as empty.
-pub fn list_restored_holds(conn: &Connection) -> Result<Vec<RestoredLocalHoldEntry>, String> {
+/// Persisted form of a restored local hold stored in `sync.restored_local_hold`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct StoredRestoredHold {
+    key: String,
+    category: SyncCategoryId,
+    label: String,
+    restored_value: String,
+    held_at: String,
+    #[serde(default)]
+    hold_revision: String,
+}
+
+fn read_stored_restored_holds(conn: &Connection) -> Result<Vec<StoredRestoredHold>, String> {
     let raw: Option<String> = conn
         .query_row(
             "SELECT value FROM app_settings WHERE key = ?1",
@@ -554,22 +492,104 @@ pub fn list_restored_holds(conn: &Connection) -> Result<Vec<RestoredLocalHoldEnt
 
     match raw {
         None => Ok(Vec::new()),
-        Some(s) => serde_json::from_str::<Vec<RestoredLocalHoldEntry>>(&s)
+        Some(s) => serde_json::from_str::<Vec<StoredRestoredHold>>(&s)
             .map_err(|e| format!("corrupt restored local hold state: {e}")),
     }
+}
+
+fn hold_review_revision(
+    stored: &StoredRestoredHold,
+    current_value: &str,
+    is_default: bool,
+    current_updated_at: Option<&str>,
+    conflict: Option<&SyncConflict>,
+) -> String {
+    let hold_rev = if stored.hold_revision.is_empty() {
+        stored.held_at.as_str()
+    } else {
+        stored.hold_revision.as_str()
+    };
+    let mut hasher = Sha256::new();
+    for part in [
+        stored.key.as_str(),
+        hold_rev,
+        stored.held_at.as_str(),
+        stored.restored_value.as_str(),
+        current_value,
+        if is_default { "default" } else { "override" },
+        current_updated_at.unwrap_or(""),
+        conflict.map(|c| c.review_revision.as_str()).unwrap_or(""),
+    ] {
+        hasher.update(part.as_bytes());
+        hasher.update(b"\x1f");
+    }
+    hex::encode(hasher.finalize())
+}
+
+/// List restored preferences currently held locally pending explicit sync review.
+///
+/// Hydrates each entry with the live effective value and a `review_revision`
+/// binding approval to the current value, local row revision, hold revision,
+/// and any pending conflict on that key.
+///
+/// Distinguishes a genuinely absent row (`Ok(vec![])`) from unreadable DB state
+/// or malformed JSON (`Err`), so callers fail closed rather than silently
+/// treating corrupt hold state as empty.
+pub fn list_restored_holds(conn: &Connection) -> Result<Vec<RestoredLocalHoldEntry>, String> {
+    let stored = read_stored_restored_holds(conn)?;
+    if stored.is_empty() {
+        return Ok(Vec::new());
+    }
+    let conflicts = list_conflicts(conn)?;
+    let conflict_by_key: HashMap<&str, &SyncConflict> =
+        conflicts.iter().map(|c| (c.key.as_str(), c)).collect();
+
+    let mut out = Vec::with_capacity(stored.len());
+    for entry in stored {
+        let row = current_setting_row(conn, &entry.key)?;
+        let (current_value, is_default, current_updated_at) = match row {
+            Some((v, ts)) => (v, false, Some(ts)),
+            None => (setting_default_value(conn, &entry.key)?, true, None),
+        };
+        let conflict = conflict_by_key.get(entry.key.as_str()).copied();
+        let review_revision = hold_review_revision(
+            &entry,
+            &current_value,
+            is_default,
+            current_updated_at.as_deref(),
+            conflict,
+        );
+        let hold_revision = if entry.hold_revision.is_empty() {
+            entry.held_at.clone()
+        } else {
+            entry.hold_revision
+        };
+        out.push(RestoredLocalHoldEntry {
+            key: entry.key,
+            category: entry.category,
+            label: entry.label,
+            restored_value: entry.restored_value,
+            held_at: entry.held_at,
+            hold_revision,
+            current_value,
+            is_default,
+            review_revision,
+        });
+    }
+    Ok(out)
 }
 
 /// Set of setting keys currently held locally after a backup restore.
 ///
 /// Propagates DB and JSON parse errors so sync/restore/release fail closed.
 pub fn held_restored_keys(conn: &Connection) -> Result<HashSet<String>, String> {
-    Ok(list_restored_holds(conn)?
+    Ok(read_stored_restored_holds(conn)?
         .into_iter()
         .map(|entry| entry.key)
         .collect())
 }
 
-fn save_restored_holds(conn: &Connection, holds: &[RestoredLocalHoldEntry]) -> Result<(), String> {
+fn save_restored_holds(conn: &Connection, holds: &[StoredRestoredHold]) -> Result<(), String> {
     let encoded = serde_json::to_string(holds).map_err(|e| e.to_string())?;
     conn.execute(
         "INSERT INTO app_settings (key, value, scope, updated_at)
@@ -586,12 +606,12 @@ fn save_restored_holds(conn: &Connection, holds: &[RestoredLocalHoldEntry]) -> R
 
 fn upsert_restored_holds(
     conn: &Connection,
-    additions: &[RestoredLocalHoldEntry],
+    additions: &[StoredRestoredHold],
 ) -> Result<(), String> {
+    let mut holds = read_stored_restored_holds(conn)?;
     if additions.is_empty() {
         return Ok(());
     }
-    let mut holds = list_restored_holds(conn)?;
     for entry in additions {
         holds.retain(|existing| existing.key != entry.key);
         holds.push(entry.clone());
@@ -601,59 +621,120 @@ fn upsert_restored_holds(
 }
 
 /// Explicitly release the specified held keys so they participate in
-/// cross-device sync again. Never releases keys not listed in `keys`, refuses
-/// stale release requests naming keys that are no longer held, and fails closed
-/// on corrupt/unreadable hold state.
+/// cross-device sync again.
+///
+/// Atomically verifies every approval against the current effective value and
+/// `review_revision` (catching post-preview edits, resets, re-restores,
+/// conflict changes, and concurrent window releases). If any item is stale,
+/// no holds are released. Fails closed on corrupt/unreadable hold or conflict
+/// state.
+///
 /// Returns `(released_keys, remaining_holds)`.
 pub fn release_restored_holds(
     conn: &Connection,
-    keys: &[String],
+    approvals: &[RestoredHoldReleaseApproval],
 ) -> Result<(Vec<String>, Vec<RestoredLocalHoldEntry>), String> {
-    let to_release: HashSet<&str> = keys.iter().map(String::as_str).collect();
-    if to_release.is_empty() {
+    if approvals.is_empty() {
         return Ok((Vec::new(), list_restored_holds(conn)?));
     }
 
     crate::db::with_transaction(conn, || {
-        let current = list_restored_holds(conn)?;
-        let current_keys: HashSet<&str> = current.iter().map(|e| e.key.as_str()).collect();
-        for requested in keys {
-            if !current_keys.contains(requested.as_str()) {
+        let mut seen = HashSet::with_capacity(approvals.len());
+        for approval in approvals {
+            if !seen.insert(approval.key.as_str()) {
                 return Err(format!(
-                    "stale hold release: '{requested}' is no longer held locally"
+                    "stale hold release: duplicate approval for '{}'",
+                    approval.key
                 ));
             }
         }
 
-        let mut released = Vec::new();
-        let mut remaining = Vec::new();
+        let current = list_restored_holds(conn)?;
+        let current_by_key: HashMap<&str, &RestoredLocalHoldEntry> =
+            current.iter().map(|e| (e.key.as_str(), e)).collect();
 
-        for entry in current {
-            if to_release.contains(entry.key.as_str()) {
-                // Refresh updated_at so the explicitly approved local value
-                // can propagate cleanly on the next sync.
-                conn.execute(
-                    "UPDATE app_settings SET updated_at = datetime('now') WHERE key = ?1",
-                    params![entry.key],
-                )
-                .map_err(|e| e.to_string())?;
-                released.push(entry.key);
-            } else {
-                remaining.push(entry);
+        for approval in approvals {
+            let Some(entry) = current_by_key.get(approval.key.as_str()) else {
+                return Err(format!(
+                    "stale hold release: '{}' is no longer held locally",
+                    approval.key
+                ));
+            };
+            if entry.current_value != approval.expected_value {
+                return Err(format!(
+                    "stale hold release: '{}' value changed since you reviewed it; refresh and re-review before releasing",
+                    approval.key
+                ));
+            }
+            if entry.review_revision != approval.expected_revision {
+                return Err(format!(
+                    "stale hold release: '{}' changed since you reviewed it; refresh and re-review before releasing",
+                    approval.key
+                ));
             }
         }
 
-        save_restored_holds(conn, &remaining)?;
+        let stored = read_stored_restored_holds(conn)?;
+        let mut released = Vec::with_capacity(approvals.len());
+        let mut remaining_stored = Vec::new();
+
+        for entry in stored {
+            if seen.contains(entry.key.as_str()) {
+                let is_default = current_by_key
+                    .get(entry.key.as_str())
+                    .is_some_and(|hydrated| hydrated.is_default);
+                if !is_default {
+                    // Refresh updated_at so the explicitly approved local value
+                    // can propagate cleanly on the next sync.
+                    conn.execute(
+                        "UPDATE app_settings SET updated_at = datetime('now') WHERE key = ?1",
+                        params![entry.key],
+                    )
+                    .map_err(|e| e.to_string())?;
+                }
+                released.push(entry.key);
+            } else {
+                remaining_stored.push(entry);
+            }
+        }
+
+        save_restored_holds(conn, &remaining_stored)?;
+        let remaining = list_restored_holds(conn)?;
         Ok((released, remaining))
     })
 }
 
+/// Whether transitioning `key` from `current_value` to `target_value` via sync
+/// relaxes a privacy, security, safeguard, graph visibility, or sync-category
+/// restriction and therefore requires explicit user conflict review.
+fn is_relaxing_sync_change(key: &str, current_value: &str, target_value: &str) -> bool {
+    if crate::settings::policy::is_relaxing_restriction(key, current_value, target_value) {
+        return true;
+    }
+    if key == setting_keys::SYNC_CATEGORIES.key {
+        if let (Ok(cur), Ok(tgt)) = (
+            parse_category_policy(current_value),
+            parse_category_policy(target_value),
+        ) {
+            return SyncCategoryId::ALL
+                .iter()
+                .any(|&cat| !cur.is_enabled(cat) && tgt.is_enabled(cat));
+        }
+    }
+    false
+}
+
 /// Apply one inbound synced setting row respecting the profile's category
-/// policy, restored local holds, and conflict handling strategy.
+/// policy, restored local holds, restriction-relaxation safeguards, and
+/// conflict handling strategy.
 ///
-/// Propagates DB/parse errors from hold or conflict state so inbound sync fails
-/// closed rather than applying changes without review. Protects held keys even
-/// when their `app_settings` override row was deleted by a local reset.
+/// Validates malformed incoming `sync.categories` policies and typed policy
+/// constraints before persistence, blocks silent relaxation of sensitive
+/// policies (including `instructor.graph_prefs` and category re-enablement)
+/// across LWW, KeepRemote, and absent local rows by requiring explicit conflict
+/// review, propagates DB/parse errors from hold or conflict state so inbound
+/// sync fails closed, and protects held keys even when their `app_settings`
+/// override row was deleted by a local reset.
 ///
 /// Returns `(applied, conflict_recorded)`.
 pub fn apply_inbound_setting_with_policy(
@@ -676,36 +757,39 @@ pub fn apply_inbound_setting_with_policy(
         return Ok((false, false));
     }
 
+    // Validate malformed incoming sync.categories policy and typed setting
+    // policy constraints before any persistence or conflict recording so a peer
+    // can never poison sync policy or bypass validation via apply_sync_row/set_raw.
+    if !is_valid_setting_value(key, value) {
+        if key == setting_keys::SYNC_CATEGORIES.key {
+            log::warn!("sync: ignoring malformed inbound sync.categories policy");
+        }
+        return Ok((false, false));
+    }
+
     // Restored preferences on local hold must NOT be overwritten or silently
     // released by inbound sync until the user explicitly reviews them — even
     // if the local `app_settings` row was deleted by a reset to default.
-    let holds = list_restored_holds(conn)?;
+    let holds = read_stored_restored_holds(conn)?;
     let held_entry = holds.iter().find(|entry| entry.key == key);
 
-    let local_row: Option<(String, String)> = conn
-        .query_row(
-            "SELECT value, updated_at FROM app_settings WHERE key = ?1",
-            params![key],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
-        .optional()
-        .map_err(|e| e.to_string())?;
+    let local_row = current_setting_row(conn, key)?;
+    let (effective_local_val, effective_local_ts) = match &local_row {
+        Some((v, ts)) => (v.clone(), ts.clone()),
+        None => (
+            setting_default_value(conn, key)?,
+            held_entry.map(|h| h.held_at.clone()).unwrap_or_default(),
+        ),
+    };
 
-    if let Some(hold_entry) = held_entry {
-        let (effective_local_val, effective_local_ts) = match local_row {
-            Some((v, ts)) => (v, ts),
-            None => (
-                setting_default_value(conn, key)?,
-                hold_entry.held_at.clone(),
-            ),
-        };
-        if effective_local_val == value {
-            return Ok((false, false));
-        }
-        if !is_valid_setting_value(key, value) {
-            return Ok((false, false));
-        }
-        let category = sync_category_for_key(key).unwrap_or(SyncCategoryId::Appearance);
+    if effective_local_val == value {
+        return Ok((false, false));
+    }
+
+    let category = sync_category_for_key(key).unwrap_or(SyncCategoryId::Privacy);
+    let relaxes = is_relaxing_sync_change(key, &effective_local_val, value);
+
+    if held_entry.is_some() {
         let label = setting_label(conn, key);
         record_conflict(
             conn,
@@ -718,17 +802,46 @@ pub fn apply_inbound_setting_with_policy(
                 remote_value: value.to_string(),
                 remote_updated_at: remote_updated_at.to_string(),
                 peer_id: peer_id.to_string(),
-                detected_at: chrono::Utc::now().to_rfc3339(),
+                detected_at: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Nanos, true),
+                review_revision: String::new(),
+                relaxes_restriction: relaxes,
+            },
+        )?;
+        return Ok((false, true));
+    }
+
+    // Never silently relax a sensitive privacy, security, safeguard, graph
+    // visibility, or sync-category restriction via LWW, KeepRemote, or an
+    // absent local row — always require explicit conflict review.
+    if relaxes {
+        if strategy == SyncConflictStrategy::Lww
+            && local_row
+                .as_ref()
+                .is_some_and(|(_, ts)| ts.as_str() >= remote_updated_at)
+        {
+            return Ok((false, false));
+        }
+        let label = setting_label(conn, key);
+        record_conflict(
+            conn,
+            SyncConflict {
+                key: key.to_string(),
+                category,
+                label,
+                local_value: effective_local_val,
+                local_updated_at: effective_local_ts,
+                remote_value: value.to_string(),
+                remote_updated_at: remote_updated_at.to_string(),
+                peer_id: peer_id.to_string(),
+                detected_at: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Nanos, true),
+                review_revision: String::new(),
+                relaxes_restriction: true,
             },
         )?;
         return Ok((false, true));
     }
 
     if let Some((local_val, local_ts)) = local_row {
-        if local_val == value {
-            return Ok((false, false));
-        }
-
         match strategy {
             SyncConflictStrategy::Lww => {
                 let applied = SettingsStore::apply_sync_row(conn, key, value, remote_updated_at)
@@ -736,16 +849,10 @@ pub fn apply_inbound_setting_with_policy(
                 return Ok((applied, false));
             }
             SyncConflictStrategy::KeepRemote => {
-                // Force apply if valid.
                 SettingsStore::set_raw(conn, key, value).map_err(|e| e.to_string())?;
                 return Ok((true, false));
             }
             SyncConflictStrategy::KeepLocal | SyncConflictStrategy::Manual => {
-                // Verify the remote value is actually valid before recording a conflict.
-                if !is_valid_setting_value(key, value) {
-                    return Ok((false, false));
-                }
-                let category = sync_category_for_key(key).unwrap_or(SyncCategoryId::Appearance);
                 let label = setting_label(conn, key);
                 record_conflict(
                     conn,
@@ -758,7 +865,10 @@ pub fn apply_inbound_setting_with_policy(
                         remote_value: value.to_string(),
                         remote_updated_at: remote_updated_at.to_string(),
                         peer_id: peer_id.to_string(),
-                        detected_at: chrono::Utc::now().to_rfc3339(),
+                        detected_at: chrono::Utc::now()
+                            .to_rfc3339_opts(chrono::SecondsFormat::Nanos, true),
+                        review_revision: String::new(),
+                        relaxes_restriction: false,
                     },
                 )?;
                 return Ok((false, true));
@@ -772,19 +882,13 @@ pub fn apply_inbound_setting_with_policy(
 }
 
 fn is_valid_setting_value(key: &str, value: &str) -> bool {
+    if key == setting_keys::SYNC_CATEGORIES.key {
+        return parse_category_policy(value).is_ok();
+    }
     let Some(meta) = registry::lookup(key) else {
         return false;
     };
-    match meta.kind {
-        "bool" => matches!(value, "true" | "false" | "1" | "0"),
-        "int" => value.parse::<i64>().is_ok(),
-        "float" => value.parse::<f64>().is_ok(),
-        "string" => meta
-            .allowed_values
-            .is_none_or(|allowed| allowed.contains(&value)),
-        "json" => serde_json::from_str::<serde_json::Value>(value).is_ok(),
-        _ => true,
-    }
+    crate::settings::policy::validate_value(key, meta, value)
 }
 
 fn setting_label(conn: &Connection, key: &str) -> String {
@@ -808,19 +912,14 @@ fn setting_default_value(conn: &Connection, key: &str) -> Result<String, String>
         .ok_or_else(|| format!("unknown setting key '{key}'"))
 }
 
-fn current_effective_setting_value(conn: &Connection, key: &str) -> Result<String, String> {
-    let stored: Option<String> = conn
-        .query_row(
-            "SELECT value FROM app_settings WHERE key = ?1",
-            params![key],
-            |row| row.get(0),
-        )
-        .optional()
-        .map_err(|e| e.to_string())?;
-    match stored {
-        Some(v) => Ok(v),
-        None => setting_default_value(conn, key),
-    }
+fn current_setting_row(conn: &Connection, key: &str) -> Result<Option<(String, String)>, String> {
+    conn.query_row(
+        "SELECT value, updated_at FROM app_settings WHERE key = ?1",
+        params![key],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )
+    .optional()
+    .map_err(|e| e.to_string())
 }
 
 // ===================================================================
@@ -1283,8 +1382,10 @@ pub fn restore_preference_backup(
     let mut held_keys = Vec::new();
 
     crate::db::with_transaction(conn, || {
+        // Fail closed up front if existing hold state is corrupt or unreadable.
+        let _ = read_stored_restored_holds(conn)?;
         let mut new_holds = Vec::new();
-        let held_at = chrono::Utc::now().to_rfc3339();
+        let held_at = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Nanos, true);
         for entry in &payload.entries {
             if !selected.contains(entry.key.as_str()) {
                 skipped_keys.push(entry.key.clone());
@@ -1294,16 +1395,21 @@ pub fn restore_preference_backup(
                 rejected_keys.push(entry.key.clone());
                 continue;
             };
+            if !is_valid_setting_value(&entry.key, &entry.value) {
+                rejected_keys.push(entry.key.clone());
+                continue;
+            }
             match SettingsStore::set_raw(conn, &entry.key, &entry.value) {
                 Ok(()) => {
                     applied_keys.push(entry.key.clone());
                     held_keys.push(entry.key.clone());
-                    new_holds.push(RestoredLocalHoldEntry {
+                    new_holds.push(StoredRestoredHold {
                         key: entry.key.clone(),
                         category,
                         label: setting_label(conn, &entry.key),
                         restored_value: entry.value.clone(),
                         held_at: held_at.clone(),
+                        hold_revision: uuid::Uuid::new_v4().to_string(),
                     });
                 }
                 Err(_) => rejected_keys.push(entry.key.clone()),
@@ -1332,6 +1438,14 @@ mod tests {
         let db = Database::open_in_memory().expect("in-memory db");
         db.run_migrations().expect("migrations");
         db
+    }
+
+    fn approval_for(entry: &RestoredLocalHoldEntry) -> RestoredHoldReleaseApproval {
+        RestoredHoldReleaseApproval {
+            key: entry.key.clone(),
+            expected_value: entry.current_value.clone(),
+            expected_revision: entry.review_revision.clone(),
+        }
     }
 
     #[test]
@@ -1486,9 +1600,12 @@ mod tests {
         assert_eq!(SettingsStore::get(target.conn(), keys::UI_THEME), "dark");
         assert_eq!(list_restored_holds(target.conn()).unwrap().len(), 1);
 
-        // Explicit release allows outbound sync again.
+        // Explicit release allows outbound sync again (using fresh review snapshot after conflict).
+        let holds_after_conflict = list_restored_holds(target.conn()).unwrap();
+        assert_eq!(holds_after_conflict.len(), 1);
         let (released, remaining) =
-            release_restored_holds(target.conn(), &[keys::UI_THEME.key.to_string()]).unwrap();
+            release_restored_holds(target.conn(), &[approval_for(&holds_after_conflict[0])])
+                .unwrap();
         assert_eq!(released, vec![keys::UI_THEME.key.to_string()]);
         assert!(remaining.is_empty());
         let outbound_after = crate::p2p::sync::settings_outbound_snapshot(target.conn()).unwrap();
@@ -1535,7 +1652,7 @@ mod tests {
             "light",
             "2099-01-01T00:00:00Z",
             "peer-1",
-            &get_category_policy(db.conn()),
+            &get_category_policy(db.conn()).unwrap(),
             SyncConflictStrategy::Lww,
         )
         .unwrap();
@@ -1553,8 +1670,8 @@ mod tests {
             "light",
             "2099-01-01T00:00:00Z",
             "peer-1",
-            &get_category_policy(db.conn()),
-            get_conflict_strategy(db.conn()),
+            &get_category_policy(db.conn()).unwrap(),
+            get_conflict_strategy(db.conn()).unwrap(),
         )
         .unwrap();
         assert!(!applied);
@@ -1572,6 +1689,9 @@ mod tests {
             db.conn(),
             keys::UI_THEME.key,
             SyncConflictChoice::ApplyRemote,
+            &conflicts[0].local_value,
+            &conflicts[0].remote_value,
+            &conflicts[0].review_revision,
         )
         .unwrap();
         assert_eq!(changed.as_deref(), Some(keys::UI_THEME.key));
@@ -1617,11 +1737,24 @@ mod tests {
             &[keys::UI_THEME.key.to_string()],
         )
         .is_err());
-        assert!(release_restored_holds(db.conn(), &[keys::UI_THEME.key.to_string()]).is_err());
-        assert!(
-            resolve_conflict(db.conn(), keys::UI_THEME.key, SyncConflictChoice::KeepLocal,)
-                .is_err()
-        );
+        assert!(release_restored_holds(
+            db.conn(),
+            &[RestoredHoldReleaseApproval {
+                key: keys::UI_THEME.key.to_string(),
+                expected_value: "dark".to_string(),
+                expected_revision: "rev".to_string(),
+            }],
+        )
+        .is_err());
+        assert!(resolve_conflict(
+            db.conn(),
+            keys::UI_THEME.key,
+            SyncConflictChoice::KeepLocal,
+            "dark",
+            "light",
+            "rev",
+        )
+        .is_err());
 
         // Unreadable DB (missing app_settings table) also propagates an error.
         let bare = Connection::open_in_memory().unwrap();
@@ -1708,6 +1841,9 @@ mod tests {
         .unwrap();
         assert_eq!(conflicts, 1);
 
+        let recorded_conflicts = list_conflicts(target.conn()).unwrap();
+        assert_eq!(recorded_conflicts.len(), 1);
+
         // Concurrent local edit changes ui.theme to "system" before conflict review completes.
         SettingsStore::set(target.conn(), keys::UI_THEME, "system".to_string()).unwrap();
 
@@ -1716,22 +1852,32 @@ mod tests {
             target.conn(),
             keys::UI_THEME.key,
             SyncConflictChoice::ApplyRemote,
+            &recorded_conflicts[0].local_value,
+            &recorded_conflicts[0].remote_value,
+            &recorded_conflicts[0].review_revision,
         )
         .unwrap_err();
         assert!(stale_err.contains("stale conflict review"), "{stale_err}");
         assert_eq!(SettingsStore::get(target.conn(), keys::UI_THEME), "system");
         assert_eq!(list_restored_holds(target.conn()).unwrap().len(), 2);
 
-        // Explicitly releasing ONLY ui.theme keeps chat.review_before_send held.
+        // Explicitly releasing ONLY ui.theme (with refreshed approval) keeps chat.review_before_send held.
+        let refreshed_holds = list_restored_holds(target.conn()).unwrap();
+        let theme_hold = refreshed_holds
+            .iter()
+            .find(|h| h.key == keys::UI_THEME.key)
+            .unwrap();
+        assert_eq!(theme_hold.current_value, "system");
+        let theme_approval = approval_for(theme_hold);
+
         let (released, remaining) =
-            release_restored_holds(target.conn(), &[keys::UI_THEME.key.to_string()]).unwrap();
+            release_restored_holds(target.conn(), std::slice::from_ref(&theme_approval)).unwrap();
         assert_eq!(released, vec![keys::UI_THEME.key.to_string()]);
         assert_eq!(remaining.len(), 1);
         assert_eq!(remaining[0].key, keys::CHAT_REVIEW_BEFORE_SEND.key);
 
         // Releasing ui.theme again (stale release) fails and does NOT drop the remaining hold.
-        let stale_release =
-            release_restored_holds(target.conn(), &[keys::UI_THEME.key.to_string()]).unwrap_err();
+        let stale_release = release_restored_holds(target.conn(), &[theme_approval]).unwrap_err();
         assert!(
             stale_release.contains("stale hold release"),
             "{stale_release}"
@@ -1774,7 +1920,7 @@ mod tests {
         // Portable preferences are eligible for backup/restore.
         for (key, expected_cat) in [
             ("dashboard.widget_config", SyncCategoryId::Appearance),
-            ("workspaces.list", SyncCategoryId::Appearance),
+            ("workspaces.list", SyncCategoryId::Learning),
             ("learning.reader_font_scale", SyncCategoryId::Learning),
             ("notifications.availability", SyncCategoryId::Notifications),
             (
@@ -1788,6 +1934,11 @@ mod tests {
             ("automation.rules", SyncCategoryId::Learning),
         ] {
             assert_eq!(
+                sync_category_for_key(key),
+                Some(expected_cat),
+                "expected `{key}` to sync in {expected_cat:?}"
+            );
+            assert_eq!(
                 backup_category_for_key(key),
                 Ok(expected_cat),
                 "expected `{key}` to be backup-eligible in {expected_cat:?}"
@@ -1795,8 +1946,10 @@ mod tests {
         }
 
         // Safeguards, consent, stop lists, disclosure history, internal sync state,
-        // and plugin grant policies must NEVER be overwritten by backup restore.
+        // instructor graph layout prefs, and plugin grant policies must NEVER be
+        // overwritten by backup restore.
         for excluded_key in [
+            "instructor.graph_prefs",
             "ai.local_only",
             "ai.memory_enabled",
             "ai.memory_proposals_enabled",
@@ -1823,5 +1976,462 @@ mod tests {
                 "expected `{excluded_key}` to be excluded from preference backups"
             );
         }
+    }
+
+    #[test]
+    fn unreadable_or_malformed_policy_and_strategy_suspend_replication_without_silent_fallback() {
+        // Absent rows cleanly return defaults.
+        let fresh = test_db();
+        assert_eq!(
+            get_category_policy(fresh.conn()).unwrap(),
+            SyncCategoryPolicy::default()
+        );
+        assert_eq!(
+            get_conflict_strategy(fresh.conn()).unwrap(),
+            SyncConflictStrategy::Lww
+        );
+
+        // Corrupt category policy (invalid JSON, partial object, unknown key, wrong type)
+        // must fail closed on both outbound and inbound replication.
+        for bad_policy in [
+            "{not-json",
+            "{}",
+            r#"{"appearance":true}"#,
+            r#"{"appearance":"yes","input":true,"learning":true,"notifications":true,"chat":true,"guardian":true,"integrity":true,"privacy":true}"#,
+            r#"{"appearance":true,"input":true,"learning":true,"notifications":true,"chat":true,"guardian":true,"integrity":true,"privacy":true,"extra":true}"#,
+        ] {
+            let db = test_db();
+            SettingsStore::set(db.conn(), keys::UI_THEME, "dark".to_string()).unwrap();
+            db.conn()
+                .execute(
+                    "INSERT OR REPLACE INTO app_settings (key, value, scope, updated_at)
+                     VALUES (?1, ?2, 'sync', datetime('now'))",
+                    params![setting_keys::SYNC_CATEGORIES.key, bad_policy],
+                )
+                .unwrap();
+
+            assert!(
+                get_category_policy(db.conn()).is_err(),
+                "bad policy: {bad_policy}"
+            );
+            assert!(crate::p2p::sync::settings_outbound_snapshot(db.conn()).is_err());
+            assert!(crate::p2p::sync::build_sync_payload(db.conn()).is_err());
+            assert!(crate::p2p::sync::settings_apply_inbound_with_peer(
+                db.conn(),
+                &[crate::p2p::sync::SettingsSyncRow {
+                    key: keys::UI_THEME.key.to_string(),
+                    value: "light".to_string(),
+                    updated_at: "2099-01-01T00:00:00Z".to_string(),
+                }],
+                "peer-1",
+            )
+            .is_err());
+            assert!(crate::p2p::sync::apply_sync_payload_with_peer(
+                db.conn(),
+                &crate::p2p::sync::SyncPayload::default(),
+                "peer-1",
+            )
+            .is_err());
+            // Existing local value untouched (no silent LWW overwrite).
+            assert_eq!(SettingsStore::get(db.conn(), keys::UI_THEME), "dark");
+        }
+
+        // Corrupt conflict strategy must suspend BOTH inbound and outbound replication
+        // rather than silently falling back to LWW.
+        let db = test_db();
+        SettingsStore::set(db.conn(), keys::UI_THEME, "dark".to_string()).unwrap();
+        db.conn()
+            .execute(
+                "INSERT OR REPLACE INTO app_settings (key, value, scope, updated_at)
+                 VALUES (?1, 'unknown_strategy', 'device', datetime('now'))",
+                params![setting_keys::SYNC_CONFLICT_STRATEGY.key],
+            )
+            .unwrap();
+
+        assert!(get_conflict_strategy(db.conn()).is_err());
+        assert!(crate::p2p::sync::settings_outbound_snapshot(db.conn()).is_err());
+        assert!(crate::p2p::sync::build_sync_payload(db.conn()).is_err());
+        assert!(crate::p2p::sync::settings_apply_inbound_with_peer(
+            db.conn(),
+            &[crate::p2p::sync::SettingsSyncRow {
+                key: keys::UI_THEME.key.to_string(),
+                value: "light".to_string(),
+                updated_at: "2099-01-01T00:00:00Z".to_string(),
+            }],
+            "peer-1",
+        )
+        .is_err());
+        assert!(crate::p2p::sync::apply_sync_payload_with_peer(
+            db.conn(),
+            &crate::p2p::sync::SyncPayload::default(),
+            "peer-1",
+        )
+        .is_err());
+        assert_eq!(SettingsStore::get(db.conn(), keys::UI_THEME), "dark");
+
+        // Unreadable DB (missing app_settings table) fails closed.
+        let bare = Connection::open_in_memory().unwrap();
+        assert!(get_category_policy(&bare).is_err());
+        assert!(get_conflict_strategy(&bare).is_err());
+    }
+
+    #[test]
+    fn inbound_sync_policy_exemption_validates_malformed_policy_before_persist() {
+        let db = test_db();
+        // Start with only learning enabled; turning it OFF must still replicate
+        // under the sync-policy exemption, while malformed policy payloads are
+        // rejected before persistence, and re-enabling a disabled category
+        // requires explicit conflict review.
+        let learning_only = SyncCategoryPolicy {
+            appearance: false,
+            input: false,
+            learning: true,
+            notifications: false,
+            chat: false,
+            guardian: false,
+            integrity: false,
+            privacy: false,
+        };
+        set_category_policy(db.conn(), &learning_only).unwrap();
+        assert!(is_key_allowed_by_policy(
+            setting_keys::SYNC_CATEGORIES.key,
+            &learning_only
+        ));
+
+        // Malformed incoming sync.categories must be rejected and never persisted.
+        let (applied, conflicts) = crate::p2p::sync::settings_apply_inbound_with_peer(
+            db.conn(),
+            &[crate::p2p::sync::SettingsSyncRow {
+                key: setting_keys::SYNC_CATEGORIES.key.to_string(),
+                value: r#"{"appearance":"invalid"}"#.to_string(),
+                updated_at: "2099-01-01T00:00:00Z".to_string(),
+            }],
+            "peer-1",
+        )
+        .unwrap();
+        assert!(applied.is_empty());
+        assert_eq!(conflicts, 0);
+        assert_eq!(get_category_policy(db.conn()).unwrap(), learning_only);
+
+        // Tightening (disabling learning) auto-applies under the sync-policy exemption.
+        let all_off = SyncCategoryPolicy {
+            learning: false,
+            ..learning_only.clone()
+        };
+        let encoded_off = serde_json::to_string(&all_off).unwrap();
+        let (applied, conflicts) = crate::p2p::sync::settings_apply_inbound_with_peer(
+            db.conn(),
+            &[crate::p2p::sync::SettingsSyncRow {
+                key: setting_keys::SYNC_CATEGORIES.key.to_string(),
+                value: encoded_off,
+                updated_at: "2099-01-01T00:00:00Z".to_string(),
+            }],
+            "peer-1",
+        )
+        .unwrap();
+        assert_eq!(applied, vec![setting_keys::SYNC_CATEGORIES.key.to_string()]);
+        assert_eq!(conflicts, 0);
+        assert_eq!(get_category_policy(db.conn()).unwrap(), all_off);
+
+        // Re-enabling a disabled category relaxes sync privacy and MUST require
+        // explicit conflict review rather than silently auto-applying.
+        let re_enabled = SyncCategoryPolicy {
+            learning: true,
+            ..all_off.clone()
+        };
+        let encoded_re = serde_json::to_string(&re_enabled).unwrap();
+        let (applied, conflicts) = crate::p2p::sync::settings_apply_inbound_with_peer(
+            db.conn(),
+            &[crate::p2p::sync::SettingsSyncRow {
+                key: setting_keys::SYNC_CATEGORIES.key.to_string(),
+                value: encoded_re,
+                updated_at: "2099-01-02T00:00:00Z".to_string(),
+            }],
+            "peer-1",
+        )
+        .unwrap();
+        assert!(applied.is_empty());
+        assert_eq!(conflicts, 1);
+        assert_eq!(get_category_policy(db.conn()).unwrap(), all_off);
+
+        let pending = list_conflicts(db.conn()).unwrap();
+        assert_eq!(pending.len(), 1);
+        assert_eq!(pending[0].key, setting_keys::SYNC_CATEGORIES.key);
+        assert!(pending[0].relaxes_restriction);
+
+        // Explicit user approval applies the reviewed policy change.
+        resolve_conflict(
+            db.conn(),
+            setting_keys::SYNC_CATEGORIES.key,
+            SyncConflictChoice::ApplyRemote,
+            &pending[0].local_value,
+            &pending[0].remote_value,
+            &pending[0].review_revision,
+        )
+        .unwrap();
+        assert_eq!(get_category_policy(db.conn()).unwrap(), re_enabled);
+    }
+
+    #[test]
+    fn inbound_sync_blocks_silent_relaxation_across_lww_keep_remote_and_absent_local_row() {
+        for strategy in [SyncConflictStrategy::Lww, SyncConflictStrategy::KeepRemote] {
+            let db = test_db();
+            set_conflict_strategy(db.conn(), strategy).unwrap();
+
+            // 1. Absent local row (defaults): privacy.profile_discoverable defaults to false,
+            //    instructor.graph_prefs defaults to "{}", plugins.allow_persistent_grants defaults
+            //    to false, sync.auto defaults to false. None may relax silently.
+            let (applied, conflicts) = crate::p2p::sync::settings_apply_inbound_with_peer(
+                db.conn(),
+                &[
+                    crate::p2p::sync::SettingsSyncRow {
+                        key: "privacy.profile_discoverable".to_string(),
+                        value: "true".to_string(),
+                        updated_at: "2099-01-01T00:00:00Z".to_string(),
+                    },
+                    crate::p2p::sync::SettingsSyncRow {
+                        key: "instructor.graph_prefs".to_string(),
+                        value: r#"{"skill-1":{"public":true}}"#.to_string(),
+                        updated_at: "2099-01-01T00:00:00Z".to_string(),
+                    },
+                    crate::p2p::sync::SettingsSyncRow {
+                        key: "plugins.allow_persistent_grants".to_string(),
+                        value: "true".to_string(),
+                        updated_at: "2099-01-01T00:00:00Z".to_string(),
+                    },
+                    crate::p2p::sync::SettingsSyncRow {
+                        key: "sync.auto".to_string(),
+                        value: "true".to_string(),
+                        updated_at: "2099-01-01T00:00:00Z".to_string(),
+                    },
+                ],
+                "peer-1",
+            )
+            .unwrap();
+            assert!(
+                applied.is_empty(),
+                "strategy {strategy:?} must not auto-relax absent rows"
+            );
+            assert_eq!(
+                conflicts, 4,
+                "strategy {strategy:?} must record 4 conflicts"
+            );
+
+            let pending = list_conflicts(db.conn()).unwrap();
+            assert_eq!(pending.len(), 4);
+            assert!(pending.iter().all(|c| c.relaxes_restriction));
+
+            // 2. Existing restrictive local row: turning off ai.local_only or removing a
+            //    stopped credential ID must require explicit conflict review.
+            SettingsStore::set_raw(db.conn(), "ai.local_only", "true").unwrap();
+            SettingsStore::set_raw(db.conn(), "privacy.credential_stopped_ids", r#"["cred-1"]"#)
+                .unwrap();
+            let (applied2, conflicts2) = crate::p2p::sync::settings_apply_inbound_with_peer(
+                db.conn(),
+                &[
+                    crate::p2p::sync::SettingsSyncRow {
+                        key: "ai.local_only".to_string(),
+                        value: "false".to_string(),
+                        updated_at: "2099-01-02T00:00:00Z".to_string(),
+                    },
+                    crate::p2p::sync::SettingsSyncRow {
+                        key: "privacy.credential_stopped_ids".to_string(),
+                        value: "[]".to_string(),
+                        updated_at: "2099-01-02T00:00:00Z".to_string(),
+                    },
+                ],
+                "peer-1",
+            )
+            .unwrap();
+            assert!(
+                applied2.is_empty(),
+                "strategy {strategy:?} must not relax safeguards"
+            );
+            assert_eq!(conflicts2, 2);
+
+            // 3. Explicit conflict review applies instructor.graph_prefs once approved.
+            let graph_conflict = list_conflicts(db.conn())
+                .unwrap()
+                .into_iter()
+                .find(|c| c.key == "instructor.graph_prefs")
+                .expect("instructor.graph_prefs conflict");
+            resolve_conflict(
+                db.conn(),
+                "instructor.graph_prefs",
+                SyncConflictChoice::ApplyRemote,
+                &graph_conflict.local_value,
+                &graph_conflict.remote_value,
+                &graph_conflict.review_revision,
+            )
+            .unwrap();
+            let stored_graph: String = db
+                .conn()
+                .query_row(
+                    "SELECT value FROM app_settings WHERE key = 'instructor.graph_prefs'",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert_eq!(stored_graph, r#"{"skill-1":{"public":true}}"#);
+        }
+    }
+
+    #[test]
+    fn hold_release_binding_atomically_refuses_edits_resets_rerestores_and_conflict_changes() {
+        let source = test_db();
+        SettingsStore::set(source.conn(), keys::UI_THEME, "dark".to_string()).unwrap();
+        SettingsStore::set(source.conn(), keys::CHAT_REVIEW_BEFORE_SEND, true).unwrap();
+        let exported =
+            export_preference_backup(source.conn(), "strong-passphrase-123", None).expect("export");
+
+        let target = test_db();
+        restore_preference_backup(
+            target.conn(),
+            &exported.bundle_json,
+            "strong-passphrase-123",
+            &[
+                keys::UI_THEME.key.to_string(),
+                keys::CHAT_REVIEW_BEFORE_SEND.key.to_string(),
+            ],
+        )
+        .expect("restore");
+
+        // 1. Changed after preview -> atomic refusal of entire batch (neither key released).
+        let preview1 = list_restored_holds(target.conn()).unwrap();
+        let approvals1: Vec<_> = preview1.iter().map(approval_for).collect();
+        SettingsStore::set(target.conn(), keys::UI_THEME, "light".to_string()).unwrap();
+        let err = release_restored_holds(target.conn(), &approvals1).unwrap_err();
+        assert!(err.contains("stale hold release"), "{err}");
+        assert_eq!(list_restored_holds(target.conn()).unwrap().len(), 2);
+
+        // 2. Reset after preview -> atomic refusal.
+        let preview2 = list_restored_holds(target.conn()).unwrap();
+        let theme2 = preview2
+            .iter()
+            .find(|h| h.key == keys::UI_THEME.key)
+            .unwrap();
+        assert_eq!(theme2.current_value, "light");
+        assert!(!theme2.is_default);
+        SettingsStore::reset(target.conn(), keys::UI_THEME.key).unwrap();
+        let err = release_restored_holds(target.conn(), &[approval_for(theme2)]).unwrap_err();
+        assert!(err.contains("stale hold release"), "{err}");
+        assert_eq!(list_restored_holds(target.conn()).unwrap().len(), 2);
+
+        // 3. Re-restore (even restoring the exact same value) -> new hold_revision -> atomic refusal.
+        restore_preference_backup(
+            target.conn(),
+            &exported.bundle_json,
+            "strong-passphrase-123",
+            &[keys::UI_THEME.key.to_string()],
+        )
+        .expect("re-restore 1");
+        let preview3 = list_restored_holds(target.conn()).unwrap();
+        let theme3 = preview3
+            .iter()
+            .find(|h| h.key == keys::UI_THEME.key)
+            .unwrap();
+        assert_eq!(theme3.current_value, "dark");
+        restore_preference_backup(
+            target.conn(),
+            &exported.bundle_json,
+            "strong-passphrase-123",
+            &[keys::UI_THEME.key.to_string()],
+        )
+        .expect("re-restore 2 same value");
+        let err = release_restored_holds(target.conn(), &[approval_for(theme3)]).unwrap_err();
+        assert!(err.contains("stale hold release"), "{err}");
+
+        // 4. Conflict change after preview -> atomic refusal.
+        let preview4 = list_restored_holds(target.conn()).unwrap();
+        let theme4 = preview4
+            .iter()
+            .find(|h| h.key == keys::UI_THEME.key)
+            .unwrap();
+        crate::p2p::sync::settings_apply_inbound_with_peer(
+            target.conn(),
+            &[crate::p2p::sync::SettingsSyncRow {
+                key: keys::UI_THEME.key.to_string(),
+                value: "light".to_string(),
+                updated_at: "2099-01-01T00:00:00Z".to_string(),
+            }],
+            "peer-1",
+        )
+        .unwrap();
+        let err = release_restored_holds(target.conn(), &[approval_for(theme4)]).unwrap_err();
+        assert!(err.contains("stale hold release"), "{err}");
+
+        // 5. Refresh & re-review succeeds cleanly.
+        let refreshed = list_restored_holds(target.conn()).unwrap();
+        let theme5 = refreshed
+            .iter()
+            .find(|h| h.key == keys::UI_THEME.key)
+            .unwrap();
+        let (released, remaining) =
+            release_restored_holds(target.conn(), &[approval_for(theme5)]).unwrap();
+        assert_eq!(released, vec![keys::UI_THEME.key.to_string()]);
+        assert_eq!(remaining.len(), 1);
+    }
+
+    #[test]
+    fn resolve_conflict_refuses_stale_remote_replacement() {
+        let db = test_db();
+        SettingsStore::set(db.conn(), keys::UI_THEME, "dark".to_string()).unwrap();
+        set_conflict_strategy(db.conn(), SyncConflictStrategy::Manual).unwrap();
+
+        // Peer 1 sends "light" -> conflict recorded.
+        crate::p2p::sync::settings_apply_inbound_with_peer(
+            db.conn(),
+            &[crate::p2p::sync::SettingsSyncRow {
+                key: keys::UI_THEME.key.to_string(),
+                value: "light".to_string(),
+                updated_at: "2099-01-01T00:00:00Z".to_string(),
+            }],
+            "peer-1",
+        )
+        .unwrap();
+        let reviewed = list_conflicts(db.conn()).unwrap();
+        assert_eq!(reviewed.len(), 1);
+        assert_eq!(reviewed[0].remote_value, "light");
+
+        // Before user confirms, peer 2 replaces the pending conflict with "system".
+        crate::p2p::sync::settings_apply_inbound_with_peer(
+            db.conn(),
+            &[crate::p2p::sync::SettingsSyncRow {
+                key: keys::UI_THEME.key.to_string(),
+                value: "system".to_string(),
+                updated_at: "2099-01-02T00:00:00Z".to_string(),
+            }],
+            "peer-2",
+        )
+        .unwrap();
+
+        // Stale resolution for "light" must be refused and NOT apply "system".
+        let err = resolve_conflict(
+            db.conn(),
+            keys::UI_THEME.key,
+            SyncConflictChoice::ApplyRemote,
+            &reviewed[0].local_value,
+            &reviewed[0].remote_value,
+            &reviewed[0].review_revision,
+        )
+        .unwrap_err();
+        assert!(err.contains("stale conflict review"), "{err}");
+        assert_eq!(SettingsStore::get(db.conn(), keys::UI_THEME), "dark");
+        assert_eq!(list_conflicts(db.conn()).unwrap().len(), 1);
+
+        // After refreshing and re-reviewing, resolution succeeds.
+        let latest = list_conflicts(db.conn()).unwrap();
+        assert_eq!(latest[0].remote_value, "system");
+        resolve_conflict(
+            db.conn(),
+            keys::UI_THEME.key,
+            SyncConflictChoice::ApplyRemote,
+            &latest[0].local_value,
+            &latest[0].remote_value,
+            &latest[0].review_revision,
+        )
+        .unwrap();
+        assert_eq!(SettingsStore::get(db.conn(), keys::UI_THEME), "system");
+        assert!(list_conflicts(db.conn()).unwrap().is_empty());
     }
 }
