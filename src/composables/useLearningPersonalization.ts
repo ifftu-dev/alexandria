@@ -1,13 +1,12 @@
 // Domain personalization composable for Track 07–08:
 // course player/reader, focus experience, study planner, revision, and learning analytics.
 //
-// Reads and writes through `useSetting<T>(key)` whenever a key is registered in
-// the backend settings registry (`useSettings().byKey`). For keys not yet wired
-// into the shared Rust registry, falls back to a strictly profile-isolated local
-// store keyed by the active profile ID (cleared immediately on profile lock or
-// switch so preferences never leak across profiles).
+// Reads, writes, and resets strictly through the backend settings registry
+// (`useSetting<T>(key)` / `useSettings()`). When settings are unavailable or a
+// write/reset fails, exposes explicit reactive error/availability state rather
+// than silently falling back to browser storage.
 
-import { computed, ref, watch } from 'vue'
+import { computed, readonly, ref, watch } from 'vue'
 import { useProfiles } from './useProfiles'
 import { getProfileSessionToken } from './profileSession'
 import { useSetting, useSettings } from './useSettings'
@@ -39,71 +38,11 @@ import {
   type StudyPace,
 } from './learningPersonalizationRegistry'
 
-const STORAGE_PREFIX = 'alexandria.learning_personalization.v1:'
+const ALL_KEYS: readonly LearningSettingKey[] = Object.values(LEARNING_SETTING_KEYS)
 
-type FallbackBucket = Partial<Record<LearningSettingKey, unknown>>
-
-// Reactive module-level store for profile-isolated fallback overrides.
-const fallbackOverrides = ref<FallbackBucket>({})
-let loadedProfileKey: string | null = null
-
-function resolveProfileScopeKey(): string | null {
-  const profiles = useProfiles()
-  const id = profiles.activeProfileId?.value ?? profiles.activeProfile?.value?.id ?? null
-  if (id) return id
-  const session = getProfileSessionToken()
-  return session || null
-}
-
-function readStorageBucket(profileKey: string): FallbackBucket {
-  if (typeof window === 'undefined' || !window.localStorage) return {}
-  try {
-    const raw = window.localStorage.getItem(`${STORAGE_PREFIX}${profileKey}`)
-    if (!raw) return {}
-    const parsed: unknown = JSON.parse(raw)
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      return parsed as FallbackBucket
-    }
-  } catch {
-    // Ignore malformed local entries and fall back to defaults.
-  }
-  return {}
-}
-
-function writeStorageBucket(profileKey: string, bucket: FallbackBucket): void {
-  if (typeof window === 'undefined' || !window.localStorage) return
-  try {
-    if (Object.keys(bucket).length === 0) {
-      window.localStorage.removeItem(`${STORAGE_PREFIX}${profileKey}`)
-    } else {
-      window.localStorage.setItem(`${STORAGE_PREFIX}${profileKey}`, JSON.stringify(bucket))
-    }
-  } catch {
-    // Storage quota or private-mode restriction: keep in-memory state for this profile.
-  }
-}
-
-function syncFallbackToProfile(profileKey: string | null): void {
-  if (profileKey === loadedProfileKey) return
-  loadedProfileKey = profileKey
-  if (!profileKey) {
-    fallbackOverrides.value = {}
-    return
-  }
-  fallbackOverrides.value = readStorageBucket(profileKey)
-}
-
-/**
- * Reset the in-memory cache (used when locking a profile or between test cases).
- */
-export function clearLearningPersonalizationCache(): void {
-  loadedProfileKey = null
-  fallbackOverrides.value = {}
-}
-
-// Track active profile reactively so switching or locking profiles immediately
-// isolates preferences without waiting for a remount.
+const writeError = ref<string | null>(null)
 let watcherBound = false
+
 function ensureProfileWatcher(): void {
   if (watcherBound) return
   watcherBound = true
@@ -111,31 +50,31 @@ function ensureProfileWatcher(): void {
   const profileSource = computed(
     () => profiles.activeProfileId?.value ?? profiles.activeProfile?.value?.id ?? getProfileSessionToken() ?? null,
   )
-  watch(profileSource, (next) => {
-    syncFallbackToProfile(next)
-  }, { immediate: true })
+  watch(profileSource, () => {
+    writeError.value = null
+  })
 }
 
-// Cached `useSetting` bindings (created lazily on first composable call so unit
-// tests can mock `useSettings` before calling `useLearningPersonalization()`).
+// Cached `useSetting` bindings (created lazily so unit tests can mock
+// `useSettings` before calling `useLearningPersonalization()`).
 type SettingHandle<T> = ReturnType<typeof useSetting<T>>
 let settingHandles: Record<LearningSettingKey, SettingHandle<unknown>> | null = null
 
 function getHandles(): Record<LearningSettingKey, SettingHandle<unknown>> {
   if (settingHandles) return settingHandles
   const handles = {} as Record<LearningSettingKey, SettingHandle<unknown>>
-  for (const key of Object.values(LEARNING_SETTING_KEYS)) {
+  for (const key of ALL_KEYS) {
     handles[key] = useSetting<unknown>(key)
   }
   settingHandles = handles
   return handles
 }
 
-/** Reset lazy handles for tests that swap `useSettings` mocks between suites. */
+/** Reset lazy handles and error state for tests that swap mocks between suites. */
 export function resetLearningPersonalizationHandles(): void {
   settingHandles = null
   watcherBound = false
-  clearLearningPersonalizationCache()
+  writeError.value = null
 }
 
 export const READER_FONT_SCALE_CSS: Record<ReaderFontScale, string> = {
@@ -192,56 +131,61 @@ const ANALYTICS_KEYS: readonly LearningSettingKey[] = [
   LEARNING_SETTING_KEYS.ANALYTICS_SHOW_RETENTION,
 ]
 
+function errorToString(err: unknown): string {
+  return err instanceof Error ? err.message : String(err)
+}
+
 export function useLearningPersonalization() {
   ensureProfileWatcher()
   const { byKey } = useSettings()
   const handles = getHandles()
 
-  function ensureCurrentProfile(): string | null {
-    const profileKey = resolveProfileScopeKey()
-    syncFallbackToProfile(profileKey)
-    return profileKey
+  function isKeyAvailable(key: LearningSettingKey): boolean {
+    return byKey.value.has(key)
   }
+
+  const settingsUnavailable = computed<boolean>(() =>
+    ALL_KEYS.some(key => !byKey.value.has(key)),
+  )
 
   function readRaw(key: LearningSettingKey): unknown {
-    ensureCurrentProfile()
-    if (byKey.value.has(key)) {
-      return handles[key].ref.value
-    }
-    return fallbackOverrides.value[key]
+    if (!isKeyAvailable(key)) return undefined
+    return handles[key].ref.value
   }
 
-  async function writeValue(key: LearningSettingKey, value: unknown): Promise<void> {
-    const profileKey = ensureCurrentProfile()
-    if (byKey.value.has(key)) {
+  async function writeValue(key: LearningSettingKey, value: unknown): Promise<boolean> {
+    if (!isKeyAvailable(key)) {
+      writeError.value = `Setting unavailable: ${key}`
+      return false
+    }
+    try {
       await handles[key].set(value)
-      return
-    }
-    const next: FallbackBucket = { ...fallbackOverrides.value, [key]: value }
-    fallbackOverrides.value = next
-    if (profileKey) {
-      writeStorageBucket(profileKey, next)
+      writeError.value = null
+      return true
+    } catch (err) {
+      writeError.value = errorToString(err)
+      return false
     }
   }
 
-  async function resetKeys(keys: readonly LearningSettingKey[]): Promise<void> {
-    const profileKey = ensureCurrentProfile()
-    const next: FallbackBucket = { ...fallbackOverrides.value }
-    let touchedFallback = false
-    for (const key of keys) {
-      if (byKey.value.has(key)) {
-        await handles[key].reset()
-      } else if (key in next) {
-        delete next[key]
-        touchedFallback = true
-      }
+  async function resetKeys(keys: readonly LearningSettingKey[]): Promise<boolean> {
+    const missing = keys.filter(key => !isKeyAvailable(key))
+    if (missing.length > 0) {
+      writeError.value = `Setting unavailable: ${missing[0]}`
+      return false
     }
-    if (touchedFallback) {
-      fallbackOverrides.value = next
-      if (profileKey) {
-        writeStorageBucket(profileKey, next)
-      }
+    try {
+      await Promise.all(keys.map(key => handles[key].reset()))
+      writeError.value = null
+      return true
+    } catch (err) {
+      writeError.value = errorToString(err)
+      return false
     }
+  }
+
+  function clearWriteError(): void {
+    writeError.value = null
   }
 
   const readerFontScale = computed<ReaderFontScale>(() =>
@@ -358,6 +302,11 @@ export function useLearningPersonalization() {
   return {
     state,
     readerCssVars,
+    settingsUnavailable,
+    writeError: readonly(writeError),
+    clearWriteError,
+    isKeyAvailable,
+
     readerFontScale,
     readerLineHeight,
     readerMeasure,
@@ -403,6 +352,6 @@ export function useLearningPersonalization() {
     resetPlanner: () => resetKeys(PLANNER_KEYS),
     resetRevision: () => resetKeys(REVISION_KEYS),
     resetAnalytics: () => resetKeys(ANALYTICS_KEYS),
-    resetAll: () => resetKeys(Object.values(LEARNING_SETTING_KEYS)),
+    resetAll: () => resetKeys(ALL_KEYS),
   }
 }

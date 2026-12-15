@@ -14,6 +14,11 @@ import { buildStudyPlan, type CourseStudySnapshot } from '@/composables/useLearn
 const props = defineProps<{
   snapshots: readonly CourseStudySnapshot[]
   loading?: boolean
+  error?: string | null
+}>()
+
+const emit = defineEmits<{
+  (e: 'retry'): void
 }>()
 
 const { t } = useI18n()
@@ -48,10 +53,30 @@ function toggleStudyDay(day: StudyDay) {
         variant="ghost"
         size="sm"
         data-reset-planner
-        :disabled="!prefs.isPlannerModified.value"
+        :disabled="prefs.settingsUnavailable.value || !prefs.isPlannerModified.value"
         @click="prefs.resetPlanner()"
       >
         {{ t('learn.personalization.resetDefaults') }}
+      </AppButton>
+    </div>
+
+    <p
+      v-if="prefs.settingsUnavailable.value"
+      data-settings-unavailable
+      role="status"
+      class="rounded-lg border border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground"
+    >
+      {{ t('learn.personalization.settingsUnavailable') }}
+    </p>
+    <div
+      v-if="prefs.writeError.value"
+      data-settings-write-error
+      role="alert"
+      class="flex items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+    >
+      <span>{{ t('learn.personalization.saveFailed') }}</span>
+      <AppButton variant="ghost" size="sm" @click="prefs.clearWriteError()">
+        {{ t('learn.package.dismiss') }}
       </AppButton>
     </div>
 
@@ -144,7 +169,14 @@ function toggleStudyDay(day: StudyDay) {
     </div>
 
     <!-- Real course schedule slices -->
-    <div v-if="loading" class="space-y-2">
+    <div v-if="error" data-planner-error role="alert" class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
+      <span>{{ t('learn.planner.loadFailed') }}</span>
+      <AppButton variant="outline" size="sm" @click="emit('retry')">
+        {{ t('common.actions.retry') }}
+      </AppButton>
+    </div>
+
+    <div v-else-if="loading" class="space-y-2">
       <div class="h-14 animate-pulse rounded-lg bg-muted/30" />
       <div class="h-14 animate-pulse rounded-lg bg-muted/30" />
     </div>

@@ -134,6 +134,26 @@ async function resetAll() {
       @close="open = false"
     >
       <div class="space-y-5">
+        <p
+          v-if="prefs.settingsUnavailable.value"
+          data-settings-unavailable
+          role="status"
+          class="rounded-lg border border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground"
+        >
+          {{ t('learn.personalization.settingsUnavailable') }}
+        </p>
+        <div
+          v-if="prefs.writeError.value"
+          data-settings-write-error
+          role="alert"
+          class="flex items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+        >
+          <span>{{ t('learn.personalization.saveFailed') }}</span>
+          <AppButton variant="ghost" size="sm" @click="prefs.clearWriteError()">
+            {{ t('learn.package.dismiss') }}
+          </AppButton>
+        </div>
+
         <!-- Tab bar -->
         <div role="tablist" class="grid grid-cols-2 gap-1.5 rounded-lg bg-muted/40 p-1">
           <button
@@ -337,7 +357,7 @@ async function resetAll() {
             variant="ghost"
             size="sm"
             data-reset-reading-focus
-            :disabled="!prefs.isReadingFocusModified.value"
+            :disabled="prefs.settingsUnavailable.value || !prefs.isReadingFocusModified.value"
             @click="resetAll"
           >
             {{ t('learn.personalization.resetDefaults') }}

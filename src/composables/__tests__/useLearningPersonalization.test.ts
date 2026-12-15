@@ -8,11 +8,12 @@ import {
 } from '@/composables/learningPersonalizationRegistry'
 
 const state = vi.hoisted(() => ({
-  activeProfileId: null as string | null,
   profileRef: null as Ref<string | null> | null,
   registryEntries: null as Ref<SettingEntry[]> | null,
   setCalls: [] as Array<{ key: string; value: unknown }>,
   resetCalls: [] as string[],
+  failNextSet: null as Error | null,
+  failNextReset: null as Error | null,
 }))
 
 vi.mock('@/composables/useProfiles', () => {
@@ -57,6 +58,11 @@ vi.mock('@/composables/useSettings', () => {
         },
         ref: local,
         set: async (value: T) => {
+          if (state.failNextSet) {
+            const err = state.failNextSet
+            state.failNextSet = null
+            throw err
+          }
           state.setCalls.push({ key, value })
           const entry = state.registryEntries!.value.find(item => item.key === key)
           if (entry) {
@@ -65,6 +71,11 @@ vi.mock('@/composables/useSettings', () => {
           }
         },
         reset: async () => {
+          if (state.failNextReset) {
+            const err = state.failNextReset
+            state.failNextReset = null
+            throw err
+          }
           state.resetCalls.push(key)
           const entry = state.registryEntries!.value.find(item => item.key === key)
           if (entry) {
@@ -78,23 +89,41 @@ vi.mock('@/composables/useSettings', () => {
 })
 
 import {
-  clearLearningPersonalizationCache,
   resetLearningPersonalizationHandles,
   useLearningPersonalization,
 } from '@/composables/useLearningPersonalization'
+
+function buildAllEntries(): SettingEntry[] {
+  return LEARNING_PERSONALIZATION_DEFINITIONS.map(def => {
+    const encoded = def.kind === 'json' ? JSON.stringify(def.defaultValue) : String(def.defaultValue)
+    return {
+      key: def.key,
+      scope: def.scope,
+      category: def.category,
+      label: def.label,
+      description: def.description,
+      kind: def.kind,
+      default_value: encoded,
+      current_value: encoded,
+      is_default: true,
+    }
+  })
+}
 
 describe('useLearningPersonalization', () => {
   beforeEach(() => {
     window.localStorage.clear()
     state.setCalls = []
     state.resetCalls = []
-    state.registryEntries!.value = []
+    state.failNextSet = null
+    state.failNextReset = null
+    state.registryEntries!.value = buildAllEntries()
     state.profileRef!.value = 'profile-a'
     resetLearningPersonalizationHandles()
   })
 
   afterEach(() => {
-    clearLearningPersonalizationCache()
+    resetLearningPersonalizationHandles()
     window.localStorage.clear()
   })
 
@@ -104,106 +133,69 @@ describe('useLearningPersonalization', () => {
     expect(definedKeys).toEqual(declaredKeys)
   })
 
-  it('isolates fallback preferences per profile and resets cleanly', async () => {
+  it('delegates reads, writes, and resets to useSetting without writing localStorage', async () => {
+    const setItemSpy = vi.spyOn(Storage.prototype, 'setItem')
     const prefs = useLearningPersonalization()
 
+    expect(prefs.settingsUnavailable.value).toBe(false)
     expect(prefs.readerFontScale.value).toBe(DEFAULT_LEARNING_PERSONALIZATION.readerFontScale)
-    expect(prefs.plannerDailyGoalMinutes.value).toBe(30)
 
-    await prefs.setReaderFontScale('large')
-    await prefs.setFocusMode(true)
-    await prefs.setPlannerDailyGoalMinutes(60)
-    await prefs.setRevisionCadence('weekly')
-    await prefs.setAnalyticsWindowDays(90)
-
+    expect(await prefs.setReaderFontScale('large')).toBe(true)
+    expect(await prefs.setFocusMode(true)).toBe(true)
     expect(prefs.readerFontScale.value).toBe('large')
     expect(prefs.focusMode.value).toBe(true)
-    expect(prefs.plannerDailyGoalMinutes.value).toBe(60)
-    expect(prefs.revisionCadence.value).toBe('weekly')
-    expect(prefs.analyticsWindowDays.value).toBe(90)
-
-    // Switch to another profile: defaults must apply, no bleed from profile-a
-    state.profileRef!.value = 'profile-b'
-    expect(prefs.readerFontScale.value).toBe('default')
-    expect(prefs.focusMode.value).toBe(false)
-    expect(prefs.plannerDailyGoalMinutes.value).toBe(30)
-    expect(prefs.revisionCadence.value).toBe('daily')
-    expect(prefs.analyticsWindowDays.value).toBe(30)
-
-    // Switch back to profile-a: persisted values return
-    state.profileRef!.value = 'profile-a'
-    expect(prefs.readerFontScale.value).toBe('large')
-    expect(prefs.focusMode.value).toBe(true)
-    expect(prefs.plannerDailyGoalMinutes.value).toBe(60)
-
-    // Reset reading/focus only: planner & analytics stay modified
-    await prefs.resetReadingFocus()
-    expect(prefs.readerFontScale.value).toBe('default')
-    expect(prefs.focusMode.value).toBe(false)
-    expect(prefs.plannerDailyGoalMinutes.value).toBe(60)
-    expect(prefs.analyticsWindowDays.value).toBe(90)
-
-    // Reset all restores everything
-    await prefs.resetAll()
-    expect(prefs.plannerDailyGoalMinutes.value).toBe(30)
-    expect(prefs.revisionCadence.value).toBe('daily')
-    expect(prefs.analyticsWindowDays.value).toBe(30)
-  })
-
-  it('delegates reads, writes, and resets to useSetting when keys exist in the backend registry', async () => {
-    state.registryEntries!.value = [
-      {
-        key: LEARNING_SETTING_KEYS.READER_FONT_SCALE,
-        scope: 'sync',
-        category: 'Learning',
-        label: 'Reader text size',
-        description: 'Text size',
-        kind: 'string',
-        default_value: 'default',
-        current_value: 'xlarge',
-        is_default: false,
-      },
-      {
-        key: LEARNING_SETTING_KEYS.FOCUS_MODE,
-        scope: 'device',
-        category: 'Learning',
-        label: 'Focus mode',
-        description: 'Focus mode',
-        kind: 'bool',
-        default_value: 'false',
-        current_value: 'false',
-        is_default: true,
-      },
-    ]
-
-    const prefs = useLearningPersonalization()
-    expect(prefs.readerFontScale.value).toBe('xlarge')
-
-    await prefs.setFocusMode(true)
+    expect(state.setCalls).toContainEqual({ key: LEARNING_SETTING_KEYS.READER_FONT_SCALE, value: 'large' })
     expect(state.setCalls).toContainEqual({ key: LEARNING_SETTING_KEYS.FOCUS_MODE, value: true })
-    expect(prefs.focusMode.value).toBe(true)
+    expect(setItemSpy).not.toHaveBeenCalled()
 
-    await prefs.resetReadingFocus()
+    expect(await prefs.resetReadingFocus()).toBe(true)
     expect(state.resetCalls).toContain(LEARNING_SETTING_KEYS.READER_FONT_SCALE)
     expect(state.resetCalls).toContain(LEARNING_SETTING_KEYS.FOCUS_MODE)
     expect(prefs.readerFontScale.value).toBe('default')
     expect(prefs.focusMode.value).toBe(false)
+    setItemSpy.mockRestore()
+  })
+
+  it('handles unavailable settings cleanly without falling back to browser storage', async () => {
+    state.registryEntries!.value = []
+    const prefs = useLearningPersonalization()
+
+    expect(prefs.settingsUnavailable.value).toBe(true)
+    expect(prefs.readerFontScale.value).toBe('default')
+
+    const wrote = await prefs.setReaderFontScale('large')
+    expect(wrote).toBe(false)
+    expect(prefs.writeError.value).toContain(LEARNING_SETTING_KEYS.READER_FONT_SCALE)
+    expect(window.localStorage.length).toBe(0)
+
+    const resetOk = await prefs.resetReadingFocus()
+    expect(resetOk).toBe(false)
+    expect(prefs.writeError.value).toContain('Setting unavailable')
+  })
+
+  it('surfaces failed writes and resets via writeError and clears on profile switch', async () => {
+    const prefs = useLearningPersonalization()
+
+    state.failNextSet = new Error('disk full')
+    expect(await prefs.setFocusMode(true)).toBe(false)
+    expect(prefs.writeError.value).toBe('disk full')
+
+    prefs.clearWriteError()
+    expect(prefs.writeError.value).toBeNull()
+
+    state.failNextReset = new Error('profile locked')
+    expect(await prefs.resetPlanner()).toBe(false)
+    expect(prefs.writeError.value).toBe('profile locked')
+
+    // Switching profile clears stale error state
+    state.profileRef!.value = 'profile-b'
+    await Promise.resolve()
+    expect(prefs.writeError.value).toBeNull()
   })
 
   it('narrows unknown backend values safely to defaults', () => {
-    state.registryEntries!.value = [
-      {
-        key: LEARNING_SETTING_KEYS.READER_FONT_SCALE,
-        scope: 'sync',
-        category: 'Learning',
-        label: 'Reader text size',
-        description: 'Text size',
-        kind: 'string',
-        default_value: 'default',
-        current_value: 'gigantic-invalid',
-        is_default: false,
-      },
-    ]
+    const entry = state.registryEntries!.value.find(e => e.key === LEARNING_SETTING_KEYS.READER_FONT_SCALE)!
+    entry.current_value = 'gigantic-invalid'
 
     const prefs = useLearningPersonalization()
     expect(prefs.readerFontScale.value).toBe('default')

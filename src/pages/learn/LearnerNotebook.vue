@@ -77,17 +77,26 @@ onMounted(() => {
       </article>
       <p v-if="error" role="alert">{{ error }}</p>
     </section>
-    <StudyPlannerPanel :snapshots="insights.snapshots.value" :loading="insights.loading.value" />
+    <StudyPlannerPanel
+      :snapshots="insights.snapshots.value"
+      :loading="insights.loading.value"
+      :error="insights.error.value"
+      @retry="insights.refresh()"
+    />
     <RevisionDeckPanel
       :questions="questions"
       :snapshots="insights.snapshots.value"
       :busy="busy"
+      :error="insights.error.value"
       @review-recall="reviewRecall"
+      @retry="insights.refresh()"
     />
     <LearningAnalyticsPanel
       :snapshots="insights.snapshots.value"
       :recall-count="questions.length"
       :loading="insights.loading.value"
+      :error="insights.error.value"
+      @retry="insights.refresh()"
     />
     <NotebookShare :lesson-id="element" />
     <NotebookTransparency />

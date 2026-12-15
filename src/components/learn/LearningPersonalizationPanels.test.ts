@@ -1,18 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
-import { computed, ref } from 'vue'
-import StudyPlannerPanel from './StudyPlannerPanel.vue'
-import RevisionDeckPanel from './RevisionDeckPanel.vue'
-import LearningAnalyticsPanel from './LearningAnalyticsPanel.vue'
-import {
-  clearLearningPersonalizationCache,
-  resetLearningPersonalizationHandles,
-  useLearningPersonalization,
-} from '@/composables/useLearningPersonalization'
+import { computed, ref, type Ref } from 'vue'
+import type { SettingEntry } from '@/composables/useSettings'
+import { LEARNING_PERSONALIZATION_DEFINITIONS } from '@/composables/learningPersonalizationRegistry'
 import type { CourseStudySnapshot } from '@/composables/useLearningInsights'
 import type { SavedRecallQuestion } from '@/types'
 
-vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
+const state = vi.hoisted(() => ({
+  registryEntries: null as Ref<SettingEntry[]> | null,
+}))
+
+vi.mock('vue-i18n', () => ({
+  useI18n: () => ({
+    t: (key: string, params?: Record<string, unknown>) =>
+      params ? `${key}:${JSON.stringify(params)}` : key,
+  }),
+}))
 vi.mock('@/composables/useProfiles', () => {
   const activeProfileId = ref<string | null>('profile-learn')
   return {
@@ -23,10 +26,70 @@ vi.mock('@/composables/useProfiles', () => {
   }
 })
 vi.mock('@/composables/profileSession', () => ({ getProfileSessionToken: () => 'profile-learn' }))
-vi.mock('@/composables/useSettings', () => ({
-  useSettings: () => ({ entries: ref([]), byKey: computed(() => new Map()) }),
-  useSetting: () => ({ value: null, ref: ref(null), set: vi.fn(), reset: vi.fn() }),
-}))
+vi.mock('@/composables/useSettings', () => {
+  state.registryEntries = ref<SettingEntry[]>([])
+  const byKey = computed(() => {
+    const map = new Map<string, SettingEntry>()
+    for (const entry of state.registryEntries!.value) map.set(entry.key, entry)
+    return map
+  })
+  return {
+    useSettings: () => ({ entries: state.registryEntries!, byKey }),
+    useSetting: <T,>(key: string) => {
+      const local = computed<T | null>(() => {
+        const entry = byKey.value.get(key)
+        if (!entry) return null
+        if (entry.kind === 'bool') return (entry.current_value === 'true') as T
+        if (entry.kind === 'int') return Number.parseInt(entry.current_value, 10) as T
+        if (entry.kind === 'json') return JSON.parse(entry.current_value) as T
+        return entry.current_value as T
+      })
+      return {
+        get value() { return local.value },
+        ref: local,
+        set: async (value: T) => {
+          const entry = state.registryEntries!.value.find(item => item.key === key)
+          if (entry) {
+            entry.current_value = entry.kind === 'json' ? JSON.stringify(value) : String(value)
+            entry.is_default = false
+          }
+        },
+        reset: async () => {
+          const entry = state.registryEntries!.value.find(item => item.key === key)
+          if (entry) {
+            entry.current_value = entry.default_value
+            entry.is_default = true
+          }
+        },
+      }
+    },
+  }
+})
+
+import StudyPlannerPanel from './StudyPlannerPanel.vue'
+import RevisionDeckPanel from './RevisionDeckPanel.vue'
+import LearningAnalyticsPanel from './LearningAnalyticsPanel.vue'
+import {
+  resetLearningPersonalizationHandles,
+  useLearningPersonalization,
+} from '@/composables/useLearningPersonalization'
+
+function buildAllEntries(): SettingEntry[] {
+  return LEARNING_PERSONALIZATION_DEFINITIONS.map(def => {
+    const encoded = def.kind === 'json' ? JSON.stringify(def.defaultValue) : String(def.defaultValue)
+    return {
+      key: def.key,
+      scope: def.scope,
+      category: def.category,
+      label: def.label,
+      description: def.description,
+      kind: def.kind,
+      default_value: encoded,
+      current_value: encoded,
+      is_default: true,
+    }
+  })
+}
 
 const snapshots: CourseStudySnapshot[] = [
   {
@@ -82,7 +145,7 @@ const snapshots: CourseStudySnapshot[] = [
         completedAt: '2026-12-12T00:00:00Z',
       },
     ],
-    recentCompletedTimestamps: [Date.now() - 2 * 24 * 60 * 60 * 1000],
+    completedEntries: [{ timestampMs: Date.now() - 2 * 24 * 60 * 60 * 1000, minutes: 15 }],
   },
 ]
 
@@ -102,18 +165,17 @@ const stubs = {
 
 describe('Track 08 learning personalization panels', () => {
   beforeEach(() => {
-    window.localStorage.clear()
+    state.registryEntries!.value = buildAllEntries()
     resetLearningPersonalizationHandles()
   })
 
   afterEach(() => {
-    clearLearningPersonalizationCache()
-    window.localStorage.clear()
+    resetLearningPersonalizationHandles()
   })
 
-  it('StudyPlannerPanel personalizes study pace & days and links to the next real lesson', async () => {
+  it('StudyPlannerPanel personalizes study pace, links to next lesson, and surfaces retryable load errors', async () => {
     const wrapper = mount(StudyPlannerPanel, {
-      props: { snapshots },
+      props: { snapshots, error: null },
       global: { mocks: { $t: (k: string) => k }, stubs },
     })
 
@@ -127,44 +189,53 @@ describe('Track 08 learning personalization panels', () => {
 
     await wrapper.get('[data-reset-planner]').trigger('click')
     expect(useLearningPersonalization().plannerPace.value).toBe('balanced')
+
+    await wrapper.setProps({ error: 'network error' })
+    expect(wrapper.find('[data-planner-error]').exists()).toBe(true)
+    await wrapper.get('[data-planner-error] button').trigger('click')
+    expect(wrapper.emitted('retry')).toHaveLength(1)
   })
 
-  it('RevisionDeckPanel shows recall and low-score items, emits review-recall, and respects auto-prompt', async () => {
+  it('RevisionDeckPanel keeps the manual revision queue usable when auto-prompts are turned off', async () => {
     const wrapper = mount(RevisionDeckPanel, {
       props: { questions, snapshots },
       global: { mocks: { $t: (k: string) => k }, stubs },
     })
 
+    // Auto-prompt banner is shown initially
+    expect(wrapper.find('[data-revision-prompt]').exists()).toBe(true)
+    expect(wrapper.find('[data-revision-manual-queue]').exists()).toBe(true)
     expect(wrapper.text()).toContain('What is a quorum intersection?')
-    expect(wrapper.text()).toContain('Quorum Quiz')
+
+    // Turning off auto-prompts hides only the in-app prompt banner, keeping manual queue usable
+    await wrapper.get('[role="switch"]').trigger('click')
+    expect(useLearningPersonalization().revisionAutoPrompt.value).toBe(false)
+    expect(wrapper.find('[data-revision-prompt]').exists()).toBe(false)
+    expect(wrapper.find('[data-revision-manual-queue]').exists()).toBe(true)
 
     const retireBtn = wrapper.findAll('button').find(b => b.text() === 'learn.notebook.retire')
     await retireBtn!.trigger('click')
     expect(wrapper.emitted('review-recall')).toEqual([['q-1', true]])
 
-    // Pause automatic prompts
-    await wrapper.get('[role="switch"]').trigger('click')
-    expect(wrapper.text()).toContain('learn.revision.pausedNote')
-
     await wrapper.get('[data-reset-revision]').trigger('click')
     expect(useLearningPersonalization().revisionAutoPrompt.value).toBe(true)
+    expect(wrapper.find('[data-revision-prompt]').exists()).toBe(true)
   })
 
-  it('LearningAnalyticsPanel toggles pace & retention widgets and resets cleanly', async () => {
+  it('LearningAnalyticsPanel aligns pace summary to window days and shows retryable error state', async () => {
     const wrapper = mount(LearningAnalyticsPanel, {
-      props: { snapshots, recallCount: 1 },
+      props: { snapshots, recallCount: 1, error: null },
       global: { mocks: { $t: (k: string) => k }, stubs },
     })
 
-    expect(wrapper.find('[data-analytics-pace]').exists()).toBe(true)
-    expect(wrapper.find('[data-analytics-retention]').exists()).toBe(true)
-    expect(wrapper.text()).toContain('Distributed Systems')
+    const paceBlock = wrapper.get('[data-analytics-pace]')
+    expect(paceBlock.text()).toContain('"days":30')
+    expect(paceBlock.text()).toContain('"completed":15')
+    expect(paceBlock.text()).toContain(`"target":${Math.round(150 * (30 / 7))}`)
 
-    const switches = wrapper.findAll('[role="switch"]')
-    await switches[0]!.trigger('click')
-    expect(wrapper.find('[data-analytics-pace]').exists()).toBe(false)
-
-    await wrapper.get('[data-reset-analytics]').trigger('click')
-    expect(wrapper.find('[data-analytics-pace]').exists()).toBe(true)
+    await wrapper.setProps({ error: 'failed to read progress' })
+    expect(wrapper.find('[data-analytics-error]').exists()).toBe(true)
+    await wrapper.get('[data-analytics-error] button').trigger('click')
+    expect(wrapper.emitted('retry')).toHaveLength(1)
   })
 })

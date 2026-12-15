@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { AppButton } from '@/components/ui'
 import AppSwitch from '@/components/ui/AppSwitch.vue'
@@ -15,14 +15,17 @@ const props = defineProps<{
   questions: readonly SavedRecallQuestion[]
   snapshots: readonly CourseStudySnapshot[]
   busy?: boolean
+  error?: string | null
 }>()
 
 const emit = defineEmits<{
   (e: 'review-recall', id: string, retire: boolean): void
+  (e: 'retry'): void
 }>()
 
 const { t } = useI18n()
 const prefs = useLearningPersonalization()
+const promptDismissed = ref(false)
 
 const queue = computed(() =>
   buildRevisionQueue(
@@ -31,6 +34,11 @@ const queue = computed(() =>
     prefs.revisionCadence.value,
     prefs.revisionDailyLimit.value,
   ),
+)
+
+const nextPromptItem = computed(() => queue.value[0] ?? null)
+const showInAppPrompt = computed(() =>
+  prefs.revisionAutoPrompt.value && !promptDismissed.value && queue.value.length > 0,
 )
 </script>
 
@@ -45,10 +53,30 @@ const queue = computed(() =>
         variant="ghost"
         size="sm"
         data-reset-revision
-        :disabled="!prefs.isRevisionModified.value"
+        :disabled="prefs.settingsUnavailable.value || !prefs.isRevisionModified.value"
         @click="prefs.resetRevision()"
       >
         {{ t('learn.personalization.resetDefaults') }}
+      </AppButton>
+    </div>
+
+    <p
+      v-if="prefs.settingsUnavailable.value"
+      data-settings-unavailable
+      role="status"
+      class="rounded-lg border border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground"
+    >
+      {{ t('learn.personalization.settingsUnavailable') }}
+    </p>
+    <div
+      v-if="prefs.writeError.value"
+      data-settings-write-error
+      role="alert"
+      class="flex items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+    >
+      <span>{{ t('learn.personalization.saveFailed') }}</span>
+      <AppButton variant="ghost" size="sm" @click="prefs.clearWriteError()">
+        {{ t('learn.package.dismiss') }}
       </AppButton>
     </div>
 
@@ -109,16 +137,48 @@ const queue = computed(() =>
       />
     </div>
 
-    <!-- Queue list -->
-    <div v-if="!prefs.revisionAutoPrompt.value" class="rounded-lg border border-dashed border-border p-4 text-xs text-muted-foreground">
-      {{ t('learn.revision.pausedNote') }}
+    <!-- In-app due-revision prompt banner (governed by revisionAutoPrompt) -->
+    <div
+      v-if="showInAppPrompt"
+      data-revision-prompt
+      role="status"
+      class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-primary/30 bg-primary/10 p-3"
+    >
+      <div class="min-w-0 flex-1">
+        <p class="text-xs font-semibold text-primary">
+          {{ t('learn.revision.promptBannerTitle', { count: queue.length }) }}
+        </p>
+        <p v-if="nextPromptItem" class="truncate text-xs text-foreground">
+          {{ nextPromptItem.title }}
+        </p>
+      </div>
+      <div class="flex items-center gap-2">
+        <router-link
+          v-if="nextPromptItem?.courseId && nextPromptItem?.elementId"
+          class="pressable inline-flex items-center rounded-lg bg-primary px-2.5 py-1.5 text-xs font-medium text-primary-foreground"
+          :to="{ name: 'learn', params: { id: nextPromptItem.courseId }, query: { element: nextPromptItem.elementId } }"
+        >
+          {{ t('learn.revision.openLesson') }}
+        </router-link>
+        <AppButton variant="ghost" size="sm" @click="promptDismissed = true">
+          {{ t('learn.package.dismiss') }}
+        </AppButton>
+      </div>
     </div>
 
-    <div v-else-if="queue.length === 0" class="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">
+    <div v-if="error" data-revision-error role="alert" class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
+      <span>{{ t('learn.revision.loadFailed') }}</span>
+      <AppButton variant="outline" size="sm" @click="emit('retry')">
+        {{ t('common.actions.retry') }}
+      </AppButton>
+    </div>
+
+    <!-- Manual revision queue (always usable regardless of auto-prompt setting) -->
+    <div v-if="queue.length === 0" class="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">
       {{ t('learn.revision.emptyQueue') }}
     </div>
 
-    <div v-else class="space-y-2.5">
+    <div v-else data-revision-manual-queue class="space-y-2.5">
       <p class="text-xs font-medium text-muted-foreground">
         {{ t('learn.revision.queueCount', { count: queue.length, limit: prefs.revisionDailyLimit.value }) }}
       </p>

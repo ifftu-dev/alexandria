@@ -353,10 +353,23 @@ useChatOffer(computed(() => {
   return { kind: 'lesson', course_id: courseId, element_id: el.id, label: el.title }
 }))
 useChatRestriction(isAssessment)
-watch(() => route.query?.element, (element) => {
-  if (typeof element !== 'string') return
-  const item = flatElements.value.find(entry => entry.element.id === element)
-  if (item) selectElement(item.chapterId, item.element.id)
+let routeResumeGeneration = 0
+watch(() => route.query?.element, async (element) => {
+  if (loading.value || typeof element !== 'string' || !element || element === activeElement.value) return
+  const generation = ++routeResumeGeneration
+  const session = getProfileSessionToken()
+  try {
+    const resolved = await invoke<ResumeLesson | null>('resume_lesson', {
+      courseId,
+      elementId: element,
+    })
+    if (disposed || generation !== routeResumeGeneration || session !== getProfileSessionToken()) return
+    if (resolved) {
+      selectElement(resolved.chapter_id, resolved.element_id)
+    }
+  } catch (e) {
+    console.warn('Failed to resolve requested lesson:', e)
+  }
 })
 
 // Whether the current element type supports "Mark Complete" manually

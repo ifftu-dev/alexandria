@@ -1,13 +1,22 @@
 // Real-data learning insights composable for Track 08 (study planner, revision
 // deck, and learning analytics). Pulls enrollments, courses, chapters, elements,
 // and element progress from the active profile's backend via `useLocalApi()`,
-// never fabricating course data.
+// with bounded fetch concurrency, visible error propagation, and stale-result
+// guards across profile lock/switch.
 
-import { ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useLocalApi } from './useLocalApi'
+import { useProfiles } from './useProfiles'
 import { getProfileSessionToken } from './profileSession'
 import type { Chapter, Course, Element, ElementProgress, Enrollment, SavedRecallQuestion } from '@/types'
 import type { AnalyticsWindowDays, RevisionCadence, StudyDay, StudyPace } from './learningPersonalizationRegistry'
+
+export const INSIGHTS_FETCH_CONCURRENCY = 4
+
+export interface CompletedLessonEntry {
+  timestampMs: number
+  minutes: number
+}
 
 export interface CourseStudySnapshot {
   enrollment: Enrollment
@@ -22,7 +31,7 @@ export interface CourseStudySnapshot {
   scoredCount: number
   nextElement: { id: string; title: string; elementType: string; estimatedMinutes: number } | null
   reviewCandidates: RevisionCourseCandidate[]
-  recentCompletedTimestamps: number[]
+  completedEntries: CompletedLessonEntry[]
 }
 
 export interface RevisionCourseCandidate {
@@ -74,7 +83,8 @@ export interface LearningAnalyticsSummary {
   completedCourses: number
   totalCompletedLessons: number
   windowCompletedLessons: number
-  completedMinutes: number
+  windowCompletedMinutes: number
+  windowTargetMinutes: number
   weeklyTargetMinutes: number
   paceAttainmentPercent: number
   averageScorePercent: number | null
@@ -112,6 +122,33 @@ const CADENCE_DAYS: Record<RevisionCadence, number> = {
   daily: 1,
   every_two_days: 2,
   weekly: 7,
+}
+
+/**
+ * Run an async mapper over `items` with at most `limit` operations in flight.
+ * Preserves input order and stops scheduling new work if `isStale()` flips true.
+ */
+export async function mapWithConcurrency<T, R>(
+  items: readonly T[],
+  limit: number,
+  worker: (item: T, index: number) => Promise<R>,
+  isStale?: () => boolean,
+): Promise<R[]> {
+  if (items.length === 0) return []
+  const maxWorkers = Math.max(1, Math.min(limit, items.length))
+  const results = new Array<R>(items.length)
+  let nextIndex = 0
+
+  async function runWorker(): Promise<void> {
+    while (nextIndex < items.length) {
+      if (isStale?.()) return
+      const current = nextIndex++
+      results[current] = await worker(items[current]!, current)
+    }
+  }
+
+  await Promise.all(Array.from({ length: maxWorkers }, () => runWorker()))
+  return results
 }
 
 export function estimateElementMinutes(element: Pick<Element, 'duration_seconds' | 'element_type'>): number {
@@ -198,7 +235,7 @@ export function buildRevisionQueue(
       }
       if (!candidate.completedAt) continue
       const completedMs = Date.parse(candidate.completedAt)
-      if (Number.isFinite(completedMs) && nowMs - completedMs >= cadenceMs) {
+      if (Number.isFinite(completedMs) && completedMs <= nowMs && nowMs - completedMs >= cadenceMs) {
         courseItems.push(candidate)
       }
     }
@@ -239,7 +276,7 @@ export function buildLearningAnalytics(
   let completedCourses = 0
   let totalCompletedLessons = 0
   let windowCompletedLessons = 0
-  let completedMinutes = 0
+  let windowCompletedMinutes = 0
   let scoreSum = 0
   let scoredAssessments = 0
 
@@ -247,17 +284,20 @@ export function buildLearningAnalytics(
     if (snap.enrollment.completed_at) completedCourses++
     else activeCourses++
     totalCompletedLessons += snap.completedElements
-    completedMinutes += snap.completedMinutes
-    windowCompletedLessons += snap.recentCompletedTimestamps.filter(ts => ts >= cutoffMs).length
+    for (const entry of snap.completedEntries) {
+      if (entry.timestampMs >= cutoffMs && entry.timestampMs <= nowMs) {
+        windowCompletedLessons++
+        windowCompletedMinutes += entry.minutes
+      }
+    }
     if (snap.averageScore !== null && snap.scoredCount > 0) {
       scoreSum += snap.averageScore * snap.scoredCount
       scoredAssessments += snap.scoredCount
     }
   }
 
-  const windowWeeks = Math.max(1, windowDays / 7)
-  const expectedWindowMinutes = Math.max(1, Math.round(weeklyTargetMinutes * windowWeeks))
-  const paceAttainmentPercent = Math.min(100, Math.round((completedMinutes / expectedWindowMinutes) * 100))
+  const windowTargetMinutes = Math.max(1, Math.round(weeklyTargetMinutes * (windowDays / 7)))
+  const paceAttainmentPercent = Math.min(100, Math.round((windowCompletedMinutes / windowTargetMinutes) * 100))
   const averageScorePercent = scoredAssessments > 0 ? Math.round((scoreSum / scoredAssessments) * 100) : null
 
   return {
@@ -266,7 +306,8 @@ export function buildLearningAnalytics(
     completedCourses,
     totalCompletedLessons,
     windowCompletedLessons,
-    completedMinutes,
+    windowCompletedMinutes,
+    windowTargetMinutes,
     weeklyTargetMinutes,
     paceAttainmentPercent,
     averageScorePercent,
@@ -285,36 +326,65 @@ export function buildLearningAnalytics(
 
 export function useLearningInsights() {
   const { invoke } = useLocalApi()
+  const profiles = useProfiles()
   const snapshots = ref<CourseStudySnapshot[]>([])
   const loading = ref(false)
   const error = ref<string | null>(null)
+  let requestGeneration = 0
+
+  const profileScopeKey = computed(
+    () => profiles.activeProfileId?.value ?? profiles.activeProfile?.value?.id ?? getProfileSessionToken() ?? null,
+  )
+
+  watch(profileScopeKey, () => {
+    requestGeneration++
+    snapshots.value = []
+    error.value = null
+    loading.value = false
+  })
 
   async function refresh(): Promise<void> {
+    const generation = ++requestGeneration
     const session = getProfileSessionToken()
+    const startProfile = profileScopeKey.value
+    const isStale = () =>
+      generation !== requestGeneration ||
+      session !== getProfileSessionToken() ||
+      startProfile !== profileScopeKey.value
+
     loading.value = true
     error.value = null
     try {
       const [enrollments, courses] = await Promise.all([
-        invoke<Enrollment[]>('list_enrollments').catch(() => [] as Enrollment[]),
-        invoke<Course[]>('list_courses').catch(() => [] as Course[]),
+        invoke<Enrollment[]>('list_enrollments'),
+        invoke<Course[]>('list_courses'),
       ])
-      if (session !== getProfileSessionToken()) return
+      if (isStale()) return
 
       const courseById = new Map<string, Course>()
       for (const c of courses) courseById.set(c.id, c)
 
-      const built = await Promise.all(
-        enrollments.map(async (enrollment): Promise<CourseStudySnapshot | null> => {
+      const built = await mapWithConcurrency(
+        enrollments,
+        INSIGHTS_FETCH_CONCURRENCY,
+        async (enrollment): Promise<CourseStudySnapshot | null> => {
           const course = courseById.get(enrollment.course_id)
           if (!course) return null
 
           const [chapters, progressRows] = await Promise.all([
-            invoke<Chapter[]>('list_chapters', { courseId: enrollment.course_id }).catch(() => [] as Chapter[]),
-            invoke<ElementProgress[]>('get_progress', { enrollmentId: enrollment.id }).catch(() => [] as ElementProgress[]),
+            invoke<Chapter[]>('list_chapters', { courseId: enrollment.course_id }),
+            invoke<ElementProgress[]>('get_progress', { enrollmentId: enrollment.id }),
           ])
-          const elementGroups = await Promise.all(
-            chapters.map(ch => invoke<Element[]>('list_elements', { chapterId: ch.id }).catch(() => [] as Element[])),
+          if (isStale()) return null
+
+          const elementGroups = await mapWithConcurrency(
+            chapters,
+            INSIGHTS_FETCH_CONCURRENCY,
+            (ch) => invoke<Element[]>('list_elements', { chapterId: ch.id }),
+            isStale,
           )
+          if (isStale()) return null
+
           const allElements = elementGroups.flat()
           const progressByElement = new Map<string, ElementProgress>()
           for (const row of progressRows) progressByElement.set(row.element_id, row)
@@ -326,7 +396,7 @@ export function useLearningInsights() {
           let scoredCount = 0
           let nextElement: CourseStudySnapshot['nextElement'] = null
           const reviewCandidates: RevisionCourseCandidate[] = []
-          const recentCompletedTimestamps: number[] = []
+          const completedEntries: CompletedLessonEntry[] = []
 
           for (const el of allElements) {
             const mins = estimateElementMinutes(el)
@@ -336,7 +406,9 @@ export function useLearningInsights() {
               completedElements++
               completedMinutes += mins
               const ts = Date.parse(row.completed_at ?? row.updated_at ?? '')
-              if (Number.isFinite(ts)) recentCompletedTimestamps.push(ts)
+              if (Number.isFinite(ts)) {
+                completedEntries.push({ timestampMs: ts, minutes: mins })
+              }
             } else {
               remainingMinutes += mins
               if (!nextElement) {
@@ -403,19 +475,20 @@ export function useLearningInsights() {
             scoredCount,
             nextElement,
             reviewCandidates,
-            recentCompletedTimestamps,
+            completedEntries,
           }
-        }),
+        },
+        isStale,
       )
 
-      if (session !== getProfileSessionToken()) return
+      if (isStale()) return
       snapshots.value = built.filter((item): item is CourseStudySnapshot => item !== null)
     } catch (e) {
-      if (session === getProfileSessionToken()) {
-        error.value = String(e)
+      if (!isStale()) {
+        error.value = e instanceof Error ? e.message : String(e)
       }
     } finally {
-      if (session === getProfileSessionToken()) {
+      if (!isStale()) {
         loading.value = false
       }
     }

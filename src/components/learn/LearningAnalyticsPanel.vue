@@ -11,6 +11,11 @@ const props = defineProps<{
   snapshots: readonly CourseStudySnapshot[]
   recallCount: number
   loading?: boolean
+  error?: string | null
+}>()
+
+const emit = defineEmits<{
+  (e: 'retry'): void
 }>()
 
 const { t } = useI18n()
@@ -46,10 +51,30 @@ const analytics = computed(() =>
         variant="ghost"
         size="sm"
         data-reset-analytics
-        :disabled="!prefs.isAnalyticsModified.value"
+        :disabled="prefs.settingsUnavailable.value || !prefs.isAnalyticsModified.value"
         @click="prefs.resetAnalytics()"
       >
         {{ t('learn.personalization.resetDefaults') }}
+      </AppButton>
+    </div>
+
+    <p
+      v-if="prefs.settingsUnavailable.value"
+      data-settings-unavailable
+      role="status"
+      class="rounded-lg border border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground"
+    >
+      {{ t('learn.personalization.settingsUnavailable') }}
+    </p>
+    <div
+      v-if="prefs.writeError.value"
+      data-settings-write-error
+      role="alert"
+      class="flex items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+    >
+      <span>{{ t('learn.personalization.saveFailed') }}</span>
+      <AppButton variant="ghost" size="sm" @click="prefs.clearWriteError()">
+        {{ t('learn.package.dismiss') }}
       </AppButton>
     </div>
 
@@ -101,7 +126,14 @@ const analytics = computed(() =>
     </div>
 
     <!-- Real-data summary cards -->
-    <div v-if="loading" class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+    <div v-if="error" data-analytics-error role="alert" class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
+      <span>{{ t('learn.analytics.loadFailed') }}</span>
+      <AppButton variant="outline" size="sm" @click="emit('retry')">
+        {{ t('common.actions.retry') }}
+      </AppButton>
+    </div>
+
+    <div v-else-if="loading" class="grid grid-cols-2 gap-3 sm:grid-cols-4">
       <div v-for="i in 4" :key="i" class="h-16 animate-pulse rounded-lg bg-muted/30" />
     </div>
 
@@ -120,9 +152,9 @@ const analytics = computed(() =>
           <p class="mt-0.5 text-lg font-bold tabular-nums text-foreground">{{ analytics.windowCompletedLessons }}</p>
         </div>
         <div class="rounded-lg border border-border bg-muted/20 p-3">
-          <p class="text-[11px] text-muted-foreground">{{ t('learn.analytics.studyTime') }}</p>
+          <p class="text-[11px] text-muted-foreground">{{ t('learn.analytics.studyTime', { count: analytics.windowDays }) }}</p>
           <p class="mt-0.5 text-lg font-bold tabular-nums text-foreground">
-            {{ t('learn.player.minutes', { count: analytics.completedMinutes }) }}
+            {{ t('learn.analytics.estimatedMinutes', { count: analytics.windowCompletedMinutes }) }}
           </p>
         </div>
       </div>
@@ -144,7 +176,7 @@ const analytics = computed(() =>
           />
         </div>
         <p class="text-xs text-muted-foreground">
-          {{ t('learn.analytics.paceSummary', { completed: analytics.completedMinutes, target: analytics.weeklyTargetMinutes }) }}
+          {{ t('learn.analytics.paceSummary', { completed: analytics.windowCompletedMinutes, target: analytics.windowTargetMinutes, days: analytics.windowDays }) }}
         </p>
       </div>
 
