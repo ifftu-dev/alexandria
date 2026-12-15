@@ -1046,18 +1046,15 @@ fn count_open_family_activities(
     u32::try_from(count).ok()
 }
 
-fn read_automation_state(
-    conn: &Connection,
-) -> Result<
-    (
-        Value,
-        Vec<AutomationRule>,
-        Vec<LocalPrivateReminder>,
-        Vec<ExternalMessageReviewItem>,
-        Vec<ConsumedAutomationKey>,
-    ),
-    AutomationError,
-> {
+struct AutomationStateSnapshot {
+    raw_rules: Value,
+    rules: Vec<AutomationRule>,
+    reminders: Vec<LocalPrivateReminder>,
+    queue: Vec<ExternalMessageReviewItem>,
+    consumed: Vec<ConsumedAutomationKey>,
+}
+
+fn read_automation_state(conn: &Connection) -> Result<AutomationStateSnapshot, AutomationError> {
     let raw_rules = SettingsStore::try_get(conn, &AUTOMATION_RULES)?.0;
     let raw_reminders = SettingsStore::try_get(conn, &AUTOMATION_REMINDERS)?.0;
     let raw_queue = SettingsStore::try_get(conn, &AUTOMATION_REVIEW_QUEUE)?.0;
@@ -1067,7 +1064,13 @@ fn read_automation_state(
     let reminders = parse_reminders_strict(&raw_reminders)?;
     let queue = parse_review_queue_strict(&raw_queue)?;
     let consumed = parse_consumed_keys_strict(&raw_consumed)?;
-    Ok((raw_rules, rules, reminders, queue, consumed))
+    Ok(AutomationStateSnapshot {
+        raw_rules,
+        rules,
+        reminders,
+        queue,
+        consumed,
+    })
 }
 
 fn commit_automation_updates(
@@ -1136,7 +1139,9 @@ fn run_scheduled_check_at(
     };
 
     // Read-only pre-check to avoid querying domain tables when nothing is due.
-    let (_, pre_rules, pre_reminders, pre_queue, pre_consumed) = read_automation_state(conn)?;
+    let pre = read_automation_state(conn)?;
+    let (pre_rules, pre_reminders, pre_queue, pre_consumed) =
+        (pre.rules, pre.reminders, pre.queue, pre.consumed);
     let due_pre: Vec<&AutomationRule> = pre_rules
         .iter()
         .filter(|rule| {
@@ -1227,7 +1232,9 @@ fn run_scheduled_check_at(
             state_changed: false,
         });
     };
-    let (_, rules, mut reminders, mut queue, consumed) = read_automation_state(&tx)?;
+    let state = read_automation_state(&tx)?;
+    let (rules, mut reminders, mut queue, consumed) =
+        (state.rules, state.reminders, state.queue, state.consumed);
     let quiet_hours_active = resolve_quiet_hours_active(&tx, &now);
     let occurred_at = now.to_rfc3339();
 
@@ -1356,7 +1363,14 @@ fn execute_event_at(
         });
     };
 
-    let (raw_rules, rules, mut reminders, mut queue, consumed) = read_automation_state(&tx)?;
+    let state = read_automation_state(&tx)?;
+    let (raw_rules, rules, mut reminders, mut queue, consumed) = (
+        state.raw_rules,
+        state.rules,
+        state.reminders,
+        state.queue,
+        state.consumed,
+    );
     // Ignore any caller-supplied `quiet_hours_active`; always recompute from
     // persisted notification settings against the native local clock.
     event.quiet_hours_active = resolve_quiet_hours_active(&tx, &now);
@@ -1476,7 +1490,8 @@ pub fn update_reminder(
     action: ReminderMutation,
 ) -> Result<bool, AutomationError> {
     let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
-    let (_, _, mut reminders, queue, consumed) = read_automation_state(&tx)?;
+    let state = read_automation_state(&tx)?;
+    let (mut reminders, queue, consumed) = (state.reminders, state.queue, state.consumed);
     let mut reminders_changed = false;
     let mut keys_to_add = Vec::new();
 
@@ -1528,7 +1543,8 @@ pub fn update_review_item(
     action: ReviewItemMutation,
 ) -> Result<bool, AutomationError> {
     let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
-    let (_, _, reminders, mut queue, consumed) = read_automation_state(&tx)?;
+    let state = read_automation_state(&tx)?;
+    let (reminders, mut queue, consumed) = (state.reminders, state.queue, state.consumed);
     let mut queue_changed = false;
     let mut keys_to_add = Vec::new();
 
@@ -1701,10 +1717,10 @@ mod tests {
         );
 
         let db = Database::open(&db_path).unwrap();
-        let (_, _, reminders, _, consumed) = read_automation_state(db.conn()).unwrap();
-        assert_eq!(reminders.len(), 1);
-        assert_eq!(consumed.len(), 1);
-        assert_eq!(consumed[0].key, "rule-sched:sched:2026-12-15:19:00");
+        let state = read_automation_state(db.conn()).unwrap();
+        assert_eq!(state.reminders.len(), 1);
+        assert_eq!(state.consumed.len(), 1);
+        assert_eq!(state.consumed[0].key, "rule-sched:sched:2026-12-15:19:00");
     }
 
     #[test]
@@ -1769,10 +1785,10 @@ mod tests {
         assert_eq!(duplicates, threads - 1);
 
         let db = Database::open(&db_path).unwrap();
-        let (_, _, _, queue, consumed) = read_automation_state(db.conn()).unwrap();
-        assert_eq!(queue.len(), 1);
-        assert_eq!(consumed.len(), 1);
-        let raw_consumed = serde_json::to_string(&consumed).unwrap();
+        let state = read_automation_state(db.conn()).unwrap();
+        assert_eq!(state.queue.len(), 1);
+        assert_eq!(state.consumed.len(), 1);
+        let raw_consumed = serde_json::to_string(&state.consumed).unwrap();
         assert!(raw_consumed.contains("rule-draft:instructor-inbox:s1,s2,s3"));
         assert!(!raw_consumed.contains("Confidential student submission title"));
         assert!(!raw_consumed.contains("Secret review subject"));
@@ -1804,9 +1820,12 @@ mod tests {
         assert!(err.to_string().contains("simulated disk error"));
 
         // Both reminder output and consumed key must be rolled back.
-        let (_, _, reminders, _, consumed) = read_automation_state(db.conn()).unwrap();
-        assert!(reminders.is_empty(), "reminder write must roll back");
-        assert!(consumed.is_empty(), "consumed key must not be persisted");
+        let state = read_automation_state(db.conn()).unwrap();
+        assert!(state.reminders.is_empty(), "reminder write must roll back");
+        assert!(
+            state.consumed.is_empty(),
+            "consumed key must not be persisted"
+        );
 
         // Remove the fault and retry: commits both atomically.
         db.conn()
@@ -1819,9 +1838,9 @@ mod tests {
             [AutomationEvaluationResult::ExecutedLocalReminder { .. }]
         ));
 
-        let (_, _, reminders, _, consumed) = read_automation_state(db.conn()).unwrap();
-        assert_eq!(reminders.len(), 1);
-        assert_eq!(consumed.len(), 1);
+        let state = read_automation_state(db.conn()).unwrap();
+        assert_eq!(state.reminders.len(), 1);
+        assert_eq!(state.consumed.len(), 1);
     }
 
     #[test]
@@ -2101,8 +2120,8 @@ mod tests {
         };
 
         assert!(update_reminder(db.conn(), &reminder_id, ReminderMutation::Dismiss).unwrap());
-        let (_, _, reminders, _, _) = read_automation_state(db.conn()).unwrap();
-        assert!(reminders.is_empty());
+        let state = read_automation_state(db.conn()).unwrap();
+        assert!(state.reminders.is_empty());
 
         // Same day replay is skipped.
         let replay = run_scheduled_check_at(db.conn(), ts("2026-12-15T19:05:00+00:00")).unwrap();
@@ -2243,8 +2262,8 @@ mod tests {
 
         let guard = shared.lock().unwrap();
         let db = guard.as_ref().unwrap();
-        let (_, _, reminders, _, consumed) = read_automation_state(db.conn()).unwrap();
-        assert!(reminders.is_empty());
-        assert!(consumed.is_empty());
+        let state = read_automation_state(db.conn()).unwrap();
+        assert!(state.reminders.is_empty());
+        assert!(state.consumed.is_empty());
     }
 }
