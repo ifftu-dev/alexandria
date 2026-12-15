@@ -528,6 +528,179 @@ pub mod keys {
         default: || false,
     };
 
+    // ── Learning personalization (reader, focus, planner, revision, analytics) ──
+    pub const LEARNING_READER_FONT_SCALE: SettingKey<String> = SettingKey {
+        key: "learning.reader_font_scale",
+        scope: Scope::Sync,
+        allowed_values: Some(&["compact", "default", "large", "xlarge"]),
+        category: "Learning",
+        label: "Reader text size",
+        description: "Text size inside reading lessons: compact, default, large, or xlarge.",
+        default: || "default".to_string(),
+    };
+
+    pub const LEARNING_READER_LINE_HEIGHT: SettingKey<String> = SettingKey {
+        key: "learning.reader_line_height",
+        scope: Scope::Sync,
+        allowed_values: Some(&["tight", "comfortable", "relaxed"]),
+        category: "Learning",
+        label: "Reader line spacing",
+        description: "Line height inside reading lessons: tight, comfortable, or relaxed.",
+        default: || "comfortable".to_string(),
+    };
+
+    pub const LEARNING_READER_MEASURE: SettingKey<String> = SettingKey {
+        key: "learning.reader_measure",
+        scope: Scope::Sync,
+        allowed_values: Some(&["narrow", "medium", "wide"]),
+        category: "Learning",
+        label: "Reader line width",
+        description: "Maximum line measure for reading lessons: narrow, medium, or wide.",
+        default: || "medium".to_string(),
+    };
+
+    pub const LEARNING_READER_FONT_FAMILY: SettingKey<String> = SettingKey {
+        key: "learning.reader_font_family",
+        scope: Scope::Sync,
+        allowed_values: Some(&["sans", "serif", "mono"]),
+        category: "Learning",
+        label: "Reader typeface",
+        description: "Preferred reading font family: sans, serif, or mono.",
+        default: || "sans".to_string(),
+    };
+
+    pub const LEARNING_FOCUS_MODE: SettingKey<bool> = SettingKey {
+        key: "learning.focus_mode",
+        scope: Scope::Device,
+        allowed_values: None,
+        category: "Learning",
+        label: "Course player focus mode",
+        description:
+            "Hide the chapter sidebar and secondary header chrome while studying on this device.",
+        default: || false,
+    };
+
+    pub const LEARNING_FOCUS_AUTO_HIDE_CHROME: SettingKey<bool> = SettingKey {
+        key: "learning.focus_auto_hide_chrome",
+        scope: Scope::Device,
+        allowed_values: None,
+        category: "Learning",
+        label: "Auto-hide reading bars",
+        description:
+            "Hide the mobile player header and footer when scrolling down a reading lesson.",
+        default: || true,
+    };
+
+    pub const LEARNING_FOCUS_DIM_DISTRACTIONS: SettingKey<bool> = SettingKey {
+        key: "learning.focus_dim_distractions",
+        scope: Scope::Sync,
+        allowed_values: None,
+        category: "Learning",
+        label: "Dim secondary controls",
+        description: "Soften surrounding player controls until hovered or focused.",
+        default: || false,
+    };
+
+    pub const LEARNING_FOCUS_SESSION_MINUTES: SettingKey<i64> = SettingKey {
+        key: "learning.focus_session_minutes",
+        scope: Scope::Sync,
+        allowed_values: None,
+        category: "Learning",
+        label: "Focus session length",
+        description: "Default study focus timer length in minutes (15, 25, 45, or 60).",
+        default: || 25,
+    };
+
+    pub const LEARNING_PLANNER_DAILY_GOAL_MINUTES: SettingKey<i64> = SettingKey {
+        key: "learning.planner_daily_goal_minutes",
+        scope: Scope::Sync,
+        allowed_values: None,
+        category: "Learning",
+        label: "Daily study goal (minutes)",
+        description: "Target study minutes per planned study day.",
+        default: || 30,
+    };
+
+    pub const LEARNING_PLANNER_STUDY_DAYS: SettingKey<JsonSetting> = SettingKey {
+        key: "learning.planner_study_days",
+        scope: Scope::Sync,
+        allowed_values: None,
+        category: "Learning",
+        label: "Planned study days",
+        description: "JSON array of weekday codes (mon..sun) included in the weekly study plan.",
+        default: || JsonSetting(serde_json::json!(["mon", "tue", "wed", "thu", "fri"])),
+    };
+
+    pub const LEARNING_PLANNER_PACE: SettingKey<String> = SettingKey {
+        key: "learning.planner_pace",
+        scope: Scope::Sync,
+        allowed_values: Some(&["steady", "balanced", "intensive"]),
+        category: "Learning",
+        label: "Study pace",
+        description: "Scheduling pace across active courses: steady, balanced, or intensive.",
+        default: || "balanced".to_string(),
+    };
+
+    pub const LEARNING_REVISION_CADENCE: SettingKey<String> = SettingKey {
+        key: "learning.revision_cadence",
+        scope: Scope::Sync,
+        allowed_values: Some(&["daily", "every_two_days", "weekly"]),
+        category: "Learning",
+        label: "Revision cadence",
+        description: "How often revision sessions surface due recall questions and review lessons.",
+        default: || "daily".to_string(),
+    };
+
+    pub const LEARNING_REVISION_DAILY_LIMIT: SettingKey<i64> = SettingKey {
+        key: "learning.revision_daily_limit",
+        scope: Scope::Sync,
+        allowed_values: None,
+        category: "Learning",
+        label: "Daily revision limit",
+        description: "Maximum revision items queued per study session (5, 10, 15, or 20).",
+        default: || 10,
+    };
+
+    pub const LEARNING_REVISION_AUTO_PROMPT: SettingKey<bool> = SettingKey {
+        key: "learning.revision_auto_prompt",
+        scope: Scope::Sync,
+        allowed_values: None,
+        category: "Learning",
+        label: "Prompt revision automatically",
+        description: "Highlight due recall questions and low-score lessons in the notebook.",
+        default: || true,
+    };
+
+    pub const LEARNING_ANALYTICS_WINDOW_DAYS: SettingKey<i64> = SettingKey {
+        key: "learning.analytics_window_days",
+        scope: Scope::Sync,
+        allowed_values: None,
+        category: "Learning",
+        label: "Analytics window (days)",
+        description: "Time window for learning analytics summaries: 7, 30, or 90 days.",
+        default: || 30,
+    };
+
+    pub const LEARNING_ANALYTICS_SHOW_PACE: SettingKey<bool> = SettingKey {
+        key: "learning.analytics_show_pace",
+        scope: Scope::Sync,
+        allowed_values: None,
+        category: "Learning",
+        label: "Show pace forecast",
+        description: "Display study pace progress and completion forecast in learning analytics.",
+        default: || true,
+    };
+
+    pub const LEARNING_ANALYTICS_SHOW_RETENTION: SettingKey<bool> = SettingKey {
+        key: "learning.analytics_show_retention",
+        scope: Scope::Sync,
+        allowed_values: None,
+        category: "Learning",
+        label: "Show mastery and retention",
+        description: "Display quiz mastery and revision retention breakdown in learning analytics.",
+        default: || true,
+    };
+
     // ── Input ──────────────────────────────────────────────────
     pub const UI_KEYBOARD_SHORTCUTS: SettingKey<JsonSetting> = SettingKey {
         key: "input.keyboard_shortcuts",
@@ -1046,6 +1219,23 @@ pub fn all_entries(
         entry!(CLASSROOMS_OVERRIDES),
         entry!(GUARDIAN_CHILD_VIEW_OVERRIDES),
         entry!(ORGANISATIONS_SHOW_REVOKED_GRANTS),
+        entry!(LEARNING_READER_FONT_SCALE),
+        entry!(LEARNING_READER_LINE_HEIGHT),
+        entry!(LEARNING_READER_MEASURE),
+        entry!(LEARNING_READER_FONT_FAMILY),
+        entry!(LEARNING_FOCUS_MODE),
+        entry!(LEARNING_FOCUS_AUTO_HIDE_CHROME),
+        entry!(LEARNING_FOCUS_DIM_DISTRACTIONS),
+        entry!(LEARNING_FOCUS_SESSION_MINUTES),
+        entry!(LEARNING_PLANNER_DAILY_GOAL_MINUTES),
+        entry!(LEARNING_PLANNER_STUDY_DAYS),
+        entry!(LEARNING_PLANNER_PACE),
+        entry!(LEARNING_REVISION_CADENCE),
+        entry!(LEARNING_REVISION_DAILY_LIMIT),
+        entry!(LEARNING_REVISION_AUTO_PROMPT),
+        entry!(LEARNING_ANALYTICS_WINDOW_DAYS),
+        entry!(LEARNING_ANALYTICS_SHOW_PACE),
+        entry!(LEARNING_ANALYTICS_SHOW_RETENTION),
         entry!(UI_SKILL_GRAPH_VIEW),
         entry!(UI_SKILL_GRAPH_EXPANDED_VIEW),
         entry!(UI_KEYBOARD_SHORTCUTS),
@@ -1152,6 +1342,23 @@ pub fn lookup(key: &str) -> Option<KeyMeta> {
     check!(CLASSROOMS_OVERRIDES);
     check!(GUARDIAN_CHILD_VIEW_OVERRIDES);
     check!(ORGANISATIONS_SHOW_REVOKED_GRANTS);
+    check!(LEARNING_READER_FONT_SCALE);
+    check!(LEARNING_READER_LINE_HEIGHT);
+    check!(LEARNING_READER_MEASURE);
+    check!(LEARNING_READER_FONT_FAMILY);
+    check!(LEARNING_FOCUS_MODE);
+    check!(LEARNING_FOCUS_AUTO_HIDE_CHROME);
+    check!(LEARNING_FOCUS_DIM_DISTRACTIONS);
+    check!(LEARNING_FOCUS_SESSION_MINUTES);
+    check!(LEARNING_PLANNER_DAILY_GOAL_MINUTES);
+    check!(LEARNING_PLANNER_STUDY_DAYS);
+    check!(LEARNING_PLANNER_PACE);
+    check!(LEARNING_REVISION_CADENCE);
+    check!(LEARNING_REVISION_DAILY_LIMIT);
+    check!(LEARNING_REVISION_AUTO_PROMPT);
+    check!(LEARNING_ANALYTICS_WINDOW_DAYS);
+    check!(LEARNING_ANALYTICS_SHOW_PACE);
+    check!(LEARNING_ANALYTICS_SHOW_RETENTION);
     check!(UI_SKILL_GRAPH_VIEW);
     check!(UI_SKILL_GRAPH_EXPANDED_VIEW);
     check!(UI_KEYBOARD_SHORTCUTS);
@@ -1413,6 +1620,88 @@ mod tests {
                 .unwrap()
                 .allowed_values,
             Some(&["text", "announcement"][..])
+        );
+    }
+
+    #[test]
+    fn learning_personalization_17_keys_match_contract() {
+        let entries = all_entries(&std::collections::HashMap::new());
+        let expected = [
+            (
+                "learning.reader_font_scale",
+                Scope::Sync,
+                "string",
+                "default",
+            ),
+            (
+                "learning.reader_line_height",
+                Scope::Sync,
+                "string",
+                "comfortable",
+            ),
+            ("learning.reader_measure", Scope::Sync, "string", "medium"),
+            ("learning.reader_font_family", Scope::Sync, "string", "sans"),
+            ("learning.focus_mode", Scope::Device, "bool", "false"),
+            (
+                "learning.focus_auto_hide_chrome",
+                Scope::Device,
+                "bool",
+                "true",
+            ),
+            (
+                "learning.focus_dim_distractions",
+                Scope::Sync,
+                "bool",
+                "false",
+            ),
+            ("learning.focus_session_minutes", Scope::Sync, "int", "25"),
+            (
+                "learning.planner_daily_goal_minutes",
+                Scope::Sync,
+                "int",
+                "30",
+            ),
+            (
+                "learning.planner_study_days",
+                Scope::Sync,
+                "json",
+                "[\"mon\",\"tue\",\"wed\",\"thu\",\"fri\"]",
+            ),
+            ("learning.planner_pace", Scope::Sync, "string", "balanced"),
+            ("learning.revision_cadence", Scope::Sync, "string", "daily"),
+            ("learning.revision_daily_limit", Scope::Sync, "int", "10"),
+            ("learning.revision_auto_prompt", Scope::Sync, "bool", "true"),
+            ("learning.analytics_window_days", Scope::Sync, "int", "30"),
+            ("learning.analytics_show_pace", Scope::Sync, "bool", "true"),
+            (
+                "learning.analytics_show_retention",
+                Scope::Sync,
+                "bool",
+                "true",
+            ),
+        ];
+        assert_eq!(expected.len(), 17);
+        for (key, scope, kind, default_val) in expected {
+            assert_eq!(lookup_meta(key), Some((scope, kind)), "key {key}");
+            let entry = entries
+                .iter()
+                .find(|e| e.key == key)
+                .unwrap_or_else(|| panic!("missing entry {key}"));
+            assert_eq!(entry.scope, scope, "scope {key}");
+            assert_eq!(entry.kind, kind, "kind {key}");
+            assert_eq!(entry.default_value, default_val, "default {key}");
+        }
+        assert_eq!(
+            lookup("learning.reader_font_scale").unwrap().allowed_values,
+            Some(&["compact", "default", "large", "xlarge"][..])
+        );
+        assert_eq!(
+            lookup("learning.planner_pace").unwrap().allowed_values,
+            Some(&["steady", "balanced", "intensive"][..])
+        );
+        assert_eq!(
+            lookup("learning.revision_cadence").unwrap().allowed_values,
+            Some(&["daily", "every_two_days", "weekly"][..])
         );
     }
 }

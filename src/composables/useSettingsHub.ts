@@ -20,6 +20,7 @@ const ESSENTIAL_CATEGORIES = new Set([
   'Navigation',
   'Dashboard',
   'Workspaces',
+  'Learning',
   'Locale',
   'Notifications',
   'Privacy',

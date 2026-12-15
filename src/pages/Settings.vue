@@ -23,6 +23,7 @@ import NavigationPersonalizationPanel from '@/components/settings/NavigationPers
 import HomeWidgetsPanel from '@/components/settings/HomeWidgetsPanel.vue'
 import WorkspacesPanel from '@/components/settings/WorkspacesPanel.vue'
 import KeyboardGesturesSettingsPanel from '@/components/settings/KeyboardGesturesSettingsPanel.vue'
+import ReaderFocusControls from '@/components/course/ReaderFocusControls.vue'
 import DeveloperSeedsPanel from '@/components/settings/DeveloperSeedsPanel.vue'
 import AdvancedSettingsPanel from '@/components/settings/AdvancedSettingsPanel.vue'
 import PersonhoodLabPanel from '@/components/settings/PersonhoodLabPanel.vue'
@@ -114,12 +115,13 @@ const SECTIONS = computed<SectionMeta[]>(() => [
                'search history', 'recent searches', 'clear'],
     groups: [{ id: 'privacy', keywords: ['privacy', 'search history', 'recent searches', 'clear'] }] },
   { id: 'personalization', label: t('settings.nav.sections.personalization.label'), desc: t('settings.nav.sections.personalization.desc'),
-    keywords: ['language', 'locale', 'translation', 'idioma', 'langue', 'भाषा', 'motion', 'animation', 'reduced', 'theme', 'light', 'dark', 'system', 'appearance', 'accent', 'density', 'contrast', 'font', 'navigation', 'mobile tabs', 'sidebar', 'top bar', 'landing page', 'home', 'widgets', 'dashboard', 'workspaces', 'keyboard shortcuts', 'keybindings', 'hotkeys', 'touch gestures', 'gestures', 'swipe', 'double tap'],
+    keywords: ['language', 'locale', 'translation', 'idioma', 'langue', 'भाषा', 'motion', 'animation', 'reduced', 'theme', 'light', 'dark', 'system', 'appearance', 'accent', 'density', 'contrast', 'font', 'navigation', 'mobile tabs', 'sidebar', 'top bar', 'landing page', 'home', 'widgets', 'dashboard', 'workspaces', 'keyboard shortcuts', 'keybindings', 'hotkeys', 'touch gestures', 'gestures', 'swipe', 'double tap', 'learning', 'reader', 'focus', 'planner', 'revision', 'analytics', 'study', 'notebook'],
     groups: [
       { id: 'appearance', keywords: ['theme', 'accent', 'density', 'contrast', 'font', 'motion', 'haptics', 'appearance'] },
       { id: 'navigation', keywords: ['navigation', 'tabs', 'mobile', 'sidebar', 'top bar', 'pin', 'landing'] },
       { id: 'dashboard', keywords: ['home', 'widgets', 'dashboard', 'reorder'] },
       { id: 'workspaces', keywords: ['workspace', 'workspaces', 'all learning', 'filter'] },
+      { id: 'learning', keywords: ['learning', 'reader', 'focus', 'planner', 'revision', 'analytics', 'study', 'notebook'] },
       { id: 'input', keywords: ['keyboard shortcuts', 'keybindings', 'hotkeys', 'touch gestures', 'gestures', 'swipe', 'double tap'] },
     ] },
   { id: 'system', label: t('settings.nav.sections.system.label'), desc: t('settings.nav.sections.system.desc'),
@@ -1014,6 +1016,27 @@ function onSectionClick(s: SectionMeta) {
                   <HomeWidgetsPanel />
 
                   <WorkspacesPanel />
+
+                  <div data-settings-group="learning" class="scroll-mt-4 space-y-3">
+                    <h4 class="settings-group-title">{{ t('learn.reader.modalTitle') }}</h4>
+                    <div class="rounded-xl border border-border bg-card p-4 flex flex-wrap items-center justify-between gap-3">
+                      <div class="min-w-0">
+                        <p class="text-sm font-medium text-foreground">{{ t('learn.planner.title') }}</p>
+                        <p class="text-xs text-muted-foreground mt-0.5">{{ t('learn.planner.subtitle') }}</p>
+                      </div>
+                      <div class="flex flex-wrap items-center gap-2">
+                        <ReaderFocusControls :is-text-lesson="true" />
+                        <AppButton
+                          variant="outline"
+                          size="sm"
+                          data-testid="settings-open-notebook"
+                          @click="router.push('/learning/notebook')"
+                        >
+                          {{ t('learn.notebook.title') }}
+                        </AppButton>
+                      </div>
+                    </div>
+                  </div>
 
                   <div data-settings-group="input" class="scroll-mt-4">
                     <KeyboardGesturesSettingsPanel />
