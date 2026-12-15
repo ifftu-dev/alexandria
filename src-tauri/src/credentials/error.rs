@@ -172,6 +172,16 @@ pub enum CredentialError {
     #[error("status list {0} is not held here")]
     StatusListNotHeld(String),
 
+    // --- Disclosure controls ---------------------------------------------
+    #[error(
+        "future credential sharing is paused in privacy settings; existing records are preserved"
+    )]
+    SharingDisabled,
+    #[error("future sharing is stopped for credential {0}; existing records are preserved")]
+    CredentialSharingStopped(String),
+    #[error("full credential sharing is turned off; use selective disclosure instead")]
+    SelectiveDisclosureRequired,
+
     // --- Failures beneath ------------------------------------------------
     #[error(transparent)]
     Database(#[from] rusqlite::Error),

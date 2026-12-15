@@ -74,6 +74,8 @@ pub fn create_presentation_impl(
     if req.nonce.trim().is_empty() {
         return Err("nonce MUST be non-empty (§23.3 replay resistance)".into());
     }
+    crate::credentials::disclosure::ensure_can_present_selective(conn, &req.credential_ids)
+        .map_err(|e| e.to_string())?;
 
     // Load + redact each referenced credential.
     let mut redacted: Vec<serde_json::Value> = Vec::with_capacity(req.credential_ids.len());
@@ -119,7 +121,19 @@ pub fn create_presentation_impl(
         &req.nonce,
         &req.audience,
     );
-    sign_presentation(presentation, subject_signing_key).map_err(|e| e.to_string())
+    let envelope =
+        sign_presentation(presentation, subject_signing_key).map_err(|e| e.to_string())?;
+    for cid in &req.credential_ids {
+        let _ = crate::credentials::disclosure::record_disclosure(
+            conn,
+            cid,
+            crate::credentials::disclosure::DisclosureKind::SelectivePresentation,
+            Some(req.audience.clone()),
+            req.reveal.clone(),
+            &created,
+        );
+    }
+    Ok(envelope)
 }
 
 /// Verify an envelope and consume its (audience, nonce) slot. Idempotent

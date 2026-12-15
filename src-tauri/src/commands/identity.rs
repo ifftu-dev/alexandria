@@ -483,14 +483,15 @@ pub async fn publish_profile(state: State<'_, AppState>) -> Result<PublishProfil
 
     let w = wallet::wallet_from_mnemonic(&mnemonic).map_err(|e| e.to_string())?;
 
-    let (stake_address, display_name, bio, avatar_cid, created_at_str) = state
+    let payload = state
         .db_executor
         .execute(
             DatabaseWorkload::Learner,
             state.profile_lease(),
             "identity.publish-profile.load",
             |db| {
-                db.conn()
+                let (stake_address, display_name, bio, avatar_cid, created_at_str) = db
+                    .conn()
                     .query_row(
                         "SELECT stake_address, display_name, bio, avatar_cid, created_at
                          FROM local_identity WHERE id = 1",
@@ -505,23 +506,23 @@ pub async fn publish_profile(state: State<'_, AppState>) -> Result<PublishProfil
                             ))
                         },
                     )
-                    .map_err(|e| e.to_string())
+                    .map_err(|e| e.to_string())?;
+                let created_at = parse_datetime_to_unix(&created_at_str);
+                let updated_at = chrono::Utc::now().timestamp();
+                let mut payload = ProfilePayload {
+                    version: 1,
+                    stake_address,
+                    name: display_name,
+                    bio,
+                    avatar_hash: avatar_cid,
+                    created_at,
+                    updated_at,
+                };
+                crate::credentials::disclosure::apply_profile_privacy(db.conn(), &mut payload)?;
+                Ok(payload)
             },
         )
         .await?;
-
-    let created_at = parse_datetime_to_unix(&created_at_str);
-    let updated_at = chrono::Utc::now().timestamp();
-
-    let payload = ProfilePayload {
-        version: 1,
-        stake_address,
-        name: display_name,
-        bio,
-        avatar_hash: avatar_cid,
-        created_at,
-        updated_at,
-    };
 
     let signed =
         content_profile::sign_profile(&payload, &w.signing_key).map_err(|e| e.to_string())?;

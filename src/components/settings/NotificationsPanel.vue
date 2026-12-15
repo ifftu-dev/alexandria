@@ -15,6 +15,67 @@ import type { NotificationPermissionOutcome, PushErrorCode } from '@/types'
 const { t } = useI18n()
 const enabled = useSetting<boolean>('notifications.enabled')
 const pushEnabled = useSetting<boolean>('notifications.push_enabled')
+const availability = useSetting<string>('notifications.availability')
+const quietHoursEnabled = useSetting<boolean>('notifications.quiet_hours_enabled')
+const quietHoursStart = useSetting<string>('notifications.quiet_hours_start')
+const quietHoursEnd = useSetting<string>('notifications.quiet_hours_end')
+const allowUrgentOverride = useSetting<boolean>('notifications.allow_urgent_override')
+const commClassroom = useSetting<boolean>('notifications.comm_classroom')
+const commCredentials = useSetting<boolean>('notifications.comm_credentials')
+const commInterviews = useSetting<boolean>('notifications.comm_interviews')
+
+type AvailabilityMode = 'available' | 'focus' | 'dnd'
+const AVAILABILITY_OPTIONS: ReadonlyArray<{
+  value: AvailabilityMode
+  labelKey: string
+  hintKey: string
+}> = [
+  {
+    value: 'available',
+    labelKey: 'notifications.settings.availability.available',
+    hintKey: 'notifications.settings.availability.availableHint',
+  },
+  {
+    value: 'focus',
+    labelKey: 'notifications.settings.availability.focus',
+    hintKey: 'notifications.settings.availability.focusHint',
+  },
+  {
+    value: 'dnd',
+    labelKey: 'notifications.settings.availability.dnd',
+    hintKey: 'notifications.settings.availability.dndHint',
+  },
+]
+
+const currentAvailability = computed<AvailabilityMode>(() => {
+  const val = availability.ref.value
+  if (val === 'focus' || val === 'dnd') return val
+  return 'available'
+})
+const isQuietHoursEnabled = computed(() => quietHoursEnabled.ref.value === true)
+const currentQuietStart = computed(() => quietHoursStart.ref.value ?? '22:00')
+const currentQuietEnd = computed(() => quietHoursEnd.ref.value ?? '07:00')
+const isOvernightQuietHours = computed(() => currentQuietStart.value > currentQuietEnd.value)
+const isUrgentOverrideAllowed = computed(() => allowUrgentOverride.ref.value !== false)
+
+async function savePref(action: () => Promise<void>) {
+  const session = getProfileSessionToken()
+  busy.value = true
+  try {
+    await action()
+  } finally {
+    if (session === getProfileSessionToken()) busy.value = false
+  }
+}
+
+function onTimeChange(setter: (v: string) => Promise<void>, event: Event) {
+  const target = event.target
+  if (!(target instanceof HTMLInputElement)) return
+  const val = target.value.trim()
+  if (/^\d{2}:\d{2}$/.test(val)) {
+    void savePref(() => setter(val))
+  }
+}
 const {
   pushStatus,
   refreshPushStatus,
@@ -171,6 +232,143 @@ async function askPermission() {
         >
           {{ $t(PERMISSION_MESSAGES[permission]) }}
         </span>
+      </div>
+    </div>
+
+    <div class="mt-4 rounded-lg border border-border bg-card p-4 space-y-4" data-testid="notifications-availability">
+      <div>
+        <h5 class="text-sm font-semibold text-foreground">{{ $t('notifications.settings.availability.title') }}</h5>
+        <p class="text-xs text-muted-foreground mt-0.5">{{ $t('notifications.settings.availability.description') }}</p>
+      </div>
+      <div
+        role="radiogroup"
+        :aria-label="$t('notifications.settings.availability.title')"
+        class="grid gap-2 sm:grid-cols-3"
+      >
+        <button
+          v-for="option in AVAILABILITY_OPTIONS"
+          :key="option.value"
+          type="button"
+          role="radio"
+          class="pressable selection-indicator rounded-lg border p-3 text-start transition-colors"
+          :class="currentAvailability === option.value ? 'border-primary bg-primary/10' : 'border-border hover:bg-muted/40'"
+          :aria-checked="currentAvailability === option.value"
+          :disabled="busy"
+          :data-testid="`availability-${option.value}`"
+          @click="savePref(() => availability.set(option.value))"
+        >
+          <span class="block text-sm font-medium text-foreground">{{ $t(option.labelKey) }}</span>
+          <span class="mt-0.5 block text-xs text-muted-foreground">{{ $t(option.hintKey) }}</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="mt-4 rounded-lg border border-border bg-card p-4 space-y-4" data-testid="notifications-quiet-hours">
+      <div class="flex items-start justify-between gap-4">
+        <div class="min-w-0">
+          <h5 class="text-sm font-semibold text-foreground">{{ $t('notifications.settings.quietHours.title') }}</h5>
+          <p class="text-xs text-muted-foreground mt-0.5">{{ $t('notifications.settings.quietHours.enabledHint') }}</p>
+        </div>
+        <AppSwitch
+          :model-value="isQuietHoursEnabled"
+          :disabled="busy"
+          :label="$t('notifications.settings.quietHours.enabled')"
+          data-testid="switch-quiet-hours"
+          @update:model-value="(v: boolean) => savePref(() => quietHoursEnabled.set(v))"
+        />
+      </div>
+
+      <div v-if="isQuietHoursEnabled" class="grid gap-3 sm:grid-cols-2" data-testid="quiet-hours-window">
+        <label class="block space-y-1 text-xs font-medium text-foreground">
+          <span>{{ $t('notifications.settings.quietHours.start') }}</span>
+          <input
+            type="time"
+            class="input w-full text-sm"
+            :value="currentQuietStart"
+            :disabled="busy"
+            data-testid="quiet-hours-start"
+            @change="onTimeChange(quietHoursStart.set, $event)"
+          >
+        </label>
+        <label class="block space-y-1 text-xs font-medium text-foreground">
+          <span>{{ $t('notifications.settings.quietHours.end') }}</span>
+          <input
+            type="time"
+            class="input w-full text-sm"
+            :value="currentQuietEnd"
+            :disabled="busy"
+            data-testid="quiet-hours-end"
+            @change="onTimeChange(quietHoursEnd.set, $event)"
+          >
+        </label>
+        <p v-if="isOvernightQuietHours" class="text-xs text-muted-foreground sm:col-span-2" data-testid="quiet-hours-overnight">
+          {{ $t('notifications.settings.quietHours.overnightHint') }}
+        </p>
+      </div>
+
+      <div class="flex items-start justify-between gap-4 border-t border-border/50 pt-3">
+        <div class="min-w-0">
+          <p class="text-sm font-medium text-foreground">{{ $t('notifications.settings.quietHours.urgentOverride') }}</p>
+          <p class="text-xs text-muted-foreground mt-0.5">{{ $t('notifications.settings.quietHours.urgentOverrideHint') }}</p>
+        </div>
+        <AppSwitch
+          :model-value="isUrgentOverrideAllowed"
+          :disabled="busy"
+          :label="$t('notifications.settings.quietHours.urgentOverride')"
+          data-testid="switch-urgent-override"
+          @update:model-value="(v: boolean) => savePref(() => allowUrgentOverride.set(v))"
+        />
+      </div>
+    </div>
+
+    <div class="mt-4 rounded-lg border border-border bg-card p-4 space-y-4" data-testid="notifications-communication">
+      <div>
+        <h5 class="text-sm font-semibold text-foreground">{{ $t('notifications.settings.communication.title') }}</h5>
+        <p class="text-xs text-muted-foreground mt-0.5">{{ $t('notifications.settings.communication.description') }}</p>
+      </div>
+
+      <div class="divide-y divide-border/50">
+        <div class="flex items-start justify-between gap-4 py-3 first:pt-0">
+          <div class="min-w-0">
+            <p class="text-sm font-medium text-foreground">{{ $t('notifications.settings.communication.classroom') }}</p>
+            <p class="text-xs text-muted-foreground mt-0.5">{{ $t('notifications.settings.communication.classroomHint') }}</p>
+          </div>
+          <AppSwitch
+            :model-value="commClassroom.ref.value !== false"
+            :disabled="busy"
+            :label="$t('notifications.settings.communication.classroom')"
+            data-testid="switch-comm-classroom"
+            @update:model-value="(v: boolean) => savePref(() => commClassroom.set(v))"
+          />
+        </div>
+
+        <div class="flex items-start justify-between gap-4 py-3">
+          <div class="min-w-0">
+            <p class="text-sm font-medium text-foreground">{{ $t('notifications.settings.communication.credentials') }}</p>
+            <p class="text-xs text-muted-foreground mt-0.5">{{ $t('notifications.settings.communication.credentialsHint') }}</p>
+          </div>
+          <AppSwitch
+            :model-value="commCredentials.ref.value !== false"
+            :disabled="busy"
+            :label="$t('notifications.settings.communication.credentials')"
+            data-testid="switch-comm-credentials"
+            @update:model-value="(v: boolean) => savePref(() => commCredentials.set(v))"
+          />
+        </div>
+
+        <div class="flex items-start justify-between gap-4 py-3 last:pb-0">
+          <div class="min-w-0">
+            <p class="text-sm font-medium text-foreground">{{ $t('notifications.settings.communication.interviews') }}</p>
+            <p class="text-xs text-muted-foreground mt-0.5">{{ $t('notifications.settings.communication.interviewsHint') }}</p>
+          </div>
+          <AppSwitch
+            :model-value="commInterviews.ref.value !== false"
+            :disabled="busy"
+            :label="$t('notifications.settings.communication.interviews')"
+            data-testid="switch-comm-interviews"
+            @update:model-value="(v: boolean) => savePref(() => commInterviews.set(v))"
+          />
+        </div>
       </div>
     </div>
   </div>

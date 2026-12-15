@@ -371,5 +371,22 @@
       "codeRejected": "OpenRouter n'a pas accepté ce code. Recommence et colle le nouveau code.",
       "expired": "Cette connexion a expiré. Recommence."
     }
+  },
+  "controls": {
+    "title": "AI & memory controls",
+    "description": "Control where AI requests may go, when you review them, and how learning memory is used.",
+    "localOnly": "Use local models only",
+    "localOnlyHint": "Keep AI requests on this device or your own network. Remote providers and remote AI services are refused with no silent fallback.",
+    "localOnlyActiveNote": "Remote providers are blocked. Alexandria will never silently fall back to a remote model.",
+    "reviewBeforeSend": "Explicit review before sending",
+    "reviewBeforeSendHint": "Show the destination, attached lessons, and memory items before the first message of a chat and whenever anything changes.",
+    "autoTitles": "Automatic chat titles",
+    "autoTitlesHint": "After the first exchange, make one short request on the same model to name the chat.",
+    "memoryEnabled": "Include saved learning memory",
+    "memoryEnabledHint": "Send approved preferences and observations with chat requests. Turning this off stops sending memory without deleting saved items.",
+    "memoryProposals": "Allow memory suggestions for review",
+    "memoryProposalsHint": "Let AI replies propose new memory items for you to approve, edit, or dismiss. Nothing is saved automatically.",
+    "memoryProposalsDisabledByMemory": "Turn on saved learning memory above to allow AI replies to suggest new items.",
+    "saveFailed": "Could not save preference: {error}"
   }
 }

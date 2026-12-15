@@ -15,7 +15,7 @@ use alexandria_verify::org::OrgDescriptor;
 use alexandria_verify::share_link;
 use rusqlite::Connection;
 
-use super::{bundle, store, trust, CredentialError, Issuer};
+use super::{bundle, disclosure, store, trust, CredentialError, Issuer};
 use crate::domain::credential_share::{CredentialShare, LinkWithheld, SharePreview};
 use crate::domain::vc::verify::verify_credential_with_attestation;
 use crate::domain::vc::{
@@ -46,12 +46,24 @@ pub fn share(
     verify_page: Option<&str>,
     descriptor: Option<&OrgDescriptor>,
 ) -> Result<CredentialShare, CredentialError> {
+    disclosure::ensure_can_share_full(conn, credential_id)?;
     let share_file = bundle::export(conn, &[credential_id.to_string()], signer, now)?;
     let preview = preview(&share_file, now, descriptor)?;
-    let (link, link_withheld) = match offer_link(verify_page, &share_file) {
+    let effective_verify_page = if disclosure::share_links_allowed(conn) {
+        verify_page
+    } else {
+        None
+    };
+    let (link, link_withheld) = match offer_link(effective_verify_page, &share_file) {
         Ok(link) => (Some(link), None),
         Err(withheld) => (None, Some(withheld)),
     };
+    let kind = if link.is_some() {
+        disclosure::DisclosureKind::ShareLink
+    } else {
+        disclosure::DisclosureKind::ShareFile
+    };
+    disclosure::record_disclosure(conn, credential_id, kind, None, Vec::new(), now)?;
     Ok(CredentialShare {
         share_file,
         link,

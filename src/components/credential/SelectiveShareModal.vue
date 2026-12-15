@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
-import { AppButton, AppInput, AppModal } from '@/components/ui'
+import { computed, ref, watch } from 'vue'
+import { AppAlert, AppButton, AppInput, AppModal } from '@/components/ui'
 import { useCredentials } from '@/composables/useCredentials'
+import { useSetting } from '@/composables/useSettings'
 import type { PresentationEnvelope } from '@/types'
 
 /**
@@ -18,6 +19,14 @@ const props = defineProps<{
 const emit = defineEmits<{ close: [] }>()
 
 const api = useCredentials()
+const sharingEnabled = useSetting<boolean>('privacy.credential_sharing_enabled')
+const stoppedIdsSetting = useSetting<string[]>('privacy.credential_stopped_ids')
+const isSharingPaused = computed(() => sharingEnabled.ref.value === false)
+const isCredentialStopped = computed(() => {
+  const raw = stoppedIdsSetting.ref.value
+  const id = presentForm.value.credential_id.trim()
+  return Boolean(id) && Array.isArray(raw) && raw.includes(id)
+})
 
 const presentForm = ref({
   credential_id: '',
@@ -76,6 +85,12 @@ async function copyEnvelope() {
     @close="emit('close')"
   >
     <div v-if="!presentResult" class="space-y-4">
+      <AppAlert v-if="isSharingPaused" variant="warning" data-testid="selective-share-paused">
+        {{ $t('credentials.disclosure.pausedNotice') }}
+      </AppAlert>
+      <AppAlert v-else-if="isCredentialStopped" variant="warning" data-testid="selective-share-stopped">
+        {{ $t('credentials.disclosure.credentialStoppedNotice') }}
+      </AppAlert>
       <AppInput v-model="presentForm.credential_id" :label="$t('credentials.present.credentialId')" placeholder="urn:uuid:…" />
       <AppInput
         v-model="presentForm.reveal"
@@ -93,7 +108,7 @@ async function copyEnvelope() {
     <template #footer>
       <div class="flex justify-end gap-2">
         <AppButton variant="ghost" @click="emit('close')">{{ $t('common.actions.close') }}</AppButton>
-        <AppButton v-if="!presentResult" :loading="presentBusy" @click="submitPresent">{{ $t('credentials.present.create') }}</AppButton>
+        <AppButton v-if="!presentResult" :loading="presentBusy" :disabled="isSharingPaused || isCredentialStopped" @click="submitPresent">{{ $t('credentials.present.create') }}</AppButton>
         <AppButton v-else variant="outline" @click="copyEnvelope">{{ $t('credentials.present.copy') }}</AppButton>
       </div>
     </template>

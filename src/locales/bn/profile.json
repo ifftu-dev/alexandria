@@ -107,5 +107,16 @@
       "pause": "সংযোগ স্থগিত করার অনুশীলন করো",
       "review": "নিজের চাবি বাছো ও প্রত্যেক বড় মানুষের সেটিং দেখো"
     }
+  },
+  "privacy": {
+    "title": "Profile privacy",
+    "description": "Control whether your public profile can be published and which details are included.",
+    "discoverable": "Allow public profile publishing",
+    "discoverableHint": "Allow publishing your public profile to the network. Turning this off stops future public snapshots while preserving existing records.",
+    "showBio": "Include bio in published profile",
+    "showBioHint": "Include your bio when publishing your public profile.",
+    "showAvatar": "Include avatar in published profile",
+    "showAvatarHint": "Include your avatar when publishing your public profile.",
+    "saveFailed": "Could not save privacy setting: {error}"
   }
 }

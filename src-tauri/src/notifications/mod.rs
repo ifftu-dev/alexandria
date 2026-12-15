@@ -36,6 +36,7 @@
 pub mod cloud_pull;
 mod copy;
 pub mod opens;
+pub mod preferences;
 pub mod push;
 pub(crate) mod recipients;
 mod store;
@@ -429,15 +430,19 @@ pub struct Recorded {
     pub unread: u32,
 }
 
-/// Record a notification unless the learner has switched notifications off or
-/// it repeats one already seen. Selects generic copy in the profile language,
-/// ignoring producer/provider text. Writes only; nothing is emitted. The producer
-/// that holds the database inside a job uses this and announces afterwards.
+/// Record a notification unless the learner has switched notifications off,
+/// muted its communication category, or it repeats one already seen. Selects
+/// generic copy in the profile language, ignoring producer/provider text.
+/// Writes only; nothing is emitted. The producer that holds the database
+/// inside a job uses this and announces afterwards.
 pub fn record_if_enabled(
     conn: &Connection,
     new: &NewNotification,
 ) -> Result<Option<Recorded>, NotificationError> {
     if !SettingsStore::get(conn, keys::NOTIFICATIONS_ENABLED) {
+        return Ok(None);
+    }
+    if !preferences::allows_kind(conn, new.kind) {
         return Ok(None);
     }
     let now = crate::clock::now_rfc3339();
@@ -452,6 +457,9 @@ pub fn record_if_enabled(
         return Ok(None);
     };
     let unread = store::unread_count(conn)?;
+    if !preferences::should_interrupt_now(conn, new.kind) {
+        preferences::mark_banner_suppressed(&row.id);
+    }
     Ok(Some(Recorded { row, unread }))
 }
 
@@ -499,7 +507,9 @@ pub fn announce<R: Runtime>(app: &AppHandle<R>, session: &ProfileSession, record
         log::debug!("notifications: emit failed: {error}");
     }
     emit_unread(app, &announcement.session, recorded.unread);
-    if should_interrupt(app, &recorded.row) {
+    if !preferences::take_banner_suppressed(&recorded.row.id)
+        && should_interrupt(app, &recorded.row)
+    {
         os_banner(app, &announcement, &recorded.row);
     }
 }

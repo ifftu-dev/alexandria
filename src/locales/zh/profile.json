@@ -107,5 +107,16 @@
       "pause": "练习暂停关联",
       "review": "设置解锁方式，并逐一确认关联的成人"
     }
+  },
+  "privacy": {
+    "title": "Profile privacy",
+    "description": "Control whether your public profile can be published and which details are included.",
+    "discoverable": "Allow public profile publishing",
+    "discoverableHint": "Allow publishing your public profile to the network. Turning this off stops future public snapshots while preserving existing records.",
+    "showBio": "Include bio in published profile",
+    "showBioHint": "Include your bio when publishing your public profile.",
+    "showAvatar": "Include avatar in published profile",
+    "showAvatarHint": "Include your avatar when publishing your public profile.",
+    "saveFailed": "Could not save privacy setting: {error}"
   }
 }
