@@ -124,3 +124,105 @@ test('mobile pointer drag reorder + cross-list swap, save/remount persistence, d
   })
   await expect.poll(() => tabLabels(page)).toEqual(['Home', 'Goals', 'Classes', 'Tutoring', 'More'])
 })
+
+test('desktop sidebar drag reorder persists across reload in Chromium and WebKit', async ({ page }) => {
+  const sidebarPrimaryLabels = () =>
+    desktopSidebar(page)
+      .locator('nav')
+      .first()
+      .getByRole('button')
+      .evaluateAll(els => els.map(el => el.textContent?.trim() ?? ''))
+
+  await openShell(page, '/settings/personalization?group=navigation', {
+    viewport: DESKTOP,
+    call: false,
+    persistSettings: true,
+  })
+  await expect(desktopSidebar(page)).toBeVisible()
+  const initialLabels = await sidebarPrimaryLabels()
+  expect(initialLabels.indexOf('Home')).toBeLessThan(initialLabels.indexOf('Discussions'))
+
+  // Real pointer drag on the desktop drag handle: drag Discussions onto Home.
+  await pointerDrag(
+    page,
+    page.getByTestId('desktop-drag-handle-discussions'),
+    page.getByTestId('desktop-item-home'),
+  )
+  await page.getByTestId('nav-save-btn').click()
+
+  await expect.poll(async () => {
+    const labels = await sidebarPrimaryLabels()
+    return labels.indexOf('Discussions') < labels.indexOf('Home')
+  }).toBe(true)
+
+  // Reload and confirm persisted desktop sidebar order.
+  await openShell(page, '/home', {
+    viewport: DESKTOP,
+    call: false,
+    persistSettings: true,
+  })
+  await expect(desktopSidebar(page)).toBeVisible()
+  await expect.poll(async () => {
+    const labels = await sidebarPrimaryLabels()
+    return labels.indexOf('Discussions') < labels.indexOf('Home')
+  }).toBe(true)
+})
+
+test.describe('real Chromium touch drag via hasTouch + CDP Input.dispatchTouchEvent', () => {
+  test.use({ hasTouch: true })
+
+  test('touch drag reorders mobile tabs on phone, saves, and persists across reload', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'CDP Input.dispatchTouchEvent is Chromium-only')
+
+    await openShell(page, '/settings/personalization?group=navigation', {
+      viewport: PHONE,
+      call: false,
+      persistSettings: true,
+    })
+    await expect(page.getByTestId('mobile-active-list')).toBeVisible()
+    expect(await tabLabels(page)).toEqual(['Home', 'Goals', 'Classes', 'Tutoring', 'More'])
+
+    const handle = page.getByTestId('mobile-drag-handle-classrooms')
+    const target = page.getByTestId('mobile-active-item-home')
+    await handle.scrollIntoViewIfNeeded()
+    await target.scrollIntoViewIfNeeded()
+    const from = await handle.boundingBox()
+    const to = await target.boundingBox()
+    if (!from || !to) throw new Error('touch drag handle or target has no rendered bounding box')
+
+    const startX = Math.round(from.x + from.width / 2)
+    const startY = Math.round(from.y + from.height / 2)
+    const endX = Math.round(to.x + to.width / 2)
+    const endY = Math.round(to.y + to.height / 2)
+
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ x: startX, y: startY, id: 1 }],
+    })
+    const steps = 8
+    for (let i = 1; i <= steps; i++) {
+      const x = Math.round(startX + ((endX - startX) * i) / steps)
+      const y = Math.round(startY + ((endY - startY) * i) / steps)
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [{ x, y, id: 1 }],
+      })
+    }
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchEnd',
+      touchPoints: [],
+    })
+
+    await page.getByTestId('nav-save-btn').click()
+    await expect.poll(() => tabLabels(page)).toEqual(['Classes', 'Home', 'Goals', 'Tutoring', 'More'])
+
+    // Reload and confirm persisted order after real touch drag.
+    await openShell(page, '/home', {
+      viewport: PHONE,
+      call: false,
+      persistSettings: true,
+    })
+    await expect.poll(() => tabLabels(page)).toEqual(['Classes', 'Home', 'Goals', 'Tutoring', 'More'])
+  })
+})

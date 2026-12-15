@@ -287,9 +287,14 @@ function hitTestDropElement(clientX: number, clientY: number): HTMLElement | nul
 function onHandlePointerDown(list: DragListKind, id: NavDestinationId, event: PointerEvent) {
   if (id === 'more') return
   if (event.button !== 0 && event.pointerType === 'mouse') return
-  // Prevent HTML5 drag-and-drop on the parent <li> from hijacking pointer
-  // drag gestures started on the handle (which fires pointercancel in Chromium/WebKit).
+  // Prevent HTML5 drag-and-drop on the parent <li> and native touch-scroll
+  // gestures from hijacking pointer drag started on the dedicated handle.
   event.preventDefault()
+  try {
+    ;(event.currentTarget as HTMLElement | null)?.setPointerCapture?.(event.pointerId)
+  } catch {
+    // Ignore when pointerId is synthetic (e.g. unit tests).
+  }
   dragSource.value = { list, id }
   pointerDragging.value = false
   activeDropZone.value = null
@@ -620,9 +625,10 @@ async function resetRoleDefaults() {
                   class="touch-none cursor-grab rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
                   :aria-label="t('settings.navigation.dragHandle', { label: t(item.mobileLabelKey ?? item.labelKey) })"
                   :data-testid="`mobile-drag-handle-${item.id}`"
+                  @touchstart.prevent
                   @pointerdown="onHandlePointerDown('mobile-active', item.id, $event)"
                 >
-                  <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <svg class="h-3.5 w-3.5 pointer-events-none" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                     <circle cx="9" cy="6" r="1.5" /><circle cx="15" cy="6" r="1.5" />
                     <circle cx="9" cy="12" r="1.5" /><circle cx="15" cy="12" r="1.5" />
                     <circle cx="9" cy="18" r="1.5" /><circle cx="15" cy="18" r="1.5" />
@@ -695,9 +701,10 @@ async function resetRoleDefaults() {
                   class="touch-none cursor-grab rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
                   :aria-label="t('settings.navigation.dragHandle', { label: t(item.mobileLabelKey ?? item.labelKey) })"
                   :data-testid="`mobile-avail-drag-handle-${item.id}`"
+                  @touchstart.prevent
                   @pointerdown="onHandlePointerDown('mobile-available', item.id, $event)"
                 >
-                  <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <svg class="h-3.5 w-3.5 pointer-events-none" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                     <circle cx="9" cy="6" r="1.5" /><circle cx="15" cy="6" r="1.5" />
                     <circle cx="9" cy="12" r="1.5" /><circle cx="15" cy="12" r="1.5" />
                     <circle cx="9" cy="18" r="1.5" /><circle cx="15" cy="18" r="1.5" />
@@ -755,9 +762,10 @@ async function resetRoleDefaults() {
                 class="touch-none cursor-grab rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
                 :aria-label="t('settings.navigation.dragHandle', { label: t(item.labelKey) })"
                 :data-testid="`desktop-drag-handle-${item.id}`"
+                @touchstart.prevent
                 @pointerdown="onHandlePointerDown('desktop-item', item.id, $event)"
               >
-                <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <svg class="h-3.5 w-3.5 pointer-events-none" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                   <circle cx="9" cy="6" r="1.5" /><circle cx="15" cy="6" r="1.5" />
                   <circle cx="9" cy="12" r="1.5" /><circle cx="15" cy="12" r="1.5" />
                   <circle cx="9" cy="18" r="1.5" /><circle cx="15" cy="18" r="1.5" />
