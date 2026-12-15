@@ -1,11 +1,13 @@
 import { computed, readonly, ref, shallowRef } from 'vue'
 import { useCredentials } from './useCredentials'
 import { isMobilePlatform } from './usePlatform'
+import { getProfileSessionToken } from './profileSession'
 import { downloadTextFile } from '@/utils/downloadFile'
 import { errorMessage } from '@/utils/errorMessage'
 import { PENDING_REASON_KEY } from '@/components/credential/trustSentences'
 import {
   issuerDid,
+  type ConfirmedDisclosureKind,
   type CredentialShare,
   type CredentialTrustView,
   type LinkWithheld,
@@ -233,10 +235,14 @@ export function useCredentialShare(env: ShareEnvironment = defaultEnvironment())
   const share = shallowRef<CredentialShare | null>(null)
   const loading = ref(false)
   const error = ref<string | null>(null)
-  /** A failed copy or share sheet; dismissing the sheet is not one. */
+  /** A failed copy, download, share sheet, or pre-delivery restriction check. */
   const actionError = ref<string | null>(null)
+  /** Delivery succeeded, but recording the disclosure history entry failed. */
+  const auditError = ref<string | null>(null)
   /** Ignores a share that answers after the learner chose another credential. */
   let generation = 0
+  /** Profile session token active when the current share preview was prepared. */
+  let preparedSession: string | null = null
 
   /** Forget the current choice and its share, and any answer still on its way. */
   function settle(row: ShareCandidate | null) {
@@ -245,7 +251,20 @@ export function useCredentialShare(env: ShareEnvironment = defaultEnvironment())
     share.value = null
     error.value = null
     actionError.value = null
+    auditError.value = null
     loading.value = false
+    preparedSession = null
+  }
+
+  /** Clear a prepared share while staying on the chosen credential (e.g. policy changed). */
+  function invalidate(message?: string) {
+    generation += 1
+    share.value = null
+    loading.value = false
+    error.value = message ?? null
+    actionError.value = null
+    auditError.value = null
+    preparedSession = null
   }
 
   const filtered = computed(() => {
@@ -317,10 +336,17 @@ export function useCredentialShare(env: ShareEnvironment = defaultEnvironment())
   async function choose(row: ShareCandidate) {
     settle(row)
     const mine = generation
+    const session = getProfileSessionToken()
     loading.value = true
     const value = await api.share(row.id)
     if (mine !== generation) return
+    if (getProfileSessionToken() !== session) {
+      settle(null)
+      actionError.value = 'Profile session changed; prepare the share again.'
+      return
+    }
     share.value = value
+    preparedSession = value ? session : null
     error.value = value ? null : api.error.value
     loading.value = false
   }
@@ -330,40 +356,106 @@ export function useCredentialShare(env: ShareEnvironment = defaultEnvironment())
     settle(null)
   }
 
+  async function verifyBeforeDelivery(
+    kind: ConfirmedDisclosureKind,
+    includesLink = false,
+  ): Promise<string | null> {
+    const credentialId = chosen.value?.id
+    if (!credentialId || !share.value) return null
+    if (getProfileSessionToken() !== preparedSession) {
+      settle(null)
+      actionError.value = 'Profile session changed; prepare the share again.'
+      return null
+    }
+    const mine = generation
+    const allowed = await api.checkDisclosure({
+      credential_ids: [credentialId],
+      kind,
+      includes_link: includesLink,
+    })
+    if (getProfileSessionToken() !== preparedSession) {
+      settle(null)
+      actionError.value = 'Profile session changed; prepare the share again.'
+      return null
+    }
+    if (mine !== generation) return null
+    if (!allowed) {
+      actionError.value = api.error.value ?? 'Sharing is blocked by your current privacy settings.'
+      return null
+    }
+    return credentialId
+  }
+
+  async function recordAfterDelivery(
+    credentialId: string,
+    kind: ConfirmedDisclosureKind,
+  ): Promise<void> {
+    if (getProfileSessionToken() !== preparedSession) {
+      settle(null)
+      auditError.value = 'Profile session changed before this disclosure could be recorded.'
+      return
+    }
+    const recorded = await api.recordDisclosure({
+      credential_ids: [credentialId],
+      kind,
+    })
+    if (!recorded) {
+      auditError.value = api.error.value ?? 'Could not record disclosure history.'
+    }
+  }
+
   async function copyLink(): Promise<boolean> {
     const link = share.value?.link
     const clipboard = env.navigator.clipboard
     if (!link || !clipboard) return false
     actionError.value = null
+    auditError.value = null
+    const credentialId = await verifyBeforeDelivery('share_link_copied')
+    if (!credentialId) return false
     try {
       await clipboard.writeText(link)
-      return true
     } catch (e) {
       actionError.value = errorMessage(e)
       return false
     }
-  }
-
-  function saveFile(): boolean {
-    const value = share.value
-    if (!value) return false
-    env.download(fileName.value, value.share_file)
+    await recordAfterDelivery(credentialId, 'share_link_copied')
     return true
   }
 
-  /** Open the system share sheet; false when it is unavailable or dismissed. */
+  async function saveFile(): Promise<boolean> {
+    const value = share.value
+    if (!value) return false
+    actionError.value = null
+    auditError.value = null
+    const credentialId = await verifyBeforeDelivery('share_file_exported')
+    if (!credentialId) return false
+    try {
+      env.download(fileName.value, value.share_file)
+    } catch (e) {
+      actionError.value = errorMessage(e)
+      return false
+    }
+    await recordAfterDelivery(credentialId, 'share_file_exported')
+    return true
+  }
+
+  /** Open the system share sheet; false when it is unavailable, blocked, or dismissed. */
   async function shareSheet(): Promise<boolean> {
     const value = share.value
     const data = value ? sheetData(value) : null
     if (!data || !env.navigator.share) return false
     actionError.value = null
+    auditError.value = null
+    const credentialId = await verifyBeforeDelivery('share_sheet_handoff', Boolean(data.url))
+    if (!credentialId) return false
     try {
       await env.navigator.share(data)
-      return true
     } catch (e) {
       if (!isDismissal(e)) actionError.value = errorMessage(e)
       return false
     }
+    await recordAfterDelivery(credentialId, 'share_sheet_handoff')
+    return true
   }
 
   return {
@@ -377,9 +469,11 @@ export function useCredentialShare(env: ShareEnvironment = defaultEnvironment())
     delivery,
     fileName,
     actionError: readonly(actionError),
+    auditError: readonly(auditError),
     open,
     choose,
     back,
+    invalidate,
     copyLink,
     saveFile,
     shareSheet,

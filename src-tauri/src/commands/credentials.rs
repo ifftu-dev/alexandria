@@ -10,7 +10,7 @@ use crate::profile::scope::ProfileState as State;
 
 use crate::cardano::anchor_queue;
 use crate::credentials::{
-    self, bundle, lifecycle, share, status_list, store, IssueCredentialRequest, Issuer,
+    self, bundle, disclosure, lifecycle, share, status_list, store, IssueCredentialRequest, Issuer,
 };
 use crate::db::executor::DatabaseWorkload;
 use crate::domain::credential_anchor::CredentialAnchorState;
@@ -437,4 +437,50 @@ pub async fn share_credential(
             },
         )
         .await
+}
+
+/// Verify that the active profile's latest privacy restrictions allow a
+/// specific credential delivery action right before it runs.
+#[tauri::command]
+pub async fn check_credential_disclosure(
+    state: State<'_, AppState>,
+    req: disclosure::CheckDisclosureRequest,
+) -> Result<(), String> {
+    state
+        .db_executor
+        .execute(
+            DatabaseWorkload::Learner,
+            state.profile_lease(),
+            "credentials.check-disclosure",
+            move |db| disclosure::ensure_can_deliver(db.conn(), &req).map_err(|e| e.to_string()),
+        )
+        .await
+}
+
+/// Record a confirmed credential delivery action in the active profile's
+/// disclosure history and notify settings listeners.
+#[tauri::command]
+pub async fn record_credential_disclosure(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    req: disclosure::RecordDisclosureRequest,
+) -> Result<Vec<disclosure::DisclosureHistoryEntry>, String> {
+    let now = now_rfc3339();
+    let entries = state
+        .db_executor
+        .execute(
+            DatabaseWorkload::Learner,
+            state.profile_lease(),
+            "credentials.record-disclosure",
+            move |db| {
+                disclosure::record_confirmed_disclosure(db.conn(), &req, &now)
+                    .map_err(|e| e.to_string())
+            },
+        )
+        .await?;
+    crate::commands::settings::emit_changed(
+        &app,
+        Some(disclosure::settings::PRIVACY_CREDENTIAL_DISCLOSURE_HISTORY.key),
+    );
+    Ok(entries)
 }

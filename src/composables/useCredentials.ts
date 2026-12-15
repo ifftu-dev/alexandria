@@ -2,6 +2,7 @@ import { ref } from 'vue'
 import { useLocalApi } from './useLocalApi'
 import { announceCredentialsChanged } from './credentialEvents'
 import type {
+  CheckCredentialDisclosureRequest,
   CoverageStatement,
   CreatePresentationRequest,
   CredentialAnchorState,
@@ -9,11 +10,13 @@ import type {
   CredentialShare,
   CredentialTrustView,
   DerivedSkillState,
+  DisclosureHistoryEntry,
   IssueCredentialRequest,
   PinboardCommitment,
   PresentationEnvelope,
   PresentationVerification,
   QuotaBreakdown,
+  RecordCredentialDisclosureRequest,
   VerifiableCredential,
   VerificationResult,
   StatusPublishReport,
@@ -150,12 +153,33 @@ export function useCredentials() {
   }
 
   /**
-   * Share one credential: its share file, the share link when one can be
-   * offered (else `link_withheld` says why), and the share file verified as
-   * a checker would.
+   * Prepare one credential share: its share file, the share link when one can
+   * be offered (else `link_withheld` says why), and the share file verified as
+   * a checker would. Does not record disclosure history.
    */
   async function share(credentialId: string) {
     return run(() => invoke<CredentialShare>('share_credential', { credentialId }))
+  }
+
+  /**
+   * Verify that the active profile's latest privacy restrictions allow a
+   * specific credential delivery action right before it runs.
+   */
+  async function checkDisclosure(req: CheckCredentialDisclosureRequest) {
+    return run(async () => {
+      await invoke<void>('check_credential_disclosure', { req })
+      return true as const
+    })
+  }
+
+  /**
+   * Record a confirmed credential delivery action in the active profile's
+   * disclosure history.
+   */
+  async function recordDisclosure(req: RecordCredentialDisclosureRequest) {
+    return run(() =>
+      invoke<DisclosureHistoryEntry[]>('record_credential_disclosure', { req }),
+    )
   }
 
   // --- Selective-disclosure presentations ---
@@ -249,6 +273,8 @@ export function useCredentials() {
     trust,
     exportBundle,
     share,
+    checkDisclosure,
+    recordDisclosure,
     coverageStatement,
 
     // integrity anchors

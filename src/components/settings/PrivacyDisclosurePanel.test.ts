@@ -158,4 +158,95 @@ describe('PrivacyDisclosurePanel', () => {
     expect(wrapper.find('[data-testid=disclosure-history-corrupt]').exists()).toBe(true)
     expect(wrapper.find('[data-testid=disclosure-history-empty]').exists()).toBe(false)
   })
+
+  it('labels confirmed delivery channels distinctly from legacy preparation records', async () => {
+    const entries: DisclosureHistoryEntry[] = [
+      {
+        id: 'evt-link',
+        credential_id: 'urn:uuid:cred-1',
+        kind: 'share_link_copied',
+        audience: null,
+        revealed_fields: [],
+        shared_at: '2026-10-01T10:00:00Z',
+      },
+      {
+        id: 'evt-file',
+        credential_id: 'urn:uuid:cred-1',
+        kind: 'share_file_exported',
+        audience: null,
+        revealed_fields: [],
+        shared_at: '2026-10-01T10:01:00Z',
+      },
+      {
+        id: 'evt-sheet',
+        credential_id: 'urn:uuid:cred-1',
+        kind: 'share_sheet_handoff',
+        audience: null,
+        revealed_fields: [],
+        shared_at: '2026-10-01T10:02:00Z',
+      },
+      {
+        id: 'evt-selective',
+        credential_id: 'urn:uuid:cred-1',
+        kind: 'selective_presentation_copied',
+        audience: 'did:web:verifier.example',
+        revealed_fields: ['credentialSubject.level'],
+        shared_at: '2026-10-01T10:03:00Z',
+      },
+      {
+        id: 'evt-legacy-file',
+        credential_id: 'urn:uuid:cred-1',
+        kind: 'share_file',
+        audience: null,
+        revealed_fields: [],
+        shared_at: '2026-09-01T10:00:00Z',
+      },
+      {
+        id: 'evt-legacy-link',
+        credential_id: 'urn:uuid:cred-1',
+        kind: 'share_link',
+        audience: null,
+        revealed_fields: [],
+        shared_at: '2026-09-01T10:01:00Z',
+      },
+      {
+        id: 'evt-legacy-selective',
+        credential_id: 'urn:uuid:cred-1',
+        kind: 'selective_presentation',
+        audience: 'did:web:old.example',
+        revealed_fields: ['credentialSubject.level'],
+        shared_at: '2026-09-01T10:02:00Z',
+      },
+    ]
+    store.values['privacy.credential_disclosure_history'] = ref(entries)
+    store.values['privacy.credential_stopped_ids'] = ref([])
+
+    const wrapper = render()
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid=disclosure-entry-evt-link]').text()).toContain(
+      en.credentials.disclosure.kindShareLinkCopied,
+    )
+    expect(wrapper.find('[data-testid=disclosure-entry-evt-link]').text()).toContain('Recorded')
+    expect(wrapper.find('[data-testid=disclosure-entry-evt-file]').text()).toContain(
+      en.credentials.disclosure.kindShareFileExported,
+    )
+    expect(wrapper.find('[data-testid=disclosure-entry-evt-sheet]').text()).toContain(
+      en.credentials.disclosure.kindShareSheetHandoff,
+    )
+    expect(wrapper.find('[data-testid=disclosure-entry-evt-selective]').text()).toContain(
+      en.credentials.disclosure.kindSelectiveCopied,
+    )
+
+    expect(wrapper.find('[data-testid=disclosure-entry-evt-legacy-file]').text()).toContain(
+      en.credentials.disclosure.kindShareFile,
+    )
+    expect(wrapper.find('[data-testid=disclosure-entry-evt-legacy-file]').text()).toContain('Prepared')
+    expect(wrapper.find('[data-testid=disclosure-entry-evt-legacy-link]').text()).toContain(
+      en.credentials.disclosure.kindShareLink,
+    )
+    expect(wrapper.find('[data-testid=disclosure-entry-evt-legacy-selective]').text()).toContain(
+      en.credentials.disclosure.kindSelective,
+    )
+  })
 })

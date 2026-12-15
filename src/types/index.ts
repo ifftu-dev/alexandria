@@ -3147,6 +3147,49 @@ export type PresentationVerification =
   | 'malformed'
   | 'expired'
 
+// --- Credential disclosure history & delivery checks ---------------------
+
+/** Confirmed delivery channels recorded only after the action succeeds. */
+export type ConfirmedDisclosureKind =
+  | 'share_link_copied'
+  | 'share_file_exported'
+  | 'share_sheet_handoff'
+  | 'selective_presentation_copied'
+
+/** Legacy kinds written at preparation time before delivery tracking existed. */
+export type LegacyDisclosureKind =
+  | 'share_file'
+  | 'share_link'
+  | 'selective_presentation'
+
+/** Mirrors `credentials::disclosure::DisclosureKind`. */
+export type DisclosureKind = ConfirmedDisclosureKind | LegacyDisclosureKind
+
+/** Mirrors `credentials::disclosure::DisclosureHistoryEntry`. */
+export interface DisclosureHistoryEntry {
+  id: string
+  credential_id: string
+  kind: DisclosureKind
+  audience: string | null
+  revealed_fields: string[]
+  shared_at: string
+}
+
+/** Mirrors `credentials::disclosure::CheckDisclosureRequest`. */
+export interface CheckCredentialDisclosureRequest {
+  credential_ids: string[]
+  kind: ConfirmedDisclosureKind
+  includes_link?: boolean
+}
+
+/** Mirrors `credentials::disclosure::RecordDisclosureRequest`. */
+export interface RecordCredentialDisclosureRequest {
+  credential_ids: string[]
+  kind: ConfirmedDisclosureKind
+  audience?: string | null
+  revealed_fields?: string[]
+}
+
 // --- PinBoard (§12 + §20.4) ----------------------------------------------
 
 export interface PinboardCommitment {

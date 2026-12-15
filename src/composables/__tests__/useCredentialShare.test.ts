@@ -11,9 +11,13 @@ import type { ShareCandidate, ShareEnvironment } from '../useCredentialShare'
 
 const mocks = vi.hoisted(() => ({
   invoke: vi.fn<(command: string, args?: Record<string, unknown>) => Promise<unknown>>(),
+  session: 'session-1' as string | null,
 }))
 
 vi.mock('../useLocalApi', () => ({ useLocalApi: () => ({ invoke: mocks.invoke }) }))
+vi.mock('../profileSession', () => ({
+  getProfileSessionToken: () => mocks.session,
+}))
 
 const NOW = '2026-12-01T10:00:00Z'
 const STATUS_DATE = '2026-11-12T08:00:00Z'
@@ -163,8 +167,29 @@ const speaking = candidate('urn:uuid:b', 'Public speaking', 'Self')
 const statistics = candidate('urn:uuid:c', 'Statistics', 'Acme Academy')
 const rows = [rust, speaking, statistics]
 
+function defaultInvoke(sharePayload: CredentialShare = share()) {
+  return async (command: string) => {
+    if (command === 'share_credential') return sharePayload
+    if (command === 'check_credential_disclosure') return undefined
+    if (command === 'record_credential_disclosure') {
+      return [
+        {
+          id: 'evt-1',
+          credential_id: 'urn:uuid:a',
+          kind: 'share_file_exported',
+          audience: null,
+          revealed_fields: [],
+          shared_at: NOW,
+        },
+      ]
+    }
+    return undefined
+  }
+}
+
 beforeEach(() => {
-  mocks.invoke.mockReset().mockResolvedValue(share())
+  mocks.session = 'session-1'
+  mocks.invoke.mockReset().mockImplementation(defaultInvoke())
 })
 
 describe('choosing the credential', () => {
@@ -459,42 +484,68 @@ describe('sending it', () => {
     expect(flow.delivery.value).toEqual({ link: null, withheld: 'too_long', sheet: false })
   })
 
-  it('copies the link when one is offered', async () => {
-    mocks.invoke.mockResolvedValue(share({ link: 'https://verify.example/#v1.abc', link_withheld: null }))
+  it('copies the link when one is offered and records share_link_copied after confirmation', async () => {
+    mocks.invoke.mockImplementation(
+      defaultInvoke(share({ link: 'https://verify.example/#v1.abc', link_withheld: null })),
+    )
     const { flow, env } = await fresh()
     await flow.open(rows, 'urn:uuid:a')
+
+    // Preview alone never records a disclosure.
+    expect(mocks.invoke).not.toHaveBeenCalledWith('record_credential_disclosure', expect.anything())
 
     expect(flow.delivery.value.link).toBe('https://verify.example/#v1.abc')
     expect(await flow.copyLink()).toBe(true)
+    expect(mocks.invoke).toHaveBeenCalledWith('check_credential_disclosure', {
+      req: { credential_ids: ['urn:uuid:a'], kind: 'share_link_copied', includes_link: false },
+    })
     expect(env.navigator.clipboard?.writeText).toHaveBeenCalledWith('https://verify.example/#v1.abc')
+    expect(mocks.invoke).toHaveBeenCalledWith('record_credential_disclosure', {
+      req: { credential_ids: ['urn:uuid:a'], kind: 'share_link_copied' },
+    })
+    expect(flow.auditError.value).toBeNull()
   })
 
-  it('saves the share file as JSON named after the credential', async () => {
+  it('saves the share file as JSON named after the credential and records share_file_exported', async () => {
     const { flow, env } = await fresh()
     await flow.open(rows, 'urn:uuid:a')
 
-    flow.saveFile()
+    expect(await flow.saveFile()).toBe(true)
+    expect(mocks.invoke).toHaveBeenCalledWith('check_credential_disclosure', {
+      req: { credential_ids: ['urn:uuid:a'], kind: 'share_file_exported', includes_link: false },
+    })
     expect(env.download).toHaveBeenCalledWith(
       'rust-level-4-credential.json',
       '{"format_version":"alexandria-credential-bundle/2.0"}',
     )
+    expect(mocks.invoke).toHaveBeenCalledWith('record_credential_disclosure', {
+      req: { credential_ids: ['urn:uuid:a'], kind: 'share_file_exported' },
+    })
   })
 
-  it('uses the system share sheet on a phone whose web view offers it', async () => {
+  it('uses the system share sheet on a phone whose web view offers it and records share_sheet_handoff', async () => {
     const shareSheet = vi.fn(async () => undefined)
     const env = environment({
       mobile: true,
       navigator: { share: shareSheet, canShare: () => true, clipboard: { writeText: vi.fn(async () => undefined) } },
     })
-    mocks.invoke.mockResolvedValue(share({ link: 'https://verify.example/#v1.abc', link_withheld: null }))
+    mocks.invoke.mockImplementation(
+      defaultInvoke(share({ link: 'https://verify.example/#v1.abc', link_withheld: null })),
+    )
     const { flow } = await fresh(env)
     await flow.open(rows, 'urn:uuid:a')
 
     expect(flow.delivery.value.sheet).toBe(true)
     expect(await flow.shareSheet()).toBe(true)
+    expect(mocks.invoke).toHaveBeenCalledWith('check_credential_disclosure', {
+      req: { credential_ids: ['urn:uuid:a'], kind: 'share_sheet_handoff', includes_link: true },
+    })
     const [data] = shareSheet.mock.calls[0] as unknown as [ShareData]
     expect(data.url).toBe('https://verify.example/#v1.abc')
     expect(data.files?.[0]?.name).toBe('rust-level-4-credential.json')
+    expect(mocks.invoke).toHaveBeenCalledWith('record_credential_disclosure', {
+      req: { credential_ids: ['urn:uuid:a'], kind: 'share_sheet_handoff' },
+    })
   })
 
   it('keeps copy and save where the web view has no share sheet', async () => {
@@ -513,7 +564,7 @@ describe('sending it', () => {
     expect(flow.delivery.value.sheet).toBe(false)
   })
 
-  it('treats dismissing the share sheet as no error', async () => {
+  it('treats dismissing the share sheet as no error and records no disclosure', async () => {
     const dismissed = Object.assign(new Error('cancelled'), { name: 'AbortError' })
     const env = environment({
       mobile: true,
@@ -524,5 +575,93 @@ describe('sending it', () => {
 
     expect(await flow.shareSheet()).toBe(false)
     expect(flow.actionError.value).toBeNull()
+    expect(mocks.invoke).not.toHaveBeenCalledWith('record_credential_disclosure', expect.anything())
+  })
+
+  it('records no disclosure when clipboard, download, or share sheet fails', async () => {
+    const clipboardErr = new Error('clipboard denied')
+    const env = environment({
+      navigator: { clipboard: { writeText: vi.fn(async () => { throw clipboardErr }) } },
+      download: vi.fn(() => { throw new Error('download blocked') }),
+    })
+    mocks.invoke.mockImplementation(
+      defaultInvoke(share({ link: 'https://verify.example/#v1.abc', link_withheld: null })),
+    )
+    const { flow } = await fresh(env)
+    await flow.open(rows, 'urn:uuid:a')
+
+    expect(await flow.copyLink()).toBe(false)
+    expect(flow.actionError.value).toContain('clipboard denied')
+    expect(await flow.saveFile()).toBe(false)
+    expect(flow.actionError.value).toContain('download blocked')
+    expect(mocks.invoke).not.toHaveBeenCalledWith('record_credential_disclosure', expect.anything())
+  })
+
+  it('blocks delivery when latest privacy restrictions reject check_credential_disclosure', async () => {
+    mocks.invoke.mockImplementation(async (command: string) => {
+      if (command === 'share_credential') return share({ link: 'https://verify.example/#v1.abc', link_withheld: null })
+      if (command === 'check_credential_disclosure') throw new Error('credential share links are turned off')
+      return undefined
+    })
+    const { flow, env } = await fresh()
+    await flow.open(rows, 'urn:uuid:a')
+
+    expect(await flow.copyLink()).toBe(false)
+    expect(env.navigator.clipboard?.writeText).not.toHaveBeenCalled()
+    expect(mocks.invoke).not.toHaveBeenCalledWith('record_credential_disclosure', expect.anything())
+    expect(flow.actionError.value).toContain('credential share links are turned off')
+  })
+
+  it('blocks delivery and clears prepared share when profile session changes before delivery', async () => {
+    mocks.invoke.mockImplementation(
+      defaultInvoke(share({ link: 'https://verify.example/#v1.abc', link_withheld: null })),
+    )
+    const { flow, env } = await fresh()
+    await flow.open(rows, 'urn:uuid:a')
+
+    mocks.session = 'session-2'
+    expect(await flow.copyLink()).toBe(false)
+    expect(env.navigator.clipboard?.writeText).not.toHaveBeenCalled()
+    expect(mocks.invoke).not.toHaveBeenCalledWith('check_credential_disclosure', expect.anything())
+    expect(mocks.invoke).not.toHaveBeenCalledWith('record_credential_disclosure', expect.anything())
+    expect(flow.share.value).toBeNull()
+    expect(flow.actionError.value).toContain('Profile session changed')
+  })
+
+  it('surfaces audit failure honestly when delivery succeeds but history recording fails', async () => {
+    mocks.invoke.mockImplementation(async (command: string) => {
+      if (command === 'share_credential') return share({ link: 'https://verify.example/#v1.abc', link_withheld: null })
+      if (command === 'check_credential_disclosure') return undefined
+      if (command === 'record_credential_disclosure') throw new Error('disclosure history malformed')
+      return undefined
+    })
+    const { flow, env } = await fresh()
+    await flow.open(rows, 'urn:uuid:a')
+
+    expect(await flow.copyLink()).toBe(true)
+    expect(env.navigator.clipboard?.writeText).toHaveBeenCalledWith('https://verify.example/#v1.abc')
+    expect(flow.actionError.value).toBeNull()
+    expect(flow.auditError.value).toContain('disclosure history malformed')
+  })
+
+  it('refuses to record audit under a new profile if session switches immediately after delivery', async () => {
+    const env = environment({
+      navigator: {
+        clipboard: {
+          writeText: vi.fn(async () => {
+            mocks.session = 'session-2'
+          }),
+        },
+      },
+    })
+    mocks.invoke.mockImplementation(
+      defaultInvoke(share({ link: 'https://verify.example/#v1.abc', link_withheld: null })),
+    )
+    const { flow } = await fresh(env)
+    await flow.open(rows, 'urn:uuid:a')
+
+    expect(await flow.copyLink()).toBe(true)
+    expect(mocks.invoke).not.toHaveBeenCalledWith('record_credential_disclosure', expect.anything())
+    expect(flow.auditError.value).toContain('Profile session changed')
   })
 })
