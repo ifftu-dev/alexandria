@@ -114,7 +114,7 @@ pub fn handle_sync_request(conn: &Connection, peer_id: &str, req: &SyncRequest) 
         Err(e) => return SyncResponse::Error(format!("open: {e}")).into(),
     };
 
-    let applied = match sync::apply_sync_payload(conn, &incoming) {
+    let applied = match sync::apply_sync_payload_with_peer(conn, &incoming, peer_id) {
         Ok(applied) => applied,
         Err(e) => return SyncResponse::Error(format!("apply: {e}")).into(),
     };

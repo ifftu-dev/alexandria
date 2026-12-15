@@ -9,9 +9,14 @@
 use crate::profile::scope::ProfileState as State;
 
 use crate::db::executor::DatabaseWorkload;
-use crate::domain::sync::{DeviceInfo, SyncHistoryEntry, SyncResult, SyncStatus};
+use crate::domain::sync::{
+    BackupExportResult, BackupInspectResult, BackupRestoreResult, DeviceInfo, SyncCategoryId,
+    SyncCategoryPolicy, SyncConflict, SyncConflictChoice, SyncConflictStrategy, SyncHistoryEntry,
+    SyncPeerOutcome, SyncResult, SyncStatus,
+};
 use crate::p2p::device_sync::SyncRequest;
 use crate::p2p::sync;
+use crate::p2p::sync::backup;
 use crate::profile::scope::ProfileLease;
 use crate::AppState;
 use tauri::{AppHandle, Manager};
@@ -145,17 +150,19 @@ pub async fn sync_now(app: AppHandle, state: State<'_, AppState>) -> Result<Sync
         rows_merged: 0,
         table_stats: vec![],
         duration_ms: 0,
+        peer_outcomes: vec![],
+        conflicts_detected: 0,
     };
 
-    for (peer_id, key, addrs) in targets {
+    for target in targets {
         match sync_one_peer(
             &app,
             state.profile_lease(),
             DatabaseWorkload::Learner,
             &state.p2p_node,
-            &peer_id,
-            &key,
-            &addrs,
+            &target.peer_id,
+            &target.shared_key,
+            &target.addresses,
         )
         .await
         {
@@ -163,8 +170,39 @@ pub async fn sync_now(app: AppHandle, state: State<'_, AppState>) -> Result<Sync
                 total.rows_sent += r.rows_sent;
                 total.rows_received += r.rows_received;
                 total.rows_merged += r.rows_merged;
+                total.conflicts_detected += r.conflicts_detected;
+                total.peer_outcomes.push(SyncPeerOutcome {
+                    device_id: target.device_id,
+                    device_name: target.device_name,
+                    peer_id: target.peer_id,
+                    status: "synced".to_string(),
+                    rows_sent: r.rows_sent,
+                    rows_received: r.rows_received,
+                    rows_merged: r.rows_merged,
+                    conflicts_detected: r.conflicts_detected,
+                    error: None,
+                });
             }
-            Err(e) => log::warn!("sync: peer {peer_id} skipped: {e}"),
+            Err(e) => {
+                log::warn!("sync: peer {} skipped: {e}", target.peer_id);
+                let is_offline = e.contains("not running")
+                    || e.contains("DialFailure")
+                    || e.contains("ConnectionClosed")
+                    || e.contains("timeout")
+                    || e.contains("Timeout")
+                    || e.contains("unreachable");
+                total.peer_outcomes.push(SyncPeerOutcome {
+                    device_id: target.device_id,
+                    device_name: target.device_name,
+                    peer_id: target.peer_id,
+                    status: if is_offline { "offline" } else { "error" }.to_string(),
+                    rows_sent: 0,
+                    rows_received: 0,
+                    rows_merged: 0,
+                    conflicts_detected: 0,
+                    error: Some(e),
+                });
+            }
         }
     }
 
@@ -172,17 +210,31 @@ pub async fn sync_now(app: AppHandle, state: State<'_, AppState>) -> Result<Sync
     Ok(total)
 }
 
-/// A paired peer worth syncing: `(peer_id, shared_key, addresses)`.
-type SyncTarget = (String, [u8; 32], Vec<String>);
+/// A paired peer worth syncing.
+struct SyncTarget {
+    device_id: String,
+    device_name: Option<String>,
+    peer_id: String,
+    shared_key: [u8; 32],
+    addresses: Vec<String>,
+}
 
 /// Snapshot the paired peers worth syncing.
 fn sync_targets(conn: &rusqlite::Connection) -> Result<Vec<SyncTarget>, String> {
     let mut out = Vec::new();
-    for (_device_id, peer_id) in sync::list_paired_peers(conn)? {
-        let Some(key) = sync::get_pair_key(conn, &peer_id)? else {
+    for (device_id, peer_id) in sync::list_paired_peers(conn)? {
+        let Some(shared_key) = sync::get_pair_key(conn, &peer_id)? else {
             continue;
         };
-        let addrs: Vec<String> = conn
+        let device_name: Option<String> = conn
+            .query_row(
+                "SELECT device_name FROM devices WHERE id = ?1",
+                rusqlite::params![device_id],
+                |r| r.get(0),
+            )
+            .ok()
+            .flatten();
+        let addresses: Vec<String> = conn
             .query_row(
                 "SELECT addresses FROM peers WHERE peer_id = ?1",
                 rusqlite::params![peer_id],
@@ -191,7 +243,13 @@ fn sync_targets(conn: &rusqlite::Connection) -> Result<Vec<SyncTarget>, String> 
             .ok()
             .and_then(|json| serde_json::from_str(&json).ok())
             .unwrap_or_default();
-        out.push((peer_id, key, addrs));
+        out.push(SyncTarget {
+            device_id,
+            device_name,
+            peer_id,
+            shared_key,
+            addresses,
+        });
     }
     Ok(out)
 }
@@ -229,20 +287,20 @@ pub(crate) async fn auto_sync_all(
     };
 
     let mut merged = 0usize;
-    for (peer_id, key, addrs) in targets {
+    for target in targets {
         match sync_one_peer(
             app,
             lease.clone(),
             DatabaseWorkload::Background,
             node,
-            &peer_id,
-            &key,
-            &addrs,
+            &target.peer_id,
+            &target.shared_key,
+            &target.addresses,
         )
         .await
         {
             Ok(r) => merged += r.rows_merged.max(0) as usize,
-            Err(e) => log::debug!("auto-sync: peer {peer_id} skipped: {e}"),
+            Err(e) => log::debug!("auto-sync: peer {} skipped: {e}", target.peer_id),
         }
     }
     merged
@@ -332,4 +390,202 @@ pub async fn sync_history(
             move |db| sync::get_sync_history(db.conn(), limit.unwrap_or(50)),
         )
         .await
+}
+
+/// Read the active profile's per-category sync controls.
+#[tauri::command]
+pub async fn sync_get_category_policy(
+    state: State<'_, AppState>,
+) -> Result<SyncCategoryPolicy, String> {
+    state
+        .db_executor
+        .execute(
+            DatabaseWorkload::Learner,
+            state.profile_lease(),
+            "sync.category-policy.get",
+            move |db| Ok(backup::get_category_policy(db.conn())),
+        )
+        .await
+}
+
+/// Update the active profile's per-category sync controls.
+#[tauri::command]
+pub async fn sync_set_category_policy(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    policy: SyncCategoryPolicy,
+) -> Result<SyncCategoryPolicy, String> {
+    let saved = state
+        .db_executor
+        .execute(
+            DatabaseWorkload::Learner,
+            state.profile_lease(),
+            "sync.category-policy.set",
+            move |db| backup::set_category_policy(db.conn(), &policy),
+        )
+        .await?;
+    crate::commands::settings::emit_changed(&app, Some(backup::setting_keys::SYNC_CATEGORIES.key));
+    Ok(saved)
+}
+
+/// Read this device's conflict handling strategy.
+#[tauri::command]
+pub async fn sync_get_conflict_strategy(
+    state: State<'_, AppState>,
+) -> Result<SyncConflictStrategy, String> {
+    state
+        .db_executor
+        .execute(
+            DatabaseWorkload::Learner,
+            state.profile_lease(),
+            "sync.conflict-strategy.get",
+            move |db| Ok(backup::get_conflict_strategy(db.conn())),
+        )
+        .await
+}
+
+/// Update this device's conflict handling strategy.
+#[tauri::command]
+pub async fn sync_set_conflict_strategy(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    strategy: SyncConflictStrategy,
+) -> Result<SyncConflictStrategy, String> {
+    let saved = state
+        .db_executor
+        .execute(
+            DatabaseWorkload::Learner,
+            state.profile_lease(),
+            "sync.conflict-strategy.set",
+            move |db| backup::set_conflict_strategy(db.conn(), strategy),
+        )
+        .await?;
+    crate::commands::settings::emit_changed(
+        &app,
+        Some(backup::setting_keys::SYNC_CONFLICT_STRATEGY.key),
+    );
+    Ok(saved)
+}
+
+/// List unresolved setting conflicts recorded on this device.
+#[tauri::command]
+pub async fn sync_list_conflicts(state: State<'_, AppState>) -> Result<Vec<SyncConflict>, String> {
+    state
+        .db_executor
+        .execute(
+            DatabaseWorkload::Learner,
+            state.profile_lease(),
+            "sync.conflicts.list",
+            move |db| backup::list_conflicts(db.conn()),
+        )
+        .await
+}
+
+/// Resolve a pending setting conflict by keeping local or applying remote.
+#[tauri::command]
+pub async fn sync_resolve_conflict(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    key: String,
+    choice: SyncConflictChoice,
+) -> Result<Vec<SyncConflict>, String> {
+    let lease = state.profile_lease();
+    let (changed, remaining) = state
+        .db_executor
+        .execute(
+            DatabaseWorkload::Learner,
+            lease.clone(),
+            "sync.conflicts.resolve",
+            move |db| {
+                let changed = backup::resolve_conflict(db.conn(), &key, choice)?;
+                let remaining = backup::list_conflicts(db.conn())?;
+                Ok((changed, remaining))
+            },
+        )
+        .await?;
+    if let Some(changed_key) = changed {
+        crate::commands::settings::emit_changed(&app, Some(&changed_key));
+        crate::commands::settings::after_change(&app, lease, vec![changed_key]);
+    }
+    Ok(remaining)
+}
+
+/// Export an encrypted preference backup for the active profile.
+///
+/// Uses Argon2id + HKDF-SHA256 + AES-256-GCM. Never includes grants, secrets,
+/// or device layouts.
+#[tauri::command]
+pub async fn sync_export_preference_backup(
+    state: State<'_, AppState>,
+    passphrase: String,
+    categories: Option<Vec<SyncCategoryId>>,
+) -> Result<BackupExportResult, String> {
+    state
+        .db_executor
+        .execute(
+            DatabaseWorkload::Learner,
+            state.profile_lease(),
+            "sync.backup.export",
+            move |db| {
+                backup::export_preference_backup(db.conn(), &passphrase, categories.as_deref())
+                    .map_err(|e| e.to_string())
+            },
+        )
+        .await
+}
+
+/// Decrypt, verify, and diff an encrypted preference backup against the active
+/// profile's current settings without modifying anything.
+#[tauri::command]
+pub async fn sync_inspect_preference_backup(
+    state: State<'_, AppState>,
+    bundle_json: String,
+    passphrase: String,
+) -> Result<BackupInspectResult, String> {
+    state
+        .db_executor
+        .execute(
+            DatabaseWorkload::Learner,
+            state.profile_lease(),
+            "sync.backup.inspect",
+            move |db| {
+                backup::inspect_preference_backup(db.conn(), &bundle_json, &passphrase)
+                    .map_err(|e| e.to_string())
+            },
+        )
+        .await
+}
+
+/// Selectively restore verified preferences from an encrypted backup bundle.
+#[tauri::command]
+pub async fn sync_restore_preference_backup(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    bundle_json: String,
+    passphrase: String,
+    selected_keys: Vec<String>,
+) -> Result<BackupRestoreResult, String> {
+    let lease = state.profile_lease();
+    let result = state
+        .db_executor
+        .execute(
+            DatabaseWorkload::Learner,
+            lease.clone(),
+            "sync.backup.restore",
+            move |db| {
+                backup::restore_preference_backup(
+                    db.conn(),
+                    &bundle_json,
+                    &passphrase,
+                    &selected_keys,
+                )
+                .map_err(|e| e.to_string())
+            },
+        )
+        .await?;
+    if !result.applied_keys.is_empty() {
+        crate::commands::settings::emit_changed(&app, None);
+        crate::commands::settings::after_change(&app, lease, result.applied_keys.clone());
+    }
+    Ok(result)
 }

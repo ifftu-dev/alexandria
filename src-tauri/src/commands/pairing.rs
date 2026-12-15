@@ -223,6 +223,10 @@ pub(crate) async fn finish_exchange(
                 })
                 .await?;
             let locally_merged = applied.merged();
+            let conflicts_detected = applied.conflicts;
+            if !applied.settings.is_empty() {
+                crate::commands::settings::emit_changed(app, None);
+            }
             crate::commands::settings::after_change(app, lease, applied.settings);
             Ok(SyncResult {
                 rows_sent: merged,
@@ -230,6 +234,8 @@ pub(crate) async fn finish_exchange(
                 rows_merged: locally_merged,
                 table_stats: vec![],
                 duration_ms: started.elapsed().as_millis() as i64,
+                peer_outcomes: vec![],
+                conflicts_detected,
             })
         }
         SyncResponse::Unauthorized => {
@@ -245,7 +251,7 @@ fn apply_exchange_payload(
     payload: &sync::SyncPayload,
 ) -> Result<sync::SyncApplied, String> {
     crate::db::with_transaction(conn, || {
-        let applied = sync::apply_sync_payload(conn, payload)?;
+        let applied = sync::apply_sync_payload_with_peer(conn, payload, peer_id)?;
         sync::record_sync_event(conn, peer_id, "bidirectional", applied.merged())?;
         Ok(applied)
     })
