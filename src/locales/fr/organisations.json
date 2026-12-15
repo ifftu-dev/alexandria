@@ -22,7 +22,14 @@
     "panelTitle": "Membre d'un jury d'entretien ?",
     "panelDesc": "Collez le lien que l'organisation vous a envoyé. Il ouvre votre place dans le jury.",
     "panelPlaceholder": "alexandria://interview/join?…",
-    "panelOpen": "Ouvrir"
+    "panelOpen": "Ouvrir",
+    "preferenceBoundaryBadge": "Personal preference",
+    "preferenceBoundaryNote": "Controls only whether this app fetches new requests. It does not revoke signed access grants or change an organisation’s required assessment rules.",
+    "resetDefault": "Reset",
+    "provenance": {
+      "inherited_default": "Inherited default",
+      "custom_override": "Custom override"
+    }
   },
   "requests": {
     "title": "Demandes",
@@ -141,7 +148,10 @@
     "withdrawnOn": "Retiré par {guardian} le {date}",
     "syncWaiting": "En attente de l'autorisation de {guardian} pour garder ce partage à jour.",
     "syncWaitingSeveral": "En attente de l'autorisation de vos tuteurs pour garder ce partage à jour.",
-    "dismiss": "Masquer"
+    "dismiss": "Masquer",
+    "grantsBoundaryBadge": "Active access grants",
+    "individualGrantsNote": "Each grant below was signed individually and can be narrowed or stopped individually — there are no blanket organisation grants.",
+    "showRevokedDefaultLabel": "Keep stopped grants expanded by default"
   },
   "problems": {
     "heading": "Vérification impossible",

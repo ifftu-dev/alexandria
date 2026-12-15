@@ -5,7 +5,8 @@
     "loading": "वर्गखोल्या लोड होत आहेत…",
     "emptyTitle": "अजून एकही वर्गखोली नाही",
     "emptyBody": "गट शिकण्याची जागा सुरू करण्यासाठी वर्गखोली तयार करा, किंवा प्रवेशाची विनंती करून एखाद्या वर्गखोलीत सामील व्हा.",
-    "createFirst": "तुमची पहिली वर्गखोली तयार करा"
+    "createFirst": "तुमची पहिली वर्गखोली तयार करा",
+    "pinnedBadge": "Pinned"
   },
   "actions": {
     "create": "तयार करा",
@@ -53,7 +54,27 @@
     "leave": "सोडा",
     "confirmKick": "तुम्हाला खात्री आहे की तुम्ही हा सदस्य काढून टाकू इच्छिता?",
     "confirmArchive": "ही वर्गखोली संग्रहित करायची? हे पूर्ववत करता येणार नाही.",
-    "confirmLeave": "ही वर्गखोली सोडायची?"
+    "confirmLeave": "ही वर्गखोली सोडायची?",
+    "personalPreferences": {
+      "title": "Personal classroom preferences",
+      "scopeBadge": "Personal preference",
+      "subtitle": "Changes only how this classroom looks for you. Shared classroom rules, channels, and member permissions stay untouched.",
+      "resetAllRoom": "Reset classroom overrides",
+      "removeOverride": "Remove override",
+      "resetDefault": "Reset",
+      "pinLabel": "Pin classroom",
+      "pinHint": "Keep this classroom at the top of your classrooms list.",
+      "compactLabel": "Compact messages",
+      "compactHint": "Use tighter vertical spacing between messages in this classroom.",
+      "channelTypeLabel": "Default new channel type",
+      "channelTypeHint": "Pre-selects the channel type when you add a channel in this classroom.",
+      "memberPanelLabel": "Show member panel on desktop",
+      "memberPanelHint": "Keep the desktop member list open by default on this device.",
+      "provenance": {
+        "inherited_default": "Inherited default",
+        "custom_override": "Custom override"
+      }
+    }
   },
   "nav": {
     "settings": "सेटिंग्ज"

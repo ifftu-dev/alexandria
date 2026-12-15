@@ -5,7 +5,8 @@
     "loading": "తరగతి గదులు లోడ్ అవుతున్నాయి…",
     "emptyTitle": "ఇంకా తరగతి గదులు లేవు",
     "emptyBody": "బృంద అభ్యాస ప్రదేశాన్ని ప్రారంభించడానికి ఒక తరగతి గదిని సృష్టించండి, లేదా ప్రవేశం కోరడం ద్వారా ఒకదానిలో చేరండి.",
-    "createFirst": "మీ మొదటి తరగతి గదిని సృష్టించండి"
+    "createFirst": "మీ మొదటి తరగతి గదిని సృష్టించండి",
+    "pinnedBadge": "Pinned"
   },
   "actions": {
     "create": "సృష్టించు",
@@ -53,7 +54,27 @@
     "leave": "విడిచిపెట్టు",
     "confirmKick": "ఈ సభ్యుడిని తీసివేయాలనుకుంటున్నారా?",
     "confirmArchive": "ఈ తరగతి గదిని ఆర్కైవ్ చేయాలా? దీన్ని రద్దు చేయలేరు.",
-    "confirmLeave": "ఈ తరగతి గదిని విడిచిపెట్టాలా?"
+    "confirmLeave": "ఈ తరగతి గదిని విడిచిపెట్టాలా?",
+    "personalPreferences": {
+      "title": "Personal classroom preferences",
+      "scopeBadge": "Personal preference",
+      "subtitle": "Changes only how this classroom looks for you. Shared classroom rules, channels, and member permissions stay untouched.",
+      "resetAllRoom": "Reset classroom overrides",
+      "removeOverride": "Remove override",
+      "resetDefault": "Reset",
+      "pinLabel": "Pin classroom",
+      "pinHint": "Keep this classroom at the top of your classrooms list.",
+      "compactLabel": "Compact messages",
+      "compactHint": "Use tighter vertical spacing between messages in this classroom.",
+      "channelTypeLabel": "Default new channel type",
+      "channelTypeHint": "Pre-selects the channel type when you add a channel in this classroom.",
+      "memberPanelLabel": "Show member panel on desktop",
+      "memberPanelHint": "Keep the desktop member list open by default on this device.",
+      "provenance": {
+        "inherited_default": "Inherited default",
+        "custom_override": "Custom override"
+      }
+    }
   },
   "nav": {
     "settings": "సెట్టింగ్‌లు"

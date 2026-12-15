@@ -22,7 +22,14 @@
     "panelTitle": "¿Formas parte de un panel de entrevista?",
     "panelDesc": "Pega el enlace para unirte que te envió la organización. Abre tu puesto en el panel.",
     "panelPlaceholder": "alexandria://interview/join?…",
-    "panelOpen": "Abrir"
+    "panelOpen": "Abrir",
+    "preferenceBoundaryBadge": "Personal preference",
+    "preferenceBoundaryNote": "Controls only whether this app fetches new requests. It does not revoke signed access grants or change an organisation’s required assessment rules.",
+    "resetDefault": "Reset",
+    "provenance": {
+      "inherited_default": "Inherited default",
+      "custom_override": "Custom override"
+    }
   },
   "requests": {
     "title": "Solicitudes",
@@ -141,7 +148,10 @@
     "withdrawnOn": "Retirado por {guardian} el {date}",
     "syncWaiting": "Esperando a que {guardian} permita mantenerlo actualizado.",
     "syncWaitingSeveral": "Esperando a que tus tutores permitan mantenerlo actualizado.",
-    "dismiss": "Descartar"
+    "dismiss": "Descartar",
+    "grantsBoundaryBadge": "Active access grants",
+    "individualGrantsNote": "Each grant below was signed individually and can be narrowed or stopped individually — there are no blanket organisation grants.",
+    "showRevokedDefaultLabel": "Keep stopped grants expanded by default"
   },
   "problems": {
     "heading": "No se pudo comprobar",

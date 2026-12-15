@@ -22,7 +22,14 @@
     "panelTitle": "کسی انٹرویو پینل میں ہیں؟",
     "panelDesc": "تنظیم کا بھیجا ہوا شامل ہونے کا لنک پیسٹ کریں۔ یہ پینل میں آپ کی نشست کھولتا ہے۔",
     "panelPlaceholder": "alexandria://interview/join?…",
-    "panelOpen": "کھولیں"
+    "panelOpen": "کھولیں",
+    "preferenceBoundaryBadge": "Personal preference",
+    "preferenceBoundaryNote": "Controls only whether this app fetches new requests. It does not revoke signed access grants or change an organisation’s required assessment rules.",
+    "resetDefault": "Reset",
+    "provenance": {
+      "inherited_default": "Inherited default",
+      "custom_override": "Custom override"
+    }
   },
   "requests": {
     "title": "درخواستیں",
@@ -141,7 +148,10 @@
     "withdrawnOn": "{guardian} نے {date} کو واپس لیا",
     "syncWaiting": "اسے تازہ رکھنے کے لیے {guardian} کی اجازت کا انتظار ہے۔",
     "syncWaitingSeveral": "اسے تازہ رکھنے کے لیے آپ کے سرپرستوں کی اجازت کا انتظار ہے۔",
-    "dismiss": "ہٹائیں"
+    "dismiss": "ہٹائیں",
+    "grantsBoundaryBadge": "Active access grants",
+    "individualGrantsNote": "Each grant below was signed individually and can be narrowed or stopped individually — there are no blanket organisation grants.",
+    "showRevokedDefaultLabel": "Keep stopped grants expanded by default"
   },
   "problems": {
     "heading": "جانچ نہیں ہو سکی",

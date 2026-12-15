@@ -16,7 +16,38 @@
     "colReviews": "Reviews",
     "colLastActivity": "Last activity",
     "emptyTitle": "No courses yet",
-    "emptyDesc": "Build your first course or tutorial to see learner activity here."
+    "emptyDesc": "Build your first course or tutorial to see learner activity here.",
+    "preferences": {
+      "toggle": "Display preferences",
+      "title": "Instructor dashboard preferences",
+      "scopeBadge": "Personal preference",
+      "scopeNote": "Applies only to your instructor dashboard view.",
+      "multiRoleNote": "Scoped to your instructor view only — your learner, guardian, and organisation settings stay independent.",
+      "resetAll": "Reset all",
+      "reset": "Reset",
+      "sortLabel": "Default sort",
+      "sortOptions": {
+        "recent_activity": "Most recent activity",
+        "pending_reviews": "Pending reviews",
+        "enrollments": "Enrollments",
+        "title": "Course title"
+      },
+      "densityLabel": "Row density",
+      "densityOptions": {
+        "comfortable": "Comfortable",
+        "compact": "Compact"
+      },
+      "showDraftsLabel": "Show draft courses",
+      "showDraftsHint": "Include unpublished drafts in the course overview table.",
+      "draftsHiddenNotice": "none | {count} draft course is hidden by your dashboard preference. | {count} draft courses are hidden by your dashboard preference.",
+      "showDraftsAction": "Show drafts",
+      "noPublishedTitle": "No published courses to show",
+      "noPublishedDesc": "Draft courses are currently hidden by your instructor dashboard preference.",
+      "provenance": {
+        "inherited_default": "Inherited default",
+        "custom_override": "Custom override"
+      }
+    }
   },
   "myCourses": {
     "title": "My Courses",

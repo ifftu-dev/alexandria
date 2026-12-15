@@ -1,3 +1,57 @@
+<script setup lang="ts">
+import { computed, ref, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
+import { useClassroom } from '@/composables/useClassroom'
+import { AppBadge, AppButton, AppModal, MotionList } from '@/components/ui'
+import {
+  ROLE_PREFERENCE_KEYS,
+  normalizeClassroomOverrides,
+  useRolePreference,
+} from '@/utils/rolePreferences'
+
+const router = useRouter()
+const { classrooms, loading, lastError, loadClassrooms, createClassroom } = useClassroom()
+const overridesPref = useRolePreference(
+  ROLE_PREFERENCE_KEYS.CLASSROOMS_OVERRIDES,
+  normalizeClassroomOverrides,
+)
+
+const isPinned = (id: string) => Boolean(overridesPref.value.value[id]?.pinned)
+
+const orderedClassrooms = computed(() =>
+  classrooms.value
+    .slice()
+    .sort((a, b) => Number(isPinned(b.id)) - Number(isPinned(a.id))),
+)
+
+const showCreate = ref(false)
+const creating = ref(false)
+const form = ref({ name: '', description: '', iconEmoji: '' })
+
+onMounted(() => {
+  loadClassrooms()
+})
+
+async function handleCreate() {
+  if (!form.value.name.trim()) return
+  creating.value = true
+  try {
+    const classroom = await createClassroom(
+      form.value.name.trim(),
+      form.value.description.trim() || undefined,
+      form.value.iconEmoji.trim() || undefined,
+    )
+    if (classroom) {
+      showCreate.value = false
+      form.value = { name: '', description: '', iconEmoji: '' }
+      router.push({ name: 'classroom', params: { id: classroom.id } })
+    }
+  } finally {
+    creating.value = false
+  }
+}
+</script>
+
 <template>
   <div>
     <!-- Header -->
@@ -18,7 +72,7 @@
 
     <!-- Empty state -->
     <div
-      v-else-if="classrooms.length === 0"
+      v-else-if="orderedClassrooms.length === 0"
       class="flex flex-col items-center justify-center py-20 text-center px-4"
     >
       <div class="w-16 h-16 rounded-2xl bg-primary/10 flex items-center justify-center text-3xl mb-4">
@@ -40,9 +94,10 @@
       class="p-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6"
     >
       <RouterLink
-        v-for="classroom in classrooms"
+        v-for="classroom in orderedClassrooms"
         :key="classroom.id"
         :to="{ name: 'classroom', params: { id: classroom.id } }"
+        data-testid="classroom-card"
         class="card pressable block p-4 hover:border-primary/50 [--press-scale:0.985]"
       >
         <!-- Icon + Name -->
@@ -52,8 +107,13 @@
           >
             {{ classroom.icon_emoji ?? '🏫' }}
           </div>
-          <div class="min-w-0">
-            <h3 class="font-semibold text-foreground truncate">{{ classroom.name }}</h3>
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-2">
+              <h3 class="font-semibold text-foreground truncate">{{ classroom.name }}</h3>
+              <AppBadge v-if="isPinned(classroom.id)" variant="primary" data-testid="classroom-pinned-badge">
+                {{ $t('classrooms.index.pinnedBadge') }}
+              </AppBadge>
+            </div>
             <div class="flex items-center gap-2 text-xs text-muted-foreground mt-0.5">
               <span>{{ $t('classrooms.members.count', { count: classroom.member_count ?? 0 }, classroom.member_count ?? 0) }}</span>
               <span class="opacity-40">·</span>
@@ -128,42 +188,3 @@
     </AppModal>
   </div>
 </template>
-
-<script setup lang="ts">
-import { ref, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
-import { useClassroom } from '@/composables/useClassroom'
-import { MotionList } from '@/components/ui'
-import AppButton from '@/components/ui/AppButton.vue'
-import AppModal from '@/components/ui/AppModal.vue'
-
-const router = useRouter()
-const { classrooms, loading, lastError, loadClassrooms, createClassroom } = useClassroom()
-
-const showCreate = ref(false)
-const creating = ref(false)
-const form = ref({ name: '', description: '', iconEmoji: '' })
-
-onMounted(() => {
-  loadClassrooms()
-})
-
-async function handleCreate() {
-  if (!form.value.name.trim()) return
-  creating.value = true
-  try {
-    const classroom = await createClassroom(
-      form.value.name.trim(),
-      form.value.description.trim() || undefined,
-      form.value.iconEmoji.trim() || undefined,
-    )
-    if (classroom) {
-      showCreate.value = false
-      form.value = { name: '', description: '', iconEmoji: '' }
-      router.push({ name: 'classroom', params: { id: classroom.id } })
-    }
-  } finally {
-    creating.value = false
-  }
-}
-</script>

@@ -22,7 +22,14 @@
     "panelTitle": "সাক্ষাৎকার প্যানেলে আছেন?",
     "panelDesc": "সংস্থার পাঠানো যোগদানের লিঙ্কটি পেস্ট করুন। এটি প্যানেলে আপনার আসন খুলবে।",
     "panelPlaceholder": "alexandria://interview/join?…",
-    "panelOpen": "খুলুন"
+    "panelOpen": "খুলুন",
+    "preferenceBoundaryBadge": "Personal preference",
+    "preferenceBoundaryNote": "Controls only whether this app fetches new requests. It does not revoke signed access grants or change an organisation’s required assessment rules.",
+    "resetDefault": "Reset",
+    "provenance": {
+      "inherited_default": "Inherited default",
+      "custom_override": "Custom override"
+    }
   },
   "requests": {
     "title": "অনুরোধ",
@@ -141,7 +148,10 @@
     "withdrawnOn": "{guardian} {date} তারিখে প্রত্যাহার করেছেন",
     "syncWaiting": "এটি হালনাগাদ রাখতে {guardian}-এর অনুমতির অপেক্ষায়।",
     "syncWaitingSeveral": "এটি হালনাগাদ রাখতে আপনার অভিভাবকদের অনুমতির অপেক্ষায়।",
-    "dismiss": "সরিয়ে দিন"
+    "dismiss": "সরিয়ে দিন",
+    "grantsBoundaryBadge": "Active access grants",
+    "individualGrantsNote": "Each grant below was signed individually and can be narrowed or stopped individually — there are no blanket organisation grants.",
+    "showRevokedDefaultLabel": "Keep stopped grants expanded by default"
   },
   "problems": {
     "heading": "যাচাই করা যায়নি",

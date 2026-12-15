@@ -7,6 +7,11 @@ import { useAuth } from '@/composables/useAuth'
 import { useTutoringRoom } from '@/composables/useTutoringRoom'
 import AppButton from '@/components/ui/AppButton.vue'
 import AppModal from '@/components/ui/AppModal.vue'
+import {
+  ROLE_PREFERENCE_KEYS,
+  normalizeClassroomOverrides,
+  useRolePreference,
+} from '@/utils/rolePreferences'
 import type { ClassroomChannel, ClassroomMember } from '@/types'
 
 // ── Inline sub-components ────────────────────────────────────────────
@@ -137,6 +142,18 @@ const tutoring = useTutoringRoom()
 
 const { walletInfo } = useAuth()
 
+const defaultChannelPref = useRolePreference(ROLE_PREFERENCE_KEYS.CLASSROOMS_DEFAULT_CHANNEL_TYPE)
+const memberPanelPref = useRolePreference(ROLE_PREFERENCE_KEYS.CLASSROOMS_MEMBER_PANEL_DEFAULT)
+const overridesPref = useRolePreference(
+  ROLE_PREFERENCE_KEYS.CLASSROOMS_OVERRIDES,
+  normalizeClassroomOverrides,
+)
+const roomOverride = computed(() => overridesPref.value.value[classroomId.value] ?? {})
+const preferredChannelType = computed<'text' | 'announcement'>(
+  () => roomOverride.value.default_channel_type ?? defaultChannelPref.value.value,
+)
+const compactMessages = computed(() => Boolean(roomOverride.value.compact_messages))
+
 const activeChannelId = ref<string | null>(null)
 const messageInput = ref('')
 const inputHeight = ref(40)
@@ -145,9 +162,13 @@ const hasMore = ref(true)
 const messageContainer = ref<HTMLElement | null>(null)
 const showNewChannel = ref(false)
 const newChannelName = ref('')
-const newChannelType = ref<'text' | 'announcement'>('text')
+const newChannelType = ref<'text' | 'announcement'>(preferredChannelType.value)
 const showChannelDrawer = ref(false)
 const showMembersDrawer = ref(false)
+
+watch(showNewChannel, (open) => {
+  if (open) newChannelType.value = preferredChannelType.value
+})
 
 const activeChannel = computed(() =>
   channels.value.find((c) => c.id === activeChannelId.value) ?? null,
@@ -249,7 +270,7 @@ async function handleCreateChannel() {
   if (!newChannelName.value.trim()) return
   await createChannel(classroomId.value, newChannelName.value.trim(), undefined, newChannelType.value)
   newChannelName.value = ''
-  newChannelType.value = 'text'
+  newChannelType.value = preferredChannelType.value
   showNewChannel.value = false
 }
 
@@ -448,7 +469,8 @@ onBeforeUnmount(() => {
             v-for="msg in channelMessages"
             :key="msg.id"
             :data-classroom-message="msg.id"
-            class="classroom-message flex gap-3 group hover:bg-muted/50 rounded px-2 py-1 -mx-2"
+            class="classroom-message flex gap-3 group hover:bg-muted/50 rounded px-2 -mx-2"
+            :class="compactMessages ? 'py-0.5' : 'py-1'"
           >
             <!-- Avatar -->
             <div class="w-8 h-8 rounded-full bg-muted flex items-center justify-center text-xs text-muted-foreground flex-shrink-0 mt-0.5">
@@ -508,7 +530,11 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- ── Right sidebar: members (desktop) ──────────────────── -->
-    <div class="hidden xl:block w-52 flex-shrink-0 bg-card/30 border-s border-border overflow-y-auto">
+    <div
+      v-if="memberPanelPref.value.value"
+      data-testid="classroom-desktop-members"
+      class="hidden xl:block w-52 flex-shrink-0 bg-card/30 border-s border-border overflow-y-auto"
+    >
       <MemberList :members="members" />
     </div>
 

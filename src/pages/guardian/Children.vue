@@ -11,6 +11,7 @@ import NotebookTime from '@/components/guardian/NotebookTime.vue'
 import { useGuardianNotebookRefresh } from '@/composables/useGuardianNotebookRefresh'
 import type { GuardianNotebook, LocalNotebook } from '@/types'
 import { useSetting } from '@/composables/useSettings'
+import PreferenceSourceBadge from '@/components/settings/PreferenceSourceBadge.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -41,6 +42,18 @@ const tabs = computed(() => [
 ])
 
 const contrast = useSetting<boolean>('guardian.high_contrast')
+const startIsOverride = computed(() => start.ref.value === 'planner')
+const contrastIsOverride = computed(() => contrast.ref.value === true)
+const hasPreferenceOverride = computed(() => startIsOverride.value || contrastIsOverride.value)
+
+async function resetGuardianPreferences() {
+  await changePreference(
+    Promise.all([
+      typeof start.reset === 'function' ? start.reset() : start.set('notebooks'),
+      typeof contrast.reset === 'function' ? contrast.reset() : contrast.set(false),
+    ]).then(() => undefined),
+  )
+}
 const notebooks = ref<Record<string, GuardianNotebook>>({})
 const local = ref<LocalNotebook[]>([])
 const readError = ref(false)
@@ -118,15 +131,32 @@ function statusLabel(status: string): string {
         <AppButton size="sm" @click="showAdd = true">{{ $t('guardian.children.linkChild') }}</AppButton>
       </div>
     </header>
-    <div class="flex flex-wrap gap-x-6 gap-y-2 text-sm">
-      <label class="flex items-center gap-2">
-        <input type="checkbox" :checked="start.ref.value === 'planner'" @change="changePreference(start.set(($event.target as HTMLInputElement).checked ? 'planner' : 'notebooks'))">
-        {{ $t('guardian.notebook.startPlanner') }}
-      </label>
-      <label class="flex items-center gap-2">
-        <input type="checkbox" :checked="contrast.ref.value === true" @change="changePreference(contrast.set(($event.target as HTMLInputElement).checked))">
-        {{ $t('guardian.notebook.contrast') }}
-      </label>
+    <div class="space-y-2 rounded-xl border border-border bg-card p-3 sm:p-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <PreferenceSourceBadge
+            provenance="personal_preference"
+            :label="$t('guardian.preferences.scopeBadge')"
+          />
+          <PreferenceSourceBadge
+            :provenance="hasPreferenceOverride ? 'custom_override' : 'inherited_default'"
+            :label="$t(`guardian.preferences.provenance.${hasPreferenceOverride ? 'custom_override' : 'inherited_default'}`)"
+            :show-reset="hasPreferenceOverride"
+            :reset-label="$t('guardian.preferences.resetAll')"
+            @reset="resetGuardianPreferences"
+          />
+        </div>
+      </div>
+      <div class="flex flex-wrap gap-x-6 gap-y-2 text-sm">
+        <label class="flex items-center gap-2">
+          <input type="checkbox" :checked="start.ref.value === 'planner'" @change="changePreference(start.set(($event.target as HTMLInputElement).checked ? 'planner' : 'notebooks'))">
+          {{ $t('guardian.notebook.startPlanner') }}
+        </label>
+        <label class="flex items-center gap-2">
+          <input type="checkbox" :checked="contrast.ref.value === true" @change="changePreference(contrast.set(($event.target as HTMLInputElement).checked))">
+          {{ $t('guardian.notebook.contrast') }}
+        </label>
+      </div>
     </div>
     <p v-if="readError" role="status">{{ $t('guardian.notebook.unavailable') }}</p>
     <AppTabs v-model="activeTab" :tabs="tabs" />

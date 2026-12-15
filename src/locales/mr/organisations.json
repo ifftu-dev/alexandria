@@ -22,7 +22,14 @@
     "panelTitle": "मुलाखत पॅनेलवर आहात?",
     "panelDesc": "संस्थेने पाठवलेली सामील होण्याची लिंक पेस्ट करा. त्याने पॅनेलवरील तुमचे स्थान उघडेल.",
     "panelPlaceholder": "alexandria://interview/join?…",
-    "panelOpen": "उघडा"
+    "panelOpen": "उघडा",
+    "preferenceBoundaryBadge": "Personal preference",
+    "preferenceBoundaryNote": "Controls only whether this app fetches new requests. It does not revoke signed access grants or change an organisation’s required assessment rules.",
+    "resetDefault": "Reset",
+    "provenance": {
+      "inherited_default": "Inherited default",
+      "custom_override": "Custom override"
+    }
   },
   "requests": {
     "title": "विनंत्या",
@@ -141,7 +148,10 @@
     "withdrawnOn": "{guardian} यांनी {date} रोजी मागे घेतले",
     "syncWaiting": "हे अद्ययावत ठेवण्यासाठी {guardian} यांच्या परवानगीची प्रतीक्षा आहे.",
     "syncWaitingSeveral": "हे अद्ययावत ठेवण्यासाठी तुमच्या पालकांच्या परवानगीची प्रतीक्षा आहे.",
-    "dismiss": "काढून टाका"
+    "dismiss": "काढून टाका",
+    "grantsBoundaryBadge": "Active access grants",
+    "individualGrantsNote": "Each grant below was signed individually and can be narrowed or stopped individually — there are no blanket organisation grants.",
+    "showRevokedDefaultLabel": "Keep stopped grants expanded by default"
   },
   "problems": {
     "heading": "तपासता आले नाही",

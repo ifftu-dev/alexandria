@@ -5,7 +5,8 @@
     "loading": "正在加载教室…",
     "emptyTitle": "还没有教室",
     "emptyBody": "创建一个教室来开启群组学习空间，或者申请加入已有的教室。",
-    "createFirst": "创建你的第一个教室"
+    "createFirst": "创建你的第一个教室",
+    "pinnedBadge": "Pinned"
   },
   "actions": {
     "create": "创建",
@@ -53,7 +54,27 @@
     "leave": "退出",
     "confirmKick": "确定要移除这名成员吗？",
     "confirmArchive": "归档此教室？此操作无法撤销。",
-    "confirmLeave": "退出此教室？"
+    "confirmLeave": "退出此教室？",
+    "personalPreferences": {
+      "title": "Personal classroom preferences",
+      "scopeBadge": "Personal preference",
+      "subtitle": "Changes only how this classroom looks for you. Shared classroom rules, channels, and member permissions stay untouched.",
+      "resetAllRoom": "Reset classroom overrides",
+      "removeOverride": "Remove override",
+      "resetDefault": "Reset",
+      "pinLabel": "Pin classroom",
+      "pinHint": "Keep this classroom at the top of your classrooms list.",
+      "compactLabel": "Compact messages",
+      "compactHint": "Use tighter vertical spacing between messages in this classroom.",
+      "channelTypeLabel": "Default new channel type",
+      "channelTypeHint": "Pre-selects the channel type when you add a channel in this classroom.",
+      "memberPanelLabel": "Show member panel on desktop",
+      "memberPanelHint": "Keep the desktop member list open by default on this device.",
+      "provenance": {
+        "inherited_default": "Inherited default",
+        "custom_override": "Custom override"
+      }
+    }
   },
   "nav": {
     "settings": "设置"

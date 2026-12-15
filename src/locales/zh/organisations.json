@@ -22,7 +22,14 @@
     "panelTitle": "你是面试小组成员吗？",
     "panelDesc": "粘贴组织发给你的加入链接，即可打开你在面试小组中的席位。",
     "panelPlaceholder": "alexandria://interview/join?…",
-    "panelOpen": "打开"
+    "panelOpen": "打开",
+    "preferenceBoundaryBadge": "Personal preference",
+    "preferenceBoundaryNote": "Controls only whether this app fetches new requests. It does not revoke signed access grants or change an organisation’s required assessment rules.",
+    "resetDefault": "Reset",
+    "provenance": {
+      "inherited_default": "Inherited default",
+      "custom_override": "Custom override"
+    }
   },
   "requests": {
     "title": "请求",
@@ -141,7 +148,10 @@
     "withdrawnOn": "{guardian} 于 {date} 撤回",
     "syncWaiting": "正在等待 {guardian} 允许保持更新。",
     "syncWaitingSeveral": "正在等待你的监护人允许保持更新。",
-    "dismiss": "关闭"
+    "dismiss": "关闭",
+    "grantsBoundaryBadge": "Active access grants",
+    "individualGrantsNote": "Each grant below was signed individually and can be narrowed or stopped individually — there are no blanket organisation grants.",
+    "showRevokedDefaultLabel": "Keep stopped grants expanded by default"
   },
   "problems": {
     "heading": "无法检查",

@@ -22,7 +22,14 @@
     "panelTitle": "ఇంటర్వ్యూ ప్యానెల్‌లో ఉన్నారా?",
     "panelDesc": "సంస్థ మీకు పంపిన చేరే లింక్‌ను అతికించండి. అది ప్యానెల్‌లో మీ స్థానాన్ని తెరుస్తుంది.",
     "panelPlaceholder": "alexandria://interview/join?…",
-    "panelOpen": "తెరవండి"
+    "panelOpen": "తెరవండి",
+    "preferenceBoundaryBadge": "Personal preference",
+    "preferenceBoundaryNote": "Controls only whether this app fetches new requests. It does not revoke signed access grants or change an organisation’s required assessment rules.",
+    "resetDefault": "Reset",
+    "provenance": {
+      "inherited_default": "Inherited default",
+      "custom_override": "Custom override"
+    }
   },
   "requests": {
     "title": "అభ్యర్థనలు",
@@ -141,7 +148,10 @@
     "withdrawnOn": "{guardian} {date}న ఉపసంహరించారు",
     "syncWaiting": "దీన్ని తాజాగా ఉంచేందుకు {guardian} అనుమతి కోసం వేచి ఉంది.",
     "syncWaitingSeveral": "దీన్ని తాజాగా ఉంచేందుకు మీ సంరక్షకుల అనుమతి కోసం వేచి ఉంది.",
-    "dismiss": "తీసివేయండి"
+    "dismiss": "తీసివేయండి",
+    "grantsBoundaryBadge": "Active access grants",
+    "individualGrantsNote": "Each grant below was signed individually and can be narrowed or stopped individually — there are no blanket organisation grants.",
+    "showRevokedDefaultLabel": "Keep stopped grants expanded by default"
   },
   "problems": {
     "heading": "తనిఖీ చేయలేకపోయాం",

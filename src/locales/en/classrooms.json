@@ -5,7 +5,8 @@
     "loading": "Loading classrooms…",
     "emptyTitle": "No classrooms yet",
     "emptyBody": "Create a classroom to start a group learning space, or join one by requesting access.",
-    "createFirst": "Create your first classroom"
+    "createFirst": "Create your first classroom",
+    "pinnedBadge": "Pinned"
   },
   "actions": {
     "create": "Create",
@@ -53,7 +54,27 @@
     "leave": "Leave",
     "confirmKick": "Are you sure you want to remove this member?",
     "confirmArchive": "Archive this classroom? This cannot be undone.",
-    "confirmLeave": "Leave this classroom?"
+    "confirmLeave": "Leave this classroom?",
+    "personalPreferences": {
+      "title": "Personal classroom preferences",
+      "scopeBadge": "Personal preference",
+      "subtitle": "Changes only how this classroom looks for you. Shared classroom rules, channels, and member permissions stay untouched.",
+      "resetAllRoom": "Reset classroom overrides",
+      "removeOverride": "Remove override",
+      "resetDefault": "Reset",
+      "pinLabel": "Pin classroom",
+      "pinHint": "Keep this classroom at the top of your classrooms list.",
+      "compactLabel": "Compact messages",
+      "compactHint": "Use tighter vertical spacing between messages in this classroom.",
+      "channelTypeLabel": "Default new channel type",
+      "channelTypeHint": "Pre-selects the channel type when you add a channel in this classroom.",
+      "memberPanelLabel": "Show member panel on desktop",
+      "memberPanelHint": "Keep the desktop member list open by default on this device.",
+      "provenance": {
+        "inherited_default": "Inherited default",
+        "custom_override": "Custom override"
+      }
+    }
   },
   "nav": {
     "settings": "Settings"
