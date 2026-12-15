@@ -5,7 +5,8 @@
     "name": "Alexandria",
     "initializing": "শুরু করা হচ্ছে…",
     "tagline": "আমি আছি, কারণ আমরা সবাই আছি",
-    "takingLonger": "প্রত্যাশার চেয়ে বেশি সময় লাগছে"
+    "takingLonger": "প্রত্যাশার চেয়ে বেশি সময় লাগছে",
+    "startupFailed": "Alexandria শুরু হওয়া শেষ করতে পারেনি।"
   },
   "actions": {
     "save": "সংরক্ষণ করুন",

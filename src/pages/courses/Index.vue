@@ -1,17 +1,33 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { useLocalApi } from '@/composables/useLocalApi'
+import { useProfiles } from '@/composables/useProfiles'
+import { useSettings } from '@/composables/useSettings'
+import { ALL_LEARNING_WORKSPACE_ID, useWorkspaces } from '@/composables/useWorkspaces'
 import { AppButton, MotionList } from '@/components/ui'
 import CourseCard from '@/components/course/CourseCard.vue'
 import OpenPackageFileButton from '@/components/course/package/OpenPackageFileButton.vue'
+import WorkspaceSwitcherBar from '@/components/workspaces/WorkspaceSwitcherBar.vue'
 import type { Course, SkillDetail } from '@/types'
 
+const { t } = useI18n()
 const { invoke } = useLocalApi()
+const { activeProfileId } = useProfiles()
 const route = useRoute()
 const router = useRouter()
+const {
+  activeWorkspaceId,
+  activeWorkspace,
+  switchWorkspace,
+  includesCourse,
+} = useWorkspaces()
 const skillId = computed(() => typeof route.query.skillId === 'string' ? route.query.skillId : '')
 const skillName = ref('')
+const workspaceActionError = ref<string | null>(null)
+const loadError = ref<'settings' | 'courses' | null>(null)
+let loadSeq = 0
 
 const courses = ref<Course[]>([])
 const loading = ref(true)
@@ -37,14 +53,25 @@ watch(skillId, async (id, _previous, onCleanup) => {
   if (current) skillName.value = detail?.skill.name ?? id
 }, { immediate: true })
 
+const workspaceCourses = computed(() =>
+  courses.value.filter((course) => includesCourse(course.id)),
+)
 const skillCourses = computed(() => skillId.value
-  ? courses.value.filter(course => course.skill_ids?.includes(skillId.value))
-  : courses.value)
+  ? workspaceCourses.value.filter(course => course.skill_ids?.includes(skillId.value))
+  : workspaceCourses.value)
 const filteredCourses = computed(() =>
   kindFilter.value === 'all'
     ? skillCourses.value
     : skillCourses.value.filter((c) => c.kind === kindFilter.value),
 )
+const unfilteredMatchingCount = computed(() => {
+  const bySkill = skillId.value
+    ? courses.value.filter((course) => course.skill_ids?.includes(skillId.value))
+    : courses.value
+  return kindFilter.value === 'all'
+    ? bySkill.length
+    : bySkill.filter((c) => c.kind === kindFilter.value).length
+})
 
 const counts = computed(() => ({
   all: skillCourses.value.length,
@@ -52,18 +79,72 @@ const counts = computed(() => ({
   tutorial: skillCourses.value.filter((c) => c.kind === 'tutorial').length,
 }))
 
-onMounted(async () => {
+watch(activeWorkspaceId, () => {
+  workspaceActionError.value = null
+})
+
+async function showAllLearning() {
+  workspaceActionError.value = null
   try {
+    await switchWorkspace(ALL_LEARNING_WORKSPACE_ID)
+  } catch {
+    workspaceActionError.value = t('settings.workspaces.actionError')
+  }
+}
+
+async function loadCoursesPage() {
+  const seq = ++loadSeq
+  const profileAtStart = activeProfileId.value
+  loading.value = true
+  loadError.value = null
+  try {
+    try {
+      await useSettings().initialize()
+    } catch (e) {
+      if (seq !== loadSeq || activeProfileId.value !== profileAtStart) return
+      console.error('Failed to initialize workspace settings on courses page:', e)
+      courses.value = []
+      loadError.value = 'settings'
+      return
+    }
+    if (seq !== loadSeq || activeProfileId.value !== profileAtStart) return
+
     await invoke<number>('hydrate_catalog_courses', { limit: 200 }).catch((e) => {
       console.warn('Catalog hydration skipped:', e)
       return 0
     })
-    courses.value = await invoke<Course[]>('list_courses')
+    if (seq !== loadSeq || activeProfileId.value !== profileAtStart) return
+
+    const loaded = await invoke<Course[]>('list_courses')
+    if (seq !== loadSeq || activeProfileId.value !== profileAtStart) return
+    courses.value = loaded
   } catch (e) {
+    if (seq !== loadSeq || activeProfileId.value !== profileAtStart) return
     console.error('Failed to load courses:', e)
+    courses.value = []
+    loadError.value = 'courses'
   } finally {
+    if (seq === loadSeq && activeProfileId.value === profileAtStart) {
+      loading.value = false
+    }
+  }
+}
+
+watch(activeProfileId, (nextProfileId, prevProfileId) => {
+  if (nextProfileId === prevProfileId) return
+  loadSeq++
+  courses.value = []
+  loadError.value = null
+  workspaceActionError.value = null
+  if (nextProfileId !== null) {
+    void loadCoursesPage()
+  } else {
     loading.value = false
   }
+})
+
+onMounted(() => {
+  void loadCoursesPage()
 })
 </script>
 
@@ -92,6 +173,15 @@ onMounted(async () => {
         </AppButton>
       </div>
     </div>
+
+    <WorkspaceSwitcherBar
+      test-id-prefix="courses"
+      :shown="workspaceCourses.length"
+      :total="courses.length"
+    />
+    <p v-if="workspaceActionError" role="alert" class="mb-4 text-xs text-destructive">
+      {{ workspaceActionError }}
+    </p>
 
     <div v-if="skillId" class="mb-4 flex flex-wrap items-center gap-3">
       <p>{{ $t('courses.index.learningFor', { name: skillName || skillId }) }}</p>
@@ -139,6 +229,58 @@ onMounted(async () => {
       </div>
     </div>
 
+    <!-- Load error state -->
+    <div
+      v-else-if="loadError"
+      role="alert"
+      data-testid="courses-load-error"
+      class="rounded-xl border border-destructive/30 bg-destructive/10 p-10 text-center"
+    >
+      <p class="text-sm font-medium text-destructive">
+        {{ loadError === 'settings' ? $t('settings.workspaces.loadSettingsError') : $t('settings.workspaces.loadItemsError') }}
+      </p>
+      <AppButton
+        variant="outline"
+        size="sm"
+        class="mt-4"
+        data-testid="courses-retry-btn"
+        @click="loadCoursesPage"
+      >
+        {{ $t('common.actions.retry') }}
+      </AppButton>
+    </div>
+
+    <!-- Workspace-filtered empty state -->
+    <div
+      v-else-if="activeWorkspace && workspaceCourses.length === 0 && courses.length > 0"
+      data-testid="courses-workspace-empty"
+      class="rounded-xl border border-dashed border-border bg-card p-16 text-center"
+    >
+      <p class="text-sm font-medium text-foreground">
+        {{ $t('settings.workspaces.filteredEmptyCoursesTitle', { workspace: activeWorkspace.name }) }}
+      </p>
+      <p class="mt-1 text-xs text-muted-foreground max-w-sm mx-auto">
+        {{ $t('settings.workspaces.filteredEmptyCoursesBody') }}
+      </p>
+      <div class="mt-5 flex flex-wrap justify-center gap-2">
+        <AppButton
+          variant="primary"
+          size="sm"
+          data-testid="courses-workspace-show-all"
+          @click="showAllLearning"
+        >
+          {{ $t('settings.workspaces.switchAllLearning') }}
+        </AppButton>
+        <AppButton
+          variant="outline"
+          size="sm"
+          @click="router.push('/settings/personalization?group=workspaces')"
+        >
+          {{ $t('settings.workspaces.manageItems') }}
+        </AppButton>
+      </div>
+    </div>
+
     <!-- Empty state (shadow, no border) -->
     <div
       v-else-if="filteredCourses.length === 0"
@@ -160,19 +302,29 @@ onMounted(async () => {
           {{ $t('courses.index.emptyCoursesBody') }}
         </template>
       </p>
-      <AppButton
-        v-if="!skillId"
-        variant="primary"
-        size="sm"
-        class="mt-5"
-        @click="$router.push(
-          kindFilter === 'tutorial'
-            ? '/instructor/tutorials/new'
-            : '/instructor/courses/new'
-        )"
-      >
-        {{ kindFilter === 'tutorial' ? $t('courses.index.createFirstTutorial') : $t('courses.index.createFirstCourse') }}
-      </AppButton>
+      <div class="mt-5 flex flex-wrap justify-center gap-2">
+        <AppButton
+          v-if="activeWorkspace && unfilteredMatchingCount > 0"
+          variant="primary"
+          size="sm"
+          data-testid="courses-workspace-show-all"
+          @click="showAllLearning"
+        >
+          {{ $t('settings.workspaces.switchAllLearning') }}
+        </AppButton>
+        <AppButton
+          v-if="!skillId"
+          :variant="activeWorkspace && unfilteredMatchingCount > 0 ? 'outline' : 'primary'"
+          size="sm"
+          @click="$router.push(
+            kindFilter === 'tutorial'
+              ? '/instructor/tutorials/new'
+              : '/instructor/courses/new'
+          )"
+        >
+          {{ kindFilter === 'tutorial' ? $t('courses.index.createFirstTutorial') : $t('courses.index.createFirstCourse') }}
+        </AppButton>
+      </div>
     </div>
 
     <!-- Course grid (gap-6, 4 columns max) -->

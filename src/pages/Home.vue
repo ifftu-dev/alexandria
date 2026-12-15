@@ -12,7 +12,12 @@ import { usePlatform } from '@/composables/usePlatform'
 import { useSettings } from '@/composables/useSettings'
 import { useGoals } from '@/composables/useGoals'
 import { useAccountStatus } from '@/composables/useAccountStatus'
+import { useDashboardWidgetPreferences } from '@/composables/useWidgetConfig'
+import { useAutomationRules } from '@/composables/useAutomationRules'
+import { ALL_LEARNING_WORKSPACE_ID, useWorkspaces } from '@/composables/useWorkspaces'
 import { StatusBadge, AppButton, InfoTip, AppModal, MotionList } from '@/components/ui'
+import WidgetConfigPanel from '@/components/settings/WidgetConfigPanel.vue'
+import WorkspaceSwitcherBar from '@/components/workspaces/WorkspaceSwitcherBar.vue'
 import { bloomFill } from '@/utils/bloom'
 import { sanitizeSvg } from '@/utils/sanitize'
 import CourseCard from '@/components/course/CourseCard.vue'
@@ -22,9 +27,12 @@ import type {
   Course,
   DerivedSkillState,
   Enrollment,
+  FamilyActivity,
   FullReputationAssertion,
   Goal,
+  InboxItem,
   LearningPath,
+  PlannerWeek,
   PublicSkillGraph,
 } from '@/types'
 
@@ -36,7 +44,108 @@ const { startContentSync, completeContentSync, failContentSync } = useContentSyn
 const { isMobilePlatform } = usePlatform()
 const { goals, pathFor } = useGoals()
 // Teaching impact means nothing to someone who has not taken the instructor role.
-const { isInstructor } = useAccountStatus()
+const { isInstructor, isParent } = useAccountStatus()
+const {
+  widgetOrder: dashboardWidgetOrder,
+  isWidgetEnabled: isDashboardWidgetEnabled,
+  getWidgetOption: getDashboardWidgetOption,
+} = useDashboardWidgetPreferences()
+const { reminders: automationReminders, dismissReminder } = useAutomationRules()
+const guardianChildCount = ref(0)
+const instructorInboxItems = ref<InboxItem[]>([])
+const familyPlannerActivities = ref<FamilyActivity[]>([])
+
+function widgetSlotOrder(id: Parameters<typeof isDashboardWidgetEnabled>[0]): number {
+  const idx = dashboardWidgetOrder.value.indexOf(id)
+  return idx >= 0 ? idx : 99
+}
+
+const continueLearningMaxItems = computed(() =>
+  getDashboardWidgetOption('continue_learning', 'maxItems', 3),
+)
+const continueLearningShowProgress = computed(() =>
+  getDashboardWidgetOption('continue_learning', 'showProgressBar', true),
+)
+const displayedEnrollments = computed(() =>
+  filteredEnrollments.value.slice(0, Math.max(1, continueLearningMaxItems.value)),
+)
+
+const upcomingHorizonDays = computed(() => {
+  const raw = String(getDashboardWidgetOption('upcoming_deadlines', 'horizonDays', '7'))
+  return raw === '3' || raw === '14' ? raw : '7'
+})
+const upcomingHorizonLabelKey = computed<'plugins.widgets.options.days3' | 'plugins.widgets.options.days7' | 'plugins.widgets.options.days14'>(() => {
+  if (upcomingHorizonDays.value === '3') return 'plugins.widgets.options.days3'
+  if (upcomingHorizonDays.value === '14') return 'plugins.widgets.options.days14'
+  return 'plugins.widgets.options.days7'
+})
+const upcomingIncludeCompleted = computed(() =>
+  getDashboardWidgetOption('upcoming_deadlines', 'includeCompleted', false),
+)
+const displayedGoals = computed(() =>
+  filteredGoals.value.filter((g) => upcomingIncludeCompleted.value || !pathDone(goalPaths.value[g.id])),
+)
+
+const skillProgressDisplayStyle = computed(() =>
+  getDashboardWidgetOption<string>('skill_progress', 'displayStyle', 'compact') === 'detailed'
+    ? 'detailed'
+    : 'compact',
+)
+const skillProgressShowTargets = computed(() =>
+  getDashboardWidgetOption('skill_progress', 'showTargets', true),
+)
+
+const reviewInboxMaxItems = computed(() =>
+  getDashboardWidgetOption('review_inbox', 'maxItems', 5),
+)
+const reviewInboxOnlyUnassigned = computed(() =>
+  getDashboardWidgetOption('review_inbox', 'onlyUnassigned', false),
+)
+const filteredInboxItems = computed(() =>
+  instructorInboxItems.value.filter((item) => !reviewInboxOnlyUnassigned.value || !item.reviewer_did),
+)
+const visibleInboxItems = computed(() =>
+  filteredInboxItems.value.slice(0, Math.max(1, reviewInboxMaxItems.value)),
+)
+
+const familyPlannerHorizonDays = computed(() => {
+  const raw = String(getDashboardWidgetOption('family_planner', 'horizonDays', '7'))
+  return raw === '3' || raw === '14' ? Number(raw) : 7
+})
+const familyPlannerCompact = computed(() =>
+  getDashboardWidgetOption('family_planner', 'compactMode', false),
+)
+const visibleFamilyActivities = computed(() => {
+  const now = new Date()
+  const startStr = now.toISOString().slice(0, 10)
+  const end = new Date(now.getTime() + familyPlannerHorizonDays.value * 86_400_000)
+  const endStr = end.toISOString().slice(0, 10)
+  return familyPlannerActivities.value.filter((act) => {
+    if (!act.scheduled_day) return true
+    return act.scheduled_day >= startStr && act.scheduled_day <= endStr
+  })
+})
+
+const remindersShowCompleted = computed(() =>
+  getDashboardWidgetOption('automation_reminders', 'showCompleted', false),
+)
+const remindersMaxItems = computed(() =>
+  getDashboardWidgetOption('automation_reminders', 'maxItems', 4),
+)
+const visibleAutomationReminders = computed(() =>
+  automationReminders.value
+    .filter((r) => remindersShowCompleted.value || !r.completed)
+    .slice(0, Math.max(1, remindersMaxItems.value)),
+)
+const {
+  activeWorkspaceId,
+  activeWorkspace,
+  switchWorkspace,
+  includesCourse,
+  includesGoal,
+} = useWorkspaces()
+const workspaceActionError = ref<string | null>(null)
+const showCustomizeHome = ref(false)
 
 const loading = ref(true)
 const enrollments = ref<Enrollment[]>([])
@@ -51,6 +160,13 @@ const myGraph = ref<PublicSkillGraph | null>(null)
 const derivedStates = ref<DerivedSkillState[]>([])
 const goalPaths = ref<Record<string, LearningPath>>({})
 const graphExpanded = ref(false)
+watch(
+  skillProgressDisplayStyle,
+  (style) => {
+    if (style === 'detailed') graphExpanded.value = true
+  },
+  { immediate: true },
+)
 
 // Goal detail modal — clicking a goal card on the dashboard opens its
 // learning path in place rather than navigating away.
@@ -159,6 +275,24 @@ onMounted(() => {
 // Load the reputation / skill-graph / targets cockpit (non-blocking).
 onMounted(() => {
   loadCockpit().catch(() => {})
+  if (isInstructor.value) {
+    void invoke<InboxItem[]>('instructor_inbox')
+      .then((items) => { instructorInboxItems.value = items })
+      .catch(() => { instructorInboxItems.value = [] })
+  }
+  if (isParent?.value) {
+    void invoke<{ role: string }[]>('guardian_list_links')
+      .then((links) => {
+        guardianChildCount.value = links.filter((l) => l.role === 'guardian').length
+      })
+      .catch(() => { guardianChildCount.value = 0 })
+    const today = new Date().toISOString().slice(0, 10)
+    void invoke<PlannerWeek>('family_planner_week', { start: today })
+      .then((week) => {
+        familyPlannerActivities.value = [...(week?.activities ?? []), ...(week?.carry_over ?? [])]
+      })
+      .catch(() => { familyPlannerActivities.value = [] })
+  }
 })
 
 const firstName = computed(() => {
@@ -166,14 +300,62 @@ const firstName = computed(() => {
   return displayName.value.split(' ')[0] || ''
 })
 
-// Split non-enrolled courses into tutorials and full courses
+// Split non-enrolled courses into tutorials and full courses, filtered by active private workspace.
+const filteredGoals = computed(() =>
+  goals.value.filter((g) => includesGoal(g.id)),
+)
+const filteredEnrollments = computed(() =>
+  enrollments.value.filter((e) => includesCourse(e.course_id)),
+)
 const enrolledCourseIds = computed(() => new Set(enrollments.value.map(e => e.course_id)))
+const filteredNonTutorialCourses = computed(() =>
+  courses.value.filter(c => c.kind !== 'tutorial' && includesCourse(c.id))
+)
 const recommendedCourses = computed(() =>
-  courses.value.filter(c => !enrolledCourseIds.value.has(c.id) && c.kind !== 'tutorial')
+  filteredNonTutorialCourses.value.filter(c => !enrolledCourseIds.value.has(c.id))
+)
+const displayedCourses = computed(() =>
+  recommendedCourses.value.length > 0 ? recommendedCourses.value : filteredNonTutorialCourses.value
 )
 const tutorials = computed(() =>
-  courses.value.filter(c => c.kind === 'tutorial')
+  courses.value.filter(c => c.kind === 'tutorial' && includesCourse(c.id))
 )
+
+const workspaceTotalCount = computed(() => {
+  const uniqueCourseIds = new Set([
+    ...courses.value.map((c) => c.id),
+    ...enrollments.value.map((e) => e.course_id),
+  ])
+  return uniqueCourseIds.size + goals.value.length
+})
+
+const workspaceShownCount = computed(() => {
+  const uniqueCourseIds = new Set([
+    ...courses.value.map((c) => c.id),
+    ...enrollments.value.map((e) => e.course_id),
+  ])
+  let shownCourses = 0
+  for (const id of uniqueCourseIds) {
+    if (includesCourse(id)) shownCourses++
+  }
+  return shownCourses + filteredGoals.value.length
+})
+
+watch(activeWorkspaceId, () => {
+  workspaceActionError.value = null
+  if (selectedGoal.value && !includesGoal(selectedGoal.value.id)) {
+    selectedGoal.value = null
+  }
+})
+
+async function showAllLearning() {
+  workspaceActionError.value = null
+  try {
+    await switchWorkspace(ALL_LEARNING_WORKSPACE_ID)
+  } catch {
+    workspaceActionError.value = t('settings.workspaces.actionError')
+  }
+}
 
 // Open a content author's public instructor profile. Cards are router-links,
 // so callers use @click.stop.prevent to suppress the card's own navigation.
@@ -191,7 +373,7 @@ interface HeroAction {
   to: string
 }
 const heroAction = computed<HeroAction>(() => {
-  const enrolled = enrollments.value[0]
+  const enrolled = filteredEnrollments.value[0]
   if (enrolled) {
     return {
       eyebrow: t('dashboard.home.hero.resumeEyebrow'),
@@ -219,8 +401,8 @@ const heroAction = computed<HeroAction>(() => {
   }
   // With no courses on this device, "browse courses" leads to an empty page.
   // Point at the next skill on a goal path instead.
-  const nextSkill = courses.value.length === 0
-    ? goals.value.map((g) => pathNext(goalPaths.value[g.id])).find((n) => n !== null)
+  const nextSkill = (courses.value.length === 0 || activeWorkspace.value !== null)
+    ? filteredGoals.value.map((g) => pathNext(goalPaths.value[g.id])).find((n) => n !== null)
     : null
   if (nextSkill) {
     return {
@@ -284,15 +466,37 @@ onMounted(async () => {
 <template>
   <div>
     <!-- Greeting -->
-    <div class="mb-6">
-      <RouterLink class="float-end text-primary underline" to="/safety/help">{{ t('guardian.safety.help') }}</RouterLink>
-      <h1 class="home-greeting">
-        {{ greeting }}{{ firstName ? `, ${firstName}` : '' }}
-      </h1>
-      <p class="mt-1 text-sm text-muted-foreground">
-        {{ p2pStatus?.is_running ? t('network.appOnline') : p2pStatus != null ? t('network.appOffline') : t('network.appStarting') }}
-      </p>
+    <div class="mb-6 flex flex-wrap items-start justify-between gap-4">
+      <div>
+        <h1 class="home-greeting">
+          {{ greeting }}{{ firstName ? `, ${firstName}` : '' }}
+        </h1>
+        <p class="mt-1 text-sm text-muted-foreground">
+          {{ p2pStatus?.is_running ? t('network.appOnline') : p2pStatus != null ? t('network.appOffline') : t('network.appStarting') }}
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-3">
+        <RouterLink class="text-sm text-primary underline" to="/safety/help">{{ t('guardian.safety.help') }}</RouterLink>
+        <AppButton
+          variant="outline"
+          size="xs"
+          data-testid="home-customize-btn"
+          @click="showCustomizeHome = true"
+        >
+          {{ $t('settings.dashboard.customizeButton') }}
+        </AppButton>
+      </div>
     </div>
+
+    <!-- Private Workspace Switcher (Area 06) -->
+    <WorkspaceSwitcherBar
+      test-id-prefix="home"
+      :shown="workspaceShownCount"
+      :total="workspaceTotalCount"
+    />
+    <p v-if="workspaceActionError" role="alert" class="mb-4 text-xs text-destructive">
+      {{ workspaceActionError }}
+    </p>
 
     <!-- Username conflict banner (deterministic registry loser) -->
     <div
@@ -308,29 +512,48 @@ onMounted(async () => {
       </button>
     </div>
 
-    <!-- An interview to join or an invitation to answer comes before everything else. -->
-    <HomeInterviewCard />
-
-    <!-- ═══ Hero: single highest-value next action ═══ -->
-    <button
-      v-if="!loading"
-      class="home-hero pressable group mb-6"
-      @click="router.push(heroAction.to)"
-    >
-      <div class="min-w-0 text-start">
-        <p class="home-hero-eyebrow">{{ heroAction.eyebrow }}</p>
-        <p class="home-hero-title">{{ heroAction.title }}</p>
+    <!-- Dynamic Home Dashboard Widgets (unified dashboard.widget_config) -->
+    <div class="flex flex-col">
+      <!-- An interview to join or an invitation to answer -->
+      <div
+        v-if="isDashboardWidgetEnabled('upcoming_deadlines')"
+        :style="{ order: widgetSlotOrder('upcoming_deadlines') }"
+        data-testid="home-widget-interviews"
+      >
+        <HomeInterviewCard />
       </div>
-      <span class="home-hero-cta">
-        {{ heroAction.cta }}
-        <svg class="h-4 w-4 transition-transform group-hover:translate-x-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m0 0l-6-6m6 6l-6 6" />
-        </svg>
-      </span>
-    </button>
 
-    <!-- ═══ Reputation stat band ═══ -->
-    <section class="mb-6">
+      <!-- ═══ Hero: single highest-value next action ═══ -->
+      <div
+        v-if="!loading && isDashboardWidgetEnabled('continue_learning')"
+        :style="{ order: widgetSlotOrder('continue_learning') }"
+        data-testid="home-widget-hero"
+      >
+        <button
+          class="home-hero pressable group mb-6"
+          @click="router.push(heroAction.to)"
+        >
+          <div class="min-w-0 text-start">
+            <p class="home-hero-eyebrow">{{ heroAction.eyebrow }}</p>
+            <p class="home-hero-title">{{ heroAction.title }}</p>
+          </div>
+          <span class="home-hero-cta">
+            {{ heroAction.cta }}
+            <svg class="h-4 w-4 transition-transform group-hover:translate-x-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m0 0l-6-6m6 6l-6 6" />
+            </svg>
+          </span>
+        </button>
+      </div>
+
+      <!-- ═══ Reputation stat band + Skill graph summary (skill_progress) ═══ -->
+      <div
+        v-if="isDashboardWidgetEnabled('skill_progress')"
+        :style="{ order: widgetSlotOrder('skill_progress') }"
+        :data-display-style="skillProgressDisplayStyle"
+        data-testid="home-widget-skill_progress"
+      >
+      <section class="mb-6">
       <div class="grid grid-cols-2 gap-3" :class="isInstructor ? 'sm:grid-cols-4' : 'sm:grid-cols-3'">
         <div v-if="isInstructor" class="relative">
           <button class="stat-card pressable w-full" @click="router.push('/reputation')">
@@ -397,18 +620,41 @@ onMounted(async () => {
           />
         </div>
       </div>
-    </section>
+      </section>
+      </div>
 
-    <!-- ═══ Goals rail ═══ -->
-    <section class="mb-8">
+      <!-- ═══ Goals rail (upcoming_deadlines) ═══ -->
+      <section
+        v-if="isDashboardWidgetEnabled('upcoming_deadlines')"
+        :style="{ order: widgetSlotOrder('upcoming_deadlines') }"
+        class="mb-8"
+        data-testid="home-widget-upcoming_deadlines"
+      >
       <div class="mb-3 flex items-center justify-between">
         <div class="flex items-center gap-2">
           <h2 class="text-base font-semibold text-foreground">{{ $t('dashboard.home.goals.title') }}</h2>
-          <span v-if="goals.length" class="text-xs text-muted-foreground">{{ goals.length }}</span>
+          <span v-if="displayedGoals.length" class="text-xs text-muted-foreground">{{ displayedGoals.length }}</span>
+          <span
+            data-testid="home-upcoming-horizon"
+            class="rounded-full border border-border bg-muted/50 px-2 py-0.5 text-[10px] font-medium text-muted-foreground"
+          >
+            {{ $t(upcomingHorizonLabelKey) }}
+          </span>
         </div>
         <button class="sb-view-all text-xs text-primary hover:underline" @click="router.push('/goals')">
           {{ $t('dashboard.home.goals.viewAll') }}
         </button>
+      </div>
+
+      <div
+        v-if="activeWorkspace && filteredGoals.length === 0 && goals.length > 0"
+        data-testid="home-goals-workspace-empty"
+        class="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-border bg-card/60 px-4 py-3 text-xs text-muted-foreground"
+      >
+        <span>{{ $t('settings.workspaces.filteredEmptyGoalsTitle', { workspace: activeWorkspace.name }) }}</span>
+        <AppButton variant="outline" size="xs" data-testid="home-goals-show-all" @click="showAllLearning">
+          {{ $t('settings.workspaces.switchAllLearning') }}
+        </AppButton>
       </div>
 
       <MotionList
@@ -417,7 +663,7 @@ onMounted(async () => {
       >
         <!-- goal cards -->
         <button
-          v-for="t in goals"
+          v-for="t in displayedGoals"
           :key="t.id"
           class="goal-card pressable group *:pointer-events-none"
           @click="openGoalModal(t)"
@@ -460,7 +706,11 @@ onMounted(async () => {
     </section>
 
     <!-- ═══ Skill graph summary (collapsible) ═══ -->
-    <section class="mb-8">
+    <section
+      v-if="isDashboardWidgetEnabled('skill_progress')"
+      :style="{ order: widgetSlotOrder('skill_progress') }"
+      class="mb-8"
+    >
       <div class="card overflow-hidden">
         <button
           class="flex w-full items-center justify-between p-4 text-start"
@@ -484,7 +734,21 @@ onMounted(async () => {
             >
               <span class="graph-chip-dot" :style="{ background: bloomFill(n.bloom_level) }" />
               {{ n.name }}
+              <span
+                v-if="skillProgressDisplayStyle === 'detailed'"
+                data-testid="home-skill-bloom-detail"
+                class="ms-1 text-[10px] text-muted-foreground"
+              >
+                {{ $t('dashboard.home.graph.levelTitle', { level: n.bloom_level }) }}
+              </span>
             </button>
+          </div>
+          <div
+            v-if="skillProgressShowTargets && filteredGoals.length > 0"
+            data-testid="home-skill-targets"
+            class="mt-3 text-xs text-muted-foreground"
+          >
+            {{ $t('dashboard.home.goals.title') }}: {{ filteredGoals.length }}
           </div>
           <div class="mt-4">
             <AppButton variant="outline" size="sm" @click="router.push('/skills')">
@@ -533,8 +797,13 @@ onMounted(async () => {
     </div>
 
     <template v-else>
-      <!-- Continue Learning -->
-      <section v-if="enrollments.length > 0" class="mb-10">
+      <!-- Continue Learning (continue_learning) -->
+      <section
+        v-if="displayedEnrollments.length > 0 && isDashboardWidgetEnabled('continue_learning')"
+        :style="{ order: widgetSlotOrder('continue_learning') }"
+        class="mb-10"
+        data-testid="home-widget-continue_learning"
+      >
         <div class="flex items-center justify-between mb-4">
           <h2 class="text-base font-semibold text-foreground">{{ $t('dashboard.home.continue') }}</h2>
         </div>
@@ -543,7 +812,7 @@ onMounted(async () => {
           class="-mx-4 flex gap-5 snap-x snap-mandatory overflow-x-auto px-4 pb-2 scrollbar-thin sm:mx-0 sm:px-0"
         >
           <router-link
-            v-for="enrollment in enrollments"
+            v-for="enrollment in displayedEnrollments"
             :key="enrollment.id"
             :to="`/learn/${enrollment.course_id}`"
             class="w-64 shrink-0 snap-start group pressable [--press-scale:0.985]"
@@ -571,7 +840,7 @@ onMounted(async () => {
                   </span>
                 </div>
                 <!-- Progress bar overlay at bottom -->
-                <div class="absolute bottom-0 start-0 end-0 h-1.5 bg-black/30">
+                <div v-if="continueLearningShowProgress" class="absolute bottom-0 start-0 end-0 h-1.5 bg-black/30">
                   <div class="h-full bg-primary" style="width: 0%" />
                 </div>
               </div>
@@ -595,7 +864,12 @@ onMounted(async () => {
       </section>
 
       <!-- Quick Tutorials -->
-      <section v-if="tutorials.length > 0" class="mb-10">
+      <section
+        v-if="tutorials.length > 0 && isDashboardWidgetEnabled('continue_learning')"
+        :style="{ order: widgetSlotOrder('continue_learning') + 1 }"
+        class="mb-10"
+        data-testid="home-widget-tutorials"
+      >
         <div class="flex items-center justify-between mb-4">
           <div class="flex items-center gap-2">
             <svg class="h-5 w-5 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -659,13 +933,17 @@ onMounted(async () => {
       </section>
 
       <!-- Courses -->
-      <section>
+      <section
+        v-if="isDashboardWidgetEnabled('continue_learning')"
+        :style="{ order: widgetSlotOrder('continue_learning') + 1 }"
+        data-testid="home-widget-recommended"
+      >
         <div class="flex items-center justify-between mb-4">
           <h2 class="text-base font-semibold text-foreground">
-            {{ enrollments.length > 0 ? $t('dashboard.home.courses.recommendedTitle') : $t('dashboard.home.courses.title') }}
+            {{ filteredEnrollments.length > 0 ? $t('dashboard.home.courses.recommendedTitle') : $t('dashboard.home.courses.title') }}
           </h2>
-          <span v-if="recommendedCourses.length > 0" class="text-xs text-muted-foreground">
-            {{ $t('dashboard.home.courses.count', { count: recommendedCourses.length }, recommendedCourses.length) }}
+          <span v-if="displayedCourses.length > 0" class="text-xs text-muted-foreground">
+            {{ $t('dashboard.home.courses.count', { count: displayedCourses.length }, displayedCourses.length) }}
           </span>
         </div>
 
@@ -689,6 +967,28 @@ onMounted(async () => {
           </router-link>
         </div>
 
+        <!-- Workspace-filtered empty state -->
+        <div
+          v-else-if="activeWorkspace && displayedCourses.length === 0"
+          data-testid="home-courses-workspace-empty"
+          class="rounded-xl border border-dashed border-border bg-card p-10 text-center"
+        >
+          <p class="text-sm font-medium text-foreground">
+            {{ $t('settings.workspaces.filteredEmptyCoursesTitle', { workspace: activeWorkspace.name }) }}
+          </p>
+          <p class="mt-1 text-xs text-muted-foreground">
+            {{ $t('settings.workspaces.filteredEmptyCoursesBody') }}
+          </p>
+          <div class="mt-4 flex flex-wrap justify-center gap-2">
+            <AppButton size="sm" data-testid="home-courses-show-all" @click="showAllLearning">
+              {{ $t('settings.workspaces.switchAllLearning') }}
+            </AppButton>
+            <AppButton variant="outline" size="sm" @click="router.push('/settings/personalization?group=workspaces')">
+              {{ $t('settings.workspaces.manageItems') }}
+            </AppButton>
+          </div>
+        </div>
+
         <!-- Course grid (gap-6, 4 columns) -->
         <MotionList
           v-else
@@ -696,13 +996,119 @@ onMounted(async () => {
           class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
         >
           <CourseCard
-            v-for="course in (recommendedCourses.length > 0 ? recommendedCourses : courses.filter(c => c.kind !== 'tutorial'))"
+            v-for="course in displayedCourses"
             :key="course.id"
             :course="course"
           />
         </MotionList>
       </section>
     </template>
+
+      <!-- Instructor Review Inbox widget (role-gated) -->
+      <section
+        v-if="isInstructor && isDashboardWidgetEnabled('review_inbox')"
+        :style="{ order: widgetSlotOrder('review_inbox') }"
+        class="mb-6 rounded-xl border border-border bg-card p-4 space-y-3"
+        data-testid="home-widget-review_inbox"
+      >
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-sm font-semibold text-foreground">{{ $t('plugins.widgets.items.review_inbox.title') }}</h2>
+            <p class="text-xs text-muted-foreground mt-0.5">{{ $t('plugins.widgets.items.review_inbox.description') }}</p>
+          </div>
+          <AppButton variant="outline" size="xs" @click="router.push('/instructor/inbox')">
+            {{ $t('nav.primary.inbox') }} ({{ filteredInboxItems.length }})
+          </AppButton>
+        </div>
+        <ul v-if="visibleInboxItems.length > 0" class="space-y-1.5">
+          <li
+            v-for="item in visibleInboxItems"
+            :key="item.id"
+            data-testid="home-review-inbox-item"
+            class="flex items-center justify-between gap-2 rounded-lg border border-border/70 bg-background/60 px-3 py-1.5 text-xs"
+          >
+            <span class="truncate font-medium text-foreground">{{ item.title }}</span>
+            <span v-if="item.subtitle" class="shrink-0 text-muted-foreground">{{ item.subtitle }}</span>
+          </li>
+        </ul>
+      </section>
+
+      <!-- Guardian Family Planner widget (role-gated) -->
+      <section
+        v-if="isParent && isDashboardWidgetEnabled('family_planner')"
+        :style="{ order: widgetSlotOrder('family_planner') }"
+        :data-compact="String(familyPlannerCompact)"
+        class="mb-6 rounded-xl border border-border bg-card p-4 space-y-3"
+        data-testid="home-widget-family_planner"
+      >
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-sm font-semibold text-foreground">{{ $t('plugins.widgets.items.family_planner.title') }}</h2>
+            <p class="text-xs text-muted-foreground mt-0.5">{{ $t('plugins.widgets.items.family_planner.description') }}</p>
+          </div>
+          <AppButton variant="outline" size="xs" @click="router.push('/guardian?tab=planner')">
+            {{ $t('guardian.notebook.planner') }} ({{ guardianChildCount }})
+          </AppButton>
+        </div>
+        <ul v-if="visibleFamilyActivities.length > 0" class="space-y-1.5">
+          <li
+            v-for="act in visibleFamilyActivities"
+            :key="act.id"
+            data-testid="home-family-activity-item"
+            class="flex items-center justify-between gap-2 rounded-lg border border-border/70 bg-background/60 px-3 text-xs"
+            :class="familyPlannerCompact ? 'py-1' : 'py-2'"
+          >
+            <span class="truncate font-medium text-foreground">{{ act.title }}</span>
+            <span v-if="!familyPlannerCompact" class="shrink-0 text-muted-foreground">{{ act.scheduled_day }}</span>
+          </li>
+        </ul>
+      </section>
+
+      <!-- Local Private Automation Reminders widget -->
+      <section
+        v-if="isDashboardWidgetEnabled('automation_reminders') && visibleAutomationReminders.length > 0"
+        :style="{ order: widgetSlotOrder('automation_reminders') }"
+        class="mb-6 rounded-xl border border-border bg-card p-4 space-y-2.5"
+        data-testid="home-widget-automation_reminders"
+      >
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-sm font-semibold text-foreground">{{ $t('plugins.widgets.items.automation_reminders.title') }}</h2>
+          <AppButton variant="ghost" size="xs" @click="router.push('/settings/plugins?group=automation')">
+            {{ $t('settings.nav.heading') }}
+          </AppButton>
+        </div>
+        <ul class="space-y-2">
+          <li
+            v-for="rem in visibleAutomationReminders"
+            :key="rem.id"
+            class="flex items-start justify-between gap-3 rounded-lg border border-border/70 bg-background/60 px-3 py-2 text-xs"
+            :data-testid="`home-reminder-${rem.id}`"
+          >
+            <span class="min-w-0 flex-1 text-foreground">
+              <strong class="font-medium">{{ rem.title }}</strong>
+              <span v-if="rem.note" class="block text-muted-foreground">{{ rem.note }}</span>
+            </span>
+            <AppButton
+              v-if="!rem.completed"
+              variant="ghost"
+              size="xs"
+              @click="dismissReminder(rem.id)"
+            >
+              {{ $t('plugins.automation.reminders.dismiss') }}
+            </AppButton>
+          </li>
+        </ul>
+      </section>
+    </div>
+
+    <!-- Customize Home Dashboard modal (unified WidgetConfigPanel) -->
+    <AppModal
+      :open="showCustomizeHome"
+      :title="$t('settings.dashboard.title')"
+      @close="showCustomizeHome = false"
+    >
+      <WidgetConfigPanel />
+    </AppModal>
 
     <!-- Floating diagnostic button (mobile only, for iOS freeze debugging) -->
     <button

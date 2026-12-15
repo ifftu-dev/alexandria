@@ -206,14 +206,18 @@ pub fn gather(conn: &Connection, inputs: Inputs<'_>) -> Result<Gathered, String>
         };
         lessons.push((binding, attached, included));
     }
-    let memory = store::sendable_memory(conn)
-        .map_err(e)?
-        .into_iter()
-        .map(|m| {
-            let included = !excluded_memory.contains(&m.id);
-            (m, included)
-        })
-        .collect();
+    let memory = if ai_access::memory_enabled(conn).map_err(refused)? {
+        store::sendable_memory(conn)
+            .map_err(e)?
+            .into_iter()
+            .map(|m| {
+                let included = !excluded_memory.contains(&m.id);
+                (m, included)
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
     Ok(Gathered {
         thread,
         connection_revision: doc.revision,
@@ -751,13 +755,19 @@ pub fn complete(
         None => None,
     };
     let (without_memory, memory_block) = memory::split_block(&without_artifact, ReplyFence::Memory);
-    let proposal = match memory_block.map(memory::parse) {
-        Some(None) => {
-            dropped.push(DroppedBlock::MalformedMemory);
-            None
+    let proposals_allowed = ai_access::memory_enabled(conn).unwrap_or(false)
+        && ai_access::memory_proposals_enabled(conn).unwrap_or(false);
+    let proposal = if proposals_allowed {
+        match memory_block.map(memory::parse) {
+            Some(None) => {
+                dropped.push(DroppedBlock::MalformedMemory);
+                None
+            }
+            Some(proposal) => proposal,
+            None => None,
         }
-        Some(proposal) => proposal,
-        None => None,
+    } else {
+        None
     };
     let practice_mode = begun.mode == "practice";
     let (prose, block) = if practice_mode {
@@ -1888,5 +1898,60 @@ mod tests {
         assert_eq!((message.status.as_str(), message.error), ("complete", None));
         assert!(store::artifacts_for_thread(&conn, "t").unwrap().is_empty());
         assert!(store::active_run(&conn, "t").unwrap().is_none());
+    }
+
+    #[test]
+    fn memory_disabled_withholds_saved_items_without_deleting_them() {
+        let db = database();
+        let conn = db.conn();
+        thread(conn);
+        store::add_memory(
+            conn,
+            "m1",
+            crate::ai_chat::memory::Kind::Preference,
+            "Prefer concise examples",
+            &crate::ai_chat::now(),
+        )
+        .unwrap();
+
+        // With memory enabled (default), the item appears in the review items.
+        let with_mem = prepare(conn, "Explain loops").unwrap();
+        assert!(with_mem.items.iter().any(|i| i.kind == "memory"));
+
+        // Turning ai.memory_enabled off stops sending memory while preserving the saved row.
+        crate::settings::SettingsStore::set(
+            conn,
+            crate::ai_access::settings::AI_MEMORY_ENABLED,
+            false,
+        )
+        .unwrap();
+        let without_mem = prepare(conn, "Explain loops").unwrap();
+        assert!(!without_mem.items.iter().any(|i| i.kind == "memory"));
+        assert_eq!(store::sendable_memory(conn).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn memory_proposals_disabled_suppresses_model_suggestions() {
+        let db = database();
+        let conn = db.conn();
+        crate::settings::SettingsStore::set(
+            conn,
+            crate::ai_access::settings::AI_MEMORY_PROPOSALS_ENABLED,
+            false,
+        )
+        .unwrap();
+        let started = begin_in(conn, "ask", "Use numbers please");
+        let message_id = started.run.assistant_message.id.clone();
+        let outcome = complete(
+            conn,
+            &started,
+            "Sure, here it is with numbers.\n```memory\n{\"kind\":\"preference\",\"content\":\"Prefers worked numbers before formulas\"}\n```",
+        );
+        let message = store::message(conn, &message_id).unwrap();
+        assert_eq!(message.content, "Sure, here it is with numbers.");
+        assert!(outcome.memory.is_none());
+        assert!(store::memory_proposals_for_thread(conn, "t")
+            .unwrap()
+            .is_empty());
     }
 }

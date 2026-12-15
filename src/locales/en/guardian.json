@@ -265,5 +265,25 @@
     "setupIndependent": "Set up an independent contact",
     "showDevice": "Show my device code",
     "setupInstructions": "Give your device code privately to your organisation. Enter the appointment code it gives you here."
+  },
+  "preferences": {
+    "title": "Guardian viewing preferences",
+    "scopeBadge": "Personal preference",
+    "scopeNote": "Controls how your guardian notebooks and planner open for you.",
+    "multiRoleNote": "Scoped to your guardian view only — your learner and instructor preferences stay independent.",
+    "resetAll": "Reset all",
+    "reset": "Reset",
+    "removeOverride": "Remove override",
+    "startScreenLabel": "Starting view",
+    "startScreenHint": "Choose whether your guardian home opens to notebooks or the week planner.",
+    "highContrastHint": "Stronger borders and chart patterns on this device only.",
+    "autonomyBoundary": "These preferences only change your own view. They never override a child’s own settings or grant blanket permissions.",
+    "individualApprovalsTitle": "Individual approvals and revocation",
+    "individualApprovalsBody": "There are no blanket approvals. Every external AI connection, record destination, or organisation share is approved individually and can be withdrawn individually at any time.",
+    "childDefaultTabLabel": "Default tab for this child",
+    "provenance": {
+      "inherited_default": "Inherited default",
+      "custom_override": "Custom override"
+    }
   }
 }

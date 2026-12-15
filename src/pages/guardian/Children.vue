@@ -4,6 +4,7 @@ import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useGuardian, childAge } from '@/composables/useGuardian'
+import { useGuardianApprovals } from '@/composables/useGuardianApprovals'
 import { AppTabs, AppButton, AppBadge, AppInput, AppModal, EmptyState, MotionList } from '@/components/ui'
 import FamilyWeekPlanner from '@/components/guardian/FamilyWeekPlanner.vue'
 import NotebookCover from '@/components/guardian/NotebookCover.vue'
@@ -11,11 +12,13 @@ import NotebookTime from '@/components/guardian/NotebookTime.vue'
 import { useGuardianNotebookRefresh } from '@/composables/useGuardianNotebookRefresh'
 import type { GuardianNotebook, LocalNotebook } from '@/types'
 import { useSetting } from '@/composables/useSettings'
+import PreferenceSourceBadge from '@/components/settings/PreferenceSourceBadge.vue'
 
 const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
 const { children, loaded, refreshLinks, getNotebook, localNotebooks, acceptInvite } = useGuardian()
+const { waitingCount: approvalWaitingCount, refreshFromChildren } = useGuardianApprovals()
 
 const showAdd = ref(false)
 const inviteCode = ref('')
@@ -23,16 +26,44 @@ const accepting = ref(false)
 const addError = ref('')
 const start = useSetting<string>('guardian.start_screen')
 const selected = ref<string | null>(null)
+const VALID_TABS = new Set(['notebooks', 'planner', 'progress', 'alerts'])
+watch(
+  () => route.query.tab,
+  (tab) => {
+    if (typeof tab === 'string' && VALID_TABS.has(tab)) selected.value = tab
+    else if (tab === undefined) selected.value = null
+  },
+  { immediate: true },
+)
 const activeTab = computed({
   get: () => selected.value ?? (start.ref.value === 'planner' ? 'planner' : 'notebooks'),
-  set: value => { selected.value = value },
+  set: (value) => {
+    selected.value = value
+    if (route.path === '/guardian' && route.query.tab !== value) {
+      void router.replace({ path: '/guardian', query: { ...route.query, tab: value } })
+    }
+  },
 })
 const tabs = computed(() => [
   { key: 'notebooks', label: t('guardian.notebook.notebooks') },
   { key: 'planner', label: t('guardian.notebook.planner') },
+  { key: 'progress', label: t('nav.primary.progress') },
+  { key: 'alerts', label: t('nav.primary.alerts') },
 ])
 
 const contrast = useSetting<boolean>('guardian.high_contrast')
+const startIsOverride = computed(() => start.ref.value === 'planner')
+const contrastIsOverride = computed(() => contrast.ref.value === true)
+const hasPreferenceOverride = computed(() => startIsOverride.value || contrastIsOverride.value)
+
+async function resetGuardianPreferences() {
+  await changePreference(
+    Promise.all([
+      typeof start.reset === 'function' ? start.reset() : start.set('notebooks'),
+      typeof contrast.reset === 'function' ? contrast.reset() : contrast.set(false),
+    ]).then(() => undefined),
+  )
+}
 const notebooks = ref<Record<string, GuardianNotebook>>({})
 const local = ref<LocalNotebook[]>([])
 const readError = ref(false)
@@ -57,7 +88,9 @@ useGuardianNotebookRefresh(async () => {
   for (const result of readings) {
     if (result.status === 'fulfilled') notebooks.value[result.value[0]] = result.value[1]
   }
+  void refreshFromChildren()
 })
+const helpAlertCards = computed(() => cards.value.filter((card) => isHelp(card.book)))
 async function changePreference(change: Promise<void>) {
   try { await change } catch { readError.value = true }
 }
@@ -110,15 +143,32 @@ function statusLabel(status: string): string {
         <AppButton size="sm" @click="showAdd = true">{{ $t('guardian.children.linkChild') }}</AppButton>
       </div>
     </header>
-    <div class="flex flex-wrap gap-x-6 gap-y-2 text-sm">
-      <label class="flex items-center gap-2">
-        <input type="checkbox" :checked="start.ref.value === 'planner'" @change="changePreference(start.set(($event.target as HTMLInputElement).checked ? 'planner' : 'notebooks'))">
-        {{ $t('guardian.notebook.startPlanner') }}
-      </label>
-      <label class="flex items-center gap-2">
-        <input type="checkbox" :checked="contrast.ref.value === true" @change="changePreference(contrast.set(($event.target as HTMLInputElement).checked))">
-        {{ $t('guardian.notebook.contrast') }}
-      </label>
+    <div class="space-y-2 rounded-xl border border-border bg-card p-3 sm:p-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <PreferenceSourceBadge
+            provenance="personal_preference"
+            :label="$t('guardian.preferences.scopeBadge')"
+          />
+          <PreferenceSourceBadge
+            :provenance="hasPreferenceOverride ? 'custom_override' : 'inherited_default'"
+            :label="$t(`guardian.preferences.provenance.${hasPreferenceOverride ? 'custom_override' : 'inherited_default'}`)"
+            :show-reset="hasPreferenceOverride"
+            :reset-label="$t('guardian.preferences.resetAll')"
+            @reset="resetGuardianPreferences"
+          />
+        </div>
+      </div>
+      <div class="flex flex-wrap gap-x-6 gap-y-2 text-sm">
+        <label class="flex items-center gap-2">
+          <input type="checkbox" :checked="start.ref.value === 'planner'" @change="changePreference(start.set(($event.target as HTMLInputElement).checked ? 'planner' : 'notebooks'))">
+          {{ $t('guardian.notebook.startPlanner') }}
+        </label>
+        <label class="flex items-center gap-2">
+          <input type="checkbox" :checked="contrast.ref.value === true" @change="changePreference(contrast.set(($event.target as HTMLInputElement).checked))">
+          {{ $t('guardian.notebook.contrast') }}
+        </label>
+      </div>
     </div>
     <p v-if="readError" role="status">{{ $t('guardian.notebook.unavailable') }}</p>
     <AppTabs v-model="activeTab" :tabs="tabs" />
@@ -128,6 +178,52 @@ function statusLabel(status: string): string {
         {{ $t('guardian.notebook.help') }} · {{ book?.display_name || child.peer_display_name }} · {{ book?.highlight?.title || book?.highlight?.summary }}
       </RouterLink>
       <FamilyWeekPlanner />
+    </section>
+    <section v-else-if="activeTab === 'progress'" role="tabpanel" class="space-y-3" data-testid="guardian-progress-panel">
+      <p v-if="!loaded" role="status">{{ $t('common.actions.loading') }}</p>
+      <p v-else-if="cards.length === 0" class="rounded-xl border border-dashed border-border p-6 text-sm text-muted-foreground">
+        {{ $t('nav.more.guardianProgressEmpty') }}
+      </p>
+      <div v-else class="grid gap-3 sm:grid-cols-2">
+        <button
+          v-for="{ child, book } in cards"
+          :key="child.id"
+          type="button"
+          class="card pressable flex flex-col gap-1.5 p-4 text-start hover:border-primary/50"
+          :data-testid="`guardian-progress-card-${child.id}`"
+          @click="router.push(`/guardian/child/${child.id}`)"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-semibold text-foreground">{{ book?.display_name || child.peer_display_name }}</span>
+            <AppBadge variant="secondary">{{ statusLabel(child.status) }}</AppBadge>
+          </div>
+          <p v-if="book?.highlight?.title || book?.highlight?.summary" class="text-xs text-muted-foreground">
+            {{ book?.highlight?.title || book?.highlight?.summary }}
+          </p>
+          <NotebookTime v-if="book" :notebook="book" class="text-xs text-muted-foreground" />
+        </button>
+      </div>
+    </section>
+    <section v-else-if="activeTab === 'alerts'" role="tabpanel" class="space-y-3" data-testid="guardian-alerts-panel">
+      <div v-if="helpAlertCards.length > 0" class="space-y-2">
+        <RouterLink
+          v-for="{ child, book } in helpAlertCards"
+          :key="child.id"
+          :to="{ path: '/guardian/child/' + child.id, query: { evidence: book?.highlight?.id } }"
+          class="block rounded-xl border border-warning/40 bg-warning/10 p-3.5 text-sm text-foreground hover:border-warning"
+          :data-testid="`guardian-alert-card-${child.id}`"
+        >
+          {{ $t('guardian.notebook.help') }} · {{ book?.display_name || child.peer_display_name }} · {{ book?.highlight?.title || book?.highlight?.summary }}
+        </RouterLink>
+      </div>
+      <p v-else-if="approvalWaitingCount === 0" class="rounded-xl border border-dashed border-border p-6 text-sm text-muted-foreground">
+        {{ $t('nav.more.guardianAlertsEmpty') }}
+      </p>
+      <div class="flex justify-end">
+        <AppButton variant="outline" size="xs" data-testid="guardian-alerts-open-notifications" @click="router.push('/notifications')">
+          {{ $t('nav.more.openAllNotifications') }}
+        </AppButton>
+      </div>
     </section>
     <p v-else-if="!loaded" role="status">{{ $t('common.actions.loading') }}</p>
     <EmptyState v-else-if="!children.length && !local.length" :title="$t('guardian.children.emptyTitle')" :description="$t('guardian.children.emptyDescription')" />

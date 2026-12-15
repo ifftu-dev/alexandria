@@ -29,9 +29,11 @@ import { useI18n } from 'vue-i18n'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { useGuardianApprovals, useSupervision } from '@/composables/useGuardianApprovals'
 import { AppButton, AppSwitch, ConfirmDialog } from '@/components/ui'
+import PreferenceSourceBadge from '@/components/settings/PreferenceSourceBadge.vue'
 import OrgBadge from './OrgBadge.vue'
 import RecordSendLog from '@/components/records/RecordSendLog.vue'
 import { useRecordSendLog } from '@/composables/useRecordSendLog'
+import { ROLE_PREFERENCE_KEYS, useRolePreference } from '@/utils/rolePreferences'
 import { bloomName } from '@/utils/bloom'
 import type { CloudPull, GrantView, GrantsView, OrgCheck, SyncReport } from '@/types'
 
@@ -77,6 +79,32 @@ const syncing = ref(false)
 const syncReport = ref<SyncReport | null>(null)
 const stopping = ref<GrantView | null>(null)
 const sendLog = useRecordSendLog()
+const showRevokedPref = useRolePreference(ROLE_PREFERENCE_KEYS.ORGANISATIONS_SHOW_REVOKED_GRANTS)
+const togglingRevokedPref = ref(false)
+
+async function setShowRevokedDefault(next: boolean) {
+  togglingRevokedPref.value = true
+  error.value = ''
+  try {
+    await showRevokedPref.set(next)
+  } catch (e) {
+    error.value = String(e)
+  } finally {
+    togglingRevokedPref.value = false
+  }
+}
+
+async function resetShowRevokedDefault() {
+  togglingRevokedPref.value = true
+  error.value = ''
+  try {
+    await showRevokedPref.reset()
+  } catch (e) {
+    error.value = String(e)
+  } finally {
+    togglingRevokedPref.value = false
+  }
+}
 /** Per grant: the courses and responses a narrowing would keep. */
 const keptCourses = ref<Record<string, string[]>>({})
 const keptInteractions = ref<Record<string, boolean>>({})
@@ -328,10 +356,17 @@ onUnmounted(() => { generation++ })
 
 <template>
   <section class="space-y-5 rounded-xl border border-border bg-card p-5" data-testid="org-access">
-    <header class="flex items-start justify-between gap-3">
-      <div>
-        <h2 class="text-base font-semibold text-foreground">{{ t('organisations.access.title') }}</h2>
-        <p class="mt-1 text-sm text-muted-foreground">{{ t('organisations.access.note') }}</p>
+    <header class="flex flex-wrap items-start justify-between gap-3">
+      <div class="space-y-1">
+        <div class="flex flex-wrap items-center gap-2">
+          <h2 class="text-base font-semibold text-foreground">{{ t('organisations.access.title') }}</h2>
+          <PreferenceSourceBadge
+            provenance="access_grant"
+            :label="t('organisations.access.grantsBoundaryBadge')"
+          />
+        </div>
+        <p class="text-sm text-muted-foreground">{{ t('organisations.access.note') }}</p>
+        <p class="text-xs text-muted-foreground">{{ t('organisations.access.individualGrantsNote') }}</p>
       </div>
       <AppButton variant="outline" size="sm" class="shrink-0 whitespace-nowrap" :disabled="syncing" @click="syncNow">
         {{ syncing ? t('organisations.access.syncing') : t('organisations.access.syncNow') }}
@@ -474,10 +509,31 @@ onUnmounted(() => { generation++ })
       <p v-if="grantError[g.grantId]" role="alert" class="text-sm text-destructive">{{ grantError[g.grantId] }}</p>
     </article>
 
-    <details v-if="revoked.length" data-testid="revoked">
+    <details v-if="revoked.length" :open="showRevokedPref.value.value" data-testid="revoked">
       <summary class="cursor-pointer text-sm font-medium text-foreground">
         {{ t('organisations.access.revokedHeading', { count: revoked.length }) }}
       </summary>
+      <div class="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/20 px-3 py-2 text-xs">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-muted-foreground">{{ t('organisations.access.showRevokedDefaultLabel') }}</span>
+          <PreferenceSourceBadge
+            :provenance="showRevokedPref.provenance.value"
+            :label="t(`organisations.settings.provenance.${showRevokedPref.provenance.value}`)"
+            :show-reset="showRevokedPref.isOverride.value"
+            :reset-label="t('organisations.settings.resetDefault')"
+            :resetting="togglingRevokedPref"
+            :reset-disabled="!showRevokedPref.available.value"
+            @reset="resetShowRevokedDefault"
+          />
+        </div>
+        <AppSwitch
+          :model-value="showRevokedPref.value.value"
+          :disabled="!showRevokedPref.available.value || showRevokedPref.saving.value"
+          :label="t('organisations.access.showRevokedDefaultLabel')"
+          data-testid="org-show-revoked-switch"
+          @update:model-value="setShowRevokedDefault"
+        />
+      </div>
       <ul class="mt-2 space-y-1">
         <li v-for="g in revoked" :key="g.grantId" class="text-sm text-muted-foreground">
           {{ g.orgName }} ({{ g.orgDomain }}) ·

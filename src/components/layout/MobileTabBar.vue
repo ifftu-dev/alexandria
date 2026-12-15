@@ -1,58 +1,78 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { instructorPhoneTabs, phoneTabs } from '@/layouts/phoneNavigation'
 import { useHaptics } from '@/composables/useHaptics'
 import { useI18n } from 'vue-i18n'
 import { useRouter, useRoute } from 'vue-router'
+import { useSetting } from '@/composables/useSettings'
+import { useNavigationLayout, type NavDestination } from '@/composables/useNavigationLayout'
 
-import { useAccountStatus } from '@/composables/useAccountStatus'
-
-import { useMode } from '@/composables/useMode'
-
-const { mode } = useMode()
-const { isParent } = useAccountStatus()
 const { t } = useI18n()
 const router = useRouter()
 const route = useRoute()
 const haptics = useHaptics()
-const tabs = computed(() => {
-  if (mode.value === 'instructor') return instructorPhoneTabs
-  if (!isParent.value) return phoneTabs
-  return [phoneTabs[0], {
-    labelKey: 'nav.primary.myChildren' as const, path: '/guardian',
-    icon: 'M12 6C8 4 5 4 2 5v14c3-1 6-1 10 1 4-2 7-2 10-1V5c-3-1-6-1-10 1Zm0 0v14',
-  }, ...phoneTabs.slice(1)]
-})
+const { mobileTabs } = useNavigationLayout()
+const guardianStartScreen = useSetting<string>('guardian.start_screen')
 
-function isActive(path: string) {
-  if (path === '/instructor/inbox' && route.path.startsWith('/instructor/review/')) return true
-  return route.path === path || route.path.startsWith(path + '/')
+function effectiveGuardianTab(): string {
+  const q = route.query.tab
+  if (typeof q === 'string' && q) return q
+  return guardianStartScreen.ref.value === 'planner' ? 'planner' : 'notebooks'
 }
 
-function navigate(path: string) {
+function isActive(tab: NavDestination): boolean {
+  const [basePath, queryPart] = tab.path.split('?')
+  if (basePath === '/guardian') {
+    if (route.path === '/guardian') {
+      const expectedTab = queryPart ? new URLSearchParams(queryPart).get('tab') : 'notebooks'
+      return effectiveGuardianTab() === expectedTab
+    }
+    // Child detail pages highlight the Children tab.
+    if (route.path.startsWith('/guardian/child/')) {
+      return tab.id === 'guardian-children'
+    }
+    return false
+  }
+  if (queryPart) {
+    const expectedTab = new URLSearchParams(queryPart).get('tab')
+    return route.path === basePath && route.query.tab === expectedTab
+  }
+  if (tab.id === 'goals' && (route.path === '/skills' || route.path.startsWith('/skills/'))) {
+    // Goals includes Skills when Skills isn't its own pinned tab.
+    return !mobileTabs.value.some((item) => item.id === 'skills')
+  }
+  if (tab.path === '/instructor/inbox' && route.path.startsWith('/instructor/review/')) return true
+  if (tab.path === '/instructor') return route.path === '/instructor'
+  return route.path === basePath || route.path.startsWith(basePath + '/')
+}
+
+function navigate(path: string, tab: NavDestination) {
   // A selection tick only when the tab actually changes.
-  if (!isActive(path)) void haptics.tabChanged()
-  router.push(path)
+  if (!isActive(tab)) void haptics.tabChanged()
+  void router.push(path)
 }
-
 </script>
 
 <template>
   <!-- In flow at the foot of the shell, so content above ends exactly at its top edge. -->
   <div class="hide-with-keyboard md:hidden relative z-40 shrink-0">
-    <nav class="flex items-stretch border-t border-border bg-card safe-area-bottom">
+    <nav class="flex items-stretch border-t border-border bg-card safe-area-bottom" :aria-label="t('settings.navigation.mobileTitle')">
       <button
-        v-for="tab in tabs"
-        :key="tab.path"
+        v-for="tab in mobileTabs"
+        :key="tab.id"
         class="tab-item pressable selection-indicator flex flex-1 min-w-0 flex-col items-center justify-center pt-2 pb-1"
-        :class="isActive(tab.path) ? 'text-primary' : 'text-muted-foreground'"
-        :aria-current="isActive(tab.path) ? 'page' : undefined"
-        @click="navigate(tab.path)"
+        :class="isActive(tab) ? 'text-primary' : 'text-muted-foreground'"
+        :aria-current="isActive(tab) ? 'page' : undefined"
+        :data-testid="`mobile-tab-${tab.id}`"
+        @click="navigate(tab.path, tab)"
       >
-        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" :stroke-width="isActive(tab.path) ? 2.25 : 1.75">
+        <svg v-if="tab.icon" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" :stroke-width="isActive(tab) ? 2.25 : 1.75">
           <path stroke-linecap="round" stroke-linejoin="round" :d="tab.icon" />
         </svg>
-        <span class="max-w-full truncate px-1 text-[0.6875rem] font-medium leading-[0.875rem]">{{ t(tab.labelKey) }}</span>
+        <svg v-else class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" :stroke-width="isActive(tab) ? 2.25 : 1.75">
+          <circle cx="12" cy="12" r="8.25" />
+          <circle cx="12" cy="12" r="4.5" />
+          <circle cx="12" cy="12" r="0.75" fill="currentColor" />
+        </svg>
+        <span class="max-w-full truncate px-1 text-[0.6875rem] font-medium leading-[0.875rem]">{{ t(tab.mobileLabelKey ?? tab.labelKey) }}</span>
       </button>
     </nav>
   </div>

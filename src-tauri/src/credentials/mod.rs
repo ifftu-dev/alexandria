@@ -25,6 +25,7 @@
 pub mod auto;
 pub mod bundle;
 pub mod collect;
+pub mod disclosure;
 mod error;
 pub mod evidence;
 pub mod issue;

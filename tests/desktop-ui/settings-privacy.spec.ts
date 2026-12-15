@@ -100,23 +100,36 @@ test('the group says where history lives, in the spec\'s words', async ({ page }
 })
 
 for (const query of ['search history', 'recent searches']) {
-  test(`searching Settings for "${query}" opens Security at the Privacy group`, async ({ page }) => {
+  test(`searching Settings for "${query}" opens Security at the search history controls`, async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 500 })
     await open(page, 'some', { path: '/settings/account' })
     await page.getByRole('searchbox', { name: 'Search settings' }).fill(query)
-    const results = page.getByRole('navigation', { name: 'Settings' }).getByRole('button')
-    await expect(results).toHaveCount(1)
-    await results.first().click()
-    await expect.poll(() => location(page)).toBe('/settings/security?group=privacy')
-    await expect(privacy(page)).toBeInViewport()
+    // One section matches; its favourite toggle and any matching single
+    // settings are listed after it.
+    const nav = page.getByRole('navigation', { name: 'Settings' })
+    const sections = nav.getByRole('button', { name: /^(Account|Security & Privacy|Personalization|System|Plugins|My Guardian|All settings|Integrity|Organisations|Assistant access)\b/ })
+    await expect(sections).toHaveCount(1)
+    await expect(sections).toHaveAccessibleName(/^Security & Privacy/)
+    await sections.click()
+    await expect.poll(() => location(page)).toBe('/settings/security?group=search-history')
     await expect(remember(page)).toBeInViewport()
+    await expect(page.getByRole('button', { name: 'Clear search history' })).toBeInViewport()
   })
 }
 
-test('pressing Enter in the search opens the Privacy group too', async ({ page }) => {
+test('pressing Enter in the search opens the search history controls too', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await open(page, 'some', { path: '/settings' })
   await page.getByRole('searchbox', { name: 'Search settings' }).fill('clear search')
+  await page.getByRole('searchbox', { name: 'Search settings' }).press('Enter')
+  await expect.poll(() => location(page)).toBe('/settings/security?group=search-history')
+  await expect(remember(page)).toBeInViewport()
+})
+
+test('searching for a disclosure term still opens the Privacy group', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 500 })
+  await open(page, 'some', { path: '/settings/account' })
+  await page.getByRole('searchbox', { name: 'Search settings' }).fill('public profile')
   await page.getByRole('searchbox', { name: 'Search settings' }).press('Enter')
   await expect.poll(() => location(page)).toBe('/settings/security?group=privacy')
   await expect(privacy(page)).toBeInViewport()

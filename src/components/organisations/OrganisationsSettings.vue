@@ -23,6 +23,7 @@ import { useLocalApi } from '@/composables/useLocalApi'
 import { usePanel } from '@/composables/usePanel'
 import { useSettings } from '@/composables/useSettings'
 import { AppButton, AppInput, AppSwitch } from '@/components/ui'
+import PreferenceSourceBadge from '@/components/settings/PreferenceSourceBadge.vue'
 import OrgRequests from './OrgRequests.vue'
 import OrgAccess from './OrgAccess.vue'
 import RecordDestinations from '@/components/records/RecordDestinations.vue'
@@ -38,7 +39,7 @@ const props = defineProps<{
 const { invoke } = useLocalApi()
 const { t } = useI18n()
 const router = useRouter()
-const { byKey, ready, initialize, setSetting } = useSettings()
+const { byKey, ready, initialize, setSetting, resetSetting } = useSettings()
 
 const cloud = ref<string | null | undefined>(undefined)
 const error = ref('')
@@ -70,6 +71,30 @@ const enabled = computed(() => {
   const entry = byKey.value.get(ENABLED_KEY)
   return entry ? entry.current_value === 'true' || entry.current_value === '1' : true
 })
+
+const enabledIsOverride = computed(() => {
+  const entry = byKey.value.get(ENABLED_KEY)
+  if (!entry) return false
+  if (typeof entry.is_default === 'boolean') return !entry.is_default
+  return !enabled.value
+})
+
+async function resetEnabled() {
+  switching.value = true
+  error.value = ''
+  try {
+    if (typeof resetSetting === 'function') {
+      await resetSetting(ENABLED_KEY)
+    } else {
+      await setSetting(ENABLED_KEY, 'true')
+    }
+    await loadCloud()
+  } catch (e) {
+    error.value = String(e)
+  } finally {
+    switching.value = false
+  }
+}
 
 async function loadCloud() {
   error.value = ''
@@ -106,17 +131,34 @@ onMounted(async () => {
 
 <template>
   <div class="space-y-5">
-    <div class="flex items-start gap-3 rounded-xl border border-border bg-card p-4">
-      <AppSwitch
-        :model-value="enabled"
-        :disabled="switching || !ready"
-        :label="t('organisations.settings.enabled')"
-        @update:model-value="setEnabled"
-      />
-      <span class="min-w-0 flex-1">
-        <span class="block text-sm font-medium text-foreground">{{ t('organisations.settings.enabled') }}</span>
-        <span class="block text-xs text-muted-foreground">{{ t('organisations.settings.enabledDesc') }}</span>
-      </span>
+    <div class="space-y-2 rounded-xl border border-border bg-card p-4" data-testid="organisations-preference-card">
+      <div class="flex flex-wrap items-center gap-2">
+        <PreferenceSourceBadge
+          provenance="personal_preference"
+          :label="t('organisations.settings.preferenceBoundaryBadge')"
+        />
+        <PreferenceSourceBadge
+          :provenance="enabledIsOverride ? 'custom_override' : 'inherited_default'"
+          :label="t(`organisations.settings.provenance.${enabledIsOverride ? 'custom_override' : 'inherited_default'}`)"
+          :show-reset="enabledIsOverride"
+          :reset-label="t('organisations.settings.resetDefault')"
+          :resetting="switching"
+          @reset="resetEnabled"
+        />
+      </div>
+      <div class="flex items-start gap-3">
+        <AppSwitch
+          :model-value="enabled"
+          :disabled="switching || !ready"
+          :label="t('organisations.settings.enabled')"
+          @update:model-value="setEnabled"
+        />
+        <span class="min-w-0 flex-1">
+          <span class="block text-sm font-medium text-foreground">{{ t('organisations.settings.enabled') }}</span>
+          <span class="block text-xs text-muted-foreground">{{ t('organisations.settings.enabledDesc') }}</span>
+          <span class="mt-1 block text-xs text-muted-foreground">{{ t('organisations.settings.preferenceBoundaryNote') }}</span>
+        </span>
+      </div>
     </div>
 
     <p v-if="error" role="alert" class="text-sm text-destructive">{{ error }}</p>

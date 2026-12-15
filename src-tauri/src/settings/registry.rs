@@ -277,6 +277,415 @@ pub mod keys {
         default: || JsonSetting(serde_json::json!({})),
     };
 
+    pub const UI_ACCENT: SettingKey<String> = SettingKey {
+        key: "ui.accent",
+        scope: Scope::Sync,
+        allowed_values: Some(&["indigo", "emerald", "amber", "rose", "sky", "violet"]),
+        category: "Appearance",
+        label: "Accent colour",
+        description: "Primary accent palette used for interactive highlights and focus rings.",
+        default: || "indigo".to_string(),
+    };
+
+    pub const UI_DENSITY: SettingKey<String> = SettingKey {
+        key: "ui.density",
+        scope: Scope::Device,
+        allowed_values: Some(&["compact", "comfortable", "spacious"]),
+        category: "Appearance",
+        label: "Interface density",
+        description: "Controls spacing and card padding on this device.",
+        default: || "comfortable".to_string(),
+    };
+
+    pub const UI_FONT_SCALE: SettingKey<String> = SettingKey {
+        key: "ui.font_scale",
+        scope: Scope::Device,
+        allowed_values: Some(&["sm", "md", "lg", "xl"]),
+        category: "Appearance",
+        label: "Text size",
+        description: "Adjusts interface text scale on this device.",
+        default: || "md".to_string(),
+    };
+
+    pub const UI_HIGH_CONTRAST: SettingKey<bool> = SettingKey {
+        key: "ui.high_contrast",
+        scope: Scope::Device,
+        allowed_values: None,
+        category: "Appearance",
+        label: "High contrast",
+        description: "Strengthens borders, focus outlines, and text contrast on this device.",
+        default: || false,
+    };
+
+    pub const UI_REDUCE_TRANSPARENCY: SettingKey<bool> = SettingKey {
+        key: "ui.reduce_transparency",
+        scope: Scope::Device,
+        allowed_values: None,
+        category: "Appearance",
+        label: "Reduce transparency",
+        description:
+            "Replaces translucent overlays and blur effects with solid surfaces on this device.",
+        default: || false,
+    };
+
+    // ── Settings hub ───────────────────────────────────────────
+    pub const SETTINGS_FAVORITES: SettingKey<JsonSetting> = SettingKey {
+        key: "settings.favorites",
+        scope: Scope::Sync,
+        allowed_values: None,
+        category: "Settings",
+        label: "Favorite settings",
+        description: "Pinned setting keys and section ids for quick access.",
+        default: || JsonSetting(serde_json::json!([])),
+    };
+
+    pub const SETTINGS_VIEW_TIER: SettingKey<String> = SettingKey {
+        key: "settings.view_tier",
+        scope: Scope::Device,
+        allowed_values: Some(&["essentials", "advanced", "all"]),
+        category: "Settings",
+        label: "Settings detail level",
+        description:
+            "Whether Settings defaults to Essentials, Advanced, or All settings on this device.",
+        default: || "essentials".to_string(),
+    };
+
+    // ── Navigation (device-local layouts) ──────────────────────
+    pub const NAV_MOBILE_TABS: SettingKey<JsonSetting> = SettingKey {
+        key: "nav.mobile_tabs",
+        scope: Scope::Device,
+        allowed_values: None,
+        category: "Navigation",
+        label: "Mobile tab bar layout",
+        description: "Per-role mobile bottom tabs (3-5 tabs, More always last) on this device.",
+        default: || JsonSetting(serde_json::json!({})),
+    };
+
+    pub const NAV_DESKTOP_LAYOUT: SettingKey<JsonSetting> = SettingKey {
+        key: "nav.desktop_layout",
+        scope: Scope::Device,
+        allowed_values: None,
+        category: "Navigation",
+        label: "Desktop sidebar layout",
+        description:
+            "Per-role desktop sidebar item order, hidden items, and sections on this device.",
+        default: || JsonSetting(serde_json::json!({})),
+    };
+
+    pub const NAV_TOPBAR_PINNED: SettingKey<JsonSetting> = SettingKey {
+        key: "nav.topbar_pinned",
+        scope: Scope::Device,
+        allowed_values: None,
+        category: "Navigation",
+        label: "Pinned top bar shortcuts",
+        description: "Destination ids pinned to the desktop top bar on this device.",
+        default: || JsonSetting(serde_json::json!([])),
+    };
+
+    pub const NAV_LANDING_PAGE: SettingKey<String> = SettingKey {
+        key: "nav.landing_page",
+        scope: Scope::Device,
+        allowed_values: Some(&[
+            "auto",
+            "/home",
+            "/goals",
+            "/skills",
+            "/classrooms",
+            "/tutoring",
+            "/courses",
+            "/discussions",
+            "/community",
+            "/instructor",
+            "/instructor/courses",
+            "/instructor/inbox",
+            "/guardian",
+        ]),
+        category: "Navigation",
+        label: "Default landing page",
+        description: "Where Alexandria opens after unlocking this profile on this device.",
+        default: || "auto".to_string(),
+    };
+
+    // ── Home dashboard & workspaces ────────────────────────────
+    pub const WORKSPACES_LIST: SettingKey<JsonSetting> = SettingKey {
+        key: "workspaces.list",
+        scope: Scope::Sync,
+        allowed_values: None,
+        category: "Workspaces",
+        label: "Private workspaces",
+        description:
+            "Named private learning workspaces over your existing courses, goals, and classrooms.",
+        default: || JsonSetting(serde_json::json!([])),
+    };
+
+    pub const WORKSPACES_ACTIVE_ID: SettingKey<String> = SettingKey {
+        key: "workspaces.active_id",
+        scope: Scope::Device,
+        allowed_values: None,
+        category: "Workspaces",
+        label: "Active workspace",
+        description: "Currently selected workspace id on this device (`all` for All Learning).",
+        default: || "all".to_string(),
+    };
+
+    // ── Role-scoped preferences (Instructor / Classrooms / Guardian / Organisations) ──
+    pub const INSTRUCTOR_DASHBOARD_DENSITY: SettingKey<String> = SettingKey {
+        key: "instructor.dashboard_density",
+        scope: Scope::Sync,
+        allowed_values: Some(&["comfortable", "compact"]),
+        category: "Instructor",
+        label: "Instructor dashboard row density",
+        description: "Comfortable or compact table spacing on the instructor dashboard.",
+        default: || "comfortable".to_string(),
+    };
+
+    pub const INSTRUCTOR_DASHBOARD_SORT: SettingKey<String> = SettingKey {
+        key: "instructor.dashboard_sort",
+        scope: Scope::Sync,
+        allowed_values: Some(&["recent_activity", "pending_reviews", "enrollments", "title"]),
+        category: "Instructor",
+        label: "Instructor dashboard default sort",
+        description:
+            "Default sort order for the course overview table on the instructor dashboard.",
+        default: || "recent_activity".to_string(),
+    };
+
+    pub const INSTRUCTOR_DASHBOARD_SHOW_DRAFTS: SettingKey<bool> = SettingKey {
+        key: "instructor.dashboard_show_drafts",
+        scope: Scope::Sync,
+        allowed_values: None,
+        category: "Instructor",
+        label: "Show draft courses on instructor dashboard",
+        description:
+            "Include unpublished drafts alongside published courses on the instructor dashboard.",
+        default: || true,
+    };
+
+    pub const CLASSROOMS_DEFAULT_CHANNEL_TYPE: SettingKey<String> = SettingKey {
+        key: "classrooms.default_channel_type",
+        scope: Scope::Sync,
+        allowed_values: Some(&["text", "announcement"]),
+        category: "Classrooms",
+        label: "Default new channel type",
+        description: "Preferred channel type pre-selected when creating a classroom channel.",
+        default: || "text".to_string(),
+    };
+
+    pub const CLASSROOMS_MEMBER_PANEL_DEFAULT: SettingKey<bool> = SettingKey {
+        key: "classrooms.member_panel_default",
+        scope: Scope::Device,
+        allowed_values: None,
+        category: "Classrooms",
+        label: "Show classroom member panel by default",
+        description:
+            "Keep the desktop member sidebar open when entering a classroom on this device.",
+        default: || true,
+    };
+
+    pub const CLASSROOMS_OVERRIDES: SettingKey<JsonSetting> = SettingKey {
+        key: "classrooms.classroom_overrides",
+        scope: Scope::Sync,
+        allowed_values: None,
+        category: "Classrooms",
+        label: "Per-classroom personal overrides",
+        description: "Personal per-classroom display preferences (pinned, compact messages, default channel type) keyed by classroom id.",
+        default: || JsonSetting(serde_json::json!({})),
+    };
+
+    pub const GUARDIAN_CHILD_VIEW_OVERRIDES: SettingKey<JsonSetting> = SettingKey {
+        key: "guardian.child_view_overrides",
+        scope: Scope::Sync,
+        allowed_values: None,
+        category: "Guardian",
+        label: "Per-child guardian viewing overrides",
+        description:
+            "Guardian-side per-child viewing preferences (default tab) keyed by guardian link id.",
+        default: || JsonSetting(serde_json::json!({})),
+    };
+
+    pub const ORGANISATIONS_SHOW_REVOKED_GRANTS: SettingKey<bool> = SettingKey {
+        key: "organisations.show_revoked_grants",
+        scope: Scope::Sync,
+        allowed_values: None,
+        category: "Organisations",
+        label: "Expand revoked access grants by default",
+        description: "Keep the list of stopped or withdrawn organisation grants expanded in Organisations access.",
+        default: || false,
+    };
+
+    // ── Learning personalization (reader, focus, planner, revision, analytics) ──
+    pub const LEARNING_READER_FONT_SCALE: SettingKey<String> = SettingKey {
+        key: "learning.reader_font_scale",
+        scope: Scope::Sync,
+        allowed_values: Some(&["compact", "default", "large", "xlarge"]),
+        category: "Learning",
+        label: "Reader text size",
+        description: "Text size inside reading lessons: compact, default, large, or xlarge.",
+        default: || "default".to_string(),
+    };
+
+    pub const LEARNING_READER_LINE_HEIGHT: SettingKey<String> = SettingKey {
+        key: "learning.reader_line_height",
+        scope: Scope::Sync,
+        allowed_values: Some(&["tight", "comfortable", "relaxed"]),
+        category: "Learning",
+        label: "Reader line spacing",
+        description: "Line height inside reading lessons: tight, comfortable, or relaxed.",
+        default: || "comfortable".to_string(),
+    };
+
+    pub const LEARNING_READER_MEASURE: SettingKey<String> = SettingKey {
+        key: "learning.reader_measure",
+        scope: Scope::Sync,
+        allowed_values: Some(&["narrow", "medium", "wide"]),
+        category: "Learning",
+        label: "Reader line width",
+        description: "Maximum line measure for reading lessons: narrow, medium, or wide.",
+        default: || "medium".to_string(),
+    };
+
+    pub const LEARNING_READER_FONT_FAMILY: SettingKey<String> = SettingKey {
+        key: "learning.reader_font_family",
+        scope: Scope::Sync,
+        allowed_values: Some(&["sans", "serif", "mono"]),
+        category: "Learning",
+        label: "Reader typeface",
+        description: "Preferred reading font family: sans, serif, or mono.",
+        default: || "sans".to_string(),
+    };
+
+    pub const LEARNING_FOCUS_MODE: SettingKey<bool> = SettingKey {
+        key: "learning.focus_mode",
+        scope: Scope::Device,
+        allowed_values: None,
+        category: "Learning",
+        label: "Course player focus mode",
+        description:
+            "Hide the chapter sidebar and secondary header chrome while studying on this device.",
+        default: || false,
+    };
+
+    pub const LEARNING_FOCUS_AUTO_HIDE_CHROME: SettingKey<bool> = SettingKey {
+        key: "learning.focus_auto_hide_chrome",
+        scope: Scope::Device,
+        allowed_values: None,
+        category: "Learning",
+        label: "Auto-hide reading bars",
+        description:
+            "Hide the mobile player header and footer when scrolling down a reading lesson.",
+        default: || true,
+    };
+
+    pub const LEARNING_FOCUS_DIM_DISTRACTIONS: SettingKey<bool> = SettingKey {
+        key: "learning.focus_dim_distractions",
+        scope: Scope::Sync,
+        allowed_values: None,
+        category: "Learning",
+        label: "Dim secondary controls",
+        description: "Soften surrounding player controls until hovered or focused.",
+        default: || false,
+    };
+
+    pub const LEARNING_FOCUS_SESSION_MINUTES: SettingKey<i64> = SettingKey {
+        key: "learning.focus_session_minutes",
+        scope: Scope::Sync,
+        allowed_values: None,
+        category: "Learning",
+        label: "Focus session length",
+        description: "Default study focus timer length in minutes (15, 25, 45, or 60).",
+        default: || 25,
+    };
+
+    pub const LEARNING_PLANNER_DAILY_GOAL_MINUTES: SettingKey<i64> = SettingKey {
+        key: "learning.planner_daily_goal_minutes",
+        scope: Scope::Sync,
+        allowed_values: None,
+        category: "Learning",
+        label: "Daily study goal (minutes)",
+        description: "Target study minutes per planned study day.",
+        default: || 30,
+    };
+
+    pub const LEARNING_PLANNER_STUDY_DAYS: SettingKey<JsonSetting> = SettingKey {
+        key: "learning.planner_study_days",
+        scope: Scope::Sync,
+        allowed_values: None,
+        category: "Learning",
+        label: "Planned study days",
+        description: "JSON array of weekday codes (mon..sun) included in the weekly study plan.",
+        default: || JsonSetting(serde_json::json!(["mon", "tue", "wed", "thu", "fri"])),
+    };
+
+    pub const LEARNING_PLANNER_PACE: SettingKey<String> = SettingKey {
+        key: "learning.planner_pace",
+        scope: Scope::Sync,
+        allowed_values: Some(&["steady", "balanced", "intensive"]),
+        category: "Learning",
+        label: "Study pace",
+        description: "Scheduling pace across active courses: steady, balanced, or intensive.",
+        default: || "balanced".to_string(),
+    };
+
+    pub const LEARNING_REVISION_CADENCE: SettingKey<String> = SettingKey {
+        key: "learning.revision_cadence",
+        scope: Scope::Sync,
+        allowed_values: Some(&["daily", "every_two_days", "weekly"]),
+        category: "Learning",
+        label: "Revision cadence",
+        description: "How often revision sessions surface due recall questions and review lessons.",
+        default: || "daily".to_string(),
+    };
+
+    pub const LEARNING_REVISION_DAILY_LIMIT: SettingKey<i64> = SettingKey {
+        key: "learning.revision_daily_limit",
+        scope: Scope::Sync,
+        allowed_values: None,
+        category: "Learning",
+        label: "Daily revision limit",
+        description: "Maximum revision items queued per study session (5, 10, 15, or 20).",
+        default: || 10,
+    };
+
+    pub const LEARNING_REVISION_AUTO_PROMPT: SettingKey<bool> = SettingKey {
+        key: "learning.revision_auto_prompt",
+        scope: Scope::Sync,
+        allowed_values: None,
+        category: "Learning",
+        label: "Prompt revision automatically",
+        description: "Highlight due recall questions and low-score lessons in the notebook.",
+        default: || true,
+    };
+
+    pub const LEARNING_ANALYTICS_WINDOW_DAYS: SettingKey<i64> = SettingKey {
+        key: "learning.analytics_window_days",
+        scope: Scope::Sync,
+        allowed_values: None,
+        category: "Learning",
+        label: "Analytics window (days)",
+        description: "Time window for learning analytics summaries: 7, 30, or 90 days.",
+        default: || 30,
+    };
+
+    pub const LEARNING_ANALYTICS_SHOW_PACE: SettingKey<bool> = SettingKey {
+        key: "learning.analytics_show_pace",
+        scope: Scope::Sync,
+        allowed_values: None,
+        category: "Learning",
+        label: "Show pace forecast",
+        description: "Display study pace progress and completion forecast in learning analytics.",
+        default: || true,
+    };
+
+    pub const LEARNING_ANALYTICS_SHOW_RETENTION: SettingKey<bool> = SettingKey {
+        key: "learning.analytics_show_retention",
+        scope: Scope::Sync,
+        allowed_values: None,
+        category: "Learning",
+        label: "Show mastery and retention",
+        description: "Display quiz mastery and revision retention breakdown in learning analytics.",
+        default: || true,
+    };
+
     // ── Input ──────────────────────────────────────────────────
     pub const UI_KEYBOARD_SHORTCUTS: SettingKey<JsonSetting> = SettingKey {
         key: "input.keyboard_shortcuts",
@@ -285,6 +694,28 @@ pub mod keys {
         category: "Input",
         label: "Custom keyboard shortcuts",
         description: "User-overridden bindings, keyed by action id.",
+        default: || JsonSetting(serde_json::json!({})),
+    };
+
+    pub const INPUT_TOUCH_GESTURES_ENABLED: SettingKey<bool> = SettingKey {
+        key: "input.touch_gestures_enabled",
+        scope: Scope::Device,
+        allowed_values: None,
+        category: "Input",
+        label: "Touch gesture shortcuts",
+        description:
+            "Enable opt-in two-finger touch gesture shortcuts on this device for safe navigation actions.",
+        default: || false,
+    };
+
+    pub const INPUT_TOUCH_GESTURE_BINDINGS: SettingKey<JsonSetting> = SettingKey {
+        key: "input.touch_gesture_bindings",
+        scope: Scope::Device,
+        allowed_values: None,
+        category: "Input",
+        label: "Touch gesture bindings",
+        description:
+            "Per-device mapping from two-finger touch gestures to safe navigation actions.",
         default: || JsonSetting(serde_json::json!({})),
     };
 
@@ -388,6 +819,15 @@ pub mod keys {
         label: "Automatic cross-device sync",
         description: "If disabled, the user must trigger sync manually.",
         default: || true,
+    };
+
+    pub use crate::p2p::sync::backup::setting_keys::{
+        SYNC_CATEGORIES, SYNC_CONFLICT_STRATEGY, SYNC_PENDING_CONFLICTS, SYNC_RESTORED_LOCAL_HOLD,
+    };
+
+    pub use crate::settings::plugin_automation_keys::{
+        AUTOMATION_CONSUMED_KEYS, AUTOMATION_REMINDERS, AUTOMATION_REVIEW_QUEUE, AUTOMATION_RULES,
+        DASHBOARD_WIDGET_CONFIG, PLUGINS_ALLOW_PERSISTENT_GRANTS, PLUGINS_SAFE_MODE,
     };
 
     pub const USER_LANGUAGE: SettingKey<String> = SettingKey {
@@ -711,6 +1151,22 @@ pub mod keys {
         description: "Cached did:peer:4 short DID of the active profile (internal).",
         default: String::new,
     };
+
+    pub use crate::ai_access::settings::{
+        AI_LOCAL_ONLY, AI_MEMORY_ENABLED, AI_MEMORY_PROPOSALS_ENABLED,
+    };
+    pub use crate::credentials::disclosure::settings::{
+        PRIVACY_CREDENTIAL_DISCLOSURE_HISTORY, PRIVACY_CREDENTIAL_SELECTIVE_ONLY,
+        PRIVACY_CREDENTIAL_SHARE_LINKS_ENABLED, PRIVACY_CREDENTIAL_SHARING_ENABLED,
+        PRIVACY_CREDENTIAL_STOPPED_IDS, PRIVACY_PROFILE_DISCOVERABLE, PRIVACY_PROFILE_SHOW_AVATAR,
+        PRIVACY_PROFILE_SHOW_BIO,
+    };
+    pub use crate::notifications::preferences::settings::{
+        NOTIFICATIONS_ALLOW_URGENT_OVERRIDE, NOTIFICATIONS_AVAILABILITY,
+        NOTIFICATIONS_COMM_CLASSROOM, NOTIFICATIONS_COMM_CREDENTIALS,
+        NOTIFICATIONS_COMM_INTERVIEWS, NOTIFICATIONS_QUIET_HOURS_ENABLED,
+        NOTIFICATIONS_QUIET_HOURS_END, NOTIFICATIONS_QUIET_HOURS_START,
+    };
 }
 
 /// Walk every declared setting and produce its type-erased entry.
@@ -751,9 +1207,49 @@ pub fn all_entries(
         entry!(UI_ACTIVE_MODE),
         entry!(UI_SIDEBAR_COLLAPSED),
         entry!(UI_SIDEBAR_SECTIONS),
+        entry!(UI_ACCENT),
+        entry!(UI_DENSITY),
+        entry!(UI_FONT_SCALE),
+        entry!(UI_HIGH_CONTRAST),
+        entry!(UI_REDUCE_TRANSPARENCY),
+        entry!(SETTINGS_FAVORITES),
+        entry!(SETTINGS_VIEW_TIER),
+        entry!(NAV_MOBILE_TABS),
+        entry!(NAV_DESKTOP_LAYOUT),
+        entry!(NAV_TOPBAR_PINNED),
+        entry!(NAV_LANDING_PAGE),
+        entry!(WORKSPACES_LIST),
+        entry!(WORKSPACES_ACTIVE_ID),
+        entry!(INSTRUCTOR_DASHBOARD_DENSITY),
+        entry!(INSTRUCTOR_DASHBOARD_SORT),
+        entry!(INSTRUCTOR_DASHBOARD_SHOW_DRAFTS),
+        entry!(CLASSROOMS_DEFAULT_CHANNEL_TYPE),
+        entry!(CLASSROOMS_MEMBER_PANEL_DEFAULT),
+        entry!(CLASSROOMS_OVERRIDES),
+        entry!(GUARDIAN_CHILD_VIEW_OVERRIDES),
+        entry!(ORGANISATIONS_SHOW_REVOKED_GRANTS),
+        entry!(LEARNING_READER_FONT_SCALE),
+        entry!(LEARNING_READER_LINE_HEIGHT),
+        entry!(LEARNING_READER_MEASURE),
+        entry!(LEARNING_READER_FONT_FAMILY),
+        entry!(LEARNING_FOCUS_MODE),
+        entry!(LEARNING_FOCUS_AUTO_HIDE_CHROME),
+        entry!(LEARNING_FOCUS_DIM_DISTRACTIONS),
+        entry!(LEARNING_FOCUS_SESSION_MINUTES),
+        entry!(LEARNING_PLANNER_DAILY_GOAL_MINUTES),
+        entry!(LEARNING_PLANNER_STUDY_DAYS),
+        entry!(LEARNING_PLANNER_PACE),
+        entry!(LEARNING_REVISION_CADENCE),
+        entry!(LEARNING_REVISION_DAILY_LIMIT),
+        entry!(LEARNING_REVISION_AUTO_PROMPT),
+        entry!(LEARNING_ANALYTICS_WINDOW_DAYS),
+        entry!(LEARNING_ANALYTICS_SHOW_PACE),
+        entry!(LEARNING_ANALYTICS_SHOW_RETENTION),
         entry!(UI_SKILL_GRAPH_VIEW),
         entry!(UI_SKILL_GRAPH_EXPANDED_VIEW),
         entry!(UI_KEYBOARD_SHORTCUTS),
+        entry!(INPUT_TOUCH_GESTURES_ENABLED),
+        entry!(INPUT_TOUCH_GESTURE_BINDINGS),
         #[cfg(feature = "meaning-search-preview")]
         entry!(UI_SEARCH_PACK_OFFER_SEEN),
         entry!(SEARCH_REMEMBER_RECENT),
@@ -763,7 +1259,37 @@ pub fn all_entries(
         entry!(SENTINEL_KEYBOARD_ENABLED),
         entry!(NOTIFICATIONS_ENABLED),
         entry!(NOTIFICATIONS_PUSH_ENABLED),
+        entry!(NOTIFICATIONS_AVAILABILITY),
+        entry!(NOTIFICATIONS_QUIET_HOURS_ENABLED),
+        entry!(NOTIFICATIONS_QUIET_HOURS_START),
+        entry!(NOTIFICATIONS_QUIET_HOURS_END),
+        entry!(NOTIFICATIONS_ALLOW_URGENT_OVERRIDE),
+        entry!(NOTIFICATIONS_COMM_CLASSROOM),
+        entry!(NOTIFICATIONS_COMM_CREDENTIALS),
+        entry!(NOTIFICATIONS_COMM_INTERVIEWS),
+        entry!(AI_LOCAL_ONLY),
+        entry!(AI_MEMORY_ENABLED),
+        entry!(AI_MEMORY_PROPOSALS_ENABLED),
+        entry!(PRIVACY_PROFILE_DISCOVERABLE),
+        entry!(PRIVACY_PROFILE_SHOW_BIO),
+        entry!(PRIVACY_PROFILE_SHOW_AVATAR),
+        entry!(PRIVACY_CREDENTIAL_SHARING_ENABLED),
+        entry!(PRIVACY_CREDENTIAL_SHARE_LINKS_ENABLED),
+        entry!(PRIVACY_CREDENTIAL_SELECTIVE_ONLY),
+        entry!(PRIVACY_CREDENTIAL_STOPPED_IDS),
+        entry!(PRIVACY_CREDENTIAL_DISCLOSURE_HISTORY),
         entry!(SYNC_AUTO),
+        entry!(SYNC_CATEGORIES),
+        entry!(SYNC_CONFLICT_STRATEGY),
+        entry!(SYNC_PENDING_CONFLICTS),
+        entry!(SYNC_RESTORED_LOCAL_HOLD),
+        entry!(PLUGINS_SAFE_MODE),
+        entry!(PLUGINS_ALLOW_PERSISTENT_GRANTS),
+        entry!(DASHBOARD_WIDGET_CONFIG),
+        entry!(AUTOMATION_RULES),
+        entry!(AUTOMATION_REMINDERS),
+        entry!(AUTOMATION_REVIEW_QUEUE),
+        entry!(AUTOMATION_CONSUMED_KEYS),
         entry!(USER_LANGUAGE),
         entry!(UI_DISMISSED_LOCALE_NOTICES),
         entry!(VIDEO_DEFAULT_VOLUME),
@@ -833,9 +1359,49 @@ pub fn lookup(key: &str) -> Option<KeyMeta> {
     check!(UI_ACTIVE_MODE);
     check!(UI_SIDEBAR_COLLAPSED);
     check!(UI_SIDEBAR_SECTIONS);
+    check!(UI_ACCENT);
+    check!(UI_DENSITY);
+    check!(UI_FONT_SCALE);
+    check!(UI_HIGH_CONTRAST);
+    check!(UI_REDUCE_TRANSPARENCY);
+    check!(SETTINGS_FAVORITES);
+    check!(SETTINGS_VIEW_TIER);
+    check!(NAV_MOBILE_TABS);
+    check!(NAV_DESKTOP_LAYOUT);
+    check!(NAV_TOPBAR_PINNED);
+    check!(NAV_LANDING_PAGE);
+    check!(WORKSPACES_LIST);
+    check!(WORKSPACES_ACTIVE_ID);
+    check!(INSTRUCTOR_DASHBOARD_DENSITY);
+    check!(INSTRUCTOR_DASHBOARD_SORT);
+    check!(INSTRUCTOR_DASHBOARD_SHOW_DRAFTS);
+    check!(CLASSROOMS_DEFAULT_CHANNEL_TYPE);
+    check!(CLASSROOMS_MEMBER_PANEL_DEFAULT);
+    check!(CLASSROOMS_OVERRIDES);
+    check!(GUARDIAN_CHILD_VIEW_OVERRIDES);
+    check!(ORGANISATIONS_SHOW_REVOKED_GRANTS);
+    check!(LEARNING_READER_FONT_SCALE);
+    check!(LEARNING_READER_LINE_HEIGHT);
+    check!(LEARNING_READER_MEASURE);
+    check!(LEARNING_READER_FONT_FAMILY);
+    check!(LEARNING_FOCUS_MODE);
+    check!(LEARNING_FOCUS_AUTO_HIDE_CHROME);
+    check!(LEARNING_FOCUS_DIM_DISTRACTIONS);
+    check!(LEARNING_FOCUS_SESSION_MINUTES);
+    check!(LEARNING_PLANNER_DAILY_GOAL_MINUTES);
+    check!(LEARNING_PLANNER_STUDY_DAYS);
+    check!(LEARNING_PLANNER_PACE);
+    check!(LEARNING_REVISION_CADENCE);
+    check!(LEARNING_REVISION_DAILY_LIMIT);
+    check!(LEARNING_REVISION_AUTO_PROMPT);
+    check!(LEARNING_ANALYTICS_WINDOW_DAYS);
+    check!(LEARNING_ANALYTICS_SHOW_PACE);
+    check!(LEARNING_ANALYTICS_SHOW_RETENTION);
     check!(UI_SKILL_GRAPH_VIEW);
     check!(UI_SKILL_GRAPH_EXPANDED_VIEW);
     check!(UI_KEYBOARD_SHORTCUTS);
+    check!(INPUT_TOUCH_GESTURES_ENABLED);
+    check!(INPUT_TOUCH_GESTURE_BINDINGS);
     #[cfg(feature = "meaning-search-preview")]
     check!(UI_SEARCH_PACK_OFFER_SEEN);
     check!(SEARCH_REMEMBER_RECENT);
@@ -845,7 +1411,37 @@ pub fn lookup(key: &str) -> Option<KeyMeta> {
     check!(SENTINEL_KEYBOARD_ENABLED);
     check!(NOTIFICATIONS_ENABLED);
     check!(NOTIFICATIONS_PUSH_ENABLED);
+    check!(NOTIFICATIONS_AVAILABILITY);
+    check!(NOTIFICATIONS_QUIET_HOURS_ENABLED);
+    check!(NOTIFICATIONS_QUIET_HOURS_START);
+    check!(NOTIFICATIONS_QUIET_HOURS_END);
+    check!(NOTIFICATIONS_ALLOW_URGENT_OVERRIDE);
+    check!(NOTIFICATIONS_COMM_CLASSROOM);
+    check!(NOTIFICATIONS_COMM_CREDENTIALS);
+    check!(NOTIFICATIONS_COMM_INTERVIEWS);
+    check!(AI_LOCAL_ONLY);
+    check!(AI_MEMORY_ENABLED);
+    check!(AI_MEMORY_PROPOSALS_ENABLED);
+    check!(PRIVACY_PROFILE_DISCOVERABLE);
+    check!(PRIVACY_PROFILE_SHOW_BIO);
+    check!(PRIVACY_PROFILE_SHOW_AVATAR);
+    check!(PRIVACY_CREDENTIAL_SHARING_ENABLED);
+    check!(PRIVACY_CREDENTIAL_SHARE_LINKS_ENABLED);
+    check!(PRIVACY_CREDENTIAL_SELECTIVE_ONLY);
+    check!(PRIVACY_CREDENTIAL_STOPPED_IDS);
+    check!(PRIVACY_CREDENTIAL_DISCLOSURE_HISTORY);
     check!(SYNC_AUTO);
+    check!(SYNC_CATEGORIES);
+    check!(SYNC_CONFLICT_STRATEGY);
+    check!(SYNC_PENDING_CONFLICTS);
+    check!(SYNC_RESTORED_LOCAL_HOLD);
+    check!(PLUGINS_SAFE_MODE);
+    check!(PLUGINS_ALLOW_PERSISTENT_GRANTS);
+    check!(DASHBOARD_WIDGET_CONFIG);
+    check!(AUTOMATION_RULES);
+    check!(AUTOMATION_REMINDERS);
+    check!(AUTOMATION_REVIEW_QUEUE);
+    check!(AUTOMATION_CONSUMED_KEYS);
     check!(USER_LANGUAGE);
     check!(UI_DISMISSED_LOCALE_NOTICES);
     check!(VIDEO_DEFAULT_VOLUME);
@@ -955,6 +1551,367 @@ mod tests {
         assert_eq!(
             lookup_meta("search.remember_recent"),
             Some((Scope::Device, "bool"))
+        );
+    }
+
+    #[test]
+    fn personalization_01_to_06_keys_are_registered_with_expected_scopes() {
+        let entries = all_entries(&std::collections::HashMap::new());
+        let expected = [
+            ("ui.accent", Scope::Sync, "string"),
+            ("ui.density", Scope::Device, "string"),
+            ("ui.font_scale", Scope::Device, "string"),
+            ("ui.high_contrast", Scope::Device, "bool"),
+            ("ui.reduce_transparency", Scope::Device, "bool"),
+            ("settings.favorites", Scope::Sync, "json"),
+            ("settings.view_tier", Scope::Device, "string"),
+            ("nav.mobile_tabs", Scope::Device, "json"),
+            ("nav.desktop_layout", Scope::Device, "json"),
+            ("nav.topbar_pinned", Scope::Device, "json"),
+            ("nav.landing_page", Scope::Device, "string"),
+            ("workspaces.list", Scope::Sync, "json"),
+            ("workspaces.active_id", Scope::Device, "string"),
+        ];
+        for (key, scope, kind) in expected {
+            assert_eq!(lookup_meta(key), Some((scope, kind)), "key {key}");
+            assert!(
+                entries
+                    .iter()
+                    .any(|e| e.key == key && e.scope == scope && e.kind == kind),
+                "missing entry {key}"
+            );
+        }
+        assert!(lookup("ui.accent")
+            .unwrap()
+            .allowed_values
+            .unwrap()
+            .contains(&"indigo"));
+        assert!(lookup("nav.landing_page")
+            .unwrap()
+            .allowed_values
+            .unwrap()
+            .contains(&"/home"));
+    }
+
+    #[test]
+    fn touch_gesture_settings_are_device_scoped() {
+        assert_eq!(
+            lookup_meta("input.touch_gestures_enabled"),
+            Some((Scope::Device, "bool"))
+        );
+        assert_eq!(
+            lookup_meta("input.touch_gesture_bindings"),
+            Some((Scope::Device, "json"))
+        );
+        let entries = all_entries(&std::collections::HashMap::new());
+        let enabled = entries
+            .iter()
+            .find(|e| e.key == "input.touch_gestures_enabled")
+            .expect("input.touch_gestures_enabled registered");
+        assert_eq!(enabled.default_value, "false");
+        assert_eq!(enabled.scope, Scope::Device);
+
+        let bindings = entries
+            .iter()
+            .find(|e| e.key == "input.touch_gesture_bindings")
+            .expect("input.touch_gesture_bindings registered");
+        assert_eq!(bindings.default_value, "{}");
+        assert_eq!(bindings.scope, Scope::Device);
+    }
+
+    #[test]
+    fn role_scoped_preference_keys_match_contract() {
+        let entries = all_entries(&std::collections::HashMap::new());
+        let expected = [
+            (
+                "instructor.dashboard_density",
+                Scope::Sync,
+                "string",
+                "comfortable",
+            ),
+            (
+                "instructor.dashboard_sort",
+                Scope::Sync,
+                "string",
+                "recent_activity",
+            ),
+            (
+                "instructor.dashboard_show_drafts",
+                Scope::Sync,
+                "bool",
+                "true",
+            ),
+            (
+                "classrooms.default_channel_type",
+                Scope::Sync,
+                "string",
+                "text",
+            ),
+            (
+                "classrooms.member_panel_default",
+                Scope::Device,
+                "bool",
+                "true",
+            ),
+            ("classrooms.classroom_overrides", Scope::Sync, "json", "{}"),
+            ("guardian.child_view_overrides", Scope::Sync, "json", "{}"),
+            (
+                "organisations.show_revoked_grants",
+                Scope::Sync,
+                "bool",
+                "false",
+            ),
+        ];
+        for (key, scope, kind, default_val) in expected {
+            assert_eq!(lookup_meta(key), Some((scope, kind)), "key {key}");
+            let entry = entries
+                .iter()
+                .find(|e| e.key == key)
+                .unwrap_or_else(|| panic!("missing entry {key}"));
+            assert_eq!(entry.scope, scope, "scope {key}");
+            assert_eq!(entry.kind, kind, "kind {key}");
+            assert_eq!(entry.default_value, default_val, "default {key}");
+        }
+        assert_eq!(
+            lookup("instructor.dashboard_density")
+                .unwrap()
+                .allowed_values,
+            Some(&["comfortable", "compact"][..])
+        );
+        assert_eq!(
+            lookup("instructor.dashboard_sort").unwrap().allowed_values,
+            Some(&["recent_activity", "pending_reviews", "enrollments", "title"][..])
+        );
+        assert_eq!(
+            lookup("classrooms.default_channel_type")
+                .unwrap()
+                .allowed_values,
+            Some(&["text", "announcement"][..])
+        );
+    }
+
+    #[test]
+    fn learning_personalization_17_keys_match_contract() {
+        let entries = all_entries(&std::collections::HashMap::new());
+        let expected = [
+            (
+                "learning.reader_font_scale",
+                Scope::Sync,
+                "string",
+                "default",
+            ),
+            (
+                "learning.reader_line_height",
+                Scope::Sync,
+                "string",
+                "comfortable",
+            ),
+            ("learning.reader_measure", Scope::Sync, "string", "medium"),
+            ("learning.reader_font_family", Scope::Sync, "string", "sans"),
+            ("learning.focus_mode", Scope::Device, "bool", "false"),
+            (
+                "learning.focus_auto_hide_chrome",
+                Scope::Device,
+                "bool",
+                "true",
+            ),
+            (
+                "learning.focus_dim_distractions",
+                Scope::Sync,
+                "bool",
+                "false",
+            ),
+            ("learning.focus_session_minutes", Scope::Sync, "int", "25"),
+            (
+                "learning.planner_daily_goal_minutes",
+                Scope::Sync,
+                "int",
+                "30",
+            ),
+            (
+                "learning.planner_study_days",
+                Scope::Sync,
+                "json",
+                "[\"mon\",\"tue\",\"wed\",\"thu\",\"fri\"]",
+            ),
+            ("learning.planner_pace", Scope::Sync, "string", "balanced"),
+            ("learning.revision_cadence", Scope::Sync, "string", "daily"),
+            ("learning.revision_daily_limit", Scope::Sync, "int", "10"),
+            ("learning.revision_auto_prompt", Scope::Sync, "bool", "true"),
+            ("learning.analytics_window_days", Scope::Sync, "int", "30"),
+            ("learning.analytics_show_pace", Scope::Sync, "bool", "true"),
+            (
+                "learning.analytics_show_retention",
+                Scope::Sync,
+                "bool",
+                "true",
+            ),
+        ];
+        assert_eq!(expected.len(), 17);
+        for (key, scope, kind, default_val) in expected {
+            assert_eq!(lookup_meta(key), Some((scope, kind)), "key {key}");
+            let entry = entries
+                .iter()
+                .find(|e| e.key == key)
+                .unwrap_or_else(|| panic!("missing entry {key}"));
+            assert_eq!(entry.scope, scope, "scope {key}");
+            assert_eq!(entry.kind, kind, "kind {key}");
+            assert_eq!(entry.default_value, default_val, "default {key}");
+        }
+        assert_eq!(
+            lookup("learning.reader_font_scale").unwrap().allowed_values,
+            Some(&["compact", "default", "large", "xlarge"][..])
+        );
+        assert_eq!(
+            lookup("learning.planner_pace").unwrap().allowed_values,
+            Some(&["steady", "balanced", "intensive"][..])
+        );
+        assert_eq!(
+            lookup("learning.revision_cadence").unwrap().allowed_values,
+            Some(&["daily", "every_two_days", "weekly"][..])
+        );
+    }
+
+    #[test]
+    fn sync_backup_keys_are_registered_with_expected_scopes() {
+        let entries = all_entries(&std::collections::HashMap::new());
+        let expected = [
+            ("sync.categories", Scope::Sync, "json"),
+            ("sync.conflict_strategy", Scope::Device, "string"),
+            ("sync.pending_conflicts", Scope::Device, "json"),
+            ("sync.restored_local_hold", Scope::Device, "json"),
+        ];
+        for (key, scope, kind) in expected {
+            assert_eq!(lookup_meta(key), Some((scope, kind)), "key {key}");
+            assert!(
+                entries
+                    .iter()
+                    .any(|e| e.key == key && e.scope == scope && e.kind == kind),
+                "missing entry {key}"
+            );
+        }
+        assert_eq!(
+            lookup("sync.conflict_strategy").unwrap().allowed_values,
+            Some(&["lww", "keep_local", "keep_remote", "manual"][..])
+        );
+    }
+
+    #[test]
+    fn plugin_automation_keys_are_registered_with_expected_scopes() {
+        let entries = all_entries(&std::collections::HashMap::new());
+        let expected = [
+            ("plugins.safe_mode", Scope::Device, "bool", "false"),
+            (
+                "plugins.allow_persistent_grants",
+                Scope::Sync,
+                "bool",
+                "true",
+            ),
+            ("dashboard.widget_config", Scope::Sync, "json", "{}"),
+            ("automation.rules", Scope::Sync, "json", "[]"),
+            ("automation.reminders", Scope::Device, "json", "[]"),
+            ("automation.review_queue", Scope::Device, "json", "[]"),
+            ("automation.consumed_keys", Scope::Device, "json", "[]"),
+        ];
+        for (key, scope, kind, default_val) in expected {
+            assert_eq!(lookup_meta(key), Some((scope, kind)), "key {key}");
+            let entry = entries
+                .iter()
+                .find(|e| e.key == key)
+                .unwrap_or_else(|| panic!("missing entry {key}"));
+            assert_eq!(entry.scope, scope, "scope {key}");
+            assert_eq!(entry.kind, kind, "kind {key}");
+            assert_eq!(entry.default_value, default_val, "default {key}");
+        }
+    }
+
+    #[test]
+    fn ai_notifications_privacy_keys_are_registered_with_expected_scopes() {
+        let entries = all_entries(&std::collections::HashMap::new());
+        let expected = [
+            ("ai.local_only", Scope::Sync, "bool", "false"),
+            ("ai.memory_enabled", Scope::Sync, "bool", "true"),
+            ("ai.memory_proposals_enabled", Scope::Sync, "bool", "true"),
+            (
+                "notifications.availability",
+                Scope::Sync,
+                "string",
+                "available",
+            ),
+            (
+                "notifications.quiet_hours_enabled",
+                Scope::Sync,
+                "bool",
+                "false",
+            ),
+            (
+                "notifications.quiet_hours_start",
+                Scope::Sync,
+                "string",
+                "22:00",
+            ),
+            (
+                "notifications.quiet_hours_end",
+                Scope::Sync,
+                "string",
+                "07:00",
+            ),
+            (
+                "notifications.allow_urgent_override",
+                Scope::Sync,
+                "bool",
+                "true",
+            ),
+            ("notifications.comm_classroom", Scope::Sync, "bool", "true"),
+            (
+                "notifications.comm_credentials",
+                Scope::Sync,
+                "bool",
+                "true",
+            ),
+            ("notifications.comm_interviews", Scope::Sync, "bool", "true"),
+            ("privacy.profile_discoverable", Scope::Sync, "bool", "false"),
+            ("privacy.profile_show_bio", Scope::Sync, "bool", "false"),
+            ("privacy.profile_show_avatar", Scope::Sync, "bool", "false"),
+            (
+                "privacy.credential_sharing_enabled",
+                Scope::Sync,
+                "bool",
+                "true",
+            ),
+            (
+                "privacy.credential_share_links_enabled",
+                Scope::Sync,
+                "bool",
+                "false",
+            ),
+            (
+                "privacy.credential_selective_only",
+                Scope::Sync,
+                "bool",
+                "false",
+            ),
+            ("privacy.credential_stopped_ids", Scope::Sync, "json", "[]"),
+            (
+                "privacy.credential_disclosure_history",
+                Scope::Device,
+                "json",
+                "[]",
+            ),
+        ];
+        for (key, scope, kind, default_val) in expected {
+            assert_eq!(lookup_meta(key), Some((scope, kind)), "key {key}");
+            let entry = entries
+                .iter()
+                .find(|e| e.key == key)
+                .unwrap_or_else(|| panic!("missing entry {key}"));
+            assert_eq!(entry.scope, scope, "scope {key}");
+            assert_eq!(entry.kind, kind, "kind {key}");
+            assert_eq!(entry.default_value, default_val, "default {key}");
+        }
+        assert_eq!(
+            lookup("notifications.availability").unwrap().allowed_values,
+            Some(&["available", "focus", "dnd"][..])
         );
     }
 }

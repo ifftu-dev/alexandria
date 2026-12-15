@@ -13,6 +13,14 @@ import NotebookEvidence from '@/components/guardian/NotebookEvidence.vue'
 import { useGuardianNotebookRefresh } from '@/composables/useGuardianNotebookRefresh'
 import type { GuardianActivityItemRecord, GuardianNotebook, GuardianLinkInfo } from '@/types'
 import GuardianRequests from '@/components/guardian/GuardianRequests.vue'
+import PreferenceSourceBadge from '@/components/settings/PreferenceSourceBadge.vue'
+import {
+  GUARDIAN_CHILD_TAB_VALUES,
+  ROLE_PREFERENCE_KEYS,
+  normalizeChildViewOverrides,
+  useRolePreference,
+  type GuardianChildTab,
+} from '@/utils/rolePreferences'
 
 const { invoke } = useLocalApi()
 const route = useRoute()
@@ -82,8 +90,49 @@ watch(() => evidence.value?.id, async () => {
   } catch { readError.value = true }
 }, { flush: 'post' })
 const revoking = ref(false)
+const childOverridesPref = useRolePreference(
+  ROLE_PREFERENCE_KEYS.GUARDIAN_CHILD_VIEW_OVERRIDES,
+  normalizeChildViewOverrides,
+)
+const savedDefaultTab = computed<GuardianChildTab | undefined>(
+  () => childOverridesPref.value.value[linkId]?.default_tab,
+)
+const effectiveDefaultTab = computed<GuardianChildTab>(() => savedDefaultTab.value ?? 'overview')
+const hasDefaultTabOverride = computed(() => savedDefaultTab.value !== undefined)
+const savingTabPref = ref(false)
+const tabPrefError = ref('')
+const selectedTab = ref<GuardianChildTab | null>(null)
 
-const activeTab = ref('overview')
+const activeTab = computed<GuardianChildTab>({
+  get: () => selectedTab.value ?? effectiveDefaultTab.value,
+  set: (value) => { selectedTab.value = value },
+})
+
+async function setChildDefaultTab(next: GuardianChildTab) {
+  savingTabPref.value = true
+  tabPrefError.value = ''
+  try {
+    await childOverridesPref.update((current) => {
+      const all = { ...current }
+      if (next === 'overview') {
+        delete all[linkId]
+      } else {
+        all[linkId] = { ...(current[linkId] ?? {}), default_tab: next }
+      }
+      return Object.keys(all).length === 0 ? null : all
+    })
+    selectedTab.value = next
+  } catch (e) {
+    tabPrefError.value = String(e)
+  } finally {
+    savingTabPref.value = false
+  }
+}
+
+async function resetChildDefaultTab() {
+  await setChildDefaultTab('overview')
+}
+
 const tabs = computed(() => [
   { key: 'overview', label: t('guardian.detail.tabOverview') },
   { key: 'courses', label: t('guardian.detail.tabCourses') },
@@ -185,6 +234,41 @@ function pct(v: number | null): string {
     </div>
 
     <p v-if="readError" role="status">{{ $t('guardian.notebook.unavailable') }}</p>
+    <div
+      v-if="link && link.status !== 'pending'"
+      data-testid="child-view-preference"
+      class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card px-4 py-2.5 text-xs"
+    >
+      <div class="flex flex-wrap items-center gap-2">
+        <label for="child-default-tab-select" class="font-medium text-foreground">
+          {{ $t('guardian.preferences.childDefaultTabLabel') }}
+        </label>
+        <PreferenceSourceBadge
+          :provenance="hasDefaultTabOverride ? 'custom_override' : 'inherited_default'"
+          :label="$t(`guardian.preferences.provenance.${hasDefaultTabOverride ? 'custom_override' : 'inherited_default'}`)"
+          :show-reset="hasDefaultTabOverride"
+          :reset-label="$t('guardian.preferences.removeOverride')"
+          :resetting="savingTabPref"
+          :reset-disabled="!childOverridesPref.available.value"
+          @reset="resetChildDefaultTab"
+        />
+      </div>
+      <select
+        id="child-default-tab-select"
+        :value="effectiveDefaultTab"
+        :disabled="!childOverridesPref.available.value || childOverridesPref.saving.value"
+        data-testid="child-default-tab-select"
+        class="min-h-9 rounded-lg border border-border bg-muted px-2.5 py-1 text-xs text-foreground focus:border-primary focus:outline-none disabled:opacity-60"
+        @change="setChildDefaultTab(($event.target as HTMLSelectElement).value as GuardianChildTab)"
+      >
+        <option v-for="tabKey in GUARDIAN_CHILD_TAB_VALUES" :key="tabKey" :value="tabKey">
+          {{ tabs.find(item => item.key === tabKey)?.label ?? tabKey }}
+        </option>
+      </select>
+      <p v-if="tabPrefError" role="alert" class="w-full text-xs text-destructive" data-testid="child-tab-pref-error">
+        {{ tabPrefError }}
+      </p>
+    </div>
     <AppTabs v-if="link && link.status !== 'pending'" v-model="activeTab" :tabs="tabs" />
 
     <div v-if="link && link.status !== 'pending'" ref="panel" data-guardian-panel class="space-y-6">

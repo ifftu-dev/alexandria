@@ -371,5 +371,22 @@
       "codeRejected": "OpenRouter 不接受这个代码。请重新开始，并粘贴新的代码。",
       "expired": "这次登录已过期。请重新开始。"
     }
+  },
+  "controls": {
+    "title": "AI 与记忆控制",
+    "description": "控制 AI 请求可发送的目标、何时进行发送前审查以及学习记忆的使用方式。",
+    "localOnly": "仅使用本地模型",
+    "localOnlyHint": "将 AI 请求限制在本设备或你自己的网络内。拒绝远程提供商和远程 AI 服务，绝不静默回退到远程。",
+    "localOnlyActiveNote": "远程提供商已被阻止。Alexandria 绝不会静默回退到远程模型。",
+    "reviewBeforeSend": "发送前明确审查",
+    "reviewBeforeSendHint": "在每次聊天的第一条消息发送前以及内容发生变化时，显示目标地址、附加课程和记忆条目。",
+    "autoTitles": "自动生成聊天标题",
+    "autoTitlesHint": "首次对话后，向同一模型发送一次简短请求以命名该聊天。",
+    "memoryEnabled": "包含已保存的学习记忆",
+    "memoryEnabledHint": "在聊天请求中附带已批准的偏好和观察记录。关闭后将停止发送记忆，但不会删除已保存的条目。",
+    "memoryProposals": "允许提出记忆建议以供审查",
+    "memoryProposalsHint": "允许 AI 回复建议新的记忆条目，由你批准、编辑或忽略。绝不会自动保存。",
+    "memoryProposalsDisabledByMemory": "请先开启上方的已保存学习记忆，以允许 AI 回复提出新建议。",
+    "saveFailed": "无法保存偏好设置：{error}"
   }
 }

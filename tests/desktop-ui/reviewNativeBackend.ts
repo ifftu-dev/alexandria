@@ -22,7 +22,9 @@ export function reviewNativeBackend(dispatch: (name: string, args: unknown) => P
     if (name === 'plugin:fs|read_file') return Array.from(atob(sessionStorage.getItem('sample-png')!), char => char.charCodeAt(0))
     if (name === 'list_settings') {
       const settings = await shell.invoke(name, args) as SettingEntry[]
-      settings.find(entry => entry.key === 'ui.active_mode')!.current_value = sessionStorage.getItem('review-mode') ?? 'learner'
+      const mode = settings.find(entry => entry.key === 'ui.active_mode')!
+      mode.current_value = sessionStorage.getItem('review-mode') ?? mode.default_value
+      mode.is_default = mode.current_value === mode.default_value
       return settings
     }
     if (name === 'set_setting' && args.key === 'ui.active_mode') sessionStorage.setItem('review-mode', String(args.value))

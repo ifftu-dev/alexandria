@@ -265,5 +265,25 @@
     "setupIndependent": "Configurer un contact indépendant",
     "showDevice": "Afficher le code de mon appareil",
     "setupInstructions": "Communique le code de ton appareil en privé à ton organisme. Saisis ici le code de désignation qu’il te remet."
+  },
+  "preferences": {
+    "title": "Préférences d’affichage du tuteur",
+    "scopeBadge": "Préférence personnelle",
+    "scopeNote": "Détermine comment vos cahiers et le planning de la semaine s’ouvrent pour vous.",
+    "multiRoleNote": "Propre à votre espace tuteur uniquement : vos préférences d’apprenant et de formateur restent indépendantes.",
+    "resetAll": "Tout réinitialiser",
+    "reset": "Réinitialiser",
+    "removeOverride": "Supprimer le remplacement",
+    "startScreenLabel": "Vue de démarrage",
+    "startScreenHint": "Choisissez si l’accueil tuteur ouvre les cahiers ou le planning de la semaine.",
+    "highContrastHint": "Bordures et motifs de graphiques plus marqués sur cet appareil uniquement.",
+    "autonomyBoundary": "Ces préférences modifient uniquement votre propre affichage. Elles ne remplacent jamais les réglages de l’enfant et n’accordent aucune autorisation globale.",
+    "individualApprovalsTitle": "Approbations individuelles et révocation",
+    "individualApprovalsBody": "Il n’existe aucune approbation globale. Chaque connexion d’IA externe, destination de dossiers ou partage avec une organisation est approuvé individuellement et peut être retiré individuellement à tout moment.",
+    "childDefaultTabLabel": "Onglet par défaut pour cet enfant",
+    "provenance": {
+      "inherited_default": "Valeur par défaut héritée",
+      "custom_override": "Remplacement personnalisé"
+    }
   }
 }

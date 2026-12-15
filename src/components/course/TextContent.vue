@@ -2,6 +2,7 @@
 import { ref, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useLocalApi } from '@/composables/useLocalApi'
+import { useLearningPersonalization } from '@/composables/useLearningPersonalization'
 import { AppSpinner } from '@/components/ui'
 import { sanitizeHtml } from '@/utils/sanitize'
 
@@ -17,6 +18,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const { invoke } = useLocalApi()
+const { readerCssVars } = useLearningPersonalization()
 const content = ref('')
 const loading = ref(false)
 const error = ref<string | null>(null)
@@ -54,10 +56,24 @@ watch(() => [props.contentCid, props.contentInline], loadContent)
       {{ error }}
     </div>
 
-    <div v-else-if="content" class="prose max-w-none" v-html="content" />
+    <div
+      v-else-if="content"
+      class="prose reader-prose mx-auto"
+      :style="readerCssVars"
+      v-html="content"
+    />
 
     <div v-else class="text-sm text-muted-foreground italic">
       {{ $t('courses.text.noContent') }}
     </div>
   </div>
 </template>
+
+<style scoped>
+.reader-prose {
+  max-width: var(--reader-measure, 68ch);
+  font-size: var(--reader-font-size, 1rem);
+  line-height: var(--reader-line-height, 1.7);
+  font-family: var(--reader-font-family, inherit);
+}
+</style>

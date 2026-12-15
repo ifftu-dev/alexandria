@@ -9,6 +9,7 @@ import { computed } from 'vue'
 
 import { useSetting } from './useSettings'
 import { useLocalApi } from './useLocalApi'
+import { emitLearningGoalAdded } from './useAutomationEvents'
 import type { LearningPath, Goal, GoalTemplate, GoalResolution, GoalInput } from '@/types'
 
 function genId(): string {
@@ -66,6 +67,11 @@ export function useGoals() {
       taxonomy_version: input.taxonomyVersion,
     }
     await setting.set([...(setting.ref.value ?? []), goal])
+    void emitLearningGoalAdded({
+      goalId: goal.id,
+      label: goal.label,
+      occurredAt: goal.created_at,
+    }).catch(() => {})
     return goal
   }
 

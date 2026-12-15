@@ -5,7 +5,8 @@
     "name": "Alexandria",
     "initializing": "प्रारंभ हो रहा है…",
     "tagline": "मैं हूँ, क्योंकि हम सब हैं",
-    "takingLonger": "उम्मीद से ज़्यादा समय लग रहा है"
+    "takingLonger": "उम्मीद से ज़्यादा समय लग रहा है",
+    "startupFailed": "Alexandria शुरू होना पूरा नहीं कर सका।"
   },
   "actions": {
     "save": "सहेजें",

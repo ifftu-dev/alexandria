@@ -16,7 +16,38 @@
     "colReviews": "审阅",
     "colLastActivity": "最近活动",
     "emptyTitle": "还没有课程",
-    "emptyDesc": "构建你的第一门课程或教程，即可在此查看学习者活动。"
+    "emptyDesc": "构建你的第一门课程或教程，即可在此查看学习者活动。",
+    "preferences": {
+      "toggle": "显示偏好",
+      "title": "讲师仪表盘偏好",
+      "scopeBadge": "个人偏好",
+      "scopeNote": "仅适用于你的讲师仪表盘视图。",
+      "multiRoleNote": "仅限你的讲师视图——你的学习者、监护人和组织设置保持相互独立。",
+      "resetAll": "全部重置",
+      "reset": "重置",
+      "sortLabel": "默认排序",
+      "sortOptions": {
+        "recent_activity": "最近活动",
+        "pending_reviews": "待批阅",
+        "enrollments": "报名人数",
+        "title": "课程标题"
+      },
+      "densityLabel": "行密度",
+      "densityOptions": {
+        "comfortable": "舒适",
+        "compact": "紧凑"
+      },
+      "showDraftsLabel": "显示草稿课程",
+      "showDraftsHint": "在课程概览表中包含未发布的草稿。",
+      "draftsHiddenNotice": "无 | 你的仪表盘偏好隐藏了 {count} 门草稿课程。 | 你的仪表盘偏好隐藏了 {count} 门草稿课程。",
+      "showDraftsAction": "显示草稿",
+      "noPublishedTitle": "没有可显示的已发布课程",
+      "noPublishedDesc": "你的讲师仪表盘偏好当前隐藏了草稿课程。",
+      "provenance": {
+        "inherited_default": "继承默认值",
+        "custom_override": "自定义覆盖"
+      }
+    }
   },
   "myCourses": {
     "title": "我的课程",

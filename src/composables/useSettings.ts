@@ -36,6 +36,7 @@ export interface SettingEntry {
 const entries = ref<SettingEntry[]>([])
 const ready = ref(false)
 const loading = ref(false)
+const refreshError = ref<string | null>(null)
 let unlisten: UnlistenFn | null = null
 let cacheGeneration = 0
 let initialization: Promise<void> | null = null
@@ -51,6 +52,7 @@ export function clearSettingsCache(): void {
   entries.value = []
   ready.value = false
   loading.value = false
+  refreshError.value = null
   initialization = null
   const release = unlisten
   unlisten = null
@@ -66,8 +68,18 @@ const byKey = computed(() => {
 
 async function refresh(): Promise<void> {
   const generation = cacheGeneration
-  const result = await invoke<SettingEntry[]>('list_settings')
-  if (generation === cacheGeneration) entries.value = result
+  try {
+    const result = await invoke<SettingEntry[]>('list_settings')
+    if (generation === cacheGeneration) {
+      entries.value = result
+      refreshError.value = null
+    }
+  } catch (err) {
+    if (generation === cacheGeneration) {
+      refreshError.value = err instanceof Error ? err.message : String(err)
+    }
+    throw err
+  }
 }
 
 function initialize(): Promise<void> {
@@ -88,7 +100,8 @@ function initialize(): Promise<void> {
           try {
             await refresh()
           } catch {
-            if (generation === cacheGeneration) entries.value = []
+            // Preserve last-known-good entries for this profile on transient
+            // refresh failures; `refreshError` records the failure for retry.
           }
         })
         if (generation !== cacheGeneration) {
@@ -172,6 +185,7 @@ export function useSettings() {
     byKey,
     ready: readonly(ready),
     loading: readonly(loading),
+    refreshError: readonly(refreshError),
     initialize,
     refresh,
     setSetting,

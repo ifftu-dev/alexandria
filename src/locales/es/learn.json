@@ -200,5 +200,126 @@
     "privateAttempt": "Este adulto no recibirá este intento.",
     "shorterTitle": "Acorta la descripción del dibujo.",
     "recallAloud": "Intenta responder en voz alta antes de volver a abrir la lección."
+  },
+  "personalization": {
+    "controlsButton": "Lectura y enfoque",
+    "modalTitle": "Preferencias de lectura y enfoque",
+    "tabReading": "Lectura",
+    "tabFocus": "Enfoque",
+    "fontScale": "Tamaño de texto",
+    "scales": {
+      "compact": "Compacto",
+      "default": "Predeterminado",
+      "large": "Grande",
+      "xlarge": "Muy grande"
+    },
+    "lineHeight": "Interlineado",
+    "lineHeights": {
+      "tight": "Ajustado",
+      "comfortable": "Cómodo",
+      "relaxed": "Amplio"
+    },
+    "measure": "Ancho de lectura",
+    "measures": {
+      "narrow": "Estrecho",
+      "medium": "Medio",
+      "wide": "Ancho"
+    },
+    "fontFamily": "Tipografía",
+    "fontFamilies": {
+      "sans": "Sans",
+      "serif": "Serif",
+      "mono": "Monoespaciada"
+    },
+    "previewSample": "Una tipografía legible ayuda a mantener la concentración en lecciones largas en móvil y escritorio.",
+    "focusModeLabel": "Modo enfoque",
+    "focusModeDesc": "Oculta la barra lateral de capítulos y los elementos secundarios del encabezado mientras estudias.",
+    "focusBanner": "Modo enfoque activo",
+    "exitFocusMode": "Salir del modo enfoque",
+    "autoHideLabel": "Ocultar barras móviles al desplazarse",
+    "autoHideDesc": "Oculta las barras superior e inferior al desplazarte hacia abajo en una lección de texto en teléfonos.",
+    "dimControlsLabel": "Atenuar controles secundarios",
+    "dimControlsDesc": "Suaviza los controles del reproductor hasta que pases el cursor o los enfoques.",
+    "assessmentFocusNote": "La supervisión de integridad permanece visible durante evaluaciones calificadas.",
+    "focusTimerTitle": "Temporizador de sesión de enfoque",
+    "focusTimerDesc": "Elige la duración de tu sesión y usa una cuenta regresiva discreta mientras estudias.",
+    "timerStart": "Iniciar sesión",
+    "timerPause": "Pausar",
+    "timerReset": "Reiniciar temporizador",
+    "resetDefaults": "Restablecer valores",
+    "settingsUnavailable": "Las preferencias de aprendizaje no están disponibles ahora. Se muestran los valores predeterminados hasta que carguen.",
+    "saveFailed": "No se pudo guardar esa preferencia. Inténtalo de nuevo."
+  },
+  "planner": {
+    "title": "Planificador de estudio",
+    "subtitle": "Personaliza tu meta semanal y tu ritmo usando tus cursos inscritos.",
+    "dailyGoalLabel": "Meta diaria de estudio",
+    "paceLabel": "Ritmo de estudio",
+    "paces": {
+      "steady": "Constante",
+      "balanced": "Equilibrado",
+      "intensive": "Intensivo"
+    },
+    "studyDaysLabel": "Días de estudio",
+    "days": {
+      "mon": "Lun",
+      "tue": "Mar",
+      "wed": "Mié",
+      "thu": "Jue",
+      "fri": "Vie",
+      "sat": "Sáb",
+      "sun": "Dom"
+    },
+    "weeklyTarget": "Meta semanal",
+    "remainingLessons": "Lecciones restantes",
+    "estimatedHorizon": "Horizonte estimado",
+    "weeksCount": "{count} sem.",
+    "allCaughtUp": "Todo al día",
+    "emptyCourses": "Inscríbete en un curso para generar un plan de estudio personalizado con tus lecciones restantes.",
+    "loadFailed": "No se pudieron cargar tus cursos inscritos para el planificador.",
+    "courseEstimate": "{lessons} lecciones restantes · ~{minutes} min est. · ~{days} días de estudio",
+    "nextLesson": "Siguiente: {title}",
+    "resumeLesson": "Continuar"
+  },
+  "revision": {
+    "title": "Cola de repaso",
+    "subtitle": "Ajusta con qué frecuencia aparecen preguntas de recuerdo y repasos de cursos en tus sesiones.",
+    "cadenceLabel": "Frecuencia de repaso",
+    "cadences": {
+      "daily": "Diaria",
+      "every_two_days": "Cada 2 días",
+      "weekly": "Semanal"
+    },
+    "limitLabel": "Límite por sesión",
+    "autoPromptLabel": "Mostrar avisos de repaso automáticamente",
+    "autoPromptDesc": "Destaca preguntas de recuerdo y repasos pendientes al inicio de tu cola. La cola manual sigue disponible siempre.",
+    "promptBannerTitle": "{count} elemento(s) listo(s) para repasar",
+    "loadFailed": "No se pudieron cargar los elementos de repaso del curso.",
+    "emptyQueue": "Aún no hay elementos pendientes de repaso. Guarda preguntas de recuerdo o completa lecciones para llenar tu cola.",
+    "queueCount": "Mostrando {count} de hasta {limit} elementos para esta sesión.",
+    "reasonRecall": "Pregunta de recuerdo",
+    "reasonLowScore": "Repaso · {score}%",
+    "reasonSpaced": "Repaso espaciado",
+    "openLesson": "Abrir lección"
+  },
+  "analytics": {
+    "title": "Analítica de aprendizaje",
+    "subtitle": "Elige el periodo y las señales mostradas a partir de tu progreso local.",
+    "windowLabel": "Periodo",
+    "windowDays": "Últimos {count} días",
+    "showPaceLabel": "Mostrar proyección de ritmo",
+    "showRetentionLabel": "Mostrar dominio y retención",
+    "activeCourses": "Cursos activos",
+    "completedCourses": "Completados",
+    "lessonsInWindow": "Lecciones ({count} d)",
+    "studyTime": "Tiempo est. ({count} d)",
+    "estimatedMinutes": "~{count} min",
+    "loadFailed": "No se pudo cargar tu progreso de cursos para la analítica.",
+    "paceTitle": "Cumplimiento de ritmo (estimado)",
+    "paceSummary": "~{completed} min estimados completados frente a una meta de {target} min en {days} días.",
+    "retentionTitle": "Dominio y retención",
+    "averageScore": "Promedio: {score}% ({count} calificadas)",
+    "noScoresYet": "Aún no hay evaluaciones calificadas",
+    "recallSaved": "Preguntas de recuerdo guardadas: {count}"
   }
 }

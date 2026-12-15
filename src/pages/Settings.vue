@@ -8,14 +8,8 @@ import { useAuth } from '@/composables/useAuth'
 import { useProfiles } from '@/composables/useProfiles'
 import { useP2P } from '@/composables/useP2P'
 import { useSetting } from '@/composables/useSettings'
-import { useTheme } from '@/composables/useTheme'
+import { useSettingsHub, SETTINGS_TIERS } from '@/composables/useSettingsHub'
 import { useSettleIn } from '@/composables/useMotion'
-import {
-  shortcutName,
-  useKeyboardShortcuts,
-  formatCombo,
-  comboFromEvent,
-} from '@/composables/useKeyboardShortcuts'
 import {
   biometricCredentialExists,
   biometricSupported,
@@ -23,8 +17,14 @@ import {
   getBiometricStatus,
   storeVaultPasswordForBiometric,
 } from '@/composables/useBiometricVault'
-import MotionSettings from '@/components/ui/MotionSettings.vue'
 import { AppButton, AppInput, AppTextarea, AppModal, AppAlert, AppSwitch } from '@/components/ui'
+import AppearancePanel from '@/components/settings/AppearancePanel.vue'
+import NavigationPersonalizationPanel from '@/components/settings/NavigationPersonalizationPanel.vue'
+import WidgetConfigPanel from '@/components/settings/WidgetConfigPanel.vue'
+import WorkspacesPanel from '@/components/settings/WorkspacesPanel.vue'
+import AutomationPanel from '@/components/settings/AutomationPanel.vue'
+import KeyboardGesturesSettingsPanel from '@/components/settings/KeyboardGesturesSettingsPanel.vue'
+import ReaderFocusControls from '@/components/course/ReaderFocusControls.vue'
 import DeveloperSeedsPanel from '@/components/settings/DeveloperSeedsPanel.vue'
 import AdvancedSettingsPanel from '@/components/settings/AdvancedSettingsPanel.vue'
 import PersonhoodLabPanel from '@/components/settings/PersonhoodLabPanel.vue'
@@ -39,6 +39,7 @@ import OrganisationsSettings from '@/components/organisations/OrganisationsSetti
 import CloudOriginField from '@/components/settings/CloudOriginField.vue'
 import IntegrityHistorySection from '@/components/integrity/IntegrityHistorySection.vue'
 import AssistantAccessPanel from '@/components/settings/AssistantAccessPanel.vue'
+import PrivacyDisclosurePanel from '@/components/settings/PrivacyDisclosurePanel.vue'
 import SearchHistoryPrivacy from '@/components/settings/SearchHistoryPrivacy.vue'
 import LanguageSelector from '@/components/settings/LanguageSelector.vue'
 import type { SettingsSectionId } from '@/composables/useSettingsModal'
@@ -51,9 +52,13 @@ const { invoke } = useLocalApi()
 const { identity, lockVault: authLock, exportMnemonic: authExport, refreshProfile } = useAuth()
 const { activeProfileId, activeProfile, profiles } = useProfiles()
 const { status: p2pStatus, refreshStatus: refreshP2pStatus } = useP2P()
-const { theme, setTheme } = useTheme()
-const { shortcuts, updateShortcut, resetShortcut, resetAll: resetAllShortcuts } =
-  useKeyboardShortcuts()
+const {
+  tier: hubTier,
+  changedCount,
+  isFavorite: isHubFavorite,
+  toggleFavorite: toggleHubFavorite,
+  filterEntries: filterHubEntries,
+} = useSettingsHub()
 const router = useRouter()
 const route = useRoute()
 
@@ -109,14 +114,31 @@ const SECTIONS = computed<SectionMeta[]>(() => [
     keywords: ['display name', 'bio', 'stake address', 'payment address', 'peer id', 'profile hash', 'publish', 'did'] },
   { id: 'security', label: t('settings.nav.sections.security.label'), desc: t('settings.nav.sections.security.desc'),
     keywords: ['recovery phrase', 'mnemonic', 'export', 'seed', 'lock wallet', 'vault', 'biometric', 'touch id', 'face id', 'password',
-               'search history', 'recent searches', 'clear'],
-    groups: [{ id: 'privacy', keywords: ['privacy', 'search history', 'recent searches', 'clear'] }] },
+               'search history', 'recent searches', 'clear', 'privacy', 'credential sharing', 'disclosure', 'disclosure history', 'selective disclosure', 'stop sharing', 'public profile'],
+    // Search history sits below the disclosure controls, so its terms land on it directly.
+    groups: [{ id: 'search-history', keywords: ['search history', 'recent searches', 'clear search'] },
+             { id: 'privacy', keywords: ['privacy', 'search history', 'recent searches', 'clear', 'credential sharing', 'disclosure', 'disclosure history', 'selective disclosure', 'stop sharing', 'public profile'] }] },
   { id: 'personalization', label: t('settings.nav.sections.personalization.label'), desc: t('settings.nav.sections.personalization.desc'),
-    keywords: ['language', 'locale', 'translation', 'idioma', 'langue', 'भाषा', 'motion', 'animation', 'reduced', 'theme', 'light', 'dark', 'system', 'appearance', 'keyboard shortcuts', 'keybindings', 'hotkeys'] },
+    keywords: ['language', 'locale', 'translation', 'idioma', 'langue', 'भाषा', 'motion', 'animation', 'reduced', 'theme', 'light', 'dark', 'system', 'appearance', 'accent', 'density', 'contrast', 'font', 'navigation', 'mobile tabs', 'sidebar', 'top bar', 'landing page', 'home', 'widgets', 'dashboard', 'workspaces', 'keyboard shortcuts', 'keybindings', 'hotkeys', 'touch gestures', 'gestures', 'swipe', 'double tap', 'learning', 'reader', 'focus', 'planner', 'revision', 'analytics', 'study', 'notebook', 'notifications', 'quiet hours', 'availability', 'do not disturb', 'dnd', 'urgent alerts'],
+    groups: [
+      { id: 'appearance', keywords: ['theme', 'accent', 'density', 'contrast', 'font', 'motion', 'haptics', 'appearance'] },
+      { id: 'navigation', keywords: ['navigation', 'tabs', 'mobile', 'sidebar', 'top bar', 'pin', 'landing'] },
+      { id: 'dashboard', keywords: ['home', 'widgets', 'dashboard', 'reorder'] },
+      { id: 'workspaces', keywords: ['workspace', 'workspaces', 'all learning', 'filter'] },
+      { id: 'learning', keywords: ['learning', 'reader', 'focus', 'planner', 'revision', 'analytics', 'study', 'notebook'] },
+      { id: 'input', keywords: ['keyboard shortcuts', 'keybindings', 'hotkeys', 'touch gestures', 'gestures', 'swipe', 'double tap'] },
+      { id: 'notifications', keywords: ['notifications', 'quiet hours', 'availability', 'focus', 'do not disturb', 'dnd', 'urgent alerts'] },
+    ] },
   { id: 'system', label: t('settings.nav.sections.system.label'), desc: t('settings.nav.sections.system.desc'),
-    keywords: ['storage', 'disk', 'quota', 'cache', 'free space', 'evict', 'network', 'p2p', 'node', 'peers'] },
+    keywords: ['storage', 'disk', 'quota', 'cache', 'free space', 'evict', 'network', 'p2p', 'node', 'peers', 'sync', 'devices', 'paired devices', 'conflicts', 'offline', 'backup', 'recovery', 'encrypted backup'],
+    groups: [
+      { id: 'sync-backup', keywords: ['sync', 'devices', 'paired devices', 'conflicts', 'offline', 'backup', 'recovery', 'encrypted backup'] },
+    ] },
   { id: 'plugins', label: t('settings.nav.sections.plugins.label'), desc: t('settings.nav.sections.plugins.desc'),
-    keywords: ['plugin', 'install', 'uninstall', 'enable', 'disable', 'capability', 'donate', 'instructor', 'review', 'irl', 'music'] },
+    keywords: ['plugin', 'install', 'uninstall', 'enable', 'disable', 'capability', 'donate', 'instructor', 'review', 'irl', 'music', 'safe mode', 'automation', 'rules', 'reminders', 'when', 'if', 'then'],
+    groups: [
+      { id: 'automation', keywords: ['automation', 'rules', 'reminders', 'when', 'if', 'then', 'review queue'] },
+    ] },
   { id: 'guardian', label: t('settings.nav.sections.guardian.label'), desc: t('settings.nav.sections.guardian.desc'),
     keywords: ['guardian', 'parent', 'oversight', 'minor', 'ward', 'family', 'link', 'unlink'] },
   { id: 'integrity', label: t('settings.nav.sections.integrity.label'), desc: t('settings.nav.sections.integrity.desc'),
@@ -125,27 +147,48 @@ const SECTIONS = computed<SectionMeta[]>(() => [
     keywords: ['organisation', 'organization', 'employer', 'institution', 'who asked', 'who looked', 'access',
                'share', 'sync', 'revoke', 'stop sharing', 'requests', 'interview', 'offer', 'assessment', 'visibility'] },
   { id: 'assistants', label: t('settings.nav.sections.assistants.label'), desc: t('settings.nav.sections.assistants.desc'),
-    keywords: ['assistant', 'mcp', 'model context protocol', 'claude', 'ai', 'connection', 'grant', 'revoke'] },
+    keywords: ['assistant', 'mcp', 'model context protocol', 'claude', 'ai', 'local only', 'local models', 'memory', 'learning memory', 'memory proposals', 'connection', 'grant', 'revoke'] },
   { id: 'advanced', label: t('settings.nav.sections.advanced.label'), desc: t('settings.nav.sections.advanced.desc'),
     keywords: ['advanced', 'all settings', 'sync', 'sentinel', 'notifications', 'flags'] },
 ])
 
-const THEME_LABELS: Record<'light' | 'dark' | 'system', string> = {
-  light: 'settings.personalization.themeLight',
-  dark: 'settings.personalization.themeDark',
-  system: 'settings.personalization.themeSystem',
-}
-function themeLabel(opt: 'light' | 'dark' | 'system'): string {
-  return t(THEME_LABELS[opt])
-}
+const ESSENTIAL_SECTION_IDS = new Set<SettingsSectionId>([
+  'account',
+  'security',
+  'personalization',
+  'guardian',
+  'organisations',
+])
+const ADVANCED_SECTION_IDS = new Set<SettingsSectionId>([
+  'system',
+  'plugins',
+  'integrity',
+  'assistants',
+  'advanced',
+  'developer',
+])
+const showFavoritesOnly = ref(false)
 
 // ---- Search ----
 const searchQuery = ref('')
 const filteredSections = computed<SectionMeta[]>(() => {
   const terms = searchTerms(searchQuery.value)
-  if (!terms.length) return SECTIONS.value
-  return SECTIONS.value.filter((s) => matchesAllTerms([s.label, s.desc, ...s.keywords], terms))
+  return SECTIONS.value.filter((s) => {
+    if (showFavoritesOnly.value && !isHubFavorite(`section:${s.id}`)) return false
+    if (terms.length) {
+      return matchesAllTerms([s.label, s.desc, ...s.keywords], terms)
+    }
+    if (!showFavoritesOnly.value) {
+      if (hubTier.value === 'essentials') return ESSENTIAL_SECTION_IDS.has(s.id)
+      if (hubTier.value === 'advanced') return ADVANCED_SECTION_IDS.has(s.id)
+    }
+    return true
+  })
 })
+
+const matchingRegistrySettings = computed(() =>
+  searchQuery.value.trim() ? filterHubEntries(searchQuery.value).slice(0, 8) : [],
+)
 
 // Installed plugins and their manifest-declared settings join the search.
 // The index is reloaded each time a search starts, so a plugin installed or
@@ -171,7 +214,9 @@ watch(pluginResults, async (results) => {
     if (url) pluginThumbs.value = { ...pluginThumbs.value, [r.plugin_cid]: url }
   }
 })
-const searchHasResults = computed(() => filteredSections.value.length > 0 || pluginResults.value.length > 0)
+const searchHasResults = computed(
+  () => filteredSections.value.length > 0 || pluginResults.value.length > 0 || matchingRegistrySettings.value.length > 0,
+)
 
 /** Open a plugin's settings page, scrolled to one setting when given. */
 function openPluginSettings(cid: string, settingKey: string | null) {
@@ -382,26 +427,6 @@ async function freeSpace() {
   }
 }
 
-// ---- Keyboard shortcut recording ----
-const recordingShortcutId = ref<string | null>(null)
-
-function startRecording(id: string) {
-  recordingShortcutId.value = id
-}
-
-function cancelRecording() {
-  recordingShortcutId.value = null
-}
-
-function onShortcutKeydown(e: KeyboardEvent) {
-  e.preventDefault()
-  e.stopPropagation()
-  const combo = comboFromEvent(e)
-  if (!combo || !recordingShortcutId.value) return
-  updateShortcut(recordingShortcutId.value, combo)
-  recordingShortcutId.value = null
-}
-
 // ---- Lifecycle: refresh when opened ----
 async function hydrate() {
   if (identity.value) {
@@ -598,7 +623,7 @@ function onSectionClick(s: SectionMeta) {
   <div class="settings-page flex w-full flex-1 min-h-0 flex-col md:flex-row overflow-hidden bg-background" :class="{ 'settings-page--detail': showingSection }">
             <!-- Sidebar nav -->
             <aside class="settings-sidebar min-h-0 md:w-64 md:border-e border-border bg-muted/20 flex flex-col">
-              <div class="px-4 py-3 md:pt-5">
+              <div class="px-4 pt-3 pb-3 md:pt-5 md:pb-2.5">
                 <h2 ref="navigationHeading" tabindex="-1" class="hidden md:block md:text-sm font-semibold md:tracking-wide md:uppercase text-foreground md:text-muted-foreground mb-4">
                   {{ $t('settings.nav.heading') }}
                 </h2>
@@ -626,38 +651,119 @@ function onSectionClick(s: SectionMeta) {
                     </svg>
                   </button>
                 </div>
+
               </div>
 
-              <nav class="min-h-0 flex-1 overflow-y-auto px-3 pb-4 md:px-2" :aria-label="$t('settings.nav.heading')">
+              <!-- Phones scroll the hub filters away with the list, keeping only
+                   search pinned; wider screens keep them pinned above the list. -->
+              <div data-settings-list class="min-h-0 flex-1 overflow-y-auto md:flex md:flex-col md:overflow-hidden">
+                <!-- Settings Hub: Essentials / Advanced / All + Favorites + Changed -->
+                <div class="space-y-2 px-4 pb-3 md:shrink-0">
+                  <div class="grid grid-cols-3 rounded-lg border border-border bg-background/70 p-0.5 text-xs md:text-[11px]" role="group" :aria-label="$t('settings.hub.tierLabel')">
+                    <button
+                      v-for="mode in SETTINGS_TIERS"
+                      :key="mode"
+                      type="button"
+                      class="min-h-11 rounded-md py-1 font-medium transition-colors md:min-h-0"
+                      :class="hubTier === mode && !showFavoritesOnly
+                        ? 'bg-primary text-primary-foreground'
+                        : 'text-muted-foreground hover:text-foreground'"
+                      :aria-pressed="hubTier === mode && !showFavoritesOnly"
+                      :data-testid="`hub-tier-${mode}`"
+                      @click="hubTier = mode; showFavoritesOnly = false"
+                    >
+                      {{ mode === 'essentials' ? $t('settings.hub.tierEssentials') : mode === 'advanced' ? $t('settings.hub.tierAdvanced') : $t('settings.hub.tierAll') }}
+                    </button>
+                  </div>
+                  <div class="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      class="min-h-11 flex-1 rounded-md border px-2 py-1 text-xs font-medium transition-colors md:min-h-0 md:text-[11px]"
+                      :class="showFavoritesOnly
+                        ? 'border-primary bg-primary/10 text-primary'
+                        : 'border-border text-muted-foreground hover:text-foreground'"
+                      :aria-pressed="showFavoritesOnly"
+                      data-testid="hub-filter-favorites"
+                      @click="showFavoritesOnly = !showFavoritesOnly"
+                    >
+                      <span aria-hidden="true">★</span> {{ $t('settings.hub.filterFavorites') }}
+                    </button>
+                    <button
+                      type="button"
+                      class="min-h-11 flex-1 rounded-md border border-border px-2 py-1 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors md:min-h-0 md:text-[11px]"
+                      data-testid="hub-filter-changed"
+                      @click="setSection('advanced')"
+                    >
+                      {{ $t('settings.hub.filterChanged', { count: changedCount }) }}
+                    </button>
+                  </div>
+                </div>
+
+              <nav class="px-3 pb-4 md:min-h-0 md:flex-1 md:overflow-y-auto md:px-2" :aria-label="$t('settings.nav.heading')">
+                <span id="settings-fav-action" hidden>{{ $t('settings.hub.favoriteAdd') }}</span>
                 <p v-if="!searchHasResults" class="px-3 py-4 text-xs text-muted-foreground">
                   {{ $t('settings.nav.noMatch', { query: searchQuery }) }}
                 </p>
-                <button
+                <div
                   v-for="s in filteredSections"
                   :key="s.id"
-                  class="settings-nav-item pressable selection-indicator"
-                  :class="{ 'settings-nav-item--active': activeSection === s.id && showingSection }"
-                  :aria-current="activeSection === s.id && showingSection ? 'page' : undefined"
-                  @click="onSectionClick(s)"
+                  class="flex items-center gap-1"
                 >
-                  <span class="settings-nav-icon" aria-hidden="true">
-                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75">
-                      <path stroke-linecap="round" stroke-linejoin="round" :d="SECTION_ICONS[s.id]" />
-                    </svg>
-                  </span>
-                  <span class="flex flex-1 flex-col text-start min-w-0">
-                    <span class="text-sm font-medium truncate">{{ s.label }}</span>
-                    <span class="mt-1 text-xs leading-relaxed text-muted-foreground md:truncate md:text-[11px]">{{ s.desc }}</span>
-                    <span v-if="matchedKeywords(s).length" class="flex flex-wrap gap-1 mt-1">
-                      <span
-                        v-for="kw in matchedKeywords(s)"
-                        :key="kw"
-                        class="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] text-primary"
-                      >{{ kw }}</span>
+                  <button
+                    class="settings-nav-item pressable selection-indicator flex-1 min-w-0"
+                    :class="{ 'settings-nav-item--active': activeSection === s.id && showingSection }"
+                    :aria-current="activeSection === s.id && showingSection ? 'page' : undefined"
+                    @click="onSectionClick(s)"
+                  >
+                    <span class="settings-nav-icon" aria-hidden="true">
+                      <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75">
+                        <path stroke-linecap="round" stroke-linejoin="round" :d="SECTION_ICONS[s.id]" />
+                      </svg>
                     </span>
-                  </span>
-                  <svg class="h-4 w-4 shrink-0 text-muted-foreground md:hidden rtl:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
-                </button>
+                    <span class="flex flex-1 flex-col text-start min-w-0">
+                      <span :id="`settings-section-label-${s.id}`" class="text-sm font-medium truncate">{{ s.label }}</span>
+                      <span class="mt-1 text-xs leading-relaxed text-muted-foreground md:truncate md:text-[11px]">{{ s.desc }}</span>
+                      <span v-if="matchedKeywords(s).length" class="flex flex-wrap gap-1 mt-1">
+                        <span
+                          v-for="kw in matchedKeywords(s)"
+                          :key="kw"
+                          class="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] text-primary"
+                        >{{ kw }}</span>
+                      </span>
+                    </span>
+                    <svg class="h-4 w-4 shrink-0 text-muted-foreground md:hidden rtl:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
+                  </button>
+                  <button
+                    type="button"
+                    class="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-sm transition-colors md:h-auto md:w-auto md:px-1.5 md:py-1 md:text-xs"
+                    :class="isHubFavorite(`section:${s.id}`) ? 'text-warning' : 'text-muted-foreground/50 hover:text-muted-foreground md:text-muted-foreground/30'"
+                    :aria-labelledby="`settings-fav-action settings-section-label-${s.id}`"
+                    :aria-pressed="isHubFavorite(`section:${s.id}`)"
+                    :data-testid="`hub-fav-section-${s.id}`"
+                    @click.stop="toggleHubFavorite(`section:${s.id}`)"
+                  >
+                    <span aria-hidden="true">{{ isHubFavorite(`section:${s.id}`) ? '★' : '☆' }}</span>
+                  </button>
+                </div>
+
+                <!-- Search mode: matching individual settings keys -->
+                <div v-if="matchingRegistrySettings.length" class="mt-2">
+                  <p class="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    {{ $t('settings.hub.matchingSettings') }}
+                  </p>
+                  <button
+                    v-for="entry in matchingRegistrySettings"
+                    :key="entry.key"
+                    type="button"
+                    class="settings-nav-item pressable w-full"
+                    @click="setSection('advanced')"
+                  >
+                    <span class="flex flex-1 flex-col text-start min-w-0">
+                      <span class="text-xs font-medium truncate text-foreground">{{ entry.label }}</span>
+                      <span class="text-[11px] truncate text-muted-foreground">{{ entry.category }} · {{ entry.key }}</span>
+                    </span>
+                  </button>
+                </div>
 
                 <!-- Search mode: installed plugins and their settings -->
                 <div v-if="pluginResults.length" role="group" aria-labelledby="settings-plugin-results" class="mt-2">
@@ -698,6 +804,7 @@ function onSectionClick(s: SectionMeta) {
                   </div>
                 </div>
               </nav>
+              </div>
             </aside>
 
             <!-- Content panel -->
@@ -909,93 +1016,82 @@ function onSectionClick(s: SectionMeta) {
                     </div>
                   </div>
 
-                  <div data-settings-group="privacy" class="scroll-mt-4">
+                  <div data-settings-group="privacy" class="scroll-mt-4 space-y-6">
                     <h4 class="settings-group-title">{{ $t('settings.security.privacyTitle') }}</h4>
-                    <SearchHistoryPrivacy />
+                    <PrivacyDisclosurePanel />
+                    <div data-settings-group="search-history" class="scroll-mt-4">
+                      <SearchHistoryPrivacy />
+                    </div>
                   </div>
                 </template>
 
                 <!-- ──────────── Personalization ──────────── -->
                 <template v-else-if="activeSection === 'personalization'">
-                  <MotionSettings />
+                  <AppearancePanel />
+
                   <div>
                     <h4 class="settings-group-title">{{ t('common.language.label') }}</h4>
                     <LanguageSelector />
                   </div>
 
-                  <div>
-                    <h4 class="settings-group-title">{{ $t('settings.personalization.themeTitle') }}</h4>
-                    <div class="grid grid-cols-3 gap-2">
-                      <button
-                        v-for="opt in (['light', 'dark', 'system'] as const)"
-                        :key="opt"
-                        class="theme-card pressable"
-                        :class="{ 'theme-card--active': theme === opt }"
-                        :aria-pressed="theme === opt"
-                        @click="setTheme(opt)"
-                      >
-                        <span class="theme-card-swatch" :class="`theme-card-swatch--${opt}`" aria-hidden="true" />
-                        <span class="text-sm">{{ themeLabel(opt) }}</span>
-                      </button>
+                  <NavigationPersonalizationPanel />
+
+                  <div data-settings-group="dashboard" class="scroll-mt-4">
+                    <WidgetConfigPanel />
+                  </div>
+
+                  <WorkspacesPanel />
+
+                  <div data-settings-group="learning" class="scroll-mt-4 space-y-3">
+                    <h4 class="settings-group-title">{{ t('learn.reader.modalTitle') }}</h4>
+                    <div class="rounded-xl border border-border bg-card p-4 flex flex-wrap items-center justify-between gap-3">
+                      <div class="min-w-0">
+                        <p class="text-sm font-medium text-foreground">{{ t('learn.planner.title') }}</p>
+                        <p class="text-xs text-muted-foreground mt-0.5">{{ t('learn.planner.subtitle') }}</p>
+                      </div>
+                      <div class="flex flex-wrap items-center gap-2">
+                        <ReaderFocusControls :is-text-lesson="true" />
+                        <AppButton
+                          variant="outline"
+                          size="sm"
+                          data-testid="settings-open-notebook"
+                          @click="router.push('/learning/notebook')"
+                        >
+                          {{ t('learn.notebook.title') }}
+                        </AppButton>
+                      </div>
                     </div>
                   </div>
 
-                  <div>
-                    <div class="flex items-center justify-between mb-3">
-                      <h4 class="settings-group-title mb-0">{{ $t('settings.personalization.shortcutsTitle') }}</h4>
-                      <AppButton variant="ghost" size="sm" @click="resetAllShortcuts">
-                        {{ $t('settings.personalization.resetAll') }}
-                      </AppButton>
-                    </div>
-                    <p class="text-xs text-muted-foreground mb-3">
-                      {{ $t('settings.personalization.shortcutsHint') }}
-                    </p>
-                    <div class="divide-y divide-border/50 rounded-lg border border-border">
-                      <div
-                        v-for="def in Object.values(shortcuts)"
-                        :key="def.id"
-                        class="flex items-center justify-between px-4 py-3"
-                      >
-                        <span class="text-sm text-foreground">{{ shortcutName(def) }}</span>
-                        <div class="flex items-center gap-2">
-                          <template v-if="recordingShortcutId === def.id">
-                            <kbd
-                              class="inline-flex min-w-[60px] items-center justify-center rounded-md border border-primary bg-primary/10 px-2 py-1 font-mono text-xs text-primary animate-pulse"
-                              tabindex="0"
-                              autofocus
-                              @keydown="onShortcutKeydown"
-                              @blur="cancelRecording"
-                            >
-                              {{ $t('settings.personalization.pressKeys') }}
-                            </kbd>
-                          </template>
-                          <template v-else>
-                            <button
-                              class="inline-flex min-w-[60px] items-center justify-center rounded-md border border-border bg-muted/30 px-2 py-1 font-mono text-xs text-foreground transition-colors hover:bg-muted/60"
-                              @click="startRecording(def.id)"
-                            >
-                              {{ formatCombo(def.keys) }}
-                            </button>
-                          </template>
-                          <button
-                            v-if="def.keys.key !== def.defaultKeys.key || def.keys.mod !== def.defaultKeys.mod || def.keys.shift !== def.defaultKeys.shift || def.keys.alt !== def.defaultKeys.alt"
-                            class="text-xs text-muted-foreground hover:text-foreground transition-colors"
-                            :title="$t('settings.personalization.resetToDefault')"
-                            @click="resetShortcut(def.id)"
-                          >
-                            {{ $t('settings.personalization.reset') }}
-                          </button>
-                        </div>
-                      </div>
-                    </div>
+                  <div data-settings-group="input" class="scroll-mt-4">
+                    <KeyboardGesturesSettingsPanel />
                   </div>
                 </template>
 
                 <!-- ──────────── System ──────────── -->
                 <template v-else-if="activeSection === 'system'">
                   <UpdatePanel />
-                  <NotificationsPanel />
+                  <div data-settings-group="notifications" class="scroll-mt-4">
+                    <NotificationsPanel />
+                  </div>
                   <SearchPackSetting />
+
+                  <div data-settings-group="sync-backup" class="scroll-mt-4">
+                    <h4 class="settings-group-title">{{ $t('dashboard.sync.title') }}</h4>
+                    <div class="rounded-lg border border-border p-4 flex flex-wrap items-center justify-between gap-3">
+                      <p class="text-sm text-muted-foreground">{{ $t('dashboard.sync.subtitle') }}</p>
+                      <div class="flex flex-wrap items-center gap-2">
+                        <AppButton
+                          variant="outline"
+                          size="sm"
+                          data-testid="settings-open-sync"
+                          @click="router.push('/sync')"
+                        >
+                          {{ $t('dashboard.sync.title') }}
+                        </AppButton>
+                      </div>
+                    </div>
+                  </div>
 
                   <div>
                     <h4 class="settings-group-title">{{ $t('settings.storage.title') }}</h4>
@@ -1097,7 +1193,12 @@ function onSectionClick(s: SectionMeta) {
                 <!-- ──────────── Plugins ──────────── -->
                 <template v-else-if="activeSection === 'plugins'">
                   <PluginSettingsView v-if="activePluginCid" :key="activePluginCid" :cid="activePluginCid" @changed="loadPluginIndex" />
-                  <PluginsPanel v-else />
+                  <template v-else>
+                    <PluginsPanel />
+                    <div data-settings-group="automation" class="scroll-mt-4 border-t border-border/60 pt-6">
+                      <AutomationPanel />
+                    </div>
+                  </template>
                 </template>
 
                 <!-- ──────────── Guardian (oversight transparency) ──────────── -->

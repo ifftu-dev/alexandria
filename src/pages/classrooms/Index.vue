@@ -1,3 +1,87 @@
+<script setup lang="ts">
+import { computed, ref, onMounted, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { useRouter } from 'vue-router'
+import { useClassroom } from '@/composables/useClassroom'
+import { useSettings } from '@/composables/useSettings'
+import { ALL_LEARNING_WORKSPACE_ID, useWorkspaces } from '@/composables/useWorkspaces'
+import { AppBadge, AppButton, AppModal, MotionList } from '@/components/ui'
+import WorkspaceSwitcherBar from '@/components/workspaces/WorkspaceSwitcherBar.vue'
+import {
+  ROLE_PREFERENCE_KEYS,
+  normalizeClassroomOverrides,
+  useRolePreference,
+} from '@/utils/rolePreferences'
+
+const { t } = useI18n()
+const router = useRouter()
+const { classrooms, loading, lastError, loadClassrooms, createClassroom } = useClassroom()
+const {
+  activeWorkspaceId,
+  activeWorkspace,
+  switchWorkspace,
+  includesClassroom,
+} = useWorkspaces()
+const overridesPref = useRolePreference(
+  ROLE_PREFERENCE_KEYS.CLASSROOMS_OVERRIDES,
+  normalizeClassroomOverrides,
+)
+
+const isPinned = (id: string) => Boolean(overridesPref.value.value[id]?.pinned)
+const workspaceActionError = ref<string | null>(null)
+
+const visibleClassrooms = computed(() =>
+  classrooms.value.filter((c) => includesClassroom(c.id)),
+)
+
+const orderedClassrooms = computed(() =>
+  visibleClassrooms.value
+    .slice()
+    .sort((a, b) => Number(isPinned(b.id)) - Number(isPinned(a.id))),
+)
+
+watch(activeWorkspaceId, () => {
+  workspaceActionError.value = null
+})
+
+async function showAllLearning() {
+  workspaceActionError.value = null
+  try {
+    await switchWorkspace(ALL_LEARNING_WORKSPACE_ID)
+  } catch {
+    workspaceActionError.value = t('settings.workspaces.actionError')
+  }
+}
+
+const showCreate = ref(false)
+const creating = ref(false)
+const form = ref({ name: '', description: '', iconEmoji: '' })
+
+onMounted(() => {
+  void useSettings().initialize().catch(() => {})
+  void loadClassrooms()
+})
+
+async function handleCreate() {
+  if (!form.value.name.trim()) return
+  creating.value = true
+  try {
+    const classroom = await createClassroom(
+      form.value.name.trim(),
+      form.value.description.trim() || undefined,
+      form.value.iconEmoji.trim() || undefined,
+    )
+    if (classroom) {
+      showCreate.value = false
+      form.value = { name: '', description: '', iconEmoji: '' }
+      router.push({ name: 'classroom', params: { id: classroom.id } })
+    }
+  } finally {
+    creating.value = false
+  }
+}
+</script>
+
 <template>
   <div>
     <!-- Header -->
@@ -9,6 +93,19 @@
       <AppButton variant="primary" size="sm" @click="showCreate = true">
         + {{ $t('classrooms.actions.createClassroom') }}
       </AppButton>
+    </div>
+
+    <!-- Workspace Switcher -->
+    <div class="px-6 pt-4">
+      <WorkspaceSwitcherBar
+        class="mb-0"
+        test-id-prefix="classrooms"
+        :shown="orderedClassrooms.length"
+        :total="classrooms.length"
+      />
+      <p v-if="workspaceActionError" role="alert" class="mt-2 text-xs text-destructive">
+        {{ workspaceActionError }}
+      </p>
     </div>
 
     <!-- Loading -->
@@ -33,6 +130,31 @@
       </AppButton>
     </div>
 
+    <!-- Workspace-filtered empty state -->
+    <div
+      v-else-if="orderedClassrooms.length === 0 && activeWorkspace"
+      data-testid="classrooms-workspace-empty"
+      class="flex flex-col items-center justify-center py-20 text-center px-4"
+    >
+      <div class="w-16 h-16 rounded-2xl bg-primary/10 flex items-center justify-center text-3xl mb-4">
+        🏫
+      </div>
+      <h2 class="text-lg font-semibold text-foreground mb-2">
+        {{ $t('settings.workspaces.filteredEmptyClassroomsTitle', { workspace: activeWorkspace.name }) }}
+      </h2>
+      <p class="text-muted-foreground text-sm max-w-sm mb-6">
+        {{ $t('settings.workspaces.filteredEmptyClassroomsBody') }}
+      </p>
+      <div class="flex flex-wrap justify-center gap-2">
+        <AppButton variant="primary" data-testid="classrooms-workspace-show-all" @click="showAllLearning">
+          {{ $t('settings.workspaces.switchAllLearning') }}
+        </AppButton>
+        <AppButton variant="outline" @click="router.push('/settings/personalization?group=workspaces')">
+          {{ $t('settings.workspaces.manageItems') }}
+        </AppButton>
+      </div>
+    </div>
+
     <!-- Classroom grid -->
     <MotionList
       v-else
@@ -40,9 +162,10 @@
       class="p-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6"
     >
       <RouterLink
-        v-for="classroom in classrooms"
+        v-for="classroom in orderedClassrooms"
         :key="classroom.id"
         :to="{ name: 'classroom', params: { id: classroom.id } }"
+        data-testid="classroom-card"
         class="card pressable block p-4 hover:border-primary/50 [--press-scale:0.985]"
       >
         <!-- Icon + Name -->
@@ -52,8 +175,13 @@
           >
             {{ classroom.icon_emoji ?? '🏫' }}
           </div>
-          <div class="min-w-0">
-            <h3 class="font-semibold text-foreground truncate">{{ classroom.name }}</h3>
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-2">
+              <h3 class="font-semibold text-foreground truncate">{{ classroom.name }}</h3>
+              <AppBadge v-if="isPinned(classroom.id)" variant="primary" data-testid="classroom-pinned-badge">
+                {{ $t('classrooms.index.pinnedBadge') }}
+              </AppBadge>
+            </div>
             <div class="flex items-center gap-2 text-xs text-muted-foreground mt-0.5">
               <span>{{ $t('classrooms.members.count', { count: classroom.member_count ?? 0 }, classroom.member_count ?? 0) }}</span>
               <span class="opacity-40">·</span>
@@ -128,42 +256,3 @@
     </AppModal>
   </div>
 </template>
-
-<script setup lang="ts">
-import { ref, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
-import { useClassroom } from '@/composables/useClassroom'
-import { MotionList } from '@/components/ui'
-import AppButton from '@/components/ui/AppButton.vue'
-import AppModal from '@/components/ui/AppModal.vue'
-
-const router = useRouter()
-const { classrooms, loading, lastError, loadClassrooms, createClassroom } = useClassroom()
-
-const showCreate = ref(false)
-const creating = ref(false)
-const form = ref({ name: '', description: '', iconEmoji: '' })
-
-onMounted(() => {
-  loadClassrooms()
-})
-
-async function handleCreate() {
-  if (!form.value.name.trim()) return
-  creating.value = true
-  try {
-    const classroom = await createClassroom(
-      form.value.name.trim(),
-      form.value.description.trim() || undefined,
-      form.value.iconEmoji.trim() || undefined,
-    )
-    if (classroom) {
-      showCreate.value = false
-      form.value = { name: '', description: '', iconEmoji: '' }
-      router.push({ name: 'classroom', params: { id: classroom.id } })
-    }
-  } finally {
-    creating.value = false
-  }
-}
-</script>

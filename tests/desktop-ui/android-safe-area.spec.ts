@@ -43,7 +43,7 @@ test('an API 28 portrait phone keeps the top bar below the cutout and the tabs a
   await expect.poll(async () => (await box(appTopBar(page)))?.top).toBe(48)
   const tabs = await box(tabBar(page))
   expect(tabs?.bottom).toBe(846)
-  const lastTab = await box(tabBar(page).getByRole('button', { name: 'Skill Graph', exact: true }))
+  const lastTab = await box(tabBar(page).getByRole('button', { name: 'More', exact: true }))
   expect(lastTab!.bottom).toBeLessThanOrEqual(846 - 48)
 })
 

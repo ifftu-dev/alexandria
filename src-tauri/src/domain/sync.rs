@@ -163,7 +163,7 @@ pub struct DeviceSyncSummary {
 }
 
 /// Result of a sync operation.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SyncResult {
     /// Number of rows sent to remote.
     pub rows_sent: i64,
@@ -175,6 +175,27 @@ pub struct SyncResult {
     pub table_stats: Vec<(String, i64, i64)>,
     /// Duration in milliseconds.
     pub duration_ms: i64,
+    /// Per-peer outcome (synced, offline, or error).
+    #[serde(default)]
+    pub peer_outcomes: Vec<SyncPeerOutcome>,
+    /// Number of setting conflicts detected during this sync.
+    #[serde(default)]
+    pub conflicts_detected: i64,
+}
+
+/// Outcome of syncing with a single paired peer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SyncPeerOutcome {
+    pub device_id: String,
+    pub device_name: Option<String>,
+    pub peer_id: String,
+    /// `"synced"`, `"offline"`, or `"error"`.
+    pub status: String,
+    pub rows_sent: i64,
+    pub rows_received: i64,
+    pub rows_merged: i64,
+    pub conflicts_detected: i64,
+    pub error: Option<String>,
 }
 
 /// Sync history entry.
@@ -192,4 +213,280 @@ pub struct SyncHistoryEntry {
     pub rows_received: i64,
     /// Direction: push, pull, or bidirectional.
     pub direction: String,
+}
+
+/// User-selectable sync & preference backup categories.
+///
+/// Device-scoped settings, secrets, grants, and device layouts are never part
+/// of any syncable category.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SyncCategoryId {
+    Appearance,
+    Input,
+    Learning,
+    Notifications,
+    Chat,
+    Guardian,
+    Integrity,
+    Privacy,
+}
+
+impl SyncCategoryId {
+    pub const ALL: &'static [SyncCategoryId] = &[
+        SyncCategoryId::Appearance,
+        SyncCategoryId::Input,
+        SyncCategoryId::Learning,
+        SyncCategoryId::Notifications,
+        SyncCategoryId::Chat,
+        SyncCategoryId::Guardian,
+        SyncCategoryId::Integrity,
+        SyncCategoryId::Privacy,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Appearance => "appearance",
+            Self::Input => "input",
+            Self::Learning => "learning",
+            Self::Notifications => "notifications",
+            Self::Chat => "chat",
+            Self::Guardian => "guardian",
+            Self::Integrity => "integrity",
+            Self::Privacy => "privacy",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "appearance" => Some(Self::Appearance),
+            "input" => Some(Self::Input),
+            "learning" => Some(Self::Learning),
+            "notifications" => Some(Self::Notifications),
+            "chat" => Some(Self::Chat),
+            "guardian" => Some(Self::Guardian),
+            "integrity" => Some(Self::Integrity),
+            "privacy" => Some(Self::Privacy),
+            _ => None,
+        }
+    }
+}
+
+/// Per-profile category sync policy.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SyncCategoryPolicy {
+    #[serde(default = "default_true")]
+    pub appearance: bool,
+    #[serde(default = "default_true")]
+    pub input: bool,
+    #[serde(default = "default_true")]
+    pub learning: bool,
+    #[serde(default = "default_true")]
+    pub notifications: bool,
+    #[serde(default = "default_true")]
+    pub chat: bool,
+    #[serde(default = "default_true")]
+    pub guardian: bool,
+    #[serde(default = "default_true")]
+    pub integrity: bool,
+    #[serde(default = "default_true")]
+    pub privacy: bool,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+impl Default for SyncCategoryPolicy {
+    fn default() -> Self {
+        Self {
+            appearance: true,
+            input: true,
+            learning: true,
+            notifications: true,
+            chat: true,
+            guardian: true,
+            integrity: true,
+            privacy: true,
+        }
+    }
+}
+
+impl SyncCategoryPolicy {
+    pub fn is_enabled(&self, category: SyncCategoryId) -> bool {
+        match category {
+            SyncCategoryId::Appearance => self.appearance,
+            SyncCategoryId::Input => self.input,
+            SyncCategoryId::Learning => self.learning,
+            SyncCategoryId::Notifications => self.notifications,
+            SyncCategoryId::Chat => self.chat,
+            SyncCategoryId::Guardian => self.guardian,
+            SyncCategoryId::Integrity => self.integrity,
+            SyncCategoryId::Privacy => self.privacy,
+        }
+    }
+}
+
+/// How cross-device setting conflicts are handled on this device.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SyncConflictStrategy {
+    /// Apply the newer `updated_at` value automatically (default).
+    #[default]
+    Lww,
+    /// Keep the local value when both sides differ and record the conflict for review.
+    KeepLocal,
+    /// Prefer the remote value whenever it differs from local.
+    KeepRemote,
+    /// Hold conflicting remote changes for manual review without overwriting local.
+    Manual,
+}
+
+impl SyncConflictStrategy {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Lww => "lww",
+            Self::KeepLocal => "keep_local",
+            Self::KeepRemote => "keep_remote",
+            Self::Manual => "manual",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "lww" => Some(Self::Lww),
+            "keep_local" => Some(Self::KeepLocal),
+            "keep_remote" => Some(Self::KeepRemote),
+            "manual" => Some(Self::Manual),
+            _ => None,
+        }
+    }
+}
+
+/// A detected setting conflict between this device and a paired peer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SyncConflict {
+    pub key: String,
+    pub category: SyncCategoryId,
+    pub label: String,
+    pub local_value: String,
+    pub local_updated_at: String,
+    pub remote_value: String,
+    pub remote_updated_at: String,
+    pub peer_id: String,
+    pub detected_at: String,
+}
+
+/// User resolution choice for a pending conflict.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SyncConflictChoice {
+    KeepLocal,
+    ApplyRemote,
+}
+
+/// KDF parameters embedded in an encrypted preference backup envelope.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BackupKdfParams {
+    pub algorithm: String,
+    pub version: u32,
+    pub memory_kib: u32,
+    pub iterations: u32,
+    pub parallelism: u32,
+    pub salt_b64: String,
+}
+
+/// Portable encrypted preference backup envelope.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EncryptedBackupEnvelope {
+    pub format: String,
+    pub version: u32,
+    pub created_at: String,
+    pub kdf: BackupKdfParams,
+    pub cipher: String,
+    pub nonce_b64: String,
+    pub ciphertext_b64: String,
+}
+
+/// Result returned when creating an encrypted preference backup.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BackupExportResult {
+    pub bundle_json: String,
+    pub created_at: String,
+    pub included_categories: Vec<SyncCategoryId>,
+    pub setting_count: usize,
+    pub excluded_classes: Vec<String>,
+    pub cipher: String,
+    pub kdf: String,
+}
+
+/// Status of a single entry when inspecting a backup against current profile settings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BackupDiffStatus {
+    Unchanged,
+    Changed,
+    Added,
+    Rejected,
+}
+
+/// Diff row for one preference key inside an inspected backup.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BackupSettingDiff {
+    pub key: String,
+    pub category: Option<SyncCategoryId>,
+    pub label: String,
+    pub current_value: String,
+    pub backup_value: String,
+    pub default_value: String,
+    pub status: BackupDiffStatus,
+    pub reject_reason: Option<String>,
+}
+
+/// Per-category summary of an inspected backup.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BackupCategorySummary {
+    pub category: SyncCategoryId,
+    pub total: usize,
+    pub changed: usize,
+    pub unchanged: usize,
+    pub rejected: usize,
+}
+
+/// Verified inspection + diff result for an encrypted preference backup.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BackupInspectResult {
+    pub verified: bool,
+    pub format_version: u32,
+    pub created_at: String,
+    pub cipher: String,
+    pub kdf: String,
+    pub excluded_classes: Vec<String>,
+    pub categories: Vec<BackupCategorySummary>,
+    pub diffs: Vec<BackupSettingDiff>,
+    pub changed_count: usize,
+    pub unchanged_count: usize,
+    pub rejected_count: usize,
+}
+
+/// A preference restored from an encrypted backup that is held locally on this
+/// device until the user explicitly reviews and releases it for cross-device sync.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RestoredLocalHoldEntry {
+    pub key: String,
+    pub category: SyncCategoryId,
+    pub label: String,
+    pub restored_value: String,
+    pub held_at: String,
+}
+
+/// Outcome of selectively restoring verified preference entries.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BackupRestoreResult {
+    pub applied_keys: Vec<String>,
+    pub skipped_keys: Vec<String>,
+    pub rejected_keys: Vec<String>,
+    /// Applied keys placed on durable local hold until explicit sync review.
+    #[serde(default)]
+    pub held_keys: Vec<String>,
 }

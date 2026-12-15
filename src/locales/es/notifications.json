@@ -112,6 +112,36 @@
     "permission": "Solicitar permiso",
     "permissionGranted": "El sistema permite los avisos.",
     "permissionDenied": "El sistema bloquea los avisos. Permite las notificaciones de Alexandria en los ajustes del dispositivo.",
-    "permissionPromptUnavailable": "El sistema no pudo pedir permiso. Permite las notificaciones de Alexandria en los ajustes del dispositivo."
+    "permissionPromptUnavailable": "El sistema no pudo pedir permiso. Permite las notificaciones de Alexandria en los ajustes del dispositivo.",
+    "availability": {
+      "title": "Disponibilidad",
+      "description": "Elige si las nuevas notificaciones pueden interrumpirte con avisos. Tu bandeja seguirá registrando las actualizaciones permitidas.",
+      "available": "Disponible",
+      "availableHint": "Entrega los avisos normalmente fuera de las horas de silencio.",
+      "focus": "Concentración",
+      "focusHint": "Silencia los avisos no urgentes mientras mantiene actualizada tu bandeja.",
+      "dnd": "No molestar",
+      "dndHint": "Silencia de inmediato todas las interrupciones no urgentes."
+    },
+    "quietHours": {
+      "title": "Horas de silencio",
+      "enabled": "Activar horas de silencio",
+      "enabledHint": "Silencia los avisos no urgentes durante una franja diaria en tu hora local.",
+      "start": "Hora de inicio",
+      "end": "Hora de fin",
+      "overnightHint": "Continúa durante la noche hasta la mañana siguiente.",
+      "urgentOverride": "Permitir alertas de seguridad urgentes",
+      "urgentOverrideHint": "Permite que las alertas de seguridad urgentes interrumpan incluso durante las horas de silencio, Concentración o No molestar."
+    },
+    "communication": {
+      "title": "Categorías de comunicación",
+      "description": "Elige qué tipos de actualizaciones se registran y entregan.",
+      "classroom": "Actividad del aula",
+      "classroomHint": "Llamadas del aula y solicitudes para unirse a aulas que moderas.",
+      "credentials": "Credenciales",
+      "credentialsHint": "Nuevas credenciales verificadas emitidas para tu perfil.",
+      "interviews": "Entrevistas, ofertas y solicitudes",
+      "interviewsHint": "Invitaciones a entrevistas, salas abiertas, ofertas, solicitudes de acceso y solicitudes de evaluación."
+    }
   }
 }

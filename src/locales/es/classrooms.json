@@ -5,7 +5,8 @@
     "loading": "Cargando aulas…",
     "emptyTitle": "Aún no hay aulas",
     "emptyBody": "Crea un aula para iniciar un espacio de aprendizaje en grupo, o únete a una solicitando acceso.",
-    "createFirst": "Crea tu primera aula"
+    "createFirst": "Crea tu primera aula",
+    "pinnedBadge": "Fijada"
   },
   "actions": {
     "create": "Crear",
@@ -53,7 +54,27 @@
     "leave": "Abandonar",
     "confirmKick": "¿Seguro que quieres quitar a este miembro?",
     "confirmArchive": "¿Archivar esta aula? Esto no se puede deshacer.",
-    "confirmLeave": "¿Abandonar esta aula?"
+    "confirmLeave": "¿Abandonar esta aula?",
+    "personalPreferences": {
+      "title": "Preferencias personales del aula",
+      "scopeBadge": "Preferencia personal",
+      "subtitle": "Cambia solo cómo ves esta aula. Las reglas compartidas, canales y permisos de los miembros no se modifican.",
+      "resetAllRoom": "Restablecer ajustes del aula",
+      "removeOverride": "Quitar ajuste",
+      "resetDefault": "Restablecer",
+      "pinLabel": "Fijar aula",
+      "pinHint": "Mantén esta aula al principio de tu lista de aulas.",
+      "compactLabel": "Mensajes compactos",
+      "compactHint": "Usa un espaciado vertical más estrecho entre los mensajes de esta aula.",
+      "channelTypeLabel": "Tipo de canal nuevo predeterminado",
+      "channelTypeHint": "Preselecciona el tipo de canal cuando añades uno en esta aula.",
+      "memberPanelLabel": "Mostrar panel de miembros en escritorio",
+      "memberPanelHint": "Mantén abierta de forma predeterminada la lista de miembros en este dispositivo.",
+      "provenance": {
+        "inherited_default": "Valor predeterminado heredado",
+        "custom_override": "Ajuste personalizado"
+      }
+    }
   },
   "nav": {
     "settings": "Ajustes"

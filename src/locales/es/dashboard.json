@@ -229,7 +229,15 @@
       "name": "Nombre",
       "platform": "Plataforma",
       "unknown": "Desconocido",
-      "online": "En línea"
+      "online": "En línea",
+      "rename": "Renombrar",
+      "saveName": "Guardar nombre",
+      "namePlaceholder": "p. ej. Portátil del trabajo",
+      "unnamed": "Dispositivo sin nombre",
+      "remove": "Eliminar",
+      "removeConfirmTitle": "¿Eliminar dispositivo vinculado?",
+      "removeConfirmBody": "Eliminar {name} borra su clave compartida de sincronización en este dispositivo. Dejará de sincronizarse hasta volver a vincularlo.",
+      "removeConfirmAction": "Eliminar dispositivo"
     },
     "pair": {
       "heading": "Emparejar un dispositivo",
@@ -254,6 +262,158 @@
       "heading": "Historial de sincronización",
       "emptyTitle": "No hay historial de sincronización",
       "emptyBody": "Tu historial de sincronización aparecerá aquí después de tu primera sincronización."
+    },
+    "tabs": {
+      "sync": "Sincronización y dispositivos",
+      "backup": "Copia de preferencias",
+      "recovery": "Recuperación de cuenta"
+    },
+    "offline": {
+      "nodeStoppedTitle": "El nodo P2P está sin conexión",
+      "nodeStoppedBody": "Los cambios locales se guardan y quedan en cola en este dispositivo. Inicia el nodo P2P en Ajustes del sistema para vincular o sincronizar con tus otros dispositivos.",
+      "peersUnreachable": "No se pudo conectar con {count} dispositivo vinculado. Los cambios en cola permanecen aquí y se sincronizarán cuando vuelva a estar en línea.",
+      "peerStatusSynced": "Sincronizado",
+      "peerStatusOffline": "Sin conexión",
+      "peerStatusError": "Error"
+    },
+    "categories": {
+      "heading": "Categorías de sincronización del perfil",
+      "subtitle": "Elige qué categorías de preferencias y aprendizaje se sincronizan entre los dispositivos vinculados a este perfil. Los permisos, secretos y diseños de dispositivo nunca se sincronizan.",
+      "neverSynced": "Nunca se sincronizan: claves de bóveda, frases semilla, claves API, concesiones de organizaciones o asistentes, vínculos de tutores y diseños locales.",
+      "appearance": {
+        "label": "Apariencia y multimedia",
+        "desc": "Tema, idioma, vista del grafo de habilidades y valores de vídeo"
+      },
+      "input": {
+        "label": "Atajos de teclado",
+        "desc": "Combinaciones personalizadas para acciones"
+      },
+      "learning": {
+        "label": "Progreso y metas de aprendizaje",
+        "desc": "Inscripciones, avance, marcadores, notas y objetivos"
+      },
+      "notifications": {
+        "label": "Notificaciones",
+        "desc": "Preferencias dentro de la aplicación (los tokens push son locales)"
+      },
+      "chat": {
+        "label": "Preferencias del chat de IA",
+        "desc": "Revisar antes de enviar y títulos automáticos"
+      },
+      "guardian": {
+        "label": "Vista de tutor",
+        "desc": "Pantalla inicial de la vista de tutor"
+      },
+      "integrity": {
+        "label": "Controles de integridad",
+        "desc": "Preferencias de puntuación y captura de Sentinel"
+      },
+      "privacy": {
+        "label": "Privacidad y visibilidad",
+        "desc": "Solicitudes de organizaciones, servidor de estado y consentimiento"
+      }
+    },
+    "conflicts": {
+      "heading": "Resolución de conflictos",
+      "subtitle": "Elige qué ocurre cuando este dispositivo y otro vinculado cambian la misma preferencia sin conexión.",
+      "strategyLabel": "Regla de conflictos en este dispositivo",
+      "lww": {
+        "label": "Gana el más reciente (LWW)",
+        "desc": "Conserva automáticamente el último cambio guardado."
+      },
+      "manual": {
+        "label": "Pedirme revisión",
+        "desc": "Mantiene el valor local y muestra aquí los conflictos para elegir."
+      },
+      "keep_local": {
+        "label": "Mantener local y registrar",
+        "desc": "Conserva este dispositivo y registra las diferencias remotas."
+      },
+      "keep_remote": {
+        "label": "Preferir remoto",
+        "desc": "Aplica las preferencias remotas cuando difieren."
+      },
+      "pendingHeading": "Conflictos pendientes ({count})",
+      "none": "No hay conflictos sin resolver.",
+      "localValue": "Este dispositivo",
+      "remoteValue": "Dispositivo vinculado",
+      "keepLocalAction": "Mantener local",
+      "applyRemoteAction": "Aplicar remoto"
+    },
+    "holds": {
+      "heading": "Preferencias restauradas retenidas localmente ({count})",
+      "subtitle": "Estas preferencias se restauraron desde una copia y permanecen solo en este dispositivo entre reinicios y sincronizaciones hasta que las liberes explícitamente.",
+      "badge": "Retenida localmente",
+      "selectAll": "Seleccionar todas",
+      "clearSelection": "Limpiar selección",
+      "releaseOne": "Liberar para sincronizar",
+      "releaseSelected": "Liberar seleccionadas para sincronizar ({count})",
+      "releasing": "Liberando…",
+      "confirmTitle": "¿Liberar preferencias restauradas para sincronizar?",
+      "confirmBody": "Liberar {count} preferencias restauradas permitirá que se propaguen a tus dispositivos vinculados en la próxima sincronización. Las no seleccionadas seguirán retenidas localmente.",
+      "confirmAction": "Liberar para sincronizar",
+      "releasedNotice": "Se liberaron {count} preferencias para la sincronización entre dispositivos.",
+      "heldAt": "Retenida desde {time}"
+    },
+    "backup": {
+      "heading": "Copias cifradas de preferencias",
+      "subtitle": "Exporta las preferencias portables de este perfil en un archivo AES-256-GCM protegido con una frase de paso Argon2id.",
+      "scopeAlert": "Solo preferencias portables: se excluyen concesiones, permisos, secretos (claves, frases semilla, claves API), diseños de dispositivo, historial sensible, consentimientos y política de sincronización.",
+      "exportHeading": "Crear copia cifrada",
+      "selectCategories": "Categorías a incluir",
+      "passphraseLabel": "Frase de paso de la copia",
+      "passphrasePlaceholder": "Mínimo 8 caracteres",
+      "confirmPassphraseLabel": "Confirmar frase de paso",
+      "confirmPassphrasePlaceholder": "Vuelve a escribir la frase de paso",
+      "passphraseMismatch": "Las frases de paso no coinciden.",
+      "passphraseShort": "Usa una frase de paso de al menos 8 caracteres.",
+      "exportAction": "Crear copia cifrada",
+      "exporting": "Cifrando…",
+      "downloadAction": "Descargar archivo .json",
+      "copyAction": "Copiar paquete",
+      "exportedSummary": "Se cifraron {count} preferencias con {cipher} ({kdf}). Excluidos: {excluded}."
+    },
+    "restore": {
+      "heading": "Verificar y restaurar selectivamente",
+      "subtitle": "Descifra y verifica una copia primero para revisar cada diferencia antes de restaurar. Las preferencias restauradas permanecen retenidas localmente hasta que las liberes.",
+      "loadFile": "Cargar archivo de copia",
+      "bundleLabel": "JSON de copia cifrada",
+      "bundlePlaceholder": "Carga un archivo .alexandria-prefs.json o pega aquí su JSON…",
+      "passphraseLabel": "Frase de paso de la copia",
+      "verifyAction": "Verificar y ver diferencias",
+      "verifying": "Verificando…",
+      "verifiedBadge": "Verificada ({cipher} · {kdf})",
+      "createdAt": "Creada {time}",
+      "summary": "{changed} modificadas · {unchanged} sin cambios · {rejected} rechazadas",
+      "selectChanged": "Seleccionar modificadas",
+      "selectNone": "Limpiar selección",
+      "currentLabel": "Actual",
+      "backupLabel": "Copia",
+      "statusChanged": "Modificada",
+      "statusAdded": "Nueva preferencia",
+      "statusUnchanged": "Sin cambios",
+      "statusRejected": "Rechazada",
+      "restoreAction": "Restaurar seleccionadas ({count})",
+      "restoring": "Restaurando…",
+      "confirmTitle": "¿Restaurar preferencias seleccionadas localmente?",
+      "confirmBody": "Esto actualizará {count} preferencias en el perfil activo y las mantendrá retenidas localmente hasta que las liberes para sincronizar. Nunca se modifican permisos, secretos, consentimientos, política de sincronización ni diseños locales.",
+      "confirmAction": "Aplicar localmente",
+      "doneSummary": "Se restauraron {applied} preferencias localmente ({held} retenidas para revisión, {skipped} omitidas).",
+      "donePartialSummary": "Se restauraron {applied} preferencias localmente ({held} retenidas para revisión, {skipped} omitidas), pero {rejected} entradas seleccionadas fueron rechazadas.",
+      "stalePreviewError": "El archivo de copia, la frase de paso o el perfil activo cambiaron tras la verificación. Verifica la copia de nuevo antes de restaurar."
+    },
+    "recovery": {
+      "heading": "La recuperación de cuenta es independiente",
+      "subtitle": "Tu identidad criptográfica y tu cartera se recuperan únicamente con tu frase de recuperación de 24 palabras, nunca desde una copia de preferencias.",
+      "boundaryTitle": "Por qué las copias de preferencias y la recuperación de cuenta están separadas",
+      "prefBackupCovers": "Las copias cifradas de preferencias solo guardan ajustes portables de interfaz, aprendizaje, chat e integridad. No contienen claves privadas, frases semilla, claves API, permisos, consentimientos ni diseños locales.",
+      "accountRecoveryCovers": "La recuperación de cuenta usa tu frase BIP-39 de 24 palabras guardada en tu bóveda local cifrada. Exportarla requiere volver a introducir la contraseña con límite de intentos.",
+      "noCloudClaim": "Alexandria no guarda tu frase de recuperación ni tus frases de paso en ningún servidor. Si pierdes tu frase de recuperación, ningún servicio remoto podrá recuperar tu cuenta.",
+      "openSecuritySettings": "Abrir Seguridad y privacidad"
+    },
+    "errors": {
+      "partialSyncRefresh": "La sincronización terminó, pero falló parte de la actualización local: {detail}",
+      "autoSyncPartial": "Se actualizó la sincronización automática, pero falló al reflejar el ajuste: {detail}"
     }
   },
   "activityLog": {

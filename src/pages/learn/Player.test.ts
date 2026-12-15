@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import { reactive } from 'vue'
 import Player from './Player.vue'
 import { CREDENTIALS_CHANGED } from '@/composables/credentialEvents'
 import type { Course, Element, ElementSkillTag, Enrollment } from '@/types'
@@ -15,13 +16,17 @@ const mocks = vi.hoisted(() => ({
   scoreGaze: vi.fn(),
   verifyFace: vi.fn(),
   getUserMedia: vi.fn<() => Promise<MediaStream>>(),
+  routeQuery: null as Record<string, string | undefined> | null,
 }))
 
-vi.mock('vue-router', () => ({
-  onBeforeRouteLeave: vi.fn(),
-  useRoute: () => ({ params: { id: 'course-1' } }),
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
-}))
+vi.mock('vue-router', () => {
+  mocks.routeQuery = reactive<Record<string, string | undefined>>({})
+  return {
+    onBeforeRouteLeave: vi.fn(),
+    useRoute: () => ({ params: { id: 'course-1' }, query: mocks.routeQuery! }),
+    useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  }
+})
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 vi.mock('@/composables/useLocalApi', () => ({ useLocalApi: () => ({ invoke: mocks.invoke }) }))
 vi.mock('@/composables/profileSession', () => ({ getProfileSessionToken: () => 'profile-1' }))
@@ -102,6 +107,9 @@ beforeEach(() => {
   vi.stubGlobal('matchMedia', () => Object.assign(new EventTarget(), { matches: true }))
   vi.useFakeTimers()
   vi.clearAllMocks()
+  if (mocks.routeQuery) {
+    for (const key of Object.keys(mocks.routeQuery)) delete mocks.routeQuery[key]
+  }
   mocks.active.value = false
   mocks.start.mockReset().mockImplementation(async () => { mocks.active.value = true })
   mocks.stop.mockReset().mockImplementation(async () => { mocks.active.value = false })
@@ -322,4 +330,27 @@ it('opens the learner notebook for the current reading lesson after monitoring s
   expect(notebookLinks()).toHaveLength(0)
   await leaveAssessment()
   expect(notebookLinks()[0]?.props('to')).toEqual({ name: 'learner-notebook', query: { course: 'course-1', element: 'element-1' } })
+})
+
+it('resolves same-course query element transitions through resume_lesson without bypassing backend rules', async () => {
+  const wrapper = render()
+  await flushPromises()
+  expect(wrapper.text()).toContain('Quiz')
+
+  // Simulate a same-course resume link changing ?element=element-1
+  mocks.routeQuery!.element = 'element-1'
+  await flushPromises()
+
+  expect(mocks.invoke).toHaveBeenCalledWith('resume_lesson', { courseId: 'course-1', elementId: 'element-1' })
+  expect(wrapper.text()).toContain('Reading')
+
+  // If the backend redirects a gated target back to an earlier prerequisite, Player honors the backend response
+  mocks.invoke.mockImplementationOnce(async (command) => {
+    if (command === 'resume_lesson') return { chapter_id: 'chapter-1', element_id: 'element-0' }
+    return null
+  })
+  mocks.routeQuery!.element = 'element-locked'
+  await flushPromises()
+  expect(mocks.invoke).toHaveBeenCalledWith('resume_lesson', { courseId: 'course-1', elementId: 'element-locked' })
+  expect(wrapper.text()).toContain('Quiz')
 })

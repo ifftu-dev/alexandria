@@ -52,7 +52,8 @@ for (const viewport of PHONES) {
       // Settings section list: page root and section list scroller meet the tab bar.
       const settingsListBox = (await box(routeRoot(page)))!
       expect(Math.abs(settingsListBox.bottom - tabs.top)).toBeLessThanOrEqual(1)
-      const settingsNavBox = (await box(page.locator('main nav')))!
+      // The scroller holds the hub filters and the section nav, so it fills to the tab bar.
+      const settingsNavBox = (await box(page.locator('main [data-settings-list]')))!
       expect(Math.abs(settingsNavBox.bottom - tabs.top)).toBeLessThanOrEqual(1)
 
       // Settings one section: scrollable body meets the tab bar once settle-in finishes.
@@ -111,7 +112,7 @@ for (const viewport of PHONES) {
       expect(navBox.height).toBeLessThanOrEqual(47)
 
       const buttons = nav.getByRole('button')
-      await expect(buttons).toHaveCount(4)
+      await expect(buttons).toHaveCount(5)
       const labels = await buttons.evaluateAll(els =>
         els.map(el => {
           const span = el.querySelector('span')
@@ -121,7 +122,7 @@ for (const viewport of PHONES) {
           }
         }),
       )
-      expect(labels.map(item => item.text)).toEqual(['Home', 'Live Tutoring', 'Classrooms', 'Skill Graph'])
+      expect(labels.map(item => item.text)).toEqual(['Home', 'Goals', 'Classes', 'Tutoring', 'More'])
       for (const item of labels) {
         expect(item.fontSize, `font size for ${item.text}`).toBeGreaterThanOrEqual(11)
       }

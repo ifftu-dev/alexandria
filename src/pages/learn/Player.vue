@@ -10,6 +10,8 @@ import { AppButton, AppModal, AppTextarea, ProvenanceBadge } from '@/components/
 import InfoTip from '@/components/ui/InfoTip.vue'
 import LearnerTutor from '@/components/course/LearnerTutor.vue'
 import CourseNotesSection from '@/components/course/CourseNotesSection.vue'
+import ReaderFocusControls from '@/components/course/ReaderFocusControls.vue'
+import { useLearningPersonalization } from '@/composables/useLearningPersonalization'
 import { usePhoneLayout } from '@/composables/usePhoneLayout'
 import { useReadingPosition } from '@/composables/useReadingPosition'
 import { useReadingMode } from '@/composables/useReadingMode'
@@ -42,6 +44,7 @@ const courseCompletion = useCourseCompletion()
 const haptics = useHaptics()
 
 const phone = usePhoneLayout()
+const learningPrefs = useLearningPersonalization()
 const { panelOpen: chatOpen, setOpen: setChatOpen } = useChat()
 const { restricted: chatRestricted } = useChatAvailability()
 const sentinel = useSentinel()
@@ -319,7 +322,10 @@ const reading = useReadingMode({
   lessonType: computed(() => currentElement.value?.element_type),
   phone,
   lessonKey: computed(() => currentElement.value?.id),
+  autoHide: learningPrefs.focusAutoHideChrome,
 })
+const focusModeActive = computed(() => learningPrefs.focusMode.value && !sentinelStarted.value)
+const dimDistractions = computed(() => learningPrefs.focusDimDistractions.value && !isAssessment.value)
 const readingActive = reading.active
 const chromeHidden = computed(() => reading.active.value && !reading.shown.value)
 const readingInsets = computed(() => readingActive.value
@@ -347,10 +353,23 @@ useChatOffer(computed(() => {
   return { kind: 'lesson', course_id: courseId, element_id: el.id, label: el.title }
 }))
 useChatRestriction(isAssessment)
-watch(() => route.query?.element, (element) => {
-  if (typeof element !== 'string') return
-  const item = flatElements.value.find(entry => entry.element.id === element)
-  if (item) selectElement(item.chapterId, item.element.id)
+let routeResumeGeneration = 0
+watch(() => route.query?.element, async (element) => {
+  if (loading.value || typeof element !== 'string' || !element || element === activeElement.value) return
+  const generation = ++routeResumeGeneration
+  const session = getProfileSessionToken()
+  try {
+    const resolved = await invoke<ResumeLesson | null>('resume_lesson', {
+      courseId,
+      elementId: element,
+    })
+    if (disposed || generation !== routeResumeGeneration || session !== getProfileSessionToken()) return
+    if (resolved) {
+      selectElement(resolved.chapter_id, resolved.element_id)
+    }
+  } catch (e) {
+    console.warn('Failed to resolve requested lesson:', e)
+  }
 })
 
 // Whether the current element type supports "Mark Complete" manually
@@ -1143,6 +1162,11 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
           <span class="shrink-0 text-xs md:text-[10px] text-muted-foreground" role="progressbar" :aria-label="$t('learn.player.courseProgress')" :aria-valuenow="progressPercent">
             {{ completedElements }}/{{ totalElements }}
           </span>
+          <ReaderFocusControls
+            :is-text-lesson="currentElement?.element_type === 'text'"
+            :is-assessment="isAssessment"
+            compact
+          />
         </div>
         <div class="hidden h-0.5 bg-muted/40 md:block">
           <div
@@ -1156,7 +1180,12 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
       <!-- ============================== -->
       <!-- SIDEBAR: Chapter/Element Nav   -->
       <!-- ============================== -->
-      <div v-if="!isTutorial" class="hidden lg:block w-80 shrink-0 overflow-y-auto border-e border-border bg-card/30">
+      <div
+        v-if="!isTutorial && !focusModeActive"
+        data-player-sidebar
+        class="hidden lg:block w-80 shrink-0 overflow-y-auto border-e border-border bg-card/30"
+        :class="{ 'focus-dimmed': dimDistractions }"
+      >
         <div class="p-4 space-y-4">
           <!-- Back link -->
           <button
@@ -1428,12 +1457,24 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
               :class="{ 'hidden lg:block': isFullBleedElement }"
             >
               <!-- Breadcrumb -->
-              <div class="hidden md:flex items-center gap-1.5 text-xs text-muted-foreground mb-3">
+              <div v-if="!focusModeActive" class="hidden md:flex items-center gap-1.5 text-xs text-muted-foreground mb-3">
                 <span>{{ currentChapter?.title }}</span>
                 <svg class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
                 </svg>
                 <span class="text-foreground">{{ currentElement.title }}</span>
+              </div>
+              <div v-else class="hidden md:flex items-center justify-between gap-2 mb-2">
+                <span class="text-xs font-medium text-primary">{{ $t('learn.personalization.focusBanner') }}</span>
+                <AppButton
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  data-exit-focus-mode
+                  @click="learningPrefs.setFocusMode(false)"
+                >
+                  {{ $t('learn.personalization.exitFocusMode') }}
+                </AppButton>
               </div>
 
               <!-- Title row -->
@@ -1496,7 +1537,7 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
                 </div>
               </div>
 
-              <div class="hidden md:block mt-3">
+              <div v-if="!focusModeActive" class="hidden md:block mt-3">
                 <div class="flex items-center justify-between text-[11px] text-muted-foreground mb-1">
                   <span>{{ $t('learn.player.courseProgress') }}</span>
                   <span>{{ completedElements }} / {{ totalElements }}</span>
@@ -1511,7 +1552,7 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
               </div>
 
               <!-- Skill tags -->
-              <div v-if="elementSkills.length > 0" class="mt-3 flex flex-wrap gap-1.5">
+              <div v-if="!focusModeActive && elementSkills.length > 0" class="mt-3 flex flex-wrap gap-1.5">
                 <router-link
                   v-for="skill in elementSkills"
                   :key="skill.skill_id"
@@ -1530,6 +1571,7 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
             <div
               ref="lessonContent"
               class="lesson-content flex"
+              :style="learningPrefs.readerCssVars.value"
               :class="isFullBleedElement
                 ? 'flex-1 min-h-0 overflow-y-auto'
                 : 'flex-none md:flex-1 md:min-h-0 md:overflow-y-auto px-4 md:px-6 py-4 md:py-6 pb-20 md:pb-6'"
@@ -1566,7 +1608,7 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
           ref="playerFooter"
           data-player-footer
           class="flex-shrink-0 border-t border-border bg-card/60 px-1 pt-0.5 pb-[calc(0.125rem+var(--sab,env(safe-area-inset-bottom)))] md:px-6 md:py-3 md:pb-[calc(0.75rem+var(--sab,0px))]"
-          :class="readingActive && ['reading-bar', 'reading-bar-bottom', { 'reading-bar-hidden': chromeHidden }]"
+          :class="[readingActive && ['reading-bar', 'reading-bar-bottom', { 'reading-bar-hidden': chromeHidden }], { 'focus-dimmed': dimDistractions }]"
         >
           <p v-if="claimError" class="mx-auto mb-2 max-w-4xl text-xs text-destructive">
             {{ $t('learn.player.finishError', { error: claimError }) }}
@@ -1594,6 +1636,12 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
               </svg>
               <span class="hidden md:inline">{{ t('learn.player.feedback') }}</span>
             </AppButton>
+
+            <ReaderFocusControls
+              class="hidden lg:inline-flex shrink-0"
+              :is-text-lesson="currentElement?.element_type === 'text'"
+              :is-assessment="isAssessment"
+            />
 
             <!-- Center action -->
             <AppButton
@@ -1844,6 +1892,15 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
 
 .progress-fill {
   transition: width var(--duration-emphasis) var(--ease-settle);
+}
+
+.focus-dimmed {
+  opacity: 0.6;
+  transition: opacity var(--duration-fast) ease-out;
+}
+.focus-dimmed:hover,
+.focus-dimmed:focus-within {
+  opacity: 1;
 }
 
 /* Reading mode (phone text lessons): the bars overlay the lesson, which pads

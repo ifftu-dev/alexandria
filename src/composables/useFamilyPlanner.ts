@@ -1,6 +1,7 @@
 import { readonly, ref } from 'vue'
 import type { PlannerEdit, PlannerWeek } from '@/types'
 import { useLocalApi } from './useLocalApi'
+import { getProfileSessionToken } from './profileSession'
 import { onProfileLocked } from './useProfiles'
 
 const { invoke } = useLocalApi()
@@ -35,6 +36,18 @@ async function save(edit: PlannerEdit) {
   try {
     await invoke('family_planner_edit', { edit })
     if (profile !== generation) return false
+    if (edit.kind === 'plan') {
+      const session = getProfileSessionToken()
+      void import('./useAutomationEvents')
+        .then((m) => {
+          if (profile !== generation || !session || session !== getProfileSessionToken()) return
+          return m.emitFamilyPlanActivityScheduled({
+            title: edit.title,
+            scheduledDay: edit.scheduled_day,
+          })
+        })
+        .catch(() => {})
+    }
     await load(selected.value)
     return profile === generation
   } catch {

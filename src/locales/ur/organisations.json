@@ -22,7 +22,14 @@
     "panelTitle": "کسی انٹرویو پینل میں ہیں؟",
     "panelDesc": "تنظیم کا بھیجا ہوا شامل ہونے کا لنک پیسٹ کریں۔ یہ پینل میں آپ کی نشست کھولتا ہے۔",
     "panelPlaceholder": "alexandria://interview/join?…",
-    "panelOpen": "کھولیں"
+    "panelOpen": "کھولیں",
+    "preferenceBoundaryBadge": "ذاتی ترجیح",
+    "preferenceBoundaryNote": "یہ صرف اس بات کو کنٹرول کرتی ہے کہ ایپ نئی درخواستیں لائے یا نہیں۔ یہ دستخط شدہ رسائی کی اجازتیں منسوخ نہیں کرتی اور نہ ہی کسی ادارے کے لازمی جائزہ قواعد بدلتی ہے۔",
+    "resetDefault": "ری سیٹ کریں",
+    "provenance": {
+      "inherited_default": "موروثی ڈیفالٹ",
+      "custom_override": "حسبِ منشا تبدیلی"
+    }
   },
   "requests": {
     "title": "درخواستیں",
@@ -141,7 +148,10 @@
     "withdrawnOn": "{guardian} نے {date} کو واپس لیا",
     "syncWaiting": "اسے تازہ رکھنے کے لیے {guardian} کی اجازت کا انتظار ہے۔",
     "syncWaitingSeveral": "اسے تازہ رکھنے کے لیے آپ کے سرپرستوں کی اجازت کا انتظار ہے۔",
-    "dismiss": "ہٹائیں"
+    "dismiss": "ہٹائیں",
+    "grantsBoundaryBadge": "فعال رسائی اجازتیں",
+    "individualGrantsNote": "ذیل کی ہر اجازت پر الگ سے دستخط کیے گئے تھے اور اسے الگ سے محدود یا بند کیا جا سکتا ہے — اداروں کے لیے کوئی عمومی اجازت نہیں ہوتی۔",
+    "showRevokedDefaultLabel": "بند کی گئی اجازتیں پہلے سے کھلی رکھیں"
   },
   "problems": {
     "heading": "جانچ نہیں ہو سکی",

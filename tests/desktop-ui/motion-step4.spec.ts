@@ -33,6 +33,8 @@ for (const mode of MODES) {
     const nav = page.getByRole('navigation', { name: 'Settings' })
     const body = page.locator('[data-settings-body]')
 
+    // System sits outside the default Essentials tier; All lists it beside Account.
+    await page.getByTestId('hub-tier-all').click()
     const system = nav.getByRole('button', { name: /^System/ })
     expectMotion(await motionAfter(system, body), mode)
     await expect(system).toHaveAttribute('aria-current', 'page')

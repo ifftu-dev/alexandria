@@ -150,5 +150,233 @@
     "dependenciesHeading": "Dependencias",
     "dependenciesEmpty": "Este plugin no necesita otros plugins y ninguno lo necesita a él.",
     "requiredByHint": "Desinstala estos primero para quitar este plugin."
+  },
+  "safeMode": {
+    "heading": "Seguridad y permisos",
+    "intro": "Controla cómo se ejecutan los complementos comunitarios en este dispositivo y administra los permisos concedidos. Los complementos siempre permanecen aislados sin acceso a internet ni nueva autoridad de credenciales.",
+    "toggleLabel": "Modo seguro de complementos",
+    "toggleDesc": "Pausa los complementos comunitarios y la ejecución de automatizaciones en este dispositivo manteniendo activas las actividades integradas. Los nuevos permisos quedan bloqueados mientras está activo.",
+    "activeBadge": "Modo seguro activo",
+    "activeBanner": "El modo seguro está activo en este dispositivo. Los complementos comunitarios y las automatizaciones están en pausa y no pueden ejecutarse ni pedir nuevos permisos hasta desactivarlo.",
+    "pausedBySafeMode": "Pausado por modo seguro",
+    "hostBlocked": "El modo seguro está activado en este dispositivo. Desactiva el modo seguro de complementos en Ajustes → Complementos para usar complementos comunitarios.",
+    "persistentGrantsLabel": "Permitir permisos de \"Permitir siempre\"",
+    "persistentGrantsDesc": "Cuando está desactivado, los nuevos permisos solo se aplican para la sesión actual o una vez, y no se guardan entre sesiones.",
+    "persistentGrantsOffNote": "Los permisos persistentes están desactivados. Las nuevas solicitudes solo pueden permitirse para esta sesión o una vez.",
+    "summaryLine": "{plugins} instalados ({community} comunitarios) · {grants} permiso(s) activo(s)",
+    "revokeAll": "Revocar todos los permisos",
+    "revokeAllForPlugin": "Revocar todos para este complemento",
+    "revokeAllTitle": "¿Revocar todos los permisos de complementos?",
+    "revokeAllBody": "Esto desactiva los {count} permiso(s) concedido(s) en los complementos instalados. Cada complemento volverá a preguntar la próxima vez que necesite acceso.",
+    "revokedAllSuccess": "Se revocaron {count} permiso(s).",
+    "statusUpdated": "Ajuste de seguridad de complementos actualizado."
+  },
+  "widgets": {
+    "heading": "Widgets del panel",
+    "intro": "Elige qué widgets están habilitados para tus roles activos y configura cuánto detalle muestra cada uno. El diseño de tu panel usa estas preferencias.",
+    "roleScopeNote": "Mostrando widgets disponibles para tus roles activos: {roles}.",
+    "emptyTitle": "Sin widgets configurables",
+    "emptyDesc": "No hay widgets disponibles para tus roles actuales.",
+    "enabledLabel": "Mostrar widget",
+    "moveUp": "Subir {name}",
+    "moveDown": "Bajar {name}",
+    "resetWidget": "Restablecer widget",
+    "resetAll": "Restablecer todo",
+    "save": "Guardar cambios",
+    "cancel": "Cancelar",
+    "unsavedBanner": "Tienes cambios sin guardar en la configuración de widgets.",
+    "savedStatus": "Configuración de widgets guardada.",
+    "cancelledStatus": "Cambios de widgets descartados.",
+    "resetStatus": "Configuración predeterminada de widgets restaurada.",
+    "items": {
+      "continue_learning": {
+        "title": "Seguir aprendiendo",
+        "description": "Retoma tus lecciones más recientes y cursos activos.",
+        "maxItems": "Máximo de cursos mostrados",
+        "showProgressBar": "Mostrar barra de progreso"
+      },
+      "upcoming_deadlines": {
+        "title": "Próximas fechas límite",
+        "description": "Sigue lecciones pendientes, evaluaciones y metas personales.",
+        "horizonDays": "Ventana de anticipación",
+        "includeCompleted": "Incluir completados"
+      },
+      "skill_progress": {
+        "title": "Progreso de habilidades",
+        "description": "Resumen de habilidades practicadas recientemente y logros.",
+        "displayStyle": "Estilo de visualización",
+        "showTargets": "Destacar metas de aprendizaje"
+      },
+      "review_inbox": {
+        "title": "Bandeja de revisión docente",
+        "description": "Entregas pendientes de estudiantes esperando tu revisión.",
+        "maxItems": "Máximo de entregas mostradas",
+        "onlyUnassigned": "Mostrar solo entregas sin asignar"
+      },
+      "family_planner": {
+        "title": "Resumen del planificador familiar",
+        "description": "Próximas actividades y metas familiares compartidas.",
+        "horizonDays": "Ventana de anticipación",
+        "compactMode": "Filas compactas"
+      },
+      "automation_reminders": {
+        "title": "Recordatorios privados",
+        "description": "Recordatorios locales creados por tus reglas de automatización en este dispositivo.",
+        "maxItems": "Máximo de recordatorios mostrados",
+        "showCompleted": "Mostrar recordatorios completados"
+      }
+    },
+    "options": {
+      "days3": "3 días",
+      "days7": "7 días",
+      "days14": "14 días",
+      "styleCompact": "Compacto",
+      "styleDetailed": "Detallado"
+    }
+  },
+  "automation": {
+    "heading": "Automatización por rol",
+    "intro": "Crea reglas simples Cuándo / Si / Entonces para tus roles activos. Los recordatorios privados locales se ejecutan automáticamente en este dispositivo. Los mensajes externos siempre requieren tu revisión explícita.",
+    "policyBannerTitle": "Límites de seguridad de automatización",
+    "policyBannerBody": "Los recordatorios privados locales se ejecutan automáticamente. Los mensajes externos siempre esperan en tu cola de revisión y nunca se envían solos. La automatización nunca puede conceder permisos de complementos, publicar calificaciones o credenciales ni aprobar solicitudes infantiles.",
+    "safeModePausedBanner": "El modo seguro de complementos está activo. La ejecución de automatizaciones está en pausa en este dispositivo hasta desactivarlo.",
+    "newRule": "Nueva regla",
+    "editRule": "Editar regla",
+    "deleteRule": "Eliminar",
+    "runNow": "Probar regla",
+    "enabledLabel": "Regla activada",
+    "emptyTitle": "Aún no hay reglas de automatización",
+    "emptyDesc": "Crea una regla Cuándo / Si / Entonces por rol para automatizar recordatorios privados locales o preparar borradores de mensajes para revisión explícita.",
+    "savedStatus": "Regla de automatización guardada.",
+    "deletedStatus": "Regla de automatización eliminada.",
+    "cancelledStatus": "Cambios no guardados descartados.",
+    "ranReminderStatus": "La regla se ejecutó y creó un recordatorio privado local.",
+    "ranReviewStatus": "La regla se ejecutó y añadió un borrador externo para revisión explícita.",
+    "ranNoMatchStatus": "La regla no coincidió con el evento de prueba actual.",
+    "ranDuplicateStatus": "Se omitió un recordatorio o borrador duplicado para este evento.",
+    "ranSafeModeStatus": "Pausado por modo seguro — no se ejecutó ninguna acción.",
+    "ranBlockedStatus": "La regla fue bloqueada por la política de seguridad: {reason}",
+    "roles": {
+      "learner": "Estudiante",
+      "instructor": "Instructor",
+      "parent": "Padre o tutor"
+    },
+    "badges": {
+      "autoLocal": "Automático (privado local)",
+      "explicitReview": "Requiere revisión explícita",
+      "disabled": "En pausa"
+    },
+    "editor": {
+      "createTitle": "Crear regla de automatización",
+      "editTitle": "Editar regla de automatización",
+      "nameLabel": "Nombre de la regla",
+      "namePlaceholder": "p. ej. Recordarme cuando llegue retroalimentación",
+      "roleLabel": "Rol",
+      "whenLabel": "Cuándo (disparador)",
+      "ifLabel": "Si (condiciones)",
+      "addCondition": "Añadir condición",
+      "removeCondition": "Quitar",
+      "noConditions": "Sin condiciones adicionales — se ejecuta siempre que ocurra el disparador.",
+      "thenLabel": "Entonces (acción)",
+      "reminderTitleLabel": "Título del recordatorio",
+      "reminderTitlePlaceholder": "p. ej. Revisar comentarios del instructor",
+      "reminderNoteLabel": "Nota privada",
+      "reminderNotePlaceholder": "Nota privada opcional visible solo en este dispositivo",
+      "recipientLabel": "Grupo destinatario",
+      "messageSubjectLabel": "Asunto del borrador",
+      "messageSubjectPlaceholder": "p. ej. Seguimiento del trabajo entregado",
+      "messageBodyLabel": "Mensaje del borrador",
+      "messageBodyPlaceholder": "Texto del mensaje colocado en tu cola de revisión para aprobación explícita",
+      "prohibitedNotice": "Acciones prohibidas (no automatizables): conceder permisos de complementos, publicar calificaciones o credenciales y aprobar solicitudes infantiles.",
+      "previewHeading": "Vista previa en vivo",
+      "previewDesc": "Prueba este borrador con valores de ejemplo antes de guardar. Nada se guarda ni se envía durante la vista previa.",
+      "previewPendingLabel": "Elementos pendientes de ejemplo",
+      "previewQuietHoursLabel": "Simular horario de silencio activo",
+      "previewTopicLabel": "Tema o curso de ejemplo",
+      "previewOutcomeLocal": "Vista previa: crearía automáticamente un recordatorio privado local en este dispositivo.",
+      "previewOutcomeReview": "Vista previa: pondría en cola un borrador de mensaje externo para tu revisión explícita (nunca se envía solo).",
+      "previewOutcomeNotMet": "Vista previa: no se cumplen las condiciones — no se ejecutaría ninguna acción.",
+      "previewOutcomeSafeMode": "Vista previa: en pausa por modo seguro — no se ejecutaría ninguna acción.",
+      "previewOutcomeBlocked": "Vista previa: bloqueado por política ({reason}).",
+      "save": "Guardar regla",
+      "cancel": "Cancelar",
+      "scheduleDaysLabel": "Días locales de la semana",
+      "scheduleTimeLabel": "Hora local",
+      "presetWeekdays": "Entre semana",
+      "presetEveryDay": "Todos los días",
+      "foregroundNotice": "Solo en primer plano: las reglas programadas se ejecutan mientras Alexandria está abierta y este perfil desbloqueado. No se ejecutan con la app cerrada, bloqueada o en modo seguro.",
+      "previewDueCardsLabel": "Preguntas de repaso guardadas (ejemplo)",
+      "previewFamilyEventsLabel": "Actividades familiares abiertas (ejemplo)",
+      "previewOutcomeScheduleNotDue": "Vista previa: la hora de ejemplo está fuera del horario seleccionado."
+    },
+    "triggers": {
+      "learning_goal_added": "Se añade una nueva meta de aprendizaje",
+      "review_feedback_received": "Llega retroalimentación docente sobre mi entrega",
+      "submission_waiting_review": "Hay entregas de estudiantes esperando revisión",
+      "family_plan_activity_scheduled": "Se programa una actividad del planificador familiar",
+      "child_study_goal_summary": "Llega una actualización del aprendizaje infantil",
+      "scheduled_local_time": "Según un horario local (días y hora)"
+    },
+    "conditions": {
+      "pending_count_gte": "Elementos pendientes al menos",
+      "outside_quiet_hours": "Solo fuera del horario de silencio",
+      "topic_contains": "El tema o curso contiene",
+      "due_revision_cards_gte": "Preguntas de repaso guardadas al menos",
+      "upcoming_family_events_gte": "Actividades familiares abiertas esta semana al menos"
+    },
+    "actions": {
+      "local_private_reminder": "Crear un recordatorio privado local (automático)",
+      "draft_external_message": "Preparar un mensaje externo para revisión explícita"
+    },
+    "recipients": {
+      "instructor": "Instructor del curso",
+      "learner": "Estudiante inscrito",
+      "family_member": "Familiar vinculado"
+    },
+    "reminders": {
+      "heading": "Recordatorios privados locales",
+      "empty": "Aún no hay recordatorios privados locales.",
+      "complete": "Hecho",
+      "dismiss": "Descartar",
+      "completedBadge": "Completado"
+    },
+    "reviewQueue": {
+      "heading": "Cola de revisión de mensajes externos",
+      "intro": "Los mensajes redactados por automatización nunca se envían solos. Revisa cada borrador, cópialo para enviarlo manualmente o descártalo.",
+      "empty": "No hay mensajes externos esperando revisión.",
+      "pendingBadge": "Requiere revisión explícita",
+      "approvedBadge": "Revisado para envío manual",
+      "reviewAction": "Revisar borrador",
+      "closeReview": "Cerrar revisión",
+      "copyDraft": "Copiar borrador revisado",
+      "copiedStatus": "Borrador revisado copiado al portapapeles para envío manual.",
+      "copyFailedStatus": "No se pudo copiar al portapapeles en este dispositivo.",
+      "openSurface": "Abrir destino",
+      "approve": "Marcar revisado",
+      "discard": "Descartar",
+      "recipientLine": "Para: {recipient}",
+      "reviewOnlyNotice": "Borrador solo para revisión: Alexandria nunca envía mensajes externos automáticamente. Copia el texto o abre la pantalla correspondiente para enviarlo tú mismo."
+    },
+    "validation": {
+      "nameRequired": "Introduce un nombre para la regla.",
+      "roleNotHeld": "Solo puedes crear reglas para roles activos en este perfil.",
+      "triggerRoleMismatch": "El disparador seleccionado no corresponde a este rol.",
+      "reminderTitleRequired": "Introduce un título para el recordatorio privado local.",
+      "messageSubjectRequired": "Introduce un asunto para el borrador del mensaje.",
+      "messageBodyRequired": "Introduce un cuerpo para el borrador de revisión.",
+      "prohibitedAction": "Esta acción está prohibida en la automatización: {action}.",
+      "scheduleDaysRequired": "Selecciona al menos un día de la semana para el horario.",
+      "scheduleTimeInvalid": "Introduce una hora local válida en formato 24h (HH:MM)."
+    },
+    "weekdays": {
+      "mon": "Lun",
+      "tue": "Mar",
+      "wed": "Mié",
+      "thu": "Jue",
+      "fri": "Vie",
+      "sat": "Sáb",
+      "sun": "Dom"
+    },
+    "scheduleSummary": "{days} a las {time} (local, solo en primer plano)"
   }
 }

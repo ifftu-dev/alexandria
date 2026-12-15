@@ -11,6 +11,7 @@
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import PreferenceSourceBadge from '@/components/settings/PreferenceSourceBadge.vue'
 import { floorReach, policyRequirements, type DeviceAbility, type Requirement } from '@/utils/requestPolicy'
 import { needsVerifiedDevice, verifiedPhones } from '@/utils/verifiedDevice'
 import { secondDeviceNote } from '@/utils/sentinel/secondDevice'
@@ -61,8 +62,17 @@ function label(r: Requirement): string {
 </script>
 
 <template>
-  <div class="space-y-1 rounded-lg border border-border bg-muted/30 p-3 text-xs" data-testid="request-policy">
-    <p class="font-medium text-foreground">{{ t('organisations.requests.assessment.policy.heading', { org }) }}</p>
+  <div class="space-y-1.5 rounded-lg border border-border bg-muted/30 p-3 text-xs" data-testid="request-policy">
+    <div class="flex flex-wrap items-center gap-2">
+      <p class="font-medium text-foreground">{{ t('organisations.requests.assessment.policy.heading', { org }) }}</p>
+      <PreferenceSourceBadge
+        provenance="required_org_rule"
+        :label="t('organisations.requests.assessment.policy.requiredRuleBadge')"
+      />
+    </div>
+    <p class="text-muted-foreground" data-testid="request-policy-authoritative-note">
+      {{ t('organisations.requests.assessment.policy.authoritativeNote') }}
+    </p>
     <ul class="list-disc space-y-0.5 ps-5 text-muted-foreground">
       <li v-for="r in items" :key="r.kind" :data-testid="`requirement-${r.kind}`">{{ label(r) }}</li>
     </ul>

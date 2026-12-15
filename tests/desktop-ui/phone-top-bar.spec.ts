@@ -6,12 +6,13 @@ for (const viewport of PHONES) {
     test(`phone navigation titles and touch targets (${viewport.width}, ${theme})`, async ({ page }) => {
       await openShell(page, '/home', { viewport, theme })
       const bar = appTopBar(page)
-      for (const [path, title] of [
-        ['/home', 'Home'], ['/tutoring', 'Live Tutoring'], ['/classrooms', 'Classrooms'],
-        ['/skills', 'Skill Graph'], ['/courses/course-sorting', 'Sorting algorithms'],
+      // Tab roots carry no Back; Skill Graph now sits behind More, so it reads as a deep page.
+      for (const [path, title, deep] of [
+        ['/home', 'Home', false], ['/goals', 'Goals', false], ['/tutoring', 'Live Tutoring', false],
+        ['/classrooms', 'Classrooms', false], ['/more', 'More', false],
+        ['/skills', 'Skill Graph', true], ['/courses/course-sorting', 'Sorting algorithms', true],
       ] as const) {
         await navigateShell(page, path)
-        const deep = path === '/courses/course-sorting'
         await expect(bar.getByRole('button', { name: 'Go back' })).toHaveCount(deep ? 1 : 0)
         await expect(bar.getByRole('heading', { name: title, exact: true })).toBeVisible()
         const controls = bar.getByRole('button')
@@ -60,7 +61,9 @@ for (const viewport of PHONES) {
       await expect(bar.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible()
       await expect(page.getByRole('searchbox')).toBeVisible()
       const list = page.getByRole('navigation', { name: 'Settings' })
-      expect((await chromeAround(page, list)).total).toBeLessThanOrEqual(163)
+      // Only the bar, the pinned search and the tab bar stay put: the hub
+      // filters scroll away with the list.
+      expect((await chromeAround(page, page.locator('[data-settings-list]'))).total).toBeLessThanOrEqual(163)
       await list.getByRole('button', { name: /^Personalization/ }).click()
       await expect(bar.getByRole('heading', { name: 'Personalization' })).toBeFocused()
       await bar.getByRole('button', { name: 'Go back' }).click()

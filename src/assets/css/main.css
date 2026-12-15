@@ -194,6 +194,100 @@
   --shadow-overlay: 0 0 0 1px rgb(255 255 255 / 7%), 0 10px 28px -8px rgb(0 0 0 / 60%), 0 32px 80px -12px rgb(0 0 0 / 80%);
 }
 
+/* Accent colour palettes (Area 04: Appearance) */
+:root[data-accent="emerald"] {
+  --app-primary: rgb(5, 150, 105);
+  --app-primary-hover: rgb(4, 120, 87);
+  --app-accent: rgb(5, 150, 105);
+  --app-ring: rgb(16, 185, 129);
+}
+.dark[data-accent="emerald"] {
+  --app-primary: rgb(52, 211, 153);
+  --app-primary-hover: rgb(110, 231, 183);
+  --app-accent: rgb(52, 211, 153);
+  --app-ring: rgb(52, 211, 153);
+}
+
+:root[data-accent="amber"] {
+  --app-primary: rgb(180, 83, 9);
+  --app-primary-hover: rgb(146, 64, 14);
+  --app-accent: rgb(180, 83, 9);
+  --app-ring: rgb(217, 119, 6);
+}
+.dark[data-accent="amber"] {
+  --app-primary: rgb(251, 191, 36);
+  --app-primary-hover: rgb(252, 211, 77);
+  --app-accent: rgb(251, 191, 36);
+  --app-ring: rgb(251, 191, 36);
+}
+
+:root[data-accent="rose"] {
+  --app-primary: rgb(225, 29, 72);
+  --app-primary-hover: rgb(190, 18, 60);
+  --app-accent: rgb(225, 29, 72);
+  --app-ring: rgb(244, 63, 94);
+}
+.dark[data-accent="rose"] {
+  --app-primary: rgb(251, 113, 133);
+  --app-primary-hover: rgb(253, 164, 175);
+  --app-accent: rgb(251, 113, 133);
+  --app-ring: rgb(251, 113, 133);
+}
+
+:root[data-accent="sky"] {
+  --app-primary: rgb(2, 132, 199);
+  --app-primary-hover: rgb(3, 105, 161);
+  --app-accent: rgb(2, 132, 199);
+  --app-ring: rgb(14, 165, 233);
+}
+.dark[data-accent="sky"] {
+  --app-primary: rgb(56, 189, 248);
+  --app-primary-hover: rgb(125, 211, 252);
+  --app-accent: rgb(56, 189, 248);
+  --app-ring: rgb(56, 189, 248);
+}
+
+:root[data-accent="violet"] {
+  --app-primary: rgb(124, 58, 237);
+  --app-primary-hover: rgb(109, 40, 217);
+  --app-accent: rgb(124, 58, 237);
+  --app-ring: rgb(139, 92, 246);
+}
+.dark[data-accent="violet"] {
+  --app-primary: rgb(167, 139, 250);
+  --app-primary-hover: rgb(196, 181, 253);
+  --app-accent: rgb(167, 139, 250);
+  --app-ring: rgb(167, 139, 250);
+}
+
+/* Text scale & density tokens (Area 04: Appearance) */
+:root[data-font-scale="sm"] { font-size: 14px; }
+:root[data-font-scale="lg"] { font-size: 17px; }
+:root[data-font-scale="xl"] { font-size: 19px; }
+
+:root[data-density="compact"] {
+  --radius: 0.375rem;
+  --radius-lg: 0.75rem;
+}
+:root[data-density="spacious"] {
+  --radius: 0.625rem;
+  --radius-lg: 1.25rem;
+}
+
+/* High contrast & reduced transparency */
+:root[data-contrast="high"] {
+  --app-border: rgb(75, 85, 99);
+  --app-muted-foreground: rgb(31, 41, 55);
+  --focus-ring: 0 0 0 3px var(--app-background), 0 0 0 6px var(--app-ring);
+}
+.dark[data-contrast="high"] {
+  --app-border: rgb(156, 163, 175);
+  --app-muted-foreground: rgb(229, 231, 235);
+}
+:root[data-reduce-transparency="true"] {
+  --modal-scrim: rgb(0 0 0 / 92%);
+}
+
 /* Register custom colors with Tailwind v4 @theme —
    uses 'inline' so var() references resolve dynamically (dark mode switching) */
 @theme inline {

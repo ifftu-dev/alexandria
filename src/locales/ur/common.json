@@ -5,7 +5,8 @@
     "name": "Alexandria",
     "initializing": "شروع کیا جا رہا ہے…",
     "tagline": "میں ہوں، کیونکہ ہم سب ہیں",
-    "takingLonger": "توقع سے زیادہ وقت لگ رہا ہے"
+    "takingLonger": "توقع سے زیادہ وقت لگ رہا ہے",
+    "startupFailed": "Alexandria شروع ہونے کا عمل مکمل نہیں کر سکا۔"
   },
   "actions": {
     "save": "محفوظ کریں",

@@ -5,7 +5,8 @@
     "name": "Alexandria",
     "initializing": "正在初始化…",
     "tagline": "我在，因为我们同在",
-    "takingLonger": "所需时间比预期长"
+    "takingLonger": "所需时间比预期长",
+    "startupFailed": "Alexandria 未能完成启动。"
   },
   "actions": {
     "save": "保存",

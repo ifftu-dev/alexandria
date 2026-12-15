@@ -7,7 +7,19 @@
  * in the shared state is visible here.
  */
 
-import { describe, it, expect } from 'vitest'
+import { beforeEach, describe, it, expect, vi } from 'vitest'
+
+const mocks = vi.hoisted(() => ({
+  invoke: vi.fn<(command: string, args?: Record<string, unknown>) => Promise<unknown>>(),
+}))
+
+vi.mock('@/composables/useLocalApi', () => ({
+  useLocalApi: () => ({ invoke: mocks.invoke }),
+}))
+
+beforeEach(() => {
+  mocks.invoke.mockReset().mockResolvedValue(undefined)
+})
 
 import {
   DEFAULT_SHORTCUTS_FOR_TEST,
@@ -193,5 +205,192 @@ describe('scoped handlers', () => {
     wrapper.unmount()
     expect(slash().defaultPrevented).toBe(false)
     expect(calls).toHaveLength(3)
+  })
+})
+
+describe('validation, conflict handling, recording suspension, and reset', () => {
+  it('validates candidate combos and rejects bare modifiers and unmodified reserved keys', async () => {
+    const { validateKeyCombo } = await import('@/composables/useKeyboardShortcuts')
+    expect(validateKeyCombo(combo({ key: 'Meta' }))).toEqual({ valid: false, reason: 'bare-modifier' })
+    expect(validateKeyCombo(combo({ key: '' }))).toEqual({ valid: false, reason: 'empty-key' })
+    expect(validateKeyCombo(combo({ key: 'Tab', mod: false }))).toEqual({ valid: false, reason: 'reserved-key' })
+    expect(validateKeyCombo(combo({ key: 'Escape', mod: false }))).toEqual({ valid: false, reason: 'reserved-key' })
+    expect(validateKeyCombo(combo({ key: '/', mod: false }))).toEqual({ valid: true })
+    expect(validateKeyCombo(combo({ key: 'k', mod: true }))).toEqual({ valid: true })
+  })
+
+  it('detects physical-key conflicts for punctuation bindings', async () => {
+    const { combosConflict } = await import('@/composables/useKeyboardShortcuts')
+    const helpA = combo({ key: '?', shift: true, code: 'Slash' })
+    const helpB = combo({ key: '/', shift: true, code: 'Slash' })
+    const differentMod = combo({ key: '?', shift: false, code: 'Slash' })
+    expect(combosConflict(helpA, helpB)).toBe(true)
+    expect(combosConflict(helpA, differentMod)).toBe(false)
+  })
+
+  it('rejects duplicate bindings by default and swaps cleanly when requested', async () => {
+    const { useKeyboardShortcuts } = await import('@/composables/useKeyboardShortcuts')
+    const { shortcuts, updateShortcut, resetAll } = useKeyboardShortcuts()
+    resetAll()
+
+    const toggleSidebarDefault = { ...shortcuts['toggle-sidebar']!.keys }
+    const searchDefault = { ...shortcuts.search!.keys }
+
+    const rejected = updateShortcut('search', toggleSidebarDefault)
+    expect(rejected.status).toBe('conflict')
+    if (rejected.status === 'conflict') {
+      expect(rejected.conflictWith.id).toBe('toggle-sidebar')
+    }
+    expect(shortcuts.search!.keys.key).toBe(searchDefault.key)
+
+    const swapped = updateShortcut('search', toggleSidebarDefault, { onConflict: 'swap' })
+    expect(swapped.status).toBe('swapped')
+    expect(shortcuts.search!.keys.key).toBe(toggleSidebarDefault.key)
+    expect(shortcuts['toggle-sidebar']!.keys.key).toBe(searchDefault.key)
+
+    resetAll()
+  })
+
+  it('resolves conflicts cleanly when resetting a single shortcut whose default was reassigned', async () => {
+    const { useKeyboardShortcuts } = await import('@/composables/useKeyboardShortcuts')
+    const { shortcuts, updateShortcut, resetShortcut, resetAll } = useKeyboardShortcuts()
+    resetAll()
+
+    const searchDefault = { ...shortcuts.search!.keys }
+    const sidebarDefault = { ...shortcuts['toggle-sidebar']!.keys }
+
+    // Swap search and toggle-sidebar so toggle-sidebar now holds search's default.
+    updateShortcut('search', sidebarDefault, { onConflict: 'swap' })
+    expect(shortcuts['toggle-sidebar']!.keys.key).toBe(searchDefault.key)
+
+    // Resetting search restores its default without leaving duplicate bindings.
+    resetShortcut('search')
+    expect(shortcuts.search!.keys.key).toBe(searchDefault.key)
+    expect(shortcuts['toggle-sidebar']!.keys.key).toBe(sidebarDefault.key)
+
+    resetAll()
+  })
+
+  it('suspends global keydown dispatch while recording a new shortcut', async () => {
+    const { mount } = await import('@vue/test-utils')
+    const { defineComponent, h } = await import('vue')
+    const { useKeyboardShortcuts, suspendShortcutDispatch } = await import('@/composables/useKeyboardShortcuts')
+
+    let fired = 0
+    const wrapper = mount(defineComponent({
+      setup() {
+        const { registerAction } = useKeyboardShortcuts()
+        registerAction('focus-search', () => { fired += 1 })
+        return () => h('div')
+      },
+    }), { attachTo: document.body })
+
+    const fireSlash = () => {
+      const event = new KeyboardEvent('keydown', { key: '/', bubbles: true, cancelable: true })
+      document.body.dispatchEvent(event)
+      return event
+    }
+
+    const release = suspendShortcutDispatch()
+    expect(fireSlash().defaultPrevented).toBe(false)
+    expect(fired).toBe(0)
+
+    release()
+    expect(fireSlash().defaultPrevented).toBe(true)
+    expect(fired).toBe(1)
+
+    wrapper.unmount()
+  })
+
+  it('isolates bindings on profile lock without using a global localStorage cache', async () => {
+    const { useKeyboardShortcuts, resetShortcutsForProfileLock } = await import('@/composables/useKeyboardShortcuts')
+    const { shortcuts, updateShortcut, resetAll } = useKeyboardShortcuts()
+    await resetAll()
+
+    const result = updateShortcut('search', combo({ key: 'k', mod: true }))
+    expect(result.status).toBe('updated')
+    if (result.status === 'updated') {
+      expect(await result.persisted).toBe(true)
+    }
+    expect(shortcuts.search!.keys.key).toBe('k')
+    // No cross-profile localStorage cache is ever written.
+    expect(localStorage.getItem('alexandria-keyboard-shortcuts')).toBeNull()
+
+    resetShortcutsForProfileLock()
+    expect(shortcuts.search!.keys.key).toBe('f')
+  })
+
+  it('rolls back bindings and surfaces a localized error when shortcut IPC write fails', async () => {
+    const { useKeyboardShortcuts } = await import('@/composables/useKeyboardShortcuts')
+    const { shortcuts, updateShortcut, resetAll, saveError, clearError } = useKeyboardShortcuts()
+    await resetAll()
+    clearError()
+
+    mocks.invoke.mockRejectedValueOnce(new Error('disk full'))
+    const result = updateShortcut('search', combo({ key: 'k', mod: true }))
+    expect(result.status).toBe('updated')
+    if (result.status === 'updated') {
+      expect(await result.persisted).toBe(false)
+    }
+
+    expect(shortcuts.search!.keys.key).toBe('f')
+    expect(saveError.value).toContain('disk full')
+    clearError()
+  })
+
+  it('ignores stale localStorage cache on cold start and preserves factory defaults before hydration', async () => {
+    localStorage.setItem(
+      'alexandria-keyboard-shortcuts',
+      JSON.stringify({ search: { mod: true, shift: false, alt: false, key: 'z' } }),
+    )
+    vi.resetModules()
+    const { useKeyboardShortcuts } = await import('@/composables/useKeyboardShortcuts')
+    const { shortcuts } = useKeyboardShortcuts()
+
+    expect(shortcuts.search!.keys.key).toBe('f')
+    expect(localStorage.getItem('alexandria-keyboard-shortcuts')).toBeNull()
+  })
+
+  it('serializes rapid overlapping shortcut edits so neither edit is lost and tracks saving state', async () => {
+    vi.resetModules()
+    const { useKeyboardShortcuts } = await import('@/composables/useKeyboardShortcuts')
+    const { shortcuts, updateShortcut, saving } = useKeyboardShortcuts()
+
+    const resolvers: Array<() => void> = []
+    const writtenPayloads: string[] = []
+    mocks.invoke.mockImplementation((command, args) => {
+      if (command === 'set_setting') {
+        writtenPayloads.push(String(args?.value ?? ''))
+        return new Promise<void>((res) => { resolvers.push(res) })
+      }
+      return Promise.resolve(undefined)
+    })
+
+    const r1 = updateShortcut('search', combo({ key: 'k', mod: true }))
+    const r2 = updateShortcut('toggle-sidebar', combo({ key: 'l', mod: true }))
+
+    await Promise.resolve()
+    // Only the first IPC write should be dispatched until it settles.
+    expect(saving.value).toBe(true)
+    expect(writtenPayloads).toHaveLength(1)
+    expect(JSON.parse(writtenPayloads[0]!)).toMatchObject({ search: { key: 'k' } })
+
+    resolvers[0]!()
+    if (r1.status === 'updated') expect(await r1.persisted).toBe(true)
+    await Promise.resolve()
+
+    // Second write now executes with BOTH edits preserved.
+    expect(writtenPayloads).toHaveLength(2)
+    expect(JSON.parse(writtenPayloads[1]!)).toMatchObject({
+      search: { key: 'k' },
+      'toggle-sidebar': { key: 'l' },
+    })
+
+    resolvers[1]!()
+    if (r2.status === 'updated') expect(await r2.persisted).toBe(true)
+
+    expect(saving.value).toBe(false)
+    expect(shortcuts.search!.keys.key).toBe('k')
+    expect(shortcuts['toggle-sidebar']!.keys.key).toBe('l')
   })
 })

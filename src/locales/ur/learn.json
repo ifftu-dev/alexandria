@@ -200,5 +200,126 @@
     "privateAttempt": "یہ کوشش اس بالغ کو نہیں بھیجی جائے گی۔",
     "shorterTitle": "تصویر کی وضاحت مختصر کریں۔",
     "recallAloud": "سبق دوبارہ کھولنے سے پہلے جواب بولنے کی کوشش کریں۔"
+  },
+  "personalization": {
+    "controlsButton": "مطالعہ اور توجہ",
+    "modalTitle": "مطالعہ اور توجہ کی ترجیحات",
+    "tabReading": "مطالعہ",
+    "tabFocus": "توجہ",
+    "fontScale": "متن کا سائز",
+    "scales": {
+      "compact": "مختصر",
+      "default": "طے شدہ",
+      "large": "بڑا",
+      "xlarge": "بہت بڑا"
+    },
+    "lineHeight": "سطروں کا فاصلہ",
+    "lineHeights": {
+      "tight": "کم",
+      "comfortable": "آرام دہ",
+      "relaxed": "کشادہ"
+    },
+    "measure": "مطالعے کی چوڑائی",
+    "measures": {
+      "narrow": "تنگ",
+      "medium": "درمیانہ",
+      "wide": "چوڑا"
+    },
+    "fontFamily": "فونٹ انداز",
+    "fontFamilies": {
+      "sans": "سینس",
+      "serif": "سیرف",
+      "mono": "مونو"
+    },
+    "previewSample": "واضح ٹائپوگرافی فون اور ڈیسک ٹاپ اسکرین پر طویل اسباق میں توجہ برقرار رکھنے میں مدد دیتی ہے۔",
+    "focusModeLabel": "فوکس موڈ",
+    "focusModeDesc": "مطالعے کے دوران ابواب کی سائیڈبار اور اضافی ہیڈر کنٹرولز چھپائیں۔",
+    "focusBanner": "فوکس موڈ فعال ہے",
+    "exitFocusMode": "فوکس موڈ بند کریں",
+    "autoHideLabel": "موبائل ریڈنگ بارز خودکار چھپائیں",
+    "autoHideDesc": "فون پر متنی سبق نیچے اسکرول کرتے وقت اوپر اور نیچے کی بارز چھپائیں۔",
+    "dimControlsLabel": "ثانوی کنٹرولز مدھم کریں",
+    "dimControlsDesc": "ہوور یا فوکس کرنے تک اردگرد کے پلیئر کنٹرولز ہلکے رکھیں۔",
+    "assessmentFocusNote": "گریڈڈ جانچ کے دوران دیانتداری کی نگرانی ہمیشہ نظر آتی ہے۔",
+    "focusTimerTitle": "فوکس سیشن ٹائمر",
+    "focusTimerDesc": "سیشن کا دورانیہ منتخب کریں اور مطالعے کے دوران خاموش الٹی گنتی چلائیں۔",
+    "timerStart": "سیشن شروع کریں",
+    "timerPause": "توقف",
+    "timerReset": "ٹائمر ری سیٹ",
+    "resetDefaults": "طے شدہ بحال کریں",
+    "settingsUnavailable": "مطالعے کی ترجیحات اس وقت دستیاب نہیں ہیں۔ ترتیبات لوڈ ہونے تک طے شدہ اقدار دکھائی جا رہی ہیں۔",
+    "saveFailed": "یہ ترجیح محفوظ نہیں ہو سکی۔ دوبارہ کوشش کریں۔"
+  },
+  "planner": {
+    "title": "مطالعہ منصوبہ ساز",
+    "subtitle": "اپنے اندراج شدہ کورسز کے مطابق ہفتہ وار ہدف اور رفتار ترتیب دیں۔",
+    "dailyGoalLabel": "روزانہ مطالعے کا ہدف",
+    "paceLabel": "مطالعے کی رفتار",
+    "paces": {
+      "steady": "مستقل",
+      "balanced": "متوازن",
+      "intensive": "تیز"
+    },
+    "studyDaysLabel": "مطالعے کے دن",
+    "days": {
+      "mon": "پیر",
+      "tue": "منگل",
+      "wed": "بدھ",
+      "thu": "جمعرات",
+      "fri": "جمعہ",
+      "sat": "ہفتہ",
+      "sun": "اتوار"
+    },
+    "weeklyTarget": "ہفتہ وار ہدف",
+    "remainingLessons": "باقی اسباق",
+    "estimatedHorizon": "متوقع مدت",
+    "weeksCount": "{count} ہفتے",
+    "allCaughtUp": "سب مکمل ہے",
+    "emptyCourses": "باقی اسباق سے ذاتی مطالعہ شیڈول بنانے کے لیے کسی کورس میں داخلہ لیں۔",
+    "loadFailed": "منصوبہ ساز کے لیے آپ کے کورسز لوڈ نہیں ہو سکے۔",
+    "courseEstimate": "{lessons} اسباق باقی · ~{minutes} منٹ تخمینہ · ~{days} مطالعے کے دن",
+    "nextLesson": "اگلا: {title}",
+    "resumeLesson": "جاری رکھیں"
+  },
+  "revision": {
+    "title": "دہرائی کی قطار",
+    "subtitle": "تعیّن کریں کہ یادداشت کے سوالات اور کورس کی دہرائی کتنی بار سامنے آئے۔",
+    "cadenceLabel": "دہرائی کا وقفہ",
+    "cadences": {
+      "daily": "روزانہ",
+      "every_two_days": "ہر 2 دن بعد",
+      "weekly": "ہفتہ وار"
+    },
+    "limitLabel": "سیشن کی حد",
+    "autoPromptLabel": "واجب دہرائی کے اشارے خودکار دکھائیں",
+    "autoPromptDesc": "قطار کے اوپر واجب سوالات اور اسباق نمایاں کریں۔ دستی قطار ہر حال میں دستیاب رہتی ہے۔",
+    "promptBannerTitle": "دہرائی کے لیے {count} آئٹم تیار ہیں",
+    "loadFailed": "کورس کی دہرائی کے آئٹمز لوڈ نہیں ہو سکے۔",
+    "emptyQueue": "ابھی دہرائی کے لیے کچھ باقی نہیں۔ قطار بنانے کے لیے سوالات محفوظ کریں یا اسباق مکمل کریں۔",
+    "queueCount": "اس سیشن کے لیے زیادہ سے زیادہ {limit} میں سے {count} آئٹمز دکھائے جا رہے ہیں۔",
+    "reasonRecall": "یادداشت سوال",
+    "reasonLowScore": "دہرائی · {score}%",
+    "reasonSpaced": "وقفہ دار دہرائی",
+    "openLesson": "سبق کھولیں"
+  },
+  "analytics": {
+    "title": "مطالعہ تجزیات",
+    "subtitle": "اپنی مقامی کورس پیش رفت سے مدت اور اشارے منتخب کریں۔",
+    "windowLabel": "دورانیہ",
+    "windowDays": "گزشتہ {count} دن",
+    "showPaceLabel": "رفتار کا اندازہ دکھائیں",
+    "showRetentionLabel": "مہارت اور یادداشت دکھائیں",
+    "activeCourses": "فعال کورسز",
+    "completedCourses": "مکمل",
+    "lessonsInWindow": "اسباق ({count} دن)",
+    "studyTime": "تخمینی وقت ({count} دن)",
+    "estimatedMinutes": "~{count} منٹ",
+    "loadFailed": "تجزیات کے لیے کورس پیش رفت لوڈ نہیں ہو سکی۔",
+    "paceTitle": "رفتار کا حصول (تخمینی)",
+    "paceSummary": "{days} دن کے {target} منٹ ہدف کے مقابلے میں تخمیناً ~{completed} منٹ مکمل ہوئے۔",
+    "retentionTitle": "مہارت اور یادداشت",
+    "averageScore": "اوسط اسکور: {score}% ({count} جانچے گئے)",
+    "noScoresYet": "ابھی کوئی گریڈڈ جانچ نہیں",
+    "recallSaved": "محفوظ شدہ یادداشت سوالات: {count}"
   }
 }

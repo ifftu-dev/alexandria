@@ -22,7 +22,14 @@
     "panelTitle": "¿Formas parte de un panel de entrevista?",
     "panelDesc": "Pega el enlace para unirte que te envió la organización. Abre tu puesto en el panel.",
     "panelPlaceholder": "alexandria://interview/join?…",
-    "panelOpen": "Abrir"
+    "panelOpen": "Abrir",
+    "preferenceBoundaryBadge": "Preferencia personal",
+    "preferenceBoundaryNote": "Controla únicamente si esta aplicación busca nuevas solicitudes. No revoca permisos ya firmados ni cambia las reglas de evaluación exigidas por una organización.",
+    "resetDefault": "Restablecer",
+    "provenance": {
+      "inherited_default": "Valor predeterminado heredado",
+      "custom_override": "Ajuste personalizado"
+    }
   },
   "requests": {
     "title": "Solicitudes",
@@ -141,7 +148,10 @@
     "withdrawnOn": "Retirado por {guardian} el {date}",
     "syncWaiting": "Esperando a que {guardian} permita mantenerlo actualizado.",
     "syncWaitingSeveral": "Esperando a que tus tutores permitan mantenerlo actualizado.",
-    "dismiss": "Descartar"
+    "dismiss": "Descartar",
+    "grantsBoundaryBadge": "Permisos de acceso activos",
+    "individualGrantsNote": "Cada permiso siguiente se firmó individualmente y puede reducirse o detenerse individualmente: no existen permisos generales para organizaciones.",
+    "showRevokedDefaultLabel": "Mantener expandidos los permisos detenidos de forma predeterminada"
   },
   "problems": {
     "heading": "No se pudo comprobar",

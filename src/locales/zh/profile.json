@@ -107,5 +107,16 @@
       "pause": "练习暂停关联",
       "review": "设置解锁方式，并逐一确认关联的成人"
     }
+  },
+  "privacy": {
+    "title": "个人资料隐私",
+    "description": "控制是否可以发布你的公开资料以及包含哪些信息。",
+    "discoverable": "允许发布公开资料",
+    "discoverableHint": "允许将你的公开资料发布到网络。关闭后将停止未来的公开发布，同时保留现有记录。",
+    "showBio": "在公开资料中包含简介",
+    "showBioHint": "发布公开资料时包含你的个人简介。",
+    "showAvatar": "在公开资料中包含头像",
+    "showAvatarHint": "发布公开资料时包含你的头像。",
+    "saveFailed": "无法保存隐私设置：{error}"
   }
 }

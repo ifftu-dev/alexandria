@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { AppAlert, AppBadge, AppButton, AppInput, AppModal, AppSpinner } from '@/components/ui'
 import { useDisplayNames } from '@/composables/useDisplayNames'
+import { useSetting } from '@/composables/useSettings'
 import { useCredentialShare, type Sentence, type ShareCandidate, type ShareVerdict, type WhoLine } from '@/composables/useCredentialShare'
 import { issuerDid, type CredentialAnchorState, type VerifiableCredential } from '@/types'
 import { anchorBadge } from './anchorStatus'
@@ -37,6 +38,25 @@ const { t, locale } = useI18n()
 const { displayName, ensureNames } = useDisplayNames()
 const flow = useCredentialShare()
 const copied = ref(false)
+const sharingEnabled = useSetting<boolean>('privacy.credential_sharing_enabled')
+const selectiveOnly = useSetting<boolean>('privacy.credential_selective_only')
+const stoppedIdsSetting = useSetting<string[]>('privacy.credential_stopped_ids')
+
+const isSharingPaused = computed(() => sharingEnabled.ref.value === false)
+const isSelectiveOnly = computed(() => selectiveOnly.ref.value === true)
+const isStoppedListCorrupt = computed(() => {
+  const raw = stoppedIdsSetting.ref.value
+  return raw !== null && (!Array.isArray(raw) || raw.some((x) => typeof x !== 'string'))
+})
+const stoppedIds = computed(() => {
+  const raw = stoppedIdsSetting.ref.value
+  return new Set(Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string') : [])
+})
+const chosenStopped = computed(() => {
+  if (isStoppedListCorrupt.value) return true
+  const id = flow.chosen.value?.id
+  return id ? stoppedIds.value.has(id) : false
+})
 
 function rowOf(c: VerifiableCredential & { id: string }): ShareCandidate {
   return {
@@ -111,13 +131,20 @@ function close() {
   <AppModal :open="open" :title="$t('credentials.share.title')" max-width="36rem" @close="close">
     <!-- Step 1: choose -->
     <div v-if="flow.step.value === 'choose'" class="space-y-3">
+      <AppAlert v-if="isSharingPaused" variant="warning" data-testid="share-modal-paused">
+        {{ $t('credentials.disclosure.pausedNotice') }}
+      </AppAlert>
+      <AppAlert v-else-if="isSelectiveOnly" variant="warning" data-testid="share-modal-selective-only">
+        {{ $t('credentials.disclosure.selectiveOnlyNotice') }}
+      </AppAlert>
       <p class="text-sm text-muted-foreground">{{ $t('credentials.share.chooseIntro') }}</p>
       <AppInput v-model="flow.query.value" :placeholder="$t('credentials.share.searchPlaceholder')" />
       <ul v-if="flow.filtered.value.length" class="divide-y divide-border rounded-lg border border-border" data-share-list>
         <li v-for="row in flow.filtered.value" :key="row.id">
           <button
             type="button"
-            class="share-row pressable flex w-full items-center gap-3 p-3 text-start transition-colors hover:bg-muted/40"
+            class="share-row pressable flex w-full items-center gap-3 p-3 text-start transition-colors hover:bg-muted/40 disabled:opacity-50"
+            :disabled="isSharingPaused || isSelectiveOnly || isStoppedListCorrupt || stoppedIds.has(row.id)"
             @click="flow.choose(row)"
           >
             <span
@@ -164,6 +191,16 @@ function close() {
           {{ $t('credentials.share.chooseAnother') }}
         </button>
       </div>
+
+      <AppAlert v-if="isSharingPaused" variant="warning" data-testid="share-preview-paused">
+        {{ $t('credentials.disclosure.pausedNotice') }}
+      </AppAlert>
+      <AppAlert v-else-if="isSelectiveOnly" variant="warning" data-testid="share-preview-selective-only">
+        {{ $t('credentials.disclosure.selectiveOnlyNotice') }}
+      </AppAlert>
+      <AppAlert v-else-if="chosenStopped" variant="warning" data-testid="share-preview-stopped">
+        {{ $t('credentials.disclosure.credentialStoppedNotice') }}
+      </AppAlert>
 
       <AppSpinner v-if="flow.preview.value.kind === 'loading'" :label="$t('credentials.share.preparing')" />
 

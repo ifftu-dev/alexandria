@@ -15,7 +15,7 @@ use alexandria_verify::org::OrgDescriptor;
 use alexandria_verify::share_link;
 use rusqlite::Connection;
 
-use super::{bundle, store, trust, CredentialError, Issuer};
+use super::{bundle, disclosure, store, trust, CredentialError, Issuer};
 use crate::domain::credential_share::{CredentialShare, LinkWithheld, SharePreview};
 use crate::domain::vc::verify::verify_credential_with_attestation;
 use crate::domain::vc::{
@@ -46,12 +46,24 @@ pub fn share(
     verify_page: Option<&str>,
     descriptor: Option<&OrgDescriptor>,
 ) -> Result<CredentialShare, CredentialError> {
+    disclosure::ensure_can_share_full(conn, credential_id)?;
     let share_file = bundle::export(conn, &[credential_id.to_string()], signer, now)?;
     let preview = preview(&share_file, now, descriptor)?;
-    let (link, link_withheld) = match offer_link(verify_page, &share_file) {
+    let effective_verify_page = if disclosure::share_links_allowed(conn)? {
+        verify_page
+    } else {
+        None
+    };
+    let (link, link_withheld) = match offer_link(effective_verify_page, &share_file) {
         Ok(link) => (Some(link), None),
         Err(withheld) => (None, Some(withheld)),
     };
+    let kind = if link.is_some() {
+        disclosure::DisclosureKind::ShareLink
+    } else {
+        disclosure::DisclosureKind::ShareFile
+    };
+    disclosure::record_disclosure(conn, credential_id, kind, None, Vec::new(), now)?;
     Ok(CredentialShare {
         share_file,
         link,
@@ -341,8 +353,29 @@ mod tests {
     }
 
     #[test]
+    fn default_profile_withholds_public_share_link_until_opted_in() {
+        let (db, key, _, subject) = setup();
+        let vc = credentials::issue(db.conn(), &key, &sample_request(subject), NOW).unwrap();
+
+        let share = share(db.conn(), id(&vc), &key, NOW, Some(PAGE), None).unwrap();
+
+        assert_eq!(share.link, None);
+        assert_eq!(share.link_withheld, Some(LinkWithheld::NoVerifyPage));
+        assert_eq!(
+            checked(&share).acceptance_decision,
+            AcceptanceDecision::Accept
+        );
+    }
+
+    #[test]
     fn the_link_decodes_to_the_exact_share_file() {
         let (db, key, _, subject) = setup();
+        crate::settings::SettingsStore::set(
+            db.conn(),
+            disclosure::settings::PRIVACY_CREDENTIAL_SHARE_LINKS_ENABLED,
+            true,
+        )
+        .unwrap();
         let vc = credentials::issue(db.conn(), &key, &sample_request(subject), NOW).unwrap();
 
         let share = share(db.conn(), id(&vc), &key, NOW, Some(PAGE), None).unwrap();
@@ -361,6 +394,12 @@ mod tests {
     #[test]
     fn a_share_file_over_the_limit_gets_no_link() {
         let (db, key, _, subject) = setup();
+        crate::settings::SettingsStore::set(
+            db.conn(),
+            disclosure::settings::PRIVACY_CREDENTIAL_SHARE_LINKS_ENABLED,
+            true,
+        )
+        .unwrap();
         let mut request = sample_request(subject);
         // Hex digests, which compress about half, so the link outgrows the
         // limit.

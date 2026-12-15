@@ -85,6 +85,73 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
   const { default: AppLayout } = await import('@/layouts/AppLayout.vue')
   await router.push(location.pathname + location.search)
   createApp({ render: () => h(AppLayout, null, () => h(RouterView)) }).use(i18n).use(router).mount('#app')
+} else if (screen === 'cold-boot') {
+  // Real production App.vue + production src/router/index.ts cold boot from `/`,
+  // exercising the real `/` -> `/home` redirect and lazy `Home.vue` import with
+  // fixture-backed profile IPC (`?profiles=none` or `?profiles=locked`).
+  const mode = params.get('profiles') === 'locked' ? 'locked' : 'none'
+  const invoked: string[] = []
+  const logs: string[] = []
+  let nextCb = 1
+  const lockedProfiles = mode === 'locked'
+    ? [{
+        id: 'profile-cold-boot',
+        username: 'ada',
+        display_name: 'Ada Lovelace',
+        avatar: { kind: 'emoji', value: '🦉' },
+        unlock_mode: 'password',
+        roles: ['learner'],
+        management_mode: 'self_managed',
+        local_child: false,
+        is_active: false,
+        has_biometric: false,
+      }]
+    : []
+  Object.defineProperty(window, '__TAURI_EVENT_PLUGIN_INTERNALS__', {
+    configurable: true,
+    value: { unregisterListener: () => {} },
+  })
+  Object.defineProperty(window, '__TAURI_INTERNALS__', {
+    configurable: true,
+    value: {
+      metadata: { currentWindow: { label: 'main' } },
+      transformCallback: () => nextCb++,
+      unregisterCallback: () => {},
+      invoke: async (command: string, args?: Record<string, unknown>) => {
+        invoked.push(command)
+        switch (command) {
+          case 'get_incompatible_profile_data': return null
+          case 'list_profiles': return lockedProfiles
+          case 'get_profile_cleanup_required': return false
+          case 'get_active_profile_id': return null
+          case 'notifications_pending_open': return null
+          case 'personhood_lab_status': return null
+          case 'fetch_update_manifest': return null
+          case 'frontend_log':
+            logs.push(String(args?.message ?? ''))
+            return null
+          case 'plugin:event|listen': return nextCb++
+          default: return null
+        }
+      },
+    },
+  })
+  // Reset URL to `/` before creating the production web-history router so cold
+  // boot starts on `/` -> `/home` identically to the native WebView launch.
+  window.history.replaceState({}, '', '/')
+  const [{ default: App }, { default: router }] = await Promise.all([
+    import('@/App.vue'),
+    import('@/router'),
+  ])
+  Object.assign(window, {
+    coldBootFixture: {
+      path: () => router.currentRoute.value.fullPath,
+      name: () => String(router.currentRoute.value.name ?? ''),
+      invoked,
+      logs,
+    },
+  })
+  createApp(App).use(router).use(i18n).mount('#app')
 } else if (screen === 'motion') {
   const { default: MotionFixture } = await import('./MotionFixture.vue')
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:pathMatch(.*)*', component: MotionFixture }] })
@@ -173,6 +240,7 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
     locale: isAppLocale(requestedLocale) ? requestedLocale : 'en',
     instructor: params.get('mode') === 'instructor',
     motion: motion === 'system' || motion === 'reduced' || motion === 'off' ? motion : undefined,
+    persistSettingsKey: params.get('persistSettings') === '1' ? 'alexandria-fixture-settings' : null,
   })
   const { withSearchHistory } = await import('./searchHistoryBackend')
   const seed = params.get('history')
@@ -226,11 +294,13 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
   const history = usesAppLayout ? createWebHashHistory() : createMemoryHistory()
   const router = createRouter({ history, routes: [
     { path: '/home', name: 'home', component: () => import('@/pages/Home.vue') },
+    { path: '/more', name: 'more', component: () => import('@/pages/More.vue') },
     { path: '/goals', component: () => import('@/pages/goals/Index.vue') },
     { path: '/courses', name: 'courses', component: () => import('@/pages/courses/Index.vue') },
     // The shell's routes beyond the motion surfaces: the course page and every call.
     ...usesAppLayout ? [
       { path: '/courses/:id', name: 'course-detail', component: () => import('@/pages/courses/Detail.vue') },
+      { path: '/skills', name: 'skills', component: page },
       { path: '/interview-call/:id', name: 'interview-call', component: () => import('@/pages/tutoring/Session.vue') },
       { path: '/interviews/:id', name: 'interview-session', component: () => import('@/pages/interviews/Session.vue') },
       { path: '/panel/:id', name: 'panel-session', component: () => import('@/pages/interviews/Session.vue') },

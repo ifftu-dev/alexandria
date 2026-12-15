@@ -31,6 +31,7 @@
 //! Per-session ephemeral state (filter chips, modal open flags)
 //! does NOT belong here — keep those in component-local refs.
 
+pub mod plugin_automation_keys;
 pub mod registry;
 pub mod store;
 

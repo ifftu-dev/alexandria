@@ -127,11 +127,19 @@ export function useChat() {
   async function setAutoTitles(on: boolean) {
     await autoTitlesSetting.set(on)
   }
+  /** Off by default: when on, remote connections are excluded so chat never
+   *  silently falls back to a remote provider. */
+  const localOnlySetting = useSetting<boolean>('ai.local_only')
+  const localOnly = computed(() => localOnlySetting.ref.value === true)
 
   const usableConnections = computed(() =>
-    connections.value.filter(
-      (c) => c.value.enabled && c.value.capability === 'text' && CHAT_LOCATION_OF_CONNECTION[c.value.location] != null,
-    ),
+    connections.value.filter((c) => {
+      if (!c.value.enabled || c.value.capability !== 'text') return false
+      const loc = CHAT_LOCATION_OF_CONNECTION[c.value.location]
+      if (loc == null) return false
+      if (localOnly.value && loc === 'remote') return false
+      return true
+    }),
   )
   const thread = computed(() => detail.value?.thread ?? null)
   const selectedConnectionId = computed(
@@ -414,6 +422,11 @@ export function useChat() {
     try {
       const next = await prepare()
       if (!next) return
+      if (localOnly.value && next.destination.location === 'remote') {
+        prepared.value = null
+        error.value = 'invalid'
+        return
+      }
       if (!next.fits || (next.requires_review && reviewBeforeSend.value)) {
         prepared.value = next
         return

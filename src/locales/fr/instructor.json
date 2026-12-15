@@ -16,7 +16,38 @@
     "colReviews": "Relectures",
     "colLastActivity": "Dernière activité",
     "emptyTitle": "Aucun cours pour l'instant",
-    "emptyDesc": "Créez votre premier cours ou tutoriel pour voir l'activité des apprenants ici."
+    "emptyDesc": "Créez votre premier cours ou tutoriel pour voir l'activité des apprenants ici.",
+    "preferences": {
+      "toggle": "Préférences d’affichage",
+      "title": "Préférences du tableau de bord formateur",
+      "scopeBadge": "Préférence personnelle",
+      "scopeNote": "S’applique uniquement à votre tableau de bord formateur.",
+      "multiRoleNote": "Propre à votre espace formateur uniquement : vos réglages d’apprenant, de tuteur et d’organisations restent indépendants.",
+      "resetAll": "Tout réinitialiser",
+      "reset": "Réinitialiser",
+      "sortLabel": "Tri par défaut",
+      "sortOptions": {
+        "recent_activity": "Activité la plus récente",
+        "pending_reviews": "Évaluations en attente",
+        "enrollments": "Inscriptions",
+        "title": "Titre du cours"
+      },
+      "densityLabel": "Densité des lignes",
+      "densityOptions": {
+        "comfortable": "Confortable",
+        "compact": "Compacte"
+      },
+      "showDraftsLabel": "Afficher les brouillons",
+      "showDraftsHint": "Inclure les brouillons non publiés dans le tableau récapitulatif des cours.",
+      "draftsHiddenNotice": "aucun | {count} cours brouillon est masqué par votre préférence du tableau de bord. | {count} cours brouillons sont masqués par votre préférence du tableau de bord.",
+      "showDraftsAction": "Afficher les brouillons",
+      "noPublishedTitle": "Aucun cours publié à afficher",
+      "noPublishedDesc": "Les brouillons sont actuellement masqués par votre préférence du tableau de bord formateur.",
+      "provenance": {
+        "inherited_default": "Valeur par défaut héritée",
+        "custom_override": "Remplacement personnalisé"
+      }
+    }
   },
   "myCourses": {
     "title": "Mes cours",

@@ -44,7 +44,89 @@ pub use crate::domain::guardian_approval::GuardianApproval;
 use crate::guardian_approval::{
     self, ApprovalPayload, GuardianRequestKind, GuardianRequestStatus, WardApproval,
 };
+use crate::settings::{
+    registry::{Scope, SettingKey},
+    SettingsStore,
+};
 pub use alexandria_studio::access::{visible_lesson, AccessDenied, Reader};
+
+/// Standalone Track 09 AI & memory setting keys.
+///
+/// The shared settings track registers these in `settings::registry` so the
+/// frontend `useSetting` composable and cross-device sync expose them. Until
+/// then, `SettingsStore::get` / `try_get` / `set` read and persist them
+/// directly in the active profile's `app_settings` table.
+pub mod settings {
+    use super::{Scope, SettingKey};
+
+    /// Refuse remote model connections and remote AI services with no silent
+    /// fallback to a remote provider.
+    pub const AI_LOCAL_ONLY: SettingKey<bool> = SettingKey {
+        key: "ai.local_only",
+        scope: Scope::Sync,
+        allowed_values: None,
+        category: "AI",
+        label: "Use local models only",
+        description: "Keep AI requests on this device or your own network. Remote providers are refused with no silent fallback.",
+        default: || false,
+    };
+
+    /// Whether approved learning memory items are included in AI chat prompts.
+    /// Turning this off stops sending memory without deleting saved items.
+    pub const AI_MEMORY_ENABLED: SettingKey<bool> = SettingKey {
+        key: "ai.memory_enabled",
+        scope: Scope::Sync,
+        allowed_values: None,
+        category: "AI",
+        label: "Include saved learning memory in chat",
+        description: "Send approved learning preferences and observations with chat requests. Turning this off keeps existing items on this device without sending them.",
+        default: || true,
+    };
+
+    /// Whether AI replies may suggest new memory items for explicit learner
+    /// review. Proposals are never saved automatically.
+    pub const AI_MEMORY_PROPOSALS_ENABLED: SettingKey<bool> = SettingKey {
+        key: "ai.memory_proposals_enabled",
+        scope: Scope::Sync,
+        allowed_values: None,
+        category: "AI",
+        label: "Allow memory suggestions for review",
+        description: "Let AI replies propose new memory items for you to approve, edit, or dismiss. Nothing is saved without your approval.",
+        default: || true,
+    };
+}
+
+/// Whether this profile refuses remote AI connections and remote AI services.
+/// Fail-closed: an unreadable setting row refuses remote access rather than
+/// falling back silently.
+pub fn local_only(conn: &Connection) -> Result<bool, AccessDenied> {
+    SettingsStore::try_get(conn, &settings::AI_LOCAL_ONLY)
+        .map_err(|_| AccessDenied::Storage("settings"))
+}
+
+/// Whether approved learning memory may be included in AI chat requests.
+/// Fail-closed: an unreadable setting row withholds memory.
+pub fn memory_enabled(conn: &Connection) -> Result<bool, AccessDenied> {
+    SettingsStore::try_get(conn, &settings::AI_MEMORY_ENABLED)
+        .map_err(|_| AccessDenied::Storage("settings"))
+}
+
+/// Whether AI replies may propose new memory items for explicit review.
+/// Fail-closed: an unreadable setting row suppresses proposals.
+pub fn memory_proposals_enabled(conn: &Connection) -> Result<bool, AccessDenied> {
+    SettingsStore::try_get(conn, &settings::AI_MEMORY_PROPOSALS_ENABLED)
+        .map_err(|_| AccessDenied::Storage("settings"))
+}
+
+fn refuse_remote_if_local_only(conn: &Connection) -> Result<(), AccessDenied> {
+    if local_only(conn)? {
+        return Err(AccessDenied::Invalid(
+            "remote AI is turned off by your local-only preference; no remote fallback is allowed"
+                .into(),
+        ));
+    }
+    Ok(())
+}
 
 /// How vendor terms and guardian rules see the profile's holder.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -95,6 +177,7 @@ pub fn may_use(conn: &Connection, connection: &StudioConnection) -> Result<(), A
     if !remote(connection)? {
         return Ok(());
     }
+    refuse_remote_if_local_only(conn)?;
     let band = age_band(conn)?;
     if band == AgeBand::Adult {
         return Ok(());
@@ -142,6 +225,7 @@ pub fn may_connect(conn: &Connection, connection: &StudioConnection) -> Result<(
     if !remote(connection)? {
         return Ok(());
     }
+    refuse_remote_if_local_only(conn)?;
     match age_band(conn)? {
         AgeBand::Adult => Ok(()),
         band => refuse_for_minors(&connection.endpoint, band),
@@ -154,6 +238,7 @@ pub fn may_connect(conn: &Connection, connection: &StudioConnection) -> Result<(
 /// Vendor age floors and guardian approvals belong to model connections and
 /// endpoints, so they do not apply here.
 pub fn may_use_remote_service(conn: &Connection) -> Result<(), AccessDenied> {
+    refuse_remote_if_local_only(conn)?;
     match age_band(conn)? {
         AgeBand::Child => Err(AccessDenied::TooYoungForRemote),
         AgeBand::Teen | AgeBand::Adult => Ok(()),
@@ -770,5 +855,71 @@ mod tests {
                 Err(AccessDenied::TooYoungForRemote)
             ));
         }
+    }
+
+    #[test]
+    fn local_only_refuses_remote_with_no_silent_fallback_and_allows_local() {
+        let conn = db();
+        thread(&conn);
+        let remote_conn = StudioConnection {
+            id: "remote-1".into(),
+            name: "Cloud".into(),
+            protocol: Default::default(),
+            auth: Default::default(),
+            location: "cloud".into(),
+            endpoint: "https://api.openai.com/v1".into(),
+            model: "gpt-4o-mini".into(),
+            capability: "text".into(),
+            supports_images: false,
+            has_key: false,
+            context_tokens: Some(8192),
+            enabled: true,
+        };
+        let local_conn = StudioConnection {
+            id: "local-1".into(),
+            name: "Local".into(),
+            protocol: Default::default(),
+            auth: Default::default(),
+            location: "local".into(),
+            endpoint: "http://127.0.0.1:11434/v1".into(),
+            model: "llama3".into(),
+            capability: "text".into(),
+            supports_images: false,
+            has_key: false,
+            context_tokens: Some(8192),
+            enabled: true,
+        };
+
+        assert!(may_use(&conn, &remote_conn).is_ok());
+        assert!(may_connect(&conn, &remote_conn).is_ok());
+        assert!(may_use_remote_service(&conn).is_ok());
+
+        SettingsStore::set(&conn, settings::AI_LOCAL_ONLY, true).unwrap();
+
+        assert!(matches!(
+            may_use(&conn, &remote_conn),
+            Err(AccessDenied::Invalid(_))
+        ));
+        assert!(matches!(
+            may_connect(&conn, &remote_conn),
+            Err(AccessDenied::Invalid(_))
+        ));
+        assert!(matches!(
+            may_use_remote_service(&conn),
+            Err(AccessDenied::Invalid(_))
+        ));
+        assert!(may_use(&conn, &local_conn).is_ok());
+        assert!(may_connect(&conn, &local_conn).is_ok());
+
+        // Corrupt setting row fails closed rather than silently falling back to remote.
+        conn.execute(
+            "UPDATE app_settings SET value = 'not-a-bool' WHERE key = ?1",
+            [settings::AI_LOCAL_ONLY.key],
+        )
+        .unwrap();
+        assert!(matches!(
+            may_use(&conn, &remote_conn),
+            Err(AccessDenied::Storage("settings"))
+        ));
     }
 }

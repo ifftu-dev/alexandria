@@ -200,5 +200,126 @@
     "privateAttempt": "这位成人不会收到此次尝试的结果。",
     "shorterTitle": "请缩短画作描述。",
     "recallAloud": "重新打开课程前，试着大声说出答案。"
+  },
+  "personalization": {
+    "controlsButton": "阅读与专注",
+    "modalTitle": "阅读与专注偏好",
+    "tabReading": "阅读",
+    "tabFocus": "专注",
+    "fontScale": "文字大小",
+    "scales": {
+      "compact": "紧凑",
+      "default": "默认",
+      "large": "大号",
+      "xlarge": "特大"
+    },
+    "lineHeight": "行距",
+    "lineHeights": {
+      "tight": "紧凑",
+      "comfortable": "舒适",
+      "relaxed": "宽松"
+    },
+    "measure": "阅读宽度",
+    "measures": {
+      "narrow": "窄",
+      "medium": "适中",
+      "wide": "宽"
+    },
+    "fontFamily": "字体",
+    "fontFamilies": {
+      "sans": "无衬线",
+      "serif": "衬线",
+      "mono": "等宽"
+    },
+    "previewSample": "清晰的排版能帮助你在手机和桌面屏幕上更专注地阅读长篇课程内容。",
+    "focusModeLabel": "专注模式",
+    "focusModeDesc": "学习时折叠章节侧边栏并隐藏次要页眉元素。",
+    "focusBanner": "专注模式已开启",
+    "exitFocusMode": "退出专注模式",
+    "autoHideLabel": "自动隐藏移动端阅读栏",
+    "autoHideDesc": "在手机上向下滚动阅读课程时隐藏顶部和底部操作栏。",
+    "dimControlsLabel": "淡化次要控件",
+    "dimControlsDesc": "在悬停或聚焦之前降低周边播放器控件的视觉干扰。",
+    "assessmentFocusNote": "在计分测评期间，诚信监测始终保持可见。",
+    "focusTimerTitle": "专注计时器",
+    "focusTimerDesc": "选择单次学习时长，并在学习时运行安静的倒计时。",
+    "timerStart": "开始专注",
+    "timerPause": "暂停",
+    "timerReset": "重置计时器",
+    "resetDefaults": "恢复默认",
+    "settingsUnavailable": "学习偏好设置当前不可用。在设置加载完成前将显示默认值。",
+    "saveFailed": "无法保存该偏好设置，请重试。"
+  },
+  "planner": {
+    "title": "学习计划",
+    "subtitle": "基于你已报名的课程自定义每周学习目标与节奏。",
+    "dailyGoalLabel": "每日学习目标",
+    "paceLabel": "学习节奏",
+    "paces": {
+      "steady": "稳步",
+      "balanced": "均衡",
+      "intensive": "强化"
+    },
+    "studyDaysLabel": "学习日",
+    "days": {
+      "mon": "周一",
+      "tue": "周二",
+      "wed": "周三",
+      "thu": "周四",
+      "fri": "周五",
+      "sat": "周六",
+      "sun": "周日"
+    },
+    "weeklyTarget": "每周目标",
+    "remainingLessons": "剩余课时",
+    "estimatedHorizon": "预计周期",
+    "weeksCount": "{count} 周",
+    "allCaughtUp": "已全部完成",
+    "emptyCourses": "报名课程后，系统会根据剩余课时为你生成个性化学习计划。",
+    "loadFailed": "无法加载学习计划所需的已报名课程。",
+    "courseEstimate": "剩余 {lessons} 课时 · 预计约 {minutes} 分钟 · 约 {days} 个学习日",
+    "nextLesson": "下一课：{title}",
+    "resumeLesson": "继续学习"
+  },
+  "revision": {
+    "title": "复习队列",
+    "subtitle": "调整回忆问题和课程复习在学习会话中的出现频率。",
+    "cadenceLabel": "复习间隔",
+    "cadences": {
+      "daily": "每天",
+      "every_two_days": "每两天",
+      "weekly": "每周"
+    },
+    "limitLabel": "单次上限",
+    "autoPromptLabel": "自动显示到期复习提示",
+    "autoPromptDesc": "在复习队列顶部突出显示到期的回忆问题和课程复习。手动队列始终可用。",
+    "promptBannerTitle": "有 {count} 项内容待复习",
+    "loadFailed": "无法加载课程复习项目。",
+    "emptyQueue": "目前没有待复习内容。保存回忆问题或完成课程后即可生成队列。",
+    "queueCount": "本次会话显示 {count} 项（上限 {limit} 项）。",
+    "reasonRecall": "回忆问题",
+    "reasonLowScore": "复习 · {score}%",
+    "reasonSpaced": "间隔复习",
+    "openLesson": "打开课程"
+  },
+  "analytics": {
+    "title": "学习分析",
+    "subtitle": "根据本地课程进度选择统计周期与显示指标。",
+    "windowLabel": "统计周期",
+    "windowDays": "最近 {count} 天",
+    "showPaceLabel": "显示节奏达成情况",
+    "showRetentionLabel": "显示掌握度与记忆留存",
+    "activeCourses": "进行中课程",
+    "completedCourses": "已完成",
+    "lessonsInWindow": "完成课时（{count}天）",
+    "studyTime": "预计学习时长（{count}天）",
+    "estimatedMinutes": "约 {count} 分钟",
+    "loadFailed": "无法加载学习分析所需的课程进度。",
+    "paceTitle": "节奏达成率（估算）",
+    "paceSummary": "最近 {days} 天预计完成约 {completed} 分钟，目标为 {target} 分钟。",
+    "retentionTitle": "掌握度与记忆留存",
+    "averageScore": "平均分：{score}%（{count} 项计分）",
+    "noScoresYet": "暂无计分测评",
+    "recallSaved": "已保存回忆问题：{count}"
   }
 }

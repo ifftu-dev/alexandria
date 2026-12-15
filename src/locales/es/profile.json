@@ -107,5 +107,16 @@
       "pause": "Practica cómo pausar un vínculo",
       "review": "Elige tu clave y revisa a cada adulto"
     }
+  },
+  "privacy": {
+    "title": "Privacidad del perfil",
+    "description": "Controla si se puede publicar tu perfil público y qué datos se incluyen.",
+    "discoverable": "Permitir publicación de perfil público",
+    "discoverableHint": "Permite publicar tu perfil público en la red. Desactivar esto detiene futuras publicaciones públicas conservando los registros existentes.",
+    "showBio": "Incluir biografía en el perfil publicado",
+    "showBioHint": "Incluye tu biografía al publicar tu perfil público.",
+    "showAvatar": "Incluir avatar en el perfil publicado",
+    "showAvatarHint": "Incluye tu avatar al publicar tu perfil público.",
+    "saveFailed": "No se pudo guardar la configuración de privacidad: {error}"
   }
 }

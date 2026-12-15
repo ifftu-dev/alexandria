@@ -20,12 +20,15 @@
 //!     rows (see `settings_outbound_snapshot` / `settings_apply_inbound`).
 //!   - **Derived** (not synced, recomputed locally): reputation_assertions.
 
+#[path = "sync_backup.rs"]
+pub mod backup;
+
 use rusqlite::{params, Connection, OptionalExtension};
 
 use crate::crypto::hash::{blake2b_256, entity_id};
 use crate::domain::sync::{
-    DeviceInfo, DeviceSyncSummary, SyncHistoryEntry, SyncQueueItem, SyncRow, SyncStatus,
-    SyncTableState, SYNCABLE_TABLES,
+    DeviceInfo, DeviceSyncSummary, SyncCategoryId, SyncHistoryEntry, SyncQueueItem, SyncRow,
+    SyncStatus, SyncTableState, SYNCABLE_TABLES,
 };
 
 /// HKDF salt for deriving the sync encryption key.
@@ -732,11 +735,21 @@ pub struct SettingsSyncRow {
     pub updated_at: String,
 }
 
-/// Snapshot every syncable settings row for outbound delivery to a peer.
+/// Snapshot every syncable settings row for outbound delivery to a peer,
+/// filtered by the active profile's per-category sync policy and excluding
+/// any restored preferences currently on local hold pending sync review.
+///
+/// Propagates errors if restored hold state is corrupt or unreadable rather
+/// than replicating held preferences without review.
 pub fn settings_outbound_snapshot(conn: &Connection) -> Result<Vec<SettingsSyncRow>, String> {
+    let policy = backup::get_category_policy(conn);
+    let held = backup::held_restored_keys(conn)?;
     crate::settings::SettingsStore::list_syncable(conn)
         .map(|rows| {
             rows.into_iter()
+                .filter(|(key, _, _)| {
+                    !held.contains(key) && backup::is_key_allowed_by_policy(key, &policy)
+                })
                 .map(|(key, value, updated_at)| SettingsSyncRow {
                     key,
                     value,
@@ -748,27 +761,49 @@ pub fn settings_outbound_snapshot(conn: &Connection) -> Result<Vec<SettingsSyncR
 }
 
 /// Merge a batch of inbound settings rows from a peer. Returns the keys
-/// of the rows that actually took effect (i.e. were strictly newer than
-/// the local copy and matched a registered sync key), so the caller can
-/// react to them as it would to a local write.
+/// of the rows that actually took effect (i.e. passed category policy,
+/// conflict strategy, and registry validation), so the caller can react
+/// to them as it would to a local write.
 pub fn settings_apply_inbound(
     conn: &Connection,
     rows: &[SettingsSyncRow],
 ) -> Result<Vec<String>, String> {
+    let (applied, _conflicts) = settings_apply_inbound_with_peer(conn, rows, "peer")?;
+    Ok(applied)
+}
+
+/// Merge a batch of inbound settings rows from a specific `peer_id`,
+/// respecting the profile's category policy, restored local holds, and
+/// conflict strategy. Fails closed if hold/conflict state is corrupt or
+/// unreadable. Returns `(applied_keys, conflicts_detected)`.
+pub fn settings_apply_inbound_with_peer(
+    conn: &Connection,
+    rows: &[SettingsSyncRow],
+    peer_id: &str,
+) -> Result<(Vec<String>, i64), String> {
+    // Fail closed up front even when `rows` is empty if hold state is corrupt.
+    let _ = backup::held_restored_keys(conn)?;
+    let policy = backup::get_category_policy(conn);
+    let strategy = backup::get_conflict_strategy(conn);
     let mut applied = Vec::new();
+    let mut conflicts = 0i64;
     for row in rows {
-        match crate::settings::SettingsStore::apply_sync_row(
+        let (was_applied, was_conflict) = backup::apply_inbound_setting_with_policy(
             conn,
             &row.key,
             &row.value,
             &row.updated_at,
-        ) {
-            Ok(true) => applied.push(row.key.clone()),
-            Ok(false) => {}
-            Err(e) => log::warn!("settings sync: drop {}: {e}", row.key),
+            peer_id,
+            &policy,
+            strategy,
+        )?;
+        if was_applied {
+            applied.push(row.key.clone());
+        } else if was_conflict {
+            conflicts += 1;
         }
     }
-    Ok(applied)
+    Ok((applied, conflicts))
 }
 
 /// Get overall sync status.
@@ -900,24 +935,38 @@ pub const AUTO_SYNC_KEY: &str = "sync.auto_enabled";
 
 /// Whether background auto-sync is enabled on this device.
 pub fn is_auto_sync_enabled(conn: &Connection) -> bool {
-    conn.query_row(
+    if let Ok(v) = conn.query_row(
         "SELECT value FROM app_settings WHERE key = ?1",
         params![AUTO_SYNC_KEY],
+        |r| r.get::<_, String>(0),
+    ) {
+        return v == "true";
+    }
+    conn.query_row(
+        "SELECT value FROM app_settings WHERE key = ?1",
+        params![crate::settings::registry::keys::SYNC_AUTO.key],
         |r| r.get::<_, String>(0),
     )
     .map(|v| v == "true")
     .unwrap_or(false)
 }
 
-/// Persist the device-local auto-sync toggle (`scope = 'device'`).
+/// Persist the device-local auto-sync toggle (`scope = 'device'`) and keep the
+/// registered `sync.auto` setting coherent.
 pub fn set_auto_sync(conn: &Connection, enabled: bool) -> Result<(), String> {
+    let val = if enabled { "true" } else { "false" };
     conn.execute(
         "INSERT INTO app_settings (key, value, scope, updated_at) \
          VALUES (?1, ?2, 'device', datetime('now')) \
          ON CONFLICT(key) DO UPDATE SET value = ?2, updated_at = datetime('now')",
-        params![AUTO_SYNC_KEY, if enabled { "true" } else { "false" }],
+        params![AUTO_SYNC_KEY, val],
     )
     .map_err(|e| e.to_string())?;
+    let _ = crate::settings::SettingsStore::set(
+        conn,
+        crate::settings::registry::keys::SYNC_AUTO,
+        enabled,
+    );
     Ok(())
 }
 
@@ -997,14 +1046,18 @@ fn table_rows_as_sync(conn: &Connection, table: &str) -> Result<Vec<SyncRow>, St
     Ok(rows)
 }
 
-/// Build this device's outbound sync payload: a settings snapshot plus
-/// a full-state snapshot of every syncable table. Idempotent under the
-/// receiver's LWW merge — re-sending is always safe.
+/// Build this device's outbound sync payload: a category-filtered settings
+/// snapshot plus a full-state snapshot of syncable learning tables when the
+/// `learning` category is enabled. Idempotent under the receiver's LWW merge.
 pub fn build_sync_payload(conn: &Connection) -> Result<SyncPayload, String> {
+    let policy = backup::get_category_policy(conn);
     let settings = settings_outbound_snapshot(conn)?;
-    let mut tables = Vec::with_capacity(SYNCABLE_TABLES.len());
-    for table in SYNCABLE_TABLES {
-        tables.push((table.to_string(), table_rows_as_sync(conn, table)?));
+    let mut tables = Vec::new();
+    if policy.is_enabled(SyncCategoryId::Learning) {
+        tables.reserve(SYNCABLE_TABLES.len());
+        for table in SYNCABLE_TABLES {
+            tables.push((table.to_string(), table_rows_as_sync(conn, table)?));
+        }
     }
     Ok(SyncPayload { settings, tables })
 }
@@ -1018,6 +1071,8 @@ pub struct SyncApplied {
     /// outside the store (push eligibility, the notification channel)
     /// follow these once the merge has committed.
     pub settings: Vec<String>,
+    /// Number of setting conflicts recorded for review.
+    pub conflicts: i64,
 }
 
 impl SyncApplied {
@@ -1027,61 +1082,77 @@ impl SyncApplied {
     }
 }
 
-/// Apply an inbound payload: per-key settings LWW + per-table row LWW.
-/// Unknown tables are skipped (defence against a malformed/hostile
-/// payload).
+/// Apply an inbound payload: per-key settings (policy + conflict strategy) and
+/// per-table row LWW (when `learning` category is enabled).
 pub fn apply_sync_payload(conn: &Connection, payload: &SyncPayload) -> Result<SyncApplied, String> {
+    apply_sync_payload_with_peer(conn, payload, "peer")
+}
+
+/// Apply an inbound payload from `peer_id`. Unknown tables are skipped.
+pub fn apply_sync_payload_with_peer(
+    conn: &Connection,
+    payload: &SyncPayload,
+    peer_id: &str,
+) -> Result<SyncApplied, String> {
     crate::db::with_transaction(conn, || {
-        let settings = settings_apply_inbound(conn, &payload.settings)?;
+        let policy = backup::get_category_policy(conn);
+        let (settings, conflicts) =
+            settings_apply_inbound_with_peer(conn, &payload.settings, peer_id)?;
         let mut rows = 0i64;
-        for (table, table_rows) in &payload.tables {
-            if !SYNCABLE_TABLES.contains(&table.as_str()) {
-                log::warn!("sync: ignoring non-syncable table '{table}' from peer");
-                continue;
+        if policy.is_enabled(SyncCategoryId::Learning) {
+            for (table, table_rows) in &payload.tables {
+                if !SYNCABLE_TABLES.contains(&table.as_str()) {
+                    log::warn!("sync: ignoring non-syncable table '{table}' from peer");
+                    continue;
+                }
+                rows += merge_lww_rows(conn, table, table_rows)?;
             }
-            rows += merge_lww_rows(conn, table, table_rows)?;
-        }
-        if !payload
-            .tables
-            .iter()
-            .any(|(table, _)| table == "enrollment_bookmarks")
-        {
-            // A legacy sender carries the bookmark and its only clock on the enrolment.
-            if let Some((_, enrollments)) = payload
+            if !payload
                 .tables
                 .iter()
-                .find(|(table, _)| table == "enrollments")
+                .any(|(table, _)| table == "enrollment_bookmarks")
             {
-                for row in enrollments {
-                    if let Some(data) = &row.data {
-                        let Some(started) = data["enrolled_at"].as_str() else {
-                            continue;
-                        };
-                        let Some(element) = data.get("last_element_id") else {
-                            continue;
-                        };
-                        // A legacy empty bookmark is meaningful on restart. Ordinary status
-                        // changes on another device must leave separately saved progress alone.
-                        let bookmark = element.as_str();
-                        if bookmark.is_none()
-                            && (!element.is_null()
-                                || data["status"] != "active"
-                                || started != row.updated_at)
-                        {
-                            continue;
+                // A legacy sender carries the bookmark and its only clock on the enrolment.
+                if let Some((_, enrollments)) = payload
+                    .tables
+                    .iter()
+                    .find(|(table, _)| table == "enrollments")
+                {
+                    for row in enrollments {
+                        if let Some(data) = &row.data {
+                            let Some(started) = data["enrolled_at"].as_str() else {
+                                continue;
+                            };
+                            let Some(element) = data.get("last_element_id") else {
+                                continue;
+                            };
+                            // A legacy empty bookmark is meaningful on restart. Ordinary status
+                            // changes on another device must leave separately saved progress alone.
+                            let bookmark = element.as_str();
+                            if bookmark.is_none()
+                                && (!element.is_null()
+                                    || data["status"] != "active"
+                                    || started != row.updated_at)
+                            {
+                                continue;
+                            }
+                            rows += conn.execute(
+                            "INSERT INTO enrollment_bookmarks(id, element_id, updated_at)
+                             SELECT id, ?2, ?3 FROM enrollments WHERE id=?1 AND enrolled_at=?4
+                             ON CONFLICT(id) DO UPDATE SET element_id=excluded.element_id, updated_at=excluded.updated_at
+                             WHERE excluded.updated_at > enrollment_bookmarks.updated_at",
+                            params![row.row_id, bookmark, row.updated_at, started],
+                        ).map_err(|e| e.to_string())? as i64;
                         }
-                        rows += conn.execute(
-                        "INSERT INTO enrollment_bookmarks(id, element_id, updated_at)
-                         SELECT id, ?2, ?3 FROM enrollments WHERE id=?1 AND enrolled_at=?4
-                         ON CONFLICT(id) DO UPDATE SET element_id=excluded.element_id, updated_at=excluded.updated_at
-                         WHERE excluded.updated_at > enrollment_bookmarks.updated_at",
-                        params![row.row_id, bookmark, row.updated_at, started],
-                    ).map_err(|e| e.to_string())? as i64;
                     }
                 }
             }
         }
-        Ok(SyncApplied { rows, settings })
+        Ok(SyncApplied {
+            rows,
+            settings,
+            conflicts,
+        })
     })
 }
 

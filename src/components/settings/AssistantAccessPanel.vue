@@ -2,11 +2,41 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useLocalApi } from '@/composables/useLocalApi'
-import { AppButton, AppInput } from '@/components/ui'
+import { AppButton, AppInput, AppSwitch } from '@/components/ui'
+import { getProfileSessionToken } from '@/composables/profileSession'
+import { useSetting } from '@/composables/useSettings'
 import type { StudioAssistantAccess, StudioAssistantConnection } from '@/types'
 
 const { t } = useI18n()
 const { invoke } = useLocalApi()
+const localOnly = useSetting<boolean>('ai.local_only')
+const reviewBeforeSend = useSetting<boolean>('chat.review_before_send')
+const autoTitles = useSetting<boolean>('chat.auto_titles')
+const memoryEnabled = useSetting<boolean>('ai.memory_enabled')
+const memoryProposals = useSetting<boolean>('ai.memory_proposals_enabled')
+const controlsBusy = ref(false)
+const controlsError = ref('')
+
+const isLocalOnly = computed(() => localOnly.ref.value === true)
+const isReviewBeforeSend = computed(() => reviewBeforeSend.ref.value === true)
+const isAutoTitles = computed(() => autoTitles.ref.value !== false)
+const isMemoryEnabled = computed(() => memoryEnabled.ref.value !== false)
+const isMemoryProposalsEnabled = computed(() => memoryProposals.ref.value !== false)
+
+async function updateControl(action: () => Promise<void>) {
+  const session = getProfileSessionToken()
+  controlsBusy.value = true
+  controlsError.value = ''
+  try {
+    await action()
+  } catch (e) {
+    if (session === getProfileSessionToken()) {
+      controlsError.value = t('chat.controls.saveFailed', { error: String(e) })
+    }
+  } finally {
+    if (session === getProfileSessionToken()) controlsBusy.value = false
+  }
+}
 const access = ref<StudioAssistantAccess | null>(null)
 const name = ref('')
 const learning = ref(true)
@@ -78,7 +108,94 @@ onMounted(load)
 </script>
 
 <template>
-  <section class="space-y-5">
+  <section class="space-y-6">
+    <div class="space-y-4 rounded-xl border border-border bg-card p-5" data-testid="ai-memory-controls">
+      <div>
+        <h2 class="font-semibold text-foreground">{{ t('chat.controls.title') }}</h2>
+        <p class="mt-1 text-sm text-muted-foreground">{{ t('chat.controls.description') }}</p>
+      </div>
+      <p v-if="controlsError" role="alert" class="text-sm text-destructive" data-testid="ai-controls-error">{{ controlsError }}</p>
+
+      <div class="divide-y divide-border/50">
+        <div class="control-row flex items-start justify-between gap-4 py-3 first:pt-0">
+          <div class="min-w-0">
+            <p class="text-sm font-medium text-foreground">{{ t('chat.controls.localOnly') }}</p>
+            <p class="mt-0.5 text-xs text-muted-foreground">{{ t('chat.controls.localOnlyHint') }}</p>
+            <p v-if="isLocalOnly" role="status" class="mt-1.5 text-xs font-medium text-primary" data-testid="local-only-active">
+              {{ t('chat.controls.localOnlyActiveNote') }}
+            </p>
+          </div>
+          <AppSwitch
+            :model-value="isLocalOnly"
+            :disabled="controlsBusy"
+            :label="t('chat.controls.localOnly')"
+            data-testid="switch-ai-local-only"
+            @update:model-value="(v: boolean) => updateControl(() => localOnly.set(v))"
+          />
+        </div>
+
+        <div class="control-row flex items-start justify-between gap-4 py-3">
+          <div class="min-w-0">
+            <p class="text-sm font-medium text-foreground">{{ t('chat.controls.reviewBeforeSend') }}</p>
+            <p class="mt-0.5 text-xs text-muted-foreground">{{ t('chat.controls.reviewBeforeSendHint') }}</p>
+          </div>
+          <AppSwitch
+            :model-value="isReviewBeforeSend"
+            :disabled="controlsBusy"
+            :label="t('chat.controls.reviewBeforeSend')"
+            data-testid="switch-review-before-send"
+            @update:model-value="(v: boolean) => updateControl(() => reviewBeforeSend.set(v))"
+          />
+        </div>
+
+        <div class="control-row flex items-start justify-between gap-4 py-3">
+          <div class="min-w-0">
+            <p class="text-sm font-medium text-foreground">{{ t('chat.controls.autoTitles') }}</p>
+            <p class="mt-0.5 text-xs text-muted-foreground">{{ t('chat.controls.autoTitlesHint') }}</p>
+          </div>
+          <AppSwitch
+            :model-value="isAutoTitles"
+            :disabled="controlsBusy"
+            :label="t('chat.controls.autoTitles')"
+            data-testid="switch-auto-titles"
+            @update:model-value="(v: boolean) => updateControl(() => autoTitles.set(v))"
+          />
+        </div>
+
+        <div class="control-row flex items-start justify-between gap-4 py-3">
+          <div class="min-w-0">
+            <p class="text-sm font-medium text-foreground">{{ t('chat.controls.memoryEnabled') }}</p>
+            <p class="mt-0.5 text-xs text-muted-foreground">{{ t('chat.controls.memoryEnabledHint') }}</p>
+          </div>
+          <AppSwitch
+            :model-value="isMemoryEnabled"
+            :disabled="controlsBusy"
+            :label="t('chat.controls.memoryEnabled')"
+            data-testid="switch-memory-enabled"
+            @update:model-value="(v: boolean) => updateControl(() => memoryEnabled.set(v))"
+          />
+        </div>
+
+        <div class="control-row flex items-start justify-between gap-4 py-3 last:pb-0">
+          <div class="min-w-0">
+            <p class="text-sm font-medium text-foreground" :class="{ 'opacity-60': !isMemoryEnabled }">
+              {{ t('chat.controls.memoryProposals') }}
+            </p>
+            <p class="mt-0.5 text-xs text-muted-foreground">
+              {{ isMemoryEnabled ? t('chat.controls.memoryProposalsHint') : t('chat.controls.memoryProposalsDisabledByMemory') }}
+            </p>
+          </div>
+          <AppSwitch
+            :model-value="isMemoryEnabled && isMemoryProposalsEnabled"
+            :disabled="controlsBusy || !isMemoryEnabled"
+            :label="t('chat.controls.memoryProposals')"
+            data-testid="switch-memory-proposals"
+            @update:model-value="(v: boolean) => updateControl(() => memoryProposals.set(v))"
+          />
+        </div>
+      </div>
+    </div>
+
     <div>
       <h2 class="font-semibold">{{ t('settings.assistants.title') }}</h2>
       <p class="mt-2 text-sm text-muted-foreground">{{ t('settings.assistants.intro') }}</p>

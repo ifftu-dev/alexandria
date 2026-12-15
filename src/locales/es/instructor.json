@@ -16,7 +16,38 @@
     "colReviews": "Revisiones",
     "colLastActivity": "Última actividad",
     "emptyTitle": "Aún no hay cursos",
-    "emptyDesc": "Crea tu primer curso o tutorial para ver aquí la actividad de los estudiantes."
+    "emptyDesc": "Crea tu primer curso o tutorial para ver aquí la actividad de los estudiantes.",
+    "preferences": {
+      "toggle": "Preferencias de visualización",
+      "title": "Preferencias del panel de instructor",
+      "scopeBadge": "Preferencia personal",
+      "scopeNote": "Se aplica solo a tu vista del panel de instructor.",
+      "multiRoleNote": "Limitado solo a tu vista de instructor: tu configuración de estudiante, tutor y organizaciones permanece independiente.",
+      "resetAll": "Restablecer todo",
+      "reset": "Restablecer",
+      "sortLabel": "Orden predeterminado",
+      "sortOptions": {
+        "recent_activity": "Actividad más reciente",
+        "pending_reviews": "Revisiones pendientes",
+        "enrollments": "Inscripciones",
+        "title": "Título del curso"
+      },
+      "densityLabel": "Densidad de filas",
+      "densityOptions": {
+        "comfortable": "Cómoda",
+        "compact": "Compacta"
+      },
+      "showDraftsLabel": "Mostrar cursos en borrador",
+      "showDraftsHint": "Incluir borradores sin publicar en la tabla de resumen de cursos.",
+      "draftsHiddenNotice": "ninguno | {count} curso en borrador está oculto por tu preferencia del panel. | {count} cursos en borrador están ocultos por tu preferencia del panel.",
+      "showDraftsAction": "Mostrar borradores",
+      "noPublishedTitle": "No hay cursos publicados para mostrar",
+      "noPublishedDesc": "Los cursos en borrador están ocultos por tu preferencia del panel de instructor.",
+      "provenance": {
+        "inherited_default": "Valor predeterminado heredado",
+        "custom_override": "Ajuste personalizado"
+      }
+    }
   },
   "myCourses": {
     "title": "Mis cursos",

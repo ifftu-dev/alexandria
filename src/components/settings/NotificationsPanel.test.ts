@@ -7,10 +7,40 @@ import fr from '@/locales/fr'
 import type { NotificationPermissionOutcome, PushStatus } from '@/types'
 import NotificationsPanel from './NotificationsPanel.vue'
 
-const mocks = vi.hoisted(() => ({ status: null as PushStatus | null, register: vi.fn(), requestPermission: vi.fn() }))
+const mocks = vi.hoisted(() => ({
+  status: null as PushStatus | null,
+  register: vi.fn(),
+  requestPermission: vi.fn(),
+  settings: {} as Record<string, import('vue').Ref<unknown>>,
+  setters: {} as Record<string, ReturnType<typeof vi.fn>>,
+}))
 vi.mock('@/composables/usePlatform', () => ({ isMobilePlatform: true }))
 vi.mock('@/composables/profileSession', () => ({ getProfileSessionToken: () => 'session' }))
-vi.mock('@/composables/useSettings', () => ({ useSetting: () => ({ ref: ref(true), set: vi.fn() }) }))
+vi.mock('@/composables/useSettings', () => ({
+  useSetting: (key: string) => {
+    let cell = mocks.settings[key]
+    if (!cell) {
+      const initial =
+        key === 'notifications.quiet_hours_enabled'
+          ? false
+          : key === 'notifications.availability'
+            ? 'available'
+            : key === 'notifications.quiet_hours_start'
+              ? '22:00'
+              : key === 'notifications.quiet_hours_end'
+                ? '07:00'
+                : true
+      cell = ref(initial)
+      mocks.settings[key] = cell
+    }
+    const setter =
+      mocks.setters[key] ??
+      (mocks.setters[key] = vi.fn(async (v: unknown) => {
+        cell.value = v
+      }))
+    return { ref: cell, set: setter }
+  },
+}))
 vi.mock('@/composables/useNotifications', () => ({
   useNotifications: () => ({
     pushStatus: ref(mocks.status),
@@ -34,6 +64,8 @@ const render = (locale: 'en' | 'fr' = 'en') => mount(NotificationsPanel, {
 beforeEach(() => {
   mocks.register.mockReset()
   mocks.requestPermission.mockReset()
+  for (const key of Object.keys(mocks.settings)) delete mocks.settings[key]
+  for (const key of Object.keys(mocks.setters)) delete mocks.setters[key]
 })
 
 describe('NotificationsPanel push status', () => {
@@ -101,5 +133,62 @@ describe('NotificationsPanel permission request', () => {
     await wrapper.findAll('button').find((b) => b.text() === en.notifications.settings.permission)!.trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-testid=permission-outcome]').text()).toBe(expected)
+  })
+})
+
+describe('NotificationsPanel availability, quiet hours, and communication', () => {
+  it('switches availability between available, focus, and dnd', async () => {
+    mocks.status = status({})
+    const wrapper = render()
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid=availability-available]').attributes('aria-checked')).toBe('true')
+    await wrapper.find('[data-testid=availability-focus]').trigger('click')
+    await flushPromises()
+    expect(mocks.setters['notifications.availability']).toHaveBeenCalledWith('focus')
+    expect(wrapper.find('[data-testid=availability-focus]').attributes('aria-checked')).toBe('true')
+
+    await wrapper.find('[data-testid=availability-dnd]').trigger('click')
+    await flushPromises()
+    expect(mocks.setters['notifications.availability']).toHaveBeenCalledWith('dnd')
+  })
+
+  it('enables quiet hours, updates start/end times, and toggles urgent safety override', async () => {
+    mocks.status = status({})
+    const wrapper = render()
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid=quiet-hours-window]').exists()).toBe(false)
+    await wrapper.find('[data-testid=switch-quiet-hours]').trigger('click')
+    await flushPromises()
+
+    expect(mocks.setters['notifications.quiet_hours_enabled']).toHaveBeenCalledWith(true)
+    expect(wrapper.find('[data-testid=quiet-hours-window]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid=quiet-hours-overnight]').exists()).toBe(true)
+
+    const startInput = wrapper.find('[data-testid=quiet-hours-start]')
+    await startInput.setValue('21:30')
+    await startInput.trigger('change')
+    await flushPromises()
+    expect(mocks.setters['notifications.quiet_hours_start']).toHaveBeenCalledWith('21:30')
+
+    await wrapper.find('[data-testid=switch-urgent-override]').trigger('click')
+    await flushPromises()
+    expect(mocks.setters['notifications.allow_urgent_override']).toHaveBeenCalledWith(false)
+  })
+
+  it('toggles classroom, credentials, and interviews communication categories', async () => {
+    mocks.status = status({})
+    const wrapper = render()
+    await flushPromises()
+
+    await wrapper.find('[data-testid=switch-comm-classroom]').trigger('click')
+    await wrapper.find('[data-testid=switch-comm-credentials]').trigger('click')
+    await wrapper.find('[data-testid=switch-comm-interviews]').trigger('click')
+    await flushPromises()
+
+    expect(mocks.setters['notifications.comm_classroom']).toHaveBeenCalledWith(false)
+    expect(mocks.setters['notifications.comm_credentials']).toHaveBeenCalledWith(false)
+    expect(mocks.setters['notifications.comm_interviews']).toHaveBeenCalledWith(false)
   })
 })

@@ -22,7 +22,14 @@
     "panelTitle": "On an interview panel?",
     "panelDesc": "Paste the join link the organisation sent you. It opens your seat on the panel.",
     "panelPlaceholder": "alexandria://interview/join?…",
-    "panelOpen": "Open"
+    "panelOpen": "Open",
+    "preferenceBoundaryBadge": "Personal preference",
+    "preferenceBoundaryNote": "Controls only whether this app fetches new requests. It does not revoke signed access grants or change an organisation’s required assessment rules.",
+    "resetDefault": "Reset",
+    "provenance": {
+      "inherited_default": "Inherited default",
+      "custom_override": "Custom override"
+    }
   },
   "requests": {
     "title": "Requests",
@@ -89,7 +96,9 @@
         "verifiedDevice": {
           "iphone": "Open this request in Alexandria on your iPhone to take it. It cannot be started on this device, even with a paired phone.",
           "phone": "Open this request in Alexandria on your iPhone or Android phone to take it. It cannot be started on this device, even with a paired phone."
-        }
+        },
+        "requiredRuleBadge": "Required organisation rule",
+        "authoritativeNote": "Set by the organisation’s signed request. Personal preferences cannot override these requirements."
       },
       "meetsPolicy": "This credential meets their requirements.",
       "refusedOption": "does not meet their requirements: {reason}",
@@ -186,7 +195,10 @@
     "withdrawnOn": "Withdrawn by {guardian} {date}",
     "syncWaiting": "Waiting for {guardian} to allow keeping this up to date.",
     "syncWaitingSeveral": "Waiting for your guardians to allow keeping this up to date.",
-    "dismiss": "Dismiss"
+    "dismiss": "Dismiss",
+    "grantsBoundaryBadge": "Active access grants",
+    "individualGrantsNote": "Each grant below was signed individually and can be narrowed or stopped individually — there are no blanket organisation grants.",
+    "showRevokedDefaultLabel": "Keep stopped grants expanded by default"
   },
   "problems": {
     "heading": "Couldn't check",

@@ -10,6 +10,7 @@ import { useMode } from '@/composables/useMode'
 import { useAccountStatus } from '@/composables/useAccountStatus'
 import { useGuardianApprovals } from '@/composables/useGuardianApprovals'
 import { useLocalApi } from '@/composables/useLocalApi'
+import { useNavigationLayout } from '@/composables/useNavigationLayout'
 
 defineProps<{ collapsed: boolean }>()
 const emit = defineEmits<{ toggle: [] }>()
@@ -27,45 +28,25 @@ const isActive = (path: string) => {
 }
 
 // =========================================
-// Primary nav — branches by surface: learner mode, instructor mode,
-// or parent role (parents get the oversight-first nav).
+// Primary nav — driven by useNavigationLayout() (device-local sidebar layout,
+// respecting active role & permissions).
 const { isInstructorMode } = useMode()
-const { isParent, isInstructor } = useAccountStatus()
+const { isParent } = useAccountStatus()
+const {
+  desktopPrimaryNav: primaryNav,
+  desktopHiddenNav,
+  desktopLayout,
+} = useNavigationLayout()
 
-interface NavItem {
-  path: string
-  labelKey?: string
-  label?: string
-  icon: string
-}
-
-const LEARNER_NAV: NavItem[] = [
-  { path: '/home', labelKey: 'nav.primary.home', icon: 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6' },
-  { path: '/discussions', labelKey: 'nav.primary.opinions', icon: 'M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z' },
-  { path: '/community', labelKey: 'nav.primary.community', icon: 'M3 6l3 1m0 0l-3 9a5.002 5.002 0 006.001 0M6 7l3 9M6 7l6-2m6 2l3-1m-3 1l-3 9a5.002 5.002 0 006.001 0M18 7l3 9m-3-9l-6-2m0-2v2m0 16V5m0 16H9m3 0h3' },
-  { path: '/skills', labelKey: 'nav.primary.skillsAndCredentials', icon: 'M3.75 6A2.25 2.25 0 016 3.75h2.25A2.25 2.25 0 0110.5 6v2.25a2.25 2.25 0 01-2.25 2.25H6a2.25 2.25 0 01-2.25-2.25V6zM3.75 15.75A2.25 2.25 0 016 13.5h2.25a2.25 2.25 0 012.25 2.25V18a2.25 2.25 0 01-2.25 2.25H6A2.25 2.25 0 013.75 18v-2.25zM13.5 6a2.25 2.25 0 012.25-2.25H18A2.25 2.25 0 0120.25 6v2.25A2.25 2.25 0 0118 10.5h-2.25a2.25 2.25 0 01-2.25-2.25V6zM13.5 15.75a2.25 2.25 0 012.25-2.25H18a2.25 2.25 0 012.25 2.25V18A2.25 2.25 0 0118 20.25h-2.25A2.25 2.25 0 0113.5 18v-2.25z' },
-  { path: '/goals', labelKey: 'nav.primary.goals', icon: '' }, // circles drawn separately below
-]
-
-const INSTRUCTOR_NAV: NavItem[] = [
-  { path: '/instructor', labelKey: 'nav.primary.dashboard', icon: 'M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z' },
-  { path: '/interviews', labelKey: 'nav.primary.interviews', icon: 'M8.25 6.75h7.5M8.25 10.5h7.5M8.25 14.25h4.5M6 21h12a2.25 2.25 0 002.25-2.25V5.25A2.25 2.25 0 0018 3H6a2.25 2.25 0 00-2.25 2.25v13.5A2.25 2.25 0 006 21z' },
-  { path: '/instructor/courses', labelKey: 'nav.primary.myCourses', icon: 'M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253' },
-  { path: '/instructor/team', labelKey: 'instructor.workspace.team', icon: 'M4 20a6 6 0 0112 0M14 7a4 4 0 11-8 0 4 4 0 018 0zM20 20a6 6 0 00-3-5' },
-  { path: '/instructor/workflows', labelKey: 'instructor.studio.workflows', icon: 'M4 4h6v6H4zM14 14h6v6h-6zM14 7h3v7M7 10v7h7' },
-  { path: '/instructor/ai', labelKey: 'instructor.studio.aiSettings', icon: 'M4 7h16M4 17h16M8 4v6M16 14v6' },
-  { path: '/instructor/inbox', labelKey: 'nav.primary.inbox', icon: 'M2.25 13.5h3.86a2.25 2.25 0 012.012 1.244l.256.512a2.25 2.25 0 002.013 1.244h3.218a2.25 2.25 0 002.013-1.244l.256-.512a2.25 2.25 0 012.013-1.244h3.859m-19.5.338V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18v-4.162c0-.224-.034-.447-.1-.661L19.24 5.338a2.25 2.25 0 00-2.15-1.588H6.911a2.25 2.25 0 00-2.15 1.588L2.35 13.177a2.25 2.25 0 00-.1.661z' },
-  { path: '/skills', labelKey: 'nav.primary.skillsAndCredentials', icon: 'M3.75 6A2.25 2.25 0 016 3.75h2.25A2.25 2.25 0 0110.5 6v2.25a2.25 2.25 0 01-2.25 2.25H6a2.25 2.25 0 01-2.25-2.25V6zM3.75 15.75A2.25 2.25 0 016 13.5h2.25a2.25 2.25 0 012.25 2.25V18a2.25 2.25 0 01-2.25 2.25H6A2.25 2.25 0 013.75 18v-2.25zM13.5 6a2.25 2.25 0 012.25-2.25H18A2.25 2.25 0 0120.25 6v2.25A2.25 2.25 0 0118 10.5h-2.25a2.25 2.25 0 01-2.25-2.25V6zM13.5 15.75a2.25 2.25 0 012.25-2.25H18a2.25 2.25 0 012.25 2.25V18A2.25 2.25 0 0118 20.25h-2.25A2.25 2.25 0 0113.5 18v-2.25z' },
-  { path: '/community', labelKey: 'nav.primary.community', icon: 'M3 6l3 1m0 0l-3 9a5.002 5.002 0 006.001 0M6 7l3 9M6 7l6-2m6 2l3-1m-3 1l-3 9a5.002 5.002 0 006.001 0M18 7l3 9m-3-9l-6-2m0-2v2m0 16V5m0 16H9m3 0h3' },
-]
-
-// Parents get the learner navigation plus their oversight entry on top.
-const CHILDREN_NAV_ITEM: NavItem = { path: '/guardian', labelKey: 'nav.primary.myChildren', icon: 'M15 19.128a9.38 9.38 0 002.625.372 9.337 9.337 0 004.121-.952 4.125 4.125 0 00-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 018.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0111.964-3.07M12 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zm8.25 2.25a2.625 2.625 0 11-5.25 0 2.625 2.625 0 015.25 0z' }
-
-const primaryNav = computed<NavItem[]>(() => {
-  if (isInstructorMode.value) return isInstructor.value ? INSTRUCTOR_NAV : INSTRUCTOR_NAV.filter(item => ['/instructor/courses', '/instructor/inbox', '/instructor/team'].includes(item.path))
-  return isParent.value ? [CHILDREN_NAV_ITEM, ...LEARNER_NAV] : LEARNER_NAV
-})
+const visibleSections = computed(() =>
+  desktopLayout.value.sections.filter(
+    (s) => !desktopLayout.value.hiddenSections.includes(s),
+  ),
+)
+const showSkillGraphSection = computed(() => visibleSections.value.includes('skill_graph'))
+const hasHiddenDesktopItems = computed(
+  () => desktopHiddenNav.value.length > 0 || desktopLayout.value.hiddenSections.length > 0,
+)
 
 
 // Pending-review count for the instructor Inbox badge. Refreshed on
@@ -170,10 +151,10 @@ const classroomPreviews = computed(() =>
       <div class="sb-group">
         <button
           v-for="item in primaryNav"
-          :key="item.path"
+          :key="item.id"
           :class="['sb-item pressable selection-indicator', { 'sb-item--active': isActive(item.path) }]"
           :aria-current="isActive(item.path) ? 'page' : undefined"
-          :title="collapsed ? (item.label ?? (item.labelKey ? $t(item.labelKey) : '')) : undefined"
+          :title="collapsed ? $t(item.labelKey) : undefined"
           @click="navigate(item.path)"
         >
           <svg v-if="item.icon" class="sb-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75">
@@ -184,7 +165,7 @@ const classroomPreviews = computed(() =>
             <circle cx="12" cy="12" r="4.5" />
             <circle cx="12" cy="12" r="0.75" fill="currentColor" />
           </svg>
-          <span class="sb-label">{{ item.label ?? (item.labelKey ? $t(item.labelKey) : '') }}</span>
+          <span class="sb-label">{{ $t(item.labelKey) }}</span>
           <span
             v-if="item.path === '/instructor/inbox' && inboxCount > 0 && !collapsed"
             class="ml-auto rounded-full bg-error px-1.5 text-[10px] font-bold leading-4 text-white"
@@ -199,14 +180,26 @@ const classroomPreviews = computed(() =>
             {{ childRequests }}
           </span>
         </button>
+        <button
+          v-if="hasHiddenDesktopItems"
+          :class="['sb-item pressable selection-indicator', { 'sb-item--active': isActive('/more') }]"
+          :aria-current="isActive('/more') ? 'page' : undefined"
+          :title="collapsed ? $t('nav.more.hiddenSidebarTitle') : undefined"
+          data-testid="sidebar-more-link"
+          @click="navigate('/more')"
+        >
+          <svg class="sb-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+          </svg>
+          <span class="sb-label">{{ $t('nav.more.hiddenSidebarTitle') }}</span>
+        </button>
       </div>
 
-      <div class="sb-separator" />
-
-      <!-- ═══════════════════════════════════════ -->
-      <!-- Live Tutoring — collapsible previews    -->
-      <!-- ═══════════════════════════════════════ -->
-      <div class="sb-group">
+      <template v-for="sec in visibleSections" :key="sec">
+        <template v-if="sec === 'tutoring'">
+          <div class="sb-separator" />
+          <!-- Live Tutoring — collapsible previews -->
+          <div class="sb-group">
         <!-- Collapsed: icon-only -->
         <button
           v-if="collapsed"
@@ -273,14 +266,13 @@ const classroomPreviews = computed(() =>
             <p v-else class="sb-empty-hint">{{ $t('nav.sections.noSessions') }}</p>
           </div>
         </Transition>
-      </div>
+          </div>
+        </template>
 
-      <div class="sb-separator" />
-
-      <!-- ═══════════════════════════════════════ -->
-      <!-- Classrooms — collapsible previews       -->
-      <!-- ═══════════════════════════════════════ -->
-      <div class="sb-group">
+        <template v-else-if="sec === 'classrooms'">
+          <div class="sb-separator" />
+          <!-- Classrooms — collapsible previews -->
+          <div class="sb-group">
         <!-- Collapsed: icon-only -->
         <button
           v-if="collapsed"
@@ -341,23 +333,27 @@ const classroomPreviews = computed(() =>
             <p v-else class="sb-empty-hint">{{ $t('nav.sections.noClassrooms') }}</p>
           </div>
         </Transition>
-      </div>
+          </div>
+        </template>
+      </template>
 
     </nav>
 
     <!-- Skill Graph widget -->
-    <!-- Collapsed: icon-only with tooltip -->
-    <div v-if="collapsed" class="sb-skill-graph-collapsed">
-      <button class="sb-item pressable" :title="$t('nav.sections.skillGraph')" @click="navigate('/skills')">
-        <svg class="sb-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6A2.25 2.25 0 016 3.75h2.25A2.25 2.25 0 0110.5 6v2.25a2.25 2.25 0 01-2.25 2.25H6a2.25 2.25 0 01-2.25-2.25V6zM3.75 15.75A2.25 2.25 0 016 13.5h2.25a2.25 2.25 0 012.25 2.25V18a2.25 2.25 0 01-2.25 2.25H6A2.25 2.25 0 013.75 18v-2.25zM13.5 6a2.25 2.25 0 012.25-2.25H18A2.25 2.25 0 0120.25 6v2.25A2.25 2.25 0 0118 10.5h-2.25a2.25 2.25 0 01-2.25-2.25V6zM13.5 15.75a2.25 2.25 0 012.25-2.25H18a2.25 2.25 0 012.25 2.25V18A2.25 2.25 0 0118 20.25h-2.25A2.25 2.25 0 0113.5 18v-2.25z" />
-        </svg>
-      </button>
-    </div>
-    <!-- Expanded: full skill graph widget -->
-    <div v-else class="sb-skill-graph">
-      <SidebarSkillGraph />
-    </div>
+    <template v-if="showSkillGraphSection">
+      <!-- Collapsed: icon-only with tooltip -->
+      <div v-if="collapsed" class="sb-skill-graph-collapsed">
+        <button class="sb-item pressable" :title="$t('nav.sections.skillGraph')" @click="navigate('/skills')">
+          <svg class="sb-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6A2.25 2.25 0 016 3.75h2.25A2.25 2.25 0 0110.5 6v2.25a2.25 2.25 0 01-2.25 2.25H6a2.25 2.25 0 01-2.25-2.25V6zM3.75 15.75A2.25 2.25 0 016 13.5h2.25a2.25 2.25 0 012.25 2.25V18a2.25 2.25 0 01-2.25 2.25H6A2.25 2.25 0 013.75 18v-2.25zM13.5 6a2.25 2.25 0 012.25-2.25H18A2.25 2.25 0 0120.25 6v2.25A2.25 2.25 0 0118 10.5h-2.25a2.25 2.25 0 01-2.25-2.25V6zM13.5 15.75a2.25 2.25 0 012.25-2.25H18a2.25 2.25 0 012.25 2.25V18A2.25 2.25 0 0118 20.25h-2.25A2.25 2.25 0 0113.5 18v-2.25z" />
+          </svg>
+        </button>
+      </div>
+      <!-- Expanded: full skill graph widget -->
+      <div v-else class="sb-skill-graph">
+        <SidebarSkillGraph />
+      </div>
+    </template>
 
   </aside>
 </template>

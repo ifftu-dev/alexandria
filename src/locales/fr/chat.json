@@ -371,5 +371,22 @@
       "codeRejected": "OpenRouter n'a pas accepté ce code. Recommence et colle le nouveau code.",
       "expired": "Cette connexion a expiré. Recommence."
     }
+  },
+  "controls": {
+    "title": "Contrôles IA et mémoire",
+    "description": "Contrôlez où les requêtes IA peuvent aller, quand vous les vérifiez et comment la mémoire d’apprentissage est utilisée.",
+    "localOnly": "Utiliser uniquement des modèles locaux",
+    "localOnlyHint": "Gardez les requêtes IA sur cet appareil ou votre propre réseau. Les fournisseurs et services IA distants sont refusés sans bascule silencieuse.",
+    "localOnlyActiveNote": "Les fournisseurs distants sont bloqués. Alexandria ne basculera jamais silencieusement vers un modèle distant.",
+    "reviewBeforeSend": "Vérification explicite avant l’envoi",
+    "reviewBeforeSendHint": "Affiche la destination, les leçons jointes et les éléments de mémoire avant le premier message d’une discussion et à chaque changement.",
+    "autoTitles": "Titres automatiques des discussions",
+    "autoTitlesHint": "Après le premier échange, effectue une courte requête sur le même modèle pour nommer la discussion.",
+    "memoryEnabled": "Inclure la mémoire d’apprentissage enregistrée",
+    "memoryEnabledHint": "Envoie les préférences et observations approuvées avec les requêtes. Désactiver cette option arrête l’envoi sans supprimer les éléments enregistrés.",
+    "memoryProposals": "Autoriser les suggestions de mémoire à vérifier",
+    "memoryProposalsHint": "Permet aux réponses IA de proposer de nouveaux éléments de mémoire à approuver, modifier ou rejeter. Rien n’est enregistré automatiquement.",
+    "memoryProposalsDisabledByMemory": "Activez la mémoire d’apprentissage enregistrée ci-dessus pour autoriser les suggestions.",
+    "saveFailed": "Impossible d’enregistrer la préférence : {error}"
   }
 }

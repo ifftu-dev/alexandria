@@ -5,7 +5,8 @@
     "name": "Alexandria",
     "initializing": "Iniciando…",
     "tagline": "Yo soy, porque todos somos",
-    "takingLonger": "Está tardando más de lo esperado"
+    "takingLonger": "Está tardando más de lo esperado",
+    "startupFailed": "Alexandria no pudo terminar de iniciarse."
   },
   "actions": {
     "save": "Guardar",

@@ -107,5 +107,16 @@
       "pause": "Entraîne-toi à suspendre un lien",
       "review": "Choisis ton code et vérifie chaque adulte"
     }
+  },
+  "privacy": {
+    "title": "Confidentialité du profil",
+    "description": "Contrôlez si votre profil public peut être publié et quelles informations y figurent.",
+    "discoverable": "Autoriser la publication du profil public",
+    "discoverableHint": "Autorise la publication de votre profil public sur le réseau. Désactiver arrête les futures publications tout en conservant les enregistrements existants.",
+    "showBio": "Inclure la biographie dans le profil publié",
+    "showBioHint": "Inclut votre biographie lors de la publication de votre profil public.",
+    "showAvatar": "Inclure l’avatar dans le profil publié",
+    "showAvatarHint": "Inclut votre avatar lors de la publication de votre profil public.",
+    "saveFailed": "Impossible d’enregistrer le paramètre de confidentialité : {error}"
   }
 }

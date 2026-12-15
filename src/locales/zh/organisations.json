@@ -22,7 +22,14 @@
     "panelTitle": "你是面试小组成员吗？",
     "panelDesc": "粘贴组织发给你的加入链接，即可打开你在面试小组中的席位。",
     "panelPlaceholder": "alexandria://interview/join?…",
-    "panelOpen": "打开"
+    "panelOpen": "打开",
+    "preferenceBoundaryBadge": "个人偏好",
+    "preferenceBoundaryNote": "仅控制应用是否拉取新请求，不会撤销已签署的访问授权，也不会更改组织要求的评估规则。",
+    "resetDefault": "重置",
+    "provenance": {
+      "inherited_default": "继承默认值",
+      "custom_override": "自定义覆盖"
+    }
   },
   "requests": {
     "title": "请求",
@@ -141,7 +148,10 @@
     "withdrawnOn": "{guardian} 于 {date} 撤回",
     "syncWaiting": "正在等待 {guardian} 允许保持更新。",
     "syncWaitingSeveral": "正在等待你的监护人允许保持更新。",
-    "dismiss": "关闭"
+    "dismiss": "关闭",
+    "grantsBoundaryBadge": "生效中的访问授权",
+    "individualGrantsNote": "以下每项授权均单独签署，且可单独收窄或停止——不存在一揽子组织授权。",
+    "showRevokedDefaultLabel": "默认展开已停止的授权"
   },
   "problems": {
     "heading": "无法检查",
