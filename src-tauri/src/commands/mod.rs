@@ -15,6 +15,7 @@ pub mod adaptive;
 pub mod aggregation;
 pub mod assessment;
 pub mod attestation;
+pub mod automation;
 pub mod catalog;
 pub mod chapters;
 pub mod classroom;

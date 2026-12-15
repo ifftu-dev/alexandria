@@ -2,10 +2,18 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed, ref } from 'vue'
 import { createI18n } from 'vue-i18n'
+import {
+  evaluateAutomationRule,
+  parseAutomationRules,
+  parseExternalReviewQueue,
+  parseLocalReminders,
+  type AutomationEvent,
+} from '@/domain/automationRules'
 import en from '@/locales/en'
 import type { AccountRole } from '@/types'
 
 const mocks = vi.hoisted(() => ({
+  invoke: vi.fn(),
   push: vi.fn(),
   roles: null as ReturnType<typeof ref<AccountRole[]>> | null,
   safeMode: null as ReturnType<typeof ref<boolean>> | null,
@@ -14,6 +22,10 @@ const mocks = vi.hoisted(() => ({
   remindersRef: null as ReturnType<typeof ref<unknown>> | null,
   queueRef: null as ReturnType<typeof ref<unknown>> | null,
   clipboardWrite: vi.fn(async () => undefined),
+}))
+
+vi.mock('@/composables/useLocalApi', () => ({
+  useLocalApi: () => ({ invoke: mocks.invoke }),
 }))
 
 vi.mock('vue-router', () => ({
@@ -119,6 +131,40 @@ describe('AutomationPanel editor, preview, save/cancel, safe mode, and review pa
     if (mocks.queueRef) mocks.queueRef.value = []
     mocks.push.mockReset()
     mocks.clipboardWrite.mockReset()
+    mocks.invoke.mockReset()
+    mocks.invoke.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
+      const rules = parseAutomationRules(mocks.rulesRef?.value ?? [])
+      const reminders = parseLocalReminders(mocks.remindersRef?.value ?? [])
+      const queue = parseExternalReviewQueue(mocks.queueRef?.value ?? [])
+      if (cmd === 'automation_execute_event') {
+        const event = args?.event as AutomationEvent
+        const ruleId = args?.ruleId as string | null | undefined
+        const nowStr = args?.now as string | null | undefined
+        const target = ruleId ? rules.filter((r) => r.id === ruleId) : rules
+        const results = target.map((rule) =>
+          evaluateAutomationRule(rule, event, mocks.roles?.value ?? ['learner'], {
+            safeMode: mocks.safeMode?.value ?? false,
+            now: nowStr ? new Date(nowStr) : new Date(event.occurredAt),
+          }),
+        )
+        for (const r of results) {
+          if (r.outcome === 'executed_local_reminder') {
+            mocks.remindersRef!.value = [r.reminder, ...reminders]
+          } else if (r.outcome === 'queued_external_review') {
+            mocks.queueRef!.value = [r.reviewItem, ...queue]
+          }
+        }
+        return results
+      }
+      if (cmd === 'automation_update_review_item' && args?.action === 'approve_manual') {
+        const itemId = String(args.itemId ?? '')
+        mocks.queueRef!.value = queue.map((item) =>
+          item.id === itemId ? { ...item, status: 'approved_manual' } : item,
+        )
+        return true
+      }
+      return true
+    })
     Object.defineProperty(navigator, 'clipboard', {
       value: { writeText: mocks.clipboardWrite },
       configurable: true,

@@ -278,6 +278,26 @@ export function localDateKeyForDate(now: Date): string {
   return `${y}-${m}-${d}`
 }
 
+/**
+ * Format a `Date` as an RFC 3339 timestamp preserving the local wall-clock
+ * timezone offset (e.g. `2026-12-15T19:00:00+05:30`) so backend schedule and
+ * quiet-hours evaluation use the caller's exact local clock.
+ */
+export function formatLocalRfc3339(now: Date): string {
+  const y = now.getFullYear()
+  const mo = String(now.getMonth() + 1).padStart(2, '0')
+  const d = String(now.getDate()).padStart(2, '0')
+  const h = String(now.getHours()).padStart(2, '0')
+  const mi = String(now.getMinutes()).padStart(2, '0')
+  const s = String(now.getSeconds()).padStart(2, '0')
+  const offsetMinutes = -now.getTimezoneOffset()
+  const sign = offsetMinutes >= 0 ? '+' : '-'
+  const absOffset = Math.abs(offsetMinutes)
+  const oh = String(Math.floor(absOffset / 60)).padStart(2, '0')
+  const om = String(absOffset % 60).padStart(2, '0')
+  return `${y}-${mo}-${d}T${h}:${mi}:${s}${sign}${oh}:${om}`
+}
+
 /** Monday YYYY-MM-DD of the local week containing `now` (matches `family_planner_week`). */
 export function localWeekStartKey(now: Date): string {
   const copy = new Date(now.getFullYear(), now.getMonth(), now.getDate())

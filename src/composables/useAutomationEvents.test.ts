@@ -1,14 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AutomationEvent, AutomationRule } from '@/domain/automationRules'
+import { formatLocalRfc3339, type AutomationEvaluationResult, type AutomationEvent } from '@/domain/automationRules'
 
 const mocks = vi.hoisted(() => ({
   invoke: vi.fn(),
   sessionToken: 'session-a' as string | null,
   persistenceAvailable: true,
   safeMode: false,
-  activeRules: [] as AutomationRule[],
-  persistedDedupeKeys: new Set<string>(),
   executeAutomationTrigger: vi.fn(async (_event: AutomationEvent, _opts?: unknown) => []),
+  refreshAutomationSettings: vi.fn(async () => undefined),
   listener: null as ((event: { payload: unknown }) => void) | null,
   unlisten: vi.fn(),
   lockedCallbacks: [] as Array<() => void>,
@@ -40,58 +39,38 @@ vi.mock('@/composables/useProfiles', () => ({
 vi.mock('@/composables/useAutomationRules', () => ({
   isAutomationPersistenceAvailable: () => mocks.persistenceAvailable,
   isAutomationSafeModeActive: () => mocks.safeMode,
-  getActiveAutomationRules: () => mocks.activeRules,
-  hasPersistedDedupeKey: (key: string) => mocks.persistedDedupeKeys.has(key),
   executeAutomationTrigger: mocks.executeAutomationTrigger,
+  refreshAutomationSettings: mocks.refreshAutomationSettings,
 }))
 
 import {
-  clearSchedulerLeaseForTests,
   emitFamilyPlanActivityScheduled,
   emitLearningGoalAdded,
   emitSubmissionWaitingReview,
   initAutomationEvents,
   mapNotificationToAutomationEvent,
   runScheduledAutomationCheck,
-  setSchedulerWindowIdForTests,
   teardownAutomationEvents,
 } from './useAutomationEvents'
-
-const WEEKDAY_REVISION_RULE: AutomationRule = {
-  id: 'rule-rev',
-  name: 'Weekday evening revision',
-  role: 'learner',
-  enabled: true,
-  trigger: 'scheduled_local_time',
-  schedule: { days: ['mon', 'tue', 'wed', 'thu', 'fri'], time: '19:00' },
-  conditions: [
-    { kind: 'due_revision_cards_gte', minCount: 2 },
-    { kind: 'outside_quiet_hours', enabled: true },
-  ],
-  action: {
-    kind: 'local_private_reminder',
-    title: 'Evening revision',
-    note: 'Review your due recall cards',
-  },
-  updatedAt: '2026-12-15T00:00:00Z',
-}
 
 describe('useAutomationEvents', () => {
   beforeEach(() => {
     teardownAutomationEvents()
-    clearSchedulerLeaseForTests('session-a')
-    clearSchedulerLeaseForTests('session-b')
-    setSchedulerWindowIdForTests('window-1')
+    localStorage.clear()
     mocks.invoke.mockReset()
+    mocks.invoke.mockResolvedValue([])
     mocks.sessionToken = 'session-a'
     mocks.persistenceAvailable = true
     mocks.safeMode = false
-    mocks.activeRules = []
-    mocks.persistedDedupeKeys.clear()
     mocks.executeAutomationTrigger.mockReset()
     mocks.executeAutomationTrigger.mockResolvedValue([])
+    mocks.refreshAutomationSettings.mockReset()
     mocks.listener = null
     mocks.unlisten.mockReset()
+    Object.defineProperty(document, 'visibilityState', {
+      value: 'visible',
+      configurable: true,
+    })
   })
 
   it('maps real guardian_learning_update notifications and refuses fabricated or prohibited kinds', () => {
@@ -128,102 +107,105 @@ describe('useAutomationEvents', () => {
     ).toBeNull()
   })
 
-  it('runs due weekday scheduled rules using real notebook_questions and prevents relaunch duplicates', async () => {
-    mocks.activeRules = [WEEKDAY_REVISION_RULE]
-    mocks.invoke.mockResolvedValue([
-      { id: 'q1', question_text: 'Q1', course_id: null, element_id: null, lesson_title: 'L1' },
-      { id: 'q2', question_text: 'Q2', course_id: null, element_id: null, lesson_title: 'L2' },
-    ])
-
-    // Tuesday 18:59 -> before schedule, zero backend queries.
-    await runScheduledAutomationCheck(new Date(2026, 11, 15, 18, 59))
-    expect(mocks.invoke).not.toHaveBeenCalled()
-    expect(mocks.executeAutomationTrigger).not.toHaveBeenCalled()
-
-    // Tuesday 19:00 -> due! Queries real notebook_questions and dispatches with refreshBeforeWrite.
+  it('delegates scheduled checks to native Rust automation_run_scheduled without using localStorage leases', async () => {
     const dueNow = new Date(2026, 11, 15, 19, 0)
-    await runScheduledAutomationCheck(dueNow)
-    expect(mocks.invoke).toHaveBeenCalledWith('notebook_questions')
-    expect(mocks.executeAutomationTrigger).toHaveBeenCalledWith(
+    const executed: AutomationEvaluationResult[] = [
       {
-        trigger: 'scheduled_local_time',
-        dueRevisionCards: 2,
-        pendingCount: undefined,
-        upcomingFamilyEvents: undefined,
-        dedupeKey: 'sched:2026-12-15:19:00',
-        occurredAt: dueNow.toISOString(),
+        outcome: 'executed_local_reminder',
+        reminder: {
+          id: 'auto-1',
+          ruleId: 'rule-rev',
+          ruleName: 'Weekday evening revision',
+          role: 'learner',
+          title: 'Evening revision',
+          note: 'Review due recall cards',
+          createdAt: dueNow.toISOString(),
+          completed: false,
+          dedupeKey: 'rule-rev:sched:2026-12-15:19:00',
+        },
       },
-      { now: dueNow, refreshBeforeWrite: true },
-    )
+    ]
+    mocks.invoke.mockResolvedValueOnce(executed).mockResolvedValueOnce([])
 
-    // Relaunch / second window with persisted dedupeKey -> skipped with zero backend queries.
-    mocks.invoke.mockClear()
-    mocks.executeAutomationTrigger.mockClear()
-    mocks.persistedDedupeKeys.add('rule-rev:sched:2026-12-15:19:00')
-    await runScheduledAutomationCheck(new Date(2026, 11, 15, 19, 15))
-    expect(mocks.invoke).not.toHaveBeenCalled()
-    expect(mocks.executeAutomationTrigger).not.toHaveBeenCalled()
-  })
-
-  it('enforces a single scheduler lease across concurrent windows and isolates leases per profile session', async () => {
-    mocks.activeRules = [WEEKDAY_REVISION_RULE]
-    mocks.invoke.mockResolvedValue([
-      { id: 'q1', question_text: 'Q1', course_id: null, element_id: null, lesson_title: 'L1' },
-      { id: 'q2', question_text: 'Q2', course_id: null, element_id: null, lesson_title: 'L2' },
+    const [first, second] = await Promise.all([
+      runScheduledAutomationCheck(dueNow),
+      runScheduledAutomationCheck(dueNow),
     ])
 
-    const dueNow = new Date(2026, 11, 15, 19, 0)
-    // Window 1 acquires the lease for session-a and runs.
-    setSchedulerWindowIdForTests('window-1')
-    await runScheduledAutomationCheck(dueNow)
-    expect(mocks.executeAutomationTrigger).toHaveBeenCalledTimes(1)
-
-    // Raw session token must never be persisted in localStorage keys or values.
-    for (let i = 0; i < localStorage.length; i += 1) {
-      const k = localStorage.key(i) ?? ''
-      const v = localStorage.getItem(k) ?? ''
-      expect(k).not.toContain('session-a')
-      expect(v).not.toContain('session-a')
-    }
-
-    // Window 2 for the SAME profile session yields immediately with zero backend queries.
-    mocks.invoke.mockClear()
-    mocks.executeAutomationTrigger.mockClear()
-    setSchedulerWindowIdForTests('window-2')
-    await runScheduledAutomationCheck(new Date(2026, 11, 15, 19, 0, 10))
-    expect(mocks.invoke).not.toHaveBeenCalled()
-    expect(mocks.executeAutomationTrigger).not.toHaveBeenCalled()
-
-    // Switching to another profile session (session-b) has an isolated lease and runs independently.
-    mocks.sessionToken = 'session-b'
-    await runScheduledAutomationCheck(new Date(2026, 11, 15, 19, 0, 15))
-    expect(mocks.executeAutomationTrigger).toHaveBeenCalledTimes(1)
-
-    // Once window-1 tears down its lease for session-a, window-2 can take over.
-    mocks.sessionToken = 'session-a'
-    mocks.executeAutomationTrigger.mockClear()
-    setSchedulerWindowIdForTests('window-1')
-    teardownAutomationEvents()
-    clearSchedulerLeaseForTests('session-a')
-    setSchedulerWindowIdForTests('window-2')
-    await runScheduledAutomationCheck(new Date(2026, 11, 15, 19, 1))
-    expect(mocks.executeAutomationTrigger).toHaveBeenCalledTimes(1)
+    expect(mocks.invoke).toHaveBeenCalledTimes(2)
+    expect(mocks.invoke).toHaveBeenCalledWith('automation_run_scheduled', {
+      now: formatLocalRfc3339(dueNow),
+    })
+    expect(first).toEqual(executed)
+    expect(second).toEqual([])
+    expect(mocks.refreshAutomationSettings).toHaveBeenCalledTimes(1)
+    expect(localStorage.length).toBe(0)
   })
 
-  it('performs zero scheduled background work while profile is locked or safe mode is active', async () => {
-    mocks.activeRules = [WEEKDAY_REVISION_RULE]
+  it('performs zero scheduled work while hidden, locked, unregistered, or in safe mode', async () => {
     const dueNow = new Date(2026, 11, 15, 19, 0)
 
+    // Hidden tab/window (foreground-only).
+    Object.defineProperty(document, 'visibilityState', {
+      value: 'hidden',
+      configurable: true,
+    })
+    await runScheduledAutomationCheck(dueNow)
+    expect(mocks.invoke).not.toHaveBeenCalled()
+
+    Object.defineProperty(document, 'visibilityState', {
+      value: 'visible',
+      configurable: true,
+    })
+
+    // Locked profile.
     mocks.sessionToken = null
     await runScheduledAutomationCheck(dueNow)
     expect(mocks.invoke).not.toHaveBeenCalled()
-    expect(mocks.executeAutomationTrigger).not.toHaveBeenCalled()
 
+    // Safe mode.
     mocks.sessionToken = 'session-a'
     mocks.safeMode = true
     await runScheduledAutomationCheck(dueNow)
     expect(mocks.invoke).not.toHaveBeenCalled()
-    expect(mocks.executeAutomationTrigger).not.toHaveBeenCalled()
+
+    // Unregistered persistence.
+    mocks.safeMode = false
+    mocks.persistenceAvailable = false
+    await runScheduledAutomationCheck(dueNow)
+    expect(mocks.invoke).not.toHaveBeenCalled()
+  })
+
+  it('drops in-flight scheduled results if profile locks before backend returns', async () => {
+    let resolveInvoke!: (v: AutomationEvaluationResult[]) => void
+    mocks.invoke.mockImplementationOnce(
+      () =>
+        new Promise<AutomationEvaluationResult[]>((resolve) => {
+          resolveInvoke = resolve
+        }),
+    )
+
+    const pending = runScheduledAutomationCheck(new Date(2026, 11, 15, 19, 0))
+    mocks.sessionToken = null
+    for (const cb of mocks.lockedCallbacks) cb()
+    resolveInvoke([
+      {
+        outcome: 'executed_local_reminder',
+        reminder: {
+          id: 'auto-late',
+          ruleId: 'rule-rev',
+          ruleName: 'Late',
+          role: 'learner',
+          title: 'Late',
+          note: '',
+          createdAt: '2026-12-15T19:00:00Z',
+          completed: false,
+        },
+      },
+    ])
+
+    expect(await pending).toEqual([])
+    expect(mocks.refreshAutomationSettings).not.toHaveBeenCalled()
   })
 
   it('validates notifications:new payload shape, enforces session scope, and tears down on lock', async () => {
