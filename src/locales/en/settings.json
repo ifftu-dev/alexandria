@@ -198,7 +198,9 @@
         "two-finger-swipe-down": "Two-finger swipe down",
         "two-finger-swipe-up": "Two-finger swipe up",
         "two-finger-double-tap": "Two-finger double tap"
-      }
+      },
+      "saveShortcutError": "Could not save keyboard shortcuts: {msg}",
+      "saveGestureError": "Could not save touch gesture settings: {msg}"
     }
   },
   "storage": {

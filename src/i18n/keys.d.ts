@@ -4761,6 +4761,8 @@ export type MessageKey =
   | 'settings.personalization.input.recordingAnnouncement'
   | 'settings.personalization.input.resetAllAnnouncement'
   | 'settings.personalization.input.resetAnnouncement'
+  | 'settings.personalization.input.saveGestureError'
+  | 'settings.personalization.input.saveShortcutError'
   | 'settings.personalization.input.shortcutsSyncNote'
   | 'settings.personalization.input.swappedAnnouncement'
   | 'settings.personalization.input.updatedAnnouncement'
