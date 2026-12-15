@@ -1747,13 +1747,13 @@ mod tests {
         for entry in entries {
             if entry.scope == Scope::Device {
                 assert_eq!(
-                    sync_category_for_key(&entry.key),
+                    sync_category_for_key(entry.key),
                     None,
                     "device-scoped key `{}` must not map to a sync category",
                     entry.key
                 );
                 assert!(
-                    backup_category_for_key(&entry.key).is_err(),
+                    backup_category_for_key(entry.key).is_err(),
                     "device-scoped key `{}` must be excluded from backup",
                     entry.key
                 );
@@ -1761,7 +1761,7 @@ mod tests {
                 && entry.key != registry::keys::SYNC_AUTO.key
             {
                 assert!(
-                    sync_category_for_key(&entry.key).is_some(),
+                    sync_category_for_key(entry.key).is_some(),
                     "sync-scoped key `{}` must not be silently skipped by sync_category_for_key",
                     entry.key
                 );
