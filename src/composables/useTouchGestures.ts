@@ -216,8 +216,14 @@ export function isInSystemEdgeZone(
 
 const enabled = ref(false)
 const bindings: TouchGestureBindings = reactive({ ...DEFAULT_TOUCH_GESTURE_BINDINGS })
+const saveError = ref<string | null>(null)
 let initialized = false
 let listenerInstalled = false
+let profileGeneration = 0
+
+function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err)
+}
 
 // Lazy-created setting handles (wired on init so tests can reset modules cleanly).
 let enabledSetting: ReturnType<typeof useSetting<boolean>> | null = null
@@ -261,11 +267,11 @@ function applyBindingsRecord(raw: unknown) {
   }
 }
 
-function collectBindingOverrides(): Partial<TouchGestureBindings> {
+function collectBindingOverrides(source: Readonly<TouchGestureBindings> = bindings): Partial<TouchGestureBindings> {
   const overrides: Partial<TouchGestureBindings> = {}
   for (const id of TOUCH_GESTURE_IDS) {
-    if (bindings[id] !== DEFAULT_TOUCH_GESTURE_BINDINGS[id]) {
-      overrides[id] = bindings[id]
+    if (source[id] !== DEFAULT_TOUCH_GESTURE_BINDINGS[id]) {
+      overrides[id] = source[id]
     }
   }
   return overrides
@@ -310,11 +316,18 @@ function init() {
   }
 }
 
+/** Clear the last touch gesture persistence error, if any. */
+export function clearGestureSaveError(): void {
+  saveError.value = null
+}
+
 /**
- * Reset in-memory touch gesture state and cancel any in-flight gesture when
- * the active profile locks.
+ * Reset in-memory touch gesture state, advance profile generation, and cancel
+ * any in-flight gesture when the active profile locks.
  */
 export function resetTouchGesturesForProfileLock(): void {
+  profileGeneration += 1
+  saveError.value = null
   enabled.value = false
   resetBindingsInMemory()
   clearCandidate()
@@ -324,8 +337,11 @@ export function resetTouchGesturesForProfileLock(): void {
 /** Hydrate touch gesture preferences after profile unlock. */
 export async function initTouchGesturesFromSettings(): Promise<void> {
   init()
+  const generation = ++profileGeneration
+  saveError.value = null
   const { initialize, byKey } = useSettings()
   await initialize()
+  if (generation !== profileGeneration) return
   enabled.value = byKey.value.has(TOUCH_GESTURES_ENABLED_KEY)
     ? enabledSetting?.ref.value === true
     : false
@@ -536,42 +552,82 @@ function installTouchListeners() {
 
 // ---- Mutations --------------------------------------------------------
 
-async function setEnabled(value: boolean): Promise<void> {
+async function setEnabled(value: boolean): Promise<boolean> {
   init()
+  const generation = profileGeneration
+  saveError.value = null
+  const { byKey } = useSettings()
+  if (byKey.value.has(TOUCH_GESTURES_ENABLED_KEY) && enabledSetting) {
+    try {
+      await enabledSetting.set(value)
+    } catch (err) {
+      if (generation === profileGeneration) {
+        saveError.value = inputText('settings.personalization.input.saveGestureError', {
+          msg: errorMessage(err),
+        })
+      }
+      return false
+    }
+    if (generation !== profileGeneration) return false
+  }
   enabled.value = value
   if (!value) {
     clearCandidate()
     lastTwoFingerTapAt = null
   }
-  const { byKey } = useSettings()
-  if (byKey.value.has(TOUCH_GESTURES_ENABLED_KEY) && enabledSetting) {
-    await enabledSetting.set(value)
-  }
+  return true
 }
 
 async function setGestureAction(
   gestureId: TouchGestureId,
   action: TouchGestureActionId,
-): Promise<void> {
+): Promise<boolean> {
   init()
+  const generation = profileGeneration
+  saveError.value = null
+  const nextBindings: TouchGestureBindings = { ...bindings, [gestureId]: action }
+  const { byKey } = useSettings()
+  if (byKey.value.has(TOUCH_GESTURE_BINDINGS_KEY) && bindingsSetting) {
+    try {
+      await bindingsSetting.set(collectBindingOverrides(nextBindings))
+    } catch (err) {
+      if (generation === profileGeneration) {
+        saveError.value = inputText('settings.personalization.input.saveGestureError', {
+          msg: errorMessage(err),
+        })
+      }
+      return false
+    }
+    if (generation !== profileGeneration) return false
+  }
   bindings[gestureId] = action
-  const { byKey } = useSettings()
-  if (byKey.value.has(TOUCH_GESTURE_BINDINGS_KEY) && bindingsSetting) {
-    await bindingsSetting.set(collectBindingOverrides())
-  }
+  return true
 }
 
-async function resetGesture(gestureId: TouchGestureId): Promise<void> {
-  await setGestureAction(gestureId, DEFAULT_TOUCH_GESTURE_BINDINGS[gestureId])
+async function resetGesture(gestureId: TouchGestureId): Promise<boolean> {
+  return setGestureAction(gestureId, DEFAULT_TOUCH_GESTURE_BINDINGS[gestureId])
 }
 
-async function resetAllGestures(): Promise<void> {
+async function resetAllGestures(): Promise<boolean> {
   init()
-  resetBindingsInMemory()
+  const generation = profileGeneration
+  saveError.value = null
   const { byKey } = useSettings()
   if (byKey.value.has(TOUCH_GESTURE_BINDINGS_KEY) && bindingsSetting) {
-    await bindingsSetting.reset()
+    try {
+      await bindingsSetting.reset()
+    } catch (err) {
+      if (generation === profileGeneration) {
+        saveError.value = inputText('settings.personalization.input.saveGestureError', {
+          msg: errorMessage(err),
+        })
+      }
+      return false
+    }
+    if (generation !== profileGeneration) return false
   }
+  resetBindingsInMemory()
+  return true
 }
 
 /** Return another gesture already mapped to the same non-'none' action, if any. */
@@ -608,6 +664,8 @@ export function useTouchGestures() {
     definitions: TOUCH_GESTURE_DEFINITIONS,
     safeActions: SAFE_GESTURE_ACTION_IDS,
     hasCustomBindings: hasCustomGestureBindings,
+    saveError: readonly(saveError),
+    clearError: clearGestureSaveError,
     setEnabled,
     setGestureAction,
     resetGesture,

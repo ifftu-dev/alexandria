@@ -11,7 +11,9 @@
  *   /            → focus search (outside editable fields)
  *
  * Users can rebind any shortcut via the Settings → Keyboard Shortcuts
- * section. Bindings are persisted in localStorage.
+ * section. Bindings are persisted per profile in the backend settings store
+ * (`input.keyboard_shortcuts`, Scope::Sync) with no cross-profile localStorage
+ * cache, so defaults always hold before profile hydration and on profile lock.
  *
  * Architecture:
  *   The composable owns one global keydown listener. Components register
@@ -24,6 +26,7 @@ import { computed, reactive, ref, onMounted, onUnmounted, readonly, watch } from
 import { i18n } from '@/i18n'
 import { isMac } from '@/composables/usePlatform'
 import { useSettings, type SettingEntry } from '@/composables/useSettings'
+import { inputText } from '@/settings/inputGestureRegistry'
 
 /**
  * Per-profile settings key holding user overrides.
@@ -35,7 +38,7 @@ import { useSettings, type SettingEntry } from '@/composables/useSettings'
  */
 export const SHORTCUTS_SETTING_KEY = 'input.keyboard_shortcuts'
 const SETTING_KEY = SHORTCUTS_SETTING_KEY
-const SHORTCUTS_CACHE_KEY = 'alexandria-keyboard-shortcuts'
+const LEGACY_SHORTCUTS_CACHE_KEY = 'alexandria-keyboard-shortcuts'
 
 /** A single key combination: modifier flags + a key name. */
 export interface KeyCombo {
@@ -78,8 +81,8 @@ export type ShortcutValidationResult =
   | { valid: false; reason: Exclude<ShortcutInvalidReason, 'unknown-id'> }
 
 export type UpdateShortcutResult =
-  | { status: 'updated'; id: string; keys: KeyCombo }
-  | { status: 'swapped'; id: string; keys: KeyCombo; swappedWith: ShortcutDefinition }
+  | { status: 'updated'; id: string; keys: KeyCombo; persisted: Promise<boolean> }
+  | { status: 'swapped'; id: string; keys: KeyCombo; swappedWith: ShortcutDefinition; persisted: Promise<boolean> }
   | { status: 'conflict'; id: string; conflictWith: ShortcutDefinition }
   | { status: 'invalid'; id: string; reason: ShortcutInvalidReason }
 
@@ -174,7 +177,39 @@ let listenerInstalled = false
 let initialized = false
 let settingsWatchInstalled = false
 let suspendCount = 0
+let profileGeneration = 0
+let writeSeq = 0
 const suspended = ref(false)
+const saveError = ref<string | null>(null)
+
+function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err)
+}
+
+function clearLegacyCache() {
+  if (typeof localStorage === 'undefined') return
+  try {
+    localStorage.removeItem(LEGACY_SHORTCUTS_CACHE_KEY)
+  } catch {
+    // Storage unavailable — ignore.
+  }
+}
+
+function snapshotBindings(): Record<string, KeyCombo> {
+  const snapshot: Record<string, KeyCombo> = {}
+  for (const [id, def] of Object.entries(shortcuts)) {
+    snapshot[id] = normalizeCombo(def.keys)
+  }
+  return snapshot
+}
+
+function restoreBindings(snapshot: Record<string, KeyCombo>) {
+  for (const [id, keys] of Object.entries(snapshot)) {
+    if (shortcuts[id]) {
+      shortcuts[id].keys = normalizeCombo(keys)
+    }
+  }
+}
 
 /** Runtime guard for KeyCombo objects parsed from localStorage or synced JSON. */
 export function isValidKeyCombo(value: unknown): value is KeyCombo {
@@ -205,28 +240,6 @@ function normalizeCombo(c: KeyCombo): KeyCombo {
   }
 }
 
-function writeCache(overrides: Record<string, KeyCombo>) {
-  if (typeof localStorage === 'undefined') return
-  try {
-    if (Object.keys(overrides).length > 0) {
-      localStorage.setItem(SHORTCUTS_CACHE_KEY, JSON.stringify(overrides))
-    } else {
-      localStorage.removeItem(SHORTCUTS_CACHE_KEY)
-    }
-  } catch {
-    // Storage unavailable — ignore.
-  }
-}
-
-function clearCache() {
-  if (typeof localStorage === 'undefined') return
-  try {
-    localStorage.removeItem(SHORTCUTS_CACHE_KEY)
-  } catch {
-    // Storage unavailable — ignore.
-  }
-}
-
 function resetInMemoryToDefaults() {
   for (const def of Object.values(shortcuts)) {
     def.keys = { ...def.defaultKeys }
@@ -250,19 +263,15 @@ function applyFromSettingEntry(found: SettingEntry | undefined) {
   resetInMemoryToDefaults()
 
   if (!found || found.is_default) {
-    // Profile uses defaults — leave the reset above in place and clear any
-    // stale cache left behind by a previously-active profile.
-    clearCache()
+    // Profile uses defaults — leave the reset above in place.
     return
   }
 
   try {
     const parsed: unknown = JSON.parse(found.current_value)
     applyOverridesRecord(parsed)
-    writeCache(collectOverrides())
   } catch {
-    // Corrupt remote value — leave defaults and drop stale cache.
-    clearCache()
+    // Corrupt remote value — leave defaults.
   }
 }
 
@@ -291,7 +300,9 @@ function init() {
   if (initialized) return
   initialized = true
 
-  // Populate from defaults.
+  // Always start from factory defaults until the active profile hydrates.
+  // Never read a global localStorage cache, which would leak a previous
+  // profile's shortcuts across restarts or into the profile picker.
   for (const [id, def] of Object.entries(DEFAULT_SHORTCUTS)) {
     shortcuts[id] = {
       id,
@@ -300,28 +311,13 @@ function init() {
       defaultKeys: { ...def.keys },
     }
   }
+  clearLegacyCache()
 
   installSettingsWatch()
 
   const { ready, byKey } = useSettings()
   if (ready.value) {
     applyFromSettingEntry(byKey.value.get(SETTING_KEY))
-    return
-  }
-
-  // Synchronous fast path: read whatever localStorage cached from the
-  // last session so shortcuts work before the per-profile settings
-  // store has hydrated. `initShortcutsFromSettings` (called from
-  // App.vue after profile unlock) reconciles with the canonical value.
-  if (typeof localStorage === 'undefined') return
-  try {
-    const stored = localStorage.getItem(SHORTCUTS_CACHE_KEY)
-    if (stored) {
-      const parsed: unknown = JSON.parse(stored)
-      applyOverridesRecord(parsed)
-    }
-  } catch {
-    // Corrupt storage — ignore, defaults will apply.
   }
 }
 
@@ -335,31 +331,58 @@ function collectOverrides(): Record<string, KeyCombo> {
   return overrides
 }
 
-function persist() {
+async function persist(
+  snapshot: Record<string, KeyCombo>,
+  generation: number,
+  seq: number,
+): Promise<boolean> {
   const overrides = collectOverrides()
-  // localStorage mirror powers the synchronous fast path on next launch.
-  writeCache(overrides)
-  // Per-profile settings store — propagates to the user's other devices.
-  void useSettings().setSetting(SETTING_KEY, JSON.stringify(overrides)).catch(() => {})
+  saveError.value = null
+  try {
+    // Per-profile settings store — propagates to the user's other devices.
+    await useSettings().setSetting(SETTING_KEY, JSON.stringify(overrides))
+    return generation === profileGeneration
+  } catch (err) {
+    // If the profile locked or switched while this write was pending, drop the
+    // failure so it never rolls back or pollutes another profile's state.
+    if (generation !== profileGeneration) return false
+    if (seq === writeSeq) {
+      restoreBindings(snapshot)
+      saveError.value = inputText('settings.personalization.input.saveShortcutError', {
+        msg: errorMessage(err),
+      })
+    }
+    return false
+  }
+}
+
+/** Clear the last shortcut persistence error, if any. */
+export function clearShortcutSaveError(): void {
+  saveError.value = null
 }
 
 /**
- * Reset in-memory bindings and clear the fast-path cache when a profile locks.
- * Also triggered automatically when `clearSettingsCache()` drops `ready` from
- * `true` to `false`, so a previous profile's bindings never linger into the
- * profile picker or another profile.
+ * Reset in-memory bindings and advance the profile generation when a profile
+ * locks. Also triggered automatically when `clearSettingsCache()` drops
+ * `ready` from `true` to `false`, so a previous profile's bindings and any
+ * in-flight writes never linger into the profile picker or another profile.
  */
 export function resetShortcutsForProfileLock(): void {
   init()
+  profileGeneration += 1
+  saveError.value = null
   resetInMemoryToDefaults()
-  clearCache()
+  clearLegacyCache()
 }
 
 /** Hydrate from the per-profile settings store. Call once after profile unlock. */
 export async function initShortcutsFromSettings(): Promise<void> {
   init()
+  const generation = ++profileGeneration
+  saveError.value = null
   const { entries, initialize } = useSettings()
   await initialize()
+  if (generation !== profileGeneration) return
   const found = entries.value.find((e) => e.key === SETTING_KEY)
   applyFromSettingEntry(found)
 }
@@ -513,7 +536,7 @@ function registerAction(id: string, handler: () => void, options: { when?: () =>
   })
 }
 
-/** Update the binding for a shortcut with validation and conflict handling. Persists immediately. */
+/** Update the binding for a shortcut with validation and conflict handling. Persists immediately and rolls back on IPC failure. */
 function updateShortcut(
   id: string,
   keys: KeyCombo,
@@ -537,17 +560,23 @@ function updateShortcut(
       if (onConflict === 'reject') {
         return { status: 'conflict', id, conflictWith: conflict }
       }
+      const snapshot = snapshotBindings()
+      const generation = profileGeneration
+      const seq = ++writeSeq
       const previous = normalizeCombo(target.keys)
       target.keys = normalized
       conflict.keys = previous
-      persist()
-      return { status: 'swapped', id, keys: normalized, swappedWith: conflict }
+      const persisted = persist(snapshot, generation, seq)
+      return { status: 'swapped', id, keys: normalized, swappedWith: conflict, persisted }
     }
   }
 
+  const snapshot = snapshotBindings()
+  const generation = profileGeneration
+  const seq = ++writeSeq
   target.keys = normalized
-  persist()
-  return { status: 'updated', id, keys: normalized }
+  const persisted = persist(snapshot, generation, seq)
+  return { status: 'updated', id, keys: normalized, persisted }
 }
 
 /**
@@ -555,10 +584,13 @@ function updateShortcut(
  * rebound to this shortcut's factory default, swap bindings cleanly so no
  * duplicate binding is left behind.
  */
-function resetShortcut(id: string) {
+function resetShortcut(id: string): Promise<boolean> {
   init()
   const target = shortcuts[id]
-  if (!target) return
+  if (!target) return Promise.resolve(false)
+  const snapshot = snapshotBindings()
+  const generation = profileGeneration
+  const seq = ++writeSeq
   const defaultKeys = normalizeCombo(target.defaultKeys)
   const conflict = findShortcutConflict(id, defaultKeys)
   if (conflict) {
@@ -568,14 +600,17 @@ function resetShortcut(id: string) {
       : normalizeCombo(conflict.defaultKeys)
   }
   target.keys = defaultKeys
-  persist()
+  return persist(snapshot, generation, seq)
 }
 
 /** Reset all shortcuts to factory defaults. */
-function resetAll() {
+function resetAll(): Promise<boolean> {
   init()
+  const snapshot = snapshotBindings()
+  const generation = profileGeneration
+  const seq = ++writeSeq
   resetInMemoryToDefaults()
-  persist()
+  return persist(snapshot, generation, seq)
 }
 
 /**
@@ -629,6 +664,8 @@ export function useKeyboardShortcuts() {
     shortcuts: readonly(shortcuts) as Readonly<Record<string, ShortcutDefinition>>,
     hasCustomShortcuts,
     isSuspended: readonly(suspended),
+    saveError: readonly(saveError),
+    clearError: clearShortcutSaveError,
     registerAction,
     dispatchAction,
     updateShortcut,

@@ -2,18 +2,75 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { mount } from '@vue/test-utils'
 import { i18n } from '@/i18n'
+import { clearSettingsCache, type SettingEntry } from '@/composables/useSettings'
 import { useKeyboardShortcuts } from '@/composables/useKeyboardShortcuts'
-import { useTouchGestures } from '@/composables/useTouchGestures'
+import { useTouchGestures, initTouchGesturesFromSettings } from '@/composables/useTouchGestures'
+import {
+  TOUCH_GESTURE_BINDINGS_KEY,
+  TOUCH_GESTURES_ENABLED_KEY,
+} from '@/settings/inputGestureRegistry'
 import KeyboardGesturesSettingsPanel from '@/components/settings/KeyboardGesturesSettingsPanel.vue'
 
-vi.mock('@/composables/useLocalApi', () => ({
-  useLocalApi: () => ({ invoke: vi.fn().mockResolvedValue(undefined) }),
+const mocks = vi.hoisted(() => ({
+  invoke: vi.fn<(command: string, args?: Record<string, unknown>) => Promise<unknown>>(),
+  listen: vi.fn<() => Promise<() => void>>(),
 }))
 
+vi.mock('@/composables/useLocalApi', () => ({
+  useLocalApi: () => ({ invoke: mocks.invoke }),
+}))
+vi.mock('@tauri-apps/api/event', () => ({ listen: mocks.listen }))
+
+function makeSettingsEntries(enabled = false): SettingEntry[] {
+  return [
+    {
+      key: 'input.keyboard_shortcuts',
+      scope: 'sync',
+      category: 'Input',
+      label: 'Custom keyboard shortcuts',
+      description: '',
+      kind: 'json',
+      default_value: '{}',
+      current_value: '{}',
+      is_default: true,
+    },
+    {
+      key: TOUCH_GESTURES_ENABLED_KEY,
+      scope: 'device',
+      category: 'Input',
+      label: 'Touch gesture shortcuts',
+      description: '',
+      kind: 'bool',
+      default_value: 'false',
+      current_value: enabled ? 'true' : 'false',
+      is_default: !enabled,
+    },
+    {
+      key: TOUCH_GESTURE_BINDINGS_KEY,
+      scope: 'device',
+      category: 'Input',
+      label: 'Touch gesture bindings',
+      description: '',
+      kind: 'json',
+      default_value: '{}',
+      current_value: '{}',
+      is_default: true,
+    },
+  ]
+}
+
 beforeEach(async () => {
-  useKeyboardShortcuts().resetAll()
+  mocks.invoke.mockReset().mockImplementation(async (command) => {
+    if (command === 'list_settings') return makeSettingsEntries(false)
+    return undefined
+  })
+  mocks.listen.mockReset().mockResolvedValue(() => {})
+  clearSettingsCache()
+  await useKeyboardShortcuts().resetAll()
+  useKeyboardShortcuts().clearError()
   await useTouchGestures().setEnabled(false)
   await useTouchGestures().resetAllGestures()
+  useTouchGestures().clearError()
 })
 
 afterEach(() => {
@@ -128,6 +185,43 @@ describe('KeyboardGesturesSettingsPanel', () => {
     await wrapper.get('[data-testid="reset-all-gestures"]').trigger('click')
     await nextTick()
     expect(bindings['two-finger-swipe-up']).toBe('none')
+
+    wrapper.unmount()
+  })
+
+  it('displays localized errors and rolls back UI state when shortcut or gesture writes fail', async () => {
+    await initTouchGesturesFromSettings()
+    const wrapper = mountPanel()
+    const { shortcuts } = useKeyboardShortcuts()
+
+    // Failing keyboard shortcut write
+    mocks.invoke.mockRejectedValueOnce(new Error('sqlite busy'))
+    await wrapper.get('[data-testid="shortcut-trigger-search"]').trigger('click')
+    await nextTick()
+    await wrapper.get('[data-testid="shortcut-recorder-search"]').trigger('keydown', {
+      key: 'k',
+      ctrlKey: true,
+      metaKey: true,
+    })
+    await Promise.resolve()
+    await nextTick()
+
+    expect(shortcuts.search!.keys.key).toBe('f')
+    expect(wrapper.get('[data-testid="shortcut-save-error"]').text()).toContain('sqlite busy')
+
+    // Enable gestures first, then fail a gesture binding update and confirm select snaps back
+    await wrapper.get('[data-testid="touch-gestures-toggle"]').trigger('click')
+    await Promise.resolve()
+    await nextTick()
+
+    mocks.invoke.mockRejectedValueOnce(new Error('permission denied'))
+    const select = wrapper.get('[data-testid="gesture-select-two-finger-swipe-up"]')
+    await select.setValue('settings')
+    await Promise.resolve()
+    await nextTick()
+
+    expect((select.element as HTMLSelectElement).value).toBe('none')
+    expect(wrapper.get('[data-testid="gesture-save-error"]').text()).toContain('permission denied')
 
     wrapper.unmount()
   })

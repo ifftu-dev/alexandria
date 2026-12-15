@@ -25,6 +25,7 @@ const baseId = useId()
 const {
   shortcuts,
   hasCustomShortcuts,
+  saveError: shortcutSaveError,
   updateShortcut,
   resetShortcut,
   resetAll,
@@ -39,6 +40,7 @@ const {
   definitions: gestureDefinitions,
   safeActions: safeGestureActions,
   hasCustomBindings: hasCustomGestures,
+  saveError: gestureSaveError,
   setEnabled: setGesturesEnabled,
   setGestureAction,
   resetGesture,
@@ -181,15 +183,17 @@ function onRecorderKeydown(e: KeyboardEvent) {
     pendingConflict.value = null
     invalidMessage.value = ''
     releaseRecorderSuspension()
-    if (def) {
-      announce(
-        inputText('settings.personalization.input.updatedAnnouncement', {
-          action: shortcutName(def),
-          combo: formatCombo(result.keys),
-        }),
-      )
-    }
     restoreFocus(targetId)
+    void result.persisted.then((ok) => {
+      if (ok && def) {
+        announce(
+          inputText('settings.personalization.input.updatedAnnouncement', {
+            action: shortcutName(def),
+            combo: formatCombo(result.keys),
+          }),
+        )
+      }
+    })
   }
 }
 
@@ -198,21 +202,24 @@ function onRecorderBlur() {
   cancelRecording({ restoreTriggerFocus: false, silent: true })
 }
 
-function confirmSwapConflict() {
+async function confirmSwapConflict() {
   const conflict = pendingConflict.value
   if (!conflict) return
   const def = shortcuts[conflict.targetId]
   const result = updateShortcut(conflict.targetId, conflict.candidate, { onConflict: 'swap' })
   pendingConflict.value = null
-  if (result.status === 'swapped' && def) {
-    announce(
-      inputText('settings.personalization.input.swappedAnnouncement', {
-        action: shortcutName(def),
-        other: shortcutName(result.swappedWith),
-      }),
-    )
-  }
   restoreFocus(conflict.targetId)
+  if (result.status === 'swapped' && def) {
+    const ok = await result.persisted
+    if (ok) {
+      announce(
+        inputText('settings.personalization.input.swappedAnnouncement', {
+          action: shortcutName(def),
+          other: shortcutName(result.swappedWith),
+        }),
+      )
+    }
+  }
 }
 
 function dismissConflict() {
@@ -222,25 +229,29 @@ function dismissConflict() {
   if (targetId) restoreFocus(targetId)
 }
 
-function handleResetShortcut(id: string) {
+async function handleResetShortcut(id: string) {
   const def = shortcuts[id]
   if (!def) return
   if (recordingId.value === id) cancelRecording({ silent: true })
   if (pendingConflict.value?.targetId === id) pendingConflict.value = null
-  resetShortcut(id)
-  announce(
-    inputText('settings.personalization.input.resetAnnouncement', {
-      action: shortcutName(def),
-      combo: formatCombo(def.defaultKeys),
-    }),
-  )
+  const ok = await resetShortcut(id)
+  if (ok) {
+    announce(
+      inputText('settings.personalization.input.resetAnnouncement', {
+        action: shortcutName(def),
+        combo: formatCombo(def.defaultKeys),
+      }),
+    )
+  }
 }
 
-function handleResetAllShortcuts() {
+async function handleResetAllShortcuts() {
   if (recordingId.value) cancelRecording({ silent: true })
   pendingConflict.value = null
-  resetAll()
-  announce(inputText('settings.personalization.input.resetAllAnnouncement'))
+  const ok = await resetAll()
+  if (ok) {
+    announce(inputText('settings.personalization.input.resetAllAnnouncement'))
+  }
 }
 
 onUnmounted(() => {
@@ -285,7 +296,11 @@ async function onGestureActionChange(gestureId: TouchGestureId, event: Event) {
   const target = event.target
   if (!(target instanceof HTMLSelectElement)) return
   const next = target.value as TouchGestureActionId
-  await setGestureAction(gestureId, next)
+  const ok = await setGestureAction(gestureId, next)
+  if (!ok) {
+    target.value = gestureBindings[gestureId]
+    return
+  }
   announce(
     inputText('settings.personalization.input.gesturesUpdatedAnnouncement', {
       gesture: gestureName(gestureId),
@@ -295,18 +310,22 @@ async function onGestureActionChange(gestureId: TouchGestureId, event: Event) {
 }
 
 async function handleResetGesture(gestureId: TouchGestureId) {
-  await resetGesture(gestureId)
-  announce(
-    inputText('settings.personalization.input.gesturesUpdatedAnnouncement', {
-      gesture: gestureName(gestureId),
-      action: actionLabel(gestureBindings[gestureId]),
-    }),
-  )
+  const ok = await resetGesture(gestureId)
+  if (ok) {
+    announce(
+      inputText('settings.personalization.input.gesturesUpdatedAnnouncement', {
+        gesture: gestureName(gestureId),
+        action: actionLabel(gestureBindings[gestureId]),
+      }),
+    )
+  }
 }
 
 async function handleResetAllGestures() {
-  await resetAllGestures()
-  announce(inputText('settings.personalization.input.gesturesResetAnnouncement'))
+  const ok = await resetAllGestures()
+  if (ok) {
+    announce(inputText('settings.personalization.input.gesturesResetAnnouncement'))
+  }
 }
 
 function safeActionOptionLabel(actionId: SafeGestureActionId): string {
@@ -346,6 +365,16 @@ function safeActionOptionLabel(actionId: SafeGestureActionId): string {
       <p class="mb-3 text-xs text-muted-foreground">
         {{ t('settings.personalization.shortcutsHint') }}
       </p>
+
+      <AppAlert
+        v-if="shortcutSaveError"
+        variant="error"
+        role="alert"
+        class="mb-3 text-xs"
+        data-testid="shortcut-save-error"
+      >
+        {{ shortcutSaveError }}
+      </AppAlert>
 
       <AppAlert
         v-if="invalidMessage"
@@ -492,6 +521,16 @@ function safeActionOptionLabel(actionId: SafeGestureActionId): string {
       </div>
 
       <div class="rounded-lg border border-border bg-surface p-4">
+        <AppAlert
+          v-if="gestureSaveError"
+          variant="error"
+          role="alert"
+          class="mb-3 text-xs"
+          data-testid="gesture-save-error"
+        >
+          {{ gestureSaveError }}
+        </AppAlert>
+
         <div class="flex items-start justify-between gap-4">
           <div class="min-w-0">
             <p class="text-sm font-medium text-foreground">

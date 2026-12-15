@@ -326,4 +326,102 @@ describe('useTouchGestures', () => {
     expect(gestures.enabled.value).toBe(false)
     expect(gestures.bindings['two-finger-swipe-up']).toBe('none')
   })
+
+  it('does not mutate touch gesture state before a write succeeds and reports localized errors on failure', async () => {
+    const { useTouchGestures, initTouchGesturesFromSettings } = await import('@/composables/useTouchGestures')
+    await initTouchGesturesFromSettings()
+    const gestures = useTouchGestures()
+
+    let resolveWrite!: () => void
+    let rejectWrite!: (err: Error) => void
+    const pendingToggle = new Promise<void>((res, rej) => {
+      resolveWrite = res
+      rejectWrite = rej
+    })
+
+    mocks.invoke.mockImplementationOnce(async () => pendingToggle)
+    const togglePromise = gestures.setEnabled(true)
+
+    // State must NOT flip while the IPC write is still pending.
+    expect(gestures.enabled.value).toBe(false)
+
+    rejectWrite(new Error('storage readonly'))
+    expect(await togglePromise).toBe(false)
+    expect(gestures.enabled.value).toBe(false)
+    expect(gestures.saveError.value).toContain('storage readonly')
+
+    // Now test a succeeding write followed by a failing binding update.
+    mocks.invoke.mockImplementationOnce(async () => undefined)
+    expect(await gestures.setEnabled(true)).toBe(true)
+    expect(gestures.enabled.value).toBe(true)
+    expect(gestures.saveError.value).toBeNull()
+
+    mocks.invoke.mockRejectedValueOnce(new Error('write denied'))
+    expect(await gestures.setGestureAction('two-finger-swipe-up', 'settings')).toBe(false)
+    expect(gestures.bindings['two-finger-swipe-up']).toBe('none')
+    expect(gestures.saveError.value).toContain('write denied')
+    void resolveWrite
+  })
+
+  it('prevents pending shortcut and gesture writes from corrupting the next profile after lock', async () => {
+    const { clearSettingsCache } = await import('@/composables/useSettings')
+    const { useKeyboardShortcuts, initShortcutsFromSettings } = await import('@/composables/useKeyboardShortcuts')
+    const { useTouchGestures, initTouchGesturesFromSettings } = await import('@/composables/useTouchGestures')
+
+    await initShortcutsFromSettings()
+    await initTouchGesturesFromSettings()
+    await nextTick()
+
+    const kb = useKeyboardShortcuts()
+    const gestures = useTouchGestures()
+
+    let rejectShortcutWrite!: (err: Error) => void
+    const pendingShortcut = new Promise<void>((_, rej) => { rejectShortcutWrite = rej })
+    let resolveGestureWrite!: () => void
+    const pendingGesture = new Promise<void>((res) => { resolveGestureWrite = res })
+
+    mocks.invoke.mockImplementation(async (command, args) => {
+      if (command === 'set_setting' && args?.key === 'input.keyboard_shortcuts') return pendingShortcut
+      if (command === 'set_setting' && args?.key === TOUCH_GESTURES_ENABLED_KEY) return pendingGesture
+      if (command === 'list_settings') {
+        return makeDeviceEntries(
+          false,
+          { 'two-finger-swipe-up': 'toggle-chat' },
+          { search: { mod: true, shift: false, alt: false, key: 'p' } },
+        )
+      }
+      return undefined
+    })
+
+    // Profile A starts both writes, which remain pending.
+    const kbResult = kb.updateShortcut('search', { mod: true, shift: false, alt: false, key: 'k' })
+    const gesturePromise = gestures.setEnabled(true)
+
+    // Profile A locks while writes are still pending, then Profile B unlocks.
+    clearSettingsCache()
+    await nextTick()
+    await initShortcutsFromSettings()
+    await initTouchGesturesFromSettings()
+    await nextTick()
+
+    expect(kb.shortcuts.search!.keys.key).toBe('p')
+    expect(gestures.enabled.value).toBe(false)
+    expect(gestures.bindings['two-finger-swipe-up']).toBe('toggle-chat')
+
+    // Profile A's pending writes now settle (one rejects, one resolves late).
+    rejectShortcutWrite(new Error('profile A locked'))
+    resolveGestureWrite()
+    if (kbResult.status === 'updated') {
+      expect(await kbResult.persisted).toBe(false)
+    }
+    expect(await gesturePromise).toBe(false)
+    await nextTick()
+
+    // Profile B's state and error banners must remain completely untouched.
+    expect(kb.shortcuts.search!.keys.key).toBe('p')
+    expect(kb.saveError.value).toBeNull()
+    expect(gestures.enabled.value).toBe(false)
+    expect(gestures.bindings['two-finger-swipe-up']).toBe('toggle-chat')
+    expect(gestures.saveError.value).toBeNull()
+  })
 })

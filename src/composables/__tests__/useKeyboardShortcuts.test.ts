@@ -7,7 +7,19 @@
  * in the shared state is visible here.
  */
 
-import { describe, it, expect } from 'vitest'
+import { beforeEach, describe, it, expect, vi } from 'vitest'
+
+const mocks = vi.hoisted(() => ({
+  invoke: vi.fn<(command: string, args?: Record<string, unknown>) => Promise<unknown>>(),
+}))
+
+vi.mock('@/composables/useLocalApi', () => ({
+  useLocalApi: () => ({ invoke: mocks.invoke }),
+}))
+
+beforeEach(() => {
+  mocks.invoke.mockReset().mockResolvedValue(undefined)
+})
 
 import {
   DEFAULT_SHORTCUTS_FOR_TEST,
@@ -290,16 +302,51 @@ describe('validation, conflict handling, recording suspension, and reset', () =>
     wrapper.unmount()
   })
 
-  it('isolates bindings on profile lock and clears stale localStorage cache', async () => {
+  it('isolates bindings on profile lock without using a global localStorage cache', async () => {
     const { useKeyboardShortcuts, resetShortcutsForProfileLock } = await import('@/composables/useKeyboardShortcuts')
     const { shortcuts, updateShortcut, resetAll } = useKeyboardShortcuts()
-    resetAll()
+    await resetAll()
 
-    updateShortcut('search', combo({ key: 'k', mod: true }))
+    const result = updateShortcut('search', combo({ key: 'k', mod: true }))
+    expect(result.status).toBe('updated')
+    if (result.status === 'updated') {
+      expect(await result.persisted).toBe(true)
+    }
     expect(shortcuts.search!.keys.key).toBe('k')
-    expect(localStorage.getItem('alexandria-keyboard-shortcuts')).toContain('"k"')
+    // No cross-profile localStorage cache is ever written.
+    expect(localStorage.getItem('alexandria-keyboard-shortcuts')).toBeNull()
 
     resetShortcutsForProfileLock()
+    expect(shortcuts.search!.keys.key).toBe('f')
+  })
+
+  it('rolls back bindings and surfaces a localized error when shortcut IPC write fails', async () => {
+    const { useKeyboardShortcuts } = await import('@/composables/useKeyboardShortcuts')
+    const { shortcuts, updateShortcut, resetAll, saveError, clearError } = useKeyboardShortcuts()
+    await resetAll()
+    clearError()
+
+    mocks.invoke.mockRejectedValueOnce(new Error('disk full'))
+    const result = updateShortcut('search', combo({ key: 'k', mod: true }))
+    expect(result.status).toBe('updated')
+    if (result.status === 'updated') {
+      expect(await result.persisted).toBe(false)
+    }
+
+    expect(shortcuts.search!.keys.key).toBe('f')
+    expect(saveError.value).toContain('disk full')
+    clearError()
+  })
+
+  it('ignores stale localStorage cache on cold start and preserves factory defaults before hydration', async () => {
+    localStorage.setItem(
+      'alexandria-keyboard-shortcuts',
+      JSON.stringify({ search: { mod: true, shift: false, alt: false, key: 'z' } }),
+    )
+    vi.resetModules()
+    const { useKeyboardShortcuts } = await import('@/composables/useKeyboardShortcuts')
+    const { shortcuts } = useKeyboardShortcuts()
+
     expect(shortcuts.search!.keys.key).toBe('f')
     expect(localStorage.getItem('alexandria-keyboard-shortcuts')).toBeNull()
   })

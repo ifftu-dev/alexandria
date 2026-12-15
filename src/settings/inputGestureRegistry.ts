@@ -84,6 +84,10 @@ export const INPUT_PERSONALIZATION_I18N_DEFAULTS = {
   'settings.personalization.input.conflictSwap': 'Swap bindings',
   'settings.personalization.input.conflictKeep': 'Keep existing',
   'settings.personalization.input.customizedBadge': 'Custom',
+  'settings.personalization.input.saveShortcutError':
+    'Could not save keyboard shortcuts: {msg}',
+  'settings.personalization.input.saveGestureError':
+    'Could not save touch gesture settings: {msg}',
   'settings.personalization.input.gesturesTitle': 'Touch gestures',
   'settings.personalization.input.gesturesDeviceNote':
     'Saved on this device only. Off by default.',
