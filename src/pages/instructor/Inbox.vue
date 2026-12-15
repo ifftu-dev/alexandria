@@ -5,6 +5,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useLocalApi } from '@/composables/useLocalApi'
+import { emitSubmissionWaitingReview } from '@/composables/useAutomationEvents'
 import ReviewQueueLink from '@/components/course/ReviewQueueLink.vue'
 import { AppButton, AppTabs, AppTextarea, EmptyState, MotionList } from '@/components/ui'
 import type {
@@ -62,6 +63,15 @@ async function refresh() {
     ])
     items.value = queue
     courses.value = memberships
+    const pendingSubmissions = queue.filter((i) => i.kind === 'irl_submission')
+    if (pendingSubmissions.length > 0) {
+      const ids = pendingSubmissions.map((i) => i.id).sort().join(',')
+      void emitSubmissionWaitingReview({
+        pendingCount: pendingSubmissions.length,
+        topic: pendingSubmissions[0]?.title ?? '',
+        dedupeKey: `instructor-inbox:${ids}`,
+      }).catch(() => {})
+    }
   } catch (cause) {
     items.value = []
     courses.value = []

@@ -35,6 +35,16 @@ async function save(edit: PlannerEdit) {
   try {
     await invoke('family_planner_edit', { edit })
     if (profile !== generation) return false
+    if (edit.kind === 'plan') {
+      void import('./useAutomationEvents')
+        .then((m) =>
+          m.emitFamilyPlanActivityScheduled({
+            title: edit.title,
+            scheduledDay: edit.scheduled_day,
+          }),
+        )
+        .catch(() => {})
+    }
     await load(selected.value)
     return profile === generation
   } catch {

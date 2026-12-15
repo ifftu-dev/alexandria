@@ -150,5 +150,210 @@
     "dependenciesHeading": "Dépendances",
     "dependenciesEmpty": "Cette extension n'a besoin d'aucune autre extension, et aucune n'a besoin d'elle.",
     "requiredByHint": "Désinstallez d'abord celles-ci pour retirer cette extension."
+  },
+  "safeMode": {
+    "heading": "Sécurité et autorisations",
+    "intro": "Contrôlez le fonctionnement des extensions communautaires sur cet appareil et gérez les autorisations accordées. Les extensions restent toujours isolées sans accès Internet ni nouvelle autorité de justificatif.",
+    "toggleLabel": "Mode sans échec des extensions",
+    "toggleDesc": "Met en pause les extensions communautaires et l’exécution des automatisations sur cet appareil tout en conservant les activités intégrées. Les nouvelles autorisations sont bloquées tant qu’il est actif.",
+    "activeBadge": "Mode sans échec actif",
+    "activeBanner": "Le mode sans échec est actif sur cet appareil. Les extensions communautaires et les automatisations sont en pause jusqu’à sa désactivation.",
+    "pausedBySafeMode": "En pause (mode sans échec)",
+    "hostBlocked": "Le mode sans échec est activé sur cet appareil. Désactivez-le dans Paramètres → Extensions pour exécuter des extensions communautaires.",
+    "persistentGrantsLabel": "Autoriser les permissions « Toujours autoriser »",
+    "persistentGrantsDesc": "Lorsque cette option est désactivée, les nouvelles autorisations ne s’appliquent qu’à la session en cours ou une seule fois.",
+    "persistentGrantsOffNote": "Les autorisations persistantes sont désactivées. Les nouvelles demandes ne peuvent être accordées que pour cette session ou une fois.",
+    "summaryLine": "{plugins} installées ({community} communautaires) · {grants} autorisation(s) active(s)",
+    "revokeAll": "Révoquer toutes les autorisations",
+    "revokeAllForPlugin": "Tout révoquer pour cette extension",
+    "revokeAllTitle": "Révoquer toutes les autorisations des extensions ?",
+    "revokeAllBody": "Cela désactive les {count} autorisation(s) accordée(s) aux extensions installées. Chaque extension redemandera l’accès si besoin.",
+    "revokedAllSuccess": "{count} autorisation(s) révoquée(s).",
+    "statusUpdated": "Paramètre de sécurité des extensions mis à jour."
+  },
+  "widgets": {
+    "heading": "Widgets du tableau de bord",
+    "intro": "Choisissez les widgets activés pour vos rôles actifs et ajustez leur niveau de détail. Votre tableau de bord applique ces préférences.",
+    "roleScopeNote": "Widgets disponibles pour vos rôles actifs : {roles}.",
+    "emptyTitle": "Aucun widget configurable",
+    "emptyDesc": "Aucun widget n’est disponible pour vos rôles actuels.",
+    "enabledLabel": "Afficher le widget",
+    "moveUp": "Monter {name}",
+    "moveDown": "Descendre {name}",
+    "resetWidget": "Réinitialiser le widget",
+    "resetAll": "Tout réinitialiser",
+    "save": "Enregistrer",
+    "cancel": "Annuler",
+    "unsavedBanner": "Vous avez des modifications de widgets non enregistrées.",
+    "savedStatus": "Configuration des widgets enregistrée.",
+    "cancelledStatus": "Modifications des widgets annulées.",
+    "resetStatus": "Configuration par défaut des widgets restaurée.",
+    "items": {
+      "continue_learning": {
+        "title": "Continuer à apprendre",
+        "description": "Reprenez vos leçons récentes et cours actifs.",
+        "maxItems": "Nombre maximal de cours affichés",
+        "showProgressBar": "Afficher la barre de progression"
+      },
+      "upcoming_deadlines": {
+        "title": "Échéances à venir",
+        "description": "Suivez les leçons, évaluations et objectifs personnels.",
+        "horizonDays": "Fenêtre d’anticipation",
+        "includeCompleted": "Inclure les éléments terminés"
+      },
+      "skill_progress": {
+        "title": "Progression des compétences",
+        "description": "Aperçu des compétences pratiquées récemment et des jalons.",
+        "displayStyle": "Style d’affichage",
+        "showTargets": "Mettre en avant les objectifs"
+      },
+      "review_inbox": {
+        "title": "Boîte de révision enseignant",
+        "description": "Travaux d’apprenants en attente de votre révision.",
+        "maxItems": "Nombre maximal de travaux affichés",
+        "onlyUnassigned": "Afficher uniquement les travaux non assignés"
+      },
+      "family_planner": {
+        "title": "Résumé du planning familial",
+        "description": "Prochaines activités et objectifs d’apprentissage en famille.",
+        "horizonDays": "Fenêtre d’anticipation",
+        "compactMode": "Lignes compactes"
+      },
+      "automation_reminders": {
+        "title": "Rappels privés",
+        "description": "Rappels locaux créés par vos règles d’automatisation sur cet appareil.",
+        "maxItems": "Nombre maximal de rappels affichés",
+        "showCompleted": "Afficher les rappels terminés"
+      }
+    },
+    "options": {
+      "days3": "3 jours",
+      "days7": "7 jours",
+      "days14": "14 jours",
+      "styleCompact": "Compact",
+      "styleDetailed": "Détaillé"
+    }
+  },
+  "automation": {
+    "heading": "Automatisation par rôle",
+    "intro": "Créez des règles Quand / Si / Alors pour vos rôles actifs. Les rappels privés locaux s’exécutent automatiquement sur cet appareil. Les messages externes attendent toujours votre révision explicite.",
+    "policyBannerTitle": "Limites de sécurité de l’automatisation",
+    "policyBannerBody": "Les rappels privés locaux s’exécutent automatiquement. Les messages externes attendent toujours dans la file de révision et ne sont jamais envoyés seuls. L’automatisation ne peut jamais accorder d’autorisations, publier de notes ou justificatifs, ni approuver des demandes d’enfants.",
+    "safeModePausedBanner": "Le mode sans échec est actif. L’exécution des automatisations est en pause sur cet appareil jusqu’à sa désactivation.",
+    "newRule": "Nouvelle règle",
+    "editRule": "Modifier la règle",
+    "deleteRule": "Supprimer",
+    "runNow": "Tester",
+    "enabledLabel": "Règle activée",
+    "emptyTitle": "Aucune règle d’automatisation",
+    "emptyDesc": "Créez une règle Quand / Si / Alors par rôle pour automatiser des rappels privés locaux ou préparer des brouillons à réviser.",
+    "savedStatus": "Règle d’automatisation enregistrée.",
+    "deletedStatus": "Règle d’automatisation supprimée.",
+    "cancelledStatus": "Modifications non enregistrées annulées.",
+    "ranReminderStatus": "La règle a créé un rappel privé local.",
+    "ranReviewStatus": "La règle a ajouté un brouillon externe à réviser.",
+    "ranNoMatchStatus": "La règle ne correspondait pas à l’événement de test.",
+    "ranDuplicateStatus": "Rappel ou brouillon en double ignoré pour cet événement.",
+    "ranSafeModeStatus": "En pause (mode sans échec) — aucune action exécutée.",
+    "ranBlockedStatus": "Règle bloquée par la politique de sécurité : {reason}",
+    "roles": {
+      "learner": "Apprenant",
+      "instructor": "Enseignant",
+      "parent": "Parent"
+    },
+    "badges": {
+      "autoLocal": "Automatique (privé local)",
+      "explicitReview": "Révision explicite requise",
+      "disabled": "En pause"
+    },
+    "editor": {
+      "createTitle": "Créer une règle d’automatisation",
+      "editTitle": "Modifier la règle d’automatisation",
+      "nameLabel": "Nom de la règle",
+      "namePlaceholder": "ex. Me rappeler lorsqu’un retour arrive",
+      "roleLabel": "Rôle",
+      "whenLabel": "Quand (déclencheur)",
+      "ifLabel": "Si (conditions)",
+      "addCondition": "Ajouter une condition",
+      "removeCondition": "Retirer",
+      "noConditions": "Aucune condition supplémentaire — s’exécute à chaque déclenchement.",
+      "thenLabel": "Alors (action)",
+      "reminderTitleLabel": "Titre du rappel",
+      "reminderTitlePlaceholder": "ex. Consulter les commentaires",
+      "reminderNoteLabel": "Note privée",
+      "reminderNotePlaceholder": "Note privée facultative affichée uniquement sur cet appareil",
+      "recipientLabel": "Groupe destinataire",
+      "messageSubjectLabel": "Objet du brouillon",
+      "messageSubjectPlaceholder": "ex. Suivi du travail remis",
+      "messageBodyLabel": "Message du brouillon",
+      "messageBodyPlaceholder": "Texte placé dans la file de révision pour validation explicite",
+      "prohibitedNotice": "Actions interdites (non automatisables) : accorder des autorisations d’extension, publier des notes ou justificatifs et approuver des demandes d’enfants.",
+      "previewHeading": "Aperçu en direct",
+      "previewDesc": "Testez ce brouillon avec des exemples avant d’enregistrer. Rien n’est enregistré ni envoyé.",
+      "previewPendingLabel": "Éléments en attente (exemple)",
+      "previewQuietHoursLabel": "Simuler les heures silencieuses",
+      "previewTopicLabel": "Sujet ou cours (exemple)",
+      "previewOutcomeLocal": "Aperçu : créerait automatiquement un rappel privé local sur cet appareil.",
+      "previewOutcomeReview": "Aperçu : placerait un brouillon externe dans votre file de révision (jamais envoyé automatiquement).",
+      "previewOutcomeNotMet": "Aperçu : conditions non remplies — aucune action exécutée.",
+      "previewOutcomeSafeMode": "Aperçu : en pause par mode sans échec — aucune action exécutée.",
+      "previewOutcomeBlocked": "Aperçu : bloqué par la politique ({reason}).",
+      "save": "Enregistrer la règle",
+      "cancel": "Annuler"
+    },
+    "triggers": {
+      "learning_goal_added": "Un nouvel objectif d’apprentissage est ajouté",
+      "review_feedback_received": "Un retour enseignant arrive sur mon travail",
+      "submission_waiting_review": "Des travaux d’apprenants attendent une révision",
+      "family_plan_activity_scheduled": "Une activité familiale partagée est planifiée",
+      "child_study_goal_summary": "Une mise à jour d’apprentissage enfant arrive"
+    },
+    "conditions": {
+      "pending_count_gte": "Nombre d’éléments en attente au moins",
+      "outside_quiet_hours": "Uniquement hors heures silencieuses",
+      "topic_contains": "Le sujet ou cours contient"
+    },
+    "actions": {
+      "local_private_reminder": "Créer un rappel privé local (automatique)",
+      "draft_external_message": "Rédiger un message externe pour révision explicite"
+    },
+    "recipients": {
+      "instructor": "Enseignant du cours",
+      "learner": "Apprenant inscrit",
+      "family_member": "Membre de la famille lié"
+    },
+    "reminders": {
+      "heading": "Rappels privés locaux",
+      "empty": "Aucun rappel privé local pour le moment.",
+      "complete": "Terminé",
+      "dismiss": "Ignorer",
+      "completedBadge": "Terminé"
+    },
+    "reviewQueue": {
+      "heading": "File de révision des messages externes",
+      "intro": "Les messages préparés par automatisation ne sont jamais envoyés seuls. Révisez chaque brouillon, copiez-le pour l’envoyer manuellement ou supprimez-le.",
+      "empty": "Aucun message externe en attente de révision.",
+      "pendingBadge": "Révision explicite requise",
+      "approvedBadge": "Révisé pour envoi manuel",
+      "reviewAction": "Réviser le brouillon",
+      "closeReview": "Fermer la révision",
+      "copyDraft": "Copier le brouillon révisé",
+      "copiedStatus": "Brouillon révisé copié dans le presse-papiers pour envoi manuel.",
+      "copyFailedStatus": "Impossible de copier dans le presse-papiers sur cet appareil.",
+      "openSurface": "Ouvrir la destination",
+      "approve": "Marquer révisé",
+      "discard": "Supprimer",
+      "recipientLine": "À : {recipient}",
+      "reviewOnlyNotice": "Brouillon en révision uniquement : Alexandria n’envoie jamais de messages externes automatiquement. Copiez le texte ou ouvrez l’écran correspondant pour l’envoyer vous-même."
+    },
+    "validation": {
+      "nameRequired": "Saisissez un nom de règle.",
+      "roleNotHeld": "Vous ne pouvez créer des règles que pour vos rôles actifs.",
+      "triggerRoleMismatch": "Le déclencheur choisi ne correspond pas à ce rôle.",
+      "reminderTitleRequired": "Saisissez un titre pour le rappel privé local.",
+      "messageSubjectRequired": "Saisissez un objet pour le brouillon.",
+      "messageBodyRequired": "Saisissez un texte pour le brouillon à réviser.",
+      "prohibitedAction": "Cette action est interdite en automatisation : {action}."
+    }
   }
 }

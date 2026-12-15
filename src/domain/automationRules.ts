@@ -2,12 +2,15 @@
  * Role-scoped When / If / Then automation domain, policy guard, and evaluator.
  *
  * Safety invariants enforced at parse, validation, and execution boundaries:
+ *  - Safe mode blocks all automation execution (direct and event-driven,
+ *    including already-enabled rules) with zero side effects.
  *  - Local private reminders (`local_private_reminder`) execute automatically
  *    for the active profile on this device only.
  *  - External messaging (`draft_external_message`) NEVER sends automatically;
  *    it always queues a draft requiring explicit human review.
  *  - Permission grants, grade publication / credential issuance, and child
  *    approvals are strictly prohibited and refused with zero side effects.
+ *  - Only triggers backed by real, wired domain event sources are offered.
  */
 
 import type { AccountRole } from '@/types'
@@ -22,12 +25,10 @@ export const PROHIBITED_AUTOMATION_ACTIONS = [
 export type ProhibitedAutomationActionKind = (typeof PROHIBITED_AUTOMATION_ACTIONS)[number]
 
 export type AutomationTriggerKind =
-  | 'lesson_due_soon'
-  | 'study_streak_at_risk'
+  | 'learning_goal_added'
   | 'review_feedback_received'
   | 'submission_waiting_review'
-  | 'cohort_inactivity_detected'
-  | 'family_plan_item_due'
+  | 'family_plan_activity_scheduled'
   | 'child_study_goal_summary'
 
 export interface AutomationTriggerSpec {
@@ -37,19 +38,15 @@ export interface AutomationTriggerSpec {
 }
 
 export const AUTOMATION_TRIGGERS: readonly AutomationTriggerSpec[] = [
-  { kind: 'lesson_due_soon', role: 'learner', labelKey: 'automation.triggers.lesson_due_soon' },
-  { kind: 'study_streak_at_risk', role: 'learner', labelKey: 'automation.triggers.study_streak_at_risk' },
-  { kind: 'review_feedback_received', role: 'learner', labelKey: 'automation.triggers.review_feedback_received' },
-  { kind: 'submission_waiting_review', role: 'instructor', labelKey: 'automation.triggers.submission_waiting_review' },
-  { kind: 'cohort_inactivity_detected', role: 'instructor', labelKey: 'automation.triggers.cohort_inactivity_detected' },
-  { kind: 'family_plan_item_due', role: 'parent', labelKey: 'automation.triggers.family_plan_item_due' },
-  { kind: 'child_study_goal_summary', role: 'parent', labelKey: 'automation.triggers.child_study_goal_summary' },
+  { kind: 'learning_goal_added', role: 'learner', labelKey: 'plugins.automation.triggers.learning_goal_added' },
+  { kind: 'review_feedback_received', role: 'learner', labelKey: 'plugins.automation.triggers.review_feedback_received' },
+  { kind: 'submission_waiting_review', role: 'instructor', labelKey: 'plugins.automation.triggers.submission_waiting_review' },
+  { kind: 'family_plan_activity_scheduled', role: 'parent', labelKey: 'plugins.automation.triggers.family_plan_activity_scheduled' },
+  { kind: 'child_study_goal_summary', role: 'parent', labelKey: 'plugins.automation.triggers.child_study_goal_summary' },
 ] as const
 
 export type AutomationCondition =
-  | { readonly kind: 'hours_until_due_lte'; readonly thresholdHours: number }
   | { readonly kind: 'pending_count_gte'; readonly minCount: number }
-  | { readonly kind: 'days_inactive_gte'; readonly minDays: number }
   | { readonly kind: 'outside_quiet_hours'; readonly enabled: boolean }
   | { readonly kind: 'topic_contains'; readonly query: string }
 
@@ -87,11 +84,10 @@ export interface AutomationRule {
 
 export interface AutomationEvent {
   readonly trigger: AutomationTriggerKind
-  readonly hoursUntilDue?: number
   readonly pendingCount?: number
-  readonly daysInactive?: number
   readonly quietHoursActive?: boolean
   readonly topic?: string
+  readonly dedupeKey?: string
   readonly occurredAt: string
 }
 
@@ -104,6 +100,7 @@ export interface LocalPrivateReminder {
   readonly note: string
   readonly createdAt: string
   readonly completed: boolean
+  readonly dedupeKey?: string
 }
 
 export interface ExternalMessageReviewItem {
@@ -116,6 +113,7 @@ export interface ExternalMessageReviewItem {
   readonly body: string
   readonly createdAt: string
   readonly status: 'pending_review' | 'approved_manual'
+  readonly dedupeKey?: string
 }
 
 export type AutomationValidationError =
@@ -129,9 +127,11 @@ export type AutomationValidationError =
 
 export type AutomationEvaluationResult =
   | { readonly outcome: 'blocked_prohibited_action'; readonly action: string }
+  | { readonly outcome: 'blocked_safe_mode' }
   | { readonly outcome: 'blocked_role_mismatch'; readonly role: AccountRole }
   | { readonly outcome: 'skipped_disabled' }
   | { readonly outcome: 'skipped_trigger_mismatch' }
+  | { readonly outcome: 'skipped_duplicate'; readonly dedupeKey: string }
   | { readonly outcome: 'conditions_not_met'; readonly failedConditions: readonly AutomationConditionKind[] }
   | { readonly outcome: 'executed_local_reminder'; readonly reminder: LocalPrivateReminder }
   | { readonly outcome: 'queued_external_review'; readonly reviewItem: ExternalMessageReviewItem }
@@ -161,15 +161,21 @@ export function isTriggerAllowedForRole(trigger: AutomationTriggerKind, role: Ac
   return AUTOMATION_TRIGGERS.some((t) => t.kind === trigger && t.role === role)
 }
 
+export function dedupeKeyForRuleEvent(ruleId: string, event: AutomationEvent): string | undefined {
+  const raw = event.dedupeKey?.trim()
+  if (!raw) return undefined
+  return `${ruleId}:${raw}`
+}
+
 export function createDraftRule(role: AccountRole): AutomationRule {
-  const defaultTrigger = triggersForRole(role)[0]?.kind ?? 'lesson_due_soon'
+  const defaultTrigger = triggersForRole(role)[0]?.kind ?? 'learning_goal_added'
   return {
     id: `rule-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     name: '',
     role,
     enabled: true,
     trigger: defaultTrigger,
-    conditions: [{ kind: 'hours_until_due_lte', thresholdHours: 24 }],
+    conditions: [{ kind: 'outside_quiet_hours', enabled: true }],
     action: {
       kind: 'local_private_reminder',
       title: '',
@@ -182,7 +188,9 @@ export function createDraftRule(role: AccountRole): AutomationRule {
 export function validateAutomationRule(
   rule: Pick<AutomationRule, 'name' | 'role' | 'trigger' | 'action'>,
   activeRoles: readonly AccountRole[],
-): { readonly valid: true; readonly errors: readonly [] } | { readonly valid: false; readonly errors: readonly AutomationValidationError[] } {
+):
+  | { readonly valid: true; readonly errors: readonly [] }
+  | { readonly valid: false; readonly errors: readonly AutomationValidationError[] } {
   const errors: AutomationValidationError[] = []
 
   const rawActionKind = (rule.action as { kind?: unknown } | null)?.kind
@@ -225,12 +233,8 @@ export function validateAutomationRule(
 
 function evaluateCondition(condition: AutomationCondition, event: AutomationEvent): boolean {
   switch (condition.kind) {
-    case 'hours_until_due_lte':
-      return typeof event.hoursUntilDue === 'number' && event.hoursUntilDue <= condition.thresholdHours
     case 'pending_count_gte':
       return typeof event.pendingCount === 'number' && event.pendingCount >= condition.minCount
-    case 'days_inactive_gte':
-      return typeof event.daysInactive === 'number' && event.daysInactive >= condition.minDays
     case 'outside_quiet_hours':
       return !condition.enabled || !event.quietHoursActive
     case 'topic_contains': {
@@ -255,7 +259,11 @@ export function evaluateAutomationRule(
   rule: AutomationRule,
   event: AutomationEvent,
   activeRoles: readonly AccountRole[],
-  options?: { readonly ignoreDisabled?: boolean; readonly idFactory?: () => string },
+  options?: {
+    readonly safeMode?: boolean
+    readonly ignoreDisabled?: boolean
+    readonly idFactory?: () => string
+  },
 ): AutomationEvaluationResult {
   // Defense in depth: reject prohibited or unknown actions even if a rule
   // arrived from tampered storage or another device.
@@ -266,6 +274,12 @@ export function evaluateAutomationRule(
     (rawActionKind !== 'local_private_reminder' && rawActionKind !== 'draft_external_message')
   ) {
     return { outcome: 'blocked_prohibited_action', action: String(rawActionKind ?? 'unknown') }
+  }
+
+  // Safe mode pauses all automation execution (direct and event-driven),
+  // including already-enabled rules.
+  if (options?.safeMode) {
+    return { outcome: 'blocked_safe_mode' }
   }
 
   if (!activeRoles.includes(rule.role) || !isTriggerAllowedForRole(rule.trigger, rule.role)) {
@@ -293,6 +307,7 @@ export function evaluateAutomationRule(
   const nextId =
     options?.idFactory ??
     (() => `auto-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`)
+  const dedupeKey = dedupeKeyForRuleEvent(rule.id, event)
 
   switch (rule.action.kind) {
     case 'local_private_reminder':
@@ -307,6 +322,7 @@ export function evaluateAutomationRule(
           note: rule.action.note.trim(),
           createdAt: event.occurredAt,
           completed: false,
+          ...(dedupeKey ? { dedupeKey } : {}),
         },
       }
     case 'draft_external_message':
@@ -322,6 +338,7 @@ export function evaluateAutomationRule(
           body: rule.action.body.trim(),
           createdAt: event.occurredAt,
           status: 'pending_review',
+          ...(dedupeKey ? { dedupeKey } : {}),
         },
       }
     default: {
@@ -335,8 +352,10 @@ export function previewAutomationRule(
   draftRule: AutomationRule,
   sampleEvent: AutomationEvent,
   activeRoles: readonly AccountRole[],
+  options?: { readonly safeMode?: boolean },
 ): AutomationEvaluationResult {
   return evaluateAutomationRule(draftRule, sampleEvent, activeRoles, {
+    safeMode: options?.safeMode,
     ignoreDisabled: true,
     idFactory: () => 'preview',
   })
@@ -353,22 +372,16 @@ function isAccountRole(v: unknown): v is AccountRole {
 function parseCondition(raw: unknown): AutomationCondition | null {
   if (!isRecord(raw) || typeof raw.kind !== 'string') return null
   switch (raw.kind) {
-    case 'hours_until_due_lte':
-      return typeof raw.thresholdHours === 'number' && Number.isFinite(raw.thresholdHours)
-        ? { kind: 'hours_until_due_lte', thresholdHours: Math.max(1, Math.min(720, raw.thresholdHours)) }
-        : null
     case 'pending_count_gte':
       return typeof raw.minCount === 'number' && Number.isFinite(raw.minCount)
         ? { kind: 'pending_count_gte', minCount: Math.max(1, Math.min(500, Math.round(raw.minCount))) }
         : null
-    case 'days_inactive_gte':
-      return typeof raw.minDays === 'number' && Number.isFinite(raw.minDays)
-        ? { kind: 'days_inactive_gte', minDays: Math.max(1, Math.min(365, Math.round(raw.minDays))) }
-        : null
     case 'outside_quiet_hours':
       return { kind: 'outside_quiet_hours', enabled: Boolean(raw.enabled) }
     case 'topic_contains':
-      return typeof raw.query === 'string' ? { kind: 'topic_contains', query: raw.query.slice(0, 120) } : null
+      return typeof raw.query === 'string'
+        ? { kind: 'topic_contains', query: raw.query.slice(0, 120) }
+        : null
     default:
       return null
   }
@@ -402,8 +415,8 @@ function parseAction(raw: unknown): AutomationAction | null {
 }
 
 /**
- * Boundary parser for persisted/synced automation rules. Drops malformed rules
- * and any rule attempting a prohibited action.
+ * Boundary parser for persisted/synced automation rules. Drops malformed rules,
+ * unsupported triggers, and any rule attempting a prohibited action.
  */
 export function parseAutomationRules(raw: unknown): AutomationRule[] {
   if (!Array.isArray(raw)) return []
@@ -457,6 +470,7 @@ export function parseLocalReminders(raw: unknown): LocalPrivateReminder[] {
       note: typeof item.note === 'string' ? item.note : '',
       createdAt: typeof item.createdAt === 'string' ? item.createdAt : new Date().toISOString(),
       completed: Boolean(item.completed),
+      ...(typeof item.dedupeKey === 'string' ? { dedupeKey: item.dedupeKey } : {}),
     })
   }
   return out
@@ -492,6 +506,7 @@ export function parseExternalReviewQueue(raw: unknown): ExternalMessageReviewIte
       body: item.body,
       createdAt: typeof item.createdAt === 'string' ? item.createdAt : new Date().toISOString(),
       status,
+      ...(typeof item.dedupeKey === 'string' ? { dedupeKey: item.dedupeKey } : {}),
     })
   }
   return out

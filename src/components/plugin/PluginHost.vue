@@ -37,7 +37,6 @@ import { listen } from '@tauri-apps/api/event'
 import type { UnlistenFn } from '@tauri-apps/api/event'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { usePluginSafeMode } from '@/composables/usePluginSafeMode'
-import { usePluginAutomationI18n } from '@/domain/pluginAutomationMessages'
 import { useNetwork, waitsForWifi } from '@/composables/useNetwork'
 import { WIFI_RECHECK_MS } from '@/composables/useCourseDownloads'
 import { parseDownloadError } from '@/utils/pluginDownload'
@@ -101,7 +100,6 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-const { pt } = usePluginAutomationI18n()
 const { invoke } = useLocalApi()
 const { safeMode, allowPersistentGrants, isPluginBlocked, resolveGrantScope } = usePluginSafeMode()
 const { refresh: refreshNetwork } = useNetwork()
@@ -404,7 +402,7 @@ async function load() {
       return
     }
     if (isPluginBlocked(installed)) {
-      refusalReason.value = pt('plugins.safeMode.hostBlocked')
+      refusalReason.value = t('plugins.safeMode.hostBlocked')
       manifest.value = m
       permissions.value = perms
       return

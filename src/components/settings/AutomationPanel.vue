@@ -3,13 +3,15 @@
  * Role-scoped When / If / Then automation settings panel (Track 15).
  *
  * Manages automation rules, live preview/editing (Save/Cancel), automatic
- * local private reminders, and the explicit-review queue for external message
- * drafts. Prohibited actions (permission grants, grade publication, child
- * approvals) are enforced in domain validation and execution.
+ * local private reminders, and the review-only external message queue with a
+ * real manual review/copy/navigate path. Safe mode pauses all automation
+ * execution including already-enabled rules.
  */
 
 import { ref } from 'vue'
-import { AppAlert, AppBadge, AppButton, AppSwitch, EmptyState } from '@/components/ui'
+import { useI18n } from 'vue-i18n'
+import { useRouter } from 'vue-router'
+import { AppAlert, AppBadge, AppButton, AppInput, AppSwitch, AppTextarea, EmptyState } from '@/components/ui'
 import AutomationRuleEditor from '@/components/settings/AutomationRuleEditor.vue'
 import { useAccountStatus } from '@/composables/useAccountStatus'
 import { useAutomationRules } from '@/composables/useAutomationRules'
@@ -17,15 +19,18 @@ import {
   createDraftRule,
   type AutomationEvent,
   type AutomationRule,
+  type ExternalMessageReviewItem,
+  type ExternalRecipientGroup,
 } from '@/domain/automationRules'
-import { usePluginAutomationI18n } from '@/domain/pluginAutomationMessages'
 
-const { pt } = usePluginAutomationI18n()
+const { t } = useI18n()
+const router = useRouter()
 const { roles } = useAccountStatus()
 const {
   rules,
   reminders,
   reviewQueue,
+  safeMode,
   saveRule,
   setRuleEnabled,
   deleteRule,
@@ -40,6 +45,49 @@ const editingDraft = ref<AutomationRule | null>(null)
 const isEditingExisting = ref(false)
 const statusMessage = ref('')
 const errorMessage = ref<string | null>(null)
+
+// Real review-only inspector state for external message drafts (never auto-sent).
+const reviewingId = ref<string | null>(null)
+const reviewSubject = ref('')
+const reviewBody = ref('')
+
+function destinationForRecipient(recipient: ExternalRecipientGroup): string {
+  switch (recipient) {
+    case 'learner':
+      return '/instructor/inbox'
+    case 'family_member':
+      return '/guardian'
+    case 'instructor':
+      return '/courses'
+  }
+}
+
+function openDraftReview(draft: ExternalMessageReviewItem) {
+  reviewingId.value = draft.id
+  reviewSubject.value = draft.subject
+  reviewBody.value = draft.body
+}
+
+function closeDraftReview() {
+  reviewingId.value = null
+}
+
+async function copyReviewedDraft(draft: ExternalMessageReviewItem) {
+  errorMessage.value = null
+  const subject = reviewingId.value === draft.id ? reviewSubject.value : draft.subject
+  const body = reviewingId.value === draft.id ? reviewBody.value : draft.body
+  const payload = `${subject}\n\n${body}`
+  try {
+    await navigator.clipboard.writeText(payload)
+    statusMessage.value = t('plugins.automation.reviewQueue.copiedStatus')
+  } catch {
+    errorMessage.value = t('plugins.automation.reviewQueue.copyFailedStatus')
+  }
+}
+
+function openDraftDestination(draft: ExternalMessageReviewItem) {
+  void router.push(destinationForRecipient(draft.recipientGroup))
+}
 
 function startCreate() {
   errorMessage.value = null
@@ -63,7 +111,7 @@ function startEdit(rule: AutomationRule) {
 function cancelEdit() {
   editingDraft.value = null
   isEditingExisting.value = false
-  statusMessage.value = pt('automation.cancelledStatus')
+  statusMessage.value = t('plugins.automation.cancelledStatus')
 }
 
 async function handleSave(rule: AutomationRule) {
@@ -72,7 +120,7 @@ async function handleSave(rule: AutomationRule) {
     await saveRule(rule)
     editingDraft.value = null
     isEditingExisting.value = false
-    statusMessage.value = pt('automation.savedStatus')
+    statusMessage.value = t('plugins.automation.savedStatus')
   } catch (e) {
     errorMessage.value = String(e)
   }
@@ -91,7 +139,7 @@ async function handleDelete(ruleId: string) {
   errorMessage.value = null
   try {
     await deleteRule(ruleId)
-    statusMessage.value = pt('automation.deletedStatus')
+    statusMessage.value = t('plugins.automation.deletedStatus')
   } catch (e) {
     errorMessage.value = String(e)
   }
@@ -101,9 +149,7 @@ async function handleRunTest(rule: AutomationRule) {
   errorMessage.value = null
   const testEvent: AutomationEvent = {
     trigger: rule.trigger,
-    hoursUntilDue: 6,
-    pendingCount: 3,
-    daysInactive: 5,
+    pendingCount: rule.trigger === 'submission_waiting_review' ? 3 : undefined,
     quietHoursActive: false,
     topic: '',
     occurredAt: new Date().toISOString(),
@@ -111,16 +157,20 @@ async function handleRunTest(rule: AutomationRule) {
   try {
     const result = await executeRule(rule, testEvent)
     if (result.outcome === 'executed_local_reminder') {
-      statusMessage.value = pt('automation.ranReminderStatus')
+      statusMessage.value = t('plugins.automation.ranReminderStatus')
     } else if (result.outcome === 'queued_external_review') {
-      statusMessage.value = pt('automation.ranReviewStatus')
+      statusMessage.value = t('plugins.automation.ranReviewStatus')
+    } else if (result.outcome === 'blocked_safe_mode') {
+      statusMessage.value = t('plugins.automation.ranSafeModeStatus')
+    } else if (result.outcome === 'skipped_duplicate') {
+      statusMessage.value = t('plugins.automation.ranDuplicateStatus')
     } else if (
       result.outcome === 'blocked_prohibited_action' ||
       result.outcome === 'blocked_role_mismatch'
     ) {
-      statusMessage.value = pt('automation.ranBlockedStatus', { reason: result.outcome })
+      statusMessage.value = t('plugins.automation.ranBlockedStatus', { reason: result.outcome })
     } else {
-      statusMessage.value = pt('automation.ranNoMatchStatus')
+      statusMessage.value = t('plugins.automation.ranNoMatchStatus')
     }
   } catch (e) {
     errorMessage.value = String(e)
@@ -142,10 +192,10 @@ async function handleReminderAction(action: () => Promise<void>) {
     <header class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
       <div class="space-y-1">
         <h2 id="automation-panel-heading" class="text-base font-semibold text-foreground">
-          {{ pt('automation.heading') }}
+          {{ t('plugins.automation.heading') }}
         </h2>
         <p class="text-sm text-muted-foreground">
-          {{ pt('automation.intro') }}
+          {{ t('plugins.automation.intro') }}
         </p>
       </div>
       <AppButton
@@ -155,13 +205,17 @@ async function handleReminderAction(action: () => Promise<void>) {
         data-testid="automation-new-rule"
         @click="startCreate"
       >
-        {{ pt('automation.newRule') }}
+        {{ t('plugins.automation.newRule') }}
       </AppButton>
     </header>
 
+    <AppAlert v-if="safeMode" variant="warning" data-testid="automation-safe-mode-banner">
+      {{ t('plugins.automation.safeModePausedBanner') }}
+    </AppAlert>
+
     <AppAlert variant="info" data-testid="automation-policy-banner">
-      <p class="font-medium">{{ pt('automation.policyBannerTitle') }}</p>
-      <p class="mt-1 text-xs">{{ pt('automation.policyBannerBody') }}</p>
+      <p class="font-medium">{{ t('plugins.automation.policyBannerTitle') }}</p>
+      <p class="mt-1 text-xs">{{ t('plugins.automation.policyBannerBody') }}</p>
     </AppAlert>
 
     <AppAlert v-if="errorMessage" variant="error">{{ errorMessage }}</AppAlert>
@@ -181,6 +235,7 @@ async function handleReminderAction(action: () => Promise<void>) {
       :initial-rule="editingDraft"
       :active-roles="roles"
       :is-editing="isEditingExisting"
+      :safe-mode="safeMode"
       @save="handleSave"
       @cancel="cancelEdit"
     />
@@ -189,8 +244,8 @@ async function handleReminderAction(action: () => Promise<void>) {
     <div v-else>
       <EmptyState
         v-if="rules.length === 0"
-        :title="pt('automation.emptyTitle')"
-        :description="pt('automation.emptyDesc')"
+        :title="t('plugins.automation.emptyTitle')"
+        :description="t('plugins.automation.emptyDesc')"
       />
 
       <ul v-else class="space-y-3" data-testid="automation-rules-list">
@@ -204,43 +259,43 @@ async function handleReminderAction(action: () => Promise<void>) {
             <div class="min-w-0 flex-1 space-y-1">
               <div class="flex flex-wrap items-center gap-2">
                 <h3 class="text-sm font-semibold text-foreground">{{ rule.name }}</h3>
-                <AppBadge variant="secondary">{{ pt(`automation.roles.${rule.role}`) }}</AppBadge>
+                <AppBadge variant="secondary">{{ t(`plugins.automation.roles.${rule.role}`) }}</AppBadge>
                 <AppBadge :variant="rule.action.kind === 'local_private_reminder' ? 'success' : 'warning'">
                   {{
                     rule.action.kind === 'local_private_reminder'
-                      ? pt('automation.badges.autoLocal')
-                      : pt('automation.badges.explicitReview')
+                      ? t('plugins.automation.badges.autoLocal')
+                      : t('plugins.automation.badges.explicitReview')
                   }}
                 </AppBadge>
-                <AppBadge v-if="!rule.enabled" variant="warning">
-                  {{ pt('automation.badges.disabled') }}
+                <AppBadge v-if="!rule.enabled || safeMode" variant="warning">
+                  {{ t('plugins.automation.badges.disabled') }}
                 </AppBadge>
               </div>
               <p class="text-xs text-muted-foreground">
-                {{ pt(`automation.triggers.${rule.trigger}`) }}
+                {{ t(`plugins.automation.triggers.${rule.trigger}`) }}
               </p>
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
               <AppSwitch
                 :model-value="rule.enabled"
-                :label="`${pt('automation.enabledLabel')}: ${rule.name}`"
+                :label="`${t('plugins.automation.enabledLabel')}: ${rule.name}`"
                 @update:model-value="(v: boolean) => handleToggleEnabled(rule.id, v)"
               />
               <AppButton
                 size="sm"
                 variant="outline"
-                :disabled="!rule.enabled"
+                :disabled="!rule.enabled || safeMode"
                 :data-testid="`rule-run-${rule.id}`"
                 @click="handleRunTest(rule)"
               >
-                {{ pt('automation.runNow') }}
+                {{ t('plugins.automation.runNow') }}
               </AppButton>
               <AppButton size="sm" variant="ghost" @click="startEdit(rule)">
-                {{ pt('automation.editRule') }}
+                {{ t('plugins.automation.editRule') }}
               </AppButton>
               <AppButton size="sm" variant="danger" @click="handleDelete(rule.id)">
-                {{ pt('automation.deleteRule') }}
+                {{ t('plugins.automation.deleteRule') }}
               </AppButton>
             </div>
           </div>
@@ -251,10 +306,10 @@ async function handleReminderAction(action: () => Promise<void>) {
     <!-- Local private reminders (automatic) -->
     <section class="space-y-3 border-t border-border pt-5" aria-labelledby="automation-reminders-heading">
       <h3 id="automation-reminders-heading" class="text-sm font-semibold text-foreground">
-        {{ pt('automation.reminders.heading') }}
+        {{ t('plugins.automation.reminders.heading') }}
       </h3>
       <p v-if="reminders.length === 0" class="text-xs text-muted-foreground">
-        {{ pt('automation.reminders.empty') }}
+        {{ t('plugins.automation.reminders.empty') }}
       </p>
       <ul v-else class="space-y-2" data-testid="automation-reminders-list">
         <li
@@ -268,7 +323,7 @@ async function handleReminderAction(action: () => Promise<void>) {
                 {{ item.title }}
               </p>
               <AppBadge v-if="item.completed" variant="success">
-                {{ pt('automation.reminders.completedBadge') }}
+                {{ t('plugins.automation.reminders.completedBadge') }}
               </AppBadge>
             </div>
             <p v-if="item.note" class="text-xs text-muted-foreground">{{ item.note }}</p>
@@ -280,34 +335,34 @@ async function handleReminderAction(action: () => Promise<void>) {
               variant="outline"
               @click="handleReminderAction(() => completeReminder(item.id))"
             >
-              {{ pt('automation.reminders.complete') }}
+              {{ t('plugins.automation.reminders.complete') }}
             </AppButton>
             <AppButton size="sm" variant="ghost" @click="handleReminderAction(() => dismissReminder(item.id))">
-              {{ pt('automation.reminders.dismiss') }}
+              {{ t('plugins.automation.reminders.dismiss') }}
             </AppButton>
           </div>
         </li>
       </ul>
     </section>
 
-    <!-- External message review queue (always explicit review) -->
+    <!-- External message review queue (always review-only, never auto-sent) -->
     <section class="space-y-3 border-t border-border pt-5" aria-labelledby="automation-review-queue-heading">
       <div>
         <h3 id="automation-review-queue-heading" class="text-sm font-semibold text-foreground">
-          {{ pt('automation.reviewQueue.heading') }}
+          {{ t('plugins.automation.reviewQueue.heading') }}
         </h3>
         <p class="mt-0.5 text-xs text-muted-foreground">
-          {{ pt('automation.reviewQueue.intro') }}
+          {{ t('plugins.automation.reviewQueue.intro') }}
         </p>
       </div>
       <p v-if="reviewQueue.length === 0" class="text-xs text-muted-foreground">
-        {{ pt('automation.reviewQueue.empty') }}
+        {{ t('plugins.automation.reviewQueue.empty') }}
       </p>
       <ul v-else class="space-y-3" data-testid="automation-review-queue-list">
         <li
           v-for="draft in reviewQueue"
           :key="draft.id"
-          class="rounded-xl border border-border bg-card/40 p-4 space-y-2"
+          class="rounded-xl border border-border bg-card/40 p-4 space-y-3"
         >
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex flex-wrap items-center gap-2">
@@ -315,17 +370,73 @@ async function handleReminderAction(action: () => Promise<void>) {
               <AppBadge :variant="draft.status === 'pending_review' ? 'warning' : 'success'">
                 {{
                   draft.status === 'pending_review'
-                    ? pt('automation.reviewQueue.pendingBadge')
-                    : pt('automation.reviewQueue.approvedBadge')
+                    ? t('plugins.automation.reviewQueue.pendingBadge')
+                    : t('plugins.automation.reviewQueue.approvedBadge')
                 }}
               </AppBadge>
             </div>
             <span class="text-xs text-muted-foreground">
-              {{ pt('automation.reviewQueue.recipientLine', { recipient: pt(`automation.recipients.${draft.recipientGroup}`) }) }}
+              {{ t('plugins.automation.reviewQueue.recipientLine', { recipient: t(`plugins.automation.recipients.${draft.recipientGroup}`) }) }}
             </span>
           </div>
-          <p class="text-xs text-muted-foreground whitespace-pre-wrap">{{ draft.body }}</p>
+
+          <p v-if="reviewingId !== draft.id" class="text-xs text-muted-foreground whitespace-pre-wrap">
+            {{ draft.body }}
+          </p>
+
+          <!-- Real manual review workspace (review-only, copy & navigate, never auto-send) -->
+          <div
+            v-else
+            class="rounded-lg border border-border bg-background/60 p-3 space-y-3"
+            :data-testid="`review-workspace-${draft.id}`"
+          >
+            <p class="text-xs text-muted-foreground">
+              {{ t('plugins.automation.reviewQueue.reviewOnlyNotice') }}
+            </p>
+            <AppInput
+              v-model="reviewSubject"
+              :aria-label="t('plugins.automation.editor.messageSubjectLabel')"
+              :data-testid="`review-subject-${draft.id}`"
+            />
+            <AppTextarea
+              v-model="reviewBody"
+              :rows="3"
+              :aria-label="t('plugins.automation.editor.messageBodyLabel')"
+              :data-testid="`review-body-${draft.id}`"
+            />
+            <div class="flex flex-wrap items-center gap-2">
+              <AppButton
+                size="sm"
+                variant="outline"
+                :data-testid="`review-copy-${draft.id}`"
+                @click="copyReviewedDraft(draft)"
+              >
+                {{ t('plugins.automation.reviewQueue.copyDraft') }}
+              </AppButton>
+              <AppButton
+                size="sm"
+                variant="ghost"
+                :data-testid="`review-open-${draft.id}`"
+                @click="openDraftDestination(draft)"
+              >
+                {{ t('plugins.automation.reviewQueue.openSurface') }}
+              </AppButton>
+              <AppButton size="sm" variant="ghost" @click="closeDraftReview">
+                {{ t('plugins.automation.reviewQueue.closeReview') }}
+              </AppButton>
+            </div>
+          </div>
+
           <div class="flex flex-wrap items-center justify-end gap-2 pt-1">
+            <AppButton
+              v-if="reviewingId !== draft.id"
+              size="sm"
+              variant="outline"
+              :data-testid="`review-inspect-${draft.id}`"
+              @click="openDraftReview(draft)"
+            >
+              {{ t('plugins.automation.reviewQueue.reviewAction') }}
+            </AppButton>
             <AppButton
               v-if="draft.status === 'pending_review'"
               size="sm"
@@ -333,7 +444,7 @@ async function handleReminderAction(action: () => Promise<void>) {
               :data-testid="`review-approve-${draft.id}`"
               @click="handleReminderAction(() => approveReviewItem(draft.id))"
             >
-              {{ pt('automation.reviewQueue.approve') }}
+              {{ t('plugins.automation.reviewQueue.approve') }}
             </AppButton>
             <AppButton
               size="sm"
@@ -341,7 +452,7 @@ async function handleReminderAction(action: () => Promise<void>) {
               :data-testid="`review-discard-${draft.id}`"
               @click="handleReminderAction(() => dismissReviewItem(draft.id))"
             >
-              {{ pt('automation.reviewQueue.discard') }}
+              {{ t('plugins.automation.reviewQueue.discard') }}
             </AppButton>
           </div>
         </li>

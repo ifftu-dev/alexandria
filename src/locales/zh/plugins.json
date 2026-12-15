@@ -150,5 +150,210 @@
     "dependenciesHeading": "依赖关系",
     "dependenciesEmpty": "此插件不依赖其他插件，也没有插件依赖它。",
     "requiredByHint": "请先卸载这些插件，才能移除此插件。"
+  },
+  "safeMode": {
+    "heading": "安全与权限",
+    "intro": "控制社区插件在此设备上的运行方式并管理已授予的权限。插件始终运行在沙箱中，无网络访问且不获得新的凭证签发权限。",
+    "toggleLabel": "插件安全模式",
+    "toggleDesc": "在此设备上暂停社区插件和自动化执行，同时保持内置活动可用。开启安全模式期间将阻止新的权限授予。",
+    "activeBadge": "安全模式已开启",
+    "activeBanner": "此设备已开启安全模式。关闭前，社区插件和自动化处于暂停状态，无法运行或请求新权限。",
+    "pausedBySafeMode": "安全模式已暂停",
+    "hostBlocked": "此设备已开启安全模式。请在 设置 → 插件 中关闭插件安全模式以运行社区插件。",
+    "persistentGrantsLabel": "允许“始终允许”权限",
+    "persistentGrantsDesc": "关闭后，新的插件权限仅在当前会话或单次生效，不会跨会话保存。",
+    "persistentGrantsOffNote": "持久权限已关闭。新的请求仅可按当前会话或单次授权。",
+    "summaryLine": "已安装 {plugins} 个（社区 {community} 个）· {grants} 项生效权限",
+    "revokeAll": "撤销全部权限",
+    "revokeAllForPlugin": "撤销此插件的全部权限",
+    "revokeAllTitle": "撤销全部插件权限？",
+    "revokeAllBody": "这将关闭已安装插件的全部 {count} 项已授权限。下次需要访问时插件会重新请求。",
+    "revokedAllSuccess": "已撤销 {count} 项权限。",
+    "statusUpdated": "插件安全设置已更新。"
+  },
+  "widgets": {
+    "heading": "仪表盘组件",
+    "intro": "为你的当前角色选择启用的组件并配置展示细节。仪表盘布局会使用这些偏好。",
+    "roleScopeNote": "正在显示适用于当前角色的组件：{roles}。",
+    "emptyTitle": "没有可配置的组件",
+    "emptyDesc": "当前角色没有可配置的组件。",
+    "enabledLabel": "显示组件",
+    "moveUp": "上移 {name}",
+    "moveDown": "下移 {name}",
+    "resetWidget": "重置组件",
+    "resetAll": "全部恢复默认",
+    "save": "保存更改",
+    "cancel": "取消",
+    "unsavedBanner": "你有未保存的组件配置更改。",
+    "savedStatus": "组件配置已保存。",
+    "cancelledStatus": "已放弃未保存的组件更改。",
+    "resetStatus": "已恢复默认组件配置。",
+    "items": {
+      "continue_learning": {
+        "title": "继续学习",
+        "description": "继续最近的课程与学习进度。",
+        "maxItems": "最多显示课程数",
+        "showProgressBar": "显示进度条"
+      },
+      "upcoming_deadlines": {
+        "title": "即将到期",
+        "description": "跟踪待完成课程、评估和个人学习目标。",
+        "horizonDays": "提前查看窗口",
+        "includeCompleted": "包含已完成项"
+      },
+      "skill_progress": {
+        "title": "技能进度",
+        "description": "最近练习的技能和掌握里程碑概览。",
+        "displayStyle": "显示样式",
+        "showTargets": "高亮学习目标"
+      },
+      "review_inbox": {
+        "title": "教师评审收件箱",
+        "description": "等待你评审的学习者提交。",
+        "maxItems": "最多显示提交数",
+        "onlyUnassigned": "仅显示未分配提交"
+      },
+      "family_planner": {
+        "title": "家庭计划概览",
+        "description": "即将到来的家庭共学活动与目标。",
+        "horizonDays": "提前查看窗口",
+        "compactMode": "紧凑行样式"
+      },
+      "automation_reminders": {
+        "title": "私人提醒",
+        "description": "由本设备自动化规则创建的本地私人提醒。",
+        "maxItems": "最多显示提醒数",
+        "showCompleted": "显示已完成提醒"
+      }
+    },
+    "options": {
+      "days3": "3 天",
+      "days7": "7 天",
+      "days14": "14 天",
+      "styleCompact": "紧凑",
+      "styleDetailed": "详细"
+    }
+  },
+  "automation": {
+    "heading": "角色自动化",
+    "intro": "为当前角色创建简单的 当 / 如果 / 那么 规则。本地私人提醒会在本设备自动执行。外部消息始终暂停等待你的明确审阅。",
+    "policyBannerTitle": "自动化安全边界",
+    "policyBannerBody": "本地私人提醒会自动执行。外部消息始终停留在审阅队列中，绝不会自动发送。自动化永远不能授予插件权限、发布成绩或凭证，或批准儿童请求。",
+    "safeModePausedBanner": "插件安全模式已开启。关闭前本设备的自动化执行已暂停。",
+    "newRule": "新建规则",
+    "editRule": "编辑规则",
+    "deleteRule": "删除",
+    "runNow": "运行测试",
+    "enabledLabel": "启用规则",
+    "emptyTitle": "暂无自动化规则",
+    "emptyDesc": "创建按角色限定的 当 / 如果 / 那么 规则，用于自动创建本地私人提醒或起草待审阅消息。",
+    "savedStatus": "自动化规则已保存。",
+    "deletedStatus": "自动化规则已删除。",
+    "cancelledStatus": "已放弃未保存的规则更改。",
+    "ranReminderStatus": "规则已运行并创建了一条本地私人提醒。",
+    "ranReviewStatus": "规则已运行并将外部消息草稿加入待审阅队列。",
+    "ranNoMatchStatus": "规则未匹配当前测试事件。",
+    "ranDuplicateStatus": "已跳过此事件的重复提醒或草稿。",
+    "ranSafeModeStatus": "安全模式已暂停 — 未执行任何自动化操作。",
+    "ranBlockedStatus": "规则被安全策略阻止：{reason}",
+    "roles": {
+      "learner": "学习者",
+      "instructor": "教师",
+      "parent": "家长"
+    },
+    "badges": {
+      "autoLocal": "自动（本地私人）",
+      "explicitReview": "需明确审阅",
+      "disabled": "已暂停"
+    },
+    "editor": {
+      "createTitle": "创建自动化规则",
+      "editTitle": "编辑自动化规则",
+      "nameLabel": "规则名称",
+      "namePlaceholder": "例如：收到教师反馈时提醒我",
+      "roleLabel": "角色范围",
+      "whenLabel": "当（触发条件）",
+      "ifLabel": "如果（附加条件）",
+      "addCondition": "添加条件",
+      "removeCondition": "移除",
+      "noConditions": "无附加条件 — 触发时即执行。",
+      "thenLabel": "那么（执行动作）",
+      "reminderTitleLabel": "提醒标题",
+      "reminderTitlePlaceholder": "例如：查看教师反馈",
+      "reminderNoteLabel": "私人备注",
+      "reminderNotePlaceholder": "可选，仅在本设备显示的私人备注",
+      "recipientLabel": "接收对象",
+      "messageSubjectLabel": "草稿主题",
+      "messageSubjectPlaceholder": "例如：关于已提交作业的跟进",
+      "messageBodyLabel": "草稿正文",
+      "messageBodyPlaceholder": "放入审阅队列等待明确确认的消息内容",
+      "prohibitedNotice": "禁止自动化的操作：授予插件权限、发布成绩或凭证、批准儿童请求。",
+      "previewHeading": "实时预览",
+      "previewDesc": "保存前使用示例事件值测试此草稿。预览期间不会保存或发送任何内容。",
+      "previewPendingLabel": "示例待处理数量",
+      "previewQuietHoursLabel": "模拟免打扰时段开启",
+      "previewTopicLabel": "示例主题或课程",
+      "previewOutcomeLocal": "预览：将在此设备自动创建一条本地私人提醒。",
+      "previewOutcomeReview": "预览：将外部消息草稿加入审阅队列等待你确认（绝不自动发送）。",
+      "previewOutcomeNotMet": "预览：未满足条件 — 不会执行任何动作。",
+      "previewOutcomeSafeMode": "预览：安全模式已暂停 — 不会执行任何动作。",
+      "previewOutcomeBlocked": "预览：已被安全策略阻止（{reason}）。",
+      "save": "保存规则",
+      "cancel": "取消"
+    },
+    "triggers": {
+      "learning_goal_added": "添加了新的学习目标",
+      "review_feedback_received": "我的提交收到教师反馈",
+      "submission_waiting_review": "有学习者提交等待评审",
+      "family_plan_activity_scheduled": "安排了新的家庭共学活动",
+      "child_study_goal_summary": "收到儿童学习进展更新"
+    },
+    "conditions": {
+      "pending_count_gte": "待处理数量不少于",
+      "outside_quiet_hours": "仅在免打扰时段外",
+      "topic_contains": "主题或课程包含"
+    },
+    "actions": {
+      "local_private_reminder": "创建本地私人提醒（自动）",
+      "draft_external_message": "起草外部消息等待明确审阅"
+    },
+    "recipients": {
+      "instructor": "课程教师",
+      "learner": "已报名学习者",
+      "family_member": "关联家庭成员"
+    },
+    "reminders": {
+      "heading": "本地私人提醒",
+      "empty": "暂无本地私人提醒。",
+      "complete": "完成",
+      "dismiss": "忽略",
+      "completedBadge": "已完成"
+    },
+    "reviewQueue": {
+      "heading": "外部消息审阅队列",
+      "intro": "自动化起草的消息绝不会自动发送。请审阅每份草稿，复制后手动发送，或直接丢弃。",
+      "empty": "暂无等待审阅的外部消息。",
+      "pendingBadge": "需要明确审阅",
+      "approvedBadge": "已审阅待手动发送",
+      "reviewAction": "审阅草稿",
+      "closeReview": "关闭审阅",
+      "copyDraft": "复制已审阅草稿",
+      "copiedStatus": "已将草稿复制到剪贴板，可手动发送。",
+      "copyFailedStatus": "此设备无法复制到剪贴板。",
+      "openSurface": "打开相关页面",
+      "approve": "标记已审阅",
+      "discard": "丢弃",
+      "recipientLine": "收件人：{recipient}",
+      "reviewOnlyNotice": "仅限审阅草稿：Alexandria 绝不会自动发送外部消息。请复制下方文本或打开相关页面亲自发送。"
+    },
+    "validation": {
+      "nameRequired": "请输入规则名称。",
+      "roleNotHeld": "只能为当前账号已启用的角色创建规则。",
+      "triggerRoleMismatch": "所选触发条件不属于当前角色。",
+      "reminderTitleRequired": "请输入本地私人提醒标题。",
+      "messageSubjectRequired": "请输入消息草稿主题。",
+      "messageBodyRequired": "请输入待审阅消息正文。",
+      "prohibitedAction": "此操作禁止自动化：{action}。"
+    }
   }
 }

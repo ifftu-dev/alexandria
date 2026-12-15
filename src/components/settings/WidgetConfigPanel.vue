@@ -8,10 +8,10 @@
  */
 
 import { computed, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { AppAlert, AppBadge, AppButton, AppSwitch, EmptyState } from '@/components/ui'
 import { useAccountStatus } from '@/composables/useAccountStatus'
 import { useWidgetConfig } from '@/composables/useWidgetConfig'
-import { usePluginAutomationI18n } from '@/domain/pluginAutomationMessages'
 import {
   cloneWidgetConfigMap,
   defaultEntryForDefinition,
@@ -24,7 +24,7 @@ import {
   type WidgetId,
 } from '@/domain/widgetConfig'
 
-const { pt } = usePluginAutomationI18n()
+const { t } = useI18n()
 const { roles } = useAccountStatus()
 const { configMap, saveConfig } = useWidgetConfig()
 
@@ -47,7 +47,7 @@ watch(
 const draftWidgets = computed(() => resolveWidgetsForRoles(draft.value, roles.value))
 
 const activeRoleLabels = computed(() =>
-  roles.value.map((r) => pt(`automation.roles.${r}`)).join(', '),
+  roles.value.map((r) => t(`plugins.automation.roles.${r}`)).join(', '),
 )
 
 function setEnabled(id: WidgetId, enabled: boolean) {
@@ -92,7 +92,7 @@ function resetAllDraft() {
 function cancelDraft() {
   draft.value = cloneWidgetConfigMap(configMap.value)
   dirty.value = false
-  statusMessage.value = pt('widgets.cancelledStatus')
+  statusMessage.value = t('plugins.widgets.cancelledStatus')
 }
 
 async function saveDraft() {
@@ -101,7 +101,7 @@ async function saveDraft() {
   try {
     await saveConfig(draft.value)
     dirty.value = false
-    statusMessage.value = pt('widgets.savedStatus')
+    statusMessage.value = t('plugins.widgets.savedStatus')
   } catch (e) {
     errorMessage.value = String(e)
   } finally {
@@ -114,13 +114,13 @@ async function saveDraft() {
   <section class="space-y-6" aria-labelledby="widget-config-heading">
     <header class="space-y-1">
       <h2 id="widget-config-heading" class="text-base font-semibold text-foreground">
-        {{ pt('widgets.heading') }}
+        {{ t('plugins.widgets.heading') }}
       </h2>
       <p class="text-sm text-muted-foreground">
-        {{ pt('widgets.intro') }}
+        {{ t('plugins.widgets.intro') }}
       </p>
       <p class="text-xs text-muted-foreground" data-testid="widget-role-scope">
-        {{ pt('widgets.roleScopeNote', { roles: activeRoleLabels }) }}
+        {{ t('plugins.widgets.roleScopeNote', { roles: activeRoleLabels }) }}
       </p>
     </header>
 
@@ -129,13 +129,13 @@ async function saveDraft() {
     </AppAlert>
 
     <AppAlert v-if="dirty" variant="info" data-testid="widget-unsaved-banner">
-      {{ pt('widgets.unsavedBanner') }}
+      {{ t('plugins.widgets.unsavedBanner') }}
     </AppAlert>
 
     <EmptyState
       v-if="draftWidgets.length === 0"
-      :title="pt('widgets.emptyTitle')"
-      :description="pt('widgets.emptyDesc')"
+      :title="t('plugins.widgets.emptyTitle')"
+      :description="t('plugins.widgets.emptyDesc')"
     />
 
     <ul v-else class="space-y-4">
@@ -149,18 +149,18 @@ async function saveDraft() {
           <div class="min-w-0 flex-1 space-y-1">
             <div class="flex flex-wrap items-center gap-2">
               <h3 class="text-sm font-semibold text-foreground">
-                {{ pt(item.definition.titleKey) }}
+                {{ t(item.definition.titleKey) }}
               </h3>
               <AppBadge
                 v-for="role in item.definition.allowedRoles"
                 :key="`${item.definition.id}-${role}`"
                 variant="secondary"
               >
-                {{ pt(`automation.roles.${role}`) }}
+                {{ t(`plugins.automation.roles.${role}`) }}
               </AppBadge>
             </div>
             <p class="text-xs text-muted-foreground">
-              {{ pt(item.definition.descriptionKey) }}
+              {{ t(item.definition.descriptionKey) }}
             </p>
           </div>
 
@@ -169,7 +169,7 @@ async function saveDraft() {
               size="sm"
               variant="ghost"
               :disabled="index === 0"
-              :aria-label="pt('widgets.moveUp', { name: pt(item.definition.titleKey) })"
+              :aria-label="t('plugins.widgets.moveUp', { name: t(item.definition.titleKey) })"
               :data-testid="`widget-up-${item.definition.id}`"
               @click="move(item.definition.id, 'up')"
             >
@@ -179,7 +179,7 @@ async function saveDraft() {
               size="sm"
               variant="ghost"
               :disabled="index === draftWidgets.length - 1"
-              :aria-label="pt('widgets.moveDown', { name: pt(item.definition.titleKey) })"
+              :aria-label="t('plugins.widgets.moveDown', { name: t(item.definition.titleKey) })"
               :data-testid="`widget-down-${item.definition.id}`"
               @click="move(item.definition.id, 'down')"
             >
@@ -187,7 +187,7 @@ async function saveDraft() {
             </AppButton>
             <AppSwitch
               :model-value="item.config.enabled"
-              :label="`${pt('widgets.enabledLabel')}: ${pt(item.definition.titleKey)}`"
+              :label="`${t('plugins.widgets.enabledLabel')}: ${t(item.definition.titleKey)}`"
               :data-testid="`widget-toggle-${item.definition.id}`"
               @update:model-value="(v: boolean) => setEnabled(item.definition.id, v)"
             />
@@ -207,13 +207,13 @@ async function saveDraft() {
               :for="`widget-${item.definition.id}-${field.key}`"
               class="text-sm text-foreground"
             >
-              {{ pt(field.labelKey) }}
+              {{ t(field.labelKey) }}
             </label>
 
             <AppSwitch
               v-if="field.kind === 'toggle'"
               :model-value="Boolean(item.config.options[field.key])"
-              :label="pt(field.labelKey)"
+              :label="t(field.labelKey)"
               :data-testid="`widget-field-${item.definition.id}-${field.key}`"
               @update:model-value="(v: boolean) => setOption(item.definition.id, field.key, v)"
             />
@@ -227,7 +227,7 @@ async function saveDraft() {
               @change="setOption(item.definition.id, field.key, ($event.target as HTMLSelectElement).value)"
             >
               <option v-for="opt in field.options" :key="opt.value" :value="opt.value">
-                {{ pt(opt.labelKey) }}
+                {{ t(opt.labelKey) }}
               </option>
             </select>
 
@@ -253,7 +253,7 @@ async function saveDraft() {
             :data-testid="`widget-reset-${item.definition.id}`"
             @click="resetSingleDraft(item.definition.id)"
           >
-            {{ pt('widgets.resetWidget') }}
+            {{ t('plugins.widgets.resetWidget') }}
           </AppButton>
         </div>
       </li>
@@ -261,7 +261,7 @@ async function saveDraft() {
 
     <div class="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
       <AppButton variant="ghost" size="sm" data-testid="widget-reset-all" @click="resetAllDraft">
-        {{ pt('widgets.resetAll') }}
+        {{ t('plugins.widgets.resetAll') }}
       </AppButton>
 
       <div class="flex flex-wrap items-center gap-2">
@@ -272,7 +272,7 @@ async function saveDraft() {
           data-testid="widget-cancel"
           @click="cancelDraft"
         >
-          {{ pt('widgets.cancel') }}
+          {{ t('plugins.widgets.cancel') }}
         </AppButton>
         <AppButton
           variant="primary"
@@ -282,7 +282,7 @@ async function saveDraft() {
           data-testid="widget-save"
           @click="saveDraft"
         >
-          {{ pt('widgets.save') }}
+          {{ t('plugins.widgets.save') }}
         </AppButton>
       </div>
     </div>

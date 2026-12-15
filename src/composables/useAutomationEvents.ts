@@ -1,17 +1,20 @@
 /**
  * Profile-scoped app event bridge for role-scoped automation rules.
  *
- * Integration point: call `initAutomationEvents()` once in the app shell
- * (`App.vue`) when a profile unlocks (or rely on the registered
- * `onProfileReady` / `onProfileLocked` lifecycle hooks) and call the typed
- * `emit*` helpers from domain surfaces (Learn, Instructor Review, Family
- * Planner) to feed real app events into `useAutomationRules().executeTrigger()`.
+ * Calls module-level `executeAutomationTrigger()` directly so dispatching
+ * events allocates zero Vue watchers/computeds. Subscribes to real backend
+ * `notifications:new` events (verified shape: `{ session: string, row: AppNotification }`)
+ * and exposes typed dispatchers wired into real learner, instructor, and
+ * family domain files.
  */
 
 import { readonly, ref } from 'vue'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { getProfileSessionToken } from '@/composables/profileSession'
-import { useAutomationRules } from '@/composables/useAutomationRules'
+import {
+  executeAutomationTrigger,
+  isAutomationPersistenceAvailable,
+} from '@/composables/useAutomationRules'
 import { onProfileLocked, onProfileReady } from '@/composables/useProfiles'
 import type { AutomationEvaluationResult, AutomationEvent } from '@/domain/automationRules'
 import type { AppNotification } from '@/types'
@@ -20,30 +23,37 @@ const active = ref(false)
 let generation = 0
 let unlistenNotifications: UnlistenFn | null = null
 
+function isNotificationRow(
+  value: unknown,
+): value is Pick<AppNotification, 'id' | 'kind' | 'title' | 'created_at'> {
+  if (typeof value !== 'object' || value === null) return false
+  const record = value as Record<string, unknown>
+  return (
+    typeof record.id === 'string' &&
+    typeof record.kind === 'string' &&
+    typeof record.title === 'string' &&
+    typeof record.created_at === 'string'
+  )
+}
+
 /**
  * Pure mapper from real backend `notifications:new` rows to scoped automation
- * trigger events. Prohibited domains (child approval requests, credential
- * issuance, permission grants) intentionally map to `null` and never trigger
- * automation rules.
+ * trigger events. Only maps notifications whose payload carries real data for
+ * an existing trigger; never fabricates deadlines or triggers from prohibited
+ * domains (child approvals, credential issuance).
  */
 export function mapNotificationToAutomationEvent(
-  row: Pick<AppNotification, 'kind' | 'title' | 'created_at'>,
+  row: Pick<AppNotification, 'id' | 'kind' | 'title' | 'created_at'>,
 ): AutomationEvent | null {
   switch (row.kind) {
-    case 'assessment_requested':
-      return {
-        trigger: 'lesson_due_soon',
-        hoursUntilDue: 24,
-        topic: row.title,
-        occurredAt: row.created_at,
-      }
     case 'guardian_learning_update':
       return {
         trigger: 'child_study_goal_summary',
         topic: row.title,
+        dedupeKey: `notif:${row.id}`,
         occurredAt: row.created_at,
       }
-    // Explicitly never trigger automation from child approval or credential events.
+    case 'assessment_requested':
     case 'guardian_approval_requested':
     case 'guardian_approval_allowed':
     case 'guardian_approval_declined':
@@ -62,13 +72,12 @@ export function mapNotificationToAutomationEvent(
   }
 }
 
-async function dispatchAutomationEvent(
+export async function dispatchAutomationEvent(
   event: AutomationEvent,
 ): Promise<AutomationEvaluationResult[]> {
   if (!getProfileSessionToken()) return []
-  const { executeTrigger, persistenceAvailable } = useAutomationRules()
-  if (!persistenceAvailable.value) return []
-  return executeTrigger(event)
+  if (!isAutomationPersistenceAvailable()) return []
+  return executeAutomationTrigger(event)
 }
 
 export async function initAutomationEvents(): Promise<void> {
@@ -79,22 +88,18 @@ export async function initAutomationEvents(): Promise<void> {
   active.value = true
   const gen = ++generation
   try {
-    const release = await listen<{ session: string; row: AppNotification }>(
-      'notifications:new',
-      (event) => {
-        if (
-          gen !== generation ||
-          session !== getProfileSessionToken() ||
-          event.payload.session !== session
-        ) {
-          return
-        }
-        const mapped = mapNotificationToAutomationEvent(event.payload.row)
-        if (mapped) {
-          void dispatchAutomationEvent(mapped)
-        }
-      },
-    )
+    const release = await listen<unknown>('notifications:new', (event) => {
+      if (gen !== generation || session !== getProfileSessionToken()) return
+      const payload = event.payload
+      if (typeof payload !== 'object' || payload === null) return
+      const record = payload as Record<string, unknown>
+      if (record.session !== session || !isNotificationRow(record.row)) return
+
+      const mapped = mapNotificationToAutomationEvent(record.row)
+      if (mapped) {
+        void dispatchAutomationEvent(mapped)
+      }
+    })
     if (gen !== generation || session !== getProfileSessionToken()) {
       release()
       return
@@ -122,96 +127,93 @@ onProfileLocked(() => {
   teardownAutomationEvents()
 })
 
+export function emitLearningGoalAdded(opts: {
+  goalId: string
+  label: string
+  quietHoursActive?: boolean
+  occurredAt?: string
+}): Promise<AutomationEvaluationResult[]> {
+  return dispatchAutomationEvent({
+    trigger: 'learning_goal_added',
+    topic: opts.label,
+    dedupeKey: `goal:${opts.goalId}`,
+    quietHoursActive: opts.quietHoursActive,
+    occurredAt: opts.occurredAt ?? new Date().toISOString(),
+  })
+}
+
+export function emitReviewFeedbackReceived(opts: {
+  submissionId: string
+  topic?: string
+  quietHoursActive?: boolean
+  occurredAt?: string
+}): Promise<AutomationEvaluationResult[]> {
+  return dispatchAutomationEvent({
+    trigger: 'review_feedback_received',
+    topic: opts.topic,
+    dedupeKey: `irl-feedback:${opts.submissionId}`,
+    quietHoursActive: opts.quietHoursActive,
+    occurredAt: opts.occurredAt ?? new Date().toISOString(),
+  })
+}
+
+export function emitSubmissionWaitingReview(opts: {
+  pendingCount: number
+  topic?: string
+  dedupeKey?: string
+  quietHoursActive?: boolean
+  occurredAt?: string
+}): Promise<AutomationEvaluationResult[]> {
+  return dispatchAutomationEvent({
+    trigger: 'submission_waiting_review',
+    pendingCount: opts.pendingCount,
+    topic: opts.topic,
+    dedupeKey: opts.dedupeKey,
+    quietHoursActive: opts.quietHoursActive,
+    occurredAt: opts.occurredAt ?? new Date().toISOString(),
+  })
+}
+
+export function emitFamilyPlanActivityScheduled(opts: {
+  title: string
+  scheduledDay: string
+  quietHoursActive?: boolean
+  occurredAt?: string
+}): Promise<AutomationEvaluationResult[]> {
+  return dispatchAutomationEvent({
+    trigger: 'family_plan_activity_scheduled',
+    topic: opts.title,
+    dedupeKey: `family-plan:${opts.scheduledDay}:${opts.title.trim().toLowerCase()}`,
+    quietHoursActive: opts.quietHoursActive,
+    occurredAt: opts.occurredAt ?? new Date().toISOString(),
+  })
+}
+
+export function emitChildStudyGoalSummary(opts: {
+  sourceId?: string
+  topic?: string
+  quietHoursActive?: boolean
+  occurredAt?: string
+} = {}): Promise<AutomationEvaluationResult[]> {
+  return dispatchAutomationEvent({
+    trigger: 'child_study_goal_summary',
+    topic: opts.topic,
+    dedupeKey: opts.sourceId ? `child-summary:${opts.sourceId}` : undefined,
+    quietHoursActive: opts.quietHoursActive,
+    occurredAt: opts.occurredAt ?? new Date().toISOString(),
+  })
+}
+
 export function useAutomationEvents() {
   return {
     active: readonly(active),
     initAutomationEvents,
     teardownAutomationEvents,
     dispatchAutomationEvent,
-    emitLessonDueSoon: (opts: {
-      hoursUntilDue: number
-      topic?: string
-      quietHoursActive?: boolean
-      occurredAt?: string
-    }) =>
-      dispatchAutomationEvent({
-        trigger: 'lesson_due_soon',
-        hoursUntilDue: opts.hoursUntilDue,
-        topic: opts.topic,
-        quietHoursActive: opts.quietHoursActive,
-        occurredAt: opts.occurredAt ?? new Date().toISOString(),
-      }),
-    emitStudyStreakAtRisk: (opts: {
-      topic?: string
-      quietHoursActive?: boolean
-      occurredAt?: string
-    } = {}) =>
-      dispatchAutomationEvent({
-        trigger: 'study_streak_at_risk',
-        topic: opts.topic,
-        quietHoursActive: opts.quietHoursActive,
-        occurredAt: opts.occurredAt ?? new Date().toISOString(),
-      }),
-    emitReviewFeedbackReceived: (opts: {
-      topic?: string
-      quietHoursActive?: boolean
-      occurredAt?: string
-    } = {}) =>
-      dispatchAutomationEvent({
-        trigger: 'review_feedback_received',
-        topic: opts.topic,
-        quietHoursActive: opts.quietHoursActive,
-        occurredAt: opts.occurredAt ?? new Date().toISOString(),
-      }),
-    emitSubmissionWaitingReview: (opts: {
-      pendingCount: number
-      topic?: string
-      quietHoursActive?: boolean
-      occurredAt?: string
-    }) =>
-      dispatchAutomationEvent({
-        trigger: 'submission_waiting_review',
-        pendingCount: opts.pendingCount,
-        topic: opts.topic,
-        quietHoursActive: opts.quietHoursActive,
-        occurredAt: opts.occurredAt ?? new Date().toISOString(),
-      }),
-    emitCohortInactivityDetected: (opts: {
-      daysInactive: number
-      topic?: string
-      quietHoursActive?: boolean
-      occurredAt?: string
-    }) =>
-      dispatchAutomationEvent({
-        trigger: 'cohort_inactivity_detected',
-        daysInactive: opts.daysInactive,
-        topic: opts.topic,
-        quietHoursActive: opts.quietHoursActive,
-        occurredAt: opts.occurredAt ?? new Date().toISOString(),
-      }),
-    emitFamilyPlanItemDue: (opts: {
-      hoursUntilDue: number
-      topic?: string
-      quietHoursActive?: boolean
-      occurredAt?: string
-    }) =>
-      dispatchAutomationEvent({
-        trigger: 'family_plan_item_due',
-        hoursUntilDue: opts.hoursUntilDue,
-        topic: opts.topic,
-        quietHoursActive: opts.quietHoursActive,
-        occurredAt: opts.occurredAt ?? new Date().toISOString(),
-      }),
-    emitChildStudyGoalSummary: (opts: {
-      topic?: string
-      quietHoursActive?: boolean
-      occurredAt?: string
-    } = {}) =>
-      dispatchAutomationEvent({
-        trigger: 'child_study_goal_summary',
-        topic: opts.topic,
-        quietHoursActive: opts.quietHoursActive,
-        occurredAt: opts.occurredAt ?? new Date().toISOString(),
-      }),
+    emitLearningGoalAdded,
+    emitReviewFeedbackReceived,
+    emitSubmissionWaitingReview,
+    emitFamilyPlanActivityScheduled,
+    emitChildStudyGoalSummary,
   }
 }

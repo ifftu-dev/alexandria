@@ -13,8 +13,11 @@ import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { useDisplayNames } from '@/composables/useDisplayNames'
+import {
+  emitReviewFeedbackReceived,
+  emitSubmissionWaitingReview,
+} from '@/composables/useAutomationEvents'
 import { usePluginSafeMode } from '@/composables/usePluginSafeMode'
-import { usePluginAutomationI18n } from '@/domain/pluginAutomationMessages'
 import { isCommunityPlugin, summarizePluginPermissions } from '@/domain/pluginSafeMode'
 import {
   AppButton,
@@ -39,7 +42,6 @@ import type {
 } from '@/types'
 
 const { t } = useI18n()
-const { pt } = usePluginAutomationI18n()
 const { invoke } = useLocalApi()
 const router = useRouter()
 const { displayName, ensureNames } = useDisplayNames()
@@ -156,7 +158,7 @@ async function toggleSafeMode(next: boolean) {
   safetyStatus.value = null
   try {
     await setSafeMode(next)
-    safetyStatus.value = pt('plugins.safeMode.statusUpdated')
+    safetyStatus.value = t('plugins.safeMode.statusUpdated')
   } catch (e) {
     installError.value = t('settings.plugins.toggleFailed', { msg: String(e) })
   }
@@ -167,7 +169,7 @@ async function togglePersistentGrants(next: boolean) {
   safetyStatus.value = null
   try {
     await setAllowPersistentGrants(next)
-    safetyStatus.value = pt('plugins.safeMode.statusUpdated')
+    safetyStatus.value = t('plugins.safeMode.statusUpdated')
   } catch (e) {
     installError.value = t('settings.plugins.toggleFailed', { msg: String(e) })
   }
@@ -181,7 +183,7 @@ async function doRevokeAllPermissions() {
   try {
     const count = await revokeAllPermissions(plugins.value, permissions.value)
     await refresh()
-    safetyStatus.value = pt('plugins.safeMode.revokedAllSuccess', { count })
+    safetyStatus.value = t('plugins.safeMode.revokedAllSuccess', { count })
   } catch (e) {
     installError.value = t('settings.plugins.revokeFailed', { msg: String(e) })
   } finally {
@@ -329,6 +331,14 @@ const reviewError = ref<string | null>(null)
 async function loadInbox() {
   try {
     pendingInbox.value = await invoke<ReviewQueueItem[]>('irl_list_pending', { pluginId: null })
+    if (pendingInbox.value.length > 0) {
+      const ids = pendingInbox.value.map((i) => i.id).sort().join(',')
+      void emitSubmissionWaitingReview({
+        pendingCount: pendingInbox.value.length,
+        topic: pendingInbox.value[0]?.activity_title ?? '',
+        dedupeKey: `plugin-inbox:${ids}`,
+      }).catch(() => {})
+    }
   } catch (e) {
     console.error('failed to load instructor inbox', e)
   }
@@ -421,6 +431,15 @@ async function loadMySubmissions() {
       pluginId: null,
     })
     void ensureNames(mySubmissions.value.map((s) => s.reviewer_did).filter(Boolean) as string[])
+    for (const s of mySubmissions.value) {
+      if (s.status === 'reviewed') {
+        void emitReviewFeedbackReceived({
+          submissionId: s.id,
+          topic: s.plugin_id,
+          occurredAt: s.reviewed_at ?? s.created_at,
+        }).catch(() => {})
+      }
+    }
   } catch (e) {
     console.error('failed to load my submissions', e)
   }
@@ -452,29 +471,29 @@ async function loadMySubmissions() {
       >
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 class="text-sm font-semibold text-foreground">{{ pt('plugins.safeMode.heading') }}</h2>
+            <h2 class="text-sm font-semibold text-foreground">{{ t('plugins.safeMode.heading') }}</h2>
             <p class="mt-1 text-xs text-muted-foreground">
-              {{ pt('plugins.safeMode.intro') }}
+              {{ t('plugins.safeMode.intro') }}
             </p>
           </div>
           <AppBadge v-if="safeMode" variant="warning" data-testid="safe-mode-badge">
-            {{ pt('plugins.safeMode.activeBadge') }}
+            {{ t('plugins.safeMode.activeBadge') }}
           </AppBadge>
         </div>
 
         <AppAlert v-if="safeMode" variant="warning" data-testid="safe-mode-banner">
-          {{ pt('plugins.safeMode.activeBanner') }}
+          {{ t('plugins.safeMode.activeBanner') }}
         </AppAlert>
 
         <div class="space-y-3 border-t border-border/50 pt-3">
           <div class="flex items-start justify-between gap-4">
             <div class="min-w-0">
-              <p class="text-sm font-medium text-foreground">{{ pt('plugins.safeMode.toggleLabel') }}</p>
-              <p class="mt-0.5 text-xs text-muted-foreground">{{ pt('plugins.safeMode.toggleDesc') }}</p>
+              <p class="text-sm font-medium text-foreground">{{ t('plugins.safeMode.toggleLabel') }}</p>
+              <p class="mt-0.5 text-xs text-muted-foreground">{{ t('plugins.safeMode.toggleDesc') }}</p>
             </div>
             <AppSwitch
               :model-value="safeMode"
-              :label="pt('plugins.safeMode.toggleLabel')"
+              :label="t('plugins.safeMode.toggleLabel')"
               data-testid="safe-mode-switch"
               @update:model-value="toggleSafeMode"
             />
@@ -482,12 +501,12 @@ async function loadMySubmissions() {
 
           <div class="flex items-start justify-between gap-4">
             <div class="min-w-0">
-              <p class="text-sm font-medium text-foreground">{{ pt('plugins.safeMode.persistentGrantsLabel') }}</p>
-              <p class="mt-0.5 text-xs text-muted-foreground">{{ pt('plugins.safeMode.persistentGrantsDesc') }}</p>
+              <p class="text-sm font-medium text-foreground">{{ t('plugins.safeMode.persistentGrantsLabel') }}</p>
+              <p class="mt-0.5 text-xs text-muted-foreground">{{ t('plugins.safeMode.persistentGrantsDesc') }}</p>
             </div>
             <AppSwitch
               :model-value="allowPersistentGrants"
-              :label="pt('plugins.safeMode.persistentGrantsLabel')"
+              :label="t('plugins.safeMode.persistentGrantsLabel')"
               data-testid="persistent-grants-switch"
               @update:model-value="togglePersistentGrants"
             />
@@ -497,7 +516,7 @@ async function loadMySubmissions() {
         <div class="flex flex-wrap items-center justify-between gap-3 border-t border-border/50 pt-3">
           <p class="text-xs text-muted-foreground" data-testid="plugin-permission-summary">
             {{
-              pt('plugins.safeMode.summaryLine', {
+              t('plugins.safeMode.summaryLine', {
                 plugins: permissionSummary.totalPlugins,
                 community: permissionSummary.communityPlugins,
                 grants: permissionSummary.activeGrants,
@@ -512,7 +531,7 @@ async function loadMySubmissions() {
             data-testid="revoke-all-permissions"
             @click="confirmingRevokeAll = true"
           >
-            {{ pt('plugins.safeMode.revokeAll') }}
+            {{ t('plugins.safeMode.revokeAll') }}
           </AppButton>
         </div>
 
@@ -610,7 +629,7 @@ async function loadMySubmissions() {
                 <AppBadge variant="secondary">{{ p.source }}</AppBadge>
                 <AppBadge v-if="!p.enabled" variant="warning">{{ $t('settings.plugins.disabled') }}</AppBadge>
                 <AppBadge v-if="safeMode && isCommunityPlugin(p)" variant="warning" data-testid="plugin-safe-mode-paused">
-                  {{ pt('plugins.safeMode.pausedBySafeMode') }}
+                  {{ t('plugins.safeMode.pausedBySafeMode') }}
                 </AppBadge>
               </div>
             </div>
@@ -805,9 +824,9 @@ async function loadMySubmissions() {
 
     <ConfirmDialog
       :open="confirmingRevokeAll"
-      :title="pt('plugins.safeMode.revokeAllTitle')"
-      :message="pt('plugins.safeMode.revokeAllBody', { count: permissionSummary.activeGrants })"
-      :confirm-label="pt('plugins.safeMode.revokeAll')"
+      :title="t('plugins.safeMode.revokeAllTitle')"
+      :message="t('plugins.safeMode.revokeAllBody', { count: permissionSummary.activeGrants })"
+      :confirm-label="t('plugins.safeMode.revokeAll')"
       confirm-variant="danger"
       :loading="revokingAll"
       @cancel="confirmingRevokeAll = false"
