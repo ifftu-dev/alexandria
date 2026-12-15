@@ -52,7 +52,8 @@ for (const viewport of PHONES) {
       // Settings section list: page root and section list scroller meet the tab bar.
       const settingsListBox = (await box(routeRoot(page)))!
       expect(Math.abs(settingsListBox.bottom - tabs.top)).toBeLessThanOrEqual(1)
-      const settingsNavBox = (await box(page.locator('main nav')))!
+      // The scroller holds the hub filters and the section nav, so it fills to the tab bar.
+      const settingsNavBox = (await box(page.locator('main [data-settings-list]')))!
       expect(Math.abs(settingsNavBox.bottom - tabs.top)).toBeLessThanOrEqual(1)
 
       // Settings one section: scrollable body meets the tab bar once settle-in finishes.

@@ -61,8 +61,9 @@ for (const viewport of PHONES) {
       await expect(bar.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible()
       await expect(page.getByRole('searchbox')).toBeVisible()
       const list = page.getByRole('navigation', { name: 'Settings' })
-      // Bar, search, the Essentials/Advanced/All tiers, Favorites/Changed and the tab bar.
-      expect((await chromeAround(page, list)).total).toBeLessThanOrEqual(241)
+      // Only the bar, the pinned search and the tab bar stay put: the hub
+      // filters scroll away with the list.
+      expect((await chromeAround(page, page.locator('[data-settings-list]'))).total).toBeLessThanOrEqual(163)
       await list.getByRole('button', { name: /^Personalization/ }).click()
       await expect(bar.getByRole('heading', { name: 'Personalization' })).toBeFocused()
       await bar.getByRole('button', { name: 'Go back' }).click()

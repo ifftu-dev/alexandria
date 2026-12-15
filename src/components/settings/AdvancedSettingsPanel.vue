@@ -84,6 +84,7 @@ async function resetAllChanged() {
 <template>
   <div v-if="!ready" class="p-6 text-sm text-muted-foreground">{{ $t('settings.advanced.loading') }}</div>
   <div v-else class="space-y-5">
+    <span id="advanced-fav-action" hidden>{{ t('settings.hub.favoriteAdd') }}</span>
     <!-- Filter & Tier Controls -->
     <div class="rounded-xl border border-border bg-card p-3.5 space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-2">
@@ -92,7 +93,8 @@ async function resetAllChanged() {
             v-for="mode in SETTINGS_TIERS"
             :key="mode"
             type="button"
-            class="rounded-md px-2.5 py-1 text-xs font-medium transition-colors"
+            class="min-h-11 min-w-11 rounded-md px-2.5 py-1 text-xs font-medium transition-colors md:min-h-0 md:min-w-0"
+            :aria-pressed="tier === mode && !onlyFavorites && !onlyChanged"
             :class="tier === mode && !onlyFavorites && !onlyChanged
               ? 'bg-card text-foreground shadow-xs'
               : 'text-muted-foreground hover:text-foreground'"
@@ -106,17 +108,19 @@ async function resetAllChanged() {
         <div class="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
-            class="pressable rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors"
+            class="pressable min-h-11 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors md:min-h-0"
             :class="onlyFavorites ? 'border-primary bg-primary/10 text-primary' : 'border-border text-muted-foreground hover:text-foreground'"
+            :aria-pressed="onlyFavorites"
             data-testid="settings-filter-favorites"
             @click="onlyFavorites = !onlyFavorites"
           >
-            ★ {{ t('settings.hub.filterFavorites') }}
+            <span aria-hidden="true">★</span> {{ t('settings.hub.filterFavorites') }}
           </button>
           <button
             type="button"
-            class="pressable rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors"
+            class="pressable min-h-11 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors md:min-h-0"
             :class="onlyChanged ? 'border-primary bg-primary/10 text-primary' : 'border-border text-muted-foreground hover:text-foreground'"
+            :aria-pressed="onlyChanged"
             data-testid="settings-filter-changed"
             @click="onlyChanged = !onlyChanged"
           >
@@ -183,15 +187,16 @@ async function resetAllChanged() {
             <div class="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                class="text-sm leading-none transition-colors"
+                class="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-sm leading-none transition-colors md:h-auto md:w-auto"
                 :class="isFavorite(entry.key) ? 'text-warning' : 'text-muted-foreground/40 hover:text-muted-foreground'"
-                :aria-label="isFavorite(entry.key) ? t('settings.hub.favoriteRemove') : t('settings.hub.favoriteAdd')"
+                :aria-labelledby="`advanced-fav-action setting-label-${entry.key}`"
+                :aria-pressed="isFavorite(entry.key)"
                 :data-testid="`setting-fav-${entry.key}`"
                 @click="toggleFavorite(entry.key)"
               >
-                {{ isFavorite(entry.key) ? '★' : '☆' }}
+                <span aria-hidden="true">{{ isFavorite(entry.key) ? '★' : '☆' }}</span>
               </button>
-              <label :for="`setting-${entry.key}`" class="text-sm font-medium text-foreground">{{ entry.label }}</label>
+              <label :id="`setting-label-${entry.key}`" :for="`setting-${entry.key}`" class="text-sm font-medium text-foreground">{{ entry.label }}</label>
               <span
                 class="text-[10px] uppercase tracking-wide rounded px-1.5 py-0.5"
                 :class="entry.is_default

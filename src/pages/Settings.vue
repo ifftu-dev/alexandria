@@ -623,7 +623,7 @@ function onSectionClick(s: SectionMeta) {
   <div class="settings-page flex w-full flex-1 min-h-0 flex-col md:flex-row overflow-hidden bg-background" :class="{ 'settings-page--detail': showingSection }">
             <!-- Sidebar nav -->
             <aside class="settings-sidebar min-h-0 md:w-64 md:border-e border-border bg-muted/20 flex flex-col">
-              <div class="px-4 py-3 md:pt-5">
+              <div class="px-4 pt-3 pb-3 md:pt-5 md:pb-2.5">
                 <h2 ref="navigationHeading" tabindex="-1" class="hidden md:block md:text-sm font-semibold md:tracking-wide md:uppercase text-foreground md:text-muted-foreground mb-4">
                   {{ $t('settings.nav.heading') }}
                 </h2>
@@ -652,17 +652,23 @@ function onSectionClick(s: SectionMeta) {
                   </button>
                 </div>
 
+              </div>
+
+              <!-- Phones scroll the hub filters away with the list, keeping only
+                   search pinned; wider screens keep them pinned above the list. -->
+              <div data-settings-list class="min-h-0 flex-1 overflow-y-auto md:flex md:flex-col md:overflow-hidden">
                 <!-- Settings Hub: Essentials / Advanced / All + Favorites + Changed -->
-                <div class="mt-2.5 space-y-2">
-                  <div class="grid grid-cols-3 rounded-lg border border-border bg-background/70 p-0.5 text-[11px]">
+                <div class="space-y-2 px-4 pb-3 md:shrink-0">
+                  <div class="grid grid-cols-3 rounded-lg border border-border bg-background/70 p-0.5 text-xs md:text-[11px]" role="group" :aria-label="$t('settings.hub.tierLabel')">
                     <button
                       v-for="mode in SETTINGS_TIERS"
                       :key="mode"
                       type="button"
-                      class="rounded-md py-1 font-medium transition-colors"
+                      class="min-h-11 rounded-md py-1 font-medium transition-colors md:min-h-0"
                       :class="hubTier === mode && !showFavoritesOnly
                         ? 'bg-primary text-primary-foreground'
                         : 'text-muted-foreground hover:text-foreground'"
+                      :aria-pressed="hubTier === mode && !showFavoritesOnly"
                       :data-testid="`hub-tier-${mode}`"
                       @click="hubTier = mode; showFavoritesOnly = false"
                     >
@@ -672,18 +678,19 @@ function onSectionClick(s: SectionMeta) {
                   <div class="flex items-center gap-1.5">
                     <button
                       type="button"
-                      class="flex-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors"
+                      class="min-h-11 flex-1 rounded-md border px-2 py-1 text-xs font-medium transition-colors md:min-h-0 md:text-[11px]"
                       :class="showFavoritesOnly
                         ? 'border-primary bg-primary/10 text-primary'
                         : 'border-border text-muted-foreground hover:text-foreground'"
+                      :aria-pressed="showFavoritesOnly"
                       data-testid="hub-filter-favorites"
                       @click="showFavoritesOnly = !showFavoritesOnly"
                     >
-                      ★ {{ $t('settings.hub.filterFavorites') }}
+                      <span aria-hidden="true">★</span> {{ $t('settings.hub.filterFavorites') }}
                     </button>
                     <button
                       type="button"
-                      class="flex-1 rounded-md border border-border px-2 py-1 text-[11px] font-medium text-muted-foreground hover:text-foreground transition-colors"
+                      class="min-h-11 flex-1 rounded-md border border-border px-2 py-1 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors md:min-h-0 md:text-[11px]"
                       data-testid="hub-filter-changed"
                       @click="setSection('advanced')"
                     >
@@ -691,9 +698,9 @@ function onSectionClick(s: SectionMeta) {
                     </button>
                   </div>
                 </div>
-              </div>
 
-              <nav class="min-h-0 flex-1 overflow-y-auto px-3 pb-4 md:px-2" :aria-label="$t('settings.nav.heading')">
+              <nav class="px-3 pb-4 md:min-h-0 md:flex-1 md:overflow-y-auto md:px-2" :aria-label="$t('settings.nav.heading')">
+                <span id="settings-fav-action" hidden>{{ $t('settings.hub.favoriteAdd') }}</span>
                 <p v-if="!searchHasResults" class="px-3 py-4 text-xs text-muted-foreground">
                   {{ $t('settings.nav.noMatch', { query: searchQuery }) }}
                 </p>
@@ -714,7 +721,7 @@ function onSectionClick(s: SectionMeta) {
                       </svg>
                     </span>
                     <span class="flex flex-1 flex-col text-start min-w-0">
-                      <span class="text-sm font-medium truncate">{{ s.label }}</span>
+                      <span :id="`settings-section-label-${s.id}`" class="text-sm font-medium truncate">{{ s.label }}</span>
                       <span class="mt-1 text-xs leading-relaxed text-muted-foreground md:truncate md:text-[11px]">{{ s.desc }}</span>
                       <span v-if="matchedKeywords(s).length" class="flex flex-wrap gap-1 mt-1">
                         <span
@@ -728,13 +735,14 @@ function onSectionClick(s: SectionMeta) {
                   </button>
                   <button
                     type="button"
-                    class="shrink-0 px-1.5 py-1 text-xs transition-colors"
-                    :class="isHubFavorite(`section:${s.id}`) ? 'text-warning' : 'text-muted-foreground/30 hover:text-muted-foreground'"
-                    :aria-label="isHubFavorite(`section:${s.id}`) ? $t('settings.hub.favoriteRemove') : $t('settings.hub.favoriteAdd')"
+                    class="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-sm transition-colors md:h-auto md:w-auto md:px-1.5 md:py-1 md:text-xs"
+                    :class="isHubFavorite(`section:${s.id}`) ? 'text-warning' : 'text-muted-foreground/50 hover:text-muted-foreground md:text-muted-foreground/30'"
+                    :aria-labelledby="`settings-fav-action settings-section-label-${s.id}`"
+                    :aria-pressed="isHubFavorite(`section:${s.id}`)"
                     :data-testid="`hub-fav-section-${s.id}`"
                     @click.stop="toggleHubFavorite(`section:${s.id}`)"
                   >
-                    {{ isHubFavorite(`section:${s.id}`) ? '★' : '☆' }}
+                    <span aria-hidden="true">{{ isHubFavorite(`section:${s.id}`) ? '★' : '☆' }}</span>
                   </button>
                 </div>
 
@@ -796,6 +804,7 @@ function onSectionClick(s: SectionMeta) {
                   </div>
                 </div>
               </nav>
+              </div>
             </aside>
 
             <!-- Content panel -->
