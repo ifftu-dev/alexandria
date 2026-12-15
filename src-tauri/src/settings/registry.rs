@@ -1151,6 +1151,22 @@ pub mod keys {
         description: "Cached did:peer:4 short DID of the active profile (internal).",
         default: String::new,
     };
+
+    pub use crate::ai_access::settings::{
+        AI_LOCAL_ONLY, AI_MEMORY_ENABLED, AI_MEMORY_PROPOSALS_ENABLED,
+    };
+    pub use crate::credentials::disclosure::settings::{
+        PRIVACY_CREDENTIAL_DISCLOSURE_HISTORY, PRIVACY_CREDENTIAL_SELECTIVE_ONLY,
+        PRIVACY_CREDENTIAL_SHARING_ENABLED, PRIVACY_CREDENTIAL_SHARE_LINKS_ENABLED,
+        PRIVACY_CREDENTIAL_STOPPED_IDS, PRIVACY_PROFILE_DISCOVERABLE, PRIVACY_PROFILE_SHOW_AVATAR,
+        PRIVACY_PROFILE_SHOW_BIO,
+    };
+    pub use crate::notifications::preferences::settings::{
+        NOTIFICATIONS_ALLOW_URGENT_OVERRIDE, NOTIFICATIONS_AVAILABILITY,
+        NOTIFICATIONS_COMM_CLASSROOM, NOTIFICATIONS_COMM_CREDENTIALS,
+        NOTIFICATIONS_COMM_INTERVIEWS, NOTIFICATIONS_QUIET_HOURS_ENABLED,
+        NOTIFICATIONS_QUIET_HOURS_END, NOTIFICATIONS_QUIET_HOURS_START,
+    };
 }
 
 /// Walk every declared setting and produce its type-erased entry.
@@ -1243,6 +1259,25 @@ pub fn all_entries(
         entry!(SENTINEL_KEYBOARD_ENABLED),
         entry!(NOTIFICATIONS_ENABLED),
         entry!(NOTIFICATIONS_PUSH_ENABLED),
+        entry!(NOTIFICATIONS_AVAILABILITY),
+        entry!(NOTIFICATIONS_QUIET_HOURS_ENABLED),
+        entry!(NOTIFICATIONS_QUIET_HOURS_START),
+        entry!(NOTIFICATIONS_QUIET_HOURS_END),
+        entry!(NOTIFICATIONS_ALLOW_URGENT_OVERRIDE),
+        entry!(NOTIFICATIONS_COMM_CLASSROOM),
+        entry!(NOTIFICATIONS_COMM_CREDENTIALS),
+        entry!(NOTIFICATIONS_COMM_INTERVIEWS),
+        entry!(AI_LOCAL_ONLY),
+        entry!(AI_MEMORY_ENABLED),
+        entry!(AI_MEMORY_PROPOSALS_ENABLED),
+        entry!(PRIVACY_PROFILE_DISCOVERABLE),
+        entry!(PRIVACY_PROFILE_SHOW_BIO),
+        entry!(PRIVACY_PROFILE_SHOW_AVATAR),
+        entry!(PRIVACY_CREDENTIAL_SHARING_ENABLED),
+        entry!(PRIVACY_CREDENTIAL_SHARE_LINKS_ENABLED),
+        entry!(PRIVACY_CREDENTIAL_SELECTIVE_ONLY),
+        entry!(PRIVACY_CREDENTIAL_STOPPED_IDS),
+        entry!(PRIVACY_CREDENTIAL_DISCLOSURE_HISTORY),
         entry!(SYNC_AUTO),
         entry!(SYNC_CATEGORIES),
         entry!(SYNC_CONFLICT_STRATEGY),
@@ -1375,6 +1410,25 @@ pub fn lookup(key: &str) -> Option<KeyMeta> {
     check!(SENTINEL_KEYBOARD_ENABLED);
     check!(NOTIFICATIONS_ENABLED);
     check!(NOTIFICATIONS_PUSH_ENABLED);
+    check!(NOTIFICATIONS_AVAILABILITY);
+    check!(NOTIFICATIONS_QUIET_HOURS_ENABLED);
+    check!(NOTIFICATIONS_QUIET_HOURS_START);
+    check!(NOTIFICATIONS_QUIET_HOURS_END);
+    check!(NOTIFICATIONS_ALLOW_URGENT_OVERRIDE);
+    check!(NOTIFICATIONS_COMM_CLASSROOM);
+    check!(NOTIFICATIONS_COMM_CREDENTIALS);
+    check!(NOTIFICATIONS_COMM_INTERVIEWS);
+    check!(AI_LOCAL_ONLY);
+    check!(AI_MEMORY_ENABLED);
+    check!(AI_MEMORY_PROPOSALS_ENABLED);
+    check!(PRIVACY_PROFILE_DISCOVERABLE);
+    check!(PRIVACY_PROFILE_SHOW_BIO);
+    check!(PRIVACY_PROFILE_SHOW_AVATAR);
+    check!(PRIVACY_CREDENTIAL_SHARING_ENABLED);
+    check!(PRIVACY_CREDENTIAL_SHARE_LINKS_ENABLED);
+    check!(PRIVACY_CREDENTIAL_SELECTIVE_ONLY);
+    check!(PRIVACY_CREDENTIAL_STOPPED_IDS);
+    check!(PRIVACY_CREDENTIAL_DISCLOSURE_HISTORY);
     check!(SYNC_AUTO);
     check!(SYNC_CATEGORIES);
     check!(SYNC_CONFLICT_STRATEGY);
@@ -1766,5 +1820,45 @@ mod tests {
             assert_eq!(entry.kind, kind, "kind {key}");
             assert_eq!(entry.default_value, default_val, "default {key}");
         }
+    }
+
+    #[test]
+    fn ai_notifications_privacy_keys_are_registered_with_expected_scopes() {
+        let entries = all_entries(&std::collections::HashMap::new());
+        let expected = [
+            ("ai.local_only", Scope::Sync, "bool", "false"),
+            ("ai.memory_enabled", Scope::Sync, "bool", "true"),
+            ("ai.memory_proposals_enabled", Scope::Sync, "bool", "true"),
+            ("notifications.availability", Scope::Sync, "string", "available"),
+            ("notifications.quiet_hours_enabled", Scope::Sync, "bool", "false"),
+            ("notifications.quiet_hours_start", Scope::Sync, "string", "22:00"),
+            ("notifications.quiet_hours_end", Scope::Sync, "string", "07:00"),
+            ("notifications.allow_urgent_override", Scope::Sync, "bool", "true"),
+            ("notifications.comm_classroom", Scope::Sync, "bool", "true"),
+            ("notifications.comm_credentials", Scope::Sync, "bool", "true"),
+            ("notifications.comm_interviews", Scope::Sync, "bool", "true"),
+            ("privacy.profile_discoverable", Scope::Sync, "bool", "true"),
+            ("privacy.profile_show_bio", Scope::Sync, "bool", "true"),
+            ("privacy.profile_show_avatar", Scope::Sync, "bool", "true"),
+            ("privacy.credential_sharing_enabled", Scope::Sync, "bool", "true"),
+            ("privacy.credential_share_links_enabled", Scope::Sync, "bool", "true"),
+            ("privacy.credential_selective_only", Scope::Sync, "bool", "false"),
+            ("privacy.credential_stopped_ids", Scope::Sync, "json", "[]"),
+            ("privacy.credential_disclosure_history", Scope::Device, "json", "[]"),
+        ];
+        for (key, scope, kind, default_val) in expected {
+            assert_eq!(lookup_meta(key), Some((scope, kind)), "key {key}");
+            let entry = entries
+                .iter()
+                .find(|e| e.key == key)
+                .unwrap_or_else(|| panic!("missing entry {key}"));
+            assert_eq!(entry.scope, scope, "scope {key}");
+            assert_eq!(entry.kind, kind, "kind {key}");
+            assert_eq!(entry.default_value, default_val, "default {key}");
+        }
+        assert_eq!(
+            lookup("notifications.availability").unwrap().allowed_values,
+            Some(&["available", "focus", "dnd"][..])
+        );
     }
 }

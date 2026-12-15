@@ -39,6 +39,7 @@ import OrganisationsSettings from '@/components/organisations/OrganisationsSetti
 import CloudOriginField from '@/components/settings/CloudOriginField.vue'
 import IntegrityHistorySection from '@/components/integrity/IntegrityHistorySection.vue'
 import AssistantAccessPanel from '@/components/settings/AssistantAccessPanel.vue'
+import PrivacyDisclosurePanel from '@/components/settings/PrivacyDisclosurePanel.vue'
 import SearchHistoryPrivacy from '@/components/settings/SearchHistoryPrivacy.vue'
 import LanguageSelector from '@/components/settings/LanguageSelector.vue'
 import type { SettingsSectionId } from '@/composables/useSettingsModal'
@@ -113,10 +114,10 @@ const SECTIONS = computed<SectionMeta[]>(() => [
     keywords: ['display name', 'bio', 'stake address', 'payment address', 'peer id', 'profile hash', 'publish', 'did'] },
   { id: 'security', label: t('settings.nav.sections.security.label'), desc: t('settings.nav.sections.security.desc'),
     keywords: ['recovery phrase', 'mnemonic', 'export', 'seed', 'lock wallet', 'vault', 'biometric', 'touch id', 'face id', 'password',
-               'search history', 'recent searches', 'clear'],
-    groups: [{ id: 'privacy', keywords: ['privacy', 'search history', 'recent searches', 'clear'] }] },
+               'search history', 'recent searches', 'clear', 'privacy', 'credential sharing', 'disclosure', 'disclosure history', 'selective disclosure', 'stop sharing', 'public profile'],
+    groups: [{ id: 'privacy', keywords: ['privacy', 'search history', 'recent searches', 'clear', 'credential sharing', 'disclosure', 'disclosure history', 'selective disclosure', 'stop sharing', 'public profile'] }] },
   { id: 'personalization', label: t('settings.nav.sections.personalization.label'), desc: t('settings.nav.sections.personalization.desc'),
-    keywords: ['language', 'locale', 'translation', 'idioma', 'langue', 'भाषा', 'motion', 'animation', 'reduced', 'theme', 'light', 'dark', 'system', 'appearance', 'accent', 'density', 'contrast', 'font', 'navigation', 'mobile tabs', 'sidebar', 'top bar', 'landing page', 'home', 'widgets', 'dashboard', 'workspaces', 'keyboard shortcuts', 'keybindings', 'hotkeys', 'touch gestures', 'gestures', 'swipe', 'double tap', 'learning', 'reader', 'focus', 'planner', 'revision', 'analytics', 'study', 'notebook'],
+    keywords: ['language', 'locale', 'translation', 'idioma', 'langue', 'भाषा', 'motion', 'animation', 'reduced', 'theme', 'light', 'dark', 'system', 'appearance', 'accent', 'density', 'contrast', 'font', 'navigation', 'mobile tabs', 'sidebar', 'top bar', 'landing page', 'home', 'widgets', 'dashboard', 'workspaces', 'keyboard shortcuts', 'keybindings', 'hotkeys', 'touch gestures', 'gestures', 'swipe', 'double tap', 'learning', 'reader', 'focus', 'planner', 'revision', 'analytics', 'study', 'notebook', 'notifications', 'quiet hours', 'availability', 'do not disturb', 'dnd', 'urgent alerts'],
     groups: [
       { id: 'appearance', keywords: ['theme', 'accent', 'density', 'contrast', 'font', 'motion', 'haptics', 'appearance'] },
       { id: 'navigation', keywords: ['navigation', 'tabs', 'mobile', 'sidebar', 'top bar', 'pin', 'landing'] },
@@ -124,6 +125,7 @@ const SECTIONS = computed<SectionMeta[]>(() => [
       { id: 'workspaces', keywords: ['workspace', 'workspaces', 'all learning', 'filter'] },
       { id: 'learning', keywords: ['learning', 'reader', 'focus', 'planner', 'revision', 'analytics', 'study', 'notebook'] },
       { id: 'input', keywords: ['keyboard shortcuts', 'keybindings', 'hotkeys', 'touch gestures', 'gestures', 'swipe', 'double tap'] },
+      { id: 'notifications', keywords: ['notifications', 'quiet hours', 'availability', 'focus', 'do not disturb', 'dnd', 'urgent alerts'] },
     ] },
   { id: 'system', label: t('settings.nav.sections.system.label'), desc: t('settings.nav.sections.system.desc'),
     keywords: ['storage', 'disk', 'quota', 'cache', 'free space', 'evict', 'network', 'p2p', 'node', 'peers', 'sync', 'devices', 'paired devices', 'conflicts', 'offline', 'backup', 'recovery', 'encrypted backup'],
@@ -143,7 +145,7 @@ const SECTIONS = computed<SectionMeta[]>(() => [
     keywords: ['organisation', 'organization', 'employer', 'institution', 'who asked', 'who looked', 'access',
                'share', 'sync', 'revoke', 'stop sharing', 'requests', 'interview', 'offer', 'assessment', 'visibility'] },
   { id: 'assistants', label: t('settings.nav.sections.assistants.label'), desc: t('settings.nav.sections.assistants.desc'),
-    keywords: ['assistant', 'mcp', 'model context protocol', 'claude', 'ai', 'connection', 'grant', 'revoke'] },
+    keywords: ['assistant', 'mcp', 'model context protocol', 'claude', 'ai', 'local only', 'local models', 'memory', 'learning memory', 'memory proposals', 'connection', 'grant', 'revoke'] },
   { id: 'advanced', label: t('settings.nav.sections.advanced.label'), desc: t('settings.nav.sections.advanced.desc'),
     keywords: ['advanced', 'all settings', 'sync', 'sentinel', 'notifications', 'flags'] },
 ])
@@ -1003,8 +1005,9 @@ function onSectionClick(s: SectionMeta) {
                     </div>
                   </div>
 
-                  <div data-settings-group="privacy" class="scroll-mt-4">
+                  <div data-settings-group="privacy" class="scroll-mt-4 space-y-6">
                     <h4 class="settings-group-title">{{ $t('settings.security.privacyTitle') }}</h4>
+                    <PrivacyDisclosurePanel />
                     <SearchHistoryPrivacy />
                   </div>
                 </template>
@@ -1055,7 +1058,9 @@ function onSectionClick(s: SectionMeta) {
                 <!-- ──────────── System ──────────── -->
                 <template v-else-if="activeSection === 'system'">
                   <UpdatePanel />
-                  <NotificationsPanel />
+                  <div data-settings-group="notifications" class="scroll-mt-4">
+                    <NotificationsPanel />
+                  </div>
                   <SearchPackSetting />
 
                   <div data-settings-group="sync-backup" class="scroll-mt-4">

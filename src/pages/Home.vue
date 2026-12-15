@@ -87,7 +87,7 @@ const displayedGoals = computed(() =>
 )
 
 const skillProgressDisplayStyle = computed(() =>
-  getDashboardWidgetOption('skill_progress', 'displayStyle', 'compact') === 'detailed'
+  getDashboardWidgetOption<string>('skill_progress', 'displayStyle', 'compact') === 'detailed'
     ? 'detailed'
     : 'compact',
 )

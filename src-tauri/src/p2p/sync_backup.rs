@@ -135,6 +135,19 @@ const CONSENT_SHARING_AND_SYNC_POLICY_KEYS: &[&str] = &[
     "sync.conflict_strategy",
     "sync.pending_conflicts",
     "sync.restored_local_hold",
+    // AI safeguards & memory consent must never be weakened or granted via backup restore.
+    "ai.local_only",
+    "ai.memory_enabled",
+    "ai.memory_proposals_enabled",
+    // Privacy, public profile publishing, credential sharing, and stop lists must
+    // never be re-enabled or cleared by restoring an older backup.
+    "privacy.profile_discoverable",
+    "privacy.profile_show_bio",
+    "privacy.profile_show_avatar",
+    "privacy.credential_sharing_enabled",
+    "privacy.credential_share_links_enabled",
+    "privacy.credential_selective_only",
+    "privacy.credential_stopped_ids",
 ];
 
 /// Keys that represent per-device layout/chrome state and must never be
@@ -187,6 +200,7 @@ const SENSITIVE_HISTORY_FRAGMENTS: &[&str] = &[
     "session_history",
     "integrity_evidence",
     "audit_log",
+    "disclosure_history",
 ];
 
 /// Explicit UI display toggles whose names contain a blocked fragment
@@ -263,6 +277,7 @@ pub fn sync_category_for_key(key: &str) -> Option<SyncCategoryId> {
                 || key.starts_with("video.")
                 || key.starts_with("settings.")
                 || key.starts_with("home.")
+                || key.starts_with("dashboard.")
                 || key.starts_with("workspaces.")
             {
                 Some(SyncCategoryId::Appearance)
@@ -272,11 +287,12 @@ pub fn sync_category_for_key(key: &str) -> Option<SyncCategoryId> {
                 || key.starts_with("learning.")
                 || key.starts_with("instructor.")
                 || key.starts_with("classrooms.")
+                || key.starts_with("automation.")
             {
                 Some(SyncCategoryId::Learning)
             } else if key.starts_with("notifications.") {
                 Some(SyncCategoryId::Notifications)
-            } else if key.starts_with("chat.") {
+            } else if key.starts_with("chat.") || key.starts_with("ai.") {
                 Some(SyncCategoryId::Chat)
             } else if key.starts_with("guardian.") {
                 Some(SyncCategoryId::Guardian)
@@ -285,6 +301,8 @@ pub fn sync_category_for_key(key: &str) -> Option<SyncCategoryId> {
             } else if key.starts_with("talent_index.")
                 || key.starts_with("credentials.")
                 || key.starts_with("organisations.")
+                || key.starts_with("privacy.")
+                || key.starts_with("plugins.")
             {
                 Some(SyncCategoryId::Privacy)
             } else {
@@ -1721,5 +1739,85 @@ mod tests {
         let still_held = list_restored_holds(target.conn()).unwrap();
         assert_eq!(still_held.len(), 1);
         assert_eq!(still_held[0].key, keys::CHAT_REVIEW_BEFORE_SEND.key);
+    }
+
+    #[test]
+    fn every_registered_sync_key_has_category_and_device_keys_are_excluded() {
+        let entries = registry::all_entries(&HashMap::new());
+        for entry in entries {
+            if entry.scope == Scope::Device {
+                assert_eq!(
+                    sync_category_for_key(&entry.key),
+                    None,
+                    "device-scoped key `{}` must not map to a sync category",
+                    entry.key
+                );
+                assert!(
+                    backup_category_for_key(&entry.key).is_err(),
+                    "device-scoped key `{}` must be excluded from backup",
+                    entry.key
+                );
+            } else if entry.key != setting_keys::SYNC_CATEGORIES.key
+                && entry.key != registry::keys::SYNC_AUTO.key
+            {
+                assert!(
+                    sync_category_for_key(&entry.key).is_some(),
+                    "sync-scoped key `{}` must not be silently skipped by sync_category_for_key",
+                    entry.key
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn combined_registry_backup_eligibility_preserves_safeguards_and_restrictions() {
+        // Portable preferences are eligible for backup/restore.
+        for (key, expected_cat) in [
+            ("dashboard.widget_config", SyncCategoryId::Appearance),
+            ("workspaces.list", SyncCategoryId::Appearance),
+            ("learning.reader_font_scale", SyncCategoryId::Learning),
+            ("notifications.availability", SyncCategoryId::Notifications),
+            (
+                "notifications.quiet_hours_enabled",
+                SyncCategoryId::Notifications,
+            ),
+            ("notifications.comm_classroom", SyncCategoryId::Notifications),
+            ("automation.rules", SyncCategoryId::Learning),
+        ] {
+            assert_eq!(
+                backup_category_for_key(key),
+                Ok(expected_cat),
+                "expected `{key}` to be backup-eligible in {expected_cat:?}"
+            );
+        }
+
+        // Safeguards, consent, stop lists, disclosure history, internal sync state,
+        // and plugin grant policies must NEVER be overwritten by backup restore.
+        for excluded_key in [
+            "ai.local_only",
+            "ai.memory_enabled",
+            "ai.memory_proposals_enabled",
+            "privacy.profile_discoverable",
+            "privacy.profile_show_bio",
+            "privacy.profile_show_avatar",
+            "privacy.credential_sharing_enabled",
+            "privacy.credential_share_links_enabled",
+            "privacy.credential_selective_only",
+            "privacy.credential_stopped_ids",
+            "privacy.credential_disclosure_history",
+            "sync.restored_local_hold",
+            "sync.pending_conflicts",
+            "sync.conflict_strategy",
+            "sync.categories",
+            "plugins.safe_mode",
+            "plugins.allow_persistent_grants",
+            "automation.reminders",
+            "automation.review_queue",
+        ] {
+            assert!(
+                backup_category_for_key(excluded_key).is_err(),
+                "expected `{excluded_key}` to be excluded from preference backups"
+            );
+        }
     }
 }

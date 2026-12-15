@@ -13,15 +13,24 @@ const INTERNAL_KEYS = new Set([
   'ui.window_geometry',
   'p2p.relay_registry_cache',
   'identity.local_did',
-  // Device-internal sync holds, pending conflict queues, and automation review
-  // queues must never be exposed to raw edits or cleared by bulk Settings reset.
+  // Device-internal sync holds, pending conflict queues, automation review
+  // queues, and append-only credential disclosure history must never be
+  // exposed to raw edits or cleared by bulk Settings reset.
   'sync.restored_local_hold',
   'sync.pending_conflicts',
   'automation.review_queue',
   'automation.reminders',
+  'privacy.credential_disclosure_history',
+])
+
+// Restrictions that users edit through dedicated panels and must never be
+// silently lifted by a generic bulk Settings reset.
+const BULK_RESET_PROTECTED_KEYS = new Set([
+  'privacy.credential_stopped_ids',
 ])
 
 const ESSENTIAL_CATEGORIES = new Set([
+  'AI',
   'Appearance',
   'Navigation',
   'Dashboard',
@@ -140,7 +149,7 @@ export function useSettingsHub() {
   async function resetWithUndo(keys: string[]): Promise<void> {
     const snapshot: { key: string; value: string }[] = []
     for (const key of keys) {
-      if (INTERNAL_KEYS.has(key)) continue
+      if (INTERNAL_KEYS.has(key) || BULK_RESET_PROTECTED_KEYS.has(key)) continue
       const entry = entries.value.find((e) => e.key === key)
       if (entry && !entry.is_default) {
         snapshot.push({ key, value: entry.current_value })

@@ -45,6 +45,24 @@ fn map_settings_error(e: SettingsError) -> String {
     e.to_string()
 }
 
+/// Internal state keys managed exclusively by dedicated domain commands
+/// (`commands::sync`, `credentials::disclosure`). Generic `set_setting` and
+/// `reset_setting` IPC calls must never overwrite or clear them.
+const IPC_PROTECTED_KEYS: &[&str] = &[
+    crate::p2p::sync::backup::setting_keys::SYNC_RESTORED_LOCAL_HOLD.key,
+    crate::p2p::sync::backup::setting_keys::SYNC_PENDING_CONFLICTS.key,
+    crate::credentials::disclosure::settings::PRIVACY_CREDENTIAL_DISCLOSURE_HISTORY.key,
+];
+
+fn ensure_ipc_mutable(key: &str) -> Result<(), String> {
+    if IPC_PROTECTED_KEYS.contains(&key) {
+        return Err(format!(
+            "setting `{key}` is managed internally and cannot be modified or reset via generic settings IPC"
+        ));
+    }
+    Ok(())
+}
+
 /// Return every registered setting with its current value, default
 /// value, and metadata. Refused while no profile is unlocked.
 #[tauri::command]
@@ -70,6 +88,7 @@ pub async fn set_setting(
     key: String,
     value: String,
 ) -> Result<(), String> {
+    ensure_ipc_mutable(&key)?;
     let changed_key = key.clone();
     let lease = state.profile_lease();
     state
@@ -93,6 +112,7 @@ pub async fn reset_setting(
     state: State<'_, AppState>,
     key: String,
 ) -> Result<(), String> {
+    ensure_ipc_mutable(&key)?;
     let changed_key = key.clone();
     let lease = state.profile_lease();
     state
@@ -107,4 +127,41 @@ pub async fn reset_setting(
     emit_changed(&app, Some(&changed_key));
     after_change(&app, lease, vec![changed_key]);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn generic_settings_ipc_rejects_internal_sync_and_disclosure_keys() {
+        for key in [
+            "sync.restored_local_hold",
+            "sync.pending_conflicts",
+            "privacy.credential_disclosure_history",
+        ] {
+            let err = ensure_ipc_mutable(key)
+                .expect_err(&format!("expected generic settings IPC to reject {key}"));
+            assert!(
+                err.contains(key),
+                "error should mention rejected key `{key}`: {err}"
+            );
+        }
+    }
+
+    #[test]
+    fn generic_settings_ipc_allows_user_editable_keys() {
+        for key in [
+            "ui.theme",
+            "ai.local_only",
+            "notifications.quiet_hours_enabled",
+            "privacy.credential_stopped_ids",
+            "dashboard.widget_config",
+        ] {
+            assert!(
+                ensure_ipc_mutable(key).is_ok(),
+                "expected generic settings IPC to allow {key}"
+            );
+        }
+    }
 }

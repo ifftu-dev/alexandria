@@ -22,7 +22,7 @@
  *   Handlers are de-registered when the component unmounts.
  */
 
-import { computed, reactive, ref, onMounted, onUnmounted, readonly, watch } from 'vue'
+import { computed, getCurrentInstance, reactive, ref, onMounted, onUnmounted, readonly, watch } from 'vue'
 import { i18n } from '@/i18n'
 import { isMac } from '@/composables/usePlatform'
 import { useSettings, type SettingEntry } from '@/composables/useSettings'
@@ -572,10 +572,12 @@ function registerAction(id: string, handler: () => void, options: { when?: () =>
   if (!handlers.has(id)) handlers.set(id, new Set())
   handlers.get(id)!.add(entry)
 
-  onUnmounted(() => {
-    handlers.get(id)?.delete(entry)
-    if (handlers.get(id)?.size === 0) handlers.delete(id)
-  })
+  if (getCurrentInstance()) {
+    onUnmounted(() => {
+      handlers.get(id)?.delete(entry)
+      if (handlers.get(id)?.size === 0) handlers.delete(id)
+    })
+  }
 }
 
 /** Update the binding for a shortcut with validation and conflict handling. Persists immediately and rolls back on IPC failure. */
@@ -698,9 +700,11 @@ export function comboFromEvent(e: KeyboardEvent): KeyCombo | null {
 export function useKeyboardShortcuts() {
   init()
 
-  onMounted(() => {
-    installListener()
-  })
+  if (getCurrentInstance()) {
+    onMounted(() => {
+      installListener()
+    })
+  }
 
   return {
     shortcuts: readonly(shortcuts) as Readonly<Record<string, ShortcutDefinition>>,

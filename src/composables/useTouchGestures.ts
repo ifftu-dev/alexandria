@@ -14,7 +14,7 @@
  *   drag/reorder surfaces are never disrupted.
  */
 
-import { computed, onMounted, reactive, readonly, ref, watch } from 'vue'
+import { computed, getCurrentInstance, onMounted, reactive, readonly, ref, watch } from 'vue'
 import { useSetting, useSettings } from '@/composables/useSettings'
 import {
   dispatchAction,
@@ -721,9 +721,11 @@ const gesturesReady = computed(() => {
 export function useTouchGestures() {
   init()
 
-  onMounted(() => {
-    installTouchListeners()
-  })
+  if (getCurrentInstance()) {
+    onMounted(() => {
+      installTouchListeners()
+    })
+  }
 
   return {
     enabled: readonly(enabled),
