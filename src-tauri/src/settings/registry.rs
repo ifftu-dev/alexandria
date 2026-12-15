@@ -407,21 +407,6 @@ pub mod keys {
     };
 
     // ── Home dashboard & workspaces ────────────────────────────
-    pub const HOME_WIDGETS: SettingKey<JsonSetting> = SettingKey {
-        key: "home.widgets",
-        scope: Scope::Sync,
-        allowed_values: None,
-        category: "Dashboard",
-        label: "Home dashboard widgets",
-        description: "Order and visibility of widgets on the Home dashboard.",
-        default: || {
-            JsonSetting(serde_json::json!({
-                "order": ["hero", "interviews", "cockpit", "goals", "enrolled", "recommended", "tutorials"],
-                "hidden": []
-            }))
-        },
-    };
-
     pub const WORKSPACES_LIST: SettingKey<JsonSetting> = SettingKey {
         key: "workspaces.list",
         scope: Scope::Sync,
@@ -1217,7 +1202,6 @@ pub fn all_entries(
         entry!(NAV_DESKTOP_LAYOUT),
         entry!(NAV_TOPBAR_PINNED),
         entry!(NAV_LANDING_PAGE),
-        entry!(HOME_WIDGETS),
         entry!(WORKSPACES_LIST),
         entry!(WORKSPACES_ACTIVE_ID),
         entry!(INSTRUCTOR_DASHBOARD_DENSITY),
@@ -1350,7 +1334,6 @@ pub fn lookup(key: &str) -> Option<KeyMeta> {
     check!(NAV_DESKTOP_LAYOUT);
     check!(NAV_TOPBAR_PINNED);
     check!(NAV_LANDING_PAGE);
-    check!(HOME_WIDGETS);
     check!(WORKSPACES_LIST);
     check!(WORKSPACES_ACTIVE_ID);
     check!(INSTRUCTOR_DASHBOARD_DENSITY);
@@ -1530,7 +1513,6 @@ mod tests {
             ("nav.desktop_layout", Scope::Device, "json"),
             ("nav.topbar_pinned", Scope::Device, "json"),
             ("nav.landing_page", Scope::Device, "string"),
-            ("home.widgets", Scope::Sync, "json"),
             ("workspaces.list", Scope::Sync, "json"),
             ("workspaces.active_id", Scope::Device, "string"),
         ];

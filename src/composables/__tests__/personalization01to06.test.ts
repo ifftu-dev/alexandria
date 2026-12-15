@@ -54,11 +54,11 @@ function buildRegistry(): SettingEntry[] {
     makeEntry({ key: 'nav.topbar_pinned', scope: 'device', kind: 'json', category: 'Navigation', default_value: '[]', current_value: '[]' }),
     makeEntry({ key: 'nav.landing_page', scope: 'device', category: 'Navigation', default_value: 'auto', current_value: 'auto' }),
     makeEntry({
-      key: 'home.widgets',
+      key: 'dashboard.widget_config',
       kind: 'json',
       category: 'Dashboard',
-      default_value: JSON.stringify({ order: ['hero', 'interviews', 'cockpit', 'goals', 'enrolled', 'recommended', 'tutorials'], hidden: [] }),
-      current_value: JSON.stringify({ order: ['hero', 'interviews', 'cockpit', 'goals', 'enrolled', 'recommended', 'tutorials'], hidden: [] }),
+      default_value: '{}',
+      current_value: '{}',
     }),
     makeEntry({ key: 'workspaces.list', kind: 'json', category: 'Workspaces', default_value: '[]', current_value: '[]' }),
     makeEntry({ key: 'workspaces.active_id', scope: 'device', category: 'Workspaces', default_value: 'all', current_value: 'all' }),
@@ -250,21 +250,23 @@ describe('Area 04: Appearance & Accessibility', () => {
 })
 
 describe('Area 05: Home Dashboard Widgets', () => {
-  it('reorders, hides, and resets widgets', async () => {
+  it('reorders, hides, and resets widgets via unified dashboard.widget_config', async () => {
     const { useSettings } = await import('../useSettings')
-    const { useHomeLayout } = await import('../useHomeLayout')
+    const { useWidgetConfig, useDashboardWidgetPreferences } = await import('../useWidgetConfig')
     await useSettings().initialize()
 
-    const home = useHomeLayout()
-    await home.saveWidgets({
-      order: ['goals', 'hero', 'enrolled', 'cockpit', 'interviews', 'recommended', 'tutorials'],
-      hidden: ['tutorials', 'recommended'],
-    })
-    expect(home.visibleWidgets.value).toEqual(['goals', 'hero', 'enrolled', 'cockpit', 'interviews'])
+    const editor = useWidgetConfig()
+    const prefs = useDashboardWidgetPreferences()
+    expect(prefs.isWidgetEnabled('continue_learning')).toBe(true)
 
-    await home.resetWidgets()
-    expect(home.config.value.hidden).toEqual([])
-    expect(home.config.value.order[0]).toBe('hero')
+    editor.setWidgetEnabled('continue_learning', false)
+    editor.moveWidget('skill_progress', -1)
+    await editor.save()
+
+    expect(prefs.isWidgetEnabled('continue_learning')).toBe(false)
+
+    await editor.resetAll()
+    expect(prefs.isWidgetEnabled('continue_learning')).toBe(true)
   })
 })
 

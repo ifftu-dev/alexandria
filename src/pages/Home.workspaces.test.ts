@@ -123,11 +123,11 @@ beforeEach(() => {
       is_default: true,
     }),
     makeEntry({
-      key: 'home.widgets',
+      key: 'dashboard.widget_config',
       kind: 'json',
       category: 'Dashboard',
-      default_value: JSON.stringify({ order: ['hero', 'interviews', 'cockpit', 'goals', 'enrolled', 'recommended', 'tutorials'], hidden: [] }),
-      current_value: JSON.stringify({ order: ['hero', 'interviews', 'cockpit', 'goals', 'enrolled', 'recommended', 'tutorials'], hidden: [] }),
+      default_value: '{}',
+      current_value: '{}',
     }),
     makeEntry({
       key: 'learner.targets',
@@ -184,7 +184,7 @@ describe('Home workspace filtering', () => {
           RouterLink: { template: '<a v-bind="$attrs"><slot /></a>' },
           CourseCard: { props: ['course'], template: '<div data-testid="course-card">{{ course.title }}</div>' },
           HomeInterviewCard: true,
-          HomeWidgetsPanel: true,
+          WidgetConfigPanel: true,
           LearningPathView: true,
           InfoTip: true,
           StatusBadge: true,

@@ -14,7 +14,6 @@ import { useGoals } from '@/composables/useGoals'
 import { useAccountStatus } from '@/composables/useAccountStatus'
 import { useDashboardWidgetPreferences } from '@/composables/useWidgetConfig'
 import { useAutomationRules } from '@/composables/useAutomationRules'
-import { usePluginAutomationI18n } from '@/domain/pluginAutomationMessages'
 import { ALL_LEARNING_WORKSPACE_ID, useWorkspaces } from '@/composables/useWorkspaces'
 import { StatusBadge, AppButton, InfoTip, AppModal, MotionList } from '@/components/ui'
 import WidgetConfigPanel from '@/components/settings/WidgetConfigPanel.vue'
@@ -28,9 +27,12 @@ import type {
   Course,
   DerivedSkillState,
   Enrollment,
+  FamilyActivity,
   FullReputationAssertion,
   Goal,
+  InboxItem,
   LearningPath,
+  PlannerWeek,
   PublicSkillGraph,
 } from '@/types'
 
@@ -49,9 +51,9 @@ const {
   getWidgetOption: getDashboardWidgetOption,
 } = useDashboardWidgetPreferences()
 const { reminders: automationReminders, dismissReminder } = useAutomationRules()
-const { pt: pluginAutomationText } = usePluginAutomationI18n()
 const guardianChildCount = ref(0)
-const instructorInboxCount = ref(0)
+const instructorInboxItems = ref<InboxItem[]>([])
+const familyPlannerActivities = ref<FamilyActivity[]>([])
 
 function widgetSlotOrder(id: Parameters<typeof isDashboardWidgetEnabled>[0]): number {
   const idx = dashboardWidgetOrder.value.indexOf(id)
@@ -67,6 +69,63 @@ const continueLearningShowProgress = computed(() =>
 const displayedEnrollments = computed(() =>
   filteredEnrollments.value.slice(0, Math.max(1, continueLearningMaxItems.value)),
 )
+
+const upcomingHorizonDays = computed(() => {
+  const raw = String(getDashboardWidgetOption('upcoming_deadlines', 'horizonDays', '7'))
+  return raw === '3' || raw === '14' ? raw : '7'
+})
+const upcomingHorizonLabelKey = computed<'plugins.widgets.options.days3' | 'plugins.widgets.options.days7' | 'plugins.widgets.options.days14'>(() => {
+  if (upcomingHorizonDays.value === '3') return 'plugins.widgets.options.days3'
+  if (upcomingHorizonDays.value === '14') return 'plugins.widgets.options.days14'
+  return 'plugins.widgets.options.days7'
+})
+const upcomingIncludeCompleted = computed(() =>
+  getDashboardWidgetOption('upcoming_deadlines', 'includeCompleted', false),
+)
+const displayedGoals = computed(() =>
+  filteredGoals.value.filter((g) => upcomingIncludeCompleted.value || !pathDone(goalPaths.value[g.id])),
+)
+
+const skillProgressDisplayStyle = computed(() =>
+  getDashboardWidgetOption('skill_progress', 'displayStyle', 'compact') === 'detailed'
+    ? 'detailed'
+    : 'compact',
+)
+const skillProgressShowTargets = computed(() =>
+  getDashboardWidgetOption('skill_progress', 'showTargets', true),
+)
+
+const reviewInboxMaxItems = computed(() =>
+  getDashboardWidgetOption('review_inbox', 'maxItems', 5),
+)
+const reviewInboxOnlyUnassigned = computed(() =>
+  getDashboardWidgetOption('review_inbox', 'onlyUnassigned', false),
+)
+const filteredInboxItems = computed(() =>
+  instructorInboxItems.value.filter((item) => !reviewInboxOnlyUnassigned.value || !item.reviewer_did),
+)
+const visibleInboxItems = computed(() =>
+  filteredInboxItems.value.slice(0, Math.max(1, reviewInboxMaxItems.value)),
+)
+
+const familyPlannerHorizonDays = computed(() => {
+  const raw = String(getDashboardWidgetOption('family_planner', 'horizonDays', '7'))
+  return raw === '3' || raw === '14' ? Number(raw) : 7
+})
+const familyPlannerCompact = computed(() =>
+  getDashboardWidgetOption('family_planner', 'compactMode', false),
+)
+const visibleFamilyActivities = computed(() => {
+  const now = new Date()
+  const startStr = now.toISOString().slice(0, 10)
+  const end = new Date(now.getTime() + familyPlannerHorizonDays.value * 86_400_000)
+  const endStr = end.toISOString().slice(0, 10)
+  return familyPlannerActivities.value.filter((act) => {
+    if (!act.scheduled_day) return true
+    return act.scheduled_day >= startStr && act.scheduled_day <= endStr
+  })
+})
+
 const remindersShowCompleted = computed(() =>
   getDashboardWidgetOption('automation_reminders', 'showCompleted', false),
 )
@@ -101,6 +160,13 @@ const myGraph = ref<PublicSkillGraph | null>(null)
 const derivedStates = ref<DerivedSkillState[]>([])
 const goalPaths = ref<Record<string, LearningPath>>({})
 const graphExpanded = ref(false)
+watch(
+  skillProgressDisplayStyle,
+  (style) => {
+    if (style === 'detailed') graphExpanded.value = true
+  },
+  { immediate: true },
+)
 
 // Goal detail modal — clicking a goal card on the dashboard opens its
 // learning path in place rather than navigating away.
@@ -210,9 +276,9 @@ onMounted(() => {
 onMounted(() => {
   loadCockpit().catch(() => {})
   if (isInstructor.value) {
-    void invoke<{ id: string }[]>('instructor_inbox')
-      .then((items) => { instructorInboxCount.value = items.length })
-      .catch(() => { instructorInboxCount.value = 0 })
+    void invoke<InboxItem[]>('instructor_inbox')
+      .then((items) => { instructorInboxItems.value = items })
+      .catch(() => { instructorInboxItems.value = [] })
   }
   if (isParent?.value) {
     void invoke<{ role: string }[]>('guardian_list_links')
@@ -220,6 +286,12 @@ onMounted(() => {
         guardianChildCount.value = links.filter((l) => l.role === 'guardian').length
       })
       .catch(() => { guardianChildCount.value = 0 })
+    const today = new Date().toISOString().slice(0, 10)
+    void invoke<PlannerWeek>('family_planner_week', { start: today })
+      .then((week) => {
+        familyPlannerActivities.value = [...(week?.activities ?? []), ...(week?.carry_over ?? [])]
+      })
+      .catch(() => { familyPlannerActivities.value = [] })
   }
 })
 
@@ -478,6 +550,7 @@ onMounted(async () => {
       <div
         v-if="isDashboardWidgetEnabled('skill_progress')"
         :style="{ order: widgetSlotOrder('skill_progress') }"
+        :data-display-style="skillProgressDisplayStyle"
         data-testid="home-widget-skill_progress"
       >
       <section class="mb-6">
@@ -560,7 +633,13 @@ onMounted(async () => {
       <div class="mb-3 flex items-center justify-between">
         <div class="flex items-center gap-2">
           <h2 class="text-base font-semibold text-foreground">{{ $t('dashboard.home.goals.title') }}</h2>
-          <span v-if="filteredGoals.length" class="text-xs text-muted-foreground">{{ filteredGoals.length }}</span>
+          <span v-if="displayedGoals.length" class="text-xs text-muted-foreground">{{ displayedGoals.length }}</span>
+          <span
+            data-testid="home-upcoming-horizon"
+            class="rounded-full border border-border bg-muted/50 px-2 py-0.5 text-[10px] font-medium text-muted-foreground"
+          >
+            {{ $t(upcomingHorizonLabelKey) }}
+          </span>
         </div>
         <button class="sb-view-all text-xs text-primary hover:underline" @click="router.push('/goals')">
           {{ $t('dashboard.home.goals.viewAll') }}
@@ -584,7 +663,7 @@ onMounted(async () => {
       >
         <!-- goal cards -->
         <button
-          v-for="t in filteredGoals"
+          v-for="t in displayedGoals"
           :key="t.id"
           class="goal-card pressable group *:pointer-events-none"
           @click="openGoalModal(t)"
@@ -655,7 +734,21 @@ onMounted(async () => {
             >
               <span class="graph-chip-dot" :style="{ background: bloomFill(n.bloom_level) }" />
               {{ n.name }}
+              <span
+                v-if="skillProgressDisplayStyle === 'detailed'"
+                data-testid="home-skill-bloom-detail"
+                class="ms-1 text-[10px] text-muted-foreground"
+              >
+                {{ $t('dashboard.home.graph.levelTitle', { level: n.bloom_level }) }}
+              </span>
             </button>
+          </div>
+          <div
+            v-if="skillProgressShowTargets && filteredGoals.length > 0"
+            data-testid="home-skill-targets"
+            class="mt-3 text-xs text-muted-foreground"
+          >
+            {{ $t('dashboard.home.goals.title') }}: {{ filteredGoals.length }}
           </div>
           <div class="mt-4">
             <AppButton variant="outline" size="sm" @click="router.push('/skills')">
@@ -915,32 +1008,60 @@ onMounted(async () => {
       <section
         v-if="isInstructor && isDashboardWidgetEnabled('review_inbox')"
         :style="{ order: widgetSlotOrder('review_inbox') }"
-        class="mb-6 rounded-xl border border-border bg-card p-4 flex flex-wrap items-center justify-between gap-3"
+        class="mb-6 rounded-xl border border-border bg-card p-4 space-y-3"
         data-testid="home-widget-review_inbox"
       >
-        <div>
-          <h2 class="text-sm font-semibold text-foreground">{{ pluginAutomationText('widgets.items.review_inbox.title') }}</h2>
-          <p class="text-xs text-muted-foreground mt-0.5">{{ pluginAutomationText('widgets.items.review_inbox.description') }}</p>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-sm font-semibold text-foreground">{{ $t('plugins.widgets.items.review_inbox.title') }}</h2>
+            <p class="text-xs text-muted-foreground mt-0.5">{{ $t('plugins.widgets.items.review_inbox.description') }}</p>
+          </div>
+          <AppButton variant="outline" size="xs" @click="router.push('/instructor/inbox')">
+            {{ $t('nav.primary.inbox') }} ({{ filteredInboxItems.length }})
+          </AppButton>
         </div>
-        <AppButton variant="outline" size="xs" @click="router.push('/instructor/inbox')">
-          {{ $t('nav.primary.inbox') }} ({{ instructorInboxCount }})
-        </AppButton>
+        <ul v-if="visibleInboxItems.length > 0" class="space-y-1.5">
+          <li
+            v-for="item in visibleInboxItems"
+            :key="item.id"
+            data-testid="home-review-inbox-item"
+            class="flex items-center justify-between gap-2 rounded-lg border border-border/70 bg-background/60 px-3 py-1.5 text-xs"
+          >
+            <span class="truncate font-medium text-foreground">{{ item.title }}</span>
+            <span v-if="item.subtitle" class="shrink-0 text-muted-foreground">{{ item.subtitle }}</span>
+          </li>
+        </ul>
       </section>
 
       <!-- Guardian Family Planner widget (role-gated) -->
       <section
         v-if="isParent && isDashboardWidgetEnabled('family_planner')"
         :style="{ order: widgetSlotOrder('family_planner') }"
-        class="mb-6 rounded-xl border border-border bg-card p-4 flex flex-wrap items-center justify-between gap-3"
+        :data-compact="String(familyPlannerCompact)"
+        class="mb-6 rounded-xl border border-border bg-card p-4 space-y-3"
         data-testid="home-widget-family_planner"
       >
-        <div>
-          <h2 class="text-sm font-semibold text-foreground">{{ pluginAutomationText('widgets.items.family_planner.title') }}</h2>
-          <p class="text-xs text-muted-foreground mt-0.5">{{ pluginAutomationText('widgets.items.family_planner.description') }}</p>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-sm font-semibold text-foreground">{{ $t('plugins.widgets.items.family_planner.title') }}</h2>
+            <p class="text-xs text-muted-foreground mt-0.5">{{ $t('plugins.widgets.items.family_planner.description') }}</p>
+          </div>
+          <AppButton variant="outline" size="xs" @click="router.push('/guardian?tab=planner')">
+            {{ $t('guardian.notebook.planner') }} ({{ guardianChildCount }})
+          </AppButton>
         </div>
-        <AppButton variant="outline" size="xs" @click="router.push('/guardian?tab=planner')">
-          {{ $t('guardian.notebook.planner') }} ({{ guardianChildCount }})
-        </AppButton>
+        <ul v-if="visibleFamilyActivities.length > 0" class="space-y-1.5">
+          <li
+            v-for="act in visibleFamilyActivities"
+            :key="act.id"
+            data-testid="home-family-activity-item"
+            class="flex items-center justify-between gap-2 rounded-lg border border-border/70 bg-background/60 px-3 text-xs"
+            :class="familyPlannerCompact ? 'py-1' : 'py-2'"
+          >
+            <span class="truncate font-medium text-foreground">{{ act.title }}</span>
+            <span v-if="!familyPlannerCompact" class="shrink-0 text-muted-foreground">{{ act.scheduled_day }}</span>
+          </li>
+        </ul>
       </section>
 
       <!-- Local Private Automation Reminders widget -->
@@ -951,7 +1072,7 @@ onMounted(async () => {
         data-testid="home-widget-automation_reminders"
       >
         <div class="flex items-center justify-between gap-2">
-          <h2 class="text-sm font-semibold text-foreground">{{ pluginAutomationText('widgets.items.automation_reminders.title') }}</h2>
+          <h2 class="text-sm font-semibold text-foreground">{{ $t('plugins.widgets.items.automation_reminders.title') }}</h2>
           <AppButton variant="ghost" size="xs" @click="router.push('/settings/plugins?group=automation')">
             {{ $t('settings.nav.heading') }}
           </AppButton>
@@ -973,7 +1094,7 @@ onMounted(async () => {
               size="xs"
               @click="dismissReminder(rem.id)"
             >
-              {{ pluginAutomationText('automation.reminders.dismiss') }}
+              {{ $t('plugins.automation.reminders.dismiss') }}
             </AppButton>
           </li>
         </ul>
