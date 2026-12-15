@@ -123,17 +123,6 @@ pub fn create_presentation_impl(
     );
     let envelope =
         sign_presentation(presentation, subject_signing_key).map_err(|e| e.to_string())?;
-    for cid in &req.credential_ids {
-        crate::credentials::disclosure::record_disclosure(
-            conn,
-            cid,
-            crate::credentials::disclosure::DisclosureKind::SelectivePresentation,
-            Some(req.audience.clone()),
-            req.reveal.clone(),
-            &created,
-        )
-        .map_err(|e| e.to_string())?;
-    }
     Ok(envelope)
 }
 
@@ -489,5 +478,74 @@ mod tests {
             &req
         )
         .is_err());
+    }
+
+    #[test]
+    fn create_presentation_preparation_does_not_record_disclosure_history() {
+        let (db, subject_key, subject, cred_id) = setup_with_credential();
+        let req = CreatePresentationRequest {
+            credential_ids: vec![cred_id.clone()],
+            reveal: vec!["credentialSubject.level".into()],
+            audience: "did:web:hirer".into(),
+            nonce: "n-prep".into(),
+        };
+        let _env = create_presentation_impl(
+            db.conn(),
+            &crate::crypto::did::test_hybrid(&subject_key),
+            &subject,
+            &req,
+        )
+        .unwrap();
+
+        assert!(crate::credentials::disclosure::list_history(db.conn())
+            .unwrap()
+            .is_empty());
+
+        crate::credentials::disclosure::record_confirmed_disclosure(
+            db.conn(),
+            &crate::credentials::disclosure::RecordDisclosureRequest {
+                credential_ids: vec![cred_id.clone()],
+                kind: crate::credentials::disclosure::DisclosureKind::SelectivePresentationCopied,
+                audience: Some("did:web:hirer".into()),
+                revealed_fields: vec!["credentialSubject.level".into()],
+            },
+            NOW,
+        )
+        .unwrap();
+        let history = crate::credentials::disclosure::list_history(db.conn()).unwrap();
+        assert_eq!(history.len(), 1);
+        assert_eq!(history[0].credential_id, cred_id);
+        assert_eq!(
+            history[0].kind,
+            crate::credentials::disclosure::DisclosureKind::SelectivePresentationCopied
+        );
+        assert_eq!(history[0].audience.as_deref(), Some("did:web:hirer"));
+        assert_eq!(history[0].revealed_fields, vec!["credentialSubject.level"]);
+    }
+
+    #[test]
+    fn create_presentation_enforces_stopped_credential_and_disabled_sharing() {
+        let (db, subject_key, subject, cred_id) = setup_with_credential();
+        let hybrid = crate::crypto::did::test_hybrid(&subject_key);
+        let req = CreatePresentationRequest {
+            credential_ids: vec![cred_id.clone()],
+            reveal: vec!["credentialSubject.level".into()],
+            audience: "did:web:hirer".into(),
+            nonce: "n-restrict".into(),
+        };
+
+        crate::credentials::disclosure::stop_future_sharing(db.conn(), &cred_id).unwrap();
+        assert!(create_presentation_impl(db.conn(), &hybrid, &subject, &req).is_err());
+
+        crate::credentials::disclosure::resume_future_sharing(db.conn(), &cred_id).unwrap();
+        assert!(create_presentation_impl(db.conn(), &hybrid, &subject, &req).is_ok());
+
+        crate::settings::SettingsStore::set(
+            db.conn(),
+            crate::credentials::disclosure::settings::PRIVACY_CREDENTIAL_SHARING_ENABLED,
+            false,
+        )
+        .unwrap();
+        assert!(create_presentation_impl(db.conn(), &hybrid, &subject, &req).is_err());
     }
 }

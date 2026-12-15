@@ -6,7 +6,14 @@
     "initializing": "Initializing…",
     "tagline": "I am, because we all are",
     "takingLonger": "Taking longer than expected",
-    "startupFailed": "Alexandria could not finish starting."
+    "startupFailed": "Alexandria could not finish starting.",
+    "startupErrors": {
+      "timeout": "Starting took too long. Retry, or restart Alexandria if this keeps happening.",
+      "profileBootstrapFailed": "Alexandria could not open your local profiles. Retry, or restart Alexandria.",
+      "navigationFailed": "Alexandria could not open the starting screen. Retry to try again.",
+      "hydrationFailed": "Alexandria could not load your saved settings. Retry, or restart Alexandria.",
+      "startupFailed": "Something interrupted startup. Retry, or restart Alexandria if this keeps happening."
+    }
   },
   "actions": {
     "save": "Save",

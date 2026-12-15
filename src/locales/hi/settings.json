@@ -432,7 +432,16 @@
     "sourceProfileDevice": "प्रोफ़ाइल ओवरराइड · यह डिवाइस",
     "roleBadge": "भूमिका: {role}",
     "matchingSettings": "मेल खाती सेटिंग्स",
-    "openSection": "अनुभाग खोलें"
+    "openSection": "अनुभाग खोलें",
+    "protectedBadge": "Protected",
+    "manageInPanel": "Open panel",
+    "dedicatedPanelOnly": "Managed in its section",
+    "secretUnset": "Not set",
+    "protectedSkippedNotice": "{count} protected privacy, security, plugin, AI, sharing, integrity, or skill-graph settings were left unchanged.",
+    "undoStaleWarning": "Undo was cancelled because {count} settings changed after the reset.",
+    "confirmRelaxTitle": "Confirm resetting protected setting",
+    "confirmRelaxBody": "Resetting \"{label}\" may relax a privacy, security, or safeguard restriction. Continue?",
+    "confirmRelaxAction": "Reset setting"
   },
   "navigation": {
     "title": "नेविगेशन",

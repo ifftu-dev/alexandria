@@ -282,7 +282,7 @@
       "neverSynced": "Nunca se sincronizan: claves de bóveda, frases semilla, claves API, concesiones de organizaciones o asistentes, vínculos de tutores y diseños locales.",
       "appearance": {
         "label": "Apariencia y multimedia",
-        "desc": "Tema, idioma, vista del grafo de habilidades y valores de vídeo"
+        "desc": "Tema, color de acento, idioma, vista del grafo de habilidades, widgets del panel, ajustes fijados y valores de vídeo"
       },
       "input": {
         "label": "Atajos de teclado",
@@ -290,19 +290,19 @@
       },
       "learning": {
         "label": "Progreso y metas de aprendizaje",
-        "desc": "Inscripciones, avance, marcadores, notas y objetivos"
+        "desc": "Inscripciones, progreso de lecciones, marcadores, notas, metas, preferencias de estudio y lectura, espacios de trabajo, aulas, vista de instructor y reglas de automatización"
       },
       "notifications": {
         "label": "Notificaciones",
-        "desc": "Preferencias dentro de la aplicación (los tokens push son locales)"
+        "desc": "Preferencias de notificaciones, horas de silencio y controles por canal (los tokens push permanecen en cada dispositivo)"
       },
       "chat": {
         "label": "Preferencias del chat de IA",
-        "desc": "Revisar antes de enviar y títulos automáticos"
+        "desc": "Preferencias del chat de IA, revisión antes de enviar, títulos automáticos y controles de salvaguarda del asistente"
       },
       "guardian": {
         "label": "Vista de tutor",
-        "desc": "Pantalla inicial de la vista de tutor"
+        "desc": "Pantalla de inicio de tutor y ajustes de vista infantil"
       },
       "integrity": {
         "label": "Controles de integridad",
@@ -310,7 +310,7 @@
       },
       "privacy": {
         "label": "Privacidad y visibilidad",
-        "desc": "Solicitudes de organizaciones, servidor de estado y consentimiento"
+        "desc": "Privacidad y visibilidad, visibilidad del grafo de habilidades, compartición de credenciales, opciones de organizaciones, permisos de complementos, servidor de estado y consentimiento del índice de talento"
       }
     },
     "conflicts": {
@@ -338,7 +338,10 @@
       "localValue": "Este dispositivo",
       "remoteValue": "Dispositivo vinculado",
       "keepLocalAction": "Mantener local",
-      "applyRemoteAction": "Aplicar remoto"
+      "applyRemoteAction": "Aplicar remoto",
+      "staleNotice": "Este conflicto cambió desde tu última revisión. Revisa los valores locales y remotos actualizados abajo antes de elegir.",
+      "refreshAction": "Actualizar y volver a revisar",
+      "relaxesRestrictionBadge": "Relaja una restricción de privacidad/seguridad"
     },
     "holds": {
       "heading": "Preferencias restauradas retenidas localmente ({count})",
@@ -353,7 +356,13 @@
       "confirmBody": "Liberar {count} preferencias restauradas permitirá que se propaguen a tus dispositivos vinculados en la próxima sincronización. Las no seleccionadas seguirán retenidas localmente.",
       "confirmAction": "Liberar para sincronizar",
       "releasedNotice": "Se liberaron {count} preferencias para la sincronización entre dispositivos.",
-      "heldAt": "Retenida desde {time}"
+      "heldAt": "Retenida desde {time}",
+      "currentValue": "Valor actual para sincronizar",
+      "restoredValue": "Restaurado originalmente",
+      "resetToDefault": "Restablecido al valor predeterminado",
+      "changedSinceRestore": "Cambiado desde la restauración",
+      "staleNotice": "Una o más preferencias retenidas cambiaron desde tu última revisión. Revisa los valores actualizados abajo antes de liberarlas.",
+      "refreshAction": "Actualizar y volver a revisar"
     },
     "backup": {
       "heading": "Copias cifradas de preferencias",
@@ -414,6 +423,13 @@
     "errors": {
       "partialSyncRefresh": "La sincronización terminó, pero falló parte de la actualización local: {detail}",
       "autoSyncPartial": "Se actualizó la sincronización automática, pero falló al reflejar el ajuste: {detail}"
+    },
+    "suspended": {
+      "title": "La replicación de sincronización está suspendida",
+      "body": "No se pudo leer o está dañada la política de categorías de sincronización o la regla de conflictos. La replicación entrante y saliente se detiene en lugar de volver silenciosamente a valores predeterminados o sobrescrituras automáticas.",
+      "pauseAllCategories": "Pausar todas las categorías (restablecimiento seguro)",
+      "setManualConflicts": "Establecer regla de conflictos en Pedir revisión (seguro)",
+      "retry": "Reintentar carga"
     }
   },
   "activityLog": {

@@ -375,6 +375,13 @@ pub struct SyncConflict {
     pub remote_updated_at: String,
     pub peer_id: String,
     pub detected_at: String,
+    /// Revision token binding conflict resolution to the exact reviewed local and remote state.
+    #[serde(default)]
+    pub review_revision: String,
+    /// Whether applying the remote value would relax a privacy, security,
+    /// safeguard, graph visibility, or sync category restriction.
+    #[serde(default)]
+    pub relaxes_restriction: bool,
 }
 
 /// User resolution choice for a pending conflict.
@@ -478,6 +485,27 @@ pub struct RestoredLocalHoldEntry {
     pub label: String,
     pub restored_value: String,
     pub held_at: String,
+    /// Unique revision token for this hold instance (regenerated on every restore).
+    #[serde(default)]
+    pub hold_revision: String,
+    /// Current effective local value that will participate in sync once released.
+    #[serde(default)]
+    pub current_value: String,
+    /// Whether the setting is currently at its default value (override row absent).
+    #[serde(default)]
+    pub is_default: bool,
+    /// Revision token binding release approval to the reviewed value, row revision,
+    /// hold revision, and pending conflict state.
+    #[serde(default)]
+    pub review_revision: String,
+}
+
+/// Explicit approval binding a hold release to the exact reviewed value and revision.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RestoredHoldReleaseApproval {
+    pub key: String,
+    pub expected_value: String,
+    pub expected_revision: String,
 }
 
 /// Outcome of selectively restoring verified preference entries.

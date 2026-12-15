@@ -15,9 +15,12 @@ import {
 } from '@/components/ui'
 import { useSyncBackup } from '@/composables/useSyncBackup'
 import {
+  ALL_OFF_SYNC_CATEGORY_POLICY,
   SYNC_CATEGORY_IDS,
   SYNC_CONFLICT_STRATEGIES,
   type BackupSettingDiff,
+  type RestoredHoldReleaseApproval,
+  type RestoredLocalHoldEntry,
   type SyncCategoryId,
   type SyncConflictStrategy,
 } from '@/types/syncBackup'
@@ -40,16 +43,22 @@ const {
   isAutoSync,
   offlinePeerCount,
   categoryPolicy,
+  categoryPolicyLoaded,
   policySaving,
   policyError,
   conflictStrategy,
+  conflictStrategyLoaded,
+  strategyError,
   conflicts,
   conflictSaving,
   conflictError,
+  conflictStale,
   restoredHolds,
   releasingHolds,
   holdError,
+  holdStale,
   lastReleasedCount,
+  replicationSuspended,
   exportingBackup,
   exportError,
   exportedBackup,
@@ -70,9 +79,12 @@ const {
   generatePairingCode,
   acceptPairingCode,
   toggleCategory,
+  recoverCategoryPolicy,
   updateConflictStrategy,
+  recoverConflictStrategy,
   resolveConflict,
   releaseRestoredHolds,
+  refreshReviewState,
   exportPreferenceBackup,
   inspectPreferenceBackup,
   restorePreferenceBackup,
@@ -181,11 +193,22 @@ async function handleAcceptCode() {
 
 // --- Durable restored local holds review & explicit release ---
 const selectedHoldKeys = ref<string[]>([])
-const pendingReleaseKeys = ref<string[] | null>(null)
+const pendingReleaseApprovals = ref<RestoredHoldReleaseApproval[] | null>(null)
+
+function toHoldApproval(hold: RestoredLocalHoldEntry): RestoredHoldReleaseApproval {
+  return {
+    key: hold.key,
+    expected_value: hold.current_value,
+    expected_revision: hold.review_revision,
+  }
+}
 
 watch(restoredHolds, (next) => {
   const valid = new Set(next.map((h) => h.key))
   selectedHoldKeys.value = selectedHoldKeys.value.filter((k) => valid.has(k))
+  // If holds refreshed while a release confirmation dialog was open, cancel it
+  // so the user must re-review the updated values and revisions.
+  pendingReleaseApprovals.value = null
 })
 
 function toggleHoldKey(key: string) {
@@ -206,14 +229,29 @@ function clearHoldSelection() {
 
 function askReleaseKeys(keys: string[]) {
   if (keys.length === 0) return
-  pendingReleaseKeys.value = [...keys]
+  const byKey = new Map(restoredHolds.value.map((h) => [h.key, h]))
+  const approvals: RestoredHoldReleaseApproval[] = []
+  for (const key of keys) {
+    const hold = byKey.get(key)
+    if (hold) approvals.push(toHoldApproval(hold))
+  }
+  if (approvals.length === 0) return
+  pendingReleaseApprovals.value = approvals
 }
 
 async function confirmReleaseHolds() {
-  if (!pendingReleaseKeys.value?.length) return
-  const keys = [...pendingReleaseKeys.value]
-  pendingReleaseKeys.value = null
-  await releaseRestoredHolds(keys)
+  if (!pendingReleaseApprovals.value?.length) return
+  const approvals = [...pendingReleaseApprovals.value]
+  pendingReleaseApprovals.value = null
+  await releaseRestoredHolds(approvals)
+}
+
+async function handleSafePauseAllCategories() {
+  await recoverCategoryPolicy({ ...ALL_OFF_SYNC_CATEGORY_POLICY })
+}
+
+async function handleSafeManualConflictStrategy() {
+  await recoverConflictStrategy('manual')
 }
 
 // --- Encrypted preference backup export ---
@@ -301,7 +339,7 @@ watch(activeProfileId, (nextId, prevId) => {
   selectedRestoreKeys.value = []
   selectedHoldKeys.value = []
   confirmRestoreOpen.value = false
-  pendingReleaseKeys.value = null
+  pendingReleaseApprovals.value = null
   pendingRemoveDevice.value = null
   restorePassphrase.value = ''
   exportPassphrase.value = ''
@@ -458,7 +496,7 @@ onMounted(() => {
           <AppButton
             v-if="activeTab === 'sync'"
             :loading="syncing"
-            :disabled="!isNodeRunning"
+            :disabled="!isNodeRunning || replicationSuspended"
             @click="syncNow"
           >
             {{ syncing ? t('dashboard.sync.syncing') : t('dashboard.sync.syncNow') }}
@@ -492,6 +530,47 @@ onMounted(() => {
         role="tabpanel"
         class="mt-6 space-y-8 px-4 sm:px-6 lg:px-8"
       >
+        <!-- Suspended replication banner (unreadable or malformed policy/strategy) -->
+        <AppAlert v-if="replicationSuspended" variant="error">
+          <p class="font-medium">{{ t('dashboard.sync.suspended.title') }}</p>
+          <p class="mt-0.5 text-xs opacity-90">
+            {{ t('dashboard.sync.suspended.body') }}
+          </p>
+          <p v-if="policyError" class="mt-1 font-mono text-[0.7rem] opacity-90">
+            {{ policyError }}
+          </p>
+          <p v-if="strategyError" class="mt-1 font-mono text-[0.7rem] opacity-90">
+            {{ strategyError }}
+          </p>
+          <div class="mt-3 flex flex-wrap gap-2">
+            <AppButton
+              v-if="!categoryPolicyLoaded || policyError"
+              variant="outline"
+              size="xs"
+              :loading="policySaving"
+              @click="handleSafePauseAllCategories"
+            >
+              {{ t('dashboard.sync.suspended.pauseAllCategories') }}
+            </AppButton>
+            <AppButton
+              v-if="!conflictStrategyLoaded || strategyError"
+              variant="outline"
+              size="xs"
+              :loading="conflictSaving"
+              @click="handleSafeManualConflictStrategy"
+            >
+              {{ t('dashboard.sync.suspended.setManualConflicts') }}
+            </AppButton>
+            <AppButton
+              variant="ghost"
+              size="xs"
+              @click="refreshReviewState"
+            >
+              {{ t('dashboard.sync.suspended.retry') }}
+            </AppButton>
+          </div>
+        </AppAlert>
+
         <!-- Offline node notice -->
         <AppAlert v-if="!isNodeRunning" variant="warning">
           <p class="font-medium">{{ t('dashboard.sync.offline.nodeStoppedTitle') }}</p>
@@ -622,7 +701,17 @@ onMounted(() => {
             </p>
           </div>
 
-          <AppAlert v-if="holdError" variant="error">{{ holdError }}</AppAlert>
+          <AppAlert v-if="holdError" variant="error">
+            <p>{{ holdStale ? t('dashboard.sync.holds.staleNotice') : holdError }}</p>
+            <p v-if="holdStale" class="mt-0.5 font-mono text-[0.7rem] opacity-90">
+              {{ holdError }}
+            </p>
+            <div class="mt-2">
+              <AppButton variant="outline" size="xs" @click="refreshReviewState">
+                {{ t('dashboard.sync.holds.refreshAction') }}
+              </AppButton>
+            </div>
+          </AppAlert>
           <AppAlert v-if="lastReleasedCount" variant="success">
             {{ t('dashboard.sync.holds.releasedNotice', { count: lastReleasedCount }) }}
           </AppAlert>
@@ -668,9 +757,24 @@ onMounted(() => {
                     <div class="flex flex-wrap items-center gap-2">
                       <span class="font-medium text-foreground">{{ hold.label }}</span>
                       <AppBadge variant="warning">{{ t('dashboard.sync.holds.badge') }}</AppBadge>
+                      <AppBadge v-if="hold.is_default" variant="secondary">
+                        {{ t('dashboard.sync.holds.resetToDefault') }}
+                      </AppBadge>
+                      <AppBadge
+                        v-else-if="hold.current_value !== hold.restored_value"
+                        variant="primary"
+                      >
+                        {{ t('dashboard.sync.holds.changedSinceRestore') }}
+                      </AppBadge>
                     </div>
-                    <p class="font-mono text-[0.7rem] text-muted-foreground">
-                      {{ hold.key }} = {{ hold.restored_value }}
+                    <p class="font-mono text-[0.7rem] text-foreground">
+                      {{ t('dashboard.sync.holds.currentValue') }}: {{ hold.key }} = {{ hold.current_value }}
+                    </p>
+                    <p
+                      v-if="hold.current_value !== hold.restored_value"
+                      class="font-mono text-[0.7rem] text-muted-foreground"
+                    >
+                      {{ t('dashboard.sync.holds.restoredValue') }}: {{ hold.restored_value }}
                     </p>
                     <p class="text-[0.7rem] text-muted-foreground">
                       {{ t('dashboard.sync.holds.heldAt', { time: hold.held_at }) }}
@@ -719,7 +823,7 @@ onMounted(() => {
               </div>
               <AppSwitch
                 :model-value="categoryPolicy[cat]"
-                :disabled="policySaving"
+                :disabled="policySaving || !categoryPolicyLoaded"
                 :label="t(`dashboard.sync.categories.${cat}.label`)"
                 @update:model-value="toggleCategory(cat, $event)"
               />
@@ -742,7 +846,18 @@ onMounted(() => {
             </p>
           </div>
 
-          <AppAlert v-if="conflictError" variant="warning">{{ conflictError }}</AppAlert>
+          <AppAlert v-if="strategyError" variant="error">{{ strategyError }}</AppAlert>
+          <AppAlert v-if="conflictError" variant="warning">
+            <p>{{ conflictStale ? t('dashboard.sync.conflicts.staleNotice') : conflictError }}</p>
+            <p v-if="conflictStale" class="mt-0.5 font-mono text-[0.7rem] opacity-90">
+              {{ conflictError }}
+            </p>
+            <div class="mt-2">
+              <AppButton variant="outline" size="xs" @click="refreshReviewState">
+                {{ t('dashboard.sync.conflicts.refreshAction') }}
+              </AppButton>
+            </div>
+          </AppAlert>
 
           <div>
             <label
@@ -762,11 +877,11 @@ onMounted(() => {
                 :key="strat"
                 type="button"
                 role="radio"
-                :aria-checked="conflictStrategy === strat"
-                :disabled="conflictSaving"
+                :aria-checked="conflictStrategyLoaded && conflictStrategy === strat"
+                :disabled="conflictSaving || !conflictStrategyLoaded"
                 class="pressable selection-indicator rounded-lg border p-3 text-left transition-colors duration-(--duration-base) focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 :class="
-                  conflictStrategy === strat
+                  conflictStrategyLoaded && conflictStrategy === strat
                     ? 'border-primary bg-primary/5'
                     : 'border-border bg-background hover:border-border/80'
                 "
@@ -801,9 +916,14 @@ onMounted(() => {
                     <p class="text-sm font-medium text-foreground">{{ conflict.label }}</p>
                     <p class="font-mono text-xs text-muted-foreground">{{ conflict.key }}</p>
                   </div>
-                  <AppBadge variant="warning">
-                    {{ t(`dashboard.sync.categories.${conflict.category}.label`) }}
-                  </AppBadge>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <AppBadge v-if="conflict.relaxes_restriction" variant="error">
+                      {{ t('dashboard.sync.conflicts.relaxesRestrictionBadge') }}
+                    </AppBadge>
+                    <AppBadge variant="warning">
+                      {{ t(`dashboard.sync.categories.${conflict.category}.label`) }}
+                    </AppBadge>
+                  </div>
                 </div>
 
                 <div class="grid gap-3 sm:grid-cols-2 text-xs">
@@ -836,7 +956,7 @@ onMounted(() => {
                     variant="outline"
                     size="sm"
                     :disabled="conflictSaving"
-                    @click="resolveConflict(conflict.key, 'keep_local')"
+                    @click="resolveConflict(conflict, 'keep_local')"
                   >
                     {{ t('dashboard.sync.conflicts.keepLocalAction') }}
                   </AppButton>
@@ -844,7 +964,7 @@ onMounted(() => {
                     variant="primary"
                     size="sm"
                     :disabled="conflictSaving"
-                    @click="resolveConflict(conflict.key, 'apply_remote')"
+                    @click="resolveConflict(conflict, 'apply_remote')"
                   >
                     {{ t('dashboard.sync.conflicts.applyRemoteAction') }}
                   </AppButton>
@@ -1094,7 +1214,17 @@ onMounted(() => {
               {{ t('dashboard.sync.holds.releaseSelected', { count: restoredHolds.length }) }}
             </AppButton>
           </div>
-          <AppAlert v-if="holdError" variant="error">{{ holdError }}</AppAlert>
+          <AppAlert v-if="holdError" variant="error">
+            <p>{{ holdStale ? t('dashboard.sync.holds.staleNotice') : holdError }}</p>
+            <p v-if="holdStale" class="mt-0.5 font-mono text-[0.7rem] opacity-90">
+              {{ holdError }}
+            </p>
+            <div class="mt-2">
+              <AppButton variant="outline" size="xs" @click="refreshReviewState">
+                {{ t('dashboard.sync.holds.refreshAction') }}
+              </AppButton>
+            </div>
+          </AppAlert>
         </div>
 
         <!-- Export encrypted backup -->
@@ -1432,17 +1562,17 @@ onMounted(() => {
 
     <!-- Explicit release of locally-held restored preferences -->
     <ConfirmDialog
-      :open="pendingReleaseKeys !== null"
+      :open="pendingReleaseApprovals !== null"
       :title="t('dashboard.sync.holds.confirmTitle')"
       :message="
-        pendingReleaseKeys
-          ? t('dashboard.sync.holds.confirmBody', { count: pendingReleaseKeys.length })
+        pendingReleaseApprovals
+          ? t('dashboard.sync.holds.confirmBody', { count: pendingReleaseApprovals.length })
           : ''
       "
       :confirm-label="t('dashboard.sync.holds.confirmAction')"
       :loading="releasingHolds"
       @confirm="confirmReleaseHolds"
-      @cancel="pendingReleaseKeys = null"
+      @cancel="pendingReleaseApprovals = null"
     />
   </div>
 </template>

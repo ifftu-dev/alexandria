@@ -6,7 +6,14 @@
     "initializing": "प्रारंभ हो रहा है…",
     "tagline": "मैं हूँ, क्योंकि हम सब हैं",
     "takingLonger": "उम्मीद से ज़्यादा समय लग रहा है",
-    "startupFailed": "Alexandria शुरू होना पूरा नहीं कर सका।"
+    "startupFailed": "Alexandria शुरू होना पूरा नहीं कर सका।",
+    "startupErrors": {
+      "timeout": "शुरू होने में बहुत अधिक समय लग गया। फिर से प्रयास करें, या ऐसा बार-बार होने पर Alexandria को पुनः प्रारंभ करें।",
+      "profileBootstrapFailed": "Alexandria आपकी स्थानीय प्रोफ़ाइल नहीं खोल सका। फिर से प्रयास करें या Alexandria को पुनः प्रारंभ करें।",
+      "navigationFailed": "Alexandria प्रारंभिक स्क्रीन नहीं खोल सका। फिर से प्रयास करें।",
+      "hydrationFailed": "Alexandria आपकी सहेजी गई सेटिंग्स लोड नहीं कर सका। फिर से प्रयास करें या Alexandria को पुनः प्रारंभ करें।",
+      "startupFailed": "प्रारंभ के दौरान कोई बाधा आई। फिर से प्रयास करें, या ऐसा बार-बार होने पर Alexandria को पुनः प्रारंभ करें।"
+    }
   },
   "actions": {
     "save": "सहेजें",

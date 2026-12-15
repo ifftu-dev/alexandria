@@ -1,4 +1,10 @@
-import { createRouter, createWebHistory, type RouteLocationNormalized } from 'vue-router'
+import {
+  createRouter,
+  createWebHistory,
+  isNavigationFailure,
+  NavigationFailureType,
+  type RouteLocationNormalized,
+} from 'vue-router'
 import type { AccountRole } from '@/types'
 
 const router = createRouter({
@@ -564,9 +570,29 @@ export async function profileAccess(to: RouteLocationNormalized) {
   return true
 }
 
-let initialNavigationError: unknown = null
+export type RouterNavigationErrorCode =
+  | 'navigation_aborted'
+  | 'navigation_cancelled'
+  | 'navigation_duplicated'
+  | 'navigation_failed'
 
-export function getInitialNavigationError(): unknown {
+const knownRouteNames = new Set(
+  router
+    .getRoutes()
+    .map(record => record.name)
+    .filter((name): name is string => typeof name === 'string'),
+)
+
+function classifyNavigationError(error: unknown): RouterNavigationErrorCode {
+  if (isNavigationFailure(error, NavigationFailureType.aborted)) return 'navigation_aborted'
+  if (isNavigationFailure(error, NavigationFailureType.cancelled)) return 'navigation_cancelled'
+  if (isNavigationFailure(error, NavigationFailureType.duplicated)) return 'navigation_duplicated'
+  return 'navigation_failed'
+}
+
+let initialNavigationError: RouterNavigationErrorCode | null = null
+
+export function getInitialNavigationError(): RouterNavigationErrorCode | null {
   return initialNavigationError
 }
 
@@ -575,10 +601,14 @@ export function clearInitialNavigationError(): void {
 }
 
 router.onError((error, to) => {
+  const code = classifyNavigationError(error)
   if (router.currentRoute.value.matched.length === 0) {
-    initialNavigationError = error
+    initialNavigationError = code
   }
-  console.error(`[router] navigation error for ${to?.fullPath ?? '<unknown>'}:`, error)
+  const safeRoute = typeof to?.name === 'string' && knownRouteNames.has(to.name)
+    ? to.name
+    : 'unknown'
+  console.error(`[router] navigation_error route=${safeRoute} code=${code}`)
 })
 
 router.beforeEach(async to => {

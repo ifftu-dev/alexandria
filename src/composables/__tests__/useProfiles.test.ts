@@ -244,6 +244,31 @@ describe('profile lock lifecycle', () => {
     expect(service.lockState.value).toBe('idle')
     expect(failing).toHaveBeenCalledTimes(2)
   })
+
+  it('logs only allowlisted codes when profile lifecycle callbacks fail', async () => {
+    const { useProfiles, onProfileReady, onProfileLocked } = await freshProfiles()
+    const service = useProfiles()
+    const privateProfileMarker = 'profile-secret-cb-4091'
+    const privatePathMarker = '/Users/bob/vault-4091/settings.sqlite'
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+
+    onProfileReady(() => {
+      throw new Error(`ready failed ${privateProfileMarker} ${privatePathMarker}`)
+    })
+    onProfileLocked(() => {
+      throw new Error(`lock failed ${privateProfileMarker} ${privatePathMarker}`)
+    })
+
+    await service.unlockProfile('profile-1', 'password')
+    expect(warnSpy).toHaveBeenCalledWith('[useProfiles] warning code=profile_ready_callback_failed')
+
+    await expect(service.lockProfile()).rejects.toThrow('Profile cleanup did not finish')
+    expect(warnSpy).toHaveBeenCalledWith('[useProfiles] warning code=profile_locked_callback_failed')
+
+    const logged = JSON.stringify(warnSpy.mock.calls)
+    expect(logged).not.toContain(privateProfileMarker)
+    expect(logged).not.toContain(privatePathMarker)
+  })
 })
 
 it('recovers a committed handover when its reply is lost and clears the old session', async () => {

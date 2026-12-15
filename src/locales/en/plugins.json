@@ -169,7 +169,8 @@
     "revokeAllTitle": "Revoke all plugin permissions?",
     "revokeAllBody": "This turns off all {count} granted permission(s) across installed plugins. Each plugin will ask again the next time it needs access.",
     "revokedAllSuccess": "Revoked {count} permission grant(s).",
-    "statusUpdated": "Plugin safety setting updated."
+    "statusUpdated": "Plugin safety setting updated.",
+    "grantPersistFailed": "Could not save that permission: {error}. Access was not granted."
   },
   "widgets": {
     "heading": "Dashboard widgets",

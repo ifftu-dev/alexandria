@@ -11,11 +11,12 @@
  * plain text. `?setting=<key>` scrolls to that setting and highlights it
  * (the global Settings search links here that way).
  */
-import { ref, computed, onMounted, watch, nextTick } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { useDisplayNames } from '@/composables/useDisplayNames'
+import { onProfileLocked, useProfiles } from '@/composables/useProfiles'
 import { usePluginSafeMode } from '@/composables/usePluginSafeMode'
 import { isCommunityPlugin } from '@/domain/pluginSafeMode'
 import { animateMotion, useMotion } from '@/composables/useMotion'
@@ -44,8 +45,34 @@ const route = useRoute()
 const router = useRouter()
 const { invoke } = useLocalApi()
 const { displayName, ensureNames } = useDisplayNames()
+const profiles = useProfiles()
 const { safeMode, allowPersistentGrants, revokeGrants } = usePluginSafeMode()
 const { reduced: motionReduced } = useMotion()
+
+let viewGeneration = 0
+let unlistenProfileLocked: (() => void) | null = null
+
+function resetViewForProfileChange() {
+  viewGeneration += 1
+  plugin.value = null
+  manifest.value = null
+  allPlugins.value = []
+  allManifests.value = {}
+  permissions.value = []
+  values.value = {}
+  actionError.value = null
+  loadError.value = null
+}
+
+watch(
+  [profiles.activeProfileId, profiles.isLockBlocked],
+  ([nextId, locked], [prevId]) => {
+    if (locked || nextId !== prevId) {
+      resetViewForProfileChange()
+    }
+  },
+  { flush: 'sync' },
+)
 
 const loading = ref(true)
 const loadError = ref<string | null>(null)
@@ -118,7 +145,16 @@ async function load() {
   revealTargetSetting()
 }
 
-onMounted(load)
+onMounted(() => {
+  unlistenProfileLocked = onProfileLocked(resetViewForProfileChange)
+  void load()
+})
+
+onBeforeUnmount(() => {
+  viewGeneration += 1
+  unlistenProfileLocked?.()
+  unlistenProfileLocked = null
+})
 
 // ---- Search target: ?setting=<key> --------------------------------------
 const targetSetting = computed(() => (typeof route.query.setting === 'string' ? route.query.setting : null))
@@ -294,19 +330,25 @@ function scopeLabel(scope: string): string {
 }
 
 async function revoke(cap: PluginCapability) {
+  const gen = viewGeneration
   actionError.value = null
   try {
     // Grants belong to the plugin (manifest id), not to this version.
     const pluginId = plugin.value?.plugin_id
     if (!pluginId) return
     await invoke('plugin_revoke_capability', { pluginId, capability: cap })
-    permissions.value = await invoke<PluginPermissionRecord[]>('plugin_list_permissions', { pluginId })
+    if (gen !== viewGeneration) return
+    const updated = await invoke<PluginPermissionRecord[]>('plugin_list_permissions', { pluginId })
+    if (gen !== viewGeneration) return
+    permissions.value = updated
   } catch (e) {
+    if (gen !== viewGeneration) return
     actionError.value = t('settings.plugins.revokeFailed', { msg: String(e) })
   }
 }
 
 async function revokeAllForPlugin() {
+  const gen = viewGeneration
   actionError.value = null
   const pluginId = plugin.value?.plugin_id
   if (!pluginId || permissions.value.length === 0) return
@@ -314,9 +356,13 @@ async function revokeAllForPlugin() {
     await revokeGrants(
       permissions.value.map((p) => ({ pluginId, capability: p.capability })),
     )
-    permissions.value = await invoke<PluginPermissionRecord[]>('plugin_list_permissions', { pluginId })
+    if (gen !== viewGeneration) return
+    const updated = await invoke<PluginPermissionRecord[]>('plugin_list_permissions', { pluginId })
+    if (gen !== viewGeneration) return
+    permissions.value = updated
     announce(t('plugins.safeMode.statusUpdated'))
   } catch (e) {
+    if (gen !== viewGeneration) return
     actionError.value = t('settings.plugins.revokeFailed', { msg: String(e) })
   }
 }

@@ -181,6 +181,12 @@ pub enum CredentialError {
     CredentialSharingStopped(String),
     #[error("full credential sharing is turned off; use selective disclosure instead")]
     SelectiveDisclosureRequired,
+    #[error("credential share links are turned off in privacy settings")]
+    ShareLinksDisabled,
+    #[error("disclosure kind `{0}` is legacy and cannot be recorded for new deliveries")]
+    LegacyDisclosureKind(String),
+    #[error("disclosure requires at least one credential id")]
+    EmptyDisclosureCredentials,
 
     // --- Failures beneath ------------------------------------------------
     #[error(transparent)]

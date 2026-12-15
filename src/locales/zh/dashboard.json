@@ -282,7 +282,7 @@
       "neverSynced": "永不同步：保险库密钥、助记词、API 密钥、组织或助手授权、监护人链接以及仅限本设备的布局。",
       "appearance": {
         "label": "外观与媒体",
-        "desc": "主题、语言、技能图谱视图和视频默认设置"
+        "desc": "主题、强调色、语言、技能图谱视图、仪表盘组件、固定设置和视频默认值"
       },
       "input": {
         "label": "键盘快捷键",
@@ -290,19 +290,19 @@
       },
       "learning": {
         "label": "学习进度与目标",
-        "desc": "课程报名、学习进度、书签、笔记和学习目标"
+        "desc": "课程报名、课时进度、书签、笔记、目标、学习与阅读偏好、工作区、课堂、教师视图和自动化规则"
       },
       "notifications": {
         "label": "通知",
-        "desc": "应用内通知偏好（推送令牌仅保留在本设备）"
+        "desc": "通知偏好、勿扰时段和频道开关（推送令牌仅保留在本设备）"
       },
       "chat": {
         "label": "AI 聊天偏好",
-        "desc": "发送前确认和自动生成标题设置"
+        "desc": "AI 聊天偏好、发送前审核、自动标题和助手安全保护开关"
       },
       "guardian": {
         "label": "监护人视图",
-        "desc": "监护人主页起始界面偏好"
+        "desc": "监护人主起始页和儿童视图覆盖设置"
       },
       "integrity": {
         "label": "诚信检查",
@@ -310,7 +310,7 @@
       },
       "privacy": {
         "label": "隐私与可见性",
-        "desc": "组织请求、状态主机与人才索引同意设置"
+        "desc": "隐私与可见性、技能图谱可见性、凭证共享、组织开关、插件授权设置、状态主机和人才索引同意"
       }
     },
     "conflicts": {
@@ -338,7 +338,10 @@
       "localValue": "此设备",
       "remoteValue": "已配对设备",
       "keepLocalAction": "保留本地",
-      "applyRemoteAction": "应用远端"
+      "applyRemoteAction": "应用远端",
+      "staleNotice": "自您上次审核以来，此冲突已发生变化。请选择前先查看下方更新后的本地和远程值。",
+      "refreshAction": "刷新并重新审核",
+      "relaxesRestrictionBadge": "放宽隐私/安全限制"
     },
     "holds": {
       "heading": "本地暂留的已恢复偏好 ({count})",
@@ -353,7 +356,13 @@
       "confirmBody": "放行 {count} 项已恢复的偏好后，它们将在下次同步时传播到您的已配对设备。未选中的项目将继续保留在本地。",
       "confirmAction": "放行同步",
       "releasedNotice": "已放行 {count} 项偏好参与跨设备同步。",
-      "heldAt": "暂留于 {time}"
+      "heldAt": "暂留于 {time}",
+      "currentValue": "将同步的当前值",
+      "restoredValue": "最初恢复的值",
+      "resetToDefault": "已重置为默认值",
+      "changedSinceRestore": "恢复后已修改",
+      "staleNotice": "自您上次审核以来，一项或多项本地保留的偏好已发生变化。释放前请先查看下方更新后的值。",
+      "refreshAction": "刷新并重新审核"
     },
     "backup": {
       "heading": "加密偏好备份",
@@ -414,6 +423,13 @@
     "errors": {
       "partialSyncRefresh": "同步已完成，但刷新本地状态时部分失败：{detail}",
       "autoSyncPartial": "自动同步已更新，但同步写入设置失败：{detail}"
+    },
+    "suspended": {
+      "title": "同步复制已暂停",
+      "body": "无法读取同步类别策略或冲突规则，或其格式已损坏。为避免静默回退到默认值或自动覆盖，入站和出站复制均已暂停。",
+      "pauseAllCategories": "暂停所有类别（安全重置）",
+      "setManualConflicts": "将冲突规则设为“询问我审核”（安全）",
+      "retry": "重试加载"
     }
   },
   "activityLog": {

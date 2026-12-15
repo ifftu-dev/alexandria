@@ -28,6 +28,17 @@ export const DEFAULT_SYNC_CATEGORY_POLICY: SyncCategoryPolicy = {
   privacy: true,
 }
 
+export const ALL_OFF_SYNC_CATEGORY_POLICY: SyncCategoryPolicy = {
+  appearance: false,
+  input: false,
+  learning: false,
+  notifications: false,
+  chat: false,
+  guardian: false,
+  integrity: false,
+  privacy: false,
+}
+
 export const SYNC_CONFLICT_STRATEGIES = [
   'lww',
   'keep_local',
@@ -49,6 +60,8 @@ export interface SyncConflict {
   remote_updated_at: string
   peer_id: string
   detected_at: string
+  review_revision: string
+  relaxes_restriction?: boolean
 }
 
 export interface SyncPeerOutcome {
@@ -124,6 +137,16 @@ export interface RestoredLocalHoldEntry {
   label: string
   restored_value: string
   held_at: string
+  hold_revision: string
+  current_value: string
+  is_default: boolean
+  review_revision: string
+}
+
+export interface RestoredHoldReleaseApproval {
+  key: string
+  expected_value: string
+  expected_revision: string
 }
 
 export interface BackupRestoreResult {

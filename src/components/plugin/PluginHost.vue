@@ -37,6 +37,7 @@ import { listen } from '@tauri-apps/api/event'
 import type { UnlistenFn } from '@tauri-apps/api/event'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { usePluginSafeMode } from '@/composables/usePluginSafeMode'
+import { onProfileLocked, useProfiles } from '@/composables/useProfiles'
 import { useNetwork, waitsForWifi } from '@/composables/useNetwork'
 import { WIFI_RECHECK_MS } from '@/composables/useCourseDownloads'
 import { parseDownloadError } from '@/utils/pluginDownload'
@@ -102,6 +103,7 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const { invoke } = useLocalApi()
 const { safeMode, allowPersistentGrants, isPluginBlocked, resolveGrantScope } = usePluginSafeMode()
+const profiles = useProfiles()
 const { refresh: refreshNetwork } = useNetwork()
 
 /** What `plugin_download_state` reports before the plugin is stored. */
@@ -115,6 +117,7 @@ interface DownloadInfo {
 /** How often an activity that needs a connection tries again. */
 const OFFLINE_RETRY_MS = 30_000
 
+const installedPlugin = ref<InstalledPlugin | null>(null)
 const manifest = ref<PluginManifest | null>(null)
 const permissions = ref<PluginPermissionRecord[]>([])
 const loading = ref(true)
@@ -131,6 +134,10 @@ const loadError = ref<string | null>(null)
  *  manifest lookup, which would only report "not installed". */
 const installError = ref<string | null>(null)
 const refusalReason = ref<string | null>(null)
+const permissionError = ref<string | null>(null)
+let sessionGeneration = 0
+let persistentPolicyGeneration = 0
+let unlistenProfileLocked: (() => void) | null = null
 /** Shown in the activity's place while its plugin is not on this device. */
 const download = ref<{ view: DownloadView; name: string; bytes: number; done: number; needed: number } | null>(null)
 /** The learner chose "Download now" on mobile data. */
@@ -162,6 +169,7 @@ interface PendingCapability {
   reason: string
 }
 const pendingCapability = ref<PendingCapability | null>(null)
+const inFlightCapability = ref<PendingCapability | null>(null)
 // Requests that arrived while a prompt was already open. Instead of
 // auto-denying them (which breaks plugins that fire a request per user action,
 // e.g. clicking a "Start" button that needs the mic), they queue and are
@@ -258,6 +266,10 @@ function submissionPrompt(): string | null {
  *  version's manifest declares counts, so a version that drops a capability
  *  cannot use an old grant for it, and one that adds a capability is asked. */
 const grantedCapabilities = computed<PluginCapability[]>(() => {
+  if (refusalReason.value) return []
+  if (installedPlugin.value && (!installedPlugin.value.enabled || isPluginBlocked(installedPlugin.value))) {
+    return []
+  }
   const declared = new Set(manifest.value?.capabilities ?? [])
   const granted = new Set<PluginCapability>()
   for (const p of permissions.value) {
@@ -268,10 +280,81 @@ const grantedCapabilities = computed<PluginCapability[]>(() => {
   return Array.from(granted).filter((c) => declared.has(c))
 })
 
+function cancelPendingCapabilities() {
+  const toCancel: PendingCapability[] = []
+  if (inFlightCapability.value) {
+    toCancel.push(inFlightCapability.value)
+    inFlightCapability.value = null
+  }
+  if (pendingCapability.value) {
+    toCancel.push(pendingCapability.value)
+    pendingCapability.value = null
+  }
+  if (pendingQueue.value.length > 0) {
+    toCancel.push(...pendingQueue.value)
+    pendingQueue.value = []
+  }
+  for (const req of toCancel) {
+    iframeRef.value?.resolveCapabilityRequest(req.requestId, false)
+  }
+}
+
+function revokeActiveRuntimeAccess() {
+  const declared = new Set(manifest.value?.capabilities ?? [])
+  const active = new Set<PluginCapability>()
+  for (const p of permissions.value) {
+    if (p.scope === 'always' && declared.has(p.capability)) active.add(p.capability)
+  }
+  for (const c of sessionGrants.value) {
+    if (declared.has(c)) active.add(c)
+  }
+  for (const c of onceGrants.value) {
+    if (declared.has(c)) active.add(c)
+  }
+  for (const cap of active) {
+    iframeRef.value?.sendCapabilityRevoked(cap)
+  }
+  if (sessionGrants.value.size > 0) sessionGrants.value = new Set()
+  if (onceGrants.value.size > 0) onceGrants.value = new Set()
+  void Promise.resolve(invoke('plugin_clear_media_grants')).catch(() => {})
+}
+
+function pauseForSafeMode() {
+  sessionGeneration += 1
+  cancelPendingCapabilities()
+  revokeActiveRuntimeAccess()
+  pluginReady.value = false
+  pluginProgress.value = null
+  permissionError.value = null
+  refusalReason.value = t('plugins.safeMode.hostBlocked')
+}
+
+function resetForProfileChange() {
+  sessionGeneration += 1
+  persistentPolicyGeneration += 1
+  stopRecheck()
+  unlistenDownload?.()
+  unlistenDownload = null
+  cancelPendingCapabilities()
+  revokeActiveRuntimeAccess()
+  installedPlugin.value = null
+  manifest.value = null
+  permissions.value = []
+  pluginCid.value = ''
+  pluginReady.value = false
+  pluginProgress.value = null
+  permissionError.value = null
+  refusalReason.value = null
+  loadError.value = null
+  installError.value = null
+  download.value = null
+}
+
 // When granting a `once` capability we also need to actually emit it
 // to the iframe for this single render. We clear it on teardown.
 
 onMounted(() => {
+  unlistenProfileLocked = onProfileLocked(resetForProfileChange)
   void invoke('frontend_log', { message: `[PluginHost] onMounted pluginId=${pluginId.value || '<empty>'} elementId=${props.element.id}` })
   void load()
 })
@@ -355,25 +438,32 @@ async function store(): Promise<boolean> {
 }
 
 async function load() {
+  const gen = ++sessionGeneration
   stopRecheck()
   loading.value = true
   loadError.value = null
   installError.value = null
+  refusalReason.value = null
+  permissionError.value = null
+  installedPlugin.value = null
   if (!pluginId.value || !minVersion.value) {
     loadError.value = t('plugins.host.noCid')
     loading.value = false
     return
   }
   if (!(await store())) {
-    loading.value = false
+    if (gen === sessionGeneration) loading.value = false
     return
   }
+  if (gen !== sessionGeneration) return
   try {
     const installed = await invoke<InstalledPlugin | null>('plugin_resolve', {
       pluginId: pluginId.value,
       minVersion: minVersion.value,
     })
+    if (gen !== sessionGeneration) return
     if (!installed) throw new Error(`${pluginId.value} ${minVersion.value} is not installed`)
+    installedPlugin.value = installed
     pluginCid.value = installed.plugin_cid
     const [m, perms, savedState, settings] = await Promise.all([
       invoke<PluginManifest>('plugin_get_manifest', { pluginCid: pluginCid.value }),
@@ -387,6 +477,7 @@ async function load() {
         () => ({}) as PluginSettingValues,
       ),
     ])
+    if (gen !== sessionGeneration) return
     pluginSettings.value = settings ?? {}
     if (savedState) {
       try {
@@ -399,18 +490,21 @@ async function load() {
       refusalReason.value = t('plugins.host.disabled')
       manifest.value = m
       permissions.value = perms
+      invoke('plugin_clear_media_grants').catch(() => {})
       return
     }
     if (isPluginBlocked(installed)) {
       refusalReason.value = t('plugins.safeMode.hostBlocked')
       manifest.value = m
       permissions.value = perms
+      invoke('plugin_clear_media_grants').catch(() => {})
       return
     }
     let configHash: string | null | undefined
     frozenAttemptNumber = null
     if (durableReview.value && props.enrollmentId) {
       const [latest] = await loadAttemptHistory()
+      if (gen !== sessionGeneration) return
       legacyAttempt = latest
       if (latest && (!latest.submitted_at || latest.config.max_attempts === latest.number)) {
         frozenAttemptNumber = latest.number
@@ -418,7 +512,9 @@ async function load() {
       } else {
         try {
           publishedConfig.value = await readEnrolledConfig()
+          if (gen !== sessionGeneration) return
         } catch (error) {
+          if (gen !== sessionGeneration) return
           if (!latest) throw error
           frozenAttemptNumber = latest.number
           publishedConfig.value = JSON.stringify(latest.config)
@@ -430,6 +526,7 @@ async function load() {
       if (configHash) {
         if (!/^[0-9a-f]{64}$/.test(configHash)) throw new Error('Invalid lesson content hash')
         publishedConfig.value = await invoke<string>('content_resolve_text', { identifier: configHash, maxBytes: 2_000_000 })
+        if (gen !== sessionGeneration) return
       }
     }
     manifest.value = m
@@ -444,11 +541,61 @@ async function load() {
       refusalReason.value = t('plugins.host.noGrader')
     }
   } catch (e) {
-    loadError.value = t('plugins.host.loadFailed', { error: String(e) })
+    if (gen === sessionGeneration) {
+      loadError.value = t('plugins.host.loadFailed', { error: String(e) })
+    }
   } finally {
-    loading.value = false
+    if (gen === sessionGeneration) {
+      loading.value = false
+    }
   }
 }
+
+watch(
+  safeMode,
+  (enabled) => {
+    if (enabled) {
+      // Safe mode always blocks new capability grants, including on built-ins.
+      cancelPendingCapabilities()
+      if (installedPlugin.value && isPluginBlocked(installedPlugin.value)) {
+        pauseForSafeMode()
+      }
+    } else if (
+      refusalReason.value === t('plugins.safeMode.hostBlocked') &&
+      installedPlugin.value?.enabled
+    ) {
+      refusalReason.value = null
+      void load()
+    }
+  },
+  { flush: 'sync' },
+)
+
+watch(
+  allowPersistentGrants,
+  (allowed) => {
+    if (!allowed) {
+      persistentPolicyGeneration += 1
+      if (inFlightCapability.value) {
+        const req = inFlightCapability.value
+        inFlightCapability.value = null
+        iframeRef.value?.resolveCapabilityRequest(req.requestId, false)
+        drainCapabilityQueue()
+      }
+    }
+  },
+  { flush: 'sync' },
+)
+
+watch(
+  [profiles.activeProfileId, profiles.isLockBlocked],
+  ([nextId, locked], [prevId]) => {
+    if (locked || nextId !== prevId) {
+      resetForProfileChange()
+    }
+  },
+  { flush: 'sync' },
+)
 
 // Mirror the granted media capabilities into the platform layer.
 //
@@ -460,13 +607,19 @@ async function load() {
 watch(
   grantedCapabilities,
   async (granted) => {
+    const gen = sessionGeneration
+    const camera = granted.includes('camera')
+    const microphone = granted.includes('microphone')
     try {
-      await invoke('plugin_set_media_grants', {
-        camera: granted.includes('camera'),
-        microphone: granted.includes('microphone'),
-      })
+      await invoke(
+        'plugin_set_media_grants',
+        camera || microphone
+          ? { camera, microphone, pluginId: pluginId.value }
+          : { camera: false, microphone: false },
+      )
     }
     catch (e) {
+      if (gen !== sessionGeneration) return
       // Non-fatal: the platform default is to deny, so a failure here costs a
       // working camera rather than opening one.
       console.warn('[PluginHost] could not sync media grants', e)
@@ -476,12 +629,14 @@ watch(
 )
 
 onBeforeUnmount(() => {
+  sessionGeneration += 1
+  unlistenProfileLocked?.()
+  unlistenProfileLocked = null
   stopRecheck()
   unlistenDownload?.()
   // Once-grants do not persist beyond a single plugin mount.
-  onceGrants.value.clear()
-  pendingCapability.value = null
-  pendingQueue.value = []
+  onceGrants.value = new Set()
+  cancelPendingCapabilities()
   // Consent given to this plugin must not be inherited by the next one.
   invoke('plugin_clear_media_grants').catch(() => {})
 })
@@ -495,7 +650,11 @@ function onReady(declared: string[]) {
 }
 
 function onRequestCapability(requestId: number, name: PluginCapability, reason: string) {
-  if (safeMode.value) {
+  if (
+    safeMode.value ||
+    refusalReason.value !== null ||
+    (installedPlugin.value && isPluginBlocked(installedPlugin.value))
+  ) {
     iframeRef.value?.resolveCapabilityRequest(requestId, false)
     return
   }
@@ -512,10 +671,11 @@ function onRequestCapability(requestId: number, name: PluginCapability, reason: 
     iframeRef.value?.sendCapabilityGranted(name, 'session')
     return
   }
-  // A prompt is already open — queue this request instead of denying it, so a
-  // plugin that requests the capability again (e.g. a second Start click) isn't
-  // spuriously rejected. It resolves when the current decision is made.
-  if (pendingCapability.value) {
+  // A prompt is already open or a grant write is in flight — queue this
+  // request instead of denying it, so a plugin that requests the capability
+  // again (e.g. a second Start click) isn't spuriously rejected. It resolves
+  // when the current decision settles.
+  if (pendingCapability.value || inFlightCapability.value) {
     pendingQueue.value.push({ requestId, name, reason })
     return
   }
@@ -525,6 +685,19 @@ function onRequestCapability(requestId: number, name: PluginCapability, reason: 
 /** After a decision, resolve any queued requests: auto-grant ones the user just
  *  allowed, and promote the next still-ungranted request to the active prompt. */
 function drainCapabilityQueue() {
+  if (
+    safeMode.value ||
+    refusalReason.value !== null ||
+    (installedPlugin.value && isPluginBlocked(installedPlugin.value))
+  ) {
+    const queued = pendingQueue.value
+    pendingQueue.value = []
+    for (const q of queued) {
+      iframeRef.value?.resolveCapabilityRequest(q.requestId, false)
+    }
+    return
+  }
+  if (inFlightCapability.value) return
   const still: PendingCapability[] = []
   for (const q of pendingQueue.value) {
     if (grantedCapabilities.value.includes(q.name)) {
@@ -544,40 +717,91 @@ async function onPermissionDecision(decision: 'once' | 'session' | 'always' | 'd
   const pending = pendingCapability.value
   if (!pending) return
   pendingCapability.value = null
+  permissionError.value = null
 
   const iframe = iframeRef.value
   if (!iframe) return
 
-  if (decision === 'deny') {
+  if (
+    decision === 'deny' ||
+    safeMode.value ||
+    refusalReason.value !== null ||
+    (installedPlugin.value && isPluginBlocked(installedPlugin.value))
+  ) {
     iframe.resolveCapabilityRequest(pending.requestId, false)
     drainCapabilityQueue()
     return
   }
 
+  const gen = sessionGeneration
+  const policyGen = persistentPolicyGeneration
+  const targetPluginId = pluginId.value
+  const targetPluginCid = pluginCid.value
   const effectiveDecision = resolveGrantScope(decision)
 
   if (effectiveDecision === 'always') {
+    inFlightCapability.value = pending
     try {
       await invoke('plugin_grant_capability', {
-        pluginId: pluginId.value,
+        pluginId: targetPluginId,
         capability: pending.name,
         scope: 'always' as PluginPermissionScope,
       })
+      if (
+        gen !== sessionGeneration ||
+        policyGen !== persistentPolicyGeneration ||
+        safeMode.value ||
+        !allowPersistentGrants.value ||
+        targetPluginId !== pluginId.value ||
+        targetPluginCid !== pluginCid.value
+      ) {
+        return
+      }
       // Reload permissions so the granted-capability computed updates.
-      permissions.value = await invoke<PluginPermissionRecord[]>('plugin_list_permissions', {
-        pluginId: pluginId.value,
+      const updated = await invoke<PluginPermissionRecord[]>('plugin_list_permissions', {
+        pluginId: targetPluginId,
       })
+      if (
+        gen !== sessionGeneration ||
+        policyGen !== persistentPolicyGeneration ||
+        safeMode.value ||
+        !allowPersistentGrants.value ||
+        targetPluginId !== pluginId.value ||
+        targetPluginCid !== pluginCid.value
+      ) {
+        return
+      }
+      permissions.value = updated
     } catch (e) {
       console.error('[alex] failed to persist capability grant', e)
+      if (
+        gen === sessionGeneration &&
+        policyGen === persistentPolicyGeneration &&
+        inFlightCapability.value?.requestId === pending.requestId
+      ) {
+        inFlightCapability.value = null
+        permissionError.value = t('plugins.safeMode.grantPersistFailed', { error: String(e) })
+        iframeRef.value?.resolveCapabilityRequest(pending.requestId, false)
+        drainCapabilityQueue()
+      }
+      return
+    } finally {
+      if (inFlightCapability.value?.requestId === pending.requestId) {
+        inFlightCapability.value = null
+      }
     }
   } else if (effectiveDecision === 'session') {
-    sessionGrants.value.add(pending.name)
+    if (gen !== sessionGeneration || safeMode.value) return
+    sessionGrants.value = new Set([...sessionGrants.value, pending.name])
   } else if (effectiveDecision === 'once') {
-    onceGrants.value.add(pending.name)
+    if (gen !== sessionGeneration || safeMode.value) return
+    onceGrants.value = new Set([...onceGrants.value, pending.name])
   }
 
-  iframe.resolveCapabilityRequest(pending.requestId, true)
-  iframe.sendCapabilityGranted(pending.name, effectiveDecision)
+  if (gen !== sessionGeneration || safeMode.value || refusalReason.value !== null) return
+
+  iframeRef.value?.resolveCapabilityRequest(pending.requestId, true)
+  iframeRef.value?.sendCapabilityGranted(pending.name, effectiveDecision)
   drainCapabilityQueue()
 }
 
@@ -590,12 +814,14 @@ async function onPermissionDecision(decision: 'once' | 'session' | 'always' | 'd
 async function onPickFiles(requestId: number, options: unknown) {
   const iframe = iframeRef.value
   if (!iframe) return
+  const gen = sessionGeneration
   const opts = (options ?? {}) as { multiple?: boolean; accept?: string[] }
   try {
     const selection = await openFileDialog({
       multiple: opts.multiple ?? true,
       directory: false,
     })
+    if (gen !== sessionGeneration) return
     const paths = selection == null ? [] : Array.isArray(selection) ? selection : [selection]
     const files = await Promise.all(
       paths.map(async (p) => {
@@ -606,8 +832,10 @@ async function onPickFiles(requestId: number, options: unknown) {
         return { name, size: data.byteLength, data }
       }),
     )
+    if (gen !== sessionGeneration) return
     iframe.resolvePickFiles(requestId, { files })
   } catch (e) {
+    if (gen !== sessionGeneration) return
     iframe.resolvePickFiles(requestId, { files: [] }, String(e))
   }
 }
@@ -880,6 +1108,7 @@ async function onSubmit(requestId: number, submission: unknown, metadata: unknow
   const contentJson = props.element.content_inline ?? publishedConfig.value ?? '{}'
   const submissionJson = JSON.stringify(submission ?? {})
 
+  const gen = sessionGeneration
   try {
     const score = await invoke<ScoreRecord>('plugin_submit_and_grade', {
       pluginId: pluginId.value,
@@ -894,6 +1123,7 @@ async function onSubmit(requestId: number, submission: unknown, metadata: unknow
       // world-readable. Backend defaults to private when this is false/omitted.
       publishEvidence: false,
     })
+    if (gen !== sessionGeneration) return
     if (score.practice === 'screen_updating') {
       // Graded on an earlier screen: practice only, so no credential changed.
       // The practice banner says why.
@@ -908,6 +1138,7 @@ async function onSubmit(requestId: number, submission: unknown, metadata: unknow
     iframeRef.value?.sendSubmitAck(blake3HexHint(), score.score)
     emit('scored-complete', score.score)
   } catch (e) {
+    if (gen !== sessionGeneration) return
     // The wasmtime grader is desktop-only, so on mobile the backend answers
     // with a `GraderUnavailable:` marker instead of grading. That's an
     // expected platform limit, not a failure — surface it as a plain notice
@@ -992,6 +1223,17 @@ function onIframeError(msg: string) {
     </AppAlert>
 
     <template v-else-if="manifest">
+      <!-- Failed capability persistence: never grant silently, surface the error. -->
+      <AppAlert
+        v-if="permissionError"
+        variant="error"
+        role="alert"
+        data-testid="plugin-permission-error"
+        class="mb-3"
+      >
+        {{ permissionError }}
+      </AppAlert>
+
       <!-- Grading unavailable on this platform. The plugin still runs, so this
            sits above the iframe rather than replacing it. -->
       <AppAlert v-if="gradeNotice" variant="warning" class="mb-3">

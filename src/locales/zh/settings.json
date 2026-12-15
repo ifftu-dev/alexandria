@@ -432,7 +432,16 @@
     "sourceProfileDevice": "配置文件覆盖 · 此设备",
     "roleBadge": "角色：{role}",
     "matchingSettings": "匹配的设置",
-    "openSection": "打开分组"
+    "openSection": "打开分组",
+    "protectedBadge": "Protected",
+    "manageInPanel": "Open panel",
+    "dedicatedPanelOnly": "Managed in its section",
+    "secretUnset": "Not set",
+    "protectedSkippedNotice": "{count} protected privacy, security, plugin, AI, sharing, integrity, or skill-graph settings were left unchanged.",
+    "undoStaleWarning": "Undo was cancelled because {count} settings changed after the reset.",
+    "confirmRelaxTitle": "Confirm resetting protected setting",
+    "confirmRelaxBody": "Resetting \"{label}\" may relax a privacy, security, or safeguard restriction. Continue?",
+    "confirmRelaxAction": "Reset setting"
   },
   "navigation": {
     "title": "导航",

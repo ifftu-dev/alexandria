@@ -282,7 +282,7 @@
       "neverSynced": "Jamais synchronisés : clés de coffre, phrases mnémoniques, clés API, autorisations d’organisations ou d’assistants, liens de tuteur et dispositions locales.",
       "appearance": {
         "label": "Apparence et médias",
-        "desc": "Thème, langue, vue du graphe de compétences et réglages vidéo"
+        "desc": "Thème, couleur d’accent, langue, vue du graphe de compétences, widgets du tableau de bord, réglages épinglés et réglages vidéo"
       },
       "input": {
         "label": "Raccourcis clavier",
@@ -290,19 +290,19 @@
       },
       "learning": {
         "label": "Progression et objectifs",
-        "desc": "Inscriptions, progression des leçons, signets, notes et objectifs"
+        "desc": "Inscriptions, progression des leçons, signets, notes, objectifs, préférences d’étude et de lecture, espaces de travail, classes, vue formateur et règles d’automatisation"
       },
       "notifications": {
         "label": "Notifications",
-        "desc": "Préférences dans l’application (les jetons push restent locaux)"
+        "desc": "Préférences de notification, heures calmes et canaux (les jetons push restent locaux)"
       },
       "chat": {
         "label": "Préférences du chat IA",
-        "desc": "Vérification avant envoi et titres automatiques"
+        "desc": "Préférences du chat IA, vérification avant envoi, titres automatiques et protections de l’assistant"
       },
       "guardian": {
         "label": "Vue tuteur",
-        "desc": "Écran d’accueil de l’espace tuteur"
+        "desc": "Écran d’accueil tuteur et réglages de vue enfant"
       },
       "integrity": {
         "label": "Contrôles d’intégrité",
@@ -310,7 +310,7 @@
       },
       "privacy": {
         "label": "Confidentialité et visibilité",
-        "desc": "Demandes d’organisations, hôte de statut et consentement"
+        "desc": "Confidentialité et visibilité, visibilité du graphe de compétences, partage d’attestations, options d’organisations, autorisations d’extensions, hôte de statut et consentement"
       }
     },
     "conflicts": {
@@ -338,7 +338,10 @@
       "localValue": "Cet appareil",
       "remoteValue": "Appareil associé",
       "keepLocalAction": "Garder local",
-      "applyRemoteAction": "Appliquer distant"
+      "applyRemoteAction": "Appliquer distant",
+      "staleNotice": "Ce conflit a changé depuis votre dernière vérification. Examinez les valeurs locales et distantes mises à jour ci-dessous avant de choisir.",
+      "refreshAction": "Actualiser et revérifier",
+      "relaxesRestrictionBadge": "Assouplit une restriction de confidentialité/sécurité"
     },
     "holds": {
       "heading": "Préférences restaurées retenues localement ({count})",
@@ -353,7 +356,13 @@
       "confirmBody": "Libérer {count} préférences restaurées leur permettra d’être envoyées à vos appareils associés lors de la prochaine synchronisation. Les autres restent retenues localement.",
       "confirmAction": "Autoriser la synchro",
       "releasedNotice": "{count} préférences libérées pour la synchronisation entre appareils.",
-      "heldAt": "Retenue depuis {time}"
+      "heldAt": "Retenue depuis {time}",
+      "currentValue": "Valeur actuelle à synchroniser",
+      "restoredValue": "Valeur restaurée à l’origine",
+      "resetToDefault": "Réinitialisée par défaut",
+      "changedSinceRestore": "Modifiée depuis la restauration",
+      "staleNotice": "Une ou plusieurs préférences retenues ont changé depuis votre dernière vérification. Examinez les valeurs mises à jour ci-dessous avant de les libérer.",
+      "refreshAction": "Actualiser et revérifier"
     },
     "backup": {
       "heading": "Sauvegardes chiffrées des préférences",
@@ -414,6 +423,13 @@
     "errors": {
       "partialSyncRefresh": "La synchronisation est terminée, mais l’actualisation locale a partiellement échoué : {detail}",
       "autoSyncPartial": "La synchronisation automatique a été mise à jour, mais la mise à jour du paramètre a échoué : {detail}"
+    },
+    "suspended": {
+      "title": "La réplication de synchronisation est suspendue",
+      "body": "Votre politique de catégories de synchronisation ou votre règle de conflit est illisible ou mal formée. La réplication entrante et sortante est mise en pause au lieu de revenir silencieusement aux valeurs par défaut ou à un écrasement automatique.",
+      "pauseAllCategories": "Mettre toutes les catégories en pause (réinitialisation sûre)",
+      "setManualConflicts": "Définir la règle de conflit sur Me demander de vérifier (sûr)",
+      "retry": "Réessayer le chargement"
     }
   },
   "activityLog": {

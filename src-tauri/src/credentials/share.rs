@@ -31,13 +31,17 @@ use crate::domain::vc::{
 /// clients that truncate long URLs.
 pub const MAX_LINK_CHARS: usize = 32_000;
 
-/// Share the credential `credential_id` names, as of `now`.
+/// Prepare a share for the credential `credential_id` names, as of `now`.
 ///
 /// `signer` signs the device's own status lists for the share file.
 /// `verify_page` is the network profile's verify page address; without one
 /// no link is offered. `descriptor` is the organisation descriptor of the
 /// domain the issuer names, when the caller resolved it, so the preview
 /// states organisation backing as a checker that looks the domain up would.
+///
+/// Preparation enforces current disclosure restrictions but never records a
+/// disclosure history entry; history is only recorded after a confirmed
+/// delivery action (copy, export/download initiation, or share-sheet handoff).
 pub fn share(
     conn: &Connection,
     credential_id: &str,
@@ -58,12 +62,6 @@ pub fn share(
         Ok(link) => (Some(link), None),
         Err(withheld) => (None, Some(withheld)),
     };
-    let kind = if link.is_some() {
-        disclosure::DisclosureKind::ShareLink
-    } else {
-        disclosure::DisclosureKind::ShareFile
-    };
-    disclosure::record_disclosure(conn, credential_id, kind, None, Vec::new(), now)?;
     Ok(CredentialShare {
         share_file,
         link,

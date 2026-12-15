@@ -408,7 +408,16 @@
     "sourceProfileDevice": "Profile override · This device",
     "roleBadge": "Role: {role}",
     "matchingSettings": "Matching settings",
-    "openSection": "Open section"
+    "openSection": "Open section",
+    "protectedBadge": "Protected",
+    "manageInPanel": "Open panel",
+    "dedicatedPanelOnly": "Managed in its section",
+    "secretUnset": "Not set",
+    "protectedSkippedNotice": "{count} protected privacy, security, plugin, AI, sharing, integrity, or skill-graph settings were left unchanged.",
+    "undoStaleWarning": "Undo was cancelled because {count} settings changed after the reset.",
+    "confirmRelaxTitle": "Confirm resetting protected setting",
+    "confirmRelaxBody": "Resetting \"{label}\" may relax a privacy, security, or safeguard restriction. Continue?",
+    "confirmRelaxAction": "Reset setting"
   },
   "navigation": {
     "title": "Navigation",

@@ -1296,6 +1296,70 @@ pub fn uninstall(db: &Database, plugins_dir: &Path, plugin_cid: &str) -> Result<
     Ok(())
 }
 
+/// Read the device-local plugin safe mode setting strictly.
+///
+/// Uses `SettingsStore::try_get` so an absent row yields the registry default
+/// (`false`), while a corrupt value or unreadable `app_settings` table fails
+/// closed instead of silently allowing community plugin execution or grants.
+pub fn read_safe_mode(db: &Database) -> Result<bool, String> {
+    crate::settings::SettingsStore::try_get(
+        db.conn(),
+        &crate::settings::registry::keys::PLUGINS_SAFE_MODE,
+    )
+    .map_err(|e| format!("unable to verify plugin safe mode policy: {e}"))
+}
+
+/// Read the persistent capability grant preference strictly.
+///
+/// Uses `SettingsStore::try_get` so an absent row yields the registry default
+/// (`true`), while a corrupt value or unreadable `app_settings` table fails
+/// closed instead of silently writing a persistent `'always'` grant.
+pub fn read_allow_persistent_grants(db: &Database) -> Result<bool, String> {
+    crate::settings::SettingsStore::try_get(
+        db.conn(),
+        &crate::settings::registry::keys::PLUGINS_ALLOW_PERSISTENT_GRANTS,
+    )
+    .map_err(|e| format!("unable to verify persistent plugin permission policy: {e}"))
+}
+
+/// Whether `plugin` is an embedded built-in activity shipped by this binary.
+pub fn is_builtin(plugin: &InstalledPlugin) -> bool {
+    plugin.source == SOURCE_BUILTIN
+}
+
+/// Enforce plugin safe mode for a resolved installed plugin.
+///
+/// Built-in activities remain available when safe mode is enabled. Community
+/// (non-builtin) plugins are refused when safe mode is enabled or when the
+/// safe-mode setting is unavailable or corrupt.
+pub fn ensure_plugin_allowed_in_safe_mode(
+    db: &Database,
+    plugin: &InstalledPlugin,
+) -> Result<(), String> {
+    if is_builtin(plugin) {
+        return Ok(());
+    }
+    if read_safe_mode(db)? {
+        return Err("community plugins are paused while plugin safe mode is enabled".into());
+    }
+    Ok(())
+}
+
+/// Enforce plugin safe mode for a plugin identified only by manifest id.
+///
+/// Built-in plugins stay allowed in safe mode. Any non-builtin or unknown
+/// plugin id requires safe mode to be readable and disabled.
+pub fn ensure_plugin_id_allowed_in_safe_mode(db: &Database, plugin_id: &str) -> Result<(), String> {
+    let versions = installed_versions(db, plugin_id)?;
+    if !versions.is_empty() && versions.iter().all(is_builtin) {
+        return Ok(());
+    }
+    if read_safe_mode(db)? {
+        return Err("community plugins are paused while plugin safe mode is enabled".into());
+    }
+    Ok(())
+}
+
 /// Grant a capability on a plugin (by manifest id, so the grant follows it
 /// across versions). Upserts — calling twice with different scopes
 /// overwrites the previous grant.
@@ -1308,6 +1372,12 @@ pub fn grant_capability(
 ) -> Result<(), String> {
     if !matches!(scope, "once" | "session" | "always") {
         return Err(format!("invalid permission scope '{scope}'"));
+    }
+    if read_safe_mode(db)? {
+        return Err("new capability grants are blocked while plugin safe mode is enabled".into());
+    }
+    if scope == "always" && !read_allow_persistent_grants(db)? {
+        return Err("persistent 'always' plugin permissions are disabled".into());
     }
     // Some version of the plugin must actually be installed.
     if installed_versions(db, plugin_id)?.is_empty() {
@@ -2512,5 +2582,171 @@ mod tests {
         }
 
         assert!(is_valid_plugin_cid(&"0123456789abcdef".repeat(4)));
+    }
+
+    #[test]
+    fn grant_capability_refuses_when_safe_mode_enabled_or_corrupt_or_unavailable() {
+        let db = test_db();
+        let plugins_dir = TempDir::new().unwrap();
+        let src = TempDir::new().unwrap();
+        build_bundle(src.path());
+        let installed = install_from_directory(&db, plugins_dir.path(), src.path()).unwrap();
+
+        crate::settings::SettingsStore::set(
+            db.conn(),
+            crate::settings::registry::keys::PLUGINS_SAFE_MODE,
+            true,
+        )
+        .unwrap();
+        let err = grant_capability(
+            &db,
+            &installed.plugin_id,
+            PluginCapability::Microphone,
+            "always",
+            None,
+        )
+        .unwrap_err();
+        assert!(err.contains("safe mode"));
+        assert!(list_permissions(&db, &installed.plugin_id)
+            .unwrap()
+            .is_empty());
+
+        // Corrupt safe-mode value fails closed.
+        db.conn()
+            .execute(
+                "UPDATE app_settings SET value = 'maybe' WHERE key = ?1",
+                params![crate::settings::registry::keys::PLUGINS_SAFE_MODE.key],
+            )
+            .unwrap();
+        let err = grant_capability(
+            &db,
+            &installed.plugin_id,
+            PluginCapability::Microphone,
+            "session",
+            None,
+        )
+        .unwrap_err();
+        assert!(err.contains("unable to verify plugin safe mode policy"));
+        assert!(list_permissions(&db, &installed.plugin_id)
+            .unwrap()
+            .is_empty());
+
+        // Unavailable settings table fails closed.
+        db.conn().execute("DROP TABLE app_settings", []).unwrap();
+        let err = grant_capability(
+            &db,
+            &installed.plugin_id,
+            PluginCapability::Microphone,
+            "once",
+            None,
+        )
+        .unwrap_err();
+        assert!(err.contains("unable to verify plugin safe mode policy"));
+        assert!(list_permissions(&db, &installed.plugin_id)
+            .unwrap()
+            .is_empty());
+    }
+
+    #[test]
+    fn grant_capability_enforces_persistent_permission_preference_and_fails_closed() {
+        let db = test_db();
+        let plugins_dir = TempDir::new().unwrap();
+        let src = TempDir::new().unwrap();
+        build_bundle(src.path());
+        let installed = install_from_directory(&db, plugins_dir.path(), src.path()).unwrap();
+
+        crate::settings::SettingsStore::set(
+            db.conn(),
+            crate::settings::registry::keys::PLUGINS_ALLOW_PERSISTENT_GRANTS,
+            false,
+        )
+        .unwrap();
+
+        // Durable 'always' grant is refused.
+        let err = grant_capability(
+            &db,
+            &installed.plugin_id,
+            PluginCapability::Camera,
+            "always",
+            None,
+        )
+        .unwrap_err();
+        assert!(err.contains("persistent 'always' plugin permissions are disabled"));
+        assert!(list_permissions(&db, &installed.plugin_id)
+            .unwrap()
+            .is_empty());
+
+        // Non-persistent scopes remain allowed when safe mode is off.
+        grant_capability(
+            &db,
+            &installed.plugin_id,
+            PluginCapability::Camera,
+            "session",
+            None,
+        )
+        .unwrap();
+        revoke_capability(&db, &installed.plugin_id, PluginCapability::Camera).unwrap();
+
+        // Corrupt persistent-grants row fails closed on 'always'.
+        db.conn()
+            .execute(
+                "UPDATE app_settings SET value = 'invalid-bool' WHERE key = ?1",
+                params![crate::settings::registry::keys::PLUGINS_ALLOW_PERSISTENT_GRANTS.key],
+            )
+            .unwrap();
+        let err = grant_capability(
+            &db,
+            &installed.plugin_id,
+            PluginCapability::Camera,
+            "always",
+            None,
+        )
+        .unwrap_err();
+        assert!(err.contains("unable to verify persistent plugin permission policy"));
+        assert!(list_permissions(&db, &installed.plugin_id)
+            .unwrap()
+            .is_empty());
+    }
+
+    #[test]
+    fn safe_mode_allows_builtins_and_refuses_community_plugins() {
+        let db = test_db();
+        let plugins_dir = TempDir::new().unwrap();
+        let src = TempDir::new().unwrap();
+        build_bundle(src.path());
+        let community = install_from_directory(&db, plugins_dir.path(), src.path()).unwrap();
+
+        let store = DeviceStore::open(plugins_dir.path()).unwrap();
+        let mcq = crate::plugins::builtins::BUILTIN_PLUGINS
+            .iter()
+            .find(|b| b.slug == "mcq")
+            .expect("mcq builtin");
+        let builtin = install_builtin(&db, plugins_dir.path(), &store, mcq).unwrap();
+
+        crate::settings::SettingsStore::set(
+            db.conn(),
+            crate::settings::registry::keys::PLUGINS_SAFE_MODE,
+            true,
+        )
+        .unwrap();
+
+        assert!(ensure_plugin_allowed_in_safe_mode(&db, &builtin).is_ok());
+        assert!(ensure_plugin_id_allowed_in_safe_mode(&db, &builtin.plugin_id).is_ok());
+
+        let err = ensure_plugin_allowed_in_safe_mode(&db, &community).unwrap_err();
+        assert!(err.contains("safe mode"));
+        let err = ensure_plugin_id_allowed_in_safe_mode(&db, &community.plugin_id).unwrap_err();
+        assert!(err.contains("safe mode"));
+
+        // Corrupt safe-mode value refuses community plugins while keeping built-ins working.
+        db.conn()
+            .execute(
+                "UPDATE app_settings SET value = 'corrupt' WHERE key = ?1",
+                params![crate::settings::registry::keys::PLUGINS_SAFE_MODE.key],
+            )
+            .unwrap();
+        assert!(ensure_plugin_allowed_in_safe_mode(&db, &builtin).is_ok());
+        assert!(ensure_plugin_allowed_in_safe_mode(&db, &community).is_err());
+        assert!(ensure_plugin_id_allowed_in_safe_mode(&db, &community.plugin_id).is_err());
     }
 }

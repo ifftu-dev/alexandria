@@ -95,6 +95,13 @@ function capabilityLabel(c: PluginCapability): string {
       </div>
 
       <div class="mt-5 space-y-2">
+        <p
+          v-if="!allowPersistent"
+          class="text-xs text-muted-foreground"
+          data-testid="permission-prompt-persistent-off"
+        >
+          {{ $t('plugins.safeMode.persistentGrantsOffNote') }}
+        </p>
         <AppButton
           v-if="allowPersistent"
           variant="primary"

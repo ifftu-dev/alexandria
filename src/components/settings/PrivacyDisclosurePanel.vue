@@ -8,17 +8,9 @@ import { useI18n } from 'vue-i18n'
 import { AppAlert, AppBadge, AppButton, AppSwitch, ConfirmDialog } from '@/components/ui'
 import { getProfileSessionToken } from '@/composables/profileSession'
 import { useSetting } from '@/composables/useSettings'
+import type { DisclosureHistoryEntry, DisclosureKind } from '@/types'
 
-export type DisclosureKind = 'share_file' | 'share_link' | 'selective_presentation'
-
-export interface DisclosureHistoryEntry {
-  id: string
-  credential_id: string
-  kind: DisclosureKind
-  audience: string | null
-  revealed_fields: string[]
-  shared_at: string
-}
+export type { DisclosureHistoryEntry, DisclosureKind }
 
 const { t, locale } = useI18n()
 
@@ -102,14 +94,28 @@ async function resumeCredential(credentialId: string) {
   await runUpdate(() => stoppedIdsSetting.set(next), 'credentials.disclosure.saveFailed')
 }
 
-function kindLabel(kind: DisclosureKind): string {
+function isLegacyKind(kind: DisclosureKind | string): boolean {
+  return kind === 'share_file' || kind === 'share_link' || kind === 'selective_presentation'
+}
+
+function kindLabel(kind: DisclosureKind | string): string {
   switch (kind) {
+    case 'share_link_copied':
+      return t('credentials.disclosure.kindShareLinkCopied')
+    case 'share_file_exported':
+      return t('credentials.disclosure.kindShareFileExported')
+    case 'share_sheet_handoff':
+      return t('credentials.disclosure.kindShareSheetHandoff')
+    case 'selective_presentation_copied':
+      return t('credentials.disclosure.kindSelectiveCopied')
     case 'share_link':
       return t('credentials.disclosure.kindShareLink')
     case 'selective_presentation':
       return t('credentials.disclosure.kindSelective')
-    default:
+    case 'share_file':
       return t('credentials.disclosure.kindShareFile')
+    default:
+      return t('credentials.disclosure.kindUnknown')
   }
 }
 
@@ -297,7 +303,11 @@ function formatDate(iso: string): string {
                 {{ $t('credentials.disclosure.statusStopped') }}
               </AppBadge>
               <span class="text-xs text-muted-foreground">
-                {{ $t('credentials.disclosure.sharedAtLabel', { time: formatDate(entry.shared_at) }) }}
+                {{
+                  isLegacyKind(entry.kind)
+                    ? $t('credentials.disclosure.preparedAtLabel', { time: formatDate(entry.shared_at) })
+                    : $t('credentials.disclosure.sharedAtLabel', { time: formatDate(entry.shared_at) })
+                }}
               </span>
             </div>
             <p class="truncate font-mono text-xs text-foreground">{{ entry.credential_id }}</p>

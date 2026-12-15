@@ -4,33 +4,34 @@
  * bounded device-local consumption records.
  *
  * Guarantees:
- *  - Persists strictly through `useSetting` (refuses silent fallback writes).
+ *  - Rules (`automation.rules`) persist strictly through `useSetting` (refuses
+ *    silent fallback writes).
+ *  - All rule execution and reminder/review-queue mutations delegate to native
+ *    Rust Tauri commands (`automation_execute_event`,
+ *    `automation_update_reminder`, `automation_update_review_item`) that commit
+ *    outputs and `automation.consumed_keys` atomically inside a SQLite
+ *    `BEGIN IMMEDIATE` transaction under the active profile's `ProfileLease`.
  *  - Enforces plugin safe mode on direct (`executeRule`), event-driven
  *    (`executeAutomationTrigger`), and scheduled execution — including
  *    already-enabled rules.
- *  - Resolves actual notification quiet hours (`notifications.quiet_hours_*`)
- *    when not explicitly provided on an event; never assumes absent = false.
- *  - Persists bounded `{ key, consumedAt }` consumption records (zero message
- *    body, subject, or reminder text) so dismissed reminders and discarded
- *    review drafts never reappear on subsequent ticks, inbox refreshes, or
- *    relaunches while later scheduled days continue to run.
- *  - Serializes concurrent event executions and guards queued async work with
- *    profile generation + session token checks.
+ *  - Resolves actual notification quiet hours (`notifications.quiet_hours_*`);
+ *    never assumes absent = false.
+ *  - Guards queued async work with profile generation + session token checks.
  */
 
 import { computed } from 'vue'
 import { getProfileSessionToken } from '@/composables/profileSession'
 import { useAccountStatus } from '@/composables/useAccountStatus'
+import { useLocalApi } from '@/composables/useLocalApi'
 import { usePluginSafeMode } from '@/composables/usePluginSafeMode'
 import { onProfileLocked } from '@/composables/useProfiles'
 import { useSetting, useSettings } from '@/composables/useSettings'
 import {
-  evaluateAutomationRule,
+  isProhibitedActionKind,
   parseAutomationRules,
   parseConsumedAutomationKeys,
   parseExternalReviewQueue,
   parseLocalReminders,
-  recordConsumedAutomationKeys,
   resolveQuietHoursActive,
   validateAutomationRule,
   type AutomationEvaluationResult,
@@ -45,6 +46,7 @@ import {
   SettingKeyUnregisteredError,
 } from '@/domain/pluginAutomationSettingsKeys'
 
+const { invoke } = useLocalApi()
 const { byKey, refresh: refreshSettings } = useSettings()
 const { safeMode } = usePluginSafeMode()
 const { roles } = useAccountStatus()
@@ -138,11 +140,24 @@ export function currentQuietHoursActive(now: Date = new Date()): boolean | undef
   )
 }
 
-function withResolvedQuietHours(event: AutomationEvent, now: Date): AutomationEvent {
-  if (event.quietHoursActive !== undefined) return event
-  const resolved = currentQuietHoursActive(now)
-  if (resolved === undefined) return event
-  return { ...event, quietHoursActive: resolved }
+function ensurePersistenceAvailable(): void {
+  const required = [
+    PLUGIN_AUTOMATION_SETTING_KEYS.AUTOMATION_RULES,
+    PLUGIN_AUTOMATION_SETTING_KEYS.AUTOMATION_REMINDERS,
+    PLUGIN_AUTOMATION_SETTING_KEYS.AUTOMATION_REVIEW_QUEUE,
+    PLUGIN_AUTOMATION_SETTING_KEYS.AUTOMATION_CONSUMED_KEYS,
+  ]
+  for (const key of required) {
+    if (!byKey.value.has(key)) {
+      throw new SettingKeyUnregisteredError(key)
+    }
+  }
+}
+
+export async function refreshAutomationSettings(): Promise<void> {
+  if (typeof refreshSettings === 'function') {
+    await refreshSettings().catch(() => {})
+  }
 }
 
 async function persistRules(next: AutomationRule[], isCurrent: () => boolean): Promise<void> {
@@ -151,69 +166,10 @@ async function persistRules(next: AutomationRule[], isCurrent: () => boolean): P
     throw new SettingKeyUnregisteredError(PLUGIN_AUTOMATION_SETTING_KEYS.AUTOMATION_RULES)
   }
   const sanitized = parseAutomationRules(next)
+  if (sanitized.length !== next.length) {
+    throw new Error('Refused to save automation rules containing invalid conditions or fields')
+  }
   await rulesSetting.set(sanitized)
-}
-
-async function persistReminders(
-  next: LocalPrivateReminder[],
-  isCurrent: () => boolean,
-): Promise<void> {
-  if (!isCurrent()) return
-  if (!byKey.value.has(PLUGIN_AUTOMATION_SETTING_KEYS.AUTOMATION_REMINDERS)) {
-    throw new SettingKeyUnregisteredError(PLUGIN_AUTOMATION_SETTING_KEYS.AUTOMATION_REMINDERS)
-  }
-  await remindersSetting.set(next.slice(0, 50))
-}
-
-async function persistReviewQueue(
-  next: ExternalMessageReviewItem[],
-  isCurrent: () => boolean,
-): Promise<void> {
-  if (!isCurrent()) return
-  if (!byKey.value.has(PLUGIN_AUTOMATION_SETTING_KEYS.AUTOMATION_REVIEW_QUEUE)) {
-    throw new SettingKeyUnregisteredError(PLUGIN_AUTOMATION_SETTING_KEYS.AUTOMATION_REVIEW_QUEUE)
-  }
-  await reviewQueueSetting.set(next.slice(0, 50))
-}
-
-async function persistConsumedKeys(
-  keysToAdd: readonly string[],
-  consumedAt: string,
-  isCurrent: () => boolean,
-): Promise<void> {
-  if (keysToAdd.length === 0 || !isCurrent()) return
-  if (!byKey.value.has(PLUGIN_AUTOMATION_SETTING_KEYS.AUTOMATION_CONSUMED_KEYS)) {
-    throw new SettingKeyUnregisteredError(PLUGIN_AUTOMATION_SETTING_KEYS.AUTOMATION_CONSUMED_KEYS)
-  }
-  const next = recordConsumedAutomationKeys(consumedKeys.value, keysToAdd, consumedAt)
-  await consumedKeysSetting.set(next)
-}
-
-function isKeyAlreadyConsumed(
-  key: string | undefined,
-  currentReminders: readonly LocalPrivateReminder[],
-  currentQueue: readonly ExternalMessageReviewItem[],
-  currentConsumed: readonly ConsumedAutomationKey[],
-): boolean {
-  if (!key) return false
-  return (
-    currentConsumed.some((entry) => entry.key === key) ||
-    currentReminders.some((r) => r.dedupeKey === key) ||
-    currentQueue.some((item) => item.dedupeKey === key)
-  )
-}
-
-export function hasPersistedDedupeKey(fullDedupeKey: string): boolean {
-  return isKeyAlreadyConsumed(
-    fullDedupeKey,
-    reminders.value,
-    reviewQueue.value,
-    consumedKeys.value,
-  )
-}
-
-export function getActiveAutomationRules(): readonly AutomationRule[] {
-  return rules.value
 }
 
 export function isAutomationSafeModeActive(): boolean {
@@ -266,142 +222,62 @@ async function deleteRule(ruleId: string): Promise<void> {
 async function executeRule(
   rule: AutomationRule,
   event: AutomationEvent,
-  options?: { readonly now?: Date; readonly refreshBeforeWrite?: boolean },
 ): Promise<AutomationEvaluationResult> {
   const isCurrent = captureScope()
-  const evalNow = options?.now ?? new Date(event.occurredAt)
+  const rawActionKind = (rule.action as { kind?: unknown } | null)?.kind
+  if (
+    typeof rawActionKind !== 'string' ||
+    isProhibitedActionKind(rawActionKind) ||
+    (rawActionKind !== 'local_private_reminder' && rawActionKind !== 'draft_external_message')
+  ) {
+    return { outcome: 'blocked_prohibited_action', action: String(rawActionKind ?? 'unknown') }
+  }
+  if (safeMode.value) {
+    return { outcome: 'blocked_safe_mode' }
+  }
   return enqueueSerialized(async () => {
     if (!isCurrent()) return { outcome: 'skipped_disabled' }
-    if (options?.refreshBeforeWrite && typeof refreshSettings === 'function') {
-      await refreshSettings().catch(() => {})
-      if (!isCurrent()) return { outcome: 'skipped_disabled' }
-    }
-    const resolvedEvent = withResolvedQuietHours(event, evalNow)
-    const result = evaluateAutomationRule(rule, resolvedEvent, roles.value, {
-      safeMode: safeMode.value,
-      now: evalNow,
+    if (safeMode.value) return { outcome: 'blocked_safe_mode' }
+    ensurePersistenceAvailable()
+    const results = await invoke<AutomationEvaluationResult[]>('automation_execute_event', {
+      event,
+      ruleId: rule.id,
     })
-    if (result.outcome === 'executed_local_reminder') {
-      if (
-        isKeyAlreadyConsumed(
-          result.reminder.dedupeKey,
-          reminders.value,
-          reviewQueue.value,
-          consumedKeys.value,
-        )
-      ) {
-        return { outcome: 'skipped_duplicate', dedupeKey: result.reminder.dedupeKey ?? '' }
-      }
-      // Persist the output first so a write failure never silently consumes the slot.
-      await persistReminders([result.reminder, ...reminders.value], isCurrent)
-      if (result.reminder.dedupeKey) {
-        await persistConsumedKeys([result.reminder.dedupeKey], event.occurredAt, isCurrent)
-      }
-    } else if (result.outcome === 'queued_external_review') {
-      if (
-        isKeyAlreadyConsumed(
-          result.reviewItem.dedupeKey,
-          reminders.value,
-          reviewQueue.value,
-          consumedKeys.value,
-        )
-      ) {
-        return { outcome: 'skipped_duplicate', dedupeKey: result.reviewItem.dedupeKey ?? '' }
-      }
-      await persistReviewQueue([result.reviewItem, ...reviewQueue.value], isCurrent)
-      if (result.reviewItem.dedupeKey) {
-        await persistConsumedKeys([result.reviewItem.dedupeKey], event.occurredAt, isCurrent)
-      }
+    if (!isCurrent()) return { outcome: 'skipped_disabled' }
+    const result = results[0] ?? { outcome: 'skipped_disabled' }
+    if (
+      result.outcome === 'executed_local_reminder' ||
+      result.outcome === 'queued_external_review'
+    ) {
+      await refreshAutomationSettings()
     }
     return result
   })
 }
 
 /**
- * Module-level serialized trigger execution (creates zero reactive watchers per call).
+ * Module-level serialized trigger execution delegated to the native Rust
+ * transactional SQLite evaluator (creates zero reactive watchers per call).
  */
 export async function executeAutomationTrigger(
   event: AutomationEvent,
-  options?: { readonly now?: Date; readonly refreshBeforeWrite?: boolean },
 ): Promise<AutomationEvaluationResult[]> {
   const isCurrent = captureScope()
-  const evalNow = options?.now ?? new Date(event.occurredAt)
   return enqueueSerialized(async () => {
     if (!isCurrent()) return []
-    if (options?.refreshBeforeWrite && typeof refreshSettings === 'function') {
-      await refreshSettings().catch(() => {})
-      if (!isCurrent()) return []
-    }
-    const resolvedEvent = withResolvedQuietHours(event, evalNow)
-    const results: AutomationEvaluationResult[] = []
-    const nextReminders = [...reminders.value]
-    const nextQueue = [...reviewQueue.value]
-    const currentConsumed = consumedKeys.value
-    const reminderConsumedKeys: string[] = []
-    const queueConsumedKeys: string[] = []
-    let remindersChanged = false
-    let queueChanged = false
-
-    for (const rule of rules.value) {
-      const result = evaluateAutomationRule(rule, resolvedEvent, roles.value, {
-        safeMode: safeMode.value,
-        now: evalNow,
-      })
-      if (result.outcome === 'executed_local_reminder') {
-        const key = result.reminder.dedupeKey
-        if (
-          isKeyAlreadyConsumed(key, nextReminders, nextQueue, currentConsumed) ||
-          (key !== undefined &&
-            (reminderConsumedKeys.includes(key) || queueConsumedKeys.includes(key)))
-        ) {
-          results.push({ outcome: 'skipped_duplicate', dedupeKey: key ?? '' })
-          continue
-        }
-        nextReminders.unshift(result.reminder)
-        remindersChanged = true
-        if (key) reminderConsumedKeys.push(key)
-      } else if (result.outcome === 'queued_external_review') {
-        const key = result.reviewItem.dedupeKey
-        if (
-          isKeyAlreadyConsumed(key, nextReminders, nextQueue, currentConsumed) ||
-          (key !== undefined &&
-            (reminderConsumedKeys.includes(key) || queueConsumedKeys.includes(key)))
-        ) {
-          results.push({ outcome: 'skipped_duplicate', dedupeKey: key ?? '' })
-          continue
-        }
-        nextQueue.unshift(result.reviewItem)
-        queueChanged = true
-        if (key) queueConsumedKeys.push(key)
-      }
-      results.push(result)
-    }
-
-    // Persist outputs first, then record consumed keys only for outputs that succeeded
-    // so partial or full write failures can be retried idempotently without losing work.
-    const persistedKeys: string[] = []
-    let writeError: unknown = null
-    if (remindersChanged) {
-      try {
-        await persistReminders(nextReminders, isCurrent)
-        persistedKeys.push(...reminderConsumedKeys)
-      } catch (err) {
-        writeError = err
-      }
-    }
-    if (queueChanged) {
-      try {
-        await persistReviewQueue(nextQueue, isCurrent)
-        persistedKeys.push(...queueConsumedKeys)
-      } catch (err) {
-        writeError ??= err
-      }
-    }
-    if (persistedKeys.length > 0) {
-      await persistConsumedKeys(persistedKeys, event.occurredAt, isCurrent)
-    }
-    if (writeError !== null) {
-      throw writeError
+    if (safeMode.value) return [{ outcome: 'blocked_safe_mode' }]
+    ensurePersistenceAvailable()
+    const results = await invoke<AutomationEvaluationResult[]>('automation_execute_event', {
+      event,
+      ruleId: null,
+    })
+    if (!isCurrent()) return []
+    if (
+      results.some(
+        (r) => r.outcome === 'executed_local_reminder' || r.outcome === 'queued_external_review',
+      )
+    ) {
+      await refreshAutomationSettings()
     }
     return results
   })
@@ -411,10 +287,14 @@ async function completeReminder(reminderId: string): Promise<void> {
   const isCurrent = captureScope()
   return enqueueSerialized(async () => {
     if (!isCurrent()) return
-    await persistReminders(
-      reminders.value.map((r) => (r.id === reminderId ? { ...r, completed: true } : r)),
-      isCurrent,
-    )
+    ensurePersistenceAvailable()
+    const changed = await invoke<boolean>('automation_update_reminder', {
+      reminderId,
+      action: 'complete',
+    })
+    if (changed && isCurrent()) {
+      await refreshAutomationSettings()
+    }
   })
 }
 
@@ -422,14 +302,14 @@ async function dismissReminder(reminderId: string): Promise<void> {
   const isCurrent = captureScope()
   return enqueueSerialized(async () => {
     if (!isCurrent()) return
-    const target = reminders.value.find((r) => r.id === reminderId)
-    if (target?.dedupeKey) {
-      await persistConsumedKeys([target.dedupeKey], new Date().toISOString(), isCurrent)
+    ensurePersistenceAvailable()
+    const changed = await invoke<boolean>('automation_update_reminder', {
+      reminderId,
+      action: 'dismiss',
+    })
+    if (changed && isCurrent()) {
+      await refreshAutomationSettings()
     }
-    await persistReminders(
-      reminders.value.filter((r) => r.id !== reminderId),
-      isCurrent,
-    )
   })
 }
 
@@ -437,12 +317,14 @@ async function approveReviewItem(itemId: string): Promise<void> {
   const isCurrent = captureScope()
   return enqueueSerialized(async () => {
     if (!isCurrent()) return
-    await persistReviewQueue(
-      reviewQueue.value.map((item) =>
-        item.id === itemId ? { ...item, status: 'approved_manual' } : item,
-      ),
-      isCurrent,
-    )
+    ensurePersistenceAvailable()
+    const changed = await invoke<boolean>('automation_update_review_item', {
+      itemId,
+      action: 'approve_manual',
+    })
+    if (changed && isCurrent()) {
+      await refreshAutomationSettings()
+    }
   })
 }
 
@@ -450,14 +332,14 @@ async function dismissReviewItem(itemId: string): Promise<void> {
   const isCurrent = captureScope()
   return enqueueSerialized(async () => {
     if (!isCurrent()) return
-    const target = reviewQueue.value.find((item) => item.id === itemId)
-    if (target?.dedupeKey) {
-      await persistConsumedKeys([target.dedupeKey], new Date().toISOString(), isCurrent)
+    ensurePersistenceAvailable()
+    const changed = await invoke<boolean>('automation_update_review_item', {
+      itemId,
+      action: 'dismiss',
+    })
+    if (changed && isCurrent()) {
+      await refreshAutomationSettings()
     }
-    await persistReviewQueue(
-      reviewQueue.value.filter((item) => item.id !== itemId),
-      isCurrent,
-    )
   })
 }
 

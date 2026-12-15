@@ -122,13 +122,70 @@ pub mod settings {
     };
 }
 
-/// How a credential was disclosed.
+/// How a credential disclosure was delivered (or, for legacy records, prepared).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DisclosureKind {
+    /// Confirmed clipboard copy of a credential share link.
+    ShareLinkCopied,
+    /// Credential share file export/download initiated.
+    ShareFileExported,
+    /// Credential handed off to the platform share sheet.
+    ShareSheetHandoff,
+    /// Confirmed clipboard copy of a selective-disclosure presentation.
+    SelectivePresentationCopied,
+    /// Legacy record written at share-file preparation time before delivery tracking.
     ShareFile,
+    /// Legacy record written at share-link preparation time before delivery tracking.
     ShareLink,
+    /// Legacy record written at presentation preparation time before delivery tracking.
     SelectivePresentation,
+}
+
+impl DisclosureKind {
+    /// Legacy kinds were recorded at preparation/preview time before actual
+    /// delivery channels were tracked separately.
+    pub const fn is_legacy(self) -> bool {
+        matches!(
+            self,
+            Self::ShareFile | Self::ShareLink | Self::SelectivePresentation
+        )
+    }
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::ShareLinkCopied => "share_link_copied",
+            Self::ShareFileExported => "share_file_exported",
+            Self::ShareSheetHandoff => "share_sheet_handoff",
+            Self::SelectivePresentationCopied => "selective_presentation_copied",
+            Self::ShareFile => "share_file",
+            Self::ShareLink => "share_link",
+            Self::SelectivePresentation => "selective_presentation",
+        }
+    }
+}
+
+/// Request to verify whether a specific credential delivery action is currently
+/// allowed under the active profile's privacy restrictions.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CheckDisclosureRequest {
+    pub credential_ids: Vec<String>,
+    pub kind: DisclosureKind,
+    /// True when a share-sheet handoff includes a verification link.
+    #[serde(default)]
+    pub includes_link: bool,
+}
+
+/// Request to record a confirmed credential delivery action in the active
+/// profile's disclosure history.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RecordDisclosureRequest {
+    pub credential_ids: Vec<String>,
+    pub kind: DisclosureKind,
+    #[serde(default)]
+    pub audience: Option<String>,
+    #[serde(default)]
+    pub revealed_fields: Vec<String>,
 }
 
 /// One recorded disclosure event in the profile's history.
@@ -253,6 +310,56 @@ pub fn share_links_allowed(conn: &Connection) -> Result<bool, CredentialError> {
         .map_err(|e| CredentialError::Profile(e.to_string()))
 }
 
+/// Enforce the active profile's latest privacy restrictions right before a
+/// delivery action (copy, file export/download, share-sheet handoff) runs.
+pub fn ensure_can_deliver(
+    conn: &Connection,
+    req: &CheckDisclosureRequest,
+) -> Result<(), CredentialError> {
+    if req.kind.is_legacy() {
+        return Err(CredentialError::LegacyDisclosureKind(
+            req.kind.as_str().to_string(),
+        ));
+    }
+    if req.credential_ids.is_empty() {
+        return Err(CredentialError::EmptyDisclosureCredentials);
+    }
+    match req.kind {
+        DisclosureKind::ShareLinkCopied => {
+            for cid in &req.credential_ids {
+                ensure_can_share_full(conn, cid)?;
+            }
+            if !share_links_allowed(conn)? {
+                return Err(CredentialError::ShareLinksDisabled);
+            }
+        }
+        DisclosureKind::ShareFileExported => {
+            for cid in &req.credential_ids {
+                ensure_can_share_full(conn, cid)?;
+            }
+        }
+        DisclosureKind::ShareSheetHandoff => {
+            for cid in &req.credential_ids {
+                ensure_can_share_full(conn, cid)?;
+            }
+            if req.includes_link && !share_links_allowed(conn)? {
+                return Err(CredentialError::ShareLinksDisabled);
+            }
+        }
+        DisclosureKind::SelectivePresentationCopied => {
+            ensure_can_present_selective(conn, &req.credential_ids)?;
+        }
+        DisclosureKind::ShareFile
+        | DisclosureKind::ShareLink
+        | DisclosureKind::SelectivePresentation => {
+            return Err(CredentialError::LegacyDisclosureKind(
+                req.kind.as_str().to_string(),
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Append a disclosure entry to the profile's history (newest first, capped at
 /// [`MAX_HISTORY_ENTRIES`]). Refuses to overwrite if the existing history row
 /// is unreadable or malformed.
@@ -283,6 +390,60 @@ pub fn record_disclosure(
     )
     .map_err(|e| CredentialError::Profile(e.to_string()))?;
     Ok(entry)
+}
+
+/// Record a confirmed delivery action for one or more stored credentials in
+/// the active profile's disclosure history. Rejects legacy preparation kinds,
+/// empty credential lists, unknown credentials, and corrupt history rows
+/// without overwriting existing records or storing sensitive payloads.
+pub fn record_confirmed_disclosure(
+    conn: &Connection,
+    req: &RecordDisclosureRequest,
+    shared_at: &str,
+) -> Result<Vec<DisclosureHistoryEntry>, CredentialError> {
+    if req.kind.is_legacy() {
+        return Err(CredentialError::LegacyDisclosureKind(
+            req.kind.as_str().to_string(),
+        ));
+    }
+    if req.credential_ids.is_empty() {
+        return Err(CredentialError::EmptyDisclosureCredentials);
+    }
+    for cid in &req.credential_ids {
+        let exists: bool = conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM credentials WHERE id = ?1)",
+                [cid],
+                |r| r.get(0),
+            )
+            .map_err(CredentialError::Database)?;
+        if !exists {
+            return Err(CredentialError::NotFound(cid.clone()));
+        }
+    }
+    let mut history = list_history(conn)?;
+    let mut added = Vec::with_capacity(req.credential_ids.len());
+    for cid in &req.credential_ids {
+        let entry = DisclosureHistoryEntry {
+            id: Uuid::new_v4().to_string(),
+            credential_id: cid.clone(),
+            kind: req.kind,
+            audience: req.audience.clone(),
+            revealed_fields: req.revealed_fields.clone(),
+            shared_at: shared_at.to_string(),
+        };
+        history.insert(0, entry.clone());
+        added.push(entry);
+    }
+    history.truncate(MAX_HISTORY_ENTRIES);
+    let json = serde_json::to_value(&history)?;
+    SettingsStore::set(
+        conn,
+        settings::PRIVACY_CREDENTIAL_DISCLOSURE_HISTORY,
+        JsonSetting(json),
+    )
+    .map_err(|e| CredentialError::Profile(e.to_string()))?;
+    Ok(added)
 }
 
 /// Apply profile privacy preferences to a `ProfilePayload` before signing and
@@ -356,7 +517,8 @@ mod tests {
         assert_eq!(payload.bio.as_deref(), Some("Learner"));
         assert_eq!(payload.avatar_hash.as_deref(), Some("hash123"));
 
-        // Credential sharing defaults to no public link disclosure until opted in.
+        // Credential sharing defaults to no public link disclosure until opted in,
+        // and preparing a preview never records a delivery in disclosure history.
         let file_only = share::share(
             db.conn(),
             cid,
@@ -367,9 +529,43 @@ mod tests {
         )
         .unwrap();
         assert!(file_only.link.is_none());
+        assert!(list_history(db.conn()).unwrap().is_empty());
+
+        // Pre-delivery checks enforce link opt-in while allowing file export.
+        assert!(matches!(
+            ensure_can_deliver(
+                db.conn(),
+                &CheckDisclosureRequest {
+                    credential_ids: vec![cid.to_string()],
+                    kind: DisclosureKind::ShareLinkCopied,
+                    includes_link: false,
+                },
+            ),
+            Err(CredentialError::ShareLinksDisabled)
+        ));
+        assert!(ensure_can_deliver(
+            db.conn(),
+            &CheckDisclosureRequest {
+                credential_ids: vec![cid.to_string()],
+                kind: DisclosureKind::ShareFileExported,
+                includes_link: false,
+            },
+        )
+        .is_ok());
+        record_confirmed_disclosure(
+            db.conn(),
+            &RecordDisclosureRequest {
+                credential_ids: vec![cid.to_string()],
+                kind: DisclosureKind::ShareFileExported,
+                audience: None,
+                revealed_fields: Vec::new(),
+            },
+            NOW,
+        )
+        .unwrap();
         let history = list_history(db.conn()).unwrap();
         assert_eq!(history.len(), 1);
-        assert_eq!(history[0].kind, DisclosureKind::ShareFile);
+        assert_eq!(history[0].kind, DisclosureKind::ShareFileExported);
     }
 
     #[test]
@@ -386,7 +582,7 @@ mod tests {
         )
         .unwrap();
 
-        // First share succeeds and records history (device-scoped, excluded from sync).
+        // Preparing a share succeeds without recording history (device-scoped, excluded from sync).
         assert_eq!(
             settings::PRIVACY_CREDENTIAL_DISCLOSURE_HISTORY.scope,
             Scope::Device
@@ -401,29 +597,70 @@ mod tests {
         )
         .unwrap();
         assert!(first.link.is_some());
+        assert!(list_history(db.conn()).unwrap().is_empty());
+
+        // Confirming link copy records history.
+        record_confirmed_disclosure(
+            db.conn(),
+            &RecordDisclosureRequest {
+                credential_ids: vec![cid.to_string()],
+                kind: DisclosureKind::ShareLinkCopied,
+                audience: None,
+                revealed_fields: Vec::new(),
+            },
+            NOW,
+        )
+        .unwrap();
         let history = list_history(db.conn()).unwrap();
         assert_eq!(history.len(), 1);
         assert_eq!(history[0].credential_id, cid);
-        assert_eq!(history[0].kind, DisclosureKind::ShareLink);
+        assert_eq!(history[0].kind, DisclosureKind::ShareLinkCopied);
 
-        // Stop future sharing for this credential.
+        // Stop future sharing for this credential: blocks both preparation and pre-delivery checks.
         stop_future_sharing(db.conn(), cid).unwrap();
         let err = share::share(db.conn(), cid, &key, NOW, None, None).unwrap_err();
         assert!(matches!(err, CredentialError::CredentialSharingStopped(_)));
-        let sel_err = ensure_can_present_selective(db.conn(), &[cid.to_string()]).unwrap_err();
-        assert!(matches!(
-            sel_err,
-            CredentialError::CredentialSharingStopped(_)
-        ));
+        for kind in [
+            DisclosureKind::ShareLinkCopied,
+            DisclosureKind::ShareFileExported,
+            DisclosureKind::ShareSheetHandoff,
+            DisclosureKind::SelectivePresentationCopied,
+        ] {
+            let deliver_err = ensure_can_deliver(
+                db.conn(),
+                &CheckDisclosureRequest {
+                    credential_ids: vec![cid.to_string()],
+                    kind,
+                    includes_link: false,
+                },
+            )
+            .unwrap_err();
+            assert!(matches!(
+                deliver_err,
+                CredentialError::CredentialSharingStopped(_)
+            ));
+        }
 
         // Credential record and prior disclosure history are preserved.
         assert!(store::get(db.conn(), cid).unwrap().is_some());
         assert_eq!(list_history(db.conn()).unwrap().len(), 1);
 
-        // Resuming allows future sharing again.
+        // Resuming allows future sharing and confirmed recording again.
         resume_future_sharing(db.conn(), cid).unwrap();
         let resumed = share::share(db.conn(), cid, &key, NOW, None, None).unwrap();
         assert!(resumed.link.is_none());
+        assert_eq!(list_history(db.conn()).unwrap().len(), 1);
+        record_confirmed_disclosure(
+            db.conn(),
+            &RecordDisclosureRequest {
+                credential_ids: vec![cid.to_string()],
+                kind: DisclosureKind::ShareFileExported,
+                audience: None,
+                revealed_fields: Vec::new(),
+            },
+            NOW,
+        )
+        .unwrap();
         assert_eq!(list_history(db.conn()).unwrap().len(), 2);
     }
 
@@ -433,7 +670,7 @@ mod tests {
         let vc = credentials::issue(db.conn(), &key, &sample_request(subject), NOW).unwrap();
         let cid = vc.id.as_deref().unwrap();
 
-        // Share links off by default -> file still succeeds, link is withheld.
+        // Share links off by default -> file preview succeeds, link is withheld, no history yet.
         let file_only = share::share(
             db.conn(),
             cid,
@@ -444,18 +681,75 @@ mod tests {
         )
         .unwrap();
         assert!(file_only.link.is_none());
-        assert_eq!(
-            list_history(db.conn()).unwrap()[0].kind,
-            DisclosureKind::ShareFile
-        );
+        assert!(list_history(db.conn()).unwrap().is_empty());
 
-        // Selective-only blocks full bundle share but allows selective presentation check.
+        // Share-sheet handoff with a link is blocked when share links are disabled,
+        // while file-only share-sheet handoff is allowed.
+        assert!(matches!(
+            ensure_can_deliver(
+                db.conn(),
+                &CheckDisclosureRequest {
+                    credential_ids: vec![cid.to_string()],
+                    kind: DisclosureKind::ShareSheetHandoff,
+                    includes_link: true,
+                },
+            ),
+            Err(CredentialError::ShareLinksDisabled)
+        ));
+        assert!(ensure_can_deliver(
+            db.conn(),
+            &CheckDisclosureRequest {
+                credential_ids: vec![cid.to_string()],
+                kind: DisclosureKind::ShareSheetHandoff,
+                includes_link: false,
+            },
+        )
+        .is_ok());
+
+        record_confirmed_disclosure(
+            db.conn(),
+            &RecordDisclosureRequest {
+                credential_ids: vec![cid.to_string()],
+                kind: DisclosureKind::ShareFileExported,
+                audience: None,
+                revealed_fields: Vec::new(),
+            },
+            NOW,
+        )
+        .unwrap();
+
+        // Selective-only blocks full bundle share & delivery checks but allows selective presentation.
         SettingsStore::set(db.conn(), settings::PRIVACY_CREDENTIAL_SELECTIVE_ONLY, true).unwrap();
         assert!(matches!(
             share::share(db.conn(), cid, &key, NOW, None, None),
             Err(CredentialError::SelectiveDisclosureRequired)
         ));
-        assert!(ensure_can_present_selective(db.conn(), &[cid.to_string()]).is_ok());
+        for kind in [
+            DisclosureKind::ShareLinkCopied,
+            DisclosureKind::ShareFileExported,
+            DisclosureKind::ShareSheetHandoff,
+        ] {
+            assert!(matches!(
+                ensure_can_deliver(
+                    db.conn(),
+                    &CheckDisclosureRequest {
+                        credential_ids: vec![cid.to_string()],
+                        kind,
+                        includes_link: false,
+                    },
+                ),
+                Err(CredentialError::SelectiveDisclosureRequired)
+            ));
+        }
+        assert!(ensure_can_deliver(
+            db.conn(),
+            &CheckDisclosureRequest {
+                credential_ids: vec![cid.to_string()],
+                kind: DisclosureKind::SelectivePresentationCopied,
+                includes_link: false,
+            },
+        )
+        .is_ok());
 
         // Master sharing switch off blocks both full and selective sharing while preserving records.
         SettingsStore::set(
@@ -469,11 +763,186 @@ mod tests {
             Err(CredentialError::SharingDisabled)
         ));
         assert!(matches!(
-            ensure_can_present_selective(db.conn(), &[cid.to_string()]),
+            ensure_can_deliver(
+                db.conn(),
+                &CheckDisclosureRequest {
+                    credential_ids: vec![cid.to_string()],
+                    kind: DisclosureKind::SelectivePresentationCopied,
+                    includes_link: false,
+                },
+            ),
             Err(CredentialError::SharingDisabled)
         ));
         assert!(store::get(db.conn(), cid).unwrap().is_some());
         assert_eq!(list_history(db.conn()).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn confirmed_delivery_channels_record_distinct_kinds_and_reject_legacy_or_unknown() {
+        let (db, key, _, subject) = setup();
+        let vc = credentials::issue(db.conn(), &key, &sample_request(subject), NOW).unwrap();
+        let cid = vc.id.as_deref().unwrap();
+
+        for legacy in [
+            DisclosureKind::ShareFile,
+            DisclosureKind::ShareLink,
+            DisclosureKind::SelectivePresentation,
+        ] {
+            assert!(matches!(
+                ensure_can_deliver(
+                    db.conn(),
+                    &CheckDisclosureRequest {
+                        credential_ids: vec![cid.to_string()],
+                        kind: legacy,
+                        includes_link: false,
+                    },
+                ),
+                Err(CredentialError::LegacyDisclosureKind(_))
+            ));
+            assert!(matches!(
+                record_confirmed_disclosure(
+                    db.conn(),
+                    &RecordDisclosureRequest {
+                        credential_ids: vec![cid.to_string()],
+                        kind: legacy,
+                        audience: None,
+                        revealed_fields: Vec::new(),
+                    },
+                    NOW,
+                ),
+                Err(CredentialError::LegacyDisclosureKind(_))
+            ));
+        }
+
+        // Empty credential_ids and unknown credentials (e.g. another profile) are rejected.
+        assert!(matches!(
+            ensure_can_deliver(
+                db.conn(),
+                &CheckDisclosureRequest {
+                    credential_ids: Vec::new(),
+                    kind: DisclosureKind::ShareFileExported,
+                    includes_link: false,
+                },
+            ),
+            Err(CredentialError::EmptyDisclosureCredentials)
+        ));
+        assert!(matches!(
+            record_confirmed_disclosure(
+                db.conn(),
+                &RecordDisclosureRequest {
+                    credential_ids: vec!["urn:uuid:other-profile-cred".into()],
+                    kind: DisclosureKind::ShareFileExported,
+                    audience: None,
+                    revealed_fields: Vec::new(),
+                },
+                NOW,
+            ),
+            Err(CredentialError::NotFound(_))
+        ));
+        assert!(list_history(db.conn()).unwrap().is_empty());
+
+        // Each distinct confirmed channel is recorded accurately.
+        for (kind, audience, revealed) in [
+            (DisclosureKind::ShareLinkCopied, None, vec![]),
+            (DisclosureKind::ShareFileExported, None, vec![]),
+            (DisclosureKind::ShareSheetHandoff, None, vec![]),
+            (
+                DisclosureKind::SelectivePresentationCopied,
+                Some("did:web:verifier.example".to_string()),
+                vec!["credentialSubject.level".to_string()],
+            ),
+        ] {
+            record_confirmed_disclosure(
+                db.conn(),
+                &RecordDisclosureRequest {
+                    credential_ids: vec![cid.to_string()],
+                    kind,
+                    audience,
+                    revealed_fields: revealed,
+                },
+                NOW,
+            )
+            .unwrap();
+        }
+
+        let history = list_history(db.conn()).unwrap();
+        let kinds: Vec<DisclosureKind> = history.iter().map(|e| e.kind).collect();
+        assert_eq!(
+            kinds,
+            vec![
+                DisclosureKind::SelectivePresentationCopied,
+                DisclosureKind::ShareSheetHandoff,
+                DisclosureKind::ShareFileExported,
+                DisclosureKind::ShareLinkCopied,
+            ]
+        );
+        assert_eq!(
+            history[0].audience.as_deref(),
+            Some("did:web:verifier.example")
+        );
+        assert_eq!(history[0].revealed_fields, vec!["credentialSubject.level"]);
+    }
+
+    #[test]
+    fn legacy_disclosure_history_entries_coexist_with_confirmed_entries() {
+        let (db, key, _, subject) = setup();
+        let vc = credentials::issue(db.conn(), &key, &sample_request(subject), NOW).unwrap();
+        let cid = vc.id.as_deref().unwrap();
+
+        let legacy_json = serde_json::json!([
+            {
+                "id": "legacy-1",
+                "credential_id": cid,
+                "kind": "share_file",
+                "audience": null,
+                "revealed_fields": [],
+                "shared_at": NOW
+            },
+            {
+                "id": "legacy-2",
+                "credential_id": cid,
+                "kind": "share_link",
+                "audience": null,
+                "revealed_fields": [],
+                "shared_at": NOW
+            },
+            {
+                "id": "legacy-3",
+                "credential_id": cid,
+                "kind": "selective_presentation",
+                "audience": "did:web:old.example",
+                "revealed_fields": ["credentialSubject.level"],
+                "shared_at": NOW
+            }
+        ]);
+        SettingsStore::set(
+            db.conn(),
+            settings::PRIVACY_CREDENTIAL_DISCLOSURE_HISTORY,
+            JsonSetting(legacy_json),
+        )
+        .unwrap();
+
+        let before = list_history(db.conn()).unwrap();
+        assert_eq!(before.len(), 3);
+        assert!(before.iter().all(|e| e.kind.is_legacy()));
+
+        record_confirmed_disclosure(
+            db.conn(),
+            &RecordDisclosureRequest {
+                credential_ids: vec![cid.to_string()],
+                kind: DisclosureKind::ShareLinkCopied,
+                audience: None,
+                revealed_fields: Vec::new(),
+            },
+            NOW,
+        )
+        .unwrap();
+
+        let after = list_history(db.conn()).unwrap();
+        assert_eq!(after.len(), 4);
+        assert_eq!(after[0].kind, DisclosureKind::ShareLinkCopied);
+        assert!(!after[0].kind.is_legacy());
+        assert!(after[1..].iter().all(|e| e.kind.is_legacy()));
     }
 
     #[test]
@@ -495,6 +964,15 @@ mod tests {
             assert!(list_stopped_ids(db.conn()).is_err());
             assert!(ensure_can_share_full(db.conn(), cid).is_err());
             assert!(ensure_can_present_selective(db.conn(), &[cid.to_string()]).is_err());
+            assert!(ensure_can_deliver(
+                db.conn(),
+                &CheckDisclosureRequest {
+                    credential_ids: vec![cid.to_string()],
+                    kind: DisclosureKind::ShareFileExported,
+                    includes_link: false,
+                },
+            )
+            .is_err());
             assert!(share::share(db.conn(), cid, &key, NOW, None, None).is_err());
             assert!(stop_future_sharing(db.conn(), cid).is_err());
             assert!(resume_future_sharing(db.conn(), cid).is_err());
@@ -531,13 +1009,23 @@ mod tests {
         assert!(record_disclosure(
             db.conn(),
             cid,
-            DisclosureKind::ShareFile,
+            DisclosureKind::ShareFileExported,
             None,
             Vec::new(),
             NOW
         )
         .is_err());
-        assert!(share::share(db.conn(), cid, &key, NOW, None, None).is_err());
+        assert!(record_confirmed_disclosure(
+            db.conn(),
+            &RecordDisclosureRequest {
+                credential_ids: vec![cid.to_string()],
+                kind: DisclosureKind::ShareFileExported,
+                audience: None,
+                revealed_fields: Vec::new(),
+            },
+            NOW,
+        )
+        .is_err());
 
         let stored: String = db
             .conn()

@@ -432,7 +432,16 @@
     "sourceProfileDevice": "ప్రొఫైల్ మార్పు · ఈ పరికరం",
     "roleBadge": "పాత్ర: {role}",
     "matchingSettings": "సరిపోలే సెట్టింగ్‌లు",
-    "openSection": "విభాగాన్ని తెరవండి"
+    "openSection": "విభాగాన్ని తెరవండి",
+    "protectedBadge": "Protected",
+    "manageInPanel": "Open panel",
+    "dedicatedPanelOnly": "Managed in its section",
+    "secretUnset": "Not set",
+    "protectedSkippedNotice": "{count} protected privacy, security, plugin, AI, sharing, integrity, or skill-graph settings were left unchanged.",
+    "undoStaleWarning": "Undo was cancelled because {count} settings changed after the reset.",
+    "confirmRelaxTitle": "Confirm resetting protected setting",
+    "confirmRelaxBody": "Resetting \"{label}\" may relax a privacy, security, or safeguard restriction. Continue?",
+    "confirmRelaxAction": "Reset setting"
   },
   "navigation": {
     "title": "నావిగేషన్",

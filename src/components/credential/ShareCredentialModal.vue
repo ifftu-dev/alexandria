@@ -38,11 +38,14 @@ const { t, locale } = useI18n()
 const { displayName, ensureNames } = useDisplayNames()
 const flow = useCredentialShare()
 const copied = ref(false)
+const downloadInitiated = ref(false)
 const sharingEnabled = useSetting<boolean>('privacy.credential_sharing_enabled')
+const shareLinksEnabled = useSetting<boolean>('privacy.credential_share_links_enabled')
 const selectiveOnly = useSetting<boolean>('privacy.credential_selective_only')
 const stoppedIdsSetting = useSetting<string[]>('privacy.credential_stopped_ids')
 
 const isSharingPaused = computed(() => sharingEnabled.ref.value === false)
+const isShareLinksEnabled = computed(() => shareLinksEnabled.ref.value === true)
 const isSelectiveOnly = computed(() => selectiveOnly.ref.value === true)
 const isStoppedListCorrupt = computed(() => {
   const raw = stoppedIdsSetting.ref.value
@@ -57,6 +60,9 @@ const chosenStopped = computed(() => {
   const id = flow.chosen.value?.id
   return id ? stoppedIds.value.has(id) : false
 })
+const deliveryBlockedByPolicy = computed(
+  () => isSharingPaused.value || isSelectiveOnly.value || chosenStopped.value,
+)
 
 function rowOf(c: VerifiableCredential & { id: string }): ShareCandidate {
   return {
@@ -70,15 +76,38 @@ function rowOf(c: VerifiableCredential & { id: string }): ShareCandidate {
 watch(
   () => props.open,
   async (open) => {
-    if (!open) return
+    if (!open) {
+      copied.value = false
+      downloadInitiated.value = false
+      flow.back()
+      return
+    }
     copied.value = false
+    downloadInitiated.value = false
     const shareable = props.credentials
       .filter((c): c is VerifiableCredential & { id: string } => !!c.id)
       .sort((a, b) => (b.validFrom ?? '').localeCompare(a.validFrom ?? ''))
     await ensureNames(shareable.map((c) => issuerDid(c.issuer)))
+    if (!props.open) return
     await flow.open(shareable.map(rowOf), props.preselectedId ?? undefined)
   },
   { immediate: true },
+)
+
+watch(
+  [isSharingPaused, isSelectiveOnly, isShareLinksEnabled, chosenStopped],
+  () => {
+    if (!props.open || !flow.chosen.value) return
+    copied.value = false
+    downloadInitiated.value = false
+    if (deliveryBlockedByPolicy.value) {
+      flow.invalidate()
+      return
+    }
+    if (flow.preview.value.kind !== 'loading') {
+      void flow.recheck()
+    }
+  },
 )
 
 /** From the detail view with one credential there is nothing else to choose. */
@@ -119,7 +148,23 @@ function say(sentence: Sentence): string {
 }
 
 async function copyLink() {
-  copied.value = await flow.copyLink()
+  const chosenId = flow.chosen.value?.id
+  const ok = await flow.copyLink()
+  if (props.open && flow.chosen.value?.id === chosenId) {
+    copied.value = ok
+  }
+}
+
+async function saveFile() {
+  const chosenId = flow.chosen.value?.id
+  const ok = await flow.saveFile()
+  if (props.open && flow.chosen.value?.id === chosenId) {
+    downloadInitiated.value = ok
+  }
+}
+
+async function shareSheet() {
+  await flow.shareSheet()
 }
 
 function close() {
@@ -250,23 +295,40 @@ function close() {
               : $t('credentials.share.withheld.noVerifyPage') }}
           </p>
           <div class="flex flex-wrap gap-2">
-            <AppButton v-if="flow.delivery.value.sheet" class="share-action" @click="flow.shareSheet()">
+            <AppButton
+              v-if="flow.delivery.value.sheet"
+              class="share-action"
+              :disabled="deliveryBlockedByPolicy"
+              data-testid="share-sheet-button"
+              @click="shareSheet"
+            >
               {{ $t('credentials.share.shareSheet') }}
             </AppButton>
             <template v-else>
-              <AppButton v-if="flow.delivery.value.link" class="share-action" @click="copyLink">
+              <AppButton
+                v-if="flow.delivery.value.link && isShareLinksEnabled"
+                class="share-action"
+                :disabled="deliveryBlockedByPolicy"
+                data-testid="share-copy-link-button"
+                @click="copyLink"
+              >
                 {{ copied ? $t('credentials.share.copied') : $t('credentials.share.copyLink') }}
               </AppButton>
               <AppButton
                 class="share-action"
-                :variant="flow.delivery.value.link ? 'outline' : 'primary'"
-                @click="flow.saveFile()"
+                :variant="flow.delivery.value.link && isShareLinksEnabled ? 'outline' : 'primary'"
+                :disabled="deliveryBlockedByPolicy"
+                data-testid="share-save-file-button"
+                @click="saveFile"
               >
-                {{ $t('credentials.share.saveFile') }}
+                {{ downloadInitiated ? $t('credentials.share.downloadInitiated') : $t('credentials.share.saveFile') }}
               </AppButton>
             </template>
           </div>
-          <p v-if="flow.actionError.value" class="text-xs text-error">{{ flow.actionError.value }}</p>
+          <p v-if="flow.actionError.value" class="text-xs text-error" data-testid="share-action-error">{{ say(flow.actionError.value) }}</p>
+          <AppAlert v-if="flow.auditError.value" variant="warning" data-testid="share-audit-error">
+            {{ say(flow.auditError.value) }}
+          </AppAlert>
         </div>
       </template>
     </div>

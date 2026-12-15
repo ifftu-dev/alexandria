@@ -32,8 +32,13 @@
 //! does NOT belong here — keep those in component-local refs.
 
 pub mod plugin_automation_keys;
+pub mod policy;
 pub mod registry;
 pub mod store;
 
+pub use policy::{
+    BackupEligibility, KeyPolicy, LogPolicy, RawEditorPolicy, ResetPolicy, RoleVisibility,
+    Sensitivity, SettingPolicyView,
+};
 pub use registry::{Scope, SettingEntry, SettingKey, SettingValue};
-pub use store::SettingsStore;
+pub use store::{BulkResetOutcome, BulkResetSnapshotItem, BulkUndoOutcome, SettingsStore};

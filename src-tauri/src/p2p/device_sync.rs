@@ -378,4 +378,57 @@ mod tests {
             SyncResponse::Unauthorized
         ));
     }
+
+    #[test]
+    fn malformed_policy_or_strategy_suspends_device_sync_handler() {
+        let db = Database::open_in_memory().unwrap();
+        db.run_migrations().unwrap();
+        seed_identity(db.conn(), "stake_test1uself");
+        let key = [8u8; 32];
+        pair_a_device(db.conn(), "12D3KooWPeer", "stake_test1uself", key);
+
+        let payload = sync::SyncPayload {
+            settings: vec![sync::SettingsSyncRow {
+                key: crate::settings::registry::keys::UI_THEME.key.into(),
+                value: "dark".into(),
+                updated_at: "2099-01-01T00:00:00Z".into(),
+            }],
+            tables: vec![],
+        };
+        let req = SyncRequest {
+            device_id: "dev-remote".into(),
+            stake_address: "stake_test1uself".into(),
+            sealed: sync::seal_payload(&key, &payload).unwrap(),
+            pairing: None,
+        };
+
+        // Malformed category policy suspends inbound & outbound exchange.
+        db.conn()
+            .execute(
+                "INSERT OR REPLACE INTO app_settings (key, value, scope, updated_at)
+                 VALUES ('sync.categories', '{broken', 'sync', datetime('now'))",
+                [],
+            )
+            .unwrap();
+        let handled = handle_sync_request(db.conn(), "12D3KooWPeer", &req);
+        assert!(matches!(handled.response, SyncResponse::Error(_)));
+        assert!(handled.settings.is_empty());
+
+        // Restore valid policy, corrupt conflict strategy -> still suspended.
+        sync::backup::set_category_policy(
+            db.conn(),
+            &crate::domain::sync::SyncCategoryPolicy::default(),
+        )
+        .unwrap();
+        db.conn()
+            .execute(
+                "INSERT OR REPLACE INTO app_settings (key, value, scope, updated_at)
+                 VALUES ('sync.conflict_strategy', 'not_valid', 'device', datetime('now'))",
+                [],
+            )
+            .unwrap();
+        let handled = handle_sync_request(db.conn(), "12D3KooWPeer", &req);
+        assert!(matches!(handled.response, SyncResponse::Error(_)));
+        assert!(handled.settings.is_empty());
+    }
 }

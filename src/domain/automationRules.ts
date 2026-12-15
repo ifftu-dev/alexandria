@@ -605,7 +605,9 @@ function parseCondition(raw: unknown): AutomationCondition | null {
           }
         : null
     case 'outside_quiet_hours':
-      return { kind: 'outside_quiet_hours', enabled: Boolean(raw.enabled) }
+      return typeof raw.enabled === 'boolean'
+        ? { kind: 'outside_quiet_hours', enabled: raw.enabled }
+        : null
     case 'topic_contains':
       return typeof raw.query === 'string'
         ? { kind: 'topic_contains', query: raw.query.slice(0, 120) }
@@ -661,14 +663,24 @@ export function parseAutomationRules(raw: unknown): AutomationRule[] {
     if (triggerSpec.kind === 'scheduled_local_time' && !schedule) continue
     const action = parseAction(item.action)
     if (!action) continue
-    const conditions = Array.isArray(item.conditions)
-      ? item.conditions.map(parseCondition).filter((c): c is AutomationCondition => c !== null)
-      : []
+    if (typeof item.enabled !== 'boolean') continue
+    if (!Array.isArray(item.conditions)) continue
+    const conditions: AutomationCondition[] = []
+    let allConditionsValid = true
+    for (const rawCond of item.conditions) {
+      const parsed = parseCondition(rawCond)
+      if (!parsed) {
+        allConditionsValid = false
+        break
+      }
+      conditions.push(parsed)
+    }
+    if (!allConditionsValid) continue
     out.push({
       id: item.id,
       name: item.name,
       role: item.role,
-      enabled: typeof item.enabled === 'boolean' ? item.enabled : true,
+      enabled: item.enabled,
       trigger: triggerSpec.kind,
       ...(schedule ? { schedule } : {}),
       conditions,

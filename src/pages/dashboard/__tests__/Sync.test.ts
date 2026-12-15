@@ -67,6 +67,8 @@ const sampleConflict: SyncConflict = {
   remote_updated_at: '2026-12-15T02:00:00Z',
   peer_id: '12D3KooWPeer',
   detected_at: '2026-12-15T02:01:00Z',
+  review_revision: 'conflict-rev-1',
+  relaxes_restriction: false,
 }
 
 const sampleHold: RestoredLocalHoldEntry = {
@@ -75,6 +77,10 @@ const sampleHold: RestoredLocalHoldEntry = {
   label: 'Theme',
   restored_value: 'dark',
   held_at: '2026-12-15T03:05:00Z',
+  hold_revision: 'hold-rev-1',
+  current_value: 'dark',
+  is_default: false,
+  review_revision: 'review-rev-1',
 }
 
 const sampleExport: BackupExportResult = {
@@ -293,7 +299,13 @@ describe('Sync.vue (Track 16)', () => {
     await flushPromises()
 
     expect(mocks.invoke).toHaveBeenCalledWith('sync_release_restored_holds', {
-      keys: ['ui.theme'],
+      approvals: [
+        {
+          key: 'ui.theme',
+          expected_value: 'dark',
+          expected_revision: 'review-rev-1',
+        },
+      ],
     })
     expect(wrapper.text()).toContain('Released 1 preferences for cross-device sync.')
   })
@@ -311,8 +323,156 @@ describe('Sync.vue (Track 16)', () => {
     expect(mocks.invoke).toHaveBeenCalledWith('sync_resolve_conflict', {
       key: 'ui.theme',
       choice: 'apply_remote',
+      expectedLocalValue: 'dark',
+      expectedRemoteValue: 'light',
+      expectedRevision: 'conflict-rev-1',
     })
     expect(mocks.settingsRefresh).toHaveBeenCalled()
+  })
+
+  it('suspends replication with explicit safe recovery UI when policy or strategy is malformed', async () => {
+    let policyRecovered = false
+    let strategyRecovered = false
+    setupDefaultInvoke({
+      sync_get_category_policy: () => {
+        if (!policyRecovered) {
+          return Promise.reject(new Error('corrupt sync category policy: expected JSON object'))
+        }
+        return {
+          appearance: false,
+          input: false,
+          learning: false,
+          notifications: false,
+          chat: false,
+          guardian: false,
+          integrity: false,
+          privacy: false,
+        }
+      },
+      sync_set_category_policy: (args?: Record<string, unknown>) => {
+        policyRecovered = true
+        return args?.policy
+      },
+      sync_get_conflict_strategy: () => {
+        if (!strategyRecovered) {
+          return Promise.reject(new Error("corrupt sync conflict strategy: 'bogus'"))
+        }
+        return 'manual'
+      },
+      sync_set_conflict_strategy: (args?: Record<string, unknown>) => {
+        strategyRecovered = true
+        return args?.strategy
+      },
+    })
+
+    const wrapper = renderSync()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain(en.dashboard.sync.suspended.title)
+    const syncBtn = wrapper.findAll('button').find((b) => b.text().includes(en.dashboard.sync.syncNow))
+    expect(syncBtn?.attributes('disabled')).toBeDefined()
+
+    const pauseAllBtn = wrapper
+      .findAll('button')
+      .find((b) => b.text().includes(en.dashboard.sync.suspended.pauseAllCategories))
+    expect(pauseAllBtn).toBeDefined()
+    await pauseAllBtn!.trigger('click')
+    await flushPromises()
+
+    expect(mocks.invoke).toHaveBeenCalledWith('sync_set_category_policy', {
+      policy: {
+        appearance: false,
+        input: false,
+        learning: false,
+        notifications: false,
+        chat: false,
+        guardian: false,
+        integrity: false,
+        privacy: false,
+      },
+    })
+
+    const setManualBtn = wrapper
+      .findAll('button')
+      .find((b) => b.text().includes(en.dashboard.sync.suspended.setManualConflicts))
+    expect(setManualBtn).toBeDefined()
+    await setManualBtn!.trigger('click')
+    await flushPromises()
+
+    expect(mocks.invoke).toHaveBeenCalledWith('sync_set_conflict_strategy', {
+      strategy: 'manual',
+    })
+    expect(wrapper.text()).not.toContain(en.dashboard.sync.suspended.title)
+    expect(syncBtn?.attributes('disabled')).toBeUndefined()
+  })
+
+  it('refreshes and requires re-review on stale hold release or stale conflict replacement', async () => {
+    let holdListCalls = 0
+    let conflictListCalls = 0
+    setupDefaultInvoke({
+      sync_list_restored_holds: () => {
+        holdListCalls += 1
+        if (holdListCalls === 1) return [sampleHold]
+        return [
+          {
+            ...sampleHold,
+            current_value: 'light',
+            review_revision: 'review-rev-2',
+          },
+        ]
+      },
+      sync_release_restored_holds: () =>
+        Promise.reject(
+          new Error(
+            "stale hold release: 'ui.theme' value changed since you reviewed it; refresh and re-review before releasing",
+          ),
+        ),
+      sync_list_conflicts: () => {
+        conflictListCalls += 1
+        if (conflictListCalls === 1) {
+          return [{ ...sampleConflict, relaxes_restriction: true }]
+        }
+        return [
+          {
+            ...sampleConflict,
+            remote_value: 'system',
+            review_revision: 'conflict-rev-2',
+            relaxes_restriction: true,
+          },
+        ]
+      },
+      sync_resolve_conflict: () =>
+        Promise.reject(
+          new Error(
+            "stale conflict review for 'ui.theme': conflict changed since you reviewed it; refresh and re-review",
+          ),
+        ),
+    })
+
+    const wrapper = renderSync()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain(en.dashboard.sync.conflicts.relaxesRestrictionBadge)
+
+    // Attempt stale hold release -> refused and refreshed to show new value 'light'.
+    const releaseBtn = wrapper.findAll('button').find((b) => b.text() === 'Release to sync')
+    await releaseBtn!.trigger('click')
+    await flushPromises()
+    const confirmButtons = wrapper.findAll('button').filter((b) => b.text() === 'Release to sync')
+    await confirmButtons[confirmButtons.length - 1]!.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain(en.dashboard.sync.holds.staleNotice)
+    expect(wrapper.text()).toContain('ui.theme = light')
+    expect(wrapper.text()).toContain(en.dashboard.sync.holds.changedSinceRestore)
+
+    // Attempt stale conflict resolve -> refused and refreshed to show new remote value 'system'.
+    const applyRemoteBtn = wrapper.findAll('button').find((b) => b.text() === 'Apply remote')
+    await applyRemoteBtn!.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain(en.dashboard.sync.conflicts.staleNotice)
+    expect(wrapper.text()).toContain('system')
   })
 
   it('supports encrypted backup export, verify/diff, selective local restore, and invalidates stale previews', async () => {

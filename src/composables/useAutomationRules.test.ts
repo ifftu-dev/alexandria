@@ -5,17 +5,24 @@ import {
   isScheduleDue,
   isWithinQuietHours,
   parseAutomationRules,
+  parseConsumedAutomationKeys,
+  parseExternalReviewQueue,
+  parseLocalReminders,
   previewAutomationRule,
   PROHIBITED_AUTOMATION_ACTIONS,
+  recordConsumedAutomationKeys,
   resolveQuietHoursActive,
   scheduleSlotDedupeKey,
   validateAutomationRule,
+  type AutomationEvaluationResult,
+  type AutomationEvent,
   type AutomationRule,
 } from '@/domain/automationRules'
 import { SettingKeyUnregisteredError } from '@/domain/pluginAutomationSettingsKeys'
 import type { AccountRole } from '@/types'
 
 const mocks = vi.hoisted(() => ({
+  invoke: vi.fn(),
   roles: null as ReturnType<typeof ref<AccountRole[]>> | null,
   safeMode: null as ReturnType<typeof ref<boolean>> | null,
   byKey: null as ReturnType<typeof ref<Map<string, unknown>>> | null,
@@ -33,6 +40,10 @@ const mocks = vi.hoisted(() => ({
   setQueue: vi.fn(),
   setConsumed: vi.fn(),
   lockedCallbacks: [] as Array<() => void>,
+}))
+
+vi.mock('@/composables/useLocalApi', () => ({
+  useLocalApi: () => ({ invoke: mocks.invoke }),
 }))
 
 vi.mock('@/composables/profileSession', () => ({
@@ -275,6 +286,143 @@ describe('automationRules domain policy and evaluator', () => {
   })
 })
 
+function installTransactionalBackendMock() {
+  mocks.invoke.mockReset()
+  mocks.invoke.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
+    const activeRoles = mocks.roles?.value ?? ['learner']
+    const safeMode = mocks.safeMode?.value ?? false
+    const rules = parseAutomationRules(mocks.rulesRef?.value ?? [])
+    const reminders = parseLocalReminders(mocks.remindersRef?.value ?? [])
+    const queue = parseExternalReviewQueue(mocks.queueRef?.value ?? [])
+    const consumed = parseConsumedAutomationKeys(mocks.consumedRef?.value ?? [])
+
+    if (cmd === 'automation_execute_event') {
+      const rawEvent = args?.event as AutomationEvent
+      const ruleId = (args?.ruleId as string | null | undefined) ?? null
+      const evalNow = new Date(rawEvent.occurredAt)
+      // Mirror backend: ignore caller quietHoursActive and always recompute from settings.
+      const resolvedQuiet = resolveQuietHoursActive(
+        {
+          enabled: mocks.quietEnabledRef?.value ?? null,
+          start: mocks.quietStartRef?.value ?? null,
+          end: mocks.quietEndRef?.value ?? null,
+        },
+        evalNow,
+      )
+      const event: AutomationEvent =
+        resolvedQuiet === undefined
+          ? { ...rawEvent, quietHoursActive: undefined }
+          : { ...rawEvent, quietHoursActive: resolvedQuiet }
+      const targetRules = ruleId
+        ? rules.filter((r) => r.id === ruleId)
+        : rules.filter((r) => activeRoles.includes(r.role))
+
+      const nextReminders = [...reminders]
+      const nextQueue = [...queue]
+      const addedKeys: string[] = []
+      const results: AutomationEvaluationResult[] = []
+
+      const isConsumed = (key: string | undefined) =>
+        Boolean(
+          key &&
+            (consumed.some((c) => c.key === key) ||
+              nextReminders.some((r) => r.dedupeKey === key) ||
+              nextQueue.some((q) => q.dedupeKey === key) ||
+              addedKeys.includes(key)),
+        )
+
+      for (const rule of targetRules) {
+        const res = evaluateAutomationRule(rule, event, activeRoles, {
+          safeMode,
+          now: evalNow,
+        })
+        if (res.outcome === 'executed_local_reminder') {
+          if (isConsumed(res.reminder.dedupeKey)) {
+            results.push({ outcome: 'skipped_duplicate', dedupeKey: res.reminder.dedupeKey ?? '' })
+            continue
+          }
+          nextReminders.unshift(res.reminder)
+          if (res.reminder.dedupeKey) addedKeys.push(res.reminder.dedupeKey)
+        } else if (res.outcome === 'queued_external_review') {
+          if (isConsumed(res.reviewItem.dedupeKey)) {
+            results.push({
+              outcome: 'skipped_duplicate',
+              dedupeKey: res.reviewItem.dedupeKey ?? '',
+            })
+            continue
+          }
+          nextQueue.unshift(res.reviewItem)
+          if (res.reviewItem.dedupeKey) addedKeys.push(res.reviewItem.dedupeKey)
+        }
+        results.push(res)
+      }
+
+      mocks.remindersRef!.value = nextReminders.slice(0, 50)
+      mocks.queueRef!.value = nextQueue.slice(0, 50)
+      if (addedKeys.length > 0) {
+        mocks.consumedRef!.value = recordConsumedAutomationKeys(
+          consumed,
+          addedKeys,
+          event.occurredAt,
+        )
+      }
+      return results
+    }
+
+    if (cmd === 'automation_update_reminder') {
+      const reminderId = String(args?.reminderId ?? '')
+      const action = String(args?.action ?? '')
+      if (action === 'complete') {
+        mocks.remindersRef!.value = reminders.map((r) =>
+          r.id === reminderId ? { ...r, completed: true } : r,
+        )
+        return true
+      }
+      if (action === 'dismiss') {
+        const target = reminders.find((r) => r.id === reminderId)
+        if (!target) return false
+        if (target.dedupeKey) {
+          mocks.consumedRef!.value = recordConsumedAutomationKeys(
+            consumed,
+            [target.dedupeKey],
+            new Date().toISOString(),
+          )
+        }
+        mocks.remindersRef!.value = reminders.filter((r) => r.id !== reminderId)
+        return true
+      }
+      return false
+    }
+
+    if (cmd === 'automation_update_review_item') {
+      const itemId = String(args?.itemId ?? '')
+      const action = String(args?.action ?? '')
+      if (action === 'approve_manual') {
+        mocks.queueRef!.value = queue.map((item) =>
+          item.id === itemId ? { ...item, status: 'approved_manual' } : item,
+        )
+        return true
+      }
+      if (action === 'dismiss') {
+        const target = queue.find((item) => item.id === itemId)
+        if (!target) return false
+        if (target.dedupeKey) {
+          mocks.consumedRef!.value = recordConsumedAutomationKeys(
+            consumed,
+            [target.dedupeKey],
+            new Date().toISOString(),
+          )
+        }
+        mocks.queueRef!.value = queue.filter((item) => item.id !== itemId)
+        return true
+      }
+      return false
+    }
+
+    throw new Error(`unexpected command ${cmd}`)
+  })
+}
+
 describe('useAutomationRules composable', () => {
   beforeEach(() => {
     mocks.sessionToken = 'session-1'
@@ -302,17 +450,9 @@ describe('useAutomationRules composable', () => {
       mocks.rulesRef!.value = v
     })
     mocks.setReminders.mockReset()
-    mocks.setReminders.mockImplementation(async (v: unknown) => {
-      mocks.remindersRef!.value = v
-    })
     mocks.setQueue.mockReset()
-    mocks.setQueue.mockImplementation(async (v: unknown) => {
-      mocks.queueRef!.value = v
-    })
     mocks.setConsumed.mockReset()
-    mocks.setConsumed.mockImplementation(async (v: unknown) => {
-      mocks.consumedRef!.value = v
-    })
+    installTransactionalBackendMock()
   })
 
   it('enforces safe mode on direct executeRule and event-driven executeTrigger for already-enabled rules', async () => {
@@ -333,18 +473,13 @@ describe('useAutomationRules composable', () => {
       occurredAt: '2026-12-01T12:00:00Z',
     })
     expect(eventDriven).toEqual([{ outcome: 'blocked_safe_mode' }])
+    expect(mocks.invoke).not.toHaveBeenCalled()
     expect(store.reminders.value).toHaveLength(0)
   })
 
-  it('serializes concurrent events and deduplicates repeated reminders', async () => {
+  it('delegates concurrent triggers to transactional backend commands and never writes internal keys directly', async () => {
     const store = useAutomationRules()
     await store.saveRule(LEARNER_REMINDER_RULE)
-
-    // Slow down reminder writes to prove concurrent triggers do not clobber each other.
-    mocks.setReminders.mockImplementation(async (v: unknown) => {
-      await new Promise((r) => setTimeout(r, 15))
-      mocks.remindersRef!.value = v
-    })
 
     const [first, duplicate, second] = await Promise.all([
       store.executeTrigger({
@@ -371,18 +506,21 @@ describe('useAutomationRules composable', () => {
     expect(duplicate[0]?.outcome).toBe('skipped_duplicate')
     expect(second[0]?.outcome).toBe('executed_local_reminder')
     expect(store.reminders.value).toHaveLength(2)
+    expect(mocks.setReminders).not.toHaveBeenCalled()
+    expect(mocks.setQueue).not.toHaveBeenCalled()
+    expect(mocks.setConsumed).not.toHaveBeenCalled()
   })
 
-  it('drops queued async writes if profile locks before execution completes', async () => {
+  it('drops queued async backend calls if profile locks before execution completes', async () => {
     const store = useAutomationRules()
     await store.saveRule(LEARNER_REMINDER_RULE)
 
     let releaseFirst!: () => void
-    mocks.setReminders.mockImplementationOnce(async (v: unknown) => {
+    mocks.invoke.mockImplementationOnce(async () => {
       await new Promise<void>((resolve) => {
         releaseFirst = resolve
       })
-      mocks.remindersRef!.value = v
+      return []
     })
 
     const first = store.executeTrigger({
@@ -396,43 +534,82 @@ describe('useAutomationRules composable', () => {
       occurredAt: '2026-12-01T12:00:01Z',
     })
 
-    // Let the first serialized task finish persistConsumedKeys and enter setReminders.
     await new Promise((r) => setTimeout(r, 0))
 
-    // Lock the profile while the first write is still in flight.
+    // Lock the profile while the first IPC call is in flight.
     mocks.sessionToken = null
     for (const cb of mocks.lockedCallbacks) cb()
     releaseFirst()
 
-    await first
-    const queuedResult = await queued
-    expect(queuedResult).toEqual([])
-    expect(mocks.setReminders).toHaveBeenCalledTimes(1)
+    expect(await first).toEqual([])
+    expect(await queued).toEqual([])
+    expect(mocks.invoke).toHaveBeenCalledTimes(1)
   })
 
   it('resolves actual notification quiet hours and blocks when inside overnight quiet window', async () => {
     const store = useAutomationRules()
     await store.saveRule(LEARNER_REMINDER_RULE)
 
-    // Quiet hours 22:00-07:00 enabled; at 22:30 local, outside_quiet_hours blocks.
     mocks.quietEnabledRef!.value = true
     mocks.quietStartRef!.value = '22:00'
     mocks.quietEndRef!.value = '07:00'
 
-    const duringQuiet = await store.executeTrigger(
-      { trigger: 'learning_goal_added', occurredAt: new Date(2026, 11, 15, 22, 30).toISOString() },
-      { now: new Date(2026, 11, 15, 22, 30) },
-    )
+    const duringQuiet = await store.executeTrigger({
+      trigger: 'learning_goal_added',
+      quietHoursActive: false,
+      occurredAt: new Date(2026, 11, 15, 22, 30).toISOString(),
+    })
     expect(duringQuiet).toEqual([
       { outcome: 'conditions_not_met', failedConditions: ['outside_quiet_hours'] },
     ])
 
-    // At 19:00 local (outside 22:00-07:00), reminder runs automatically.
-    const outsideQuiet = await store.executeTrigger(
-      { trigger: 'learning_goal_added', occurredAt: new Date(2026, 11, 15, 19, 0).toISOString() },
-      { now: new Date(2026, 11, 15, 19, 0) },
-    )
+    const outsideQuiet = await store.executeTrigger({
+      trigger: 'learning_goal_added',
+      occurredAt: new Date(2026, 11, 15, 19, 0).toISOString(),
+    })
     expect(outsideQuiet[0]?.outcome).toBe('executed_local_reminder')
+  })
+
+  it('rejects rules with malformed conditions or missing enabled flag so saves cannot erase restrictions', async () => {
+    const parsed = parseAutomationRules([
+      {
+        ...LEARNER_REMINDER_RULE,
+        id: 'rule-bad-cond',
+        conditions: [
+          { kind: 'outside_quiet_hours', enabled: true },
+          { kind: 'unknown_guard', strict: true },
+        ],
+      },
+      {
+        ...LEARNER_REMINDER_RULE,
+        id: 'rule-bad-quiet',
+        conditions: [{ kind: 'outside_quiet_hours', enabled: 'yes' }],
+      },
+      {
+        ...LEARNER_REMINDER_RULE,
+        id: 'rule-missing-enabled',
+        enabled: undefined,
+      },
+      {
+        ...LEARNER_REMINDER_RULE,
+        id: 'rule-valid-disabled',
+        enabled: false,
+      },
+    ])
+    expect(parsed.map((r) => r.id)).toEqual(['rule-valid-disabled'])
+    expect(parsed[0]?.enabled).toBe(false)
+
+    const store = useAutomationRules()
+    await expect(
+      store.saveRule({
+        ...LEARNER_REMINDER_RULE,
+        conditions: [
+          { kind: 'outside_quiet_hours', enabled: true },
+          { kind: 'unknown_guard' } as unknown as AutomationRule['conditions'][number],
+        ],
+      }),
+    ).rejects.toThrow(/invalid conditions/i)
+    expect(mocks.setRules).not.toHaveBeenCalled()
   })
 
   it('prevents dismissed scheduled reminders and discarded inbox drafts from reappearing, retains no body/subject, and still runs on a later day', async () => {
@@ -455,53 +632,39 @@ describe('useAutomationRules composable', () => {
     await store.saveRule(scheduledRule)
     await store.saveRule(INSTRUCTOR_MESSAGE_RULE)
 
-    // Tuesday 2026-12-15 19:00 fires once.
     const tueNow = new Date(2026, 11, 15, 19, 0)
-    const tueRes = await store.executeTrigger(
-      {
-        trigger: 'scheduled_local_time',
-        dueRevisionCards: 2,
-        dedupeKey: 'sched:2026-12-15:19:00',
-        occurredAt: tueNow.toISOString(),
-      },
-      { now: tueNow },
-    )
+    const tueRes = await store.executeTrigger({
+      trigger: 'scheduled_local_time',
+      dueRevisionCards: 2,
+      dedupeKey: 'sched:2026-12-15:19:00',
+      occurredAt: tueNow.toISOString(),
+    })
     expect(tueRes.some((r) => r.outcome === 'executed_local_reminder')).toBe(true)
     expect(store.reminders.value).toHaveLength(1)
 
-    // User dismisses the reminder.
     await store.dismissReminder(store.reminders.value[0]!.id)
     expect(store.reminders.value).toHaveLength(0)
 
-    // Same day next tick / relaunch at 19:05 -> must NOT reappear.
     const tueLater = new Date(2026, 11, 15, 19, 5)
-    const tueReplay = await store.executeTrigger(
-      {
-        trigger: 'scheduled_local_time',
-        dueRevisionCards: 2,
-        dedupeKey: 'sched:2026-12-15:19:00',
-        occurredAt: tueLater.toISOString(),
-      },
-      { now: tueLater },
-    )
+    const tueReplay = await store.executeTrigger({
+      trigger: 'scheduled_local_time',
+      dueRevisionCards: 2,
+      dedupeKey: 'sched:2026-12-15:19:00',
+      occurredAt: tueLater.toISOString(),
+    })
     expect(tueReplay.some((r) => r.outcome === 'skipped_duplicate')).toBe(true)
     expect(store.reminders.value).toHaveLength(0)
 
-    // Next scheduled day (Wednesday 2026-12-16 19:00) -> STILL runs!
     const wedNow = new Date(2026, 11, 16, 19, 0)
-    const wedRes = await store.executeTrigger(
-      {
-        trigger: 'scheduled_local_time',
-        dueRevisionCards: 2,
-        dedupeKey: 'sched:2026-12-16:19:00',
-        occurredAt: wedNow.toISOString(),
-      },
-      { now: wedNow },
-    )
+    const wedRes = await store.executeTrigger({
+      trigger: 'scheduled_local_time',
+      dueRevisionCards: 2,
+      dedupeKey: 'sched:2026-12-16:19:00',
+      occurredAt: wedNow.toISOString(),
+    })
     expect(wedRes.some((r) => r.outcome === 'executed_local_reminder')).toBe(true)
     expect(store.reminders.value).toHaveLength(1)
 
-    // Recurring inbox refresh after discarding a review draft -> must NOT reappear and retains zero body/subject.
     await store.executeTrigger({
       trigger: 'submission_waiting_review',
       pendingCount: 3,
@@ -521,7 +684,6 @@ describe('useAutomationRules composable', () => {
     expect(inboxRefresh.some((r) => r.outcome === 'skipped_duplicate')).toBe(true)
     expect(store.reviewQueue.value).toHaveLength(0)
 
-    // Verify persisted consumed_keys stores ONLY { key, consumedAt } — no subject, body, title, or note.
     const rawConsumed = JSON.stringify(mocks.consumedRef!.value)
     expect(rawConsumed).toContain('rule-sched:sched:2026-12-15:19:00')
     expect(rawConsumed).toContain('rule-2:instructor-inbox:s1,s2,s3')
@@ -531,28 +693,11 @@ describe('useAutomationRules composable', () => {
     expect(rawConsumed).not.toContain('Private recall note')
   })
 
-  it('persists outputs before consumed_keys so failed or partial writes retry idempotently', async () => {
+  it('recovers cleanly on retry after a failed backend transaction without consuming the slot', async () => {
     const store = useAutomationRules()
-    const reminderOnInbox: AutomationRule = {
-      id: 'rule-inbox-rem',
-      name: 'Inbox local reminder',
-      role: 'instructor',
-      enabled: true,
-      trigger: 'submission_waiting_review',
-      conditions: [{ kind: 'pending_count_gte', minCount: 2 }],
-      action: {
-        kind: 'local_private_reminder',
-        title: 'Check pending reviews',
-        note: '',
-      },
-      updatedAt: '2026-12-15T00:00:00Z',
-    }
-    await store.saveRule(reminderOnInbox)
     await store.saveRule(INSTRUCTOR_MESSAGE_RULE)
 
-    // 1. Full failure on reminder write: neither reminder nor consumed key is persisted; retry succeeds.
-    mocks.setReminders.mockRejectedValueOnce(new Error('transient disk error'))
-    mocks.setQueue.mockRejectedValueOnce(new Error('transient queue error'))
+    mocks.invoke.mockRejectedValueOnce(new Error('database error: simulated disk error'))
     await expect(
       store.executeTrigger({
         trigger: 'submission_waiting_review',
@@ -560,35 +705,17 @@ describe('useAutomationRules composable', () => {
         dedupeKey: 'instructor-inbox:s10',
         occurredAt: '2026-12-15T12:00:00Z',
       }),
-    ).rejects.toThrow('transient disk error')
+    ).rejects.toThrow('simulated disk error')
+    expect(store.reviewQueue.value).toHaveLength(0)
     expect(store.consumedKeys.value).toHaveLength(0)
 
-    // 2. Partial failure: reminder write succeeds, review queue write fails -> only reminder key consumed.
-    mocks.setQueue.mockRejectedValueOnce(new Error('queue busy'))
-    await expect(
-      store.executeTrigger({
-        trigger: 'submission_waiting_review',
-        pendingCount: 3,
-        dedupeKey: 'instructor-inbox:s10',
-        occurredAt: '2026-12-15T12:00:00Z',
-      }),
-    ).rejects.toThrow('queue busy')
-    expect(store.reminders.value).toHaveLength(1)
-    expect(store.reviewQueue.value).toHaveLength(0)
-    expect(store.consumedKeys.value.map((c) => c.key)).toEqual([
-      'rule-inbox-rem:instructor-inbox:s10',
-    ])
-
-    // 3. Idempotent retry: skips already-persisted reminder, persists review draft, records its key.
     const retryResults = await store.executeTrigger({
       trigger: 'submission_waiting_review',
       pendingCount: 3,
       dedupeKey: 'instructor-inbox:s10',
       occurredAt: '2026-12-15T12:00:01Z',
     })
-    expect(retryResults.some((r) => r.outcome === 'skipped_duplicate')).toBe(true)
     expect(retryResults.some((r) => r.outcome === 'queued_external_review')).toBe(true)
-    expect(store.reminders.value).toHaveLength(1)
     expect(store.reviewQueue.value).toHaveLength(1)
     expect(store.consumedKeys.value.map((c) => c.key)).toContain('rule-2:instructor-inbox:s10')
   })
@@ -639,5 +766,11 @@ describe('useAutomationRules composable', () => {
     await expect(store.saveRule(LEARNER_REMINDER_RULE)).rejects.toBeInstanceOf(
       SettingKeyUnregisteredError,
     )
+    await expect(
+      store.executeTrigger({
+        trigger: 'learning_goal_added',
+        occurredAt: '2026-12-15T14:00:00Z',
+      }),
+    ).rejects.toBeInstanceOf(SettingKeyUnregisteredError)
   })
 })

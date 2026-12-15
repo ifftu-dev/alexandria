@@ -42,7 +42,7 @@ serde_json = "1.0"
 serde_json_canonicalizer = "0.3"
 ed25519-dalek = { version = "2", features = ["serde", "rand_core", "zeroize"] }
 # Pure-Rust FIPS 204 ML-DSA-65 for post-quantum hybrid proof sets (`mldsa65-jcs-2024`); no I/O, no default RNG.
-fips204 = { version = "0.5.0", default-features = false, features = ["ml-dsa-65"] }
+fips204 = { version = "0.5.1", default-features = false, features = ["ml-dsa-65"] }
 blake2 = "0.10"
 blake3 = "1"
 sha2 = "0.10"

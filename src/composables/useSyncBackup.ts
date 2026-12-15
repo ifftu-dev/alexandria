@@ -9,6 +9,7 @@ import {
   type BackupExportResult,
   type BackupInspectResult,
   type BackupRestoreResult,
+  type RestoredHoldReleaseApproval,
   type RestoredLocalHoldEntry,
   type SyncCategoryId,
   type SyncCategoryPolicy,
@@ -53,18 +54,31 @@ export function useSyncBackup() {
 
   // Per-profile category policy, conflicts & durable restored holds
   const categoryPolicy = ref<SyncCategoryPolicy>({ ...DEFAULT_SYNC_CATEGORY_POLICY })
+  const categoryPolicyLoaded = ref(false)
   const policySaving = ref(false)
   const policyError = ref<string | null>(null)
 
-  const conflictStrategy = ref<SyncConflictStrategy>('lww')
+  const conflictStrategy = ref<SyncConflictStrategy>('manual')
+  const conflictStrategyLoaded = ref(false)
+  const strategyError = ref<string | null>(null)
   const conflicts = ref<SyncConflict[]>([])
   const conflictSaving = ref(false)
   const conflictError = ref<string | null>(null)
+  const conflictStale = ref(false)
 
   const restoredHolds = ref<RestoredLocalHoldEntry[]>([])
   const releasingHolds = ref(false)
   const holdError = ref<string | null>(null)
+  const holdStale = ref(false)
   const lastReleasedCount = ref<number | null>(null)
+
+  const replicationSuspended = computed(
+    () =>
+      !categoryPolicyLoaded.value ||
+      !conflictStrategyLoaded.value ||
+      Boolean(policyError.value) ||
+      Boolean(strategyError.value),
+  )
 
   // Backup export & selective restore
   const exportingBackup = ref(false)
@@ -106,6 +120,13 @@ export function useSyncBackup() {
     partialSyncError.value = null
     lastReleasedCount.value = null
     holdError.value = null
+    holdStale.value = false
+    conflictError.value = null
+    conflictStale.value = false
+    policyError.value = null
+    strategyError.value = null
+    categoryPolicyLoaded.value = false
+    conflictStrategyLoaded.value = false
   }
 
   async function refreshCore(): Promise<void> {
@@ -131,21 +152,26 @@ export function useSyncBackup() {
 
     if (polRes.status === 'fulfilled') {
       categoryPolicy.value = polRes.value
+      categoryPolicyLoaded.value = true
       policyError.value = null
     } else {
+      categoryPolicyLoaded.value = false
       policyError.value = String(polRes.reason)
     }
 
     if (stratRes.status === 'fulfilled') {
       conflictStrategy.value = stratRes.value
-      conflictError.value = null
+      conflictStrategyLoaded.value = true
+      strategyError.value = null
     } else {
-      conflictError.value = String(stratRes.reason)
+      conflictStrategyLoaded.value = false
+      strategyError.value = String(stratRes.reason)
     }
 
     if (confRes.status === 'fulfilled') {
       conflicts.value = confRes.value
-    } else if (!conflictError.value) {
+      conflictError.value = null
+    } else {
       conflictError.value = String(confRes.reason)
     }
 
@@ -266,6 +292,7 @@ export function useSyncBackup() {
   }
 
   async function toggleCategory(category: SyncCategoryId, enabled: boolean): Promise<void> {
+    if (!categoryPolicyLoaded.value) return
     const previous = { ...categoryPolicy.value }
     const next: SyncCategoryPolicy = { ...previous, [category]: enabled }
     policySaving.value = true
@@ -274,6 +301,7 @@ export function useSyncBackup() {
       categoryPolicy.value = await invoke<SyncCategoryPolicy>('sync_set_category_policy', {
         policy: next,
       })
+      categoryPolicyLoaded.value = true
     } catch (e) {
       categoryPolicy.value = previous
       policyError.value = String(e)
@@ -282,56 +310,126 @@ export function useSyncBackup() {
     }
   }
 
+  async function recoverCategoryPolicy(policy: SyncCategoryPolicy): Promise<boolean> {
+    policySaving.value = true
+    policyError.value = null
+    try {
+      categoryPolicy.value = await invoke<SyncCategoryPolicy>('sync_set_category_policy', {
+        policy,
+      })
+      categoryPolicyLoaded.value = true
+      await refreshPoliciesConflictsAndHolds()
+      return true
+    } catch (e) {
+      policyError.value = String(e)
+      return false
+    } finally {
+      policySaving.value = false
+    }
+  }
+
   async function updateConflictStrategy(strategy: SyncConflictStrategy): Promise<void> {
+    if (!conflictStrategyLoaded.value) return
     const previous = conflictStrategy.value
     conflictSaving.value = true
-    conflictError.value = null
+    strategyError.value = null
     try {
       conflictStrategy.value = await invoke<SyncConflictStrategy>('sync_set_conflict_strategy', {
         strategy,
       })
+      conflictStrategyLoaded.value = true
     } catch (e) {
       conflictStrategy.value = previous
-      conflictError.value = String(e)
+      strategyError.value = String(e)
     } finally {
       conflictSaving.value = false
     }
   }
 
-  async function resolveConflict(key: string, choice: SyncConflictChoice): Promise<void> {
+  async function recoverConflictStrategy(strategy: SyncConflictStrategy): Promise<boolean> {
+    conflictSaving.value = true
+    strategyError.value = null
+    try {
+      conflictStrategy.value = await invoke<SyncConflictStrategy>('sync_set_conflict_strategy', {
+        strategy,
+      })
+      conflictStrategyLoaded.value = true
+      await refreshPoliciesConflictsAndHolds()
+      return true
+    } catch (e) {
+      strategyError.value = String(e)
+      return false
+    } finally {
+      conflictSaving.value = false
+    }
+  }
+
+  async function resolveConflict(
+    conflict: SyncConflict,
+    choice: SyncConflictChoice,
+  ): Promise<boolean> {
     conflictSaving.value = true
     conflictError.value = null
+    conflictStale.value = false
     try {
-      conflicts.value = await invoke<SyncConflict[]>('sync_resolve_conflict', { key, choice })
+      conflicts.value = await invoke<SyncConflict[]>('sync_resolve_conflict', {
+        key: conflict.key,
+        choice,
+        expectedLocalValue: conflict.local_value,
+        expectedRemoteValue: conflict.remote_value,
+        expectedRevision: conflict.review_revision,
+      })
+      await refreshPoliciesConflictsAndHolds()
       if (choice === 'apply_remote') {
         await refreshSettings()
       }
+      return true
     } catch (e) {
-      conflictError.value = String(e)
+      const msg = String(e)
+      if (msg.includes('stale conflict review')) {
+        await refreshPoliciesConflictsAndHolds()
+        conflictStale.value = true
+      }
+      conflictError.value = msg
+      return false
     } finally {
       conflictSaving.value = false
     }
   }
 
-  async function releaseRestoredHolds(keys: string[]): Promise<boolean> {
-    if (keys.length === 0) return false
+  async function releaseRestoredHolds(approvals: RestoredHoldReleaseApproval[]): Promise<boolean> {
+    if (approvals.length === 0) return false
     releasingHolds.value = true
     holdError.value = null
+    holdStale.value = false
     lastReleasedCount.value = null
     const beforeCount = restoredHolds.value.length
     try {
       const remaining = await invoke<RestoredLocalHoldEntry[]>('sync_release_restored_holds', {
-        keys,
+        approvals,
       })
       restoredHolds.value = remaining
       lastReleasedCount.value = Math.max(0, beforeCount - remaining.length)
       return true
     } catch (e) {
-      holdError.value = String(e)
+      const msg = String(e)
+      if (msg.includes('stale hold release')) {
+        await refreshPoliciesConflictsAndHolds()
+        holdStale.value = true
+      }
+      holdError.value = msg
       return false
     } finally {
       releasingHolds.value = false
     }
+  }
+
+  async function refreshReviewState(): Promise<void> {
+    holdError.value = null
+    conflictError.value = null
+    holdStale.value = false
+    conflictStale.value = false
+    await refreshPoliciesConflictsAndHolds()
   }
 
   async function exportPreferenceBackup(
@@ -451,16 +549,22 @@ export function useSyncBackup() {
     isAutoSync,
     offlinePeerCount,
     categoryPolicy,
+    categoryPolicyLoaded,
     policySaving,
     policyError,
     conflictStrategy,
+    conflictStrategyLoaded,
+    strategyError,
     conflicts,
     conflictSaving,
     conflictError,
+    conflictStale,
     restoredHolds,
     releasingHolds,
     holdError,
+    holdStale,
     lastReleasedCount,
+    replicationSuspended,
     exportingBackup,
     exportError,
     exportedBackup,
@@ -481,9 +585,12 @@ export function useSyncBackup() {
     generatePairingCode,
     acceptPairingCode,
     toggleCategory,
+    recoverCategoryPolicy,
     updateConflictStrategy,
+    recoverConflictStrategy,
     resolveConflict,
     releaseRestoredHolds,
+    refreshReviewState,
     exportPreferenceBackup,
     inspectPreferenceBackup,
     restorePreferenceBackup,

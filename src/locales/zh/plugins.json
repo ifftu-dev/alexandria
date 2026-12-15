@@ -169,7 +169,8 @@
     "revokeAllTitle": "撤销全部插件权限？",
     "revokeAllBody": "这将关闭已安装插件的全部 {count} 项已授权限。下次需要访问时插件会重新请求。",
     "revokedAllSuccess": "已撤销 {count} 项权限。",
-    "statusUpdated": "插件安全设置已更新。"
+    "statusUpdated": "插件安全设置已更新。",
+    "grantPersistFailed": "无法保存该权限：{error}。未授予访问权限。"
   },
   "widgets": {
     "heading": "仪表盘组件",

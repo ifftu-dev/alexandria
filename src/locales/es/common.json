@@ -6,7 +6,14 @@
     "initializing": "Iniciando…",
     "tagline": "Yo soy, porque todos somos",
     "takingLonger": "Está tardando más de lo esperado",
-    "startupFailed": "Alexandria no pudo terminar de iniciarse."
+    "startupFailed": "Alexandria no pudo terminar de iniciarse.",
+    "startupErrors": {
+      "timeout": "El inicio tardó demasiado. Reintenta o reinicia Alexandria si esto sigue ocurriendo.",
+      "profileBootstrapFailed": "Alexandria no pudo abrir tus perfiles locales. Reintenta o reinicia Alexandria.",
+      "navigationFailed": "Alexandria no pudo abrir la pantalla inicial. Reintenta para volver a probar.",
+      "hydrationFailed": "Alexandria no pudo cargar tu configuración guardada. Reintenta o reinicia Alexandria.",
+      "startupFailed": "Algo interrumpió el inicio. Reintenta o reinicia Alexandria si esto sigue ocurriendo."
+    }
   },
   "actions": {
     "save": "Guardar",

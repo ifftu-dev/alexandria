@@ -460,11 +460,12 @@ function teardown() {
     hostPort.value = null
   }
   pendingCapabilityRequests.clear()
+  pendingResponses.clear()
 }
 
 /** Host resolves a pending capability request (the user clicked grant/deny). */
 function resolveCapabilityRequest(requestId: number, granted: boolean) {
-  pendingCapabilityRequests.delete(requestId)
+  if (!pendingCapabilityRequests.delete(requestId)) return
   sendResponse(requestId, { granted })
 }
 

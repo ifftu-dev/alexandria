@@ -432,7 +432,16 @@
     "sourceProfileDevice": "प्रोफाइल ओव्हरराइड · हे डिव्हाइस",
     "roleBadge": "भूमिका: {role}",
     "matchingSettings": "जुळणाऱ्या सेटिंग्ज",
-    "openSection": "विभाग उघडा"
+    "openSection": "विभाग उघडा",
+    "protectedBadge": "Protected",
+    "manageInPanel": "Open panel",
+    "dedicatedPanelOnly": "Managed in its section",
+    "secretUnset": "Not set",
+    "protectedSkippedNotice": "{count} protected privacy, security, plugin, AI, sharing, integrity, or skill-graph settings were left unchanged.",
+    "undoStaleWarning": "Undo was cancelled because {count} settings changed after the reset.",
+    "confirmRelaxTitle": "Confirm resetting protected setting",
+    "confirmRelaxBody": "Resetting \"{label}\" may relax a privacy, security, or safeguard restriction. Continue?",
+    "confirmRelaxAction": "Reset setting"
   },
   "navigation": {
     "title": "नेव्हिगेशन",

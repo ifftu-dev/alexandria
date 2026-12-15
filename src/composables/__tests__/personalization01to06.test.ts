@@ -107,6 +107,46 @@ beforeEach(() => {
       }
       return undefined
     }
+    if (cmd === 'reset_settings_bulk' && args) {
+      const keys = Array.isArray(args.keys) ? (args.keys as string[]) : []
+      const reset_keys: string[] = []
+      const undo_snapshot: { key: string; previous_value: string; previous_updated_at: string | null }[] = []
+      for (const key of keys) {
+        const target = store.find((e) => e.key === key)
+        if (target && !target.is_default) {
+          undo_snapshot.push({ key, previous_value: target.current_value, previous_updated_at: null })
+          target.current_value = target.default_value
+          target.is_default = true
+          reset_keys.push(key)
+        }
+      }
+      return {
+        profile_id: 'test-session',
+        reset_keys,
+        skipped_protected: [],
+        skipped_forbidden: [],
+        undo_snapshot,
+      }
+    }
+    if (cmd === 'undo_settings_bulk_reset' && args) {
+      const snapshot = Array.isArray(args.snapshot)
+        ? (args.snapshot as { key: string; previous_value: string }[])
+        : []
+      const restored_keys: string[] = []
+      for (const item of snapshot) {
+        const target = store.find((e) => e.key === item.key)
+        if (target) {
+          target.current_value = item.previous_value
+          target.is_default = false
+          restored_keys.push(item.key)
+        }
+      }
+      return {
+        applied: true,
+        restored_keys,
+        stale_keys: [],
+      }
+    }
     return undefined
   })
 })

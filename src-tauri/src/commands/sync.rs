@@ -11,8 +11,9 @@ use crate::profile::scope::ProfileState as State;
 use crate::db::executor::DatabaseWorkload;
 use crate::domain::sync::{
     BackupExportResult, BackupInspectResult, BackupRestoreResult, DeviceInfo,
-    RestoredLocalHoldEntry, SyncCategoryId, SyncCategoryPolicy, SyncConflict, SyncConflictChoice,
-    SyncConflictStrategy, SyncHistoryEntry, SyncPeerOutcome, SyncResult, SyncStatus,
+    RestoredHoldReleaseApproval, RestoredLocalHoldEntry, SyncCategoryId, SyncCategoryPolicy,
+    SyncConflict, SyncConflictChoice, SyncConflictStrategy, SyncHistoryEntry, SyncPeerOutcome,
+    SyncResult, SyncStatus,
 };
 use crate::p2p::device_sync::SyncRequest;
 use crate::p2p::sync;
@@ -138,6 +139,7 @@ pub async fn sync_now(app: AppHandle, state: State<'_, AppState>) -> Result<Sync
             state.profile_lease(),
             "sync.targets",
             move |db| {
+                backup::ensure_sync_policy_readable(db.conn())?;
                 sync::prune_delivered_queue(db.conn()).ok();
                 sync_targets(db.conn())
             },
@@ -271,6 +273,7 @@ pub(crate) async fn auto_sync_all(
             "sync.auto-targets",
             move |db| {
                 if sync::is_auto_sync_enabled(db.conn()) {
+                    backup::ensure_sync_policy_readable(db.conn())?;
                     sync_targets(db.conn())
                 } else {
                     Ok(Vec::new())
@@ -403,7 +406,7 @@ pub async fn sync_get_category_policy(
             DatabaseWorkload::Learner,
             state.profile_lease(),
             "sync.category-policy.get",
-            move |db| Ok(backup::get_category_policy(db.conn())),
+            move |db| backup::get_category_policy(db.conn()),
         )
         .await
 }
@@ -439,7 +442,7 @@ pub async fn sync_get_conflict_strategy(
             DatabaseWorkload::Learner,
             state.profile_lease(),
             "sync.conflict-strategy.get",
-            move |db| Ok(backup::get_conflict_strategy(db.conn())),
+            move |db| backup::get_conflict_strategy(db.conn()),
         )
         .await
 }
@@ -482,12 +485,18 @@ pub async fn sync_list_conflicts(state: State<'_, AppState>) -> Result<Vec<SyncC
 }
 
 /// Resolve a pending setting conflict by keeping local or applying remote.
+///
+/// Refuses stale resolutions if either the local value/revision or the
+/// remote conflict changed after review.
 #[tauri::command]
 pub async fn sync_resolve_conflict(
     app: AppHandle,
     state: State<'_, AppState>,
     key: String,
     choice: SyncConflictChoice,
+    expected_local_value: String,
+    expected_remote_value: String,
+    expected_revision: String,
 ) -> Result<Vec<SyncConflict>, String> {
     let lease = state.profile_lease();
     let (changed, remaining) = state
@@ -497,7 +506,14 @@ pub async fn sync_resolve_conflict(
             lease.clone(),
             "sync.conflicts.resolve",
             move |db| {
-                let changed = backup::resolve_conflict(db.conn(), &key, choice)?;
+                let changed = backup::resolve_conflict(
+                    db.conn(),
+                    &key,
+                    choice,
+                    &expected_local_value,
+                    &expected_remote_value,
+                    &expected_revision,
+                )?;
                 let remaining = backup::list_conflicts(db.conn())?;
                 Ok((changed, remaining))
             },
@@ -607,12 +623,13 @@ pub async fn sync_list_restored_holds(
 }
 
 /// Explicitly release selected restored preferences from local hold so they
-/// participate in cross-device sync. Never releases unlisted keys.
+/// participate in cross-device sync. Each approval is bound to the reviewed
+/// effective value and revision; if any item is stale, no holds are released.
 #[tauri::command]
 pub async fn sync_release_restored_holds(
     app: AppHandle,
     state: State<'_, AppState>,
-    keys: Vec<String>,
+    approvals: Vec<RestoredHoldReleaseApproval>,
 ) -> Result<Vec<RestoredLocalHoldEntry>, String> {
     let (released, remaining) = state
         .db_executor
@@ -620,7 +637,7 @@ pub async fn sync_release_restored_holds(
             DatabaseWorkload::Learner,
             state.profile_lease(),
             "sync.restored-holds.release",
-            move |db| backup::release_restored_holds(db.conn(), &keys),
+            move |db| backup::release_restored_holds(db.conn(), &approvals),
         )
         .await?;
     if !released.is_empty() {

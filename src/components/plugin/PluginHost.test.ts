@@ -1,15 +1,70 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { computed, ref } from 'vue'
 import { open as openFileDialog } from '@tauri-apps/plugin-dialog'
 import { readFile } from '@tauri-apps/plugin-fs'
 import { basename } from '@tauri-apps/api/path'
 import { CREDENTIALS_CHANGED } from '@/composables/credentialEvents'
 import type { Element, PluginManifest } from '@/types'
+import PermissionPrompt from './PermissionPrompt.vue'
 import PluginHost from './PluginHost.vue'
 import { IRL_REVIEW_PLUGIN_ID } from '@/utils/irlReviewConfig'
 
 const invoke = vi.hoisted(() => vi.fn<(command: string, args?: Record<string, unknown>) => Promise<unknown>>())
+const policyMocks = vi.hoisted(() => ({
+  byKey: null as ReturnType<typeof ref<Map<string, unknown>>> | null,
+  safeModeRef: null as ReturnType<typeof ref<boolean | null>> | null,
+  persistentRef: null as ReturnType<typeof ref<boolean | null>> | null,
+  activeProfileId: null as ReturnType<typeof ref<string | null>> | null,
+  isLockBlocked: null as ReturnType<typeof ref<boolean>> | null,
+  profileLockedCallbacks: new Set<() => void>(),
+}))
 vi.mock('@/composables/useLocalApi', () => ({ useLocalApi: () => ({ invoke }) }))
+vi.mock('@/composables/useSettings', () => ({
+  useSettings: () => {
+    if (!policyMocks.byKey) {
+      policyMocks.byKey = ref(
+        new Map<string, unknown>([
+          ['plugins.safe_mode', { key: 'plugins.safe_mode' }],
+          ['plugins.allow_persistent_grants', { key: 'plugins.allow_persistent_grants' }],
+        ]),
+      )
+    }
+    return { byKey: computed(() => policyMocks.byKey!.value) }
+  },
+  useSetting: (key: string) => {
+    if (key === 'plugins.safe_mode') {
+      if (!policyMocks.safeModeRef) policyMocks.safeModeRef = ref<boolean | null>(false)
+      return {
+        ref: policyMocks.safeModeRef,
+        set: vi.fn(async (v: boolean) => {
+          policyMocks.safeModeRef!.value = v
+        }),
+      }
+    }
+    if (!policyMocks.persistentRef) policyMocks.persistentRef = ref<boolean | null>(true)
+    return {
+      ref: policyMocks.persistentRef,
+      set: vi.fn(async (v: boolean) => {
+        policyMocks.persistentRef!.value = v
+      }),
+    }
+  },
+}))
+vi.mock('@/composables/useProfiles', () => ({
+  useProfiles: () => {
+    if (!policyMocks.activeProfileId) policyMocks.activeProfileId = ref<string | null>('profile-a')
+    if (!policyMocks.isLockBlocked) policyMocks.isLockBlocked = ref(false)
+    return {
+      activeProfileId: computed(() => policyMocks.activeProfileId!.value),
+      isLockBlocked: computed(() => policyMocks.isLockBlocked!.value),
+    }
+  },
+  onProfileLocked: (cb: () => void) => {
+    policyMocks.profileLockedCallbacks.add(cb)
+    return () => policyMocks.profileLockedCallbacks.delete(cb)
+  },
+}))
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key, locale: { value: 'en' } }) }))
 const progress = vi.hoisted(() => ({ handler: null as null | ((event: { payload: unknown }) => void) }))
 vi.mock('@tauri-apps/api/event', () => ({
@@ -22,20 +77,29 @@ vi.mock('@tauri-apps/api/path', () => ({ basename: vi.fn() }))
 vi.mock('@tauri-apps/plugin-dialog', () => ({ open: vi.fn() }))
 vi.mock('@tauri-apps/plugin-fs', () => ({ readFile: vi.fn() }))
 
-const { PluginIframe, resolveSubmit, resolveCapabilityRequest, resolvePickFiles } = vi.hoisted(() => {
+const {
+  PluginIframe,
+  resolveSubmit,
+  resolveCapabilityRequest,
+  resolvePickFiles,
+  sendCapabilityGranted,
+  sendCapabilityRevoked,
+} = vi.hoisted(() => {
   const resolveSubmit = vi.fn()
   const resolvePickFiles = vi.fn()
   const resolveCapabilityRequest = vi.fn()
+  const sendCapabilityGranted = vi.fn()
+  const sendCapabilityRevoked = vi.fn()
   // A stand-in frame: the host drives it through the exposed port methods.
   const PluginIframe = {
     name: 'PluginIframe',
     emits: ['ready', 'request-capability', 'persist-state', 'emit-event', 'submit', 'complete', 'pick-files', 'progress', 'error'],
     setup(_: unknown, { expose }: { expose: (api: Record<string, unknown>) => void }) {
-      expose({ resolveSubmit, sendSubmitAck: vi.fn(), resolveCapabilityRequest, resolveEvent: vi.fn(), resolvePickFiles, sendCapabilityGranted: vi.fn(), sendCapabilityRevoked: vi.fn() })
+      expose({ resolveSubmit, sendSubmitAck: vi.fn(), resolveCapabilityRequest, resolveEvent: vi.fn(), resolvePickFiles, sendCapabilityGranted, sendCapabilityRevoked })
       return () => null
     },
   }
-  return { PluginIframe, resolveSubmit, resolveCapabilityRequest, resolvePickFiles }
+  return { PluginIframe, resolveSubmit, resolveCapabilityRequest, resolvePickFiles, sendCapabilityGranted, sendCapabilityRevoked }
 })
 vi.mock('./PluginIframe.vue', () => ({ default: PluginIframe }))
 
@@ -56,7 +120,18 @@ function backend(grade: () => Promise<unknown>) {
 }
 
 const announced = vi.fn()
-beforeEach(() => { invoke.mockReset(); resolveSubmit.mockReset(); resolveCapabilityRequest.mockReset(); window.addEventListener(CREDENTIALS_CHANGED, announced) })
+beforeEach(() => {
+  if (policyMocks.safeModeRef) policyMocks.safeModeRef.value = false
+  if (policyMocks.persistentRef) policyMocks.persistentRef.value = true
+  if (policyMocks.activeProfileId) policyMocks.activeProfileId.value = 'profile-a'
+  if (policyMocks.isLockBlocked) policyMocks.isLockBlocked.value = false
+  invoke.mockReset()
+  resolveSubmit.mockReset()
+  resolveCapabilityRequest.mockReset()
+  sendCapabilityGranted.mockReset()
+  sendCapabilityRevoked.mockReset()
+  window.addEventListener(CREDENTIALS_CHANGED, announced)
+})
 afterEach(() => { window.removeEventListener(CREDENTIALS_CHANGED, announced); announced.mockReset() })
 
 it.each([
@@ -224,7 +299,11 @@ function mountNewerVersion(capabilities: string[]) {
 it('camera consent carries to a newer version and only the capability it adds is asked for', async () => {
   const wrapper = mountNewerVersion(['camera', 'microphone'])
   await flushPromises()
-  expect(invoke).toHaveBeenLastCalledWith('plugin_set_media_grants', { camera: true, microphone: false })
+  expect(invoke).toHaveBeenLastCalledWith('plugin_set_media_grants', {
+    camera: true,
+    microphone: false,
+    pluginId: 'did:peer:4zQm#runner',
+  })
   const frame = wrapper.getComponent(PluginIframe)
   frame.vm.$emit('request-capability', 1, 'camera', '')
   await flushPromises()
@@ -534,5 +613,207 @@ it('saves a cached 0.1.0 submission twice against the same host-bound evidence r
     attemptId: 'first', revision: 1, confirmLate: false, evidence: { ...payload, skills: ['botany'] },
   })
   expect(invoke).toHaveBeenCalledWith('irl_start_attempt', { enrollmentId: 'en', elementId: element.id, number: 1, publishedConfig: null, pluginCid: resolved.plugin_cid })
+  wrapper.unmount()
+})
+
+it('toggling safe mode on pauses an already mounted community plugin, revokes media/session access, and cancels queued prompts', async () => {
+  invoke.mockImplementation(async (command) => {
+    if (command === 'plugin_resolve') return { ...resolved, source: 'p2p' }
+    if (command === 'plugin_get_manifest') {
+      return { ...manifest, kinds: ['interactive'], capabilities: ['camera', 'microphone'] }
+    }
+    if (command === 'plugin_list_permissions') return []
+    return null
+  })
+  const wrapper = mount(PluginHost, { props: { element }, global: { mocks: { $t: (key: string) => key } } })
+  await flushPromises()
+
+  const frame = wrapper.getComponent(PluginIframe)
+  // Grant camera for this session first so active runtime access exists.
+  frame.vm.$emit('request-capability', 1, 'camera', 'Need camera')
+  await flushPromises()
+  wrapper.getComponent(PermissionPrompt).vm.$emit('decide', 'session')
+  await flushPromises()
+  expect(resolveCapabilityRequest).toHaveBeenCalledWith(1, true)
+  expect(sendCapabilityGranted).toHaveBeenCalledWith('camera', 'session')
+
+  // Open a prompt for microphone and queue a second request behind it.
+  frame.vm.$emit('request-capability', 2, 'microphone', 'Need mic')
+  frame.vm.$emit('request-capability', 3, 'microphone', 'Need mic again')
+  await flushPromises()
+  expect(wrapper.findComponent(PermissionPrompt).exists()).toBe(true)
+
+  // Activate safe mode while mounted.
+  policyMocks.safeModeRef!.value = true
+  await flushPromises()
+
+  expect(wrapper.findComponent(PluginIframe).exists()).toBe(false)
+  expect(wrapper.findComponent(PermissionPrompt).exists()).toBe(false)
+  expect(wrapper.text()).toContain('plugins.safeMode.hostBlocked')
+  expect(sendCapabilityRevoked).toHaveBeenCalledWith('camera')
+  expect(resolveCapabilityRequest).toHaveBeenCalledWith(2, false)
+  expect(resolveCapabilityRequest).toHaveBeenCalledWith(3, false)
+  expect(invoke).toHaveBeenCalledWith('plugin_clear_media_grants')
+
+  // Turning safe mode back off resumes the community plugin cleanly.
+  policyMocks.safeModeRef!.value = false
+  await flushPromises()
+  expect(wrapper.findComponent(PluginIframe).exists()).toBe(true)
+  wrapper.unmount()
+})
+
+it('toggling safe mode on keeps a mounted built-in plugin running while cancelling pending and queued capability prompts', async () => {
+  invoke.mockImplementation(async (command) => {
+    if (command === 'plugin_resolve') return { ...resolved, source: 'builtin' }
+    if (command === 'plugin_get_manifest') {
+      return { ...manifest, kinds: ['interactive'], capabilities: ['camera', 'microphone'] }
+    }
+    if (command === 'plugin_list_permissions') return []
+    return null
+  })
+  const wrapper = mount(PluginHost, { props: { element }, global: { mocks: { $t: (key: string) => key } } })
+  await flushPromises()
+
+  const frame = wrapper.getComponent(PluginIframe)
+  frame.vm.$emit('request-capability', 10, 'camera', 'Camera')
+  frame.vm.$emit('request-capability', 11, 'microphone', 'Mic')
+  await flushPromises()
+  expect(wrapper.findComponent(PermissionPrompt).exists()).toBe(true)
+
+  policyMocks.safeModeRef!.value = true
+  await flushPromises()
+
+  // Built-in stays mounted, but all pending/queued capability prompts are cancelled.
+  expect(wrapper.findComponent(PluginIframe).exists()).toBe(true)
+  expect(wrapper.findComponent(PermissionPrompt).exists()).toBe(false)
+  expect(resolveCapabilityRequest).toHaveBeenCalledWith(10, false)
+  expect(resolveCapabilityRequest).toHaveBeenCalledWith(11, false)
+
+  // New capability requests while safe mode is on are immediately denied.
+  frame.vm.$emit('request-capability', 12, 'camera', 'Camera again')
+  await flushPromises()
+  expect(resolveCapabilityRequest).toHaveBeenCalledWith(12, false)
+  expect(wrapper.findComponent(PermissionPrompt).exists()).toBe(false)
+  wrapper.unmount()
+})
+
+it('never grants a capability after failed persistence and reports the error while advancing queued prompts', async () => {
+  invoke.mockImplementation(async (command) => {
+    if (command === 'plugin_resolve') return { ...resolved, source: 'p2p' }
+    if (command === 'plugin_get_manifest') {
+      return { ...manifest, kinds: ['interactive'], capabilities: ['camera', 'microphone'] }
+    }
+    if (command === 'plugin_list_permissions') return []
+    if (command === 'plugin_grant_capability') {
+      throw new Error('persistent permissions disabled')
+    }
+    return null
+  })
+  const wrapper = mount(PluginHost, { props: { element }, global: { mocks: { $t: (key: string) => key } } })
+  await flushPromises()
+
+  const frame = wrapper.getComponent(PluginIframe)
+  frame.vm.$emit('request-capability', 20, 'camera', 'Camera')
+  frame.vm.$emit('request-capability', 21, 'microphone', 'Mic')
+  await flushPromises()
+
+  wrapper.getComponent(PermissionPrompt).vm.$emit('decide', 'always')
+  await flushPromises()
+
+  expect(resolveCapabilityRequest).toHaveBeenCalledWith(20, false)
+  expect(resolveCapabilityRequest).not.toHaveBeenCalledWith(20, true)
+  expect(sendCapabilityGranted).not.toHaveBeenCalled()
+  expect(wrapper.find('[data-testid="plugin-permission-error"]').exists()).toBe(true)
+  expect(wrapper.get('[data-testid="plugin-permission-error"]').text()).toContain('plugins.safeMode.grantPersistFailed')
+
+  // Queued microphone request was not auto-granted and is now prompted in turn.
+  expect(wrapper.getComponent(PermissionPrompt).props('capability')).toBe('microphone')
+  wrapper.getComponent(PermissionPrompt).vm.$emit('decide', 'deny')
+  await flushPromises()
+  expect(resolveCapabilityRequest).toHaveBeenCalledWith(21, false)
+  wrapper.unmount()
+})
+
+it('guards stale async grant responses when safe mode activates, persistent grants turn off, or the profile switches', async () => {
+  let finishGrant: (() => void) | null = null
+  invoke.mockImplementation(async (command) => {
+    if (command === 'plugin_resolve') return { ...resolved, source: 'p2p' }
+    if (command === 'plugin_get_manifest') {
+      return { ...manifest, kinds: ['interactive'], capabilities: ['camera', 'microphone'] }
+    }
+    if (command === 'plugin_list_permissions') {
+      return [{ plugin_id: element.plugin_id, capability: 'camera', scope: 'always', granted_at: '', granted_until: null }]
+    }
+    if (command === 'plugin_grant_capability') {
+      return new Promise<void>((resolve) => {
+        finishGrant = resolve
+      })
+    }
+    return null
+  })
+
+  // Case 1: persistent grants turned off mid-flight cancels and ignores stale response.
+  const wrapper1 = mount(PluginHost, { props: { element }, global: { mocks: { $t: (key: string) => key } } })
+  await flushPromises()
+  wrapper1.getComponent(PluginIframe).vm.$emit('request-capability', 30, 'microphone', 'Mic')
+  await flushPromises()
+  wrapper1.getComponent(PermissionPrompt).vm.$emit('decide', 'always')
+  await flushPromises()
+  policyMocks.persistentRef!.value = false
+  await flushPromises()
+  expect(resolveCapabilityRequest).toHaveBeenCalledWith(30, false)
+  finishGrant!()
+  await flushPromises()
+  expect(resolveCapabilityRequest).not.toHaveBeenCalledWith(30, true)
+  expect(sendCapabilityGranted).not.toHaveBeenCalled()
+  wrapper1.unmount()
+
+  // Case 2: profile lock/switch mid-flight cancels pending grant, clears media, and ignores stale response.
+  policyMocks.persistentRef!.value = true
+  resolveCapabilityRequest.mockReset()
+  sendCapabilityGranted.mockReset()
+  const wrapper2 = mount(PluginHost, { props: { element }, global: { mocks: { $t: (key: string) => key } } })
+  await flushPromises()
+  wrapper2.getComponent(PluginIframe).vm.$emit('request-capability', 31, 'microphone', 'Mic')
+  await flushPromises()
+  wrapper2.getComponent(PermissionPrompt).vm.$emit('decide', 'always')
+  await flushPromises()
+
+  for (const cb of policyMocks.profileLockedCallbacks) cb()
+  policyMocks.activeProfileId!.value = 'profile-b'
+  await flushPromises()
+  expect(resolveCapabilityRequest).toHaveBeenCalledWith(31, false)
+  expect(invoke).toHaveBeenCalledWith('plugin_clear_media_grants')
+  finishGrant!()
+  await flushPromises()
+  expect(resolveCapabilityRequest).not.toHaveBeenCalledWith(31, true)
+  expect(sendCapabilityGranted).not.toHaveBeenCalled()
+  wrapper2.unmount()
+})
+
+it('downgrades persistent always decisions to session without persisting when persistent grants are disabled', async () => {
+  policyMocks.persistentRef!.value = false
+  invoke.mockImplementation(async (command) => {
+    if (command === 'plugin_resolve') return { ...resolved, source: 'p2p' }
+    if (command === 'plugin_get_manifest') {
+      return { ...manifest, kinds: ['interactive'], capabilities: ['microphone'] }
+    }
+    if (command === 'plugin_list_permissions') return []
+    return null
+  })
+  const wrapper = mount(PluginHost, { props: { element }, global: { mocks: { $t: (key: string) => key } } })
+  await flushPromises()
+
+  wrapper.getComponent(PluginIframe).vm.$emit('request-capability', 40, 'microphone', 'Mic')
+  await flushPromises()
+  const prompt = wrapper.getComponent(PermissionPrompt)
+  expect(prompt.props('allowPersistent')).toBe(false)
+  expect(prompt.find('[data-testid="permission-prompt-persistent-off"]').exists()).toBe(true)
+
+  prompt.vm.$emit('decide', 'always')
+  await flushPromises()
+  expect(invoke).not.toHaveBeenCalledWith('plugin_grant_capability', expect.anything())
+  expect(resolveCapabilityRequest).toHaveBeenCalledWith(40, true)
+  expect(sendCapabilityGranted).toHaveBeenCalledWith('microphone', 'session')
   wrapper.unmount()
 })
