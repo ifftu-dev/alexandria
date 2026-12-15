@@ -1196,7 +1196,9 @@ pub fn all_entries(
                 default_value,
                 current_value,
                 is_default,
-                policy: super::policy::SettingPolicyView::from(super::policy::policy_for_key(k.key)),
+                policy: super::policy::SettingPolicyView::from(super::policy::policy_for_key(
+                    k.key,
+                )),
             }
         }};
     }

@@ -892,7 +892,10 @@ mod tests {
         );
 
         assert_eq!(SettingsStore::get(db.conn(), keys::UI_THEME), "system");
-        assert_eq!(SettingsStore::get(db.conn(), keys::UI_DENSITY), "comfortable");
+        assert_eq!(
+            SettingsStore::get(db.conn(), keys::UI_DENSITY),
+            "comfortable"
+        );
         assert!(SettingsStore::get(db.conn(), keys::AI_LOCAL_ONLY));
         assert!(SettingsStore::get(db.conn(), keys::PLUGINS_SAFE_MODE));
 
@@ -934,7 +937,10 @@ mod tests {
         assert!(undo.restored_keys.is_empty());
         // Neither key was clobbered by the failed undo.
         assert_eq!(SettingsStore::get(db.conn(), keys::UI_THEME), "light");
-        assert_eq!(SettingsStore::get(db.conn(), keys::UI_DENSITY), "comfortable");
+        assert_eq!(
+            SettingsStore::get(db.conn(), keys::UI_DENSITY),
+            "comfortable"
+        );
     }
 
     #[test]
@@ -961,7 +967,10 @@ mod tests {
             false,
         )
         .unwrap_err();
-        assert!(matches!(confirm_err, SettingsError::ConfirmationRequired(_)));
+        assert!(matches!(
+            confirm_err,
+            SettingsError::ConfirmationRequired(_)
+        ));
         assert!(SettingsStore::get(db.conn(), keys::AI_LOCAL_ONLY));
 
         // With explicit confirmation, protected reset succeeds.
@@ -1034,14 +1043,9 @@ mod tests {
                 SettingsStore::reset_checked(db.conn(), key, false, true),
                 Err(SettingsError::ForbiddenKey(_))
             ));
-            let bulk = SettingsStore::bulk_reset(
-                db.conn(),
-                "prof-1",
-                &[key.to_string()],
-                true,
-                true,
-            )
-            .unwrap();
+            let bulk =
+                SettingsStore::bulk_reset(db.conn(), "prof-1", &[key.to_string()], true, true)
+                    .unwrap();
             assert!(bulk.reset_keys.is_empty());
             assert_eq!(bulk.skipped_forbidden, vec![key]);
             assert!(matches!(

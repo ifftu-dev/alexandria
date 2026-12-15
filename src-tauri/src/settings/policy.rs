@@ -288,10 +288,7 @@ const fn internal_hidden(reason: &'static str) -> KeyPolicy {
     }
 }
 
-const fn protected_sync_safeguard(
-    category: SyncCategoryId,
-    section: &'static str,
-) -> KeyPolicy {
+const fn protected_sync_safeguard(category: SyncCategoryId, section: &'static str) -> KeyPolicy {
     KeyPolicy {
         sensitivity: Sensitivity::PrivacyOrSecurity,
         sync_category: Some(category),
@@ -380,7 +377,9 @@ pub fn explicit_policy_for_key(key: &str) -> Option<KeyPolicy> {
         "ui.motion" => sync_standard(Appearance),
         "ui.haptics" => device_standard(),
         "ui.active_mode" => device_layout(),
-        "ui.sidebar_collapsed" => sync_standard(Appearance).with_backup_excluded(REASON_DEVICE_LAYOUT),
+        "ui.sidebar_collapsed" => {
+            sync_standard(Appearance).with_backup_excluded(REASON_DEVICE_LAYOUT)
+        }
         "ui.sidebar_sections" => sync_standard(Appearance)
             .with_backup_excluded(REASON_DEVICE_LAYOUT)
             .with_log(LogPolicy::KeyOnly)
@@ -547,14 +546,16 @@ pub fn explicit_policy_for_key(key: &str) -> Option<KeyPolicy> {
         "privacy.credential_stopped_ids" => protected_sync_safeguard(Privacy, "security")
             .with_log(LogPolicy::KeyOnly)
             .with_validation(ValidationPolicy::JsonArray),
-        "privacy.credential_disclosure_history" => internal_hidden(REASON_HISTORY)
-            .with_validation(ValidationPolicy::JsonArray),
+        "privacy.credential_disclosure_history" => {
+            internal_hidden(REASON_HISTORY).with_validation(ValidationPolicy::JsonArray)
+        }
 
         // ── Organisations & Talent Index ────────────────────────────
         "talent_index.consent" => protected_sync_safeguard(Privacy, "organisations"),
         "talent_index.sync" => protected_sync_safeguard(Privacy, "organisations"),
-        "credentials.status_host" => protected_sync_safeguard(Privacy, "organisations")
-            .with_log(LogPolicy::KeyOnly),
+        "credentials.status_host" => {
+            protected_sync_safeguard(Privacy, "organisations").with_log(LogPolicy::KeyOnly)
+        }
         "organisations.enabled" => protected_sync_safeguard(Privacy, "organisations"),
         "organisations.cloud_origin" => KeyPolicy {
             sensitivity: Sensitivity::PrivacyOrSecurity,
@@ -637,8 +638,9 @@ pub fn explicit_policy_for_key(key: &str) -> Option<KeyPolicy> {
             ipc_mutable: true,
             dedicated_section: Some("plugins"),
         },
-        "plugins.allow_persistent_grants" => protected_sync_safeguard(Privacy, "plugins")
-            .with_backup_excluded(REASON_GRANT),
+        "plugins.allow_persistent_grants" => {
+            protected_sync_safeguard(Privacy, "plugins").with_backup_excluded(REASON_GRANT)
+        }
         "dashboard.widget_config" => sync_standard(Appearance)
             .with_log(LogPolicy::KeyOnly)
             .with_validation(ValidationPolicy::JsonObject),
@@ -648,12 +650,15 @@ pub fn explicit_policy_for_key(key: &str) -> Option<KeyPolicy> {
             .with_section("plugins")
             .with_log(LogPolicy::KeyOnly)
             .with_validation(ValidationPolicy::JsonArray),
-        "automation.reminders" => internal_hidden(REASON_DEVICE_SCOPED)
-            .with_validation(ValidationPolicy::JsonArray),
-        "automation.review_queue" => internal_hidden(REASON_DEVICE_SCOPED)
-            .with_validation(ValidationPolicy::JsonArray),
-        "automation.consumed_keys" => internal_hidden(REASON_DEVICE_SCOPED)
-            .with_validation(ValidationPolicy::JsonArray),
+        "automation.reminders" => {
+            internal_hidden(REASON_DEVICE_SCOPED).with_validation(ValidationPolicy::JsonArray)
+        }
+        "automation.review_queue" => {
+            internal_hidden(REASON_DEVICE_SCOPED).with_validation(ValidationPolicy::JsonArray)
+        }
+        "automation.consumed_keys" => {
+            internal_hidden(REASON_DEVICE_SCOPED).with_validation(ValidationPolicy::JsonArray)
+        }
 
         // ── Locale & Video ──────────────────────────────────────────
         "user.language" => sync_standard(Appearance),
@@ -678,21 +683,22 @@ pub fn explicit_policy_for_key(key: &str) -> Option<KeyPolicy> {
             dedicated_section: None,
         },
         "cardano.completion_policy_id" => device_standard(),
-        "registry.refresh_secs" => {
-            device_standard().with_validation(ValidationPolicy::IntRange { min: 10, max: 86_400 })
-        }
+        "registry.refresh_secs" => device_standard().with_validation(ValidationPolicy::IntRange {
+            min: 10,
+            max: 86_400,
+        }),
         "device.label" => device_standard(),
-        "storage.quota_bytes" => device_standard()
-            .with_validation(ValidationPolicy::IntRange {
-                min: 0,
-                max: i64::MAX,
-            }),
+        "storage.quota_bytes" => device_standard().with_validation(ValidationPolicy::IntRange {
+            min: 0,
+            max: i64::MAX,
+        }),
         "p2p.extra_relays" => device_standard()
             .with_log(LogPolicy::KeyOnly)
             .with_validation(ValidationPolicy::JsonArray),
         "p2p.dht_server" => device_standard().with_log(LogPolicy::KeyOnly),
-        "p2p.relay_registry_cache" => internal_hidden(REASON_DEVICE_SCOPED)
-            .with_validation(ValidationPolicy::JsonArray),
+        "p2p.relay_registry_cache" => {
+            internal_hidden(REASON_DEVICE_SCOPED).with_validation(ValidationPolicy::JsonArray)
+        }
         "dev.local_decisions_only" => KeyPolicy {
             sensitivity: Sensitivity::PrivacyOrSecurity,
             sync_category: None,
@@ -707,8 +713,9 @@ pub fn explicit_policy_for_key(key: &str) -> Option<KeyPolicy> {
             ipc_mutable: true,
             dedicated_section: Some("developer"),
         },
-        "identity.local_did" => internal_hidden(REASON_DEVICE_INTERNAL)
-            .with_log(LogPolicy::KeyOnly),
+        "identity.local_did" => {
+            internal_hidden(REASON_DEVICE_INTERNAL).with_log(LogPolicy::KeyOnly)
+        }
 
         _ => return None,
     };
@@ -951,7 +958,10 @@ mod tests {
         assert_eq!(p, RESTRICTIVE_DEFAULT_POLICY);
         assert_eq!(sync_category_for_key("unknown.future_key"), None);
         assert!(backup_category_for_key("unknown.future_key").is_err());
-        assert_eq!(format_value_for_log("unknown.future_key", "secret123"), "[REDACTED]");
+        assert_eq!(
+            format_value_for_log("unknown.future_key", "secret123"),
+            "[REDACTED]"
+        );
     }
 
     #[test]
@@ -1023,8 +1033,14 @@ mod tests {
             "sync.restored_local_hold",
         ] {
             assert_eq!(sync_category_for_key(key), None, "{key} must stay separate");
-            assert!(backup_category_for_key(key).is_err(), "{key} must not back up");
-            assert!(policy_for_key(key).policy_control, "{key} must be marked policy_control");
+            assert!(
+                backup_category_for_key(key).is_err(),
+                "{key} must not back up"
+            );
+            assert!(
+                policy_for_key(key).policy_control,
+                "{key} must be marked policy_control"
+            );
         }
     }
 
@@ -1058,15 +1074,51 @@ mod tests {
     fn relaxation_detection_catches_weakening_transitions() {
         assert!(is_relaxing_restriction("ai.local_only", "true", "false"));
         assert!(!is_relaxing_restriction("ai.local_only", "false", "true"));
-        assert!(is_relaxing_restriction("plugins.safe_mode", "true", "false"));
-        assert!(is_relaxing_restriction("plugins.allow_persistent_grants", "false", "true"));
-        assert!(is_relaxing_restriction("privacy.credential_sharing_enabled", "false", "true"));
-        assert!(is_relaxing_restriction("privacy.credential_selective_only", "true", "false"));
-        assert!(is_relaxing_restriction("privacy.credential_stopped_ids", "[\"cred-1\"]", "[]"));
-        assert!(!is_relaxing_restriction("privacy.credential_stopped_ids", "[]", "[\"cred-1\"]"));
-        assert!(is_relaxing_restriction("organisations.enabled", "false", "true"));
-        assert!(!is_relaxing_restriction("organisations.enabled", "true", "false"));
-        assert!(is_relaxing_restriction("instructor.graph_prefs", "{\"s1\":{\"public\":false}}", "{}"));
+        assert!(is_relaxing_restriction(
+            "plugins.safe_mode",
+            "true",
+            "false"
+        ));
+        assert!(is_relaxing_restriction(
+            "plugins.allow_persistent_grants",
+            "false",
+            "true"
+        ));
+        assert!(is_relaxing_restriction(
+            "privacy.credential_sharing_enabled",
+            "false",
+            "true"
+        ));
+        assert!(is_relaxing_restriction(
+            "privacy.credential_selective_only",
+            "true",
+            "false"
+        ));
+        assert!(is_relaxing_restriction(
+            "privacy.credential_stopped_ids",
+            "[\"cred-1\"]",
+            "[]"
+        ));
+        assert!(!is_relaxing_restriction(
+            "privacy.credential_stopped_ids",
+            "[]",
+            "[\"cred-1\"]"
+        ));
+        assert!(is_relaxing_restriction(
+            "organisations.enabled",
+            "false",
+            "true"
+        ));
+        assert!(!is_relaxing_restriction(
+            "organisations.enabled",
+            "true",
+            "false"
+        ));
+        assert!(is_relaxing_restriction(
+            "instructor.graph_prefs",
+            "{\"s1\":{\"public\":false}}",
+            "{}"
+        ));
     }
 
     #[test]
@@ -1077,11 +1129,23 @@ mod tests {
         assert!(!validate_value("video.default_volume", vol, "NaN"));
 
         let qh = registry::lookup("notifications.quiet_hours_start").unwrap();
-        assert!(validate_value("notifications.quiet_hours_start", qh, "22:00"));
-        assert!(!validate_value("notifications.quiet_hours_start", qh, "25:99"));
+        assert!(validate_value(
+            "notifications.quiet_hours_start",
+            qh,
+            "22:00"
+        ));
+        assert!(!validate_value(
+            "notifications.quiet_hours_start",
+            qh,
+            "25:99"
+        ));
 
         let favs = registry::lookup("settings.favorites").unwrap();
         assert!(validate_value("settings.favorites", favs, "[\"ui.theme\"]"));
-        assert!(!validate_value("settings.favorites", favs, "{\"not\":\"array\"}"));
+        assert!(!validate_value(
+            "settings.favorites",
+            favs,
+            "{\"not\":\"array\"}"
+        ));
     }
 }
