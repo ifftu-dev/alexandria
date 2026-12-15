@@ -5,7 +5,6 @@ import { AppAlert, AppButton, AppInput, AppModal } from '@/components/ui'
 import { getProfileSessionToken } from '@/composables/profileSession'
 import { useCredentials } from '@/composables/useCredentials'
 import { useSetting } from '@/composables/useSettings'
-import { errorMessage } from '@/utils/errorMessage'
 import type { PresentationEnvelope } from '@/types'
 
 /**
@@ -35,9 +34,9 @@ const isCredentialStopped = computed(() => {
 const deliveryBlockedByPolicy = computed(() => isSharingPaused.value || isCredentialStopped.value)
 
 interface PreparedPresentationMeta {
-  credential_ids: string[]
-  reveal: string[]
-  audience: string
+  readonly credential_ids: readonly string[]
+  readonly reveal: readonly string[]
+  readonly audience: string
 }
 
 const presentForm = ref({
@@ -53,8 +52,11 @@ const preparedSession = ref<string | null>(null)
 const presentError = ref<string | null>(null)
 const auditError = ref<string | null>(null)
 const copied = ref(false)
+let generation = 0
 
 function clearPrepared() {
+  generation += 1
+  presentBusy.value = false
   presentResult.value = null
   preparedMeta.value = null
   preparedSession.value = null
@@ -62,23 +64,25 @@ function clearPrepared() {
 }
 
 watch(
-  () => props.open,
-  (open) => {
+  [() => props.open, () => props.credentialId],
+  ([open, credentialId], [prevOpen]) => {
     if (!open) {
       clearPrepared()
       presentError.value = null
       auditError.value = null
       return
     }
-    presentForm.value = {
-      credential_id: props.credentialId ?? '',
-      reveal: 'credentialSubject.level',
-      audience: '',
-      nonce: crypto.randomUUID(),
+    if (!prevOpen || presentForm.value.credential_id !== (credentialId ?? '')) {
+      presentForm.value = {
+        credential_id: credentialId ?? '',
+        reveal: 'credentialSubject.level',
+        audience: '',
+        nonce: crypto.randomUUID(),
+      }
+      clearPrepared()
+      presentError.value = null
+      auditError.value = null
     }
-    clearPrepared()
-    presentError.value = null
-    auditError.value = null
   },
   { immediate: true },
 )
@@ -90,20 +94,31 @@ watch([isSharingPaused, isCredentialStopped], () => {
 })
 
 async function submitPresent() {
+  const session = getProfileSessionToken()
+  if (!session) {
+    clearPrepared()
+    presentError.value = t('credentials.disclosure.sessionRequired')
+    return
+  }
+  generation += 1
+  const mine = generation
   presentBusy.value = true
   presentError.value = null
   auditError.value = null
-  const session = getProfileSessionToken()
+  const credentialIds = [presentForm.value.credential_id]
+  const reveal = presentForm.value.reveal
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+  const audience = presentForm.value.audience
   const req = {
-    credential_ids: [presentForm.value.credential_id],
-    reveal: presentForm.value.reveal
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean),
-    audience: presentForm.value.audience,
+    credential_ids: credentialIds,
+    reveal,
+    audience,
     nonce: presentForm.value.nonce,
   }
   const env = await api.createPresentation(req)
+  if (mine !== generation) return
   presentBusy.value = false
   if (getProfileSessionToken() !== session) {
     clearPrepared()
@@ -113,64 +128,83 @@ async function submitPresent() {
   if (env) {
     presentResult.value = env
     preparedMeta.value = {
-      credential_ids: req.credential_ids,
-      reveal: req.reveal,
-      audience: req.audience,
+      credential_ids: [...credentialIds],
+      reveal: [...reveal],
+      audience,
     }
     preparedSession.value = session
     copied.value = false
   } else {
-    presentError.value = api.error.value
+    presentError.value = t('credentials.disclosure.deliveryBlocked')
   }
 }
 
 async function copyEnvelope() {
-  if (!presentResult.value || !preparedMeta.value) return
+  const envelope = presentResult.value
+  const meta = preparedMeta.value
+  const session = preparedSession.value
+  const mine = generation
+  if (!envelope || !meta) return
   presentError.value = null
   auditError.value = null
-  if (getProfileSessionToken() !== preparedSession.value) {
+  if (!session) {
+    clearPrepared()
+    presentError.value = t('credentials.disclosure.sessionRequired')
+    return
+  }
+  if (getProfileSessionToken() !== session) {
     clearPrepared()
     presentError.value = t('credentials.disclosure.sessionChanged')
     return
   }
+  const serialized = JSON.stringify(envelope, null, 2)
+  const credentialIds = [...meta.credential_ids]
+  const reveal = [...meta.reveal]
+  const audience = meta.audience
+
   const allowed = await api.checkDisclosure({
-    credential_ids: preparedMeta.value.credential_ids,
+    credential_ids: credentialIds,
     kind: 'selective_presentation_copied',
   })
-  if (getProfileSessionToken() !== preparedSession.value) {
+  if (mine !== generation) return
+  if (getProfileSessionToken() !== session) {
     clearPrepared()
     presentError.value = t('credentials.disclosure.sessionChanged')
     return
   }
-  if (!allowed) {
-    presentError.value = api.error.value ?? t('credentials.disclosure.deliveryBlocked')
+  if (deliveryBlockedByPolicy.value || !allowed) {
+    presentError.value = t('credentials.disclosure.deliveryBlocked')
     return
   }
   try {
-    await navigator.clipboard.writeText(JSON.stringify(presentResult.value, null, 2))
-  } catch (e) {
-    presentError.value = errorMessage(e)
-    copied.value = false
+    await navigator.clipboard.writeText(serialized)
+  } catch {
+    if (mine === generation && getProfileSessionToken() === session) {
+      presentError.value = t('credentials.disclosure.copyFailed')
+      copied.value = false
+    }
     return
   }
-  copied.value = true
-  if (getProfileSessionToken() !== preparedSession.value) {
-    clearPrepared()
-    auditError.value = t('credentials.disclosure.auditRecordFailed', {
-      error: t('credentials.disclosure.sessionChanged'),
-    })
+  if (mine === generation && getProfileSessionToken() === session) {
+    copied.value = true
+  }
+  if (getProfileSessionToken() !== session) {
+    if (mine === generation) {
+      clearPrepared()
+      auditError.value = t('credentials.disclosure.auditRecordFailed', {
+        error: t('credentials.disclosure.sessionChanged'),
+      })
+    }
     return
   }
   const recorded = await api.recordDisclosure({
-    credential_ids: preparedMeta.value.credential_ids,
+    credential_ids: credentialIds,
     kind: 'selective_presentation_copied',
-    audience: preparedMeta.value.audience,
-    revealed_fields: preparedMeta.value.reveal,
+    audience,
+    revealed_fields: reveal,
   })
-  if (!recorded) {
-    auditError.value = t('credentials.disclosure.auditRecordFailed', {
-      error: api.error.value ?? 'unknown error',
-    })
+  if (!recorded && mine === generation && getProfileSessionToken() === session) {
+    auditError.value = t('credentials.disclosure.auditFailed')
   }
 }
 </script>

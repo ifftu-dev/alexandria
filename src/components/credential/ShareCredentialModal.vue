@@ -38,6 +38,7 @@ const { t, locale } = useI18n()
 const { displayName, ensureNames } = useDisplayNames()
 const flow = useCredentialShare()
 const copied = ref(false)
+const downloadInitiated = ref(false)
 const sharingEnabled = useSetting<boolean>('privacy.credential_sharing_enabled')
 const shareLinksEnabled = useSetting<boolean>('privacy.credential_share_links_enabled')
 const selectiveOnly = useSetting<boolean>('privacy.credential_selective_only')
@@ -77,14 +78,17 @@ watch(
   async (open) => {
     if (!open) {
       copied.value = false
+      downloadInitiated.value = false
       flow.back()
       return
     }
     copied.value = false
+    downloadInitiated.value = false
     const shareable = props.credentials
       .filter((c): c is VerifiableCredential & { id: string } => !!c.id)
       .sort((a, b) => (b.validFrom ?? '').localeCompare(a.validFrom ?? ''))
     await ensureNames(shareable.map((c) => issuerDid(c.issuer)))
+    if (!props.open) return
     await flow.open(shareable.map(rowOf), props.preselectedId ?? undefined)
   },
   { immediate: true },
@@ -95,6 +99,7 @@ watch(
   () => {
     if (!props.open || !flow.chosen.value) return
     copied.value = false
+    downloadInitiated.value = false
     if (deliveryBlockedByPolicy.value) {
       flow.invalidate()
       return
@@ -143,11 +148,19 @@ function say(sentence: Sentence): string {
 }
 
 async function copyLink() {
-  copied.value = await flow.copyLink()
+  const chosenId = flow.chosen.value?.id
+  const ok = await flow.copyLink()
+  if (props.open && flow.chosen.value?.id === chosenId) {
+    copied.value = ok
+  }
 }
 
 async function saveFile() {
-  await flow.saveFile()
+  const chosenId = flow.chosen.value?.id
+  const ok = await flow.saveFile()
+  if (props.open && flow.chosen.value?.id === chosenId) {
+    downloadInitiated.value = ok
+  }
 }
 
 async function shareSheet() {
@@ -308,13 +321,13 @@ function close() {
                 data-testid="share-save-file-button"
                 @click="saveFile"
               >
-                {{ $t('credentials.share.saveFile') }}
+                {{ downloadInitiated ? $t('credentials.share.downloadInitiated') : $t('credentials.share.saveFile') }}
               </AppButton>
             </template>
           </div>
-          <p v-if="flow.actionError.value" class="text-xs text-error" data-testid="share-action-error">{{ flow.actionError.value }}</p>
+          <p v-if="flow.actionError.value" class="text-xs text-error" data-testid="share-action-error">{{ say(flow.actionError.value) }}</p>
           <AppAlert v-if="flow.auditError.value" variant="warning" data-testid="share-audit-error">
-            {{ $t('credentials.disclosure.auditRecordFailed', { error: flow.auditError.value }) }}
+            {{ say(flow.auditError.value) }}
           </AppAlert>
         </div>
       </template>

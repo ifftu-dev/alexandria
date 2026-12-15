@@ -3,7 +3,6 @@ import { useCredentials } from './useCredentials'
 import { isMobilePlatform } from './usePlatform'
 import { getProfileSessionToken } from './profileSession'
 import { downloadTextFile } from '@/utils/downloadFile'
-import { errorMessage } from '@/utils/errorMessage'
 import { PENDING_REASON_KEY } from '@/components/credential/trustSentences'
 import {
   issuerDid,
@@ -236,13 +235,23 @@ export function useCredentialShare(env: ShareEnvironment = defaultEnvironment())
   const loading = ref(false)
   const error = ref<string | null>(null)
   /** A failed copy, download, share sheet, or pre-delivery restriction check. */
-  const actionError = ref<string | null>(null)
+  const actionError = ref<Sentence | null>(null)
   /** Delivery succeeded, but recording the disclosure history entry failed. */
-  const auditError = ref<string | null>(null)
+  const auditError = ref<Sentence | null>(null)
   /** Ignores a share that answers after the learner chose another credential. */
   let generation = 0
   /** Profile session token active when the current share preview was prepared. */
   let preparedSession: string | null = null
+
+  interface DeliverySnapshot {
+    readonly credentialId: string
+    readonly session: string
+    readonly generation: number
+    readonly shareFile: string
+    readonly fileName: string
+    readonly link: string | null
+    readonly sheet: ShareData | null
+  }
 
   /** Forget the current choice and its share, and any answer still on its way. */
   function settle(row: ShareCandidate | null) {
@@ -337,12 +346,16 @@ export function useCredentialShare(env: ShareEnvironment = defaultEnvironment())
     settle(row)
     const mine = generation
     const session = getProfileSessionToken()
+    if (!session) {
+      actionError.value = { key: 'credentials.disclosure.sessionRequired' }
+      return
+    }
     loading.value = true
     const value = await api.share(row.id)
     if (mine !== generation) return
     if (getProfileSessionToken() !== session) {
       settle(null)
-      actionError.value = 'Profile session changed; prepare the share again.'
+      actionError.value = { key: 'credentials.disclosure.sessionChanged' }
       return
     }
     share.value = value
@@ -356,105 +369,143 @@ export function useCredentialShare(env: ShareEnvironment = defaultEnvironment())
     settle(null)
   }
 
-  async function verifyBeforeDelivery(
-    kind: ConfirmedDisclosureKind,
-    includesLink = false,
-  ): Promise<string | null> {
+  function snapshotDelivery(): DeliverySnapshot | null {
     const credentialId = chosen.value?.id
-    if (!credentialId || !share.value) return null
-    if (getProfileSessionToken() !== preparedSession) {
+    const value = share.value
+    if (!credentialId || !value) return null
+    const session = preparedSession
+    if (!session) {
       settle(null)
-      actionError.value = 'Profile session changed; prepare the share again.'
+      actionError.value = { key: 'credentials.disclosure.sessionRequired' }
       return null
     }
-    const mine = generation
+    if (getProfileSessionToken() !== session) {
+      settle(null)
+      actionError.value = { key: 'credentials.disclosure.sessionChanged' }
+      return null
+    }
+    return {
+      credentialId,
+      session,
+      generation,
+      shareFile: value.share_file,
+      fileName: fileName.value,
+      link: value.link,
+      sheet: sheetData(value),
+    }
+  }
+
+  async function verifyBeforeDelivery(
+    snapshot: DeliverySnapshot,
+    kind: ConfirmedDisclosureKind,
+    includesLink = false,
+  ): Promise<boolean> {
+    if (getProfileSessionToken() !== snapshot.session) {
+      if (snapshot.generation === generation) {
+        settle(null)
+        actionError.value = { key: 'credentials.disclosure.sessionChanged' }
+      }
+      return false
+    }
     const allowed = await api.checkDisclosure({
-      credential_ids: [credentialId],
+      credential_ids: [snapshot.credentialId],
       kind,
       includes_link: includesLink,
     })
-    if (getProfileSessionToken() !== preparedSession) {
+    if (snapshot.generation !== generation) return false
+    if (getProfileSessionToken() !== snapshot.session) {
       settle(null)
-      actionError.value = 'Profile session changed; prepare the share again.'
-      return null
+      actionError.value = { key: 'credentials.disclosure.sessionChanged' }
+      return false
     }
-    if (mine !== generation) return null
     if (!allowed) {
-      actionError.value = api.error.value ?? 'Sharing is blocked by your current privacy settings.'
-      return null
+      actionError.value = { key: 'credentials.disclosure.deliveryBlocked' }
+      return false
     }
-    return credentialId
+    return true
   }
 
   async function recordAfterDelivery(
-    credentialId: string,
+    snapshot: DeliverySnapshot,
     kind: ConfirmedDisclosureKind,
   ): Promise<void> {
-    if (getProfileSessionToken() !== preparedSession) {
-      settle(null)
-      auditError.value = 'Profile session changed before this disclosure could be recorded.'
+    if (getProfileSessionToken() !== snapshot.session) {
+      if (snapshot.generation === generation) {
+        settle(null)
+        auditError.value = {
+          key: 'credentials.disclosure.auditRecordFailed',
+          keyParams: { error: 'credentials.disclosure.sessionChanged' },
+        }
+      }
       return
     }
     const recorded = await api.recordDisclosure({
-      credential_ids: [credentialId],
+      credential_ids: [snapshot.credentialId],
       kind,
     })
-    if (!recorded) {
-      auditError.value = api.error.value ?? 'Could not record disclosure history.'
+    if (!recorded && snapshot.generation === generation && getProfileSessionToken() === snapshot.session) {
+      auditError.value = { key: 'credentials.disclosure.auditFailed' }
     }
   }
 
   async function copyLink(): Promise<boolean> {
-    const link = share.value?.link
     const clipboard = env.navigator.clipboard
-    if (!link || !clipboard) return false
+    if (!clipboard) return false
     actionError.value = null
     auditError.value = null
-    const credentialId = await verifyBeforeDelivery('share_link_copied')
-    if (!credentialId) return false
+    const snapshot = snapshotDelivery()
+    if (!snapshot?.link) return false
+    if (!(await verifyBeforeDelivery(snapshot, 'share_link_copied'))) return false
     try {
-      await clipboard.writeText(link)
-    } catch (e) {
-      actionError.value = errorMessage(e)
+      await clipboard.writeText(snapshot.link)
+    } catch {
+      if (snapshot.generation === generation && getProfileSessionToken() === snapshot.session) {
+        actionError.value = { key: 'credentials.disclosure.copyFailed' }
+      }
       return false
     }
-    await recordAfterDelivery(credentialId, 'share_link_copied')
+    await recordAfterDelivery(snapshot, 'share_link_copied')
     return true
   }
 
+  /** Initiate a local file download; records download initiation only after handoff succeeds. */
   async function saveFile(): Promise<boolean> {
-    const value = share.value
-    if (!value) return false
     actionError.value = null
     auditError.value = null
-    const credentialId = await verifyBeforeDelivery('share_file_exported')
-    if (!credentialId) return false
+    const snapshot = snapshotDelivery()
+    if (!snapshot) return false
+    if (!(await verifyBeforeDelivery(snapshot, 'share_file_exported'))) return false
     try {
-      env.download(fileName.value, value.share_file)
-    } catch (e) {
-      actionError.value = errorMessage(e)
+      env.download(snapshot.fileName, snapshot.shareFile)
+    } catch {
+      if (snapshot.generation === generation && getProfileSessionToken() === snapshot.session) {
+        actionError.value = { key: 'credentials.disclosure.downloadFailed' }
+      }
       return false
     }
-    await recordAfterDelivery(credentialId, 'share_file_exported')
+    await recordAfterDelivery(snapshot, 'share_file_exported')
     return true
   }
 
   /** Open the system share sheet; false when it is unavailable, blocked, or dismissed. */
   async function shareSheet(): Promise<boolean> {
-    const value = share.value
-    const data = value ? sheetData(value) : null
-    if (!data || !env.navigator.share) return false
+    if (!env.navigator.share) return false
     actionError.value = null
     auditError.value = null
-    const credentialId = await verifyBeforeDelivery('share_sheet_handoff', Boolean(data.url))
-    if (!credentialId) return false
-    try {
-      await env.navigator.share(data)
-    } catch (e) {
-      if (!isDismissal(e)) actionError.value = errorMessage(e)
+    const snapshot = snapshotDelivery()
+    if (!snapshot?.sheet) return false
+    if (!(await verifyBeforeDelivery(snapshot, 'share_sheet_handoff', Boolean(snapshot.sheet.url)))) {
       return false
     }
-    await recordAfterDelivery(credentialId, 'share_sheet_handoff')
+    try {
+      await env.navigator.share(snapshot.sheet)
+    } catch (e) {
+      if (!isDismissal(e) && snapshot.generation === generation && getProfileSessionToken() === snapshot.session) {
+        actionError.value = { key: 'credentials.disclosure.shareSheetFailed' }
+      }
+      return false
+    }
+    await recordAfterDelivery(snapshot, 'share_sheet_handoff')
     return true
   }
 

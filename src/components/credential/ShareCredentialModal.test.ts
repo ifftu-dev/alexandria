@@ -168,6 +168,21 @@ describe('ShareCredentialModal', () => {
     await flushPromises()
 
     expect(mocks.clipboardWrite).toHaveBeenCalledWith('https://verify.example/#v1.abc')
-    expect(wrapper.find('[data-testid=share-audit-error]').text()).toContain('history corrupt')
+    expect(wrapper.find('[data-testid=share-audit-error]').text()).toBe(
+      en.credentials.disclosure.auditFailed,
+    )
+  })
+
+  it('only claims download initiation after starting a file download', async () => {
+    const wrapper = render()
+    await flushPromises()
+
+    const saveBtn = wrapper.find('[data-testid=share-save-file-button]')
+    expect(saveBtn.text()).toBe(en.credentials.share.saveFile)
+    await saveBtn.trigger('click')
+    await flushPromises()
+
+    expect(mocks.download).toHaveBeenCalledTimes(1)
+    expect(saveBtn.text()).toBe(en.credentials.share.downloadInitiated)
   })
 })

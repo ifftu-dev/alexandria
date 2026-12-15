@@ -591,10 +591,20 @@ describe('sending it', () => {
     await flow.open(rows, 'urn:uuid:a')
 
     expect(await flow.copyLink()).toBe(false)
-    expect(flow.actionError.value).toContain('clipboard denied')
+    expect(flow.actionError.value).toEqual({ key: 'credentials.disclosure.copyFailed' })
     expect(await flow.saveFile()).toBe(false)
-    expect(flow.actionError.value).toContain('download blocked')
+    expect(flow.actionError.value).toEqual({ key: 'credentials.disclosure.downloadFailed' })
     expect(mocks.invoke).not.toHaveBeenCalledWith('record_credential_disclosure', expect.anything())
+  })
+
+  it('rejects absent profile session before preparing or delivering', async () => {
+    mocks.session = null
+    const { flow } = await fresh()
+    await flow.open(rows, 'urn:uuid:a')
+
+    expect(mocks.invoke).not.toHaveBeenCalled()
+    expect(flow.share.value).toBeNull()
+    expect(flow.actionError.value).toEqual({ key: 'credentials.disclosure.sessionRequired' })
   })
 
   it('blocks delivery when latest privacy restrictions reject check_credential_disclosure', async () => {
@@ -609,7 +619,7 @@ describe('sending it', () => {
     expect(await flow.copyLink()).toBe(false)
     expect(env.navigator.clipboard?.writeText).not.toHaveBeenCalled()
     expect(mocks.invoke).not.toHaveBeenCalledWith('record_credential_disclosure', expect.anything())
-    expect(flow.actionError.value).toContain('credential share links are turned off')
+    expect(flow.actionError.value).toEqual({ key: 'credentials.disclosure.deliveryBlocked' })
   })
 
   it('blocks delivery and clears prepared share when profile session changes before delivery', async () => {
@@ -625,7 +635,7 @@ describe('sending it', () => {
     expect(mocks.invoke).not.toHaveBeenCalledWith('check_credential_disclosure', expect.anything())
     expect(mocks.invoke).not.toHaveBeenCalledWith('record_credential_disclosure', expect.anything())
     expect(flow.share.value).toBeNull()
-    expect(flow.actionError.value).toContain('Profile session changed')
+    expect(flow.actionError.value).toEqual({ key: 'credentials.disclosure.sessionChanged' })
   })
 
   it('surfaces audit failure honestly when delivery succeeds but history recording fails', async () => {
@@ -641,7 +651,7 @@ describe('sending it', () => {
     expect(await flow.copyLink()).toBe(true)
     expect(env.navigator.clipboard?.writeText).toHaveBeenCalledWith('https://verify.example/#v1.abc')
     expect(flow.actionError.value).toBeNull()
-    expect(flow.auditError.value).toContain('disclosure history malformed')
+    expect(flow.auditError.value).toEqual({ key: 'credentials.disclosure.auditFailed' })
   })
 
   it('refuses to record audit under a new profile if session switches immediately after delivery', async () => {
@@ -662,6 +672,84 @@ describe('sending it', () => {
 
     expect(await flow.copyLink()).toBe(true)
     expect(mocks.invoke).not.toHaveBeenCalledWith('record_credential_disclosure', expect.anything())
-    expect(flow.auditError.value).toContain('Profile session changed')
+    expect(flow.auditError.value).toEqual({
+      key: 'credentials.disclosure.auditRecordFailed',
+      keyParams: { error: 'credentials.disclosure.sessionChanged' },
+    })
+  })
+
+  it('does not attribute a pending delivery to a replacement profile session or touch its UI', async () => {
+    const pendingShare = deferred<void>()
+    const shareFn = vi.fn(() => pendingShare.promise)
+    const env = environment({
+      mobile: true,
+      navigator: { share: shareFn, canShare: () => true },
+    })
+    mocks.invoke.mockImplementation(
+      defaultInvoke(share({ link: 'https://verify.example/#v1.abc', link_withheld: null })),
+    )
+    const { flow } = await fresh(env)
+    await flow.open(rows, 'urn:uuid:a')
+
+    const inflight = flow.shareSheet()
+    await vi.waitFor(() => expect(shareFn).toHaveBeenCalledTimes(1))
+
+    // User switches to session-2 and prepares a new share while session-1's share sheet is still open.
+    mocks.session = 'session-2'
+    await flow.choose(speaking)
+    expect(flow.chosen.value?.id).toBe('urn:uuid:b')
+
+    // Prior session-1 share sheet resolves -> must NOT record under session-2 or disturb session-2 UI.
+    pendingShare.resolve()
+    await inflight
+
+    expect(mocks.invoke).not.toHaveBeenCalledWith('record_credential_disclosure', expect.anything())
+    expect(flow.chosen.value?.id).toBe('urn:uuid:b')
+    expect(flow.share.value).not.toBeNull()
+    expect(flow.actionError.value).toBeNull()
+    expect(flow.auditError.value).toBeNull()
+  })
+
+  it('preserves recording for a completed same-session delivery even if user navigated back while pending', async () => {
+    const pendingClipboard = deferred<void>()
+    const writeText = vi.fn(() => pendingClipboard.promise)
+    const env = environment({ navigator: { clipboard: { writeText } } })
+    mocks.invoke.mockImplementation(
+      defaultInvoke(share({ link: 'https://verify.example/#v1.abc', link_withheld: null })),
+    )
+    const { flow } = await fresh(env)
+    await flow.open(rows, 'urn:uuid:a')
+
+    const inflight = flow.copyLink()
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalledTimes(1))
+
+    // User goes back in the same session while clipboard promise is still settling.
+    flow.back()
+    pendingClipboard.resolve()
+    await inflight
+
+    expect(mocks.invoke).toHaveBeenCalledWith('record_credential_disclosure', {
+      req: { credential_ids: ['urn:uuid:a'], kind: 'share_link_copied' },
+    })
+    expect(flow.chosen.value).toBeNull()
+  })
+
+  it('does not execute delivery side effect if flow is invalidated while check_credential_disclosure is pending', async () => {
+    const pendingCheck = deferred<void>()
+    mocks.invoke.mockImplementation(async (command: string) => {
+      if (command === 'share_credential') return share({ link: 'https://verify.example/#v1.abc', link_withheld: null })
+      if (command === 'check_credential_disclosure') return pendingCheck.promise
+      return undefined
+    })
+    const { flow, env } = await fresh()
+    await flow.open(rows, 'urn:uuid:a')
+
+    const inflight = flow.copyLink()
+    flow.invalidate()
+    pendingCheck.resolve()
+    expect(await inflight).toBe(false)
+
+    expect(env.navigator.clipboard?.writeText).not.toHaveBeenCalled()
+    expect(mocks.invoke).not.toHaveBeenCalledWith('record_credential_disclosure', expect.anything())
   })
 })
