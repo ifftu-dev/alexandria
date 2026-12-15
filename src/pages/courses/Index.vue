@@ -3,6 +3,7 @@ import { ref, computed, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { useLocalApi } from '@/composables/useLocalApi'
+import { useProfiles } from '@/composables/useProfiles'
 import { useSettings } from '@/composables/useSettings'
 import { ALL_LEARNING_WORKSPACE_ID, useWorkspaces } from '@/composables/useWorkspaces'
 import { AppButton, MotionList } from '@/components/ui'
@@ -13,6 +14,7 @@ import type { Course, SkillDetail } from '@/types'
 
 const { t } = useI18n()
 const { invoke } = useLocalApi()
+const { activeProfileId } = useProfiles()
 const route = useRoute()
 const router = useRouter()
 const {
@@ -24,6 +26,8 @@ const {
 const skillId = computed(() => typeof route.query.skillId === 'string' ? route.query.skillId : '')
 const skillName = ref('')
 const workspaceActionError = ref<string | null>(null)
+const loadError = ref<'settings' | 'courses' | null>(null)
+let loadSeq = 0
 
 const courses = ref<Course[]>([])
 const loading = ref(true)
@@ -88,19 +92,59 @@ async function showAllLearning() {
   }
 }
 
-onMounted(async () => {
+async function loadCoursesPage() {
+  const seq = ++loadSeq
+  const profileAtStart = activeProfileId.value
+  loading.value = true
+  loadError.value = null
   try {
-    await useSettings().initialize().catch(() => {})
+    try {
+      await useSettings().initialize()
+    } catch (e) {
+      if (seq !== loadSeq || activeProfileId.value !== profileAtStart) return
+      console.error('Failed to initialize workspace settings on courses page:', e)
+      courses.value = []
+      loadError.value = 'settings'
+      return
+    }
+    if (seq !== loadSeq || activeProfileId.value !== profileAtStart) return
+
     await invoke<number>('hydrate_catalog_courses', { limit: 200 }).catch((e) => {
       console.warn('Catalog hydration skipped:', e)
       return 0
     })
-    courses.value = await invoke<Course[]>('list_courses')
+    if (seq !== loadSeq || activeProfileId.value !== profileAtStart) return
+
+    const loaded = await invoke<Course[]>('list_courses')
+    if (seq !== loadSeq || activeProfileId.value !== profileAtStart) return
+    courses.value = loaded
   } catch (e) {
+    if (seq !== loadSeq || activeProfileId.value !== profileAtStart) return
     console.error('Failed to load courses:', e)
+    courses.value = []
+    loadError.value = 'courses'
   } finally {
+    if (seq === loadSeq && activeProfileId.value === profileAtStart) {
+      loading.value = false
+    }
+  }
+}
+
+watch(activeProfileId, (nextProfileId, prevProfileId) => {
+  if (nextProfileId === prevProfileId) return
+  loadSeq++
+  courses.value = []
+  loadError.value = null
+  workspaceActionError.value = null
+  if (nextProfileId !== null) {
+    void loadCoursesPage()
+  } else {
     loading.value = false
   }
+})
+
+onMounted(() => {
+  void loadCoursesPage()
 })
 </script>
 
@@ -183,6 +227,27 @@ onMounted(async () => {
           </div>
         </div>
       </div>
+    </div>
+
+    <!-- Load error state -->
+    <div
+      v-else-if="loadError"
+      role="alert"
+      data-testid="courses-load-error"
+      class="rounded-xl border border-destructive/30 bg-destructive/10 p-10 text-center"
+    >
+      <p class="text-sm font-medium text-destructive">
+        {{ loadError === 'settings' ? $t('settings.workspaces.loadSettingsError') : $t('settings.workspaces.loadItemsError') }}
+      </p>
+      <AppButton
+        variant="outline"
+        size="sm"
+        class="mt-4"
+        data-testid="courses-retry-btn"
+        @click="loadCoursesPage"
+      >
+        {{ $t('common.actions.retry') }}
+      </AppButton>
     </div>
 
     <!-- Workspace-filtered empty state -->

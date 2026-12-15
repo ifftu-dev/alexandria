@@ -1,7 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { reactive } from 'vue'
+import { reactive, ref } from 'vue'
 import type { SettingEntry } from '@/composables/useSettings'
 import commonLocale from '@/locales/en/common.json'
 import coursesLocale from '@/locales/en/courses.json'
@@ -11,9 +11,13 @@ const mocks = vi.hoisted(() => ({
   invoke: vi.fn<(cmd: string, args?: Record<string, unknown>) => Promise<unknown>>(),
   listen: vi.fn<(event: string, cb: () => Promise<void>) => Promise<() => void>>(),
   push: vi.fn(),
+  failListSettings: false,
+  failListCourses: false,
+  failHydrateCatalog: false,
 }))
 
 const mockRoute = reactive<{ query: Record<string, string> }>({ query: {} })
+const activeProfileIdRef = ref<string | null>('profile-1')
 
 vi.mock('@/composables/useLocalApi', () => ({ useLocalApi: () => ({ invoke: mocks.invoke }) }))
 vi.mock('@tauri-apps/api/event', () => ({ listen: mocks.listen }))
@@ -22,6 +26,7 @@ vi.mock('vue-router', () => ({
   useRouter: () => ({ push: mocks.push }),
 }))
 vi.mock('@/composables/useProfiles', () => ({
+  useProfiles: () => ({ activeProfileId: activeProfileIdRef }),
   onProfileLocked: vi.fn(() => () => {}),
 }))
 
@@ -108,12 +113,19 @@ beforeEach(() => {
   vi.resetModules()
   sessionStorage.clear()
   mockRoute.query = {}
+  activeProfileIdRef.value = 'profile-1'
+  mocks.failListSettings = false
+  mocks.failListCourses = false
+  mocks.failHydrateCatalog = false
   mocks.push.mockReset()
   mocks.listen.mockReset().mockResolvedValue(() => {})
   seedStore('all')
 
   mocks.invoke.mockReset().mockImplementation(async (cmd, args) => {
-    if (cmd === 'list_settings') return store.map((e) => ({ ...e }))
+    if (cmd === 'list_settings') {
+      if (mocks.failListSettings) throw new Error('settings load failed')
+      return store.map((e) => ({ ...e }))
+    }
     if (cmd === 'set_setting' && args) {
       const target = store.find((e) => e.key === args.key)
       if (target) {
@@ -122,8 +134,14 @@ beforeEach(() => {
       }
       return null
     }
-    if (cmd === 'hydrate_catalog_courses') return 0
-    if (cmd === 'list_courses') return sampleCourses
+    if (cmd === 'hydrate_catalog_courses') {
+      if (mocks.failHydrateCatalog) throw new Error('offline catalog sync failed')
+      return 0
+    }
+    if (cmd === 'list_courses') {
+      if (mocks.failListCourses) throw new Error('list_courses failed')
+      return sampleCourses
+    }
     if (cmd === 'get_skill' && args) {
       return { skill: { id: args.skillId, name: args.skillId === 'skill-math' ? 'Math' : 'History' } }
     }
@@ -207,6 +225,87 @@ describe('Courses Index workspace filtering', () => {
     expect(wrapper.findAll('[data-testid="course-card"]').map((c) => c.text())).toEqual([
       'World History',
       'Quick Timelines',
+    ])
+  })
+
+  it('shows a retryable error instead of unfiltered All Learning when workspace settings fail to initialize', async () => {
+    seedStore('ws-math-1')
+    mocks.failListSettings = true
+
+    const { default: CoursesIndex } = await import('./Index.vue')
+    const wrapper = mountCoursesIndex(CoursesIndex)
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="courses-load-error"]').exists()).toBe(true)
+    expect(wrapper.findAll('[data-testid="course-card"]')).toHaveLength(0)
+
+    // Retrying after settings recover restores the filtered workspace view.
+    mocks.failListSettings = false
+    await wrapper.get('[data-testid="courses-retry-btn"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="courses-load-error"]').exists()).toBe(false)
+    expect(wrapper.findAll('[data-testid="course-card"]').map((c) => c.text())).toEqual([
+      'Linear Algebra',
+      'Quick Matrices',
+    ])
+  })
+
+  it('shows a retryable error instead of empty state when list_courses fails, while keeping catalog hydration optional', async () => {
+    mocks.failHydrateCatalog = true
+    mocks.failListCourses = true
+
+    const { default: CoursesIndex } = await import('./Index.vue')
+    const wrapper = mountCoursesIndex(CoursesIndex)
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="courses-load-error"]').exists()).toBe(true)
+    expect(wrapper.text()).not.toContain(coursesLocale.index.emptyCoursesTitle)
+
+    // Retry with list_courses succeeding while hydrate_catalog_courses still fails.
+    mocks.failListCourses = false
+    await wrapper.get('[data-testid="courses-retry-btn"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="courses-load-error"]').exists()).toBe(false)
+    expect(wrapper.findAll('[data-testid="course-card"]')).toHaveLength(4)
+  })
+
+  it('ignores stale profile responses when activeProfileId changes mid-load', async () => {
+    let resolveProfile1Courses!: (value: unknown) => void
+    let listCoursesCalls = 0
+
+    mocks.invoke.mockImplementation(async (cmd) => {
+      if (cmd === 'list_settings') return store.map((e) => ({ ...e }))
+      if (cmd === 'hydrate_catalog_courses') return 0
+      if (cmd === 'list_courses') {
+        listCoursesCalls++
+        if (listCoursesCalls === 1) {
+          return new Promise((resolve) => {
+            resolveProfile1Courses = resolve
+          })
+        }
+        return [{ id: 'c-p2', title: 'Profile 2 Course', kind: 'course', skill_ids: [] }]
+      }
+      return null
+    })
+
+    const { clearSettingsCache } = await import('@/composables/useSettings')
+    const { default: CoursesIndex } = await import('./Index.vue')
+    const wrapper = mountCoursesIndex(CoursesIndex)
+    await flushPromises()
+
+    // Switch profile while Profile 1's list_courses is still pending.
+    clearSettingsCache()
+    activeProfileIdRef.value = 'profile-2'
+    await flushPromises()
+
+    // Resolve the stale Profile 1 response after Profile 2 has already loaded.
+    resolveProfile1Courses([{ id: 'c-p1', title: 'Stale Profile 1 Course', kind: 'course', skill_ids: [] }])
+    await flushPromises()
+
+    expect(wrapper.findAll('[data-testid="course-card"]').map((c) => c.text())).toEqual([
+      'Profile 2 Course',
     ])
   })
 })
