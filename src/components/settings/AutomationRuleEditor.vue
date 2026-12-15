@@ -1,16 +1,20 @@
 <script setup lang="ts">
 /**
- * Role-scoped When / If / Then automation rule editor with live dry-run preview
- * and Save / Cancel controls.
+ * Role-scoped When / If / Then automation rule editor with user-selectable
+ * local days/time schedule, real conditions, live dry-run preview, and
+ * Save / Cancel controls.
  */
 
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { AppAlert, AppBadge, AppButton, AppInput, AppSwitch, AppTextarea } from '@/components/ui'
 import {
+  AUTOMATION_WEEKDAYS,
+  parseClockMinutes,
   previewAutomationRule,
   triggersForRole,
   validateAutomationRule,
+  WEEKDAY_SCHEDULE_PRESET,
   type AutomationAction,
   type AutomationActionKind,
   type AutomationCondition,
@@ -19,6 +23,7 @@ import {
   type AutomationRule,
   type AutomationTriggerKind,
   type AutomationValidationError,
+  type AutomationWeekday,
   type ExternalRecipientGroup,
 } from '@/domain/automationRules'
 import type { AccountRole } from '@/types'
@@ -41,6 +46,12 @@ const name = ref(props.initialRule.name)
 const role = ref<AccountRole>(props.initialRule.role)
 const enabled = ref(props.initialRule.enabled)
 const trigger = ref<AutomationTriggerKind>(props.initialRule.trigger)
+const scheduleDays = ref<AutomationWeekday[]>(
+  props.initialRule.schedule?.days.length
+    ? [...props.initialRule.schedule.days]
+    : [...WEEKDAY_SCHEDULE_PRESET],
+)
+const scheduleTime = ref(props.initialRule.schedule?.time ?? '19:00')
 const conditions = ref<AutomationCondition[]>(
   props.initialRule.conditions.map((c) => ({ ...c })),
 )
@@ -72,11 +83,13 @@ const messageBody = ref(
     : '',
 )
 
-const newConditionKind = ref<AutomationConditionKind>('outside_quiet_hours')
+const newConditionKind = ref<AutomationConditionKind>('due_revision_cards_gte')
 const validationErrors = ref<readonly AutomationValidationError[]>([])
 
 // Live preview sample event inputs matching real trigger payloads (zero side effects).
+const sampleDueRevisionCards = ref(3)
 const samplePendingCount = ref(3)
+const sampleUpcomingFamilyEvents = ref(2)
 const sampleQuietHoursActive = ref(false)
 const sampleTopic = ref('')
 
@@ -88,6 +101,24 @@ watch(role, (nextRole) => {
     trigger.value = validTriggers[0].kind
   }
 })
+
+function toggleWeekday(day: AutomationWeekday) {
+  if (scheduleDays.value.includes(day)) {
+    scheduleDays.value = scheduleDays.value.filter((d) => d !== day)
+  } else {
+    scheduleDays.value = AUTOMATION_WEEKDAYS.filter(
+      (d) => d === day || scheduleDays.value.includes(d),
+    )
+  }
+}
+
+function applyWeekdaysPreset() {
+  scheduleDays.value = [...WEEKDAY_SCHEDULE_PRESET]
+}
+
+function applyEveryDayPreset() {
+  scheduleDays.value = [...AUTOMATION_WEEKDAYS]
+}
 
 const currentAction = computed<AutomationAction>(() => {
   if (actionKind.value === 'local_private_reminder') {
@@ -111,35 +142,66 @@ const draftRule = computed<AutomationRule>(() => ({
   role: role.value,
   enabled: enabled.value,
   trigger: trigger.value,
+  ...(trigger.value === 'scheduled_local_time'
+    ? { schedule: { days: [...scheduleDays.value], time: scheduleTime.value } }
+    : {}),
   conditions: conditions.value,
   action: currentAction.value,
   updatedAt: props.initialRule.updatedAt,
 }))
 
+/** Build a deterministic local Date matching the first selected weekday + time for live preview. */
+function previewClockDate(): Date {
+  const base = new Date(2026, 11, 14, 19, 0, 0, 0) // Mon 2026-12-14 local
+  const firstDay = scheduleDays.value[0]
+  const dayOffset = firstDay ? AUTOMATION_WEEKDAYS.indexOf(firstDay) : 0
+  base.setDate(base.getDate() + Math.max(0, dayOffset))
+  const parsedMinutes = parseClockMinutes(scheduleTime.value)
+  if (parsedMinutes !== null) {
+    base.setHours(Math.floor(parsedMinutes / 60), parsedMinutes % 60, 0, 0)
+  }
+  return base
+}
+
+const previewNow = computed(() =>
+  trigger.value === 'scheduled_local_time' ? previewClockDate() : new Date(),
+)
+
 const sampleEvent = computed<AutomationEvent>(() => ({
   trigger: trigger.value,
-  pendingCount: trigger.value === 'submission_waiting_review' ? samplePendingCount.value : undefined,
+  dueRevisionCards: sampleDueRevisionCards.value,
+  pendingCount: samplePendingCount.value,
+  upcomingFamilyEvents: sampleUpcomingFamilyEvents.value,
   quietHoursActive: sampleQuietHoursActive.value,
   topic: sampleTopic.value,
-  occurredAt: new Date().toISOString(),
+  occurredAt: previewNow.value.toISOString(),
 }))
 
 const previewResult = computed(() =>
   previewAutomationRule(draftRule.value, sampleEvent.value, props.activeRoles, {
     safeMode: props.safeMode,
+    now: previewNow.value,
   }),
 )
 
 const CONDITION_KINDS: readonly AutomationConditionKind[] = [
+  'due_revision_cards_gte',
+  'pending_count_gte',
+  'upcoming_family_events_gte',
   'outside_quiet_hours',
   'topic_contains',
-  'pending_count_gte',
 ]
 
 function addCondition() {
   switch (newConditionKind.value) {
+    case 'due_revision_cards_gte':
+      conditions.value.push({ kind: 'due_revision_cards_gte', minCount: 1 })
+      break
     case 'pending_count_gte':
-      conditions.value.push({ kind: 'pending_count_gte', minCount: 2 })
+      conditions.value.push({ kind: 'pending_count_gte', minCount: 1 })
+      break
+    case 'upcoming_family_events_gte':
+      conditions.value.push({ kind: 'upcoming_family_events_gte', minCount: 1 })
       break
     case 'outside_quiet_hours':
       conditions.value.push({ kind: 'outside_quiet_hours', enabled: true })
@@ -158,11 +220,13 @@ function updateConditionValue(index: number, raw: string | boolean) {
   const current = conditions.value[index]
   if (!current) return
   switch (current.kind) {
-    case 'pending_count_gte': {
+    case 'due_revision_cards_gte':
+    case 'pending_count_gte':
+    case 'upcoming_family_events_gte': {
       const n = Number(raw)
       if (Number.isFinite(n)) {
         conditions.value[index] = {
-          kind: 'pending_count_gte',
+          kind: current.kind,
           minCount: Math.max(1, Math.min(500, Math.round(n))),
         }
       }
@@ -185,6 +249,10 @@ function formatValidationError(err: AutomationValidationError): string {
       return t('plugins.automation.validation.roleNotHeld')
     case 'trigger_role_mismatch':
       return t('plugins.automation.validation.triggerRoleMismatch')
+    case 'schedule_days_required':
+      return t('plugins.automation.validation.scheduleDaysRequired')
+    case 'schedule_time_invalid':
+      return t('plugins.automation.validation.scheduleTimeInvalid')
     case 'reminder_title_required':
       return t('plugins.automation.validation.reminderTitleRequired')
     case 'message_subject_required':
@@ -264,20 +332,79 @@ function onSave() {
     </div>
 
     <!-- WHEN -->
-    <div class="space-y-1.5">
-      <label for="automation-rule-trigger" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        {{ t('plugins.automation.editor.whenLabel') }}
-      </label>
-      <select
-        id="automation-rule-trigger"
-        v-model="trigger"
-        class="input w-full"
-        data-testid="editor-trigger-select"
+    <div class="space-y-3">
+      <div class="space-y-1.5">
+        <label for="automation-rule-trigger" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          {{ t('plugins.automation.editor.whenLabel') }}
+        </label>
+        <select
+          id="automation-rule-trigger"
+          v-model="trigger"
+          class="input w-full"
+          data-testid="editor-trigger-select"
+        >
+          <option v-for="spec in availableTriggers" :key="spec.kind" :value="spec.kind">
+            {{ t(spec.labelKey) }}
+          </option>
+        </select>
+      </div>
+
+      <!-- Local days & time schedule picker -->
+      <div
+        v-if="trigger === 'scheduled_local_time'"
+        class="rounded-xl border border-border bg-background/50 p-3 space-y-3"
+        data-testid="editor-schedule-section"
       >
-        <option v-for="spec in availableTriggers" :key="spec.kind" :value="spec.kind">
-          {{ t(spec.labelKey) }}
-        </option>
-      </select>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="text-xs font-medium text-foreground">
+            {{ t('plugins.automation.editor.scheduleDaysLabel') }}
+          </span>
+          <div class="flex flex-wrap gap-1.5">
+            <AppButton size="sm" variant="ghost" data-testid="schedule-preset-weekdays" @click="applyWeekdaysPreset">
+              {{ t('plugins.automation.editor.presetWeekdays') }}
+            </AppButton>
+            <AppButton size="sm" variant="ghost" data-testid="schedule-preset-everyday" @click="applyEveryDayPreset">
+              {{ t('plugins.automation.editor.presetEveryDay') }}
+            </AppButton>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap gap-1.5" role="group" :aria-label="t('plugins.automation.editor.scheduleDaysLabel')">
+          <button
+            v-for="day in AUTOMATION_WEEKDAYS"
+            :key="day"
+            type="button"
+            :aria-pressed="scheduleDays.includes(day)"
+            :data-testid="`schedule-day-${day}`"
+            class="pressable min-h-9 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors"
+            :class="
+              scheduleDays.includes(day)
+                ? 'border-primary bg-primary text-primary-foreground'
+                : 'border-border bg-background text-muted-foreground hover:text-foreground'
+            "
+            @click="toggleWeekday(day)"
+          >
+            {{ t(`plugins.automation.weekdays.${day}`) }}
+          </button>
+        </div>
+
+        <div class="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
+          <label for="automation-schedule-time" class="text-xs font-medium text-foreground">
+            {{ t('plugins.automation.editor.scheduleTimeLabel') }}
+          </label>
+          <input
+            id="automation-schedule-time"
+            v-model="scheduleTime"
+            type="time"
+            class="input sm:w-36 text-xs"
+            data-testid="schedule-time-input"
+          >
+        </div>
+
+        <p class="text-xs text-muted-foreground" data-testid="schedule-foreground-notice">
+          {{ t('plugins.automation.editor.foregroundNotice') }}
+        </p>
+      </div>
     </div>
 
     <!-- IF -->
@@ -318,12 +445,16 @@ function onSave() {
           </span>
           <div class="flex flex-wrap items-center gap-2">
             <input
-              v-if="cond.kind === 'pending_count_gte'"
+              v-if="
+                cond.kind === 'due_revision_cards_gte' ||
+                cond.kind === 'pending_count_gte' ||
+                cond.kind === 'upcoming_family_events_gte'
+              "
               type="number"
               min="1"
               max="500"
               :value="cond.minCount"
-              :aria-label="t('plugins.automation.conditions.pending_count_gte')"
+              :aria-label="t(`plugins.automation.conditions.${cond.kind}`)"
               class="input w-24 text-xs"
               @change="updateConditionValue(idx, ($event.target as HTMLInputElement).value)"
             >
@@ -447,22 +578,43 @@ function onSave() {
         </p>
       </div>
 
-      <div class="flex flex-wrap items-center gap-4">
-        <label
-          v-if="trigger === 'submission_waiting_review'"
-          class="space-y-1 text-xs text-muted-foreground"
-        >
+      <div class="grid gap-3 sm:grid-cols-3">
+        <label class="space-y-1 text-xs text-muted-foreground">
+          <span>{{ t('plugins.automation.editor.previewDueCardsLabel') }}</span>
+          <input
+            v-model.number="sampleDueRevisionCards"
+            type="number"
+            min="0"
+            max="500"
+            class="input w-full text-xs"
+            data-testid="preview-due-cards-input"
+          >
+        </label>
+        <label class="space-y-1 text-xs text-muted-foreground">
           <span>{{ t('plugins.automation.editor.previewPendingLabel') }}</span>
           <input
             v-model.number="samplePendingCount"
             type="number"
             min="0"
             max="500"
-            class="input w-28 text-xs"
+            class="input w-full text-xs"
             data-testid="preview-pending-input"
           >
         </label>
+        <label class="space-y-1 text-xs text-muted-foreground">
+          <span>{{ t('plugins.automation.editor.previewFamilyEventsLabel') }}</span>
+          <input
+            v-model.number="sampleUpcomingFamilyEvents"
+            type="number"
+            min="0"
+            max="500"
+            class="input w-full text-xs"
+            data-testid="preview-family-events-input"
+          >
+        </label>
+      </div>
 
+      <div class="flex flex-wrap items-center justify-between gap-3">
         <label class="flex items-center gap-2 text-xs text-foreground">
           <AppSwitch
             :model-value="sampleQuietHoursActive"
@@ -503,6 +655,13 @@ function onSave() {
         data-testid="preview-outcome"
       >
         {{ t('plugins.automation.editor.previewOutcomeNotMet') }}
+      </AppAlert>
+      <AppAlert
+        v-else-if="previewResult.outcome === 'skipped_schedule_not_due'"
+        variant="info"
+        data-testid="preview-outcome"
+      >
+        {{ t('plugins.automation.editor.previewOutcomeScheduleNotDue') }}
       </AppAlert>
       <AppAlert
         v-else-if="previewResult.outcome === 'blocked_safe_mode'"

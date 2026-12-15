@@ -2,9 +2,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed, ref } from 'vue'
 import {
   evaluateAutomationRule,
+  isScheduleDue,
+  isWithinQuietHours,
   parseAutomationRules,
   previewAutomationRule,
   PROHIBITED_AUTOMATION_ACTIONS,
+  resolveQuietHoursActive,
+  scheduleSlotDedupeKey,
   validateAutomationRule,
   type AutomationRule,
 } from '@/domain/automationRules'
@@ -19,6 +23,10 @@ const mocks = vi.hoisted(() => ({
   rulesRef: null as ReturnType<typeof ref<unknown>> | null,
   remindersRef: null as ReturnType<typeof ref<unknown>> | null,
   queueRef: null as ReturnType<typeof ref<unknown>> | null,
+  quietEnabledRef: null as ReturnType<typeof ref<boolean | null>> | null,
+  quietStartRef: null as ReturnType<typeof ref<string | null>> | null,
+  quietEndRef: null as ReturnType<typeof ref<string | null>> | null,
+  refreshSettings: vi.fn(async () => undefined),
   setRules: vi.fn(),
   setReminders: vi.fn(),
   setQueue: vi.fn(),
@@ -54,9 +62,24 @@ vi.mock('@/composables/useAccountStatus', () => ({
 vi.mock('@/composables/useSettings', () => ({
   useSettings: () => {
     if (!mocks.byKey) mocks.byKey = ref(new Map<string, unknown>())
-    return { byKey: computed(() => mocks.byKey!.value) }
+    return {
+      byKey: computed(() => mocks.byKey!.value),
+      refresh: mocks.refreshSettings,
+    }
   },
   useSetting: (key: string) => {
+    if (key === 'notifications.quiet_hours_enabled') {
+      mocks.quietEnabledRef = ref<boolean | null>(false)
+      return { ref: mocks.quietEnabledRef, set: vi.fn() }
+    }
+    if (key === 'notifications.quiet_hours_start') {
+      mocks.quietStartRef = ref<string | null>('22:00')
+      return { ref: mocks.quietStartRef, set: vi.fn() }
+    }
+    if (key === 'notifications.quiet_hours_end') {
+      mocks.quietEndRef = ref<string | null>('07:00')
+      return { ref: mocks.quietEndRef, set: vi.fn() }
+    }
     if (key === 'automation.rules') {
       mocks.rulesRef = ref<unknown>([])
       mocks.setRules.mockImplementation(async (v: unknown) => {
@@ -137,6 +160,46 @@ describe('automationRules domain policy and evaluator', () => {
       expect(evalResult).toEqual({ outcome: 'blocked_prohibited_action', action: prohibited })
     },
   )
+
+  it('enforces local clock boundaries for weekday evening schedules and fail-closed quiet hours', () => {
+    const weekdayEvening = { days: ['mon', 'tue', 'wed', 'thu', 'fri'] as const, time: '19:00' }
+    // Tuesday 2026-12-15 18:59 -> not due yet.
+    expect(isScheduleDue(weekdayEvening, new Date(2026, 11, 15, 18, 59))).toBe(false)
+    // Tuesday 2026-12-15 19:00 -> exact boundary due!
+    expect(isScheduleDue(weekdayEvening, new Date(2026, 11, 15, 19, 0))).toBe(true)
+    // Saturday 2026-12-19 19:30 -> weekend, not due.
+    expect(isScheduleDue(weekdayEvening, new Date(2026, 11, 19, 19, 30))).toBe(false)
+    expect(scheduleSlotDedupeKey(weekdayEvening, new Date(2026, 11, 15, 19, 0))).toBe(
+      'sched:2026-12-15:19:00',
+    )
+
+    // Overnight quiet hours 22:00 -> 07:00.
+    expect(isWithinQuietHours(21 * 60 + 59, 22 * 60, 7 * 60)).toBe(false)
+    expect(isWithinQuietHours(22 * 60, 22 * 60, 7 * 60)).toBe(true)
+    expect(isWithinQuietHours(6 * 60 + 59, 22 * 60, 7 * 60)).toBe(true)
+    expect(isWithinQuietHours(7 * 60, 22 * 60, 7 * 60)).toBe(false)
+    // Equal start/end window is empty.
+    expect(isWithinQuietHours(10 * 60, 10 * 60, 10 * 60)).toBe(false)
+
+    // Unregistered quiet-hours setting resolves to undefined (never assumed false).
+    expect(
+      resolveQuietHoursActive(
+        { enabled: null, start: null, end: null },
+        new Date(2026, 11, 15, 19, 0),
+      ),
+    ).toBeUndefined()
+
+    // Missing quietHoursActive fails closed when outside_quiet_hours is enabled.
+    const unknownQuiet = evaluateAutomationRule(
+      LEARNER_REMINDER_RULE,
+      { trigger: 'learning_goal_added', occurredAt: '2026-12-15T19:00:00Z' },
+      ['learner'],
+    )
+    expect(unknownQuiet).toEqual({
+      outcome: 'conditions_not_met',
+      failedConditions: ['outside_quiet_hours'],
+    })
+  })
 
   it('blocks already-enabled rules when safeMode is active', () => {
     const blocked = evaluateAutomationRule(
@@ -219,6 +282,10 @@ describe('useAutomationRules composable', () => {
     if (mocks.rulesRef) mocks.rulesRef.value = []
     if (mocks.remindersRef) mocks.remindersRef.value = []
     if (mocks.queueRef) mocks.queueRef.value = []
+    if (mocks.quietEnabledRef) mocks.quietEnabledRef.value = false
+    if (mocks.quietStartRef) mocks.quietStartRef.value = '22:00'
+    if (mocks.quietEndRef) mocks.quietEndRef.value = '07:00'
+    mocks.refreshSettings.mockClear()
     mocks.setRules.mockReset()
     mocks.setRules.mockImplementation(async (v: unknown) => {
       mocks.rulesRef!.value = v
@@ -327,6 +394,31 @@ describe('useAutomationRules composable', () => {
     const queuedResult = await queued
     expect(queuedResult).toEqual([])
     expect(mocks.setReminders).toHaveBeenCalledTimes(1)
+  })
+
+  it('resolves actual notification quiet hours and blocks when inside overnight quiet window', async () => {
+    const store = useAutomationRules()
+    await store.saveRule(LEARNER_REMINDER_RULE)
+
+    // Quiet hours 22:00-07:00 enabled; at 22:30 local, outside_quiet_hours blocks.
+    mocks.quietEnabledRef!.value = true
+    mocks.quietStartRef!.value = '22:00'
+    mocks.quietEndRef!.value = '07:00'
+
+    const duringQuiet = await store.executeTrigger(
+      { trigger: 'learning_goal_added', occurredAt: new Date(2026, 11, 15, 22, 30).toISOString() },
+      { now: new Date(2026, 11, 15, 22, 30) },
+    )
+    expect(duringQuiet).toEqual([
+      { outcome: 'conditions_not_met', failedConditions: ['outside_quiet_hours'] },
+    ])
+
+    // At 19:00 local (outside 22:00-07:00), reminder runs automatically.
+    const outsideQuiet = await store.executeTrigger(
+      { trigger: 'learning_goal_added', occurredAt: new Date(2026, 11, 15, 19, 0).toISOString() },
+      { now: new Date(2026, 11, 15, 19, 0) },
+    )
+    expect(outsideQuiet[0]?.outcome).toBe('executed_local_reminder')
   })
 
   it('refuses silent fallback writes when automation keys are unregistered', async () => {

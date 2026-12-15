@@ -16,7 +16,9 @@ import AutomationRuleEditor from '@/components/settings/AutomationRuleEditor.vue
 import { useAccountStatus } from '@/composables/useAccountStatus'
 import { useAutomationRules } from '@/composables/useAutomationRules'
 import {
+  AUTOMATION_WEEKDAYS,
   createDraftRule,
+  parseClockMinutes,
   type AutomationEvent,
   type AutomationRule,
   type ExternalMessageReviewItem,
@@ -145,17 +147,41 @@ async function handleDelete(ruleId: string) {
   }
 }
 
+function formatScheduleSummary(rule: AutomationRule): string | null {
+  if (rule.trigger !== 'scheduled_local_time' || !rule.schedule) return null
+  const days = rule.schedule.days
+    .map((d) => t(`plugins.automation.weekdays.${d}`))
+    .join(', ')
+  return t('plugins.automation.scheduleSummary', { days, time: rule.schedule.time })
+}
+
+function testDateForRule(rule: AutomationRule): Date {
+  if (rule.trigger !== 'scheduled_local_time' || !rule.schedule) return new Date()
+  const base = new Date(2026, 11, 14, 19, 0, 0, 0) // Mon 2026-12-14 local
+  const firstDay = rule.schedule.days[0]
+  const offset = firstDay ? AUTOMATION_WEEKDAYS.indexOf(firstDay) : 0
+  base.setDate(base.getDate() + Math.max(0, offset))
+  const parsed = parseClockMinutes(rule.schedule.time)
+  if (parsed !== null) {
+    base.setHours(Math.floor(parsed / 60), parsed % 60, 0, 0)
+  }
+  return base
+}
+
 async function handleRunTest(rule: AutomationRule) {
   errorMessage.value = null
+  const testNow = testDateForRule(rule)
   const testEvent: AutomationEvent = {
     trigger: rule.trigger,
-    pendingCount: rule.trigger === 'submission_waiting_review' ? 3 : undefined,
+    dueRevisionCards: 2,
+    pendingCount: 3,
+    upcomingFamilyEvents: 2,
     quietHoursActive: false,
     topic: '',
-    occurredAt: new Date().toISOString(),
+    occurredAt: testNow.toISOString(),
   }
   try {
-    const result = await executeRule(rule, testEvent)
+    const result = await executeRule(rule, testEvent, { now: testNow })
     if (result.outcome === 'executed_local_reminder') {
       statusMessage.value = t('plugins.automation.ranReminderStatus')
     } else if (result.outcome === 'queued_external_review') {
@@ -273,6 +299,9 @@ async function handleReminderAction(action: () => Promise<void>) {
               </div>
               <p class="text-xs text-muted-foreground">
                 {{ t(`plugins.automation.triggers.${rule.trigger}`) }}
+              </p>
+              <p v-if="formatScheduleSummary(rule)" class="text-xs text-muted-foreground" data-testid="rule-schedule-summary">
+                {{ formatScheduleSummary(rule) }}
               </p>
             </div>
 

@@ -299,19 +299,30 @@
       "previewOutcomeSafeMode": "ప్రివ్యూ: సేఫ్ మోడ్ ద్వారా నిలిపివేయబడింది — ఏ చర్య నడవదు.",
       "previewOutcomeBlocked": "ప్రివ్యూ: విధానం ద్వారా నిరోధించబడింది ({reason}).",
       "save": "నియమం సేవ్ చేయి",
-      "cancel": "రద్దు చేయి"
+      "cancel": "రద్దు చేయి",
+      "scheduleDaysLabel": "వారంలోని స్థానిక రోజులు",
+      "scheduleTimeLabel": "స్థానిక సమయం",
+      "presetWeekdays": "పని రోజులు",
+      "presetEveryDay": "ప్రతి రోజు",
+      "foregroundNotice": "ఫోర్‌గ్రౌండ్ మాత్రమే: Alexandria తెరిచి ఉండి, ఈ ప్రొఫైల్ అన్‌లాక్ అయినప్పుడు మాత్రమే షెడ్యూల్ నియమాలు నడుస్తాయి. యాప్ మూసి, లాక్ లేదా సేఫ్ మోడ్‌లో ఉన్నప్పుడు నడవవు.",
+      "previewDueCardsLabel": "నమూనా రివిజన్ కార్డులు",
+      "previewFamilyEventsLabel": "నమూనా కుటుంబ కార్యకలాపాలు",
+      "previewOutcomeScheduleNotDue": "ప్రివ్యూ: నమూనా సమయం ఎంచుకున్న షెడ్యూల్ వెలుపల ఉంది."
     },
     "triggers": {
       "learning_goal_added": "కొత్త అభ్యాస లక్ష్యం జోడించబడినప్పుడు",
       "review_feedback_received": "నా సమర్పణపై బోధకుడి అభిప్రాయం వచ్చినప్పుడు",
       "submission_waiting_review": "అభ్యాసకుల సమర్పణలు సమీక్ష కోసం వేచి ఉన్నప్పుడు",
       "family_plan_activity_scheduled": "ఉమ్మడి కుటుంబ కార్యకలాపం షెడ్యూల్ అయినప్పుడు",
-      "child_study_goal_summary": "పిల్లల అభ్యాస నవీకరణ వచ్చినప్పుడు"
+      "child_study_goal_summary": "పిల్లల అభ్యాస నవీకరణ వచ్చినప్పుడు",
+      "scheduled_local_time": "స్థానిక షెడ్యూల్ ప్రకారం (రోజులు మరియు సమయం)"
     },
     "conditions": {
       "pending_count_gte": "పెండింగ్ అంశాలు కనీసం",
       "outside_quiet_hours": "నిశ్శబ్ద సమయం వెలుపల మాత్రమే",
-      "topic_contains": "అంశం లేదా కోర్సులో ఉంది"
+      "topic_contains": "అంశం లేదా కోర్సులో ఉంది",
+      "due_revision_cards_gte": "బాకీ ఉన్న రివిజన్ కార్డులు కనీసం",
+      "upcoming_family_events_gte": "రాబోయే కుటుంబ కార్యకలాపాలు కనీసం"
     },
     "actions": {
       "local_private_reminder": "స్థానిక వ్యక్తిగత రిమైండర్ సృష్టించు (స్వయంచాలకం)",
@@ -353,7 +364,19 @@
       "reminderTitleRequired": "స్థానిక రిమైండర్ శీర్షికను నమోదు చేయండి.",
       "messageSubjectRequired": "సందేశ డ్రాఫ్ట్ విషయాన్ని నమోదు చేయండి.",
       "messageBodyRequired": "సమీక్ష డ్రాఫ్ట్ సందేశాన్ని నమోదు చేయండి.",
-      "prohibitedAction": "ఈ చర్య ఆటోమేషన్‌లో నిషేధించబడింది: {action}."
-    }
+      "prohibitedAction": "ఈ చర్య ఆటోమేషన్‌లో నిషేధించబడింది: {action}.",
+      "scheduleDaysRequired": "షెడ్యూల్ కోసం కనీసం ఒక రోజును ఎంచుకోండి.",
+      "scheduleTimeInvalid": "సరైన 24-గంటల స్థానిక సమయాన్ని నమోదు చేయండి (HH:MM)."
+    },
+    "weekdays": {
+      "mon": "సోమ",
+      "tue": "మంగళ",
+      "wed": "బుధ",
+      "thu": "గురు",
+      "fri": "శుక్ర",
+      "sat": "శని",
+      "sun": "ఆది"
+    },
+    "scheduleSummary": "{days} {time} వద్ద (స్థానిక, ఫోర్‌గ్రౌండ్ మాత్రమే)"
   }
 }

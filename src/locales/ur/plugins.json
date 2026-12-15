@@ -299,19 +299,30 @@
       "previewOutcomeSafeMode": "پیش نظارہ: سیف موڈ سے رکا ہوا — کوئی کارروائی نہیں چلے گی۔",
       "previewOutcomeBlocked": "پیش نظارہ: پالیسی نے روک دیا ({reason})۔",
       "save": "اصول محفوظ کریں",
-      "cancel": "منسوخ کریں"
+      "cancel": "منسوخ کریں",
+      "scheduleDaysLabel": "ہفتے کے مقامی دن",
+      "scheduleTimeLabel": "مقامی وقت",
+      "presetWeekdays": "کاروباری دن",
+      "presetEveryDay": "روزانہ",
+      "foregroundNotice": "صرف فورگراؤنڈ: مقررہ اصول صرف اس وقت چلتے ہیں جب Alexandria کھلا ہو اور یہ پروفائل اَن لاک ہو۔ ایپ بند، لاک یا سیف موڈ میں ہونے پر یہ نہیں چلتے۔",
+      "previewDueCardsLabel": "نمونہ واجب الادا نظرثانی کارڈز",
+      "previewFamilyEventsLabel": "نمونہ آنے والی خاندانی سرگرمیاں",
+      "previewOutcomeScheduleNotDue": "پیش نظارہ: نمونہ وقت منتخب شیڈول سے باہر ہے۔"
     },
     "triggers": {
       "learning_goal_added": "نیا تعلیمی ہدف شامل ہو",
       "review_feedback_received": "میرے کام پر استاد کی رائے آئے",
       "submission_waiting_review": "طلبہ کے کام جائزے کے منتظر ہوں",
       "family_plan_activity_scheduled": "مشترکہ خاندانی سرگرمی طے ہو",
-      "child_study_goal_summary": "بچے کی تعلیم کی تازہ کاری آئے"
+      "child_study_goal_summary": "بچے کی تعلیم کی تازہ کاری آئے",
+      "scheduled_local_time": "مقامی شیڈول پر (دن اور وقت)"
     },
     "conditions": {
       "pending_count_gte": "زیر التوا تعداد کم از کم",
       "outside_quiet_hours": "صرف خاموش اوقات سے باہر",
-      "topic_contains": "موضوع یا کورس میں شامل ہو"
+      "topic_contains": "موضوع یا کورس میں شامل ہو",
+      "due_revision_cards_gte": "واجب الادا نظرثانی کارڈز کم از کم",
+      "upcoming_family_events_gte": "آنے والی خاندانی سرگرمیاں کم از کم"
     },
     "actions": {
       "local_private_reminder": "مقامی نجی یاد دہانی بنائیں (خودکار)",
@@ -353,7 +364,19 @@
       "reminderTitleRequired": "مقامی یاد دہانی کا عنوان درج کریں۔",
       "messageSubjectRequired": "پیغام مسودے کا موضوع درج کریں۔",
       "messageBodyRequired": "جائزہ مسودے کا متن درج کریں۔",
-      "prohibitedAction": "یہ کارروائی آٹومیشن میں ممنوع ہے: {action}۔"
-    }
+      "prohibitedAction": "یہ کارروائی آٹومیشن میں ممنوع ہے: {action}۔",
+      "scheduleDaysRequired": "شیڈول کے لیے ہفتے کا کم از کم ایک دن منتخب کریں۔",
+      "scheduleTimeInvalid": "درست 24 گھنٹے کا مقامی وقت درج کریں (HH:MM)۔"
+    },
+    "weekdays": {
+      "mon": "پیر",
+      "tue": "منگل",
+      "wed": "بدھ",
+      "thu": "جمعرات",
+      "fri": "جمعہ",
+      "sat": "ہفتہ",
+      "sun": "اتوار"
+    },
+    "scheduleSummary": "{days} کو {time} بجے (مقامی، صرف فورگراؤنڈ)"
   }
 }

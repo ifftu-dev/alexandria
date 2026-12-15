@@ -299,19 +299,30 @@
       "previewOutcomeSafeMode": "पूर्वावलोकन: सुरक्षित मोड से रुका — कोई कार्रवाई नहीं चलेगी।",
       "previewOutcomeBlocked": "पूर्वावलोकन: नीति द्वारा अवरुद्ध ({reason})।",
       "save": "नियम सहेजें",
-      "cancel": "रद्द करें"
+      "cancel": "रद्द करें",
+      "scheduleDaysLabel": "सप्ताह के स्थानीय दिन",
+      "scheduleTimeLabel": "स्थानीय समय",
+      "presetWeekdays": "कार्यदिवस",
+      "presetEveryDay": "प्रतिदिन",
+      "foregroundNotice": "केवल अग्रभूमि में: निर्धारित नियम तभी चलते हैं जब Alexandria खुला हो और यह प्रोफ़ाइल अनलॉक हो। ऐप बंद, लॉक या सुरक्षित मोड में होने पर ये नहीं चलते।",
+      "previewDueCardsLabel": "नमूना बकाया पुनरावृत्ति कार्ड",
+      "previewFamilyEventsLabel": "नमूना आगामी पारिवारिक गतिविधियाँ",
+      "previewOutcomeScheduleNotDue": "पूर्वावलोकन: नमूना घड़ी चयनित समय-सारिणी से बाहर है।"
     },
     "triggers": {
       "learning_goal_added": "नया अध्ययन लक्ष्य जोड़ा जाता है",
       "review_feedback_received": "मेरी प्रस्तुति पर प्रशिक्षक की प्रतिक्रिया आती है",
       "submission_waiting_review": "शिक्षार्थी प्रस्तुतियाँ समीक्षा के लिए प्रतीक्षारत हैं",
       "family_plan_activity_scheduled": "साझा पारिवारिक योजना गतिविधि तय होती है",
-      "child_study_goal_summary": "बच्चे के अध्ययन का अपडेट आता है"
+      "child_study_goal_summary": "बच्चे के अध्ययन का अपडेट आता है",
+      "scheduled_local_time": "स्थानीय समय-सारिणी पर (दिन और समय)"
     },
     "conditions": {
       "pending_count_gte": "लंबित आइटम कम से कम",
       "outside_quiet_hours": "केवल शांत समय के बाहर",
-      "topic_contains": "विषय या पाठ्यक्रम में शामिल है"
+      "topic_contains": "विषय या पाठ्यक्रम में शामिल है",
+      "due_revision_cards_gte": "बकाया पुनरावृत्ति कार्ड कम से कम",
+      "upcoming_family_events_gte": "आगामी पारिवारिक योजना गतिविधियाँ कम से कम"
     },
     "actions": {
       "local_private_reminder": "स्थानीय निजी रिमाइंडर बनाएँ (स्वचालित)",
@@ -353,7 +364,19 @@
       "reminderTitleRequired": "स्थानीय निजी रिमाइंडर का शीर्षक दर्ज करें।",
       "messageSubjectRequired": "संदेश ड्राफ्ट का विषय दर्ज करें।",
       "messageBodyRequired": "समीक्षा ड्राफ्ट का संदेश लिखें।",
-      "prohibitedAction": "यह कार्रवाई ऑटोमेशन में निषिद्ध है: {action}।"
-    }
+      "prohibitedAction": "यह कार्रवाई ऑटोमेशन में निषिद्ध है: {action}।",
+      "scheduleDaysRequired": "समय-सारिणी के लिए सप्ताह का कम से कम एक दिन चुनें।",
+      "scheduleTimeInvalid": "मान्य 24-घंटे का स्थानीय समय दर्ज करें (HH:MM)।"
+    },
+    "weekdays": {
+      "mon": "सोम",
+      "tue": "मंगल",
+      "wed": "बुध",
+      "thu": "गुरु",
+      "fri": "शुक्र",
+      "sat": "शनि",
+      "sun": "रवि"
+    },
+    "scheduleSummary": "{days} को {time} बजे (स्थानीय, केवल अग्रभूमि)"
   }
 }

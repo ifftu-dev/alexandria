@@ -299,19 +299,30 @@
       "previewOutcomeSafeMode": "Vista previa: en pausa por modo seguro — no se ejecutaría ninguna acción.",
       "previewOutcomeBlocked": "Vista previa: bloqueado por política ({reason}).",
       "save": "Guardar regla",
-      "cancel": "Cancelar"
+      "cancel": "Cancelar",
+      "scheduleDaysLabel": "Días locales de la semana",
+      "scheduleTimeLabel": "Hora local",
+      "presetWeekdays": "Entre semana",
+      "presetEveryDay": "Todos los días",
+      "foregroundNotice": "Solo en primer plano: las reglas programadas se ejecutan mientras Alexandria está abierta y este perfil desbloqueado. No se ejecutan con la app cerrada, bloqueada o en modo seguro.",
+      "previewDueCardsLabel": "Tarjetas de repaso (ejemplo)",
+      "previewFamilyEventsLabel": "Actividades familiares (ejemplo)",
+      "previewOutcomeScheduleNotDue": "Vista previa: la hora de ejemplo está fuera del horario seleccionado."
     },
     "triggers": {
       "learning_goal_added": "Se añade una nueva meta de aprendizaje",
       "review_feedback_received": "Llega retroalimentación docente sobre mi entrega",
       "submission_waiting_review": "Hay entregas de estudiantes esperando revisión",
       "family_plan_activity_scheduled": "Se programa una actividad del planificador familiar",
-      "child_study_goal_summary": "Llega una actualización del aprendizaje infantil"
+      "child_study_goal_summary": "Llega una actualización del aprendizaje infantil",
+      "scheduled_local_time": "Según un horario local (días y hora)"
     },
     "conditions": {
       "pending_count_gte": "Elementos pendientes al menos",
       "outside_quiet_hours": "Solo fuera del horario de silencio",
-      "topic_contains": "El tema o curso contiene"
+      "topic_contains": "El tema o curso contiene",
+      "due_revision_cards_gte": "Tarjetas de repaso pendientes al menos",
+      "upcoming_family_events_gte": "Actividades familiares próximas al menos"
     },
     "actions": {
       "local_private_reminder": "Crear un recordatorio privado local (automático)",
@@ -353,7 +364,19 @@
       "reminderTitleRequired": "Introduce un título para el recordatorio privado local.",
       "messageSubjectRequired": "Introduce un asunto para el borrador del mensaje.",
       "messageBodyRequired": "Introduce un cuerpo para el borrador de revisión.",
-      "prohibitedAction": "Esta acción está prohibida en la automatización: {action}."
-    }
+      "prohibitedAction": "Esta acción está prohibida en la automatización: {action}.",
+      "scheduleDaysRequired": "Selecciona al menos un día de la semana para el horario.",
+      "scheduleTimeInvalid": "Introduce una hora local válida en formato 24h (HH:MM)."
+    },
+    "weekdays": {
+      "mon": "Lun",
+      "tue": "Mar",
+      "wed": "Mié",
+      "thu": "Jue",
+      "fri": "Vie",
+      "sat": "Sáb",
+      "sun": "Dom"
+    },
+    "scheduleSummary": "{days} a las {time} (local, solo en primer plano)"
   }
 }

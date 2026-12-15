@@ -57,6 +57,15 @@ vi.mock('@/composables/useSettings', () => ({
     return { byKey: computed(() => mocks.byKey!.value) }
   },
   useSetting: (key: string) => {
+    if (key === 'notifications.quiet_hours_enabled') {
+      return { ref: ref(false), set: vi.fn() }
+    }
+    if (key === 'notifications.quiet_hours_start') {
+      return { ref: ref('22:00'), set: vi.fn() }
+    }
+    if (key === 'notifications.quiet_hours_end') {
+      return { ref: ref('07:00'), set: vi.fn() }
+    }
     if (key === 'automation.rules') {
       mocks.rulesRef = ref<unknown>([])
       return {
@@ -123,10 +132,12 @@ describe('AutomationPanel editor, preview, save/cancel, safe mode, and review pa
     expect(wrapper.find('[data-testid=automation-rule-editor]').exists()).toBe(false)
     expect(wrapper.find('[data-testid=automation-rules-list]').exists()).toBe(false)
 
-    // Create a local private reminder rule and verify live preview updates with quiet hours.
+    // Create a scheduled weekday evening revision reminder rule and verify live preview + foreground notice.
     await wrapper.get('[data-testid=automation-new-rule]').trigger('click')
-    await wrapper.get('[data-testid=editor-name-input] input').setValue('Goal planning reminder')
-    await wrapper.get('[data-testid=editor-reminder-title] input').setValue('Plan weekly steps')
+    expect(wrapper.find('[data-testid=editor-schedule-section]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid=schedule-foreground-notice]').text()).toContain('Foreground-only')
+    await wrapper.get('[data-testid=editor-name-input] input').setValue('Weekday evening revision')
+    await wrapper.get('[data-testid=editor-reminder-title] input').setValue('Review due recall cards')
     expect(wrapper.get('[data-testid=preview-outcome]').text()).toContain('local private reminder')
 
     await wrapper.get('[data-testid=preview-quiet-hours-switch]').trigger('click')
@@ -135,6 +146,7 @@ describe('AutomationPanel editor, preview, save/cancel, safe mode, and review pa
     await wrapper.get('[data-testid=automation-rule-editor]').trigger('submit')
     await flushPromises()
     expect(wrapper.find('[data-testid=automation-rules-list]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid=rule-schedule-summary]').text()).toContain('19:00')
 
     // Turning on safe mode shows the paused banner and disables execution.
     mocks.safeMode!.value = true
@@ -148,7 +160,7 @@ describe('AutomationPanel editor, preview, save/cancel, safe mode, and review pa
     await wrapper.find('[data-testid^=rule-run-]').trigger('click')
     await flushPromises()
 
-    expect(wrapper.get('[data-testid=automation-reminders-list]').text()).toContain('Plan weekly steps')
+    expect(wrapper.get('[data-testid=automation-reminders-list]').text()).toContain('Review due recall cards')
   })
 
   it('queues external message drafts for explicit review with a real copy and navigate path', async () => {

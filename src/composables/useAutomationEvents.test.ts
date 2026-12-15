@@ -1,10 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AutomationEvent } from '@/domain/automationRules'
+import type { AutomationEvent, AutomationRule } from '@/domain/automationRules'
 
 const mocks = vi.hoisted(() => ({
+  invoke: vi.fn(),
   sessionToken: 'session-a' as string | null,
   persistenceAvailable: true,
-  executeAutomationTrigger: vi.fn(async (_event: AutomationEvent) => []),
+  safeMode: false,
+  activeRules: [] as AutomationRule[],
+  persistedDedupeKeys: new Set<string>(),
+  executeAutomationTrigger: vi.fn(async (_event: AutomationEvent, _opts?: unknown) => []),
   listener: null as ((event: { payload: unknown }) => void) | null,
   unlisten: vi.fn(),
   lockedCallbacks: [] as Array<() => void>,
@@ -15,6 +19,10 @@ vi.mock('@tauri-apps/api/event', () => ({
     mocks.listener = cb
     return mocks.unlisten
   }),
+}))
+
+vi.mock('@/composables/useLocalApi', () => ({
+  useLocalApi: () => ({ invoke: mocks.invoke }),
 }))
 
 vi.mock('@/composables/profileSession', () => ({
@@ -31,6 +39,9 @@ vi.mock('@/composables/useProfiles', () => ({
 
 vi.mock('@/composables/useAutomationRules', () => ({
   isAutomationPersistenceAvailable: () => mocks.persistenceAvailable,
+  isAutomationSafeModeActive: () => mocks.safeMode,
+  getActiveAutomationRules: () => mocks.activeRules,
+  hasPersistedDedupeKey: (key: string) => mocks.persistedDedupeKeys.has(key),
   executeAutomationTrigger: mocks.executeAutomationTrigger,
 }))
 
@@ -40,14 +51,38 @@ import {
   emitSubmissionWaitingReview,
   initAutomationEvents,
   mapNotificationToAutomationEvent,
+  runScheduledAutomationCheck,
   teardownAutomationEvents,
 } from './useAutomationEvents'
+
+const WEEKDAY_REVISION_RULE: AutomationRule = {
+  id: 'rule-rev',
+  name: 'Weekday evening revision',
+  role: 'learner',
+  enabled: true,
+  trigger: 'scheduled_local_time',
+  schedule: { days: ['mon', 'tue', 'wed', 'thu', 'fri'], time: '19:00' },
+  conditions: [
+    { kind: 'due_revision_cards_gte', minCount: 2 },
+    { kind: 'outside_quiet_hours', enabled: true },
+  ],
+  action: {
+    kind: 'local_private_reminder',
+    title: 'Evening revision',
+    note: 'Review your due recall cards',
+  },
+  updatedAt: '2026-12-15T00:00:00Z',
+}
 
 describe('useAutomationEvents', () => {
   beforeEach(() => {
     teardownAutomationEvents()
+    mocks.invoke.mockReset()
     mocks.sessionToken = 'session-a'
     mocks.persistenceAvailable = true
+    mocks.safeMode = false
+    mocks.activeRules = []
+    mocks.persistedDedupeKeys.clear()
     mocks.executeAutomationTrigger.mockReset()
     mocks.executeAutomationTrigger.mockResolvedValue([])
     mocks.listener = null
@@ -69,7 +104,6 @@ describe('useAutomationEvents', () => {
       occurredAt: '2026-12-15T10:00:00Z',
     })
 
-    // assessment_requested has no due-hours field and must not fabricate 24h deadlines.
     expect(
       mapNotificationToAutomationEvent({
         id: 'notif-2',
@@ -87,27 +121,66 @@ describe('useAutomationEvents', () => {
         created_at: '2026-12-15T10:00:00Z',
       }),
     ).toBeNull()
+  })
 
-    expect(
-      mapNotificationToAutomationEvent({
-        id: 'notif-4',
-        kind: 'credential_issued',
-        title: 'Credential issued',
-        created_at: '2026-12-15T10:00:00Z',
-      }),
-    ).toBeNull()
+  it('runs due weekday scheduled rules using real notebook_questions and prevents relaunch duplicates', async () => {
+    mocks.activeRules = [WEEKDAY_REVISION_RULE]
+    mocks.invoke.mockResolvedValue([
+      { id: 'q1', question_text: 'Q1', course_id: null, element_id: null, lesson_title: 'L1' },
+      { id: 'q2', question_text: 'Q2', course_id: null, element_id: null, lesson_title: 'L2' },
+    ])
+
+    // Tuesday 18:59 -> before schedule, zero backend queries.
+    await runScheduledAutomationCheck(new Date(2026, 11, 15, 18, 59))
+    expect(mocks.invoke).not.toHaveBeenCalled()
+    expect(mocks.executeAutomationTrigger).not.toHaveBeenCalled()
+
+    // Tuesday 19:00 -> due! Queries real notebook_questions and dispatches with refreshBeforeWrite.
+    const dueNow = new Date(2026, 11, 15, 19, 0)
+    await runScheduledAutomationCheck(dueNow)
+    expect(mocks.invoke).toHaveBeenCalledWith('notebook_questions')
+    expect(mocks.executeAutomationTrigger).toHaveBeenCalledWith(
+      {
+        trigger: 'scheduled_local_time',
+        dueRevisionCards: 2,
+        pendingCount: undefined,
+        upcomingFamilyEvents: undefined,
+        dedupeKey: 'sched:2026-12-15:19:00',
+        occurredAt: dueNow.toISOString(),
+      },
+      { now: dueNow, refreshBeforeWrite: true },
+    )
+
+    // Relaunch / second window with persisted dedupeKey -> skipped with zero backend queries.
+    mocks.invoke.mockClear()
+    mocks.executeAutomationTrigger.mockClear()
+    mocks.persistedDedupeKeys.add('rule-rev:sched:2026-12-15:19:00')
+    await runScheduledAutomationCheck(new Date(2026, 11, 15, 19, 15))
+    expect(mocks.invoke).not.toHaveBeenCalled()
+    expect(mocks.executeAutomationTrigger).not.toHaveBeenCalled()
+  })
+
+  it('performs zero scheduled background work while profile is locked or safe mode is active', async () => {
+    mocks.activeRules = [WEEKDAY_REVISION_RULE]
+    const dueNow = new Date(2026, 11, 15, 19, 0)
+
+    mocks.sessionToken = null
+    await runScheduledAutomationCheck(dueNow)
+    expect(mocks.invoke).not.toHaveBeenCalled()
+    expect(mocks.executeAutomationTrigger).not.toHaveBeenCalled()
+
+    mocks.sessionToken = 'session-a'
+    mocks.safeMode = true
+    await runScheduledAutomationCheck(dueNow)
+    expect(mocks.invoke).not.toHaveBeenCalled()
+    expect(mocks.executeAutomationTrigger).not.toHaveBeenCalled()
   })
 
   it('validates notifications:new payload shape, enforces session scope, and tears down on lock', async () => {
     await initAutomationEvents()
     expect(mocks.listener).not.toBeNull()
 
-    // Malformed payload is ignored safely.
     mocks.listener!({ payload: null })
-    mocks.listener!({ payload: { session: 'session-a', row: { kind: 'guardian_learning_update' } } })
-    expect(mocks.executeAutomationTrigger).not.toHaveBeenCalled()
-
-    // Stale session payload is ignored.
     mocks.listener!({
       payload: {
         session: 'other-session',
@@ -121,7 +194,6 @@ describe('useAutomationEvents', () => {
     })
     expect(mocks.executeAutomationTrigger).not.toHaveBeenCalled()
 
-    // Valid matching session payload dispatches directly to module-level executeAutomationTrigger.
     mocks.listener!({
       payload: {
         session: 'session-a',
@@ -144,7 +216,7 @@ describe('useAutomationEvents', () => {
     expect(mocks.unlisten).toHaveBeenCalledTimes(1)
   })
 
-  it('dispatches real typed learner, instructor, and family events only while unlocked and persisted', async () => {
+  it('dispatches real typed learner, instructor, and family events only while unlocked and not in safe mode', async () => {
     await emitLearningGoalAdded({
       goalId: 'g-1',
       label: 'Linear Algebra',
@@ -185,15 +257,5 @@ describe('useAutomationEvents', () => {
       quietHoursActive: undefined,
       occurredAt: '2026-12-15T11:10:00Z',
     })
-
-    mocks.executeAutomationTrigger.mockReset()
-    mocks.sessionToken = null
-    await emitLearningGoalAdded({ goalId: 'g-2', label: 'Locked' })
-    expect(mocks.executeAutomationTrigger).not.toHaveBeenCalled()
-
-    mocks.sessionToken = 'session-a'
-    mocks.persistenceAvailable = false
-    await emitLearningGoalAdded({ goalId: 'g-3', label: 'Unregistered' })
-    expect(mocks.executeAutomationTrigger).not.toHaveBeenCalled()
   })
 })

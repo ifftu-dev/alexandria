@@ -299,19 +299,30 @@
       "previewOutcomeSafeMode": "প্রিভিউ: সেফ মোডে বিরতি — কোনো কাজ চলবে না।",
       "previewOutcomeBlocked": "প্রিভিউ: নীতিতে ব্লক ({reason})।",
       "save": "নিয়ম সংরক্ষণ",
-      "cancel": "বাতিল"
+      "cancel": "বাতিল",
+      "scheduleDaysLabel": "সপ্তাহের স্থানীয় দিন",
+      "scheduleTimeLabel": "স্থানীয় সময়",
+      "presetWeekdays": "কর্মদিবস",
+      "presetEveryDay": "প্রতিদিন",
+      "foregroundNotice": "শুধু ফোরগ্রাউন্ডে: Alexandria খোলা এবং এই প্রোফাইল আনলক থাকলেই নির্ধারিত নিয়ম চলে। অ্যাপ বন্ধ, লক বা সেফ মোডে থাকলে চলে না।",
+      "previewDueCardsLabel": "নমুনা বকেয়া রিভিশন কার্ড",
+      "previewFamilyEventsLabel": "নমুনা আসন্ন পারিবারিক কার্যক্রম",
+      "previewOutcomeScheduleNotDue": "প্রিভিউ: নমুনা সময় নির্বাচিত সময়সূচীর বাইরে।"
     },
     "triggers": {
       "learning_goal_added": "নতুন শেখার লক্ষ্য যোগ হলে",
       "review_feedback_received": "আমার জমায় প্রশিক্ষকের মন্তব্য এলে",
       "submission_waiting_review": "শিক্ষার্থীর জমা পর্যালোচনার অপেক্ষায় থাকলে",
       "family_plan_activity_scheduled": "পারিবারিক পরিকল্পনায় কার্যক্রম নির্ধারিত হলে",
-      "child_study_goal_summary": "শিশুর শেখার আপডেট এলে"
+      "child_study_goal_summary": "শিশুর শেখার আপডেট এলে",
+      "scheduled_local_time": "স্থানীয় সময়সূচী অনুযায়ী (দিন ও সময়)"
     },
     "conditions": {
       "pending_count_gte": "অপেক্ষমাণ সংখ্যা অন্তত",
       "outside_quiet_hours": "শুধু নীরব সময়ের বাইরে",
-      "topic_contains": "বিষয় বা কোর্সে আছে"
+      "topic_contains": "বিষয় বা কোর্সে আছে",
+      "due_revision_cards_gte": "বকেয়া রিভিশন কার্ড অন্তত",
+      "upcoming_family_events_gte": "আসন্ন পারিবারিক পরিকল্পনার কার্যক্রম অন্তত"
     },
     "actions": {
       "local_private_reminder": "স্থানীয় ব্যক্তিগত রিমাইন্ডার তৈরি (স্বয়ংক্রিয়)",
@@ -353,7 +364,19 @@
       "reminderTitleRequired": "স্থানীয় রিমাইন্ডারের শিরোনাম লিখুন।",
       "messageSubjectRequired": "বার্তা খসড়ার বিষয় লিখুন।",
       "messageBodyRequired": "পর্যালোচনা খসড়ার বার্তা লিখুন।",
-      "prohibitedAction": "এই কাজ অটোমেশনে নিষিদ্ধ: {action}।"
-    }
+      "prohibitedAction": "এই কাজ অটোমেশনে নিষিদ্ধ: {action}।",
+      "scheduleDaysRequired": "সময়সূচীর জন্য অন্তত একটি দিন নির্বাচন করুন।",
+      "scheduleTimeInvalid": "সঠিক ২৪-ঘণ্টার স্থানীয় সময় লিখুন (HH:MM)।"
+    },
+    "weekdays": {
+      "mon": "সোম",
+      "tue": "মঙ্গল",
+      "wed": "বুধ",
+      "thu": "বৃহঃ",
+      "fri": "শুক্র",
+      "sat": "শনি",
+      "sun": "রবি"
+    },
+    "scheduleSummary": "{days} {time}-এ (স্থানীয়, শুধু ফোরগ্রাউন্ড)"
   }
 }

@@ -299,19 +299,30 @@
       "previewOutcomeSafeMode": "पूर्वावलोकन: सेफ मोडमुळे थांबवले — कोणतीही कृती होणार नाही.",
       "previewOutcomeBlocked": "पूर्वावलोकन: धोरणामुळे रोखले ({reason}).",
       "save": "नियम जतन करा",
-      "cancel": "रद्द करा"
+      "cancel": "रद्द करा",
+      "scheduleDaysLabel": "आठवड्याचे स्थानिक दिवस",
+      "scheduleTimeLabel": "स्थानिक वेळ",
+      "presetWeekdays": "आठवड्याचे दिवस",
+      "presetEveryDay": "दररोज",
+      "foregroundNotice": "फक्त फोरग्राउंडमध्ये: Alexandria उघडे असताना आणि प्रोफाइल अनलॉक असतानाच नियोजित नियम चालतात. अ‍ॅप बंद, लॉक किंवा सेफ मोडमध्ये असताना ते चालत नाहीत.",
+      "previewDueCardsLabel": "नमुना बाकी उजळणी कार्ड्स",
+      "previewFamilyEventsLabel": "नमुना आगामी कौटुंबिक उपक्रम",
+      "previewOutcomeScheduleNotDue": "पूर्वावलोकन: नमुना वेळ निवडलेल्या वेळापत्रकाबाहेर आहे."
     },
     "triggers": {
       "learning_goal_added": "नवीन शिक्षण ध्येय जोडले जाते",
       "review_feedback_received": "माझ्या कामावर शिक्षकांचा अभिप्राय येतो",
       "submission_waiting_review": "विद्यार्थ्यांची कामे पुनरावलोकनासाठी प्रलंबित आहेत",
       "family_plan_activity_scheduled": "सामायिक कौटुंबिक उपक्रम नियोजित केला जातो",
-      "child_study_goal_summary": "मुलाच्या शिक्षणाचे अद्यतन येते"
+      "child_study_goal_summary": "मुलाच्या शिक्षणाचे अद्यतन येते",
+      "scheduled_local_time": "स्थानिक वेळापत्रकानुसार (दिवस आणि वेळ)"
     },
     "conditions": {
       "pending_count_gte": "प्रलंबित संख्या किमान",
       "outside_quiet_hours": "फक्त शांत वेळेबाहेर",
-      "topic_contains": "विषय किंवा अभ्यासक्रमात आहे"
+      "topic_contains": "विषय किंवा अभ्यासक्रमात आहे",
+      "due_revision_cards_gte": "बाकी उजळणी कार्ड्स किमान",
+      "upcoming_family_events_gte": "आगामी कौटुंबिक उपक्रम किमान"
     },
     "actions": {
       "local_private_reminder": "स्थानिक खाजगी स्मरणपत्र तयार करा (स्वयंचलित)",
@@ -353,7 +364,19 @@
       "reminderTitleRequired": "स्थानिक स्मरणपत्राचे शीर्षक लिहा.",
       "messageSubjectRequired": "संदेश मसुद्याचा विषय लिहा.",
       "messageBodyRequired": "पुनरावलोकन मसुद्याचा मजकूर लिहा.",
-      "prohibitedAction": "ही कृती ऑटोमेशनमध्ये प्रतिबंधित आहे: {action}."
-    }
+      "prohibitedAction": "ही कृती ऑटोमेशनमध्ये प्रतिबंधित आहे: {action}.",
+      "scheduleDaysRequired": "वेळापत्रकासाठी आठवड्याचा किमान एक दिवस निवडा.",
+      "scheduleTimeInvalid": "वैध २४-तासांची स्थानिक वेळ लिहा (HH:MM)."
+    },
+    "weekdays": {
+      "mon": "सोम",
+      "tue": "मंगळ",
+      "wed": "बुध",
+      "thu": "गुरु",
+      "fri": "शुक्र",
+      "sat": "शनि",
+      "sun": "रवि"
+    },
+    "scheduleSummary": "{days} रोजी {time} वाजता (स्थानिक, फक्त फोरग्राउंड)"
   }
 }

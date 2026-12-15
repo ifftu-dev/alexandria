@@ -4,12 +4,16 @@
  *
  * Guarantees:
  *  - Persists strictly through `useSetting` (refuses silent fallback writes).
- *  - Enforces plugin safe mode on both direct (`executeRule`) and event-driven
- *    (`executeTrigger`) execution, including already-enabled rules.
- *  - Serializes concurrent event executions to prevent lost updates.
+ *  - Enforces plugin safe mode on direct (`executeRule`), event-driven
+ *    (`executeAutomationTrigger`), and scheduled execution — including
+ *    already-enabled rules.
+ *  - Resolves actual notification quiet hours (`notifications.quiet_hours_*`)
+ *    when not explicitly provided on an event; never assumes absent = false.
+ *  - Serializes concurrent event executions and refreshes latest settings
+ *    before scheduled slot writes to prevent duplicates across relaunch and
+ *    multiple windows.
  *  - Guards queued async work with profile generation + session token checks
  *    so locking or switching profiles cancels stale writes.
- *  - Deduplicates reminders and review drafts by `dedupeKey`.
  */
 
 import { computed } from 'vue'
@@ -23,6 +27,7 @@ import {
   parseAutomationRules,
   parseExternalReviewQueue,
   parseLocalReminders,
+  resolveQuietHoursActive,
   validateAutomationRule,
   type AutomationEvaluationResult,
   type AutomationEvent,
@@ -35,7 +40,7 @@ import {
   SettingKeyUnregisteredError,
 } from '@/domain/pluginAutomationSettingsKeys'
 
-const { byKey } = useSettings()
+const { byKey, refresh: refreshSettings } = useSettings()
 const { safeMode } = usePluginSafeMode()
 const { roles } = useAccountStatus()
 
@@ -44,6 +49,11 @@ const remindersSetting = useSetting<unknown>(PLUGIN_AUTOMATION_SETTING_KEYS.AUTO
 const reviewQueueSetting = useSetting<unknown>(
   PLUGIN_AUTOMATION_SETTING_KEYS.AUTOMATION_REVIEW_QUEUE,
 )
+
+// Exact quiet-hours settings keys owned by the notifications/AI domain.
+const quietHoursEnabledSetting = useSetting<boolean>('notifications.quiet_hours_enabled')
+const quietHoursStartSetting = useSetting<string>('notifications.quiet_hours_start')
+const quietHoursEndSetting = useSetting<string>('notifications.quiet_hours_end')
 
 let profileGeneration = 0
 let executionChain: Promise<void> = Promise.resolve()
@@ -101,6 +111,24 @@ const pendingReviewCount = computed(
   () => reviewQueue.value.filter((item) => item.status === 'pending_review').length,
 )
 
+export function currentQuietHoursActive(now: Date = new Date()): boolean | undefined {
+  return resolveQuietHoursActive(
+    {
+      enabled: quietHoursEnabledSetting.ref.value,
+      start: quietHoursStartSetting.ref.value,
+      end: quietHoursEndSetting.ref.value,
+    },
+    now,
+  )
+}
+
+function withResolvedQuietHours(event: AutomationEvent, now: Date): AutomationEvent {
+  if (event.quietHoursActive !== undefined) return event
+  const resolved = currentQuietHoursActive(now)
+  if (resolved === undefined) return event
+  return { ...event, quietHoursActive: resolved }
+}
+
 async function persistRules(next: AutomationRule[], isCurrent: () => boolean): Promise<void> {
   if (!isCurrent()) return
   if (!byKey.value.has(PLUGIN_AUTOMATION_SETTING_KEYS.AUTOMATION_RULES)) {
@@ -148,6 +176,25 @@ function hasDuplicateReviewItem(
   return existing.some((item) => item.dedupeKey === candidate.dedupeKey)
 }
 
+export function hasPersistedDedupeKey(fullDedupeKey: string): boolean {
+  return (
+    reminders.value.some((r) => r.dedupeKey === fullDedupeKey) ||
+    reviewQueue.value.some((item) => item.dedupeKey === fullDedupeKey)
+  )
+}
+
+export function getActiveAutomationRules(): readonly AutomationRule[] {
+  return rules.value
+}
+
+export function isAutomationSafeModeActive(): boolean {
+  return safeMode.value
+}
+
+export function isAutomationPersistenceAvailable(): boolean {
+  return persistenceAvailable.value
+}
+
 async function saveRule(rule: AutomationRule): Promise<void> {
   const isCurrent = captureScope()
   const check = validateAutomationRule(rule, roles.value)
@@ -190,12 +237,20 @@ async function deleteRule(ruleId: string): Promise<void> {
 async function executeRule(
   rule: AutomationRule,
   event: AutomationEvent,
+  options?: { readonly now?: Date; readonly refreshBeforeWrite?: boolean },
 ): Promise<AutomationEvaluationResult> {
   const isCurrent = captureScope()
+  const evalNow = options?.now ?? new Date(event.occurredAt)
   return enqueueSerialized(async () => {
     if (!isCurrent()) return { outcome: 'skipped_disabled' }
-    const result = evaluateAutomationRule(rule, event, roles.value, {
+    if (options?.refreshBeforeWrite && typeof refreshSettings === 'function') {
+      await refreshSettings().catch(() => {})
+      if (!isCurrent()) return { outcome: 'skipped_disabled' }
+    }
+    const resolvedEvent = withResolvedQuietHours(event, evalNow)
+    const result = evaluateAutomationRule(rule, resolvedEvent, roles.value, {
       safeMode: safeMode.value,
+      now: evalNow,
     })
     if (result.outcome === 'executed_local_reminder') {
       if (hasDuplicateReminder(reminders.value, result.reminder)) {
@@ -217,10 +272,17 @@ async function executeRule(
  */
 export async function executeAutomationTrigger(
   event: AutomationEvent,
+  options?: { readonly now?: Date; readonly refreshBeforeWrite?: boolean },
 ): Promise<AutomationEvaluationResult[]> {
   const isCurrent = captureScope()
+  const evalNow = options?.now ?? new Date(event.occurredAt)
   return enqueueSerialized(async () => {
     if (!isCurrent()) return []
+    if (options?.refreshBeforeWrite && typeof refreshSettings === 'function') {
+      await refreshSettings().catch(() => {})
+      if (!isCurrent()) return []
+    }
+    const resolvedEvent = withResolvedQuietHours(event, evalNow)
     const results: AutomationEvaluationResult[] = []
     const nextReminders = [...reminders.value]
     const nextQueue = [...reviewQueue.value]
@@ -228,8 +290,9 @@ export async function executeAutomationTrigger(
     let queueChanged = false
 
     for (const rule of rules.value) {
-      const result = evaluateAutomationRule(rule, event, roles.value, {
+      const result = evaluateAutomationRule(rule, resolvedEvent, roles.value, {
         safeMode: safeMode.value,
+        now: evalNow,
       })
       if (result.outcome === 'executed_local_reminder') {
         if (hasDuplicateReminder(nextReminders, result.reminder)) {
@@ -253,10 +316,6 @@ export async function executeAutomationTrigger(
     if (queueChanged) await persistReviewQueue(nextQueue, isCurrent)
     return results
   })
-}
-
-export function isAutomationPersistenceAvailable(): boolean {
-  return persistenceAvailable.value
 }
 
 async function completeReminder(reminderId: string): Promise<void> {
@@ -313,6 +372,7 @@ export function useAutomationRules() {
     pendingReviewCount,
     persistenceAvailable,
     safeMode,
+    currentQuietHoursActive,
     saveRule,
     setRuleEnabled,
     deleteRule,

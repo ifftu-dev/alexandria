@@ -299,19 +299,30 @@
       "previewOutcomeSafeMode": "Aperçu : en pause par mode sans échec — aucune action exécutée.",
       "previewOutcomeBlocked": "Aperçu : bloqué par la politique ({reason}).",
       "save": "Enregistrer la règle",
-      "cancel": "Annuler"
+      "cancel": "Annuler",
+      "scheduleDaysLabel": "Jours locaux de la semaine",
+      "scheduleTimeLabel": "Heure locale",
+      "presetWeekdays": "Jours ouvrés",
+      "presetEveryDay": "Tous les jours",
+      "foregroundNotice": "Premier plan uniquement : les règles planifiées s’exécutent lorsque Alexandria est ouverte et ce profil déverrouillé. Elles ne tournent pas lorsque l’application est fermée, verrouillée ou en mode sans échec.",
+      "previewDueCardsLabel": "Cartes de révision dues (exemple)",
+      "previewFamilyEventsLabel": "Activités familiales (exemple)",
+      "previewOutcomeScheduleNotDue": "Aperçu : l’horloge d’exemple est en dehors de l’horaire choisi."
     },
     "triggers": {
       "learning_goal_added": "Un nouvel objectif d’apprentissage est ajouté",
       "review_feedback_received": "Un retour enseignant arrive sur mon travail",
       "submission_waiting_review": "Des travaux d’apprenants attendent une révision",
       "family_plan_activity_scheduled": "Une activité familiale partagée est planifiée",
-      "child_study_goal_summary": "Une mise à jour d’apprentissage enfant arrive"
+      "child_study_goal_summary": "Une mise à jour d’apprentissage enfant arrive",
+      "scheduled_local_time": "Selon un horaire local (jours et heure)"
     },
     "conditions": {
       "pending_count_gte": "Nombre d’éléments en attente au moins",
       "outside_quiet_hours": "Uniquement hors heures silencieuses",
-      "topic_contains": "Le sujet ou cours contient"
+      "topic_contains": "Le sujet ou cours contient",
+      "due_revision_cards_gte": "Cartes de révision dues au moins",
+      "upcoming_family_events_gte": "Activités familiales à venir au moins"
     },
     "actions": {
       "local_private_reminder": "Créer un rappel privé local (automatique)",
@@ -353,7 +364,19 @@
       "reminderTitleRequired": "Saisissez un titre pour le rappel privé local.",
       "messageSubjectRequired": "Saisissez un objet pour le brouillon.",
       "messageBodyRequired": "Saisissez un texte pour le brouillon à réviser.",
-      "prohibitedAction": "Cette action est interdite en automatisation : {action}."
-    }
+      "prohibitedAction": "Cette action est interdite en automatisation : {action}.",
+      "scheduleDaysRequired": "Sélectionnez au moins un jour de la semaine.",
+      "scheduleTimeInvalid": "Saisissez une heure locale valide au format 24h (HH:MM)."
+    },
+    "weekdays": {
+      "mon": "Lun",
+      "tue": "Mar",
+      "wed": "Mer",
+      "thu": "Jeu",
+      "fri": "Ven",
+      "sat": "Sam",
+      "sun": "Dim"
+    },
+    "scheduleSummary": "{days} à {time} (local, premier plan uniquement)"
   }
 }

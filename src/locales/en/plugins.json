@@ -299,19 +299,30 @@
       "previewOutcomeSafeMode": "Preview: paused by plugin safe mode — no action would run.",
       "previewOutcomeBlocked": "Preview: blocked by policy ({reason}).",
       "save": "Save rule",
-      "cancel": "Cancel"
+      "cancel": "Cancel",
+      "scheduleDaysLabel": "Local days of week",
+      "scheduleTimeLabel": "Local time",
+      "presetWeekdays": "Weekdays",
+      "presetEveryDay": "Every day",
+      "foregroundNotice": "Foreground-only: scheduled rules run while Alexandria is open and this profile is unlocked. They do not run while the app is closed, locked, or in safe mode.",
+      "previewDueCardsLabel": "Sample due revision cards",
+      "previewFamilyEventsLabel": "Sample upcoming family events",
+      "previewOutcomeScheduleNotDue": "Preview: current sample clock is outside the selected schedule."
     },
     "triggers": {
       "learning_goal_added": "A new learning goal is added",
       "review_feedback_received": "Instructor feedback arrives on my submission",
       "submission_waiting_review": "Learner submissions are waiting for review",
       "family_plan_activity_scheduled": "A shared family planner activity is scheduled",
-      "child_study_goal_summary": "A child learning update arrives"
+      "child_study_goal_summary": "A child learning update arrives",
+      "scheduled_local_time": "On a local schedule (days and time)"
     },
     "conditions": {
       "pending_count_gte": "Pending item count is at least",
       "outside_quiet_hours": "Only outside quiet hours",
-      "topic_contains": "Topic or course contains"
+      "topic_contains": "Topic or course contains",
+      "due_revision_cards_gte": "Due revision cards is at least",
+      "upcoming_family_events_gte": "Upcoming family planner events is at least"
     },
     "actions": {
       "local_private_reminder": "Create a local private reminder (automatic)",
@@ -353,7 +364,19 @@
       "reminderTitleRequired": "Enter a title for the local private reminder.",
       "messageSubjectRequired": "Enter a subject for the message draft.",
       "messageBodyRequired": "Enter a message body for the review draft.",
-      "prohibitedAction": "This action is prohibited from automation: {action}."
-    }
+      "prohibitedAction": "This action is prohibited from automation: {action}.",
+      "scheduleDaysRequired": "Select at least one day of the week for the schedule.",
+      "scheduleTimeInvalid": "Enter a valid 24-hour local time (HH:MM)."
+    },
+    "weekdays": {
+      "mon": "Mon",
+      "tue": "Tue",
+      "wed": "Wed",
+      "thu": "Thu",
+      "fri": "Fri",
+      "sat": "Sat",
+      "sun": "Sun"
+    },
+    "scheduleSummary": "{days} at {time} (local, foreground-only)"
   }
 }
