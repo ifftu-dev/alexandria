@@ -738,9 +738,12 @@ pub struct SettingsSyncRow {
 /// Snapshot every syncable settings row for outbound delivery to a peer,
 /// filtered by the active profile's per-category sync policy and excluding
 /// any restored preferences currently on local hold pending sync review.
+///
+/// Propagates errors if restored hold state is corrupt or unreadable rather
+/// than replicating held preferences without review.
 pub fn settings_outbound_snapshot(conn: &Connection) -> Result<Vec<SettingsSyncRow>, String> {
     let policy = backup::get_category_policy(conn);
-    let held = backup::held_restored_keys(conn);
+    let held = backup::held_restored_keys(conn)?;
     crate::settings::SettingsStore::list_syncable(conn)
         .map(|rows| {
             rows.into_iter()
@@ -770,19 +773,22 @@ pub fn settings_apply_inbound(
 }
 
 /// Merge a batch of inbound settings rows from a specific `peer_id`,
-/// respecting the profile's category policy and conflict strategy.
-/// Returns `(applied_keys, conflicts_detected)`.
+/// respecting the profile's category policy, restored local holds, and
+/// conflict strategy. Fails closed if hold/conflict state is corrupt or
+/// unreadable. Returns `(applied_keys, conflicts_detected)`.
 pub fn settings_apply_inbound_with_peer(
     conn: &Connection,
     rows: &[SettingsSyncRow],
     peer_id: &str,
 ) -> Result<(Vec<String>, i64), String> {
+    // Fail closed up front even when `rows` is empty if hold state is corrupt.
+    let _ = backup::held_restored_keys(conn)?;
     let policy = backup::get_category_policy(conn);
     let strategy = backup::get_conflict_strategy(conn);
     let mut applied = Vec::new();
     let mut conflicts = 0i64;
     for row in rows {
-        match backup::apply_inbound_setting_with_policy(
+        let (was_applied, was_conflict) = backup::apply_inbound_setting_with_policy(
             conn,
             &row.key,
             &row.value,
@@ -790,11 +796,11 @@ pub fn settings_apply_inbound_with_peer(
             peer_id,
             &policy,
             strategy,
-        ) {
-            Ok((true, _)) => applied.push(row.key.clone()),
-            Ok((false, true)) => conflicts += 1,
-            Ok((false, false)) => {}
-            Err(e) => log::warn!("settings sync: drop {}: {e}", row.key),
+        )?;
+        if was_applied {
+            applied.push(row.key.clone());
+        } else if was_conflict {
+            conflicts += 1;
         }
     }
     Ok((applied, conflicts))

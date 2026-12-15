@@ -421,6 +421,9 @@ pub fn set_conflict_strategy(
 }
 
 /// List pending setting conflicts on this device.
+///
+/// Distinguishes a genuinely absent row (`Ok(vec![])`) from unreadable DB state
+/// or malformed JSON (`Err`).
 pub fn list_conflicts(conn: &Connection) -> Result<Vec<SyncConflict>, String> {
     let raw: Option<String> = conn
         .query_row(
@@ -429,11 +432,13 @@ pub fn list_conflicts(conn: &Connection) -> Result<Vec<SyncConflict>, String> {
             |row| row.get(0),
         )
         .optional()
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| format!("failed to read sync conflict state: {e}"))?;
 
-    Ok(raw
-        .and_then(|s| serde_json::from_str::<Vec<SyncConflict>>(&s).ok())
-        .unwrap_or_default())
+    match raw {
+        None => Ok(Vec::new()),
+        Some(s) => serde_json::from_str::<Vec<SyncConflict>>(&s)
+            .map_err(|e| format!("corrupt sync conflict state: {e}")),
+    }
 }
 
 fn save_conflicts(conn: &Connection, conflicts: &[SyncConflict]) -> Result<(), String> {
@@ -461,39 +466,64 @@ pub fn record_conflict(conn: &Connection, conflict: SyncConflict) -> Result<(), 
 
 /// Resolve a pending conflict by keeping the local value or applying the
 /// remote value. Returns `Ok(Some(key))` when the local setting value changed.
+///
+/// Runs atomically, refuses stale review data if the local setting changed
+/// after the conflict was recorded, and never implicitly drops any restored
+/// local hold.
 pub fn resolve_conflict(
     conn: &Connection,
     key: &str,
     choice: SyncConflictChoice,
 ) -> Result<Option<String>, String> {
-    let mut conflicts = list_conflicts(conn)?;
-    let Some(pos) = conflicts.iter().position(|c| c.key == key) else {
-        return Err(format!("no pending conflict for setting '{key}'"));
-    };
-    let conflict = conflicts.remove(pos);
+    crate::db::with_transaction(conn, || {
+        // Fail closed if restored hold state is corrupt or unreadable; resolving
+        // a conflict must never proceed over broken hold state or drop holds.
+        let _ = list_restored_holds(conn)?;
 
-    let changed = match choice {
-        SyncConflictChoice::KeepLocal => {
-            // Touch updated_at so the local decision wins future LWW syncs.
-            conn.execute(
-                "UPDATE app_settings SET updated_at = datetime('now') WHERE key = ?1",
-                params![conflict.key],
-            )
-            .map_err(|e| e.to_string())?;
-            None
+        let mut conflicts = list_conflicts(conn)?;
+        let Some(pos) = conflicts.iter().position(|c| c.key == key) else {
+            return Err(format!("no pending conflict for setting '{key}'"));
+        };
+        let conflict = conflicts.remove(pos);
+
+        // Guard against stale review data: verify the current local value still
+        // matches what the user reviewed when the conflict was recorded.
+        let current_local = current_effective_setting_value(conn, &conflict.key)?;
+        if current_local != conflict.local_value {
+            return Err(format!(
+                "stale conflict review for '{}': local value changed since conflict was recorded",
+                conflict.key
+            ));
         }
-        SyncConflictChoice::ApplyRemote => {
-            SettingsStore::set_raw(conn, &conflict.key, &conflict.remote_value)
+
+        let changed = match choice {
+            SyncConflictChoice::KeepLocal => {
+                // Touch updated_at if an override row exists so the local
+                // decision wins future LWW syncs.
+                conn.execute(
+                    "UPDATE app_settings SET updated_at = datetime('now') WHERE key = ?1",
+                    params![conflict.key],
+                )
                 .map_err(|e| e.to_string())?;
-            Some(conflict.key)
-        }
-    };
+                None
+            }
+            SyncConflictChoice::ApplyRemote => {
+                SettingsStore::set_raw(conn, &conflict.key, &conflict.remote_value)
+                    .map_err(|e| e.to_string())?;
+                Some(conflict.key)
+            }
+        };
 
-    save_conflicts(conn, &conflicts)?;
-    Ok(changed)
+        save_conflicts(conn, &conflicts)?;
+        Ok(changed)
+    })
 }
 
 /// List restored preferences currently held locally pending explicit sync review.
+///
+/// Distinguishes a genuinely absent row (`Ok(vec![])`) from unreadable DB state
+/// or malformed JSON (`Err`), so callers fail closed rather than silently
+/// treating corrupt hold state as empty.
 pub fn list_restored_holds(conn: &Connection) -> Result<Vec<RestoredLocalHoldEntry>, String> {
     let raw: Option<String> = conn
         .query_row(
@@ -502,20 +532,23 @@ pub fn list_restored_holds(conn: &Connection) -> Result<Vec<RestoredLocalHoldEnt
             |row| row.get(0),
         )
         .optional()
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| format!("failed to read restored local hold state: {e}"))?;
 
-    Ok(raw
-        .and_then(|s| serde_json::from_str::<Vec<RestoredLocalHoldEntry>>(&s).ok())
-        .unwrap_or_default())
+    match raw {
+        None => Ok(Vec::new()),
+        Some(s) => serde_json::from_str::<Vec<RestoredLocalHoldEntry>>(&s)
+            .map_err(|e| format!("corrupt restored local hold state: {e}")),
+    }
 }
 
 /// Set of setting keys currently held locally after a backup restore.
-pub fn held_restored_keys(conn: &Connection) -> HashSet<String> {
-    list_restored_holds(conn)
-        .unwrap_or_default()
+///
+/// Propagates DB and JSON parse errors so sync/restore/release fail closed.
+pub fn held_restored_keys(conn: &Connection) -> Result<HashSet<String>, String> {
+    Ok(list_restored_holds(conn)?
         .into_iter()
         .map(|entry| entry.key)
-        .collect()
+        .collect())
 }
 
 fn save_restored_holds(conn: &Connection, holds: &[RestoredLocalHoldEntry]) -> Result<(), String> {
@@ -550,7 +583,9 @@ fn upsert_restored_holds(
 }
 
 /// Explicitly release the specified held keys so they participate in
-/// cross-device sync again. Never releases keys not listed in `keys`.
+/// cross-device sync again. Never releases keys not listed in `keys`, refuses
+/// stale release requests naming keys that are no longer held, and fails closed
+/// on corrupt/unreadable hold state.
 /// Returns `(released_keys, remaining_holds)`.
 pub fn release_restored_holds(
     conn: &Connection,
@@ -563,6 +598,15 @@ pub fn release_restored_holds(
 
     crate::db::with_transaction(conn, || {
         let current = list_restored_holds(conn)?;
+        let current_keys: HashSet<&str> = current.iter().map(|e| e.key.as_str()).collect();
+        for requested in keys {
+            if !current_keys.contains(requested.as_str()) {
+                return Err(format!(
+                    "stale hold release: '{requested}' is no longer held locally"
+                ));
+            }
+        }
+
         let mut released = Vec::new();
         let mut remaining = Vec::new();
 
@@ -589,6 +633,10 @@ pub fn release_restored_holds(
 /// Apply one inbound synced setting row respecting the profile's category
 /// policy, restored local holds, and conflict handling strategy.
 ///
+/// Propagates DB/parse errors from hold or conflict state so inbound sync fails
+/// closed rather than applying changes without review. Protects held keys even
+/// when their `app_settings` override row was deleted by a local reset.
+///
 /// Returns `(applied, conflict_recorded)`.
 pub fn apply_inbound_setting_with_policy(
     conn: &Connection,
@@ -611,10 +659,11 @@ pub fn apply_inbound_setting_with_policy(
     }
 
     // Restored preferences on local hold must NOT be overwritten or silently
-    // released by inbound sync until the user explicitly reviews them.
-    let is_held = held_restored_keys(conn).contains(key);
+    // released by inbound sync until the user explicitly reviews them — even
+    // if the local `app_settings` row was deleted by a reset to default.
+    let holds = list_restored_holds(conn)?;
+    let held_entry = holds.iter().find(|entry| entry.key == key);
 
-    // Validate the incoming value using the same rules as local writes.
     let local_row: Option<(String, String)> = conn
         .query_row(
             "SELECT value, updated_at FROM app_settings WHERE key = ?1",
@@ -624,32 +673,42 @@ pub fn apply_inbound_setting_with_policy(
         .optional()
         .map_err(|e| e.to_string())?;
 
+    if let Some(hold_entry) = held_entry {
+        let (effective_local_val, effective_local_ts) = match local_row {
+            Some((v, ts)) => (v, ts),
+            None => (
+                setting_default_value(conn, key)?,
+                hold_entry.held_at.clone(),
+            ),
+        };
+        if effective_local_val == value {
+            return Ok((false, false));
+        }
+        if !is_valid_setting_value(key, value) {
+            return Ok((false, false));
+        }
+        let category = sync_category_for_key(key).unwrap_or(SyncCategoryId::Appearance);
+        let label = setting_label(conn, key);
+        record_conflict(
+            conn,
+            SyncConflict {
+                key: key.to_string(),
+                category,
+                label,
+                local_value: effective_local_val,
+                local_updated_at: effective_local_ts,
+                remote_value: value.to_string(),
+                remote_updated_at: remote_updated_at.to_string(),
+                peer_id: peer_id.to_string(),
+                detected_at: chrono::Utc::now().to_rfc3339(),
+            },
+        )?;
+        return Ok((false, true));
+    }
+
     if let Some((local_val, local_ts)) = local_row {
         if local_val == value {
             return Ok((false, false));
-        }
-
-        if is_held {
-            if !is_valid_setting_value(key, value) {
-                return Ok((false, false));
-            }
-            let category = sync_category_for_key(key).unwrap_or(SyncCategoryId::Appearance);
-            let label = setting_label(conn, key);
-            record_conflict(
-                conn,
-                SyncConflict {
-                    key: key.to_string(),
-                    category,
-                    label,
-                    local_value: local_val,
-                    local_updated_at: local_ts,
-                    remote_value: value.to_string(),
-                    remote_updated_at: remote_updated_at.to_string(),
-                    peer_id: peer_id.to_string(),
-                    detected_at: chrono::Utc::now().to_rfc3339(),
-                },
-            )?;
-            return Ok((false, true));
         }
 
         match strategy {
@@ -720,6 +779,30 @@ fn setting_label(conn: &Connection, key: &str) -> String {
                 .map(|e| e.label.to_string())
         })
         .unwrap_or_else(|| key.to_string())
+}
+
+fn setting_default_value(conn: &Connection, key: &str) -> Result<String, String> {
+    let entries = SettingsStore::list_all(conn).map_err(|e| e.to_string())?;
+    entries
+        .into_iter()
+        .find(|e| e.key == key)
+        .map(|e| e.default_value)
+        .ok_or_else(|| format!("unknown setting key '{key}'"))
+}
+
+fn current_effective_setting_value(conn: &Connection, key: &str) -> Result<String, String> {
+    let stored: Option<String> = conn
+        .query_row(
+            "SELECT value FROM app_settings WHERE key = ?1",
+            params![key],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+    match stored {
+        Some(v) => Ok(v),
+        None => setting_default_value(conn, key),
+    }
 }
 
 // ===================================================================
@@ -1476,5 +1559,167 @@ mod tests {
         assert_eq!(changed.as_deref(), Some(keys::UI_THEME.key));
         assert_eq!(SettingsStore::get(db.conn(), keys::UI_THEME), "light");
         assert!(list_conflicts(db.conn()).unwrap().is_empty());
+    }
+
+    #[test]
+    fn malformed_and_unreadable_hold_state_fails_closed_everywhere() {
+        let db = test_db();
+        SettingsStore::set(db.conn(), keys::UI_THEME, "dark".to_string()).unwrap();
+        let exported =
+            export_preference_backup(db.conn(), "strong-passphrase-123", None).expect("export");
+
+        // Corrupt the stored restored hold JSON.
+        db.conn()
+            .execute(
+                "INSERT OR REPLACE INTO app_settings (key, value, scope, updated_at)
+                 VALUES (?1, '{not-valid-json', 'device', datetime('now'))",
+                params![setting_keys::SYNC_RESTORED_LOCAL_HOLD.key],
+            )
+            .unwrap();
+
+        assert!(list_restored_holds(db.conn())
+            .unwrap_err()
+            .contains("corrupt restored local hold state"));
+        assert!(held_restored_keys(db.conn()).is_err());
+        assert!(crate::p2p::sync::settings_outbound_snapshot(db.conn()).is_err());
+        assert!(crate::p2p::sync::settings_apply_inbound_with_peer(
+            db.conn(),
+            &[crate::p2p::sync::SettingsSyncRow {
+                key: keys::UI_THEME.key.to_string(),
+                value: "light".to_string(),
+                updated_at: "2099-01-01T00:00:00Z".to_string(),
+            }],
+            "peer-1",
+        )
+        .is_err());
+        assert!(restore_preference_backup(
+            db.conn(),
+            &exported.bundle_json,
+            "strong-passphrase-123",
+            &[keys::UI_THEME.key.to_string()],
+        )
+        .is_err());
+        assert!(release_restored_holds(db.conn(), &[keys::UI_THEME.key.to_string()]).is_err());
+        assert!(
+            resolve_conflict(db.conn(), keys::UI_THEME.key, SyncConflictChoice::KeepLocal,)
+                .is_err()
+        );
+
+        // Unreadable DB (missing app_settings table) also propagates an error.
+        let bare = Connection::open_in_memory().unwrap();
+        assert!(list_restored_holds(&bare).is_err());
+        assert!(held_restored_keys(&bare).is_err());
+        assert!(crate::p2p::sync::settings_outbound_snapshot(&bare).is_err());
+    }
+
+    #[test]
+    fn held_key_stays_protected_even_when_local_row_is_absent_after_reset() {
+        let source = test_db();
+        SettingsStore::set(source.conn(), keys::UI_THEME, "dark".to_string()).unwrap();
+        let exported =
+            export_preference_backup(source.conn(), "strong-passphrase-123", None).expect("export");
+
+        let target = test_db();
+        restore_preference_backup(
+            target.conn(),
+            &exported.bundle_json,
+            "strong-passphrase-123",
+            &[keys::UI_THEME.key.to_string()],
+        )
+        .expect("restore");
+
+        // User resets the restored key back to default, deleting its app_settings row
+        // while the key is still held locally pending review.
+        SettingsStore::reset(target.conn(), keys::UI_THEME.key).unwrap();
+        assert_eq!(SettingsStore::get(target.conn(), keys::UI_THEME), "system");
+
+        // Inbound sync attempting to write "light" must STILL be blocked by the hold
+        // and recorded as a conflict against the effective default ("system").
+        let (applied, conflicts) = crate::p2p::sync::settings_apply_inbound_with_peer(
+            target.conn(),
+            &[crate::p2p::sync::SettingsSyncRow {
+                key: keys::UI_THEME.key.to_string(),
+                value: "light".to_string(),
+                updated_at: "2099-01-01T00:00:00Z".to_string(),
+            }],
+            "peer-1",
+        )
+        .unwrap();
+        assert!(applied.is_empty());
+        assert_eq!(conflicts, 1);
+        assert_eq!(SettingsStore::get(target.conn(), keys::UI_THEME), "system");
+        assert_eq!(list_restored_holds(target.conn()).unwrap().len(), 1);
+
+        let pending = list_conflicts(target.conn()).unwrap();
+        assert_eq!(pending.len(), 1);
+        assert_eq!(pending[0].local_value, "system");
+        assert_eq!(pending[0].remote_value, "light");
+    }
+
+    #[test]
+    fn concurrent_review_rejects_stale_conflict_and_preserves_other_holds() {
+        let source = test_db();
+        SettingsStore::set(source.conn(), keys::UI_THEME, "dark".to_string()).unwrap();
+        SettingsStore::set(source.conn(), keys::CHAT_REVIEW_BEFORE_SEND, true).unwrap();
+        let exported =
+            export_preference_backup(source.conn(), "strong-passphrase-123", None).expect("export");
+
+        let target = test_db();
+        restore_preference_backup(
+            target.conn(),
+            &exported.bundle_json,
+            "strong-passphrase-123",
+            &[
+                keys::UI_THEME.key.to_string(),
+                keys::CHAT_REVIEW_BEFORE_SEND.key.to_string(),
+            ],
+        )
+        .expect("restore two keys");
+        assert_eq!(list_restored_holds(target.conn()).unwrap().len(), 2);
+
+        // Inbound sync hits held ui.theme and records a conflict (local="dark", remote="light").
+        let (_, conflicts) = crate::p2p::sync::settings_apply_inbound_with_peer(
+            target.conn(),
+            &[crate::p2p::sync::SettingsSyncRow {
+                key: keys::UI_THEME.key.to_string(),
+                value: "light".to_string(),
+                updated_at: "2099-01-01T00:00:00Z".to_string(),
+            }],
+            "peer-1",
+        )
+        .unwrap();
+        assert_eq!(conflicts, 1);
+
+        // Concurrent local edit changes ui.theme to "system" before conflict review completes.
+        SettingsStore::set(target.conn(), keys::UI_THEME, "system".to_string()).unwrap();
+
+        // Stale conflict review must fail and NOT overwrite "system" or drop either hold.
+        let stale_err = resolve_conflict(
+            target.conn(),
+            keys::UI_THEME.key,
+            SyncConflictChoice::ApplyRemote,
+        )
+        .unwrap_err();
+        assert!(stale_err.contains("stale conflict review"), "{stale_err}");
+        assert_eq!(SettingsStore::get(target.conn(), keys::UI_THEME), "system");
+        assert_eq!(list_restored_holds(target.conn()).unwrap().len(), 2);
+
+        // Explicitly releasing ONLY ui.theme keeps chat.review_before_send held.
+        let (released, remaining) =
+            release_restored_holds(target.conn(), &[keys::UI_THEME.key.to_string()]).unwrap();
+        assert_eq!(released, vec![keys::UI_THEME.key.to_string()]);
+        assert_eq!(remaining.len(), 1);
+        assert_eq!(remaining[0].key, keys::CHAT_REVIEW_BEFORE_SEND.key);
+
+        // Releasing ui.theme again (stale release) fails and does NOT drop the remaining hold.
+        let stale_release =
+            release_restored_holds(target.conn(), &[keys::UI_THEME.key.to_string()]).unwrap_err();
+        assert!(
+            stale_release.contains("stale hold release"),
+            "{stale_release}"
+        );
+        let still_held = list_restored_holds(target.conn()).unwrap();
+        assert_eq!(still_held.len(), 1);
+        assert_eq!(still_held[0].key, keys::CHAT_REVIEW_BEFORE_SEND.key);
     }
 }
