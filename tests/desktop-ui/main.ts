@@ -173,6 +173,7 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
     locale: isAppLocale(requestedLocale) ? requestedLocale : 'en',
     instructor: params.get('mode') === 'instructor',
     motion: motion === 'system' || motion === 'reduced' || motion === 'off' ? motion : undefined,
+    persistSettingsKey: params.get('persistSettings') === '1' ? 'alexandria-fixture-settings' : null,
   })
   const { withSearchHistory } = await import('./searchHistoryBackend')
   const seed = params.get('history')
@@ -226,6 +227,7 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
   const history = usesAppLayout ? createWebHashHistory() : createMemoryHistory()
   const router = createRouter({ history, routes: [
     { path: '/home', name: 'home', component: () => import('@/pages/Home.vue') },
+    { path: '/more', name: 'more', component: () => import('@/pages/More.vue') },
     { path: '/goals', component: () => import('@/pages/goals/Index.vue') },
     { path: '/courses', name: 'courses', component: () => import('@/pages/courses/Index.vue') },
     // The shell's routes beyond the motion surfaces: the course page and every call.

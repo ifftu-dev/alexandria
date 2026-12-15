@@ -111,7 +111,7 @@ for (const viewport of PHONES) {
       expect(navBox.height).toBeLessThanOrEqual(47)
 
       const buttons = nav.getByRole('button')
-      await expect(buttons).toHaveCount(4)
+      await expect(buttons).toHaveCount(5)
       const labels = await buttons.evaluateAll(els =>
         els.map(el => {
           const span = el.querySelector('span')
@@ -121,7 +121,7 @@ for (const viewport of PHONES) {
           }
         }),
       )
-      expect(labels.map(item => item.text)).toEqual(['Home', 'Live Tutoring', 'Classrooms', 'Skill Graph'])
+      expect(labels.map(item => item.text)).toEqual(['Home', 'Goals', 'Classes', 'Tutoring', 'More'])
       for (const item of labels) {
         expect(item.fontSize, `font size for ${item.text}`).toBeGreaterThanOrEqual(11)
       }

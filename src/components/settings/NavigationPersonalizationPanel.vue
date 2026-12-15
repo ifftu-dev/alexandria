@@ -287,6 +287,9 @@ function hitTestDropElement(clientX: number, clientY: number): HTMLElement | nul
 function onHandlePointerDown(list: DragListKind, id: NavDestinationId, event: PointerEvent) {
   if (id === 'more') return
   if (event.button !== 0 && event.pointerType === 'mouse') return
+  // Prevent HTML5 drag-and-drop on the parent <li> from hijacking pointer
+  // drag gestures started on the handle (which fires pointercancel in Chromium/WebKit).
+  event.preventDefault()
   dragSource.value = { list, id }
   pointerDragging.value = false
   activeDropZone.value = null
@@ -613,6 +616,7 @@ async function resetRoleDefaults() {
                 <button
                   v-if="item.id !== 'more'"
                   type="button"
+                  draggable="false"
                   class="touch-none cursor-grab rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
                   :aria-label="t('settings.navigation.dragHandle', { label: t(item.mobileLabelKey ?? item.labelKey) })"
                   :data-testid="`mobile-drag-handle-${item.id}`"
@@ -687,6 +691,7 @@ async function resetRoleDefaults() {
               <div class="flex items-center gap-2 min-w-0">
                 <button
                   type="button"
+                  draggable="false"
                   class="touch-none cursor-grab rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
                   :aria-label="t('settings.navigation.dragHandle', { label: t(item.mobileLabelKey ?? item.labelKey) })"
                   :data-testid="`mobile-avail-drag-handle-${item.id}`"
@@ -746,6 +751,7 @@ async function resetRoleDefaults() {
             <div class="flex items-center gap-2 min-w-0">
               <button
                 type="button"
+                draggable="false"
                 class="touch-none cursor-grab rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
                 :aria-label="t('settings.navigation.dragHandle', { label: t(item.labelKey) })"
                 :data-testid="`desktop-drag-handle-${item.id}`"

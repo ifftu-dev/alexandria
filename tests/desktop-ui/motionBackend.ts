@@ -18,7 +18,7 @@ import type { SettingEntry } from '@/composables/useSettings'
  * `inCall: false` leaves this device out of the live tutoring call.
  * `motion` stores a `ui.motion` preference on the device.
  */
-export function motionBackend({ inCall = true, theme = 'light', locale = 'en', instructor = false, callKind = 'tutoring', motion, developerBuild = false, previewPack = null }: {
+export function motionBackend({ inCall = true, theme = 'light', locale = 'en', instructor = false, callKind = 'tutoring', motion, developerBuild = false, previewPack = null, persistSettingsKey = null }: {
   developerBuild?: boolean
   previewPack?: string | null
   callKind?: TutoringSessionInfo['kind']
@@ -27,6 +27,7 @@ export function motionBackend({ inCall = true, theme = 'light', locale = 'en', i
   locale?: string
   instructor?: boolean
   motion?: 'system' | 'reduced' | 'off'
+  persistSettingsKey?: string | null
 } = {}) {
   const course = (id: string, title: string, kind: 'course' | 'tutorial'): Course => ({
     id, title, kind, description: 'Fixture learning content', author_address: 'stake-instructor', author_name: 'Fixture instructor',
@@ -96,8 +97,43 @@ export function motionBackend({ inCall = true, theme = 'light', locale = 'en', i
     entry('guardian.high_contrast', 'device', 'bool', 'false'),
     entry('notifications.enabled', 'sync', 'bool', 'true'),
     entry('ui.haptics', 'device', 'bool', 'true'),
+    entry('ui.accent', 'sync', 'string', 'indigo'),
+    entry('ui.density', 'sync', 'string', 'comfortable'),
+    entry('ui.font_scale', 'sync', 'string', 'md'),
+    entry('ui.high_contrast', 'device', 'bool', 'false'),
+    entry('ui.reduce_transparency', 'device', 'bool', 'false'),
+    entry('settings.favorites', 'sync', 'json', '[]'),
+    entry('settings.view_tier', 'device', 'string', 'essentials'),
+    entry('nav.mobile_tabs', 'device', 'json', '{}'),
+    entry('nav.desktop_layout', 'device', 'json', '{}'),
+    entry('nav.topbar_pinned', 'device', 'json', '[]'),
+    entry('nav.landing_page', 'device', 'string', 'auto'),
+    entry('dashboard.widget_config', 'sync', 'json', '{}'),
+    entry('workspaces.list', 'sync', 'json', '[]'),
+    entry('workspaces.active_id', 'device', 'string', 'all'),
     ...motion ? [entry('ui.motion', 'device', 'string', motion)] : [],
   ]
+  if (persistSettingsKey && typeof sessionStorage !== 'undefined') {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(persistSettingsKey) ?? '{}') as Record<string, string>
+      for (const item of settings) {
+        if (Object.prototype.hasOwnProperty.call(saved, item.key)) {
+          item.current_value = String(saved[item.key])
+          item.is_default = item.current_value === item.default_value
+        }
+      }
+    } catch {
+      // Ignore corrupt test storage
+    }
+  }
+  const persistSettings = () => {
+    if (!persistSettingsKey || typeof sessionStorage === 'undefined') return
+    const overrides: Record<string, string> = {}
+    for (const item of settings) {
+      if (!item.is_default) overrides[item.key] = item.current_value
+    }
+    sessionStorage.setItem(persistSettingsKey, JSON.stringify(overrides))
+  }
   const identity: Identity = { stake_address: 'stake-instructor', payment_address: 'payment-fixture', username: null,
     display_name: 'Motion learner', bio: null, avatar_cid: null, visibility: null, profile_hash: null, created_at: '', updated_at: '' }
   const connection: StudioDocument<StudioConnection> = { id: 'connection-fixture', revision: 1, value: {
@@ -236,7 +272,20 @@ export function motionBackend({ inCall = true, theme = 'light', locale = 'en', i
       case 'list_settings': return structuredClone(settings)
       case 'set_setting': {
         const found = settings.find(item => item.key === args?.key)
-        if (found) found.current_value = String(args?.value)
+        if (found) {
+          found.current_value = String(args?.value)
+          found.is_default = found.current_value === found.default_value
+          persistSettings()
+        }
+        return null
+      }
+      case 'reset_setting': {
+        const found = settings.find(item => item.key === args?.key)
+        if (found) {
+          found.current_value = found.default_value
+          found.is_default = true
+          persistSettings()
+        }
         return null
       }
       case 'get_course': return [...courses, course('course-mixed', 'Sorting practice', 'course')].find(item => item.id === args?.courseId) ?? null

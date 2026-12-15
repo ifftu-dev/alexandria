@@ -72,7 +72,7 @@ function fontScaleLabel(s: UiFontScale): string {
       <div class="space-y-5 rounded-xl border border-border bg-card p-4">
         <!-- Theme -->
         <div class="space-y-2">
-          <span class="block text-sm font-medium text-foreground">{{ t('settings.personalization.theme') }}</span>
+          <span class="block text-sm font-medium text-foreground">{{ t('settings.personalization.themeTitle') }}</span>
           <div class="grid grid-cols-3 gap-2">
             <button
               v-for="opt in THEME_OPTIONS"

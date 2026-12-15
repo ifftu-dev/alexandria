@@ -18,6 +18,8 @@ export interface ShellOptions {
   call?: boolean
   /** A stored motion preference; omitted, the shell starts no motion setting. */
   motion?: 'system' | 'reduced' | 'off'
+  /** Persist fixture settings overrides in sessionStorage across reloads/remounts. */
+  persistSettings?: boolean
 }
 
 async function expectShellPath(page: Page, path: string) {
@@ -31,11 +33,11 @@ async function expectShellPath(page: Page, path: string) {
 }
 
 /** Open `path` in the shell at `viewport`, in `theme`, and wait for the route to render. */
-export async function openShell(page: Page, path: string, { theme = 'light', locale = 'en', viewport, instructor = false, motion, call = /^\/(tutoring|interview-call)\//.test(path) }: ShellOptions = {}) {
+export async function openShell(page: Page, path: string, { theme = 'light', locale = 'en', viewport, instructor = false, motion, persistSettings = false, call = /^\/(tutoring|interview-call)\//.test(path) }: ShellOptions = {}) {
   if (viewport) await page.setViewportSize(viewport)
   // The shell's default theme follows the OS when the profile mounts.
   await page.emulateMedia({ colorScheme: theme })
-  await page.goto(`/tests/desktop-ui/?screen=app-layout&locale=${locale}&theme=${theme}&mode=${instructor ? 'instructor' : 'learner'}${call ? '' : '&call=off'}${motion ? `&motion=${motion}` : ''}&path=${encodeURIComponent(path)}`)
+  await page.goto(`/tests/desktop-ui/?screen=app-layout&locale=${locale}&theme=${theme}&mode=${instructor ? 'instructor' : 'learner'}${call ? '' : '&call=off'}${motion ? `&motion=${motion}` : ''}${persistSettings ? '&persistSettings=1' : ''}&path=${encodeURIComponent(path)}`)
   await expectShellPath(page, path)
   await expect(page.getByRole('main').first()).toBeVisible()
   await expect.poll(() => page.locator('html').evaluate(el => el.classList.contains('dark'))).toBe(theme === 'dark')
@@ -53,8 +55,8 @@ export const appTopBar = (page: Page) => page.getByRole('banner')
 /** The desktop sidebar: the aside landmark holding the primary nav. */
 export const desktopSidebar = (page: Page) => page.locator('aside').filter({ has: page.getByRole('button', { name: 'Home', exact: true }) })
 
-/** The phone tab bar: the navigation landmark that holds the four phone tabs. */
-export const tabBar = (page: Page) => page.getByRole('navigation').filter({ has: page.getByRole('button', { name: 'Skill Graph', exact: true }) })
+/** The phone tab bar: the navigation landmark that always ends with the More tab. */
+export const tabBar = (page: Page) => page.getByRole('navigation').filter({ has: page.getByRole('button', { name: 'More', exact: true }) })
 
 /** The routed page's root element, inside the shell's content area. */
 export const routeRoot = (page: Page) => page.locator('main > div > :first-child')
