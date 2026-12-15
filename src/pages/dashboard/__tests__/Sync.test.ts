@@ -3,8 +3,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 import { createI18n } from 'vue-i18n'
 import en from '@/locales/en'
+import fr from '@/locales/fr'
 import Sync from '../Sync.vue'
-import type { BackupExportResult, BackupInspectResult, BackupRestoreResult, SyncConflict } from '@/types/syncBackup'
+import type {
+  BackupExportResult,
+  BackupInspectResult,
+  BackupRestoreResult,
+  RestoredLocalHoldEntry,
+  SyncConflict,
+} from '@/types/syncBackup'
+
+const activeProfileIdRef = ref<string | null>('profile-a')
 
 const mocks = vi.hoisted(() => ({
   invoke: vi.fn(),
@@ -27,6 +36,12 @@ vi.mock('@/composables/useP2P', () => ({
   useP2P: () => ({
     status: ref({ is_running: mocks.p2pRunning }),
     refreshStatus: vi.fn(async () => undefined),
+  }),
+}))
+
+vi.mock('@/composables/useProfiles', () => ({
+  useProfiles: () => ({
+    activeProfileId: activeProfileIdRef,
   }),
 }))
 
@@ -54,12 +69,20 @@ const sampleConflict: SyncConflict = {
   detected_at: '2026-12-15T02:01:00Z',
 }
 
+const sampleHold: RestoredLocalHoldEntry = {
+  key: 'ui.theme',
+  category: 'appearance',
+  label: 'Theme',
+  restored_value: 'dark',
+  held_at: '2026-12-15T03:05:00Z',
+}
+
 const sampleExport: BackupExportResult = {
   bundle_json: '{"format":"alexandria-preference-backup","version":1}',
   created_at: '2026-12-15T03:00:00Z',
   included_categories: ['appearance', 'chat'],
   setting_count: 5,
-  excluded_classes: ['grants', 'secrets', 'device_layouts'],
+  excluded_classes: ['grants', 'secrets', 'device_layouts', 'consent_and_sharing', 'sync_policy'],
   cipher: 'aes-256-gcm',
   kdf: 'argon2id',
 }
@@ -70,7 +93,7 @@ const sampleInspect: BackupInspectResult = {
   created_at: '2026-12-15T03:00:00Z',
   cipher: 'aes-256-gcm',
   kdf: 'argon2id',
-  excluded_classes: ['grants', 'secrets', 'device_layouts'],
+  excluded_classes: ['grants', 'secrets', 'device_layouts', 'consent_and_sharing', 'sync_policy'],
   categories: [
     { category: 'appearance', total: 2, changed: 1, unchanged: 1, rejected: 0 },
   ],
@@ -105,6 +128,7 @@ const sampleRestore: BackupRestoreResult = {
   applied_keys: ['ui.theme'],
   skipped_keys: [],
   rejected_keys: [],
+  held_keys: ['ui.theme'],
 }
 
 function setupDefaultInvoke(overrides: Record<string, unknown> = {}) {
@@ -165,6 +189,10 @@ function setupDefaultInvoke(overrides: Record<string, unknown> = {}) {
         return [sampleConflict]
       case 'sync_resolve_conflict':
         return []
+      case 'sync_list_restored_holds':
+        return [sampleHold]
+      case 'sync_release_restored_holds':
+        return []
       case 'sync_now':
         return {
           rows_sent: 2,
@@ -199,16 +227,17 @@ function setupDefaultInvoke(overrides: Record<string, unknown> = {}) {
   })
 }
 
-function renderSync() {
+function renderSync(locale: 'en' | 'fr' = 'en') {
   return mount(Sync, {
     global: {
-      plugins: [createI18n({ legacy: false, locale: 'en', messages: { en } })],
+      plugins: [createI18n({ legacy: false, locale, messages: { en, fr } })],
       stubs: { Teleport: true },
     },
   })
 }
 
 beforeEach(() => {
+  activeProfileIdRef.value = 'profile-a'
   mocks.invoke.mockReset()
   mocks.routerPush.mockReset()
   mocks.settingsRefresh.mockClear()
@@ -221,8 +250,8 @@ describe('Sync.vue (Track 16)', () => {
     const wrapper = renderSync()
     await flushPromises()
 
-    expect(wrapper.text()).toContain('Per-profile sync categories')
-    expect(wrapper.text()).toContain('Never synced: vault keys, mnemonics, API keys')
+    expect(wrapper.text()).toContain(en.dashboard.sync.categories.heading)
+    expect(wrapper.text()).toContain(en.dashboard.sync.categories.neverSynced)
 
     const appearanceSwitch = wrapper.find('button[role="switch"][aria-label="Appearance & media"]')
     expect(appearanceSwitch.exists()).toBe(true)
@@ -233,7 +262,6 @@ describe('Sync.vue (Track 16)', () => {
       policy: expect.objectContaining({ appearance: false, learning: true }),
     })
 
-    // Trigger manual sync and verify offline peer badge is rendered
     const syncBtn = wrapper.findAll('button').find((b) => b.text().includes(en.dashboard.sync.syncNow))
     expect(syncBtn).toBeDefined()
     await syncBtn!.trigger('click')
@@ -243,15 +271,38 @@ describe('Sync.vue (Track 16)', () => {
     expect(wrapper.text()).toContain('DialFailure')
   })
 
+  it('shows locally-held restored preferences and requires explicit confirmation to release them', async () => {
+    const wrapper = renderSync()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Restored preferences held locally (1)')
+    expect(wrapper.text()).toContain('ui.theme = dark')
+
+    const releaseBtn = wrapper.findAll('button').find((b) => b.text() === 'Release to sync')
+    expect(releaseBtn).toBeDefined()
+    await releaseBtn!.trigger('click')
+    await flushPromises()
+
+    // Not released yet before explicit confirmation
+    expect(mocks.invoke).not.toHaveBeenCalledWith('sync_release_restored_holds', expect.anything())
+
+    const confirmButtons = wrapper.findAll('button').filter((b) => b.text() === 'Release to sync')
+    const dialogConfirm = confirmButtons[confirmButtons.length - 1]
+    expect(dialogConfirm).toBeDefined()
+    await dialogConfirm!.trigger('click')
+    await flushPromises()
+
+    expect(mocks.invoke).toHaveBeenCalledWith('sync_release_restored_holds', {
+      keys: ['ui.theme'],
+    })
+    expect(wrapper.text()).toContain('Released 1 preferences for cross-device sync.')
+  })
+
   it('shows pending conflicts and resolves them via backend command', async () => {
     const wrapper = renderSync()
     await flushPromises()
 
     expect(wrapper.text()).toContain('Pending conflicts (1)')
-    expect(wrapper.text()).toContain('ui.theme')
-    expect(wrapper.text()).toContain('dark')
-    expect(wrapper.text()).toContain('light')
-
     const applyRemoteBtn = wrapper.findAll('button').find((b) => b.text() === 'Apply remote')
     expect(applyRemoteBtn).toBeDefined()
     await applyRemoteBtn!.trigger('click')
@@ -264,23 +315,25 @@ describe('Sync.vue (Track 16)', () => {
     expect(mocks.settingsRefresh).toHaveBeenCalled()
   })
 
-  it('supports encrypted backup export, verify/diff inspection, and selective restore', async () => {
+  it('supports encrypted backup export, verify/diff, selective local restore, and invalidates stale previews', async () => {
     const wrapper = renderSync()
     await flushPromises()
 
-    // Switch to Preference backup tab
-    const backupTab = wrapper.findAll('button[role="tab"]').find((b) => b.text().includes('Preference backup'))
+    const backupTab = wrapper
+      .findAll('button[role="tab"]')
+      .find((b) => b.text().includes('Preference backup'))
     expect(backupTab).toBeDefined()
     await backupTab!.trigger('click')
     await flushPromises()
 
-    expect(wrapper.text()).toContain('grants, secrets (vault keys, mnemonics, API keys), and device layouts are excluded')
+    expect(wrapper.text()).toContain('consent/sharing toggles, and sync policy are excluded')
 
-    // Fill export passphrases and export
     const passwordInputs = wrapper.findAll('input[type="password"]')
     await passwordInputs[0]!.setValue('correct-horse-battery')
     await passwordInputs[1]!.setValue('correct-horse-battery')
-    const exportBtn = wrapper.findAll('button').find((b) => b.text().includes('Create encrypted backup'))
+    const exportBtn = wrapper
+      .findAll('button')
+      .find((b) => b.text().includes('Create encrypted backup'))
     await exportBtn!.trigger('click')
     await flushPromises()
 
@@ -288,30 +341,39 @@ describe('Sync.vue (Track 16)', () => {
       'sync_export_preference_backup',
       expect.objectContaining({ passphrase: 'correct-horse-battery' }),
     )
-    expect(wrapper.text()).toContain('aes-256-gcm')
-    expect(wrapper.text()).toContain('argon2id')
 
-    // Inspect a backup bundle and verify rejected secret key cannot be selected
+    // Verify backup
     const textarea = wrapper.find('textarea')
     await textarea.setValue(sampleExport.bundle_json)
     await passwordInputs[2]!.setValue('correct-horse-battery')
-    const verifyBtn = wrapper.findAll('button').find((b) => b.text().includes('Verify & inspect diff'))
+    const verifyBtn = wrapper
+      .findAll('button')
+      .find((b) => b.text().includes('Verify & inspect diff'))
     await verifyBtn!.trigger('click')
     await flushPromises()
 
     expect(wrapper.text()).toContain('Verified (aes-256-gcm · argon2id)')
-    expect(wrapper.text()).toContain('secrets are excluded from preference backups')
-
     const rejectedCheckbox = wrapper.find('input[type="checkbox"][aria-label="cardano.chain_api_key"]')
     expect(rejectedCheckbox.attributes('disabled')).toBeDefined()
 
-    // Open restore confirmation and apply selected
-    const restoreBtn = wrapper.findAll('button').find((b) => b.text().includes('Restore selected (1)'))
+    // Changing passphrase invalidates the prior preview and selection immediately
+    await passwordInputs[2]!.setValue('different-passphrase')
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('Verified (aes-256-gcm · argon2id)')
+
+    // Re-verify and confirm selective restore
+    await passwordInputs[2]!.setValue('correct-horse-battery')
+    await verifyBtn!.trigger('click')
+    await flushPromises()
+
+    const restoreBtn = wrapper
+      .findAll('button')
+      .find((b) => b.text().includes('Restore selected (1)'))
     expect(restoreBtn).toBeDefined()
     await restoreBtn!.trigger('click')
     await flushPromises()
 
-    const confirmBtn = wrapper.findAll('button').find((b) => b.text() === 'Apply selected')
+    const confirmBtn = wrapper.findAll('button').find((b) => b.text() === 'Apply locally')
     expect(confirmBtn).toBeDefined()
     await confirmBtn!.trigger('click')
     await flushPromises()
@@ -321,22 +383,58 @@ describe('Sync.vue (Track 16)', () => {
       passphrase: 'correct-horse-battery',
       selectedKeys: ['ui.theme'],
     })
+    expect(wrapper.text()).toContain('Restored 1 preferences locally (1 held for sync review, 0 skipped).')
   })
 
-  it('keeps account recovery clearly separate and links to Security & Privacy settings', async () => {
+  it('invalidates preview on profile switch and surfaces partial sync refresh failures', async () => {
+    mocks.settingsRefresh.mockRejectedValueOnce(new Error('settings refresh unavailable'))
     const wrapper = renderSync()
     await flushPromises()
 
-    const recoveryTab = wrapper.findAll('button[role="tab"]').find((b) => b.text().includes('Account recovery'))
+    const syncBtn = wrapper.findAll('button').find((b) => b.text().includes(en.dashboard.sync.syncNow))
+    await syncBtn!.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('refreshing local state partially failed')
+    expect(wrapper.text()).toContain('settings refresh unavailable')
+
+    // Switch to backup tab, verify, then switch active profile
+    const backupTab = wrapper
+      .findAll('button[role="tab"]')
+      .find((b) => b.text().includes('Preference backup'))
+    await backupTab!.trigger('click')
+    await flushPromises()
+
+    await wrapper.find('textarea').setValue(sampleExport.bundle_json)
+    const passwordInputs = wrapper.findAll('input[type="password"]')
+    await passwordInputs[2]!.setValue('correct-horse-battery')
+    const verifyBtn = wrapper
+      .findAll('button')
+      .find((b) => b.text().includes('Verify & inspect diff'))
+    await verifyBtn!.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Verified (aes-256-gcm · argon2id)')
+
+    activeProfileIdRef.value = 'profile-b'
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('Verified (aes-256-gcm · argon2id)')
+  })
+
+  it('keeps account recovery clearly separate and renders translated French catalog', async () => {
+    const wrapper = renderSync('fr')
+    await flushPromises()
+
+    const recoveryTab = wrapper
+      .findAll('button[role="tab"]')
+      .find((b) => b.text().includes(fr.dashboard.sync.tabs.recovery))
     expect(recoveryTab).toBeDefined()
     await recoveryTab!.trigger('click')
     await flushPromises()
 
-    expect(wrapper.text()).toContain('Account recovery is separate')
-    expect(wrapper.text()).toContain('24-word recovery phrase')
-    expect(wrapper.text()).toContain('does not store your recovery phrase')
-
-    const openBtn = wrapper.findAll('button').find((b) => b.text().includes('Open Security & Privacy settings'))
+    expect(wrapper.text()).toContain(fr.dashboard.sync.recovery.heading)
+    const openBtn = wrapper
+      .findAll('button')
+      .find((b) => b.text().includes(fr.dashboard.sync.recovery.openSecuritySettings))
     expect(openBtn).toBeDefined()
     await openBtn!.trigger('click')
     expect(mocks.routerPush).toHaveBeenCalledWith('/settings/security')

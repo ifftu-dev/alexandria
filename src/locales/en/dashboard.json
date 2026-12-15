@@ -230,7 +230,15 @@
       "name": "Name",
       "platform": "Platform",
       "unknown": "Unknown",
-      "online": "Online"
+      "online": "Online",
+      "rename": "Rename",
+      "saveName": "Save name",
+      "namePlaceholder": "e.g. Work Laptop",
+      "unnamed": "Unnamed device",
+      "remove": "Remove",
+      "removeConfirmTitle": "Remove paired device?",
+      "removeConfirmBody": "Removing {name} deletes its shared sync key from this device. It will no longer sync until you pair it again.",
+      "removeConfirmAction": "Remove device"
     },
     "pair": {
       "heading": "Pair a device",
@@ -255,6 +263,158 @@
       "heading": "Sync history",
       "emptyTitle": "No sync history",
       "emptyBody": "Your sync history will show up here after your first sync."
+    },
+    "tabs": {
+      "sync": "Sync & devices",
+      "backup": "Preference backup",
+      "recovery": "Account recovery"
+    },
+    "offline": {
+      "nodeStoppedTitle": "P2P node is offline",
+      "nodeStoppedBody": "Local changes are saved and queued on this device. Start the P2P node in System settings to pair or sync with your other devices.",
+      "peersUnreachable": "{count} paired device could not be reached. Queued changes stay on this device and will sync when that device is online.",
+      "peerStatusSynced": "Synced",
+      "peerStatusOffline": "Offline",
+      "peerStatusError": "Failed"
+    },
+    "categories": {
+      "heading": "Per-profile sync categories",
+      "subtitle": "Choose which preference and learning categories sync across devices paired to this profile. Grants, secrets, and device layouts never sync.",
+      "neverSynced": "Never synced: vault keys, mnemonics, API keys, organisation or assistant grants, guardian links, and device-only layouts.",
+      "appearance": {
+        "label": "Appearance & media",
+        "desc": "Theme, language, skill graph view, and video defaults"
+      },
+      "input": {
+        "label": "Keyboard shortcuts",
+        "desc": "Custom keybindings for actions"
+      },
+      "learning": {
+        "label": "Learning progress & goals",
+        "desc": "Enrollments, lesson progress, bookmarks, notes, and learning goals"
+      },
+      "notifications": {
+        "label": "Notifications",
+        "desc": "In-app notification preferences (push tokens stay per-device)"
+      },
+      "chat": {
+        "label": "AI chat preferences",
+        "desc": "Review-before-send and automatic title settings"
+      },
+      "guardian": {
+        "label": "Guardian view",
+        "desc": "Guardian home start screen preference"
+      },
+      "integrity": {
+        "label": "Integrity checks",
+        "desc": "Sentinel assessment scoring and input capture preferences"
+      },
+      "privacy": {
+        "label": "Privacy & visibility",
+        "desc": "Organisation requests, status host, and talent index consent"
+      }
+    },
+    "conflicts": {
+      "heading": "Conflict handling",
+      "subtitle": "Choose what happens when this device and a paired device change the same preference while offline.",
+      "strategyLabel": "Conflict rule on this device",
+      "lww": {
+        "label": "Newest wins (LWW)",
+        "desc": "Automatically keep whichever device wrote last."
+      },
+      "manual": {
+        "label": "Ask me to review",
+        "desc": "Keep local value and list conflicts here so you can choose."
+      },
+      "keep_local": {
+        "label": "Keep local & log",
+        "desc": "Always preserve this device and record remote differences."
+      },
+      "keep_remote": {
+        "label": "Prefer remote",
+        "desc": "Apply incoming remote preferences when values differ."
+      },
+      "pendingHeading": "Pending conflicts ({count})",
+      "none": "No unresolved conflicts.",
+      "localValue": "This device",
+      "remoteValue": "Paired device",
+      "keepLocalAction": "Keep local",
+      "applyRemoteAction": "Apply remote"
+    },
+    "holds": {
+      "heading": "Restored preferences held locally ({count})",
+      "subtitle": "These preferences were restored from a backup and remain local on this device across restarts and syncs until you explicitly release them for cross-device sync.",
+      "badge": "Held locally",
+      "selectAll": "Select all held",
+      "clearSelection": "Clear selection",
+      "releaseOne": "Release to sync",
+      "releaseSelected": "Release selected to sync ({count})",
+      "releasing": "Releasing…",
+      "confirmTitle": "Release restored preferences to sync?",
+      "confirmBody": "Releasing {count} restored preferences lets them propagate to your paired devices on the next sync. Unselected preferences remain held locally.",
+      "confirmAction": "Release to sync",
+      "releasedNotice": "Released {count} preferences for cross-device sync.",
+      "heldAt": "Held since {time}"
+    },
+    "backup": {
+      "heading": "Encrypted preference backups",
+      "subtitle": "Export portable preferences for this profile in an AES-256-GCM file protected by an Argon2id passphrase.",
+      "scopeAlert": "Portable preferences only: grants, permissions, secrets (vault keys, mnemonics, API keys), device layouts, sensitive history, consent/sharing toggles, and sync policy are excluded from every backup.",
+      "exportHeading": "Create encrypted backup",
+      "selectCategories": "Categories to include",
+      "passphraseLabel": "Backup passphrase",
+      "passphrasePlaceholder": "At least 8 characters",
+      "confirmPassphraseLabel": "Confirm passphrase",
+      "confirmPassphrasePlaceholder": "Re-enter passphrase",
+      "passphraseMismatch": "Passphrases do not match.",
+      "passphraseShort": "Use a passphrase of at least 8 characters.",
+      "exportAction": "Create encrypted backup",
+      "exporting": "Encrypting…",
+      "downloadAction": "Download .json file",
+      "copyAction": "Copy bundle",
+      "exportedSummary": "Encrypted {count} preferences with {cipher} ({kdf}). Excluded: {excluded}."
+    },
+    "restore": {
+      "heading": "Verify & selective restore",
+      "subtitle": "Decrypt and verify a backup first to inspect every difference before restoring selected preferences. Restored preferences stay held locally until you explicitly release them to sync.",
+      "loadFile": "Load backup file",
+      "bundleLabel": "Encrypted backup JSON",
+      "bundlePlaceholder": "Load a .alexandria-prefs.json file or paste its JSON here…",
+      "passphraseLabel": "Backup passphrase",
+      "verifyAction": "Verify & inspect diff",
+      "verifying": "Verifying…",
+      "verifiedBadge": "Verified ({cipher} · {kdf})",
+      "createdAt": "Created {time}",
+      "summary": "{changed} changed · {unchanged} unchanged · {rejected} rejected",
+      "selectChanged": "Select all changed",
+      "selectNone": "Clear selection",
+      "currentLabel": "Current",
+      "backupLabel": "Backup",
+      "statusChanged": "Changed",
+      "statusAdded": "New override",
+      "statusUnchanged": "Unchanged",
+      "statusRejected": "Rejected",
+      "restoreAction": "Restore selected ({count})",
+      "restoring": "Restoring…",
+      "confirmTitle": "Restore selected preferences locally?",
+      "confirmBody": "This will update {count} preferences on the active profile and keep them held locally until you explicitly release them for sync. Grants, secrets, consent/sharing toggles, sync policy, and device layouts are never changed.",
+      "confirmAction": "Apply locally",
+      "doneSummary": "Restored {applied} preferences locally ({held} held for sync review, {skipped} skipped).",
+      "donePartialSummary": "Restored {applied} preferences locally ({held} held for sync review, {skipped} skipped), but {rejected} selected entries were rejected.",
+      "stalePreviewError": "The backup file, passphrase, or active profile changed after verification. Verify the backup again before restoring."
+    },
+    "recovery": {
+      "heading": "Account recovery is separate",
+      "subtitle": "Your cryptographic identity and wallet are recovered only with your 24-word recovery phrase — never from a preference backup.",
+      "boundaryTitle": "Why preference backups and account recovery are separate",
+      "prefBackupCovers": "Encrypted preference backups store only portable UI, learning, chat, and integrity settings. They contain no private keys, mnemonics, API keys, grants, consent toggles, sync policy, or device layouts.",
+      "accountRecoveryCovers": "Account recovery uses your 24-word BIP-39 recovery phrase stored in your encrypted local vault. Exporting it requires re-entering your vault password under rate limiting.",
+      "noCloudClaim": "Alexandria does not store your recovery phrase or backup passphrases on any server. If you lose your recovery phrase, no remote service can recover your account.",
+      "openSecuritySettings": "Open Security & Privacy settings"
+    },
+    "errors": {
+      "partialSyncRefresh": "Sync completed, but refreshing local state partially failed: {detail}",
+      "autoSyncPartial": "Auto-sync was updated, but mirroring the setting failed: {detail}"
     }
   },
   "activityLog": {

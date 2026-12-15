@@ -229,7 +229,15 @@
       "name": "Nom",
       "platform": "Plateforme",
       "unknown": "Inconnu",
-      "online": "En ligne"
+      "online": "En ligne",
+      "rename": "Renommer",
+      "saveName": "Enregistrer le nom",
+      "namePlaceholder": "ex. Ordinateur portable",
+      "unnamed": "Appareil sans nom",
+      "remove": "Supprimer",
+      "removeConfirmTitle": "Supprimer cet appareil associé ?",
+      "removeConfirmBody": "La suppression de {name} efface sa clé de synchronisation partagée sur cet appareil. Il ne se synchronisera plus tant que vous ne l’associerez pas à nouveau.",
+      "removeConfirmAction": "Supprimer l’appareil"
     },
     "pair": {
       "heading": "Appairer un appareil",
@@ -254,6 +262,158 @@
       "heading": "Historique de synchronisation",
       "emptyTitle": "Aucun historique de synchronisation",
       "emptyBody": "Votre historique de synchronisation apparaîtra ici après votre première synchronisation."
+    },
+    "tabs": {
+      "sync": "Synchronisation et appareils",
+      "backup": "Sauvegarde des préférences",
+      "recovery": "Récupération du compte"
+    },
+    "offline": {
+      "nodeStoppedTitle": "Le nœud P2P est hors ligne",
+      "nodeStoppedBody": "Les modifications locales sont enregistrées et mises en file d’attente sur cet appareil. Démarrez le nœud P2P dans les paramètres système pour associer ou synchroniser vos autres appareils.",
+      "peersUnreachable": "{count} appareil associé est injoignable. Les modifications en attente restent sur cet appareil et se synchroniseront dès son retour en ligne.",
+      "peerStatusSynced": "Synchronisé",
+      "peerStatusOffline": "Hors ligne",
+      "peerStatusError": "Échec"
+    },
+    "categories": {
+      "heading": "Catégories de synchronisation du profil",
+      "subtitle": "Choisissez quelles catégories de préférences et d’apprentissage se synchronisent entre les appareils associés à ce profil. Les autorisations, secrets et dispositions d’appareil ne sont jamais synchronisés.",
+      "neverSynced": "Jamais synchronisés : clés de coffre, phrases mnémoniques, clés API, autorisations d’organisations ou d’assistants, liens de tuteur et dispositions locales.",
+      "appearance": {
+        "label": "Apparence et médias",
+        "desc": "Thème, langue, vue du graphe de compétences et réglages vidéo"
+      },
+      "input": {
+        "label": "Raccourcis clavier",
+        "desc": "Raccourcis personnalisés pour les actions"
+      },
+      "learning": {
+        "label": "Progression et objectifs",
+        "desc": "Inscriptions, progression des leçons, signets, notes et objectifs"
+      },
+      "notifications": {
+        "label": "Notifications",
+        "desc": "Préférences dans l’application (les jetons push restent locaux)"
+      },
+      "chat": {
+        "label": "Préférences du chat IA",
+        "desc": "Vérification avant envoi et titres automatiques"
+      },
+      "guardian": {
+        "label": "Vue tuteur",
+        "desc": "Écran d’accueil de l’espace tuteur"
+      },
+      "integrity": {
+        "label": "Contrôles d’intégrité",
+        "desc": "Préférences d’évaluation et de saisie Sentinel"
+      },
+      "privacy": {
+        "label": "Confidentialité et visibilité",
+        "desc": "Demandes d’organisations, hôte de statut et consentement"
+      }
+    },
+    "conflicts": {
+      "heading": "Gestion des conflits",
+      "subtitle": "Choisissez le comportement lorsque cet appareil et un appareil associé modifient la même préférence hors ligne.",
+      "strategyLabel": "Règle de conflit sur cet appareil",
+      "lww": {
+        "label": "Le plus récent l’emporte (LWW)",
+        "desc": "Conserve automatiquement la dernière modification enregistrée."
+      },
+      "manual": {
+        "label": "Me demander de vérifier",
+        "desc": "Conserve la valeur locale et affiche les conflits ici."
+      },
+      "keep_local": {
+        "label": "Garder local et journaliser",
+        "desc": "Préserve toujours cet appareil et enregistre les différences."
+      },
+      "keep_remote": {
+        "label": "Préférer distant",
+        "desc": "Applique les préférences distantes lorsqu’elles diffèrent."
+      },
+      "pendingHeading": "Conflits en attente ({count})",
+      "none": "Aucun conflit non résolu.",
+      "localValue": "Cet appareil",
+      "remoteValue": "Appareil associé",
+      "keepLocalAction": "Garder local",
+      "applyRemoteAction": "Appliquer distant"
+    },
+    "holds": {
+      "heading": "Préférences restaurées retenues localement ({count})",
+      "subtitle": "Ces préférences ont été restaurées depuis une sauvegarde et restent locales sur cet appareil malgré les redémarrages et synchronisations jusqu’à votre validation explicite.",
+      "badge": "Retenue locale",
+      "selectAll": "Tout sélectionner",
+      "clearSelection": "Effacer la sélection",
+      "releaseOne": "Autoriser la synchro",
+      "releaseSelected": "Autoriser la synchro ({count})",
+      "releasing": "Libération…",
+      "confirmTitle": "Autoriser la synchronisation des préférences restaurées ?",
+      "confirmBody": "Libérer {count} préférences restaurées leur permettra d’être envoyées à vos appareils associés lors de la prochaine synchronisation. Les autres restent retenues localement.",
+      "confirmAction": "Autoriser la synchro",
+      "releasedNotice": "{count} préférences libérées pour la synchronisation entre appareils.",
+      "heldAt": "Retenue depuis {time}"
+    },
+    "backup": {
+      "heading": "Sauvegardes chiffrées des préférences",
+      "subtitle": "Exportez les préférences portables de ce profil dans un fichier AES-256-GCM protégé par une phrase secrète Argon2id.",
+      "scopeAlert": "Préférences portables uniquement : les autorisations, permissions, secrets (clés, mnémoniques, clés API), dispositions d’appareil, historiques sensibles, consentements et règles de synchronisation sont exclus.",
+      "exportHeading": "Créer une sauvegarde chiffrée",
+      "selectCategories": "Catégories à inclure",
+      "passphraseLabel": "Phrase secrète de sauvegarde",
+      "passphrasePlaceholder": "Au moins 8 caractères",
+      "confirmPassphraseLabel": "Confirmer la phrase secrète",
+      "confirmPassphrasePlaceholder": "Saisissez à nouveau la phrase secrète",
+      "passphraseMismatch": "Les phrases secrètes ne correspondent pas.",
+      "passphraseShort": "Utilisez une phrase secrète d’au moins 8 caractères.",
+      "exportAction": "Créer une sauvegarde chiffrée",
+      "exporting": "Chiffrement…",
+      "downloadAction": "Télécharger le fichier .json",
+      "copyAction": "Copier le paquet",
+      "exportedSummary": "{count} préférences chiffrées avec {cipher} ({kdf}). Exclus : {excluded}."
+    },
+    "restore": {
+      "heading": "Vérifier et restaurer sélectivement",
+      "subtitle": "Déchiffrez et vérifiez d’abord une sauvegarde pour examiner chaque différence avant de restaurer. Les préférences restaurées restent retenues localement jusqu’à validation explicite.",
+      "loadFile": "Charger un fichier de sauvegarde",
+      "bundleLabel": "JSON de sauvegarde chiffrée",
+      "bundlePlaceholder": "Chargez un fichier .alexandria-prefs.json ou collez son JSON ici…",
+      "passphraseLabel": "Phrase secrète de sauvegarde",
+      "verifyAction": "Vérifier et voir les différences",
+      "verifying": "Vérification…",
+      "verifiedBadge": "Vérifiée ({cipher} · {kdf})",
+      "createdAt": "Créée {time}",
+      "summary": "{changed} modifiées · {unchanged} inchangées · {rejected} rejetées",
+      "selectChanged": "Sélectionner les modifiées",
+      "selectNone": "Effacer la sélection",
+      "currentLabel": "Actuel",
+      "backupLabel": "Sauvegarde",
+      "statusChanged": "Modifiée",
+      "statusAdded": "Nouvelle valeur",
+      "statusUnchanged": "Inchangée",
+      "statusRejected": "Rejetée",
+      "restoreAction": "Restaurer la sélection ({count})",
+      "restoring": "Restauration…",
+      "confirmTitle": "Restaurer localement les préférences sélectionnées ?",
+      "confirmBody": "Cela mettra à jour {count} préférences sur le profil actif et les retiendra localement jusqu’à ce que vous autorisiez leur synchronisation. Les autorisations, secrets, consentements, règles de synchronisation et dispositions d’appareil ne sont jamais modifiés.",
+      "confirmAction": "Appliquer localement",
+      "doneSummary": "{applied} préférences restaurées localement ({held} retenues pour vérification, {skipped} ignorées).",
+      "donePartialSummary": "{applied} préférences restaurées localement ({held} retenues pour vérification, {skipped} ignorées), mais {rejected} entrées sélectionnées ont été rejetées.",
+      "stalePreviewError": "Le fichier de sauvegarde, la phrase secrète ou le profil actif a changé après la vérification. Vérifiez à nouveau la sauvegarde avant de restaurer."
+    },
+    "recovery": {
+      "heading": "La récupération du compte est séparée",
+      "subtitle": "Votre identité cryptographique et votre portefeuille se récupèrent uniquement avec votre phrase de récupération de 24 mots, jamais avec une sauvegarde de préférences.",
+      "boundaryTitle": "Pourquoi les sauvegardes de préférences et la récupération du compte sont séparées",
+      "prefBackupCovers": "Les sauvegardes chiffrées ne contiennent que des préférences portables d’interface, d’apprentissage, de chat et d’intégrité. Elles ne contiennent aucune clé privée, phrase mnémonique, clé API, autorisation, consentement ou disposition locale.",
+      "accountRecoveryCovers": "La récupération du compte utilise votre phrase BIP-39 de 24 mots stockée dans votre coffre local chiffré. Son exportation nécessite votre mot de passe avec limitation de tentatives.",
+      "noCloudClaim": "Alexandria ne stocke ni votre phrase de récupération ni vos phrases secrètes sur aucun serveur. Si vous perdez votre phrase de récupération, aucun service distant ne peut récupérer votre compte.",
+      "openSecuritySettings": "Ouvrir Sécurité et confidentialité"
+    },
+    "errors": {
+      "partialSyncRefresh": "La synchronisation est terminée, mais l’actualisation locale a partiellement échoué : {detail}",
+      "autoSyncPartial": "La synchronisation automatique a été mise à jour, mais la mise à jour du paramètre a échoué : {detail}"
     }
   },
   "activityLog": {

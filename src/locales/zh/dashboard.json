@@ -229,7 +229,15 @@
       "name": "名称",
       "platform": "平台",
       "unknown": "未知",
-      "online": "在线"
+      "online": "在线",
+      "rename": "重命名",
+      "saveName": "保存名称",
+      "namePlaceholder": "例如：工作笔记本",
+      "unnamed": "未命名设备",
+      "remove": "移除",
+      "removeConfirmTitle": "移除已配对设备？",
+      "removeConfirmBody": "移除 {name} 会从此设备删除其共享同步密钥。在您重新配对之前，该设备将不再同步。",
+      "removeConfirmAction": "移除设备"
     },
     "pair": {
       "heading": "配对设备",
@@ -254,6 +262,158 @@
       "heading": "同步历史",
       "emptyTitle": "没有同步历史",
       "emptyBody": "首次同步后，你的同步历史将显示在这里。"
+    },
+    "tabs": {
+      "sync": "同步与设备",
+      "backup": "偏好备份",
+      "recovery": "账号恢复"
+    },
+    "offline": {
+      "nodeStoppedTitle": "P2P 节点已离线",
+      "nodeStoppedBody": "本地更改已保存并在此设备上排队。请在系统设置中启动 P2P 节点，以配对或同步您的其他设备。",
+      "peersUnreachable": "无法连接到 {count} 台已配对设备。排队中的更改会保留在此设备上，待对方上线后同步。",
+      "peerStatusSynced": "已同步",
+      "peerStatusOffline": "离线",
+      "peerStatusError": "失败"
+    },
+    "categories": {
+      "heading": "按个人资料分类同步",
+      "subtitle": "选择此个人资料下哪些偏好和学习类别可在已配对设备间同步。授权、密钥和设备布局绝不同步。",
+      "neverSynced": "永不同步：保险库密钥、助记词、API 密钥、组织或助手授权、监护人链接以及仅限本设备的布局。",
+      "appearance": {
+        "label": "外观与媒体",
+        "desc": "主题、语言、技能图谱视图和视频默认设置"
+      },
+      "input": {
+        "label": "键盘快捷键",
+        "desc": "操作的自定义快捷键绑定"
+      },
+      "learning": {
+        "label": "学习进度与目标",
+        "desc": "课程报名、学习进度、书签、笔记和学习目标"
+      },
+      "notifications": {
+        "label": "通知",
+        "desc": "应用内通知偏好（推送令牌仅保留在本设备）"
+      },
+      "chat": {
+        "label": "AI 聊天偏好",
+        "desc": "发送前确认和自动生成标题设置"
+      },
+      "guardian": {
+        "label": "监护人视图",
+        "desc": "监护人主页起始界面偏好"
+      },
+      "integrity": {
+        "label": "诚信检查",
+        "desc": "Sentinel 评估评分与输入采集偏好"
+      },
+      "privacy": {
+        "label": "隐私与可见性",
+        "desc": "组织请求、状态主机与人才索引同意设置"
+      }
+    },
+    "conflicts": {
+      "heading": "冲突处理",
+      "subtitle": "选择此设备与已配对设备在离线时修改同一偏好设置时的处理方式。",
+      "strategyLabel": "此设备的冲突规则",
+      "lww": {
+        "label": "最新写入优先 (LWW)",
+        "desc": "自动保留最后一次保存的值。"
+      },
+      "manual": {
+        "label": "由我审核决定",
+        "desc": "保留本地值并在此列出冲突供您选择。"
+      },
+      "keep_local": {
+        "label": "保留本地并记录",
+        "desc": "始终保留此设备的值并记录远端差异。"
+      },
+      "keep_remote": {
+        "label": "优先使用远端",
+        "desc": "当值不同时应用传入的远端偏好。"
+      },
+      "pendingHeading": "待处理冲突 ({count})",
+      "none": "没有未解决的冲突。",
+      "localValue": "此设备",
+      "remoteValue": "已配对设备",
+      "keepLocalAction": "保留本地",
+      "applyRemoteAction": "应用远端"
+    },
+    "holds": {
+      "heading": "本地暂留的已恢复偏好 ({count})",
+      "subtitle": "这些偏好已从备份恢复，在您明确放行同步之前，即使重启或执行同步也会保持仅限本设备。",
+      "badge": "本地暂留",
+      "selectAll": "全选暂留项",
+      "clearSelection": "清除选择",
+      "releaseOne": "放行同步",
+      "releaseSelected": "放行所选项同步 ({count})",
+      "releasing": "正在放行…",
+      "confirmTitle": "放行已恢复的偏好参与同步？",
+      "confirmBody": "放行 {count} 项已恢复的偏好后，它们将在下次同步时传播到您的已配对设备。未选中的项目将继续保留在本地。",
+      "confirmAction": "放行同步",
+      "releasedNotice": "已放行 {count} 项偏好参与跨设备同步。",
+      "heldAt": "暂留于 {time}"
+    },
+    "backup": {
+      "heading": "加密偏好备份",
+      "subtitle": "使用 Argon2id 口令保护的 AES-256-GCM 文件导出此个人资料的可移植偏好。",
+      "scopeAlert": "仅限可移植偏好：授权、权限、机密（保险库密钥、助记词、API 密钥）、设备布局、敏感历史记录、同意/共享开关以及同步策略均不会包含在任何备份中。",
+      "exportHeading": "创建加密备份",
+      "selectCategories": "要包含的类别",
+      "passphraseLabel": "备份口令",
+      "passphrasePlaceholder": "至少 8 个字符",
+      "confirmPassphraseLabel": "确认口令",
+      "confirmPassphrasePlaceholder": "再次输入口令",
+      "passphraseMismatch": "两次输入的口令不一致。",
+      "passphraseShort": "请使用至少 8 个字符的口令。",
+      "exportAction": "创建加密备份",
+      "exporting": "正在加密…",
+      "downloadAction": "下载 .json 文件",
+      "copyAction": "复制备份内容",
+      "exportedSummary": "已使用 {cipher} ({kdf}) 加密 {count} 项偏好。已排除：{excluded}。"
+    },
+    "restore": {
+      "heading": "验证与选择性恢复",
+      "subtitle": "先解密并验证备份以逐项查看差异，再恢复所选偏好。已恢复的偏好将暂留本地，直到您明确放行同步。",
+      "loadFile": "加载备份文件",
+      "bundleLabel": "加密备份 JSON",
+      "bundlePlaceholder": "加载 .alexandria-prefs.json 文件或在此粘贴其 JSON…",
+      "passphraseLabel": "备份口令",
+      "verifyAction": "验证并查看差异",
+      "verifying": "正在验证…",
+      "verifiedBadge": "已验证 ({cipher} · {kdf})",
+      "createdAt": "创建于 {time}",
+      "summary": "{changed} 项变更 · {unchanged} 项未变 · {rejected} 项已拒绝",
+      "selectChanged": "全选变更项",
+      "selectNone": "清除选择",
+      "currentLabel": "当前值",
+      "backupLabel": "备份值",
+      "statusChanged": "已变更",
+      "statusAdded": "新增覆盖",
+      "statusUnchanged": "未变化",
+      "statusRejected": "已拒绝",
+      "restoreAction": "恢复所选项 ({count})",
+      "restoring": "正在恢复…",
+      "confirmTitle": "在本地恢复所选偏好？",
+      "confirmBody": "这将在当前个人资料上更新 {count} 项偏好，并在您明确放行同步前暂留本地。授权、机密、同意/共享开关、同步策略和设备布局绝不会被修改。",
+      "confirmAction": "仅在本地应用",
+      "doneSummary": "已在本地恢复 {applied} 项偏好（{held} 项暂留待同步审核，{skipped} 项已跳过）。",
+      "donePartialSummary": "已在本地恢复 {applied} 项偏好（{held} 项暂留待同步审核，{skipped} 项已跳过），但有 {rejected} 项所选条目被拒绝。",
+      "stalePreviewError": "验证后备份文件、口令或当前个人资料已发生变化。请在恢复前重新验证备份。"
+    },
+    "recovery": {
+      "heading": "账号恢复是独立的",
+      "subtitle": "您的加密身份和钱包只能通过 24 词恢复助记词恢复，绝不能通过偏好备份恢复。",
+      "boundaryTitle": "为何偏好备份与账号恢复相互分离",
+      "prefBackupCovers": "加密偏好备份仅保存可移植的界面、学习、聊天和诚信设置，不包含私钥、助记词、API 密钥、授权、同意开关、同步策略或设备布局。",
+      "accountRecoveryCovers": "账号恢复使用保存在加密本地保险库中的 24 词 BIP-39 恢复助记词。导出助记词需要在速率限制下重新输入保险库密码。",
+      "noCloudClaim": "Alexandria 不会在任何服务器上存储您的恢复助记词或备份口令。如果遗失恢复助记词，任何远程服务都无法恢复您的账号。",
+      "openSecuritySettings": "打开安全与隐私设置"
+    },
+    "errors": {
+      "partialSyncRefresh": "同步已完成，但刷新本地状态时部分失败：{detail}",
+      "autoSyncPartial": "自动同步已更新，但同步写入设置失败：{detail}"
     }
   },
   "activityLog": {

@@ -10,9 +10,9 @@ use crate::profile::scope::ProfileState as State;
 
 use crate::db::executor::DatabaseWorkload;
 use crate::domain::sync::{
-    BackupExportResult, BackupInspectResult, BackupRestoreResult, DeviceInfo, SyncCategoryId,
-    SyncCategoryPolicy, SyncConflict, SyncConflictChoice, SyncConflictStrategy, SyncHistoryEntry,
-    SyncPeerOutcome, SyncResult, SyncStatus,
+    BackupExportResult, BackupInspectResult, BackupRestoreResult, DeviceInfo,
+    RestoredLocalHoldEntry, SyncCategoryId, SyncCategoryPolicy, SyncConflict, SyncConflictChoice,
+    SyncConflictStrategy, SyncHistoryEntry, SyncPeerOutcome, SyncResult, SyncStatus,
 };
 use crate::p2p::device_sync::SyncRequest;
 use crate::p2p::sync;
@@ -588,4 +588,46 @@ pub async fn sync_restore_preference_backup(
         crate::commands::settings::after_change(&app, lease, result.applied_keys.clone());
     }
     Ok(result)
+}
+
+/// List restored preferences currently held locally pending explicit sync review.
+#[tauri::command]
+pub async fn sync_list_restored_holds(
+    state: State<'_, AppState>,
+) -> Result<Vec<RestoredLocalHoldEntry>, String> {
+    state
+        .db_executor
+        .execute(
+            DatabaseWorkload::Learner,
+            state.profile_lease(),
+            "sync.restored-holds.list",
+            move |db| backup::list_restored_holds(db.conn()),
+        )
+        .await
+}
+
+/// Explicitly release selected restored preferences from local hold so they
+/// participate in cross-device sync. Never releases unlisted keys.
+#[tauri::command]
+pub async fn sync_release_restored_holds(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    keys: Vec<String>,
+) -> Result<Vec<RestoredLocalHoldEntry>, String> {
+    let (released, remaining) = state
+        .db_executor
+        .execute(
+            DatabaseWorkload::Learner,
+            state.profile_lease(),
+            "sync.restored-holds.release",
+            move |db| backup::release_restored_holds(db.conn(), &keys),
+        )
+        .await?;
+    if !released.is_empty() {
+        crate::commands::settings::emit_changed(
+            &app,
+            Some(backup::setting_keys::SYNC_RESTORED_LOCAL_HOLD.key),
+        );
+    }
+    Ok(remaining)
 }

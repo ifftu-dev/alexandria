@@ -736,13 +736,17 @@ pub struct SettingsSyncRow {
 }
 
 /// Snapshot every syncable settings row for outbound delivery to a peer,
-/// filtered by the active profile's per-category sync policy.
+/// filtered by the active profile's per-category sync policy and excluding
+/// any restored preferences currently on local hold pending sync review.
 pub fn settings_outbound_snapshot(conn: &Connection) -> Result<Vec<SettingsSyncRow>, String> {
     let policy = backup::get_category_policy(conn);
+    let held = backup::held_restored_keys(conn);
     crate::settings::SettingsStore::list_syncable(conn)
         .map(|rows| {
             rows.into_iter()
-                .filter(|(key, _, _)| backup::is_key_allowed_by_policy(key, &policy))
+                .filter(|(key, _, _)| {
+                    !held.contains(key) && backup::is_key_allowed_by_policy(key, &policy)
+                })
                 .map(|(key, value, updated_at)| SettingsSyncRow {
                     key,
                     value,

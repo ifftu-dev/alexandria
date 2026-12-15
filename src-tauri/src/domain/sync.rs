@@ -469,10 +469,24 @@ pub struct BackupInspectResult {
     pub rejected_count: usize,
 }
 
+/// A preference restored from an encrypted backup that is held locally on this
+/// device until the user explicitly reviews and releases it for cross-device sync.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RestoredLocalHoldEntry {
+    pub key: String,
+    pub category: SyncCategoryId,
+    pub label: String,
+    pub restored_value: String,
+    pub held_at: String,
+}
+
 /// Outcome of selectively restoring verified preference entries.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BackupRestoreResult {
     pub applied_keys: Vec<String>,
     pub skipped_keys: Vec<String>,
     pub rejected_keys: Vec<String>,
+    /// Applied keys placed on durable local hold until explicit sync review.
+    #[serde(default)]
+    pub held_keys: Vec<String>,
 }

@@ -118,10 +118,19 @@ export interface BackupInspectResult {
   rejected_count: number
 }
 
+export interface RestoredLocalHoldEntry {
+  key: string
+  category: SyncCategoryId
+  label: string
+  restored_value: string
+  held_at: string
+}
+
 export interface BackupRestoreResult {
   applied_keys: string[]
   skipped_keys: string[]
   rejected_keys: string[]
+  held_keys: string[]
 }
 
 /**
@@ -133,4 +142,5 @@ export const TRACK_16_SETTING_KEYS = {
   syncCategories: 'sync.categories',
   syncConflictStrategy: 'sync.conflict_strategy',
   syncPendingConflicts: 'sync.pending_conflicts',
+  syncRestoredLocalHold: 'sync.restored_local_hold',
 } as const

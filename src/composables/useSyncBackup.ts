@@ -1,6 +1,7 @@
 import { computed, ref } from 'vue'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { useP2P } from '@/composables/useP2P'
+import { useProfiles } from '@/composables/useProfiles'
 import { useSetting, useSettings } from '@/composables/useSettings'
 import type { DeviceInfo, SyncHistoryEntry, SyncStatus } from '@/types'
 import {
@@ -8,6 +9,7 @@ import {
   type BackupExportResult,
   type BackupInspectResult,
   type BackupRestoreResult,
+  type RestoredLocalHoldEntry,
   type SyncCategoryId,
   type SyncCategoryPolicy,
   type SyncConflict,
@@ -16,9 +18,23 @@ import {
   type SyncResultWithOutcomes,
 } from '@/types/syncBackup'
 
+interface InspectedSnapshot {
+  bundleJson: string
+  passphrase: string
+  profileId: string | null
+}
+
+function collectSettledErrors(results: PromiseSettledResult<unknown>[]): string | null {
+  const messages = results
+    .filter((r): r is PromiseRejectedResult => r.status === 'rejected')
+    .map((r) => String(r.reason))
+  return messages.length > 0 ? messages.join('; ') : null
+}
+
 export function useSyncBackup() {
   const { invoke } = useLocalApi()
   const { status: p2pStatus, refreshStatus: refreshP2pStatus } = useP2P()
+  const { activeProfileId } = useProfiles()
   const { refresh: refreshSettings } = useSettings()
   const autoSyncSetting = useSetting<boolean>('sync.auto')
 
@@ -32,9 +48,10 @@ export function useSyncBackup() {
 
   const syncing = ref(false)
   const syncError = ref<string | null>(null)
+  const partialSyncError = ref<string | null>(null)
   const syncResult = ref<SyncResultWithOutcomes | null>(null)
 
-  // Per-profile category policy & conflicts
+  // Per-profile category policy, conflicts & durable restored holds
   const categoryPolicy = ref<SyncCategoryPolicy>({ ...DEFAULT_SYNC_CATEGORY_POLICY })
   const policySaving = ref(false)
   const policyError = ref<string | null>(null)
@@ -44,6 +61,11 @@ export function useSyncBackup() {
   const conflictSaving = ref(false)
   const conflictError = ref<string | null>(null)
 
+  const restoredHolds = ref<RestoredLocalHoldEntry[]>([])
+  const releasingHolds = ref(false)
+  const holdError = ref<string | null>(null)
+  const lastReleasedCount = ref<number | null>(null)
+
   // Backup export & selective restore
   const exportingBackup = ref(false)
   const exportError = ref<string | null>(null)
@@ -52,6 +74,7 @@ export function useSyncBackup() {
   const inspectingBackup = ref(false)
   const inspectError = ref<string | null>(null)
   const inspectedBackup = ref<BackupInspectResult | null>(null)
+  const inspectedSnapshot = ref<InspectedSnapshot | null>(null)
 
   const restoringBackup = ref(false)
   const restoreError = ref<string | null>(null)
@@ -66,6 +89,25 @@ export function useSyncBackup() {
     () => syncResult.value?.peer_outcomes?.filter((p) => p.status !== 'synced').length ?? 0,
   )
 
+  function invalidateBackupPreview(): void {
+    inspectedBackup.value = null
+    inspectedSnapshot.value = null
+    inspectError.value = null
+    restoreResult.value = null
+    restoreError.value = null
+  }
+
+  function resetProfileScopedTransientState(): void {
+    invalidateBackupPreview()
+    exportedBackup.value = null
+    exportError.value = null
+    syncResult.value = null
+    syncError.value = null
+    partialSyncError.value = null
+    lastReleasedCount.value = null
+    holdError.value = null
+  }
+
   async function refreshCore(): Promise<void> {
     const [s, d, list, h] = await Promise.all([
       invoke<SyncStatus>('sync_status'),
@@ -79,11 +121,12 @@ export function useSyncBackup() {
     history.value = h
   }
 
-  async function refreshPoliciesAndConflicts(): Promise<void> {
-    const [polRes, stratRes, confRes] = await Promise.allSettled([
+  async function refreshPoliciesConflictsAndHolds(): Promise<void> {
+    const [polRes, stratRes, confRes, holdRes] = await Promise.allSettled([
       invoke<SyncCategoryPolicy>('sync_get_category_policy'),
       invoke<SyncConflictStrategy>('sync_get_conflict_strategy'),
       invoke<SyncConflict[]>('sync_list_conflicts'),
+      invoke<RestoredLocalHoldEntry[]>('sync_list_restored_holds'),
     ])
 
     if (polRes.status === 'fulfilled') {
@@ -105,19 +148,31 @@ export function useSyncBackup() {
     } else if (!conflictError.value) {
       conflictError.value = String(confRes.reason)
     }
+
+    if (holdRes.status === 'fulfilled') {
+      restoredHolds.value = holdRes.value
+      holdError.value = null
+    } else {
+      holdError.value = String(holdRes.reason)
+    }
   }
 
   async function loadAll(): Promise<void> {
     loading.value = true
     loadError.value = null
+    partialSyncError.value = null
     try {
-      await Promise.all([
+      const settled = await Promise.allSettled([
         refreshCore(),
-        refreshP2pStatus().catch(() => undefined),
-        refreshPoliciesAndConflicts(),
+        refreshP2pStatus(),
+        refreshPoliciesConflictsAndHolds(),
       ])
-    } catch (e) {
-      loadError.value = String(e)
+      if (settled[0]?.status === 'rejected') {
+        loadError.value = String(settled[0].reason)
+      } else {
+        const extraError = collectSettledErrors(settled.slice(1))
+        if (extraError) partialSyncError.value = extraError
+      }
     } finally {
       loading.value = false
     }
@@ -126,11 +181,17 @@ export function useSyncBackup() {
   async function syncNow(): Promise<SyncResultWithOutcomes | null> {
     syncing.value = true
     syncError.value = null
+    partialSyncError.value = null
     syncResult.value = null
     try {
       const result = await invoke<SyncResultWithOutcomes>('sync_now')
       syncResult.value = result
-      await Promise.all([refreshCore(), refreshPoliciesAndConflicts(), refreshSettings().catch(() => undefined)])
+      const postRefresh = await Promise.allSettled([
+        refreshCore(),
+        refreshPoliciesConflictsAndHolds(),
+        refreshSettings(),
+      ])
+      partialSyncError.value = collectSettledErrors(postRefresh)
       return result
     } catch (e) {
       syncError.value = String(e)
@@ -142,12 +203,20 @@ export function useSyncBackup() {
 
   async function setAutoSync(enabled: boolean): Promise<void> {
     syncError.value = null
+    partialSyncError.value = null
     try {
       await invoke('sync_set_auto', { enabled })
+      const followups: Promise<unknown>[] = [
+        invoke<SyncStatus>('sync_status').then((s) => {
+          status.value = s
+        }),
+      ]
       if (autoSyncSetting.value !== null) {
-        await autoSyncSetting.set(enabled).catch(() => undefined)
+        followups.push(autoSyncSetting.set(enabled))
       }
-      status.value = await invoke<SyncStatus>('sync_status')
+      const settled = await Promise.allSettled(followups)
+      const err = collectSettledErrors(settled)
+      if (err) partialSyncError.value = err
     } catch (e) {
       syncError.value = String(e)
     }
@@ -156,6 +225,7 @@ export function useSyncBackup() {
   async function renameLocalDevice(name: string): Promise<boolean> {
     const trimmed = name.trim()
     if (!trimmed) return false
+    syncError.value = null
     try {
       await invoke('sync_set_device_name', { name: trimmed })
       await refreshCore()
@@ -167,6 +237,7 @@ export function useSyncBackup() {
   }
 
   async function removeDevice(deviceId: string): Promise<boolean> {
+    syncError.value = null
     try {
       await invoke('sync_remove_device', { deviceId })
       await refreshCore()
@@ -182,9 +253,15 @@ export function useSyncBackup() {
   }
 
   async function acceptPairingCode(code: string): Promise<SyncResultWithOutcomes> {
+    partialSyncError.value = null
     const res = await invoke<SyncResultWithOutcomes>('pairing_accept_code', { code })
     syncResult.value = res
-    await Promise.all([refreshCore(), refreshPoliciesAndConflicts(), refreshSettings().catch(() => undefined)])
+    const postRefresh = await Promise.allSettled([
+      refreshCore(),
+      refreshPoliciesConflictsAndHolds(),
+      refreshSettings(),
+    ])
+    partialSyncError.value = collectSettledErrors(postRefresh)
     return res
   }
 
@@ -227,12 +304,33 @@ export function useSyncBackup() {
     try {
       conflicts.value = await invoke<SyncConflict[]>('sync_resolve_conflict', { key, choice })
       if (choice === 'apply_remote') {
-        await refreshSettings().catch(() => undefined)
+        await refreshSettings()
       }
     } catch (e) {
       conflictError.value = String(e)
     } finally {
       conflictSaving.value = false
+    }
+  }
+
+  async function releaseRestoredHolds(keys: string[]): Promise<boolean> {
+    if (keys.length === 0) return false
+    releasingHolds.value = true
+    holdError.value = null
+    lastReleasedCount.value = null
+    const beforeCount = restoredHolds.value.length
+    try {
+      const remaining = await invoke<RestoredLocalHoldEntry[]>('sync_release_restored_holds', {
+        keys,
+      })
+      restoredHolds.value = remaining
+      lastReleasedCount.value = Math.max(0, beforeCount - remaining.length)
+      return true
+    } catch (e) {
+      holdError.value = String(e)
+      return false
+    } finally {
+      releasingHolds.value = false
     }
   }
 
@@ -265,13 +363,21 @@ export function useSyncBackup() {
     inspectingBackup.value = true
     inspectError.value = null
     inspectedBackup.value = null
+    inspectedSnapshot.value = null
     restoreResult.value = null
+    restoreError.value = null
+    const profileId = activeProfileId.value
     try {
       const result = await invoke<BackupInspectResult>('sync_inspect_preference_backup', {
         bundleJson,
         passphrase,
       })
+      // Discard if active profile switched while decryption was in flight.
+      if (activeProfileId.value !== profileId) {
+        return null
+      }
       inspectedBackup.value = result
+      inspectedSnapshot.value = { bundleJson, passphrase, profileId }
       return result
     } catch (e) {
       inspectError.value = String(e)
@@ -281,24 +387,45 @@ export function useSyncBackup() {
     }
   }
 
+  function isBackupPreviewCurrent(bundleJson: string, passphrase: string): boolean {
+    const snap = inspectedSnapshot.value
+    if (!snap || !inspectedBackup.value) return false
+    return (
+      snap.bundleJson === bundleJson &&
+      snap.passphrase === passphrase &&
+      snap.profileId === activeProfileId.value
+    )
+  }
+
   async function restorePreferenceBackup(
     bundleJson: string,
     passphrase: string,
     selectedKeys: string[],
   ): Promise<BackupRestoreResult | null> {
+    if (!isBackupPreviewCurrent(bundleJson, passphrase)) {
+      restoreError.value = 'stale_preview'
+      return null
+    }
     restoringBackup.value = true
     restoreError.value = null
     restoreResult.value = null
+    const profileId = activeProfileId.value
     try {
       const result = await invoke<BackupRestoreResult>('sync_restore_preference_backup', {
         bundleJson,
         passphrase,
         selectedKeys,
       })
-      restoreResult.value = result
-      if (result.applied_keys.length > 0) {
-        await refreshSettings().catch(() => undefined)
+      if (activeProfileId.value !== profileId) {
+        return null
       }
+      restoreResult.value = result
+      const postRefresh = await Promise.allSettled([
+        refreshPoliciesConflictsAndHolds(),
+        result.applied_keys.length > 0 ? refreshSettings() : Promise.resolve(),
+      ])
+      const err = collectSettledErrors(postRefresh)
+      if (err) restoreError.value = err
       return result
     } catch (e) {
       restoreError.value = String(e)
@@ -309,6 +436,7 @@ export function useSyncBackup() {
   }
 
   return {
+    activeProfileId,
     status,
     device,
     devices,
@@ -317,6 +445,7 @@ export function useSyncBackup() {
     loadError,
     syncing,
     syncError,
+    partialSyncError,
     syncResult,
     isNodeRunning,
     isAutoSync,
@@ -328,6 +457,10 @@ export function useSyncBackup() {
     conflicts,
     conflictSaving,
     conflictError,
+    restoredHolds,
+    releasingHolds,
+    holdError,
+    lastReleasedCount,
     exportingBackup,
     exportError,
     exportedBackup,
@@ -337,6 +470,9 @@ export function useSyncBackup() {
     restoringBackup,
     restoreError,
     restoreResult,
+    invalidateBackupPreview,
+    resetProfileScopedTransientState,
+    isBackupPreviewCurrent,
     loadAll,
     syncNow,
     setAutoSync,
@@ -347,6 +483,7 @@ export function useSyncBackup() {
     toggleCategory,
     updateConflictStrategy,
     resolveConflict,
+    releaseRestoredHolds,
     exportPreferenceBackup,
     inspectPreferenceBackup,
     restorePreferenceBackup,

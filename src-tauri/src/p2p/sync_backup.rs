@@ -32,7 +32,8 @@ use zeroize::Zeroizing;
 use crate::domain::sync::{
     BackupCategorySummary, BackupDiffStatus, BackupExportResult, BackupInspectResult,
     BackupKdfParams, BackupRestoreResult, BackupSettingDiff, EncryptedBackupEnvelope,
-    SyncCategoryId, SyncCategoryPolicy, SyncConflict, SyncConflictChoice, SyncConflictStrategy,
+    RestoredLocalHoldEntry, SyncCategoryId, SyncCategoryPolicy, SyncConflict, SyncConflictChoice,
+    SyncConflictStrategy,
 };
 use crate::settings::registry::{self, JsonSetting, Scope, SettingEntry, SettingKey};
 use crate::settings::SettingsStore;
@@ -83,6 +84,16 @@ pub mod setting_keys {
         description: "Unresolved cross-device setting conflicts awaiting review on this device.",
         default: || JsonSetting(serde_json::json!([])),
     };
+
+    pub const SYNC_RESTORED_LOCAL_HOLD: SettingKey<JsonSetting> = SettingKey {
+        key: "sync.restored_local_hold",
+        scope: Scope::Device,
+        allowed_values: None,
+        category: "Sync",
+        label: "Restored preferences held locally",
+        description: "Preferences restored from an encrypted backup that remain local until explicitly reviewed and released for sync.",
+        default: || JsonSetting(serde_json::json!([])),
+    };
 }
 
 // ===================================================================
@@ -103,7 +114,28 @@ const BACKUP_HKDF_INFO: &[u8] = b"alexandria:preference-backup:v1";
 const MIN_PASSPHRASE_LEN: usize = 8;
 
 /// Explicit classes that preference backups never carry.
-pub const EXCLUDED_BACKUP_CLASSES: &[&str] = &["grants", "secrets", "device_layouts"];
+pub const EXCLUDED_BACKUP_CLASSES: &[&str] = &[
+    "grants",
+    "secrets",
+    "device_layouts",
+    "consent_and_sharing",
+    "sync_policy",
+];
+
+/// Consent, external sharing, and sync-policy keys that must never be
+/// automatically re-enabled or altered by restoring a backup.
+const CONSENT_SHARING_AND_SYNC_POLICY_KEYS: &[&str] = &[
+    "talent_index.consent",
+    "talent_index.sync",
+    "organisations.enabled",
+    "credentials.status_host",
+    "sync.categories",
+    "sync.auto",
+    "sync.auto_enabled",
+    "sync.conflict_strategy",
+    "sync.pending_conflicts",
+    "sync.restored_local_hold",
+];
 
 /// Keys that represent per-device layout/chrome state and must never be
 /// carried into portable preference backups.
@@ -287,9 +319,13 @@ pub fn backup_category_for_key(key: &str) -> Result<SyncCategoryId, &'static str
     if DEVICE_LAYOUT_KEYS.contains(&key) {
         return Err("device layout settings are excluded from preference backups");
     }
+    if CONSENT_SHARING_AND_SYNC_POLICY_KEYS.contains(&key) {
+        return Err("consent, sharing, and sync policy settings cannot be restored from backups");
+    }
     if key == registry::keys::IDENTITY_LOCAL_DID.key
         || key == setting_keys::SYNC_PENDING_CONFLICTS.key
         || key == setting_keys::SYNC_CONFLICT_STRATEGY.key
+        || key == setting_keys::SYNC_RESTORED_LOCAL_HOLD.key
     {
         return Err("device-internal setting is excluded from preference backups");
     }
@@ -457,8 +493,101 @@ pub fn resolve_conflict(
     Ok(changed)
 }
 
+/// List restored preferences currently held locally pending explicit sync review.
+pub fn list_restored_holds(conn: &Connection) -> Result<Vec<RestoredLocalHoldEntry>, String> {
+    let raw: Option<String> = conn
+        .query_row(
+            "SELECT value FROM app_settings WHERE key = ?1",
+            params![setting_keys::SYNC_RESTORED_LOCAL_HOLD.key],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+
+    Ok(raw
+        .and_then(|s| serde_json::from_str::<Vec<RestoredLocalHoldEntry>>(&s).ok())
+        .unwrap_or_default())
+}
+
+/// Set of setting keys currently held locally after a backup restore.
+pub fn held_restored_keys(conn: &Connection) -> HashSet<String> {
+    list_restored_holds(conn)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|entry| entry.key)
+        .collect()
+}
+
+fn save_restored_holds(conn: &Connection, holds: &[RestoredLocalHoldEntry]) -> Result<(), String> {
+    let encoded = serde_json::to_string(holds).map_err(|e| e.to_string())?;
+    conn.execute(
+        "INSERT INTO app_settings (key, value, scope, updated_at)
+         VALUES (?1, ?2, 'device', datetime('now'))
+         ON CONFLICT(key) DO UPDATE SET
+             value = excluded.value,
+             scope = 'device',
+             updated_at = datetime('now')",
+        params![setting_keys::SYNC_RESTORED_LOCAL_HOLD.key, encoded],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+fn upsert_restored_holds(
+    conn: &Connection,
+    additions: &[RestoredLocalHoldEntry],
+) -> Result<(), String> {
+    if additions.is_empty() {
+        return Ok(());
+    }
+    let mut holds = list_restored_holds(conn)?;
+    for entry in additions {
+        holds.retain(|existing| existing.key != entry.key);
+        holds.push(entry.clone());
+    }
+    holds.sort_by(|a, b| a.key.cmp(&b.key));
+    save_restored_holds(conn, &holds)
+}
+
+/// Explicitly release the specified held keys so they participate in
+/// cross-device sync again. Never releases keys not listed in `keys`.
+/// Returns `(released_keys, remaining_holds)`.
+pub fn release_restored_holds(
+    conn: &Connection,
+    keys: &[String],
+) -> Result<(Vec<String>, Vec<RestoredLocalHoldEntry>), String> {
+    let to_release: HashSet<&str> = keys.iter().map(String::as_str).collect();
+    if to_release.is_empty() {
+        return Ok((Vec::new(), list_restored_holds(conn)?));
+    }
+
+    crate::db::with_transaction(conn, || {
+        let current = list_restored_holds(conn)?;
+        let mut released = Vec::new();
+        let mut remaining = Vec::new();
+
+        for entry in current {
+            if to_release.contains(entry.key.as_str()) {
+                // Refresh updated_at so the explicitly approved local value
+                // can propagate cleanly on the next sync.
+                conn.execute(
+                    "UPDATE app_settings SET updated_at = datetime('now') WHERE key = ?1",
+                    params![entry.key],
+                )
+                .map_err(|e| e.to_string())?;
+                released.push(entry.key);
+            } else {
+                remaining.push(entry);
+            }
+        }
+
+        save_restored_holds(conn, &remaining)?;
+        Ok((released, remaining))
+    })
+}
+
 /// Apply one inbound synced setting row respecting the profile's category
-/// policy and conflict handling strategy.
+/// policy, restored local holds, and conflict handling strategy.
 ///
 /// Returns `(applied, conflict_recorded)`.
 pub fn apply_inbound_setting_with_policy(
@@ -481,6 +610,10 @@ pub fn apply_inbound_setting_with_policy(
         return Ok((false, false));
     }
 
+    // Restored preferences on local hold must NOT be overwritten or silently
+    // released by inbound sync until the user explicitly reviews them.
+    let is_held = held_restored_keys(conn).contains(key);
+
     // Validate the incoming value using the same rules as local writes.
     let local_row: Option<(String, String)> = conn
         .query_row(
@@ -494,6 +627,29 @@ pub fn apply_inbound_setting_with_policy(
     if let Some((local_val, local_ts)) = local_row {
         if local_val == value {
             return Ok((false, false));
+        }
+
+        if is_held {
+            if !is_valid_setting_value(key, value) {
+                return Ok((false, false));
+            }
+            let category = sync_category_for_key(key).unwrap_or(SyncCategoryId::Appearance);
+            let label = setting_label(conn, key);
+            record_conflict(
+                conn,
+                SyncConflict {
+                    key: key.to_string(),
+                    category,
+                    label,
+                    local_value: local_val,
+                    local_updated_at: local_ts,
+                    remote_value: value.to_string(),
+                    remote_updated_at: remote_updated_at.to_string(),
+                    peer_id: peer_id.to_string(),
+                    detected_at: chrono::Utc::now().to_rfc3339(),
+                },
+            )?;
+            return Ok((false, true));
         }
 
         match strategy {
@@ -1008,8 +1164,9 @@ pub fn inspect_preference_backup(
 /// Selectively restore verified preferences from an encrypted backup bundle.
 ///
 /// Re-verifies the envelope, applies ONLY keys in `selected_keys` that pass
-/// backup eligibility and `SettingsStore` validation, inside a single SQLite
-/// transaction.
+/// backup eligibility and `SettingsStore` validation, and places every applied
+/// key onto a durable per-profile local hold inside the same SQLite transaction
+/// so restored values stay local until explicit sync review.
 pub fn restore_preference_backup(
     conn: &Connection,
     bundle_json: &str,
@@ -1022,22 +1179,36 @@ pub fn restore_preference_backup(
     let mut applied_keys = Vec::new();
     let mut skipped_keys = Vec::new();
     let mut rejected_keys = Vec::new();
+    let mut held_keys = Vec::new();
 
     crate::db::with_transaction(conn, || {
+        let mut new_holds = Vec::new();
+        let held_at = chrono::Utc::now().to_rfc3339();
         for entry in &payload.entries {
             if !selected.contains(entry.key.as_str()) {
                 skipped_keys.push(entry.key.clone());
                 continue;
             }
-            if backup_category_for_key(&entry.key).is_err() {
+            let Ok(category) = backup_category_for_key(&entry.key) else {
                 rejected_keys.push(entry.key.clone());
                 continue;
-            }
+            };
             match SettingsStore::set_raw(conn, &entry.key, &entry.value) {
-                Ok(()) => applied_keys.push(entry.key.clone()),
+                Ok(()) => {
+                    applied_keys.push(entry.key.clone());
+                    held_keys.push(entry.key.clone());
+                    new_holds.push(RestoredLocalHoldEntry {
+                        key: entry.key.clone(),
+                        category,
+                        label: setting_label(conn, &entry.key),
+                        restored_value: entry.value.clone(),
+                        held_at: held_at.clone(),
+                    });
+                }
                 Err(_) => rejected_keys.push(entry.key.clone()),
             }
         }
+        upsert_restored_holds(conn, &new_holds)?;
         Ok(())
     })
     .map_err(BackupError::Db)?;
@@ -1046,6 +1217,7 @@ pub fn restore_preference_backup(
         applied_keys,
         skipped_keys,
         rejected_keys,
+        held_keys,
     })
 }
 
@@ -1098,6 +1270,14 @@ mod tests {
         assert!(backup_category_for_key(keys::STORAGE_QUOTA_BYTES.key).is_err());
         assert!(backup_category_for_key(keys::SEARCH_REMEMBER_RECENT.key).is_err());
         assert!(backup_category_for_key(keys::IDENTITY_LOCAL_DID.key).is_err());
+
+        // Consent, sharing, and sync policy keys must never auto-re-enable from backups.
+        assert!(backup_category_for_key(keys::ORGANISATIONS_ENABLED.key).is_err());
+        assert!(backup_category_for_key(keys::TALENT_INDEX_CONSENT.key).is_err());
+        assert!(backup_category_for_key(keys::TALENT_INDEX_SYNC.key).is_err());
+        assert!(backup_category_for_key(keys::CREDENTIAL_STATUS_HOST.key).is_err());
+        assert!(backup_category_for_key(keys::SYNC_AUTO.key).is_err());
+        assert!(backup_category_for_key(setting_keys::SYNC_CATEGORIES.key).is_err());
 
         // Eligible sync preferences
         assert_eq!(
@@ -1171,6 +1351,7 @@ mod tests {
         .expect("selective restore");
 
         assert_eq!(restored.applied_keys, vec![keys::UI_THEME.key.to_string()]);
+        assert_eq!(restored.held_keys, vec![keys::UI_THEME.key.to_string()]);
         assert!(restored
             .skipped_keys
             .contains(&keys::CHAT_REVIEW_BEFORE_SEND.key.to_string()));
@@ -1179,6 +1360,38 @@ mod tests {
             target.conn(),
             keys::CHAT_REVIEW_BEFORE_SEND
         ));
+
+        // Restored key is durably held locally: excluded from outbound sync
+        // and protected from inbound overwrite until explicitly released.
+        let holds = list_restored_holds(target.conn()).unwrap();
+        assert_eq!(holds.len(), 1);
+        assert_eq!(holds[0].key, keys::UI_THEME.key);
+
+        let outbound = crate::p2p::sync::settings_outbound_snapshot(target.conn()).unwrap();
+        assert!(!outbound.iter().any(|r| r.key == keys::UI_THEME.key));
+
+        let (applied, conflict) = apply_inbound_setting_with_policy(
+            target.conn(),
+            keys::UI_THEME.key,
+            "light",
+            "2099-01-01T00:00:00Z",
+            "peer-1",
+            &SyncCategoryPolicy::default(),
+            SyncConflictStrategy::Lww,
+        )
+        .unwrap();
+        assert!(!applied);
+        assert!(conflict);
+        assert_eq!(SettingsStore::get(target.conn(), keys::UI_THEME), "dark");
+        assert_eq!(list_restored_holds(target.conn()).unwrap().len(), 1);
+
+        // Explicit release allows outbound sync again.
+        let (released, remaining) =
+            release_restored_holds(target.conn(), &[keys::UI_THEME.key.to_string()]).unwrap();
+        assert_eq!(released, vec![keys::UI_THEME.key.to_string()]);
+        assert!(remaining.is_empty());
+        let outbound_after = crate::p2p::sync::settings_outbound_snapshot(target.conn()).unwrap();
+        assert!(outbound_after.iter().any(|r| r.key == keys::UI_THEME.key));
     }
 
     #[test]

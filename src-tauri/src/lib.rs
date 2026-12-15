@@ -2223,6 +2223,8 @@ pub fn run() {
             commands::sync::sync_export_preference_backup,
             commands::sync::sync_inspect_preference_backup,
             commands::sync::sync_restore_preference_backup,
+            commands::sync::sync_list_restored_holds,
+            commands::sync::sync_release_restored_holds,
             // Device pairing (bootstraps cross-device sync).
             commands::pairing::pairing_generate_code,
             commands::pairing::pairing_accept_code,

@@ -14,7 +14,6 @@ import {
   EmptyState,
 } from '@/components/ui'
 import { useSyncBackup } from '@/composables/useSyncBackup'
-import { useSyncBackupI18n } from '@/locales/syncBackupMessages'
 import {
   SYNC_CATEGORY_IDS,
   SYNC_CONFLICT_STRATEGIES,
@@ -25,9 +24,9 @@ import {
 
 const router = useRouter()
 const { t } = useI18n()
-const { st } = useSyncBackupI18n()
 
 const {
+  activeProfileId,
   status,
   device,
   history,
@@ -35,6 +34,7 @@ const {
   loadError,
   syncing,
   syncError,
+  partialSyncError,
   syncResult,
   isNodeRunning,
   isAutoSync,
@@ -46,6 +46,10 @@ const {
   conflicts,
   conflictSaving,
   conflictError,
+  restoredHolds,
+  releasingHolds,
+  holdError,
+  lastReleasedCount,
   exportingBackup,
   exportError,
   exportedBackup,
@@ -55,6 +59,9 @@ const {
   restoringBackup,
   restoreError,
   restoreResult,
+  invalidateBackupPreview,
+  resetProfileScopedTransientState,
+  isBackupPreviewCurrent,
   loadAll,
   syncNow,
   setAutoSync,
@@ -65,6 +72,7 @@ const {
   toggleCategory,
   updateConflictStrategy,
   resolveConflict,
+  releaseRestoredHolds,
   exportPreferenceBackup,
   inspectPreferenceBackup,
   restorePreferenceBackup,
@@ -73,10 +81,15 @@ const {
 // --- Tabs ---
 type SyncTabKey = 'sync' | 'backup' | 'recovery'
 const activeTab = ref<SyncTabKey>('sync')
+const syncBadgeCount = computed(() => conflicts.value.length + restoredHolds.value.length)
 const tabs = computed(() => [
-  { key: 'sync', label: st('dashboard.sync.tabs.sync'), count: conflicts.value.length || undefined },
-  { key: 'backup', label: st('dashboard.sync.tabs.backup') },
-  { key: 'recovery', label: st('dashboard.sync.tabs.recovery') },
+  { key: 'sync', label: t('dashboard.sync.tabs.sync'), count: syncBadgeCount.value || undefined },
+  {
+    key: 'backup',
+    label: t('dashboard.sync.tabs.backup'),
+    count: restoredHolds.value.length || undefined,
+  },
+  { key: 'recovery', label: t('dashboard.sync.tabs.recovery') },
 ])
 
 // --- Stats ---
@@ -166,6 +179,43 @@ async function handleAcceptCode() {
   }
 }
 
+// --- Durable restored local holds review & explicit release ---
+const selectedHoldKeys = ref<string[]>([])
+const pendingReleaseKeys = ref<string[] | null>(null)
+
+watch(restoredHolds, (next) => {
+  const valid = new Set(next.map((h) => h.key))
+  selectedHoldKeys.value = selectedHoldKeys.value.filter((k) => valid.has(k))
+})
+
+function toggleHoldKey(key: string) {
+  if (selectedHoldKeys.value.includes(key)) {
+    selectedHoldKeys.value = selectedHoldKeys.value.filter((k) => k !== key)
+  } else {
+    selectedHoldKeys.value = [...selectedHoldKeys.value, key]
+  }
+}
+
+function selectAllHeldKeys() {
+  selectedHoldKeys.value = restoredHolds.value.map((h) => h.key)
+}
+
+function clearHoldSelection() {
+  selectedHoldKeys.value = []
+}
+
+function askReleaseKeys(keys: string[]) {
+  if (keys.length === 0) return
+  pendingReleaseKeys.value = [...keys]
+}
+
+async function confirmReleaseHolds() {
+  if (!pendingReleaseKeys.value?.length) return
+  const keys = [...pendingReleaseKeys.value]
+  pendingReleaseKeys.value = null
+  await releaseRestoredHolds(keys)
+}
+
 // --- Encrypted preference backup export ---
 const exportCategories = ref<SyncCategoryId[]>([...SYNC_CATEGORY_IDS])
 const exportPassphrase = ref('')
@@ -184,11 +234,11 @@ function toggleExportCategory(category: SyncCategoryId) {
 async function handleExportBackup() {
   exportValidationError.value = null
   if (exportPassphrase.value.length < 8) {
-    exportValidationError.value = st('dashboard.sync.backup.passphraseShort')
+    exportValidationError.value = t('dashboard.sync.backup.passphraseShort')
     return
   }
   if (exportPassphrase.value !== exportPassphraseConfirm.value) {
-    exportValidationError.value = st('dashboard.sync.backup.passphraseMismatch')
+    exportValidationError.value = t('dashboard.sync.backup.passphraseMismatch')
     return
   }
   const result = await exportPreferenceBackup(exportPassphrase.value, exportCategories.value)
@@ -224,6 +274,45 @@ const restoreBundleJson = ref('')
 const restorePassphrase = ref('')
 const selectedRestoreKeys = ref<string[]>([])
 const confirmRestoreOpen = ref(false)
+
+const displayedRestoreError = computed(() => {
+  if (!restoreError.value) return null
+  if (restoreError.value === 'stale_preview') {
+    return t('dashboard.sync.restore.stalePreviewError')
+  }
+  return restoreError.value
+})
+
+// Any change to bundle JSON or passphrase invalidates the prior preview and
+// selection immediately so a stale restore can never happen.
+watch([restoreBundleJson, restorePassphrase], () => {
+  if (inspectedBackup.value || selectedRestoreKeys.value.length > 0 || confirmRestoreOpen.value) {
+    invalidateBackupPreview()
+    selectedRestoreKeys.value = []
+    confirmRestoreOpen.value = false
+  }
+})
+
+// Switching or locking the active profile invalidates all profile-scoped
+// previews, selections, passphrases, and transient sync state.
+watch(activeProfileId, (nextId, prevId) => {
+  if (nextId === prevId) return
+  resetProfileScopedTransientState()
+  selectedRestoreKeys.value = []
+  selectedHoldKeys.value = []
+  confirmRestoreOpen.value = false
+  pendingReleaseKeys.value = null
+  pendingRemoveDevice.value = null
+  restorePassphrase.value = ''
+  exportPassphrase.value = ''
+  exportPassphraseConfirm.value = ''
+  generatedCode.value = null
+  codeInput.value = ''
+  pairingError.value = null
+  if (nextId) {
+    void loadAll()
+  }
+})
 
 watch(inspectedBackup, (next) => {
   if (!next) {
@@ -273,6 +362,14 @@ function clearRestoreSelection() {
   selectedRestoreKeys.value = []
 }
 
+function openRestoreConfirmation() {
+  if (!isBackupPreviewCurrent(restoreBundleJson.value, restorePassphrase.value)) {
+    restoreError.value = 'stale_preview'
+    return
+  }
+  confirmRestoreOpen.value = true
+}
+
 async function confirmSelectiveRestore() {
   const result = await restorePreferenceBackup(
     restoreBundleJson.value,
@@ -281,21 +378,23 @@ async function confirmSelectiveRestore() {
   )
   confirmRestoreOpen.value = false
   if (result) {
-    // Re-inspect so the diff reflects the updated local values.
+    // Re-inspect so the diff reflects updated local values without wiping restoreResult.
+    const savedResult = result
     await inspectPreferenceBackup(restoreBundleJson.value, restorePassphrase.value)
+    restoreResult.value = savedResult
   }
 }
 
 function diffStatusLabel(diff: BackupSettingDiff): string {
   switch (diff.status) {
     case 'changed':
-      return st('dashboard.sync.restore.statusChanged')
+      return t('dashboard.sync.restore.statusChanged')
     case 'added':
-      return st('dashboard.sync.restore.statusAdded')
+      return t('dashboard.sync.restore.statusAdded')
     case 'unchanged':
-      return st('dashboard.sync.restore.statusUnchanged')
+      return t('dashboard.sync.restore.statusUnchanged')
     case 'rejected':
-      return st('dashboard.sync.restore.statusRejected')
+      return t('dashboard.sync.restore.statusRejected')
   }
 }
 
@@ -375,9 +474,14 @@ onMounted(() => {
         </div>
       </div>
 
-      <!-- Load / sync errors -->
+      <!-- Load / partial errors -->
       <div v-if="loadError" class="mt-6 px-4 sm:px-6 lg:px-8">
         <AppAlert variant="error">{{ loadError }}</AppAlert>
+      </div>
+      <div v-if="partialSyncError" class="mt-4 px-4 sm:px-6 lg:px-8">
+        <AppAlert variant="warning">
+          {{ t('dashboard.sync.errors.partialSyncRefresh', { detail: partialSyncError }) }}
+        </AppAlert>
       </div>
 
       <!-- ================================================================ -->
@@ -390,9 +494,9 @@ onMounted(() => {
       >
         <!-- Offline node notice -->
         <AppAlert v-if="!isNodeRunning" variant="warning">
-          <p class="font-medium">{{ st('dashboard.sync.offline.nodeStoppedTitle') }}</p>
+          <p class="font-medium">{{ t('dashboard.sync.offline.nodeStoppedTitle') }}</p>
           <p class="mt-0.5 text-xs opacity-90">
-            {{ st('dashboard.sync.offline.nodeStoppedBody') }}
+            {{ t('dashboard.sync.offline.nodeStoppedBody') }}
           </p>
         </AppAlert>
 
@@ -462,7 +566,7 @@ onMounted(() => {
               }}
             </p>
             <p v-if="offlinePeerCount > 0" class="mt-1 text-xs">
-              {{ st('dashboard.sync.offline.peersUnreachable', { count: offlinePeerCount }) }}
+              {{ t('dashboard.sync.offline.peersUnreachable', { count: offlinePeerCount }) }}
             </p>
           </AppAlert>
 
@@ -494,24 +598,106 @@ onMounted(() => {
               >
                 {{
                   peer.status === 'synced'
-                    ? st('dashboard.sync.offline.peerStatusSynced')
+                    ? t('dashboard.sync.offline.peerStatusSynced')
                     : peer.status === 'offline'
-                      ? st('dashboard.sync.offline.peerStatusOffline')
-                      : st('dashboard.sync.offline.peerStatusError')
+                      ? t('dashboard.sync.offline.peerStatusOffline')
+                      : t('dashboard.sync.offline.peerStatusError')
                 }}
               </AppBadge>
             </div>
           </div>
         </div>
 
+        <!-- Durable restored preferences held locally pending explicit sync review -->
+        <div
+          v-if="restoredHolds.length > 0 || holdError || lastReleasedCount"
+          class="rounded-lg border border-border bg-card p-5 space-y-4"
+        >
+          <div>
+            <h2 class="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
+              {{ t('dashboard.sync.holds.heading', { count: restoredHolds.length }) }}
+            </h2>
+            <p class="mt-1 text-xs text-muted-foreground">
+              {{ t('dashboard.sync.holds.subtitle') }}
+            </p>
+          </div>
+
+          <AppAlert v-if="holdError" variant="error">{{ holdError }}</AppAlert>
+          <AppAlert v-if="lastReleasedCount" variant="success">
+            {{ t('dashboard.sync.holds.releasedNotice', { count: lastReleasedCount }) }}
+          </AppAlert>
+
+          <template v-if="restoredHolds.length > 0">
+            <div class="flex flex-wrap items-center gap-2">
+              <AppButton variant="outline" size="xs" @click="selectAllHeldKeys">
+                {{ t('dashboard.sync.holds.selectAll') }}
+              </AppButton>
+              <AppButton variant="ghost" size="xs" @click="clearHoldSelection">
+                {{ t('dashboard.sync.holds.clearSelection') }}
+              </AppButton>
+              <AppButton
+                variant="primary"
+                size="xs"
+                :loading="releasingHolds"
+                :disabled="selectedHoldKeys.length === 0"
+                @click="askReleaseKeys(selectedHoldKeys)"
+              >
+                {{
+                  releasingHolds
+                    ? t('dashboard.sync.holds.releasing')
+                    : t('dashboard.sync.holds.releaseSelected', { count: selectedHoldKeys.length })
+                }}
+              </AppButton>
+            </div>
+
+            <div class="divide-y divide-border/50 rounded-lg border border-border bg-background">
+              <div
+                v-for="hold in restoredHolds"
+                :key="hold.key"
+                class="flex flex-col gap-3 p-3 text-xs sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div class="flex items-start gap-3 min-w-0">
+                  <input
+                    type="checkbox"
+                    :checked="selectedHoldKeys.includes(hold.key)"
+                    :aria-label="hold.label"
+                    class="mt-0.5 h-4 w-4 rounded border-border accent-primary"
+                    @change="toggleHoldKey(hold.key)"
+                  />
+                  <div class="min-w-0">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class="font-medium text-foreground">{{ hold.label }}</span>
+                      <AppBadge variant="warning">{{ t('dashboard.sync.holds.badge') }}</AppBadge>
+                    </div>
+                    <p class="font-mono text-[0.7rem] text-muted-foreground">
+                      {{ hold.key }} = {{ hold.restored_value }}
+                    </p>
+                    <p class="text-[0.7rem] text-muted-foreground">
+                      {{ t('dashboard.sync.holds.heldAt', { time: hold.held_at }) }}
+                    </p>
+                  </div>
+                </div>
+                <AppButton
+                  variant="outline"
+                  size="xs"
+                  :disabled="releasingHolds"
+                  @click="askReleaseKeys([hold.key])"
+                >
+                  {{ t('dashboard.sync.holds.releaseOne') }}
+                </AppButton>
+              </div>
+            </div>
+          </template>
+        </div>
+
         <!-- Per-profile category sync controls -->
         <div class="rounded-lg border border-border bg-card p-5 space-y-4">
           <div>
             <h2 class="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
-              {{ st('dashboard.sync.categories.heading') }}
+              {{ t('dashboard.sync.categories.heading') }}
             </h2>
             <p class="mt-1 text-xs text-muted-foreground">
-              {{ st('dashboard.sync.categories.subtitle') }}
+              {{ t('dashboard.sync.categories.subtitle') }}
             </p>
           </div>
 
@@ -525,23 +711,23 @@ onMounted(() => {
             >
               <div class="min-w-0">
                 <p class="text-sm font-medium text-foreground">
-                  {{ st(`dashboard.sync.categories.${cat}.label`) }}
+                  {{ t(`dashboard.sync.categories.${cat}.label`) }}
                 </p>
                 <p class="text-xs text-muted-foreground">
-                  {{ st(`dashboard.sync.categories.${cat}.desc`) }}
+                  {{ t(`dashboard.sync.categories.${cat}.desc`) }}
                 </p>
               </div>
               <AppSwitch
                 :model-value="categoryPolicy[cat]"
                 :disabled="policySaving"
-                :label="st(`dashboard.sync.categories.${cat}.label`)"
+                :label="t(`dashboard.sync.categories.${cat}.label`)"
                 @update:model-value="toggleCategory(cat, $event)"
               />
             </div>
           </div>
 
           <p class="text-xs text-muted-foreground border-t border-border/50 pt-3">
-            {{ st('dashboard.sync.categories.neverSynced') }}
+            {{ t('dashboard.sync.categories.neverSynced') }}
           </p>
         </div>
 
@@ -549,10 +735,10 @@ onMounted(() => {
         <div class="rounded-lg border border-border bg-card p-5 space-y-4">
           <div>
             <h2 class="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
-              {{ st('dashboard.sync.conflicts.heading') }}
+              {{ t('dashboard.sync.conflicts.heading') }}
             </h2>
             <p class="mt-1 text-xs text-muted-foreground">
-              {{ st('dashboard.sync.conflicts.subtitle') }}
+              {{ t('dashboard.sync.conflicts.subtitle') }}
             </p>
           </div>
 
@@ -563,12 +749,12 @@ onMounted(() => {
               for="sync-conflict-strategy"
               class="block text-xs font-medium text-muted-foreground mb-1.5"
             >
-              {{ st('dashboard.sync.conflicts.strategyLabel') }}
+              {{ t('dashboard.sync.conflicts.strategyLabel') }}
             </label>
             <div
               id="sync-conflict-strategy"
               role="radiogroup"
-              :aria-label="st('dashboard.sync.conflicts.strategyLabel')"
+              :aria-label="t('dashboard.sync.conflicts.strategyLabel')"
               class="grid gap-2 sm:grid-cols-2"
             >
               <button
@@ -587,10 +773,10 @@ onMounted(() => {
                 @click="updateConflictStrategy(strat as SyncConflictStrategy)"
               >
                 <p class="text-sm font-medium text-foreground">
-                  {{ st(`dashboard.sync.conflicts.${strat}.label`) }}
+                  {{ t(`dashboard.sync.conflicts.${strat}.label`) }}
                 </p>
                 <p class="mt-0.5 text-xs text-muted-foreground">
-                  {{ st(`dashboard.sync.conflicts.${strat}.desc`) }}
+                  {{ t(`dashboard.sync.conflicts.${strat}.desc`) }}
                 </p>
               </button>
             </div>
@@ -599,10 +785,10 @@ onMounted(() => {
           <!-- Pending conflicts list -->
           <div class="border-t border-border/50 pt-4 space-y-3">
             <h3 class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              {{ st('dashboard.sync.conflicts.pendingHeading', { count: conflicts.length }) }}
+              {{ t('dashboard.sync.conflicts.pendingHeading', { count: conflicts.length }) }}
             </h3>
             <p v-if="conflicts.length === 0" class="text-xs text-muted-foreground">
-              {{ st('dashboard.sync.conflicts.none') }}
+              {{ t('dashboard.sync.conflicts.none') }}
             </p>
             <div v-else class="space-y-3">
               <div
@@ -616,14 +802,14 @@ onMounted(() => {
                     <p class="font-mono text-xs text-muted-foreground">{{ conflict.key }}</p>
                   </div>
                   <AppBadge variant="warning">
-                    {{ st(`dashboard.sync.categories.${conflict.category}.label`) }}
+                    {{ t(`dashboard.sync.categories.${conflict.category}.label`) }}
                   </AppBadge>
                 </div>
 
                 <div class="grid gap-3 sm:grid-cols-2 text-xs">
                   <div class="rounded-md border border-border bg-card p-3">
                     <p class="font-medium text-muted-foreground">
-                      {{ st('dashboard.sync.conflicts.localValue') }}
+                      {{ t('dashboard.sync.conflicts.localValue') }}
                     </p>
                     <p class="mt-1 font-mono text-foreground break-all">
                       {{ conflict.local_value }}
@@ -634,7 +820,7 @@ onMounted(() => {
                   </div>
                   <div class="rounded-md border border-border bg-card p-3">
                     <p class="font-medium text-muted-foreground">
-                      {{ st('dashboard.sync.conflicts.remoteValue') }}
+                      {{ t('dashboard.sync.conflicts.remoteValue') }}
                     </p>
                     <p class="mt-1 font-mono text-foreground break-all">
                       {{ conflict.remote_value }}
@@ -652,7 +838,7 @@ onMounted(() => {
                     :disabled="conflictSaving"
                     @click="resolveConflict(conflict.key, 'keep_local')"
                   >
-                    {{ st('dashboard.sync.conflicts.keepLocalAction') }}
+                    {{ t('dashboard.sync.conflicts.keepLocalAction') }}
                   </AppButton>
                   <AppButton
                     variant="primary"
@@ -660,7 +846,7 @@ onMounted(() => {
                     :disabled="conflictSaving"
                     @click="resolveConflict(conflict.key, 'apply_remote')"
                   >
-                    {{ st('dashboard.sync.conflicts.applyRemoteAction') }}
+                    {{ t('dashboard.sync.conflicts.applyRemoteAction') }}
                   </AppButton>
                 </div>
               </div>
@@ -680,10 +866,10 @@ onMounted(() => {
               <div v-if="editingDeviceName" class="flex flex-wrap items-center gap-2">
                 <AppInput
                   v-model="deviceNameInput"
-                  :placeholder="st('dashboard.sync.device.namePlaceholder')"
+                  :placeholder="t('dashboard.sync.device.namePlaceholder')"
                 />
                 <AppButton size="sm" :loading="savingDeviceName" @click="saveDeviceName">
-                  {{ st('dashboard.sync.device.saveName') }}
+                  {{ t('dashboard.sync.device.saveName') }}
                 </AppButton>
                 <AppButton variant="ghost" size="sm" @click="editingDeviceName = false">
                   {{ t('common.actions.cancel') }}
@@ -691,10 +877,10 @@ onMounted(() => {
               </div>
               <div v-else class="flex items-center gap-3">
                 <span class="text-sm font-medium text-foreground">
-                  {{ device?.device_name || st('dashboard.sync.device.unnamed') }}
+                  {{ device?.device_name || t('dashboard.sync.device.unnamed') }}
                 </span>
                 <AppButton variant="outline" size="xs" @click="startRenameDevice">
-                  {{ st('dashboard.sync.device.rename') }}
+                  {{ t('dashboard.sync.device.rename') }}
                 </AppButton>
               </div>
             </div>
@@ -825,7 +1011,7 @@ onMounted(() => {
                     size="xs"
                     @click="askRemoveDevice(d.device_id, d.device_name)"
                   >
-                    {{ st('dashboard.sync.device.remove') }}
+                    {{ t('dashboard.sync.device.remove') }}
                   </AppButton>
                 </div>
               </div>
@@ -882,24 +1068,50 @@ onMounted(() => {
         class="mt-6 space-y-8 px-4 sm:px-6 lg:px-8"
       >
         <AppAlert variant="info">
-          {{ st('dashboard.sync.backup.scopeAlert') }}
+          {{ t('dashboard.sync.backup.scopeAlert') }}
         </AppAlert>
+
+        <!-- Durable local holds banner on backup tab -->
+        <div
+          v-if="restoredHolds.length > 0"
+          class="rounded-lg border border-border bg-card p-5 space-y-3"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
+                {{ t('dashboard.sync.holds.heading', { count: restoredHolds.length }) }}
+              </h2>
+              <p class="mt-1 text-xs text-muted-foreground">
+                {{ t('dashboard.sync.holds.subtitle') }}
+              </p>
+            </div>
+            <AppButton
+              variant="outline"
+              size="sm"
+              :loading="releasingHolds"
+              @click="askReleaseKeys(restoredHolds.map((h) => h.key))"
+            >
+              {{ t('dashboard.sync.holds.releaseSelected', { count: restoredHolds.length }) }}
+            </AppButton>
+          </div>
+          <AppAlert v-if="holdError" variant="error">{{ holdError }}</AppAlert>
+        </div>
 
         <!-- Export encrypted backup -->
         <div class="rounded-lg border border-border bg-card p-5 space-y-4">
           <div>
             <h2 class="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
-              {{ st('dashboard.sync.backup.exportHeading') }}
+              {{ t('dashboard.sync.backup.exportHeading') }}
             </h2>
             <p class="mt-1 text-xs text-muted-foreground">
-              {{ st('dashboard.sync.backup.subtitle') }}
+              {{ t('dashboard.sync.backup.subtitle') }}
             </p>
           </div>
 
           <!-- Category selection -->
           <div>
             <p class="text-xs font-medium text-muted-foreground mb-2">
-              {{ st('dashboard.sync.backup.selectCategories') }}
+              {{ t('dashboard.sync.backup.selectCategories') }}
             </p>
             <div class="grid gap-2 sm:grid-cols-2">
               <label
@@ -914,7 +1126,7 @@ onMounted(() => {
                   @change="toggleExportCategory(cat)"
                 />
                 <span class="text-foreground">
-                  {{ st(`dashboard.sync.categories.${cat}.label`) }}
+                  {{ t(`dashboard.sync.categories.${cat}.label`) }}
                 </span>
               </label>
             </div>
@@ -925,15 +1137,15 @@ onMounted(() => {
               v-model="exportPassphrase"
               type="password"
               autocomplete="new-password"
-              :label="st('dashboard.sync.backup.passphraseLabel')"
-              :placeholder="st('dashboard.sync.backup.passphrasePlaceholder')"
+              :label="t('dashboard.sync.backup.passphraseLabel')"
+              :placeholder="t('dashboard.sync.backup.passphrasePlaceholder')"
             />
             <AppInput
               v-model="exportPassphraseConfirm"
               type="password"
               autocomplete="new-password"
-              :label="st('dashboard.sync.backup.confirmPassphraseLabel')"
-              :placeholder="st('dashboard.sync.backup.confirmPassphrasePlaceholder')"
+              :label="t('dashboard.sync.backup.confirmPassphraseLabel')"
+              :placeholder="t('dashboard.sync.backup.confirmPassphrasePlaceholder')"
             />
           </div>
 
@@ -949,8 +1161,8 @@ onMounted(() => {
             >
               {{
                 exportingBackup
-                  ? st('dashboard.sync.backup.exporting')
-                  : st('dashboard.sync.backup.exportAction')
+                  ? t('dashboard.sync.backup.exporting')
+                  : t('dashboard.sync.backup.exportAction')
               }}
             </AppButton>
           </div>
@@ -958,7 +1170,7 @@ onMounted(() => {
           <div v-if="exportedBackup" class="space-y-3 border-t border-border/50 pt-4">
             <AppAlert variant="success">
               {{
-                st('dashboard.sync.backup.exportedSummary', {
+                t('dashboard.sync.backup.exportedSummary', {
                   count: exportedBackup.setting_count,
                   cipher: exportedBackup.cipher,
                   kdf: exportedBackup.kdf,
@@ -968,10 +1180,10 @@ onMounted(() => {
             </AppAlert>
             <div class="flex flex-wrap gap-2">
               <AppButton variant="primary" size="sm" @click="downloadExportedBackup">
-                {{ st('dashboard.sync.backup.downloadAction') }}
+                {{ t('dashboard.sync.backup.downloadAction') }}
               </AppButton>
               <AppButton variant="outline" size="sm" @click="copyExportedBackup">
-                {{ copiedBundle ? t('common.actions.copied') : st('dashboard.sync.backup.copyAction') }}
+                {{ copiedBundle ? t('common.actions.copied') : t('dashboard.sync.backup.copyAction') }}
               </AppButton>
             </div>
           </div>
@@ -981,16 +1193,16 @@ onMounted(() => {
         <div class="rounded-lg border border-border bg-card p-5 space-y-4">
           <div>
             <h2 class="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
-              {{ st('dashboard.sync.restore.heading') }}
+              {{ t('dashboard.sync.restore.heading') }}
             </h2>
             <p class="mt-1 text-xs text-muted-foreground">
-              {{ st('dashboard.sync.restore.subtitle') }}
+              {{ t('dashboard.sync.restore.subtitle') }}
             </p>
           </div>
 
           <div class="flex flex-wrap items-center gap-3">
             <label class="btn btn-outline btn-sm cursor-pointer">
-              {{ st('dashboard.sync.restore.loadFile') }}
+              {{ t('dashboard.sync.restore.loadFile') }}
               <input
                 type="file"
                 accept=".json,application/json"
@@ -1003,8 +1215,8 @@ onMounted(() => {
           <AppTextarea
             v-model="restoreBundleJson"
             :rows="5"
-            :label="st('dashboard.sync.restore.bundleLabel')"
-            :placeholder="st('dashboard.sync.restore.bundlePlaceholder')"
+            :label="t('dashboard.sync.restore.bundleLabel')"
+            :placeholder="t('dashboard.sync.restore.bundlePlaceholder')"
           />
 
           <div class="max-w-md">
@@ -1012,13 +1224,14 @@ onMounted(() => {
               v-model="restorePassphrase"
               type="password"
               autocomplete="current-password"
-              :label="st('dashboard.sync.restore.passphraseLabel')"
-              :placeholder="st('dashboard.sync.backup.passphrasePlaceholder')"
+              :label="t('dashboard.sync.restore.passphraseLabel')"
+              :placeholder="t('dashboard.sync.backup.passphrasePlaceholder')"
               @keyup.enter="handleInspectBackup"
             />
           </div>
 
           <AppAlert v-if="inspectError" variant="error">{{ inspectError }}</AppAlert>
+          <AppAlert v-if="displayedRestoreError" variant="error">{{ displayedRestoreError }}</AppAlert>
 
           <AppButton
             :loading="inspectingBackup"
@@ -1027,8 +1240,8 @@ onMounted(() => {
           >
             {{
               inspectingBackup
-                ? st('dashboard.sync.restore.verifying')
-                : st('dashboard.sync.restore.verifyAction')
+                ? t('dashboard.sync.restore.verifying')
+                : t('dashboard.sync.restore.verifyAction')
             }}
           </AppButton>
 
@@ -1038,19 +1251,19 @@ onMounted(() => {
               <div class="flex flex-wrap items-center gap-2">
                 <AppBadge variant="success">
                   {{
-                    st('dashboard.sync.restore.verifiedBadge', {
+                    t('dashboard.sync.restore.verifiedBadge', {
                       cipher: inspectedBackup.cipher,
                       kdf: inspectedBackup.kdf,
                     })
                   }}
                 </AppBadge>
                 <span class="text-xs text-muted-foreground">
-                  {{ st('dashboard.sync.restore.createdAt', { time: inspectedBackup.created_at }) }}
+                  {{ t('dashboard.sync.restore.createdAt', { time: inspectedBackup.created_at }) }}
                 </span>
               </div>
               <span class="text-xs text-muted-foreground">
                 {{
-                  st('dashboard.sync.restore.summary', {
+                  t('dashboard.sync.restore.summary', {
                     changed: inspectedBackup.changed_count,
                     unchanged: inspectedBackup.unchanged_count,
                     rejected: inspectedBackup.rejected_count,
@@ -1061,10 +1274,10 @@ onMounted(() => {
 
             <div class="flex flex-wrap items-center gap-2">
               <AppButton variant="outline" size="xs" @click="selectAllChangedKeys">
-                {{ st('dashboard.sync.restore.selectChanged') }}
+                {{ t('dashboard.sync.restore.selectChanged') }}
               </AppButton>
               <AppButton variant="ghost" size="xs" @click="clearRestoreSelection">
-                {{ st('dashboard.sync.restore.selectNone') }}
+                {{ t('dashboard.sync.restore.selectNone') }}
               </AppButton>
             </div>
 
@@ -1096,7 +1309,7 @@ onMounted(() => {
                   <div v-else class="grid gap-2 sm:grid-cols-2 pt-1">
                     <div class="rounded bg-muted/20 px-2 py-1">
                       <span class="text-muted-foreground">
-                        {{ st('dashboard.sync.restore.currentLabel') }}:
+                        {{ t('dashboard.sync.restore.currentLabel') }}:
                       </span>
                       <span class="font-mono text-foreground break-all ml-1">
                         {{ diff.current_value }}
@@ -1104,7 +1317,7 @@ onMounted(() => {
                     </div>
                     <div class="rounded bg-muted/20 px-2 py-1">
                       <span class="text-muted-foreground">
-                        {{ st('dashboard.sync.restore.backupLabel') }}:
+                        {{ t('dashboard.sync.restore.backupLabel') }}:
                       </span>
                       <span class="font-mono text-foreground break-all ml-1">
                         {{ diff.backup_value }}
@@ -1115,14 +1328,23 @@ onMounted(() => {
               </div>
             </div>
 
-            <AppAlert v-if="restoreError" variant="error">{{ restoreError }}</AppAlert>
-            <AppAlert v-if="restoreResult" variant="success">
+            <AppAlert
+              v-if="restoreResult"
+              :variant="restoreResult.rejected_keys.length > 0 ? 'warning' : 'success'"
+            >
               {{
-                st('dashboard.sync.restore.doneSummary', {
-                  applied: restoreResult.applied_keys.length,
-                  skipped: restoreResult.skipped_keys.length,
-                  rejected: restoreResult.rejected_keys.length,
-                })
+                restoreResult.rejected_keys.length > 0
+                  ? t('dashboard.sync.restore.donePartialSummary', {
+                      applied: restoreResult.applied_keys.length,
+                      held: restoreResult.held_keys.length,
+                      skipped: restoreResult.skipped_keys.length,
+                      rejected: restoreResult.rejected_keys.length,
+                    })
+                  : t('dashboard.sync.restore.doneSummary', {
+                      applied: restoreResult.applied_keys.length,
+                      held: restoreResult.held_keys.length,
+                      skipped: restoreResult.skipped_keys.length,
+                    })
               }}
             </AppAlert>
 
@@ -1130,12 +1352,12 @@ onMounted(() => {
               variant="primary"
               :loading="restoringBackup"
               :disabled="selectedRestoreKeys.length === 0"
-              @click="confirmRestoreOpen = true"
+              @click="openRestoreConfirmation"
             >
               {{
                 restoringBackup
-                  ? st('dashboard.sync.restore.restoring')
-                  : st('dashboard.sync.restore.restoreAction', { count: selectedRestoreKeys.length })
+                  ? t('dashboard.sync.restore.restoring')
+                  : t('dashboard.sync.restore.restoreAction', { count: selectedRestoreKeys.length })
               }}
             </AppButton>
           </div>
@@ -1153,28 +1375,28 @@ onMounted(() => {
         <div class="rounded-lg border border-border bg-card p-6 space-y-4">
           <div>
             <h2 class="text-base font-semibold text-foreground">
-              {{ st('dashboard.sync.recovery.heading') }}
+              {{ t('dashboard.sync.recovery.heading') }}
             </h2>
             <p class="mt-1 text-sm text-muted-foreground">
-              {{ st('dashboard.sync.recovery.subtitle') }}
+              {{ t('dashboard.sync.recovery.subtitle') }}
             </p>
           </div>
 
           <div class="rounded-lg border border-border bg-background p-4 space-y-2 text-xs text-muted-foreground">
             <p class="font-semibold text-foreground">
-              {{ st('dashboard.sync.recovery.boundaryTitle') }}
+              {{ t('dashboard.sync.recovery.boundaryTitle') }}
             </p>
-            <p>{{ st('dashboard.sync.recovery.prefBackupCovers') }}</p>
-            <p>{{ st('dashboard.sync.recovery.accountRecoveryCovers') }}</p>
+            <p>{{ t('dashboard.sync.recovery.prefBackupCovers') }}</p>
+            <p>{{ t('dashboard.sync.recovery.accountRecoveryCovers') }}</p>
           </div>
 
           <AppAlert variant="warning">
-            {{ st('dashboard.sync.recovery.noCloudClaim') }}
+            {{ t('dashboard.sync.recovery.noCloudClaim') }}
           </AppAlert>
 
           <div>
             <AppButton variant="primary" @click="openSecuritySettings">
-              {{ st('dashboard.sync.recovery.openSecuritySettings') }}
+              {{ t('dashboard.sync.recovery.openSecuritySettings') }}
             </AppButton>
           </div>
         </div>
@@ -1184,13 +1406,13 @@ onMounted(() => {
     <!-- Remove paired device confirmation -->
     <ConfirmDialog
       :open="pendingRemoveDevice !== null"
-      :title="st('dashboard.sync.device.removeConfirmTitle')"
+      :title="t('dashboard.sync.device.removeConfirmTitle')"
       :message="
         pendingRemoveDevice
-          ? st('dashboard.sync.device.removeConfirmBody', { name: pendingRemoveDevice.name })
+          ? t('dashboard.sync.device.removeConfirmBody', { name: pendingRemoveDevice.name })
           : ''
       "
-      :confirm-label="st('dashboard.sync.device.removeConfirmAction')"
+      :confirm-label="t('dashboard.sync.device.removeConfirmAction')"
       confirm-variant="danger"
       :loading="removingDevice"
       @confirm="confirmRemoveDevice"
@@ -1200,12 +1422,27 @@ onMounted(() => {
     <!-- Selective restore confirmation -->
     <ConfirmDialog
       :open="confirmRestoreOpen"
-      :title="st('dashboard.sync.restore.confirmTitle')"
-      :message="st('dashboard.sync.restore.confirmBody', { count: selectedRestoreKeys.length })"
-      :confirm-label="st('dashboard.sync.restore.confirmAction')"
+      :title="t('dashboard.sync.restore.confirmTitle')"
+      :message="t('dashboard.sync.restore.confirmBody', { count: selectedRestoreKeys.length })"
+      :confirm-label="t('dashboard.sync.restore.confirmAction')"
       :loading="restoringBackup"
       @confirm="confirmSelectiveRestore"
       @cancel="confirmRestoreOpen = false"
+    />
+
+    <!-- Explicit release of locally-held restored preferences -->
+    <ConfirmDialog
+      :open="pendingReleaseKeys !== null"
+      :title="t('dashboard.sync.holds.confirmTitle')"
+      :message="
+        pendingReleaseKeys
+          ? t('dashboard.sync.holds.confirmBody', { count: pendingReleaseKeys.length })
+          : ''
+      "
+      :confirm-label="t('dashboard.sync.holds.confirmAction')"
+      :loading="releasingHolds"
+      @confirm="confirmReleaseHolds"
+      @cancel="pendingReleaseKeys = null"
     />
   </div>
 </template>
