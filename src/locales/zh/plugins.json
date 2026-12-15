@@ -305,8 +305,8 @@
       "presetWeekdays": "工作日",
       "presetEveryDay": "每天",
       "foregroundNotice": "仅限前台运行：定时规则仅在 Alexandria 打开且当前档案已解锁时运行；应用关闭、锁定或处于安全模式时不会在后台运行。",
-      "previewDueCardsLabel": "示例待复习卡片数",
-      "previewFamilyEventsLabel": "示例即将到来的家庭活动数",
+      "previewDueCardsLabel": "示例已保存复习问题数",
+      "previewFamilyEventsLabel": "示例本周未结束家庭活动数",
       "previewOutcomeScheduleNotDue": "预览：当前示例时间不在所选时间表内。"
     },
     "triggers": {
@@ -321,8 +321,8 @@
       "pending_count_gte": "待处理数量不少于",
       "outside_quiet_hours": "仅在免打扰时段外",
       "topic_contains": "主题或课程包含",
-      "due_revision_cards_gte": "待复习卡片不少于",
-      "upcoming_family_events_gte": "即将到来的家庭活动不少于"
+      "due_revision_cards_gte": "已保存的复习问题不少于",
+      "upcoming_family_events_gte": "本周未结束的家庭计划活动不少于"
     },
     "actions": {
       "local_private_reminder": "创建本地私人提醒（自动）",

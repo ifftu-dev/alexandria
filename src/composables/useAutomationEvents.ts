@@ -1,12 +1,12 @@
 /**
- * Profile-scoped app event bridge and foreground scheduler for role-scoped
- * automation rules.
+ * Profile-scoped app event bridge and single-window foreground scheduler for
+ * role-scoped automation rules.
  *
  * Calls module-level `executeAutomationTrigger()` directly so dispatching
  * events allocates zero Vue watchers/computeds. Subscribes to real backend
  * `notifications:new` events (verified shape: `{ session: string, row: AppNotification }`)
- * and checks due `scheduled_local_time` rules while the app is open in the
- * foreground for an unlocked profile (never runs while locked or in safe mode).
+ * and enforces a single active scheduler lease per unlocked profile/device
+ * across concurrent windows (never runs while locked or in safe mode).
  */
 
 import { readonly, ref } from 'vue'
@@ -34,13 +34,97 @@ import type { AppNotification, InboxItem, PlannerWeek, SavedRecallQuestion } fro
 const { invoke } = useLocalApi()
 
 const SCHEDULE_CHECK_INTERVAL_MS = 60_000
+const SCHEDULER_LEASE_TTL_MS = 90_000
+const SCHEDULER_LEASE_PREFIX = 'alexandria.automation.scheduler.lease:'
+
+let windowOwnerId = `win-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+let leasedSession: string | null = null
 
 const active = ref(false)
 let generation = 0
 let unlistenNotifications: UnlistenFn | null = null
 let scheduleTimer: ReturnType<typeof setInterval> | null = null
 let onVisibilityChange: (() => void) | null = null
+let onBeforeUnload: (() => void) | null = null
 const inFlightSlots = new Set<string>()
+
+function leaseStorageKey(session: string): string {
+  return `${SCHEDULER_LEASE_PREFIX}${session}`
+}
+
+function getLeaseStorage(): Storage | null {
+  try {
+    if (typeof globalThis.localStorage === 'undefined') return null
+    return globalThis.localStorage
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Acquire or renew the single-window scheduler lease for this profile session.
+ * Returns `false` if another live window holds an unexpired lease.
+ */
+function tryAcquireSchedulerLease(session: string, nowMs: number): boolean {
+  const storage = getLeaseStorage()
+  if (!storage) return true
+  const key = leaseStorageKey(session)
+  try {
+    const raw = storage.getItem(key)
+    if (raw) {
+      const parsed = JSON.parse(raw) as { ownerId?: unknown; expiresAt?: unknown }
+      if (
+        typeof parsed.ownerId === 'string' &&
+        typeof parsed.expiresAt === 'number' &&
+        parsed.ownerId !== windowOwnerId &&
+        parsed.expiresAt > nowMs
+      ) {
+        return false
+      }
+    }
+    const next = JSON.stringify({
+      ownerId: windowOwnerId,
+      expiresAt: nowMs + SCHEDULER_LEASE_TTL_MS,
+    })
+    storage.setItem(key, next)
+    // Verify we still own the key after write to detect simultaneous races.
+    const verified = JSON.parse(storage.getItem(key) ?? '{}') as { ownerId?: unknown }
+    if (verified.ownerId !== windowOwnerId) return false
+    leasedSession = session
+    return true
+  } catch {
+    return true
+  }
+}
+
+function releaseSchedulerLease(session: string | null): void {
+  if (!session) return
+  const storage = getLeaseStorage()
+  if (!storage) return
+  const key = leaseStorageKey(session)
+  try {
+    const raw = storage.getItem(key)
+    if (!raw) return
+    const parsed = JSON.parse(raw) as { ownerId?: unknown }
+    if (parsed.ownerId === windowOwnerId) {
+      storage.removeItem(key)
+    }
+  } catch {
+    // ignore storage errors on teardown
+  } finally {
+    if (leasedSession === session) leasedSession = null
+  }
+}
+
+export function setSchedulerWindowIdForTests(ownerId: string): void {
+  windowOwnerId = ownerId
+}
+
+export function clearSchedulerLeaseForTests(session: string): void {
+  const storage = getLeaseStorage()
+  if (storage) storage.removeItem(leaseStorageKey(session))
+  leasedSession = null
+}
 
 function isNotificationRow(
   value: unknown,
@@ -100,7 +184,7 @@ export async function dispatchAutomationEvent(
   return executeAutomationTrigger(event)
 }
 
-function countUpcomingFamilyEvents(week: PlannerWeek | null): number | undefined {
+function countOpenFamilyActivities(week: PlannerWeek | null): number | undefined {
   if (!week) return undefined
   const activeIds = new Set<string>()
   for (const act of [...week.activities, ...week.carry_over]) {
@@ -111,8 +195,10 @@ function countUpcomingFamilyEvents(week: PlannerWeek | null): number | undefined
 
 /**
  * Evaluate due `scheduled_local_time` rules in the foreground for the active
- * profile. Performs zero backend queries while locked, in safe mode, or when
- * no scheduled rule is due for an unexecuted local date+time slot.
+ * profile. Enforces a single-window scheduler lease per profile/device and
+ * performs zero backend queries while locked, in safe mode, when another
+ * window owns the lease, or when no scheduled rule is due for an unconsumed
+ * local date+time slot.
  */
 export async function runScheduledAutomationCheck(
   now: Date = new Date(),
@@ -121,6 +207,7 @@ export async function runScheduledAutomationCheck(
   if (!session) return []
   if (isAutomationSafeModeActive()) return []
   if (!isAutomationPersistenceAvailable()) return []
+  if (!tryAcquireSchedulerLease(session, now.getTime())) return []
 
   const gen = generation
   const isCurrent = () =>
@@ -172,9 +259,8 @@ export async function runScheduledAutomationCheck(
     const pendingCount = Array.isArray(instructorInbox)
       ? instructorInbox.filter((i) => i.kind === 'irl_submission').length
       : undefined
-    const upcomingFamilyEvents = countUpcomingFamilyEvents(familyWeek)
+    const upcomingFamilyEvents = countOpenFamilyActivities(familyWeek)
 
-    // Group due rules by slotKey so each unique local time slot dispatches once.
     const uniqueSlots = new Set(dueRules.map((d) => d.slotKey))
     const allResults: AutomationEvaluationResult[] = []
     for (const slotKey of uniqueSlots) {
@@ -243,6 +329,13 @@ export async function initAutomationEvents(): Promise<void> {
       document.addEventListener('visibilitychange', onVisibilityChange)
     }
 
+    if (typeof window !== 'undefined') {
+      onBeforeUnload = () => {
+        releaseSchedulerLease(leasedSession)
+      }
+      window.addEventListener('beforeunload', onBeforeUnload)
+    }
+
     void runScheduledAutomationCheck()
   } catch (error) {
     if (gen === generation) active.value = false
@@ -254,6 +347,7 @@ export function teardownAutomationEvents(): void {
   generation += 1
   active.value = false
   inFlightSlots.clear()
+  releaseSchedulerLease(leasedSession)
   const release = unlistenNotifications
   unlistenNotifications = null
   release?.()
@@ -264,6 +358,10 @@ export function teardownAutomationEvents(): void {
   if (onVisibilityChange && typeof document !== 'undefined') {
     document.removeEventListener('visibilitychange', onVisibilityChange)
     onVisibilityChange = null
+  }
+  if (onBeforeUnload && typeof window !== 'undefined') {
+    window.removeEventListener('beforeunload', onBeforeUnload)
+    onBeforeUnload = null
   }
 }
 

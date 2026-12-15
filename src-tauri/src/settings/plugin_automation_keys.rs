@@ -78,6 +78,19 @@ pub const AUTOMATION_REVIEW_QUEUE: SettingKey<JsonSetting> = SettingKey {
     default: || JsonSetting(serde_json::json!([])),
 };
 
+/// Bounded device-local record of consumed automation dedupe keys (no message
+/// body, subject, or reminder text is stored). Prevents dismissed reminders or
+/// discarded review drafts from reappearing on subsequent ticks or relaunch.
+pub const AUTOMATION_CONSUMED_KEYS: SettingKey<JsonSetting> = SettingKey {
+    key: "automation.consumed_keys",
+    scope: Scope::Device,
+    category: "Automation",
+    label: "Consumed automation slots",
+    description: "Bounded device-local list of handled automation event keys to prevent duplicate triggers after dismissal.",
+    allowed_values: None,
+    default: || JsonSetting(serde_json::json!([])),
+};
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -115,6 +128,13 @@ mod tests {
         assert_eq!(AUTOMATION_REVIEW_QUEUE.scope, Scope::Device);
         assert_eq!(
             (AUTOMATION_REVIEW_QUEUE.default)().to_setting_string(),
+            "[]"
+        );
+
+        assert_eq!(AUTOMATION_CONSUMED_KEYS.key, "automation.consumed_keys");
+        assert_eq!(AUTOMATION_CONSUMED_KEYS.scope, Scope::Device);
+        assert_eq!(
+            (AUTOMATION_CONSUMED_KEYS.default)().to_setting_string(),
             "[]"
         );
     }

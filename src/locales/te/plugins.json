@@ -305,8 +305,8 @@
       "presetWeekdays": "పని రోజులు",
       "presetEveryDay": "ప్రతి రోజు",
       "foregroundNotice": "ఫోర్‌గ్రౌండ్ మాత్రమే: Alexandria తెరిచి ఉండి, ఈ ప్రొఫైల్ అన్‌లాక్ అయినప్పుడు మాత్రమే షెడ్యూల్ నియమాలు నడుస్తాయి. యాప్ మూసి, లాక్ లేదా సేఫ్ మోడ్‌లో ఉన్నప్పుడు నడవవు.",
-      "previewDueCardsLabel": "నమూనా రివిజన్ కార్డులు",
-      "previewFamilyEventsLabel": "నమూనా కుటుంబ కార్యకలాపాలు",
+      "previewDueCardsLabel": "నమూనా సేవ్ చేసిన రివిజన్ ప్రశ్నలు",
+      "previewFamilyEventsLabel": "నమూనా కొనసాగుతున్న కుటుంబ కార్యకలాపాలు",
       "previewOutcomeScheduleNotDue": "ప్రివ్యూ: నమూనా సమయం ఎంచుకున్న షెడ్యూల్ వెలుపల ఉంది."
     },
     "triggers": {
@@ -321,8 +321,8 @@
       "pending_count_gte": "పెండింగ్ అంశాలు కనీసం",
       "outside_quiet_hours": "నిశ్శబ్ద సమయం వెలుపల మాత్రమే",
       "topic_contains": "అంశం లేదా కోర్సులో ఉంది",
-      "due_revision_cards_gte": "బాకీ ఉన్న రివిజన్ కార్డులు కనీసం",
-      "upcoming_family_events_gte": "రాబోయే కుటుంబ కార్యకలాపాలు కనీసం"
+      "due_revision_cards_gte": "సేవ్ చేసిన రివిజన్ ప్రశ్నలు కనీసం",
+      "upcoming_family_events_gte": "ఈ వారం కొనసాగుతున్న కుటుంబ కార్యకలాపాలు కనీసం"
     },
     "actions": {
       "local_private_reminder": "స్థానిక వ్యక్తిగత రిమైండర్ సృష్టించు (స్వయంచాలకం)",

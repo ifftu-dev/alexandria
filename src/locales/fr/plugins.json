@@ -305,8 +305,8 @@
       "presetWeekdays": "Jours ouvrés",
       "presetEveryDay": "Tous les jours",
       "foregroundNotice": "Premier plan uniquement : les règles planifiées s’exécutent lorsque Alexandria est ouverte et ce profil déverrouillé. Elles ne tournent pas lorsque l’application est fermée, verrouillée ou en mode sans échec.",
-      "previewDueCardsLabel": "Cartes de révision dues (exemple)",
-      "previewFamilyEventsLabel": "Activités familiales (exemple)",
+      "previewDueCardsLabel": "Questions de révision enregistrées (exemple)",
+      "previewFamilyEventsLabel": "Activités familiales en cours (exemple)",
       "previewOutcomeScheduleNotDue": "Aperçu : l’horloge d’exemple est en dehors de l’horaire choisi."
     },
     "triggers": {
@@ -321,8 +321,8 @@
       "pending_count_gte": "Nombre d’éléments en attente au moins",
       "outside_quiet_hours": "Uniquement hors heures silencieuses",
       "topic_contains": "Le sujet ou cours contient",
-      "due_revision_cards_gte": "Cartes de révision dues au moins",
-      "upcoming_family_events_gte": "Activités familiales à venir au moins"
+      "due_revision_cards_gte": "Questions de révision enregistrées au moins",
+      "upcoming_family_events_gte": "Activités familiales en cours cette semaine au moins"
     },
     "actions": {
       "local_private_reminder": "Créer un rappel privé local (automatique)",

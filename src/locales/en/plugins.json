@@ -305,8 +305,8 @@
       "presetWeekdays": "Weekdays",
       "presetEveryDay": "Every day",
       "foregroundNotice": "Foreground-only: scheduled rules run while Alexandria is open and this profile is unlocked. They do not run while the app is closed, locked, or in safe mode.",
-      "previewDueCardsLabel": "Sample due revision cards",
-      "previewFamilyEventsLabel": "Sample upcoming family events",
+      "previewDueCardsLabel": "Sample saved recall questions",
+      "previewFamilyEventsLabel": "Sample open family activities",
       "previewOutcomeScheduleNotDue": "Preview: current sample clock is outside the selected schedule."
     },
     "triggers": {
@@ -321,8 +321,8 @@
       "pending_count_gte": "Pending item count is at least",
       "outside_quiet_hours": "Only outside quiet hours",
       "topic_contains": "Topic or course contains",
-      "due_revision_cards_gte": "Due revision cards is at least",
-      "upcoming_family_events_gte": "Upcoming family planner events is at least"
+      "due_revision_cards_gte": "Saved recall questions is at least",
+      "upcoming_family_events_gte": "Open family planner activities this week is at least"
     },
     "actions": {
       "local_private_reminder": "Create a local private reminder (automatic)",

@@ -305,8 +305,8 @@
       "presetWeekdays": "کاروباری دن",
       "presetEveryDay": "روزانہ",
       "foregroundNotice": "صرف فورگراؤنڈ: مقررہ اصول صرف اس وقت چلتے ہیں جب Alexandria کھلا ہو اور یہ پروفائل اَن لاک ہو۔ ایپ بند، لاک یا سیف موڈ میں ہونے پر یہ نہیں چلتے۔",
-      "previewDueCardsLabel": "نمونہ واجب الادا نظرثانی کارڈز",
-      "previewFamilyEventsLabel": "نمونہ آنے والی خاندانی سرگرمیاں",
+      "previewDueCardsLabel": "نمونہ محفوظ نظرثانی سوالات",
+      "previewFamilyEventsLabel": "نمونہ جاری خاندانی سرگرمیاں",
       "previewOutcomeScheduleNotDue": "پیش نظارہ: نمونہ وقت منتخب شیڈول سے باہر ہے۔"
     },
     "triggers": {
@@ -321,8 +321,8 @@
       "pending_count_gte": "زیر التوا تعداد کم از کم",
       "outside_quiet_hours": "صرف خاموش اوقات سے باہر",
       "topic_contains": "موضوع یا کورس میں شامل ہو",
-      "due_revision_cards_gte": "واجب الادا نظرثانی کارڈز کم از کم",
-      "upcoming_family_events_gte": "آنے والی خاندانی سرگرمیاں کم از کم"
+      "due_revision_cards_gte": "محفوظ شدہ نظرثانی سوالات کم از کم",
+      "upcoming_family_events_gte": "اس ہفتے جاری خاندانی سرگرمیاں کم از کم"
     },
     "actions": {
       "local_private_reminder": "مقامی نجی یاد دہانی بنائیں (خودکار)",

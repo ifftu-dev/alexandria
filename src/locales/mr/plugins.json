@@ -305,8 +305,8 @@
       "presetWeekdays": "आठवड्याचे दिवस",
       "presetEveryDay": "दररोज",
       "foregroundNotice": "फक्त फोरग्राउंडमध्ये: Alexandria उघडे असताना आणि प्रोफाइल अनलॉक असतानाच नियोजित नियम चालतात. अ‍ॅप बंद, लॉक किंवा सेफ मोडमध्ये असताना ते चालत नाहीत.",
-      "previewDueCardsLabel": "नमुना बाकी उजळणी कार्ड्स",
-      "previewFamilyEventsLabel": "नमुना आगामी कौटुंबिक उपक्रम",
+      "previewDueCardsLabel": "नमुना जतन उजळणी प्रश्न",
+      "previewFamilyEventsLabel": "नमुना सुरू कौटुंबिक उपक्रम",
       "previewOutcomeScheduleNotDue": "पूर्वावलोकन: नमुना वेळ निवडलेल्या वेळापत्रकाबाहेर आहे."
     },
     "triggers": {
@@ -321,8 +321,8 @@
       "pending_count_gte": "प्रलंबित संख्या किमान",
       "outside_quiet_hours": "फक्त शांत वेळेबाहेर",
       "topic_contains": "विषय किंवा अभ्यासक्रमात आहे",
-      "due_revision_cards_gte": "बाकी उजळणी कार्ड्स किमान",
-      "upcoming_family_events_gte": "आगामी कौटुंबिक उपक्रम किमान"
+      "due_revision_cards_gte": "जतन केलेले उजळणी प्रश्न किमान",
+      "upcoming_family_events_gte": "या आठवड्यातील सुरू कौटुंबिक उपक्रम किमान"
     },
     "actions": {
       "local_private_reminder": "स्थानिक खाजगी स्मरणपत्र तयार करा (स्वयंचलित)",

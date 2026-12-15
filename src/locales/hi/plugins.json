@@ -305,8 +305,8 @@
       "presetWeekdays": "कार्यदिवस",
       "presetEveryDay": "प्रतिदिन",
       "foregroundNotice": "केवल अग्रभूमि में: निर्धारित नियम तभी चलते हैं जब Alexandria खुला हो और यह प्रोफ़ाइल अनलॉक हो। ऐप बंद, लॉक या सुरक्षित मोड में होने पर ये नहीं चलते।",
-      "previewDueCardsLabel": "नमूना बकाया पुनरावृत्ति कार्ड",
-      "previewFamilyEventsLabel": "नमूना आगामी पारिवारिक गतिविधियाँ",
+      "previewDueCardsLabel": "नमूना सहेजे गए पुनरावृत्ति प्रश्न",
+      "previewFamilyEventsLabel": "नमूना खुली पारिवारिक गतिविधियाँ",
       "previewOutcomeScheduleNotDue": "पूर्वावलोकन: नमूना घड़ी चयनित समय-सारिणी से बाहर है।"
     },
     "triggers": {
@@ -321,8 +321,8 @@
       "pending_count_gte": "लंबित आइटम कम से कम",
       "outside_quiet_hours": "केवल शांत समय के बाहर",
       "topic_contains": "विषय या पाठ्यक्रम में शामिल है",
-      "due_revision_cards_gte": "बकाया पुनरावृत्ति कार्ड कम से कम",
-      "upcoming_family_events_gte": "आगामी पारिवारिक योजना गतिविधियाँ कम से कम"
+      "due_revision_cards_gte": "सहेजे गए पुनरावृत्ति प्रश्न कम से कम",
+      "upcoming_family_events_gte": "इस सप्ताह खुली पारिवारिक योजना गतिविधियाँ कम से कम"
     },
     "actions": {
       "local_private_reminder": "स्थानीय निजी रिमाइंडर बनाएँ (स्वचालित)",

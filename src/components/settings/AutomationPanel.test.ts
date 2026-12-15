@@ -51,6 +51,7 @@ vi.mock('@/composables/useSettings', () => ({
           ['automation.rules', { key: 'automation.rules' }],
           ['automation.reminders', { key: 'automation.reminders' }],
           ['automation.review_queue', { key: 'automation.review_queue' }],
+          ['automation.consumed_keys', { key: 'automation.consumed_keys' }],
         ]),
       )
     }
@@ -65,6 +66,9 @@ vi.mock('@/composables/useSettings', () => ({
     }
     if (key === 'notifications.quiet_hours_end') {
       return { ref: ref('07:00'), set: vi.fn() }
+    }
+    if (key === 'automation.consumed_keys') {
+      return { ref: ref([]), set: vi.fn() }
     }
     if (key === 'automation.rules') {
       mocks.rulesRef = ref<unknown>([])

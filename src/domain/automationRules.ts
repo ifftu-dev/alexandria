@@ -169,6 +169,18 @@ export interface ExternalMessageReviewItem {
   readonly dedupeKey?: string
 }
 
+/**
+ * Minimal, bounded consumption record persisted on this device so dismissed
+ * reminders and discarded review drafts do not reappear on subsequent ticks,
+ * inbox refreshes, or relaunches. Never stores reminder text, subject, or body.
+ */
+export interface ConsumedAutomationKey {
+  readonly key: string
+  readonly consumedAt: string
+}
+
+export const MAX_CONSUMED_AUTOMATION_KEYS = 200
+
 export type AutomationValidationError =
   | { readonly code: 'name_required' }
   | { readonly code: 'role_not_held'; readonly role: AccountRole }
@@ -694,6 +706,47 @@ export function parseLocalReminders(raw: unknown): LocalPrivateReminder[] {
     })
   }
   return out
+}
+
+export function parseConsumedAutomationKeys(raw: unknown): ConsumedAutomationKey[] {
+  if (!Array.isArray(raw)) return []
+  const seen = new Set<string>()
+  const out: ConsumedAutomationKey[] = []
+  for (const item of raw) {
+    if (!isRecord(item) || typeof item.key !== 'string') continue
+    const key = item.key.trim()
+    if (!key || seen.has(key)) continue
+    seen.add(key)
+    out.push({
+      key: key.slice(0, 240),
+      consumedAt:
+        typeof item.consumedAt === 'string' ? item.consumedAt : new Date().toISOString(),
+    })
+    if (out.length >= MAX_CONSUMED_AUTOMATION_KEYS) break
+  }
+  return out
+}
+
+export function recordConsumedAutomationKeys(
+  existing: readonly ConsumedAutomationKey[],
+  keysToAdd: readonly string[],
+  consumedAt: string,
+): ConsumedAutomationKey[] {
+  const next: ConsumedAutomationKey[] = []
+  const seen = new Set<string>()
+  for (const rawKey of keysToAdd) {
+    const key = rawKey.trim().slice(0, 240)
+    if (!key || seen.has(key)) continue
+    seen.add(key)
+    next.push({ key, consumedAt })
+  }
+  for (const entry of existing) {
+    if (seen.has(entry.key)) continue
+    seen.add(entry.key)
+    next.push(entry)
+    if (next.length >= MAX_CONSUMED_AUTOMATION_KEYS) break
+  }
+  return next.slice(0, MAX_CONSUMED_AUTOMATION_KEYS)
 }
 
 export function parseExternalReviewQueue(raw: unknown): ExternalMessageReviewItem[] {

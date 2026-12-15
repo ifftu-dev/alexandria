@@ -1,6 +1,7 @@
 /**
  * Profile-isolated composable for role-scoped automation rules, automatic
- * local private reminders, and the explicit-review external message queue.
+ * local private reminders, explicit-review external message queue, and
+ * bounded device-local consumption records.
  *
  * Guarantees:
  *  - Persists strictly through `useSetting` (refuses silent fallback writes).
@@ -9,11 +10,12 @@
  *    already-enabled rules.
  *  - Resolves actual notification quiet hours (`notifications.quiet_hours_*`)
  *    when not explicitly provided on an event; never assumes absent = false.
- *  - Serializes concurrent event executions and refreshes latest settings
- *    before scheduled slot writes to prevent duplicates across relaunch and
- *    multiple windows.
- *  - Guards queued async work with profile generation + session token checks
- *    so locking or switching profiles cancels stale writes.
+ *  - Persists bounded `{ key, consumedAt }` consumption records (zero message
+ *    body, subject, or reminder text) so dismissed reminders and discarded
+ *    review drafts never reappear on subsequent ticks, inbox refreshes, or
+ *    relaunches while later scheduled days continue to run.
+ *  - Serializes concurrent event executions and guards queued async work with
+ *    profile generation + session token checks.
  */
 
 import { computed } from 'vue'
@@ -25,13 +27,16 @@ import { useSetting, useSettings } from '@/composables/useSettings'
 import {
   evaluateAutomationRule,
   parseAutomationRules,
+  parseConsumedAutomationKeys,
   parseExternalReviewQueue,
   parseLocalReminders,
+  recordConsumedAutomationKeys,
   resolveQuietHoursActive,
   validateAutomationRule,
   type AutomationEvaluationResult,
   type AutomationEvent,
   type AutomationRule,
+  type ConsumedAutomationKey,
   type ExternalMessageReviewItem,
   type LocalPrivateReminder,
 } from '@/domain/automationRules'
@@ -48,6 +53,9 @@ const rulesSetting = useSetting<unknown>(PLUGIN_AUTOMATION_SETTING_KEYS.AUTOMATI
 const remindersSetting = useSetting<unknown>(PLUGIN_AUTOMATION_SETTING_KEYS.AUTOMATION_REMINDERS)
 const reviewQueueSetting = useSetting<unknown>(
   PLUGIN_AUTOMATION_SETTING_KEYS.AUTOMATION_REVIEW_QUEUE,
+)
+const consumedKeysSetting = useSetting<unknown>(
+  PLUGIN_AUTOMATION_SETTING_KEYS.AUTOMATION_CONSUMED_KEYS,
 )
 
 // Exact quiet-hours settings keys owned by the notifications/AI domain.
@@ -82,7 +90,8 @@ const persistenceAvailable = computed(
   () =>
     byKey.value.has(PLUGIN_AUTOMATION_SETTING_KEYS.AUTOMATION_RULES) &&
     byKey.value.has(PLUGIN_AUTOMATION_SETTING_KEYS.AUTOMATION_REMINDERS) &&
-    byKey.value.has(PLUGIN_AUTOMATION_SETTING_KEYS.AUTOMATION_REVIEW_QUEUE),
+    byKey.value.has(PLUGIN_AUTOMATION_SETTING_KEYS.AUTOMATION_REVIEW_QUEUE) &&
+    byKey.value.has(PLUGIN_AUTOMATION_SETTING_KEYS.AUTOMATION_CONSUMED_KEYS),
 )
 
 const allRules = computed<AutomationRule[]>(() => {
@@ -103,6 +112,13 @@ const reminders = computed<LocalPrivateReminder[]>(() => {
 const reviewQueue = computed<ExternalMessageReviewItem[]>(() => {
   if (reviewQueueSetting.ref.value !== null) {
     return parseExternalReviewQueue(reviewQueueSetting.ref.value)
+  }
+  return []
+})
+
+const consumedKeys = computed<ConsumedAutomationKey[]>(() => {
+  if (consumedKeysSetting.ref.value !== null) {
+    return parseConsumedAutomationKeys(consumedKeysSetting.ref.value)
   }
   return []
 })
@@ -160,26 +176,39 @@ async function persistReviewQueue(
   await reviewQueueSetting.set(next.slice(0, 50))
 }
 
-function hasDuplicateReminder(
-  existing: readonly LocalPrivateReminder[],
-  candidate: LocalPrivateReminder,
-): boolean {
-  if (!candidate.dedupeKey) return false
-  return existing.some((r) => r.dedupeKey === candidate.dedupeKey)
+async function persistConsumedKeys(
+  keysToAdd: readonly string[],
+  consumedAt: string,
+  isCurrent: () => boolean,
+): Promise<void> {
+  if (keysToAdd.length === 0 || !isCurrent()) return
+  if (!byKey.value.has(PLUGIN_AUTOMATION_SETTING_KEYS.AUTOMATION_CONSUMED_KEYS)) {
+    throw new SettingKeyUnregisteredError(PLUGIN_AUTOMATION_SETTING_KEYS.AUTOMATION_CONSUMED_KEYS)
+  }
+  const next = recordConsumedAutomationKeys(consumedKeys.value, keysToAdd, consumedAt)
+  await consumedKeysSetting.set(next)
 }
 
-function hasDuplicateReviewItem(
-  existing: readonly ExternalMessageReviewItem[],
-  candidate: ExternalMessageReviewItem,
+function isKeyAlreadyConsumed(
+  key: string | undefined,
+  currentReminders: readonly LocalPrivateReminder[],
+  currentQueue: readonly ExternalMessageReviewItem[],
+  currentConsumed: readonly ConsumedAutomationKey[],
 ): boolean {
-  if (!candidate.dedupeKey) return false
-  return existing.some((item) => item.dedupeKey === candidate.dedupeKey)
+  if (!key) return false
+  return (
+    currentConsumed.some((entry) => entry.key === key) ||
+    currentReminders.some((r) => r.dedupeKey === key) ||
+    currentQueue.some((item) => item.dedupeKey === key)
+  )
 }
 
 export function hasPersistedDedupeKey(fullDedupeKey: string): boolean {
-  return (
-    reminders.value.some((r) => r.dedupeKey === fullDedupeKey) ||
-    reviewQueue.value.some((item) => item.dedupeKey === fullDedupeKey)
+  return isKeyAlreadyConsumed(
+    fullDedupeKey,
+    reminders.value,
+    reviewQueue.value,
+    consumedKeys.value,
   )
 }
 
@@ -253,13 +282,33 @@ async function executeRule(
       now: evalNow,
     })
     if (result.outcome === 'executed_local_reminder') {
-      if (hasDuplicateReminder(reminders.value, result.reminder)) {
+      if (
+        isKeyAlreadyConsumed(
+          result.reminder.dedupeKey,
+          reminders.value,
+          reviewQueue.value,
+          consumedKeys.value,
+        )
+      ) {
         return { outcome: 'skipped_duplicate', dedupeKey: result.reminder.dedupeKey ?? '' }
+      }
+      if (result.reminder.dedupeKey) {
+        await persistConsumedKeys([result.reminder.dedupeKey], event.occurredAt, isCurrent)
       }
       await persistReminders([result.reminder, ...reminders.value], isCurrent)
     } else if (result.outcome === 'queued_external_review') {
-      if (hasDuplicateReviewItem(reviewQueue.value, result.reviewItem)) {
+      if (
+        isKeyAlreadyConsumed(
+          result.reviewItem.dedupeKey,
+          reminders.value,
+          reviewQueue.value,
+          consumedKeys.value,
+        )
+      ) {
         return { outcome: 'skipped_duplicate', dedupeKey: result.reviewItem.dedupeKey ?? '' }
+      }
+      if (result.reviewItem.dedupeKey) {
+        await persistConsumedKeys([result.reviewItem.dedupeKey], event.occurredAt, isCurrent)
       }
       await persistReviewQueue([result.reviewItem, ...reviewQueue.value], isCurrent)
     }
@@ -286,6 +335,8 @@ export async function executeAutomationTrigger(
     const results: AutomationEvaluationResult[] = []
     const nextReminders = [...reminders.value]
     const nextQueue = [...reviewQueue.value]
+    const currentConsumed = consumedKeys.value
+    const newlyConsumed: string[] = []
     let remindersChanged = false
     let queueChanged = false
 
@@ -295,23 +346,36 @@ export async function executeAutomationTrigger(
         now: evalNow,
       })
       if (result.outcome === 'executed_local_reminder') {
-        if (hasDuplicateReminder(nextReminders, result.reminder)) {
-          results.push({ outcome: 'skipped_duplicate', dedupeKey: result.reminder.dedupeKey ?? '' })
+        const key = result.reminder.dedupeKey
+        if (
+          isKeyAlreadyConsumed(key, nextReminders, nextQueue, currentConsumed) ||
+          (key !== undefined && newlyConsumed.includes(key))
+        ) {
+          results.push({ outcome: 'skipped_duplicate', dedupeKey: key ?? '' })
           continue
         }
         nextReminders.unshift(result.reminder)
         remindersChanged = true
+        if (key) newlyConsumed.push(key)
       } else if (result.outcome === 'queued_external_review') {
-        if (hasDuplicateReviewItem(nextQueue, result.reviewItem)) {
-          results.push({ outcome: 'skipped_duplicate', dedupeKey: result.reviewItem.dedupeKey ?? '' })
+        const key = result.reviewItem.dedupeKey
+        if (
+          isKeyAlreadyConsumed(key, nextReminders, nextQueue, currentConsumed) ||
+          (key !== undefined && newlyConsumed.includes(key))
+        ) {
+          results.push({ outcome: 'skipped_duplicate', dedupeKey: key ?? '' })
           continue
         }
         nextQueue.unshift(result.reviewItem)
         queueChanged = true
+        if (key) newlyConsumed.push(key)
       }
       results.push(result)
     }
 
+    if (newlyConsumed.length > 0) {
+      await persistConsumedKeys(newlyConsumed, event.occurredAt, isCurrent)
+    }
     if (remindersChanged) await persistReminders(nextReminders, isCurrent)
     if (queueChanged) await persistReviewQueue(nextQueue, isCurrent)
     return results
@@ -333,6 +397,10 @@ async function dismissReminder(reminderId: string): Promise<void> {
   const isCurrent = captureScope()
   return enqueueSerialized(async () => {
     if (!isCurrent()) return
+    const target = reminders.value.find((r) => r.id === reminderId)
+    if (target?.dedupeKey) {
+      await persistConsumedKeys([target.dedupeKey], new Date().toISOString(), isCurrent)
+    }
     await persistReminders(
       reminders.value.filter((r) => r.id !== reminderId),
       isCurrent,
@@ -357,6 +425,10 @@ async function dismissReviewItem(itemId: string): Promise<void> {
   const isCurrent = captureScope()
   return enqueueSerialized(async () => {
     if (!isCurrent()) return
+    const target = reviewQueue.value.find((item) => item.id === itemId)
+    if (target?.dedupeKey) {
+      await persistConsumedKeys([target.dedupeKey], new Date().toISOString(), isCurrent)
+    }
     await persistReviewQueue(
       reviewQueue.value.filter((item) => item.id !== itemId),
       isCurrent,
@@ -369,6 +441,7 @@ export function useAutomationRules() {
     rules,
     reminders,
     reviewQueue,
+    consumedKeys,
     pendingReviewCount,
     persistenceAvailable,
     safeMode,

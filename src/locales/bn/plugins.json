@@ -305,8 +305,8 @@
       "presetWeekdays": "কর্মদিবস",
       "presetEveryDay": "প্রতিদিন",
       "foregroundNotice": "শুধু ফোরগ্রাউন্ডে: Alexandria খোলা এবং এই প্রোফাইল আনলক থাকলেই নির্ধারিত নিয়ম চলে। অ্যাপ বন্ধ, লক বা সেফ মোডে থাকলে চলে না।",
-      "previewDueCardsLabel": "নমুনা বকেয়া রিভিশন কার্ড",
-      "previewFamilyEventsLabel": "নমুনা আসন্ন পারিবারিক কার্যক্রম",
+      "previewDueCardsLabel": "নমুনা সংরক্ষিত রিভিশন প্রশ্ন",
+      "previewFamilyEventsLabel": "নমুনা চলমান পারিবারিক কার্যক্রম",
       "previewOutcomeScheduleNotDue": "প্রিভিউ: নমুনা সময় নির্বাচিত সময়সূচীর বাইরে।"
     },
     "triggers": {
@@ -321,8 +321,8 @@
       "pending_count_gte": "অপেক্ষমাণ সংখ্যা অন্তত",
       "outside_quiet_hours": "শুধু নীরব সময়ের বাইরে",
       "topic_contains": "বিষয় বা কোর্সে আছে",
-      "due_revision_cards_gte": "বকেয়া রিভিশন কার্ড অন্তত",
-      "upcoming_family_events_gte": "আসন্ন পারিবারিক পরিকল্পনার কার্যক্রম অন্তত"
+      "due_revision_cards_gte": "সংরক্ষিত রিভিশন প্রশ্ন অন্তত",
+      "upcoming_family_events_gte": "এই সপ্তাহে চলমান পারিবারিক পরিকল্পনার কার্যক্রম অন্তত"
     },
     "actions": {
       "local_private_reminder": "স্থানীয় ব্যক্তিগত রিমাইন্ডার তৈরি (স্বয়ংক্রিয়)",

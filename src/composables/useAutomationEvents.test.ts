@@ -46,12 +46,14 @@ vi.mock('@/composables/useAutomationRules', () => ({
 }))
 
 import {
+  clearSchedulerLeaseForTests,
   emitFamilyPlanActivityScheduled,
   emitLearningGoalAdded,
   emitSubmissionWaitingReview,
   initAutomationEvents,
   mapNotificationToAutomationEvent,
   runScheduledAutomationCheck,
+  setSchedulerWindowIdForTests,
   teardownAutomationEvents,
 } from './useAutomationEvents'
 
@@ -77,6 +79,9 @@ const WEEKDAY_REVISION_RULE: AutomationRule = {
 describe('useAutomationEvents', () => {
   beforeEach(() => {
     teardownAutomationEvents()
+    clearSchedulerLeaseForTests('session-a')
+    clearSchedulerLeaseForTests('session-b')
+    setSchedulerWindowIdForTests('window-1')
     mocks.invoke.mockReset()
     mocks.sessionToken = 'session-a'
     mocks.persistenceAvailable = true
@@ -158,6 +163,43 @@ describe('useAutomationEvents', () => {
     await runScheduledAutomationCheck(new Date(2026, 11, 15, 19, 15))
     expect(mocks.invoke).not.toHaveBeenCalled()
     expect(mocks.executeAutomationTrigger).not.toHaveBeenCalled()
+  })
+
+  it('enforces a single scheduler lease across concurrent windows and isolates leases per profile session', async () => {
+    mocks.activeRules = [WEEKDAY_REVISION_RULE]
+    mocks.invoke.mockResolvedValue([
+      { id: 'q1', question_text: 'Q1', course_id: null, element_id: null, lesson_title: 'L1' },
+      { id: 'q2', question_text: 'Q2', course_id: null, element_id: null, lesson_title: 'L2' },
+    ])
+
+    const dueNow = new Date(2026, 11, 15, 19, 0)
+    // Window 1 acquires the lease for session-a and runs.
+    setSchedulerWindowIdForTests('window-1')
+    await runScheduledAutomationCheck(dueNow)
+    expect(mocks.executeAutomationTrigger).toHaveBeenCalledTimes(1)
+
+    // Window 2 for the SAME profile session yields immediately with zero backend queries.
+    mocks.invoke.mockClear()
+    mocks.executeAutomationTrigger.mockClear()
+    setSchedulerWindowIdForTests('window-2')
+    await runScheduledAutomationCheck(new Date(2026, 11, 15, 19, 0, 10))
+    expect(mocks.invoke).not.toHaveBeenCalled()
+    expect(mocks.executeAutomationTrigger).not.toHaveBeenCalled()
+
+    // Switching to another profile session (session-b) has an isolated lease and runs independently.
+    mocks.sessionToken = 'session-b'
+    await runScheduledAutomationCheck(new Date(2026, 11, 15, 19, 0, 15))
+    expect(mocks.executeAutomationTrigger).toHaveBeenCalledTimes(1)
+
+    // Once window-1 tears down its lease for session-a, window-2 can take over.
+    mocks.sessionToken = 'session-a'
+    mocks.executeAutomationTrigger.mockClear()
+    setSchedulerWindowIdForTests('window-1')
+    teardownAutomationEvents()
+    clearSchedulerLeaseForTests('session-a')
+    setSchedulerWindowIdForTests('window-2')
+    await runScheduledAutomationCheck(new Date(2026, 11, 15, 19, 1))
+    expect(mocks.executeAutomationTrigger).toHaveBeenCalledTimes(1)
   })
 
   it('performs zero scheduled background work while profile is locked or safe mode is active', async () => {

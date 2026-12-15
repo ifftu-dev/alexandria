@@ -23,6 +23,7 @@ export const PLUGIN_AUTOMATION_SETTING_KEYS = {
   AUTOMATION_RULES: 'automation.rules',
   AUTOMATION_REMINDERS: 'automation.reminders',
   AUTOMATION_REVIEW_QUEUE: 'automation.review_queue',
+  AUTOMATION_CONSUMED_KEYS: 'automation.consumed_keys',
 } as const
 
 export class SettingKeyUnregisteredError extends Error {
@@ -76,6 +77,13 @@ export const STANDALONE_SETTING_KEY_SPECS: readonly StandaloneSettingKeySpec[] =
   },
   {
     key: PLUGIN_AUTOMATION_SETTING_KEYS.AUTOMATION_REVIEW_QUEUE,
+    scope: 'device',
+    kind: 'json',
+    category: 'Automation',
+    defaultValue: '[]',
+  },
+  {
+    key: PLUGIN_AUTOMATION_SETTING_KEYS.AUTOMATION_CONSUMED_KEYS,
     scope: 'device',
     kind: 'json',
     category: 'Automation',
