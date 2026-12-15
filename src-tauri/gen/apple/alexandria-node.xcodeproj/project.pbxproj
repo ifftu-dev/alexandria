@@ -633,6 +633,7 @@
 					"$(inherited)",
 					"-ObjC",
 					"-lz",
+					"-lresolv",
 					"-framework",
 					CoreTelephony,
 				);
@@ -742,6 +743,7 @@
 					"$(inherited)",
 					"-ObjC",
 					"-lz",
+					"-lresolv",
 					"-framework",
 					CoreTelephony,
 				);
