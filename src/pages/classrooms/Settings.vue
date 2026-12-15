@@ -59,48 +59,46 @@ async function updateRoomOverride(
 ) {
   prefBusy.value = busyKey
   prefError.value = ''
+  const targetRoomId = classroomId.value
   try {
-    const all = { ...overridesPref.value.value }
-    const next: ClassroomPreferenceOverride = { ...roomOverride.value }
-    for (const [k, v] of Object.entries(patch)) {
-      if (v === undefined) {
-        delete next[k as keyof ClassroomPreferenceOverride]
-      } else {
-        ;(next as Record<string, unknown>)[k] = v
+    await overridesPref.update((current) => {
+      const all = { ...current }
+      const next: ClassroomPreferenceOverride = { ...(current[targetRoomId] ?? {}) }
+      for (const [k, v] of Object.entries(patch)) {
+        if (v === undefined) {
+          delete next[k as keyof ClassroomPreferenceOverride]
+        } else {
+          ;(next as Record<string, unknown>)[k] = v
+        }
       }
-    }
-    if (Object.keys(next).length === 0) {
-      delete all[classroomId.value]
-    } else {
-      all[classroomId.value] = next
-    }
-    if (Object.keys(all).length === 0) {
-      await overridesPref.reset()
-    } else {
-      await overridesPref.set(all)
-    }
+      if (Object.keys(next).length === 0) {
+        delete all[targetRoomId]
+      } else {
+        all[targetRoomId] = next
+      }
+      return Object.keys(all).length === 0 ? null : all
+    })
   } catch (e) {
     prefError.value = String(e)
   } finally {
-    prefBusy.value = null
+    if (prefBusy.value === busyKey) prefBusy.value = null
   }
 }
 
 async function resetRoomOverrides() {
   prefBusy.value = 'room-all'
   prefError.value = ''
+  const targetRoomId = classroomId.value
   try {
-    const all = { ...overridesPref.value.value }
-    delete all[classroomId.value]
-    if (Object.keys(all).length === 0) {
-      await overridesPref.reset()
-    } else {
-      await overridesPref.set(all)
-    }
+    await overridesPref.update((current) => {
+      const all = { ...current }
+      delete all[targetRoomId]
+      return Object.keys(all).length === 0 ? null : all
+    })
   } catch (e) {
     prefError.value = String(e)
   } finally {
-    prefBusy.value = null
+    if (prefBusy.value === 'room-all') prefBusy.value = null
   }
 }
 
@@ -207,12 +205,22 @@ async function handleLeave() {
             variant="ghost"
             size="xs"
             :loading="prefBusy === 'room-all'"
+            :disabled="!overridesPref.available.value"
             data-testid="classroom-reset-overrides"
             @click="resetRoomOverrides"
           >
             {{ $t('classrooms.settings.personalPreferences.resetAllRoom') }}
           </AppButton>
         </div>
+
+        <p
+          v-if="overridesPref.loading.value || memberPanelPref.loading.value"
+          role="status"
+          class="text-xs text-muted-foreground"
+          data-testid="classroom-prefs-loading"
+        >
+          {{ $t('common.actions.loading') }}
+        </p>
 
         <div class="space-y-3">
           <!-- Pin classroom -->
@@ -226,6 +234,7 @@ async function handleLeave() {
                   :show-reset="pinnedIsOverride"
                   :reset-label="$t('classrooms.settings.personalPreferences.removeOverride')"
                   :resetting="prefBusy === 'pinned'"
+                  :reset-disabled="!overridesPref.available.value"
                   @reset="updateRoomOverride('pinned', { pinned: undefined })"
                 />
               </div>
@@ -233,7 +242,7 @@ async function handleLeave() {
             </div>
             <AppSwitch
               :model-value="effectivePinned"
-              :disabled="prefBusy === 'pinned'"
+              :disabled="!overridesPref.available.value"
               :label="$t('classrooms.settings.personalPreferences.pinLabel')"
               data-testid="classroom-pref-pin"
               @update:model-value="(next: boolean) => updateRoomOverride('pinned', { pinned: next })"
@@ -251,6 +260,7 @@ async function handleLeave() {
                   :show-reset="compactIsOverride"
                   :reset-label="$t('classrooms.settings.personalPreferences.removeOverride')"
                   :resetting="prefBusy === 'compact'"
+                  :reset-disabled="!overridesPref.available.value"
                   @reset="updateRoomOverride('compact', { compact_messages: undefined })"
                 />
               </div>
@@ -258,7 +268,7 @@ async function handleLeave() {
             </div>
             <AppSwitch
               :model-value="effectiveCompact"
-              :disabled="prefBusy === 'compact'"
+              :disabled="!overridesPref.available.value"
               :label="$t('classrooms.settings.personalPreferences.compactLabel')"
               data-testid="classroom-pref-compact"
               @update:model-value="(next: boolean) => updateRoomOverride('compact', { compact_messages: next })"
@@ -277,6 +287,7 @@ async function handleLeave() {
                 :show-reset="channelTypeIsOverride"
                 :reset-label="$t('classrooms.settings.personalPreferences.removeOverride')"
                 :resetting="prefBusy === 'channel-type'"
+                :reset-disabled="!overridesPref.available.value"
                 @reset="updateRoomOverride('channel-type', { default_channel_type: undefined })"
               />
             </div>
@@ -286,9 +297,9 @@ async function handleLeave() {
             <select
               id="classroom-channel-type-pref"
               :value="effectiveChannelType"
-              :disabled="prefBusy === 'channel-type'"
+              :disabled="!overridesPref.available.value"
               data-testid="classroom-pref-channel-type"
-              class="w-full sm:w-64 min-h-10 rounded-lg border border-border bg-muted px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
+              class="w-full sm:w-64 min-h-10 rounded-lg border border-border bg-muted px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none disabled:opacity-60"
               @change="updateRoomOverride('channel-type', { default_channel_type: ($event.target as HTMLSelectElement).value as ClassroomChannelType })"
             >
               <option v-for="option in CLASSROOM_CHANNEL_TYPE_VALUES" :key="option" :value="option">
@@ -308,6 +319,7 @@ async function handleLeave() {
                   :show-reset="memberPanelPref.isOverride.value"
                   :reset-label="$t('classrooms.settings.personalPreferences.resetDefault')"
                   :resetting="prefBusy === 'member-panel'"
+                  :reset-disabled="!memberPanelPref.available.value"
                   @reset="runProfileDefault('member-panel', () => memberPanelPref.reset())"
                 />
               </div>
@@ -315,7 +327,7 @@ async function handleLeave() {
             </div>
             <AppSwitch
               :model-value="memberPanelPref.value.value"
-              :disabled="prefBusy === 'member-panel'"
+              :disabled="!memberPanelPref.available.value || memberPanelPref.saving.value"
               :label="$t('classrooms.settings.personalPreferences.memberPanelLabel')"
               data-testid="classroom-pref-member-panel"
               @update:model-value="(next: boolean) => runProfileDefault('member-panel', () => memberPanelPref.set(next))"

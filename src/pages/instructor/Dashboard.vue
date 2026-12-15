@@ -38,6 +38,9 @@ const showDraftsPref = useRolePreference(ROLE_PREFERENCE_KEYS.INSTRUCTOR_DASHBOA
 const hasAnyOverride = computed(
   () => densityPref.isOverride.value || sortPref.isOverride.value || showDraftsPref.isOverride.value,
 )
+const prefsLoading = computed(
+  () => densityPref.loading.value || sortPref.loading.value || showDraftsPref.loading.value,
+)
 const hasMultipleRoles = computed(() => roles.value.length > 1)
 
 const totals = computed(() => ({
@@ -178,12 +181,17 @@ function score(c: CourseOverview): string {
           variant="ghost"
           size="xs"
           :loading="busyPref === 'all'"
+          :disabled="!densityPref.available.value || !sortPref.available.value || !showDraftsPref.available.value"
           data-testid="instructor-prefs-reset-all"
           @click="resetAllPreferences"
         >
           {{ $t('instructor.dashboard.preferences.resetAll') }}
         </AppButton>
       </div>
+
+      <p v-if="prefsLoading" role="status" class="text-xs text-muted-foreground" data-testid="instructor-prefs-loading">
+        {{ $t('common.actions.loading') }}
+      </p>
 
       <div class="grid gap-4 sm:grid-cols-3">
         <!-- Sort order -->
@@ -198,15 +206,16 @@ function score(c: CourseOverview): string {
               :show-reset="sortPref.isOverride.value"
               :reset-label="$t('instructor.dashboard.preferences.reset')"
               :resetting="busyPref === 'sort'"
+              :reset-disabled="!sortPref.available.value"
               @reset="runPref('sort', () => sortPref.reset())"
             />
           </div>
           <select
             id="instructor-sort-select"
             :value="sortPref.value.value"
-            :disabled="busyPref === 'sort'"
+            :disabled="!sortPref.available.value || sortPref.saving.value"
             data-testid="instructor-sort-select"
-            class="w-full min-h-10 rounded-lg border border-border bg-muted px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
+            class="w-full min-h-10 rounded-lg border border-border bg-muted px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none disabled:opacity-60"
             @change="runPref('sort', () => sortPref.set(($event.target as HTMLSelectElement).value as InstructorDashboardSort))"
           >
             <option v-for="option in INSTRUCTOR_SORT_VALUES" :key="option" :value="option">
@@ -227,15 +236,16 @@ function score(c: CourseOverview): string {
               :show-reset="densityPref.isOverride.value"
               :reset-label="$t('instructor.dashboard.preferences.reset')"
               :resetting="busyPref === 'density'"
+              :reset-disabled="!densityPref.available.value"
               @reset="runPref('density', () => densityPref.reset())"
             />
           </div>
           <select
             id="instructor-density-select"
             :value="densityPref.value.value"
-            :disabled="busyPref === 'density'"
+            :disabled="!densityPref.available.value || densityPref.saving.value"
             data-testid="instructor-density-select"
-            class="w-full min-h-10 rounded-lg border border-border bg-muted px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
+            class="w-full min-h-10 rounded-lg border border-border bg-muted px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none disabled:opacity-60"
             @change="runPref('density', () => densityPref.set(($event.target as HTMLSelectElement).value as InstructorDashboardDensity))"
           >
             <option v-for="option in INSTRUCTOR_DENSITY_VALUES" :key="option" :value="option">
@@ -256,13 +266,14 @@ function score(c: CourseOverview): string {
               :show-reset="showDraftsPref.isOverride.value"
               :reset-label="$t('instructor.dashboard.preferences.reset')"
               :resetting="busyPref === 'drafts'"
+              :reset-disabled="!showDraftsPref.available.value"
               @reset="runPref('drafts', () => showDraftsPref.reset())"
             />
           </div>
           <div class="flex items-center gap-3 pt-1">
             <AppSwitch
               :model-value="showDraftsPref.value.value"
-              :disabled="busyPref === 'drafts'"
+              :disabled="!showDraftsPref.available.value || showDraftsPref.saving.value"
               :label="$t('instructor.dashboard.preferences.showDraftsLabel')"
               data-testid="instructor-show-drafts-switch"
               @update:model-value="(next: boolean) => runPref('drafts', () => showDraftsPref.set(next))"

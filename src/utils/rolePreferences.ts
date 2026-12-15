@@ -70,9 +70,9 @@ export const GUARDIAN_CHILD_TAB_VALUES: readonly GuardianChildTab[] = [
 /**
  * Canonical setting key definitions owned by tracks 12–14.
  *
- * Keys with `registeredInMain: false` are standalone definitions ready to be
- * wired into `src-tauri/src/settings/registry.rs` (`keys`, `all_entries!`,
- * `lookup!`) by the settings registry owner.
+ * Keys with `registeredInMain: false` are standalone definitions wired into
+ * `src-tauri/src/settings/registry.rs` (`keys`, `all_entries!`, `lookup!`)
+ * by the shared settings registry integration.
  */
 export const ROLE_PREFERENCE_KEYS = {
   // Track 12 — Instructor dashboard & classroom preferences
@@ -261,25 +261,57 @@ export function normalizeChildViewOverrides(raw: unknown): GuardianChildViewOver
   return out
 }
 
-// Session-only fallback for standalone keys that are not yet wired into
-// `src-tauri/src/settings/registry.rs`. Cleared on profile lock so values
-// never leak across profiles.
-const unregisteredFallback = ref<Record<string, unknown>>({})
+// Per-key serialized write queues so rapid edits (especially read-modify-write
+// updates on JSON override maps) never clobber one another.
+const keyQueues = new Map<string, Promise<void>>()
+const inflightCounts = ref<Record<string, number>>({})
+let sessionGeneration = 0
 
 onProfileLocked(() => {
-  unregisteredFallback.value = {}
+  sessionGeneration += 1
+  keyQueues.clear()
+  inflightCounts.value = {}
 })
 
-export function clearUnregisteredRolePreferenceFallback(): void {
-  unregisteredFallback.value = {}
+function bumpInflight(key: string, delta: 1 | -1): void {
+  const next = Math.max(0, (inflightCounts.value[key] ?? 0) + delta)
+  if (next === 0) {
+    const copy = { ...inflightCounts.value }
+    delete copy[key]
+    inflightCounts.value = copy
+  } else {
+    inflightCounts.value = { ...inflightCounts.value, [key]: next }
+  }
 }
 
-function valuesEqual(a: unknown, b: unknown): boolean {
-  if (a === b) return true
-  if (a && b && typeof a === 'object' && typeof b === 'object') {
-    return JSON.stringify(a) === JSON.stringify(b)
-  }
-  return false
+function enqueueKeyOperation(key: string, task: () => Promise<void>): Promise<void> {
+  const gen = sessionGeneration
+  const previous = keyQueues.get(key) ?? Promise.resolve()
+  bumpInflight(key, 1)
+
+  const run = previous
+    .catch(() => undefined)
+    .then(async () => {
+      if (gen !== sessionGeneration) {
+        throw new Error(`Preference update cancelled because the profile locked (${key})`)
+      }
+      await task()
+    })
+
+  const settled = run.then(
+    () => undefined,
+    () => undefined,
+  )
+  keyQueues.set(key, settled)
+
+  return run.finally(() => {
+    if (gen === sessionGeneration) {
+      bumpInflight(key, -1)
+    }
+    if (keyQueues.get(key) === settled) {
+      keyQueues.delete(key)
+    }
+  })
 }
 
 export interface RolePreferenceHandle<T> {
@@ -287,19 +319,25 @@ export interface RolePreferenceHandle<T> {
   readonly value: ComputedRef<T>
   readonly isOverride: ComputedRef<boolean>
   readonly isRegistered: ComputedRef<boolean>
+  readonly loading: ComputedRef<boolean>
+  readonly available: ComputedRef<boolean>
+  readonly saving: ComputedRef<boolean>
   readonly provenance: ComputedRef<'inherited_default' | 'custom_override'>
   set: (next: T) => Promise<void>
+  /**
+   * Serialized read-modify-write for this key. `updater` receives the latest
+   * committed value when its turn arrives in the per-key queue; returning
+   * `null` resets the setting back to its registry default.
+   */
+  update: (updater: (current: T) => T | null) => Promise<void>
   reset: () => Promise<void>
 }
 
 /**
- * Role-scoped preference backed by `useSetting<T>` with explicit provenance
- * (`inherited_default` vs `custom_override`) and clean reset back to default.
- *
- * When a standalone key is not yet registered in the backend registry, reads
- * return its declared default (or session-local choice) and `isRegistered`
- * reports `false` honestly so the UI never implies backend persistence that
- * has not yet been wired.
+ * Role-scoped preference backed strictly by `useSetting<T>` and the backend
+ * settings registry. Never fabricates persistence for unregistered or loading
+ * keys: writes reject honestly when the key is unavailable, and concurrent
+ * writes on the same key are serialized so rapid edits never lose updates.
  */
 export function useRolePreference<T>(
   definition: SettingKeyDefinition<T>,
@@ -310,15 +348,18 @@ export function useRolePreference<T>(
 
   const entry = computed(() => settingsStore?.byKey?.value?.get(definition.key) ?? null)
   const isRegistered = computed(() => entry.value !== null)
+  const loading = computed(
+    () =>
+      Boolean(settingsStore?.loading?.value) ||
+      (settingsStore?.ready?.value === false && entry.value === null),
+  )
+  const available = computed(() => isRegistered.value && !loading.value)
+  const saving = computed(() => (inflightCounts.value[definition.key] ?? 0) > 0)
 
   const coerce = (raw: unknown): T => {
     if (normalize) return normalize(raw)
     if (definition.allowedValues && typeof definition.defaultValue === 'string') {
-      return normalizeEnum(
-        raw,
-        definition.allowedValues,
-        definition.defaultValue,
-      ) as T
+      return normalizeEnum(raw, definition.allowedValues, definition.defaultValue) as T
     }
     if (definition.kind === 'bool') {
       return (typeof raw === 'boolean' ? raw : definition.defaultValue) as T
@@ -326,51 +367,51 @@ export function useRolePreference<T>(
     return (raw === null || raw === undefined ? definition.defaultValue : raw) as T
   }
 
-  const value = computed<T>(() => {
-    if (isRegistered.value) {
-      return coerce(setting.ref.value)
-    }
-    if (Object.prototype.hasOwnProperty.call(unregisteredFallback.value, definition.key)) {
-      return coerce(unregisteredFallback.value[definition.key])
-    }
-    return coerce(setting.ref.value)
-  })
+  const readCurrent = (): T => (entry.value ? coerce(setting.ref.value) : definition.defaultValue)
 
-  const isOverride = computed<boolean>(() => {
-    if (entry.value) {
-      return !entry.value.is_default
-    }
-    if (Object.prototype.hasOwnProperty.call(unregisteredFallback.value, definition.key)) {
-      return !valuesEqual(value.value, definition.defaultValue)
-    }
-    return !valuesEqual(value.value, definition.defaultValue)
-  })
+  const value = computed<T>(readCurrent)
+
+  const isOverride = computed<boolean>(() => (entry.value ? !entry.value.is_default : false))
 
   const provenance = computed<'inherited_default' | 'custom_override'>(() =>
     isOverride.value ? 'custom_override' : 'inherited_default',
   )
 
-  async function set(next: T): Promise<void> {
-    const normalized = coerce(next)
-    if (isRegistered.value) {
-      await setting.set(normalized)
-      return
+  function ensureAvailable(): void {
+    if (loading.value) {
+      throw new Error(`Setting "${definition.key}" is still loading`)
     }
-    unregisteredFallback.value = {
-      ...unregisteredFallback.value,
-      [definition.key]: normalized,
+    if (!entry.value) {
+      throw new Error(`Setting "${definition.key}" is not available in the backend registry`)
     }
   }
 
-  async function reset(): Promise<void> {
-    if (isRegistered.value) {
+  function set(next: T): Promise<void> {
+    const normalized = coerce(next)
+    return enqueueKeyOperation(definition.key, async () => {
+      ensureAvailable()
+      await setting.set(normalized)
+    })
+  }
+
+  function update(updater: (current: T) => T | null): Promise<void> {
+    return enqueueKeyOperation(definition.key, async () => {
+      ensureAvailable()
+      const current = readCurrent()
+      const next = updater(current)
+      if (next === null) {
+        await setting.reset()
+        return
+      }
+      await setting.set(coerce(next))
+    })
+  }
+
+  function reset(): Promise<void> {
+    return enqueueKeyOperation(definition.key, async () => {
+      ensureAvailable()
       await setting.reset()
-    }
-    if (Object.prototype.hasOwnProperty.call(unregisteredFallback.value, definition.key)) {
-      const copy = { ...unregisteredFallback.value }
-      delete copy[definition.key]
-      unregisteredFallback.value = copy
-    }
+    })
   }
 
   return {
@@ -378,8 +419,12 @@ export function useRolePreference<T>(
     value,
     isOverride,
     isRegistered,
+    loading,
+    available,
+    saving,
     provenance,
     set,
+    update,
     reset,
   }
 }

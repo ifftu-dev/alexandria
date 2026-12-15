@@ -100,6 +100,7 @@ const savedDefaultTab = computed<GuardianChildTab | undefined>(
 const effectiveDefaultTab = computed<GuardianChildTab>(() => savedDefaultTab.value ?? 'overview')
 const hasDefaultTabOverride = computed(() => savedDefaultTab.value !== undefined)
 const savingTabPref = ref(false)
+const tabPrefError = ref('')
 const selectedTab = ref<GuardianChildTab | null>(null)
 
 const activeTab = computed<GuardianChildTab>({
@@ -109,19 +110,20 @@ const activeTab = computed<GuardianChildTab>({
 
 async function setChildDefaultTab(next: GuardianChildTab) {
   savingTabPref.value = true
+  tabPrefError.value = ''
   try {
-    const all = { ...childOverridesPref.value.value }
-    if (next === 'overview') {
-      delete all[linkId]
-    } else {
-      all[linkId] = { ...(all[linkId] ?? {}), default_tab: next }
-    }
-    if (Object.keys(all).length === 0) {
-      await childOverridesPref.reset()
-    } else {
-      await childOverridesPref.set(all)
-    }
+    await childOverridesPref.update((current) => {
+      const all = { ...current }
+      if (next === 'overview') {
+        delete all[linkId]
+      } else {
+        all[linkId] = { ...(current[linkId] ?? {}), default_tab: next }
+      }
+      return Object.keys(all).length === 0 ? null : all
+    })
     selectedTab.value = next
+  } catch (e) {
+    tabPrefError.value = String(e)
   } finally {
     savingTabPref.value = false
   }
@@ -247,21 +249,25 @@ function pct(v: number | null): string {
           :show-reset="hasDefaultTabOverride"
           :reset-label="$t('guardian.preferences.removeOverride')"
           :resetting="savingTabPref"
+          :reset-disabled="!childOverridesPref.available.value"
           @reset="resetChildDefaultTab"
         />
       </div>
       <select
         id="child-default-tab-select"
         :value="effectiveDefaultTab"
-        :disabled="savingTabPref"
+        :disabled="!childOverridesPref.available.value || childOverridesPref.saving.value"
         data-testid="child-default-tab-select"
-        class="min-h-9 rounded-lg border border-border bg-muted px-2.5 py-1 text-xs text-foreground focus:border-primary focus:outline-none"
+        class="min-h-9 rounded-lg border border-border bg-muted px-2.5 py-1 text-xs text-foreground focus:border-primary focus:outline-none disabled:opacity-60"
         @change="setChildDefaultTab(($event.target as HTMLSelectElement).value as GuardianChildTab)"
       >
         <option v-for="tabKey in GUARDIAN_CHILD_TAB_VALUES" :key="tabKey" :value="tabKey">
           {{ tabs.find(item => item.key === tabKey)?.label ?? tabKey }}
         </option>
       </select>
+      <p v-if="tabPrefError" role="alert" class="w-full text-xs text-destructive" data-testid="child-tab-pref-error">
+        {{ tabPrefError }}
+      </p>
     </div>
     <AppTabs v-if="link && link.status !== 'pending'" v-model="activeTab" :tabs="tabs" />
 

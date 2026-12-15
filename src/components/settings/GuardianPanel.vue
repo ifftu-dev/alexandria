@@ -121,12 +121,22 @@ async function generateInvite() {
           variant="ghost"
           size="xs"
           :loading="prefBusy === 'all'"
+          :disabled="!startScreenPref.available.value || !highContrastPref.available.value"
           data-testid="guardian-prefs-reset-all"
           @click="resetAllGuardianPrefs"
         >
           {{ $t('guardian.preferences.resetAll') }}
         </AppButton>
       </div>
+
+      <p
+        v-if="startScreenPref.loading.value || highContrastPref.loading.value"
+        role="status"
+        class="text-xs text-muted-foreground"
+        data-testid="guardian-prefs-loading"
+      >
+        {{ $t('common.actions.loading') }}
+      </p>
 
       <div class="space-y-3">
         <!-- Start screen -->
@@ -141,6 +151,7 @@ async function generateInvite() {
               :show-reset="startScreenPref.isOverride.value"
               :reset-label="$t('guardian.preferences.reset')"
               :resetting="prefBusy === 'start'"
+              :reset-disabled="!startScreenPref.available.value"
               @reset="runPref('start', () => startScreenPref.reset())"
             />
           </div>
@@ -148,9 +159,9 @@ async function generateInvite() {
           <select
             id="guardian-panel-start-screen"
             :value="startScreenPref.value.value"
-            :disabled="prefBusy === 'start'"
+            :disabled="!startScreenPref.available.value || startScreenPref.saving.value"
             data-testid="guardian-start-screen-select"
-            class="w-full sm:w-64 min-h-10 rounded-lg border border-border bg-muted px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
+            class="w-full sm:w-64 min-h-10 rounded-lg border border-border bg-muted px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none disabled:opacity-60"
             @change="runPref('start', () => startScreenPref.set(($event.target as HTMLSelectElement).value as GuardianStartScreen))"
           >
             <option v-for="option in GUARDIAN_START_SCREEN_VALUES" :key="option" :value="option">
@@ -170,6 +181,7 @@ async function generateInvite() {
                 :show-reset="highContrastPref.isOverride.value"
                 :reset-label="$t('guardian.preferences.reset')"
                 :resetting="prefBusy === 'contrast'"
+                :reset-disabled="!highContrastPref.available.value"
                 @reset="runPref('contrast', () => highContrastPref.reset())"
               />
             </div>
@@ -177,7 +189,7 @@ async function generateInvite() {
           </div>
           <AppSwitch
             :model-value="highContrastPref.value.value"
-            :disabled="prefBusy === 'contrast'"
+            :disabled="!highContrastPref.available.value || highContrastPref.saving.value"
             :label="$t('guardian.notebook.contrast')"
             data-testid="guardian-high-contrast-switch"
             @update:model-value="(next: boolean) => runPref('contrast', () => highContrastPref.set(next))"

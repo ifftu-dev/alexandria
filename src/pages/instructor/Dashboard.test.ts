@@ -2,16 +2,21 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed, ref } from 'vue'
+import type { SettingEntry } from '@/composables/useSettings'
 import Dashboard from './Dashboard.vue'
 import instructor from '@/locales/en/instructor.json'
 import common from '@/locales/en/common.json'
-import { clearUnregisteredRolePreferenceFallback } from '@/utils/rolePreferences'
 
 const mocks = vi.hoisted(() => ({
   invoke: vi.fn(),
   push: vi.fn(),
   roles: ['learner', 'instructor', 'parent'] as string[],
+  failNextSet: false,
 }))
+
+const mockEntries = ref(new Map<string, SettingEntry>())
+const mockReady = ref(true)
+const mockLoading = ref(false)
 
 vi.mock('@/composables/useLocalApi', () => ({ useLocalApi: () => ({ invoke: mocks.invoke }) }))
 vi.mock('vue-router', () => ({ useRouter: () => ({ push: mocks.push }) }))
@@ -22,13 +27,45 @@ vi.mock('@/composables/useAccountStatus', () => ({
   }),
 }))
 vi.mock('@/composables/useSettings', () => ({
-  useSettings: () => ({ byKey: computed(() => new Map()) }),
-  useSetting: () => ({
-    value: null,
-    ref: ref(null),
-    set: vi.fn(),
-    reset: vi.fn(),
+  useSettings: () => ({
+    byKey: computed(() => mockEntries.value),
+    ready: mockReady,
+    loading: mockLoading,
   }),
+  useSetting: <T>(key: string) => {
+    const local = computed<T | null>(() => {
+      const entry = mockEntries.value.get(key)
+      if (!entry) return null
+      if (entry.kind === 'bool') return (entry.current_value === 'true') as T
+      return entry.current_value as T
+    })
+    return {
+      get value() {
+        return local.value
+      },
+      ref: local,
+      set: async (next: T) => {
+        if (mocks.failNextSet) {
+          mocks.failNextSet = false
+          throw new Error('backend write failed')
+        }
+        const existing = mockEntries.value.get(key)
+        if (existing) {
+          const copy = new Map(mockEntries.value)
+          copy.set(key, { ...existing, current_value: String(next), is_default: false })
+          mockEntries.value = copy
+        }
+      },
+      reset: async () => {
+        const existing = mockEntries.value.get(key)
+        if (existing) {
+          const copy = new Map(mockEntries.value)
+          copy.set(key, { ...existing, current_value: existing.default_value, is_default: true })
+          mockEntries.value = copy
+        }
+      },
+    }
+  },
 }))
 
 const sampleCourses = [
@@ -67,6 +104,53 @@ const sampleCourses = [
   },
 ]
 
+function seedInstructorRegistry() {
+  mockEntries.value = new Map<string, SettingEntry>([
+    [
+      'instructor.dashboard_density',
+      {
+        key: 'instructor.dashboard_density',
+        scope: 'sync',
+        category: 'Instructor',
+        label: '',
+        description: '',
+        kind: 'string',
+        default_value: 'comfortable',
+        current_value: 'comfortable',
+        is_default: true,
+      },
+    ],
+    [
+      'instructor.dashboard_sort',
+      {
+        key: 'instructor.dashboard_sort',
+        scope: 'sync',
+        category: 'Instructor',
+        label: '',
+        description: '',
+        kind: 'string',
+        default_value: 'recent_activity',
+        current_value: 'recent_activity',
+        is_default: true,
+      },
+    ],
+    [
+      'instructor.dashboard_show_drafts',
+      {
+        key: 'instructor.dashboard_show_drafts',
+        scope: 'sync',
+        category: 'Instructor',
+        label: '',
+        description: '',
+        kind: 'bool',
+        default_value: 'true',
+        current_value: 'true',
+        is_default: true,
+      },
+    ],
+  ])
+}
+
 function mountDashboard() {
   return mount(Dashboard, {
     global: {
@@ -76,7 +160,10 @@ function mountDashboard() {
 }
 
 beforeEach(() => {
-  clearUnregisteredRolePreferenceFallback()
+  seedInstructorRegistry()
+  mockReady.value = true
+  mockLoading.value = false
+  mocks.failNextSet = false
   mocks.invoke.mockReset()
   mocks.push.mockReset()
   mocks.roles = ['learner', 'instructor', 'parent']
@@ -92,7 +179,6 @@ describe('Instructor Dashboard preferences', () => {
     const wrapper = mountDashboard()
     await flushPromises()
 
-    // Default sort: most recent activity (Beta Geometry, Alpha Algebra, Draft Physics).
     expect(wrapper.findAll('[data-testid="instructor-course-row"]').map((r) => r.text())).toEqual([
       expect.stringContaining('Beta Geometry'),
       expect.stringContaining('Alpha Algebra'),
@@ -104,28 +190,49 @@ describe('Instructor Dashboard preferences', () => {
     expect(panel.text()).toContain(instructor.dashboard.preferences.multiRoleNote)
     expect(panel.findAll('[data-provenance="inherited_default"]').length).toBe(3)
 
-    // Change sort to pending_reviews -> Alpha Algebra (5) first.
     await wrapper.get('[data-testid="instructor-sort-select"]').setValue('pending_reviews')
     await flushPromises()
     expect(wrapper.findAll('[data-testid="instructor-course-row"]')[0]?.text()).toContain('Alpha Algebra')
 
-    // Change density to compact.
     await wrapper.get('[data-testid="instructor-density-select"]').setValue('compact')
     await flushPromises()
     expect(wrapper.get('table').attributes('data-density')).toBe('compact')
 
-    // Hide draft courses -> Draft Physics hidden and notice shown.
     await wrapper.get('[data-testid="instructor-show-drafts-switch"]').trigger('click')
     await flushPromises()
     expect(wrapper.findAll('[data-testid="instructor-course-row"]')).toHaveLength(2)
     expect(wrapper.find('[data-testid="instructor-hidden-drafts-note"]').exists()).toBe(true)
     expect(panel.findAll('[data-provenance="custom_override"]').length).toBe(3)
 
-    // Reset all restores defaults.
     await wrapper.get('[data-testid="instructor-prefs-reset-all"]').trigger('click')
     await flushPromises()
     expect(wrapper.findAll('[data-testid="instructor-course-row"]')).toHaveLength(3)
     expect(wrapper.get('table').attributes('data-density')).toBe('comfortable')
     expect(panel.findAll('[data-provenance="inherited_default"]').length).toBe(3)
+  })
+
+  it('disables preference controls while loading and surfaces save failures honestly', async () => {
+    mockReady.value = false
+    mockLoading.value = true
+    mockEntries.value = new Map()
+
+    const wrapper = mountDashboard()
+    await flushPromises()
+    await wrapper.get('[data-testid="instructor-prefs-toggle"]').trigger('click')
+
+    expect(wrapper.find('[data-testid="instructor-prefs-loading"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="instructor-sort-select"]').attributes('disabled')).toBeDefined()
+
+    // Once loaded, a backend write failure surfaces an alert without mutating the table.
+    seedInstructorRegistry()
+    mockReady.value = true
+    mockLoading.value = false
+    await flushPromises()
+
+    mocks.failNextSet = true
+    await wrapper.get('[data-testid="instructor-density-select"]').setValue('compact')
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toContain('backend write failed')
+    expect(wrapper.get('table').attributes('data-density')).toBe('comfortable')
   })
 })

@@ -3,76 +3,86 @@ import { computed, ref } from 'vue'
 import type { SettingEntry } from '@/composables/useSettings'
 
 const storeState = vi.hoisted(() => ({
-  entries: new Map<string, SettingEntry>(),
   setCalls: [] as Array<{ key: string; value: unknown }>,
   resetCalls: [] as string[],
+  setImpl: null as ((key: string, value: unknown) => Promise<void>) | null,
 }))
+
+const mockEntries = ref(new Map<string, SettingEntry>())
+const mockReady = ref(true)
+const mockLoading = ref(false)
 
 vi.mock('@/composables/useProfiles', () => ({
   onProfileLocked: vi.fn(),
 }))
 
-vi.mock('@/composables/useSettings', () => {
-  const mapRef = ref(new Map<string, SettingEntry>())
-  const syncMap = () => {
-    mapRef.value = new Map(storeState.entries)
-  }
-  return {
-    useSettings: () => ({
-      byKey: computed(() => {
-        syncMap()
-        return mapRef.value
-      }),
-    }),
-    useSetting: <T>(key: string) => {
-      const local = computed<T | null>(() => {
-        syncMap()
-        const entry = mapRef.value.get(key)
-        if (!entry) return null
-        if (entry.kind === 'bool') return (entry.current_value === 'true') as T
-        if (entry.kind === 'json') return JSON.parse(entry.current_value) as T
-        return entry.current_value as T
-      })
-      return {
-        get value() { return local.value },
-        ref: local,
-        set: async (next: T) => {
-          storeState.setCalls.push({ key, value: next })
-          const existing = storeState.entries.get(key)
-          if (existing) {
-            const encoded = existing.kind === 'json' ? JSON.stringify(next) : String(next)
-            storeState.entries.set(key, { ...existing, current_value: encoded, is_default: false })
-            syncMap()
-          }
-        },
-        reset: async () => {
-          storeState.resetCalls.push(key)
-          const existing = storeState.entries.get(key)
-          if (existing) {
-            storeState.entries.set(key, { ...existing, current_value: existing.default_value, is_default: true })
-            syncMap()
-          }
-        },
-      }
-    },
-  }
-})
+vi.mock('@/composables/useSettings', () => ({
+  useSettings: () => ({
+    byKey: computed(() => mockEntries.value),
+    ready: mockReady,
+    loading: mockLoading,
+  }),
+  useSetting: <T>(key: string) => {
+    const local = computed<T | null>(() => {
+      const entry = mockEntries.value.get(key)
+      if (!entry) return null
+      if (entry.kind === 'bool') return (entry.current_value === 'true') as T
+      if (entry.kind === 'json') return JSON.parse(entry.current_value) as T
+      return entry.current_value as T
+    })
+    return {
+      get value() {
+        return local.value
+      },
+      ref: local,
+      set: async (next: T) => {
+        storeState.setCalls.push({ key, value: next })
+        if (storeState.setImpl) {
+          await storeState.setImpl(key, next)
+        }
+        const existing = mockEntries.value.get(key)
+        if (existing) {
+          const encoded = existing.kind === 'json' ? JSON.stringify(next) : String(next)
+          const copy = new Map(mockEntries.value)
+          copy.set(key, { ...existing, current_value: encoded, is_default: false })
+          mockEntries.value = copy
+        }
+      },
+      reset: async () => {
+        storeState.resetCalls.push(key)
+        const existing = mockEntries.value.get(key)
+        if (existing) {
+          const copy = new Map(mockEntries.value)
+          copy.set(key, { ...existing, current_value: existing.default_value, is_default: true })
+          mockEntries.value = copy
+        }
+      },
+    }
+  },
+}))
 
 import {
   ROLE_PREFERENCE_KEYS,
   STANDALONE_NEW_SETTING_KEYS,
-  clearUnregisteredRolePreferenceFallback,
   normalizeChildViewOverrides,
   normalizeClassroomOverrides,
   normalizeEnum,
   useRolePreference,
 } from './rolePreferences'
 
+function seedEntry(entry: SettingEntry) {
+  const copy = new Map(mockEntries.value)
+  copy.set(entry.key, entry)
+  mockEntries.value = copy
+}
+
 beforeEach(() => {
-  storeState.entries.clear()
+  mockEntries.value = new Map()
+  mockReady.value = true
+  mockLoading.value = false
   storeState.setCalls = []
   storeState.resetCalls = []
-  clearUnregisteredRolePreferenceFallback()
+  storeState.setImpl = null
 })
 
 describe('rolePreferences definitions and normalizers', () => {
@@ -120,7 +130,7 @@ describe('rolePreferences definitions and normalizers', () => {
 
 describe('useRolePreference', () => {
   it('tracks inherited default vs custom override and persists registered keys via useSetting', async () => {
-    storeState.entries.set('guardian.start_screen', {
+    seedEntry({
       key: 'guardian.start_screen',
       scope: 'sync',
       category: 'Guardian',
@@ -134,15 +144,14 @@ describe('useRolePreference', () => {
 
     const pref = useRolePreference(ROLE_PREFERENCE_KEYS.GUARDIAN_START_SCREEN)
     expect(pref.isRegistered.value).toBe(true)
+    expect(pref.available.value).toBe(true)
     expect(pref.value.value).toBe('notebooks')
     expect(pref.provenance.value).toBe('inherited_default')
-    expect(pref.isOverride.value).toBe(false)
 
     await pref.set('planner')
     expect(storeState.setCalls).toEqual([{ key: 'guardian.start_screen', value: 'planner' }])
     expect(pref.value.value).toBe('planner')
     expect(pref.provenance.value).toBe('custom_override')
-    expect(pref.isOverride.value).toBe(true)
 
     await pref.reset()
     expect(storeState.resetCalls).toEqual(['guardian.start_screen'])
@@ -150,19 +159,74 @@ describe('useRolePreference', () => {
     expect(pref.provenance.value).toBe('inherited_default')
   })
 
-  it('reports unregistered standalone keys honestly and supports session override + reset', async () => {
+  it('rejects writes honestly when a key is unregistered or still loading (no fake fallback)', async () => {
     const pref = useRolePreference(ROLE_PREFERENCE_KEYS.INSTRUCTOR_DASHBOARD_DENSITY)
     expect(pref.isRegistered.value).toBe(false)
+    expect(pref.available.value).toBe(false)
     expect(pref.value.value).toBe('comfortable')
-    expect(pref.provenance.value).toBe('inherited_default')
 
-    await pref.set('compact')
-    expect(storeState.setCalls).toEqual([])
-    expect(pref.value.value).toBe('compact')
-    expect(pref.provenance.value).toBe('custom_override')
-
-    await pref.reset()
+    await expect(pref.set('compact')).rejects.toThrow(/not available/i)
+    await expect(pref.reset()).rejects.toThrow(/not available/i)
     expect(pref.value.value).toBe('comfortable')
-    expect(pref.provenance.value).toBe('inherited_default')
+    expect(pref.isOverride.value).toBe(false)
+
+    mockReady.value = false
+    mockLoading.value = true
+    expect(pref.loading.value).toBe(true)
+    expect(pref.available.value).toBe(false)
+    await expect(pref.set('compact')).rejects.toThrow(/still loading/i)
+  })
+
+  it('serializes rapid concurrent JSON updates without losing edits and recovers after a save error', async () => {
+    seedEntry({
+      key: 'classrooms.classroom_overrides',
+      scope: 'sync',
+      category: 'Classrooms',
+      label: 'Per-classroom personal overrides',
+      description: '',
+      kind: 'json',
+      default_value: '{}',
+      current_value: '{}',
+      is_default: true,
+    })
+
+    let releaseFirst!: () => void
+    const firstGate = new Promise<void>((resolve) => {
+      releaseFirst = resolve
+    })
+    let callNum = 0
+    storeState.setImpl = async () => {
+      callNum += 1
+      if (callNum === 1) await firstGate
+      if (callNum === 3) throw new Error('disk full')
+    }
+
+    const pref = useRolePreference(ROLE_PREFERENCE_KEYS.CLASSROOMS_OVERRIDES, normalizeClassroomOverrides)
+
+    // Fire two rapid concurrent updates before the first write settles.
+    const p1 = pref.update((cur) => ({ ...cur, room1: { ...(cur.room1 ?? {}), pinned: true } }))
+    const p2 = pref.update((cur) => ({ ...cur, room1: { ...(cur.room1 ?? {}), compact_messages: true } }))
+
+    expect(pref.saving.value).toBe(true)
+    releaseFirst()
+    await Promise.all([p1, p2])
+
+    expect(pref.saving.value).toBe(false)
+    expect(pref.value.value).toEqual({
+      room1: { pinned: true, compact_messages: true },
+    })
+
+    // A failing write rejects honestly and does not poison subsequent queued updates.
+    await expect(
+      pref.update((cur) => ({ ...cur, room2: { pinned: true } })),
+    ).rejects.toThrow('disk full')
+    expect(pref.value.value).toEqual({
+      room1: { pinned: true, compact_messages: true },
+    })
+
+    await pref.update((cur) => ({ ...cur, room1: { ...(cur.room1 ?? {}), default_channel_type: 'announcement' } }))
+    expect(pref.value.value).toEqual({
+      room1: { pinned: true, compact_messages: true, default_channel_type: 'announcement' },
+    })
   })
 })

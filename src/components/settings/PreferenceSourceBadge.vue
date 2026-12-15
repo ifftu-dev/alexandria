@@ -11,11 +11,13 @@ const props = withDefaults(
     resetLabel?: string
     showReset?: boolean
     resetting?: boolean
+    resetDisabled?: boolean
   }>(),
   {
     resetLabel: '',
     showReset: false,
     resetting: false,
+    resetDisabled: false,
   },
 )
 
@@ -49,6 +51,7 @@ const variant = computed<'primary' | 'secondary' | 'success' | 'warning' | 'erro
       variant="ghost"
       size="xs"
       :loading="resetting"
+      :disabled="resetDisabled"
       @click="emit('reset')"
     >
       {{ resetLabel }}

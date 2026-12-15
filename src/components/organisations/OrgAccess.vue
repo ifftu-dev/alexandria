@@ -84,8 +84,11 @@ const togglingRevokedPref = ref(false)
 
 async function setShowRevokedDefault(next: boolean) {
   togglingRevokedPref.value = true
+  error.value = ''
   try {
     await showRevokedPref.set(next)
+  } catch (e) {
+    error.value = String(e)
   } finally {
     togglingRevokedPref.value = false
   }
@@ -93,8 +96,11 @@ async function setShowRevokedDefault(next: boolean) {
 
 async function resetShowRevokedDefault() {
   togglingRevokedPref.value = true
+  error.value = ''
   try {
     await showRevokedPref.reset()
+  } catch (e) {
+    error.value = String(e)
   } finally {
     togglingRevokedPref.value = false
   }
@@ -516,12 +522,13 @@ onUnmounted(() => { generation++ })
             :show-reset="showRevokedPref.isOverride.value"
             :reset-label="t('organisations.settings.resetDefault')"
             :resetting="togglingRevokedPref"
+            :reset-disabled="!showRevokedPref.available.value"
             @reset="resetShowRevokedDefault"
           />
         </div>
         <AppSwitch
           :model-value="showRevokedPref.value.value"
-          :disabled="togglingRevokedPref"
+          :disabled="!showRevokedPref.available.value || showRevokedPref.saving.value"
           :label="t('organisations.access.showRevokedDefaultLabel')"
           data-testid="org-show-revoked-switch"
           @update:model-value="setShowRevokedDefault"
