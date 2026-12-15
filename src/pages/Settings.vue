@@ -20,8 +20,9 @@ import {
 import { AppButton, AppInput, AppTextarea, AppModal, AppAlert, AppSwitch } from '@/components/ui'
 import AppearancePanel from '@/components/settings/AppearancePanel.vue'
 import NavigationPersonalizationPanel from '@/components/settings/NavigationPersonalizationPanel.vue'
-import HomeWidgetsPanel from '@/components/settings/HomeWidgetsPanel.vue'
+import WidgetConfigPanel from '@/components/settings/WidgetConfigPanel.vue'
 import WorkspacesPanel from '@/components/settings/WorkspacesPanel.vue'
+import AutomationPanel from '@/components/settings/AutomationPanel.vue'
 import KeyboardGesturesSettingsPanel from '@/components/settings/KeyboardGesturesSettingsPanel.vue'
 import ReaderFocusControls from '@/components/course/ReaderFocusControls.vue'
 import DeveloperSeedsPanel from '@/components/settings/DeveloperSeedsPanel.vue'
@@ -130,7 +131,10 @@ const SECTIONS = computed<SectionMeta[]>(() => [
       { id: 'sync-backup', keywords: ['sync', 'devices', 'paired devices', 'conflicts', 'offline', 'backup', 'recovery', 'encrypted backup'] },
     ] },
   { id: 'plugins', label: t('settings.nav.sections.plugins.label'), desc: t('settings.nav.sections.plugins.desc'),
-    keywords: ['plugin', 'install', 'uninstall', 'enable', 'disable', 'capability', 'donate', 'instructor', 'review', 'irl', 'music'] },
+    keywords: ['plugin', 'install', 'uninstall', 'enable', 'disable', 'capability', 'donate', 'instructor', 'review', 'irl', 'music', 'safe mode', 'automation', 'rules', 'reminders', 'when', 'if', 'then'],
+    groups: [
+      { id: 'automation', keywords: ['automation', 'rules', 'reminders', 'when', 'if', 'then', 'review queue'] },
+    ] },
   { id: 'guardian', label: t('settings.nav.sections.guardian.label'), desc: t('settings.nav.sections.guardian.desc'),
     keywords: ['guardian', 'parent', 'oversight', 'minor', 'ward', 'family', 'link', 'unlink'] },
   { id: 'integrity', label: t('settings.nav.sections.integrity.label'), desc: t('settings.nav.sections.integrity.desc'),
@@ -1016,7 +1020,9 @@ function onSectionClick(s: SectionMeta) {
 
                   <NavigationPersonalizationPanel />
 
-                  <HomeWidgetsPanel />
+                  <div data-settings-group="dashboard" class="scroll-mt-4">
+                    <WidgetConfigPanel />
+                  </div>
 
                   <WorkspacesPanel />
 
@@ -1169,7 +1175,12 @@ function onSectionClick(s: SectionMeta) {
                 <!-- ──────────── Plugins ──────────── -->
                 <template v-else-if="activeSection === 'plugins'">
                   <PluginSettingsView v-if="activePluginCid" :key="activePluginCid" :cid="activePluginCid" @changed="loadPluginIndex" />
-                  <PluginsPanel v-else />
+                  <template v-else>
+                    <PluginsPanel />
+                    <div data-settings-group="automation" class="scroll-mt-4 border-t border-border/60 pt-6">
+                      <AutomationPanel />
+                    </div>
+                  </template>
                 </template>
 
                 <!-- ──────────── Guardian (oversight transparency) ──────────── -->

@@ -11,6 +11,7 @@ import { initAppearanceFromSettings } from '@/composables/useAppearance'
 import { initLocaleFromSettings } from '@/composables/useLocale'
 import { initShortcutsFromSettings } from '@/composables/useKeyboardShortcuts'
 import { initTouchGesturesFromSettings, useTouchGestures } from '@/composables/useTouchGestures'
+import { initAutomationEvents } from '@/composables/useAutomationEvents'
 import { initSentinelFlagsFromSettings, useSentinel } from '@/composables/useSentinel'
 import { initUpdateCheck } from '@/composables/useAppUpdate'
 import { clearSettingsCache, useSettings } from '@/composables/useSettings'
@@ -147,6 +148,7 @@ onProfileReady(async () => {
   // path: the withdrawal is signed with the learner's own key.
   void invoke('holder_retry_withdrawals').catch(() => {})
   void startNotifications().catch(e => console.warn('[App] notifications start failed:', e))
+  void initAutomationEvents().catch(e => console.warn('[App] automation events init failed:', e))
 })
 onProfileLocked(async () => {
   notifications.teardown()

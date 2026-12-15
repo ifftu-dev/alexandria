@@ -840,6 +840,11 @@ pub mod keys {
         SYNC_CATEGORIES, SYNC_CONFLICT_STRATEGY, SYNC_PENDING_CONFLICTS,
     };
 
+    pub use crate::settings::plugin_automation_keys::{
+        AUTOMATION_REMINDERS, AUTOMATION_REVIEW_QUEUE, AUTOMATION_RULES, DASHBOARD_WIDGET_CONFIG,
+        PLUGINS_ALLOW_PERSISTENT_GRANTS, PLUGINS_SAFE_MODE,
+    };
+
     pub const USER_LANGUAGE: SettingKey<String> = SettingKey {
         key: "user.language",
         scope: Scope::Sync,
@@ -1258,6 +1263,12 @@ pub fn all_entries(
         entry!(SYNC_CATEGORIES),
         entry!(SYNC_CONFLICT_STRATEGY),
         entry!(SYNC_PENDING_CONFLICTS),
+        entry!(PLUGINS_SAFE_MODE),
+        entry!(PLUGINS_ALLOW_PERSISTENT_GRANTS),
+        entry!(DASHBOARD_WIDGET_CONFIG),
+        entry!(AUTOMATION_RULES),
+        entry!(AUTOMATION_REMINDERS),
+        entry!(AUTOMATION_REVIEW_QUEUE),
         entry!(USER_LANGUAGE),
         entry!(UI_DISMISSED_LOCALE_NOTICES),
         entry!(VIDEO_DEFAULT_VOLUME),
@@ -1384,6 +1395,12 @@ pub fn lookup(key: &str) -> Option<KeyMeta> {
     check!(SYNC_CATEGORIES);
     check!(SYNC_CONFLICT_STRATEGY);
     check!(SYNC_PENDING_CONFLICTS);
+    check!(PLUGINS_SAFE_MODE);
+    check!(PLUGINS_ALLOW_PERSISTENT_GRANTS);
+    check!(DASHBOARD_WIDGET_CONFIG);
+    check!(AUTOMATION_RULES);
+    check!(AUTOMATION_REMINDERS);
+    check!(AUTOMATION_REVIEW_QUEUE);
     check!(USER_LANGUAGE);
     check!(UI_DISMISSED_LOCALE_NOTICES);
     check!(VIDEO_DEFAULT_VOLUME);
@@ -1736,5 +1753,33 @@ mod tests {
             lookup("sync.conflict_strategy").unwrap().allowed_values,
             Some(&["lww", "keep_local", "keep_remote", "manual"][..])
         );
+    }
+
+    #[test]
+    fn plugin_automation_keys_are_registered_with_expected_scopes() {
+        let entries = all_entries(&std::collections::HashMap::new());
+        let expected = [
+            ("plugins.safe_mode", Scope::Device, "bool", "false"),
+            (
+                "plugins.allow_persistent_grants",
+                Scope::Sync,
+                "bool",
+                "true",
+            ),
+            ("dashboard.widget_config", Scope::Sync, "json", "{}"),
+            ("automation.rules", Scope::Sync, "json", "[]"),
+            ("automation.reminders", Scope::Device, "json", "[]"),
+            ("automation.review_queue", Scope::Device, "json", "[]"),
+        ];
+        for (key, scope, kind, default_val) in expected {
+            assert_eq!(lookup_meta(key), Some((scope, kind)), "key {key}");
+            let entry = entries
+                .iter()
+                .find(|e| e.key == key)
+                .unwrap_or_else(|| panic!("missing entry {key}"));
+            assert_eq!(entry.scope, scope, "scope {key}");
+            assert_eq!(entry.kind, kind, "kind {key}");
+            assert_eq!(entry.default_value, default_val, "default {key}");
+        }
     }
 }

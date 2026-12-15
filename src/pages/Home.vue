@@ -12,10 +12,13 @@ import { usePlatform } from '@/composables/usePlatform'
 import { useSettings } from '@/composables/useSettings'
 import { useGoals } from '@/composables/useGoals'
 import { useAccountStatus } from '@/composables/useAccountStatus'
-import { useHomeLayout } from '@/composables/useHomeLayout'
+import { useDashboardWidgetPreferences } from '@/composables/useWidgetConfig'
+import { useAutomationRules } from '@/composables/useAutomationRules'
+import { useGuardian } from '@/composables/useGuardian'
+import { pluginAutomationText } from '@/domain/pluginAutomationMessages'
 import { ALL_LEARNING_WORKSPACE_ID, useWorkspaces } from '@/composables/useWorkspaces'
 import { StatusBadge, AppButton, InfoTip, AppModal, MotionList } from '@/components/ui'
-import HomeWidgetsPanel from '@/components/settings/HomeWidgetsPanel.vue'
+import WidgetConfigPanel from '@/components/settings/WidgetConfigPanel.vue'
 import WorkspaceSwitcherBar from '@/components/workspaces/WorkspaceSwitcherBar.vue'
 import { bloomFill } from '@/utils/bloom'
 import { sanitizeSvg } from '@/utils/sanitize'
@@ -40,8 +43,41 @@ const { startContentSync, completeContentSync, failContentSync } = useContentSyn
 const { isMobilePlatform } = usePlatform()
 const { goals, pathFor } = useGoals()
 // Teaching impact means nothing to someone who has not taken the instructor role.
-const { isInstructor } = useAccountStatus()
-const { visibleWidgets } = useHomeLayout()
+const { isInstructor, isParent } = useAccountStatus()
+const {
+  widgetOrder: dashboardWidgetOrder,
+  isWidgetEnabled: isDashboardWidgetEnabled,
+  getWidgetOption: getDashboardWidgetOption,
+} = useDashboardWidgetPreferences()
+const { reminders: automationReminders, dismissReminder } = useAutomationRules()
+const { children: guardianChildren, refreshLinks: refreshGuardianLinks } = useGuardian()
+const instructorInboxCount = ref(0)
+
+function widgetSlotOrder(id: Parameters<typeof isDashboardWidgetEnabled>[0]): number {
+  const idx = dashboardWidgetOrder.value.indexOf(id)
+  return idx >= 0 ? idx : 99
+}
+
+const continueLearningMaxItems = computed(() =>
+  getDashboardWidgetOption('continue_learning', 'maxItems', 3),
+)
+const continueLearningShowProgress = computed(() =>
+  getDashboardWidgetOption('continue_learning', 'showProgressBar', true),
+)
+const displayedEnrollments = computed(() =>
+  filteredEnrollments.value.slice(0, Math.max(1, continueLearningMaxItems.value)),
+)
+const remindersShowDismissed = computed(() =>
+  getDashboardWidgetOption('automation_reminders', 'showDismissed', false),
+)
+const remindersMaxItems = computed(() =>
+  getDashboardWidgetOption('automation_reminders', 'maxItems', 5),
+)
+const visibleAutomationReminders = computed(() =>
+  automationReminders.value
+    .filter((r) => remindersShowDismissed.value || !r.dismissedAt)
+    .slice(0, Math.max(1, remindersMaxItems.value)),
+)
 const {
   activeWorkspaceId,
   activeWorkspace,
@@ -173,6 +209,14 @@ onMounted(() => {
 // Load the reputation / skill-graph / targets cockpit (non-blocking).
 onMounted(() => {
   loadCockpit().catch(() => {})
+  if (isInstructor.value) {
+    void invoke<{ id: string }[]>('instructor_inbox')
+      .then((items) => { instructorInboxCount.value = items.length })
+      .catch(() => { instructorInboxCount.value = 0 })
+  }
+  if (isParent.value) {
+    void refreshGuardianLinks().catch(() => {})
+  }
 })
 
 const firstName = computed(() => {
@@ -392,12 +436,12 @@ onMounted(async () => {
       </button>
     </div>
 
-    <!-- Dynamic Home Dashboard Widgets (Area 05: user-ordered & hideable) -->
+    <!-- Dynamic Home Dashboard Widgets (unified dashboard.widget_config) -->
     <div class="flex flex-col">
       <!-- An interview to join or an invitation to answer -->
       <div
-        v-if="visibleWidgets.includes('interviews')"
-        :style="{ order: visibleWidgets.indexOf('interviews') }"
+        v-if="isDashboardWidgetEnabled('upcoming_deadlines')"
+        :style="{ order: widgetSlotOrder('upcoming_deadlines') }"
         data-testid="home-widget-interviews"
       >
         <HomeInterviewCard />
@@ -405,8 +449,8 @@ onMounted(async () => {
 
       <!-- ═══ Hero: single highest-value next action ═══ -->
       <div
-        v-if="!loading && visibleWidgets.includes('hero')"
-        :style="{ order: visibleWidgets.indexOf('hero') }"
+        v-if="!loading && isDashboardWidgetEnabled('continue_learning')"
+        :style="{ order: widgetSlotOrder('continue_learning') }"
         data-testid="home-widget-hero"
       >
         <button
@@ -426,11 +470,11 @@ onMounted(async () => {
         </button>
       </div>
 
-      <!-- ═══ Reputation stat band + Skill graph summary ═══ -->
+      <!-- ═══ Reputation stat band + Skill graph summary (skill_progress) ═══ -->
       <div
-        v-if="visibleWidgets.includes('cockpit')"
-        :style="{ order: visibleWidgets.indexOf('cockpit') }"
-        data-testid="home-widget-cockpit"
+        v-if="isDashboardWidgetEnabled('skill_progress')"
+        :style="{ order: widgetSlotOrder('skill_progress') }"
+        data-testid="home-widget-skill_progress"
       >
       <section class="mb-6">
       <div class="grid grid-cols-2 gap-3" :class="isInstructor ? 'sm:grid-cols-4' : 'sm:grid-cols-3'">
@@ -502,12 +546,12 @@ onMounted(async () => {
       </section>
       </div>
 
-      <!-- ═══ Goals rail ═══ -->
+      <!-- ═══ Goals rail (upcoming_deadlines) ═══ -->
       <section
-        v-if="visibleWidgets.includes('goals')"
-        :style="{ order: visibleWidgets.indexOf('goals') }"
+        v-if="isDashboardWidgetEnabled('upcoming_deadlines')"
+        :style="{ order: widgetSlotOrder('upcoming_deadlines') }"
         class="mb-8"
-        data-testid="home-widget-goals"
+        data-testid="home-widget-upcoming_deadlines"
       >
       <div class="mb-3 flex items-center justify-between">
         <div class="flex items-center gap-2">
@@ -580,8 +624,8 @@ onMounted(async () => {
 
     <!-- ═══ Skill graph summary (collapsible) ═══ -->
     <section
-      v-if="visibleWidgets.includes('cockpit')"
-      :style="{ order: visibleWidgets.indexOf('cockpit') }"
+      v-if="isDashboardWidgetEnabled('skill_progress')"
+      :style="{ order: widgetSlotOrder('skill_progress') }"
       class="mb-8"
     >
       <div class="card overflow-hidden">
@@ -656,12 +700,12 @@ onMounted(async () => {
     </div>
 
     <template v-else>
-      <!-- Continue Learning -->
+      <!-- Continue Learning (continue_learning) -->
       <section
-        v-if="filteredEnrollments.length > 0 && visibleWidgets.includes('enrolled')"
-        :style="{ order: visibleWidgets.indexOf('enrolled') }"
+        v-if="displayedEnrollments.length > 0 && isDashboardWidgetEnabled('continue_learning')"
+        :style="{ order: widgetSlotOrder('continue_learning') }"
         class="mb-10"
-        data-testid="home-widget-enrolled"
+        data-testid="home-widget-continue_learning"
       >
         <div class="flex items-center justify-between mb-4">
           <h2 class="text-base font-semibold text-foreground">{{ $t('dashboard.home.continue') }}</h2>
@@ -671,7 +715,7 @@ onMounted(async () => {
           class="-mx-4 flex gap-5 snap-x snap-mandatory overflow-x-auto px-4 pb-2 scrollbar-thin sm:mx-0 sm:px-0"
         >
           <router-link
-            v-for="enrollment in filteredEnrollments"
+            v-for="enrollment in displayedEnrollments"
             :key="enrollment.id"
             :to="`/learn/${enrollment.course_id}`"
             class="w-64 shrink-0 snap-start group pressable [--press-scale:0.985]"
@@ -699,7 +743,7 @@ onMounted(async () => {
                   </span>
                 </div>
                 <!-- Progress bar overlay at bottom -->
-                <div class="absolute bottom-0 start-0 end-0 h-1.5 bg-black/30">
+                <div v-if="continueLearningShowProgress" class="absolute bottom-0 start-0 end-0 h-1.5 bg-black/30">
                   <div class="h-full bg-primary" style="width: 0%" />
                 </div>
               </div>
@@ -724,8 +768,8 @@ onMounted(async () => {
 
       <!-- Quick Tutorials -->
       <section
-        v-if="tutorials.length > 0 && visibleWidgets.includes('tutorials')"
-        :style="{ order: visibleWidgets.indexOf('tutorials') }"
+        v-if="tutorials.length > 0 && isDashboardWidgetEnabled('continue_learning')"
+        :style="{ order: widgetSlotOrder('continue_learning') + 1 }"
         class="mb-10"
         data-testid="home-widget-tutorials"
       >
@@ -793,8 +837,8 @@ onMounted(async () => {
 
       <!-- Courses -->
       <section
-        v-if="visibleWidgets.includes('recommended')"
-        :style="{ order: visibleWidgets.indexOf('recommended') }"
+        v-if="isDashboardWidgetEnabled('continue_learning')"
+        :style="{ order: widgetSlotOrder('continue_learning') + 1 }"
         data-testid="home-widget-recommended"
       >
         <div class="flex items-center justify-between mb-4">
@@ -862,15 +906,80 @@ onMounted(async () => {
         </MotionList>
       </section>
     </template>
+
+      <!-- Instructor Review Inbox widget (role-gated) -->
+      <section
+        v-if="isInstructor && isDashboardWidgetEnabled('review_inbox')"
+        :style="{ order: widgetSlotOrder('review_inbox') }"
+        class="mb-6 rounded-xl border border-border bg-card p-4 flex flex-wrap items-center justify-between gap-3"
+        data-testid="home-widget-review_inbox"
+      >
+        <div>
+          <h2 class="text-sm font-semibold text-foreground">{{ pluginAutomationText('widgets.items.review_inbox.title') }}</h2>
+          <p class="text-xs text-muted-foreground mt-0.5">{{ pluginAutomationText('widgets.items.review_inbox.description') }}</p>
+        </div>
+        <AppButton variant="outline" size="xs" @click="router.push('/instructor/inbox')">
+          {{ $t('nav.primary.inbox') }} ({{ instructorInboxCount }})
+        </AppButton>
+      </section>
+
+      <!-- Guardian Family Planner widget (role-gated) -->
+      <section
+        v-if="isParent && isDashboardWidgetEnabled('family_planner')"
+        :style="{ order: widgetSlotOrder('family_planner') }"
+        class="mb-6 rounded-xl border border-border bg-card p-4 flex flex-wrap items-center justify-between gap-3"
+        data-testid="home-widget-family_planner"
+      >
+        <div>
+          <h2 class="text-sm font-semibold text-foreground">{{ pluginAutomationText('widgets.items.family_planner.title') }}</h2>
+          <p class="text-xs text-muted-foreground mt-0.5">{{ pluginAutomationText('widgets.items.family_planner.description') }}</p>
+        </div>
+        <AppButton variant="outline" size="xs" @click="router.push('/guardian?tab=planner')">
+          {{ $t('guardian.notebook.planner') }} ({{ guardianChildren.length }})
+        </AppButton>
+      </section>
+
+      <!-- Local Private Automation Reminders widget -->
+      <section
+        v-if="isDashboardWidgetEnabled('automation_reminders') && visibleAutomationReminders.length > 0"
+        :style="{ order: widgetSlotOrder('automation_reminders') }"
+        class="mb-6 rounded-xl border border-border bg-card p-4 space-y-2.5"
+        data-testid="home-widget-automation_reminders"
+      >
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-sm font-semibold text-foreground">{{ pluginAutomationText('widgets.items.automation_reminders.title') }}</h2>
+          <AppButton variant="ghost" size="xs" @click="router.push('/settings/plugins?group=automation')">
+            {{ $t('settings.nav.heading') }}
+          </AppButton>
+        </div>
+        <ul class="space-y-2">
+          <li
+            v-for="rem in visibleAutomationReminders"
+            :key="rem.id"
+            class="flex items-start justify-between gap-3 rounded-lg border border-border/70 bg-background/60 px-3 py-2 text-xs"
+            :data-testid="`home-reminder-${rem.id}`"
+          >
+            <span class="text-foreground">{{ rem.message }}</span>
+            <AppButton
+              v-if="!rem.dismissedAt"
+              variant="ghost"
+              size="xs"
+              @click="dismissReminder(rem.id)"
+            >
+              {{ pluginAutomationText('automation.dismissReminder') }}
+            </AppButton>
+          </li>
+        </ul>
+      </section>
     </div>
 
-    <!-- Customize Home Dashboard modal (Area 05) -->
+    <!-- Customize Home Dashboard modal (unified WidgetConfigPanel) -->
     <AppModal
       :open="showCustomizeHome"
       :title="$t('settings.dashboard.title')"
       @close="showCustomizeHome = false"
     >
-      <HomeWidgetsPanel />
+      <WidgetConfigPanel />
     </AppModal>
 
     <!-- Floating diagnostic button (mobile only, for iOS freeze debugging) -->
