@@ -169,7 +169,8 @@
     "revokeAllTitle": "Révoquer toutes les autorisations des extensions ?",
     "revokeAllBody": "Cela désactive les {count} autorisation(s) accordée(s) aux extensions installées. Chaque extension redemandera l’accès si besoin.",
     "revokedAllSuccess": "{count} autorisation(s) révoquée(s).",
-    "statusUpdated": "Paramètre de sécurité des extensions mis à jour."
+    "statusUpdated": "Paramètre de sécurité des extensions mis à jour.",
+    "grantPersistFailed": "Impossible d'enregistrer cette autorisation : {error}. L'accès n'a pas été accordé."
   },
   "widgets": {
     "heading": "Widgets du tableau de bord",

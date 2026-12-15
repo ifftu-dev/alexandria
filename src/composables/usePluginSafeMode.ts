@@ -6,8 +6,9 @@
  * in-memory writes when a key is absent from the backend registry.
  */
 
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import { useLocalApi } from '@/composables/useLocalApi'
+import { onProfileLocked, useProfiles } from '@/composables/useProfiles'
 import { useSetting, useSettings } from '@/composables/useSettings'
 import {
   PLUGIN_AUTOMATION_SETTING_KEYS,
@@ -23,6 +24,19 @@ import type { InstalledPlugin, PluginPermissionRecord, PluginPermissionScope } f
 
 const { invoke } = useLocalApi()
 const { byKey } = useSettings()
+const profiles = useProfiles()
+
+let profileGeneration = 0
+onProfileLocked(() => {
+  profileGeneration += 1
+})
+watch(
+  [profiles.activeProfileId, profiles.isLockBlocked],
+  () => {
+    profileGeneration += 1
+  },
+  { flush: 'sync' },
+)
 
 const safeModeSetting = useSetting<boolean>(PLUGIN_AUTOMATION_SETTING_KEYS.PLUGINS_SAFE_MODE)
 const allowPersistentSetting = useSetting<boolean>(
@@ -47,7 +61,12 @@ async function setSafeMode(next: boolean): Promise<void> {
   if (!safeModeRegistered.value) {
     throw new SettingKeyUnregisteredError(PLUGIN_AUTOMATION_SETTING_KEYS.PLUGINS_SAFE_MODE)
   }
+  const generation = profileGeneration
+  const startProfileId = profiles.activeProfileId.value
   await safeModeSetting.set(next)
+  if (generation !== profileGeneration || profiles.activeProfileId.value !== startProfileId) {
+    throw new Error('Profile changed while updating plugin safe mode.')
+  }
 }
 
 async function setAllowPersistentGrants(next: boolean): Promise<void> {
@@ -56,16 +75,37 @@ async function setAllowPersistentGrants(next: boolean): Promise<void> {
       PLUGIN_AUTOMATION_SETTING_KEYS.PLUGINS_ALLOW_PERSISTENT_GRANTS,
     )
   }
+  const generation = profileGeneration
+  const startProfileId = profiles.activeProfileId.value
   await allowPersistentSetting.set(next)
+  if (generation !== profileGeneration || profiles.activeProfileId.value !== startProfileId) {
+    throw new Error('Profile changed while updating persistent plugin permissions.')
+  }
 }
 
 async function revokeGrants(grants: readonly RevocablePluginGrant[]): Promise<number> {
+  const generation = profileGeneration
+  const startProfileId = profiles.activeProfileId.value
   let revoked = 0
   for (const grant of grants) {
+    if (
+      generation !== profileGeneration ||
+      profiles.activeProfileId.value !== startProfileId ||
+      profiles.isLockBlocked.value
+    ) {
+      break
+    }
     await invoke('plugin_revoke_capability', {
       pluginId: grant.pluginId,
       capability: grant.capability,
     })
+    if (
+      generation !== profileGeneration ||
+      profiles.activeProfileId.value !== startProfileId ||
+      profiles.isLockBlocked.value
+    ) {
+      break
+    }
     revoked += 1
   }
   return revoked

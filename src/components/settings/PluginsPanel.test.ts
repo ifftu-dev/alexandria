@@ -11,6 +11,8 @@ const mocks = vi.hoisted(() => ({
   byKey: null as ReturnType<typeof ref<Map<string, unknown>>> | null,
   safeModeRef: null as ReturnType<typeof ref<boolean | null>> | null,
   persistentRef: null as ReturnType<typeof ref<boolean | null>> | null,
+  setSafeMode: vi.fn(),
+  setPersistent: vi.fn(),
 }))
 
 vi.mock('vue-router', () => ({
@@ -43,19 +45,21 @@ vi.mock('@/composables/useSettings', () => ({
   useSetting: (key: string) => {
     if (key === 'plugins.safe_mode') {
       mocks.safeModeRef = ref<boolean | null>(false)
+      mocks.setSafeMode.mockImplementation(async (v: boolean) => {
+        mocks.safeModeRef!.value = v
+      })
       return {
         ref: mocks.safeModeRef,
-        set: vi.fn(async (v: boolean) => {
-          mocks.safeModeRef!.value = v
-        }),
+        set: mocks.setSafeMode,
       }
     }
     mocks.persistentRef = ref<boolean | null>(true)
+    mocks.setPersistent.mockImplementation(async (v: boolean) => {
+      mocks.persistentRef!.value = v
+    })
     return {
       ref: mocks.persistentRef,
-      set: vi.fn(async (v: boolean) => {
-        mocks.persistentRef!.value = v
-      }),
+      set: mocks.setPersistent,
     }
   },
 }))
@@ -136,6 +140,12 @@ describe('PluginsPanel safe mode and permission controls', () => {
   beforeEach(() => {
     if (mocks.safeModeRef) mocks.safeModeRef.value = false
     if (mocks.persistentRef) mocks.persistentRef.value = true
+    mocks.setSafeMode.mockImplementation(async (v: boolean) => {
+      mocks.safeModeRef!.value = v
+    })
+    mocks.setPersistent.mockImplementation(async (v: boolean) => {
+      mocks.persistentRef!.value = v
+    })
     mocks.invoke.mockReset()
     mocks.push.mockReset()
     perms = [PERM_RECORD]
@@ -194,5 +204,25 @@ describe('PluginsPanel safe mode and permission controls', () => {
       capability: 'microphone',
     })
     expect(wrapper.get('[data-testid=plugin-permission-summary]').text()).toContain('0 active permission')
+  })
+
+  it('reports failed safety setting writes without flipping state', async () => {
+    mocks.setSafeMode.mockRejectedValueOnce(new Error('settings write failed'))
+    mocks.setPersistent.mockRejectedValueOnce(new Error('persistent write failed'))
+
+    const wrapper = render()
+    await flushPromises()
+
+    await wrapper.get('[data-testid=safe-mode-switch]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid=safe-mode-banner]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid=plugin-safety-error]').text()).toContain('settings write failed')
+
+    await wrapper.get('[data-testid=persistent-grants-switch]').trigger('click')
+    await flushPromises()
+
+    expect(mocks.persistentRef!.value).toBe(true)
+    expect(wrapper.get('[data-testid=plugin-safety-error]').text()).toContain('persistent write failed')
   })
 })

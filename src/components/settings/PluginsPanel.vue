@@ -8,11 +8,12 @@
  * tab for instructors reviewing IRL Review submissions.
  */
 
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { useDisplayNames } from '@/composables/useDisplayNames'
+import { onProfileLocked, useProfiles } from '@/composables/useProfiles'
 import {
   emitReviewFeedbackReceived,
   emitSubmissionWaitingReview,
@@ -45,6 +46,7 @@ const { t } = useI18n()
 const { invoke } = useLocalApi()
 const router = useRouter()
 const { displayName, ensureNames } = useDisplayNames()
+const profiles = useProfiles()
 const {
   safeMode,
   allowPersistentGrants,
@@ -52,6 +54,33 @@ const {
   setAllowPersistentGrants,
   revokeAllPermissions,
 } = usePluginSafeMode()
+
+let panelGeneration = 0
+let unlistenProfileLocked: (() => void) | null = null
+
+function resetPanelForProfileChange() {
+  panelGeneration += 1
+  plugins.value = []
+  manifests.value = {}
+  permissions.value = {}
+  thumbnails.value = {}
+  safetyStatus.value = null
+  safetyError.value = null
+  installError.value = null
+  installSuccess.value = null
+  confirmingRevokeAll.value = false
+  revokingAll.value = false
+}
+
+watch(
+  [profiles.activeProfileId, profiles.isLockBlocked],
+  ([nextId, locked], [prevId]) => {
+    if (locked || nextId !== prevId) {
+      resetPanelForProfileChange()
+    }
+  },
+  { flush: 'sync' },
+)
 
 function openDocs(p: InstalledPlugin) {
   void router.push(`/settings/plugins/${p.plugin_cid}/docs`)
@@ -148,59 +177,80 @@ const uninstallTarget = ref<InstalledPlugin | null>(null)
 const confirmingRevokeAll = ref(false)
 const revokingAll = ref(false)
 const safetyStatus = ref<string | null>(null)
+const safetyError = ref<string | null>(null)
 
 const permissionSummary = computed(() =>
   summarizePluginPermissions(plugins.value, permissions.value),
 )
 
 async function toggleSafeMode(next: boolean) {
-  installError.value = null
+  const gen = panelGeneration
+  safetyError.value = null
   safetyStatus.value = null
   try {
     await setSafeMode(next)
+    if (gen !== panelGeneration) return
     safetyStatus.value = t('plugins.safeMode.statusUpdated')
   } catch (e) {
-    installError.value = t('settings.plugins.toggleFailed', { msg: String(e) })
+    if (gen !== panelGeneration) return
+    safetyError.value = t('settings.plugins.toggleFailed', { msg: String(e) })
   }
 }
 
 async function togglePersistentGrants(next: boolean) {
-  installError.value = null
+  const gen = panelGeneration
+  safetyError.value = null
   safetyStatus.value = null
   try {
     await setAllowPersistentGrants(next)
+    if (gen !== panelGeneration) return
     safetyStatus.value = t('plugins.safeMode.statusUpdated')
   } catch (e) {
-    installError.value = t('settings.plugins.toggleFailed', { msg: String(e) })
+    if (gen !== panelGeneration) return
+    safetyError.value = t('settings.plugins.toggleFailed', { msg: String(e) })
   }
 }
 
 async function doRevokeAllPermissions() {
+  const gen = panelGeneration
   confirmingRevokeAll.value = false
   revokingAll.value = true
-  installError.value = null
+  safetyError.value = null
   safetyStatus.value = null
   try {
     const count = await revokeAllPermissions(plugins.value, permissions.value)
+    if (gen !== panelGeneration) return
     await refresh()
+    if (gen !== panelGeneration) return
     safetyStatus.value = t('plugins.safeMode.revokedAllSuccess', { count })
   } catch (e) {
-    installError.value = t('settings.plugins.revokeFailed', { msg: String(e) })
+    if (gen !== panelGeneration) return
+    safetyError.value = t('settings.plugins.revokeFailed', { msg: String(e) })
   } finally {
-    revokingAll.value = false
+    if (gen === panelGeneration) revokingAll.value = false
   }
 }
 
 onMounted(async () => {
+  unlistenProfileLocked = onProfileLocked(resetPanelForProfileChange)
   await Promise.all([refresh(), loadInbox(), loadMySubmissions()])
 })
 
+onBeforeUnmount(() => {
+  panelGeneration += 1
+  unlistenProfileLocked?.()
+  unlistenProfileLocked = null
+})
+
 async function refresh() {
+  const gen = panelGeneration
   loading.value = true
   try {
-    plugins.value = await invoke<InstalledPlugin[]>('plugin_list')
+    const list = await invoke<InstalledPlugin[]>('plugin_list')
+    if (gen !== panelGeneration) return
+    plugins.value = list
     const detail = await Promise.all(
-      plugins.value.map(async (p) => {
+      list.map(async (p) => {
         const [m, perms] = await Promise.all([
           invoke<PluginManifest>('plugin_get_manifest', { pluginCid: p.plugin_cid }).catch(
             () => null,
@@ -212,6 +262,7 @@ async function refresh() {
         return { cid: p.plugin_cid, m, perms }
       }),
     )
+    if (gen !== panelGeneration) return
     const mMap: Record<string, PluginManifest> = {}
     const pMap: Record<string, PluginPermissionRecord[]> = {}
     for (const d of detail) {
@@ -222,9 +273,11 @@ async function refresh() {
     permissions.value = pMap
     void loadThumbnails()
   } catch (e) {
-    installError.value = t('settings.plugins.loadFailed', { msg: String(e) })
+    if (gen === panelGeneration) {
+      installError.value = t('settings.plugins.loadFailed', { msg: String(e) })
+    }
   } finally {
-    loading.value = false
+    if (gen === panelGeneration) loading.value = false
   }
 }
 
@@ -534,6 +587,10 @@ async function loadMySubmissions() {
             {{ t('plugins.safeMode.revokeAll') }}
           </AppButton>
         </div>
+
+        <AppAlert v-if="safetyError" variant="error" role="alert" data-testid="plugin-safety-error">
+          {{ safetyError }}
+        </AppAlert>
 
         <p v-if="safetyStatus" class="text-xs text-success" role="status" aria-live="polite" data-testid="plugin-safety-status">
           {{ safetyStatus }}

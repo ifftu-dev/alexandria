@@ -169,7 +169,8 @@
     "revokeAllTitle": "¿Revocar todos los permisos de complementos?",
     "revokeAllBody": "Esto desactiva los {count} permiso(s) concedido(s) en los complementos instalados. Cada complemento volverá a preguntar la próxima vez que necesite acceso.",
     "revokedAllSuccess": "Se revocaron {count} permiso(s).",
-    "statusUpdated": "Ajuste de seguridad de complementos actualizado."
+    "statusUpdated": "Ajuste de seguridad de complementos actualizado.",
+    "grantPersistFailed": "No se pudo guardar ese permiso: {error}. No se concedió el acceso."
   },
   "widgets": {
     "heading": "Widgets del panel",

@@ -872,6 +872,27 @@ pub async fn plugin_uninstall(
     .await
 }
 
+fn save_element_state_in_db(
+    db: &Database,
+    element_id: &str,
+    plugin_id: &str,
+    state_json: &str,
+) -> Result<(), String> {
+    registry::ensure_plugin_id_allowed_in_safe_mode(db, plugin_id)?;
+    db.conn()
+        .execute(
+            "INSERT INTO plugin_element_state (element_id, plugin_id, state_json, updated_at) \
+             VALUES (?1, ?2, ?3, datetime('now')) \
+             ON CONFLICT(element_id) DO UPDATE SET \
+               plugin_id = excluded.plugin_id, \
+               state_json = excluded.state_json, \
+               updated_at = excluded.updated_at",
+            params![element_id, plugin_id, state_json],
+        )
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 /// Persist a plugin's opaque per-element state (the `alex.persistState` blob —
 /// e.g. a code editor's unsubmitted source). Upserts one row per element
 /// so the latest write wins; the state is returned to the plugin in its `init`
@@ -887,20 +908,7 @@ pub async fn plugin_save_element_state(
         &state,
         DatabaseWorkload::Learner,
         "plugin.save-element-state",
-        move |db| {
-            db.conn()
-                .execute(
-                    "INSERT INTO plugin_element_state (element_id, plugin_id, state_json, updated_at) \
-                     VALUES (?1, ?2, ?3, datetime('now')) \
-                     ON CONFLICT(element_id) DO UPDATE SET \
-                       plugin_id = excluded.plugin_id, \
-                       state_json = excluded.state_json, \
-                       updated_at = excluded.updated_at",
-                    params![element_id, plugin_id, state_json],
-                )
-                .map_err(|e| e.to_string())?;
-            Ok(())
-        },
+        move |db| save_element_state_in_db(db, &element_id, &plugin_id, &state_json),
     )
     .await
 }
@@ -1095,6 +1103,26 @@ pub async fn plugin_revoke_capability(
     .await
 }
 
+fn check_media_grant_allowed(
+    db: &Database,
+    camera: bool,
+    microphone: bool,
+    plugin_id: Option<&str>,
+) -> Result<(), String> {
+    if !camera && !microphone {
+        return Ok(());
+    }
+    if let Some(id) = plugin_id.filter(|s| !s.trim().is_empty()) {
+        registry::ensure_plugin_id_allowed_in_safe_mode(db, id)?;
+    } else if registry::read_safe_mode(db)? {
+        return Err(
+            "media grants require an allowed built-in plugin while plugin safe mode is enabled"
+                .into(),
+        );
+    }
+    Ok(())
+}
+
 /// Tell the platform which media captures the user has consented to for the
 /// plugin currently mounted.
 ///
@@ -1109,10 +1137,25 @@ pub async fn plugin_revoke_capability(
 /// silently by calling `getUserMedia` directly and never asking the host).
 #[tauri::command]
 pub async fn plugin_set_media_grants(
-    _profile: crate::profile::scope::ProfileLease,
+    state: State<'_, AppState>,
     camera: bool,
     microphone: bool,
+    plugin_id: Option<String>,
 ) -> Result<(), String> {
+    if camera || microphone {
+        let allowed = plugin_db(
+            &state,
+            DatabaseWorkload::Learner,
+            "plugin.set-media-grants",
+            move |db| check_media_grant_allowed(db, camera, microphone, plugin_id.as_deref()),
+        )
+        .await;
+        if let Err(err) = allowed {
+            #[cfg(target_os = "macos")]
+            crate::macos_media_delegate::revoke_all();
+            return Err(err);
+        }
+    }
     #[cfg(target_os = "macos")]
     crate::macos_media_delegate::grant(crate::macos_media_delegate::MediaGrants {
         camera,
@@ -1555,6 +1598,7 @@ fn grade_target(db: &Database, plugin_ref: &PluginRef) -> Result<GradeTarget, St
             plugin_ref.plugin_id, plugin_ref.min_version
         )
     })?;
+    registry::ensure_plugin_allowed_in_safe_mode(db, &installed)?;
     let manifest = manifest::parse_and_validate(installed.manifest_json.as_bytes())?;
     let practice = registry::screen_state(&installed) == registry::ScreenState::Old;
     let current = (installed.source == registry::SOURCE_BUILTIN)
@@ -2105,6 +2149,7 @@ pub async fn irl_submit_for_review(
         DatabaseWorkload::Learner,
         "plugin.irl-submit",
         move |db| {
+            registry::ensure_plugin_id_allowed_in_safe_mode(db, &plugin_id)?;
             let learner_did = profile_did(db)?;
             let course_id =
                 resolve_submission_course_id(db, enrollment_id.as_deref(), element_id.as_deref())?;
@@ -3329,5 +3374,80 @@ mod review_tests {
             .unwrap()
             .is_some());
         irl_post_review_impl(&db, &sub_id, 0.9, "great work", "{}").unwrap();
+    }
+
+    #[test]
+    fn safe_mode_boundaries_refuse_community_writes_and_media_while_keeping_builtins() {
+        let db = Database::open_in_memory().unwrap();
+        db.run_migrations().unwrap();
+        let plugins_dir = tempfile::TempDir::new().unwrap();
+        let store = DeviceStore::open(plugins_dir.path()).unwrap();
+        let mcq = builtins::BUILTIN_PLUGINS
+            .iter()
+            .find(|b| b.slug == "mcq")
+            .expect("mcq builtin");
+        let builtin = registry::install_builtin(&db, plugins_dir.path(), &store, mcq).unwrap();
+
+        let community_id = "did:peer:4zQmCommunity#quiz";
+        let community_cid = "c".repeat(64);
+        let community_manifest = serde_json::json!({
+            "id": community_id,
+            "version": "1.0.0",
+            "api_version": "1",
+            "host_min_version": "0.1.0",
+            "name": "Community Quiz",
+            "author_did": "did:peer:4zQmCommunity",
+            "kinds": ["graded"],
+            "platforms": ["macos", "windows", "linux", "ios", "android"],
+            "entry": "ui/index.html",
+            "grader": { "cid": "d".repeat(64) }
+        })
+        .to_string();
+        db.conn()
+            .execute(
+                "INSERT INTO plugin_installed \
+                 (plugin_cid, plugin_id, name, version, author_did, install_path, source, manifest_json, installed_at, enabled) \
+                 VALUES (?1, ?2, 'Community Quiz', '1.0.0', 'did:peer:4zQmCommunity', '/tmp/c', 'local_file', ?3, datetime('now'), 1)",
+                params![community_cid, community_id, community_manifest],
+            )
+            .unwrap();
+
+        // With safe mode off (default), community plugin writes and media grants succeed.
+        save_element_state_in_db(&db, "el-comm-ok", community_id, "{}").unwrap();
+        check_media_grant_allowed(&db, true, false, Some(community_id)).unwrap();
+
+        SettingsStore::set(db.conn(), keys::PLUGINS_SAFE_MODE, true).unwrap();
+
+        // Built-in activities continue working in safe mode.
+        save_element_state_in_db(&db, "el-builtin", &builtin.plugin_id, "{}").unwrap();
+        check_media_grant_allowed(&db, true, false, Some(&builtin.plugin_id)).unwrap();
+        #[cfg(grader)]
+        {
+            let builtin_ref = builtins::bundle_ref(mcq).unwrap();
+            assert!(grade_target(&db, &builtin_ref).is_ok());
+        }
+
+        // Community plugin state writes, media grants, and grading are refused.
+        assert!(save_element_state_in_db(&db, "el-comm", community_id, "{}").is_err());
+        assert!(check_media_grant_allowed(&db, true, false, Some(community_id)).is_err());
+        assert!(check_media_grant_allowed(&db, false, true, None).is_err());
+        // Clearing media grants is always permitted.
+        check_media_grant_allowed(&db, false, false, Some(community_id)).unwrap();
+        #[cfg(grader)]
+        assert!(grade_target(&db, &PluginRef::new(community_id, "1.0.0")).is_err());
+
+        // Corrupt safe-mode setting fails closed for community plugins and unnamed media grants.
+        db.conn()
+            .execute(
+                "UPDATE app_settings SET value = 'corrupt' WHERE key = ?1",
+                params![keys::PLUGINS_SAFE_MODE.key],
+            )
+            .unwrap();
+        assert!(save_element_state_in_db(&db, "el-comm", community_id, "{}").is_err());
+        assert!(check_media_grant_allowed(&db, true, false, Some(community_id)).is_err());
+        assert!(check_media_grant_allowed(&db, true, false, None).is_err());
+        check_media_grant_allowed(&db, false, false, None).unwrap();
+        #[cfg(grader)]
+        assert!(grade_target(&db, &PluginRef::new(community_id, "1.0.0")).is_err());
     }
 }

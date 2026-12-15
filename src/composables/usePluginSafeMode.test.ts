@@ -16,10 +16,28 @@ const mocks = vi.hoisted(() => ({
   persistentRef: null as ReturnType<typeof ref<boolean | null>> | null,
   setSafeMode: vi.fn(),
   setPersistent: vi.fn(),
+  activeProfileId: null as ReturnType<typeof ref<string | null>> | null,
+  isLockBlocked: null as ReturnType<typeof ref<boolean>> | null,
+  profileLockedCallbacks: new Set<() => void>(),
 }))
 
 vi.mock('@/composables/useLocalApi', () => ({
   useLocalApi: () => ({ invoke: mocks.invoke }),
+}))
+
+vi.mock('@/composables/useProfiles', () => ({
+  useProfiles: () => {
+    if (!mocks.activeProfileId) mocks.activeProfileId = ref<string | null>('profile-a')
+    if (!mocks.isLockBlocked) mocks.isLockBlocked = ref(false)
+    return {
+      activeProfileId: computed(() => mocks.activeProfileId!.value),
+      isLockBlocked: computed(() => mocks.isLockBlocked!.value),
+    }
+  },
+  onProfileLocked: (cb: () => void) => {
+    mocks.profileLockedCallbacks.add(cb)
+    return () => mocks.profileLockedCallbacks.delete(cb)
+  },
 }))
 
 vi.mock('@/composables/useSettings', () => ({
@@ -121,6 +139,14 @@ describe('usePluginSafeMode composable', () => {
     mocks.byKey.value = new Map()
     if (mocks.safeModeRef) mocks.safeModeRef.value = null
     if (mocks.persistentRef) mocks.persistentRef.value = null
+    if (mocks.activeProfileId) mocks.activeProfileId.value = 'profile-a'
+    if (mocks.isLockBlocked) mocks.isLockBlocked.value = false
+    mocks.setSafeMode.mockImplementation(async (v: boolean) => {
+      mocks.safeModeRef!.value = v
+    })
+    mocks.setPersistent.mockImplementation(async (v: boolean) => {
+      mocks.persistentRef!.value = v
+    })
   })
 
   it('refuses silent fallback writes when keys are unregistered and persists when registered', async () => {
@@ -169,5 +195,43 @@ describe('usePluginSafeMode composable', () => {
       pluginId: 'did:peer:4#b',
       capability: 'camera',
     })
+  })
+
+  it('propagates failed persistence writes without mutating state', async () => {
+    mocks.byKey!.value = new Map([
+      ['plugins.safe_mode', { key: 'plugins.safe_mode' }],
+      ['plugins.allow_persistent_grants', { key: 'plugins.allow_persistent_grants' }],
+    ])
+    mocks.setSafeMode.mockRejectedValueOnce(new Error('disk full'))
+    mocks.setPersistent.mockRejectedValueOnce(new Error('db locked'))
+
+    const state = usePluginSafeMode()
+    await expect(state.setSafeMode(true)).rejects.toThrow('disk full')
+    expect(state.safeMode.value).toBe(false)
+
+    await expect(state.setAllowPersistentGrants(false)).rejects.toThrow('db locked')
+    expect(state.allowPersistentGrants.value).toBe(true)
+  })
+
+  it('aborts bulk permission revocation when the profile locks or switches mid-batch', async () => {
+    mocks.invoke.mockImplementationOnce(async () => {
+      for (const cb of mocks.profileLockedCallbacks) cb()
+      mocks.activeProfileId!.value = 'profile-b'
+      return undefined
+    })
+
+    const state = usePluginSafeMode()
+    const plugins = [
+      makePlugin({ plugin_cid: 'cid-a', plugin_id: 'did:peer:4#a' }),
+      makePlugin({ plugin_cid: 'cid-b', plugin_id: 'did:peer:4#b' }),
+    ]
+    const perms = {
+      'cid-a': [makePermission({ plugin_id: 'did:peer:4#a', capability: 'microphone' })],
+      'cid-b': [makePermission({ plugin_id: 'did:peer:4#b', capability: 'camera' })],
+    }
+
+    const count = await state.revokeAllPermissions(plugins, perms)
+    expect(count).toBe(0)
+    expect(mocks.invoke).toHaveBeenCalledTimes(1)
   })
 })
