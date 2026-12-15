@@ -6,8 +6,10 @@ import { useRoute, useRouter } from 'vue-router'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { useProfiles, onProfileLocked, onProfileReady } from '@/composables/useProfiles'
 import {
+  classifyStartupError,
   reportStartupError,
   reportStartupStage,
+  reportStartupWarning,
   useStartupDiagnostics,
   waitForRouterReady,
   withStartupTimeout,
@@ -102,7 +104,7 @@ const route = useRoute()
 const router = useRouter()
 const { initialize, isUnlocked, isLockBlocked, lockState, lockProfile } = useProfiles()
 const { refreshAccountStatus } = useAccountStatus()
-const { stage: startupStage, error: startupError, failedStage: startupFailedStage } = useStartupDiagnostics()
+const { stage: startupStage, errorCode: startupErrorCode, failedStage: startupFailedStage } = useStartupDiagnostics()
 
 const ready = ref(false)
 let startupInFlight = false
@@ -140,7 +142,7 @@ onProfileReady(async () => {
   const session = getProfileSessionToken()
   await hydrateProfileScopedState()
   if (session !== getProfileSessionToken()) return
-  await diagnostics.initialize().catch(e => console.warn('[App] diagnostics hydration failed:', e))
+  await diagnostics.initialize().catch(() => reportStartupWarning('hydrate', 'diagnostics_init_failed'))
   if (session !== getProfileSessionToken()) return
   // Unlock just blurred/destroyed the password field; clear any leaked
   // Secure Event Input now (no focus event fires since the window is
@@ -156,8 +158,8 @@ onProfileReady(async () => {
   // Needs the vault, which is why it is here rather than in the Rust unlock
   // path: the withdrawal is signed with the learner's own key.
   void invoke('holder_retry_withdrawals').catch(() => {})
-  void startNotifications().catch(e => console.warn('[App] notifications start failed:', e))
-  void initAutomationEvents().catch(e => console.warn('[App] automation events init failed:', e))
+  void startNotifications().catch(() => reportStartupWarning('hydrate', 'notifications_start_failed'))
+  void initAutomationEvents().catch(() => reportStartupWarning('hydrate', 'automation_events_init_failed'))
 })
 onProfileLocked(async () => {
   notifications.teardown()
@@ -186,8 +188,8 @@ async function hydrateProfileScopedState() {
       initSentinelFlagsFromSettings(),
       hydrateBehavioralProfile(),
     ])
-  } catch (e) {
-    console.warn('[App] settings hydration failed:', e)
+  } catch {
+    reportStartupWarning('hydrate', 'settings_hydration_failed')
   }
 }
 
@@ -223,7 +225,7 @@ async function runStartup() {
   startupInFlight = true
   try {
     reportStartupStage('boot')
-    const state = await withStartupTimeout(initialize(), 12_000, 'profiles.initialize')
+    const state = await withStartupTimeout(initialize(), 12_000, 'profiles_initialize')
 
     // A boot redirect issued while the initial navigation is still resolving
     // is cancelled by it, and the watchEffect above then sends the window to
@@ -235,36 +237,39 @@ async function runStartup() {
       await waitForRouterReady(router, 4_000, getInitialNavigationError)
     } catch (routerErr) {
       clearInitialNavigationError()
-      console.warn('[startup] initial router readiness did not settle cleanly; continuing to boot route:', routerErr)
+      const warningCode = classifyStartupError('router:ready', routerErr) === 'timeout'
+        ? 'router_ready_timeout'
+        : 'router_ready_failed'
+      reportStartupWarning('router:ready', warningCode)
     }
 
     reportStartupStage('router:redirect', state)
     if (state === 'incompatible') {
-      await withStartupTimeout(router.replace('/incompatible-data'), 8_000, 'router.replace(/incompatible-data)')
+      await withStartupTimeout(router.replace('/incompatible-data'), 8_000, 'router_redirect')
     } else if (state === 'onboarding' && route.name !== 'onboarding') {
-      await withStartupTimeout(router.replace('/onboarding'), 8_000, 'router.replace(/onboarding)')
+      await withStartupTimeout(router.replace('/onboarding'), 8_000, 'router_redirect')
     } else if (state === 'picker' && route.name !== 'profiles' && route.name !== 'onboarding') {
-      await withStartupTimeout(router.replace('/profiles'), 8_000, 'router.replace(/profiles)')
+      await withStartupTimeout(router.replace('/profiles'), 8_000, 'router_redirect')
     } else if (state === 'ready') {
       reportStartupStage('hydrate')
       await hydrateProfileScopedState()
-      await diagnostics.initialize().catch(e => console.warn('[App] diagnostics hydration failed:', e))
+      await diagnostics.initialize().catch(() => reportStartupWarning('hydrate', 'diagnostics_init_failed'))
       // A gated minor profile (awaiting guardian activation) must land on
       // the gate, not the app. The router guard covers later navigations;
       // this covers the initial one, which resolves before initialize().
       await refreshAccountStatus()
       const access = await profileAccess(route)
-      if (access !== true) await withStartupTimeout(router.replace(access), 8_000, 'router.replace(access)')
+      if (access !== true) await withStartupTimeout(router.replace(access), 8_000, 'router_redirect')
       else if (route.fullPath === '/home' && !useDeepLinks().hasUnlockDestination()) {
         const path = await profileLanding()
         if (path === '/guardian' && route.fullPath === '/home' && !useDeepLinks().hasUnlockDestination()) {
-          await withStartupTimeout(router.replace(path), 8_000, 'router.replace(/guardian)')
+          await withStartupTimeout(router.replace(path), 8_000, 'router_redirect')
         }
       }
       // Warm start with a profile already unlocked: onProfileReady did not
       // fire, so bring the inbox and foreground automation scheduler up here.
-      void startNotifications().catch(e => console.warn('[App] notifications start failed:', e))
-      void initAutomationEvents().catch(e => console.warn('[App] automation events init failed:', e))
+      void startNotifications().catch(() => reportStartupWarning('hydrate', 'notifications_start_failed'))
+      void initAutomationEvents().catch(() => reportStartupWarning('hydrate', 'automation_events_init_failed'))
     }
 
     reportStartupStage('ready')
@@ -310,7 +315,7 @@ onUnmounted(() => {
   <AppStartupStatus
     v-else-if="!ready"
     :stage="startupFailedStage ?? startupStage"
-    :error="startupError"
+    :error-code="startupErrorCode"
     @retry="runStartup"
   />
   <component v-else :is="layout">

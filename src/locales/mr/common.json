@@ -6,7 +6,14 @@
     "initializing": "सुरू होत आहे…",
     "tagline": "मी आहे, कारण आपण सर्व आहोत",
     "takingLonger": "अपेक्षेपेक्षा जास्त वेळ लागत आहे",
-    "startupFailed": "Alexandria सुरू होणे पूर्ण करू शकले नाही."
+    "startupFailed": "Alexandria सुरू होणे पूर्ण करू शकले नाही.",
+    "startupErrors": {
+      "timeout": "सुरू होण्यास खूप वेळ लागला. पुन्हा प्रयत्न करा, किंवा असे वारंवार घडल्यास Alexandria पुन्हा सुरू करा.",
+      "profileBootstrapFailed": "Alexandria तुमची स्थानिक प्रोफाइल्स उघडू शकले नाही. पुन्हा प्रयत्न करा किंवा Alexandria पुन्हा सुरू करा.",
+      "navigationFailed": "Alexandria सुरुवातीची स्क्रीन उघडू शकले नाही. पुन्हा प्रयत्न करा.",
+      "hydrationFailed": "Alexandria तुमची जतन केलेली सेटिंग्ज लोड करू शकले नाही. पुन्हा प्रयत्न करा किंवा Alexandria पुन्हा सुरू करा.",
+      "startupFailed": "सुरू होताना काहीतरी व्यत्यय आला. पुन्हा प्रयत्न करा, किंवा असे वारंवार घडल्यास Alexandria पुन्हा सुरू करा."
+    }
   },
   "actions": {
     "save": "जतन करा",

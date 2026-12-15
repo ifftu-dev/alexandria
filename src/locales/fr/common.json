@@ -6,7 +6,14 @@
     "initializing": "Initialisation…",
     "tagline": "Je suis, parce que nous sommes tous",
     "takingLonger": "Cela prend plus de temps que prévu",
-    "startupFailed": "Alexandria n’a pas pu terminer son démarrage."
+    "startupFailed": "Alexandria n’a pas pu terminer son démarrage.",
+    "startupErrors": {
+      "timeout": "Le démarrage a pris trop de temps. Réessayez ou redémarrez Alexandria si cela continue.",
+      "profileBootstrapFailed": "Alexandria n’a pas pu ouvrir vos profils locaux. Réessayez ou redémarrez Alexandria.",
+      "navigationFailed": "Alexandria n’a pas pu ouvrir l’écran de démarrage. Réessayez.",
+      "hydrationFailed": "Alexandria n’a pas pu charger vos paramètres enregistrés. Réessayez ou redémarrez Alexandria.",
+      "startupFailed": "Un problème a interrompu le démarrage. Réessayez ou redémarrez Alexandria si cela continue."
+    }
   },
   "actions": {
     "save": "Enregistrer",

@@ -299,24 +299,24 @@ async function runProfileReadyCallbacks(generation: number): Promise<void> {
     requireCurrentGeneration(generation)
     try {
       await cb()
-    } catch (e) {
-      console.warn('[useProfiles] onProfileReady callback failed:', e)
+    } catch {
+      console.warn('[useProfiles] warning code=profile_ready_callback_failed')
     }
   }
   requireCurrentGeneration(generation)
 }
 
 async function runProfileLockedCallbacks(): Promise<void> {
-  const errors: unknown[] = []
+  let failed = false
   for (const cb of profileLockedCallbacks) {
     try {
       await cb()
-    } catch (e) {
-      console.warn('[useProfiles] onProfileLocked callback failed:', e)
-      errors.push(e)
+    } catch {
+      console.warn('[useProfiles] warning code=profile_locked_callback_failed')
+      failed = true
     }
   }
-  if (errors.length > 0) throw new Error('Profile cleanup did not finish')
+  if (failed) throw new Error('Profile cleanup did not finish')
 }
 
 async function createLocalChildProfile(displayName: string, birthdate: string, password: string) {

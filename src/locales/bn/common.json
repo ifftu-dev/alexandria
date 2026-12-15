@@ -6,7 +6,14 @@
     "initializing": "শুরু করা হচ্ছে…",
     "tagline": "আমি আছি, কারণ আমরা সবাই আছি",
     "takingLonger": "প্রত্যাশার চেয়ে বেশি সময় লাগছে",
-    "startupFailed": "Alexandria শুরু হওয়া শেষ করতে পারেনি।"
+    "startupFailed": "Alexandria শুরু হওয়া শেষ করতে পারেনি।",
+    "startupErrors": {
+      "timeout": "শুরু হতে অনেক বেশি সময় লেগেছে। আবার চেষ্টা করুন, অথবা এটি চলতে থাকলে Alexandria পুনরায় চালু করুন।",
+      "profileBootstrapFailed": "Alexandria আপনার স্থানীয় প্রোফাইলগুলো খুলতে পারেনি। আবার চেষ্টা করুন অথবা Alexandria পুনরায় চালু করুন।",
+      "navigationFailed": "Alexandria শুরুর স্ক্রিন খুলতে পারেনি। আবার চেষ্টা করুন।",
+      "hydrationFailed": "Alexandria আপনার সংরক্ষিত সেটিংস লোড করতে পারেনি। আবার চেষ্টা করুন অথবা Alexandria পুনরায় চালু করুন।",
+      "startupFailed": "শুরু করার সময় কোনো সমস্যা হয়েছে। আবার চেষ্টা করুন, অথবা এটি চলতে থাকলে Alexandria পুনরায় চালু করুন।"
+    }
   },
   "actions": {
     "save": "সংরক্ষণ করুন",
