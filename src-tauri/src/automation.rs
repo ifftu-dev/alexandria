@@ -2153,13 +2153,20 @@ mod tests {
             ts("2026-12-15T20:00:00+00:00"),
         )
         .unwrap();
-        let draft_id = match &draft_out.results[0] {
-            AutomationEvaluationResult::QueuedExternalReview { review_item } => {
+        let draft_id = match draft_out.results.as_slice() {
+            [AutomationEvaluationResult::SkippedTriggerMismatch, AutomationEvaluationResult::QueuedExternalReview { review_item }] =>
+            {
+                assert_eq!(review_item.rule_id, "rule-draft");
+                assert_eq!(review_item.status, "pending_review");
                 review_item.id.clone()
             }
-            other => panic!("expected review draft, got {other:?}"),
+            other => {
+                panic!("expected [SkippedTriggerMismatch, QueuedExternalReview], got {other:?}")
+            }
         };
         assert!(update_review_item(db.conn(), &draft_id, ReviewItemMutation::Dismiss).unwrap());
+        let after_dismiss = read_automation_state(db.conn()).unwrap();
+        assert!(after_dismiss.queue.is_empty());
 
         let refresh = execute_event_at(
             db.conn(),
@@ -2178,10 +2185,17 @@ mod tests {
         )
         .unwrap();
         assert!(!refresh.state_changed);
-        assert!(matches!(
-            refresh.results.as_slice(),
-            [AutomationEvaluationResult::SkippedDuplicate { .. }]
-        ));
+        assert_eq!(
+            refresh.results,
+            vec![
+                AutomationEvaluationResult::SkippedTriggerMismatch,
+                AutomationEvaluationResult::SkippedDuplicate {
+                    dedupe_key: "rule-draft:instructor-inbox:s1,s2".to_string(),
+                },
+            ]
+        );
+        let after_refresh = read_automation_state(db.conn()).unwrap();
+        assert!(after_refresh.queue.is_empty());
     }
 
     #[test]
