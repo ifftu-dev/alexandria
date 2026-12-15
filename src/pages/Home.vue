@@ -16,6 +16,7 @@ import { useHomeLayout } from '@/composables/useHomeLayout'
 import { ALL_LEARNING_WORKSPACE_ID, useWorkspaces } from '@/composables/useWorkspaces'
 import { StatusBadge, AppButton, InfoTip, AppModal, MotionList } from '@/components/ui'
 import HomeWidgetsPanel from '@/components/settings/HomeWidgetsPanel.vue'
+import WorkspaceSwitcherBar from '@/components/workspaces/WorkspaceSwitcherBar.vue'
 import { bloomFill } from '@/utils/bloom'
 import { sanitizeSvg } from '@/utils/sanitize'
 import CourseCard from '@/components/course/CourseCard.vue'
@@ -42,13 +43,13 @@ const { goals, pathFor } = useGoals()
 const { isInstructor } = useAccountStatus()
 const { visibleWidgets } = useHomeLayout()
 const {
-  customWorkspaces,
   activeWorkspaceId,
   activeWorkspace,
   switchWorkspace,
   includesCourse,
   includesGoal,
 } = useWorkspaces()
+const workspaceActionError = ref<string | null>(null)
 const showCustomizeHome = ref(false)
 
 const loading = ref(true)
@@ -187,12 +188,54 @@ const filteredEnrollments = computed(() =>
   enrollments.value.filter((e) => includesCourse(e.course_id)),
 )
 const enrolledCourseIds = computed(() => new Set(enrollments.value.map(e => e.course_id)))
+const filteredNonTutorialCourses = computed(() =>
+  courses.value.filter(c => c.kind !== 'tutorial' && includesCourse(c.id))
+)
 const recommendedCourses = computed(() =>
-  courses.value.filter(c => !enrolledCourseIds.value.has(c.id) && c.kind !== 'tutorial' && includesCourse(c.id))
+  filteredNonTutorialCourses.value.filter(c => !enrolledCourseIds.value.has(c.id))
+)
+const displayedCourses = computed(() =>
+  recommendedCourses.value.length > 0 ? recommendedCourses.value : filteredNonTutorialCourses.value
 )
 const tutorials = computed(() =>
   courses.value.filter(c => c.kind === 'tutorial' && includesCourse(c.id))
 )
+
+const workspaceTotalCount = computed(() => {
+  const uniqueCourseIds = new Set([
+    ...courses.value.map((c) => c.id),
+    ...enrollments.value.map((e) => e.course_id),
+  ])
+  return uniqueCourseIds.size + goals.value.length
+})
+
+const workspaceShownCount = computed(() => {
+  const uniqueCourseIds = new Set([
+    ...courses.value.map((c) => c.id),
+    ...enrollments.value.map((e) => e.course_id),
+  ])
+  let shownCourses = 0
+  for (const id of uniqueCourseIds) {
+    if (includesCourse(id)) shownCourses++
+  }
+  return shownCourses + filteredGoals.value.length
+})
+
+watch(activeWorkspaceId, () => {
+  workspaceActionError.value = null
+  if (selectedGoal.value && !includesGoal(selectedGoal.value.id)) {
+    selectedGoal.value = null
+  }
+})
+
+async function showAllLearning() {
+  workspaceActionError.value = null
+  try {
+    await switchWorkspace(ALL_LEARNING_WORKSPACE_ID)
+  } catch {
+    workspaceActionError.value = t('settings.workspaces.actionError')
+  }
+}
 
 // Open a content author's public instructor profile. Cards are router-links,
 // so callers use @click.stop.prevent to suppress the card's own navigation.
@@ -210,7 +253,7 @@ interface HeroAction {
   to: string
 }
 const heroAction = computed<HeroAction>(() => {
-  const enrolled = enrollments.value[0]
+  const enrolled = filteredEnrollments.value[0]
   if (enrolled) {
     return {
       eyebrow: t('dashboard.home.hero.resumeEyebrow'),
@@ -238,8 +281,8 @@ const heroAction = computed<HeroAction>(() => {
   }
   // With no courses on this device, "browse courses" leads to an empty page.
   // Point at the next skill on a goal path instead.
-  const nextSkill = courses.value.length === 0
-    ? goals.value.map((g) => pathNext(goalPaths.value[g.id])).find((n) => n !== null)
+  const nextSkill = (courses.value.length === 0 || activeWorkspace.value !== null)
+    ? filteredGoals.value.map((g) => pathNext(goalPaths.value[g.id])).find((n) => n !== null)
     : null
   if (nextSkill) {
     return {
@@ -326,50 +369,14 @@ onMounted(async () => {
     </div>
 
     <!-- Private Workspace Switcher (Area 06) -->
-    <div
-      v-if="customWorkspaces.length > 0"
-      class="mb-6 flex flex-wrap items-center gap-2"
-      data-testid="home-workspace-switcher"
-    >
-      <button
-        type="button"
-        class="pressable rounded-full border px-3 py-1 text-xs font-medium transition-colors"
-        :class="activeWorkspaceId === ALL_LEARNING_WORKSPACE_ID
-          ? 'border-primary bg-primary/10 text-primary'
-          : 'border-border bg-card text-muted-foreground hover:text-foreground'"
-        data-testid="home-ws-all"
-        @click="switchWorkspace(ALL_LEARNING_WORKSPACE_ID)"
-      >
-        {{ $t('settings.workspaces.allLearning') }}
-      </button>
-      <button
-        v-for="ws in customWorkspaces"
-        :key="ws.id"
-        type="button"
-        class="pressable rounded-full border px-3 py-1 text-xs font-medium transition-colors"
-        :class="activeWorkspaceId === ws.id
-          ? 'border-primary bg-primary/10 text-primary'
-          : 'border-border bg-card text-muted-foreground hover:text-foreground'"
-        :data-testid="`home-ws-${ws.id}`"
-        @click="switchWorkspace(ws.id)"
-      >
-        {{ ws.name }}
-      </button>
-      <button
-        type="button"
-        class="text-xs text-primary hover:underline ms-1"
-        @click="router.push('/settings/personalization?group=workspaces')"
-      >
-        {{ $t('settings.workspaces.title') }}
-      </button>
-      <span v-if="activeWorkspace" class="basis-full text-[11px] text-muted-foreground">
-        {{ $t('settings.workspaces.filteredCount', {
-          shown: filteredEnrollments.length + filteredGoals.length,
-          total: enrollments.length + goals.length,
-          workspace: activeWorkspace.name,
-        }) }}
-      </span>
-    </div>
+    <WorkspaceSwitcherBar
+      test-id-prefix="home"
+      :shown="workspaceShownCount"
+      :total="workspaceTotalCount"
+    />
+    <p v-if="workspaceActionError" role="alert" class="mb-4 text-xs text-destructive">
+      {{ workspaceActionError }}
+    </p>
 
     <!-- Username conflict banner (deterministic registry loser) -->
     <div
@@ -510,6 +517,17 @@ onMounted(async () => {
         <button class="sb-view-all text-xs text-primary hover:underline" @click="router.push('/goals')">
           {{ $t('dashboard.home.goals.viewAll') }}
         </button>
+      </div>
+
+      <div
+        v-if="activeWorkspace && filteredGoals.length === 0 && goals.length > 0"
+        data-testid="home-goals-workspace-empty"
+        class="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-border bg-card/60 px-4 py-3 text-xs text-muted-foreground"
+      >
+        <span>{{ $t('settings.workspaces.filteredEmptyGoalsTitle', { workspace: activeWorkspace.name }) }}</span>
+        <AppButton variant="outline" size="xs" data-testid="home-goals-show-all" @click="showAllLearning">
+          {{ $t('settings.workspaces.switchAllLearning') }}
+        </AppButton>
       </div>
 
       <MotionList
@@ -781,10 +799,10 @@ onMounted(async () => {
       >
         <div class="flex items-center justify-between mb-4">
           <h2 class="text-base font-semibold text-foreground">
-            {{ enrollments.length > 0 ? $t('dashboard.home.courses.recommendedTitle') : $t('dashboard.home.courses.title') }}
+            {{ filteredEnrollments.length > 0 ? $t('dashboard.home.courses.recommendedTitle') : $t('dashboard.home.courses.title') }}
           </h2>
-          <span v-if="recommendedCourses.length > 0" class="text-xs text-muted-foreground">
-            {{ $t('dashboard.home.courses.count', { count: recommendedCourses.length }, recommendedCourses.length) }}
+          <span v-if="displayedCourses.length > 0" class="text-xs text-muted-foreground">
+            {{ $t('dashboard.home.courses.count', { count: displayedCourses.length }, displayedCourses.length) }}
           </span>
         </div>
 
@@ -808,6 +826,28 @@ onMounted(async () => {
           </router-link>
         </div>
 
+        <!-- Workspace-filtered empty state -->
+        <div
+          v-else-if="activeWorkspace && displayedCourses.length === 0"
+          data-testid="home-courses-workspace-empty"
+          class="rounded-xl border border-dashed border-border bg-card p-10 text-center"
+        >
+          <p class="text-sm font-medium text-foreground">
+            {{ $t('settings.workspaces.filteredEmptyCoursesTitle', { workspace: activeWorkspace.name }) }}
+          </p>
+          <p class="mt-1 text-xs text-muted-foreground">
+            {{ $t('settings.workspaces.filteredEmptyCoursesBody') }}
+          </p>
+          <div class="mt-4 flex flex-wrap justify-center gap-2">
+            <AppButton size="sm" data-testid="home-courses-show-all" @click="showAllLearning">
+              {{ $t('settings.workspaces.switchAllLearning') }}
+            </AppButton>
+            <AppButton variant="outline" size="sm" @click="router.push('/settings/personalization?group=workspaces')">
+              {{ $t('settings.workspaces.manageItems') }}
+            </AppButton>
+          </div>
+        </div>
+
         <!-- Course grid (gap-6, 4 columns) -->
         <MotionList
           v-else
@@ -815,7 +855,7 @@ onMounted(async () => {
           class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
         >
           <CourseCard
-            v-for="course in (recommendedCourses.length > 0 ? recommendedCourses : courses.filter(c => c.kind !== 'tutorial'))"
+            v-for="course in displayedCourses"
             :key="course.id"
             :course="course"
           />

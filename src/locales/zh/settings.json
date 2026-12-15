@@ -372,5 +372,18 @@
     "hint": "保存在此设备上。跟随系统会采用你的辅助功能偏好。",
     "haptics": "触感反馈",
     "hapticsHint": "完成课程或切换标签页时轻微振动。手机自身的振动设置仍然有效。"
+  },
+  "workspaces": {
+    "switchAllLearning": "显示全部学习",
+    "filteredEmptyCoursesTitle": "{workspace} 中没有课程",
+    "filteredEmptyCoursesBody": "切换回“全部学习”以查看所有课程，或将课程添加到此工作区。",
+    "filteredEmptyGoalsTitle": "{workspace} 中没有目标",
+    "filteredEmptyGoalsBody": "切换回“全部学习”以查看所有目标，或将目标添加到此工作区。",
+    "filteredEmptyClassroomsTitle": "{workspace} 中没有教室",
+    "filteredEmptyClassroomsBody": "切换回“全部学习”以查看所有教室，或将教室添加到此工作区。",
+    "loadItemsError": "无法加载可用项目，已保留现有选择。",
+    "loadSettingsError": "无法加载工作区设置。",
+    "actionError": "无法更新工作区设置，请重试。",
+    "staleItemsNote": "{count} 个已移除的项目不再可用，将在保存时清理。"
   }
 }

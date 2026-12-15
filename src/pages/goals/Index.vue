@@ -1,12 +1,15 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 
 import { useGoals } from '@/composables/useGoals'
+import { useLocalApi } from '@/composables/useLocalApi'
 import { useSettings } from '@/composables/useSettings'
 import { useAssessment } from '@/composables/useAssessment'
+import { ALL_LEARNING_WORKSPACE_ID, useWorkspaces } from '@/composables/useWorkspaces'
 import { AppButton, AppModal, EmptyState, AppSpinner, MotionList } from '@/components/ui'
+import WorkspaceSwitcherBar from '@/components/workspaces/WorkspaceSwitcherBar.vue'
 import LearningPathView from '@/components/skills/LearningPathView.vue'
 import GoalPicker from '@/components/goals/GoalPicker.vue'
 import SkillBootstrapPanel from '@/components/skills/SkillBootstrapPanel.vue'
@@ -16,12 +19,22 @@ import type { LearningPath, Goal, GoalAssessmentStep } from '@/types'
 const router = useRouter()
 const route = useRoute()
 const { t } = useI18n()
-const { goals, removeGoal, pathFor, combinedPath } = useGoals()
+const { invoke } = useLocalApi()
+const { goals, removeGoal, pathFor } = useGoals()
 const { planGoal } = useAssessment()
+const {
+  activeWorkspaceId,
+  activeWorkspace,
+  switchWorkspace,
+  includesGoal,
+} = useWorkspaces()
 
-// Offer each goal to chat. Offering attaches and sends nothing.
+const visibleGoals = computed(() => goals.value.filter((g) => includesGoal(g.id)))
+const workspaceActionError = ref<string | null>(null)
+
+// Offer each visible goal to chat. Offering attaches and sends nothing.
 useChatOfferList(
-  computed(() => goals.value.map((g) => ({ kind: 'goal' as const, course_id: '', element_id: g.id, label: g.label }))),
+  computed(() => visibleGoals.value.map((g) => ({ kind: 'goal' as const, course_id: '', element_id: g.id, label: g.label }))),
 )
 
 /** Turn a goal plan into a skill_id -> step map for LearningPathView. */
@@ -54,36 +67,67 @@ function toggleExpand(id: string): void {
   else expanded.value.add(id)
 }
 
+let loadSeq = 0
+
 async function loadAll() {
+  const seq = ++loadSeq
   loading.value = true
   try {
+    const activeGoals = visibleGoals.value
+    if (activeGoals.length <= 1) showCombined.value = false
+
     const entries = await Promise.all(
-      goals.value.map(async (t) => [t.id, await pathFor(t).catch(() => null)] as const),
+      activeGoals.map(async (g) => [g.id, await pathFor(g).catch(() => null)] as const),
     )
+    if (seq !== loadSeq) return
     const map: Record<string, LearningPath> = {}
     for (const [id, p] of entries) if (p) map[id] = p
     paths.value = map
-    combined.value = goals.value.length > 0 ? await combinedPath().catch(() => null) : null
+
+    const allGoalSkills = [...new Set(activeGoals.flatMap((g) => g.goal_skill_ids))]
+    const nextCombined =
+      allGoalSkills.length > 0
+        ? await invoke<LearningPath>('compute_learning_path', { goalSkillIds: allGoalSkills }).catch(() => null)
+        : null
+    if (seq !== loadSeq) return
+    combined.value = nextCombined
 
     // Assessability per goal, and for the combined view. Best-effort: the
     // paths already rendered, and a plan failure must not blank the page.
     const assessEntries = await Promise.all(
-      goals.value.map(
-        async (t) =>
-          [t.id, await planGoal(t.goal_skill_ids).catch(() => null)] as const,
+      activeGoals.map(
+        async (g) =>
+          [g.id, await planGoal(g.goal_skill_ids).catch(() => null)] as const,
       ),
     )
+    if (seq !== loadSeq) return
     const am: Record<string, Record<string, GoalAssessmentStep>> = {}
     for (const [id, plan] of assessEntries) if (plan) am[id] = assessMap(plan.steps)
     assess.value = am
 
-    const allGoalSkills = [...new Set(goals.value.flatMap((t) => t.goal_skill_ids))]
     const combinedPlan =
       allGoalSkills.length > 0 ? await planGoal(allGoalSkills).catch(() => null) : null
+    if (seq !== loadSeq) return
     combinedAssess.value = combinedPlan ? assessMap(combinedPlan.steps) : {}
   } finally {
-    loading.value = false
-    loaded.value = true
+    if (seq === loadSeq) {
+      loading.value = false
+      loaded.value = true
+    }
+  }
+}
+
+watch(activeWorkspaceId, () => {
+  workspaceActionError.value = null
+  if (loaded.value) void loadAll()
+})
+
+async function showAllLearning() {
+  workspaceActionError.value = null
+  try {
+    await switchWorkspace(ALL_LEARNING_WORKSPACE_ID)
+  } catch {
+    workspaceActionError.value = t('settings.workspaces.actionError')
   }
 }
 
@@ -171,7 +215,7 @@ const dash = computed(() => 2 * Math.PI * 20)
           {{ $t('nav.goalsBar.openSkills') }}
         </AppButton>
         <AppButton
-          v-if="goals.length > 1"
+          v-if="visibleGoals.length > 1"
           variant="outline"
           size="sm"
           @click="showCombined = !showCombined"
@@ -183,6 +227,15 @@ const dash = computed(() => 2 * Math.PI * 20)
         </AppButton>
       </div>
     </div>
+
+    <WorkspaceSwitcherBar
+      test-id-prefix="goals"
+      :shown="visibleGoals.length"
+      :total="goals.length"
+    />
+    <p v-if="workspaceActionError" role="alert" class="mb-4 text-xs text-destructive">
+      {{ workspaceActionError }}
+    </p>
 
     <p role="status" class="text-sm text-muted-foreground" :class="removedNotice ? '-mt-2 mb-4' : 'sr-only'">
       <Transition name="motion-fade"><span v-if="removedNotice">{{ removedNotice }}</span></Transition>
@@ -206,12 +259,31 @@ const dash = computed(() => 2 * Math.PI * 20)
       </template>
     </EmptyState>
 
+    <EmptyState
+      v-else-if="visibleGoals.length === 0 && activeWorkspace"
+      icon="🎯"
+      data-testid="goals-workspace-empty"
+      :title="$t('settings.workspaces.filteredEmptyGoalsTitle', { workspace: activeWorkspace.name })"
+      :description="$t('settings.workspaces.filteredEmptyGoalsBody')"
+    >
+      <template #action>
+        <div class="mt-4 flex flex-wrap justify-center gap-2">
+          <AppButton data-testid="goals-workspace-show-all" @click="showAllLearning">
+            {{ $t('settings.workspaces.switchAllLearning') }}
+          </AppButton>
+          <AppButton variant="outline" @click="router.push('/settings/personalization?group=workspaces')">
+            {{ $t('settings.workspaces.manageItems') }}
+          </AppButton>
+        </div>
+      </template>
+    </EmptyState>
+
     <!-- Combined path -->
     <div v-else-if="showCombined && combined" class="card p-5">
       <div class="mb-4 flex items-center justify-between">
         <h2 class="text-base font-semibold text-foreground">{{ $t('goals.index.combinedPath') }}</h2>
         <span class="text-xs text-muted-foreground">
-          {{ $t('goals.index.skillsAcrossGoals', { earned: combined.earned_count, total: combined.total, goals: goals.length }) }}
+          {{ $t('goals.index.skillsAcrossGoals', { earned: combined.earned_count, total: combined.total, goals: visibleGoals.length }) }}
         </span>
       </div>
       <LearningPathView :path="combined" :assess="combinedAssess" />
@@ -226,7 +298,7 @@ const dash = computed(() => 2 * Math.PI * 20)
       class="grid items-start gap-5 sm:grid-cols-2 xl:grid-cols-3"
       data-goal-grid
     >
-      <div v-for="t in goals" :key="t.id" class="card flex flex-col p-5" data-goal-card>
+      <div v-for="t in visibleGoals" :key="t.id" class="card flex flex-col p-5" data-goal-card>
         <div class="flex items-start gap-4">
           <!-- progress ring -->
           <svg width="52" height="52" viewBox="0 0 52 52" class="shrink-0">

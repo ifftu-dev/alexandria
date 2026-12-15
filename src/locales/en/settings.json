@@ -536,6 +536,17 @@
     "sameDataNote": "Workspaces are private filters over the same underlying data. Removing an item from a workspace never unenrolls or deletes it.",
     "saveChanges": "Save workspace",
     "cancel": "Cancel",
-    "filteredCount": "Showing {shown} of {total} items in {workspace}"
+    "filteredCount": "Showing {shown} of {total} items in {workspace}",
+    "switchAllLearning": "Show All Learning",
+    "filteredEmptyCoursesTitle": "No courses in {workspace}",
+    "filteredEmptyCoursesBody": "Switch back to All Learning to see all your courses, or add courses to this workspace.",
+    "filteredEmptyGoalsTitle": "No goals in {workspace}",
+    "filteredEmptyGoalsBody": "Switch back to All Learning to see all your goals, or add goals to this workspace.",
+    "filteredEmptyClassroomsTitle": "No classrooms in {workspace}",
+    "filteredEmptyClassroomsBody": "Switch back to All Learning to see all your classrooms, or add classrooms to this workspace.",
+    "loadItemsError": "Could not load available items. Existing selections are preserved.",
+    "loadSettingsError": "Could not load workspace settings.",
+    "actionError": "Could not update workspace settings. Please try again.",
+    "staleItemsNote": "{count} removed item(s) are no longer available and will be cleaned up when you save."
   }
 }

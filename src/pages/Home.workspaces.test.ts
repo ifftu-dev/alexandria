@@ -1,0 +1,217 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import { createI18n } from 'vue-i18n'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ref } from 'vue'
+import type { SettingEntry } from '@/composables/useSettings'
+import commonLocale from '@/locales/en/common.json'
+import dashboardLocale from '@/locales/en/dashboard.json'
+import guardianLocale from '@/locales/en/guardian.json'
+import networkLocale from '@/locales/en/network.json'
+import settingsLocale from '@/locales/en/settings.json'
+
+const mocks = vi.hoisted(() => ({
+  invoke: vi.fn<(cmd: string, args?: Record<string, unknown>) => Promise<unknown>>(),
+  listen: vi.fn<(event: string, cb: () => Promise<void>) => Promise<() => void>>(),
+  push: vi.fn(),
+}))
+
+vi.mock('@/composables/useLocalApi', () => ({ useLocalApi: () => ({ invoke: mocks.invoke }) }))
+vi.mock('@tauri-apps/api/event', () => ({ listen: mocks.listen }))
+vi.mock('vue-router', () => ({
+  useRouter: () => ({ push: mocks.push }),
+}))
+vi.mock('@/composables/useProfiles', () => ({
+  onProfileLocked: vi.fn(() => () => {}),
+}))
+vi.mock('@/composables/useAuth', () => ({
+  useAuth: () => ({ displayName: ref('Ada Lovelace') }),
+}))
+vi.mock('@/composables/useP2P', () => ({
+  useP2P: () => ({
+    status: ref({ is_running: true }),
+    start: vi.fn(async () => {}),
+    startPolling: vi.fn(),
+  }),
+}))
+vi.mock('@/composables/useContentSync', () => ({
+  useContentSync: () => ({
+    startContentSync: vi.fn(),
+    completeContentSync: vi.fn(),
+    failContentSync: vi.fn(),
+  }),
+}))
+vi.mock('@/composables/usePlatform', () => ({
+  usePlatform: () => ({ isMobilePlatform: ref(false) }),
+}))
+vi.mock('@/composables/useAccountStatus', () => ({
+  useAccountStatus: () => ({ isInstructor: ref(false) }),
+}))
+
+function makeEntry(overrides: Partial<SettingEntry> & { key: string }): SettingEntry {
+  return {
+    scope: 'sync',
+    category: 'Workspaces',
+    label: overrides.key,
+    description: '',
+    kind: 'string',
+    default_value: '',
+    current_value: '',
+    is_default: true,
+    ...overrides,
+  }
+}
+
+let store: SettingEntry[] = []
+
+function buildI18n() {
+  return createI18n({
+    legacy: false,
+    locale: 'en',
+    messages: {
+      en: {
+        common: commonLocale,
+        dashboard: dashboardLocale,
+        guardian: guardianLocale,
+        network: networkLocale,
+        settings: settingsLocale,
+      },
+    },
+  })
+}
+
+beforeEach(() => {
+  vi.resetModules()
+  mocks.push.mockReset()
+  mocks.listen.mockReset().mockResolvedValue(() => {})
+
+  const workspaces = [
+    {
+      id: 'ws-focus-1',
+      name: 'Enrolled Only',
+      description: '',
+      color: 'indigo',
+      course_ids: ['course-1'],
+      goal_ids: ['goal-1'],
+      classroom_ids: [],
+      created_at: '2026-01-01T00:00:00Z',
+    },
+    {
+      id: 'ws-empty-1',
+      name: 'Blank Slate',
+      description: '',
+      color: 'rose',
+      course_ids: [],
+      goal_ids: [],
+      classroom_ids: [],
+      created_at: '2026-01-01T00:00:00Z',
+    },
+  ]
+
+  store = [
+    makeEntry({
+      key: 'workspaces.list',
+      kind: 'json',
+      default_value: '[]',
+      current_value: JSON.stringify(workspaces),
+      is_default: false,
+    }),
+    makeEntry({
+      key: 'workspaces.active_id',
+      scope: 'device',
+      default_value: 'all',
+      current_value: 'all',
+      is_default: true,
+    }),
+    makeEntry({
+      key: 'home.widgets',
+      kind: 'json',
+      category: 'Dashboard',
+      default_value: JSON.stringify({ order: ['hero', 'interviews', 'cockpit', 'goals', 'enrolled', 'recommended', 'tutorials'], hidden: [] }),
+      current_value: JSON.stringify({ order: ['hero', 'interviews', 'cockpit', 'goals', 'enrolled', 'recommended', 'tutorials'], hidden: [] }),
+    }),
+    makeEntry({
+      key: 'learner.targets',
+      kind: 'json',
+      category: 'Learner',
+      default_value: '[]',
+      current_value: JSON.stringify([
+        { id: 'goal-1', label: 'Math Mastery', goal_skill_ids: ['s-1'], created_at: '2026-01-01T00:00:00Z' },
+        { id: 'goal-2', label: 'Art History', goal_skill_ids: ['s-2'], created_at: '2026-01-01T00:00:00Z' },
+      ]),
+      is_default: false,
+    }),
+  ]
+
+  mocks.invoke.mockReset().mockImplementation(async (cmd, args) => {
+    if (cmd === 'list_settings') return store.map((e) => ({ ...e }))
+    if (cmd === 'set_setting' && args) {
+      const target = store.find((e) => e.key === args.key)
+      if (target) {
+        target.current_value = String(args.value)
+        target.is_default = target.current_value === target.default_value
+      }
+      return null
+    }
+    if (cmd === 'hydrate_catalog_courses') return 0
+    if (cmd === 'list_courses') {
+      return [
+        { id: 'course-1', title: 'Calculus I', kind: 'course' },
+        { id: 'course-2', title: 'World History', kind: 'course' },
+        { id: 'tut-1', title: 'Quick Git', kind: 'tutorial' },
+      ]
+    }
+    if (cmd === 'list_enrollments') {
+      return [
+        { id: 'enr-1', course_id: 'course-1', status: 'active', enrolled_at: '2026-01-01T00:00:00Z' },
+      ]
+    }
+    if (cmd === 'get_reputation') return []
+    if (cmd === 'get_my_skill_graph') return null
+    if (cmd === 'get_local_did') return null
+    if (cmd === 'check_my_username_conflict') return null
+    if (cmd === 'compute_learning_path') return { earned_count: 0, total: 1, steps: [] }
+    return null
+  })
+})
+
+describe('Home workspace filtering', () => {
+  it('never falls back to unfiltered courses when a workspace filters out recommended courses, and restores all on All Learning', async () => {
+    const { default: Home } = await import('./Home.vue')
+    const wrapper = mount(Home, {
+      global: {
+        plugins: [buildI18n()],
+        stubs: {
+          RouterLink: { template: '<a v-bind="$attrs"><slot /></a>' },
+          CourseCard: { props: ['course'], template: '<div data-testid="course-card">{{ course.title }}</div>' },
+          HomeInterviewCard: true,
+          HomeWidgetsPanel: true,
+          LearningPathView: true,
+          InfoTip: true,
+          StatusBadge: true,
+        },
+      },
+    })
+    await flushPromises()
+
+    // In All Learning, recommended shows World History and tutorials shows Quick Git.
+    expect(wrapper.findAll('[data-testid="course-card"]').map((c) => c.text())).toEqual(['World History'])
+    expect(wrapper.find('[data-testid="home-widget-tutorials"]').exists()).toBe(true)
+
+    // Switch to Blank Slate workspace (0 courses, 0 goals): must NOT leak World History!
+    await wrapper.get('[data-testid="home-ws-ws-empty-1"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.findAll('[data-testid="course-card"]')).toHaveLength(0)
+    expect(wrapper.find('[data-testid="home-courses-workspace-empty"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="home-goals-workspace-empty"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="home-widget-tutorials"]').exists()).toBe(false)
+
+    // Clicking Show All Learning restores everything.
+    await wrapper.get('[data-testid="home-courses-show-all"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.findAll('[data-testid="course-card"]').map((c) => c.text())).toEqual(['World History'])
+    expect(wrapper.find('[data-testid="home-widget-tutorials"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="home-goals-workspace-empty"]').exists()).toBe(false)
+  })
+})

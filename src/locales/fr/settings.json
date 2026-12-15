@@ -372,5 +372,18 @@
     "hint": "Enregistré sur cet appareil. Système suit votre préférence d’accessibilité.",
     "haptics": "Retour haptique",
     "hapticsHint": "Une légère vibration lorsque vous terminez une leçon ou changez d’onglet. Le réglage de vibration de votre téléphone s’applique toujours."
+  },
+  "workspaces": {
+    "switchAllLearning": "Afficher Tout l’apprentissage",
+    "filteredEmptyCoursesTitle": "Aucun cours dans {workspace}",
+    "filteredEmptyCoursesBody": "Revenez à Tout l’apprentissage pour voir tous vos cours, ou ajoutez des cours à cet espace de travail.",
+    "filteredEmptyGoalsTitle": "Aucun objectif dans {workspace}",
+    "filteredEmptyGoalsBody": "Revenez à Tout l’apprentissage pour voir tous vos objectifs, ou ajoutez des objectifs à cet espace de travail.",
+    "filteredEmptyClassroomsTitle": "Aucune classe dans {workspace}",
+    "filteredEmptyClassroomsBody": "Revenez à Tout l’apprentissage pour voir toutes vos classes, ou ajoutez des classes à cet espace de travail.",
+    "loadItemsError": "Impossible de charger les éléments disponibles. Les sélections existantes sont conservées.",
+    "loadSettingsError": "Impossible de charger les paramètres des espaces de travail.",
+    "actionError": "Impossible de mettre à jour les paramètres de l’espace de travail. Veuillez réessayer.",
+    "staleItemsNote": "{count} élément(s) supprimé(s) ne sont plus disponibles et seront nettoyés lors de l’enregistrement."
   }
 }

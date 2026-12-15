@@ -372,5 +372,18 @@
     "hint": "Se guarda en este dispositivo. Sistema sigue tu preferencia de accesibilidad.",
     "haptics": "Respuesta háptica",
     "hapticsHint": "Un toque ligero al completar una lección o cambiar de pestaña. El ajuste de vibración de tu teléfono sigue aplicándose."
+  },
+  "workspaces": {
+    "switchAllLearning": "Mostrar Todo el aprendizaje",
+    "filteredEmptyCoursesTitle": "No hay cursos en {workspace}",
+    "filteredEmptyCoursesBody": "Vuelve a Todo el aprendizaje para ver todos tus cursos o añade cursos a este espacio de trabajo.",
+    "filteredEmptyGoalsTitle": "No hay metas en {workspace}",
+    "filteredEmptyGoalsBody": "Vuelve a Todo el aprendizaje para ver todas tus metas o añade metas a este espacio de trabajo.",
+    "filteredEmptyClassroomsTitle": "No hay aulas en {workspace}",
+    "filteredEmptyClassroomsBody": "Vuelve a Todo el aprendizaje para ver todas tus aulas o añade aulas a este espacio de trabajo.",
+    "loadItemsError": "No se pudieron cargar los elementos disponibles. Se conservan las selecciones existentes.",
+    "loadSettingsError": "No se pudieron cargar los ajustes del espacio de trabajo.",
+    "actionError": "No se pudieron actualizar los ajustes del espacio de trabajo. Inténtalo de nuevo.",
+    "staleItemsNote": "{count} elemento(s) eliminado(s) ya no están disponibles y se limpiarán al guardar."
   }
 }
