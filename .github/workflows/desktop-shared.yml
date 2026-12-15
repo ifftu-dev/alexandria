@@ -850,19 +850,24 @@ jobs:
       - name: Download pre-built FFmpeg for Windows
         id: windows-ffmpeg
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          # Pinned to BtbN's `n9.0-latest` release-branch build, which
-          # tracks the ffmpeg 9.0 release line that the `ffmpeg-next 9.0.x`
-          # bindings target. Earlier we pinned a dated autobuild (e.g.
-          # autobuild-2026-04-13-…), but BtbN prunes those after ~30 days
-          # and the URL kept rotting. The `latest` tag is BtbN's
-          # always-present pointer; `n8.1-latest` further pins the
-          # release branch so we never see the breaking enum additions
-          # (e.g. AV_PKT_DATA_DYNAMIC_HDR_SMPTE_2094_APP5) that master
-          # introduces and ffmpeg-next doesn't match against.
-          # Bump the `n9.0` segment in lockstep with `ffmpeg-next` major
-          # bumps in Cargo.toml.
-          $url = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n9.0-latest-win64-gpl-shared-9.0.zip"
+          # Track the latest BtbN `n9.x-latest` release-branch build matching
+          # the ffmpeg 9.x line that `ffmpeg-next 9.0.x` targets. BtbN prunes
+          # older minor branches (e.g. n9.0 -> n9.1) on its `latest` tag, so
+          # resolve the newest `n9.<minor>` win64-gpl-shared asset dynamically
+          # without ever pulling `master` or a future `n10.x` breaking major.
+          $assets = (gh release view latest -R BtbN/FFmpeg-Builds --json assets | ConvertFrom-Json).assets
+          $match = $assets |
+            Where-Object { $_.name -match '^ffmpeg-n9\.(\d+)-latest-win64-gpl-shared-9\.\d+\.zip$' } |
+            Sort-Object { [int]($_.name -replace '^ffmpeg-n9\.(\d+)-.*$', '$1') } -Descending |
+            Select-Object -First 1
+          if (-not $match) {
+            throw "No ffmpeg-n9.x win64-gpl-shared asset found on BtbN/FFmpeg-Builds latest release"
+          }
+          $url = $match.url
+          Write-Host "Downloading $($match.name) from $url"
           Invoke-WebRequest -Uri $url -OutFile "$env:RUNNER_TEMP\ffmpeg.zip"
           Expand-Archive -Path "$env:RUNNER_TEMP\ffmpeg.zip" -DestinationPath "$env:RUNNER_TEMP\ffmpeg-extracted"
           $ffmpegDir = (Get-ChildItem "$env:RUNNER_TEMP\ffmpeg-extracted" -Directory | Select-Object -First 1).FullName
