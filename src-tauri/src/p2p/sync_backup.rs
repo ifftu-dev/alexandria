@@ -1816,6 +1816,7 @@ mod tests {
             "plugins.allow_persistent_grants",
             "automation.reminders",
             "automation.review_queue",
+            "automation.consumed_keys",
         ] {
             assert!(
                 backup_category_for_key(excluded_key).is_err(),

@@ -68,6 +68,7 @@ function buildRegistry(): SettingEntry[] {
     makeEntry({ key: 'sync.restored_local_hold', scope: 'device', kind: 'json', category: 'Sync', default_value: '[]', current_value: '["ui.theme"]', is_default: false }),
     makeEntry({ key: 'sync.pending_conflicts', scope: 'device', kind: 'json', category: 'Sync', default_value: '[]', current_value: '[{"key":"ui.accent"}]', is_default: false }),
     makeEntry({ key: 'automation.review_queue', scope: 'device', kind: 'json', category: 'Automation', default_value: '[]', current_value: '[{"id":"draft-1"}]', is_default: false }),
+    makeEntry({ key: 'automation.consumed_keys', scope: 'device', kind: 'json', category: 'Automation', default_value: '[]', current_value: '["slot-1"]', is_default: false }),
     makeEntry({ key: 'privacy.credential_disclosure_history', scope: 'device', kind: 'json', category: 'Privacy', default_value: '[]', current_value: '[{"id":"disc-1"}]', is_default: false }),
     makeEntry({ key: 'privacy.credential_stopped_ids', scope: 'sync', kind: 'json', category: 'Privacy', default_value: '[]', current_value: '["cred-1"]', is_default: false }),
   ]
@@ -152,6 +153,7 @@ describe('Area 01: Settings hub (tiers, roles, favorites, changed, source, reset
       'sync.restored_local_hold',
       'sync.pending_conflicts',
       'automation.review_queue',
+      'automation.consumed_keys',
       'privacy.credential_disclosure_history',
       'privacy.credential_stopped_ids',
     ])
@@ -161,10 +163,12 @@ describe('Area 01: Settings hub (tiers, roles, favorites, changed, source, reset
     expect(hub.visibleEntries.value.some((e) => e.key === 'sync.restored_local_hold')).toBe(false)
     expect(hub.visibleEntries.value.some((e) => e.key === 'sync.pending_conflicts')).toBe(false)
     expect(hub.visibleEntries.value.some((e) => e.key === 'automation.review_queue')).toBe(false)
+    expect(hub.visibleEntries.value.some((e) => e.key === 'automation.consumed_keys')).toBe(false)
     expect(hub.visibleEntries.value.some((e) => e.key === 'privacy.credential_disclosure_history')).toBe(false)
     expect(store.find((e) => e.key === 'sync.restored_local_hold')!.current_value).toBe('["ui.theme"]')
     expect(store.find((e) => e.key === 'sync.pending_conflicts')!.current_value).toBe('[{"key":"ui.accent"}]')
     expect(store.find((e) => e.key === 'automation.review_queue')!.current_value).toBe('[{"id":"draft-1"}]')
+    expect(store.find((e) => e.key === 'automation.consumed_keys')!.current_value).toBe('["slot-1"]')
     expect(store.find((e) => e.key === 'privacy.credential_disclosure_history')!.current_value).toBe('[{"id":"disc-1"}]')
     expect(store.find((e) => e.key === 'privacy.credential_stopped_ids')!.current_value).toBe('["cred-1"]')
     await hub.undoLastReset()

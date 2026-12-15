@@ -826,8 +826,8 @@ pub mod keys {
     };
 
     pub use crate::settings::plugin_automation_keys::{
-        AUTOMATION_REMINDERS, AUTOMATION_REVIEW_QUEUE, AUTOMATION_RULES, DASHBOARD_WIDGET_CONFIG,
-        PLUGINS_ALLOW_PERSISTENT_GRANTS, PLUGINS_SAFE_MODE,
+        AUTOMATION_CONSUMED_KEYS, AUTOMATION_REMINDERS, AUTOMATION_REVIEW_QUEUE, AUTOMATION_RULES,
+        DASHBOARD_WIDGET_CONFIG, PLUGINS_ALLOW_PERSISTENT_GRANTS, PLUGINS_SAFE_MODE,
     };
 
     pub const USER_LANGUAGE: SettingKey<String> = SettingKey {
@@ -1289,6 +1289,7 @@ pub fn all_entries(
         entry!(AUTOMATION_RULES),
         entry!(AUTOMATION_REMINDERS),
         entry!(AUTOMATION_REVIEW_QUEUE),
+        entry!(AUTOMATION_CONSUMED_KEYS),
         entry!(USER_LANGUAGE),
         entry!(UI_DISMISSED_LOCALE_NOTICES),
         entry!(VIDEO_DEFAULT_VOLUME),
@@ -1440,6 +1441,7 @@ pub fn lookup(key: &str) -> Option<KeyMeta> {
     check!(AUTOMATION_RULES);
     check!(AUTOMATION_REMINDERS);
     check!(AUTOMATION_REVIEW_QUEUE);
+    check!(AUTOMATION_CONSUMED_KEYS);
     check!(USER_LANGUAGE);
     check!(UI_DISMISSED_LOCALE_NOTICES);
     check!(VIDEO_DEFAULT_VOLUME);
@@ -1809,6 +1811,7 @@ mod tests {
             ("automation.rules", Scope::Sync, "json", "[]"),
             ("automation.reminders", Scope::Device, "json", "[]"),
             ("automation.review_queue", Scope::Device, "json", "[]"),
+            ("automation.consumed_keys", Scope::Device, "json", "[]"),
         ];
         for (key, scope, kind, default_val) in expected {
             assert_eq!(lookup_meta(key), Some((scope, kind)), "key {key}");

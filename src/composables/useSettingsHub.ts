@@ -20,6 +20,7 @@ const INTERNAL_KEYS = new Set([
   'sync.pending_conflicts',
   'automation.review_queue',
   'automation.reminders',
+  'automation.consumed_keys',
   'privacy.credential_disclosure_history',
 ])
 
