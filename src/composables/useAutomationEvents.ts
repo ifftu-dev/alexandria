@@ -48,8 +48,32 @@ let onVisibilityChange: (() => void) | null = null
 let onBeforeUnload: (() => void) | null = null
 const inFlightSlots = new Set<string>()
 
+function opaqueEventId(): string {
+  if (typeof globalThis.crypto !== 'undefined' && typeof globalThis.crypto.randomUUID === 'function') {
+    return globalThis.crypto.randomUUID()
+  }
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+}
+
+/**
+ * Derive an opaque, non-reversible tag from the session token so the raw
+ * session secret is never written to `localStorage` keys or values.
+ */
+function opaqueSessionTag(session: string): string {
+  let h1 = 0x811c9dc5
+  let h2 = 0x01000193
+  for (let i = 0; i < session.length; i += 1) {
+    const code = session.charCodeAt(i)
+    h1 ^= code
+    h1 = Math.imul(h1, 0x01000193)
+    h2 ^= code + i
+    h2 = Math.imul(h2, 0x85ebca6b)
+  }
+  return `${(h1 >>> 0).toString(16).padStart(8, '0')}${(h2 >>> 0).toString(16).padStart(8, '0')}`
+}
+
 function leaseStorageKey(session: string): string {
-  return `${SCHEDULER_LEASE_PREFIX}${session}`
+  return `${SCHEDULER_LEASE_PREFIX}${opaqueSessionTag(session)}`
 }
 
 function getLeaseStorage(): Storage | null {
@@ -423,13 +447,15 @@ export function emitSubmissionWaitingReview(opts: {
 export function emitFamilyPlanActivityScheduled(opts: {
   title: string
   scheduledDay: string
+  activityId?: string
   quietHoursActive?: boolean
   occurredAt?: string
 }): Promise<AutomationEvaluationResult[]> {
+  const opaqueId = opts.activityId?.trim() || opaqueEventId()
   return dispatchAutomationEvent({
     trigger: 'family_plan_activity_scheduled',
     topic: opts.title,
-    dedupeKey: `family-plan:${opts.scheduledDay}:${opts.title.trim().toLowerCase()}`,
+    dedupeKey: `family-plan:${opaqueId}`,
     quietHoursActive: opts.quietHoursActive,
     occurredAt: opts.occurredAt ?? new Date().toISOString(),
   })

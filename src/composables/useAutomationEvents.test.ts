@@ -178,6 +178,14 @@ describe('useAutomationEvents', () => {
     await runScheduledAutomationCheck(dueNow)
     expect(mocks.executeAutomationTrigger).toHaveBeenCalledTimes(1)
 
+    // Raw session token must never be persisted in localStorage keys or values.
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const k = localStorage.key(i) ?? ''
+      const v = localStorage.getItem(k) ?? ''
+      expect(k).not.toContain('session-a')
+      expect(v).not.toContain('session-a')
+    }
+
     // Window 2 for the SAME profile session yields immediately with zero backend queries.
     mocks.invoke.mockClear()
     mocks.executeAutomationTrigger.mockClear()
@@ -292,12 +300,22 @@ describe('useAutomationEvents', () => {
       scheduledDay: '2026-12-16',
       occurredAt: '2026-12-15T11:10:00Z',
     })
-    expect(mocks.executeAutomationTrigger).toHaveBeenLastCalledWith({
-      trigger: 'family_plan_activity_scheduled',
-      topic: 'Evening reading',
-      dedupeKey: 'family-plan:2026-12-16:evening reading',
-      quietHoursActive: undefined,
-      occurredAt: '2026-12-15T11:10:00Z',
+    const callsAfterFirst = mocks.executeAutomationTrigger.mock.calls
+    const firstFamilyCall = callsAfterFirst[callsAfterFirst.length - 1]?.[0]
+    expect(firstFamilyCall?.trigger).toBe('family_plan_activity_scheduled')
+    expect(firstFamilyCall?.topic).toBe('Evening reading')
+    expect(firstFamilyCall?.dedupeKey).toMatch(/^family-plan:/)
+    expect(firstFamilyCall?.dedupeKey?.toLowerCase()).not.toContain('evening reading')
+
+    // A second distinct plan with the same title on the same day gets a distinct opaque dedupeKey.
+    await emitFamilyPlanActivityScheduled({
+      title: 'Evening reading',
+      scheduledDay: '2026-12-16',
+      occurredAt: '2026-12-15T11:11:00Z',
     })
+    const callsAfterSecond = mocks.executeAutomationTrigger.mock.calls
+    const secondFamilyCall = callsAfterSecond[callsAfterSecond.length - 1]?.[0]
+    expect(secondFamilyCall?.dedupeKey).toMatch(/^family-plan:/)
+    expect(secondFamilyCall?.dedupeKey).not.toBe(firstFamilyCall?.dedupeKey)
   })
 })

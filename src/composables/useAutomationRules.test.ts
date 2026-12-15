@@ -531,6 +531,107 @@ describe('useAutomationRules composable', () => {
     expect(rawConsumed).not.toContain('Private recall note')
   })
 
+  it('persists outputs before consumed_keys so failed or partial writes retry idempotently', async () => {
+    const store = useAutomationRules()
+    const reminderOnInbox: AutomationRule = {
+      id: 'rule-inbox-rem',
+      name: 'Inbox local reminder',
+      role: 'instructor',
+      enabled: true,
+      trigger: 'submission_waiting_review',
+      conditions: [{ kind: 'pending_count_gte', minCount: 2 }],
+      action: {
+        kind: 'local_private_reminder',
+        title: 'Check pending reviews',
+        note: '',
+      },
+      updatedAt: '2026-12-15T00:00:00Z',
+    }
+    await store.saveRule(reminderOnInbox)
+    await store.saveRule(INSTRUCTOR_MESSAGE_RULE)
+
+    // 1. Full failure on reminder write: neither reminder nor consumed key is persisted; retry succeeds.
+    mocks.setReminders.mockRejectedValueOnce(new Error('transient disk error'))
+    mocks.setQueue.mockRejectedValueOnce(new Error('transient queue error'))
+    await expect(
+      store.executeTrigger({
+        trigger: 'submission_waiting_review',
+        pendingCount: 3,
+        dedupeKey: 'instructor-inbox:s10',
+        occurredAt: '2026-12-15T12:00:00Z',
+      }),
+    ).rejects.toThrow('transient disk error')
+    expect(store.consumedKeys.value).toHaveLength(0)
+
+    // 2. Partial failure: reminder write succeeds, review queue write fails -> only reminder key consumed.
+    mocks.setQueue.mockRejectedValueOnce(new Error('queue busy'))
+    await expect(
+      store.executeTrigger({
+        trigger: 'submission_waiting_review',
+        pendingCount: 3,
+        dedupeKey: 'instructor-inbox:s10',
+        occurredAt: '2026-12-15T12:00:00Z',
+      }),
+    ).rejects.toThrow('queue busy')
+    expect(store.reminders.value).toHaveLength(1)
+    expect(store.reviewQueue.value).toHaveLength(0)
+    expect(store.consumedKeys.value.map((c) => c.key)).toEqual([
+      'rule-inbox-rem:instructor-inbox:s10',
+    ])
+
+    // 3. Idempotent retry: skips already-persisted reminder, persists review draft, records its key.
+    const retryResults = await store.executeTrigger({
+      trigger: 'submission_waiting_review',
+      pendingCount: 3,
+      dedupeKey: 'instructor-inbox:s10',
+      occurredAt: '2026-12-15T12:00:01Z',
+    })
+    expect(retryResults.some((r) => r.outcome === 'skipped_duplicate')).toBe(true)
+    expect(retryResults.some((r) => r.outcome === 'queued_external_review')).toBe(true)
+    expect(store.reminders.value).toHaveLength(1)
+    expect(store.reviewQueue.value).toHaveLength(1)
+    expect(store.consumedKeys.value.map((c) => c.key)).toContain('rule-2:instructor-inbox:s10')
+  })
+
+  it('keeps real family activity titles out of consumed_keys and does not collapse duplicate titles', async () => {
+    mocks.roles!.value = ['learner', 'parent']
+    const store = useAutomationRules()
+    const familyRule: AutomationRule = {
+      id: 'rule-fam',
+      name: 'Family reminder',
+      role: 'parent',
+      enabled: true,
+      trigger: 'family_plan_activity_scheduled',
+      conditions: [],
+      action: {
+        kind: 'local_private_reminder',
+        title: 'Prepare family materials',
+        note: '',
+      },
+      updatedAt: '2026-12-15T00:00:00Z',
+    }
+    await store.saveRule(familyRule)
+
+    await store.executeTrigger({
+      trigger: 'family_plan_activity_scheduled',
+      topic: 'Secret Therapy Reading',
+      dedupeKey: 'family-plan:opaque-1',
+      occurredAt: '2026-12-15T14:00:00Z',
+    })
+    await store.executeTrigger({
+      trigger: 'family_plan_activity_scheduled',
+      topic: 'Secret Therapy Reading',
+      dedupeKey: 'family-plan:opaque-2',
+      occurredAt: '2026-12-15T14:05:00Z',
+    })
+
+    expect(store.reminders.value).toHaveLength(2)
+    const rawConsumed = JSON.stringify(mocks.consumedRef!.value)
+    expect(rawConsumed).toContain('rule-fam:family-plan:opaque-1')
+    expect(rawConsumed).toContain('rule-fam:family-plan:opaque-2')
+    expect(rawConsumed).not.toContain('Secret Therapy Reading')
+  })
+
   it('refuses silent fallback writes when automation keys are unregistered', async () => {
     mocks.byKey!.value = new Map()
     const store = useAutomationRules()

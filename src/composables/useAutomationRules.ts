@@ -292,10 +292,11 @@ async function executeRule(
       ) {
         return { outcome: 'skipped_duplicate', dedupeKey: result.reminder.dedupeKey ?? '' }
       }
+      // Persist the output first so a write failure never silently consumes the slot.
+      await persistReminders([result.reminder, ...reminders.value], isCurrent)
       if (result.reminder.dedupeKey) {
         await persistConsumedKeys([result.reminder.dedupeKey], event.occurredAt, isCurrent)
       }
-      await persistReminders([result.reminder, ...reminders.value], isCurrent)
     } else if (result.outcome === 'queued_external_review') {
       if (
         isKeyAlreadyConsumed(
@@ -307,10 +308,10 @@ async function executeRule(
       ) {
         return { outcome: 'skipped_duplicate', dedupeKey: result.reviewItem.dedupeKey ?? '' }
       }
+      await persistReviewQueue([result.reviewItem, ...reviewQueue.value], isCurrent)
       if (result.reviewItem.dedupeKey) {
         await persistConsumedKeys([result.reviewItem.dedupeKey], event.occurredAt, isCurrent)
       }
-      await persistReviewQueue([result.reviewItem, ...reviewQueue.value], isCurrent)
     }
     return result
   })
@@ -336,7 +337,8 @@ export async function executeAutomationTrigger(
     const nextReminders = [...reminders.value]
     const nextQueue = [...reviewQueue.value]
     const currentConsumed = consumedKeys.value
-    const newlyConsumed: string[] = []
+    const reminderConsumedKeys: string[] = []
+    const queueConsumedKeys: string[] = []
     let remindersChanged = false
     let queueChanged = false
 
@@ -349,35 +351,58 @@ export async function executeAutomationTrigger(
         const key = result.reminder.dedupeKey
         if (
           isKeyAlreadyConsumed(key, nextReminders, nextQueue, currentConsumed) ||
-          (key !== undefined && newlyConsumed.includes(key))
+          (key !== undefined &&
+            (reminderConsumedKeys.includes(key) || queueConsumedKeys.includes(key)))
         ) {
           results.push({ outcome: 'skipped_duplicate', dedupeKey: key ?? '' })
           continue
         }
         nextReminders.unshift(result.reminder)
         remindersChanged = true
-        if (key) newlyConsumed.push(key)
+        if (key) reminderConsumedKeys.push(key)
       } else if (result.outcome === 'queued_external_review') {
         const key = result.reviewItem.dedupeKey
         if (
           isKeyAlreadyConsumed(key, nextReminders, nextQueue, currentConsumed) ||
-          (key !== undefined && newlyConsumed.includes(key))
+          (key !== undefined &&
+            (reminderConsumedKeys.includes(key) || queueConsumedKeys.includes(key)))
         ) {
           results.push({ outcome: 'skipped_duplicate', dedupeKey: key ?? '' })
           continue
         }
         nextQueue.unshift(result.reviewItem)
         queueChanged = true
-        if (key) newlyConsumed.push(key)
+        if (key) queueConsumedKeys.push(key)
       }
       results.push(result)
     }
 
-    if (newlyConsumed.length > 0) {
-      await persistConsumedKeys(newlyConsumed, event.occurredAt, isCurrent)
+    // Persist outputs first, then record consumed keys only for outputs that succeeded
+    // so partial or full write failures can be retried idempotently without losing work.
+    const persistedKeys: string[] = []
+    let writeError: unknown = null
+    if (remindersChanged) {
+      try {
+        await persistReminders(nextReminders, isCurrent)
+        persistedKeys.push(...reminderConsumedKeys)
+      } catch (err) {
+        writeError = err
+      }
     }
-    if (remindersChanged) await persistReminders(nextReminders, isCurrent)
-    if (queueChanged) await persistReviewQueue(nextQueue, isCurrent)
+    if (queueChanged) {
+      try {
+        await persistReviewQueue(nextQueue, isCurrent)
+        persistedKeys.push(...queueConsumedKeys)
+      } catch (err) {
+        writeError ??= err
+      }
+    }
+    if (persistedKeys.length > 0) {
+      await persistConsumedKeys(persistedKeys, event.occurredAt, isCurrent)
+    }
+    if (writeError !== null) {
+      throw writeError
+    }
     return results
   })
 }
