@@ -350,4 +350,47 @@ describe('validation, conflict handling, recording suspension, and reset', () =>
     expect(shortcuts.search!.keys.key).toBe('f')
     expect(localStorage.getItem('alexandria-keyboard-shortcuts')).toBeNull()
   })
+
+  it('serializes rapid overlapping shortcut edits so neither edit is lost and tracks saving state', async () => {
+    vi.resetModules()
+    const { useKeyboardShortcuts } = await import('@/composables/useKeyboardShortcuts')
+    const { shortcuts, updateShortcut, saving } = useKeyboardShortcuts()
+
+    const resolvers: Array<() => void> = []
+    const writtenPayloads: string[] = []
+    mocks.invoke.mockImplementation((command, args) => {
+      if (command === 'set_setting') {
+        writtenPayloads.push(String(args?.value ?? ''))
+        return new Promise<void>((res) => { resolvers.push(res) })
+      }
+      return Promise.resolve(undefined)
+    })
+
+    const r1 = updateShortcut('search', combo({ key: 'k', mod: true }))
+    const r2 = updateShortcut('toggle-sidebar', combo({ key: 'l', mod: true }))
+
+    await Promise.resolve()
+    // Only the first IPC write should be dispatched until it settles.
+    expect(saving.value).toBe(true)
+    expect(writtenPayloads).toHaveLength(1)
+    expect(JSON.parse(writtenPayloads[0]!)).toMatchObject({ search: { key: 'k' } })
+
+    resolvers[0]!()
+    if (r1.status === 'updated') expect(await r1.persisted).toBe(true)
+    await Promise.resolve()
+
+    // Second write now executes with BOTH edits preserved.
+    expect(writtenPayloads).toHaveLength(2)
+    expect(JSON.parse(writtenPayloads[1]!)).toMatchObject({
+      search: { key: 'k' },
+      'toggle-sidebar': { key: 'l' },
+    })
+
+    resolvers[1]!()
+    if (r2.status === 'updated') expect(await r2.persisted).toBe(true)
+
+    expect(saving.value).toBe(false)
+    expect(shortcuts.search!.keys.key).toBe('k')
+    expect(shortcuts['toggle-sidebar']!.keys.key).toBe('l')
+  })
 })

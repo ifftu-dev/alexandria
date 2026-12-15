@@ -179,8 +179,28 @@ let settingsWatchInstalled = false
 let suspendCount = 0
 let profileGeneration = 0
 let writeSeq = 0
+let writeQueue: Promise<void> = Promise.resolve()
+const inFlightWrites = new Map<number, number>()
+let lastCommittedSnapshot: Record<string, KeyCombo> | null = null
 const suspended = ref(false)
+const saving = ref(false)
 const saveError = ref<string | null>(null)
+
+function updateSavingState() {
+  saving.value = (inFlightWrites.get(profileGeneration) ?? 0) > 0
+}
+
+function beginInFlightWrite(generation: number) {
+  inFlightWrites.set(generation, (inFlightWrites.get(generation) ?? 0) + 1)
+  updateSavingState()
+}
+
+function endInFlightWrite(generation: number) {
+  const next = (inFlightWrites.get(generation) ?? 1) - 1
+  if (next <= 0) inFlightWrites.delete(generation)
+  else inFlightWrites.set(generation, next)
+  updateSavingState()
+}
 
 function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
@@ -264,6 +284,7 @@ function applyFromSettingEntry(found: SettingEntry | undefined) {
 
   if (!found || found.is_default) {
     // Profile uses defaults — leave the reset above in place.
+    lastCommittedSnapshot = snapshotBindings()
     return
   }
 
@@ -273,6 +294,7 @@ function applyFromSettingEntry(found: SettingEntry | undefined) {
   } catch {
     // Corrupt remote value — leave defaults.
   }
+  lastCommittedSnapshot = snapshotBindings()
 }
 
 function installSettingsWatch() {
@@ -289,7 +311,7 @@ function installSettingsWatch() {
   watch(
     () => byKey.value.get(SETTING_KEY),
     (entry) => {
-      if (!ready.value) return
+      if (!ready.value || (inFlightWrites.get(profileGeneration) ?? 0) > 0) return
       applyFromSettingEntry(entry)
     },
     { deep: true },
@@ -312,6 +334,7 @@ function init() {
     }
   }
   clearLegacyCache()
+  lastCommittedSnapshot = snapshotBindings()
 
   installSettingsWatch()
 
@@ -331,29 +354,45 @@ function collectOverrides(): Record<string, KeyCombo> {
   return overrides
 }
 
-async function persist(
-  snapshot: Record<string, KeyCombo>,
+function persist(
+  fallbackSnapshot: Record<string, KeyCombo>,
   generation: number,
   seq: number,
 ): Promise<boolean> {
-  const overrides = collectOverrides()
+  const payload = JSON.stringify(collectOverrides())
+  const targetSnapshot = snapshotBindings()
   saveError.value = null
-  try {
-    // Per-profile settings store — propagates to the user's other devices.
-    await useSettings().setSetting(SETTING_KEY, JSON.stringify(overrides))
-    return generation === profileGeneration
-  } catch (err) {
-    // If the profile locked or switched while this write was pending, drop the
-    // failure so it never rolls back or pollutes another profile's state.
+  beginInFlightWrite(generation)
+
+  const run = writeQueue.then(async (): Promise<boolean> => {
     if (generation !== profileGeneration) return false
-    if (seq === writeSeq) {
-      restoreBindings(snapshot)
-      saveError.value = inputText('settings.personalization.input.saveShortcutError', {
-        msg: errorMessage(err),
-      })
+    try {
+      // Per-profile settings store — propagates to the user's other devices.
+      await useSettings().setSetting(SETTING_KEY, payload)
+      if (generation !== profileGeneration) return false
+      lastCommittedSnapshot = targetSnapshot
+      return true
+    } catch (err) {
+      // If the profile locked or switched while this write was pending, drop
+      // the failure so it never rolls back or pollutes another profile's state.
+      if (generation !== profileGeneration) return false
+      if (seq === writeSeq) {
+        restoreBindings(lastCommittedSnapshot ?? fallbackSnapshot)
+        saveError.value = inputText('settings.personalization.input.saveShortcutError', {
+          msg: errorMessage(err),
+        })
+      }
+      return false
+    } finally {
+      endInFlightWrite(generation)
     }
-    return false
-  }
+  })
+
+  writeQueue = run.then(
+    () => undefined,
+    () => undefined,
+  )
+  return run
 }
 
 /** Clear the last shortcut persistence error, if any. */
@@ -370,8 +409,10 @@ export function clearShortcutSaveError(): void {
 export function resetShortcutsForProfileLock(): void {
   init()
   profileGeneration += 1
+  updateSavingState()
   saveError.value = null
   resetInMemoryToDefaults()
+  lastCommittedSnapshot = snapshotBindings()
   clearLegacyCache()
 }
 
@@ -379,6 +420,7 @@ export function resetShortcutsForProfileLock(): void {
 export async function initShortcutsFromSettings(): Promise<void> {
   init()
   const generation = ++profileGeneration
+  updateSavingState()
   saveError.value = null
   const { entries, initialize } = useSettings()
   await initialize()
@@ -664,6 +706,7 @@ export function useKeyboardShortcuts() {
     shortcuts: readonly(shortcuts) as Readonly<Record<string, ShortcutDefinition>>,
     hasCustomShortcuts,
     isSuspended: readonly(suspended),
+    saving: readonly(saving),
     saveError: readonly(saveError),
     clearError: clearShortcutSaveError,
     registerAction,

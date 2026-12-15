@@ -206,8 +206,10 @@ describe('useTouchGestures', () => {
 
   it('never disrupts single-finger scroll, pinch-zoom, or system edge zones', async () => {
     const { useKeyboardShortcuts } = await import('@/composables/useKeyboardShortcuts')
-    const { useTouchGestures, isInSystemEdgeZone } = await import('@/composables/useTouchGestures')
+    const { useTouchGestures, isInSystemEdgeZone, initTouchGesturesFromSettings } = await import('@/composables/useTouchGestures')
     const calls: string[] = []
+
+    await initTouchGesturesFromSettings()
 
     const wrapper = mount(defineComponent({
       setup() {
@@ -423,5 +425,96 @@ describe('useTouchGestures', () => {
     expect(gestures.enabled.value).toBe(false)
     expect(gestures.bindings['two-finger-swipe-up']).toBe('toggle-chat')
     expect(gestures.saveError.value).toBeNull()
+  })
+
+  it('refuses writes and stays unready when profile is not hydrated or device keys are absent', async () => {
+    const { useTouchGestures, initTouchGesturesFromSettings } = await import('@/composables/useTouchGestures')
+    const gestures = useTouchGestures()
+
+    // Before hydration: ready is false and all setters refuse to mutate or report success.
+    expect(gestures.ready.value).toBe(false)
+    expect(await gestures.setEnabled(true)).toBe(false)
+    expect(gestures.enabled.value).toBe(false)
+    expect(gestures.saveError.value).toBeTruthy()
+    expect(await gestures.setGestureAction('two-finger-swipe-up', 'settings')).toBe(false)
+    expect(gestures.bindings['two-finger-swipe-up']).toBe('none')
+    expect(await gestures.resetAllGestures()).toBe(false)
+
+    // Hydrate with registry missing the new device keys -> still refuses writes.
+    mocks.invoke.mockImplementation(async (command) => {
+      if (command === 'list_settings') {
+        return makeDeviceEntries(false, {}).filter(
+          (e) => e.key !== TOUCH_GESTURES_ENABLED_KEY && e.key !== TOUCH_GESTURE_BINDINGS_KEY,
+        )
+      }
+      return undefined
+    })
+    await initTouchGesturesFromSettings()
+    expect(gestures.ready.value).toBe(false)
+    expect(await gestures.setEnabled(true)).toBe(false)
+    expect(gestures.enabled.value).toBe(false)
+    expect(await gestures.setGestureAction('two-finger-swipe-up', 'settings')).toBe(false)
+    expect(gestures.bindings['two-finger-swipe-up']).toBe('none')
+    expect(mocks.invoke).not.toHaveBeenCalledWith('set_setting', expect.anything())
+  })
+
+  it('serializes rapid gesture edits so earlier edits are preserved and drops queued writes on lock', async () => {
+    const { clearSettingsCache } = await import('@/composables/useSettings')
+    const { useTouchGestures, initTouchGesturesFromSettings } = await import('@/composables/useTouchGestures')
+
+    await initTouchGesturesFromSettings()
+    const gestures = useTouchGestures()
+    expect(await gestures.setEnabled(true)).toBe(true)
+
+    const resolvers: Array<() => void> = []
+    const writtenPayloads: string[] = []
+    mocks.invoke.mockImplementation((command, args) => {
+      if (command === 'set_setting' && args?.key === TOUCH_GESTURE_BINDINGS_KEY) {
+        writtenPayloads.push(String(args.value ?? ''))
+        return new Promise<void>((res) => { resolvers.push(res) })
+      }
+      return Promise.resolve(undefined)
+    })
+
+    const p1 = gestures.setGestureAction('two-finger-swipe-up', 'settings')
+    const p2 = gestures.setGestureAction('two-finger-swipe-down', 'toggle-chat')
+    await Promise.resolve()
+
+    // Serialized: only first write hits IPC until it resolves.
+    expect(gestures.saving.value).toBe(true)
+    expect(writtenPayloads).toHaveLength(1)
+    expect(JSON.parse(writtenPayloads[0]!)).toEqual({ 'two-finger-swipe-up': 'settings' })
+
+    resolvers[0]!()
+    expect(await p1).toBe(true)
+    await Promise.resolve()
+
+    // Second write layers on top of the first without losing it.
+    expect(writtenPayloads).toHaveLength(2)
+    expect(JSON.parse(writtenPayloads[1]!)).toEqual({
+      'two-finger-swipe-up': 'settings',
+      'two-finger-swipe-down': 'toggle-chat',
+    })
+
+    resolvers[1]!()
+    expect(await p2).toBe(true)
+    expect(gestures.saving.value).toBe(false)
+    expect(gestures.bindings['two-finger-swipe-up']).toBe('settings')
+    expect(gestures.bindings['two-finger-swipe-down']).toBe('toggle-chat')
+
+    // Now queue two edits and lock mid-first-write: queued second write must never hit IPC.
+    const p3 = gestures.setGestureAction('two-finger-swipe-up', 'nav-back')
+    const p4 = gestures.setGestureAction('two-finger-swipe-left', 'settings')
+    await Promise.resolve()
+    expect(writtenPayloads).toHaveLength(3)
+
+    clearSettingsCache()
+    await nextTick()
+    expect(gestures.saving.value).toBe(false)
+
+    resolvers[2]!()
+    expect(await p3).toBe(false)
+    expect(await p4).toBe(false)
+    expect(writtenPayloads).toHaveLength(3)
   })
 })

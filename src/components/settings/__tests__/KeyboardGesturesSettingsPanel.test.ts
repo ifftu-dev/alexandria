@@ -77,6 +77,11 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
+async function flushAsync() {
+  for (let i = 0; i < 6; i++) await Promise.resolve()
+  await nextTick()
+}
+
 function mountPanel() {
   return mount(KeyboardGesturesSettingsPanel, {
     global: { plugins: [i18n] },
@@ -162,7 +167,20 @@ describe('KeyboardGesturesSettingsPanel', () => {
     wrapper.unmount()
   })
 
+  it('disables touch gesture controls until settings are ready and keys exist', async () => {
+    const wrapper = mountPanel()
+    const toggle = wrapper.get('[data-testid="touch-gestures-toggle"]')
+    expect((toggle.element as HTMLButtonElement).disabled).toBe(true)
+
+    await initTouchGesturesFromSettings()
+    await nextTick()
+    expect((toggle.element as HTMLButtonElement).disabled).toBe(false)
+
+    wrapper.unmount()
+  })
+
   it('keeps touch gestures opt-in by default and allows configuring and resetting bindings once enabled', async () => {
+    await initTouchGesturesFromSettings()
     const wrapper = mountPanel()
     const { bindings } = useTouchGestures()
 
@@ -170,20 +188,20 @@ describe('KeyboardGesturesSettingsPanel', () => {
     expect(wrapper.find('[data-testid="touch-gestures-list"]').exists()).toBe(false)
 
     await wrapper.get('[data-testid="touch-gestures-toggle"]').trigger('click')
-    await nextTick()
+    await flushAsync()
 
     expect(wrapper.find('[data-testid="touch-gestures-list"]').exists()).toBe(true)
 
     const select = wrapper.get('[data-testid="gesture-select-two-finger-swipe-up"]')
     await select.setValue('nav-back')
-    await nextTick()
+    await flushAsync()
 
     expect(bindings['two-finger-swipe-up']).toBe('nav-back')
     // Duplicate notice appears because two-finger-swipe-right also maps to nav-back
     expect(wrapper.find('[data-testid="gesture-duplicate-two-finger-swipe-up"]').exists()).toBe(true)
 
     await wrapper.get('[data-testid="reset-all-gestures"]').trigger('click')
-    await nextTick()
+    await flushAsync()
     expect(bindings['two-finger-swipe-up']).toBe('none')
 
     wrapper.unmount()
@@ -203,22 +221,19 @@ describe('KeyboardGesturesSettingsPanel', () => {
       ctrlKey: true,
       metaKey: true,
     })
-    await Promise.resolve()
-    await nextTick()
+    await flushAsync()
 
     expect(shortcuts.search!.keys.key).toBe('f')
     expect(wrapper.get('[data-testid="shortcut-save-error"]').text()).toContain('sqlite busy')
 
     // Enable gestures first, then fail a gesture binding update and confirm select snaps back
     await wrapper.get('[data-testid="touch-gestures-toggle"]').trigger('click')
-    await Promise.resolve()
-    await nextTick()
+    await flushAsync()
 
     mocks.invoke.mockRejectedValueOnce(new Error('permission denied'))
     const select = wrapper.get('[data-testid="gesture-select-two-finger-swipe-up"]')
     await select.setValue('settings')
-    await Promise.resolve()
-    await nextTick()
+    await flushAsync()
 
     expect((select.element as HTMLSelectElement).value).toBe('none')
     expect(wrapper.get('[data-testid="gesture-save-error"]').text()).toContain('permission denied')

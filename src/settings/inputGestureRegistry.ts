@@ -88,6 +88,8 @@ export const INPUT_PERSONALIZATION_I18N_DEFAULTS = {
     'Could not save keyboard shortcuts: {msg}',
   'settings.personalization.input.saveGestureError':
     'Could not save touch gesture settings: {msg}',
+  'settings.personalization.input.gestureUnavailableError':
+    'Touch gesture settings are not ready on this device yet.',
   'settings.personalization.input.gesturesTitle': 'Touch gestures',
   'settings.personalization.input.gesturesDeviceNote':
     'Saved on this device only. Off by default.',

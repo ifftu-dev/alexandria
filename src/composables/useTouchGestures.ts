@@ -217,9 +217,45 @@ export function isInSystemEdgeZone(
 const enabled = ref(false)
 const bindings: TouchGestureBindings = reactive({ ...DEFAULT_TOUCH_GESTURE_BINDINGS })
 const saveError = ref<string | null>(null)
+const saving = ref(false)
 let initialized = false
 let listenerInstalled = false
 let profileGeneration = 0
+let writeQueue: Promise<void> = Promise.resolve()
+const inFlightWrites = new Map<number, number>()
+
+function updateSavingState() {
+  saving.value = (inFlightWrites.get(profileGeneration) ?? 0) > 0
+}
+
+function beginInFlightWrite(generation: number) {
+  inFlightWrites.set(generation, (inFlightWrites.get(generation) ?? 0) + 1)
+  updateSavingState()
+}
+
+function endInFlightWrite(generation: number) {
+  const next = (inFlightWrites.get(generation) ?? 1) - 1
+  if (next <= 0) inFlightWrites.delete(generation)
+  else inFlightWrites.set(generation, next)
+  updateSavingState()
+}
+
+function enqueueWrite(generation: number, task: () => Promise<boolean>): Promise<boolean> {
+  beginInFlightWrite(generation)
+  const run = writeQueue.then(async (): Promise<boolean> => {
+    if (generation !== profileGeneration) return false
+    try {
+      return await task()
+    } finally {
+      endInFlightWrite(generation)
+    }
+  })
+  writeQueue = run.then(
+    () => undefined,
+    () => undefined,
+  )
+  return run
+}
 
 function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
@@ -327,6 +363,7 @@ export function clearGestureSaveError(): void {
  */
 export function resetTouchGesturesForProfileLock(): void {
   profileGeneration += 1
+  updateSavingState()
   saveError.value = null
   enabled.value = false
   resetBindingsInMemory()
@@ -338,6 +375,7 @@ export function resetTouchGesturesForProfileLock(): void {
 export async function initTouchGesturesFromSettings(): Promise<void> {
   init()
   const generation = ++profileGeneration
+  updateSavingState()
   saveError.value = null
   const { initialize, byKey } = useSettings()
   await initialize()
@@ -552,12 +590,18 @@ function installTouchListeners() {
 
 // ---- Mutations --------------------------------------------------------
 
-async function setEnabled(value: boolean): Promise<boolean> {
+function setEnabled(value: boolean): Promise<boolean> {
   init()
   const generation = profileGeneration
-  saveError.value = null
-  const { byKey } = useSettings()
-  if (byKey.value.has(TOUCH_GESTURES_ENABLED_KEY) && enabledSetting) {
+  return enqueueWrite(generation, async () => {
+    const { ready, byKey } = useSettings()
+    if (!ready.value || !byKey.value.has(TOUCH_GESTURES_ENABLED_KEY) || !enabledSetting) {
+      if (generation === profileGeneration) {
+        saveError.value = inputText('settings.personalization.input.gestureUnavailableError')
+      }
+      return false
+    }
+    saveError.value = null
     try {
       await enabledSetting.set(value)
     } catch (err) {
@@ -569,25 +613,33 @@ async function setEnabled(value: boolean): Promise<boolean> {
       return false
     }
     if (generation !== profileGeneration) return false
-  }
-  enabled.value = value
-  if (!value) {
-    clearCandidate()
-    lastTwoFingerTapAt = null
-  }
-  return true
+    enabled.value = value
+    if (!value) {
+      clearCandidate()
+      lastTwoFingerTapAt = null
+    }
+    return true
+  })
 }
 
-async function setGestureAction(
+function setGestureAction(
   gestureId: TouchGestureId,
   action: TouchGestureActionId,
 ): Promise<boolean> {
   init()
   const generation = profileGeneration
-  saveError.value = null
-  const nextBindings: TouchGestureBindings = { ...bindings, [gestureId]: action }
-  const { byKey } = useSettings()
-  if (byKey.value.has(TOUCH_GESTURE_BINDINGS_KEY) && bindingsSetting) {
+  return enqueueWrite(generation, async () => {
+    const { ready, byKey } = useSettings()
+    if (!ready.value || !byKey.value.has(TOUCH_GESTURE_BINDINGS_KEY) || !bindingsSetting) {
+      if (generation === profileGeneration) {
+        saveError.value = inputText('settings.personalization.input.gestureUnavailableError')
+      }
+      return false
+    }
+    saveError.value = null
+    // Compute next bindings inside the serialized task so rapid consecutive
+    // edits layer on top of the latest persisted state instead of clobbering.
+    const nextBindings: TouchGestureBindings = { ...bindings, [gestureId]: action }
     try {
       await bindingsSetting.set(collectBindingOverrides(nextBindings))
     } catch (err) {
@@ -599,21 +651,27 @@ async function setGestureAction(
       return false
     }
     if (generation !== profileGeneration) return false
-  }
-  bindings[gestureId] = action
-  return true
+    bindings[gestureId] = action
+    return true
+  })
 }
 
-async function resetGesture(gestureId: TouchGestureId): Promise<boolean> {
+function resetGesture(gestureId: TouchGestureId): Promise<boolean> {
   return setGestureAction(gestureId, DEFAULT_TOUCH_GESTURE_BINDINGS[gestureId])
 }
 
-async function resetAllGestures(): Promise<boolean> {
+function resetAllGestures(): Promise<boolean> {
   init()
   const generation = profileGeneration
-  saveError.value = null
-  const { byKey } = useSettings()
-  if (byKey.value.has(TOUCH_GESTURE_BINDINGS_KEY) && bindingsSetting) {
+  return enqueueWrite(generation, async () => {
+    const { ready, byKey } = useSettings()
+    if (!ready.value || !byKey.value.has(TOUCH_GESTURE_BINDINGS_KEY) || !bindingsSetting) {
+      if (generation === profileGeneration) {
+        saveError.value = inputText('settings.personalization.input.gestureUnavailableError')
+      }
+      return false
+    }
+    saveError.value = null
     try {
       await bindingsSetting.reset()
     } catch (err) {
@@ -625,9 +683,9 @@ async function resetAllGestures(): Promise<boolean> {
       return false
     }
     if (generation !== profileGeneration) return false
-  }
-  resetBindingsInMemory()
-  return true
+    resetBindingsInMemory()
+    return true
+  })
 }
 
 /** Return another gesture already mapped to the same non-'none' action, if any. */
@@ -651,6 +709,15 @@ const hasCustomGestureBindings = computed(() =>
   TOUCH_GESTURE_IDS.some((id) => bindings[id] !== DEFAULT_TOUCH_GESTURE_BINDINGS[id]),
 )
 
+const gesturesReady = computed(() => {
+  const { ready, byKey } = useSettings()
+  return (
+    ready.value &&
+    byKey.value.has(TOUCH_GESTURES_ENABLED_KEY) &&
+    byKey.value.has(TOUCH_GESTURE_BINDINGS_KEY)
+  )
+})
+
 export function useTouchGestures() {
   init()
 
@@ -664,6 +731,8 @@ export function useTouchGestures() {
     definitions: TOUCH_GESTURE_DEFINITIONS,
     safeActions: SAFE_GESTURE_ACTION_IDS,
     hasCustomBindings: hasCustomGestureBindings,
+    ready: gesturesReady,
+    saving: readonly(saving),
     saveError: readonly(saveError),
     clearError: clearGestureSaveError,
     setEnabled,

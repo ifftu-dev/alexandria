@@ -25,6 +25,7 @@ const baseId = useId()
 const {
   shortcuts,
   hasCustomShortcuts,
+  saving: shortcutsSaving,
   saveError: shortcutSaveError,
   updateShortcut,
   resetShortcut,
@@ -40,6 +41,8 @@ const {
   definitions: gestureDefinitions,
   safeActions: safeGestureActions,
   hasCustomBindings: hasCustomGestures,
+  ready: gesturesReady,
+  saving: gesturesSaving,
   saveError: gestureSaveError,
   setEnabled: setGesturesEnabled,
   setGestureAction,
@@ -48,6 +51,8 @@ const {
   findDuplicateAction,
   gestureName,
 } = useTouchGestures()
+
+const gestureControlsDisabled = computed(() => !gesturesReady.value || gesturesSaving.value)
 
 // ---- Keyboard shortcut recording & conflict state ---------------------
 
@@ -354,7 +359,7 @@ function safeActionOptionLabel(actionId: SafeGestureActionId): string {
         <AppButton
           variant="ghost"
           size="sm"
-          :disabled="!hasCustomShortcuts"
+          :disabled="!hasCustomShortcuts || shortcutsSaving"
           data-testid="reset-all-shortcuts"
           @click="handleResetAllShortcuts"
         >
@@ -406,6 +411,7 @@ function safeActionOptionLabel(actionId: SafeGestureActionId): string {
             <AppButton
               variant="primary"
               size="xs"
+              :disabled="shortcutsSaving"
               data-testid="shortcut-conflict-swap"
               @click="confirmSwapConflict"
             >
@@ -467,7 +473,8 @@ function safeActionOptionLabel(actionId: SafeGestureActionId): string {
               <button
                 :ref="(el) => setTriggerRef(def.id, el)"
                 type="button"
-                class="pressable inline-flex min-w-[60px] items-center justify-center rounded-md border border-border bg-muted/40 px-2.5 py-1 font-mono text-xs text-foreground transition-colors hover:bg-muted/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                :disabled="shortcutsSaving"
+                class="pressable inline-flex min-w-[60px] items-center justify-center rounded-md border border-border bg-muted/40 px-2.5 py-1 font-mono text-xs text-foreground transition-colors hover:bg-muted/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-50"
                 :aria-label="
                   inputText('settings.personalization.input.rebindAria', {
                     action: shortcutName(def),
@@ -483,7 +490,8 @@ function safeActionOptionLabel(actionId: SafeGestureActionId): string {
               <button
                 v-if="isCustomized(def.id)"
                 type="button"
-                class="text-xs text-muted-foreground transition-colors hover:text-foreground focus:outline-none focus-visible:underline"
+                :disabled="shortcutsSaving"
+                class="text-xs text-muted-foreground transition-colors hover:text-foreground focus:outline-none focus-visible:underline disabled:cursor-not-allowed disabled:opacity-50"
                 :title="t('settings.personalization.resetToDefault')"
                 :aria-label="`${t('settings.personalization.resetToDefault')}: ${shortcutName(def)}`"
                 :data-testid="`shortcut-reset-${def.id}`"
@@ -512,7 +520,7 @@ function safeActionOptionLabel(actionId: SafeGestureActionId): string {
           v-if="gesturesEnabled"
           variant="ghost"
           size="sm"
-          :disabled="!hasCustomGestures"
+          :disabled="!hasCustomGestures || gestureControlsDisabled"
           data-testid="reset-all-gestures"
           @click="handleResetAllGestures"
         >
@@ -542,6 +550,7 @@ function safeActionOptionLabel(actionId: SafeGestureActionId): string {
           </div>
           <AppSwitch
             :model-value="gesturesEnabled"
+            :disabled="gestureControlsDisabled"
             :label="inputText('settings.personalization.input.gesturesEnableLabel')"
             data-testid="touch-gestures-toggle"
             @update:model-value="onGestureToggle"
@@ -587,12 +596,13 @@ function safeActionOptionLabel(actionId: SafeGestureActionId): string {
             <div class="flex shrink-0 items-center gap-2">
               <select
                 :value="gestureBindings[def.id]"
+                :disabled="gestureControlsDisabled"
                 :aria-label="
                   inputText('settings.personalization.input.gesturesActionAria', {
                     gesture: gestureName(def.id),
                   })
                 "
-                class="rounded-md border border-border bg-muted/40 px-2.5 py-1.5 text-xs text-foreground focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                class="rounded-md border border-border bg-muted/40 px-2.5 py-1.5 text-xs text-foreground focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-50"
                 :data-testid="`gesture-select-${def.id}`"
                 @change="onGestureActionChange(def.id, $event)"
               >
@@ -607,7 +617,8 @@ function safeActionOptionLabel(actionId: SafeGestureActionId): string {
               <button
                 v-if="gestureBindings[def.id] !== def.defaultAction"
                 type="button"
-                class="text-xs text-muted-foreground transition-colors hover:text-foreground focus:outline-none focus-visible:underline"
+                :disabled="gestureControlsDisabled"
+                class="text-xs text-muted-foreground transition-colors hover:text-foreground focus:outline-none focus-visible:underline disabled:cursor-not-allowed disabled:opacity-50"
                 :title="t('settings.personalization.resetToDefault')"
                 :aria-label="`${t('settings.personalization.resetToDefault')}: ${gestureName(def.id)}`"
                 :data-testid="`gesture-reset-${def.id}`"
