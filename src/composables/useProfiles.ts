@@ -13,6 +13,7 @@ import type {
 
 import { useLocalApi } from './useLocalApi'
 import { setProfileSessionToken } from './profileSession'
+import { reportStartupStage } from './appStartup'
 import { errorMessage } from '@/utils/errorMessage'
 
 const { invoke } = useLocalApi()
@@ -117,9 +118,12 @@ async function initialize(): Promise<'incompatible' | 'onboarding' | 'picker' | 
   loading.value = true
   const generation = profileGeneration
   try {
+    reportStartupStage('profiles:incompatible')
     incompatibleData.value = await invoke<string | null>('get_incompatible_profile_data')
     if (incompatibleData.value) return 'incompatible'
+    reportStartupStage('profiles:list')
     await refreshProfiles()
+    reportStartupStage('profiles:cleanup')
     const cleanupRequired = await invoke<boolean>('get_profile_cleanup_required').catch(() => true)
     requireCurrentGeneration(generation)
     if (cleanupRequired) {
@@ -132,11 +136,14 @@ async function initialize(): Promise<'incompatible' | 'onboarding' | 'picker' | 
       initialized.value = true
       return 'picker'
     }
+    reportStartupStage('profiles:active')
     const id = await invoke<string | null>('get_active_profile_id')
     requireCurrentGeneration(generation)
     activeProfileId.value = id
     if (id) {
+      reportStartupStage('profiles:session')
       await refreshSessionToken(generation)
+      reportStartupStage('profiles:identity')
       await Promise.all([refreshActiveIdentity(), refreshActiveWallet()])
     }
     requireCurrentGeneration(generation)

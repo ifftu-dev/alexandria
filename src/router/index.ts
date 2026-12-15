@@ -564,6 +564,23 @@ export async function profileAccess(to: RouteLocationNormalized) {
   return true
 }
 
+let initialNavigationError: unknown = null
+
+export function getInitialNavigationError(): unknown {
+  return initialNavigationError
+}
+
+export function clearInitialNavigationError(): void {
+  initialNavigationError = null
+}
+
+router.onError((error, to) => {
+  if (router.currentRoute.value.matched.length === 0) {
+    initialNavigationError = error
+  }
+  console.error(`[router] navigation error for ${to?.fullPath ?? '<unknown>'}:`, error)
+})
+
 router.beforeEach(async to => {
   const { useProfiles } = await import('@/composables/useProfiles')
   if (!useProfiles().initialized.value) return true // App.vue rechecks the initial route after bootstrap.

@@ -5,7 +5,8 @@
     "name": "Alexandria",
     "initializing": "Initializing…",
     "tagline": "I am, because we all are",
-    "takingLonger": "Taking longer than expected"
+    "takingLonger": "Taking longer than expected",
+    "startupFailed": "Alexandria could not finish starting."
   },
   "actions": {
     "save": "Save",

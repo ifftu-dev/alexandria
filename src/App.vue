@@ -1,10 +1,17 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watchEffect } from 'vue'
 import { profileLanding } from '@/composables/profileLanding'
-import { profileAccess } from '@/router'
+import { clearInitialNavigationError, getInitialNavigationError, profileAccess } from '@/router'
 import { useRoute, useRouter } from 'vue-router'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { useProfiles, onProfileLocked, onProfileReady } from '@/composables/useProfiles'
+import {
+  reportStartupError,
+  reportStartupStage,
+  useStartupDiagnostics,
+  waitForRouterReady,
+  withStartupTimeout,
+} from '@/composables/appStartup'
 import { useAccountStatus } from '@/composables/useAccountStatus'
 import { initTheme, initThemeFromSettings } from '@/composables/useTheme'
 import { initAppearanceFromSettings } from '@/composables/useAppearance'
@@ -95,8 +102,10 @@ const route = useRoute()
 const router = useRouter()
 const { initialize, isUnlocked, isLockBlocked, lockState, lockProfile } = useProfiles()
 const { refreshAccountStatus } = useAccountStatus()
+const { stage: startupStage, error: startupError, failedStage: startupFailedStage } = useStartupDiagnostics()
 
 const ready = ref(false)
+let startupInFlight = false
 const isPublicRoute = computed(
   () => route.name === 'profiles' || route.name === 'onboarding' || route.name === 'incompatible-data',
 )
@@ -209,26 +218,35 @@ function onFocusOut(e: FocusEvent) {
   void invoke('release_secure_input').catch(() => {})
 }
 
-onMounted(async () => {
-  window.addEventListener('keydown', onSentinelShortcut)
-  document.addEventListener('wheel', onWheel, { passive: false })
-  window.addEventListener('focus', onWindowFocus)
-  document.addEventListener('focusout', onFocusOut)
-
+async function runStartup() {
+  if (startupInFlight || ready.value) return
+  startupInFlight = true
   try {
-    const state = await initialize()
+    reportStartupStage('boot')
+    const state = await withStartupTimeout(initialize(), 12_000, 'profiles.initialize')
+
     // A boot redirect issued while the initial navigation is still resolving
     // is cancelled by it, and the watchEffect above then sends the window to
-    // the picker instead.
-    await router.isReady()
+    // the picker instead. Bound the wait and observe router.onError so a
+    // failed initial navigation (e.g. a rejected lazy chunk before isReady())
+    // never deadlocks startup indefinitely.
+    reportStartupStage('router:ready', state)
+    try {
+      await waitForRouterReady(router, 4_000, getInitialNavigationError)
+    } catch (routerErr) {
+      clearInitialNavigationError()
+      console.warn('[startup] initial router readiness did not settle cleanly; continuing to boot route:', routerErr)
+    }
 
+    reportStartupStage('router:redirect', state)
     if (state === 'incompatible') {
-      await router.replace('/incompatible-data')
+      await withStartupTimeout(router.replace('/incompatible-data'), 8_000, 'router.replace(/incompatible-data)')
     } else if (state === 'onboarding' && route.name !== 'onboarding') {
-      await router.replace('/onboarding')
+      await withStartupTimeout(router.replace('/onboarding'), 8_000, 'router.replace(/onboarding)')
     } else if (state === 'picker' && route.name !== 'profiles' && route.name !== 'onboarding') {
-      await router.replace('/profiles')
+      await withStartupTimeout(router.replace('/profiles'), 8_000, 'router.replace(/profiles)')
     } else if (state === 'ready') {
+      reportStartupStage('hydrate')
       await hydrateProfileScopedState()
       await diagnostics.initialize().catch(e => console.warn('[App] diagnostics hydration failed:', e))
       // A gated minor profile (awaiting guardian activation) must land on
@@ -236,34 +254,45 @@ onMounted(async () => {
       // this covers the initial one, which resolves before initialize().
       await refreshAccountStatus()
       const access = await profileAccess(route)
-      if (access !== true) await router.replace(access)
+      if (access !== true) await withStartupTimeout(router.replace(access), 8_000, 'router.replace(access)')
       else if (route.fullPath === '/home' && !useDeepLinks().hasUnlockDestination()) {
         const path = await profileLanding()
         if (path === '/guardian' && route.fullPath === '/home' && !useDeepLinks().hasUnlockDestination()) {
-          await router.replace(path)
+          await withStartupTimeout(router.replace(path), 8_000, 'router.replace(/guardian)')
         }
       }
       // Warm start with a profile already unlocked: onProfileReady did not
-      // fire, so bring the inbox up here.
+      // fire, so bring the inbox and foreground automation scheduler up here.
       void startNotifications().catch(e => console.warn('[App] notifications start failed:', e))
+      void initAutomationEvents().catch(e => console.warn('[App] automation events init failed:', e))
     }
-  } catch {
-    if (route.name !== 'onboarding' && route.name !== 'profiles') {
-      await router.replace('/profiles')
-    }
+
+    reportStartupStage('ready')
+    ready.value = true
+
+    // Start deep-link handling after the boot route is resolved: a cold-start
+    // URL dispatches now (navigating if a profile is already unlocked, else
+    // queuing until one unlocks). Warm opens are handled for the app's lifetime.
+    void useDeepLinks().init()
+    void notifications.initOpens()
+
+    // Silent, fail-closed check for a signed update — reveals the banner only
+    // when one is genuinely available. Desktop Tauri only; inert elsewhere.
+    initUpdateCheck()
+  } catch (err) {
+    reportStartupError(startupStage.value, err)
+  } finally {
+    startupInFlight = false
   }
+}
 
-  ready.value = true
+onMounted(() => {
+  window.addEventListener('keydown', onSentinelShortcut)
+  document.addEventListener('wheel', onWheel, { passive: false })
+  window.addEventListener('focus', onWindowFocus)
+  document.addEventListener('focusout', onFocusOut)
 
-  // Start deep-link handling after the boot route is resolved: a cold-start
-  // URL dispatches now (navigating if a profile is already unlocked, else
-  // queuing until one unlocks). Warm opens are handled for the app's lifetime.
-  void useDeepLinks().init()
-  void notifications.initOpens()
-
-  // Silent, fail-closed check for a signed update — reveals the banner only
-  // when one is genuinely available. Desktop Tauri only; inert elsewhere.
-  initUpdateCheck()
+  void runStartup()
 })
 
 onUnmounted(() => {
@@ -278,7 +307,12 @@ onUnmounted(() => {
   <SkillAtlasHost />
   <AppOpening :ready="ready || showLockScreen" />
   <AppLockScreen v-if="showLockScreen" :state="lockState === 'failed' ? 'failed' : 'locking'" @retry="retryLock" />
-  <AppStartupStatus v-else-if="!ready" />
+  <AppStartupStatus
+    v-else-if="!ready"
+    :stage="startupFailedStage ?? startupStage"
+    :error="startupError"
+    @retry="runStartup"
+  />
   <component v-else :is="layout">
     <router-view :key="route.name === 'guardian-child-detail' || route.name === 'interview-room' || route.name === 'interview-session' || route.name === 'panel-session' ? route.path : undefined" />
   </component>

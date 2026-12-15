@@ -5,7 +5,8 @@
     "name": "Alexandria",
     "initializing": "Initialisation…",
     "tagline": "Je suis, parce que nous sommes tous",
-    "takingLonger": "Cela prend plus de temps que prévu"
+    "takingLonger": "Cela prend plus de temps que prévu",
+    "startupFailed": "Alexandria n’a pas pu terminer son démarrage."
   },
   "actions": {
     "save": "Enregistrer",

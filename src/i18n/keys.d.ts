@@ -443,6 +443,7 @@ export type MessageKey =
   | 'common.app.lockFailed'
   | 'common.app.locking'
   | 'common.app.name'
+  | 'common.app.startupFailed'
   | 'common.app.tagline'
   | 'common.app.takingLonger'
   | 'common.birthdate.day'
