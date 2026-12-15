@@ -1494,6 +1494,9 @@ mod tests {
         assert!(backup_category_for_key(keys::SYNC_AUTO.key).is_err());
         assert!(backup_category_for_key(setting_keys::SYNC_CATEGORIES.key).is_err());
 
+        // Safeguard chat.review_before_send is excluded from preference backups.
+        assert!(backup_category_for_key(keys::CHAT_REVIEW_BEFORE_SEND.key).is_err());
+
         // Eligible sync preferences
         assert_eq!(
             backup_category_for_key(keys::UI_THEME.key),
@@ -1504,7 +1507,7 @@ mod tests {
             Ok(SyncCategoryId::Notifications)
         );
         assert_eq!(
-            backup_category_for_key(keys::CHAT_REVIEW_BEFORE_SEND.key),
+            backup_category_for_key(keys::CHAT_AUTO_TITLES.key),
             Ok(SyncCategoryId::Chat)
         );
     }
@@ -1513,6 +1516,7 @@ mod tests {
     fn export_inspect_and_selective_restore_roundtrip() {
         let source = test_db();
         SettingsStore::set(source.conn(), keys::UI_THEME, "dark".to_string()).unwrap();
+        SettingsStore::set(source.conn(), keys::CHAT_AUTO_TITLES, false).unwrap();
         SettingsStore::set(source.conn(), keys::CHAT_REVIEW_BEFORE_SEND, true).unwrap();
         SettingsStore::set(
             source.conn(),
@@ -1546,7 +1550,7 @@ mod tests {
         assert!(inspected.verified);
         assert_eq!(inspected.rejected_count, 0);
         assert!(inspected.changed_count >= 2);
-        // Secret and layout keys must never appear in exported diffs.
+        // Secret, layout, and safeguard keys must never appear in exported diffs.
         assert!(!inspected
             .diffs
             .iter()
@@ -1555,8 +1559,12 @@ mod tests {
             .diffs
             .iter()
             .any(|d| d.key == keys::UI_SIDEBAR_COLLAPSED.key));
+        assert!(!inspected
+            .diffs
+            .iter()
+            .any(|d| d.key == keys::CHAT_REVIEW_BEFORE_SEND.key));
 
-        // Selectively restore ONLY `ui.theme`, leaving `chat.review_before_send` untouched.
+        // Selectively restore ONLY `ui.theme`, leaving `chat.auto_titles` untouched.
         let restored = restore_preference_backup(
             target.conn(),
             &exported.bundle_json,
@@ -1569,12 +1577,9 @@ mod tests {
         assert_eq!(restored.held_keys, vec![keys::UI_THEME.key.to_string()]);
         assert!(restored
             .skipped_keys
-            .contains(&keys::CHAT_REVIEW_BEFORE_SEND.key.to_string()));
+            .contains(&keys::CHAT_AUTO_TITLES.key.to_string()));
         assert_eq!(SettingsStore::get(target.conn(), keys::UI_THEME), "dark");
-        assert!(!SettingsStore::get(
-            target.conn(),
-            keys::CHAT_REVIEW_BEFORE_SEND
-        ));
+        assert!(SettingsStore::get(target.conn(), keys::CHAT_AUTO_TITLES));
 
         // Restored key is durably held locally: excluded from outbound sync
         // and protected from inbound overwrite until explicitly released.
@@ -1811,7 +1816,7 @@ mod tests {
     fn concurrent_review_rejects_stale_conflict_and_preserves_other_holds() {
         let source = test_db();
         SettingsStore::set(source.conn(), keys::UI_THEME, "dark".to_string()).unwrap();
-        SettingsStore::set(source.conn(), keys::CHAT_REVIEW_BEFORE_SEND, true).unwrap();
+        SettingsStore::set(source.conn(), keys::CHAT_AUTO_TITLES, false).unwrap();
         let exported =
             export_preference_backup(source.conn(), "strong-passphrase-123", None).expect("export");
 
@@ -1822,7 +1827,7 @@ mod tests {
             "strong-passphrase-123",
             &[
                 keys::UI_THEME.key.to_string(),
-                keys::CHAT_REVIEW_BEFORE_SEND.key.to_string(),
+                keys::CHAT_AUTO_TITLES.key.to_string(),
             ],
         )
         .expect("restore two keys");
@@ -1861,7 +1866,7 @@ mod tests {
         assert_eq!(SettingsStore::get(target.conn(), keys::UI_THEME), "system");
         assert_eq!(list_restored_holds(target.conn()).unwrap().len(), 2);
 
-        // Explicitly releasing ONLY ui.theme (with refreshed approval) keeps chat.review_before_send held.
+        // Explicitly releasing ONLY ui.theme (with refreshed approval) keeps chat.auto_titles held.
         let refreshed_holds = list_restored_holds(target.conn()).unwrap();
         let theme_hold = refreshed_holds
             .iter()
@@ -1874,7 +1879,7 @@ mod tests {
             release_restored_holds(target.conn(), std::slice::from_ref(&theme_approval)).unwrap();
         assert_eq!(released, vec![keys::UI_THEME.key.to_string()]);
         assert_eq!(remaining.len(), 1);
-        assert_eq!(remaining[0].key, keys::CHAT_REVIEW_BEFORE_SEND.key);
+        assert_eq!(remaining[0].key, keys::CHAT_AUTO_TITLES.key);
 
         // Releasing ui.theme again (stale release) fails and does NOT drop the remaining hold.
         let stale_release = release_restored_holds(target.conn(), &[theme_approval]).unwrap_err();
@@ -1884,7 +1889,7 @@ mod tests {
         );
         let still_held = list_restored_holds(target.conn()).unwrap();
         assert_eq!(still_held.len(), 1);
-        assert_eq!(still_held[0].key, keys::CHAT_REVIEW_BEFORE_SEND.key);
+        assert_eq!(still_held[0].key, keys::CHAT_AUTO_TITLES.key);
     }
 
     #[test]
@@ -2178,9 +2183,9 @@ mod tests {
             let db = test_db();
             set_conflict_strategy(db.conn(), strategy).unwrap();
 
-            // 1. Absent local row (defaults): privacy.profile_discoverable defaults to false,
-            //    instructor.graph_prefs defaults to "{}", plugins.allow_persistent_grants defaults
-            //    to false, sync.auto defaults to false. None may relax silently.
+            // 1. Absent local rows (restrictive defaults): privacy.profile_discoverable
+            //    defaults to false, privacy.credential_share_links_enabled defaults to false,
+            //    and instructor.graph_prefs defaults to "{}". None may relax silently.
             let (applied, conflicts) = crate::p2p::sync::settings_apply_inbound_with_peer(
                 db.conn(),
                 &[
@@ -2190,18 +2195,13 @@ mod tests {
                         updated_at: "2099-01-01T00:00:00Z".to_string(),
                     },
                     crate::p2p::sync::SettingsSyncRow {
+                        key: "privacy.credential_share_links_enabled".to_string(),
+                        value: "true".to_string(),
+                        updated_at: "2099-01-01T00:00:00Z".to_string(),
+                    },
+                    crate::p2p::sync::SettingsSyncRow {
                         key: "instructor.graph_prefs".to_string(),
                         value: r#"{"skill-1":{"public":true}}"#.to_string(),
-                        updated_at: "2099-01-01T00:00:00Z".to_string(),
-                    },
-                    crate::p2p::sync::SettingsSyncRow {
-                        key: "plugins.allow_persistent_grants".to_string(),
-                        value: "true".to_string(),
-                        updated_at: "2099-01-01T00:00:00Z".to_string(),
-                    },
-                    crate::p2p::sync::SettingsSyncRow {
-                        key: "sync.auto".to_string(),
-                        value: "true".to_string(),
                         updated_at: "2099-01-01T00:00:00Z".to_string(),
                     },
                 ],
@@ -2213,19 +2213,22 @@ mod tests {
                 "strategy {strategy:?} must not auto-relax absent rows"
             );
             assert_eq!(
-                conflicts, 4,
-                "strategy {strategy:?} must record 4 conflicts"
+                conflicts, 3,
+                "strategy {strategy:?} must record 3 conflicts for absent restrictive defaults"
             );
 
             let pending = list_conflicts(db.conn()).unwrap();
-            assert_eq!(pending.len(), 4);
+            assert_eq!(pending.len(), 3);
             assert!(pending.iter().all(|c| c.relaxes_restriction));
 
-            // 2. Existing restrictive local row: turning off ai.local_only or removing a
-            //    stopped credential ID must require explicit conflict review.
+            // 2. Explicit protective local overrides: turning off ai.local_only, removing a
+            //    stopped credential ID, re-enabling persistent plugin grants, or re-enabling
+            //    sync.auto must all require explicit conflict review.
             SettingsStore::set_raw(db.conn(), "ai.local_only", "true").unwrap();
             SettingsStore::set_raw(db.conn(), "privacy.credential_stopped_ids", r#"["cred-1"]"#)
                 .unwrap();
+            SettingsStore::set_raw(db.conn(), "plugins.allow_persistent_grants", "false").unwrap();
+            SettingsStore::set_raw(db.conn(), "sync.auto", "false").unwrap();
             let (applied2, conflicts2) = crate::p2p::sync::settings_apply_inbound_with_peer(
                 db.conn(),
                 &[
@@ -2239,15 +2242,30 @@ mod tests {
                         value: "[]".to_string(),
                         updated_at: "2099-01-02T00:00:00Z".to_string(),
                     },
+                    crate::p2p::sync::SettingsSyncRow {
+                        key: "plugins.allow_persistent_grants".to_string(),
+                        value: "true".to_string(),
+                        updated_at: "2099-01-02T00:00:00Z".to_string(),
+                    },
+                    crate::p2p::sync::SettingsSyncRow {
+                        key: "sync.auto".to_string(),
+                        value: "true".to_string(),
+                        updated_at: "2099-01-02T00:00:00Z".to_string(),
+                    },
                 ],
                 "peer-1",
             )
             .unwrap();
             assert!(
                 applied2.is_empty(),
-                "strategy {strategy:?} must not relax safeguards"
+                "strategy {strategy:?} must not relax explicit protective overrides"
             );
-            assert_eq!(conflicts2, 2);
+            assert_eq!(conflicts2, 4);
+            assert_eq!(list_conflicts(db.conn()).unwrap().len(), 7);
+            assert!(list_conflicts(db.conn())
+                .unwrap()
+                .iter()
+                .all(|c| c.relaxes_restriction));
 
             // 3. Explicit conflict review applies instructor.graph_prefs once approved.
             let graph_conflict = list_conflicts(db.conn())
@@ -2280,7 +2298,7 @@ mod tests {
     fn hold_release_binding_atomically_refuses_edits_resets_rerestores_and_conflict_changes() {
         let source = test_db();
         SettingsStore::set(source.conn(), keys::UI_THEME, "dark".to_string()).unwrap();
-        SettingsStore::set(source.conn(), keys::CHAT_REVIEW_BEFORE_SEND, true).unwrap();
+        SettingsStore::set(source.conn(), keys::CHAT_AUTO_TITLES, false).unwrap();
         let exported =
             export_preference_backup(source.conn(), "strong-passphrase-123", None).expect("export");
 
@@ -2291,7 +2309,7 @@ mod tests {
             "strong-passphrase-123",
             &[
                 keys::UI_THEME.key.to_string(),
-                keys::CHAT_REVIEW_BEFORE_SEND.key.to_string(),
+                keys::CHAT_AUTO_TITLES.key.to_string(),
             ],
         )
         .expect("restore");
