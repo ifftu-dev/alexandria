@@ -299,21 +299,20 @@ function installTransactionalBackendMock() {
     if (cmd === 'automation_execute_event') {
       const rawEvent = args?.event as AutomationEvent
       const ruleId = (args?.ruleId as string | null | undefined) ?? null
-      const nowStr = (args?.now as string | null | undefined) ?? null
-      const evalNow = nowStr ? new Date(nowStr) : new Date(rawEvent.occurredAt)
-      const resolvedQuiet =
-        rawEvent.quietHoursActive !== undefined
-          ? rawEvent.quietHoursActive
-          : resolveQuietHoursActive(
-              {
-                enabled: mocks.quietEnabledRef?.value ?? null,
-                start: mocks.quietStartRef?.value ?? null,
-                end: mocks.quietEndRef?.value ?? null,
-              },
-              evalNow,
-            )
+      const evalNow = new Date(rawEvent.occurredAt)
+      // Mirror backend: ignore caller quietHoursActive and always recompute from settings.
+      const resolvedQuiet = resolveQuietHoursActive(
+        {
+          enabled: mocks.quietEnabledRef?.value ?? null,
+          start: mocks.quietStartRef?.value ?? null,
+          end: mocks.quietEndRef?.value ?? null,
+        },
+        evalNow,
+      )
       const event: AutomationEvent =
-        resolvedQuiet === undefined ? rawEvent : { ...rawEvent, quietHoursActive: resolvedQuiet }
+        resolvedQuiet === undefined
+          ? { ...rawEvent, quietHoursActive: undefined }
+          : { ...rawEvent, quietHoursActive: resolvedQuiet }
       const targetRules = ruleId
         ? rules.filter((r) => r.id === ruleId)
         : rules.filter((r) => activeRoles.includes(r.role))
@@ -555,19 +554,62 @@ describe('useAutomationRules composable', () => {
     mocks.quietStartRef!.value = '22:00'
     mocks.quietEndRef!.value = '07:00'
 
-    const duringQuiet = await store.executeTrigger(
-      { trigger: 'learning_goal_added', occurredAt: new Date(2026, 11, 15, 22, 30).toISOString() },
-      { now: new Date(2026, 11, 15, 22, 30) },
-    )
+    const duringQuiet = await store.executeTrigger({
+      trigger: 'learning_goal_added',
+      quietHoursActive: false,
+      occurredAt: new Date(2026, 11, 15, 22, 30).toISOString(),
+    })
     expect(duringQuiet).toEqual([
       { outcome: 'conditions_not_met', failedConditions: ['outside_quiet_hours'] },
     ])
 
-    const outsideQuiet = await store.executeTrigger(
-      { trigger: 'learning_goal_added', occurredAt: new Date(2026, 11, 15, 19, 0).toISOString() },
-      { now: new Date(2026, 11, 15, 19, 0) },
-    )
+    const outsideQuiet = await store.executeTrigger({
+      trigger: 'learning_goal_added',
+      occurredAt: new Date(2026, 11, 15, 19, 0).toISOString(),
+    })
     expect(outsideQuiet[0]?.outcome).toBe('executed_local_reminder')
+  })
+
+  it('rejects rules with malformed conditions or missing enabled flag so saves cannot erase restrictions', async () => {
+    const parsed = parseAutomationRules([
+      {
+        ...LEARNER_REMINDER_RULE,
+        id: 'rule-bad-cond',
+        conditions: [
+          { kind: 'outside_quiet_hours', enabled: true },
+          { kind: 'unknown_guard', strict: true },
+        ],
+      },
+      {
+        ...LEARNER_REMINDER_RULE,
+        id: 'rule-bad-quiet',
+        conditions: [{ kind: 'outside_quiet_hours', enabled: 'yes' }],
+      },
+      {
+        ...LEARNER_REMINDER_RULE,
+        id: 'rule-missing-enabled',
+        enabled: undefined,
+      },
+      {
+        ...LEARNER_REMINDER_RULE,
+        id: 'rule-valid-disabled',
+        enabled: false,
+      },
+    ])
+    expect(parsed.map((r) => r.id)).toEqual(['rule-valid-disabled'])
+    expect(parsed[0]?.enabled).toBe(false)
+
+    const store = useAutomationRules()
+    await expect(
+      store.saveRule({
+        ...LEARNER_REMINDER_RULE,
+        conditions: [
+          { kind: 'outside_quiet_hours', enabled: true },
+          { kind: 'unknown_guard' } as unknown as AutomationRule['conditions'][number],
+        ],
+      }),
+    ).rejects.toThrow(/invalid conditions/i)
+    expect(mocks.setRules).not.toHaveBeenCalled()
   })
 
   it('prevents dismissed scheduled reminders and discarded inbox drafts from reappearing, retains no body/subject, and still runs on a later day', async () => {
@@ -591,15 +633,12 @@ describe('useAutomationRules composable', () => {
     await store.saveRule(INSTRUCTOR_MESSAGE_RULE)
 
     const tueNow = new Date(2026, 11, 15, 19, 0)
-    const tueRes = await store.executeTrigger(
-      {
-        trigger: 'scheduled_local_time',
-        dueRevisionCards: 2,
-        dedupeKey: 'sched:2026-12-15:19:00',
-        occurredAt: tueNow.toISOString(),
-      },
-      { now: tueNow },
-    )
+    const tueRes = await store.executeTrigger({
+      trigger: 'scheduled_local_time',
+      dueRevisionCards: 2,
+      dedupeKey: 'sched:2026-12-15:19:00',
+      occurredAt: tueNow.toISOString(),
+    })
     expect(tueRes.some((r) => r.outcome === 'executed_local_reminder')).toBe(true)
     expect(store.reminders.value).toHaveLength(1)
 
@@ -607,28 +646,22 @@ describe('useAutomationRules composable', () => {
     expect(store.reminders.value).toHaveLength(0)
 
     const tueLater = new Date(2026, 11, 15, 19, 5)
-    const tueReplay = await store.executeTrigger(
-      {
-        trigger: 'scheduled_local_time',
-        dueRevisionCards: 2,
-        dedupeKey: 'sched:2026-12-15:19:00',
-        occurredAt: tueLater.toISOString(),
-      },
-      { now: tueLater },
-    )
+    const tueReplay = await store.executeTrigger({
+      trigger: 'scheduled_local_time',
+      dueRevisionCards: 2,
+      dedupeKey: 'sched:2026-12-15:19:00',
+      occurredAt: tueLater.toISOString(),
+    })
     expect(tueReplay.some((r) => r.outcome === 'skipped_duplicate')).toBe(true)
     expect(store.reminders.value).toHaveLength(0)
 
     const wedNow = new Date(2026, 11, 16, 19, 0)
-    const wedRes = await store.executeTrigger(
-      {
-        trigger: 'scheduled_local_time',
-        dueRevisionCards: 2,
-        dedupeKey: 'sched:2026-12-16:19:00',
-        occurredAt: wedNow.toISOString(),
-      },
-      { now: wedNow },
-    )
+    const wedRes = await store.executeTrigger({
+      trigger: 'scheduled_local_time',
+      dueRevisionCards: 2,
+      dedupeKey: 'sched:2026-12-16:19:00',
+      occurredAt: wedNow.toISOString(),
+    })
     expect(wedRes.some((r) => r.outcome === 'executed_local_reminder')).toBe(true)
     expect(store.reminders.value).toHaveLength(1)
 

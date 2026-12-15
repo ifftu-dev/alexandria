@@ -62,8 +62,8 @@ pub const PROHIBITED_AUTOMATION_ACTIONS: &[&str] = &[
 
 #[derive(Error, Debug)]
 pub enum AutomationError {
-    #[error("invalid automation timestamp `{0}`")]
-    InvalidTimestamp(String),
+    #[error("corrupt automation state in `{key}`: {reason}")]
+    CorruptState { key: &'static str, reason: String },
     #[error("settings error: {0}")]
     Settings(#[from] SettingsError),
     #[error("database error: {0}")]
@@ -254,14 +254,6 @@ struct ScheduledDomainCounts {
     due_revision_cards: Option<u32>,
     pending_count: Option<u32>,
     upcoming_family_events: Option<u32>,
-}
-
-fn resolve_now(now_rfc3339: Option<&str>) -> Result<DateTime<FixedOffset>, AutomationError> {
-    match now_rfc3339 {
-        Some(raw) => DateTime::parse_from_rfc3339(raw.trim())
-            .map_err(|_| AutomationError::InvalidTimestamp(raw.to_string())),
-        None => Ok(Local::now().fixed_offset()),
-    }
 }
 
 fn is_prohibited_action(kind: &str) -> bool {
@@ -462,7 +454,7 @@ fn parse_condition(raw: &Value) -> Option<AutomationCondition> {
             })
         }
         "outside_quiet_hours" => Some(AutomationCondition::OutsideQuietHours {
-            enabled: obj.get("enabled").and_then(Value::as_bool).unwrap_or(false),
+            enabled: obj.get("enabled")?.as_bool()?,
         }),
         "topic_contains" => {
             let query = obj.get("query")?.as_str()?;
@@ -545,12 +537,25 @@ fn parse_rules_value(raw: &Value) -> Vec<AutomationRule> {
         let Some(action) = obj.get("action").and_then(parse_action) else {
             continue;
         };
-        let conditions = obj
-            .get("conditions")
-            .and_then(Value::as_array)
-            .map(|arr| arr.iter().filter_map(parse_condition).collect())
-            .unwrap_or_default();
-        let enabled = obj.get("enabled").and_then(Value::as_bool).unwrap_or(true);
+        let Some(raw_conditions) = obj.get("conditions").and_then(Value::as_array) else {
+            continue;
+        };
+        let mut conditions = Vec::with_capacity(raw_conditions.len());
+        let mut all_conditions_valid = true;
+        for raw_cond in raw_conditions {
+            if let Some(cond) = parse_condition(raw_cond) {
+                conditions.push(cond);
+            } else {
+                all_conditions_valid = false;
+                break;
+            }
+        }
+        if !all_conditions_valid {
+            continue;
+        }
+        let Some(enabled) = obj.get("enabled").and_then(Value::as_bool) else {
+            continue;
+        };
         let updated_at = obj
             .get("updatedAt")
             .and_then(Value::as_str)
@@ -590,88 +595,194 @@ fn raw_prohibited_action_for_rule(raw: &Value, rule_id: &str) -> Option<String> 
     None
 }
 
-fn parse_reminders_value(raw: &Value) -> Vec<LocalPrivateReminder> {
-    let Some(items) = raw.as_array() else {
-        return Vec::new();
-    };
-    let mut out = Vec::new();
-    for item in items {
-        let Some(obj) = item.as_object() else {
-            continue;
+fn corrupt_state(key: &'static str, reason: impl Into<String>) -> AutomationError {
+    AutomationError::CorruptState {
+        key,
+        reason: reason.into(),
+    }
+}
+
+fn parse_optional_dedupe_key(
+    obj: &serde_json::Map<String, Value>,
+    key_name: &'static str,
+) -> Result<Option<String>, AutomationError> {
+    match obj.get("dedupeKey") {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) => sanitize_dedupe_key(s)
+            .map(Some)
+            .ok_or_else(|| corrupt_state(key_name, "empty or invalid dedupeKey")),
+        Some(_) => Err(corrupt_state(key_name, "dedupeKey must be a string")),
+    }
+}
+
+fn parse_reminders_strict(raw: &Value) -> Result<Vec<LocalPrivateReminder>, AutomationError> {
+    let items = raw
+        .as_array()
+        .ok_or_else(|| corrupt_state(AUTOMATION_REMINDERS.key, "expected JSON array"))?;
+    let mut out = Vec::with_capacity(items.len());
+    for (idx, item) in items.iter().enumerate() {
+        let obj = item.as_object().ok_or_else(|| {
+            corrupt_state(
+                AUTOMATION_REMINDERS.key,
+                format!("item {idx} is not an object"),
+            )
+        })?;
+        let id = obj.get("id").and_then(Value::as_str).ok_or_else(|| {
+            corrupt_state(AUTOMATION_REMINDERS.key, format!("item {idx} missing id"))
+        })?;
+        let rule_id = obj.get("ruleId").and_then(Value::as_str).ok_or_else(|| {
+            corrupt_state(
+                AUTOMATION_REMINDERS.key,
+                format!("item {idx} missing ruleId"),
+            )
+        })?;
+        let rule_name = obj.get("ruleName").and_then(Value::as_str).ok_or_else(|| {
+            corrupt_state(
+                AUTOMATION_REMINDERS.key,
+                format!("item {idx} missing ruleName"),
+            )
+        })?;
+        let role = obj
+            .get("role")
+            .and_then(Value::as_str)
+            .filter(|r| is_account_role(r))
+            .ok_or_else(|| {
+                corrupt_state(AUTOMATION_REMINDERS.key, format!("item {idx} invalid role"))
+            })?;
+        let title = obj.get("title").and_then(Value::as_str).ok_or_else(|| {
+            corrupt_state(
+                AUTOMATION_REMINDERS.key,
+                format!("item {idx} missing title"),
+            )
+        })?;
+        let note = match obj.get("note") {
+            None => "",
+            Some(Value::String(s)) => s.as_str(),
+            Some(_) => {
+                return Err(corrupt_state(
+                    AUTOMATION_REMINDERS.key,
+                    format!("item {idx} note must be a string"),
+                ))
+            }
         };
-        let (Some(id), Some(rule_id), Some(rule_name), Some(role), Some(title)) = (
-            obj.get("id").and_then(Value::as_str),
-            obj.get("ruleId").and_then(Value::as_str),
-            obj.get("ruleName").and_then(Value::as_str),
-            obj.get("role").and_then(Value::as_str),
-            obj.get("title").and_then(Value::as_str),
-        ) else {
-            continue;
-        };
-        if !is_account_role(role) {
-            continue;
-        }
+        let created_at = obj
+            .get("createdAt")
+            .and_then(Value::as_str)
+            .ok_or_else(|| {
+                corrupt_state(
+                    AUTOMATION_REMINDERS.key,
+                    format!("item {idx} missing createdAt"),
+                )
+            })?;
+        let completed = obj
+            .get("completed")
+            .and_then(Value::as_bool)
+            .ok_or_else(|| {
+                corrupt_state(
+                    AUTOMATION_REMINDERS.key,
+                    format!("item {idx} missing completed bool"),
+                )
+            })?;
+        let dedupe_key = parse_optional_dedupe_key(obj, AUTOMATION_REMINDERS.key)?;
         out.push(LocalPrivateReminder {
             id: id.to_string(),
             rule_id: rule_id.to_string(),
             rule_name: rule_name.to_string(),
             role: role.to_string(),
             title: title.to_string(),
-            note: obj
-                .get("note")
-                .and_then(Value::as_str)
-                .unwrap_or("")
-                .to_string(),
-            created_at: obj
-                .get("createdAt")
-                .and_then(Value::as_str)
-                .map(ToString::to_string)
-                .unwrap_or_else(|| Local::now().to_rfc3339()),
-            completed: obj
-                .get("completed")
-                .and_then(Value::as_bool)
-                .unwrap_or(false),
-            dedupe_key: obj
-                .get("dedupeKey")
-                .and_then(Value::as_str)
-                .and_then(sanitize_dedupe_key),
+            note: note.to_string(),
+            created_at: created_at.to_string(),
+            completed,
+            dedupe_key,
         });
     }
-    out
+    Ok(out)
 }
 
-fn parse_review_queue_value(raw: &Value) -> Vec<ExternalMessageReviewItem> {
-    let Some(items) = raw.as_array() else {
-        return Vec::new();
-    };
-    let mut out = Vec::new();
-    for item in items {
-        let Some(obj) = item.as_object() else {
-            continue;
-        };
-        let (Some(id), Some(rule_id), Some(rule_name), Some(role), Some(subject), Some(body)) = (
-            obj.get("id").and_then(Value::as_str),
-            obj.get("ruleId").and_then(Value::as_str),
-            obj.get("ruleName").and_then(Value::as_str),
-            obj.get("role").and_then(Value::as_str),
-            obj.get("subject").and_then(Value::as_str),
-            obj.get("body").and_then(Value::as_str),
-        ) else {
-            continue;
-        };
-        if !is_account_role(role) {
-            continue;
-        }
-        let Some(recipient) = obj.get("recipientGroup").and_then(Value::as_str) else {
-            continue;
-        };
-        if !matches!(recipient, "instructor" | "learner" | "family_member") {
-            continue;
-        }
-        let status = match obj.get("status").and_then(Value::as_str) {
-            Some("approved_manual") => "approved_manual",
-            _ => "pending_review",
-        };
+fn parse_review_queue_strict(
+    raw: &Value,
+) -> Result<Vec<ExternalMessageReviewItem>, AutomationError> {
+    let items = raw
+        .as_array()
+        .ok_or_else(|| corrupt_state(AUTOMATION_REVIEW_QUEUE.key, "expected JSON array"))?;
+    let mut out = Vec::with_capacity(items.len());
+    for (idx, item) in items.iter().enumerate() {
+        let obj = item.as_object().ok_or_else(|| {
+            corrupt_state(
+                AUTOMATION_REVIEW_QUEUE.key,
+                format!("item {idx} is not an object"),
+            )
+        })?;
+        let id = obj.get("id").and_then(Value::as_str).ok_or_else(|| {
+            corrupt_state(
+                AUTOMATION_REVIEW_QUEUE.key,
+                format!("item {idx} missing id"),
+            )
+        })?;
+        let rule_id = obj.get("ruleId").and_then(Value::as_str).ok_or_else(|| {
+            corrupt_state(
+                AUTOMATION_REVIEW_QUEUE.key,
+                format!("item {idx} missing ruleId"),
+            )
+        })?;
+        let rule_name = obj.get("ruleName").and_then(Value::as_str).ok_or_else(|| {
+            corrupt_state(
+                AUTOMATION_REVIEW_QUEUE.key,
+                format!("item {idx} missing ruleName"),
+            )
+        })?;
+        let role = obj
+            .get("role")
+            .and_then(Value::as_str)
+            .filter(|r| is_account_role(r))
+            .ok_or_else(|| {
+                corrupt_state(
+                    AUTOMATION_REVIEW_QUEUE.key,
+                    format!("item {idx} invalid role"),
+                )
+            })?;
+        let recipient = obj
+            .get("recipientGroup")
+            .and_then(Value::as_str)
+            .filter(|r| matches!(*r, "instructor" | "learner" | "family_member"))
+            .ok_or_else(|| {
+                corrupt_state(
+                    AUTOMATION_REVIEW_QUEUE.key,
+                    format!("item {idx} invalid recipientGroup"),
+                )
+            })?;
+        let subject = obj.get("subject").and_then(Value::as_str).ok_or_else(|| {
+            corrupt_state(
+                AUTOMATION_REVIEW_QUEUE.key,
+                format!("item {idx} missing subject"),
+            )
+        })?;
+        let body = obj.get("body").and_then(Value::as_str).ok_or_else(|| {
+            corrupt_state(
+                AUTOMATION_REVIEW_QUEUE.key,
+                format!("item {idx} missing body"),
+            )
+        })?;
+        let created_at = obj
+            .get("createdAt")
+            .and_then(Value::as_str)
+            .ok_or_else(|| {
+                corrupt_state(
+                    AUTOMATION_REVIEW_QUEUE.key,
+                    format!("item {idx} missing createdAt"),
+                )
+            })?;
+        let status = obj
+            .get("status")
+            .and_then(Value::as_str)
+            .filter(|s| matches!(*s, "pending_review" | "approved_manual"))
+            .ok_or_else(|| {
+                corrupt_state(
+                    AUTOMATION_REVIEW_QUEUE.key,
+                    format!("item {idx} invalid status"),
+                )
+            })?;
+        let dedupe_key = parse_optional_dedupe_key(obj, AUTOMATION_REVIEW_QUEUE.key)?;
         out.push(ExternalMessageReviewItem {
             id: id.to_string(),
             rule_id: rule_id.to_string(),
@@ -680,52 +791,58 @@ fn parse_review_queue_value(raw: &Value) -> Vec<ExternalMessageReviewItem> {
             recipient_group: recipient.to_string(),
             subject: subject.to_string(),
             body: body.to_string(),
-            created_at: obj
-                .get("createdAt")
-                .and_then(Value::as_str)
-                .map(ToString::to_string)
-                .unwrap_or_else(|| Local::now().to_rfc3339()),
+            created_at: created_at.to_string(),
             status: status.to_string(),
-            dedupe_key: obj
-                .get("dedupeKey")
-                .and_then(Value::as_str)
-                .and_then(sanitize_dedupe_key),
+            dedupe_key,
         });
     }
-    out
+    Ok(out)
 }
 
-fn parse_consumed_keys_value(raw: &Value) -> Vec<ConsumedAutomationKey> {
-    let Some(items) = raw.as_array() else {
-        return Vec::new();
-    };
+fn parse_consumed_keys_strict(raw: &Value) -> Result<Vec<ConsumedAutomationKey>, AutomationError> {
+    let items = raw
+        .as_array()
+        .ok_or_else(|| corrupt_state(AUTOMATION_CONSUMED_KEYS.key, "expected JSON array"))?;
     let mut seen = HashSet::new();
-    let mut out = Vec::new();
-    for item in items {
-        let Some(obj) = item.as_object() else {
-            continue;
-        };
-        let Some(key) = obj
+    let mut out = Vec::with_capacity(items.len().min(MAX_CONSUMED_AUTOMATION_KEYS));
+    for (idx, item) in items.iter().enumerate() {
+        let obj = item.as_object().ok_or_else(|| {
+            corrupt_state(
+                AUTOMATION_CONSUMED_KEYS.key,
+                format!("item {idx} is not an object"),
+            )
+        })?;
+        let key = obj
             .get("key")
             .and_then(Value::as_str)
             .and_then(sanitize_dedupe_key)
-        else {
-            continue;
-        };
-        if !seen.insert(key.clone()) {
-            continue;
-        }
+            .ok_or_else(|| {
+                corrupt_state(
+                    AUTOMATION_CONSUMED_KEYS.key,
+                    format!("item {idx} missing or invalid key"),
+                )
+            })?;
         let consumed_at = obj
             .get("consumedAt")
             .and_then(Value::as_str)
-            .map(ToString::to_string)
-            .unwrap_or_else(|| Local::now().to_rfc3339());
-        out.push(ConsumedAutomationKey { key, consumed_at });
+            .ok_or_else(|| {
+                corrupt_state(
+                    AUTOMATION_CONSUMED_KEYS.key,
+                    format!("item {idx} missing consumedAt"),
+                )
+            })?;
+        if !seen.insert(key.clone()) {
+            continue;
+        }
+        out.push(ConsumedAutomationKey {
+            key,
+            consumed_at: consumed_at.to_string(),
+        });
         if out.len() >= MAX_CONSUMED_AUTOMATION_KEYS {
             break;
         }
     }
-    out
+    Ok(out)
 }
 
 fn record_consumed_keys(
@@ -947,9 +1064,9 @@ fn read_automation_state(
     let raw_consumed = SettingsStore::try_get(conn, &AUTOMATION_CONSUMED_KEYS)?.0;
 
     let rules = parse_rules_value(&raw_rules);
-    let reminders = parse_reminders_value(&raw_reminders);
-    let queue = parse_review_queue_value(&raw_queue);
-    let consumed = parse_consumed_keys_value(&raw_consumed);
+    let reminders = parse_reminders_strict(&raw_reminders)?;
+    let queue = parse_review_queue_strict(&raw_queue)?;
+    let consumed = parse_consumed_keys_strict(&raw_consumed)?;
     Ok((raw_rules, rules, reminders, queue, consumed))
 }
 
@@ -991,16 +1108,20 @@ fn commit_automation_updates(
     Ok(reminders_changed || queue_changed || consumed_changed)
 }
 
-/// Evaluate due `scheduled_local_time` rules for the active profile.
+/// Evaluate due `scheduled_local_time` rules for the active profile using the
+/// device's native local wall clock.
 ///
 /// Performs zero domain queries when safe mode is active or when no scheduled
 /// rule is due for an unconsumed slot. Commits outputs and consumed slot keys
 /// atomically inside a `BEGIN IMMEDIATE` SQLite transaction.
-pub fn run_scheduled_check(
+pub fn run_scheduled_check(conn: &Connection) -> Result<AutomationRunOutput, AutomationError> {
+    run_scheduled_check_at(conn, Local::now().fixed_offset())
+}
+
+fn run_scheduled_check_at(
     conn: &Connection,
-    now_rfc3339: Option<&str>,
+    now: DateTime<FixedOffset>,
 ) -> Result<AutomationRunOutput, AutomationError> {
-    let now = resolve_now(now_rfc3339)?;
     if is_safe_mode_active(conn) {
         return Ok(AutomationRunOutput {
             results: Vec::new(),
@@ -1209,21 +1330,23 @@ pub fn run_scheduled_check(
 }
 
 /// Evaluate an event-driven trigger (or a single saved rule when `rule_id` is
-/// provided) and commit outputs + consumed keys atomically in one SQLite
+/// provided) using the device's native local clock and settings-derived quiet
+/// hours, committing outputs + consumed keys atomically in one SQLite
 /// transaction.
 pub fn execute_event(
     conn: &Connection,
+    event: AutomationEvent,
+    rule_id: Option<&str>,
+) -> Result<AutomationRunOutput, AutomationError> {
+    execute_event_at(conn, event, rule_id, Local::now().fixed_offset())
+}
+
+fn execute_event_at(
+    conn: &Connection,
     mut event: AutomationEvent,
     rule_id: Option<&str>,
-    now_rfc3339: Option<&str>,
+    now: DateTime<FixedOffset>,
 ) -> Result<AutomationRunOutput, AutomationError> {
-    let now = match now_rfc3339 {
-        Some(raw) => resolve_now(Some(raw))?,
-        None => {
-            resolve_now(Some(&event.occurred_at)).unwrap_or_else(|_| Local::now().fixed_offset())
-        }
-    };
-
     let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
     let safe_mode = is_safe_mode_active(&tx);
     let Some((roles, _)) = active_profile_roles(&tx)? else {
@@ -1234,9 +1357,9 @@ pub fn execute_event(
     };
 
     let (raw_rules, rules, mut reminders, mut queue, consumed) = read_automation_state(&tx)?;
-    if event.quiet_hours_active.is_none() {
-        event.quiet_hours_active = resolve_quiet_hours_active(&tx, &now);
-    }
+    // Ignore any caller-supplied `quiet_hours_active`; always recompute from
+    // persisted notification settings against the native local clock.
+    event.quiet_hours_active = resolve_quiet_hours_active(&tx, &now);
 
     let target_rules: Vec<AutomationRule> = match rule_id {
         Some(id) => {
@@ -1532,6 +1655,10 @@ mod tests {
         })
     }
 
+    fn ts(raw: &str) -> DateTime<FixedOffset> {
+        DateTime::parse_from_rfc3339(raw).expect("valid RFC3339 timestamp")
+    }
+
     #[test]
     fn concurrent_windows_racing_on_same_slot_commit_once() {
         let dir = tempfile::tempdir().unwrap();
@@ -1555,7 +1682,7 @@ mod tests {
                 let db = Database::open(&path).unwrap();
                 db.conn().busy_timeout(Duration::from_secs(5)).unwrap();
                 barrier.wait();
-                run_scheduled_check(db.conn(), Some("2026-12-15T19:00:00+00:00")).unwrap()
+                run_scheduled_check_at(db.conn(), ts("2026-12-15T19:00:00+00:00")).unwrap()
             }));
         }
 
@@ -1602,20 +1729,20 @@ mod tests {
                 let db = Database::open(&path).unwrap();
                 db.conn().busy_timeout(Duration::from_secs(5)).unwrap();
                 barrier.wait();
-                execute_event(
+                execute_event_at(
                     db.conn(),
                     AutomationEvent {
                         trigger: "submission_waiting_review".to_string(),
                         due_revision_cards: None,
                         pending_count: Some(3),
                         upcoming_family_events: None,
-                        quiet_hours_active: Some(false),
+                        quiet_hours_active: None,
                         topic: Some("Confidential student submission title".to_string()),
                         dedupe_key: Some("instructor-inbox:s1,s2,s3".to_string()),
                         occurred_at: "2026-12-15T20:00:00Z".to_string(),
                     },
                     None,
-                    None,
+                    ts("2026-12-15T20:00:00+00:00"),
                 )
                 .unwrap()
             }));
@@ -1672,7 +1799,7 @@ mod tests {
             )
             .unwrap();
 
-        let err = run_scheduled_check(db.conn(), Some("2026-12-15T19:00:00+00:00"))
+        let err = run_scheduled_check_at(db.conn(), ts("2026-12-15T19:00:00+00:00"))
             .expect_err("expected simulated failure");
         assert!(err.to_string().contains("simulated disk error"));
 
@@ -1685,7 +1812,7 @@ mod tests {
         db.conn()
             .execute_batch("DROP TRIGGER fail_consumed_write;")
             .unwrap();
-        let retry = run_scheduled_check(db.conn(), Some("2026-12-15T19:01:00+00:00")).unwrap();
+        let retry = run_scheduled_check_at(db.conn(), ts("2026-12-15T19:01:00+00:00")).unwrap();
         assert!(retry.state_changed);
         assert!(matches!(
             retry.results.as_slice(),
@@ -1698,19 +1825,38 @@ mod tests {
     }
 
     #[test]
-    fn safe_mode_and_quiet_hours_block_execution_with_zero_side_effects() {
+    fn safe_mode_and_quiet_hours_block_execution_and_ignore_caller_override() {
         let db = test_db();
         seed_identity(db.conn(), &["learner"]);
         seed_recall_questions(db.conn(), 3);
-        seed_rules(db.conn(), json!([scheduled_learner_rule()]));
+        seed_rules(
+            db.conn(),
+            json!([
+                scheduled_learner_rule(),
+                {
+                    "id": "rule-goal",
+                    "name": "Goal reminder",
+                    "role": "learner",
+                    "enabled": true,
+                    "trigger": "learning_goal_added",
+                    "conditions": [{ "kind": "outside_quiet_hours", "enabled": true }],
+                    "action": {
+                        "kind": "local_private_reminder",
+                        "title": "Study goal",
+                        "note": ""
+                    },
+                    "updatedAt": "2026-12-15T00:00:00Z"
+                }
+            ]),
+        );
 
         // Safe mode enabled blocks both scheduled and event-driven execution.
         SettingsStore::set(db.conn(), PLUGINS_SAFE_MODE, true).unwrap();
-        let sched = run_scheduled_check(db.conn(), Some("2026-12-15T19:00:00+00:00")).unwrap();
+        let sched = run_scheduled_check_at(db.conn(), ts("2026-12-15T19:00:00+00:00")).unwrap();
         assert!(!sched.state_changed);
         assert!(sched.results.is_empty());
 
-        let evt = execute_event(
+        let evt = execute_event_at(
             db.conn(),
             AutomationEvent {
                 trigger: "scheduled_local_time".to_string(),
@@ -1723,7 +1869,7 @@ mod tests {
                 occurred_at: "2026-12-15T19:00:00+00:00".to_string(),
             },
             Some("rule-sched"),
-            Some("2026-12-15T19:00:00+00:00"),
+            ts("2026-12-15T19:00:00+00:00"),
         )
         .unwrap();
         assert!(!evt.state_changed);
@@ -1749,7 +1895,7 @@ mod tests {
         .unwrap();
 
         let during_quiet =
-            run_scheduled_check(db.conn(), Some("2026-12-15T22:30:00+00:00")).unwrap();
+            run_scheduled_check_at(db.conn(), ts("2026-12-15T22:30:00+00:00")).unwrap();
         assert!(!during_quiet.state_changed);
         assert_eq!(
             during_quiet.results,
@@ -1757,6 +1903,185 @@ mod tests {
                 failed_conditions: vec!["outside_quiet_hours".to_string()],
             }]
         );
+
+        // Caller passes spoofed `quiet_hours_active: Some(false)` during quiet hours;
+        // backend MUST ignore it and recompute from settings.
+        let spoofed = execute_event_at(
+            db.conn(),
+            AutomationEvent {
+                trigger: "learning_goal_added".to_string(),
+                due_revision_cards: None,
+                pending_count: None,
+                upcoming_family_events: None,
+                quiet_hours_active: Some(false),
+                topic: Some("Physics".to_string()),
+                dedupe_key: Some("goal:spoof".to_string()),
+                occurred_at: "2026-12-15T22:30:00+00:00".to_string(),
+            },
+            Some("rule-goal"),
+            ts("2026-12-15T22:30:00+00:00"),
+        )
+        .unwrap();
+        assert!(!spoofed.state_changed);
+        assert_eq!(
+            spoofed.results,
+            vec![AutomationEvaluationResult::ConditionsNotMet {
+                failed_conditions: vec!["outside_quiet_hours".to_string()],
+            }]
+        );
+    }
+
+    #[test]
+    fn parse_rules_rejects_malformed_conditions_and_missing_enabled() {
+        let malformed_rules = json!([
+            {
+                "id": "rule-bad-cond",
+                "name": "Rule with unknown condition",
+                "role": "learner",
+                "enabled": true,
+                "trigger": "learning_goal_added",
+                "conditions": [
+                    { "kind": "outside_quiet_hours", "enabled": true },
+                    { "kind": "unknown_future_guard", "strict": true }
+                ],
+                "action": { "kind": "local_private_reminder", "title": "T", "note": "" },
+                "updatedAt": "2026-12-15T00:00:00Z"
+            },
+            {
+                "id": "rule-bad-quiet",
+                "name": "Rule with non-bool quiet hours",
+                "role": "learner",
+                "enabled": true,
+                "trigger": "learning_goal_added",
+                "conditions": [
+                    { "kind": "outside_quiet_hours", "enabled": "yes" }
+                ],
+                "action": { "kind": "local_private_reminder", "title": "T", "note": "" },
+                "updatedAt": "2026-12-15T00:00:00Z"
+            },
+            {
+                "id": "rule-missing-conds",
+                "name": "Rule missing conditions array",
+                "role": "learner",
+                "enabled": true,
+                "trigger": "learning_goal_added",
+                "action": { "kind": "local_private_reminder", "title": "T", "note": "" },
+                "updatedAt": "2026-12-15T00:00:00Z"
+            },
+            {
+                "id": "rule-missing-enabled",
+                "name": "Rule missing enabled flag",
+                "role": "learner",
+                "trigger": "learning_goal_added",
+                "conditions": [],
+                "action": { "kind": "local_private_reminder", "title": "T", "note": "" },
+                "updatedAt": "2026-12-15T00:00:00Z"
+            },
+            {
+                "id": "rule-valid",
+                "name": "Valid rule",
+                "role": "learner",
+                "enabled": false,
+                "trigger": "learning_goal_added",
+                "conditions": [{ "kind": "outside_quiet_hours", "enabled": true }],
+                "action": { "kind": "local_private_reminder", "title": "T", "note": "" },
+                "updatedAt": "2026-12-15T00:00:00Z"
+            }
+        ]);
+
+        let parsed = parse_rules_value(&malformed_rules);
+        assert_eq!(parsed.len(), 1);
+        assert_eq!(parsed[0].id, "rule-valid");
+        assert!(!parsed[0].enabled);
+    }
+
+    #[test]
+    fn corrupt_persisted_state_fails_closed_without_overwriting_records() {
+        let db = test_db();
+        seed_identity(db.conn(), &["learner", "instructor"]);
+        seed_recall_questions(db.conn(), 2);
+        seed_rules(
+            db.conn(),
+            json!([scheduled_learner_rule(), instructor_draft_rule()]),
+        );
+
+        // Corrupt `automation.consumed_keys` with a malformed entry alongside a valid entry.
+        let corrupt_consumed = r#"[{"key":"rule-sched:sched:2026-12-15:19:00","consumedAt":"2026-12-15T19:00:00Z"},{"bad":true}]"#;
+        db.conn()
+            .execute(
+                "INSERT OR REPLACE INTO app_settings (key, value, scope, updated_at)
+                 VALUES (?1, ?2, 'device', datetime('now'))",
+                params![AUTOMATION_CONSUMED_KEYS.key, corrupt_consumed],
+            )
+            .unwrap();
+
+        let err = run_scheduled_check_at(db.conn(), ts("2026-12-15T19:00:00+00:00"))
+            .expect_err("corrupt consumed_keys must fail closed");
+        assert!(matches!(
+            err,
+            AutomationError::CorruptState {
+                key: "automation.consumed_keys",
+                ..
+            }
+        ));
+        let stored_consumed: String = db
+            .conn()
+            .query_row(
+                "SELECT value FROM app_settings WHERE key = ?1",
+                params![AUTOMATION_CONSUMED_KEYS.key],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(
+            stored_consumed, corrupt_consumed,
+            "corrupt consumed_keys must not be silently overwritten"
+        );
+
+        // Restore consumed_keys, corrupt `automation.reminders` with invalid JSON.
+        SettingsStore::set(db.conn(), AUTOMATION_CONSUMED_KEYS, JsonSetting(json!([]))).unwrap();
+        db.conn()
+            .execute(
+                "INSERT OR REPLACE INTO app_settings (key, value, scope, updated_at)
+                 VALUES (?1, '{not-json', 'device', datetime('now'))",
+                params![AUTOMATION_REMINDERS.key],
+            )
+            .unwrap();
+        assert!(
+            run_scheduled_check_at(db.conn(), ts("2026-12-15T19:00:00+00:00")).is_err(),
+            "unreadable reminders JSON must fail closed"
+        );
+
+        // Restore reminders, corrupt `automation.review_queue` with non-array JSON.
+        SettingsStore::set(db.conn(), AUTOMATION_REMINDERS, JsonSetting(json!([]))).unwrap();
+        SettingsStore::set(
+            db.conn(),
+            AUTOMATION_REVIEW_QUEUE,
+            JsonSetting(json!({ "unexpected": "object" })),
+        )
+        .unwrap();
+        let queue_err = execute_event_at(
+            db.conn(),
+            AutomationEvent {
+                trigger: "submission_waiting_review".to_string(),
+                due_revision_cards: None,
+                pending_count: Some(3),
+                upcoming_family_events: None,
+                quiet_hours_active: None,
+                topic: None,
+                dedupe_key: Some("instructor-inbox:s1".to_string()),
+                occurred_at: "2026-12-15T20:00:00Z".to_string(),
+            },
+            None,
+            ts("2026-12-15T20:00:00+00:00"),
+        )
+        .expect_err("malformed review_queue must fail closed");
+        assert!(matches!(
+            queue_err,
+            AutomationError::CorruptState {
+                key: "automation.review_queue",
+                ..
+            }
+        ));
     }
 
     #[test]
@@ -1769,7 +2094,7 @@ mod tests {
             json!([scheduled_learner_rule(), instructor_draft_rule()]),
         );
 
-        let tue = run_scheduled_check(db.conn(), Some("2026-12-15T19:00:00+00:00")).unwrap();
+        let tue = run_scheduled_check_at(db.conn(), ts("2026-12-15T19:00:00+00:00")).unwrap();
         let reminder_id = match &tue.results[0] {
             AutomationEvaluationResult::ExecutedLocalReminder { reminder } => reminder.id.clone(),
             other => panic!("expected reminder, got {other:?}"),
@@ -1780,12 +2105,12 @@ mod tests {
         assert!(reminders.is_empty());
 
         // Same day replay is skipped.
-        let replay = run_scheduled_check(db.conn(), Some("2026-12-15T19:05:00+00:00")).unwrap();
+        let replay = run_scheduled_check_at(db.conn(), ts("2026-12-15T19:05:00+00:00")).unwrap();
         assert!(!replay.state_changed);
         assert!(replay.results.is_empty());
 
         // Next scheduled day (Wednesday) still runs.
-        let wed = run_scheduled_check(db.conn(), Some("2026-12-16T19:00:00+00:00")).unwrap();
+        let wed = run_scheduled_check_at(db.conn(), ts("2026-12-16T19:00:00+00:00")).unwrap();
         assert!(wed.state_changed);
         assert!(matches!(
             wed.results.as_slice(),
@@ -1793,20 +2118,20 @@ mod tests {
         ));
 
         // Discard external draft: never reappears on inbox refresh.
-        let draft_out = execute_event(
+        let draft_out = execute_event_at(
             db.conn(),
             AutomationEvent {
                 trigger: "submission_waiting_review".to_string(),
                 due_revision_cards: None,
                 pending_count: Some(2),
                 upcoming_family_events: None,
-                quiet_hours_active: Some(false),
+                quiet_hours_active: None,
                 topic: None,
                 dedupe_key: Some("instructor-inbox:s1,s2".to_string()),
                 occurred_at: "2026-12-15T20:00:00Z".to_string(),
             },
             None,
-            None,
+            ts("2026-12-15T20:00:00+00:00"),
         )
         .unwrap();
         let draft_id = match &draft_out.results[0] {
@@ -1817,20 +2142,20 @@ mod tests {
         };
         assert!(update_review_item(db.conn(), &draft_id, ReviewItemMutation::Dismiss).unwrap());
 
-        let refresh = execute_event(
+        let refresh = execute_event_at(
             db.conn(),
             AutomationEvent {
                 trigger: "submission_waiting_review".to_string(),
                 due_revision_cards: None,
                 pending_count: Some(2),
                 upcoming_family_events: None,
-                quiet_hours_active: Some(false),
+                quiet_hours_active: None,
                 topic: None,
                 dedupe_key: Some("instructor-inbox:s1,s2".to_string()),
                 occurred_at: "2026-12-15T20:05:00Z".to_string(),
             },
             None,
-            None,
+            ts("2026-12-15T20:05:00+00:00"),
         )
         .unwrap();
         assert!(!refresh.state_changed);
@@ -1858,20 +2183,20 @@ mod tests {
                     "updatedAt": "2026-12-15T00:00:00Z"
                 }]),
             );
-            let out = execute_event(
+            let out = execute_event_at(
                 db.conn(),
                 AutomationEvent {
                     trigger: "learning_goal_added".to_string(),
                     due_revision_cards: None,
                     pending_count: None,
                     upcoming_family_events: None,
-                    quiet_hours_active: Some(false),
+                    quiet_hours_active: None,
                     topic: Some("Math".to_string()),
                     dedupe_key: Some("goal:1".to_string()),
                     occurred_at: "2026-12-15T12:00:00Z".to_string(),
                 },
                 Some("rule-bad"),
-                None,
+                ts("2026-12-15T12:00:00+00:00"),
             )
             .unwrap();
             assert!(!out.state_changed);
@@ -1908,7 +2233,7 @@ mod tests {
                 lease,
                 "automation.run-scheduled",
                 |db| {
-                    run_scheduled_check(db.conn(), Some("2026-12-15T19:00:00+00:00"))
+                    run_scheduled_check_at(db.conn(), ts("2026-12-15T19:00:00+00:00"))
                         .map_err(|e| e.to_string())
                 },
             )

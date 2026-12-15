@@ -137,14 +137,15 @@ describe('AutomationPanel editor, preview, save/cancel, safe mode, and review pa
       const reminders = parseLocalReminders(mocks.remindersRef?.value ?? [])
       const queue = parseExternalReviewQueue(mocks.queueRef?.value ?? [])
       if (cmd === 'automation_execute_event') {
-        const event = args?.event as AutomationEvent
+        const rawEvent = args?.event as AutomationEvent
         const ruleId = args?.ruleId as string | null | undefined
-        const nowStr = args?.now as string | null | undefined
         const target = ruleId ? rules.filter((r) => r.id === ruleId) : rules
+        const event: AutomationEvent = { ...rawEvent, quietHoursActive: false }
+        const evalNow = new Date(2026, 11, 15, 19, 0)
         const results = target.map((rule) =>
           evaluateAutomationRule(rule, event, mocks.roles?.value ?? ['learner'], {
             safeMode: mocks.safeMode?.value ?? false,
-            now: nowStr ? new Date(nowStr) : new Date(event.occurredAt),
+            now: evalNow,
           }),
         )
         for (const r of results) {

@@ -22,11 +22,7 @@ import {
 } from '@/composables/useAutomationRules'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { onProfileLocked, onProfileReady } from '@/composables/useProfiles'
-import {
-  formatLocalRfc3339,
-  type AutomationEvaluationResult,
-  type AutomationEvent,
-} from '@/domain/automationRules'
+import type { AutomationEvaluationResult, AutomationEvent } from '@/domain/automationRules'
 import type { AppNotification } from '@/types'
 
 const { invoke } = useLocalApi()
@@ -111,9 +107,7 @@ export async function dispatchAutomationEvent(
  * automation persistence keys are unregistered. Cross-window concurrency and
  * slot deduplication are enforced authoritatively in SQLite by Rust.
  */
-export async function runScheduledAutomationCheck(
-  now?: Date,
-): Promise<AutomationEvaluationResult[]> {
+export async function runScheduledAutomationCheck(): Promise<AutomationEvaluationResult[]> {
   const session = getProfileSessionToken()
   if (!session) return []
   if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return []
@@ -126,9 +120,7 @@ export async function runScheduledAutomationCheck(
     session === getProfileSessionToken() &&
     !isAutomationSafeModeActive()
 
-  const results = await invoke<AutomationEvaluationResult[]>('automation_run_scheduled', {
-    now: now ? formatLocalRfc3339(now) : null,
-  })
+  const results = await invoke<AutomationEvaluationResult[]>('automation_run_scheduled')
   if (!isCurrent()) return []
 
   if (

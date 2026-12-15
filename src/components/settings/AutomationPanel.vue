@@ -16,9 +16,7 @@ import AutomationRuleEditor from '@/components/settings/AutomationRuleEditor.vue
 import { useAccountStatus } from '@/composables/useAccountStatus'
 import { useAutomationRules } from '@/composables/useAutomationRules'
 import {
-  AUTOMATION_WEEKDAYS,
   createDraftRule,
-  parseClockMinutes,
   type AutomationEvent,
   type AutomationRule,
   type ExternalMessageReviewItem,
@@ -155,33 +153,18 @@ function formatScheduleSummary(rule: AutomationRule): string | null {
   return t('plugins.automation.scheduleSummary', { days, time: rule.schedule.time })
 }
 
-function testDateForRule(rule: AutomationRule): Date {
-  if (rule.trigger !== 'scheduled_local_time' || !rule.schedule) return new Date()
-  const base = new Date(2026, 11, 14, 19, 0, 0, 0) // Mon 2026-12-14 local
-  const firstDay = rule.schedule.days[0]
-  const offset = firstDay ? AUTOMATION_WEEKDAYS.indexOf(firstDay) : 0
-  base.setDate(base.getDate() + Math.max(0, offset))
-  const parsed = parseClockMinutes(rule.schedule.time)
-  if (parsed !== null) {
-    base.setHours(Math.floor(parsed / 60), parsed % 60, 0, 0)
-  }
-  return base
-}
-
 async function handleRunTest(rule: AutomationRule) {
   errorMessage.value = null
-  const testNow = testDateForRule(rule)
   const testEvent: AutomationEvent = {
     trigger: rule.trigger,
     dueRevisionCards: 2,
     pendingCount: 3,
     upcomingFamilyEvents: 2,
-    quietHoursActive: false,
     topic: '',
-    occurredAt: testNow.toISOString(),
+    occurredAt: new Date().toISOString(),
   }
   try {
-    const result = await executeRule(rule, testEvent, { now: testNow })
+    const result = await executeRule(rule, testEvent)
     if (result.outcome === 'executed_local_reminder') {
       statusMessage.value = t('plugins.automation.ranReminderStatus')
     } else if (result.outcome === 'queued_external_review') {

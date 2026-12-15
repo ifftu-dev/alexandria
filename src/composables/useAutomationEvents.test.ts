@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { formatLocalRfc3339, type AutomationEvaluationResult, type AutomationEvent } from '@/domain/automationRules'
+import type { AutomationEvaluationResult, AutomationEvent } from '@/domain/automationRules'
 
 const mocks = vi.hoisted(() => ({
   invoke: vi.fn(),
@@ -128,14 +128,12 @@ describe('useAutomationEvents', () => {
     mocks.invoke.mockResolvedValueOnce(executed).mockResolvedValueOnce([])
 
     const [first, second] = await Promise.all([
-      runScheduledAutomationCheck(dueNow),
-      runScheduledAutomationCheck(dueNow),
+      runScheduledAutomationCheck(),
+      runScheduledAutomationCheck(),
     ])
 
     expect(mocks.invoke).toHaveBeenCalledTimes(2)
-    expect(mocks.invoke).toHaveBeenCalledWith('automation_run_scheduled', {
-      now: formatLocalRfc3339(dueNow),
-    })
+    expect(mocks.invoke).toHaveBeenCalledWith('automation_run_scheduled')
     expect(first).toEqual(executed)
     expect(second).toEqual([])
     expect(mocks.refreshAutomationSettings).toHaveBeenCalledTimes(1)
@@ -143,14 +141,12 @@ describe('useAutomationEvents', () => {
   })
 
   it('performs zero scheduled work while hidden, locked, unregistered, or in safe mode', async () => {
-    const dueNow = new Date(2026, 11, 15, 19, 0)
-
     // Hidden tab/window (foreground-only).
     Object.defineProperty(document, 'visibilityState', {
       value: 'hidden',
       configurable: true,
     })
-    await runScheduledAutomationCheck(dueNow)
+    await runScheduledAutomationCheck()
     expect(mocks.invoke).not.toHaveBeenCalled()
 
     Object.defineProperty(document, 'visibilityState', {
@@ -160,19 +156,19 @@ describe('useAutomationEvents', () => {
 
     // Locked profile.
     mocks.sessionToken = null
-    await runScheduledAutomationCheck(dueNow)
+    await runScheduledAutomationCheck()
     expect(mocks.invoke).not.toHaveBeenCalled()
 
     // Safe mode.
     mocks.sessionToken = 'session-a'
     mocks.safeMode = true
-    await runScheduledAutomationCheck(dueNow)
+    await runScheduledAutomationCheck()
     expect(mocks.invoke).not.toHaveBeenCalled()
 
     // Unregistered persistence.
     mocks.safeMode = false
     mocks.persistenceAvailable = false
-    await runScheduledAutomationCheck(dueNow)
+    await runScheduledAutomationCheck()
     expect(mocks.invoke).not.toHaveBeenCalled()
   })
 
@@ -185,7 +181,7 @@ describe('useAutomationEvents', () => {
         }),
     )
 
-    const pending = runScheduledAutomationCheck(new Date(2026, 11, 15, 19, 0))
+    const pending = runScheduledAutomationCheck()
     mocks.sessionToken = null
     for (const cb of mocks.lockedCallbacks) cb()
     resolveInvoke([

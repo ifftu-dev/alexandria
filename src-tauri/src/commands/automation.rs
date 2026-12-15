@@ -4,8 +4,9 @@
 //!
 //! All state transitions run through [`crate::automation`] inside a
 //! `BEGIN IMMEDIATE` SQLite transaction under the active profile's
-//! [`crate::profile::scope::ProfileLease`], then emit `settings-changed` when
-//! persisted state changed so every open window stays coherent.
+//! [`crate::profile::scope::ProfileLease`] using the native local clock and
+//! persisted notification quiet-hours settings, then emit `settings-changed`
+//! when persisted state changed so every open window stays coherent.
 
 use tauri::AppHandle;
 
@@ -17,7 +18,8 @@ use crate::automation::{
 use crate::profile::scope::ProfileState as State;
 use crate::AppState;
 
-/// Run a foreground scheduled automation check for the active profile.
+/// Run a foreground scheduled automation check for the active profile using
+/// the device's native local wall clock.
 ///
 /// Safe across concurrent windows and retries: SQLite `BEGIN IMMEDIATE`
 /// transactions guarantee each due slot commits at most once.
@@ -25,10 +27,9 @@ use crate::AppState;
 pub async fn automation_run_scheduled(
     app: AppHandle,
     state: State<'_, AppState>,
-    now: Option<String>,
 ) -> Result<Vec<AutomationEvaluationResult>, String> {
     let output = with_conn(&state, "automation.run-scheduled", move |conn| {
-        automation::run_scheduled_check(conn, now.as_deref()).map_err(|e| e.to_string())
+        automation::run_scheduled_check(conn).map_err(|e| e.to_string())
     })
     .await?;
     if output.state_changed {
@@ -38,18 +39,17 @@ pub async fn automation_run_scheduled(
 }
 
 /// Evaluate an event-driven automation trigger (or a single rule when
-/// `rule_id` is supplied) and commit outputs + consumed keys atomically.
+/// `rule_id` is supplied) using the device's native local clock and
+/// settings-derived quiet hours, committing outputs + consumed keys atomically.
 #[tauri::command]
 pub async fn automation_execute_event(
     app: AppHandle,
     state: State<'_, AppState>,
     event: AutomationEvent,
     rule_id: Option<String>,
-    now: Option<String>,
 ) -> Result<Vec<AutomationEvaluationResult>, String> {
     let output = with_conn(&state, "automation.execute-event", move |conn| {
-        automation::execute_event(conn, event, rule_id.as_deref(), now.as_deref())
-            .map_err(|e| e.to_string())
+        automation::execute_event(conn, event, rule_id.as_deref()).map_err(|e| e.to_string())
     })
     .await?;
     if output.state_changed {

@@ -278,26 +278,6 @@ export function localDateKeyForDate(now: Date): string {
   return `${y}-${m}-${d}`
 }
 
-/**
- * Format a `Date` as an RFC 3339 timestamp preserving the local wall-clock
- * timezone offset (e.g. `2026-12-15T19:00:00+05:30`) so backend schedule and
- * quiet-hours evaluation use the caller's exact local clock.
- */
-export function formatLocalRfc3339(now: Date): string {
-  const y = now.getFullYear()
-  const mo = String(now.getMonth() + 1).padStart(2, '0')
-  const d = String(now.getDate()).padStart(2, '0')
-  const h = String(now.getHours()).padStart(2, '0')
-  const mi = String(now.getMinutes()).padStart(2, '0')
-  const s = String(now.getSeconds()).padStart(2, '0')
-  const offsetMinutes = -now.getTimezoneOffset()
-  const sign = offsetMinutes >= 0 ? '+' : '-'
-  const absOffset = Math.abs(offsetMinutes)
-  const oh = String(Math.floor(absOffset / 60)).padStart(2, '0')
-  const om = String(absOffset % 60).padStart(2, '0')
-  return `${y}-${mo}-${d}T${h}:${mi}:${s}${sign}${oh}:${om}`
-}
-
 /** Monday YYYY-MM-DD of the local week containing `now` (matches `family_planner_week`). */
 export function localWeekStartKey(now: Date): string {
   const copy = new Date(now.getFullYear(), now.getMonth(), now.getDate())
@@ -625,7 +605,9 @@ function parseCondition(raw: unknown): AutomationCondition | null {
           }
         : null
     case 'outside_quiet_hours':
-      return { kind: 'outside_quiet_hours', enabled: Boolean(raw.enabled) }
+      return typeof raw.enabled === 'boolean'
+        ? { kind: 'outside_quiet_hours', enabled: raw.enabled }
+        : null
     case 'topic_contains':
       return typeof raw.query === 'string'
         ? { kind: 'topic_contains', query: raw.query.slice(0, 120) }
@@ -681,14 +663,24 @@ export function parseAutomationRules(raw: unknown): AutomationRule[] {
     if (triggerSpec.kind === 'scheduled_local_time' && !schedule) continue
     const action = parseAction(item.action)
     if (!action) continue
-    const conditions = Array.isArray(item.conditions)
-      ? item.conditions.map(parseCondition).filter((c): c is AutomationCondition => c !== null)
-      : []
+    if (typeof item.enabled !== 'boolean') continue
+    if (!Array.isArray(item.conditions)) continue
+    const conditions: AutomationCondition[] = []
+    let allConditionsValid = true
+    for (const rawCond of item.conditions) {
+      const parsed = parseCondition(rawCond)
+      if (!parsed) {
+        allConditionsValid = false
+        break
+      }
+      conditions.push(parsed)
+    }
+    if (!allConditionsValid) continue
     out.push({
       id: item.id,
       name: item.name,
       role: item.role,
-      enabled: typeof item.enabled === 'boolean' ? item.enabled : true,
+      enabled: item.enabled,
       trigger: triggerSpec.kind,
       ...(schedule ? { schedule } : {}),
       conditions,

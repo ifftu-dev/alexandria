@@ -27,7 +27,6 @@ import { usePluginSafeMode } from '@/composables/usePluginSafeMode'
 import { onProfileLocked } from '@/composables/useProfiles'
 import { useSetting, useSettings } from '@/composables/useSettings'
 import {
-  formatLocalRfc3339,
   isProhibitedActionKind,
   parseAutomationRules,
   parseConsumedAutomationKeys,
@@ -167,6 +166,9 @@ async function persistRules(next: AutomationRule[], isCurrent: () => boolean): P
     throw new SettingKeyUnregisteredError(PLUGIN_AUTOMATION_SETTING_KEYS.AUTOMATION_RULES)
   }
   const sanitized = parseAutomationRules(next)
+  if (sanitized.length !== next.length) {
+    throw new Error('Refused to save automation rules containing invalid conditions or fields')
+  }
   await rulesSetting.set(sanitized)
 }
 
@@ -220,7 +222,6 @@ async function deleteRule(ruleId: string): Promise<void> {
 async function executeRule(
   rule: AutomationRule,
   event: AutomationEvent,
-  options?: { readonly now?: Date },
 ): Promise<AutomationEvaluationResult> {
   const isCurrent = captureScope()
   const rawActionKind = (rule.action as { kind?: unknown } | null)?.kind
@@ -241,7 +242,6 @@ async function executeRule(
     const results = await invoke<AutomationEvaluationResult[]>('automation_execute_event', {
       event,
       ruleId: rule.id,
-      now: options?.now ? formatLocalRfc3339(options.now) : null,
     })
     if (!isCurrent()) return { outcome: 'skipped_disabled' }
     const result = results[0] ?? { outcome: 'skipped_disabled' }
@@ -261,7 +261,6 @@ async function executeRule(
  */
 export async function executeAutomationTrigger(
   event: AutomationEvent,
-  options?: { readonly now?: Date },
 ): Promise<AutomationEvaluationResult[]> {
   const isCurrent = captureScope()
   return enqueueSerialized(async () => {
@@ -271,7 +270,6 @@ export async function executeAutomationTrigger(
     const results = await invoke<AutomationEvaluationResult[]>('automation_execute_event', {
       event,
       ruleId: null,
-      now: options?.now ? formatLocalRfc3339(options.now) : null,
     })
     if (!isCurrent()) return []
     if (
