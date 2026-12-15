@@ -6,7 +6,7 @@
     "emptyTitle": "अभी तक कोई कक्षा नहीं",
     "emptyBody": "समूह शिक्षण स्थान शुरू करने के लिए एक कक्षा बनाएँ, या पहुँच का अनुरोध करके किसी में शामिल हों।",
     "createFirst": "अपनी पहली कक्षा बनाएँ",
-    "pinnedBadge": "Pinned"
+    "pinnedBadge": "पिन किया गया"
   },
   "actions": {
     "create": "बनाएँ",
@@ -56,23 +56,23 @@
     "confirmArchive": "इस कक्षा को संग्रहित करें? इसे पूर्ववत नहीं किया जा सकता।",
     "confirmLeave": "इस कक्षा को छोड़ें?",
     "personalPreferences": {
-      "title": "Personal classroom preferences",
-      "scopeBadge": "Personal preference",
-      "subtitle": "Changes only how this classroom looks for you. Shared classroom rules, channels, and member permissions stay untouched.",
-      "resetAllRoom": "Reset classroom overrides",
-      "removeOverride": "Remove override",
-      "resetDefault": "Reset",
-      "pinLabel": "Pin classroom",
-      "pinHint": "Keep this classroom at the top of your classrooms list.",
-      "compactLabel": "Compact messages",
-      "compactHint": "Use tighter vertical spacing between messages in this classroom.",
-      "channelTypeLabel": "Default new channel type",
-      "channelTypeHint": "Pre-selects the channel type when you add a channel in this classroom.",
-      "memberPanelLabel": "Show member panel on desktop",
-      "memberPanelHint": "Keep the desktop member list open by default on this device.",
+      "title": "व्यक्तिगत कक्षा प्राथमिकताएँ",
+      "scopeBadge": "व्यक्तिगत प्राथमिकता",
+      "subtitle": "यह केवल आपके लिए इस कक्षा का रूप बदलता है। साझा कक्षा नियम, चैनल और सदस्य अनुमतियाँ अपरिवर्तित रहती हैं।",
+      "resetAllRoom": "कक्षा ओवरराइड रीसेट करें",
+      "removeOverride": "ओवरराइड हटाएँ",
+      "resetDefault": "रीसेट करें",
+      "pinLabel": "कक्षा पिन करें",
+      "pinHint": "इस कक्षा को अपनी कक्षाओं की सूची में सबसे ऊपर रखें।",
+      "compactLabel": "सघन संदेश",
+      "compactHint": "इस कक्षा में संदेशों के बीच कम ऊर्ध्वाधर दूरी रखें।",
+      "channelTypeLabel": "नए चैनल का डिफ़ॉल्ट प्रकार",
+      "channelTypeHint": "इस कक्षा में चैनल जोड़ते समय चैनल का प्रकार पहले से चुनता है।",
+      "memberPanelLabel": "डेस्कटॉप पर सदस्य पैनल दिखाएँ",
+      "memberPanelHint": "इस डिवाइस पर डेस्कटॉप सदस्य सूची डिफ़ॉल्ट रूप से खुली रखें।",
       "provenance": {
-        "inherited_default": "Inherited default",
-        "custom_override": "Custom override"
+        "inherited_default": "विरासत में मिला डिफ़ॉल्ट",
+        "custom_override": "कस्टम ओवरराइड"
       }
     }
   },

@@ -18,34 +18,34 @@
     "emptyTitle": "Aucun cours pour l'instant",
     "emptyDesc": "Créez votre premier cours ou tutoriel pour voir l'activité des apprenants ici.",
     "preferences": {
-      "toggle": "Display preferences",
-      "title": "Instructor dashboard preferences",
-      "scopeBadge": "Personal preference",
-      "scopeNote": "Applies only to your instructor dashboard view.",
-      "multiRoleNote": "Scoped to your instructor view only — your learner, guardian, and organisation settings stay independent.",
-      "resetAll": "Reset all",
-      "reset": "Reset",
-      "sortLabel": "Default sort",
+      "toggle": "Préférences d’affichage",
+      "title": "Préférences du tableau de bord formateur",
+      "scopeBadge": "Préférence personnelle",
+      "scopeNote": "S’applique uniquement à votre tableau de bord formateur.",
+      "multiRoleNote": "Propre à votre espace formateur uniquement : vos réglages d’apprenant, de tuteur et d’organisations restent indépendants.",
+      "resetAll": "Tout réinitialiser",
+      "reset": "Réinitialiser",
+      "sortLabel": "Tri par défaut",
       "sortOptions": {
-        "recent_activity": "Most recent activity",
-        "pending_reviews": "Pending reviews",
-        "enrollments": "Enrollments",
-        "title": "Course title"
+        "recent_activity": "Activité la plus récente",
+        "pending_reviews": "Évaluations en attente",
+        "enrollments": "Inscriptions",
+        "title": "Titre du cours"
       },
-      "densityLabel": "Row density",
+      "densityLabel": "Densité des lignes",
       "densityOptions": {
-        "comfortable": "Comfortable",
-        "compact": "Compact"
+        "comfortable": "Confortable",
+        "compact": "Compacte"
       },
-      "showDraftsLabel": "Show draft courses",
-      "showDraftsHint": "Include unpublished drafts in the course overview table.",
-      "draftsHiddenNotice": "none | {count} draft course is hidden by your dashboard preference. | {count} draft courses are hidden by your dashboard preference.",
-      "showDraftsAction": "Show drafts",
-      "noPublishedTitle": "No published courses to show",
-      "noPublishedDesc": "Draft courses are currently hidden by your instructor dashboard preference.",
+      "showDraftsLabel": "Afficher les brouillons",
+      "showDraftsHint": "Inclure les brouillons non publiés dans le tableau récapitulatif des cours.",
+      "draftsHiddenNotice": "aucun | {count} cours brouillon est masqué par votre préférence du tableau de bord. | {count} cours brouillons sont masqués par votre préférence du tableau de bord.",
+      "showDraftsAction": "Afficher les brouillons",
+      "noPublishedTitle": "Aucun cours publié à afficher",
+      "noPublishedDesc": "Les brouillons sont actuellement masqués par votre préférence du tableau de bord formateur.",
       "provenance": {
-        "inherited_default": "Inherited default",
-        "custom_override": "Custom override"
+        "inherited_default": "Valeur par défaut héritée",
+        "custom_override": "Remplacement personnalisé"
       }
     }
   },

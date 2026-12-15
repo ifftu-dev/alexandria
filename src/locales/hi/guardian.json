@@ -267,23 +267,23 @@
     "setupInstructions": "अपने डिवाइस का कोड निजी तौर पर अपने संगठन को दें। संगठन से मिला नियुक्ति कोड यहाँ दर्ज करें।"
   },
   "preferences": {
-    "title": "Guardian viewing preferences",
-    "scopeBadge": "Personal preference",
-    "scopeNote": "Controls how your guardian notebooks and planner open for you.",
-    "multiRoleNote": "Scoped to your guardian view only — your learner and instructor preferences stay independent.",
-    "resetAll": "Reset all",
-    "reset": "Reset",
-    "removeOverride": "Remove override",
-    "startScreenLabel": "Starting view",
-    "startScreenHint": "Choose whether your guardian home opens to notebooks or the week planner.",
-    "highContrastHint": "Stronger borders and chart patterns on this device only.",
-    "autonomyBoundary": "These preferences only change your own view. They never override a child’s own settings or grant blanket permissions.",
-    "individualApprovalsTitle": "Individual approvals and revocation",
-    "individualApprovalsBody": "There are no blanket approvals. Every external AI connection, record destination, or organisation share is approved individually and can be withdrawn individually at any time.",
-    "childDefaultTabLabel": "Default tab for this child",
+    "title": "अभिभावक दृश्य प्राथमिकताएँ",
+    "scopeBadge": "व्यक्तिगत प्राथमिकता",
+    "scopeNote": "नियंत्रित करता है कि आपकी नोटबुक और साप्ताहिक योजना आपके लिए कैसे खुलती हैं।",
+    "multiRoleNote": "केवल आपके अभिभावक दृश्य तक सीमित — आपकी शिक्षार्थी और प्रशिक्षक प्राथमिकताएँ स्वतंत्र रहती हैं।",
+    "resetAll": "सभी रीसेट करें",
+    "reset": "रीसेट करें",
+    "removeOverride": "ओवरराइड हटाएँ",
+    "startScreenLabel": "प्रारंभिक दृश्य",
+    "startScreenHint": "चुनें कि आपका अभिभावक होम नोटबुक पर खुले या साप्ताहिक योजना पर।",
+    "highContrastHint": "केवल इस डिवाइस पर अधिक स्पष्ट बॉर्डर और चार्ट पैटर्न।",
+    "autonomyBoundary": "ये प्राथमिकताएँ केवल आपका अपना दृश्य बदलती हैं। वे कभी भी बच्चे की अपनी सेटिंग्स को नहीं बदलतीं और न ही कोई व्यापक अनुमति देती हैं।",
+    "individualApprovalsTitle": "व्यक्तिगत स्वीकृतियाँ और निरस्तीकरण",
+    "individualApprovalsBody": "कोई व्यापक स्वीकृति नहीं होती। प्रत्येक बाहरी एआई कनेक्शन, रिकॉर्ड गंतव्य या संगठन साझाकरण अलग से स्वीकृत किया जाता है और किसी भी समय अलग से वापस लिया जा सकता है।",
+    "childDefaultTabLabel": "इस बच्चे के लिए डिफ़ॉल्ट टैब",
     "provenance": {
-      "inherited_default": "Inherited default",
-      "custom_override": "Custom override"
+      "inherited_default": "विरासत में मिला डिफ़ॉल्ट",
+      "custom_override": "कस्टम ओवरराइड"
     }
   }
 }

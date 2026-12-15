@@ -6,7 +6,7 @@
     "emptyTitle": "还没有教室",
     "emptyBody": "创建一个教室来开启群组学习空间，或者申请加入已有的教室。",
     "createFirst": "创建你的第一个教室",
-    "pinnedBadge": "Pinned"
+    "pinnedBadge": "已置顶"
   },
   "actions": {
     "create": "创建",
@@ -56,23 +56,23 @@
     "confirmArchive": "归档此教室？此操作无法撤销。",
     "confirmLeave": "退出此教室？",
     "personalPreferences": {
-      "title": "Personal classroom preferences",
-      "scopeBadge": "Personal preference",
-      "subtitle": "Changes only how this classroom looks for you. Shared classroom rules, channels, and member permissions stay untouched.",
-      "resetAllRoom": "Reset classroom overrides",
-      "removeOverride": "Remove override",
-      "resetDefault": "Reset",
-      "pinLabel": "Pin classroom",
-      "pinHint": "Keep this classroom at the top of your classrooms list.",
-      "compactLabel": "Compact messages",
-      "compactHint": "Use tighter vertical spacing between messages in this classroom.",
-      "channelTypeLabel": "Default new channel type",
-      "channelTypeHint": "Pre-selects the channel type when you add a channel in this classroom.",
-      "memberPanelLabel": "Show member panel on desktop",
-      "memberPanelHint": "Keep the desktop member list open by default on this device.",
+      "title": "个人教室偏好",
+      "scopeBadge": "个人偏好",
+      "subtitle": "仅更改此教室在你设备上的显示方式。共享教室规则、频道和成员权限不受影响。",
+      "resetAllRoom": "重置本教室覆盖",
+      "removeOverride": "移除覆盖",
+      "resetDefault": "重置",
+      "pinLabel": "置顶教室",
+      "pinHint": "将此教室保持在教室列表顶部。",
+      "compactLabel": "紧凑消息",
+      "compactHint": "在此教室中使用更紧凑的消息垂直间距。",
+      "channelTypeLabel": "新建频道默认类型",
+      "channelTypeHint": "在此教室中添加频道时预选的频道类型。",
+      "memberPanelLabel": "在桌面端显示成员面板",
+      "memberPanelHint": "在此设备上默认展开桌面端成员列表。",
       "provenance": {
-        "inherited_default": "Inherited default",
-        "custom_override": "Custom override"
+        "inherited_default": "继承默认值",
+        "custom_override": "自定义覆盖"
       }
     }
   },

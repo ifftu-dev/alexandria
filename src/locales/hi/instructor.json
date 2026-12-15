@@ -18,34 +18,34 @@
     "emptyTitle": "अभी तक कोई कोर्स नहीं",
     "emptyDesc": "यहाँ शिक्षार्थी गतिविधि देखने के लिए अपना पहला कोर्स या ट्यूटोरियल बनाएँ।",
     "preferences": {
-      "toggle": "Display preferences",
-      "title": "Instructor dashboard preferences",
-      "scopeBadge": "Personal preference",
-      "scopeNote": "Applies only to your instructor dashboard view.",
-      "multiRoleNote": "Scoped to your instructor view only — your learner, guardian, and organisation settings stay independent.",
-      "resetAll": "Reset all",
-      "reset": "Reset",
-      "sortLabel": "Default sort",
+      "toggle": "प्रदर्शन प्राथमिकताएँ",
+      "title": "प्रशिक्षक डैशबोर्ड प्राथमिकताएँ",
+      "scopeBadge": "व्यक्तिगत प्राथमिकता",
+      "scopeNote": "केवल आपके प्रशिक्षक डैशबोर्ड दृश्य पर लागू होती है।",
+      "multiRoleNote": "केवल आपके प्रशिक्षक दृश्य तक सीमित — आपकी शिक्षार्थी, अभिभावक और संगठन सेटिंग्स स्वतंत्र रहती हैं।",
+      "resetAll": "सभी रीसेट करें",
+      "reset": "रीसेट करें",
+      "sortLabel": "डिफ़ॉल्ट क्रम",
       "sortOptions": {
-        "recent_activity": "Most recent activity",
-        "pending_reviews": "Pending reviews",
-        "enrollments": "Enrollments",
-        "title": "Course title"
+        "recent_activity": "नवीनतम गतिविधि",
+        "pending_reviews": "लंबित समीक्षाएँ",
+        "enrollments": "नामांकन",
+        "title": "पाठ्यक्रम शीर्षक"
       },
-      "densityLabel": "Row density",
+      "densityLabel": "पंक्ति घनत्व",
       "densityOptions": {
-        "comfortable": "Comfortable",
-        "compact": "Compact"
+        "comfortable": "आरामदायक",
+        "compact": "सघन"
       },
-      "showDraftsLabel": "Show draft courses",
-      "showDraftsHint": "Include unpublished drafts in the course overview table.",
-      "draftsHiddenNotice": "none | {count} draft course is hidden by your dashboard preference. | {count} draft courses are hidden by your dashboard preference.",
-      "showDraftsAction": "Show drafts",
-      "noPublishedTitle": "No published courses to show",
-      "noPublishedDesc": "Draft courses are currently hidden by your instructor dashboard preference.",
+      "showDraftsLabel": "ड्राफ़्ट पाठ्यक्रम दिखाएँ",
+      "showDraftsHint": "पाठ्यक्रम सारांश तालिका में अप्रकाशित ड्राफ़्ट शामिल करें।",
+      "draftsHiddenNotice": "कोई नहीं | आपकी डैशबोर्ड प्राथमिकता के कारण {count} ड्राफ़्ट पाठ्यक्रम छिपा है। | आपकी डैशबोर्ड प्राथमिकता के कारण {count} ड्राफ़्ट पाठ्यक्रम छिपे हैं।",
+      "showDraftsAction": "ड्राफ़्ट दिखाएँ",
+      "noPublishedTitle": "दिखाने के लिए कोई प्रकाशित पाठ्यक्रम नहीं",
+      "noPublishedDesc": "आपकी प्रशिक्षक डैशबोर्ड प्राथमिकता के कारण ड्राफ़्ट पाठ्यक्रम अभी छिपे हुए हैं।",
       "provenance": {
-        "inherited_default": "Inherited default",
-        "custom_override": "Custom override"
+        "inherited_default": "विरासत में मिला डिफ़ॉल्ट",
+        "custom_override": "कस्टम ओवरराइड"
       }
     }
   },

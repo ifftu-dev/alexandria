@@ -267,23 +267,23 @@
     "setupInstructions": "Dale en privado el código de tu dispositivo a tu organización. Introduce aquí el código de nombramiento que te entregue."
   },
   "preferences": {
-    "title": "Guardian viewing preferences",
-    "scopeBadge": "Personal preference",
-    "scopeNote": "Controls how your guardian notebooks and planner open for you.",
-    "multiRoleNote": "Scoped to your guardian view only — your learner and instructor preferences stay independent.",
-    "resetAll": "Reset all",
-    "reset": "Reset",
-    "removeOverride": "Remove override",
-    "startScreenLabel": "Starting view",
-    "startScreenHint": "Choose whether your guardian home opens to notebooks or the week planner.",
-    "highContrastHint": "Stronger borders and chart patterns on this device only.",
-    "autonomyBoundary": "These preferences only change your own view. They never override a child’s own settings or grant blanket permissions.",
-    "individualApprovalsTitle": "Individual approvals and revocation",
-    "individualApprovalsBody": "There are no blanket approvals. Every external AI connection, record destination, or organisation share is approved individually and can be withdrawn individually at any time.",
-    "childDefaultTabLabel": "Default tab for this child",
+    "title": "Preferencias de visualización del tutor",
+    "scopeBadge": "Preferencia personal",
+    "scopeNote": "Controla cómo se abren para ti tus cuadernos y el plan semanal.",
+    "multiRoleNote": "Limitado solo a tu vista de tutor: tus preferencias de estudiante e instructor permanecen independientes.",
+    "resetAll": "Restablecer todo",
+    "reset": "Restablecer",
+    "removeOverride": "Quitar ajuste",
+    "startScreenLabel": "Vista inicial",
+    "startScreenHint": "Elige si tu inicio de tutor abre los cuadernos o el plan semanal.",
+    "highContrastHint": "Bordes y patrones de gráficos más marcados solo en este dispositivo.",
+    "autonomyBoundary": "Estas preferencias solo cambian tu propia vista. Nunca anulan la configuración del menor ni otorgan permisos generales.",
+    "individualApprovalsTitle": "Aprobaciones individuales y revocación",
+    "individualApprovalsBody": "No existen aprobaciones generales. Cada conexión de IA externa, destino de registros o compartición con una organización se aprueba individualmente y puede retirarse individualmente en cualquier momento.",
+    "childDefaultTabLabel": "Pestaña predeterminada para este menor",
     "provenance": {
-      "inherited_default": "Inherited default",
-      "custom_override": "Custom override"
+      "inherited_default": "Valor predeterminado heredado",
+      "custom_override": "Ajuste personalizado"
     }
   }
 }

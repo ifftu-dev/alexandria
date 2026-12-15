@@ -267,23 +267,23 @@
     "setupInstructions": "तुमच्या उपकरणाचा कोड तुमच्या संस्थेला खाजगीपणे द्या. संस्थेने दिलेला नियुक्तीचा कोड येथे लिहा."
   },
   "preferences": {
-    "title": "Guardian viewing preferences",
-    "scopeBadge": "Personal preference",
-    "scopeNote": "Controls how your guardian notebooks and planner open for you.",
-    "multiRoleNote": "Scoped to your guardian view only — your learner and instructor preferences stay independent.",
-    "resetAll": "Reset all",
-    "reset": "Reset",
-    "removeOverride": "Remove override",
-    "startScreenLabel": "Starting view",
-    "startScreenHint": "Choose whether your guardian home opens to notebooks or the week planner.",
-    "highContrastHint": "Stronger borders and chart patterns on this device only.",
-    "autonomyBoundary": "These preferences only change your own view. They never override a child’s own settings or grant blanket permissions.",
-    "individualApprovalsTitle": "Individual approvals and revocation",
-    "individualApprovalsBody": "There are no blanket approvals. Every external AI connection, record destination, or organisation share is approved individually and can be withdrawn individually at any time.",
-    "childDefaultTabLabel": "Default tab for this child",
+    "title": "पालक दृश्य प्राधान्ये",
+    "scopeBadge": "वैयक्तिक प्राधान्य",
+    "scopeNote": "तुमच्या वह्या आणि आठवड्याचे नियोजन तुमच्यासाठी कसे उघडते ते नियंत्रित करते.",
+    "multiRoleNote": "फक्त तुमच्या पालक दृश्यापुरते मर्यादित — तुमची विद्यार्थी आणि प्रशिक्षक प्राधान्ये स्वतंत्र राहतात.",
+    "resetAll": "सर्व रीसेट करा",
+    "reset": "रीसेट करा",
+    "removeOverride": "बदल काढा",
+    "startScreenLabel": "प्रारंभिक दृश्य",
+    "startScreenHint": "तुमचे पालक होम वह्यांवर की आठवड्याच्या नियोजनावर उघडावे ते निवडा.",
+    "highContrastHint": "फक्त या उपकरणावर अधिक ठळक कडा आणि तक्त्याचे नमुने.",
+    "autonomyBoundary": "ही प्राधान्ये फक्त तुमचे स्वतःचे दृश्य बदलतात. ती कधीही मुलाच्या स्वतःच्या सेटिंग्ज बदलत नाहीत किंवा सरसकट परवानग्या देत नाहीत.",
+    "individualApprovalsTitle": "स्वतंत्र मंजुरी आणि माघार",
+    "individualApprovalsBody": "कोणत्याही सरसकट मंजुऱ्या नाहीत. प्रत्येक बाह्य एआय कनेक्शन, नोंदींचे ठिकाण किंवा संस्थेसोबतचे शेअरिंग स्वतंत्रपणे मंजूर केले जाते आणि कधीही स्वतंत्रपणे मागे घेता येते.",
+    "childDefaultTabLabel": "या मुलासाठी डिफॉल्ट टॅब",
     "provenance": {
-      "inherited_default": "Inherited default",
-      "custom_override": "Custom override"
+      "inherited_default": "वारसा डिफॉल्ट",
+      "custom_override": "सानुकूल बदल"
     }
   }
 }

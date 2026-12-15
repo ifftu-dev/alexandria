@@ -23,12 +23,12 @@
     "panelDesc": "تنظیم کا بھیجا ہوا شامل ہونے کا لنک پیسٹ کریں۔ یہ پینل میں آپ کی نشست کھولتا ہے۔",
     "panelPlaceholder": "alexandria://interview/join?…",
     "panelOpen": "کھولیں",
-    "preferenceBoundaryBadge": "Personal preference",
-    "preferenceBoundaryNote": "Controls only whether this app fetches new requests. It does not revoke signed access grants or change an organisation’s required assessment rules.",
-    "resetDefault": "Reset",
+    "preferenceBoundaryBadge": "ذاتی ترجیح",
+    "preferenceBoundaryNote": "یہ صرف اس بات کو کنٹرول کرتی ہے کہ ایپ نئی درخواستیں لائے یا نہیں۔ یہ دستخط شدہ رسائی کی اجازتیں منسوخ نہیں کرتی اور نہ ہی کسی ادارے کے لازمی جائزہ قواعد بدلتی ہے۔",
+    "resetDefault": "ری سیٹ کریں",
     "provenance": {
-      "inherited_default": "Inherited default",
-      "custom_override": "Custom override"
+      "inherited_default": "موروثی ڈیفالٹ",
+      "custom_override": "حسبِ منشا تبدیلی"
     }
   },
   "requests": {
@@ -149,9 +149,9 @@
     "syncWaiting": "اسے تازہ رکھنے کے لیے {guardian} کی اجازت کا انتظار ہے۔",
     "syncWaitingSeveral": "اسے تازہ رکھنے کے لیے آپ کے سرپرستوں کی اجازت کا انتظار ہے۔",
     "dismiss": "ہٹائیں",
-    "grantsBoundaryBadge": "Active access grants",
-    "individualGrantsNote": "Each grant below was signed individually and can be narrowed or stopped individually — there are no blanket organisation grants.",
-    "showRevokedDefaultLabel": "Keep stopped grants expanded by default"
+    "grantsBoundaryBadge": "فعال رسائی اجازتیں",
+    "individualGrantsNote": "ذیل کی ہر اجازت پر الگ سے دستخط کیے گئے تھے اور اسے الگ سے محدود یا بند کیا جا سکتا ہے — اداروں کے لیے کوئی عمومی اجازت نہیں ہوتی۔",
+    "showRevokedDefaultLabel": "بند کی گئی اجازتیں پہلے سے کھلی رکھیں"
   },
   "problems": {
     "heading": "جانچ نہیں ہو سکی",

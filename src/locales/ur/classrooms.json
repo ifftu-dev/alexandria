@@ -6,7 +6,7 @@
     "emptyTitle": "ابھی کوئی کلاس روم نہیں",
     "emptyBody": "گروپ سیکھنے کی جگہ شروع کرنے کے لیے کلاس روم بنائیں، یا رسائی کی درخواست دے کر کسی میں شامل ہوں۔",
     "createFirst": "اپنا پہلا کلاس روم بنائیں",
-    "pinnedBadge": "Pinned"
+    "pinnedBadge": "پِن شدہ"
   },
   "actions": {
     "create": "بنائیں",
@@ -56,23 +56,23 @@
     "confirmArchive": "اس کلاس روم کو محفوظ خانے میں رکھیں؟ یہ واپس نہیں ہو سکتا۔",
     "confirmLeave": "یہ کلاس روم چھوڑ دیں؟",
     "personalPreferences": {
-      "title": "Personal classroom preferences",
-      "scopeBadge": "Personal preference",
-      "subtitle": "Changes only how this classroom looks for you. Shared classroom rules, channels, and member permissions stay untouched.",
-      "resetAllRoom": "Reset classroom overrides",
-      "removeOverride": "Remove override",
-      "resetDefault": "Reset",
-      "pinLabel": "Pin classroom",
-      "pinHint": "Keep this classroom at the top of your classrooms list.",
-      "compactLabel": "Compact messages",
-      "compactHint": "Use tighter vertical spacing between messages in this classroom.",
-      "channelTypeLabel": "Default new channel type",
-      "channelTypeHint": "Pre-selects the channel type when you add a channel in this classroom.",
-      "memberPanelLabel": "Show member panel on desktop",
-      "memberPanelHint": "Keep the desktop member list open by default on this device.",
+      "title": "ذاتی کلاس روم ترجیحات",
+      "scopeBadge": "ذاتی ترجیح",
+      "subtitle": "صرف یہ بدلتی ہے کہ یہ کلاس روم آپ کو کیسا نظر آتا ہے۔ مشترکہ کلاس روم قواعد، چینلز اور ارکان کی اجازتیں بدستور برقرار رہتی ہیں۔",
+      "resetAllRoom": "کلاس روم کی تبدیلیاں ری سیٹ کریں",
+      "removeOverride": "تبدیلی ہٹائیں",
+      "resetDefault": "ری سیٹ کریں",
+      "pinLabel": "کلاس روم پِن کریں",
+      "pinHint": "اس کلاس روم کو اپنے کلاس رومز کی فہرست میں سب سے اوپر رکھیں۔",
+      "compactLabel": "مختصر پیغامات",
+      "compactHint": "اس کلاس روم میں پیغامات کے درمیان کم عمودی فاصلہ استعمال کریں۔",
+      "channelTypeLabel": "نئے چینل کی ڈیفالٹ قسم",
+      "channelTypeHint": "اس کلاس روم میں چینل شامل کرتے وقت چینل کی قسم پہلے سے منتخب رکھتی ہے۔",
+      "memberPanelLabel": "ڈیسک ٹاپ پر ارکان کا پینل دکھائیں",
+      "memberPanelHint": "اس ڈیوائس پر ڈیسک ٹاپ ارکان کی فہرست پہلے سے کھلی رکھیں۔",
       "provenance": {
-        "inherited_default": "Inherited default",
-        "custom_override": "Custom override"
+        "inherited_default": "موروثی ڈیفالٹ",
+        "custom_override": "حسبِ منشا تبدیلی"
       }
     }
   },

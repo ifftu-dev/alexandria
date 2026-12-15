@@ -18,34 +18,34 @@
     "emptyTitle": "এখনও কোনো কোর্স নেই",
     "emptyDesc": "শিক্ষার্থীদের কার্যকলাপ এখানে দেখতে আপনার প্রথম কোর্স বা টিউটোরিয়াল তৈরি করুন।",
     "preferences": {
-      "toggle": "Display preferences",
-      "title": "Instructor dashboard preferences",
-      "scopeBadge": "Personal preference",
-      "scopeNote": "Applies only to your instructor dashboard view.",
-      "multiRoleNote": "Scoped to your instructor view only — your learner, guardian, and organisation settings stay independent.",
-      "resetAll": "Reset all",
-      "reset": "Reset",
-      "sortLabel": "Default sort",
+      "toggle": "প্রদর্শন পছন্দসমূহ",
+      "title": "প্রশিক্ষক ড্যাশবোর্ড পছন্দসমূহ",
+      "scopeBadge": "ব্যক্তিগত পছন্দ",
+      "scopeNote": "শুধুমাত্র আপনার প্রশিক্ষক ড্যাশবোর্ড দৃশ্যে প্রযোজ্য।",
+      "multiRoleNote": "শুধুমাত্র আপনার প্রশিক্ষক দৃশ্যের মধ্যে সীমাবদ্ধ — আপনার শিক্ষার্থী, অভিভাবক এবং সংস্থার সেটিংস আলাদা থাকে।",
+      "resetAll": "সব রিসেট করুন",
+      "reset": "রিসেট করুন",
+      "sortLabel": "ডিফল্ট ক্রম",
       "sortOptions": {
-        "recent_activity": "Most recent activity",
-        "pending_reviews": "Pending reviews",
-        "enrollments": "Enrollments",
-        "title": "Course title"
+        "recent_activity": "সাম্প্রতিক কার্যকলাপ",
+        "pending_reviews": "অপেক্ষমাণ পর্যালোচনা",
+        "enrollments": "নথিভুক্তি",
+        "title": "কোর্সের শিরোনাম"
       },
-      "densityLabel": "Row density",
+      "densityLabel": "সারির ঘনত্ব",
       "densityOptions": {
-        "comfortable": "Comfortable",
-        "compact": "Compact"
+        "comfortable": "স্বাচ্ছন্দ্যময়",
+        "compact": "সংক্ষিপ্ত"
       },
-      "showDraftsLabel": "Show draft courses",
-      "showDraftsHint": "Include unpublished drafts in the course overview table.",
-      "draftsHiddenNotice": "none | {count} draft course is hidden by your dashboard preference. | {count} draft courses are hidden by your dashboard preference.",
-      "showDraftsAction": "Show drafts",
-      "noPublishedTitle": "No published courses to show",
-      "noPublishedDesc": "Draft courses are currently hidden by your instructor dashboard preference.",
+      "showDraftsLabel": "খসড়া কোর্স দেখান",
+      "showDraftsHint": "কোর্স সংক্ষিপ্তসার তালিকায় অপ্রকাশিত খসড়া অন্তর্ভুক্ত করুন।",
+      "draftsHiddenNotice": "কোনোটিই নয় | আপনার ড্যাশবোর্ড পছন্দের কারণে {count}টি খসড়া কোর্স লুকানো আছে। | আপনার ড্যাশবোর্ড পছন্দের কারণে {count}টি খসড়া কোর্স লুকানো আছে।",
+      "showDraftsAction": "খসড়া দেখান",
+      "noPublishedTitle": "দেখানোর মতো কোনো প্রকাশিত কোর্স নেই",
+      "noPublishedDesc": "আপনার প্রশিক্ষক ড্যাশবোর্ড পছন্দের কারণে খসড়া কোর্সগুলি বর্তমানে লুকানো আছে।",
       "provenance": {
-        "inherited_default": "Inherited default",
-        "custom_override": "Custom override"
+        "inherited_default": "উত্তরাধিকারসূত্রে ডিফল্ট",
+        "custom_override": "কাস্টম ওভাররাইড"
       }
     }
   },

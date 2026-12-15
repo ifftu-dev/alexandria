@@ -23,12 +23,12 @@
     "panelDesc": "Collez le lien que l'organisation vous a envoyé. Il ouvre votre place dans le jury.",
     "panelPlaceholder": "alexandria://interview/join?…",
     "panelOpen": "Ouvrir",
-    "preferenceBoundaryBadge": "Personal preference",
-    "preferenceBoundaryNote": "Controls only whether this app fetches new requests. It does not revoke signed access grants or change an organisation’s required assessment rules.",
-    "resetDefault": "Reset",
+    "preferenceBoundaryBadge": "Préférence personnelle",
+    "preferenceBoundaryNote": "Contrôle uniquement si cette application récupère de nouvelles demandes. Cela ne révoque pas les autorisations signées et ne modifie pas les règles d’évaluation exigées par une organisation.",
+    "resetDefault": "Réinitialiser",
     "provenance": {
-      "inherited_default": "Inherited default",
-      "custom_override": "Custom override"
+      "inherited_default": "Valeur par défaut héritée",
+      "custom_override": "Remplacement personnalisé"
     }
   },
   "requests": {
@@ -149,9 +149,9 @@
     "syncWaiting": "En attente de l'autorisation de {guardian} pour garder ce partage à jour.",
     "syncWaitingSeveral": "En attente de l'autorisation de vos tuteurs pour garder ce partage à jour.",
     "dismiss": "Masquer",
-    "grantsBoundaryBadge": "Active access grants",
-    "individualGrantsNote": "Each grant below was signed individually and can be narrowed or stopped individually — there are no blanket organisation grants.",
-    "showRevokedDefaultLabel": "Keep stopped grants expanded by default"
+    "grantsBoundaryBadge": "Autorisations d’accès actives",
+    "individualGrantsNote": "Chaque autorisation ci-dessous a été signée individuellement et peut être restreinte ou arrêtée individuellement : il n’existe aucune autorisation globale.",
+    "showRevokedDefaultLabel": "Garder les autorisations arrêtées développées par défaut"
   },
   "problems": {
     "heading": "Vérification impossible",

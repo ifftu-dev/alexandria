@@ -23,12 +23,12 @@
     "panelDesc": "সংস্থার পাঠানো যোগদানের লিঙ্কটি পেস্ট করুন। এটি প্যানেলে আপনার আসন খুলবে।",
     "panelPlaceholder": "alexandria://interview/join?…",
     "panelOpen": "খুলুন",
-    "preferenceBoundaryBadge": "Personal preference",
-    "preferenceBoundaryNote": "Controls only whether this app fetches new requests. It does not revoke signed access grants or change an organisation’s required assessment rules.",
-    "resetDefault": "Reset",
+    "preferenceBoundaryBadge": "ব্যক্তিগত পছন্দ",
+    "preferenceBoundaryNote": "এটি শুধুমাত্র অ্যাপটি নতুন অনুরোধ আনবে কি না তা নিয়ন্ত্রণ করে। এটি স্বাক্ষরিত অ্যাক্সেস অনুমতি বাতিল করে না বা কোনো সংস্থার আবশ্যিক মূল্যায়ন নিয়ম পরিবর্তন করে না।",
+    "resetDefault": "রিসেট করুন",
     "provenance": {
-      "inherited_default": "Inherited default",
-      "custom_override": "Custom override"
+      "inherited_default": "উত্তরাধিকারসূত্রে ডিফল্ট",
+      "custom_override": "কাস্টম ওভাররাইড"
     }
   },
   "requests": {
@@ -149,9 +149,9 @@
     "syncWaiting": "এটি হালনাগাদ রাখতে {guardian}-এর অনুমতির অপেক্ষায়।",
     "syncWaitingSeveral": "এটি হালনাগাদ রাখতে আপনার অভিভাবকদের অনুমতির অপেক্ষায়।",
     "dismiss": "সরিয়ে দিন",
-    "grantsBoundaryBadge": "Active access grants",
-    "individualGrantsNote": "Each grant below was signed individually and can be narrowed or stopped individually — there are no blanket organisation grants.",
-    "showRevokedDefaultLabel": "Keep stopped grants expanded by default"
+    "grantsBoundaryBadge": "সক্রিয় অ্যাক্সেস অনুমতি",
+    "individualGrantsNote": "নিচের প্রতিটি অনুমতি আলাদাভাবে স্বাক্ষরিত হয়েছে এবং আলাদাভাবে সীমিত বা বন্ধ করা যায় — কোনো ঢালাও সংস্থার অনুমতি নেই।",
+    "showRevokedDefaultLabel": "বন্ধ করা অনুমতিগুলি ডিফল্টভাবে খোলা রাখুন"
   },
   "problems": {
     "heading": "যাচাই করা যায়নি",

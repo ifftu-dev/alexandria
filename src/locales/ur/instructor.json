@@ -18,34 +18,34 @@
     "emptyTitle": "ابھی کوئی کورس نہیں",
     "emptyDesc": "سیکھنے والوں کی سرگرمی یہاں دیکھنے کے لیے اپنا پہلا کورس یا ٹیوٹوریل بنائیں۔",
     "preferences": {
-      "toggle": "Display preferences",
-      "title": "Instructor dashboard preferences",
-      "scopeBadge": "Personal preference",
-      "scopeNote": "Applies only to your instructor dashboard view.",
-      "multiRoleNote": "Scoped to your instructor view only — your learner, guardian, and organisation settings stay independent.",
-      "resetAll": "Reset all",
-      "reset": "Reset",
-      "sortLabel": "Default sort",
+      "toggle": "ڈسپلے ترجیحات",
+      "title": "انسٹرکٹر ڈیش بورڈ کی ترجیحات",
+      "scopeBadge": "ذاتی ترجیح",
+      "scopeNote": "صرف آپ کے انسٹرکٹر ڈیش بورڈ منظر پر لاگو ہوتی ہے۔",
+      "multiRoleNote": "صرف آپ کے انسٹرکٹر منظر تک محدود — آپ کی طالب علم، سرپرست اور اداروں کی ترتیبات آزاد رہتی ہیں۔",
+      "resetAll": "سب ری سیٹ کریں",
+      "reset": "ری سیٹ کریں",
+      "sortLabel": "پہلے سے طے شدہ ترتیب",
       "sortOptions": {
-        "recent_activity": "Most recent activity",
-        "pending_reviews": "Pending reviews",
-        "enrollments": "Enrollments",
-        "title": "Course title"
+        "recent_activity": "حالیہ سرگرمی",
+        "pending_reviews": "زیرِ التواء جائزے",
+        "enrollments": "اندراجات",
+        "title": "کورس کا عنوان"
       },
-      "densityLabel": "Row density",
+      "densityLabel": "قطار کی گنجائش",
       "densityOptions": {
-        "comfortable": "Comfortable",
-        "compact": "Compact"
+        "comfortable": "آرام دہ",
+        "compact": "مختصر"
       },
-      "showDraftsLabel": "Show draft courses",
-      "showDraftsHint": "Include unpublished drafts in the course overview table.",
-      "draftsHiddenNotice": "none | {count} draft course is hidden by your dashboard preference. | {count} draft courses are hidden by your dashboard preference.",
-      "showDraftsAction": "Show drafts",
-      "noPublishedTitle": "No published courses to show",
-      "noPublishedDesc": "Draft courses are currently hidden by your instructor dashboard preference.",
+      "showDraftsLabel": "ڈرافٹ کورسز دکھائیں",
+      "showDraftsHint": "کورس کے خلاصہ جدول میں غیر شائع شدہ ڈرافٹس شامل کریں۔",
+      "draftsHiddenNotice": "کوئی نہیں | آپ کی ڈیش بورڈ ترجیح کے باعث {count} ڈرافٹ کورس چھپا ہوا ہے۔ | آپ کی ڈیش بورڈ ترجیح کے باعث {count} ڈرافٹ کورسز چھپے ہوئے ہیں۔",
+      "showDraftsAction": "ڈرافٹس دکھائیں",
+      "noPublishedTitle": "دکھانے کے لیے کوئی شائع شدہ کورس نہیں",
+      "noPublishedDesc": "آپ کی انسٹرکٹر ڈیش بورڈ ترجیح کے باعث ڈرافٹ کورسز فی الحال چھپے ہوئے ہیں۔",
       "provenance": {
-        "inherited_default": "Inherited default",
-        "custom_override": "Custom override"
+        "inherited_default": "موروثی ڈیفالٹ",
+        "custom_override": "حسبِ منشا تبدیلی"
       }
     }
   },

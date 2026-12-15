@@ -6,7 +6,7 @@
     "emptyTitle": "Aucune salle de classe pour l'instant",
     "emptyBody": "Créez une salle de classe pour démarrer un espace d'apprentissage collectif, ou rejoignez-en une en demandant l'accès.",
     "createFirst": "Créez votre première salle de classe",
-    "pinnedBadge": "Pinned"
+    "pinnedBadge": "Épinglée"
   },
   "actions": {
     "create": "Créer",
@@ -56,23 +56,23 @@
     "confirmArchive": "Archiver cette salle de classe ? Cette action est irréversible.",
     "confirmLeave": "Quitter cette salle de classe ?",
     "personalPreferences": {
-      "title": "Personal classroom preferences",
-      "scopeBadge": "Personal preference",
-      "subtitle": "Changes only how this classroom looks for you. Shared classroom rules, channels, and member permissions stay untouched.",
-      "resetAllRoom": "Reset classroom overrides",
-      "removeOverride": "Remove override",
-      "resetDefault": "Reset",
-      "pinLabel": "Pin classroom",
-      "pinHint": "Keep this classroom at the top of your classrooms list.",
-      "compactLabel": "Compact messages",
-      "compactHint": "Use tighter vertical spacing between messages in this classroom.",
-      "channelTypeLabel": "Default new channel type",
-      "channelTypeHint": "Pre-selects the channel type when you add a channel in this classroom.",
-      "memberPanelLabel": "Show member panel on desktop",
-      "memberPanelHint": "Keep the desktop member list open by default on this device.",
+      "title": "Préférences personnelles de la salle",
+      "scopeBadge": "Préférence personnelle",
+      "subtitle": "Modifie uniquement votre affichage de cette salle de classe. Les règles partagées, canaux et autorisations des membres restent inchangés.",
+      "resetAllRoom": "Réinitialiser les réglages de cette salle",
+      "removeOverride": "Supprimer le remplacement",
+      "resetDefault": "Réinitialiser",
+      "pinLabel": "Épingler la salle de classe",
+      "pinHint": "Garder cette salle de classe en haut de votre liste.",
+      "compactLabel": "Messages compacts",
+      "compactHint": "Utiliser un espacement vertical plus serré entre les messages de cette salle.",
+      "channelTypeLabel": "Type par défaut d’un nouveau canal",
+      "channelTypeHint": "Présélectionne le type de canal lors de la création d’un canal dans cette salle.",
+      "memberPanelLabel": "Afficher le panneau des membres sur ordinateur",
+      "memberPanelHint": "Garder la liste des membres ouverte par défaut sur cet appareil.",
       "provenance": {
-        "inherited_default": "Inherited default",
-        "custom_override": "Custom override"
+        "inherited_default": "Valeur par défaut héritée",
+        "custom_override": "Remplacement personnalisé"
       }
     }
   },

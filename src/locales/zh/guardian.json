@@ -267,23 +267,23 @@
     "setupInstructions": "请私下将设备代码交给你的机构，然后在此输入机构提供的指派代码。"
   },
   "preferences": {
-    "title": "Guardian viewing preferences",
-    "scopeBadge": "Personal preference",
-    "scopeNote": "Controls how your guardian notebooks and planner open for you.",
-    "multiRoleNote": "Scoped to your guardian view only — your learner and instructor preferences stay independent.",
-    "resetAll": "Reset all",
-    "reset": "Reset",
-    "removeOverride": "Remove override",
-    "startScreenLabel": "Starting view",
-    "startScreenHint": "Choose whether your guardian home opens to notebooks or the week planner.",
-    "highContrastHint": "Stronger borders and chart patterns on this device only.",
-    "autonomyBoundary": "These preferences only change your own view. They never override a child’s own settings or grant blanket permissions.",
-    "individualApprovalsTitle": "Individual approvals and revocation",
-    "individualApprovalsBody": "There are no blanket approvals. Every external AI connection, record destination, or organisation share is approved individually and can be withdrawn individually at any time.",
-    "childDefaultTabLabel": "Default tab for this child",
+    "title": "监护人查看偏好",
+    "scopeBadge": "个人偏好",
+    "scopeNote": "控制你的笔记本和每周计划如何为你打开。",
+    "multiRoleNote": "仅限你的监护人视图——你的学习者和讲师偏好保持相互独立。",
+    "resetAll": "全部重置",
+    "reset": "重置",
+    "removeOverride": "移除覆盖",
+    "startScreenLabel": "启动视图",
+    "startScreenHint": "选择监护人主页打开时显示笔记本还是每周计划。",
+    "highContrastHint": "仅在此设备上使用更清晰的边框和图表纹理。",
+    "autonomyBoundary": "这些偏好仅更改你自己的视图，绝不会覆盖孩子自己的设置或授予一揽子权限。",
+    "individualApprovalsTitle": "逐项审批与撤回",
+    "individualApprovalsBody": "不存在一揽子审批。每一项外部 AI 连接、记录存储目标或组织共享都需单独审批，且随时可以单独撤回。",
+    "childDefaultTabLabel": "该孩子的默认标签页",
     "provenance": {
-      "inherited_default": "Inherited default",
-      "custom_override": "Custom override"
+      "inherited_default": "继承默认值",
+      "custom_override": "自定义覆盖"
     }
   }
 }

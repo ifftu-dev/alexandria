@@ -23,12 +23,12 @@
     "panelDesc": "Pega el enlace para unirte que te envió la organización. Abre tu puesto en el panel.",
     "panelPlaceholder": "alexandria://interview/join?…",
     "panelOpen": "Abrir",
-    "preferenceBoundaryBadge": "Personal preference",
-    "preferenceBoundaryNote": "Controls only whether this app fetches new requests. It does not revoke signed access grants or change an organisation’s required assessment rules.",
-    "resetDefault": "Reset",
+    "preferenceBoundaryBadge": "Preferencia personal",
+    "preferenceBoundaryNote": "Controla únicamente si esta aplicación busca nuevas solicitudes. No revoca permisos ya firmados ni cambia las reglas de evaluación exigidas por una organización.",
+    "resetDefault": "Restablecer",
     "provenance": {
-      "inherited_default": "Inherited default",
-      "custom_override": "Custom override"
+      "inherited_default": "Valor predeterminado heredado",
+      "custom_override": "Ajuste personalizado"
     }
   },
   "requests": {
@@ -149,9 +149,9 @@
     "syncWaiting": "Esperando a que {guardian} permita mantenerlo actualizado.",
     "syncWaitingSeveral": "Esperando a que tus tutores permitan mantenerlo actualizado.",
     "dismiss": "Descartar",
-    "grantsBoundaryBadge": "Active access grants",
-    "individualGrantsNote": "Each grant below was signed individually and can be narrowed or stopped individually — there are no blanket organisation grants.",
-    "showRevokedDefaultLabel": "Keep stopped grants expanded by default"
+    "grantsBoundaryBadge": "Permisos de acceso activos",
+    "individualGrantsNote": "Cada permiso siguiente se firmó individualmente y puede reducirse o detenerse individualmente: no existen permisos generales para organizaciones.",
+    "showRevokedDefaultLabel": "Mantener expandidos los permisos detenidos de forma predeterminada"
   },
   "problems": {
     "heading": "No se pudo comprobar",

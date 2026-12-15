@@ -6,7 +6,7 @@
     "emptyTitle": "Aún no hay aulas",
     "emptyBody": "Crea un aula para iniciar un espacio de aprendizaje en grupo, o únete a una solicitando acceso.",
     "createFirst": "Crea tu primera aula",
-    "pinnedBadge": "Pinned"
+    "pinnedBadge": "Fijada"
   },
   "actions": {
     "create": "Crear",
@@ -56,23 +56,23 @@
     "confirmArchive": "¿Archivar esta aula? Esto no se puede deshacer.",
     "confirmLeave": "¿Abandonar esta aula?",
     "personalPreferences": {
-      "title": "Personal classroom preferences",
-      "scopeBadge": "Personal preference",
-      "subtitle": "Changes only how this classroom looks for you. Shared classroom rules, channels, and member permissions stay untouched.",
-      "resetAllRoom": "Reset classroom overrides",
-      "removeOverride": "Remove override",
-      "resetDefault": "Reset",
-      "pinLabel": "Pin classroom",
-      "pinHint": "Keep this classroom at the top of your classrooms list.",
-      "compactLabel": "Compact messages",
-      "compactHint": "Use tighter vertical spacing between messages in this classroom.",
-      "channelTypeLabel": "Default new channel type",
-      "channelTypeHint": "Pre-selects the channel type when you add a channel in this classroom.",
-      "memberPanelLabel": "Show member panel on desktop",
-      "memberPanelHint": "Keep the desktop member list open by default on this device.",
+      "title": "Preferencias personales del aula",
+      "scopeBadge": "Preferencia personal",
+      "subtitle": "Cambia solo cómo ves esta aula. Las reglas compartidas, canales y permisos de los miembros no se modifican.",
+      "resetAllRoom": "Restablecer ajustes del aula",
+      "removeOverride": "Quitar ajuste",
+      "resetDefault": "Restablecer",
+      "pinLabel": "Fijar aula",
+      "pinHint": "Mantén esta aula al principio de tu lista de aulas.",
+      "compactLabel": "Mensajes compactos",
+      "compactHint": "Usa un espaciado vertical más estrecho entre los mensajes de esta aula.",
+      "channelTypeLabel": "Tipo de canal nuevo predeterminado",
+      "channelTypeHint": "Preselecciona el tipo de canal cuando añades uno en esta aula.",
+      "memberPanelLabel": "Mostrar panel de miembros en escritorio",
+      "memberPanelHint": "Mantén abierta de forma predeterminada la lista de miembros en este dispositivo.",
       "provenance": {
-        "inherited_default": "Inherited default",
-        "custom_override": "Custom override"
+        "inherited_default": "Valor predeterminado heredado",
+        "custom_override": "Ajuste personalizado"
       }
     }
   },

@@ -18,34 +18,34 @@
     "emptyTitle": "ఇంకా కోర్సులు లేవు",
     "emptyDesc": "ఇక్కడ అభ్యాసకుల కార్యకలాపాన్ని చూడటానికి మీ మొదటి కోర్సు లేదా ట్యుటోరియల్‌ను నిర్మించండి.",
     "preferences": {
-      "toggle": "Display preferences",
-      "title": "Instructor dashboard preferences",
-      "scopeBadge": "Personal preference",
-      "scopeNote": "Applies only to your instructor dashboard view.",
-      "multiRoleNote": "Scoped to your instructor view only — your learner, guardian, and organisation settings stay independent.",
-      "resetAll": "Reset all",
-      "reset": "Reset",
-      "sortLabel": "Default sort",
+      "toggle": "ప్రదర్శన ప్రాధాన్యతలు",
+      "title": "బోధకుల డాష్‌బోర్డ్ ప్రాధాన్యతలు",
+      "scopeBadge": "వ్యక్తిగత ప్రాధాన్యత",
+      "scopeNote": "మీ బోధకుల డాష్‌బోర్డ్ వీక్షణకు మాత్రమే వర్తిస్తుంది.",
+      "multiRoleNote": "మీ బోధకుల వీక్షణకు మాత్రమే పరిమితం — మీ అభ్యాసకుడు, సంరక్షకుడు మరియు సంస్థ సెట్టింగ్‌లు స్వతంత్రంగా ఉంటాయి.",
+      "resetAll": "అన్నీ రీసెట్ చేయండి",
+      "reset": "రీసెట్ చేయండి",
+      "sortLabel": "డిఫాల్ట్ క్రమం",
       "sortOptions": {
-        "recent_activity": "Most recent activity",
-        "pending_reviews": "Pending reviews",
-        "enrollments": "Enrollments",
-        "title": "Course title"
+        "recent_activity": "ఇటీవలి కార్యాచరణ",
+        "pending_reviews": "పెండింగ్ సమీక్షలు",
+        "enrollments": "నమోదులు",
+        "title": "కోర్సు శీర్షిక"
       },
-      "densityLabel": "Row density",
+      "densityLabel": "వరుస సాంద్రత",
       "densityOptions": {
-        "comfortable": "Comfortable",
-        "compact": "Compact"
+        "comfortable": "సౌకర్యవంతం",
+        "compact": "కుదించినది"
       },
-      "showDraftsLabel": "Show draft courses",
-      "showDraftsHint": "Include unpublished drafts in the course overview table.",
-      "draftsHiddenNotice": "none | {count} draft course is hidden by your dashboard preference. | {count} draft courses are hidden by your dashboard preference.",
-      "showDraftsAction": "Show drafts",
-      "noPublishedTitle": "No published courses to show",
-      "noPublishedDesc": "Draft courses are currently hidden by your instructor dashboard preference.",
+      "showDraftsLabel": "డ్రాఫ్ట్ కోర్సులను చూపించు",
+      "showDraftsHint": "కోర్సు సారాంశ పట్టికలో ప్రచురించని డ్రాఫ్ట్‌లను చేర్చండి.",
+      "draftsHiddenNotice": "ఏమీ లేదు | మీ డాష్‌బోర్డ్ ప్రాధాన్యత వల్ల {count} డ్రాఫ్ట్ కోర్సు దాచబడింది. | మీ డాష్‌బోర్డ్ ప్రాధాన్యత వల్ల {count} డ్రాఫ్ట్ కోర్సులు దాచబడ్డాయి.",
+      "showDraftsAction": "డ్రాఫ్ట్‌లను చూపించు",
+      "noPublishedTitle": "చూపించడానికి ప్రచురించిన కోర్సులు లేవు",
+      "noPublishedDesc": "మీ బోధకుల డాష్‌బోర్డ్ ప్రాధాన్యత వల్ల డ్రాఫ్ట్ కోర్సులు ప్రస్తుతం దాచబడ్డాయి.",
       "provenance": {
-        "inherited_default": "Inherited default",
-        "custom_override": "Custom override"
+        "inherited_default": "వారసత్వ డిఫాల్ట్",
+        "custom_override": "అనుకూల మార్పు"
       }
     }
   },
