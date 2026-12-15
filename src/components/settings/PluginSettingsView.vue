@@ -16,6 +16,9 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { useDisplayNames } from '@/composables/useDisplayNames'
+import { usePluginSafeMode } from '@/composables/usePluginSafeMode'
+import { usePluginAutomationI18n } from '@/domain/pluginAutomationMessages'
+import { isCommunityPlugin } from '@/domain/pluginSafeMode'
 import { animateMotion, useMotion } from '@/composables/useMotion'
 import { pluginMonogram, pluginThumbGradient } from '@/utils/pluginThumb'
 import { AppButton, AppBadge, AppSpinner, AppAlert, AppModal, AppSwitch } from '@/components/ui'
@@ -38,10 +41,12 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const { pt } = usePluginAutomationI18n()
 const route = useRoute()
 const router = useRouter()
 const { invoke } = useLocalApi()
 const { displayName, ensureNames } = useDisplayNames()
+const { safeMode, allowPersistentGrants, revokeGrants } = usePluginSafeMode()
 const { reduced: motionReduced } = useMotion()
 
 const loading = ref(true)
@@ -303,6 +308,21 @@ async function revoke(cap: PluginCapability) {
   }
 }
 
+async function revokeAllForPlugin() {
+  actionError.value = null
+  const pluginId = plugin.value?.plugin_id
+  if (!pluginId || permissions.value.length === 0) return
+  try {
+    await revokeGrants(
+      permissions.value.map((p) => ({ pluginId, capability: p.capability })),
+    )
+    permissions.value = await invoke<PluginPermissionRecord[]>('plugin_list_permissions', { pluginId })
+    announce(pt('plugins.safeMode.statusUpdated'))
+  } catch (e) {
+    actionError.value = t('settings.plugins.revokeFailed', { msg: String(e) })
+  }
+}
+
 // ---- Dependencies -------------------------------------------------------
 interface PluginRef {
   name: string
@@ -383,6 +403,9 @@ const requiredBy = computed<PluginRef[]>(() => {
         </div>
       </header>
 
+      <AppAlert v-if="safeMode && isCommunityPlugin(plugin)" variant="warning" data-testid="plugin-view-safe-mode">
+        {{ pt('plugins.safeMode.activeBanner') }}
+      </AppAlert>
       <AppAlert v-if="actionError" variant="error">{{ actionError }}</AppAlert>
       <p class="sr-only" role="status" aria-live="polite">{{ status }}</p>
 
@@ -499,7 +522,21 @@ const requiredBy = computed<PluginRef[]>(() => {
 
       <!-- Permissions -->
       <section aria-labelledby="plugin-permissions-heading">
-        <h4 id="plugin-permissions-heading" class="plugin-group-title mb-3">{{ $t('plugins.settingsPage.permissionsHeading') }}</h4>
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h4 id="plugin-permissions-heading" class="plugin-group-title">{{ $t('plugins.settingsPage.permissionsHeading') }}</h4>
+          <AppButton
+            v-if="permissions.length > 0"
+            size="sm"
+            variant="ghost"
+            data-testid="revoke-all-plugin-permissions"
+            @click="revokeAllForPlugin"
+          >
+            {{ pt('plugins.safeMode.revokeAllForPlugin') }}
+          </AppButton>
+        </div>
+        <p v-if="!allowPersistentGrants" class="mb-3 text-xs text-muted-foreground" data-testid="persistent-grants-off-note">
+          {{ pt('plugins.safeMode.persistentGrantsOffNote') }}
+        </p>
         <p v-if="capabilityRows.length === 0" class="text-sm text-muted-foreground">
           {{ $t('plugins.settingsPage.permissionsEmpty') }}
         </p>

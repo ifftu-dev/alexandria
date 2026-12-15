@@ -13,6 +13,9 @@ import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { useDisplayNames } from '@/composables/useDisplayNames'
+import { usePluginSafeMode } from '@/composables/usePluginSafeMode'
+import { usePluginAutomationI18n } from '@/domain/pluginAutomationMessages'
+import { isCommunityPlugin, summarizePluginPermissions } from '@/domain/pluginSafeMode'
 import {
   AppButton,
   AppInput,
@@ -21,7 +24,9 @@ import {
   AppSpinner,
   AppAlert,
   AppModal,
+  AppSwitch,
   AppTabs,
+  ConfirmDialog,
   EmptyState,
 } from '@/components/ui'
 import type {
@@ -34,9 +39,17 @@ import type {
 } from '@/types'
 
 const { t } = useI18n()
+const { pt } = usePluginAutomationI18n()
 const { invoke } = useLocalApi()
 const router = useRouter()
 const { displayName, ensureNames } = useDisplayNames()
+const {
+  safeMode,
+  allowPersistentGrants,
+  setSafeMode,
+  setAllowPersistentGrants,
+  revokeAllPermissions,
+} = usePluginSafeMode()
 
 function openDocs(p: InstalledPlugin) {
   void router.push(`/settings/plugins/${p.plugin_cid}/docs`)
@@ -130,6 +143,51 @@ function requiredByNames(cid: string): string[] {
 
 // Uninstall confirm
 const uninstallTarget = ref<InstalledPlugin | null>(null)
+const confirmingRevokeAll = ref(false)
+const revokingAll = ref(false)
+const safetyStatus = ref<string | null>(null)
+
+const permissionSummary = computed(() =>
+  summarizePluginPermissions(plugins.value, permissions.value),
+)
+
+async function toggleSafeMode(next: boolean) {
+  installError.value = null
+  safetyStatus.value = null
+  try {
+    await setSafeMode(next)
+    safetyStatus.value = pt('plugins.safeMode.statusUpdated')
+  } catch (e) {
+    installError.value = t('settings.plugins.toggleFailed', { msg: String(e) })
+  }
+}
+
+async function togglePersistentGrants(next: boolean) {
+  installError.value = null
+  safetyStatus.value = null
+  try {
+    await setAllowPersistentGrants(next)
+    safetyStatus.value = pt('plugins.safeMode.statusUpdated')
+  } catch (e) {
+    installError.value = t('settings.plugins.toggleFailed', { msg: String(e) })
+  }
+}
+
+async function doRevokeAllPermissions() {
+  confirmingRevokeAll.value = false
+  revokingAll.value = true
+  installError.value = null
+  safetyStatus.value = null
+  try {
+    const count = await revokeAllPermissions(plugins.value, permissions.value)
+    await refresh()
+    safetyStatus.value = pt('plugins.safeMode.revokedAllSuccess', { count })
+  } catch (e) {
+    installError.value = t('settings.plugins.revokeFailed', { msg: String(e) })
+  } finally {
+    revokingAll.value = false
+  }
+}
 
 onMounted(async () => {
   await Promise.all([refresh(), loadInbox(), loadMySubmissions()])
@@ -387,6 +445,82 @@ async function loadMySubmissions() {
     <!-- Tab: Installed                                                -->
     <!-- ============================================================ -->
     <section v-if="activeTab === 'installed'">
+      <!-- Safety & permissions posture -->
+      <div
+        class="mb-6 rounded-2xl border border-border bg-card/50 p-4 space-y-4"
+        data-testid="plugin-safety-card"
+      >
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold text-foreground">{{ pt('plugins.safeMode.heading') }}</h2>
+            <p class="mt-1 text-xs text-muted-foreground">
+              {{ pt('plugins.safeMode.intro') }}
+            </p>
+          </div>
+          <AppBadge v-if="safeMode" variant="warning" data-testid="safe-mode-badge">
+            {{ pt('plugins.safeMode.activeBadge') }}
+          </AppBadge>
+        </div>
+
+        <AppAlert v-if="safeMode" variant="warning" data-testid="safe-mode-banner">
+          {{ pt('plugins.safeMode.activeBanner') }}
+        </AppAlert>
+
+        <div class="space-y-3 border-t border-border/50 pt-3">
+          <div class="flex items-start justify-between gap-4">
+            <div class="min-w-0">
+              <p class="text-sm font-medium text-foreground">{{ pt('plugins.safeMode.toggleLabel') }}</p>
+              <p class="mt-0.5 text-xs text-muted-foreground">{{ pt('plugins.safeMode.toggleDesc') }}</p>
+            </div>
+            <AppSwitch
+              :model-value="safeMode"
+              :label="pt('plugins.safeMode.toggleLabel')"
+              data-testid="safe-mode-switch"
+              @update:model-value="toggleSafeMode"
+            />
+          </div>
+
+          <div class="flex items-start justify-between gap-4">
+            <div class="min-w-0">
+              <p class="text-sm font-medium text-foreground">{{ pt('plugins.safeMode.persistentGrantsLabel') }}</p>
+              <p class="mt-0.5 text-xs text-muted-foreground">{{ pt('plugins.safeMode.persistentGrantsDesc') }}</p>
+            </div>
+            <AppSwitch
+              :model-value="allowPersistentGrants"
+              :label="pt('plugins.safeMode.persistentGrantsLabel')"
+              data-testid="persistent-grants-switch"
+              @update:model-value="togglePersistentGrants"
+            />
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 border-t border-border/50 pt-3">
+          <p class="text-xs text-muted-foreground" data-testid="plugin-permission-summary">
+            {{
+              pt('plugins.safeMode.summaryLine', {
+                plugins: permissionSummary.totalPlugins,
+                community: permissionSummary.communityPlugins,
+                grants: permissionSummary.activeGrants,
+              })
+            }}
+          </p>
+          <AppButton
+            size="sm"
+            variant="outline"
+            :disabled="permissionSummary.activeGrants === 0 || revokingAll"
+            :loading="revokingAll"
+            data-testid="revoke-all-permissions"
+            @click="confirmingRevokeAll = true"
+          >
+            {{ pt('plugins.safeMode.revokeAll') }}
+          </AppButton>
+        </div>
+
+        <p v-if="safetyStatus" class="text-xs text-success" role="status" aria-live="polite" data-testid="plugin-safety-status">
+          {{ safetyStatus }}
+        </p>
+      </div>
+
       <div class="mb-6 rounded-2xl border border-border bg-card/50 p-4">
         <h2 class="text-sm font-semibold text-foreground">{{ $t('settings.plugins.installTitle') }}</h2>
         <p class="mt-1 text-xs text-muted-foreground">
@@ -475,6 +609,9 @@ async function loadMySubmissions() {
                 <AppBadge variant="secondary">v{{ p.version }}</AppBadge>
                 <AppBadge variant="secondary">{{ p.source }}</AppBadge>
                 <AppBadge v-if="!p.enabled" variant="warning">{{ $t('settings.plugins.disabled') }}</AppBadge>
+                <AppBadge v-if="safeMode && isCommunityPlugin(p)" variant="warning" data-testid="plugin-safe-mode-paused">
+                  {{ pt('plugins.safeMode.pausedBySafeMode') }}
+                </AppBadge>
               </div>
             </div>
           </div>
@@ -665,6 +802,17 @@ async function loadMySubmissions() {
     <!-- ============================================================ -->
     <!-- Modals                                                        -->
     <!-- ============================================================ -->
+
+    <ConfirmDialog
+      :open="confirmingRevokeAll"
+      :title="pt('plugins.safeMode.revokeAllTitle')"
+      :message="pt('plugins.safeMode.revokeAllBody', { count: permissionSummary.activeGrants })"
+      :confirm-label="pt('plugins.safeMode.revokeAll')"
+      confirm-variant="danger"
+      :loading="revokingAll"
+      @cancel="confirmingRevokeAll = false"
+      @confirm="doRevokeAllPermissions"
+    />
 
     <AppModal
       v-if="uninstallTarget"

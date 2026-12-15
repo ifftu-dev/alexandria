@@ -15,12 +15,18 @@ import type { PluginCapability } from '@/types'
 import { AppButton } from '@/components/ui'
 import { useDisplayNames } from '@/composables/useDisplayNames'
 
-const props = defineProps<{
-  pluginName: string
-  authorDid: string
-  capability: PluginCapability
-  reason: string
-}>()
+const props = withDefaults(
+  defineProps<{
+    pluginName: string
+    authorDid: string
+    capability: PluginCapability
+    reason: string
+    allowPersistent?: boolean
+  }>(),
+  {
+    allowPersistent: true,
+  },
+)
 
 const { t } = useI18n()
 const { displayName, ensureNames } = useDisplayNames()
@@ -89,10 +95,19 @@ function capabilityLabel(c: PluginCapability): string {
       </div>
 
       <div class="mt-5 space-y-2">
-        <AppButton variant="primary" class="w-full justify-center" @click="emit('decide', 'always')">
+        <AppButton
+          v-if="allowPersistent"
+          variant="primary"
+          class="w-full justify-center"
+          @click="emit('decide', 'always')"
+        >
           {{ $t('plugins.permission.always') }}
         </AppButton>
-        <AppButton variant="secondary" class="w-full justify-center" @click="emit('decide', 'session')">
+        <AppButton
+          :variant="allowPersistent ? 'secondary' : 'primary'"
+          class="w-full justify-center"
+          @click="emit('decide', 'session')"
+        >
           {{ $t('plugins.permission.session') }}
         </AppButton>
         <AppButton variant="secondary" class="w-full justify-center" @click="emit('decide', 'once')">

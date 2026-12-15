@@ -36,6 +36,8 @@ import { basename } from '@tauri-apps/api/path'
 import { listen } from '@tauri-apps/api/event'
 import type { UnlistenFn } from '@tauri-apps/api/event'
 import { useLocalApi } from '@/composables/useLocalApi'
+import { usePluginSafeMode } from '@/composables/usePluginSafeMode'
+import { usePluginAutomationI18n } from '@/domain/pluginAutomationMessages'
 import { useNetwork, waitsForWifi } from '@/composables/useNetwork'
 import { WIFI_RECHECK_MS } from '@/composables/useCourseDownloads'
 import { parseDownloadError } from '@/utils/pluginDownload'
@@ -99,7 +101,9 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const { pt } = usePluginAutomationI18n()
 const { invoke } = useLocalApi()
+const { safeMode, allowPersistentGrants, isPluginBlocked, resolveGrantScope } = usePluginSafeMode()
 const { refresh: refreshNetwork } = useNetwork()
 
 /** What `plugin_download_state` reports before the plugin is stored. */
@@ -399,6 +403,12 @@ async function load() {
       permissions.value = perms
       return
     }
+    if (isPluginBlocked(installed)) {
+      refusalReason.value = pt('plugins.safeMode.hostBlocked')
+      manifest.value = m
+      permissions.value = perms
+      return
+    }
     let configHash: string | null | undefined
     frozenAttemptNumber = null
     if (durableReview.value && props.enrollmentId) {
@@ -487,6 +497,10 @@ function onReady(declared: string[]) {
 }
 
 function onRequestCapability(requestId: number, name: PluginCapability, reason: string) {
+  if (safeMode.value) {
+    iframeRef.value?.resolveCapabilityRequest(requestId, false)
+    return
+  }
   // The manifest is the consent boundary: an undeclared capability is refused
   // without a prompt.
   if (!(manifest.value?.capabilities ?? []).includes(name)) {
@@ -542,7 +556,9 @@ async function onPermissionDecision(decision: 'once' | 'session' | 'always' | 'd
     return
   }
 
-  if (decision === 'always') {
+  const effectiveDecision = resolveGrantScope(decision)
+
+  if (effectiveDecision === 'always') {
     try {
       await invoke('plugin_grant_capability', {
         pluginId: pluginId.value,
@@ -556,14 +572,14 @@ async function onPermissionDecision(decision: 'once' | 'session' | 'always' | 'd
     } catch (e) {
       console.error('[alex] failed to persist capability grant', e)
     }
-  } else if (decision === 'session') {
+  } else if (effectiveDecision === 'session') {
     sessionGrants.value.add(pending.name)
-  } else if (decision === 'once') {
+  } else if (effectiveDecision === 'once') {
     onceGrants.value.add(pending.name)
   }
 
   iframe.resolveCapabilityRequest(pending.requestId, true)
-  iframe.sendCapabilityGranted(pending.name, decision)
+  iframe.sendCapabilityGranted(pending.name, effectiveDecision)
   drainCapabilityQueue()
 }
 
@@ -1056,6 +1072,7 @@ function onIframeError(msg: string) {
       :author-did="manifest.author_did"
       :capability="pendingCapability.name"
       :reason="pendingCapability.reason"
+      :allow-persistent="allowPersistentGrants"
       @decide="onPermissionDecision"
     />
   </div>
