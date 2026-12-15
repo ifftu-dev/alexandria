@@ -1150,11 +1150,11 @@ pub async fn plugin_set_media_grants(
             move |db| check_media_grant_allowed(db, camera, microphone, plugin_id.as_deref()),
         )
         .await;
-        if let Err(err) = allowed {
-            #[cfg(target_os = "macos")]
+        #[cfg(target_os = "macos")]
+        if allowed.is_err() {
             crate::macos_media_delegate::revoke_all();
-            return Err(err);
         }
+        allowed?;
     }
     #[cfg(target_os = "macos")]
     crate::macos_media_delegate::grant(crate::macos_media_delegate::MediaGrants {
