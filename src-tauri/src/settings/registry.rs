@@ -454,6 +454,28 @@ pub mod keys {
         default: || JsonSetting(serde_json::json!({})),
     };
 
+    pub const INPUT_TOUCH_GESTURES_ENABLED: SettingKey<bool> = SettingKey {
+        key: "input.touch_gestures_enabled",
+        scope: Scope::Device,
+        allowed_values: None,
+        category: "Input",
+        label: "Touch gesture shortcuts",
+        description:
+            "Enable opt-in two-finger touch gesture shortcuts on this device for safe navigation actions.",
+        default: || false,
+    };
+
+    pub const INPUT_TOUCH_GESTURE_BINDINGS: SettingKey<JsonSetting> = SettingKey {
+        key: "input.touch_gesture_bindings",
+        scope: Scope::Device,
+        allowed_values: None,
+        category: "Input",
+        label: "Touch gesture bindings",
+        description:
+            "Per-device mapping from two-finger touch gestures to safe navigation actions.",
+        default: || JsonSetting(serde_json::json!({})),
+    };
+
     // ── Search ─────────────────────────────────────────────────
     pub const UI_SEARCH_PACK_OFFER_SEEN: SettingKey<bool> = SettingKey {
         key: "ui.search_pack_offer_seen",
@@ -934,6 +956,8 @@ pub fn all_entries(
         entry!(UI_SKILL_GRAPH_VIEW),
         entry!(UI_SKILL_GRAPH_EXPANDED_VIEW),
         entry!(UI_KEYBOARD_SHORTCUTS),
+        entry!(INPUT_TOUCH_GESTURES_ENABLED),
+        entry!(INPUT_TOUCH_GESTURE_BINDINGS),
         #[cfg(feature = "meaning-search-preview")]
         entry!(UI_SEARCH_PACK_OFFER_SEEN),
         entry!(SEARCH_REMEMBER_RECENT),
@@ -1030,6 +1054,8 @@ pub fn lookup(key: &str) -> Option<KeyMeta> {
     check!(UI_SKILL_GRAPH_VIEW);
     check!(UI_SKILL_GRAPH_EXPANDED_VIEW);
     check!(UI_KEYBOARD_SHORTCUTS);
+    check!(INPUT_TOUCH_GESTURES_ENABLED);
+    check!(INPUT_TOUCH_GESTURE_BINDINGS);
     #[cfg(feature = "meaning-search-preview")]
     check!(UI_SEARCH_PACK_OFFER_SEEN);
     check!(SEARCH_REMEMBER_RECENT);
@@ -1190,5 +1216,31 @@ mod tests {
             .allowed_values
             .unwrap()
             .contains(&"/home"));
+    }
+
+    #[test]
+    fn touch_gesture_settings_are_device_scoped() {
+        assert_eq!(
+            lookup_meta("input.touch_gestures_enabled"),
+            Some((Scope::Device, "bool"))
+        );
+        assert_eq!(
+            lookup_meta("input.touch_gesture_bindings"),
+            Some((Scope::Device, "json"))
+        );
+        let entries = all_entries(&std::collections::HashMap::new());
+        let enabled = entries
+            .iter()
+            .find(|e| e.key == "input.touch_gestures_enabled")
+            .expect("input.touch_gestures_enabled registered");
+        assert_eq!(enabled.default_value, "false");
+        assert_eq!(enabled.scope, Scope::Device);
+
+        let bindings = entries
+            .iter()
+            .find(|e| e.key == "input.touch_gesture_bindings")
+            .expect("input.touch_gesture_bindings registered");
+        assert_eq!(bindings.default_value, "{}");
+        assert_eq!(bindings.scope, Scope::Device);
     }
 }

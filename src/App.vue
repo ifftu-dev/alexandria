@@ -10,6 +10,7 @@ import { initTheme, initThemeFromSettings } from '@/composables/useTheme'
 import { initAppearanceFromSettings } from '@/composables/useAppearance'
 import { initLocaleFromSettings } from '@/composables/useLocale'
 import { initShortcutsFromSettings } from '@/composables/useKeyboardShortcuts'
+import { initTouchGesturesFromSettings, useTouchGestures } from '@/composables/useTouchGestures'
 import { initSentinelFlagsFromSettings, useSentinel } from '@/composables/useSentinel'
 import { initUpdateCheck } from '@/composables/useAppUpdate'
 import { clearSettingsCache, useSettings } from '@/composables/useSettings'
@@ -35,6 +36,8 @@ import UpdateBanner from '@/components/update/UpdateBanner.vue'
 import InterviewLinkConfirm from '@/components/organisations/InterviewLinkConfirm.vue'
 
 const { invoke } = useLocalApi()
+// Install opt-in device-scoped touch gesture listeners once at the app root.
+useTouchGestures()
 
 /** Matches `APPEAL_WINDOW_DAYS` in `sentinel::evidence`. */
 const EVIDENCE_RETENTION_DAYS = 14
@@ -168,6 +171,7 @@ async function hydrateProfileScopedState() {
       initAppearanceFromSettings(),
       initLocaleFromSettings(),
       initShortcutsFromSettings(),
+      initTouchGesturesFromSettings(),
       initSentinelFlagsFromSettings(),
       hydrateBehavioralProfile(),
     ])

@@ -11,12 +11,6 @@ import { useSetting } from '@/composables/useSettings'
 import { useSettingsHub, SETTINGS_TIERS } from '@/composables/useSettingsHub'
 import { useSettleIn } from '@/composables/useMotion'
 import {
-  shortcutName,
-  useKeyboardShortcuts,
-  formatCombo,
-  comboFromEvent,
-} from '@/composables/useKeyboardShortcuts'
-import {
   biometricCredentialExists,
   biometricSupported,
   clearBiometricVaultPassword,
@@ -28,6 +22,7 @@ import AppearancePanel from '@/components/settings/AppearancePanel.vue'
 import NavigationPersonalizationPanel from '@/components/settings/NavigationPersonalizationPanel.vue'
 import HomeWidgetsPanel from '@/components/settings/HomeWidgetsPanel.vue'
 import WorkspacesPanel from '@/components/settings/WorkspacesPanel.vue'
+import KeyboardGesturesSettingsPanel from '@/components/settings/KeyboardGesturesSettingsPanel.vue'
 import DeveloperSeedsPanel from '@/components/settings/DeveloperSeedsPanel.vue'
 import AdvancedSettingsPanel from '@/components/settings/AdvancedSettingsPanel.vue'
 import PersonhoodLabPanel from '@/components/settings/PersonhoodLabPanel.vue'
@@ -61,8 +56,6 @@ const {
   toggleFavorite: toggleHubFavorite,
   filterEntries: filterHubEntries,
 } = useSettingsHub()
-const { shortcuts, updateShortcut, resetShortcut, resetAll: resetAllShortcuts } =
-  useKeyboardShortcuts()
 const router = useRouter()
 const route = useRoute()
 
@@ -121,12 +114,13 @@ const SECTIONS = computed<SectionMeta[]>(() => [
                'search history', 'recent searches', 'clear'],
     groups: [{ id: 'privacy', keywords: ['privacy', 'search history', 'recent searches', 'clear'] }] },
   { id: 'personalization', label: t('settings.nav.sections.personalization.label'), desc: t('settings.nav.sections.personalization.desc'),
-    keywords: ['language', 'locale', 'translation', 'idioma', 'langue', 'भाषा', 'motion', 'animation', 'reduced', 'theme', 'light', 'dark', 'system', 'appearance', 'accent', 'density', 'contrast', 'font', 'navigation', 'mobile tabs', 'sidebar', 'top bar', 'landing page', 'home', 'widgets', 'dashboard', 'workspaces', 'keyboard shortcuts', 'keybindings', 'hotkeys'],
+    keywords: ['language', 'locale', 'translation', 'idioma', 'langue', 'भाषा', 'motion', 'animation', 'reduced', 'theme', 'light', 'dark', 'system', 'appearance', 'accent', 'density', 'contrast', 'font', 'navigation', 'mobile tabs', 'sidebar', 'top bar', 'landing page', 'home', 'widgets', 'dashboard', 'workspaces', 'keyboard shortcuts', 'keybindings', 'hotkeys', 'touch gestures', 'gestures', 'swipe', 'double tap'],
     groups: [
       { id: 'appearance', keywords: ['theme', 'accent', 'density', 'contrast', 'font', 'motion', 'haptics', 'appearance'] },
       { id: 'navigation', keywords: ['navigation', 'tabs', 'mobile', 'sidebar', 'top bar', 'pin', 'landing'] },
       { id: 'dashboard', keywords: ['home', 'widgets', 'dashboard', 'reorder'] },
       { id: 'workspaces', keywords: ['workspace', 'workspaces', 'all learning', 'filter'] },
+      { id: 'input', keywords: ['keyboard shortcuts', 'keybindings', 'hotkeys', 'touch gestures', 'gestures', 'swipe', 'double tap'] },
     ] },
   { id: 'system', label: t('settings.nav.sections.system.label'), desc: t('settings.nav.sections.system.desc'),
     keywords: ['storage', 'disk', 'quota', 'cache', 'free space', 'evict', 'network', 'p2p', 'node', 'peers'] },
@@ -418,26 +412,6 @@ async function freeSpace() {
   } finally {
     evicting.value = false
   }
-}
-
-// ---- Keyboard shortcut recording ----
-const recordingShortcutId = ref<string | null>(null)
-
-function startRecording(id: string) {
-  recordingShortcutId.value = id
-}
-
-function cancelRecording() {
-  recordingShortcutId.value = null
-}
-
-function onShortcutKeydown(e: KeyboardEvent) {
-  e.preventDefault()
-  e.stopPropagation()
-  const combo = comboFromEvent(e)
-  if (!combo || !recordingShortcutId.value) return
-  updateShortcut(recordingShortcutId.value, combo)
-  recordingShortcutId.value = null
 }
 
 // ---- Lifecycle: refresh when opened ----
@@ -1041,54 +1015,8 @@ function onSectionClick(s: SectionMeta) {
 
                   <WorkspacesPanel />
 
-                  <div>
-                    <div class="flex items-center justify-between mb-3">
-                      <h4 class="settings-group-title mb-0">{{ $t('settings.personalization.shortcutsTitle') }}</h4>
-                      <AppButton variant="ghost" size="sm" @click="resetAllShortcuts">
-                        {{ $t('settings.personalization.resetAll') }}
-                      </AppButton>
-                    </div>
-                    <p class="text-xs text-muted-foreground mb-3">
-                      {{ $t('settings.personalization.shortcutsHint') }}
-                    </p>
-                    <div class="divide-y divide-border/50 rounded-lg border border-border">
-                      <div
-                        v-for="def in Object.values(shortcuts)"
-                        :key="def.id"
-                        class="flex items-center justify-between px-4 py-3"
-                      >
-                        <span class="text-sm text-foreground">{{ shortcutName(def) }}</span>
-                        <div class="flex items-center gap-2">
-                          <template v-if="recordingShortcutId === def.id">
-                            <kbd
-                              class="inline-flex min-w-[60px] items-center justify-center rounded-md border border-primary bg-primary/10 px-2 py-1 font-mono text-xs text-primary animate-pulse"
-                              tabindex="0"
-                              autofocus
-                              @keydown="onShortcutKeydown"
-                              @blur="cancelRecording"
-                            >
-                              {{ $t('settings.personalization.pressKeys') }}
-                            </kbd>
-                          </template>
-                          <template v-else>
-                            <button
-                              class="inline-flex min-w-[60px] items-center justify-center rounded-md border border-border bg-muted/30 px-2 py-1 font-mono text-xs text-foreground transition-colors hover:bg-muted/60"
-                              @click="startRecording(def.id)"
-                            >
-                              {{ formatCombo(def.keys) }}
-                            </button>
-                          </template>
-                          <button
-                            v-if="def.keys.key !== def.defaultKeys.key || def.keys.mod !== def.defaultKeys.mod || def.keys.shift !== def.defaultKeys.shift || def.keys.alt !== def.defaultKeys.alt"
-                            class="text-xs text-muted-foreground hover:text-foreground transition-colors"
-                            :title="$t('settings.personalization.resetToDefault')"
-                            @click="resetShortcut(def.id)"
-                          >
-                            {{ $t('settings.personalization.reset') }}
-                          </button>
-                        </div>
-                      </div>
-                    </div>
+                  <div data-settings-group="input" class="scroll-mt-4">
+                    <KeyboardGesturesSettingsPanel />
                   </div>
                 </template>
 

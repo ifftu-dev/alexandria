@@ -147,6 +147,43 @@
     "reset": "রিসেট",
     "shortcutNames": {
       "toggle-chat": "চ্যাট খুলুন বা বন্ধ করুন"
+    },
+    "input": {
+      "shortcutsSyncNote": "Synced across your devices for this profile.",
+      "cancelRecording": "Cancel",
+      "rebindAria": "{action}, current shortcut {combo}. Activate to rebind.",
+      "recordingAnnouncement": "Recording shortcut for {action}. Press a key combination, or press Escape to cancel.",
+      "updatedAnnouncement": "{action} shortcut set to {combo}.",
+      "swappedAnnouncement": "Swapped {action} and {other} shortcuts.",
+      "cancelledAnnouncement": "Shortcut recording cancelled.",
+      "resetAnnouncement": "{action} shortcut reset to {combo}.",
+      "resetAllAnnouncement": "All keyboard shortcuts reset to defaults.",
+      "invalidKey": "That key cannot be assigned by itself. Try a modifier combination or another key.",
+      "conflictTitle": "{combo} is already assigned to {other}.",
+      "conflictSwap": "Swap bindings",
+      "conflictKeep": "Keep existing",
+      "customizedBadge": "Custom",
+      "gesturesTitle": "Touch gestures",
+      "gesturesDeviceNote": "Saved on this device only. Off by default.",
+      "gesturesEnableLabel": "Enable touch gesture shortcuts",
+      "gesturesEnableDesc": "Use two-finger gestures for safe navigation actions. Single-finger scrolling, system back swipes, text inputs, media controls, and drag-and-drop are never intercepted.",
+      "gesturesResetAll": "Reset gestures",
+      "gesturesResetAnnouncement": "Touch gestures reset to defaults.",
+      "gesturesUpdatedAnnouncement": "{gesture} set to {action}.",
+      "gesturesDisabledHint": "Turn on touch gesture shortcuts above to customize bindings on this device. Every action also has a button and keyboard shortcut.",
+      "gesturesAlternative": "Also available via {combo} or toolbar controls.",
+      "gesturesUnassigned": "Unassigned",
+      "gesturesDuplicateNote": "Also assigned to {other}.",
+      "gesturesActionAria": "Action for {gesture}",
+      "gesturesModalHeading": "Touch gestures",
+      "gesturesModalNote": "Enabled on this device. Every gesture also has a toolbar button and keyboard shortcut.",
+      "gestureNames": {
+        "two-finger-swipe-right": "Two-finger swipe right",
+        "two-finger-swipe-left": "Two-finger swipe left",
+        "two-finger-swipe-down": "Two-finger swipe down",
+        "two-finger-swipe-up": "Two-finger swipe up",
+        "two-finger-double-tap": "Two-finger double tap"
+      }
     }
   },
   "storage": {
