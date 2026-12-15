@@ -165,6 +165,8 @@ pub struct SettingEntry {
     /// `true` if the row is absent from `app_settings` and the user
     /// is still seeing the registry default.
     pub is_default: bool,
+    /// Central typed policy metadata for this key.
+    pub policy: super::policy::SettingPolicyView,
 }
 
 /// Every setting the app supports. Adding a new line here is the
@@ -1194,6 +1196,7 @@ pub fn all_entries(
                 default_value,
                 current_value,
                 is_default,
+                policy: super::policy::SettingPolicyView::from(super::policy::policy_for_key(k.key)),
             }
         }};
     }
@@ -1473,6 +1476,14 @@ pub fn lookup(key: &str) -> Option<KeyMeta> {
 
 fn kind_of_default<T: SettingValue + 'static>(_: &SettingKey<T>) -> &'static str {
     T::kind()
+}
+
+/// Return the string-encoded default value for a registered key, or `None` if unknown.
+pub fn default_value_for_key(key: &str) -> Option<String> {
+    all_entries(&std::collections::HashMap::new())
+        .into_iter()
+        .find(|e| e.key == key)
+        .map(|e| e.default_value)
 }
 
 #[cfg(test)]

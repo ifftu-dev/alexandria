@@ -108,6 +108,9 @@ const SECTION_IDS: SettingsSectionId[] = [
   'account', 'security', 'personalization', 'system', 'plugins', 'guardian', 'integrity',
   'organisations', 'assistants', 'advanced', 'developer',
 ]
+function isSettingsSectionId(id: string): id is SettingsSectionId {
+  return (SECTION_IDS as readonly string[]).includes(id)
+}
 const SECTIONS = computed<SectionMeta[]>(() => [
   ...(developerEnabled.value ? [{ id: 'developer' as const, label: 'Developer', desc: 'Test data and selective seeding', keywords: ['seed', 'test', 'demo', 'resources', 'Jev', t('settings.developer.localDecisions')] }] : []),
   { id: 'account', label: t('settings.nav.sections.account.label'), desc: t('settings.nav.sections.account.desc'),
@@ -1249,7 +1252,9 @@ function onSectionClick(s: SectionMeta) {
                   <!-- Release builds have no Developer section; the Cloud address
                        lives here instead, where Organisations points. -->
                   <CloudOriginField v-if="!developerEnabled" />
-                  <AdvancedSettingsPanel />
+                  <AdvancedSettingsPanel
+                    @open-section="(id) => { if (isSettingsSectionId(id)) setSection(id) }"
+                  />
                 </template>
               </div>
             </section>

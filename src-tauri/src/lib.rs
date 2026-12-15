@@ -3,6 +3,7 @@ pub mod ai_access;
 pub mod ai_auth;
 pub mod ai_chat;
 pub mod assessment;
+pub mod automation;
 pub mod av_permissions;
 pub mod cardano;
 pub mod classroom;
@@ -1801,6 +1802,12 @@ pub fn run() {
             commands::settings::list_settings,
             commands::settings::set_setting,
             commands::settings::reset_setting,
+            commands::settings::reset_settings_bulk,
+            commands::settings::undo_settings_bulk_reset,
+            commands::automation::automation_run_scheduled,
+            commands::automation::automation_execute_event,
+            commands::automation::automation_update_reminder,
+            commands::automation::automation_update_review_item,
             // Pronunciation-check language packs (device-wide)
             commands::search_pack::search_pack_status,
             commands::search_pack::search_pack_install,
@@ -2395,6 +2402,8 @@ pub fn run() {
             commands::credentials::retry_credential_anchor,
             commands::credentials::export_credentials_bundle,
             commands::credentials::share_credential,
+            commands::credentials::check_credential_disclosure,
+            commands::credentials::record_credential_disclosure,
             commands::talent_index::get_talent_index_preview,
             commands::talent_index::set_talent_index_consent,
             commands::talent_index::sign_talent_index_record,

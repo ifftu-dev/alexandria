@@ -1,10 +1,15 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { AppButton, AppInput, AppBadge } from '@/components/ui'
+import { AppAlert, AppBadge, AppButton, AppInput, AppModal } from '@/components/ui'
 import { useSettings, type SettingEntry } from '@/composables/useSettings'
 import {
   SETTINGS_TIERS,
+  dedicatedSectionForSetting,
+  isSettingBulkResettable,
+  isSettingProtected,
+  isSettingRawEditable,
+  isSettingSecret,
   settingSource,
   useSettingsHub,
   type SettingsTier,
@@ -14,6 +19,10 @@ const props = defineProps<{
   searchQuery?: string
 }>()
 
+const emit = defineEmits<{
+  (e: 'open-section', sectionId: string): void
+}>()
+
 const { t } = useI18n()
 const { ready, initialize, setSetting } = useSettings()
 const {
@@ -21,9 +30,12 @@ const {
   onlyFavorites,
   onlyChanged,
   roleLabel,
-  changedEntries,
+  bulkResettableChangedEntries,
   changedCount,
   lastResetUndo,
+  lastResetSkippedProtected,
+  lastUndoStaleKeys,
+  resetError,
   isFavorite,
   toggleFavorite,
   filterEntries,
@@ -32,6 +44,8 @@ const {
 } = useSettingsHub()
 
 const localQuery = ref('')
+const writeError = ref<string | null>(null)
+const pendingProtectedReset = ref<SettingEntry | null>(null)
 
 onMounted(async () => {
   await initialize()
@@ -54,12 +68,34 @@ function asBool(entry: SettingEntry): boolean {
   return entry.current_value === 'true' || entry.current_value === '1'
 }
 
+function displayValue(entry: SettingEntry): string {
+  if (isSettingSecret(entry)) {
+    return entry.current_value ? '••••••••' : t('settings.hub.secretUnset')
+  }
+  if (entry.kind === 'json') {
+    return entry.current_value.slice(0, 40)
+  }
+  return entry.current_value
+}
+
 async function setBool(entry: SettingEntry, value: boolean) {
-  await setSetting(entry.key, value ? 'true' : 'false')
+  if (!isSettingRawEditable(entry)) return
+  writeError.value = null
+  try {
+    await setSetting(entry.key, value ? 'true' : 'false', { fromRawEditor: true })
+  } catch (err) {
+    writeError.value = err instanceof Error ? err.message : String(err)
+  }
 }
 
 async function setString(entry: SettingEntry, value: string) {
-  await setSetting(entry.key, value)
+  if (!isSettingRawEditable(entry)) return
+  writeError.value = null
+  try {
+    await setSetting(entry.key, value, { fromRawEditor: true })
+  } catch (err) {
+    writeError.value = err instanceof Error ? err.message : String(err)
+  }
 }
 
 function tierLabel(mode: SettingsTier): string {
@@ -76,8 +112,41 @@ function sourceLabel(entry: SettingEntry): string {
 }
 
 async function resetAllChanged() {
-  const keys = changedEntries.value.map((e) => e.key)
+  writeError.value = null
+  const keys = bulkResettableChangedEntries.value.map((e) => e.key)
   await resetWithUndo(keys)
+}
+
+async function handleSingleReset(entry: SettingEntry) {
+  if (!isSettingRawEditable(entry)) return
+  writeError.value = null
+  if (isSettingProtected(entry)) {
+    pendingProtectedReset.value = entry
+    return
+  }
+  if (isSettingBulkResettable(entry)) {
+    await resetWithUndo([entry.key])
+  }
+}
+
+async function confirmProtectedReset() {
+  const target = pendingProtectedReset.value
+  if (!target) return
+  pendingProtectedReset.value = null
+  writeError.value = null
+  try {
+    await resetWithUndo([target.key], {
+      includeProtected: true,
+      confirmedRelaxation: true,
+    })
+  } catch (err) {
+    writeError.value = err instanceof Error ? err.message : String(err)
+  }
+}
+
+function openDedicatedPanel(entry: SettingEntry) {
+  const section = dedicatedSectionForSetting(entry)
+  if (section) emit('open-section', section)
 }
 </script>
 
@@ -149,7 +218,7 @@ async function resetAllChanged() {
             {{ t('settings.hub.undo') }}
           </AppButton>
           <AppButton
-            v-if="changedCount > 0"
+            v-if="bulkResettableChangedEntries.length > 0"
             variant="ghost"
             size="xs"
             data-testid="settings-reset-all-changed"
@@ -160,6 +229,30 @@ async function resetAllChanged() {
         </div>
       </div>
     </div>
+
+    <AppAlert
+      v-if="writeError || resetError"
+      variant="error"
+      data-testid="settings-policy-error"
+    >
+      {{ writeError || resetError }}
+    </AppAlert>
+
+    <AppAlert
+      v-if="lastUndoStaleKeys.length > 0"
+      variant="warning"
+      data-testid="settings-undo-stale-warning"
+    >
+      {{ t('settings.hub.undoStaleWarning', { count: lastUndoStaleKeys.length }) }}
+    </AppAlert>
+
+    <AppAlert
+      v-if="lastResetSkippedProtected.length > 0"
+      variant="info"
+      data-testid="settings-reset-protected-notice"
+    >
+      {{ t('settings.hub.protectedSkippedNotice', { count: lastResetSkippedProtected.length }) }}
+    </AppAlert>
 
     <!-- Empty filter states -->
     <p v-if="onlyFavorites && filtered.length === 0" class="rounded-xl border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
@@ -210,59 +303,95 @@ async function resetAllChanged() {
               >
                 {{ sourceLabel(entry) }}
               </span>
+              <AppBadge
+                v-if="isSettingProtected(entry)"
+                variant="secondary"
+                :data-testid="`setting-protected-badge-${entry.key}`"
+              >
+                {{ t('settings.hub.protectedBadge') }}
+              </AppBadge>
               <code class="basis-full break-all text-xs text-muted-foreground/70">{{ entry.key }}</code>
             </div>
             <p class="text-xs text-muted-foreground mt-0.5">{{ entry.description }}</p>
           </div>
 
           <div class="flex w-full md:w-auto shrink-0 items-center gap-2">
-            <!-- bool (immediate toggle) -->
-            <label v-if="entry.kind === 'bool'" class="inline-flex min-h-11 min-w-11 items-center cursor-pointer">
-              <input
-                type="checkbox"
-                :id="`setting-${entry.key}`"
-                :checked="asBool(entry)"
-                @change="setBool(entry, ($event.target as HTMLInputElement).checked)"
+            <!-- Protected / dedicated-panel-only settings cannot be bypassed in the raw editor -->
+            <template v-if="!isSettingRawEditable(entry)">
+              <code
+                class="text-xs text-muted-foreground bg-muted/40 px-2 py-1 rounded max-w-[14rem] truncate"
+                :data-testid="`setting-readonly-value-${entry.key}`"
               >
-            </label>
+                {{ displayValue(entry) }}
+              </code>
+              <AppButton
+                v-if="dedicatedSectionForSetting(entry)"
+                variant="outline"
+                size="xs"
+                :data-testid="`setting-open-panel-${entry.key}`"
+                @click="openDedicatedPanel(entry)"
+              >
+                {{ t('settings.hub.manageInPanel') }}
+              </AppButton>
+              <span
+                v-else
+                class="text-xs text-muted-foreground"
+                :data-testid="`setting-dedicated-only-${entry.key}`"
+              >
+                {{ t('settings.hub.dedicatedPanelOnly') }}
+              </span>
+            </template>
 
-            <!-- string -->
-            <AppInput
-              v-else-if="entry.kind === 'string'"
-              :id="`setting-${entry.key}`"
-              :model-value="entry.current_value"
-              class="min-w-0 flex-1 md:w-48"
-              @update:model-value="(v: string) => setString(entry, v)"
-            />
+            <template v-else>
+              <!-- bool (immediate toggle) -->
+              <label v-if="entry.kind === 'bool'" class="inline-flex min-h-11 min-w-11 items-center cursor-pointer">
+                <input
+                  type="checkbox"
+                  :id="`setting-${entry.key}`"
+                  :checked="asBool(entry)"
+                  @change="setBool(entry, ($event.target as HTMLInputElement).checked)"
+                >
+              </label>
 
-            <!-- int / float -->
-            <AppInput
-              v-else-if="entry.kind === 'int' || entry.kind === 'float'"
-              :id="`setting-${entry.key}`"
-              :model-value="entry.current_value"
-              type="number"
-              class="min-w-0 flex-1 md:w-32"
-              @update:model-value="(v: string) => setString(entry, v)"
-            />
+              <!-- string (masked for secrets) -->
+              <AppInput
+                v-else-if="entry.kind === 'string'"
+                :id="`setting-${entry.key}`"
+                :type="isSettingSecret(entry) ? 'password' : 'text'"
+                :model-value="entry.current_value"
+                class="min-w-0 flex-1 md:w-48"
+                @update:model-value="(v: string) => setString(entry, v)"
+              />
 
-            <!-- json -->
-            <code
-              v-else
-              class="text-xs text-muted-foreground bg-muted/40 px-2 py-1 rounded max-w-[14rem] truncate"
-              :title="entry.current_value"
-            >
-              {{ entry.current_value.slice(0, 40) }}
-            </code>
+              <!-- int / float -->
+              <AppInput
+                v-else-if="entry.kind === 'int' || entry.kind === 'float'"
+                :id="`setting-${entry.key}`"
+                :model-value="entry.current_value"
+                type="number"
+                class="min-w-0 flex-1 md:w-32"
+                @update:model-value="(v: string) => setString(entry, v)"
+              />
 
-            <AppButton
-              v-if="!entry.is_default"
-              variant="ghost"
-              size="xs"
-              :data-testid="`setting-reset-${entry.key}`"
-              @click="resetWithUndo([entry.key])"
-            >
-              {{ $t('settings.advanced.reset') }}
-            </AppButton>
+              <!-- json -->
+              <code
+                v-else
+                class="text-xs text-muted-foreground bg-muted/40 px-2 py-1 rounded max-w-[14rem] truncate"
+                :title="isSettingSecret(entry) ? undefined : entry.current_value"
+              >
+                {{ displayValue(entry) }}
+              </code>
+
+              <AppButton
+                v-if="!entry.is_default"
+                variant="ghost"
+                size="xs"
+                :data-testid="`setting-reset-${entry.key}`"
+                @click="handleSingleReset(entry)"
+              >
+                {{ $t('settings.advanced.reset') }}
+              </AppButton>
+            </template>
           </div>
         </div>
       </div>
@@ -271,5 +400,29 @@ async function resetAllChanged() {
     <p class="text-xs text-muted-foreground px-1">
       {{ $t('settings.advanced.syncNote') }}
     </p>
+
+    <AppModal
+      :open="pendingProtectedReset !== null"
+      :title="t('settings.hub.confirmRelaxTitle')"
+      max-width="26rem"
+      @close="pendingProtectedReset = null"
+    >
+      <p class="text-sm text-muted-foreground mb-4">
+        {{ t('settings.hub.confirmRelaxBody', { label: pendingProtectedReset?.label ?? '' }) }}
+      </p>
+      <div class="flex justify-end gap-2">
+        <AppButton variant="ghost" size="sm" @click="pendingProtectedReset = null">
+          {{ t('common.cancel') }}
+        </AppButton>
+        <AppButton
+          variant="primary"
+          size="sm"
+          data-testid="settings-confirm-protected-reset"
+          @click="confirmProtectedReset"
+        >
+          {{ t('settings.hub.confirmRelaxAction') }}
+        </AppButton>
+      </div>
+    </AppModal>
   </div>
 </template>

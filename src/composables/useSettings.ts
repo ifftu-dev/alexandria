@@ -19,6 +19,25 @@ const { invoke } = useLocalApi()
 
 export type SettingScope = 'sync' | 'device'
 export type SettingKind = 'bool' | 'int' | 'float' | 'string' | 'json'
+export type SettingSensitivity = 'standard' | 'privacy_or_security' | 'internal' | 'secret'
+export type SettingBackupEligibility = 'eligible' | 'excluded'
+export type SettingResetPolicy = 'allow_bulk' | 'protected' | 'forbidden'
+export type SettingRawEditorPolicy = 'editable' | 'dedicated_panel_only' | 'hidden'
+export type SettingRoleVisibility = 'all' | 'instructor' | 'guardian'
+export type SettingLogPolicy = 'full' | 'key_only' | 'redacted'
+
+export interface SettingPolicyView {
+  sensitivity: SettingSensitivity
+  sync_category: string | null
+  backup_eligibility: SettingBackupEligibility
+  reset_policy: SettingResetPolicy
+  raw_editor: SettingRawEditorPolicy
+  role_visibility: SettingRoleVisibility
+  log_policy: SettingLogPolicy
+  policy_control: boolean
+  ipc_mutable: boolean
+  dedicated_section: string | null
+}
 
 export interface SettingEntry {
   key: string
@@ -30,6 +49,37 @@ export interface SettingEntry {
   default_value: string
   current_value: string
   is_default: boolean
+  policy?: SettingPolicyView
+}
+
+export interface BulkResetSnapshotItem {
+  key: string
+  previous_value: string
+  previous_updated_at: string | null
+}
+
+export interface BulkResetOutcome {
+  profile_id: string
+  reset_keys: string[]
+  skipped_protected: string[]
+  skipped_forbidden: string[]
+  undo_snapshot: BulkResetSnapshotItem[]
+}
+
+export interface BulkUndoOutcome {
+  applied: boolean
+  restored_keys: string[]
+  stale_keys: string[]
+}
+
+export interface SettingWriteOptions {
+  fromRawEditor?: boolean
+  confirmedRelaxation?: boolean
+}
+
+export interface BulkResetOptions {
+  includeProtected?: boolean
+  confirmedRelaxation?: boolean
 }
 
 // Module-level singleton state.
@@ -37,6 +87,7 @@ const entries = ref<SettingEntry[]>([])
 const ready = ref(false)
 const loading = ref(false)
 const refreshError = ref<string | null>(null)
+const cacheGenerationRef = ref(0)
 let unlisten: UnlistenFn | null = null
 let cacheGeneration = 0
 let initialization: Promise<void> | null = null
@@ -49,6 +100,7 @@ let initialization: Promise<void> | null = null
  */
 export function clearSettingsCache(): void {
   cacheGeneration++
+  cacheGenerationRef.value = cacheGeneration
   entries.value = []
   ready.value = false
   loading.value = false
@@ -121,9 +173,20 @@ function initialize(): Promise<void> {
   return initialization
 }
 
-async function setSetting(key: string, value: string): Promise<void> {
+async function setSetting(
+  key: string,
+  value: string,
+  options?: SettingWriteOptions,
+): Promise<void> {
   const generation = cacheGeneration
-  await invoke('set_setting', { key, value })
+  const payload: Record<string, unknown> = { key, value }
+  if (options?.fromRawEditor !== undefined) {
+    payload.fromRawEditor = options.fromRawEditor
+  }
+  if (options?.confirmedRelaxation !== undefined) {
+    payload.confirmedRelaxation = options.confirmedRelaxation
+  }
+  await invoke('set_setting', payload)
   if (generation !== cacheGeneration) return
   // Optimistic local update so callers see the new value immediately.
   const found = entries.value.find((e) => e.key === key)
@@ -133,15 +196,75 @@ async function setSetting(key: string, value: string): Promise<void> {
   }
 }
 
-async function resetSetting(key: string): Promise<void> {
+async function resetSetting(
+  key: string,
+  options?: SettingWriteOptions,
+): Promise<void> {
   const generation = cacheGeneration
-  await invoke('reset_setting', { key })
+  const payload: Record<string, unknown> = { key }
+  if (options?.fromRawEditor !== undefined) {
+    payload.fromRawEditor = options.fromRawEditor
+  }
+  if (options?.confirmedRelaxation !== undefined) {
+    payload.confirmedRelaxation = options.confirmedRelaxation
+  }
+  await invoke('reset_setting', payload)
   if (generation !== cacheGeneration) return
   const found = entries.value.find((e) => e.key === key)
   if (found) {
     found.current_value = found.default_value
     found.is_default = true
   }
+}
+
+async function resetSettingsBulk(
+  keys: string[],
+  options?: BulkResetOptions,
+): Promise<BulkResetOutcome> {
+  const generation = cacheGeneration
+  const payload: Record<string, unknown> = { keys }
+  if (options?.includeProtected !== undefined) {
+    payload.includeProtected = options.includeProtected
+  }
+  if (options?.confirmedRelaxation !== undefined) {
+    payload.confirmedRelaxation = options.confirmedRelaxation
+  }
+  const outcome = await invoke<BulkResetOutcome>('reset_settings_bulk', payload)
+  if (generation !== cacheGeneration) return outcome
+  const resetSet = new Set(outcome.reset_keys)
+  for (const entry of entries.value) {
+    if (resetSet.has(entry.key)) {
+      entry.current_value = entry.default_value
+      entry.is_default = true
+    }
+  }
+  return outcome
+}
+
+async function undoSettingsBulkReset(
+  profileId: string,
+  snapshot: BulkResetSnapshotItem[],
+): Promise<BulkUndoOutcome> {
+  const generation = cacheGeneration
+  const outcome = await invoke<BulkUndoOutcome>('undo_settings_bulk_reset', {
+    profileId,
+    snapshot,
+  })
+  if (generation !== cacheGeneration) return outcome
+  if (outcome.applied) {
+    const bySnapKey = new Map(snapshot.map((item) => [item.key, item.previous_value]))
+    const restoredSet = new Set(outcome.restored_keys)
+    for (const entry of entries.value) {
+      if (restoredSet.has(entry.key)) {
+        const prev = bySnapKey.get(entry.key)
+        if (prev !== undefined) {
+          entry.current_value = prev
+          entry.is_default = false
+        }
+      }
+    }
+  }
+  return outcome
 }
 
 // ── Type coercion helpers ───────────────────────────────────────
@@ -186,10 +309,13 @@ export function useSettings() {
     ready: readonly(ready),
     loading: readonly(loading),
     refreshError: readonly(refreshError),
+    cacheGeneration: readonly(cacheGenerationRef),
     initialize,
     refresh,
     setSetting,
     resetSetting,
+    resetSettingsBulk,
+    undoSettingsBulkReset,
   }
 }
 

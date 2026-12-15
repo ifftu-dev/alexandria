@@ -11,7 +11,12 @@ use crate::db::executor::DatabaseWorkload;
 use crate::notifications;
 use crate::profile::scope::ProfileLease;
 use crate::profile::scope::ProfileState as State;
-use crate::settings::{registry::SettingEntry, store::SettingsError, SettingsStore};
+use crate::settings::{
+    policy::{self, ResetPolicy},
+    registry::SettingEntry,
+    store::{BulkResetOutcome, BulkResetSnapshotItem, BulkUndoOutcome, SettingsError},
+    SettingsStore,
+};
 use crate::AppState;
 
 #[derive(Clone, Serialize)]
@@ -45,17 +50,9 @@ fn map_settings_error(e: SettingsError) -> String {
     e.to_string()
 }
 
-/// Internal state keys managed exclusively by dedicated domain commands
-/// (`commands::sync`, `credentials::disclosure`). Generic `set_setting` and
-/// `reset_setting` IPC calls must never overwrite or clear them.
-const IPC_PROTECTED_KEYS: &[&str] = &[
-    crate::p2p::sync::backup::setting_keys::SYNC_RESTORED_LOCAL_HOLD.key,
-    crate::p2p::sync::backup::setting_keys::SYNC_PENDING_CONFLICTS.key,
-    crate::credentials::disclosure::settings::PRIVACY_CREDENTIAL_DISCLOSURE_HISTORY.key,
-];
-
 fn ensure_ipc_mutable(key: &str) -> Result<(), String> {
-    if IPC_PROTECTED_KEYS.contains(&key) {
+    let key_policy = policy::policy_for_key(key);
+    if !key_policy.ipc_mutable {
         return Err(format!(
             "setting `{key}` is managed internally and cannot be modified or reset via generic settings IPC"
         ));
@@ -87,17 +84,24 @@ pub async fn set_setting(
     state: State<'_, AppState>,
     key: String,
     value: String,
+    from_raw_editor: Option<bool>,
+    confirmed_relaxation: Option<bool>,
 ) -> Result<(), String> {
     ensure_ipc_mutable(&key)?;
     let changed_key = key.clone();
     let lease = state.profile_lease();
+    let raw_editor = from_raw_editor.unwrap_or(false);
+    let confirmed = confirmed_relaxation.unwrap_or(!raw_editor);
     state
         .db_executor
         .execute(
             DatabaseWorkload::Learner,
             lease.clone(),
             "settings.set",
-            move |db| SettingsStore::set_raw(db.conn(), &key, &value).map_err(map_settings_error),
+            move |db| {
+                SettingsStore::set_raw_checked(db.conn(), &key, &value, raw_editor, confirmed)
+                    .map_err(map_settings_error)
+            },
         )
         .await?;
     emit_changed(&app, Some(&changed_key));
@@ -111,22 +115,100 @@ pub async fn reset_setting(
     app: AppHandle,
     state: State<'_, AppState>,
     key: String,
+    from_raw_editor: Option<bool>,
+    confirmed_relaxation: Option<bool>,
 ) -> Result<(), String> {
     ensure_ipc_mutable(&key)?;
+    if policy::policy_for_key(&key).reset_policy == ResetPolicy::Forbidden {
+        return Err(format!(
+            "setting `{key}` is managed internally and cannot be reset via generic settings IPC"
+        ));
+    }
     let changed_key = key.clone();
     let lease = state.profile_lease();
+    let raw_editor = from_raw_editor.unwrap_or(false);
+    let confirmed = confirmed_relaxation.unwrap_or(false);
     state
         .db_executor
         .execute(
             DatabaseWorkload::Learner,
             lease.clone(),
             "settings.reset",
-            move |db| SettingsStore::reset(db.conn(), &key).map_err(map_settings_error),
+            move |db| {
+                SettingsStore::reset_checked(db.conn(), &key, raw_editor, confirmed)
+                    .map_err(map_settings_error)
+            },
         )
         .await?;
     emit_changed(&app, Some(&changed_key));
     after_change(&app, lease, vec![changed_key]);
     Ok(())
+}
+
+/// Transactionally reset a batch of settings for the active profile session.
+///
+/// Generic bulk reset (`include_protected = false`) skips all protected
+/// privacy, security, plugin, AI, sharing, integrity, and skill-graph keys.
+/// Relaxing any restriction requires `confirmed_relaxation = true`.
+#[tauri::command]
+pub async fn reset_settings_bulk(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    keys: Vec<String>,
+    include_protected: Option<bool>,
+    confirmed_relaxation: Option<bool>,
+) -> Result<BulkResetOutcome, String> {
+    let lease = state.profile_lease();
+    let session_id = lease.session_id().as_str().to_string();
+    let include_prot = include_protected.unwrap_or(false);
+    let confirmed = confirmed_relaxation.unwrap_or(false);
+    let outcome = state
+        .db_executor
+        .execute(
+            DatabaseWorkload::Learner,
+            lease.clone(),
+            "settings.bulk_reset",
+            move |db| {
+                SettingsStore::bulk_reset(db.conn(), &session_id, &keys, include_prot, confirmed)
+                    .map_err(map_settings_error)
+            },
+        )
+        .await?;
+    if !outcome.reset_keys.is_empty() {
+        emit_changed(&app, None);
+        after_change(&app, lease, outcome.reset_keys.clone());
+    }
+    Ok(outcome)
+}
+
+/// Transactionally undo a prior bulk settings reset for the active profile
+/// session, aborting atomically if any key was modified since the reset.
+#[tauri::command]
+pub async fn undo_settings_bulk_reset(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    profile_id: String,
+    snapshot: Vec<BulkResetSnapshotItem>,
+) -> Result<BulkUndoOutcome, String> {
+    let lease = state.profile_lease();
+    let active_session_id = lease.session_id().as_str().to_string();
+    let outcome = state
+        .db_executor
+        .execute(
+            DatabaseWorkload::Learner,
+            lease.clone(),
+            "settings.bulk_undo",
+            move |db| {
+                SettingsStore::bulk_undo(db.conn(), &active_session_id, &profile_id, &snapshot)
+                    .map_err(map_settings_error)
+            },
+        )
+        .await?;
+    if outcome.applied && !outcome.restored_keys.is_empty() {
+        emit_changed(&app, None);
+        after_change(&app, lease, outcome.restored_keys.clone());
+    }
+    Ok(outcome)
 }
 
 #[cfg(test)]
@@ -139,6 +221,12 @@ mod tests {
             "sync.restored_local_hold",
             "sync.pending_conflicts",
             "privacy.credential_disclosure_history",
+            "automation.reminders",
+            "automation.review_queue",
+            "automation.consumed_keys",
+            "identity.local_did",
+            "p2p.relay_registry_cache",
+            "unknown.unclassified_key",
         ] {
             let err = ensure_ipc_mutable(key)
                 .expect_err(&format!("expected generic settings IPC to reject {key}"));
@@ -157,6 +245,7 @@ mod tests {
             "notifications.quiet_hours_enabled",
             "privacy.credential_stopped_ids",
             "dashboard.widget_config",
+            "automation.rules",
         ] {
             assert!(
                 ensure_ipc_mutable(key).is_ok(),
