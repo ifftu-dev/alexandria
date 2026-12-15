@@ -1781,7 +1781,10 @@ mod tests {
                 "notifications.quiet_hours_enabled",
                 SyncCategoryId::Notifications,
             ),
-            ("notifications.comm_classroom", SyncCategoryId::Notifications),
+            (
+                "notifications.comm_classroom",
+                SyncCategoryId::Notifications,
+            ),
             ("automation.rules", SyncCategoryId::Learning),
         ] {
             assert_eq!(

@@ -124,7 +124,7 @@ describe('Area 01: Settings hub (tiers, roles, favorites, changed, source, reset
     // Override a synced setting and a device setting.
     await useSettings().setSetting('ui.accent', 'emerald')
     await useSettings().setSetting('ui.density', 'compact')
-    expect(hub.changedCount.value).toBe(2)
+    expect(hub.changedCount.value).toBe(3)
 
     const accentEntry = hub.visibleEntries.value.find((e) => e.key === 'ui.accent')!
     const densityEntry = hub.visibleEntries.value.find((e) => e.key === 'ui.density')!

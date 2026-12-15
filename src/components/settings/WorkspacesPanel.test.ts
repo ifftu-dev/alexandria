@@ -25,6 +25,7 @@ vi.mock('@/composables/useProfiles', () => ({
   useProfiles: () => ({
     activeProfileId: activeProfileIdRef,
   }),
+  onProfileReady: vi.fn(() => () => {}),
   onProfileLocked: (cb: () => void) => {
     mocks.profileLockedCallbacks.push(cb)
     return () => {
