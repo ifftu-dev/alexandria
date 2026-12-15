@@ -195,3 +195,112 @@ describe('scoped handlers', () => {
     expect(calls).toHaveLength(3)
   })
 })
+
+describe('validation, conflict handling, recording suspension, and reset', () => {
+  it('validates candidate combos and rejects bare modifiers and unmodified reserved keys', async () => {
+    const { validateKeyCombo } = await import('@/composables/useKeyboardShortcuts')
+    expect(validateKeyCombo(combo({ key: 'Meta' }))).toEqual({ valid: false, reason: 'bare-modifier' })
+    expect(validateKeyCombo(combo({ key: '' }))).toEqual({ valid: false, reason: 'empty-key' })
+    expect(validateKeyCombo(combo({ key: 'Tab', mod: false }))).toEqual({ valid: false, reason: 'reserved-key' })
+    expect(validateKeyCombo(combo({ key: 'Escape', mod: false }))).toEqual({ valid: false, reason: 'reserved-key' })
+    expect(validateKeyCombo(combo({ key: '/', mod: false }))).toEqual({ valid: true })
+    expect(validateKeyCombo(combo({ key: 'k', mod: true }))).toEqual({ valid: true })
+  })
+
+  it('detects physical-key conflicts for punctuation bindings', async () => {
+    const { combosConflict } = await import('@/composables/useKeyboardShortcuts')
+    const helpA = combo({ key: '?', shift: true, code: 'Slash' })
+    const helpB = combo({ key: '/', shift: true, code: 'Slash' })
+    const differentMod = combo({ key: '?', shift: false, code: 'Slash' })
+    expect(combosConflict(helpA, helpB)).toBe(true)
+    expect(combosConflict(helpA, differentMod)).toBe(false)
+  })
+
+  it('rejects duplicate bindings by default and swaps cleanly when requested', async () => {
+    const { useKeyboardShortcuts } = await import('@/composables/useKeyboardShortcuts')
+    const { shortcuts, updateShortcut, resetAll } = useKeyboardShortcuts()
+    resetAll()
+
+    const toggleSidebarDefault = { ...shortcuts['toggle-sidebar']!.keys }
+    const searchDefault = { ...shortcuts.search!.keys }
+
+    const rejected = updateShortcut('search', toggleSidebarDefault)
+    expect(rejected.status).toBe('conflict')
+    if (rejected.status === 'conflict') {
+      expect(rejected.conflictWith.id).toBe('toggle-sidebar')
+    }
+    expect(shortcuts.search!.keys.key).toBe(searchDefault.key)
+
+    const swapped = updateShortcut('search', toggleSidebarDefault, { onConflict: 'swap' })
+    expect(swapped.status).toBe('swapped')
+    expect(shortcuts.search!.keys.key).toBe(toggleSidebarDefault.key)
+    expect(shortcuts['toggle-sidebar']!.keys.key).toBe(searchDefault.key)
+
+    resetAll()
+  })
+
+  it('resolves conflicts cleanly when resetting a single shortcut whose default was reassigned', async () => {
+    const { useKeyboardShortcuts } = await import('@/composables/useKeyboardShortcuts')
+    const { shortcuts, updateShortcut, resetShortcut, resetAll } = useKeyboardShortcuts()
+    resetAll()
+
+    const searchDefault = { ...shortcuts.search!.keys }
+    const sidebarDefault = { ...shortcuts['toggle-sidebar']!.keys }
+
+    // Swap search and toggle-sidebar so toggle-sidebar now holds search's default.
+    updateShortcut('search', sidebarDefault, { onConflict: 'swap' })
+    expect(shortcuts['toggle-sidebar']!.keys.key).toBe(searchDefault.key)
+
+    // Resetting search restores its default without leaving duplicate bindings.
+    resetShortcut('search')
+    expect(shortcuts.search!.keys.key).toBe(searchDefault.key)
+    expect(shortcuts['toggle-sidebar']!.keys.key).toBe(sidebarDefault.key)
+
+    resetAll()
+  })
+
+  it('suspends global keydown dispatch while recording a new shortcut', async () => {
+    const { mount } = await import('@vue/test-utils')
+    const { defineComponent, h } = await import('vue')
+    const { useKeyboardShortcuts, suspendShortcutDispatch } = await import('@/composables/useKeyboardShortcuts')
+
+    let fired = 0
+    const wrapper = mount(defineComponent({
+      setup() {
+        const { registerAction } = useKeyboardShortcuts()
+        registerAction('focus-search', () => { fired += 1 })
+        return () => h('div')
+      },
+    }), { attachTo: document.body })
+
+    const fireSlash = () => {
+      const event = new KeyboardEvent('keydown', { key: '/', bubbles: true, cancelable: true })
+      document.body.dispatchEvent(event)
+      return event
+    }
+
+    const release = suspendShortcutDispatch()
+    expect(fireSlash().defaultPrevented).toBe(false)
+    expect(fired).toBe(0)
+
+    release()
+    expect(fireSlash().defaultPrevented).toBe(true)
+    expect(fired).toBe(1)
+
+    wrapper.unmount()
+  })
+
+  it('isolates bindings on profile lock and clears stale localStorage cache', async () => {
+    const { useKeyboardShortcuts, resetShortcutsForProfileLock } = await import('@/composables/useKeyboardShortcuts')
+    const { shortcuts, updateShortcut, resetAll } = useKeyboardShortcuts()
+    resetAll()
+
+    updateShortcut('search', combo({ key: 'k', mod: true }))
+    expect(shortcuts.search!.keys.key).toBe('k')
+    expect(localStorage.getItem('alexandria-keyboard-shortcuts')).toContain('"k"')
+
+    resetShortcutsForProfileLock()
+    expect(shortcuts.search!.keys.key).toBe('f')
+    expect(localStorage.getItem('alexandria-keyboard-shortcuts')).toBeNull()
+  })
+})
