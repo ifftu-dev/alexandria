@@ -443,6 +443,91 @@ pub mod keys {
         default: || "all".to_string(),
     };
 
+    // ── Role-scoped preferences (Instructor / Classrooms / Guardian / Organisations) ──
+    pub const INSTRUCTOR_DASHBOARD_DENSITY: SettingKey<String> = SettingKey {
+        key: "instructor.dashboard_density",
+        scope: Scope::Sync,
+        allowed_values: Some(&["comfortable", "compact"]),
+        category: "Instructor",
+        label: "Instructor dashboard row density",
+        description: "Comfortable or compact table spacing on the instructor dashboard.",
+        default: || "comfortable".to_string(),
+    };
+
+    pub const INSTRUCTOR_DASHBOARD_SORT: SettingKey<String> = SettingKey {
+        key: "instructor.dashboard_sort",
+        scope: Scope::Sync,
+        allowed_values: Some(&["recent_activity", "pending_reviews", "enrollments", "title"]),
+        category: "Instructor",
+        label: "Instructor dashboard default sort",
+        description:
+            "Default sort order for the course overview table on the instructor dashboard.",
+        default: || "recent_activity".to_string(),
+    };
+
+    pub const INSTRUCTOR_DASHBOARD_SHOW_DRAFTS: SettingKey<bool> = SettingKey {
+        key: "instructor.dashboard_show_drafts",
+        scope: Scope::Sync,
+        allowed_values: None,
+        category: "Instructor",
+        label: "Show draft courses on instructor dashboard",
+        description:
+            "Include unpublished drafts alongside published courses on the instructor dashboard.",
+        default: || true,
+    };
+
+    pub const CLASSROOMS_DEFAULT_CHANNEL_TYPE: SettingKey<String> = SettingKey {
+        key: "classrooms.default_channel_type",
+        scope: Scope::Sync,
+        allowed_values: Some(&["text", "announcement"]),
+        category: "Classrooms",
+        label: "Default new channel type",
+        description: "Preferred channel type pre-selected when creating a classroom channel.",
+        default: || "text".to_string(),
+    };
+
+    pub const CLASSROOMS_MEMBER_PANEL_DEFAULT: SettingKey<bool> = SettingKey {
+        key: "classrooms.member_panel_default",
+        scope: Scope::Device,
+        allowed_values: None,
+        category: "Classrooms",
+        label: "Show classroom member panel by default",
+        description:
+            "Keep the desktop member sidebar open when entering a classroom on this device.",
+        default: || true,
+    };
+
+    pub const CLASSROOMS_OVERRIDES: SettingKey<JsonSetting> = SettingKey {
+        key: "classrooms.classroom_overrides",
+        scope: Scope::Sync,
+        allowed_values: None,
+        category: "Classrooms",
+        label: "Per-classroom personal overrides",
+        description: "Personal per-classroom display preferences (pinned, compact messages, default channel type) keyed by classroom id.",
+        default: || JsonSetting(serde_json::json!({})),
+    };
+
+    pub const GUARDIAN_CHILD_VIEW_OVERRIDES: SettingKey<JsonSetting> = SettingKey {
+        key: "guardian.child_view_overrides",
+        scope: Scope::Sync,
+        allowed_values: None,
+        category: "Guardian",
+        label: "Per-child guardian viewing overrides",
+        description:
+            "Guardian-side per-child viewing preferences (default tab) keyed by guardian link id.",
+        default: || JsonSetting(serde_json::json!({})),
+    };
+
+    pub const ORGANISATIONS_SHOW_REVOKED_GRANTS: SettingKey<bool> = SettingKey {
+        key: "organisations.show_revoked_grants",
+        scope: Scope::Sync,
+        allowed_values: None,
+        category: "Organisations",
+        label: "Expand revoked access grants by default",
+        description: "Keep the list of stopped or withdrawn organisation grants expanded in Organisations access.",
+        default: || false,
+    };
+
     // ── Input ──────────────────────────────────────────────────
     pub const UI_KEYBOARD_SHORTCUTS: SettingKey<JsonSetting> = SettingKey {
         key: "input.keyboard_shortcuts",
@@ -953,6 +1038,14 @@ pub fn all_entries(
         entry!(HOME_WIDGETS),
         entry!(WORKSPACES_LIST),
         entry!(WORKSPACES_ACTIVE_ID),
+        entry!(INSTRUCTOR_DASHBOARD_DENSITY),
+        entry!(INSTRUCTOR_DASHBOARD_SORT),
+        entry!(INSTRUCTOR_DASHBOARD_SHOW_DRAFTS),
+        entry!(CLASSROOMS_DEFAULT_CHANNEL_TYPE),
+        entry!(CLASSROOMS_MEMBER_PANEL_DEFAULT),
+        entry!(CLASSROOMS_OVERRIDES),
+        entry!(GUARDIAN_CHILD_VIEW_OVERRIDES),
+        entry!(ORGANISATIONS_SHOW_REVOKED_GRANTS),
         entry!(UI_SKILL_GRAPH_VIEW),
         entry!(UI_SKILL_GRAPH_EXPANDED_VIEW),
         entry!(UI_KEYBOARD_SHORTCUTS),
@@ -1051,6 +1144,14 @@ pub fn lookup(key: &str) -> Option<KeyMeta> {
     check!(HOME_WIDGETS);
     check!(WORKSPACES_LIST);
     check!(WORKSPACES_ACTIVE_ID);
+    check!(INSTRUCTOR_DASHBOARD_DENSITY);
+    check!(INSTRUCTOR_DASHBOARD_SORT);
+    check!(INSTRUCTOR_DASHBOARD_SHOW_DRAFTS);
+    check!(CLASSROOMS_DEFAULT_CHANNEL_TYPE);
+    check!(CLASSROOMS_MEMBER_PANEL_DEFAULT);
+    check!(CLASSROOMS_OVERRIDES);
+    check!(GUARDIAN_CHILD_VIEW_OVERRIDES);
+    check!(ORGANISATIONS_SHOW_REVOKED_GRANTS);
     check!(UI_SKILL_GRAPH_VIEW);
     check!(UI_SKILL_GRAPH_EXPANDED_VIEW);
     check!(UI_KEYBOARD_SHORTCUTS);
@@ -1242,5 +1343,76 @@ mod tests {
             .expect("input.touch_gesture_bindings registered");
         assert_eq!(bindings.default_value, "{}");
         assert_eq!(bindings.scope, Scope::Device);
+    }
+
+    #[test]
+    fn role_scoped_preference_keys_match_contract() {
+        let entries = all_entries(&std::collections::HashMap::new());
+        let expected = [
+            (
+                "instructor.dashboard_density",
+                Scope::Sync,
+                "string",
+                "comfortable",
+            ),
+            (
+                "instructor.dashboard_sort",
+                Scope::Sync,
+                "string",
+                "recent_activity",
+            ),
+            (
+                "instructor.dashboard_show_drafts",
+                Scope::Sync,
+                "bool",
+                "true",
+            ),
+            (
+                "classrooms.default_channel_type",
+                Scope::Sync,
+                "string",
+                "text",
+            ),
+            (
+                "classrooms.member_panel_default",
+                Scope::Device,
+                "bool",
+                "true",
+            ),
+            ("classrooms.classroom_overrides", Scope::Sync, "json", "{}"),
+            ("guardian.child_view_overrides", Scope::Sync, "json", "{}"),
+            (
+                "organisations.show_revoked_grants",
+                Scope::Sync,
+                "bool",
+                "false",
+            ),
+        ];
+        for (key, scope, kind, default_val) in expected {
+            assert_eq!(lookup_meta(key), Some((scope, kind)), "key {key}");
+            let entry = entries
+                .iter()
+                .find(|e| e.key == key)
+                .unwrap_or_else(|| panic!("missing entry {key}"));
+            assert_eq!(entry.scope, scope, "scope {key}");
+            assert_eq!(entry.kind, kind, "kind {key}");
+            assert_eq!(entry.default_value, default_val, "default {key}");
+        }
+        assert_eq!(
+            lookup("instructor.dashboard_density")
+                .unwrap()
+                .allowed_values,
+            Some(&["comfortable", "compact"][..])
+        );
+        assert_eq!(
+            lookup("instructor.dashboard_sort").unwrap().allowed_values,
+            Some(&["recent_activity", "pending_reviews", "enrollments", "title"][..])
+        );
+        assert_eq!(
+            lookup("classrooms.default_channel_type")
+                .unwrap()
+                .allowed_values,
+            Some(&["text", "announcement"][..])
+        );
     }
 }
