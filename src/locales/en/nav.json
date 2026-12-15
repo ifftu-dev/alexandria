@@ -11,6 +11,7 @@
     "inbox": "Inbox",
     "interviews": "Interviews",
     "myChildren": "My Children",
+    "children": "Children",
     "more": "More",
     "family": "Family",
     "progress": "Progress",
@@ -47,7 +48,11 @@
     "interviewsDesc": "Manage structured interviews and panels.",
     "guardianFamilyDesc": "Weekly family planner and schedules.",
     "guardianChildrenDesc": "View linked children and their learning notebooks.",
-    "guardianProgressDesc": "Recent learning activity and milestones.",
+    "guardianProgressDesc": "Real learning summaries and recent activity across linked children.",
+    "guardianAlertsDesc": "Help requests and pending guardian approvals from your children.",
+    "guardianProgressEmpty": "No child progress summaries received yet.",
+    "guardianAlertsEmpty": "No pending help requests or guardian alerts.",
+    "openAllNotifications": "Open all notifications",
     "hiddenSidebarTitle": "More destinations"
   },
   "goalsBar": {

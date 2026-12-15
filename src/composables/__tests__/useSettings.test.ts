@@ -109,4 +109,33 @@ describe('profile-scoped settings lifecycle', () => {
     await saving
     expect(service.byKey.value.get('ui.theme')?.current_value).toBe('new-profile')
   })
+
+  it('preserves last-known-good entries on transient settings-changed refresh error and clears on retry or profile lock', async () => {
+    const { useSettings, clearSettingsCache } = await freshSettings()
+    const service = useSettings()
+    await service.initialize()
+    expect(service.byKey.value.get('ui.theme')?.current_value).toBe('dark')
+    expect(service.refreshError.value).toBeNull()
+
+    const callback = mocks.listen.mock.calls[0]![1]
+    mocks.invoke.mockRejectedValueOnce(new Error('transient sqlite busy'))
+    await callback()
+
+    // Last-known-good values stay intact; retryable error is surfaced.
+    expect(service.byKey.value.get('ui.theme')?.current_value).toBe('dark')
+    expect(service.ready.value).toBe(true)
+    expect(service.refreshError.value).toContain('transient sqlite busy')
+
+    // Successful retry clears refreshError and updates entries.
+    mocks.invoke.mockResolvedValueOnce([entry('light')])
+    await service.refresh()
+    expect(service.byKey.value.get('ui.theme')?.current_value).toBe('light')
+    expect(service.refreshError.value).toBeNull()
+
+    // Profile lock still immediately clears entries and refreshError.
+    clearSettingsCache()
+    expect(service.entries.value).toEqual([])
+    expect(service.ready.value).toBe(false)
+    expect(service.refreshError.value).toBeNull()
+  })
 })

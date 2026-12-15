@@ -2,6 +2,7 @@
 import { useHaptics } from '@/composables/useHaptics'
 import { useI18n } from 'vue-i18n'
 import { useRouter, useRoute } from 'vue-router'
+import { useSetting } from '@/composables/useSettings'
 import { useNavigationLayout, type NavDestination } from '@/composables/useNavigationLayout'
 
 const { t } = useI18n()
@@ -9,15 +10,30 @@ const router = useRouter()
 const route = useRoute()
 const haptics = useHaptics()
 const { mobileTabs } = useNavigationLayout()
+const guardianStartScreen = useSetting<string>('guardian.start_screen')
+
+function effectiveGuardianTab(): string {
+  const q = route.query.tab
+  if (typeof q === 'string' && q) return q
+  return guardianStartScreen.ref.value === 'planner' ? 'planner' : 'notebooks'
+}
 
 function isActive(tab: NavDestination): boolean {
   const [basePath, queryPart] = tab.path.split('?')
+  if (basePath === '/guardian') {
+    if (route.path === '/guardian') {
+      const expectedTab = queryPart ? new URLSearchParams(queryPart).get('tab') : 'notebooks'
+      return effectiveGuardianTab() === expectedTab
+    }
+    // Child detail pages highlight the Children tab.
+    if (route.path.startsWith('/guardian/child/')) {
+      return tab.id === 'guardian-children'
+    }
+    return false
+  }
   if (queryPart) {
     const expectedTab = new URLSearchParams(queryPart).get('tab')
     return route.path === basePath && route.query.tab === expectedTab
-  }
-  if (tab.id === 'guardian-children') {
-    return route.path === '/guardian' && route.query.tab !== 'planner'
   }
   if (tab.id === 'goals' && (route.path === '/skills' || route.path.startsWith('/skills/'))) {
     // Goals includes Skills when Skills isn't its own pinned tab.

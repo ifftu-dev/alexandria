@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { AppButton } from '@/components/ui'
+import ModeSwitcher from '@/components/layout/ModeSwitcher.vue'
 import { useNavigationLayout, type NavDestination } from '@/composables/useNavigationLayout'
 
 const { t } = useI18n()
@@ -36,13 +37,17 @@ function go(path: string) {
         <h1 class="text-2xl font-bold tracking-tight text-foreground">{{ t('nav.more.title') }}</h1>
         <p class="mt-1 text-sm text-muted-foreground">{{ t('nav.more.subtitle') }}</p>
       </div>
-      <AppButton
-        variant="outline"
-        size="sm"
-        @click="go('/settings/personalization?group=navigation')"
-      >
-        {{ t('nav.more.customizeAction') }}
-      </AppButton>
+      <div class="flex flex-wrap items-center gap-2">
+        <ModeSwitcher />
+        <AppButton
+          variant="outline"
+          size="sm"
+          data-testid="more-customize-btn"
+          @click="go('/settings/personalization?group=navigation')"
+        >
+          {{ t('nav.more.customizeAction') }}
+        </AppButton>
+      </div>
     </header>
 
     <!-- Featured cards: Discussions & Community -->

@@ -450,7 +450,11 @@
     "undoChanges": "Undo last save",
     "resetRoleDefault": "Reset to role default",
     "savedBanner": "Navigation layout saved for this device.",
-    "unsavedChanges": "You have unsaved navigation changes."
+    "unsavedChanges": "You have unsaved navigation changes.",
+    "saveError": "Could not save navigation layout: {msg}",
+    "dragHandle": "Drag {label}",
+    "swapAction": "Swap",
+    "swapHint": "At 5 tabs, drag an item from More onto an active tab to swap them."
   },
   "appearance": {
     "title": "Appearance & Accessibility",

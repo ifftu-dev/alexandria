@@ -55,7 +55,7 @@ watch(() => route.path, () => {
 const { theme, setTheme } = useTheme()
 const { status: p2pStatus, startPolling } = useP2P()
 const { displayName, lockProfile, activeProfile } = useProfiles()
-const { isInstructorMode, toggleMode, canSwitchModes } = useMode()
+const { isInstructorMode, isGuardianMode, toggleMode, canSwitchModes } = useMode()
 const { isInstructor, isParent, refreshAccountStatus } = useAccountStatus()
 const { isMobilePlatform, isMac, platform } = usePlatform()
 const omniSearch = useOmniSearch()
@@ -289,7 +289,7 @@ const avatarEmoji = computed(() => {
         <span class="md:hidden">{{ $t('nav.mode.instructor') }}</span>
       </AppBadge>
       <AppBadge
-        v-else-if="isParent"
+        v-else-if="isGuardianMode"
         class="topbar-mode-badge topbar-mode-badge--guardian"
         :title="$t('nav.topbar.guardianHint')"
       >

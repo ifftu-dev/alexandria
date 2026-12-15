@@ -58,6 +58,9 @@ export interface DesktopRoleLayout {
 
 export type MobileTabsConfig = Partial<Record<NavSurfaceRole, NavDestinationId[]>>
 export type DesktopLayoutConfig = Partial<Record<NavSurfaceRole, Partial<DesktopRoleLayout>>>
+export type TopBarPinnedConfig =
+  | NavDestinationId[]
+  | Partial<Record<NavSurfaceRole, NavDestinationId[]>>
 
 export const MOBILE_TAB_MIN = 3
 export const MOBILE_TAB_MAX = 5
@@ -286,8 +289,9 @@ export const NAV_DESTINATIONS: readonly NavDestination[] = [
   },
   {
     id: 'guardian-children',
-    path: '/guardian',
+    path: '/guardian?tab=notebooks',
     labelKey: 'nav.primary.myChildren',
+    mobileLabelKey: 'nav.primary.children',
     descKey: 'nav.more.guardianChildrenDesc',
     icon: 'M15 19.128a9.38 9.38 0 002.625.372 9.337 9.337 0 004.121-.952 4.125 4.125 0 00-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 018.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0111.964-3.07M12 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zm8.25 2.25a2.625 2.625 0 11-5.25 0 2.625 2.625 0 015.25 0z',
     roles: ['guardian'],
@@ -297,7 +301,7 @@ export const NAV_DESTINATIONS: readonly NavDestination[] = [
   },
   {
     id: 'guardian-progress',
-    path: '/dashboard/activity',
+    path: '/guardian?tab=progress',
     labelKey: 'nav.primary.progress',
     descKey: 'nav.more.guardianProgressDesc',
     icon: 'M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z',
@@ -308,9 +312,9 @@ export const NAV_DESTINATIONS: readonly NavDestination[] = [
   },
   {
     id: 'guardian-alerts',
-    path: '/notifications',
+    path: '/guardian?tab=alerts',
     labelKey: 'nav.primary.alerts',
-    descKey: 'nav.more.notificationsDesc',
+    descKey: 'nav.more.guardianAlertsDesc',
     icon: 'M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9',
     roles: ['guardian'],
     supportsDesktopSidebar: false,
@@ -513,31 +517,70 @@ export function isLandingPermitted(
   hasFullInstructorRole: boolean,
 ): boolean {
   if (path === 'auto') return true
-  const dest = NAV_DESTINATIONS.find((d) => d.path === path && d.supportsLanding)
+  const basePath = path.split('?')[0]
+  const dest = NAV_DESTINATIONS.find(
+    (d) => d.supportsLanding && (d.path === path || d.path.split('?')[0] === basePath),
+  )
   if (!dest) return false
   return isDestinationPermitted(dest, role, hasFullInstructorRole)
 }
 
+function readRolePinnedRaw(
+  cfg: TopBarPinnedConfig | null,
+  role: NavSurfaceRole,
+  activeRole: NavSurfaceRole,
+): unknown {
+  if (!cfg) return []
+  if (Array.isArray(cfg)) {
+    // Legacy flat array applies only to the active role; other roles start empty.
+    return role === activeRole ? cfg : []
+  }
+  if (typeof cfg === 'object') {
+    return cfg[role] ?? []
+  }
+  return []
+}
+
 export function useNavigationLayout() {
-  const { isInstructorMode } = useMode()
+  const modeApi = useMode()
   const { isInstructor, isParent } = useAccountStatus()
 
   const mobileTabsSetting = useSetting<MobileTabsConfig>('nav.mobile_tabs')
   const desktopLayoutSetting = useSetting<DesktopLayoutConfig>('nav.desktop_layout')
-  const topBarPinnedSetting = useSetting<NavDestinationId[]>('nav.topbar_pinned')
+  const topBarPinnedSetting = useSetting<TopBarPinnedConfig>('nav.topbar_pinned')
   const landingPageSetting = useSetting<string>('nav.landing_page')
 
   const activeRole = computed<NavSurfaceRole>(() => {
-    if (isInstructorMode.value) return 'instructor'
+    const m = modeApi.mode?.value
+    if (m === 'instructor' || m === 'guardian' || m === 'learner') return m
+    if (modeApi.isInstructorMode?.value) return 'instructor'
     if (isParent.value) return 'guardian'
     return 'learner'
   })
 
-  const mobileTabIds = computed<NavDestinationId[]>(() => {
+  function getMobileTabsForRole(role: NavSurfaceRole): NavDestinationId[] {
     const cfg = mobileTabsSetting.ref.value
-    const roleCfg = cfg && typeof cfg === 'object' ? cfg[activeRole.value] : undefined
-    return normalizeMobileTabs(roleCfg, activeRole.value, isInstructor.value)
-  })
+    const roleCfg = cfg && typeof cfg === 'object' ? cfg[role] : undefined
+    return normalizeMobileTabs(roleCfg, role, isInstructor.value)
+  }
+
+  function getDesktopLayoutForRole(role: NavSurfaceRole): DesktopRoleLayout {
+    const cfg = desktopLayoutSetting.ref.value
+    const roleCfg = cfg && typeof cfg === 'object' ? cfg[role] : undefined
+    return normalizeDesktopLayout(roleCfg, role, isInstructor.value)
+  }
+
+  function getTopBarPinnedForRole(role: NavSurfaceRole): NavDestinationId[] {
+    const raw = readRolePinnedRaw(topBarPinnedSetting.ref.value, role, activeRole.value)
+    return normalizeTopBarPinned(raw, role, isInstructor.value)
+  }
+
+  function getLandingPageForRole(role: NavSurfaceRole): string {
+    const val = landingPageSetting.ref.value ?? 'auto'
+    return isLandingPermitted(val, role, isInstructor.value) ? val : 'auto'
+  }
+
+  const mobileTabIds = computed<NavDestinationId[]>(() => getMobileTabsForRole(activeRole.value))
 
   const mobileTabs = computed<NavDestination[]>(() =>
     mobileTabIds.value
@@ -553,11 +596,7 @@ export function useNavigationLayout() {
     )
   })
 
-  const desktopLayout = computed<DesktopRoleLayout>(() => {
-    const cfg = desktopLayoutSetting.ref.value
-    const roleCfg = cfg && typeof cfg === 'object' ? cfg[activeRole.value] : undefined
-    return normalizeDesktopLayout(roleCfg, activeRole.value, isInstructor.value)
-  })
+  const desktopLayout = computed<DesktopRoleLayout>(() => getDesktopLayoutForRole(activeRole.value))
 
   const desktopPrimaryNav = computed<NavDestination[]>(() => {
     const hiddenSet = new Set(desktopLayout.value.hidden)
@@ -574,7 +613,7 @@ export function useNavigationLayout() {
   )
 
   const topBarPinnedIds = computed<NavDestinationId[]>(() =>
-    normalizeTopBarPinned(topBarPinnedSetting.ref.value, activeRole.value, isInstructor.value),
+    getTopBarPinnedForRole(activeRole.value),
   )
 
   const topBarPinned = computed<NavDestination[]>(() =>
@@ -583,10 +622,7 @@ export function useNavigationLayout() {
       .filter((d): d is NavDestination => Boolean(d)),
   )
 
-  const landingPage = computed<string>(() => {
-    const val = landingPageSetting.ref.value ?? 'auto'
-    return isLandingPermitted(val, activeRole.value, isInstructor.value) ? val : 'auto'
-  })
+  const landingPage = computed<string>(() => getLandingPageForRole(activeRole.value))
 
   async function saveMobileTabsForRole(role: NavSurfaceRole, ids: NavDestinationId[]) {
     const current =
@@ -632,18 +668,50 @@ export function useNavigationLayout() {
     }
   }
 
-  async function saveTopBarPinned(ids: NavDestinationId[]) {
-    await topBarPinnedSetting.set(normalizeTopBarPinned(ids, activeRole.value, isInstructor.value))
+  async function saveTopBarPinnedForRole(role: NavSurfaceRole, ids: NavDestinationId[]) {
+    const prev = topBarPinnedSetting.ref.value
+    const map: Partial<Record<NavSurfaceRole, NavDestinationId[]>> =
+      prev && !Array.isArray(prev) && typeof prev === 'object'
+        ? { ...prev }
+        : Array.isArray(prev) && prev.length > 0
+          ? { [activeRole.value]: prev }
+          : {}
+    map[role] = normalizeTopBarPinned(ids, role, isInstructor.value)
+    await topBarPinnedSetting.set(map)
   }
 
-  async function saveLandingPage(path: string) {
+  async function resetTopBarPinnedForRole(role: NavSurfaceRole) {
+    const prev = topBarPinnedSetting.ref.value
+    if (!prev || Array.isArray(prev)) {
+      await topBarPinnedSetting.reset()
+      return
+    }
+    const map = { ...prev }
+    delete map[role]
+    if (Object.keys(map).length === 0) {
+      await topBarPinnedSetting.reset()
+    } else {
+      await topBarPinnedSetting.set(map)
+    }
+  }
+
+  async function saveTopBarPinned(ids: NavDestinationId[]) {
+    await saveTopBarPinnedForRole(activeRole.value, ids)
+  }
+
+  async function saveLandingPageForRole(role: NavSurfaceRole, path: string) {
     if (path === 'auto') {
       await landingPageSetting.reset()
       return
     }
-    if (isLandingPermitted(path, activeRole.value, isInstructor.value)) {
-      await landingPageSetting.set(path)
+    const canonical = path.split('?')[0] ?? path
+    if (isLandingPermitted(canonical, role, isInstructor.value)) {
+      await landingPageSetting.set(canonical)
     }
+  }
+
+  async function saveLandingPage(path: string) {
+    await saveLandingPageForRole(activeRole.value, path)
   }
 
   return {
@@ -659,11 +727,18 @@ export function useNavigationLayout() {
     topBarPinnedIds,
     topBarPinned,
     landingPage,
+    getMobileTabsForRole,
+    getDesktopLayoutForRole,
+    getTopBarPinnedForRole,
+    getLandingPageForRole,
     saveMobileTabsForRole,
     resetMobileTabsForRole,
     saveDesktopLayoutForRole,
     resetDesktopLayoutForRole,
+    saveTopBarPinnedForRole,
+    resetTopBarPinnedForRole,
     saveTopBarPinned,
+    saveLandingPageForRole,
     saveLandingPage,
   }
 }

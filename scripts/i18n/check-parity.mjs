@@ -179,6 +179,7 @@ const PENDING_TRANSLATION = [
   // appearance preview, Home widgets, private workspaces). English-only pending
   // the next translation pass; renders in English via the i18n fallback.
   'nav.primary.more',
+  'nav.primary.children',
   'nav.primary.family',
   'nav.primary.progress',
   'nav.primary.alerts',

@@ -5,7 +5,6 @@ import { useTutoringRoom } from '@/composables/useTutoringRoom'
 import { useInterviews } from '@/composables/useInterviews'
 import { usePlatform } from '@/composables/usePlatform'
 import { useMode } from '@/composables/useMode'
-import { useAccountStatus } from '@/composables/useAccountStatus'
 import { useSettings, useSetting } from '@/composables/useSettings'
 import { useSettleIn } from '@/composables/useMotion'
 import AppSidebar from '@/components/layout/AppSidebar.vue'
@@ -68,8 +67,7 @@ const sidebarCollapsed = computed({
 
 // Mode/role drive the accent strip on the shell (see main.css
 // `[data-mode]` / `[data-role]`) so the active surface is obvious.
-const { mode } = useMode()
-const { isParent } = useAccountStatus()
+const { mode, isGuardianMode } = useMode()
 
 onMounted(() => useSettings().initialize())
 
@@ -83,7 +81,7 @@ function toggleSidebar() {
     class="flex flex-col h-full overflow-hidden bg-background"
     :class="fullScreenTask && route.name !== 'learn' ? 'full-screen-task' : 'safe-area-top safe-area-lr'"
     :data-mode="mode === 'instructor' ? 'instructor' : undefined"
-    :data-role="isParent ? 'parent' : undefined"
+    :data-role="isGuardianMode ? 'parent' : undefined"
   >
     <!-- Topbar — spans full width above everything -->
     <AppTopBar v-if="!fullScreenTask" :sidebar-collapsed="sidebarCollapsed" @toggle-sidebar="toggleSidebar" />
