@@ -837,7 +837,7 @@ pub mod keys {
     };
 
     pub use crate::p2p::sync::backup::setting_keys::{
-        SYNC_CATEGORIES, SYNC_CONFLICT_STRATEGY, SYNC_PENDING_CONFLICTS,
+        SYNC_CATEGORIES, SYNC_CONFLICT_STRATEGY, SYNC_PENDING_CONFLICTS, SYNC_RESTORED_LOCAL_HOLD,
     };
 
     pub use crate::settings::plugin_automation_keys::{
@@ -1263,6 +1263,7 @@ pub fn all_entries(
         entry!(SYNC_CATEGORIES),
         entry!(SYNC_CONFLICT_STRATEGY),
         entry!(SYNC_PENDING_CONFLICTS),
+        entry!(SYNC_RESTORED_LOCAL_HOLD),
         entry!(PLUGINS_SAFE_MODE),
         entry!(PLUGINS_ALLOW_PERSISTENT_GRANTS),
         entry!(DASHBOARD_WIDGET_CONFIG),
@@ -1395,6 +1396,7 @@ pub fn lookup(key: &str) -> Option<KeyMeta> {
     check!(SYNC_CATEGORIES);
     check!(SYNC_CONFLICT_STRATEGY);
     check!(SYNC_PENDING_CONFLICTS);
+    check!(SYNC_RESTORED_LOCAL_HOLD);
     check!(PLUGINS_SAFE_MODE);
     check!(PLUGINS_ALLOW_PERSISTENT_GRANTS);
     check!(DASHBOARD_WIDGET_CONFIG);
@@ -1739,6 +1741,7 @@ mod tests {
             ("sync.categories", Scope::Sync, "json"),
             ("sync.conflict_strategy", Scope::Device, "string"),
             ("sync.pending_conflicts", Scope::Device, "json"),
+            ("sync.restored_local_hold", Scope::Device, "json"),
         ];
         for (key, scope, kind) in expected {
             assert_eq!(lookup_meta(key), Some((scope, kind)), "key {key}");

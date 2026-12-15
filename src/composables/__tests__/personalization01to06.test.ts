@@ -65,6 +65,9 @@ function buildRegistry(): SettingEntry[] {
     makeEntry({ key: 'guardian.start_screen', category: 'Guardian', default_value: 'notebooks', current_value: 'notebooks' }),
     makeEntry({ key: 'instructor.graph_prefs', kind: 'json', category: 'Skill graph', default_value: '{}', current_value: '{}' }),
     makeEntry({ key: 'cardano.chain_endpoint', scope: 'device', category: 'Cardano', default_value: '', current_value: '' }),
+    makeEntry({ key: 'sync.restored_local_hold', scope: 'device', kind: 'json', category: 'Sync', default_value: '[]', current_value: '["ui.theme"]', is_default: false }),
+    makeEntry({ key: 'sync.pending_conflicts', scope: 'device', kind: 'json', category: 'Sync', default_value: '[]', current_value: '[{"key":"ui.accent"}]', is_default: false }),
+    makeEntry({ key: 'automation.review_queue', scope: 'device', kind: 'json', category: 'Automation', default_value: '[]', current_value: '[{"id":"draft-1"}]', is_default: false }),
   ]
 }
 
@@ -141,8 +144,15 @@ describe('Area 01: Settings hub (tiers, roles, favorites, changed, source, reset
     expect(hub.filterEntries('').some((e) => e.key === 'ui.accent')).toBe(false)
 
     // Reset with undo
-    await hub.resetWithUndo(['ui.accent', 'ui.density'])
+    await hub.resetWithUndo(['ui.accent', 'ui.density', 'sync.restored_local_hold', 'sync.pending_conflicts', 'automation.review_queue'])
     expect(hub.visibleEntries.value.find((e) => e.key === 'ui.accent')!.is_default).toBe(true)
+    // Internal holds, pending conflicts, and review queues stay hidden and untouched by Settings resets.
+    expect(hub.visibleEntries.value.some((e) => e.key === 'sync.restored_local_hold')).toBe(false)
+    expect(hub.visibleEntries.value.some((e) => e.key === 'sync.pending_conflicts')).toBe(false)
+    expect(hub.visibleEntries.value.some((e) => e.key === 'automation.review_queue')).toBe(false)
+    expect(store.find((e) => e.key === 'sync.restored_local_hold')!.current_value).toBe('["ui.theme"]')
+    expect(store.find((e) => e.key === 'sync.pending_conflicts')!.current_value).toBe('[{"key":"ui.accent"}]')
+    expect(store.find((e) => e.key === 'automation.review_queue')!.current_value).toBe('[{"id":"draft-1"}]')
     await hub.undoLastReset()
     expect(hub.visibleEntries.value.find((e) => e.key === 'ui.accent')!.current_value).toBe('emerald')
     expect(hub.visibleEntries.value.find((e) => e.key === 'ui.density')!.current_value).toBe('compact')

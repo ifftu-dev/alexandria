@@ -13,6 +13,12 @@ const INTERNAL_KEYS = new Set([
   'ui.window_geometry',
   'p2p.relay_registry_cache',
   'identity.local_did',
+  // Device-internal sync holds, pending conflict queues, and automation review
+  // queues must never be exposed to raw edits or cleared by bulk Settings reset.
+  'sync.restored_local_hold',
+  'sync.pending_conflicts',
+  'automation.review_queue',
+  'automation.reminders',
 ])
 
 const ESSENTIAL_CATEGORIES = new Set([
@@ -134,6 +140,7 @@ export function useSettingsHub() {
   async function resetWithUndo(keys: string[]): Promise<void> {
     const snapshot: { key: string; value: string }[] = []
     for (const key of keys) {
+      if (INTERNAL_KEYS.has(key)) continue
       const entry = entries.value.find((e) => e.key === key)
       if (entry && !entry.is_default) {
         snapshot.push({ key, value: entry.current_value })
