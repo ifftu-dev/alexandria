@@ -35,12 +35,17 @@ const busy = ref(false)
 const error = ref('')
 const confirmingStopId = ref<string | null>(null)
 
-const isProfileDiscoverable = computed(() => profileDiscoverable.ref.value !== false)
-const isProfileShowBio = computed(() => profileShowBio.ref.value !== false)
-const isProfileShowAvatar = computed(() => profileShowAvatar.ref.value !== false)
+const isProfileDiscoverable = computed(() => profileDiscoverable.ref.value === true)
+const isProfileShowBio = computed(() => profileShowBio.ref.value === true)
+const isProfileShowAvatar = computed(() => profileShowAvatar.ref.value === true)
 const isSharingEnabled = computed(() => sharingEnabled.ref.value !== false)
-const isShareLinksEnabled = computed(() => shareLinksEnabled.ref.value !== false)
+const isShareLinksEnabled = computed(() => shareLinksEnabled.ref.value === true)
 const isSelectiveOnly = computed(() => selectiveOnly.ref.value === true)
+
+const stoppedIdsCorrupt = computed(() => {
+  const raw = stoppedIdsSetting.ref.value
+  return raw !== null && (!Array.isArray(raw) || raw.some((x) => typeof x !== 'string'))
+})
 
 const stoppedIds = computed<string[]>(() => {
   const raw = stoppedIdsSetting.ref.value
@@ -48,6 +53,11 @@ const stoppedIds = computed<string[]>(() => {
 })
 
 const stoppedSet = computed(() => new Set(stoppedIds.value))
+
+const historyCorrupt = computed(() => {
+  const raw = historySetting.ref.value
+  return raw !== null && !Array.isArray(raw)
+})
 
 const history = computed<DisclosureHistoryEntry[]>(() => {
   const raw = historySetting.ref.value
@@ -73,12 +83,21 @@ async function runUpdate(action: () => Promise<void>, errorKey: 'profile.privacy
 }
 
 async function stopCredential(credentialId: string) {
+  if (stoppedIdsCorrupt.value) {
+    error.value = t('credentials.disclosure.saveFailed', { error: 'stopped sharing list unreadable' })
+    confirmingStopId.value = null
+    return
+  }
   if (stoppedSet.value.has(credentialId)) return
   const next = [...stoppedIds.value, credentialId]
   await runUpdate(() => stoppedIdsSetting.set(next), 'credentials.disclosure.saveFailed')
 }
 
 async function resumeCredential(credentialId: string) {
+  if (stoppedIdsCorrupt.value) {
+    error.value = t('credentials.disclosure.saveFailed', { error: 'stopped sharing list unreadable' })
+    return
+  }
   const next = stoppedIds.value.filter((id) => id !== credentialId)
   await runUpdate(() => stoppedIdsSetting.set(next), 'credentials.disclosure.saveFailed')
 }
@@ -256,7 +275,11 @@ function formatDate(iso: string): string {
         <p class="mt-1 text-xs text-muted-foreground">{{ $t('credentials.disclosure.historyPreservedNote') }}</p>
       </div>
 
-      <p v-if="!history.length" class="text-sm text-muted-foreground" data-testid="disclosure-history-empty">
+      <AppAlert v-if="historyCorrupt" variant="error" data-testid="disclosure-history-corrupt">
+        {{ $t('credentials.disclosure.saveFailed', { error: 'disclosure history unreadable' }) }}
+      </AppAlert>
+
+      <p v-else-if="!history.length" class="text-sm text-muted-foreground" data-testid="disclosure-history-empty">
         {{ $t('credentials.disclosure.historyEmpty') }}
       </p>
 

@@ -37,18 +37,33 @@ beforeEach(() => {
 })
 
 describe('PrivacyDisclosurePanel', () => {
-  it('controls profile discoverability, bio, and avatar visibility', async () => {
+  it('defaults to private on missing/loading state and requires explicit opt-in', async () => {
     const wrapper = render()
     await flushPromises()
 
-    await wrapper.find('[data-testid=switch-profile-show-bio]').trigger('click')
-    expect(store.setters['privacy.profile_show_bio']).toHaveBeenCalledWith(false)
+    // While settings are missing/null, profile publishing, bio, avatar, and public share links are all off.
+    expect(wrapper.find('[data-testid=switch-profile-discoverable]').attributes('aria-checked')).toBe('false')
+    expect(wrapper.find('[data-testid=switch-profile-show-bio]').attributes('aria-checked')).toBe('false')
+    expect(wrapper.find('[data-testid=switch-profile-show-bio]').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('[data-testid=switch-profile-show-avatar]').attributes('aria-checked')).toBe('false')
+    expect(wrapper.find('[data-testid=switch-profile-show-avatar]').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('[data-testid=switch-credential-share-links]').attributes('aria-checked')).toBe('false')
 
+    // Explicit opt-in to discoverable enables bio/avatar controls while keeping them off until opted in.
     await wrapper.find('[data-testid=switch-profile-discoverable]').trigger('click')
     await flushPromises()
-    expect(store.setters['privacy.profile_discoverable']).toHaveBeenCalledWith(false)
-    expect(wrapper.find('[data-testid=switch-profile-show-bio]').attributes('disabled')).toBeDefined()
-    expect(wrapper.find('[data-testid=switch-profile-show-avatar]').attributes('disabled')).toBeDefined()
+    expect(store.setters['privacy.profile_discoverable']).toHaveBeenCalledWith(true)
+    expect(wrapper.find('[data-testid=switch-profile-show-bio]').attributes('disabled')).toBeUndefined()
+    expect(wrapper.find('[data-testid=switch-profile-show-bio]').attributes('aria-checked')).toBe('false')
+
+    await wrapper.find('[data-testid=switch-profile-show-bio]').trigger('click')
+    await wrapper.find('[data-testid=switch-profile-show-avatar]').trigger('click')
+    await wrapper.find('[data-testid=switch-credential-share-links]').trigger('click')
+    await flushPromises()
+
+    expect(store.setters['privacy.profile_show_bio']).toHaveBeenCalledWith(true)
+    expect(store.setters['privacy.profile_show_avatar']).toHaveBeenCalledWith(true)
+    expect(store.setters['privacy.credential_share_links_enabled']).toHaveBeenCalledWith(true)
   })
 
   it('pauses future credential sharing while displaying preservation notice', async () => {
@@ -91,7 +106,9 @@ describe('PrivacyDisclosurePanel', () => {
     // Click Stop future sharing -> opens confirmation dialog -> confirm.
     await wrapper.find('[data-testid="stop-sharing-urn:uuid:cred-1"]').trigger('click')
     await flushPromises()
-    const confirmBtn = wrapper.findAll('button').find((b) => b.text() === en.credentials.disclosure.stopAction && b.attributes('data-testid') !== 'stop-sharing-urn:uuid:cred-1')
+    const confirmBtn = wrapper
+      .findAll('button')
+      .find((b) => b.text() === en.credentials.disclosure.stopAction && b.attributes('data-testid') !== 'stop-sharing-urn:uuid:cred-1')
     expect(confirmBtn).toBeDefined()
     await confirmBtn!.trigger('click')
     await flushPromises()
@@ -105,5 +122,40 @@ describe('PrivacyDisclosurePanel', () => {
     await wrapper.find('[data-testid="resume-sharing-urn:uuid:cred-1"]').trigger('click')
     await flushPromises()
     expect(store.setters['privacy.credential_stopped_ids']).toHaveBeenCalledWith([])
+  })
+
+  it('refuses stop/resume mutations and warns when stopped list or history is corrupt', async () => {
+    const entries: DisclosureHistoryEntry[] = [
+      {
+        id: 'evt-1',
+        credential_id: 'urn:uuid:cred-1',
+        kind: 'share_file',
+        audience: null,
+        revealed_fields: [],
+        shared_at: '2026-10-01T10:00:00Z',
+      },
+    ]
+    store.values['privacy.credential_disclosure_history'] = ref(entries)
+    store.values['privacy.credential_stopped_ids'] = ref({ corrupt: true })
+
+    const wrapper = render()
+    await flushPromises()
+
+    await wrapper.find('[data-testid="stop-sharing-urn:uuid:cred-1"]').trigger('click')
+    await flushPromises()
+    const confirmBtn = wrapper
+      .findAll('button')
+      .find((b) => b.text() === en.credentials.disclosure.stopAction && b.attributes('data-testid') !== 'stop-sharing-urn:uuid:cred-1')
+    await confirmBtn!.trigger('click')
+    await flushPromises()
+
+    expect(store.setters['privacy.credential_stopped_ids']).not.toHaveBeenCalled()
+    expect(wrapper.find('[data-testid=privacy-disclosure-error]').exists()).toBe(true)
+
+    // Corrupt disclosure history surfaces an error alert instead of claiming empty history.
+    store.values['privacy.credential_disclosure_history'].value = { corrupt: true }
+    await flushPromises()
+    expect(wrapper.find('[data-testid=disclosure-history-corrupt]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid=disclosure-history-empty]').exists()).toBe(false)
   })
 })

@@ -124,14 +124,15 @@ pub fn create_presentation_impl(
     let envelope =
         sign_presentation(presentation, subject_signing_key).map_err(|e| e.to_string())?;
     for cid in &req.credential_ids {
-        let _ = crate::credentials::disclosure::record_disclosure(
+        crate::credentials::disclosure::record_disclosure(
             conn,
             cid,
             crate::credentials::disclosure::DisclosureKind::SelectivePresentation,
             Some(req.audience.clone()),
             req.reveal.clone(),
             &created,
-        );
+        )
+        .map_err(|e| e.to_string())?;
     }
     Ok(envelope)
 }

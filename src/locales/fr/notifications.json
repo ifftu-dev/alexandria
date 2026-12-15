@@ -114,34 +114,34 @@
     "permissionDenied": "Le système bloque les bannières. Autorisez Alexandria dans les réglages de notification de l’appareil.",
     "permissionPromptUnavailable": "Le système n’a pas pu demander l’autorisation. Autorisez Alexandria dans les réglages de notification de l’appareil.",
     "availability": {
-      "title": "Availability",
-      "description": "Choose whether new notifications may interrupt you with banners. Your inbox still records allowed updates.",
-      "available": "Available",
-      "availableHint": "Deliver banners normally outside quiet hours.",
-      "focus": "Focus",
-      "focusHint": "Silence non-urgent banners while keeping your inbox updated.",
-      "dnd": "Do not disturb",
-      "dndHint": "Silence all non-urgent interruptions immediately."
+      "title": "Disponibilité",
+      "description": "Choisissez si les nouvelles notifications peuvent vous interrompre par des bannières. Votre boîte de réception enregistre toujours les mises à jour autorisées.",
+      "available": "Disponible",
+      "availableHint": "Affiche les bannières normalement en dehors des heures calmes.",
+      "focus": "Concentration",
+      "focusHint": "Coupe les bannières non urgentes tout en gardant votre boîte de réception à jour.",
+      "dnd": "Ne pas déranger",
+      "dndHint": "Coupe immédiatement toutes les interruptions non urgentes."
     },
     "quietHours": {
-      "title": "Quiet hours",
-      "enabled": "Enable quiet hours",
-      "enabledHint": "Silence non-urgent banners during a daily window in your local time.",
-      "start": "Start time",
-      "end": "End time",
-      "overnightHint": "Spans overnight into the next morning.",
-      "urgentOverride": "Allow urgent safety alerts",
-      "urgentOverrideHint": "Let urgent safety alerts interrupt even during quiet hours, Focus, or Do not disturb."
+      "title": "Heures calmes",
+      "enabled": "Activer les heures calmes",
+      "enabledHint": "Coupe les bannières non urgentes pendant une plage quotidienne à votre heure locale.",
+      "start": "Heure de début",
+      "end": "Heure de fin",
+      "overnightHint": "S’étend pendant la nuit jusqu’au lendemain matin.",
+      "urgentOverride": "Autoriser les alertes de sécurité urgentes",
+      "urgentOverrideHint": "Laisse les alertes de sécurité urgentes vous interrompre même pendant les heures calmes, Concentration ou Ne pas déranger."
     },
     "communication": {
-      "title": "Communication categories",
-      "description": "Choose which kinds of updates are recorded and delivered.",
-      "classroom": "Classroom activity",
-      "classroomHint": "Classroom calls and requests to join classrooms you moderate.",
-      "credentials": "Credentials",
-      "credentialsHint": "New verified credentials issued to your profile.",
-      "interviews": "Interviews, offers, and requests",
-      "interviewsHint": "Interview invitations, open rooms, offers, access requests, and assessment requests."
+      "title": "Catégories de communication",
+      "description": "Choisissez quels types de mises à jour sont enregistrés et envoyés.",
+      "classroom": "Activité de classe",
+      "classroomHint": "Appels de classe et demandes d’adhésion aux classes que vous modérez.",
+      "credentials": "Attestations",
+      "credentialsHint": "Nouvelles attestations vérifiées émises pour votre profil.",
+      "interviews": "Entretiens, offres et demandes",
+      "interviewsHint": "Invitations d’entretien, salles ouvertes, offres, demandes d’accès et demandes d’évaluation."
     }
   }
 }

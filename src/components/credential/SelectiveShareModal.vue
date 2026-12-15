@@ -24,6 +24,7 @@ const stoppedIdsSetting = useSetting<string[]>('privacy.credential_stopped_ids')
 const isSharingPaused = computed(() => sharingEnabled.ref.value === false)
 const isCredentialStopped = computed(() => {
   const raw = stoppedIdsSetting.ref.value
+  if (raw !== null && (!Array.isArray(raw) || raw.some((x) => typeof x !== 'string'))) return true
   const id = presentForm.value.credential_id.trim()
   return Boolean(id) && Array.isArray(raw) && raw.includes(id)
 })

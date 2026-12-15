@@ -109,14 +109,14 @@
     }
   },
   "privacy": {
-    "title": "Profile privacy",
-    "description": "Control whether your public profile can be published and which details are included.",
-    "discoverable": "Allow public profile publishing",
-    "discoverableHint": "Allow publishing your public profile to the network. Turning this off stops future public snapshots while preserving existing records.",
-    "showBio": "Include bio in published profile",
-    "showBioHint": "Include your bio when publishing your public profile.",
-    "showAvatar": "Include avatar in published profile",
-    "showAvatarHint": "Include your avatar when publishing your public profile.",
-    "saveFailed": "Could not save privacy setting: {error}"
+    "title": "প্রোফাইল গোপনীয়তা",
+    "description": "আপনার পাবলিক প্রোফাইল প্রকাশ করা যাবে কিনা এবং কোন তথ্য অন্তর্ভুক্ত থাকবে তা নিয়ন্ত্রণ করুন।",
+    "discoverable": "পাবলিক প্রোফাইল প্রকাশের অনুমতি দিন",
+    "discoverableHint": "নেটওয়ার্কে আপনার পাবলিক প্রোফাইল প্রকাশের অনুমতি দিন। বন্ধ করলে বিদ্যমান রেকর্ড অক্ষত রেখে ভবিষ্যৎ প্রকাশনা বন্ধ হয়।",
+    "showBio": "প্রকাশিত প্রোফাইলে বায়ো অন্তর্ভুক্ত করুন",
+    "showBioHint": "আপনার পাবলিক প্রোফাইল প্রকাশের সময় বায়ো অন্তর্ভুক্ত করুন।",
+    "showAvatar": "প্রকাশিত প্রোফাইলে অ্যাভাটার অন্তর্ভুক্ত করুন",
+    "showAvatarHint": "আপনার পাবলিক প্রোফাইল প্রকাশের সময় অ্যাভাটার অন্তর্ভুক্ত করুন।",
+    "saveFailed": "গোপনীয়তা সেটিং সংরক্ষণ করা যায়নি: {error}"
   }
 }

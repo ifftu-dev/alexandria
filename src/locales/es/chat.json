@@ -373,20 +373,20 @@
     }
   },
   "controls": {
-    "title": "AI & memory controls",
-    "description": "Control where AI requests may go, when you review them, and how learning memory is used.",
-    "localOnly": "Use local models only",
-    "localOnlyHint": "Keep AI requests on this device or your own network. Remote providers and remote AI services are refused with no silent fallback.",
-    "localOnlyActiveNote": "Remote providers are blocked. Alexandria will never silently fall back to a remote model.",
-    "reviewBeforeSend": "Explicit review before sending",
-    "reviewBeforeSendHint": "Show the destination, attached lessons, and memory items before the first message of a chat and whenever anything changes.",
-    "autoTitles": "Automatic chat titles",
-    "autoTitlesHint": "After the first exchange, make one short request on the same model to name the chat.",
-    "memoryEnabled": "Include saved learning memory",
-    "memoryEnabledHint": "Send approved preferences and observations with chat requests. Turning this off stops sending memory without deleting saved items.",
-    "memoryProposals": "Allow memory suggestions for review",
-    "memoryProposalsHint": "Let AI replies propose new memory items for you to approve, edit, or dismiss. Nothing is saved automatically.",
-    "memoryProposalsDisabledByMemory": "Turn on saved learning memory above to allow AI replies to suggest new items.",
-    "saveFailed": "Could not save preference: {error}"
+    "title": "Controles de IA y memoria",
+    "description": "Controla adónde pueden ir las solicitudes de IA, cuándo las revisas y cómo se usa la memoria de aprendizaje.",
+    "localOnly": "Usar solo modelos locales",
+    "localOnlyHint": "Mantén las solicitudes de IA en este dispositivo o en tu propia red. Los proveedores y servicios remotos de IA se rechazan sin respaldo silencioso.",
+    "localOnlyActiveNote": "Los proveedores remotos están bloqueados. Alexandria nunca recurrirá silenciosamente a un modelo remoto.",
+    "reviewBeforeSend": "Revisión explícita antes de enviar",
+    "reviewBeforeSendHint": "Muestra el destino, las lecciones adjuntas y los elementos de memoria antes del primer mensaje de un chat y cada vez que algo cambie.",
+    "autoTitles": "Títulos automáticos de chat",
+    "autoTitlesHint": "Tras el primer intercambio, realiza una breve solicitud al mismo modelo para nombrar el chat.",
+    "memoryEnabled": "Incluir memoria de aprendizaje guardada",
+    "memoryEnabledHint": "Envía preferencias y observaciones aprobadas con las solicitudes de chat. Desactivar esto deja de enviarla sin borrar los elementos guardados.",
+    "memoryProposals": "Permitir sugerencias de memoria para revisión",
+    "memoryProposalsHint": "Permite que las respuestas de IA propongan nuevos elementos de memoria para que los apruebes, edites o descartes. Nada se guarda automáticamente.",
+    "memoryProposalsDisabledByMemory": "Activa la memoria de aprendizaje guardada arriba para permitir que las respuestas de IA sugieran nuevos elementos.",
+    "saveFailed": "No se pudo guardar la preferencia: {error}"
   }
 }

@@ -44,11 +44,16 @@ const stoppedIdsSetting = useSetting<string[]>('privacy.credential_stopped_ids')
 
 const isSharingPaused = computed(() => sharingEnabled.ref.value === false)
 const isSelectiveOnly = computed(() => selectiveOnly.ref.value === true)
+const isStoppedListCorrupt = computed(() => {
+  const raw = stoppedIdsSetting.ref.value
+  return raw !== null && (!Array.isArray(raw) || raw.some((x) => typeof x !== 'string'))
+})
 const stoppedIds = computed(() => {
   const raw = stoppedIdsSetting.ref.value
   return new Set(Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string') : [])
 })
 const chosenStopped = computed(() => {
+  if (isStoppedListCorrupt.value) return true
   const id = flow.chosen.value?.id
   return id ? stoppedIds.value.has(id) : false
 })
@@ -139,7 +144,7 @@ function close() {
           <button
             type="button"
             class="share-row pressable flex w-full items-center gap-3 p-3 text-start transition-colors hover:bg-muted/40 disabled:opacity-50"
-            :disabled="isSharingPaused || isSelectiveOnly || stoppedIds.has(row.id)"
+            :disabled="isSharingPaused || isSelectiveOnly || isStoppedListCorrupt || stoppedIds.has(row.id)"
             @click="flow.choose(row)"
           >
             <span

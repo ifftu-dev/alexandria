@@ -114,34 +114,34 @@
     "permissionDenied": "సిస్టమ్ బ్యానర్లను నిరోధిస్తోంది. పరికర నోటిఫికేషన్ సెట్టింగ్‌లలో Alexandria ను అనుమతించండి.",
     "permissionPromptUnavailable": "సిస్టమ్ అనుమతి అడగలేకపోయింది. పరికర నోటిఫికేషన్ సెట్టింగ్‌లలో Alexandria ను అనుమతించండి.",
     "availability": {
-      "title": "Availability",
-      "description": "Choose whether new notifications may interrupt you with banners. Your inbox still records allowed updates.",
-      "available": "Available",
-      "availableHint": "Deliver banners normally outside quiet hours.",
-      "focus": "Focus",
-      "focusHint": "Silence non-urgent banners while keeping your inbox updated.",
-      "dnd": "Do not disturb",
-      "dndHint": "Silence all non-urgent interruptions immediately."
+      "title": "లభ్యత",
+      "description": "కొత్త నోటిఫికేషన్‌లు బ్యానర్‌లతో మిమ్మల్ని అంతరాయం కలిగించవచ్చో లేదో ఎంచుకోండి. మీ ఇన్‌బాక్స్ అనుమతించిన అప్‌డేట్‌లను నమోదు చేస్తూనే ఉంటుంది.",
+      "available": "అందుబాటులో",
+      "availableHint": "నిశ్శబ్ద గంటల వెలుపల బ్యానర్‌లను సాధారణంగా చూపండి.",
+      "focus": "ఫోకస్",
+      "focusHint": "ఇన్‌బాక్స్‌ను అప్‌డేట్‌గా ఉంచుతూ అత్యవసరం కాని బ్యానర్‌లను నిశ్శబ్దంగా ఉంచండి.",
+      "dnd": "అంతరాయం కలిగించవద్దు",
+      "dndHint": "అత్యవసరం కాని అన్ని అంతరాయాలను వెంటనే నిశ్శబ్దం చేయండి."
     },
     "quietHours": {
-      "title": "Quiet hours",
-      "enabled": "Enable quiet hours",
-      "enabledHint": "Silence non-urgent banners during a daily window in your local time.",
-      "start": "Start time",
-      "end": "End time",
-      "overnightHint": "Spans overnight into the next morning.",
-      "urgentOverride": "Allow urgent safety alerts",
-      "urgentOverrideHint": "Let urgent safety alerts interrupt even during quiet hours, Focus, or Do not disturb."
+      "title": "నిశ్శబ్ద గంటలు",
+      "enabled": "నిశ్శబ్ద గంటలను ప్రారంభించండి",
+      "enabledHint": "మీ స్థానిక సమయంలో రోజువారీ వ్యవధిలో అత్యవసరం కాని బ్యానర్‌లను నిశ్శబ్దంగా ఉంచండి.",
+      "start": "ప్రారంభ సమయం",
+      "end": "ముగింపు సమయం",
+      "overnightHint": "రాత్రంతా మరుసటి ఉదయం వరకు కొనసాగుతుంది.",
+      "urgentOverride": "అత్యవసర భద్రతా హెచ్చరికలను అనుమతించండి",
+      "urgentOverrideHint": "నిశ్శబ్ద గంటలు, ఫోకస్ లేదా అంతరాయం కలిగించవద్దు సమయంలో కూడా అత్యవసర భద్రతా హెచ్చరికలను అనుమతించండి."
     },
     "communication": {
-      "title": "Communication categories",
-      "description": "Choose which kinds of updates are recorded and delivered.",
-      "classroom": "Classroom activity",
-      "classroomHint": "Classroom calls and requests to join classrooms you moderate.",
-      "credentials": "Credentials",
-      "credentialsHint": "New verified credentials issued to your profile.",
-      "interviews": "Interviews, offers, and requests",
-      "interviewsHint": "Interview invitations, open rooms, offers, access requests, and assessment requests."
+      "title": "కమ్యూనికేషన్ వర్గాలు",
+      "description": "ఏ రకమైన అప్‌డేట్‌లు నమోదు చేయబడి పంపిణీ చేయబడాలో ఎంచుకోండి.",
+      "classroom": "క్లాస్‌రూమ్ కార్యకలాపాలు",
+      "classroomHint": "క్లాస్‌రూమ్ కాల్స్ మరియు మీరు మోడరేట్ చేసే క్లాస్‌రూమ్‌లలో చేరడానికి అభ్యర్థనలు.",
+      "credentials": "క్రెడెన్షియల్స్",
+      "credentialsHint": "మీ ప్రొఫైల్‌కు జారీ చేయబడిన కొత్త ధృవీకరించిన క్రెడెన్షియల్స్.",
+      "interviews": "ఇంటర్వ్యూలు, ఆఫర్లు మరియు అభ్యర్థనలు",
+      "interviewsHint": "ఇంటర్వ్యూ ఆహ్వానాలు, తెరిచిన రూమ్‌లు, ఆఫర్లు, యాక్సెస్ అభ్యర్థనలు మరియు అసెస్‌మెంట్ అభ్యర్థనలు."
     }
   }
 }

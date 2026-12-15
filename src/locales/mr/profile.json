@@ -109,14 +109,14 @@
     }
   },
   "privacy": {
-    "title": "Profile privacy",
-    "description": "Control whether your public profile can be published and which details are included.",
-    "discoverable": "Allow public profile publishing",
-    "discoverableHint": "Allow publishing your public profile to the network. Turning this off stops future public snapshots while preserving existing records.",
-    "showBio": "Include bio in published profile",
-    "showBioHint": "Include your bio when publishing your public profile.",
-    "showAvatar": "Include avatar in published profile",
-    "showAvatarHint": "Include your avatar when publishing your public profile.",
-    "saveFailed": "Could not save privacy setting: {error}"
+    "title": "प्रोफाइल गोपनीयता",
+    "description": "तुमचे सार्वजनिक प्रोफाइल प्रकाशित केले जाऊ शकते का आणि त्यात कोणता तपशील समाविष्ट असेल ते नियंत्रित करा.",
+    "discoverable": "सार्वजनिक प्रोफाइल प्रकाशनास परवानगी द्या",
+    "discoverableHint": "नेटवर्कवर तुमचे सार्वजनिक प्रोफाइल प्रकाशित करण्याची परवानगी द्या. बंद केल्यास विद्यमान नोंदी जतन राहून पुढील प्रकाशन थांबते.",
+    "showBio": "प्रकाशित प्रोफाइलमध्ये बायो समाविष्ट करा",
+    "showBioHint": "तुमचे सार्वजनिक प्रोफाइल प्रकाशित करताना बायो समाविष्ट करा.",
+    "showAvatar": "प्रकाशित प्रोफाइलमध्ये अवतार समाविष्ट करा",
+    "showAvatarHint": "तुमचे सार्वजनिक प्रोफाइल प्रकाशित करताना अवतार समाविष्ट करा.",
+    "saveFailed": "गोपनीयता सेटिंग जतन करता आली नाही: {error}"
   }
 }

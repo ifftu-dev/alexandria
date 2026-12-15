@@ -373,20 +373,20 @@
     }
   },
   "controls": {
-    "title": "AI & memory controls",
-    "description": "Control where AI requests may go, when you review them, and how learning memory is used.",
-    "localOnly": "Use local models only",
-    "localOnlyHint": "Keep AI requests on this device or your own network. Remote providers and remote AI services are refused with no silent fallback.",
-    "localOnlyActiveNote": "Remote providers are blocked. Alexandria will never silently fall back to a remote model.",
-    "reviewBeforeSend": "Explicit review before sending",
-    "reviewBeforeSendHint": "Show the destination, attached lessons, and memory items before the first message of a chat and whenever anything changes.",
-    "autoTitles": "Automatic chat titles",
-    "autoTitlesHint": "After the first exchange, make one short request on the same model to name the chat.",
-    "memoryEnabled": "Include saved learning memory",
-    "memoryEnabledHint": "Send approved preferences and observations with chat requests. Turning this off stops sending memory without deleting saved items.",
-    "memoryProposals": "Allow memory suggestions for review",
-    "memoryProposalsHint": "Let AI replies propose new memory items for you to approve, edit, or dismiss. Nothing is saved automatically.",
-    "memoryProposalsDisabledByMemory": "Turn on saved learning memory above to allow AI replies to suggest new items.",
-    "saveFailed": "Could not save preference: {error}"
+    "title": "Contrôles IA et mémoire",
+    "description": "Contrôlez où les requêtes IA peuvent aller, quand vous les vérifiez et comment la mémoire d’apprentissage est utilisée.",
+    "localOnly": "Utiliser uniquement des modèles locaux",
+    "localOnlyHint": "Gardez les requêtes IA sur cet appareil ou votre propre réseau. Les fournisseurs et services IA distants sont refusés sans bascule silencieuse.",
+    "localOnlyActiveNote": "Les fournisseurs distants sont bloqués. Alexandria ne basculera jamais silencieusement vers un modèle distant.",
+    "reviewBeforeSend": "Vérification explicite avant l’envoi",
+    "reviewBeforeSendHint": "Affiche la destination, les leçons jointes et les éléments de mémoire avant le premier message d’une discussion et à chaque changement.",
+    "autoTitles": "Titres automatiques des discussions",
+    "autoTitlesHint": "Après le premier échange, effectue une courte requête sur le même modèle pour nommer la discussion.",
+    "memoryEnabled": "Inclure la mémoire d’apprentissage enregistrée",
+    "memoryEnabledHint": "Envoie les préférences et observations approuvées avec les requêtes. Désactiver cette option arrête l’envoi sans supprimer les éléments enregistrés.",
+    "memoryProposals": "Autoriser les suggestions de mémoire à vérifier",
+    "memoryProposalsHint": "Permet aux réponses IA de proposer de nouveaux éléments de mémoire à approuver, modifier ou rejeter. Rien n’est enregistré automatiquement.",
+    "memoryProposalsDisabledByMemory": "Activez la mémoire d’apprentissage enregistrée ci-dessus pour autoriser les suggestions.",
+    "saveFailed": "Impossible d’enregistrer la préférence : {error}"
   }
 }

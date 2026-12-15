@@ -373,20 +373,20 @@
     }
   },
   "controls": {
-    "title": "AI & memory controls",
-    "description": "Control where AI requests may go, when you review them, and how learning memory is used.",
-    "localOnly": "Use local models only",
-    "localOnlyHint": "Keep AI requests on this device or your own network. Remote providers and remote AI services are refused with no silent fallback.",
-    "localOnlyActiveNote": "Remote providers are blocked. Alexandria will never silently fall back to a remote model.",
-    "reviewBeforeSend": "Explicit review before sending",
-    "reviewBeforeSendHint": "Show the destination, attached lessons, and memory items before the first message of a chat and whenever anything changes.",
-    "autoTitles": "Automatic chat titles",
-    "autoTitlesHint": "After the first exchange, make one short request on the same model to name the chat.",
-    "memoryEnabled": "Include saved learning memory",
-    "memoryEnabledHint": "Send approved preferences and observations with chat requests. Turning this off stops sending memory without deleting saved items.",
-    "memoryProposals": "Allow memory suggestions for review",
-    "memoryProposalsHint": "Let AI replies propose new memory items for you to approve, edit, or dismiss. Nothing is saved automatically.",
-    "memoryProposalsDisabledByMemory": "Turn on saved learning memory above to allow AI replies to suggest new items.",
-    "saveFailed": "Could not save preference: {error}"
+    "title": "AI اور میموری کنٹرولز",
+    "description": "کنٹرول کریں کہ AI درخواستیں کہاں جا سکتی ہیں، آپ ان کا جائزہ کب لیتے ہیں، اور لرننگ میموری کیسے استعمال ہوتی ہے۔",
+    "localOnly": "صرف لوکل ماڈلز استعمال کریں",
+    "localOnlyHint": "AI درخواستیں اسی ڈیوائس یا آپ کے اپنے نیٹ ورک تک محدود رکھیں۔ ریموٹ فراہم کنندگان اور ریموٹ AI سروسز بغیر کسی خاموش فال بیک کے مسترد کر دی جاتی ہیں۔",
+    "localOnlyActiveNote": "ریموٹ فراہم کنندگان مسدود ہیں۔ Alexandria کبھی خاموشی سے ریموٹ ماڈل پر نہیں جائے گا۔",
+    "reviewBeforeSend": "بھیجنے سے پہلے واضح جائزہ",
+    "reviewBeforeSendHint": "چیٹ کے پہلے پیغام سے پہلے اور جب بھی کچھ بدلے، منزل، منسلک اسباق اور میموری آئٹمز دکھائیں۔",
+    "autoTitles": "خودکار چیٹ عنوانات",
+    "autoTitlesHint": "پہلے تبادلے کے بعد چیٹ کا نام رکھنے کے لیے اسی ماڈل کو ایک مختصر درخواست بھیجیں۔",
+    "memoryEnabled": "محفوظ شدہ لرننگ میموری شامل کریں",
+    "memoryEnabledHint": "چیٹ درخواستوں کے ساتھ منظور شدہ ترجیحات اور مشاہدات بھیجیں۔ اسے بند کرنے سے محفوظ آئٹمز حذف کیے بغیر بھیجنا رک جاتا ہے۔",
+    "memoryProposals": "جائزے کے لیے میموری تجاویز کی اجازت دیں",
+    "memoryProposalsHint": "AI جوابات کو آپ کی منظوری، ترمیم یا مسترد کرنے کے لیے نئے میموری آئٹمز تجویز کرنے دیں۔ کچھ بھی خودکار محفوظ نہیں ہوتا۔",
+    "memoryProposalsDisabledByMemory": "نئے آئٹمز کی تجویز کی اجازت دینے کے لیے اوپر محفوظ شدہ لرننگ میموری آن کریں۔",
+    "saveFailed": "ترجیح محفوظ نہیں کی جا سکی: {error}"
   }
 }

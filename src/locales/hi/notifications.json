@@ -114,34 +114,34 @@
     "permissionDenied": "सिस्टम बैनर रोक रहा है। डिवाइस की सूचना सेटिंग में Alexandria को अनुमति दें।",
     "permissionPromptUnavailable": "सिस्टम अनुमति नहीं माँग सका। डिवाइस की सूचना सेटिंग में Alexandria को अनुमति दें।",
     "availability": {
-      "title": "Availability",
-      "description": "Choose whether new notifications may interrupt you with banners. Your inbox still records allowed updates.",
-      "available": "Available",
-      "availableHint": "Deliver banners normally outside quiet hours.",
-      "focus": "Focus",
-      "focusHint": "Silence non-urgent banners while keeping your inbox updated.",
-      "dnd": "Do not disturb",
-      "dndHint": "Silence all non-urgent interruptions immediately."
+      "title": "उपलब्धता",
+      "description": "चुनें कि नई सूचनाएँ बैनर के साथ आपको बाधित कर सकती हैं या नहीं। आपका इनबॉक्स अनुमत अपडेट रिकॉर्ड करता रहेगा।",
+      "available": "उपलब्ध",
+      "availableHint": "शांत घंटों के बाहर बैनर सामान्य रूप से दिखाएँ।",
+      "focus": "फ़ोकस",
+      "focusHint": "इनबॉक्स अपडेट रखते हुए गैर-आपातकालीन बैनर शांत रखें।",
+      "dnd": "परेशान न करें",
+      "dndHint": "सभी गैर-आपातकालीन व्यवधान तुरंत शांत करें।"
     },
     "quietHours": {
-      "title": "Quiet hours",
-      "enabled": "Enable quiet hours",
-      "enabledHint": "Silence non-urgent banners during a daily window in your local time.",
-      "start": "Start time",
-      "end": "End time",
-      "overnightHint": "Spans overnight into the next morning.",
-      "urgentOverride": "Allow urgent safety alerts",
-      "urgentOverrideHint": "Let urgent safety alerts interrupt even during quiet hours, Focus, or Do not disturb."
+      "title": "शांत घंटे",
+      "enabled": "शांत घंटे सक्षम करें",
+      "enabledHint": "अपने स्थानीय समय में दैनिक अवधि के दौरान गैर-आपातकालीन बैनर शांत रखें।",
+      "start": "प्रारंभ समय",
+      "end": "समाप्ति समय",
+      "overnightHint": "रात भर अगली सुबह तक लागू रहता है।",
+      "urgentOverride": "आपातकालीन सुरक्षा अलर्ट की अनुमति दें",
+      "urgentOverrideHint": "शांत घंटे, फ़ोकस या परेशान न करें के दौरान भी आपातकालीन सुरक्षा अलर्ट को अनुमति दें।"
     },
     "communication": {
-      "title": "Communication categories",
-      "description": "Choose which kinds of updates are recorded and delivered.",
-      "classroom": "Classroom activity",
-      "classroomHint": "Classroom calls and requests to join classrooms you moderate.",
-      "credentials": "Credentials",
-      "credentialsHint": "New verified credentials issued to your profile.",
-      "interviews": "Interviews, offers, and requests",
-      "interviewsHint": "Interview invitations, open rooms, offers, access requests, and assessment requests."
+      "title": "संचार श्रेणियाँ",
+      "description": "चुनें कि किस प्रकार के अपडेट रिकॉर्ड और वितरित किए जाएँ।",
+      "classroom": "क्लासरूम गतिविधि",
+      "classroomHint": "क्लासरूम कॉल और आपके द्वारा मॉडरेट किए गए क्लासरूम में जुड़ने के अनुरोध।",
+      "credentials": "क्रेडेंशियल",
+      "credentialsHint": "आपके प्रोफ़ाइल को जारी किए गए नए सत्यापित क्रेडेंशियल।",
+      "interviews": "साक्षात्कार, ऑफ़र और अनुरोध",
+      "interviewsHint": "साक्षात्कार निमंत्रण, खुले रूम, ऑफ़र, एक्सेस अनुरोध और मूल्यांकन अनुरोध।"
     }
   }
 }

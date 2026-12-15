@@ -109,14 +109,14 @@
     }
   },
   "privacy": {
-    "title": "Profile privacy",
-    "description": "Control whether your public profile can be published and which details are included.",
-    "discoverable": "Allow public profile publishing",
-    "discoverableHint": "Allow publishing your public profile to the network. Turning this off stops future public snapshots while preserving existing records.",
-    "showBio": "Include bio in published profile",
-    "showBioHint": "Include your bio when publishing your public profile.",
-    "showAvatar": "Include avatar in published profile",
-    "showAvatarHint": "Include your avatar when publishing your public profile.",
-    "saveFailed": "Could not save privacy setting: {error}"
+    "title": "ప్రొఫైల్ గోప్యత",
+    "description": "మీ పబ్లిక్ ప్రొఫైల్ ప్రచురించబడవచ్చో లేదో మరియు ఏ వివరాలు చేర్చబడాలో నియంత్రించండి.",
+    "discoverable": "పబ్లిక్ ప్రొఫైల్ ప్రచురణను అనుమతించండి",
+    "discoverableHint": "నెట్‌వర్క్‌లో మీ పబ్లిక్ ప్రొఫైల్ ప్రచురణను అనుమతించండి. దీన్ని ఆఫ్ చేస్తే ఉన్న రికార్డులను భద్రపరుస్తూ భవిష్యత్ ప్రచురణ ఆగిపోతుంది.",
+    "showBio": "ప్రచురించిన ప్రొఫైల్‌లో బయో చేర్చండి",
+    "showBioHint": "మీ పబ్లిక్ ప్రొఫైల్ ప్రచురించేటప్పుడు మీ బయోని చేర్చండి.",
+    "showAvatar": "ప్రచురించిన ప్రొఫైల్‌లో అవతార్ చేర్చండి",
+    "showAvatarHint": "మీ పబ్లిక్ ప్రొఫైల్ ప్రచురించేటప్పుడు మీ అవతార్‌ను చేర్చండి.",
+    "saveFailed": "గోప్యతా సెట్టింగ్ సేవ్ చేయలేకపోయాము: {error}"
   }
 }

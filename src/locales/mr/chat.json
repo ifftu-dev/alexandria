@@ -373,20 +373,20 @@
     }
   },
   "controls": {
-    "title": "AI & memory controls",
-    "description": "Control where AI requests may go, when you review them, and how learning memory is used.",
-    "localOnly": "Use local models only",
-    "localOnlyHint": "Keep AI requests on this device or your own network. Remote providers and remote AI services are refused with no silent fallback.",
-    "localOnlyActiveNote": "Remote providers are blocked. Alexandria will never silently fall back to a remote model.",
-    "reviewBeforeSend": "Explicit review before sending",
-    "reviewBeforeSendHint": "Show the destination, attached lessons, and memory items before the first message of a chat and whenever anything changes.",
-    "autoTitles": "Automatic chat titles",
-    "autoTitlesHint": "After the first exchange, make one short request on the same model to name the chat.",
-    "memoryEnabled": "Include saved learning memory",
-    "memoryEnabledHint": "Send approved preferences and observations with chat requests. Turning this off stops sending memory without deleting saved items.",
-    "memoryProposals": "Allow memory suggestions for review",
-    "memoryProposalsHint": "Let AI replies propose new memory items for you to approve, edit, or dismiss. Nothing is saved automatically.",
-    "memoryProposalsDisabledByMemory": "Turn on saved learning memory above to allow AI replies to suggest new items.",
-    "saveFailed": "Could not save preference: {error}"
+    "title": "AI आणि मेमरी नियंत्रणे",
+    "description": "AI विनंत्या कुठे जाऊ शकतात, तुम्ही त्यांचे पुनरावलोकन कधी करता आणि लर्निंग मेमरी कशी वापरली जाते ते नियंत्रित करा.",
+    "localOnly": "फक्त लोकल मॉडेल्स वापरा",
+    "localOnlyHint": "AI विनंत्या या डिव्हाइसवर किंवा तुमच्या स्वतःच्या नेटवर्कवर मर्यादित ठेवा. रिमोट प्रदाते आणि रिमोट AI सेवा न कळवता फॉलबॅक न करता नाकारल्या जातात.",
+    "localOnlyActiveNote": "रिमोट प्रदाते अवरोधित आहेत. Alexandria कधीही न कळवता रिमोट मॉडेलवर जाणार नाही.",
+    "reviewBeforeSend": "पाठवण्यापूर्वी स्पष्ट पुनरावलोकन",
+    "reviewBeforeSendHint": "चॅटमधील पहिल्या संदेशापूर्वी आणि काहीही बदलल्यावर गंतव्यस्थान, जोडलेले धडे आणि मेमरी आयटम दाखवा.",
+    "autoTitles": "स्वयंचलित चॅट शीर्षके",
+    "autoTitlesHint": "पहिल्या संवादानंतर चॅटला नाव देण्यासाठी त्याच मॉडेलवर एक लहान विनंती पाठवा.",
+    "memoryEnabled": "जतन केलेली लर्निंग मेमरी समाविष्ट करा",
+    "memoryEnabledHint": "चॅट विनंत्यांसोबत मंजूर प्राधान्ये आणि निरीक्षणे पाठवा. हे बंद केल्यास जतन केलेले आयटम न हटवता पाठवणे थांबते.",
+    "memoryProposals": "पुनरावलोकनासाठी मेमरी सूचनांना परवानगी द्या",
+    "memoryProposalsHint": "AI उत्तरांना तुमच्या मंजुरी, संपादन किंवा नाकारण्यासाठी नवीन मेमरी आयटम सुचवू द्या. काहीही आपोआप जतन होत नाही.",
+    "memoryProposalsDisabledByMemory": "नवीन आयटम सुचवण्यासाठी वरील जतन केलेली लर्निंग मेमरी चालू करा.",
+    "saveFailed": "प्राधान्य जतन करता आले नाही: {error}"
   }
 }

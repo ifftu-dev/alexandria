@@ -114,34 +114,34 @@
     "permissionDenied": "সিস্টেম ব্যানার আটকে দিচ্ছে। ডিভাইসের বিজ্ঞপ্তি সেটিংসে Alexandria-কে অনুমতি দিন।",
     "permissionPromptUnavailable": "সিস্টেম অনুমতি চাইতে পারেনি। ডিভাইসের বিজ্ঞপ্তি সেটিংসে Alexandria-কে অনুমতি দিন।",
     "availability": {
-      "title": "Availability",
-      "description": "Choose whether new notifications may interrupt you with banners. Your inbox still records allowed updates.",
-      "available": "Available",
-      "availableHint": "Deliver banners normally outside quiet hours.",
-      "focus": "Focus",
-      "focusHint": "Silence non-urgent banners while keeping your inbox updated.",
-      "dnd": "Do not disturb",
-      "dndHint": "Silence all non-urgent interruptions immediately."
+      "title": "উপলব্ধতা",
+      "description": "নতুন বিজ্ঞপ্তি ব্যানার দিয়ে আপনাকে বাধা দিতে পারবে কিনা বেছে নিন। আপনার ইনবক্স অনুমোদিত আপডেট সংরক্ষণ করবে।",
+      "available": "উপলব্ধ",
+      "availableHint": "নীরব সময়ের বাইরে স্বাভাবিকভাবে ব্যানার দেখান।",
+      "focus": "ফোকাস",
+      "focusHint": "ইনবক্স আপডেট রেখে অ-জরুরি ব্যানার নীরব রাখুন।",
+      "dnd": "বিরক্ত করবেন না",
+      "dndHint": "তাৎক্ষণিকভাবে সব অ-জরুরি বাধা নীরব করুন।"
     },
     "quietHours": {
-      "title": "Quiet hours",
-      "enabled": "Enable quiet hours",
-      "enabledHint": "Silence non-urgent banners during a daily window in your local time.",
-      "start": "Start time",
-      "end": "End time",
-      "overnightHint": "Spans overnight into the next morning.",
-      "urgentOverride": "Allow urgent safety alerts",
-      "urgentOverrideHint": "Let urgent safety alerts interrupt even during quiet hours, Focus, or Do not disturb."
+      "title": "নীরব সময়",
+      "enabled": "নীরব সময় চালু করুন",
+      "enabledHint": "আপনার স্থানীয় সময়ে দৈনিক নির্দিষ্ট সময়ের জন্য অ-জরুরি ব্যানার নীরব রাখুন।",
+      "start": "শুরুর সময়",
+      "end": "শেষের সময়",
+      "overnightHint": "রাত জুড়ে পরের সকাল পর্যন্ত চলবে।",
+      "urgentOverride": "জরুরি নিরাপত্তা সতর্কতার অনুমতি দিন",
+      "urgentOverrideHint": "নীরব সময়, ফোকাস বা বিরক্ত করবেন না চালু থাকলেও জরুরি নিরাপত্তা সতর্কতা আসতে দিন।"
     },
     "communication": {
-      "title": "Communication categories",
-      "description": "Choose which kinds of updates are recorded and delivered.",
-      "classroom": "Classroom activity",
-      "classroomHint": "Classroom calls and requests to join classrooms you moderate.",
-      "credentials": "Credentials",
-      "credentialsHint": "New verified credentials issued to your profile.",
-      "interviews": "Interviews, offers, and requests",
-      "interviewsHint": "Interview invitations, open rooms, offers, access requests, and assessment requests."
+      "title": "যোগাযোগের বিভাগ",
+      "description": "কোন ধরনের আপডেট সংরক্ষণ ও প্রদান করা হবে তা বেছে নিন।",
+      "classroom": "ক্লাসরুম কার্যক্রম",
+      "classroomHint": "ক্লাসরুম কল এবং আপনার মডারেট করা ক্লাসরুমে যোগ দেওয়ার অনুরোধ।",
+      "credentials": "ক্রেডেনশিয়াল",
+      "credentialsHint": "আপনার প্রোফাইলে ইস্যু করা নতুন যাচাইকৃত ক্রেডেনশিয়াল।",
+      "interviews": "সাক্ষাৎকার, অফার ও অনুরোধ",
+      "interviewsHint": "সাক্ষাৎকারের আমন্ত্রণ, খোলা রুম, অফার, অ্যাক্সেস অনুরোধ এবং মূল্যায়ন অনুরোধ।"
     }
   }
 }

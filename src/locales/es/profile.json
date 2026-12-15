@@ -109,14 +109,14 @@
     }
   },
   "privacy": {
-    "title": "Profile privacy",
-    "description": "Control whether your public profile can be published and which details are included.",
-    "discoverable": "Allow public profile publishing",
-    "discoverableHint": "Allow publishing your public profile to the network. Turning this off stops future public snapshots while preserving existing records.",
-    "showBio": "Include bio in published profile",
-    "showBioHint": "Include your bio when publishing your public profile.",
-    "showAvatar": "Include avatar in published profile",
-    "showAvatarHint": "Include your avatar when publishing your public profile.",
-    "saveFailed": "Could not save privacy setting: {error}"
+    "title": "Privacidad del perfil",
+    "description": "Controla si se puede publicar tu perfil público y qué datos se incluyen.",
+    "discoverable": "Permitir publicación de perfil público",
+    "discoverableHint": "Permite publicar tu perfil público en la red. Desactivar esto detiene futuras publicaciones públicas conservando los registros existentes.",
+    "showBio": "Incluir biografía en el perfil publicado",
+    "showBioHint": "Incluye tu biografía al publicar tu perfil público.",
+    "showAvatar": "Incluir avatar en el perfil publicado",
+    "showAvatarHint": "Incluye tu avatar al publicar tu perfil público.",
+    "saveFailed": "No se pudo guardar la configuración de privacidad: {error}"
   }
 }
