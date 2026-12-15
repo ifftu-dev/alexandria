@@ -115,7 +115,9 @@ const SECTIONS = computed<SectionMeta[]>(() => [
   { id: 'security', label: t('settings.nav.sections.security.label'), desc: t('settings.nav.sections.security.desc'),
     keywords: ['recovery phrase', 'mnemonic', 'export', 'seed', 'lock wallet', 'vault', 'biometric', 'touch id', 'face id', 'password',
                'search history', 'recent searches', 'clear', 'privacy', 'credential sharing', 'disclosure', 'disclosure history', 'selective disclosure', 'stop sharing', 'public profile'],
-    groups: [{ id: 'privacy', keywords: ['privacy', 'search history', 'recent searches', 'clear', 'credential sharing', 'disclosure', 'disclosure history', 'selective disclosure', 'stop sharing', 'public profile'] }] },
+    // Search history sits below the disclosure controls, so its terms land on it directly.
+    groups: [{ id: 'search-history', keywords: ['search history', 'recent searches', 'clear search'] },
+             { id: 'privacy', keywords: ['privacy', 'search history', 'recent searches', 'clear', 'credential sharing', 'disclosure', 'disclosure history', 'selective disclosure', 'stop sharing', 'public profile'] }] },
   { id: 'personalization', label: t('settings.nav.sections.personalization.label'), desc: t('settings.nav.sections.personalization.desc'),
     keywords: ['language', 'locale', 'translation', 'idioma', 'langue', 'भाषा', 'motion', 'animation', 'reduced', 'theme', 'light', 'dark', 'system', 'appearance', 'accent', 'density', 'contrast', 'font', 'navigation', 'mobile tabs', 'sidebar', 'top bar', 'landing page', 'home', 'widgets', 'dashboard', 'workspaces', 'keyboard shortcuts', 'keybindings', 'hotkeys', 'touch gestures', 'gestures', 'swipe', 'double tap', 'learning', 'reader', 'focus', 'planner', 'revision', 'analytics', 'study', 'notebook', 'notifications', 'quiet hours', 'availability', 'do not disturb', 'dnd', 'urgent alerts'],
     groups: [
@@ -1008,7 +1010,9 @@ function onSectionClick(s: SectionMeta) {
                   <div data-settings-group="privacy" class="scroll-mt-4 space-y-6">
                     <h4 class="settings-group-title">{{ $t('settings.security.privacyTitle') }}</h4>
                     <PrivacyDisclosurePanel />
-                    <SearchHistoryPrivacy />
+                    <div data-settings-group="search-history" class="scroll-mt-4">
+                      <SearchHistoryPrivacy />
+                    </div>
                   </div>
                 </template>
 

@@ -26,7 +26,9 @@ export function reviewBackend(theme: 'light' | 'dark', actor: string) {
       case 'course_staff_get_list': return { payload: { entries: [{ staff_did: 'ta', role: 'teaching_assistant', can_release_grades: false }] } }
       case 'list_settings': {
         const settings = await shell.invoke(command, args) as SettingEntry[]
-        settings.find(s => s.key === 'ui.active_mode')!.current_value = sessionStorage.getItem('review-mode') ?? 'learner'
+        const mode = settings.find(s => s.key === 'ui.active_mode')!
+        mode.current_value = sessionStorage.getItem('review-mode') ?? mode.default_value
+        mode.is_default = mode.current_value === mode.default_value
         return settings
       }
       case 'set_setting': if (args?.key === 'ui.active_mode') sessionStorage.setItem('review-mode', String(args.value)); break

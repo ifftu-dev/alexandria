@@ -35,9 +35,15 @@ export const instructorPhoneTabs = [
   { labelKey: 'nav.primary.more', path: '/more', icon: 'M4 6h16M4 12h16M4 18h16' },
 ] as const
 
-// Titles for routes outside the four tab roots. Pages can supply a more
+// Titles for routes that are not on the tab bar. Tabs are personalised, so
+// any top-level destination can sit behind More. Pages can supply a more
 // specific title once their content is available.
 export const routeTitles: Readonly<Record<string, MessageKey>> = {
+  home: 'nav.primary.home',
+  tutoring: 'nav.sections.liveTutoring',
+  classrooms: 'nav.sections.classrooms',
+  skills: 'nav.sections.skillGraph',
+  'instructor-team': 'instructor.workspace.team',
   courses: 'courses.index.title',
   'course-detail': 'courses.index.title',
   'guardian-children': 'guardian.children.title',

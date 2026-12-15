@@ -300,6 +300,7 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
     // The shell's routes beyond the motion surfaces: the course page and every call.
     ...usesAppLayout ? [
       { path: '/courses/:id', name: 'course-detail', component: () => import('@/pages/courses/Detail.vue') },
+      { path: '/skills', name: 'skills', component: page },
       { path: '/interview-call/:id', name: 'interview-call', component: () => import('@/pages/tutoring/Session.vue') },
       { path: '/interviews/:id', name: 'interview-session', component: () => import('@/pages/interviews/Session.vue') },
       { path: '/panel/:id', name: 'panel-session', component: () => import('@/pages/interviews/Session.vue') },

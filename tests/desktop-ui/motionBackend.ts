@@ -88,7 +88,8 @@ export function motionBackend({ inCall = true, theme = 'light', locale = 'en', i
     ...(developerBuild ? [entry('dev.local_decisions_only', 'device', 'bool', 'false')] : []),
     entry('chat.auto_titles', 'sync', 'bool', 'true'),
     entry('learner.targets', 'sync', 'json', JSON.stringify(goals)),
-    entry('ui.active_mode', 'device', 'string', instructor ? 'instructor' : 'learner'),
+    // Learner is the app default: instructor mode is a stored choice, as it is on a device.
+    { ...entry('ui.active_mode', 'device', 'string', 'learner'), current_value: instructor ? 'instructor' : 'learner', is_default: !instructor },
     entry('ui.theme', 'sync', 'string', theme),
     entry('ui.sidebar_collapsed', 'sync', 'bool', 'false'),
     entry('user.language', 'sync', 'string', locale),
