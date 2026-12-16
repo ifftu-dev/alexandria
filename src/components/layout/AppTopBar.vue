@@ -276,7 +276,13 @@ const avatarEmoji = computed(() => {
           <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
         </svg>
       </button>
-      <h1 ref="phoneHeading" tabindex="-1" class="phone-title truncate font-semibold" :title="phoneTitle">{{ phoneTitle }}</h1>
+      <h1
+        ref="phoneHeading"
+        tabindex="-1"
+        class="phone-title truncate font-semibold"
+        :class="{ 'phone-title--root': tab }"
+        :title="phoneTitle"
+      >{{ phoneTitle }}</h1>
 
       <!-- Unmissable surface indicator: which hat is the user wearing? -->
       <AppBadge
@@ -432,16 +438,21 @@ const avatarEmoji = computed(() => {
       <!-- User avatar with dropdown -->
       <div ref="userMenuRef" class="user-menu relative">
         <button
-          class="flex h-8 w-8 items-center justify-center rounded-full text-xs font-bold text-white transition-shadow hover:shadow-md"
-          :class="avatarBg ? '' : 'bg-gradient-to-br from-primary to-accent'"
-          :style="avatarBg ? { backgroundColor: avatarBg } : {}"
+          class="flex h-8 w-8 items-center justify-center rounded-full"
           :aria-label="$t('nav.userMenu.ariaLabel', { name: displayName || $t('nav.userMenu.defaultName') })"
           aria-haspopup="true"
           :aria-expanded="userMenuOpen"
           @click.stop="userMenuOpen = !userMenuOpen"
         >
-          <span v-if="avatarEmoji" class="text-base leading-none">{{ avatarEmoji }}</span>
-          <span v-else>{{ userInitial() }}</span>
+          <span
+            class="topbar-avatar flex size-8 items-center justify-center rounded-full text-xs font-bold text-white transition-shadow hover:shadow-md"
+            :class="avatarBg ? '' : 'bg-gradient-to-br from-primary to-accent'"
+            :style="avatarBg ? { backgroundColor: avatarBg } : {}"
+            aria-hidden="true"
+          >
+            <span v-if="avatarEmoji" class="text-base leading-none">{{ avatarEmoji }}</span>
+            <span v-else>{{ userInitial() }}</span>
+          </span>
         </button>
 
         <Transition
@@ -831,10 +842,19 @@ const avatarEmoji = computed(() => {
 .phone-control, .phone-title { display: none; }
 
 @media (width < 48rem) {
-  .topbar { min-height: max(48px, 3rem); height: auto; padding-inline: 4px; gap: 0; }
+  .topbar { min-height: max(48px, 3rem); height: auto; padding-inline: 4px 10px; gap: 0; }
   .topbar--macos { padding-left: 80px; }
   .topbar-left { flex: 1; min-width: 0; }
-  .phone-title { display: block; flex: 1; padding-inline: 4px; line-height: 1.5; }
+  .phone-title {
+    display: block;
+    flex: 1;
+    padding-inline: 0 4px;
+    font-family: 'Libre Baskerville', 'DM Serif Display', Georgia, serif;
+    font-size: 1.125rem;
+    letter-spacing: -0.01em;
+    line-height: 1.35;
+  }
+  .phone-title--root { padding-inline-start: 12px; font-size: 1.3125rem; }
   .topbar-mode-badge {
     flex: 0 1 auto;
     min-width: 0;
@@ -860,8 +880,12 @@ const avatarEmoji = computed(() => {
     height: auto;
     flex-shrink: 0;
   }
-  .topbar-search { justify-content: center; background: transparent; }
-  .topbar-search-icon { position: static; width: 1.125rem; height: 1.125rem; color: var(--app-muted-foreground); }
+  /* Keep the visible artwork inset from the divider inside each 44px target. */
+  .topbar-avatar { width: 32px; height: 32px; }
+  .topbar .topbar-search-wrapper .topbar-search { justify-content: center; background: transparent; }
+  .topbar-search-icon { position: static; color: var(--app-muted-foreground); }
+  .topbar-search-icon, .topbar-bell > svg, .phone-control > svg { width: 20px; height: 20px; }
+  .topbar-bell-count { top: 4px; }
 }
 
 /* Dark mode search overrides */

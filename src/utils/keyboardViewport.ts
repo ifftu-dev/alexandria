@@ -43,7 +43,8 @@ function revealFocused(visibleHeight: number) {
   const el = document.activeElement
   if (!isTextField(el)) return
   const form = el.closest('form')
-  const target = form && form.getBoundingClientRect().height <= visibleHeight ? form : el
+  const available = el.closest('[data-modal-body]')?.clientHeight ?? visibleHeight
+  const target = form && form.getBoundingClientRect().height <= available ? form : el
   target.scrollIntoView({ block: 'nearest', inline: 'nearest' })
 }
 
@@ -52,40 +53,69 @@ export function installKeyboardViewport(): () => void {
   if (!vv) return () => {}
   const root = document.documentElement
   let open = false
+  let restingHeight = root.clientHeight
+  let width = root.clientWidth
+  let revealFrame = 0
 
   const undoSlide = () => {
     if (window.scrollX !== 0 || window.scrollY !== 0) window.scrollTo(0, 0)
   }
 
-  const update = () => {
-    // The root element's clientHeight is the layout viewport, which the
-    // keyboard leaves alone. (On iOS window.innerHeight shrinks with the
-    // visual viewport, so it cannot tell the keyboard is open.)
-    const next = keyboardViewport(root.clientHeight, vv.height)
-    if (next.open) {
-      root.style.setProperty('--app-height', `${next.height}px`)
-      root.classList.add('keyboard-open')
-      undoSlide()
-      // Wait for the new height to lay out before measuring the form.
-      requestAnimationFrame(() => revealFocused(next.height))
-    } else if (open) {
-      root.style.removeProperty('--app-height')
-      root.classList.remove('keyboard-open')
-      undoSlide()
-    }
-    open = next.open
+  const clear = () => {
+    cancelAnimationFrame(revealFrame)
+    root.style.removeProperty('--app-height')
+    root.style.removeProperty('--keyboard-top')
+    root.classList.remove('keyboard-open')
+    open = false
   }
 
-  const onScroll = () => {
-    if (open) undoSlide()
+  const position = () => {
+    if (!open) return
+    undoSlide()
+    root.style.setProperty('--keyboard-top', `${Math.max(0, vv.offsetTop)}px`)
+  }
+
+  const update = () => {
+    // Android adjustResize can shrink both viewports. Keep the resting
+    // height during editing, but use the current width after rotation.
+    const editing = isTextField(document.activeElement)
+    if (width !== root.clientWidth || (!editing && !open)) {
+      width = root.clientWidth
+      restingHeight = root.clientHeight
+    }
+    const next = keyboardViewport(Math.max(restingHeight, root.clientHeight), vv.height)
+    // WKWebView can leave only the input accessory visible while the
+    // keyboard dismisses or a hardware keyboard is attached.
+    const accessory = (editing || open) && root.clientHeight - vv.height >= 36
+    if ((next.open || accessory) && vv.scale === 1) {
+      open = true
+      root.style.setProperty('--app-height', `${next.height}px`)
+      root.classList.add('keyboard-open')
+      position()
+      cancelAnimationFrame(revealFrame)
+      // Let the smaller viewport paint first. The first animation frame can
+      // still report the pre-keyboard dimensions of the modal scroll area.
+      revealFrame = requestAnimationFrame(() => {
+        revealFrame = requestAnimationFrame(() => revealFocused(next.height))
+      })
+    } else if (open) {
+      clear()
+      undoSlide()
+    }
   }
 
   vv.addEventListener('resize', update)
-  vv.addEventListener('scroll', onScroll)
-  window.addEventListener('scroll', onScroll)
+  vv.addEventListener('scroll', position)
+  window.addEventListener('resize', update)
+  window.addEventListener('scroll', position)
+  document.addEventListener('focusin', update)
+  update()
   return () => {
     vv.removeEventListener('resize', update)
-    vv.removeEventListener('scroll', onScroll)
-    window.removeEventListener('scroll', onScroll)
+    vv.removeEventListener('scroll', position)
+    window.removeEventListener('resize', update)
+    window.removeEventListener('scroll', position)
+    document.removeEventListener('focusin', update)
+    clear()
   }
 }

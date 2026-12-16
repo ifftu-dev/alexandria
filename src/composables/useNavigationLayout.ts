@@ -1,6 +1,6 @@
 import { computed } from 'vue'
 import type { MessageKey } from '@/i18n/keys'
-import { useSetting } from './useSettings'
+import { useSetting, useSettings } from './useSettings'
 import { useMode } from './useMode'
 import { useAccountStatus } from './useAccountStatus'
 
@@ -624,7 +624,12 @@ export function useNavigationLayout() {
 
   const landingPage = computed<string>(() => getLandingPageForRole(activeRole.value))
 
+  function requireSetting(key: string) {
+    if (!useSettings().byKey.value.has(key)) throw new Error(`Setting unavailable: ${key}`)
+  }
+
   async function saveMobileTabsForRole(role: NavSurfaceRole, ids: NavDestinationId[]) {
+    requireSetting('nav.mobile_tabs')
     const current =
       mobileTabsSetting.ref.value && typeof mobileTabsSetting.ref.value === 'object'
         ? { ...mobileTabsSetting.ref.value }
@@ -634,6 +639,7 @@ export function useNavigationLayout() {
   }
 
   async function resetMobileTabsForRole(role: NavSurfaceRole) {
+    requireSetting('nav.mobile_tabs')
     const current =
       mobileTabsSetting.ref.value && typeof mobileTabsSetting.ref.value === 'object'
         ? { ...mobileTabsSetting.ref.value }
@@ -647,6 +653,7 @@ export function useNavigationLayout() {
   }
 
   async function saveDesktopLayoutForRole(role: NavSurfaceRole, layout: DesktopRoleLayout) {
+    requireSetting('nav.desktop_layout')
     const current =
       desktopLayoutSetting.ref.value && typeof desktopLayoutSetting.ref.value === 'object'
         ? { ...desktopLayoutSetting.ref.value }
@@ -656,6 +663,7 @@ export function useNavigationLayout() {
   }
 
   async function resetDesktopLayoutForRole(role: NavSurfaceRole) {
+    requireSetting('nav.desktop_layout')
     const current =
       desktopLayoutSetting.ref.value && typeof desktopLayoutSetting.ref.value === 'object'
         ? { ...desktopLayoutSetting.ref.value }
@@ -669,6 +677,7 @@ export function useNavigationLayout() {
   }
 
   async function saveTopBarPinnedForRole(role: NavSurfaceRole, ids: NavDestinationId[]) {
+    requireSetting('nav.topbar_pinned')
     const prev = topBarPinnedSetting.ref.value
     const map: Partial<Record<NavSurfaceRole, NavDestinationId[]>> =
       prev && !Array.isArray(prev) && typeof prev === 'object'
@@ -681,9 +690,10 @@ export function useNavigationLayout() {
   }
 
   async function resetTopBarPinnedForRole(role: NavSurfaceRole) {
+    requireSetting('nav.topbar_pinned')
     const prev = topBarPinnedSetting.ref.value
     if (!prev || Array.isArray(prev)) {
-      await topBarPinnedSetting.reset()
+      if (role === activeRole.value) await topBarPinnedSetting.reset()
       return
     }
     const map = { ...prev }
@@ -700,6 +710,7 @@ export function useNavigationLayout() {
   }
 
   async function saveLandingPageForRole(role: NavSurfaceRole, path: string) {
+    requireSetting('nav.landing_page')
     if (path === 'auto') {
       await landingPageSetting.reset()
       return

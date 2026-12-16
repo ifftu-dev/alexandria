@@ -6,6 +6,20 @@ for (const viewport of PHONES) {
     test(`phone navigation titles and touch targets (${viewport.width}, ${theme})`, async ({ page }) => {
       await openShell(page, '/home', { viewport, theme })
       const bar = appTopBar(page)
+      const header = (await box(bar))!
+      const heading = bar.getByRole('heading', { name: 'Home', exact: true })
+      // The title text and avatar artwork line up with the content gutters.
+      // The whole account button stays tappable, including the transparent inset.
+      const titleStart = await heading.evaluate(el =>
+        el.getBoundingClientRect().left + parseFloat(getComputedStyle(el).paddingInlineStart),
+      )
+      const avatar = bar.getByRole('button', { name: /Account menu/ }).locator('> span')
+      const artwork = (await box(avatar))!
+      expect(titleStart - header.left).toBeGreaterThanOrEqual(16)
+      expect(header.right - artwork.right).toBeCloseTo(titleStart - header.left, 0)
+      expect(header.bottom - artwork.bottom).toBeGreaterThanOrEqual(7)
+      expect(artwork.top - header.top).toBeGreaterThanOrEqual(7)
+      await expect(bar.getByRole('button', { name: 'Open search' })).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
       // Tab roots carry no Back; Skill Graph now sits behind More, so it reads as a deep page.
       for (const [path, title, deep] of [
         ['/home', 'Home', false], ['/goals', 'Goals', false], ['/tutoring', 'Live Tutoring', false],

@@ -292,7 +292,9 @@ const settleSection = useSettleIn()
 function revealGroup(): boolean {
   const group = typeof route.query.group === 'string' ? route.query.group : null
   const el = group ? contentScroll.value?.querySelector<HTMLElement>(`[data-settings-group="${CSS.escape(group)}"]`) : null
-  el?.scrollIntoView({ block: 'start' })
+  // Keep the app header and bottom bar in place when opening a deep link.
+  const body = contentScroll.value
+  if (el && body) body.scrollTop += el.getBoundingClientRect().top - body.getBoundingClientRect().top
   return Boolean(el)
 }
 watch(() => [route.params.section, route.params.cid, route.query.group], async () => {

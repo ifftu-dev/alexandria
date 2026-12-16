@@ -2,8 +2,8 @@
   "children": {
     "title": "My Children",
     "subtitle": "Everything your children do on Alexandria, synced from their devices.",
-    "emptyTitle": "No children linked yet",
-    "emptyDescription": "Ask your child for the invite code shown on their activation screen, then add them here.",
+    "emptyTitle": "Start your first notebook",
+    "emptyDescription": "Use the invite code from your child’s activation screen to follow their learning.",
     "unnamedChild": "Unnamed child",
     "ageShort": "{age} y/o",
     "statusActive": "Active",
@@ -133,6 +133,7 @@
   "notebook": {
     "notebooks": "Notebooks",
     "planner": "Week planner",
+    "localHint": "Set up a notebook on this device to plan activities for your child.",
     "createLocal": "Create a local notebook",
     "startPlanner": "Start in the week planner",
     "contrast": "High contrast on this device",

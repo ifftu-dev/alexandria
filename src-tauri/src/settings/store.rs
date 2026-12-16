@@ -610,6 +610,53 @@ mod tests {
     }
 
     #[test]
+    fn desktop_customizations_round_trip_through_the_ipc_store() {
+        let db = db();
+        let conn = db.conn();
+        let pins = keys::NAV_TOPBAR_PINNED.key;
+        let layouts = [
+            (
+                keys::NAV_DESKTOP_LAYOUT.key,
+                r#"{"learner":{"order":["goals","home"],"hidden":["skills"],"sections":["classrooms","tutoring","skill_graph"],"hiddenSections":["tutoring"]}}"#,
+            ),
+            (
+                pins,
+                r#"{"learner":["goals","skills"],"instructor":["instructor-inbox"],"guardian":[]}"#,
+            ),
+            (keys::NAV_LANDING_PAGE.key, "/goals"),
+            (keys::UI_DENSITY.key, "compact"),
+            (keys::UI_ACCENT.key, "violet"),
+            (
+                keys::DASHBOARD_WIDGET_CONFIG.key,
+                r#"{"continue-learning":{"enabled":true,"order":1}}"#,
+            ),
+        ];
+        SettingsStore::set_raw_checked(conn, pins, r#"["goals"]"#, false, false).unwrap();
+        for (key, value) in layouts {
+            SettingsStore::set_raw_checked(conn, key, value, false, false).unwrap();
+        }
+        for bad in [
+            r#"{"learner":"home"}"#,
+            r#"{"guardian":[null]}"#,
+            r#"{"invalid":[]}"#,
+            r#"{"learner":["a","b","c","d","e"]}"#,
+        ] {
+            assert!(SettingsStore::set_raw_checked(conn, pins, bad, false, false).is_err());
+        }
+        let entries = SettingsStore::list_all(conn).unwrap();
+        for (key, value) in layouts {
+            let row = entries.iter().find(|row| row.key == key).unwrap();
+            assert_eq!(row.current_value, value);
+            assert!(!row.is_default);
+        }
+        SettingsStore::reset(conn, pins).unwrap();
+        assert_eq!(
+            SettingsStore::get(conn, keys::NAV_TOPBAR_PINNED).0,
+            serde_json::json!({})
+        );
+    }
+
+    #[test]
     fn set_raw_rejects_unknown_keys() {
         let db = db();
         let err = SettingsStore::set_raw(db.conn(), "totally.bogus", "x").unwrap_err();

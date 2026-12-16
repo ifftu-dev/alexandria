@@ -136,6 +136,24 @@ beforeEach(() => {
 })
 
 describe('NavigationPersonalizationPanel regressions', () => {
+  it('loads late saved pins without replacing an unsaved mobile edit', async () => {
+    const { useSettings } = await import('@/composables/useSettings')
+    const { default: Panel } = await import('../NavigationPersonalizationPanel.vue')
+    const pins = store.find(entry => entry.key === 'nav.topbar_pinned')!
+    pins.current_value = JSON.stringify({ learner: ['discussions'] })
+    pins.is_default = false
+    const wrapper = mount(Panel, { global: { plugins: [i18n] } })
+    await wrapper.get('[data-testid="mobile-remove-home"]').trigger('click')
+    await useSettings().initialize()
+    await flushPromises()
+    expect(wrapper.get('[data-testid="topbar-pin-discussions"]').attributes('aria-pressed')).toBe('true')
+    expect(wrapper.find('[data-testid="mobile-active-item-home"]').exists()).toBe(false)
+    await wrapper.get('[data-testid="nav-save-btn"]').trigger('click')
+    await flushPromises()
+    expect(setCalls).toEqual(['nav.mobile_tabs'])
+    wrapper.unmount()
+  })
+
   it('supports accessible move buttons, removing Home, adding Discussions, saving without unrelated writes, undoing, and profile lock clearing', async () => {
     const { useSettings } = await import('@/composables/useSettings')
     await useSettings().initialize()

@@ -43,7 +43,6 @@ const visibleSections = computed(() =>
     (s) => !desktopLayout.value.hiddenSections.includes(s),
   ),
 )
-const showSkillGraphSection = computed(() => visibleSections.value.includes('skill_graph'))
 const hasHiddenDesktopItems = computed(
   () => desktopHiddenNav.value.length > 0 || desktopLayout.value.hiddenSections.length > 0,
 )
@@ -335,25 +334,22 @@ const classroomPreviews = computed(() =>
         </Transition>
           </div>
         </template>
+        <template v-else-if="sec === 'skill_graph'">
+          <!-- Collapsed: icon-only with tooltip -->
+          <div v-if="collapsed" class="sb-skill-graph-collapsed">
+            <button class="sb-item pressable" :title="$t('nav.sections.skillGraph')" @click="navigate('/skills')">
+              <svg class="sb-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6A2.25 2.25 0 016 3.75h2.25A2.25 2.25 0 0110.5 6v2.25a2.25 2.25 0 01-2.25 2.25H6a2.25 2.25 0 01-2.25-2.25V6zM3.75 15.75A2.25 2.25 0 016 13.5h2.25a2.25 2.25 0 012.25 2.25V18a2.25 2.25 0 01-2.25 2.25H6A2.25 2.25 0 013.75 18v-2.25zM13.5 6a2.25 2.25 0 012.25-2.25H18A2.25 2.25 0 0120.25 6v2.25A2.25 2.25 0 0118 10.5h-2.25a2.25 2.25 0 01-2.25-2.25V6zM13.5 15.75a2.25 2.25 0 012.25-2.25H18a2.25 2.25 0 012.25 2.25V18A2.25 2.25 0 0118 20.25h-2.25A2.25 2.25 0 0113.5 18v-2.25z" />
+              </svg>
+            </button>
+          </div>
+          <!-- Expanded: full skill graph widget -->
+          <div v-else class="sb-skill-graph">
+            <SidebarSkillGraph />
+          </div>
+        </template>
       </template>
-
     </nav>
-
-    <!-- Skill Graph widget -->
-    <template v-if="showSkillGraphSection">
-      <!-- Collapsed: icon-only with tooltip -->
-      <div v-if="collapsed" class="sb-skill-graph-collapsed">
-        <button class="sb-item pressable" :title="$t('nav.sections.skillGraph')" @click="navigate('/skills')">
-          <svg class="sb-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6A2.25 2.25 0 016 3.75h2.25A2.25 2.25 0 0110.5 6v2.25a2.25 2.25 0 01-2.25 2.25H6a2.25 2.25 0 01-2.25-2.25V6zM3.75 15.75A2.25 2.25 0 016 13.5h2.25a2.25 2.25 0 012.25 2.25V18a2.25 2.25 0 01-2.25 2.25H6A2.25 2.25 0 013.75 18v-2.25zM13.5 6a2.25 2.25 0 012.25-2.25H18A2.25 2.25 0 0120.25 6v2.25A2.25 2.25 0 0118 10.5h-2.25a2.25 2.25 0 01-2.25-2.25V6zM13.5 15.75a2.25 2.25 0 012.25-2.25H18a2.25 2.25 0 012.25 2.25V18A2.25 2.25 0 0118 20.25h-2.25A2.25 2.25 0 0113.5 18v-2.25z" />
-          </svg>
-        </button>
-      </div>
-      <!-- Expanded: full skill graph widget -->
-      <div v-else class="sb-skill-graph">
-        <SidebarSkillGraph />
-      </div>
-    </template>
 
   </aside>
 </template>
@@ -683,14 +679,14 @@ const classroomPreviews = computed(() =>
   overflow-y: auto;
   border-top: 1px solid var(--app-border);
   padding: 0.5rem;
-  /* Room for the graph, its caption and a few fields; the nav above keeps the rest. */
-  max-height: min(27rem, 60%);
+  max-height: 27rem;
   opacity: 1;
 }
 
 .sb-skill-graph-collapsed {
   border-top: 1px solid var(--app-border);
   padding: 0.25rem 0.5rem;
+  flex: none;
   overflow: hidden;
 }
 

@@ -1,4 +1,4 @@
-import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, onUnmounted, ref, watch } from 'vue'
 import type { Ref } from 'vue'
 
 interface ModalEntry {
@@ -22,6 +22,16 @@ export function useModalFocus(
     return Array.from(element.value?.querySelectorAll<HTMLElement>(focusableSelector) ?? [])
       .filter((target) => target.tabIndex >= 0 && !target.matches(':disabled') && target.getClientRects().length > 0)
   }
+
+  // Resign the WebView editor while it is still attached. Removing a
+  // focused textarea can leave the iOS input accessory over the next screen.
+  function blurEditor() {
+    const active = document.activeElement
+    if (active instanceof HTMLElement && element.value?.contains(active)
+      && (active.isContentEditable || active.matches('input, textarea, select'))) active.blur()
+  }
+  watch(isOpen, (open) => { if (!open) blurEditor() }, { flush: 'sync' })
+  onBeforeUnmount(blurEditor)
 
   function release() {
     const index = modalStack.indexOf(entry)

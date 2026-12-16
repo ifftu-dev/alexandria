@@ -250,6 +250,39 @@ describe('Areas 02 & 03: Role-aware Mobile & Desktop Navigation invariants', () 
     expect(isLandingPermitted('/instructor', 'instructor', true)).toBe(true)
   })
 
+  it('keeps sidebar order, visibility, sections and legacy pins across role edits and reload', async () => {
+    mocks.isInstructor.value = true
+    const { useSettings, clearSettingsCache } = await import('../useSettings')
+    const { useNavigationLayout } = await import('../useNavigationLayout')
+    const pins = store.find(e => e.key === 'nav.topbar_pinned')!
+    pins.current_value = '["goals"]'
+    pins.is_default = false
+    await useSettings().initialize()
+    const nav = useNavigationLayout()
+    await nav.resetTopBarPinnedForRole('instructor')
+    expect(nav.topBarPinnedIds.value).toEqual(['goals'])
+    await nav.saveTopBarPinnedForRole('instructor', ['instructor-inbox'])
+    await nav.saveDesktopLayoutForRole('learner', {
+      order: ['goals', 'discussions', 'community', 'home', 'skills'],
+      hidden: ['community'],
+      sections: ['skill_graph', 'classrooms', 'tutoring'],
+      hiddenSections: ['classrooms'],
+    })
+    await nav.saveDesktopLayoutForRole('instructor', {
+      ...nav.getDesktopLayoutForRole('instructor'), hidden: ['community'],
+    })
+    clearSettingsCache()
+    await expect(nav.saveDesktopLayoutForRole('learner', nav.desktopLayout.value)).rejects.toThrow('nav.desktop_layout')
+    await useSettings().initialize()
+    const reloaded = useNavigationLayout()
+    expect(reloaded.topBarPinnedIds.value).toEqual(['goals'])
+    expect(reloaded.getTopBarPinnedForRole('instructor')).toEqual(['instructor-inbox'])
+    expect(reloaded.desktopLayout.value.sections).toEqual(['skill_graph', 'classrooms', 'tutoring'])
+    expect(reloaded.desktopLayout.value.hiddenSections).toEqual(['classrooms'])
+    expect(reloaded.desktopPrimaryNav.value.map(d => d.id)).toEqual(['goals', 'discussions', 'home', 'skills'])
+    expect(reloaded.getDesktopLayoutForRole('instructor').hidden).toEqual(['community'])
+  })
+
   it('persists independent device-local mobile and desktop layouts and keeps More populated', async () => {
     const { useSettings } = await import('../useSettings')
     const { useNavigationLayout } = await import('../useNavigationLayout')

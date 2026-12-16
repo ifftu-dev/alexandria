@@ -380,8 +380,8 @@ pub mod keys {
         allowed_values: None,
         category: "Navigation",
         label: "Pinned top bar shortcuts",
-        description: "Destination ids pinned to the desktop top bar on this device.",
-        default: || JsonSetting(serde_json::json!([])),
+        description: "Per-role shortcuts pinned to the desktop top bar on this device.",
+        default: || JsonSetting(serde_json::json!({})),
     };
 
     pub const NAV_LANDING_PAGE: SettingKey<String> = SettingKey {

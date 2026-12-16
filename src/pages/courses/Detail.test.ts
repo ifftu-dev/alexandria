@@ -4,6 +4,13 @@ import Detail from './Detail.vue'
 import type { Course } from '@/types'
 
 const mocks = vi.hoisted(() => ({ invoke: vi.fn(), push: vi.fn() }))
+vi.mock('@/composables/useSkillAtlas', () => ({ useSkillAtlas: () => ({
+  ensureLoaded: vi.fn(),
+  model: { value: { nodes: [
+    { skill: { id: 'skill-http', name: 'HTTP Lifecycle', bloom_level: 'understand' }, status: 'earned' },
+    { skill: { id: 'skill-sql', name: 'Parameterized SQL', bloom_level: 'apply' }, status: 'ready' },
+  ] } },
+}) }))
 vi.mock('vue-router', () => ({ useRoute: () => ({ params: { id: 'course-1' } }), useRouter: () => ({ push: mocks.push }) }))
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 vi.mock('@/composables/useLocalApi', () => ({ useLocalApi: () => ({ invoke: mocks.invoke }) }))
@@ -119,6 +126,110 @@ describe('finished courses', () => {
     expect(wrapper.get('[data-testid="enrollment-status"]').text()).toBe('courses.leave.statusLeft')
     expect(wrapper.find('[data-testid="leave-course"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="restart-course"]').exists()).toBe(true)
+  })
+})
+
+describe('course overview', () => {
+  it('filters lessons by element type and jumps directly to a lesson when actively enrolled', async () => {
+    course.status = 'published'
+    course.content_cid = 'c'.repeat(64)
+    const handler = mocks.invoke.getMockImplementation()!
+    mocks.invoke.mockImplementation(async (command: string) => {
+      switch (command) {
+        case 'list_chapters':
+          return [{ id: 'ch-1', course_id: course.id, title: 'Video lessons', description: null, position: 0 }]
+        case 'list_elements':
+          return [
+            { id: 'el-1', chapter_id: 'ch-1', title: 'Request & response', element_type: 'video', content_cid: null, content_inline: null, position: 0, duration_seconds: 135 },
+            { id: 'el-2', chapter_id: 'ch-1', title: 'Request transcript', element_type: 'text', content_cid: null, content_inline: null, position: 1, duration_seconds: 120 },
+          ]
+        case 'list_enrollments':
+          return [{ id: 'enr-1', course_id: course.id, status: 'active' }]
+        case 'get_progress':
+          return [{ id: 'p-1', enrollment_id: 'enr-1', element_id: 'el-1', status: 'completed', score: null, time_spent: 135, completed_at: '2026-12-08T00:00:00Z', updated_at: '2026-12-08T00:00:00Z' }]
+        default:
+          return handler(command)
+      }
+    })
+
+    const wrapper = render()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('50%')
+    expect(wrapper.text()).toContain('Request & response')
+    expect(wrapper.text()).toContain('Request transcript')
+    expect(wrapper.text()).toContain('2:15')
+
+    const videoFilter = wrapper.findAll('button.cd-filter-pill').find(b => b.text().includes('courses.detail.elementTypes.video'))!
+    await videoFilter.trigger('click')
+    expect(wrapper.text()).toContain('Request & response')
+    expect(wrapper.text()).not.toContain('Request transcript')
+
+    const lessonButton = wrapper.findAll('button.cd-lesson-row').find(b => b.text().includes('Request & response'))!
+    await lessonButton.trigger('click')
+    expect(mocks.push).toHaveBeenCalledWith({ path: `/learn/${course.id}`, query: { element: 'el-1' } })
+  })
+
+  it('resolves linked skills with earned/ready states, truncates raw addresses, and lists required tools', async () => {
+    course.status = 'published'
+    course.content_cid = 'd'.repeat(64)
+    course.author_address = 'stake_test1uzfnxnht5zu45z17z5vnyfxkf6l0ws6nyc4n33td8g7xumqutuvsr'
+    course.skill_ids = ['skill-http', 'skill-sql']
+    const handler = mocks.invoke.getMockImplementation()!
+    mocks.invoke.mockImplementation(async (command: string) => {
+      switch (command) {
+        case 'course_required_plugins':
+          return [{ plugin_id: 'p-1', min_version: '1.0.0', name: 'SQL Sandbox', installed: true, size_bytes: 0 }]
+        default:
+          return handler(command)
+      }
+    })
+
+    const wrapper = render()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('HTTP Lifecycle')
+    expect(wrapper.text()).toContain('Parameterized SQL')
+    expect(wrapper.text()).toContain('L2')
+    expect(wrapper.text()).toContain('L3')
+    expect(wrapper.text()).toContain('courses.detail.earnedLabel')
+    expect(wrapper.text()).toContain('courses.detail.readyLabel')
+    expect(wrapper.text()).toContain('SQL Sandbox')
+    expect(wrapper.text()).toContain('stake_test1u…utuvsr')
+
+    const skillButton = wrapper.findAll('button.cd-skill-row').find(b => b.text().includes('HTTP Lifecycle'))!
+    await skillButton.trigger('click')
+    expect(mocks.push).toHaveBeenCalledWith('/skills/skill-http')
+  })
+
+  it('clamps long course descriptions behind a Show more / Show less toggle', async () => {
+    course.description = 'A'.repeat(180)
+    const wrapper = render()
+    await flushPromises()
+
+    const desc = wrapper.findAll('p').find(p => p.text() === course.description)!
+    expect(desc.classes()).toContain('line-clamp-3')
+
+    const toggle = wrapper.findAll('button').find(b => b.text() === 'courses.detail.showMore')!
+    expect(toggle.exists()).toBe(true)
+
+    await toggle.trigger('click')
+    expect(desc.classes()).not.toContain('line-clamp-3')
+    expect(toggle.text()).toBe('courses.detail.showLess')
+
+    await toggle.trigger('click')
+    expect(desc.classes()).toContain('line-clamp-3')
+    expect(toggle.text()).toBe('courses.detail.showMore')
+  })
+
+  it('omits the Show more toggle when the course description is short', async () => {
+    course.description = 'Short summary.'
+    const wrapper = render()
+    await flushPromises()
+
+    expect(wrapper.findAll('button').some(b => b.text() === 'courses.detail.showMore')).toBe(false)
+    const desc = wrapper.findAll('p').find(p => p.text() === 'Short summary.')!
+    expect(desc.classes()).not.toContain('line-clamp-3')
   })
 })
 

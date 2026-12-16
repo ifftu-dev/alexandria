@@ -2,8 +2,8 @@
   "children": {
     "title": "Mes enfants",
     "subtitle": "Tout ce que vos enfants font sur Alexandria, synchronisé depuis leurs appareils.",
-    "emptyTitle": "Aucun enfant lié pour l'instant",
-    "emptyDescription": "Demandez à votre enfant le code d'invitation affiché sur son écran d'activation, puis ajoutez-le ici.",
+    "emptyTitle": "Ouvrez votre premier carnet",
+    "emptyDescription": "Utilisez le code d’invitation sur l’écran d’activation de votre enfant pour suivre ses apprentissages.",
     "unnamedChild": "Enfant sans nom",
     "ageShort": "{age} ans",
     "statusActive": "Actif",
@@ -133,6 +133,7 @@
   "notebook": {
     "notebooks": "Cahiers",
     "planner": "Planning de la semaine",
+    "localHint": "Créez un carnet sur cet appareil pour planifier les activités de votre enfant.",
     "createLocal": "Créer un cahier local",
     "startPlanner": "Ouvrir le planning en premier",
     "contrast": "Contraste élevé sur cet appareil",
