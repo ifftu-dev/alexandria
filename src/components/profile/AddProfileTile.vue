@@ -7,7 +7,7 @@ defineEmits<{
 <template>
   <button
     type="button"
-    class="add-folio-tile group cursor-pointer flex flex-col items-center justify-center gap-3 p-4 rounded-2xl border-2 border-dashed border-border bg-card/40 transition-all duration-150 hover:-translate-y-1 hover:border-primary hover:bg-card/70 active:scale-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+    class="add-folio-tile group cursor-pointer flex flex-col items-center justify-center gap-3 p-4 rounded-2xl border-2 border-dashed border-border bg-card/40 transition-all duration-fast hover:-translate-y-1 hover:border-primary hover:bg-card/70 active:scale-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
     @click="$emit('click')"
   >
     <div

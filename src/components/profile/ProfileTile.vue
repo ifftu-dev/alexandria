@@ -57,7 +57,7 @@ const lastSeen = computed(() => {
 <template>
   <button
     type="button"
-    class="folio-tile group cursor-pointer relative flex flex-col justify-between overflow-hidden rounded-2xl text-start text-white transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+    class="folio-tile group cursor-pointer relative flex flex-col justify-between overflow-hidden rounded-2xl text-start text-white transition-all duration-fast focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
     :class="
       selected
         ? 'ring-2 ring-offset-2 ring-offset-background scale-[1.03]'
