@@ -141,37 +141,9 @@ pub async fn fetch_chain_entries<L: Ledger>(
         return Ok(vec![]);
     }
 
-    let mut out = Vec::with_capacity(utxos.len());
+    let mut out = Vec::new();
     for utxo in utxos {
-        // Pull the full tx outputs so we can read the inline datum
-        // at this output index.
-        let tx_utxos = match ledger.tx_outputs(&utxo.tx_hash).await {
-            Ok(Some(t)) => t,
-            Ok(None) => {
-                log::warn!(
-                    "registry refresh: tx_outputs({}) not found — skipping",
-                    utxo.tx_hash
-                );
-                continue;
-            }
-            Err(e) => {
-                log::warn!("registry refresh: tx_outputs({}) failed: {e}", utxo.tx_hash);
-                continue;
-            }
-        };
-        let target = tx_utxos
-            .outputs
-            .into_iter()
-            .find(|o| o.output_index as u64 == utxo.tx_index);
-        let Some(out_struct) = target else {
-            log::warn!(
-                "registry refresh: no output {} in tx {} — skipping",
-                utxo.tx_index,
-                utxo.tx_hash
-            );
-            continue;
-        };
-        let Some(datum_hex) = out_struct.inline_datum else {
+        let Some(datum_hex) = utxo.inline_datum.as_deref() else {
             log::debug!(
                 "registry refresh: UTxO {}:{} has no inline datum — skipping",
                 utxo.tx_hash,
@@ -184,7 +156,7 @@ pub async fn fetch_chain_entries<L: Ledger>(
         // inline datum is not a registry entry (other formats / unrelated
         // outputs), and warning on each one every refresh tick floods the
         // logs. Operational failures (fetch/witness) stay at warn below.
-        let datum_bytes = match hex::decode(&datum_hex) {
+        let datum_bytes = match hex::decode(datum_hex) {
             Ok(b) => b,
             Err(e) => {
                 log::debug!("registry refresh: bad datum hex on {}: {e}", utxo.tx_hash);
@@ -598,19 +570,6 @@ mod tests {
                 inline_datum: Some(hex::encode(&forged_datum)),
             }],
         );
-        forged_ledger.set_tx_outputs(
-            &forged_hash,
-            TxUtxos {
-                inputs: vec![],
-                outputs: vec![crate::cardano::ledger::TxOutput {
-                    address: script_addr,
-                    amount: vec![],
-                    inline_datum: Some(hex::encode(&forged_datum)),
-                    data_hash: None,
-                    output_index: 0,
-                }],
-            },
-        );
         // Reuse the valid tx's CBOR (signed by a different stake key).
         let signed_cbor = ledger.tx_cbor(&tx_hash).await.unwrap().unwrap();
         forged_ledger.set_tx_cbor(&forged_hash, signed_cbor);
@@ -618,6 +577,90 @@ mod tests {
             .await
             .expect("fetch");
         assert!(forged.is_empty(), "forged registration must be rejected");
+    }
+
+    #[tokio::test]
+    async fn fetch_chain_entries_skips_unrelated_utxos_without_per_tx_reads() {
+        let (seeded, stake_address, pubkey_hex, valid_tx_hash) =
+            seeded_registration_ledger([0x24; 32], 100, 0).await;
+        let script_addr = stake_pubkey::script_address(Network::Preprod).unwrap();
+        let valid_utxo = seeded
+            .utxos(&script_addr)
+            .await
+            .unwrap()
+            .into_iter()
+            .next()
+            .expect("seeded registration UTxO");
+        let valid_datum_hex = valid_utxo
+            .inline_datum
+            .expect("FakeLedger populates inline_datum on registration UTxO");
+        let valid_cbor_hex = hex::encode(seeded.tx_cbor(&valid_tx_hash).await.unwrap().unwrap());
+
+        let utxos_body = serde_json::json!([
+            {
+                "tx_hash": "11".repeat(32),
+                "tx_index": 0,
+                "amount": [{"unit": "lovelace", "quantity": "2000000"}],
+                "inline_datum": null
+            },
+            {
+                "tx_hash": "22".repeat(32),
+                "tx_index": 0,
+                "amount": [{"unit": "lovelace", "quantity": "2000000"}]
+            },
+            {
+                "tx_hash": "33".repeat(32),
+                "tx_index": 0,
+                "amount": [{"unit": "lovelace", "quantity": "2000000"}],
+                "inline_datum": "not-valid-hex"
+            },
+            {
+                "tx_hash": "44".repeat(32),
+                "tx_index": 0,
+                "amount": [{"unit": "lovelace", "quantity": "2000000"}],
+                "inline_datum": "d8798100"
+            },
+            {
+                "tx_hash": valid_tx_hash,
+                "tx_index": valid_utxo.tx_index,
+                "amount": [{"unit": "lovelace", "quantity": "3000000"}],
+                "inline_datum": valid_datum_hex
+            }
+        ])
+        .to_string();
+        let cbor_body = serde_json::json!({ "cbor": valid_cbor_hex }).to_string();
+        let utxos_path = format!("/addresses/{script_addr}/utxos");
+        let valid_cbor_path = format!("/txs/{valid_tx_hash}/cbor");
+
+        let chain = test_chain::FakeChain::start(move |method, path, _| match (method, path) {
+            ("GET", p) if p == utxos_path => test_chain::Reply::Json(200, utxos_body.clone()),
+            ("GET", p) if p == valid_cbor_path => test_chain::Reply::Json(200, cbor_body.clone()),
+            _ => panic!("unexpected chain request: {method} {path}"),
+        })
+        .await;
+        let client = chain.client(test_chain::SHORT_LIMITS);
+
+        let entries = fetch_chain_entries(&client, Network::Preprod)
+            .await
+            .expect("fetch");
+
+        assert_eq!(
+            entries,
+            vec![ChainEntry {
+                stake_address,
+                public_key_hex: pubkey_hex,
+                valid_from: 100,
+                valid_until: None,
+                on_chain_tx: valid_tx_hash.clone(),
+            }]
+        );
+        assert_eq!(
+            chain.requests(),
+            vec![
+                format!("GET /addresses/{script_addr}/utxos"),
+                format!("GET /txs/{valid_tx_hash}/cbor"),
+            ]
+        );
     }
 
     #[test]
