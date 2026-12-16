@@ -91,6 +91,12 @@ const cacheGenerationRef = ref(0)
 let unlisten: UnlistenFn | null = null
 let cacheGeneration = 0
 let initialization: Promise<void> | null = null
+// Settings events can arrive before the originating IPC resolves. Preserve
+// writes acknowledged since a list request started, without losing updates
+// from other windows to unrelated keys in the same snapshot.
+let revision = 0
+let appliedRefresh = 0
+const lastWrite = new Map<string, number>()
 
 /**
  * Clear the local cache. Called when the active profile is locked —
@@ -100,6 +106,7 @@ let initialization: Promise<void> | null = null
  */
 export function clearSettingsCache(): void {
   cacheGeneration++
+  lastWrite.clear()
   cacheGenerationRef.value = cacheGeneration
   entries.value = []
   ready.value = false
@@ -120,14 +127,19 @@ const byKey = computed(() => {
 
 async function refresh(): Promise<void> {
   const generation = cacheGeneration
+  const requested = ++revision
   try {
     const result = await invoke<SettingEntry[]>('list_settings')
-    if (generation === cacheGeneration) {
-      entries.value = result
+    if (generation === cacheGeneration && requested > appliedRefresh) {
+      appliedRefresh = requested
+      entries.value = result.map(entry => {
+        if ((lastWrite.get(entry.key) ?? 0) <= requested) return entry
+        return byKey.value.get(entry.key) ?? entry
+      })
       refreshError.value = null
     }
   } catch (err) {
-    if (generation === cacheGeneration) {
+    if (generation === cacheGeneration && requested > appliedRefresh) {
       refreshError.value = err instanceof Error ? err.message : String(err)
     }
     throw err
@@ -189,6 +201,7 @@ async function setSetting(
   await invoke('set_setting', payload)
   if (generation !== cacheGeneration) return
   // Optimistic local update so callers see the new value immediately.
+  lastWrite.set(key, ++revision)
   const found = entries.value.find((e) => e.key === key)
   if (found) {
     found.current_value = value
@@ -210,6 +223,7 @@ async function resetSetting(
   }
   await invoke('reset_setting', payload)
   if (generation !== cacheGeneration) return
+  lastWrite.set(key, ++revision)
   const found = entries.value.find((e) => e.key === key)
   if (found) {
     found.current_value = found.default_value
@@ -234,6 +248,7 @@ async function resetSettingsBulk(
   const resetSet = new Set(outcome.reset_keys)
   for (const entry of entries.value) {
     if (resetSet.has(entry.key)) {
+      lastWrite.set(entry.key, ++revision)
       entry.current_value = entry.default_value
       entry.is_default = true
     }
@@ -258,6 +273,7 @@ async function undoSettingsBulkReset(
       if (restoredSet.has(entry.key)) {
         const prev = bySnapKey.get(entry.key)
         if (prev !== undefined) {
+          lastWrite.set(entry.key, ++revision)
           entry.current_value = prev
           entry.is_default = false
         }
@@ -349,7 +365,7 @@ export function useSetting<T>(key: string): {
   }
 
   // Auto-update on registry changes.
-  watch(entries, sync, { immediate: true, deep: true })
+  watch(() => byKey.value.get(key)?.current_value, sync, { immediate: true, flush: 'sync' })
 
   async function set(v: T) {
     const generation = cacheGeneration

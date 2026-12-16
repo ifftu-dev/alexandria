@@ -107,7 +107,7 @@ export function motionBackend({ inCall = true, theme = 'light', locale = 'en', i
     entry('settings.view_tier', 'device', 'string', 'essentials'),
     entry('nav.mobile_tabs', 'device', 'json', '{}'),
     entry('nav.desktop_layout', 'device', 'json', '{}'),
-    entry('nav.topbar_pinned', 'device', 'json', '[]'),
+    entry('nav.topbar_pinned', 'device', 'json', '{}'),
     entry('nav.landing_page', 'device', 'string', 'auto'),
     entry('dashboard.widget_config', 'sync', 'json', '{}'),
     entry('workspaces.list', 'sync', 'json', '[]'),

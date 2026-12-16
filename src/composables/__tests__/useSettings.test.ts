@@ -48,6 +48,54 @@ describe('profile-scoped settings lifecycle', () => {
     expect(service.ready.value).toBe(false)
   })
 
+  it('keeps an acknowledged write when an earlier refresh delivers other setting changes', async () => {
+    const { useSettings, useSetting } = await freshSettings()
+    const service = useSettings()
+    await service.initialize()
+    const theme = useSetting<string>('ui.theme')
+    const response = deferred<SettingEntry[]>()
+    mocks.invoke.mockReturnValueOnce(response.promise)
+    const refreshing = service.refresh()
+    await theme.set('light')
+    response.resolve([entry('dark'), { ...entry('compact'), key: 'ui.density' }])
+    await refreshing
+    expect(service.byKey.value.get('ui.theme')?.current_value).toBe('light')
+    expect(theme.ref.value).toBe('light')
+    expect(service.byKey.value.get('ui.density')?.current_value).toBe('compact')
+    mocks.invoke.mockResolvedValueOnce([entry('dark')])
+    await service.refresh()
+    expect(theme.ref.value).toBe('dark')
+  })
+
+  it('ignores late refreshes after newer snapshots, resets, and bulk changes', async () => {
+    const service = (await freshSettings()).useSettings()
+    await service.initialize()
+    for (const action of ['refresh', 'reset', 'bulk', 'undo']) {
+      const response = deferred<SettingEntry[]>()
+      mocks.invoke.mockReturnValueOnce(response.promise)
+      const refreshing = service.refresh()
+      if (action === 'refresh') {
+        mocks.invoke.mockResolvedValueOnce([entry('light')])
+        await service.refresh()
+      } else if (action === 'reset') {
+        await service.resetSetting('ui.theme')
+      } else if (action === 'bulk') {
+        mocks.invoke.mockResolvedValueOnce({ reset_keys: ['ui.theme'] })
+        await service.resetSettingsBulk(['ui.theme'])
+      } else {
+        mocks.invoke.mockResolvedValueOnce({ applied: true, restored_keys: ['ui.theme'] })
+        await service.undoSettingsBulkReset('profile', [{
+          key: 'ui.theme', previous_value: 'light', previous_updated_at: null,
+        }])
+      }
+      response.resolve([entry('dark')])
+      await refreshing
+      expect(service.byKey.value.get('ui.theme')?.current_value).toBe(
+        action === 'refresh' || action === 'undo' ? 'light' : 'system',
+      )
+    }
+  })
+
   it('concurrent initialization callers wait for the same work', async () => {
     const service = (await freshSettings()).useSettings()
     const response = deferred<SettingEntry[]>()
