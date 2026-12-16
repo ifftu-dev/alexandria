@@ -5,9 +5,10 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useGuardian, childAge } from '@/composables/useGuardian'
 import { useGuardianApprovals } from '@/composables/useGuardianApprovals'
-import { AppTabs, AppButton, AppBadge, AppInput, AppModal, EmptyState, MotionList } from '@/components/ui'
+import { AppTabs, AppButton, AppBadge, AppInput, AppModal, MotionList } from '@/components/ui'
 import FamilyWeekPlanner from '@/components/guardian/FamilyWeekPlanner.vue'
 import NotebookCover from '@/components/guardian/NotebookCover.vue'
+import NotebookWelcome from '@/components/guardian/NotebookWelcome.vue'
 import NotebookTime from '@/components/guardian/NotebookTime.vue'
 import { useGuardianNotebookRefresh } from '@/composables/useGuardianNotebookRefresh'
 import type { GuardianNotebook, LocalNotebook } from '@/types'
@@ -67,6 +68,9 @@ async function resetGuardianPreferences() {
 const notebooks = ref<Record<string, GuardianNotebook>>({})
 const local = ref<LocalNotebook[]>([])
 const readError = ref(false)
+const preferencesOpen = ref(false)
+const checkingLocal = ref(true)
+const hasNotebooks = computed(() => children.value.length > 0 || local.value.length > 0)
 const cards = computed(() => children.value.filter(child => !local.value.some(book => book.child_key === child.peer_did)).map(child => ({
   child, book: notebooks.value[child.id],
 })).sort((a, b) => Number(isHelp(b.book)) - Number(isHelp(a.book))))
@@ -80,6 +84,8 @@ useGuardianNotebookRefresh(async () => {
   } catch {
     readError.value = true
     return
+  } finally {
+    checkingLocal.value = false
   }
   const readings = await Promise.allSettled(children.value.map(async child =>
     [child.id, await getNotebook(child.id)] as const,
@@ -135,15 +141,19 @@ function statusLabel(status: string): string {
 </script>
 
 <template>
-  <div class="space-y-6">
-    <header class="flex flex-wrap items-start justify-between gap-4">
-      <h1 class="text-2xl font-bold text-foreground">{{ $t('guardian.notebook.notebooks') }}</h1>
-      <div class="flex flex-wrap gap-2">
-        <RouterLink to="/guardian/local-child" class="rounded-lg border border-border px-3 py-2 text-sm">{{ $t('guardian.notebook.createLocal') }}</RouterLink>
-        <AppButton size="sm" @click="showAdd = true">{{ $t('guardian.children.linkChild') }}</AppButton>
-      </div>
+  <div class="mx-auto w-full max-w-5xl space-y-5 sm:space-y-6">
+    <header class="flex items-center justify-between gap-3">
+      <h1 class="notebooks-title text-2xl font-bold text-foreground sm:text-3xl">{{ $t('guardian.notebook.notebooks') }}</h1>
+      <button type="button" class="pressable flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-border px-3 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground"
+        :aria-label="$t('guardian.preferences.title')" :aria-expanded="preferencesOpen" aria-controls="guardian-preferences" @click="preferencesOpen = !preferencesOpen">
+        <svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+          <path d="M3 7h4m6 0h8M3 17h8m6 0h4" />
+          <circle cx="10" cy="7" r="3" /><circle cx="14" cy="17" r="3" />
+        </svg>
+        <span class="hidden sm:inline">{{ $t('guardian.preferences.title') }}</span>
+      </button>
     </header>
-    <div class="space-y-2 rounded-xl border border-border bg-card p-3 sm:p-4">
+    <div v-show="preferencesOpen" id="guardian-preferences" class="space-y-2 rounded-xl border border-border bg-card p-3 sm:p-4">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex flex-wrap items-center gap-2">
           <PreferenceSourceBadge
@@ -171,7 +181,13 @@ function statusLabel(status: string): string {
       </div>
     </div>
     <p v-if="readError" role="status">{{ $t('guardian.notebook.unavailable') }}</p>
-    <AppTabs v-model="activeTab" :tabs="tabs" />
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <AppTabs v-model="activeTab" class="notebook-tabs" :tabs="tabs" />
+      <div v-if="hasNotebooks || activeTab !== 'notebooks' || readError" class="flex flex-wrap gap-2">
+        <RouterLink to="/guardian/local-child" class="flex min-h-11 items-center rounded-lg border border-border px-3 py-2 text-sm hover:bg-muted">{{ $t('guardian.notebook.createLocal') }}</RouterLink>
+        <AppButton @click="showAdd = true">{{ $t('guardian.children.linkChild') }}</AppButton>
+      </div>
+    </div>
     <section v-if="activeTab === 'planner'" role="tabpanel">
       <RouterLink v-for="{ child, book } in cards.filter(card => isHelp(card.book))" :key="child.id"
         :to="{ path: '/guardian/child/' + child.id, query: { evidence: book?.highlight?.id } }" class="mb-3 block rounded-lg border border-border p-3">
@@ -225,8 +241,8 @@ function statusLabel(status: string): string {
         </AppButton>
       </div>
     </section>
-    <p v-else-if="!loaded" role="status">{{ $t('common.actions.loading') }}</p>
-    <EmptyState v-else-if="!children.length && !local.length" :title="$t('guardian.children.emptyTitle')" :description="$t('guardian.children.emptyDescription')" />
+    <p v-else-if="(!loaded || checkingLocal) && !readError" role="status">{{ $t('common.actions.loading') }}</p>
+    <NotebookWelcome v-else-if="!hasNotebooks && !readError" @link="showAdd = true" />
     <MotionList v-else appear class="grid gap-4 sm:grid-cols-2">
       <button
         v-for="{ child, book } in cards" :key="child.id"
@@ -269,3 +285,32 @@ function statusLabel(status: string): string {
     </AppModal>
   </div>
 </template>
+
+<style scoped>
+.notebooks-title {
+  font-family: 'Libre Baskerville', 'DM Serif Display', Georgia, serif;
+  letter-spacing: -.02em;
+  overflow-wrap: anywhere;
+}
+
+.notebook-tabs {
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
+.notebook-tabs :deep(.tab) {
+  min-height: 44px;
+  flex: 1 0 auto;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 639px) {
+  .notebook-tabs { width: 100%; }
+  .notebook-tabs :deep(.tab) {
+    padding-inline: .35rem;
+    font-size: .8125rem;
+  }
+}
+</style>

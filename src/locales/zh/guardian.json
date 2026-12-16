@@ -2,8 +2,8 @@
   "children": {
     "title": "我的孩子",
     "subtitle": "你的孩子在 Alexandria 上的一切活动，从他们的设备同步而来。",
-    "emptyTitle": "还没有关联孩子",
-    "emptyDescription": "向孩子索要其激活界面上显示的邀请码，然后在这里添加他们。",
+    "emptyTitle": "开启第一本笔记本",
+    "emptyDescription": "使用孩子激活页面上的邀请码，了解孩子的学习情况。",
     "unnamedChild": "未命名的孩子",
     "ageShort": "{age} 岁",
     "statusActive": "活跃",
@@ -133,6 +133,7 @@
   "notebook": {
     "notebooks": "笔记本",
     "planner": "每周计划",
+    "localHint": "在此设备上创建笔记本，为孩子安排活动。",
     "createLocal": "创建本地笔记本",
     "startPlanner": "启动时打开每周计划",
     "contrast": "在此设备上使用高对比度",

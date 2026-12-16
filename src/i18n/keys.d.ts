@@ -1590,6 +1590,7 @@ export type MessageKey =
   | 'guardian.notebook.garden'
   | 'guardian.notebook.guide'
   | 'guardian.notebook.help'
+  | 'guardian.notebook.localHint'
   | 'guardian.notebook.myCover'
   | 'guardian.notebook.notebooks'
   | 'guardian.notebook.nothing'
