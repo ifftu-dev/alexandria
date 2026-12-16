@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { AppButton, AppBadge } from '@/components/ui'
+import { useNavigationDrag, type DragRow, type Placement } from './useNavigationDrag'
 import { onProfileLocked } from '@/composables/useProfiles'
 import { getProfileSessionToken } from '@/composables/profileSession'
 import {
@@ -103,23 +104,30 @@ watch(editingRole, (role) => {
   saveError.value = ''
 })
 
-// Sync external store updates ONLY when idle & clean — never overwrite a dirty draft
-// or clobber mid-save between sequential awaits.
-watch(
-  [nav.mobileTabIds, nav.desktopLayout, nav.topBarPinnedIds, nav.landingPage],
-  () => {
-    if (saving.value || isDirty.value) return
-    draft.value = snapshotCurrent(editingRole.value)
-  },
-  { deep: true },
-)
+// Compare with the previous snapshot: when hydration completes the new
+// store value already differs from a clean, initially default draft.
+watch(() => snapshotCurrent(editingRole.value), (current, previous) => {
+  if (saving.value) return
+  for (const key of Object.keys(current) as (keyof DraftState)[]) {
+    if (JSON.stringify(draft.value[key]) === JSON.stringify(previous[key])) {
+      Object.assign(draft.value, { [key]: current[key] })
+    }
+  }
+})
+watch(isDirty, dirty => { if (dirty) savedNotice.value = false })
+watch(savedNotice, (visible, _, onCleanup) => {
+  if (!visible) return
+  const timeout = setTimeout(() => { savedNotice.value = false }, 5000)
+  onCleanup(() => clearTimeout(timeout))
+})
 
-onProfileLocked(() => {
+const unsubscribe = onProfileLocked(() => {
   cancelPointerDrag()
   previousSavedByRole.value = {}
   savedNotice.value = false
   saveError.value = ''
 })
+onBeforeUnmount(() => unsubscribe?.())
 
 const rolePermitted = computed<NavDestination[]>(() =>
   permittedDestinations(editingRole.value, nav.isInstructor.value),
@@ -152,11 +160,10 @@ function moveMobileTab(id: NavDestinationId, delta: -1 | 1) {
   draft.value.mobileTabs = normalizeMobileTabs(list, editingRole.value, nav.isInstructor.value)
 }
 
-function addMobileTab(id: NavDestinationId, insertIndex?: number) {
+function addMobileTab(id: NavDestinationId) {
   if (!canAddMobileTab.value || id === 'more' || draft.value.mobileTabs.includes(id)) return
   const withoutMore = draft.value.mobileTabs.filter((x) => x !== 'more')
-  const pos = insertIndex !== undefined ? Math.max(0, Math.min(insertIndex, withoutMore.length)) : withoutMore.length
-  withoutMore.splice(pos, 0, id)
+  withoutMore.push(id)
   draft.value.mobileTabs = normalizeMobileTabs([...withoutMore, 'more'], editingRole.value, nav.isInstructor.value)
 }
 
@@ -176,182 +183,52 @@ function removeMobileTab(id: NavDestinationId) {
   draft.value.mobileTabs = normalizeMobileTabs(next, editingRole.value, nav.isInstructor.value)
 }
 
-// ── Shared Drag & Drop (HTML5 + Pointer/Touch via handles) ─────────────────
-type DragListKind = 'mobile-active' | 'mobile-available' | 'desktop-item'
-interface DragSource {
-  list: DragListKind
-  id: NavDestinationId
+function placement(source: DragRow, target: DragRow, after: boolean): Placement | null {
+  if (source.list === target.list && source.id === target.id) return null
+  if (target.list === 'mobile-available') {
+    return source.list === 'mobile-active' && canRemoveMobileTab.value ? { ...target, edge: 'remove' } : null
+  }
+  if (target.list === 'mobile-active') {
+    if (source.list !== 'mobile-active' && source.list !== 'mobile-available') return null
+    if (source.list === 'mobile-available' && !canAddMobileTab.value) {
+      return target.id && target.id !== 'more' ? { ...target, edge: 'swap' } : null
+    }
+    if (!target.id || target.id === 'more') return { ...target, id: 'more', edge: 'before' }
+  } else if (target.list !== source.list) return null
+  return { ...target, edge: after ? 'after' : 'before' }
 }
 
-const dragSource = ref<DragSource | null>(null)
-const pointerDragging = ref(false)
-const activeDropZone = ref<string | null>(null)
-let pointerStart = { x: 0, y: 0, pointerId: -1 }
-const DRAG_THRESHOLD_PX = 6
+function insertAtEdge<T extends string>(items: T[], id: T, target: Placement) {
+  const next = items.filter(item => item !== id)
+  const index = next.findIndex(item => item === target.id)
+  if (index < 0) return items
+  next.splice(index + Number(target.edge === 'after'), 0, id)
+  return next
+}
 
-function applyDrop(src: DragSource, zone: DragListKind, targetId?: NavDestinationId) {
-  if (src.id === 'more') return
-  if (zone === 'mobile-active') {
-    if (src.list === 'mobile-active') {
-      const list = draft.value.mobileTabs.filter((x) => x !== 'more')
-      const fromIdx = list.indexOf(src.id)
-      const toIdx = !targetId || targetId === 'more' ? list.length - 1 : list.indexOf(targetId)
-      if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return
-      list.splice(fromIdx, 1)
-      list.splice(toIdx, 0, src.id)
-      draft.value.mobileTabs = normalizeMobileTabs([...list, 'more'], editingRole.value, nav.isInstructor.value)
-    } else if (src.list === 'mobile-available') {
-      if (!canAddMobileTab.value) {
-        // Cross-list swap at 5-tab capacity when dropped onto a non-More active tab.
-        if (targetId && targetId !== 'more') {
-          swapMobileTab(src.id, targetId)
-        }
-        return
-      }
-      const targetIdx = !targetId || targetId === 'more'
-        ? draft.value.mobileTabs.length - 1
-        : draft.value.mobileTabs.indexOf(targetId)
-      addMobileTab(src.id, targetIdx >= 0 ? targetIdx : undefined)
-    }
+function applyDrop(source: DragRow, target: Placement) {
+  if (saving.value) return
+  if (source.list === 'desktop-section') {
+    const sections = draft.value.desktop.sections
+    const section = sections.find(sec => sec === source.id)
+    if (section) draft.value.desktop.sections = insertAtEdge(sections, section, target)
     return
   }
-  if (zone === 'mobile-available') {
-    if (src.list === 'mobile-active') removeMobileTab(src.id)
-    return
-  }
-  if (zone === 'desktop-item' && src.list === 'desktop-item' && targetId && src.id !== targetId) {
-    const list = [...draft.value.desktop.order]
-    const fromIdx = list.indexOf(src.id)
-    const toIdx = list.indexOf(targetId)
-    if (fromIdx < 0 || toIdx < 0) return
-    list.splice(fromIdx, 1)
-    list.splice(toIdx, 0, src.id)
-    draft.value.desktop.order = list
-  }
-}
-
-function onDragStart(list: DragListKind, id: NavDestinationId, event: DragEvent) {
-  if (id === 'more') {
-    event.preventDefault()
-    return
-  }
-  dragSource.value = { list, id }
-  event.dataTransfer?.setData('text/plain', id)
-  if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'
-}
-
-function onDropMobileActive(targetId: NavDestinationId) {
-  const src = dragSource.value
-  dragSource.value = null
-  if (src) applyDrop(src, 'mobile-active', targetId)
-}
-
-function onDropMobileAvailable() {
-  const src = dragSource.value
-  dragSource.value = null
-  if (src) applyDrop(src, 'mobile-available')
-}
-
-function onDropDesktopItem(targetId: NavDestinationId) {
-  const src = dragSource.value
-  dragSource.value = null
-  if (src) applyDrop(src, 'desktop-item', targetId)
-}
-
-function hitTestDropElement(clientX: number, clientY: number): HTMLElement | null {
-  if (typeof document.elementsFromPoint === 'function') {
-    const els = document.elementsFromPoint(clientX, clientY)
-    for (const el of els) {
-      const target = el.closest?.('[data-drop-zone]') as HTMLElement | null
-      if (target) return target
-    }
-  } else if (typeof document.elementFromPoint === 'function') {
-    const el = document.elementFromPoint(clientX, clientY)
-    const target = el?.closest?.('[data-drop-zone]') as HTMLElement | null
-    if (target) return target
-  }
-  // Fallback for environments without elementFromPoint layout (e.g. jsdom).
-  const candidates = document.querySelectorAll<HTMLElement>('[data-drop-zone]')
-  let containerMatch: HTMLElement | null = null
-  for (const el of candidates) {
-    const rect = el.getBoundingClientRect()
-    if (rect.width === 0 && rect.height === 0) continue
-    if (clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom) {
-      if (el.dataset.dropId) return el
-      containerMatch = el
-    }
-  }
-  return containerMatch
-}
-
-function onHandlePointerDown(list: DragListKind, id: NavDestinationId, event: PointerEvent) {
-  if (id === 'more') return
-  if (event.button !== 0 && event.pointerType === 'mouse') return
-  // Prevent HTML5 drag-and-drop on the parent <li> and native touch-scroll
-  // gestures from hijacking pointer drag started on the dedicated handle.
-  event.preventDefault()
-  try {
-    ;(event.currentTarget as HTMLElement | null)?.setPointerCapture?.(event.pointerId)
-  } catch {
-    // Ignore when pointerId is synthetic (e.g. unit tests).
-  }
-  dragSource.value = { list, id }
-  pointerDragging.value = false
-  activeDropZone.value = null
-  pointerStart = { x: event.clientX, y: event.clientY, pointerId: event.pointerId }
-  window.addEventListener('pointermove', onWindowPointerMove)
-  window.addEventListener('pointerup', onWindowPointerUp)
-  window.addEventListener('pointercancel', onWindowPointerCancel)
-  window.addEventListener('keydown', onDragKeydown)
-}
-
-function onWindowPointerMove(event: PointerEvent) {
-  if (!dragSource.value) return
-  if (pointerStart.pointerId !== -1 && event.pointerId !== pointerStart.pointerId) return
-  const dx = event.clientX - pointerStart.x
-  const dy = event.clientY - pointerStart.y
-  if (!pointerDragging.value && Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return
-  pointerDragging.value = true
-  const hit = hitTestDropElement(event.clientX, event.clientY)
-  activeDropZone.value = hit
-    ? `${hit.dataset.dropZone}:${hit.dataset.dropId ?? ''}`
-    : null
-}
-
-function onWindowPointerUp(event: PointerEvent) {
-  const src = dragSource.value
-  const wasDragging = pointerDragging.value
-  cancelPointerDrag()
-  if (!src || !wasDragging) return
-  const hit = hitTestDropElement(event.clientX, event.clientY)
-  if (!hit) return
-  const zone = hit.dataset.dropZone as DragListKind | undefined
-  const targetId = hit.dataset.dropId as NavDestinationId | undefined
-  if (zone) applyDrop(src, zone, targetId)
-}
-
-function onWindowPointerCancel() {
-  cancelPointerDrag()
-}
-
-function onDragKeydown(event: KeyboardEvent) {
-  if (event.key === 'Escape') {
-    cancelPointerDrag()
+  const id = rolePermitted.value.find(dest => dest.id === source.id)?.id
+  if (!id || id === 'more') return
+  if (target.list === 'desktop-item') {
+    draft.value.desktop.order = insertAtEdge(draft.value.desktop.order, id, target)
+  } else if (target.edge === 'remove') {
+    removeMobileTab(id)
+  } else if (target.edge === 'swap') {
+    const outgoing = draft.value.mobileTabs.find(tab => tab === target.id)
+    if (outgoing) swapMobileTab(id, outgoing)
+  } else {
+    draft.value.mobileTabs = insertAtEdge(draft.value.mobileTabs, id, target)
   }
 }
 
-function cancelPointerDrag() {
-  dragSource.value = null
-  pointerDragging.value = false
-  activeDropZone.value = null
-  pointerStart = { x: 0, y: 0, pointerId: -1 }
-  window.removeEventListener('pointermove', onWindowPointerMove)
-  window.removeEventListener('pointerup', onWindowPointerUp)
-  window.removeEventListener('pointercancel', onWindowPointerCancel)
-  window.removeEventListener('keydown', onDragKeydown)
-}
-
-onBeforeUnmount(cancelPointerDrag)
+const { begin, cancel: cancelPointerDrag, state: dragState, preview } = useNavigationDrag(placement, applyDrop)
 
 // Desktop sidebar helpers
 const desktopOrderDestinations = computed<NavDestination[]>(() =>
@@ -360,38 +237,43 @@ const desktopOrderDestinations = computed<NavDestination[]>(() =>
     .filter((d): d is NavDestination => Boolean(d)),
 )
 
-function moveDesktopItem(id: NavDestinationId, delta: -1 | 1) {
-  const list = [...draft.value.desktop.order]
-  const idx = list.indexOf(id)
-  const target = idx + delta
-  if (idx < 0 || target < 0 || target >= list.length) return
-  list.splice(idx, 1)
-  list.splice(target, 0, id)
-  draft.value.desktop.order = list
+const desktopGroups = computed(() => [
+  {
+    kind: 'desktop-item' as const,
+    prefix: 'desktop',
+    title: t('settings.navigation.sidebarItems'),
+    rows: desktopOrderDestinations.value.map(item => ({
+      id: item.id, label: t(item.labelKey), icon: item.icon,
+      hidden: draft.value.desktop.hidden.includes(item.id),
+      toggle: () => toggleHidden(draft.value.desktop.hidden, item.id),
+      move: (delta: number) => moveRow(draft.value.desktop.order, item.id, delta),
+    })),
+  },
+  {
+    kind: 'desktop-section' as const,
+    prefix: 'section',
+    title: t('settings.navigation.sidebarSections'),
+    rows: draft.value.desktop.sections.map(id => ({
+      id, label: sectionLabel(id), icon: getDestination(id === 'skill_graph' ? 'skills' : id)?.icon,
+      hidden: draft.value.desktop.hiddenSections.includes(id),
+      toggle: () => toggleHidden(draft.value.desktop.hiddenSections, id),
+      move: (delta: number) => moveRow(draft.value.desktop.sections, id, delta),
+    })),
+  },
+])
+
+function moveRow<T>(rows: T[], id: T, delta: number) {
+  const index = rows.indexOf(id)
+  const to = index + delta
+  if (index < 0 || to < 0 || to >= rows.length) return
+  rows.splice(index, 1)
+  rows.splice(to, 0, id)
 }
 
-function toggleDesktopItemHidden(id: NavDestinationId) {
-  const set = new Set(draft.value.desktop.hidden)
-  if (set.has(id)) set.delete(id)
-  else set.add(id)
-  draft.value.desktop.hidden = [...set]
-}
-
-function moveDesktopSection(sec: DesktopSectionId, delta: -1 | 1) {
-  const list = [...draft.value.desktop.sections]
-  const idx = list.indexOf(sec)
-  const target = idx + delta
-  if (idx < 0 || target < 0 || target >= list.length) return
-  list.splice(idx, 1)
-  list.splice(target, 0, sec)
-  draft.value.desktop.sections = list
-}
-
-function toggleDesktopSectionHidden(sec: DesktopSectionId) {
-  const set = new Set(draft.value.desktop.hiddenSections)
-  if (set.has(sec)) set.delete(sec)
-  else set.add(sec)
-  draft.value.desktop.hiddenSections = [...set]
+function toggleHidden<T>(hidden: T[], id: T) {
+  const index = hidden.indexOf(id)
+  if (index < 0) hidden.push(id)
+  else hidden.splice(index, 1)
 }
 
 function sectionLabel(sec: DesktopSectionId): string {
@@ -550,7 +432,7 @@ async function resetRoleDefaults() {
 </script>
 
 <template>
-  <div class="space-y-6" data-settings-group="navigation">
+  <div class="flex flex-col gap-5" data-settings-group="navigation">
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div>
         <h4 class="settings-group-title">{{ t('settings.navigation.title') }}</h4>
@@ -567,8 +449,10 @@ async function resetRoleDefaults() {
           v-for="r in availableRoles"
           :key="r"
           type="button"
-          class="rounded-md px-2.5 py-1 text-xs font-medium capitalize transition-colors"
+          class="max-md:min-h-11 rounded-md px-2.5 py-1 text-xs font-medium capitalize transition-colors"
           :class="editingRole === r ? 'bg-card text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'"
+          :disabled="saving || (isDirty && editingRole !== r)"
+          :aria-pressed="editingRole === r"
           :data-testid="`nav-role-${r}`"
           @click="editingRole = r"
         >
@@ -577,368 +461,343 @@ async function resetRoleDefaults() {
       </div>
     </div>
 
-    <!-- 02: Mobile Bottom Bar -->
-    <div class="rounded-xl border border-border bg-card p-4 space-y-4">
-      <div>
-        <h5 class="text-sm font-semibold text-foreground">{{ t('settings.navigation.mobileTitle') }}</h5>
-        <p class="text-xs text-muted-foreground mt-0.5">{{ t('settings.navigation.mobileDesc') }}</p>
-      </div>
+    <div :inert="saving" class="flex flex-col gap-5 [reading-flow:flex-visual]">
+      <!-- 02: Mobile Bottom Bar -->
+      <div class="@container rounded-xl border border-border bg-card p-2 md:p-4 space-y-4">
+        <div>
+          <h5 class="text-sm font-semibold text-foreground">{{ t('settings.navigation.mobileTitle') }}</h5>
+          <p class="text-xs text-muted-foreground mt-0.5">{{ t('settings.navigation.mobileDesc') }}</p>
+        </div>
 
-      <div class="grid gap-4 md:grid-cols-2">
-        <!-- Active tabs -->
-        <div
-          class="rounded-lg border border-border/80 bg-background/60 p-3 space-y-2"
-          data-testid="mobile-active-list"
-          data-drop-zone="mobile-active"
-          @dragover.prevent
-          @drop.prevent="onDropMobileActive('more')"
-        >
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-semibold text-foreground">
-              {{ t('settings.navigation.activeTabs', { count: activeMobileDestinations.length }) }}
-            </span>
-            <span class="text-[11px] text-muted-foreground">{{ t('settings.navigation.dragHint') }}</span>
+        <div class="grid gap-3 @[48rem]:grid-cols-2">
+          <!-- Active tabs -->
+          <div
+            class="rounded-lg border border-border/80 bg-background/60 p-3 space-y-2"
+            data-testid="mobile-active-list"
+            data-drop-zone="mobile-active"
+          >
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-foreground">
+                {{ t('settings.navigation.activeTabs', { count: activeMobileDestinations.length }) }}
+              </span>
+              <span class="text-[11px] text-muted-foreground">{{ t('settings.navigation.dragHint') }}</span>
+            </div>
+
+            <ul class="space-y-1.5">
+              <li
+                v-for="(item, idx) in activeMobileDestinations"
+                :key="item.id"
+                class="sort-row flex items-center justify-between gap-1 rounded-lg border bg-card pe-1 py-1 text-sm transition-colors"
+                :class="item.id === 'more' ? 'opacity-90 border-dashed border-border ps-3 min-h-11' : 'border-border'"
+                :data-placement="dragState('mobile-active', item.id)"
+                :data-testid="`mobile-active-item-${item.id}`"
+                data-drop-zone="mobile-active"
+                :data-drop-id="item.id"
+              >
+                <div class="flex items-center gap-2 min-w-0">
+                  <button
+                    v-if="item.id !== 'more'"
+                    type="button"
+                    class="drag-grip"
+                    :aria-label="t('settings.navigation.dragHandle', { label: t(item.mobileLabelKey ?? item.labelKey) })"
+                    :data-testid="`mobile-drag-handle-${item.id}`"
+                    @touchstart.prevent
+                    @pointerdown="begin('mobile-active', item.id, t(item.mobileLabelKey ?? item.labelKey), $event)"
+                  >
+                    <span class="grip-dots" aria-hidden="true"></span>
+                  </button>
+                  <span class="hidden md:inline text-xs font-mono text-muted-foreground">{{ idx + 1 }}</span>
+                  <span class="break-words min-w-0 font-medium text-foreground">{{ t(item.mobileLabelKey ?? item.labelKey) }}</span>
+                  <AppBadge v-if="item.id === 'more'" variant="secondary">{{ t('settings.navigation.lockedLast') }}</AppBadge>
+                </div>
+                <div v-if="item.id !== 'more'" class="flex items-center gap-1 shrink-0">
+                  <button
+                    v-for="dir in ([-1, 1] as const)" :key="dir" type="button" class="row-control"
+                    :disabled="dir === -1 ? idx === 0 : idx >= activeMobileDestinations.length - 2"
+                    :aria-label="t(dir === -1 ? 'settings.navigation.moveUp' : 'settings.navigation.moveDown') + ' · ' + t(item.mobileLabelKey ?? item.labelKey)"
+                    :data-testid="'mobile-' + (dir === -1 ? 'up-' : 'down-') + item.id"
+                    @click="moveMobileTab(item.id, dir)"
+                  >
+                    <svg class="size-4" :class="{ 'rotate-180': dir === 1 }" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m5 12 5-5 5 5" /></svg>
+                  </button>
+                  <button
+                    type="button" class="row-control"
+                    :disabled="!canRemoveMobileTab"
+                    :aria-label="t('settings.navigation.removeTab') + ' · ' + t(item.mobileLabelKey ?? item.labelKey)"
+                    :title="t('settings.navigation.removeTab')"
+                    :data-testid="`mobile-remove-${item.id}`"
+                    @click="removeMobileTab(item.id)"
+                  >
+                    <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M7 12h10"/></svg>
+                  </button>
+                </div>
+              </li>
+            </ul>
+            <p v-if="!canRemoveMobileTab" class="text-[11px] text-muted-foreground">{{ t('settings.navigation.minTabsHint') }}</p>
+            <p v-else class="text-[11px] text-muted-foreground">{{ t('settings.navigation.homeOptionalHint') }}</p>
           </div>
 
-          <ul class="space-y-1.5">
-            <li
-              v-for="(item, idx) in activeMobileDestinations"
-              :key="item.id"
-              :draggable="item.id !== 'more'"
-              class="flex items-center justify-between gap-2 rounded-lg border bg-card px-2.5 py-2 text-sm transition-colors"
-              :class="[
-                item.id === 'more' ? 'opacity-90 border-dashed border-border' : 'border-border',
-                activeDropZone === `mobile-active:${item.id}` ? 'border-primary ring-1 ring-primary/40' : '',
-              ]"
-              :data-testid="`mobile-active-item-${item.id}`"
-              data-drop-zone="mobile-active"
-              :data-drop-id="item.id"
-              @dragstart="onDragStart('mobile-active', item.id, $event)"
-              @dragover.prevent
-              @drop.stop.prevent="onDropMobileActive(item.id)"
-            >
-              <div class="flex items-center gap-2 min-w-0">
-                <button
-                  v-if="item.id !== 'more'"
-                  type="button"
-                  draggable="false"
-                  class="touch-none cursor-grab rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-                  :aria-label="t('settings.navigation.dragHandle', { label: t(item.mobileLabelKey ?? item.labelKey) })"
-                  :data-testid="`mobile-drag-handle-${item.id}`"
-                  @touchstart.prevent
-                  @pointerdown="onHandlePointerDown('mobile-active', item.id, $event)"
-                >
-                  <svg class="h-3.5 w-3.5 pointer-events-none" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                    <circle cx="9" cy="6" r="1.5" /><circle cx="15" cy="6" r="1.5" />
-                    <circle cx="9" cy="12" r="1.5" /><circle cx="15" cy="12" r="1.5" />
-                    <circle cx="9" cy="18" r="1.5" /><circle cx="15" cy="18" r="1.5" />
-                  </svg>
-                </button>
-                <span class="text-xs font-mono text-muted-foreground">{{ idx + 1 }}</span>
-                <span class="truncate font-medium text-foreground">{{ t(item.mobileLabelKey ?? item.labelKey) }}</span>
-                <AppBadge v-if="item.id === 'more'" variant="secondary">{{ t('settings.navigation.lockedLast') }}</AppBadge>
-              </div>
-              <div v-if="item.id !== 'more'" class="flex items-center gap-1 shrink-0">
-                <AppButton
-                  variant="ghost"
-                  size="xs"
-                  :disabled="idx === 0"
-                  :aria-label="t('settings.navigation.moveUp')"
-                  :data-testid="`mobile-up-${item.id}`"
-                  @click="moveMobileTab(item.id, -1)"
-                >
-                  ↑
-                </AppButton>
-                <AppButton
-                  variant="ghost"
-                  size="xs"
-                  :disabled="idx >= activeMobileDestinations.length - 2"
-                  :aria-label="t('settings.navigation.moveDown')"
-                  :data-testid="`mobile-down-${item.id}`"
-                  @click="moveMobileTab(item.id, 1)"
-                >
-                  ↓
-                </AppButton>
+          <!-- Available in More -->
+          <div
+            class="rounded-lg border bg-background/60 p-3 space-y-2 transition-colors"
+            :class="dragState('mobile-available', '') === 'remove' ? 'border-primary ring-1 ring-primary/40' : 'border-border/80'"
+            data-testid="mobile-available-list"
+            data-drop-zone="mobile-available"
+          >
+            <span class="block text-xs font-semibold text-foreground">{{ t('settings.navigation.availableDestinations') }}</span>
+            <ul class="space-y-1.5">
+              <li
+                v-for="item in availableMobileDestinations"
+                :key="item.id"
+                class="sort-row flex items-center justify-between gap-1 rounded-lg border border-border bg-card pe-1 py-1 text-sm"
+                :data-placement="dragState('mobile-available', item.id)"
+                :data-testid="`mobile-avail-item-${item.id}`"
+              >
+                <div class="flex items-center gap-2 min-w-0">
+                  <button
+                    type="button"
+                    class="drag-grip"
+                    :aria-label="t('settings.navigation.dragHandle', { label: t(item.mobileLabelKey ?? item.labelKey) })"
+                    :data-testid="`mobile-avail-drag-handle-${item.id}`"
+                    @touchstart.prevent
+                    @pointerdown="begin('mobile-available', item.id, t(item.mobileLabelKey ?? item.labelKey), $event)"
+                  >
+                    <span class="grip-dots" aria-hidden="true"></span>
+                  </button>
+                  <span class="break-words min-w-0 text-foreground">{{ t(item.mobileLabelKey ?? item.labelKey) }}</span>
+                </div>
                 <AppButton
                   variant="outline"
                   size="xs"
-                  :disabled="!canRemoveMobileTab"
-                  :data-testid="`mobile-remove-${item.id}`"
-                  @click="removeMobileTab(item.id)"
+                  class="max-md:min-h-11 max-md:min-w-11"
+                  :aria-label="t('settings.navigation.addTab') + ' · ' + t(item.mobileLabelKey ?? item.labelKey)"
+                  :disabled="!canAddMobileTab"
+                  :data-testid="`mobile-add-${item.id}`"
+                  @click="addMobileTab(item.id)"
                 >
-                  {{ t('settings.navigation.removeTab') }}
+                  {{ t('settings.navigation.addTab') }}
                 </AppButton>
-              </div>
-            </li>
-          </ul>
-          <p v-if="!canRemoveMobileTab" class="text-[11px] text-muted-foreground">{{ t('settings.navigation.minTabsHint') }}</p>
-          <p v-else class="text-[11px] text-muted-foreground">{{ t('settings.navigation.homeOptionalHint') }}</p>
+              </li>
+            </ul>
+            <p v-if="!canAddMobileTab" class="text-[11px] text-muted-foreground">{{ t('settings.navigation.swapHint') }}</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 03: Desktop Sidebar, Sections, Top Bar Pinning, Landing Page -->
+      <div class="md:order-first rounded-xl border border-border bg-card p-3 md:p-4 space-y-4">
+        <div>
+          <h5 class="text-sm font-semibold text-foreground">{{ t('settings.navigation.desktopTitle') }}</h5>
+          <p class="text-xs text-muted-foreground mt-0.5">{{ t('settings.navigation.desktopDesc') }}</p>
         </div>
 
-        <!-- Available in More -->
-        <div
-          class="rounded-lg border bg-background/60 p-3 space-y-2 transition-colors"
-          :class="activeDropZone?.startsWith('mobile-available:') ? 'border-primary ring-1 ring-primary/40' : 'border-border/80'"
-          data-testid="mobile-available-list"
-          data-drop-zone="mobile-available"
-          @dragover.prevent
-          @drop.prevent="onDropMobileAvailable"
-        >
-          <span class="block text-xs font-semibold text-foreground">{{ t('settings.navigation.availableDestinations') }}</span>
-          <ul class="space-y-1.5">
+        <p class="text-xs text-muted-foreground">{{ t('settings.navigation.dragHint') }}</p>
+        <div v-for="group in desktopGroups" :key="group.kind" class="space-y-2">
+          <h6 class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{{ group.title }}</h6>
+          <ol class="rounded-xl border border-border bg-background/60 p-1" :aria-label="group.title">
             <li
-              v-for="item in availableMobileDestinations"
-              :key="item.id"
-              draggable="true"
-              class="flex items-center justify-between gap-2 rounded-lg border border-border bg-card px-2.5 py-2 text-sm"
-              :data-testid="`mobile-avail-item-${item.id}`"
-              @dragstart="onDragStart('mobile-available', item.id, $event)"
+              v-for="(row, idx) in group.rows"
+              :key="row.id"
+              class="sort-row group flex items-center gap-1 rounded-lg pe-1 text-sm hover:bg-muted/70 focus-within:bg-muted/70"
+              :data-testid="group.kind + '-' + row.id"
+              :data-drop-zone="group.kind"
+              :data-drop-id="row.id"
+              :data-placement="dragState(group.kind, row.id)"
             >
-              <div class="flex items-center gap-2 min-w-0">
-                <button
-                  type="button"
-                  draggable="false"
-                  class="touch-none cursor-grab rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-                  :aria-label="t('settings.navigation.dragHandle', { label: t(item.mobileLabelKey ?? item.labelKey) })"
-                  :data-testid="`mobile-avail-drag-handle-${item.id}`"
-                  @touchstart.prevent
-                  @pointerdown="onHandlePointerDown('mobile-available', item.id, $event)"
-                >
-                  <svg class="h-3.5 w-3.5 pointer-events-none" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                    <circle cx="9" cy="6" r="1.5" /><circle cx="15" cy="6" r="1.5" />
-                    <circle cx="9" cy="12" r="1.5" /><circle cx="15" cy="12" r="1.5" />
-                    <circle cx="9" cy="18" r="1.5" /><circle cx="15" cy="18" r="1.5" />
-                  </svg>
-                </button>
-                <span class="truncate text-foreground">{{ t(item.mobileLabelKey ?? item.labelKey) }}</span>
-              </div>
-              <AppButton
-                variant="outline"
-                size="xs"
-                :disabled="!canAddMobileTab"
-                :data-testid="`mobile-add-${item.id}`"
-                @click="addMobileTab(item.id)"
-              >
-                {{ t('settings.navigation.addTab') }}
-              </AppButton>
-            </li>
-          </ul>
-          <p v-if="!canAddMobileTab" class="text-[11px] text-muted-foreground">{{ t('settings.navigation.swapHint') }}</p>
-        </div>
-      </div>
-    </div>
-
-    <!-- 03: Desktop Sidebar, Sections, Top Bar Pinning, Landing Page -->
-    <div class="rounded-xl border border-border bg-card p-4 space-y-5">
-      <div>
-        <h5 class="text-sm font-semibold text-foreground">{{ t('settings.navigation.desktopTitle') }}</h5>
-        <p class="text-xs text-muted-foreground mt-0.5">{{ t('settings.navigation.desktopDesc') }}</p>
-      </div>
-
-      <!-- Sidebar items -->
-      <div class="space-y-2">
-        <h6 class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{{ t('settings.navigation.sidebarItems') }}</h6>
-        <ul class="space-y-1.5">
-          <li
-            v-for="(item, idx) in desktopOrderDestinations"
-            :key="item.id"
-            draggable="true"
-            class="flex items-center justify-between gap-2 rounded-lg border bg-background/60 px-3 py-2 text-sm transition-colors"
-            :class="[
-              draft.desktop.hidden.includes(item.id) ? 'opacity-60' : '',
-              activeDropZone === `desktop-item:${item.id}` ? 'border-primary ring-1 ring-primary/40' : 'border-border',
-            ]"
-            :data-testid="`desktop-item-${item.id}`"
-            data-drop-zone="desktop-item"
-            :data-drop-id="item.id"
-            @dragstart="onDragStart('desktop-item', item.id, $event)"
-            @dragover.prevent
-            @drop.prevent="onDropDesktopItem(item.id)"
-          >
-            <div class="flex items-center gap-2 min-w-0">
               <button
                 type="button"
-                draggable="false"
-                class="touch-none cursor-grab rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-                :aria-label="t('settings.navigation.dragHandle', { label: t(item.labelKey) })"
-                :data-testid="`desktop-drag-handle-${item.id}`"
+                class="drag-grip"
+                :aria-label="t('settings.navigation.dragHandle', { label: row.label })"
+                :data-testid="group.prefix + '-drag-handle-' + row.id"
                 @touchstart.prevent
-                @pointerdown="onHandlePointerDown('desktop-item', item.id, $event)"
+                @pointerdown="begin(group.kind, row.id, row.label, $event)"
+                @keydown.up.prevent="row.move(-1)"
+                @keydown.down.prevent="row.move(1)"
               >
-                <svg class="h-3.5 w-3.5 pointer-events-none" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                  <circle cx="9" cy="6" r="1.5" /><circle cx="15" cy="6" r="1.5" />
-                  <circle cx="9" cy="12" r="1.5" /><circle cx="15" cy="12" r="1.5" />
-                  <circle cx="9" cy="18" r="1.5" /><circle cx="15" cy="18" r="1.5" />
+                <span class="grip-dots" aria-hidden="true"></span>
+              </button>
+              <div
+                class="flex min-w-0 flex-1 cursor-grab items-center gap-2 self-stretch select-none"
+                :class="row.hidden ? 'text-muted-foreground line-through' : 'font-medium text-foreground'"
+                @pointerdown="$event.pointerType === 'mouse' && begin(group.kind, row.id, row.label, $event)"
+              >
+                <svg class="size-5 shrink-0 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+                  <path v-if="row.icon" stroke-linecap="round" stroke-linejoin="round" :d="row.icon" />
+                  <g v-else><circle cx="12" cy="12" r="8.25"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1"/></g>
+                </svg>
+                <span class="py-2">{{ row.label }}</span>
+              </div>
+              <button
+                v-for="dir in ([-1, 1] as const)" :key="dir" type="button" class="row-control"
+                :disabled="dir === -1 ? idx === 0 : idx === group.rows.length - 1"
+                :aria-label="t(dir === -1 ? 'settings.navigation.moveUp' : 'settings.navigation.moveDown') + ' · ' + row.label"
+                :data-testid="group.prefix + (dir === -1 ? '-up-' : '-down-') + row.id"
+                @click="row.move(dir)"
+              >
+                <svg class="size-4" :class="{ 'rotate-180': dir === 1 }" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m5 12 5-5 5 5" /></svg>
+              </button>
+              <button
+                type="button" class="row-control"
+                :class="{ 'text-primary bg-primary/10': row.hidden }"
+                :aria-label="t(row.hidden ? 'settings.navigation.showItem' : 'settings.navigation.hideItem') + ' · ' + row.label"
+                :title="t(row.hidden ? 'settings.navigation.showItem' : 'settings.navigation.hideItem')"
+                :data-testid="group.prefix + '-toggle-' + row.id"
+                @click="row.toggle()"
+              >
+                <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+                  <path d="M2 12Q12-3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/>
+                  <path v-if="row.hidden" d="M3 3l18 18"/>
                 </svg>
               </button>
-              <span class="truncate font-medium text-foreground">{{ t(item.labelKey) }}</span>
-            </div>
-            <div class="flex items-center gap-1 shrink-0">
-              <AppButton
-                variant="ghost"
-                size="xs"
-                :disabled="idx === 0"
-                :aria-label="t('settings.navigation.moveUp')"
-                :data-testid="`desktop-up-${item.id}`"
-                @click="moveDesktopItem(item.id, -1)"
-              >
-                ↑
-              </AppButton>
-              <AppButton
-                variant="ghost"
-                size="xs"
-                :disabled="idx >= desktopOrderDestinations.length - 1"
-                :aria-label="t('settings.navigation.moveDown')"
-                :data-testid="`desktop-down-${item.id}`"
-                @click="moveDesktopItem(item.id, 1)"
-              >
-                ↓
-              </AppButton>
-              <AppButton
-                variant="outline"
-                size="xs"
-                :data-testid="`desktop-toggle-${item.id}`"
-                @click="toggleDesktopItemHidden(item.id)"
-              >
-                {{ draft.desktop.hidden.includes(item.id) ? t('settings.navigation.showItem') : t('settings.navigation.hideItem') }}
-              </AppButton>
-            </div>
-          </li>
-        </ul>
-        <p class="text-[11px] text-muted-foreground">{{ t('settings.navigation.hiddenReachableNote') }}</p>
-      </div>
+            </li>
+          </ol>
+          <p v-if="group.kind === 'desktop-item'" class="text-xs text-muted-foreground">{{ t('settings.navigation.hiddenReachableNote') }}</p>
+        </div>
 
-      <!-- Sidebar sections -->
-      <div class="space-y-2 border-t border-border/60 pt-4">
-        <h6 class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{{ t('settings.navigation.sidebarSections') }}</h6>
-        <ul class="space-y-1.5">
-          <li
-            v-for="(sec, idx) in draft.desktop.sections"
-            :key="sec"
-            class="flex items-center justify-between gap-2 rounded-lg border border-border bg-background/60 px-3 py-2 text-sm"
-            :class="draft.desktop.hiddenSections.includes(sec) ? 'opacity-60' : ''"
-          >
-            <span class="font-medium text-foreground">{{ sectionLabel(sec) }}</span>
-            <div class="flex items-center gap-1 shrink-0">
-              <AppButton
-                variant="ghost"
-                size="xs"
-                :disabled="idx === 0"
-                :aria-label="t('settings.navigation.moveUp')"
-                @click="moveDesktopSection(sec, -1)"
-              >
-                ↑
-              </AppButton>
-              <AppButton
-                variant="ghost"
-                size="xs"
-                :disabled="idx >= draft.desktop.sections.length - 1"
-                :aria-label="t('settings.navigation.moveDown')"
-                @click="moveDesktopSection(sec, 1)"
-              >
-                ↓
-              </AppButton>
-              <AppButton
-                variant="outline"
-                size="xs"
-                @click="toggleDesktopSectionHidden(sec)"
-              >
-                {{ draft.desktop.hiddenSections.includes(sec) ? t('settings.navigation.showItem') : t('settings.navigation.hideItem') }}
-              </AppButton>
-            </div>
-          </li>
-        </ul>
-      </div>
+        <!-- Top bar pinned shortcuts -->
+        <div class="space-y-2 border-t border-border/60 pt-4">
+          <h6 class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{{ t('settings.navigation.topbarTitle') }}</h6>
+          <p class="text-xs text-muted-foreground">{{ t('settings.navigation.topbarDesc') }}</p>
+          <div class="flex flex-wrap gap-2">
+            <button
+              v-for="dest in pinnableDestinations"
+              :key="dest.id"
+              type="button"
+              class="pressable max-md:min-h-11 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors"
+              :class="draft.topBarPinned.includes(dest.id)
+                ? 'border-primary bg-primary/10 text-primary'
+                : 'border-border bg-background text-muted-foreground hover:text-foreground'"
+              :disabled="!draft.topBarPinned.includes(dest.id) && draft.topBarPinned.length >= TOPBAR_PIN_MAX"
+              :aria-pressed="draft.topBarPinned.includes(dest.id)"
+              :data-testid="`topbar-pin-${dest.id}`"
+              @click="toggleTopBarPin(dest.id)"
+            >
+              {{ t(dest.mobileLabelKey ?? dest.labelKey) }}
+            </button>
+          </div>
+        </div>
 
-      <!-- Top bar pinned shortcuts -->
-      <div class="space-y-2 border-t border-border/60 pt-4">
-        <h6 class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{{ t('settings.navigation.topbarTitle') }}</h6>
-        <p class="text-xs text-muted-foreground">{{ t('settings.navigation.topbarDesc') }}</p>
-        <div class="flex flex-wrap gap-2">
-          <button
-            v-for="dest in pinnableDestinations"
-            :key="dest.id"
-            type="button"
-            class="pressable rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors"
-            :class="draft.topBarPinned.includes(dest.id)
-              ? 'border-primary bg-primary/10 text-primary'
-              : 'border-border bg-background text-muted-foreground hover:text-foreground'"
-            :disabled="!draft.topBarPinned.includes(dest.id) && draft.topBarPinned.length >= TOPBAR_PIN_MAX"
-            :data-testid="`topbar-pin-${dest.id}`"
-            @click="toggleTopBarPin(dest.id)"
+        <!-- Landing page -->
+        <div class="space-y-2 border-t border-border/60 pt-4">
+          <label for="nav-landing-select" class="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            {{ t('settings.navigation.landingTitle') }}
+          </label>
+          <p class="text-xs text-muted-foreground">{{ t('settings.navigation.landingDesc') }}</p>
+          <select
+            id="nav-landing-select"
+            v-model="draft.landingPage"
+            class="w-full max-w-xs rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground"
+            data-testid="nav-landing-select"
           >
-            {{ t(dest.mobileLabelKey ?? dest.labelKey) }}
-          </button>
+            <option value="auto">{{ t('settings.navigation.landingAuto') }}</option>
+            <option v-for="dest in landingOptions" :key="dest.id" :value="dest.path.split('?')[0]">
+              {{ t(dest.labelKey) }}
+            </option>
+          </select>
         </div>
       </div>
+    </div>
+    <div data-nav-actions class="rounded-xl border border-border bg-card p-3" :class="{ 'sticky bottom-0 z-10 shadow-lg': isDirty || saving || saveError || savedNotice }">
+      <p v-if="saveError" role="alert" class="rounded-lg border border-error/40 bg-error/10 px-3 py-2 text-xs text-error" data-testid="nav-save-error">
+        {{ saveError }}
+      </p>
 
-      <!-- Landing page -->
-      <div class="space-y-2 border-t border-border/60 pt-4">
-        <label for="nav-landing-select" class="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          {{ t('settings.navigation.landingTitle') }}
-        </label>
-        <p class="text-xs text-muted-foreground">{{ t('settings.navigation.landingDesc') }}</p>
-        <select
-          id="nav-landing-select"
-          v-model="draft.landingPage"
-          class="w-full max-w-xs rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground"
-          data-testid="nav-landing-select"
-        >
-          <option value="auto">{{ t('settings.navigation.landingAuto') }}</option>
-          <option v-for="dest in landingOptions" :key="dest.id" :value="dest.path.split('?')[0]">
-            {{ t(dest.labelKey) }}
-          </option>
-        </select>
+      <!-- Save / Cancel / Undo / Reset bar -->
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div role="status" class="text-xs text-muted-foreground">
+          <span v-if="isDirty" class="font-medium text-foreground">{{ t('settings.navigation.unsavedChanges') }}</span>
+          <span v-else-if="savedNotice" class="font-medium text-success">{{ t('settings.navigation.savedBanner') }}</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <AppButton
+            v-if="previousSavedForRole && !isDirty" :disabled="saving"
+            variant="ghost"
+            size="sm"
+            data-testid="nav-undo-btn"
+            @click="undoLastSave"
+          >
+            {{ t('settings.navigation.undoChanges') }}
+          </AppButton>
+          <AppButton
+            variant="ghost"
+            size="sm"
+            :disabled="saving" data-testid="nav-reset-btn"
+            @click="resetRoleDefaults"
+          >
+            {{ t('settings.navigation.resetRoleDefault') }}
+          </AppButton>
+          <AppButton
+            v-if="isDirty"
+            variant="outline"
+            size="sm"
+            :disabled="saving" data-testid="nav-cancel-btn"
+            @click="cancelDraft"
+          >
+            {{ t('settings.navigation.cancelChanges') }}
+          </AppButton>
+          <AppButton
+            size="sm"
+            :disabled="!isDirty || saving"
+            :loading="saving"
+            data-testid="nav-save-btn"
+            @click="saveAll"
+          >
+            {{ t('settings.navigation.saveChanges') }}
+          </AppButton>
+        </div>
       </div>
     </div>
-
-    <p v-if="saveError" role="alert" class="rounded-lg border border-error/40 bg-error/10 px-3 py-2 text-xs text-error" data-testid="nav-save-error">
-      {{ saveError }}
-    </p>
-
-    <!-- Save / Cancel / Undo / Reset bar -->
-    <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-muted/30 p-3">
-      <div class="text-xs text-muted-foreground">
-        <span v-if="isDirty" class="font-medium text-foreground">{{ t('settings.navigation.unsavedChanges') }}</span>
-        <span v-else-if="savedNotice" class="font-medium text-success">{{ t('settings.navigation.savedBanner') }}</span>
+    <Teleport to="body">
+      <div v-if="preview" data-testid="nav-drag-preview" aria-hidden="true"
+        class="fixed pointer-events-none flex items-center gap-2 max-w-48 rounded-lg border border-primary bg-card px-3 py-2 text-sm font-medium text-foreground shadow-xl"
+        :style="{ left: preview.x + 'px', top: preview.y + 'px', zIndex: 1000 }">
+        <span class="grip-dots text-primary"></span>
+        <span class="truncate">{{ preview.label }}</span>
       </div>
-      <div class="flex flex-wrap items-center gap-2">
-        <AppButton
-          v-if="previousSavedForRole"
-          variant="ghost"
-          size="sm"
-          data-testid="nav-undo-btn"
-          @click="undoLastSave"
-        >
-          {{ t('settings.navigation.undoChanges') }}
-        </AppButton>
-        <AppButton
-          variant="ghost"
-          size="sm"
-          data-testid="nav-reset-btn"
-          @click="resetRoleDefaults"
-        >
-          {{ t('settings.navigation.resetRoleDefault') }}
-        </AppButton>
-        <AppButton
-          v-if="isDirty"
-          variant="outline"
-          size="sm"
-          data-testid="nav-cancel-btn"
-          @click="cancelDraft"
-        >
-          {{ t('settings.navigation.cancelChanges') }}
-        </AppButton>
-        <AppButton
-          size="sm"
-          :disabled="!isDirty || saving"
-          :loading="saving"
-          data-testid="nav-save-btn"
-          @click="saveAll"
-        >
-          {{ t('settings.navigation.saveChanges') }}
-        </AppButton>
-      </div>
-    </div>
+    </Teleport>
   </div>
 </template>
+
+<style scoped>
+.sort-row { position: relative; }
+.drag-grip, .row-control {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2rem;
+  height: 2.5rem;
+  color: var(--app-muted-foreground);
+  border-radius: .5rem;
+}
+.drag-grip { cursor: grab; touch-action: none; }
+.drag-grip:active { cursor: grabbing; }
+.row-control:disabled { opacity: .28; }
+.drag-grip:hover, .row-control:enabled:hover {
+  color: var(--app-primary);
+  background: var(--app-muted);
+}
+.grip-dots {
+  display: block;
+  pointer-events: none;
+  width: 12px;
+  height: 18px;
+  background: radial-gradient(circle, currentColor 1.5px, transparent 1.7px) 0 0 / 6px 6px;
+}
+[data-placement="dragging"] { opacity: .4; background: var(--app-muted); }
+[data-placement="swap"] { outline: 2px solid var(--app-primary); background: color-mix(in srgb, var(--app-primary) 12%, var(--app-card)); }
+[data-placement="before"]::before, [data-placement="after"]::after {
+  content: "";
+  position: absolute;
+  inset-inline: 4px;
+  height: 2px;
+  background: var(--app-primary);
+  box-shadow: 0 0 0 1px var(--app-card);
+  pointer-events: none;
+  z-index: 1;
+}
+[data-placement="before"]::before { top: -1px; }
+[data-placement="after"]::after { bottom: -1px; }
+@media (max-width: 767px), (pointer: coarse) {
+  .row-control, .drag-grip { width: 44px; height: 44px; }
+}
+</style>
