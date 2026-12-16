@@ -58,7 +58,7 @@ function navigate(path: string, tab: NavDestination) {
       <button
         v-for="tab in mobileTabs"
         :key="tab.id"
-        class="tab-item pressable selection-indicator flex flex-1 min-w-0 flex-col items-center justify-center pt-2 pb-1"
+        class="tab-item pressable selection-indicator flex flex-1 min-w-0 min-h-[44px] flex-col items-center justify-center gap-0.5 pt-1.5 pb-1"
         :class="isActive(tab) ? 'text-primary' : 'text-muted-foreground'"
         :aria-current="isActive(tab) ? 'page' : undefined"
         :data-testid="`mobile-tab-${tab.id}`"
@@ -79,13 +79,15 @@ function navigate(path: string, tab: NavDestination) {
 </template>
 
 <style scoped>
-/* The shared selection indicator, shaped as a pill behind the icon. */
+/* Anchor the selection to the bar edge, clear of the icon and label. */
 .tab-item::before {
-  inset: 0.25rem auto auto 50%;
-  width: 3.5rem;
-  height: 1.75rem;
+  inset: -1px auto auto 50%;
+  width: min(2rem, 50%);
+  height: 3px;
   translate: -50% 0;
-  border-radius: 9999px;
-  --selection-background: color-mix(in srgb, var(--app-primary) 12%, transparent);
+  border-radius: 0 0 3px 3px;
+  --selection-background: currentColor;
 }
+
+.tab-item[aria-current] > span { font-weight: 600; }
 </style>

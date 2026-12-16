@@ -113,6 +113,17 @@ for (const viewport of PHONES) {
 
       const buttons = nav.getByRole('button')
       await expect(buttons).toHaveCount(5)
+      const selected = nav.locator('[aria-current="page"]')
+      await expect(selected).toHaveCount(1)
+      const indicatorBottom = await selected.evaluate(el => {
+        const style = getComputedStyle(el, '::before')
+        return el.getBoundingClientRect().top + parseFloat(style.top) + parseFloat(style.height)
+      })
+      const icon = (await box(selected.locator('svg')))!
+      const label = (await box(selected.locator('span')))!
+      expect(indicatorBottom).toBeGreaterThan(navBox.top)
+      expect(indicatorBottom).toBeLessThan(icon.top)
+      expect(label.top - icon.bottom).toBeGreaterThanOrEqual(2)
       const labels = await buttons.evaluateAll(els =>
         els.map(el => {
           const span = el.querySelector('span')

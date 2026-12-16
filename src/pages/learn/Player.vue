@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, computed, watch, nextTick } from 'vue'
+import { ref, useId, onMounted, onUnmounted, computed, watch, nextTick } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAndroidBack } from '@/composables/useAndroidBack'
@@ -57,6 +57,7 @@ const elements = ref<Record<string, Element[]>>({})
 const enrollment = ref<Enrollment | null>(null)
 const progress = ref<Record<string, ElementProgress>>({})
 const loading = ref(true)
+const feedbackFormId = useId()
 const feedbackOpen = ref(false)
 const feedbackRating = ref(0)
 const feedbackComment = ref('')
@@ -74,6 +75,8 @@ function openFeedback() {
 
 async function submitFeedback() {
   if (!currentElement.value || feedbackRating.value === 0) return
+  const editor = document.activeElement
+  if (editor instanceof HTMLTextAreaElement && editor.form?.id === feedbackFormId) editor.blur()
   feedbackSaving.value = true
   feedbackError.value = ''
   try {
@@ -1720,7 +1723,7 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
         <p class="mt-1 text-sm text-muted-foreground">{{ t('learn.player.feedbackSaved') }}</p>
         <AppButton type="button" class="mt-5" @click="feedbackOpen = false">{{ t('common.actions.done') }}</AppButton>
       </div>
-      <form v-else class="space-y-5" @submit.prevent="submitFeedback">
+      <form v-else :id="feedbackFormId" class="space-y-5" @submit.prevent="submitFeedback">
         <p class="text-sm text-muted-foreground">{{ t('learn.player.feedbackIntro') }}</p>
         <fieldset>
           <legend class="mb-2 text-sm font-medium">{{ t('learn.player.feedbackRating') }}</legend>
@@ -1728,6 +1731,7 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
             <button
               v-for="rating in 5"
               :key="rating"
+              :data-modal-initial-focus="rating === 1 || undefined"
               type="button"
               class="flex h-10 w-10 items-center justify-center rounded-lg border text-sm font-semibold transition-colors"
               :class="feedbackRating === rating ? 'border-primary bg-primary text-primary-foreground' : 'border-border hover:border-primary/50'"
@@ -1738,11 +1742,13 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
         </fieldset>
         <AppTextarea v-model="feedbackComment" :label="t('learn.player.feedbackComment')" :placeholder="t('learn.player.feedbackPlaceholder')" :maxlength="4000" :rows="4" />
         <p v-if="feedbackError" role="alert" class="text-sm text-error">{{ feedbackError }}</p>
-        <div class="flex justify-end gap-2">
-          <AppButton type="button" variant="ghost" @click="feedbackOpen = false">{{ t('common.actions.cancel') }}</AppButton>
-          <AppButton type="submit" :loading="feedbackSaving" :disabled="feedbackRating === 0">{{ t('learn.player.feedbackSubmit') }}</AppButton>
-        </div>
       </form>
+      <template v-if="!feedbackSaved" #footer>
+        <div class="flex flex-wrap justify-end gap-2">
+          <AppButton type="button" variant="ghost" @click="feedbackOpen = false">{{ t('common.actions.cancel') }}</AppButton>
+          <AppButton type="submit" :form="feedbackFormId" :loading="feedbackSaving" :disabled="feedbackRating === 0">{{ t('learn.player.feedbackSubmit') }}</AppButton>
+        </div>
+      </template>
     </AppModal>
 
     <!-- ============================== -->

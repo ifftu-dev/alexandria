@@ -72,7 +72,7 @@ function onBackdropClick(e: MouseEvent) {
               </button>
             </div>
 
-            <div class="min-h-0 overflow-y-auto overscroll-contain">
+            <div data-modal-body class="min-h-0 overflow-y-auto overscroll-contain">
               <slot />
             </div>
 
@@ -132,4 +132,27 @@ function onBackdropClick(e: MouseEvent) {
 .modal-surface-enter-from, .modal-surface-leave-to { opacity: 0; }
 .modal-surface-enter-from .modal-surface-card { transform: translateY(10px) scale(0.98); }
 .modal-surface-leave-to .modal-surface-card { transform: translateY(4px) scale(0.99); }
+
+/* Teleported fixed dialogs otherwise stay centered on the full layout
+   viewport, even while the app beneath them fits above the keyboard. */
+:root.keyboard-open .modal-backdrop {
+  top: var(--keyboard-top, 0px);
+  bottom: auto;
+  height: var(--app-height, 100%);
+  padding-block: max(8px, var(--sat, env(safe-area-inset-top, 0px))) 12px;
+  padding-inline: max(12px, var(--sal, env(safe-area-inset-left, 0px))) max(12px, var(--sar, env(safe-area-inset-right, 0px)));
+}
+:root.keyboard-open .modal-surface-card {
+  max-height: 100%;
+  padding: 1rem;
+  overflow-y: auto;
+}
+:root.keyboard-open .modal-header {
+  padding-bottom: 0.25rem;
+  margin-bottom: 0.75rem;
+}
+:root.keyboard-open [data-modal-body] {
+  scroll-padding-block: 6px;
+  min-height: min(8rem, 35vh);
+}
 </style>
