@@ -121,7 +121,7 @@ fn ip_prefix(ip: &IpAddr) -> String {
 }
 
 /// The TCP address circuits through an extra relay are built on: its first
-/// resolved IP, one address per relay (see [`relay_circuit_dial_addrs`]).
+/// resolved IP, one address per relay.
 fn extra_relay_circuit_base(r: &ResolvedRelay) -> Option<String> {
     let ip = r.ips.first()?;
     Some(format!(
@@ -163,19 +163,24 @@ fn extra_circuit_addrs(relays: &[ResolvedRelay]) -> Vec<Multiaddr> {
         .collect()
 }
 
-/// Circuit dial addresses through extra relays to `peer_id`, one per relay.
-fn extra_circuit_dial_addrs(relays: &[ResolvedRelay], peer_id: &PeerId) -> Vec<Multiaddr> {
-    relays
-        .iter()
-        .filter_map(extra_relay_circuit_base)
-        .filter_map(|base| format!("{base}/p2p-circuit/p2p/{peer_id}").parse().ok())
-        .collect()
-}
-
 fn built_in_relays() -> &'static [RelayProfile] {
     &embedded_preprod()
         .expect("embedded network profile is validated during app setup")
         .relays
+}
+
+/// Resolve only circuit listeners bound to a relay in the network profile.
+pub(super) fn circuit_ipv4(host: &str, port: u16, peer: &PeerId) -> Option<std::net::Ipv4Addr> {
+    let peer = peer.to_string();
+    built_in_relays()
+        .iter()
+        .find(|relay| relay.dns_name == host && relay.port == port && relay.peer_id == peer)?
+        .fallback_ips
+        .iter()
+        .find_map(|ip| match ip {
+            IpAddr::V4(ip) => Some(*ip),
+            _ => None,
+        })
 }
 
 /// Relay HTTPS registry origins. Used by
@@ -246,37 +251,6 @@ pub fn relay_circuit_addr_for(peer_id: &PeerId) -> Option<Multiaddr> {
         .find(|r| r.relay.peer_id == pid_str)
         .and_then(extra_relay_circuit_base)
         .and_then(|base| format!("{base}/p2p-circuit").parse().ok())
-}
-
-/// Build relay-circuit dial addresses for a discovered destination peer.
-///
-/// These are the addresses other peers can use when the destination has an
-/// active relay reservation but has not yet advertised a directly dialable
-/// public address.
-///
-/// Emits one address per relay (DNS variant for built-in relays, the first
-/// resolved IP for extra relays), not one-per-transport-
-/// variant. Each address triggers a separate circuit reservation attempt
-/// against the relay, which counts toward the relay's per-source-peer
-/// circuit limit. Earlier versions also fanned out an `/ip4/.../p2p-circuit`
-/// variant for every relay; that doubled the load on the relay for no
-/// real benefit (libp2p already has an open connection to the relay by the
-/// time we reach this codepath, so the circuit dial reuses it). DNS-only
-/// keeps relay pressure proportional to the number of *relays*, not
-/// `relays × transport_variants`.
-pub fn relay_circuit_dial_addrs(peer_id: &PeerId) -> Vec<Multiaddr> {
-    built_in_relays()
-        .iter()
-        .filter_map(|relay| {
-            format!(
-                "/dns4/{}/tcp/{}/p2p/{}/p2p-circuit/p2p/{}",
-                relay.dns_name, relay.port, relay.peer_id, peer_id
-            )
-            .parse::<Multiaddr>()
-            .ok()
-        })
-        .chain(extra_circuit_dial_addrs(&extra_relays(), peer_id))
-        .collect()
 }
 
 /// Bootstrap addresses for every relay in the network profile and every
@@ -498,26 +472,6 @@ mod tests {
     }
 
     #[test]
-    fn relay_circuit_dial_addrs_returns_one_per_relay() {
-        let peer: PeerId = "12D3KooWDpJ7As7BWAwRMfu1VU2WCqNjvq387JEYKDBj4kx6nXTN"
-            .parse()
-            .unwrap();
-        let addrs = relay_circuit_dial_addrs(&peer);
-        assert_eq!(
-            addrs.len(),
-            1,
-            "should return one DNS circuit addr per relay (no IPv4 fanout — keeps relay per-peer circuit limit headroom)"
-        );
-        assert!(addrs
-            .iter()
-            .all(|addr| addr.to_string().contains("p2p-circuit")));
-        assert!(addrs.iter().all(|addr| addr.to_string().contains("/dns4/")));
-        assert!(addrs.iter().any(|addr| addr
-            .to_string()
-            .contains("relay.preprod.alexandria.ifftu.dev")));
-    }
-
-    #[test]
     fn bootstrap_peers_dial_quic_before_tcp_when_relay_serves_quic() {
         let addrs: Vec<String> = bootstrap_peers().iter().map(ToString::to_string).collect();
         let first = addrs.first().expect("preprod profile has bootstrap addrs");
@@ -605,23 +559,12 @@ mod tests {
             ],
             "one circuit address per relay, on its first IP"
         );
-
-        let dest: PeerId = "12D3KooWENHQjSydcHUXVTuq4wVNvCP4VGXzxueBtdKi1D3mS6wR"
-            .parse()
-            .unwrap();
-        let dials = extra_circuit_dial_addrs(&relays, &dest);
-        assert_eq!(dials.len(), 2, "one dial address per relay");
-        assert!(dials.iter().all(|addr| addr
-            .to_string()
-            .ends_with(&format!("/p2p-circuit/p2p/{dest}"))));
     }
 
     #[test]
     fn extra_relays_without_ips_get_no_addresses() {
         let relays = [resolved("relay.invalid", &[])];
-        let dest: PeerId = EXTRA_PEER.parse().unwrap();
         assert!(extra_bootstrap_addrs(&relays).is_empty());
         assert!(extra_circuit_addrs(&relays).is_empty());
-        assert!(extra_circuit_dial_addrs(&relays, &dest).is_empty());
     }
 }

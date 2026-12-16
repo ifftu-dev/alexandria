@@ -149,12 +149,23 @@ impl DialRecord {
 /// Accepted: an IPv4 or IPv6 host over TCP, or over QUIC where the swarm
 /// has QUIC, optionally through a relay circuit (`/p2p/<relay>/p2p-circuit`)
 /// and optionally already ending in the named peer. The swarm has no DNS
-/// transport, so DNS hosts are skipped.
+/// transport. A configured relay circuit can use its profile's fallback IP.
 fn dialable(text: &str, named: &PeerId, loopback_only: bool) -> Option<Multiaddr> {
     let addr: Multiaddr = text.parse().ok()?;
     let mut parts = addr.iter();
 
-    let host = parts.next()?;
+    let host = match parts.next()? {
+        Protocol::Dns4(name) => {
+            let mut route = addr.iter().skip(1);
+            let (Some(Protocol::Tcp(port)), Some(Protocol::P2p(relay)), Some(Protocol::P2pCircuit)) =
+                (route.next(), route.next(), route.next())
+            else {
+                return None;
+            };
+            Protocol::Ip4(super::discovery::circuit_ipv4(&name, port, &relay)?)
+        }
+        host => host,
+    };
     let ip = match host {
         Protocol::Ip4(ip) => IpAddr::V4(ip),
         Protocol::Ip6(ip) => IpAddr::V6(ip),
@@ -225,6 +236,21 @@ mod tests {
         libp2p::identity::Keypair::generate_ed25519()
             .public()
             .to_peer_id()
+    }
+
+    #[test]
+    fn signed_circuit_listener_uses_the_configured_relay_ip() {
+        let named = peer();
+        let addr = super::super::discovery::relay_circuit_addrs()
+            .into_iter()
+            .find(|addr| matches!(addr.iter().next(), Some(Protocol::Dns4(_))))
+            .unwrap();
+        let text = addr.to_string();
+        let dial = dialable(&text, &named, false).unwrap();
+        assert!(matches!(dial.iter().next(), Some(Protocol::Ip4(_))));
+        assert_eq!(dial.iter().last(), Some(Protocol::P2p(named)));
+        let unrelated = text.replace(text.split('/').nth(2).unwrap(), "unrelated.invalid");
+        assert!(dialable(&unrelated, &named, false).is_none());
     }
 
     fn announce(named: &PeerId, addresses: &[&str]) -> PeerExchangeMessage {

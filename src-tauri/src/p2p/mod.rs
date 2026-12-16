@@ -1,4 +1,5 @@
 pub mod catalog;
+mod circuit_retry;
 pub mod connection_limits;
 pub mod content;
 pub mod device_id;

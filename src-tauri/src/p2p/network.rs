@@ -8,11 +8,14 @@ use libp2p::identity::Keypair;
 use libp2p::kad::store::MemoryStore;
 use libp2p::request_response::{self, ProtocolSupport, ResponseChannel};
 use libp2p::swarm::NetworkBehaviour;
-use libp2p::{autonat, dcutr, identify, kad, relay, tls, yamux, PeerId, Swarm, SwarmBuilder};
+use libp2p::{
+    autonat, dcutr, identify, kad, relay, tls, yamux, PeerId, Swarm, SwarmBuilder, Transport,
+};
 use thiserror::Error;
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinSet;
 
+use super::circuit_retry::{CircuitRetries, CircuitTransport};
 use super::device_sync::{SyncRequest, SyncResponse};
 use super::graph_fetch::{GraphFetchRequest, GraphFetchResponse};
 use super::guardian::{GuardianRequest, GuardianResponse};
@@ -656,19 +659,33 @@ async fn start_configured_node(
         super::discovery::relay_peer_ids().into_iter().collect()
     };
 
-    #[cfg(desktop)]
-    let mut swarm = SwarmBuilder::with_existing_identity(keypair.clone())
+    let circuit_retries = CircuitRetries::default();
+    let transport_retries = circuit_retries.clone();
+    let (inner, relay_behaviour) = relay::client::new(peer_id);
+    let security = tls::Config::new(&keypair)
+        .map_err(|e| NetworkError::SwarmBuild(format!("relay TLS: {e}")))?;
+    let builder = SwarmBuilder::with_existing_identity(keypair.clone())
         .with_tokio()
         .with_tcp(
             libp2p::tcp::Config::default(),
             tls::Config::new,
             yamux::Config::default,
         )
-        .map_err(|e| NetworkError::SwarmBuild(format!("tcp: {e}")))?
-        .with_quic()
-        .with_relay_client(tls::Config::new, yamux::Config::default)
+        .map_err(|e| NetworkError::SwarmBuild(format!("tcp: {e}")))?;
+    #[cfg(any(desktop, target_os = "android"))]
+    let builder = builder.with_quic();
+    let mut swarm = builder
+        .with_other_transport(move |_| {
+            CircuitTransport {
+                inner,
+                retries: transport_retries,
+            }
+            .upgrade(libp2p::core::upgrade::Version::V1Lazy)
+            .authenticate(security)
+            .multiplex(yamux::Config::default())
+        })
         .map_err(|e| NetworkError::SwarmBuild(format!("relay client: {e}")))?
-        .with_behaviour(|key, relay_behaviour| {
+        .with_behaviour(|key| {
             build_behaviour(
                 key,
                 peer_id,
@@ -681,110 +698,6 @@ async fn start_configured_node(
         .map_err(|e| NetworkError::SwarmBuild(e.to_string()))?
         .with_swarm_config(|c| c.with_idle_connection_timeout(Duration::from_secs(300)))
         .build();
-
-    #[cfg(target_os = "android")]
-    let mut swarm = {
-        diag::log("start_node: with_tcp...");
-        let builder = SwarmBuilder::with_existing_identity(keypair.clone())
-            .with_tokio()
-            .with_tcp(
-                libp2p::tcp::Config::default(),
-                tls::Config::new,
-                yamux::Config::default,
-            )
-            .map_err(|e| {
-                diag::log(&format!("start_node: with_tcp FAILED: {e}"));
-                NetworkError::SwarmBuild(format!("tcp: {e}"))
-            })?;
-        diag::log("start_node: with_tcp OK");
-
-        diag::log("start_node: with_quic...");
-        let builder = builder.with_quic();
-        diag::log("start_node: with_quic OK");
-
-        diag::log("start_node: with_relay_client...");
-        let builder = builder
-            .with_relay_client(tls::Config::new, yamux::Config::default)
-            .map_err(|e| {
-                diag::log(&format!("start_node: with_relay_client FAILED: {e}"));
-                NetworkError::SwarmBuild(format!("relay client: {e}"))
-            })?;
-        diag::log("start_node: with_relay_client OK");
-
-        diag::log("start_node: with_behaviour...");
-        let builder = builder
-            .with_behaviour(|key, relay_behaviour| {
-                diag::log("start_node: inside build_behaviour callback");
-                build_behaviour(
-                    key,
-                    peer_id,
-                    relay_behaviour,
-                    dht_server,
-                    exempt_relays,
-                    &protocols,
-                )
-            })
-            .map_err(|e| {
-                diag::log(&format!("start_node: with_behaviour FAILED: {e}"));
-                NetworkError::SwarmBuild(e.to_string())
-            })?;
-        diag::log("start_node: with_behaviour OK");
-
-        diag::log("start_node: building final swarm...");
-        builder
-            .with_swarm_config(|c| c.with_idle_connection_timeout(Duration::from_secs(300)))
-            .build()
-    };
-
-    #[cfg(all(mobile, not(target_os = "android")))]
-    let mut swarm = {
-        diag::log("start_node: with_tcp...");
-        let builder = SwarmBuilder::with_existing_identity(keypair.clone())
-            .with_tokio()
-            .with_tcp(
-                libp2p::tcp::Config::default(),
-                tls::Config::new,
-                yamux::Config::default,
-            )
-            .map_err(|e| {
-                diag::log(&format!("start_node: with_tcp FAILED: {e}"));
-                NetworkError::SwarmBuild(format!("tcp: {e}"))
-            })?;
-        diag::log("start_node: with_tcp OK");
-
-        diag::log("start_node: with_relay_client...");
-        let builder = builder
-            .with_relay_client(tls::Config::new, yamux::Config::default)
-            .map_err(|e| {
-                diag::log(&format!("start_node: with_relay_client FAILED: {e}"));
-                NetworkError::SwarmBuild(format!("relay client: {e}"))
-            })?;
-        diag::log("start_node: with_relay_client OK");
-
-        diag::log("start_node: with_behaviour...");
-        let builder = builder
-            .with_behaviour(|key, relay_behaviour| {
-                diag::log("start_node: inside build_behaviour callback");
-                build_behaviour(
-                    key,
-                    peer_id,
-                    relay_behaviour,
-                    dht_server,
-                    exempt_relays,
-                    &protocols,
-                )
-            })
-            .map_err(|e| {
-                diag::log(&format!("start_node: with_behaviour FAILED: {e}"));
-                NetworkError::SwarmBuild(e.to_string())
-            })?;
-        diag::log("start_node: with_behaviour OK");
-
-        diag::log("start_node: building final swarm...");
-        builder
-            .with_swarm_config(|c| c.with_idle_connection_timeout(Duration::from_secs(300)))
-            .build()
-    };
 
     diag::log("start_node: swarm built, subscribing to topics...");
 
@@ -923,7 +836,9 @@ async fn start_configured_node(
                 }
                 for addr_str in &kp.addresses {
                     if let Ok(addr) = addr_str.parse::<libp2p::Multiaddr>() {
-                        let dial_addr = addr.with(libp2p::multiaddr::Protocol::P2p(pid));
+                        let Ok(dial_addr) = addr.with_p2p(pid) else {
+                            continue;
+                        };
                         match swarm.dial(dial_addr.clone()) {
                             Ok(_) => {
                                 diag::log(&format!("start_node: dialing known peer {}", kp.peer_id))
@@ -978,6 +893,7 @@ async fn start_configured_node(
     let review_worker = review_client.clone().map(|c| tokio::spawn(c.drive()));
     let task = tokio::spawn(swarm_event_loop(
         swarm,
+        circuit_retries,
         command_rx,
         event_tx,
         validator,
@@ -1236,28 +1152,25 @@ fn refresh_provider_records(
         .get_providers(namespace_key.clone());
 }
 
-fn dial_peer_with_relay_fallbacks(
+fn dial_discovered_peer(
     swarm: &mut Swarm<AlexandriaBehaviour>,
+    recent: &mut lru::LruCache<PeerId, std::time::Instant>,
     peer: &PeerId,
     reason: &str,
 ) {
-    if *peer == *swarm.local_peer_id() || swarm.is_connected(peer) {
+    let now = std::time::Instant::now();
+    if *peer == *swarm.local_peer_id()
+        || swarm.is_connected(peer)
+        || recent
+            .get(peer)
+            .is_some_and(|at| now.duration_since(*at) < Duration::from_secs(120))
+    {
         return;
     }
-
-    diag::log(&format!(
-        "{reason}: dialing peer {peer} via direct and relay-circuit paths"
-    ));
-    swarm.behaviour_mut().gossipsub.add_explicit_peer(peer);
-
-    if let Err(e) = swarm.dial(*peer) {
-        diag::log(&format!("{reason}: direct dial failed for {peer}: {e}"));
-    }
-
-    for addr in super::discovery::relay_circuit_dial_addrs(peer) {
-        if let Err(e) = swarm.dial(addr.clone()) {
-            log::debug!("{reason}: relay-circuit dial {addr} failed: {e}");
-        }
+    recent.put(*peer, now);
+    // Provider records name peers; only dial addresses actually learned for them.
+    if swarm.dial(*peer).is_ok() {
+        diag::log(&format!("{reason}: dialing discovered peer {peer}"));
     }
 }
 
@@ -1371,6 +1284,7 @@ fn load_dht_records(conn: &rusqlite::Connection) -> DhtRecordRows {
 #[allow(clippy::too_many_arguments)]
 async fn swarm_event_loop(
     mut swarm: Swarm<AlexandriaBehaviour>,
+    circuit_retries: CircuitRetries,
     mut command_rx: mpsc::Receiver<SwarmCommand>,
     event_tx: mpsc::Sender<P2pEvent>,
     validator: Arc<MessageValidator>,
@@ -1493,6 +1407,8 @@ async fn swarm_event_loop(
     spawn_paired_device_load(&mut inbound_requests, &db);
 
     // Recent peer-exchange dials: per-peer cooldowns and the dial budget.
+    let mut discovery_attempts =
+        lru::LruCache::new(std::num::NonZeroUsize::new(4096).expect("positive capacity"));
     let mut peer_exchange_dials =
         super::peer_exchange::DialRecord::new(*swarm.local_peer_id(), loopback_only);
 
@@ -1560,6 +1476,7 @@ async fn swarm_event_loop(
     fn handle_peer_exchange(
         swarm: &mut Swarm<AlexandriaBehaviour>,
         record: &mut super::peer_exchange::DialRecord,
+        circuit_retries: &CircuitRetries,
         signer: Option<PeerId>,
         data: &[u8],
     ) -> gossipsub::MessageAcceptance {
@@ -1595,6 +1512,7 @@ async fn swarm_event_loop(
             ));
         }
         for addr in dials {
+            circuit_retries.advertised(&addr, signer);
             if let Err(e) = swarm.dial(addr) {
                 log::debug!("Peer exchange: dial to {signer} failed: {e}");
             }
@@ -2021,8 +1939,8 @@ async fn swarm_event_loop(
                         }
                         let mut dialed = false;
                         for addr in addrs {
-                            let dial_addr =
-                                addr.with(libp2p::multiaddr::Protocol::P2p(peer));
+                            let Ok(dial_addr) = addr.with_p2p(peer) else { continue; };
+                            circuit_retries.advertised(&dial_addr, peer);
                             match swarm.dial(dial_addr.clone()) {
                                 Ok(()) => dialed = true,
                                 Err(e) => log::debug!("connect_peer: dial {dial_addr} failed: {e}"),
@@ -2088,6 +2006,7 @@ async fn swarm_event_loop(
                             let acceptance = handle_peer_exchange(
                                 &mut swarm,
                                 &mut peer_exchange_dials,
+                                &circuit_retries,
                                 message.source,
                                 &message.data,
                             );
@@ -2337,8 +2256,9 @@ async fn swarm_event_loop(
                                     addresses.len()
                                 ));
                                 if !relay_peer_ids.contains(&peer) {
-                                    dial_peer_with_relay_fallbacks(
+                                    dial_discovered_peer(
                                         &mut swarm,
+                                        &mut discovery_attempts,
                                         &peer,
                                         "Kademlia routing update",
                                     );
@@ -2376,8 +2296,9 @@ async fn swarm_event_loop(
                                             "DHT: adopting discovered relay {peer}"
                                         ));
                                     }
-                                    dial_peer_with_relay_fallbacks(
+                                    dial_discovered_peer(
                                         &mut swarm,
+                                        &mut discovery_attempts,
                                         &peer,
                                         if is_relay_query {
                                             "relay discovery"
@@ -3000,6 +2921,9 @@ async fn swarm_event_loop(
                         }
                     }
                     SwarmEvent::ConnectionEstablished { peer_id, endpoint, .. } => {
+                        if discovery_attempts.pop(&peer_id).is_some() {
+                            swarm.behaviour_mut().gossipsub.add_explicit_peer(&peer_id);
+                        }
                         log::info!("Connected to peer: {peer_id}");
                         diag::log(&format!("P2P event: peer connected — {peer_id}"));
                         let _ = event_tx.send(P2pEvent::PeerConnected {
@@ -3022,7 +2946,10 @@ async fn swarm_event_loop(
                             discovered_relays.note_success(&peer_id);
                         }
                     }
-                    SwarmEvent::ConnectionClosed { peer_id, .. } => {
+                    SwarmEvent::ConnectionClosed { peer_id, num_established, .. } => {
+                        if num_established == 0 {
+                            swarm.behaviour_mut().gossipsub.remove_explicit_peer(&peer_id);
+                        }
                         log::debug!("Disconnected from peer: {peer_id}");
                         diag::log(&format!("P2P event: peer disconnected — {peer_id}"));
                         rate_limiter.remove_peer(&peer_id);
