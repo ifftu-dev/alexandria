@@ -33,6 +33,9 @@ for (const width of [390, 1200]) {
     await expect(page.getByRole('heading', { name: '15 min this week' })).toBeVisible()
     await expect(page.locator('[data-planner-role] h4')).toHaveText(['Mira', 'Theo'])
 
+    const preferences = page.getByRole('button', { name: 'Guardian viewing preferences' })
+    await preferences.click()
+    await expect(preferences).toHaveAttribute('aria-expanded', 'true')
     await page.getByLabel('Start in the week planner').check()
     await expect.poll(() => page.evaluate(async () => {
       const ipc = (window as unknown as {
