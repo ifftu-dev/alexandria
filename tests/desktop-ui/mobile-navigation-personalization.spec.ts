@@ -263,3 +263,30 @@ test('desktop drag previews the insertion point, cancels, and saves section orde
   const sidebar = desktopSidebar(page)
   await expect(sidebar.locator('.sb-skill-graph, .sb-section-header').first()).toHaveClass(/sb-skill-graph/)
 })
+
+test('the whole card lifts and neighboring rows slide into stable slots', async ({ page }, testInfo) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await openShell(page, '/settings/personalization?group=navigation', {
+    viewport: DESKTOP, theme: 'dark', motion: 'system',
+  })
+  const home = page.getByTestId('desktop-item-home')
+  const discussions = page.getByTestId('desktop-item-discussions')
+  const grip = page.getByTestId('desktop-drag-handle-home')
+  await expect(grip).toBeInViewport()
+  await grip.hover()
+  const first = (await home.boundingBox())!
+  const second = (await discussions.boundingBox())!
+  await page.mouse.down()
+  await page.mouse.move(second.x + second.width + 2, second.y + 8, { steps: 5 })
+  await page.mouse.move(second.x + second.width + 10, second.y + second.height / 2, { steps: 5 })
+  const card = page.getByTestId('nav-drag-preview')
+  await expect(card).toContainText('Home')
+  await expect(card).not.toHaveCSS('transform', 'none')
+  expect(await card.evaluate(el => parseFloat(getComputedStyle(el).width))).toBeCloseTo(first.width, 0)
+  await expect.poll(async () => Math.round((await discussions.boundingBox())!.y)).toBe(Math.round(first.y))
+  await expect.poll(async () => Math.round((await home.boundingBox())!.y)).toBe(Math.round(second.y))
+  await page.screenshot({ path: testInfo.outputPath('lifted-navigation.png') })
+  await page.mouse.up()
+  await expect(card).toHaveCount(0)
+  await expect(page.locator('[data-drop-zone="desktop-item"]').first()).toHaveAttribute('data-drop-id', 'discussions')
+})

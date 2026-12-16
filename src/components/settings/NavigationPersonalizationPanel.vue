@@ -228,7 +228,7 @@ function applyDrop(source: DragRow, target: Placement) {
   }
 }
 
-const { begin, cancel: cancelPointerDrag, state: dragState, preview } = useNavigationDrag(placement, applyDrop)
+const { begin, cancel: cancelPointerDrag, state: dragState, preview, rowStyle } = useNavigationDrag(placement, applyDrop)
 
 // Desktop sidebar helpers
 const desktopOrderDestinations = computed<NavDestination[]>(() =>
@@ -261,6 +261,13 @@ const desktopGroups = computed(() => [
     })),
   },
 ])
+
+const liftedIcon = computed(() => {
+  const row = preview.value?.row
+  if (!row) return
+  return desktopGroups.value.find(group => group.kind === row.list)?.rows.find(item => item.id === row.id)?.icon
+    ?? rolePermitted.value.find(item => item.id === row.id)?.icon
+})
 
 function moveRow<T>(rows: T[], id: T, delta: number) {
   const index = rows.indexOf(id)
@@ -489,6 +496,7 @@ async function resetRoleDefaults() {
                 :key="item.id"
                 class="sort-row flex items-center justify-between gap-1 rounded-lg border bg-card pe-1 py-1 text-sm transition-colors"
                 :class="item.id === 'more' ? 'opacity-90 border-dashed border-border ps-3 min-h-11' : 'border-border'"
+                :style="rowStyle('mobile-active', item.id)"
                 :data-placement="dragState('mobile-active', item.id)"
                 :data-testid="`mobile-active-item-${item.id}`"
                 data-drop-zone="mobile-active"
@@ -594,11 +602,12 @@ async function resetRoleDefaults() {
         <p class="text-xs text-muted-foreground">{{ t('settings.navigation.dragHint') }}</p>
         <div v-for="group in desktopGroups" :key="group.kind" class="space-y-2">
           <h6 class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{{ group.title }}</h6>
-          <ol class="rounded-xl border border-border bg-background/60 p-1" :aria-label="group.title">
+          <ol class="sort-stack space-y-1.5" :aria-label="group.title">
             <li
               v-for="(row, idx) in group.rows"
               :key="row.id"
-              class="sort-row group flex items-center gap-1 rounded-lg pe-1 text-sm hover:bg-muted/70 focus-within:bg-muted/70"
+              class="sort-row flex items-center gap-1 rounded-lg border border-border/70 bg-muted/30 ps-3 pe-1 py-0.5 text-sm hover:bg-muted/70 focus-within:bg-muted/70"
+              :style="rowStyle(group.kind, row.id)"
               :data-testid="group.kind + '-' + row.id"
               :data-drop-zone="group.kind"
               :data-drop-id="row.id"
@@ -606,7 +615,7 @@ async function resetRoleDefaults() {
             >
               <button
                 type="button"
-                class="drag-grip"
+                class="drag-grip order-last"
                 :aria-label="t('settings.navigation.dragHandle', { label: row.label })"
                 :data-testid="group.prefix + '-drag-handle-' + row.id"
                 @touchstart.prevent
@@ -749,10 +758,17 @@ async function resetRoleDefaults() {
     </div>
     <Teleport to="body">
       <div v-if="preview" data-testid="nav-drag-preview" aria-hidden="true"
-        class="fixed pointer-events-none flex items-center gap-2 max-w-48 rounded-lg border border-primary bg-card px-3 py-2 text-sm font-medium text-foreground shadow-xl"
-        :style="{ left: preview.x + 'px', top: preview.y + 'px', zIndex: 1000 }">
-        <span class="grip-dots text-primary"></span>
-        <span class="truncate">{{ preview.label }}</span>
+        class="lifted-row fixed pointer-events-none flex items-center gap-2 rounded-lg px-3 text-sm font-medium text-foreground"
+        :style="{
+          left: preview.x + 'px', top: preview.y + 'px', width: preview.width + 'px',
+          height: preview.height + 'px', transformOrigin: preview.grabX + 'px ' + preview.grabY + 'px',
+        }">
+        <svg class="size-5 shrink-0 text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+          <path v-if="liftedIcon" stroke-linecap="round" stroke-linejoin="round" :d="liftedIcon" />
+          <circle v-else cx="12" cy="12" r="8" />
+        </svg>
+        <span class="truncate flex-1">{{ preview.label }}</span>
+        <span class="grip-dots text-muted-foreground"></span>
       </div>
     </Teleport>
   </div>
@@ -783,9 +799,24 @@ async function resetRoleDefaults() {
   height: 18px;
   background: radial-gradient(circle, currentColor 1.5px, transparent 1.7px) 0 0 / 6px 6px;
 }
-[data-placement="dragging"] { opacity: .4; background: var(--app-muted); }
+.lifted-row {
+  z-index: 1000;
+  background: color-mix(in srgb, var(--app-card) 92%, var(--app-primary));
+  border: 1px solid color-mix(in srgb, var(--app-primary) 35%, var(--app-border));
+  box-shadow: 0 16px 32px -8px rgb(0 0 0 / .26), 0 4px 10px rgb(0 0 0 / .12);
+}
+:root[data-motion="full"] .lifted-row { transform: rotate(-1.4deg); }
+:root[data-motion="full"] :is(ol, ul):has(> [data-placement="dragging"]) > .sort-row { transition: transform var(--duration-fast) ease-out; }
+.sort-row[data-placement="dragging"] {
+  background: color-mix(in srgb, var(--app-primary) 6%, transparent);
+  border: 1px dashed color-mix(in srgb, var(--app-primary) 45%, var(--app-border));
+}
+.sort-row[data-placement="dragging"] > * { opacity: 0; }
+.sort-stack:has([data-placement="dragging"]) .sort-row { cursor: grabbing; }
+
 [data-placement="swap"] { outline: 2px solid var(--app-primary); background: color-mix(in srgb, var(--app-primary) 12%, var(--app-card)); }
-[data-placement="before"]::before, [data-placement="after"]::after {
+ul:not(:has(> [data-placement="dragging"])) > [data-placement="before"]::before,
+ul:not(:has(> [data-placement="dragging"])) > [data-placement="after"]::after {
   content: "";
   position: absolute;
   inset-inline: 4px;
