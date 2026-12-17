@@ -12,33 +12,62 @@
         <div class="seg" id="modes" role="tablist" aria-label="Calculator">
           <button type="button" role="tab" data-mode="normal" aria-selected="true">Normal</button>
           <button type="button" role="tab" data-mode="scientific" aria-selected="false">Scientific</button>
+          <button type="button" role="tab" data-mode="3d" aria-selected="false">3D</button>
+        </div>
+        <div class="tools" id="tools" role="toolbar" aria-label="Workspace actions">
+          <button type="button" class="tool-btn" id="undo" title="Undo" aria-label="Undo" disabled>↶</button>
+          <button type="button" class="tool-btn" id="redo" title="Redo" aria-label="Redo" disabled>↷</button>
+          <button type="button" class="tool-btn" id="export-png" title="Export PNG" aria-label="Export PNG">PNG</button>
+          <button type="button" class="tool-btn" id="reset-defaults" title="Reset expressions to lesson defaults" aria-label="Reset expressions">Defaults</button>
+          <button type="button" class="tool-btn drawer-btn" id="drawer-toggle" aria-expanded="true" aria-controls="side" title="Toggle expressions panel">Expressions</button>
         </div>
         <p class="status" id="status" aria-live="polite"></p>
       </header>
       <div class="body">
         <section class="chart" aria-label="Chart">
           <canvas id="chart" aria-label="Chart of your functions. Drag to move, pinch or scroll to zoom, tap to read a point."></canvas>
+          <div class="chart3d" id="chart3d" hidden aria-label="3D surface chart. Drag to orbit, pinch or scroll to zoom."></div>
+          <div class="cam3d" id="cam3d" hidden role="toolbar" aria-label="3D view controls">
+            <button type="button" class="cam-btn" data-cam="home">Home</button>
+            <button type="button" class="cam-btn" data-cam="xy">XY</button>
+            <button type="button" class="cam-btn" data-cam="xz">XZ</button>
+            <button type="button" class="cam-btn" data-cam="yz">YZ</button>
+            <button type="button" class="cam-btn" id="toggle-ortho" aria-pressed="false">Ortho</button>
+            <button type="button" class="cam-btn" id="toggle-grid3d" aria-pressed="true">Grid</button>
+            <button type="button" class="cam-btn" id="toggle-contours" aria-pressed="false">Contours</button>
+            <button type="button" class="cam-btn" id="toggle-slice" aria-pressed="false">Slice</button>
+            <label class="slice-ctl" id="slice-ctl" hidden>
+              <span>z =</span>
+              <input type="range" id="slice-z" min="-5" max="5" step="0.1" value="0" aria-label="z slice level" />
+              <output id="slice-z-val">0</output>
+            </label>
+          </div>
           <button type="button" class="reset" id="reset">Reset</button>
         </section>
         <section class="side" id="side">
           <div class="task" id="task" hidden>
-            <p>Type a function that draws the target graph.</p>
-            <p class="legend"><span class="dot target"></span>Target <span class="dot"></span>Yours</p>
+            <p id="task-prompt">Type a function that draws the target graph.</p>
+            <p class="legend" id="task-legend"><span class="dot target"></span>Target <span class="dot"></span>Yours</p>
           </div>
           <div class="rows" id="rows"></div>
-          <button type="button" class="add" id="add">+ Add function</button>
+          <div class="sliders" id="sliders" hidden aria-label="Sliders"></div>
+          <button type="button" class="add" id="add">+ Add expression</button>
           <div class="options" id="options">
             <div class="chips" role="group" aria-label="Options">
               <button type="button" class="chip" data-angle="rad" aria-pressed="true">Radians</button>
               <button type="button" class="chip" data-angle="deg" aria-pressed="false">Degrees</button>
               <button type="button" class="chip" data-panel="ranges" aria-expanded="false" aria-controls="ranges">Axis ranges</button>
               <button type="button" class="chip" data-panel="table" aria-expanded="false" aria-controls="values">Table</button>
+              <button type="button" class="chip" id="toggle-keypoints" aria-pressed="true">Key points</button>
+              <button type="button" class="chip keypad-toggle" id="keypad-toggle" aria-expanded="true" aria-controls="keys">Keypad</button>
             </div>
             <div class="ranges" id="ranges" hidden>
               <label>x min<input inputmode="decimal" data-range="xMin" /></label>
               <label>x max<input inputmode="decimal" data-range="xMax" /></label>
               <label>y min<input inputmode="decimal" data-range="yMin" /></label>
               <label>y max<input inputmode="decimal" data-range="yMax" /></label>
+              <label class="range-z" hidden>z min<input inputmode="decimal" data-range="zMin" /></label>
+              <label class="range-z" hidden>z max<input inputmode="decimal" data-range="zMax" /></label>
             </div>
             <table class="values" id="values" hidden></table>
           </div>
@@ -50,8 +79,8 @@
         </section>
         <form class="author" id="author" aria-label="Lesson settings" hidden>
           <fieldset>
-            <legend>Starting functions</legend>
-            <p class="hint">Learners start with these and can change them.</p>
+            <legend>Starting expressions</legend>
+            <p class="hint">Learners start with these and can change them. Supports 2D, polar, parametric, implicit, inequalities, calculus, sliders, and 3D surfaces.</p>
             <div class="field"><label class="fx"><span class="dot"></span><span class="lbl">y₁ =</span><input data-fn="0" aria-label="y₁ =" /></label><p class="err" hidden></p></div>
             <div class="field"><label class="fx"><span class="dot"></span><span class="lbl">y₂ =</span><input data-fn="1" aria-label="y₂ =" /></label><p class="err" hidden></p></div>
             <div class="field"><label class="fx"><span class="dot"></span><span class="lbl">y₃ =</span><input data-fn="2" aria-label="y₃ =" /></label><p class="err" hidden></p></div>
@@ -60,9 +89,31 @@
           <fieldset>
             <legend>Challenge</legend>
             <div class="field">
+              <label class="select-field">
+                <span>Challenge type</span>
+                <select id="a-challenge-type" aria-label="Challenge type">
+                  <option value="">Free explorer (ungraded)</option>
+                  <option value="match">Match 2D graph</option>
+                  <option value="match3d">Match 3D surface</option>
+                  <option value="sliders">Match with sliders</option>
+                  <option value="points">Pass through target points</option>
+                </select>
+              </label>
+            </div>
+            <div class="field" id="a-target-field">
               <label class="fx target"><span class="dot target"></span><span class="lbl">Target =</span><input id="a-target" aria-label="Target graph" aria-describedby="a-target-hint" /></label>
               <p class="err" hidden></p>
               <p class="hint" id="a-target-hint">Leave empty to let learners plot freely. With a target, learners type one function that draws the same graph, and it is graded.</p>
+            </div>
+            <div class="field" id="a-template-field" hidden>
+              <label class="fx"><span class="lbl">Template =</span><input id="a-template" placeholder="e.g. a*sin(b*x) + c" aria-label="Slider template" /></label>
+              <p class="err" hidden></p>
+              <p class="hint">Expression with sliders the learner adjusts to match the target.</p>
+            </div>
+            <div class="field" id="a-points-field" hidden>
+              <label class="fx"><span class="lbl">Points =</span><input id="a-target-points" placeholder="(0, 1), (2, 5)" aria-label="Target points" /></label>
+              <p class="err" hidden></p>
+              <p class="hint">Comma-separated 2D or 3D points the learner's graph must pass through.</p>
             </div>
           </fieldset>
           <fieldset>
@@ -77,9 +128,20 @@
             <p class="hint">Leave empty to frame the graph automatically. A challenge is graded across the x range, or −10 to 10.</p>
             <div class="field"><div class="ranges"><label>x min<input inputmode="decimal" data-bound="x_min" /></label><label>x max<input inputmode="decimal" data-bound="x_max" /></label></div><p class="err" hidden></p></div>
             <div class="field"><div class="ranges"><label>y min<input inputmode="decimal" data-bound="y_min" /></label><label>y max<input inputmode="decimal" data-bound="y_max" /></label></div><p class="err" hidden></p></div>
+            <div class="field"><div class="ranges"><label>z min<input inputmode="decimal" data-bound="z_min" /></label><label>z max<input inputmode="decimal" data-bound="z_max" /></label></div><p class="err" hidden></p></div>
           </fieldset>
           <fieldset>
             <legend>Mode</legend>
+            <div class="field">
+              <label class="select-field">
+                <span>Starting mode</span>
+                <select id="a-mode" aria-label="Starting mode">
+                  <option value="normal">Normal</option>
+                  <option value="scientific">Scientific</option>
+                  <option value="3d">3D</option>
+                </select>
+              </label>
+            </div>
             <label class="opt"><input type="checkbox" id="a-lock" />Normal mode only</label>
           </fieldset>
           <p class="hint" id="a-status" role="status"></p>

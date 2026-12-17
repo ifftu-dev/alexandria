@@ -36,6 +36,35 @@ export function midiToName(midi) {
   return `${NOTE_NAMES[pc]}${oct}`;
 }
 
+/** Compute Web Audio scheduling timestamps for a sequence of notes at `bpm`
+ *  starting from `origin` (in AudioContext seconds). Envelopes are clamped to
+ *  the note's actual duration so fast tempos or short notes never produce
+ *  overlapping or out-of-order AudioParam events in WebKit. */
+export function scheduleNotes(notes, bpm, origin) {
+  const safeBpm = Number.isFinite(bpm) && bpm > 0 ? bpm : 60;
+  const beat = 60 / safeBpm;
+  const out = [];
+  for (const note of notes) {
+    if (note?.midi == null) continue;
+    const dur = Math.max(0.03, (Number(note.duration) > 0 ? Number(note.duration) : 1) * beat);
+    const from = origin + note.beat * beat;
+    const to = from + dur;
+    const attack = Math.min(0.02, dur * 0.25);
+    const release = Math.min(0.06, dur * 0.35);
+    const attackEnd = from + attack;
+    const sustainEnd = Math.max(attackEnd, to - release);
+    out.push({
+      midi: note.midi,
+      freq: midiToFreq(note.midi),
+      from,
+      to,
+      attackEnd,
+      sustainEnd,
+    });
+  }
+  return out;
+}
+
 /** Autocorrelation pitch detector. Returns `{ freq, clarity }` for the
  *  strongest periodic component in the window, or null if the signal is
  *  too quiet or non-periodic to call.

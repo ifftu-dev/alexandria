@@ -20,7 +20,7 @@ export const STRINGS = {
     en: (p) => `Could not submit: ${p.error}`,
   },
   need_answer: { hi: 'पहले कम से कम एक जवाब दीजिए।', en: 'Answer at least one item first.' },
-  hint: { hi: 'संकेत', en: 'Hint' },
+  hint: { hi: 'संकेत', en: 'Tip' },
   item_n: { hi: (p) => `वाक्य ${p.n}`, en: (p) => `Sentence ${p.n}` },
   question_n: { hi: (p) => `प्रश्न ${p.n}`, en: (p) => `Question ${p.n}` },
   tts_unavailable: {
@@ -95,18 +95,43 @@ export const STRINGS = {
     en: 'Listen first, then record yourself (up to 30 seconds) and compare the two.',
   },
   record: { hi: 'रिकॉर्ड करें', en: 'Record' },
-  stop_recording: { hi: 'रिकॉर्डिंग रोकें', en: 'Stop recording' },
+  stop_recording: { hi: 'रोकें', en: 'Stop recording' },
   record_again: { hi: 'फिर से रिकॉर्ड करें', en: 'Record again' },
   recording: {
     hi: (p) => `रिकॉर्ड हो रहा है… ${p.s} सेकंड`,
     en: (p) => `Recording… ${p.s}s`,
   },
+  mic_active_hint: {
+    hi: 'माइक चालू है · सामान्य गति से साफ़ बोलें',
+    en: 'Mic active · Speak clearly at a natural pace',
+  },
+  mic_quiet_hint: {
+    hi: 'आवाज़ बहुत धीमी लग रही है — कृपया माइक जाँचें',
+    en: 'Mic sounds quiet — check your microphone input',
+  },
+  play_take: { hi: 'सुनें', en: 'Play' },
+  pause_take: { hi: 'रोकें', en: 'Pause' },
   model_audio: { hi: 'नमूना आवाज़', en: 'Model voice' },
   your_recording: { hi: 'आपकी रिकॉर्डिंग', en: 'Your recording' },
   recorded_earlier: {
     hi: 'यह वाक्य पहले रिकॉर्ड हो चुका है। सुनने के लिए फिर से रिकॉर्ड कीजिए।',
     en: 'You recorded this earlier. Record again to play it back.',
   },
+  sentences_heading: {
+    hi: (p) => `वाक्य (${p.n})`,
+    en: (p) => `Sentences (${p.n})`,
+  },
+  step_of: {
+    hi: (p) => `${p.n} / ${p.total}`,
+    en: (p) => `${p.n} of ${p.total}`,
+  },
+  recorded_count: {
+    hi: (p) => `${p.done} / ${p.total} रिकॉर्ड हुए`,
+    en: (p) => `${p.done} of ${p.total} recorded`,
+  },
+  prev_item: { hi: 'पिछला', en: 'Previous' },
+  next_item: { hi: 'अगला', en: 'Next' },
+  recorded_badge: { hi: 'रिकॉर्ड', en: 'Recorded' },
   mic_reason: {
     hi: 'आपकी आवाज़ रिकॉर्ड करने के लिए, ताकि आप उसे नमूने से मिला सकें।',
     en: 'To record your voice so you can compare it with the model.',
@@ -134,9 +159,48 @@ export const STRINGS = {
     en: 'Permission for the pronunciation check was not given.',
   },
   pack_missing: {
-    hi: 'उच्चारण जाँचने के लिए पहले अंग्रेज़ी भाषा-पैक डाउनलोड कीजिए।',
-    en: 'Download the English language pack first to check pronunciation.',
+    hi: 'उच्चारण जाँचने के लिए पहले भाषा-मॉडल डाउनलोड कीजिए।',
+    en: 'Download the language model first to check pronunciation.',
   },
+  model_pack_title: {
+    hi: (p) => `${p.name} उच्चारण मॉडल`,
+    en: (p) => `${p.name} speech model`,
+  },
+  model_pack_prompt: {
+    hi: (p) => `इसी डिवाइस पर तुरंत उच्चारण जाँचने के लिए ${p.name} मॉडल (${p.size}) डाउनलोड करें। ऑडियो कहीं नहीं भेजा जाता।`,
+    en: (p) => `Download the ${p.name} model (${p.size}) for instant, private on-device pronunciation checks.`,
+  },
+  model_pack_metered_note: {
+    hi: 'मोबाइल डेटा चालू है — चाहें तो अभी बिना जाँच के रिकॉर्ड करें या Wi-Fi पर डाउनलोड करें।',
+    en: 'On mobile data — you can skip for now and still record, or download on Wi-Fi.',
+  },
+  download_model: {
+    hi: (p) => `डाउनलोड (${p.size})`,
+    en: (p) => `Download (${p.size})`,
+  },
+  download_now: { hi: 'अभी डाउनलोड करें', en: 'Download now' },
+  skip_for_now: { hi: 'अभी छोड़ें', en: 'Skip for now' },
+  downloading_model: {
+    hi: (p) => `डाउनलोड हो रहा है… ${p.pct}%`,
+    en: (p) => `Downloading… ${p.pct}%`,
+  },
+  downloading_auto_check: {
+    hi: 'तैयार होते ही उच्चारण अपने आप जाँचा जाएगा',
+    en: 'Pronunciation check will run automatically once ready',
+  },
+  model_ready_offline: {
+    hi: (p) => `${p.name} मॉडल तैयार`,
+    en: (p) => `${p.name} pack ready`,
+  },
+  model_offline_sub: {
+    hi: 'इसी डिवाइस पर ऑफ़लाइन चलता है',
+    en: 'Runs offline on this device',
+  },
+  download_failed: {
+    hi: (p) => `मॉडल डाउनलोड नहीं हो सका: ${p.error}`,
+    en: (p) => `Could not download model: ${p.error}`,
+  },
+  retry_download: { hi: 'फिर से कोशिश करें', en: 'Retry download' },
   open_settings: { hi: 'सेटिंग्स खोलें', en: 'Open settings' },
   check_unavailable: {
     hi: 'इस डिवाइस पर उच्चारण जाँच अभी उपलब्ध नहीं है।',

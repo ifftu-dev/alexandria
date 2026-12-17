@@ -9,7 +9,17 @@ import {
   midiToFreq,
   freqToMidiFloat,
   midiToName,
+  scheduleNotes,
 } from './pitch.js';
+import {
+  SUPPORTED_LOCALES,
+  NOTE_LOCALES,
+  normalizeLocale,
+  isRtlLocale,
+  localizeMidi,
+  localizeNoteName,
+  t,
+} from './i18n.js';
 
 // Generate `samples` samples of a sine wave at `freq` Hz at `sampleRate`.
 function sine(freq, sampleRate, samples, amp = 0.6) {
@@ -175,5 +185,59 @@ describe('detectPitch — chromatic scale sweep', () => {
       expect(Math.abs(cents), `midi=${midi} off ${cents.toFixed(1)}¢`)
         .toBeLessThan(25);
     }
+  });
+});
+
+describe('scheduleNotes — Listen first playback across BPMs', () => {
+  const sample = [
+    { name: 'C4', midi: 60, beat: 1, duration: 1 },
+    { name: 'D4', midi: 62, beat: 2, duration: 0.25 },
+    { name: 'E4', midi: 64, beat: 2.25, duration: 2 },
+  ];
+
+  it('produces strictly ordered Web Audio envelopes at every supported BPM', () => {
+    for (const bpm of [40, 55, 60, 75, 110, 120, 180]) {
+      const origin = 0.25;
+      const events = scheduleNotes(sample, bpm, origin);
+      expect(events).toHaveLength(sample.length);
+      const beatSec = 60 / bpm;
+      expect(events[0].from).toBeCloseTo(origin + beatSec, 6);
+      expect(events[0].to - events[0].from).toBeCloseTo(beatSec, 6);
+      for (const ev of events) {
+        expect(ev.from).toBeGreaterThanOrEqual(origin);
+        expect(ev.attackEnd).toBeGreaterThan(ev.from);
+        expect(ev.sustainEnd).toBeGreaterThanOrEqual(ev.attackEnd);
+        expect(ev.to).toBeGreaterThan(ev.sustainEnd);
+      }
+    }
+  });
+});
+
+describe('music-reviews i18n — all 9 supported locales', () => {
+  it('defines 12 chromatic pitch names for every supported locale', () => {
+    expect(SUPPORTED_LOCALES).toEqual(['en', 'es', 'fr', 'hi', 'bn', 'mr', 'te', 'ur', 'zh']);
+    for (const loc of SUPPORTED_LOCALES) {
+      expect(NOTE_LOCALES[loc]).toHaveLength(12);
+      expect(localizeMidi(60, loc)).toMatch(/4$/);
+      expect(localizeNoteName('C4', loc)).toBe(localizeMidi(60, loc));
+      expect(localizeNoteName('Bb3', loc)).toBe(localizeMidi(58, loc));
+      expect(t('listen_first', loc)).not.toBe('listen_first');
+      expect(t('idle_hint', loc)).not.toBe('idle_hint');
+    }
+  });
+
+  it('localizes C-major scale names accurately per script and handles region tags', () => {
+    expect(localizeNoteName('C4', 'en')).toBe('C4');
+    expect(localizeNoteName('D4', 'es-MX')).toBe('Re4');
+    expect(localizeNoteName('D4', 'fr-FR')).toBe('Ré4');
+    expect(localizeNoteName('C4', 'hi-IN')).toBe('सा4');
+    expect(localizeNoteName('G4', 'bn')).toBe('পা4');
+    expect(localizeNoteName('E4', 'mr')).toBe('ग4');
+    expect(localizeNoteName('A4', 'te')).toBe('ద4');
+    expect(localizeNoteName('B4', 'ur')).toBe('نی4');
+    expect(localizeNoteName('C4', 'zh-CN')).toBe('哆4');
+    expect(normalizeLocale('unknown-XX')).toBe('en');
+    expect(isRtlLocale('ur')).toBe(true);
+    expect(isRtlLocale('en')).toBe(false);
   });
 });

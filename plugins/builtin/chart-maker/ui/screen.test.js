@@ -33,6 +33,46 @@ function fakeChart() {
   return chart
 }
 
+function fakeChart3D(options) {
+  const chart3d = {
+    options,
+    items: [],
+    targetPoints: [],
+    bounds: options?.bounds ?? null,
+    camera: null,
+    ortho: false,
+    visuals: {},
+    resets: 0,
+    destroyed: false,
+    setItems(nextItems, pts) {
+      chart3d.items = [...(nextItems ?? [])]
+      chart3d.targetPoints = [...(pts ?? [])]
+    },
+    setBounds(b) {
+      chart3d.bounds = { ...b }
+    },
+    setCamera(preset) {
+      chart3d.camera = preset
+    },
+    setOrtho(v) {
+      chart3d.ortho = v
+    },
+    setVisuals(v) {
+      chart3d.visuals = { ...chart3d.visuals, ...v }
+    },
+    reset() {
+      chart3d.resets++
+    },
+    exportPng() {
+      return 'data:image/png;base64,3d'
+    },
+    destroy() {
+      chart3d.destroyed = true
+    },
+  }
+  return chart3d
+}
+
 let screen
 
 function mount({ content = {}, state = null, mode = 'learn' } = {}) {
@@ -48,6 +88,7 @@ function mount({ content = {}, state = null, mode = 'learn' } = {}) {
     complete: vi.fn(async () => null),
   }
   const charts = []
+  const charts3d = []
   screen = mountScreen(document, {
     alex,
     createChart: (canvas, options) => {
@@ -56,10 +97,16 @@ function mount({ content = {}, state = null, mode = 'learn' } = {}) {
       charts.push(chart)
       return chart
     },
+    createChart3D: (container, options) => {
+      const c3 = fakeChart3D(options)
+      charts3d.push(c3)
+      return c3
+    },
   })
   onHost({ type: 'init', payload: { content, state, mode, granted_capabilities: [] } })
   const chart = () => charts.at(-1)
-  return { alex, chart, charts }
+  const chart3d = () => charts3d.at(-1)
+  return { alex, chart, charts, chart3d, charts3d }
 }
 
 const $ = (selector) => document.querySelector(selector)
@@ -107,7 +154,7 @@ describe('mode switch', () => {
 })
 
 describe('Scientific functions', () => {
-  it('adds up to four functions, each drawn in its own slot', () => {
+  it('adds more than four expressions in Scientific mode, each drawn in its own slot', () => {
     const { chart } = mount({ state: { mode: 'scientific' } })
     click($('#add'))
     expect(rows()).toHaveLength(2)
@@ -117,8 +164,9 @@ describe('Scientific functions', () => {
     expect(chart().curves[1](5)).toBe(5)
     click($('#add'))
     click($('#add'))
-    expect(rows()).toHaveLength(4)
-    expect(visible($('#add'))).toBe(false)
+    click($('#add'))
+    expect(rows()).toHaveLength(5)
+    expect(visible($('#add'))).toBe(true)
   })
 
   it('removes a function, and Normal draws only the first', () => {
@@ -418,5 +466,97 @@ describe('keypad', () => {
     click(key('+'))
     expect(second.value).toBe('x^2+')
     expect(inputs()[0].value).toBe('x')
+  })
+})
+
+describe('Phase 1 & 2 features: sliders, visibility, undo/redo, 3D, and graded challenges', () => {
+  it('auto-creates sliders for free parameters and updates curves live', () => {
+    const { chart } = mount({ content: { functions: ['a*x'] }, state: { mode: 'scientific' } })
+    expect(visible($('#sliders'))).toBe(true)
+    const slider = $('[data-sval="a"]')
+    expect(slider).toBeTruthy()
+    expect(chart().curves[0](3)).toBe(3)
+    slider.value = '4'
+    slider.dispatchEvent(new Event('input', { bubbles: true }))
+    expect(chart().curves[0](3)).toBe(12)
+  })
+
+  it('toggles visibility, supports locked/hidden rows, and undoes/redoes edits', () => {
+    const { chart } = mount({
+      content: { functions: ['x', '2*x'], locked_rows: [0] },
+      state: { mode: 'scientific' },
+    })
+    expect(inputs()[0].readOnly).toBe(true)
+    expect(rows()[0].querySelector('.remove')).toBeNull()
+    click(rows()[1].querySelector('.vis-btn'))
+    expect(chart().curves[1]).toBeNull()
+    click($('#undo'))
+    expect(chart().curves[1](3)).toBe(6)
+    click($('#redo'))
+    expect(chart().curves[1]).toBeNull()
+  })
+
+  it('switches to 3D mode, renders surfaces, handles camera presets, and disposes WebGL on exit', async () => {
+    const { chart3d } = mount({ content: { functions: ['z = x^2 - y^2'] } })
+    click(tab('3d'))
+    await vi.waitFor(() => expect(chart3d()).toBeTruthy())
+    expect(visible($('#chart3d'))).toBe(true)
+    expect(visible($('#chart'))).toBe(false)
+    expect(chart3d().items[0].kind).toBe('explicit3d')
+    click($('[data-cam="xy"]'))
+    expect(chart3d().camera).toBe('xy')
+    click($('#toggle-ortho'))
+    expect(chart3d().ortho).toBe(true)
+    const instance = chart3d()
+    click(tab('scientific'))
+    expect(instance.destroyed).toBe(true)
+  })
+
+  it('submits graded 3D, slider, and target-points challenges', async () => {
+    // 3D challenge
+    const ch3 = mount({ content: { challenge_type: 'match3d', target: 'z = x^2 - y^2' } })
+    expect(tab('3d').getAttribute('aria-selected')).toBe('true')
+    type(inputs()[0], 'z = x^2 - y^2')
+    click($('#submit'))
+    await vi.waitFor(() => expect($('#result').textContent).toBe('It matches the target 3D surface.'))
+    expect(ch3.alex.submit).toHaveBeenCalledWith({ expression: 'z = x^2 - y^2' }, { activity: 'match_graph_3d' })
+    screen.destroy()
+
+    // Slider challenge
+    const chS = mount({
+      content: {
+        challenge_type: 'sliders',
+        template: 'a*sin(x)',
+        target: '2*sin(x)',
+        sliders: [{ name: 'a', value: 1, min: -5, max: 5, step: 0.5 }],
+      },
+    })
+    const sl = $('[data-sval="a"]')
+    sl.value = '2'
+    sl.dispatchEvent(new Event('input', { bubbles: true }))
+    click($('#submit'))
+    await vi.waitFor(() => expect($('#result').textContent).toBe('It matches the target graph.'))
+    expect(chS.alex.submit).toHaveBeenCalledWith(
+      { expression: 'a*sin(x)', sliders: { a: 2 } },
+      { activity: 'match_sliders' },
+    )
+    screen.destroy()
+
+    // Target-points challenge
+    const chP = mount({
+      content: {
+        challenge_type: 'points',
+        target_points: [
+          [0, 1],
+          [2, 5],
+        ],
+      },
+    })
+    type(inputs()[0], '2*x + 1')
+    click($('#submit'))
+    await vi.waitFor(() =>
+      expect($('#result').textContent).toBe('Your graph passes through all target points.'),
+    )
+    expect(chP.alex.submit).toHaveBeenCalledWith({ expression: '2*x + 1' }, { activity: 'match_points' })
   })
 })
