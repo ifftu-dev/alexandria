@@ -43,8 +43,8 @@ const { t } = useI18n()
 .connect-suggest-reason { margin: 0.25rem 0 0; font-size: 0.75rem; line-height: 1.4; color: var(--app-muted-foreground); }
 .connect-suggest-use { flex: none; align-self: center; min-height: 2rem; padding: 0 0.75rem; border-radius: 999px; background: var(--app-primary); color: var(--app-primary-foreground); font-size: 0.78125rem; font-weight: 600; }
 .connect-suggest-use:hover { background: var(--app-primary-hover); }
-.connect-models { display: grid; gap: 0.125rem; max-height: 10.5rem; overflow-y: auto; padding: 0.25rem; border-radius: 0.625rem; border: 1px solid var(--app-border); background: var(--app-card); }
-.connect-model-opt { display: block; width: 100%; min-width: 0; padding: 0.375rem 0.5rem; border-radius: 0.4375rem; text-align: start; font-family: var(--font-mono); font-size: 0.78125rem; color: var(--app-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.connect-models { display: flex; flex-direction: column; gap: 0.125rem; max-height: 10.5rem; overflow-y: auto; padding: 0.25rem; border-radius: 0.625rem; border: 1px solid var(--app-border); background: var(--app-card); }
+.connect-model-opt { display: block; flex: none; width: 100%; min-width: 0; padding: 0.375rem 0.5rem; border-radius: 0.4375rem; text-align: start; font-family: var(--font-mono); font-size: 0.78125rem; line-height: 1.4; color: var(--app-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .connect-model-opt:hover { background: var(--app-muted); }
 .connect-model-opt[aria-pressed="true"] { background: color-mix(in srgb, var(--app-primary) 14%, transparent); color: var(--app-primary); font-weight: 600; }
 </style>
