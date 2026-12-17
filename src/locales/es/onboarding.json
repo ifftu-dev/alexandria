@@ -80,7 +80,11 @@
     "biometricHint": "Usa Touch ID / Face ID después de la configuración. Puedes cambiar esto más tarde en Ajustes.",
     "errorHeading": "Revisa estos detalles",
     "submitCreate": "Crear cuenta",
-    "submitImport": "Restaurar mi cuenta"
+    "submitImport": "Restaurar mi cuenta",
+    "biometricSharedDeviceHint": "El desbloqueo biométrico solo está disponible en dispositivos con un solo perfil para que cada persona use su propia contraseña.",
+    "avatarPreviewFallback": "Tu perfil",
+    "avatarPreviewHint": "Tu tarjeta única — mezcla para probar otro diseño",
+    "shuffleAvatar": "Mezclar"
   },
   "generating": {
     "titleCreate": "Creando tu cuenta",
@@ -166,7 +170,14 @@
     "biometricUnavailable": "El desbloqueo biométrico no está disponible en esta compilación (permiso -34018). Usa una compilación firmada.",
     "biometricFailed": "El desbloqueo biométrico falló: {error}",
     "biometricMismatch": "La contraseña biométrica no coincidió con este perfil. Introduce tu contraseña.",
-    "stillUnlocking": "Todavía se está desbloqueando. Algunos dispositivos tardan un poco más."
+    "stillUnlocking": "Todavía se está desbloqueando. Algunos dispositivos tardan un poco más.",
+    "deleteVault": "Eliminar bóveda…",
+    "deleteVaultTitle": "Eliminar la bóveda de {name}",
+    "deleteVaultWarning": "Esto elimina permanentemente esta bóveda y todos los cursos, progreso y claves locales de este dispositivo. Sin tu frase de recuperación, no se puede recuperar.",
+    "deleteVaultEnterPassword": "Introduce la contraseña de tu bóveda para confirmar.",
+    "deleteVaultEnterPin": "Introduce tu PIN para confirmar la eliminación.",
+    "deleteVaultConfirm": "Eliminar bóveda",
+    "deleteVaultWrongPassword": "Contraseña o PIN incorrectos. No se eliminó nada."
   },
   "guardianGate": {
     "heading": "Un tutor debe activar tu cuenta",

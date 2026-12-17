@@ -80,7 +80,11 @@
     "biometricHint": "Use Touch ID / Face ID after setup. You can change this later in Settings.",
     "errorHeading": "Check these details",
     "submitCreate": "Create account",
-    "submitImport": "Restore my account"
+    "submitImport": "Restore my account",
+    "biometricSharedDeviceHint": "Biometric unlock is only available on single-profile devices so each person on a shared device unlocks with their own password.",
+    "avatarPreviewFallback": "Your profile",
+    "avatarPreviewHint": "Your unique card — shuffle to roll a new look",
+    "shuffleAvatar": "Shuffle"
   },
   "generating": {
     "titleCreate": "Creating your account",
@@ -166,7 +170,14 @@
     "biometricUnavailable": "Biometric unlock is unavailable in this build (entitlement -34018). Use a signed build.",
     "biometricFailed": "Biometric unlock failed: {error}",
     "biometricMismatch": "Biometric password didn't match this profile. Enter your password.",
-    "stillUnlocking": "Still unlocking. Some devices take a little longer."
+    "stillUnlocking": "Still unlocking. Some devices take a little longer.",
+    "deleteVault": "Delete vault…",
+    "deleteVaultTitle": "Delete {name}'s vault",
+    "deleteVaultWarning": "This permanently removes this vault and all local courses, progress, and keys from this device. Without your recovery phrase, it cannot be recovered.",
+    "deleteVaultEnterPassword": "Enter your vault password to confirm deletion.",
+    "deleteVaultEnterPin": "Enter your PIN to confirm deletion.",
+    "deleteVaultConfirm": "Delete vault",
+    "deleteVaultWrongPassword": "Incorrect password or PIN. Nothing was deleted."
   },
   "guardianGate": {
     "heading": "A guardian needs to activate your account",

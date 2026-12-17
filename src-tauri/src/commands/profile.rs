@@ -579,9 +579,9 @@ pub async fn set_profile_avatar(
         .ok_or_else(|| format!("profile {id} disappeared after avatar update"))
 }
 
-/// Delete a profile. Refuses to delete the currently-active profile —
-/// caller must lock first. Verifies the supplied password by attempting
-/// a vault open; this prevents accidental deletion by a different user.
+/// Delete a profile after verifying the supplied password/PIN opens its vault.
+/// Verifies credentials *before* stopping an active profile so a mistyped
+/// password never locks the user out of their running session.
 #[tauri::command]
 pub async fn delete_profile(app: AppHandle, id: String, password: String) -> Result<(), String> {
     let operations = app.state::<AppState>().profile_operations.clone();
@@ -589,15 +589,13 @@ pub async fn delete_profile(app: AppHandle, id: String, password: String) -> Res
         .run(async move {
             let state = app.state::<AppState>();
             let id = ProfileId::parse(&id).map_err(|e| e.to_string())?;
-
-            if let Some(active) = state.active_id() {
-                if active == id {
-                    return Err("cannot delete the active profile — lock it first".to_string());
-                }
+            if state.profile_manager.get(&id).is_none() {
+                return Err(format!("profile {id} not found"));
             }
 
-            // Verify the password actually unlocks the vault. If the directory
-            // is corrupt or the password is wrong we refuse the delete.
+            // Verify the password actually unlocks the vault first. If the
+            // directory is corrupt or the password is wrong we refuse the
+            // delete without disturbing any active session.
             let paths = state.profile_manager.paths_for(&id);
             let paths_for_blocking = paths.clone();
             let password_for_blocking = password.clone();
@@ -610,6 +608,13 @@ pub async fn delete_profile(app: AppHandle, id: String, password: String) -> Res
             .await
             .map_err(|e| format!("blocking task failed: {e}"))?;
             verify?;
+
+            // Now that credentials are verified, cleanly stop the profile if
+            // it is currently active so all DB/P2P file handles are released.
+            if state.active_id().as_ref() == Some(&id) {
+                crate::commands::diagnostics::force_exit(&app);
+                state.stop_active_profile().await?;
+            }
 
             state.profile_manager.delete(&id).map_err(|e| e.to_string())
         })

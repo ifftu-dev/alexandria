@@ -80,7 +80,11 @@
     "biometricHint": "Utilisez Touch ID / Face ID après la configuration. Vous pourrez modifier cela plus tard dans les Paramètres.",
     "errorHeading": "Vérifiez ces détails",
     "submitCreate": "Créer un compte",
-    "submitImport": "Restaurer mon compte"
+    "submitImport": "Restaurer mon compte",
+    "biometricSharedDeviceHint": "Le déverrouillage biométrique est réservé aux appareils à profil unique afin que chaque utilisateur utilise son propre mot de passe.",
+    "avatarPreviewFallback": "Votre profil",
+    "avatarPreviewHint": "Votre carte unique — mélangez pour un nouveau style",
+    "shuffleAvatar": "Mélanger"
   },
   "generating": {
     "titleCreate": "Création de votre compte",
@@ -166,7 +170,14 @@
     "biometricUnavailable": "Le déverrouillage biométrique est indisponible dans cette version (droit -34018). Utilisez une version signée.",
     "biometricFailed": "Échec du déverrouillage biométrique : {error}",
     "biometricMismatch": "Le mot de passe biométrique ne correspondait pas à ce profil. Saisissez votre mot de passe.",
-    "stillUnlocking": "Déverrouillage toujours en cours. Certains appareils sont un peu plus lents."
+    "stillUnlocking": "Déverrouillage toujours en cours. Certains appareils sont un peu plus lents.",
+    "deleteVault": "Supprimer le coffre…",
+    "deleteVaultTitle": "Supprimer le coffre de {name}",
+    "deleteVaultWarning": "Cela supprime définitivement ce coffre ainsi que tous les cours, progrès et clés locaux de cet appareil. Sans votre phrase de récupération, il est irrécupérable.",
+    "deleteVaultEnterPassword": "Saisissez le mot de passe du coffre pour confirmer.",
+    "deleteVaultEnterPin": "Saisissez votre code PIN pour confirmer la suppression.",
+    "deleteVaultConfirm": "Supprimer le coffre",
+    "deleteVaultWrongPassword": "Mot de passe ou PIN incorrect. Rien n’a été supprimé."
   },
   "guardianGate": {
     "heading": "Un tuteur doit activer votre compte",

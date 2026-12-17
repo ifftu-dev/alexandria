@@ -14,6 +14,7 @@ import type {
 import { useLocalApi } from './useLocalApi'
 import { setProfileSessionToken } from './profileSession'
 import { reportStartupStage } from './appStartup'
+import { clearBiometricVaultPassword } from './useBiometricVault'
 import { errorMessage } from '@/utils/errorMessage'
 
 const { invoke } = useLocalApi()
@@ -366,7 +367,17 @@ async function setProfileAvatar(id: string, avatar: Avatar): Promise<ProfileSumm
 }
 
 async function deleteProfile(id: string, password: string): Promise<void> {
+  const deletingActive = activeProfileId.value === id
   await invoke('delete_profile', { id, password })
+  await clearBiometricVaultPassword(id).catch(() => undefined)
+  if (deletingActive) {
+    profileGeneration++
+    activeProfileId.value = null
+    activeWallet.value = null
+    activeIdentity.value = null
+    setProfileSessionToken(null)
+    await runProfileLockedCallbacks().catch(() => undefined)
+  }
   await refreshProfiles()
 }
 

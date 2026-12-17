@@ -165,12 +165,11 @@ describe('Classroom Settings personal preferences', () => {
     await wrapper.get('[data-testid="classroom-pref-compact"]').trigger('click')
     await wrapper.get('[data-testid="classroom-pref-channel-type"]').setValue('announcement')
 
-    await new Promise((resolve) => setTimeout(resolve, 60))
-    await flushPromises()
-
-    const saved = JSON.parse(mockEntries.value.get('classrooms.classroom_overrides')!.current_value)
-    expect(saved).toEqual({
-      'room-1': { pinned: true, compact_messages: true, default_channel_type: 'announcement' },
+    await vi.waitFor(() => {
+      const saved = JSON.parse(mockEntries.value.get('classrooms.classroom_overrides')!.current_value)
+      expect(saved).toEqual({
+        'room-1': { pinned: true, compact_messages: true, default_channel_type: 'announcement' },
+      })
     })
     expect(section.findAll('[data-provenance="custom_override"]').length).toBe(3)
     expect(wrapper.find('[data-testid="classroom-reset-overrides"]').exists()).toBe(true)

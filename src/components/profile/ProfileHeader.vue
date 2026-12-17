@@ -1,12 +1,20 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type { PublicProfile } from '@/types'
+import type { Avatar, PublicProfile } from '@/types'
+import { resolveAvatarSeed } from '@/utils/profileAvatar'
+
+import FolioArtworkSvg from './FolioArtworkSvg.vue'
+import ProfileAvatar from './ProfileAvatar.vue'
 
 const { t } = useI18n()
 
 const props = defineProps<{
   profile: PublicProfile
+  /** Optional local profile avatar (e.g. own profile's shuffled Folio seed). */
+  avatar?: Avatar
+  /** Accent fallback color for custom emoji avatars. */
+  color?: string
   /** Viewing your own profile — shows visibility + edit affordances. */
   isOwn?: boolean
   /** Own profile only: "public" | "private". */
@@ -21,15 +29,10 @@ defineEmits<{ edit: [] }>()
 const name = computed(
   () => props.profile.display_name || props.profile.username || t('profile.unnamed'),
 )
-const initial = computed(() => (name.value[0] ?? '?').toUpperCase())
-
-// Deterministic banner hue from the DID so every profile gets its own
-// color identity without storing anything.
-const hue = computed(() => {
-  let h = 0
-  for (const c of props.profile.did) h = (h * 31 + c.charCodeAt(0)) % 360
-  return h
-})
+const effectiveAvatar = computed<Avatar>(() =>
+  props.avatar ?? { kind: 'folio', value: { seed: props.profile.did } },
+)
+const bannerSeed = computed(() => resolveAvatarSeed(effectiveAvatar.value, props.profile.did))
 
 const copied = defineModel<boolean>('copied', { default: false })
 async function copyDid() {
@@ -46,26 +49,23 @@ async function copyDid() {
 <template>
   <div class="ph-card">
     <!-- Banner -->
-    <div
-      class="ph-banner"
-      :style="{
-        background: `linear-gradient(120deg,
-          hsl(${hue} 70% 62%) 0%,
-          hsl(${(hue + 40) % 360} 65% 55%) 55%,
-          hsl(${(hue + 90) % 360} 60% 48%) 100%)`,
-      }"
-    />
+    <div class="ph-banner">
+      <FolioArtworkSvg :seed="bannerSeed" aspect="banner" />
+    </div>
 
     <!-- Avatar + identity -->
     <div class="px-5 pb-5">
-      <div class="-mt-9 mb-3 flex items-end justify-between">
-        <div
-          class="ph-avatar"
-          :style="{ background: `hsl(${hue} 65% 45%)` }"
-        >
-          {{ initial }}
+      <div class="-mt-9 mb-3 flex items-end justify-between gap-2">
+        <div class="ph-avatar-wrap">
+          <ProfileAvatar
+            :avatar="effectiveAvatar"
+            :fallback-name="name"
+            :color="color ?? '#4f46e5'"
+            :seed="bannerSeed"
+            :size="72"
+          />
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center justify-end gap-2">
           <span v-if="isOwn && visibility === 'private'" class="ph-vis ph-vis--private">
             🔒 {{ $t('profile.header.private') }}
           </span>
@@ -123,19 +123,15 @@ async function copyDid() {
   overflow: hidden;
 }
 .ph-banner {
-  height: 5.5rem;
+  height: 6rem;
+  overflow: hidden;
 }
-.ph-avatar {
-  width: 4.5rem;
-  height: 4.5rem;
+.ph-avatar-wrap {
+  position: relative;
   border-radius: 9999px;
   border: 3px solid var(--app-card);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 1.6rem;
-  font-weight: 700;
-  color: white;
+  background: var(--app-card);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.14);
 }
 .ph-name {
   font-family: 'Libre Baskerville', 'DM Serif Display', Georgia, serif;

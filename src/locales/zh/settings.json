@@ -79,7 +79,10 @@
     "save": "保存档案",
     "publish": "发布",
     "published": "已发布！",
-    "error": "错误：{msg}"
+    "error": "错误：{msg}",
+    "avatarLabel": "个人头像",
+    "avatarHint": "由随机种子生成的独特几何艺术卡片。",
+    "shuffleAvatar": "随机换一张"
   },
   "account": {
     "title": "账户详情",
@@ -315,7 +318,18 @@
     "syncedTooltip": "在你的各设备间同步",
     "deviceTooltip": "仅保留在此设备上",
     "reset": "重置",
-    "syncNote": "标记为“同步”的设置会自动传到你的其他设备。标记为“设备”的设置仅保留在此设备上。"
+    "syncNote": "标记为“同步”的设置会自动传到你的其他设备。标记为“设备”的设置仅保留在此设备上。",
+    "deleteVault": {
+      "title": "删除此保险库",
+      "description": "从此设备永久清除此个人资料、加密密钥及所有本地数据。需要输入当前密码以确认。",
+      "button": "删除保险库…",
+      "modalTitle": "删除此保险库",
+      "warning": "这将从此设备永久清除你的保险库和所有本地数据。若以后需要恢复账号，请务必提前备份恢复短语。",
+      "enterPassword": "输入当前保险库密码以确认删除。",
+      "enterPin": "输入当前 PIN 码以确认删除。",
+      "confirm": "永久删除保险库",
+      "wrongPassword": "密码或 PIN 码错误，保险库未被删除。"
+    }
   },
   "export": {
     "title": "导出恢复短语",

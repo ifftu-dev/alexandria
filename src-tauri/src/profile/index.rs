@@ -19,7 +19,10 @@ pub const INDEX_FILENAME: &str = "profiles_index.json";
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "kind", content = "value", rename_all = "snake_case")]
 pub enum Avatar {
-    /// A single emoji character (e.g. "🦊"). Default for newly-created profiles.
+    /// Procedural Prismatic Folio artwork generated from a CSPRNG hex seed.
+    /// Default for newly-created profiles.
+    Folio { seed: String },
+    /// A single emoji character (e.g. "🦊").
     Emoji(String),
     /// Reference to a local image at `<profile_dir>/avatar.png`. The string
     /// is a content hash (blake3-hex) so picker can invalidate cache when
@@ -29,9 +32,19 @@ pub enum Avatar {
     Identicon,
 }
 
+impl Avatar {
+    /// Generate a fresh CSPRNG seed for a procedural Prismatic Folio avatar.
+    pub fn random_folio() -> Self {
+        let hex = uuid::Uuid::new_v4().simple().to_string();
+        Avatar::Folio {
+            seed: format!("ax-{}", &hex[..16]),
+        }
+    }
+}
+
 impl Default for Avatar {
     fn default() -> Self {
-        Avatar::Emoji("🙂".to_string())
+        Avatar::random_folio()
     }
 }
 
@@ -281,6 +294,18 @@ mod tests {
                 expected: INDEX_VERSION
             }
         ));
+    }
+
+    #[test]
+    fn default_avatar_is_truly_random_folio_and_round_trips() {
+        let a = Avatar::default();
+        let b = Avatar::default();
+        assert!(matches!(a, Avatar::Folio { .. }));
+        assert_ne!(a, b);
+        let json = serde_json::to_string(&a).unwrap();
+        assert!(json.contains("\"kind\":\"folio\""));
+        let back: Avatar = serde_json::from_str(&json).unwrap();
+        assert_eq!(back, a);
     }
 
     #[test]
