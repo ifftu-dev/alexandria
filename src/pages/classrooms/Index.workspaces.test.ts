@@ -15,7 +15,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/composables/useLocalApi', () => ({ useLocalApi: () => ({ invoke: mocks.invoke }) }))
 vi.mock('@tauri-apps/api/event', () => ({ listen: mocks.listen }))
 vi.mock('vue-router', () => ({
-  useRouter: () => ({ push: mocks.push }),
+  useRouter: () => ({ push: mocks.push, currentRoute: { value: { query: {} } } }),
 }))
 vi.mock('@/composables/useProfiles', () => ({
   onProfileLocked: vi.fn(() => () => {}),

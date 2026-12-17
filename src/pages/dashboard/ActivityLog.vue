@@ -155,10 +155,15 @@ async function loadMore() {
     <AppAlert v-if="failure" variant="error">{{ failure }}</AppAlert>
 
     <EmptyState
-      v-if="!loading && usage && entries.length === 0"
+      v-if="!loading && usage && entries.length === 0 && !failure"
+      illustration="books"
       :title="t('dashboard.activityLog.empty.title')"
       :description="t('dashboard.activityLog.empty.description')"
-    />
+    >
+      <template #action>
+        <AppButton @click="$router.push('/courses')">{{ t('courses.dashboard.browseCourses') }}</AppButton>
+      </template>
+    </EmptyState>
     <ul
       v-else-if="entries.length > 0"
       class="card divide-y divide-border p-0"

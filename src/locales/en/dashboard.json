@@ -1,4 +1,14 @@
 {
+  "quick": {
+    "title": "Quick actions",
+    "plan": "Plan a tutoring session",
+    "proposal": "Discuss a governance proposal",
+    "outline": "Proposed change\n\nWhy it matters\n\nHow it could work",
+    "privatePlan": "Only on this device. Start the session here at the planned time and share the invite. No invites are sent automatically.",
+    "when": "Local date and time",
+    "future": "Choose a future time.",
+    "unavailable": "Session plans unavailable. Please try again."
+  },
   "home": {
     "greeting": {
       "morning": "Good morning",

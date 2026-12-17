@@ -10,6 +10,8 @@ import { AppButton, AppModal, AppTextarea, ProvenanceBadge } from '@/components/
 import InfoTip from '@/components/ui/InfoTip.vue'
 import LearnerTutor from '@/components/course/LearnerTutor.vue'
 import CourseNotesSection from '@/components/course/CourseNotesSection.vue'
+import MobileTabBar from '@/components/layout/MobileTabBar.vue'
+import { useModalFocus } from '@/composables/useModalFocus'
 import ReaderFocusControls from '@/components/course/ReaderFocusControls.vue'
 import { useLearningPersonalization } from '@/composables/useLearningPersonalization'
 import { usePhoneLayout } from '@/composables/usePhoneLayout'
@@ -706,14 +708,26 @@ function openNoteLesson(elementId: string) {
   mobileNavOpen.value = false
 }
 
-// --- Mobile chapter navigator (bottom sheet) ---
+const showTabs = ref(false)
+const sidebarOpen = ref(true)
+const tabsAllowed = computed(() => phone.value && !!currentElement.value && !isAssessment.value && !sentinelStarted.value)
+watch(tabsAllowed, allowed => { if (!allowed) showTabs.value = false })
+useAndroidBack(showTabs, () => { showTabs.value = false })
+const drawer = ref<HTMLElement | null>(null)
 const mobileNavOpen = ref(false)
+useModalFocus(() => mobileNavOpen.value, drawer, () => { mobileNavOpen.value = false })
+const wideLayout = window.matchMedia('(min-width: 1024px)')
+function closeNarrowDrawer() { mobileNavOpen.value = false }
+wideLayout.addEventListener('change', closeNarrowDrawer)
+onUnmounted(() => wideLayout.removeEventListener('change', closeNarrowDrawer))
 useAndroidBack(mobileNavOpen, () => { mobileNavOpen.value = false })
 useAndroidBack(() => phone.value && !chatRestricted.value && chatOpen.value, () => setChatOpen(false))
 
 const expandedChapters = ref<Set<string>>(new Set())
 
-function openMobileNav() {
+function openMobileNav(event: MouseEvent) {
+  // WebKit does not focus a clicked button before the dialog captures its opener.
+  if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus({ preventScroll: true })
   // Expand the chapter the learner is currently in so it's visible on open.
   expandedChapters.value = new Set(activeChapter.value ? [activeChapter.value] : [])
   mobileNavOpen.value = true
@@ -949,8 +963,9 @@ function goToPrev() {
 }
 
 function onGlobalKeydown(event: KeyboardEvent) {
-  if (event.key === 'Escape' && mobileNavOpen.value) {
-    mobileNavOpen.value = false
+  if (mobileNavOpen.value || event.defaultPrevented) return
+  if (event.key === 'Escape' && showTabs.value) {
+    showTabs.value = false
     return
   }
   if (event.key === 'ArrowRight') {
@@ -1133,7 +1148,22 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
         class="lg:hidden shrink-0 border-b border-border bg-card/70 backdrop-blur"
         :class="readingActive && ['reading-bar', 'reading-bar-top', { 'reading-bar-hidden': chromeHidden }]"
       >
-        <div class="flex min-h-[55px] items-center gap-2 px-3 md:min-h-0 md:py-2">
+        <div class="flex min-h-[55px] items-center gap-0 px-1 md:gap-2 md:px-3 md:min-h-0 md:py-2">
+          <button
+            aria-haspopup="dialog" :aria-expanded="mobileNavOpen"
+            class="flex min-h-11 min-w-0 flex-1 items-center gap-2 md:min-h-0 rounded-lg px-2 py-1 text-start active:bg-muted"
+            :aria-label="phone && currentElement ? `${$t('learn.player.openChapterNav')}, ${currentElement.title}` : $t('learn.player.openChapterNav')"
+            @click="openMobileNav"
+          >
+            <svg class="h-5 w-5 shrink-0 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+            <span class="min-w-0 flex-1">
+              <span class="hidden truncate text-[10px] md:block uppercase tracking-wide text-muted-foreground">{{ currentChapter?.title }}</span>
+              <span class="block truncate text-xs font-medium text-foreground">{{ currentElement?.title }}</span>
+            </span>
+          </button>
+
           <button
             class="grid size-11 shrink-0 place-items-center rounded-md text-muted-foreground active:bg-muted md:size-auto md:p-1"
             :aria-label="$t('learn.player.backToCourse')"
@@ -1141,24 +1171,6 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
           >
             <svg class="h-4 w-4 max-md:rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
               <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
-            </svg>
-          </button>
-
-          <!-- Opens the chapter navigator sheet -->
-          <button
-            class="flex min-h-11 min-w-0 flex-1 items-center gap-2 md:min-h-0 rounded-lg px-2 py-1 text-start active:bg-muted"
-            :aria-label="phone && currentElement ? `${$t('learn.player.openChapterNav')}, ${currentElement.title}` : $t('learn.player.openChapterNav')"
-            @click="openMobileNav"
-          >
-            <svg class="h-4 w-4 shrink-0 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
-            </svg>
-            <span class="min-w-0 flex-1">
-              <span class="hidden truncate text-[10px] md:block uppercase tracking-wide text-muted-foreground">{{ currentChapter?.title }}</span>
-              <span class="block truncate text-xs font-medium text-foreground">{{ currentElement?.title }}</span>
-            </span>
-            <svg class="h-4 w-4 shrink-0 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
             </svg>
           </button>
 
@@ -1170,6 +1182,14 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
             :is-assessment="isAssessment"
             compact
           />
+          <button v-if="tabsAllowed" class="grid size-11 shrink-0 place-items-center rounded-lg active:bg-muted"
+            :class="{ 'bg-primary/15 text-primary': showTabs }"
+            :aria-label="$t('settings.navigation.mobileTitle')" :aria-expanded="showTabs"
+            data-testid="player-toggle-tabs" @click="showTabs = !showTabs">
+            <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <rect v-for="(pos, i) in [[3,3],[14,3],[3,14],[14,14]]" :key="i" :x="pos[0]" :y="pos[1]" width="7" height="7" rx="1.5"/>
+            </svg>
+          </button>
         </div>
         <div class="hidden h-0.5 bg-muted/40 md:block">
           <div
@@ -1181,10 +1201,17 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
       </div>
 
       <!-- ============================== -->
-      <!-- SIDEBAR: Chapter/Element Nav   -->
+      <button v-if="!isTutorial && !focusModeActive" class="hidden lg:grid size-11 shrink-0 place-items-center rounded-lg hover:bg-muted"
+        :aria-label="$t(sidebarOpen ? 'learn.player.closeChapterNav' : 'learn.player.openChapterNav')"
+        :aria-expanded="sidebarOpen" @click="sidebarOpen = !sidebarOpen">
+        <svg class="size-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" d="M4 6h16M4 12h16M4 18h16"/>
+        </svg>
+      </button>
       <!-- ============================== -->
       <div
         v-if="!isTutorial && !focusModeActive"
+        v-show="sidebarOpen"
         data-player-sidebar
         class="hidden lg:block w-80 shrink-0 overflow-y-auto border-e border-border bg-card/30"
         :class="{ 'focus-dimmed': dimDistractions }"
@@ -1611,6 +1638,7 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
           ref="playerFooter"
           data-player-footer
           class="flex-shrink-0 border-t border-border bg-card/60 px-1 pt-0.5 pb-[calc(0.125rem+var(--sab,env(safe-area-inset-bottom)))] md:px-6 md:py-3 md:pb-[calc(0.75rem+var(--sab,0px))]"
+          :style="showTabs ? { paddingBottom: '0.125rem' } : undefined"
           :class="[readingActive && ['reading-bar', 'reading-bar-bottom', { 'reading-bar-hidden': chromeHidden }], { 'focus-dimmed': dimDistractions }]"
         >
           <p v-if="claimError" class="mx-auto mb-2 max-w-4xl text-xs text-destructive">
@@ -1706,6 +1734,7 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
       </div>
     </div>
 
+    <MobileTabBar v-if="tabsAllowed && showTabs" />
     <Teleport
       v-if="course && enrollment && currentElement?.element_type === 'text'"
       to="#lesson-tutor-action"
@@ -1752,9 +1781,7 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
     </AppModal>
 
     <!-- ============================== -->
-    <!-- NARROW: Chapter navigator sheet (below lg). Phones get a full-width
-         bottom sheet; wider windows a centred, card-width one. -->
-    <!-- ============================== -->
+    <!-- Course content drawer -->
     <Teleport to="body">
       <Transition
         enter-active-class="transition-opacity duration-(--duration-fast) ease-out"
@@ -1767,119 +1794,110 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
           class="fixed inset-0 z-[120] bg-black/50 lg:hidden"
           @click.self="mobileNavOpen = false"
         >
-          <Transition
-            enter-active-class="transition-transform duration-(--duration-base) ease-out"
-            enter-from-class="translate-y-full"
-            leave-active-class="transition-transform duration-(--duration-fast) ease-in"
-            leave-to-class="translate-y-full"
-            appear
+          <div
+            ref="drawer" role="dialog" aria-modal="true" :aria-label="$t('learn.player.chapters')" tabindex="-1"
+            class="absolute inset-y-0 start-0 w-[min(88%,24rem)] overflow-y-auto overscroll-contain border-e border-border bg-card safe-area-bottom shadow-xl"
           >
-            <div
-              v-if="mobileNavOpen"
-              class="absolute inset-x-0 bottom-0 max-h-[80vh] overflow-y-auto rounded-t-2xl border-t border-border bg-card pb-[calc(1rem+var(--sab,env(safe-area-inset-bottom)))] md:inset-x-auto md:bottom-4 md:left-1/2 md:w-[min(28rem,calc(100%-2rem))] md:-translate-x-1/2 md:max-h-[70vh] md:rounded-2xl md:border md:pb-4 md:shadow-xl"
-            >
-              <!-- Grab handle + header -->
-              <div class="sticky top-0 z-10 bg-card px-4 pt-2.5 pb-3">
-                <div class="mx-auto mb-3 h-1 w-9 rounded-full bg-muted" />
-                <div class="flex items-center justify-between">
-                  <h2 class="text-sm font-semibold text-foreground">{{ $t('learn.player.chapters') }}</h2>
-                  <button
-                    class="rounded-md p-1 text-muted-foreground active:bg-muted"
-                    :aria-label="$t('learn.player.closeChapterNav')"
-                    @click="mobileNavOpen = false"
-                  >
-                    <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                      <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-                    </svg>
-                  </button>
-                </div>
-                <div class="mt-2 flex items-center gap-2">
-                  <div class="h-1.5 flex-1 overflow-hidden rounded-full bg-muted/40">
-                    <div
-                      class="progress-fill h-full rounded-full"
-                      :class="progressPercent === 100 ? 'bg-emerald-500' : 'bg-primary'"
-                      :style="{ width: `${progressPercent}%` }"
-                    />
-                  </div>
-                  <span class="text-[11px] text-muted-foreground">{{ completedElements }}/{{ totalElements }}</span>
-                </div>
-              </div>
 
-              <!-- Chapter accordion -->
-              <div class="px-2 pb-2">
-                <div v-for="(ch, chIndex) in chapters" :key="ch.id" class="mb-1">
+            <div class="sticky top-0 z-10 bg-card px-4 pt-[calc(0.625rem+var(--sat,env(safe-area-inset-top)))] pb-3">
+              <div class="flex items-center justify-between">
+                <h2 class="text-sm font-semibold text-foreground">{{ $t('learn.player.chapters') }}</h2>
+                <button
+                  class="grid size-11 place-items-center rounded-md text-muted-foreground active:bg-muted"
+                  :aria-label="$t('learn.player.closeChapterNav')"
+                  @click="mobileNavOpen = false"
+                >
+                  <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+              <div class="mt-2 flex items-center gap-2">
+                <div class="h-1.5 flex-1 overflow-hidden rounded-full bg-muted/40">
+                  <div
+                    class="progress-fill h-full rounded-full"
+                    :class="progressPercent === 100 ? 'bg-emerald-500' : 'bg-primary'"
+                    :style="{ width: `${progressPercent}%` }"
+                  />
+                </div>
+                <span class="text-[11px] text-muted-foreground">{{ completedElements }}/{{ totalElements }}</span>
+              </div>
+            </div>
+
+            <!-- Chapter accordion -->
+            <div class="px-2 pb-2">
+              <div v-for="(ch, chIndex) in chapters" :key="ch.id" class="mb-1">
+                <button
+                  class="flex w-full items-center gap-2 rounded-lg px-2 py-2.5 text-start active:bg-muted/50"
+                  @click="toggleChapterExpanded(ch.id)"
+                >
+                  <span
+                    class="flex h-5 w-5 shrink-0 items-center justify-center rounded text-[10px] font-bold"
+                    :class="(elements[ch.id] ?? []).length > 0 && (elements[ch.id] ?? []).every(el => elementStatus(el.id) === 'completed')
+                      ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'
+                      : 'bg-muted/40 text-muted-foreground'"
+                  >
+                    <svg v-if="(elements[ch.id] ?? []).length > 0 && (elements[ch.id] ?? []).every(el => elementStatus(el.id) === 'completed')" class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                    </svg>
+                    <template v-else>{{ chIndex + 1 }}</template>
+                  </span>
+                  <span class="min-w-0 flex-1 truncate text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                    {{ ch.title }}
+                  </span>
+                  <svg
+                    class="h-4 w-4 shrink-0 text-muted-foreground transition-transform"
+                    :class="expandedChapters.has(ch.id) ? 'rotate-180' : ''"
+                    fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"
+                  >
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                  </svg>
+                </button>
+
+                <div v-show="expandedChapters.has(ch.id)" class="ps-1">
                   <button
-                    class="flex w-full items-center gap-2 rounded-lg px-2 py-2.5 text-start active:bg-muted/50"
-                    @click="toggleChapterExpanded(ch.id)"
+                    v-for="el in elements[ch.id] ?? []"
+                    :key="el.id"
+                    class="flex w-full items-center gap-2.5 rounded-lg px-2 py-2.5 text-sm active:bg-muted/50"
+                    :class="activeElement === el.id
+                      ? 'bg-primary/10 text-primary font-medium ring-1 ring-primary/20'
+                      : 'text-muted-foreground'"
+                    @click="selectFromMobileNav(ch.id, el.id)"
                   >
                     <span
-                      class="flex h-5 w-5 shrink-0 items-center justify-center rounded text-[10px] font-bold"
-                      :class="(elements[ch.id] ?? []).length > 0 && (elements[ch.id] ?? []).every(el => elementStatus(el.id) === 'completed')
-                        ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'
-                        : 'bg-muted/40 text-muted-foreground'"
+                      class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border"
+                      :class="elementStatus(el.id) === 'completed'
+                        ? 'border-emerald-500 bg-emerald-500 text-white'
+                        : activeElement === el.id
+                          ? 'border-primary bg-primary/10'
+                          : elementStatus(el.id) === 'in_progress'
+                            ? 'border-amber-400 bg-amber-400/10'
+                            : 'border-border'"
                     >
-                      <svg v-if="(elements[ch.id] ?? []).length > 0 && (elements[ch.id] ?? []).every(el => elementStatus(el.id) === 'completed')" class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                      <svg v-if="elementStatus(el.id) === 'completed'" class="h-2.5 w-2.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
                       </svg>
-                      <template v-else>{{ chIndex + 1 }}</template>
+                      <svg v-else class="h-2.5 w-2.5" :class="activeElement === el.id ? '' : 'opacity-50'" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" :d="elementTypeIcon(el.element_type)" />
+                      </svg>
                     </span>
-                    <span class="min-w-0 flex-1 truncate text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      {{ ch.title }}
-                    </span>
-                    <svg
-                      class="h-4 w-4 shrink-0 text-muted-foreground transition-transform"
-                      :class="expandedChapters.has(ch.id) ? 'rotate-180' : ''"
-                      fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"
-                    >
-                      <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
-                    </svg>
+                    <span class="truncate text-start text-[13px]">{{ el.title }}</span>
                   </button>
-
-                  <div v-show="expandedChapters.has(ch.id)" class="ps-1">
-                    <button
-                      v-for="el in elements[ch.id] ?? []"
-                      :key="el.id"
-                      class="flex w-full items-center gap-2.5 rounded-lg px-2 py-2.5 text-sm active:bg-muted/50"
-                      :class="activeElement === el.id
-                        ? 'bg-primary/10 text-primary font-medium ring-1 ring-primary/20'
-                        : 'text-muted-foreground'"
-                      @click="selectFromMobileNav(ch.id, el.id)"
-                    >
-                      <span
-                        class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border"
-                        :class="elementStatus(el.id) === 'completed'
-                          ? 'border-emerald-500 bg-emerald-500 text-white'
-                          : activeElement === el.id
-                            ? 'border-primary bg-primary/10'
-                            : elementStatus(el.id) === 'in_progress'
-                              ? 'border-amber-400 bg-amber-400/10'
-                              : 'border-border'"
-                      >
-                        <svg v-if="elementStatus(el.id) === 'completed'" class="h-2.5 w-2.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3">
-                          <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
-                        </svg>
-                        <svg v-else class="h-2.5 w-2.5" :class="activeElement === el.id ? '' : 'opacity-50'" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                          <path stroke-linecap="round" stroke-linejoin="round" :d="elementTypeIcon(el.element_type)" />
-                        </svg>
-                      </span>
-                      <span class="truncate text-start text-[13px]">{{ el.title }}</span>
-                    </button>
-                  </div>
                 </div>
               </div>
-              <router-link v-if="currentElement && !isAssessment && !sentinelStarted" class="block px-4 py-2 text-primary underline"
-                :to="{ name: 'learner-notebook', query: { course: courseId, element: currentElement.id } }">
-                {{ $t('learn.notebook.openLesson') }}
-              </router-link>
-              <CourseNotesSection
-                v-if="enrollment && !isAssessment && !sentinelStarted"
-                class="px-4 pb-4"
-                :course-id="courseId"
-                :element-id="currentElement?.id ?? null"
-                @open="openNoteLesson"
-              />
             </div>
-          </Transition>
+            <router-link v-if="currentElement && !isAssessment && !sentinelStarted" class="block px-4 py-2 text-primary underline"
+              :to="{ name: 'learner-notebook', query: { course: courseId, element: currentElement.id } }">
+              {{ $t('learn.notebook.openLesson') }}
+            </router-link>
+            <CourseNotesSection
+              v-if="enrollment && !isAssessment && !sentinelStarted"
+              class="px-4 pb-4"
+              :course-id="courseId"
+              :element-id="currentElement?.id ?? null"
+              @open="openNoteLesson"
+            />
+          </div>
         </div>
       </Transition>
     </Teleport>

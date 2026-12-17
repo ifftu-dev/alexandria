@@ -1092,7 +1092,7 @@ onMounted(() => {
             {{ t('dashboard.sync.paired.heading') }}
           </h2>
 
-          <EmptyState
+          <EmptyState illustration="network"
             v-if="!status?.devices?.length"
             :title="t('dashboard.sync.paired.emptyTitle')"
             :description="t('dashboard.sync.paired.emptyBody')"

@@ -18,7 +18,7 @@ import type { SettingEntry } from '@/composables/useSettings'
  * `inCall: false` leaves this device out of the live tutoring call.
  * `motion` stores a `ui.motion` preference on the device.
  */
-export function motionBackend({ inCall = true, theme = 'light', locale = 'en', instructor = false, callKind = 'tutoring', motion, developerBuild = false, previewPack = null, persistSettingsKey = null }: {
+export function motionBackend({ tour = false, inCall = true, theme = 'light', locale = 'en', instructor = false, callKind = 'tutoring', motion, developerBuild = false, previewPack = null, persistSettingsKey = null }: {
   developerBuild?: boolean
   previewPack?: string | null
   callKind?: TutoringSessionInfo['kind']
@@ -27,6 +27,7 @@ export function motionBackend({ inCall = true, theme = 'light', locale = 'en', i
   locale?: string
   instructor?: boolean
   motion?: 'system' | 'reduced' | 'off'
+  tour?: boolean
   persistSettingsKey?: string | null
 } = {}) {
   const course = (id: string, title: string, kind: 'course' | 'tutorial'): Course => ({
@@ -84,10 +85,12 @@ export function motionBackend({ inCall = true, theme = 'light', locale = 'en', i
     key, scope, category: '', label: key, description: '', kind, default_value: value, current_value: value, is_default: true,
   })
   const settings: SettingEntry[] = [
+    ...(tour ? [entry('ui.tour_seen', 'device', 'bool', 'false')] : []),
     ...(previewPack ? [entry('ui.search_pack_offer_seen', 'device', 'bool', 'false')] : []),
     ...(developerBuild ? [entry('dev.local_decisions_only', 'device', 'bool', 'false')] : []),
     entry('chat.auto_titles', 'sync', 'bool', 'true'),
     entry('learner.targets', 'sync', 'json', JSON.stringify(goals)),
+    entry('tutoring.planned_sessions', 'device', 'json', '[]'),
     // Learner is the app default: instructor mode is a stored choice, as it is on a device.
     { ...entry('ui.active_mode', 'device', 'string', 'learner'), current_value: instructor ? 'instructor' : 'learner', is_default: !instructor },
     entry('ui.theme', 'sync', 'string', theme),
@@ -218,14 +221,17 @@ export function motionBackend({ inCall = true, theme = 'light', locale = 'en', i
 
   const unexpected: string[] = []
   const answers: Record<string, unknown> = {
-    get_incompatible_profile_data: null, get_profile_cleanup_required: false, list_profiles: [],
+    get_incompatible_profile_data: null, get_profile_cleanup_required: false, list_profiles: tour ? [{ id: 'profile-motion', display_name: 'Motion learner', avatar: { kind: 'emoji', value: '🌱' }, color: '#6366f1' }] : [],
+    safety_help_refresh: { contacts: [], requests: [], untested: [], can_provision: false, endpoint: null },
     get_active_profile_id: 'profile-motion', get_profile_session_token: 'session-motion', get_profile: identity,
     get_account_status: { roles: ['learner', 'instructor'], activation_state: 'active', is_minor: false },
     get_local_did: 'did:fixture:motion', 'plugin:event|listen': 1, hydrate_catalog_courses: 0,
     list_courses: courses, list_enrollments: enrollments, list_skills: skills, list_goal_templates: templates,
     get_reputation: [], get_course_completion_status: { ready: false, missing_elements: [], required_count: 0, preview: null },
     search_history_list: { searches: [], items: [] }, search_history_record: null,
-    assessment_plan_goal: { steps: [] }, instructor_inbox: [], search_catalog: [], decision_search: {},
+    assessment_plan_goal: { steps: [] }, instructor_inbox: [], instructor_overview: [],
+    list_subject_fields: [{ id: 'cs', name: 'Computer Science' }],
+    discussion_access: { eligible_fields: ['cs'], governed_fields: ['cs'] }, search_catalog: [], decision_search: {},
     chat_status: { assessment_active: false }, chat_get_draft: '',
     get_wallet_info: { stake_address: 'stake-instructor', payment_address: 'payment-fixture', has_mnemonic_backup: true },
     interview_get: interview, interview_panel_status: null,

@@ -4,7 +4,7 @@ import type { RouteLocationRaw } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { useCredentials } from '@/composables/useCredentials'
-import { AppButton } from '@/components/ui'
+import { AppButton, EmptyState } from '@/components/ui'
 import { sanitizeSvg } from '@/utils/sanitize'
 import {
   extractSkillClaim,
@@ -135,7 +135,11 @@ function credentialLinkFor(enrollment: Enrollment): RouteLocationRaw {
   return { name: 'credentials' }
 }
 
-onMounted(async () => {
+const loadFailed = ref(false)
+onMounted(load)
+async function load() {
+  loading.value = true
+  loadFailed.value = false
   try {
     enrollments.value = await invoke<Enrollment[]>('list_enrollments')
 
@@ -159,13 +163,13 @@ onMounted(async () => {
 
     enrollmentProgress.value = Object.fromEntries(progressEntries)
     progressLoading.value = false
-  } catch (e) {
-    console.error('Failed to load enrollments:', e)
+  } catch {
+    loadFailed.value = true
   } finally {
     progressLoading.value = false
     loading.value = false
   }
-})
+}
 </script>
 
 <template>
@@ -219,6 +223,10 @@ onMounted(async () => {
       </template>
 
       <!-- Loaded content -->
+      <div v-else-if="loadFailed" role="alert" class="py-10 text-center">
+        <p class="mb-3 text-sm text-muted-foreground">{{ $t('common.pageLoadFailed') }}</p>
+        <AppButton variant="outline" @click="load">{{ $t('common.actions.retry') }}</AppButton>
+      </div>
       <template v-else>
         <!-- Stats grid -->
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -258,44 +266,22 @@ onMounted(async () => {
           </button>
         </div>
 
-        <!-- Empty state -->
-        <div
-          v-if="filteredEnrollments.length === 0 && enrollments.length === 0"
-          class="flex flex-col items-center justify-center py-20 text-center"
+        <EmptyState
+          v-if="enrollments.length === 0"
+          illustration="books"
+          :title="$t('courses.dashboard.emptyTitle')"
+          :description="$t('courses.dashboard.emptyBody')"
         >
-          <div class="flex h-20 w-20 items-center justify-center rounded-full bg-primary/10 mb-6">
-            <svg
-              class="h-10 w-10 text-primary"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              stroke-width="1.5"
-            >
-              <path
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                d="M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6 2.292m0-14.25v14.25"
-              />
-            </svg>
-          </div>
-          <h3 class="text-lg font-semibold mb-2">{{ $t('courses.dashboard.emptyTitle') }}</h3>
-          <p class="text-sm text-muted-foreground max-w-sm mb-6">
-            {{ $t('courses.dashboard.emptyBody') }}
-          </p>
-          <AppButton @click="$router.push('/courses')">
-            {{ $t('courses.dashboard.browseCourses') }}
-          </AppButton>
-        </div>
+          <template #action>
+            <AppButton @click="$router.push('/courses')">{{ $t('courses.dashboard.browseCourses') }}</AppButton>
+          </template>
+        </EmptyState>
 
-        <!-- Filtered empty (has enrollments but none match filter) -->
-        <div
-          v-else-if="filteredEnrollments.length === 0"
-          class="flex flex-col items-center justify-center py-16 text-center"
-        >
-          <p class="text-sm text-muted-foreground">
-            {{ $t('courses.dashboard.filteredEmpty') }}
-          </p>
-        </div>
+        <EmptyState v-else-if="filteredEnrollments.length === 0" :title="$t('courses.dashboard.filteredEmpty')">
+          <template #action>
+            <AppButton variant="outline" @click="showCompleted = true">{{ $t('courses.dashboard.filterAll') }}</AppButton>
+          </template>
+        </EmptyState>
 
         <!-- Course cards -->
         <div v-else class="space-y-4">

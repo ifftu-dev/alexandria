@@ -6,12 +6,14 @@ import { useProfiles } from '@/composables/useProfiles'
 import { AppButton } from '@/components/ui'
 import type { SeedCatalog, SeedResource, SeedResult, SeedResetPlan, SeedProgress } from '@/types'
 
+const props = defineProps<{ addOnly?: boolean }>()
+const emit = defineEmits<{ installed: [] }>()
 const { invoke } = useLocalApi()
 const { profiles, activeProfileId } = useProfiles()
 const profileName = computed(() => profiles.value.find(p => p.id === activeProfileId.value)?.display_name ?? 'Current profile')
 const catalog = ref<SeedCatalog>({ enabled: false, resources: [] })
 const selected = ref<string[]>([])
-const category = ref('All')
+const category = ref(props.addOnly ? 'Courses' : 'All')
 const search = ref('')
 const review = ref<SeedResource[] | null>(null)
 const results = ref<SeedResult[]>([])
@@ -65,7 +67,9 @@ async function run() {
   }
   try {
     results.value = await invoke<SeedResult[]>('dev_seed_run', { selected: selected.value, onProgress })
+    if (activeProfileId.value !== profileId) return
     review.value = null
+    if (results.value.some(r => r.status === 'added')) emit('installed')
     await load()
   } catch (e) { error.value = String(e) }
   finally { busy.value = false; progress.value = null }
@@ -102,8 +106,8 @@ async function reset() {
         <template v-if="!inReview">
           <p class="text-sm leading-relaxed text-muted-foreground">Add missing resources. Keep existing work.</p>
           <div class="grid grid-cols-2 gap-2 md:flex md:flex-wrap">
-            <AppButton variant="secondary" :disabled="busy" @click="prepare(true)">Seed everything</AppButton>
-            <AppButton variant="outline" :disabled="busy || !catalog.resources.some(r => r.installed)" @click="prepareReset(true)">Reset all seeds</AppButton>
+            <AppButton v-if="!addOnly" variant="secondary" :disabled="busy" @click="prepare(true)">Seed everything</AppButton>
+            <AppButton v-if="!addOnly" variant="outline" :disabled="busy || !catalog.resources.some(r => r.installed)" @click="prepareReset(true)">Reset all seeds</AppButton>
           </div>
         </template>
       </header>
@@ -210,7 +214,7 @@ async function reset() {
           <button v-if="selected.length" class="min-h-11 text-primary" :disabled="busy" @click="selected = []">Clear</button>
         </div>
         <div class="grid grid-cols-2 gap-2 md:flex md:flex-wrap">
-          <AppButton variant="outline" :disabled="busy || !selected.length" @click="prepareReset()">Reset selected</AppButton>
+          <AppButton v-if="!addOnly" variant="outline" :disabled="busy || !selected.length" @click="prepareReset()">Reset selected</AppButton>
           <AppButton :loading="busy" :disabled="!selected.length" @click="prepare()">Review selection</AppButton>
         </div>
       </template>

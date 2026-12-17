@@ -161,6 +161,8 @@ test('hidden bars keep their controls by role and Tab, and the rail shows them',
   await rail.focus()
   await expect(rail).toBeFocused()
   await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: /Open chapters/ })).toBeFocused()
+  await page.keyboard.press('Tab')
   await expect(page.getByRole('button', { name: 'Back to course' })).toBeFocused()
   await expectShown(page)
   // Activating the rail brings the bars back.

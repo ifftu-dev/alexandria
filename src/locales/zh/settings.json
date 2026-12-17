@@ -528,6 +528,7 @@
   "dashboard": {
     "title": "首页仪表盘",
     "subtitle": "选择在首页显示哪些组件及其顺序。在你的各设备间同步。",
+    "addSamples": "添加示例数据",
     "customizeButton": "自定义首页",
     "widgetOrder": "组件顺序与可见性",
     "visible": "显示",

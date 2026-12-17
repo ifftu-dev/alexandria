@@ -4,7 +4,7 @@ import { useLocalApi } from '@/composables/useLocalApi'
 import ThreadThumbnail from '@/components/opinions/ThreadThumbnail.vue'
 import ThreadVotes from '@/components/opinions/ThreadVotes.vue'
 import ThreadMeta from '@/components/opinions/ThreadMeta.vue'
-import { AppButton } from '@/components/ui'
+import { AppButton, EmptyState } from '@/components/ui'
 import type { DiscussionItem, OpinionRow, SubjectFieldInfo } from '@/types'
 const { invoke } = useLocalApi()
 const threads = ref<DiscussionItem[]>([])
@@ -52,7 +52,7 @@ onBeforeUnmount(() => { generation++; if (timer) clearInterval(timer) })
   <div class="mx-auto max-w-5xl">
     <header class="mb-5 flex items-center justify-between gap-3">
       <div><h1 class="text-xl font-bold">{{ $t('opinions.threads.heading') }}</h1><p class="mt-1 hidden text-sm text-muted-foreground sm:block">{{ $t('opinions.threads.intro') }}</p></div>
-      <AppButton size="sm" @click="$router.push('/discussions/new')">+ {{ $t('opinions.threads.create') }}</AppButton>
+      <AppButton v-if="loading || error || threads.length || filteredLegacy.length" size="sm" @click="$router.push('/discussions/new')">+ {{ $t('opinions.threads.create') }}</AppButton>
     </header>
     <div class="mb-5 flex flex-wrap items-center gap-3">
       <select v-model="field" :aria-label="$t('opinions.threads.topic')" class="min-w-0 flex-1 rounded-lg border border-input bg-background px-3 py-2 text-sm sm:flex-none"><option value="">{{ $t('opinions.threads.allTopics') }}</option><option v-for="f in fields" :key="f.id" :value="f.id">{{ f.icon_emoji }} {{ f.name }}</option></select>
@@ -73,7 +73,16 @@ onBeforeUnmount(() => { generation++; if (timer) clearInterval(timer) })
             <div class="mt-3 flex flex-wrap items-center gap-3"><ThreadVotes :score="item.score" :vote="item.my_vote" :disabled="busy" @vote="vote(item, $event)" /><router-link :to="`/discussions/${item.id}`" class="text-xs font-medium text-muted-foreground">{{ $t('opinions.threads.comments', { count: item.comment_count }) }}</router-link><span class="ms-auto text-[11px] text-muted-foreground">{{ $t('opinions.threads.qualified') }}</span></div>
           </article>
         </div>
-        <p v-if="!loading && !threads.length" class="py-5 text-sm text-muted-foreground">{{ $t('opinions.threads.empty') }}</p>
+        <EmptyState
+          v-if="!loading && !error && !threads.length && !filteredLegacy.length"
+          illustration="chat"
+          :title="$t('opinions.threads.empty')"
+        >
+          <template #action>
+            <AppButton @click="$router.push('/discussions/new')">{{ $t('opinions.threads.create') }}</AppButton>
+            <AppButton v-if="field" variant="outline" @click="field = ''">{{ $t('opinions.threads.allTopics') }}</AppButton>
+          </template>
+        </EmptyState>
         <button v-if="more" class="my-4 text-sm text-primary" @click="load(true)">{{ $t('opinions.threads.loadMore') }}</button>
         <article v-for="item in filteredLegacy" :key="item.id" class="mb-2 rounded-xl bg-card p-4 shadow-sm"><router-link :to="`/discussions/legacy/${item.id}`" class="flex items-center gap-4"><ThreadThumbnail :cid="item.thumbnail_cid" kind="video" :topic="item.subject_field_id" /><div><p class="text-xs text-muted-foreground">{{ names.get(item.subject_field_id) }}</p><h2 class="font-semibold">{{ item.title }}</h2><p class="mt-1 text-xs text-muted-foreground">{{ $t('opinions.threads.legacy') }}</p></div></router-link></article>
     </div>

@@ -1,4 +1,5 @@
 {
+  "pageLoadFailed": "Couldn’t load this page. Try again.",
   "app": {
     "locking": "Locking…",
     "lockFailed": "Cleanup could not finish. Your private content is hidden. Retry to finish locking before unlocking a profile.",
@@ -155,5 +156,41 @@
   },
   "aiTerms": {
     "geminiNotice": "Google's Gemini API terms are for users 18 or older and don't allow it in apps that people under 18 are likely to use. Alexandria is used by learners of all ages, so check that your use fits Google's terms. Learners under 18 can't use it here."
+  },
+  "tour": {
+    "title": "How Alexandria works",
+    "skip": "Skip tour",
+    "family": {
+      "title": "Plan your week together",
+      "body": "Link a child or start a local notebook. Add an activity in the family planner and check progress together."
+    },
+    "teach": {
+      "title": "Bring your class together",
+      "body": "Create a classroom and invite learners. Switch to Instructor to publish a short tutorial or build a course."
+    },
+    "learn": {
+      "title": "What will you learn first?",
+      "body": "Pick a goal to map your learning path. Reopen this tour anytime from your profile menu."
+    },
+    "network": {
+      "title": "Your peers are the network",
+      "body": "Alexandria uses peer-to-peer connections. Class posts go to members, and offline classmates may receive them later. Connecting uses data."
+    },
+    "privacy": {
+      "title": "Your profile lives here",
+      "body": "There’s no automatic cloud backup. Back up your data before changing devices. Choose what others can see in Privacy."
+    },
+    "skills": {
+      "title": "See how skills connect",
+      "body": "Follow links in the skill graph to spot prerequisites and choose what to learn next."
+    },
+    "proof": {
+      "title": "What backs a skill?",
+      "body": "Test results, endorsements and official certificates provide different evidence. Review what you share and with whom."
+    },
+    "sentinel": {
+      "title": "Meet Sentinel",
+      "body": "Some assessments use on-device integrity checks. Raw camera and typing data stay here. Check the requirements before starting."
+    }
   }
 }

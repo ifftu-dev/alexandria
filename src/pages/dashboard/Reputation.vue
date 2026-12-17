@@ -1,25 +1,31 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import { useLocalApi } from '@/composables/useLocalApi'
-import { AppBadge } from '@/components/ui'
+import { useMode } from '@/composables/useMode'
+import { AppBadge, AppButton, EmptyState } from '@/components/ui'
 import type { FullReputationAssertion, ReputationQuery } from '@/types'
 
 const { invoke } = useLocalApi()
 
 const assertions = ref<FullReputationAssertion[]>([])
 const loading = ref(true)
-const activeTab = ref<'instructor' | 'learner'>('instructor')
+const { isInstructorMode } = useMode()
+const activeTab = ref<'instructor' | 'learner'>(isInstructorMode.value ? 'instructor' : 'learner')
 
-onMounted(async () => {
+const loadFailed = ref(false)
+onMounted(load)
+async function load() {
+  loading.value = true
+  loadFailed.value = false
   try {
     const query: ReputationQuery = {}
     assertions.value = await invoke<FullReputationAssertion[]>('get_reputation', { query })
-  } catch (e) {
-    console.error('Failed to load reputation:', e)
+  } catch {
+    loadFailed.value = true
   } finally {
     loading.value = false
   }
-})
+}
 
 const instructorAssertions = computed(() => assertions.value.filter(a => a.role === 'instructor'))
 const learnerAssertions = computed(() => assertions.value.filter(a => a.role === 'learner'))
@@ -67,6 +73,10 @@ function formatConfidence(n: number): string {
       </div>
     </div>
 
+    <div v-else-if="loadFailed" role="alert" class="py-10 text-center">
+      <p class="mb-3 text-sm text-muted-foreground">{{ $t('common.pageLoadFailed') }}</p>
+      <AppButton variant="outline" @click="load">{{ $t('common.actions.retry') }}</AppButton>
+    </div>
     <template v-else>
       <!-- Tab Navigation -->
       <div class="mb-6 flex gap-1 rounded-lg bg-muted p-1">
@@ -102,22 +112,19 @@ function formatConfidence(n: number): string {
         </div>
       </div>
 
-      <!-- Empty state -->
-      <div v-if="currentAssertions.length === 0" class="py-16 text-center">
-        <div class="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-muted/30">
-          <svg class="h-8 w-8 text-muted-foreground/50" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M11.48 3.499a.562.562 0 011.04 0l2.125 5.111a.563.563 0 00.475.345l5.518.442c.499.04.701.663.321.988l-4.204 3.602a.563.563 0 00-.182.557l1.285 5.385a.562.562 0 01-.84.61l-4.725-2.885a.563.563 0 00-.586 0L6.982 20.54a.562.562 0 01-.84-.61l1.285-5.386a.562.562 0 00-.182-.557l-4.204-3.602a.563.563 0 01.321-.988l5.518-.442a.563.563 0 00.475-.345L11.48 3.5z" />
-          </svg>
-        </div>
-        <h3 class="text-sm font-medium text-foreground">
-          {{ activeTab === 'instructor' ? $t('dashboard.reputation.empty.instructorTitle') : $t('dashboard.reputation.empty.learnerTitle') }}
-        </h3>
-        <p class="mt-1 text-sm text-muted-foreground max-w-sm mx-auto">
-          {{ activeTab === 'instructor'
-            ? $t('dashboard.reputation.empty.instructorBody')
-            : $t('dashboard.reputation.empty.learnerBody') }}
-        </p>
-      </div>
+      <EmptyState
+        v-if="currentAssertions.length === 0"
+        illustration="award"
+        :title="activeTab === 'instructor' ? $t('dashboard.reputation.empty.instructorTitle') : $t('dashboard.reputation.empty.learnerTitle')"
+        :description="activeTab === 'instructor' ? $t('dashboard.reputation.empty.instructorBody') : $t('dashboard.reputation.empty.learnerBody')"
+      >
+        <template #action>
+          <AppButton v-if="activeTab === 'instructor' && isInstructorMode" @click="$router.push('/instructor/courses')">
+            {{ $t('nav.primary.myCourses') }}
+          </AppButton>
+          <AppButton v-else @click="$router.push('/courses')">{{ $t('courses.dashboard.browseCourses') }}</AppButton>
+        </template>
+      </EmptyState>
 
       <!-- Assertions -->
       <div v-else class="space-y-3">

@@ -26,6 +26,8 @@ import {
 import { provenBloomBySkill } from '@/composables/useSkillGraphState'
 import { bloomBadge, bloomName } from '@/utils/bloom'
 
+defineProps<{ embedded?: boolean }>()
+
 const route = useRoute()
 const router = useRouter()
 const api = useCredentials()
@@ -58,40 +60,49 @@ const sourceOpen = ref(false)
 const activeState = ref<DerivedSkillState | null>(null)
 
 // Lifecycle ---------------------------------------------------------------
-onMounted(async () => {
+const loadFailed = ref(false)
+onMounted(load)
+
+async function load() {
+  initialLoading.value = true
   await refresh()
   initialLoading.value = false
-})
+}
 
-async function refresh() {
-  localDid.value = (await invoke<string | null>('get_local_did').catch(() => null)) ?? null
+async function refresh(force = false) {
+  loadFailed.value = false
+  try {
+    localDid.value = await invoke<string | null>('get_local_did')
+    const skills = await invoke<SkillInfo[]>('list_skills', {})
+    skillNames.value = new Map(skills.map((s) => [s.id, s.name]))
 
-  const skills = (await invoke<SkillInfo[]>('list_skills', {}).catch(() => [])) ?? []
-  skillNames.value = new Map(skills.map((s) => [s.id, s.name]))
+    const credentials = await api.list()
+    if (!credentials) {
+      loadFailed.value = true
+      return
+    }
+    const map = new Map<string, VerifiableCredential>()
+    for (const c of credentials) if (c.id) map.set(c.id, c)
+    credById.value = map
+    const anchors = (await api.listAnchors()) ?? []
+    anchorById.value = new Map(anchors.map((a) => [a.credential_id, a]))
 
-  // All credentials — used to resolve each derived state's source ids.
-  await api.list()
-  const map = new Map<string, VerifiableCredential>()
-  for (const c of api.credentials.value) if (c.id) map.set(c.id, c)
-  credById.value = map
-  const anchors = (await api.listAnchors()) ?? []
-  anchorById.value = new Map(anchors.map((a) => [a.credential_id, a]))
-
-  let states = localDid.value
-    ? (await api.listDerivedStates(localDid.value)) ?? []
-    : []
-  // Nothing cached yet → compute once, then re-read.
-  if (states.length === 0) {
-    await api.recomputeAll()
-    states = localDid.value ? (await api.listDerivedStates(localDid.value)) ?? [] : []
+    // Only a successful empty read means the cache needs building.
+    let states = localDid.value ? await api.listDerivedStates(localDid.value) : []
+    if (localDid.value && states && (force || states.length === 0)) {
+      const count = await api.recomputeAll()
+      states = count === null ? null : await api.listDerivedStates(localDid.value)
+    }
+    if (states === null) loadFailed.value = true
+    else derived.value = states
+  } catch {
+    loadFailed.value = true
   }
-  derived.value = states
 }
 
 async function recompute() {
   recomputing.value = true
-  await api.recomputeAll()
-  await refresh()
+  await refresh(true)
   recomputing.value = false
 }
 
@@ -163,7 +174,14 @@ const stats = computed(() => {
 
 function clearSkillFilter() {
   skillFilter.value = null
-  void router.replace({ name: 'credentials' })
+  const query = { ...route.query }
+  delete query.skill
+  void router.replace({ query })
+}
+
+function clearFilters() {
+  search.value = ''
+  if (skillFilter.value) clearSkillFilter()
 }
 
 function openSources(s: DerivedSkillState) {
@@ -273,24 +291,24 @@ async function exportBundle() {
 <template>
   <div>
     <!-- Header -->
-    <div class="mb-8 flex items-start justify-between gap-4 flex-wrap">
-      <div>
-        <h1 class="text-3xl font-bold text-foreground">{{ $t('credentials.page.title') }}</h1>
-        <p class="mt-2 max-w-2xl text-muted-foreground">
-          {{ $t('credentials.page.intro') }}
-        </p>
-      </div>
-      <div class="flex gap-2 flex-wrap">
-        <AppButton variant="outline" :loading="recomputing" @click="recompute">
-          {{ $t('credentials.page.refresh') }}
-        </AppButton>
-        <AppButton variant="outline" :loading="exporting" @click="exportBundle">
-          {{ $t('credentials.page.exportAll') }}
-        </AppButton>
-        <AppButton variant="outline" @click="importOpen = true">
-          {{ $t('credentials.page.import') }}
-        </AppButton>
-        <AppButton variant="outline" @click="shareOpen = true">{{ $t('credentials.page.share') }}</AppButton>
+    <div class="mb-5 flex items-center justify-between gap-3 flex-wrap">
+      <h1 v-if="!embedded" class="text-3xl text-foreground [font-family:Georgia,serif]">{{ $t('credentials.page.title') }}</h1>
+      <div class="flex gap-2 flex-wrap items-center">
+        <details class="relative">
+          <summary class="cursor-pointer rounded-lg border border-border text-sm px-4 py-3">{{ $t('nav.primary.more') }}</summary>
+          <div class="absolute start-0 top-full mt-1 z-10 card p-2 flex flex-col gap-2 min-w-40">
+            <AppButton variant="outline" :loading="recomputing" @click="recompute">
+              {{ $t('credentials.page.refresh') }}
+            </AppButton>
+            <AppButton variant="outline" :loading="exporting" @click="exportBundle">
+              {{ $t('credentials.page.exportAll') }}
+            </AppButton>
+            <AppButton variant="outline" @click="importOpen = true">
+              {{ $t('credentials.page.import') }}
+            </AppButton>
+          </div>
+        </details>
+        <AppButton v-if="shareable.length" variant="outline" @click="shareOpen = true">{{ $t('credentials.page.share') }}</AppButton>
         <AppButton @click="openIssue">{{ $t('credentials.page.add') }}</AppButton>
       </div>
     </div>
@@ -305,29 +323,23 @@ async function exportBundle() {
       </div>
     </div>
 
+    <div v-else-if="loadFailed" role="alert" class="py-10 text-center">
+      <p class="mb-3 text-sm text-muted-foreground">{{ $t('common.pageLoadFailed') }}</p>
+      <AppButton variant="outline" @click="load">{{ $t('common.actions.retry') }}</AppButton>
+    </div>
     <template v-else>
-      <!-- Stats -->
-      <div class="mb-6 grid gap-4 sm:grid-cols-3">
-        <div class="rounded-xl bg-card shadow-sm p-6">
-          <p class="text-sm text-muted-foreground">{{ $t('credentials.stats.skills') }}</p>
-          <p class="mt-2 text-3xl font-bold text-foreground">{{ stats.count }}</p>
-        </div>
-        <div class="rounded-xl bg-card shadow-sm p-6">
-          <p class="text-sm text-muted-foreground">{{ $t('credentials.stats.avgLevel') }}</p>
-          <p class="mt-2 text-3xl font-bold text-primary">{{ stats.avgLevel.toFixed(1) }}<span class="text-base text-muted-foreground">/5</span></p>
-        </div>
-        <div class="rounded-xl bg-card shadow-sm p-6">
-          <p class="text-sm text-muted-foreground">{{ $t('credentials.stats.avgConfidence') }}</p>
-          <p class="mt-2 text-3xl font-bold text-foreground">{{ (stats.avgConf * 100).toFixed(0) }}<span class="text-base text-muted-foreground">%</span></p>
-        </div>
+      <div v-if="stats.count" class="flex flex-wrap gap-x-6 gap-y-2 mb-4 text-sm text-muted-foreground">
+        <span>{{ $t('credentials.stats.skills') }} <strong class="text-foreground">{{ stats.count }}</strong></span>
+        <span>{{ $t('credentials.stats.avgLevel') }} <strong class="text-foreground">{{ stats.avgLevel.toFixed(1) }}/5</strong></span>
+        <span>{{ $t('credentials.stats.avgConfidence') }} <strong class="text-foreground">{{ (stats.avgConf * 100).toFixed(0) }}%</strong></span>
       </div>
 
       <!-- Search + sort -->
-      <div class="mb-4 flex flex-wrap items-center gap-2">
+      <div v-if="derived.length" class="mb-4 flex flex-wrap items-center gap-2">
         <div class="min-w-[14rem] flex-1">
           <AppInput v-model="search" :placeholder="$t('credentials.search.placeholder')" />
         </div>
-        <select v-model="sortKey" class="input w-auto text-sm">
+        <select v-model="sortKey" class="input sm:!w-auto text-sm">
           <option value="level">{{ $t('credentials.sort.level') }}</option>
           <option value="confidence">{{ $t('credentials.sort.confidence') }}</option>
           <option value="trust">{{ $t('credentials.sort.trust') }}</option>
@@ -354,65 +366,74 @@ async function exportBundle() {
         </span>
       </div>
 
-      <!-- Empty state -->
       <EmptyState
-        v-if="filtered.length === 0"
+        v-if="derived.length === 0"
+        illustration="award"
         :title="$t('credentials.empty.title')"
-        :description="derived.length === 0
-          ? $t('credentials.empty.noneYet')
-          : $t('credentials.empty.noMatch')"
+        :description="$t('credentials.empty.noneYet')"
       >
         <template #action>
-          <AppButton @click="openIssue">{{ $t('credentials.page.add') }}</AppButton>
+          <div class="flex justify-center flex-wrap gap-2">
+            <AppButton @click="router.push('/courses')">{{ $t('courses.dashboard.browseCourses') }}</AppButton>
+            <AppButton variant="outline" @click="importOpen = true">{{ $t('credentials.page.import') }}</AppButton>
+          </div>
+        </template>
+      </EmptyState>
+      <EmptyState v-else-if="filtered.length === 0" :title="$t('credentials.empty.noMatch')">
+        <template #action>
+          <AppButton variant="outline" @click="clearFilters">{{ $t('credentials.filter.clear') }}</AppButton>
         </template>
       </EmptyState>
 
       <!-- Derived credential grid -->
-      <div v-else class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div v-else class="grid items-start gap-4 grid-cols-[repeat(auto-fit,minmax(min(100%,19rem),1fr))]">
         <article
           v-for="s in filtered"
           :key="s.skill_id"
-          class="group rounded-xl bg-card shadow-sm p-5 transition-shadow hover:shadow-md cursor-pointer"
-          @click="openSources(s)"
+          class="card relative p-5 hover:border-primary/50 focus-within:border-primary"
         >
-          <div class="mb-3 flex items-start justify-between gap-2">
-            <span class="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-semibold" :class="CREDENTIAL_KINDS.DerivedCredential.badge">
-              <span class="h-1.5 w-1.5 rounded-full" :class="CREDENTIAL_KINDS.DerivedCredential.dot" />
-              {{ $t('credentials.kind.derived.short') }}
-            </span>
-            <AppBadge v-if="provenBloom(s)" :variant="bloomBadge(provenBloom(s))">{{ $t(`common.bloom.${provenBloom(s)}`) }}</AppBadge>
-          </div>
-
-          <p class="truncate text-sm font-semibold text-foreground" :title="skillLabel(s.skill_id)">
-            {{ skillLabel(s.skill_id) }}
-          </p>
-          <p class="text-xs text-muted-foreground">{{ $t('credentials.card.score', { level: s.level }) }}</p>
-
-          <!-- Confidence bar -->
-          <div class="mt-3">
-            <div class="mb-1 flex justify-between text-[11px] text-muted-foreground">
-              <span>{{ $t('credentials.card.confidence') }}</span>
-              <span>{{ (s.confidence * 100).toFixed(0) }}%</span>
-            </div>
-            <div class="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-              <div class="h-full rounded-full bg-violet-500" :style="{ width: `${Math.round(s.confidence * 100)}%` }" />
+          <div class="flex items-center gap-4">
+            <svg class="size-12 shrink-0 text-primary" viewBox="0 0 48 48" aria-hidden="true">
+              <circle cx="24" cy="24" r="22" fill="currentColor" opacity=".1"/>
+              <circle cx="24" cy="24" r="21" fill="none" stroke="currentColor" stroke-width="3"
+                pathLength="5" :stroke-dasharray="`${s.level} 5`" transform="rotate(-90 24 24)" />
+              <path d="M15 18h18v12H15zM19 22h10m-10 4h6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <div class="min-w-0">
+              <h2 class="break-words text-base font-semibold text-foreground">{{ skillLabel(s.skill_id) }}</h2>
+              <div class="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                {{ $t('credentials.card.score', { level: s.level }) }}
+                <AppBadge v-if="provenBloom(s)" :variant="bloomBadge(provenBloom(s))">{{ $t(`common.bloom.${provenBloom(s)}`) }}</AppBadge>
+              </div>
             </div>
           </div>
-
-          <dl class="mt-3 grid grid-cols-2 gap-x-3 gap-y-1 text-[11px]">
-            <div class="flex justify-between">
-              <dt class="text-muted-foreground">{{ $t('credentials.card.trust') }}</dt>
-              <dd class="font-medium">{{ (s.trust_score * 100).toFixed(0) }}%</dd>
+          <details class="mt-4 border-t border-border pt-3">
+            <summary class="text-sm cursor-pointer text-muted-foreground relative z-10 w-fit">{{ $t('credentials.kind.derived.label') }}</summary>
+            <!-- Confidence bar -->
+            <div class="mt-3">
+              <div class="mb-1 flex justify-between text-[11px] text-muted-foreground">
+                <span>{{ $t('credentials.card.confidence') }}</span>
+                <span>{{ (s.confidence * 100).toFixed(0) }}%</span>
+              </div>
+              <div class="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                <div class="h-full rounded-full bg-primary" :style="{ width: `${Math.round(s.confidence * 100)}%` }" />
+              </div>
             </div>
-            <div class="flex justify-between">
-              <dt class="text-muted-foreground">{{ $t('credentials.card.sources') }}</dt>
-              <dd class="font-medium">{{ s.unique_issuer_clusters }}</dd>
-            </div>
-          </dl>
 
+            <dl class="mt-3 grid grid-cols-2 gap-x-3 gap-y-1 text-[11px]">
+              <div class="flex justify-between">
+                <dt class="text-muted-foreground">{{ $t('credentials.card.trust') }}</dt>
+                <dd class="font-medium">{{ (s.trust_score * 100).toFixed(0) }}%</dd>
+              </div>
+              <div class="flex justify-between">
+                <dt class="text-muted-foreground">{{ $t('credentials.card.sources') }}</dt>
+                <dd class="font-medium">{{ s.unique_issuer_clusters }}</dd>
+              </div>
+            </dl>
+          </details>
           <!-- Evidence footer -->
-          <div class="mt-4 flex items-center justify-between border-t border-border pt-3">
-            <div class="flex items-center gap-1">
+          <div class="mt-2 flex items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-1">
               <span
                 v-for="k in sourceClasses(s)"
                 :key="k"
@@ -425,9 +446,9 @@ async function exportBundle() {
                 </svg>
               </span>
             </div>
-            <span class="text-[11px] text-primary opacity-0 transition-opacity group-hover:opacity-100">
+            <button type="button" class="text-sm text-primary hover:underline before:absolute before:inset-0 before:rounded-xl" :aria-label="skillLabel(s.skill_id) + ' · ' + $t('credentials.card.evidence', { count: s.active_evidence_count }, s.active_evidence_count)" @click="openSources(s)">
               {{ $t('credentials.card.evidence', { count: s.active_evidence_count }, s.active_evidence_count) }}
-            </span>
+            </button>
           </div>
         </article>
       </div>

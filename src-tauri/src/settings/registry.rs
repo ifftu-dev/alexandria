@@ -721,6 +721,27 @@ pub mod keys {
         default: || JsonSetting(serde_json::json!({})),
     };
 
+    pub const TUTORING_PLANNED_SESSIONS: SettingKey<JsonSetting> = SettingKey {
+        key: "tutoring.planned_sessions",
+        scope: Scope::Device,
+        allowed_values: None,
+        category: "Tutoring",
+        label: "Planned tutoring sessions",
+        description: "Private session plans for this profile on this device.",
+        default: || JsonSetting(serde_json::json!([])),
+    };
+
+    pub const UI_TOUR_SEEN: SettingKey<bool> = SettingKey {
+        key: "ui.tour_seen",
+        scope: Scope::Device,
+        allowed_values: None,
+        category: "Interface",
+        label: "Guided tour seen",
+        description:
+            "Whether this profile has finished or dismissed the guided tour on this device.",
+        default: || false,
+    };
+
     // ── Search ─────────────────────────────────────────────────
     pub const UI_SEARCH_PACK_OFFER_SEEN: SettingKey<bool> = SettingKey {
         key: "ui.search_pack_offer_seen",
@@ -1255,6 +1276,8 @@ pub fn all_entries(
         entry!(UI_KEYBOARD_SHORTCUTS),
         entry!(INPUT_TOUCH_GESTURES_ENABLED),
         entry!(INPUT_TOUCH_GESTURE_BINDINGS),
+        entry!(UI_TOUR_SEEN),
+        entry!(TUTORING_PLANNED_SESSIONS),
         #[cfg(feature = "meaning-search-preview")]
         entry!(UI_SEARCH_PACK_OFFER_SEEN),
         entry!(SEARCH_REMEMBER_RECENT),
@@ -1407,6 +1430,8 @@ pub fn lookup(key: &str) -> Option<KeyMeta> {
     check!(UI_KEYBOARD_SHORTCUTS);
     check!(INPUT_TOUCH_GESTURES_ENABLED);
     check!(INPUT_TOUCH_GESTURE_BINDINGS);
+    check!(UI_TOUR_SEEN);
+    check!(TUTORING_PLANNED_SESSIONS);
     #[cfg(feature = "meaning-search-preview")]
     check!(UI_SEARCH_PACK_OFFER_SEEN);
     check!(SEARCH_REMEMBER_RECENT);

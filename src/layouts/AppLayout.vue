@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { NAV_DESTINATIONS } from '@/composables/useNavigationLayout'
+import GuidedTour from '@/components/layout/GuidedTour.vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useTutoringRoom } from '@/composables/useTutoringRoom'
@@ -22,7 +24,11 @@ import { isFullScreenTaskRoute, isImmersiveRoute as isImmersive } from './shellR
 // Route layout rules (see shellRoutes.ts): immersive routes own their
 // internal layout and scrolling; full-screen tasks (the player and calls)
 // also drop the top bar and tab bar at phone width.
+const tour = ref<InstanceType<typeof GuidedTour> | null>(null)
 const route = useRoute()
+const tourLanding = computed(() => NAV_DESTINATIONS.some(
+  destination => destination.supportsLanding && destination.path.split('?')[0] === route.path,
+))
 const { isMobilePlatform, platform } = usePlatform()
 // The tab-bar layout, including a phone rotated onto its long edge.
 const phoneViewport = window.matchMedia('(width < 768px), (width < 1024px) and (height < 768px) and (orientation: landscape)')
@@ -84,7 +90,8 @@ function toggleSidebar() {
     :data-role="isGuardianMode ? 'parent' : undefined"
   >
     <!-- Topbar — spans full width above everything -->
-    <AppTopBar v-if="!fullScreenTask" :sidebar-collapsed="sidebarCollapsed" @toggle-sidebar="toggleSidebar" />
+    <AppTopBar v-if="!fullScreenTask" :sidebar-collapsed="sidebarCollapsed" @toggle-sidebar="toggleSidebar" @tour="tour?.start()" />
+    <GuidedTour ref="tour" :landing="tourLanding" />
 
     <!-- Machine-translation review notice for unreviewed locales -->
     <UnreviewedLocaleBanner />

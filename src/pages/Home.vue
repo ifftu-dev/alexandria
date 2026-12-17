@@ -11,11 +11,17 @@ import { useContentSync } from '@/composables/useContentSync'
 import { usePlatform } from '@/composables/usePlatform'
 import { useSettings } from '@/composables/useSettings'
 import { useGoals } from '@/composables/useGoals'
+import { useMode } from '@/composables/useMode'
+import HomeQuickActions from '@/components/HomeQuickActions.vue'
 import { useAccountStatus } from '@/composables/useAccountStatus'
 import { useDashboardWidgetPreferences } from '@/composables/useWidgetConfig'
 import { useAutomationRules } from '@/composables/useAutomationRules'
 import { ALL_LEARNING_WORKSPACE_ID, useWorkspaces } from '@/composables/useWorkspaces'
-import { StatusBadge, AppButton, InfoTip, AppModal, MotionList } from '@/components/ui'
+import WelcomeBooks from '@/components/guardian/WelcomeBooks.vue'
+import NavigationPersonalizationPanel from '@/components/settings/NavigationPersonalizationPanel.vue'
+import DeveloperSeedsPanel from '@/components/settings/DeveloperSeedsPanel.vue'
+import type { SeedCatalog } from '@/types'
+import { AppTabs, StatusBadge, AppButton, InfoTip, AppModal, MotionList } from '@/components/ui'
 import WidgetConfigPanel from '@/components/settings/WidgetConfigPanel.vue'
 import WorkspaceSwitcherBar from '@/components/workspaces/WorkspaceSwitcherBar.vue'
 import { bloomFill } from '@/utils/bloom'
@@ -44,6 +50,7 @@ const { startContentSync, completeContentSync, failContentSync } = useContentSyn
 const { isMobilePlatform } = usePlatform()
 const { goals, pathFor } = useGoals()
 // Teaching impact means nothing to someone who has not taken the instructor role.
+const { isInstructorMode } = useMode()
 const { isInstructor, isParent } = useAccountStatus()
 const {
   widgetOrder: dashboardWidgetOrder,
@@ -146,6 +153,16 @@ const {
 } = useWorkspaces()
 const workspaceActionError = ref<string | null>(null)
 const showCustomizeHome = ref(false)
+const customizeTab = ref('widgets')
+const showSamples = ref(false)
+const samplesAvailable = ref(false)
+const loadFailed = ref(false)
+const firstSteps = computed(() => !loadFailed.value && !loading.value && !activeWorkspace.value && !courses.value.length && !enrollments.value.length && !goals.value.length)
+
+async function refreshSamples() {
+  const updated = await invoke<Course[]>('list_courses').catch(() => null)
+  if (updated) courses.value = updated
+}
 
 const loading = ref(true)
 const enrollments = ref<Enrollment[]>([])
@@ -420,7 +437,10 @@ const heroAction = computed<HeroAction>(() => {
   }
 })
 
-onMounted(async () => {
+onMounted(loadHome)
+async function loadHome() {
+  loading.value = true
+  loadFailed.value = false
   try {
     const syncStartedAt = performance.now()
     startContentSync()
@@ -434,11 +454,17 @@ onMounted(async () => {
     })
 
     const [allCourses, allEnrollments] = await Promise.all([
-      invoke<Course[]>('list_courses').catch(() => []),
-      invoke<Enrollment[]>('list_enrollments').catch(() => []),
+      invoke<Course[]>('list_courses'),
+      invoke<Enrollment[]>('list_enrollments'),
     ])
     courses.value = allCourses
     enrollments.value = allEnrollments
+
+    if (!allCourses.length && !allEnrollments.length) {
+      void invoke<SeedCatalog>('dev_seed_catalog').then(catalog => {
+        samplesAvailable.value = catalog.enabled && catalog.resources.some(r => r.category === 'Courses' && !r.installed)
+      }).catch(() => { samplesAvailable.value = false })
+    }
 
     // Build map of enrolled course IDs to course objects
     for (const enrollment of allEnrollments) {
@@ -455,12 +481,12 @@ onMounted(async () => {
       durationMs: Math.round(performance.now() - syncStartedAt),
     })
   } catch (e) {
-    console.error('Failed to load home data:', e)
+    loadFailed.value = true
     failContentSync(String(e))
   } finally {
     loading.value = false
   }
-})
+}
 </script>
 
 <template>
@@ -476,6 +502,7 @@ onMounted(async () => {
         </p>
       </div>
       <div class="flex flex-wrap items-center gap-3">
+        <HomeQuickActions :teaching="isInstructorMode" />
         <RouterLink class="text-sm text-primary underline" to="/safety/help">{{ t('guardian.safety.help') }}</RouterLink>
         <AppButton
           variant="outline"
@@ -512,6 +539,21 @@ onMounted(async () => {
       </button>
     </div>
 
+    <div v-if="loadFailed" role="alert" class="mb-4">
+      {{ t('settings.workspaces.loadItemsError') }}
+      <AppButton @click="loadHome">{{ t('common.actions.retry') }}</AppButton>
+    </div>
+    <section v-if="firstSteps" class="mx-auto mb-8 max-w-2xl py-4 text-center">
+      <WelcomeBooks />
+      <h2 class="mb-5 text-2xl font-bold">{{ t('dashboard.home.hero.startTitle') }}</h2>
+      <div class="flex flex-wrap justify-center gap-3">
+        <AppButton @click="router.push('/skills')">{{ t('dashboard.home.hero.startCta') }}</AppButton>
+        <AppButton v-if="samplesAvailable" variant="outline" data-testid="home-add-samples" @click="showSamples = true">
+          {{ t('settings.dashboard.addSamples') }}
+        </AppButton>
+      </div>
+    </section>
+
     <!-- Dynamic Home Dashboard Widgets (unified dashboard.widget_config) -->
     <div class="flex flex-col">
       <!-- An interview to join or an invitation to answer -->
@@ -525,7 +567,7 @@ onMounted(async () => {
 
       <!-- ═══ Hero: single highest-value next action ═══ -->
       <div
-        v-if="!loading && isDashboardWidgetEnabled('continue_learning')"
+        v-if="!loadFailed && !firstSteps && !loading && isDashboardWidgetEnabled('continue_learning')"
         :style="{ order: widgetSlotOrder('continue_learning') }"
         data-testid="home-widget-hero"
       >
@@ -934,7 +976,7 @@ onMounted(async () => {
 
       <!-- Courses -->
       <section
-        v-if="isDashboardWidgetEnabled('continue_learning')"
+        v-if="!loadFailed && !firstSteps && isDashboardWidgetEnabled('continue_learning')"
         :style="{ order: widgetSlotOrder('continue_learning') + 1 }"
         data-testid="home-widget-recommended"
       >
@@ -960,7 +1002,8 @@ onMounted(async () => {
             {{ $t('dashboard.home.courses.emptyBody') }}
           </p>
           <router-link
-            to="/instructor/courses/new"
+            v-if="isInstructor && isInstructorMode"
+            to="/instructor/composer/new?kind=course"
             class="inline-flex items-center mt-4 px-4 py-2 text-sm font-medium rounded-lg bg-primary text-white hover:bg-primary-hover transition-colors"
           >
             {{ $t('dashboard.home.courses.create') }}
@@ -1104,10 +1147,19 @@ onMounted(async () => {
     <!-- Customize Home Dashboard modal (unified WidgetConfigPanel) -->
     <AppModal
       :open="showCustomizeHome"
-      :title="$t('settings.dashboard.title')"
+      :title="$t('settings.dashboard.customizeButton')"
+      max-width="52rem" mobile-fullscreen
       @close="showCustomizeHome = false"
     >
-      <WidgetConfigPanel />
+      <AppTabs v-model="customizeTab" class="mb-4" :tabs="[
+        { key: 'widgets', label: t('settings.dashboard.title') },
+        { key: 'tabs', label: t('settings.navigation.mobileTitle') },
+      ]" />
+      <div v-show="customizeTab === 'widgets'" role="tabpanel"><WidgetConfigPanel /></div>
+      <div v-show="customizeTab === 'tabs'" role="tabpanel"><NavigationPersonalizationPanel mobile-only /></div>
+    </AppModal>
+    <AppModal :open="showSamples" :title="t('settings.dashboard.addSamples')" max-width="46rem" mobile-fullscreen @close="showSamples = false">
+      <DeveloperSeedsPanel add-only @installed="refreshSamples" />
     </AppModal>
 
     <!-- Floating diagnostic button (mobile only, for iOS freeze debugging) -->

@@ -6,6 +6,7 @@ import { useClassroom } from '@/composables/useClassroom'
 import { useSettings } from '@/composables/useSettings'
 import { ALL_LEARNING_WORKSPACE_ID, useWorkspaces } from '@/composables/useWorkspaces'
 import { AppBadge, AppButton, AppModal, MotionList } from '@/components/ui'
+import ClassroomCover from './ClassroomCover.vue'
 import WorkspaceSwitcherBar from '@/components/workspaces/WorkspaceSwitcherBar.vue'
 import {
   ROLE_PREFERENCE_KEYS,
@@ -58,6 +59,11 @@ const creating = ref(false)
 const form = ref({ name: '', description: '', iconEmoji: '' })
 
 onMounted(() => {
+  const route = router.currentRoute.value
+  if (route.query.action === 'create') {
+    showCreate.value = true
+    void router.replace({ query: { ...route.query, action: undefined }, hash: route.hash })
+  }
   void useSettings().initialize().catch(() => {})
   void loadClassrooms()
 })
@@ -83,20 +89,20 @@ async function handleCreate() {
 </script>
 
 <template>
-  <div>
+  <div class="mx-auto max-w-[1480px] xl:py-4">
     <!-- Header -->
-    <div class="border-b border-border px-6 py-4 flex items-center justify-between">
-      <div>
-        <h1 class="text-xl font-bold text-foreground">{{ $t('classrooms.index.title') }}</h1>
-        <p class="text-sm text-muted-foreground mt-0.5">{{ $t('classrooms.index.subtitle') }}</p>
+    <div class="flex flex-wrap gap-4 items-center justify-between">
+      <div class="hidden md:block">
+        <h1 class="text-3xl text-foreground [font-family:Georgia,serif]">{{ $t('classrooms.index.title') }}</h1>
+        <p class="text-sm text-muted-foreground mt-1">{{ $t('classrooms.index.subtitle') }}</p>
       </div>
-      <AppButton variant="primary" size="sm" @click="showCreate = true">
+      <AppButton variant="primary" class="w-full md:w-auto min-h-11" @click="showCreate = true">
         + {{ $t('classrooms.actions.createClassroom') }}
       </AppButton>
     </div>
 
     <!-- Workspace Switcher -->
-    <div class="px-6 pt-4">
+    <div class="pt-5">
       <WorkspaceSwitcherBar
         class="mb-0"
         test-id-prefix="classrooms"
@@ -113,14 +119,17 @@ async function handleCreate() {
       <div class="text-muted-foreground">{{ $t('classrooms.index.loading') }}</div>
     </div>
 
+    <div v-else-if="lastError && !classrooms.length" role="alert" class="py-10 text-center">
+      <p class="mb-3 text-sm text-muted-foreground">{{ $t('common.pageLoadFailed') }}</p>
+      <AppButton variant="outline" @click="loadClassrooms">{{ $t('common.actions.retry') }}</AppButton>
+    </div>
+
     <!-- Empty state -->
     <div
       v-else-if="classrooms.length === 0"
       class="flex flex-col items-center justify-center py-20 text-center px-4"
     >
-      <div class="w-16 h-16 rounded-2xl bg-primary/10 flex items-center justify-center text-3xl mb-4">
-        🏫
-      </div>
+      <ClassroomCover room="learn" class="max-w-sm rounded-2xl mb-6" />
       <h2 class="text-lg font-semibold text-foreground mb-2">{{ $t('classrooms.index.emptyTitle') }}</h2>
       <p class="text-muted-foreground text-sm max-w-sm mb-6">
         {{ $t('classrooms.index.emptyBody') }}
@@ -136,9 +145,7 @@ async function handleCreate() {
       data-testid="classrooms-workspace-empty"
       class="flex flex-col items-center justify-center py-20 text-center px-4"
     >
-      <div class="w-16 h-16 rounded-2xl bg-primary/10 flex items-center justify-center text-3xl mb-4">
-        🏫
-      </div>
+      <ClassroomCover :room="activeWorkspace.name" class="max-w-sm rounded-2xl mb-6" />
       <h2 class="text-lg font-semibold text-foreground mb-2">
         {{ $t('settings.workspaces.filteredEmptyClassroomsTitle', { workspace: activeWorkspace.name }) }}
       </h2>
@@ -159,46 +166,42 @@ async function handleCreate() {
     <MotionList
       v-else
       appear
-      class="p-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6"
+      class="grid gap-5 grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))]"
     >
       <RouterLink
         v-for="classroom in orderedClassrooms"
         :key="classroom.id"
         :to="{ name: 'classroom', params: { id: classroom.id } }"
         data-testid="classroom-card"
-        class="card pressable block p-4 hover:border-primary/50 [--press-scale:0.985]"
+        class="card pressable flex flex-col overflow-hidden min-w-0 max-w-[30rem] group hover:border-primary/60 hover:shadow-md [--press-scale:0.985]"
       >
-        <!-- Icon + Name -->
-        <div class="flex items-center gap-3 mb-3">
-          <div
-            class="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center text-xl flex-shrink-0"
-          >
-            {{ classroom.icon_emoji ?? '🏫' }}
-          </div>
-          <div class="min-w-0 flex-1">
-            <div class="flex items-center gap-2">
-              <h3 class="font-semibold text-foreground truncate">{{ classroom.name }}</h3>
-              <AppBadge v-if="isPinned(classroom.id)" variant="primary" data-testid="classroom-pinned-badge">
-                {{ $t('classrooms.index.pinnedBadge') }}
-              </AppBadge>
-            </div>
-            <div class="flex items-center gap-2 text-xs text-muted-foreground mt-0.5">
-              <span>{{ $t('classrooms.members.count', { count: classroom.member_count ?? 0 }, classroom.member_count ?? 0) }}</span>
-              <span class="opacity-40">·</span>
-              <span class="capitalize">{{ classroom.my_role }}</span>
+        <div class="relative">
+          <ClassroomCover :room="classroom.name" />
+          <AppBadge v-if="isPinned(classroom.id)" variant="primary" class="absolute top-3 end-3 !bg-card" data-testid="classroom-pinned-badge">
+            {{ $t('classrooms.index.pinnedBadge') }}
+          </AppBadge>
+        </div>
+        <div class="p-5 flex flex-col flex-1 gap-2">
+          <h3 class="font-semibold text-lg text-foreground leading-snug break-words group-hover:text-primary">
+            <span v-if="classroom.icon_emoji">{{ classroom.icon_emoji }} </span>{{ classroom.name }}
+          </h3>
+          <p v-if="classroom.description" class="text-sm text-muted-foreground line-clamp-2 break-words">{{ classroom.description }}</p>
+          <div class="mt-auto pt-3">
+            <div class="border-t border-border pt-3 flex flex-wrap gap-2 items-center text-xs text-muted-foreground">
+              <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true">
+                <circle cx="9" cy="8" r="3.5"/><path d="M2 20v-1a7 5 0 0 1 14 0v1M15 5a3 3 0 0 1 0 6m2 3q5 1 5 6"/>
+              </svg>
+              {{ $t('classrooms.members.count', { count: classroom.member_count ?? 0 }, classroom.member_count ?? 0) }}
+              <AppBadge v-if="classroom.my_role" variant="primary">{{ $t(classroom.my_role === 'owner' ? 'classrooms.roles.ownerSection' : classroom.my_role === 'moderator' ? 'classrooms.roles.moderator' : 'classrooms.roles.member') }}</AppBadge>
+              <span aria-hidden="true" class="ms-auto hidden md:block text-lg text-primary rtl:rotate-180">→</span>
             </div>
           </div>
         </div>
-
-        <!-- Description -->
-        <p v-if="classroom.description" class="text-sm text-muted-foreground line-clamp-2">
-          {{ classroom.description }}
-        </p>
       </RouterLink>
     </MotionList>
 
     <!-- Error -->
-    <div v-if="lastError" class="mx-6 mt-4 p-3 bg-destructive/10 border border-destructive/30 rounded-lg text-sm text-destructive">
+    <div v-if="lastError && classrooms.length" class="mx-6 mt-4 p-3 bg-destructive/10 border border-destructive/30 rounded-lg text-sm text-destructive">
       {{ lastError }}
     </div>
 

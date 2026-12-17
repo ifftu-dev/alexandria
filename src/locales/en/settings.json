@@ -504,6 +504,7 @@
   "dashboard": {
     "title": "Home dashboard",
     "subtitle": "Choose which widgets appear on Home and in what order. Synced across your devices.",
+    "addSamples": "Add sample data",
     "customizeButton": "Customize Home",
     "widgetOrder": "Widget order & visibility",
     "visible": "Visible",

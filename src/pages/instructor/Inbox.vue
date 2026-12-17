@@ -186,12 +186,17 @@ async function copySignedEndorsement() {
     </div>
 
     <EmptyState
-      v-else-if="!visible.length"
+      illustration="inbox"
+      v-else-if="!visible.length && !queueError"
       :title="$t('instructor.inbox.emptyTitle')"
       :description="$t('instructor.inbox.emptyDesc')"
-    />
+    >
+      <template #action>
+        <AppButton variant="outline" @click="router.push('/instructor/courses')">{{ $t('instructor.myCourses.title') }}</AppButton>
+      </template>
+    </EmptyState>
 
-    <MotionList v-else appear class="space-y-2">
+    <MotionList v-else-if="visible.length" appear class="space-y-2">
       <template v-for="item in visible" :key="item.kind + item.id">
         <ReviewQueueLink v-if="item.kind === 'irl_submission'" :item="item" />
         <button v-else class="pressable flex w-full flex-wrap items-center gap-3 rounded-xl border border-border bg-card p-4 text-start hover:border-primary/50" @click="router.push('/classrooms/' + item.target_id)">

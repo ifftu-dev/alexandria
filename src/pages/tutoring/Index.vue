@@ -4,6 +4,10 @@ import { useI18n } from 'vue-i18n'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { useRouter } from 'vue-router'
 import { useTutoringRoom } from '@/composables/useTutoringRoom'
+import { EmptyState } from '@/components/ui'
+import SessionPlanner from '@/components/tutoring/SessionPlanner.vue'
+import { useAccountStatus } from '@/composables/useAccountStatus'
+import { useProfiles } from '@/composables/useProfiles'
 import QrCodeScanner from '@/components/tutoring/QrCodeScanner.vue'
 import type { DeviceCheckResult, DeviceList } from '@/types'
 
@@ -29,8 +33,11 @@ const {
   listDevices,
 } = useTutoringRoom()
 
-const showCreateModal = ref(false)
-const showJoinModal = ref(false)
+const { isInstructor } = useAccountStatus()
+const { activeProfileId } = useProfiles()
+const action = router.currentRoute.value.query.action
+const showCreateModal = ref(action === 'host')
+const showJoinModal = ref(action === 'join')
 const showQrScanner = ref(false)
 const qrScanError = ref<string | null>(null)
 const newRoomTitle = ref('')
@@ -53,6 +60,10 @@ const selectedMicInput = ref<string | null>(null)
 const selectedAudioOutput = ref<string | null>(null)
 
 onMounted(async () => {
+  if (action === 'host' || action === 'join' || action === 'plan') {
+    const { query, hash } = router.currentRoute.value
+    void router.replace({ query: { ...query, action: undefined }, hash })
+  }
   try {
     await Promise.race([
       refreshSessions(),
@@ -266,6 +277,20 @@ function formatDate(iso: string) {
       </div>
     </div>
 
+    <EmptyState
+      v-if="!loading && !lastError && !sessions.length"
+      illustration="video"
+      :title="$t('tutoring.lobby.emptyTitle')"
+      :description="$t('tutoring.lobby.emptyDesc')"
+    />
+
+    <SessionPlanner
+      v-if="isInstructor && activeProfileId"
+      :key="activeProfileId"
+      :initially-open="action === 'plan'"
+      @start="newRoomTitle = $event; showCreateModal = true; createStep = 'form'"
+    />
+
     <!-- Action cards -->
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
       <!-- Create Room -->
@@ -327,17 +352,6 @@ function formatDate(iso: string) {
           </span>
         </div>
       </div>
-    </div>
-
-    <!-- Empty state -->
-    <div v-else-if="!loading" class="flex flex-col items-center justify-center py-16 text-center">
-      <div class="flex h-16 w-16 items-center justify-center rounded-full bg-muted/30 mb-4">
-        <svg class="h-8 w-8 text-muted-foreground/50" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
-        </svg>
-      </div>
-      <h3 class="text-sm font-medium text-foreground">{{ $t('tutoring.lobby.emptyTitle') }}</h3>
-      <p class="mt-1 text-xs text-muted-foreground max-w-xs">{{ $t('tutoring.lobby.emptyDesc') }}</p>
     </div>
 
     <!-- Create Room Modal -->

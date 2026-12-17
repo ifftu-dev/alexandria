@@ -61,10 +61,15 @@ async function onClear() {
     </header>
 
     <EmptyState
+      illustration="bell"
       v-if="!loading && items.length === 0"
       :title="$t('notifications.page.empty')"
       :description="$t('notifications.page.emptyHint')"
-    />
+    >
+      <template #action>
+        <AppButton variant="outline" @click="$router.push('/settings/personalization?group=notifications')">{{ $t('nav.userMenu.settings') }}</AppButton>
+      </template>
+    </EmptyState>
 
     <!-- Rows enter, leave and move like the other lists; Reduced and Off change at once. -->
     <MotionList v-else tag="ul" appear class="divide-y divide-border rounded-lg border border-border bg-card" data-notification-list>

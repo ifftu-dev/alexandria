@@ -419,7 +419,7 @@ const relationLabels: Record<string, string> = {
       <!-- Your credentials for this skill -->
       <div class="card p-5 mt-6">
         <h2 class="text-sm font-semibold text-foreground mb-3">{{ $t('skills.detail.yourCredentials') }}</h2>
-        <EmptyState
+        <EmptyState illustration="award"
           v-if="myCredentials.length === 0"
           :title="$t('skills.detail.credEmptyTitle')"
           :description="$t('skills.detail.credEmptyBody')"

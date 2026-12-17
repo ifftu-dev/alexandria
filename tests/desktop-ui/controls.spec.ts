@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { openShell } from './appShellHelpers'
 import { PNG } from 'pngjs'
 import { expectDialogStandsOff } from './dialogElevation'
 
@@ -153,12 +154,12 @@ test('onboarding keeps keyboard focus visible on buttons with decorative shadows
   await expect(next).toBeInViewport()
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false)
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('combobox', { name: 'Day', exact: true })).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Day', exact: true })).toBeVisible()
 })
 
-for (const theme of ['light', 'dark']) {
+for (const theme of ['light', 'dark'] as const) {
   test(`${theme} dashboard hero text contrasts with its entire gradient`, async ({ page }) => {
-    await page.goto(`/tests/desktop-ui/?screen=home&theme=${theme}`)
+    await openShell(page, '/home', { theme })
     const hero = page.locator('.home-hero')
     await expect(hero).toBeVisible()
     const pixels = PNG.sync.read(await hero.screenshot())
@@ -168,5 +169,71 @@ for (const theme of ['light', 'dark']) {
       expect((1.05) / (luminance(background) + 0.05)).toBeGreaterThanOrEqual(4.5)
     }
     await expect(hero.locator('.home-hero-title')).toHaveCSS('color', 'rgb(255, 255, 255)')
+  })
+}
+
+test('phone onboarding respects reduced motion and keeps setup choices in view', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/tests/desktop-ui/?screen=onboarding&theme=dark')
+  const create = page.getByRole('button', { name: 'Create account', exact: true })
+  await expect(create).toBeInViewport()
+  await expect(page.getByRole('button', { name: 'Restore my account' })).toBeInViewport()
+  await expect(page.locator('.onb-halo').first()).toHaveCSS('animation-name', 'none')
+  await create.click()
+  await expect(page.getByRole('checkbox', { name: /Instructor/ })).toBeVisible()
+  await expect(page.locator('.onb-halo').first()).toHaveCSS('animation-name', 'none')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
+})
+
+for (const width of [360, 1280]) {
+  test(`birthdate supports numeric entry, correction and date paste at ${width}px`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 800 })
+    await page.goto('/tests/desktop-ui/?screen=onboarding&theme=dark')
+    await page.getByRole('button', { name: 'Create account', exact: true }).click()
+    const next = page.getByRole('button', { name: 'Continue', exact: true })
+    await next.click()
+    const day = page.getByRole('textbox', { name: 'Day', exact: true })
+    const month = page.getByRole('textbox', { name: 'Month', exact: true })
+    const year = page.getByRole('textbox', { name: 'Year', exact: true })
+    for (const input of [day, month, year]) {
+      await expect(input).toHaveAttribute('inputmode', 'numeric')
+      expect((await input.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    }
+    await day.click()
+    await page.keyboard.type('2902')
+    await expect(year).toBeFocused()
+    await page.keyboard.press('Backspace')
+    await expect(month).toBeFocused()
+    await page.keyboard.type('021999')
+    await expect(next).toBeDisabled()
+    await expect(day).toHaveValue('29')
+    await expect(page.getByText(/Enter a valid birthdate/)).toBeVisible()
+    await year.fill('2000')
+    await expect(next).toBeEnabled()
+    await expect(page.getByText('February 29, 2000')).toBeVisible()
+    await page.screenshot({ path: testInfo.outputPath('birthday.png'), animations: 'disabled' })
+    await day.click()
+    await page.keyboard.type('28')
+    await expect(day).toHaveValue('28')
+    await expect(month).toBeFocused()
+    await expect(page.getByText('February 28, 2000')).toBeVisible()
+    for (const [text, valid] of [['31/04/1998', false], ['2999-12-31', false], ['1800-04-11', false], ['२०/०६/२०१८', true], ['2000-02-29', true]] as const) {
+      await day.evaluate((el, value) => {
+        const data = new DataTransfer()
+        data.setData('text/plain', value)
+        const event = new Event('paste', { bubbles: true, cancelable: true })
+        Object.defineProperty(event, 'clipboardData', { value: data })
+        el.dispatchEvent(event)
+      }, text)
+      await expect(next).toBeEnabled({ enabled: valid })
+      if (text === '२०/०६/२०१८') await expect(page.getByText(/Because you're under 18/)).toBeVisible()
+    }
+    await year.press('Enter')
+    await expect(page.locator('input[maxlength="32"]')).toBeVisible()
+    await page.getByRole('button', { name: 'Back', exact: true }).click()
+    await expect(day).toHaveValue('29')
+    await expect(month).toHaveValue('02')
+    await expect(year).toHaveValue('2000')
   })
 }

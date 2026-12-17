@@ -132,6 +132,7 @@ struct VideoCourse {
     description: String,
     lesson_ids: Vec<String>,
     thumbnail_svg: String,
+    previous_cover_sha256: String,
 }
 #[derive(Deserialize)]
 struct Classroom {
@@ -281,6 +282,7 @@ pub(super) fn install_selected_rows(
                 conn,
                 &id,
                 Some(&course.thumbnail_svg),
+                &course.previous_cover_sha256,
             )?;
             if inserted == 0 {
                 continue;

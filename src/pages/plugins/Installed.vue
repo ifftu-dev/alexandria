@@ -183,10 +183,15 @@ function shortCid(cid: string): string {
       </div>
 
       <EmptyState
+        illustration="tools"
         v-else-if="empty"
         :title="$t('plugins.installed.emptyTitle')"
         :description="$t('plugins.installed.emptyDescription')"
-      />
+      >
+        <template #action>
+          <AppButton variant="outline" @click="$router.push('/plugins/browse')">{{ $t('plugins.browse.title') }}</AppButton>
+        </template>
+      </EmptyState>
 
       <ul v-else class="space-y-2">
         <li

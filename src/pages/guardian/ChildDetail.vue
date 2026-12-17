@@ -311,7 +311,7 @@ function pct(v: number | null): string {
 
     <!-- Courses -->
     <template v-else-if="activeTab === 'courses'">
-      <EmptyState
+      <EmptyState illustration="books"
         v-if="!enrollments.length"
         :title="$t('guardian.detail.noEnrollmentsTitle')"
         :description="$t('guardian.detail.noEnrollmentsDescription')"
@@ -341,7 +341,7 @@ function pct(v: number | null): string {
 
     <!-- Submissions -->
     <template v-else-if="activeTab === 'submissions'">
-      <EmptyState
+      <EmptyState illustration="inbox"
         v-if="!submissions.length && !irlSubmissions.length"
         :title="$t('guardian.detail.noSubmissionsTitle')"
         :description="$t('guardian.detail.noSubmissionsDescription')"
@@ -365,7 +365,7 @@ function pct(v: number | null): string {
 
     <!-- Classrooms -->
     <template v-else>
-      <EmptyState
+      <EmptyState illustration="chat"
         v-if="!classrooms.length"
         :title="$t('guardian.detail.noClassroomsTitle')"
         :description="$t('guardian.detail.noClassroomsDescription')"

@@ -198,6 +198,7 @@ function formatDate(value: string) {
     </div>
 
     <EmptyState
+      illustration="calendar"
       v-else-if="interviews.length === 0"
       :title="$t('interviews.index.emptyTitle')"
       :description="$t('interviews.index.emptyDescription')"

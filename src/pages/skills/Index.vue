@@ -10,7 +10,7 @@ import { useProfiles } from '@/composables/useProfiles'
 import { isAtlasTab, useSkillAtlas } from '@/composables/useSkillAtlas'
 import { useSkillAtlasActions } from '@/composables/useSkillAtlasActions'
 import { useSkillGraphView } from '@/composables/useSkillGraphView'
-import { AppBadge, AppTabs } from '@/components/ui'
+import { AppBadge, AppButton, AppTabs, EmptyState } from '@/components/ui'
 import SkillAtlasExplorer from '@/components/skills/SkillAtlasExplorer.vue'
 import { createAtlasPresenter } from '@/components/skills/atlasPresentation'
 import GraphVisibilityEditor from '@/components/skills/GraphVisibilityEditor.vue'
@@ -129,13 +129,8 @@ async function goalSkill(skill: SkillInfo) {
 <template>
   <div>
     <!-- Header -->
-    <div class="mb-8 flex items-start justify-between gap-4">
-      <div>
-        <h1 class="text-3xl font-bold text-foreground">{{ $t('skills.index.title') }}</h1>
-        <p class="mt-2 text-muted-foreground">
-          {{ $t('skills.index.subtitle') }}
-        </p>
-      </div>
+    <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
+      <h1 class="text-2xl sm:text-3xl text-foreground [font-family:Georgia,serif]">{{ $t('nav.primary.skillsAndCredentials') }}</h1>
       <button
         class="shrink-0 rounded-md border border-border px-3 py-2 text-sm font-medium text-foreground transition-colors hover:border-primary/50"
         @click="router.push('/skills/import')"
@@ -174,7 +169,7 @@ async function goalSkill(skill: SkillInfo) {
     </div>
 
     <template v-else>
-      <div v-if="activeTab !== 'graph'" class="mb-6 grid grid-cols-3 gap-4">
+      <div v-if="activeTab === 'browse'" class="mb-6 grid grid-cols-3 gap-4">
         <div v-for="stat in [{ count: model?.counts.earned ?? 0, label: $t('skills.atlas.earned') }, { count: model?.counts.ready ?? 0, label: $t('skills.atlas.ready') }, { count: totalSkills, label: $t('skills.stats.total') }]" :key="stat.label" class="rounded-xl bg-card p-4 text-center">
           <p class="font-mono text-2xl font-bold">{{ stat.count }}</p><p class="text-xs text-muted-foreground">{{ stat.label }}</p>
         </div>
@@ -195,17 +190,15 @@ async function goalSkill(skill: SkillInfo) {
           :placeholder="$t('skills.browse.searchPlaceholder')"
         >
 
-        <div v-if="totalSkills === 0" class="py-16 text-center">
-          <div class="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-primary/10">
-            <svg class="h-8 w-8 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z" />
-            </svg>
-          </div>
-          <h3 class="text-lg font-semibold text-foreground">{{ $t('skills.browse.emptyTitle') }}</h3>
-          <p class="mt-1 text-sm text-muted-foreground max-w-md mx-auto">
-            {{ $t('skills.browse.emptyBody') }}
-          </p>
-        </div>
+        <EmptyState
+          v-if="totalSkills === 0"
+          illustration="network"
+          :title="$t('skills.atlas.empty')"
+        >
+          <template #action>
+            <AppButton @click="atlas.refresh('retry')">{{ $t('credentials.page.refresh') }}</AppButton>
+          </template>
+        </EmptyState>
 
         <div v-else class="flex flex-col md:flex-row gap-4">
           <!-- Left: Hierarchy panel — collapsible on mobile -->
@@ -344,14 +337,17 @@ async function goalSkill(skill: SkillInfo) {
           :web-positions="graphView === 'simple' ? atlas.webPositions.value : null" @web-drag="atlas.setWebPositions" @web-reset="atlas.resetWebPositions"
           @update:view="atlas.updateView('page', $event)" @open-skill="openSkill" @learn-skill="learnSkill"
           @feedback-consumed="atlas.acknowledgeFeedback" />
-        <GraphVisibilityEditor />
+        <details class="card p-4">
+          <summary class="cursor-pointer text-sm font-medium">{{ $t('skills.visibility.title') }}</summary>
+          <GraphVisibilityEditor />
+        </details>
       </div>
 
       <!-- ============ CREDENTIALS TAB ============ -->
       <!-- Combined "Skills and Credentials" view: the full My Credentials
            page is embedded here so both live under one nav entry. -->
       <div v-if="activeTab === 'credentials'">
-        <CredentialsPanel />
+        <CredentialsPanel embedded />
       </div>
     </template>
   </div>

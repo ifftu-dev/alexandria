@@ -41,13 +41,14 @@ function hours(seconds: number): string {
       <h1 class="text-2xl font-bold text-foreground">{{ course?.title ?? $t('instructor.courseLearners.fallbackTitle') }}</h1>
     </div>
 
-    <p v-if="error" class="text-sm text-error">{{ error }}</p>
+    <p v-if="error" role="alert" class="text-sm text-error">{{ error }}</p>
 
-    <div v-if="loading" class="space-y-2">
+    <div v-else-if="loading" class="space-y-2">
       <div v-for="i in 4" :key="i" class="h-12 animate-pulse rounded-lg bg-muted-foreground/8" />
     </div>
 
     <EmptyState
+      illustration="network"
       v-else-if="!learners.length"
       :title="$t('instructor.courseLearners.emptyTitle')"
       :description="$t('instructor.courseLearners.emptyDesc')"

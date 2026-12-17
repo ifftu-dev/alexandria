@@ -15,13 +15,13 @@
     </div>
 
     <div class="max-w-2xl mx-auto px-4 sm:px-6 py-8">
-      <!-- Empty state -->
-      <div v-if="joinRequests.length === 0" class="flex flex-col items-center justify-center py-16 text-center">
-        <div class="w-16 h-16 rounded-2xl bg-success/10 flex items-center justify-center text-3xl mb-4">
-          ✅
-        </div>
-        <p class="text-muted-foreground text-sm">{{ $t('classrooms.requests.empty') }}</p>
-      </div>
+      <EmptyState v-if="joinRequests.length === 0" illustration="inbox" :title="$t('classrooms.requests.empty')">
+        <template #action>
+          <AppButton variant="outline" @click="$router.push({ name: 'classroom', params: { id: classroomId } })">
+            {{ currentClassroom?.name || $t('common.actions.back') }}
+          </AppButton>
+        </template>
+      </EmptyState>
 
       <!-- Requests list: an approved or denied request leaves while the rest
            move up (full motion only). -->
@@ -78,7 +78,7 @@
 import { ref, computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { useClassroom } from '@/composables/useClassroom'
-import { MotionList } from '@/components/ui'
+import { EmptyState, MotionList } from '@/components/ui'
 import AppButton from '@/components/ui/AppButton.vue'
 import type { JoinRequest } from '@/types'
 
