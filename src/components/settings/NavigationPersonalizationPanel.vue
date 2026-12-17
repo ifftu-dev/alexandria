@@ -24,6 +24,7 @@ import {
   type NavSurfaceRole,
 } from '@/composables/useNavigationLayout'
 
+const props = defineProps<{ mobileOnly?: boolean }>()
 const { t } = useI18n()
 const nav = useNavigationLayout()
 
@@ -82,6 +83,7 @@ const saveError = ref('')
 
 const isDirty = computed(() => {
   const current = snapshotCurrent(editingRole.value)
+  if (props.mobileOnly) return JSON.stringify(draft.value.mobileTabs) !== JSON.stringify(current.mobileTabs)
   return JSON.stringify(draft.value) !== JSON.stringify(current)
 })
 
@@ -316,6 +318,7 @@ async function persistDiff(targetRole: NavSurfaceRole, baseline: DraftState, sub
     await nav.saveMobileTabsForRole(targetRole, submission.mobileTabs)
     if (session !== getProfileSessionToken()) return false
   }
+  if (props.mobileOnly) return true
   if (JSON.stringify(submission.desktop) !== JSON.stringify(baseline.desktop)) {
     await nav.saveDesktopLayoutForRole(targetRole, submission.desktop)
     if (session !== getProfileSessionToken()) return false
@@ -401,6 +404,12 @@ async function resetRoleDefaults() {
   try {
     await nav.resetMobileTabsForRole(targetRole)
     if (session !== getProfileSessionToken()) return
+    if (props.mobileOnly) {
+      previousSavedByRole.value = { ...previousSavedByRole.value, [targetRole]: baseline }
+      draft.value = snapshotCurrent(targetRole)
+      savedNotice.value = true
+      return
+    }
     await nav.resetDesktopLayoutForRole(targetRole)
     if (session !== getProfileSessionToken()) return
     await nav.resetTopBarPinnedForRole(targetRole)
@@ -440,7 +449,7 @@ async function resetRoleDefaults() {
 
 <template>
   <div class="flex flex-col gap-5" data-settings-group="navigation">
-    <div class="flex flex-wrap items-start justify-between gap-3">
+    <div v-if="!mobileOnly" class="flex flex-wrap items-start justify-between gap-3">
       <div>
         <h4 class="settings-group-title">{{ t('settings.navigation.title') }}</h4>
         <p class="text-xs text-muted-foreground">{{ t('settings.navigation.subtitle') }}</p>
@@ -593,7 +602,7 @@ async function resetRoleDefaults() {
       </div>
 
       <!-- 03: Desktop Sidebar, Sections, Top Bar Pinning, Landing Page -->
-      <div class="md:order-first rounded-xl border border-border bg-card p-3 md:p-4 space-y-4">
+      <div v-if="!mobileOnly" class="md:order-first rounded-xl border border-border bg-card p-3 md:p-4 space-y-4">
         <div>
           <h5 class="text-sm font-semibold text-foreground">{{ t('settings.navigation.desktopTitle') }}</h5>
           <p class="text-xs text-muted-foreground mt-0.5">{{ t('settings.navigation.desktopDesc') }}</p>

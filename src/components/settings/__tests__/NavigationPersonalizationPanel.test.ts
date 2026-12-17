@@ -136,6 +136,21 @@ beforeEach(() => {
 })
 
 describe('NavigationPersonalizationPanel regressions', () => {
+  it('limits Home edits and resets to the mobile tabs setting', async () => {
+    const { useSettings } = await import('@/composables/useSettings')
+    await useSettings().initialize()
+    const { default: Panel } = await import('../NavigationPersonalizationPanel.vue')
+    const wrapper = mount(Panel, { props: { mobileOnly: true }, global: { plugins: [i18n] } })
+    expect(wrapper.find('#nav-landing-select').exists()).toBe(false)
+    await wrapper.get('[data-testid="mobile-remove-home"]').trigger('click')
+    await wrapper.get('[data-testid="nav-save-btn"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="nav-reset-btn"]').trigger('click')
+    await flushPromises()
+    expect(setCalls).toEqual(['nav.mobile_tabs', 'reset:nav.mobile_tabs'])
+    wrapper.unmount()
+  })
+
   it('loads late saved pins without replacing an unsaved mobile edit', async () => {
     const { useSettings } = await import('@/composables/useSettings')
     const { default: Panel } = await import('../NavigationPersonalizationPanel.vue')

@@ -180,6 +180,27 @@ beforeEach(() => {
 })
 
 describe('Home workspace filtering', () => {
+  it.each([true, false])('only offers samples when the catalog is enabled (%s)', async (enabled) => {
+    const original = mocks.invoke.getMockImplementation()!
+    mocks.invoke.mockImplementation(async (cmd, args) => {
+      if (cmd === 'list_courses' || cmd === 'list_enrollments') return []
+      if (cmd === 'dev_seed_catalog') return { enabled, resources: [{ category: 'Courses', installed: false }] }
+      if (cmd === 'list_settings') {
+        const entries = await original(cmd, args) as SettingEntry[]
+        return entries.filter(entry => entry.key !== 'learner.targets')
+      }
+      return original(cmd, args)
+    })
+    const { default: Home } = await import('./Home.vue')
+    const wrapper = mount(Home, { global: { plugins: [buildI18n()], stubs: {
+      RouterLink: true, HomeInterviewCard: true, InfoTip: true, DeveloperSeedsPanel: true,
+    } } })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="home-add-samples"]').exists()).toBe(enabled)
+    expect(mocks.invoke.mock.calls.some(([cmd]) => cmd === 'dev_seed_run')).toBe(false)
+    wrapper.unmount()
+  })
+
   it('never falls back to unfiltered courses when a workspace filters out recommended courses, and restores all on All Learning', async () => {
     const { default: Home } = await import('./Home.vue')
     const wrapper = mount(Home, {

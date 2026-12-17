@@ -528,6 +528,7 @@
   "dashboard": {
     "title": "Tableau de bord Accueil",
     "subtitle": "Choisissez quels widgets apparaissent sur Accueil et dans quel ordre. Synchronisé sur vos appareils.",
+    "addSamples": "Ajouter des données d’exemple",
     "customizeButton": "Personnaliser Accueil",
     "widgetOrder": "Ordre et visibilité des widgets",
     "visible": "Visible",

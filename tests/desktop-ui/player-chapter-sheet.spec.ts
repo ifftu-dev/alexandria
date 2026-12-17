@@ -1,31 +1,42 @@
-import { expect, test, type Page } from '@playwright/test'
-import { open } from './motionHelpers'
+import { expect, test } from '@playwright/test'
+import { openShell } from './appShellHelpers'
 
-/** The open chapter sheet's box, from its Close chapters button. */
-async function sheetBox(page: Page) {
-  await open(page, '/learn/course-sorting?element=reading-1')
-  await page.getByRole('button', { name: 'Open chapters' }).click()
-  const close = page.getByRole('button', { name: 'Close chapters' })
-  await expect(close).toBeVisible()
-  // The sheet is the scrolling card that holds the sticky header.
-  const sheet = close.locator('xpath=ancestor::div[contains(@class, "overflow-y-auto")][1]')
-  await expect.poll(async () => (await sheet.boundingBox())?.y).toBeLessThan(page.viewportSize()!.height)
-  await page.waitForTimeout(400) // let the slide-up finish
-  return (await sheet.boundingBox())!
+for (const width of [390, 900, 1280]) {
+  test('chapter navigation toggles from the leading edge at ' + width, async ({ page }) => {
+    await openShell(page, '/learn/course-sorting', { viewport: { width, height: 800 } })
+    const toggle = page.getByRole('button', { name: /Open chapters/ })
+    const side = page.locator('[data-player-sidebar]')
+    if (width >= 1024) {
+      await expect(side).toBeVisible()
+      await page.getByRole('button', { name: 'Close chapters' }).click()
+      await expect(side).toBeHidden()
+      await toggle.click()
+      await expect(side).toBeVisible()
+      return
+    }
+    await toggle.click()
+    const drawer = page.getByRole('dialog', { name: 'Chapters' })
+    await expect(drawer).toBeVisible()
+    await expect.poll(async () => Math.round((await drawer.boundingBox())!.x)).toBe(0)
+    const rect = (await drawer.boundingBox())!
+    expect(rect.width).toBeLessThan(width)
+    expect(rect.height).toBe(800)
+    await page.keyboard.press('Escape')
+    await expect(drawer).toBeHidden()
+    await expect(toggle).toBeFocused()
+  })
 }
 
-test('the chapter sheet spans a phone screen', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 })
-  const box = await sheetBox(page)
-  expect(Math.round(box.x)).toBe(0)
-  expect(Math.round(box.width)).toBe(390)
-})
-
-test('the chapter sheet is a centred card in a narrow desktop window', async ({ page }) => {
-  // The Mac window's minimum width: past the phone layout, short of the chapter sidebar.
-  await page.setViewportSize({ width: 900, height: 700 })
-  const box = await sheetBox(page)
-  expect(box.width).toBeLessThanOrEqual(28 * 16 + 1)
-  expect(Math.abs(box.x + box.width / 2 - 450)).toBeLessThanOrEqual(1)
-  expect(box.y + box.height).toBeLessThan(700)
+test('app tabs are opt-in and reversible during a lesson', async ({ page }) => {
+  await openShell(page, '/learn/course-sorting', { viewport: { width: 390, height: 844 } })
+  const button = page.getByTestId('player-toggle-tabs')
+  const tabs = page.getByRole('navigation', { name: 'Mobile bottom bar' })
+  await expect(tabs).toBeHidden()
+  await button.click()
+  await expect(tabs).toBeVisible()
+  await button.click()
+  await expect(tabs).toBeHidden()
+  await button.click()
+  await tabs.getByRole('button', { name: 'Home' }).click()
+  await expect(page).toHaveURL(/home/)
 })

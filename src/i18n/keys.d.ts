@@ -5131,6 +5131,7 @@ export type MessageKey =
   | 'settings.assistants.title'
   | 'settings.assistants.unavailable'
   | 'settings.assistants.verifyScope'
+  | 'settings.dashboard.addSamples'
   | 'settings.dashboard.allHiddenWarning'
   | 'settings.dashboard.cancel'
   | 'settings.dashboard.customizeButton'

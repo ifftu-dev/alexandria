@@ -528,6 +528,7 @@
   "dashboard": {
     "title": "Panel de Inicio",
     "subtitle": "Elige qué widgets aparecen en Inicio y en qué orden. Sincronizado entre tus dispositivos.",
+    "addSamples": "Añadir datos de ejemplo",
     "customizeButton": "Personalizar Inicio",
     "widgetOrder": "Orden y visibilidad de widgets",
     "visible": "Visible",
