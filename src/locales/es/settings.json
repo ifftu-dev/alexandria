@@ -79,7 +79,10 @@
     "save": "Guardar perfil",
     "publish": "Publicar",
     "published": "¡Publicado!",
-    "error": "Error: {msg}"
+    "error": "Error: {msg}",
+    "avatarLabel": "Foto de perfil",
+    "avatarHint": "Arte geométrico único generado desde una semilla aleatoria.",
+    "shuffleAvatar": "Mezclar"
   },
   "account": {
     "title": "Detalles de la cuenta",
@@ -315,7 +318,18 @@
     "syncedTooltip": "Sincronizado entre tus dispositivos",
     "deviceTooltip": "Permanece en este dispositivo",
     "reset": "Restablecer",
-    "syncNote": "Los ajustes marcados como sincronizados llegan automáticamente a tus otros dispositivos. Los ajustes marcados como de dispositivo permanecen solo en este dispositivo."
+    "syncNote": "Los ajustes marcados como sincronizados llegan automáticamente a tus otros dispositivos. Los ajustes marcados como de dispositivo permanecen solo en este dispositivo.",
+    "deleteVault": {
+      "title": "Eliminar esta bóveda",
+      "description": "Borra permanentemente este perfil, sus claves cifradas y todos los datos locales de este dispositivo. Se requiere tu contraseña para confirmar.",
+      "button": "Eliminar bóveda…",
+      "modalTitle": "Eliminar esta bóveda",
+      "warning": "Esto borra permanentemente tu bóveda y todos los datos locales de este dispositivo. Asegúrate de tener respaldada tu frase de recuperación.",
+      "enterPassword": "Introduce tu contraseña actual de la bóveda para confirmar.",
+      "enterPin": "Introduce tu PIN actual para confirmar la eliminación.",
+      "confirm": "Eliminar bóveda permanentemente",
+      "wrongPassword": "Contraseña o PIN incorrectos. Tu bóveda no se eliminó."
+    }
   },
   "export": {
     "title": "Exportar frase de recuperación",

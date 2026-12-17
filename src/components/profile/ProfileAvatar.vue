@@ -2,56 +2,52 @@
 import { computed } from 'vue'
 
 import type { Avatar } from '@/types'
+import { resolveAvatarSeed } from '@/utils/profileAvatar'
+
+import FolioArtworkSvg from './FolioArtworkSvg.vue'
 
 interface Props {
   avatar: Avatar
-  /** Display name fallback for identicon initials. */
+  /** Display name fallback for seeds & accessible labeling. */
   fallbackName: string
-  /** Background color (CSS hex). */
+  /** Background color (CSS hex) for emoji avatars. */
   color: string
-  /** Tile size in pixels. */
+  /** Stable identifier (profile id or DID) used when avatar has no explicit seed. */
+  seed?: string
+  /** Avatar diameter in pixels. */
   size?: number
 }
 
 const props = withDefaults(defineProps<Props>(), {
+  seed: '',
   size: 96,
 })
 
-const initials = computed(() => {
-  const parts = props.fallbackName
-    .trim()
-    .split(/\s+/)
-    .filter((p) => p.length > 0)
-    .map((p) => p.charAt(0).toUpperCase())
-  if (parts.length === 0) return '?'
-  if (parts.length === 1) return parts[0] ?? '?'
-  const first = parts[0] ?? ''
-  const last = parts[parts.length - 1] ?? ''
-  return first + last
-})
-
-const fontSize = computed(() => `${Math.round(props.size * 0.42)}px`)
+const showEmoji = computed(() => props.avatar.kind === 'emoji' && props.avatar.value !== '🙂')
+const effectiveSeed = computed(() =>
+  resolveAvatarSeed(props.avatar, props.seed || props.fallbackName || 'alexandria'),
+)
+const fontSize = computed(() => `${Math.round(props.size * 0.44)}px`)
+const showGrain = computed(() => props.size >= 40)
 </script>
 
 <template>
   <div
-    class="rounded-full flex items-center justify-center select-none overflow-hidden border border-border/40 shadow-sm"
+    class="profile-avatar rounded-full flex items-center justify-center select-none overflow-hidden border border-border/40 shadow-sm shrink-0"
     :style="{
       width: `${size}px`,
       height: `${size}px`,
-      backgroundColor: color,
+      backgroundColor: showEmoji ? color : undefined,
       fontSize,
     }"
   >
-    <template v-if="avatar.kind === 'emoji'">
-      <span class="leading-none">{{ avatar.value }}</span>
-    </template>
-    <template v-else-if="avatar.kind === 'identicon'">
-      <span class="text-white font-semibold leading-none">{{ initials }}</span>
-    </template>
-    <template v-else>
-      <!-- Image avatars resolve through the asset protocol once profile is unlocked. -->
-      <span class="text-white font-semibold leading-none">{{ initials }}</span>
-    </template>
+    <span v-if="showEmoji && avatar.kind === 'emoji'" class="leading-none">{{ avatar.value }}</span>
+    <FolioArtworkSvg v-else :seed="effectiveSeed" aspect="square" :grain="showGrain" />
   </div>
 </template>
+
+<style scoped>
+.profile-avatar {
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.14), inset 0 1px 0 rgb(255 255 255 / 0.3);
+}
+</style>

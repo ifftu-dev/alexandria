@@ -16,13 +16,13 @@ import BrandMark from '@/components/auth/BrandMark.vue'
 import AddProfileTile from '@/components/profile/AddProfileTile.vue'
 import ProfileAvatar from '@/components/profile/ProfileAvatar.vue'
 import ProfileTile from '@/components/profile/ProfileTile.vue'
-import { AppButton, AppInput } from '@/components/ui'
+import { AppAlert, AppButton, AppInput, AppModal } from '@/components/ui'
 import { useSlowNotice } from '@/composables/useSlowNotice'
 import { errorMessage } from '@/utils/errorMessage'
 
 const router = useRouter()
 const { t } = useI18n()
-const { profiles, refreshProfiles, unlockProfile } = useProfiles()
+const { profiles, refreshProfiles, unlockProfile, deleteProfile } = useProfiles()
 
 let selectionGeneration = 0
 let disposed = false
@@ -40,6 +40,49 @@ const biometricAvailable = ref(false)
 const selectedHasCredential = ref(false)
 const biometricLoading = ref(false)
 const biometricEnabled = computed(() => biometricAvailable.value && selectedHasCredential.value)
+
+// Auth-gated vault deletion from the picker unlock view.
+const showDeleteModal = ref(false)
+const deletePassword = ref('')
+const deleting = ref(false)
+const deleteError = ref('')
+
+function openDeleteModal() {
+  deletePassword.value = ''
+  deleteError.value = ''
+  showDeleteModal.value = true
+}
+
+function closeDeleteModal() {
+  if (deleting.value) return
+  showDeleteModal.value = false
+  deletePassword.value = ''
+  deleteError.value = ''
+}
+
+async function confirmDeleteVault() {
+  if (!selectedProfile.value || !deletePassword.value || deleting.value) return
+  deleting.value = true
+  deleteError.value = ''
+  try {
+    await deleteProfile(selectedProfile.value.id, deletePassword.value)
+    showDeleteModal.value = false
+    deletePassword.value = ''
+    selectedId.value = null
+    password.value = ''
+    error.value = null
+    if (profiles.value.length === 0) {
+      await router.replace('/onboarding')
+    }
+  } catch (e) {
+    const msg = errorMessage(e)
+    deleteError.value = /decrypt|password|mac|cipher|wrong|invalid/i.test(msg)
+      ? t('onboarding.profileSelect.deleteVaultWrongPassword')
+      : msg
+  } finally {
+    deleting.value = false
+  }
+}
 
 // The backend does not publish unlock progress. Never infer stages from elapsed time;
 // a slow unlock only adds "still unlocking" beside the one honest stage.
@@ -270,6 +313,7 @@ function onKeydown(event: KeyboardEvent) {
             :avatar="selectedProfile.avatar"
             :fallback-name="selectedProfile.display_name"
             :color="selectedProfile.color"
+            :seed="selectedProfile.id"
             :size="112"
           />
           <div class="text-center">
@@ -343,10 +387,71 @@ function onKeydown(event: KeyboardEvent) {
               </svg>
               {{ $t('onboarding.profileSelect.unlockBiometric') }}
             </AppButton>
+
+            <div class="pt-2 text-center">
+              <button
+                type="button"
+                class="text-xs font-medium text-error/85 hover:text-error hover:underline transition-colors disabled:opacity-50"
+                :disabled="unlocking || biometricLoading"
+                @click="openDeleteModal"
+              >
+                {{ $t('onboarding.profileSelect.deleteVault') }}
+              </button>
+            </div>
           </form>
         </div>
       </Transition>
     </div>
+
+    <AppModal
+      :open="showDeleteModal"
+      :title="$t('onboarding.profileSelect.deleteVaultTitle', { name: selectedProfile?.display_name ?? '' })"
+      max-width="26rem"
+      @close="closeDeleteModal"
+    >
+      <div class="space-y-4">
+        <AppAlert variant="error">
+          {{ $t('onboarding.profileSelect.deleteVaultWarning') }}
+        </AppAlert>
+        <p class="text-sm text-muted-foreground">
+          {{
+            selectedProfile?.unlock_mode === 'age_appropriate_pin'
+              ? $t('onboarding.profileSelect.deleteVaultEnterPin')
+              : $t('onboarding.profileSelect.deleteVaultEnterPassword')
+          }}
+        </p>
+        <form class="space-y-3" @submit.prevent="confirmDeleteVault">
+          <AppInput
+            v-model="deletePassword"
+            type="password"
+            :label="selectedProfile?.unlock_mode === 'age_appropriate_pin' ? $t('profile.family.pin') : $t('onboarding.password.passwordLabel')"
+            :inputmode="selectedProfile?.unlock_mode === 'age_appropriate_pin' ? 'numeric' : undefined"
+            :error="deleteError"
+            :disabled="deleting"
+          />
+          <div class="flex gap-2">
+            <AppButton
+              type="button"
+              variant="ghost"
+              class="flex-1"
+              :disabled="deleting"
+              @click="closeDeleteModal"
+            >
+              {{ $t('common.actions.cancel') }}
+            </AppButton>
+            <AppButton
+              type="submit"
+              variant="danger"
+              class="flex-1"
+              :loading="deleting"
+              :disabled="deleting || deletePassword.length === 0"
+            >
+              {{ $t('onboarding.profileSelect.deleteVaultConfirm') }}
+            </AppButton>
+          </div>
+        </form>
+      </div>
+    </AppModal>
   </div>
 </template>
 

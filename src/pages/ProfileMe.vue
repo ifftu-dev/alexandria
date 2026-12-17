@@ -3,9 +3,11 @@ import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { useLocalApi } from '@/composables/useLocalApi'
+import { useProfiles } from '@/composables/useProfiles'
 import { AppButton, AppSpinner, EmptyState } from '@/components/ui'
 import ProfileHeader from '@/components/profile/ProfileHeader.vue'
 import TalentIndexConsent from '@/components/profile/TalentIndexConsent.vue'
+import { generateAvatarSeed } from '@/utils/profileAvatar'
 import type {
   FullReputationAssertion,
   Identity,
@@ -20,7 +22,22 @@ import { bloomName } from '@/utils/bloom'
 
 const router = useRouter()
 const { invoke } = useLocalApi()
+const { activeProfile, activeProfileId, setProfileAvatar } = useProfiles()
 const { isInstructor } = useAccountStatus()
+const shufflingAvatar = ref(false)
+
+async function shuffleAvatar() {
+  if (!activeProfileId.value || shufflingAvatar.value) return
+  shufflingAvatar.value = true
+  try {
+    await setProfileAvatar(activeProfileId.value, {
+      kind: 'folio',
+      value: { seed: generateAvatarSeed() },
+    })
+  } finally {
+    shufflingAvatar.value = false
+  }
+}
 
 const loading = ref(true)
 const identity = ref<Identity | null>(null)
@@ -106,8 +123,18 @@ onMounted(async () => {
     />
 
     <div v-else class="space-y-6">
-      <ProfileHeader :profile="profile" :is-own="true" :visibility="identity?.visibility ?? 'public'" :registry="registry">
+      <ProfileHeader
+        :profile="profile"
+        :avatar="activeProfile?.avatar"
+        :color="activeProfile?.color"
+        :is-own="true"
+        :visibility="identity?.visibility ?? 'public'"
+        :registry="registry"
+      >
         <template #actions>
+          <AppButton size="sm" variant="outline" :loading="shufflingAvatar" @click="shuffleAvatar">
+            {{ $t('profile.actions.shuffleAvatar') }}
+          </AppButton>
           <AppButton size="sm" variant="outline" @click="router.push('/settings/account')">
             ✏️ {{ $t('profile.actions.editProfile') }}
           </AppButton>

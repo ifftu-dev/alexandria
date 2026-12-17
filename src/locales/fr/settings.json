@@ -79,7 +79,10 @@
     "save": "Enregistrer le profil",
     "publish": "Publier",
     "published": "Publié !",
-    "error": "Erreur : {msg}"
+    "error": "Erreur : {msg}",
+    "avatarLabel": "Photo de profil",
+    "avatarHint": "Illustration géométrique unique générée aléatoirement.",
+    "shuffleAvatar": "Mélanger"
   },
   "account": {
     "title": "Détails du compte",
@@ -315,7 +318,18 @@
     "syncedTooltip": "Synchronisé sur vos appareils",
     "deviceTooltip": "Reste sur cet appareil",
     "reset": "Réinitialiser",
-    "syncNote": "Les paramètres marqués « synchronisé » atteignent automatiquement vos autres appareils. Les paramètres marqués « appareil » restent uniquement sur cet appareil."
+    "syncNote": "Les paramètres marqués « synchronisé » atteignent automatiquement vos autres appareils. Les paramètres marqués « appareil » restent uniquement sur cet appareil.",
+    "deleteVault": {
+      "title": "Supprimer ce coffre",
+      "description": "Efface définitivement ce profil, ses clés chiffrées et toutes les données locales de cet appareil. Votre mot de passe est requis.",
+      "button": "Supprimer le coffre…",
+      "modalTitle": "Supprimer ce coffre",
+      "warning": "Cela efface définitivement votre coffre et toutes les données locales de cet appareil. Assurez-vous d’avoir sauvegardé votre phrase de récupération.",
+      "enterPassword": "Saisissez le mot de passe actuel du coffre pour confirmer.",
+      "enterPin": "Saisissez votre code PIN actuel pour confirmer la suppression.",
+      "confirm": "Supprimer définitivement",
+      "wrongPassword": "Mot de passe ou PIN incorrect. Votre coffre n’a pas été supprimé."
+    }
   },
   "export": {
     "title": "Exporter la phrase de récupération",

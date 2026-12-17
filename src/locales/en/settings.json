@@ -83,7 +83,10 @@
     "save": "Save profile",
     "publish": "Publish",
     "published": "Published!",
-    "error": "Error: {msg}"
+    "error": "Error: {msg}",
+    "avatarLabel": "Profile picture",
+    "avatarHint": "Unique geometric art generated from a random seed.",
+    "shuffleAvatar": "Shuffle"
   },
   "account": {
     "title": "Account details",
@@ -330,7 +333,18 @@
     "syncedTooltip": "Synced across your devices",
     "deviceTooltip": "Stays on this device",
     "reset": "Reset",
-    "syncNote": "Settings marked sync reach your other devices automatically. Settings marked device stay on this device only."
+    "syncNote": "Settings marked sync reach your other devices automatically. Settings marked device stay on this device only.",
+    "deleteVault": {
+      "title": "Delete this vault",
+      "description": "Permanently erase this profile, its encrypted keys, and all local data from this device. Your password is required to confirm.",
+      "button": "Delete vault…",
+      "modalTitle": "Delete this vault",
+      "warning": "This permanently erases your vault and all local data from this device. Make sure you have backed up your recovery phrase if you ever want to restore this account.",
+      "enterPassword": "Enter your current vault password to confirm deletion.",
+      "enterPin": "Enter your current PIN to confirm deletion.",
+      "confirm": "Delete vault permanently",
+      "wrongPassword": "Incorrect password or PIN. Your vault was not deleted."
+    }
   },
   "export": {
     "title": "Export Recovery Phrase",

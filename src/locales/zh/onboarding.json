@@ -80,7 +80,11 @@
     "biometricHint": "设置后使用 Touch ID / Face ID。你之后可在设置中更改。",
     "errorHeading": "请检查这些信息",
     "submitCreate": "创建账户",
-    "submitImport": "恢复我的账户"
+    "submitImport": "恢复我的账户",
+    "biometricSharedDeviceHint": "生物识别解锁仅在单用户设备上可用，以确保共享设备上的每个人都使用自己的密码解锁。",
+    "avatarPreviewFallback": "你的资料",
+    "avatarPreviewHint": "你的专属卡片 — 点击随机换一张",
+    "shuffleAvatar": "随机换一张"
   },
   "generating": {
     "titleCreate": "正在创建你的账户",
@@ -166,7 +170,14 @@
     "biometricUnavailable": "此版本中生物识别解锁不可用（权限 -34018）。请使用已签名的版本。",
     "biometricFailed": "生物识别解锁失败：{error}",
     "biometricMismatch": "生物识别密码与此档案不匹配。请输入你的密码。",
-    "stillUnlocking": "仍在解锁。部分设备需要稍长时间。"
+    "stillUnlocking": "仍在解锁。部分设备需要稍长时间。",
+    "deleteVault": "删除保险库…",
+    "deleteVaultTitle": "删除 {name} 的保险库",
+    "deleteVaultWarning": "这将从此设备上永久删除该保险库及所有本地课程、进度和密钥。如果没有恢复短语，数据将无法恢复。",
+    "deleteVaultEnterPassword": "输入保险库密码以确认删除。",
+    "deleteVaultEnterPin": "输入 PIN 码以确认删除。",
+    "deleteVaultConfirm": "删除保险库",
+    "deleteVaultWrongPassword": "密码或 PIN 码错误，未删除任何数据。"
   },
   "guardianGate": {
     "heading": "需要一位监护人来激活你的账户",

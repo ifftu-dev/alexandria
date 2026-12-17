@@ -8,7 +8,8 @@
     "description": "打开你的账户以查看你的档案。"
   },
   "actions": {
-    "editProfile": "编辑档案"
+    "editProfile": "编辑档案",
+    "shuffleAvatar": "随机换头像"
   },
   "visibility": {
     "private": "你的档案是私密的——其他人看不到它，你的用户名也不会出现在搜索中。",

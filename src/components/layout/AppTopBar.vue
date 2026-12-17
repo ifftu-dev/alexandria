@@ -6,6 +6,7 @@ import { windowDragRegion } from '@/utils/windowDragRegion'
 
 import { getVersion } from '@tauri-apps/api/app'
 import { AppBadge } from '@/components/ui'
+import ProfileAvatar from '@/components/profile/ProfileAvatar.vue'
 import ShortcutsHelpModal from '@/components/layout/ShortcutsHelpModal.vue'
 import ModeSwitcher from '@/components/layout/ModeSwitcher.vue'
 import { useMode } from '@/composables/useMode'
@@ -205,12 +206,10 @@ onMounted(async () => {
   try { appVersion.value = await getVersion() } catch { /* non-tauri context */ }
 })
 
-const userInitial = () => displayName.value ? displayName.value.charAt(0).toUpperCase() : 'A'
-const avatarBg = computed(() => activeProfile.value?.color ?? null)
-const avatarEmoji = computed(() => {
-  const a = activeProfile.value?.avatar
-  return a && a.kind === 'emoji' ? a.value : null
-})
+const avatarBg = computed(() => activeProfile.value?.color ?? '#4f46e5')
+const activeAvatar = computed(
+  () => activeProfile.value?.avatar ?? { kind: 'folio' as const, value: { seed: activeProfile.value?.id || displayName.value || 'alexandria' } },
+)
 </script>
 
 <template>
@@ -444,15 +443,13 @@ const avatarEmoji = computed(() => {
           :aria-expanded="userMenuOpen"
           @click.stop="userMenuOpen = !userMenuOpen"
         >
-          <span
-            class="topbar-avatar flex size-8 items-center justify-center rounded-full text-xs font-bold text-white transition-shadow hover:shadow-md"
-            :class="avatarBg ? '' : 'bg-gradient-to-br from-primary to-accent'"
-            :style="avatarBg ? { backgroundColor: avatarBg } : {}"
-            aria-hidden="true"
-          >
-            <span v-if="avatarEmoji" class="text-base leading-none">{{ avatarEmoji }}</span>
-            <span v-else>{{ userInitial() }}</span>
-          </span>
+          <ProfileAvatar
+            :avatar="activeAvatar"
+            :fallback-name="displayName || ''"
+            :color="avatarBg"
+            :seed="activeProfile?.id || displayName || ''"
+            :size="32"
+          />
         </button>
 
         <Transition

@@ -16,11 +16,13 @@ import BrandMark from '@/components/auth/BrandMark.vue'
 import LocaleDropdown from '@/components/settings/LocaleDropdown.vue'
 import PersonhoodLabPanel from '@/components/settings/PersonhoodLabPanel.vue'
 import { BirthdateInput } from '@/components/ui'
+import ProfileAvatar from '@/components/profile/ProfileAvatar.vue'
 import GoalPicker from '@/components/goals/GoalPicker.vue'
 import SkillBootstrapPanel from '@/components/skills/SkillBootstrapPanel.vue'
 import type { UnlistenFn } from '@tauri-apps/api/event'
-import type { AccountRole } from '@/types'
+import type { AccountRole, Avatar } from '@/types'
 import { errorMessage } from '@/utils/errorMessage'
+import { folioSerial, generateAvatarSeed } from '@/utils/profileAvatar'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -34,6 +36,12 @@ const { invoke } = useLocalApi()
 const { persistLocaleToProfile } = useLocale()
 
 const vaultExists = computed(() => profiles.value.length > 0)
+const avatarSeed = ref(generateAvatarSeed())
+const avatar = computed<Avatar>(() => ({ kind: 'folio', value: { seed: avatarSeed.value } }))
+const avatarSerial = computed(() => folioSerial(avatarSeed.value))
+function shuffleAvatar() {
+  avatarSeed.value = generateAvatarSeed()
+}
 const username = ref('')
 const displayName = ref('')
 // Display name mirrors the username until the user edits it directly
@@ -287,12 +295,14 @@ function formatOnboardingError(cause: unknown, action: 'create' | 'restore'): st
 
 function startCreate() {
   mode.value = 'create'
+  avatarSeed.value = generateAvatarSeed()
   step.value = 'role'
   error.value = ''
 }
 
 function startImport() {
   mode.value = 'import'
+  avatarSeed.value = generateAvatarSeed()
   step.value = 'role'
   error.value = ''
 }
@@ -382,7 +392,7 @@ async function createWallet() {
       username.value.trim().toLowerCase(),
       displayName.value.trim(),
       password.value,
-      undefined,
+      avatar.value,
       {
         roles: roles.value,
         birthdate: birthdate.value,
@@ -429,7 +439,7 @@ async function restoreWallet() {
       displayName.value.trim(),
       phrase,
       password.value,
-      undefined,
+      avatar.value,
       {
         roles: roles.value,
         birthdate: birthdate.value,
@@ -752,6 +762,40 @@ function enterApp() {
         <!-- Profile + password fields -->
         <div class="card p-5 mb-4">
           <div class="space-y-4">
+            <!-- Live Prismatic Folio profile pic preview + shuffle -->
+            <div class="flex items-center gap-4 pb-3 border-b border-border/60">
+              <ProfileAvatar
+                :avatar="avatar"
+                :fallback-name="displayName || username || 'Alexandria'"
+                color="#4f46e5"
+                :seed="avatarSeed"
+                :size="68"
+              />
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-2">
+                  <span class="truncate text-sm font-semibold text-foreground">
+                    {{ displayName.trim() || username.trim() || $t('onboarding.password.avatarPreviewFallback') }}
+                  </span>
+                  <span class="rounded-full bg-muted px-2 py-0.5 font-mono text-[10px] font-semibold text-muted-foreground">
+                    #{{ avatarSerial }}
+                  </span>
+                </div>
+                <p class="mt-0.5 text-xs text-muted-foreground">
+                  {{ username.trim() ? `@${username.trim().toLowerCase()}` : $t('onboarding.password.avatarPreviewHint') }}
+                </p>
+              </div>
+              <button
+                type="button"
+                class="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-primary hover:text-primary"
+                @click="shuffleAvatar"
+              >
+                <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5" />
+                </svg>
+                {{ $t('onboarding.password.shuffleAvatar') }}
+              </button>
+            </div>
+
             <div>
               <label class="block text-xs font-medium text-muted-foreground mb-1.5">
                 {{ $t('onboarding.password.usernameLabel') }}

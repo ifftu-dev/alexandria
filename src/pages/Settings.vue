@@ -25,6 +25,7 @@ import WorkspacesPanel from '@/components/settings/WorkspacesPanel.vue'
 import AutomationPanel from '@/components/settings/AutomationPanel.vue'
 import KeyboardGesturesSettingsPanel from '@/components/settings/KeyboardGesturesSettingsPanel.vue'
 import ReaderFocusControls from '@/components/course/ReaderFocusControls.vue'
+import ProfileAvatar from '@/components/profile/ProfileAvatar.vue'
 import DeveloperSeedsPanel from '@/components/settings/DeveloperSeedsPanel.vue'
 import AdvancedSettingsPanel from '@/components/settings/AdvancedSettingsPanel.vue'
 import PersonhoodLabPanel from '@/components/settings/PersonhoodLabPanel.vue'
@@ -46,11 +47,13 @@ import type { SettingsSectionId } from '@/composables/useSettingsModal'
 import type { Identity, PluginSettingsIndexEntry, SeedCatalog } from '@/types'
 import { matchesAllTerms, searchPlugins, searchTerms, type PluginSearchResult } from '@/utils/settingsSearch'
 import { pluginMonogram, pluginThumbGradient } from '@/utils/pluginThumb'
+import { generateAvatarSeed } from '@/utils/profileAvatar'
+import { errorMessage } from '@/utils/errorMessage'
 
 const { t } = useI18n()
 const { invoke } = useLocalApi()
 const { identity, lockVault: authLock, exportMnemonic: authExport, refreshProfile } = useAuth()
-const { activeProfileId, activeProfile, profiles } = useProfiles()
+const { activeProfileId, activeProfile, profiles, setProfileAvatar, deleteProfile } = useProfiles()
 const { status: p2pStatus, refreshStatus: refreshP2pStatus } = useP2P()
 const {
   tier: hubTier,
@@ -152,7 +155,7 @@ const SECTIONS = computed<SectionMeta[]>(() => [
   { id: 'assistants', label: t('settings.nav.sections.assistants.label'), desc: t('settings.nav.sections.assistants.desc'),
     keywords: ['assistant', 'mcp', 'model context protocol', 'claude', 'ai', 'local only', 'local models', 'memory', 'learning memory', 'memory proposals', 'connection', 'grant', 'revoke'] },
   { id: 'advanced', label: t('settings.nav.sections.advanced.label'), desc: t('settings.nav.sections.advanced.desc'),
-    keywords: ['advanced', 'all settings', 'sync', 'sentinel', 'notifications', 'flags'] },
+    keywords: ['advanced', 'all settings', 'sync', 'sentinel', 'notifications', 'flags', 'delete vault', 'remove profile'] },
 ])
 
 const ESSENTIAL_SECTION_IDS = new Set<SettingsSectionId>([
@@ -553,6 +556,58 @@ async function lockWallet() {
   }
 }
 
+const shufflingAvatar = ref(false)
+async function shuffleProfileAvatar() {
+  if (!activeProfileId.value || shufflingAvatar.value) return
+  shufflingAvatar.value = true
+  try {
+    await setProfileAvatar(activeProfileId.value, {
+      kind: 'folio',
+      value: { seed: generateAvatarSeed() },
+    })
+  } finally {
+    shufflingAvatar.value = false
+  }
+}
+
+// Auth-gated vault deletion from Settings → Advanced.
+const showDeleteVaultModal = ref(false)
+const deleteVaultPassword = ref('')
+const deletingVault = ref(false)
+const deleteVaultError = ref('')
+
+function openDeleteVaultModal() {
+  deleteVaultPassword.value = ''
+  deleteVaultError.value = ''
+  showDeleteVaultModal.value = true
+}
+
+function closeDeleteVaultModal() {
+  if (deletingVault.value) return
+  showDeleteVaultModal.value = false
+  deleteVaultPassword.value = ''
+  deleteVaultError.value = ''
+}
+
+async function confirmDeleteVault() {
+  if (!activeProfileId.value || !deleteVaultPassword.value || deletingVault.value) return
+  deletingVault.value = true
+  deleteVaultError.value = ''
+  try {
+    await deleteProfile(activeProfileId.value, deleteVaultPassword.value)
+    showDeleteVaultModal.value = false
+    deleteVaultPassword.value = ''
+    await router.replace(profiles.value.length > 0 ? '/profiles' : '/onboarding')
+  } catch (e) {
+    const msg = errorMessage(e)
+    deleteVaultError.value = /decrypt|password|mac|cipher|wrong|invalid/i.test(msg)
+      ? t('settings.advanced.deleteVault.wrongPassword')
+      : msg
+  } finally {
+    deletingVault.value = false
+  }
+}
+
 async function enableBiometric() {
   if (!biometricPassword.value) {
     biometricMessage.value = t('settings.security.enterPasswordToEnable')
@@ -830,6 +885,22 @@ function onSectionClick(s: SectionMeta) {
                   <div>
                     <h4 class="settings-group-title">{{ $t('settings.profile.title') }}</h4>
                     <div class="space-y-4">
+                      <div v-if="activeProfile" class="flex items-center gap-4">
+                        <ProfileAvatar
+                          :avatar="activeProfile.avatar"
+                          :fallback-name="displayName || activeProfile.display_name"
+                          :color="activeProfile.color"
+                          :seed="activeProfile.id"
+                          :size="56"
+                        />
+                        <div class="min-w-0 flex-1">
+                          <div class="text-sm font-medium text-foreground">{{ $t('settings.profile.avatarLabel') }}</div>
+                          <p class="text-xs text-muted-foreground">{{ $t('settings.profile.avatarHint') }}</p>
+                        </div>
+                        <AppButton size="sm" variant="outline" :loading="shufflingAvatar" @click="shuffleProfileAvatar">
+                          {{ $t('settings.profile.shuffleAvatar') }}
+                        </AppButton>
+                      </div>
                       <div>
                         <label class="label text-xs text-muted-foreground">{{ $t('settings.profile.usernameLabel') }}</label>
                         <div v-if="!editingUsername" class="flex flex-wrap items-center gap-2">
@@ -1257,6 +1328,17 @@ function onSectionClick(s: SectionMeta) {
                   <AdvancedSettingsPanel
                     @open-section="(id) => { if (isSettingsSectionId(id)) setSection(id) }"
                   />
+                  <div class="rounded-xl border border-error/30 bg-error/5 p-4 space-y-3">
+                    <div>
+                      <h4 class="text-sm font-semibold text-error">{{ $t('settings.advanced.deleteVault.title') }}</h4>
+                      <p class="mt-1 text-xs text-muted-foreground">
+                        {{ $t('settings.advanced.deleteVault.description') }}
+                      </p>
+                    </div>
+                    <AppButton variant="danger" size="sm" @click="openDeleteVaultModal">
+                      {{ $t('settings.advanced.deleteVault.button') }}
+                    </AppButton>
+                  </div>
                 </template>
               </div>
             </section>
@@ -1327,6 +1409,57 @@ function onSectionClick(s: SectionMeta) {
               </div>
             </div>
             <AppButton class="w-full" @click="closeExportModal">{{ $t('common.actions.done') }}</AppButton>
+          </div>
+        </AppModal>
+
+        <!-- Delete Vault confirmation modal (Settings → Advanced) -->
+        <AppModal
+          :open="showDeleteVaultModal"
+          :title="$t('settings.advanced.deleteVault.modalTitle')"
+          max-width="26rem"
+          @close="closeDeleteVaultModal"
+        >
+          <div class="space-y-4">
+            <AppAlert variant="error">
+              {{ $t('settings.advanced.deleteVault.warning') }}
+            </AppAlert>
+            <p class="text-sm text-muted-foreground">
+              {{
+                activeProfile?.unlock_mode === 'age_appropriate_pin'
+                  ? $t('settings.advanced.deleteVault.enterPin')
+                  : $t('settings.advanced.deleteVault.enterPassword')
+              }}
+            </p>
+            <form class="space-y-3" @submit.prevent="confirmDeleteVault">
+              <AppInput
+                v-model="deleteVaultPassword"
+                type="password"
+                :label="activeProfile?.unlock_mode === 'age_appropriate_pin' ? $t('profile.family.pin') : $t('onboarding.password.passwordLabel')"
+                :inputmode="activeProfile?.unlock_mode === 'age_appropriate_pin' ? 'numeric' : undefined"
+                :error="deleteVaultError"
+                :disabled="deletingVault"
+              />
+              <div class="flex gap-2">
+                <AppButton
+                  type="button"
+                  variant="ghost"
+                  class="flex-1"
+                  :disabled="deletingVault"
+                  @click="closeDeleteVaultModal"
+                >
+                  {{ $t('common.actions.cancel') }}
+                </AppButton>
+                <AppButton
+                  type="submit"
+                  variant="danger"
+                  class="flex-1"
+                  :loading="deletingVault"
+                  :disabled="deletingVault || deleteVaultPassword.length === 0"
+                >
+                  {{ $t('settings.advanced.deleteVault.confirm') }}
+                </AppButton>
+              </div>
+            </form>
           </div>
         </AppModal>
   </div>

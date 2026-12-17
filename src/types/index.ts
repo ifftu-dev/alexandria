@@ -99,6 +99,7 @@ export interface ProfileUpdate {
 // ---- Multi-user profile picker ----
 
 export type Avatar =
+  | { kind: 'folio'; value: { seed: string } }
   | { kind: 'emoji'; value: string }
   | { kind: 'image'; value: { hash: string } }
   | { kind: 'identicon' }

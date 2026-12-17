@@ -8,7 +8,8 @@
     "description": "Open your account to view your profile."
   },
   "actions": {
-    "editProfile": "Edit profile"
+    "editProfile": "Edit profile",
+    "shuffleAvatar": "Shuffle pic"
   },
   "visibility": {
     "private": "Your profile is private — other people can't see it, and your username won't show up in search.",

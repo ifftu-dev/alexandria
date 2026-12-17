@@ -8,7 +8,8 @@
     "description": "Ouvrez votre compte pour voir votre profil."
   },
   "actions": {
-    "editProfile": "Modifier le profil"
+    "editProfile": "Modifier le profil",
+    "shuffleAvatar": "Nouvel avatar"
   },
   "visibility": {
     "private": "Votre profil est privé — les autres personnes ne peuvent pas le voir, et votre nom d'utilisateur n'apparaîtra pas dans les recherches.",
