@@ -13,7 +13,7 @@ for (const viewport of PHONES) {
       const titleStart = await heading.evaluate(el =>
         el.getBoundingClientRect().left + parseFloat(getComputedStyle(el).paddingInlineStart),
       )
-      const avatar = bar.getByRole('button', { name: /Account menu/ }).locator('> span')
+      const avatar = bar.getByRole('button', { name: /Account menu/ }).locator('.profile-avatar')
       const artwork = (await box(avatar))!
       expect(titleStart - header.left).toBeGreaterThanOrEqual(16)
       expect(header.right - artwork.right).toBeCloseTo(titleStart - header.left, 0)

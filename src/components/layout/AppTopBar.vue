@@ -883,8 +883,6 @@ const activeAvatar = computed(
     height: auto;
     flex-shrink: 0;
   }
-  /* Keep the visible artwork inset from the divider inside each 44px target. */
-  .topbar-avatar { width: 32px; height: 32px; }
   .topbar .topbar-search-wrapper .topbar-search { justify-content: center; background: transparent; }
   .topbar-search-icon { position: static; color: var(--app-muted-foreground); }
   .topbar-search-icon, .topbar-bell > svg, .phone-control > svg { width: 20px; height: 20px; }
