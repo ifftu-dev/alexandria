@@ -148,4 +148,56 @@ describe('Language Lab UI', () => {
     const root = await mount({ activity: 'poetry' });
     expect(root.querySelector('.notice.bad')).not.toBeNull();
   });
+
+  it('prompts and downloads the speech pack inline with live progress instead of opening settings', async () => {
+    let resolveInstall;
+    const emitEvent = vi.fn((type) => {
+      if (type === 'speech_pack_status') {
+        return Promise.resolve({
+          pack: { lang: 'en', name: 'English', native_name: 'English', size_bytes: 42_000_000, download_bytes: 42_000_000, installed: false },
+          metered: false,
+        });
+      }
+      if (type === 'speech_pack_install') {
+        return new Promise((res) => { resolveInstall = res; });
+      }
+      return Promise.resolve(null);
+    });
+
+    const root = await mount(
+      { activity: 'read_aloud', lang: 'en', items: [{ text: 'Very well, thank you.' }, { text: 'We went for a walk.' }] },
+      { alex: { emitEvent }, settings: { ui_language: 'en' } },
+    );
+    await flush();
+
+    expect(root.textContent).toContain('English speech model');
+    expect(root.textContent).toContain('42.0 MB');
+
+    click(buttonWithText(root, 'Download (42.0 MB)'));
+    await flush();
+    expect(emitEvent).toHaveBeenCalledWith('speech_pack_install', { lang: 'en' });
+    expect(emitEvent).not.toHaveBeenCalledWith('open_plugin_settings', expect.anything());
+
+    hostHandler({
+      type: 'speech_pack_progress',
+      payload: { lang: 'en', model_id: 'whisper-tiny', downloaded: 26_880_000, total: 42_000_000 },
+    });
+    expect(root.querySelector('[data-pack-bar]')?.style.width).toBe('64%');
+    expect(root.textContent).toContain('64%');
+
+    resolveInstall({ pack: { lang: 'en', name: 'English', native_name: 'English', size_bytes: 42_000_000, download_bytes: 0, installed: true } });
+    await flush();
+    expect(root.textContent).toContain('English pack ready');
+  });
+
+  it('switches between sentences in the read-aloud split studio queue', async () => {
+    const root = await mount(
+      { activity: 'read_aloud', items: [{ text: 'Very well, thank you.' }, { text: 'We went for a walk.' }] },
+      { settings: { ui_language: 'en' } },
+    );
+    await flush();
+    expect(root.querySelector('.say')?.textContent).toBe('Very well, thank you.');
+    click(buttonWithText(root, 'Next'));
+    expect(root.querySelector('.say')?.textContent).toBe('We went for a walk.');
+  });
 });

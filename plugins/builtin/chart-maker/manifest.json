@@ -4,15 +4,15 @@
   "api_version": "1",
   "host_min_version": "0.10.0-alpha",
   "name": "Chart Maker",
-  "description": "Type a function and see its graph, with a Normal and a Scientific calculator, or find the function that draws a target graph.",
   "author_did": "did:peer:4zQmWJsTd59GJNhbQtse6XtcUU8wqS4BgQ2f4axw3P1GGw2G",
+  "description": "Interactive 2D and 3D graphing calculator with sliders, calculus, implicit/polar/parametric curves, WebGL surfaces, and graded graph, surface, slider, and target-point challenges.",
   "kinds": ["graded", "interactive"],
   "authoring": true,
   "scope": "course",
   "capabilities": [],
   "grader": {
-    "cid": "1144bfd2074e338a350b83951f2cac2ef29bb18fce350435ac3ab4dbb1c116b2",
-    "blake3": "1144bfd2074e338a350b83951f2cac2ef29bb18fce350435ac3ab4dbb1c116b2",
+    "cid": "481fbd813ef7cd8fca13de878bebefb7f3e695db6fb49f3278daf30d0d2b81d1",
+    "blake3": "481fbd813ef7cd8fca13de878bebefb7f3e695db6fb49f3278daf30d0d2b81d1",
     "entrypoint": "alex_grade"
   },
   "subject_tags": ["mathematics", "functions", "graphs"],

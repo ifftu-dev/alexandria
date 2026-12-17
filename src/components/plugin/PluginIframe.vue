@@ -123,6 +123,7 @@ defineExpose({
   sendCapabilityGranted,
   sendCapabilityRevoked,
   sendSubmitAck,
+  sendSpeechPackProgress,
 })
 
 const iframeEl = ref<HTMLIFrameElement | null>(null)
@@ -517,6 +518,14 @@ function sendSubmitAck(submissionCid: string, score: number | null) {
     api_version: API_VERSION,
     type: 'submit_ack',
     payload: { submission_cid: submissionCid, score },
+  })
+}
+
+function sendSpeechPackProgress(progress: { lang: string; model_id: string; downloaded: number; total: number }) {
+  sendHostMessage({
+    api_version: API_VERSION,
+    type: 'speech_pack_progress',
+    payload: progress,
   })
 }
 </script>

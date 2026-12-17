@@ -222,16 +222,96 @@ fn builtin_install_plan(
             }
         }
     }
-    let mut plan = Vec::new();
+    let mut pending: Vec<&'static registry::BuiltinBundle<'static>> = Vec::new();
     for bundle in builtins::BUILTIN_PLUGINS {
         let cid = verifier::compute_plugin_cid(bundle.manifest_json);
         let stored =
             registry::get_installed(db, &cid)?.is_some_and(|p| lifecycle::screen_present(&p));
         if chosen.contains(&cid) && !stored {
-            plan.push(bundle);
+            pending.push(bundle);
         }
     }
-    Ok(plan)
+    sort_bundles_topologically(pending)
+}
+
+/// Order bundles so every dependency installs before any bundle that depends
+/// on it, breaking ties alphabetically by display name (then plugin id).
+fn sort_bundles_topologically(
+    bundles: Vec<&'static registry::BuiltinBundle<'static>>,
+) -> Result<Vec<&'static registry::BuiltinBundle<'static>>, String> {
+    use std::collections::{BTreeMap, HashMap};
+
+    if bundles.len() <= 1 {
+        return Ok(bundles);
+    }
+
+    struct Node {
+        bundle: &'static registry::BuiltinBundle<'static>,
+        sort_key: (String, String),
+        deps: Vec<String>,
+    }
+
+    let mut nodes: HashMap<String, Node> = HashMap::with_capacity(bundles.len());
+    for bundle in bundles {
+        let m = manifest::parse_and_validate(bundle.manifest_json)?;
+        let sort_key = (m.name.to_lowercase(), m.id.clone());
+        nodes.insert(
+            m.id,
+            Node {
+                bundle,
+                sort_key,
+                deps: m.dependencies,
+            },
+        );
+    }
+
+    let mut in_degree: HashMap<String, usize> = HashMap::with_capacity(nodes.len());
+    let mut dependents: HashMap<String, Vec<String>> = HashMap::new();
+    for (id, node) in &nodes {
+        let mut deg = 0usize;
+        for dep in &node.deps {
+            if nodes.contains_key(dep) && dep != id {
+                deg += 1;
+                dependents.entry(dep.clone()).or_default().push(id.clone());
+            }
+        }
+        in_degree.insert(id.clone(), deg);
+    }
+
+    let mut ready: BTreeMap<(String, String), String> = BTreeMap::new();
+    for (id, &deg) in &in_degree {
+        if deg == 0 {
+            ready.insert(nodes[id].sort_key.clone(), id.clone());
+        }
+    }
+
+    let mut ordered = Vec::with_capacity(nodes.len());
+    while let Some((_, id)) = ready.pop_first() {
+        ordered.push(nodes[&id].bundle);
+        if let Some(children) = dependents.get(&id) {
+            for child in children {
+                if let Some(d) = in_degree.get_mut(child) {
+                    *d = d.saturating_sub(1);
+                    if *d == 0 {
+                        ready.insert(nodes[child].sort_key.clone(), child.clone());
+                    }
+                }
+            }
+        }
+    }
+
+    // Fallback in the unlikely event of a cycle: append remaining alphabetically.
+    if ordered.len() < nodes.len() {
+        let placed: HashSet<&str> = ordered.iter().map(|b| b.slug).collect();
+        let mut rest: Vec<&Node> = nodes
+            .values()
+            .filter(|n| !placed.contains(n.bundle.slug))
+            .collect();
+        rest.sort_by(|a, b| a.sort_key.cmp(&b.sort_key));
+        ordered.extend(rest.into_iter().map(|n| n.bundle));
+    }
+
+    Ok(ordered)
 }
 
 /// The built-in bundles enrolling in `course_id` stores: what its plugin
@@ -253,13 +333,57 @@ fn required_plugins(
     store: &DeviceStore,
 ) -> Result<Vec<RequiredPlugin>, String> {
     let refs = registry::course_plugin_refs(db, course_id)?;
+    let install_plan = builtin_install_plan(db, &refs)?;
+    let plan_rank: std::collections::HashMap<String, usize> = install_plan
+        .iter()
+        .enumerate()
+        .filter_map(|(idx, b)| {
+            manifest::parse_and_validate(b.manifest_json)
+                .ok()
+                .map(|m| (m.id, idx))
+        })
+        .collect();
+
+    let mut ordered_refs = refs;
+    ordered_refs.sort_by(|a, b| {
+        let rank_a = plan_rank.get(&a.plugin_id).copied().unwrap_or(usize::MAX);
+        let rank_b = plan_rank.get(&b.plugin_id).copied().unwrap_or(usize::MAX);
+        rank_a
+            .cmp(&rank_b)
+            .then_with(|| a.plugin_id.cmp(&b.plugin_id))
+    });
+
     let mut counted: HashSet<&'static str> = HashSet::new();
-    let mut out = Vec::with_capacity(refs.len());
-    for plugin_ref in refs {
+    let mut out = Vec::with_capacity(ordered_refs.len());
+    for plugin_ref in ordered_refs {
         let plan = builtin_install_plan(db, std::slice::from_ref(&plugin_ref))?;
         let size_bytes = download_size(&plan, &mut counted, store);
         out.push(required_plugin(db, plugin_ref, size_bytes)?);
     }
+    // Keep pending plugins in exact install-plan order (top-to-bottom), and
+    // already-installed plugins sorted alphabetically by display name below.
+    out.sort_by(|a, b| {
+        let rank_a = if a.installed {
+            usize::MAX
+        } else {
+            plan_rank
+                .get(&a.plugin_id)
+                .copied()
+                .unwrap_or(usize::MAX - 1)
+        };
+        let rank_b = if b.installed {
+            usize::MAX
+        } else {
+            plan_rank
+                .get(&b.plugin_id)
+                .copied()
+                .unwrap_or(usize::MAX - 1)
+        };
+        rank_a
+            .cmp(&rank_b)
+            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+            .then_with(|| a.plugin_id.cmp(&b.plugin_id))
+    });
     Ok(out)
 }
 
@@ -2565,6 +2689,64 @@ pub(crate) mod install_on_use_tests {
         }
         let required = required_plugins(&db, "c", &empty).unwrap();
         assert!(required.iter().all(|p| p.installed && p.size_bytes == 0));
+    }
+
+    #[test]
+    fn required_plugins_and_install_plan_share_sorted_topological_order() {
+        let (db, _dir) = fresh();
+        db.conn()
+            .execute_batch(
+                "INSERT INTO courses (id, title, author_address) VALUES ('c-order', 'Order', 'a');
+                 INSERT INTO course_chapters (id, course_id, title, position) VALUES ('ch-order', 'c-order', 'Ch', 0);",
+            )
+            .unwrap();
+        // Insert out of alphabetical order with a dependency-bearing plugin
+        // (`editors` depends on the four language editors).
+        for (idx, slug) in ["workout-assist", "chart-maker", "editors", "music-reviews"]
+            .iter()
+            .enumerate()
+        {
+            let r = plugin_ref(slug);
+            db.conn()
+                .execute(
+                    "INSERT INTO course_elements (id, chapter_id, title, element_type, position, plugin_id, plugin_min_version) \
+                     VALUES (?1, 'ch-order', ?1, 'plugin', ?2, ?3, ?4)",
+                    rusqlite::params![format!("el-{idx}"), idx as i64, r.plugin_id, r.min_version],
+                )
+                .unwrap();
+        }
+
+        let plan = course_install_plan(&db, "c-order").unwrap();
+        let plan_slugs: Vec<&str> = plan.iter().map(|b| b.slug).collect();
+        let pos = |slug: &str| plan_slugs.iter().position(|s| *s == slug).unwrap();
+        // Every language editor dependency precedes the `editors` collection.
+        for dep in [
+            "editor-cpp",
+            "editor-javascript",
+            "editor-python",
+            "editor-typescript",
+        ] {
+            assert!(pos(dep) < pos("editors"), "{dep} must precede editors");
+        }
+        // Independent plugins install strictly alphabetically by display name:
+        // Chart Maker < Music Reviews < Workout Assist.
+        assert!(pos("chart-maker") < pos("music-reviews"));
+        assert!(pos("music-reviews") < pos("workout-assist"));
+
+        // Displayed required_plugins order matches the exact install-plan order.
+        let required =
+            required_plugins(&db, "c-order", crate::plugins::files::test_store()).unwrap();
+        let req_ids: Vec<&str> = required.iter().map(|r| r.plugin_id.as_str()).collect();
+        let plan_ids: Vec<String> = plan
+            .iter()
+            .map(|b| manifest::parse_and_validate(b.manifest_json).unwrap().id)
+            .collect();
+        let filtered_plan_ids: Vec<&str> = plan_ids
+            .iter()
+            .map(String::as_str)
+            .filter(|id| req_ids.contains(id))
+            .collect();
+        assert_eq!(req_ids, filtered_plan_ids);
     }
 
     #[test]

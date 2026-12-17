@@ -151,6 +151,7 @@
         flex: 1;
         min-height: 180px;
         overflow: hidden;
+        direction: ltr;
         /* Horizontal drags peek along the timeline instead of moving the page. */
         touch-action: none;
         cursor: grab;
@@ -293,6 +294,9 @@
       .hint.warn {
         border-color: var(--near);
       }
+      .hint.dismissible {
+        cursor: pointer;
+      }
       .hint .btn {
         margin-left: 8px;
       }
@@ -350,7 +354,7 @@
       }
       .cells {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(58px, 1fr));
+        grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
         gap: 6px;
         margin: 16px 0;
       }
@@ -404,8 +408,8 @@
       }
       .ear b {
         grid-row: span 2;
-        min-width: 2.6ch;
-        font-size: 26px;
+        min-width: 3.2ch;
+        font-size: clamp(18px, 5vw, 26px);
         font-weight: 750;
         line-height: 1;
         text-align: center;

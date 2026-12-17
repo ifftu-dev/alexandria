@@ -214,9 +214,46 @@ describe('stored configuration', () => {
 
   it('drops what it cannot use', () => {
     expect(
-      readConfig({ functions: ['x', 3, ' ', 'a', 'b', 'c'], x_min: 2, x_max: 1, y_min: 0, angle: 'grad', mode_lock: 'yes' }),
-    ).toEqual({ functions: ['x', 'a', 'b', 'c'], x: null, y: null, angle: 'rad', modeLock: false, target: '' })
+      readConfig({ functions: ['x', 3, ' ', 'a', 'b', 'c'], x_min: 2, x_max: 1, y_min: 0, z_min: 4, z_max: 2, angle: 'grad', mode_lock: 'yes' }),
+    ).toMatchObject({ functions: ['x', 'a', 'b', 'c'], x: null, y: null, z: null, angle: 'rad', modeLock: false, target: '' })
     expect(readConfig(null)).toEqual(readConfig({}))
+  })
+
+  it('round-trips 3D, slider, and target-point challenge configurations', () => {
+    const ch3d = {
+      functions: ['z = x^2 + y^2'],
+      x_min: -4,
+      x_max: 4,
+      y_min: -4,
+      y_max: 4,
+      z_min: -2,
+      z_max: 10,
+      angle: 'rad',
+      mode: '3d',
+      challenge_type: 'match3d',
+      target: 'z = x^2/4 - y^2/4',
+    }
+    expect(writeConfig(readConfig(ch3d))).toEqual(ch3d)
+
+    const chSliders = {
+      angle: 'rad',
+      challenge_type: 'sliders',
+      target: '2*sin(x) + 1',
+      template: 'a*sin(x) + b',
+      sliders: [{ name: 'a', value: 1, min: -5, max: 5, step: 0.1 }],
+      target_sliders: { a: 2, b: 1 },
+    }
+    expect(writeConfig(readConfig(chSliders))).toEqual(chSliders)
+
+    const chPoints = {
+      angle: 'rad',
+      challenge_type: 'points',
+      target_points: [
+        [0, 1],
+        [2, 5],
+      ],
+    }
+    expect(writeConfig(readConfig(chPoints))).toEqual(chPoints)
   })
 
   it('keeps one starting function in a challenge', () => {

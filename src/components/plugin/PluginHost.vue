@@ -48,7 +48,7 @@ import { announceCredentialsChanged } from '@/composables/credentialEvents'
 import PluginIframe from './PluginIframe.vue'
 import PermissionPrompt from './PermissionPrompt.vue'
 import { AppSpinner, AppAlert, AppButton } from '@/components/ui'
-import type { SpeechCheckResult } from '@/types'
+import type { SpeechCheckResult, SpeechPack, SpeechPackProgress } from '@/types'
 import type {
   Element,
   ElementProgress,
@@ -104,7 +104,7 @@ const { t } = useI18n()
 const { invoke } = useLocalApi()
 const { safeMode, allowPersistentGrants, isPluginBlocked, resolveGrantScope } = usePluginSafeMode()
 const profiles = useProfiles()
-const { refresh: refreshNetwork } = useNetwork()
+const { metered, refresh: refreshNetwork } = useNetwork()
 
 /** What `plugin_download_state` reports before the plugin is stored. */
 interface DownloadInfo {
@@ -867,6 +867,33 @@ function speechCheckArgs(payload: unknown): { lang: string; text: string; pcm16B
   return { lang, text, pcm16B64: pcm }
 }
 
+function requestedSpeechLang(payload: unknown): string {
+  if (payload && typeof payload === 'object') {
+    const raw = (payload as Record<string, unknown>).lang
+    if (typeof raw === 'string' && raw.trim()) return raw.trim().toLowerCase()
+  }
+  return 'en'
+}
+
+function matchSpeechPack(packs: SpeechPack[], lang: string): SpeechPack | null {
+  const code = lang.toLowerCase()
+  const base = code.split('-')[0] ?? code
+  return (
+    packs.find(p => p.lang.toLowerCase() === code && !p.upgrades)
+    ?? packs.find(p => p.lang.toLowerCase() === base && !p.upgrades)
+    ?? packs.find(p => p.lang.toLowerCase() === code)
+    ?? null
+  )
+}
+
+let unlistenSpeechPack: UnlistenFn | null = null
+onBeforeUnmount(() => {
+  if (unlistenSpeechPack) {
+    unlistenSpeechPack()
+    unlistenSpeechPack = null
+  }
+})
+
 async function onEmitEvent(requestId: number, type: string, payload: unknown) {
   if (type === 'author_config') {
     if (props.mode !== 'author' || !manifest.value?.authoring || !payload || typeof payload !== 'object') {
@@ -967,6 +994,48 @@ async function onEmitEvent(requestId: number, type: string, payload: unknown) {
       iframeRef.value?.resolveEvent(requestId, result)
     } catch (e) {
       iframeRef.value?.resolveEvent(requestId, null, String(e))
+    }
+    return
+  }
+  if (type === 'speech_pack_status') {
+    const lang = requestedSpeechLang(payload)
+    try {
+      const packs = await invoke<SpeechPack[]>('speech_packs_list')
+      iframeRef.value?.resolveEvent(requestId, {
+        pack: matchSpeechPack(packs, lang),
+        metered: metered.value,
+      })
+    } catch (e) {
+      iframeRef.value?.resolveEvent(requestId, null, String(e))
+    }
+    return
+  }
+  if (type === 'speech_pack_install') {
+    const lang = requestedSpeechLang(payload)
+    if (unlistenSpeechPack) {
+      unlistenSpeechPack()
+      unlistenSpeechPack = null
+    }
+    try {
+      unlistenSpeechPack = await listen<SpeechPackProgress>('speech-pack-progress', (event) => {
+        const p = event.payload
+        if (!p || typeof p.downloaded !== 'number' || typeof p.total !== 'number') return
+        const pLang = typeof p.lang === 'string' ? p.lang.toLowerCase() : ''
+        if (!pLang || pLang === lang || pLang.split('-')[0] === lang.split('-')[0]) {
+          iframeRef.value?.sendSpeechPackProgress(p)
+        }
+      })
+      const packs = await invoke<SpeechPack[]>('speech_pack_install', { lang })
+      iframeRef.value?.resolveEvent(requestId, {
+        pack: matchSpeechPack(packs, lang),
+      })
+    } catch (e) {
+      iframeRef.value?.resolveEvent(requestId, null, String(e))
+    } finally {
+      if (unlistenSpeechPack) {
+        unlistenSpeechPack()
+        unlistenSpeechPack = null
+      }
     }
     return
   }

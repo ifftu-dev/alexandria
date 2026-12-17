@@ -277,6 +277,13 @@ const FALLBACK = {
  * Chart colours from the host theme. `read(name)` returns a CSS custom
  * property's value ('' when unset), e.g. from getComputedStyle.
  */
+export const EXTRA_PALETTE = ['#0ea5e9', '#a855f7', '#ec4899', '#14b8a6', '#f97316', '#6366f1']
+
+export function curveColor(colours, index) {
+  const palette = [...colours.curves, ...EXTRA_PALETTE]
+  return palette[((index % palette.length) + palette.length) % palette.length]
+}
+
 export function chartColors(read, dark = false) {
   const fallback = dark ? FALLBACK.dark : FALLBACK.light
   const token = (name) => read(`--theme-${name}`).trim() || fallback[name]
@@ -288,6 +295,179 @@ export function chartColors(read, dark = false) {
     label: token('foreground'),
     labelBackground: token('card'),
   }
+}
+
+// ── Marching Squares (2D implicit curves & inequalities) ────────────────────
+
+// Lookup table for marching squares edge crossings (bitmask: BL=1, BR=2, TR=4, TL=8).
+// Edges: 0=bottom(BL-BR), 1=right(BR-TR), 2=top(TR-TL), 3=left(TL-BL).
+const MS_TABLE = [
+  [],
+  [[3, 0]],
+  [[0, 1]],
+  [[3, 1]],
+  [[1, 2]],
+  [[3, 2], [0, 1]],
+  [[0, 2]],
+  [[3, 2]],
+  [[2, 3]],
+  [[0, 2]],
+  [[0, 3], [1, 2]],
+  [[1, 2]],
+  [[1, 3]],
+  [[0, 1]],
+  [[3, 0]],
+  [],
+]
+
+export function sampleImplicit2d(fnXY, view, cols = 96, rows = 72) {
+  const dx = (view.xMax - view.xMin) / cols
+  const dy = (view.yMax - view.yMin) / rows
+  const grid = new Float64Array((cols + 1) * (rows + 1))
+  for (let j = 0; j <= rows; j++) {
+    const y = view.yMin + j * dy
+    for (let i = 0; i <= cols; i++) {
+      const x = view.xMin + i * dx
+      let v
+      try {
+        v = fnXY(x, y)
+      } catch {
+        v = NaN
+      }
+      grid[j * (cols + 1) + i] = Number.isFinite(v) ? v : NaN
+    }
+  }
+
+  const segments = []
+  const interp = (a, b, va, vb) => {
+    const denom = vb - va
+    if (Math.abs(denom) < 1e-12) return (a + b) * 0.5
+    const t = Math.max(0, Math.min(1, -va / denom))
+    return a + t * (b - a)
+  }
+
+  for (let j = 0; j < rows; j++) {
+    const y0 = view.yMin + j * dy
+    const y1 = y0 + dy
+    for (let i = 0; i < cols; i++) {
+      const idx = j * (cols + 1) + i
+      const vBL = grid[idx]
+      const vBR = grid[idx + 1]
+      const vTR = grid[idx + cols + 2]
+      const vTL = grid[idx + cols + 1]
+      if (Number.isNaN(vBL) || Number.isNaN(vBR) || Number.isNaN(vTR) || Number.isNaN(vTL)) continue
+      const mask = (vBL >= 0 ? 1 : 0) | (vBR >= 0 ? 2 : 0) | (vTR >= 0 ? 4 : 0) | (vTL >= 0 ? 8 : 0)
+      const pairs = MS_TABLE[mask]
+      if (!pairs.length) continue
+      const x0 = view.xMin + i * dx
+      const x1 = x0 + dx
+      const edgePt = (e) => {
+        if (e === 0) return [interp(x0, x1, vBL, vBR), y0]
+        if (e === 1) return [x1, interp(y0, y1, vBR, vTR)]
+        if (e === 2) return [interp(x1, x0, vTR, vTL), y1]
+        return [x0, interp(y1, y0, vTL, vBL)]
+      }
+      for (const [eA, eB] of pairs) segments.push([edgePt(eA), edgePt(eB)])
+    }
+  }
+  return { segments, grid, cols, rows, dx, dy }
+}
+
+/** Find auto-highlighted key points (roots, y-intercept, local extrema, intersections). */
+export function findKeyPoints(items, view) {
+  const pts = []
+  const explicit = items.filter((it) => it && it.kind === 'explicit' && typeof it.fn === 'function' && !it.hidden)
+  const N = 160
+  const dx = (view.xMax - view.xMin) / N
+
+  const pushUnique = (pt) => {
+    if (!Number.isFinite(pt.x) || !Number.isFinite(pt.y)) return
+    if (pt.x < view.xMin || pt.x > view.xMax || pt.y < view.yMin || pt.y > view.yMax) return
+    const tolX = (view.xMax - view.xMin) * 0.015
+    const tolY = (view.yMax - view.yMin) * 0.015
+    if (pts.some((p) => Math.abs(p.x - pt.x) < tolX && Math.abs(p.y - pt.y) < tolY)) return
+    pts.push(pt)
+  }
+
+  // Bisect f(x) = 0 on [a, b]
+  const bisect = (f, a, b) => {
+    let lo = a
+    let hi = b
+    let flo = f(lo)
+    for (let k = 0; k < 20; k++) {
+      const mid = 0.5 * (lo + hi)
+      const fm = f(mid)
+      if (!Number.isFinite(fm)) return NaN
+      if (flo * fm <= 0) hi = mid
+      else {
+        lo = mid
+        flo = fm
+      }
+    }
+    return 0.5 * (lo + hi)
+  }
+
+  for (const item of explicit) {
+    const f = (x) => evaluate(item.fn, x)
+    // y-intercept
+    if (view.xMin <= 0 && view.xMax >= 0) {
+      const y0 = f(0)
+      if (!Number.isNaN(y0)) pushUnique({ x: 0, y: y0, kind: 'intercept', index: item.colorIndex })
+    }
+    let prevX = view.xMin
+    let prevY = f(prevX)
+    let prevSlope = NaN
+    for (let i = 1; i <= N && pts.length < 36; i++) {
+      const x = view.xMin + i * dx
+      const y = f(x)
+      if (!Number.isNaN(prevY) && !Number.isNaN(y)) {
+        // Root (x-intercept)
+        if (prevY * y < 0 && Math.abs(y - prevY) < (view.yMax - view.yMin) * 2) {
+          const rx = bisect(f, prevX, x)
+          if (Number.isFinite(rx)) pushUnique({ x: rx, y: 0, kind: 'root', index: item.colorIndex })
+        } else if (Math.abs(y) < (view.yMax - view.yMin) * 1e-4) {
+          pushUnique({ x, y: 0, kind: 'root', index: item.colorIndex })
+        }
+        // Local extremum via slope sign change
+        const slope = (y - prevY) / dx
+        if (Number.isFinite(prevSlope) && prevSlope * slope < 0 && Math.abs(slope - prevSlope) < 1e4) {
+          const mx = prevX
+          const my = f(mx)
+          if (!Number.isNaN(my)) pushUnique({ x: mx, y: my, kind: 'extremum', index: item.colorIndex })
+        }
+        prevSlope = slope
+      } else {
+        prevSlope = NaN
+      }
+      prevX = x
+      prevY = y
+    }
+  }
+
+  // Pairwise intersections between explicit curves
+  for (let a = 0; a < explicit.length; a++) {
+    for (let b = a + 1; b < explicit.length; b++) {
+      const fa = (x) => evaluate(explicit[a].fn, x)
+      const fb = (x) => evaluate(explicit[b].fn, x)
+      const diff = (x) => fa(x) - fb(x)
+      let px = view.xMin
+      let pd = diff(px)
+      for (let i = 1; i <= N && pts.length < 48; i++) {
+        const x = view.xMin + i * dx
+        const d = diff(x)
+        if (Number.isFinite(pd) && Number.isFinite(d) && pd * d <= 0 && Math.abs(d - pd) < (view.yMax - view.yMin) * 2) {
+          const ix = bisect(diff, px, x)
+          const iy = fa(ix)
+          if (Number.isFinite(ix) && Number.isFinite(iy)) {
+            pushUnique({ x: ix, y: iy, kind: 'intersection', index: explicit[a].colorIndex })
+          }
+        }
+        px = x
+        pd = d
+      }
+    }
+  }
+  return pts
 }
 
 // ── Canvas ─────────────────────────────────────────────────────────────────
@@ -315,7 +495,255 @@ function usable(view) {
   return Object.values(view).every(Number.isFinite) && spans.every((s) => s > reach * 1e-12 && s < 1e15)
 }
 
-function drawChart(ctx, size, view, curves, colours, point) {
+function drawRichItems(ctx, size, view, items, colours, targetPoints, keyPoints) {
+  const { width, height } = size
+  const limit = height * 4
+  const colorOf = (item, fallbackIdx) =>
+    item.color || curveColor(colours, item.colorIndex ?? fallbackIdx)
+
+  items.forEach((item, idx) => {
+    if (!item || item.hidden) return
+    const col = colorOf(item, idx)
+    const alpha = typeof item.opacity === 'number' ? item.opacity : 1
+    ctx.save()
+    ctx.globalAlpha = alpha
+    ctx.strokeStyle = col
+    ctx.fillStyle = col
+    ctx.lineWidth = item.dashed ? 2.25 : 2.25
+    ctx.lineJoin = 'round'
+    ctx.lineCap = 'round'
+    if (item.dashed) ctx.setLineDash([7, 5])
+
+    if (item.kind === 'explicit' && typeof item.fn === 'function') {
+      ctx.beginPath()
+      for (const segment of sampleCurve(item.fn, view, Math.round(width))) {
+        segment.forEach(([x, y], i) => {
+          const [sx, sy] = toScreen(view, size, x, y)
+          const clamped = Math.min(Math.max(sy, -limit), height + limit)
+          if (i === 0) ctx.moveTo(sx, clamped)
+          else ctx.lineTo(sx, clamped)
+        })
+      }
+      ctx.stroke()
+    } else if (item.kind === 'integral' && typeof item.fn === 'function') {
+      // Shaded area under curve from lo to hi
+      const [a, b] = item.getRange ? item.getRange() : [0, 1]
+      if (Number.isFinite(a) && Number.isFinite(b) && a !== b) {
+        const lo = Math.min(a, b)
+        const hi = Math.max(a, b)
+        const steps = 120
+        const [, y0] = toScreen(view, size, lo, 0)
+        ctx.save()
+        ctx.globalAlpha = 0.22 * alpha
+        ctx.beginPath()
+        ctx.moveTo(toScreen(view, size, lo, 0)[0], y0)
+        for (let i = 0; i <= steps; i++) {
+          const x = lo + ((hi - lo) * i) / steps
+          const y = evaluate(item.fn, x)
+          if (Number.isFinite(y)) {
+            const [sx, sy] = toScreen(view, size, x, y)
+            ctx.lineTo(sx, Math.min(Math.max(sy, -limit), height + limit))
+          }
+        }
+        ctx.lineTo(toScreen(view, size, hi, 0)[0], y0)
+        ctx.closePath()
+        ctx.fill()
+        ctx.restore()
+      }
+      // Draw integrand curve on top
+      ctx.beginPath()
+      for (const segment of sampleCurve(item.fn, view, Math.round(width))) {
+        segment.forEach(([x, y], i) => {
+          const [sx, sy] = toScreen(view, size, x, y)
+          const clamped = Math.min(Math.max(sy, -limit), height + limit)
+          if (i === 0) ctx.moveTo(sx, clamped)
+          else ctx.lineTo(sx, clamped)
+        })
+      }
+      ctx.stroke()
+    } else if (item.kind === 'polar' && typeof item.fn === 'function') {
+      const tMin = item.thetaMin ?? 0
+      const tMax = item.thetaMax ?? Math.PI * 2
+      const steps = 480
+      ctx.beginPath()
+      let open = false
+      for (let i = 0; i <= steps; i++) {
+        const th = tMin + ((tMax - tMin) * i) / steps
+        const r = evaluate(item.fn, th)
+        if (!Number.isFinite(r)) {
+          open = false
+          continue
+        }
+        const [sx, sy] = toScreen(view, size, r * Math.cos(th), r * Math.sin(th))
+        if (!open) {
+          ctx.moveTo(sx, sy)
+          open = true
+        } else {
+          ctx.lineTo(sx, sy)
+        }
+      }
+      ctx.stroke()
+    } else if (item.kind === 'parametric2d' && typeof item.fn === 'function') {
+      const tMin = item.tMin ?? 0
+      const tMax = item.tMax ?? Math.PI * 2
+      const steps = 400
+      ctx.beginPath()
+      let open = false
+      for (let i = 0; i <= steps; i++) {
+        const t = tMin + ((tMax - tMin) * i) / steps
+        let pair
+        try {
+          pair = item.fn(t)
+        } catch {
+          pair = [NaN, NaN]
+        }
+        const [x, y] = pair
+        if (!Number.isFinite(x) || !Number.isFinite(y)) {
+          open = false
+          continue
+        }
+        const [sx, sy] = toScreen(view, size, x, y)
+        if (!open) {
+          ctx.moveTo(sx, sy)
+          open = true
+        } else {
+          ctx.lineTo(sx, sy)
+        }
+      }
+      ctx.stroke()
+    } else if (item.kind === 'implicit2d' && typeof item.fnXY === 'function') {
+      const { segments } = sampleImplicit2d(item.fnXY, view, 96, 72)
+      ctx.beginPath()
+      for (const [[x1, y1], [x2, y2]] of segments) {
+        const [sx1, sy1] = toScreen(view, size, x1, y1)
+        const [sx2, sy2] = toScreen(view, size, x2, y2)
+        ctx.moveTo(sx1, sy1)
+        ctx.lineTo(sx2, sy2)
+      }
+      ctx.stroke()
+    } else if (item.kind === 'inequality2d' && typeof item.fnXY === 'function') {
+      const { segments, grid, cols, rows } = sampleImplicit2d(item.fnXY, view, 84, 64)
+      const op = item.cmpOp
+      const match = (v) =>
+        op === '<' ? v < 0 : op === '<=' ? v <= 0 : op === '>' ? v > 0 : v >= 0
+      const cellW = width / cols
+      const cellH = height / rows
+      ctx.save()
+      ctx.globalAlpha = 0.16 * alpha
+      for (let j = 0; j < rows; j++) {
+        for (let i = 0; i < cols; i++) {
+          const idx0 = j * (cols + 1) + i
+          const v = 0.25 * (grid[idx0] + grid[idx0 + 1] + grid[idx0 + cols + 1] + grid[idx0 + cols + 2])
+          if (Number.isFinite(v) && match(v)) {
+            const py = height - (j + 1) * cellH
+            ctx.fillRect(i * cellW, py, cellW + 0.6, cellH + 0.6)
+          }
+        }
+      }
+      ctx.restore()
+      // Boundary curve (dashed for strict < / >, solid for <= / >=)
+      if (op === '<' || op === '>') ctx.setLineDash([6, 4])
+      ctx.beginPath()
+      for (const [[x1, y1], [x2, y2]] of segments) {
+        const [sx1, sy1] = toScreen(view, size, x1, y1)
+        const [sx2, sy2] = toScreen(view, size, x2, y2)
+        ctx.moveTo(sx1, sy1)
+        ctx.lineTo(sx2, sy2)
+      }
+      ctx.stroke()
+    } else if (item.kind === 'inequality_chain' && typeof item.testXY === 'function') {
+      const cols = 72
+      const rows = 56
+      const dx = (view.xMax - view.xMin) / cols
+      const dy = (view.yMax - view.yMin) / rows
+      const cellW = width / cols
+      const cellH = height / rows
+      ctx.save()
+      ctx.globalAlpha = 0.18 * alpha
+      for (let j = 0; j < rows; j++) {
+        const y = view.yMin + (j + 0.5) * dy
+        for (let i = 0; i < cols; i++) {
+          const x = view.xMin + (i + 0.5) * dx
+          if (item.testXY(x, y)) {
+            ctx.fillRect(i * cellW, height - (j + 1) * cellH, cellW + 0.6, cellH + 0.6)
+          }
+        }
+      }
+      ctx.restore()
+    } else if (item.kind === 'point2d' && typeof item.evalPoint === 'function') {
+      const [x, y] = item.evalPoint()
+      if (Number.isFinite(x) && Number.isFinite(y)) {
+        const [sx, sy] = toScreen(view, size, x, y)
+        ctx.beginPath()
+        ctx.arc(sx, sy, 5.5, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.lineWidth = 2
+        ctx.strokeStyle = colours.labelBackground
+        ctx.stroke()
+      }
+    } else if (item.kind === 'vector2d' && typeof item.evalPoint === 'function') {
+      const [vx, vy] = item.evalPoint()
+      if (Number.isFinite(vx) && Number.isFinite(vy)) {
+        const [ox, oy] = toScreen(view, size, 0, 0)
+        const [tx, ty] = toScreen(view, size, vx, vy)
+        ctx.beginPath()
+        ctx.moveTo(ox, oy)
+        ctx.lineTo(tx, ty)
+        ctx.stroke()
+        const ang = Math.atan2(ty - oy, tx - ox)
+        const head = 10
+        ctx.beginPath()
+        ctx.moveTo(tx, ty)
+        ctx.lineTo(tx - head * Math.cos(ang - 0.45), ty - head * Math.sin(ang - 0.45))
+        ctx.lineTo(tx - head * Math.cos(ang + 0.45), ty - head * Math.sin(ang + 0.45))
+        ctx.closePath()
+        ctx.fill()
+      }
+    }
+    ctx.restore()
+  })
+
+  // Auto-highlighted key points (roots, intercepts, extrema, intersections)
+  if (keyPoints?.length) {
+    ctx.save()
+    for (const kp of keyPoints) {
+      const [sx, sy] = toScreen(view, size, kp.x, kp.y)
+      if (sx < 4 || sx > width - 4 || sy < 4 || sy > height - 4) continue
+      ctx.beginPath()
+      ctx.arc(sx, sy, 3.8, 0, Math.PI * 2)
+      ctx.fillStyle = colours.labelBackground
+      ctx.fill()
+      ctx.lineWidth = 2
+      ctx.strokeStyle = curveColor(colours, kp.index ?? 0)
+      ctx.stroke()
+    }
+    ctx.restore()
+  }
+
+  // Pass-through target challenge points (gold rings)
+  if (targetPoints?.length) {
+    ctx.save()
+    const targetColor = colours.curves[3]
+    for (const pt of targetPoints) {
+      const [x, y] = pt
+      const [sx, sy] = toScreen(view, size, x, y)
+      ctx.beginPath()
+      ctx.arc(sx, sy, 7, 0, Math.PI * 2)
+      ctx.fillStyle = colours.labelBackground
+      ctx.fill()
+      ctx.lineWidth = 2.5
+      ctx.strokeStyle = targetColor
+      ctx.stroke()
+      ctx.beginPath()
+      ctx.arc(sx, sy, 2.5, 0, Math.PI * 2)
+      ctx.fillStyle = targetColor
+      ctx.fill()
+    }
+    ctx.restore()
+  }
+}
+
+function drawChart(ctx, size, view, curves, colours, point, items = null, targetPoints = null, keyPoints = null) {
   const { width, height } = size
   ctx.clearRect(0, 0, width, height)
   // About one grid line every 90 px across and 70 px down.
@@ -358,26 +786,31 @@ function drawChart(ctx, size, view, curves, colours, point) {
   }
   ctx.stroke()
 
-  // Curves. Off-screen points are pulled in to a few chart-heights away so
-  // the canvas never sees astronomically large coordinates.
-  const limit = height * 4
-  ctx.lineWidth = 2.25
-  ctx.lineJoin = 'round'
-  ctx.lineCap = 'round'
-  curves.forEach((fn, index) => {
-    if (typeof fn !== 'function') return
-    ctx.strokeStyle = colours.curves[index % colours.curves.length]
-    ctx.beginPath()
-    for (const segment of sampleCurve(fn, view, Math.round(width))) {
-      segment.forEach(([x, y], i) => {
-        const [sx, sy] = toScreen(view, size, x, y)
-        const clamped = Math.min(Math.max(sy, -limit), height + limit)
-        if (i === 0) ctx.moveTo(sx, clamped)
-        else ctx.lineTo(sx, clamped)
-      })
-    }
-    ctx.stroke()
-  })
+  if (items && items.length > 0) {
+    drawRichItems(ctx, size, view, items, colours, targetPoints, keyPoints)
+  } else {
+    // Legacy Curves. Off-screen points are pulled in to a few chart-heights away so
+    // the canvas never sees astronomically large coordinates.
+    const limit = height * 4
+    ctx.lineWidth = 2.25
+    ctx.lineJoin = 'round'
+    ctx.lineCap = 'round'
+    curves.forEach((fn, index) => {
+      if (typeof fn !== 'function') return
+      ctx.strokeStyle = curveColor(colours, index)
+      ctx.beginPath()
+      for (const segment of sampleCurve(fn, view, Math.round(width))) {
+        segment.forEach(([x, y], i) => {
+          const [sx, sy] = toScreen(view, size, x, y)
+          const clamped = Math.min(Math.max(sy, -limit), height + limit)
+          if (i === 0) ctx.moveTo(sx, clamped)
+          else ctx.lineTo(sx, clamped)
+        })
+      }
+      ctx.stroke()
+    })
+    if (targetPoints?.length) drawRichItems(ctx, size, view, [], colours, targetPoints, [])
+  }
 
   // Tick labels hug the axes, or the chart's edge when an axis is off-screen.
   // They sit over the curves with a halo so a crossing line never hides one.
@@ -422,7 +855,7 @@ function drawChart(ctx, size, view, curves, colours, point) {
 function drawReadout(ctx, size, view, colours, point, xStep, yStep) {
   const [px, py] = toScreen(view, size, point.x, point.y)
   if (px < -10 || px > size.width + 10 || py < -10 || py > size.height + 10) return
-  const colour = colours.curves[point.index % colours.curves.length]
+  const colour = curveColor(colours, point.index)
   ctx.beginPath()
   ctx.arc(px, py, 5, 0, Math.PI * 2)
   ctx.fillStyle = colour
@@ -469,6 +902,10 @@ export function createChart(canvas, options = {}) {
   const ctx = canvas.getContext('2d')
   const xRange = options.xRange ?? DEFAULT_X_RANGE
   let curves = []
+  let items = null
+  let targetPoints = null
+  let showKeyPoints = true
+  let cachedKeyPoints = []
   let framed = Boolean(options.view)
   let home = options.view ? { ...options.view } : frameFor([], xRange)
   let view = { ...home }
@@ -499,7 +936,8 @@ export function createChart(canvas, options = {}) {
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
     const style = getComputedStyle(canvas)
     const colours = chartColors((name) => style.getPropertyValue(name), prefersDark())
-    drawChart(ctx, size, view, curves, colours, point)
+    cachedKeyPoints = showKeyPoints && items?.length ? findKeyPoints(items, view) : []
+    drawChart(ctx, size, view, curves, colours, point, items, targetPoints, cachedKeyPoints)
   }
 
   function schedule() {
@@ -573,7 +1011,19 @@ export function createChart(canvas, options = {}) {
     if (pointers.size === 0) canvas.style.cursor = 'grab'
     if (event.type === 'pointerup' && tap && pointers.size === 0 && Date.now() - tap.time < TAP_MS) {
       const p = local(event)
-      point = nearestPoint(curves, view, sizeOf(), p.x, p.y)
+      const sz = sizeOf()
+      // Snap to highlighted key points first if within 14 px
+      let snapped = null
+      let snapDist = 14
+      for (const kp of cachedKeyPoints) {
+        const [sx, sy] = toScreen(view, sz, kp.x, kp.y)
+        const d = Math.hypot(sx - p.x, sy - p.y)
+        if (d < snapDist) {
+          snapDist = d
+          snapped = { index: kp.index ?? 0, x: kp.x, y: kp.y, kind: kp.kind }
+        }
+      }
+      point = snapped ?? nearestPoint(curves, view, sz, p.x, p.y)
       schedule()
       options.onPoint?.(point)
     }
@@ -608,6 +1058,7 @@ export function createChart(canvas, options = {}) {
   const chart = {
     /** Replaces the curves; the first curve with values frames the chart. */
     setCurves(next) {
+      items = null
       curves = [...next]
       if (!framed && hasValues(curves, xRange)) {
         home = frameFor(curves, xRange)
@@ -616,6 +1067,31 @@ export function createChart(canvas, options = {}) {
       }
       refreshPoint()
       redraw()
+    },
+    /** Replaces rich 2D items (explicit, polar, parametric, implicit, inequalities, integrals, points). */
+    setItems(nextItems, nextTargetPoints = null) {
+      items = nextItems ? [...nextItems] : null
+      targetPoints = nextTargetPoints?.length ? nextTargetPoints : null
+      curves = (items ?? []).map((it) => (it && !it.hidden && typeof it.fn === 'function' ? it.fn : null))
+      if (!framed && hasValues(curves, xRange)) {
+        home = frameFor(curves, xRange)
+        view = { ...home }
+        framed = true
+      }
+      refreshPoint()
+      redraw()
+    },
+    setShowKeyPoints(on) {
+      showKeyPoints = Boolean(on)
+      redraw()
+    },
+    exportPng() {
+      redraw()
+      try {
+        return canvas.toDataURL('image/png')
+      } catch {
+        return null
+      }
     },
     /** Shows `next` and makes it the view Reset returns to. */
     setView(next) {

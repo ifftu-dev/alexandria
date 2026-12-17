@@ -5,10 +5,17 @@
 import {
   detectPitch,
   noteToMidi,
-  midiToFreq,
   freqToMidiFloat,
   midiToName,
+  scheduleNotes,
 } from './pitch.js'
+import {
+  isRtlLocale,
+  localizeMidi,
+  localizeNoteName,
+  normalizeLocale,
+  t,
+} from './i18n.js'
 
 const SCALE = [
   ['C4', 1],
@@ -33,6 +40,8 @@ const CLARITY = 0.78
 const SILENCE = 0.003
 const MIN_BPM = 40
 const MAX_BPM = 180
+/** Auto-hide the introductory canvas hint after this many milliseconds. */
+const HINT_AUTO_DISMISS_MS = 4500
 
 const el = (id) => document.getElementById(id)
 const stage = el('stage')
@@ -55,8 +64,9 @@ const write = (node, text) => {
   if (node.textContent !== text) node.textContent = text
 }
 
-let title = 'Warm-up scale'
-/** `{ name, midi, beat, duration, end, node, fill }`, in playing order. */
+let locale = 'en'
+let customTitle = null
+/** `{ name, midi, beat, duration, end, node, label, fill, result }`, in playing order. */
 let notes = []
 /** One per note: `{ status: 'pending' | 'ok' | 'bad', held, cents, played }`. */
 let marks = []
@@ -71,7 +81,10 @@ let cursor = 0
 let streak = 0
 let bestStreak = 0
 let best = null
-let micBlocked = ''
+let micBlocked = false
+let idleHintDismissed = false
+let idleHintTimer = null
+let lastScore = null
 /** Beats the learner has dragged the timeline ahead (positive) or back (negative)
  * to look at notes off the stage. Display only: judging always uses the real
  * play head, so peeking is locked while the tune moves. */
@@ -80,8 +93,44 @@ let peek = 0
 let pitch = null
 let guess = null
 
+const displayNote = (name) => localizeNoteName(name, locale)
+const displayMidi = (midi) => localizeMidi(midi, locale)
+
+function updateTempoUi() {
+  const still = phase === 'idle' || phase === 'finished'
+  el('bpm').textContent = t('bpm', locale, { bpm })
+  el('slower').setAttribute('aria-label', t('slower', locale))
+  el('faster').setAttribute('aria-label', t('faster', locale))
+  el('slower').disabled = !still || bpm <= MIN_BPM
+  el('faster').disabled = !still || bpm >= MAX_BPM
+}
+
+function applyLocale(next) {
+  locale = normalizeLocale(next)
+  document.documentElement.lang = locale
+  document.documentElement.dir = isRtlLocale(locale) ? 'rtl' : 'ltr'
+  el('title').textContent = customTitle || t('warm_up_scale', locale)
+  for (let i = 0; i < notes.length; i++) {
+    const note = notes[i]
+    note.label.textContent = displayNote(note.name)
+    const mark = marks[i]
+    if (mark && mark.status === 'bad') {
+      note.result.textContent =
+        mark.played && mark.played !== note.name ? displayNote(mark.played) : '✗'
+    }
+  }
+  updateTempoUi()
+  layout()
+  renderControls()
+  renderHint()
+  renderStats()
+  if (phase === 'finished' && !el('results').hidden && lastScore != null) {
+    showResults(lastScore)
+  }
+}
+
 // ---------- layout: time runs across, pitch runs up ----------
-let geometry = { hit: 0, perBeat: 200, y: () => 0, bar: 30 }
+let geometry = { hit: 0, perBeat: 200, y: () => 0, bar: 30, low: 58, high: 72 }
 function layout() {
   const width = stage.clientWidth
   const height = stage.clientHeight
@@ -108,7 +157,7 @@ function layout() {
       h(
         'div',
         { class: 'lane', style: `top:${geometry.y(midi)}px` },
-        h('span', null, midiToName(midi)),
+        h('span', null, displayMidi(midi)),
       ),
     ),
   )
@@ -135,6 +184,7 @@ function build(list) {
     if (!name) continue
     const duration = Number(raw?.duration) > 0 ? Number(raw.duration) : 1
     const fill = h('i')
+    const label = h('span', null, displayNote(name))
     const result = h('small')
     notes.push({
       name,
@@ -143,8 +193,9 @@ function build(list) {
       duration,
       end: beat + duration,
       fill,
+      label,
       result,
-      node: h('div', { class: 'note' }, fill, h('span', null, name), result),
+      node: h('div', { class: 'note' }, fill, label, result),
     })
     beat += duration
   }
@@ -166,10 +217,21 @@ function reset() {
 }
 
 // ---------- clock ----------
-const elapsed = () =>
-  phase === 'playing' || phase === 'listening'
-    ? elapsedBefore + (performance.now() - startedAt) / 1000
-    : elapsedBefore
+const elapsed = () => {
+  if (phase === 'listening') {
+    if (playerCtx) {
+      if (tuneOrigin == null) return 0
+      if (playerCtx.state === 'running') {
+        return Math.max(0, playerCtx.currentTime - tuneOrigin)
+      }
+    }
+    return Math.max(0, (performance.now() - startedAt) / 1000)
+  }
+  if (phase === 'playing') {
+    return elapsedBefore + (performance.now() - startedAt) / 1000
+  }
+  return elapsedBefore
+}
 const beatsNow = () => (elapsed() * bpm) / 60
 
 // ---------- microphone ----------
@@ -204,49 +266,114 @@ function closeMic() {
 /** Read the microphone; returns what to tell the learner about it. */
 function listen() {
   pitch = guess = null
-  if (!analyser) return micBlocked || 'Microphone off until you start'
+  if (!analyser) return micBlocked ? t('mic_is_off', locale) : t('mic_off_until_start', locale)
   analyser.getFloatTimeDomainData(samples)
   let power = 0
   for (const s of samples) power += s * s
-  if (Math.sqrt(power / samples.length) < SILENCE) return 'Listening…'
+  if (Math.sqrt(power / samples.length) < SILENCE) return t('listening', locale)
   const found = detectPitch(samples, audio.sampleRate, { minClarity: CLARITY })
-  if (!found) return 'Hold a steady note'
+  if (!found) return t('hold_steady', locale)
   const midi = freqToMidiFloat(found.freq)
-  guess = { midi, name: midiToName(midi) }
-  if (found.belowThreshold) return 'Hold a steady note'
+  guess = { midi, name: midiToName(midi), label: displayMidi(midi) }
+  if (found.belowThreshold) return t('hold_steady', locale)
   pitch = guess
-  return 'Hearing ' + guess.name
+  return t('hearing', locale, { note: guess.label })
 }
 
 // ---------- the tune, played back so it can be heard first ----------
-let player = null
-function playTune() {
-  const context = new (window.AudioContext || window.webkitAudioContext)()
-  const beat = 60 / bpm
-  const out = context.createGain()
-  out.gain.value = 0.25
-  out.connect(context.destination)
-  for (const note of notes) {
-    if (note.midi == null) continue
-    const from = context.currentTime + note.beat * beat
-    const to = from + note.duration * beat
-    const voice = context.createOscillator()
-    const envelope = context.createGain()
-    voice.type = 'triangle'
-    voice.frequency.value = midiToFreq(note.midi)
-    envelope.gain.setValueAtTime(0, from)
-    envelope.gain.linearRampToValueAtTime(1, from + 0.02)
-    envelope.gain.setValueAtTime(1, Math.max(from + 0.02, to - 0.06))
-    envelope.gain.linearRampToValueAtTime(0, to)
-    voice.connect(envelope).connect(out)
-    voice.start(from)
-    voice.stop(to)
+// Reuse a single AudioContext across Listen-first runs so iOS WKWebView never
+// strands a recreated context in 'suspended' after BPM edits or repeated plays.
+let playerCtx = null
+let playerMaster = null
+let playerVoices = []
+let tuneOrigin = null
+let listenRunId = 0
+
+function ensurePlayerContext() {
+  const AC = window.AudioContext || window.webkitAudioContext
+  if (!AC) return null
+  if (!playerCtx || playerCtx.state === 'closed') {
+    playerCtx = new AC()
   }
-  player = context
+  return playerCtx
 }
+
+function clearTuneVoices() {
+  const ctx = playerCtx
+  const master = playerMaster
+  const voices = playerVoices
+  playerMaster = null
+  playerVoices = []
+  tuneOrigin = null
+  if (master) {
+    try {
+      if (ctx && ctx.state === 'running') {
+        master.gain.cancelScheduledValues(ctx.currentTime)
+        master.gain.setValueAtTime(0, ctx.currentTime)
+      }
+      master.disconnect()
+    } catch {}
+  }
+  for (const voice of voices) {
+    try {
+      voice.stop()
+    } catch {}
+    try {
+      voice.disconnect()
+    } catch {}
+  }
+}
+
 function stopTune() {
-  player?.close().catch(() => {})
-  player = null
+  listenRunId++
+  clearTuneVoices()
+}
+
+function closePlayer() {
+  stopTune()
+  const ctx = playerCtx
+  playerCtx = null
+  ctx?.close().catch(() => {})
+}
+
+async function scheduleTunePlayback(ctx, resumed, runId, runBpm) {
+  try {
+    await resumed
+  } catch {
+    // Fall back to visual scroll if the platform refused audio resume.
+  }
+  if (runId !== listenRunId || phase !== 'listening') return
+  if (!ctx || ctx.state === 'closed') {
+    startedAt = performance.now()
+    return
+  }
+  const lead = 0.04
+  const origin = ctx.currentTime + lead
+  tuneOrigin = origin
+  startedAt = performance.now() + lead * 1000
+  const master = ctx.createGain()
+  master.gain.setValueAtTime(0.25, origin)
+  master.connect(ctx.destination)
+  const voices = []
+  for (const item of scheduleNotes(notes, runBpm, origin)) {
+    const voice = ctx.createOscillator()
+    const envelope = ctx.createGain()
+    voice.type = 'triangle'
+    voice.frequency.setValueAtTime(item.freq, item.from)
+    envelope.gain.setValueAtTime(0, origin)
+    envelope.gain.setValueAtTime(0, item.from)
+    envelope.gain.linearRampToValueAtTime(1, item.attackEnd)
+    if (item.sustainEnd > item.attackEnd + 0.0005) {
+      envelope.gain.setValueAtTime(1, item.sustainEnd)
+    }
+    envelope.gain.linearRampToValueAtTime(0, item.to)
+    voice.connect(envelope).connect(master)
+    voice.start(item.from)
+    voice.stop(item.to)
+    voices.push(voice)
+  }
+  playerMaster = master
+  playerVoices = voices
 }
 
 // ---------- judging ----------
@@ -283,7 +410,11 @@ function settle(i, status) {
   streak = status === 'ok' ? streak + 1 : 0
   bestStreak = Math.max(bestStreak, streak)
   note.result.textContent =
-    status === 'ok' ? '✓' : mark.played && mark.played !== note.name ? mark.played : '✗'
+    status === 'ok'
+      ? '✓'
+      : mark.played && mark.played !== note.name
+        ? displayNote(mark.played)
+        : '✗'
   void alex.emitEvent(status === 'ok' ? 'note_correct' : 'note_wrong', {
     target: note.name,
     played: mark.played,
@@ -343,7 +474,7 @@ function showEar(heard, beats) {
     notes.find((n) => beats >= n.beat && beats <= n.end) ??
     notes[Math.min(cursor, notes.length - 1)]
   write(el('mic'), heard)
-  write(el('heard'), shown ? shown.name : '–')
+  write(el('heard'), shown ? shown.label : '–')
   el('heard').classList.toggle('dim', !pitch)
   el('you').hidden = !shown
   if (!shown) {
@@ -363,18 +494,17 @@ function showEar(heard, beats) {
 
 // ---------- flow ----------
 async function start() {
+  clearIdleHintTimer()
+  idleHintDismissed = true
   stopListening()
-  micBlocked = ''
+  micBlocked = false
   try {
-    const answer = await alex.requestCapability(
-      'microphone',
-      'Compares what you sing or play with the notes. The sound stays on this device.',
-    )
+    const answer = await alex.requestCapability('microphone', t('mic_reason', locale))
     if (!answer?.granted) throw Error('denied')
     await openMic()
   } catch {
     closeMic()
-    micBlocked = 'Microphone is off'
+    micBlocked = true
     return go('idle')
   }
   reset()
@@ -406,6 +536,7 @@ function finish() {
   elapsedBefore = elapsed()
   closeMic()
   const score = notes.length ? hits() / notes.length : 0
+  lastScore = score
   if (best == null || score > best) {
     best = score
     alex.persistState({ best }).catch(() => {})
@@ -416,10 +547,18 @@ function finish() {
 }
 
 function startListening() {
+  clearIdleHintTimer()
+  idleHintDismissed = true
+  stopTune()
   reset()
-  playTune()
+  const runId = ++listenRunId
+  const ctx = ensurePlayerContext()
+  // Call resume() synchronously inside the user-gesture handler so iOS WKWebView
+  // unlocks playback regardless of BPM changes or prior Listen-first runs.
+  const resumed = ctx ? ctx.resume().catch(() => {}) : Promise.resolve()
   startedAt = performance.now()
   go('listening')
+  void scheduleTunePlayback(ctx, resumed, runId, bpm)
 }
 function stopListening() {
   if (phase !== 'listening') return
@@ -429,7 +568,7 @@ function stopListening() {
 }
 
 function leave() {
-  stopTune()
+  closePlayer()
   closeMic()
   if (phase === 'finished') return
   reset()
@@ -442,9 +581,7 @@ function go(next) {
   stage.classList.toggle('locked', !canPeek())
   el('count').hidden = phase !== 'countin'
   if (phase !== 'finished') el('results').hidden = true
-  const still = phase === 'idle' || phase === 'finished'
-  el('slower').disabled = !still || bpm <= MIN_BPM
-  el('faster').disabled = !still || bpm >= MAX_BPM
+  updateTempoUi()
   renderControls()
   renderHint()
   renderStats()
@@ -459,51 +596,90 @@ function renderControls() {
   el('controls').replaceChildren(
     ...{
       idle: [
-        button('Listen first', startListening),
-        button(again ? 'Start again' : 'Start', start, 'primary'),
+        button(t('listen_first', locale), startListening),
+        button(t(again ? 'start_again' : 'start', locale), start, 'primary'),
       ],
-      listening: [button('Stop', stopListening)],
-      countin: [button('Cancel', leave)],
-      playing: [button('Pause', pause), button('Finish now', finish)],
-      paused: [button('Resume', resume, 'primary'), button('Start again', start)],
+      listening: [button(t('stop', locale), stopListening)],
+      countin: [button(t('cancel', locale), leave)],
+      playing: [button(t('pause', locale), pause), button(t('finish_now', locale), finish)],
+      paused: [
+        button(t('resume', locale), resume, 'primary'),
+        button(t('start_again', locale), start),
+      ],
       finished: [
-        button('Listen first', startListening),
-        button('Start again', start, 'primary'),
+        button(t('listen_first', locale), startListening),
+        button(t('start_again', locale), start, 'primary'),
       ],
     }[phase],
   )
+}
+
+function clearIdleHintTimer() {
+  if (idleHintTimer != null) {
+    clearTimeout(idleHintTimer)
+    idleHintTimer = null
+  }
+}
+
+function dismissIdleHint() {
+  clearIdleHintTimer()
+  if (idleHintDismissed) return
+  idleHintDismissed = true
+  renderHint()
 }
 
 function renderHint() {
   const hint = el('hint')
   hint.className = 'hint'
   if (micBlocked && phase === 'idle') {
+    clearIdleHintTimer()
     hint.className = 'hint warn'
     hint.replaceChildren(
-      'The microphone is needed to hear your notes.',
-      button('Allow microphone', start, 'sm'),
+      t('mic_needed', locale),
+      button(t('allow_microphone', locale), start, 'sm'),
     )
-  } else if (phase === 'idle') {
-    hint.replaceChildren(
-      'Sing or play each note as it reaches the line. Keep your dot inside the note.',
-    )
-  } else if (phase === 'listening') {
-    hint.replaceChildren('This is how it should sound.')
-  } else if (phase === 'paused') {
-    hint.replaceChildren('Paused')
+    hint.hidden = false
+    return
   }
-  hint.hidden = !['idle', 'listening', 'paused'].includes(phase)
+  if (phase === 'idle') {
+    if (idleHintDismissed) {
+      clearIdleHintTimer()
+      hint.hidden = true
+      return
+    }
+    hint.className = 'hint dismissible'
+    hint.replaceChildren(t('idle_hint', locale))
+    hint.hidden = false
+    if (idleHintTimer == null) {
+      idleHintTimer = setTimeout(dismissIdleHint, HINT_AUTO_DISMISS_MS)
+    }
+    return
+  }
+  clearIdleHintTimer()
+  if (phase === 'listening') {
+    hint.replaceChildren(t('listening_hint', locale))
+    hint.hidden = false
+  } else if (phase === 'paused') {
+    hint.replaceChildren(t('paused', locale))
+    hint.hidden = false
+  } else {
+    hint.hidden = true
+  }
 }
+
+el('hint').addEventListener('click', () => {
+  if (phase === 'idle' && !micBlocked) dismissIdleHint()
+})
 
 function renderStats() {
   const stat = (value, label) =>
     h('div', { class: 'stat' }, h('b', null, value), h('span', { class: 'label' }, label))
   const judged = done()
   el('stats').replaceChildren(
-    stat(judged ? Math.round((hits() / judged) * 100) + '%' : '–', 'In tune'),
-    stat(judged + '/' + notes.length, 'Notes'),
-    stat(String(streak), 'Streak'),
-    ...(best == null ? [] : [stat(Math.round(best * 100) + '%', 'Best')]),
+    stat(judged ? Math.round((hits() / judged) * 100) + '%' : '–', t('in_tune', locale)),
+    stat(judged + '/' + notes.length, t('notes', locale)),
+    stat(String(streak), t('streak', locale)),
+    ...(best == null ? [] : [stat(Math.round(best * 100) + '%', t('best', locale))]),
   )
 }
 
@@ -512,17 +688,17 @@ function showResults(score) {
   el('results').replaceChildren(
     h(
       'div',
-      { class: 'card', role: 'dialog', 'aria-label': 'Your result' },
+      { class: 'card', role: 'dialog', 'aria-label': t('your_result', locale) },
       h(
         'h2',
         null,
-        score >= 0.9 ? 'Beautifully in tune' : score >= 0.6 ? 'Nearly there' : 'Keep at it',
+        t(score >= 0.9 ? 'result_great' : score >= 0.6 ? 'result_near' : 'result_keep', locale),
       ),
       h('div', { class: 'big' }, percent + '%'),
       h(
         'p',
         { class: 'dim' },
-        `${hits()} of ${notes.length} notes in tune · longest streak ${bestStreak}`,
+        t('result_summary', locale, { hits: hits(), total: notes.length, streak: bestStreak }),
       ),
       h(
         'div',
@@ -530,15 +706,21 @@ function showResults(score) {
         notes.map((note, i) => {
           const mark = marks[i]
           const off = Math.round(mark.cents)
-          const cents = mark.cents == null ? 'missed' : (off > 0 ? '+' : '') + off + '¢'
-          return h('div', { class: 'cell ' + mark.status }, note.name, h('small', null, cents))
+          const cents =
+            mark.cents == null ? t('missed', locale) : (off > 0 ? '+' : '') + off + '¢'
+          return h(
+            'div',
+            { class: 'cell ' + mark.status },
+            displayNote(note.name),
+            h('small', null, cents),
+          )
         }),
       ),
       h(
         'div',
         { class: 'row' },
-        button('Close', () => (el('results').hidden = true)),
-        button('Try again', start, 'primary'),
+        button(t('close', locale), () => (el('results').hidden = true)),
+        button(t('try_again', locale), start, 'primary'),
       ),
     ),
   )
@@ -548,8 +730,7 @@ function showResults(score) {
 
 function setBpm(value) {
   bpm = Math.max(MIN_BPM, Math.min(MAX_BPM, Math.round(value)))
-  el('bpm').textContent = bpm + ' BPM'
-  go(phase)
+  updateTempoUi()
 }
 el('slower').onclick = () => setBpm(bpm - 5)
 el('faster').onclick = () => setBpm(bpm + 5)
@@ -570,6 +751,7 @@ function setPeek(value) {
 
 let drag = null
 stage.addEventListener('pointerdown', (e) => {
+  if (phase === 'idle' && !micBlocked && !idleHintDismissed) dismissIdleHint()
   if (!canPeek() || e.button !== 0) return
   if (e.target.closest('button, .over, .count')) return
   drag = { id: e.pointerId, x: e.clientX, peek }
@@ -610,21 +792,27 @@ document.addEventListener('visibilitychange', () => {
 alex.onHost(({ type, payload }) => {
   if (type === 'capability_revoked' && payload?.name === 'microphone') {
     leave()
-    micBlocked = 'Microphone is off'
+    micBlocked = true
     return go('idle')
+  }
+  if (type === 'locale_changed') {
+    applyLocale(payload?.locale)
+    return
   }
   if (type !== 'init') return
   const content = payload?.content || {}
-  if (typeof content.title === 'string') title = content.title
+  customTitle = typeof content.title === 'string' && content.title.trim() ? content.title : null
   if (typeof content.tolerance_cents === 'number') tolerance = content.tolerance_cents
   if (typeof payload?.state?.best === 'number') best = payload.state.best
-  el('title').textContent = title
+  locale = normalizeLocale(payload?.locale)
   build(Array.isArray(content.notes) && content.notes.length ? content.notes : SCALE)
   setBpm(typeof content.bpm === 'number' ? content.bpm : bpm)
+  applyLocale(locale)
 })
 
-el('title').textContent = title
 build(SCALE)
 setBpm(bpm)
+applyLocale(locale)
+go('idle')
 requestAnimationFrame(frame)
 void alex.ready(['microphone'])

@@ -1,4 +1,4 @@
-//! Alexandria Chart Maker grader: match the graph.
+//! Alexandria Chart Maker grader: match 2D/3D graphs, sliders, and target points.
 //!
 //! Compiles to `wasm32-unknown-unknown` and runs inside the host's
 //! deterministic Wasmtime sandbox, exactly like the MCQ grader.
@@ -12,27 +12,15 @@
 //! (export "alex_probe"   (func (param i32 i32) (result i64)))  ; optional
 //! ```
 //!
-//! Grade input:
-//!
-//! ```json
-//! {
-//!   "version": "1",
-//!   "content": { "target": "2sin(x)", "x_min": -10, "x_max": 10,
-//!                "angle": "rad", "target_shift": { "x": 0, "y": 0 } },
-//!   "submission": { "expression": "sin(x)+sin(x)" }
-//! }
-//! ```
-//!
-//! Only `target` is required; it may also sit in `content.grader_private`,
-//! whose keys win over top-level ones. `x_min`/`x_max` default to −10/10,
-//! `angle` to `"rad"`, and `target_shift` (set by probes) to no shift: the
-//! expected function is `target(x − shift.x) + shift.y`.
-//!
-//! Output: `{"version":"1","score":1|0,"details":{"matched":bool,
-//! "samples":401,"mismatch":{"x","expected","got"}|null}}`, where an
-//! undefined value is `null`. Bad input is a score of 0 with
-//! `details.error` (plus `field` and `at` for an expression that does not
-//! parse), never a trap.
+//! Supports all Chart Maker challenge types:
+//! - `match` (default): 2D explicit `y = f(x)`, polar `r = f(θ)`, parametric
+//!   `(x(t), y(t))`, implicit `F(x, y) = 0`, inequalities `<, <=, >, >=`.
+//! - `match3d`: 3D explicit `z = f(x, y)`, cylindrical `r = f(θ, z)`,
+//!   parametric `(x(u,v), y(u,v), z(u,v))`, implicit `F(x, y, z) = 0`.
+//! - `sliders`: parameterised `template` evaluated with submitted `sliders`
+//!   against `target` (or direct `target_sliders` map).
+//! - `points`: verifies the learner's 2D or 3D graph passes through every
+//!   point in `target_points`.
 //!
 //! Determinism: no clock, RNG or imports. Sample points are fixed; maths is
 //! pure-Rust `libm`.
@@ -43,7 +31,9 @@ extern crate alloc;
 
 pub mod expr;
 pub mod grade;
+pub mod multi;
 
+use alloc::collections::BTreeMap;
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -51,10 +41,8 @@ use alloc::vec::Vec;
 use serde::{Deserialize, Serialize};
 
 use expr::{Angle, Expr};
-use grade::Comparison;
-
-// Envelopes are plain derived structs, kept few: `serde_json::Value` would
-// add about 30 kB to the wasm, and each derived struct a kilobyte or more.
+use grade::{Bounds, Comparison};
+use multi::ParsedItem;
 
 /// The grade envelope, and the probe envelope, which adds `seed`.
 #[derive(Deserialize)]
@@ -72,11 +60,26 @@ struct Envelope {
 #[derive(Deserialize, Default)]
 struct Fields {
     target: Option<String>,
+    template: Option<String>,
+    challenge_type: Option<String>,
+    mode: Option<String>,
+    mode_lock: Option<String>,
     x_min: Option<f64>,
     x_max: Option<f64>,
+    y_min: Option<f64>,
+    y_max: Option<f64>,
+    z_min: Option<f64>,
+    z_max: Option<f64>,
     angle: Option<String>,
+    tolerance: Option<f64>,
     target_shift: Option<Shift>,
+    target_sliders: Option<BTreeMap<String, f64>>,
+    target_points: Option<Vec<Vec<f64>>>,
     grader_private: Option<alloc::boxed::Box<Fields>>,
+}
+
+fn is_zero(v: &f64) -> bool {
+    *v == 0.0
 }
 
 #[derive(Deserialize, Serialize, Default, Clone, Copy)]
@@ -85,11 +88,15 @@ struct Shift {
     x: f64,
     #[serde(default)]
     y: f64,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    z: f64,
 }
 
 #[derive(Deserialize, Default)]
 struct SubmissionIn {
     expression: Option<String>,
+    #[serde(default)]
+    sliders: BTreeMap<String, f64>,
 }
 
 #[derive(Serialize)]
@@ -147,17 +154,28 @@ impl From<&str> for Failure {
     }
 }
 
-/// A validated challenge, ready to compare against.
-struct Ready {
-    target_source: String,
-    target: Expr,
-    shift: (f64, f64),
-    angle: Angle,
-    x_min: f64,
-    x_max: f64,
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ChallengeKind {
+    Match2D,
+    Match3D,
+    Sliders,
+    Points,
 }
 
-fn parse(field: &'static str, source: &str, angle: Angle) -> Result<Expr, Failure> {
+struct MergedConfig {
+    kind: ChallengeKind,
+    is_3d: bool,
+    target: Option<String>,
+    template: Option<String>,
+    target_sliders: Option<BTreeMap<String, f64>>,
+    target_points: Option<Vec<Vec<f64>>>,
+    bounds: Bounds,
+    angle: Angle,
+    shift: (f64, f64, f64),
+    tolerance: Option<f64>,
+}
+
+fn parse_legacy(field: &'static str, source: &str, angle: Angle) -> Result<Expr, Failure> {
     expr::compile(source, angle).map_err(|e| Failure {
         error: format!("{field}: {}", e.message),
         field: Some(field),
@@ -165,58 +183,118 @@ fn parse(field: &'static str, source: &str, angle: Angle) -> Result<Expr, Failur
     })
 }
 
-fn challenge(content: Fields) -> Result<Ready, Failure> {
+fn parse_rich(
+    field: &'static str,
+    source: &str,
+    angle: Angle,
+    is_3d: bool,
+) -> Result<ParsedItem, Failure> {
+    multi::parse_item(source, angle, is_3d).map_err(|e| Failure {
+        error: format!("{field}: {}", e.message),
+        field: Some(field),
+        at: Some(e.at),
+    })
+}
+
+fn merge_config(content: Fields) -> Result<MergedConfig, Failure> {
     let private = content.grader_private.map(|p| *p).unwrap_or_default();
-    let target = private
-        .target
-        .or(content.target)
-        .ok_or("invalid content: missing target")?;
-    let x_min = private.x_min.or(content.x_min).unwrap_or(-10.0);
-    let x_max = private.x_max.or(content.x_max).unwrap_or(10.0);
+    let target = private.target.or(content.target);
+    let template = private.template.or(content.template);
+    let challenge_type = private.challenge_type.or(content.challenge_type);
+    let mode = private.mode.or(content.mode);
+    let mode_lock = private.mode_lock.or(content.mode_lock);
+    let target_sliders = private.target_sliders.or(content.target_sliders);
+    let target_points = private.target_points.or(content.target_points);
+    let tolerance = private.tolerance.or(content.tolerance);
+
     let angle = match private.angle.or(content.angle).as_deref() {
         None | Some("rad") => Angle::Rad,
         Some("deg") => Angle::Deg,
         Some(other) => return Err(format!("unknown angle unit '{other}'").into()),
     };
+
+    let mode_is_3d = mode.as_deref() == Some("3d") || mode_lock.as_deref() == Some("3d");
+    let points_are_3d = target_points
+        .as_ref()
+        .and_then(|pts| pts.first())
+        .is_some_and(|p| p.len() == 3);
+
+    let kind = match challenge_type.as_deref() {
+        Some("match") => ChallengeKind::Match2D,
+        Some("match3d") => ChallengeKind::Match3D,
+        Some("sliders") => ChallengeKind::Sliders,
+        Some("points") => ChallengeKind::Points,
+        Some(other) => return Err(format!("unknown challenge_type '{other}'").into()),
+        None => {
+            if target_sliders.is_some() {
+                ChallengeKind::Sliders
+            } else if target_points.as_ref().is_some_and(|p| !p.is_empty()) {
+                ChallengeKind::Points
+            } else if mode_is_3d {
+                ChallengeKind::Match3D
+            } else {
+                ChallengeKind::Match2D
+            }
+        }
+    };
+
+    let is_3d = kind == ChallengeKind::Match3D || mode_is_3d || points_are_3d;
+    let default_span = if is_3d { 5.0 } else { 10.0 };
+
+    let x_min = private.x_min.or(content.x_min).unwrap_or(-default_span);
+    let x_max = private.x_max.or(content.x_max).unwrap_or(default_span);
+    let y_min = private.y_min.or(content.y_min).unwrap_or(-default_span);
+    let y_max = private.y_max.or(content.y_max).unwrap_or(default_span);
+    let z_min = private.z_min.or(content.z_min).unwrap_or(-default_span);
+    let z_max = private.z_max.or(content.z_max).unwrap_or(default_span);
+
     if !(x_min.is_finite() && x_max.is_finite() && x_min < x_max) {
         return Err("x_min must be below x_max".into());
     }
+    if !(y_min.is_finite() && y_max.is_finite() && y_min < y_max) {
+        return Err("y_min must be below y_max".into());
+    }
+    if !(z_min.is_finite() && z_max.is_finite() && z_min < z_max) {
+        return Err("z_min must be below z_max".into());
+    }
+
     let shift = private
         .target_shift
         .or(content.target_shift)
         .unwrap_or_default();
-    if !(shift.x.is_finite() && shift.y.is_finite()) {
+    if !(shift.x.is_finite() && shift.y.is_finite() && shift.z.is_finite()) {
         return Err("target_shift must be finite".into());
     }
-    Ok(Ready {
-        target: parse("target", &target, angle)?,
-        target_source: target,
-        shift: (shift.x, shift.y),
+
+    if let Some(t) = tolerance {
+        if !t.is_finite() || t <= 0.0 {
+            return Err("tolerance must be a positive finite number".into());
+        }
+    }
+
+    Ok(MergedConfig {
+        kind,
+        is_3d,
+        target,
+        template,
+        target_sliders,
+        target_points,
+        bounds: Bounds {
+            x_min,
+            x_max,
+            y_min,
+            y_max,
+            z_min,
+            z_max,
+        },
         angle,
-        x_min,
-        x_max,
+        shift: (shift.x, shift.y, shift.z),
+        tolerance,
     })
 }
 
-fn grade_inner(bytes: &[u8]) -> Result<Details, Failure> {
-    let input: Envelope = serde_json::from_slice(bytes).map_err(|e| {
-        format!(
-            "invalid grade input at line {} column {}",
-            e.line(),
-            e.column()
-        )
-    })?;
-    if input.version != "1" {
-        return Err(format!("unsupported input version '{}'", input.version).into());
-    }
-    let ready = challenge(input.content)?;
-    let expression = input
-        .submission
-        .expression
-        .ok_or("invalid submission: missing expression")?;
-    let got = parse("expression", &expression, ready.angle)?;
-    let samples = grade::sample_points(ready.x_min, ready.x_max).len();
-    match grade::compare(&ready.target, ready.shift, &got, ready.x_min, ready.x_max) {
+fn outcome_to_details(cmp: Comparison, samples: usize) -> Result<Details, Failure> {
+    match cmp {
         Comparison::TargetUndefined => Err("the target is undefined across the whole range".into()),
         Comparison::Match => Ok(Details {
             matched: true,
@@ -233,6 +311,139 @@ fn grade_inner(bytes: &[u8]) -> Result<Details, Failure> {
             })),
             ..Details::default()
         }),
+    }
+}
+
+fn looks_like_legacy_1d(s: &str) -> bool {
+    !s.chars()
+        .any(|c| matches!(c, '=' | '<' | '>' | '{' | '}' | ':' | 'θ'))
+        && !s.contains("theta")
+        && !s.contains("deriv")
+        && !s.contains("int(")
+}
+
+fn grade_inner(bytes: &[u8]) -> Result<Details, Failure> {
+    let input: Envelope = serde_json::from_slice(bytes).map_err(|e| {
+        format!(
+            "invalid grade input at line {} column {}",
+            e.line(),
+            e.column()
+        )
+    })?;
+    if input.version != "1" {
+        return Err(format!("unsupported input version '{}'", input.version).into());
+    }
+    let cfg = merge_config(input.content)?;
+
+    match cfg.kind {
+        ChallengeKind::Points => {
+            let points = cfg
+                .target_points
+                .filter(|p| !p.is_empty())
+                .ok_or("invalid content: missing target_points")?;
+            let expression = input
+                .submission
+                .expression
+                .ok_or("invalid submission: missing expression")?;
+            let got = parse_rich("expression", &expression, cfg.angle, cfg.is_3d)?;
+            let tol = cfg.tolerance.unwrap_or(1e-3);
+            let (cmp, samples) =
+                grade::compare_target_points(&got, &input.submission.sliders, &points, tol);
+            outcome_to_details(cmp, samples)
+        }
+
+        ChallengeKind::Sliders => {
+            // If a target expression is given, evaluate template (or submission expression)
+            // with submitted sliders and compare graphs (allows equivalent parameter combos!).
+            if let Some(target_src) = cfg.target.as_deref().filter(|s| !s.trim().is_empty()) {
+                let tmpl_src = cfg
+                    .template
+                    .as_deref()
+                    .or(input.submission.expression.as_deref())
+                    .ok_or("invalid submission: missing template or expression")?;
+                let target_item = parse_rich("target", target_src, cfg.angle, cfg.is_3d)?;
+                let got_item = parse_rich("expression", tmpl_src, cfg.angle, cfg.is_3d)?;
+                let (cmp, samples) = grade::compare_items(
+                    &target_item,
+                    &got_item,
+                    &input.submission.sliders,
+                    cfg.bounds,
+                    cfg.shift,
+                    Some(cfg.tolerance.unwrap_or(1e-2)),
+                );
+                return outcome_to_details(cmp, samples);
+            }
+            let target_map = cfg
+                .target_sliders
+                .ok_or("invalid content: missing target or target_sliders")?;
+            let tol = cfg.tolerance.unwrap_or(1e-2);
+            let (cmp, samples) =
+                grade::compare_slider_map(&target_map, &input.submission.sliders, tol);
+            outcome_to_details(cmp, samples)
+        }
+
+        ChallengeKind::Match3D => {
+            let target_src = cfg.target.ok_or("invalid content: missing target")?;
+            let expression = input
+                .submission
+                .expression
+                .ok_or("invalid submission: missing expression")?;
+            let target_item = parse_rich("target", &target_src, cfg.angle, true)?;
+            let got_item = parse_rich("expression", &expression, cfg.angle, true)?;
+            let (cmp, samples) = grade::compare_items(
+                &target_item,
+                &got_item,
+                &input.submission.sliders,
+                cfg.bounds,
+                cfg.shift,
+                cfg.tolerance,
+            );
+            outcome_to_details(cmp, samples)
+        }
+
+        ChallengeKind::Match2D => {
+            let target_src = cfg.target.ok_or("invalid content: missing target")?;
+            let expression = input
+                .submission
+                .expression
+                .ok_or("invalid submission: missing expression")?;
+
+            // Fast, byte-exact legacy 1D path when target and submission are standard y = f(x)
+            if input.submission.sliders.is_empty()
+                && cfg.tolerance.is_none()
+                && looks_like_legacy_1d(&target_src)
+                && looks_like_legacy_1d(&expression)
+            {
+                if let Ok(target_1d) = expr::compile(&target_src, cfg.angle) {
+                    let got_1d = parse_legacy("expression", &expression, cfg.angle)?;
+                    let samples = grade::sample_points(cfg.bounds.x_min, cfg.bounds.x_max).len();
+                    let cmp = grade::compare(
+                        &target_1d,
+                        (cfg.shift.0, cfg.shift.1),
+                        &got_1d,
+                        cfg.bounds.x_min,
+                        cfg.bounds.x_max,
+                    );
+                    return outcome_to_details(cmp, samples);
+                }
+                // Check if target itself has a legacy parse error (and is not a valid rich expr)
+                if multi::parse_item(&target_src, cfg.angle, false).is_err() {
+                    let _ = parse_legacy("target", &target_src, cfg.angle)?;
+                }
+            }
+
+            let target_item = parse_rich("target", &target_src, cfg.angle, false)?;
+            let got_item = parse_rich("expression", &expression, cfg.angle, false)?;
+            let (cmp, samples) = grade::compare_items(
+                &target_item,
+                &got_item,
+                &input.submission.sliders,
+                cfg.bounds,
+                cfg.shift,
+                cfg.tolerance,
+            );
+            outcome_to_details(cmp, samples)
+        }
     }
 }
 
@@ -281,8 +492,7 @@ pub extern "C" fn alex_alloc(len: i32) -> i32 {
     ptr as i32
 }
 
-/// Frees a buffer from `alex_alloc` (each grade runs in a fresh instance,
-/// so the host does not need to call this).
+/// Frees a buffer from `alex_alloc`.
 ///
 /// # Safety
 /// `ptr`/`len` must come from a prior `alex_alloc(len)` call.
@@ -306,6 +516,7 @@ pub extern "C" fn alex_grade(ptr: i32, len: i32) -> i64 {
 /// the first one tried.
 const SHIFT_X: [f64; 6] = [1.0, -1.0, 2.0, -2.0, 3.0, -3.0];
 const SHIFT_Y: [f64; 5] = [1.0, -1.0, 2.0, -2.0, 0.0];
+const SHIFT_Z: [f64; 3] = [1.0, -1.0, 2.0];
 const PROBE_TIME_BOX_MS: u64 = 60_000;
 
 #[derive(Serialize)]
@@ -327,6 +538,16 @@ struct Question {
     expression: String,
     x_min: f64,
     x_max: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    y_min: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    y_max: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    z_min: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    z_max: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mode: Option<&'static str>,
     angle: &'static str,
 }
 
@@ -335,6 +556,8 @@ struct Question {
 struct Expectation {
     target: String,
     target_shift: Shift,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    challenge_type: Option<&'static str>,
 }
 
 fn units(n: f64, positive: &str, negative: &str) -> String {
@@ -356,18 +579,101 @@ fn shift_prompt(dx: f64, dy: f64) -> String {
     }
 }
 
-/// A probe asking the learner to move their graph: the expectation is the
-/// target shifted by a seed-chosen whole-number move that actually changes
-/// the learner's graph. `None` declines.
+fn shift_prompt_3d(dx: f64, dy: f64, dz: f64) -> String {
+    let mut parts = Vec::new();
+    if dx != 0.0 {
+        parts.push(units(dx, "along +x", "along -x"));
+    }
+    if dy != 0.0 {
+        parts.push(units(dy, "along +y", "along -y"));
+    }
+    if dz != 0.0 {
+        parts.push(units(dz, "up (+z)", "down (-z)"));
+    }
+    format!("Move your 3D surface {}.", parts.join(", "))
+}
+
+/// A probe asking the learner to move their graph (2D or 3D). `None` declines.
 fn shift_probe(bytes: &[u8]) -> Option<ProbeRecord> {
     let input: Envelope = serde_json::from_slice(bytes).ok()?;
     if input.version != "1" {
         return None;
     }
-    let ready = challenge(input.content).ok()?;
+    let cfg = merge_config(input.content).ok()?;
+    let target_src = cfg.target?;
     let expression = input.submission.expression.unwrap_or_default();
-    let learner = expr::compile(&expression, ready.angle).ok();
-    let baseline = learner.as_ref().unwrap_or(&ready.target);
+    let angle = match cfg.angle {
+        Angle::Rad => "rad",
+        Angle::Deg => "deg",
+    };
+
+    if cfg.kind == ChallengeKind::Match3D {
+        let target_item = multi::parse_item(&target_src, cfg.angle, true).ok()?;
+        let learner = multi::parse_item(&expression, cfg.angle, true).ok();
+        let baseline = learner.as_ref().unwrap_or(&target_item);
+        let count = SHIFT_X.len() * SHIFT_Y.len() * SHIFT_Z.len();
+        let start = (input.seed % count as u64) as usize;
+        let (dx, dy, dz) = (0..count)
+            .map(|i| {
+                let k = (start + i) % count;
+                let ix = k % SHIFT_X.len();
+                let iy = (k / SHIFT_X.len()) % SHIFT_Y.len();
+                let iz = k / (SHIFT_X.len() * SHIFT_Y.len());
+                (SHIFT_X[ix], SHIFT_Y[iy], SHIFT_Z[iz])
+            })
+            .find(|&(dx, dy, dz)| {
+                let moved = (cfg.shift.0 + dx, cfg.shift.1 + dy, cfg.shift.2 + dz);
+                let (cmp, _) = grade::compare_items(
+                    &target_item,
+                    baseline,
+                    &input.submission.sliders,
+                    cfg.bounds,
+                    moved,
+                    cfg.tolerance,
+                );
+                cmp != Comparison::Match
+            })?;
+        return Some(ProbeRecord {
+            version: "1",
+            question: Some(Question {
+                probe: "shift3d",
+                prompt: shift_prompt_3d(dx, dy, dz),
+                shift: Shift {
+                    x: dx,
+                    y: dy,
+                    z: dz,
+                },
+                expression,
+                x_min: cfg.bounds.x_min,
+                x_max: cfg.bounds.x_max,
+                y_min: Some(cfg.bounds.y_min),
+                y_max: Some(cfg.bounds.y_max),
+                z_min: Some(cfg.bounds.z_min),
+                z_max: Some(cfg.bounds.z_max),
+                mode: Some("3d"),
+                angle,
+            }),
+            expectation: Some(Expectation {
+                target: target_src,
+                target_shift: Shift {
+                    x: cfg.shift.0 + dx,
+                    y: cfg.shift.1 + dy,
+                    z: cfg.shift.2 + dz,
+                },
+                challenge_type: Some("match3d"),
+            }),
+            time_box_ms: PROBE_TIME_BOX_MS,
+            pass_score: 1.0,
+        });
+    }
+
+    if cfg.kind != ChallengeKind::Match2D {
+        return None;
+    }
+
+    let target_1d = expr::compile(&target_src, cfg.angle).ok()?;
+    let learner = expr::compile(&expression, cfg.angle).ok();
+    let baseline = learner.as_ref().unwrap_or(&target_1d);
     let count = SHIFT_X.len() * SHIFT_Y.len();
     let start = (input.seed % count as u64) as usize;
     let (dx, dy) = (0..count)
@@ -376,31 +682,43 @@ fn shift_probe(bytes: &[u8]) -> Option<ProbeRecord> {
             (SHIFT_X[k % SHIFT_X.len()], SHIFT_Y[k / SHIFT_X.len()])
         })
         .find(|&(dx, dy)| {
-            let moved = (ready.shift.0 + dx, ready.shift.1 + dy);
-            grade::compare(&ready.target, moved, baseline, ready.x_min, ready.x_max)
-                != Comparison::Match
+            let moved = (cfg.shift.0 + dx, cfg.shift.1 + dy);
+            grade::compare(
+                &target_1d,
+                moved,
+                baseline,
+                cfg.bounds.x_min,
+                cfg.bounds.x_max,
+            ) != Comparison::Match
         })?;
-    let angle = match ready.angle {
-        Angle::Rad => "rad",
-        Angle::Deg => "deg",
-    };
     Some(ProbeRecord {
         version: "1",
         question: Some(Question {
             probe: "shift",
             prompt: shift_prompt(dx, dy),
-            shift: Shift { x: dx, y: dy },
+            shift: Shift {
+                x: dx,
+                y: dy,
+                z: 0.0,
+            },
             expression,
-            x_min: ready.x_min,
-            x_max: ready.x_max,
+            x_min: cfg.bounds.x_min,
+            x_max: cfg.bounds.x_max,
+            y_min: None,
+            y_max: None,
+            z_min: None,
+            z_max: None,
+            mode: None,
             angle,
         }),
         expectation: Some(Expectation {
-            target: ready.target_source,
+            target: target_src,
             target_shift: Shift {
-                x: ready.shift.0 + dx,
-                y: ready.shift.1 + dy,
+                x: cfg.shift.0 + dx,
+                y: cfg.shift.1 + dy,
+                z: 0.0,
             },
+            challenge_type: None,
         }),
         time_box_ms: PROBE_TIME_BOX_MS,
         pass_score: 1.0,
@@ -512,7 +830,6 @@ mod tests {
 
     #[test]
     fn the_range_limits_where_functions_are_compared() {
-        // abs(x) and x agree only for x ≥ 0.
         let content = |a: f64, b: f64| json!({ "target": "abs(x)", "x_min": a, "x_max": b });
         let sub = json!({ "expression": "x" });
         assert_eq!(grade(content(0.0, 5.0), sub.clone())["score"], 1.0);
@@ -530,7 +847,6 @@ mod tests {
             grade(content, json!({ "expression": "sin(180-x)" }))["score"],
             1.0
         );
-        // In radians, cos(90 − x) is not sin(x).
         assert_eq!(
             grade(
                 json!({ "target": "sin(x)" }),
@@ -627,8 +943,6 @@ mod tests {
         serde_json::from_slice(&probe_json(&input)).unwrap()
     }
 
-    /// Grade a probe response the way the host does: over question ∪
-    /// expectation, the expectation winning.
     fn grade_probe(p: &Value, expression: &str) -> f64 {
         let mut content = p["question"].as_object().unwrap().clone();
         content.extend(p["expectation"].as_object().unwrap().clone());
@@ -650,10 +964,7 @@ mod tests {
         assert_eq!(p["question"]["shift"], json!({ "x": 1.0, "y": 1.0 }));
         assert_eq!(p["question"]["expression"], "x·x");
         assert_eq!(p["question"]["x_min"], -5.0);
-        assert!(
-            p["question"].get("target").is_none(),
-            "the target stays private"
-        );
+        assert!(p["question"].get("target").is_none());
         assert_eq!(
             p["expectation"],
             json!({ "target": "x^2", "target_shift": { "x": 1.0, "y": 1.0 } })
@@ -681,7 +992,6 @@ mod tests {
 
     #[test]
     fn a_probe_skips_moves_that_leave_the_graph_unchanged() {
-        // For y = x, moving 1 right and 1 up is the same line.
         let p = probe(json!({ "target": "x" }), json!({ "expression": "x" }), 0);
         assert_ne!(p["question"]["shift"], json!({ "x": 1.0, "y": 1.0 }));
         assert_eq!(grade_probe(&p, "x"), 0.0);
@@ -700,5 +1010,227 @@ mod tests {
         assert_eq!(probe(json!({}), json!({}), 0), declined);
         let junk: Value = serde_json::from_slice(&probe_json(b"[]")).unwrap();
         assert_eq!(junk, declined);
+    }
+
+    // ── Phase 1 + 2 extended grading tests ───────────────────────────────
+
+    #[test]
+    fn grades_polar_parametric_implicit_and_inequalities() {
+        // Polar
+        assert_eq!(
+            grade(
+                json!({ "target": "r = 2 + cos(θ)" }),
+                json!({ "expression": "r = cos(theta) + 2" })
+            )["score"],
+            1.0
+        );
+        assert_eq!(
+            grade(
+                json!({ "target": "r = 2 + cos(θ)" }),
+                json!({ "expression": "r = 2 + sin(θ)" })
+            )["score"],
+            0.0
+        );
+
+        // Parametric 2D (including reversed direction)
+        assert_eq!(
+            grade(
+                json!({ "target": "(cos(t), sin(t))" }),
+                json!({ "expression": "(cos(t), sin(t))" })
+            )["score"],
+            1.0
+        );
+        assert_eq!(
+            grade(
+                json!({ "target": "(cos(t), sin(t))" }),
+                json!({ "expression": "(2*cos(t), sin(t))" })
+            )["score"],
+            0.0
+        );
+
+        // Implicit 2D (invariant to scalar multiples & sign flips!)
+        assert_eq!(
+            grade(
+                json!({ "target": "x^2 + y^2 = 9", "x_min": -5, "x_max": 5, "y_min": -5, "y_max": 5 }),
+                json!({ "expression": "2*x^2 + 2*y^2 - 18 = 0" })
+            )["score"],
+            1.0
+        );
+        assert_eq!(
+            grade(
+                json!({ "target": "x^2 + y^2 = 9", "x_min": -5, "x_max": 5, "y_min": -5, "y_max": 5 }),
+                json!({ "expression": "x^2 + y^2 = 16" })
+            )["score"],
+            0.0
+        );
+
+        // Inequality 2D
+        assert_eq!(
+            grade(
+                json!({ "target": "y <= x^2", "x_min": -5, "x_max": 5, "y_min": -5, "y_max": 5 }),
+                json!({ "expression": "y - x^2 <= 0" })
+            )["score"],
+            1.0
+        );
+        assert_eq!(
+            grade(
+                json!({ "target": "y <= x^2", "x_min": -5, "x_max": 5, "y_min": -5, "y_max": 5 }),
+                json!({ "expression": "y < x^2" })
+            )["score"],
+            0.0
+        );
+    }
+
+    #[test]
+    fn grades_3d_explicit_cylindrical_parametric_and_implicit() {
+        // Explicit 3D saddle: z = x^2/4 - y^2/9
+        let saddle = json!({
+            "challenge_type": "match3d",
+            "target": "z = x^2/4 - y^2/9",
+            "x_min": -4, "x_max": 4, "y_min": -4, "y_max": 4
+        });
+        assert_eq!(
+            grade(
+                saddle.clone(),
+                json!({ "expression": "z = 0.25*x^2 - y^2/9" })
+            )["score"],
+            1.0
+        );
+        assert_eq!(
+            grade(saddle, json!({ "expression": "z = x^2/4 + y^2/9" }))["score"],
+            0.0
+        );
+
+        // Cylindrical 3D with domain restriction: r = 2 {0 <= θ <= 2π}
+        let cyl = json!({
+            "challenge_type": "match3d",
+            "target": "r = 2 {0 <= θ <= 2π}"
+        });
+        assert_eq!(
+            grade(
+                cyl.clone(),
+                json!({ "expression": "r = 1 + 1 {0 <= theta <= 2*pi}" })
+            )["score"],
+            1.0
+        );
+        assert_eq!(
+            grade(cyl, json!({ "expression": "r = 2 {0 <= θ <= π}" }))["score"],
+            0.0
+        );
+
+        // Implicit 3D sphere (invariant to scalar multiple)
+        let sphere = json!({
+            "challenge_type": "match3d",
+            "target": "x^2 + y^2 + z^2 = 9"
+        });
+        assert_eq!(
+            grade(
+                sphere.clone(),
+                json!({ "expression": "2*(x^2 + y^2 + z^2) = 18" })
+            )["score"],
+            1.0
+        );
+        assert_eq!(
+            grade(sphere, json!({ "expression": "x^2 + y^2 + z^2 = 4" }))["score"],
+            0.0
+        );
+
+        // Parametric 3D
+        let torus = json!({
+            "challenge_type": "match3d",
+            "target": "((2 + cos(v))*cos(u), (2 + cos(v))*sin(u), sin(v))"
+        });
+        assert_eq!(
+            grade(
+                torus.clone(),
+                json!({ "expression": "(cos(u)*(2 + cos(v)), sin(u)*(2 + cos(v)), sin(v))" })
+            )["score"],
+            1.0
+        );
+        assert_eq!(
+            grade(torus, json!({ "expression": "(cos(u), sin(u), v)" }))["score"],
+            0.0
+        );
+    }
+
+    #[test]
+    fn grades_slider_and_target_point_challenges() {
+        // Sliders via template vs target (including equivalent phase/sign combos!)
+        let sl = json!({
+            "challenge_type": "sliders",
+            "template": "a*sin(x + b)",
+            "target": "2*sin(x)"
+        });
+        assert_eq!(
+            grade(sl.clone(), json!({ "sliders": { "a": 2.0, "b": 0.0 } }))["score"],
+            1.0
+        );
+        assert_eq!(
+            grade(
+                sl.clone(),
+                json!({ "sliders": { "a": -2.0, "b": core::f64::consts::PI } })
+            )["score"],
+            1.0
+        );
+        assert_eq!(
+            grade(sl, json!({ "sliders": { "a": 1.0, "b": 0.0 } }))["score"],
+            0.0
+        );
+
+        // Direct target_sliders map
+        let sl_map = json!({
+            "challenge_type": "sliders",
+            "target_sliders": { "a": 3.0, "b": -1.5 }
+        });
+        assert_eq!(
+            grade(
+                sl_map.clone(),
+                json!({ "sliders": { "a": 3.0, "b": -1.5 } })
+            )["score"],
+            1.0
+        );
+        assert_eq!(
+            grade(sl_map, json!({ "sliders": { "a": 3.0, "b": 0.0 } }))["score"],
+            0.0
+        );
+
+        // 2D target points
+        let pts2 = json!({
+            "challenge_type": "points",
+            "target_points": [[0, 1], [1, 3], [2, 5]]
+        });
+        assert_eq!(
+            grade(pts2.clone(), json!({ "expression": "2*x + 1" }))["score"],
+            1.0
+        );
+        assert_eq!(grade(pts2, json!({ "expression": "x + 1" }))["score"], 0.0);
+
+        // 3D target points
+        let pts3 = json!({
+            "challenge_type": "points",
+            "target_points": [[0, 0, 0], [1, 2, 5], [2, 1, 5]]
+        });
+        assert_eq!(
+            grade(pts3.clone(), json!({ "expression": "z = x^2 + y^2" }))["score"],
+            1.0
+        );
+        assert_eq!(
+            grade(pts3, json!({ "expression": "z = x + y" }))["score"],
+            0.0
+        );
+    }
+
+    #[test]
+    fn probes_3d_surfaces_with_3d_shifts() {
+        let content = json!({ "challenge_type": "match3d", "target": "z = x^2 + y^2" });
+        let p = probe(content, json!({ "expression": "z = x^2 + y^2" }), 0);
+        assert_eq!(p["question"]["probe"], "shift3d");
+        let s = &p["question"]["shift"];
+        let dx = s["x"].as_f64().unwrap();
+        let dy = s["y"].as_f64().unwrap();
+        let dz = s["z"].as_f64().unwrap();
+        let moved_expr = format!("z = (x - ({dx}))^2 + (y - ({dy}))^2 + ({dz})");
+        assert_eq!(grade_probe(&p, &moved_expr), 1.0);
+        assert_eq!(grade_probe(&p, "z = x^2 + y^2"), 0.0);
     }
 }

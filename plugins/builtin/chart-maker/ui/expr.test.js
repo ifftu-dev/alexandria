@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { compile, evaluate } from './expr.js'
+import { compile, compileSystem, evaluate, formatMathPreview } from './expr.js'
 import shared from '../expr-vectors.json'
 
 const value = (source, x = 0, opts) => {
@@ -140,4 +140,64 @@ it('reads trig angles in radians by default, or in degrees', () => {
   expect(value('atan(1)', 0, deg)).toBeCloseTo(45, 12)
   expect(value('sin(30)')).toBeCloseTo(Math.sin(30), 12)
   expect(value('sin(π/6)', 0, { angle: 'rad' })).toBeCloseTo(0.5, 12)
+})
+
+it('compiles Desmos 3D saddle + cylindrical surface + sliders via bytecode VM', () => {
+  const sys = compileSystem(
+    ['z = x^2/a^2 - y^2/b^2', 'a = 2', 'b = 4', 'r = 2 {0 <= θ <= 2π}'],
+    { mode: '3d', angle: 'rad' },
+  )
+  expect(sys.rows.every((r) => r.ok)).toBe(true)
+  expect(sys.rows[0].kind).toBe('explicit3d')
+  expect(sys.rows[1].kind).toBe('slider')
+  expect(sys.rows[2].kind).toBe('slider')
+  expect(sys.rows[3].kind).toBe('cylindrical')
+  expect(sys.rows[0].fnXY(2, 4)).toBeCloseTo(0, 12) // 4/4 - 16/16 = 0
+  expect(sys.rows[0].fnXY(4, 0)).toBeCloseTo(4, 12) // 16/4 = 4
+  expect(sys.rows[3].fnTZ(Math.PI, 1)).toBe(2)
+  expect(sys.rows[3].thetaMin).toBeCloseTo(0, 12)
+  expect(sys.rows[3].thetaMax).toBeCloseTo(Math.PI * 2, 12)
+  // Live slider mutation updates bytecode VM with zero recompile
+  sys.setSlider('a', 1)
+  expect(sys.rows[0].fnXY(4, 0)).toBeCloseTo(16, 12)
+})
+
+it('resolves slider ambiguity, named functions, composition, derivatives, integrals, and piecewise', () => {
+  const sys = compileSystem(
+    [
+      'a = 2',
+      'f(x) = x^2',
+      'g(x) = f(x - a) + 1',
+      "y = f'(x)",
+      'y = a*sin(x)',
+      'y = asin(x)',
+      'int(sin(x), 0, pi)',
+      'y = {x < 0: -x, x >= 0: x^2}',
+    ],
+    { mode: 'scientific', angle: 'rad' },
+  )
+  expect(sys.rows.every((r) => r.ok)).toBe(true)
+  expect(sys.rows[2].fn(5)).toBeCloseTo(10, 12) // (5 - 2)^2 + 1
+  expect(sys.rows[3].fn(3)).toBeCloseTo(6, 5) // d/dx(x^2) at 3 = 6
+  expect(sys.rows[4].fn(Math.PI / 2)).toBeCloseTo(2, 12) // 2*sin(pi/2)
+  expect(sys.rows[5].fn(1)).toBeCloseTo(Math.PI / 2, 12) // asin(1)
+  expect(sys.rows[6].getValue()).toBeCloseTo(2, 9) // integral of sin(x) from 0 to pi = 2
+  expect(sys.rows[7].fn(-3)).toBe(3)
+  expect(sys.rows[7].fn(3)).toBe(9)
+})
+
+it('classifies 2D polar, parametric, implicit, inequalities, and 3D implicit/vectors', () => {
+  const s2 = compileSystem(
+    ['r = 2 + cos(3θ)', '(cos(t), sin(t))', 'x^2 + y^2 = 9', 'y <= 2x + 1', '(1, 2)'],
+    { mode: 'scientific' },
+  )
+  expect(s2.rows.map((r) => r.kind)).toEqual(['polar', 'parametric2d', 'implicit2d', 'inequality2d', 'point2d'])
+  expect(s2.rows[2].fnXY(3, 0)).toBeCloseTo(0, 12)
+  expect(s2.rows[3].fnXY(0, 0)).toBeCloseTo(-1, 12)
+
+  const s3 = compileSystem(['x^2 + y^2 + z^2 = 4', 'vec(1, 2, 3)'], { mode: '3d' })
+  expect(s3.rows.map((r) => r.kind)).toEqual(['implicit3d', 'vector3d'])
+  expect(s3.rows[0].fnXYZ(2, 0, 0)).toBeCloseTo(0, 12)
+  expect(s3.rows[1].evalPoint()).toEqual([1, 2, 3])
+  expect(formatMathPreview('z = x^2/a^2 - y^2/b^2 {0 <= theta <= 2*pi}')).toContain('≤ θ ≤ 2·π')
 })
