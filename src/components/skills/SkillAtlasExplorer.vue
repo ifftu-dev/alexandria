@@ -775,7 +775,7 @@ function setBloom(event: Event): void {
 <template>
   <section ref="section" class="atlas" :class="{ 'motion-reduced': motionReduced, 'is-web': webMode }" :style="webHeight ? { '--web-map-height': `${webHeight}px` } : undefined" :aria-label="t('skills.atlas.title')" @keydown="escapeFocus">
     <header class="atlas-heading">
-      <div><p class="atlas-eyebrow">{{ t('skills.atlas.title') }}</p><h2>{{ t('skills.atlas.fieldCounts', model.counts) }}</h2></div>
+      <div><h2>{{ t('skills.atlas.fieldCounts', model.counts) }}</h2></div>
       <div class="atlas-heading-actions">
         <div v-roving-toolbar class="atlas-view-switch" :aria-label="t('skills.atlas.viewGroup')">
           <button type="button" :aria-pressed="viewMode === 'simple'" @click="chooseView('simple')"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="3" cy="4" r="1.6" /><circle cx="12.5" cy="3" r="1.6" /><circle cx="8" cy="8.5" r="1.9" /><circle cx="3.5" cy="13" r="1.6" /><circle cx="13" cy="12.5" r="1.6" /><path d="M4.3 5l2.4 2.3M11.3 4l-2.2 3.2M6.7 9.8l-2 2M9.5 9.5l2.3 2" /></svg>{{ t('skills.atlas.viewSimple') }}</button>
@@ -947,8 +947,7 @@ function setBloom(event: Event): void {
 .atlas .atlas-view-switch button:not([aria-pressed=true]):hover { background: var(--app-muted); color: var(--app-foreground); }
 .atlas .atlas-view-switch button[aria-pressed=true] { background: var(--app-primary); color: var(--app-primary-foreground); box-shadow: none; }
 .atlas-view-switch svg { width: 16px; height: 16px; flex-shrink: 0; }
-.atlas-eyebrow { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--app-muted-foreground); margin-block-end: 4px; }
-.atlas-heading h2 { font-size: 22px; font-weight: 650; letter-spacing: -.025em; }
+.atlas-heading h2 { font-size: 16px; font-weight: 550; }
 .atlas-reset svg, .atlas .display-toggle { display: none; }
 .display-options { display: contents; }
 .atlas-toolbar { display: flex; flex-wrap: wrap; gap: 14px; }

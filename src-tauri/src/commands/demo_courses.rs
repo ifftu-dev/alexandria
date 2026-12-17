@@ -49,6 +49,7 @@ struct ExampleCourse {
     tags: Vec<String>,
     skill_ids: Vec<String>,
     thumbnail_svg: Option<String>,
+    previous_cover_sha256: String,
     chapters: Vec<ExampleChapter>,
 }
 
@@ -286,7 +287,12 @@ pub(crate) fn import_selected(
                 "INSERT OR IGNORE INTO courses (id,title,description,author_address,tags,skill_ids,thumbnail_svg,kind,status,provenance) VALUES (?1,?2,?3,?4,?5,?6,?7,'course','draft','ai_generated')",
                 params![id,course.title,description,author,serde_json::to_string(&course.tags).map_err(|e|e.to_string())?,serde_json::to_string(&course.skill_ids).map_err(|e|e.to_string())?,course.thumbnail_svg],
             ).map_err(|e|e.to_string())?;
-            backfill_thumbnail(conn, &id, course.thumbnail_svg.as_deref())?;
+            backfill_thumbnail(
+                conn,
+                &id,
+                course.thumbnail_svg.as_deref(),
+                &course.previous_cover_sha256,
+            )?;
             if inserted == 1 {
                 created += 1;
                 write_chapters(conn, &id, &chapters)?;
@@ -524,14 +530,61 @@ pub(crate) fn backfill_thumbnail(
     conn: &rusqlite::Connection,
     id: &str,
     svg: Option<&str>,
+    previous_cover_sha256: &str,
 ) -> Result<(), String> {
-    conn.execute("UPDATE courses SET thumbnail_svg=?2 WHERE id=?1 AND COALESCE(trim(thumbnail_svg),'')='' AND COALESCE(trim(thumbnail_cid),'')=''",params![id,svg]).map_err(|e|e.to_string())?;
+    use sha2::{Digest, Sha256};
+    let Some(svg) = svg else { return Ok(()) };
+    let (current, cid): (Option<String>, Option<String>) = conn
+        .query_row(
+            "SELECT thumbnail_svg,thumbnail_cid FROM courses WHERE id=?1",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .map_err(|e| e.to_string())?;
+    let old = current.as_deref().unwrap_or_default();
+    if cid.is_some_and(|v| !v.trim().is_empty()) || old == svg {
+        return Ok(());
+    }
+    // Refresh only the exact previous bundled image for this example.
+    if old.trim().is_empty() || hex::encode(Sha256::digest(old.as_bytes())) == previous_cover_sha256
+    {
+        conn.execute(
+            "UPDATE courses SET thumbnail_svg=?2 WHERE id=?1",
+            params![id, svg],
+        )
+        .map_err(|e| e.to_string())?;
+    }
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_matching_bundled_covers_are_replaced() {
+        use sha2::{Digest, Sha256};
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.execute_batch("CREATE TABLE courses(id TEXT, thumbnail_svg TEXT, thumbnail_cid TEXT);
+        INSERT INTO courses VALUES ('example','old',NULL),('custom','user',NULL),('cid','old','custom-cid'),('empty',NULL,NULL);").unwrap();
+        let digest = hex::encode(Sha256::digest(b"old"));
+        for (id, expected) in [
+            ("example", "new"),
+            ("empty", "new"),
+            ("custom", "user"),
+            ("cid", "old"),
+        ] {
+            for _ in 0..2 {
+                backfill_thumbnail(&conn, id, Some("new"), &digest).unwrap();
+                let stored: String = conn
+                    .query_row("SELECT thumbnail_svg FROM courses WHERE id=?1", [id], |r| {
+                        r.get(0)
+                    })
+                    .unwrap();
+                assert_eq!(stored, expected);
+            }
+        }
+    }
 
     #[test]
     fn every_profile_gets_owned_content_without_plugins_or_learner_results() {

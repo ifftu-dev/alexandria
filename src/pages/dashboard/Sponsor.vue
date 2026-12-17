@@ -228,7 +228,7 @@ onMounted(async () => {
       <div class="mb-3 flex justify-end">
         <AppButton variant="primary" size="sm" @click="orgModalOpen = true">{{ $t('dashboard.sponsor.orgs.new') }}</AppButton>
       </div>
-      <EmptyState v-if="!sponsor.organizations.value.length" :title="$t('dashboard.sponsor.orgs.emptyTitle')" :description="$t('dashboard.sponsor.orgs.emptyBody')" />
+      <EmptyState illustration="network" v-if="!sponsor.organizations.value.length" :title="$t('dashboard.sponsor.orgs.emptyTitle')" :description="$t('dashboard.sponsor.orgs.emptyBody')" />
       <div v-else class="grid gap-3">
         <div v-for="org in sponsor.organizations.value" :key="org.id" class="rounded-lg border border-border bg-card p-3">
           <div class="flex items-center justify-between">
@@ -247,7 +247,7 @@ onMounted(async () => {
           {{ $t('dashboard.sponsor.roles.new') }}
         </AppButton>
       </div>
-      <EmptyState v-if="!sponsor.roleAssessments.value.length" :title="$t('dashboard.sponsor.roles.emptyTitle')" :description="$t('dashboard.sponsor.roles.emptyBody')" />
+      <EmptyState illustration="award" v-if="!sponsor.roleAssessments.value.length" :title="$t('dashboard.sponsor.roles.emptyTitle')" :description="$t('dashboard.sponsor.roles.emptyBody')" />
       <div v-else class="grid gap-3">
         <div v-for="ra in sponsor.roleAssessments.value" :key="ra.id" class="rounded-lg border border-border bg-card p-3">
           <div class="flex items-center justify-between">

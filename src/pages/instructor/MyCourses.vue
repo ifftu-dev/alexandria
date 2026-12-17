@@ -65,7 +65,7 @@ onMounted(async () => {
           {{ $t('instructor.myCourses.subtitle') }}
         </p>
       </div>
-      <div v-if="isInstructor" class="flex flex-wrap gap-2">
+      <div v-if="isInstructor && (mine.length || assigned.length)" class="flex flex-wrap gap-2">
         <AppButton size="sm" @click="router.push('/instructor/composer/new?kind=course')">
           {{ $t('instructor.myCourses.addCourse') }}
         </AppButton>
@@ -94,10 +94,16 @@ onMounted(async () => {
     </div>
 
     <EmptyState
+      illustration="books"
       v-else-if="!mine.length && !assigned.length"
       :title="$t('instructor.myCourses.emptyTitle')"
       :description="$t('instructor.myCourses.emptyDesc')"
-    />
+    >
+      <template #action v-if="isInstructor">
+        <AppButton @click="router.push('/instructor/composer/new?kind=course')">{{ $t('instructor.myCourses.addCourse') }}</AppButton>
+        <AppButton variant="outline" @click="router.push('/instructor/composer/new?kind=tutorial')">{{ $t('instructor.myCourses.addTutorial') }}</AppButton>
+      </template>
+    </EmptyState>
 
     <MotionList
       v-else

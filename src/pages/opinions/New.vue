@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n'
 import { ref, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useLocalApi } from '@/composables/useLocalApi'
@@ -7,6 +8,8 @@ import type { DiscussionAccess, DiscussionContent, SubjectFieldInfo, SeedDraft }
 const { invoke } = useLocalApi()
 const router = useRouter()
 const route = useRoute()
+const { t } = useI18n()
+const proposal = route.query.template === 'proposal' && !route.query.seedDraft
 const seedContent = ref<DiscussionContent | undefined>(undefined)
 const ready = ref(false)
 const fields = ref<SubjectFieldInfo[]>([])
@@ -20,6 +23,10 @@ onMounted(async () => {
     access.value = a
     fields.value = all.filter(f => a.eligible_fields.includes(f.id))
     field.value = fields.value[0]?.id ?? ''
+    // Proposals are credential-qualified discussion drafts, never binding votes.
+    if (proposal) {
+      seedContent.value = { title: '', body: t('dashboard.quick.outline'), post_kind: 'text', url: null, video_cid: null, thumbnail_cid: null }
+    }
     if (typeof route.query.seedDraft === 'string') {
       const drafts = await invoke<SeedDraft[]>('dev_seed_drafts')
       const draft = drafts.find(d => d.id === route.query.seedDraft)
@@ -44,12 +51,12 @@ async function publish(content: DiscussionContent) {
 <template>
   <div class="mx-auto max-w-3xl space-y-6">
     <router-link to="/discussions" class="text-sm text-muted-foreground">← {{ $t('opinions.threads.back') }}</router-link>
-    <h1 class="text-xl font-bold">{{ $t('opinions.threads.create') }}</h1>
+    <h1 class="text-xl font-bold">{{ $t(proposal ? 'dashboard.quick.proposal' : 'opinions.threads.create') }}</h1>
     <p v-if="error" role="alert" class="text-red-500">{{ error }}</p>
     <p v-if="access && !fields.length" class="rounded-xl bg-card shadow-sm p-5 text-muted-foreground">{{ $t(access.governed_fields.length ? 'opinions.threads.gated' : 'opinions.threads.noPolicy') }}</p>
     <template v-if="fields.length">
       <label class="block text-sm">{{ $t('opinions.threads.topic') }}<select v-model="field" class="mt-2 w-full rounded-xl bg-card shadow-sm p-3"><option v-for="f in fields" :key="f.id" :value="f.id">{{ f.icon_emoji }} {{ f.name }}</option></select></label>
-      <ThreadComposer v-if="ready" :initial="seedContent" :submit-label="$t('opinions.threads.publish')" :busy="busy" @submit="publish" @cancel="router.push('/discussions')" />
+      <ThreadComposer v-if="ready" :initial="seedContent" :proposal="proposal" :submit-label="$t('opinions.threads.publish')" :busy="busy" @submit="publish" @cancel="router.push('/discussions')" />
     </template>
   </div>
 </template>

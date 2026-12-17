@@ -247,12 +247,12 @@ const dash = computed(() => 2 * Math.PI * 20)
 
     <EmptyState
       v-else-if="goals.length === 0"
-      icon="🎯"
+      illustration="goal"
       :title="$t('goals.index.emptyTitle')"
       :description="$t('goals.index.emptyDescription')"
     >
       <template #action>
-        <div class="mt-4 flex flex-wrap justify-center gap-2">
+        <div class="flex flex-wrap justify-center gap-2">
           <AppButton data-testid="add-goal-empty" @click="openAddGoal">{{ $t('goals.index.addGoal') }}</AppButton>
           <AppButton variant="outline" @click="router.push('/skills')">{{ $t('goals.index.browseSkills') }}</AppButton>
         </div>
@@ -261,13 +261,13 @@ const dash = computed(() => 2 * Math.PI * 20)
 
     <EmptyState
       v-else-if="visibleGoals.length === 0 && activeWorkspace"
-      icon="🎯"
+      illustration="goal"
       data-testid="goals-workspace-empty"
       :title="$t('settings.workspaces.filteredEmptyGoalsTitle', { workspace: activeWorkspace.name })"
       :description="$t('settings.workspaces.filteredEmptyGoalsBody')"
     >
       <template #action>
-        <div class="mt-4 flex flex-wrap justify-center gap-2">
+        <div class="flex flex-wrap justify-center gap-2">
           <AppButton data-testid="goals-workspace-show-all" @click="showAllLearning">
             {{ $t('settings.workspaces.switchAllLearning') }}
           </AppButton>

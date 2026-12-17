@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { EmptyState } from '@/components/ui'
 import { useP2P } from '@/composables/useP2P'
 import type { PeerInfo } from '@/types'
 import { errorMessage } from '@/utils/errorMessage'
@@ -177,9 +178,7 @@ async function refreshPeers() {
         </div>
       </div>
 
-      <div v-else class="text-center py-8">
-        <p class="text-sm text-muted-foreground">{{ t('network.empty') }}</p>
-      </div>
+      <EmptyState v-else illustration="network" :title="t('network.empty')" />
     </div>
   </div>
 </template>

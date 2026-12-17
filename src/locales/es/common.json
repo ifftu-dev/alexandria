@@ -1,4 +1,5 @@
 {
+  "pageLoadFailed": "No se pudo cargar esta página. Inténtalo de nuevo.",
   "app": {
     "locking": "Bloqueando…",
     "lockFailed": "No se pudo completar la limpieza. Tu contenido privado está oculto. Reintenta finalizar el bloqueo antes de desbloquear un perfil.",
@@ -138,5 +139,41 @@
   },
   "aiTerms": {
     "geminiNotice": "Los términos de la API de Gemini de Google son para usuarios de 18 años o más y no permiten usarla en apps que probablemente usen menores de 18 años. Alexandria la usan estudiantes de todas las edades, así que comprueba que tu uso cumpla los términos de Google. Los estudiantes menores de 18 años no pueden usarla aquí."
+  },
+  "tour": {
+    "title": "Cómo funciona Alexandria",
+    "skip": "Omitir",
+    "family": {
+      "title": "Planifiquen la semana juntos",
+      "body": "Vincula a un menor o crea un cuaderno local. Añade una actividad al plan familiar y revisen juntos el progreso."
+    },
+    "teach": {
+      "title": "Reúne a tu clase",
+      "body": "Crea una clase e invita a estudiantes. Cambia a Instructor para publicar un tutorial breve o crear un curso."
+    },
+    "learn": {
+      "title": "¿Qué aprenderás primero?",
+      "body": "Elige una meta para trazar tu ruta de aprendizaje. Repite este recorrido desde el menú de tu perfil."
+    },
+    "network": {
+      "title": "Una red entre pares",
+      "body": "Alexandria conecta dispositivos entre sí. Las publicaciones llegan a la clase, aunque quienes estén sin conexión pueden recibirlas más tarde. Conectarse consume datos."
+    },
+    "privacy": {
+      "title": "Tu perfil está aquí",
+      "body": "No hay copia automática en la nube. Haz una copia antes de cambiar de dispositivo. En Privacidad decides qué ven los demás."
+    },
+    "skills": {
+      "title": "Explora las habilidades",
+      "body": "Sigue las conexiones del grafo para descubrir los requisitos previos y elegir qué aprender después."
+    },
+    "proof": {
+      "title": "¿Qué respalda una habilidad?",
+      "body": "Los resultados de pruebas, avales y certificados oficiales aportan distintas pruebas. Revisa qué compartes y con quién."
+    },
+    "sentinel": {
+      "title": "Conoce Sentinel",
+      "body": "Algunas evaluaciones verifican la integridad en tu dispositivo. Los datos brutos de cámara y escritura se quedan aquí. Revisa los requisitos antes de empezar."
+    }
   }
 }

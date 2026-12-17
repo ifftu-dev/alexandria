@@ -398,7 +398,11 @@ pub fn explicit_policy_for_key(key: &str) -> Option<KeyPolicy> {
         "ui.reduce_transparency" => device_standard(),
         "ui.skill_graph_view" => sync_standard(Appearance),
         "ui.skill_graph_expanded_view" => sync_standard(Appearance),
-        "ui.search_pack_offer_seen" => internal_hidden(REASON_DEVICE_SCOPED)
+        "tutoring.planned_sessions" => internal_hidden(REASON_DEVICE_SCOPED)
+            .with_ipc_mutable(true)
+            .with_role(RoleVisibility::Instructor)
+            .with_validation(ValidationPolicy::JsonArray),
+        "ui.tour_seen" | "ui.search_pack_offer_seen" => internal_hidden(REASON_DEVICE_SCOPED)
             .with_ipc_mutable(true)
             .with_log(LogPolicy::KeyOnly),
         "ui.dismissed_locale_notices" => internal_hidden(REASON_DEVICE_SCOPED)
@@ -976,6 +980,25 @@ mod tests {
                 entry.key
             );
         }
+    }
+
+    #[test]
+    fn tour_and_tutoring_plans_are_local_and_managed_by_their_own_controls() {
+        for key in ["ui.tour_seen", "tutoring.planned_sessions"] {
+            let meta = registry::lookup(key).unwrap();
+            let policy = policy_for_key(key);
+            assert!(policy.ipc_mutable);
+            assert_eq!(policy.raw_editor, RawEditorPolicy::Hidden);
+            assert_eq!(policy.reset_policy, ResetPolicy::Forbidden);
+            assert_eq!(meta.scope, registry::Scope::Device);
+            assert!(backup_category_for_key(key).is_err());
+            assert!(sync_category_for_key(key).is_none());
+        }
+        let key = "tutoring.planned_sessions";
+        let meta = registry::lookup(key).unwrap();
+        assert!(validate_value(key, meta, "[]"));
+        assert!(!validate_value(key, meta, "{}"));
+        assert!(!format_value_for_log(key, "personal notes").contains("personal notes"));
     }
 
     #[test]

@@ -213,6 +213,7 @@ onUnmounted(() => {
     </section>
 
     <EmptyState
+      illustration="calendar"
       v-if="nothing"
       data-testid="interviews-empty"
       :title="t('interviews.candidate.empty.title')"

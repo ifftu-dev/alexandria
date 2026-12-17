@@ -1,0 +1,36 @@
+import { test, expect } from '@playwright/test'
+import { navigateShell } from './appShellHelpers'
+
+for (const [width, height, path] of [[360, 800, '/tutoring'], [1280, 800, '/skills']] as const) {
+  test(`first login and user-requested replay at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await page.goto(`/tests/desktop-ui/?screen=app-layout&call=off&persistSettings=1&tour=1&path=${path}`)
+    const dialog = page.getByRole('dialog', { name: 'How Alexandria works' })
+    const replay = page.getByRole('button', { name: 'How Alexandria works' })
+    const account = page.getByRole('button', { name: /Account menu for/ })
+    await expect(dialog).toContainText('Bring your class together')
+    const box = await dialog.boundingBox()
+    expect(box!.x).toBeGreaterThanOrEqual(0)
+    expect(box!.x + box!.width).toBeLessThanOrEqual(width)
+    await dialog.getByText('Skip tour').click()
+    await expect(dialog).toBeHidden()
+    await expect.poll(() => page.evaluate(() => JSON.parse(sessionStorage.getItem('alexandria-fixture-settings') ?? '{}')['ui.tour_seen'])).toBe('true')
+    await page.reload()
+    await expect(account).toBeVisible()
+    await expect(dialog).toBeHidden()
+    await account.click()
+    await replay.click()
+    await expect(dialog).toContainText('Bring your class together')
+    await dialog.getByText('Next').click()
+    await dialog.getByText('Next').click()
+    await expect(dialog).toContainText('peer-to-peer')
+    await dialog.getByRole('button', { name: /Connections/ }).click()
+    await expect(page).toHaveURL(/#\/network$/)
+    await expect(dialog).toBeHidden()
+    await navigateShell(page, '/safety/help')
+    await replay.click()
+    await expect(dialog).toContainText('Bring your class together')
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+  })
+}

@@ -11,6 +11,8 @@ import { useContentSync } from '@/composables/useContentSync'
 import { usePlatform } from '@/composables/usePlatform'
 import { useSettings } from '@/composables/useSettings'
 import { useGoals } from '@/composables/useGoals'
+import { useMode } from '@/composables/useMode'
+import HomeQuickActions from '@/components/HomeQuickActions.vue'
 import { useAccountStatus } from '@/composables/useAccountStatus'
 import { useDashboardWidgetPreferences } from '@/composables/useWidgetConfig'
 import { useAutomationRules } from '@/composables/useAutomationRules'
@@ -48,6 +50,7 @@ const { startContentSync, completeContentSync, failContentSync } = useContentSyn
 const { isMobilePlatform } = usePlatform()
 const { goals, pathFor } = useGoals()
 // Teaching impact means nothing to someone who has not taken the instructor role.
+const { isInstructorMode } = useMode()
 const { isInstructor, isParent } = useAccountStatus()
 const {
   widgetOrder: dashboardWidgetOrder,
@@ -499,6 +502,7 @@ async function loadHome() {
         </p>
       </div>
       <div class="flex flex-wrap items-center gap-3">
+        <HomeQuickActions :teaching="isInstructorMode" />
         <RouterLink class="text-sm text-primary underline" to="/safety/help">{{ t('guardian.safety.help') }}</RouterLink>
         <AppButton
           variant="outline"
@@ -998,8 +1002,8 @@ async function loadHome() {
             {{ $t('dashboard.home.courses.emptyBody') }}
           </p>
           <router-link
-            v-if="isInstructor"
-            to="/instructor/courses/new"
+            v-if="isInstructor && isInstructorMode"
+            to="/instructor/composer/new?kind=course"
             class="inline-flex items-center mt-4 px-4 py-2 text-sm font-medium rounded-lg bg-primary text-white hover:bg-primary-hover transition-colors"
           >
             {{ $t('dashboard.home.courses.create') }}

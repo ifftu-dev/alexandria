@@ -5,6 +5,7 @@ import { useRoute } from 'vue-router'
 import { useClassroom } from '@/composables/useClassroom'
 import { useAuth } from '@/composables/useAuth'
 import { useTutoringRoom } from '@/composables/useTutoringRoom'
+import ClassroomCover from './ClassroomCover.vue'
 import AppButton from '@/components/ui/AppButton.vue'
 import AppModal from '@/components/ui/AppModal.vue'
 import {
@@ -57,7 +58,7 @@ const ChannelList = defineComponent({
               ],
             },
             [
-              h('span', { class: 'text-muted-foreground/60 text-xs' }, '#'),
+              h('span', { class: 'text-current text-base' }, '#'),
               // WebKit drops :active when a press lands on a clipped descendant.
               h('span', { class: 'truncate pointer-events-none' }, ch.name),
               ch.channel_type === 'announcement'
@@ -83,12 +84,12 @@ const MemberList = defineComponent({
     function roleSection(label: string, filtered: readonly ClassroomMember[], avatarClass: string) {
       if (filtered.length === 0) return null
       return h('div', { class: 'mb-3' }, [
-        h('div', { class: 'text-xs text-muted-foreground/60 mb-1' }, label),
+        h('div', { class: 'text-xs text-muted-foreground mb-2' }, label),
         ...filtered.map((m) =>
-          h('div', { key: m.stake_address, class: 'flex items-center gap-2 py-1' }, [
+          h('div', { key: m.stake_address, class: 'flex items-center gap-2 py-1.5' }, [
             h(
               'div',
-              { class: `w-6 h-6 rounded-full flex items-center justify-center text-xs flex-shrink-0 ${avatarClass}` },
+              { class: `w-7 h-7 rounded-full flex items-center justify-center text-xs flex-shrink-0 ${avatarClass}` },
               (m.display_name ?? m.stake_address).charAt(0).toUpperCase(),
             ),
             h(
@@ -329,14 +330,14 @@ onBeforeUnmount(() => {
 <template>
   <div class="h-full min-h-0 flex flex-col lg:flex-row overflow-hidden bg-background">
     <!-- ── Mobile header ─────────────────────────────────────── -->
-    <div class="lg:hidden flex items-center gap-2 px-3 py-2.5 border-b border-border bg-card flex-shrink-0">
+    <div class="lg:hidden flex items-center gap-2 px-3 py-2 border-b border-border bg-card flex-shrink-0">
       <button @click="showChannelDrawer = true" :aria-label="$t('classrooms.channels.heading')" class="p-2.5 rounded-lg text-muted-foreground hover:bg-muted/50 transition-colors">
         <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75">
           <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
         </svg>
       </button>
       <div class="flex-1 min-w-0">
-        <div class="text-sm font-semibold text-foreground truncate">
+        <div class="text-base font-semibold text-foreground truncate">
           {{ currentClassroom?.name ?? $t('classrooms.common.loading') }}
         </div>
         <div v-if="activeChannel" class="text-xs text-muted-foreground truncate">
@@ -351,12 +352,15 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- ── Left sidebar: channels (desktop) ──────────────────── -->
-    <div class="hidden lg:flex w-52 xl:w-60 min-h-0 flex-shrink-0 flex-col bg-card/30 border-e border-border">
-      <!-- Classroom header -->
-      <div class="min-h-16 px-4 py-3 border-b border-border flex items-center justify-between gap-2">
+    <div class="hidden lg:flex w-56 xl:w-64 min-h-0 flex-shrink-0 flex-col bg-card/30 border-e border-border">
+      <ClassroomCover :room="currentClassroom?.name ?? classroomId" class="shrink-0" />
+      <RouterLink :to="{ name: 'classrooms' }" class="px-4 mt-4 text-xs text-primary hover:underline">
+        <span aria-hidden="true" class="inline-block rtl:rotate-180">←</span> {{ $t('classrooms.index.title') }}
+      </RouterLink>
+      <div class="px-4 pt-2 pb-4 border-b border-border flex items-start justify-between gap-2">
         <div class="flex items-center gap-2 min-w-0">
-          <span class="text-lg">{{ currentClassroom?.icon_emoji ?? '🏫' }}</span>
-          <span class="font-semibold text-foreground text-sm truncate">
+          <span class="line-clamp-3 text-foreground text-xl leading-snug [font-family:Georgia,serif] break-words">
+            {{ currentClassroom?.icon_emoji }}
             {{ currentClassroom?.name ?? $t('classrooms.common.loading') }}
           </span>
         </div>
@@ -378,7 +382,7 @@ onBeforeUnmount(() => {
         v-if="activeCall"
         class="mx-3 mt-3 p-2 bg-success/10 border border-success/30 rounded-lg"
       >
-        <div class="text-xs text-success font-medium mb-1">🎙 {{ $t('classrooms.call.active') }}</div>
+        <div class="text-xs text-success font-medium mb-1">{{ $t('classrooms.call.active') }}</div>
         <AppButton variant="primary" size="xs" class="w-full" @click="handleJoinCall">
           {{ $t('classrooms.call.join') }}
         </AppButton>
@@ -411,10 +415,10 @@ onBeforeUnmount(() => {
     <!-- ── Main content: messages ─────────────────────────────── -->
     <div class="flex-1 flex flex-col min-w-0 min-h-0">
       <!-- Channel header (desktop) -->
-      <div class="hidden lg:flex min-h-16 px-5 py-3 border-b border-border bg-card/50 items-center justify-between gap-3 flex-shrink-0">
+      <div class="hidden lg:flex min-h-16 px-5 py-3 border-b border-border bg-card/30 items-center justify-between gap-3 flex-shrink-0">
         <div class="flex min-w-0 items-center gap-2">
-          <span class="text-muted-foreground">#</span>
-          <span class="font-semibold text-foreground">{{ activeChannel?.name ?? $t('classrooms.channels.selectShort') }}</span>
+          <span class="text-primary text-xl font-medium">#</span>
+          <span class="font-semibold text-foreground truncate">{{ activeChannel?.name ?? $t('classrooms.channels.selectShort') }}</span>
           <span v-if="activeChannel?.description" class="hidden xl:inline truncate text-sm text-muted-foreground">
             · {{ activeChannel.description }}
           </span>
@@ -427,20 +431,21 @@ onBeforeUnmount(() => {
             size="xs"
             @click="handleStartCall"
           >
-            🎙 {{ $t('classrooms.call.start') }}
+            {{ $t('classrooms.call.start') }}
           </AppButton>
         </div>
       </div>
 
       <!-- Messages -->
-      <div ref="messageContainer" class="flex-1 min-h-0 overflow-y-auto px-5 py-5 space-y-2">
+      <div ref="messageContainer" class="flex-1 min-h-0 overflow-y-auto px-4 sm:px-7 py-5 space-y-3">
         <div v-if="!activeChannelId" class="flex items-center justify-center h-full text-muted-foreground text-sm">
           {{ $t('classrooms.channels.selectToChat') }}
         </div>
 
         <div v-else-if="channelMessages.length === 0" class="flex items-center justify-center h-full">
           <div class="max-w-sm px-6 text-center">
-            <div class="w-16 h-16 rounded-2xl bg-primary/10 flex items-center justify-center text-2xl mx-auto mb-4">#</div>
+            <ClassroomCover :room="currentClassroom?.name ?? classroomId" class="rounded-xl mb-4" />
+            <h2 class="font-semibold mb-2 break-words"># {{ activeChannel?.name }}</h2>
             <p class="text-sm text-muted-foreground">{{ $t('classrooms.messages.empty') }}</p>
           </div>
         </div>
@@ -473,18 +478,18 @@ onBeforeUnmount(() => {
             :class="compactMessages ? 'py-0.5' : 'py-1'"
           >
             <!-- Avatar -->
-            <div class="w-8 h-8 rounded-full bg-muted flex items-center justify-center text-xs text-muted-foreground flex-shrink-0 mt-0.5">
+            <div class="w-8 h-8 rounded-full bg-primary/15 flex items-center justify-center text-sm font-semibold text-primary flex-shrink-0 mt-0.5">
               {{ (msg.sender_name ?? msg.sender_address).charAt(0).toUpperCase() }}
             </div>
 
             <div class="flex-1 min-w-0">
               <div class="flex items-baseline gap-2 mb-0.5">
-                <span class="text-sm font-medium text-foreground">
+                <span class="text-sm font-semibold text-foreground truncate">
                   {{ msg.sender_name ?? formatAddress(msg.sender_address) }}
                 </span>
-                <span class="text-xs text-muted-foreground">{{ formatTime(msg.sent_at) }}</span>
+                <span class="shrink-0 text-xs text-muted-foreground">{{ formatTime(msg.sent_at) }}</span>
               </div>
-              <p v-if="!msg.deleted" class="text-sm text-foreground/90 break-words">{{ msg.content }}</p>
+              <p v-if="!msg.deleted" class="text-sm leading-relaxed text-foreground/90 whitespace-pre-wrap break-words">{{ msg.content }}</p>
               <p v-else class="text-sm text-muted-foreground italic">{{ $t('classrooms.messages.deleted') }}</p>
             </div>
 
@@ -505,14 +510,14 @@ onBeforeUnmount(() => {
       </div>
 
       <!-- Message input -->
-      <div v-if="activeChannelId" class="px-5 py-4 border-t border-border bg-card/40 flex-shrink-0">
-        <div class="flex gap-2 items-end">
+      <div v-if="activeChannelId" class="border-t border-border px-3 sm:px-6 py-3 flex-shrink-0">
+        <div class="flex gap-2 items-end bg-card rounded-2xl border border-border p-2 focus-within:border-primary">
           <textarea
             v-model="messageInput"
             @keydown.enter.exact.prevent="handleSend"
             :placeholder="$t('classrooms.messages.inputPlaceholder', { channel: activeChannel?.name ?? $t('classrooms.channels.fallbackName') })"
             rows="1"
-            class="flex-1 min-w-0 px-3 py-2 bg-muted border border-border rounded-lg text-foreground placeholder-muted-foreground text-sm focus:outline-none focus:border-primary resize-none"
+            class="flex-1 min-w-0 px-2 py-2 bg-transparent rounded-lg text-foreground placeholder-muted-foreground text-base lg:text-sm focus:outline-none resize-none"
             :style="{ height: inputHeight + 'px' }"
             @input="adjustHeight"
           />
@@ -525,7 +530,7 @@ onBeforeUnmount(() => {
             {{ $t('classrooms.messages.send') }}
           </AppButton>
         </div>
-        <div class="hidden lg:block text-xs text-muted-foreground/60 mt-1">{{ $t('classrooms.messages.inputHint') }}</div>
+        <div class="hidden lg:block text-xs text-muted-foreground mt-2">{{ $t('classrooms.messages.inputHint') }}</div>
       </div>
     </div>
 

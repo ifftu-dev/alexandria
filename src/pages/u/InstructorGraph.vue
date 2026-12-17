@@ -207,7 +207,7 @@ async function onRemoveGoal() {
       </div>
       <EmptyState
         v-else
-        icon="📭"
+        illustration="network"
         :title="$t('profile.noPublicSkills.title')"
         :description="$t('profile.noPublicSkills.description', { name })"
       />

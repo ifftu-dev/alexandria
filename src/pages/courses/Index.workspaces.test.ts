@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   invoke: vi.fn<(cmd: string, args?: Record<string, unknown>) => Promise<unknown>>(),
   listen: vi.fn<(event: string, cb: () => Promise<void>) => Promise<() => void>>(),
   push: vi.fn(),
+  emptyCatalog: false,
   failListSettings: false,
   failListCourses: false,
   failHydrateCatalog: false,
@@ -27,6 +28,7 @@ vi.mock('vue-router', () => ({
 }))
 vi.mock('@/composables/useProfiles', () => ({
   useProfiles: () => ({ activeProfileId: activeProfileIdRef }),
+  onProfileReady: vi.fn(() => () => {}),
   onProfileLocked: vi.fn(() => () => {}),
 }))
 
@@ -114,6 +116,7 @@ beforeEach(() => {
   sessionStorage.clear()
   mockRoute.query = {}
   activeProfileIdRef.value = 'profile-1'
+  mocks.emptyCatalog = false
   mocks.failListSettings = false
   mocks.failListCourses = false
   mocks.failHydrateCatalog = false
@@ -140,7 +143,7 @@ beforeEach(() => {
     }
     if (cmd === 'list_courses') {
       if (mocks.failListCourses) throw new Error('list_courses failed')
-      return sampleCourses
+      return mocks.emptyCatalog ? [] : sampleCourses
     }
     if (cmd === 'get_skill' && args) {
       return { skill: { id: args.skillId, name: args.skillId === 'skill-math' ? 'Math' : 'History' } }
@@ -165,6 +168,46 @@ function mountCoursesIndex(component: Parameters<typeof mount>[0]) {
 }
 
 describe('Courses Index workspace filtering', () => {
+  it('offers local package import without instructor-only routes for an empty learner catalog', async () => {
+    mocks.emptyCatalog = true
+    const { default: CoursesIndex } = await import('./Index.vue')
+    const wrapper = mountCoursesIndex(CoursesIndex)
+    await flushPromises()
+    expect(wrapper.text()).toContain(coursesLocale.index.emptyCoursesTitle)
+    expect(wrapper.findAll('open-package-file-button-stub')).toHaveLength(1)
+    expect(wrapper.text()).not.toContain(coursesLocale.index.createFirstCourse)
+    expect(wrapper.text()).not.toContain(coursesLocale.index.newTutorial)
+    expect(wrapper.text()).not.toContain(coursesLocale.index.newCourse)
+    wrapper.unmount()
+  })
+
+  it('opens the real composer only for instructor accounts in teaching mode', async () => {
+    mocks.emptyCatalog = true
+    const instructor = ref(true)
+    const teaching = ref(true)
+    vi.doMock('@/composables/useAccountStatus', () => ({ useAccountStatus: () => ({ isInstructor: instructor }) }))
+    vi.doMock('@/composables/useMode', () => ({ useMode: () => ({ isInstructorMode: teaching }) }))
+    try {
+      const { default: CoursesIndex } = await import('./Index.vue')
+      const wrapper = mountCoursesIndex(CoursesIndex)
+      await flushPromises()
+      const create = () => wrapper.findAll('button').find(button => button.text() === coursesLocale.index.createFirstCourse)
+      await create()!.trigger('click')
+      expect(mocks.push).toHaveBeenCalledWith('/instructor/composer/new?kind=course')
+      teaching.value = false
+      await flushPromises()
+      expect(create()).toBeUndefined()
+      teaching.value = true
+      instructor.value = false
+      await flushPromises()
+      expect(create()).toBeUndefined()
+      wrapper.unmount()
+    } finally {
+      vi.doUnmock('@/composables/useAccountStatus')
+      vi.doUnmock('@/composables/useMode')
+    }
+  })
+
   it('filters courses by active workspace, composes with kind filter, handles empty workspace, and restores all on All Learning', async () => {
     const { default: CoursesIndex } = await import('./Index.vue')
     const wrapper = mountCoursesIndex(CoursesIndex)

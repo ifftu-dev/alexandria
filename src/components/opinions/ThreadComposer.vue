@@ -3,7 +3,7 @@ import { ref, computed } from 'vue'
 import { AppButton } from '@/components/ui'
 import { useLocalApi } from '@/composables/useLocalApi'
 import type { DiscussionContent } from '@/types'
-const props = defineProps<{ initial?: DiscussionContent; busy?: boolean; submitLabel?: string }>()
+const props = defineProps<{ initial?: DiscussionContent; proposal?: boolean; busy?: boolean; submitLabel?: string }>()
 const emit = defineEmits<{ submit: [content: DiscussionContent]; cancel: [] }>()
 const { invoke } = useLocalApi()
 const kind = ref<DiscussionContent['post_kind']>(props.initial?.post_kind ?? 'text')
@@ -15,7 +15,7 @@ const thumbnail = ref(props.initial?.thumbnail_cid ?? null)
 const uploading = ref(false)
 const consent = ref(false)
 const error = ref('')
-const valid = computed(() => title.value.trim() && (kind.value === 'text' ? body.value.trim() : kind.value === 'link' ? /^https?:\/\//.test(link.value) : video.value) && consent.value && !uploading.value && !props.busy)
+const valid = computed(() => title.value.trim() && !(props.proposal && body.value.trim() === props.initial?.body.trim()) && (kind.value === 'text' ? body.value.trim() : kind.value === 'link' ? /^https?:\/\//.test(link.value) : video.value) && consent.value && !uploading.value && !props.busy)
 async function upload(event: Event, mediaKind: string) {
   const file = (event.target as HTMLInputElement).files?.[0]
   if (!file) return

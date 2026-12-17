@@ -167,6 +167,7 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
   const view = params.get('view'), expanded = params.get('expanded')
   // `view` seeds the first profile's remembered page view, `expanded` its expanded graph's view.
   const backend = atlasBackend(scenario === 'stress' || scenario === 'scale' ? scenario : null, {
+    failFirstDerivedRead: scenario === 'credentials-retry',
     views: isSkillGraphView(view) ? { 'profile-a': view } : {},
     expandedViews: isSkillGraphView(expanded) ? { 'profile-a': expanded } : {},
   })
@@ -233,6 +234,7 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
     : initialPath.startsWith('/panel/') ? 'interview_panel'
     : initialPath.startsWith('/interviews/') ? 'interview_assistant' : 'tutoring'
   const surfaces = motionBackend({
+    tour: params.has('tour'),
     developerBuild: params.has('developer'), previewPack: params.get('previewPack'),
     callKind,
     inCall: params.get('call') !== 'off',
@@ -301,6 +303,8 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
     ...usesAppLayout ? [
       { path: '/courses/:id', name: 'course-detail', component: () => import('@/pages/courses/Detail.vue') },
       { path: '/skills', name: 'skills', component: page },
+      { path: '/safety/help', name: 'safety-help', component: () => import('@/pages/safety/Help.vue') },
+      { path: '/network', name: 'network-status', component: page },
       { path: '/interview-call/:id', name: 'interview-call', component: () => import('@/pages/tutoring/Session.vue') },
       { path: '/interviews/:id', name: 'interview-session', component: () => import('@/pages/interviews/Session.vue') },
       { path: '/panel/:id', name: 'panel-session', component: () => import('@/pages/interviews/Session.vue') },
@@ -317,6 +321,10 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
     { path: '/classrooms/:id/settings', name: 'classroom-settings', component: page },
     { path: '/guardian', component: () => import('@/pages/guardian/Children.vue') },
     { path: '/guardian/child/:linkId', component: () => import('@/pages/guardian/ChildDetail.vue') },
+    { path: '/instructor', name: 'instructor-dashboard', component: () => import('@/pages/instructor/Dashboard.vue') },
+    { path: '/instructor/composer/new', name: 'composer-new', component: () => import('@/pages/instructor/Composer.vue') },
+    { path: '/tutoring', name: 'tutoring', component: () => import('@/pages/tutoring/Index.vue') },
+    { path: '/discussions/new', name: 'opinion-create', component: () => import('@/pages/opinions/New.vue') },
     { path: '/instructor/courses', component: () => import('@/pages/instructor/MyCourses.vue') },
     { path: '/instructor/composer/:id', component: () => import('@/pages/instructor/Composer.vue') },
     { path: '/notifications', component: () => import('@/pages/Notifications.vue') },

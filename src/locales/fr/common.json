@@ -1,4 +1,5 @@
 {
+  "pageLoadFailed": "Impossible de charger cette page. Réessayez.",
   "app": {
     "locking": "Verrouillage…",
     "lockFailed": "Le nettoyage n’a pas pu se terminer. Votre contenu privé est masqué. Réessayez de terminer le verrouillage avant de déverrouiller un profil.",
@@ -138,5 +139,41 @@
   },
   "aiTerms": {
     "geminiNotice": "Les conditions de l'API Gemini de Google sont réservées aux utilisateurs de 18 ans ou plus et n'autorisent pas son usage dans des apps susceptibles d'être utilisées par des moins de 18 ans. Alexandria est utilisée par des apprenants de tous âges : vérifiez que votre usage respecte les conditions de Google. Les apprenants de moins de 18 ans ne peuvent pas l'utiliser ici."
+  },
+  "tour": {
+    "title": "Découvrir Alexandria",
+    "skip": "Passer",
+    "family": {
+      "title": "Planifiez votre semaine ensemble",
+      "body": "Associez un enfant ou créez un carnet local. Ajoutez une activité au planning familial et suivez les progrès ensemble."
+    },
+    "teach": {
+      "title": "Réunissez votre classe",
+      "body": "Créez une classe et invitez des élèves. Passez en mode Enseignant pour publier un tutoriel ou créer un cours."
+    },
+    "learn": {
+      "title": "Que souhaitez-vous apprendre ?",
+      "body": "Fixez un objectif pour tracer votre parcours. Retrouvez cette visite dans le menu de votre profil."
+    },
+    "network": {
+      "title": "Un réseau pair à pair",
+      "body": "Les appareils communiquent entre eux. Vos publications sont destinées à la classe. Les membres hors ligne peuvent les recevoir plus tard. La connexion consomme des données."
+    },
+    "privacy": {
+      "title": "Votre profil reste ici",
+      "body": "Aucune sauvegarde automatique dans le cloud. Sauvegardez vos données avant de changer d’appareil. Gérez votre visibilité dans Confidentialité."
+    },
+    "skills": {
+      "title": "Reliez les compétences",
+      "body": "Suivez les liens du graphe pour repérer les prérequis et choisir la suite de votre parcours."
+    },
+    "proof": {
+      "title": "Quelles preuves ?",
+      "body": "Résultats de tests, recommandations et certificats officiels apportent des preuves différentes. Vérifiez ce que vous partagez et avec qui."
+    },
+    "sentinel": {
+      "title": "Découvrez Sentinel",
+      "body": "Certaines évaluations utilisent des contrôles d’intégrité locaux. Les données brutes de caméra et de frappe restent ici. Consultez les exigences avant de commencer."
+    }
   }
 }

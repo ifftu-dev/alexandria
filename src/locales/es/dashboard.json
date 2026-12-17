@@ -1,4 +1,14 @@
 {
+  "quick": {
+    "title": "Acciones rápidas",
+    "plan": "Planificar una tutoría",
+    "proposal": "Debatir una propuesta de gobernanza",
+    "outline": "Cambio propuesto\n\nPor qué importa\n\nCómo funcionaría",
+    "privatePlan": "Solo en este dispositivo. Inicia la sesión aquí a la hora prevista y comparte la invitación. No se envían invitaciones automáticamente.",
+    "when": "Fecha y hora locales",
+    "future": "Elige una hora futura.",
+    "unavailable": "Planes no disponibles. Inténtalo de nuevo."
+  },
   "home": {
     "greeting": {
       "morning": "Buenos días",

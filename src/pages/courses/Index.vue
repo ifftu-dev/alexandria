@@ -6,7 +6,9 @@ import { useLocalApi } from '@/composables/useLocalApi'
 import { useProfiles } from '@/composables/useProfiles'
 import { useSettings } from '@/composables/useSettings'
 import { ALL_LEARNING_WORKSPACE_ID, useWorkspaces } from '@/composables/useWorkspaces'
-import { AppButton, MotionList } from '@/components/ui'
+import { useAccountStatus } from '@/composables/useAccountStatus'
+import { useMode } from '@/composables/useMode'
+import { AppButton, EmptyState, MotionList } from '@/components/ui'
 import CourseCard from '@/components/course/CourseCard.vue'
 import OpenPackageFileButton from '@/components/course/package/OpenPackageFileButton.vue'
 import WorkspaceSwitcherBar from '@/components/workspaces/WorkspaceSwitcherBar.vue'
@@ -15,6 +17,9 @@ import type { Course, SkillDetail } from '@/types'
 const { t } = useI18n()
 const { invoke } = useLocalApi()
 const { activeProfileId } = useProfiles()
+const { isInstructor } = useAccountStatus()
+const { isInstructorMode } = useMode()
+const canCompose = computed(() => isInstructor.value && isInstructorMode.value)
 const route = useRoute()
 const router = useRouter()
 const {
@@ -150,22 +155,22 @@ onMounted(() => {
 
 <template>
   <div>
-    <div class="flex items-center justify-between mb-4">
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
       <div>
         <h1 class="text-xl font-bold">{{ $t('courses.index.title') }}</h1>
         <p class="text-sm text-muted-foreground">
           {{ $t('courses.index.subtitle') }}
         </p>
       </div>
-      <div class="flex gap-2">
-        <OpenPackageFileButton />
-        <AppButton variant="ghost" size="sm" @click="$router.push('/instructor/tutorials/new')">
+      <div class="flex flex-wrap gap-2">
+        <OpenPackageFileButton v-if="courses.length || loadError" />
+        <AppButton variant="ghost" v-if="canCompose && courses.length" size="sm" @click="router.push('/instructor/composer/new?kind=tutorial')">
           <svg class="w-4 h-4 me-1" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
             <path stroke-linecap="round" stroke-linejoin="round" d="M8 5v14l11-7z" />
           </svg>
           {{ $t('courses.index.newTutorial') }}
         </AppButton>
-        <AppButton variant="primary" size="sm" @click="$router.push('/instructor/courses/new')">
+        <AppButton variant="primary" v-if="canCompose && courses.length" size="sm" @click="router.push('/instructor/composer/new?kind=course')">
           <svg class="w-4 h-4 me-1" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
             <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
           </svg>
@@ -250,82 +255,53 @@ onMounted(() => {
       </AppButton>
     </div>
 
-    <!-- Workspace-filtered empty state -->
-    <div
+    <EmptyState
       v-else-if="activeWorkspace && workspaceCourses.length === 0 && courses.length > 0"
       data-testid="courses-workspace-empty"
-      class="rounded-xl border border-dashed border-border bg-card p-16 text-center"
+      illustration="books"
+      :title="$t('settings.workspaces.filteredEmptyCoursesTitle', { workspace: activeWorkspace.name })"
+      :description="$t('settings.workspaces.filteredEmptyCoursesBody')"
     >
-      <p class="text-sm font-medium text-foreground">
-        {{ $t('settings.workspaces.filteredEmptyCoursesTitle', { workspace: activeWorkspace.name }) }}
-      </p>
-      <p class="mt-1 text-xs text-muted-foreground max-w-sm mx-auto">
-        {{ $t('settings.workspaces.filteredEmptyCoursesBody') }}
-      </p>
-      <div class="mt-5 flex flex-wrap justify-center gap-2">
-        <AppButton
-          variant="primary"
-          size="sm"
-          data-testid="courses-workspace-show-all"
-          @click="showAllLearning"
-        >
+      <template #action>
+        <AppButton data-testid="courses-workspace-show-all" @click="showAllLearning">
           {{ $t('settings.workspaces.switchAllLearning') }}
         </AppButton>
-        <AppButton
-          variant="outline"
-          size="sm"
-          @click="router.push('/settings/personalization?group=workspaces')"
-        >
+        <AppButton variant="outline" @click="router.push('/settings/personalization?group=workspaces')">
           {{ $t('settings.workspaces.manageItems') }}
         </AppButton>
-      </div>
-    </div>
+      </template>
+    </EmptyState>
 
-    <!-- Empty state (shadow, no border) -->
-    <div
-      v-else-if="filteredCourses.length === 0"
-      class="rounded-xl bg-card p-16 text-center shadow-sm"
+    <EmptyState
+      v-else-if="!filteredCourses.length"
+      :illustration="kindFilter === 'tutorial' ? 'video' : 'books'"
+      :title="skillId ? $t('courses.index.emptySkill') : kindFilter === 'tutorial' ? $t('courses.index.emptyTutorialsTitle') : $t('courses.index.emptyCoursesTitle')"
+      :description="skillId ? '' : kindFilter === 'tutorial' && canCompose ? $t('courses.index.emptyTutorialsBody') : $t('courses.index.emptyCoursesBody')"
     >
-      <div class="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-primary/10">
-        <svg class="h-7 w-7 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
-        </svg>
-      </div>
-      <p class="text-sm font-medium text-foreground">
-        {{ skillId ? $t('courses.index.emptySkill') : kindFilter === 'tutorial' ? $t('courses.index.emptyTutorialsTitle') : $t('courses.index.emptyCoursesTitle') }}
-      </p>
-      <p v-if="!skillId" class="mt-1 text-xs text-muted-foreground max-w-sm mx-auto">
-        <template v-if="kindFilter === 'tutorial'">
-          {{ $t('courses.index.emptyTutorialsBody') }}
-        </template>
-        <template v-else>
-          {{ $t('courses.index.emptyCoursesBody') }}
-        </template>
-      </p>
-      <div class="mt-5 flex flex-wrap justify-center gap-2">
+      <template #action>
         <AppButton
           v-if="activeWorkspace && unfilteredMatchingCount > 0"
-          variant="primary"
-          size="sm"
           data-testid="courses-workspace-show-all"
           @click="showAllLearning"
         >
           {{ $t('settings.workspaces.switchAllLearning') }}
         </AppButton>
+        <AppButton v-else-if="kindFilter !== 'all' && skillCourses.length" @click="setKindFilter('all')">
+          {{ $t('courses.dashboard.browseCourses') }}
+        </AppButton>
+        <AppButton v-else-if="skillId" @click="router.push('/skills')">{{ $t('goals.index.browseSkills') }}</AppButton>
         <AppButton
-          v-if="!skillId"
-          :variant="activeWorkspace && unfilteredMatchingCount > 0 ? 'outline' : 'primary'"
-          size="sm"
-          @click="$router.push(
-            kindFilter === 'tutorial'
-              ? '/instructor/tutorials/new'
-              : '/instructor/courses/new'
-          )"
+          v-else-if="canCompose"
+          @click="router.push('/instructor/composer/new?kind=' + (kindFilter === 'tutorial' ? 'tutorial' : 'course'))"
         >
           {{ kindFilter === 'tutorial' ? $t('courses.index.createFirstTutorial') : $t('courses.index.createFirstCourse') }}
         </AppButton>
-      </div>
-    </div>
+        <AppButton v-if="canCompose && !skillId && !courses.length && kindFilter === 'all'" variant="outline" @click="router.push('/instructor/composer/new?kind=tutorial')">
+          {{ $t('courses.index.newTutorial') }}
+        </AppButton>
+        <OpenPackageFileButton v-if="!courses.length" :prominent="!canCompose && !skillId" />
+      </template>
+    </EmptyState>
 
     <!-- Course grid (gap-6, 4 columns max) -->
     <MotionList

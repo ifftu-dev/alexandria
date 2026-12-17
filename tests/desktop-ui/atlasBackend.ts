@@ -38,6 +38,7 @@ export function scaleTaxonomy() {
 }
 
 export interface AtlasBackendOptions {
+  failFirstDerivedRead?: boolean
   /** The skills page's remembered view per profile; a profile left out has never chosen. */
   views?: Partial<Record<string, SkillGraphView>>
   /** The expanded graph's remembered view per profile; a profile left out has never chosen. */
@@ -49,6 +50,7 @@ export interface AtlasBackendOptions {
  * Each profile keeps its own settings; `settings` is the first profile's.
  */
 export function atlasBackend(scenario: AtlasScenario | null = null, options: AtlasBackendOptions = {}) {
+  let failDerivedRead = options.failFirstDerivedRead
   const stress = scenario === 'stress'
   const graph = scenario === 'scale' ? scaleTaxonomy() : { skills: taxonomy.skills, edges: taxonomy.skill_prerequisites }
   const skillsPerSubject = new Map<string, number>()
@@ -185,7 +187,16 @@ export function atlasBackend(scenario: AtlasScenario | null = null, options: Atl
       case 'list_chapters': return chapters.filter(chapter => chapter.course_id === args?.courseId)
       case 'list_elements': return elements.filter(element => element.chapter_id === args?.chapterId)
       case 'list_enrollments': return []
-      case 'list_opinions': case 'list_derived_states': case 'list_goal_templates': return []
+      case 'list_opinions': case 'list_goal_templates': return []
+      case 'list_derived_states':
+        if (failDerivedRead) {
+          failDerivedRead = false
+          throw new Error('Derived skills temporarily unavailable')
+        }
+        return state.earned ? [{
+          skill_id: 'skill_big_o', level: 4, confidence: 0.81, trust_score: 0.75,
+          unique_issuer_clusters: 1, active_evidence_count: 1, sources: ['vc-skill_big_o'],
+        }] : []
       case 'recompute_all': return 0
       case 'compute_learning_path': return { steps: [], total: 0, earned_count: 0, goal_skill_ids: args?.goalSkillIds ?? [] }
       case 'assessment_plan_goal': return { steps: [] }

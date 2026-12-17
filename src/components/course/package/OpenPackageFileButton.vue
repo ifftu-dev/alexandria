@@ -11,6 +11,8 @@ import { AppButton } from '@/components/ui'
 import { packageErrorMessage } from '@/components/composer/packageMessages'
 import type { OpenedPackageCourse } from '@/types'
 
+defineProps<{ prominent?: boolean }>()
+
 const { t } = useI18n()
 const { invoke } = useLocalApi()
 const router = useRouter()
@@ -42,7 +44,7 @@ async function openFile() {
 
 <template>
   <div class="flex flex-col items-end gap-1">
-    <AppButton variant="ghost" size="sm" :loading="opening" data-open-package-file @click="openFile">
+    <AppButton :variant="prominent ? 'primary' : 'ghost'" :size="prominent ? 'md' : 'sm'" :loading="opening" data-open-package-file @click="openFile">
       {{ opening ? $t('learn.packageFile.opening') : $t('learn.packageFile.open') }}
     </AppButton>
     <p v-if="error" role="alert" class="max-w-xs text-end text-xs text-error">{{ error }}</p>

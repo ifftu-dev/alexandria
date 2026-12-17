@@ -5,7 +5,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useGuardian, childAge } from '@/composables/useGuardian'
 import { useGuardianApprovals } from '@/composables/useGuardianApprovals'
-import { AppTabs, AppButton, AppBadge, AppInput, AppModal, MotionList } from '@/components/ui'
+import { AppTabs, AppButton, AppBadge, AppInput, AppModal, EmptyState, MotionList } from '@/components/ui'
 import FamilyWeekPlanner from '@/components/guardian/FamilyWeekPlanner.vue'
 import NotebookCover from '@/components/guardian/NotebookCover.vue'
 import NotebookWelcome from '@/components/guardian/NotebookWelcome.vue'
@@ -197,9 +197,11 @@ function statusLabel(status: string): string {
     </section>
     <section v-else-if="activeTab === 'progress'" role="tabpanel" class="space-y-3" data-testid="guardian-progress-panel">
       <p v-if="!loaded" role="status">{{ $t('common.actions.loading') }}</p>
-      <p v-else-if="cards.length === 0" class="rounded-xl border border-dashed border-border p-6 text-sm text-muted-foreground">
-        {{ $t('nav.more.guardianProgressEmpty') }}
-      </p>
+      <EmptyState v-else-if="cards.length === 0" illustration="books" :title="$t('nav.more.guardianProgressEmpty')">
+        <template #action>
+          <AppButton variant="outline" @click="activeTab = 'notebooks'">{{ $t('guardian.notebook.notebooks') }}</AppButton>
+        </template>
+      </EmptyState>
       <div v-else class="grid gap-3 sm:grid-cols-2">
         <button
           v-for="{ child, book } in cards"
@@ -232,10 +234,8 @@ function statusLabel(status: string): string {
           {{ $t('guardian.notebook.help') }} · {{ book?.display_name || child.peer_display_name }} · {{ book?.highlight?.title || book?.highlight?.summary }}
         </RouterLink>
       </div>
-      <p v-else-if="approvalWaitingCount === 0" class="rounded-xl border border-dashed border-border p-6 text-sm text-muted-foreground">
-        {{ $t('nav.more.guardianAlertsEmpty') }}
-      </p>
-      <div class="flex justify-end">
+      <EmptyState v-else-if="loaded && approvalWaitingCount === 0" illustration="bell" :title="$t('nav.more.guardianAlertsEmpty')" />
+      <div class="flex" :class="helpAlertCards.length || approvalWaitingCount ? 'justify-end' : 'justify-center'">
         <AppButton variant="outline" size="xs" data-testid="guardian-alerts-open-notifications" @click="router.push('/notifications')">
           {{ $t('nav.more.openAllNotifications') }}
         </AppButton>

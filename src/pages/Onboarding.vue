@@ -485,13 +485,21 @@ function enterApp() {
 
 <template>
   <div class="min-h-full bg-background relative flex flex-col">
-    <div class="onb-stars">
+    <div class="onb-stars" aria-hidden="true">
       <Starfield />
+      <svg v-for="edge in ['dawn', 'dusk']" :key="edge" :class="['onb-sky', edge]" viewBox="0 0 450 300" fill="none">
+        <path d="M-5 163 72 120 127 171 216 94 289 115 371 46 455 85 M72 120 91 42 216 94 186 245 127 171 M289 115 365 195 420 169" stroke="currentColor" stroke-width="1.2" opacity=".5"/>
+        <g v-for="([x,y],i) in [[72,120],[127,171],[216,94],[289,115],[371,46],[91,42],[186,245],[365,195],[420,169]]" :key="i" :transform="'translate('+x+' '+y+')'">
+          <circle :key="step" class="onb-halo" :style="{ animationDelay: `calc(${i} * var(--duration-stagger))` }" r="13" fill="currentColor" opacity=".13"/>
+          <circle r="4" fill="currentColor" />
+          <path v-if="i%3===1" d="M0-14Q1-1 12 0Q1 1 0 14Q-1 1-12 0Q-1-1 0-14" fill="currentColor"/>
+        </g>
+      </svg>
     </div>
 
     <div class="relative flex flex-1 flex-col">
-      <div class="onb-frame grid flex-1 lg:grid-cols-[300px_minmax(0,1fr)]" :class="{ 'onb-frame--macos': isMac }">
-        <aside class="onb-rail hidden lg:flex lg:flex-col">
+      <div class="onb-frame grid flex-1" :data-step="step" :class="{ 'onb-frame--macos': isMac }">
+        <aside v-if="step !== 'welcome' && step !== 'done'" class="onb-rail hidden lg:flex lg:flex-col">
           <div class="onb-glyph">
             <svg class="w-6 h-6" viewBox="0 0 32 32" fill="none">
               <path d="M16 2L4 8v16l12 6 12-6V8L16 2z" stroke="currentColor" stroke-width="2.2" fill="none" />
@@ -520,7 +528,7 @@ function enterApp() {
         </aside>
 
         <div ref="stepContent" class="onb-content" tabindex="-1">
-          <div class="onb-kick">{{ $t('onboarding.stepOf', { current: activeStepIndex + 1, total: wizardSteps.length }) }}</div>
+          <div v-if="step !== 'welcome' && step !== 'done'" class="onb-kick">{{ $t('onboarding.stepOf', { current: activeStepIndex + 1, total: wizardSteps.length }) }}</div>
 
       <!-- ============================================ -->
       <!-- WELCOME                                      -->
@@ -538,7 +546,7 @@ function enterApp() {
           <BrandMark />
         </div>
 
-        <h1 class="text-3xl font-bold mb-1 text-foreground">Alexandria</h1>
+        <h1 class="onb-brand text-foreground">Alexandria</h1>
         <p class="text-sm text-muted-foreground mb-1 italic tracking-wide">
           {{ $t('onboarding.motif.ubuntu') }}
         </p>
@@ -546,9 +554,25 @@ function enterApp() {
           {{ $t('onboarding.welcome.tagline') }}
         </p>
 
-        <div class="onb-panel mb-6 text-start">
-          <h2 class="text-sm font-semibold mb-3">{{ $t('onboarding.welcome.whatHappens') }}</h2>
-          <ul class="space-y-2 text-sm text-muted-foreground">
+        <div class="onb-welcome-actions">
+          <button
+            class="onb-cta"
+            @click="startCreate"
+          >
+            {{ $t('onboarding.welcome.createAccount') }}
+          </button>
+
+          <button
+            class="onb-secondary"
+            @click="startImport"
+          >
+            {{ $t('onboarding.welcome.restoreAccount') }}
+          </button>
+        </div>
+
+        <details class="mt-5">
+          <summary class="text-sm cursor-pointer text-muted-foreground">{{ $t('onboarding.welcome.whatHappens') }}</summary>
+          <ul class="onb-panel mt-3 text-start space-y-2 text-sm text-muted-foreground">
             <li class="flex items-start gap-2">
               <span class="text-primary mt-0.5 font-mono text-xs w-4 text-end shrink-0">01</span>
               {{ $t('onboarding.welcome.step1') }}
@@ -566,23 +590,7 @@ function enterApp() {
               {{ $t('onboarding.welcome.step4') }}
             </li>
           </ul>
-        </div>
-
-        <div class="onb-welcome-actions">
-          <button
-            class="onb-cta"
-            @click="startCreate"
-          >
-            {{ $t('onboarding.welcome.createAccount') }}
-          </button>
-
-          <button
-            class="onb-secondary"
-            @click="startImport"
-          >
-            {{ $t('onboarding.welcome.restoreAccount') }}
-          </button>
-        </div>
+        </details>
 
         <button
           v-if="vaultExists"
@@ -669,15 +677,11 @@ function enterApp() {
           {{ $t('onboarding.birthdate.subtitle') }}
         </p>
 
-        <div class="card p-5 mb-4">
-          <label class="block text-xs font-medium text-muted-foreground mb-1.5">
-            {{ $t('onboarding.birthdate.label') }}
-          </label>
-          <BirthdateInput v-model="birthdate" :max-age="120" />
-          <p v-if="ageYears !== null && birthdateValid" class="mt-3 text-sm text-foreground">
+        <BirthdateInput v-model="birthdate" :max-age="120" class="mb-4" @submit="proceedFromBirthdate">
+          <span v-if="ageYears !== null && birthdateValid" class="text-muted-foreground">
             {{ $t('onboarding.birthdate.ageStatement', { age: ageYears }) }}
-          </p>
-        </div>
+          </span>
+        </BirthdateInput>
 
         <div v-if="isMinor" class="card p-4 mb-4 border-warning bg-warning/5">
           <p class="text-sm text-warning-text font-medium">
@@ -1139,17 +1143,16 @@ function enterApp() {
 </template>
 
 <style scoped>
-/* Onboarding shell — a single framed "app window": gradient brand rail with a
-   numbered step list on the left, content on the right. Matches the accent-
-   options design study. Colours come from the live theme tokens (stays indigo). */
-/* Single full-bleed container: the onboarding IS the window — a navy brand rail
-   beside the content, edge to edge, with the subtle starfield reading as the one
-   background behind the content. No floating card stacked on a larger page box. */
-/* Starfield: kept faint so it reads as texture behind the content, not a frame. */
 .onb-stars {
   position: fixed;
   inset: 0;
-  opacity: 0.4;
+  overflow: hidden;
+  filter: blur(0.6px);
+  background:
+    radial-gradient(ellipse 55% 65% at 6% 5%, #8a77ff66, transparent),
+    radial-gradient(ellipse 46% 53% at 94% 16%, #3edcc341, transparent),
+    radial-gradient(ellipse 52% 65% at 88% 100%, #f48da956, transparent),
+    radial-gradient(ellipse 44% 50% at 13% 98%, #ffc56345, transparent);
   pointer-events: none;
 }
 .onb-frame {
@@ -1158,7 +1161,8 @@ function enterApp() {
 .onb-rail {
   padding: 1.875rem 1.75rem;
   /* A panel in the theme's card colour, beside the page background. */
-  background: var(--app-card);
+  background: color-mix(in srgb, var(--app-card) 63%, transparent);
+  backdrop-filter: blur(15px);
   border-inline-end: 1px solid var(--app-border);
 }
 /* Keep the step rail in place while a long step scrolls; otherwise its
@@ -1486,6 +1490,7 @@ function enterApp() {
     margin-inline: auto;
   }
   .onb-welcome-actions {
+    flex-wrap: wrap;
     flex-direction: row;
     justify-content: center;
     gap: 0.875rem;
@@ -1499,4 +1504,54 @@ function enterApp() {
     margin: 0;
   }
 }
+
+.onb-sky {
+  position: absolute;
+  width: clamp(18rem, 39vw, 50rem);
+  color: var(--app-primary);
+  filter: drop-shadow(0 0 8px currentColor);
+  opacity: .8;
+}
+.dawn { inset: -3% auto auto -4%; }
+.dusk { inset: auto -3% -4% auto; transform: rotate(180deg); color: var(--atlas-field-4); }
+.onb-brand, .onb-h2, .onb-lead {
+  font-family: 'Libre Baskerville', 'DM Serif Display', Georgia, serif;
+  font-weight: 400;
+  letter-spacing: -.03em;
+}
+.onb-brand { font-size: clamp(2.2rem, 5vw, 3.4rem); line-height: 1.25; margin-bottom: .75rem; }
+.onb-content { min-width: 0; align-self: center; }
+.onb-content > div:not(.onb-kick) {
+  position: relative;
+  background: color-mix(in srgb, var(--app-card) 85%, transparent);
+  border: 1px solid color-mix(in srgb, var(--app-card) 64%, var(--app-border));
+  box-shadow: 0 16px 60px -32px #18114155;
+  border-radius: 1.75rem;
+  padding: clamp(1.25rem, 3vw, 2.5rem);
+}
+.onb-frame[data-step="backup"] .onb-content > div:not(.onb-kick) { background: var(--app-card); }
+.onb-cta, .onb-secondary { height: auto; min-height: 3rem; padding-block: .6rem; }
+@media (min-width: 1024px) {
+  .onb-frame:not([data-step="welcome"]):not([data-step="done"]) { grid-template-columns: 18rem minmax(0,1fr); }
+}
+@media (max-width: 1023px) {
+  .onb-content { padding: 1rem; width: min(100%,40rem); margin-inline: auto; }
+  .onb-kick { margin-inline-start: 1rem; }
+  .onb-sky { width: 70vw; }
+  .onb-role { padding: .875rem; gap: .7rem; }
+  .onb-content :is(input,textarea,select) { font-size: 1rem; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="off"]):not([data-motion="reduced"]) .onb-halo {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: onb-halo var(--duration-reveal) ease-in-out;
+  }
+  :root:not([data-motion="off"]):not([data-motion="reduced"]) .onb-sky path {
+    animation: onb-light var(--duration-emphasis) ease-out both;
+  }
+}
+
+@keyframes onb-halo { 45% { transform: scale(1.55); opacity: .36; } }
+@keyframes onb-light { from { opacity: 0; } }
 </style>

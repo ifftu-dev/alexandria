@@ -6,6 +6,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useLocalApi } from '@/composables/useLocalApi'
+import HomeQuickActions from '@/components/HomeQuickActions.vue'
 import { useAccountStatus } from '@/composables/useAccountStatus'
 import { AppButton, AppSwitch, EmptyState, StatusBadge } from '@/components/ui'
 import PreferenceSourceBadge from '@/components/settings/PreferenceSourceBadge.vue'
@@ -129,7 +130,7 @@ function score(c: CourseOverview): string {
           {{ $t('instructor.dashboard.subtitle') }}
         </p>
       </div>
-      <div class="flex flex-wrap shrink-0 gap-2">
+      <div class="flex flex-wrap gap-2">
         <AppButton
           variant="outline"
           size="sm"
@@ -146,9 +147,7 @@ function score(c: CourseOverview): string {
             {{ inboxCount }}
           </span>
         </AppButton>
-        <AppButton size="sm" @click="router.push('/instructor/composer/new?kind=course')">
-          {{ $t('instructor.dashboard.compose') }}
-        </AppButton>
+        <HomeQuickActions teaching />
       </div>
     </div>
 
@@ -319,10 +318,15 @@ function score(c: CourseOverview): string {
     </div>
 
     <EmptyState
+      illustration="books"
       v-else-if="!overview.length"
       :title="$t('instructor.dashboard.emptyTitle')"
       :description="$t('instructor.dashboard.emptyDesc')"
-    />
+    >
+      <template #action>
+        <AppButton @click="router.push('/instructor/composer/new?kind=course')">{{ $t('instructor.dashboard.compose') }}</AppButton>
+      </template>
+    </EmptyState>
 
     <div v-else class="space-y-2">
       <div

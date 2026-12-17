@@ -49,7 +49,7 @@ vi.mock('@/composables/usePlatform', () => ({
   usePlatform: () => ({ isMobilePlatform: ref(false) }),
 }))
 vi.mock('@/composables/useAccountStatus', () => ({
-  useAccountStatus: () => ({ isInstructor: ref(false) }),
+  useAccountStatus: () => ({ isInstructor: ref(false), status: ref(null), isParent: ref(false), staffCourses: ref([]) }),
 }))
 
 function makeEntry(overrides: Partial<SettingEntry> & { key: string }): SettingEntry {

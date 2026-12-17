@@ -119,6 +119,7 @@ function shortCid(cid: string): string {
           {{ $t('plugins.browse.community') }}
         </h2>
         <EmptyState
+          illustration="tools"
           v-if="grouped.community.length === 0"
           :title="$t('plugins.browse.emptyTitle')"
           :description="$t('plugins.browse.emptyDescription')"

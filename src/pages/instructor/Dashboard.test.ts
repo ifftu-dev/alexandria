@@ -24,6 +24,7 @@ vi.mock('@/composables/useProfiles', () => ({ onProfileLocked: vi.fn() }))
 vi.mock('@/composables/useAccountStatus', () => ({
   useAccountStatus: () => ({
     roles: computed(() => mocks.roles),
+    status: computed(() => ({ roles: mocks.roles, activation_state: 'active' })),
   }),
 }))
 vi.mock('@/composables/useSettings', () => ({

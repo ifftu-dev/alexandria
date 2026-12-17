@@ -28,7 +28,7 @@ import { routeTitles } from '@/layouts/phoneNavigation'
 
 const { t } = useI18n()
 defineProps<{ sidebarCollapsed: boolean }>()
-const emit = defineEmits<{ toggleSidebar: [] }>()
+const emit = defineEmits<{ toggleSidebar: []; tour: [] }>()
 
 const router = useRouter()
 const route = useRoute()
@@ -544,6 +544,12 @@ const avatarEmoji = computed(() => {
                 {{ $t('nav.userMenu.activityLog') }}
               </button>
 
+              <button v-if="activeProfile && !activeProfile.local_child" class="flex items-center gap-2 rounded-lg px-3 min-h-11 w-full text-sm text-foreground hover:bg-muted" @click="userMenuOpen = false; emit('tour')">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" /><path d="m16 8-2.5 5.5L8 16l2.5-5.5Z" />
+                </svg>
+                {{ $t('common.tour.title') }}
+              </button>
               <!-- Settings -->
               <button class="flex items-center gap-2 rounded-lg px-3 py-2 w-full text-sm text-foreground transition-colors hover:bg-muted" @click="userMenuOpen = false; openSettings()">
                 <svg class="h-4 w-4 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">

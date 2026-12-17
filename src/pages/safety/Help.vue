@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import GuidedTour from '@/components/layout/GuidedTour.vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useLocalApi } from '@/composables/useLocalApi'
@@ -138,5 +139,6 @@ async function send() {
       <li v-for="r in view.requests" :key="r.id">{{ r.recipient }} — {{ t(statuses[r.status]) }} <button v-if="r.status === 'waiting_for_connection' || r.status === 'delivered'" type="button" class="underline" :disabled="checking" @click="refresh(r.route)">{{ t('guardian.safety.refresh') }}</button></li>
     </ul>
     <RouterLink class="inline-block underline" to="/home">{{ t('guardian.safety.back') }}</RouterLink>
+    <GuidedTour manual-only />
   </main>
 </template>
