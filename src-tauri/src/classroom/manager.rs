@@ -275,7 +275,9 @@ fn apply_classroom_meta(
                         request_id,
                         classroom_id,
                         sender_address,
-                        display_name,
+                        display_name
+                            .as_deref()
+                            .and_then(crate::domain::people::clean_display_name),
                         request_message,
                     ],
                 )
@@ -302,7 +304,13 @@ fn apply_classroom_meta(
                     "INSERT OR IGNORE INTO classroom_members \
                  (classroom_id, stake_address, display_name, role, joined_at) \
                  VALUES (?1, ?2, ?3, 'member', datetime('now'))",
-                    rusqlite::params![classroom_id, stake_address, display_name],
+                    rusqlite::params![
+                        classroom_id,
+                        stake_address,
+                        display_name
+                            .as_deref()
+                            .and_then(crate::domain::people::clean_display_name)
+                    ],
                 )
                 .map_err(|error| error.to_string())?;
             let reviewed = tx

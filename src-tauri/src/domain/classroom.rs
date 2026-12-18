@@ -16,6 +16,13 @@ pub struct Classroom {
     pub member_count: Option<i64>,
     /// The local user's role in this classroom.
     pub my_role: Option<String>,
+    /// The owner as members know them (by name only: classroom members have
+    /// no DID here).
+    #[serde(default)]
+    pub owner: Option<crate::domain::people::PersonRef>,
+    /// Moderators, the classroom's co-hosts.
+    #[serde(default)]
+    pub moderators: Vec<crate::domain::people::PersonRef>,
 }
 
 /// A member of a classroom.
