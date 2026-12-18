@@ -17,7 +17,8 @@
     "alerts": "提醒",
     "classes": "班级",
     "tutoring": "辅导",
-    "children": "子女"
+    "children": "子女",
+    "ask": "提问"
   },
   "more": {
     "title": "更多",
@@ -93,7 +94,8 @@
     "instructorMode": "讲师模式",
     "instructorModeHint": "你正处于讲师模式——构建和审阅，而非学习",
     "guardian": "监护人",
-    "guardianHint": "监护人账户——监督你孩子的学习"
+    "guardianHint": "监护人账户——监督你孩子的学习",
+    "searchOrAsk": "搜索或随便问问"
   },
   "prerelease": {
     "title": "预发布版本——请勿用于生产环境",

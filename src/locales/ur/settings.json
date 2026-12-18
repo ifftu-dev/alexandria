@@ -537,7 +537,21 @@
     "previewPrimaryBtn": "سبق جاری رکھیں",
     "previewSecondaryBtn": "نصاب دیکھیں",
     "previewBadge": "ہم آہنگ",
-    "resetAppearance": "ظاہری شکل ری سیٹ کریں"
+    "resetAppearance": "ظاہری شکل ری سیٹ کریں",
+    "progressColorLabel": "پیش رفت کی پٹی کا رنگ",
+    "progressColorHint": "کورس کے سرورق کے نیچے",
+    "progressColors": {
+      "gold": "سرورق کا سنہرا",
+      "accent": "ایپ کا نمایاں رنگ"
+    },
+    "chatEntryLabel": "فون پر پوچھیں",
+    "chatEntryHint": "فون پر چیٹ کہاں سے کھلے۔ چھپانے پر ڈیسک ٹاپ سے بھی ہٹ جاتی ہے۔",
+    "chatEntries": {
+      "tab": "درمیانی ٹیب",
+      "search": "تلاش کے اندر",
+      "floating": "تیرتا ہوا بٹن",
+      "hidden": "چھپا ہوا"
+    }
   },
   "dashboard": {
     "title": "ہوم ڈیش بورڈ",

@@ -34,7 +34,8 @@
       "exploreCta": "Parcourir les cours",
       "pathEyebrow": "Prochaine étape de votre parcours",
       "pathTitle": "Progressez vers {skill}",
-      "pathCta": "Voir vos objectifs"
+      "pathCta": "Voir vos objectifs",
+      "next": "ensuite : {title} ({length})"
     },
     "stats": {
       "teaching": "Impact pédagogique",
@@ -85,6 +86,11 @@
     },
     "diag": {
       "read": "Lire les diagnostics"
+    },
+    "layout": {
+      "label": "Disposition des cartes",
+      "row": "Côte à côte",
+      "stacked": "Empilées"
     }
   },
   "reputation": {

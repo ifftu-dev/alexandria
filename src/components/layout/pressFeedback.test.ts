@@ -38,15 +38,15 @@ async function routerAt(path: string) {
   return router
 }
 
-test('instructor phone navigation shows Dashboard, My Courses, Inbox, More; Inbox active on review; Team via More', async () => {
+test('instructor phone navigation shows Dashboard, My Courses, Ask, Inbox, More; Inbox active on review; Team via More', async () => {
   mode.value = 'instructor'
   const router = await routerAt('/instructor/review/attempt?course=course')
   const bar = mount(MobileTabBar, { global: { plugins: [i18n, router] } })
   const tabs = bar.findAll('button')
-  expect(tabs.map((tab) => tab.text())).toEqual(['Dashboard', 'My Courses', 'Inbox', 'More'])
-  expect(tabs[2]!.attributes('aria-current')).toBe('page')
+  expect(tabs.map((tab) => tab.text())).toEqual(['Dashboard', 'My Courses', 'Ask', 'Inbox', 'More'])
+  expect(tabs[3]!.attributes('aria-current')).toBe('page')
 
-  await tabs[3]!.trigger('click')
+  await tabs[4]!.trigger('click')
   await flushPromises()
   expect(router.currentRoute.value.path).toBe('/more')
 

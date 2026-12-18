@@ -186,7 +186,7 @@ export function atlasBackend(scenario: AtlasScenario | null = null, options: Atl
       case 'get_course': return courses.find(course => course.id === args?.courseId) ?? null
       case 'list_chapters': return chapters.filter(chapter => chapter.course_id === args?.courseId)
       case 'list_elements': return elements.filter(element => element.chapter_id === args?.chapterId)
-      case 'list_enrollments': return []
+      case 'list_enrollments': case 'list_course_timings': return []
       case 'list_opinions': case 'list_goal_templates': return []
       case 'list_derived_states':
         if (failDerivedRead) {

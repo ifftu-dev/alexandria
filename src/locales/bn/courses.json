@@ -276,5 +276,21 @@
     "statusCompleted": "সম্পন্ন",
     "statusLeft": "ছেড়ে দেওয়া",
     "failed": "কোর্স ছাড়া যায়নি: {error}"
+  },
+  "length": {
+    "hoursMinutes": "{hours}ঘ {minutes}মি",
+    "hours": "{hours}ঘ",
+    "minutes": "{minutes}মি",
+    "lessonMinutes": "{minutes} মিনিট",
+    "label": "দৈর্ঘ্য {length}",
+    "estimated": "পাঠগুলো থেকে আনুমানিক"
+  },
+  "progress": {
+    "percent": "{percent}%",
+    "left": "{time} বাকি",
+    "bar": "{percent}% সম্পূর্ণ",
+    "notStarted": "শুরু হয়নি",
+    "done": "সম্পন্ন",
+    "lessons": "{count}টি পাঠ | {count}টি পাঠ"
   }
 }

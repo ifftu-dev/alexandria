@@ -1,0 +1,157 @@
+import { expect, test, type Page } from '@playwright/test'
+import { THEMES, box, navigateShell, openShell, tabBar } from './appShellHelpers'
+
+// Home holds two sections, Courses and Tutorials, with in-progress learning
+// first. Covers carry a length pill and, once started, a progress bar; on a
+// phone a two-button switch lays both sections side by side (default) or
+// stacked, and the choice is stored. Chat opens from a raised Ask tab by
+// default, or from search, a floating button, or nowhere.
+
+const PHONE = { width: 360, height: 780 }
+const DESKTOP = { width: 1280, height: 800 }
+
+const cards = (page: Page, list: 'home-courses-list' | 'home-tutorials-list') =>
+  page.getByTestId(list).getByTestId('home-learning-card')
+
+for (const theme of THEMES) {
+  test(`phone Home shows Courses then Tutorials with lengths and time-based progress (${theme})`, async ({ page }) => {
+    await openShell(page, '/home', { theme, viewport: PHONE, started: true })
+    await expect(page.getByTestId('home-widget-courses')).toBeVisible()
+    await expect(page.getByTestId('home-widget-tutorials')).toBeVisible()
+    await expect(page.getByTestId('home-widget-recommended')).toHaveCount(0)
+
+    // The started course comes first, with its bar and "33% · 16m left".
+    const started = cards(page, 'home-courses-list').first()
+    await expect(started).toContainText('Sorting algorithms')
+    await expect(started.getByTestId('cover-length')).toHaveText('24m')
+    await expect(started.getByTestId('cover-progress')).toHaveAttribute('aria-valuenow', '33')
+    await expect(started.getByTestId('course-progress-line')).toHaveText('33% · 16m left')
+
+    // A course not enrolled shows its length but no bar.
+    const other = cards(page, 'home-courses-list').filter({ hasText: 'Graph search' })
+    await expect(other.getByTestId('cover-progress')).toHaveCount(0)
+
+    // Tutorials read their length as a clock.
+    const tutorial = cards(page, 'home-tutorials-list').filter({ hasText: 'Recursion in ten minutes' })
+    await expect(tutorial.getByTestId('cover-length')).toHaveText('8:12')
+
+    // The resume banner keeps its cover and says what is next.
+    await expect(page.getByTestId('home-resume-meta')).toHaveText('33% · 16m left · next: Insertion sort (8 min)')
+    await expect(page.getByTestId('home-resume').getByTestId('cover-progress')).toBeVisible()
+
+    // Nothing but the side-by-side rows scrolls sideways.
+    const pageOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+    expect(pageOverflow).toBeLessThanOrEqual(0)
+  })
+}
+
+test('phone layout switch lays cards side by side or stacked, and remembers the choice', async ({ page }) => {
+  await openShell(page, '/home', { viewport: PHONE, persistSettings: true })
+  const row = page.getByTestId('home-layout-row')
+  const stacked = page.getByTestId('home-layout-stacked')
+  await expect(row).toHaveAttribute('aria-checked', 'true')
+  for (const button of [row, stacked]) expect((await box(button))!.height).toBeGreaterThanOrEqual(44)
+
+  const firstTwo = async () => {
+    const list = cards(page, 'home-courses-list')
+    return [(await box(list.nth(0)))!, (await box(list.nth(1)))!]
+  }
+  await expect.poll(async () => {
+    const [first, second] = await firstTwo()
+    return Math.abs(first!.top - second!.top)
+  }).toBeLessThanOrEqual(1)
+  const [a, b] = await firstTwo()
+  expect(b!.left).toBeGreaterThan(a!.left)
+
+  await stacked.click()
+  await expect(stacked).toHaveAttribute('aria-checked', 'true')
+  // Cards glide to their new places, so wait for them to settle.
+  await expect.poll(async () => {
+    const [first, second] = await firstTwo()
+    return second!.top - first!.bottom
+  }).toBeGreaterThanOrEqual(0)
+
+  // The choice is a stored setting, so a fresh start keeps it.
+  await openShell(page, '/home', { viewport: PHONE, persistSettings: true })
+  await expect(page.getByTestId('home-layout-stacked')).toHaveAttribute('aria-checked', 'true')
+  await page.evaluate(() => sessionStorage.removeItem('alexandria-fixture-settings'))
+})
+
+for (const theme of THEMES) {
+  test(`desktop Home keeps a grid with no layout switch (${theme})`, async ({ page }) => {
+    await openShell(page, '/home', { theme, viewport: DESKTOP, started: true })
+    await expect(page.getByTestId('home-widget-courses')).toBeVisible()
+    await expect(page.getByTestId('home-layout-switch')).toBeHidden()
+    await expect(page.getByTestId('home-widget-recommended')).toHaveCount(0)
+    const list = cards(page, 'home-courses-list')
+    // Cards rise in one after another; once settled they share a row.
+    await expect.poll(async () => Math.abs((await box(list.nth(0)))!.top - (await box(list.nth(1)))!.top)).toBeLessThanOrEqual(1)
+    await expect(list.first().getByTestId('cover-progress')).toBeVisible()
+  })
+}
+
+test('the raised Ask tab is the default phone chat entry and Goals moves to More', async ({ page }) => {
+  await openShell(page, '/home', { viewport: PHONE })
+  const bar = tabBar(page)
+  await expect(bar.getByRole('button')).toHaveText(['Home', 'Classes', 'Ask', 'Tutoring', 'More'])
+  await expect(page.getByTestId('chat-fab')).toHaveCount(0)
+  const ask = page.getByTestId('mobile-tab-ask')
+  expect((await box(ask))!.height).toBeGreaterThanOrEqual(44)
+  await ask.click()
+  await expect(page.getByRole('button', { name: 'Close chat' })).toBeVisible()
+
+  await openShell(page, '/more', { viewport: PHONE })
+  await expect(page.getByTestId('more-card-goals')).toBeVisible()
+})
+
+test('chat inside search shows a search-or-ask field that can open chat', async ({ page }) => {
+  await openShell(page, '/home', { viewport: PHONE, chatEntry: 'search' })
+  await expect(page.getByTestId('mobile-tab-ask')).toHaveCount(0)
+  await expect(tabBar(page).getByRole('button')).toHaveText(['Home', 'Goals', 'Classes', 'Tutoring', 'More'])
+  const field = page.getByTestId('phone-search-ask')
+  await expect(field).toHaveText('Search or ask anything')
+  await field.click()
+  await page.getByRole('combobox').fill('what is a stable sort')
+  const ask = page.getByTestId('omni-ask')
+  await expect(ask).toHaveText('Ask “what is a stable sort”')
+  await ask.click()
+  await expect(page.getByTestId('omni-ask')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Close chat' })).toBeVisible()
+  await expect(page.locator('textarea').last()).toHaveValue('what is a stable sort')
+
+  // Away from a tab's root page the field gives way to the usual search icon.
+  await navigateShell(page, '/courses/course-sorting')
+  await expect(page.getByTestId('phone-search-ask')).toHaveCount(0)
+})
+
+test('a floating button or no chat entry at all can be chosen', async ({ page }) => {
+  await openShell(page, '/home', { viewport: PHONE, chatEntry: 'floating' })
+  await expect(page.getByTestId('chat-fab')).toBeVisible()
+  await expect(page.getByTestId('mobile-tab-ask')).toHaveCount(0)
+
+  await openShell(page, '/home', { viewport: PHONE, chatEntry: 'hidden' })
+  await expect(page.getByTestId('chat-fab')).toHaveCount(0)
+  await expect(page.getByTestId('mobile-tab-ask')).toHaveCount(0)
+  await expect(page.getByTestId('phone-search-ask')).toHaveCount(0)
+
+  // Hidden also hides the desktop chat button.
+  await openShell(page, '/home', { viewport: DESKTOP, chatEntry: 'hidden' })
+  await expect(page.getByTestId('topbar-chat')).toHaveCount(0)
+  await openShell(page, '/home', { viewport: DESKTOP })
+  await expect(page.getByTestId('topbar-chat')).toBeVisible()
+})
+
+test('Appearance settings choose the progress colour and the phone chat entry', async ({ page }) => {
+  await openShell(page, '/settings/personalization', { viewport: PHONE, theme: 'dark', started: true })
+  await expect(page.getByTestId('appearance-progress-gold')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByTestId('appearance-chat-entry-tab')).toHaveAttribute('aria-pressed', 'true')
+
+  await page.getByTestId('appearance-chat-entry-floating').click()
+  await expect(page.getByTestId('mobile-tab-ask')).toHaveCount(0)
+  await expect(page.getByTestId('chat-fab')).toBeVisible()
+
+  await page.getByTestId('appearance-progress-accent').click()
+  await expect(page.getByTestId('appearance-progress-accent')).toHaveAttribute('aria-pressed', 'true')
+  await navigateShell(page, '/home')
+  await expect(cards(page, 'home-courses-list').first().getByTestId('cover-progress')).toHaveClass(/cover-bar--accent/)
+})

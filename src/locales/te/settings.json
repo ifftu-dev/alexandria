@@ -537,7 +537,21 @@
     "previewPrimaryBtn": "పాఠాన్ని కొనసాగించండి",
     "previewSecondaryBtn": "సిలబస్ చూడండి",
     "previewBadge": "సింక్ చేయబడింది",
-    "resetAppearance": "రూపాన్ని రీసెట్ చేయండి"
+    "resetAppearance": "రూపాన్ని రీసెట్ చేయండి",
+    "progressColorLabel": "పురోగతి పట్టీ రంగు",
+    "progressColorHint": "కోర్సు కవర్ కింది అంచున",
+    "progressColors": {
+      "gold": "కవర్ బంగారు రంగు",
+      "accent": "యాప్ యాక్సెంట్ రంగు"
+    },
+    "chatEntryLabel": "ఫోన్‌లో అడగండి",
+    "chatEntryHint": "ఫోన్‌లో చాట్ ఎక్కడి నుండి తెరుచుకుంటుంది. దాచితే డెస్క్‌టాప్‌లో కూడా కనిపించదు.",
+    "chatEntries": {
+      "tab": "మధ్య ట్యాబ్",
+      "search": "శోధనలో",
+      "floating": "తేలియాడే బటన్",
+      "hidden": "దాచబడింది"
+    }
   },
   "dashboard": {
     "title": "హోమ్ డాష్‌బోర్డ్",

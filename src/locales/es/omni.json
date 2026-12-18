@@ -27,5 +27,7 @@
   "correctedQuery": "Mostrando resultados para «{query}»",
   "onDevice": "En este dispositivo",
   "packOffer": "Descarga el paquete de búsqueda ({size}) para buscar por significado, incluso sin conexión.",
-  "noThanks": "No, gracias"
+  "noThanks": "No, gracias",
+  "ask": "Preguntar «{query}»",
+  "askEmpty": "Haz una pregunta"
 }

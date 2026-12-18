@@ -537,7 +537,21 @@
     "previewPrimaryBtn": "继续学习",
     "previewSecondaryBtn": "查看大纲",
     "previewBadge": "已同步",
-    "resetAppearance": "重置外观"
+    "resetAppearance": "重置外观",
+    "progressColorLabel": "进度条颜色",
+    "progressColorHint": "显示在课程封面底部",
+    "progressColors": {
+      "gold": "封面金色",
+      "accent": "应用强调色"
+    },
+    "chatEntryLabel": "手机上的提问入口",
+    "chatEntryHint": "手机上从哪里打开聊天。选择隐藏时，桌面端也会隐藏。",
+    "chatEntries": {
+      "tab": "中间标签",
+      "search": "在搜索中",
+      "floating": "悬浮按钮",
+      "hidden": "隐藏"
+    }
   },
   "dashboard": {
     "title": "首页仪表盘",

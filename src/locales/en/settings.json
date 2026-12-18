@@ -513,7 +513,21 @@
     "previewPrimaryBtn": "Continue lesson",
     "previewSecondaryBtn": "View syllabus",
     "previewBadge": "Synced",
-    "resetAppearance": "Reset appearance"
+    "resetAppearance": "Reset appearance",
+    "progressColorLabel": "Progress bar colour",
+    "progressColorHint": "Along the bottom of a course cover",
+    "progressColors": {
+      "gold": "Cover gold",
+      "accent": "App accent"
+    },
+    "chatEntryLabel": "Ask on a phone",
+    "chatEntryHint": "Where chat opens from on a phone. Hidden also removes it on desktop.",
+    "chatEntries": {
+      "tab": "Centre tab",
+      "search": "Inside search",
+      "floating": "Floating button",
+      "hidden": "Hidden"
+    }
   },
   "dashboard": {
     "title": "Home dashboard",

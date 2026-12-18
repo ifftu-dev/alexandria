@@ -20,9 +20,10 @@ for (const viewport of PHONES) {
       expect(header.bottom - artwork.bottom).toBeGreaterThanOrEqual(7)
       expect(artwork.top - header.top).toBeGreaterThanOrEqual(7)
       await expect(bar.getByRole('button', { name: 'Open search' })).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
-      // Tab roots carry no Back; Skill Graph now sits behind More, so it reads as a deep page.
+      // Tab roots carry no Back; Skill Graph, and Goals while the raised Ask
+      // tab holds its place, sit behind More, so they read as deep pages.
       for (const [path, title, deep] of [
-        ['/home', 'Home', false], ['/goals', 'Goals', false], ['/tutoring', 'Live Tutoring', false],
+        ['/home', 'Home', false], ['/goals', 'Your Goals', true], ['/tutoring', 'Live Tutoring', false],
         ['/classrooms', 'Classrooms', false], ['/more', 'More', false],
         ['/skills', 'Skill Graph', true], ['/courses/course-sorting', 'Sorting algorithms', true],
       ] as const) {

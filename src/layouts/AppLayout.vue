@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { NAV_DESTINATIONS } from '@/composables/useNavigationLayout'
+import { NAV_DESTINATIONS, useNavigationLayout } from '@/composables/useNavigationLayout'
+import { useChatEntry } from '@/composables/useDisplayChoices'
+import PhoneSearchAsk from '@/components/layout/PhoneSearchAsk.vue'
 import GuidedTour from '@/components/layout/GuidedTour.vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -42,6 +44,14 @@ const fullScreenTask = computed(() =>
   (isMobilePlatform || platform === 'unknown') && phone.value && isFullScreenTaskRoute(route.name),
 )
 const isImmersiveRoute = computed(() => isImmersive(route.name))
+// With chat inside search, each tab's root page opens with a "Search or ask
+// anything" field (phone widths only; see PhoneSearchAsk).
+const chatEntry = useChatEntry()
+const { mobileTabs } = useNavigationLayout()
+const phoneSearchAsk = computed(() =>
+  chatEntry.value === 'search' && !isImmersiveRoute.value &&
+  mobileTabs.value.some((tab) => tab.path.split('?')[0] === route.path.replace(/\/$/, '')),
+)
 const routeContent = ref<HTMLElement | null>(null)
 const settleRoute = useSettleIn()
 watch(() => route.path, () => {
@@ -111,6 +121,9 @@ function toggleSidebar() {
            and full-screen tasks fill the area without bottom tab padding. -->
       <main class="flex-1 min-w-0 min-h-0" :class="[isImmersiveRoute ? 'overflow-hidden' : 'overflow-y-auto', { 'mobile-content-padding': !isImmersiveRoute && !fullScreenTask }]">
         <div ref="routeContent" :key="route.name === 'learn' ? route.path : undefined" :class="isImmersiveRoute ? 'h-full min-h-0 flex flex-col' : 'px-4 pt-6 pb-8 sm:px-6 lg:px-8'">
+          <div v-if="phoneSearchAsk" class="mb-4 md:hidden">
+            <PhoneSearchAsk />
+          </div>
           <slot />
         </div>
       </main>

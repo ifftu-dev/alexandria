@@ -21,6 +21,7 @@ import { useDiagnostics } from '@/composables/useDiagnostics'
 import { useNotifications } from '@/composables/useNotifications'
 import { useChat } from '@/composables/useChat'
 import { useChatAvailability } from '@/composables/useChatAvailability'
+import { useChatEntry } from '@/composables/useDisplayChoices'
 import { CANDIDATE_INTERVIEWS_PATH } from '@/utils/candidateInterviews'
 
 import { usePhoneTopBar } from '@/composables/usePhoneTopBar'
@@ -71,6 +72,7 @@ const bellLabel = computed(() =>
 )
 const chat = useChat()
 const { restricted: chatRestricted } = useChatAvailability()
+const chatEntry = useChatEntry()
 
 function openOmniSearch() {
   omniSearch.open()
@@ -303,7 +305,8 @@ const activeAvatar = computed(
     </div>
 
     <!-- Center: Omni-search trigger -->
-    <div class="topbar-search-wrapper">
+    <!-- On a tab's root page with chat inside search, the page's own field replaces this on phones. -->
+    <div class="topbar-search-wrapper" :class="{ 'topbar-search-wrapper--phone-field': chatEntry === 'search' && tab }">
       <button
         type="button"
         class="topbar-search topbar-search--button"
@@ -370,13 +373,14 @@ const activeAvatar = computed(
       </button>
       <!-- Global chat. Disabled, not hidden, during assessments so the
            learner can see where it went. Narrow windows use a floating button. -->
-      <div class="hidden md:flex">
+      <div v-if="chatEntry !== 'hidden'" class="hidden md:flex">
       <button
         class="topbar-icon-btn"
         :class="{ 'topbar-icon-btn--active': chat.panelOpen.value && !chatRestricted, 'topbar-icon-btn--disabled': chatRestricted }"
         :disabled="chatRestricted"
         :aria-pressed="chat.panelOpen.value && !chatRestricted"
         :aria-label="chatRestricted ? t('chat.paused') : t('chat.panel.title')"
+        data-testid="topbar-chat"
         :title="chatRestricted ? t('chat.paused') : `${t('chat.panel.shortcut')} ${shortcuts['toggle-chat'] ? formatCombo(shortcuts['toggle-chat'].keys) : ''}`"
         @click="chat.toggle()"
       >
@@ -884,6 +888,7 @@ const activeAvatar = computed(
     flex-shrink: 0;
   }
   .topbar .topbar-search-wrapper .topbar-search { justify-content: center; background: transparent; }
+  .topbar-search-wrapper--phone-field { display: none; }
   .topbar-search-icon { position: static; color: var(--app-muted-foreground); }
   .topbar-search-icon, .topbar-bell > svg, .phone-control > svg { width: 20px; height: 20px; }
   .topbar-bell-count { top: 4px; }

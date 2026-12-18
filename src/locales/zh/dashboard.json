@@ -34,7 +34,8 @@
       "exploreCta": "浏览课程",
       "pathEyebrow": "你路径上的下一步",
       "pathTitle": "朝 {skill} 努力",
-      "pathCta": "查看你的目标"
+      "pathCta": "查看你的目标",
+      "next": "下一节：{title}（{length}）"
     },
     "stats": {
       "teaching": "教学影响力",
@@ -85,6 +86,11 @@
     },
     "diag": {
       "read": "查看诊断信息"
+    },
+    "layout": {
+      "label": "卡片布局",
+      "row": "并排",
+      "stacked": "堆叠"
     }
   },
   "reputation": {

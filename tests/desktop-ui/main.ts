@@ -228,6 +228,21 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
   // `?call=off` leaves this device out of the fixture's live call;
   // `?motion=system|reduced|off` stores and applies a motion preference.
   const { motionBackend } = await import('./motionBackend')
+  // `?covers` borrows the demo world's seeded cover artwork for the fixture courses.
+  const demoCovers = async (): Promise<Record<string, string>> => {
+    const corpus: unknown = await fetch('/demo-world/content/courses.json').then(response => response.json())
+    const listed = typeof corpus === 'object' && corpus !== null && 'courses' in corpus ? corpus.courses : null
+    const svgOf = (id: string) => {
+      if (!Array.isArray(listed)) return ''
+      const found: unknown = listed.find((item: unknown) => typeof item === 'object' && item !== null && 'id' in item && item.id === id)
+      return typeof found === 'object' && found !== null && 'thumbnail_svg' in found && typeof found.thumbnail_svg === 'string' ? found.thumbnail_svg : ''
+    }
+    return {
+      'course-sorting': svgOf('course_algo_101'), 'course-graphs': svgOf('course_web_fullstack'),
+      'course-discrete': svgOf('course_math_discrete'), 'tutorial-recursion': svgOf('course_tut_asyncawait'),
+      'tutorial-big-o': svgOf('course_tut_bigO'),
+    }
+  }
   const motion = params.get('motion')
   const initialPath = params.get('path') ?? '/home'
   const callKind = initialPath.startsWith('/interview-call/') ? 'interview_candidate'
@@ -243,6 +258,10 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
     instructor: params.get('mode') === 'instructor',
     motion: motion === 'system' || motion === 'reduced' || motion === 'off' ? motion : undefined,
     persistSettingsKey: params.get('persistSettings') === '1' ? 'alexandria-fixture-settings' : null,
+    chatEntry: params.get('chatEntry') ?? undefined,
+    homeLayout: params.get('homeLayout') ?? undefined,
+    started: params.has('started'),
+    covers: params.has('covers') ? await demoCovers() : null,
   })
   const { withSearchHistory } = await import('./searchHistoryBackend')
   const seed = params.get('history')
@@ -297,7 +316,7 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
   const router = createRouter({ history, routes: [
     { path: '/home', name: 'home', component: () => import('@/pages/Home.vue') },
     { path: '/more', name: 'more', component: () => import('@/pages/More.vue') },
-    { path: '/goals', component: () => import('@/pages/goals/Index.vue') },
+    { path: '/goals', name: 'goals', component: () => import('@/pages/goals/Index.vue') },
     { path: '/courses', name: 'courses', component: () => import('@/pages/courses/Index.vue') },
     // The shell's routes beyond the motion surfaces: the course page and every call.
     ...usesAppLayout ? [

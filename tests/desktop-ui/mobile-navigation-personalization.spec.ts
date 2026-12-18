@@ -9,6 +9,8 @@ import {
 const PHONE = { width: 390, height: 844 }
 const DESKTOP = { width: 1280, height: 800 }
 
+// Customisation below runs with the floating chat button, which leaves all
+// five tab places free (the default raised Ask tab takes one).
 async function tabLabels(page: Page): Promise<string[]> {
   return tabBar(page).getByRole('button').evaluateAll(els =>
     els.map(el => el.querySelector('span')?.textContent?.trim() ?? ''),
@@ -32,16 +34,18 @@ async function pointerDrag(page: Page, handle: Locator, target: Locator): Promis
   await page.mouse.up()
 }
 
-test('default mobile tabs are Home, Goals, Classes, Tutoring, More; More shows Discussions, Community, and customize deep link', async ({ page }) => {
+test('default mobile tabs are Home, Classes, Ask, Tutoring, More; More shows Goals, Discussions, Community, and customize deep link', async ({ page }) => {
   await openShell(page, '/home', { viewport: PHONE, call: false })
   await expect(tabBar(page)).toBeVisible()
-  expect(await tabLabels(page)).toEqual(['Home', 'Goals', 'Classes', 'Tutoring', 'More'])
+  // The raised Ask tab (the default chat entry) takes the centre place.
+  expect(await tabLabels(page)).toEqual(['Home', 'Classes', 'Ask', 'Tutoring', 'More'])
   // Page root itself must not overflow horizontally (Home contains intentional horizontal rails).
   const homePageOverflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1)
   expect(homePageOverflow).toBe(false)
 
   // Tap More tab -> lands on /more with Discussions & Community cards and Customize button.
   await tabBar(page).getByRole('button', { name: 'More', exact: true }).click()
+  await expect(page.getByTestId('more-card-goals')).toBeVisible()
   await expect(page.getByTestId('more-card-discussions')).toBeVisible()
   await expect(page.getByTestId('more-card-community')).toBeVisible()
   expect(await horizontalOverflow(page)).toEqual({ scrollers: [], outside: [] })
@@ -53,6 +57,7 @@ test('default mobile tabs are Home, Goals, Classes, Tutoring, More; More shows D
 
 test('mobile pointer drag reorder + cross-list swap, save/remount persistence, desktop sidebar independence, and reset', async ({ page }) => {
   await openShell(page, '/settings/personalization?group=navigation', {
+    chatEntry: 'floating',
     viewport: PHONE,
     call: false,
     persistSettings: true,
@@ -82,6 +87,7 @@ test('mobile pointer drag reorder + cross-list swap, save/remount persistence, d
 
   // 3. Persistence across full page reload / remount (fixture IPC backed by sessionStorage).
   await openShell(page, '/home', {
+    chatEntry: 'floating',
     viewport: PHONE,
     call: false,
     persistSettings: true,
@@ -91,6 +97,7 @@ test('mobile pointer drag reorder + cross-list swap, save/remount persistence, d
   // 4. Desktop sidebar independence: open at desktop viewport and verify Home is still first in desktop sidebar,
   //    then hide a desktop item and verify mobile tabs remain untouched.
   await openShell(page, '/settings/personalization?group=navigation', {
+    chatEntry: 'floating',
     viewport: DESKTOP,
     call: false,
     persistSettings: true,
@@ -106,6 +113,7 @@ test('mobile pointer drag reorder + cross-list swap, save/remount persistence, d
 
   // Switch back to phone viewport: customized mobile tabs stay intact, unaffected by desktop sidebar edit.
   await openShell(page, '/settings/personalization?group=navigation', {
+    chatEntry: 'floating',
     viewport: PHONE,
     call: false,
     persistSettings: true,
@@ -118,6 +126,7 @@ test('mobile pointer drag reorder + cross-list swap, save/remount persistence, d
   await expect.poll(() => tabLabels(page)).toEqual(['Home', 'Goals', 'Classes', 'Tutoring', 'More'])
 
   await openShell(page, '/home', {
+    chatEntry: 'floating',
     viewport: PHONE,
     call: false,
     persistSettings: true,
@@ -134,6 +143,7 @@ test('desktop sidebar drag reorder persists across reload in Chromium and WebKit
       .evaluateAll(els => els.map(el => el.textContent?.trim() ?? ''))
 
   await openShell(page, '/settings/personalization?group=navigation', {
+    chatEntry: 'floating',
     viewport: DESKTOP,
     call: false,
     persistSettings: true,
@@ -157,6 +167,7 @@ test('desktop sidebar drag reorder persists across reload in Chromium and WebKit
 
   // Reload and confirm persisted desktop sidebar order.
   await openShell(page, '/home', {
+    chatEntry: 'floating',
     viewport: DESKTOP,
     call: false,
     persistSettings: true,
@@ -175,6 +186,7 @@ test.describe('real Chromium touch drag via hasTouch + CDP Input.dispatchTouchEv
     test.skip(browserName !== 'chromium', 'CDP Input.dispatchTouchEvent is Chromium-only')
 
     await openShell(page, '/settings/personalization?group=navigation', {
+      chatEntry: 'floating',
       viewport: PHONE,
       call: false,
       persistSettings: true,
@@ -219,6 +231,7 @@ test.describe('real Chromium touch drag via hasTouch + CDP Input.dispatchTouchEv
 
     // Reload and confirm persisted order after real touch drag.
     await openShell(page, '/home', {
+      chatEntry: 'floating',
       viewport: PHONE,
       call: false,
       persistSettings: true,
@@ -229,6 +242,7 @@ test.describe('real Chromium touch drag via hasTouch + CDP Input.dispatchTouchEv
 
 test('desktop drag previews the insertion point, cancels, and saves section order and pins', async ({ page }) => {
   await openShell(page, '/settings/personalization?group=navigation', {
+    chatEntry: 'floating',
     viewport: DESKTOP, persistSettings: true, motion: 'off',
   })
   const home = page.getByTestId('desktop-item-home')
@@ -267,6 +281,7 @@ test('desktop drag previews the insertion point, cancels, and saves section orde
 test('the whole card lifts and neighboring rows slide into stable slots', async ({ page }, testInfo) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await openShell(page, '/settings/personalization?group=navigation', {
+    chatEntry: 'floating',
     viewport: DESKTOP, theme: 'dark', motion: 'system',
   })
   const home = page.getByTestId('desktop-item-home')

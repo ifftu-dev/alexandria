@@ -3,6 +3,7 @@ import type { MessageKey } from '@/i18n/keys'
 import { useSetting, useSettings } from './useSettings'
 import { useMode } from './useMode'
 import { useAccountStatus } from './useAccountStatus'
+import { useAskTab } from './useDisplayChoices'
 
 export type NavSurfaceRole = 'learner' | 'instructor' | 'guardian'
 
@@ -64,6 +65,14 @@ export type TopBarPinnedConfig =
 
 export const MOBILE_TAB_MIN = 3
 export const MOBILE_TAB_MAX = 5
+
+/**
+ * How many destination tabs (including More) fit beside the raised Ask tab,
+ * which takes one of the bar's five places when chat opens from the tab bar.
+ */
+export function mobileTabMax(askTab: boolean): number {
+  return askTab ? MOBILE_TAB_MAX - 1 : MOBILE_TAB_MAX
+}
 export const TOPBAR_PIN_MAX = 4
 
 export const DEFAULT_DESKTOP_SECTIONS: DesktopSectionId[] = ['tutoring', 'classrooms', 'skill_graph']
@@ -364,16 +373,20 @@ export function permittedDestinations(
 export function defaultMobileTabsForRole(
   role: NavSurfaceRole,
   hasFullInstructorRole: boolean,
+  askTab = false,
 ): NavDestinationId[] {
   if (role === 'instructor') {
     return hasFullInstructorRole
       ? ['instructor-dashboard', 'instructor-courses', 'instructor-inbox', 'more']
       : ['instructor-courses', 'instructor-inbox', 'instructor-team', 'more']
   }
+  // With the Ask tab in the middle, the last destination moves under More.
   if (role === 'guardian') {
-    return ['guardian-family', 'guardian-children', 'guardian-progress', 'guardian-alerts', 'more']
+    return askTab
+      ? ['guardian-family', 'guardian-children', 'guardian-progress', 'more']
+      : ['guardian-family', 'guardian-children', 'guardian-progress', 'guardian-alerts', 'more']
   }
-  return ['home', 'goals', 'classrooms', 'tutoring', 'more']
+  return askTab ? ['home', 'classrooms', 'tutoring', 'more'] : ['home', 'goals', 'classrooms', 'tutoring', 'more']
 }
 
 export function defaultDesktopSidebarOrderForRole(
@@ -413,8 +426,10 @@ export function normalizeMobileTabs(
   candidate: NavDestinationId[] | undefined,
   role: NavSurfaceRole,
   hasFullInstructorRole: boolean,
+  askTab = false,
 ): NavDestinationId[] {
-  const defaults = defaultMobileTabsForRole(role, hasFullInstructorRole)
+  const defaults = defaultMobileTabsForRole(role, hasFullInstructorRole, askTab)
+  const max = mobileTabMax(askTab)
   const raw = Array.isArray(candidate) && candidate.length > 0 ? candidate : defaults
 
   const seen = new Set<NavDestinationId>()
@@ -425,7 +440,7 @@ export function normalizeMobileTabs(
     if (!dest || !isDestinationPermitted(dest, role, hasFullInstructorRole)) continue
     seen.add(id)
     picked.push(id)
-    if (picked.length >= MOBILE_TAB_MAX - 1) break
+    if (picked.length >= max - 1) break
   }
 
   // Backfill from defaults if fewer than MOBILE_TAB_MIN - 1 non-More tabs.
@@ -549,6 +564,7 @@ export function useNavigationLayout() {
   const desktopLayoutSetting = useSetting<DesktopLayoutConfig>('nav.desktop_layout')
   const topBarPinnedSetting = useSetting<TopBarPinnedConfig>('nav.topbar_pinned')
   const landingPageSetting = useSetting<string>('nav.landing_page')
+  const askTab = useAskTab()
 
   const activeRole = computed<NavSurfaceRole>(() => {
     const m = modeApi.mode?.value
@@ -561,7 +577,7 @@ export function useNavigationLayout() {
   function getMobileTabsForRole(role: NavSurfaceRole): NavDestinationId[] {
     const cfg = mobileTabsSetting.ref.value
     const roleCfg = cfg && typeof cfg === 'object' ? cfg[role] : undefined
-    return normalizeMobileTabs(roleCfg, role, isInstructor.value)
+    return normalizeMobileTabs(roleCfg, role, isInstructor.value, askTab.value)
   }
 
   function getDesktopLayoutForRole(role: NavSurfaceRole): DesktopRoleLayout {
@@ -634,7 +650,7 @@ export function useNavigationLayout() {
       mobileTabsSetting.ref.value && typeof mobileTabsSetting.ref.value === 'object'
         ? { ...mobileTabsSetting.ref.value }
         : {}
-    current[role] = normalizeMobileTabs(ids, role, isInstructor.value)
+    current[role] = normalizeMobileTabs(ids, role, isInstructor.value, askTab.value)
     await mobileTabsSetting.set(current)
   }
 
@@ -727,6 +743,8 @@ export function useNavigationLayout() {
 
   return {
     activeRole,
+    /** The raised Ask tab holds the middle of the phone tab bar. */
+    askTab,
     isInstructor,
     isParent,
     mobileTabIds,

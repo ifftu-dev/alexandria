@@ -27,5 +27,7 @@
   "correctedQuery": "正在显示“{query}”的搜索结果",
   "onDevice": "在此设备上",
   "packOffer": "下载搜索包（{size}），离线时也能按含义搜索。",
-  "noThanks": "不用了"
+  "noThanks": "不用了",
+  "ask": "提问“{query}”",
+  "askEmpty": "提个问题"
 }

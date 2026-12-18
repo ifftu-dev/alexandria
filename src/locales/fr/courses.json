@@ -276,5 +276,21 @@
     "statusCompleted": "Terminé",
     "statusLeft": "Quitté",
     "failed": "Impossible de quitter le cours : {error}"
+  },
+  "length": {
+    "hoursMinutes": "{hours} h {minutes} min",
+    "hours": "{hours} h",
+    "minutes": "{minutes} min",
+    "lessonMinutes": "{minutes} min",
+    "label": "Durée {length}",
+    "estimated": "Estimée d’après les leçons"
+  },
+  "progress": {
+    "percent": "{percent} %",
+    "left": "{time} restantes",
+    "bar": "{percent} % terminé",
+    "notStarted": "Pas commencé",
+    "done": "Terminé",
+    "lessons": "{count} leçon | {count} leçons"
   }
 }

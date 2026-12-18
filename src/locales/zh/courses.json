@@ -276,5 +276,21 @@
     "statusCompleted": "已完成",
     "statusLeft": "已退出",
     "failed": "无法退出课程：{error}"
+  },
+  "length": {
+    "hoursMinutes": "{hours}小时{minutes}分",
+    "hours": "{hours}小时",
+    "minutes": "{minutes}分",
+    "lessonMinutes": "{minutes} 分钟",
+    "label": "时长 {length}",
+    "estimated": "根据课程内容估算"
+  },
+  "progress": {
+    "percent": "{percent}%",
+    "left": "剩余 {time}",
+    "bar": "已完成 {percent}%",
+    "notStarted": "未开始",
+    "done": "已完成",
+    "lessons": "{count} 节课 | {count} 节课"
   }
 }

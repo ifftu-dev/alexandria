@@ -21,12 +21,16 @@ import WelcomeBooks from '@/components/guardian/WelcomeBooks.vue'
 import NavigationPersonalizationPanel from '@/components/settings/NavigationPersonalizationPanel.vue'
 import DeveloperSeedsPanel from '@/components/settings/DeveloperSeedsPanel.vue'
 import type { SeedCatalog } from '@/types'
-import { AppTabs, StatusBadge, AppButton, InfoTip, AppModal, MotionList } from '@/components/ui'
+import { AppTabs, AppButton, InfoTip, AppModal, MotionList } from '@/components/ui'
 import WidgetConfigPanel from '@/components/settings/WidgetConfigPanel.vue'
 import WorkspaceSwitcherBar from '@/components/workspaces/WorkspaceSwitcherBar.vue'
 import { bloomFill } from '@/utils/bloom'
 import { sanitizeSvg } from '@/utils/sanitize'
-import CourseCard from '@/components/course/CourseCard.vue'
+import HomeLearningCard from '@/components/course/HomeLearningCard.vue'
+import CoverOverlays from '@/components/course/CoverOverlays.vue'
+import { useCourseTimings } from '@/composables/useCourseTimings'
+import { useHomeCardLayout, type HomeCardLayout } from '@/composables/useDisplayChoices'
+import { formatLength, formatLessonLength, lengthKind, startedProgress } from '@/utils/courseLength'
 import LearningPathView from '@/components/skills/LearningPathView.vue'
 import HomeInterviewCard from '@/components/interviews/HomeInterviewCard.vue'
 import type {
@@ -67,15 +71,18 @@ function widgetSlotOrder(id: Parameters<typeof isDashboardWidgetEnabled>[0]): nu
   return idx >= 0 ? idx : 99
 }
 
-const continueLearningMaxItems = computed(() =>
-  getDashboardWidgetOption('continue_learning', 'maxItems', 3),
-)
 const continueLearningShowProgress = computed(() =>
   getDashboardWidgetOption('continue_learning', 'showProgressBar', true),
 )
-const displayedEnrollments = computed(() =>
-  filteredEnrollments.value.slice(0, Math.max(1, continueLearningMaxItems.value)),
-)
+
+// Course lengths and progress by time, shared with every card.
+const { timingFor, refresh: refreshTimings } = useCourseTimings()
+// Phone only: cards side by side in a row (default) or stacked. Desktop keeps its grid.
+const cardLayout = useHomeCardLayout()
+const LAYOUT_CHOICES: readonly { value: HomeCardLayout, labelKey: 'dashboard.home.layout.row' | 'dashboard.home.layout.stacked' }[] = [
+  { value: 'row', labelKey: 'dashboard.home.layout.row' },
+  { value: 'stacked', labelKey: 'dashboard.home.layout.stacked' },
+]
 
 const upcomingHorizonDays = computed(() => {
   const raw = String(getDashboardWidgetOption('upcoming_deadlines', 'horizonDays', '7'))
@@ -331,12 +338,30 @@ const filteredNonTutorialCourses = computed(() =>
 const recommendedCourses = computed(() =>
   filteredNonTutorialCourses.value.filter(c => !enrolledCourseIds.value.has(c.id))
 )
-const displayedCourses = computed(() =>
-  recommendedCourses.value.length > 0 ? recommendedCourses.value : filteredNonTutorialCourses.value
-)
 const tutorials = computed(() =>
   courses.value.filter(c => c.kind === 'tutorial' && includesCourse(c.id))
 )
+
+/** Each course's most recently active enrolment (`list_enrollments` order). */
+const enrollmentByCourse = computed(() => {
+  const map = new Map<string, { enrollment: Enrollment, rank: number }>()
+  enrollments.value.forEach((enrollment, rank) => {
+    if (!map.has(enrollment.course_id)) map.set(enrollment.course_id, { enrollment, rank })
+  })
+  return map
+})
+/** Courses and tutorials the learner is taking come first, most recent first. */
+function inProgressFirst(list: Course[]): Course[] {
+  const taking = (id: string) => {
+    const found = enrollmentByCourse.value.get(id)
+    return found && found.enrollment.status === 'active' && !found.enrollment.completed_at ? found.rank : null
+  }
+  const active = list.filter(c => taking(c.id) !== null).sort((a, b) => taking(a.id)! - taking(b.id)!)
+  return [...active, ...list.filter(c => taking(c.id) === null)]
+}
+const courseItems = computed(() => inProgressFirst(filteredNonTutorialCourses.value))
+const tutorialItems = computed(() => inProgressFirst(tutorials.value))
+const enrollmentFor = (courseId: string) => enrollmentByCourse.value.get(courseId)?.enrollment ?? null
 
 const workspaceTotalCount = computed(() => {
   const uniqueCourseIds = new Set([
@@ -374,12 +399,6 @@ async function showAllLearning() {
   }
 }
 
-// Open a content author's public instructor profile. Cards are router-links,
-// so callers use @click.stop.prevent to suppress the card's own navigation.
-function openInstructor(address: string | null | undefined) {
-  if (address) router.push(`/u/${address}`)
-}
-
 // Single highest-value next action, surfaced as the dashboard hero. Priority:
 // resume an in-progress course → set a first target → start a first course →
 // browse. Keeps the landing screen action-oriented rather than passive.
@@ -388,6 +407,8 @@ interface HeroAction {
   title: string
   cta: string
   to: string
+  /** The course to resume: the banner shows its cover and progress. */
+  course?: Course
 }
 const heroAction = computed<HeroAction>(() => {
   const enrolled = filteredEnrollments.value[0]
@@ -397,6 +418,7 @@ const heroAction = computed<HeroAction>(() => {
       title: enrolledCourseMap.value[enrolled.course_id]?.title ?? t('dashboard.home.hero.resumeTitleFallback'),
       cta: t('dashboard.home.hero.resumeCta'),
       to: `/learn/${enrolled.course_id}`,
+      course: enrolledCourseMap.value[enrolled.course_id],
     }
   }
   if (goals.value.length === 0) {
@@ -437,6 +459,26 @@ const heroAction = computed<HeroAction>(() => {
   }
 })
 
+// The resume banner's line: "42% · 5h 40m left · next: Routing basics (14 min)".
+const heroTiming = computed(() => (heroAction.value.course ? timingFor(heroAction.value.course.id) : null))
+const heroMeta = computed(() => {
+  const course = heroAction.value.course
+  const timing = heroTiming.value
+  if (!course || !timing) return null
+  const kind = lengthKind(course.kind)
+  const progress = startedProgress(timing)
+  const next = timing.progress
+  return {
+    percent: progress ? t('courses.progress.percent', { percent: progress.percent ?? 0 }) : null,
+    left: progress && progress.remaining_seconds > 0
+      ? t('courses.progress.left', { time: formatLength(progress.remaining_seconds, kind, t) })
+      : null,
+    next: next?.next_element_title && next.next_element_seconds
+      ? t('dashboard.home.hero.next', { title: next.next_element_title, length: formatLessonLength(next.next_element_seconds, t) })
+      : null,
+  }
+})
+
 onMounted(loadHome)
 async function loadHome() {
   loading.value = true
@@ -459,6 +501,7 @@ async function loadHome() {
     ])
     courses.value = allCourses
     enrollments.value = allEnrollments
+    void refreshTimings()
 
     if (!allCourses.length && !allEnrollments.length) {
       void invoke<SeedCatalog>('dev_seed_catalog').then(catalog => {
@@ -573,15 +616,34 @@ async function loadHome() {
       >
         <button
           class="home-hero pressable group mb-6"
+          :class="{ 'home-hero--cover': heroAction.course }"
+          :data-testid="heroAction.course ? 'home-resume' : undefined"
           @click="router.push(heroAction.to)"
         >
-          <div class="min-w-0 text-start">
+          <div v-if="heroAction.course" class="home-hero-cover">
+            <div v-if="heroAction.course.thumbnail_svg" class="home-hero-art" v-html="sanitizeSvg(heroAction.course.thumbnail_svg)" />
+            <div v-else class="home-hero-art home-hero-art--placeholder" />
+            <CoverOverlays
+              :kind="lengthKind(heroAction.course.kind)"
+              :timing="heroTiming"
+              :kind-pill="false"
+              :length-pill="false"
+              :progress-bar="continueLearningShowProgress"
+              small
+            />
+          </div>
+          <div class="home-hero-text min-w-0 text-start">
             <p class="home-hero-eyebrow">{{ heroAction.eyebrow }}</p>
             <p class="home-hero-title">{{ heroAction.title }}</p>
+            <p v-if="heroMeta && (heroMeta.percent || heroMeta.next)" class="home-hero-meta" data-testid="home-resume-meta">
+              <strong v-if="heroMeta.percent">{{ heroMeta.percent }}</strong>
+              <template v-if="heroMeta.left"><span aria-hidden="true"> · </span>{{ heroMeta.left }}</template>
+              <template v-if="heroMeta.next"><span v-if="heroMeta.percent" aria-hidden="true"> · </span>{{ heroMeta.next }}</template>
+            </p>
           </div>
           <span class="home-hero-cta">
             {{ heroAction.cta }}
-            <svg class="h-4 w-4 transition-transform group-hover:translate-x-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <svg class="h-4 w-4 transition-transform group-hover:translate-x-0.5 rtl:-scale-x-100" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m0 0l-6-6m6 6l-6 6" />
             </svg>
           </span>
@@ -839,154 +901,48 @@ async function loadHome() {
     </div>
 
     <template v-else>
-      <!-- Continue Learning (continue_learning) -->
-      <section
-        v-if="displayedEnrollments.length > 0 && isDashboardWidgetEnabled('continue_learning')"
-        :style="{ order: widgetSlotOrder('continue_learning') }"
-        class="mb-10"
-        data-testid="home-widget-continue_learning"
-      >
-        <div class="flex items-center justify-between mb-4">
-          <h2 class="text-base font-semibold text-foreground">{{ $t('dashboard.home.continue') }}</h2>
-        </div>
-        <MotionList
-          appear
-          class="-mx-4 flex gap-5 snap-x snap-mandatory overflow-x-auto px-4 pb-2 scrollbar-thin sm:mx-0 sm:px-0"
-        >
-          <router-link
-            v-for="enrollment in displayedEnrollments"
-            :key="enrollment.id"
-            :to="`/learn/${enrollment.course_id}`"
-            class="w-64 shrink-0 snap-start group pressable [--press-scale:0.985]"
-          >
-            <div class="card card-interactive overflow-hidden">
-              <!-- Thumbnail -->
-              <div class="relative aspect-[16/9] overflow-hidden">
-                <div v-if="enrolledCourseMap[enrollment.course_id]?.thumbnail_svg" class="w-full h-full" v-html="sanitizeSvg(enrolledCourseMap[enrollment.course_id]?.thumbnail_svg ?? '')" />
-                <div v-else class="w-full h-full bg-gradient-to-br from-primary/15 to-accent/8 flex items-center justify-center">
-                  <svg class="w-8 h-8 text-primary/40" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
-                  </svg>
-                </div>
-                <!-- Content-type pill -->
-                <div class="absolute top-2 start-2">
-                  <span v-if="enrolledCourseMap[enrollment.course_id]?.kind === 'tutorial'" class="inline-flex items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--app-primary)_85%,black)] px-2 py-0.5 text-[10px] font-semibold text-white shadow">
-                    <svg class="h-3 w-3" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
-                    {{ $t('dashboard.home.pill.tutorial') }}
-                  </span>
-                  <span v-else class="inline-flex items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--app-success)_80%,black)] px-2 py-0.5 text-[10px] font-semibold text-white shadow">
-                    <svg class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
-                      <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
-                    </svg>
-                    {{ $t('dashboard.home.pill.course') }}
-                  </span>
-                </div>
-                <!-- Progress bar overlay at bottom -->
-                <div v-if="continueLearningShowProgress" class="absolute bottom-0 start-0 end-0 h-1.5 bg-black/30">
-                  <div class="h-full bg-primary" style="width: 0%" />
-                </div>
-              </div>
-              <div class="p-4">
-                <h3 class="text-sm font-medium text-foreground truncate group-hover:text-primary transition-colors">
-                  {{ enrolledCourseMap[enrollment.course_id]?.title ?? $t('common.actions.loading') }}
-                </h3>
-                <div class="flex items-center gap-2 mt-1.5">
-                  <StatusBadge :status="enrollment.status" />
-                  <span class="text-xs text-muted-foreground">
-                    {{ $t('dashboard.home.enrolledOn', { date: new Date(enrollment.enrolled_at).toLocaleDateString() }) }}
-                  </span>
-                </div>
-              </div>
-            </div>
-          </router-link>
-
-          <!-- trailing gap: WebKit drops a scroll container's right padding -->
-          <div key="trailing-gap" class="w-4 shrink-0 sm:hidden" aria-hidden="true" />
-        </MotionList>
-      </section>
-
-      <!-- Quick Tutorials -->
-      <section
-        v-if="tutorials.length > 0 && isDashboardWidgetEnabled('continue_learning')"
-        :style="{ order: widgetSlotOrder('continue_learning') + 1 }"
-        class="mb-10"
-        data-testid="home-widget-tutorials"
-      >
-        <div class="flex items-center justify-between mb-4">
-          <div class="flex items-center gap-2">
-            <svg class="h-5 w-5 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
-              <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-            <h2 class="text-base font-semibold text-foreground">{{ $t('dashboard.home.tutorials.title') }}</h2>
-          </div>
-          <span class="text-xs text-muted-foreground">
-            {{ $t('dashboard.home.tutorials.count', { count: tutorials.length }, tutorials.length) }}
-          </span>
-        </div>
-        <MotionList
-          appear
-          class="-mx-4 flex gap-5 snap-x snap-mandatory overflow-x-auto px-4 pb-2 scrollbar-thin scroll-pl-4 sm:mx-0 sm:px-0 sm:scroll-pl-0"
-        >
-          <router-link
-            v-for="tut in tutorials"
-            :key="tut.id"
-            :to="`/learn/${tut.id}`"
-            class="w-72 shrink-0 snap-start group pressable [--press-scale:0.985]"
-          >
-            <div class="card card-interactive overflow-hidden rounded-xl border border-primary/15">
-              <!-- Thumbnail -->
-              <div class="relative aspect-[2/1] overflow-hidden bg-gradient-to-br from-primary/20 via-accent/10 to-primary/5">
-                <div v-if="tut.thumbnail_svg" class="w-full h-full" v-html="sanitizeSvg(tut.thumbnail_svg)" />
-                <div v-else class="w-full h-full flex items-center justify-center">
-                  <svg class="w-12 h-12 text-primary/30" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                  </svg>
-                </div>
-                <!-- Play badge -->
-                <div class="absolute top-2 start-2 flex items-center gap-1 rounded-full bg-primary/90 px-2 py-0.5 text-[10px] font-semibold text-white shadow">
-                  <svg class="h-3 w-3" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
-                  {{ $t('dashboard.home.pill.tutorial') }}
-                </div>
-              </div>
-              <div class="p-3">
-                <h3 class="text-sm font-medium text-foreground truncate group-hover:text-primary transition-colors">
-                  {{ tut.title }}
-                </h3>
-                <p v-if="tut.description" class="mt-0.5 text-xs text-muted-foreground line-clamp-1">
-                  {{ tut.description }}
-                </p>
-                <button
-                  v-if="tut.author_address"
-                  type="button"
-                  class="mt-1 block max-w-full truncate text-start text-xs text-muted-foreground hover:text-primary hover:underline"
-                  @click.stop.prevent="openInstructor(tut.author_address)"
-                >
-                  {{ tut.author_name || tut.author_address.slice(0, 16) + '…' }}
-                </button>
-              </div>
-            </div>
-          </router-link>
-
-          <!-- trailing gap: WebKit drops a scroll container's right padding -->
-          <div key="trailing-gap" class="w-4 shrink-0 sm:hidden" aria-hidden="true" />
-        </MotionList>
-      </section>
-
-      <!-- Courses -->
+      <!-- Courses: the ones being taken first, then the rest -->
       <section
         v-if="!loadFailed && !firstSteps && isDashboardWidgetEnabled('continue_learning')"
         :style="{ order: widgetSlotOrder('continue_learning') + 1 }"
-        data-testid="home-widget-recommended"
+        class="mb-10"
+        data-testid="home-widget-courses"
       >
-        <div class="flex items-center justify-between mb-4">
-          <h2 class="text-base font-semibold text-foreground">
-            {{ filteredEnrollments.length > 0 ? $t('dashboard.home.courses.recommendedTitle') : $t('dashboard.home.courses.title') }}
-          </h2>
-          <span v-if="displayedCourses.length > 0" class="text-xs text-muted-foreground">
-            {{ $t('dashboard.home.courses.count', { count: displayedCourses.length }, displayedCourses.length) }}
-          </span>
+        <div class="mb-3 flex min-h-11 items-center justify-between gap-3">
+          <h2 class="text-base font-semibold text-foreground">{{ $t('dashboard.home.courses.title') }}</h2>
+          <div class="flex items-center gap-3">
+            <span v-if="courseItems.length > 0" class="hidden text-xs text-muted-foreground md:inline">
+              {{ $t('dashboard.home.courses.count', { count: courseItems.length }, courseItems.length) }}
+            </span>
+            <!-- Phone only: one switch lays out both sections -->
+            <div
+              v-if="courseItems.length > 0 || tutorialItems.length > 0"
+              class="home-layout-switch"
+              role="radiogroup"
+              :aria-label="t('dashboard.home.layout.label')"
+              data-testid="home-layout-switch"
+            >
+              <button
+                v-for="choice in LAYOUT_CHOICES"
+                :key="choice.value"
+                type="button"
+                role="radio"
+                class="home-layout-switch__option pressable"
+                :aria-checked="cardLayout === choice.value"
+                :aria-label="t(choice.labelKey)"
+                :title="t(choice.labelKey)"
+                :data-testid="`home-layout-${choice.value}`"
+                @click="cardLayout = choice.value"
+              >
+                <svg v-if="choice.value === 'row'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                  <rect x="3" y="5" width="8" height="14" rx="2" /><rect x="13" y="5" width="8" height="14" rx="2" />
+                </svg>
+                <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                  <rect x="4" y="3" width="16" height="8" rx="2" /><rect x="4" y="13" width="16" height="8" rx="2" />
+                </svg>
+              </button>
+            </div>
+          </div>
         </div>
 
         <!-- Empty state (shadow, no border) -->
@@ -1012,7 +968,7 @@ async function loadHome() {
 
         <!-- Workspace-filtered empty state -->
         <div
-          v-else-if="activeWorkspace && displayedCourses.length === 0"
+          v-else-if="activeWorkspace && courseItems.length === 0"
           data-testid="home-courses-workspace-empty"
           class="rounded-xl border border-dashed border-border bg-card p-10 text-center"
         >
@@ -1032,17 +988,58 @@ async function loadHome() {
           </div>
         </div>
 
-        <!-- Course grid (gap-6, 4 columns) -->
         <MotionList
-          v-else
+          v-else-if="courseItems.length > 0"
           appear
-          class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+          class="home-cards"
+          :class="`home-cards--${cardLayout}`"
+          :data-layout="cardLayout"
+          data-testid="home-courses-list"
         >
-          <CourseCard
-            v-for="course in displayedCourses"
+          <HomeLearningCard
+            v-for="course in courseItems"
             :key="course.id"
+            class="home-cards__item"
             :course="course"
+            :timing="timingFor(course.id)"
+            :enrollment="enrollmentFor(course.id)"
+            :progress-bar="continueLearningShowProgress"
           />
+          <!-- trailing gap: WebKit drops a scroll container's end padding -->
+          <div key="trailing-gap" class="home-cards__gap" aria-hidden="true" />
+        </MotionList>
+      </section>
+
+      <!-- Tutorials -->
+      <section
+        v-if="tutorialItems.length > 0 && isDashboardWidgetEnabled('continue_learning')"
+        :style="{ order: widgetSlotOrder('continue_learning') + 1 }"
+        class="mb-10"
+        data-testid="home-widget-tutorials"
+      >
+        <div class="mb-3 flex items-center justify-between gap-3">
+          <h2 class="text-base font-semibold text-foreground">{{ $t('dashboard.home.tutorials.title') }}</h2>
+          <span class="text-xs text-muted-foreground">
+            {{ $t('dashboard.home.tutorials.count', { count: tutorialItems.length }, tutorialItems.length) }}
+          </span>
+        </div>
+        <MotionList
+          appear
+          class="home-cards"
+          :class="`home-cards--${cardLayout}`"
+          :data-layout="cardLayout"
+          data-testid="home-tutorials-list"
+        >
+          <HomeLearningCard
+            v-for="tut in tutorialItems"
+            :key="tut.id"
+            class="home-cards__item"
+            :course="tut"
+            :timing="timingFor(tut.id)"
+            :enrollment="enrollmentFor(tut.id)"
+            :progress-bar="continueLearningShowProgress"
+          />
+          <div key="trailing-gap" class="home-cards__gap" aria-hidden="true" />
         </MotionList>
       </section>
     </template>
@@ -1295,6 +1292,106 @@ async function loadHome() {
   font-size: 0.85rem;
   font-weight: 600;
   background: rgb(255 255 255 / 0.16);
+}
+
+/* Resume banner with the course cover */
+.home-hero-cover {
+  position: relative;
+  flex: none;
+  width: 7.5rem;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 0.625rem;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.25);
+}
+.home-hero-art { width: 100%; height: 100%; }
+.home-hero-art :deep(svg) { display: block; width: 100%; height: 100%; }
+.home-hero-art--placeholder { background: rgb(255 255 255 / 0.14); }
+.home-hero-text { flex: 1 1 auto; }
+.home-hero-meta {
+  margin-top: 0.3rem;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  opacity: 0.9;
+  font-variant-numeric: tabular-nums;
+}
+.home-hero-meta strong { font-weight: 700; }
+@media (max-width: 639px) {
+  .home-hero--cover {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .home-hero--cover .home-hero-text { flex-basis: 9rem; }
+  .home-hero--cover .home-hero-cta {
+    width: 100%;
+    min-height: 2.75rem;
+  }
+}
+
+/* Course and tutorial cards: a grid on desktop; on a phone a sideways row
+   (default) or full-width stack, as the layout switch says. */
+.home-cards {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+}
+.home-cards__gap { display: none; }
+@media (max-width: 767px) {
+  .home-cards--row {
+    display: flex;
+    gap: 0.75rem;
+    overflow-x: auto;
+    margin-inline: -1rem;
+    padding-inline: 1rem;
+    padding-bottom: 0.25rem;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: 1rem;
+    scrollbar-width: none;
+  }
+  .home-cards--row > .home-cards__item {
+    flex: 0 0 min(15rem, 78%);
+    scroll-snap-align: start;
+  }
+  .home-cards--row > .home-cards__gap {
+    display: block;
+    flex: 0 0 0.25rem;
+  }
+  .home-cards--stacked {
+    grid-template-columns: 1fr;
+    gap: 0.75rem;
+  }
+}
+
+/* Phones only: desktop keeps its grid. */
+.home-layout-switch {
+  display: none;
+  overflow: hidden;
+  border: 1px solid var(--app-border);
+  border-radius: 0.625rem;
+  background: var(--app-card);
+}
+@media (max-width: 767px) {
+  .home-layout-switch { display: inline-flex; }
+}
+.home-layout-switch__option {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  color: var(--app-muted-foreground);
+}
+.home-layout-switch__option + .home-layout-switch__option {
+  border-inline-start: 1px solid var(--app-border);
+}
+.home-layout-switch__option svg { width: 1.125rem; height: 1.125rem; }
+.home-layout-switch__option[aria-checked="true"] {
+  background: color-mix(in srgb, var(--app-primary) 18%, transparent);
+  color: var(--app-primary);
+}
+.home-layout-switch__option:focus-visible {
+  outline: 2px solid var(--app-ring, var(--app-primary));
+  outline-offset: -2px;
 }
 
 /* Reputation stat band */

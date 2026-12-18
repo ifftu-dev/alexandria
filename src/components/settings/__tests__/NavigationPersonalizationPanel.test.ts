@@ -93,6 +93,9 @@ function makeStore(): SettingEntry[] {
     { key: 'nav.topbar_pinned', scope: 'device', category: 'Navigation', label: '', description: '', kind: 'json', default_value: '[]', current_value: '[]', is_default: true },
     { key: 'nav.landing_page', scope: 'device', category: 'Navigation', label: '', description: '', kind: 'string', default_value: 'auto', current_value: 'auto', is_default: true },
     { key: 'guardian.start_screen', scope: 'sync', category: 'Guardian', label: '', description: '', kind: 'string', default_value: 'notebooks', current_value: 'notebooks', is_default: true },
+    // A floating chat button leaves all five tab places to customise; the
+    // raised Ask tab (the default) is covered on its own below.
+    { key: 'ui.chat_entry', scope: 'sync', category: 'Appearance', label: '', description: '', kind: 'string', default_value: 'tab', current_value: 'floating', is_default: false },
   ]
 }
 
@@ -360,6 +363,39 @@ describe('NavigationPersonalizationPanel regressions', () => {
     await nextTick()
     expect(bar.get('[data-testid="mobile-tab-guardian-alerts"]').attributes('aria-current')).toBe('page')
     expect(bar.get('[data-testid="mobile-tab-guardian-progress"]').attributes('aria-current')).toBeUndefined()
+
+    more.unmount()
+    bar.unmount()
+  }, 15000)
+
+  it('gives the raised Ask tab the centre place by default and moves Goals to More', async () => {
+    store.find((e) => e.key === 'ui.chat_entry')!.current_value = 'tab'
+    const modeMod = (await import('@/composables/useMode')) as unknown as {
+      __setMockMode: (m: 'learner' | 'instructor' | 'guardian') => void
+    }
+    modeMod.__setMockMode('learner')
+    const { useSettings } = await import('@/composables/useSettings')
+    await useSettings().initialize()
+    const { useChatEntry } = await import('@/composables/useDisplayChoices')
+    const { default: MobileTabBar } = await import('@/components/layout/MobileTabBar.vue')
+    const { default: More } = await import('@/pages/More.vue')
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/:pathMatch(.*)*', component: { render: () => null } }],
+    })
+    await router.push('/home')
+
+    const bar = mount(MobileTabBar, { global: { plugins: [i18n, router] } })
+    const more = mount(More, { global: { plugins: [i18n, router] } })
+    expect(bar.findAll('button').map((b) => b.text())).toEqual(['Home', 'Classes', 'Ask', 'Tutoring', 'More'])
+    expect(bar.get('[data-testid="mobile-tab-ask"]').attributes('aria-haspopup')).toBe('dialog')
+    expect(more.find('[data-testid="more-card-goals"]').exists()).toBe(true)
+
+    // Choosing the floating button hands the centre place back to Goals.
+    useChatEntry().value = 'floating'
+    await flushPromises()
+    expect(bar.findAll('button').map((b) => b.text())).toEqual(['Home', 'Goals', 'Classes', 'Tutoring', 'More'])
+    expect(bar.find('[data-testid="mobile-tab-ask"]').exists()).toBe(false)
 
     more.unmount()
     bar.unmount()

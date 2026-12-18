@@ -15,6 +15,9 @@ import { useOmniSearch, type HistoryCell } from '@/composables/useOmniSearch'
 import { useKeyboardShortcuts } from '@/composables/useKeyboardShortcuts'
 import { AppButton, MotionList } from '@/components/ui'
 import OmniRowContent from './OmniRowContent.vue'
+import { useChat } from '@/composables/useChat'
+import { useChatAvailability } from '@/composables/useChatAvailability'
+import { useChatEntry } from '@/composables/useDisplayChoices'
 
 const router = useRouter()
 const { t, locale } = useI18n()
@@ -42,6 +45,25 @@ const {
   clearAll,
   undo,
 } = useOmniSearch()
+
+// With chat set to live inside search, the palette offers to ask whatever was typed.
+const chat = useChat()
+const chatEntry = useChatEntry()
+const { restricted: chatRestricted } = useChatAvailability()
+const showAsk = computed(() => chatEntry.value === 'search' && !chatRestricted.value)
+
+// The question lands in a new chat's message field, ready to send. The chat
+// loads first, so its stored draft cannot land on top of the question.
+async function askChat() {
+  const text = query.value.trim()
+  close()
+  if (text) {
+    await chat.ensureLoaded()
+    await chat.newChat()
+    chat.setDraft(text)
+  }
+  chat.setOpen(true)
+}
 
 const dialog = ref<HTMLElement | null>(null)
 const layer = useModalFocus(() => isOpen.value, dialog, close)
@@ -246,6 +268,19 @@ watch(isOpen, async (val) => {
             <p v-if="correctedQuery" role="status" class="px-4 pt-3 text-sm text-muted-foreground">
               {{ t('omni.correctedQuery', { query: correctedQuery }) }}
             </p>
+
+            <button
+              v-if="showAsk"
+              type="button"
+              class="omni-ask pressable flex items-center gap-3 px-4 min-h-11 text-start text-sm text-primary border-b border-border hover:bg-muted/50"
+              data-testid="omni-ask"
+              @click="askChat"
+            >
+              <svg class="w-4 h-4 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M8 10h8M8 14h5m-9 6 2.5-3H18a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v14Z" />
+              </svg>
+              <span class="min-w-0 truncate">{{ query.trim() ? t('omni.ask', { query: query.trim() }) : t('omni.askEmpty') }}</span>
+            </button>
 
             <div class="omni-body flex flex-col min-h-0">
               <!-- Empty hint (no query, no recents) -->

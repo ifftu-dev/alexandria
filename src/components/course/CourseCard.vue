@@ -1,10 +1,14 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useLocalApi } from "@/composables/useLocalApi"
 import type { Course } from '@/types'
 import { sanitizeSvg } from '@/utils/sanitize'
 import { ProvenanceBadge } from '@/components/ui'
+import { useCourseTimings } from '@/composables/useCourseTimings'
+import { lengthKind } from '@/utils/courseLength'
+import CoverOverlays from './CoverOverlays.vue'
+import CourseProgressLine from './CourseProgressLine.vue'
 
 const { invoke } = useLocalApi()
 
@@ -34,7 +38,12 @@ const cidCache = new Map<string, string>()
 
 const thumbnailUrl = ref<string | null>(null)
 
+const { timingFor, ensureLoaded } = useCourseTimings()
+const timing = computed(() => timingFor(props.course.id))
+const kind = computed(() => lengthKind(props.course.kind))
+
 onMounted(async () => {
+  void ensureLoaded()
   const cid = props.course.thumbnail_cid
   if (props.course.thumbnail_svg || !cid) return
 
@@ -71,19 +80,7 @@ onMounted(async () => {
         </svg>
       </div>
 
-      <!-- Content-type pill — color-coded for quick identification -->
-      <div class="cc-stats">
-        <span v-if="course.kind === 'tutorial'" class="cc-stats__pill cc-stats__pill--tutorial">
-          <svg class="h-3 w-3" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
-          {{ $t('courses.card.tutorial') }}
-        </span>
-        <span v-else class="cc-stats__pill cc-stats__pill--course">
-          <svg class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
-          </svg>
-          {{ $t('courses.card.course') }}
-        </span>
-      </div>
+      <CoverOverlays :kind="kind" :timing="timing" />
     </div>
 
     <!-- Body -->
@@ -102,6 +99,7 @@ onMounted(async () => {
 
       <!-- Title -->
       <h3 class="cc-title">{{ course.title }}</h3>
+      <CourseProgressLine class="cc-progress" :kind="kind" :timing="timing" />
 
       <!-- Description -->
       <p v-if="course.description" class="cc-desc">{{ course.description }}</p>
@@ -161,7 +159,7 @@ onMounted(async () => {
 
 /* WebKit drops :active when a press lands on a clipped (truncated) child.
    These parts hold no controls, so a press on them reaches the card. */
-.cc-thumb, .cc-tags, .cc-title, .cc-desc { pointer-events: none; }
+.cc-thumb, .cc-tags, .cc-title, .cc-progress, .cc-desc { pointer-events: none; }
 
 .cc-grid:hover {
   transform: translateY(-3px);
@@ -219,37 +217,6 @@ onMounted(async () => {
   );
 }
 
-/* Stats pills — glassmorphism */
-.cc-stats {
-  position: absolute;
-  bottom: 0.5rem;
-  left: 0.5rem;
-  display: flex;
-  gap: 0.375rem;
-}
-
-.cc-stats__pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  padding: 0.1875rem 0.4375rem;
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  color: #fff;
-  background: rgb(0 0 0 / 0.55);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  border-radius: 0.375rem;
-}
-
-.cc-stats__pill--tutorial {
-  background: color-mix(in srgb, var(--app-primary) 85%, black);
-}
-.cc-stats__pill--course {
-  background: color-mix(in srgb, var(--app-success) 80%, black);
-}
-
 /* Body */
 .cc-body {
   display: flex;
@@ -305,6 +272,10 @@ onMounted(async () => {
 
 .cc-grid:hover .cc-title {
   color: var(--app-primary);
+}
+
+.cc-progress {
+  margin-top: 0.25rem;
 }
 
 /* Description */

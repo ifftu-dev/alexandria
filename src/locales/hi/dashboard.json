@@ -34,7 +34,8 @@
       "exploreCta": "कोर्स ब्राउज़ करें",
       "pathEyebrow": "आपके रास्ते में अगला",
       "pathTitle": "{skill} की ओर बढ़ें",
-      "pathCta": "अपने लक्ष्य देखें"
+      "pathCta": "अपने लक्ष्य देखें",
+      "next": "अगला: {title} ({length})"
     },
     "stats": {
       "teaching": "शिक्षण प्रभाव",
@@ -85,6 +86,11 @@
     },
     "diag": {
       "read": "निदान पढ़ें"
+    },
+    "layout": {
+      "label": "कार्ड लेआउट",
+      "row": "अगल-बगल",
+      "stacked": "एक के नीचे एक"
     }
   },
   "reputation": {

@@ -34,7 +34,8 @@
       "exploreCta": "Browse courses",
       "pathEyebrow": "Next on your path",
       "pathTitle": "Work towards {skill}",
-      "pathCta": "View your goals"
+      "pathCta": "View your goals",
+      "next": "next: {title} ({length})"
     },
     "stats": {
       "teaching": "Teaching impact",
@@ -85,6 +86,11 @@
     },
     "diag": {
       "read": "Read diagnostics"
+    },
+    "layout": {
+      "label": "Card layout",
+      "row": "Side by side",
+      "stacked": "Stacked"
     }
   },
   "reputation": {

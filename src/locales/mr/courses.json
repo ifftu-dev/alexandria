@@ -276,5 +276,21 @@
     "statusCompleted": "पूर्ण",
     "statusLeft": "सोडला",
     "failed": "कोर्स सोडता आला नाही: {error}"
+  },
+  "length": {
+    "hoursMinutes": "{hours} ता {minutes} मि",
+    "hours": "{hours} ता",
+    "minutes": "{minutes} मि",
+    "lessonMinutes": "{minutes} मिनिटे",
+    "label": "कालावधी {length}",
+    "estimated": "धड्यांवरून अंदाजे"
+  },
+  "progress": {
+    "percent": "{percent}%",
+    "left": "{time} बाकी",
+    "bar": "{percent}% पूर्ण",
+    "notStarted": "सुरू केले नाही",
+    "done": "पूर्ण झाले",
+    "lessons": "{count} धडा | {count} धडे"
   }
 }

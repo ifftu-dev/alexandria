@@ -276,5 +276,21 @@
     "statusCompleted": "पूरा हुआ",
     "statusLeft": "छोड़ा गया",
     "failed": "कोर्स छोड़ा नहीं जा सका: {error}"
+  },
+  "length": {
+    "hoursMinutes": "{hours} घं {minutes} मि",
+    "hours": "{hours} घं",
+    "minutes": "{minutes} मि",
+    "lessonMinutes": "{minutes} मिनट",
+    "label": "अवधि {length}",
+    "estimated": "पाठों से अनुमानित"
+  },
+  "progress": {
+    "percent": "{percent}%",
+    "left": "{time} बाकी",
+    "bar": "{percent}% पूरा",
+    "notStarted": "शुरू नहीं किया",
+    "done": "पूरा हुआ",
+    "lessons": "{count} पाठ | {count} पाठ"
   }
 }

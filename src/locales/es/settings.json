@@ -537,7 +537,21 @@
     "previewPrimaryBtn": "Continuar lección",
     "previewSecondaryBtn": "Ver temario",
     "previewBadge": "Sincronizado",
-    "resetAppearance": "Restablecer apariencia"
+    "resetAppearance": "Restablecer apariencia",
+    "progressColorLabel": "Color de la barra de progreso",
+    "progressColorHint": "En la parte inferior de la portada",
+    "progressColors": {
+      "gold": "Dorado de portada",
+      "accent": "Color de acento"
+    },
+    "chatEntryLabel": "Preguntar en el teléfono",
+    "chatEntryHint": "Desde dónde se abre el chat en el teléfono. Oculto también lo quita en el escritorio.",
+    "chatEntries": {
+      "tab": "Pestaña central",
+      "search": "Dentro de la búsqueda",
+      "floating": "Botón flotante",
+      "hidden": "Oculto"
+    }
   },
   "dashboard": {
     "title": "Panel de Inicio",

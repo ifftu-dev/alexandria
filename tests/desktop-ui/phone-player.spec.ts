@@ -69,7 +69,8 @@ for (const theme of THEMES) {
     await page.getByRole('button', { name: 'Previous' }).click()
     await expect(page.getByRole('progressbar', { name: 'Course progress' })).toHaveText('1/3')
     await expect(page.getByText(/^1\s*\/\s*3$/).filter({ visible: true })).toHaveCount(1)
-    await openShell(page, '/home', { viewport, theme })
+    // Off the player, the floating button (when chosen) is the chat entry.
+    await openShell(page, '/home', { viewport, theme, chatEntry: 'floating' })
     await expect(chat).toBeVisible()
     expect(await chat.evaluate(el => getComputedStyle(el).position)).toBe('fixed')
   })
