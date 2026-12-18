@@ -23,6 +23,7 @@ async function refresh() {
   } catch (e) { if (current === revision) error.value = errorMessage(e) }
 }
 useGuardianNotebookRefresh(refresh)
+defineExpose({ refresh, offers })
 async function decide(id: string, accept: boolean) {
   busy.value = true
   error.value = ''

@@ -181,7 +181,7 @@
   },
   "guardianGate": {
     "heading": "A guardian needs to activate your account",
-    "subtitle": "Because you're under 18, a parent or guardian must approve your account from their own device before you can start learning. Everything you do on Alexandria will be visible to them.",
+    "subtitle": "Because you're under 18, a parent or guardian needs to approve your account from their own device before you can start learning. You'll see their name first and choose whether to share future learning updates with them.",
     "howHeading": "How it works",
     "how1": "Share the invite code below with your parent or guardian.",
     "how2": "They install Alexandria, create a Parent profile, and enter your code.",
@@ -189,12 +189,17 @@
     "codeHeading": "Your guardian invite code",
     "generating": "Generating…",
     "newCode": "New code",
-    "codeHint": "Valid for 7 days, single use. Treat it like a password — anyone holding it can become your guardian.",
+    "codeHint": "Single use, valid for 7 days. Share it only with your parent or guardian.",
     "copyCode": "Copy invite code",
     "copied": "Copied to clipboard",
     "checking": "Checking…",
     "checkActivation": "Check activation",
-    "backToProfiles": "Back to profiles"
+    "backToProfiles": "Back to profiles",
+    "statusStillPending": "Not activated yet. Your guardian hasn't linked from their device yet. Keep this screen open while they enter your code.",
+    "statusConfirmOffer": "Not activated yet. Your guardian's request has arrived — confirm it above to finish.",
+    "statusWaitingGuardian": "Not activated yet. You've confirmed; your guardian's device will finish the link shortly. Keep both devices online.",
+    "lastChecked": "Last checked at {time}.",
+    "checkFailed": "Couldn't check activation. Check your connection and try again."
   },
   "incompatibleData": {
     "heading": "Your profile data can't be opened",

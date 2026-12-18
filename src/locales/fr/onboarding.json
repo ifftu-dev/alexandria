@@ -181,7 +181,7 @@
   },
   "guardianGate": {
     "heading": "Un tuteur doit activer votre compte",
-    "subtitle": "Comme vous avez moins de 18 ans, un parent ou tuteur doit approuver votre compte depuis son propre appareil avant que vous puissiez commencer à apprendre. Tout ce que vous faites sur Alexandria lui sera visible.",
+    "subtitle": "Comme vous avez moins de 18 ans, un parent ou tuteur doit approuver votre compte depuis son propre appareil avant que vous puissiez commencer à apprendre. Vous verrez d'abord son nom et choisirez si vous partagez avec lui les prochaines mises à jour de votre apprentissage.",
     "howHeading": "Comment ça marche",
     "how1": "Partagez le code d'invitation ci-dessous avec votre parent ou tuteur.",
     "how2": "Il installe Alexandria, crée un profil Parent et saisit votre code.",
@@ -189,12 +189,17 @@
     "codeHeading": "Votre code d'invitation de tuteur",
     "generating": "Génération…",
     "newCode": "Nouveau code",
-    "codeHint": "Valable 7 jours, à usage unique. Traitez-le comme un mot de passe — quiconque le détient peut devenir votre tuteur.",
+    "codeHint": "À usage unique, valable 7 jours. Ne le partagez qu'avec votre parent ou tuteur.",
     "copyCode": "Copier le code d'invitation",
     "copied": "Copié dans le presse-papiers",
     "checking": "Vérification…",
     "checkActivation": "Vérifier l'activation",
-    "backToProfiles": "Retour aux profils"
+    "backToProfiles": "Retour aux profils",
+    "statusStillPending": "Pas encore activé. Votre tuteur n'a pas encore terminé la liaison depuis son appareil. Gardez cet écran ouvert pendant qu'il saisit votre code.",
+    "statusConfirmOffer": "Pas encore activé. La demande de votre tuteur est arrivée : confirmez-la ci-dessus pour terminer.",
+    "statusWaitingGuardian": "Pas encore activé. Vous avez confirmé ; l'appareil de votre tuteur va bientôt terminer la liaison. Gardez les deux appareils en ligne.",
+    "lastChecked": "Dernière vérification à {time}.",
+    "checkFailed": "Impossible de vérifier l'activation. Vérifiez votre connexion et réessayez."
   },
   "stepOf": "Étape {current} sur {total}"
 }
