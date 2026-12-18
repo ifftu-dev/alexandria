@@ -639,12 +639,22 @@ mod tests {
 
     #[tokio::test]
     async fn classroom_notifications_follow_committed_membership_and_moderator_authority() {
+        let newcomer = crate::crypto::wallet::generate_wallet().unwrap();
+        // Each member's pinned key; the newcomer signs with its own DID key.
+        let key_of = |sender: &str| -> Vec<u8> {
+            match sender {
+                "owner" => vec![1; 32],
+                "moderator" => vec![2; 32],
+                "member" => vec![3; 32],
+                _ => newcomer.signing_key.verifying_key().to_bytes().to_vec(),
+            }
+        };
         for local in ["owner", "moderator", "member"] {
             let shared = shared_database();
             {
                 let guard = shared.lock().unwrap();
                 let db = guard.as_ref().unwrap();
-                db.conn().execute_batch("INSERT INTO classrooms (id,name,owner_address) VALUES ('class','Class','owner'); INSERT INTO classroom_members(classroom_id,stake_address,role) VALUES ('class','owner','owner'),('class','moderator','moderator'),('class','member','member');").unwrap();
+                db.conn().execute_batch(&format!("INSERT INTO classrooms (id,name,owner_address,owner_key,invite_code) VALUES ('class','Class','owner','{o}','code'); INSERT INTO classroom_members(classroom_id,stake_address,role,signing_key) VALUES ('class','owner','owner','{o}'),('class','moderator','moderator','{m}'),('class','member','member','{b}');", o = hex::encode([1u8; 32]), m = hex::encode([2u8; 32]), b = hex::encode([3u8; 32]))).unwrap();
                 db.conn().execute("INSERT INTO local_identity(id,stake_address,payment_address) VALUES(1,?1,'addr')", [local]).unwrap();
             }
             let (operations, session) = active_operations().await;
@@ -669,8 +679,10 @@ mod tests {
                     ClassroomMetaEvent::JoinRequest {
                         classroom_id: "class".into(),
                         request_id: "request".into(),
-                        display_name: None,
+                        name: Default::default(),
                         message: None,
+                        invite_code: "code".into(),
+                        did_document: newcomer.did_long.as_str().to_string(),
                     },
                 ),
                 (
@@ -703,7 +715,7 @@ mod tests {
                         topic: topic.clone(),
                         payload: serde_json::to_vec(&event).unwrap(),
                         signature: vec![0; 64],
-                        public_key: vec![0; 32],
+                        public_key: key_of(sender),
                         stake_address: sender.into(),
                         timestamp: 0,
                         encrypted: false,

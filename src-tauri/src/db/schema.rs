@@ -274,6 +274,8 @@ pub const MIGRATIONS: &[(i64, &str, &str)] = &[
     (81, "irl_replacement_receipt", "ALTER TABLE irl_evidence_revisions ADD COLUMN replacement_blocked INTEGER NOT NULL DEFAULT 0;"),
     // Name snapshots for course teams, discussion authors and call hosts.
     (82, "content_names", include_str!("content_names.sql")),
+    // Classroom sync between members' devices. See `crate::classroom::sync`.
+    (83, "classroom_sync", include_str!("classroom_sync.sql")),
 ];
 
 const MIGRATION_060_INTERVIEW_CONSENT_PROVENANCE: &str = r#"

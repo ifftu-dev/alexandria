@@ -9,6 +9,10 @@ pub struct Classroom {
     pub icon_emoji: Option<String>,
     pub owner_address: String,
     pub invite_code: Option<String>,
+    /// Shareable invite (`alexandria-classroom:…`) for a classroom that can
+    /// be shared from this device.
+    #[serde(default)]
+    pub invite: Option<String>,
     pub status: String,
     pub created_at: String,
     pub updated_at: String,
@@ -32,6 +36,9 @@ pub struct ClassroomMember {
     pub stake_address: String,
     pub role: String,
     pub display_name: Option<String>,
+    /// Public `@username`, when the member shared one.
+    #[serde(default)]
+    pub username: Option<String>,
     pub joined_at: String,
 }
 
@@ -69,11 +76,26 @@ pub struct JoinRequest {
     pub classroom_id: String,
     pub stake_address: String,
     pub display_name: Option<String>,
+    /// Public `@username`, when the requester shared one.
+    #[serde(default)]
+    pub username: Option<String>,
     pub message: Option<String>,
     pub status: String,
     pub reviewed_by: Option<String>,
     pub requested_at: String,
     pub reviewed_at: Option<String>,
+}
+
+/// This device's own request to join a classroom, while the owner has not
+/// admitted it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ClassroomJoin {
+    pub classroom_id: String,
+    /// The classroom's name as the invite gave it.
+    pub name: String,
+    /// `pending` or `denied`.
+    pub status: String,
+    pub requested_at: String,
 }
 
 /// An active or ended voice/video call in a classroom.
