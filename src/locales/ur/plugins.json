@@ -193,7 +193,6 @@
       "continue_learning": {
         "title": "سیکھنا جاری رکھیں",
         "description": "حالیہ اسباق اور فعال کورسز دوبارہ شروع کریں۔",
-        "maxItems": "زیادہ سے زیادہ کورسز",
         "showProgressBar": "پروگریس بار دکھائیں"
       },
       "upcoming_deadlines": {

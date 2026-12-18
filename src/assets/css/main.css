@@ -62,6 +62,11 @@
   --app-governance-muted: rgb(254, 243, 199);
   --app-governance-dark: rgb(120, 53, 15);
 
+  /* Course covers: the gold the procedural covers draw in, for overlays that
+     sit on a cover (its progress bar). Same in both themes: it sits on art. */
+  --app-cover-gold: rgb(255, 218, 145);
+  --app-cover-track: rgb(255 255 255 / 0.3);
+
   /* Mode accents — instructor surface (amber) and guardian/parent role (teal).
      Drive the topbar strip + badges so the active surface is unmistakable. */
   --mode-instructor-accent: rgb(180, 83, 9);
@@ -171,6 +176,8 @@
   --app-governance-hover: rgb(252, 191, 73);
   --app-governance-muted: rgb(69, 46, 7);
   --app-governance-dark: rgb(253, 224, 71);
+
+  --app-cover-track: rgb(255 255 255 / 0.22);
 
   /* Skill atlas fields */
   --atlas-field-0: #a7b0ff;

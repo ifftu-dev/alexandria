@@ -289,7 +289,9 @@ describe('Areas 02 & 03: Role-aware Mobile & Desktop Navigation invariants', () 
     await useSettings().initialize()
 
     const nav = useNavigationLayout()
-    expect(nav.mobileTabIds.value).toEqual(['home', 'goals', 'classrooms', 'tutoring', 'more'])
+    // The raised Ask tab takes a place by default, so Goals waits in More.
+    expect(nav.mobileTabIds.value).toEqual(['home', 'classrooms', 'tutoring', 'more'])
+    expect(nav.moreDestinations.value.map((d) => d.id)).toContain('goals')
     // Discussions and Community are in More by default.
     expect(nav.moreDestinations.value.map((d) => d.id)).toContain('discussions')
     expect(nav.moreDestinations.value.map((d) => d.id)).toContain('community')

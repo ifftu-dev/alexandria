@@ -34,7 +34,8 @@
       "exploreCta": "Explorar cursos",
       "pathEyebrow": "Siguiente en tu ruta",
       "pathTitle": "Avanza hacia {skill}",
-      "pathCta": "Ver tus metas"
+      "pathCta": "Ver tus metas",
+      "next": "siguiente: {title} ({length})"
     },
     "stats": {
       "teaching": "Impacto docente",
@@ -72,7 +73,7 @@
     "continue": "Seguir aprendiendo",
     "enrolledOn": "Inscrito {date}",
     "tutorials": {
-      "title": "Tutoriales rápidos",
+      "title": "Tutoriales",
       "count": "{count} tutorial | {count} tutoriales"
     },
     "courses": {
@@ -85,6 +86,11 @@
     },
     "diag": {
       "read": "Leer diagnósticos"
+    },
+    "layout": {
+      "label": "Disposición de tarjetas",
+      "row": "En fila",
+      "stacked": "Apiladas"
     }
   },
   "reputation": {

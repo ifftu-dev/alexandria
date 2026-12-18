@@ -27,5 +27,7 @@
   "correctedQuery": "Résultats pour « {query} »",
   "onDevice": "Sur cet appareil",
   "packOffer": "Téléchargez le pack de recherche ({size}) pour rechercher par sens, même hors ligne.",
-  "noThanks": "Non merci"
+  "noThanks": "Non merci",
+  "ask": "Demander « {query} »",
+  "askEmpty": "Poser une question"
 }

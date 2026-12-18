@@ -7,7 +7,8 @@ import { onProfileLocked } from '@/composables/useProfiles'
 import { getProfileSessionToken } from '@/composables/profileSession'
 import {
   DEFAULT_DESKTOP_SECTIONS,
-  MOBILE_TAB_MAX,
+  hasAskTab,
+  mobileTabMax,
   MOBILE_TAB_MIN,
   TOPBAR_PIN_MAX,
   defaultDesktopSidebarOrderForRole,
@@ -146,7 +147,7 @@ const availableMobileDestinations = computed<NavDestination[]>(() => {
   return rolePermitted.value.filter((d) => d.id !== 'more' && !activeSet.has(d.id))
 })
 
-const canAddMobileTab = computed(() => draft.value.mobileTabs.length < MOBILE_TAB_MAX)
+const canAddMobileTab = computed(() => draft.value.mobileTabs.length < mobileTabMax(hasAskTab(editingRole.value, nav.askTabChosen.value)))
 const canRemoveMobileTab = computed(() => draft.value.mobileTabs.length > MOBILE_TAB_MIN)
 
 function moveMobileTab(id: NavDestinationId, delta: -1 | 1) {
@@ -159,14 +160,14 @@ function moveMobileTab(id: NavDestinationId, delta: -1 | 1) {
   if (target < 0 || target >= list.length - 1) return
   list.splice(idx, 1)
   list.splice(target, 0, id)
-  draft.value.mobileTabs = normalizeMobileTabs(list, editingRole.value, nav.isInstructor.value)
+  draft.value.mobileTabs = normalizeMobileTabs(list, editingRole.value, nav.isInstructor.value, nav.askTabChosen.value)
 }
 
 function addMobileTab(id: NavDestinationId) {
   if (!canAddMobileTab.value || id === 'more' || draft.value.mobileTabs.includes(id)) return
   const withoutMore = draft.value.mobileTabs.filter((x) => x !== 'more')
   withoutMore.push(id)
-  draft.value.mobileTabs = normalizeMobileTabs([...withoutMore, 'more'], editingRole.value, nav.isInstructor.value)
+  draft.value.mobileTabs = normalizeMobileTabs([...withoutMore, 'more'], editingRole.value, nav.isInstructor.value, nav.askTabChosen.value)
 }
 
 function swapMobileTab(incomingId: NavDestinationId, targetActiveId: NavDestinationId) {
@@ -176,13 +177,13 @@ function swapMobileTab(incomingId: NavDestinationId, targetActiveId: NavDestinat
   const idx = list.indexOf(targetActiveId)
   if (idx < 0) return
   list[idx] = incomingId
-  draft.value.mobileTabs = normalizeMobileTabs(list, editingRole.value, nav.isInstructor.value)
+  draft.value.mobileTabs = normalizeMobileTabs(list, editingRole.value, nav.isInstructor.value, nav.askTabChosen.value)
 }
 
 function removeMobileTab(id: NavDestinationId) {
   if (!canRemoveMobileTab.value || id === 'more') return
   const next = draft.value.mobileTabs.filter((x) => x !== id)
-  draft.value.mobileTabs = normalizeMobileTabs(next, editingRole.value, nav.isInstructor.value)
+  draft.value.mobileTabs = normalizeMobileTabs(next, editingRole.value, nav.isInstructor.value, nav.askTabChosen.value)
 }
 
 function placement(source: DragRow, target: DragRow, after: boolean): Placement | null {
@@ -421,7 +422,7 @@ async function resetRoleDefaults() {
     previousSavedByRole.value = { ...previousSavedByRole.value, [targetRole]: baseline }
     if (editingRole.value === targetRole) {
       draft.value = {
-        mobileTabs: defaultMobileTabsForRole(targetRole, nav.isInstructor.value),
+        mobileTabs: defaultMobileTabsForRole(targetRole, nav.isInstructor.value, nav.askTabChosen.value),
         desktop: normalizeDesktopLayout(
           {
             order: defaultDesktopSidebarOrderForRole(targetRole, nav.isInstructor.value),

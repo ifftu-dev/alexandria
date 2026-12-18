@@ -537,7 +537,21 @@
     "previewPrimaryBtn": "पाठ जारी रखें",
     "previewSecondaryBtn": "पाठ्यक्रम देखें",
     "previewBadge": "सिंक किया गया",
-    "resetAppearance": "दिखावट रीसेट करें"
+    "resetAppearance": "दिखावट रीसेट करें",
+    "progressColorLabel": "प्रगति पट्टी का रंग",
+    "progressColorHint": "कोर्स कवर के निचले किनारे पर",
+    "progressColors": {
+      "gold": "कवर सुनहरा",
+      "accent": "ऐप का एक्सेंट रंग"
+    },
+    "chatEntryLabel": "फ़ोन पर पूछें",
+    "chatEntryHint": "फ़ोन पर चैट कहाँ से खुले। छिपा होने पर डेस्कटॉप से भी हट जाता है।",
+    "chatEntries": {
+      "tab": "बीच का टैब",
+      "search": "खोज के अंदर",
+      "floating": "तैरता बटन",
+      "hidden": "छिपा हुआ"
+    }
   },
   "dashboard": {
     "title": "होम डैशबोर्ड",

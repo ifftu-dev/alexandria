@@ -13,6 +13,7 @@ pub mod commands;
 pub mod content_store;
 pub mod course_notes;
 pub mod course_staff;
+pub mod course_timing;
 pub mod credentials;
 pub mod crypto;
 pub mod db;
@@ -1874,6 +1875,7 @@ pub fn run() {
             commands::enrollment::restart_course,
             commands::enrollment::update_progress,
             commands::enrollment::get_progress,
+            commands::course_timing::list_course_timings,
             commands::enrollment::resume_lesson,
             commands::enrollment::record_last_lesson,
             commands::enrollment::save_reading_position,

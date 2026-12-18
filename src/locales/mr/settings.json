@@ -537,7 +537,21 @@
     "previewPrimaryBtn": "धडा सुरू ठेवा",
     "previewSecondaryBtn": "अभ्यासक्रम आराखडा पाहा",
     "previewBadge": "सिंक केले",
-    "resetAppearance": "देखावा रीसेट करा"
+    "resetAppearance": "देखावा रीसेट करा",
+    "progressColorLabel": "प्रगती पट्टीचा रंग",
+    "progressColorHint": "कोर्स मुखपृष्ठाच्या तळाशी",
+    "progressColors": {
+      "gold": "मुखपृष्ठ सोनेरी",
+      "accent": "अ‍ॅपचा अ‍ॅक्सेंट रंग"
+    },
+    "chatEntryLabel": "फोनवर विचारा",
+    "chatEntryHint": "फोनवर चॅट कुठून उघडेल. लपवल्यास डेस्कटॉपवरूनही जाते.",
+    "chatEntries": {
+      "tab": "मधला टॅब",
+      "search": "शोधात",
+      "floating": "तरंगते बटण",
+      "hidden": "लपवलेले"
+    }
   },
   "dashboard": {
     "title": "मुख्यपृष्ठ डॅशबोर्ड",

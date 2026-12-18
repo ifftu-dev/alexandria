@@ -682,6 +682,38 @@ mod tests {
     }
 
     #[test]
+    fn home_card_progress_and_chat_entry_settings_hold_to_their_choices() {
+        let db = db();
+        assert_eq!(
+            SettingsStore::get(db.conn(), keys::UI_HOME_CARD_LAYOUT),
+            "row"
+        );
+        assert_eq!(
+            SettingsStore::get(db.conn(), keys::UI_COVER_PROGRESS_COLOR),
+            "gold"
+        );
+        assert_eq!(SettingsStore::get(db.conn(), keys::UI_CHAT_ENTRY), "tab");
+        for (key, bad, good) in [
+            ("ui.home_card_layout", "grid", "stacked"),
+            ("ui.cover_progress_color", "red", "accent"),
+            ("ui.chat_entry", "sidebar", "hidden"),
+        ] {
+            let err = SettingsStore::set_raw(db.conn(), key, bad).unwrap_err();
+            assert!(matches!(err, SettingsError::InvalidValue { .. }));
+            SettingsStore::set_raw(db.conn(), key, good).unwrap();
+        }
+        assert_eq!(
+            SettingsStore::get(db.conn(), keys::UI_HOME_CARD_LAYOUT),
+            "stacked"
+        );
+        assert_eq!(
+            SettingsStore::get(db.conn(), keys::UI_COVER_PROGRESS_COLOR),
+            "accent"
+        );
+        assert_eq!(SettingsStore::get(db.conn(), keys::UI_CHAT_ENTRY), "hidden");
+    }
+
+    #[test]
     fn set_raw_holds_skill_graph_view_to_simple_or_detailed() {
         let db = db();
         // "web" was a third view once; Simple is that view now.

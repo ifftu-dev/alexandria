@@ -6,23 +6,24 @@ import { useLocalApi } from '@/composables/useLocalApi'
 import { useCredentials } from '@/composables/useCredentials'
 import { AppButton, EmptyState } from '@/components/ui'
 import { sanitizeSvg } from '@/utils/sanitize'
+import CoverOverlays from '@/components/course/CoverOverlays.vue'
+import { useCourseTimings } from '@/composables/useCourseTimings'
+import { formatLength, lengthKind } from '@/utils/courseLength'
 import {
   extractSkillClaim,
   type Enrollment,
   type Course,
-  type Chapter,
-  type Element,
-  type ElementProgress,
+  type CourseTiming,
   type VerifiableCredential,
 } from '@/types'
 
 const { t } = useI18n()
 const { invoke } = useLocalApi()
 const { list: listCredentials, credentials } = useCredentials()
+const { timingFor, refresh: refreshTimings } = useCourseTimings()
 
 const enrollments = ref<Enrollment[]>([])
 const courseMap = ref<Record<string, Course>>({})
-const enrollmentProgress = ref<Record<string, number>>({})
 const progressLoading = ref(false)
 const loading = ref(true)
 const showCompleted = ref(false)
@@ -64,31 +65,28 @@ function formatRelativeTime(dateStr: string | null): string {
   return t('courses.relativeTime.monthsAgo', { count: months })
 }
 
-async function computeEnrollmentProgressPercent(enrollment: Enrollment): Promise<number> {
-  try {
-    const chapters = await invoke<Chapter[]>('list_chapters', { courseId: enrollment.course_id })
-    const elementLists = await Promise.all(
-      chapters.map((chapter) => invoke<Element[]>('list_elements', { chapterId: chapter.id }).catch(() => [])),
-    )
-
-    const totalElements = elementLists.reduce((sum, items) => sum + items.length, 0)
-    if (totalElements === 0) return enrollment.completed_at ? 100 : 0
-
-    const progressRows = await invoke<ElementProgress[]>('get_progress', { enrollmentId: enrollment.id })
-    const completedCount = progressRows.filter((row) => row.status === 'completed').length
-    if (enrollment.completed_at) return 100
-    return Math.round((completedCount / totalElements) * 100)
-  } catch {
-    return enrollment.completed_at ? 100 : 0
-  }
+/** The course's timing when it measures this enrolment (the course's latest). */
+function timingOf(enrollment: Enrollment): CourseTiming | null {
+  const timing = timingFor(enrollment.course_id)
+  return timing?.progress?.enrollment_id === enrollment.id ? timing : null
 }
 
+/** Percent of the course's time completed (see `list_course_timings`). */
 function progressPercentFor(enrollment: Enrollment): number {
-  return enrollmentProgress.value[enrollment.id] ?? (enrollment.completed_at ? 100 : 0)
+  if (enrollment.completed_at) return 100
+  return timingOf(enrollment)?.progress?.percent ?? 0
+}
+
+/** "5h 40m left" (courses) or "5:05 left" (tutorials), while some is left. */
+function timeLeftFor(enrollment: Enrollment): string | null {
+  const progress = timingOf(enrollment)?.progress
+  if (enrollment.completed_at || !progress || progress.remaining_seconds <= 0) return null
+  const kind = lengthKind(courseMap.value[enrollment.course_id]?.kind)
+  return t('courses.progress.left', { time: formatLength(progress.remaining_seconds, kind, t) })
 }
 
 function isProgressReady(enrollment: Enrollment): boolean {
-  return enrollment.completed_at !== null || enrollmentProgress.value[enrollment.id] !== undefined
+  return enrollment.completed_at !== null || timingOf(enrollment) !== null
 }
 
 /** Whether the enrolled content is a standalone tutorial vs a full course. */
@@ -154,14 +152,7 @@ async function load() {
     void listCredentials()
 
     progressLoading.value = true
-    const progressEntries = await Promise.all(
-      enrollments.value.map(async (enrollment) => {
-        const percent = await computeEnrollmentProgressPercent(enrollment)
-        return [enrollment.id, percent] as const
-      }),
-    )
-
-    enrollmentProgress.value = Object.fromEntries(progressEntries)
+    await refreshTimings()
     progressLoading.value = false
   } catch {
     loadFailed.value = true
@@ -312,6 +303,12 @@ async function load() {
                     />
                   </svg>
                 </div>
+                <CoverOverlays
+                  :kind="lengthKind(courseMap[enrollment.course_id]?.kind)"
+                  :timing="timingOf(enrollment)"
+                  :kind-pill="false"
+                  small
+                />
                 <!-- Completed badge -->
                 <div
                   v-if="enrollment.completed_at"
@@ -365,7 +362,7 @@ async function load() {
                       class="font-medium"
                       :class="enrollment.completed_at ? 'text-green-400' : 'text-primary'"
                     >
-                      {{ progressPercentFor(enrollment) }}%
+                      {{ progressPercentFor(enrollment) }}%<template v-if="timeLeftFor(enrollment)"><span class="text-muted-foreground" aria-hidden="true"> · </span><span class="font-normal text-muted-foreground">{{ timeLeftFor(enrollment) }}</span></template>
                     </span>
                     <span v-else class="h-3 w-10 animate-pulse rounded bg-muted/40" />
                   </div>

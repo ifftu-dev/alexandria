@@ -27,5 +27,7 @@
   "correctedQuery": "Showing results for {query}",
   "onDevice": "On this device",
   "packOffer": "Download the search pack ({size}) to find results by meaning, even offline.",
-  "noThanks": "No thanks"
+  "noThanks": "No thanks",
+  "ask": "Ask “{query}”",
+  "askEmpty": "Ask a question"
 }

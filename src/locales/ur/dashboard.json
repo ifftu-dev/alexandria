@@ -34,7 +34,8 @@
       "exploreCta": "کورسز دیکھیں",
       "pathEyebrow": "آپ کے راستے میں اگلا",
       "pathTitle": "{skill} کی طرف بڑھیں",
-      "pathCta": "اپنے اہداف دیکھیں"
+      "pathCta": "اپنے اہداف دیکھیں",
+      "next": "اگلا: {title} ({length})"
     },
     "stats": {
       "teaching": "تدریسی اثر",
@@ -72,7 +73,7 @@
     "continue": "سیکھنا جاری رکھیں",
     "enrolledOn": "{date} کو داخلہ لیا",
     "tutorials": {
-      "title": "فوری ٹیوٹوریلز",
+      "title": "ٹیوٹوریلز",
       "count": "{count} ٹیوٹوریل | {count} ٹیوٹوریلز"
     },
     "courses": {
@@ -85,6 +86,11 @@
     },
     "diag": {
       "read": "تشخیصات پڑھیں"
+    },
+    "layout": {
+      "label": "کارڈ کی ترتیب",
+      "row": "ساتھ ساتھ",
+      "stacked": "ایک کے نیچے ایک"
     }
   },
   "reputation": {

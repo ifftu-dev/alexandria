@@ -17,7 +17,8 @@
     "alerts": "Alertas",
     "classes": "Clases",
     "tutoring": "Tutoría",
-    "children": "Hijos"
+    "children": "Hijos",
+    "ask": "Preguntar"
   },
   "more": {
     "title": "Más",
@@ -93,7 +94,8 @@
     "instructorMode": "Modo instructor",
     "instructorModeHint": "Estás en modo instructor: creando y revisando, no aprendiendo",
     "guardian": "Tutor",
-    "guardianHint": "Cuenta de tutor: supervisando el aprendizaje de tus hijos"
+    "guardianHint": "Cuenta de tutor: supervisando el aprendizaje de tus hijos",
+    "searchOrAsk": "Busca o pregunta lo que quieras"
   },
   "prerelease": {
     "title": "Compilación previa: no apta para uso en producción",

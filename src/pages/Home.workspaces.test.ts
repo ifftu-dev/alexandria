@@ -170,6 +170,7 @@ beforeEach(() => {
         { id: 'enr-1', course_id: 'course-1', status: 'active', enrolled_at: '2026-01-01T00:00:00Z' },
       ]
     }
+    if (cmd === 'list_course_timings') return []
     if (cmd === 'get_reputation') return []
     if (cmd === 'get_my_skill_graph') return null
     if (cmd === 'get_local_did') return null
@@ -201,14 +202,14 @@ describe('Home workspace filtering', () => {
     wrapper.unmount()
   })
 
-  it('never falls back to unfiltered courses when a workspace filters out recommended courses, and restores all on All Learning', async () => {
+  it('never falls back to unfiltered courses when a workspace filters out courses, and restores all on All Learning', async () => {
     const { default: Home } = await import('./Home.vue')
     const wrapper = mount(Home, {
       global: {
         plugins: [buildI18n()],
         stubs: {
           RouterLink: { template: '<a v-bind="$attrs"><slot /></a>' },
-          CourseCard: { props: ['course'], template: '<div data-testid="course-card">{{ course.title }}</div>' },
+          HomeLearningCard: { props: ['course'], template: '<div data-testid="course-card">{{ course.title }}</div>' },
           HomeInterviewCard: true,
           WidgetConfigPanel: true,
           LearningPathView: true,
@@ -218,16 +219,22 @@ describe('Home workspace filtering', () => {
       },
     })
     await flushPromises()
+    const titlesIn = (list: string) =>
+      wrapper.findAll(`[data-testid="${list}"] [data-testid="course-card"]`).map((c) => c.text())
+    const courseTitles = () => titlesIn('home-courses-list')
+    const tutorialTitles = () => titlesIn('home-tutorials-list')
 
-    // In All Learning, recommended shows World History and tutorials shows Quick Git.
-    expect(wrapper.findAll('[data-testid="course-card"]').map((c) => c.text())).toEqual(['World History'])
-    expect(wrapper.find('[data-testid="home-widget-tutorials"]').exists()).toBe(true)
+    // In All Learning, Courses lists the started course first, then the rest;
+    // Tutorials lists Quick Git.
+    expect(courseTitles()).toEqual(['Calculus I', 'World History'])
+    expect(tutorialTitles()).toEqual(['Quick Git'])
 
     // Switch to Blank Slate workspace (0 courses, 0 goals): must NOT leak World History!
     await wrapper.get('[data-testid="home-ws-ws-empty-1"]').trigger('click')
     await flushPromises()
 
     expect(wrapper.findAll('[data-testid="course-card"]')).toHaveLength(0)
+    expect(wrapper.find('[data-testid="home-widget-recommended"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="home-courses-workspace-empty"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="home-goals-workspace-empty"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="home-widget-tutorials"]').exists()).toBe(false)
@@ -236,8 +243,8 @@ describe('Home workspace filtering', () => {
     await wrapper.get('[data-testid="home-courses-show-all"]').trigger('click')
     await flushPromises()
 
-    expect(wrapper.findAll('[data-testid="course-card"]').map((c) => c.text())).toEqual(['World History'])
-    expect(wrapper.find('[data-testid="home-widget-tutorials"]').exists()).toBe(true)
+    expect(courseTitles()).toEqual(['Calculus I', 'World History'])
+    expect(tutorialTitles()).toEqual(['Quick Git'])
     expect(wrapper.find('[data-testid="home-goals-workspace-empty"]').exists()).toBe(false)
   })
 })

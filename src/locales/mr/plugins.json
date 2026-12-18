@@ -193,7 +193,6 @@
       "continue_learning": {
         "title": "शिकणे सुरू ठेवा",
         "description": "तुमचे अलीकडील धडे आणि सक्रिय अभ्यासक्रम पुढे चालू ठेवा.",
-        "maxItems": "कमाल अभ्यासक्रम",
         "showProgressBar": "प्रगती बार दाखवा"
       },
       "upcoming_deadlines": {

@@ -6,7 +6,7 @@ import OmniSearch from './OmniSearch.vue'
 
 const mocks = vi.hoisted(() => ({ invoke: vi.fn(), push: vi.fn() }))
 vi.mock('@/composables/useLocalApi', () => ({ useLocalApi: () => ({ invoke: mocks.invoke }) }))
-vi.mock('vue-router', () => ({ useRouter: () => ({ push: mocks.push }) }))
+vi.mock('vue-router', () => ({ useRouter: () => ({ push: mocks.push }), useRoute: () => ({ path: '/home', query: {}, params: {} }) }))
 vi.mock('@/composables/useKeyboardShortcuts', () => ({ useKeyboardShortcuts: () => ({ registerAction: () => {} }) }))
 
 const search = useOmniSearch()

@@ -537,7 +537,21 @@
     "previewPrimaryBtn": "Continuer la leçon",
     "previewSecondaryBtn": "Voir le programme",
     "previewBadge": "Synchronisé",
-    "resetAppearance": "Réinitialiser l’apparence"
+    "resetAppearance": "Réinitialiser l’apparence",
+    "progressColorLabel": "Couleur de la barre de progression",
+    "progressColorHint": "Au bas de la couverture du cours",
+    "progressColors": {
+      "gold": "Or des couvertures",
+      "accent": "Couleur d’accent"
+    },
+    "chatEntryLabel": "Demander sur téléphone",
+    "chatEntryHint": "D’où s’ouvre le chat sur téléphone. Masqué le retire aussi sur ordinateur.",
+    "chatEntries": {
+      "tab": "Onglet central",
+      "search": "Dans la recherche",
+      "floating": "Bouton flottant",
+      "hidden": "Masqué"
+    }
   },
   "dashboard": {
     "title": "Tableau de bord Accueil",

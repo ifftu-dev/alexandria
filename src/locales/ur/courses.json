@@ -276,5 +276,21 @@
     "statusCompleted": "مکمل",
     "statusLeft": "چھوڑ دیا",
     "failed": "کورس نہیں چھوڑا جا سکا: {error}"
+  },
+  "length": {
+    "hoursMinutes": "{hours} گھنٹے {minutes} منٹ",
+    "hours": "{hours} گھنٹے",
+    "minutes": "{minutes} منٹ",
+    "lessonMinutes": "{minutes} منٹ",
+    "label": "دورانیہ {length}",
+    "estimated": "اسباق سے اندازہ"
+  },
+  "progress": {
+    "percent": "{percent}%",
+    "left": "{time} باقی",
+    "bar": "{percent}% مکمل",
+    "notStarted": "شروع نہیں کیا",
+    "done": "مکمل",
+    "lessons": "{count} سبق | {count} اسباق"
   }
 }

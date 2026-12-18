@@ -193,7 +193,6 @@
       "continue_learning": {
         "title": "सीखना जारी रखें",
         "description": "हाल के पाठ और सक्रिय पाठ्यक्रम फिर शुरू करें।",
-        "maxItems": "अधिकतम पाठ्यक्रम",
         "showProgressBar": "प्रगति बार दिखाएँ"
       },
       "upcoming_deadlines": {

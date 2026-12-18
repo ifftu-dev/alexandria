@@ -537,7 +537,21 @@
     "previewPrimaryBtn": "পাঠ চালিয়ে যান",
     "previewSecondaryBtn": "সিলেবাস দেখুন",
     "previewBadge": "সিঙ্ক করা",
-    "resetAppearance": "চেহারা রিসেট করুন"
+    "resetAppearance": "চেহারা রিসেট করুন",
+    "progressColorLabel": "অগ্রগতি বারের রং",
+    "progressColorHint": "কোর্সের প্রচ্ছদের নিচে",
+    "progressColors": {
+      "gold": "প্রচ্ছদের সোনালি",
+      "accent": "অ্যাপের অ্যাকসেন্ট"
+    },
+    "chatEntryLabel": "ফোনে জিজ্ঞাসা",
+    "chatEntryHint": "ফোনে চ্যাট কোথা থেকে খুলবে। লুকানো থাকলে ডেস্কটপেও দেখা যাবে না।",
+    "chatEntries": {
+      "tab": "মাঝের ট্যাব",
+      "search": "অনুসন্ধানের ভিতরে",
+      "floating": "ভাসমান বোতাম",
+      "hidden": "লুকানো"
+    }
   },
   "dashboard": {
     "title": "হোম ড্যাশবোর্ড",

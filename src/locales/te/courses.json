@@ -276,5 +276,21 @@
     "statusCompleted": "పూర్తయింది",
     "statusLeft": "వదిలేశారు",
     "failed": "కోర్సును వదిలేయడం కుదరలేదు: {error}"
+  },
+  "length": {
+    "hoursMinutes": "{hours}గం {minutes}ని",
+    "hours": "{hours}గం",
+    "minutes": "{minutes}ని",
+    "lessonMinutes": "{minutes} నిమిషాలు",
+    "label": "నిడివి {length}",
+    "estimated": "పాఠాల నుండి అంచనా"
+  },
+  "progress": {
+    "percent": "{percent}%",
+    "left": "{time} మిగిలి ఉంది",
+    "bar": "{percent}% పూర్తైంది",
+    "notStarted": "ప్రారంభించలేదు",
+    "done": "పూర్తైంది",
+    "lessons": "{count} పాఠం | {count} పాఠాలు"
   }
 }

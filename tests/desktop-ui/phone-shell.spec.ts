@@ -133,7 +133,7 @@ for (const viewport of PHONES) {
           }
         }),
       )
-      expect(labels.map(item => item.text)).toEqual(['Home', 'Goals', 'Classes', 'Tutoring', 'More'])
+      expect(labels.map(item => item.text)).toEqual(['Home', 'Classes', 'Ask', 'Tutoring', 'More'])
       for (const item of labels) {
         expect(item.fontSize, `font size for ${item.text}`).toBeGreaterThanOrEqual(11)
       }

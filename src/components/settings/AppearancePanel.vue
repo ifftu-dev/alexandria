@@ -12,6 +12,12 @@ import {
   type UiDensity,
   type UiFontScale,
 } from '@/composables/useAppearance'
+import {
+  CHAT_ENTRIES,
+  COVER_PROGRESS_COLORS,
+  useChatEntry,
+  useCoverProgressColor,
+} from '@/composables/useDisplayChoices'
 
 const { t } = useI18n()
 const { theme, setTheme } = useTheme()
@@ -23,6 +29,9 @@ const {
   reduceTransparency,
   resetAppearance,
 } = useAppearance()
+
+const progressColor = useCoverProgressColor()
+const chatEntry = useChatEntry()
 
 const THEME_OPTIONS: readonly ('light' | 'dark' | 'system')[] = ['light', 'dark', 'system']
 
@@ -157,6 +166,60 @@ function fontScaleLabel(s: UiFontScale): string {
               @click="fontScale = s"
             >
               {{ fontScaleLabel(s) }}
+            </button>
+          </div>
+        </div>
+
+        <!-- Progress bar on course and tutorial covers -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between gap-3">
+            <span class="text-sm font-medium text-foreground">{{ t('settings.appearance.progressColorLabel') }}</span>
+            <span class="text-[11px] text-muted-foreground text-end">{{ t('settings.appearance.progressColorHint') }}</span>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <button
+              v-for="c in COVER_PROGRESS_COLORS"
+              :key="c"
+              type="button"
+              class="pressable inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition-colors"
+              :class="progressColor === c
+                ? 'border-primary bg-primary/10 text-primary'
+                : 'border-border bg-background text-muted-foreground hover:text-foreground'"
+              :aria-pressed="progressColor === c"
+              :data-testid="`appearance-progress-${c}`"
+              @click="progressColor = c"
+            >
+              <span
+                class="h-1.5 w-6 rounded-full"
+                :class="c === 'accent' ? 'bg-primary' : ''"
+                :style="c === 'gold' ? { backgroundColor: 'var(--app-cover-gold)' } : undefined"
+                aria-hidden="true"
+              />
+              <span>{{ t(`settings.appearance.progressColors.${c}`) }}</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Where chat opens from on a phone -->
+        <div class="space-y-2">
+          <div class="space-y-0.5">
+            <span class="block text-sm font-medium text-foreground">{{ t('settings.appearance.chatEntryLabel') }}</span>
+            <span class="block text-[11px] text-muted-foreground">{{ t('settings.appearance.chatEntryHint') }}</span>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <button
+              v-for="e in CHAT_ENTRIES"
+              :key="e"
+              type="button"
+              class="pressable min-h-11 rounded-lg border px-3 py-2 text-xs font-medium transition-colors"
+              :class="chatEntry === e
+                ? 'border-primary bg-primary/10 text-primary'
+                : 'border-border bg-background text-muted-foreground hover:text-foreground'"
+              :aria-pressed="chatEntry === e"
+              :data-testid="`appearance-chat-entry-${e}`"
+              @click="chatEntry = e"
+            >
+              {{ t(`settings.appearance.chatEntries.${e}`) }}
             </button>
           </div>
         </div>

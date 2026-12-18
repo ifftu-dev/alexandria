@@ -20,6 +20,14 @@ export interface ShellOptions {
   motion?: 'system' | 'reduced' | 'off'
   /** Persist fixture settings overrides in sessionStorage across reloads/remounts. */
   persistSettings?: boolean
+  /** A stored `ui.chat_entry` choice; omitted, the raised Ask tab (the default). */
+  chatEntry?: 'tab' | 'search' | 'floating' | 'hidden'
+  /** A stored `ui.home_card_layout` choice; omitted, side by side (the default). */
+  homeLayout?: 'row' | 'stacked'
+  /** Finish the enrolled course's first reading, so it shows progress. */
+  started?: boolean
+  /** Give the fixture courses the demo world's cover artwork. */
+  covers?: boolean
 }
 
 async function expectShellPath(page: Page, path: string) {
@@ -33,11 +41,11 @@ async function expectShellPath(page: Page, path: string) {
 }
 
 /** Open `path` in the shell at `viewport`, in `theme`, and wait for the route to render. */
-export async function openShell(page: Page, path: string, { theme = 'light', locale = 'en', viewport, instructor = false, motion, persistSettings = false, call = /^\/(tutoring|interview-call)\//.test(path) }: ShellOptions = {}) {
+export async function openShell(page: Page, path: string, { theme = 'light', locale = 'en', viewport, instructor = false, motion, persistSettings = false, chatEntry, homeLayout, started = false, covers = false, call = /^\/(tutoring|interview-call)\//.test(path) }: ShellOptions = {}) {
   if (viewport) await page.setViewportSize(viewport)
   // The shell's default theme follows the OS when the profile mounts.
   await page.emulateMedia({ colorScheme: theme })
-  await page.goto(`/tests/desktop-ui/?screen=app-layout&locale=${locale}&theme=${theme}&mode=${instructor ? 'instructor' : 'learner'}${call ? '' : '&call=off'}${motion ? `&motion=${motion}` : ''}${persistSettings ? '&persistSettings=1' : ''}&path=${encodeURIComponent(path)}`)
+  await page.goto(`/tests/desktop-ui/?screen=app-layout&locale=${locale}&theme=${theme}&mode=${instructor ? 'instructor' : 'learner'}${call ? '' : '&call=off'}${motion ? `&motion=${motion}` : ''}${persistSettings ? '&persistSettings=1' : ''}${chatEntry ? `&chatEntry=${chatEntry}` : ''}${homeLayout ? `&homeLayout=${homeLayout}` : ''}${started ? '&started' : ''}${covers ? '&covers' : ''}&path=${encodeURIComponent(path)}`)
   await expectShellPath(page, path)
   await expect(page.getByRole('main').first()).toBeVisible()
   await expect.poll(() => page.locator('html').evaluate(el => el.classList.contains('dark'))).toBe(theme === 'dark')

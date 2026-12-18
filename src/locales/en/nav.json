@@ -17,7 +17,8 @@
     "progress": "Progress",
     "alerts": "Alerts",
     "classes": "Classes",
-    "tutoring": "Tutoring"
+    "tutoring": "Tutoring",
+    "ask": "Ask"
   },
   "more": {
     "title": "More",
@@ -93,7 +94,8 @@
     "instructorMode": "Instructor Mode",
     "instructorModeHint": "You are in instructor mode — building and reviewing, not learning",
     "guardian": "Guardian",
-    "guardianHint": "Guardian account — overseeing your children's learning"
+    "guardianHint": "Guardian account — overseeing your children's learning",
+    "searchOrAsk": "Search or ask anything"
   },
   "prerelease": {
     "title": "Pre-release build — not for production use",

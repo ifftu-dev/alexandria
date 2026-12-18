@@ -193,7 +193,6 @@
       "continue_learning": {
         "title": "Seguir aprendiendo",
         "description": "Retoma tus lecciones más recientes y cursos activos.",
-        "maxItems": "Máximo de cursos mostrados",
         "showProgressBar": "Mostrar barra de progreso"
       },
       "upcoming_deadlines": {

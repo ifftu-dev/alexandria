@@ -1,5 +1,5 @@
 import type {
-  AppNotification, Chapter, ChatMessage, ChatPreparedMessage, ChatThread, Classroom, ClassroomChannel, ClassroomMessage, Course, Element, Enrollment,
+  AppNotification, Chapter, ChatMessage, CourseTiming, ChatPreparedMessage, ChatThread, Classroom, ClassroomChannel, ClassroomMessage, Course, Element, Enrollment,
   Goal, GoalTemplate, GuardianLinkInfo, GuardianWardRequest, Identity, InterviewBundle, SkillInfo, StudioConnection, StudioDocument, TutoringSessionInfo,
   TutoringSessionStatus,
 } from '@/types'
@@ -17,8 +17,15 @@ import type { SettingEntry } from '@/composables/useSettings'
  * answered with an empty list (`list_*`, `*_list`) or null.
  * `inCall: false` leaves this device out of the live tutoring call.
  * `motion` stores a `ui.motion` preference on the device.
+ * `chatEntry` and `homeLayout` store those display choices; `started`
+ * finishes the first reading so the enrolled course shows progress; `covers`
+ * gives courses their cover artwork by id (and adds two more catalog items).
  */
-export function motionBackend({ tour = false, inCall = true, theme = 'light', locale = 'en', instructor = false, callKind = 'tutoring', motion, developerBuild = false, previewPack = null, persistSettingsKey = null }: {
+export function motionBackend({ tour = false, inCall = true, theme = 'light', locale = 'en', instructor = false, callKind = 'tutoring', motion, developerBuild = false, previewPack = null, persistSettingsKey = null, chatEntry, homeLayout, started = false, covers = null }: {
+  chatEntry?: string
+  homeLayout?: string
+  started?: boolean
+  covers?: Record<string, string> | null
   developerBuild?: boolean
   previewPack?: string | null
   callKind?: TutoringSessionInfo['kind']
@@ -39,10 +46,12 @@ export function motionBackend({ tour = false, inCall = true, theme = 'light', lo
     course('course-sorting', 'Sorting algorithms', 'course'),
     course('course-graphs', 'Graph search', 'course'),
     course('tutorial-recursion', 'Recursion in ten minutes', 'tutorial'),
+    ...covers ? [course('course-discrete', 'Discrete mathematics', 'course'), course('tutorial-big-o', 'Big-O in eight minutes', 'tutorial')] : [],
   ]
+  if (covers) for (const item of courses) item.thumbnail_svg = covers[item.id] ?? null
   const enrollments: Enrollment[] = [{ id: 'enrollment-sorting', course_id: 'course-sorting', course_document_cid: null, course_document_version: null,
     completion_policy_json: null, enrolled_at: '2026-11-01', completed_at: null, status: 'active', updated_at: '2026-11-01',
-    last_element_id: null }]
+    last_element_id: started ? 'reading-2' : null }]
   const chapters: Chapter[] = [{ id: 'chapter-sorting', course_id: 'course-sorting', title: 'Comparison sorts', description: null, position: 0 }]
   const paragraph = (title: string, n: number) => `<p>${title}, step ${n}: compare two neighbouring items, swap them when they are out of order, and move one place along. Each pass leaves one more item where it belongs, so the unsorted part of the list shrinks from the end.</p>`
   const elements: Element[] = ['Bubble sort', 'Insertion sort', 'Merge sort'].map((title, position) => ({
@@ -58,7 +67,7 @@ export function motionBackend({ tour = false, inCall = true, theme = 'light', lo
   elements[1]!.content_inline = null
   elements[1]!.content_cid = 'fixture-insertion-sort'
   const readingPositions = new Map<string, number>()
-  const completedReadings = new Set<string>()
+  const completedReadings = new Set<string>(started ? ['reading-1'] : [])
   chapters.push({ id: 'chapter-mixed', course_id: 'course-mixed', title: 'Practice', description: null, position: 0 })
   const quiz = { title: 'Check', pass_threshold: 0.5, questions: Array.from({ length: 3 }, (_, n) => ({
     id: `q${n + 1}`, type: 'single_choice', prompt: `Which pass places item ${n + 1}?`, options: ['The first', 'The last', 'Any'], correct_indices: [1], points: 1, difficulty: 1,
@@ -71,7 +80,44 @@ export function motionBackend({ tour = false, inCall = true, theme = 'light', lo
   )
   chapters.push({ id: 'chapter-recursion', course_id: 'tutorial-recursion', title: 'Recursion', description: null, position: 0 })
   elements.push({ id: 'video-recursion', chapter_id: 'chapter-recursion', title: 'The base case', element_type: 'video',
-    content_inline: null, content_cid: null, position: 0, duration_seconds: null })
+    content_inline: null, content_cid: null, position: 0, duration_seconds: 492 })
+  if (covers) {
+    chapters.push(
+      { id: 'chapter-discrete', course_id: 'course-discrete', title: 'Logic', description: null, position: 0 },
+      { id: 'chapter-big-o', course_id: 'tutorial-big-o', title: 'Big-O', description: null, position: 0 },
+    )
+    elements.push(
+      { id: 'video-discrete', chapter_id: 'chapter-discrete', title: 'Propositions', element_type: 'video',
+        content_inline: null, content_cid: null, position: 0, duration_seconds: 5400 },
+      { id: 'video-big-o', chapter_id: 'chapter-big-o', title: 'Growth rates', element_type: 'video',
+        content_inline: null, content_cid: null, position: 0, duration_seconds: 480 },
+    )
+  }
+  // Lengths as `list_course_timings` reports them: a recorded duration, else
+  // the per-type allowance (a short reading counts its minimum, one minute).
+  const allowance: Record<string, number> = { text: 8, video: 12, quiz: 10, plugin: 8 }
+  const lengthOf = (item: Element) => item.duration_seconds && item.duration_seconds > 0
+    ? item.duration_seconds : (allowance[item.element_type] ?? 8) * 60
+  const courseTimings = (): CourseTiming[] => [...courses, course('course-mixed', 'Sorting practice', 'course')].map((item) => {
+    const lessons = chapters.filter(chapter => chapter.course_id === item.id)
+      .flatMap(chapter => elements.filter(element => element.chapter_id === chapter.id))
+    const total = lessons.reduce((sum, lesson) => sum + lengthOf(lesson), 0)
+    const enrolment = enrollments.find(row => row.course_id === item.id)
+    const done = lessons.filter(lesson => completedReadings.has(lesson.id))
+    const doneSeconds = done.reduce((sum, lesson) => sum + lengthOf(lesson), 0)
+    const next = lessons.find(lesson => !completedReadings.has(lesson.id)) ?? null
+    const raw = total > 0 ? Math.floor((doneSeconds * 100) / total) : null
+    const percent = raw === null ? null : doneSeconds > 0 && doneSeconds < total ? Math.min(99, Math.max(1, raw)) : raw
+    return {
+      course_id: item.id, total_seconds: total, element_count: lessons.length,
+      estimated: lessons.some(lesson => !(lesson.duration_seconds && lesson.duration_seconds > 0)),
+      progress: enrolment ? {
+        enrollment_id: enrolment.id, started: done.length > 0 || Boolean(enrolment.last_element_id), completed: Boolean(enrolment.completed_at),
+        completed_seconds: doneSeconds, remaining_seconds: total - doneSeconds, percent,
+        next_element_id: next?.id ?? null, next_element_title: next?.title ?? null, next_element_seconds: next ? lengthOf(next) : null,
+      } : null,
+    }
+  })
   const skills: SkillInfo[] = ['Sorting', 'Searching', 'Recursion'].map(name => ({
     id: `skill-${name.toLowerCase()}`, name, description: null, subject_id: null, subject_name: 'Computer Science',
     subject_field_id: null, subject_field_name: null, bloom_level: 'apply', prerequisite_count: 0, dependent_count: 0, created_at: null,
@@ -115,6 +161,9 @@ export function motionBackend({ tour = false, inCall = true, theme = 'light', lo
     entry('dashboard.widget_config', 'sync', 'json', '{}'),
     entry('workspaces.list', 'sync', 'json', '[]'),
     entry('workspaces.active_id', 'device', 'string', 'all'),
+    { ...entry('ui.chat_entry', 'sync', 'string', 'tab'), current_value: chatEntry ?? 'tab', is_default: (chatEntry ?? 'tab') === 'tab' },
+    { ...entry('ui.home_card_layout', 'sync', 'string', 'row'), current_value: homeLayout ?? 'row', is_default: (homeLayout ?? 'row') === 'row' },
+    entry('ui.cover_progress_color', 'sync', 'string', 'gold'),
     ...motion ? [entry('ui.motion', 'device', 'string', motion)] : [],
   ]
   if (persistSettingsKey && typeof sessionStorage !== 'undefined') {
@@ -296,6 +345,7 @@ export function motionBackend({ tour = false, inCall = true, theme = 'light', lo
         return null
       }
       case 'get_course': return [...courses, course('course-mixed', 'Sorting practice', 'course')].find(item => item.id === args?.courseId) ?? null
+      case 'list_course_timings': return courseTimings()
       case 'list_chapters': return chapters.filter(item => item.course_id === args?.courseId)
       case 'list_elements': return elements.filter(item => item.chapter_id === args?.chapterId)
       // The resume order the backend owns, over lessons with no progress: the
