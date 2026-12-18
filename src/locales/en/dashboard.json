@@ -73,7 +73,7 @@
     "continue": "Continue learning",
     "enrolledOn": "Enrolled {date}",
     "tutorials": {
-      "title": "Quick tutorials",
+      "title": "Tutorials",
       "count": "{count} tutorial | {count} tutorials"
     },
     "courses": {

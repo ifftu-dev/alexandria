@@ -73,7 +73,7 @@
     "continue": "继续学习",
     "enrolledOn": "报名于 {date}",
     "tutorials": {
-      "title": "快速教程",
+      "title": "教程",
       "count": "{count} 个教程 | {count} 个教程"
     },
     "courses": {

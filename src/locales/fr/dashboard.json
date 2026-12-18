@@ -73,7 +73,7 @@
     "continue": "Continuer l'apprentissage",
     "enrolledOn": "Inscrit le {date}",
     "tutorials": {
-      "title": "Tutoriels rapides",
+      "title": "Tutoriels",
       "count": "{count} tutoriel | {count} tutoriels"
     },
     "courses": {

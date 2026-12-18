@@ -73,7 +73,7 @@
     "continue": "শেখা চালিয়ে যান",
     "enrolledOn": "{date}-এ ভর্তি হয়েছেন",
     "tutorials": {
-      "title": "দ্রুত টিউটোরিয়াল",
+      "title": "টিউটোরিয়াল",
       "count": "{count}টি টিউটোরিয়াল | {count}টি টিউটোরিয়াল"
     },
     "courses": {

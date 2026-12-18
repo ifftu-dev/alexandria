@@ -73,7 +73,7 @@
     "continue": "سیکھنا جاری رکھیں",
     "enrolledOn": "{date} کو داخلہ لیا",
     "tutorials": {
-      "title": "فوری ٹیوٹوریلز",
+      "title": "ٹیوٹوریلز",
       "count": "{count} ٹیوٹوریل | {count} ٹیوٹوریلز"
     },
     "courses": {

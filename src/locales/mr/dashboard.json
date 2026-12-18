@@ -73,7 +73,7 @@
     "continue": "शिकणे सुरू ठेवा",
     "enrolledOn": "{date} रोजी नोंदणी केली",
     "tutorials": {
-      "title": "जलद ट्युटोरियल",
+      "title": "ट्युटोरियल",
       "count": "{count} ट्युटोरियल | {count} ट्युटोरियल"
     },
     "courses": {
