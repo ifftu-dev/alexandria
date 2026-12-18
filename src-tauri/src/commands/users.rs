@@ -102,6 +102,16 @@ pub async fn fetch_user_profile(
     if did.is_none() && username.is_none() {
         return Err("provide a DID or a username".to_string());
     }
+    // Dev-seed demo people have no profile anywhere; never ask the network.
+    if did
+        .as_deref()
+        .is_some_and(super::dev_seed_people::is_placeholder_did)
+        || username
+            .as_deref()
+            .is_some_and(super::dev_seed_people::is_cast_username)
+    {
+        return Err("This is an example person from test data and has no profile.".to_string());
+    }
 
     // Username lookups go through the DHT registry first: the winning
     // signed claim is the authoritative @username → DID binding, which

@@ -99,6 +99,10 @@ pub async fn act_on_discussion(
         let creating=matches!(req.action,DiscussionAction::Post{..}|DiscussionAction::Comment{..});
         let id=if creating {entity_id(&["discussion-v1",actor.as_str(),&nonce])}else{req.entity_id.clone().ok_or("missing target")?};
         let thread_id=if matches!(req.action,DiscussionAction::Post{..}) {id.clone()}else{req.thread_id.clone().ok_or("missing thread")?};
+        // Dev-seed examples exist only on this device; an event about them would go to the network.
+        if discussions::is_local_example(conn,&thread_id)? || (!creating && discussions::is_local_example(conn,&id)?) {
+            return Err("This is example test data that stays on this device; it cannot be voted on, answered, edited or reported.".into());
+        }
         if let Some(root)=discussions::load_item(conn,&thread_id,actor.as_str())? {
             if root.deleted && !matches!(req.action,DiscussionAction::Delete|DiscussionAction::Report{..}) {return Err("this thread has been deleted".into());}
         }

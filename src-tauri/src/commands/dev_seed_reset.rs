@@ -3,8 +3,8 @@ use std::collections::BTreeSet;
 use rusqlite::{types::Value, Connection};
 use serde::{Deserialize, Serialize};
 
+use super::dev_seed_people;
 use super::dev_seeds::{self, SeedResource, SeedResult};
-use crate::crypto::hash::entity_id;
 use crate::db::{executor::DatabaseWorkload, Database};
 use crate::profile::scope::ProfileState as State;
 use crate::AppState;
@@ -69,13 +69,12 @@ impl Mutation {
     }
 }
 fn course_id(conn: &Connection, id: &str) -> Result<String, String> {
-    let (kind, key) = id.split_once(':').ok_or("Invalid seed")?;
-    let namespace = if kind == "video" {
-        "example-video-course-v1"
-    } else {
-        "example-course-v1"
-    };
-    Ok(entity_id(&[namespace, &dev_seeds::owner(conn)?, key]))
+    dev_seeds::course_row_id(conn, id)
+}
+fn is_course(id: &str) -> bool {
+    ["course:", "video:", "tutorial:"]
+        .iter()
+        .any(|prefix| id.starts_with(prefix))
 }
 fn plugin(id: &str) -> Result<&'static crate::plugins::registry::BuiltinBundle<'static>, String> {
     crate::plugins::builtins::BUILTIN_PLUGINS
@@ -100,7 +99,7 @@ fn mutations(conn: &Connection, item: &SeedResource) -> Result<Vec<Mutation>, St
         })
     };
     match kind {
-        "course" | "video" => {
+        "course" | "video" | "tutorial" => {
             let id = course_id(conn, &item.id)?;
             let enrolled = "enrollment_id IN (SELECT id FROM enrollments WHERE course_id=?1)";
             let elements = "element_id IN (SELECT e.id FROM course_elements e JOIN course_chapters c ON c.id=e.chapter_id WHERE c.course_id=?1)";
@@ -201,8 +200,8 @@ fn mutations(conn: &Connection, item: &SeedResource) -> Result<Vec<Mutation>, St
             );
             add("courses", "id=?1", &id, "Course (including edits)", None);
         }
-        "classroom" => {
-            let id = entity_id(&["example-classroom-v1", &dev_seeds::owner(conn)?, key]);
+        "classroom" | "joined-classroom" => {
+            let id = dev_seeds::classroom_row_id(conn, &item.id)?;
             for (table, label) in [
                 ("classroom_calls", "Classroom call records"),
                 ("classroom_messages", "Classroom messages"),
@@ -271,6 +270,26 @@ fn mutations(conn: &Connection, item: &SeedResource) -> Result<Vec<Mutation>, St
             "id=?1",
             &format!("proposal-{key}"),
             "Local proposal draft",
+            None,
+        ),
+        "thread" => {
+            let id = dev_seed_people::thread_id(key);
+            let items = "item_id IN (SELECT id FROM discussion_items WHERE thread_id=?1)";
+            add("discussion_votes", items, &id, "Example votes", None);
+            add("discussion_reports", items, &id, "Example reports", None);
+            add(
+                "discussion_items",
+                "thread_id=?1",
+                &id,
+                "Example post and comments",
+                None,
+            );
+        }
+        "call" => add(
+            "tutoring_sessions",
+            "id=?1",
+            &dev_seed_people::call_id(key),
+            "Example past call",
             None,
         ),
         "media" | "thumbnail" => {
@@ -360,7 +379,7 @@ fn protected_reason(
     }
     let selected_courses = selected
         .iter()
-        .filter(|id| id.starts_with("course:") || id.starts_with("video:"))
+        .filter(|id| is_course(id))
         .map(|id| course_id(db.conn(), id))
         .collect::<Result<BTreeSet<_>, _>>()?;
     if item.id.starts_with("plugin:")
@@ -405,7 +424,7 @@ fn protected_reason(
             ));
         }
     }
-    if item.id.starts_with("course:") || item.id.starts_with("video:") {
+    if is_course(&item.id) {
         let id = course_id(db.conn(), &item.id)?;
         if any(db.conn(), "SELECT EXISTS(SELECT 1 FROM integrity_sessions WHERE enrollment_id IN (SELECT id FROM enrollments WHERE course_id=?1) AND status='active')", &id)? {
             return Ok(Some("Finish the active assessment before resetting this course".into()));
@@ -441,8 +460,8 @@ fn protected_reason(
             }
         }
     }
-    if let Some(key) = item.id.strip_prefix("classroom:") {
-        let id = entity_id(&["example-classroom-v1", &dev_seeds::owner(db.conn())?, key]);
+    if item.id.starts_with("classroom:") || item.id.starts_with("joined-classroom:") {
+        let id = dev_seeds::classroom_row_id(db.conn(), &item.id)?;
         if any(db.conn(), "SELECT EXISTS(SELECT 1 FROM classroom_calls WHERE classroom_id=?1 AND status='active')", &id)? {
             return Ok(Some("End the active classroom call before resetting".into()));
         }
@@ -501,9 +520,7 @@ fn build_plan(
                 changes.push(mutation);
             }
         }
-        let title = if item.installed
-            && (item.id.starts_with("course:") || item.id.starts_with("video:"))
-        {
+        let title = if item.installed && is_course(&item.id) {
             let id = course_id(db.conn(), &item.id)?;
             let current: String = db
                 .conn()
@@ -600,6 +617,12 @@ mod tests {
         db.run_migrations().unwrap();
         crate::db::bundled::install_foundation(db.conn()).unwrap();
         db.conn().execute("INSERT INTO local_identity(id,stake_address,payment_address) VALUES(1,'reset-owner','key')", []).unwrap();
+        crate::settings::SettingsStore::set(
+            db.conn(),
+            crate::settings::registry::keys::IDENTITY_LOCAL_DID,
+            "did:peer:4test-reset".to_owned(),
+        )
+        .unwrap();
         let dir = tempfile::tempdir().unwrap();
         let items = dev_seeds::catalog(&db).unwrap();
         for item in dev_seeds::plan(
@@ -701,6 +724,38 @@ mod tests {
             dev_seeds::install(&db, dir.path(), &item).unwrap();
         }
         assert_eq!(count(&db, "courses"), 1);
+    }
+    #[test]
+    fn reset_removes_demo_people_with_their_content() {
+        let seeds = [
+            "course:course_web_fullstack",
+            "course:course_ml_foundations",
+            "tutorial:async-await",
+            "classroom:algorithms",
+            "joined-classroom:paper-circle",
+            "thread:arrays-first",
+            "call:office-hours",
+        ];
+        let db = setup(&seeds);
+        let selected: Vec<String> = seeds.iter().map(|s| (*s).into()).collect();
+        let (review, _) = build_plan(&db, &selected).unwrap();
+        assert!(review.resources.iter().all(|r| r.can_reset));
+        reset(&db, &selected, &review.token).unwrap();
+        for table in [
+            "courses",
+            "classrooms",
+            "classroom_members",
+            "discussion_items",
+            "discussion_votes",
+            "tutoring_sessions",
+        ] {
+            assert_eq!(count(&db, table), 0, "{table}");
+        }
+        assert!(dev_seeds::catalog(&db)
+            .unwrap()
+            .iter()
+            .filter(|r| selected.contains(&r.id))
+            .all(|r| !r.installed));
     }
     #[test]
     fn reset_keeps_shared_media_and_active_assessments() {

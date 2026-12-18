@@ -152,6 +152,16 @@ pub(super) fn media_bytes(id: &str) -> Result<&'static [u8], String> {
 pub(super) fn media_cid(id: &str) -> Result<String, String> {
     Ok(blake3::hash(media_bytes(id)?).to_hex().to_string())
 }
+/// Title and length in seconds of a bundled teaching clip.
+pub(super) fn media_info(id: &str) -> Result<(String, i64), String> {
+    let resources: Resources = serde_json::from_str(RESOURCES).map_err(|e| e.to_string())?;
+    resources
+        .media
+        .into_iter()
+        .find(|m| m.id == id)
+        .map(|m| (m.title, m.duration_seconds))
+        .ok_or_else(|| format!("missing bundled video: {id}"))
+}
 pub(super) fn thumbnail_bytes(id: &str) -> Result<&'static [u8], String> {
     THUMBNAILS
         .iter()

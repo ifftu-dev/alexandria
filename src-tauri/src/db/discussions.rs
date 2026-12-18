@@ -13,6 +13,20 @@ use super::opinion_eligibility::{
 
 pub const MAX_EVENT_BYTES: usize = 64 * 1024;
 
+/// Event-id prefix of dev-seed example rows (`commands/dev_seed_people.rs`).
+/// They have no signed event, so nothing about them may be signed or shared.
+pub const LOCAL_EXAMPLE_EVENT_PREFIX: &str = "dev-seed:";
+
+/// Whether `id` is a dev-seed example post or comment.
+pub fn is_local_example(conn: &Connection, id: &str) -> Result<bool, String> {
+    conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM discussion_items WHERE id=?1 AND substr(event_id,1,length(?2))=?2)",
+        params![id, LOCAL_EXAMPLE_EVENT_PREFIX],
+        |r| r.get(0),
+    )
+    .map_err(|e| e.to_string())
+}
+
 pub fn sign(payload: DiscussionPayload, key: &HybridSigningKey) -> Result<DiscussionEvent, String> {
     let bytes = serde_json_canonicalizer::to_vec(&payload).map_err(|e| e.to_string())?;
     Ok(DiscussionEvent {
