@@ -20,6 +20,7 @@ use crate::domain::course_staff::{
     CourseStaffEntry, CourseStaffHandoff, CourseStaffList, CourseStaffListPayload,
     CourseStaffMembership, CourseStaffRole, StaffAction, StaffCapabilities, UnclaimedRouting,
 };
+use crate::domain::people::{self, TeachingRole, TeachingRosterMember};
 use crate::settings::{registry::keys, SettingsStore};
 
 #[derive(Debug, Error)]
@@ -132,6 +133,68 @@ fn read_staff_list(
     let list = decode_course_staff_list(json.as_bytes())
         .map_err(|e| StaffAuthError::Database(format!("corrupted course staff list: {e}")))?;
     Ok(Some(list))
+}
+
+/// The public teaching roster a course owner publishes: the owner, then the
+/// co-instructors of the stored staff list, but only when that list carries
+/// `owner_did`'s verified signature. Teaching assistants are left out. Names
+/// are whatever each person publishes about themselves (see
+/// [`crate::domain::people::known_snapshot`]).
+pub fn public_teaching_roster(
+    conn: &Connection,
+    course_id: &str,
+    owner_did: &Did,
+) -> Vec<TeachingRosterMember> {
+    let list = get_staff_list_for_owner(conn, course_id, owner_did).unwrap_or_else(|error| {
+        log::warn!("course {course_id}: staff list left off the public roster: {error}");
+        None
+    });
+    teaching_roster(conn, owner_did, list.as_ref())
+}
+
+fn teaching_roster(
+    conn: &Connection,
+    owner_did: &Did,
+    list: Option<&CourseStaffList>,
+) -> Vec<TeachingRosterMember> {
+    let owner = TeachingRosterMember::new(
+        owner_did.as_str(),
+        TeachingRole::Owner,
+        people::known_snapshot(conn, owner_did.as_str()),
+    );
+    let co_instructors = list
+        .filter(|list| &list.payload.owner_did == owner_did)
+        .into_iter()
+        .flat_map(|list| &list.payload.entries)
+        .filter(|entry| entry.role == CourseStaffRole::CoInstructor)
+        .map(|entry| {
+            TeachingRosterMember::new(
+                entry.staff_did.as_str(),
+                TeachingRole::CoInstructor,
+                people::known_snapshot(conn, entry.staff_did.as_str()),
+            )
+        });
+    std::iter::once(owner).chain(co_instructors).collect()
+}
+
+/// Store a roster's co-instructors on the course row cards read from.
+pub fn store_co_instructors(
+    conn: &Connection,
+    course_id: &str,
+    roster: &[TeachingRosterMember],
+) -> Result<(), StaffAuthError> {
+    let co_instructors: Vec<people::PersonRef> = roster
+        .iter()
+        .filter(|member| member.role == TeachingRole::CoInstructor)
+        .map(TeachingRosterMember::person)
+        .collect();
+    let json = serde_json::to_string(&co_instructors)
+        .map_err(|error| StaffAuthError::Database(error.to_string()))?;
+    conn.execute(
+        "UPDATE courses SET co_instructors_json = ?2 WHERE id = ?1",
+        params![course_id, json],
+    )?;
+    Ok(())
 }
 
 /// Verify and persist an owner-signed [`CourseStaffList`], enforcing strictly
@@ -251,6 +314,13 @@ pub fn apply_signed_staff_list(
             )?);
         }
     }
+    // Cards show the new co-instructors at once; peers learn them from the
+    // course's next published document.
+    store_co_instructors(
+        &tx,
+        course_id,
+        &teaching_roster(&tx, &expected_owner, Some(list)),
+    )?;
     if !list
         .payload
         .entries
@@ -662,6 +732,98 @@ mod tests {
                 params![id, title, author_addr, creator_did],
             )
             .unwrap();
+    }
+
+    /// The public roster is the owner plus co-instructors of the list the
+    /// owner signed; teaching assistants stay staff-only, and nobody else can
+    /// change who is on it.
+    #[test]
+    fn public_roster_lists_owner_and_co_instructors_but_never_assistants() {
+        let db = test_db();
+        let (owner_key, co_key, ta_key, outsider_key) = (key(30), key(31), key(32), key(33));
+        let owner_did = derive_did_key(&owner_key);
+        let co_did = derive_did_key(&co_key);
+        let ta_did = derive_did_key(&ta_key);
+        seed_local_identity(&db, "stake_owner", owner_did.as_str());
+        db.conn()
+            .execute(
+                "UPDATE local_identity SET display_name = 'Asha Rao', username = 'asha'",
+                [],
+            )
+            .unwrap();
+        db.conn()
+            .execute(
+                "INSERT INTO peer_profiles (did, username, display_name, visibility) VALUES
+                 (?1, 'tom', 'Tom Lee', 'public'), (?2, 'tara', 'Tara', 'public')",
+                params![co_did.as_str(), ta_did.as_str()],
+            )
+            .unwrap();
+        seed_course(
+            &db,
+            "course-team",
+            "Team",
+            "stake_owner",
+            Some(owner_did.as_str()),
+        );
+
+        let solo = public_teaching_roster(db.conn(), "course-team", &owner_did);
+        assert_eq!(solo.len(), 1);
+        assert_eq!(solo[0].role, TeachingRole::Owner);
+        assert_eq!(solo[0].display_name.as_deref(), Some("Asha Rao"));
+
+        let owner = crate::crypto::did::test_hybrid(&owner_key);
+        for (did, role) in [
+            (&co_did, CourseStaffRole::CoInstructor),
+            (&ta_did, CourseStaffRole::TeachingAssistant),
+        ] {
+            set_staff_member(db.conn(), &owner, "course-team", did.as_str(), role, false).unwrap();
+        }
+        let roster = public_teaching_roster(db.conn(), "course-team", &owner_did);
+        let people: Vec<(&str, TeachingRole, Option<&str>)> = roster
+            .iter()
+            .map(|m| (m.did.as_str(), m.role, m.display_name.as_deref()))
+            .collect();
+        assert_eq!(
+            people,
+            vec![
+                (owner_did.as_str(), TeachingRole::Owner, Some("Asha Rao")),
+                (co_did.as_str(), TeachingRole::CoInstructor, Some("Tom Lee")),
+            ]
+        );
+        crate::domain::people::validate_teaching_roster(&roster, Some(owner_did.as_str())).unwrap();
+
+        // The course row cards read from follows the staff list.
+        let stored: String = db
+            .conn()
+            .query_row(
+                "SELECT co_instructors_json FROM courses WHERE id = 'course-team'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        let stored: Vec<people::PersonRef> = serde_json::from_str(&stored).unwrap();
+        assert_eq!(stored.len(), 1);
+        assert_eq!(stored[0].did.as_deref(), Some(co_did.as_str()));
+        assert_eq!(stored[0].username.as_deref(), Some("tom"));
+
+        // Someone other than the owner cannot add themselves to the roster.
+        let outsider = crate::crypto::did::test_hybrid(&outsider_key);
+        let outsider_did = derive_did_key(&outsider_key);
+        assert!(set_staff_member(
+            db.conn(),
+            &outsider,
+            "course-team",
+            outsider_did.as_str(),
+            CourseStaffRole::CoInstructor,
+            false,
+        )
+        .is_err());
+        // A roster built for anyone but the signing owner leaves the list out.
+        let forged = public_teaching_roster(db.conn(), "course-team", &outsider_did);
+        assert_eq!(forged.len(), 1);
+        assert!(public_teaching_roster(db.conn(), "course-team", &owner_did)
+            .iter()
+            .all(|m| m.did != outsider_did.as_str() && m.did != ta_did.as_str()));
     }
 
     #[test]

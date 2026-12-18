@@ -7,6 +7,8 @@ import { useI18n } from 'vue-i18n'
 import type { Course, CourseTiming, Enrollment } from '@/types'
 import { sanitizeSvg } from '@/utils/sanitize'
 import { lengthKind } from '@/utils/courseLength'
+import { courseLead } from '@/utils/byline'
+import PersonByline from '@/components/ui/PersonByline.vue'
 import CoverOverlays from './CoverOverlays.vue'
 import CourseProgressLine from './CourseProgressLine.vue'
 
@@ -47,6 +49,7 @@ const enrolledOn = computed(() => {
     </div>
     <div class="home-card__body">
       <h3 class="home-card__title">{{ course.title }}</h3>
+      <PersonByline class="home-card__byline" :lead="courseLead(course)" :co="course.co_instructors" bare />
       <CourseProgressLine class="home-card__meta" :kind="kind" :timing="timing">
         <p class="home-card__meta">
           {{ enrollment || kind === 'tutorial' || lessons === 0
@@ -121,6 +124,7 @@ const enrolledOn = computed(() => {
   color: var(--app-muted-foreground);
   font-variant-numeric: tabular-nums;
 }
+.home-card__byline { align-self: stretch; }
 .home-card__enrolled {
   font-size: 0.6875rem;
   color: var(--app-muted-foreground);

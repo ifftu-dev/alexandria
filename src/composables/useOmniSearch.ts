@@ -5,6 +5,7 @@ import {
   closePalettePack, dismissPackOffer, installOfferedPack, meaningPreviewEnabled,
   openPalettePack, packOffer,
 } from './paletteSearchPack'
+import { courseTeamNames } from '@/utils/byline'
 import type { Course, CatalogEntry, SkillInfo, Classroom, DecisionJudgment, OpenedItem, SearchHistory } from '@/types'
 
 /**
@@ -445,7 +446,7 @@ function courseToResult(c: Course): OmniSearchResult {
     id: `course:${c.id}`,
     type: 'course',
     title: c.title,
-    subtitle: c.author_name || c.description || undefined,
+    subtitle: courseTeamNames(c).join(', ') || c.description || undefined,
     route: `/courses/${c.id}`,
   }
 }
@@ -455,7 +456,7 @@ function catalogToResult(c: CatalogEntry): OmniSearchResult {
     id: `catalog:${c.course_id}`,
     type: 'catalog',
     title: c.title,
-    subtitle: c.description || undefined,
+    subtitle: courseTeamNames(c).join(', ') || c.description || undefined,
     route: `/courses/${c.course_id}`,
   }
 }
@@ -476,7 +477,7 @@ function classroomToResult(c: Classroom): OmniSearchResult {
 function matchesCourse(c: Course, lower: string): boolean {
   if (c.title.toLowerCase().includes(lower)) return true
   if (c.description?.toLowerCase().includes(lower)) return true
-  if (c.author_name?.toLowerCase().includes(lower)) return true
+  if (courseTeamNames(c).some(name => name.toLowerCase().includes(lower))) return true
   if (c.tags?.some(t => t.toLowerCase().includes(lower))) return true
   return false
 }

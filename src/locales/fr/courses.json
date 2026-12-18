@@ -30,7 +30,6 @@
     "noLessons": "Aucune leçon pour l'instant",
     "details": "Détails",
     "author": "Auteur",
-    "unknown": "Inconnu",
     "contentId": "Identifiant du contenu",
     "linkedSkills": "Compétences associées",
     "created": "Créé",
@@ -109,8 +108,7 @@
   },
   "card": {
     "tutorial": "Tutoriel",
-    "course": "Cours",
-    "unknownAuthor": "Inconnu"
+    "course": "Cours"
   },
   "completion": {
     "witnessPending": "Témoignage facultatif en attente. Vos déclarations locales sont enregistrées ; le traitement reprend lorsque ce profil est déverrouillé.",

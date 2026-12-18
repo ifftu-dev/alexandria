@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use alexandria_studio::model::TutorPolicy;
 
+use crate::domain::people::TeachingRosterMember;
 use crate::plugins::identity::PluginRef;
 pub use alexandria_verify::course::CourseCompletionPolicy;
 
@@ -81,6 +82,11 @@ pub struct CourseDocumentPayload {
     /// are omitted so signatures on course documents from older nodes remain valid.
     #[serde(default, skip_serializing_if = "TutorPolicy::is_disabled")]
     pub tutor_policy: TutorPolicy,
+    /// The public teaching roster: the owner (the author) first, then the
+    /// co-instructors of the owner-signed staff list, each with the name
+    /// snapshot they publish. Teaching assistants are never on it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub teaching_roster: Vec<TeachingRosterMember>,
 }
 
 fn default_kind() -> String {
@@ -174,6 +180,8 @@ pub struct SignedCourseDocument {
     pub completion_policy: Option<CourseCompletionPolicy>,
     #[serde(default, skip_serializing_if = "TutorPolicy::is_disabled")]
     pub tutor_policy: TutorPolicy,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub teaching_roster: Vec<TeachingRosterMember>,
 
     // -- Cryptographic fields --
     /// Ed25519 signature over the payload JSON (hex-encoded, 128 chars).
@@ -202,6 +210,7 @@ impl SignedCourseDocument {
             kind: self.kind.clone(),
             completion_policy: self.completion_policy.clone(),
             tutor_policy: self.tutor_policy.clone(),
+            teaching_roster: self.teaching_roster.clone(),
         }
     }
 }

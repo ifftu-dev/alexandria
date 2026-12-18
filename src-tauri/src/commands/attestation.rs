@@ -235,6 +235,7 @@ mod tests {
             kind: "course".into(),
             completion_policy: None,
             tutor_policy: Default::default(),
+            teaching_roster: vec![],
         };
         let mut signed = content_course::sign_course_document(&payload, &key).unwrap();
         let json = serde_json::to_string(&signed).unwrap();

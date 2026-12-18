@@ -7,6 +7,8 @@ import { useLocalApi } from '@/composables/useLocalApi'
 import { useAccountStatus } from '@/composables/useAccountStatus'
 import { useProfiles } from '@/composables/useProfiles'
 import { AppButton, EmptyState, StatusBadge, MotionList } from '@/components/ui'
+import PersonByline from '@/components/ui/PersonByline.vue'
+import { courseLead } from '@/utils/byline'
 import type { Course } from '@/types'
 
 const { invoke } = useLocalApi()
@@ -39,6 +41,14 @@ async function loadPluginShowcase() {
     courses.value = await invoke<Course[]>('list_courses', { status: null })
   } catch (e) { importError.value = String(e) }
   finally { importing.value = false }
+}
+
+/** The assigned course's team, from the local copy when there is one. */
+function assignedTeam(courseId: string, ownerDid: string) {
+  const course = courses.value.find(c => c.id === courseId)
+  return course
+    ? { lead: courseLead(course), co: course.co_instructors ?? [] }
+    : { lead: { did: ownerDid }, co: [] }
 }
 
 const mine = computed(() =>
@@ -78,6 +88,7 @@ onMounted(async () => {
     <section v-if="assigned.length" class="grid gap-3 sm:grid-cols-2">
       <RouterLink v-for="row in assigned" :key="row.course_id" :to="{ path: '/instructor/inbox', query: { course: row.course_id } }" class="rounded-xl border border-border bg-card p-4">
         <strong>{{ row.course_title }}</strong>
+        <div class="mt-1 text-xs text-muted-foreground"><PersonByline v-bind="assignedTeam(row.course_id, row.owner_did)" bare /></div>
         <span class="block text-sm text-primary">{{ $t('nav.primary.inbox') }}</span>
       </RouterLink>
     </section>
@@ -123,6 +134,7 @@ onMounted(async () => {
           </span>
         </div>
         <h3 class="font-semibold text-foreground line-clamp-1">{{ course.title }}</h3>
+        <div class="mt-1 text-xs text-muted-foreground"><PersonByline :lead="courseLead(course)" :co="course.co_instructors" bare /></div>
         <p v-if="course.description" class="mt-1 text-sm text-muted-foreground line-clamp-2">
           {{ course.description }}
         </p>

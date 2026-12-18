@@ -8,6 +8,8 @@ import { usePhoneTopBar } from '@/composables/usePhoneTopBar'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { useProfiles } from '@/composables/useProfiles'
 import { AppButton, StatusBadge, EmptyState, ProvenanceBadge } from '@/components/ui'
+import PersonByline from '@/components/ui/PersonByline.vue'
+import { courseLead } from '@/utils/byline'
 import { useSkillAtlas } from '@/composables/useSkillAtlas'
 import EnrollPluginDialog, {
   type RequiredPlugin,
@@ -119,18 +121,6 @@ const nextElementId = computed<string | null>(() => {
 })
 
 const earnedSkillCount = computed(() => resolvedSkills.value.filter(s => s.earned).length)
-
-const truncatedAuthorAddress = computed(() => {
-  const addr = course.value?.author_address
-  if (!addr) return ''
-  if (addr.length <= 20) return addr
-  return `${addr.slice(0, 12)}…${addr.slice(-6)}`
-})
-
-const authorInitial = computed(() => {
-  const source = course.value?.author_name || course.value?.author_address || 'A'
-  return source.charAt(0).toUpperCase()
-})
 
 const formattedCreatedDate = computed(() => {
   if (!course.value?.created_at) return ''
@@ -740,20 +730,8 @@ function elementTypeLabel(elementType: string): string {
         <!-- Cell 3: Author -->
         <div class="cd-kpi">
           <div class="cd-kpi__label">{{ $t('courses.detail.author') }}</div>
-          <div class="flex items-center gap-2 min-w-0">
-            <span class="cd-avatar shrink-0" aria-hidden="true">{{ authorInitial }}</span>
-            <button
-              v-if="course.author_address"
-              type="button"
-              class="cd-kpi__value truncate text-left hover:text-primary transition-colors duration-(--duration-fast)"
-              :class="{ 'font-mono text-xs': !course.author_name }"
-              @click="router.push(`/u/${course.author_address}`)"
-            >
-              {{ course.author_name || truncatedAuthorAddress }}
-            </button>
-            <span v-else class="cd-kpi__value truncate">
-              {{ course.author_name || $t('courses.detail.unknown') }}
-            </span>
+          <div class="cd-kpi__value flex min-w-0">
+            <PersonByline :lead="courseLead(course)" :co="course.co_instructors" linkable />
           </div>
           <div class="cd-kpi__sub flex items-center gap-2">
             <span v-if="formattedCreatedDate">{{ formattedCreatedDate }}</span>
@@ -1037,8 +1015,8 @@ function elementTypeLabel(elementType: string): string {
             <dl class="space-y-2 text-xs pt-1 border-t border-border/50">
               <div class="flex items-center justify-between gap-3">
                 <dt class="text-muted-foreground">{{ $t('courses.detail.author') }}</dt>
-                <dd class="text-foreground font-medium truncate text-right" :class="{ 'font-mono': !course.author_name }">
-                  {{ course.author_name || truncatedAuthorAddress || $t('courses.detail.unknown') }}
+                <dd class="flex min-w-0 justify-end text-foreground font-medium">
+                  <PersonByline :lead="courseLead(course)" :co="course.co_instructors" bare />
                 </dd>
               </div>
               <div v-if="formattedCreatedDate" class="flex items-center justify-between gap-3">
@@ -1210,19 +1188,6 @@ function elementTypeLabel(elementType: string): string {
   font-size: 0.72rem;
   color: var(--app-muted-foreground);
   margin-top: 0.2rem;
-}
-
-.cd-avatar {
-  width: 1.25rem;
-  height: 1.25rem;
-  border-radius: 9999px;
-  background: linear-gradient(135deg, var(--app-primary), var(--app-success));
-  color: #fff;
-  font-size: 0.65rem;
-  font-weight: 700;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
 }
 
 .cd-progress-track {
