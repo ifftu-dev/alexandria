@@ -85,7 +85,7 @@ All of this is core, AGPL app behaviour. It sits on the core side of [enterprise
 - The opportunity page shows, top to bottom: title, organisation, verification level, pay range (or the stated basis for unpaid, cofounder or equity-only roles, decision T475), location, schedule, closing date, effort estimate and any native-app requirement; the recruitment process and its stages; the skills asked for, grouped as the employer grouped them ("any 2 of these 4"), each with its depth; the employer's measured facts; change notices.
 - **Verification level.** Shown as one of three: unverified, domain-verified, entity-verified (decision T481). The app also runs its own domain check through the existing organisation trust check (DNS TXT) and shows "Domain checked by this device" when it passes. A listing without a level shows "Not stated".
 - **Measured facts.** Response time, feedback on time and employer no-shows over the last year, as Cloud computes them. A figure Cloud withholds for too few samples shows "Not enough interviews yet", never zero.
-- **Found in the app.** Settings → Organisations already lists organisations the learner deals with. Each gains "Openings", which reads that organisation's public directory. Cross-employer search is out of scope (see Open questions).
+- **Found in the app.** Settings → Organisations already lists organisations the learner deals with. Each gains "Openings", which reads that organisation's public directory. Cross-employer search is out of scope (see Settled questions).
 - Opportunities the learner opened are listed on a new Opportunities page, newest first, with Remove. Remove deletes the local copy and nothing else.
 - When a refresh finds the listing closed or gone, the opportunity is marked closed and kept.
 
@@ -386,19 +386,21 @@ Routes marked new do not exist on the Cloud side yet.
 | C9 | Agenda drafted from the invitation's criteria and reorderable by the panel | existing agenda routes, new behaviour | 11 |
 | C10 | Panel join without browser media: the room page says live audio and video need the app | Cloud console copy | 11 |
 
-## Open questions for the owner
+## Settled questions
 
-1. **Invitations and offers on the shared delivery path.** Carried over. Recommendation: yes, as a transactional class, so application events use the same delivery decision.
-2. **Who may edit the agenda.** Carried over: may assigned interviewers edit it, or only the owner and administrators? Recommendation: assigned interviewers may reorder during the call; only owner and administrators edit before it.
-3. **Public facts window and working days.** Carried over: 365 days, and whose public holidays count towards five working days. Recommendation: 365 days; the employer's stated country's holidays, shown on the application page as "5 working days (country)".
-4. **Email to candidates without the app.** Carried over as needing a ruling. Recommendation: no email in this release; the browser tracker covers people without the app.
-5. **Panelists in a browser.** Decision T495 makes live media app-only, which overrides decisions T4 and T439 for the panel. Recommendation: panel uses the app's panel seat for the call and the browser for everything else; Cloud copy says so (C10).
-6. **Transcript fallback.** Decision T479's Cloud-side transcription fallback needs a hosted service. Recommendation: drop it; a failing platform gets manual notes.
-7. **Cross-employer discovery.** Should openings be published onto the peer-to-peer network for private local matching (decision T240), with Cloud acting as an ordinary peer? Recommendation: not in release 1; revisit after the pilot, since it needs Cloud to run a network node.
-8. **Second device.** Should an application's token move to the learner's other devices through profile sync? Recommendation: no for release 1; one device, stated on screen.
-9. **Skill ids.** Are Cloud requirement skill ids always the shared taxonomy's canonical ids? Recommendation: yes, enforced at publish; the app shows unknown ids rather than guessing.
-10. **Windows calendar.** If the installer does not give the app package identity, is `.ics` import enough? Recommendation: yes for release 1.
-11. **Confidential segments in the candidate's copy.** The decisions keep them on the candidate's device (decision T447); exclude them only from what leaves the device. Recommendation: as specified here.
+The owner settled these on 2026-12-18. Each is now a rule of this spec.
+
+1. **Invitations and offers** use the shared delivery path as a transactional class: they honour stop, withdrawal and audit, skip cooling-off, and quiet hours delay only the alert, never the record or its deadline.
+2. **Agenda.** Only the owner and administrators edit the agenda before the call. Assigned interviewers may only reorder it during the call.
+3. **Public facts and working days.** Facts cover the last 365 days. Five working days count the public holidays of the employer's stated country, shown on the application page as "5 working days (country)".
+4. **No email** to candidates in this release. People without the app follow their application on the browser tracker.
+5. **Panelists** use the app's panel seat for audio and video and the browser for everything else. Cloud says so on its screens (C10).
+6. **No Cloud-side transcription.** A device that cannot transcribe gets manual notes.
+7. **No cross-employer discovery** on the peer-to-peer network in release 1. Revisit after the pilot.
+8. **One device per application** in release 1, stated on screen.
+9. **Skill ids** on an opening are always ids from the shared taxonomy, enforced by Cloud at publish. The app shows an unknown id as unknown.
+10. **Windows and Linux calendar.** `.ics` import is enough for release 1.
+11. **Confidential segments** stay in the candidate's copy on the device and are left out of export, sharing and AI.
 
 ## Not possible under this rule
 
