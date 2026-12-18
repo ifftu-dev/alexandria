@@ -809,5 +809,47 @@
       "rejected": "The course inbox rejected this decision.",
       "conflict": "Conflicting decisions are waiting for the course author."
     }
+  },
+  "cover": {
+    "title": "Cover",
+    "help": "Draw a cover in the style of the example courses. Shuffle for another design, or choose a picture and a colour.",
+    "change": "Change cover",
+    "add": "Add cover",
+    "none": "No cover",
+    "shuffle": "Shuffle",
+    "play": "Add a play button",
+    "colour": "Colour",
+    "picture": "Picture",
+    "use": "Use this cover",
+    "remove": "Remove cover",
+    "previewLabel": "Cover preview: {picture}, {colour}",
+    "imageWins": "This course has an uploaded image as its cover. It is shown instead of a drawn cover.",
+    "motifs": {
+      "tree": "Tree",
+      "network": "Network",
+      "browser-code": "Code window",
+      "browser-layout": "Page layout",
+      "tiles-lock": "Padlock on tiles",
+      "tiles-path": "Path across tiles",
+      "venn": "Overlapping circles",
+      "venn-people": "People together",
+      "venn-plus": "Plus sign",
+      "institution": "Columns",
+      "institution-highlight": "Columns, one highlighted",
+      "speech-letters": "Conversation in two scripts",
+      "speech-question": "Question in a conversation",
+      "growth-chart": "Growth curve",
+      "regression": "Trend line",
+      "exchange": "Two-way arrows",
+      "bars": "Bar chart"
+    },
+    "palettes": {
+      "indigo": "Indigo",
+      "teal": "Teal",
+      "plum": "Plum",
+      "blue": "Blue",
+      "ember": "Ember",
+      "violet": "Violet"
+    }
   }
 }

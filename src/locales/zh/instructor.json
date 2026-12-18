@@ -614,5 +614,47 @@
       "rejected": "课程收件箱拒绝了此决定。",
       "conflict": "冲突的决定正等待课程作者处理。"
     }
+  },
+  "cover": {
+    "title": "封面",
+    "help": "按示例课程的风格绘制封面。点“换一个”查看其他设计，或选择图案和颜色。",
+    "change": "更换封面",
+    "add": "添加封面",
+    "none": "无封面",
+    "shuffle": "换一个",
+    "play": "添加播放按钮",
+    "colour": "颜色",
+    "picture": "图案",
+    "use": "使用此封面",
+    "remove": "移除封面",
+    "previewLabel": "封面预览：{picture}，{colour}",
+    "imageWins": "此课程已上传图片作为封面，将显示该图片而非绘制的封面。",
+    "motifs": {
+      "tree": "树",
+      "network": "网络",
+      "browser-code": "代码窗口",
+      "browser-layout": "页面布局",
+      "tiles-lock": "方块上的锁",
+      "tiles-path": "穿过方块的路径",
+      "venn": "重叠的圆",
+      "venn-people": "人们在一起",
+      "venn-plus": "加号",
+      "institution": "柱子",
+      "institution-highlight": "柱子，其中一根突出",
+      "speech-letters": "两种文字的对话",
+      "speech-question": "对话中的提问",
+      "growth-chart": "增长曲线",
+      "regression": "趋势线",
+      "exchange": "双向箭头",
+      "bars": "柱状图"
+    },
+    "palettes": {
+      "indigo": "靛蓝",
+      "teal": "青绿",
+      "plum": "梅红",
+      "blue": "蓝色",
+      "ember": "余烬",
+      "violet": "紫罗兰"
+    }
   }
 }
