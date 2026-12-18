@@ -104,6 +104,18 @@ test('the raised Ask tab is the default phone chat entry and Goals moves to More
   await expect(page.getByTestId('more-card-goals')).toBeVisible()
 })
 
+test('the Ask tab is the learner bar only; an instructor bar keeps its places and gets the floating button', async ({ page }) => {
+  await openShell(page, '/instructor', { viewport: PHONE, instructor: true })
+  await expect(page.getByTestId('mobile-tab-ask')).toHaveCount(0)
+  await expect(tabBar(page).getByTestId('mobile-tab-more')).toBeVisible()
+  // The instructor default bar, as before the Ask tab: three places and More.
+  await expect(tabBar(page).getByRole('button')).toHaveCount(4)
+  const fab = page.getByTestId('chat-fab')
+  await expect(fab).toBeVisible()
+  await fab.click()
+  await expect(page.getByRole('button', { name: 'Close chat' })).toBeVisible()
+})
+
 test('chat inside search shows a search-or-ask field that can open chat', async ({ page }) => {
   await openShell(page, '/home', { viewport: PHONE, chatEntry: 'search' })
   await expect(page.getByTestId('mobile-tab-ask')).toHaveCount(0)
@@ -133,6 +145,13 @@ test('a floating button or no chat entry at all can be chosen', async ({ page })
   await expect(page.getByTestId('chat-fab')).toHaveCount(0)
   await expect(page.getByTestId('mobile-tab-ask')).toHaveCount(0)
   await expect(page.getByTestId('phone-search-ask')).toHaveCount(0)
+
+  // Hidden never takes the lesson player's own chat button.
+  await openShell(page, '/learn/course-sorting', { viewport: PHONE, chatEntry: 'hidden' })
+  const playerChat = page.getByRole('button', { name: 'Open chat', exact: true })
+  await expect(playerChat).toBeVisible()
+  await playerChat.click()
+  await expect(page.getByRole('button', { name: 'Close chat' })).toBeVisible()
 
   // Hidden also hides the desktop chat button.
   await openShell(page, '/home', { viewport: DESKTOP, chatEntry: 'hidden' })

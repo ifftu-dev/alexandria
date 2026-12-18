@@ -7,6 +7,7 @@ import { useChat } from '@/composables/useChat'
 import { useChatAvailability } from '@/composables/useChatAvailability'
 import { useKeyboardShortcuts } from '@/composables/useKeyboardShortcuts'
 import { useChatEntry } from '@/composables/useDisplayChoices'
+import { useNavigationLayout } from '@/composables/useNavigationLayout'
 import ChatPanel from './ChatPanel.vue'
 import { isFullScreenTaskRoute } from '@/layouts/shellRoutes'
 
@@ -17,8 +18,10 @@ import { isFullScreenTaskRoute } from '@/layouts/shellRoutes'
  * Desktop: a resizable panel docked beside the page, or an expanded
  * workspace. Narrow windows and phones: a sheet, opened from wherever the
  * `ui.chat_entry` setting puts it (the raised Ask tab, search, or the
- * floating button here). Hidden removes every entry, the desktop shortcut
- * too. While an assessment is in progress nothing here is mounted at all.
+ * floating button here). Only the learner tab bar carries the Ask tab, so
+ * instructor and guardian bars fall back to the floating button. Hidden
+ * removes every shell entry, the desktop shortcut too; the lesson player
+ * keeps its own chat button. While an assessment is in progress nothing here is mounted at all.
  */
 
 const WIDTH_KEY = 'alexandria.chat.panelWidth'
@@ -37,6 +40,10 @@ try {
 }
 
 const chatEntry = useChatEntry()
+const { askTab } = useNavigationLayout()
+const floatingEntry = computed(() =>
+  chatEntry.value === 'floating' || (chatEntry.value === 'tab' && !askTab.value),
+)
 registerAction('toggle-chat', () => {
   if (!restricted.value && chatEntry.value !== 'hidden') chat.toggle()
 })
@@ -125,7 +132,7 @@ function resizeByKey(event: KeyboardEvent) {
 
     <!-- Narrow windows and phones -->
     <button
-      v-if="phone && chatEntry === 'floating' && route.name !== 'learn' && !chat.panelOpen.value"
+      v-if="phone && floatingEntry && route.name !== 'learn' && !chat.panelOpen.value"
       type="button"
       class="fixed end-4 z-40 grid h-12 w-12 place-items-center rounded-full bg-primary text-primary-foreground shadow-lg"
       :class="['hide-with-keyboard', fabPlacement]"

@@ -73,6 +73,15 @@ export const MOBILE_TAB_MAX = 5
 export function mobileTabMax(askTab: boolean): number {
   return askTab ? MOBILE_TAB_MAX - 1 : MOBILE_TAB_MAX
 }
+
+/**
+ * Whether `role`'s phone tab bar carries the raised Ask tab when `ui.chat_entry`
+ * chooses it. Only the learner bar does; instructor and guardian bars keep all
+ * five places, and their chat opens from the floating button instead.
+ */
+export function hasAskTab(role: NavSurfaceRole, askTabChosen: boolean): boolean {
+  return askTabChosen && role === 'learner'
+}
 export const TOPBAR_PIN_MAX = 4
 
 export const DEFAULT_DESKTOP_SECTIONS: DesktopSectionId[] = ['tutoring', 'classrooms', 'skill_graph']
@@ -373,20 +382,20 @@ export function permittedDestinations(
 export function defaultMobileTabsForRole(
   role: NavSurfaceRole,
   hasFullInstructorRole: boolean,
-  askTab = false,
+  askTabChosen = false,
 ): NavDestinationId[] {
   if (role === 'instructor') {
     return hasFullInstructorRole
       ? ['instructor-dashboard', 'instructor-courses', 'instructor-inbox', 'more']
       : ['instructor-courses', 'instructor-inbox', 'instructor-team', 'more']
   }
-  // With the Ask tab in the middle, the last destination moves under More.
   if (role === 'guardian') {
-    return askTab
-      ? ['guardian-family', 'guardian-children', 'guardian-progress', 'more']
-      : ['guardian-family', 'guardian-children', 'guardian-progress', 'guardian-alerts', 'more']
+    return ['guardian-family', 'guardian-children', 'guardian-progress', 'guardian-alerts', 'more']
   }
-  return askTab ? ['home', 'classrooms', 'tutoring', 'more'] : ['home', 'goals', 'classrooms', 'tutoring', 'more']
+  // With the Ask tab in the middle, Goals moves under More.
+  return hasAskTab(role, askTabChosen)
+    ? ['home', 'classrooms', 'tutoring', 'more']
+    : ['home', 'goals', 'classrooms', 'tutoring', 'more']
 }
 
 export function defaultDesktopSidebarOrderForRole(
@@ -426,10 +435,10 @@ export function normalizeMobileTabs(
   candidate: NavDestinationId[] | undefined,
   role: NavSurfaceRole,
   hasFullInstructorRole: boolean,
-  askTab = false,
+  askTabChosen = false,
 ): NavDestinationId[] {
-  const defaults = defaultMobileTabsForRole(role, hasFullInstructorRole, askTab)
-  const max = mobileTabMax(askTab)
+  const defaults = defaultMobileTabsForRole(role, hasFullInstructorRole, askTabChosen)
+  const max = mobileTabMax(hasAskTab(role, askTabChosen))
   const raw = Array.isArray(candidate) && candidate.length > 0 ? candidate : defaults
 
   const seen = new Set<NavDestinationId>()
@@ -564,7 +573,7 @@ export function useNavigationLayout() {
   const desktopLayoutSetting = useSetting<DesktopLayoutConfig>('nav.desktop_layout')
   const topBarPinnedSetting = useSetting<TopBarPinnedConfig>('nav.topbar_pinned')
   const landingPageSetting = useSetting<string>('nav.landing_page')
-  const askTab = useAskTab()
+  const askTabChosen = useAskTab()
 
   const activeRole = computed<NavSurfaceRole>(() => {
     const m = modeApi.mode?.value
@@ -573,11 +582,12 @@ export function useNavigationLayout() {
     if (isParent.value) return 'guardian'
     return 'learner'
   })
+  const askTab = computed(() => hasAskTab(activeRole.value, askTabChosen.value))
 
   function getMobileTabsForRole(role: NavSurfaceRole): NavDestinationId[] {
     const cfg = mobileTabsSetting.ref.value
     const roleCfg = cfg && typeof cfg === 'object' ? cfg[role] : undefined
-    return normalizeMobileTabs(roleCfg, role, isInstructor.value, askTab.value)
+    return normalizeMobileTabs(roleCfg, role, isInstructor.value, askTabChosen.value)
   }
 
   function getDesktopLayoutForRole(role: NavSurfaceRole): DesktopRoleLayout {
@@ -650,7 +660,7 @@ export function useNavigationLayout() {
       mobileTabsSetting.ref.value && typeof mobileTabsSetting.ref.value === 'object'
         ? { ...mobileTabsSetting.ref.value }
         : {}
-    current[role] = normalizeMobileTabs(ids, role, isInstructor.value, askTab.value)
+    current[role] = normalizeMobileTabs(ids, role, isInstructor.value, askTabChosen.value)
     await mobileTabsSetting.set(current)
   }
 
@@ -743,8 +753,10 @@ export function useNavigationLayout() {
 
   return {
     activeRole,
-    /** The raised Ask tab holds the middle of the phone tab bar. */
+    /** The raised Ask tab holds the middle of the active role's phone tab bar. */
     askTab,
+    /** `ui.chat_entry` chooses the Ask tab (which only the learner bar shows). */
+    askTabChosen,
     isInstructor,
     isParent,
     mobileTabIds,

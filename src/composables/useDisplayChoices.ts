@@ -7,8 +7,9 @@
 // - `ui.cover_progress_color`: the progress bar on a cover in cover gold
 //   (default) or the app accent.
 // - `ui.chat_entry`: where chat opens from on a phone: a raised centre tab
-//   (default), inside search, a floating button, or hidden (which also hides
-//   the desktop chat button).
+//   (default; learner tab bar only, other roles get the floating button),
+//   inside search, a floating button, or hidden (which also hides the desktop
+//   chat button, but never the lesson player's own).
 
 import { computed, type ComputedRef, type WritableComputedRef } from 'vue'
 
