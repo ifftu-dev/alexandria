@@ -58,12 +58,15 @@ describe('widgetConfig domain, consumer API, and WidgetConfigPanel', () => {
 
   it('sanitizes out-of-range numbers and invalid select values on parse', () => {
     const parsed = parseWidgetConfigMap({
-      continue_learning: { enabled: false, order: 2, options: { maxItems: 99, showProgressBar: 'bad' } },
+      continue_learning: { enabled: false, order: 2, options: { maxItems: 5, showProgressBar: 'bad' } },
+      review_inbox: { enabled: true, order: 3, options: { maxItems: 99 } },
       upcoming_deadlines: { enabled: true, order: 0, options: { horizonDays: '999', includeCompleted: true } },
     })
     expect(parsed.continue_learning.enabled).toBe(false)
-    expect(parsed.continue_learning.options.maxItems).toBe(8)
+    // Continue learning no longer takes a count; a stored one is dropped.
+    expect(parsed.continue_learning.options).not.toHaveProperty('maxItems')
     expect(parsed.continue_learning.options.showProgressBar).toBe(true)
+    expect(parsed.review_inbox.options.maxItems).toBe(15)
     expect(parsed.upcoming_deadlines.options.horizonDays).toBe('7')
     expect(parsed.upcoming_deadlines.options.includeCompleted).toBe(true)
   })
@@ -109,7 +112,7 @@ describe('widgetConfig domain, consumer API, and WidgetConfigPanel', () => {
     const consumer = useDashboardWidgetPreferences()
 
     const next = parseWidgetConfigMap({
-      continue_learning: { enabled: false, order: 0, options: { maxItems: 5 } },
+      continue_learning: { enabled: false, order: 0, options: {} },
       upcoming_deadlines: { enabled: true, order: 1, options: { horizonDays: '14' } },
     })
     await store.saveConfig(next)

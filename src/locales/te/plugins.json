@@ -193,7 +193,6 @@
       "continue_learning": {
         "title": "నేర్చుకోవడం కొనసాగించండి",
         "description": "ఇటీవలి పాఠాలు మరియు కోర్సులను తిరిగి ప్రారంభించండి.",
-        "maxItems": "గరిష్ట కోర్సులు",
         "showProgressBar": "ప్రోగ్రెస్ బార్ చూపు"
       },
       "upcoming_deadlines": {

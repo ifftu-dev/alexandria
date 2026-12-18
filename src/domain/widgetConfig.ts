@@ -74,15 +74,6 @@ export const WIDGET_CONFIG_CATALOG: readonly WidgetConfigDefinition[] = [
     defaultOrder: 0,
     fields: [
       {
-        kind: 'number',
-        key: 'maxItems',
-        labelKey: 'plugins.widgets.items.continue_learning.maxItems',
-        min: 1,
-        max: 8,
-        step: 1,
-        defaultValue: 3,
-      },
-      {
         kind: 'toggle',
         key: 'showProgressBar',
         labelKey: 'plugins.widgets.items.continue_learning.showProgressBar',

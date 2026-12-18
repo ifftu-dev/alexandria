@@ -193,7 +193,6 @@
       "continue_learning": {
         "title": "继续学习",
         "description": "继续最近的课程与学习进度。",
-        "maxItems": "最多显示课程数",
         "showProgressBar": "显示进度条"
       },
       "upcoming_deadlines": {

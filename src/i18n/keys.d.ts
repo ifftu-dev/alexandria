@@ -4446,7 +4446,6 @@ export type MessageKey =
   | 'plugins.widgets.items.automation_reminders.showCompleted'
   | 'plugins.widgets.items.automation_reminders.title'
   | 'plugins.widgets.items.continue_learning.description'
-  | 'plugins.widgets.items.continue_learning.maxItems'
   | 'plugins.widgets.items.continue_learning.showProgressBar'
   | 'plugins.widgets.items.continue_learning.title'
   | 'plugins.widgets.items.family_planner.compactMode'

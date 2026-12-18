@@ -193,7 +193,6 @@
       "continue_learning": {
         "title": "Continue learning",
         "description": "Resume your most recent lessons and active courses.",
-        "maxItems": "Maximum courses shown",
         "showProgressBar": "Show progress bar"
       },
       "upcoming_deadlines": {
