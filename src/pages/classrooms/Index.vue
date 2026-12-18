@@ -17,7 +17,17 @@ import {
 
 const { t } = useI18n()
 const router = useRouter()
-const { classrooms, loading, lastError, loadClassrooms, createClassroom } = useClassroom()
+const {
+  classrooms,
+  joins,
+  loading,
+  lastError,
+  loadClassrooms,
+  loadJoins,
+  joinWithInvite,
+  cancelJoin,
+  createClassroom,
+} = useClassroom()
 const {
   activeWorkspaceId,
   activeWorkspace,
@@ -67,7 +77,47 @@ onMounted(() => {
   }
   void useSettings().initialize().catch(() => {})
   void loadClassrooms()
+  void loadJoins()
 })
+
+// Joining with an invite someone shared.
+const showJoin = ref(false)
+const joining = ref(false)
+const joinError = ref('')
+const joinForm = ref({ invite: '', message: '' })
+
+function openJoin() {
+  joinError.value = ''
+  showJoin.value = true
+}
+
+async function handleJoin() {
+  if (!joinForm.value.invite.trim() || joining.value) return
+  joining.value = true
+  joinError.value = ''
+  try {
+    await joinWithInvite(joinForm.value.invite, joinForm.value.message)
+    showJoin.value = false
+    joinForm.value = { invite: '', message: '' }
+  } catch {
+    joinError.value = t('classrooms.join.invalid')
+  } finally {
+    joining.value = false
+  }
+}
+
+async function handleCancelJoin(classroomId: string) {
+  try {
+    await cancelJoin(classroomId)
+  } catch {
+    // The request stays listed; the next load shows its real state.
+  }
+}
+
+const joinDate = (iso: string) => {
+  const date = new Date(iso.includes('T') ? iso : `${iso.replace(' ', 'T')}Z`)
+  return Number.isNaN(date.getTime()) ? iso : date.toLocaleDateString()
+}
 
 async function handleCreate() {
   if (!form.value.name.trim()) return
@@ -97,10 +147,36 @@ async function handleCreate() {
         <h1 class="text-3xl text-foreground [font-family:Georgia,serif]">{{ $t('classrooms.index.title') }}</h1>
         <p class="text-sm text-muted-foreground mt-1">{{ $t('classrooms.index.subtitle') }}</p>
       </div>
-      <AppButton variant="primary" class="w-full md:w-auto min-h-11" @click="showCreate = true">
-        + {{ $t('classrooms.actions.createClassroom') }}
-      </AppButton>
+      <div class="flex w-full flex-wrap gap-2 md:w-auto">
+        <AppButton variant="outline" class="flex-1 md:flex-none min-h-11" @click="openJoin">
+          {{ $t('classrooms.join.open') }}
+        </AppButton>
+        <AppButton variant="primary" class="flex-1 md:flex-none min-h-11" @click="showCreate = true">
+          + {{ $t('classrooms.actions.createClassroom') }}
+        </AppButton>
+      </div>
     </div>
+
+    <!-- This device's own requests, until the owner answers -->
+    <ul v-if="joins.length" class="mt-5 space-y-2" data-testid="classroom-joins">
+      <li
+        v-for="join in joins"
+        :key="join.classroom_id"
+        class="card flex flex-wrap items-center justify-between gap-3 p-4"
+      >
+        <div class="min-w-0 flex-1">
+          <p class="truncate text-sm font-medium text-foreground">{{ join.name }}</p>
+          <p class="text-xs text-muted-foreground">
+            {{ join.status === 'denied'
+              ? $t('classrooms.join.denied')
+              : $t('classrooms.join.pending', { date: joinDate(join.requested_at) }) }}
+          </p>
+        </div>
+        <AppButton variant="ghost" size="xs" @click="handleCancelJoin(join.classroom_id)">
+          {{ join.status === 'denied' ? $t('classrooms.join.dismiss') : $t('classrooms.join.cancel') }}
+        </AppButton>
+      </li>
+    </ul>
 
     <!-- Workspace Switcher -->
     <div class="pt-5">
@@ -135,9 +211,14 @@ async function handleCreate() {
       <p class="text-muted-foreground text-sm max-w-sm mb-6">
         {{ $t('classrooms.index.emptyBody') }}
       </p>
-      <AppButton variant="primary" @click="showCreate = true">
-        {{ $t('classrooms.index.createFirst') }}
-      </AppButton>
+      <div class="flex flex-wrap justify-center gap-2">
+        <AppButton variant="primary" @click="showCreate = true">
+          {{ $t('classrooms.index.createFirst') }}
+        </AppButton>
+        <AppButton variant="outline" @click="openJoin">
+          {{ $t('classrooms.join.open') }}
+        </AppButton>
+      </div>
     </div>
 
     <!-- Workspace-filtered empty state -->
@@ -208,6 +289,54 @@ async function handleCreate() {
     <div v-if="lastError && classrooms.length" class="mx-6 mt-4 p-3 bg-destructive/10 border border-destructive/30 rounded-lg text-sm text-destructive">
       {{ lastError }}
     </div>
+
+    <!-- Join with an invite -->
+    <AppModal :open="showJoin" @close="showJoin = false" :title="$t('classrooms.join.title')">
+      <form id="classroom-join-form" class="space-y-4" @submit.prevent="handleJoin">
+        <p class="text-sm text-muted-foreground">{{ $t('classrooms.join.hint') }}</p>
+        <div>
+          <label for="classroom-join-invite" class="block text-sm text-muted-foreground mb-1">{{ $t('classrooms.join.inviteLabel') }}</label>
+          <textarea
+            id="classroom-join-invite"
+            v-model="joinForm.invite"
+            rows="3"
+            required
+            spellcheck="false"
+            autocapitalize="off"
+            :placeholder="$t('classrooms.join.invitePlaceholder')"
+            class="w-full px-3 py-2 bg-muted border border-border rounded-lg text-foreground placeholder-muted-foreground text-base sm:text-sm font-mono focus:outline-none focus:border-primary resize-none break-all"
+          />
+        </div>
+        <div>
+          <label for="classroom-join-message" class="block text-sm text-muted-foreground mb-1">{{ $t('classrooms.join.messageLabel') }}</label>
+          <input
+            id="classroom-join-message"
+            v-model="joinForm.message"
+            type="text"
+            maxlength="500"
+            class="w-full min-h-10 px-3 py-2 bg-muted border border-border rounded-lg text-foreground text-base sm:text-sm focus:outline-none focus:border-primary"
+          />
+        </div>
+        <p v-if="joinError" role="alert" class="text-sm text-destructive">{{ joinError }}</p>
+      </form>
+      <template #footer>
+        <div class="flex gap-3">
+          <AppButton variant="secondary" class="flex-1" @click="showJoin = false">
+            {{ $t('common.actions.cancel') }}
+          </AppButton>
+          <AppButton
+            type="submit"
+            form="classroom-join-form"
+            variant="primary"
+            class="flex-1"
+            :disabled="!joinForm.invite.trim() || joining"
+            :loading="joining"
+          >
+            {{ $t('classrooms.join.submit') }}
+          </AppButton>
+        </div>
+      </template>
+    </AppModal>
 
     <!-- Create classroom modal -->
     <AppModal :open="showCreate" @close="showCreate = false" :title="$t('classrooms.create.title')">

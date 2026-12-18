@@ -2418,6 +2418,8 @@ export interface Classroom {
   icon_emoji: string | null
   owner_address: string
   invite_code: string | null
+  /** Shareable invite (`alexandria-classroom:…`), when this device can share the classroom. */
+  invite?: string | null
   status: 'active' | 'archived'
   created_at: string
   updated_at: string
@@ -2433,6 +2435,8 @@ export interface ClassroomMember {
   stake_address: string
   role: 'owner' | 'moderator' | 'member'
   display_name: string | null
+  /** Public `@username`, when the member shared one. */
+  username?: string | null
   joined_at: string
 }
 
@@ -2464,11 +2468,22 @@ export interface JoinRequest {
   classroom_id: string
   stake_address: string
   display_name: string | null
+  /** Public `@username`, when the requester shared one. */
+  username?: string | null
   message: string | null
   status: 'pending' | 'approved' | 'denied'
   reviewed_by: string | null
   requested_at: string
   reviewed_at: string | null
+}
+
+/** This device's own request to join a classroom, until the owner admits it. */
+export interface ClassroomJoin {
+  classroom_id: string
+  /** The classroom's name as the invite gave it. */
+  name: string
+  status: 'pending' | 'denied'
+  requested_at: string
 }
 
 export interface ClassroomCall {
@@ -2509,7 +2524,13 @@ export interface ClassroomMetaEvent {
     | 'RoleChanged'
     | 'CallStarted'
     | 'CallEnded'
-  data: Record<string, unknown>
+    | 'ChannelCreated'
+    | 'ChannelDeleted'
+    /** This device's copy of the classroom was brought up to date. */
+    | 'Synced'
+    /** This device's person is no longer in the classroom. */
+    | 'Removed'
+  data: Record<string, unknown> | null
 }
 
 // ---------------------------------------------------------------------------

@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { useClassroom } from '@/composables/useClassroom'
 import { AppButton, AppSwitch } from '@/components/ui'
+import PersonByline from '@/components/ui/PersonByline.vue'
 import PreferenceSourceBadge from '@/components/settings/PreferenceSourceBadge.vue'
 import {
   CLASSROOM_CHANNEL_TYPE_VALUES,
@@ -20,8 +21,87 @@ const route = useRoute()
 const router = useRouter()
 const classroomId = computed(() => route.params.id as string)
 
-const { currentClassroom, members, leaveClassroom } = useClassroom()
+const {
+  currentClassroom,
+  members,
+  removedClassroomId,
+  enterClassroom,
+  exitClassroom,
+  leaveClassroom,
+  updateClassroom,
+  setMemberRole,
+  removeMember,
+} = useClassroom()
 const { invoke } = useLocalApi()
+
+let view = 0
+onMounted(async () => {
+  view = await enterClassroom(classroomId.value)
+})
+onBeforeUnmount(() => exitClassroom(view))
+watch(removedClassroomId, (id) => {
+  if (id && id === classroomId.value) void router.replace({ name: 'classrooms' })
+})
+
+const isOwner = computed(() => currentClassroom.value?.my_role === 'owner')
+
+// The owner's edit form for what every member sees.
+const details = ref({ name: '', description: '', iconEmoji: '' })
+const detailsSaving = ref(false)
+const detailsError = ref('')
+const detailsSaved = ref(false)
+watch(
+  () => currentClassroom.value,
+  (room) => {
+    details.value = {
+      name: room?.name ?? '',
+      description: room?.description ?? '',
+      iconEmoji: room?.icon_emoji ?? '',
+    }
+  },
+  { immediate: true },
+)
+const detailsChanged = computed(() => {
+  const room = currentClassroom.value
+  if (!room) return false
+  return (
+    details.value.name.trim() !== room.name
+    || details.value.description.trim() !== (room.description ?? '')
+    || details.value.iconEmoji.trim() !== (room.icon_emoji ?? '')
+  )
+})
+
+async function saveDetails() {
+  if (!details.value.name.trim() || detailsSaving.value) return
+  detailsSaving.value = true
+  detailsError.value = ''
+  detailsSaved.value = false
+  try {
+    await updateClassroom(classroomId.value, {
+      name: details.value.name.trim(),
+      description: details.value.description.trim() || null,
+      iconEmoji: details.value.iconEmoji.trim() || null,
+    })
+    detailsSaved.value = true
+  } catch {
+    detailsError.value = t('classrooms.settings.details.saveFailed')
+  } finally {
+    detailsSaving.value = false
+  }
+}
+
+const inviteCopied = ref(false)
+async function copyInvite() {
+  const invite = currentClassroom.value?.invite
+  if (!invite) return
+  try {
+    await navigator.clipboard.writeText(invite)
+    inviteCopied.value = true
+    setTimeout(() => { inviteCopied.value = false }, 2000)
+  } catch {
+    inviteCopied.value = false
+  }
+}
 
 const defaultChannelPref = useRolePreference(ROLE_PREFERENCE_KEYS.CLASSROOMS_DEFAULT_CHANNEL_TYPE)
 const memberPanelPref = useRolePreference(ROLE_PREFERENCE_KEYS.CLASSROOMS_MEMBER_PANEL_DEFAULT)
@@ -114,22 +194,17 @@ async function runProfileDefault(busyKey: string, action: () => Promise<void>) {
   }
 }
 
-function formatAddress(addr: string): string {
-  return addr.length > 12 ? `${addr.slice(0, 8)}...${addr.slice(-4)}` : addr
-}
-
-function copyInviteCode() {
-  const code = currentClassroom.value?.invite_code
-  if (code) navigator.clipboard.writeText(code)
-}
+const roleLabel = (role: string) =>
+  role === 'owner'
+    ? t('classrooms.roles.ownerSection')
+    : role === 'moderator'
+      ? t('classrooms.roles.moderator')
+      : t('classrooms.roles.member')
 
 async function handleSetRole(stakeAddress: string, role: string) {
+  if (role !== 'member' && role !== 'moderator') return
   try {
-    await invoke('classroom_set_role', {
-      classroomId: classroomId.value,
-      stakeAddress,
-      role,
-    })
+    await setMemberRole(classroomId.value, stakeAddress, role)
   } catch (e) {
     console.error(e)
   }
@@ -138,10 +213,7 @@ async function handleSetRole(stakeAddress: string, role: string) {
 async function handleKick(stakeAddress: string) {
   if (!confirm(t('classrooms.settings.confirmKick'))) return
   try {
-    await invoke('classroom_kick_member', {
-      classroomId: classroomId.value,
-      stakeAddress,
-    })
+    await removeMember(classroomId.value, stakeAddress)
   } catch (e) {
     console.error(e)
   }
@@ -338,18 +410,75 @@ async function handleLeave() {
         <p v-if="prefError" role="alert" class="text-xs text-destructive">{{ prefError }}</p>
       </section>
 
-      <!-- General info -->
+      <!-- What every member sees: the owner edits it -->
+      <section v-if="isOwner" class="card p-6" data-testid="classroom-details">
+        <h2 class="text-base font-semibold text-foreground mb-1">{{ $t('classrooms.settings.details.title') }}</h2>
+        <p class="text-xs text-muted-foreground mb-4">{{ $t('classrooms.settings.details.hint') }}</p>
+        <form class="space-y-4" @submit.prevent="saveDetails">
+          <div>
+            <label for="classroom-name" class="block text-sm text-muted-foreground mb-1">{{ $t('classrooms.create.nameLabel') }}</label>
+            <input
+              id="classroom-name"
+              v-model="details.name"
+              type="text"
+              maxlength="100"
+              required
+              class="w-full min-h-10 px-3 py-2 bg-muted border border-border rounded-lg text-foreground text-base sm:text-sm focus:outline-none focus:border-primary"
+            />
+          </div>
+          <div>
+            <label for="classroom-description" class="block text-sm text-muted-foreground mb-1">{{ $t('classrooms.create.descriptionLabel') }}</label>
+            <textarea
+              id="classroom-description"
+              v-model="details.description"
+              rows="3"
+              maxlength="1000"
+              class="w-full px-3 py-2 bg-muted border border-border rounded-lg text-foreground text-base sm:text-sm focus:outline-none focus:border-primary resize-none"
+            />
+          </div>
+          <div>
+            <label for="classroom-icon" class="block text-sm text-muted-foreground mb-1">{{ $t('classrooms.create.iconLabel') }}</label>
+            <input
+              id="classroom-icon"
+              v-model="details.iconEmoji"
+              type="text"
+              maxlength="4"
+              class="w-24 min-h-10 px-3 py-2 bg-muted border border-border rounded-lg text-foreground text-base sm:text-sm focus:outline-none focus:border-primary"
+            />
+          </div>
+          <div class="flex flex-wrap items-center gap-3">
+            <AppButton
+              type="submit"
+              variant="primary"
+              size="sm"
+              :disabled="!details.name.trim() || !detailsChanged || detailsSaving"
+              :loading="detailsSaving"
+            >
+              {{ $t('common.actions.save') }}
+            </AppButton>
+            <p v-if="detailsSaved && !detailsChanged" role="status" class="text-xs text-muted-foreground">{{ $t('classrooms.settings.details.saved') }}</p>
+            <p v-if="detailsError" role="alert" class="text-xs text-destructive">{{ detailsError }}</p>
+          </div>
+        </form>
+      </section>
+
+      <!-- Invite -->
       <section class="card p-6">
         <h2 class="text-base font-semibold text-foreground mb-4">{{ $t('classrooms.settings.general') }}</h2>
         <div class="space-y-4">
           <div>
-            <label class="block text-sm text-muted-foreground mb-1">{{ $t('classrooms.settings.inviteCode') }}</label>
-            <div class="flex gap-2">
-              <code class="flex-1 px-3 py-2 bg-muted border border-border rounded-lg text-foreground text-sm font-mono truncate">
-                {{ currentClassroom?.invite_code ?? '—' }}
-              </code>
-              <AppButton variant="secondary" size="sm" @click="copyInviteCode">
-                {{ $t('common.actions.copy') }}
+            <label for="classroom-invite" class="block text-sm text-muted-foreground mb-1">{{ $t('classrooms.settings.inviteCode') }}</label>
+            <div class="flex gap-2 min-w-0">
+              <input
+                id="classroom-invite"
+                data-testid="classroom-invite"
+                readonly
+                :value="currentClassroom?.invite ?? '—'"
+                class="min-w-0 flex-1 px-3 py-2 bg-muted border border-border rounded-lg text-foreground text-sm font-mono truncate"
+                @focus="($event.target as HTMLInputElement).select()"
+              />
+              <AppButton variant="secondary" size="sm" :disabled="!currentClassroom?.invite" @click="copyInvite">
+                {{ inviteCopied ? $t('classrooms.settings.inviteCopied') : $t('common.actions.copy') }}
               </AppButton>
             </div>
             <p class="text-xs text-muted-foreground mt-1">{{ $t('classrooms.settings.inviteHint') }}</p>
@@ -358,7 +487,7 @@ async function handleLeave() {
       </section>
 
       <!-- Members -->
-      <section class="card p-6">
+      <section class="card p-6" data-testid="classroom-settings-members">
         <h2 class="text-base font-semibold text-foreground mb-4">
           {{ $t('classrooms.settings.membersHeading') }} ({{ members.length }})
         </h2>
@@ -366,18 +495,16 @@ async function handleLeave() {
           <div
             v-for="m in members"
             :key="m.stake_address"
-            class="flex items-center justify-between py-2"
+            class="flex flex-wrap items-center justify-between gap-2 py-2"
           >
-            <div class="flex items-center gap-3">
-              <div class="w-8 h-8 rounded-full bg-muted flex items-center justify-center text-sm text-muted-foreground flex-shrink-0">
-                {{ (m.display_name ?? m.stake_address).charAt(0).toUpperCase() }}
+            <div class="min-w-0 flex-1 basis-44">
+              <div class="flex min-w-0">
+                <PersonByline
+                  :lead="{ display_name: m.display_name, username: m.username ?? null }"
+                  :role="m.role === 'owner' ? 'owner' : 'member'"
+                />
               </div>
-              <div class="min-w-0">
-                <div class="text-sm text-foreground truncate">
-                  {{ m.display_name ?? formatAddress(m.stake_address) }}
-                </div>
-                <div class="text-xs text-muted-foreground capitalize">{{ m.role }}</div>
-              </div>
+              <div class="ms-[1.875rem] text-xs text-muted-foreground">{{ roleLabel(m.role) }}</div>
             </div>
 
             <!-- Role + kick actions (owner only, not for self) -->
@@ -387,8 +514,9 @@ async function handleLeave() {
             >
               <select
                 :value="m.role"
+                :aria-label="$t('classrooms.settings.roleLabel')"
                 @change="handleSetRole(m.stake_address, ($event.target as HTMLSelectElement).value)"
-                class="text-xs bg-muted border border-border rounded px-2 py-1 text-foreground"
+                class="min-h-9 text-xs bg-muted border border-border rounded px-2 py-1 text-foreground"
               >
                 <option value="member">{{ $t('classrooms.roles.member') }}</option>
                 <option value="moderator">{{ $t('classrooms.roles.moderator') }}</option>
@@ -402,7 +530,7 @@ async function handleLeave() {
       </section>
 
       <!-- Danger zone -->
-      <section class="card p-6 border-destructive/30">
+      <section v-if="isOwner" class="card p-6 border-destructive/30">
         <h2 class="text-base font-semibold text-destructive mb-4">{{ $t('classrooms.settings.dangerZone') }}</h2>
         <div class="flex items-center justify-between gap-4">
           <div class="min-w-0">

@@ -36,13 +36,14 @@
     "empty": "Aucune demande d'adhésion en attente",
     "approve": "Approuver",
     "deny": "Refuser",
-    "link": "Demandes"
+    "link": "Demandes",
+    "account": "Compte"
   },
   "settings": {
     "title": "Paramètres de la salle de classe",
     "general": "Général",
-    "inviteCode": "Code d'invitation",
-    "inviteHint": "Partagez ce code avec d'autres personnes pour qu'elles puissent trouver votre salle de classe et demander à la rejoindre.",
+    "inviteCode": "Invitation",
+    "inviteHint": "Partagez cette invitation. Qui l'utilise demande à rejoindre, et vous ou un modérateur décidez.",
     "membersHeading": "Membres",
     "kick": "Retirer",
     "dangerZone": "Zone sensible",
@@ -74,6 +75,14 @@
         "inherited_default": "Valeur par défaut héritée",
         "custom_override": "Remplacement personnalisé"
       }
+    },
+    "inviteCopied": "Copié",
+    "roleLabel": "Rôle",
+    "details": {
+      "title": "Détails de la classe",
+      "hint": "Tous les membres les voient.",
+      "saved": "Enregistré. Les membres recevront la modification à leur prochaine connexion.",
+      "saveFailed": "Impossible d'enregistrer les modifications."
     }
   },
   "nav": {
@@ -107,5 +116,19 @@
   },
   "common": {
     "loading": "Chargement…"
+  },
+  "join": {
+    "open": "Rejoindre avec une invitation",
+    "title": "Rejoindre avec une invitation",
+    "hint": "Collez l'invitation que quelqu'un vous a partagée. Le propriétaire de la classe ou un modérateur vous fera entrer.",
+    "inviteLabel": "Invitation",
+    "invitePlaceholder": "alexandria-classroom:…",
+    "messageLabel": "Message (facultatif)",
+    "submit": "Demander à rejoindre",
+    "invalid": "Cette invitation ne fonctionne pas. Vérifiez que vous l'avez copiée en entier.",
+    "pending": "Demande envoyée le {date}. En attente de réponse.",
+    "denied": "Votre demande a été refusée.",
+    "cancel": "Retirer",
+    "dismiss": "Ignorer"
   }
 }

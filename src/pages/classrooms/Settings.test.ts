@@ -34,7 +34,13 @@ vi.mock('@/composables/useClassroom', () => ({
       my_role: 'owner',
     }),
     members: ref([{ stake_address: 'addr1', display_name: 'Alice', role: 'owner' }]),
+    removedClassroomId: ref(null),
+    enterClassroom: async () => 1,
+    exitClassroom: () => {},
     leaveClassroom: mocks.leaveClassroom,
+    updateClassroom: async () => ({}),
+    setMemberRole: async () => {},
+    removeMember: async () => {},
   }),
 }))
 vi.mock('@/composables/useSettings', () => ({
