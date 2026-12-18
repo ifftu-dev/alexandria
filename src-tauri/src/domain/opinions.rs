@@ -130,6 +130,10 @@ pub struct OpinionRow {
     /// example content; `None` means user-created. Added in migration 031.
     #[serde(default)]
     pub provenance: Option<String>,
+    /// Who wrote it, when this device can name them (only the local user's
+    /// own opinions). Never the stake address.
+    #[serde(default)]
+    pub author: crate::domain::people::PersonRef,
 }
 
 /// Request payload for `publish_opinion` — what the frontend sends.

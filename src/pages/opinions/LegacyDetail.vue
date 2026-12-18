@@ -10,6 +10,7 @@ import {
   AppSpinner,
   ProvenanceBadge,
 } from '@/components/ui'
+import PersonByline from '@/components/ui/PersonByline.vue'
 import VideoPlayer from '@/components/course/VideoPlayer.vue'
 import {
   extractSkillClaim,
@@ -149,8 +150,11 @@ onMounted(async () => {
           <p v-if="opinion.summary" class="mt-2 text-sm text-muted-foreground">
             {{ opinion.summary }}
           </p>
-          <p class="mt-3 break-all text-xs text-muted-foreground font-mono">
-            {{ $t('opinions.detail.byLabel') }} {{ opinion.author_address }} · {{ formatDate(opinion.published_at) }}
+          <p class="mt-3 flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
+            <span>{{ $t('opinions.detail.byLabel') }}</span>
+            <PersonByline :lead="opinion.author" role="author" linkable bare />
+            <span aria-hidden="true">·</span>
+            <span>{{ formatDate(opinion.published_at) }}</span>
           </p>
         </div>
         <AppButton v-if="isOwner" variant="ghost" @click="withdraw">{{ $t('opinions.detail.withdraw') }}</AppButton>

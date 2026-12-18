@@ -80,7 +80,7 @@ onBeforeUnmount(() => { generation++; if (timer) clearInterval(timer) })
     <p v-if="loading" class="py-8 text-sm text-muted-foreground">{{ $t('opinions.threads.loading') }}</p>
     <article v-else-if="post" class="overflow-hidden rounded-xl bg-card shadow-sm">
       <div class="p-5 sm:p-7">
-        <ThreadMeta :author="post.author_did" :created-at="post.created_at" :topic="topic" :own="post.author_did === access?.actor_did" :edited="post.edited" />
+        <ThreadMeta :author="{ ...post.author, did: post.author_did }" :created-at="post.created_at" :topic="topic" :own="post.author_did === access?.actor_did" :edited="post.edited" />
         <h1 class="mt-4 break-words text-xl font-bold leading-snug sm:text-2xl">{{ post.deleted ? $t('opinions.threads.deletedPost') : post.content?.title }}</h1>
         <ThreadComposer v-if="editing && post.content" class="mt-6" :initial="post.content" :busy="busy" @submit="edit" @cancel="editing = false" />
         <template v-else-if="!post.deleted">

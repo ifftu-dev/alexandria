@@ -39,6 +39,10 @@ pub struct DiscussionPayload {
     pub credential_proof_ids: Vec<String>,
     pub qualification_proofs: Vec<DiscussionProof>,
     pub action: DiscussionAction,
+    /// The name the author publishes with a post, comment or edit. Signed
+    /// with the rest of the payload, so only the author can set it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub actor_name: Option<crate::domain::people::NameSnapshot>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -69,6 +73,8 @@ pub struct DiscussionItem {
     pub parent_id: Option<String>,
     pub subject_field_id: String,
     pub author_did: String,
+    /// The author's DID with the name they published on this item.
+    pub author: crate::domain::people::PersonRef,
     pub content: Option<PostContent>,
     pub body: String,
     pub created_at: i64,

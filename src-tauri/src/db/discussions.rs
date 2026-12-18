@@ -109,6 +109,14 @@ pub fn ingest(
     {
         return Err("invalid discussion bounds".into());
     }
+    if let Some(name) = &p.actor_name {
+        name.validate()?;
+    }
+    let (author_name, author_username) = p
+        .actor_name
+        .as_ref()
+        .map(|name| (name.display_name.as_deref(), name.username.as_deref()))
+        .unwrap_or_default();
     let exists: Option<i64> = conn
         .query_row(
             "SELECT accepted FROM discussion_events WHERE id=?1",
@@ -281,16 +289,16 @@ pub fn ingest(
     super::with_transaction(conn, || {
         match &p.action {
             DiscussionAction::Post { content } => {
-                conn.execute("INSERT OR IGNORE INTO discussion_items (id,thread_id,parent_id,subject_field_id,author_did,content_json,body,created_at,revision,event_id,credential_proof_ids) VALUES (?1,?1,NULL,?2,?3,?4,?5,?6,0,?7,?8)",params![p.entity_id,p.subject_field_id,p.actor_did,serde_json::to_string(content).map_err(|e|e.to_string())?,content.body,p.created_at,id,serde_json::to_string(&p.credential_proof_ids).map_err(|e|e.to_string())?]).map_err(|e|e.to_string())?;
+                conn.execute("INSERT OR IGNORE INTO discussion_items (id,thread_id,parent_id,subject_field_id,author_did,content_json,body,created_at,revision,event_id,credential_proof_ids,author_display_name,author_username) VALUES (?1,?1,NULL,?2,?3,?4,?5,?6,0,?7,?8,?9,?10)",params![p.entity_id,p.subject_field_id,p.actor_did,serde_json::to_string(content).map_err(|e|e.to_string())?,content.body,p.created_at,id,serde_json::to_string(&p.credential_proof_ids).map_err(|e|e.to_string())?,author_name,author_username]).map_err(|e|e.to_string())?;
             }
             DiscussionAction::Comment { body } => {
-                conn.execute("INSERT OR IGNORE INTO discussion_items (id,thread_id,parent_id,subject_field_id,author_did,body,created_at,revision,event_id,credential_proof_ids) VALUES (?1,?2,?3,?4,?5,?6,?7,0,?8,?9)",params![p.entity_id,p.thread_id,p.parent_id,p.subject_field_id,p.actor_did,body,p.created_at,id,serde_json::to_string(&p.credential_proof_ids).map_err(|e|e.to_string())?]).map_err(|e|e.to_string())?;
+                conn.execute("INSERT OR IGNORE INTO discussion_items (id,thread_id,parent_id,subject_field_id,author_did,body,created_at,revision,event_id,credential_proof_ids,author_display_name,author_username) VALUES (?1,?2,?3,?4,?5,?6,?7,0,?8,?9,?10,?11)",params![p.entity_id,p.thread_id,p.parent_id,p.subject_field_id,p.actor_did,body,p.created_at,id,serde_json::to_string(&p.credential_proof_ids).map_err(|e|e.to_string())?,author_name,author_username]).map_err(|e|e.to_string())?;
             }
             DiscussionAction::EditPost { content } => {
-                conn.execute("UPDATE discussion_items SET content_json=?2,body=?3,revision=?4,event_id=?5 WHERE id=?1 AND deleted=0 AND (revision<?4 OR (revision=?4 AND event_id<?5))",params![p.entity_id,serde_json::to_string(content).map_err(|e|e.to_string())?,content.body,p.revision,id]).map_err(|e|e.to_string())?;
+                conn.execute("UPDATE discussion_items SET content_json=?2,body=?3,revision=?4,event_id=?5,author_display_name=?6,author_username=?7 WHERE id=?1 AND deleted=0 AND (revision<?4 OR (revision=?4 AND event_id<?5))",params![p.entity_id,serde_json::to_string(content).map_err(|e|e.to_string())?,content.body,p.revision,id,author_name,author_username]).map_err(|e|e.to_string())?;
             }
             DiscussionAction::EditComment { body } => {
-                conn.execute("UPDATE discussion_items SET body=?2,revision=?3,event_id=?4 WHERE id=?1 AND deleted=0 AND (revision<?3 OR (revision=?3 AND event_id<?4))",params![p.entity_id,body,p.revision,id]).map_err(|e|e.to_string())?;
+                conn.execute("UPDATE discussion_items SET body=?2,revision=?3,event_id=?4,author_display_name=?5,author_username=?6 WHERE id=?1 AND deleted=0 AND (revision<?3 OR (revision=?3 AND event_id<?4))",params![p.entity_id,body,p.revision,id,author_name,author_username]).map_err(|e|e.to_string())?;
             }
             DiscussionAction::Delete => {
                 conn.execute(
@@ -311,7 +319,7 @@ pub fn ingest(
     })
 }
 
-const ITEM_SELECT:&str="SELECT i.id,i.thread_id,i.parent_id,i.subject_field_id,i.author_did,i.content_json,i.body,i.created_at,i.revision,i.deleted, COALESCE((SELECT sum(value) FROM discussion_votes WHERE item_id=i.id),0), COALESCE((SELECT value FROM discussion_votes WHERE item_id=i.id AND actor_did=?1),0), (SELECT count(*) FROM discussion_items c WHERE c.thread_id=i.id AND c.parent_id IS NOT NULL AND c.deleted=0), EXISTS(SELECT 1 FROM discussion_reports WHERE item_id=i.id AND actor_did=?1),i.credential_proof_ids FROM discussion_items i";
+const ITEM_SELECT:&str="SELECT i.id,i.thread_id,i.parent_id,i.subject_field_id,i.author_did,i.content_json,i.body,i.created_at,i.revision,i.deleted, COALESCE((SELECT sum(value) FROM discussion_votes WHERE item_id=i.id),0), COALESCE((SELECT value FROM discussion_votes WHERE item_id=i.id AND actor_did=?1),0), (SELECT count(*) FROM discussion_items c WHERE c.thread_id=i.id AND c.parent_id IS NOT NULL AND c.deleted=0), EXISTS(SELECT 1 FROM discussion_reports WHERE item_id=i.id AND actor_did=?1),i.credential_proof_ids,i.author_display_name,i.author_username FROM discussion_items i";
 fn item_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<DiscussionItem> {
     let content: Option<String> = r.get(5)?;
     let proofs: String = r.get(14)?;
@@ -321,6 +329,11 @@ fn item_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<DiscussionItem> {
         parent_id: r.get(2)?,
         subject_field_id: r.get(3)?,
         author_did: r.get(4)?,
+        author: crate::domain::people::PersonRef {
+            did: r.get(4)?,
+            display_name: r.get(15)?,
+            username: r.get(16)?,
+        },
         content: content.and_then(|s| serde_json::from_str(&s).ok()),
         body: r.get(6)?,
         created_at: r.get(7)?,
@@ -478,6 +491,10 @@ mod tests {
                     thumbnail_cid: None,
                 },
             },
+            actor_name: Some(crate::domain::people::NameSnapshot::sanitized(
+                Some("Asha Rao"),
+                Some("asha"),
+            )),
         };
         p.entity_id = creation_id(&p).unwrap();
         p.thread_id = p.entity_id.clone();
@@ -505,6 +522,55 @@ mod tests {
         let e: DiscussionEvent = serde_json::from_slice(&serde_json::to_vec(e).unwrap()).unwrap();
         ingest(db.conn(), &e, policy, "preprod", test_support::NOW)
     }
+    #[test]
+    fn a_post_keeps_the_name_its_author_signed_and_edits_refresh_it() {
+        let db = db();
+        let issuer = SigningKey::from_bytes(&[20; 32]);
+        let author = SigningKey::from_bytes(&[21; 32]);
+        let policy = test_support::policy_set(&[&issuer], &["field"]);
+        let root = post(&db, &author, &issuer);
+        assert!(receive(&db, &root, &policy).unwrap());
+        let did = crate::crypto::did::test_did(&author);
+        let item = load_item(db.conn(), &root.payload.entity_id, did.as_str())
+            .unwrap()
+            .unwrap();
+        assert_eq!(item.author.did.as_deref(), Some(did.as_str()));
+        assert_eq!(item.author.display_name.as_deref(), Some("Asha Rao"));
+        assert_eq!(item.author.username.as_deref(), Some("asha"));
+
+        let mut renamed = root.payload.clone();
+        renamed.revision = 1;
+        renamed.action = DiscussionAction::EditPost {
+            content: match &root.payload.action {
+                DiscussionAction::Post { content } => content.clone(),
+                _ => unreachable!(),
+            },
+        };
+        renamed.actor_name = Some(crate::domain::people::NameSnapshot::sanitized(
+            Some("Asha R."),
+            None,
+        ));
+        let edit = sign(renamed, &crate::crypto::did::test_hybrid(&author)).unwrap();
+        assert!(receive(&db, &edit, &policy).unwrap());
+        let item = load_item(db.conn(), &root.payload.entity_id, did.as_str())
+            .unwrap()
+            .unwrap();
+        assert_eq!(item.author.display_name.as_deref(), Some("Asha R."));
+        assert_eq!(item.author.username, None);
+
+        // A name not in clean form is refused with its event.
+        let mut messy = root.payload.clone();
+        messy.nonce = "messy".into();
+        messy.actor_name = Some(crate::domain::people::NameSnapshot {
+            display_name: Some(" padded ".into()),
+            username: None,
+        });
+        messy.entity_id = creation_id(&messy).unwrap();
+        messy.thread_id = messy.entity_id.clone();
+        let messy = sign(messy, &crate::crypto::did::test_hybrid(&author)).unwrap();
+        assert!(receive(&db, &messy, &policy).is_err());
+    }
+
     #[test]
     fn independent_peers_verify_portable_proofs_and_converge_after_reordered_replay() {
         let a = db();
