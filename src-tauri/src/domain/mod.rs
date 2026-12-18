@@ -27,6 +27,7 @@ pub mod opinions;
 pub mod package;
 pub mod package_attempt;
 pub mod package_launch;
+pub mod people;
 pub mod plugin;
 pub mod profile;
 pub mod record_sending;
