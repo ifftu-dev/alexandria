@@ -9,7 +9,7 @@ Status: live
 > it with `--check` to see whether this file is stale.
 
 **Engine**: SQLCipher (rusqlite, `bundled-sqlcipher`) — each profile is its own encrypted database, opened with `PRAGMA key`.
-**Schema**: 81 migrations from a baseline, family `alexandria.profile`, epoch 1.
+**Schema**: 82 migrations from a baseline, family `alexandria.profile`, epoch 1.
 **Objects**: 210 tables, 158 indexes, 2 views, 33 triggers.
 
 ---
@@ -104,6 +104,7 @@ and requires a database's history to be an exact prefix of this list:
 79. `irl_delivery`
 80. `submission_review_context`
 81. `irl_replacement_receipt`
+82. `content_names`
 
 A database is stamped with its schema family before any normal query runs:
 
@@ -699,6 +700,8 @@ Columns dropped with them: `local_identity.account_role` (superseded by the
 - `completion_policy_json` TEXT
 - `draft_completion_policy_json` TEXT
 - `creator_did` TEXT
+- `author_username` TEXT
+- `co_instructors_json` TEXT
 
 #### `element_progress`
 
@@ -1461,6 +1464,8 @@ Columns dropped with them: `local_identity.account_role` (superseded by the
 - `event_id` TEXT NOT NULL
 - `deleted` INTEGER NOT NULL default `0`
 - `credential_proof_ids` TEXT NOT NULL
+- `author_display_name` TEXT
+- `author_username` TEXT
 
 #### `discussion_reports`
 
@@ -2013,6 +2018,9 @@ Columns dropped with them: `local_identity.account_role` (superseded by the
 - `last_occupied_at` INTEGER
 - `kind` TEXT NOT NULL default `'tutoring'`
 - `context_id` TEXT
+- `host_did` TEXT
+- `host_display_name` TEXT
+- `participant_names_json` TEXT
 
 ### Genesis trust (1)
 
