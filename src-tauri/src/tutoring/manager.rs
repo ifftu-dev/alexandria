@@ -118,6 +118,9 @@ struct TranscriptMessage {
 struct NameAnnouncement {
     node_id: String,
     display_name: String,
+    /// Set by the device that opened the room, so others can record who
+    /// hosted it.
+    host: bool,
 }
 
 // ── Webview events ─────────────────────────────────────────────────
@@ -725,7 +728,14 @@ impl<M: MediaDevices> CallManager<M> {
                 )
                 .await;
             let (names_sender, names_task) = match core
-                .setup_names(&network.gossip, &topic_seed, &our_node_id, &display_name)
+                .setup_names(
+                    &network.gossip,
+                    &topic_seed,
+                    &our_node_id,
+                    &display_name,
+                    join_ticket.is_none(),
+                    (records.clone(), session_id.clone()),
+                )
                 .await
             {
                 Some((s, t)) => (Some(s), Some(t)),
@@ -849,6 +859,7 @@ impl<M: MediaDevices> CallManager<M> {
         let record = {
             let (session_id, title, ticket_str) =
                 (session_id.clone(), title.clone(), ticket_str.clone());
+            let hosting = join_ticket.is_none();
             records.run(
                 if join_ticket.is_some() {
                     "tutoring.join.persist-session"
@@ -868,6 +879,7 @@ impl<M: MediaDevices> CallManager<M> {
                         &ticket_str,
                         kind,
                         context_id.as_deref(),
+                        hosting,
                     )?;
                     super::presence::register(&tx, &session_id, &ticket_str)?;
                     tx.execute(
@@ -2500,12 +2512,14 @@ impl<M: MediaDevices> Core<M> {
     /// Periodically broadcasts our display name so new joiners learn it,
     /// and listens for name announcements from other peers, updating the
     /// peers map and emitting `tutoring:peer-name` events.
-    async fn setup_names(
+    async fn setup_names<R: SessionRecords>(
         &self,
         gossip: &Gossip,
         topic_seed: &[u8],
         our_node_id: &str,
         our_display_name: &str,
+        hosting: bool,
+        (records, session_id): (R, String),
     ) -> Option<(GossipSender, TaskHandle)> {
         let topic_id = derived_topic(topic_seed, b"/names");
         let topic = match gossip.subscribe(topic_id, vec![]).await {
@@ -2520,6 +2534,7 @@ impl<M: MediaDevices> Core<M> {
         let announce = NameAnnouncement {
             node_id: our_node_id.to_string(),
             display_name: our_display_name.to_string(),
+            host: hosting,
         };
         let core = self.clone();
         let task = self.tasks.clone().spawn(async move {
@@ -2559,6 +2574,16 @@ impl<M: MediaDevices> Core<M> {
                                         p.display_name = Some(display_name);
                                     });
                                 }
+                                // Past-session rows say who hosted and who
+                                // came. The row may not exist for the first
+                                // announcements; later repeats fill it in.
+                                let (id, name, host) =
+                                    (session_id.clone(), learned.display_name.clone(), learned.host);
+                                let _ = records
+                                    .run("tutoring.names.persist", move |db| {
+                                        call_kind::record_participant_name(db.conn(), &id, &name, host)
+                                    })
+                                    .await;
                                 core.emit(
                                     "tutoring:peer-name",
                                     PeerNameEvent {

@@ -11,6 +11,7 @@
 //! check below only stops a device from re-entering a call it already knows
 //! under a different kind. Admission — publishers refusing peers that are not
 //! entitled to the call — is separate work.
+use crate::domain::people;
 use live::rooms::RoomTicket;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -129,7 +130,8 @@ fn refusal(kind: &str) -> String {
     format!("CALL_KIND_MISMATCH: This room is {what}.")
 }
 
-/// Record a call this device created or joined.
+/// Record a call this device created or joined. A device that opens the
+/// room records itself as host, with the name its profile publishes.
 pub(crate) fn record_session(
     conn: &Connection,
     id: &str,
@@ -137,16 +139,64 @@ pub(crate) fn record_session(
     ticket: &str,
     kind: CallKind,
     context_id: Option<&str>,
+    hosting: bool,
 ) -> Result<(), String> {
+    let (host_did, host_name) = if hosting {
+        (
+            people::own_did(conn),
+            people::own_snapshot(conn).display_name,
+        )
+    } else {
+        (None, None)
+    };
     // Rejoining keeps the same id (a classroom call is recorded under its
     // call id), so a second join reopens the row rather than failing.
     conn.execute(
-        "INSERT INTO tutoring_sessions (id, title, ticket, status, kind, context_id)
-         VALUES (?1, ?2, ?3, 'active', ?4, ?5)
+        "INSERT INTO tutoring_sessions (id, title, ticket, status, kind, context_id, host_did, host_display_name)
+         VALUES (?1, ?2, ?3, 'active', ?4, ?5, ?6, ?7)
          ON CONFLICT(id) DO UPDATE SET title = excluded.title, ticket = excluded.ticket,
              status = 'active', ended_at = NULL, kind = excluded.kind,
-             context_id = excluded.context_id",
-        params![id, title, ticket, kind.as_str(), context_id],
+             context_id = excluded.context_id,
+             host_did = COALESCE(excluded.host_did, tutoring_sessions.host_did),
+             host_display_name = COALESCE(excluded.host_display_name, tutoring_sessions.host_display_name)",
+        params![id, title, ticket, kind.as_str(), context_id, host_did, host_name],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// Most names a past-session row keeps besides its host.
+pub(crate) const MAX_PARTICIPANT_NAMES: usize = 8;
+
+/// Note a name announced in a call. The host's name fills an empty host
+/// slot once (a device that hosted keeps its own); anyone else joins the
+/// participant list, without repeats and up to [`MAX_PARTICIPANT_NAMES`].
+pub(crate) fn record_participant_name(
+    conn: &Connection,
+    session_id: &str,
+    name: &str,
+    host: bool,
+) -> Result<(), String> {
+    let Some(name) = people::clean_display_name(name) else {
+        return Ok(());
+    };
+    if host {
+        conn.execute(
+            "UPDATE tutoring_sessions SET host_display_name = ?2
+             WHERE id = ?1 AND host_did IS NULL AND host_display_name IS NULL",
+            params![session_id, name],
+        )
+        .map_err(|e| e.to_string())?;
+        return Ok(());
+    }
+    conn.execute(
+        "UPDATE tutoring_sessions SET participant_names_json = json_insert(
+             COALESCE(participant_names_json, '[]'), '$[#]', ?2)
+         WHERE id = ?1
+           AND json_array_length(COALESCE(participant_names_json, '[]')) < ?3
+           AND NOT EXISTS (SELECT 1 FROM json_each(COALESCE(participant_names_json, '[]')) WHERE value = ?2)
+           AND ?2 IS NOT host_display_name",
+        params![session_id, name, MAX_PARTICIPANT_NAMES as i64],
     )
     .map_err(|e| e.to_string())?;
     Ok(())
@@ -222,6 +272,92 @@ mod tests {
     }
 
     #[test]
+    fn a_session_records_its_host_and_who_came() {
+        let db = db();
+        let conn = db.conn();
+        conn.execute(
+            "INSERT INTO local_identity (id, stake_address, payment_address, display_name, username)
+             VALUES (1, 'stake_me', 'addr_me', 'Asha Rao', 'asha')",
+            [],
+        )
+        .unwrap();
+        crate::settings::SettingsStore::set(
+            conn,
+            crate::settings::registry::keys::IDENTITY_LOCAL_DID,
+            "did:peer:4zQmHost".to_string(),
+        )
+        .unwrap();
+        let ticket = RoomTicket::generate().to_string();
+        let host = |id: &str| -> (Option<String>, Option<String>, Option<String>) {
+            conn.query_row(
+                "SELECT host_did, host_display_name, participant_names_json FROM tutoring_sessions WHERE id = ?1",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap()
+        };
+
+        // Hosting: this profile is the host, and a peer's claim cannot replace it.
+        record_session(
+            conn,
+            "hosted",
+            "Algebra",
+            &ticket,
+            CallKind::Tutoring,
+            None,
+            true,
+        )
+        .unwrap();
+        record_participant_name(conn, "hosted", "Mallory", true).unwrap();
+        for name in ["Tom Lee", "Tom Lee", " ", "Kim"] {
+            record_participant_name(conn, "hosted", name, false).unwrap();
+        }
+        assert_eq!(
+            host("hosted"),
+            (
+                Some("did:peer:4zQmHost".into()),
+                Some("Asha Rao".into()),
+                Some(r#"["Tom Lee","Kim"]"#.into())
+            )
+        );
+
+        // Joining: the host is whoever announced as host first.
+        record_session(
+            conn,
+            "joined",
+            "Algebra",
+            &ticket,
+            CallKind::Tutoring,
+            None,
+            false,
+        )
+        .unwrap();
+        record_participant_name(conn, "joined", "Tom Lee", true).unwrap();
+        record_participant_name(conn, "joined", "Mallory", true).unwrap();
+        record_participant_name(conn, "joined", "Tom Lee", false).unwrap();
+        assert_eq!(host("joined"), (None, Some("Tom Lee".into()), None));
+
+        // Rejoining keeps what the row already knows.
+        record_session(
+            conn,
+            "joined",
+            "Algebra",
+            &ticket,
+            CallKind::Tutoring,
+            None,
+            false,
+        )
+        .unwrap();
+        assert_eq!(host("joined").1.as_deref(), Some("Tom Lee"));
+
+        for n in 0..(MAX_PARTICIPANT_NAMES + 3) {
+            record_participant_name(conn, "joined", &format!("Learner {n}"), false).unwrap();
+        }
+        let names: Vec<String> = serde_json::from_str(&host("joined").2.unwrap()).unwrap();
+        assert_eq!(names.len(), MAX_PARTICIPANT_NAMES);
+    }
+
+    #[test]
     fn a_known_room_cannot_be_rejoined_as_another_kind() {
         let db = db();
         let conn = db.conn();
@@ -233,6 +369,7 @@ mod tests {
             &ticket,
             CallKind::InterviewCandidate,
             Some("int-1"),
+            false,
         )
         .unwrap();
         conn.execute(
