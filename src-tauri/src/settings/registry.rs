@@ -258,6 +258,41 @@ pub mod keys {
         default: || "simple".to_string(),
     };
 
+    pub const UI_HOME_CARD_LAYOUT: SettingKey<String> = SettingKey {
+        key: "ui.home_card_layout",
+        scope: Scope::Sync,
+        allowed_values: Some(&["row", "stacked"]),
+        category: "Appearance",
+        label: "Phone card layout",
+        description: "Row (side by side, scrolling sideways) or stacked (full-width \
+                      cards). Applies to the course and tutorial cards on Home on a \
+                      phone; desktop keeps its grid.",
+        default: || "row".to_string(),
+    };
+
+    pub const UI_COVER_PROGRESS_COLOR: SettingKey<String> = SettingKey {
+        key: "ui.cover_progress_color",
+        scope: Scope::Sync,
+        allowed_values: Some(&["gold", "accent"]),
+        category: "Appearance",
+        label: "Progress bar colour",
+        description: "Gold, matching the course covers, or the app's accent colour, \
+                      for the progress bar along a course or tutorial cover.",
+        default: || "gold".to_string(),
+    };
+
+    pub const UI_CHAT_ENTRY: SettingKey<String> = SettingKey {
+        key: "ui.chat_entry",
+        scope: Scope::Sync,
+        allowed_values: Some(&["tab", "search", "floating", "hidden"]),
+        category: "Appearance",
+        label: "Where Ask opens on a phone",
+        description: "A raised Ask tab in the middle of the tab bar, inside search, a \
+                      floating button, or hidden. Hidden also removes the chat button \
+                      on desktop.",
+        default: || "tab".to_string(),
+    };
+
     pub const UI_ACTIVE_MODE: SettingKey<String> = SettingKey {
         key: "ui.active_mode",
         scope: Scope::Device,
@@ -1273,6 +1308,9 @@ pub fn all_entries(
         entry!(LEARNING_ANALYTICS_SHOW_RETENTION),
         entry!(UI_SKILL_GRAPH_VIEW),
         entry!(UI_SKILL_GRAPH_EXPANDED_VIEW),
+        entry!(UI_HOME_CARD_LAYOUT),
+        entry!(UI_COVER_PROGRESS_COLOR),
+        entry!(UI_CHAT_ENTRY),
         entry!(UI_KEYBOARD_SHORTCUTS),
         entry!(INPUT_TOUCH_GESTURES_ENABLED),
         entry!(INPUT_TOUCH_GESTURE_BINDINGS),
@@ -1427,6 +1465,9 @@ pub fn lookup(key: &str) -> Option<KeyMeta> {
     check!(LEARNING_ANALYTICS_SHOW_RETENTION);
     check!(UI_SKILL_GRAPH_VIEW);
     check!(UI_SKILL_GRAPH_EXPANDED_VIEW);
+    check!(UI_HOME_CARD_LAYOUT);
+    check!(UI_COVER_PROGRESS_COLOR);
+    check!(UI_CHAT_ENTRY);
     check!(UI_KEYBOARD_SHORTCUTS);
     check!(INPUT_TOUCH_GESTURES_ENABLED);
     check!(INPUT_TOUCH_GESTURE_BINDINGS);

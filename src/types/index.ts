@@ -842,6 +842,35 @@ export interface Enrollment {
   last_element_id: string | null
 }
 
+/** Length of a course or tutorial and the learner's progress through it by
+ *  time (`list_course_timings`). Lengths are recorded where the data has
+ *  them and estimated otherwise; see `domain/course_timing.rs`. */
+export interface CourseTiming {
+  course_id: string
+  /** Recorded plus estimated length of every element. 0 for no elements. */
+  total_seconds: number
+  element_count: number
+  /** At least one element's length is an estimate. */
+  estimated: boolean
+  /** The most recently active enrolment in this course, if any. */
+  progress: CourseTimingProgress | null
+}
+
+export interface CourseTimingProgress {
+  enrollment_id: string
+  /** Any lesson opened, element progress recorded, or the course finished. */
+  started: boolean
+  completed: boolean
+  completed_seconds: number
+  remaining_seconds: number
+  /** Whole percent of the total time done; null when it cannot be computed. */
+  percent: number | null
+  /** The lesson Resume opens. */
+  next_element_id: string | null
+  next_element_title: string | null
+  next_element_seconds: number | null
+}
+
 /** Where the player opens a course (`resume_lesson`). */
 export interface ResumeLesson {
   chapter_id: string

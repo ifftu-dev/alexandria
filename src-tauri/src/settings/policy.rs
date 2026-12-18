@@ -398,6 +398,9 @@ pub fn explicit_policy_for_key(key: &str) -> Option<KeyPolicy> {
         "ui.reduce_transparency" => device_standard(),
         "ui.skill_graph_view" => sync_standard(Appearance),
         "ui.skill_graph_expanded_view" => sync_standard(Appearance),
+        "ui.home_card_layout" => sync_standard(Appearance),
+        "ui.cover_progress_color" => sync_standard(Appearance),
+        "ui.chat_entry" => sync_standard(Appearance),
         "tutoring.planned_sessions" => internal_hidden(REASON_DEVICE_SCOPED)
             .with_ipc_mutable(true)
             .with_role(RoleVisibility::Instructor)

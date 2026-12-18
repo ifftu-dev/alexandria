@@ -346,6 +346,7 @@ export const TAURI_COMMANDS = [
   "learning_records_usage",
   "leave_course",
   "list_chapters",
+  "list_course_timings",
   "list_courses",
   "list_credential_anchors",
   "list_credentials",
