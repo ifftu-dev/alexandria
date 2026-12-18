@@ -976,10 +976,14 @@ pub fn build_recipient_payload(
         }
     }
 
-    // 7. Classroom memberships (explicit columns only; never stake_address or x25519_public_key).
+    // 7. The ward's own classroom memberships (explicit columns only; never
+    // stake_address or x25519_public_key). Other members' rows are theirs.
     {
         let mut stmt = conn
-            .prepare("SELECT classroom_id, role, display_name, joined_at FROM classroom_members")
+            .prepare(
+                "SELECT classroom_id, role, display_name, joined_at FROM classroom_members \
+                 WHERE stake_address = (SELECT stake_address FROM local_identity WHERE id = 1)",
+            )
             .map_err(|e| e.to_string())?;
         let rows = stmt
             .query_map([], |r| {
@@ -3366,6 +3370,29 @@ mod tests {
             .map(|item| item.source_entity_id.as_str())
             .collect();
         assert_eq!(reviews, ["mine"]);
+    }
+
+    #[test]
+    fn guardian_receives_only_the_wards_own_classroom_memberships() {
+        let db = test_db();
+        let conn = db.conn();
+        seed_identity(conn, Some("2014-04-10"), "active");
+        seed_guardian_link(conn, "link", "ward", [1; 32]);
+        conn.execute_batch(
+            "INSERT INTO classrooms (id, name, owner_address) VALUES ('room', 'Room', 'stake_teacher');
+             INSERT INTO classroom_members (classroom_id, stake_address, role, display_name, joined_at) VALUES
+               ('room', 'stake_teacher', 'owner', 'Teacher', '2026-06-01T10:00:00Z'),
+               ('room', 'stake_child', 'member', 'Child', '2026-06-01T10:00:00Z');",
+        )
+        .unwrap();
+        let payload = build_recipient_payload(conn, "link").unwrap();
+        let rooms: Vec<_> = payload
+            .items
+            .iter()
+            .filter(|item| item.item_kind == "classroom")
+            .map(|item| (item.summary.as_str(), item.data["display_name"].as_str()))
+            .collect();
+        assert_eq!(rooms, [("member", Some("Child"))]);
     }
 
     #[test]
