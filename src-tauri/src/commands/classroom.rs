@@ -110,12 +110,13 @@ fn classroom_owner_address(
     .map_err(|e| e.to_string())
 }
 
+/// Admit a pending requester and return the name they asked to join under.
 fn persist_member_approval(
     db: &crate::db::Database,
     classroom_id: &str,
     approved_address: &str,
     reviewer_address: &str,
-) -> Result<(), String> {
+) -> Result<Option<String>, String> {
     let tx =
         rusqlite::Transaction::new_unchecked(db.conn(), rusqlite::TransactionBehavior::Immediate)
             .map_err(|e| e.to_string())?;
@@ -135,14 +136,28 @@ fn persist_member_approval(
         return Err("pending join request not found".to_string());
     }
 
+    let display_name: Option<String> = tx
+        .query_row(
+            "SELECT display_name FROM classroom_join_requests \
+             WHERE classroom_id = ?1 AND stake_address = ?2 AND status = 'approved' \
+             ORDER BY reviewed_at DESC LIMIT 1",
+            params![classroom_id, approved_address],
+            |row| row.get::<_, Option<String>>(0),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?
+        .flatten()
+        .as_deref()
+        .and_then(crate::domain::people::clean_display_name);
     tx.execute(
         "INSERT OR IGNORE INTO classroom_members \
-         (classroom_id, stake_address, role, joined_at) \
-         VALUES (?1, ?2, 'member', datetime('now'))",
-        params![classroom_id, approved_address],
+         (classroom_id, stake_address, role, display_name, joined_at) \
+         VALUES (?1, ?2, 'member', ?3, datetime('now'))",
+        params![classroom_id, approved_address, display_name],
     )
     .map_err(|e| e.to_string())?;
-    tx.commit().map_err(|e| e.to_string())
+    tx.commit().map_err(|e| e.to_string())?;
+    Ok(display_name)
 }
 
 fn persist_member_denial(
@@ -332,6 +347,7 @@ pub async fn classroom_create(
     let channel_id = entity_id(&[&id, "general"]);
     let owner_address = w.stake_address.clone();
     classroom_db(&state, "classroom.create", move |db| {
+        let owner_name = crate::domain::people::own_snapshot(db.conn()).display_name;
         let tx = rusqlite::Transaction::new_unchecked(
             db.conn(),
             rusqlite::TransactionBehavior::Immediate,
@@ -346,7 +362,7 @@ pub async fn classroom_create(
         tx.execute(
             "INSERT INTO classroom_members (classroom_id, stake_address, role, display_name) \
              VALUES (?1, ?2, 'owner', ?3)",
-            params![id, owner_address, Option::<String>::None],
+            params![id, owner_address, owner_name],
         )
         .map_err(|e| e.to_string())?;
         tx.execute(
@@ -372,7 +388,10 @@ pub async fn classroom_create(
                 map_classroom_row,
             )
             .map_err(|e| e.to_string())?;
+        let mut classroom = [classroom];
+        attach_classroom_people(&tx, &mut classroom)?;
         tx.commit().map_err(|e| e.to_string())?;
+        let [classroom] = classroom;
         Ok(classroom)
     })
     .await
@@ -399,11 +418,12 @@ pub async fn classroom_list(state: State<'_, AppState>) -> Result<Vec<Classroom>
              ORDER BY c.name",
             )
             .map_err(|e| e.to_string())?;
-        let rows = stmt
+        let mut rows = stmt
             .query_map(params![w.stake_address], map_classroom_row)
             .map_err(|e| e.to_string())?
             .collect::<Result<Vec<_>, _>>()
             .map_err(|e| e.to_string())?;
+        attach_classroom_people(db.conn(), &mut rows)?;
         Ok(rows)
     })
     .await
@@ -434,6 +454,12 @@ pub async fn classroom_get(
                 map_classroom_row,
             )
             .map_err(|e| e.to_string())
+            .and_then(|classroom| {
+                let mut classroom = [classroom];
+                attach_classroom_people(db.conn(), &mut classroom)?;
+                let [classroom] = classroom;
+                Ok(classroom)
+            })
     })
     .await
 }
@@ -475,7 +501,64 @@ fn map_classroom_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Classroom> {
         updated_at: row.get(8)?,
         member_count: row.get(9)?,
         my_role: row.get(10)?,
+        owner: None,
+        moderators: Vec::new(),
     })
+}
+
+/// Name each classroom's owner and moderators with one query for the lot.
+/// A member row without a name falls back to this profile's own display
+/// name when the row is this profile's; a stake address is never a name.
+fn attach_classroom_people(
+    conn: &rusqlite::Connection,
+    classrooms: &mut [Classroom],
+) -> Result<(), String> {
+    if classrooms.is_empty() {
+        return Ok(());
+    }
+    let ids = serde_json::to_string(&classrooms.iter().map(|c| &c.id).collect::<Vec<_>>())
+        .map_err(|e| e.to_string())?;
+    let mut stmt = conn
+        .prepare(
+            "SELECT m.classroom_id, m.stake_address = c.owner_address AS is_owner,
+                    COALESCE(m.display_name,
+                             CASE WHEN m.stake_address = li.stake_address THEN li.display_name END)
+             FROM classroom_members m
+             JOIN classrooms c ON c.id = m.classroom_id
+             LEFT JOIN local_identity li ON li.id = 1
+             WHERE m.classroom_id IN (SELECT value FROM json_each(?1))
+               AND (m.stake_address = c.owner_address OR m.role = 'moderator')
+             ORDER BY m.joined_at, m.display_name",
+        )
+        .map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map(params![ids], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, bool>(1)?,
+                row.get::<_, Option<String>>(2)?,
+            ))
+        })
+        .map_err(|e| e.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())?;
+    for (classroom_id, is_owner, name) in rows {
+        let Some(classroom) = classrooms.iter_mut().find(|c| c.id == classroom_id) else {
+            continue;
+        };
+        let person = crate::domain::people::PersonRef {
+            display_name: name
+                .as_deref()
+                .and_then(crate::domain::people::clean_display_name),
+            ..Default::default()
+        };
+        if is_owner {
+            classroom.owner = Some(person);
+        } else {
+            classroom.moderators.push(person);
+        }
+    }
+    Ok(())
 }
 
 // ── Membership ─────────────────────────────────────────────────────
@@ -540,21 +623,25 @@ pub async fn classroom_request_join(
     let persisted_classroom_id = classroom_id.clone();
     let requester_address = w.stake_address.clone();
     let persisted_message = message.clone();
-    classroom_db(&state, "classroom.request-join", move |db| {
+    // The requester's own display name travels with the request, so the
+    // classroom can name them once approved.
+    let display_name = classroom_db(&state, "classroom.request-join", move |db| {
+        let display_name = crate::domain::people::own_snapshot(db.conn()).display_name;
         db.conn()
             .execute(
                 "INSERT OR IGNORE INTO classroom_join_requests \
-                 (id, classroom_id, stake_address, message, status, requested_at) \
-                 VALUES (?1, ?2, ?3, ?4, 'pending', datetime('now'))",
+                 (id, classroom_id, stake_address, display_name, message, status, requested_at) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, 'pending', datetime('now'))",
                 params![
                     persisted_request_id,
                     persisted_classroom_id,
                     requester_address,
+                    display_name,
                     persisted_message
                 ],
             )
             .map_err(|e| e.to_string())?;
-        Ok(())
+        Ok(display_name)
     })
     .await?;
 
@@ -578,7 +665,7 @@ pub async fn classroom_request_join(
             let event = ClassroomMetaEvent::JoinRequest {
                 classroom_id: classroom_id.clone(),
                 request_id,
-                display_name: None,
+                display_name,
                 message,
             };
             let _ = classroom_gossip::publish_meta(
@@ -608,7 +695,7 @@ pub async fn classroom_approve_member(
     let persisted_classroom_id = classroom_id.clone();
     let approved_address = stake_address.clone();
     let reviewer_address = w.stake_address.clone();
-    classroom_db(&state, "classroom.approve-member", move |db| {
+    let display_name = classroom_db(&state, "classroom.approve-member", move |db| {
         persist_member_approval(
             db,
             &persisted_classroom_id,
@@ -624,7 +711,7 @@ pub async fn classroom_approve_member(
         let event = ClassroomMetaEvent::MemberApproved {
             classroom_id: classroom_id.clone(),
             stake_address,
-            display_name: None,
+            display_name,
         };
         let _ = classroom_gossip::publish_meta(
             node,
@@ -1390,7 +1477,9 @@ pub async fn classroom_start_call(
     let request = crate::tutoring::manager::RoomRequest {
         session_id: call_id.clone(),
         title: title.clone(),
-        display_name: display_name.unwrap_or_else(|| w.stake_address.clone()),
+        display_name: super::tutoring::call_name(&state, display_name)
+            .await
+            .unwrap_or_default(),
         kind: crate::tutoring::call_kind::CallKind::Classroom,
         context_id: Some(classroom_id.clone()),
         devices: crate::tutoring::media::DeviceSelection {
@@ -1485,7 +1574,9 @@ pub async fn classroom_join_call(
     let request = crate::tutoring::manager::RoomRequest {
         session_id: call_id,
         title: format!("{classroom_name} call"),
-        display_name: display_name.unwrap_or_else(|| w.stake_address.clone()),
+        display_name: super::tutoring::call_name(&state, display_name)
+            .await
+            .unwrap_or_default(),
         kind: crate::tutoring::call_kind::CallKind::Classroom,
         context_id: Some(classroom_id.clone()),
         devices: crate::tutoring::media::DeviceSelection {
@@ -1739,6 +1830,74 @@ mod tests {
             crate::crypto::group_key::decrypt_message(&group_key, &ciphertext).unwrap(),
             b"private lesson"
         );
+    }
+
+    #[test]
+    fn classroom_cards_name_the_owner_and_moderators_never_an_address() {
+        let db = test_db();
+        db.conn()
+            .execute(
+                "INSERT INTO local_identity (id, stake_address, payment_address, display_name)
+                 VALUES (1, 'owner', 'addr', 'Asha Rao')",
+                [],
+            )
+            .unwrap();
+        db.conn()
+            .execute(
+                "INSERT INTO classroom_join_requests (id, classroom_id, stake_address, display_name) \
+                 VALUES ('request-mod', 'classroom-1', 'mod', 'Tom Lee'), \
+                        ('request-quiet', 'classroom-1', 'quiet', NULL)",
+                [],
+            )
+            .unwrap();
+        // The approved member keeps the name they asked to join under.
+        assert_eq!(
+            persist_member_approval(&db, "classroom-1", "mod", "owner")
+                .unwrap()
+                .as_deref(),
+            Some("Tom Lee")
+        );
+        assert_eq!(
+            persist_member_approval(&db, "classroom-1", "quiet", "owner").unwrap(),
+            None
+        );
+        persist_member_role_change(&db, "classroom-1", "mod", "moderator", "owner").unwrap();
+        persist_member_role_change(&db, "classroom-1", "quiet", "moderator", "owner").unwrap();
+
+        let mut rooms = [db
+            .conn()
+            .query_row(
+                "SELECT id, name, description, icon_emoji, owner_address, invite_code, status, \
+                 created_at, updated_at, NULL, NULL FROM classrooms WHERE id = 'classroom-1'",
+                [],
+                map_classroom_row,
+            )
+            .unwrap()];
+        attach_classroom_people(db.conn(), &mut rooms).unwrap();
+        // The owner row has no stored name, so this profile's own name stands in.
+        assert_eq!(
+            rooms[0]
+                .owner
+                .as_ref()
+                .and_then(|p| p.display_name.as_deref()),
+            Some("Asha Rao")
+        );
+        let moderators: Vec<Option<&str>> = rooms[0]
+            .moderators
+            .iter()
+            .map(|p| p.display_name.as_deref())
+            .collect();
+        assert_eq!(moderators.len(), 2);
+        assert!(moderators.contains(&Some("Tom Lee")));
+        assert!(
+            moderators.contains(&None),
+            "an unnamed moderator stays unnamed"
+        );
+        assert!(rooms[0]
+            .moderators
+            .iter()
+            .chain(rooms[0].owner.iter())
+            .all(|p| p.did.is_none() && p.display_name.as_deref() != Some("mod")));
     }
 
     #[test]

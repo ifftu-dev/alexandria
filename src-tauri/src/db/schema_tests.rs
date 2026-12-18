@@ -753,7 +753,8 @@ fn provisional_notifications_upgrade_preserves_data_and_backfills_call_kinds() {
             (78, "irl_reviews".into()),
             (79, "irl_delivery".into()),
             (80, "submission_review_context".into()),
-            (81, "irl_replacement_receipt".into())
+            (81, "irl_replacement_receipt".into()),
+            (82, "content_names".into())
         ]
     );
     let applied_at: String = db

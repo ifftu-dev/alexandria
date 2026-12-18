@@ -14,7 +14,7 @@ vi.mock('@/composables/useSkillAtlas', () => ({ useSkillAtlas: () => ({
 vi.mock('vue-router', () => ({ useRoute: () => ({ params: { id: 'course-1' } }), useRouter: () => ({ push: mocks.push }) }))
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 vi.mock('@/composables/useLocalApi', () => ({ useLocalApi: () => ({ invoke: mocks.invoke }) }))
-vi.mock('@/composables/useProfiles', () => ({ useProfiles: () => ({ stakeAddress: { value: 'author' } }) }))
+vi.mock('@/composables/useProfiles', () => ({ useProfiles: () => ({ stakeAddress: { value: 'author' } }), onProfileLocked: vi.fn() }))
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(async () => () => {}) }))
 vi.mock('@/components/course/EnrollPluginDialog.vue', () => ({ default: { template: '<div />' } }))
 
@@ -170,7 +170,7 @@ describe('course overview', () => {
     expect(mocks.push).toHaveBeenCalledWith({ path: `/learn/${course.id}`, query: { element: 'el-1' } })
   })
 
-  it('resolves linked skills with earned/ready states, truncates raw addresses, and lists required tools', async () => {
+  it('resolves linked skills with earned/ready states, never names the author by address, and lists required tools', async () => {
     course.status = 'published'
     course.content_cid = 'd'.repeat(64)
     course.author_address = 'stake_test1uzfnxnht5zu45z17z5vnyfxkf6l0ws6nyc4n33td8g7xumqutuvsr'
@@ -195,7 +195,8 @@ describe('course overview', () => {
     expect(wrapper.text()).toContain('courses.detail.earnedLabel')
     expect(wrapper.text()).toContain('courses.detail.readyLabel')
     expect(wrapper.text()).toContain('SQL Sandbox')
-    expect(wrapper.text()).toContain('stake_test1u…utuvsr')
+    expect(wrapper.text()).not.toContain('stake_test1u…utuvsr')
+    expect(wrapper.text()).toContain('common.byline.fallback.instructor')
 
     const skillButton = wrapper.findAll('button.cd-skill-row').find(b => b.text().includes('HTTP Lifecycle'))!
     await skillButton.trigger('click')

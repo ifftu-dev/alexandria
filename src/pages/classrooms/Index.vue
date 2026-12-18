@@ -6,6 +6,7 @@ import { useClassroom } from '@/composables/useClassroom'
 import { useSettings } from '@/composables/useSettings'
 import { ALL_LEARNING_WORKSPACE_ID, useWorkspaces } from '@/composables/useWorkspaces'
 import { AppBadge, AppButton, AppModal, MotionList } from '@/components/ui'
+import PersonByline from '@/components/ui/PersonByline.vue'
 import ClassroomCover from './ClassroomCover.vue'
 import WorkspaceSwitcherBar from '@/components/workspaces/WorkspaceSwitcherBar.vue'
 import {
@@ -186,6 +187,9 @@ async function handleCreate() {
             <span v-if="classroom.icon_emoji">{{ classroom.icon_emoji }} </span>{{ classroom.name }}
           </h3>
           <p v-if="classroom.description" class="text-sm text-muted-foreground line-clamp-2 break-words">{{ classroom.description }}</p>
+          <div v-if="classroom.owner || classroom.moderators?.length" class="text-xs text-muted-foreground">
+            <PersonByline :lead="classroom.owner" :co="classroom.moderators" role="owner" />
+          </div>
           <div class="mt-auto pt-3">
             <div class="border-t border-border pt-3 flex flex-wrap gap-2 items-center text-xs text-muted-foreground">
               <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true">

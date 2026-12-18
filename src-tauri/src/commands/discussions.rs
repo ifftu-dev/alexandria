@@ -122,7 +122,11 @@ pub async fn act_on_discussion(
             // Lamport revision per actor/target, persisted across restarts.
             conn.query_row("SELECT COALESCE(MAX(json_extract(signed_json,'$.payload.revision')),0)+1 FROM discussion_events WHERE entity_id=?1 AND actor_did=?2 AND accepted=1",params![id,actor.as_str()],|r|r.get::<_,i64>(0)).map_err(|e|e.to_string())?
         };
-        let mut payload=DiscussionPayload{version:1,network_id:network.clone(),actor_did:actor.as_str().to_owned(),entity_id:id.clone(),thread_id,parent_id:req.parent_id,subject_field_id:req.subject_field_id,nonce,revision,created_at:chrono::Utc::now().timestamp(),credential_proof_ids:proofs,qualification_proofs,action:req.action};
+        let mut payload=DiscussionPayload{version:1,network_id:network.clone(),actor_did:actor.as_str().to_owned(),entity_id:id.clone(),thread_id,parent_id:req.parent_id,subject_field_id:req.subject_field_id,nonce,revision,created_at:chrono::Utc::now().timestamp(),credential_proof_ids:proofs,qualification_proofs,action:req.action,actor_name:None};
+        // Posts, comments and edits carry the name the author publishes.
+        if !matches!(payload.action,DiscussionAction::Vote{..}|DiscussionAction::Report{..}|DiscussionAction::Delete) {
+            payload.actor_name=Some(crate::domain::people::own_snapshot(conn)).filter(|name|!name.is_empty());
+        }
         let id = if creating {discussions::creation_id(&payload)?} else {id};
         payload.entity_id=id.clone();
         if matches!(payload.action, DiscussionAction::Post{..}) {payload.thread_id=id.clone();}

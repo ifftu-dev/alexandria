@@ -30,7 +30,6 @@
     "noLessons": "Aún no hay lecciones",
     "details": "Detalles",
     "author": "Autor",
-    "unknown": "Desconocido",
     "contentId": "ID de contenido",
     "linkedSkills": "Habilidades vinculadas",
     "created": "Creado",
@@ -109,8 +108,7 @@
   },
   "card": {
     "tutorial": "Tutorial",
-    "course": "Curso",
-    "unknownAuthor": "Desconocido"
+    "course": "Curso"
   },
   "completion": {
     "witnessPending": "Testimonio opcional pendiente. Tus declaraciones locales están guardadas; el proceso se reanuda mientras este perfil esté desbloqueado.",

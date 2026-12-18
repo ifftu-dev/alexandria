@@ -343,6 +343,7 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
     { path: '/instructor', name: 'instructor-dashboard', component: () => import('@/pages/instructor/Dashboard.vue') },
     { path: '/instructor/composer/new', name: 'composer-new', component: () => import('@/pages/instructor/Composer.vue') },
     { path: '/tutoring', name: 'tutoring', component: () => import('@/pages/tutoring/Index.vue') },
+    { path: '/discussions', name: 'opinions', component: () => import('@/pages/opinions/Index.vue') },
     { path: '/discussions/new', name: 'opinion-create', component: () => import('@/pages/opinions/New.vue') },
     { path: '/instructor/courses', component: () => import('@/pages/instructor/MyCourses.vue') },
     { path: '/instructor/composer/:id', component: () => import('@/pages/instructor/Composer.vue') },

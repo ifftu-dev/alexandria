@@ -30,7 +30,6 @@
     "noLessons": "No lessons yet",
     "details": "Details",
     "author": "Author",
-    "unknown": "Unknown",
     "contentId": "Content ID",
     "linkedSkills": "Linked Skills",
     "created": "Created",
@@ -109,8 +108,7 @@
   },
   "card": {
     "tutorial": "Tutorial",
-    "course": "Course",
-    "unknownAuthor": "Unknown"
+    "course": "Course"
   },
   "completion": {
     "witnessPending": "Optional witness pending. Your local claims are saved; processing resumes while this profile is unlocked.",

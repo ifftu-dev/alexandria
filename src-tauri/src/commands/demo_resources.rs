@@ -206,6 +206,8 @@ pub(super) fn install_selected_rows(
             |r| r.get(0),
         )
         .map_err(|e| e.to_string())?;
+    // Examples are the profile's own, so they carry its own name.
+    let owner_name = crate::domain::people::own_snapshot(conn);
     crate::db::with_transaction(conn, || {
         for item in resources
             .media
@@ -277,7 +279,7 @@ pub(super) fn install_selected_rows(
                 .iter()
                 .filter_map(|m| m.skill_id.as_deref())
                 .collect();
-            let inserted = conn.execute("INSERT OR IGNORE INTO courses (id,title,description,author_address,tags,skill_ids,kind,status,provenance) VALUES (?1,?2,?3,?4,'[\"video\",\"bundled\"]',?5,'course','draft','ai_generated')", params![id,course.title,format!("AI-generated teaching videos with synthetic narration. {}",course.description),author,serde_json::to_string(&skills).map_err(|e|e.to_string())?]).map_err(|e| e.to_string())?;
+            let inserted = conn.execute("INSERT OR IGNORE INTO courses (id,title,description,author_address,tags,skill_ids,kind,status,provenance,author_name,author_username) VALUES (?1,?2,?3,?4,'[\"video\",\"bundled\"]',?5,'course','draft','ai_generated',?6,?7)", params![id,course.title,format!("AI-generated teaching videos with synthetic narration. {}",course.description),author,serde_json::to_string(&skills).map_err(|e|e.to_string())?,owner_name.display_name,owner_name.username]).map_err(|e| e.to_string())?;
             crate::commands::demo_courses::backfill_thumbnail(
                 conn,
                 &id,
@@ -316,7 +318,7 @@ pub(super) fn install_selected_rows(
             if inserted == 0 {
                 continue;
             }
-            conn.execute("INSERT INTO classroom_members (classroom_id,stake_address,role) VALUES (?1,?2,'owner')",params![id,author]).map_err(|e|e.to_string())?;
+            conn.execute("INSERT INTO classroom_members (classroom_id,stake_address,role,display_name) VALUES (?1,?2,'owner',?3)",params![id,author,owner_name.display_name]).map_err(|e|e.to_string())?;
             for (position, name) in room.channels.iter().enumerate() {
                 let channel_id = entity_id(&[&id, name]);
                 conn.execute("INSERT INTO classroom_channels (id,classroom_id,name,channel_type,position) VALUES (?1,?2,?3,'text',?4)",params![channel_id,id,name,position as i64]).map_err(|e|e.to_string())?;

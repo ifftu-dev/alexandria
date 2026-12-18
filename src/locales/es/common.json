@@ -175,5 +175,26 @@
       "title": "Conoce Sentinel",
       "body": "Algunas evaluaciones verifican la integridad en tu dispositivo. Los datos brutos de cámara y escritura se quedan aquí. Revisa los requisitos antes de empezar."
     }
+  },
+  "byline": {
+    "pair": "{first} y {second}",
+    "separator": ", ",
+    "more": "{first} +{count}",
+    "hostPrefix": "Anfitrión: {name}",
+    "with": "con {names}",
+    "fallback": {
+      "instructor": "Instructor",
+      "host": "Anfitrión",
+      "author": "Autor",
+      "owner": "Responsable",
+      "member": "Miembro"
+    },
+    "label": {
+      "instructor": "Impartido por {names}",
+      "host": "Organizado por {names}",
+      "author": "Publicado por {names}",
+      "owner": "Dirigido por {names}",
+      "member": "Con {names}"
+    }
   }
 }

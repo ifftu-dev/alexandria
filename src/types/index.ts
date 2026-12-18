@@ -172,6 +172,22 @@ export interface Course {
   /** Where this content came from. `"ai_generated"` marks seeded example
    *  content; `null`/missing means user-created. Added in migration 031. */
   provenance?: string | null
+  /** Short-form DID of the owner; this profile's own DID for its unpublished drafts. */
+  creator_did?: string | null
+  /** The owner's `@username` as published with the course (never set for a private profile). */
+  author_username?: string | null
+  /** Co-instructors from the course's public teaching roster (no teaching assistants). */
+  co_instructors?: PersonRef[]
+}
+
+/**
+ * A person a card credits: a name snapshot that travelled with the content,
+ * keyed by DID when one is known. Mirrors `domain::people::PersonRef`.
+ */
+export interface PersonRef {
+  did: string | null
+  display_name: string | null
+  username: string | null
 }
 
 // ---- Tutorials (standalone video) ----
@@ -1138,6 +1154,8 @@ export interface OpinionRow {
   /** Where this opinion came from. `"ai_generated"` marks seeded example
    *  content; `null`/missing means user-created. Added in migration 031. */
   provenance?: string | null
+  /** The author when this device can name them; never the stake address. */
+  author?: PersonRef
 }
 
 export interface PublishOpinionRequest {
@@ -1169,6 +1187,11 @@ export interface CatalogEntry {
   on_chain_tx: string | null
   /** `"course"` or `"tutorial"`. Older announcements default to `"course"`. */
   kind: string
+  /** The owner and team, once this device has fetched and verified the course document. */
+  author_did?: string | null
+  author_name?: string | null
+  author_username?: string | null
+  co_instructors?: PersonRef[]
 }
 
 // ---- Sync ----
@@ -2052,6 +2075,10 @@ export interface TutoringSessionInfo {
   kind: CallKind
   /** The classroom, interview or plugin element the call belongs to. */
   context_id: string | null
+  /** Who opened the room: this profile (with its DID) when it hosted, else the name the host announced. */
+  host?: PersonRef | null
+  /** Other names announced in the call. */
+  participants?: PersonRef[]
 }
 
 export interface TutoringPeer {
@@ -2396,6 +2423,9 @@ export interface Classroom {
   updated_at: string
   member_count: number | null
   my_role: 'owner' | 'moderator' | 'member' | null
+  /** The owner and moderators by name (classroom members carry no DID). */
+  owner?: PersonRef | null
+  moderators?: PersonRef[]
 }
 
 export interface ClassroomMember {
@@ -4642,6 +4672,8 @@ export interface DiscussionItem {
   parent_id: string | null
   subject_field_id: string
   author_did: string
+  /** The author's DID with the name they signed into this item. */
+  author: PersonRef
   content: DiscussionContent | null
   body: string
   created_at: number

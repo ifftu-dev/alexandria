@@ -31,6 +31,13 @@ pub struct TutoringSessionInfo {
     pub kind: CallKind,
     /// The classroom, interview or plugin element the call belongs to.
     pub context_id: Option<String>,
+    /// Who opened the room: this profile when it hosted (with its DID), else
+    /// the name the host announced in the call, once heard.
+    #[serde(default)]
+    pub host: Option<crate::domain::people::PersonRef>,
+    /// Other names announced in the call, without the host.
+    #[serde(default)]
+    pub participants: Vec<crate::domain::people::PersonRef>,
 }
 
 /// The unlocked profile's database, for a call's session rows.
@@ -91,7 +98,9 @@ pub async fn tutoring_create_room(
     let request = RoomRequest {
         session_id: session_id.clone(),
         title: title.clone(),
-        display_name: display_name.unwrap_or_else(|| title.clone()),
+        display_name: call_name(&state, display_name)
+            .await
+            .unwrap_or_else(|| title.clone()),
         kind,
         context_id: context_id.clone(),
         devices: DeviceSelection {
@@ -117,6 +126,8 @@ pub async fn tutoring_create_room(
         ended_at: None,
         kind,
         context_id,
+        host: None,
+        participants: Vec::new(),
     })
 }
 
@@ -153,7 +164,9 @@ pub async fn tutoring_join_room(
     let request = RoomRequest {
         session_id: session_id.clone(),
         title: title.clone(),
-        display_name: display_name.unwrap_or_else(|| title.clone()),
+        display_name: call_name(&state, display_name)
+            .await
+            .unwrap_or_else(|| title.clone()),
         kind,
         context_id: context_id.clone(),
         devices: DeviceSelection {
@@ -179,6 +192,8 @@ pub async fn tutoring_join_room(
         ended_at: None,
         kind,
         context_id,
+        host: None,
+        participants: Vec::new(),
     })
 }
 
@@ -354,7 +369,8 @@ pub async fn tutoring_list_sessions(
                 let mut stmt = db
                     .conn()
                     .prepare(
-                        "SELECT id, title, ticket, status, created_at, ended_at, kind, context_id
+                        "SELECT id, title, ticket, status, created_at, ended_at, kind, context_id,
+                             host_did, host_display_name, participant_names_json
                          FROM tutoring_sessions
                          ORDER BY created_at DESC
                          LIMIT 50",
@@ -373,6 +389,17 @@ pub async fn tutoring_list_sessions(
                             kind: CallKind::parse(row.get::<_, Option<String>>(6)?.as_deref())
                                 .unwrap_or(CallKind::Tutoring),
                             context_id: row.get(7)?,
+                            host: session_host(row.get(8)?, row.get(9)?),
+                            participants: row
+                                .get::<_, Option<String>>(10)?
+                                .and_then(|json| serde_json::from_str::<Vec<String>>(&json).ok())
+                                .unwrap_or_default()
+                                .into_iter()
+                                .map(|name| crate::domain::people::PersonRef {
+                                    display_name: Some(name),
+                                    ..Default::default()
+                                })
+                                .collect(),
                         })
                     })
                     .map_err(|e| e.to_string())?
@@ -382,6 +409,45 @@ pub async fn tutoring_list_sessions(
             },
         )
         .await
+}
+
+/// The name this device announces in a call: the one typed for it, else the
+/// profile's display name, else its `@username` (never for a private
+/// profile, which publishes no username).
+pub(crate) async fn call_name(
+    state: &State<'_, AppState>,
+    typed: Option<String>,
+) -> Option<String> {
+    if let Some(name) = typed.filter(|name| !name.trim().is_empty()) {
+        return Some(name);
+    }
+    state
+        .db_executor
+        .execute(
+            DatabaseWorkload::Learner,
+            state.profile_lease(),
+            "tutoring.call-name",
+            |db| {
+                let own = crate::domain::people::own_snapshot(db.conn());
+                Ok(own
+                    .display_name
+                    .or_else(|| own.username.map(|username| format!("@{username}"))))
+            },
+        )
+        .await
+        .ok()
+        .flatten()
+}
+
+fn session_host(
+    did: Option<String>,
+    display_name: Option<String>,
+) -> Option<crate::domain::people::PersonRef> {
+    (did.is_some() || display_name.is_some()).then_some(crate::domain::people::PersonRef {
+        did,
+        display_name,
+        username: None,
+    })
 }
 
 /// Check device availability (camera + audio) before joining a session.

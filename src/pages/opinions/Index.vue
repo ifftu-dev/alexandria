@@ -5,11 +5,12 @@ import ThreadThumbnail from '@/components/opinions/ThreadThumbnail.vue'
 import ThreadVotes from '@/components/opinions/ThreadVotes.vue'
 import ThreadMeta from '@/components/opinions/ThreadMeta.vue'
 import { AppButton, EmptyState } from '@/components/ui'
-import type { DiscussionItem, OpinionRow, SubjectFieldInfo } from '@/types'
+import type { DiscussionAccess, DiscussionItem, OpinionRow, SubjectFieldInfo } from '@/types'
 const { invoke } = useLocalApi()
 const threads = ref<DiscussionItem[]>([])
 const legacy = ref<OpinionRow[]>([])
 const fields = ref<SubjectFieldInfo[]>([])
+const actor = ref<string | null>(null)
 const field = ref('')
 const sort = ref('new')
 const error = ref('')
@@ -40,8 +41,8 @@ async function vote(item: DiscussionItem, value: number) {
 watch([field, sort], () => load())
 onMounted(async () => {
   try {
-    const [f, l] = await Promise.all([invoke<SubjectFieldInfo[]>('list_subject_fields'), invoke<OpinionRow[]>('list_opinions')])
-    fields.value = f; legacy.value = l
+    const [f, l, a] = await Promise.all([invoke<SubjectFieldInfo[]>('list_subject_fields'), invoke<OpinionRow[]>('list_opinions'), invoke<DiscussionAccess>('discussion_access').catch(() => null)])
+    fields.value = f; legacy.value = l; actor.value = a?.actor_did ?? null
     await load()
     timer = setInterval(() => { if (!busy.value && threads.value.length <= 200) void load() }, 10000)
   } catch (e) { error.value = String(e); loading.value = false }
@@ -68,7 +69,7 @@ onBeforeUnmount(() => { generation++; if (timer) clearInterval(timer) })
         <p v-if="loading" class="p-6 text-muted-foreground">{{ $t('opinions.threads.loading') }}</p>
         <div v-if="threads.length" class="divide-y divide-border/60 overflow-hidden rounded-xl bg-card shadow-sm">
           <article v-for="item in threads" :key="item.id" class="px-4 py-5 transition-colors hover:bg-muted/20 sm:px-5">
-            <ThreadMeta class="mb-3" :author="item.author_did" :created-at="item.created_at" :topic="names.get(item.subject_field_id)" />
+            <ThreadMeta class="mb-3" :author="{ ...item.author, did: item.author_did }" :created-at="item.created_at" :topic="names.get(item.subject_field_id)" :own="item.author_did === actor" />
             <router-link :to="`/discussions/${item.id}`" class="flex items-start justify-between gap-4"><div class="min-w-0"><h2 class="break-words text-base font-semibold leading-snug">{{ item.content?.title }}</h2><p class="mt-2 line-clamp-2 text-sm text-muted-foreground">{{ item.body }}</p><p v-if="item.content?.url" class="mt-1 truncate text-xs text-primary">{{ item.content.url }}</p></div><ThreadThumbnail :cid="item.content?.thumbnail_cid" :kind="item.content?.post_kind" :topic="item.subject_field_id" /></router-link>
             <div class="mt-3 flex flex-wrap items-center gap-3"><ThreadVotes :score="item.score" :vote="item.my_vote" :disabled="busy" @vote="vote(item, $event)" /><router-link :to="`/discussions/${item.id}`" class="text-xs font-medium text-muted-foreground">{{ $t('opinions.threads.comments', { count: item.comment_count }) }}</router-link><span class="ms-auto text-[11px] text-muted-foreground">{{ $t('opinions.threads.qualified') }}</span></div>
           </article>

@@ -21,7 +21,7 @@ function submit() {
 </script>
 <template>
   <article class="mt-6 min-w-0 border-s border-border/50" :class="depth > 2 ? 'ps-2 sm:ps-4' : 'ps-3 sm:ps-4'">
-    <div class="flex items-center gap-2"><button type="button" :aria-expanded="!collapsed" :aria-label="$t('opinions.threads.collapse')" class="flex h-6 w-6 shrink-0 items-center justify-center rounded text-xs text-muted-foreground hover:bg-muted" @click="collapsed = !collapsed">{{ collapsed ? '+' : '−' }}</button><ThreadMeta :author="item.author_did" :created-at="item.created_at" :own="item.author_did === actor" :edited="item.edited" /></div>
+    <div class="flex items-center gap-2"><button type="button" :aria-expanded="!collapsed" :aria-label="$t('opinions.threads.collapse')" class="flex h-6 w-6 shrink-0 items-center justify-center rounded text-xs text-muted-foreground hover:bg-muted" @click="collapsed = !collapsed">{{ collapsed ? '+' : '−' }}</button><ThreadMeta :author="{ ...item.author, did: item.author_did }" :created-at="item.created_at" :own="item.author_did === actor" :edited="item.edited" /></div>
     <template v-if="!collapsed">
       <p class="mt-3 whitespace-pre-wrap break-words text-sm leading-relaxed" :class="item.deleted ? 'italic text-muted-foreground' : ''">{{ item.deleted ? $t('opinions.threads.deletedComment') : item.body }}</p>
       <div v-if="!item.deleted" class="mt-3 flex flex-wrap items-center gap-3"><ThreadVotes :score="item.score" :vote="item.my_vote" :disabled="busy" @vote="emit('act', item, { kind: 'vote', value: $event })" /><button v-if="depth < 8" type="button" :disabled="!eligible || busy" class="text-xs font-medium text-muted-foreground disabled:opacity-40" @click="reply">{{ $t('opinions.threads.reply') }}</button>

@@ -42,6 +42,8 @@ pub enum CourseDocError {
     UntrustedJson(UntrustedJsonError),
     #[error("invalid plugin reference: {0}")]
     InvalidPluginReference(String),
+    #[error("invalid teaching roster: {0}")]
+    InvalidTeachingRoster(String),
 }
 
 /// Structural limits for an untrusted signed course document, checked before
@@ -112,6 +114,7 @@ pub fn sign_course_document(
         kind: payload.kind.clone(),
         completion_policy: payload.completion_policy.clone(),
         tutor_policy: payload.tutor_policy.clone(),
+        teaching_roster: payload.teaching_roster.clone(),
         signature: hex::encode(signature.to_bytes()),
         public_key: hex::encode(public_key.to_bytes()),
     })
@@ -178,6 +181,11 @@ fn validate_payload(payload: &CourseDocumentPayload) -> Result<(), CourseDocErro
         }
         version => return Err(CourseDocError::UnsupportedVersion(version)),
     }
+    crate::domain::people::validate_teaching_roster(
+        &payload.teaching_roster,
+        payload.author_did.as_ref().map(|did| did.as_str()),
+    )
+    .map_err(CourseDocError::InvalidTeachingRoster)?;
     for element in payload.chapters.iter().flat_map(|c| &c.elements) {
         if let Some(plugin) = &element.plugin {
             validate_plugin_ref(plugin).map_err(|error| {
@@ -379,6 +387,7 @@ mod tests {
             created_at: 1700000000,
             updated_at: 1700100000,
             tutor_policy: alexandria_studio::model::TutorPolicy::default(),
+            teaching_roster: vec![],
         }
     }
 
@@ -555,6 +564,48 @@ mod tests {
         assert!(matches!(
             sign_course_document(&payload, &author_key),
             Err(CourseDocError::UnsupportedVersion(1))
+        ));
+    }
+
+    #[test]
+    fn the_teaching_roster_is_signed_and_must_start_with_the_author() {
+        use crate::domain::people::{NameSnapshot, TeachingRole, TeachingRosterMember};
+        let key = make_signing_key();
+        let co = crate::crypto::did::test_did(&SigningKey::from_bytes(&[9; 32]));
+        let mut payload = make_payload(&key);
+        let author = payload.author_did.clone().unwrap();
+        payload.teaching_roster = vec![
+            TeachingRosterMember::new(
+                author.as_str(),
+                TeachingRole::Owner,
+                NameSnapshot::sanitized(Some("Asha Rao"), Some("asha")),
+            ),
+            TeachingRosterMember::new(
+                co.as_str(),
+                TeachingRole::CoInstructor,
+                NameSnapshot::default(),
+            ),
+        ];
+        let signed = sign_course_document(&payload, &key).unwrap();
+        verify_course_document(&signed).unwrap();
+        let json = serde_json::to_string(&signed).unwrap();
+        let decoded = decode_course_document(json.as_bytes()).unwrap();
+        assert_eq!(decoded.teaching_roster, payload.teaching_roster);
+
+        let mut renamed = signed.clone();
+        renamed.teaching_roster[1].display_name = Some("Impostor".into());
+        assert!(matches!(
+            verify_course_document(&renamed),
+            Err(CourseDocError::InvalidSignature)
+        ));
+
+        let mut hijacked = payload.clone();
+        hijacked.teaching_roster.swap(0, 1);
+        hijacked.teaching_roster[0].role = TeachingRole::Owner;
+        hijacked.teaching_roster[1].role = TeachingRole::CoInstructor;
+        assert!(matches!(
+            sign_course_document(&hijacked, &key),
+            Err(CourseDocError::InvalidTeachingRoster(_))
         ));
     }
 

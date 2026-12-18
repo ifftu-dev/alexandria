@@ -1,7 +1,7 @@
 import type {
-  AppNotification, Chapter, ChatMessage, CourseTiming, ChatPreparedMessage, ChatThread, Classroom, ClassroomChannel, ClassroomMessage, Course, Element, Enrollment,
+  AppNotification, Chapter, ChatMessage, CourseTiming, ChatPreparedMessage, ChatThread, Classroom, ClassroomChannel, ClassroomMessage, Course, DiscussionItem, Element, Enrollment,
   Goal, GoalTemplate, GuardianLinkInfo, GuardianWardRequest, Identity, InterviewBundle, SkillInfo, StudioConnection, StudioDocument, TutoringSessionInfo,
-  TutoringSessionStatus,
+  PersonRef, TutoringSessionStatus,
 } from '@/types'
 import { familyPlannerFixture } from './familyPlannerFixture'
 import type { SettingEntry } from '@/composables/useSettings'
@@ -37,8 +37,18 @@ export function motionBackend({ tour = false, inCall = true, theme = 'light', lo
   tour?: boolean
   persistSettingsKey?: string | null
 } = {}) {
+  // Teaching teams: one co-instructor on the sorting course, three on graph search.
+  const coInstructors: Record<string, PersonRef[]> = {
+    'course-sorting': [{ did: 'did:fixture:tom', display_name: 'Tom Lee', username: 'tom' }],
+    'course-graphs': [
+      { did: 'did:fixture:tom', display_name: 'Tom Lee', username: 'tom' },
+      { did: 'did:fixture:kim', display_name: null, username: 'kim' },
+      { did: 'did:fixture:unnamed', display_name: null, username: null },
+    ],
+  }
   const course = (id: string, title: string, kind: 'course' | 'tutorial'): Course => ({
     id, title, kind, description: 'Fixture learning content', author_address: 'stake-instructor', author_name: 'Fixture instructor',
+    creator_did: 'did:fixture:instructor', author_username: 'fixture_instructor', co_instructors: coInstructors[id] ?? [],
     content_cid: null, thumbnail_cid: null, thumbnail_svg: null, tags: null, skill_ids: ['skill-sorting'],
     version: 1, status: 'published', published_at: '2026-11-01', on_chain_tx: null, created_at: '2026-11-01', updated_at: '2026-11-01',
   })
@@ -218,7 +228,12 @@ export function motionBackend({ tour = false, inCall = true, theme = 'light', lo
   const call: TutoringSessionStatus = { requires_guardian: false, session_id: 'session-fixture', session_title: 'Sorting help', ticket: 'ticket-fixture',
     peers: [], video_enabled: false, audio_enabled: true, screen_sharing: false, camera_name: null, started_at: Date.now() }
   const callInfo: TutoringSessionInfo = { id: call.session_id, title: call.session_title, ticket: call.ticket, status: 'active',
-    created_at: '2026-11-04', ended_at: null, kind: callKind, context_id: callKind === 'tutoring' ? null : 'interview-fixture' }
+    created_at: '2026-11-04', ended_at: null, kind: callKind, context_id: callKind === 'tutoring' ? null : 'interview-fixture',
+    host: { did: 'did:fixture:instructor', display_name: 'Fixture instructor', username: null }, participants: [] }
+  const pastCall: TutoringSessionInfo = { id: 'session-past', title: 'Graph search review', ticket: null, status: 'ended',
+    created_at: '2026-11-02', ended_at: '2026-11-02', kind: 'tutoring', context_id: null,
+    host: { did: 'did:fixture:tom', display_name: 'Tom Lee', username: null },
+    participants: [{ did: null, display_name: 'Asha', username: null }, { did: null, display_name: 'Ravi', username: null }] }
 
   const interview: InterviewBundle = {
     session: { id: 'interview-fixture', title: 'Algorithms interview', objective: null, role_assessment_id: null,
@@ -229,10 +244,24 @@ export function motionBackend({ tour = false, inCall = true, theme = 'light', lo
     participants: [], criteria: [], transcript: [], notes: [], followups: [],
   }
 
+  // Discussion threads: one by a named peer, one by this learner, one by someone no one has named.
+  const discussion = (id: string, title: string, author_did: string, author: PersonRef, created_at: number): DiscussionItem => ({
+    id, thread_id: id, parent_id: null, subject_field_id: 'cs', author_did, author,
+    content: { title, body: 'Fixture discussion body', post_kind: 'text', url: null, video_cid: null, thumbnail_cid: null },
+    body: 'Fixture discussion body', created_at, edited: false, deleted: false, score: 3, my_vote: 0, comment_count: 1,
+    reported: false, credential_proof_ids: [] })
+  const discussions = [
+    discussion('thread-peer', 'Which sort for nearly sorted data?', 'did:fixture:tom', { did: 'did:fixture:tom', display_name: 'Tom Lee', username: 'tom' }, 1_764_000_000),
+    discussion('thread-own', 'My notes on merge sort', 'did:fixture:learner', { did: 'did:fixture:learner', display_name: 'Motion learner', username: null }, 1_763_900_000),
+    discussion('thread-unnamed', 'Heaps in practice', 'did:fixture:unnamed', { did: 'did:fixture:unnamed', display_name: null, username: null }, 1_763_800_000),
+  ]
+
   // A classroom with one channel and a short conversation.
   const classroom: Classroom = { id: 'classroom-fixture', name: 'Algorithms club', description: null, icon_emoji: null,
     owner_address: 'stake-instructor', invite_code: null, status: 'active', created_at: '2026-11-01', updated_at: '2026-11-01',
-    member_count: 2, my_role: 'owner' }
+    member_count: 2, my_role: 'owner',
+    owner: { did: null, display_name: 'Fixture instructor', username: null },
+    moderators: [{ did: null, display_name: 'Tom Lee', username: null }] }
   const channel: ClassroomChannel = { id: 'channel-general', classroom_id: classroom.id, name: 'general', description: null,
     channel_type: 'text', position: 0, created_at: '2026-11-01' }
   const classroomMessages: ClassroomMessage[] = ['Welcome to the club', 'Bring one sorting puzzle'].map((content, index) => ({
@@ -280,11 +309,11 @@ export function motionBackend({ tour = false, inCall = true, theme = 'light', lo
     search_history_list: { searches: [], items: [] }, search_history_record: null,
     assessment_plan_goal: { steps: [] }, instructor_inbox: [], instructor_overview: [],
     list_subject_fields: [{ id: 'cs', name: 'Computer Science' }],
-    discussion_access: { eligible_fields: ['cs'], governed_fields: ['cs'] }, search_catalog: [], decision_search: {},
+    discussion_access: { actor_did: 'did:fixture:learner', eligible_fields: ['cs'], governed_fields: ['cs'] }, search_catalog: [], decision_search: {},
     chat_status: { assessment_active: false }, chat_get_draft: '',
     get_wallet_info: { stake_address: 'stake-instructor', payment_address: 'payment-fixture', has_mnemonic_backup: true },
     interview_get: interview, interview_panel_status: null,
-    tutoring_list_sessions: [callInfo], tutoring_peers: [], tutoring_send_chat: null,
+    tutoring_list_sessions: [callInfo, pastCall], tutoring_peers: [], tutoring_send_chat: null,
     classroom_list: [classroom], classroom_get: classroom, classroom_list_channels: [channel], classroom_get_active_call: null, classroom_list_join_requests: [], classroom_subscribe: null,
     classroom_list_members: [{ classroom_id: classroom.id, stake_address: 'stake-instructor', role: 'owner', display_name: 'Fixture instructor', joined_at: '2026-11-01' }],
     studio_get_course: { id: 'studio-course-sorting', revision: 1, value: { audience: '', prerequisites: '', outcome: '', initial_prompt: '',
@@ -295,6 +324,8 @@ export function motionBackend({ tour = false, inCall = true, theme = 'light', lo
     safety_inbox: [], safety_family_available: false,
     guardian_get_notebook: { display_name: 'Asha', cover: { cover_preset: 'paper_fox', cover_image: null, cover_story: '', accent_color: 'copper', chart_pattern: 'solid' }, highlight: null, last_received_at: null, recommendation: null },
     guardian_list_links: [child], guardian_get_child_activity: [], guardian_sync_now: 0,
+    resolve_display_names: {}, resolve_profiles: {},
+    list_discussions: discussions, list_opinions: [],
   }
 
   let searchPackReady = previewPack === 'ready'

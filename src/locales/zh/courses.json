@@ -30,7 +30,6 @@
     "noLessons": "还没有课时",
     "details": "详情",
     "author": "作者",
-    "unknown": "未知",
     "contentId": "内容 ID",
     "linkedSkills": "关联技能",
     "created": "创建于",
@@ -109,8 +108,7 @@
   },
   "card": {
     "tutorial": "教程",
-    "course": "课程",
-    "unknownAuthor": "未知"
+    "course": "课程"
   },
   "completion": {
     "witnessPending": "可选见证待处理。本地声明已保存；此个人资料解锁时将继续处理。",

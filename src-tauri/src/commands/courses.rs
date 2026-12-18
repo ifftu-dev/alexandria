@@ -44,64 +44,61 @@ fn list_courses_db(
     db: &crate::db::Database,
     status: Option<String>,
 ) -> Result<Vec<Course>, String> {
-    let (sql, param_values): (String, Vec<Box<dyn rusqlite::types::ToSql>>) = if let Some(ref s) =
-        status
-    {
-        (
-                "SELECT id, title, description, author_address, author_name, content_cid, thumbnail_cid, \
-                 thumbnail_svg, tags, skill_ids, version, status, published_at, on_chain_tx, created_at, updated_at, kind, provenance \
-                 FROM courses WHERE status = ?1 ORDER BY updated_at DESC"
-                    .to_string(),
-                vec![Box::new(s.clone())],
-            )
-    } else {
-        (
-                "SELECT id, title, description, author_address, author_name, content_cid, thumbnail_cid, \
-                 thumbnail_svg, tags, skill_ids, version, status, published_at, on_chain_tx, created_at, updated_at, kind, provenance \
-                 FROM courses ORDER BY updated_at DESC"
-                    .to_string(),
-                vec![],
-            )
-    };
-
-    let params_ref: Vec<&dyn rusqlite::types::ToSql> =
-        param_values.iter().map(|v| v.as_ref()).collect();
-
+    let sql =
+        format!("{COURSE_SELECT} WHERE ?1 IS NULL OR c.status = ?1 ORDER BY c.updated_at DESC");
     let mut stmt = db.conn().prepare(&sql).map_err(|e| e.to_string())?;
-
     let courses = stmt
-        .query_map(params_ref.as_slice(), |row| {
-            let tags_json: Option<String> = row.get(8)?;
-            let skill_ids_json: Option<String> = row.get(9)?;
-
-            Ok(Course {
-                id: row.get(0)?,
-                title: row.get(1)?,
-                description: row.get(2)?,
-                author_address: row.get(3)?,
-                author_name: row.get(4)?,
-                content_cid: row.get(5)?,
-                thumbnail_cid: row.get(6)?,
-                thumbnail_svg: row.get(7)?,
-                tags: tags_json.and_then(|j| serde_json::from_str(&j).ok()),
-                skill_ids: skill_ids_json.and_then(|j| serde_json::from_str(&j).ok()),
-                version: row.get(10)?,
-                status: row.get(11)?,
-                published_at: row.get(12)?,
-                on_chain_tx: row.get(13)?,
-                created_at: row.get(14)?,
-                updated_at: row.get(15)?,
-                kind: row
-                    .get::<_, Option<String>>(16)?
-                    .unwrap_or_else(|| "course".into()),
-                provenance: row.get::<_, Option<String>>(17)?,
-            })
-        })
+        .query_map(params![status], map_course_row)
         .map_err(|e| e.to_string())?
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| e.to_string())?;
-
     Ok(courses)
+}
+
+/// The columns [`map_course_row`] reads. The owner DID falls back to this
+/// profile's own DID for a course it authored and has not yet published.
+pub(crate) const COURSE_SELECT: &str = "SELECT c.id, c.title, c.description, c.author_address, \
+     c.author_name, c.content_cid, c.thumbnail_cid, c.thumbnail_svg, c.tags, c.skill_ids, c.version, \
+     c.status, c.published_at, c.on_chain_tx, c.created_at, c.updated_at, c.kind, c.provenance, \
+     COALESCE(c.creator_did, CASE WHEN c.author_address = li.stake_address \
+         THEN NULLIF((SELECT value FROM app_settings WHERE key = 'identity.local_did'), '') END), \
+     c.author_username, c.co_instructors_json \
+     FROM courses c LEFT JOIN local_identity li ON li.id = 1";
+
+pub(crate) fn map_course_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Course> {
+    let json_list = |index: usize| -> rusqlite::Result<Option<Vec<String>>> {
+        Ok(row
+            .get::<_, Option<String>>(index)?
+            .and_then(|json| serde_json::from_str(&json).ok()))
+    };
+    Ok(Course {
+        id: row.get(0)?,
+        title: row.get(1)?,
+        description: row.get(2)?,
+        author_address: row.get(3)?,
+        author_name: row.get(4)?,
+        content_cid: row.get(5)?,
+        thumbnail_cid: row.get(6)?,
+        thumbnail_svg: row.get(7)?,
+        tags: json_list(8)?,
+        skill_ids: json_list(9)?,
+        version: row.get(10)?,
+        status: row.get(11)?,
+        published_at: row.get(12)?,
+        on_chain_tx: row.get(13)?,
+        created_at: row.get(14)?,
+        updated_at: row.get(15)?,
+        kind: row
+            .get::<_, Option<String>>(16)?
+            .unwrap_or_else(|| "course".into()),
+        provenance: row.get(17)?,
+        creator_did: row.get(18)?,
+        author_username: row.get(19)?,
+        co_instructors: row
+            .get::<_, Option<String>>(20)?
+            .and_then(|json| serde_json::from_str(&json).ok())
+            .unwrap_or_default(),
+    })
 }
 
 /// Get a single course by ID.
@@ -122,45 +119,14 @@ pub async fn get_course(
 }
 
 fn get_course_db(db: &crate::db::Database, course_id: &str) -> Result<Option<Course>, String> {
-    let result = db.conn().query_row(
-        "SELECT id, title, description, author_address, author_name, content_cid, thumbnail_cid, \
-         thumbnail_svg, tags, skill_ids, version, status, published_at, on_chain_tx, created_at, updated_at, kind, provenance \
-         FROM courses WHERE id = ?1",
-        params![course_id],
-        |row| {
-            let tags_json: Option<String> = row.get(8)?;
-            let skill_ids_json: Option<String> = row.get(9)?;
-
-            Ok(Course {
-                id: row.get(0)?,
-                title: row.get(1)?,
-                description: row.get(2)?,
-                author_address: row.get(3)?,
-                author_name: row.get(4)?,
-                content_cid: row.get(5)?,
-                thumbnail_cid: row.get(6)?,
-                thumbnail_svg: row.get(7)?,
-                tags: tags_json
-                    .and_then(|j| serde_json::from_str(&j).ok()),
-                skill_ids: skill_ids_json
-                    .and_then(|j| serde_json::from_str(&j).ok()),
-                version: row.get(10)?,
-                status: row.get(11)?,
-                published_at: row.get(12)?,
-                on_chain_tx: row.get(13)?,
-                created_at: row.get(14)?,
-                updated_at: row.get(15)?,
-                kind: row.get::<_, Option<String>>(16)?.unwrap_or_else(|| "course".into()),
-                provenance: row.get::<_, Option<String>>(17)?,
-            })
-        },
-    );
-
-    match result {
-        Ok(course) => Ok(Some(course)),
-        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
-        Err(e) => Err(e.to_string()),
-    }
+    db.conn()
+        .query_row(
+            &format!("{COURSE_SELECT} WHERE c.id = ?1"),
+            params![course_id],
+            map_course_row,
+        )
+        .optional()
+        .map_err(|e| e.to_string())
 }
 
 /// Create a new course (authored by the local user).
@@ -214,10 +180,11 @@ fn create_course_db(db: &crate::db::Database, req: CreateCourseRequest) -> Resul
         Some(svg) => Some(validate_cover_svg(svg)?),
     };
 
+    let author = crate::domain::people::own_snapshot(db.conn());
     db.conn()
         .execute(
-            "INSERT INTO courses (id, title, description, author_address, tags, skill_ids, kind, thumbnail_svg) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            "INSERT INTO courses (id, title, description, author_address, tags, skill_ids, kind, thumbnail_svg, author_name, author_username) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
             params![
                 id,
                 req.title,
@@ -227,6 +194,8 @@ fn create_course_db(db: &crate::db::Database, req: CreateCourseRequest) -> Resul
                 skill_ids_json,
                 kind,
                 thumbnail_svg,
+                author.display_name,
+                author.username,
             ],
         )
         .map_err(|e| e.to_string())?;
@@ -703,6 +672,8 @@ pub(crate) async fn prepare_course_document_core(
             let updated_at = chrono::Utc::now().timestamp();
             let tutor_policy = alexandria_studio::store::tutor_policy(db.conn(), &course.id)
                 .map_err(|error| error.to_string())?;
+            let teaching_roster =
+                crate::course_staff::public_teaching_roster(db.conn(), &course.id, &author_did);
 
             Ok((
                 CourseDocumentPayload {
@@ -722,6 +693,7 @@ pub(crate) async fn prepare_course_document_core(
                     kind: course.kind.clone(),
                     completion_policy,
                     tutor_policy,
+                    teaching_roster,
                 },
                 inline_lessons,
                 lesson_plugin_ids,
@@ -891,6 +863,9 @@ pub(crate) async fn prepare_course_document_core(
                 completion_policy_json.as_deref(),
                 publish,
             )?;
+            if publish {
+                record_published_names(db.conn(), &update_course_id, &payload.teaching_roster)?;
+            }
 
             if !published_terms.is_empty() {
                 db.conn().execute("INSERT OR IGNORE INTO irl_release_proofs VALUES(?1,?2)", params![content_hash, release_proof]).map_err(|e| e.to_string())?;
@@ -1068,6 +1043,22 @@ fn record_course_document_binding(
     Ok(())
 }
 
+/// Keep the author's own card in step with the roster it just signed.
+fn record_published_names(
+    conn: &rusqlite::Connection,
+    course_id: &str,
+    roster: &[crate::domain::people::TeachingRosterMember],
+) -> Result<(), String> {
+    if let Some(owner) = roster.first() {
+        conn.execute(
+            "UPDATE courses SET author_name = ?2, author_username = ?3 WHERE id = ?1",
+            params![course_id, owner.display_name, owner.username],
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    crate::course_staff::store_co_instructors(conn, course_id, roster).map_err(|e| e.to_string())
+}
+
 /// Update the local draft policy that will be covered by the next signed
 /// course publication. Passing `None` clears it. Published documents and
 /// existing enrollments remain immutable.
@@ -1167,37 +1158,9 @@ fn parse_datetime_to_unix(datetime_str: &str) -> i64 {
 /// Internal helper: fetch a course by ID from the connection.
 fn get_course_by_id(conn: &rusqlite::Connection, id: &str) -> Result<Course, String> {
     conn.query_row(
-        "SELECT id, title, description, author_address, author_name, content_cid, thumbnail_cid, \
-         thumbnail_svg, tags, skill_ids, version, status, published_at, on_chain_tx, created_at, updated_at, kind, provenance \
-         FROM courses WHERE id = ?1",
+        &format!("{COURSE_SELECT} WHERE c.id = ?1"),
         params![id],
-        |row| {
-            let tags_json: Option<String> = row.get(8)?;
-            let skill_ids_json: Option<String> = row.get(9)?;
-
-            Ok(Course {
-                id: row.get(0)?,
-                title: row.get(1)?,
-                description: row.get(2)?,
-                author_address: row.get(3)?,
-                author_name: row.get(4)?,
-                content_cid: row.get(5)?,
-                thumbnail_cid: row.get(6)?,
-                thumbnail_svg: row.get(7)?,
-                tags: tags_json
-                    .and_then(|j| serde_json::from_str(&j).ok()),
-                skill_ids: skill_ids_json
-                    .and_then(|j| serde_json::from_str(&j).ok()),
-                version: row.get(10)?,
-                status: row.get(11)?,
-                published_at: row.get(12)?,
-                on_chain_tx: row.get(13)?,
-                created_at: row.get(14)?,
-                updated_at: row.get(15)?,
-                kind: row.get::<_, Option<String>>(16)?.unwrap_or_else(|| "course".into()),
-                provenance: row.get::<_, Option<String>>(17)?,
-            })
-        },
+        map_course_row,
     )
     .map_err(|e| e.to_string())
 }

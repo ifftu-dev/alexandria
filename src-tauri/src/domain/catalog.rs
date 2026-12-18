@@ -86,4 +86,15 @@ pub struct CatalogEntry {
     /// `"course"` or `"tutorial"`.
     #[serde(default = "default_kind")]
     pub kind: String,
+    /// The owner, as named by the verified course document once this device
+    /// has fetched it; all `None` before then.
+    #[serde(default)]
+    pub author_did: Option<String>,
+    #[serde(default)]
+    pub author_name: Option<String>,
+    #[serde(default)]
+    pub author_username: Option<String>,
+    /// Co-instructors from the same document's teaching roster.
+    #[serde(default)]
+    pub co_instructors: Vec<crate::domain::people::PersonRef>,
 }

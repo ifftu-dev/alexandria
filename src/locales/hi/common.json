@@ -175,5 +175,26 @@
       "title": "Sentinel से मिलें",
       "body": "कुछ परीक्षाओं की निष्पक्षता इसी डिवाइस पर जाँची जाती है। कैमरे और टाइपिंग का कच्चा डेटा यहीं रहता है। पहले ज़रूरतें पढ़ लें।"
     }
+  },
+  "byline": {
+    "pair": "{first} और {second}",
+    "separator": ", ",
+    "more": "{first} +{count}",
+    "hostPrefix": "होस्ट: {name}",
+    "with": "साथ में {names}",
+    "fallback": {
+      "instructor": "प्रशिक्षक",
+      "host": "होस्ट",
+      "author": "लेखक",
+      "owner": "संचालक",
+      "member": "सदस्य"
+    },
+    "label": {
+      "instructor": "{names} द्वारा पढ़ाया गया",
+      "host": "{names} द्वारा होस्ट किया गया",
+      "author": "{names} द्वारा पोस्ट किया गया",
+      "owner": "{names} द्वारा संचालित",
+      "member": "साथ में {names}"
+    }
   }
 }

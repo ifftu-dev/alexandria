@@ -5,6 +5,7 @@ import { useLocalApi } from '@/composables/useLocalApi'
 import { useRouter } from 'vue-router'
 import { useTutoringRoom } from '@/composables/useTutoringRoom'
 import { EmptyState } from '@/components/ui'
+import PersonByline from '@/components/ui/PersonByline.vue'
 import SessionPlanner from '@/components/tutoring/SessionPlanner.vue'
 import { useAccountStatus } from '@/composables/useAccountStatus'
 import { useProfiles } from '@/composables/useProfiles'
@@ -269,6 +270,9 @@ function formatDate(iso: string) {
         </span>
         <div class="flex-1 min-w-0">
           <p class="font-semibold text-foreground">{{ activeSession.title }}</p>
+          <div v-if="activeSession.host" class="text-xs text-muted-foreground">
+            <PersonByline :lead="activeSession.host" mode="host" bare />
+          </div>
           <p class="text-xs text-muted-foreground">{{ $t('tutoring.lobby.rejoinHint') }}</p>
         </div>
         <svg class="h-5 w-5 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -342,6 +346,9 @@ function formatDate(iso: string) {
           </div>
           <div class="flex-1 min-w-0">
             <p class="text-sm font-medium text-foreground truncate">{{ session.title }}</p>
+            <div v-if="session.host || session.participants?.length" class="flex min-w-0 text-xs text-muted-foreground">
+              <PersonByline :lead="session.host" :co="session.participants" mode="host" bare />
+            </div>
             <p class="text-xs text-muted-foreground">{{ formatDate(session.created_at) }}</p>
           </div>
           <span

@@ -5,6 +5,8 @@ import { useI18n } from 'vue-i18n'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { useCredentials } from '@/composables/useCredentials'
 import { AppButton, EmptyState } from '@/components/ui'
+import PersonByline from '@/components/ui/PersonByline.vue'
+import { courseLead } from '@/utils/byline'
 import { sanitizeSvg } from '@/utils/sanitize'
 import CoverOverlays from '@/components/course/CoverOverlays.vue'
 import { useCourseTimings } from '@/composables/useCourseTimings'
@@ -344,6 +346,9 @@ async function load() {
                     <h3 class="text-base font-semibold leading-tight">
                       {{ courseMap[enrollment.course_id]?.title ?? enrollment.course_id }}
                     </h3>
+                    <div v-if="courseMap[enrollment.course_id]" class="mt-1 text-xs text-muted-foreground">
+                      <PersonByline :lead="courseLead(courseMap[enrollment.course_id]!)" :co="courseMap[enrollment.course_id]!.co_instructors" bare />
+                    </div>
                     <p
                       v-if="courseMap[enrollment.course_id]?.description"
                       class="mt-1.5 text-sm text-muted-foreground line-clamp-2"

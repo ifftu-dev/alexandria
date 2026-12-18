@@ -256,6 +256,8 @@ pub(crate) fn import_selected(
             |r| r.get(0),
         )
         .map_err(|e| e.to_string())?;
+    // Examples are the profile's own drafts, so they carry its own name.
+    let owner_name = crate::domain::people::own_snapshot(conn);
     crate::db::with_transaction(conn, || {
         let mut created = 0;
         for course in corpus.courses.iter().filter(|c| {
@@ -284,8 +286,8 @@ pub(crate) fn import_selected(
             };
             let chapters = plan_chapters(&id, course)?;
             let inserted = conn.execute(
-                "INSERT OR IGNORE INTO courses (id,title,description,author_address,tags,skill_ids,thumbnail_svg,kind,status,provenance) VALUES (?1,?2,?3,?4,?5,?6,?7,'course','draft','ai_generated')",
-                params![id,course.title,description,author,serde_json::to_string(&course.tags).map_err(|e|e.to_string())?,serde_json::to_string(&course.skill_ids).map_err(|e|e.to_string())?,course.thumbnail_svg],
+                "INSERT OR IGNORE INTO courses (id,title,description,author_address,tags,skill_ids,thumbnail_svg,kind,status,provenance,author_name,author_username) VALUES (?1,?2,?3,?4,?5,?6,?7,'course','draft','ai_generated',?8,?9)",
+                params![id,course.title,description,author,serde_json::to_string(&course.tags).map_err(|e|e.to_string())?,serde_json::to_string(&course.skill_ids).map_err(|e|e.to_string())?,course.thumbnail_svg,owner_name.display_name,owner_name.username],
             ).map_err(|e|e.to_string())?;
             backfill_thumbnail(
                 conn,

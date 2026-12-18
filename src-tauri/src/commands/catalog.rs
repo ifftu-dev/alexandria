@@ -48,13 +48,13 @@ fn search_catalog_db(
 
     if let Some(ref q) = query {
         conditions.push(format!(
-            "(title LIKE ?{idx} OR description LIKE ?{idx} OR tags LIKE ?{idx})"
+            "(k.title LIKE ?{idx} OR k.description LIKE ?{idx} OR k.tags LIKE ?{idx})"
         ));
         param_values.push(Box::new(format!("%{q}%")));
         idx += 1;
     }
     if let Some(ref a) = author {
-        conditions.push(format!("author_address = ?{idx}"));
+        conditions.push(format!("k.author_address = ?{idx}"));
         param_values.push(Box::new(a.clone()));
     }
     let where_clause = if conditions.is_empty() {
@@ -62,38 +62,12 @@ fn search_catalog_db(
     } else {
         format!("WHERE {}", conditions.join(" AND "))
     };
-    let sql = format!(
-        "SELECT course_id, title, description, author_address, content_cid, \
-         thumbnail_cid, tags, skill_ids, version, published_at, received_at, \
-         pinned, on_chain_tx, kind FROM catalog {where_clause} \
-         ORDER BY published_at DESC LIMIT {max}"
-    );
+    let sql = format!("{CATALOG_SELECT} {where_clause} ORDER BY k.published_at DESC LIMIT {max}");
     let params_ref: Vec<&dyn rusqlite::types::ToSql> =
         param_values.iter().map(|value| value.as_ref()).collect();
     let mut stmt = db.conn().prepare(&sql).map_err(|error| error.to_string())?;
     let entries = stmt
-        .query_map(params_ref.as_slice(), |row| {
-            let tags_json: Option<String> = row.get(6)?;
-            let skill_ids_json: Option<String> = row.get(7)?;
-            Ok(CatalogEntry {
-                course_id: row.get(0)?,
-                title: row.get(1)?,
-                description: row.get(2)?,
-                author_address: row.get(3)?,
-                content_cid: row.get(4)?,
-                thumbnail_cid: row.get(5)?,
-                tags: tags_json.and_then(|json| serde_json::from_str(&json).ok()),
-                skill_ids: skill_ids_json.and_then(|json| serde_json::from_str(&json).ok()),
-                version: row.get(8)?,
-                published_at: row.get(9)?,
-                received_at: row.get(10)?,
-                pinned: row.get::<_, i64>(11)? != 0,
-                on_chain_tx: row.get(12)?,
-                kind: row
-                    .get::<_, Option<String>>(13)?
-                    .unwrap_or_else(|| "course".into()),
-            })
-        })
+        .query_map(params_ref.as_slice(), map_catalog_row)
         .map_err(|error| error.to_string())?
         .collect::<Result<Vec<_>, _>>()
         .map_err(|error| error.to_string())?;
@@ -209,6 +183,7 @@ mod tests {
             kind: "course".into(),
             completion_policy: None,
             tutor_policy: Default::default(),
+            teaching_roster: vec![],
             signature: "verified-before-persistence".into(),
             public_key: "verified-before-persistence".into(),
         };
@@ -292,6 +267,57 @@ mod tests {
         }
     }
 
+    /// The signed roster's names reach the course row and the catalog entry
+    /// cards and search read from.
+    #[test]
+    fn hydrating_a_course_stores_its_team_names() {
+        use crate::domain::people::{NameSnapshot, TeachingRole, TeachingRosterMember};
+        let db = test_db();
+        let did = |seed: u8| {
+            crate::crypto::did::test_did(&ed25519_dalek::SigningKey::from_bytes(&[seed; 32]))
+        };
+        let (row, mut document) = hydrate_fixture();
+        document.author_did = Some(did(7));
+        document.teaching_roster = vec![
+            TeachingRosterMember::new(
+                did(7).as_str(),
+                TeachingRole::Owner,
+                NameSnapshot::sanitized(Some("Asha Rao"), Some("asha")),
+            ),
+            TeachingRosterMember::new(
+                did(8).as_str(),
+                TeachingRole::CoInstructor,
+                NameSnapshot::sanitized(None, Some("tom")),
+            ),
+        ];
+        insert_catalog_entry(
+            &db,
+            &row.course_id,
+            "Hydrated course",
+            &row.author_address,
+            "[]",
+        );
+        hydrate_catalog_course_db(db.conn(), &row, &document).unwrap();
+
+        let entry = get_catalog_entry_db(&db, &row.course_id).unwrap().unwrap();
+        assert_eq!(entry.author_did.as_deref(), Some(did(7).as_str()));
+        assert_eq!(entry.author_name.as_deref(), Some("Asha Rao"));
+        assert_eq!(entry.author_username.as_deref(), Some("asha"));
+        assert_eq!(entry.co_instructors.len(), 1);
+        assert_eq!(
+            entry.co_instructors[0].did.as_deref(),
+            Some(did(8).as_str())
+        );
+        assert_eq!(entry.co_instructors[0].username.as_deref(), Some("tom"));
+
+        // A later release without a co-instructor drops them from the card.
+        document.teaching_roster.truncate(1);
+        hydrate_catalog_course_db(db.conn(), &row, &document).unwrap();
+        let entry = search_catalog_db(&db, None, None, None).unwrap().remove(0);
+        assert!(entry.co_instructors.is_empty());
+        assert_eq!(entry.author_name.as_deref(), Some("Asha Rao"));
+    }
+
     /// Learning records anchor activity identifiers to the DID that created
     /// the course, so hydration keeps it, and keeps the first one it saw.
     #[test]
@@ -323,6 +349,7 @@ mod tests {
             kind: "course".into(),
             completion_policy: None,
             tutor_policy: Default::default(),
+            teaching_roster: vec![],
             signature: "verified-before-persistence".into(),
             public_key: "verified-before-persistence".into(),
         };
@@ -365,38 +392,51 @@ fn get_catalog_entry_db(
     course_id: &str,
 ) -> Result<Option<CatalogEntry>, String> {
     let result = db.conn().query_row(
-        "SELECT course_id, title, description, author_address, content_cid, \
-         thumbnail_cid, tags, skill_ids, version, published_at, received_at, \
-         pinned, on_chain_tx, kind FROM catalog WHERE course_id = ?1",
+        &format!("{CATALOG_SELECT} WHERE k.course_id = ?1"),
         params![course_id],
-        |row| {
-            let tags_json: Option<String> = row.get(6)?;
-            let skill_ids_json: Option<String> = row.get(7)?;
-            Ok(CatalogEntry {
-                course_id: row.get(0)?,
-                title: row.get(1)?,
-                description: row.get(2)?,
-                author_address: row.get(3)?,
-                content_cid: row.get(4)?,
-                thumbnail_cid: row.get(5)?,
-                tags: tags_json.and_then(|json| serde_json::from_str(&json).ok()),
-                skill_ids: skill_ids_json.and_then(|json| serde_json::from_str(&json).ok()),
-                version: row.get(8)?,
-                published_at: row.get(9)?,
-                received_at: row.get(10)?,
-                pinned: row.get::<_, i64>(11)? != 0,
-                on_chain_tx: row.get(12)?,
-                kind: row
-                    .get::<_, Option<String>>(13)?
-                    .unwrap_or_else(|| "course".into()),
-            })
-        },
+        map_catalog_row,
     );
     match result {
         Ok(entry) => Ok(Some(entry)),
         Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
         Err(error) => Err(error.to_string()),
     }
+}
+
+/// Catalog rows with the team named by the course document, once this device
+/// has verified and stored it.
+const CATALOG_SELECT: &str = "SELECT k.course_id, k.title, k.description, k.author_address, \
+     k.content_cid, k.thumbnail_cid, k.tags, k.skill_ids, k.version, k.published_at, \
+     k.received_at, k.pinned, k.on_chain_tx, k.kind, c.creator_did, c.author_name, \
+     c.author_username, c.co_instructors_json \
+     FROM catalog k LEFT JOIN courses c ON c.id = k.course_id";
+
+fn map_catalog_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<CatalogEntry> {
+    let json = |index: usize| -> rusqlite::Result<Option<String>> { row.get(index) };
+    Ok(CatalogEntry {
+        course_id: row.get(0)?,
+        title: row.get(1)?,
+        description: row.get(2)?,
+        author_address: row.get(3)?,
+        content_cid: row.get(4)?,
+        thumbnail_cid: row.get(5)?,
+        tags: json(6)?.and_then(|json| serde_json::from_str(&json).ok()),
+        skill_ids: json(7)?.and_then(|json| serde_json::from_str(&json).ok()),
+        version: row.get(8)?,
+        published_at: row.get(9)?,
+        received_at: row.get(10)?,
+        pinned: row.get::<_, i64>(11)? != 0,
+        on_chain_tx: row.get(12)?,
+        kind: row
+            .get::<_, Option<String>>(13)?
+            .unwrap_or_else(|| "course".into()),
+        author_did: row.get(14)?,
+        author_name: row.get(15)?,
+        author_username: row.get(16)?,
+        co_instructors: json(17)?
+            .and_then(|json| serde_json::from_str(&json).ok())
+            .unwrap_or_default(),
+    })
 }
 
 #[derive(Debug)]
@@ -517,11 +557,15 @@ pub(crate) fn hydrate_catalog_course_db(
             .transpose()
             .map_err(|error| error.to_string())?;
 
+        // The signed roster names the team. A document without one still
+        // names nobody else, so the previous names are cleared with it.
+        let owner = signed_doc.teaching_roster.first();
         conn.execute(
-            "INSERT INTO courses (id, title, description, author_address, content_cid, thumbnail_cid, tags, skill_ids, version, course_document_version, completion_policy_json, creator_did, kind, status, published_at, updated_at) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, 'published', datetime('now'), datetime('now')) \
+            "INSERT INTO courses (id, title, description, author_address, content_cid, thumbnail_cid, tags, skill_ids, version, course_document_version, completion_policy_json, creator_did, kind, author_name, author_username, status, published_at, updated_at) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, 'published', datetime('now'), datetime('now')) \
              ON CONFLICT(id) DO UPDATE SET \
              creator_did = COALESCE(courses.creator_did, excluded.creator_did), \
+             author_name = excluded.author_name, author_username = excluded.author_username, \
              title = excluded.title, description = excluded.description, kind = excluded.kind, \
              author_address = excluded.author_address, content_cid = excluded.content_cid, \
              thumbnail_cid = excluded.thumbnail_cid, tags = excluded.tags, \
@@ -543,9 +587,17 @@ pub(crate) fn hydrate_catalog_course_db(
                 completion_policy_json,
                 signed_doc.author_did.as_ref().map(|did| did.as_str()),
                 signed_doc.kind,
+                owner.and_then(|owner| owner.display_name.as_deref()),
+                owner.and_then(|owner| owner.username.as_deref()),
             ],
         )
         .map_err(|e| format!("upsert course failed: {e}"))?;
+        crate::course_staff::store_co_instructors(
+            conn,
+            &signed_doc.course_id,
+            &signed_doc.teaching_roster,
+        )
+        .map_err(|e| format!("store course team failed: {e}"))?;
 
         alexandria_studio::store::write_tutor_policy(
             conn,

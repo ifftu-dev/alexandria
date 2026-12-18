@@ -29,6 +29,18 @@ pub struct Course {
     /// Added in migration 031.
     #[serde(default)]
     pub provenance: Option<String>,
+    /// Short-form DID of the course owner: `courses.creator_did`, or this
+    /// profile's DID for a course it authored and has not yet published.
+    #[serde(default)]
+    pub creator_did: Option<String>,
+    /// The owner's `@username` as published with the course (never set for a
+    /// private profile). `author_name` holds their display name.
+    #[serde(default)]
+    pub author_username: Option<String>,
+    /// Co-instructors from the course's public teaching roster. Teaching
+    /// assistants are never listed.
+    #[serde(default)]
+    pub co_instructors: Vec<crate::domain::people::PersonRef>,
 }
 
 fn default_course_kind() -> String {

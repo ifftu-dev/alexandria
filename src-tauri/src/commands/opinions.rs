@@ -488,7 +488,10 @@ fn load_opinion_row(
         row_to_opinion,
     );
     match result {
-        Ok(row) => Ok(Some(row)),
+        Ok(mut row) => {
+            row.author = crate::domain::people::known_person_by_stake(conn, &row.author_address);
+            Ok(Some(row))
+        }
         Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
         Err(e) => Err(e.to_string()),
     }
@@ -519,6 +522,7 @@ fn row_to_opinion(row: &rusqlite::Row<'_>) -> rusqlite::Result<OpinionRow> {
         withdrawn_reason: row.get(14)?,
         on_chain_tx: row.get(15)?,
         provenance: row.get(16)?,
+        author: Default::default(),
     })
 }
 

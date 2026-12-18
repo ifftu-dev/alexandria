@@ -9,6 +9,8 @@ import { useLocalApi } from '@/composables/useLocalApi'
 import HomeQuickActions from '@/components/HomeQuickActions.vue'
 import { useAccountStatus } from '@/composables/useAccountStatus'
 import { AppButton, AppSwitch, EmptyState, StatusBadge } from '@/components/ui'
+import PersonByline from '@/components/ui/PersonByline.vue'
+import { courseLead } from '@/utils/byline'
 import PreferenceSourceBadge from '@/components/settings/PreferenceSourceBadge.vue'
 import {
   INSTRUCTOR_DENSITY_VALUES,
@@ -18,7 +20,7 @@ import {
   type InstructorDashboardDensity,
   type InstructorDashboardSort,
 } from '@/utils/rolePreferences'
-import type { CourseOverview, InboxItem } from '@/types'
+import type { Course, CourseOverview, InboxItem } from '@/types'
 
 const { invoke } = useLocalApi()
 const router = useRouter()
@@ -26,6 +28,8 @@ const { t } = useI18n()
 const { roles } = useAccountStatus()
 
 const overview = ref<CourseOverview[]>([])
+/** Local course rows, for each course's teaching team. */
+const coursesById = ref<Record<string, Course>>({})
 const inboxCount = ref(0)
 const loading = ref(true)
 const showPreferences = ref(false)
@@ -100,11 +104,13 @@ async function resetAllPreferences() {
 
 onMounted(async () => {
   try {
-    const [ov, inbox] = await Promise.all([
+    const [ov, inbox, courses] = await Promise.all([
       invoke<CourseOverview[]>('instructor_overview'),
       invoke<InboxItem[]>('instructor_inbox').catch(() => []),
+      invoke<Course[]>('list_courses', { status: null }).catch(() => []),
     ])
     overview.value = ov
+    coursesById.value = Object.fromEntries(courses.map(c => [c.id, c]))
     inboxCount.value = inbox.length
   } finally {
     loading.value = false
@@ -374,6 +380,9 @@ function score(c: CourseOverview): string {
               <td :class="cellPadding">
                 <span class="font-medium text-foreground">{{ c.title }}</span>
                 <span class="ms-2 rounded-full bg-muted px-1.5 py-0.5 text-[10px] uppercase text-muted-foreground">{{ c.kind }}</span>
+                <div v-if="coursesById[c.course_id]" class="mt-0.5 text-xs text-muted-foreground">
+                  <PersonByline :lead="courseLead(coursesById[c.course_id]!)" :co="coursesById[c.course_id]!.co_instructors" bare />
+                </div>
               </td>
               <td :class="cellPadding"><StatusBadge :status="c.status" /></td>
               <td :class="cellPadding" class="text-end">{{ c.enrollment_count }}</td>

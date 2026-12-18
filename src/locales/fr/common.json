@@ -175,5 +175,26 @@
       "title": "Découvrez Sentinel",
       "body": "Certaines évaluations utilisent des contrôles d’intégrité locaux. Les données brutes de caméra et de frappe restent ici. Consultez les exigences avant de commencer."
     }
+  },
+  "byline": {
+    "pair": "{first} et {second}",
+    "separator": ", ",
+    "more": "{first} +{count}",
+    "hostPrefix": "Hôte : {name}",
+    "with": "avec {names}",
+    "fallback": {
+      "instructor": "Formateur",
+      "host": "Hôte",
+      "author": "Auteur",
+      "owner": "Responsable",
+      "member": "Membre"
+    },
+    "label": {
+      "instructor": "Enseigné par {names}",
+      "host": "Animé par {names}",
+      "author": "Publié par {names}",
+      "owner": "Géré par {names}",
+      "member": "Avec {names}"
+    }
   }
 }
