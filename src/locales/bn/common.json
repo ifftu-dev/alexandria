@@ -175,5 +175,26 @@
       "title": "Sentinel পরিচিতি",
       "body": "কিছু পরীক্ষায় সততা যাচাই এই ডিভাইসে হয়। ক্যামেরা ও টাইপ করার মূল ডেটা এখানেই থাকে। আগে শর্ত দেখুন।"
     }
+  },
+  "byline": {
+    "pair": "{first} ও {second}",
+    "separator": ", ",
+    "more": "{first} +{count}",
+    "hostPrefix": "হোস্ট: {name}",
+    "with": "সঙ্গে {names}",
+    "fallback": {
+      "instructor": "প্রশিক্ষক",
+      "host": "হোস্ট",
+      "author": "লেখক",
+      "owner": "পরিচালক",
+      "member": "সদস্য"
+    },
+    "label": {
+      "instructor": "{names} পড়িয়েছেন",
+      "host": "{names} হোস্ট করেছেন",
+      "author": "{names} পোস্ট করেছেন",
+      "owner": "{names} পরিচালনা করেন",
+      "member": "সঙ্গে {names}"
+    }
   }
 }

@@ -192,5 +192,26 @@
       "title": "Meet Sentinel",
       "body": "Some assessments use on-device integrity checks. Raw camera and typing data stay here. Check the requirements before starting."
     }
+  },
+  "byline": {
+    "pair": "{first} and {second}",
+    "separator": ", ",
+    "more": "{first} +{count}",
+    "hostPrefix": "Host: {name}",
+    "with": "with {names}",
+    "fallback": {
+      "instructor": "Instructor",
+      "host": "Host",
+      "author": "Author",
+      "owner": "Owner",
+      "member": "Member"
+    },
+    "label": {
+      "instructor": "Taught by {names}",
+      "host": "Hosted by {names}",
+      "author": "Posted by {names}",
+      "owner": "Run by {names}",
+      "member": "With {names}"
+    }
   }
 }

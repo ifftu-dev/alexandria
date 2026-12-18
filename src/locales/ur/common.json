@@ -175,5 +175,26 @@
       "title": "Sentinel کا تعارف",
       "body": "بعض امتحانات میں دیانت کی جانچ اسی آلے پر ہوتی ہے۔ کیمرے اور ٹائپنگ کا خام ڈیٹا یہیں رہتا ہے۔ پہلے شرائط دیکھیں۔"
     }
+  },
+  "byline": {
+    "pair": "{first} اور {second}",
+    "separator": "، ",
+    "more": "{first} +{count}",
+    "hostPrefix": "میزبان: {name}",
+    "with": "ساتھ میں {names}",
+    "fallback": {
+      "instructor": "استاد",
+      "host": "میزبان",
+      "author": "مصنف",
+      "owner": "منتظم",
+      "member": "رکن"
+    },
+    "label": {
+      "instructor": "{names} کی تدریس",
+      "host": "{names} کی میزبانی",
+      "author": "{names} کی پوسٹ",
+      "owner": "{names} کے زیرِ انتظام",
+      "member": "ساتھ میں {names}"
+    }
   }
 }

@@ -175,5 +175,26 @@
       "title": "Sentinel పరిచయం",
       "body": "కొన్ని పరీక్షల్లో నిజాయితీని ఈ పరికరంలోనే తనిఖీ చేస్తారు. కెమెరా, టైపింగ్ ముడి డేటా ఇక్కడే ఉంటుంది. ముందుగా అవసరాలు చూడండి."
     }
+  },
+  "byline": {
+    "pair": "{first} మరియు {second}",
+    "separator": ", ",
+    "more": "{first} +{count}",
+    "hostPrefix": "హోస్ట్: {name}",
+    "with": "{names}తో",
+    "fallback": {
+      "instructor": "బోధకులు",
+      "host": "హోస్ట్",
+      "author": "రచయిత",
+      "owner": "నిర్వాహకులు",
+      "member": "సభ్యులు"
+    },
+    "label": {
+      "instructor": "{names} బోధించారు",
+      "host": "{names} హోస్ట్ చేశారు",
+      "author": "{names} పోస్ట్ చేశారు",
+      "owner": "{names} నిర్వహిస్తున్నారు",
+      "member": "{names}తో"
+    }
   }
 }

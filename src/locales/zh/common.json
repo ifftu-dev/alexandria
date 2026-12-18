@@ -175,5 +175,26 @@
       "title": "了解 Sentinel",
       "body": "部分考核会在本机进行诚信检查。原始摄像和打字数据保留在本机。开始前请查看要求。"
     }
+  },
+  "byline": {
+    "pair": "{first}和{second}",
+    "separator": "、",
+    "more": "{first} +{count}",
+    "hostPrefix": "主持人：{name}",
+    "with": "参与者：{names}",
+    "fallback": {
+      "instructor": "讲师",
+      "host": "主持人",
+      "author": "作者",
+      "owner": "创建者",
+      "member": "成员"
+    },
+    "label": {
+      "instructor": "授课：{names}",
+      "host": "主持：{names}",
+      "author": "发布者：{names}",
+      "owner": "负责人：{names}",
+      "member": "参与者：{names}"
+    }
   }
 }

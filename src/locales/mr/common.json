@@ -175,5 +175,26 @@
       "title": "Sentinel चा परिचय",
       "body": "काही परीक्षांत प्रामाणिकपणाची तपासणी उपकरणावर होते. कॅमेरा आणि टायपिंगचा मूळ डेटा इथेच राहतो. आधी अटी वाचा."
     }
+  },
+  "byline": {
+    "pair": "{first} आणि {second}",
+    "separator": ", ",
+    "more": "{first} +{count}",
+    "hostPrefix": "होस्ट: {name}",
+    "with": "सोबत {names}",
+    "fallback": {
+      "instructor": "प्रशिक्षक",
+      "host": "होस्ट",
+      "author": "लेखक",
+      "owner": "संचालक",
+      "member": "सदस्य"
+    },
+    "label": {
+      "instructor": "{names} यांनी शिकवले",
+      "host": "{names} यांनी होस्ट केले",
+      "author": "{names} यांनी पोस्ट केले",
+      "owner": "{names} यांच्याद्वारे संचालित",
+      "member": "सोबत {names}"
+    }
   }
 }
