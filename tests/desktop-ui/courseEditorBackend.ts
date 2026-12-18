@@ -223,7 +223,15 @@ export function courseEditorBackend(options: { fixture?: PackageFixtureName, cmi
       case 'list_chapters': return args.courseId === course.id ? [chapter] : []
       case 'list_elements': return elements.filter(item => item.chapter_id === args.chapterId).map(item => ({ ...item }))
       case 'list_element_skill_tags':
-      case 'list_skills': return []
+      case 'list_skills':
+      case 'list_subject_fields': return []
+      case 'update_course': {
+        const req = args.req as { title?: string, description?: string, thumbnail_svg?: string }
+        if (req.title) course.title = req.title
+        if (req.description !== undefined) course.description = req.description
+        if (req.thumbnail_svg !== undefined) course.thumbnail_svg = req.thumbnail_svg || null
+        return { ...course }
+      }
       case 'package_import': return importPackage(args.path)
       case 'package_get': return imported.has(String(args.hash)) ? structuredClone(stored) : null
       case 'create_element': {

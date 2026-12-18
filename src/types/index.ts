@@ -212,6 +212,8 @@ export interface CreateCourseRequest {
   skill_ids?: string[] | null
   /** 'course' (default) or 'tutorial'. */
   kind?: string | null
+  /** A cover drawn by `utils/courseCover.ts`. */
+  thumbnail_svg?: string | null
 }
 
 export interface UpdateCourseRequest {
@@ -220,6 +222,8 @@ export interface UpdateCourseRequest {
   tags?: string[] | null
   skill_ids?: string[] | null
   status?: string | null
+  /** Replaces the drawn cover; '' removes it. Refused while `thumbnail_cid` is set. */
+  thumbnail_svg?: string | null
 }
 
 export interface Chapter {

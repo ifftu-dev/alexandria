@@ -614,5 +614,47 @@
       "rejected": "La boîte du cours a rejeté cette décision.",
       "conflict": "Des décisions en conflit attendent l’examen de l’auteur du cours."
     }
+  },
+  "cover": {
+    "title": "Couverture",
+    "help": "Dessinez une couverture dans le style des cours d’exemple. Mélangez pour un autre motif, ou choisissez une image et une couleur.",
+    "change": "Changer la couverture",
+    "add": "Ajouter une couverture",
+    "none": "Aucune couverture",
+    "shuffle": "Mélanger",
+    "play": "Ajouter un bouton de lecture",
+    "colour": "Couleur",
+    "picture": "Image",
+    "use": "Utiliser cette couverture",
+    "remove": "Retirer la couverture",
+    "previewLabel": "Aperçu de la couverture : {picture}, {colour}",
+    "imageWins": "Ce cours a une image importée comme couverture. Elle est affichée à la place d’une couverture dessinée.",
+    "motifs": {
+      "tree": "Arbre",
+      "network": "Réseau",
+      "browser-code": "Fenêtre de code",
+      "browser-layout": "Mise en page",
+      "tiles-lock": "Cadenas sur des tuiles",
+      "tiles-path": "Chemin à travers des tuiles",
+      "venn": "Cercles qui se chevauchent",
+      "venn-people": "Personnes ensemble",
+      "venn-plus": "Signe plus",
+      "institution": "Colonnes",
+      "institution-highlight": "Colonnes, une mise en avant",
+      "speech-letters": "Conversation en deux écritures",
+      "speech-question": "Question dans une conversation",
+      "growth-chart": "Courbe de croissance",
+      "regression": "Droite de tendance",
+      "exchange": "Flèches dans les deux sens",
+      "bars": "Diagramme en barres"
+    },
+    "palettes": {
+      "indigo": "Indigo",
+      "teal": "Sarcelle",
+      "plum": "Prune",
+      "blue": "Bleu",
+      "ember": "Braise",
+      "violet": "Violet"
+    }
   }
 }

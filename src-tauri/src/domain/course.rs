@@ -46,6 +46,10 @@ pub struct CreateCourseRequest {
     /// draft tutorials as one-implicit-chapter courses.
     #[serde(default)]
     pub kind: Option<String>,
+    /// A cover drawn in the app (`src/utils/courseCover.ts`). Checked by
+    /// `validate_cover_svg`; rendering sanitises it again.
+    #[serde(default)]
+    pub thumbnail_svg: Option<String>,
 }
 
 /// Request to update an existing course.
@@ -56,6 +60,10 @@ pub struct UpdateCourseRequest {
     pub tags: Option<Vec<String>>,
     pub skill_ids: Option<Vec<String>>,
     pub status: Option<String>,
+    /// Replaces the drawn cover; an empty string removes it. Refused while
+    /// the course has an image cover (`thumbnail_cid`), which takes precedence.
+    #[serde(default)]
+    pub thumbnail_svg: Option<String>,
 }
 
 /// A chapter within a course.

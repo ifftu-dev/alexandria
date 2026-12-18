@@ -614,5 +614,47 @@
       "rejected": "El buzón del curso rechazó esta decisión.",
       "conflict": "Hay decisiones en conflicto pendientes de revisión por el autor."
     }
+  },
+  "cover": {
+    "title": "Portada",
+    "help": "Dibuja una portada al estilo de los cursos de ejemplo. Baraja para ver otro diseño o elige una imagen y un color.",
+    "change": "Cambiar portada",
+    "add": "Añadir portada",
+    "none": "Sin portada",
+    "shuffle": "Barajar",
+    "play": "Añadir un botón de reproducción",
+    "colour": "Color",
+    "picture": "Imagen",
+    "use": "Usar esta portada",
+    "remove": "Quitar portada",
+    "previewLabel": "Vista previa de la portada: {picture}, {colour}",
+    "imageWins": "Este curso tiene una imagen subida como portada. Se muestra en lugar de una portada dibujada.",
+    "motifs": {
+      "tree": "Árbol",
+      "network": "Red",
+      "browser-code": "Ventana de código",
+      "browser-layout": "Diseño de página",
+      "tiles-lock": "Candado sobre casillas",
+      "tiles-path": "Camino entre casillas",
+      "venn": "Círculos superpuestos",
+      "venn-people": "Personas juntas",
+      "venn-plus": "Signo más",
+      "institution": "Columnas",
+      "institution-highlight": "Columnas, una destacada",
+      "speech-letters": "Conversación en dos escrituras",
+      "speech-question": "Pregunta en una conversación",
+      "growth-chart": "Curva de crecimiento",
+      "regression": "Línea de tendencia",
+      "exchange": "Flechas en dos sentidos",
+      "bars": "Gráfico de barras"
+    },
+    "palettes": {
+      "indigo": "Índigo",
+      "teal": "Verde azulado",
+      "plum": "Ciruela",
+      "blue": "Azul",
+      "ember": "Brasa",
+      "violet": "Violeta"
+    }
   }
 }

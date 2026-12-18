@@ -9,13 +9,15 @@ import { computed, ref, toRaw, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useLocalApi } from '@/composables/useLocalApi'
-import { AppButton, AppInput, AppTabs, AppTextarea, ConfirmDialog, EmptyState, StatusBadge } from '@/components/ui'
+import { AppButton, AppInput, AppModal, AppTabs, AppTextarea, ConfirmDialog, EmptyState, StatusBadge } from '@/components/ui'
+import CoverPicker from '@/components/composer/CoverPicker.vue'
 import OutlinePanel from '@/components/composer/OutlinePanel.vue'
 import ElementEditorHost from '@/components/composer/ElementEditorHost.vue'
 import StudioRunPanel from '@/components/composer/StudioRunPanel.vue'
 import StudioDraftPanel from '@/components/composer/drafts/StudioDraftPanel.vue'
 import StudioDraftSetup from '@/components/composer/drafts/StudioDraftSetup.vue'
 import { useStudio } from '@/composables/useStudio'
+import { useCourseCover } from '@/composables/useCourseCover'
 import { useSettleIn } from '@/composables/useMotion'
 import type { DraftKind, CourseStudio, LessonFeedback, StudioDocument, StudioRun, TutorPolicy } from '@/types'
 import type {
@@ -24,11 +26,14 @@ import type {
   CourseCompletionPolicy,
   CreateCourseRequest,
   Element,
+  ElementSkillTag,
   PreviewReceipt,
   PublishCourseResult,
   UpdateCourseRequest,
 } from '@/types'
 import { IRL_REVIEW_PLUGIN_ID } from '@/utils/irlReviewConfig'
+import { defaultCoverOptions, generateCourseCover, type CourseCoverOptions } from '@/utils/courseCover'
+import { sanitizeSvg } from '@/utils/sanitize'
 
 const { invoke } = useLocalApi()
 const route = useRoute()
@@ -254,6 +259,9 @@ const newTitle = ref('')
 const newDescription = ref('')
 const newTagsCsv = ref('')
 const creating = ref(false)
+// New drafts start with a drawn cover; the creator can change or remove it.
+const newCover = ref<CourseCoverOptions | null>(defaultCoverOptions(route.query.kind === 'tutorial' ? 'tutorial' : 'course'))
+const newCoverSvg = computed(() => newCover.value ? sanitizeSvg(generateCourseCover(newCover.value)) : '')
 
 async function createDraft() {
   if (!newTitle.value.trim()) {
@@ -268,6 +276,7 @@ async function createDraft() {
       description: newDescription.value.trim() || null,
       tags: newTagsCsv.value.split(',').map(t => t.trim()).filter(Boolean),
       kind: kind.value,
+      thumbnail_svg: newCover.value ? generateCourseCover(newCover.value) : null,
     }
     const created = await invoke<Course>('create_course', { req })
     // Tutorials get their single implicit chapter up front.
@@ -373,6 +382,69 @@ async function saveMeta() {
   } finally {
     savingMeta.value = false
   }
+}
+
+// ── Cover ───────────────────────────────────────────────────────
+// A drawn cover is stored as the course's `thumbnail_svg`. An image cover
+// (`thumbnail_cid`) takes precedence, so the picker is not offered over one.
+const { fieldSlot } = useCourseCover()
+const coverOpen = ref(false)
+const coverOpening = ref(false)
+const coverInitial = ref<CourseCoverOptions>(defaultCoverOptions('course'))
+const coverRevision = ref(0)
+const savingCover = ref(false)
+const coverError = ref('')
+const courseCoverSvg = computed(() => course.value?.thumbnail_svg ? sanitizeSvg(course.value.thumbnail_svg) : '')
+const hasImageCover = computed(() => Boolean(course.value?.thumbnail_cid?.trim()))
+
+async function courseSkillIds(current: Course): Promise<string[]> {
+  const ids = new Set(current.skill_ids ?? [])
+  const tags = await Promise.all(Object.values(elements.value).flat().map(element =>
+    invoke<ElementSkillTag[]>('list_element_skill_tags', { elementId: element.id }).catch(() => [])))
+  for (const tag of tags.flat()) ids.add(tag.skill_id)
+  return [...ids]
+}
+
+async function openCover() {
+  coverError.value = ''
+  if (!course.value) {
+    coverInitial.value = newCover.value ?? defaultCoverOptions(kind.value)
+  } else {
+    coverOpening.value = true
+    try {
+      const slot = await fieldSlot(await courseSkillIds(course.value)).catch(() => null)
+      coverInitial.value = defaultCoverOptions(course.value.id, slot)
+    } finally {
+      coverOpening.value = false
+    }
+  }
+  coverRevision.value++
+  coverOpen.value = true
+}
+
+async function saveCover(svg: string) {
+  if (!course.value) return
+  savingCover.value = true
+  coverError.value = ''
+  try {
+    const req: UpdateCourseRequest = { thumbnail_svg: svg }
+    course.value = await invoke<Course>('update_course', { courseId: course.value.id, req })
+    coverOpen.value = false
+  } catch (e) {
+    coverError.value = String(e)
+  } finally {
+    savingCover.value = false
+  }
+}
+
+function applyCover(options: CourseCoverOptions) {
+  if (!course.value) { newCover.value = options; coverOpen.value = false; return }
+  void saveCover(generateCourseCover(options))
+}
+
+function removeCover() {
+  if (!course.value) { newCover.value = null; coverOpen.value = false; return }
+  void saveCover('')
 }
 
 // ── Element selection + mutation fan-in ─────────────────────────
@@ -517,6 +589,16 @@ async function deleteCourse() {
       <AppInput v-model="newTitle" :label="$t('instructor.compose.titleLabel')" :placeholder="$t('instructor.compose.titlePlaceholder')" />
       <AppTextarea v-model="newDescription" :label="$t('instructor.compose.descriptionLabel')" :rows="3" :placeholder="$t('instructor.compose.descriptionPlaceholder')" />
       <AppInput v-model="newTagsCsv" :label="$t('instructor.compose.tagsLabel')" :placeholder="$t('instructor.compose.tagsPlaceholder')" />
+      <div class="space-y-2">
+        <span class="block text-sm font-medium">{{ $t('instructor.cover.title') }}</span>
+        <div class="flex flex-wrap items-center gap-4">
+          <div v-if="newCover" class="composer-cover" data-new-cover v-html="newCoverSvg" />
+          <div v-else class="composer-cover composer-cover--empty" data-new-cover>{{ $t('instructor.cover.none') }}</div>
+          <AppButton type="button" variant="secondary" class="min-h-11" data-cover-open @click="openCover">
+            {{ newCover ? $t('instructor.cover.change') : $t('instructor.cover.add') }}
+          </AppButton>
+        </div>
+      </div>
       <p v-if="error" class="text-sm text-error">{{ error }}</p>
       <div class="flex gap-3">
         <AppButton type="button" :loading="creating" @click="createDraft">{{ $t('instructor.compose.createDraft') }}</AppButton>
@@ -538,7 +620,21 @@ async function deleteCourse() {
   <div v-else-if="course" class="space-y-5 min-w-0">
     <!-- Header -->
     <div class="flex flex-wrap items-start justify-between gap-4">
-      <div class="min-w-0">
+      <div class="flex min-w-0 max-w-full items-start gap-4">
+      <button
+        type="button"
+        class="composer-cover composer-cover--button pressable shrink-0"
+        :class="{ 'composer-cover--empty': !courseCoverSvg }"
+        :aria-label="courseCoverSvg ? t('instructor.cover.change') : t('instructor.cover.add')"
+        :aria-busy="coverOpening || undefined"
+        :disabled="coverOpening"
+        data-cover-open
+        @click="openCover"
+      >
+        <span v-if="courseCoverSvg" class="composer-cover__art" v-html="courseCoverSvg" />
+        <span v-else>{{ t('instructor.cover.add') }}</span>
+      </button>
+      <div class="min-w-0 flex-1">
         <div class="flex items-center gap-2 mb-1.5">
           <StatusBadge :status="course.status" />
           <span class="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
@@ -547,7 +643,7 @@ async function deleteCourse() {
           <span class="text-xs text-muted-foreground">v{{ course.version }}</span>
         </div>
         <button
-          class="group flex items-center gap-2 text-start"
+          class="group flex max-w-full items-center gap-2 text-start"
           :title="$t('instructor.compose.editMeta')"
           @click="openMetaEditor"
         >
@@ -559,6 +655,7 @@ async function deleteCourse() {
         <p v-if="course.description" class="mt-1 text-sm text-muted-foreground line-clamp-2">
           {{ course.description }}
         </p>
+      </div>
       </div>
       <div class="flex flex-wrap gap-2">
         <AppButton type="button"
@@ -820,4 +917,46 @@ async function deleteCourse() {
     :title="$t('instructor.compose.notFoundTitle')"
     :description="$t('instructor.compose.notFoundDesc')"
   />
+
+  <AppModal :open="coverOpen" :title="t('instructor.cover.title')" max-width="62rem" mobile-fullscreen @close="coverOpen = false">
+    <div v-if="hasImageCover" class="space-y-4" data-cover-image-wins>
+      <p class="text-sm text-muted-foreground">{{ t('instructor.cover.imageWins') }}</p>
+      <AppButton type="button" variant="secondary" class="min-h-11" @click="coverOpen = false">{{ t('common.actions.close') }}</AppButton>
+    </div>
+    <template v-else>
+      <CoverPicker
+        :key="coverRevision"
+        :initial="coverInitial"
+        :has-cover="course ? Boolean(course.thumbnail_svg) : newCover !== null"
+        :saving="savingCover"
+        @use="applyCover"
+        @remove="removeCover"
+        @cancel="coverOpen = false"
+      />
+      <p v-if="coverError" class="mt-3 text-sm text-error" role="alert">{{ coverError }}</p>
+    </template>
+  </AppModal>
 </template>
+
+<style scoped>
+.composer-cover {
+  width: 7.5rem;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: var(--radius);
+  border: 1px solid var(--app-border);
+}
+.composer-cover--button { display: grid; place-items: center; min-height: 44px; cursor: pointer; }
+.composer-cover--button:focus-visible { outline: 2px solid var(--app-ring); outline-offset: 2px; }
+.composer-cover--empty {
+  display: grid;
+  place-items: center;
+  padding: 0.25rem;
+  border-style: dashed;
+  font-size: 0.75rem;
+  text-align: center;
+  color: var(--app-muted-foreground);
+}
+.composer-cover__art { display: block; width: 100%; height: 100%; pointer-events: none; }
+.composer-cover :deep(svg) { display: block; width: 100%; height: 100%; }
+</style>

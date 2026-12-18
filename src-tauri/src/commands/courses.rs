@@ -209,11 +209,15 @@ fn create_course_db(db: &crate::db::Database, req: CreateCourseRequest) -> Resul
         Some("tutorial") => "tutorial",
         Some(other) => return Err(format!("unknown course kind '{other}'")),
     };
+    let thumbnail_svg = match req.thumbnail_svg.as_deref() {
+        None | Some("") => None,
+        Some(svg) => Some(validate_cover_svg(svg)?),
+    };
 
     db.conn()
         .execute(
-            "INSERT INTO courses (id, title, description, author_address, tags, skill_ids, kind) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            "INSERT INTO courses (id, title, description, author_address, tags, skill_ids, kind, thumbnail_svg) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
             params![
                 id,
                 req.title,
@@ -222,12 +226,50 @@ fn create_course_db(db: &crate::db::Database, req: CreateCourseRequest) -> Resul
                 tags_json,
                 skill_ids_json,
                 kind,
+                thumbnail_svg,
             ],
         )
         .map_err(|e| e.to_string())?;
 
     // Return the created course
     get_course_by_id(db.conn(), &id)
+}
+
+/// Largest drawn cover accepted; generated covers are under 8 KiB.
+const MAX_COVER_SVG_BYTES: usize = 64 * 1024;
+
+/// Accepts a drawn cover: one `<svg>` element of shapes, with no script,
+/// embedded document, event handler, style or external reference. The
+/// renderer sanitises it again; this keeps such content out of storage.
+fn validate_cover_svg(svg: &str) -> Result<String, String> {
+    if svg.len() > MAX_COVER_SVG_BYTES {
+        return Err("cover image is too large".into());
+    }
+    let trimmed = svg.trim();
+    let lower = trimmed.to_ascii_lowercase();
+    if !lower.starts_with("<svg ")
+        || !lower.ends_with("</svg>")
+        || lower.matches("<svg").count() != 1
+    {
+        return Err("cover must be a single SVG image".into());
+    }
+    const REFUSED: [&str; 8] = [
+        "<script",
+        "<foreignobject",
+        "<style",
+        "<image",
+        "<use",
+        "href",
+        "url(",
+        "<!",
+    ];
+    let has_handler = lower
+        .split(|c: char| c.is_ascii_whitespace())
+        .any(|token| token.starts_with("on") && token.contains('='));
+    if has_handler || REFUSED.iter().any(|needle| lower.contains(needle)) {
+        return Err("cover may only contain shapes".into());
+    }
+    Ok(trimmed.to_owned())
 }
 
 /// Update an existing course.
@@ -278,6 +320,25 @@ fn update_course_db(
         if status == "published" {
             set_clauses.push("published_at = datetime('now')");
         }
+    }
+    if let Some(ref svg) = req.thumbnail_svg {
+        let has_image: bool = db
+            .conn()
+            .query_row(
+                "SELECT COALESCE(TRIM(thumbnail_cid), '') <> '' FROM courses WHERE id = ?1",
+                [course_id],
+                |row| row.get(0),
+            )
+            .map_err(|e| e.to_string())?;
+        if has_image {
+            return Err("this course has an image cover, which is shown instead".into());
+        }
+        set_clauses.push("thumbnail_svg = ?");
+        values.push(Box::new(if svg.is_empty() {
+            None
+        } else {
+            Some(validate_cover_svg(svg)?)
+        }));
     }
 
     if set_clauses.is_empty() {
@@ -1210,6 +1271,84 @@ mod tests {
         assert_eq!(course.title, "Test Course");
         assert_eq!(course.status, "draft");
         assert_eq!(course.version, 1);
+    }
+
+    const COVER: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="100%" height="100%" aria-hidden="true"><rect x="0" y="0" width="640" height="360" rx="0" fill="#393e83" opacity="1"/></svg>"##;
+
+    fn cover_request(svg: &str) -> UpdateCourseRequest {
+        UpdateCourseRequest {
+            title: None,
+            description: None,
+            tags: None,
+            skill_ids: None,
+            status: None,
+            thumbnail_svg: Some(svg.into()),
+        }
+    }
+
+    #[test]
+    fn drawn_covers_are_created_replaced_and_removed() {
+        let db = test_db();
+        setup_identity(&db);
+        let created = create_course_db(
+            &db,
+            CreateCourseRequest {
+                title: "Covered".into(),
+                description: None,
+                tags: None,
+                skill_ids: None,
+                kind: Some("tutorial".into()),
+                thumbnail_svg: Some(COVER.into()),
+            },
+        )
+        .unwrap();
+        assert_eq!(created.thumbnail_svg.as_deref(), Some(COVER));
+        assert_eq!(created.kind, "tutorial");
+
+        let other = COVER.replace("#393e83", "#195656");
+        let updated = update_course_db(&db, &created.id, cover_request(&other)).unwrap();
+        assert_eq!(updated.thumbnail_svg, Some(other));
+        let cleared = update_course_db(&db, &created.id, cover_request("")).unwrap();
+        assert_eq!(cleared.thumbnail_svg, None);
+    }
+
+    #[test]
+    fn drawn_covers_refuse_active_content_and_never_replace_an_image_cover() {
+        let db = test_db();
+        setup_identity(&db);
+        insert_course(&db, "c1", "Course", "draft");
+        for bad in [
+            "<div></div>",
+            "<svg ><script>alert(1)</script></svg>",
+            "<svg ><foreignObject></foreignObject></svg>",
+            "<svg ><rect onclick=\"x()\"/></svg>",
+            "<svg ><image href=\"https://x\"/></svg>",
+            "<svg ><rect fill=\"url(#g)\"/></svg>",
+            "<svg ></svg><svg ></svg>",
+        ] {
+            assert!(
+                update_course_db(&db, "c1", cover_request(bad)).is_err(),
+                "{bad}"
+            );
+        }
+        let large = format!("<svg >{}</svg>", "<rect/>".repeat(10_000));
+        assert!(update_course_db(&db, "c1", cover_request(&large)).is_err());
+        assert_eq!(
+            get_course_by_id(db.conn(), "c1").unwrap().thumbnail_svg,
+            None
+        );
+
+        db.conn()
+            .execute(
+                "UPDATE courses SET thumbnail_cid = 'image-cid' WHERE id = 'c1'",
+                [],
+            )
+            .unwrap();
+        assert!(update_course_db(&db, "c1", cover_request(COVER)).is_err());
+        assert_eq!(
+            get_course_by_id(db.conn(), "c1").unwrap().thumbnail_svg,
+            None
+        );
     }
 
     #[test]
