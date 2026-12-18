@@ -181,7 +181,7 @@
   },
   "guardianGate": {
     "heading": "Un tutor debe activar tu cuenta",
-    "subtitle": "Como eres menor de 18 años, un padre o tutor debe aprobar tu cuenta desde su propio dispositivo antes de que puedas empezar a aprender. Todo lo que hagas en Alexandria será visible para ellos.",
+    "subtitle": "Como eres menor de 18 años, un padre o tutor debe aprobar tu cuenta desde su propio dispositivo antes de que puedas empezar a aprender. Primero verás su nombre y decidirás si compartes con esa persona las novedades de tu aprendizaje.",
     "howHeading": "Cómo funciona",
     "how1": "Comparte el código de invitación de abajo con tu padre o tutor.",
     "how2": "Ellos instalan Alexandria, crean un perfil de padre e introducen tu código.",
@@ -189,12 +189,17 @@
     "codeHeading": "Tu código de invitación de tutor",
     "generating": "Generando…",
     "newCode": "Nuevo código",
-    "codeHint": "Válido durante 7 días, de un solo uso. Trátalo como una contraseña: cualquiera que lo tenga puede convertirse en tu tutor.",
+    "codeHint": "De un solo uso, válido durante 7 días. Compártelo solo con tu padre, tu madre o tu tutor.",
     "copyCode": "Copiar código de invitación",
     "copied": "Copiado al portapapeles",
     "checking": "Comprobando…",
     "checkActivation": "Comprobar activación",
-    "backToProfiles": "Volver a los perfiles"
+    "backToProfiles": "Volver a los perfiles",
+    "statusStillPending": "Aún no está activada. Tu tutor todavía no ha completado el vínculo desde su dispositivo. Mantén esta pantalla abierta mientras introduce tu código.",
+    "statusConfirmOffer": "Aún no está activada. Ha llegado la solicitud de tu tutor: confírmala arriba para terminar.",
+    "statusWaitingGuardian": "Aún no está activada. Ya has confirmado; el dispositivo de tu tutor completará el vínculo en breve. Mantén ambos dispositivos conectados.",
+    "lastChecked": "Última comprobación: {time}.",
+    "checkFailed": "No se pudo comprobar la activación. Revisa tu conexión e inténtalo de nuevo."
   },
   "stepOf": "Paso {current} de {total}"
 }

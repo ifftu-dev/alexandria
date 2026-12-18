@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { useAccountStatus } from '@/composables/useAccountStatus'
 import { useProfiles } from '@/composables/useProfiles'
@@ -8,6 +9,7 @@ import { useP2P } from '@/composables/useP2P'
 import GuardianOffers from '@/components/guardian/GuardianOffers.vue'
 import Starfield from '@/components/auth/Starfield.vue'
 
+const { t, locale } = useI18n()
 const router = useRouter()
 const { refreshAccountStatus } = useAccountStatus()
 const { activeProfile, lockProfile } = useProfiles()
@@ -19,6 +21,18 @@ const { invoke } = useLocalApi()
 const { start: startP2P, startPolling } = useP2P()
 
 const checking = ref(false)
+const offersRef = ref<InstanceType<typeof GuardianOffers> | null>(null)
+// What the last Check activation found, so a tap that leaves the account
+// waiting, or fails, never looks like it did nothing.
+type CheckResult =
+  | { kind: 'waiting'; message: string; at: Date }
+  | { kind: 'failed'; at: Date }
+const checkResult = ref<CheckResult | null>(null)
+const checkedAt = computed(() => {
+  const result = checkResult.value
+  if (result?.kind !== 'waiting') return ''
+  return new Intl.DateTimeFormat(locale.value, { timeStyle: 'short' }).format(result.at)
+})
 const inviteCode = ref('')
 const inviteError = ref('')
 const generating = ref(false)
@@ -27,7 +41,8 @@ const copied = ref(false)
 let pollTimer: ReturnType<typeof setInterval> | null = null
 
 onMounted(async () => {
-  void ensureStillGated()
+  // Quietly: a result appears only for a check the learner asked for.
+  void ensureStillGated(true)
   pollTimer = setInterval(() => void ensureStillGated(true), 5000)
 })
 
@@ -38,6 +53,8 @@ onUnmounted(() => {
 async function ensureStillGated(silent = false) {
   if (!silent) checking.value = true
   try {
+    if (!silent) await offersRef.value?.refresh()
+    // A status that cannot be read comes back as null.
     const status = await refreshAccountStatus()
     if (status?.activation_state === 'active') {
       if (activeProfile.value?.local_child) {
@@ -46,10 +63,25 @@ async function ensureStillGated(silent = false) {
       } else {
         await router.replace('/home')
       }
+      return
     }
+    if (!silent) {
+      checkResult.value = status
+        ? { kind: 'waiting', message: waitingMessage(), at: new Date() }
+        : { kind: 'failed', at: new Date() }
+    }
+  } catch {
+    if (!silent) checkResult.value = { kind: 'failed', at: new Date() }
   } finally {
     if (!silent) checking.value = false
   }
+}
+
+function waitingMessage(): string {
+  const offers = offersRef.value?.offers ?? []
+  if (offers.some((o) => !o.confirmed)) return t('onboarding.guardianGate.statusConfirmOffer')
+  if (offers.some((o) => o.confirmed)) return t('onboarding.guardianGate.statusWaitingGuardian')
+  return t('onboarding.guardianGate.statusStillPending')
 }
 
 async function startPairing() {
@@ -99,7 +131,7 @@ async function backToProfiles() {
         <RouterLink class="block text-primary underline" to="/safety/help">{{ $t('guardian.safety.help') }}</RouterLink>
         <h1 class="text-2xl font-bold mb-2 text-foreground">{{ $t('onboarding.guardianGate.heading') }}</h1>
         <p class="text-sm text-muted-foreground mb-6">
-          {{ $t('guardian.consent.terms') }}
+          {{ $t('onboarding.guardianGate.subtitle') }}
         </p>
 
         <div class="card p-5 mb-5 text-start">
@@ -120,7 +152,7 @@ async function backToProfiles() {
           </ul>
         </div>
 
-        <GuardianOffers @waiting-for-peer="startPairing" />
+        <GuardianOffers ref="offersRef" @waiting-for-peer="startPairing" />
         <div class="card p-5 mb-5 text-start">
           <div class="flex items-center justify-between mb-2">
             <h2 class="text-sm font-semibold text-foreground">{{ $t('onboarding.guardianGate.codeHeading') }}</h2>
@@ -133,7 +165,7 @@ async function backToProfiles() {
             </button>
           </div>
           <p class="mb-2 text-xs text-muted-foreground">
-            {{ $t('guardian.consent.terms') }}
+            {{ $t('onboarding.guardianGate.codeHint') }}
           </p>
           <div v-if="inviteCode" class="space-y-2">
             <code class="block max-h-24 overflow-y-auto break-all rounded-lg bg-muted/30 p-3 font-mono text-xs text-foreground">{{ inviteCode }}</code>
@@ -156,6 +188,21 @@ async function backToProfiles() {
         >
           {{ checking ? $t('onboarding.guardianGate.checking') : $t('onboarding.guardianGate.checkActivation') }}
         </button>
+
+        <!-- Always present, so screen readers announce each new result. -->
+        <div
+          class="mt-3 text-sm"
+          :aria-live="checkResult?.kind === 'failed' ? 'assertive' : 'polite'"
+          data-testid="guardian-check-result">
+          <!-- Keyed by check time: a repeat of the same words is announced again. -->
+          <p v-if="checkResult?.kind === 'waiting'" :key="checkResult.at.getTime()" class="text-muted-foreground">
+            {{ checkResult.message }}
+            <span class="block mt-1 text-xs">{{ $t('onboarding.guardianGate.lastChecked', { time: checkedAt }) }}</span>
+          </p>
+          <p v-else-if="checkResult?.kind === 'failed'" :key="checkResult.at.getTime()" class="text-error">
+            {{ $t('onboarding.guardianGate.checkFailed') }}
+          </p>
+        </div>
 
         <button
           class="w-full mt-3 py-2 text-sm text-muted-foreground hover:text-foreground transition-colors"

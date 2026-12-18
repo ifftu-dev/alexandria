@@ -1898,3 +1898,27 @@ async fn two_network_offers_and_a_learner_planner_choice_stay_with_their_named_p
     sam.shutdown().await;
     jo.shutdown().await;
 }
+
+/// An invite carries every address the learner's device had, and some will be
+/// dead from where the adult is. One that is refused at once must not sink the
+/// offer while another still reaches the learner.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_refused_invite_address_does_not_fail_the_offer() {
+    let child = person("learner", "River", Some("2015-05-05"), "pending_guardian");
+    let sam = person("parent", "Sam", None, "active");
+    let (code, invite) = child_makes_invite(&child);
+    let request = parent_builds_link(&sam, "Sam", &invite, &code, "sam");
+    let (ward, _ward_store, _, _, ward_ep) = node(child).await;
+    let (sam, _sam_store, _, _, _) = node(sam).await;
+    // Nothing listens on port 1, so this dial is refused immediately.
+    let mut addresses: Vec<libp2p::Multiaddr> = vec!["/ip4/127.0.0.1/tcp/1".parse().unwrap()];
+    addresses.extend(ward_ep.addresses.iter().map(|a| a.parse().unwrap()));
+    let response = timeout(
+        Duration::from_secs(15),
+        sam.guardian_request_at(*ward.peer_id(), addresses, request),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert!(matches!(response, GuardianResponse::Acknowledged { .. }));
+}

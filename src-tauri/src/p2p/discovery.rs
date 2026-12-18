@@ -253,6 +253,23 @@ pub fn relay_circuit_addr_for(peer_id: &PeerId) -> Option<Multiaddr> {
         .and_then(|base| format!("{base}/p2p-circuit").parse().ok())
 }
 
+/// Make a relay reservation address dialable by a peer that may not be
+/// connected to that relay. A reservation is recorded relay-relative
+/// (`/p2p/<relay>/p2p-circuit`), which names no transport: the relay client
+/// refuses to dial it (`MissingRelayAddr`). When the network profile or the
+/// extra relays know the relay, return its full circuit address instead;
+/// anything else comes back unchanged.
+pub fn dialable_circuit_addr(addr: Multiaddr) -> Multiaddr {
+    use libp2p::multiaddr::Protocol;
+    let mut parts = addr.iter();
+    match (parts.next(), parts.next(), parts.next()) {
+        (Some(Protocol::P2p(relay)), Some(Protocol::P2pCircuit), None) => {
+            relay_circuit_addr_for(&relay).unwrap_or(addr)
+        }
+        _ => addr,
+    }
+}
+
 /// Bootstrap addresses for every relay in the network profile and every
 /// extra relay.
 pub fn bootstrap_peers() -> Vec<Multiaddr> {
@@ -461,6 +478,23 @@ mod tests {
             assert!(addr.is_some(), "should find circuit addr for known relay");
             assert!(addr.unwrap().to_string().contains("p2p-circuit"));
         }
+    }
+
+    #[test]
+    fn dialable_circuit_addr_gives_a_known_relay_its_transport() {
+        for id in relay_peer_ids() {
+            let relative: Multiaddr = format!("/p2p/{id}/p2p-circuit").parse().unwrap();
+            let full = dialable_circuit_addr(relative.clone());
+            assert_ne!(full, relative);
+            assert_eq!(Some(full), relay_circuit_addr_for(&id));
+        }
+        let unknown: Multiaddr =
+            "/p2p/12D3KooWDpJ7As7BWAwRMfu1VU2WCqNjvq387JEYKDBj4kx6nXTN/p2p-circuit"
+                .parse()
+                .unwrap();
+        assert_eq!(dialable_circuit_addr(unknown.clone()), unknown);
+        let direct: Multiaddr = "/ip4/192.168.1.10/tcp/4001".parse().unwrap();
+        assert_eq!(dialable_circuit_addr(direct.clone()), direct);
     }
 
     #[test]
