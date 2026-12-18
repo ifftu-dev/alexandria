@@ -103,9 +103,15 @@ pub async fn guardian_create_invite(state: State<'_, AppState>) -> Result<String
     let child_peer_id = status
         .peer_id
         .ok_or("P2P node has no PeerId yet — try again in a moment")?;
+    // Reservations are recorded relay-relative; the adult's device may not be
+    // connected to that relay, so carry each relay's full circuit address.
     let mut addresses: Vec<String> = status
         .relay_addresses
         .into_iter()
+        .map(|a| match a.parse() {
+            Ok(addr) => crate::p2p::discovery::dialable_circuit_addr(addr).to_string(),
+            Err(_) => a,
+        })
         .chain(status.listening_addresses)
         .filter(|a| !a.contains("/127.0.0.1/") && !a.contains("/::1/"))
         .collect();
@@ -337,10 +343,13 @@ async fn send_link_request(
         .child_peer_id
         .parse()
         .map_err(|e| format!("bad peer id in invite: {e}"))?;
+    // Codes made before invites carried full circuit addresses hold
+    // relay-relative ones, which cannot be dialed; repair them here.
     let addrs: Vec<libp2p::Multiaddr> = invite
         .addresses
         .iter()
         .filter_map(|a| a.parse().ok())
+        .map(crate::p2p::discovery::dialable_circuit_addr)
         .collect();
 
     let request = GuardianRequest::Link {
@@ -355,8 +364,7 @@ async fn send_link_request(
     let response = {
         let node = node_handle.lock().await;
         let node = node.as_ref().ok_or("P2P node not running")?;
-        let _ = node.connect_peer(peer, addrs).await;
-        node.guardian_request(peer, request)
+        node.guardian_request_at(peer, addrs, request)
             .await
             .map_err(|e| e.to_string())?
     };

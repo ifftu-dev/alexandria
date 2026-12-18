@@ -1871,6 +1871,13 @@ async fn swarm_event_loop(
                             .send_response(channel, response);
                     }
                     Some(SwarmCommand::SendGuardianRequest { peer, request, addresses, reply }) => {
+                        // Addresses passed with a request are fresh evidence
+                        // for their circuit routes, as for an explicit connect.
+                        for addr in &addresses {
+                            if let Ok(dial_addr) = addr.clone().with_p2p(peer) {
+                                circuit_retries.advertised(&dial_addr, peer);
+                            }
+                        }
                         let request_id = swarm
                             .behaviour_mut()
                             .guardian
@@ -3254,21 +3261,45 @@ impl P2pNode {
         peer: PeerId,
         request: super::guardian::GuardianRequest,
     ) -> Result<super::guardian::GuardianResponse, NetworkError> {
+        self.guardian_request_at(peer, Vec::new(), request).await
+    }
+
+    /// [`Self::guardian_request`], dialing `addresses` if not yet connected.
+    /// They go out as one dial, which fails only when every address fails.
+    /// Dialing them separately first would not do: the request-response
+    /// behaviour fails a queued request on the first failed dial to its
+    /// peer, even while another dial to that peer is still under way.
+    pub async fn guardian_request_at(
+        &self,
+        peer: PeerId,
+        addresses: Vec<libp2p::Multiaddr>,
+        request: super::guardian::GuardianRequest,
+    ) -> Result<super::guardian::GuardianResponse, NetworkError> {
         if matches!(
             &request,
             GuardianRequest::Link { .. } | GuardianRequest::ActivityPull { .. }
         ) {
-            self.require_sanitized_guardian(peer).await?;
+            self.require_sanitized_guardian_at(peer, addresses.clone())
+                .await?;
         }
-        self.exchange_guardian_request(peer, request).await
+        self.exchange_guardian_request(peer, addresses, request)
+            .await
     }
 
     pub(crate) async fn require_sanitized_guardian(
         &self,
         peer: PeerId,
     ) -> Result<(), NetworkError> {
+        self.require_sanitized_guardian_at(peer, Vec::new()).await
+    }
+
+    async fn require_sanitized_guardian_at(
+        &self,
+        peer: PeerId,
+        addresses: Vec<libp2p::Multiaddr>,
+    ) -> Result<(), NetworkError> {
         match self
-            .exchange_guardian_request(peer, GuardianRequest::SanitizedProtocol)
+            .exchange_guardian_request(peer, addresses, GuardianRequest::SanitizedProtocol)
             .await?
         {
             GuardianResponse::SanitizedProtocol => Ok(()),
@@ -3281,6 +3312,7 @@ impl P2pNode {
     async fn exchange_guardian_request(
         &self,
         peer: PeerId,
+        addresses: Vec<libp2p::Multiaddr>,
         request: GuardianRequest,
     ) -> Result<GuardianResponse, NetworkError> {
         if !self.running {
@@ -3289,7 +3321,7 @@ impl P2pNode {
         let (reply_tx, reply_rx) = oneshot::channel();
         self.command_tx
             .send(SwarmCommand::SendGuardianRequest {
-                addresses: Vec::new(),
+                addresses,
                 peer,
                 request,
                 reply: reply_tx,
