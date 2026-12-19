@@ -375,7 +375,7 @@ All signed gossip messages are JSON-encoded, wrapped in a signed envelope, and p
 | `sha256(data)` | SHA-256 | Envelope signature pre-hashing, DID multihash, HKDF-SHA256 key derivation |
 | `entity_id(parts)` | `hex(blake2b_256(parts.join("\|")))` | Deterministic IDs for courses, evidence, credentials |
 | Ed25519 | RFC 8032 via `ed25519-dalek` | Gossip envelopes, classical VC proofs, document signatures |
-| X-Wing (`AXW1`) | ML-KEM-768 + X25519 + HKDF-SHA256 + AES-256-GCM | Post-quantum hybrid public-key sealing to `#key-xwing` (`crypto::seal`: classroom group keys, independent safety help packets/permits, shared-tablet family planner key, Sentinel holdout shares, pending notification intents) |
+| X-Wing (`AXW1`) | ML-KEM-768 + X25519 + HKDF-SHA256 + AES-256-GCM | Post-quantum hybrid public-key sealing to `#key-xwing` (`crypto::seal`: classroom snapshots, which carry the classroom group key, independent safety help packets/permits, shared-tablet family planner key, Sentinel holdout shares, pending notification intents) |
 | AES-256-GCM | Authenticated symmetric encryption | Cross-device sync, guardian pairwise envelopes, independent safety `AXR1` replies, mobile vault |
 
 ### 6.3 Transports

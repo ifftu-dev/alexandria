@@ -537,14 +537,16 @@ Nodes subscribe/unsubscribe as they join/leave classrooms.
 
 ### Classroom End-to-End Encryption
 
-Classroom messages are encrypted with AES-256-GCM using a per-classroom group key:
+Classroom members are known by their short-form `did:peer:4`. A join request carries the requester's long-form DID document; the classroom accepts it only when the document's `#key-ed25519` is the key that signed the request, and records the DID the document hashes to. Classroom envelopes carry no stake address.
 
-1. **Key generation** — Owner generates a random AES-256 group key when the classroom is created.
-2. **Key distribution** — When a member is approved, the owner/moderator seals the group key to the new member's published `#key-xwing` (`did:peer:4`) using X-Wing hybrid KEM + AES-256-GCM (`AXW1` envelope) and broadcasts a `KeyDistribution` meta event.
-3. **Message encryption** — Senders encrypt message content with the group key. The `ClassroomMessagePayload` carries `encrypted: true` and `key_version` to identify the key used.
-4. **Key rotation** — On member removal (kick/leave), the group key is rotated and redistributed to remaining members. The `key_version` field is incremented.
+Classroom traffic is encrypted with AES-256-GCM under a per-classroom group key (`classroom::keys`):
 
-Database tables: `classroom_group_keys` (encrypted key + version per classroom), with legacy `x25519_public_key` columns on `classroom_members` and `local_identity` unused (sealing keys resolve from `did:peer:4` documents in `key_registry`).
+1. **Key generation** — the owner's device creates version 1 of a random 256-bit group key when the classroom is created.
+2. **Key distribution** — the key travels inside the owner's per-member classroom snapshot, which is sealed to the member's `#key-xwing` with X-Wing (`AXW1`). There is no separate key message.
+3. **Encryption** — every message and every membership event is sent as `{classroom_id, key_version, sealed}`, with associated data naming the classroom, the topic (message or meta) and the key version. Only a join request, a sealed snapshot and a notice addressed to one person travel without the group key; anything else that arrives unencrypted is dropped. A device keeps every key version it holds and never replaces or lowers one.
+4. **Key rotation** — when a member leaves or is removed, the owner's device creates the next key version, bumps the classroom revision and queues fresh snapshots for the remaining members. A member that sees a newer version than it holds asks the owner for a fresh copy.
+
+Database table: `classroom_group_keys` (one row per classroom and key version). The owner keeps each member's DID document on `classroom_members.did_document` so a new key can be sealed to them.
 
 ### Cross-Device Sync
 
