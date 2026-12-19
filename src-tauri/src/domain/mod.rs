@@ -38,4 +38,5 @@ pub mod talent_index;
 pub mod username_claim;
 pub mod vc;
 
+pub mod demo_governance;
 pub mod discussions;

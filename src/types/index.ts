@@ -4747,6 +4747,104 @@ export interface DiscussionAccess {
   governed_fields: string[]
 }
 
+// ---- Demo governance (test networks only; mirrors domain/demo_governance.rs) ----
+
+export type DemoProposalKind = 'taxonomy' | 'pass_mark'
+export type DemoProposalStatus = 'discussion' | 'voting' | 'passed' | 'rejected'
+export type DemoBallot = 'for' | 'against' | 'abstain'
+
+export interface DemoGovernanceView {
+  active: boolean
+  network_id: string
+  member: boolean
+  seats: number
+  needed: number
+  discussion_hours: number
+  voting_hours: number
+  people: DemoPerson[]
+  proposals: DemoProposal[]
+  now: number
+}
+
+export interface DemoPerson {
+  id: string
+  display_name: string | null
+  username: string | null
+  is_you: boolean
+  seat: number | null
+  joined_at: number
+}
+
+export interface DemoProposal {
+  id: string
+  kind: DemoProposalKind
+  status: DemoProposalStatus
+  change: DemoChange
+  summary: string
+  proposer_id: string
+  created_at: number
+  voting_opens_at: number
+  voting_closes_at: number
+  votes: DemoVote[]
+  tally: DemoTally
+  comments: DemoComment[]
+}
+
+export interface DemoChange {
+  adds?: 'skill' | 'subject' | null
+  name?: string | null
+  field?: string | null
+  field_icon?: string | null
+  subject?: string | null
+  prerequisite?: string | null
+  assessment?: string | null
+  skill?: string | null
+  from_percent?: number | null
+  to_percent?: number | null
+}
+
+export interface DemoVote {
+  person_id: string
+  ballot: DemoBallot | null
+  cast_at: number | null
+}
+
+export interface DemoTally {
+  yes: number
+  no: number
+  abstain: number
+  pending: number
+}
+
+export interface DemoComment {
+  id: string
+  parent_id: string | null
+  author_id: string
+  body: string
+  created_at: number
+}
+
+export interface DemoProposalDraft {
+  kind: DemoProposalKind
+  summary: string
+  adds?: 'skill' | 'subject' | null
+  name?: string | null
+  field_id?: string | null
+  subject_id?: string | null
+  prerequisite_id?: string | null
+  bank_id?: string | null
+  to_percent?: number | null
+}
+
+export interface DemoAssessmentOption {
+  bank_id: string
+  label: string
+  skill_name: string | null
+  field_icon: string | null
+  pass_percent: number
+  recent_scores: number[]
+}
+
 export interface SeedResource {
   id: string
   title: string

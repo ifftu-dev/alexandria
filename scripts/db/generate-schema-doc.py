@@ -53,6 +53,7 @@ DOMAINS = [
     ("Completion and endorsements", r"^(completion_|course_completion_endorsements$)"),
     ("Discussions", r"^(opinions|discussion_)"),
     ("Development test data", r"^(demo_opinion_examples|developer_discussion_drafts)$"),
+    ("Demo governance", r"^demo_governance_"),
     ("Decision diagnostics", r"^decision_shadow_samples$"),
     ("Reputation", r"^(reputation_|derived_skill_)"),
     ("Integrity (Sentinel)", r"^(integrity_|sentinel_)"),
