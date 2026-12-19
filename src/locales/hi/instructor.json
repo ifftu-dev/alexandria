@@ -554,8 +554,6 @@
     "teaching_assistant": "शिक्षण सहायक",
     "co_instructor": "सह-प्रशिक्षक",
     "remove": "स्टाफ सदस्य हटाएँ",
-    "staffDid": "स्टाफ DID",
-    "appoint": "स्टाफ सदस्य नियुक्त करें",
     "open": "समीक्षा खोलें",
     "claim": "ज़िम्मेदारी लेकर खोलें",
     "received": "स्टाफ को मिला · {time}",
@@ -634,7 +632,21 @@
       "conflict": "परस्पर विरोधी निर्णय पाठ्यक्रम लेखक की समीक्षा की प्रतीक्षा में हैं।"
     },
     "you": "आप",
-    "staffMember": "स्टाफ़ सदस्य"
+    "staffMember": "स्टाफ़ सदस्य",
+    "addToTeam": "टीम में जोड़ें",
+    "findPerson": "किसी व्यक्ति को खोजें",
+    "add": "जोड़ें",
+    "staffCount": "कोर्स स्टाफ़ · {count}",
+    "releasesGrades": "ग्रेड जारी करते हैं",
+    "idCopied": "ID कॉपी हो गई",
+    "moreFor": "{name} के लिए और विकल्प",
+    "on": "चालू",
+    "off": "बंद",
+    "makeCoInstructor": "सह-प्रशिक्षक बनाएँ",
+    "makeAssistant": "शिक्षण सहायक बनाएँ",
+    "copyId": "ID कॉपी करें",
+    "copyIdHint": "सहायता के लिए",
+    "nothingHere": "यहाँ कुछ नहीं है।"
   },
   "cover": {
     "title": "कवर",

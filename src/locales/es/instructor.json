@@ -554,8 +554,6 @@
     "teaching_assistant": "Ayudante docente",
     "co_instructor": "Codocente",
     "remove": "Retirar del equipo",
-    "staffDid": "DID del miembro",
-    "appoint": "Nombrar miembro",
     "open": "Abrir revisión",
     "claim": "Asumir y abrir",
     "received": "Recibido por el equipo {time}",
@@ -634,7 +632,21 @@
       "conflict": "Hay decisiones en conflicto pendientes de revisión por el autor."
     },
     "you": "Tú",
-    "staffMember": "Miembro del equipo"
+    "staffMember": "Miembro del equipo",
+    "addToTeam": "Añadir al equipo",
+    "findPerson": "Buscar una persona",
+    "add": "Añadir",
+    "staffCount": "Equipo del curso · {count}",
+    "releasesGrades": "publica notas",
+    "idCopied": "ID copiado",
+    "moreFor": "Más opciones para {name}",
+    "on": "Sí",
+    "off": "No",
+    "makeCoInstructor": "Hacer coinstructor",
+    "makeAssistant": "Hacer asistente docente",
+    "copyId": "Copiar ID",
+    "copyIdHint": "para soporte",
+    "nothingHere": "Nada aquí."
   },
   "cover": {
     "title": "Portada",

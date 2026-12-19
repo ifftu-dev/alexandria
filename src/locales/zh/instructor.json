@@ -554,8 +554,6 @@
     "teaching_assistant": "助教",
     "co_instructor": "协同教师",
     "remove": "移除成员",
-    "staffDid": "成员 DID",
-    "appoint": "任命成员",
     "open": "打开评审",
     "claim": "领取并打开",
     "received": "教学团队收到时间：{time}",
@@ -634,7 +632,21 @@
       "conflict": "冲突的决定正等待课程作者处理。"
     },
     "you": "你",
-    "staffMember": "课程人员"
+    "staffMember": "课程人员",
+    "addToTeam": "加入团队",
+    "findPerson": "查找某人",
+    "add": "添加",
+    "staffCount": "课程人员 · {count}",
+    "releasesGrades": "可发布成绩",
+    "idCopied": "ID 已复制",
+    "moreFor": "{name} 的更多操作",
+    "on": "开",
+    "off": "关",
+    "makeCoInstructor": "设为联合讲师",
+    "makeAssistant": "设为助教",
+    "copyId": "复制 ID",
+    "copyIdHint": "用于支持",
+    "nothingHere": "这里没有内容。"
   },
   "cover": {
     "title": "封面",

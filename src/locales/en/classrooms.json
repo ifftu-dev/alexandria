@@ -41,7 +41,6 @@
   },
   "settings": {
     "title": "Classroom Settings",
-    "general": "General",
     "inviteCode": "Invite",
     "inviteHint": "Share this invite. Whoever uses it asks to join, and you or a moderator decide.",
     "membersHeading": "Members",
@@ -83,6 +82,16 @@
       "hint": "Every member sees these.",
       "saved": "Saved. Members get the change next time they are online.",
       "saveFailed": "Could not save the changes."
+    },
+    "invite": {
+      "title": "Invite people",
+      "subtitle": "Find someone and copy the invite to send them, or copy it below.",
+      "find": "Find a person",
+      "action": "Invite",
+      "copyLink": "Copy an invite",
+      "copied": "Invite copied. Send it to anyone you want in this classroom.",
+      "copiedFor": "Invite copied. Send it to {name}.",
+      "message": "Join my classroom “{name}” on Alexandria. Choose “{join}” and paste this invite: {invite}"
     }
   },
   "nav": {

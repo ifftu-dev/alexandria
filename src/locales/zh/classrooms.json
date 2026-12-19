@@ -41,7 +41,6 @@
   },
   "settings": {
     "title": "教室设置",
-    "general": "常规",
     "inviteCode": "邀请",
     "inviteHint": "分享此邀请。使用它的人会申请加入，由你或管理员决定。",
     "membersHeading": "成员",
@@ -83,6 +82,16 @@
       "hint": "所有成员都能看到这些信息。",
       "saved": "已保存。成员下次在线时会收到更改。",
       "saveFailed": "无法保存更改。"
+    },
+    "invite": {
+      "title": "邀请他人",
+      "subtitle": "找到某人并复制邀请发给对方，或在下方复制。",
+      "find": "查找某人",
+      "action": "邀请",
+      "copyLink": "复制邀请",
+      "copied": "邀请已复制。发给你想邀请进这个课堂的人。",
+      "copiedFor": "邀请已复制。请发给 {name}。",
+      "message": "加入我在 Alexandria 上的课堂“{name}”。选择“{join}”并粘贴此邀请：{invite}"
     }
   },
   "nav": {

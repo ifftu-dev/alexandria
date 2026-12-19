@@ -554,8 +554,6 @@
     "teaching_assistant": "تدریسی معاون",
     "co_instructor": "شریک استاد",
     "remove": "رکن کو ہٹائیں",
-    "staffDid": "عملے کا DID",
-    "appoint": "رکن مقرر کریں",
     "open": "جائزہ کھولیں",
     "claim": "ذمہ داری لے کر کھولیں",
     "received": "عملے کو موصول ہوا · {time}",
@@ -634,7 +632,21 @@
       "conflict": "متضاد فیصلے کورس کے مصنف کے جائزے کے منتظر ہیں۔"
     },
     "you": "آپ",
-    "staffMember": "عملے کا رکن"
+    "staffMember": "عملے کا رکن",
+    "addToTeam": "ٹیم میں شامل کریں",
+    "findPerson": "کسی شخص کو تلاش کریں",
+    "add": "شامل کریں",
+    "staffCount": "کورس کا عملہ · {count}",
+    "releasesGrades": "گریڈ جاری کرتے ہیں",
+    "idCopied": "ID کاپی ہو گئی",
+    "moreFor": "{name} کے لیے مزید",
+    "on": "آن",
+    "off": "آف",
+    "makeCoInstructor": "شریک انسٹرکٹر بنائیں",
+    "makeAssistant": "تدریسی معاون بنائیں",
+    "copyId": "ID کاپی کریں",
+    "copyIdHint": "مدد کے لیے",
+    "nothingHere": "یہاں کچھ نہیں۔"
   },
   "cover": {
     "title": "سرورق",

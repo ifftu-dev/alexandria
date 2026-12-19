@@ -749,8 +749,6 @@
     "teaching_assistant": "Teaching assistant",
     "co_instructor": "Co-instructor",
     "remove": "Remove staff member",
-    "staffDid": "Staff DID",
-    "appoint": "Appoint staff member",
     "open": "Open review",
     "claim": "Claim and open",
     "received": "Received by staff {time}",
@@ -829,7 +827,21 @@
       "conflict": "Conflicting decisions are waiting for the course author."
     },
     "you": "You",
-    "staffMember": "Staff member"
+    "staffMember": "Staff member",
+    "addToTeam": "Add to the team",
+    "findPerson": "Find a person",
+    "add": "Add",
+    "staffCount": "Course staff · {count}",
+    "releasesGrades": "releases grades",
+    "idCopied": "ID copied",
+    "moreFor": "More for {name}",
+    "on": "On",
+    "off": "Off",
+    "makeCoInstructor": "Make co-instructor",
+    "makeAssistant": "Make teaching assistant",
+    "copyId": "Copy ID",
+    "copyIdHint": "for support",
+    "nothingHere": "Nothing here."
   },
   "cover": {
     "title": "Cover",

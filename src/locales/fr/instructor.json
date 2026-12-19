@@ -554,8 +554,6 @@
     "teaching_assistant": "Auxiliaire d’enseignement",
     "co_instructor": "Coenseignant",
     "remove": "Retirer de l’équipe",
-    "staffDid": "DID du membre",
-    "appoint": "Nommer un membre",
     "open": "Ouvrir l’évaluation",
     "claim": "Prendre en charge et ouvrir",
     "received": "Reçu par l’équipe {time}",
@@ -634,7 +632,21 @@
       "conflict": "Des décisions en conflit attendent l’examen de l’auteur du cours."
     },
     "you": "Vous",
-    "staffMember": "Membre de l’équipe"
+    "staffMember": "Membre de l’équipe",
+    "addToTeam": "Ajouter à l’équipe",
+    "findPerson": "Trouver une personne",
+    "add": "Ajouter",
+    "staffCount": "Équipe du cours · {count}",
+    "releasesGrades": "publie les notes",
+    "idCopied": "ID copié",
+    "moreFor": "Plus d’options pour {name}",
+    "on": "Oui",
+    "off": "Non",
+    "makeCoInstructor": "Nommer co-formateur",
+    "makeAssistant": "Nommer assistant pédagogique",
+    "copyId": "Copier l’ID",
+    "copyIdHint": "pour l’assistance",
+    "nothingHere": "Rien ici."
   },
   "cover": {
     "title": "Couverture",

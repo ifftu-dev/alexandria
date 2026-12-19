@@ -554,8 +554,6 @@
     "teaching_assistant": "अध्यापन सहाय्यक",
     "co_instructor": "सहप्रशिक्षक",
     "remove": "कर्मचारी काढा",
-    "staffDid": "कर्मचाऱ्याचा DID",
-    "appoint": "कर्मचारी नेमा",
     "open": "परीक्षण उघडा",
     "claim": "जबाबदारी घेऊन उघडा",
     "received": "कर्मचाऱ्यांना मिळाले · {time}",
@@ -634,7 +632,21 @@
       "conflict": "परस्परविरोधी निर्णय अभ्यासक्रमाच्या लेखकांच्या परीक्षणाच्या प्रतीक्षेत आहेत."
     },
     "you": "तुम्ही",
-    "staffMember": "कर्मचारी सदस्य"
+    "staffMember": "कर्मचारी सदस्य",
+    "addToTeam": "टीममध्ये जोडा",
+    "findPerson": "व्यक्ती शोधा",
+    "add": "जोडा",
+    "staffCount": "कोर्स कर्मचारी · {count}",
+    "releasesGrades": "गुण जाहीर करतात",
+    "idCopied": "ID कॉपी झाला",
+    "moreFor": "{name} साठी अधिक पर्याय",
+    "on": "चालू",
+    "off": "बंद",
+    "makeCoInstructor": "सह-प्रशिक्षक करा",
+    "makeAssistant": "अध्यापन सहाय्यक करा",
+    "copyId": "ID कॉपी करा",
+    "copyIdHint": "मदतीसाठी",
+    "nothingHere": "इथे काही नाही."
   },
   "cover": {
     "title": "मुखपृष्ठ",

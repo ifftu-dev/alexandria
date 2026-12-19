@@ -41,7 +41,6 @@
   },
   "settings": {
     "title": "Paramètres de la salle de classe",
-    "general": "Général",
     "inviteCode": "Invitation",
     "inviteHint": "Partagez cette invitation. Qui l'utilise demande à rejoindre, et vous ou un modérateur décidez.",
     "membersHeading": "Membres",
@@ -83,6 +82,16 @@
       "hint": "Tous les membres les voient.",
       "saved": "Enregistré. Les membres recevront la modification à leur prochaine connexion.",
       "saveFailed": "Impossible d'enregistrer les modifications."
+    },
+    "invite": {
+      "title": "Inviter des personnes",
+      "subtitle": "Trouvez quelqu’un et copiez l’invitation à lui envoyer, ou copiez-la ci-dessous.",
+      "find": "Trouver une personne",
+      "action": "Inviter",
+      "copyLink": "Copier une invitation",
+      "copied": "Invitation copiée. Envoyez-la à qui vous voulez dans cette classe.",
+      "copiedFor": "Invitation copiée. Envoyez-la à {name}.",
+      "message": "Rejoignez ma classe « {name} » sur Alexandria. Choisissez « {join} » et collez cette invitation : {invite}"
     }
   },
   "nav": {

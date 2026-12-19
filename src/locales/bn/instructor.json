@@ -554,8 +554,6 @@
     "teaching_assistant": "শিক্ষণ সহকারী",
     "co_instructor": "সহশিক্ষক",
     "remove": "কর্মীকে সরান",
-    "staffDid": "কর্মীর DID",
-    "appoint": "কর্মী নিয়োগ করুন",
     "open": "পর্যালোচনা খুলুন",
     "claim": "দায়িত্ব নিয়ে খুলুন",
     "received": "কর্মীরা পেয়েছেন · {time}",
@@ -634,7 +632,21 @@
       "conflict": "পরস্পরবিরোধী সিদ্ধান্ত কোর্সের লেখকের পর্যালোচনার অপেক্ষায়।"
     },
     "you": "আপনি",
-    "staffMember": "কর্মী সদস্য"
+    "staffMember": "কর্মী সদস্য",
+    "addToTeam": "দলে যোগ করুন",
+    "findPerson": "কাউকে খুঁজুন",
+    "add": "যোগ করুন",
+    "staffCount": "কোর্সের কর্মী · {count}",
+    "releasesGrades": "গ্রেড প্রকাশ করেন",
+    "idCopied": "ID কপি হয়েছে",
+    "moreFor": "{name}-এর জন্য আরও",
+    "on": "চালু",
+    "off": "বন্ধ",
+    "makeCoInstructor": "সহ-প্রশিক্ষক করুন",
+    "makeAssistant": "শিক্ষণ সহকারী করুন",
+    "copyId": "ID কপি করুন",
+    "copyIdHint": "সহায়তার জন্য",
+    "nothingHere": "এখানে কিছু নেই।"
   },
   "cover": {
     "title": "প্রচ্ছদ",

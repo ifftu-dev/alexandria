@@ -41,7 +41,6 @@
   },
   "settings": {
     "title": "Ajustes del aula",
-    "general": "General",
     "inviteCode": "Invitación",
     "inviteHint": "Comparte esta invitación. Quien la use pide unirse, y tú o un moderador decidís.",
     "membersHeading": "Miembros",
@@ -83,6 +82,16 @@
       "hint": "Todos los miembros los ven.",
       "saved": "Guardado. Los miembros recibirán el cambio la próxima vez que estén en línea.",
       "saveFailed": "No se pudieron guardar los cambios."
+    },
+    "invite": {
+      "title": "Invitar personas",
+      "subtitle": "Busca a alguien y copia la invitación para enviársela, o cópiala abajo.",
+      "find": "Buscar una persona",
+      "action": "Invitar",
+      "copyLink": "Copiar una invitación",
+      "copied": "Invitación copiada. Envíala a quien quieras en esta aula.",
+      "copiedFor": "Invitación copiada. Envíasela a {name}.",
+      "message": "Únete a mi aula «{name}» en Alexandria. Elige «{join}» y pega esta invitación: {invite}"
     }
   },
   "nav": {

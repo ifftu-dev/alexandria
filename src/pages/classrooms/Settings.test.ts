@@ -141,7 +141,7 @@ function mountSettings() {
   return mount(ClassroomSettings, {
     global: {
       plugins: [createI18n({ legacy: false, locale: 'en', messages: { en: { classrooms, common } } })],
-      stubs: { RouterLink: { template: '<a><slot /></a>' } },
+      stubs: { RouterLink: { template: '<a><slot /></a>' }, PersonSearch: true },
     },
   })
 }
