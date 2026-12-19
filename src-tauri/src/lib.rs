@@ -1847,6 +1847,7 @@ pub fn run() {
             commands::identity::resolve_display_names,
             commands::users::resolve_profiles,
             commands::users::fetch_user_profile,
+            commands::users::search_people,
             commands::username_registry::claim_username,
             commands::username_registry::check_username_availability,
             commands::username_registry::resolve_username,
@@ -1939,6 +1940,7 @@ pub fn run() {
             // Chapters & Elements
             commands::chapters::list_chapters,
             commands::chapters::create_chapter,
+            commands::chapters::copy_course_into_chapter,
             commands::chapters::update_chapter,
             commands::chapters::delete_chapter,
             commands::chapters::reorder_chapters,

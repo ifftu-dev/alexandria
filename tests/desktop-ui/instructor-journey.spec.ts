@@ -61,9 +61,10 @@ for (const width of [390, 1280]) {
       await expect(author.getByText('Your course is live')).toBeVisible()
       await host.call('learner', 'discover')
       await author.goto('/instructor/team?course=' + course)
-      await author.getByLabel('Staff DID').fill(staffDid)
-      await author.getByRole('button', { name: 'Appoint staff member' }).click()
-      await expect(author.getByText(staffDid, { exact: false }).last()).toBeVisible()
+      await author.getByRole('searchbox', { name: 'Find a person' }).fill(staffDid)
+      await author.getByTestId('person-by-id').getByRole('button', { name: 'Add', exact: true }).click()
+      await expect(author.getByTestId('team-staff')).toContainText('Teaching assistant')
+      await expect(author.getByTestId('team-staff')).not.toContainText(staffDid)
 
       await learner.goto('/courses/' + course)
       await learner.getByRole('button', { name: 'Enroll', exact: true }).click()

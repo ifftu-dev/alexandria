@@ -9,6 +9,7 @@ import { emitSubmissionWaitingReview } from '@/composables/useAutomationEvents'
 import ReviewQueueLink from '@/components/course/ReviewQueueLink.vue'
 import { AppButton, AppTabs, AppTextarea, EmptyState, MotionList } from '@/components/ui'
 import type {
+  Course,
   CourseStaffMembership,
   CourseCompletionBinding,
   CourseCompletionEndorsement,
@@ -20,6 +21,7 @@ const router = useRouter()
 const { t } = useI18n()
 
 const courses = ref<CourseStaffMembership[]>([])
+const localCourses = ref<Record<string, Course>>({})
 const course = computed({
   get: () => typeof router.currentRoute?.value.query.course === 'string' ? router.currentRoute.value.query.course : '',
   set: (value: string) => { void router.replace({ query: { ...router.currentRoute.value.query, course: value || undefined } }) },
@@ -40,6 +42,13 @@ const signedEndorsementJson = computed(() => signedEndorsement.value
   ? JSON.stringify(signedEndorsement.value, null, 2)
   : '')
 
+/** The course a queued item belongs to: the local copy when there is one, else its staff row. */
+function queueCourse(item: InboxItem) {
+  const id = item.review_course_id ?? item.course_id
+  if (!id) return null
+  return localCourses.value[id] ?? { id, title: courses.value.find(row => row.course_id === id)?.course_title ?? null }
+}
+
 const scoped = computed(() => items.value.filter(item => !course.value || (item.course_id ?? item.review_course_id) === course.value))
 
 const tabs = computed(() => [
@@ -58,11 +67,13 @@ async function refresh() {
   loading.value = true
   queueError.value = ''
   try {
-    const [queue, memberships] = await Promise.all([
+    const [queue, memberships, local] = await Promise.all([
       invoke<InboxItem[]>('instructor_inbox'), invoke<CourseStaffMembership[]>('course_staff_list_my_courses'),
+      invoke<Course[]>('list_courses', { status: null }).catch(() => [] as Course[]),
     ])
     items.value = queue
     courses.value = memberships
+    localCourses.value = Object.fromEntries(local.map(row => [row.id, row]))
     const pendingSubmissions = queue.filter((i) => i.kind === 'irl_submission')
     if (pendingSubmissions.length > 0) {
       const ids = pendingSubmissions.map((i) => i.id).sort().join(',')
@@ -172,13 +183,15 @@ async function copySignedEndorsement() {
     </div>
 
     <p v-if="queueError" role="alert">{{ queueError }}</p>
-    <label class="grid gap-1 text-sm">{{ $t('instructor.workspace.course') }}
-      <select v-model="course" class="rounded-lg border border-border bg-card p-2">
-        <option value="">{{ $t('instructor.workspace.allCourses') }}</option>
-        <option v-for="row in courses" :key="row.course_id" :value="row.course_id">{{ row.course_title }}</option>
-      </select>
-    </label>
-    <AppButton variant="outline" size="sm" :disabled="loading" @click="refresh">{{ $t('instructor.workspace.refresh') }}</AppButton>
+    <div class="flex flex-wrap items-end gap-2">
+      <label class="grid min-w-0 flex-1 basis-48 gap-1 text-sm sm:max-w-sm">{{ $t('instructor.workspace.course') }}
+        <select v-model="course" class="w-full min-w-0 rounded-lg border border-border bg-card p-2">
+          <option value="">{{ $t('instructor.workspace.allCourses') }}</option>
+          <option v-for="row in courses" :key="row.course_id" :value="row.course_id">{{ row.course_title }}</option>
+        </select>
+      </label>
+      <AppButton variant="outline" size="sm" class="min-h-10 shrink-0" :disabled="loading" @click="refresh">{{ $t('instructor.workspace.refresh') }}</AppButton>
+    </div>
     <AppTabs v-model="activeTab" :tabs="tabs" />
 
     <div v-if="loading" class="space-y-2">
@@ -198,7 +211,7 @@ async function copySignedEndorsement() {
 
     <MotionList v-else-if="visible.length" appear class="space-y-2">
       <template v-for="item in visible" :key="item.kind + item.id">
-        <ReviewQueueLink v-if="item.kind === 'irl_submission'" :item="item" />
+        <ReviewQueueLink v-if="item.kind === 'irl_submission'" :item="item" :course="queueCourse(item)" />
         <button v-else class="pressable flex w-full flex-wrap items-center gap-3 rounded-xl border border-border bg-card p-4 text-start hover:border-primary/50" @click="router.push('/classrooms/' + item.target_id)">
           <span class="min-w-0 flex-1">
             <strong class="block truncate text-sm">{{ item.title }}</strong>

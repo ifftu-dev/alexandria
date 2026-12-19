@@ -16,6 +16,11 @@ it('lets the course owner delegate release to a named assistant and open their e
     if (cmd === 'course_staff_set_member') return { payload: { entries: [{ ...entry, can_release_grades: args.canReleaseGrades }] } }
     if (cmd === 'irl_staff_review') return { reviewer_did: args.action.reviewer_did }
     if (cmd === 'instructor_inbox') return [{ kind: 'irl_submission', id: 'a', target_id: 'a', review_course_id: 'botany', reviewer_did: 'did:owner', title: 'Draw the leaf', created_at: 'unknown', review_reason: 'escalated', subtitle: 'Course activity', delivery: 'queued' }]
+    if (cmd === 'get_local_did') return 'did:owner'
+    if (cmd === 'resolve_display_names') return { 'did:ta': 'Asha Rao' }
+    if (cmd === 'resolve_profiles') return []
+    if (cmd === 'list_courses') return []
+    if (cmd === 'search_people') return []
     throw Error(cmd)
   })
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:pathMatch(.*)*', component: TeachingTeam }] })
@@ -25,10 +30,13 @@ it('lets the course owner delegate release to a named assistant and open their e
   expect(wrapper.text()).toContain('Open escalations (1)')
   expect(wrapper.text()).toContain('Saved on this device. Waiting for the course inbox.')
   expect(wrapper.text()).toContain('Escalated review')
-  expect(wrapper.text()).toContain('Received by staff unknown')
-  await wrapper.get('input[type="checkbox"]').setValue(true)
+  expect(wrapper.get('[data-testid="team-staff"]').text()).toContain('Asha Rao')
+  expect(wrapper.text()).not.toContain('did:ta')
+  await wrapper.get('button[aria-label="More for Asha Rao"]').trigger('click')
+  await wrapper.get('[role="menuitemcheckbox"]').trigger('click')
   await flushPromises()
   expect(invoke).toHaveBeenCalledWith('course_staff_set_member', { courseId: 'botany', staffDid: 'did:ta', role: 'teaching_assistant', canReleaseGrades: true })
+  expect(wrapper.get('article select').findAll('option').map(o => o.text())).toContain('Asha Rao')
   await wrapper.get('article select').setValue('did:ta')
   await wrapper.findAll('button').find(b => b.text() === 'Reassign')!.trigger('click')
   await flushPromises()

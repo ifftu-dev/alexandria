@@ -47,7 +47,10 @@
         "inherited_default": "继承默认值",
         "custom_override": "自定义覆盖"
       }
-    }
+    },
+    "rowEnrolled": "{count} 人已报名",
+    "rowEnrolledDone": "{count} 人已报名 · {done} 完成",
+    "rowToReview": "{count} 项待批阅"
   },
   "myCourses": {
     "title": "我的课程",
@@ -60,7 +63,23 @@
     "loadExamples": "Load example courses",
     "examplesNote": "Adds seven AI-generated example courses as editable drafts on this profile. Includes inline lessons and quizzes; no external media or learner results.",
     "loadPluginShowcase": "Load plugin showcase",
-    "pluginShowcaseNote": "Adds the Plugins Showcase draft and installs its bundled music, IRL review, and JavaScript, TypeScript, C++, and Python editors. First load may take a minute."
+    "pluginShowcaseNote": "Adds the Plugins Showcase draft and installs its bundled music, IRL review, and JavaScript, TypeScript, C++, and Python editors. First load may take a minute.",
+    "assignedHeading": "分配给你的",
+    "yoursHeading": "你的",
+    "filterLabel": "显示课程",
+    "filter": {
+      "all": "全部 {count}",
+      "draft": "草稿 {count}",
+      "published": "已发布 {count}"
+    },
+    "filterEmpty": "这里还没有内容。",
+    "status": {
+      "draft": "草稿",
+      "published": "已发布",
+      "archived": "已归档"
+    },
+    "tutorial": "教程",
+    "examplesRow": "想先看看？添加示例草稿。"
   },
   "courseLearners": {
     "eyebrow": "学习者进度",
@@ -535,8 +554,6 @@
     "teaching_assistant": "助教",
     "co_instructor": "协同教师",
     "remove": "移除成员",
-    "staffDid": "成员 DID",
-    "appoint": "任命成员",
     "open": "打开评审",
     "claim": "领取并打开",
     "received": "教学团队收到时间：{time}",
@@ -613,14 +630,29 @@
       "delivered": "学习者已确认接收。",
       "rejected": "课程收件箱拒绝了此决定。",
       "conflict": "冲突的决定正等待课程作者处理。"
-    }
+    },
+    "you": "你",
+    "staffMember": "课程人员",
+    "addToTeam": "加入团队",
+    "findPerson": "查找某人",
+    "add": "添加",
+    "staffCount": "课程人员 · {count}",
+    "releasesGrades": "可发布成绩",
+    "idCopied": "ID 已复制",
+    "moreFor": "{name} 的更多操作",
+    "on": "开",
+    "off": "关",
+    "makeCoInstructor": "设为联合讲师",
+    "makeAssistant": "设为助教",
+    "copyId": "复制 ID",
+    "copyIdHint": "用于支持",
+    "nothingHere": "这里没有内容。"
   },
   "cover": {
     "title": "封面",
     "help": "按示例课程的风格绘制封面。点“换一个”查看其他设计，或选择图案和颜色。",
     "change": "更换封面",
     "add": "添加封面",
-    "none": "无封面",
     "shuffle": "换一个",
     "play": "添加播放按钮",
     "colour": "颜色",
@@ -656,5 +688,59 @@
       "ember": "余烬",
       "violet": "紫罗兰"
     }
+  },
+  "newCourse": {
+    "importDraft": "导入为草稿",
+    "untitled": "未命名{kind}",
+    "kind": {
+      "course": "课程",
+      "tutorial": "教程"
+    },
+    "kindLabel": "类型",
+    "startLabel": "起点",
+    "start": {
+      "blank": "空白",
+      "outline": "从大纲开始",
+      "package": "导入课程包",
+      "tutorial": "从教程开始"
+    },
+    "startHint": {
+      "blank": "空大纲",
+      "outline": "粘贴标题",
+      "package": "SCORM、cmi5、xAPI",
+      "tutorial": "扩展你做过的教程"
+    },
+    "preview": "卡片预览",
+    "previewHint": "学习者看到的样子",
+    "shuffleCover": "换一个封面",
+    "shuffle": "换一个",
+    "morePictures": "更多图片",
+    "coverColour": "封面颜色",
+    "colour": "颜色 {n}",
+    "details": "详情",
+    "next": "创建草稿之后",
+    "step": {
+      "outline": "添加章节和课时",
+      "check": "添加测验或考核",
+      "preview": "以学习者身份预览",
+      "publish": "准备好后发布"
+    },
+    "outlineTitle": "粘贴你的大纲",
+    "outlineSyntax": "# 章节 · - 课时",
+    "outlinePlaceholder": "# 入门\n- 为什么重要\n- 需要的工具\n# 下一章\n- 第一课",
+    "outlineFound": "找到 {chapters} · {lessons}",
+    "chapters": "{count} 个章节 | {count} 个章节",
+    "lessons": "{count} 个课时 | {count} 个课时",
+    "untitledChapter": "未命名章节",
+    "packageTitle": "导入课程包",
+    "replace": "替换",
+    "packageNote": "标题来自课程包。其课时按包内方式运行；你可以在其前后添加 Alexandria 课时。",
+    "tutorialTitle": "从你的某个教程开始",
+    "noTutorials": "你还没有教程。请先制作一个，或换一种方式开始。",
+    "tutorialStatus": {
+      "published": "已发布",
+      "draft": "草稿"
+    },
+    "tutorialNote": "其课时会复制到新课程的第 1 章。原教程保持不变。"
   }
 }

@@ -6,6 +6,7 @@ import { useLocalApi } from '@/composables/useLocalApi'
 import { useClassroom } from '@/composables/useClassroom'
 import { AppButton, AppSwitch } from '@/components/ui'
 import PersonByline from '@/components/ui/PersonByline.vue'
+import PersonSearch, { type FoundPerson } from '@/components/ui/PersonSearch.vue'
 import PreferenceSourceBadge from '@/components/settings/PreferenceSourceBadge.vue'
 import {
   CLASSROOM_CHANNEL_TYPE_VALUES,
@@ -100,6 +101,25 @@ async function copyInvite() {
     setTimeout(() => { inviteCopied.value = false }, 2000)
   } catch {
     inviteCopied.value = false
+  }
+}
+
+// Picking someone copies a ready-to-send message with the classroom invite.
+const inviteCopiedFor = ref<string | null>(null)
+async function copyInviteFor(person: FoundPerson | null) {
+  const room = currentClassroom.value
+  if (!room?.invite) return
+  try {
+    await navigator.clipboard.writeText(t('classrooms.settings.invite.message', {
+      name: room.name,
+      join: t('classrooms.join.open'),
+      invite: room.invite,
+    }))
+    inviteCopiedFor.value = person
+      ? person.name ?? (person.username ? `@${person.username}` : t('common.people.privateProfile'))
+      : ''
+  } catch {
+    inviteCopiedFor.value = null
   }
 }
 
@@ -257,6 +277,42 @@ async function handleLeave() {
     </div>
 
     <div class="max-w-2xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+      <!-- Invite: pick someone to copy the invite for them, or copy it directly -->
+      <section class="card p-5 sm:p-6 space-y-4" data-testid="classroom-invite-card">
+        <div>
+          <h2 class="text-base font-semibold text-foreground">{{ $t('classrooms.settings.invite.title') }}</h2>
+          <p class="mt-0.5 text-xs text-muted-foreground">{{ $t('classrooms.settings.invite.subtitle') }}</p>
+        </div>
+        <PersonSearch
+          v-if="currentClassroom?.invite"
+          :label="$t('classrooms.settings.invite.find')"
+          :action="$t('classrooms.settings.invite.action')"
+          :link-label="$t('classrooms.settings.invite.copyLink')"
+          @pick="copyInviteFor"
+          @copy-link="copyInviteFor(null)"
+        />
+        <p v-if="inviteCopiedFor !== null" class="text-xs text-muted-foreground" role="status">
+          {{ inviteCopiedFor ? $t('classrooms.settings.invite.copiedFor', { name: inviteCopiedFor }) : $t('classrooms.settings.invite.copied') }}
+        </p>
+        <div class="border-t border-border pt-3">
+          <label for="classroom-invite" class="block text-sm text-muted-foreground mb-1">{{ $t('classrooms.settings.inviteCode') }}</label>
+          <div class="flex gap-2 min-w-0">
+            <input
+              id="classroom-invite"
+              data-testid="classroom-invite"
+              readonly
+              :value="currentClassroom?.invite ?? '—'"
+              class="min-w-0 flex-1 px-3 py-2 bg-muted border border-border rounded-lg text-foreground text-sm font-mono truncate"
+              @focus="($event.target as HTMLInputElement).select()"
+            />
+            <AppButton variant="secondary" size="sm" :disabled="!currentClassroom?.invite" @click="copyInvite">
+              {{ inviteCopied ? $t('classrooms.settings.inviteCopied') : $t('common.actions.copy') }}
+            </AppButton>
+          </div>
+          <p class="text-xs text-muted-foreground mt-1">{{ $t('classrooms.settings.inviteHint') }}</p>
+        </div>
+      </section>
+
       <!-- Personal preferences for this classroom (never alters shared classroom permissions) -->
       <section class="card p-6 space-y-4" data-testid="classroom-personal-preferences">
         <div class="flex flex-wrap items-start justify-between gap-3">
@@ -460,30 +516,6 @@ async function handleLeave() {
             <p v-if="detailsError" role="alert" class="text-xs text-destructive">{{ detailsError }}</p>
           </div>
         </form>
-      </section>
-
-      <!-- Invite -->
-      <section class="card p-6">
-        <h2 class="text-base font-semibold text-foreground mb-4">{{ $t('classrooms.settings.general') }}</h2>
-        <div class="space-y-4">
-          <div>
-            <label for="classroom-invite" class="block text-sm text-muted-foreground mb-1">{{ $t('classrooms.settings.inviteCode') }}</label>
-            <div class="flex gap-2 min-w-0">
-              <input
-                id="classroom-invite"
-                data-testid="classroom-invite"
-                readonly
-                :value="currentClassroom?.invite ?? '—'"
-                class="min-w-0 flex-1 px-3 py-2 bg-muted border border-border rounded-lg text-foreground text-sm font-mono truncate"
-                @focus="($event.target as HTMLInputElement).select()"
-              />
-              <AppButton variant="secondary" size="sm" :disabled="!currentClassroom?.invite" @click="copyInvite">
-                {{ inviteCopied ? $t('classrooms.settings.inviteCopied') : $t('common.actions.copy') }}
-              </AppButton>
-            </div>
-            <p class="text-xs text-muted-foreground mt-1">{{ $t('classrooms.settings.inviteHint') }}</p>
-          </div>
-        </div>
       </section>
 
       <!-- Members -->

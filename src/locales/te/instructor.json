@@ -47,7 +47,10 @@
         "inherited_default": "వారసత్వ డిఫాల్ట్",
         "custom_override": "అనుకూల మార్పు"
       }
-    }
+    },
+    "rowEnrolled": "{count} మంది నమోదయ్యారు",
+    "rowEnrolledDone": "{count} మంది నమోదు · {done} పూర్తి",
+    "rowToReview": "సమీక్షకు {count}"
   },
   "myCourses": {
     "title": "నా కోర్సులు",
@@ -60,7 +63,23 @@
     "loadExamples": "Load example courses",
     "examplesNote": "Adds seven AI-generated example courses as editable drafts on this profile. Includes inline lessons and quizzes; no external media or learner results.",
     "loadPluginShowcase": "Load plugin showcase",
-    "pluginShowcaseNote": "Adds the Plugins Showcase draft and installs its bundled music, IRL review, and JavaScript, TypeScript, C++, and Python editors. First load may take a minute."
+    "pluginShowcaseNote": "Adds the Plugins Showcase draft and installs its bundled music, IRL review, and JavaScript, TypeScript, C++, and Python editors. First load may take a minute.",
+    "assignedHeading": "మీకు అప్పగించినవి",
+    "yoursHeading": "మీవి",
+    "filterLabel": "కోర్సులు చూపించు",
+    "filter": {
+      "all": "అన్నీ {count}",
+      "draft": "డ్రాఫ్ట్‌లు {count}",
+      "published": "ప్రచురించినవి {count}"
+    },
+    "filterEmpty": "ఇక్కడ ఇంకా ఏమీ లేదు.",
+    "status": {
+      "draft": "డ్రాఫ్ట్",
+      "published": "ప్రచురించబడింది",
+      "archived": "ఆర్కైవ్ చేయబడింది"
+    },
+    "tutorial": "ట్యుటోరియల్",
+    "examplesRow": "ఏదైనా అన్వేషించాలనుకుంటున్నారా? ఉదాహరణ డ్రాఫ్ట్‌లు జోడించండి."
   },
   "courseLearners": {
     "eyebrow": "అభ్యాసకుని పురోగతి",
@@ -535,8 +554,6 @@
     "teaching_assistant": "బోధనా సహాయకుడు",
     "co_instructor": "సహ బోధకుడు",
     "remove": "సభ్యుడిని తొలగించండి",
-    "staffDid": "సిబ్బంది DID",
-    "appoint": "సభ్యుడిని నియమించండి",
     "open": "సమీక్ష తెరవండి",
     "claim": "బాధ్యత తీసుకొని తెరవండి",
     "received": "సిబ్బందికి అందింది · {time}",
@@ -613,14 +630,29 @@
       "delivered": "అభ్యాసకుడు అందినట్లు నిర్ధారించారు.",
       "rejected": "కోర్సు ఇన్‌బాక్స్ ఈ నిర్ణయాన్ని తిరస్కరించింది.",
       "conflict": "విరుద్ధ నిర్ణయాలు కోర్సు రచయిత పరిశీలన కోసం వేచి ఉన్నాయి."
-    }
+    },
+    "you": "మీరు",
+    "staffMember": "సిబ్బంది సభ్యుడు",
+    "addToTeam": "బృందానికి జోడించండి",
+    "findPerson": "వ్యక్తిని వెతకండి",
+    "add": "జోడించు",
+    "staffCount": "కోర్సు సిబ్బంది · {count}",
+    "releasesGrades": "గ్రేడ్‌లు విడుదల చేస్తారు",
+    "idCopied": "ID కాపీ అయింది",
+    "moreFor": "{name} కోసం మరిన్ని",
+    "on": "ఆన్",
+    "off": "ఆఫ్",
+    "makeCoInstructor": "సహ-బోధకుడిగా చేయండి",
+    "makeAssistant": "బోధనా సహాయకుడిగా చేయండి",
+    "copyId": "ID కాపీ చేయండి",
+    "copyIdHint": "సహాయం కోసం",
+    "nothingHere": "ఇక్కడ ఏమీ లేదు."
   },
   "cover": {
     "title": "కవర్",
     "help": "ఉదాహరణ కోర్సుల శైలిలో కవర్ గీయండి. మరో డిజైన్ కోసం కలపండి, లేదా ఒక చిత్రాన్ని, ఒక రంగును ఎంచుకోండి.",
     "change": "కవర్ మార్చండి",
     "add": "కవర్ జోడించండి",
-    "none": "కవర్ లేదు",
     "shuffle": "కలపండి",
     "play": "ప్లే బటన్ జోడించండి",
     "colour": "రంగు",
@@ -656,5 +688,59 @@
       "ember": "నిప్పు",
       "violet": "ఊదా"
     }
+  },
+  "newCourse": {
+    "importDraft": "డ్రాఫ్ట్‌గా దిగుమతి చేయండి",
+    "untitled": "పేరులేని {kind}",
+    "kind": {
+      "course": "కోర్సు",
+      "tutorial": "ట్యుటోరియల్"
+    },
+    "kindLabel": "రకం",
+    "startLabel": "ఎక్కడి నుండి ప్రారంభించాలి",
+    "start": {
+      "blank": "ఖాళీ",
+      "outline": "రూపరేఖ నుండి",
+      "package": "ప్యాకేజీ దిగుమతి",
+      "tutorial": "ట్యుటోరియల్ నుండి"
+    },
+    "startHint": {
+      "blank": "ఖాళీ రూపరేఖ",
+      "outline": "శీర్షికలు పేస్ట్ చేయండి",
+      "package": "SCORM, cmi5, xAPI",
+      "tutorial": "మీరు చేసినదాన్ని పెంచండి"
+    },
+    "preview": "కార్డ్ ప్రివ్యూ",
+    "previewHint": "అభ్యాసకులకు ఇలా కనిపిస్తుంది",
+    "shuffleCover": "కవర్ మార్చండి",
+    "shuffle": "మార్చు",
+    "morePictures": "మరిన్ని చిత్రాలు",
+    "coverColour": "కవర్ రంగు",
+    "colour": "రంగు {n}",
+    "details": "వివరాలు",
+    "next": "డ్రాఫ్ట్ సృష్టించిన తర్వాత",
+    "step": {
+      "outline": "అధ్యాయాలు, పాఠాలు జోడించండి",
+      "check": "క్విజ్‌లు లేదా మూల్యాంకనం జోడించండి",
+      "preview": "అభ్యాసకుడిగా ప్రివ్యూ చూడండి",
+      "publish": "సిద్ధమైనప్పుడు ప్రచురించండి"
+    },
+    "outlineTitle": "మీ రూపరేఖను పేస్ట్ చేయండి",
+    "outlineSyntax": "# అధ్యాయం · - పాఠం",
+    "outlinePlaceholder": "# ప్రారంభం\n- ఇది ఎందుకు ముఖ్యం\n- కావలసిన సాధనాలు\n# తదుపరి అధ్యాయం\n- మొదటి పాఠం",
+    "outlineFound": "{chapters} · {lessons} దొరికాయి",
+    "chapters": "{count} అధ్యాయం | {count} అధ్యాయాలు",
+    "lessons": "{count} పాఠం | {count} పాఠాలు",
+    "untitledChapter": "పేరులేని అధ్యాయం",
+    "packageTitle": "ప్యాకేజీ దిగుమతి",
+    "replace": "మార్చు",
+    "packageNote": "శీర్షిక ప్యాకేజీ నుండి వస్తుంది. దాని పాఠాలు ప్యాకేజీలో ఉన్నట్టే నడుస్తాయి; వాటి చుట్టూ మీరు Alexandria పాఠాలు జోడించవచ్చు.",
+    "tutorialTitle": "మీ ట్యుటోరియల్‌లలో ఒకదాని నుండి ప్రారంభించండి",
+    "noTutorials": "మీకు ఇంకా ట్యుటోరియల్‌లు లేవు. ముందుగా ఒకటి చేయండి, లేదా వేరే విధంగా ప్రారంభించండి.",
+    "tutorialStatus": {
+      "published": "ప్రచురించబడింది",
+      "draft": "డ్రాఫ్ట్"
+    },
+    "tutorialNote": "దాని పాఠాలు కొత్త కోర్సు యొక్క అధ్యాయం 1లోకి కాపీ అవుతాయి. ట్యుటోరియల్ అలాగే ఉంటుంది."
   }
 }

@@ -10,6 +10,7 @@ import HomeQuickActions from '@/components/HomeQuickActions.vue'
 import { useAccountStatus } from '@/composables/useAccountStatus'
 import { AppButton, AppSwitch, EmptyState, StatusBadge } from '@/components/ui'
 import PersonByline from '@/components/ui/PersonByline.vue'
+import CourseThumb from '@/components/course/CourseThumb.vue'
 import { courseLead } from '@/utils/byline'
 import PreferenceSourceBadge from '@/components/settings/PreferenceSourceBadge.vue'
 import {
@@ -294,25 +295,25 @@ function score(c: CourseOverview): string {
     </section>
 
     <!-- Stat cards -->
-    <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
-      <div class="rounded-xl border border-border bg-card p-5">
+    <div class="grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-4">
+      <div class="rounded-xl border border-border bg-card p-3.5 sm:p-5">
         <p class="text-xs text-muted-foreground">{{ $t('instructor.dashboard.statCourses') }}</p>
-        <p class="mt-1 text-2xl font-bold text-foreground">{{ totals.courses }}</p>
+        <p class="mt-1 text-xl font-bold sm:text-2xl text-foreground">{{ totals.courses }}</p>
       </div>
-      <div class="rounded-xl border border-border bg-card p-5">
+      <div class="rounded-xl border border-border bg-card p-3.5 sm:p-5">
         <p class="text-xs text-muted-foreground">{{ $t('instructor.dashboard.statPublished') }}</p>
-        <p class="mt-1 text-2xl font-bold text-foreground">{{ totals.published }}</p>
+        <p class="mt-1 text-xl font-bold sm:text-2xl text-foreground">{{ totals.published }}</p>
       </div>
-      <div class="rounded-xl border border-border bg-card p-5">
+      <div class="rounded-xl border border-border bg-card p-3.5 sm:p-5">
         <p class="text-xs text-muted-foreground">{{ $t('instructor.dashboard.statEnrollments') }}</p>
-        <p class="mt-1 text-2xl font-bold text-primary">{{ totals.enrollments }}</p>
+        <p class="mt-1 text-xl font-bold sm:text-2xl text-primary">{{ totals.enrollments }}</p>
       </div>
       <button
-        class="rounded-xl border border-border bg-card p-5 text-start transition-colors hover:border-primary/50"
+        class="rounded-xl border border-border bg-card p-3.5 sm:p-5 text-start transition-colors hover:border-primary/50"
         @click="router.push('/instructor/inbox')"
       >
         <p class="text-xs text-muted-foreground">{{ $t('instructor.dashboard.statPendingReviews') }}</p>
-        <p class="mt-1 text-2xl font-bold" :class="totals.pendingReviews ? 'text-warning-text' : 'text-foreground'">
+        <p class="mt-1 text-xl font-bold sm:text-2xl" :class="totals.pendingReviews ? 'text-warning-text' : 'text-foreground'">
           {{ totals.pendingReviews }}
         </p>
       </button>
@@ -356,7 +357,30 @@ function score(c: CourseOverview): string {
         :description="$t('instructor.dashboard.preferences.noPublishedDesc')"
       />
 
-      <div v-else class="overflow-x-auto rounded-xl border border-border bg-card">
+      <!-- Phone: one row per course, cover first -->
+      <ul v-if="visibleCourses.length" class="space-y-2 sm:hidden" data-testid="instructor-course-list">
+        <li v-for="c in visibleCourses" :key="c.course_id">
+          <button
+            type="button"
+            class="pressable flex w-full min-w-0 items-center gap-3 rounded-xl border border-border bg-card p-2.5 text-start"
+            data-testid="instructor-course-card"
+            @click="router.push(`/instructor/courses/${c.course_id}/learners`)"
+          >
+            <CourseThumb :course="coursesById[c.course_id] ?? { id: c.course_id, kind: c.kind }" class="w-[104px]" rounded="sm" />
+            <span class="min-w-0 flex-1">
+              <span class="block truncate text-sm font-semibold text-foreground">{{ c.title }}</span>
+              <span class="mt-0.5 block truncate text-xs text-muted-foreground">{{ c.enrollment_count
+                ? $t('instructor.dashboard.rowEnrolledDone', { count: c.enrollment_count, done: pct(c) })
+                : $t('instructor.dashboard.rowEnrolled', { count: c.enrollment_count }) }}</span>
+              <span class="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
+                <StatusBadge :status="c.status" />
+                <span v-if="c.pending_reviews" class="rounded-full bg-warning/15 px-2 py-0.5 font-semibold text-warning-text">{{ $t('instructor.dashboard.rowToReview', { count: c.pending_reviews }) }}</span>
+              </span>
+            </span>
+          </button>
+        </li>
+      </ul>
+      <div v-if="visibleCourses.length" class="hidden overflow-x-auto rounded-xl border border-border bg-card sm:block">
         <table class="w-full text-sm" :data-density="densityPref.value.value">
           <thead>
             <tr class="border-b border-border text-start text-xs text-muted-foreground">
@@ -378,10 +402,15 @@ function score(c: CourseOverview): string {
               @click="router.push(`/instructor/courses/${c.course_id}/learners`)"
             >
               <td :class="cellPadding">
-                <span class="font-medium text-foreground">{{ c.title }}</span>
-                <span class="ms-2 rounded-full bg-muted px-1.5 py-0.5 text-[10px] uppercase text-muted-foreground">{{ c.kind }}</span>
-                <div v-if="coursesById[c.course_id]" class="mt-0.5 text-xs text-muted-foreground">
-                  <PersonByline :lead="courseLead(coursesById[c.course_id]!)" :co="coursesById[c.course_id]!.co_instructors" bare />
+                <div class="flex min-w-0 items-center gap-3">
+                  <CourseThumb :course="coursesById[c.course_id] ?? { id: c.course_id, kind: c.kind }" class="w-24" rounded="sm" />
+                  <div class="min-w-0">
+                    <span class="font-medium text-foreground">{{ c.title }}</span>
+                    <span class="ms-2 rounded-full bg-muted px-1.5 py-0.5 text-[10px] uppercase text-muted-foreground">{{ c.kind }}</span>
+                    <div v-if="coursesById[c.course_id]" class="mt-0.5 text-xs text-muted-foreground">
+                      <PersonByline :lead="courseLead(coursesById[c.course_id]!)" :co="coursesById[c.course_id]!.co_instructors" bare />
+                    </div>
+                  </div>
                 </div>
               </td>
               <td :class="cellPadding"><StatusBadge :status="c.status" /></td>

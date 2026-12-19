@@ -213,5 +213,22 @@
       "owner": "Run by {names}",
       "member": "With {names}"
     }
+  },
+  "people": {
+    "placeholder": "Name or {'@'}username",
+    "foundById": "Found by ID",
+    "lookingUp": "Looking up…",
+    "privateProfile": "Private profile",
+    "publicProfile": "Public profile",
+    "added": "Added",
+    "unreached": "Their profile can't be reached right now. You can still use this ID.",
+    "known": "People you know",
+    "privateHint": "Only public profiles show up in search. For a private profile, paste their ID or invite link here.",
+    "publicCount": "{count} public profile | {count} public profiles",
+    "searching": "Searching public profiles…",
+    "notListed": "Not listed? Their profile may be private. Paste their ID or invite link instead.",
+    "noMatch": "No public profile for “{query}”",
+    "noMatchHint": "If their profile is private, ask them for their ID and paste it above.",
+    "noMatchHintLink": "If their profile is private, ask them for their ID and paste it above, or send them an invite."
   }
 }

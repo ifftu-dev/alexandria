@@ -12,6 +12,7 @@ import { useLocalApi } from '@/composables/useLocalApi'
 import { AppButton, AppInput, AppModal, AppTabs, AppTextarea, ConfirmDialog, EmptyState, StatusBadge } from '@/components/ui'
 import CoverPicker from '@/components/composer/CoverPicker.vue'
 import OutlinePanel from '@/components/composer/OutlinePanel.vue'
+import NewCourseStart, { type NewCourseStart as StartFrom } from '@/components/composer/NewCourseStart.vue'
 import ElementEditorHost from '@/components/composer/ElementEditorHost.vue'
 import StudioRunPanel from '@/components/composer/StudioRunPanel.vue'
 import StudioDraftPanel from '@/components/composer/drafts/StudioDraftPanel.vue'
@@ -34,6 +35,8 @@ import type {
 import { IRL_REVIEW_PLUGIN_ID } from '@/utils/irlReviewConfig'
 import { defaultCoverOptions, generateCourseCover, type CourseCoverOptions } from '@/utils/courseCover'
 import { sanitizeSvg } from '@/utils/sanitize'
+import { parseOutline } from '@/utils/courseOutline'
+import { packageErrorMessage } from '@/components/composer/packageMessages'
 
 const { invoke } = useLocalApi()
 const route = useRoute()
@@ -261,15 +264,15 @@ const newTagsCsv = ref('')
 const creating = ref(false)
 // New drafts start with a drawn cover; the creator can change or remove it.
 const newCover = ref<CourseCoverOptions | null>(defaultCoverOptions(route.query.kind === 'tutorial' ? 'tutorial' : 'course'))
-const newCoverSvg = computed(() => newCover.value ? sanitizeSvg(generateCourseCover(newCover.value)) : '')
 
-async function createDraft() {
+async function createDraft(start: StartFrom = { type: 'blank' }) {
   if (!newTitle.value.trim()) {
     error.value = t('instructor.compose.needTitle')
     return
   }
   creating.value = true
   error.value = ''
+  let created: Course | null = null
   try {
     const req: CreateCourseRequest = {
       title: newTitle.value.trim(),
@@ -278,19 +281,44 @@ async function createDraft() {
       kind: kind.value,
       thumbnail_svg: newCover.value ? generateCourseCover(newCover.value) : null,
     }
-    const created = await invoke<Course>('create_course', { req })
-    // Tutorials get their single implicit chapter up front.
-    if (kind.value === 'tutorial') {
-      await invoke('create_chapter', {
-        courseId: created.id,
-        req: { title: 'Content' },
-      })
-    }
+    created = await invoke<Course>('create_course', { req })
+    await fillDraft(created.id, start)
     await router.replace(`/instructor/composer/${created.id}`)
   } catch (e) {
-    error.value = String(e)
+    error.value = start.type === 'package' ? t(packageErrorMessage(e).key, packageErrorMessage(e).params) : String(e)
+    // A draft made before the starting point failed still opens, so nothing is lost.
+    if (created) await router.replace(`/instructor/composer/${created.id}`)
   } finally {
     creating.value = false
+  }
+}
+
+/** Fills a new draft from where the author chose to start. */
+async function fillDraft(courseId: string, start: StartFrom) {
+  const addChapter = (title: string) => invoke<Chapter>('create_chapter', { courseId, req: { title } })
+  switch (start.type) {
+    case 'outline':
+      for (const chapter of parseOutline(start.text)) {
+        const made = await addChapter(chapter.title || t('instructor.newCourse.untitledChapter'))
+        for (const lesson of chapter.lessons) {
+          await invoke<Element>('create_element', { chapterId: made.id, req: { title: lesson, element_type: 'text' } })
+        }
+      }
+      return
+    case 'package': {
+      const chapter = await addChapter(kind.value === 'tutorial' ? 'Content' : start.pkg.title)
+      await invoke<Element>('create_element', {
+        chapterId: chapter.id,
+        req: { title: start.pkg.title, element_type: 'package', content_hash: start.pkg.hash },
+      })
+      return
+    }
+    case 'tutorial':
+      await invoke<Chapter>('copy_course_into_chapter', { sourceCourseId: start.tutorialId, targetCourseId: courseId })
+      return
+    default:
+      // Tutorials get their single implicit chapter up front.
+      if (kind.value === 'tutorial') await addChapter('Content')
   }
 }
 
@@ -573,39 +601,20 @@ async function deleteCourse() {
 
 <template>
   <!-- ── New draft ─────────────────────────────────────────────── -->
-  <div v-if="isNew && !course" class="max-w-2xl">
-    <div class="mb-8">
-      <h1 class="text-3xl font-bold text-foreground">
-        {{ kind === 'tutorial' ? $t('instructor.compose.newTutorial') : $t('instructor.compose.newCourse') }}
-      </h1>
-      <p class="mt-2 text-muted-foreground">
-        {{ kind === 'tutorial'
-          ? $t('instructor.compose.tutorialIntro')
-          : $t('instructor.compose.courseIntro') }}
-      </p>
-    </div>
-
-    <div class="rounded-xl border border-border bg-card p-6 space-y-5">
-      <AppInput v-model="newTitle" :label="$t('instructor.compose.titleLabel')" :placeholder="$t('instructor.compose.titlePlaceholder')" />
-      <AppTextarea v-model="newDescription" :label="$t('instructor.compose.descriptionLabel')" :rows="3" :placeholder="$t('instructor.compose.descriptionPlaceholder')" />
-      <AppInput v-model="newTagsCsv" :label="$t('instructor.compose.tagsLabel')" :placeholder="$t('instructor.compose.tagsPlaceholder')" />
-      <div class="space-y-2">
-        <span class="block text-sm font-medium">{{ $t('instructor.cover.title') }}</span>
-        <div class="flex flex-wrap items-center gap-4">
-          <div v-if="newCover" class="composer-cover" data-new-cover v-html="newCoverSvg" />
-          <div v-else class="composer-cover composer-cover--empty" data-new-cover>{{ $t('instructor.cover.none') }}</div>
-          <AppButton type="button" variant="secondary" class="min-h-11" data-cover-open @click="openCover">
-            {{ newCover ? $t('instructor.cover.change') : $t('instructor.cover.add') }}
-          </AppButton>
-        </div>
-      </div>
-      <p v-if="error" class="text-sm text-error">{{ error }}</p>
-      <div class="flex gap-3">
-        <AppButton type="button" :loading="creating" @click="createDraft">{{ $t('instructor.compose.createDraft') }}</AppButton>
-        <AppButton type="button" variant="ghost" @click="router.back()">{{ $t('common.actions.cancel') }}</AppButton>
-      </div>
-    </div>
-  </div>
+  <NewCourseStart
+    v-if="isNew && !course"
+    v-model:cover="newCover"
+    v-model:title="newTitle"
+    v-model:description="newDescription"
+    v-model:tags="newTagsCsv"
+    :kind="kind"
+    :creating="creating"
+    :error="error"
+    @create="createDraft"
+    @cancel="router.back()"
+    @more-covers="openCover"
+    @kind="k => router.replace({ query: { ...route.query, kind: k } })"
+  />
 
   <!-- ── Loading ───────────────────────────────────────────────── -->
   <div v-else-if="loading" class="space-y-4">

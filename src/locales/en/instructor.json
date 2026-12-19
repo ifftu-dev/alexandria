@@ -47,7 +47,10 @@
         "inherited_default": "Inherited default",
         "custom_override": "Custom override"
       }
-    }
+    },
+    "rowEnrolled": "{count} enrolled",
+    "rowEnrolledDone": "{count} enrolled · {done} done",
+    "rowToReview": "{count} to review"
   },
   "myCourses": {
     "title": "My Courses",
@@ -60,7 +63,23 @@
     "loadExamples": "Load example courses",
     "examplesNote": "Adds seven AI-generated example courses as editable drafts on this profile. Includes inline lessons and quizzes; no external media or learner results.",
     "loadPluginShowcase": "Load plugin showcase",
-    "pluginShowcaseNote": "Adds the Plugins Showcase draft and installs its bundled music, IRL review, and JavaScript, TypeScript, C++, and Python editors. First load may take a minute."
+    "pluginShowcaseNote": "Adds the Plugins Showcase draft and installs its bundled music, IRL review, and JavaScript, TypeScript, C++, and Python editors. First load may take a minute.",
+    "assignedHeading": "Assigned to you",
+    "yoursHeading": "Yours",
+    "filterLabel": "Show courses",
+    "filter": {
+      "all": "All {count}",
+      "draft": "Drafts {count}",
+      "published": "Published {count}"
+    },
+    "filterEmpty": "Nothing here yet.",
+    "status": {
+      "draft": "Draft",
+      "published": "Published",
+      "archived": "Archived"
+    },
+    "tutorial": "Tutorial",
+    "examplesRow": "Want something to explore? Add example drafts."
   },
   "courseLearners": {
     "eyebrow": "Learner progress",
@@ -730,8 +749,6 @@
     "teaching_assistant": "Teaching assistant",
     "co_instructor": "Co-instructor",
     "remove": "Remove staff member",
-    "staffDid": "Staff DID",
-    "appoint": "Appoint staff member",
     "open": "Open review",
     "claim": "Claim and open",
     "received": "Received by staff {time}",
@@ -808,14 +825,29 @@
       "delivered": "Acknowledged by the learner.",
       "rejected": "The course inbox rejected this decision.",
       "conflict": "Conflicting decisions are waiting for the course author."
-    }
+    },
+    "you": "You",
+    "staffMember": "Staff member",
+    "addToTeam": "Add to the team",
+    "findPerson": "Find a person",
+    "add": "Add",
+    "staffCount": "Course staff · {count}",
+    "releasesGrades": "releases grades",
+    "idCopied": "ID copied",
+    "moreFor": "More for {name}",
+    "on": "On",
+    "off": "Off",
+    "makeCoInstructor": "Make co-instructor",
+    "makeAssistant": "Make teaching assistant",
+    "copyId": "Copy ID",
+    "copyIdHint": "for support",
+    "nothingHere": "Nothing here."
   },
   "cover": {
     "title": "Cover",
     "help": "Draw a cover in the style of the example courses. Shuffle for another design, or choose a picture and a colour.",
     "change": "Change cover",
     "add": "Add cover",
-    "none": "No cover",
     "shuffle": "Shuffle",
     "play": "Add a play button",
     "colour": "Colour",
@@ -851,5 +883,59 @@
       "ember": "Ember",
       "violet": "Violet"
     }
+  },
+  "newCourse": {
+    "importDraft": "Import as draft",
+    "untitled": "Untitled {kind}",
+    "kind": {
+      "course": "Course",
+      "tutorial": "Tutorial"
+    },
+    "kindLabel": "Kind",
+    "startLabel": "Start from",
+    "start": {
+      "blank": "Blank",
+      "outline": "From an outline",
+      "package": "Import a package",
+      "tutorial": "From a tutorial"
+    },
+    "startHint": {
+      "blank": "Empty outline",
+      "outline": "Paste headings",
+      "package": "SCORM, cmi5, xAPI",
+      "tutorial": "Grow one you made"
+    },
+    "preview": "Card preview",
+    "previewHint": "How learners see it",
+    "shuffleCover": "Shuffle cover",
+    "shuffle": "Shuffle",
+    "morePictures": "More pictures",
+    "coverColour": "Cover colour",
+    "colour": "Colour {n}",
+    "details": "Details",
+    "next": "After you create the draft",
+    "step": {
+      "outline": "Add chapters and lessons",
+      "check": "Add quizzes or an assessment",
+      "preview": "Preview it as a learner",
+      "publish": "Publish when ready"
+    },
+    "outlineTitle": "Paste your outline",
+    "outlineSyntax": "# chapter · - lesson",
+    "outlinePlaceholder": "# Getting started\n- Why this matters\n- Tools you need\n# Next chapter\n- First lesson",
+    "outlineFound": "{chapters} · {lessons} found",
+    "chapters": "{count} chapter | {count} chapters",
+    "lessons": "{count} lesson | {count} lessons",
+    "untitledChapter": "Untitled chapter",
+    "packageTitle": "Import a package",
+    "replace": "Replace",
+    "packageNote": "The title comes from the package. Its lessons run as packaged; you can add Alexandria lessons around them.",
+    "tutorialTitle": "Start from one of your tutorials",
+    "noTutorials": "You have no tutorials yet. Make one first, or start another way.",
+    "tutorialStatus": {
+      "published": "Published",
+      "draft": "Draft"
+    },
+    "tutorialNote": "Its lessons are copied into chapter 1 of the new course. The tutorial itself stays as it is."
   }
 }

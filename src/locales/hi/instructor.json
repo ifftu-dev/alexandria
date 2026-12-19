@@ -47,7 +47,10 @@
         "inherited_default": "विरासत में मिला डिफ़ॉल्ट",
         "custom_override": "कस्टम ओवरराइड"
       }
-    }
+    },
+    "rowEnrolled": "{count} नामांकित",
+    "rowEnrolledDone": "{count} नामांकित · {done} पूरा",
+    "rowToReview": "{count} समीक्षा के लिए"
   },
   "myCourses": {
     "title": "मेरे कोर्स",
@@ -60,7 +63,23 @@
     "loadExamples": "Load example courses",
     "examplesNote": "Adds seven AI-generated example courses as editable drafts on this profile. Includes inline lessons and quizzes; no external media or learner results.",
     "loadPluginShowcase": "Load plugin showcase",
-    "pluginShowcaseNote": "Adds the Plugins Showcase draft and installs its bundled music, IRL review, and JavaScript, TypeScript, C++, and Python editors. First load may take a minute."
+    "pluginShowcaseNote": "Adds the Plugins Showcase draft and installs its bundled music, IRL review, and JavaScript, TypeScript, C++, and Python editors. First load may take a minute.",
+    "assignedHeading": "आपको सौंपे गए",
+    "yoursHeading": "आपके",
+    "filterLabel": "कोर्स दिखाएँ",
+    "filter": {
+      "all": "सभी {count}",
+      "draft": "ड्राफ़्ट {count}",
+      "published": "प्रकाशित {count}"
+    },
+    "filterEmpty": "अभी यहाँ कुछ नहीं है।",
+    "status": {
+      "draft": "ड्राफ़्ट",
+      "published": "प्रकाशित",
+      "archived": "संग्रहित"
+    },
+    "tutorial": "ट्यूटोरियल",
+    "examplesRow": "कुछ देखना चाहते हैं? उदाहरण ड्राफ़्ट जोड़ें।"
   },
   "courseLearners": {
     "eyebrow": "शिक्षार्थी प्रगति",
@@ -535,8 +554,6 @@
     "teaching_assistant": "शिक्षण सहायक",
     "co_instructor": "सह-प्रशिक्षक",
     "remove": "स्टाफ सदस्य हटाएँ",
-    "staffDid": "स्टाफ DID",
-    "appoint": "स्टाफ सदस्य नियुक्त करें",
     "open": "समीक्षा खोलें",
     "claim": "ज़िम्मेदारी लेकर खोलें",
     "received": "स्टाफ को मिला · {time}",
@@ -613,14 +630,29 @@
       "delivered": "विद्यार्थी ने प्राप्ति की पुष्टि की।",
       "rejected": "पाठ्यक्रम इनबॉक्स ने यह निर्णय अस्वीकार किया।",
       "conflict": "परस्पर विरोधी निर्णय पाठ्यक्रम लेखक की समीक्षा की प्रतीक्षा में हैं।"
-    }
+    },
+    "you": "आप",
+    "staffMember": "स्टाफ़ सदस्य",
+    "addToTeam": "टीम में जोड़ें",
+    "findPerson": "किसी व्यक्ति को खोजें",
+    "add": "जोड़ें",
+    "staffCount": "कोर्स स्टाफ़ · {count}",
+    "releasesGrades": "ग्रेड जारी करते हैं",
+    "idCopied": "ID कॉपी हो गई",
+    "moreFor": "{name} के लिए और विकल्प",
+    "on": "चालू",
+    "off": "बंद",
+    "makeCoInstructor": "सह-प्रशिक्षक बनाएँ",
+    "makeAssistant": "शिक्षण सहायक बनाएँ",
+    "copyId": "ID कॉपी करें",
+    "copyIdHint": "सहायता के लिए",
+    "nothingHere": "यहाँ कुछ नहीं है।"
   },
   "cover": {
     "title": "कवर",
     "help": "उदाहरण पाठ्यक्रमों की शैली में कवर बनाएँ। दूसरा डिज़ाइन देखने के लिए फेरबदल करें, या एक चित्र और एक रंग चुनें।",
     "change": "कवर बदलें",
     "add": "कवर जोड़ें",
-    "none": "कोई कवर नहीं",
     "shuffle": "फेरबदल करें",
     "play": "प्ले बटन जोड़ें",
     "colour": "रंग",
@@ -656,5 +688,59 @@
       "ember": "अंगारा",
       "violet": "बैंगनी"
     }
+  },
+  "newCourse": {
+    "importDraft": "ड्राफ़्ट के रूप में आयात करें",
+    "untitled": "बिना शीर्षक का {kind}",
+    "kind": {
+      "course": "कोर्स",
+      "tutorial": "ट्यूटोरियल"
+    },
+    "kindLabel": "प्रकार",
+    "startLabel": "कहाँ से शुरू करें",
+    "start": {
+      "blank": "खाली",
+      "outline": "रूपरेखा से",
+      "package": "पैकेज आयात करें",
+      "tutorial": "ट्यूटोरियल से"
+    },
+    "startHint": {
+      "blank": "खाली रूपरेखा",
+      "outline": "शीर्षक पेस्ट करें",
+      "package": "SCORM, cmi5, xAPI",
+      "tutorial": "अपना बनाया हुआ बढ़ाएँ"
+    },
+    "preview": "कार्ड पूर्वावलोकन",
+    "previewHint": "शिक्षार्थी इसे ऐसे देखते हैं",
+    "shuffleCover": "कवर बदलें",
+    "shuffle": "बदलें",
+    "morePictures": "और चित्र",
+    "coverColour": "कवर का रंग",
+    "colour": "रंग {n}",
+    "details": "विवरण",
+    "next": "ड्राफ़्ट बनाने के बाद",
+    "step": {
+      "outline": "अध्याय और पाठ जोड़ें",
+      "check": "क्विज़ या मूल्यांकन जोड़ें",
+      "preview": "शिक्षार्थी की तरह पूर्वावलोकन करें",
+      "publish": "तैयार होने पर प्रकाशित करें"
+    },
+    "outlineTitle": "अपनी रूपरेखा पेस्ट करें",
+    "outlineSyntax": "# अध्याय · - पाठ",
+    "outlinePlaceholder": "# शुरुआत\n- यह क्यों ज़रूरी है\n- ज़रूरी टूल\n# अगला अध्याय\n- पहला पाठ",
+    "outlineFound": "{chapters} · {lessons} मिले",
+    "chapters": "{count} अध्याय | {count} अध्याय",
+    "lessons": "{count} पाठ | {count} पाठ",
+    "untitledChapter": "बिना शीर्षक का अध्याय",
+    "packageTitle": "पैकेज आयात करें",
+    "replace": "बदलें",
+    "packageNote": "शीर्षक पैकेज से आता है। इसके पाठ पैकेज के अनुसार चलते हैं; आप इनके आसपास Alexandria पाठ जोड़ सकते हैं।",
+    "tutorialTitle": "अपने किसी ट्यूटोरियल से शुरू करें",
+    "noTutorials": "आपके पास अभी कोई ट्यूटोरियल नहीं है। पहले एक बनाएँ, या किसी और तरीके से शुरू करें।",
+    "tutorialStatus": {
+      "published": "प्रकाशित",
+      "draft": "ड्राफ़्ट"
+    },
+    "tutorialNote": "इसके पाठ नए कोर्स के अध्याय 1 में कॉपी होते हैं। ट्यूटोरियल जैसा है वैसा ही रहता है।"
   }
 }

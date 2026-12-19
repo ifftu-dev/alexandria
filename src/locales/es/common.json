@@ -196,5 +196,22 @@
       "owner": "Dirigido por {names}",
       "member": "Con {names}"
     }
+  },
+  "people": {
+    "placeholder": "Nombre o {'@'}usuario",
+    "foundById": "Encontrado por ID",
+    "lookingUp": "Buscando…",
+    "privateProfile": "Perfil privado",
+    "publicProfile": "Perfil público",
+    "added": "Añadido",
+    "unreached": "Ahora no se puede acceder a su perfil. Aun así puedes usar este ID.",
+    "known": "Personas que conoces",
+    "privateHint": "Solo los perfiles públicos aparecen en la búsqueda. Para un perfil privado, pega aquí su ID o enlace de invitación.",
+    "publicCount": "{count} perfil público | {count} perfiles públicos",
+    "searching": "Buscando perfiles públicos…",
+    "notListed": "¿No aparece? Puede que su perfil sea privado. Pega su ID o enlace de invitación.",
+    "noMatch": "Ningún perfil público para «{query}»",
+    "noMatchHint": "Si su perfil es privado, pídele su ID y pégalo arriba.",
+    "noMatchHintLink": "Si su perfil es privado, pídele su ID y pégalo arriba, o envíale una invitación."
   }
 }

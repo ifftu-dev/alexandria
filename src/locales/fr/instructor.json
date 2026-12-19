@@ -47,7 +47,10 @@
         "inherited_default": "Valeur par défaut héritée",
         "custom_override": "Remplacement personnalisé"
       }
-    }
+    },
+    "rowEnrolled": "{count} inscrits",
+    "rowEnrolledDone": "{count} inscrits · {done} terminé",
+    "rowToReview": "{count} à corriger"
   },
   "myCourses": {
     "title": "Mes cours",
@@ -60,7 +63,23 @@
     "loadExamples": "Load example courses",
     "examplesNote": "Adds seven AI-generated example courses as editable drafts on this profile. Includes inline lessons and quizzes; no external media or learner results.",
     "loadPluginShowcase": "Load plugin showcase",
-    "pluginShowcaseNote": "Adds the Plugins Showcase draft and installs its bundled music, IRL review, and JavaScript, TypeScript, C++, and Python editors. First load may take a minute."
+    "pluginShowcaseNote": "Adds the Plugins Showcase draft and installs its bundled music, IRL review, and JavaScript, TypeScript, C++, and Python editors. First load may take a minute.",
+    "assignedHeading": "Qui vous sont confiés",
+    "yoursHeading": "Les vôtres",
+    "filterLabel": "Afficher les cours",
+    "filter": {
+      "all": "Tous {count}",
+      "draft": "Brouillons {count}",
+      "published": "Publiés {count}"
+    },
+    "filterEmpty": "Rien ici pour l’instant.",
+    "status": {
+      "draft": "Brouillon",
+      "published": "Publié",
+      "archived": "Archivé"
+    },
+    "tutorial": "Tutoriel",
+    "examplesRow": "Envie d’explorer ? Ajoutez des brouillons d’exemple."
   },
   "courseLearners": {
     "eyebrow": "Progression des apprenants",
@@ -535,8 +554,6 @@
     "teaching_assistant": "Auxiliaire d’enseignement",
     "co_instructor": "Coenseignant",
     "remove": "Retirer de l’équipe",
-    "staffDid": "DID du membre",
-    "appoint": "Nommer un membre",
     "open": "Ouvrir l’évaluation",
     "claim": "Prendre en charge et ouvrir",
     "received": "Reçu par l’équipe {time}",
@@ -613,14 +630,29 @@
       "delivered": "Réception confirmée par l’apprenant.",
       "rejected": "La boîte du cours a rejeté cette décision.",
       "conflict": "Des décisions en conflit attendent l’examen de l’auteur du cours."
-    }
+    },
+    "you": "Vous",
+    "staffMember": "Membre de l’équipe",
+    "addToTeam": "Ajouter à l’équipe",
+    "findPerson": "Trouver une personne",
+    "add": "Ajouter",
+    "staffCount": "Équipe du cours · {count}",
+    "releasesGrades": "publie les notes",
+    "idCopied": "ID copié",
+    "moreFor": "Plus d’options pour {name}",
+    "on": "Oui",
+    "off": "Non",
+    "makeCoInstructor": "Nommer co-formateur",
+    "makeAssistant": "Nommer assistant pédagogique",
+    "copyId": "Copier l’ID",
+    "copyIdHint": "pour l’assistance",
+    "nothingHere": "Rien ici."
   },
   "cover": {
     "title": "Couverture",
     "help": "Dessinez une couverture dans le style des cours d’exemple. Mélangez pour un autre motif, ou choisissez une image et une couleur.",
     "change": "Changer la couverture",
     "add": "Ajouter une couverture",
-    "none": "Aucune couverture",
     "shuffle": "Mélanger",
     "play": "Ajouter un bouton de lecture",
     "colour": "Couleur",
@@ -656,5 +688,59 @@
       "ember": "Braise",
       "violet": "Violet"
     }
+  },
+  "newCourse": {
+    "importDraft": "Importer comme brouillon",
+    "untitled": "{kind} sans titre",
+    "kind": {
+      "course": "Cours",
+      "tutorial": "Tutoriel"
+    },
+    "kindLabel": "Type",
+    "startLabel": "Partir de",
+    "start": {
+      "blank": "Vide",
+      "outline": "D’un plan",
+      "package": "Importer un paquet",
+      "tutorial": "D’un tutoriel"
+    },
+    "startHint": {
+      "blank": "Plan vide",
+      "outline": "Collez des titres",
+      "package": "SCORM, cmi5, xAPI",
+      "tutorial": "Développez le vôtre"
+    },
+    "preview": "Aperçu de la carte",
+    "previewHint": "Ce que voient les apprenants",
+    "shuffleCover": "Changer la couverture",
+    "shuffle": "Changer",
+    "morePictures": "Plus d’images",
+    "coverColour": "Couleur de la couverture",
+    "colour": "Couleur {n}",
+    "details": "Détails",
+    "next": "Après la création du brouillon",
+    "step": {
+      "outline": "Ajoutez des chapitres et des leçons",
+      "check": "Ajoutez des quiz ou une évaluation",
+      "preview": "Prévisualisez-le comme un apprenant",
+      "publish": "Publiez quand c’est prêt"
+    },
+    "outlineTitle": "Collez votre plan",
+    "outlineSyntax": "# chapitre · - leçon",
+    "outlinePlaceholder": "# Pour commencer\n- Pourquoi c’est important\n- Les outils nécessaires\n# Chapitre suivant\n- Première leçon",
+    "outlineFound": "{chapters} · {lessons} trouvés",
+    "chapters": "{count} chapitre | {count} chapitres",
+    "lessons": "{count} leçon | {count} leçons",
+    "untitledChapter": "Chapitre sans titre",
+    "packageTitle": "Importer un paquet",
+    "replace": "Remplacer",
+    "packageNote": "Le titre vient du paquet. Ses leçons s’exécutent telles quelles ; vous pouvez ajouter des leçons Alexandria autour.",
+    "tutorialTitle": "Partez d’un de vos tutoriels",
+    "noTutorials": "Vous n’avez pas encore de tutoriel. Créez-en un d’abord, ou partez autrement.",
+    "tutorialStatus": {
+      "published": "Publié",
+      "draft": "Brouillon"
+    },
+    "tutorialNote": "Ses leçons sont copiées dans le chapitre 1 du nouveau cours. Le tutoriel reste inchangé."
   }
 }

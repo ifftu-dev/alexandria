@@ -47,7 +47,10 @@
         "inherited_default": "वारसा डिफॉल्ट",
         "custom_override": "सानुकूल बदल"
       }
-    }
+    },
+    "rowEnrolled": "{count} नोंदणीकृत",
+    "rowEnrolledDone": "{count} नोंदणीकृत · {done} पूर्ण",
+    "rowToReview": "{count} तपासायचे"
   },
   "myCourses": {
     "title": "माझे अभ्यासक्रम",
@@ -60,7 +63,23 @@
     "loadExamples": "Load example courses",
     "examplesNote": "Adds seven AI-generated example courses as editable drafts on this profile. Includes inline lessons and quizzes; no external media or learner results.",
     "loadPluginShowcase": "Load plugin showcase",
-    "pluginShowcaseNote": "Adds the Plugins Showcase draft and installs its bundled music, IRL review, and JavaScript, TypeScript, C++, and Python editors. First load may take a minute."
+    "pluginShowcaseNote": "Adds the Plugins Showcase draft and installs its bundled music, IRL review, and JavaScript, TypeScript, C++, and Python editors. First load may take a minute.",
+    "assignedHeading": "तुम्हाला सोपवलेले",
+    "yoursHeading": "तुमचे",
+    "filterLabel": "कोर्स दाखवा",
+    "filter": {
+      "all": "सर्व {count}",
+      "draft": "मसुदे {count}",
+      "published": "प्रकाशित {count}"
+    },
+    "filterEmpty": "अजून इथे काही नाही.",
+    "status": {
+      "draft": "मसुदा",
+      "published": "प्रकाशित",
+      "archived": "संग्रहित"
+    },
+    "tutorial": "ट्यूटोरियल",
+    "examplesRow": "काही पाहायचे आहे? उदाहरण मसुदे जोडा."
   },
   "courseLearners": {
     "eyebrow": "विद्यार्थी प्रगती",
@@ -535,8 +554,6 @@
     "teaching_assistant": "अध्यापन सहाय्यक",
     "co_instructor": "सहप्रशिक्षक",
     "remove": "कर्मचारी काढा",
-    "staffDid": "कर्मचाऱ्याचा DID",
-    "appoint": "कर्मचारी नेमा",
     "open": "परीक्षण उघडा",
     "claim": "जबाबदारी घेऊन उघडा",
     "received": "कर्मचाऱ्यांना मिळाले · {time}",
@@ -613,14 +630,29 @@
       "delivered": "विद्यार्थ्याने प्राप्तीची पुष्टी केली.",
       "rejected": "अभ्यासक्रमाच्या इनबॉक्सने हा निर्णय नाकारला.",
       "conflict": "परस्परविरोधी निर्णय अभ्यासक्रमाच्या लेखकांच्या परीक्षणाच्या प्रतीक्षेत आहेत."
-    }
+    },
+    "you": "तुम्ही",
+    "staffMember": "कर्मचारी सदस्य",
+    "addToTeam": "टीममध्ये जोडा",
+    "findPerson": "व्यक्ती शोधा",
+    "add": "जोडा",
+    "staffCount": "कोर्स कर्मचारी · {count}",
+    "releasesGrades": "गुण जाहीर करतात",
+    "idCopied": "ID कॉपी झाला",
+    "moreFor": "{name} साठी अधिक पर्याय",
+    "on": "चालू",
+    "off": "बंद",
+    "makeCoInstructor": "सह-प्रशिक्षक करा",
+    "makeAssistant": "अध्यापन सहाय्यक करा",
+    "copyId": "ID कॉपी करा",
+    "copyIdHint": "मदतीसाठी",
+    "nothingHere": "इथे काही नाही."
   },
   "cover": {
     "title": "मुखपृष्ठ",
     "help": "उदाहरण अभ्यासक्रमांच्या शैलीत मुखपृष्ठ काढा. दुसरे डिझाइन पाहण्यासाठी फेरबदल करा, किंवा एक चित्र आणि एक रंग निवडा.",
     "change": "मुखपृष्ठ बदला",
     "add": "मुखपृष्ठ जोडा",
-    "none": "मुखपृष्ठ नाही",
     "shuffle": "फेरबदल करा",
     "play": "प्ले बटण जोडा",
     "colour": "रंग",
@@ -656,5 +688,59 @@
       "ember": "निखारा",
       "violet": "जांभळा"
     }
+  },
+  "newCourse": {
+    "importDraft": "मसुदा म्हणून आयात करा",
+    "untitled": "शीर्षकहीन {kind}",
+    "kind": {
+      "course": "कोर्स",
+      "tutorial": "ट्यूटोरियल"
+    },
+    "kindLabel": "प्रकार",
+    "startLabel": "कुठून सुरू करायचे",
+    "start": {
+      "blank": "रिकामे",
+      "outline": "आराखड्यातून",
+      "package": "पॅकेज आयात करा",
+      "tutorial": "ट्यूटोरियलमधून"
+    },
+    "startHint": {
+      "blank": "रिकामा आराखडा",
+      "outline": "शीर्षके पेस्ट करा",
+      "package": "SCORM, cmi5, xAPI",
+      "tutorial": "तुमचे वाढवा"
+    },
+    "preview": "कार्ड पूर्वावलोकन",
+    "previewHint": "विद्यार्थ्यांना असे दिसते",
+    "shuffleCover": "मुखपृष्ठ बदला",
+    "shuffle": "बदला",
+    "morePictures": "अधिक चित्रे",
+    "coverColour": "मुखपृष्ठाचा रंग",
+    "colour": "रंग {n}",
+    "details": "तपशील",
+    "next": "मसुदा तयार केल्यानंतर",
+    "step": {
+      "outline": "प्रकरणे आणि धडे जोडा",
+      "check": "प्रश्नमंजुषा किंवा मूल्यमापन जोडा",
+      "preview": "विद्यार्थी म्हणून पूर्वावलोकन करा",
+      "publish": "तयार झाल्यावर प्रकाशित करा"
+    },
+    "outlineTitle": "तुमचा आराखडा पेस्ट करा",
+    "outlineSyntax": "# प्रकरण · - धडा",
+    "outlinePlaceholder": "# सुरुवात\n- हे का महत्त्वाचे आहे\n- लागणारी साधने\n# पुढचे प्रकरण\n- पहिला धडा",
+    "outlineFound": "{chapters} · {lessons} सापडले",
+    "chapters": "{count} प्रकरण | {count} प्रकरणे",
+    "lessons": "{count} धडा | {count} धडे",
+    "untitledChapter": "शीर्षकहीन प्रकरण",
+    "packageTitle": "पॅकेज आयात करा",
+    "replace": "बदला",
+    "packageNote": "शीर्षक पॅकेजमधून येते. त्याचे धडे पॅकेजप्रमाणे चालतात; तुम्ही त्यांच्याभोवती Alexandria धडे जोडू शकता.",
+    "tutorialTitle": "तुमच्या एखाद्या ट्यूटोरियलमधून सुरू करा",
+    "noTutorials": "तुमच्याकडे अजून ट्यूटोरियल नाही. आधी एक तयार करा, किंवा दुसऱ्या प्रकारे सुरू करा.",
+    "tutorialStatus": {
+      "published": "प्रकाशित",
+      "draft": "मसुदा"
+    },
+    "tutorialNote": "त्याचे धडे नवीन कोर्सच्या प्रकरण 1 मध्ये कॉपी होतात. ट्यूटोरियल आहे तसेच राहते."
   }
 }

@@ -47,7 +47,10 @@
         "inherited_default": "موروثی ڈیفالٹ",
         "custom_override": "حسبِ منشا تبدیلی"
       }
-    }
+    },
+    "rowEnrolled": "{count} داخل",
+    "rowEnrolledDone": "{count} داخل · {done} مکمل",
+    "rowToReview": "{count} جائزے کے لیے"
   },
   "myCourses": {
     "title": "میرے کورسز",
@@ -60,7 +63,23 @@
     "loadExamples": "Load example courses",
     "examplesNote": "Adds seven AI-generated example courses as editable drafts on this profile. Includes inline lessons and quizzes; no external media or learner results.",
     "loadPluginShowcase": "Load plugin showcase",
-    "pluginShowcaseNote": "Adds the Plugins Showcase draft and installs its bundled music, IRL review, and JavaScript, TypeScript, C++, and Python editors. First load may take a minute."
+    "pluginShowcaseNote": "Adds the Plugins Showcase draft and installs its bundled music, IRL review, and JavaScript, TypeScript, C++, and Python editors. First load may take a minute.",
+    "assignedHeading": "آپ کو تفویض کردہ",
+    "yoursHeading": "آپ کے",
+    "filterLabel": "کورس دکھائیں",
+    "filter": {
+      "all": "سب {count}",
+      "draft": "مسودے {count}",
+      "published": "شائع شدہ {count}"
+    },
+    "filterEmpty": "ابھی یہاں کچھ نہیں۔",
+    "status": {
+      "draft": "مسودہ",
+      "published": "شائع شدہ",
+      "archived": "محفوظ شدہ"
+    },
+    "tutorial": "ٹیوٹوریل",
+    "examplesRow": "کچھ دیکھنا چاہتے ہیں؟ مثالی مسودے شامل کریں۔"
   },
   "courseLearners": {
     "eyebrow": "سیکھنے والوں کی پیشرفت",
@@ -535,8 +554,6 @@
     "teaching_assistant": "تدریسی معاون",
     "co_instructor": "شریک استاد",
     "remove": "رکن کو ہٹائیں",
-    "staffDid": "عملے کا DID",
-    "appoint": "رکن مقرر کریں",
     "open": "جائزہ کھولیں",
     "claim": "ذمہ داری لے کر کھولیں",
     "received": "عملے کو موصول ہوا · {time}",
@@ -613,14 +630,29 @@
       "delivered": "طالب علم نے وصولی کی تصدیق کر دی۔",
       "rejected": "کورس کے ان باکس نے یہ فیصلہ مسترد کر دیا۔",
       "conflict": "متضاد فیصلے کورس کے مصنف کے جائزے کے منتظر ہیں۔"
-    }
+    },
+    "you": "آپ",
+    "staffMember": "عملے کا رکن",
+    "addToTeam": "ٹیم میں شامل کریں",
+    "findPerson": "کسی شخص کو تلاش کریں",
+    "add": "شامل کریں",
+    "staffCount": "کورس کا عملہ · {count}",
+    "releasesGrades": "گریڈ جاری کرتے ہیں",
+    "idCopied": "ID کاپی ہو گئی",
+    "moreFor": "{name} کے لیے مزید",
+    "on": "آن",
+    "off": "آف",
+    "makeCoInstructor": "شریک انسٹرکٹر بنائیں",
+    "makeAssistant": "تدریسی معاون بنائیں",
+    "copyId": "ID کاپی کریں",
+    "copyIdHint": "مدد کے لیے",
+    "nothingHere": "یہاں کچھ نہیں۔"
   },
   "cover": {
     "title": "سرورق",
     "help": "مثالی کورسز کے انداز میں سرورق بنائیں۔ دوسرا ڈیزائن دیکھنے کے لیے رد و بدل کریں، یا ایک تصویر اور ایک رنگ چنیں۔",
     "change": "سرورق بدلیں",
     "add": "سرورق شامل کریں",
-    "none": "کوئی سرورق نہیں",
     "shuffle": "رد و بدل کریں",
     "play": "پلے بٹن شامل کریں",
     "colour": "رنگ",
@@ -656,5 +688,59 @@
       "ember": "انگارہ",
       "violet": "بنفشی"
     }
+  },
+  "newCourse": {
+    "importDraft": "مسودے کے طور پر درآمد کریں",
+    "untitled": "بے عنوان {kind}",
+    "kind": {
+      "course": "کورس",
+      "tutorial": "ٹیوٹوریل"
+    },
+    "kindLabel": "قسم",
+    "startLabel": "کہاں سے شروع کریں",
+    "start": {
+      "blank": "خالی",
+      "outline": "خاکے سے",
+      "package": "پیکج درآمد کریں",
+      "tutorial": "ٹیوٹوریل سے"
+    },
+    "startHint": {
+      "blank": "خالی خاکہ",
+      "outline": "سرخیاں پیسٹ کریں",
+      "package": "SCORM, cmi5, xAPI",
+      "tutorial": "اپنا بنایا ہوا بڑھائیں"
+    },
+    "preview": "کارڈ کا پیش منظر",
+    "previewHint": "طلبہ اسے ایسے دیکھتے ہیں",
+    "shuffleCover": "سرورق بدلیں",
+    "shuffle": "بدلیں",
+    "morePictures": "مزید تصاویر",
+    "coverColour": "سرورق کا رنگ",
+    "colour": "رنگ {n}",
+    "details": "تفصیلات",
+    "next": "مسودہ بنانے کے بعد",
+    "step": {
+      "outline": "ابواب اور اسباق شامل کریں",
+      "check": "کوئز یا جانچ شامل کریں",
+      "preview": "طالب علم کی طرح پیش منظر دیکھیں",
+      "publish": "تیار ہونے پر شائع کریں"
+    },
+    "outlineTitle": "اپنا خاکہ پیسٹ کریں",
+    "outlineSyntax": "# باب · - سبق",
+    "outlinePlaceholder": "# آغاز\n- یہ کیوں اہم ہے\n- ضروری اوزار\n# اگلا باب\n- پہلا سبق",
+    "outlineFound": "{chapters} · {lessons} ملے",
+    "chapters": "{count} باب | {count} ابواب",
+    "lessons": "{count} سبق | {count} اسباق",
+    "untitledChapter": "بے عنوان باب",
+    "packageTitle": "پیکج درآمد کریں",
+    "replace": "بدلیں",
+    "packageNote": "عنوان پیکج سے آتا ہے۔ اس کے اسباق پیکج کے مطابق چلتے ہیں؛ آپ ان کے گرد Alexandria اسباق شامل کر سکتے ہیں۔",
+    "tutorialTitle": "اپنے کسی ٹیوٹوریل سے شروع کریں",
+    "noTutorials": "آپ کے پاس ابھی کوئی ٹیوٹوریل نہیں۔ پہلے ایک بنائیں، یا کسی اور طریقے سے شروع کریں۔",
+    "tutorialStatus": {
+      "published": "شائع شدہ",
+      "draft": "مسودہ"
+    },
+    "tutorialNote": "اس کے اسباق نئے کورس کے باب 1 میں کاپی ہوتے ہیں۔ ٹیوٹوریل ویسا ہی رہتا ہے۔"
   }
 }

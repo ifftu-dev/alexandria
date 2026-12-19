@@ -47,7 +47,10 @@
         "inherited_default": "Valor predeterminado heredado",
         "custom_override": "Ajuste personalizado"
       }
-    }
+    },
+    "rowEnrolled": "{count} inscritos",
+    "rowEnrolledDone": "{count} inscritos · {done} completado",
+    "rowToReview": "{count} por revisar"
   },
   "myCourses": {
     "title": "Mis cursos",
@@ -60,7 +63,23 @@
     "loadExamples": "Load example courses",
     "examplesNote": "Adds seven AI-generated example courses as editable drafts on this profile. Includes inline lessons and quizzes; no external media or learner results.",
     "loadPluginShowcase": "Load plugin showcase",
-    "pluginShowcaseNote": "Adds the Plugins Showcase draft and installs its bundled music, IRL review, and JavaScript, TypeScript, C++, and Python editors. First load may take a minute."
+    "pluginShowcaseNote": "Adds the Plugins Showcase draft and installs its bundled music, IRL review, and JavaScript, TypeScript, C++, and Python editors. First load may take a minute.",
+    "assignedHeading": "Asignados a ti",
+    "yoursHeading": "Tuyos",
+    "filterLabel": "Mostrar cursos",
+    "filter": {
+      "all": "Todos {count}",
+      "draft": "Borradores {count}",
+      "published": "Publicados {count}"
+    },
+    "filterEmpty": "Aún no hay nada aquí.",
+    "status": {
+      "draft": "Borrador",
+      "published": "Publicado",
+      "archived": "Archivado"
+    },
+    "tutorial": "Tutorial",
+    "examplesRow": "¿Quieres algo para explorar? Añade borradores de ejemplo."
   },
   "courseLearners": {
     "eyebrow": "Progreso de los estudiantes",
@@ -535,8 +554,6 @@
     "teaching_assistant": "Ayudante docente",
     "co_instructor": "Codocente",
     "remove": "Retirar del equipo",
-    "staffDid": "DID del miembro",
-    "appoint": "Nombrar miembro",
     "open": "Abrir revisión",
     "claim": "Asumir y abrir",
     "received": "Recibido por el equipo {time}",
@@ -613,14 +630,29 @@
       "delivered": "Recepción confirmada por el estudiante.",
       "rejected": "El buzón del curso rechazó esta decisión.",
       "conflict": "Hay decisiones en conflicto pendientes de revisión por el autor."
-    }
+    },
+    "you": "Tú",
+    "staffMember": "Miembro del equipo",
+    "addToTeam": "Añadir al equipo",
+    "findPerson": "Buscar una persona",
+    "add": "Añadir",
+    "staffCount": "Equipo del curso · {count}",
+    "releasesGrades": "publica notas",
+    "idCopied": "ID copiado",
+    "moreFor": "Más opciones para {name}",
+    "on": "Sí",
+    "off": "No",
+    "makeCoInstructor": "Hacer coinstructor",
+    "makeAssistant": "Hacer asistente docente",
+    "copyId": "Copiar ID",
+    "copyIdHint": "para soporte",
+    "nothingHere": "Nada aquí."
   },
   "cover": {
     "title": "Portada",
     "help": "Dibuja una portada al estilo de los cursos de ejemplo. Baraja para ver otro diseño o elige una imagen y un color.",
     "change": "Cambiar portada",
     "add": "Añadir portada",
-    "none": "Sin portada",
     "shuffle": "Barajar",
     "play": "Añadir un botón de reproducción",
     "colour": "Color",
@@ -656,5 +688,59 @@
       "ember": "Brasa",
       "violet": "Violeta"
     }
+  },
+  "newCourse": {
+    "importDraft": "Importar como borrador",
+    "untitled": "{kind} sin título",
+    "kind": {
+      "course": "Curso",
+      "tutorial": "Tutorial"
+    },
+    "kindLabel": "Tipo",
+    "startLabel": "Empezar desde",
+    "start": {
+      "blank": "En blanco",
+      "outline": "Desde un esquema",
+      "package": "Importar un paquete",
+      "tutorial": "Desde un tutorial"
+    },
+    "startHint": {
+      "blank": "Esquema vacío",
+      "outline": "Pega títulos",
+      "package": "SCORM, cmi5, xAPI",
+      "tutorial": "Amplía uno tuyo"
+    },
+    "preview": "Vista previa de la tarjeta",
+    "previewHint": "Así la ven los estudiantes",
+    "shuffleCover": "Cambiar portada",
+    "shuffle": "Cambiar",
+    "morePictures": "Más imágenes",
+    "coverColour": "Color de la portada",
+    "colour": "Color {n}",
+    "details": "Detalles",
+    "next": "Después de crear el borrador",
+    "step": {
+      "outline": "Añade capítulos y lecciones",
+      "check": "Añade cuestionarios o una evaluación",
+      "preview": "Revísalo como estudiante",
+      "publish": "Publica cuando esté listo"
+    },
+    "outlineTitle": "Pega tu esquema",
+    "outlineSyntax": "# capítulo · - lección",
+    "outlinePlaceholder": "# Primeros pasos\n- Por qué importa\n- Herramientas necesarias\n# Siguiente capítulo\n- Primera lección",
+    "outlineFound": "{chapters} · {lessons} encontrados",
+    "chapters": "{count} capítulo | {count} capítulos",
+    "lessons": "{count} lección | {count} lecciones",
+    "untitledChapter": "Capítulo sin título",
+    "packageTitle": "Importar un paquete",
+    "replace": "Reemplazar",
+    "packageNote": "El título viene del paquete. Sus lecciones se ejecutan tal como están empaquetadas; puedes añadir lecciones de Alexandria a su alrededor.",
+    "tutorialTitle": "Empieza desde uno de tus tutoriales",
+    "noTutorials": "Aún no tienes tutoriales. Crea uno primero o empieza de otra forma.",
+    "tutorialStatus": {
+      "published": "Publicado",
+      "draft": "Borrador"
+    },
+    "tutorialNote": "Sus lecciones se copian en el capítulo 1 del nuevo curso. El tutorial no cambia."
   }
 }
