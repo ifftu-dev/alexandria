@@ -139,7 +139,7 @@ test('a dialog covers compact navigation and its backdrop dismisses it', async (
 
 test('onboarding keeps keyboard focus visible on buttons with decorative shadows', async ({ page }) => {
   await page.goto('/tests/desktop-ui/?screen=onboarding')
-  const create = page.getByRole('button', { name: 'Create account', exact: true })
+  const create = page.getByRole('button', { name: 'Create a wallet', exact: true })
   await create.focus()
   await page.keyboard.press('Tab')
   await page.keyboard.press('Shift+Tab')
@@ -175,14 +175,15 @@ for (const theme of ['light', 'dark'] as const) {
 test('phone onboarding respects reduced motion and keeps setup choices in view', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.goto('/tests/desktop-ui/?screen=onboarding&theme=dark')
-  const create = page.getByRole('button', { name: 'Create account', exact: true })
+  await page.goto('/tests/desktop-ui/?screen=onboarding&theme=dark&peers=3')
+  const create = page.getByRole('button', { name: 'Create a wallet', exact: true })
   await expect(create).toBeInViewport()
-  await expect(page.getByRole('button', { name: 'Restore my account' })).toBeInViewport()
-  await expect(page.locator('.onb-halo').first()).toHaveCSS('animation-name', 'none')
+  await expect(page.locator('.sf-sky')).toHaveAttribute('data-peers', '3')
+  await expect(page.getByRole('button', { name: 'Restore a wallet' })).toBeInViewport()
+  await expect(page.locator('.sf-peer').first()).toHaveCSS('animation-name', 'none')
   await create.click()
   await expect(page.getByRole('checkbox', { name: /Instructor/ })).toBeVisible()
-  await expect(page.locator('.onb-halo').first()).toHaveCSS('animation-name', 'none')
+  await expect(page.locator('.sf-peer').first()).toHaveCSS('animation-name', 'none')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
 })
 
@@ -190,7 +191,7 @@ for (const width of [360, 1280]) {
   test(`birthdate supports numeric entry, correction and date paste at ${width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 800 })
     await page.goto('/tests/desktop-ui/?screen=onboarding&theme=dark')
-    await page.getByRole('button', { name: 'Create account', exact: true }).click()
+    await page.getByRole('button', { name: 'Create a wallet', exact: true }).click()
     const next = page.getByRole('button', { name: 'Continue', exact: true })
     await next.click()
     const day = page.getByRole('textbox', { name: 'Day', exact: true })

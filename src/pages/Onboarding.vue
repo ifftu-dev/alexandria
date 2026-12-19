@@ -8,17 +8,17 @@ import { useProfiles } from '@/composables/useProfiles'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { biometricSupported, storeVaultPasswordForBiometric } from '@/composables/useBiometricVault'
 import { useSettleIn } from '@/composables/useMotion'
-import { useGoals } from '@/composables/useGoals'
+import { usePhoneLayout } from '@/composables/usePhoneLayout'
 import { isMac } from '@/composables/usePlatform'
 import { useLocale } from '@/composables/useLocale'
 import Starfield from '@/components/auth/Starfield.vue'
-import BrandMark from '@/components/auth/BrandMark.vue'
+import BrandLockup from '@/components/auth/BrandLockup.vue'
+import SkyMotto from '@/components/auth/SkyMotto.vue'
 import LocaleDropdown from '@/components/settings/LocaleDropdown.vue'
 import PersonhoodLabPanel from '@/components/settings/PersonhoodLabPanel.vue'
 import { BirthdateInput } from '@/components/ui'
 import ProfileAvatar from '@/components/profile/ProfileAvatar.vue'
-import GoalPicker from '@/components/goals/GoalPicker.vue'
-import SkillBootstrapPanel from '@/components/skills/SkillBootstrapPanel.vue'
+import OnboardingGoalsStep from '@/components/onboarding/OnboardingGoalsStep.vue'
 import type { UnlistenFn } from '@tauri-apps/api/event'
 import type { AccountRole, Avatar } from '@/types'
 import { errorMessage } from '@/utils/errorMessage'
@@ -88,7 +88,6 @@ type Step =
   | 'generating'
   | 'backup'
   | 'goals'
-  | 'bootstrap'
   | 'link-child'
   | 'done'
 type Mode = 'create' | 'import'
@@ -153,6 +152,9 @@ const birthdateValid = computed(() => {
 // Everybody gives a birthdate, so anybody under 18 is gated — an
 // instructor or a parent no less than a learner with nothing added.
 const isMinor = computed(() => ageYears.value !== null && ageYears.value < 18)
+// Under-13s get the young goals step: school work, skills to tap, a report card.
+const isYoungLearner = computed(() => ageYears.value !== null && ageYears.value < 13)
+const phone = usePhoneLayout()
 const mnemonic = ref('')
 const importMnemonic = ref('')
 const password = ref('')
@@ -230,18 +232,13 @@ const wizardSteps = computed<{ id: Step; label: string }[]>(() => {
   if (mode.value === 'create') {
     steps.push({ id: 'backup', label: t('onboarding.wizard.recoveryPhrase') })
   }
-  // Everybody is a learner, so everybody sets goals right after the account
-  // exists (goals persist to the vault-scoped `learner.targets` setting).
+  // Everybody is a learner, so everybody sets goals and says what they know
+  // right after the wallet exists, in one step.
   steps.push({ id: 'goals', label: t('onboarding.wizard.goals') })
-  steps.push({ id: 'bootstrap', label: t('onboarding.wizard.skills') })
   if (isParent.value) steps.push({ id: 'link-child', label: t('onboarding.wizard.linkChild') })
   steps.push({ id: 'done', label: t('onboarding.wizard.complete') })
   return steps
 })
-
-// ── Learner: goals + skill-bootstrap steps ──────────────────────
-const { goals: learnerGoals } = useGoals()
-const bootstrapClaimed = ref(0)
 
 // ── Parent: link-child step ─────────────────────────────────────
 const childInviteCode = ref('')
@@ -321,8 +318,8 @@ function proceedFromRoles() {
   step.value = 'birthdate'
 }
 
-/** After skills: parents link a child, everyone else is done. */
-function afterBootstrap(): Step {
+/** After goals and skills: parents link a child, everyone else is done. */
+function afterGoals(): Step {
   return isParent.value ? 'link-child' : 'done'
 }
 
@@ -462,7 +459,7 @@ async function restoreWallet() {
   }
 }
 
-/** After the wallet exists everybody sets goals; parents link a child after skills. */
+/** After the wallet exists everybody sets goals; parents then link a child. */
 function nextAfterWallet(): Step {
   return 'goals'
 }
@@ -497,14 +494,6 @@ function enterApp() {
   <div class="min-h-full bg-background relative flex flex-col">
     <div class="onb-stars" aria-hidden="true">
       <Starfield />
-      <svg v-for="edge in ['dawn', 'dusk']" :key="edge" :class="['onb-sky', edge]" viewBox="0 0 450 300" fill="none">
-        <path d="M-5 163 72 120 127 171 216 94 289 115 371 46 455 85 M72 120 91 42 216 94 186 245 127 171 M289 115 365 195 420 169" stroke="currentColor" stroke-width="1.2" opacity=".5"/>
-        <g v-for="([x,y],i) in [[72,120],[127,171],[216,94],[289,115],[371,46],[91,42],[186,245],[365,195],[420,169]]" :key="i" :transform="'translate('+x+' '+y+')'">
-          <circle :key="step" class="onb-halo" :style="{ animationDelay: `calc(${i} * var(--duration-stagger))` }" r="13" fill="currentColor" opacity=".13"/>
-          <circle r="4" fill="currentColor" />
-          <path v-if="i%3===1" d="M0-14Q1-1 12 0Q1 1 0 14Q-1 1-12 0Q-1-1 0-14" fill="currentColor"/>
-        </g>
-      </svg>
     </div>
 
     <div class="relative flex flex-1 flex-col">
@@ -552,15 +541,8 @@ function enterApp() {
           <LocaleDropdown />
         </div>
 
-        <div class="w-16 h-16 mx-auto mb-6" data-launch-target>
-          <BrandMark />
-        </div>
-
-        <h1 class="onb-brand text-foreground">Alexandria</h1>
-        <p class="text-sm text-muted-foreground mb-1 italic tracking-wide">
-          {{ $t('onboarding.motif.ubuntu') }}
-        </p>
-        <p class="text-muted-foreground mb-8 text-sm">
+        <BrandLockup as="h1" size="lg" class="mt-1 mb-5" />
+        <p class="onb-tagline text-muted-foreground mb-8 text-sm">
           {{ $t('onboarding.welcome.tagline') }}
         </p>
 
@@ -693,7 +675,7 @@ function enterApp() {
           </span>
         </BirthdateInput>
 
-        <div v-if="isMinor" class="card p-4 mb-4 border-warning bg-warning/5">
+        <div v-if="isMinor" class="onb-note card p-4 mb-4 border-warning bg-warning/5">
           <p class="text-sm text-warning-text font-medium">
             {{ $t('onboarding.birthdate.minorNotice') }}
           </p>
@@ -740,7 +722,7 @@ function enterApp() {
         </p>
 
         <!-- Import: Recovery Phrase input -->
-        <div v-if="mode === 'import'" class="card p-5 mb-4">
+        <div v-if="mode === 'import'" class="onb-form card p-5 mb-4">
           <label class="block text-xs font-medium text-muted-foreground mb-1.5">
             {{ $t('onboarding.password.recoveryLabel') }}
           </label>
@@ -760,33 +742,33 @@ function enterApp() {
         </div>
 
         <!-- Profile + password fields -->
-        <div class="card p-5 mb-4">
+        <div class="onb-form card p-5 mb-4">
           <div class="space-y-4">
             <!-- Live Prismatic Folio profile pic preview + shuffle -->
-            <div class="flex items-center gap-4 pb-3 border-b border-border/60">
+            <div class="flex items-center gap-3 sm:gap-4 pb-3 border-b border-border/60">
               <ProfileAvatar
                 :avatar="avatar"
                 :fallback-name="displayName || username || 'Alexandria'"
                 color="#4f46e5"
                 :seed="avatarSeed"
-                :size="68"
+                :size="phone ? 52 : 68"
               />
               <div class="min-w-0 flex-1">
-                <div class="flex items-center gap-2">
-                  <span class="truncate text-sm font-semibold text-foreground">
+                <div class="flex min-w-0 items-center gap-2">
+                  <span class="min-w-0 truncate text-sm font-semibold text-foreground">
                     {{ displayName.trim() || username.trim() || $t('onboarding.password.avatarPreviewFallback') }}
                   </span>
-                  <span class="rounded-full bg-muted px-2 py-0.5 font-mono text-[10px] font-semibold text-muted-foreground">
+                  <span class="shrink-0 rounded-full bg-muted px-2 py-0.5 font-mono text-[10px] font-semibold text-muted-foreground">
                     #{{ avatarSerial }}
                   </span>
                 </div>
-                <p class="mt-0.5 text-xs text-muted-foreground">
+                <p class="mt-0.5 truncate pb-0.5 text-xs leading-normal text-muted-foreground">
                   {{ username.trim() ? `@${username.trim().toLowerCase()}` : $t('onboarding.password.avatarPreviewHint') }}
                 </p>
               </div>
               <button
                 type="button"
-                class="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-primary hover:text-primary"
+                class="onb-shuffle inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-primary hover:text-primary"
                 @click="shuffleAvatar"
               >
                 <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -890,7 +872,7 @@ function enterApp() {
           </div>
         </div>
 
-        <div class="card p-4 mb-4 border-warning bg-warning/5">
+        <div class="onb-note card p-4 mb-4 border-warning bg-warning/5">
           <p class="text-sm text-warning-text font-medium">
             {{ $t('onboarding.password.noRecoveryWarning') }}
           </p>
@@ -992,7 +974,7 @@ function enterApp() {
           {{ $t('onboarding.backup.subtitle') }}
         </p>
 
-        <div class="card p-5 mb-6">
+        <div class="onb-form card p-5 mb-6">
           <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
             <div
               v-for="(word, i) in mnemonicWords"
@@ -1022,7 +1004,7 @@ function enterApp() {
           </button>
         </div>
 
-        <div class="card p-4 mb-6 border-warning bg-warning/5">
+        <div class="onb-note card p-4 mb-6 border-warning bg-warning/5">
           <p class="text-sm text-warning-text font-medium">
             {{ $t('onboarding.backup.warning') }}
           </p>
@@ -1037,57 +1019,10 @@ function enterApp() {
       </div>
 
       <!-- ============================================ -->
-      <!-- GOALS (learners)                             -->
+      <!-- GOALS + WHAT YOU KNOW (everybody)            -->
       <!-- ============================================ -->
-      <div v-else-if="step === 'goals'">
-        <h1 class="onb-h2">{{ $t('onboarding.goals.heading') }}</h1>
-        <p class="onb-sub">
-          {{ $t('onboarding.goals.subtitle') }}
-        </p>
-
-        <GoalPicker @added="() => {}" />
-
-        <div class="mt-6 flex items-center justify-between gap-3">
-          <button
-            class="text-sm text-muted-foreground hover:text-foreground transition-colors"
-            @click="step = 'bootstrap'"
-          >
-            {{ $t('onboarding.goals.skip') }}
-          </button>
-          <button
-            class="py-2.5 px-5 rounded-md text-sm font-medium bg-primary text-primary-foreground hover:bg-primary-hover transition-colors disabled:opacity-50"
-            @click="step = 'bootstrap'"
-          >
-            {{ $t('onboarding.goals.continue', { count: learnerGoals.length }, learnerGoals.length) }}
-          </button>
-        </div>
-      </div>
-
-      <!-- ============================================ -->
-      <!-- BOOTSTRAP SKILLS (learners)                  -->
-      <!-- ============================================ -->
-      <div v-else-if="step === 'bootstrap'">
-        <h1 class="onb-h2">{{ $t('onboarding.bootstrap.heading') }}</h1>
-        <p class="onb-sub">
-          {{ $t('onboarding.bootstrap.subtitle') }}
-        </p>
-
-        <SkillBootstrapPanel @claimed="(n) => { bootstrapClaimed += n }" />
-
-        <div class="mt-6 flex items-center justify-between gap-3">
-          <button
-            class="text-sm text-muted-foreground hover:text-foreground transition-colors"
-            @click="step = afterBootstrap()"
-          >
-            {{ $t('onboarding.bootstrap.skip') }}
-          </button>
-          <button
-            class="py-2.5 px-5 rounded-md text-sm font-medium bg-primary text-primary-foreground hover:bg-primary-hover transition-colors"
-            @click="step = afterBootstrap()"
-          >
-            {{ $t('onboarding.bootstrap.continue', { count: bootstrapClaimed }, bootstrapClaimed) }}
-          </button>
-        </div>
+      <div v-else-if="step === 'goals'" class="onb-goals-step">
+        <OnboardingGoalsStep :young="isYoungLearner" :age="ageYears" @done="step = afterGoals()" />
       </div>
 
       <!-- ============================================ -->
@@ -1096,10 +1031,10 @@ function enterApp() {
       <div v-else-if="step === 'link-child'">
         <h1 class="onb-h2">{{ $t('onboarding.linkChild.heading') }}</h1>
         <p class="onb-sub">
-          {{ $t('guardian.consent.terms') }}
+          {{ $t('onboarding.linkChild.subtitle') }}
         </p>
 
-        <div class="card p-5 mb-4">
+        <div class="onb-form card p-5 mb-4">
           <label class="block text-xs font-medium text-muted-foreground mb-1.5">
             {{ $t('onboarding.linkChild.label') }}
           </label>
@@ -1109,6 +1044,7 @@ function enterApp() {
             :placeholder="$t('onboarding.linkChild.placeholder')"
             class="w-full px-3 py-2 text-sm font-mono rounded-md border border-border bg-background focus:outline-none focus:ring-2 focus:ring-ring resize-none"
           />
+          <p class="mt-1 text-xs text-muted-foreground">{{ $t('onboarding.linkChild.hint') }}</p>
           <GuardianInvitePreview :code="childInviteCode" />
         </div>
 
@@ -1158,9 +1094,9 @@ function enterApp() {
           {{ biometricHint }}
         </p>
 
-        <div v-if="isMinor" class="card p-4 mb-4 border-warning bg-warning/5 text-start">
+        <div v-if="isMinor" class="onb-note card p-4 mb-4 border-warning bg-warning/5 text-start">
           <p class="text-sm text-warning-text font-medium">
-            {{ $t('guardian.consent.terms') }}
+            {{ $t('onboarding.done.minorNotice') }}
           </p>
         </div>
 
@@ -1174,15 +1110,12 @@ function enterApp() {
         >
           {{ isMinor ? $t('onboarding.done.enterGuardian') : isParent ? $t('onboarding.done.enterParent') : $t('onboarding.done.enterLearner') }}
         </button>
-
-        <p class="text-xs text-muted-foreground mt-4 italic tracking-wide">
-          {{ $t('onboarding.motif.ubuntu') }}
-        </p>
       </div>
 
         </div>
       </div>
     </div>
+    <SkyMotto :class="{ 'onb-motto--rail': step !== 'welcome' && step !== 'done' }" />
   </div>
 </template>
 
@@ -1191,17 +1124,17 @@ function enterApp() {
   position: fixed;
   inset: 0;
   overflow: hidden;
-  filter: blur(0.6px);
-  background:
-    radial-gradient(ellipse 55% 65% at 6% 5%, #8a77ff66, transparent),
-    radial-gradient(ellipse 46% 53% at 94% 16%, #3edcc341, transparent),
-    radial-gradient(ellipse 52% 65% at 88% 100%, #f48da956, transparent),
-    radial-gradient(ellipse 44% 50% at 13% 98%, #ffc56345, transparent);
   pointer-events: none;
 }
+/* Room at the foot of the window for the motto. */
 .onb-frame {
   background: transparent;
+  padding-bottom: 2.75rem;
 }
+@media (min-width: 1024px) {
+  .onb-motto--rail { inset-inline-start: 18rem; }
+}
+.onb-tagline { max-width: 24rem; margin-inline: auto; text-wrap: balance; }
 .onb-rail {
   padding: 1.875rem 1.75rem;
   /* A panel in the theme's card colour, beside the page background. */
@@ -1549,21 +1482,11 @@ function enterApp() {
   }
 }
 
-.onb-sky {
-  position: absolute;
-  width: clamp(18rem, 39vw, 50rem);
-  color: var(--app-primary);
-  filter: drop-shadow(0 0 8px currentColor);
-  opacity: .8;
-}
-.dawn { inset: -3% auto auto -4%; }
-.dusk { inset: auto -3% -4% auto; transform: rotate(180deg); color: var(--atlas-field-4); }
-.onb-brand, .onb-h2, .onb-lead {
+.onb-h2, .onb-lead {
   font-family: 'Libre Baskerville', 'DM Serif Display', Georgia, serif;
   font-weight: 400;
   letter-spacing: -.03em;
 }
-.onb-brand { font-size: clamp(2.2rem, 5vw, 3.4rem); line-height: 1.25; margin-bottom: .75rem; }
 .onb-content { min-width: 0; align-self: center; }
 .onb-content > div:not(.onb-kick) {
   position: relative;
@@ -1581,21 +1504,35 @@ function enterApp() {
 @media (max-width: 1023px) {
   .onb-content { padding: 1rem; width: min(100%,40rem); margin-inline: auto; }
   .onb-kick { margin-inline-start: 1rem; }
-  .onb-sky { width: 70vw; }
   .onb-role { padding: .875rem; gap: .7rem; }
   .onb-content :is(input,textarea,select) { font-size: 1rem; }
 }
-@media (prefers-reduced-motion: no-preference) {
-  :root:not([data-motion="off"]):not([data-motion="reduced"]) .onb-halo {
-    transform-box: fill-box;
-    transform-origin: center;
-    animation: onb-halo var(--duration-reveal) ease-in-out;
-  }
-  :root:not([data-motion="off"]):not([data-motion="reduced"]) .onb-sky path {
-    animation: onb-light var(--duration-emphasis) ease-out both;
-  }
+/* The merged goals + skills step takes two columns on a desktop. */
+@media (min-width: 1024px) {
+  .onb-content > div.onb-goals-step { max-width: 64rem; }
 }
-
-@keyframes onb-halo { 45% { transform: scale(1.55); opacity: .36; } }
-@keyframes onb-light { from { opacity: 0; } }
+/*
+ * Narrow phones: one gutter, not three. The page pad, the glass panel and the
+ * form card used to add 16-20 px a side each, which left a 250 px column and
+ * squeezed the avatar row's name to one letter. Below 640 px the form card
+ * inside the panel goes flat, headings are 22 px and buttons 44 px.
+ */
+@media (max-width: 639px) {
+  .onb-content { padding: .75rem .75rem 0; }
+  .onb-kick { margin: .25rem 0 .5rem .5rem; }
+  .onb-content > div:not(.onb-kick) { padding: 1.125rem 1rem 1.25rem; border-radius: 1.25rem; }
+  .onb-content .onb-form { padding: 0; border: 0; background: none; box-shadow: none; }
+  .onb-content .onb-note { padding: .75rem .875rem; }
+  .onb-content .onb-note p { font-size: .8125rem; line-height: 1.45; }
+  .onb-h2 { font-size: 1.375rem; line-height: 1.2; }
+  .onb-sub { font-size: .8125rem; margin-bottom: 1.125rem; }
+  .onb-roles { gap: .5rem; }
+  .onb-role { padding: .75rem; gap: .75rem; border-radius: .75rem; }
+  .onb-role__ic { width: 2.25rem; height: 2.25rem; border-radius: .5625rem; }
+  .onb-role__ic svg { width: 1.125rem; height: 1.125rem; }
+  .onb-role__title { font-size: .875rem; }
+  .onb-role__desc { font-size: .75rem; }
+  .onb-shuffle { padding-inline: .625rem; min-height: 2.75rem; }
+  .onb-cta, .onb-secondary { min-height: 2.75rem; font-size: .875rem; }
+}
 </style>

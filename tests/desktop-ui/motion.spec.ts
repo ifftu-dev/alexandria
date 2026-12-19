@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 
 test('fresh launch is interactive without waiting, has no idle decorative animation, and respects device settings', async ({ page }) => {
   await page.goto('/tests/desktop-ui/?screen=motion')
-  const create = page.getByRole('button', { name: 'Create account', exact: true })
+  const create = page.getByRole('button', { name: 'Create a wallet', exact: true })
   await expect(create).toBeVisible()
   await create.click()
   await expect(page.locator('[data-opening]')).toHaveCount(0)
@@ -32,7 +32,7 @@ test('slow initialization settles the opening without pretending the app is read
   await page.goto('/tests/desktop-ui/?screen=motion&boot=2500')
   await expect(page.getByRole('status')).toHaveText('Initializing')
   await expect.poll(() => page.evaluate(() => document.getAnimations().filter(a => a.playState === 'running').length)).toBe(0)
-  await expect(page.getByRole('button', { name: 'Create account', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Create a wallet', exact: true })).toBeVisible()
 })
 
 test('long course completion stays dismissible at compact widths without navigating', async ({ page }) => {

@@ -80,7 +80,7 @@ describe('ProfileSelect auth-gated vault deletion', () => {
     await flushPromises()
 
     // Open delete vault modal
-    const deleteTrigger = wrapper.findAll('button').find((b) => b.text().includes('Delete vault'))
+    const deleteTrigger = wrapper.findAll('button').find((b) => b.text().includes('Delete wallet'))
     expect(deleteTrigger).toBeTruthy()
     await deleteTrigger!.trigger('click')
     await flushPromises()

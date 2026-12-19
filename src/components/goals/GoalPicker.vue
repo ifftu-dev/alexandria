@@ -11,20 +11,22 @@ import { useReviewedSkills } from '@/composables/useReviewedSkills'
 import { AppButton, AppInput, AppBadge } from '@/components/ui'
 import type { Goal, GoalTemplate, SkillSuggestion } from '@/types'
 
+type Tab = 'exam' | 'curriculum' | 'job_role' | 'jd' | 'learning_goal'
+/** `only` limits the picker to these ways of setting a goal; one hides the tab row. */
+const props = defineProps<{ only?: Tab[] }>()
 const emit = defineEmits<{ added: [goal: Goal] }>()
 
 const { t } = useI18n()
 const { listGoalTemplates, resolveGoal, addGoal } = useGoals()
 
-type Tab = 'exam' | 'curriculum' | 'job_role' | 'jd' | 'learning_goal'
-const tab = ref<Tab>('job_role')
 const tabs = computed<{ id: Tab; label: string }[]>(() => [
-  { id: 'job_role', label: t('goals.picker.jobRole') },
-  { id: 'exam', label: t('goals.picker.exam') },
-  { id: 'curriculum', label: t('goals.picker.curriculum') },
-  { id: 'learning_goal', label: t('goals.picker.learningGoal') },
-  { id: 'jd', label: t('goals.picker.jobDescription') },
-])
+  { id: 'job_role' as const, label: t('goals.picker.jobRole') },
+  { id: 'exam' as const, label: t('goals.picker.exam') },
+  { id: 'curriculum' as const, label: t('goals.picker.curriculum') },
+  { id: 'learning_goal' as const, label: t('goals.picker.learningGoal') },
+  { id: 'jd' as const, label: t('goals.picker.jobDescription') },
+].filter((entry) => !props.only || props.only.includes(entry.id)))
+const tab = ref<Tab>(props.only?.[0] ?? 'job_role')
 
 const templates = ref<GoalTemplate[]>([])
 const selectedKey = ref('')
@@ -167,7 +169,7 @@ async function addJdGoal() {
 
 <template>
   <div class="space-y-5">
-    <div class="flex flex-wrap gap-2">
+    <div v-if="tabs.length > 1" class="flex flex-wrap gap-2">
       <button
         v-for="t in tabs"
         :key="t.id"
