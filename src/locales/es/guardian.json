@@ -7,14 +7,10 @@
     "unnamedChild": "Hijo sin nombre",
     "ageShort": "{age} años",
     "statusActive": "Activo",
-    "statusWaiting": "Esperando dispositivo",
     "statusInactive": "Necesita atención",
     "lastSynced": "Última sincronización {time}",
     "notSynced": "Aún sin sincronizar",
-    "addModalTitle": "Añadir un hijo",
     "addModalBody": "Pega el código de invitación de la pantalla de activación de tu hijo. Al aceptarlo se activa su perfil y se vincula su actividad a esta cuenta. Ambos dispositivos deben estar en línea para completar el vínculo.",
-    "inviteCodeLabel": "Código de invitación",
-    "inviteCodePlaceholder": "Pega el código aquí",
     "linkChild": "Vincular hijo"
   },
   "actions": {
@@ -126,7 +122,6 @@
   },
   "consent": {
     "identity": "Cuando ambos dispositivos terminen de vincularse, esta persona adulta recibirá tu nombre, fecha de nacimiento y la portada actual de tu cuaderno si la guardaste.",
-    "offer": "¿Permitir que {name} reciba futuras novedades de aprendizaje?",
     "terms": "El estudiante revisa el nombre del adulto y decide si comparte futuras novedades.",
     "waiting": "Esperando la confirmación del estudiante"
   },
@@ -285,6 +280,124 @@
     "provenance": {
       "inherited_default": "Valor predeterminado heredado",
       "custom_override": "Ajuste personalizado"
+    }
+  },
+  "activation": {
+    "thisDevice": "Este dispositivo",
+    "someone": {
+      "guardian": "tu tutor",
+      "child": "tu hijo o hija"
+    },
+    "presence": {
+      "open": "Abierto ahora",
+      "seen": "Visto {when}",
+      "never": "Aún no visto"
+    },
+    "steps": {
+      "child": {
+        "code": "Código creado",
+        "adds": "{name} te añade",
+        "yes": "Dices que sí"
+      },
+      "guardian": {
+        "code": "Código de {name}",
+        "add": "Añades a {name}",
+        "yes": "{name} dice que sí"
+      },
+      "linked": "Vinculados"
+    },
+    "turn": {
+      "yours": "Tu turno",
+      "waiting": "Esperando a {name}",
+      "paused": "En pausa"
+    },
+    "child": {
+      "codeTitle": "Da este código a {name}",
+      "copy": "Copiar código",
+      "copied": "Copiado",
+      "showQr": "Mostrar código QR",
+      "qrTitle": "Tu código",
+      "qrBody": "{name} puede escanearlo con Alexandria en su dispositivo.",
+      "codeNote": "Mantén Alexandria abierta. Esta pantalla avanza sola cuando {name} lo introduzca.",
+      "make": "Mostrar mi código",
+      "makeBody": "Tu tutor te vincula desde su propio dispositivo con un código de esta pantalla.",
+      "making": "Creando tu código…",
+      "makeFailed": "No se pudo crear tu código. Revisa tu conexión a internet e inténtalo de nuevo.",
+      "tryAgain": "Reintentar",
+      "reachingTitle": "{name} introdujo tu código",
+      "reachingBody": "Conectando tus dispositivos. Suele tardar unos segundos.",
+      "confirmTitle": "¿Es {name} tu tutor?",
+      "confirmTitleUnnamed": "¿Es tu tutor?",
+      "confirmBody": "Comprueba que la pantalla de {name} muestra estas mismas tres imágenes.",
+      "yes": "Sí, {name} es mi tutor",
+      "yesUnnamed": "Sí, es mi tutor",
+      "no": "No, no es esa persona",
+      "linkedTitle": "Ya estás vinculado con {name}",
+      "linkedBody": "{name} ya puede ayudarte con tu aprendizaje. Entrando…",
+      "continue": "Continuar",
+      "later": "Terminaré más tarde",
+      "foot": "Tu código funciona hasta el {date}. Puedes cerrar Alexandria y terminar más tarde.",
+      "footNoDate": "Puedes cerrar Alexandria y terminar más tarde."
+    },
+    "guardian": {
+      "codeTitle": "Introduce el código de {name}",
+      "codeTitleUnnamed": "Introduce el código de tu hijo o hija",
+      "codeBody": "Está en la pantalla de {name}, bajo «{title}».",
+      "paste": "Pega el código",
+      "codeLabel": "Código",
+      "link": "Vincular a {name}",
+      "scan": "Escanear código QR",
+      "scanTitle": "Escanea el código de tu hijo o hija",
+      "badCode": "Eso no parece un código de tutor. Copia el código completo de la pantalla de tu hijo o hija.",
+      "reachingTitle": "Buscando el dispositivo de {name}…",
+      "nextTry": "Próximo intento en {n} s.",
+      "tryingNow": "Intentándolo…",
+      "tryNow": "Intentar ahora",
+      "confirmTitle": "Pide a {name} que toque Sí",
+      "confirmBody": "{name} debería ver estas mismas tres imágenes.",
+      "linkedTitle": "{name} está vinculado",
+      "linkedBody": "El cuaderno de {name} aparecerá aquí.",
+      "open": "Abrir el cuaderno de {name}",
+      "foot": "Puedes salir de esta página. La vinculación termina sola cuando ambos dispositivos estén abiertos."
+    },
+    "askOpen": "Pide a {name} que abra Alexandria.",
+    "finishingTitle": "Vinculándote con {name}…",
+    "finishingBody": "Mantén Alexandria abierta en ambos dispositivos unos segundos más.",
+    "awayTitle": "El dispositivo de {name} se cerró antes de terminar",
+    "awayBody": "Pide a {name} que abra Alexandria. La vinculación termina sola en cuanto ambos dispositivos estén abiertos.",
+    "pictures": {
+      "fox": "zorro",
+      "moon": "luna",
+      "apple": "manzana",
+      "star": "estrella",
+      "fish": "pez",
+      "tree": "árbol",
+      "boat": "barco",
+      "kite": "cometa",
+      "bell": "campana",
+      "leaf": "hoja",
+      "sun": "sol",
+      "cake": "pastel",
+      "drum": "tambor",
+      "frog": "rana",
+      "owl": "búho",
+      "key": "llave",
+      "shell": "concha",
+      "rocket": "cohete",
+      "snail": "caracol",
+      "cloud": "nube",
+      "house": "casa",
+      "whale": "ballena",
+      "flower": "flor",
+      "bee": "abeja",
+      "car": "coche",
+      "hat": "sombrero",
+      "book": "libro",
+      "lion": "león",
+      "duck": "pato",
+      "pear": "pera",
+      "train": "tren",
+      "ball": "pelota"
     }
   }
 }

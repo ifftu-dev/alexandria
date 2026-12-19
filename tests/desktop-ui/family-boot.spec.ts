@@ -7,7 +7,7 @@ for (const width of [390, 1200]) {
       await page.setViewportSize({ width, height: 850 })
       await page.addInitScript(({ pending, week }) => {
         const profile = { id: 'family', display_name: pending ? 'River' : 'Sam', color: '#774400', avatar: { kind: 'emoji', value: '🌱' } }
-        let confirmed = false
+        let answered = false
         const values: Record<string, unknown> = {
           list_profiles: [profile], get_active_profile_id: profile.id, get_profile_session_token: 'session',
           get_profile: { ...profile, stake_address: 'stake-family' }, get_wallet_info: { stake_address: 'stake-family' },
@@ -23,8 +23,10 @@ for (const width of [390, 1200]) {
             metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
             transformCallback: () => 1, unregisterCallback: () => {},
             invoke: async (cmd: string, args: Record<string, unknown> = {}) => {
-              if (cmd === 'guardian_pending_offers') return { has_invite: true, offers: [{ id: 'sam-offer', adult_name: 'Sam', adult_did: 'did:key:sam', confirmed }] }
-              if (cmd === 'guardian_decide_offer') { confirmed = args.id === 'sam-offer' && args.accept === true; return null }
+              if (cmd === 'guardian_activation_list') return pending ? [{ id: 'sam-invite', side: 'child', step: answered ? 'finishing' : 'confirm',
+                other_name: 'Sam', presence: 'open', other_seen_at: null, next_retry_at: null, pictures: ['owl', 'kite', 'pear'], code: null,
+                expires_at: null, offer_id: 'sam-offer', answered }] : []
+              if (cmd === 'guardian_decide_offer') { answered = args.id === 'sam-offer' && args.accept === true; return null }
               return values[cmd] ?? (cmd.startsWith('list_') || cmd.endsWith('_list') ? [] : null)
             },
           },
@@ -33,10 +35,10 @@ for (const width of [390, 1200]) {
       await page.goto('/')
       if (pending) {
         await expect(page).toHaveURL(/\/guardian-gate$/)
-        await expect(page.getByRole('heading', { name: 'Allow Sam to receive future learning updates?' })).toBeVisible()
+        await expect(page.getByRole('heading', { name: 'Is Sam your guardian?' })).toBeVisible()
         await expect(page.getByText(/They can see updates such as a completed reading lesson/).last()).toBeVisible()
-        await page.getByRole('button', { name: 'Confirm', exact: true }).click()
-        await expect(page.getByRole('status').filter({ hasText: 'Waiting for device' })).toBeVisible()
+        await page.getByRole('button', { name: 'Yes, Sam is my guardian' }).click()
+        await expect(page.getByRole('heading', { name: 'Linking you with Sam…' })).toBeVisible()
       } else {
         await expect(page).toHaveURL(/\/guardian$/)
         await expect(page.getByRole('tab', { name: 'Week planner' })).toHaveAttribute('aria-selected', 'true')

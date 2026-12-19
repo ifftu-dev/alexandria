@@ -8,14 +8,14 @@
 // - Individual approvals & revocation: no blanket grants exist.
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import GuardianOffers from '@/components/guardian/GuardianOffers.vue'
+import ActivationTracker from '@/components/guardian/ActivationTracker.vue'
 import NotebookCoverEditor from '@/components/guardian/NotebookCoverEditor.vue'
 import NotebookTransparency from '@/components/guardian/NotebookTransparency.vue'
 import PreferenceSourceBadge from '@/components/settings/PreferenceSourceBadge.vue'
 import { useProfiles } from '@/composables/useProfiles'
 import { useGuardian } from '@/composables/useGuardian'
 import { useAccountStatus } from '@/composables/useAccountStatus'
-import { useLocalApi } from '@/composables/useLocalApi'
+import { useActivationTracking } from '@/composables/useGuardianActivation'
 import { AppButton, AppSwitch } from '@/components/ui'
 import {
   GUARDIAN_START_SCREEN_VALUES,
@@ -28,7 +28,9 @@ const { t } = useI18n()
 const { activeProfile } = useProfiles()
 const { guardians, children, revokeLink } = useGuardian()
 const { isMinor, isParent, roles } = useAccountStatus()
-const { invoke } = useLocalApi()
+// Links being made from this profile's side, with their trackers.
+const { childEntries, createInvite } = useActivationTracking()
+const making = computed(() => childEntries.value.filter(entry => entry.step !== 'linked'))
 
 const startScreenPref = useRolePreference(ROLE_PREFERENCE_KEYS.GUARDIAN_START_SCREEN)
 const highContrastPref = useRolePreference(ROLE_PREFERENCE_KEYS.GUARDIAN_HIGH_CONTRAST)
@@ -44,8 +46,7 @@ const revokingId = ref<string | null>(null)
 const error = ref('')
 
 // Adding another guardian later (e.g. second parent) — adults and
-// active minors alike can generate a fresh invite.
-const inviteCode = ref('')
+// active minors alike can make a fresh code; it shows in its tracker.
 const generating = ref(false)
 
 async function runPref(id: string, action: () => Promise<void>) {
@@ -82,7 +83,7 @@ async function generateInvite() {
   generating.value = true
   error.value = ''
   try {
-    inviteCode.value = await invoke<string>('guardian_create_invite')
+    await createInvite()
   } catch (e) {
     error.value = String(e)
   } finally {
@@ -211,7 +212,7 @@ async function generateInvite() {
       <p>{{ $t('guardian.preferences.individualApprovalsBody') }}</p>
     </div>
 
-    <GuardianOffers />
+    <ActivationTracker v-for="entry in making" :key="entry.id" side="child" :entry="entry" />
     <NotebookCoverEditor />
     <RouterLink v-if="activeProfile?.management_mode === 'adult_managed'" class="block text-primary underline" to="/profile/handover">{{ $t('profile.family.handover') }}</RouterLink>
     <NotebookTransparency>
@@ -237,7 +238,6 @@ async function generateInvite() {
       <p class="text-xs text-muted-foreground mb-2">
         {{ $t('guardian.consent.terms') }}
       </p>
-      <code v-if="inviteCode" class="block max-h-20 overflow-y-auto break-all rounded-lg bg-muted/30 p-2 font-mono text-xs">{{ inviteCode }}</code>
     </div>
 
     <p v-if="error" role="alert" class="text-sm text-error">{{ error }}</p>

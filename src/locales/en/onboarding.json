@@ -180,26 +180,9 @@
     "deleteVaultWrongPassword": "Incorrect password or PIN. Nothing was deleted."
   },
   "guardianGate": {
-    "heading": "A guardian needs to activate your account",
-    "subtitle": "Because you're under 18, a parent or guardian needs to approve your account from their own device before you can start learning. You'll see their name first and choose whether to share future learning updates with them.",
-    "howHeading": "How it works",
-    "how1": "Share the invite code below with your parent or guardian.",
-    "how2": "They install Alexandria, create a Parent profile, and enter your code.",
-    "how3": "The moment they accept (both devices online), your account unlocks automatically.",
-    "codeHeading": "Your guardian invite code",
-    "generating": "Generating…",
-    "newCode": "New code",
-    "codeHint": "Single use, valid for 7 days. Share it only with your parent or guardian.",
-    "copyCode": "Copy invite code",
-    "copied": "Copied to clipboard",
-    "checking": "Checking…",
-    "checkActivation": "Check activation",
-    "backToProfiles": "Back to profiles",
-    "statusStillPending": "Not activated yet. Your guardian hasn't linked from their device yet. Keep this screen open while they enter your code.",
-    "statusConfirmOffer": "Not activated yet. Your guardian's request has arrived — confirm it above to finish.",
-    "statusWaitingGuardian": "Not activated yet. You've confirmed; your guardian's device will finish the link shortly. Keep both devices online.",
-    "lastChecked": "Last checked at {time}.",
-    "checkFailed": "Couldn't check activation. Check your connection and try again."
+    "heading": "Link a guardian to start learning",
+    "subtitle": "You're under 18, so a parent or guardian links your account from their own device.",
+    "backToProfiles": "Back to profiles"
   },
   "incompatibleData": {
     "heading": "Your profile data can't be opened",

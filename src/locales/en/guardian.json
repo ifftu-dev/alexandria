@@ -7,14 +7,10 @@
     "unnamedChild": "Unnamed child",
     "ageShort": "{age} y/o",
     "statusActive": "Active",
-    "statusWaiting": "Waiting for device",
     "statusInactive": "Needs attention",
     "lastSynced": "Last synced {time}",
     "notSynced": "Not synced yet",
-    "addModalTitle": "Add a child",
     "addModalBody": "Paste the invite code from your child's activation screen. Accepting it activates their profile and links their activity to this account. Both devices need to be online to complete the link.",
-    "inviteCodeLabel": "Invite code",
-    "inviteCodePlaceholder": "Paste the code here",
     "linkChild": "Link child"
   },
   "actions": {
@@ -126,7 +122,6 @@
   },
   "consent": {
     "identity": "When both devices finish linking, this adult receives your name, date of birth and current notebook cover, if saved.",
-    "offer": "Allow {name} to receive future learning updates?",
     "terms": "The learner reviews the adult’s name and chooses whether to share future updates.",
     "waiting": "Waiting for learner confirmation"
   },
@@ -285,6 +280,124 @@
     "provenance": {
       "inherited_default": "Inherited default",
       "custom_override": "Custom override"
+    }
+  },
+  "activation": {
+    "thisDevice": "This device",
+    "someone": {
+      "guardian": "your guardian",
+      "child": "your child"
+    },
+    "presence": {
+      "open": "Open now",
+      "seen": "Seen {when}",
+      "never": "Not seen yet"
+    },
+    "steps": {
+      "child": {
+        "code": "Code made",
+        "adds": "{name} adds you",
+        "yes": "You say yes"
+      },
+      "guardian": {
+        "code": "{name}'s code",
+        "add": "You add {name}",
+        "yes": "{name} says yes"
+      },
+      "linked": "Linked"
+    },
+    "turn": {
+      "yours": "Your turn",
+      "waiting": "Waiting for {name}",
+      "paused": "Paused"
+    },
+    "child": {
+      "codeTitle": "Give this code to {name}",
+      "copy": "Copy code",
+      "copied": "Copied",
+      "showQr": "Show QR code",
+      "qrTitle": "Your code",
+      "qrBody": "{name} can scan this with Alexandria on their device.",
+      "codeNote": "Keep Alexandria open. This screen moves on by itself when {name} enters it.",
+      "make": "Show my code",
+      "makeBody": "Your guardian links you from their own device with a code from this screen.",
+      "making": "Making your code…",
+      "makeFailed": "Your code couldn't be made. Check your internet connection and try again.",
+      "tryAgain": "Try again",
+      "reachingTitle": "{name} entered your code",
+      "reachingBody": "Connecting your devices. This usually takes a few seconds.",
+      "confirmTitle": "Is {name} your guardian?",
+      "confirmTitleUnnamed": "Is this your guardian?",
+      "confirmBody": "Check that {name}'s screen shows these same three pictures.",
+      "yes": "Yes, {name} is my guardian",
+      "yesUnnamed": "Yes, this is my guardian",
+      "no": "No, that's not them",
+      "linkedTitle": "You're linked with {name}",
+      "linkedBody": "{name} can now help with your learning. Taking you in…",
+      "continue": "Continue",
+      "later": "I'll finish later",
+      "foot": "Your code works until {date}. You can close Alexandria and finish later.",
+      "footNoDate": "You can close Alexandria and finish later."
+    },
+    "guardian": {
+      "codeTitle": "Enter {name}'s code",
+      "codeTitleUnnamed": "Enter your child's code",
+      "codeBody": "It's on {name}'s screen under “{title}”.",
+      "paste": "Paste the code",
+      "codeLabel": "Code",
+      "link": "Link {name}",
+      "scan": "Scan QR code",
+      "scanTitle": "Scan your child's code",
+      "badCode": "That doesn't look like a guardian code. Copy the whole code from your child's screen.",
+      "reachingTitle": "Looking for {name}'s device…",
+      "nextTry": "Next try in {n} s.",
+      "tryingNow": "Trying now…",
+      "tryNow": "Try now",
+      "confirmTitle": "Ask {name} to tap Yes",
+      "confirmBody": "{name} should see these same three pictures.",
+      "linkedTitle": "{name} is linked",
+      "linkedBody": "{name}'s notebook will show up here.",
+      "open": "Open {name}'s notebook",
+      "foot": "You can leave this page. Linking finishes by itself when both devices are open."
+    },
+    "askOpen": "Ask {name} to open Alexandria.",
+    "finishingTitle": "Linking you with {name}…",
+    "finishingBody": "Keep Alexandria open on both devices for a few more seconds.",
+    "awayTitle": "{name}'s device closed before we finished",
+    "awayBody": "Ask {name} to open Alexandria. Linking finishes by itself as soon as both devices are open.",
+    "pictures": {
+      "fox": "fox",
+      "moon": "moon",
+      "apple": "apple",
+      "star": "star",
+      "fish": "fish",
+      "tree": "tree",
+      "boat": "boat",
+      "kite": "kite",
+      "bell": "bell",
+      "leaf": "leaf",
+      "sun": "sun",
+      "cake": "cake",
+      "drum": "drum",
+      "frog": "frog",
+      "owl": "owl",
+      "key": "key",
+      "shell": "shell",
+      "rocket": "rocket",
+      "snail": "snail",
+      "cloud": "cloud",
+      "house": "house",
+      "whale": "whale",
+      "flower": "flower",
+      "bee": "bee",
+      "car": "car",
+      "hat": "hat",
+      "book": "book",
+      "lion": "lion",
+      "duck": "duck",
+      "pear": "pear",
+      "train": "train",
+      "ball": "ball"
     }
   }
 }
