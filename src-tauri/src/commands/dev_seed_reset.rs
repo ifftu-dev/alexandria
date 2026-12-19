@@ -739,6 +739,11 @@ mod tests {
             "call:office-hours",
         ];
         let db = setup(&seeds);
+        assert_eq!(
+            count(&db, "classroom_group_keys"),
+            1,
+            "only the profile's own example classroom holds a group key"
+        );
         let selected: Vec<String> = seeds.iter().map(|s| (*s).into()).collect();
         let (review, _) = build_plan(&db, &selected).unwrap();
         assert!(review.resources.iter().all(|r| r.can_reset));
@@ -747,6 +752,7 @@ mod tests {
             "courses",
             "classrooms",
             "classroom_members",
+            "classroom_group_keys",
             "discussion_items",
             "discussion_votes",
             "tutoring_sessions",

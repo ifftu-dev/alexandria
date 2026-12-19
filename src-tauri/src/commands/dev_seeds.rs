@@ -987,6 +987,15 @@ mod tests {
             ),
             "no seeded classroom has an owner key to sync under"
         );
+        assert_eq!(
+            query::<i64>(
+                &db,
+                "SELECT count(*) FROM classroom_group_keys k JOIN classrooms c ON c.id = k.classroom_id \
+                 WHERE c.owner_did != 'did:peer:4test-people'"
+            ),
+            0,
+            "a classroom a demo person runs holds no group key"
+        );
         assert!(sync::wanted_topics(db.conn(), "did:peer:4test-people")
             .unwrap()
             .is_empty());
