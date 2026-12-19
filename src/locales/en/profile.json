@@ -37,15 +37,16 @@
     "publicId": "Public ID"
   },
   "add": {
-    "title": "Add account",
-    "subtitle": "Set up a new account"
+    "title": "Add wallet",
+    "subtitle": "New or restored"
   },
   "tile": {
     "neverOpened": "Never opened",
     "justNow": "Just now",
     "minAgo": "{count} min ago | {count} min ago",
     "hrAgo": "{count} hr ago | {count} hr ago",
-    "daysAgo": "{count} day ago | {count} days ago"
+    "daysAgo": "{count} day ago | {count} days ago",
+    "childMeta": "Child · {when}"
   },
   "goal": {
     "set": "Set as goal",

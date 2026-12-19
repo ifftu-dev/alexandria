@@ -37,15 +37,16 @@
     "publicId": "公开 ID"
   },
   "add": {
-    "title": "添加账户",
-    "subtitle": "设置一个新账户"
+    "title": "添加钱包",
+    "subtitle": "新建或恢复"
   },
   "tile": {
     "neverOpened": "从未打开",
     "justNow": "刚刚",
     "minAgo": "{count} 分钟前 | {count} 分钟前",
     "hrAgo": "{count} 小时前 | {count} 小时前",
-    "daysAgo": "{count} 天前 | {count} 天前"
+    "daysAgo": "{count} 天前 | {count} 天前",
+    "childMeta": "孩子 · {when}"
   },
   "goal": {
     "set": "设为目标",

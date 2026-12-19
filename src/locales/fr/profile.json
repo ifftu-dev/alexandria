@@ -37,15 +37,16 @@
     "publicId": "Identifiant public"
   },
   "add": {
-    "title": "Ajouter un compte",
-    "subtitle": "Configurer un nouveau compte"
+    "title": "Ajouter un portefeuille",
+    "subtitle": "Nouveau ou restauré"
   },
   "tile": {
     "neverOpened": "Jamais ouvert",
     "justNow": "À l'instant",
     "minAgo": "il y a {count} min | il y a {count} min",
     "hrAgo": "il y a {count} h | il y a {count} h",
-    "daysAgo": "il y a {count} jour | il y a {count} jours"
+    "daysAgo": "il y a {count} jour | il y a {count} jours",
+    "childMeta": "Enfant · {when}"
   },
   "goal": {
     "set": "Définir comme objectif",

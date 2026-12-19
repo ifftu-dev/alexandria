@@ -37,15 +37,16 @@
     "publicId": "সর্বজনীন আইডি"
   },
   "add": {
-    "title": "অ্যাকাউন্ট যোগ করুন",
-    "subtitle": "একটি নতুন অ্যাকাউন্ট সেট আপ করুন"
+    "title": "ওয়ালেট যোগ করুন",
+    "subtitle": "নতুন বা পুনরুদ্ধার করা"
   },
   "tile": {
     "neverOpened": "কখনো খোলা হয়নি",
     "justNow": "এইমাত্র",
     "minAgo": "{count} মিনিট আগে | {count} মিনিট আগে",
     "hrAgo": "{count} ঘণ্টা আগে | {count} ঘণ্টা আগে",
-    "daysAgo": "{count} দিন আগে | {count} দিন আগে"
+    "daysAgo": "{count} দিন আগে | {count} দিন আগে",
+    "childMeta": "সন্তান · {when}"
   },
   "goal": {
     "set": "লক্ষ্য হিসেবে নির্ধারণ করুন",

@@ -18,14 +18,6 @@ const ALLOWED: Record<string, string> = {
   'main.css: :root[data-motion=\'reduced\'] *:not([data-progress])': 'the Reduced/Off floor is the policy, not a duration',
   'main.css: :root[data-motion=\'reduced\'] [data-progress]': 'the Reduced/Off floor is the policy, not a duration',
   // Negative delays only offset where a loop starts; they never delay anything.
-  'main.css: .sf-delay-05': 'a negative delay offsets the starfield twinkle phase',
-  'main.css: .sf-delay-1': 'a negative delay offsets the starfield twinkle phase',
-  'main.css: .sf-delay-15': 'a negative delay offsets the starfield twinkle phase',
-  'main.css: .sf-delay-2': 'a negative delay offsets the starfield twinkle phase',
-  'main.css: .sf-delay-25': 'a negative delay offsets the starfield twinkle phase',
-  'main.css: .sf-delay-35': 'a negative delay offsets the starfield twinkle phase',
-  'main.css: .sf-delay-4': 'a negative delay offsets the starfield twinkle phase',
-  'main.css: .sf-delay-5': 'a negative delay offsets the starfield twinkle phase',
   'components/plugin/PluginHost.vue: .ph-loading__dot:nth-child(2)': 'a negative delay offsets the loading dots phase',
   'components/plugin/PluginHost.vue: .ph-loading__dot:nth-child(3)': 'a negative delay offsets the loading dots phase',
   // A loop's period is its speed; Reduced swaps it for --duration-progress-reduced.

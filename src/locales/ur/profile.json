@@ -37,15 +37,16 @@
     "publicId": "عوامی شناختی نمبر"
   },
   "add": {
-    "title": "اکاؤنٹ شامل کریں",
-    "subtitle": "ایک نیا اکاؤنٹ ترتیب دیں"
+    "title": "والیٹ شامل کریں",
+    "subtitle": "نیا یا بحال شدہ"
   },
   "tile": {
     "neverOpened": "کبھی نہیں کھولا",
     "justNow": "ابھی ابھی",
     "minAgo": "{count} منٹ پہلے | {count} منٹ پہلے",
     "hrAgo": "{count} گھنٹہ پہلے | {count} گھنٹے پہلے",
-    "daysAgo": "{count} دن پہلے | {count} دن پہلے"
+    "daysAgo": "{count} دن پہلے | {count} دن پہلے",
+    "childMeta": "بچہ · {when}"
   },
   "goal": {
     "set": "بطور ہدف مقرر کریں",

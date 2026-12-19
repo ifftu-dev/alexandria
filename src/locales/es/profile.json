@@ -37,15 +37,16 @@
     "publicId": "ID público"
   },
   "add": {
-    "title": "Añadir cuenta",
-    "subtitle": "Configura una nueva cuenta"
+    "title": "Añadir monedero",
+    "subtitle": "Nuevo o restaurado"
   },
   "tile": {
     "neverOpened": "Nunca abierto",
     "justNow": "Justo ahora",
     "minAgo": "hace {count} min | hace {count} min",
     "hrAgo": "hace {count} h | hace {count} h",
-    "daysAgo": "hace {count} día | hace {count} días"
+    "daysAgo": "hace {count} día | hace {count} días",
+    "childMeta": "Menor · {when}"
   },
   "goal": {
     "set": "Fijar como meta",

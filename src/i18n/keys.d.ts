@@ -4647,6 +4647,7 @@ export type MessageKey =
   | 'profile.teaches.hint'
   | 'profile.teaches.title'
   | 'profile.thisUser'
+  | 'profile.tile.childMeta'
   | 'profile.tile.daysAgo'
   | 'profile.tile.hrAgo'
   | 'profile.tile.justNow'

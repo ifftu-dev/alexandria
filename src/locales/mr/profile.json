@@ -37,15 +37,16 @@
     "publicId": "सार्वजनिक आयडी"
   },
   "add": {
-    "title": "खाते जोडा",
-    "subtitle": "नवीन खाते सेट करा"
+    "title": "वॉलेट जोडा",
+    "subtitle": "नवीन किंवा पुनर्संचयित"
   },
   "tile": {
     "neverOpened": "कधीही उघडले नाही",
     "justNow": "आत्ताच",
     "minAgo": "{count} मिनिटापूर्वी | {count} मिनिटांपूर्वी",
     "hrAgo": "{count} तासापूर्वी | {count} तासांपूर्वी",
-    "daysAgo": "{count} दिवसापूर्वी | {count} दिवसांपूर्वी"
+    "daysAgo": "{count} दिवसापूर्वी | {count} दिवसांपूर्वी",
+    "childMeta": "मूल · {when}"
   },
   "goal": {
     "set": "ध्येय म्हणून ठरवा",
