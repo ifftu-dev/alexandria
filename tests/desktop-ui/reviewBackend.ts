@@ -20,6 +20,7 @@ export function reviewBackend(theme: 'light' | 'dark', actor: string) {
   return async (command: string, args?: Record<string, unknown>): Promise<unknown> => {
     switch (command) {
       case 'instructor_overview': return []
+      case 'get_local_did': return actor
       case 'tutoring_status': return null
       case 'get_account_status': return { roles: actor === 'ta' ? ['learner'] : ['learner', 'instructor'], activation_state: 'active' }
       case 'course_staff_list_my_courses': return [membership]

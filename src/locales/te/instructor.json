@@ -47,7 +47,10 @@
         "inherited_default": "వారసత్వ డిఫాల్ట్",
         "custom_override": "అనుకూల మార్పు"
       }
-    }
+    },
+    "rowEnrolled": "{count} మంది నమోదయ్యారు",
+    "rowEnrolledDone": "{count} మంది నమోదు · {done} పూర్తి",
+    "rowToReview": "సమీక్షకు {count}"
   },
   "myCourses": {
     "title": "నా కోర్సులు",
@@ -60,7 +63,23 @@
     "loadExamples": "Load example courses",
     "examplesNote": "Adds seven AI-generated example courses as editable drafts on this profile. Includes inline lessons and quizzes; no external media or learner results.",
     "loadPluginShowcase": "Load plugin showcase",
-    "pluginShowcaseNote": "Adds the Plugins Showcase draft and installs its bundled music, IRL review, and JavaScript, TypeScript, C++, and Python editors. First load may take a minute."
+    "pluginShowcaseNote": "Adds the Plugins Showcase draft and installs its bundled music, IRL review, and JavaScript, TypeScript, C++, and Python editors. First load may take a minute.",
+    "assignedHeading": "మీకు అప్పగించినవి",
+    "yoursHeading": "మీవి",
+    "filterLabel": "కోర్సులు చూపించు",
+    "filter": {
+      "all": "అన్నీ {count}",
+      "draft": "డ్రాఫ్ట్‌లు {count}",
+      "published": "ప్రచురించినవి {count}"
+    },
+    "filterEmpty": "ఇక్కడ ఇంకా ఏమీ లేదు.",
+    "status": {
+      "draft": "డ్రాఫ్ట్",
+      "published": "ప్రచురించబడింది",
+      "archived": "ఆర్కైవ్ చేయబడింది"
+    },
+    "tutorial": "ట్యుటోరియల్",
+    "examplesRow": "ఏదైనా అన్వేషించాలనుకుంటున్నారా? ఉదాహరణ డ్రాఫ్ట్‌లు జోడించండి."
   },
   "courseLearners": {
     "eyebrow": "అభ్యాసకుని పురోగతి",
@@ -613,7 +632,9 @@
       "delivered": "అభ్యాసకుడు అందినట్లు నిర్ధారించారు.",
       "rejected": "కోర్సు ఇన్‌బాక్స్ ఈ నిర్ణయాన్ని తిరస్కరించింది.",
       "conflict": "విరుద్ధ నిర్ణయాలు కోర్సు రచయిత పరిశీలన కోసం వేచి ఉన్నాయి."
-    }
+    },
+    "you": "మీరు",
+    "staffMember": "సిబ్బంది సభ్యుడు"
   },
   "cover": {
     "title": "కవర్",

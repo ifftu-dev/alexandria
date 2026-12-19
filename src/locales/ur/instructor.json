@@ -47,7 +47,10 @@
         "inherited_default": "موروثی ڈیفالٹ",
         "custom_override": "حسبِ منشا تبدیلی"
       }
-    }
+    },
+    "rowEnrolled": "{count} داخل",
+    "rowEnrolledDone": "{count} داخل · {done} مکمل",
+    "rowToReview": "{count} جائزے کے لیے"
   },
   "myCourses": {
     "title": "میرے کورسز",
@@ -60,7 +63,23 @@
     "loadExamples": "Load example courses",
     "examplesNote": "Adds seven AI-generated example courses as editable drafts on this profile. Includes inline lessons and quizzes; no external media or learner results.",
     "loadPluginShowcase": "Load plugin showcase",
-    "pluginShowcaseNote": "Adds the Plugins Showcase draft and installs its bundled music, IRL review, and JavaScript, TypeScript, C++, and Python editors. First load may take a minute."
+    "pluginShowcaseNote": "Adds the Plugins Showcase draft and installs its bundled music, IRL review, and JavaScript, TypeScript, C++, and Python editors. First load may take a minute.",
+    "assignedHeading": "آپ کو تفویض کردہ",
+    "yoursHeading": "آپ کے",
+    "filterLabel": "کورس دکھائیں",
+    "filter": {
+      "all": "سب {count}",
+      "draft": "مسودے {count}",
+      "published": "شائع شدہ {count}"
+    },
+    "filterEmpty": "ابھی یہاں کچھ نہیں۔",
+    "status": {
+      "draft": "مسودہ",
+      "published": "شائع شدہ",
+      "archived": "محفوظ شدہ"
+    },
+    "tutorial": "ٹیوٹوریل",
+    "examplesRow": "کچھ دیکھنا چاہتے ہیں؟ مثالی مسودے شامل کریں۔"
   },
   "courseLearners": {
     "eyebrow": "سیکھنے والوں کی پیشرفت",
@@ -613,7 +632,9 @@
       "delivered": "طالب علم نے وصولی کی تصدیق کر دی۔",
       "rejected": "کورس کے ان باکس نے یہ فیصلہ مسترد کر دیا۔",
       "conflict": "متضاد فیصلے کورس کے مصنف کے جائزے کے منتظر ہیں۔"
-    }
+    },
+    "you": "آپ",
+    "staffMember": "عملے کا رکن"
   },
   "cover": {
     "title": "سرورق",

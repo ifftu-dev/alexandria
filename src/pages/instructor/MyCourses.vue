@@ -6,8 +6,9 @@ import { useRouter } from 'vue-router'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { useAccountStatus } from '@/composables/useAccountStatus'
 import { useProfiles } from '@/composables/useProfiles'
-import { AppButton, EmptyState, StatusBadge, MotionList } from '@/components/ui'
+import { AppButton, EmptyState, MotionList } from '@/components/ui'
 import PersonByline from '@/components/ui/PersonByline.vue'
+import CourseThumb from '@/components/course/CourseThumb.vue'
 import { courseLead } from '@/utils/byline'
 import type { Course } from '@/types'
 
@@ -51,6 +52,14 @@ function assignedTeam(courseId: string, ownerDid: string) {
     : { lead: { did: ownerDid }, co: [] }
 }
 
+type Filter = 'all' | 'draft' | 'published'
+const FILTERS: readonly Filter[] = ['all', 'draft', 'published']
+const filter = ref<Filter>('all')
+const countFor = (f: Filter) => f === 'all' ? mine.value.length : mine.value.filter(c => c.status === f).length
+const shown = computed(() => filter.value === 'all' ? mine.value : mine.value.filter(c => c.status === filter.value))
+const localCourse = (id: string) => courses.value.find(c => c.id === id)
+const STATUSES = ['draft', 'published', 'archived']
+
 const mine = computed(() =>
   courses.value
     .filter(c => isInstructor.value && c.author_address === stakeAddress.value)
@@ -85,19 +94,39 @@ onMounted(async () => {
       </div>
     </div>
 
-    <section v-if="assigned.length" class="grid gap-3 sm:grid-cols-2">
-      <RouterLink v-for="row in assigned" :key="row.course_id" :to="{ path: '/instructor/inbox', query: { course: row.course_id } }" class="rounded-xl border border-border bg-card p-4">
-        <strong>{{ row.course_title }}</strong>
-        <div class="mt-1 text-xs text-muted-foreground"><PersonByline v-bind="assignedTeam(row.course_id, row.owner_did)" bare /></div>
-        <span class="block text-sm text-primary">{{ $t('nav.primary.inbox') }}</span>
-      </RouterLink>
+    <section v-if="assigned.length" class="space-y-2" data-testid="assigned-courses">
+      <h2 class="text-sm font-semibold text-muted-foreground">{{ $t('instructor.myCourses.assignedHeading') }}</h2>
+      <div class="grid gap-3 sm:grid-cols-2">
+        <RouterLink
+          v-for="row in assigned"
+          :key="row.course_id"
+          :to="{ path: '/instructor/inbox', query: { course: row.course_id } }"
+          class="pressable flex min-w-0 items-center gap-3 rounded-xl border border-border bg-card p-2.5 hover:border-primary/50"
+        >
+          <CourseThumb :course="localCourse(row.course_id) ?? { id: row.course_id }" class="w-28 sm:w-32" rounded="sm" />
+          <span class="min-w-0 flex-1">
+            <strong class="block truncate text-sm leading-5 text-foreground">{{ row.course_title }}</strong>
+            <span class="mt-0.5 block truncate text-xs text-muted-foreground"><PersonByline v-bind="assignedTeam(row.course_id, row.owner_did)" bare /></span>
+            <span class="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
+              <span v-if="row.capabilities.role" class="rounded-full bg-muted px-2 py-0.5 text-muted-foreground">{{ $t('instructor.workspace.' + row.capabilities.role) }}</span>
+              <span class="font-medium text-primary">{{ $t('nav.primary.inbox') }}</span>
+            </span>
+          </span>
+        </RouterLink>
+      </div>
     </section>
-    <div v-if="isInstructor" class="rounded-xl border border-border bg-card p-4">
-      <p class="mb-3 text-sm text-muted-foreground">{{ $t('instructor.myCourses.examplesNote') }}</p>
-      <AppButton variant="outline" size="sm" :disabled="importing" @click="loadExamples">{{ importing ? $t('common.actions.loading') : $t('instructor.myCourses.loadExamples') }}</AppButton>
-      <AppButton class="ms-2" variant="outline" size="sm" :disabled="importing" @click="loadPluginShowcase">{{ importing ? $t('common.actions.loading') : $t('instructor.myCourses.loadPluginShowcase') }}</AppButton>
-      <p class="mt-2 text-sm text-muted-foreground">{{ $t('instructor.myCourses.pluginShowcaseNote') }}</p>
-      <p v-if="importError" role="alert" class="mt-2 text-sm text-error">{{ importError }}</p>
+
+    <div v-if="!loading && mine.length" class="flex flex-wrap items-center gap-2" role="group" :aria-label="$t('instructor.myCourses.filterLabel')">
+      <h2 class="me-2 text-sm font-semibold text-muted-foreground">{{ $t('instructor.myCourses.yoursHeading') }}</h2>
+      <button
+        v-for="f in FILTERS"
+        :key="f"
+        type="button"
+        class="min-h-8 rounded-full border px-3 text-xs font-medium"
+        :class="filter === f ? 'border-primary bg-primary/10 text-primary' : 'border-border text-muted-foreground hover:text-foreground'"
+        :aria-pressed="filter === f"
+        @click="filter = f"
+      >{{ $t('instructor.myCourses.filter.' + f, { count: countFor(f) }) }}</button>
     </div>
 
     <div v-if="loading" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -116,30 +145,55 @@ onMounted(async () => {
       </template>
     </EmptyState>
 
-    <MotionList
-      v-else
-      appear
-      class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
-    >
-      <button
-        v-for="course in mine"
-        :key="course.id"
-        class="pressable rounded-xl border border-border bg-card p-5 text-start hover:border-primary/50 [--press-scale:0.985]"
-        @click="router.push(`/instructor/composer/${course.id}`)"
-      >
-        <div class="mb-2 flex items-center gap-2">
-          <StatusBadge :status="course.status" />
-          <span class="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-            {{ course.kind }}
+    <template v-else>
+      <p v-if="mine.length && !shown.length" class="rounded-xl border border-dashed border-border px-4 py-3 text-sm text-muted-foreground">{{ $t('instructor.myCourses.filterEmpty') }}</p>
+      <MotionList appear class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
+        <button
+          v-for="course in shown"
+          :key="course.id"
+          class="pressable min-w-0 overflow-hidden rounded-xl border border-border bg-card text-start hover:border-primary/50 [--press-scale:0.985]"
+          data-testid="my-course"
+          @click="router.push(`/instructor/composer/${course.id}`)"
+        >
+          <span class="relative block">
+            <CourseThumb :course="course" rounded="none" class="w-full" />
+            <span class="absolute start-2 top-2 flex flex-wrap items-center gap-1.5">
+              <span class="mc-pill"><span class="mc-dot" :class="`mc-dot--${course.status}`" aria-hidden="true" />{{ STATUSES.includes(course.status) ? $t('instructor.myCourses.status.' + course.status) : course.status }}</span>
+              <span v-if="course.kind === 'tutorial'" class="mc-pill uppercase tracking-wide">{{ $t('instructor.myCourses.tutorial') }}</span>
+            </span>
           </span>
-        </div>
-        <h3 class="font-semibold text-foreground line-clamp-1">{{ course.title }}</h3>
-        <div class="mt-1 text-xs text-muted-foreground"><PersonByline :lead="courseLead(course)" :co="course.co_instructors" bare /></div>
-        <p v-if="course.description" class="mt-1 text-sm text-muted-foreground line-clamp-2">
-          {{ course.description }}
-        </p>
-        <p class="mt-2 text-xs text-muted-foreground">{{ $t('instructor.myCourses.updated', { date: course.updated_at.slice(0, 10) }) }}</p>
-      </button>
-    </MotionList>
+          <span class="block p-3 sm:p-4">
+            <h3 class="line-clamp-2 text-sm font-semibold text-foreground sm:line-clamp-1 sm:text-base">{{ course.title }}</h3>
+            <span class="mt-1 block truncate text-xs text-muted-foreground"><PersonByline :lead="courseLead(course)" :co="course.co_instructors" bare /></span>
+            <span class="mt-1.5 block text-xs text-muted-foreground">{{ $t('instructor.myCourses.updated', { date: course.updated_at.slice(0, 10) }) }}</span>
+          </span>
+        </button>
+      </MotionList>
+    </template>
+
+    <div v-if="isInstructor && !loading" class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-dashed border-border px-4 py-3 text-sm text-muted-foreground" data-testid="example-loaders">
+      <span class="me-auto">{{ $t('instructor.myCourses.examplesRow') }}</span>
+      <AppButton variant="ghost" size="sm" :disabled="importing" :title="$t('instructor.myCourses.examplesNote')" @click="loadExamples">{{ importing ? $t('common.actions.loading') : $t('instructor.myCourses.loadExamples') }}</AppButton>
+      <AppButton variant="ghost" size="sm" :disabled="importing" :title="$t('instructor.myCourses.pluginShowcaseNote')" @click="loadPluginShowcase">{{ importing ? $t('common.actions.loading') : $t('instructor.myCourses.loadPluginShowcase') }}</AppButton>
+      <p v-if="importError" role="alert" class="w-full text-sm text-error">{{ importError }}</p>
+    </div>
   </div>
 </template>
+
+<style scoped>
+.mc-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: .375rem;
+  padding: .125rem .5rem;
+  border-radius: 9999px;
+  background: rgb(0 0 0 / .62);
+  color: #fff;
+  font-size: .6875rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+}
+.mc-dot { width: .375rem; height: .375rem; border-radius: 9999px; background: #fcd34d; }
+.mc-dot--published { background: #34d399; }
+.mc-dot--archived { background: #cbd5e1; }
+</style>

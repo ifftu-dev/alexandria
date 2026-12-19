@@ -1,10 +1,19 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { InboxItem } from '@/types'
+import { useStaffNames } from '@/composables/useStaffNames'
+import CourseThumb, { type ThumbCourse } from './CourseThumb.vue'
 
-const props = defineProps<{ item: InboxItem }>()
+const props = defineProps<{
+  item: InboxItem
+  /** The course the work belongs to, for its cover and name. */
+  course?: (ThumbCourse & { title?: string | null }) | null
+}>()
 const { t, locale } = useI18n()
+const staff = useStaffNames()
+watch(() => props.item.reviewer_did, did => { void staff.ensure([did]) }, { immediate: true })
+const courseId = computed(() => props.item.review_course_id ?? props.item.course_id ?? props.item.id)
 const href = computed(() => {
   const { target_id, review_course_id, reviewer_did } = props.item
   return { path: '/instructor/review/' + encodeURIComponent(target_id),
@@ -27,11 +36,15 @@ const kind = computed(() => props.item.review_reason
 </script>
 
 <template>
-  <RouterLink :to="href" class="block min-w-0 space-y-1 rounded-xl border border-border bg-card p-4 text-foreground hover:border-primary">
-    <strong class="block break-words">{{ item.title }}</strong>
-    <span class="block break-all text-sm">{{ kind }} · {{ item.reviewer_did || $t('instructor.workspace.unassigned') }}</span>
-    <span class="block text-xs text-muted-foreground">{{ $t('instructor.workspace.received', { time: wait }) }}</span>
-    <span v-if="item.delivery" class="block text-sm">{{ $t('instructor.workspace.delivery.' + item.delivery) }}</span>
-    <span class="block text-sm font-medium text-primary">{{ $t(item.reviewer_did ? 'instructor.workspace.open' : 'instructor.workspace.claim') }}</span>
+  <RouterLink :to="href" class="pressable flex min-w-0 items-center gap-3 rounded-xl border border-border bg-card p-2.5 text-foreground hover:border-primary/50 sm:p-3">
+    <CourseThumb :course="course ?? { id: courseId }" class="w-[88px] sm:w-28" rounded="sm" />
+    <span class="min-w-0 flex-1">
+      <span v-if="course?.title" class="block truncate text-xs leading-5 text-muted-foreground">{{ course.title }}</span>
+      <strong class="block truncate text-sm leading-5">{{ item.title }}</strong>
+      <span class="block truncate text-xs leading-5 text-muted-foreground">{{ kind }} · {{ staff.nameOf(item.reviewer_did) }} · {{ wait }}</span>
+      <span v-if="item.delivery" class="block text-xs leading-5">{{ $t('instructor.workspace.delivery.' + item.delivery) }}</span>
+      <span class="block text-xs font-medium leading-5 text-primary sm:hidden">{{ $t(item.reviewer_did ? 'instructor.workspace.open' : 'instructor.workspace.claim') }}</span>
+    </span>
+    <span class="hidden shrink-0 px-2 text-sm font-medium text-primary sm:block">{{ $t(item.reviewer_did ? 'instructor.workspace.open' : 'instructor.workspace.claim') }}</span>
   </RouterLink>
 </template>

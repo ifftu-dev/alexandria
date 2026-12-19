@@ -47,7 +47,10 @@
         "inherited_default": "继承默认值",
         "custom_override": "自定义覆盖"
       }
-    }
+    },
+    "rowEnrolled": "{count} 人已报名",
+    "rowEnrolledDone": "{count} 人已报名 · {done} 完成",
+    "rowToReview": "{count} 项待批阅"
   },
   "myCourses": {
     "title": "我的课程",
@@ -60,7 +63,23 @@
     "loadExamples": "Load example courses",
     "examplesNote": "Adds seven AI-generated example courses as editable drafts on this profile. Includes inline lessons and quizzes; no external media or learner results.",
     "loadPluginShowcase": "Load plugin showcase",
-    "pluginShowcaseNote": "Adds the Plugins Showcase draft and installs its bundled music, IRL review, and JavaScript, TypeScript, C++, and Python editors. First load may take a minute."
+    "pluginShowcaseNote": "Adds the Plugins Showcase draft and installs its bundled music, IRL review, and JavaScript, TypeScript, C++, and Python editors. First load may take a minute.",
+    "assignedHeading": "分配给你的",
+    "yoursHeading": "你的",
+    "filterLabel": "显示课程",
+    "filter": {
+      "all": "全部 {count}",
+      "draft": "草稿 {count}",
+      "published": "已发布 {count}"
+    },
+    "filterEmpty": "这里还没有内容。",
+    "status": {
+      "draft": "草稿",
+      "published": "已发布",
+      "archived": "已归档"
+    },
+    "tutorial": "教程",
+    "examplesRow": "想先看看？添加示例草稿。"
   },
   "courseLearners": {
     "eyebrow": "学习者进度",
@@ -613,7 +632,9 @@
       "delivered": "学习者已确认接收。",
       "rejected": "课程收件箱拒绝了此决定。",
       "conflict": "冲突的决定正等待课程作者处理。"
-    }
+    },
+    "you": "你",
+    "staffMember": "课程人员"
   },
   "cover": {
     "title": "封面",

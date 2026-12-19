@@ -4,7 +4,10 @@ import { expect, it, vi } from 'vitest'
 import AttemptReview from './AttemptReview.vue'
 
 const mocks = vi.hoisted(() => ({ invoke: vi.fn(), push: vi.fn() }))
-vi.mock('@/composables/useLocalApi', () => ({ useLocalApi: () => ({ invoke: mocks.invoke }) }))
+// Review commands go to the per-test mock; staff-name lookups find nobody.
+vi.mock('@/composables/useLocalApi', () => ({ useLocalApi: () => ({
+  invoke: (command: string, args?: unknown) => command.startsWith('irl_') ? mocks.invoke(command, args) : Promise.resolve(null),
+}) }))
 vi.mock('vue-router', () => ({ onBeforeRouteLeave: vi.fn(), useRouter: () => ({ push: mocks.push }) }))
 
 it('restores the claimed evidence revision and submits the TA recommendation at the version they saw', async () => {

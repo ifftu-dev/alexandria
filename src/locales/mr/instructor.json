@@ -47,7 +47,10 @@
         "inherited_default": "वारसा डिफॉल्ट",
         "custom_override": "सानुकूल बदल"
       }
-    }
+    },
+    "rowEnrolled": "{count} नोंदणीकृत",
+    "rowEnrolledDone": "{count} नोंदणीकृत · {done} पूर्ण",
+    "rowToReview": "{count} तपासायचे"
   },
   "myCourses": {
     "title": "माझे अभ्यासक्रम",
@@ -60,7 +63,23 @@
     "loadExamples": "Load example courses",
     "examplesNote": "Adds seven AI-generated example courses as editable drafts on this profile. Includes inline lessons and quizzes; no external media or learner results.",
     "loadPluginShowcase": "Load plugin showcase",
-    "pluginShowcaseNote": "Adds the Plugins Showcase draft and installs its bundled music, IRL review, and JavaScript, TypeScript, C++, and Python editors. First load may take a minute."
+    "pluginShowcaseNote": "Adds the Plugins Showcase draft and installs its bundled music, IRL review, and JavaScript, TypeScript, C++, and Python editors. First load may take a minute.",
+    "assignedHeading": "तुम्हाला सोपवलेले",
+    "yoursHeading": "तुमचे",
+    "filterLabel": "कोर्स दाखवा",
+    "filter": {
+      "all": "सर्व {count}",
+      "draft": "मसुदे {count}",
+      "published": "प्रकाशित {count}"
+    },
+    "filterEmpty": "अजून इथे काही नाही.",
+    "status": {
+      "draft": "मसुदा",
+      "published": "प्रकाशित",
+      "archived": "संग्रहित"
+    },
+    "tutorial": "ट्यूटोरियल",
+    "examplesRow": "काही पाहायचे आहे? उदाहरण मसुदे जोडा."
   },
   "courseLearners": {
     "eyebrow": "विद्यार्थी प्रगती",
@@ -613,7 +632,9 @@
       "delivered": "विद्यार्थ्याने प्राप्तीची पुष्टी केली.",
       "rejected": "अभ्यासक्रमाच्या इनबॉक्सने हा निर्णय नाकारला.",
       "conflict": "परस्परविरोधी निर्णय अभ्यासक्रमाच्या लेखकांच्या परीक्षणाच्या प्रतीक्षेत आहेत."
-    }
+    },
+    "you": "तुम्ही",
+    "staffMember": "कर्मचारी सदस्य"
   },
   "cover": {
     "title": "मुखपृष्ठ",

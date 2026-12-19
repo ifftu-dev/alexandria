@@ -47,7 +47,10 @@
         "inherited_default": "Inherited default",
         "custom_override": "Custom override"
       }
-    }
+    },
+    "rowEnrolled": "{count} enrolled",
+    "rowEnrolledDone": "{count} enrolled · {done} done",
+    "rowToReview": "{count} to review"
   },
   "myCourses": {
     "title": "My Courses",
@@ -60,7 +63,23 @@
     "loadExamples": "Load example courses",
     "examplesNote": "Adds seven AI-generated example courses as editable drafts on this profile. Includes inline lessons and quizzes; no external media or learner results.",
     "loadPluginShowcase": "Load plugin showcase",
-    "pluginShowcaseNote": "Adds the Plugins Showcase draft and installs its bundled music, IRL review, and JavaScript, TypeScript, C++, and Python editors. First load may take a minute."
+    "pluginShowcaseNote": "Adds the Plugins Showcase draft and installs its bundled music, IRL review, and JavaScript, TypeScript, C++, and Python editors. First load may take a minute.",
+    "assignedHeading": "Assigned to you",
+    "yoursHeading": "Yours",
+    "filterLabel": "Show courses",
+    "filter": {
+      "all": "All {count}",
+      "draft": "Drafts {count}",
+      "published": "Published {count}"
+    },
+    "filterEmpty": "Nothing here yet.",
+    "status": {
+      "draft": "Draft",
+      "published": "Published",
+      "archived": "Archived"
+    },
+    "tutorial": "Tutorial",
+    "examplesRow": "Want something to explore? Add example drafts."
   },
   "courseLearners": {
     "eyebrow": "Learner progress",
@@ -808,7 +827,9 @@
       "delivered": "Acknowledged by the learner.",
       "rejected": "The course inbox rejected this decision.",
       "conflict": "Conflicting decisions are waiting for the course author."
-    }
+    },
+    "you": "You",
+    "staffMember": "Staff member"
   },
   "cover": {
     "title": "Cover",

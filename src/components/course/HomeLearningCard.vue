@@ -6,6 +6,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { Course, CourseTiming, Enrollment } from '@/types'
 import { sanitizeSvg } from '@/utils/sanitize'
+import { fallbackCourseCover } from '@/utils/courseCover'
 import { lengthKind } from '@/utils/courseLength'
 import { courseLead } from '@/utils/byline'
 import PersonByline from '@/components/ui/PersonByline.vue'
@@ -40,11 +41,7 @@ const enrolledOn = computed(() => {
   <router-link :to="to" class="home-card pressable group" data-testid="home-learning-card">
     <div class="home-card__cover">
       <div v-if="course.thumbnail_svg" class="home-card__art" v-html="sanitizeSvg(course.thumbnail_svg)" />
-      <div v-else class="home-card__placeholder">
-        <svg class="h-9 w-9 text-primary/35" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
-        </svg>
-      </div>
+      <div v-else class="home-card__art" v-html="sanitizeSvg(fallbackCourseCover(course))" />
       <CoverOverlays :kind="kind" :timing="timing" :progress-bar="progressBar" />
     </div>
     <div class="home-card__body">
@@ -91,16 +88,6 @@ const enrolledOn = computed(() => {
 }
 .home-card__art { width: 100%; height: 100%; }
 .home-card__art :deep(svg) { display: block; width: 100%; height: 100%; }
-.home-card__placeholder {
-  display: flex;
-  width: 100%;
-  height: 100%;
-  align-items: center;
-  justify-content: center;
-  background: linear-gradient(135deg,
-    color-mix(in srgb, var(--app-primary) 15%, transparent),
-    color-mix(in srgb, var(--app-accent) 8%, transparent));
-}
 
 .home-card__body {
   display: flex;

@@ -3,6 +3,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useLocalApi } from "@/composables/useLocalApi"
 import type { Course } from '@/types'
 import { sanitizeSvg } from '@/utils/sanitize'
+import { fallbackCourseCover } from '@/utils/courseCover'
 import { ProvenanceBadge } from '@/components/ui'
 import PersonByline from '@/components/ui/PersonByline.vue'
 import { courseLead } from '@/utils/byline'
@@ -51,7 +52,7 @@ onMounted(async () => {
     cidCache.set(cid, url)
     thumbnailUrl.value = url
   } catch {
-    // Silently fall back to placeholder
+    // No image: the generated cover stays
   }
 })
 </script>
@@ -64,11 +65,7 @@ onMounted(async () => {
       <div v-else-if="thumbnailUrl" class="cc-thumb__img">
         <img :src="thumbnailUrl" alt="" />
       </div>
-      <div v-else class="cc-thumb__placeholder">
-        <svg class="h-10 w-10 text-muted-foreground/35" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
-        </svg>
-      </div>
+      <div v-else class="cc-thumb__img" v-html="sanitizeSvg(fallbackCourseCover(course))" />
 
       <CoverOverlays :kind="kind" :timing="timing" />
     </div>
@@ -174,18 +171,6 @@ onMounted(async () => {
 
 .cc-grid:hover .cc-thumb__img {
   transform: scale(1.04);
-}
-
-.cc-thumb__placeholder {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: linear-gradient(135deg,
-    color-mix(in srgb, var(--app-primary) 12%, transparent),
-    color-mix(in srgb, var(--app-accent) 6%, transparent)
-  );
 }
 
 /* Body */

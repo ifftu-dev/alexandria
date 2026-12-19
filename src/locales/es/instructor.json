@@ -47,7 +47,10 @@
         "inherited_default": "Valor predeterminado heredado",
         "custom_override": "Ajuste personalizado"
       }
-    }
+    },
+    "rowEnrolled": "{count} inscritos",
+    "rowEnrolledDone": "{count} inscritos · {done} completado",
+    "rowToReview": "{count} por revisar"
   },
   "myCourses": {
     "title": "Mis cursos",
@@ -60,7 +63,23 @@
     "loadExamples": "Load example courses",
     "examplesNote": "Adds seven AI-generated example courses as editable drafts on this profile. Includes inline lessons and quizzes; no external media or learner results.",
     "loadPluginShowcase": "Load plugin showcase",
-    "pluginShowcaseNote": "Adds the Plugins Showcase draft and installs its bundled music, IRL review, and JavaScript, TypeScript, C++, and Python editors. First load may take a minute."
+    "pluginShowcaseNote": "Adds the Plugins Showcase draft and installs its bundled music, IRL review, and JavaScript, TypeScript, C++, and Python editors. First load may take a minute.",
+    "assignedHeading": "Asignados a ti",
+    "yoursHeading": "Tuyos",
+    "filterLabel": "Mostrar cursos",
+    "filter": {
+      "all": "Todos {count}",
+      "draft": "Borradores {count}",
+      "published": "Publicados {count}"
+    },
+    "filterEmpty": "Aún no hay nada aquí.",
+    "status": {
+      "draft": "Borrador",
+      "published": "Publicado",
+      "archived": "Archivado"
+    },
+    "tutorial": "Tutorial",
+    "examplesRow": "¿Quieres algo para explorar? Añade borradores de ejemplo."
   },
   "courseLearners": {
     "eyebrow": "Progreso de los estudiantes",
@@ -613,7 +632,9 @@
       "delivered": "Recepción confirmada por el estudiante.",
       "rejected": "El buzón del curso rechazó esta decisión.",
       "conflict": "Hay decisiones en conflicto pendientes de revisión por el autor."
-    }
+    },
+    "you": "Tú",
+    "staffMember": "Miembro del equipo"
   },
   "cover": {
     "title": "Portada",

@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { AppButton, AppBadge, StatusBadge } from '@/components/ui'
 import PluginHost from '@/components/plugin/PluginHost.vue'
 import { useLocalApi } from '@/composables/useLocalApi'
+import { useStaffNames } from '@/composables/useStaffNames'
 import type { CourseStaffMembership, CourseStaffList, Element, InstalledPlugin, IrlSubmission, PluginManifest, StaffCapabilities } from '@/types'
 
 const props = defineProps<{ submissionId: string }>()
@@ -13,6 +14,7 @@ const submission = ref<IrlSubmission>()
 const viewer = ref<InstalledPlugin>()
 const caps = ref<StaffCapabilities>()
 const targets = ref<string[]>([])
+const staffNames = useStaffNames()
 const target = ref('')
 const error = ref('')
 const loading = ref(true)
@@ -62,6 +64,7 @@ onMounted(async () => {
       const owner = courses.find(c => c.course_id === courseId)?.owner_did
       const peers = capabilities.can_manage_staff ? (staff?.payload.entries ?? []).map(m => m.staff_did) : []
       targets.value = [...new Set([...(owner ? [owner] : []), ...peers])].filter(did => did !== row.reviewer_did)
+      void staffNames.ensure(targets.value)
     }
     if (!row.plugin_version) return
     const installed = await invoke<InstalledPlugin | null>('plugin_resolve', { pluginId: row.plugin_id, minVersion: row.plugin_version })
@@ -111,7 +114,7 @@ async function reassign() {
           <label class="grid gap-1">{{ $t('instructor.workspace.assignTo') }}
             <select v-model="target" class="w-full rounded-lg border border-border bg-background p-2">
               <option disabled value="">{{ $t('instructor.workspace.chooseStaff') }}</option>
-              <option v-for="did in targets" :key="did" :value="did">{{ did }}</option>
+              <option v-for="did in targets" :key="did" :value="did">{{ staffNames.nameOf(did) }}</option>
             </select>
           </label>
           <AppButton :disabled="!target || busy" @click="reassign">{{ $t('instructor.workspace.reassign') }}</AppButton>

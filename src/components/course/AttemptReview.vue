@@ -6,7 +6,8 @@ import ReviewAttachments from './ReviewAttachments.vue'
 import { AppButton, AppTextarea, ConfirmDialog } from '@/components/ui'
 import { getProfileSessionToken } from '@/composables/profileSession'
 import { useLocalApi } from '@/composables/useLocalApi'
-import type { IrlDecisionKind, IrlReviewDraft, IrlStaffReview } from '@/types'
+import { useStaffNames } from '@/composables/useStaffNames'
+import type { CourseStaffList, IrlDecisionKind, IrlReviewDraft, IrlStaffReview } from '@/types'
 
 const props = defineProps<{ courseId: string; attemptId: string; claim?: boolean }>()
 const { t } = useI18n()
@@ -26,6 +27,14 @@ function answerDiscard(discard: boolean) {
 const error = ref('')
 const busy = ref(false)
 const nextOwner = ref('')
+const staffNames = useStaffNames()
+// Everyone on the course's teaching team, for the reassign menu.
+const team = ref<string[]>([])
+const reassignTargets = computed(() => team.value.filter(did => did !== review.value?.reviewer_did))
+watch(review, current => {
+  if (!current) return
+  void staffNames.ensure([current.reviewer_did, ...current.decisions.map(item => item.reviewer_did), ...current.notes.map(note => note.author_did), ...team.value])
+})
 const reason = draftField('reason')
 const resolutionReason = ref('')
 const clock = ref<'submitted_at' | 'received_at'>('submitted_at')
@@ -136,6 +145,12 @@ onBeforeRouteLeave(async () => {
   return new Promise<boolean>(resolve => { confirmDiscard.value = resolve })
 })
 onMounted(() => perform(async () => open(await staff({ kind: props.claim ? 'claim' : 'open' }))))
+onMounted(async () => {
+  const list = await invoke<CourseStaffList | null>('course_staff_get_list', { courseId: props.courseId }).catch(() => null)
+  const owner = list?.payload.owner_did
+  team.value = [...new Set([...(owner ? [owner] : []), ...(list?.payload.entries ?? []).map(entry => entry.staff_did)])]
+  void staffNames.ensure(team.value)
+})
 
 async function update(action: object) {
   await perform(async () => {
@@ -189,7 +204,7 @@ async function addNote() {
     <template v-if="review && draft && !recorded">
       <header class="space-y-1">
         <p class="break-all text-sm text-muted-foreground">{{ $t('instructor.workspace.pluginLearner', { version: review.attempt.plugin_version, learner: review.learner_did }) }}</p>
-        <p class="break-all text-sm">{{ $t('instructor.workspace.reviewer', { reviewer: review.reviewer_did || $t('instructor.workspace.unassigned') }) }}</p>
+        <p class="break-all text-sm">{{ $t('instructor.workspace.reviewer', { reviewer: staffNames.nameOf(review.reviewer_did) }) }}</p>
       </header>
       <div class="flex gap-2 md:hidden">
         <AppButton v-for="tab in ['evidence', 'rubric']" :key="tab" :variant="pane === tab ? 'primary' : 'outline'" :aria-pressed="pane === tab" @click="showPane(tab)">{{ $t('instructor.workspace.' + tab) }}</AppButton>
@@ -249,8 +264,15 @@ async function addNote() {
             <AppButton variant="outline" :disabled="!reason.trim()" @click="update({ kind: 'flag_timestamp', revision: draft.revision, clock, reason })">{{ $t('instructor.workspace.flagTime') }}</AppButton>
             <template v-if="review.capabilities.can_manage_staff">
               <AppButton v-if="!myReview" variant="outline" @click="update({ kind: 'assign', reviewer_did: review.actor_did })">{{ $t('instructor.workspace.takeOver') }}</AppButton>
-              <label>{{ $t('instructor.workspace.staffDid') }}<input v-model="nextOwner"></label>
-              <AppButton variant="outline" :disabled="!nextOwner.trim()" @click="update({ kind: 'assign', reviewer_did: nextOwner.trim() })">{{ $t('instructor.workspace.reassign') }}</AppButton>
+              <template v-if="reassignTargets.length">
+                <label>{{ $t('instructor.workspace.assignTo') }}
+                  <select v-model="nextOwner">
+                    <option disabled value="">{{ $t('instructor.workspace.chooseStaff') }}</option>
+                    <option v-for="did in reassignTargets" :key="did" :value="did">{{ staffNames.nameOf(did) }}</option>
+                  </select>
+                </label>
+                <AppButton variant="outline" :disabled="!nextOwner" @click="update({ kind: 'assign', reviewer_did: nextOwner })">{{ $t('instructor.workspace.reassign') }}</AppButton>
+              </template>
             </template>
           </fieldset>
         </section>
@@ -259,7 +281,7 @@ async function addNote() {
         <h2>{{ $t('instructor.workspace.history') }}</h2>
         <label v-if="review.conflicted && review.capabilities.can_manage_staff">{{ $t('instructor.workspace.resolutionReason') }}<input v-model="resolutionReason"></label>
         <article v-for="item in review.decisions" :key="item.request.operation_id" class="grid gap-1 border-t border-border pt-2">
-          <strong>{{ $t('instructor.workspace.decisions.' + item.request.decision.kind) }} · {{ item.reviewer_did }}</strong>
+          <strong>{{ $t('instructor.workspace.decisions.' + item.request.decision.kind) }} · {{ staffNames.nameOf(item.reviewer_did) }}</strong>
           <small>{{ $t('instructor.workspace.evidenceRevision') }} {{ item.request.draft.revision }}</small>
           <p>{{ item.request.draft.feedback }}</p>
           <dl><div v-for="(level, id) in item.request.draft.marks" :key="id">
@@ -272,7 +294,7 @@ async function addNote() {
           <p v-if="item.request.draft.private_note">{{ $t('instructor.workspace.privateNote') }} · {{ item.request.draft.private_note }}</p>
           <AppButton v-if="review.capabilities.can_manage_staff && review.conflict_ids.includes(item.request.operation_id)" :disabled="busy || !resolutionReason.trim()" @click="update({ kind: 'resolve', operation_id: item.request.operation_id, version: review.decision_version, reason: resolutionReason })">{{ $t('instructor.workspace.resolve') }}</AppButton>
         </article>
-        <p v-for="(note, i) in review.notes" :key="i">{{ $t('instructor.workspace.privateNote') }} · {{ note.author_did }} · {{ note.disputed_at }} {{ note.text }}</p>
+        <p v-for="(note, i) in review.notes" :key="i">{{ $t('instructor.workspace.privateNote') }} · {{ staffNames.nameOf(note.author_did) }} · {{ note.disputed_at }} {{ note.text }}</p>
       </section>
     </template>
   </div>

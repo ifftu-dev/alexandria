@@ -314,3 +314,11 @@ export function generateCourseCover(options: CourseCoverOptions): string {
     + path('M0 330Q156 284 331 338T640 301V360H0Z', NAVY, 'none', 0, 0.38)
     + '</svg>'
 }
+
+/**
+ * The cover a course with no saved one shows: its starting cover, drawn from
+ * its id, so the same course always gets the same picture.
+ */
+export function fallbackCourseCover(course: { id: string }): string {
+  return generateCourseCover(defaultCoverOptions(course.id))
+}

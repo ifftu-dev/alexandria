@@ -78,7 +78,7 @@ for (const action of ['Return for revision', 'Escalate to course author', 'Relea
     await page.getByRole('button', { name: 'Rubric & feedback', exact: true }).click()
     await page.getByLabel('Private staff note').fill('Consult the course author.')
     await page.getByRole('button', { name: 'Add staff note' }).click()
-    await expect(page.getByText(/Private staff note · (ta|author).*Consult the course author/)).toBeVisible()
+    await expect(page.getByText(/Private staff note · You.*Consult the course author/)).toBeVisible()
     await expect(page.getByLabel('Learner feedback')).toHaveValue('')
     await page.getByLabel('Learner feedback').fill('Include the units.')
     const decision = page.getByRole('button', { name: action, exact: true })

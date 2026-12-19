@@ -47,7 +47,10 @@
         "inherited_default": "উত্তরাধিকারসূত্রে ডিফল্ট",
         "custom_override": "কাস্টম ওভাররাইড"
       }
-    }
+    },
+    "rowEnrolled": "{count} জন নথিভুক্ত",
+    "rowEnrolledDone": "{count} জন নথিভুক্ত · {done} সম্পন্ন",
+    "rowToReview": "{count}টি পর্যালোচনা বাকি"
   },
   "myCourses": {
     "title": "আমার কোর্স",
@@ -60,7 +63,23 @@
     "loadExamples": "Load example courses",
     "examplesNote": "Adds seven AI-generated example courses as editable drafts on this profile. Includes inline lessons and quizzes; no external media or learner results.",
     "loadPluginShowcase": "Load plugin showcase",
-    "pluginShowcaseNote": "Adds the Plugins Showcase draft and installs its bundled music, IRL review, and JavaScript, TypeScript, C++, and Python editors. First load may take a minute."
+    "pluginShowcaseNote": "Adds the Plugins Showcase draft and installs its bundled music, IRL review, and JavaScript, TypeScript, C++, and Python editors. First load may take a minute.",
+    "assignedHeading": "আপনাকে দেওয়া",
+    "yoursHeading": "আপনার",
+    "filterLabel": "কোর্স দেখান",
+    "filter": {
+      "all": "সব {count}",
+      "draft": "খসড়া {count}",
+      "published": "প্রকাশিত {count}"
+    },
+    "filterEmpty": "এখনও এখানে কিছু নেই।",
+    "status": {
+      "draft": "খসড়া",
+      "published": "প্রকাশিত",
+      "archived": "সংরক্ষিত"
+    },
+    "tutorial": "টিউটোরিয়াল",
+    "examplesRow": "কিছু ঘুরে দেখতে চান? উদাহরণ খসড়া যোগ করুন।"
   },
   "courseLearners": {
     "eyebrow": "শিক্ষার্থীর অগ্রগতি",
@@ -613,7 +632,9 @@
       "delivered": "শিক্ষার্থী প্রাপ্তি নিশ্চিত করেছে।",
       "rejected": "কোর্স ইনবক্স এই সিদ্ধান্ত প্রত্যাখ্যান করেছে।",
       "conflict": "পরস্পরবিরোধী সিদ্ধান্ত কোর্সের লেখকের পর্যালোচনার অপেক্ষায়।"
-    }
+    },
+    "you": "আপনি",
+    "staffMember": "কর্মী সদস্য"
   },
   "cover": {
     "title": "প্রচ্ছদ",
