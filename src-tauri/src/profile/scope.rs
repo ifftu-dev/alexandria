@@ -253,7 +253,8 @@ fn available_before_local_child_activation(command: &str) -> bool {
             | "p2p_status"
             | "p2p_stop"
             | "guardian_create_invite"
-            | "guardian_pending_offers"
+            | "guardian_activation_list"
+            | "guardian_activation_watch"
             | "guardian_decide_offer"
             | "family_learner_contacts"
             | "family_learner_plan"
@@ -666,7 +667,8 @@ mod pending_local_child_tests {
             "guardian_get_my_cover",
             "guardian_set_my_cover",
             "guardian_create_invite",
-            "guardian_pending_offers",
+            "guardian_activation_list",
+            "guardian_activation_watch",
             "guardian_decide_offer",
         ] {
             assert!(super::available_before_local_child_activation(name));
