@@ -272,7 +272,8 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
   const { withSearchHistory } = await import('./searchHistoryBackend')
   const seed = params.get('history')
   const searchHistory = seed === 'some' || seed === 'none' ? withSearchHistory(surfaces, seed) : null
-  const baseInvoke = searchHistory?.invoke ?? surfaces.invoke
+  const { withCommunity } = await import('./communityBackend')
+  const baseInvoke = withCommunity(searchHistory?.invoke ?? surfaces.invoke, params.get('community'))
   // `?skills=full|empty`: a learner with earned and self-reported skills (or none) on the real skill pages.
   const skillsData = params.get('skills')
   const instructorCalls: import('./instructorScreensBackend').InstructorScreensCall[] = []
@@ -382,6 +383,11 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
     { path: '/tutoring', name: 'tutoring', component: () => import('@/pages/tutoring/Index.vue') },
     { path: '/discussions', name: 'opinions', component: () => import('@/pages/opinions/Index.vue') },
     { path: '/discussions/new', name: 'opinion-create', component: () => import('@/pages/opinions/New.vue') },
+    { path: '/discussions/:id', name: 'opinion-detail', component: () => import('@/pages/opinions/Detail.vue') },
+    { path: '/community', name: 'community', component: () => import('@/pages/governance/demo/Community.vue') },
+    { path: '/community/proposals/new', name: 'community-new', component: () => import('@/pages/governance/demo/NewProposal.vue') },
+    { path: '/community/proposals/:id', name: 'community-proposal', component: () => import('@/pages/governance/demo/Proposal.vue') },
+    { path: '/community/council', name: 'community-council', component: () => import('@/pages/governance/demo/Council.vue') },
     { path: '/instructor/courses', component: () => import('@/pages/instructor/MyCourses.vue') },
     { path: '/instructor/team', name: 'instructor-team', component: () => import('@/pages/instructor/TeachingTeam.vue') },
     { path: '/instructor/inbox', name: 'instructor-inbox', component: () => import('@/pages/instructor/Inbox.vue') },
