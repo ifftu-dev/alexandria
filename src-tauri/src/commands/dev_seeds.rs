@@ -975,6 +975,54 @@ mod tests {
     ];
 
     #[test]
+    fn seeded_classrooms_stay_off_the_classroom_sync() {
+        use crate::classroom::sync;
+        let db = profile("people");
+        install_all(&db);
+        assert_eq!(
+            count(&db, "classrooms"),
+            query::<i64>(
+                &db,
+                "SELECT count(*) FROM classrooms WHERE owner_key IS NULL AND id_nonce IS NULL"
+            ),
+            "no seeded classroom has an owner key to sync under"
+        );
+        assert!(sync::wanted_topics(db.conn()).unwrap().is_empty());
+        let wallet = crate::crypto::wallet::generate_wallet().unwrap();
+        let mut keys = sync::LocalKeys::from_wallet(&wallet);
+        keys.stake_address = "people".into();
+        let events = sync::plan(
+            db.conn(),
+            &keys,
+            &mut sync::Pacing::default(),
+            sync::now_secs(),
+        )
+        .unwrap();
+        assert!(events.is_empty(), "nothing is announced or requested");
+        assert_eq!(
+            members_with_username(&db),
+            vec![
+                ("amara_okafor".to_string(), Some("Amara Okafor".to_string())),
+                ("ravi_k".to_string(), None)
+            ]
+        );
+    }
+
+    fn members_with_username(db: &Database) -> Vec<(String, Option<String>)> {
+        let mut stmt = db
+            .conn()
+            .prepare(
+                "SELECT DISTINCT username, display_name FROM classroom_members \
+                 WHERE username IN ('amara_okafor', 'ravi_k') ORDER BY username",
+            )
+            .unwrap();
+        stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap()
+    }
+
+    #[test]
     fn demo_people_show_on_cards_and_reseeding_never_duplicates() {
         let db = profile("people");
         install_all(&db);

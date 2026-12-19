@@ -206,6 +206,8 @@ fn mutations(conn: &Connection, item: &SeedResource) -> Result<Vec<Mutation>, St
                 ("classroom_calls", "Classroom call records"),
                 ("classroom_messages", "Classroom messages"),
                 ("classroom_join_requests", "Join requests"),
+                ("classroom_member_events", "Membership changes"),
+                ("classroom_outbox", "Queued classroom updates"),
                 ("classroom_members", "Classroom memberships"),
                 ("classroom_group_keys", "Classroom group key"),
                 ("classroom_channels", "Channels"),
