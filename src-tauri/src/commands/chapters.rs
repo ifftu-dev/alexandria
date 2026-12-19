@@ -248,6 +248,191 @@ pub async fn reorder_chapters(
         .await
 }
 
+/// Copy every lesson of one of the author's own courses or tutorials into a
+/// new chapter at the end of another of their own courses, titled after the
+/// source. The source is left as it is. Lessons keep their content, plugin
+/// binding, skill tags and video chapter markers.
+#[tauri::command]
+pub async fn copy_course_into_chapter(
+    state: State<'_, AppState>,
+    source_course_id: String,
+    target_course_id: String,
+) -> Result<Chapter, String> {
+    state
+        .db_executor
+        .execute(
+            DatabaseWorkload::Instructor,
+            state.profile_lease(),
+            "chapters.copy-course",
+            move |db| copy_course_into_chapter_db(db.conn(), &source_course_id, &target_course_id),
+        )
+        .await
+}
+
+/// Rows keyed by a lesson that travel with it when it is copied.
+const LESSON_ROWS: [&str; 2] = ["element_skill_tags", "video_chapters"];
+
+fn copy_course_into_chapter_db(
+    conn: &rusqlite::Connection,
+    source_course_id: &str,
+    target_course_id: &str,
+) -> Result<Chapter, String> {
+    use rusqlite::OptionalExtension;
+
+    if source_course_id == target_course_id {
+        return Err("a course cannot be copied into itself".into());
+    }
+    let author: String = conn
+        .query_row(
+            "SELECT stake_address FROM local_identity WHERE id = 1",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(|e| format!("no identity found: {e}"))?;
+    let own_title = |course_id: &str| -> Result<Option<String>, String> {
+        conn.query_row(
+            "SELECT title FROM courses WHERE id = ?1 AND author_address = ?2",
+            params![course_id, author],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|e| e.to_string())
+    };
+    let title = own_title(source_course_id)?
+        .ok_or_else(|| "only your own courses and tutorials can be copied".to_string())?;
+    own_title(target_course_id)?
+        .ok_or_else(|| "lessons can only be copied into your own course".to_string())?;
+
+    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    let position: i64 = tx
+        .query_row(
+            "SELECT COALESCE(MAX(position), -1) + 1 FROM course_chapters WHERE course_id = ?1",
+            params![target_course_id],
+            |row| row.get(0),
+        )
+        .map_err(|e| e.to_string())?;
+    let chapter_id = entity_id(&[
+        target_course_id,
+        source_course_id,
+        &title,
+        &position.to_string(),
+    ]);
+    tx.execute(
+        "INSERT INTO course_chapters (id, course_id, title, position) VALUES (?1, ?2, ?3, ?4)",
+        params![chapter_id, target_course_id, title, position],
+    )
+    .map_err(|e| e.to_string())?;
+
+    let lessons: Vec<String> = tx
+        .prepare(
+            "SELECT e.id FROM course_elements e JOIN course_chapters c ON c.id = e.chapter_id \
+             WHERE c.course_id = ?1 ORDER BY c.position, e.position",
+        )
+        .and_then(|mut stmt| {
+            stmt.query_map(params![source_course_id], |row| row.get(0))?
+                .collect::<Result<Vec<_>, _>>()
+        })
+        .map_err(|e| e.to_string())?;
+    let copied = carried_columns(
+        &tx,
+        "course_elements",
+        &["id", "chapter_id", "position", "created_at"],
+    )?;
+    for (index, lesson) in lessons.iter().enumerate() {
+        let id = entity_id(&[&chapter_id, lesson, &index.to_string()]);
+        tx.execute(
+            &format!(
+                "INSERT INTO course_elements (id, chapter_id, position{copied}) \
+                 SELECT ?1, ?2, ?3{copied} FROM course_elements WHERE id = ?4"
+            ),
+            params![id, chapter_id, index as i64, lesson],
+        )
+        .map_err(|e| e.to_string())?;
+        for table in LESSON_ROWS {
+            copy_lesson_rows(&tx, table, lesson, &id)?;
+        }
+    }
+    tx.execute(
+        "UPDATE courses SET updated_at = datetime('now') WHERE id = ?1",
+        params![target_course_id],
+    )
+    .map_err(|e| e.to_string())?;
+    tx.commit().map_err(|e| e.to_string())?;
+
+    Ok(Chapter {
+        id: chapter_id,
+        course_id: target_course_id.to_string(),
+        title,
+        description: None,
+        position,
+    })
+}
+
+/// `, "a", "b"` for every column of `table` not in `skip`, so a copy keeps
+/// columns added after this was written.
+fn carried_columns(
+    conn: &rusqlite::Connection,
+    table: &str,
+    skip: &[&str],
+) -> Result<String, String> {
+    let columns: Vec<String> = conn
+        .prepare(&format!("SELECT name FROM pragma_table_info('{table}')"))
+        .and_then(|mut stmt| {
+            stmt.query_map([], |row| row.get(0))?
+                .collect::<Result<Vec<_>, _>>()
+        })
+        .map_err(|e| e.to_string())?;
+    Ok(columns
+        .iter()
+        .filter(|name| !skip.contains(&name.as_str()))
+        .map(|name| format!(", \"{name}\""))
+        .collect())
+}
+
+fn copy_lesson_rows(
+    conn: &rusqlite::Connection,
+    table: &str,
+    from: &str,
+    to: &str,
+) -> Result<(), String> {
+    let copied = carried_columns(conn, table, &["id", "element_id"])?;
+    let has_id = conn
+        .query_row(
+            &format!("SELECT COUNT(*) FROM pragma_table_info('{table}') WHERE name = 'id'"),
+            [],
+            |row| row.get::<_, i64>(0),
+        )
+        .map_err(|e| e.to_string())?
+        > 0;
+    if !has_id {
+        conn.execute(
+            &format!(
+                "INSERT INTO {table} (element_id{copied}) SELECT ?1{copied} FROM {table} WHERE element_id = ?2"
+            ),
+            params![to, from],
+        )
+        .map_err(|e| e.to_string())?;
+        return Ok(());
+    }
+    let rows: Vec<String> = conn
+        .prepare(&format!("SELECT id FROM {table} WHERE element_id = ?1"))
+        .and_then(|mut stmt| {
+            stmt.query_map(params![from], |row| row.get(0))?
+                .collect::<Result<Vec<_>, _>>()
+        })
+        .map_err(|e| e.to_string())?;
+    for row in rows {
+        conn.execute(
+            &format!(
+                "INSERT INTO {table} (id, element_id{copied}) SELECT ?1, ?2{copied} FROM {table} WHERE id = ?3"
+            ),
+            params![entity_id(&[to, &row]), to, row],
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -274,6 +459,60 @@ mod tests {
                 [],
             )
             .unwrap();
+    }
+
+    #[test]
+    fn copying_a_tutorial_appends_one_chapter_with_its_lessons() {
+        let db = test_db();
+        setup_course(&db);
+        let conn = db.conn();
+        conn.execute_batch(
+            "INSERT INTO courses (id, title, author_address, kind) VALUES ('t1', 'Big-O', 'stake_test1u', 'tutorial');
+             INSERT INTO courses (id, title, author_address) VALUES ('other', 'Theirs', 'stake_test1other');
+             INSERT INTO course_chapters (id, course_id, title, position) VALUES ('c1-ch', 'c1', 'Intro', 0);
+             INSERT INTO course_chapters (id, course_id, title, position) VALUES ('t1-ch', 't1', 'Content', 0);
+             INSERT INTO course_elements (id, chapter_id, title, element_type, content_inline, position, duration_seconds)
+               VALUES ('t1-v', 't1-ch', 'Watch', 'video', NULL, 0, 480),
+                      ('t1-q', 't1-ch', 'Check', 'quiz', '{\"q\":1}', 1, NULL);
+             INSERT INTO video_chapters (id, element_id, title, start_seconds, position) VALUES ('vc1', 't1-v', 'Loops', 60, 0);",
+        )
+        .unwrap();
+
+        let chapter = copy_course_into_chapter_db(conn, "t1", "c1").unwrap();
+        assert_eq!(chapter.title, "Big-O");
+        assert_eq!(chapter.position, 1);
+        let lessons: Vec<(String, String, Option<String>, Option<i64>)> = conn
+            .prepare("SELECT title, element_type, content_inline, duration_seconds FROM course_elements WHERE chapter_id = ?1 ORDER BY position")
+            .unwrap()
+            .query_map(params![chapter.id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        assert_eq!(lessons.len(), 2);
+        assert_eq!(lessons[0].0, "Watch");
+        assert_eq!(lessons[0].3, Some(480));
+        assert_eq!(lessons[1].2.as_deref(), Some("{\"q\":1}"));
+        let markers: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM video_chapters v JOIN course_elements e ON e.id = v.element_id WHERE e.chapter_id = ?1",
+                params![chapter.id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(markers, 1);
+        // The source is untouched.
+        let source: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM course_elements WHERE chapter_id = 't1-ch'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(source, 2);
+
+        assert!(copy_course_into_chapter_db(conn, "other", "c1").is_err());
+        assert!(copy_course_into_chapter_db(conn, "t1", "other").is_err());
+        assert!(copy_course_into_chapter_db(conn, "c1", "c1").is_err());
     }
 
     #[test]

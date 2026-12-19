@@ -82,6 +82,84 @@ fn resolve_profiles_db(
     out
 }
 
+/// Most people a person search returns.
+const SEARCH_PEOPLE_LIMIT: usize = 20;
+
+/// Search the public profiles this device already knows (the `peer_profiles`
+/// cache) by display name or @username. An empty query lists the most
+/// recently seen. Local only: an exact @username on the network is found
+/// with [`fetch_user_profile`], and a private profile never appears here.
+#[tauri::command]
+pub async fn search_people(
+    state: State<'_, AppState>,
+    query: String,
+    limit: Option<u32>,
+) -> Result<Vec<PublicProfile>, String> {
+    let limit = limit
+        .map(|n| n as usize)
+        .unwrap_or(8)
+        .clamp(1, SEARCH_PEOPLE_LIMIT);
+    state
+        .db_executor
+        .execute(
+            DatabaseWorkload::Learner,
+            state.profile_lease(),
+            "users.search_people",
+            move |db| search_people_db(db.conn(), &query, limit),
+        )
+        .await
+}
+
+fn search_people_db(
+    conn: &rusqlite::Connection,
+    query: &str,
+    limit: usize,
+) -> Result<Vec<PublicProfile>, String> {
+    let needle = query.trim().trim_start_matches('@').to_lowercase();
+    let pattern = format!(
+        "%{}%",
+        needle
+            .replace('\\', "\\\\")
+            .replace('%', "\\%")
+            .replace('_', "\\_")
+    );
+    let own_did = SettingsStore::get(conn, keys::IDENTITY_LOCAL_DID);
+    let mut stmt = conn
+        .prepare(
+            "SELECT did, username, display_name, bio, avatar_cid FROM peer_profiles
+             WHERE visibility = 'public' AND did <> ?1
+               AND (COALESCE(username, '') <> '' OR COALESCE(display_name, '') <> '')
+               AND (?2 = '%%'
+                    OR lower(COALESCE(username, '')) LIKE ?2 ESCAPE '\\'
+                    OR lower(COALESCE(display_name, '')) LIKE ?2 ESCAPE '\\')
+             ORDER BY
+               CASE WHEN lower(COALESCE(username, '')) = ?3 THEN 0
+                    WHEN lower(COALESCE(username, '')) LIKE ?3 || '%' THEN 1
+                    WHEN lower(COALESCE(display_name, '')) LIKE ?3 || '%' THEN 2
+                    ELSE 3 END,
+               updated_at DESC
+             LIMIT ?4",
+        )
+        .map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map(
+            rusqlite::params![own_did, pattern, needle, limit as i64],
+            |r| {
+                Ok(PublicProfile {
+                    did: r.get(0)?,
+                    username: r.get(1)?,
+                    display_name: r.get(2)?,
+                    bio: r.get(3)?,
+                    avatar_cid: r.get(4)?,
+                })
+            },
+        )
+        .map_err(|e| e.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())?;
+    Ok(rows)
+}
+
 /// Fetch a user's public profile by DID or @username.
 ///
 /// Resolution order:
@@ -368,6 +446,54 @@ mod tests {
         let (forced, requestor) = lookup_local_profile(&db, &query, &None, true);
         assert!(forced.is_none());
         assert_eq!(requestor, "did:key:alice");
+    }
+
+    #[test]
+    fn people_search_matches_public_names_and_handles_only() {
+        let db = database();
+        cache_peer_profile(
+            db.conn(),
+            &PublicProfile {
+                did: "did:key:asha".into(),
+                username: Some("asha_r".into()),
+                display_name: Some("Asha Rao".into()),
+                bio: None,
+                avatar_cid: None,
+            },
+        )
+        .expect("cached peer");
+        db.conn()
+            .execute(
+                "INSERT INTO peer_profiles (did, username, display_name, visibility) \
+                 VALUES ('did:key:hidden', 'ashadow', 'Asha Hidden', 'private')",
+                [],
+            )
+            .expect("private peer");
+
+        let by_name = search_people_db(db.conn(), "rao", 8).expect("search");
+        assert_eq!(by_name.len(), 1);
+        assert_eq!(by_name[0].did, "did:key:asha");
+
+        let by_handle = search_people_db(db.conn(), "@ASHA", 8).expect("search");
+        assert_eq!(
+            by_handle.iter().map(|p| p.did.as_str()).collect::<Vec<_>>(),
+            vec!["did:key:asha"]
+        );
+
+        // LIKE wildcards are literal text, not patterns.
+        assert!(search_people_db(db.conn(), "%", 8)
+            .expect("search")
+            .is_empty());
+        assert_eq!(
+            search_people_db(db.conn(), "_r", 8).expect("search").len(),
+            1
+        );
+
+        // Empty query: everyone public, never the owner.
+        let all = search_people_db(db.conn(), "", 8).expect("search");
+        assert_eq!(all.len(), 2);
+        assert!(all.iter().all(|p| p.did != "did:key:alice"));
+        assert_eq!(search_people_db(db.conn(), "", 1).expect("search").len(), 1);
     }
 
     #[test]
