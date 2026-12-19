@@ -7,7 +7,8 @@ import { useLocalApi } from './useLocalApi'
 import { announceCredentialsChanged } from './credentialEvents'
 import type { SkillSuggestion } from '@/types'
 
-export type DocType = 'resume' | 'transcript' | 'accredited_credential'
+/** `self_declared` claims skills picked by hand, with no document behind them. */
+export type DocType = 'resume' | 'transcript' | 'accredited_credential' | 'self_declared'
 
 /**
  * Largest document the app reads (20 MiB); a larger file is neither read,
