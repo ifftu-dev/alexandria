@@ -1,7 +1,7 @@
 # Alexandria app
 
 Status: live
-Updated: 2026-12-12
+Updated: 2026-12-19
 
 The desktop and mobile app: learning, assessment, credentials and the integrity checks behind them. This glossary holds the app's domain vocabulary; terms enter it as they are settled.
 
@@ -256,3 +256,13 @@ The hosted service's xAPI learning record store, one per organisation.
 
 **Access log (local)**:
 The learner-readable list on the device of every send of records that reached a recipient and every voiding on removal.
+
+### People on content
+
+**Name snapshot**:
+The name a person published alongside a piece of content (display name, and username only while their profile is public), carried with the content so a card can name them without a network lookup. A receiver accepts only names already in clean form.
+_Avoid_: Cached name, author label
+
+**Teaching roster**:
+The owner-signed list in a course document of who teaches it: the owner (the document's author) first, then the co-instructors, each with a name snapshot. Teaching assistants are never on it.
+_Avoid_: Staff list (the separate signed list that also holds teaching assistants), instructor list
