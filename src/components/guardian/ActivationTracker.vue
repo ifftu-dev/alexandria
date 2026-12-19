@@ -496,4 +496,8 @@ function openNotebook() {
 @keyframes tracker-bar { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 .celebrate { margin: .5rem auto 0; width: 3.5rem; height: 3.5rem; border-radius: 9999px; display: grid; place-items: center; font-size: 1.6rem; font-weight: 800; color: var(--color-success-foreground); background: var(--color-success); box-shadow: 0 0 0 8px color-mix(in oklab, var(--color-success) 18%, transparent); }
 .foot { font-size: .75rem; color: var(--color-muted-foreground); text-align: center; }
+@media (max-width: 639px) {
+  .tracker { gap: .9rem; }
+  .word { flex-direction: row; justify-content: center; gap: .35rem; padding: .45rem .3rem; }
+}
 </style>
