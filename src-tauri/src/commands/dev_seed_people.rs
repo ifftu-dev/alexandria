@@ -556,8 +556,8 @@ fn add_members(
     for person in people {
         let name = person.snapshot();
         conn.execute(
-            "INSERT OR IGNORE INTO classroom_members (classroom_id,stake_address,role,display_name,username) VALUES (?1,?2,?3,?4,?5)",
-            params![classroom_id, person.stake_address(), role, name.display_name, name.username],
+            "INSERT OR IGNORE INTO classroom_members (classroom_id,did,role,display_name,username) VALUES (?1,?2,?3,?4,?5)",
+            params![classroom_id, person.did(), role, name.display_name, name.username],
         )
         .map_err(|e| e.to_string())?;
     }
@@ -612,8 +612,8 @@ pub(super) fn install_joined_classroom(conn: &Connection, key: &str) -> Result<(
     crate::db::with_transaction(conn, || {
         let inserted = conn
             .execute(
-                "INSERT OR IGNORE INTO classrooms (id,name,description,owner_address) VALUES (?1,?2,?3,?4)",
-                params![id, room.name, room.description, room.owner.stake_address()],
+                "INSERT OR IGNORE INTO classrooms (id,name,description,owner_did) VALUES (?1,?2,?3,?4)",
+                params![id, room.name, room.description, room.owner.did()],
             )
             .map_err(|e| e.to_string())?;
         if inserted == 0 {
@@ -623,8 +623,8 @@ pub(super) fn install_joined_classroom(conn: &Connection, key: &str) -> Result<(
         add_members(conn, &id, "moderator", room.moderators)?;
         add_members(conn, &id, "member", room.members)?;
         conn.execute(
-            "INSERT INTO classroom_members (classroom_id,stake_address,role,display_name,username) VALUES (?1,?2,'member',?3,?4)",
-            params![id, me.stake_address, me.name.display_name, me.name.username],
+            "INSERT INTO classroom_members (classroom_id,did,role,display_name,username) VALUES (?1,?2,'member',?3,?4)",
+            params![id, me.did, me.name.display_name, me.name.username],
         )
         .map_err(|e| e.to_string())?;
         for (position, name) in room.channels.iter().enumerate() {

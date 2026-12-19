@@ -7,7 +7,8 @@ pub struct Classroom {
     pub name: String,
     pub description: Option<String>,
     pub icon_emoji: Option<String>,
-    pub owner_address: String,
+    /// Short-form `did:peer:4` of the owner.
+    pub owner_did: String,
     pub invite_code: Option<String>,
     /// Shareable invite (`alexandria-classroom:…`) for a classroom that can
     /// be shared from this device.
@@ -20,8 +21,7 @@ pub struct Classroom {
     pub member_count: Option<i64>,
     /// The local user's role in this classroom.
     pub my_role: Option<String>,
-    /// The owner as members know them (by name only: classroom members have
-    /// no DID here).
+    /// The owner as members know them.
     #[serde(default)]
     pub owner: Option<crate::domain::people::PersonRef>,
     /// Moderators, the classroom's co-hosts.
@@ -33,7 +33,8 @@ pub struct Classroom {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ClassroomMember {
     pub classroom_id: String,
-    pub stake_address: String,
+    /// Short-form `did:peer:4` the member is known by.
+    pub did: String,
     pub role: String,
     pub display_name: Option<String>,
     /// Public `@username`, when the member shared one.
@@ -60,7 +61,8 @@ pub struct ClassroomMessage {
     pub id: String,
     pub channel_id: String,
     pub classroom_id: String,
-    pub sender_address: String,
+    /// DID of the member who sent it.
+    pub sender_did: String,
     pub sender_name: Option<String>,
     pub content: String,
     pub deleted: bool,
@@ -74,7 +76,8 @@ pub struct ClassroomMessage {
 pub struct JoinRequest {
     pub id: String,
     pub classroom_id: String,
-    pub stake_address: String,
+    /// The DID the requester's signed identity document names.
+    pub did: String,
     pub display_name: Option<String>,
     /// Public `@username`, when the requester shared one.
     #[serde(default)]
@@ -106,6 +109,7 @@ pub struct ClassroomCall {
     pub channel_id: Option<String>,
     pub title: String,
     pub ticket: Option<String>,
+    /// DID of the member who started the call.
     pub started_by: String,
     pub status: String,
     pub started_at: String,

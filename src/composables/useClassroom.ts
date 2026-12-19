@@ -73,7 +73,7 @@ async function setupEventListeners() {
                 id: message.id,
                 channel_id: message.channel_id,
                 classroom_id: message.classroom_id,
-                sender_address: message.sender_address,
+                sender_did: message.sender_did,
                 sender_name: message.sender_name,
                 content: message.content,
                 deleted: false,
@@ -302,13 +302,13 @@ async function updateClassroom(
   return updated
 }
 
-async function setMemberRole(classroomId: string, stakeAddress: string, role: 'member' | 'moderator') {
-  await invoke('classroom_set_role', { classroomId, stakeAddress, role })
+async function setMemberRole(classroomId: string, did: string, role: 'member' | 'moderator') {
+  await invoke('classroom_set_role', { classroomId, did, role })
   if (currentClassroom.value?.id === classroomId) await refreshCurrent(classroomId)
 }
 
-async function removeMember(classroomId: string, stakeAddress: string) {
-  await invoke('classroom_kick_member', { classroomId, stakeAddress })
+async function removeMember(classroomId: string, did: string) {
+  await invoke('classroom_kick_member', { classroomId, did })
   if (currentClassroom.value?.id === classroomId) await refreshCurrent(classroomId)
 }
 
@@ -455,13 +455,13 @@ async function deleteMessage(messageId: string, channelId: string) {
   }
 }
 
-async function approveRequest(classroomId: string, stakeAddress: string) {
+async function approveRequest(classroomId: string, did: string) {
   const generation = profileGeneration
   try {
-    await invoke('classroom_approve_member', { classroomId, stakeAddress })
+    await invoke('classroom_approve_member', { classroomId, did })
     if (!isCurrentProfile(generation)) return
     joinRequests.value = joinRequests.value.filter(
-      (r) => !(r.classroom_id === classroomId && r.stake_address === stakeAddress),
+      (r) => !(r.classroom_id === classroomId && r.did === did),
     )
     if (currentClassroom.value?.id === classroomId) await refreshCurrent(classroomId)
   } catch (e) {
@@ -470,13 +470,13 @@ async function approveRequest(classroomId: string, stakeAddress: string) {
   }
 }
 
-async function denyRequest(classroomId: string, stakeAddress: string) {
+async function denyRequest(classroomId: string, did: string) {
   const generation = profileGeneration
   try {
-    await invoke('classroom_deny_member', { classroomId, stakeAddress })
+    await invoke('classroom_deny_member', { classroomId, did })
     if (!isCurrentProfile(generation)) return
     joinRequests.value = joinRequests.value.filter(
-      (r) => !(r.classroom_id === classroomId && r.stake_address === stakeAddress),
+      (r) => !(r.classroom_id === classroomId && r.did === did),
     )
   } catch (e) {
     if (isCurrentProfile(generation)) lastError.value = String(e)

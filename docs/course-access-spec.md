@@ -358,7 +358,7 @@ Checks that stay manual and are recorded with each phase: two physical devices o
 
 ## Out of Scope
 
-- Changing who can join a live tutoring session or a classroom, or removing the classroom plaintext fallback.
+- Changing who can join a live tutoring session or a classroom.
 - Standalone private discussion threads.
 - Protection against a member copying, recording or re-publishing what they can read.
 - Reporting or moderation of a private course by anyone outside it.
@@ -384,7 +384,7 @@ Checks that stay manual and are recorded with each phase: two physical devices o
 - **Where the defaults still hurt.** 250 MB is about 5% of an average month in Sub-Saharan Africa, where data is least affordable; one worldwide number cannot be fair to every market. A hotspot or a home router on a capped mobile plan looks like plain Wi-Fi when the system does not mark it metered. The data-saving pause and the metered rule cover part of both.
 - **Storage.** Because holders serve what they hold, a device keeps content in the form it serves. For standards packages this means keeping the packed archive; the learning standards spec treats the unpacked copy as a cache.
 - **Public course discussions and the credential gate.** A public course's discussion follows the public forum's posting rules, which require a credential in the subject field. That can stop an ordinary learner asking a question about a course they are taking. This was assumed and not decided; it deserves a decision before phase 5.
-- **Live tutoring and classrooms are weaker than a private course.** A tutoring session admits anyone who holds its link, and links can be forwarded. A classroom needs a moderator's approval and encrypts messages, but falls back to unencrypted messages when it has no group key, and its calls use the same forwardable links. Closing these gaps is separate work. Until then the app does not call either private.
+- **Live tutoring and classrooms are weaker than a private course.** A tutoring session admits anyone who holds its link, and links can be forwarded. A classroom needs a moderator's approval and encrypts its messages with a group key that changes when someone leaves, but its calls use the same forwardable links. Changing that is separate work. Until then the app does not call either private.
 - **Assumptions made without asking**, each open to reversal: one spec covers visibility, staff and sharing; staff on a private course get the key through the ordinary invite flow; removing staff works like removing a member plus a new staff list; self-serve organisation tooling goes in the CLI first; the 90-day delegation lifetime; the fixed upload speed cap being left to measurement.
 - **Documentation to update with each phase**, proposed alongside the code: the glossary, the protocol specification for the new formats and the private channel, the architecture document, the database schema reference, the settings document for the limits, the enterprise boundary examples, the multi-user document for the supervised rules, and the hosted service's organisation document.
 

@@ -227,7 +227,7 @@ pub async fn instructor_course_learners(
 }
 
 pub(crate) fn instructor_inbox_impl(conn: &Connection) -> Result<Vec<InboxItem>, String> {
-    let author = local_stake_address(conn)?;
+    local_stake_address(conn)?;
     let mut items: Vec<InboxItem> = Vec::new();
 
     if let Some(did) = crate::commands::identity::local_did(conn) {
@@ -267,19 +267,19 @@ pub(crate) fn instructor_inbox_impl(conn: &Connection) -> Result<Vec<InboxItem>,
     // Pending join requests for classrooms this identity owns.
     let mut stmt = conn
         .prepare(
-            "SELECT jr.id, jr.classroom_id, jr.display_name, jr.stake_address, jr.requested_at, c.name \
+            "SELECT jr.id, jr.classroom_id, jr.display_name, jr.did, jr.requested_at, c.name \
              FROM classroom_join_requests jr \
              JOIN classrooms c ON c.id = jr.classroom_id \
-             WHERE jr.status = 'pending' AND c.owner_address = ?1 \
+             WHERE jr.status = 'pending' AND c.owner_did = ?1 \
              ORDER BY jr.requested_at ASC",
         )
         .map_err(|e| e.to_string())?;
     let joins = stmt
-        .query_map(params![author], |row| {
+        .query_map(params![crate::commands::identity::local_did(conn)], |row| {
             let id: String = row.get(0)?;
             let classroom_id: String = row.get(1)?;
             let display_name: Option<String> = row.get(2)?;
-            let stake_address: String = row.get(3)?;
+            let did: String = row.get(3)?;
             let requested_at: String = row.get(4)?;
             let classroom_name: String = row.get(5)?;
             Ok(InboxItem {
@@ -291,7 +291,7 @@ pub(crate) fn instructor_inbox_impl(conn: &Connection) -> Result<Vec<InboxItem>,
                 kind: "join_request".into(),
                 id,
                 title: format!("Join request — {classroom_name}"),
-                subtitle: Some(display_name.unwrap_or(stake_address)),
+                subtitle: Some(display_name.unwrap_or(did)),
                 created_at: requested_at,
                 target_id: classroom_id,
             })
@@ -418,17 +418,24 @@ mod tests {
     fn inbox_scopes_join_requests_to_owned_classrooms() {
         let db = test_db();
         seed_identity(&db, "stake_me");
+        let me = crate::crypto::did::test_did(&ed25519_dalek::SigningKey::from_bytes(&[7; 32]));
         db.conn()
             .execute(
-                "INSERT INTO classrooms (id, name, owner_address, invite_code) \
-                 VALUES ('cl_mine', 'Mine', 'stake_me', 'inv1'), \
-                        ('cl_other', 'Other', 'stake_other', 'inv2')",
-                [],
+                "INSERT INTO classrooms (id, name, owner_did, invite_code) \
+                 VALUES ('cl_mine', 'Mine', ?1, 'inv1'), \
+                        ('cl_other', 'Other', 'did_other', 'inv2')",
+                [me.as_str()],
             )
             .unwrap();
+        crate::settings::SettingsStore::set(
+            db.conn(),
+            crate::settings::registry::keys::IDENTITY_LOCAL_DID,
+            me.0.clone(),
+        )
+        .unwrap();
         db.conn()
             .execute(
-                "INSERT INTO classroom_join_requests (id, classroom_id, stake_address, status) \
+                "INSERT INTO classroom_join_requests (id, classroom_id, did, status) \
                  VALUES ('jr1', 'cl_mine', 'stake_kid', 'pending'), \
                         ('jr2', 'cl_other', 'stake_kid', 'pending'), \
                         ('jr3', 'cl_mine', 'stake_kid2', 'approved')",

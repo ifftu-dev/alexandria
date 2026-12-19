@@ -397,7 +397,7 @@ mod tests {
         let db = db();
         let conn = db.conn();
         conn.execute(
-            "INSERT INTO classrooms (id, name, owner_address) VALUES ('c1', 'Algebra', 'addr')",
+            "INSERT INTO classrooms (id, name, owner_did) VALUES ('c1', 'Algebra', 'addr')",
             [],
         )
         .unwrap();

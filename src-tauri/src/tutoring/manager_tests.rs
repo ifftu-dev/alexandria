@@ -758,7 +758,7 @@ async fn a_classroom_call_and_its_session_row_are_written_together_or_not_at_all
     records.with(|db| {
         db.conn()
             .execute(
-                "INSERT INTO classrooms (id, name, owner_address) VALUES ('c1', 'Algebra', 'addr')",
+                "INSERT INTO classrooms (id, name, owner_did) VALUES ('c1', 'Algebra', 'addr')",
                 [],
             )
             .unwrap()

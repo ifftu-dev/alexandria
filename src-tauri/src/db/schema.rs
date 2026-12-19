@@ -280,6 +280,9 @@ pub const MIGRATIONS: &[(i64, &str, &str)] = &[
     // the offer's link and device, and when each linking device last heard
     // from the other. Device-local; never synced. See `crate::guardian_activation`.
     (84, "guardian_activation", include_str!("guardian_activation.sql")),
+    // Classroom people by DID and the per-classroom group key. See
+    // `crate::classroom::keys`.
+    (85, "classroom_identity", include_str!("classroom_identity.sql")),
 ];
 
 const MIGRATION_060_INTERVIEW_CONSENT_PROVENANCE: &str = r#"

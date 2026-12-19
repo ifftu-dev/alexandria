@@ -7,23 +7,28 @@
 //! - **Identity.** A classroom id commits to the owner's signing key and a
 //!   random nonce ([`classroom_id_for`]), and an invite carries both, so a
 //!   device that has never seen the classroom knows whose key may speak for
-//!   it. Each member row pins the key that member signs classroom traffic
-//!   with; an event counts only when its envelope key matches the pin
-//!   ([`standing`]).
+//!   it. People are known by their short-form `did:peer:4`. Each member row
+//!   pins the key that member signs classroom traffic with, and the signer
+//!   of an event is whoever the classroom pinned its envelope key for
+//!   ([`standing`]); nothing the envelope claims about its sender counts.
 //! - **Joining.** The requester's device keeps its own request in
 //!   `classroom_joins` and re-sends it until the owner admits or turns it
-//!   down. The request carries the requester's `did:peer:4` document.
-//! - **Copies.** The owner seals a [`ClassroomSnapshot`] to one member's
-//!   `#key-xwing` at a time, in reply to that member's request, so nobody
-//!   else can read it. A member applies a copy only if it is newer than the
-//!   one it holds, and a membership change it saw after the owner made the
-//!   copy is not undone by it.
+//!   down. The request carries the requester's `did:peer:4` document, whose
+//!   `#key-ed25519` must be the key that signed it; the DID it names is who
+//!   the requester becomes in the classroom ([`check_document`]).
+//! - **Copies.** The owner seals a [`ClassroomSnapshot`], with the
+//!   classroom's current group key, to one member's `#key-xwing` at a time,
+//!   so nobody else can read it. A member applies a copy only if it is newer
+//!   than the one it holds, and a membership change it saw after the owner
+//!   made the copy is not undone by it. Everything else members say on the
+//!   classroom's topics is encrypted with the group key ([`super::keys`]).
 //! - **Staying current.** Every change on the owner's device raises the
 //!   classroom's revision; the owner announces the new revision and members
 //!   holding an older copy ask for the current one.
 //! - **Leaving.** A member who leaves or is removed drops the classroom from
-//!   their device. A device that missed its removal learns of it when it
-//!   next asks the owner for a copy.
+//!   their device, and the owner's device moves the classroom to a new group
+//!   key that only the remaining members receive. A device that missed its
+//!   removal learns of it when it next asks the owner for a copy.
 //!
 //! The sync task ([`run`]) holds the keys: it opens received copies, sends
 //! queued ones and paces requests. Inbound gossip only records what arrived.
@@ -40,7 +45,7 @@ use crate::crypto::hash::entity_id;
 use crate::crypto::seal;
 use crate::domain::people::NameSnapshot;
 
-use super::types::ClassroomMetaEvent;
+use super::types::{recipient_tag, ClassroomMetaEvent, NoticeOutcome};
 
 /// Domain separation for sealed classroom copies.
 const SNAPSHOT_SEAL_DOMAIN: &[u8] = b"alexandria-classroom-snapshot-v1";
@@ -159,18 +164,12 @@ pub fn invite_for(
 
 // ── Who is speaking ────────────────────────────────────────────────
 
-/// The signer of an inbound classroom event.
-#[derive(Debug, Clone)]
-pub struct Sender<'a> {
-    pub address: &'a str,
-    /// Hex of the envelope's Ed25519 key.
-    pub key: String,
-}
-
-/// What a signer may do in one classroom, judged by the key pinned for
-/// them. An address without its pinned key has no standing.
+/// What a signer may do in one classroom, judged by the key the classroom
+/// pinned for them. A key nobody's row pins has no standing.
 #[derive(Debug, Clone, Default)]
 pub struct Standing {
+    /// Who the pinned key belongs to.
+    pub did: Option<String>,
     pub owner: bool,
     pub role: Option<String>,
 }
@@ -185,41 +184,48 @@ impl Standing {
     }
 }
 
-pub fn standing(conn: &Connection, classroom_id: &str, sender: &Sender<'_>) -> Standing {
-    let owner = conn
+/// The standing of whoever signed with `signer_key` (hex Ed25519).
+pub fn standing(conn: &Connection, classroom_id: &str, signer_key: &str) -> Standing {
+    let owner_did: Option<String> = conn
         .query_row(
-            "SELECT 1 FROM classrooms WHERE id = ?1 AND owner_address = ?2 AND owner_key = ?3",
-            params![classroom_id, sender.address, sender.key],
-            |_| Ok(()),
+            "SELECT owner_did FROM classrooms WHERE id = ?1 AND owner_key = ?2",
+            params![classroom_id, signer_key],
+            |row| row.get(0),
         )
         .optional()
         .ok()
-        .flatten()
-        .is_some();
-    let role = conn
+        .flatten();
+    let member: Option<(String, String)> = conn
         .query_row(
-            "SELECT role FROM classroom_members \
-             WHERE classroom_id = ?1 AND stake_address = ?2 AND signing_key = ?3",
-            params![classroom_id, sender.address, sender.key],
-            |row| row.get::<_, String>(0),
+            "SELECT did, role FROM classroom_members \
+             WHERE classroom_id = ?1 AND signing_key = ?2",
+            params![classroom_id, signer_key],
+            |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .optional()
         .ok()
-        .flatten()
+        .flatten();
+    let owner = owner_did.is_some();
+    let did = owner_did.or_else(|| member.as_ref().map(|(did, _)| did.clone()));
+    let role = member
         // A stored 'owner' label grants nothing beyond membership.
-        .map(|role| {
+        .map(|(_, role)| {
             if role == "owner" {
                 "member".into()
             } else {
                 role
             }
         });
-    Standing { owner, role }
+    Standing { did, owner, role }
 }
 
 /// Check a `did:peer:4` document a signer attached: it must decode and its
-/// `#key-ed25519` must be the key that signed the envelope.
-pub fn check_document(did_document: &str, signer_key: &str) -> Result<IdentityPublicKeys, String> {
+/// `#key-ed25519` must be the key that signed the envelope. Returns the
+/// identity and the short-form DID the signer is known by.
+pub fn check_document(
+    did_document: &str,
+    signer_key: &str,
+) -> Result<(IdentityPublicKeys, String), String> {
     if did_document.len() > 16 * 1024 {
         return Err("identity document too large".into());
     }
@@ -228,16 +234,24 @@ pub fn check_document(did_document: &str, signer_key: &str) -> Result<IdentityPu
     if key_hex(identity.ed25519.as_bytes()) != signer_key {
         return Err("identity document does not match the signer".into());
     }
-    Ok(identity)
+    let did = identity.to_short_did().0;
+    Ok((identity, did))
 }
+
+/// This device's own DID, as the profile cached it.
+pub fn local_did(conn: &Connection) -> Option<String> {
+    crate::domain::people::own_did(conn)
+}
+
+/// SQL for this device's own DID.
+const LOCAL_DID: &str = "(SELECT value FROM app_settings WHERE key = 'identity.local_did')";
 
 // ── Owner-side bookkeeping ─────────────────────────────────────────
 
 /// True when this device owns the classroom.
 pub fn local_owns(conn: &Connection, classroom_id: &str) -> bool {
     conn.query_row(
-        "SELECT 1 FROM classrooms c JOIN local_identity li ON li.id = 1 \
-         WHERE c.id = ?1 AND c.owner_address = li.stake_address",
+        &format!("SELECT 1 FROM classrooms WHERE id = ?1 AND owner_did = {LOCAL_DID}"),
         params![classroom_id],
         |_| Ok(()),
     )
@@ -251,10 +265,12 @@ pub fn local_owns(conn: &Connection, classroom_id: &str) -> bool {
 /// A no-op on any other device.
 pub fn bump_revision(conn: &Connection, classroom_id: &str) -> Result<(), String> {
     conn.execute(
-        "UPDATE classrooms SET \
-           revision = MAX(revision + 1, CAST(strftime('%s','now') AS INTEGER) * 1000), \
-           updated_at = datetime('now') \
-         WHERE id = ?1 AND owner_address = (SELECT stake_address FROM local_identity WHERE id = 1)",
+        &format!(
+            "UPDATE classrooms SET \
+               revision = MAX(revision + 1, CAST(strftime('%s','now') AS INTEGER) * 1000), \
+               updated_at = datetime('now') \
+             WHERE id = ?1 AND owner_did = {LOCAL_DID}"
+        ),
         params![classroom_id],
     )
     .map(drop)
@@ -265,30 +281,26 @@ pub fn bump_revision(conn: &Connection, classroom_id: &str) -> Result<(), String
 pub fn record_member_event(
     conn: &Connection,
     classroom_id: &str,
-    stake_address: &str,
+    did: &str,
     kind: &str,
     at: u64,
 ) -> Result<(), String> {
     conn.execute(
-        "INSERT INTO classroom_member_events (classroom_id, stake_address, kind, at) \
+        "INSERT INTO classroom_member_events (classroom_id, did, kind, at) \
          VALUES (?1, ?2, ?3, ?4) \
-         ON CONFLICT(classroom_id, stake_address) DO UPDATE SET kind = excluded.kind, at = excluded.at \
+         ON CONFLICT(classroom_id, did) DO UPDATE SET kind = excluded.kind, at = excluded.at \
          WHERE excluded.at >= classroom_member_events.at",
-        params![classroom_id, stake_address, kind, at as i64],
+        params![classroom_id, did, kind, at as i64],
     )
     .map(drop)
     .map_err(|e| e.to_string())
 }
 
 /// The newest membership change recorded for a person, as `(kind, at)`.
-pub fn member_event(
-    conn: &Connection,
-    classroom_id: &str,
-    stake_address: &str,
-) -> Option<(String, u64)> {
+pub fn member_event(conn: &Connection, classroom_id: &str, did: &str) -> Option<(String, u64)> {
     conn.query_row(
-        "SELECT kind, at FROM classroom_member_events WHERE classroom_id = ?1 AND stake_address = ?2",
-        params![classroom_id, stake_address],
+        "SELECT kind, at FROM classroom_member_events WHERE classroom_id = ?1 AND did = ?2",
+        params![classroom_id, did],
         |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)),
     )
     .optional()
@@ -297,7 +309,7 @@ pub fn member_event(
     .map(|(kind, at)| (kind, u64::try_from(at).unwrap_or(0)))
 }
 
-/// Queue something for the owner's device to send to one person.
+/// Queue something for the owner's device to send to one person (by DID).
 pub fn queue(
     conn: &Connection,
     classroom_id: &str,
@@ -349,7 +361,7 @@ pub struct ClassroomSnapshot {
     pub revision: u64,
     /// Owner's clock when the copy was made (unix seconds).
     pub issued_at: u64,
-    pub owner_address: String,
+    pub owner_did: String,
     pub name: String,
     pub description: Option<String>,
     pub icon_emoji: Option<String>,
@@ -357,12 +369,31 @@ pub struct ClassroomSnapshot {
     pub invite_code: Option<String>,
     pub members: Vec<SnapshotMember>,
     pub channels: Vec<SnapshotChannel>,
+    /// The classroom's current group key.
+    pub group_key: SnapshotKey,
+}
+
+/// A group key as a copy of the classroom carries it.
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SnapshotKey {
+    pub version: u32,
+    /// Base64 of the 32-byte key.
+    pub key: String,
+}
+
+impl std::fmt::Debug for SnapshotKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SnapshotKey")
+            .field("version", &self.version)
+            .finish_non_exhaustive()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SnapshotMember {
-    pub stake_address: String,
+    pub did: String,
     pub role: String,
     #[serde(default)]
     pub name: NameSnapshot,
@@ -390,9 +421,9 @@ pub fn build_snapshot(
     classroom_id: &str,
     recipient: &str,
 ) -> Result<ClassroomSnapshot, String> {
-    let (owner_address, name, description, icon_emoji, status, invite_code, revision) = conn
+    let (owner_did, name, description, icon_emoji, status, invite_code, revision) = conn
         .query_row(
-            "SELECT owner_address, name, description, icon_emoji, status, invite_code, revision \
+            "SELECT owner_did, name, description, icon_emoji, status, invite_code, revision \
              FROM classrooms WHERE id = ?1",
             params![classroom_id],
             |row| {
@@ -410,18 +441,18 @@ pub fn build_snapshot(
         .map_err(|e| e.to_string())?;
     let mut stmt = conn
         .prepare(
-            "SELECT stake_address, \
-                    CASE WHEN stake_address = ?2 THEN 'owner' \
+            "SELECT did, \
+                    CASE WHEN did = ?2 THEN 'owner' \
                          WHEN role = 'owner' THEN 'member' ELSE role END, \
                     display_name, username, signing_key, joined_at \
              FROM classroom_members WHERE classroom_id = ?1 AND signing_key IS NOT NULL \
-             ORDER BY joined_at, stake_address",
+             ORDER BY joined_at, did",
         )
         .map_err(|e| e.to_string())?;
     let members = stmt
-        .query_map(params![classroom_id, owner_address], |row| {
+        .query_map(params![classroom_id, owner_did], |row| {
             Ok(SnapshotMember {
-                stake_address: row.get(0)?,
+                did: row.get(0)?,
                 role: row.get(1)?,
                 name: NameSnapshot::sanitized(
                     row.get::<_, Option<String>>(2)?.as_deref(),
@@ -458,7 +489,7 @@ pub fn build_snapshot(
         recipient: recipient.to_owned(),
         revision: u64::try_from(revision).unwrap_or(0),
         issued_at: now_secs(),
-        owner_address,
+        owner_did,
         name,
         description,
         icon_emoji,
@@ -466,6 +497,7 @@ pub fn build_snapshot(
         invite_code,
         members,
         channels,
+        group_key: super::keys::for_snapshot(conn, classroom_id)?,
     })
 }
 
@@ -480,14 +512,17 @@ pub fn seal_snapshot(
     let pinned: String = conn
         .query_row(
             "SELECT signing_key FROM classroom_members \
-             WHERE classroom_id = ?1 AND stake_address = ?2 AND signing_key IS NOT NULL",
+             WHERE classroom_id = ?1 AND did = ?2 AND signing_key IS NOT NULL",
             params![classroom_id, recipient],
             |row| row.get(0),
         )
         .optional()
         .map_err(|e| e.to_string())?
         .ok_or("recipient is not a member")?;
-    let identity = check_document(did_document, &pinned)?;
+    let (identity, did) = check_document(did_document, &pinned)?;
+    if did != recipient {
+        return Err("identity document names someone else".into());
+    }
     let nonce: String = conn
         .query_row(
             "SELECT id_nonce FROM classrooms WHERE id = ?1 AND id_nonce IS NOT NULL",
@@ -508,7 +543,7 @@ pub fn seal_snapshot(
     .map_err(|e| e.to_string())?;
     Ok(ClassroomMetaEvent::Snapshot {
         classroom_id: classroom_id.to_owned(),
-        recipient: recipient.to_owned(),
+        recipient: recipient_tag(classroom_id, recipient),
         revision: snapshot.revision,
         nonce,
         sealed: base64::engine::general_purpose::STANDARD.encode(sealed),
@@ -581,14 +616,15 @@ pub fn apply_snapshot(
     snapshot: &ClassroomSnapshot,
     owner_key: &str,
     nonce: &str,
-    local_address: &str,
+    local_did: &str,
 ) -> Result<Applied, String> {
     if snapshot.classroom_id != classroom_id_for(owner_key, nonce)
-        || snapshot.recipient != local_address
+        || snapshot.recipient != local_did
     {
         return Err("copy does not belong to this classroom".into());
     }
     validate_snapshot(snapshot)?;
+    let (key_version, group_key) = super::keys::from_snapshot(&snapshot.group_key)?;
     if !snapshot
         .members
         .iter()
@@ -612,11 +648,7 @@ pub fn apply_snapshot(
 
     let tx = rusqlite::Transaction::new_unchecked(conn, rusqlite::TransactionBehavior::Immediate)
         .map_err(|e| e.to_string())?;
-    if !snapshot
-        .members
-        .iter()
-        .any(|m| m.stake_address == local_address)
-    {
+    if !snapshot.members.iter().any(|m| m.did == local_did) {
         if held.is_some() {
             drop_local_copy(&tx, classroom_id)?;
         }
@@ -635,11 +667,11 @@ pub fn apply_snapshot(
 
     tx.execute(
         "INSERT INTO classrooms \
-           (id, name, description, icon_emoji, owner_address, owner_key, id_nonce, invite_code, \
+           (id, name, description, icon_emoji, owner_did, owner_key, id_nonce, invite_code, \
             status, revision, wanted_revision, updated_at) \
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10, datetime('now')) \
          ON CONFLICT(id) DO UPDATE SET name = excluded.name, description = excluded.description, \
-           icon_emoji = excluded.icon_emoji, owner_address = excluded.owner_address, \
+           icon_emoji = excluded.icon_emoji, owner_did = excluded.owner_did, \
            owner_key = excluded.owner_key, id_nonce = excluded.id_nonce, \
            invite_code = excluded.invite_code, status = excluded.status, \
            revision = excluded.revision, \
@@ -650,7 +682,7 @@ pub fn apply_snapshot(
             snapshot.name,
             snapshot.description,
             snapshot.icon_emoji,
-            snapshot.owner_address,
+            snapshot.owner_did,
             owner_key,
             nonce,
             snapshot.invite_code,
@@ -659,32 +691,29 @@ pub fn apply_snapshot(
         ],
     )
     .map_err(|e| e.to_string())?;
+    super::keys::store(&tx, classroom_id, key_version, &group_key)?;
 
     // Membership: the owner's copy wins unless this device saw a later change.
-    let newer_here = |stake: &str| {
-        member_event(&tx, classroom_id, stake).filter(|(_, at)| *at > snapshot.issued_at)
-    };
-    let listed: std::collections::HashSet<&str> = snapshot
-        .members
-        .iter()
-        .map(|m| m.stake_address.as_str())
-        .collect();
+    let newer_here =
+        |did: &str| member_event(&tx, classroom_id, did).filter(|(_, at)| *at > snapshot.issued_at);
+    let listed: std::collections::HashSet<&str> =
+        snapshot.members.iter().map(|m| m.did.as_str()).collect();
     for member in &snapshot.members {
-        if matches!(newer_here(&member.stake_address), Some((kind, _)) if kind == "removed")
-            && member.stake_address != local_address
+        if matches!(newer_here(&member.did), Some((kind, _)) if kind == "removed")
+            && member.did != local_did
         {
             continue;
         }
         tx.execute(
             "INSERT INTO classroom_members \
-               (classroom_id, stake_address, role, display_name, username, signing_key, joined_at) \
+               (classroom_id, did, role, display_name, username, signing_key, joined_at) \
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) \
-             ON CONFLICT(classroom_id, stake_address) DO UPDATE SET role = excluded.role, \
+             ON CONFLICT(classroom_id, did) DO UPDATE SET role = excluded.role, \
                display_name = excluded.display_name, username = excluded.username, \
                signing_key = excluded.signing_key, joined_at = excluded.joined_at",
             params![
                 classroom_id,
-                member.stake_address,
+                member.did,
                 member.role,
                 member.name.display_name,
                 member.name.username,
@@ -696,7 +725,7 @@ pub fn apply_snapshot(
     }
     let held_members: Vec<String> = {
         let mut stmt = tx
-            .prepare("SELECT stake_address FROM classroom_members WHERE classroom_id = ?1")
+            .prepare("SELECT did FROM classroom_members WHERE classroom_id = ?1")
             .map_err(|e| e.to_string())?;
         let rows = stmt
             .query_map(params![classroom_id], |row| row.get(0))
@@ -705,15 +734,15 @@ pub fn apply_snapshot(
             .map_err(|e| e.to_string())?;
         rows
     };
-    for stake in held_members {
-        if listed.contains(stake.as_str())
-            || matches!(newer_here(&stake), Some((kind, _)) if kind == "added")
+    for did in held_members {
+        if listed.contains(did.as_str())
+            || matches!(newer_here(&did), Some((kind, _)) if kind == "added")
         {
             continue;
         }
         tx.execute(
-            "DELETE FROM classroom_members WHERE classroom_id = ?1 AND stake_address = ?2",
-            params![classroom_id, stake],
+            "DELETE FROM classroom_members WHERE classroom_id = ?1 AND did = ?2",
+            params![classroom_id, did],
         )
         .map_err(|e| e.to_string())?;
     }
@@ -762,11 +791,12 @@ fn validate_snapshot(snapshot: &ClassroomSnapshot) -> Result<(), String> {
         .iter()
         .filter(|m| m.role == "owner")
         .collect::<Vec<_>>();
-    if owners.len() != 1 || owners[0].stake_address != snapshot.owner_address {
+    if owners.len() != 1 || owners[0].did != snapshot.owner_did {
         return bad("owner");
     }
     for member in &snapshot.members {
         if !matches!(member.role.as_str(), "owner" | "moderator" | "member")
+            || !crate::crypto::did::is_short_peer_did_4(&member.did)
             || !is_key_hex(&member.signing_key)
             || member.name.validate().is_err()
         {
@@ -787,7 +817,8 @@ fn validate_snapshot(snapshot: &ClassroomSnapshot) -> Result<(), String> {
 
 /// The keys the sync task works with, from the unlocked wallet.
 pub struct LocalKeys {
-    pub stake_address: String,
+    /// Short-form `did:peer:4` this device's person is known by.
+    pub did: String,
     /// Hex Ed25519 key this device signs classroom traffic with.
     pub signing_key: String,
     /// Long-form `did:peer:4`, attached to requests.
@@ -798,7 +829,7 @@ pub struct LocalKeys {
 impl LocalKeys {
     pub fn from_wallet(wallet: &crate::crypto::wallet::Wallet) -> Self {
         Self {
-            stake_address: wallet.stake_address.clone(),
+            did: wallet.did.as_str().to_owned(),
             signing_key: key_hex(wallet.signing_key.verifying_key().as_bytes()),
             did_document: wallet.did_long.as_str().to_owned(),
             xwing: (*wallet.sealing_xwing_key).clone(),
@@ -832,14 +863,14 @@ pub fn process_inbox(
             let snapshot: ClassroomSnapshot = seal::open_json(
                 &keys.xwing,
                 SNAPSHOT_SEAL_DOMAIN,
-                &snapshot_aad(&classroom_id, &keys.stake_address, revision),
+                &snapshot_aad(&classroom_id, &keys.did, revision),
                 &sealed,
             )
             .map_err(|e| e.to_string())?;
             if snapshot.revision != revision || snapshot.classroom_id != classroom_id {
                 return Err("copy does not match its envelope".to_string());
             }
-            apply_snapshot(conn, &snapshot, &owner_key, &nonce, &keys.stake_address)
+            apply_snapshot(conn, &snapshot, &owner_key, &nonce, &keys.did)
         })();
         conn.execute(
             "DELETE FROM classroom_inbox WHERE classroom_id = ?1 AND revision = ?2",
@@ -878,20 +909,19 @@ impl Pacing {
 /// The classrooms this device should listen to: those it is in and those
 /// it asked to join. A classroom without an owner key (a dev seed) has no
 /// one to sync with and stays off the network.
-pub fn wanted_topics(conn: &Connection) -> Result<Vec<String>, String> {
+pub fn wanted_topics(conn: &Connection, local_did: &str) -> Result<Vec<String>, String> {
     let mut stmt = conn
         .prepare(
             "SELECT c.id FROM classrooms c \
-             JOIN local_identity li ON li.id = 1 \
              WHERE c.status = 'active' AND c.owner_key IS NOT NULL \
-               AND (c.owner_address = li.stake_address OR EXISTS ( \
+               AND (c.owner_did = ?1 OR EXISTS ( \
                SELECT 1 FROM classroom_members m \
-               WHERE m.classroom_id = c.id AND m.stake_address = li.stake_address)) \
+               WHERE m.classroom_id = c.id AND m.did = ?1)) \
              UNION SELECT classroom_id FROM classroom_joins WHERE status = 'pending'",
         )
         .map_err(|e| e.to_string())?;
     let rows = stmt
-        .query_map([], |row| row.get(0))
+        .query_map(params![local_did], |row| row.get(0))
         .map_err(|e| e.to_string())?
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| e.to_string());
@@ -914,12 +944,12 @@ pub fn plan(
         let mut stmt = conn
             .prepare(
                 "SELECT id, revision, revision > announced_revision FROM classrooms \
-                 WHERE owner_address = ?1 AND owner_key IS NOT NULL \
+                 WHERE owner_did = ?1 AND owner_key IS NOT NULL \
                  ORDER BY revision > announced_revision DESC",
             )
             .map_err(|e| e.to_string())?;
         let rows = stmt
-            .query_map(params![keys.stake_address], |row| {
+            .query_map(params![keys.did], |row| {
                 Ok((row.get(0)?, row.get(1)?, row.get(2)?))
             })
             .map_err(|e| e.to_string())?
@@ -951,9 +981,9 @@ pub fn plan(
     let queued: Option<(String, String, String, Option<String>)> = conn
         .query_row(
             "SELECT o.classroom_id, o.recipient, o.kind, o.did_document FROM classroom_outbox o \
-             JOIN classrooms c ON c.id = o.classroom_id AND c.owner_address = ?1 \
+             JOIN classrooms c ON c.id = o.classroom_id AND c.owner_did = ?1 \
              ORDER BY o.queued_at LIMIT 1",
-            params![keys.stake_address],
+            params![keys.did],
             |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
         )
         .optional()
@@ -968,13 +998,15 @@ pub fn plan(
             "snapshot" => did_document
                 .ok_or_else(|| "no identity document to seal to".to_string())
                 .and_then(|doc| seal_snapshot(conn, &classroom_id, &recipient, &doc)),
-            "removed" => Ok(ClassroomMetaEvent::MemberKicked {
+            "removed" => Ok(ClassroomMetaEvent::Notice {
                 classroom_id: classroom_id.clone(),
-                stake_address: recipient.clone(),
+                recipient: recipient_tag(&classroom_id, &recipient),
+                outcome: NoticeOutcome::Removed,
             }),
-            _ => Ok(ClassroomMetaEvent::MemberDenied {
+            _ => Ok(ClassroomMetaEvent::Notice {
                 classroom_id: classroom_id.clone(),
-                stake_address: recipient.clone(),
+                recipient: recipient_tag(&classroom_id, &recipient),
+                outcome: NoticeOutcome::Denied,
             }),
         };
         match event {
@@ -994,14 +1026,12 @@ pub fn plan(
         let mut stmt = conn
             .prepare(
                 "SELECT c.id, c.wanted_revision > c.revision FROM classrooms c \
-                 JOIN classroom_members m ON m.classroom_id = c.id AND m.stake_address = ?1 \
-                 WHERE c.owner_address <> ?1 AND c.owner_key IS NOT NULL AND c.status = 'active'",
+                 JOIN classroom_members m ON m.classroom_id = c.id AND m.did = ?1 \
+                 WHERE c.owner_did <> ?1 AND c.owner_key IS NOT NULL AND c.status = 'active'",
             )
             .map_err(|e| e.to_string())?;
         let rows = stmt
-            .query_map(params![keys.stake_address], |row| {
-                Ok((row.get(0)?, row.get(1)?))
-            })
+            .query_map(params![keys.did], |row| Ok((row.get(0)?, row.get(1)?)))
             .map_err(|e| e.to_string())?
             .collect::<Result<Vec<_>, _>>()
             .map_err(|e| e.to_string())?;
@@ -1087,8 +1117,8 @@ pub fn start_join(
     }
     let member = conn
         .query_row(
-            "SELECT 1 FROM classroom_members WHERE classroom_id = ?1 AND stake_address = ?2",
-            params![classroom_id, keys.stake_address],
+            "SELECT 1 FROM classroom_members WHERE classroom_id = ?1 AND did = ?2",
+            params![classroom_id, keys.did],
             |_| Ok(()),
         )
         .optional()
@@ -1099,7 +1129,7 @@ pub fn start_join(
     let message = message
         .map(|m| m.trim().chars().take(500).collect::<String>())
         .filter(|m| !m.is_empty());
-    let request_id = entity_id(&[&classroom_id, &keys.stake_address, &now_secs().to_string()]);
+    let request_id = entity_id(&[&classroom_id, &keys.did, &now_secs().to_string()]);
     conn.execute(
         "INSERT INTO classroom_joins \
            (classroom_id, owner_key, nonce, invite_code, name, request_id, message, status) \
@@ -1174,8 +1204,11 @@ pub(crate) async fn run(
     loop {
         tick.tick().await;
 
+        let topics_keys = keys.clone();
         let Ok(wanted) = db
-            .run("classroom.sync.topics", |db| wanted_topics(db.conn()))
+            .run("classroom.sync.topics", move |db| {
+                wanted_topics(db.conn(), &topics_keys.did)
+            })
             .await
         else {
             continue;
@@ -1238,7 +1271,22 @@ pub(crate) async fn run(
         let mut plan_pacing = std::mem::take(&mut pacing);
         let planned = db
             .run("classroom.sync.plan", move |db| {
-                let events = plan(db.conn(), &plan_keys, &mut plan_pacing, now_secs());
+                let events =
+                    plan(db.conn(), &plan_keys, &mut plan_pacing, now_secs()).map(|events| {
+                        events
+                            .into_iter()
+                            .filter_map(|event| match super::keys::meta_wire(db.conn(), &event) {
+                                Ok(wire) => Some((event.classroom_id().to_owned(), wire)),
+                                Err(error) => {
+                                    log::debug!(
+                                        "[classroom] {} not sent: {error}",
+                                        event.event_type()
+                                    );
+                                    None
+                                }
+                            })
+                            .collect::<Vec<_>>()
+                    });
                 Ok((events, plan_pacing))
             })
             .await;
@@ -1254,18 +1302,11 @@ pub(crate) async fn run(
         }
         let guard = node.lock().await;
         let Some(node) = guard.as_ref() else { continue };
-        for event in events {
-            let classroom_id = event.classroom_id().to_owned();
-            if let Err(error) = super::gossip::publish_meta(
-                node,
-                &classroom_id,
-                &event,
-                &wallet.signing_key,
-                &wallet.stake_address,
-            )
-            .await
+        for (classroom_id, wire) in events {
+            if let Err(error) =
+                super::gossip::publish_meta(node, &classroom_id, wire, &wallet.signing_key).await
             {
-                log::debug!("[classroom] {} not sent: {error}", event.event_type());
+                log::debug!("[classroom] event for {classroom_id} not sent: {error}");
             }
         }
     }

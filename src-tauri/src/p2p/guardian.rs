@@ -1037,13 +1037,14 @@ pub fn build_recipient_payload(
         }
     }
 
-    // 7. The ward's own classroom memberships (explicit columns only; never
-    // stake_address or x25519_public_key). Other members' rows are theirs.
+    // 7. The ward's own classroom memberships, found by the ward's DID
+    // (explicit columns only; never the DID or a key). Other members' rows
+    // are theirs.
     {
         let mut stmt = conn
             .prepare(
                 "SELECT classroom_id, role, display_name, joined_at FROM classroom_members \
-                 WHERE stake_address = (SELECT stake_address FROM local_identity WHERE id = 1)",
+                 WHERE did = (SELECT value FROM app_settings WHERE key = 'identity.local_did')",
             )
             .map_err(|e| e.to_string())?;
         let rows = stmt
@@ -3535,10 +3536,11 @@ mod tests {
         seed_identity(conn, Some("2014-04-10"), "active");
         seed_guardian_link(conn, "link", "ward", [1; 32]);
         conn.execute_batch(
-            "INSERT INTO classrooms (id, name, owner_address) VALUES ('room', 'Room', 'stake_teacher');
-             INSERT INTO classroom_members (classroom_id, stake_address, role, display_name, joined_at) VALUES
-               ('room', 'stake_teacher', 'owner', 'Teacher', '2026-06-01T10:00:00Z'),
-               ('room', 'stake_child', 'member', 'Child', '2026-06-01T10:00:00Z');",
+            "INSERT INTO app_settings (key, value) VALUES ('identity.local_did', 'did:peer:4child');
+             INSERT INTO classrooms (id, name, owner_did) VALUES ('room', 'Room', 'did:peer:4teacher');
+             INSERT INTO classroom_members (classroom_id, did, role, display_name, joined_at) VALUES
+               ('room', 'did:peer:4teacher', 'owner', 'Teacher', '2026-06-01T10:00:00Z'),
+               ('room', 'did:peer:4child', 'member', 'Child', '2026-06-01T10:00:00Z');",
         )
         .unwrap();
         let payload = build_recipient_payload(conn, "link").unwrap();
@@ -3818,7 +3820,7 @@ mod tests {
                 r#"{"id":"irl1","element_id":"el1","enrollment_id":"en1","status":"reviewed","score":0.9,"feedback":"Nice work","submission_json":"{\"raw\":\"LEGACY_IRL_SECRET\"}","created_at":"2026-05-01T00:00:00Z"}"#,
                 r#"{"id":"p-retry","enrollment_id":"en1","element_id":"el2","status":"in_progress","score":0.2,"updated_at":"2026-05-01T00:00:00Z"}"#,
                 r#"{"id":"p-done","enrollment_id":"en1","element_id":"el1","status":"completed","score":0.9,"time_spent":180,"updated_at":"2026-05-01T00:00:00Z"}"#,
-                r#"{"classroom_id":"room1","role":"member","display_name":"Mira","joined_at":"2026-05-01T00:00:00Z","stake_address":"stake_secret","x25519_public_key":"SECRET_KEY"}"#,
+                r#"{"classroom_id":"room1","role":"member","display_name":"Mira","joined_at":"2026-05-01T00:00:00Z","did":"did_secret","stake_address":"stake_secret","x25519_public_key":"SECRET_KEY"}"#,
             ],
         )
         .unwrap();
@@ -3838,6 +3840,7 @@ mod tests {
         let members_str = serde_json::to_string(&members).unwrap();
         assert!(!members_str.contains("SECRET_KEY"));
         assert!(!members_str.contains("stake_secret"));
+        assert!(!members_str.contains("did_secret"));
     }
 
     #[test]

@@ -19,31 +19,61 @@ pub fn is_classroom_topic(topic: &str) -> bool {
     WireProtocols::active().is_classroom_topic(topic)
 }
 
-/// Payload for a text message broadcast on the classroom message topic.
+/// A text message or its deletion on a classroom's message topic. It always
+/// travels encrypted with the classroom's group key (see [`SealedPayload`]).
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ClassroomMessagePayload {
     pub id: String,
     pub classroom_id: String,
     pub channel_id: String,
     pub content: String,
-    pub sender_name: Option<String>,
     /// Unix timestamp in milliseconds.
     pub sent_at: u64,
     /// If true, this is a tombstone (soft-delete) for the message with this `id`.
     pub is_delete: bool,
-    /// If true, `content` is base64-encoded ciphertext (AES-256-GCM with group key).
-    #[serde(default)]
-    pub encrypted: bool,
-    /// The group key version used for encryption (for key rotation).
-    #[serde(default)]
-    pub key_version: u32,
 }
 
-/// A meta/control event broadcast on the classroom meta topic.
+/// What travels on a classroom topic for members only: a payload encrypted
+/// with the classroom's group key of `key_version`.
+///
+/// `sealed` is base64 of `nonce || ciphertext`, AES-256-GCM with associated
+/// data naming the classroom, the topic and the key version
+/// (`crate::classroom::keys`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SealedPayload {
+    pub classroom_id: String,
+    pub key_version: u32,
+    pub sealed: String,
+}
+
+/// What a classroom meta topic carries: an encrypted event, or one of the
+/// few events that are addressed to someone without the group key
+/// ([`ClassroomMetaEvent::travels_open`]).
+#[derive(Debug, Clone)]
+pub enum MetaWire {
+    Sealed(SealedPayload),
+    Open(ClassroomMetaEvent),
+}
+
+/// What an owner's notice tells one person's device.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NoticeOutcome {
+    /// Their request to join was turned down.
+    Denied,
+    /// They are no longer a member.
+    Removed,
+}
+
+/// A meta/control event on the classroom meta topic.
 ///
 /// Used for membership management, classroom sync and call lifecycle.
-/// Every event is accepted only from a sender whose envelope key matches
-/// the key the classroom has pinned for them (see `classroom::sync`).
+/// People are named by their short-form `did:peer:4`. Every event is
+/// accepted only from a signer whose envelope key matches the key the
+/// classroom has pinned for them (see `classroom::sync`). All events but
+/// the ones [`Self::travels_open`] lists are encrypted with the group key.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", content = "data")]
 pub enum ClassroomMetaEvent {
@@ -58,33 +88,35 @@ pub enum ClassroomMetaEvent {
         message: Option<String>,
         invite_code: String,
         /// The requester's long-form `did:peer:4`. Its `#key-ed25519` must
-        /// be the key that signed the envelope; its `#key-xwing` is what the
+        /// be the key that signed the envelope, and its short form is who
+        /// the requester is in the classroom; its `#key-xwing` is what the
         /// owner seals the classroom to.
         did_document: String,
     },
     MemberApproved {
         classroom_id: String,
-        stake_address: String,
+        did: String,
         #[serde(default)]
         name: NameSnapshot,
         /// Hex Ed25519 key the new member signs classroom traffic with.
         signing_key: String,
     },
+    /// A moderator turned a request down; other moderators settle it.
     MemberDenied {
         classroom_id: String,
-        stake_address: String,
+        did: String,
     },
     MemberLeft {
         classroom_id: String,
-        stake_address: String,
+        did: String,
     },
     MemberKicked {
         classroom_id: String,
-        stake_address: String,
+        did: String,
     },
     RoleChanged {
         classroom_id: String,
-        stake_address: String,
+        did: String,
         new_role: String,
     },
     ChannelCreated {
@@ -101,16 +133,21 @@ pub enum ClassroomMetaEvent {
     },
     /// The owner's classroom changed; members holding an older copy ask
     /// for the current one.
-    Revision { classroom_id: String, revision: u64 },
+    Revision {
+        classroom_id: String,
+        revision: u64,
+    },
     /// A member asks the owner for the current classroom.
     SyncRequest {
         classroom_id: String,
         /// The member's long-form `did:peer:4`, as in [`Self::JoinRequest`].
         did_document: String,
     },
-    /// The classroom as the owner holds it, sealed to one member.
+    /// The classroom as the owner holds it, with its current group key,
+    /// sealed to one member.
     Snapshot {
         classroom_id: String,
+        /// [`recipient_tag`] of the member it is sealed to.
         recipient: String,
         revision: u64,
         /// The nonce the classroom id commits to with the owner's key.
@@ -118,30 +155,31 @@ pub enum ClassroomMetaEvent {
         /// Base64 `AXW1` envelope holding a `ClassroomSnapshot`.
         sealed: String,
     },
+    /// The owner's answer to someone who is not a member.
+    Notice {
+        classroom_id: String,
+        /// [`recipient_tag`] of the person it answers.
+        recipient: String,
+        outcome: NoticeOutcome,
+    },
     CallStarted {
         classroom_id: String,
         call_id: String,
         ticket: String,
+        /// DID of the member who started the call.
         started_by: String,
     },
     CallEnded {
         classroom_id: String,
         call_id: String,
     },
-    /// Distribute a sealed group key to a specific member.
-    ///
-    /// Sent by the owner/moderator when a member is approved or when
-    /// the group key is rotated. The `encrypted_group_key` is sealed
-    /// to the target member's published X-Wing encapsulation key
-    /// (`#key-xwing` in their `did:peer:4` document) via
-    /// [`crate::crypto::group_key::encrypt_key_for_member`].
-    KeyDistribution {
-        classroom_id: String,
-        stake_address: String,
-        /// Base64-encoded `AXW1` X-Wing sealed group key (1,184 bytes raw).
-        encrypted_group_key: String,
-        key_version: u32,
-    },
+}
+
+/// The opaque name of one person in one classroom, for events addressed to
+/// them on the meta topic. Only someone who already knows the person's DID
+/// can tell whom it names.
+pub fn recipient_tag(classroom_id: &str, did: &str) -> String {
+    crate::crypto::hash::entity_id(&["alexandria-classroom-recipient-v1", classroom_id, did])
 }
 
 impl ClassroomMetaEvent {
@@ -159,9 +197,9 @@ impl ClassroomMetaEvent {
             | Self::Revision { classroom_id, .. }
             | Self::SyncRequest { classroom_id, .. }
             | Self::Snapshot { classroom_id, .. }
+            | Self::Notice { classroom_id, .. }
             | Self::CallStarted { classroom_id, .. }
-            | Self::CallEnded { classroom_id, .. }
-            | Self::KeyDistribution { classroom_id, .. } => classroom_id,
+            | Self::CallEnded { classroom_id, .. } => classroom_id,
         }
     }
 
@@ -179,10 +217,21 @@ impl ClassroomMetaEvent {
             Self::Revision { .. } => "Revision",
             Self::SyncRequest { .. } => "SyncRequest",
             Self::Snapshot { .. } => "Snapshot",
+            Self::Notice { .. } => "Notice",
             Self::CallStarted { .. } => "CallStarted",
             Self::CallEnded { .. } => "CallEnded",
-            Self::KeyDistribution { .. } => "KeyDistribution",
         }
+    }
+
+    /// Events sent without the group key: a request from someone who is not
+    /// a member yet, and the owner's answers addressed to one person (a
+    /// sealed copy of the classroom, or a notice). Everything else travels
+    /// encrypted, and arrives encrypted or not at all.
+    pub fn travels_open(&self) -> bool {
+        matches!(
+            self,
+            Self::JoinRequest { .. } | Self::Snapshot { .. } | Self::Notice { .. }
+        )
     }
 }
 
@@ -201,7 +250,8 @@ pub struct ClassroomMessageInfo {
     pub id: String,
     pub channel_id: String,
     pub classroom_id: String,
-    pub sender_address: String,
+    /// DID of the member who sent it.
+    pub sender_did: String,
     pub sender_name: Option<String>,
     pub content: String,
     pub sent_at: String,

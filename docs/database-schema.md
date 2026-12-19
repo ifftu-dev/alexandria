@@ -9,8 +9,8 @@ Status: live
 > it with `--check` to see whether this file is stale.
 
 **Engine**: SQLCipher (rusqlite, `bundled-sqlcipher`) — each profile is its own encrypted database, opened with `PRAGMA key`.
-**Schema**: 84 migrations from a baseline, family `alexandria.profile`, epoch 1.
-**Objects**: 214 tables, 158 indexes, 2 views, 33 triggers.
+**Schema**: 85 migrations from a baseline, family `alexandria.profile`, epoch 1.
+**Objects**: 214 tables, 159 indexes, 2 views, 33 triggers.
 
 ---
 
@@ -107,6 +107,7 @@ and requires a database's history to be an exact prefix of this list:
 82. `content_names`
 83. `classroom_sync`
 84. `guardian_activation`
+85. `classroom_identity`
 
 A database is stamped with its schema family before any normal query runs:
 
@@ -1958,10 +1959,10 @@ Columns dropped with them: `local_identity.account_role` (superseded by the
 
 #### `classroom_group_keys`
 
-- `classroom_id` TEXT PK
-- `group_key_enc` BLOB NOT NULL
-- `key_version` INTEGER NOT NULL default `1`
-- `updated_at` TEXT NOT NULL default `datetime('now')`
+- `classroom_id` TEXT PK → `classrooms.id`
+- `key_version` INTEGER PK
+- `group_key` BLOB NOT NULL
+- `created_at` TEXT NOT NULL default `datetime('now')`
 
 #### `classroom_inbox`
 
@@ -1974,7 +1975,7 @@ Columns dropped with them: `local_identity.account_role` (superseded by the
 
 - `id` TEXT PK
 - `classroom_id` TEXT NOT NULL → `classrooms.id`
-- `stake_address` TEXT NOT NULL
+- `did` TEXT NOT NULL
 - `display_name` TEXT
 - `message` TEXT
 - `status` TEXT NOT NULL default `'pending'`
@@ -2000,27 +2001,27 @@ Columns dropped with them: `local_identity.account_role` (superseded by the
 #### `classroom_member_events`
 
 - `classroom_id` TEXT PK → `classrooms.id`
-- `stake_address` TEXT PK
+- `did` TEXT PK
 - `kind` TEXT NOT NULL
 - `at` INTEGER NOT NULL
 
 #### `classroom_members`
 
 - `classroom_id` TEXT PK → `classrooms.id`
-- `stake_address` TEXT PK
+- `did` TEXT PK
 - `role` TEXT NOT NULL default `'member'`
 - `display_name` TEXT
 - `joined_at` TEXT NOT NULL default `datetime('now')`
-- `x25519_public_key` BLOB
 - `username` TEXT
 - `signing_key` TEXT
+- `did_document` TEXT
 
 #### `classroom_messages`
 
 - `id` TEXT PK
 - `channel_id` TEXT NOT NULL → `classroom_channels.id`
 - `classroom_id` TEXT NOT NULL
-- `sender_address` TEXT NOT NULL
+- `sender_did` TEXT NOT NULL
 - `sender_name` TEXT
 - `content` TEXT NOT NULL
 - `edited_at` TEXT
@@ -2042,7 +2043,7 @@ Columns dropped with them: `local_identity.account_role` (superseded by the
 - `name` TEXT NOT NULL
 - `description` TEXT
 - `icon_emoji` TEXT
-- `owner_address` TEXT NOT NULL — Cardano stake address (bech32)
+- `owner_did` TEXT NOT NULL — Cardano stake address (bech32)
 - `invite_code` TEXT — 8-char alphanumeric join code (optional)
 - `status` TEXT NOT NULL default `'active'`
 - `created_at` TEXT NOT NULL default `datetime('now')`
@@ -2665,7 +2666,8 @@ LEFT JOIN courses c ON d.kind = 'course' AND c.id = d.entry_id
 LEFT JOIN catalog a ON d.kind = 'catalog' AND a.course_id = d.entry_id
 LEFT JOIN classrooms r ON d.kind = 'classroom' AND r.id = d.entry_id
 WHERE d.kind <> 'classroom' OR (r.status = 'active' AND EXISTS (
-    SELECT 1 FROM classroom_members m JOIN local_identity i ON i.id = 1 AND i.stake_address = m.stake_address
+    SELECT 1 FROM classroom_members m
+    JOIN app_settings own ON own.key = 'identity.local_did' AND own.value = m.did
     WHERE m.classroom_id = r.id
 ));
 ```
@@ -2711,6 +2713,7 @@ erDiagram
     classroom_channels ||--o{ classroom_calls : channel_id
     classrooms ||--o{ classroom_calls : classroom_id
     classrooms ||--o{ classroom_channels : classroom_id
+    classrooms ||--o{ classroom_group_keys : classroom_id
     classrooms ||--o{ classroom_join_requests : classroom_id
     classrooms ||--o{ classroom_member_events : classroom_id
     classrooms ||--o{ classroom_members : classroom_id

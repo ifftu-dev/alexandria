@@ -65,7 +65,7 @@ for (const theme of THEMES) for (const [size, viewport] of [['desktop', DESKTOP]
     // Addresses are only inside the closed "account" disclosure.
     await expect(page.locator('main')).not.toContainText(ADDRESS, { useInnerText: true })
     await requests.nth(2).getByText('Account').click()
-    await expect(requests.nth(2).getByTestId('classroom-request-account')).toContainText('stake_test1uqrequestquiet')
+    await expect(requests.nth(2).getByTestId('classroom-request-account')).toContainText('did:fixture:request-quiet')
     expect(await horizontalOverflow(page)).toEqual({ scrollers: [], outside: [] })
   })
 }
