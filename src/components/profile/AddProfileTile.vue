@@ -5,26 +5,47 @@ defineEmits<{
 </script>
 
 <template>
-  <button
-    type="button"
-    class="add-folio-tile group cursor-pointer flex flex-col items-center justify-center gap-3 p-4 rounded-2xl border-2 border-dashed border-border bg-card/40 transition-all duration-fast hover:-translate-y-1 hover:border-primary hover:bg-card/70 active:scale-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-    @click="$emit('click')"
-  >
-    <div
-      class="w-12 h-12 rounded-full border border-border/80 bg-background/80 flex items-center justify-center text-2xl text-muted-foreground group-hover:border-primary group-hover:text-primary transition-colors"
-    >
-      +
-    </div>
-    <div class="text-center">
-      <div class="font-medium text-sm text-foreground">{{ $t('profile.add.title') }}</div>
-      <div class="text-xs text-muted-foreground mt-0.5">{{ $t('profile.add.subtitle') }}</div>
-    </div>
+  <button type="button" class="add-wallet pressable" @click="$emit('click')">
+    <span class="add-wallet__disc" aria-hidden="true">+</span>
+    <span class="add-wallet__name">{{ $t('profile.add.title') }}</span>
+    <span class="add-wallet__meta">{{ $t('profile.add.subtitle') }}</span>
   </button>
 </template>
 
 <style scoped>
-.add-folio-tile {
-  width: 156px;
-  height: 184px;
+.add-wallet {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 8.5rem;
+  padding: 0.25rem;
+  border: 0;
+  border-radius: 1rem;
+  background: none;
+  text-align: center;
+  cursor: pointer;
+}
+.add-wallet:focus-visible { outline: 2px solid var(--app-primary); outline-offset: 4px; }
+.add-wallet__disc {
+  display: grid;
+  place-items: center;
+  width: 7.5rem;
+  height: 7.5rem;
+  border: 2px dashed var(--app-border);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--app-card) 45%, transparent);
+  color: var(--app-muted-foreground);
+  font-size: 2rem;
+  font-weight: 300;
+  transition: border-color var(--duration-fast), color var(--duration-fast);
+}
+.add-wallet:hover .add-wallet__disc { border-color: var(--app-primary); color: var(--app-primary); }
+.add-wallet__name { margin-top: 0.875rem; font-size: 0.875rem; font-weight: 600; color: var(--app-foreground); }
+.add-wallet__meta { margin-top: 0.125rem; font-size: 0.75rem; color: var(--app-muted-foreground); }
+@media (max-width: 639px) {
+  .add-wallet { width: 6.25rem; }
+  .add-wallet__disc { width: 5.5rem; height: 5.5rem; font-size: 1.6rem; }
+  .add-wallet__name { margin-top: 0.625rem; font-size: 0.8125rem; }
+  .add-wallet__meta { font-size: 0.6875rem; }
 }
 </style>

@@ -12,7 +12,8 @@ import {
   getVaultPasswordViaBiometric,
 } from '@/composables/useBiometricVault'
 import Starfield from '@/components/auth/Starfield.vue'
-import BrandMark from '@/components/auth/BrandMark.vue'
+import BrandLockup from '@/components/auth/BrandLockup.vue'
+import SkyMotto from '@/components/auth/SkyMotto.vue'
 import AddProfileTile from '@/components/profile/AddProfileTile.vue'
 import ProfileAvatar from '@/components/profile/ProfileAvatar.vue'
 import ProfileTile from '@/components/profile/ProfileTile.vue'
@@ -273,15 +274,16 @@ function onKeydown(event: KeyboardEvent) {
 
 <template>
   <div
-    class="min-h-full flex items-center justify-center p-6 relative overflow-hidden"
+    class="min-h-full flex items-center justify-center px-4 pt-6 pb-14 sm:px-6 relative overflow-hidden"
     @keydown="onKeydown"
   >
     <Starfield />
+    <SkyMotto />
 
     <div class="w-full max-w-3xl relative">
-      <header class="text-center mb-12">
-        <div class="w-12 h-12 mx-auto mb-5" data-launch-target><BrandMark /></div>
-        <h1 class="text-3xl font-semibold text-foreground">{{ $t('onboarding.profileSelect.heading') }}</h1>
+      <header class="text-center mb-8 sm:mb-12">
+        <BrandLockup class="mb-7" />
+        <h1 class="text-2xl sm:text-3xl font-semibold text-foreground">{{ $t('onboarding.profileSelect.heading') }}</h1>
         <p class="text-muted-foreground mt-2">
           {{ $t('onboarding.profileSelect.subtitle') }}
         </p>
@@ -292,7 +294,7 @@ function onKeydown(event: KeyboardEvent) {
         <div
           v-if="!selectedProfile"
           key="grid"
-          class="flex flex-wrap gap-4 justify-center"
+          class="flex flex-wrap gap-x-3 gap-y-5 sm:gap-x-6 sm:gap-y-8 justify-center"
         >
           <ProfileTile
             v-for="profile in profiles"

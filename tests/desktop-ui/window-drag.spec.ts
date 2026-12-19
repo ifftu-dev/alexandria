@@ -9,7 +9,7 @@ test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } })
 
 /** The screens with no top bar, each with something that shows it rendered. */
 const SCREENS = [
-  { name: 'onboarding', query: 'screen=onboarding', ready: (page: Page) => page.getByRole('button', { name: 'Create account', exact: true }) },
+  { name: 'onboarding', query: 'screen=onboarding', ready: (page: Page) => page.getByRole('button', { name: 'Create a wallet', exact: true }) },
   { name: 'profile picker', query: 'screen=motion&existing=1', ready: (page: Page) => page.getByRole('heading', { name: "Who's learning today?" }) },
   { name: 'lock screen', query: 'screen=lock', ready: (page: Page) => page.getByText('Locking…') },
   { name: 'failed lock screen', query: 'screen=lock&lock=failed', ready: (page: Page) => page.getByRole('button', { name: 'Retry' }) },
@@ -117,7 +117,7 @@ for (const screen of SCREENS) {
 test('onboarding: a control under the strip takes the click', async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 360 })
   await open(page, SCREENS[0])
-  await page.getByRole('button', { name: 'Create account', exact: true }).click()
+  await page.getByRole('button', { name: 'Create a wallet', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'What brings you here?' })).toBeVisible()
   const second = await controlsUnderTheStrip(page)
   expect(second.covered).toEqual([])
@@ -139,7 +139,7 @@ test('onboarding: a control under the strip takes the click', async ({ page }) =
   // A pointer press at a fixed point inside the strip (a locator click would
   // scroll the button out from under anything covering it).
   await page.mouse.click((bounds?.x ?? 0) + 8, (bounds?.y ?? 0) + 8)
-  await expect(page.getByRole('button', { name: 'Create account', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Create a wallet', exact: true })).toBeVisible()
 })
 
 for (const platform of ['ios', 'android']) {
@@ -154,7 +154,7 @@ for (const platform of ['ios', 'android']) {
 /** Walks onboarding from the welcome step to the account (password) step. */
 async function openAccountStep(page: Page) {
   await open(page, SCREENS[0])
-  await page.getByRole('button', { name: 'Create account', exact: true }).click()
+  await page.getByRole('button', { name: 'Create a wallet', exact: true }).click()
   await page.getByRole('button', { name: 'Continue', exact: true }).click()
   await page.getByRole('textbox', { name: 'Day', exact: true }).focus()
   await page.keyboard.type('15031990')

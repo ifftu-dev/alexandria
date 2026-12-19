@@ -15,6 +15,7 @@ const NOT_PROGRESS: Record<string, string> = {
   'chat-caret': 'the streaming caret blinks beside the marked "Writing" spinner',
   'app-spinner__arc': 'the arc holds a fixed gap in Reduced while the marked svg turns',
   'anim-3s': 'the onboarding hero orbit is decorative',
+  'sf-peer': 'the sign-in sky twinkle is decorative and holds still in Reduced',
   'anim-2s-reverse': 'the onboarding hero orbit is decorative',
 }
 

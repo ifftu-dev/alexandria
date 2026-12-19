@@ -1459,105 +1459,11 @@ select optgroup {
   margin-bottom: 0.75rem;
 }
 
-/* ============================================
-   Starfield animations (auth backgrounds)
-   ============================================ */
-
-@keyframes sf-drift-slow {
-  0%   { transform: translate3d(0, 0, 0); }
-  25%  { transform: translate3d(14px, -10px, 0); }
-  50%  { transform: translate3d(-8px, 6px, 0); }
-  75%  { transform: translate3d(10px, 12px, 0); }
-  100% { transform: translate3d(0, 0, 0); }
-}
-
-@keyframes sf-drift-mid {
-  0%   { transform: translate3d(0, 0, 0); }
-  25%  { transform: translate3d(-12px, 8px, 0); }
-  50%  { transform: translate3d(8px, -10px, 0); }
-  75%  { transform: translate3d(10px, 6px, 0); }
-  100% { transform: translate3d(0, 0, 0); }
-}
-
-@keyframes sf-drift-fast {
-  0%   { transform: translate3d(0, 0, 0); }
-  33%  { transform: translate3d(16px, 10px, 0); }
-  66%  { transform: translate3d(-10px, -6px, 0); }
-  100% { transform: translate3d(0, 0, 0); }
-}
-
-@keyframes sf-pulse {
-  0%, 100% { opacity: 0.25; }
-  50% { opacity: 0.8; }
-}
-
-@keyframes sf-line-draw {
-  from { stroke-dashoffset: 1000; }
-  to { stroke-dashoffset: 0; }
-}
-
-.sf-drift-slow {
-  animation: sf-settle var(--duration-slow) var(--ease-settle) both;
-}
-
-.sf-drift-mid {
-  animation: sf-settle var(--duration-emphasis) var(--ease-settle) both;
-}
-
-.sf-drift-fast {
-  animation: sf-settle var(--duration-emphasis) var(--ease-settle) both;
-}
-
-.sf-pulse {
-  opacity: 0.6;
-}
-
-@keyframes sf-settle {
-  from { opacity: 0; transform: scale(1.025); }
-  to { opacity: 1; transform: none; }
-}
-
-/*
- * The starfield SVG is large and entirely static, so Vue's compiler
- * stringifies it and inserts it with innerHTML. A `style` attribute that
- * arrives that way is parser-inserted, and the CSP (style-src without
- * 'unsafe-inline') refuses it — silently, apart from a console line per
- * attribute. Everything that used to be an inline style on that markup is a
- * class here instead; a class attribute is not subject to CSP.
- */
-.sf-layer {
-  transform: translateZ(0);
-  contain: layout style paint;
-}
-.sf-delay-05 { animation-delay: -0.5s; }
-.sf-delay-1 { animation-delay: -1s; }
-.sf-delay-15 { animation-delay: -1.5s; }
-.sf-delay-2 { animation-delay: -2s; }
-.sf-delay-25 { animation-delay: -2.5s; }
-.sf-delay-35 { animation-delay: -3.5s; }
-.sf-delay-4 { animation-delay: -4s; }
-.sf-delay-5 { animation-delay: -5s; }
-
-/* Same reason, for the onboarding hero: a static subtree with a style
-   attribute is stringified and the attribute refused. */
+/* The onboarding hero orbit is a static subtree that Vue stringifies, and a
+   style attribute inserted that way is refused by the CSP, so its periods are
+   classes here. */
 .anim-3s { animation-duration: 3s; }
 .anim-2s-reverse { animation-duration: 2s; animation-direction: reverse; }
-
-.sf-line-draw {
-  stroke-dasharray: 1000;
-  stroke-dashoffset: 0;
-  animation: sf-line-draw var(--duration-emphasis) var(--ease-settle) backwards;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .sf-drift-slow,
-  .sf-drift-mid,
-  .sf-drift-fast,
-  .sf-pulse,
-  .sf-line-draw {
-    animation: none;
-  }
-}
 
 /* =========================================
    Mode indicator strip
@@ -1595,8 +1501,6 @@ select optgroup {
 :root[data-motion='off'] [data-progress] { animation-name: none !important; }
 :root[data-motion='off'] .btn[aria-busy='true'] > [data-progress] { position: static; }
 :root[data-motion='off'] .btn[aria-busy='true'] > .btn-label { opacity: 1; }
-:root[data-motion='reduced'] .sf-line-draw,
-:root[data-motion='off'] .sf-line-draw { stroke-dashoffset: 0; }
 :root[data-motion='reduced'] .btn:active,
 :root[data-motion='off'] .btn:active { transform: none; }
 /* Press feedback stays visible without movement: the control dims in place. */

@@ -7,7 +7,8 @@
 //! `DocumentBacked`, an accredited-institution document yields
 //! `AccreditedDocument` — so the aggregation confidence (Phase A) ranks
 //! accredited evidence above self-made resumes. The uploaded file's content
-//! hash is stored in `evidence_refs`.
+//! hash is stored in `evidence_refs`. A learner may also pick skills by hand
+//! with no document at all; those claims carry the `SelfDeclared` tier.
 //!
 //! These are low-confidence starting points; dynamic assessments (Phase D)
 //! raise them by issuing higher-weight `AssessmentCredential`s.
@@ -24,7 +25,8 @@ use crate::goals::jd_parser::{extract_skills, SkillEntry};
 use crate::AppState;
 
 /// What kind of document the skills were extracted from — sets the provenance
-/// tier of the resulting claims.
+/// tier of the resulting claims. `SelfDeclared` means no document: the learner
+/// picked the skills by hand.
 #[derive(Debug, Clone, Copy, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DocType {
@@ -34,15 +36,26 @@ pub enum DocType {
     Transcript,
     /// Other accredited-institution credential document.
     AccreditedCredential,
+    /// No document: skills the learner picked by hand.
+    SelfDeclared,
 }
 
 impl DocType {
     fn provenance(self) -> ProvenanceTier {
         match self {
+            DocType::SelfDeclared => ProvenanceTier::SelfDeclared,
             DocType::Resume => ProvenanceTier::DocumentBacked,
             DocType::Transcript | DocType::AccreditedCredential => {
                 ProvenanceTier::AccreditedDocument
             }
+        }
+    }
+
+    /// How the claim was made, recorded on each credential.
+    fn assessment_method(self) -> &'static str {
+        match self {
+            DocType::SelfDeclared => "self_declared",
+            _ => "document_bootstrap",
         }
     }
 }
@@ -159,7 +172,12 @@ pub async fn bootstrap_confirm(
     let issuer_did = issuer.did().clone();
     let now = crate::clock::now_rfc3339();
     let provenance = doc_type.provenance();
-    let evidence_refs: Vec<String> = content_hash.into_iter().collect();
+    let assessment_method = doc_type.assessment_method();
+    // A hand-picked claim has no document to point at.
+    let evidence_refs: Vec<String> = match doc_type {
+        DocType::SelfDeclared => Vec::new(),
+        _ => content_hash.into_iter().collect(),
+    };
 
     state
         .db_executor
@@ -177,7 +195,7 @@ pub async fn bootstrap_confirm(
                         score: BOOTSTRAP_SCORE,
                         evidence_refs: evidence_refs.clone(),
                         rubric_version: None,
-                        assessment_method: Some("document_bootstrap".into()),
+                        assessment_method: Some(assessment_method.into()),
                         provenance: Some(provenance),
                     };
                     let req = crate::credentials::IssueCredentialRequest {
@@ -227,6 +245,13 @@ mod tests {
             ProvenanceTier::AccreditedDocument
         );
         assert!(DocType::Transcript.provenance() > DocType::Resume.provenance());
+        assert_eq!(
+            DocType::SelfDeclared.provenance(),
+            ProvenanceTier::SelfDeclared
+        );
+        assert!(DocType::Resume.provenance() > DocType::SelfDeclared.provenance());
+        assert_eq!(DocType::SelfDeclared.assessment_method(), "self_declared");
+        assert_eq!(DocType::Resume.assessment_method(), "document_bootstrap");
     }
 
     #[test]

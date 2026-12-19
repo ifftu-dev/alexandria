@@ -24,11 +24,11 @@ test('choosing a profile exposes the password form immediately with truthful pen
   await input.setValue('test password long enough')
   await page.get('form').trigger('submit')
   await vi.advanceTimersByTimeAsync(1500)
-  expect(page.text()).toContain('Unlocking your account')
+  expect(page.text()).toContain('Unlocking your wallet')
   expect(page.text()).not.toContain('Still unlocking')
   // A slow unlock adds a line beside its single honest stage; it never invents a new stage.
   await vi.advanceTimersByTimeAsync(1500)
-  expect(page.text()).toContain('Unlocking your account')
+  expect(page.text()).toContain('Unlocking your wallet')
   expect(page.text()).toContain('Still unlocking')
   expect(page.text()).not.toContain('Getting your data ready')
   page.unmount()

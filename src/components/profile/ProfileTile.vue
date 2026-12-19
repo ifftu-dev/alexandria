@@ -52,119 +52,107 @@ const lastSeen = computed(() => {
   }
   return new Date(stamp).toLocaleDateString()
 })
+
+const meta = computed(() =>
+  props.profile.local_child ? t('profile.tile.childMeta', { when: lastSeen.value }) : lastSeen.value,
+)
 </script>
 
 <template>
   <button
     type="button"
-    class="folio-tile group cursor-pointer relative flex flex-col justify-between overflow-hidden rounded-2xl text-start text-white transition-all duration-fast focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-    :class="
-      selected
-        ? 'ring-2 ring-offset-2 ring-offset-background scale-[1.03]'
-        : 'hover:-translate-y-1 hover:scale-[1.02] active:scale-100'
-    "
-    :style="{ '--tw-ring-color': ringColor } as Record<string, string>"
+    class="wallet-tile pressable"
+    :class="{ 'wallet-tile--sel': selected }"
+    :style="{ '--ring': ringColor } as Record<string, string>"
     :aria-pressed="selected"
     @click="$emit('select', profile.id)"
   >
-    <div class="folio-tile__bg" aria-hidden="true">
-      <FolioArtworkSvg :seed="seed" aspect="card" />
-    </div>
-
-    <div class="folio-tile__top">
-      <span class="folio-tile__brand">Alexandria</span>
-      <span class="folio-tile__serial">#{{ serial }}</span>
-    </div>
-
-    <div v-if="customEmoji" class="folio-tile__emoji" aria-hidden="true">
-      {{ customEmoji }}
-    </div>
-
-    <div class="folio-tile__bottom">
-      <div class="folio-tile__name">{{ profile.display_name }}</div>
-      <div class="folio-tile__meta">{{ lastSeen }}</div>
-    </div>
+    <span class="wallet-tile__disc" aria-hidden="true">
+      <FolioArtworkSvg :seed="seed" aspect="square" />
+      <span v-if="customEmoji" class="wallet-tile__emoji">{{ customEmoji }}</span>
+      <span class="wallet-tile__serial">#{{ serial }}</span>
+    </span>
+    <span class="wallet-tile__name">{{ profile.display_name }}</span>
+    <span class="wallet-tile__meta">{{ meta }}</span>
   </button>
 </template>
 
 <style scoped>
-.folio-tile {
-  width: 156px;
-  height: 184px;
-  padding: 12px;
-  border: 1px solid rgb(255 255 255 / 0.2);
-  box-shadow:
-    0 10px 24px rgb(0 0 0 / 0.18),
-    inset 0 1px 0 rgb(255 255 255 / 0.38),
-    inset 0 -1px 0 rgb(0 0 0 / 0.22);
-}
-
-.folio-tile__bg {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-}
-
-.folio-tile__top,
-.folio-tile__emoji,
-.folio-tile__bottom {
-  position: relative;
-  z-index: 1;
-}
-
-.folio-tile__top {
+.wallet-tile {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: space-between;
-  gap: 6px;
+  width: 8.5rem;
+  padding: 0.25rem;
+  border: 0;
+  border-radius: 1rem;
+  background: none;
+  text-align: center;
+  cursor: pointer;
 }
-
-.folio-tile__brand {
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  opacity: 0.9;
-  text-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
+.wallet-tile:hover { translate: 0 -3px; }
+.wallet-tile:focus-visible { outline: 2px solid var(--app-primary); outline-offset: 4px; }
+.wallet-tile__disc {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 7.5rem;
+  height: 7.5rem;
+  border-radius: 50%;
+  overflow: hidden;
+  box-shadow:
+    0 0 0 3px var(--app-background),
+    0 0 0 4.5px color-mix(in srgb, var(--ring) 70%, transparent),
+    0 12px 28px -10px rgb(0 0 0 / 0.45);
+  transition: box-shadow var(--duration-fast);
 }
-
-.folio-tile__serial {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 9px;
-  font-weight: 600;
-  padding: 2px 6px;
-  border-radius: 999px;
-  background: rgb(0 0 0 / 0.26);
-  backdrop-filter: blur(6px);
+.wallet-tile:hover .wallet-tile__disc,
+.wallet-tile--sel .wallet-tile__disc {
+  box-shadow:
+    0 0 0 3px var(--app-background),
+    0 0 0 6px var(--ring),
+    0 14px 32px -10px rgb(0 0 0 / 0.5);
 }
-
-.folio-tile__emoji {
-  align-self: center;
-  font-size: 2.25rem;
+.wallet-tile__disc > :deep(svg) { position: absolute; inset: 0; width: 100%; height: 100%; }
+.wallet-tile__emoji {
+  position: relative;
+  font-size: 2.6rem;
   line-height: 1;
   filter: drop-shadow(0 3px 6px rgb(0 0 0 / 0.25));
 }
-
-.folio-tile__bottom {
-  margin: -12px;
-  padding: 26px 12px 11px;
-  background: linear-gradient(to top, rgb(0 0 0 / 0.56), rgb(0 0 0 / 0.14) 72%, transparent);
+.wallet-tile__serial {
+  position: absolute;
+  bottom: 0.6rem;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.32);
+  backdrop-filter: blur(6px);
+  color: #fff;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 9px;
+  font-weight: 600;
 }
-
-.folio-tile__name {
+.wallet-tile__name {
+  max-width: 100%;
+  margin-top: 0.875rem;
+  overflow: hidden;
+  color: var(--app-foreground);
   font-family: 'Libre Baskerville', 'DM Serif Display', Georgia, serif;
   font-size: 0.95rem;
   font-weight: 700;
-  line-height: 1.2;
-  white-space: nowrap;
-  overflow: hidden;
   text-overflow: ellipsis;
-  text-shadow: 0 1px 4px rgb(0 0 0 / 0.4);
+  white-space: nowrap;
+  pointer-events: none;
 }
-
-.folio-tile__meta {
-  margin-top: 2px;
-  font-size: 0.7rem;
-  opacity: 0.88;
+.wallet-tile__meta { margin-top: 0.125rem; font-size: 0.75rem; color: var(--app-muted-foreground); }
+@media (max-width: 639px) {
+  .wallet-tile { width: 6.25rem; }
+  .wallet-tile__disc { width: 5.5rem; height: 5.5rem; }
+  .wallet-tile__emoji { font-size: 2rem; }
+  .wallet-tile__serial { bottom: 0.4rem; font-size: 8px; }
+  .wallet-tile__name { margin-top: 0.625rem; font-size: 0.8125rem; }
+  .wallet-tile__meta { font-size: 0.6875rem; }
 }
 </style>

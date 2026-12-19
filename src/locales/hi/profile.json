@@ -37,15 +37,16 @@
     "publicId": "सार्वजनिक ID"
   },
   "add": {
-    "title": "खाता जोड़ें",
-    "subtitle": "एक नया खाता सेट करें"
+    "title": "वॉलेट जोड़ें",
+    "subtitle": "नया या पुनर्स्थापित"
   },
   "tile": {
     "neverOpened": "कभी नहीं खोला",
     "justNow": "अभी-अभी",
     "minAgo": "{count} मिनट पहले | {count} मिनट पहले",
     "hrAgo": "{count} घंटे पहले | {count} घंटे पहले",
-    "daysAgo": "{count} दिन पहले | {count} दिन पहले"
+    "daysAgo": "{count} दिन पहले | {count} दिन पहले",
+    "childMeta": "बच्चा · {when}"
   },
   "goal": {
     "set": "लक्ष्य के रूप में सेट करें",

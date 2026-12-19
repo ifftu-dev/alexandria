@@ -7,6 +7,7 @@ import { directionOf, isAppLocale } from '@/locales/meta'
 import '@/assets/css/main.css'
 import type { Channel } from '@tauri-apps/api/core'
 import type { AppNotification, GoalTemplate, P2PStatus, PackageDescription, PersonhoodLabStatus } from '@/types'
+import { onboardingCalls, onboardingCommand } from './onboardingBackend'
 
 const templates: GoalTemplate[] = [{
   id: 'audit-software-engineer',
@@ -29,7 +30,9 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
   configurable: true,
   value: {
     transformCallback: () => 1,
-    invoke: async (command: string) => {
+    invoke: async (command: string, args?: Record<string, unknown>) => {
+      const onboarding = onboardingCommand(command, args)
+      if (onboarding) return onboarding.value
       if (command === 'family_planner_week') return (await import('./familyPlannerFixture')).familyPlannerFixture()
       if (command === 'list_goal_templates') return templates
       if (command === 'list_profiles') return new URLSearchParams(location.search).get('existing') === '1' ? [{ id: 'motion-test', display_name: 'Test learner', avatar: { kind: 'emoji', value: '🌱' }, color: '#6366f1', last_unlocked_at: null }] : []
@@ -767,8 +770,12 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
     { path: '/goals', component: Goals },
     { path: '/:pathMatch(.*)*', component: Fixture },
   ] })
+  const { default: ProfileSelect } = await import('@/pages/ProfileSelect.vue')
+  Object.assign(window, { onboardingFixture: { calls: onboardingCalls } })
   const root = screen === 'onboarding'
     ? { render: () => h(BlankLayout, null, { default: () => h(Onboarding) }) }
+    : screen === 'profiles'
+    ? { render: () => h(BlankLayout, null, { default: () => h(ProfileSelect) }) }
     : screen === 'home'
     ? { render: () => h(BlankLayout, null, { default: () => h('div', { class: 'p-6' }, [h(RouterView)]) }) }
     : Fixture
