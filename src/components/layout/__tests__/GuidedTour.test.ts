@@ -1,122 +1,199 @@
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { nextTick, ref } from 'vue'
+import { computed, nextTick, reactive, ref } from 'vue'
 import en from '@/locales/en'
 import GuidedTour from '../GuidedTour.vue'
 
+type Mode = 'learner' | 'instructor' | 'guardian'
 const status = ref({ activation_state: 'active', roles: ['learner'] })
 const activeProfile = ref({ id: 'one', local_child: false })
 const isLockBlocked = ref(false)
-const seen = ref<boolean | null>(false)
+const seen = ref<string[] | null>([])
+const mode = ref<Mode>('learner')
+const availableModes = ref<Mode[]>(['learner'])
 const set = vi.fn()
-const push = vi.fn()
+const route = reactive({ path: '/home' })
+const push = vi.fn((path: string) => { route.path = path; return Promise.resolve() })
 vi.mock('@/composables/useAccountStatus', () => ({ useAccountStatus: () => ({ status }) }))
 vi.mock('@/composables/useProfiles', () => ({ useProfiles: () => ({ activeProfile, isLockBlocked }) }))
 vi.mock('@/composables/useSettings', () => ({ useSetting: () => ({ ref: seen, set }) }))
-vi.mock('vue-router', () => ({ useRouter: () => ({ push }) }))
+vi.mock('@/composables/useMode', () => ({ useMode: () => ({ mode: computed(() => mode.value), availableModes: computed(() => availableModes.value) }) }))
+vi.mock('vue-router', () => ({ useRoute: () => route, useRouter: () => ({ push }) }))
+
+// The controls each tour points at, as the shell renders them on desktop.
+const TARGETS = [
+  ['data-testid', 'home-resume'], ['data-testid', 'home-widget-courses'], ['data-tour', 'nav-skills'],
+  ['data-tour', 'skill-graph'], ['data-tour', 'mode-switch'], ['data-tour', 'new'],
+  ['data-tour', 'nav-instructor-courses'], ['data-tour', 'nav-instructor-inbox'], ['data-tour', 'section-classrooms'],
+  ['data-tour', 'nav-guardian-children'], ['data-tab', 'planner'], ['data-tab', 'alerts'], ['class', 'topbar-search'],
+] as const
+function placeTargets(except: string[] = []) {
+  document.querySelectorAll('[data-fixture-target]').forEach(el => el.remove())
+  for (const [attr, value] of TARGETS) {
+    if (except.includes(value)) continue
+    const el = document.createElement('button')
+    el.setAttribute(attr, value)
+    el.setAttribute('data-fixture-target', '')
+    document.body.appendChild(el)
+  }
+}
+
 let wrapper: ReturnType<typeof mount>
-function render(manualOnly = false) {
+async function render() {
   wrapper = mount(GuidedTour, {
-    props: { landing: true, manualOnly },
+    props: { landing: true },
+    attachTo: document.body,
     global: {
       stubs: { teleport: true },
       plugins: [createI18n({ legacy: false, locale: 'en', messages: { en } })],
     },
   })
+  await settle()
+}
+async function settle() {
+  await flushPromises()
+  await vi.advanceTimersByTimeAsync(2000)
+  await flushPromises()
 }
 async function click(label: string) {
   const button = wrapper.findAll('button').find(item => item.text().startsWith(label))
   expect(button, label).toBeDefined()
   await button!.trigger('click')
+  await flushPromises()
 }
+const title = () => wrapper.find('[data-testid="tour-card"] h2').text()
+
 beforeEach(() => {
+  vi.useFakeTimers()
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+    { x: 20, y: 20, top: 20, left: 20, right: 120, bottom: 60, width: 100, height: 40, toJSON: () => ({}) },
+  )
   status.value = { activation_state: 'active', roles: ['learner'] }
   activeProfile.value = { id: 'one', local_child: false }
   isLockBlocked.value = false
-  seen.value = false
-  vi.clearAllMocks()
+  seen.value = []
+  mode.value = 'learner'
+  availableModes.value = ['learner']
+  route.path = '/home'
+  set.mockReset()
   set.mockResolvedValue(undefined)
+  push.mockClear()
+  placeTargets()
 })
-afterEach(() => wrapper.unmount())
+afterEach(() => {
+  wrapper.unmount()
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
 
-it('waits for settings and offers a single learner tour with real network and privacy guidance', async () => {
+it('waits for settings, then walks the learner through real controls and ends with the concepts', async () => {
   seen.value = null
-  render()
-  expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
-  seen.value = false
-  await nextTick()
-  expect(wrapper.text()).toContain('1 / 6')
-  for (const phrase of ['peer-to-peer', 'cloud backup', 'skill graph', 'endorsements', 'Sentinel']) {
+  await render()
+  expect(wrapper.find('[data-testid="tour-card"]').exists()).toBe(false)
+  seen.value = []
+  await settle()
+  expect(wrapper.text()).toContain('1 of 6')
+  expect(title()).toBe('Pick up where you left off')
+  for (const next of ['Your courses', 'Skills and credentials', 'Your skill graph', 'Find anything']) {
     await click('Next')
-    expect(wrapper.text()).toContain(phrase)
+    expect(title()).toBe(next)
   }
-  await click('Done')
-  expect(set).toHaveBeenCalledWith(true)
-  expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
-})
-it('adds chosen roles, goes back and opens a relevant destination', async () => {
-  status.value.roles.push('parent', 'instructor')
-  render()
-  expect(wrapper.text()).toContain('1 / 8')
   await click('Next')
-  expect(wrapper.text()).toContain('tutorial')
-  await click('Back')
-  await click('Family')
-  expect(push).toHaveBeenCalledWith('/guardian?tab=planner')
-  expect(set).toHaveBeenCalledWith(true)
+  expect(wrapper.find('[data-testid="tour-concepts"]').text()).toContain('Your credentials are yours')
+  expect(wrapper.text()).toContain('Nothing is backed up to a cloud')
+  expect(wrapper.text()).not.toContain('Sentinel')
+  await click('Got it')
+  expect(set).toHaveBeenCalledWith(['learner'])
+  expect(wrapper.find('[data-testid="tour-concepts"]').exists()).toBe(false)
 })
-it('keeps replay explicit and available after dismissal', async () => {
-  seen.value = true
-  render(true)
-  expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
-  await click('How Alexandria works')
+
+it('skips a stop whose control is not on screen and names the mode switch when there is one', async () => {
+  placeTargets(['home-resume'])
+  availableModes.value = ['learner', 'instructor']
+  await render()
+  expect(wrapper.text()).toContain('1 of 5')
+  expect(title()).toBe('Your courses')
+  for (let i = 0; i < 3; i++) await click('Next')
+  expect(title()).toBe('Learning or teaching')
+})
+
+it('runs the instructor tour the first time Instructor mode opens, from its own home', async () => {
+  seen.value = ['learner']
+  availableModes.value = ['learner', 'instructor']
+  await render()
+  expect(wrapper.find('[data-testid="tour-card"]').exists()).toBe(false)
+  mode.value = 'instructor'
+  route.path = '/instructor'
+  await settle()
+  expect(title()).toBe('Start something new')
+  expect(wrapper.text()).toContain('1 of 6')
   await click('Skip tour')
-  expect(set).not.toHaveBeenCalled()
-  await click('How Alexandria works')
-  expect(wrapper.text()).toContain('1 / 6')
+  expect(set).toHaveBeenCalledWith(['learner', 'instructor'])
 })
+
+it('runs the guardian tour with children, planner, alerts and the mode switch', async () => {
+  mode.value = 'guardian'
+  availableModes.value = ['learner', 'guardian']
+  await render()
+  expect(push).toHaveBeenCalledWith('/guardian')
+  const titles = [title()]
+  for (let i = 0; i < 3; i++) {
+    await click('Next')
+    titles.push(title())
+  }
+  expect(titles).toEqual(['My children', 'Family planner', 'Alerts', 'Your own learning'])
+})
+
+it('moves with the arrow keys and closes on Escape', async () => {
+  await render()
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }))
+  await flushPromises()
+  expect(title()).toBe('Your courses')
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }))
+  await flushPromises()
+  expect(title()).toBe('Pick up where you left off')
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+  await flushPromises()
+  expect(wrapper.find('[data-testid="tour-card"]').exists()).toBe(false)
+  expect(set).toHaveBeenCalledWith(['learner'])
+})
+
+it('replays from Help in the shell tour and does not rewrite a seen tour', async () => {
+  seen.value = ['learner']
+  await render()
+  const help = mount(GuidedTour, {
+    props: { manualOnly: true },
+    global: { plugins: [createI18n({ legacy: false, locale: 'en', messages: { en } })] },
+  })
+  expect(wrapper.find('[data-testid="tour-card"]').exists()).toBe(false)
+  await help.get('button').trigger('click')
+  await settle()
+  expect(help.find('[data-testid="tour-card"]').exists()).toBe(false)
+  expect(document.body.textContent).toContain('1 of 6')
+  document.querySelector<HTMLElement>('[data-testid="tour-skip"]')!.click()
+  await flushPromises()
+  expect(document.querySelector('[data-testid="tour-card"]')).toBeNull()
+  expect(set).not.toHaveBeenCalled()
+  help.unmount()
+})
+
 it('closes on lock and blocks local children and pending profiles', async () => {
-  render()
+  await render()
   await click('Next')
   isLockBlocked.value = true
   await nextTick()
-  expect(wrapper.text()).toBe('')
+  expect(wrapper.find('[data-testid="tour-card"]').exists()).toBe(false)
   activeProfile.value = { id: 'child', local_child: true }
   isLockBlocked.value = false
-  await nextTick()
-  expect(wrapper.text()).toBe('')
+  await settle()
+  expect(wrapper.find('[data-testid="tour-card"]').exists()).toBe(false)
   status.value.activation_state = 'pending_guardian'
   activeProfile.value = { id: 'two', local_child: false }
-  await nextTick()
-  expect(wrapper.text()).toBe('')
+  await settle()
+  expect(wrapper.find('[data-testid="tour-card"]').exists()).toBe(false)
   status.value.activation_state = 'active'
-  await nextTick()
-  expect(wrapper.text()).toContain('1 / 6')
+  await settle()
+  expect(wrapper.text()).toContain('1 of 6')
   expect(set).not.toHaveBeenCalled()
-})
-
-it('never clears dismissal when locking and switching profiles', async () => {
-  seen.value = true
-  render()
-  isLockBlocked.value = true
-  seen.value = null
-  await nextTick()
-  activeProfile.value = { id: 'other', local_child: false }
-  isLockBlocked.value = false
-  await nextTick()
-  expect(wrapper.text()).toBe('')
-  seen.value = false
-  await nextTick()
-  await click('Skip tour')
-  expect(set.mock.calls).toEqual([[true]])
-  isLockBlocked.value = true
-  seen.value = null
-  await nextTick()
-  activeProfile.value = { id: 'one', local_child: false }
-  seen.value = true
-  isLockBlocked.value = false
-  await nextTick()
-  expect(wrapper.text()).toBe('')
-  expect(set.mock.calls).toEqual([[true]])
 })

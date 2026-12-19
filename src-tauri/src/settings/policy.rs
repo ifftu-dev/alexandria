@@ -405,7 +405,11 @@ pub fn explicit_policy_for_key(key: &str) -> Option<KeyPolicy> {
             .with_ipc_mutable(true)
             .with_role(RoleVisibility::Instructor)
             .with_validation(ValidationPolicy::JsonArray),
-        "ui.tour_seen" | "ui.search_pack_offer_seen" => internal_hidden(REASON_DEVICE_SCOPED)
+        "ui.tour_seen" => internal_hidden(REASON_DEVICE_SCOPED)
+            .with_ipc_mutable(true)
+            .with_log(LogPolicy::KeyOnly)
+            .with_validation(ValidationPolicy::JsonArray),
+        "ui.search_pack_offer_seen" => internal_hidden(REASON_DEVICE_SCOPED)
             .with_ipc_mutable(true)
             .with_log(LogPolicy::KeyOnly),
         "ui.dismissed_locale_notices" => internal_hidden(REASON_DEVICE_SCOPED)

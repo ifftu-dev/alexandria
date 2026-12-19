@@ -160,37 +160,127 @@
   "tour": {
     "title": "How Alexandria works",
     "skip": "Skip tour",
-    "family": {
-      "title": "Plan your week together",
-      "body": "Link a child or start a local notebook. Add an activity in the family planner and check progress together."
-    },
-    "teach": {
-      "title": "Bring your class together",
-      "body": "Create a classroom and invite learners. Switch to Instructor to publish a short tutorial or build a course."
-    },
-    "learn": {
-      "title": "What will you learn first?",
-      "body": "Pick a goal to map your learning path. Reopen this tour anytime from your profile menu."
-    },
-    "network": {
-      "title": "Your peers are the network",
-      "body": "Alexandria uses peer-to-peer connections. Class posts go to members, and offline classmates may receive them later. Connecting uses data."
-    },
-    "privacy": {
-      "title": "Your profile lives here",
-      "body": "There’s no automatic cloud backup. Back up your data before changing devices. Choose what others can see in Privacy."
-    },
-    "skills": {
-      "title": "See how skills connect",
-      "body": "Follow links in the skill graph to spot prerequisites and choose what to learn next."
-    },
-    "proof": {
-      "title": "What backs a skill?",
-      "body": "Test results, endorsements and official certificates provide different evidence. Review what you share and with whom."
-    },
     "sentinel": {
       "title": "Meet Sentinel",
-      "body": "Some assessments use on-device integrity checks. Raw camera and typing data stay here. Check the requirements before starting."
+      "body": "Some assessments use on-device integrity checks. Raw camera and typing data stay here. Check the requirements before starting.",
+      "dismiss": "Got it"
+    },
+    "progress": "{current} of {total}",
+    "stops": {
+      "learnerResume": {
+        "title": "Pick up where you left off",
+        "body": "Your latest course, how far you are and what comes next."
+      },
+      "learnerCourses": {
+        "title": "Your courses",
+        "body": "Everything you are taking. The bar shows your progress; the pill shows how long it takes."
+      },
+      "learnerSkills": {
+        "title": "Skills and credentials",
+        "body": "What you have earned, the evidence behind each skill, and what you share."
+      },
+      "learnerGraph": {
+        "title": "Your skill graph",
+        "body": "Earned skills light up; lines show what each one leads to. Expand it to explore."
+      },
+      "learnerSwitchTeach": {
+        "title": "Learning or teaching",
+        "body": "Switch to Instructor to build courses and run classrooms. Each mode has its own sidebar."
+      },
+      "learnerSwitchFamily": {
+        "title": "Learning or family",
+        "body": "Switch to Guardian to follow your children’s learning. Each mode has its own sidebar."
+      },
+      "learnerSearch": {
+        "title": "Find anything",
+        "body": "Search skills, courses and people from anywhere."
+      },
+      "learnerAsk": {
+        "title": "Ask",
+        "body": "Ask a question about what you are learning, from any screen."
+      },
+      "learnerMore": {
+        "title": "Skills and more",
+        "body": "Your skills, credentials and skill graph live under More, with goals and settings."
+      },
+      "learnerProfile": {
+        "title": "Your profile menu",
+        "body": "Open Help, settings or this tour again from here."
+      },
+      "learnerProfileTeach": {
+        "title": "Learning or teaching",
+        "body": "Your profile menu switches to Instructor, opens Help and replays this tour."
+      },
+      "learnerProfileFamily": {
+        "title": "Learning or family",
+        "body": "Your profile menu switches to Guardian, opens Help and replays this tour."
+      },
+      "instructorNew": {
+        "title": "Start something new",
+        "body": "Create a course, tutorial or classroom, or schedule a tutoring session."
+      },
+      "instructorCourses": {
+        "title": "Your courses",
+        "body": "Drafts and published courses, with how learners are doing."
+      },
+      "instructorInbox": {
+        "title": "Inbox",
+        "body": "Submissions and requests waiting for your review."
+      },
+      "instructorClasses": {
+        "title": "Your classrooms",
+        "body": "Each class with its members. Open one to post or schedule a session."
+      },
+      "instructorMore": {
+        "title": "Everything else",
+        "body": "Classrooms, team, workflows and settings."
+      },
+      "instructorSwitch": {
+        "title": "Back to learning",
+        "body": "Switch modes here. Each mode has its own sidebar and Home."
+      },
+      "instructorProfile": {
+        "title": "Back to learning",
+        "body": "Your profile menu switches modes, opens Help and replays this tour."
+      },
+      "guardianChildren": {
+        "title": "My children",
+        "body": "Each linked child’s notebook: what they are learning and how it is going."
+      },
+      "guardianPlanner": {
+        "title": "Family planner",
+        "body": "Plan activities together and see what is coming up this week."
+      },
+      "guardianAlerts": {
+        "title": "Alerts",
+        "body": "Requests and notices that need you, such as a child asking for approval."
+      },
+      "guardianSwitch": {
+        "title": "Your own learning",
+        "body": "Switch to Learner for your own courses and skills. Each mode has its own sidebar."
+      },
+      "guardianProfile": {
+        "title": "Your own learning",
+        "body": "Your profile menu switches to Learner, opens Help and replays this tour."
+      }
+    },
+    "concepts": {
+      "title": "How Alexandria is different",
+      "credentials": {
+        "title": "Your credentials are yours",
+        "body": "Each skill you earn comes with a signed credential kept on this device. You choose who sees it, and anyone can check it."
+      },
+      "peers": {
+        "title": "Classmates connect directly",
+        "body": "There is no central server. Posts and lessons travel between peers, and classmates who are offline catch up later."
+      },
+      "graph": {
+        "title": "Skills form a graph",
+        "body": "Each dot is a skill; lines show what comes first. Earned skills fill in, so you can see what is ready next."
+      },
+      "backup": "Nothing is backed up to a cloud. Back up from Settings before you change devices.",
+      "again": "Find this again in Help.",
+      "done": "Got it"
     }
   },
   "byline": {

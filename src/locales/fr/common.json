@@ -143,37 +143,127 @@
   "tour": {
     "title": "Découvrir Alexandria",
     "skip": "Passer",
-    "family": {
-      "title": "Planifiez votre semaine ensemble",
-      "body": "Associez un enfant ou créez un carnet local. Ajoutez une activité au planning familial et suivez les progrès ensemble."
-    },
-    "teach": {
-      "title": "Réunissez votre classe",
-      "body": "Créez une classe et invitez des élèves. Passez en mode Enseignant pour publier un tutoriel ou créer un cours."
-    },
-    "learn": {
-      "title": "Que souhaitez-vous apprendre ?",
-      "body": "Fixez un objectif pour tracer votre parcours. Retrouvez cette visite dans le menu de votre profil."
-    },
-    "network": {
-      "title": "Un réseau pair à pair",
-      "body": "Les appareils communiquent entre eux. Vos publications sont destinées à la classe. Les membres hors ligne peuvent les recevoir plus tard. La connexion consomme des données."
-    },
-    "privacy": {
-      "title": "Votre profil reste ici",
-      "body": "Aucune sauvegarde automatique dans le cloud. Sauvegardez vos données avant de changer d’appareil. Gérez votre visibilité dans Confidentialité."
-    },
-    "skills": {
-      "title": "Reliez les compétences",
-      "body": "Suivez les liens du graphe pour repérer les prérequis et choisir la suite de votre parcours."
-    },
-    "proof": {
-      "title": "Quelles preuves ?",
-      "body": "Résultats de tests, recommandations et certificats officiels apportent des preuves différentes. Vérifiez ce que vous partagez et avec qui."
-    },
     "sentinel": {
       "title": "Découvrez Sentinel",
-      "body": "Certaines évaluations utilisent des contrôles d’intégrité locaux. Les données brutes de caméra et de frappe restent ici. Consultez les exigences avant de commencer."
+      "body": "Certaines évaluations utilisent des contrôles d’intégrité locaux. Les données brutes de caméra et de frappe restent ici. Consultez les exigences avant de commencer.",
+      "dismiss": "Compris"
+    },
+    "progress": "{current} sur {total}",
+    "stops": {
+      "learnerResume": {
+        "title": "Reprenez là où vous en étiez",
+        "body": "Votre dernier cours, où vous en êtes et la suite."
+      },
+      "learnerCourses": {
+        "title": "Vos cours",
+        "body": "Tout ce que vous suivez. La barre montre votre progression ; l’étiquette, la durée."
+      },
+      "learnerSkills": {
+        "title": "Compétences et certifications",
+        "body": "Ce que vous avez obtenu, les preuves derrière chaque compétence et ce que vous partagez."
+      },
+      "learnerGraph": {
+        "title": "Votre graphe de compétences",
+        "body": "Les compétences obtenues s’allument ; les liens montrent ce à quoi chacune mène. Agrandissez-le pour explorer."
+      },
+      "learnerSwitchTeach": {
+        "title": "Apprendre ou enseigner",
+        "body": "Passez en mode Instructeur pour créer des cours et animer des classes. Chaque mode a sa propre barre latérale."
+      },
+      "learnerSwitchFamily": {
+        "title": "Apprendre ou famille",
+        "body": "Passez en mode Tuteur pour suivre l’apprentissage de vos enfants. Chaque mode a sa propre barre latérale."
+      },
+      "learnerSearch": {
+        "title": "Trouver n’importe quoi",
+        "body": "Cherchez des compétences, des cours et des personnes depuis n’importe où."
+      },
+      "learnerAsk": {
+        "title": "Demander",
+        "body": "Posez une question sur ce que vous apprenez, depuis n’importe quel écran."
+      },
+      "learnerMore": {
+        "title": "Compétences et plus",
+        "body": "Vos compétences, certifications et graphe de compétences sont dans Plus, avec les objectifs et les réglages."
+      },
+      "learnerProfile": {
+        "title": "Votre menu de profil",
+        "body": "Ouvrez l’aide, les réglages ou relancez cette visite d’ici."
+      },
+      "learnerProfileTeach": {
+        "title": "Apprendre ou enseigner",
+        "body": "Votre menu de profil passe en mode Instructeur, ouvre l’aide et relance cette visite."
+      },
+      "learnerProfileFamily": {
+        "title": "Apprendre ou famille",
+        "body": "Votre menu de profil passe en mode Tuteur, ouvre l’aide et relance cette visite."
+      },
+      "instructorNew": {
+        "title": "Lancez quelque chose",
+        "body": "Créez un cours, un tutoriel ou une classe, ou planifiez une séance de tutorat."
+      },
+      "instructorCourses": {
+        "title": "Vos cours",
+        "body": "Brouillons et cours publiés, avec la progression des apprenants."
+      },
+      "instructorInbox": {
+        "title": "Boîte de réception",
+        "body": "Les rendus et demandes qui attendent votre relecture."
+      },
+      "instructorClasses": {
+        "title": "Vos classes",
+        "body": "Chaque classe avec ses membres. Ouvrez-en une pour publier ou planifier une séance."
+      },
+      "instructorMore": {
+        "title": "Tout le reste",
+        "body": "Classes, équipe, processus et réglages."
+      },
+      "instructorSwitch": {
+        "title": "Retour à l’apprentissage",
+        "body": "Changez de mode ici. Chaque mode a sa propre barre latérale et son accueil."
+      },
+      "instructorProfile": {
+        "title": "Retour à l’apprentissage",
+        "body": "Votre menu de profil change de mode, ouvre l’aide et relance cette visite."
+      },
+      "guardianChildren": {
+        "title": "Mes enfants",
+        "body": "Le carnet de chaque enfant associé : ce qu’il apprend et comment ça se passe."
+      },
+      "guardianPlanner": {
+        "title": "Planning familial",
+        "body": "Planifiez des activités ensemble et voyez ce qui arrive cette semaine."
+      },
+      "guardianAlerts": {
+        "title": "Alertes",
+        "body": "Les demandes et avis qui vous attendent, comme un enfant qui demande une autorisation."
+      },
+      "guardianSwitch": {
+        "title": "Votre propre apprentissage",
+        "body": "Passez en mode Apprenant pour vos propres cours et compétences. Chaque mode a sa propre barre latérale."
+      },
+      "guardianProfile": {
+        "title": "Votre propre apprentissage",
+        "body": "Votre menu de profil passe en mode Apprenant, ouvre l’aide et relance cette visite."
+      }
+    },
+    "concepts": {
+      "title": "Ce qui distingue Alexandria",
+      "credentials": {
+        "title": "Vos certifications vous appartiennent",
+        "body": "Chaque compétence obtenue s’accompagne d’une certification signée conservée sur cet appareil. Vous choisissez qui la voit, et chacun peut la vérifier."
+      },
+      "peers": {
+        "title": "Les camarades se connectent directement",
+        "body": "Il n’y a pas de serveur central. Les publications et les leçons circulent entre pairs, et les camarades hors ligne se mettent à jour plus tard."
+      },
+      "graph": {
+        "title": "Les compétences forment un graphe",
+        "body": "Chaque point est une compétence ; les liens montrent ce qui vient d’abord. Les compétences obtenues se remplissent, pour voir ce qui est prêt ensuite."
+      },
+      "backup": "Rien n’est sauvegardé dans le cloud. Faites une sauvegarde depuis les Réglages avant de changer d’appareil.",
+      "again": "Retrouvez-la dans l’aide.",
+      "done": "Compris"
     }
   },
   "byline": {

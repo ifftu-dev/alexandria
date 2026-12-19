@@ -766,15 +766,15 @@ pub mod keys {
         default: || JsonSetting(serde_json::json!([])),
     };
 
-    pub const UI_TOUR_SEEN: SettingKey<bool> = SettingKey {
+    pub const UI_TOUR_SEEN: SettingKey<JsonSetting> = SettingKey {
         key: "ui.tour_seen",
         scope: Scope::Device,
         allowed_values: None,
         category: "Interface",
-        label: "Guided tour seen",
-        description:
-            "Whether this profile has finished or dismissed the guided tour on this device.",
-        default: || false,
+        label: "Guided tours seen",
+        description: "Which first-run guides (the tour of each mode, the Sentinel introduction) \
+                      this profile has finished or dismissed on this device.",
+        default: || JsonSetting(serde_json::json!([])),
     };
 
     // ── Search ─────────────────────────────────────────────────

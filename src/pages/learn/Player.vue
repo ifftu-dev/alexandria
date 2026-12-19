@@ -15,6 +15,7 @@ import { useModalFocus } from '@/composables/useModalFocus'
 import ReaderFocusControls from '@/components/course/ReaderFocusControls.vue'
 import { useLearningPersonalization } from '@/composables/useLearningPersonalization'
 import { usePhoneLayout } from '@/composables/usePhoneLayout'
+import SentinelIntro from '@/components/integrity/SentinelIntro.vue'
 import { useReadingPosition } from '@/composables/useReadingPosition'
 import { useReadingMode } from '@/composables/useReadingMode'
 import { useChat } from '@/composables/useChat'
@@ -1476,6 +1477,7 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
           <p>{{ monitoringError }}</p>
           <AppButton variant="outline" :loading="monitoringPending" @click="monitoringRetry++">{{ $t('common.actions.retry') }}</AppButton>
         </div>
+        <SentinelIntro v-if="sentinelStarted" class="m-3 shrink-0" />
         <div v-if="currentElement" :key="currentElement.id" ref="lessonBody" data-lesson-body class="lesson-body flex-1 min-h-0 flex flex-col bg-gradient-to-b from-muted/20 via-transparent to-transparent" :class="isFullBleedElement ? 'overflow-hidden' : 'overflow-y-auto md:overflow-hidden'">
             <!-- Element header. For full-bleed elements (plugins/video) it is
                  hidden on mobile — the compact top header already carries the

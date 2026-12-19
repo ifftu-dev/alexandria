@@ -1,36 +1,106 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
 import { navigateShell } from './appShellHelpers'
 
-for (const [width, height, path] of [[360, 800, '/tutoring'], [1280, 800, '/skills']] as const) {
-  test(`first login and user-requested replay at ${width}px`, async ({ page }) => {
-    await page.setViewportSize({ width, height })
-    await page.goto(`/tests/desktop-ui/?screen=app-layout&call=off&persistSettings=1&tour=1&path=${path}`)
-    const dialog = page.getByRole('dialog', { name: 'How Alexandria works' })
-    const replay = page.getByRole('button', { name: 'How Alexandria works' })
-    const account = page.getByRole('button', { name: /Account menu for/ })
-    await expect(dialog).toContainText('Bring your class together')
-    const box = await dialog.boundingBox()
-    expect(box!.x).toBeGreaterThanOrEqual(0)
-    expect(box!.x + box!.width).toBeLessThanOrEqual(width)
-    await dialog.getByText('Skip tour').click()
-    await expect(dialog).toBeHidden()
-    await expect.poll(() => page.evaluate(() => JSON.parse(sessionStorage.getItem('alexandria-fixture-settings') ?? '{}')['ui.tour_seen'])).toBe('true')
+const seenSetting = (page: Page) => page.evaluate(() =>
+  JSON.parse(sessionStorage.getItem('alexandria-fixture-settings') ?? '{}')['ui.tour_seen'])
+
+const open = async (page: Page, query: string, width: number, height: number, theme: 'light' | 'dark' = 'light') => {
+  await page.setViewportSize({ width, height })
+  await page.emulateMedia({ colorScheme: theme })
+  await page.goto(`/tests/desktop-ui/?screen=app-layout&call=off&persistSettings=1&tour=1&covers&started&theme=${theme}${query}`)
+}
+
+/** The spotlight card sits inside the viewport and next to (not over) its target. */
+async function expectCardInView(page: Page, width: number) {
+  const card = page.getByTestId('tour-card')
+  await expect(card).toBeVisible()
+  const box = (await card.boundingBox())!
+  expect(box.x).toBeGreaterThanOrEqual(0)
+  expect(box.x + box.width).toBeLessThanOrEqual(width + 0.5)
+}
+
+for (const [width, height, theme] of [[360, 800, 'light'], [1280, 860, 'dark']] as const) {
+  test(`learner tour at first login, concepts, then replay at ${width}px ${theme}`, async ({ page }) => {
+    await open(page, '&path=/tutoring', width, height, theme)
+    const card = page.getByTestId('tour-card')
+    // Five stops on real controls, then the concepts card (6 of 6). The tour brings the learner Home.
+    await expect(card).toContainText('1 of 6')
+    await expect(card).toContainText('Pick up where you left off')
+    await expect.poll(() => page.evaluate(() => (window as unknown as { appLayoutFixture: { path: () => string } }).appLayoutFixture.path())).toBe('/home')
+    await expectCardInView(page, width)
+    for (let stop = 2; stop <= 5; stop++) {
+      await page.getByTestId('tour-next').click()
+      await expect(card).toContainText(`${stop} of 6`)
+      await expectCardInView(page, width)
+    }
+    await page.getByTestId('tour-back').click()
+    await expect(card).toContainText('4 of 6')
+    await page.keyboard.press('ArrowRight')
+    await expect(card).toContainText('5 of 6')
+    await page.getByTestId('tour-next').click()
+    const concepts = page.getByTestId('tour-concepts')
+    await expect(concepts).toContainText('Your credentials are yours')
+    await expect(concepts).toContainText('Classmates connect directly')
+    await expect(concepts).toContainText('Skills form a graph')
+    await expect(page.getByRole('dialog').filter({ has: concepts })).toContainText('Back up from Settings')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+    await page.getByTestId('tour-done').click()
+    await expect(page.getByTestId('tour-layer')).toHaveCount(0)
+    await expect.poll(() => seenSetting(page)).toBe('["learner"]')
+
     await page.reload()
-    await expect(account).toBeVisible()
-    await expect(dialog).toBeHidden()
-    await account.click()
-    await replay.click()
-    await expect(dialog).toContainText('Bring your class together')
-    await dialog.getByText('Next').click()
-    await dialog.getByText('Next').click()
-    await expect(dialog).toContainText('peer-to-peer')
-    await dialog.getByRole('button', { name: /Connections/ }).click()
-    await expect(page).toHaveURL(/#\/network$/)
-    await expect(dialog).toBeHidden()
-    await navigateShell(page, '/safety/help')
-    await replay.click()
-    await expect(dialog).toContainText('Bring your class together')
+    await expect(page.getByRole('button', { name: /Account menu for/ })).toBeVisible()
+    await page.waitForTimeout(1500)
+    await expect(page.getByTestId('tour-layer')).toHaveCount(0)
+
+    // Replay from the profile menu, close with Esc.
+    await page.getByRole('button', { name: /Account menu for/ }).click()
+    await page.getByRole('button', { name: 'How Alexandria works' }).click()
+    await expect(card).toContainText('1 of 6')
     await page.keyboard.press('Escape')
-    await expect(dialog).toBeHidden()
+    await expect(page.getByTestId('tour-layer')).toHaveCount(0)
+
+    // Replay from Help.
+    await navigateShell(page, '/safety/help')
+    await page.getByRole('main').getByRole('button', { name: 'How Alexandria works' }).click()
+    await expect(card).toContainText('1 of 6')
+    await page.getByTestId('tour-skip').click()
+    await expect(page.getByTestId('tour-layer')).toHaveCount(0)
   })
 }
+
+for (const [width, height] of [[360, 800], [1280, 860]] as const) {
+  test(`instructor tour runs the first time in Instructor mode at ${width}px`, async ({ page }) => {
+    await open(page, '&mode=instructor&tourSeen=learner&path=/instructor', width, height)
+    const card = page.getByTestId('tour-card')
+    await expect(card).toContainText('Start something new')
+    await expect(card).toContainText('1 of 6')
+    await expectCardInView(page, width)
+    await page.getByTestId('tour-skip').click()
+    await expect.poll(() => seenSetting(page)).toBe('["learner","instructor"]')
+  })
+
+  test(`guardian tour shows children, planner, alerts and the switch at ${width}px`, async ({ page }) => {
+    await open(page, '&mode=guardian&tourSeen=learner&path=/guardian', width, height)
+    const card = page.getByTestId('tour-card')
+    await expect(card).toContainText('My children')
+    const titles = ['My children']
+    for (;;) {
+      const next = page.getByTestId('tour-next')
+      if (!await card.isVisible()) break
+      await next.click()
+      if (await page.getByTestId('tour-concepts').isVisible()) break
+      titles.push((await card.locator('h2, h3').first().textContent())?.trim() ?? '')
+    }
+    expect(titles).toContain('Alerts')
+    expect(titles[titles.length - 1]).toBe('Your own learning')
+    expect(titles.join()).not.toContain('Sentinel')
+  })
+}
+
+test('the tour is skipped once seen in that mode', async ({ page }) => {
+  await open(page, '&tourSeen=learner&path=/home', 1280, 860)
+  await expect(page.getByTestId('quick-actions')).toBeVisible()
+  await page.waitForTimeout(1500)
+  await expect(page.getByTestId('tour-layer')).toHaveCount(0)
+})

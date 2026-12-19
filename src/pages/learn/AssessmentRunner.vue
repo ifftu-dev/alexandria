@@ -38,6 +38,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useSentinel } from '@/composables/useSentinel'
+import SentinelIntro from '@/components/integrity/SentinelIntro.vue'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { announceCredentialsChanged } from '@/composables/credentialEvents'
 import { useAssessment } from '@/composables/useAssessment'
@@ -388,6 +389,7 @@ async function submit() {
         <p v-if="requestTarget.attestation_required" class="text-sm text-muted-foreground">{{ $t('learn.assessment.requestAttestationNote') }}</p>
       </template>
       <p v-else class="text-sm text-muted-foreground">{{ $t('learn.assessment.roleIntro') }}</p>
+      <SentinelIntro />
       <fieldset v-if="!requestTarget" class="space-y-2">
         <label class="flex items-center gap-3 rounded-lg border border-border p-2.5 text-sm">
           <input v-model="selectedRoleId" type="radio" name="role" value="" data-testid="role-none" />
