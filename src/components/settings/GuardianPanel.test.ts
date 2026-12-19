@@ -137,6 +137,7 @@ beforeEach(() => {
   mockLoading.value = false
   mocks.failNextSet = false
   mocks.invoke.mockReset()
+  mocks.invoke.mockImplementation(async (cmd: string) => (cmd === 'guardian_activation_list' ? [] : undefined))
   mocks.revokeLink.mockReset()
   mocks.isMinor = false
   mocks.isParent = true
