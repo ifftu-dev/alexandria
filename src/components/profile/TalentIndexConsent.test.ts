@@ -88,3 +88,35 @@ describe('TalentIndexConsent publishing', () => {
     expect(wrapper.find('[data-testid=talent-index-publish] [role=switch]').attributes('aria-checked')).toBe('true')
   })
 })
+
+describe('TalentIndexConsent loading', () => {
+  it('builds the skill summaries once when none exist, then lists the skills', async () => {
+    let built = false
+    mocks.invoke.mockImplementation(async (command: string) => {
+      if (command === 'get_talent_index_preview') return built ? preview([]) : { ...preview([]), candidates: [] }
+      if (command === 'recompute_all') { built = true; return 1 }
+      throw new Error(command)
+    })
+    const wrapper = mount(TalentIndexConsent); await flushPromises()
+    expect(mocks.invoke).toHaveBeenCalledWith('recompute_all')
+    expect(wrapper.text()).toContain('Big-O Analysis')
+    expect(wrapper.text()).not.toContain('profile.talentIndex.noSkills')
+  })
+
+  it('says the skills could not be read instead of claiming there are none, and retries', async () => {
+    let failing = true
+    mocks.invoke.mockImplementation(async (command: string) => {
+      if (command === 'get_talent_index_preview') {
+        if (failing) throw new Error('database is locked')
+        return preview([])
+      }
+      throw new Error(command)
+    })
+    const wrapper = mount(TalentIndexConsent); await flushPromises()
+    expect(wrapper.find('[role=alert]').text()).toContain('profile.talentIndex.loadFailed')
+    expect(wrapper.text()).not.toContain('profile.talentIndex.noSkills')
+    failing = false
+    await wrapper.findAll('button').find((b) => b.text() === 'common.actions.retry')!.trigger('click'); await flushPromises()
+    expect(wrapper.text()).toContain('Big-O Analysis')
+  })
+})

@@ -1,19 +1,9 @@
 {
-  "index": {
-    "title": "Mi mapa de habilidades",
-    "subtitle": "Tu mapa personal de habilidades, construido a partir de lo que has conseguido, lo que puedes empezar a continuación y aquello sobre lo que se basa cada habilidad.",
-    "fromResume": "+ Desde currículum"
-  },
   "tabs": {
-    "graph": "Mi mapa",
-    "browse": "Explorar habilidades",
-    "credentials": "Mis credenciales"
-  },
-  "stats": {
-    "earned": "Conseguidas",
-    "available": "Disponibles",
-    "locked": "Bloqueadas",
-    "total": "Todas las habilidades"
+    "graph": "Mapa",
+    "browse": "Explorar",
+    "credentials": "Credenciales",
+    "mySkills": "Mis habilidades"
   },
   "browse": {
     "searchPlaceholder": "Busca habilidades por nombre, descripción o nivel…",
@@ -78,7 +68,9 @@
       "alternative": "Alternativa"
     },
     "relatedContent": "Related content",
-    "relatedOpinions": "Discussions in this field"
+    "relatedOpinions": "Discussions in this field",
+    "assessNext": "Evaluarte para el siguiente nivel",
+    "orCourse": "o apréndela en un curso de abajo"
   },
   "bootstrap": {
     "title": "Añade tus habilidades",
@@ -154,9 +146,6 @@
     "prerequisites": "Requisitos previos",
     "dependents": "Habilidades dependientes",
     "notLoaded": "Sin cargar",
-    "currentBloom": "Bloom adquirido actual",
-    "intrinsicBloom": "Bloom del resultado de aprendizaje",
-    "unavailable": "No disponible",
     "unassigned": "Sin asignar",
     "unknownField": "Campo sin nombre ({id})",
     "selectPrompt": "Selecciona una habilidad para explorar sus evidencias y conexiones.",
@@ -232,5 +221,42 @@
     "webHelp": "Las líneas van de aquello en lo que se basa una habilidad a lo que se basa en ella. Desplaza o pellizca para ajustar el zoom, arrastra el fondo para mover el mapa y arrastra un punto para moverlo. Haz clic en una habilidad para seleccionarla y doble clic para abrirla. Con el teclado: las flechas te mueven entre habilidades, Enter selecciona una habilidad y abre la seleccionada, Mayús con una flecha mueve el mapa, más y menos ajustan el zoom, 0 encaja el mapa en la vista y {key} busca.",
     "searchMore": "{count} más en la lista completa de abajo",
     "mapHint": "Desplaza para hacer zoom · Arrastra para mover · {key} para buscar"
+  },
+  "bloomSteps": {
+    "label": "Nivel de Bloom {level}, paso {step} de {total}",
+    "labelNone": "Nivel de Bloom: aún no obtenido",
+    "aimLabel": "Esta habilidad apunta a {level}",
+    "notEarned": "Aún no obtenido",
+    "of": "{step}/{total}",
+    "aim": "objetivo {level}",
+    "yourLevel": "Tu nivel"
+  },
+  "page": {
+    "addEvidence": "Añadir evidencia",
+    "shareNothing": "Obtén o importa una credencial para compartirla."
+  },
+  "summary": {
+    "skills": "Habilidades",
+    "selfReported": "{count} autodeclaradas",
+    "noneYet": "ninguna aún",
+    "verified": "Verificadas",
+    "verifiedSub": "evaluadas o emitidas",
+    "readyNext": "Listas para empezar",
+    "readyNextSub": "requisitos cumplidos",
+    "credentials": "Credenciales",
+    "credentialsSub": "en este dispositivo"
+  },
+  "next": {
+    "eyebrow": "Haz esto ahora",
+    "verifyTitle": "Verifica {name}",
+    "verifyBody": "Es autodeclarada. Una breve evaluación la convierte en una credencial que otros pueden comprobar.",
+    "verifyCourseBody": "Es autodeclarada. Un curso que la evalúe la convierte en una credencial que otros pueden comprobar.",
+    "takeAssessment": "Hacer la evaluación",
+    "findCourse": "Buscar un curso",
+    "firstTitle": "Añade tu primera habilidad",
+    "firstBody": "Importa un currículum o un certificado, o consigue una habilidad en un curso.",
+    "firstAction": "Importar un currículum",
+    "learnTitle": "Aprende {name}",
+    "learnBody": "Ya tienes todas las habilidades en las que se basa."
   }
 }

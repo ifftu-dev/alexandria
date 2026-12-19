@@ -70,7 +70,10 @@
     "liveView": "Sentinel Dev · ⌘⇧S",
     "liveNote": "Enable the camera below for a local live preview. During a skill assessment, it also supplies face and gaze signals. Closing this window stops its camera."
   },
-  "talentIndex": {},
+  "talentIndex": {
+    "noSkills": "Vous n’avez encore aucune compétence à inscrire. Dès que vous en ajoutez ou en obtenez une, elle apparaîtra ici comme un critère par lequel vous pouvez choisir d’être trouvé.",
+    "loadFailed": "Vos compétences n’ont pas pu être lues pour le moment."
+  },
   "family": {
     "create": "Créer un cahier local pour enfant",
     "createHint": "Commencez un nouveau cahier sur cet appareil. L’association et le partage se font séparément.",

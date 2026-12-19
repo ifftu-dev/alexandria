@@ -9,7 +9,7 @@ test('RTL page stays within the viewport with the real locale dropdown styleshee
   const bounds = await page.locator('.personal-fixture').boundingBox()
   expect(bounds!.x).toBeGreaterThanOrEqual(0)
   expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(390)
-  await page.locator('.tabs button').nth(1).click()
+  await page.locator('.tabs button').nth(2).click()
   // The field is named in the page's language, so it is found by its place.
   await page.locator('.atlas input[type="search"]').fill('stewardship')
   await page.locator('.atlas-list button').click()
@@ -25,7 +25,7 @@ for (const theme of ['light', 'dark']) {
     const sidebar = page.locator('.fixture-sidebar')
     await expect(sidebar).toContainText('Computer Science')
     await expect(sidebar.getByRole('button', { name: 'Big-O Analysis, earned, Bloom level 2 Understand', exact: true })).toBeVisible()
-    await page.getByRole('tab', { name: 'My Graph', exact: true }).click()
+    await page.getByRole('tab', { name: 'Graph', exact: true }).click()
     const atlas = page.locator('.fixture-page .atlas')
     await expect(atlas.getByRole('heading', { name: '1 earned · 112 Ready · 113 loaded skills' })).toBeVisible()
     await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('personal-overview.png'), fullPage: true })
@@ -42,7 +42,7 @@ for (const theme of ['light', 'dark']) {
     await expect(map).toHaveAttribute('data-camera', camera!)
     await expect(atlas.getByRole('button', { name: 'Focus dependents', exact: true })).toHaveAttribute('aria-pressed', 'true')
     await page.getByRole('button', { name: 'Simulate level update' }).click()
-    await expect(atlas.locator('.atlas-inspector')).toContainText('5 Evaluate')
+    await expect(atlas.locator('.atlas-inspector [data-bloom-steps]')).toHaveAttribute('aria-label', /Evaluate, step 5 of 6/)
     await expect(sidebar.getByRole('button', { name: 'Big-O Analysis, earned, Bloom level 5 Evaluate', exact: true })).toBeVisible()
     await sidebar.getByRole('button', { name: /Expand skill map/ }).click()
     const dialog = page.getByRole('dialog')
@@ -68,7 +68,7 @@ for (const theme of ['light', 'dark']) {
     await expect(atlas).toHaveCount(0)
     await page.getByRole('button', { name: 'Unlock another profile', exact: true }).click()
     await expect(sidebar).toContainText('0 earned · 113 Ready · 113 loaded skills')
-    await page.getByRole('tab', { name: 'My Graph', exact: true }).click()
+    await page.getByRole('tab', { name: 'Graph', exact: true }).click()
     // The next profile never chose a view, so it opens in Simple rather than the last profile's Detailed.
     await expect(atlas.getByRole('button', { name: 'Simple', exact: true })).toHaveAttribute('aria-pressed', 'true')
     await expect(atlas.getByRole('group', { name: 'Skill map' }).locator('.web-dot')).toHaveCount(113)
@@ -108,7 +108,7 @@ test('mobile modal handles long labels, learning and reduced motion without leav
 
 test('mouse drag pans without opening a skill, the wheel zooms the map under the pointer, and the page scrolls from outside it', async ({ page }) => {
   await page.goto('/tests/desktop-ui/?screen=personal-atlas&view=detailed&expanded=detailed')
-  await page.getByRole('tab', { name: 'My Graph', exact: true }).click()
+  await page.getByRole('tab', { name: 'Graph', exact: true }).click()
   await page.getByRole('button', { name: 'Explore Computer Science', exact: true }).click()
   const map = page.locator('.atlas-map')
   await map.scrollIntoViewIfNeeded()
@@ -134,10 +134,16 @@ test('mouse drag pans without opening a skill, the wheel zooms the map under the
   await page.mouse.wheel(0, 150)
   await expect.poll(zoom).toBeLessThan(wheeled)
   await expect(page.getByRole('button', { name: /Zoom|Move map/ })).toHaveCount(0)
-  // Outside the map the wheel scrolls the page.
-  await page.mouse.move(6, 400)
+  // Outside the map the wheel scrolls what is under it: here the skill list
+  // beside the graph, since the graph tab fills one screen.
+  const listBox = page.locator('.atlas-list ul')
+  const listBefore = await listBox.evaluate(el => el.closest('.atlas-list')!.scrollTop)
+  const listBounds = (await listBox.boundingBox())!
+  const cameraBefore = await map.getAttribute('data-camera')
+  await page.mouse.move(listBounds.x + listBounds.width / 2, listBounds.y + 120)
   await page.mouse.wheel(0, 300)
-  await expect.poll(() => scroller.evaluate(el => el.scrollTop)).toBeGreaterThan(before)
+  await expect.poll(() => listBox.evaluate(el => el.closest('.atlas-list')!.scrollTop)).toBeGreaterThan(listBefore)
+  await expect(map).toHaveAttribute('data-camera', cameraBefore!)
 })
 
 test.describe('native touch navigation', () => {
@@ -174,7 +180,7 @@ test.describe('native touch navigation', () => {
     test(`dragging pans in both directions and a two-finger pinch zooms the ${view} map`, async ({ page, browserName }) => {
       test.skip(browserName !== 'chromium', 'Native touch synthesis uses Chromium CDP; WebKit covers taps, controls and responsive layout.')
       await page.goto(`/tests/desktop-ui/?screen=personal-atlas&view=${view}`)
-      await page.getByRole('tab', { name: 'My Graph', exact: true }).tap()
+      await page.getByRole('tab', { name: 'Graph', exact: true }).tap()
       if (view === 'detailed') await page.getByRole('button', { name: 'Explore Computer Science', exact: true }).tap()
       const map = page.locator('.atlas-map')
       await map.scrollIntoViewIfNeeded()
@@ -223,7 +229,7 @@ for (const theme of ['light', 'dark']) {
     const errors: string[] = []
     page.on('pageerror', error => errors.push(error.message))
     await page.goto(`/tests/desktop-ui/?screen=personal-atlas&view=detailed&expanded=detailed&theme=${theme}`)
-    await page.getByRole('tab', { name: 'My Graph', exact: true }).click()
+    await page.getByRole('tab', { name: 'Graph', exact: true }).click()
     const atlas = page.locator('.fixture-page .atlas')
     const list = atlas.getByRole('list', { name: 'Full-label skill list' })
     const preview = atlas.locator('.field-earned').filter({ hasText: 'Big-O Analysis' })
@@ -235,7 +241,7 @@ for (const theme of ['light', 'dark']) {
     expect(originalOutline).not.toBe('solid')
     const match = list.locator('.is-bloom-match')
     await expect(match).toContainText('Big-O Analysis')
-    await expect(match).toContainText('✓ 2 Understand')
+    await expect(match.locator('[data-bloom-steps]')).toHaveAttribute('aria-label', /Understand, step 2 of 6/)
     expect(await match.evaluate(el => getComputedStyle(el).outlineStyle)).toBe('solid')
     await expect(atlas.locator('.atlas-list summary')).toContainText('113 matching skills')
     await expect(list.getByRole('button')).toHaveCount(50)
@@ -269,7 +275,7 @@ for (const theme of ['light', 'dark']) {
 
 test('review: overview keyboard activation keeps focus in the atlas', async ({ page }) => {
   await page.goto('/tests/desktop-ui/?screen=personal-atlas&view=detailed&expanded=detailed')
-  await page.getByRole('tab', { name: 'My Graph', exact: true }).click()
+  await page.getByRole('tab', { name: 'Graph', exact: true }).click()
   const atlas = page.locator('.fixture-page .atlas')
   const field = atlas.getByRole('button', { name: 'Explore Computer Science', exact: true })
   await field.focus()
@@ -279,7 +285,7 @@ test('review: overview keyboard activation keeps focus in the atlas', async ({ p
 
 test('review: only the foreground atlas announces credential updates', async ({ page }) => {
   await page.goto('/tests/desktop-ui/?screen=personal-atlas&view=detailed&expanded=detailed')
-  await page.getByRole('tab', { name: 'My Graph', exact: true }).click()
+  await page.getByRole('tab', { name: 'Graph', exact: true }).click()
   await page.locator('.fixture-sidebar').getByRole('button', { name: /Expand skill map/ }).click()
   await page.getByRole('button', { name: 'Simulate level update' }).evaluate((button: HTMLButtonElement) => button.click())
   await expect(page.getByRole('dialog').locator('.atlas-feedback')).toContainText('Big-O')
@@ -293,7 +299,7 @@ for (const theme of ['light', 'dark']) {
       page.on('pageerror', error => errors.push(error.message))
       await page.setViewportSize({ width, height: 844 })
       await page.goto(`/tests/desktop-ui/?screen=personal-atlas&theme=${theme}`)
-      await page.getByRole('tab', { name: 'My Graph', exact: true }).click()
+      await page.getByRole('tab', { name: 'Graph', exact: true }).click()
       const atlas = page.locator('.fixture-page .atlas')
       await expect(atlas.getByRole('button', { name: 'Simple', exact: true })).toHaveAttribute('aria-pressed', 'true')
       await expect(atlas.getByRole('group', { name: 'Skill map' }).locator('.web-dot')).toHaveCount(113)
@@ -370,7 +376,7 @@ for (const theme of ['light', 'dark']) {
 
 test('review: Browse Goal saves a goal instead of opening course discovery', async ({ page }) => {
   await page.goto('/tests/desktop-ui/?screen=personal-atlas')
-  await page.getByRole('tab', { name: 'Browse Skills', exact: true }).click()
+  await page.getByRole('tab', { name: /^Browse\b/ }).click()
   const goal = page.getByTitle('Set Big-O Analysis as a goal', { exact: true })
   await goal.click()
   await expect(page.locator('output')).toHaveText('/goals')
@@ -417,48 +423,49 @@ for (const theme of ['light', 'dark'] as const) {
   })
 }
 
-test('credential evidence is keyboard accessible without opening score details', async ({ page }) => {
+test('skill evidence is keyboard accessible and cards carry no score', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/tests/desktop-ui/?screen=personal-atlas&theme=dark')
-  await page.getByRole('tab', { name: 'My Credentials' }).click()
+  await expect(page.getByRole('tab', { name: /^My skills/ })).toHaveAttribute('aria-selected', 'true')
   const card = page.getByRole('article').filter({ hasText: 'Big-O Analysis' })
-  const summary = card.locator('summary')
-  await expect(card.getByText('Confidence', { exact: true })).toBeHidden()
-  await summary.click()
-  await expect(card.getByText('81%')).toBeVisible()
-  await summary.click()
-  await page.keyboard.press('Tab')
-  await expect(card.getByRole('button', { name: /Big-O Analysis.*evidence/ })).toBeFocused()
+  await expect(card.getByText('Verified')).toBeVisible()
+  await expect(card.locator('[data-bloom-steps]')).toHaveAttribute('aria-label', /Understand, step 2 of 6/)
+  await expect(card).not.toContainText('Score')
+  await expect(card.locator('svg circle')).toHaveCount(0)
+  await card.getByRole('button', { name: 'Evidence for Big-O Analysis' }).focus()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('dialog')).toContainText('Big-O Analysis')
 })
 
-test('credential searches recover in place and an empty profile can import records', async ({ page }) => {
+test('skill searches recover in place and an empty profile can import records', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/tests/desktop-ui/?screen=personal-atlas&theme=dark')
-  const tab = page.getByRole('tab', { name: 'My Credentials' })
-  await tab.click()
+  const tab = page.getByRole('tab', { name: /^My skills/ })
   const search = page.getByPlaceholder('Search your skills…')
   await search.fill('not a skill')
   await expect(page.getByText('No skills match your search.')).toBeVisible()
   await page.getByRole('button', { name: 'Clear filter', exact: true }).click()
   await expect(search).toHaveValue('')
   await expect(page.getByRole('article').filter({ hasText: 'Big-O Analysis' })).toBeVisible()
+  // Self-reported hides a skill backed by a credential someone else issued.
+  await page.getByRole('button', { name: 'Self-reported', exact: true }).click()
+  await expect(page.getByRole('article')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Verified', exact: true }).click()
+  await expect(page.getByRole('article').filter({ hasText: 'Big-O Analysis' })).toBeVisible()
   await page.getByRole('button', { name: 'Lock profile' }).click()
   await page.getByRole('button', { name: 'Unlock another profile' }).click()
   await tab.click()
-  await expect(page.getByText('No credentials yet', { exact: true })).toBeVisible()
+  await expect(page.getByText('No skills yet', { exact: true })).toBeVisible()
   await expect(page.getByRole('article')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Browse Courses', exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Import', exact: true }).click()
   await expect(page.getByRole('dialog')).toBeVisible()
 })
 
-test('failed credential reads offer a retry instead of a false empty state', async ({ page }) => {
+test('failed skill reads offer a retry instead of a false empty state', async ({ page }) => {
   await page.goto('/tests/desktop-ui/?screen=personal-atlas&scenario=credentials-retry')
-  await page.getByRole('tab', { name: 'My Credentials' }).click()
   await expect(page.getByRole('alert')).toContainText('Couldn’t load this page')
-  await expect(page.getByText('No credentials yet', { exact: true })).toHaveCount(0)
+  await expect(page.getByText('No skills yet', { exact: true })).toHaveCount(0)
   await page.getByRole('button', { name: 'Retry', exact: true }).click()
   await expect(page.getByRole('article').filter({ hasText: 'Big-O Analysis' })).toBeVisible()
 })

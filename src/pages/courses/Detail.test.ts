@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({ invoke: vi.fn(), push: vi.fn() }))
 vi.mock('@/composables/useSkillAtlas', () => ({ useSkillAtlas: () => ({
   ensureLoaded: vi.fn(),
   model: { value: { nodes: [
-    { skill: { id: 'skill-http', name: 'HTTP Lifecycle', bloom_level: 'understand' }, status: 'earned' },
+    { skill: { id: 'skill-http', name: 'HTTP Lifecycle', bloom_level: 'understand' }, status: 'earned', earnedBloom: { rank: 1, name: 'understand' } },
     { skill: { id: 'skill-sql', name: 'Parameterized SQL', bloom_level: 'apply' }, status: 'ready' },
   ] } },
 }) }))
@@ -190,10 +190,14 @@ describe('course overview', () => {
 
     expect(wrapper.text()).toContain('HTTP Lifecycle')
     expect(wrapper.text()).toContain('Parameterized SQL')
-    expect(wrapper.text()).toContain('L2')
-    expect(wrapper.text()).toContain('L3')
-    expect(wrapper.text()).toContain('courses.detail.earnedLabel')
-    expect(wrapper.text()).toContain('courses.detail.readyLabel')
+    // Each linked skill shows its Bloom steps: HTTP earned at Understand, SQL not yet earned with Apply as its aim.
+    const [http, sql] = wrapper.findAll('button.cd-skill-row').map(row => row.find('[data-bloom-steps]'))
+    expect(http!.findAll('i.on')).toHaveLength(2)
+    expect(http!.find('i.current').exists()).toBe(true)
+    expect(http!.text()).toContain('common.bloom.understand')
+    expect(sql!.findAll('i.on')).toHaveLength(0)
+    expect(sql!.findAll('i').findIndex(step => step.classes('aim'))).toBe(2)
+    expect(sql!.text()).toContain('skills.bloomSteps.notEarned')
     expect(wrapper.text()).toContain('SQL Sandbox')
     expect(wrapper.text()).not.toContain('stake_test1u…utuvsr')
     expect(wrapper.text()).toContain('common.byline.fallback.instructor')

@@ -49,7 +49,7 @@ function report(label: string, tasks: { cpu: number[]; wall: number[]; harness: 
 test('a 1,500-skill atlas pans without a main-thread task over 50 ms', async ({ page, browser, browserName }, testInfo) => {
   test.skip(browserName !== 'chromium', 'Main-thread task timing comes from a Chromium trace.')
   await page.goto('/tests/desktop-ui/?screen=personal-atlas&view=detailed&scenario=scale')
-  await page.getByRole('tab', { name: 'My Graph', exact: true }).click()
+  await page.getByRole('tab', { name: 'Graph', exact: true }).click()
   const atlas = page.locator('.fixture-page .atlas')
   await expect(atlas.getByRole('heading', { name: /1,?500 loaded skills/ })).toBeVisible()
   await atlas.getByRole('button', { name: 'Explore Computer Science', exact: true }).click()
@@ -77,7 +77,7 @@ test('a 1,500-skill atlas pans without a main-thread task over 50 ms', async ({ 
 test('a 1,500-skill Simple view pans and zooms without a main-thread task over 50 ms', async ({ page, browser, browserName }, testInfo) => {
   test.skip(browserName !== 'chromium', 'Main-thread task timing comes from a Chromium trace.')
   await page.goto('/tests/desktop-ui/?screen=personal-atlas&view=simple&scenario=scale')
-  await page.getByRole('tab', { name: 'My Graph', exact: true }).click()
+  await page.getByRole('tab', { name: 'Graph', exact: true }).click()
   const atlas = page.locator('.fixture-page .atlas')
   await expect(atlas.getByRole('heading', { name: /1,?500 loaded skills/ })).toBeVisible()
   const map = atlas.locator('.atlas-map.is-web')

@@ -84,7 +84,7 @@ afterEach(() => {
 
 it('accepts only the skills page tabs from outside values', async () => {
   const { isAtlasTab } = await import('@/composables/useSkillAtlas')
-  expect(['credentials', 'graph', 'browse'].every(isAtlasTab)).toBe(true)
+  expect(['skills', 'credentials', 'graph', 'browse'].every(isAtlasTab)).toBe(true)
   expect(['Graph', '', 'settings', null, 1].some(isAtlasTab)).toBe(false)
 })
 
@@ -122,7 +122,7 @@ describe('shared skill atlas state', () => {
     expect(atlas.model.value).toBeNull()
     expect(atlas.pageView.value.selectedSkillId).toBeNull()
     expect(atlas.pageView.value.camera).toBeNull()
-    expect(atlas.skillsTab.value).toBe('credentials')
+    expect(atlas.skillsTab.value).toBe('skills')
     expect(atlas.modalOpen.value).toBe(false)
     await locking
     did = 'did:b'
@@ -446,7 +446,7 @@ describe('shared skill atlas state', () => {
     expect(atlas.model.value).toBeNull()
     expect(atlas.pageView.value).toMatchObject({ camera: null, query: '', selectedSkillId: null })
     expect(atlas.modalView.value).toMatchObject({ query: '', unassignedFocused: false })
-    expect(atlas.skillsTab.value).toBe('credentials')
+    expect(atlas.skillsTab.value).toBe('skills')
     expect(atlas.modalOpen.value).toBe(false)
     expect(atlas.feedback.value).toBeNull()
   })

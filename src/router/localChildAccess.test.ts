@@ -13,6 +13,9 @@ const lock = vi.fn(async () => { unlocked.value = false })
 vi.mock('@/composables/useProfiles', async (original) => ({ ...await original<typeof import('@/composables/useProfiles')>(), useProfiles: () => ({
   initialized: ref(true), isUnlocked: unlocked, activeProfile: profile, lockProfile: lock,
 }) }))
+vi.mock('@/composables/useSkillBloom', () => ({
+  useSkillBloom: () => ({ earned: () => null, aim: () => null, known: () => false, name: () => '' }),
+}))
 vi.mock('@/composables/useAccountStatus', () => ({ useAccountStatus: () => ({
   loaded: ref(true), status: account, isPendingGuardian: pending,
   hasRole: () => !account.value.is_minor, refreshAccountStatus: vi.fn(),

@@ -70,7 +70,7 @@
     "title": "Let employers find you",
     "description": "A talent index is where employers search for people with particular verified skills. Ticking a skill means an employer looking for that skill can find you — not just that the skill appears somewhere. Anyone with access to the index can search it.",
     "nothingSelected": "You haven't chosen any skills. You won't appear in a talent index, and no employer can find you through one.",
-    "noSkills": "You don't have any verified skills yet. Once you earn one, it will appear here as something you can choose to be findable by.",
+    "noSkills": "You don't have any skills to list yet. Once you add or earn one, it will appear here as something you can choose to be findable by.",
     "skillsHeading": "Skills employers could find you by",
     "identityHeading": "Your name and bio",
     "includeDisplayName": "Include my display name",
@@ -83,7 +83,8 @@
     "saving": "Saving…",
     "saved": "Saved.",
     "saveFailed": "Couldn't save: {error}",
-    "withdrawNote": "A listing expires after 30 days. Untick a skill and it goes from the next listing; stop entirely and you drop out of the index without having to ask anyone to remove you."
+    "withdrawNote": "A listing expires after 30 days. Untick a skill and it goes from the next listing; stop entirely and you drop out of the index without having to ask anyone to remove you.",
+    "loadFailed": "Your skills couldn't be read just now."
   },
   "exchange": {
     "liveView": "Sentinel Dev · ⌘⇧S",

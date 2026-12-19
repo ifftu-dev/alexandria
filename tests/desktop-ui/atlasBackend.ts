@@ -200,6 +200,9 @@ export function atlasBackend(scenario: AtlasScenario | null = null, options: Atl
       case 'recompute_all': return 0
       case 'compute_learning_path': return { steps: [], total: 0, earned_count: 0, goal_skill_ids: args?.goalSkillIds ?? [] }
       case 'assessment_plan_goal': return { steps: [] }
+      // The Credentials tab names each issuer.
+      case 'resolve_display_names': return { 'did:fixture:issuer': 'Fixture Academy' }
+      case 'resolve_profiles': return {}
       default: state.unexpected.push(command); throw new Error(`Unexpected atlas fixture IPC: ${command}`)
     }
   }

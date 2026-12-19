@@ -1,19 +1,9 @@
 {
-  "index": {
-    "title": "My Skill Graph",
-    "subtitle": "Your personal map of skills — built from what you've earned, what you can start next, and what each skill builds on.",
-    "fromResume": "+ From resume"
-  },
   "tabs": {
-    "graph": "My Graph",
-    "browse": "Browse Skills",
-    "credentials": "My Credentials"
-  },
-  "stats": {
-    "earned": "Earned",
-    "available": "Available",
-    "locked": "Locked",
-    "total": "All Skills"
+    "graph": "Graph",
+    "browse": "Browse",
+    "credentials": "Credentials",
+    "mySkills": "My skills"
   },
   "browse": {
     "searchPlaceholder": "Search skills by name, description, or level…",
@@ -78,7 +68,9 @@
       "alternative": "Alternative"
     },
     "relatedContent": "Related content",
-    "relatedOpinions": "Discussions in this field"
+    "relatedOpinions": "Discussions in this field",
+    "assessNext": "Assess for the next level",
+    "orCourse": "or learn it in a course below"
   },
   "bootstrap": {
     "title": "Add your skills",
@@ -155,9 +147,6 @@
     "prerequisites": "Prerequisites",
     "dependents": "Dependents",
     "notLoaded": "Not loaded",
-    "currentBloom": "Current earned Bloom",
-    "intrinsicBloom": "Learning-outcome Bloom",
-    "unavailable": "Unavailable",
     "unassigned": "Unassigned",
     "unknownField": "Unnamed field ({id})",
     "selectPrompt": "Select a skill to explore its evidence and connections.",
@@ -233,5 +222,42 @@
     "webHelp": "Lines run from what a skill builds on to what builds on it. Scroll or pinch to zoom, drag the background to pan, and drag a dot to move it. Click a skill to select it and double-click to open it. On the keyboard: arrows move between skills, Enter selects a skill and opens the selected one, Shift with an arrow pans, plus and minus zoom, 0 fits the graph, and {key} searches.",
     "searchMore": "{count} more in the full list below",
     "mapHint": "Scroll to zoom · Drag to pan · {key} to search"
+  },
+  "bloomSteps": {
+    "label": "Bloom level {level}, step {step} of {total}",
+    "labelNone": "Bloom level: not yet earned",
+    "aimLabel": "This skill aims for {level}",
+    "notEarned": "Not yet earned",
+    "of": "{step}/{total}",
+    "aim": "aim {level}",
+    "yourLevel": "Your level"
+  },
+  "page": {
+    "addEvidence": "Add evidence",
+    "shareNothing": "Earn or import a credential to share it."
+  },
+  "summary": {
+    "skills": "Skills",
+    "selfReported": "{count} self-reported",
+    "noneYet": "none yet",
+    "verified": "Verified",
+    "verifiedSub": "assessed or issued",
+    "readyNext": "Ready next",
+    "readyNextSub": "prerequisites met",
+    "credentials": "Credentials",
+    "credentialsSub": "on this device"
+  },
+  "next": {
+    "eyebrow": "Do this next",
+    "verifyTitle": "Verify {name}",
+    "verifyBody": "It is self-reported. A short assessment turns it into a credential others can check.",
+    "verifyCourseBody": "It is self-reported. A course that assesses it turns it into a credential others can check.",
+    "takeAssessment": "Take the assessment",
+    "findCourse": "Find a course",
+    "firstTitle": "Add your first skill",
+    "firstBody": "Import a resume or certificate, or earn a skill in a course.",
+    "firstAction": "Import a resume",
+    "learnTitle": "Learn {name}",
+    "learnBody": "You have earned every skill it builds on."
   }
 }

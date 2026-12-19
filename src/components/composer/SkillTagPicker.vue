@@ -4,6 +4,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { AppBadge } from '@/components/ui'
+import { bloomName, bloomRank } from '@/utils/bloom'
 import type { ElementSkillTag, SkillInfo } from '@/types'
 
 const props = defineProps<{ elementId: string }>()
@@ -101,7 +102,7 @@ async function untag(skillId: string) {
             @click="tag(skill)"
           >
             <span class="truncate">{{ skill.name }}</span>
-            <AppBadge size="xs">{{ skill.bloom_level }}</AppBadge>
+            <AppBadge size="xs">{{ $t(`common.bloom.${bloomName(bloomRank(skill.bloom_level))}`) }}</AppBadge>
           </button>
         </div>
       </div>

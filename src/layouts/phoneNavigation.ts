@@ -42,7 +42,7 @@ export const routeTitles: Readonly<Record<string, MessageKey>> = {
   home: 'nav.primary.home',
   tutoring: 'nav.sections.liveTutoring',
   classrooms: 'nav.sections.classrooms',
-  skills: 'nav.sections.skillGraph',
+  skills: 'nav.primary.skills',
   'instructor-team': 'instructor.workspace.team',
   courses: 'courses.index.title',
   'course-detail': 'courses.index.title',

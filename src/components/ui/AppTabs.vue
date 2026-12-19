@@ -10,9 +10,11 @@ interface Tab {
 interface Props {
   tabs: Tab[]
   modelValue: string
+  /** `underline` draws a page-level tab bar with pill counts. */
+  variant?: 'segmented' | 'underline'
 }
 
-const props = defineProps<Props>()
+const props = withDefaults(defineProps<Props>(), { variant: 'segmented' })
 const emit = defineEmits<{ 'update:modelValue': [key: string] }>()
 
 const list = ref<HTMLElement | null>(null)
@@ -43,7 +45,7 @@ function onKeydown(event: KeyboardEvent, index: number) {
 </script>
 
 <template>
-  <div ref="list" class="tabs" role="tablist">
+  <div ref="list" class="tabs" :class="{ 'tabs--underline': variant === 'underline' }" role="tablist">
     <button
       v-for="(tab, index) in tabs"
       :key="tab.key"
@@ -59,7 +61,7 @@ function onKeydown(event: KeyboardEvent, index: number) {
       {{ tab.label }}
       <span
         v-if="tab.count !== undefined"
-        class="ms-1 text-xs opacity-70"
+        class="tab-count"
       >{{ tab.count }}</span>
     </button>
   </div>

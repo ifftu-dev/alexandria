@@ -5,10 +5,14 @@ import { useRoute, useRouter } from 'vue-router'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { useSkillAtlas } from '@/composables/useSkillAtlas'
 import { useGoals } from '@/composables/useGoals'
-import { AppBadge, EmptyState } from '@/components/ui'
+import { AppBadge, AppButton, EmptyState } from '@/components/ui'
+import BloomSteps from '@/components/skills/BloomSteps.vue'
+import { kindOfType } from '@/components/credential/credentialKind'
+import { useSkillAssessment } from '@/composables/useSkillAssessment'
+import { useSkillBloom } from '@/composables/useSkillBloom'
 import CourseCard from '@/components/course/CourseCard.vue'
 import { extractSkillClaim, issuerDid, type SkillDetail, type VerifiableCredential, type Course, type OpinionRow } from '@/types'
-import { BLOOM_ORDER, bloomBadge } from '@/utils/bloom'
+import { bloomName, bloomRank } from '@/utils/bloom'
 
 const { invoke } = useLocalApi()
 const { t } = useI18n()
@@ -130,6 +134,21 @@ async function load() {
 
 watch(skillId, () => { void load() }, { immediate: true })
 
+// Your level: the best credential's Bloom rank against the level the skill aims for.
+const bloom = useSkillBloom()
+const { canAssess } = useSkillAssessment(() => skillId.value)
+const levelName = (level: string | number) => t(`common.bloom.${bloomName(typeof level === 'number' ? level : bloomRank(level))}`)
+const claimRank = (vc: VerifiableCredential) => {
+  const claim = extractSkillClaim(vc.credentialSubject)
+  return claim ? Math.min(5, Math.max(0, Math.round(claim.level))) : null
+}
+const earnedRank = computed(() => (bestCredential.value ? claimRank(bestCredential.value) : null))
+const levelAction = computed(() => {
+  if (!canAssess.value) return { label: t('skills.next.findCourse'), run: () => router.push({ path: '/courses', query: { skillId: skillId.value } }) }
+  const label = earnedRank.value !== null && earnedRank.value < 5 ? t('skills.detail.assessNext') : t('skills.next.takeAssessment')
+  return { label, run: () => router.push(`/assessment/${skillId.value}`) }
+})
+
 function goToSkill(id: string) {
   router.push(`/skills/${id}`)
 }
@@ -247,19 +266,22 @@ const relationLabels: Record<string, string> = {
       <div class="card p-5">
         <div class="flex items-start justify-between gap-4">
           <div class="min-w-0 flex-1">
-            <div class="flex items-center gap-3 mb-2">
-              <h1 class="text-xl font-bold text-foreground">
-                {{ detail.skill.name }}
-              </h1>
-              <AppBadge
-                :variant="bloomBadge(detail.skill.bloom_level)"
-              >
-                {{ detail.skill.bloom_level }}
-              </AppBadge>
-            </div>
+            <h1 class="mb-2 text-xl font-bold text-foreground">
+              {{ detail.skill.name }}
+            </h1>
             <p v-if="detail.skill.description" class="text-sm text-muted-foreground mb-3 max-w-2xl">
               {{ detail.skill.description }}
             </p>
+
+            <!-- Your level against the level this skill aims for -->
+            <section class="my-4 max-w-xl rounded-xl border border-border bg-muted/30 p-4" data-testid="skill-your-level">
+              <h2 class="mb-3 text-sm font-semibold text-foreground">{{ $t('skills.bloomSteps.yourLevel') }}</h2>
+              <BloomSteps :earned="earnedRank" :aim="bloomRank(detail.skill.bloom_level)" />
+              <div class="mt-4 flex flex-wrap items-center gap-3">
+                <AppButton size="sm" @click="levelAction.run()">{{ levelAction.label }}</AppButton>
+                <span v-if="canAssess && relatedCourses.length" class="text-xs text-muted-foreground">{{ $t('skills.detail.orCourse') }}</span>
+              </div>
+            </section>
 
             <!-- Stat pills -->
             <div class="mt-3 flex flex-wrap items-center gap-3">
@@ -285,7 +307,7 @@ const relationLabels: Record<string, string> = {
                 <svg class="w-3.5 h-3.5 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z" />
                 </svg>
-                {{ detail.skill.bloom_level }}
+                {{ levelName(detail.skill.bloom_level) }}
               </span>
             </div>
           </div>
@@ -319,9 +341,7 @@ const relationLabels: Record<string, string> = {
                 </svg>
                 <span class="text-sm truncate">{{ prereq.name }}</span>
               </div>
-              <AppBadge :variant="bloomBadge(prereq.bloom_level)" class="text-[0.6rem] flex-shrink-0">
-                {{ prereq.bloom_level }}
-              </AppBadge>
+              <BloomSteps class="shrink-0" size="sm" :earned="bloom.earned(prereq.id)" :aim="bloomRank(prereq.bloom_level)" />
             </div>
           </div>
         </div>
@@ -350,9 +370,7 @@ const relationLabels: Record<string, string> = {
                 </svg>
                 <span class="text-sm truncate">{{ dep.name }}</span>
               </div>
-              <AppBadge :variant="bloomBadge(dep.bloom_level)" class="text-[0.6rem] flex-shrink-0">
-                {{ dep.bloom_level }}
-              </AppBadge>
+              <BloomSteps class="shrink-0" size="sm" :earned="bloom.earned(dep.id)" :aim="bloomRank(dep.bloom_level)" />
             </div>
           </div>
         </div>
@@ -373,11 +391,9 @@ const relationLabels: Record<string, string> = {
             class="flex items-center justify-between rounded-lg px-3 py-2.5 cursor-pointer transition-all hover:bg-muted/40"
             @click="goToSkill(rel.skill_id)"
           >
-            <div class="flex items-center gap-2 min-w-0">
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0">
               <span class="text-sm truncate">{{ rel.skill_name }}</span>
-              <AppBadge :variant="bloomBadge(rel.bloom_level)" class="text-[0.6rem]">
-                {{ rel.bloom_level }}
-              </AppBadge>
+              <BloomSteps size="sm" :earned="bloom.earned(rel.skill_id)" :aim="bloomRank(rel.bloom_level)" />
             </div>
             <span class="text-xs text-muted-foreground">
               {{ relationLabels[rel.relation_type] ?? rel.relation_type }}
@@ -432,14 +448,10 @@ const relationLabels: Record<string, string> = {
           >
             <div class="flex items-center justify-between mb-2 gap-3">
               <div class="min-w-0">
-                <AppBadge
-                  :variant="bloomBadge(BLOOM_ORDER[extractSkillClaim(vc.credentialSubject)?.level ?? 2] ?? 'apply')"
-                >
-                  {{ BLOOM_ORDER[extractSkillClaim(vc.credentialSubject)?.level ?? 2] ?? 'apply' }}
-                </AppBadge>
-                <span class="ms-2 text-sm font-medium text-foreground">
+                <BloomSteps class="mb-1" size="sm" :earned="claimRank(vc)" />
+                <p class="text-xs text-muted-foreground">
                   {{ $t('skills.detail.scorePct', { percent: ((extractSkillClaim(vc.credentialSubject)?.score ?? 0) * 100).toFixed(0) }) }}
-                </span>
+                </p>
               </div>
               <span class="text-xs text-muted-foreground font-mono">
                 {{ vc.validFrom.slice(0, 10) }}
@@ -447,7 +459,7 @@ const relationLabels: Record<string, string> = {
             </div>
             <div class="flex flex-wrap items-center gap-1.5 text-[10px]">
               <AppBadge v-if="vc.witness" variant="success">{{ $t('common.status.verified') }}</AppBadge>
-              <AppBadge variant="secondary">{{ vc.type[vc.type.length - 1] }}</AppBadge>
+              <AppBadge variant="secondary">{{ $t(kindOfType(vc.type).label) }}</AppBadge>
               <details v-if="vc.witness" class="text-[10px]">
                 <summary class="cursor-pointer text-muted-foreground">{{ $t('common.advanced.toggle') }}</summary>
                 <span class="text-muted-foreground font-mono">
@@ -457,8 +469,8 @@ const relationLabels: Record<string, string> = {
             </div>
           </div>
         </div>
-        <p v-if="bestCredential" class="mt-3 text-xs text-muted-foreground">
-          {{ $t('skills.detail.highest', { level: BLOOM_ORDER[extractSkillClaim(bestCredential.credentialSubject)?.level ?? 2] ?? 'apply' }) }}
+        <p v-if="earnedRank !== null" class="mt-3 text-xs text-muted-foreground">
+          {{ $t('skills.detail.highest', { level: levelName(earnedRank) }) }}
         </p>
       </div>
     </template>

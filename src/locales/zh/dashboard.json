@@ -56,14 +56,14 @@
       "viewAll": "查看全部",
       "next": "下一步：{name}",
       "ready": "你已准备就绪 🎉",
-      "add": "添加目标"
+      "add": "添加目标",
+      "progress": "{total} 项技能中已获得 {earned} 项"
     },
     "graph": {
       "title": "你的技能图谱",
       "hide": "隐藏 ▴",
       "expand": "展开 ▾",
       "empty": "还没有已证明的技能。完成课程获得凭证，它们就会显示在这里。",
-      "levelTitle": "技能等级：{level}",
       "manage": "管理可见性与教学"
     },
     "pill": {

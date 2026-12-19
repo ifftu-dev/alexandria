@@ -55,8 +55,6 @@
     "progressKpi": "Progress",
     "statusKpi": "Status",
     "earnedCount": "{count} earned",
-    "earnedLabel": "Earned",
-    "readyLabel": "Ready",
     "upNext": "Up next",
     "filterAll": "All",
     "noMatchingLessons": "No lessons match this filter.",

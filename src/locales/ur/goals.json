@@ -27,7 +27,9 @@
     "skillsClaimed": "Added {count} skill | Added {count} skills",
     "done": "Done",
     "goalAdded": "“{label}” اب آپ کے اہداف میں شامل ہے۔",
-    "goalRemoved": "“{label}” آپ کے اہداف سے ہٹا دیا گیا۔"
+    "goalRemoved": "“{label}” آپ کے اہداف سے ہٹا دیا گیا۔",
+    "goalSkill": "ہدف مہارت: {name}",
+    "goalSkillMore": "ہدف مہارتیں: {name} +{count}"
   },
   "picker": {
     "jobRole": "ملازمت کا کردار",

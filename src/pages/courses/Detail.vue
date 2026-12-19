@@ -20,7 +20,8 @@ import { useNetwork } from '@/composables/useNetwork'
 import { useCourseDownloads } from '@/composables/useCourseDownloads'
 import { parseDownloadError } from '@/utils/pluginDownload'
 import { sanitizeSvg } from '@/utils/sanitize'
-import { bloomRank, bloomName } from '@/utils/bloom'
+import { bloomRank } from '@/utils/bloom'
+import BloomSteps from '@/components/skills/BloomSteps.vue'
 import type {
   Course,
   Chapter,
@@ -50,7 +51,7 @@ const resolvedSkills = computed(() => {
   const nodes = new Map(atlas.model.value?.nodes.map(node => [node.skill.id, node]))
   return (course.value?.skill_ids ?? []).map(id => {
     const node = nodes.get(id)
-    return { id, name: node?.skill.name ?? id, bloomLevel: node?.skill.bloom_level, earned: node?.status === 'earned', known: !!node }
+    return { id, name: node?.skill.name ?? id, bloomLevel: node?.skill.bloom_level, earned: node?.status === 'earned', earnedRank: node?.earnedBloom?.rank ?? null, known: !!node }
   })
 })
 const previewPlugins = ref<RequiredPlugin[]>([])
@@ -948,21 +949,9 @@ function elementTypeLabel(elementType: string): string {
                   :class="skill.earned ? 'is-earned' : 'is-ready'"
                   aria-hidden="true"
                 />
-                <span class="text-xs font-medium text-foreground truncate flex-1 min-w-0">
-                  {{ skill.name }}
-                </span>
-                <span
-                  v-if="skill.bloomLevel"
-                  class="text-[10px] font-mono text-muted-foreground shrink-0"
-                  :title="t(`common.bloom.${bloomName(bloomRank(skill.bloomLevel))}`)"
-                >
-                  L{{ bloomRank(skill.bloomLevel) + 1 }}
-                </span>
-                <span
-                  v-if="skill.known" class="text-[11px] font-medium shrink-0"
-                  :class="skill.earned ? 'text-success' : 'text-muted-foreground'"
-                >
-                  {{ skill.earned ? $t('courses.detail.earnedLabel') : $t('courses.detail.readyLabel') }}
+                <span class="flex min-w-0 flex-1 flex-col gap-1">
+                  <span class="truncate text-xs font-medium text-foreground">{{ skill.name }}</span>
+                  <BloomSteps v-if="skill.known" size="sm" :earned="skill.earnedRank" :aim="skill.bloomLevel ? bloomRank(skill.bloomLevel) : null" />
                 </span>
               </button>
             </div>
