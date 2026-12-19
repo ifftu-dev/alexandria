@@ -10,6 +10,8 @@ use crate::plugins::registry::PreparedGrader;
 use crate::profile::scope::ProfileState as State;
 use crate::AppState;
 
+use super::dev_seed_people as people;
+
 pub(crate) const fn enabled() -> bool {
     cfg!(any(debug_assertions, feature = "dev-seeding"))
 }
@@ -116,6 +118,25 @@ pub(super) fn owner(conn: &Connection) -> Result<String, String> {
     )
     .map_err(|e| e.to_string())
 }
+/// The `courses` row id a course, video course or tutorial seed installs.
+pub(super) fn course_row_id(conn: &Connection, seed: &str) -> Result<String, String> {
+    let (kind, key) = seed.split_once(':').ok_or("Invalid seed")?;
+    let namespace = match kind {
+        "video" => "example-video-course-v1",
+        "tutorial" => "dev-seed-tutorial-v1",
+        _ => "example-course-v1",
+    };
+    Ok(entity_id(&[namespace, &owner(conn)?, key]))
+}
+pub(super) fn classroom_row_id(conn: &Connection, seed: &str) -> Result<String, String> {
+    let (kind, key) = seed.split_once(':').ok_or("Invalid seed")?;
+    let owner = owner(conn)?;
+    Ok(if kind == "joined-classroom" {
+        people::joined_classroom_id(&owner, key)
+    } else {
+        entity_id(&["example-classroom-v1", &owner, key])
+    })
+}
 pub(super) fn catalog(db: &Database) -> Result<Vec<SeedResource>, String> {
     let author = owner(db.conn())?;
     let mut items = vec![];
@@ -181,6 +202,19 @@ pub(super) fn catalog(db: &Database) -> Result<Vec<SeedResource>, String> {
             )?,
         );
     }
+    for tutorial in people::TUTORIALS {
+        let id = format!("tutorial:{}", tutorial.key);
+        let (title, description) = people::tutorial_summary(tutorial)?;
+        let installed = exists(db.conn(), "courses", "id", &course_row_id(db.conn(), &id)?)?;
+        add(
+            id,
+            format!("{title} (tutorial)"),
+            "Courses",
+            format!("Demo teaching team. {description}"),
+            vec![format!("media:{}", tutorial.media_id)],
+            installed,
+        );
+    }
     let resources: serde_json::Value =
         serde_json::from_str(include_str!("../../../demo-world/content/resources.json"))
             .map_err(|e| e.to_string())?;
@@ -231,6 +265,23 @@ pub(super) fn catalog(db: &Database) -> Result<Vec<SeedResource>, String> {
                 exists(db.conn(), table, column, &row_id)?,
             );
         }
+    }
+    for room in people::JOINED_CLASSROOMS {
+        let id = format!("joined-classroom:{}", room.key);
+        let installed = exists(
+            db.conn(),
+            "classrooms",
+            "id",
+            &classroom_row_id(db.conn(), &id)?,
+        )?;
+        add(
+            id,
+            room.name.into(),
+            "Classrooms",
+            format!("{} Demo owner and moderators.", room.description),
+            vec![],
+            installed,
+        );
     }
     for video in super::demo_resources::lesson_videos()? {
         let cid = super::demo_resources::media_cid(&video.id)?;
@@ -323,6 +374,38 @@ pub(super) fn catalog(db: &Database) -> Result<Vec<SeedResource>, String> {
             (*body).into(),
             vec![],
             exists(db.conn(), "developer_discussion_drafts", "id", id)?,
+        );
+    }
+    for thread in people::THREADS {
+        let field_name =
+            subject_field_name(db.conn(), thread.field)?.unwrap_or_else(|| thread.field.into());
+        add(
+            format!("thread:{}", thread.key),
+            thread.title.into(),
+            "Discussions",
+            format!("{field_name} · Example post with demo authors, comments and votes. Stays on this device."),
+            vec![],
+            exists(
+                db.conn(),
+                "discussion_items",
+                "id",
+                &people::thread_id(thread.key),
+            )?,
+        );
+    }
+    for call in people::CALLS {
+        add(
+            format!("call:{}", call.key),
+            call.title.into(),
+            "Tutoring",
+            "Finished example call with a demo host or guests.".into(),
+            vec![],
+            exists(
+                db.conn(),
+                "tutoring_sessions",
+                "id",
+                &people::call_id(call.key),
+            )?,
         );
     }
     for (key, field, title, body) in PROPOSALS {
@@ -439,10 +522,26 @@ fn install_prepared(
     match kind {
         "course" => {
             super::demo_courses::import_selected(db.conn(), id == "course_plugin_demo", Some(id))?;
+            people::credit_course(db.conn(), &item.id, &course_row_id(db.conn(), &item.id)?)?;
         }
         "video" | "classroom" | "media" | "thumbnail" => {
-            super::demo_resources::install_selected_rows(db.conn(), Some(&item.id))?
+            super::demo_resources::install_selected_rows(db.conn(), Some(&item.id))?;
+            if kind == "video" {
+                people::credit_course(db.conn(), &item.id, &course_row_id(db.conn(), &item.id)?)?;
+            } else if kind == "classroom" {
+                people::credit_classroom(
+                    db.conn(),
+                    &item.id,
+                    &classroom_row_id(db.conn(), &item.id)?,
+                )?;
+            }
         }
+        "tutorial" => {
+            people::install_tutorial(db.conn(), id, &course_row_id(db.conn(), &item.id)?)?
+        }
+        "joined-classroom" => people::install_joined_classroom(db.conn(), id)?,
+        "thread" => people::install_thread(db.conn(), id)?,
+        "call" => people::install_call(db.conn(), id)?,
         "plugin" => {
             let bundle = crate::plugins::builtins::BUILTIN_PLUGINS
                 .iter()
@@ -739,11 +838,20 @@ mod tests {
         crate::db::bundled::install_foundation(db.conn()).unwrap();
         db.conn()
             .execute(
-                "INSERT INTO local_identity (id,stake_address,payment_address) VALUES (1,?1,'key')",
+                "INSERT INTO local_identity (id,stake_address,payment_address,display_name,username,visibility) VALUES (1,?1,'key','Local Tester','local_tester','public')",
                 [author],
             )
             .unwrap();
+        crate::settings::SettingsStore::set(
+            db.conn(),
+            crate::settings::registry::keys::IDENTITY_LOCAL_DID,
+            format!("did:peer:4test-{author}"),
+        )
+        .unwrap();
         db
+    }
+    fn query<T: rusqlite::types::FromSql>(db: &Database, sql: &str) -> T {
+        db.conn().query_row(sql, [], |r| r.get(0)).unwrap()
     }
     fn count(db: &Database, table: &str) -> i64 {
         db.conn()
@@ -825,19 +933,229 @@ mod tests {
         for item in &selected {
             install(&db, dir.path(), item).unwrap();
         }
-        assert_eq!(count(&db, "courses"), 12);
-        assert_eq!(count(&db, "classrooms"), 3);
+        assert_eq!(count(&db, "courses"), 14);
+        assert_eq!(count(&db, "classrooms"), 4);
         assert_eq!(
             count(&db, "plugin_installed"),
             crate::plugins::builtins::BUILTIN_PLUGINS.len() as i64
         );
         assert_eq!(count(&db, "question_banks"), 25);
         assert_eq!(count(&db, "developer_discussion_drafts"), 15);
+        assert_eq!(count(&db, "discussion_items"), 21);
+        assert_eq!(count(&db, "tutoring_sessions"), 4);
         assert_eq!(count(&db, "discussion_events"), 0);
         assert_eq!(count(&db, "assessment_attempts"), 0);
         assert_eq!(count(&db, "credentials"), 0);
         assert_eq!(count(&db, "enrollments"), 0);
+        assert_eq!(count(&db, "peer_profiles"), 0);
         assert!(catalog(&db).unwrap().iter().all(|i| i.installed));
+    }
+
+    fn install_all(db: &Database) {
+        let dir = tempfile::tempdir().unwrap();
+        let items = catalog(db).unwrap();
+        for item in plan(
+            &items,
+            &items.iter().map(|r| r.id.clone()).collect::<Vec<_>>(),
+        )
+        .unwrap()
+        {
+            install(db, dir.path(), &item).unwrap();
+        }
+    }
+    const PEOPLE_TABLES: &[&str] = &[
+        "courses",
+        "course_chapters",
+        "course_elements",
+        "classrooms",
+        "classroom_members",
+        "discussion_items",
+        "discussion_votes",
+        "tutoring_sessions",
+    ];
+
+    #[test]
+    fn seeded_classrooms_stay_off_the_classroom_sync() {
+        use crate::classroom::sync;
+        let db = profile("people");
+        install_all(&db);
+        assert_eq!(
+            count(&db, "classrooms"),
+            query::<i64>(
+                &db,
+                "SELECT count(*) FROM classrooms WHERE owner_key IS NULL AND id_nonce IS NULL"
+            ),
+            "no seeded classroom has an owner key to sync under"
+        );
+        assert!(sync::wanted_topics(db.conn()).unwrap().is_empty());
+        let wallet = crate::crypto::wallet::generate_wallet().unwrap();
+        let mut keys = sync::LocalKeys::from_wallet(&wallet);
+        keys.stake_address = "people".into();
+        let events = sync::plan(
+            db.conn(),
+            &keys,
+            &mut sync::Pacing::default(),
+            sync::now_secs(),
+        )
+        .unwrap();
+        assert!(events.is_empty(), "nothing is announced or requested");
+        assert_eq!(
+            members_with_username(&db),
+            vec![
+                ("amara_okafor".to_string(), Some("Amara Okafor".to_string())),
+                ("ravi_k".to_string(), None)
+            ]
+        );
+    }
+
+    fn members_with_username(db: &Database) -> Vec<(String, Option<String>)> {
+        let mut stmt = db
+            .conn()
+            .prepare(
+                "SELECT DISTINCT username, display_name FROM classroom_members \
+                 WHERE username IN ('amara_okafor', 'ravi_k') ORDER BY username",
+            )
+            .unwrap();
+        stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap()
+    }
+
+    #[test]
+    fn demo_people_show_on_cards_and_reseeding_never_duplicates() {
+        let db = profile("people");
+        install_all(&db);
+        let before: Vec<i64> = PEOPLE_TABLES.iter().map(|t| count(&db, t)).collect();
+        install_all(&db);
+        let after: Vec<i64> = PEOPLE_TABLES.iter().map(|t| count(&db, t)).collect();
+        assert_eq!(before, after, "re-running every seed adds no rows");
+
+        let courses =
+            |sql: &str| -> i64 { query(&db, &format!("SELECT count(*) FROM courses WHERE {sql}")) };
+        assert_eq!(courses("json_array_length(co_instructors_json) = 1"), 5);
+        assert_eq!(
+            courses("json_array_length(co_instructors_json) >= 3"),
+            2,
+            "two cards show +N"
+        );
+        assert_eq!(
+            courses("author_address != 'people'"),
+            4,
+            "four courses are someone else's"
+        );
+        assert_eq!(
+            courses("author_address != 'people' AND creator_did IS NOT NULL"),
+            0
+        );
+        assert_eq!(courses("kind = 'tutorial'"), 2);
+        assert_eq!(
+            courses("kind = 'tutorial' AND author_address != 'people'"),
+            1
+        );
+        let ml: (String, String) = db
+            .conn()
+            .query_row(
+                "SELECT author_name, author_username FROM courses WHERE title LIKE 'Machine Learning%'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(ml, ("Mei Lin".into(), "meilin".into()));
+        let roster: Vec<crate::domain::people::PersonRef> = serde_json::from_str(&query::<String>(
+            &db,
+            "SELECT co_instructors_json FROM courses WHERE json_array_length(co_instructors_json) = 4",
+        ))
+        .unwrap();
+        assert!(roster
+            .iter()
+            .any(|p| p.display_name.is_none() && p.username.as_deref() == Some("ravi_k")));
+        assert!(roster
+            .iter()
+            .any(|p| p.display_name.is_none() && p.username.is_none()));
+        assert!(roster
+            .iter()
+            .all(|p| p.did.as_deref().is_some_and(people::is_placeholder_did)));
+
+        let members = |sql: &str| -> i64 {
+            query(
+                &db,
+                &format!("SELECT count(*) FROM classroom_members WHERE {sql}"),
+            )
+        };
+        assert_eq!(
+            query::<i64>(&db, "SELECT max(n) FROM (SELECT count(*) n FROM classroom_members WHERE role='moderator' GROUP BY classroom_id)"),
+            2
+        );
+        assert_eq!(members("stake_address = 'people' AND role = 'member'"), 1);
+        assert_eq!(
+            query::<i64>(
+                &db,
+                "SELECT count(*) FROM classrooms WHERE owner_address != 'people'"
+            ),
+            1
+        );
+
+        let threads =
+            crate::db::discussions::list(db.conn(), "did:peer:4test-people", None, None, "new", 0)
+                .unwrap();
+        assert_eq!(threads.len(), 7);
+        assert!(threads
+            .iter()
+            .any(|t| t.author_did == "did:peer:4test-people"));
+        assert!(threads
+            .iter()
+            .any(|t| t.score == 31 && t.my_vote == 1 && t.comment_count == 4));
+        assert!(threads.iter().any(|t| t.score < 0));
+        assert!(threads
+            .iter()
+            .all(|t| crate::db::discussions::is_local_example(db.conn(), &t.id).unwrap()));
+        assert!(
+            query::<i64>(
+                &db,
+                "SELECT count(DISTINCT author_did) FROM discussion_items"
+            ) >= 6,
+            "several people write posts and comments"
+        );
+
+        assert_eq!(
+            query::<i64>(
+                &db,
+                "SELECT count(*) FROM tutoring_sessions WHERE host_did = 'did:peer:4test-people'"
+            ),
+            1
+        );
+        assert_eq!(
+            query::<i64>(&db, "SELECT count(*) FROM tutoring_sessions WHERE host_did IS NOT NULL AND host_did != 'did:peer:4test-people'"),
+            0
+        );
+        assert_eq!(count(&db, "discussion_events"), 0);
+        assert_eq!(count(&db, "peer_profiles"), 0);
+        assert_eq!(count(&db, "credentials"), 0);
+        assert_eq!(count(&db, "enrollments"), 0);
+    }
+
+    #[test]
+    fn release_built_in_data_creates_no_people() {
+        let db = profile("release");
+        super::super::demo_courses::import_selected(db.conn(), false, None).unwrap();
+        super::super::demo_courses::import_selected(db.conn(), true, None).unwrap();
+        super::super::demo_resources::install_selected_rows(db.conn(), None).unwrap();
+        crate::db::bundled::install_foundation(db.conn()).unwrap();
+        assert!(count(&db, "courses") > 0);
+        assert!(count(&db, "classrooms") > 0);
+        for (what, sql) in [
+            ("course by someone else", "SELECT count(*) FROM courses WHERE author_address != 'release'"),
+            ("co-instructor", "SELECT count(*) FROM courses WHERE co_instructors_json IS NOT NULL AND co_instructors_json != '[]'"),
+            ("classroom member", "SELECT count(*) FROM classroom_members WHERE stake_address != 'release'"),
+            ("discussion post", "SELECT count(*) FROM discussion_items"),
+            ("call", "SELECT count(*) FROM tutoring_sessions"),
+            ("profile", "SELECT count(*) FROM peer_profiles"),
+            ("credential", "SELECT count(*) FROM credentials"),
+            ("enrollment", "SELECT count(*) FROM enrollments"),
+        ] {
+            assert_eq!(query::<i64>(&db, sql), 0, "release data created a {what}");
+        }
     }
     #[test]
     fn proposal_drafts_cover_every_bundled_subject_field_and_bind_to_it() {

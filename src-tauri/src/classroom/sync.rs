@@ -876,13 +876,15 @@ impl Pacing {
 }
 
 /// The classrooms this device should listen to: those it is in and those
-/// it asked to join.
+/// it asked to join. A classroom without an owner key (a dev seed) has no
+/// one to sync with and stays off the network.
 pub fn wanted_topics(conn: &Connection) -> Result<Vec<String>, String> {
     let mut stmt = conn
         .prepare(
             "SELECT c.id FROM classrooms c \
              JOIN local_identity li ON li.id = 1 \
-             WHERE c.status = 'active' AND (c.owner_address = li.stake_address OR EXISTS ( \
+             WHERE c.status = 'active' AND c.owner_key IS NOT NULL \
+               AND (c.owner_address = li.stake_address OR EXISTS ( \
                SELECT 1 FROM classroom_members m \
                WHERE m.classroom_id = c.id AND m.stake_address = li.stake_address)) \
              UNION SELECT classroom_id FROM classroom_joins WHERE status = 'pending'",
