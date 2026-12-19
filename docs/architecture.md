@@ -1,7 +1,7 @@
 # Alexandria — Architecture
 
 Status: live
-Updated: 2026-12-12
+Updated: 2026-12-19
 
 > Offline-first, trustless, multi-platform.
 
@@ -63,7 +63,7 @@ central API, no hosted database, and no Docker infrastructure.
 |  |                | cmds    |  +----------------+  |  |
 |  |  Vue pages     |         |  |   SQLite DB    |  |  |
 |  |  + components |         |  |  local schema  |  |  |
-|  |  + composables|         |  |   27 migrations|  |  |
+|  |  + composables|         |  |   82 migrations|  |  |
 |  +----------------+         |  +----------------+  |  |
 |                             |                      |  |
 |                             |  +----------------+  |  |
@@ -395,6 +395,11 @@ segments are sent over the encrypted iroh room gossip channel with the internal
 `ALXTR1` prefix; this is not a libp2p global gossip topic. Tutoring retains the
 caption list in memory and clears it when the room is left.
 
+Each participant announces its room display name over the same channel, with a
+`host` flag set by the device that opened the room. The session row keeps the
+host's DID and name (a hosting device records its own) and up to eight guest
+names, so past sessions can say who hosted and who came.
+
 The interview assistant reuses that transport but persists a separate record in
 the active profile's SQLCipher database. A remote caption becomes an interview
 transcript segment only after it is matched to a participant who consented to
@@ -430,7 +435,7 @@ When resolving content by CID or hash:
 
 ### Content Types
 
-- **Course documents**: Signed JSON with chapters, elements, content hashes
+- **Course documents**: Signed JSON with chapters, elements, content hashes and the teaching roster (owner, then co-instructors)
 - **User profiles**: Signed JSON with display name, bio, avatar CID, skills
 - **Standards package archives**: one SCORM or cmi5 archive per package element, addressed by the BLAKE3 hash of its bytes. A published course's archives are fetched by hash like its other content.
 
@@ -812,6 +817,9 @@ Note: `tutoring` has platform-specific variants. Desktop and Android share the f
 - Only derived integrity scores (0.0-1.0) are stored and transmitted otherwise
 - Cross-device sync is encrypted with a key derived from the wallet signing key
 - Public gossip contains only evidence scores and governance actions — no personal data beyond stake addresses
+- Published course documents and discussion events carry the name their author
+  chose to publish: the display name, and the username only while the profile
+  is public. Teaching assistants are never named in a course document.
 - Interview plans, participant names, transcripts, notes, and summaries remain in
   the active profile's SQLCipher database and are excluded from cross-device
   sync and global gossip. Only participant-enabled final caption text and the

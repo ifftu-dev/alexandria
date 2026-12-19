@@ -63,6 +63,9 @@ and this project loosely follows [Semantic Versioning](https://semver.org/spec/v
 
 ### Changed
 
+- **Home has two learning sections, Courses and Tutorials**, in-progress items
+  first; Recommended and the unused "continue learning" count option are gone.
+  The resume banner shows the cover, progress and next lesson.
 - **Live tutoring now shares its session shell with interviews** — participant
   tiles, media controls, and connection diagnostics use reusable components;
   the existing ticket/QR invite, chat, audio-level, device-selection, and raw
@@ -82,6 +85,37 @@ and this project loosely follows [Semantic Versioning](https://semver.org/spec/v
 
 ### Added
 
+- **Drawn course covers.** The composer's cover picker (`CoverPicker.vue`)
+  draws a course or tutorial cover in the style of the example courses from a
+  seed, one of six palettes and one of seventeen pictures
+  (`src/utils/courseCover.ts`, which reproduces every bundled cover byte for
+  byte). `create_course` / `update_course` accept an optional `thumbnail_svg`,
+  validated on the backend (64 KiB, a single `<svg>` of shapes) and refused over
+  an existing image cover. A drawn cover stays on the device that made it.
+- **Course and tutorial lengths and progress by time.** Covers on Home, the
+  catalogue and My courses show a length, and started items a progress bar and
+  time left (`list_course_timings`). A recorded length wins; otherwise text is
+  read at 200 words a minute (300 characters a minute for CJK), quizzes take
+  1 minute per multiple-choice and 5 per written answer, and other lessons a
+  per-type allowance (text 8, video 12, PDF 10, quiz 10, plugin 10,
+  assessment/essay 15, interactive 12, package 15, downloadable 5, other 8
+  minutes), at least 1 minute each. Percent is completed time over total,
+  rounded down and held between 1 and 99 until the course is finished.
+- **Home and phone settings.** `ui.home_card_layout` (`row`, the default, or
+  `stacked`), `ui.cover_progress_color` (`gold`, the default, or `accent`) and
+  `ui.chat_entry` (`tab`, the default, `search`, `floating` or `hidden`). The
+  Ask tab is in the learner tab bar only; instructors and parents get the
+  floating button when it is set to `tab`. `hidden` keeps the lesson player's
+  chat button. See `docs/settings.md`.
+- **Names on content cards** (migration 82). Course, tutorial, discussion,
+  classroom and tutoring cards name who teaches, wrote, runs or hosted them
+  (`PersonByline`). The signed course document gains `teaching_roster` (owner,
+  then co-instructors; never teaching assistants), which receivers check starts
+  with the document's author. Discussion events gain the author-signed
+  `actor_name`, and tutoring sessions record host and guest names. A private
+  profile publishes its display name with content but never its username.
+  Older builds do not exchange discussion events or tutoring name
+  announcements with this one.
 - **Local-first interview assistant** (migration 83) — Instructor mode can plan
   standalone or sponsored-role interviews, record per-participant consent,
   conduct the live call, persist an attributed transcript, track criteria,
@@ -110,6 +144,12 @@ and this project loosely follows [Semantic Versioning](https://semver.org/spec/v
 
 ### Fixed
 
+- **Guardian activation.** The guardian's device sends the link request with
+  every invite address in one attempt, which fails only if all of them fail,
+  instead of failing on the first unreachable address. Invites carry each
+  relay's full circuit address, and older codes are repaired when sent. The
+  learner's **Check activation** always reports what it found: the waiting
+  step, when it last checked, or that the check could not be completed.
 - **The Sentinel golden-hash CI step was running nothing.** It invoked
   `golden_hashes_match_synth_v1`, but the test had been renamed to `_v2`; a
   cargo test filter matching nothing still exits 0, so the guard had been

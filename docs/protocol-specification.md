@@ -1,7 +1,7 @@
 # Alexandria Protocol Specification
 
 Status: live
-Updated: 2026-12-14
+Updated: 2026-12-19
 Category: Standards Track
 
 ---
@@ -473,9 +473,13 @@ falls back to a full-row snapshot.
 
 **Pairing.** The learner chooses to create a single-use, seven-day invite.
 It carries their DID, stake address, peer ID, dial addresses, optional display
-name and a fresh 32-byte link key. The adult enters the code and confirms on
-their device. Their device persists a pending link and sends the invite hash,
-its identity and an adult-signed guardian `RoleCredential` naming the learner.
+name and a fresh 32-byte link key. A relay reservation is carried as the relay's
+full circuit address, so a device that is not connected to that relay can dial
+it; a relay-relative address in an older code is repaired before sending. The
+adult enters the code and confirms on their device. Their device persists a
+pending link and sends the invite hash, its identity and an adult-signed
+guardian `RoleCredential` naming the learner. The request dials every invite
+address as one attempt, which fails only when every address fails.
 The learner's device verifies the credential and binds the offer to the adult,
 peer, link and credential. Its first reply, `Acknowledged`, contains no notebook
 metadata or activity. The account and its sharing permissions stay as they were.
@@ -680,6 +684,13 @@ row per item and DID, ordered by revision then event hash; identities are not
 proof of unique people. Edits are author-only; deletion is an absorbing tombstone
 and does not erase retained event history or other peers' copies. Reports are
 signed public signals, not automatic moderation decisions.
+
+A post, comment or edit MAY carry `actor_name`, the author's name snapshot
+(`display_name`, and `username` only while the author's profile is public). It is
+covered by the author signature, so only the author can set it. A receiver
+refuses an event whose snapshot is not already in clean form (trimmed, at most 64
+characters, no control characters; a canonical username). Older builds do not
+accept events carrying the field.
 
 The active profile relays batches of retained accepted events every 30 seconds.
 This provides eventual replay from connected retaining peers, not guaranteed
@@ -992,7 +1003,9 @@ Alexandria MUST avoid dependence on any single provider for content storage, cre
 
 All learning content MUST be stored in the iroh content-addressed blob store (`iroh 1.6.0` / `iroh-blobs 0.105`) and addressed by BLAKE3 hash. Published course content MAY also be available via public URLs with local BLAKE3 caching. Content is propagated across the P2P network via the catalog GossipSub topic. Local blob serving is gated by `plugins::sharing::may_serve`.
 
-Once published, content hashes are immutable. Content updates produce a new hash and a new version record. *Current transport caveat:* the iroh endpoint currently uses the `N0` preset (third-party relays and DNS discovery, with Cloudflare DNS fallback on iOS); self-hosted iroh relays are tracked separately from the self-hosted libp2p relay stack.
+Once published, content hashes are immutable. Content updates produce a new hash and a new version record.
+
+**Teaching roster.** A signed course document MAY carry `teaching_roster`: the owner (the document's author) first, then the co-instructors from the owner-signed staff list, each with a DID, a role (`owner` or `co_instructor`) and the name snapshot they publish. Teaching assistants are never on it. The owner signs it with the rest of the document. A receiver MUST refuse a roster whose first entry is not the document's author with role `owner`, that names anyone twice or holds a second owner, holds an invalid DID, exceeds one owner plus the staff-list limit, or carries a name not in clean form. A profile marked private contributes its display name but never its username. Peers see a change to the teaching team when the course is next published. *Current transport caveat:* the iroh endpoint currently uses the `N0` preset (third-party relays and DNS discovery, with Cloudflare DNS fallback on iOS); self-hosted iroh relays are tracked separately from the self-hosted libp2p relay stack.
 
 ### 11.3 Credential Anchoring
 

@@ -1,7 +1,7 @@
 # App Settings
 
 Status: implemented
-Updated: 2026-12-12
+Updated: 2026-12-19
 
 Every user-controlled preference Alexandria has — theme, sidebar
 collapsed, keyboard shortcuts, sentinel toggles, video defaults,
@@ -151,6 +151,16 @@ These keys back the skill-graph surfaces and the reputation home surface (see
 | `instructor.graph_prefs` | sync | json | `{ skill_id: { public, teaching } }` — per-skill visibility + teaching highlight. Read by `p2p::graph_fetch` when serving the owner's public graph. |
 | `learner.targets` | sync | json | `Goal[]` the user is working toward. Each goal carries `kind`, optional `source_key` / `source_url`, `resolution_provenance`, and `taxonomy_version` — resolved from the bundled `goal_templates` (exam/curriculum/job-role) or on-device job-description parsing. |
 | `identity.local_did` | device | string | Cached short-form `did:peer:4` of the active profile, written by `get_local_did`. Lets the swarm event loop (no keystore access) answer `graph-fetch` requests for its own owner. Internal — not user-facing. |
+
+## Home and phone navigation keys
+
+| Key | Scope | Kind | Default | Use |
+|---|---|---|---|---|
+| `ui.home_card_layout` | sync | string | `row` | `row` (side by side, scrolling sideways) or `stacked` (full width) for the course and tutorial cards on Home on a phone; desktop keeps its grid. Set by the switch beside the Courses heading. |
+| `ui.cover_progress_color` | sync | string | `gold` | `gold` or `accent`: the progress bar along a course or tutorial cover. **Appearance & Accessibility → Progress bar colour**. |
+| `ui.chat_entry` | sync | string | `tab` | Where chat opens on a phone: `tab` (a raised Ask tab in the learner tab bar; instructors and parents get the floating button instead), `search`, `floating` or `hidden`. `hidden` also removes the chat button on desktop but keeps the lesson player's own chat button. **Appearance & Accessibility → Ask on a phone**. |
+
+All three refuse values outside the listed set.
 
 ## Guardian notebook settings
 
