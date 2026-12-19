@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import SidebarSkillGraph from '@/components/layout/SidebarSkillGraph.vue'
 import TickerText from '@/components/layout/TickerText.vue'
@@ -40,8 +40,13 @@ const {
 
 const visibleSections = computed(() =>
   desktopLayout.value.sections.filter(
-    (s) => !desktopLayout.value.hiddenSections.includes(s),
+    (s) => !desktopLayout.value.hiddenSections.includes(s) && s !== 'skill_graph',
   ),
+)
+// The skill graph is pinned to the sidebar's foot rather than scrolling with the nav.
+const showSkillGraph = computed(() =>
+  desktopLayout.value.sections.includes('skill_graph')
+    && !desktopLayout.value.hiddenSections.includes('skill_graph'),
 )
 const hasHiddenDesktopItems = computed(
   () => desktopHiddenNav.value.length > 0 || desktopLayout.value.hiddenSections.length > 0,
@@ -80,12 +85,13 @@ function navigate(path: string) {
 // Collapsible section state — per-profile settings store
 // (`ui.sidebar_sections`, scope=sync) so a user's section preferences
 // follow them across devices.
-type SectionKey = 'tutoring' | 'classrooms'
+type SectionKey = 'tutoring' | 'classrooms' | 'skill_graph'
 
 const sectionsSetting = useSetting<Record<string, boolean>>('ui.sidebar_sections')
 const sectionState = computed<Record<string, boolean>>(() => ({
   tutoring: true,
   classrooms: true,
+  skill_graph: true,
   ...(sectionsSetting.ref.value ?? {}),
 }))
 
@@ -95,6 +101,22 @@ function toggleSection(key: SectionKey) {
 }
 
 const isSectionOpen = (key: SectionKey) => sectionState.value[key] !== false
+
+// The nav fades at its foot while more of it sits below the pinned graph.
+const navEl = ref<HTMLElement | null>(null)
+const navMore = ref(false)
+function updateNavMore() {
+  const el = navEl.value
+  navMore.value = !!el && el.scrollTop + el.clientHeight < el.scrollHeight - 2
+}
+let navResize: ResizeObserver | null = null
+onMounted(() => {
+  updateNavMore()
+  if (typeof ResizeObserver === 'undefined' || !navEl.value) return
+  navResize = new ResizeObserver(updateNavMore)
+  navResize.observe(navEl.value)
+})
+onUnmounted(() => navResize?.disconnect())
 
 // =========================================
 // Tutoring sessions (real data from backend)
@@ -132,6 +154,11 @@ const classroomPreviews = computed(() =>
     member_count: c.member_count,
   }))
 )
+
+// List contents change the nav's height without resizing it.
+watch([primaryNav, visibleSections, tutoringPreviews, classroomPreviews, sectionState], () => {
+  void nextTick(updateNavMore)
+}, { flush: 'post' })
 </script>
 
 <template>
@@ -142,7 +169,7 @@ const classroomPreviews = computed(() =>
     ]"
   >
     <!-- Scrollable nav area -->
-    <nav class="sb-nav">
+    <nav ref="navEl" class="sb-nav" :class="{ 'sb-nav--more': navMore }" @scroll.passive="updateNavMore">
 
       <!-- ═══════════════════════════════════════ -->
       <!-- Primary nav — flat items                -->
@@ -151,6 +178,7 @@ const classroomPreviews = computed(() =>
         <button
           v-for="item in primaryNav"
           :key="item.id"
+          :data-tour="`nav-${item.id}`"
           :class="['sb-item pressable selection-indicator', { 'sb-item--active': isActive(item.path) }]"
           :aria-current="isActive(item.path) ? 'page' : undefined"
           :title="collapsed ? $t(item.labelKey) : undefined"
@@ -271,7 +299,7 @@ const classroomPreviews = computed(() =>
         <template v-else-if="sec === 'classrooms'">
           <div class="sb-separator" />
           <!-- Classrooms — collapsible previews -->
-          <div class="sb-group">
+          <div class="sb-group" data-tour="section-classrooms">
         <!-- Collapsed: icon-only -->
         <button
           v-if="collapsed"
@@ -334,22 +362,37 @@ const classroomPreviews = computed(() =>
         </Transition>
           </div>
         </template>
-        <template v-else-if="sec === 'skill_graph'">
-          <!-- Collapsed: icon-only with tooltip -->
-          <div v-if="collapsed" class="sb-skill-graph-collapsed">
-            <button class="sb-item pressable" :title="$t('nav.sections.skillGraph')" @click="navigate('/skills')">
-              <svg class="sb-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6A2.25 2.25 0 016 3.75h2.25A2.25 2.25 0 0110.5 6v2.25a2.25 2.25 0 01-2.25 2.25H6a2.25 2.25 0 01-2.25-2.25V6zM3.75 15.75A2.25 2.25 0 016 13.5h2.25a2.25 2.25 0 012.25 2.25V18a2.25 2.25 0 01-2.25 2.25H6A2.25 2.25 0 013.75 18v-2.25zM13.5 6a2.25 2.25 0 012.25-2.25H18A2.25 2.25 0 0120.25 6v2.25A2.25 2.25 0 0118 10.5h-2.25a2.25 2.25 0 01-2.25-2.25V6zM13.5 15.75a2.25 2.25 0 012.25-2.25H18a2.25 2.25 0 012.25 2.25V18A2.25 2.25 0 0118 20.25h-2.25A2.25 2.25 0 0113.5 18v-2.25z" />
-              </svg>
-            </button>
-          </div>
-          <!-- Expanded: full skill graph widget -->
-          <div v-else class="sb-skill-graph">
-            <SidebarSkillGraph />
-          </div>
-        </template>
       </template>
     </nav>
+
+    <!-- Skill graph, pinned to the foot: the nav above scrolls, this never does. -->
+    <div v-if="showSkillGraph && collapsed" class="sb-skill-graph-collapsed" data-tour="skill-graph">
+      <button class="sb-item pressable" :title="$t('nav.sections.skillGraph')" @click="navigate('/skills')">
+        <svg class="sb-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6A2.25 2.25 0 016 3.75h2.25A2.25 2.25 0 0110.5 6v2.25a2.25 2.25 0 01-2.25 2.25H6a2.25 2.25 0 01-2.25-2.25V6zM3.75 15.75A2.25 2.25 0 016 13.5h2.25a2.25 2.25 0 012.25 2.25V18a2.25 2.25 0 01-2.25 2.25H6A2.25 2.25 0 013.75 18v-2.25zM13.5 6a2.25 2.25 0 012.25-2.25H18A2.25 2.25 0 0120.25 6v2.25A2.25 2.25 0 0118 10.5h-2.25a2.25 2.25 0 01-2.25-2.25V6zM13.5 15.75a2.25 2.25 0 012.25-2.25H18a2.25 2.25 0 012.25 2.25V18A2.25 2.25 0 0118 20.25h-2.25A2.25 2.25 0 0113.5 18v-2.25z" />
+        </svg>
+      </button>
+    </div>
+    <section v-else-if="showSkillGraph" class="sb-pinned" data-tour="skill-graph" :aria-label="$t('nav.sections.skillGraph')">
+      <div class="sb-section-header">
+        <button class="sb-section-title pressable" @click="navigate('/skills')">{{ $t('nav.sections.skillGraph') }}</button>
+        <button
+          class="sb-section-chevron pressable"
+          :aria-label="$t('nav.sections.skillGraph')"
+          :aria-expanded="isSectionOpen('skill_graph')"
+          aria-controls="sb-skill-graph"
+          data-testid="sidebar-skill-graph-fold"
+          @click.stop="toggleSection('skill_graph'); nextTick(updateNavMore)"
+        >
+          <svg :class="['h-3.5 w-3.5 transition-transform duration-(--duration-base) ease-(--ease-settle)', isSectionOpen('skill_graph') ? '' : 'rotate-180']" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+          </svg>
+        </button>
+      </div>
+      <div v-if="isSectionOpen('skill_graph')" id="sb-skill-graph" class="sb-skill-graph">
+        <SidebarSkillGraph />
+      </div>
+    </section>
 
   </aside>
 </template>
@@ -673,14 +716,39 @@ const classroomPreviews = computed(() =>
    Skill Graph widget
    ═══════════════════════════════════════════ */
 
-.sb-skill-graph {
+.sb-nav {
+  min-height: 7.5rem;
+}
+
+.sb-nav--more {
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 1.5rem), transparent);
+}
+
+.sb-pinned {
   flex: none;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: 52%;
+  border-top: 1px solid var(--app-border);
+  padding: 0.375rem 0.5rem 0.5rem;
+  background: var(--app-background);
+}
+
+.sb-pinned :deep(.sidebar-web) { --web-graph-height: 150px; }
+.sb-pinned :deep(.sidebar-fields) { max-height: 5.25rem; }
+
+/* Short windows: a smaller graph and legend, so the nav above keeps room. */
+@media (height < 780px) {
+  .sb-pinned :deep(.sidebar-web) { --web-graph-height: 116px; }
+  .sb-pinned :deep(.sidebar-fields) { max-height: 3.5rem; }
+}
+
+.sb-skill-graph {
+  min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
-  border-top: 1px solid var(--app-border);
-  padding: 0.5rem;
-  max-height: 27rem;
-  opacity: 1;
+  padding-top: 0.25rem;
 }
 
 .sb-skill-graph-collapsed {

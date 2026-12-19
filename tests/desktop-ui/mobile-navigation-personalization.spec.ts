@@ -261,9 +261,12 @@ test('desktop drag previews the insertion point, cancels, and saves section orde
   await expect(page.getByTestId('nav-drag-preview')).toHaveCount(0)
   await expect(page.getByTestId('nav-save-btn')).toBeDisabled()
 
-  const graph = page.getByTestId('section-drag-handle-skill_graph')
-  await pointerDrag(page, graph, page.getByTestId('desktop-section-tutoring'))
-  await expect(page.locator('[data-drop-zone="desktop-section"]').first()).toHaveAttribute('data-drop-id', 'skill_graph')
+  await expect(page.getByTestId('section-drag-handle-skill_graph')).toHaveCount(0)
+  await expect(page.getByTestId('section-down-tutoring')).toBeEnabled()
+  await expect(page.getByTestId('section-down-classrooms')).toBeDisabled()
+  const classrooms = page.getByTestId('section-drag-handle-classrooms')
+  await pointerDrag(page, classrooms, page.getByTestId('desktop-section-tutoring'))
+  await expect(page.locator('[data-drop-zone="desktop-section"]').first()).toHaveAttribute('data-drop-id', 'classrooms')
   await expect(page.getByTestId('nav-save-btn')).toBeEnabled()
   await expect(page.getByTestId('nav-save-btn')).toBeInViewport()
   const pin = page.locator('[data-testid^="topbar-pin-"]').first()
@@ -273,9 +276,10 @@ test('desktop drag previews the insertion point, cancels, and saves section orde
   await expect(page.getByTestId('nav-save-btn')).toBeDisabled()
   await page.reload()
   await expect(pin).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.locator('[data-drop-zone="desktop-section"]').first()).toHaveAttribute('data-drop-id', 'skill_graph')
+  await expect(page.locator('[data-drop-zone="desktop-section"]').first()).toHaveAttribute('data-drop-id', 'classrooms')
+  await expect(page.getByTestId('desktop-section-skill_graph')).toBeVisible()
   const sidebar = desktopSidebar(page)
-  await expect(sidebar.locator('.sb-skill-graph, .sb-section-header').first()).toHaveClass(/sb-skill-graph/)
+  await expect(sidebar.locator('.sb-pinned .sb-skill-graph')).toBeVisible()
 })
 
 test('the whole card lifts and neighboring rows slide into stable slots', async ({ page }, testInfo) => {
