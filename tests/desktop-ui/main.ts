@@ -266,7 +266,11 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
   const { withSearchHistory } = await import('./searchHistoryBackend')
   const seed = params.get('history')
   const searchHistory = seed === 'some' || seed === 'none' ? withSearchHistory(surfaces, seed) : null
-  const backend = { ...surfaces, invoke: searchHistory?.invoke ?? surfaces.invoke }
+  const baseInvoke = searchHistory?.invoke ?? surfaces.invoke
+  // `?skills=full|empty`: a learner with earned and self-reported skills (or none) on the real skill pages.
+  const skillsData = params.get('skills')
+  const backend = { ...surfaces, invoke: skillsData === 'full' || skillsData === 'empty'
+    ? (await import('./skillsBackend')).skillsBackend(baseInvoke, skillsData === 'empty') : baseInvoke }
   // Backend events: listeners are kept by event name, so the spec can emit.
   const callbacks = new Map<number, (message: unknown) => void>()
   const listeners = new Map<string, number[]>()
@@ -321,7 +325,13 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
     // The shell's routes beyond the motion surfaces: the course page and every call.
     ...usesAppLayout ? [
       { path: '/courses/:id', name: 'course-detail', component: () => import('@/pages/courses/Detail.vue') },
-      { path: '/skills', name: 'skills', component: page },
+      ...skillsData ? [
+        { path: '/skills', name: 'skills', component: () => import('@/pages/skills/Index.vue') },
+        { path: '/skills/import', name: 'skills-import', component: page },
+        { path: '/skills/:id', name: 'skill-detail', component: () => import('@/pages/skills/Detail.vue') },
+        { path: '/credentials/:id', name: 'credential-detail', component: page },
+        { path: '/profile', name: 'my-profile', component: () => import('@/pages/ProfileMe.vue') },
+      ] : [{ path: '/skills', name: 'skills', component: page }],
       { path: '/safety/help', name: 'safety-help', component: () => import('@/pages/safety/Help.vue') },
       { path: '/network', name: 'network-status', component: page },
       { path: '/interview-call/:id', name: 'interview-call', component: () => import('@/pages/tutoring/Session.vue') },

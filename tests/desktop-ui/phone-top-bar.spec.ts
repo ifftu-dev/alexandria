@@ -25,7 +25,7 @@ for (const viewport of PHONES) {
       for (const [path, title, deep] of [
         ['/home', 'Home', false], ['/goals', 'Your Goals', true], ['/tutoring', 'Live Tutoring', false],
         ['/classrooms', 'Classrooms', false], ['/more', 'More', false],
-        ['/skills', 'Skill Graph', true], ['/courses/course-sorting', 'Sorting algorithms', true],
+        ['/skills', 'Skills', true], ['/courses/course-sorting', 'Sorting algorithms', true],
       ] as const) {
         await navigateShell(page, path)
         await expect(bar.getByRole('button', { name: 'Go back' })).toHaveCount(deep ? 1 : 0)
