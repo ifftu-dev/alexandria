@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onBeforeUnmount, nextTick, watch, defineComponent, h, type PropType } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useClassroom } from '@/composables/useClassroom'
 import { useAuth } from '@/composables/useAuth'
 import { useTutoringRoom } from '@/composables/useTutoringRoom'
 import ClassroomCover from './ClassroomCover.vue'
 import AppButton from '@/components/ui/AppButton.vue'
 import AppModal from '@/components/ui/AppModal.vue'
+import PersonByline from '@/components/ui/PersonByline.vue'
+import { personName } from '@/utils/byline'
 import {
   ROLE_PREFERENCE_KEYS,
   normalizeClassroomOverrides,
@@ -78,25 +80,17 @@ const MemberList = defineComponent({
   },
   setup(props) {
     const { t } = useI18n()
-    function formatAddr(addr: string): string {
-      return addr.length > 12 ? `${addr.slice(0, 8)}...${addr.slice(-4)}` : addr
-    }
-    function roleSection(label: string, filtered: readonly ClassroomMember[], avatarClass: string) {
+    // Each member by name, else @username, else the neutral role label.
+    function roleSection(label: string, filtered: readonly ClassroomMember[]) {
       if (filtered.length === 0) return null
       return h('div', { class: 'mb-3' }, [
         h('div', { class: 'text-xs text-muted-foreground mb-2' }, label),
         ...filtered.map((m) =>
-          h('div', { key: m.stake_address, class: 'flex items-center gap-2 py-1.5' }, [
-            h(
-              'div',
-              { class: `w-7 h-7 rounded-full flex items-center justify-center text-xs flex-shrink-0 ${avatarClass}` },
-              (m.display_name ?? m.stake_address).charAt(0).toUpperCase(),
-            ),
-            h(
-              'span',
-              { class: 'text-sm text-foreground/80 truncate' },
-              m.display_name ?? formatAddr(m.stake_address),
-            ),
+          h('div', { key: m.stake_address, class: 'flex min-w-0 items-center py-1.5' }, [
+            h(PersonByline, {
+              lead: { display_name: m.display_name, username: m.username ?? null },
+              role: m.role === 'owner' ? 'owner' : 'member',
+            }),
           ]),
         ),
       ])
@@ -105,12 +99,11 @@ const MemberList = defineComponent({
       const all = props.members
       return h('div', { class: 'px-4 py-5' }, [
         h('div', { class: 'text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2' }, t('classrooms.members.heading')),
-        roleSection(t('classrooms.roles.ownerSection'), all.filter((m) => m.role === 'owner'), 'bg-warning/20 text-warning-text'),
-        roleSection(t('classrooms.roles.moderatorSection'), all.filter((m) => m.role === 'moderator'), 'bg-primary/20 text-primary'),
+        roleSection(t('classrooms.roles.ownerSection'), all.filter((m) => m.role === 'owner')),
+        roleSection(t('classrooms.roles.moderatorSection'), all.filter((m) => m.role === 'moderator')),
         roleSection(
           `${t('classrooms.roles.memberSection')} — ${all.filter((m) => m.role === 'member').length}`,
           all.filter((m) => m.role === 'member'),
-          'bg-muted text-muted-foreground',
         ),
       ])
     }
@@ -120,6 +113,8 @@ const MemberList = defineComponent({
 // ── Main setup ────────────────────────────────────────────────────────
 
 const route = useRoute()
+const router = useRouter()
+const { t } = useI18n()
 const classroomId = computed(() => route.params.id as string)
 
 const {
@@ -129,6 +124,7 @@ const {
   messages,
   joinRequests,
   activeCall,
+  removedClassroomId,
   enterClassroom,
   exitClassroom,
   loadMessages,
@@ -213,8 +209,17 @@ function selectChannel(id: string) {
   }
 }
 
-function formatAddress(addr: string): string {
-  return addr.length > 12 ? `${addr.slice(0, 8)}...${addr.slice(-4)}` : addr
+/** A message's sender by name: the stored name, else the member's, else "Member". */
+function senderName(senderAddress: string, storedName: string | null): string {
+  const member = members.value.find((m) => m.stake_address === senderAddress)
+  return (
+    personName({ display_name: storedName ?? member?.display_name, username: member?.username })
+    ?? t('common.byline.fallback.member')
+  )
+}
+
+function senderInitial(senderAddress: string, storedName: string | null): string {
+  return senderName(senderAddress, storedName).replace(/^@/, '').charAt(0).toUpperCase()
 }
 
 function formatTime(iso: string): string {
@@ -318,12 +323,18 @@ watch(channelMessages, () => {
   nextTick(() => scrollToBottom())
 })
 
+let view = 0
 onMounted(async () => {
-  await enterClassroom(classroomId.value)
+  view = await enterClassroom(classroomId.value)
 })
 
 onBeforeUnmount(() => {
-  exitClassroom()
+  exitClassroom(view)
+})
+
+// Removed from this classroom on another device or by its owner.
+watch(removedClassroomId, (id) => {
+  if (id && id === classroomId.value) void router.replace({ name: 'classrooms' })
 })
 </script>
 
@@ -479,13 +490,13 @@ onBeforeUnmount(() => {
           >
             <!-- Avatar -->
             <div class="w-8 h-8 rounded-full bg-primary/15 flex items-center justify-center text-sm font-semibold text-primary flex-shrink-0 mt-0.5">
-              {{ (msg.sender_name ?? msg.sender_address).charAt(0).toUpperCase() }}
+              {{ senderInitial(msg.sender_address, msg.sender_name) }}
             </div>
 
             <div class="flex-1 min-w-0">
               <div class="flex items-baseline gap-2 mb-0.5">
                 <span class="text-sm font-semibold text-foreground truncate">
-                  {{ msg.sender_name ?? formatAddress(msg.sender_address) }}
+                  {{ senderName(msg.sender_address, msg.sender_name) }}
                 </span>
                 <span class="shrink-0 text-xs text-muted-foreground">{{ formatTime(msg.sent_at) }}</span>
               </div>
@@ -645,7 +656,7 @@ onBeforeUnmount(() => {
             leave-to-class="translate-x-full"
             appear
           >
-            <div class="absolute inset-y-0 end-0 w-72 bg-card border-s border-border safe-area-top safe-area-bottom overflow-y-auto">
+            <div data-testid="classroom-members-drawer" class="absolute inset-y-0 end-0 w-72 bg-card border-s border-border safe-area-top safe-area-bottom overflow-y-auto">
               <div class="min-h-16 px-4 py-3 border-b border-border flex items-center justify-between gap-2">
                 <span class="font-semibold text-foreground text-sm">{{ $t('classrooms.members.heading') }}</span>
                 <button :aria-label="$t('common.actions.close')" @click="showMembersDrawer = false" class="p-2 text-muted-foreground hover:text-foreground">

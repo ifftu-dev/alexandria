@@ -36,13 +36,14 @@
     "empty": "No hay solicitudes de acceso pendientes",
     "approve": "Aprobar",
     "deny": "Denegar",
-    "link": "Solicitudes"
+    "link": "Solicitudes",
+    "account": "Cuenta"
   },
   "settings": {
     "title": "Ajustes del aula",
     "general": "General",
-    "inviteCode": "Código de invitación",
-    "inviteHint": "Comparte este código con otras personas para que puedan encontrar tu aula y solicitar unirse.",
+    "inviteCode": "Invitación",
+    "inviteHint": "Comparte esta invitación. Quien la use pide unirse, y tú o un moderador decidís.",
     "membersHeading": "Miembros",
     "kick": "Quitar",
     "dangerZone": "Zona de peligro",
@@ -74,6 +75,14 @@
         "inherited_default": "Valor predeterminado heredado",
         "custom_override": "Ajuste personalizado"
       }
+    },
+    "inviteCopied": "Copiado",
+    "roleLabel": "Rol",
+    "details": {
+      "title": "Datos del aula",
+      "hint": "Todos los miembros los ven.",
+      "saved": "Guardado. Los miembros recibirán el cambio la próxima vez que estén en línea.",
+      "saveFailed": "No se pudieron guardar los cambios."
     }
   },
   "nav": {
@@ -107,5 +116,19 @@
   },
   "common": {
     "loading": "Cargando…"
+  },
+  "join": {
+    "open": "Unirse con una invitación",
+    "title": "Unirse con una invitación",
+    "hint": "Pega la invitación que alguien te compartió. El propietario del aula o un moderador te dejará entrar.",
+    "inviteLabel": "Invitación",
+    "invitePlaceholder": "alexandria-classroom:…",
+    "messageLabel": "Mensaje (opcional)",
+    "submit": "Pedir unirse",
+    "invalid": "Esta invitación no funciona. Comprueba que la copiaste entera.",
+    "pending": "Pediste unirte el {date}. Esperando respuesta.",
+    "denied": "Tu solicitud fue rechazada.",
+    "cancel": "Retirar",
+    "dismiss": "Descartar"
   }
 }

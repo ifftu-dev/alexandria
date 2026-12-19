@@ -7,6 +7,7 @@ use tokio::sync::Mutex;
 use crate::db::Database;
 use crate::p2p::types::SignedGossipMessage;
 
+use super::sync::{self, Sender};
 use super::types::{
     ClassroomMessageEvent, ClassroomMessageInfo, ClassroomMessagePayload, ClassroomMetaEvent,
     ClassroomMetaTauriEvent,
@@ -53,6 +54,11 @@ impl ClassroomManager {
         self.subscriptions.lock().await.contains(classroom_id)
     }
 
+    /// The classrooms whose topics this device has joined.
+    pub async fn subscribed(&self) -> Vec<String> {
+        self.subscriptions.lock().await.iter().cloned().collect()
+    }
+
     pub async fn clear_subscriptions(&self) {
         self.subscriptions.lock().await.clear();
     }
@@ -97,13 +103,12 @@ fn is_assignable_role(role: &str) -> bool {
 fn apply_classroom_message(
     db: &Database,
     payload: &ClassroomMessagePayload,
-    sender_address: &str,
+    sender: &Sender<'_>,
     local_address: Option<&str>,
 ) -> Result<Option<String>, String> {
     let owner_address = classroom_owner(db, &payload.classroom_id);
-    let sender_role = classroom_role(db, &payload.classroom_id, sender_address);
-    let sender_is_owner = is_canonical_owner(owner_address.as_deref(), sender_address);
-    if !sender_is_owner && sender_role.is_none() {
+    let standing = sync::standing(db.conn(), &payload.classroom_id, sender);
+    if !standing.member() {
         return Ok(None);
     }
     let local_is_member = local_address.is_some_and(|local| {
@@ -139,8 +144,7 @@ fn apply_classroom_message(
             )
             .optional()
             .map_err(|error| error.to_string())?;
-        let sender_can_moderate = can_moderate(sender_role.as_deref(), sender_is_owner);
-        if original_sender.as_deref() != Some(sender_address) && !sender_can_moderate {
+        if original_sender.as_deref() != Some(sender.address) && !standing.moderator() {
             return Ok(None);
         }
         db.conn()
@@ -161,6 +165,9 @@ fn apply_classroom_message(
         .and_then(chrono::DateTime::from_timestamp_millis)
         .map(|timestamp| timestamp.to_rfc3339())
         .ok_or_else(|| "classroom message timestamp is outside the supported range".to_string())?;
+    // The sender's name comes from the classroom's member list, never from
+    // the payload.
+    let sender_name = member_name(db, &payload.classroom_id, sender.address);
     let inserted = db
         .conn()
         .execute(
@@ -171,14 +178,45 @@ fn apply_classroom_message(
                 payload.id,
                 payload.channel_id,
                 payload.classroom_id,
-                sender_address,
-                payload.sender_name,
+                sender.address,
+                sender_name,
                 payload.content,
                 sent_at,
             ],
         )
         .map_err(|error| error.to_string())?;
     Ok((inserted == 1).then_some(sent_at))
+}
+
+fn member_name(db: &Database, classroom_id: &str, stake_address: &str) -> Option<String> {
+    db.conn()
+        .query_row(
+            "SELECT display_name FROM classroom_members \
+             WHERE classroom_id = ?1 AND stake_address = ?2",
+            rusqlite::params![classroom_id, stake_address],
+            |row| row.get::<_, Option<String>>(0),
+        )
+        .optional()
+        .ok()
+        .flatten()
+        .flatten()
+}
+
+fn envelope_sender(signed_msg: &SignedGossipMessage) -> Sender<'_> {
+    Sender {
+        address: &signed_msg.stake_address,
+        key: sync::key_hex(&signed_msg.public_key),
+    }
+}
+
+fn local_address(db: &Database) -> Option<String> {
+    db.conn()
+        .query_row(
+            "SELECT stake_address FROM local_identity WHERE id = 1",
+            [],
+            |row| row.get(0),
+        )
+        .ok()
 }
 
 /// Decode an incoming classroom text-channel payload. Runs before the
@@ -201,20 +239,9 @@ pub fn apply_incoming_message(
     signed_msg: &SignedGossipMessage,
     payload: ClassroomMessagePayload,
 ) -> Option<ClassroomMessageEvent> {
-    let local_address: Option<String> = db
-        .conn()
-        .query_row(
-            "SELECT stake_address FROM local_identity WHERE id = 1",
-            [],
-            |row| row.get(0),
-        )
-        .ok();
-    let sent_at = match apply_classroom_message(
-        db,
-        &payload,
-        &signed_msg.stake_address,
-        local_address.as_deref(),
-    ) {
+    let local_address = local_address(db);
+    let sender = envelope_sender(signed_msg);
+    let sent_at = match apply_classroom_message(db, &payload, &sender, local_address.as_deref()) {
         Ok(Some(sent_at)) => sent_at,
         Ok(None) => return None,
         Err(error) => {
@@ -223,6 +250,7 @@ pub fn apply_incoming_message(
         }
     };
 
+    let sender_name = member_name(db, &payload.classroom_id, sender.address);
     Some(ClassroomMessageEvent {
         classroom_id: payload.classroom_id.clone(),
         channel_id: payload.channel_id.clone(),
@@ -231,96 +259,230 @@ pub fn apply_incoming_message(
             channel_id: payload.channel_id,
             classroom_id: payload.classroom_id,
             sender_address: signed_msg.stake_address.clone(),
-            sender_name: payload.sender_name,
+            sender_name,
             content: payload.content,
             sent_at,
         },
     })
 }
 
+/// Remove a member on this device after a verified leave or removal. When
+/// the member is this device's own person, the whole copy goes.
+fn remove_member(
+    db: &Database,
+    classroom_id: &str,
+    stake_address: &str,
+    local_address: Option<&str>,
+    at: u64,
+) -> Result<bool, String> {
+    if local_address == Some(stake_address) {
+        sync::drop_local_copy(db.conn(), classroom_id)?;
+        return Ok(true);
+    }
+    let removed = db
+        .conn()
+        .execute(
+            "DELETE FROM classroom_members WHERE classroom_id = ?1 AND stake_address = ?2",
+            rusqlite::params![classroom_id, stake_address],
+        )
+        .map_err(|error| error.to_string())?;
+    sync::record_member_event(db.conn(), classroom_id, stake_address, "removed", at)?;
+    if removed == 1 {
+        sync::bump_revision(db.conn(), classroom_id)?;
+    }
+    Ok(removed == 1)
+}
+
 fn apply_classroom_meta(
     db: &Database,
     event: &ClassroomMetaEvent,
-    sender_address: &str,
+    sender: &Sender<'_>,
     local_address: Option<&str>,
+    at: u64,
 ) -> Result<bool, String> {
     let classroom_id = event.classroom_id().to_string();
+    let conn = db.conn();
     let owner_address = classroom_owner(db, &classroom_id);
     let local_role = local_address.and_then(|local| classroom_role(db, &classroom_id, local));
     let local_is_owner =
         local_address.is_some_and(|local| is_canonical_owner(owner_address.as_deref(), local));
     let local_is_member = local_is_owner || local_role.is_some();
     let local_is_moderator = can_moderate(local_role.as_deref(), local_is_owner);
-    let sender_role = classroom_role(db, &classroom_id, sender_address);
-    let sender_is_owner = is_canonical_owner(owner_address.as_deref(), sender_address);
-    let sender_is_member = sender_is_owner || sender_role.is_some();
-    let sender_is_moderator = can_moderate(sender_role.as_deref(), sender_is_owner);
+    let standing = sync::standing(conn, &classroom_id, sender);
+    let is_local = |stake: &str| local_address == Some(stake);
 
     match event {
         ClassroomMetaEvent::JoinRequest {
             classroom_id,
             request_id,
-            display_name,
+            name,
             message: request_message,
+            invite_code,
+            did_document,
         } => {
             if !local_is_moderator {
                 return Ok(false);
             }
-            db.conn()
-                .execute(
-                    "INSERT OR IGNORE INTO classroom_join_requests \
-                     (id, classroom_id, stake_address, display_name, message, status, requested_at) \
-                     VALUES (?1, ?2, ?3, ?4, ?5, 'pending', datetime('now'))",
-                    rusqlite::params![
-                        request_id,
-                        classroom_id,
-                        sender_address,
-                        display_name
-                            .as_deref()
-                            .and_then(crate::domain::people::clean_display_name),
-                        request_message,
-                    ],
+            let code: Option<String> = conn
+                .query_row(
+                    "SELECT invite_code FROM classrooms WHERE id = ?1",
+                    rusqlite::params![classroom_id],
+                    |row| row.get(0),
                 )
-                .map(|changed| changed == 1)
-                .map_err(|error| error.to_string())
+                .map_err(|error| error.to_string())?;
+            if code.as_deref() != Some(invite_code.as_str())
+                || name.validate().is_err()
+                || sync::check_document(did_document, &sender.key).is_err()
+            {
+                return Ok(false);
+            }
+            // Someone already in the classroom whose copy went missing.
+            if standing.member() {
+                if local_is_owner {
+                    sync::queue(
+                        conn,
+                        classroom_id,
+                        sender.address,
+                        "snapshot",
+                        Some(did_document),
+                    )?;
+                }
+                return Ok(false);
+            }
+            let message = request_message
+                .as_deref()
+                .map(|m| m.chars().take(500).collect::<String>());
+            let existing: Option<String> = conn
+                .query_row(
+                    "SELECT status FROM classroom_join_requests \
+                     WHERE id = ?1 AND classroom_id = ?2 AND stake_address = ?3",
+                    rusqlite::params![request_id, classroom_id, sender.address],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map_err(|error| error.to_string())?;
+            match existing.as_deref() {
+                None => conn
+                    .execute(
+                        "INSERT OR IGNORE INTO classroom_join_requests \
+                         (id, classroom_id, stake_address, display_name, username, message, \
+                          signing_key, did_document, status, requested_at) \
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'pending', datetime('now'))",
+                        rusqlite::params![
+                            request_id,
+                            classroom_id,
+                            sender.address,
+                            name.display_name,
+                            name.username,
+                            message,
+                            sender.key,
+                            did_document,
+                        ],
+                    )
+                    .map(|changed| changed == 1)
+                    .map_err(|error| error.to_string()),
+                Some("denied") => {
+                    if local_is_owner {
+                        sync::queue(conn, classroom_id, sender.address, "denied", None)?;
+                    }
+                    Ok(false)
+                }
+                // Approved here but never admitted by the owner: ask again,
+                // unless the person was removed since.
+                Some("approved") => {
+                    if sync::member_event(conn, classroom_id, sender.address)
+                        .is_some_and(|(kind, _)| kind == "removed")
+                    {
+                        return Ok(false);
+                    }
+                    conn.execute(
+                        "UPDATE classroom_join_requests SET status = 'pending', \
+                           reviewed_by = NULL, reviewed_at = NULL, signing_key = ?4, \
+                           did_document = ?5 \
+                         WHERE id = ?1 AND classroom_id = ?2 AND stake_address = ?3",
+                        rusqlite::params![
+                            request_id,
+                            classroom_id,
+                            sender.address,
+                            sender.key,
+                            did_document
+                        ],
+                    )
+                    .map(|changed| changed == 1)
+                    .map_err(|error| error.to_string())
+                }
+                _ => Ok(false),
+            }
         }
         ClassroomMetaEvent::MemberApproved {
             classroom_id,
             stake_address,
-            display_name,
+            name,
+            signing_key,
         } => {
-            let should_apply = sender_is_moderator
-                && (local_is_member || local_address == Some(stake_address.as_str()));
-            if !should_apply {
+            // A person's own device is admitted by the owner's copy.
+            if !standing.moderator() || !local_is_member || is_local(stake_address) {
+                return Ok(false);
+            }
+            if name.validate().is_err() || !sync::is_key_hex(signing_key) {
+                return Ok(false);
+            }
+            if sync::member_event(conn, classroom_id, stake_address)
+                .is_some_and(|(_, when)| when > at)
+            {
                 return Ok(false);
             }
             let tx = rusqlite::Transaction::new_unchecked(
-                db.conn(),
+                conn,
                 rusqlite::TransactionBehavior::Immediate,
             )
             .map_err(|error| error.to_string())?;
             let inserted = tx
                 .execute(
                     "INSERT OR IGNORE INTO classroom_members \
-                 (classroom_id, stake_address, display_name, role, joined_at) \
-                 VALUES (?1, ?2, ?3, 'member', datetime('now'))",
+                     (classroom_id, stake_address, display_name, username, signing_key, role, joined_at) \
+                     VALUES (?1, ?2, ?3, ?4, ?5, 'member', datetime('now'))",
                     rusqlite::params![
                         classroom_id,
                         stake_address,
-                        display_name
-                            .as_deref()
-                            .and_then(crate::domain::people::clean_display_name)
+                        name.display_name,
+                        name.username,
+                        signing_key,
                     ],
                 )
                 .map_err(|error| error.to_string())?;
             let reviewed = tx
                 .execute(
                     "UPDATE classroom_join_requests \
-                 SET status = 'approved', reviewed_at = datetime('now') \
-                 WHERE classroom_id = ?1 AND stake_address = ?2 AND status = 'pending'",
-                    rusqlite::params![classroom_id, stake_address],
+                     SET status = 'approved', reviewed_by = ?3, reviewed_at = datetime('now') \
+                     WHERE classroom_id = ?1 AND stake_address = ?2 AND status = 'pending'",
+                    rusqlite::params![classroom_id, stake_address, sender.address],
                 )
                 .map_err(|error| error.to_string())?;
+            sync::record_member_event(&tx, classroom_id, stake_address, "added", at)?;
+            if local_is_owner && inserted == 1 {
+                sync::bump_revision(&tx, classroom_id)?;
+                let document: Option<String> = tx
+                    .query_row(
+                        "SELECT did_document FROM classroom_join_requests \
+                         WHERE classroom_id = ?1 AND stake_address = ?2 AND signing_key = ?3 \
+                           AND did_document IS NOT NULL \
+                         ORDER BY requested_at DESC LIMIT 1",
+                        rusqlite::params![classroom_id, stake_address, signing_key],
+                        |row| row.get(0),
+                    )
+                    .optional()
+                    .map_err(|error| error.to_string())?;
+                if let Some(document) = document {
+                    sync::queue(
+                        &tx,
+                        classroom_id,
+                        stake_address,
+                        "snapshot",
+                        Some(&document),
+                    )?;
+                }
+            }
             tx.commit().map_err(|error| error.to_string())?;
             Ok(inserted + reviewed > 0)
         }
@@ -328,79 +490,186 @@ fn apply_classroom_meta(
             classroom_id,
             stake_address,
         } => {
-            let should_apply = sender_is_moderator
-                && (local_is_member || local_address == Some(stake_address.as_str()));
-            if !should_apply {
+            // The requester's own device knows only the owner's key.
+            if is_local(stake_address) {
+                return conn
+                    .execute(
+                        "UPDATE classroom_joins SET status = 'denied' \
+                         WHERE classroom_id = ?1 AND owner_key = ?2 AND status = 'pending'",
+                        rusqlite::params![classroom_id, sender.key],
+                    )
+                    .map(|changed| changed == 1)
+                    .map_err(|error| error.to_string());
+            }
+            if !standing.moderator() || !local_is_member {
                 return Ok(false);
             }
-            db.conn()
-                .execute(
-                    "UPDATE classroom_join_requests \
-                 SET status = 'denied', reviewed_at = datetime('now') \
+            conn.execute(
+                "UPDATE classroom_join_requests \
+                 SET status = 'denied', reviewed_by = ?3, reviewed_at = datetime('now') \
                  WHERE classroom_id = ?1 AND stake_address = ?2 AND status = 'pending'",
-                    rusqlite::params![classroom_id, stake_address],
-                )
-                .map(|changed| changed == 1)
-                .map_err(|error| error.to_string())
+                rusqlite::params![classroom_id, stake_address, sender.address],
+            )
+            .map(|changed| changed == 1)
+            .map_err(|error| error.to_string())
         }
         ClassroomMetaEvent::MemberLeft {
             classroom_id,
             stake_address,
         } => {
-            if sender_address != stake_address
+            if sender.address != stake_address
+                || standing.role.is_none()
                 || is_canonical_owner(owner_address.as_deref(), stake_address)
-                || !(local_is_member || local_address == Some(stake_address.as_str()))
+                || !local_is_member
             {
                 return Ok(false);
             }
-            db.conn()
-                .execute(
-                    "DELETE FROM classroom_members \
-                 WHERE classroom_id = ?1 AND stake_address = ?2",
-                    rusqlite::params![classroom_id, stake_address],
-                )
-                .map(|changed| changed == 1)
-                .map_err(|error| error.to_string())
+            remove_member(db, classroom_id, stake_address, local_address, at)
         }
         ClassroomMetaEvent::MemberKicked {
             classroom_id,
             stake_address,
         } => {
-            if !sender_is_moderator
+            if !standing.moderator()
                 || is_canonical_owner(owner_address.as_deref(), stake_address)
-                || !(local_is_member || local_address == Some(stake_address.as_str()))
+                || !local_is_member
             {
                 return Ok(false);
             }
-            db.conn()
-                .execute(
-                    "DELETE FROM classroom_members \
-                 WHERE classroom_id = ?1 AND stake_address = ?2",
-                    rusqlite::params![classroom_id, stake_address],
-                )
-                .map(|changed| changed == 1)
-                .map_err(|error| error.to_string())
+            remove_member(db, classroom_id, stake_address, local_address, at)
         }
         ClassroomMetaEvent::RoleChanged {
             classroom_id,
             stake_address,
             new_role,
         } => {
-            if !sender_is_owner
+            if !standing.owner
                 || !is_assignable_role(new_role)
                 || is_canonical_owner(owner_address.as_deref(), stake_address)
-                || !(local_is_member || local_address == Some(stake_address.as_str()))
+                || !local_is_member
             {
                 return Ok(false);
             }
-            db.conn()
-                .execute(
-                    "UPDATE classroom_members SET role = ?3 \
+            conn.execute(
+                "UPDATE classroom_members SET role = ?3 \
                  WHERE classroom_id = ?1 AND stake_address = ?2",
-                    rusqlite::params![classroom_id, stake_address, new_role],
+                rusqlite::params![classroom_id, stake_address, new_role],
+            )
+            .map(|changed| changed == 1)
+            .map_err(|error| error.to_string())
+        }
+        ClassroomMetaEvent::ChannelCreated {
+            classroom_id,
+            channel_id,
+            name,
+            description,
+            channel_type,
+            position,
+        } => {
+            let valid = !name.trim().is_empty()
+                && name.chars().count() <= 100
+                && *channel_id == crate::crypto::hash::entity_id(&[classroom_id, name])
+                && matches!(channel_type.as_str(), "text" | "announcement");
+            if !standing.moderator() || !local_is_member || !valid {
+                return Ok(false);
+            }
+            let inserted = conn
+                .execute(
+                    "INSERT OR IGNORE INTO classroom_channels \
+                     (id, classroom_id, name, description, channel_type, position) \
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                    rusqlite::params![
+                        channel_id,
+                        classroom_id,
+                        name,
+                        description,
+                        channel_type,
+                        position
+                    ],
                 )
-                .map(|changed| changed == 1)
-                .map_err(|error| error.to_string())
+                .map_err(|error| error.to_string())?;
+            if inserted == 1 {
+                sync::bump_revision(conn, classroom_id)?;
+            }
+            Ok(inserted == 1)
+        }
+        ClassroomMetaEvent::ChannelDeleted {
+            classroom_id,
+            channel_id,
+        } => {
+            if !standing.owner || !local_is_member {
+                return Ok(false);
+            }
+            conn.execute(
+                "DELETE FROM classroom_channels WHERE id = ?1 AND classroom_id = ?2",
+                rusqlite::params![channel_id, classroom_id],
+            )
+            .map(|changed| changed == 1)
+            .map_err(|error| error.to_string())
+        }
+        ClassroomMetaEvent::Revision {
+            classroom_id,
+            revision,
+        } => {
+            if !standing.owner || !local_is_member || local_is_owner {
+                return Ok(false);
+            }
+            let revision = i64::try_from(*revision).map_err(|_| "revision out of range")?;
+            conn.execute(
+                "UPDATE classrooms SET wanted_revision = MAX(wanted_revision, ?2) WHERE id = ?1",
+                rusqlite::params![classroom_id, revision],
+            )
+            .map_err(|error| error.to_string())?;
+            Ok(false)
+        }
+        ClassroomMetaEvent::SyncRequest {
+            classroom_id,
+            did_document,
+        } => {
+            if !local_is_owner {
+                return Ok(false);
+            }
+            if standing.role.is_some() {
+                if sync::check_document(did_document, &sender.key).is_ok() {
+                    sync::queue(
+                        conn,
+                        classroom_id,
+                        sender.address,
+                        "snapshot",
+                        Some(did_document),
+                    )?;
+                }
+            } else if sync::member_event(conn, classroom_id, sender.address)
+                .is_some_and(|(kind, _)| kind == "removed")
+            {
+                sync::queue(conn, classroom_id, sender.address, "removed", None)?;
+            }
+            Ok(false)
+        }
+        ClassroomMetaEvent::Snapshot {
+            classroom_id,
+            recipient,
+            revision,
+            nonce,
+            sealed,
+        } => {
+            if !is_local(recipient) {
+                return Ok(false);
+            }
+            let Some((owner_key, expected_nonce)) = sync::expected_owner(conn, classroom_id) else {
+                return Ok(false);
+            };
+            if sender.key != owner_key
+                || *nonce != expected_nonce
+                || sync::classroom_id_for(&owner_key, nonce) != *classroom_id
+            {
+                return Ok(false);
+            }
+            let Ok(sealed) = base64::engine::general_purpose::STANDARD.decode(sealed) else {
+                return Ok(false);
+            };
+            sync::receive_snapshot(conn, classroom_id, *revision, &sealed)?;
+            Ok(false)
         }
         ClassroomMetaEvent::CallStarted {
             classroom_id,
@@ -408,31 +677,29 @@ fn apply_classroom_meta(
             ticket,
             started_by,
         } => {
-            if !sender_is_member || !local_is_member || sender_address != started_by {
+            if !standing.member() || !local_is_member || sender.address != started_by {
                 return Ok(false);
             }
-            if crate::tutoring::safety::check(db.conn(), ticket).is_err() {
+            if crate::tutoring::safety::check(conn, ticket).is_err() {
                 return Ok(false);
             }
-            db.conn()
-                .execute(
-                    "INSERT OR IGNORE INTO classroom_calls \
+            conn.execute(
+                "INSERT OR IGNORE INTO classroom_calls \
                  (id, classroom_id, title, ticket, started_by, status, started_at) \
                  VALUES (?1, ?2, 'Voice Call', ?3, ?4, 'active', datetime('now'))",
-                    rusqlite::params![call_id, classroom_id, ticket, started_by],
-                )
-                .map(|changed| changed == 1)
-                .map_err(|error| error.to_string())
+                rusqlite::params![call_id, classroom_id, ticket, started_by],
+            )
+            .map(|changed| changed == 1)
+            .map_err(|error| error.to_string())
         }
         ClassroomMetaEvent::CallEnded {
             classroom_id,
             call_id,
         } => {
-            if !sender_is_member || !local_is_member {
+            if !standing.member() || !local_is_member {
                 return Ok(false);
             }
-            let started_by = db
-                .conn()
+            let started_by = conn
                 .query_row(
                     "SELECT started_by FROM classroom_calls \
                      WHERE id = ?1 AND classroom_id = ?2 AND status = 'active'",
@@ -441,17 +708,16 @@ fn apply_classroom_meta(
                 )
                 .optional()
                 .map_err(|error| error.to_string())?;
-            if started_by.as_deref() != Some(sender_address) && !sender_is_moderator {
+            if started_by.as_deref() != Some(sender.address) && !standing.moderator() {
                 return Ok(false);
             }
-            db.conn()
-                .execute(
-                    "UPDATE classroom_calls SET status = 'ended', ended_at = datetime('now') \
-                     WHERE id = ?1 AND classroom_id = ?2 AND status = 'active'",
-                    rusqlite::params![call_id, classroom_id],
-                )
-                .map(|changed| changed == 1)
-                .map_err(|error| error.to_string())
+            conn.execute(
+                "UPDATE classroom_calls SET status = 'ended', ended_at = datetime('now') \
+                 WHERE id = ?1 AND classroom_id = ?2 AND status = 'active'",
+                rusqlite::params![call_id, classroom_id],
+            )
+            .map(|changed| changed == 1)
+            .map_err(|error| error.to_string())
         }
         ClassroomMetaEvent::KeyDistribution {
             classroom_id,
@@ -459,13 +725,13 @@ fn apply_classroom_meta(
             encrypted_group_key,
             key_version,
         } => {
-            if local_address != Some(stake_address.as_str()) {
+            if !is_local(stake_address) {
                 return Ok(false);
             }
-            if !sender_is_moderator {
+            if !standing.moderator() {
                 log::warn!(
                     "[classroom] ignoring KeyDistribution for {classroom_id} from non-moderator {}",
-                    sender_address
+                    sender.address
                 );
                 return Ok(false);
             }
@@ -483,20 +749,19 @@ fn apply_classroom_meta(
                 );
                 return Ok(false);
             }
-            db.conn()
-                .execute(
-                    "INSERT INTO classroom_group_keys \
-                     (classroom_id, group_key_enc, key_version, updated_at) \
-                     VALUES (?1, ?2, ?3, datetime('now')) \
-                     ON CONFLICT(classroom_id) DO UPDATE SET \
-                       group_key_enc = excluded.group_key_enc, \
-                       key_version = excluded.key_version, \
-                       updated_at = datetime('now') \
-                     WHERE excluded.key_version > classroom_group_keys.key_version",
-                    rusqlite::params![classroom_id, sealed_bytes, key_version],
-                )
-                .map(|changed| changed == 1)
-                .map_err(|error| error.to_string())
+            conn.execute(
+                "INSERT INTO classroom_group_keys \
+                 (classroom_id, group_key_enc, key_version, updated_at) \
+                 VALUES (?1, ?2, ?3, datetime('now')) \
+                 ON CONFLICT(classroom_id) DO UPDATE SET \
+                   group_key_enc = excluded.group_key_enc, \
+                   key_version = excluded.key_version, \
+                   updated_at = datetime('now') \
+                 WHERE excluded.key_version > classroom_group_keys.key_version",
+                rusqlite::params![classroom_id, sealed_bytes, key_version],
+            )
+            .map(|changed| changed == 1)
+            .map_err(|error| error.to_string())
         }
     }
 }
@@ -518,19 +783,14 @@ pub fn apply_incoming_meta(
     signed_msg: &SignedGossipMessage,
     event: ClassroomMetaEvent,
 ) -> Option<ClassroomMetaTauriEvent> {
-    let local_address: Option<String> = db
-        .conn()
-        .query_row(
-            "SELECT stake_address FROM local_identity WHERE id = 1",
-            [],
-            |row| row.get(0),
-        )
-        .ok();
+    let local_address = local_address(db);
+    let sender = envelope_sender(signed_msg);
     match apply_classroom_meta(
         db,
         &event,
-        &signed_msg.stake_address,
+        &sender,
         local_address.as_deref(),
+        signed_msg.timestamp,
     ) {
         Ok(true) => {}
         Ok(false) => return None,
@@ -555,20 +815,47 @@ pub fn apply_incoming_meta(
 mod tests {
     use super::*;
 
+    /// The key each test person signs with.
+    fn key(address: &str) -> String {
+        hex::encode(crate::crypto::hash::blake2b_256(address.as_bytes()))
+    }
+
+    fn who(address: &str) -> Sender<'_> {
+        Sender {
+            address,
+            key: key(address),
+        }
+    }
+
     fn test_db() -> Database {
         let db = Database::open_in_memory().unwrap();
         db.run_migrations().unwrap();
         db.conn()
-            .execute_batch(
-                "INSERT INTO classrooms (id, name, owner_address) \
-                 VALUES ('classroom-1', 'Test', 'owner');
-                 INSERT INTO classroom_members (classroom_id, stake_address, role) VALUES \
-                 ('classroom-1', 'owner', 'owner'), \
-                 ('classroom-1', 'moderator', 'moderator'), \
-                 ('classroom-1', 'member-a', 'member'), \
-                 ('classroom-1', 'member-b', 'member');
-                 INSERT INTO classroom_channels (id, classroom_id, name) \
-                 VALUES ('channel-1', 'classroom-1', 'general');",
+            .execute(
+                "INSERT INTO classrooms (id, name, owner_address, owner_key) \
+                 VALUES ('classroom-1', 'Test', 'owner', ?1)",
+                [key("owner")],
+            )
+            .unwrap();
+        for (address, role) in [
+            ("owner", "owner"),
+            ("moderator", "moderator"),
+            ("member-a", "member"),
+            ("member-b", "member"),
+        ] {
+            db.conn()
+                .execute(
+                    "INSERT INTO classroom_members (classroom_id, stake_address, role, signing_key) \
+                     VALUES ('classroom-1', ?1, ?2, ?3)",
+                    rusqlite::params![address, role, key(address)],
+                )
+                .unwrap();
+        }
+        db.conn()
+            .execute(
+                "INSERT INTO classroom_channels (id, classroom_id, name) \
+                 VALUES ('channel-1', 'classroom-1', 'general')",
+                [],
             )
             .unwrap();
         db
@@ -619,7 +906,7 @@ mod tests {
             ticket: "ticket".into(),
             started_by: "owner".into(),
         };
-        assert!(!apply_classroom_meta(&db, &spoofed, "member-a", Some("owner")).unwrap());
+        assert!(!apply_classroom_meta(&db, &spoofed, &who("member-a"), Some("owner"), 0).unwrap());
 
         let started = ClassroomMetaEvent::CallStarted {
             classroom_id: "classroom-1".into(),
@@ -627,14 +914,14 @@ mod tests {
             ticket: "ticket".into(),
             started_by: "member-a".into(),
         };
-        assert!(apply_classroom_meta(&db, &started, "member-a", Some("owner")).unwrap());
+        assert!(apply_classroom_meta(&db, &started, &who("member-a"), Some("owner"), 0).unwrap());
 
         let ended = ClassroomMetaEvent::CallEnded {
             classroom_id: "classroom-1".into(),
             call_id: "call-1".into(),
         };
-        assert!(!apply_classroom_meta(&db, &ended, "member-b", Some("owner")).unwrap());
-        assert!(apply_classroom_meta(&db, &ended, "moderator", Some("owner")).unwrap());
+        assert!(!apply_classroom_meta(&db, &ended, &who("member-b"), Some("owner"), 0).unwrap());
+        assert!(apply_classroom_meta(&db, &ended, &who("moderator"), Some("owner"), 0).unwrap());
         let status: String = db
             .conn()
             .query_row(
@@ -644,7 +931,7 @@ mod tests {
             )
             .unwrap();
         assert_eq!(status, "ended");
-        assert!(!apply_classroom_meta(&db, &ended, "moderator", Some("owner")).unwrap());
+        assert!(!apply_classroom_meta(&db, &ended, &who("moderator"), Some("owner"), 0).unwrap());
     }
 
     #[test]
@@ -666,9 +953,10 @@ mod tests {
         let event = ClassroomMetaEvent::MemberApproved {
             classroom_id: "classroom-1".into(),
             stake_address: "learner".into(),
-            display_name: Some("Learner".into()),
+            name: crate::domain::people::NameSnapshot::sanitized(Some("Learner"), None),
+            signing_key: key("learner"),
         };
-        assert!(apply_classroom_meta(&db, &event, "owner", Some("owner")).is_err());
+        assert!(apply_classroom_meta(&db, &event, &who("owner"), Some("owner"), 0).is_err());
         let members: i64 = db
             .conn()
             .query_row(
@@ -682,8 +970,8 @@ mod tests {
         db.conn()
             .execute_batch("DROP TRIGGER fail_approval")
             .unwrap();
-        assert!(apply_classroom_meta(&db, &event, "owner", Some("owner")).unwrap());
-        assert!(!apply_classroom_meta(&db, &event, "owner", Some("owner")).unwrap());
+        assert!(apply_classroom_meta(&db, &event, &who("owner"), Some("owner"), 0).unwrap());
+        assert!(!apply_classroom_meta(&db, &event, &who("owner"), Some("owner"), 0).unwrap());
     }
 
     #[test]
@@ -706,7 +994,10 @@ mod tests {
             encrypted_group_key: sealed_v2_b64,
             key_version: 2,
         };
-        assert!(apply_classroom_meta(&db, &version_two, "moderator", Some("member-a")).unwrap());
+        assert!(
+            apply_classroom_meta(&db, &version_two, &who("moderator"), Some("member-a"), 0)
+                .unwrap()
+        );
 
         let key_v1 = crate::crypto::group_key::generate_group_key();
         let sealed_v1 = crate::crypto::group_key::encrypt_key_for_identity(
@@ -721,7 +1012,10 @@ mod tests {
             encrypted_group_key: base64::engine::general_purpose::STANDARD.encode(&sealed_v1),
             key_version: 1,
         };
-        assert!(!apply_classroom_meta(&db, &version_one, "moderator", Some("member-a")).unwrap());
+        assert!(
+            !apply_classroom_meta(&db, &version_one, &who("moderator"), Some("member-a"), 0)
+                .unwrap()
+        );
         let (stored_sealed, version): (Vec<u8>, i64) = db
             .conn()
             .query_row(
@@ -749,7 +1043,10 @@ mod tests {
             encrypted_group_key: base64::engine::general_purpose::STANDARD.encode(&legacy_60),
             key_version: 3,
         };
-        assert!(!apply_classroom_meta(&db, &legacy_event, "moderator", Some("member-a")).unwrap());
+        assert!(
+            !apply_classroom_meta(&db, &legacy_event, &who("moderator"), Some("member-a"), 0)
+                .unwrap()
+        );
     }
 
     #[test]
@@ -757,14 +1054,14 @@ mod tests {
         let db = test_db();
         let original = message("message-1", "channel-1", "original", false);
         assert!(
-            apply_classroom_message(&db, &original, "member-a", Some("owner"))
+            apply_classroom_message(&db, &original, &who("member-a"), Some("owner"))
                 .unwrap()
                 .is_some()
         );
 
         let conflicting = message("message-1", "channel-1", "replacement", false);
         assert!(
-            apply_classroom_message(&db, &conflicting, "member-a", Some("owner"))
+            apply_classroom_message(&db, &conflicting, &who("member-a"), Some("owner"))
                 .unwrap()
                 .is_none()
         );
@@ -780,7 +1077,7 @@ mod tests {
 
         let wrong_channel = message("message-2", "missing-channel", "cross-scope", false);
         assert!(
-            apply_classroom_message(&db, &wrong_channel, "member-a", Some("owner"))
+            apply_classroom_message(&db, &wrong_channel, &who("member-a"), Some("owner"))
                 .unwrap()
                 .is_none()
         );
@@ -790,10 +1087,10 @@ mod tests {
     fn incoming_message_deletion_requires_sender_or_moderator() {
         let db = test_db();
         let original = message("message-1", "channel-1", "original", false);
-        apply_classroom_message(&db, &original, "member-a", Some("owner")).unwrap();
+        apply_classroom_message(&db, &original, &who("member-a"), Some("owner")).unwrap();
         let deletion = message("message-1", "channel-1", "", true);
 
-        apply_classroom_message(&db, &deletion, "member-b", Some("owner")).unwrap();
+        apply_classroom_message(&db, &deletion, &who("member-b"), Some("owner")).unwrap();
         let deleted: i64 = db
             .conn()
             .query_row(
@@ -804,7 +1101,7 @@ mod tests {
             .unwrap();
         assert_eq!(deleted, 0);
 
-        apply_classroom_message(&db, &deletion, "moderator", Some("owner")).unwrap();
+        apply_classroom_message(&db, &deletion, &who("moderator"), Some("owner")).unwrap();
         let deleted: i64 = db
             .conn()
             .query_row(
@@ -821,7 +1118,7 @@ mod tests {
         let db = test_db();
         let mut payload = message("message-1", "channel-1", "content", false);
         payload.sent_at = u64::MAX;
-        assert!(apply_classroom_message(&db, &payload, "member-a", Some("owner")).is_err());
+        assert!(apply_classroom_message(&db, &payload, &who("member-a"), Some("owner")).is_err());
         let messages: i64 = db
             .conn()
             .query_row("SELECT COUNT(*) FROM classroom_messages", [], |row| {

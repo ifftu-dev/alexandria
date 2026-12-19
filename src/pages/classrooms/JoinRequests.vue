@@ -29,24 +29,25 @@
         <div
           v-for="req in joinRequests"
           :key="req.id"
-          class="card p-4 flex items-center justify-between gap-4"
+          data-testid="classroom-join-request"
+          class="card p-4 flex flex-wrap items-start justify-between gap-4"
         >
-          <div class="flex items-center gap-3 min-w-0">
-            <div class="w-10 h-10 rounded-full bg-muted flex items-center justify-center text-sm text-muted-foreground flex-shrink-0">
-              {{ (req.display_name ?? req.stake_address).charAt(0).toUpperCase() }}
+          <div class="min-w-0 flex-1 basis-56">
+            <div class="flex min-w-0 text-sm">
+              <PersonByline :lead="{ display_name: req.display_name, username: req.username ?? null }" role="member" />
             </div>
-            <div class="min-w-0">
-              <div class="text-sm font-medium text-foreground">
-                {{ req.display_name ?? formatAddress(req.stake_address) }}
-              </div>
-              <div class="text-xs text-muted-foreground truncate">{{ req.stake_address }}</div>
-              <div v-if="req.message" class="text-xs text-muted-foreground mt-1 italic">
-                "{{ req.message }}"
-              </div>
-              <div class="text-xs text-muted-foreground/60 mt-1">
-                {{ formatTime(req.requested_at) }}
-              </div>
+            <div v-if="req.message" class="text-xs text-muted-foreground mt-1 italic break-words">
+              "{{ req.message }}"
             </div>
+            <div class="text-xs text-muted-foreground mt-1">
+              {{ formatTime(req.requested_at) }}
+            </div>
+            <!-- The account is secondary detail, for telling apart people
+                 who share a name or have none. -->
+            <details class="mt-1 text-xs text-muted-foreground">
+              <summary class="cursor-pointer select-none">{{ $t('classrooms.requests.account') }}</summary>
+              <p data-testid="classroom-request-account" class="mt-1 font-mono break-all">{{ req.stake_address }}</p>
+            </details>
           </div>
 
           <div class="flex gap-2 flex-shrink-0">
@@ -75,23 +76,38 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue'
-import { useRoute } from 'vue-router'
+import { ref, computed, onBeforeUnmount, onMounted, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useClassroom } from '@/composables/useClassroom'
 import { EmptyState, MotionList } from '@/components/ui'
 import AppButton from '@/components/ui/AppButton.vue'
+import PersonByline from '@/components/ui/PersonByline.vue'
 import type { JoinRequest } from '@/types'
 
 const route = useRoute()
+const router = useRouter()
 const classroomId = computed(() => route.params.id as string)
 
-const { currentClassroom, joinRequests, approveRequest, denyRequest } = useClassroom()
+const {
+  currentClassroom,
+  joinRequests,
+  removedClassroomId,
+  enterClassroom,
+  exitClassroom,
+  approveRequest,
+  denyRequest,
+} = useClassroom()
+
+let view = 0
+onMounted(async () => {
+  view = await enterClassroom(classroomId.value)
+})
+onBeforeUnmount(() => exitClassroom(view))
+watch(removedClassroomId, (id) => {
+  if (id && id === classroomId.value) void router.replace({ name: 'classrooms' })
+})
 
 const processing = ref<string | null>(null)
-
-function formatAddress(addr: string): string {
-  return addr.length > 12 ? `${addr.slice(0, 8)}...${addr.slice(-4)}` : addr
-}
 
 function formatTime(iso: string): string {
   try {

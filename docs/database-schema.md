@@ -9,8 +9,8 @@ Status: live
 > it with `--check` to see whether this file is stale.
 
 **Engine**: SQLCipher (rusqlite, `bundled-sqlcipher`) — each profile is its own encrypted database, opened with `PRAGMA key`.
-**Schema**: 82 migrations from a baseline, family `alexandria.profile`, epoch 1.
-**Objects**: 210 tables, 158 indexes, 2 views, 33 triggers.
+**Schema**: 83 migrations from a baseline, family `alexandria.profile`, epoch 1.
+**Objects**: 214 tables, 158 indexes, 2 views, 33 triggers.
 
 ---
 
@@ -105,6 +105,7 @@ and requires a database's history to be an exact prefix of this list:
 80. `submission_review_context`
 81. `irl_replacement_receipt`
 82. `content_names`
+83. `classroom_sync`
 
 A database is stamped with its schema family before any normal query runs:
 
@@ -1922,7 +1923,7 @@ Columns dropped with them: `local_identity.account_role` (superseded by the
 - `created_at` TEXT NOT NULL default `datetime('now')`
 - `updated_at` TEXT NOT NULL default `datetime('now')`
 
-### Classrooms and tutoring (9)
+### Classrooms and tutoring (13)
 
 #### `classroom_calls`
 
@@ -1953,6 +1954,13 @@ Columns dropped with them: `local_identity.account_role` (superseded by the
 - `key_version` INTEGER NOT NULL default `1`
 - `updated_at` TEXT NOT NULL default `datetime('now')`
 
+#### `classroom_inbox`
+
+- `classroom_id` TEXT PK
+- `revision` INTEGER NOT NULL
+- `sealed` BLOB NOT NULL
+- `received_at` TEXT NOT NULL default `datetime('now')`
+
 #### `classroom_join_requests`
 
 - `id` TEXT PK
@@ -1964,6 +1972,28 @@ Columns dropped with them: `local_identity.account_role` (superseded by the
 - `reviewed_by` TEXT
 - `requested_at` TEXT NOT NULL default `datetime('now')`
 - `reviewed_at` TEXT
+- `username` TEXT
+- `signing_key` TEXT
+- `did_document` TEXT
+
+#### `classroom_joins`
+
+- `classroom_id` TEXT PK
+- `owner_key` TEXT NOT NULL
+- `nonce` TEXT NOT NULL
+- `invite_code` TEXT NOT NULL
+- `name` TEXT NOT NULL
+- `request_id` TEXT NOT NULL
+- `message` TEXT
+- `status` TEXT NOT NULL default `'pending'`
+- `requested_at` TEXT NOT NULL default `datetime('now')`
+
+#### `classroom_member_events`
+
+- `classroom_id` TEXT PK → `classrooms.id`
+- `stake_address` TEXT PK
+- `kind` TEXT NOT NULL
+- `at` INTEGER NOT NULL
 
 #### `classroom_members`
 
@@ -1973,6 +2003,8 @@ Columns dropped with them: `local_identity.account_role` (superseded by the
 - `display_name` TEXT
 - `joined_at` TEXT NOT NULL default `datetime('now')`
 - `x25519_public_key` BLOB
+- `username` TEXT
+- `signing_key` TEXT
 
 #### `classroom_messages`
 
@@ -1987,6 +2019,14 @@ Columns dropped with them: `local_identity.account_role` (superseded by the
 - `sent_at` TEXT NOT NULL
 - `received_at` TEXT NOT NULL default `datetime('now')`
 
+#### `classroom_outbox`
+
+- `classroom_id` TEXT PK → `classrooms.id`
+- `recipient` TEXT PK
+- `kind` TEXT PK
+- `did_document` TEXT
+- `queued_at` TEXT NOT NULL default `datetime('now')`
+
 #### `classrooms`
 
 - `id` TEXT PK — blake2b(owner_address + name + created_at_ms)
@@ -1998,6 +2038,11 @@ Columns dropped with them: `local_identity.account_role` (superseded by the
 - `status` TEXT NOT NULL default `'active'`
 - `created_at` TEXT NOT NULL default `datetime('now')`
 - `updated_at` TEXT NOT NULL default `datetime('now')`
+- `owner_key` TEXT
+- `id_nonce` TEXT
+- `revision` INTEGER NOT NULL default `0`
+- `wanted_revision` INTEGER NOT NULL default `0`
+- `announced_revision` INTEGER NOT NULL default `0`
 
 #### `tutoring_presence`
 
@@ -2658,8 +2703,10 @@ erDiagram
     classrooms ||--o{ classroom_calls : classroom_id
     classrooms ||--o{ classroom_channels : classroom_id
     classrooms ||--o{ classroom_join_requests : classroom_id
+    classrooms ||--o{ classroom_member_events : classroom_id
     classrooms ||--o{ classroom_members : classroom_id
     classroom_channels ||--o{ classroom_messages : channel_id
+    classrooms ||--o{ classroom_outbox : classroom_id
     package_attempts ||--o{ cmi5_sessions : attempt_id
     package_attempts ||--o{ cmi5_statements : attempt_id
     enrollments ||--o{ completion_claims : enrollment_id

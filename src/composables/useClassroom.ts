@@ -6,6 +6,7 @@ import type {
   ClassroomMessage,
   JoinRequest,
   ClassroomCall,
+  ClassroomJoin,
   ClassroomMessageEvent,
   ClassroomMetaEvent,
 } from '@/types'
@@ -25,6 +26,10 @@ const members = ref<ClassroomMember[]>([])
 const messages = ref<Record<string, ClassroomMessage[]>>({})
 
 const joinRequests = ref<JoinRequest[]>([])
+/** This device's own requests to join classrooms, until they are answered. */
+const joins = ref<ClassroomJoin[]>([])
+/** The classroom this device was just removed from while it was open. */
+const removedClassroomId = ref<string | null>(null)
 const activeCall = ref<ClassroomCall | null>(null)
 const loading = ref(false)
 const lastError = ref<string | null>(null)
@@ -33,6 +38,8 @@ let messageUnlisten: (() => void) | null = null
 let metaUnlisten: (() => void) | null = null
 let listenerSetup: Promise<void> | null = null
 let profileGeneration = 0
+/** The page view that last entered a classroom; only it may clear the state. */
+let activeView = 0
 
 function isCurrentProfile(generation: number): boolean {
   return generation === profileGeneration
@@ -82,87 +89,7 @@ async function setupEventListeners() {
 
       nextMetaUnlisten = await listen<ClassroomMetaEvent>('classroom:meta', (event) => {
         if (!isCurrentProfile(generation)) return
-        const { event_type, data } = event.payload
-
-        switch (event_type) {
-          case 'MemberApproved': {
-            const d = data as { stake_address: string; display_name?: string | null }
-            if (!members.value.find((m) => m.stake_address === d.stake_address)) {
-              members.value = [
-                ...members.value,
-                {
-                  classroom_id: event.payload.classroom_id,
-                  stake_address: d.stake_address,
-                  role: 'member',
-                  display_name: d.display_name ?? null,
-                  joined_at: new Date().toISOString(),
-                },
-              ]
-            }
-            joinRequests.value = joinRequests.value.filter(
-              (r) => r.stake_address !== d.stake_address,
-            )
-            break
-          }
-          case 'MemberLeft':
-          case 'MemberKicked': {
-            const d = data as { stake_address: string }
-            members.value = members.value.filter((m) => m.stake_address !== d.stake_address)
-            break
-          }
-          case 'RoleChanged': {
-            const d = data as { stake_address: string; new_role: string }
-            members.value = members.value.map((m) =>
-              m.stake_address === d.stake_address
-                ? { ...m, role: d.new_role as 'owner' | 'moderator' | 'member' }
-                : m,
-            )
-            break
-          }
-          case 'JoinRequest': {
-            const d = data as {
-              request_id: string
-              display_name?: string | null
-              message?: string | null
-            }
-            if (!joinRequests.value.find((r) => r.id === d.request_id)) {
-              joinRequests.value = [
-                ...joinRequests.value,
-                {
-                  id: d.request_id,
-                  classroom_id: event.payload.classroom_id,
-                  stake_address: '',
-                  display_name: d.display_name ?? null,
-                  message: d.message ?? null,
-                  status: 'pending',
-                  reviewed_by: null,
-                  requested_at: new Date().toISOString(),
-                  reviewed_at: null,
-                },
-              ]
-            }
-            break
-          }
-          case 'CallStarted': {
-            const d = data as { call_id: string; ticket: string; started_by: string }
-            activeCall.value = {
-              id: d.call_id,
-              classroom_id: event.payload.classroom_id,
-              channel_id: null,
-              title: 'Voice Call',
-              ticket: d.ticket,
-              started_by: d.started_by,
-              status: 'active',
-              started_at: new Date().toISOString(),
-              ended_at: null,
-            }
-            break
-          }
-          case 'CallEnded': {
-            activeCall.value = null
-            break
-          }
-        }
+        void applyMetaEvent(event.payload)
       })
       if (!isCurrentProfile(generation)) return
 
@@ -203,6 +130,8 @@ function resetForProfileLock(): void {
   members.value = []
   messages.value = {}
   joinRequests.value = []
+  joins.value = []
+  removedClassroomId.value = null
   activeCall.value = null
   loading.value = false
   lastError.value = null
@@ -211,20 +140,176 @@ function resetForProfileLock(): void {
 
 onProfileLocked(resetForProfileLock)
 
+/**
+ * Bring the screen in line with a classroom change that arrived over the
+ * network. Membership, roles and channels are re-read from this device's
+ * copy rather than patched from the event, so names always come from the
+ * stored member list.
+ */
+async function applyMetaEvent(event: ClassroomMetaEvent) {
+  const { classroom_id: id, event_type: type } = event
+  const current = currentClassroom.value?.id === id
+  switch (type) {
+    case 'Synced':
+    case 'Removed':
+    case 'MemberDenied':
+      await Promise.all([loadClassrooms({ quiet: true }), loadJoins()])
+      if (current && type === 'Removed') {
+        removedClassroomId.value = id
+        clearCurrent()
+      } else if (current) {
+        await refreshCurrent(id)
+      }
+      return
+    case 'JoinRequest':
+      if (current) await refreshRequests(id)
+      return
+    case 'MemberApproved':
+    case 'MemberLeft':
+    case 'MemberKicked':
+    case 'RoleChanged':
+    case 'ChannelCreated':
+    case 'ChannelDeleted':
+      if (current) await refreshCurrent(id)
+      return
+    case 'CallStarted': {
+      if (!current) return
+      const d = (event.data ?? {}) as { call_id?: string; ticket?: string; started_by?: string }
+      if (!d.call_id || !d.started_by) return
+      activeCall.value = {
+        id: d.call_id,
+        classroom_id: id,
+        channel_id: null,
+        title: 'Voice Call',
+        ticket: d.ticket ?? null,
+        started_by: d.started_by,
+        status: 'active',
+        started_at: new Date().toISOString(),
+        ended_at: null,
+      }
+      return
+    }
+    case 'CallEnded':
+      if (current) activeCall.value = null
+      return
+  }
+}
+
+/** Re-read the open classroom, its channels, members and requests. */
+async function refreshCurrent(id: string) {
+  const generation = profileGeneration
+  try {
+    const [classroom, chans, mems] = await Promise.all([
+      invoke<Classroom>('classroom_get', { classroomId: id }),
+      invoke<ClassroomChannel[]>('classroom_list_channels', { classroomId: id }),
+      invoke<ClassroomMember[]>('classroom_list_members', { classroomId: id }),
+    ])
+    if (!isCurrentProfile(generation) || currentClassroom.value?.id !== id) return
+    currentClassroom.value = classroom
+    channels.value = chans
+    members.value = mems
+    await refreshRequests(id)
+  } catch (e) {
+    if (isCurrentProfile(generation)) lastError.value = String(e)
+  }
+}
+
+async function refreshRequests(id: string) {
+  const generation = profileGeneration
+  const role = currentClassroom.value?.my_role
+  if (role !== 'owner' && role !== 'moderator') {
+    joinRequests.value = []
+    return
+  }
+  const requests = await invoke<JoinRequest[]>('classroom_list_join_requests', { classroomId: id })
+  if (isCurrentProfile(generation) && currentClassroom.value?.id === id) joinRequests.value = requests
+}
+
+function clearCurrent() {
+  currentClassroom.value = null
+  channels.value = []
+  members.value = []
+  messages.value = {}
+  joinRequests.value = []
+  activeCall.value = null
+}
+
 // ── Public API ─────────────────────────────────────────────────────
 
-async function loadClassrooms() {
+async function loadClassrooms({ quiet = false }: { quiet?: boolean } = {}) {
   const generation = profileGeneration
-  loading.value = true
-  lastError.value = null
+  if (!quiet) {
+    loading.value = true
+    lastError.value = null
+  }
   try {
+    void setupEventListeners().catch(() => {})
     const loaded = await invoke<Classroom[]>('classroom_list')
     if (isCurrentProfile(generation)) classrooms.value = loaded
   } catch (e) {
-    if (isCurrentProfile(generation)) lastError.value = String(e)
+    if (isCurrentProfile(generation) && !quiet) lastError.value = String(e)
   } finally {
-    if (isCurrentProfile(generation)) loading.value = false
+    if (isCurrentProfile(generation) && !quiet) loading.value = false
   }
+}
+
+/** This device's own pending or turned-down requests to join. */
+async function loadJoins() {
+  const generation = profileGeneration
+  try {
+    const loaded = await invoke<ClassroomJoin[] | null>('classroom_list_joins')
+    if (isCurrentProfile(generation)) joins.value = loaded ?? []
+  } catch {
+    // The list page shows classrooms without them.
+  }
+}
+
+/** Ask to join with an invite someone shared. Throws when the invite is not valid. */
+async function joinWithInvite(invite: string, message?: string): Promise<ClassroomJoin> {
+  const generation = profileGeneration
+  const join = await invoke<ClassroomJoin>('classroom_join_with_invite', {
+    invite: invite.trim(),
+    message: message?.trim() || null,
+  })
+  if (isCurrentProfile(generation)) {
+    joins.value = [join, ...joins.value.filter((j) => j.classroom_id !== join.classroom_id)]
+  }
+  return join
+}
+
+async function cancelJoin(classroomId: string) {
+  const generation = profileGeneration
+  await invoke('classroom_cancel_join', { classroomId })
+  if (isCurrentProfile(generation)) joins.value = joins.value.filter((j) => j.classroom_id !== classroomId)
+}
+
+/** Rename the classroom or change its description or icon (owner only). */
+async function updateClassroom(
+  classroomId: string,
+  fields: { name: string; description: string | null; iconEmoji: string | null },
+): Promise<Classroom> {
+  const generation = profileGeneration
+  const updated = await invoke<Classroom>('classroom_update', {
+    classroomId,
+    name: fields.name,
+    description: fields.description,
+    iconEmoji: fields.iconEmoji,
+  })
+  if (isCurrentProfile(generation)) {
+    if (currentClassroom.value?.id === classroomId) currentClassroom.value = updated
+    classrooms.value = classrooms.value.map((c) => (c.id === classroomId ? updated : c))
+  }
+  return updated
+}
+
+async function setMemberRole(classroomId: string, stakeAddress: string, role: 'member' | 'moderator') {
+  await invoke('classroom_set_role', { classroomId, stakeAddress, role })
+  if (currentClassroom.value?.id === classroomId) await refreshCurrent(classroomId)
+}
+
+async function removeMember(classroomId: string, stakeAddress: string) {
+  await invoke('classroom_kick_member', { classroomId, stakeAddress })
+  if (currentClassroom.value?.id === classroomId) await refreshCurrent(classroomId)
 }
 
 async function createClassroom(
@@ -248,13 +333,21 @@ async function createClassroom(
   }
 }
 
-async function enterClassroom(id: string) {
+/**
+ * Open a classroom for a page. Returns the view token to hand back to
+ * `exitClassroom`, so a page leaving after the next one opened does not
+ * clear what the next one loaded.
+ */
+async function enterClassroom(id: string): Promise<number> {
+  const view = ++activeView
   const generation = profileGeneration
+  if (currentClassroom.value?.id !== id) clearCurrent()
+  removedClassroomId.value = null
   loading.value = true
   lastError.value = null
   try {
     await setupEventListeners()
-    if (!isCurrentProfile(generation)) return
+    if (!isCurrentProfile(generation)) return view
 
     const [classroom, chans, mems] = await Promise.all([
       invoke<Classroom>('classroom_get', { classroomId: id }),
@@ -262,51 +355,39 @@ async function enterClassroom(id: string) {
       invoke<ClassroomMember[]>('classroom_list_members', { classroomId: id }),
     ])
 
-    if (!isCurrentProfile(generation)) return
+    if (!isCurrentProfile(generation) || view !== activeView) return view
     currentClassroom.value = classroom
     channels.value = chans
     members.value = mems
 
-    // Subscribe to P2P topics
+    // Make sure this classroom's topics are joined now rather than on the
+    // next background pass.
     await invoke('classroom_subscribe', { classroomId: id }).catch(() => {})
-    if (!isCurrentProfile(generation)) return
+    if (!isCurrentProfile(generation) || view !== activeView) return view
 
     // Load active call if any
     const call = await invoke<ClassroomCall | null>('classroom_get_active_call', {
       classroomId: id,
     })
-    if (!isCurrentProfile(generation)) return
+    if (!isCurrentProfile(generation) || view !== activeView) return view
     activeCall.value = call
 
-    // Load join requests if moderator/owner
-    if (classroom.my_role === 'owner' || classroom.my_role === 'moderator') {
-      const requests = await invoke<JoinRequest[]>('classroom_list_join_requests', {
-        classroomId: id,
-      })
-      if (isCurrentProfile(generation)) joinRequests.value = requests
-    }
+    await refreshRequests(id)
   } catch (e) {
     if (isCurrentProfile(generation)) lastError.value = String(e)
   } finally {
     if (isCurrentProfile(generation)) loading.value = false
   }
+  return view
 }
 
-async function exitClassroom() {
-  const generation = profileGeneration
-  if (currentClassroom.value) {
-    await invoke('classroom_unsubscribe', { classroomId: currentClassroom.value.id }).catch(
-      () => {},
-    )
-  }
-  if (!isCurrentProfile(generation)) return
-  currentClassroom.value = null
-  channels.value = []
-  members.value = []
-  messages.value = {}
-  joinRequests.value = []
-  activeCall.value = null
-  teardownEventListeners()
+/**
+ * Close the classroom a page opened. The device stays in the classroom's
+ * topics: the background sync keeps every classroom it belongs to current.
+ */
+function exitClassroom(view: number) {
+  if (view !== activeView) return
+  clearCurrent()
 }
 
 async function loadMessages(channelId: string, beforeId?: string) {
@@ -374,19 +455,6 @@ async function deleteMessage(messageId: string, channelId: string) {
   }
 }
 
-async function requestJoin(classroomId: string, message?: string) {
-  const generation = profileGeneration
-  try {
-    await invoke('classroom_request_join', {
-      classroomId,
-      message: message ?? null,
-    })
-  } catch (e) {
-    if (isCurrentProfile(generation)) lastError.value = String(e)
-    throw e
-  }
-}
-
 async function approveRequest(classroomId: string, stakeAddress: string) {
   const generation = profileGeneration
   try {
@@ -395,6 +463,7 @@ async function approveRequest(classroomId: string, stakeAddress: string) {
     joinRequests.value = joinRequests.value.filter(
       (r) => !(r.classroom_id === classroomId && r.stake_address === stakeAddress),
     )
+    if (currentClassroom.value?.id === classroomId) await refreshCurrent(classroomId)
   } catch (e) {
     if (isCurrentProfile(generation)) lastError.value = String(e)
     throw e
@@ -421,9 +490,7 @@ async function leaveClassroom(classroomId: string) {
     await invoke('classroom_leave', { classroomId })
     if (!isCurrentProfile(generation)) return
     classrooms.value = classrooms.value.filter((c) => c.id !== classroomId)
-    if (currentClassroom.value?.id === classroomId) {
-      await exitClassroom()
-    }
+    if (currentClassroom.value?.id === classroomId) clearCurrent()
   } catch (e) {
     if (isCurrentProfile(generation)) lastError.value = String(e)
     throw e
@@ -514,6 +581,8 @@ export function useClassroom() {
     members: readonly(members),
     messages: readonly(messages),
     joinRequests: readonly(joinRequests),
+    joins: readonly(joins),
+    removedClassroomId: readonly(removedClassroomId),
     activeCall: readonly(activeCall),
     loading: readonly(loading),
     lastError: readonly(lastError),
@@ -526,7 +595,12 @@ export function useClassroom() {
     loadMessages,
     sendMessage,
     deleteMessage,
-    requestJoin,
+    loadJoins,
+    joinWithInvite,
+    cancelJoin,
+    updateClassroom,
+    setMemberRole,
+    removeMember,
     approveRequest,
     denyRequest,
     leaveClassroom,

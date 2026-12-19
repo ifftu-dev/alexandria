@@ -136,6 +136,8 @@ pub async fn p2p_start(app: AppHandle, state: State<'_, AppState>) -> Result<Str
     let app_for_events = app.clone();
     let operations = state.profile_operations.clone();
     let review_content = state.content_node.clone();
+    let sync_keystore = state.keystore.clone();
+    let sync_classrooms = state.classroom.clone();
 
     // Spawn the heavy work (node startup + event loop) in a background task.
     state
@@ -393,6 +395,15 @@ pub async fn p2p_start(app: AppHandle, state: State<'_, AppState>) -> Result<Str
                 Ok(node) => {
                     *node_slot = Some(node);
                     diag::log(&format!("p2p_bg: node started with PeerId: {peer_id}"));
+                    operations
+                        .spawn_job(crate::classroom::sync::run(
+                            inbound_db.clone(),
+                            p2p_node.clone(),
+                            sync_keystore,
+                            sync_classrooms,
+                            app_for_events.clone(),
+                        ))
+                        .await;
                 }
                 Err(e) => {
                     diag::log(&format!("p2p_bg: start_node FAILED (non-fatal): {e}"));

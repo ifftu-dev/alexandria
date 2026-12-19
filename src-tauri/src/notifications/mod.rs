@@ -305,12 +305,27 @@ pub fn for_classroom_meta(
         }
         "JoinRequest" => {
             let request_id = data.get("request_id")?.as_str()?;
-            let display_name = data.get("display_name").and_then(serde_json::Value::as_str);
+            let name = data.get("name");
+            let field = |key: &str| {
+                name.and_then(|name| name.get(key))
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::to_string)
+            };
+            let snapshot = crate::domain::people::NameSnapshot::sanitized(
+                field("display_name").as_deref(),
+                field("username").as_deref(),
+            );
+            let who = snapshot.display_name.clone().or_else(|| {
+                snapshot
+                    .username
+                    .as_ref()
+                    .map(|username| format!("@{username}"))
+            });
             Some(
                 NewNotification::new(
                     NotificationKind::ClassroomJoinRequested,
                     "Someone wants to join your classroom",
-                    match display_name {
+                    match who {
                         Some(name) => format!("{name} asked to join."),
                         None => "A learner asked to join.".to_string(),
                     },
@@ -1199,8 +1214,40 @@ mod tests {
         let join = tauri_event(ClassroomMetaEvent::JoinRequest {
             classroom_id: "c1".into(),
             request_id: "r1".into(),
-            display_name: Some("Ada".into()),
+            name: crate::domain::people::NameSnapshot::sanitized(Some("Ada"), None),
             message: None,
+            invite_code: "code".into(),
+            did_document: String::new(),
+        });
+        let n = for_classroom_meta(&join, Some("stake_me")).unwrap();
+        assert_eq!(n.body, "Ada asked to join.");
+        let join = tauri_event(ClassroomMetaEvent::JoinRequest {
+            classroom_id: "c1".into(),
+            request_id: "r1".into(),
+            name: crate::domain::people::NameSnapshot::sanitized(None, Some("ada")),
+            message: None,
+            invite_code: "code".into(),
+            did_document: String::new(),
+        });
+        let n = for_classroom_meta(&join, Some("stake_me")).unwrap();
+        assert_eq!(n.body, "@ada asked to join.");
+        let join = tauri_event(ClassroomMetaEvent::JoinRequest {
+            classroom_id: "c1".into(),
+            request_id: "r1".into(),
+            name: crate::domain::people::NameSnapshot::default(),
+            message: None,
+            invite_code: "code".into(),
+            did_document: String::new(),
+        });
+        let n = for_classroom_meta(&join, Some("stake_me")).unwrap();
+        assert_eq!(n.body, "A learner asked to join.");
+        let join = tauri_event(ClassroomMetaEvent::JoinRequest {
+            classroom_id: "c1".into(),
+            request_id: "r1".into(),
+            name: crate::domain::people::NameSnapshot::sanitized(Some("Ada"), None),
+            message: None,
+            invite_code: "code".into(),
+            did_document: String::new(),
         });
         let n = for_classroom_meta(&join, Some("stake_me")).unwrap();
         assert_eq!(n.body, "Ada asked to join.");

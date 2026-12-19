@@ -36,13 +36,14 @@
     "empty": "No pending join requests",
     "approve": "Approve",
     "deny": "Deny",
-    "link": "Requests"
+    "link": "Requests",
+    "account": "Account"
   },
   "settings": {
     "title": "Classroom Settings",
     "general": "General",
-    "inviteCode": "Invite code",
-    "inviteHint": "Share this code with others so they can find and request to join your classroom.",
+    "inviteCode": "Invite",
+    "inviteHint": "Share this invite. Whoever uses it asks to join, and you or a moderator decide.",
     "membersHeading": "Members",
     "kick": "Remove",
     "dangerZone": "Danger Zone",
@@ -74,6 +75,14 @@
         "inherited_default": "Inherited default",
         "custom_override": "Custom override"
       }
+    },
+    "inviteCopied": "Copied",
+    "roleLabel": "Role",
+    "details": {
+      "title": "Classroom details",
+      "hint": "Every member sees these.",
+      "saved": "Saved. Members get the change next time they are online.",
+      "saveFailed": "Could not save the changes."
     }
   },
   "nav": {
@@ -107,5 +116,19 @@
   },
   "common": {
     "loading": "Loading…"
+  },
+  "join": {
+    "open": "Join with an invite",
+    "title": "Join with an invite",
+    "hint": "Paste the invite someone shared with you. The classroom's owner or a moderator will let you in.",
+    "inviteLabel": "Invite",
+    "invitePlaceholder": "alexandria-classroom:…",
+    "messageLabel": "Message (optional)",
+    "submit": "Ask to join",
+    "invalid": "This invite does not work. Check that you copied all of it.",
+    "pending": "Asked to join on {date}. Waiting for an answer.",
+    "denied": "Your request was turned down.",
+    "cancel": "Withdraw",
+    "dismiss": "Dismiss"
   }
 }
