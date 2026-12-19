@@ -7,6 +7,7 @@ import courses from './courses.json'
 import learn from './learn.json'
 import skills from './skills.json'
 import opinions from './opinions.json'
+import governance from './governance.json'
 import tutoring from './tutoring.json'
 import classrooms from './classrooms.json'
 import instructor from './instructor.json'
@@ -25,7 +26,7 @@ import notifications from './notifications.json'
 import chat from './chat.json'
 import speech from './speech.json'
 
-const messages = { common, onboarding, settings, network, credentials, courses, learn, skills, opinions, tutoring, classrooms, instructor, guardian, plugins, profile, organisations, goals, sentinel, nav, dashboard, omni, update, interviews, chat, notifications, speech }
+const messages = { common, onboarding, settings, network, credentials, courses, learn, skills, opinions, governance, tutoring, classrooms, instructor, guardian, plugins, profile, organisations, goals, sentinel, nav, dashboard, omni, update, interviews, chat, notifications, speech }
 
 // The English catalog is the canonical shape all other locales conform to.
 export type LocaleMessages = typeof messages

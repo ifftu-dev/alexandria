@@ -7,6 +7,7 @@ import courses from './courses.json'
 import learn from './learn.json'
 import skills from './skills.json'
 import opinions from './opinions.json'
+import governance from './governance.json'
 import tutoring from './tutoring.json'
 import classrooms from './classrooms.json'
 import instructor from './instructor.json'
@@ -25,4 +26,4 @@ import chat from './chat.json'
 import speech from './speech.json'
 import interviews from './interviews.json'
 
-export default { common, onboarding, settings, network, credentials, courses, learn, skills, opinions, tutoring, classrooms, instructor, guardian, plugins, profile, organisations, goals, sentinel, nav, dashboard, omni, update, chat, notifications, speech, interviews }
+export default { common, onboarding, settings, network, credentials, courses, learn, skills, opinions, governance, tutoring, classrooms, instructor, guardian, plugins, profile, organisations, goals, sentinel, nav, dashboard, omni, update, chat, notifications, speech, interviews }

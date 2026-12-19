@@ -1,0 +1,241 @@
+{
+  "chip": "Démo",
+  "you": "Vous",
+  "someone": "Membre de la communauté",
+  "authorTag": "Auteur de la proposition",
+  "councilTag": "Conseil",
+  "trustAnchors": "Ancres de confiance de la gouvernance",
+  "banner": {
+    "title": "Démo : sera effacée.",
+    "long": "Ce conseil, ses propositions et ses votes sont des données de test de {network}, conservées sur cet appareil. Rien ici ne change la vraie carte des compétences ni les seuils de réussite.",
+    "short": "Données de test de {network} ; rien de réel ne change."
+  },
+  "inactive": {
+    "title": "Pas encore de gouvernance ici",
+    "body": "Le conseil de démonstration ne fonctionne que sur les réseaux de test. Les décisions communautaires sur ce réseau viendront plus tard."
+  },
+  "kind": {
+    "taxonomy": "Carte des compétences",
+    "pass_mark": "Seuil de réussite",
+    "taxonomyProposal": "Proposition sur la carte des compétences",
+    "pass_markProposal": "Proposition sur le seuil de réussite"
+  },
+  "title": {
+    "addSkill": "Ajouter « {name} » à {subject}",
+    "addSubject": "Ajouter « {name} » à {field}",
+    "raise": "Relever le seuil de réussite de {assessment} à {percent} %",
+    "lower": "Abaisser le seuil de réussite de {assessment} à {percent} %"
+  },
+  "status": {
+    "voting": "Vote · reste {left}",
+    "discussion": "Discussion · vote dans {left}",
+    "passed": "Adoptée",
+    "rejected": "Rejetée"
+  },
+  "stage": {
+    "label": "Étape",
+    "discussion": "Discussion",
+    "voting": "Vote",
+    "result": "Résultat"
+  },
+  "tally": {
+    "label": "{yes} pour, {no} contre, {needed} nécessaires pour adopter",
+    "for": "pour",
+    "against": "contre",
+    "abstain": "{count} abstentions",
+    "pending": "{count} à voter",
+    "needs": "il en faut {needed} sur {total}"
+  },
+  "ballot": {
+    "for": "Pour",
+    "against": "Contre",
+    "abstain": "Abstention",
+    "notYet": "Pas encore",
+    "forHint": "Faire ce changement",
+    "againstHint": "Laisser les choses en l'état",
+    "abstainHint": "Me compter, sans prendre parti"
+  },
+  "list": {
+    "intro": "Propositions pour modifier la carte des compétences et les seuils de réussite, décidées par le conseil.",
+    "newProposal": "Nouvelle proposition",
+    "new": "Nouvelle",
+    "tabs": {
+      "open": "Ouvertes",
+      "passed": "Adoptées",
+      "rejected": "Rejetées"
+    },
+    "emptyTitle": "Aucune proposition pour l'instant",
+    "emptyMember": "Proposez une nouvelle compétence ou un changement de seuil de réussite, et le conseil en discutera puis votera.",
+    "emptyLearner": "Quand le conseil proposera un changement de la carte des compétences ou d'un seuil de réussite, il apparaîtra ici.",
+    "startProposal": "Lancer une proposition",
+    "seeCouncil": "Voir le conseil",
+    "discussionNote": "Aucun commentaire · le vote commence après la discussion | {count} commentaire · le vote commence après la discussion | {count} commentaires · le vote commence après la discussion",
+    "yourVote": "Votre vote est attendu",
+    "closed": "Clôturée le {date}",
+    "closedShort": "Clôturée le {date}",
+    "recent": "Décidées récemment",
+    "tabEmpty": {
+      "open": "Rien d'ouvert pour le moment",
+      "passed": "Rien d'adopté pour l'instant",
+      "rejected": "Rien de rejeté pour l'instant"
+    },
+    "tabEmptyOpen": "Les nouvelles propositions apparaissent ici pendant la discussion et le vote.",
+    "tabEmptyClosed": "Les propositions arrivent ici à la clôture du vote.",
+    "learnerNote": "Seuls les membres du conseil proposent et votent. Tout le monde peut participer à la discussion d'une proposition."
+  },
+  "council": {
+    "name": "Conseil de démonstration",
+    "title": "Conseil",
+    "members": "Membres",
+    "countMember": "{count} membres",
+    "countLearner": "{count} membres · ils votent",
+    "rule": "{count} membres · {needed} votes « pour » adoptent une proposition.",
+    "youAreMember": "Vous êtes membre",
+    "learnerNote": "Vous pouvez lire et discuter. Les membres du conseil proposent et votent.",
+    "intro": "{count} membres décident des propositions de démonstration. {needed} votes « pour » en adoptent une.",
+    "memberBanner": "Vous siégez à ce conseil. Votre vote compte sur chaque proposition ouverte.",
+    "learnerBanner": "Vous ne siégez pas au conseil. Tout le monde peut lire les propositions et participer à leur discussion.",
+    "chair": "Présidence",
+    "member": "Membre",
+    "joined": "a rejoint le {date}",
+    "votesCast": "votes exprimés",
+    "rules": "Règles",
+    "ruleVotes": "{needed} votes « pour » sur {seats} adoptent une proposition.",
+    "ruleTime": "{discussion} jours de discussion, puis {voting} jours de vote.",
+    "rulePublic": "Les votes sont publics et affichés avec le nom de chaque membre. Un vote ne peut pas être modifié.",
+    "ruleWho": "Les membres du conseil proposent et votent ; les apprenants lisent et discutent.",
+    "tryTitle": "Essayer les deux côtés",
+    "tryLearner": "Quittez le conseil pour voir ce que voient les apprenants. Un membre de démonstration prendra votre siège.",
+    "tryMember": "Reprenez votre siège pour proposer et voter.",
+    "stepOff": "Voir en tant qu'apprenant",
+    "rejoin": "Rejoindre le conseil",
+    "aboutTitle": "À propos de cette démo",
+    "aboutBody": "Conçue pour tester la gouvernance sur {network}. Les autres membres sont des noms de démonstration, pas de vraies personnes. Propositions, votes et commentaires restent sur cet appareil et seront effacés avant le lancement.",
+    "clear": "Effacer les propositions",
+    "reset": "Restaurer l'exemple",
+    "clearTitle": "Effacer les propositions de démo ?",
+    "clearBody": "Supprime toutes les propositions, votes et commentaires de démo de cet appareil. Le conseil reste.",
+    "resetTitle": "Restaurer la démo d'exemple ?",
+    "resetBody": "Supprime tout ce qui concerne la démo sur cet appareil et rétablit le conseil et les propositions d'exemple."
+  },
+  "how": {
+    "title": "Comment fonctionne une proposition",
+    "discuss": "Discuter",
+    "discussBody": "{discussion} jours pour poser des questions et suggérer des modifications.",
+    "vote": "Voter",
+    "voteBody": "{voting} jours. Chaque membre vote une fois.",
+    "result": "Résultat",
+    "resultBody": "Le résultat est enregistré. Dans la démo, rien de réel ne change."
+  },
+  "proposal": {
+    "notFound": "Cette proposition n'est pas sur cet appareil",
+    "whatChanges": "Ce qui changerait"
+  },
+  "change": {
+    "newSkill": "Nouvelle compétence.",
+    "newSkillAfter": "Nouvelle compétence, précédée de {prerequisite}.",
+    "newSubject": "Nouvelle matière dans {field}.",
+    "now": "Actuel",
+    "proposed": "Proposé",
+    "passMarkNote": "S'appliquerait aux nouvelles tentatives. Les attestations obtenues gardent leur résultat."
+  },
+  "discussion": {
+    "heading": "Discussion | Discussion · {count} | Discussion · {count}",
+    "placeholder": "Ajouter à la discussion",
+    "label": "Commentaire",
+    "replyLabel": "Réponse",
+    "local": "Les commentaires de démo restent sur cet appareil.",
+    "emptyOpen": "Aucun commentaire pour l'instant. Posez une question ou suggérez une modification.",
+    "emptyClosed": "Personne n'a commenté avant le vote."
+  },
+  "vote": {
+    "heading": "Vote",
+    "yours": "Votre vote",
+    "opensIn": "Le vote s'ouvre dans {left}. D'ici là, posez des questions ou suggérez des modifications ci-dessous.",
+    "closesIn": "Clôture dans {left}. Un vote par membre.",
+    "openNow": "Démo : ouvrir le vote maintenant",
+    "closeNow": "Démo : clôturer le vote maintenant",
+    "youVoted": "Vous avez voté {ballot}",
+    "final": "Enregistré · non modifiable",
+    "onTrack": "En bonne voie pour être adoptée à la clôture du vote dans {left}.",
+    "moreNeeded": "Encore {count} vote « pour » nécessaire. | Encore {count} vote « pour » nécessaire. | Encore {count} votes « pour » nécessaires.",
+    "cast": "Voter",
+    "councilVote": "Vote du conseil",
+    "councilVotes": "Votes du conseil",
+    "learnerNote": "Clôture dans {left}. Seuls les membres du conseil votent ; vous pouvez tout de même participer à la discussion.",
+    "confirmTitle": "Voter « {ballot} » ?",
+    "confirmBody": "Votre vote est affiché avec votre nom à toute personne qui ouvre cette proposition. Vous ne pourrez pas le modifier ensuite. Dans la démo, il reste sur cet appareil.",
+    "confirm": "Voter",
+    "proposal": "Proposition"
+  },
+  "result": {
+    "passed": "Adoptée {yes}–{no}",
+    "rejected": "Rejetée {yes}–{no}",
+    "wouldAdd": "Si c'était réel, la nouvelle entrée rejoindrait la carte des compétences partagée.",
+    "wouldChangeMark": "Si c'était réel, le nouveau seuil de réussite s'appliquerait aux nouvelles tentatives.",
+    "nothingChanged": "Rien ne change.",
+    "local": "Ceci est la démo : la vraie carte des compétences et les seuils de réussite ne sont pas modifiés."
+  },
+  "new": {
+    "title": "Nouvelle proposition",
+    "steps": "Étapes",
+    "step": {
+      "type": "Type",
+      "details": "Détails",
+      "review": "Relecture"
+    },
+    "whatChanges": "Que faudrait-il changer ?",
+    "kind": {
+      "taxonomy": "Ajouter une compétence ou une matière",
+      "taxonomyBody": "Agrandir la carte des compétences partagée.",
+      "pass_mark": "Changer un seuil de réussite",
+      "pass_markBody": "Rendre une évaluation plus facile ou plus difficile à réussir.",
+      "sampleSkill": "Gestion de la mémoire",
+      "newSkill": "Nouvelle compétence"
+    },
+    "onlyTwo": "La démo propose ces deux types. Les membres du conseil votent ; {needed} sur {seats} l'adoptent.",
+    "addA": "Ajouter",
+    "adds": {
+      "skill": "Compétence",
+      "subject": "Matière"
+    },
+    "name": "Nom",
+    "field": "Domaine",
+    "subject": "Matière",
+    "after": "Vient après",
+    "noPrerequisite": "Rien avant",
+    "why": "Pourquoi",
+    "whyPlaceholder": "Quel problème cela résout-il, et pour qui ?",
+    "preview": "Aperçu",
+    "assessment": "Évaluation",
+    "newMark": "Nouveau seuil de réussite",
+    "nowMark": "Actuellement {percent} %",
+    "direction": {
+      "harder": "Plus difficile qu'aujourd'hui.",
+      "easier": "Plus facile qu'aujourd'hui.",
+      "same": "Identique à aujourd'hui."
+    },
+    "attempts": "30 derniers jours sur cet appareil : {total} tentatives ; {now} ont réussi à {from} %, {then} réussiraient à {to} %.",
+    "noAttempts": "Aucune tentative sur cet appareil ces 30 derniers jours.",
+    "review": "Relire",
+    "publish": "Publier la proposition",
+    "next": "La suite",
+    "untilDate": "Maintenant – {date}",
+    "nextDiscuss": "Discussion : le conseil et les apprenants peuvent commenter.",
+    "nextVote": "Vote : {needed} votes du conseil sur {seats} l'adoptent.",
+    "nextResult": "Le résultat est enregistré. Dans la démo, rien de réel ne change.",
+    "membersOnly": "Seuls les membres du conseil proposent",
+    "membersOnlyBody": "Rejoignez le conseil de démonstration pour essayer de proposer."
+  },
+  "errors": {
+    "inactive": "Le conseil de démonstration ne fonctionne que sur les réseaux de test.",
+    "notMember": "Seuls les membres du conseil peuvent faire cela.",
+    "notFound": "Cette proposition n'est pas sur cet appareil.",
+    "notVoting": "Le vote n'est pas ouvert pour cette proposition.",
+    "alreadyVoted": "Vous avez déjà voté sur cette proposition.",
+    "closed": "Cette proposition est clôturée.",
+    "invalid": "Il manque quelque chose dans la proposition, ou une valeur est hors limites.",
+    "nameTaken": "Ce nom figure déjà dans la carte des compétences ici.",
+    "generic": "Cela n'a pas fonctionné. Réessayez."
+  }
+}
