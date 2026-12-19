@@ -33,7 +33,7 @@ vi.mock('@/composables/useClassroom', () => ({
       invite_code: 'INVITE-123',
       my_role: 'owner',
     }),
-    members: ref([{ stake_address: 'addr1', display_name: 'Alice', role: 'owner' }]),
+    members: ref([{ did: 'did:peer:4zQmAlice', display_name: 'Alice', role: 'owner' }]),
     removedClassroomId: ref(null),
     enterClassroom: async () => 1,
     exitClassroom: () => {},

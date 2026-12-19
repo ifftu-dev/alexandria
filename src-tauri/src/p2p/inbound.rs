@@ -37,8 +37,7 @@ use tokio::task::JoinSet;
 
 use crate::classroom::manager as classroom_manager;
 use crate::classroom::types::{
-    is_classroom_topic, ClassroomMessageEvent, ClassroomMessagePayload, ClassroomMetaEvent,
-    ClassroomMetaTauriEvent,
+    is_classroom_topic, ClassroomMessageEvent, ClassroomMetaTauriEvent, MetaWire, SealedPayload,
 };
 use crate::db::executor::{DatabaseExecutor, DatabaseWorkload};
 use crate::db::Database;
@@ -285,15 +284,8 @@ fn classroom_notification(
     db: &Database,
     event: &ClassroomMetaTauriEvent,
 ) -> Option<crate::notifications::Recorded> {
-    let local_address: Option<String> = db
-        .conn()
-        .query_row(
-            "SELECT stake_address FROM local_identity WHERE id = 1",
-            [],
-            |row| row.get(0),
-        )
-        .ok();
-    let notification = crate::notifications::for_classroom_meta(event, local_address.as_deref())?;
+    let local_did = crate::classroom::sync::local_did(db.conn());
+    let notification = crate::notifications::for_classroom_meta(event, local_did.as_deref())?;
     match crate::notifications::record_if_enabled(db.conn(), &notification) {
         Ok(recorded) => recorded,
         Err(error) => {
@@ -418,8 +410,8 @@ enum GossipWork {
     Pinboard,
     SentinelPrior,
     ContentVersion,
-    ClassroomMessage(ClassroomMessagePayload),
-    ClassroomMeta(ClassroomMetaEvent),
+    ClassroomMessage(SealedPayload),
+    ClassroomMeta(MetaWire),
 }
 
 impl GossipWork {
@@ -512,6 +504,7 @@ mod tests {
     use std::sync::Condvar;
 
     use super::*;
+    use crate::classroom::types::ClassroomMetaEvent;
     use crate::p2p::device_sync::SyncResponse;
     use crate::p2p::vc_fetch::FetchResponse;
 
@@ -654,9 +647,20 @@ mod tests {
             {
                 let guard = shared.lock().unwrap();
                 let db = guard.as_ref().unwrap();
-                db.conn().execute_batch(&format!("INSERT INTO classrooms (id,name,owner_address,owner_key,invite_code) VALUES ('class','Class','owner','{o}','code'); INSERT INTO classroom_members(classroom_id,stake_address,role,signing_key) VALUES ('class','owner','owner','{o}'),('class','moderator','moderator','{m}'),('class','member','member','{b}');", o = hex::encode([1u8; 32]), m = hex::encode([2u8; 32]), b = hex::encode([3u8; 32]))).unwrap();
-                db.conn().execute("INSERT INTO local_identity(id,stake_address,payment_address) VALUES(1,?1,'addr')", [local]).unwrap();
+                db.conn().execute_batch(&format!("INSERT INTO classrooms (id,name,owner_did,owner_key,invite_code) VALUES ('class','Class','owner','{o}','code'); INSERT INTO classroom_members(classroom_id,did,role,signing_key) VALUES ('class','owner','owner','{o}'),('class','moderator','moderator','{m}'),('class','member','member','{b}');", o = hex::encode([1u8; 32]), m = hex::encode([2u8; 32]), b = hex::encode([3u8; 32]))).unwrap();
+                crate::settings::SettingsStore::set(
+                    db.conn(),
+                    crate::settings::registry::keys::IDENTITY_LOCAL_DID,
+                    local.to_string(),
+                )
+                .unwrap();
+                crate::classroom::keys::create_first(db.conn(), "class").unwrap();
             }
+            // Members' events travel under the classroom's group key.
+            let wire = |event: &ClassroomMetaEvent| -> Vec<u8> {
+                let guard = shared.lock().unwrap();
+                crate::classroom::keys::meta_wire(guard.as_ref().unwrap().conn(), event).unwrap()
+            };
             let (operations, session) = active_operations().await;
             let inbound =
                 InboundDatabase::pinned(DatabaseExecutor::new(shared.clone()), operations, session);
@@ -713,7 +717,7 @@ mod tests {
                     topic.clone(),
                     SignedGossipMessage {
                         topic: topic.clone(),
-                        payload: serde_json::to_vec(&event).unwrap(),
+                        payload: wire(&event),
                         signature: vec![0; 64],
                         public_key: key_of(sender),
                         stake_address: sender.into(),

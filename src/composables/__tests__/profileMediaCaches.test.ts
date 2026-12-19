@@ -38,7 +38,7 @@ const classroom: Classroom = {
   name: 'Private classroom',
   description: null,
   icon_emoji: null,
-  owner_address: 'owner-private',
+  owner_did: 'did:fixture:owner-private',
   invite_code: 'invite-private',
   status: 'active',
   created_at: '2026-09-14T00:00:00Z',

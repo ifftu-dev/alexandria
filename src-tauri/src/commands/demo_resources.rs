@@ -216,8 +216,10 @@ pub(super) fn install_selected_rows(
             |r| r.get(0),
         )
         .map_err(|e| e.to_string())?;
-    // Examples are the profile's own, so they carry its own name.
+    // Examples are the profile's own, so they carry its own name, and its
+    // classrooms are known by its DID.
     let owner_name = crate::domain::people::own_snapshot(conn);
+    let owner_did = crate::commands::identity::local_did(conn);
     crate::db::with_transaction(conn, || {
         for item in resources
             .media
@@ -322,13 +324,18 @@ pub(super) fn install_selected_rows(
             .iter()
             .filter(|r| selected.is_none_or(|s| s == format!("classroom:{}", r.id)))
         {
+            let Some(owner_did) = owner_did.as_deref() else {
+                log::debug!("example classrooms wait for the profile's DID");
+                break;
+            };
             let id = entity_id(&["example-classroom-v1", &author, &room.id]);
             let invite = format!("{:08X}", rand::random::<u32>());
-            let inserted = conn.execute("INSERT OR IGNORE INTO classrooms (id,name,description,owner_address,invite_code) VALUES (?1,?2,?3,?4,?5)",params![id,format!("{} (Example)",room.name),room.description,author,invite]).map_err(|e|e.to_string())?;
+            let inserted = conn.execute("INSERT OR IGNORE INTO classrooms (id,name,description,owner_did,invite_code) VALUES (?1,?2,?3,?4,?5)",params![id,format!("{} (Example)",room.name),room.description,owner_did,invite]).map_err(|e|e.to_string())?;
             if inserted == 0 {
                 continue;
             }
-            conn.execute("INSERT INTO classroom_members (classroom_id,stake_address,role,display_name) VALUES (?1,?2,'owner',?3)",params![id,author,owner_name.display_name]).map_err(|e|e.to_string())?;
+            conn.execute("INSERT INTO classroom_members (classroom_id,did,role,display_name) VALUES (?1,?2,'owner',?3)",params![id,owner_did,owner_name.display_name]).map_err(|e|e.to_string())?;
+            crate::classroom::keys::create_first(conn, &id)?;
             for (position, name) in room.channels.iter().enumerate() {
                 let channel_id = entity_id(&[&id, name]);
                 conn.execute("INSERT INTO classroom_channels (id,classroom_id,name,channel_type,position) VALUES (?1,?2,?3,'text',?4)",params![channel_id,id,name,position as i64]).map_err(|e|e.to_string())?;
@@ -381,6 +388,12 @@ mod tests {
             db.run_migrations().unwrap();
             crate::db::bundled::install_bundled_data(db.conn()).unwrap();
             db.conn().execute("INSERT INTO local_identity (id,stake_address,payment_address) VALUES (1,?1,'key')",[author]).unwrap();
+            crate::settings::SettingsStore::set(
+                db.conn(),
+                crate::settings::registry::keys::IDENTITY_LOCAL_DID,
+                author.to_string(),
+            )
+            .unwrap();
             install_rows(db.conn()).unwrap();
             let count = |table: &str| {
                 db.conn()
@@ -408,9 +421,7 @@ mod tests {
             }
             let owner: String = db
                 .conn()
-                .query_row("SELECT owner_address FROM classrooms LIMIT 1", [], |r| {
-                    r.get(0)
-                })
+                .query_row("SELECT owner_did FROM classrooms LIMIT 1", [], |r| r.get(0))
                 .unwrap();
             assert_eq!(owner, author);
             db.conn()

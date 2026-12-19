@@ -46,7 +46,7 @@
                  who share a name or have none. -->
             <details class="mt-1 text-xs text-muted-foreground">
               <summary class="cursor-pointer select-none">{{ $t('classrooms.requests.account') }}</summary>
-              <p data-testid="classroom-request-account" class="mt-1 font-mono break-all">{{ req.stake_address }}</p>
+              <p data-testid="classroom-request-account" class="mt-1 font-mono break-all">{{ req.did }}</p>
             </details>
           </div>
 
@@ -120,7 +120,7 @@ function formatTime(iso: string): string {
 async function handleApprove(req: JoinRequest) {
   processing.value = req.id
   try {
-    await approveRequest(classroomId.value, req.stake_address)
+    await approveRequest(classroomId.value, req.did)
   } finally {
     processing.value = null
   }
@@ -129,7 +129,7 @@ async function handleApprove(req: JoinRequest) {
 async function handleDeny(req: JoinRequest) {
   processing.value = req.id
   try {
-    await denyRequest(classroomId.value, req.stake_address)
+    await denyRequest(classroomId.value, req.did)
   } finally {
     processing.value = null
   }

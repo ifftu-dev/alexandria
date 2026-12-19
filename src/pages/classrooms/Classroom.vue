@@ -3,7 +3,7 @@ import { ref, computed, onMounted, onBeforeUnmount, nextTick, watch, defineCompo
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { useClassroom } from '@/composables/useClassroom'
-import { useAuth } from '@/composables/useAuth'
+import { useLocalApi } from '@/composables/useLocalApi'
 import { useTutoringRoom } from '@/composables/useTutoringRoom'
 import ClassroomCover from './ClassroomCover.vue'
 import AppButton from '@/components/ui/AppButton.vue'
@@ -86,7 +86,7 @@ const MemberList = defineComponent({
       return h('div', { class: 'mb-3' }, [
         h('div', { class: 'text-xs text-muted-foreground mb-2' }, label),
         ...filtered.map((m) =>
-          h('div', { key: m.stake_address, class: 'flex min-w-0 items-center py-1.5' }, [
+          h('div', { key: m.did, class: 'flex min-w-0 items-center py-1.5' }, [
             h(PersonByline, {
               lead: { display_name: m.display_name, username: m.username ?? null },
               role: m.role === 'owner' ? 'owner' : 'member',
@@ -137,7 +137,8 @@ const {
 } = useClassroom()
 const tutoring = useTutoringRoom()
 
-const { walletInfo } = useAuth()
+// This profile's DID, which names its own messages and calls.
+const myDid = ref<string | null>(null)
 
 const defaultChannelPref = useRolePreference(ROLE_PREFERENCE_KEYS.CLASSROOMS_DEFAULT_CHANNEL_TYPE)
 const memberPanelPref = useRolePreference(ROLE_PREFERENCE_KEYS.CLASSROOMS_MEMBER_PANEL_DEFAULT)
@@ -194,10 +195,10 @@ function releaseEarlierMessage(el: Element) {
   delete (el as HTMLElement).dataset.motionInstant
 }
 
-function canDeleteMessage(senderAddress: string): boolean {
-  const myAddress = walletInfo.value?.stake_address
-  if (!myAddress) return false
-  if (senderAddress === myAddress) return true
+function canDeleteMessage(senderDid: string): boolean {
+  const me = myDid.value
+  if (!me) return false
+  if (senderDid === me) return true
   const myRole = currentClassroom.value?.my_role
   return myRole === 'owner' || myRole === 'moderator'
 }
@@ -210,16 +211,16 @@ function selectChannel(id: string) {
 }
 
 /** A message's sender by name: the stored name, else the member's, else "Member". */
-function senderName(senderAddress: string, storedName: string | null): string {
-  const member = members.value.find((m) => m.stake_address === senderAddress)
+function senderName(senderDid: string, storedName: string | null): string {
+  const member = members.value.find((m) => m.did === senderDid)
   return (
     personName({ display_name: storedName ?? member?.display_name, username: member?.username })
     ?? t('common.byline.fallback.member')
   )
 }
 
-function senderInitial(senderAddress: string, storedName: string | null): string {
-  return senderName(senderAddress, storedName).replace(/^@/, '').charAt(0).toUpperCase()
+function senderInitial(senderDid: string, storedName: string | null): string {
+  return senderName(senderDid, storedName).replace(/^@/, '').charAt(0).toUpperCase()
 }
 
 function formatTime(iso: string): string {
@@ -293,7 +294,7 @@ async function handleJoinCall() {
 // a moderator may do it; anyone can simply leave from the call window.
 const canEndCall = computed(() => {
   const call = activeCall.value
-  const me = walletInfo.value?.stake_address
+  const me = myDid.value
   if (!call || !me) return false
   const role = currentClassroom.value?.my_role
   return call.started_by === me || role === 'owner' || role === 'moderator'
@@ -325,6 +326,10 @@ watch(channelMessages, () => {
 
 let view = 0
 onMounted(async () => {
+  useLocalApi()
+    .invoke<string | null>('get_local_did')
+    .then((did) => { myDid.value = did })
+    .catch(() => { myDid.value = null })
   view = await enterClassroom(classroomId.value)
 })
 
@@ -490,13 +495,13 @@ watch(removedClassroomId, (id) => {
           >
             <!-- Avatar -->
             <div class="w-8 h-8 rounded-full bg-primary/15 flex items-center justify-center text-sm font-semibold text-primary flex-shrink-0 mt-0.5">
-              {{ senderInitial(msg.sender_address, msg.sender_name) }}
+              {{ senderInitial(msg.sender_did, msg.sender_name) }}
             </div>
 
             <div class="flex-1 min-w-0">
               <div class="flex items-baseline gap-2 mb-0.5">
                 <span class="text-sm font-semibold text-foreground truncate">
-                  {{ senderName(msg.sender_address, msg.sender_name) }}
+                  {{ senderName(msg.sender_did, msg.sender_name) }}
                 </span>
                 <span class="shrink-0 text-xs text-muted-foreground">{{ formatTime(msg.sent_at) }}</span>
               </div>
@@ -506,7 +511,7 @@ watch(removedClassroomId, (id) => {
 
             <!-- Delete button -->
             <button
-              v-if="!msg.deleted && canDeleteMessage(msg.sender_address)"
+              v-if="!msg.deleted && canDeleteMessage(msg.sender_did)"
               @click="handleDeleteMessage(msg.id)"
               :aria-label="$t('common.actions.delete')"
               class="self-start p-2 opacity-70 lg:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-muted-foreground hover:text-destructive text-xs transition-all"

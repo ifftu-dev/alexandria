@@ -88,14 +88,19 @@ mod tests {
         db.run_migrations().unwrap();
         db.conn()
             .execute_batch(
-                "INSERT INTO classrooms (id, name, owner_address) VALUES
+                "INSERT INTO classrooms (id, name, owner_did) VALUES
                ('mine', 'Biology lab', 'other'), ('theirs', 'Biology research', 'other');
-             INSERT INTO classroom_members (classroom_id, stake_address) VALUES
+             INSERT INTO classroom_members (classroom_id, did) VALUES
                ('mine', 'learner'), ('theirs', 'other');",
             )
             .unwrap();
         assert!(ids(&db, "biol").is_empty());
-        db.conn().execute("INSERT INTO local_identity (id, stake_address, payment_address) VALUES (1, 'learner', 'payment')", []).unwrap();
+        db.conn()
+            .execute(
+                "INSERT INTO app_settings (key, value) VALUES ('identity.local_did', 'learner')",
+                [],
+            )
+            .unwrap();
         assert_eq!(ids(&db, "biol"), ["mine"]);
         db.conn()
             .execute(
@@ -104,7 +109,7 @@ mod tests {
             )
             .unwrap();
         assert!(ids(&db, "biol").is_empty());
-        db.conn().execute_batch("UPDATE classrooms SET status = 'active'; DELETE FROM classroom_members WHERE stake_address = 'learner';").unwrap();
+        db.conn().execute_batch("UPDATE classrooms SET status = 'active'; DELETE FROM classroom_members WHERE did = 'learner';").unwrap();
         assert!(ids(&db, "biol").is_empty());
     }
 

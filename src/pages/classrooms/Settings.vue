@@ -201,19 +201,19 @@ const roleLabel = (role: string) =>
       ? t('classrooms.roles.moderator')
       : t('classrooms.roles.member')
 
-async function handleSetRole(stakeAddress: string, role: string) {
+async function handleSetRole(did: string, role: string) {
   if (role !== 'member' && role !== 'moderator') return
   try {
-    await setMemberRole(classroomId.value, stakeAddress, role)
+    await setMemberRole(classroomId.value, did, role)
   } catch (e) {
     console.error(e)
   }
 }
 
-async function handleKick(stakeAddress: string) {
+async function handleKick(did: string) {
   if (!confirm(t('classrooms.settings.confirmKick'))) return
   try {
-    await removeMember(classroomId.value, stakeAddress)
+    await removeMember(classroomId.value, did)
   } catch (e) {
     console.error(e)
   }
@@ -494,7 +494,7 @@ async function handleLeave() {
         <div class="space-y-2">
           <div
             v-for="m in members"
-            :key="m.stake_address"
+            :key="m.did"
             class="flex flex-wrap items-center justify-between gap-2 py-2"
           >
             <div class="min-w-0 flex-1 basis-44">
@@ -515,13 +515,13 @@ async function handleLeave() {
               <select
                 :value="m.role"
                 :aria-label="$t('classrooms.settings.roleLabel')"
-                @change="handleSetRole(m.stake_address, ($event.target as HTMLSelectElement).value)"
+                @change="handleSetRole(m.did, ($event.target as HTMLSelectElement).value)"
                 class="min-h-9 text-xs bg-muted border border-border rounded px-2 py-1 text-foreground"
               >
                 <option value="member">{{ $t('classrooms.roles.member') }}</option>
                 <option value="moderator">{{ $t('classrooms.roles.moderator') }}</option>
               </select>
-              <AppButton variant="ghost" size="xs" @click="handleKick(m.stake_address)" class="text-destructive hover:text-destructive">
+              <AppButton variant="ghost" size="xs" @click="handleKick(m.did)" class="text-destructive hover:text-destructive">
                 {{ $t('classrooms.settings.kick') }}
               </AppButton>
             </div>

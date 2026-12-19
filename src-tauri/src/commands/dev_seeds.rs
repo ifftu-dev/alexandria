@@ -987,10 +987,12 @@ mod tests {
             ),
             "no seeded classroom has an owner key to sync under"
         );
-        assert!(sync::wanted_topics(db.conn()).unwrap().is_empty());
+        assert!(sync::wanted_topics(db.conn(), "did:peer:4test-people")
+            .unwrap()
+            .is_empty());
         let wallet = crate::crypto::wallet::generate_wallet().unwrap();
         let mut keys = sync::LocalKeys::from_wallet(&wallet);
-        keys.stake_address = "people".into();
+        keys.did = "did:peer:4test-people".into();
         let events = sync::plan(
             db.conn(),
             &keys,
@@ -1087,11 +1089,14 @@ mod tests {
             query::<i64>(&db, "SELECT max(n) FROM (SELECT count(*) n FROM classroom_members WHERE role='moderator' GROUP BY classroom_id)"),
             2
         );
-        assert_eq!(members("stake_address = 'people' AND role = 'member'"), 1);
+        assert_eq!(
+            members("did = 'did:peer:4test-people' AND role = 'member'"),
+            1
+        );
         assert_eq!(
             query::<i64>(
                 &db,
-                "SELECT count(*) FROM classrooms WHERE owner_address != 'people'"
+                "SELECT count(*) FROM classrooms WHERE owner_did != 'did:peer:4test-people'"
             ),
             1
         );
@@ -1147,7 +1152,7 @@ mod tests {
         for (what, sql) in [
             ("course by someone else", "SELECT count(*) FROM courses WHERE author_address != 'release'"),
             ("co-instructor", "SELECT count(*) FROM courses WHERE co_instructors_json IS NOT NULL AND co_instructors_json != '[]'"),
-            ("classroom member", "SELECT count(*) FROM classroom_members WHERE stake_address != 'release'"),
+            ("classroom member", "SELECT count(*) FROM classroom_members WHERE did != 'did:peer:4test-release'"),
             ("discussion post", "SELECT count(*) FROM discussion_items"),
             ("call", "SELECT count(*) FROM tutoring_sessions"),
             ("profile", "SELECT count(*) FROM peer_profiles"),

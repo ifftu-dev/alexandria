@@ -301,6 +301,11 @@ fn offline_search_evaluation() {
     let c = db.conn();
     bundled::install_foundation(c).unwrap();
     c.execute("INSERT INTO local_identity(id,stake_address,payment_address) VALUES (1,'learner','payment')",[]).unwrap();
+    c.execute(
+        "INSERT INTO app_settings(key,value) VALUES ('identity.local_did','learner')",
+        [],
+    )
+    .unwrap();
     for e in records::<Entry>("catalogue.jsonl") {
         if e.kind == "course" {
             c.execute(
@@ -310,12 +315,12 @@ fn offline_search_evaluation() {
             .unwrap();
         } else {
             c.execute(
-                "INSERT INTO classrooms(id,name,owner_address) VALUES (?1,?2,'owner')",
+                "INSERT INTO classrooms(id,name,owner_did) VALUES (?1,?2,'owner')",
                 [&e.id, &e.name],
             )
             .unwrap();
             c.execute(
-                "INSERT INTO classroom_members(classroom_id,stake_address) VALUES (?1,'learner')",
+                "INSERT INTO classroom_members(classroom_id,did) VALUES (?1,'learner')",
                 [&e.id],
             )
             .unwrap();

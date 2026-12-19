@@ -9,6 +9,7 @@ use rusqlite::{params, OptionalExtension};
 use tauri::AppHandle;
 
 use crate::classroom::gossip as classroom_gossip;
+use crate::classroom::keys as classroom_keys;
 use crate::classroom::sync as classroom_sync;
 use crate::classroom::types::{
     classroom_message_topic, classroom_meta_topic, ClassroomMessagePayload, ClassroomMetaEvent,
@@ -56,12 +57,12 @@ where
 fn classroom_role(
     db: &crate::db::Database,
     classroom_id: &str,
-    stake_address: &str,
+    did: &str,
 ) -> Result<Option<String>, String> {
     db.conn()
         .query_row(
-            "SELECT role FROM classroom_members WHERE classroom_id = ?1 AND stake_address = ?2",
-            params![classroom_id, stake_address],
+            "SELECT role FROM classroom_members WHERE classroom_id = ?1 AND did = ?2",
+            params![classroom_id, did],
             |row| row.get(0),
         )
         .optional()
@@ -71,40 +72,40 @@ fn classroom_role(
 fn require_classroom_member(
     db: &crate::db::Database,
     classroom_id: &str,
-    stake_address: &str,
+    did: &str,
 ) -> Result<String, String> {
-    classroom_role(db, classroom_id, stake_address)?
+    classroom_role(db, classroom_id, did)?
         .ok_or_else(|| "you must be a classroom member to perform this action".to_string())
 }
 
 fn can_manage_classroom(
     conn: &rusqlite::Connection,
     classroom_id: &str,
-    actor_address: &str,
+    actor_did: &str,
 ) -> Result<bool, String> {
     conn.query_row(
-        "SELECT c.owner_address, m.role FROM classrooms c \
+        "SELECT c.owner_did, m.role FROM classrooms c \
          LEFT JOIN classroom_members m \
-           ON m.classroom_id = c.id AND m.stake_address = ?2 \
+           ON m.classroom_id = c.id AND m.did = ?2 \
          WHERE c.id = ?1",
-        params![classroom_id, actor_address],
+        params![classroom_id, actor_did],
         |row| Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?)),
     )
     .optional()
     .map_err(|e| e.to_string())
     .map(|authority| {
-        authority.is_some_and(|(owner_address, role)| {
-            owner_address == actor_address || role.as_deref() == Some("moderator")
+        authority.is_some_and(|(owner_did, role)| {
+            owner_did == actor_did || role.as_deref() == Some("moderator")
         })
     })
 }
 
-fn classroom_owner_address(
+fn classroom_owner_did(
     conn: &rusqlite::Connection,
     classroom_id: &str,
 ) -> Result<Option<String>, String> {
     conn.query_row(
-        "SELECT owner_address FROM classrooms WHERE id = ?1",
+        "SELECT owner_did FROM classrooms WHERE id = ?1",
         params![classroom_id],
         |row| row.get(0),
     )
@@ -125,13 +126,13 @@ pub struct Admitted {
 pub fn persist_member_approval(
     db: &crate::db::Database,
     classroom_id: &str,
-    approved_address: &str,
-    reviewer_address: &str,
+    approved_did: &str,
+    reviewer_did: &str,
 ) -> Result<Admitted, String> {
     let tx =
         rusqlite::Transaction::new_unchecked(db.conn(), rusqlite::TransactionBehavior::Immediate)
             .map_err(|e| e.to_string())?;
-    if !can_manage_classroom(&tx, classroom_id, reviewer_address)? {
+    if !can_manage_classroom(&tx, classroom_id, reviewer_did)? {
         return Err("you must be a moderator or owner to approve members".to_string());
     }
 
@@ -139,8 +140,8 @@ pub fn persist_member_approval(
         .execute(
             "UPDATE classroom_join_requests \
              SET status = 'approved', reviewed_by = ?3, reviewed_at = datetime('now') \
-             WHERE classroom_id = ?1 AND stake_address = ?2 AND status = 'pending'",
-            params![classroom_id, approved_address, reviewer_address],
+             WHERE classroom_id = ?1 AND did = ?2 AND status = 'pending'",
+            params![classroom_id, approved_did, reviewer_did],
         )
         .map_err(|e| e.to_string())?;
     if updated != 1 {
@@ -156,9 +157,9 @@ pub fn persist_member_approval(
         .query_row(
             "SELECT display_name, username, signing_key, did_document \
              FROM classroom_join_requests \
-             WHERE classroom_id = ?1 AND stake_address = ?2 AND status = 'approved' \
+             WHERE classroom_id = ?1 AND did = ?2 AND status = 'approved' \
              ORDER BY reviewed_at DESC LIMIT 1",
-            params![classroom_id, approved_address],
+            params![classroom_id, approved_did],
             |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
         )
         .map_err(|e| e.to_string())?;
@@ -168,34 +169,29 @@ pub fn persist_member_approval(
     );
     tx.execute(
         "INSERT OR IGNORE INTO classroom_members \
-         (classroom_id, stake_address, role, display_name, username, signing_key, joined_at) \
-         VALUES (?1, ?2, 'member', ?3, ?4, ?5, datetime('now'))",
+         (classroom_id, did, role, display_name, username, signing_key, did_document, joined_at) \
+         VALUES (?1, ?2, 'member', ?3, ?4, ?5, ?6, datetime('now'))",
         params![
             classroom_id,
-            approved_address,
+            approved_did,
             name.display_name,
             name.username,
-            signing_key
+            signing_key,
+            did_document,
         ],
     )
     .map_err(|e| e.to_string())?;
     classroom_sync::record_member_event(
         &tx,
         classroom_id,
-        approved_address,
+        approved_did,
         "added",
         classroom_sync::now_secs(),
     )?;
     classroom_sync::bump_revision(&tx, classroom_id)?;
     if classroom_sync::local_owns(&tx, classroom_id) {
         if let Some(document) = did_document.as_deref() {
-            classroom_sync::queue(
-                &tx,
-                classroom_id,
-                approved_address,
-                "snapshot",
-                Some(document),
-            )?;
+            classroom_sync::queue(&tx, classroom_id, approved_did, "snapshot", Some(document))?;
         }
     }
     tx.commit().map_err(|e| e.to_string())?;
@@ -205,13 +201,13 @@ pub fn persist_member_approval(
 pub fn persist_member_denial(
     db: &crate::db::Database,
     classroom_id: &str,
-    denied_address: &str,
-    reviewer_address: &str,
+    denied_did: &str,
+    reviewer_did: &str,
 ) -> Result<(), String> {
     let tx =
         rusqlite::Transaction::new_unchecked(db.conn(), rusqlite::TransactionBehavior::Immediate)
             .map_err(|e| e.to_string())?;
-    if !can_manage_classroom(&tx, classroom_id, reviewer_address)? {
+    if !can_manage_classroom(&tx, classroom_id, reviewer_did)? {
         return Err("you must be a moderator or owner to deny members".to_string());
     }
 
@@ -219,8 +215,8 @@ pub fn persist_member_denial(
         .execute(
             "UPDATE classroom_join_requests \
              SET status = 'denied', reviewed_by = ?3, reviewed_at = datetime('now') \
-             WHERE classroom_id = ?1 AND stake_address = ?2 AND status = 'pending'",
-            params![classroom_id, denied_address, reviewer_address],
+             WHERE classroom_id = ?1 AND did = ?2 AND status = 'pending'",
+            params![classroom_id, denied_did, reviewer_did],
         )
         .map_err(|e| e.to_string())?;
     if updated != 1 {
@@ -232,26 +228,26 @@ pub fn persist_member_denial(
 pub fn persist_member_kick(
     db: &crate::db::Database,
     classroom_id: &str,
-    kicked_address: &str,
-    moderator_address: &str,
+    kicked_did: &str,
+    moderator_did: &str,
 ) -> Result<(), String> {
     let tx =
         rusqlite::Transaction::new_unchecked(db.conn(), rusqlite::TransactionBehavior::Immediate)
             .map_err(|e| e.to_string())?;
-    if !can_manage_classroom(&tx, classroom_id, moderator_address)? {
+    if !can_manage_classroom(&tx, classroom_id, moderator_did)? {
         return Err("you must be a moderator or owner to kick members".to_string());
     }
 
-    let owner_address = classroom_owner_address(&tx, classroom_id)?
-        .ok_or_else(|| "classroom not found".to_string())?;
-    if kicked_address == owner_address {
+    let owner_did =
+        classroom_owner_did(&tx, classroom_id)?.ok_or_else(|| "classroom not found".to_string())?;
+    if kicked_did == owner_did {
         return Err("the classroom owner cannot be kicked".to_string());
     }
     let kicked_role = tx
         .query_row(
             "SELECT role FROM classroom_members \
-             WHERE classroom_id = ?1 AND stake_address = ?2",
-            params![classroom_id, kicked_address],
+             WHERE classroom_id = ?1 AND did = ?2",
+            params![classroom_id, kicked_did],
             |row| row.get::<_, String>(0),
         )
         .optional()
@@ -263,8 +259,8 @@ pub fn persist_member_kick(
 
     let removed = tx
         .execute(
-            "DELETE FROM classroom_members WHERE classroom_id = ?1 AND stake_address = ?2",
-            params![classroom_id, kicked_address],
+            "DELETE FROM classroom_members WHERE classroom_id = ?1 AND did = ?2",
+            params![classroom_id, kicked_did],
         )
         .map_err(|e| e.to_string())?;
     if removed != 1 {
@@ -273,20 +269,22 @@ pub fn persist_member_kick(
     classroom_sync::record_member_event(
         &tx,
         classroom_id,
-        kicked_address,
+        kicked_did,
         "removed",
         classroom_sync::now_secs(),
     )?;
     classroom_sync::bump_revision(&tx, classroom_id)?;
+    // On the owner's device the remaining members move to a new group key.
+    classroom_keys::rotate(&tx, classroom_id)?;
     tx.commit().map_err(|e| e.to_string())
 }
 
 pub fn persist_member_role_change(
     db: &crate::db::Database,
     classroom_id: &str,
-    member_address: &str,
+    member_did: &str,
     new_role: &str,
-    actor_address: &str,
+    actor_did: &str,
 ) -> Result<(), String> {
     if !matches!(new_role, "moderator" | "member") {
         return Err(
@@ -297,20 +295,20 @@ pub fn persist_member_role_change(
     let tx =
         rusqlite::Transaction::new_unchecked(db.conn(), rusqlite::TransactionBehavior::Immediate)
             .map_err(|e| e.to_string())?;
-    let canonical_owner = classroom_owner_address(&tx, classroom_id)?
-        .ok_or_else(|| "classroom not found".to_string())?;
-    if actor_address != canonical_owner {
+    let canonical_owner =
+        classroom_owner_did(&tx, classroom_id)?.ok_or_else(|| "classroom not found".to_string())?;
+    if actor_did != canonical_owner {
         return Err("only the owner can change roles".to_string());
     }
-    if member_address == canonical_owner {
+    if member_did == canonical_owner {
         return Err("classroom ownership requires the dedicated transfer operation".to_string());
     }
 
     let updated = tx
         .execute(
             "UPDATE classroom_members SET role = ?3 \
-             WHERE classroom_id = ?1 AND stake_address = ?2",
-            params![classroom_id, member_address, new_role],
+             WHERE classroom_id = ?1 AND did = ?2",
+            params![classroom_id, member_did, new_role],
         )
         .map_err(|e| e.to_string())?;
     if updated != 1 {
@@ -332,48 +330,15 @@ fn current_time_millis() -> Result<u64, String> {
     u64::try_from(millis).map_err(|_| "current time is outside the supported range".to_string())
 }
 
-fn prepare_message_payload(
-    content: &str,
-    encrypted_group_key: Option<(Vec<u8>, i32)>,
-    content_key: Option<[u8; 32]>,
-) -> Result<(String, bool, u32), String> {
-    let Some((encrypted_key, version)) = encrypted_group_key else {
-        return Ok((content.to_string(), false, 0));
-    };
-    let content_key = content_key
-        .ok_or("classroom group key cannot be opened while the content key is unavailable")?;
-    let key_bytes = crate::crypto::content_crypto::decrypt(&content_key, &encrypted_key)
-        .map_err(|e| format!("classroom group key would not open: {e}"))?
-        .ok_or("classroom group key is stored unencrypted — refusing to send")?;
-    if key_bytes.len() != 32 {
-        return Err(format!(
-            "classroom group key is {} bytes, expected 32 — refusing to send",
-            key_bytes.len()
-        ));
-    }
-    let mut group_key = [0u8; 32];
-    group_key.copy_from_slice(&key_bytes);
-    let ciphertext = crate::crypto::group_key::encrypt_message(&group_key, content.as_bytes())
-        .map_err(|e| format!("classroom message encryption failed: {e}"))?;
-    let key_version = u32::try_from(version)
-        .map_err(|_| "classroom group key version cannot be negative".to_string())?;
-    use base64::Engine;
-    Ok((
-        base64::engine::general_purpose::STANDARD.encode(ciphertext),
-        true,
-        key_version,
-    ))
-}
-
 // ── Classroom CRUD ─────────────────────────────────────────────────
 
 /// The columns `map_classroom_row` reads, in order, for classroom `c`
 /// joined to its members `m` and seen by the person `?2`.
-const CLASSROOM_COLUMNS: &str = "c.id, c.name, c.description, c.icon_emoji, c.owner_address, \
+const CLASSROOM_COLUMNS: &str = "c.id, c.name, c.description, c.icon_emoji, c.owner_did, \
      c.invite_code, c.status, c.created_at, c.updated_at, \
-     COUNT(m.stake_address) AS member_count, \
-     CASE WHEN c.owner_address = ?2 THEN 'owner' \
-          ELSE MAX(CASE WHEN m.stake_address = ?2 \
+     COUNT(m.did) AS member_count, \
+     CASE WHEN c.owner_did = ?2 THEN 'owner' \
+          ELSE MAX(CASE WHEN m.did = ?2 \
                        THEN CASE WHEN m.role = 'owner' THEN 'member' ELSE m.role END END) \
      END AS my_role, \
      c.owner_key, c.id_nonce";
@@ -419,7 +384,7 @@ pub async fn classroom_create(
     classroom_db(&state, "classroom.create", move |db| {
         create_classroom(
             db,
-            &w.stake_address,
+            w.did.as_str(),
             &owner_key,
             &name,
             description.as_deref(),
@@ -429,11 +394,11 @@ pub async fn classroom_create(
     .await
 }
 
-/// Create a classroom owned by `owner_address`, whose id commits to
+/// Create a classroom owned by `owner_did`, whose id commits to
 /// `owner_key`, with a `general` channel.
 pub fn create_classroom(
     db: &crate::db::Database,
-    owner_address: &str,
+    owner_did: &str,
     owner_key: &str,
     name: &str,
     description: Option<&str>,
@@ -453,14 +418,14 @@ pub fn create_classroom(
             .map_err(|e| e.to_string())?;
     tx.execute(
         "INSERT INTO classrooms \
-         (id, name, description, icon_emoji, owner_address, invite_code, owner_key, id_nonce) \
+         (id, name, description, icon_emoji, owner_did, invite_code, owner_key, id_nonce) \
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
         params![
             id,
             name,
             description,
             icon_emoji,
-            owner_address,
+            owner_did,
             invite_code,
             owner_key,
             nonce
@@ -469,11 +434,11 @@ pub fn create_classroom(
     .map_err(|e| e.to_string())?;
     tx.execute(
         "INSERT INTO classroom_members \
-         (classroom_id, stake_address, role, display_name, username, signing_key) \
+         (classroom_id, did, role, display_name, username, signing_key) \
          VALUES (?1, ?2, 'owner', ?3, ?4, ?5)",
         params![
             id,
-            owner_address,
+            owner_did,
             owner_name.display_name,
             owner_name.username,
             owner_key
@@ -486,8 +451,9 @@ pub fn create_classroom(
         params![channel_id, id],
     )
     .map_err(|e| e.to_string())?;
+    classroom_keys::create_first(&tx, &id)?;
     classroom_sync::bump_revision(&tx, &id)?;
-    let classroom = read_classroom(&tx, &id, owner_address)?;
+    let classroom = read_classroom(&tx, &id, owner_did)?;
     tx.commit().map_err(|e| e.to_string())?;
     Ok(classroom)
 }
@@ -507,7 +473,7 @@ pub async fn classroom_update(
         update_classroom(
             db,
             &classroom_id,
-            &w.stake_address,
+            w.did.as_str(),
             &name,
             description.as_deref(),
             icon_emoji.as_deref(),
@@ -520,7 +486,7 @@ pub async fn classroom_update(
 pub fn update_classroom(
     db: &crate::db::Database,
     classroom_id: &str,
-    owner_address: &str,
+    owner_did: &str,
     name: &str,
     description: Option<&str>,
     icon_emoji: Option<&str>,
@@ -543,15 +509,15 @@ pub fn update_classroom(
         .execute(
             "UPDATE classrooms SET name = ?3, description = ?4, icon_emoji = ?5, \
                updated_at = datetime('now') \
-             WHERE id = ?1 AND owner_address = ?2 AND status = 'active'",
-            params![classroom_id, owner_address, name, description, icon_emoji],
+             WHERE id = ?1 AND owner_did = ?2 AND status = 'active'",
+            params![classroom_id, owner_did, name, description, icon_emoji],
         )
         .map_err(|e| e.to_string())?;
     if updated != 1 {
         return Err("classroom not found or you are not the owner".to_string());
     }
     classroom_sync::bump_revision(&tx, classroom_id)?;
-    let classroom = read_classroom(&tx, classroom_id, owner_address)?;
+    let classroom = read_classroom(&tx, classroom_id, owner_did)?;
     tx.commit().map_err(|e| e.to_string())?;
     Ok(classroom)
 }
@@ -566,7 +532,7 @@ pub async fn classroom_list(state: State<'_, AppState>) -> Result<Vec<Classroom>
             .prepare(&format!(
                 "SELECT {CLASSROOM_COLUMNS} \
                  FROM classrooms c \
-                 JOIN classroom_members me ON me.classroom_id = c.id AND me.stake_address = ?2 \
+                 JOIN classroom_members me ON me.classroom_id = c.id AND me.did = ?2 \
                  LEFT JOIN classroom_members m ON m.classroom_id = c.id \
                  WHERE c.status = 'active' \
                  GROUP BY c.id \
@@ -575,7 +541,7 @@ pub async fn classroom_list(state: State<'_, AppState>) -> Result<Vec<Classroom>
             .map_err(|e| e.to_string())?;
         let mut rows = stmt
             // ?1 is unused here: the shared columns name the viewer ?2.
-            .query_map(params!["", w.stake_address], map_classroom_row)
+            .query_map(params!["", w.did.0], map_classroom_row)
             .map_err(|e| e.to_string())?
             .collect::<Result<Vec<_>, _>>()
             .map_err(|e| e.to_string())?;
@@ -593,8 +559,8 @@ pub async fn classroom_get(
 ) -> Result<Classroom, String> {
     let w = get_wallet(&state).await?;
     classroom_db(&state, "classroom.get", move |db| {
-        let _ = require_classroom_member(db, &classroom_id, &w.stake_address)?;
-        read_classroom(db.conn(), &classroom_id, &w.stake_address)
+        let _ = require_classroom_member(db, &classroom_id, w.did.as_str())?;
+        read_classroom(db.conn(), &classroom_id, w.did.as_str())
     })
     .await
 }
@@ -611,8 +577,8 @@ pub async fn classroom_archive(
             .conn()
             .execute(
                 "UPDATE classrooms SET status = 'archived', updated_at = datetime('now') \
-                 WHERE id = ?1 AND owner_address = ?2",
-                params![classroom_id, w.stake_address],
+                 WHERE id = ?1 AND owner_did = ?2",
+                params![classroom_id, w.did.0],
             )
             .map_err(|e| e.to_string())?;
         if rows == 0 {
@@ -639,7 +605,7 @@ fn map_classroom_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Classroom> {
         name,
         description: row.get(2)?,
         icon_emoji: row.get(3)?,
-        owner_address: row.get(4)?,
+        owner_did: row.get(4)?,
         invite_code,
         status: row.get(6)?,
         created_at: row.get(7)?,
@@ -653,7 +619,7 @@ fn map_classroom_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Classroom> {
 
 /// Name each classroom's owner and moderators with one query for the lot.
 /// A member row without a name falls back to this profile's own display
-/// name when the row is this profile's; a stake address is never a name.
+/// name when the row is this profile's; a DID is never a name.
 fn attach_classroom_people(
     conn: &rusqlite::Connection,
     classrooms: &mut [Classroom],
@@ -665,15 +631,15 @@ fn attach_classroom_people(
         .map_err(|e| e.to_string())?;
     let mut stmt = conn
         .prepare(
-            "SELECT m.classroom_id, m.stake_address = c.owner_address AS is_owner,
+            "SELECT m.classroom_id, m.did = c.owner_did AS is_owner, m.did,
                     COALESCE(m.display_name,
-                             CASE WHEN m.stake_address = li.stake_address THEN li.display_name END),
+                             CASE WHEN m.did = (SELECT value FROM app_settings WHERE key = 'identity.local_did') THEN li.display_name END),
                     m.username
              FROM classroom_members m
              JOIN classrooms c ON c.id = m.classroom_id
              LEFT JOIN local_identity li ON li.id = 1
              WHERE m.classroom_id IN (SELECT value FROM json_each(?1))
-               AND (m.stake_address = c.owner_address OR m.role = 'moderator')
+               AND (m.did = c.owner_did OR m.role = 'moderator')
              ORDER BY m.joined_at, m.display_name",
         )
         .map_err(|e| e.to_string())?;
@@ -682,20 +648,21 @@ fn attach_classroom_people(
             Ok((
                 row.get::<_, String>(0)?,
                 row.get::<_, bool>(1)?,
-                row.get::<_, Option<String>>(2)?,
+                row.get::<_, String>(2)?,
                 row.get::<_, Option<String>>(3)?,
+                row.get::<_, Option<String>>(4)?,
             ))
         })
         .map_err(|e| e.to_string())?
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| e.to_string())?;
-    for (classroom_id, is_owner, name, username) in rows {
+    for (classroom_id, is_owner, did, name, username) in rows {
         let Some(classroom) = classrooms.iter_mut().find(|c| c.id == classroom_id) else {
             continue;
         };
         let person =
             crate::domain::people::NameSnapshot::sanitized(name.as_deref(), username.as_deref())
-                .person(None);
+                .person(Some(&did));
         if is_owner {
             classroom.owner = Some(person);
         } else {
@@ -715,15 +682,15 @@ pub async fn classroom_list_members(
 ) -> Result<Vec<ClassroomMember>, String> {
     let w = get_wallet(&state).await?;
     classroom_db(&state, "classroom.list-members", move |db| {
-        let _ = require_classroom_member(db, &classroom_id, &w.stake_address)?;
+        let _ = require_classroom_member(db, &classroom_id, w.did.as_str())?;
         let mut stmt = db
             .conn()
             .prepare(
-                "SELECT m.classroom_id, m.stake_address, \
-                        CASE WHEN m.stake_address = c.owner_address THEN 'owner' \
+                "SELECT m.classroom_id, m.did, \
+                        CASE WHEN m.did = c.owner_did THEN 'owner' \
                              WHEN m.role = 'owner' THEN 'member' ELSE m.role END AS effective_role, \
                         COALESCE(m.display_name, \
-                                 CASE WHEN m.stake_address = li.stake_address THEN li.display_name END), \
+                                 CASE WHEN m.did = (SELECT value FROM app_settings WHERE key = 'identity.local_did') THEN li.display_name END), \
                         m.username, m.joined_at \
                  FROM classroom_members m JOIN classrooms c ON c.id = m.classroom_id \
                  LEFT JOIN local_identity li ON li.id = 1 \
@@ -734,7 +701,7 @@ pub async fn classroom_list_members(
             .query_map(params![classroom_id], |row| {
                 Ok(ClassroomMember {
                     classroom_id: row.get(0)?,
-                    stake_address: row.get(1)?,
+                    did: row.get(1)?,
                     role: row.get(2)?,
                     display_name: row
                         .get::<_, Option<String>>(3)?
@@ -755,22 +722,37 @@ pub async fn classroom_list_members(
     .await
 }
 
+/// Publish a meta event, encrypted with the classroom's group key unless it
+/// travels open. Best effort: the change it reports is already committed.
 async fn publish_meta_event(
     state: &State<'_, AppState>,
     w: &crate::crypto::wallet::Wallet,
     event: &ClassroomMetaEvent,
 ) {
+    let wire_event = event.clone();
+    let wire = classroom_db(state, "classroom.meta-wire", move |db| {
+        classroom_keys::meta_wire(db.conn(), &wire_event)
+    })
+    .await;
+    publish_meta_wire(state, w, event.classroom_id(), wire).await;
+}
+
+async fn publish_meta_wire(
+    state: &State<'_, AppState>,
+    w: &crate::crypto::wallet::Wallet,
+    classroom_id: &str,
+    wire: Result<Vec<u8>, String>,
+) {
+    let wire = match wire {
+        Ok(wire) => wire,
+        Err(error) => {
+            log::debug!("[classroom] event for {classroom_id} not sent: {error}");
+            return;
+        }
+    };
     let node_lock = state.p2p_node.lock().await;
     if let Some(node) = node_lock.as_ref() {
-        let classroom_id = event.classroom_id().to_string();
-        let _ = classroom_gossip::publish_meta(
-            node,
-            &classroom_id,
-            event,
-            &w.signing_key,
-            &w.stake_address,
-        )
-        .await;
+        let _ = classroom_gossip::publish_meta(node, classroom_id, wire, &w.signing_key).await;
     }
 }
 
@@ -865,22 +847,17 @@ pub async fn classroom_cancel_join(
 #[tauri::command]
 pub async fn classroom_approve_member(
     classroom_id: String,
-    stake_address: String,
+    did: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let w = get_wallet(&state).await?;
 
     // Verify local user and update membership + request atomically.
     let persisted_classroom_id = classroom_id.clone();
-    let approved_address = stake_address.clone();
-    let reviewer_address = w.stake_address.clone();
+    let approved_did = did.clone();
+    let reviewer_did = w.did.0.clone();
     let admitted = classroom_db(&state, "classroom.approve-member", move |db| {
-        persist_member_approval(
-            db,
-            &persisted_classroom_id,
-            &approved_address,
-            &reviewer_address,
-        )
+        persist_member_approval(db, &persisted_classroom_id, &approved_did, &reviewer_did)
     })
     .await?;
 
@@ -889,7 +866,7 @@ pub async fn classroom_approve_member(
     if let Some(signing_key) = admitted.signing_key {
         let event = ClassroomMetaEvent::MemberApproved {
             classroom_id,
-            stake_address,
+            did,
             name: admitted.name,
             signing_key,
         };
@@ -903,40 +880,25 @@ pub async fn classroom_approve_member(
 #[tauri::command]
 pub async fn classroom_deny_member(
     classroom_id: String,
-    stake_address: String,
+    did: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let w = get_wallet(&state).await?;
 
     let persisted_classroom_id = classroom_id.clone();
-    let denied_address = stake_address.clone();
-    let reviewer_address = w.stake_address.clone();
+    let denied_did = did.clone();
+    let reviewer_did = w.did.0.clone();
     classroom_db(&state, "classroom.deny-member", move |db| {
-        persist_member_denial(
-            db,
-            &persisted_classroom_id,
-            &denied_address,
-            &reviewer_address,
-        )
+        persist_member_denial(db, &persisted_classroom_id, &denied_did, &reviewer_did)
     })
     .await?;
 
-    let node_lock = state.p2p_node.lock().await;
-    if let Some(node) = node_lock.as_ref() {
-        let event = ClassroomMetaEvent::MemberDenied {
-            classroom_id: classroom_id.clone(),
-            stake_address,
-        };
-        let _ = classroom_gossip::publish_meta(
-            node,
-            &classroom_id,
-            &event,
-            &w.signing_key,
-            &w.stake_address.clone(),
-        )
-        .await;
-    }
-
+    publish_meta_event(
+        &state,
+        &w,
+        &ClassroomMetaEvent::MemberDenied { classroom_id, did },
+    )
+    .await;
     Ok(())
 }
 
@@ -949,10 +911,10 @@ pub async fn classroom_leave(
     let w = get_wallet(&state).await?;
 
     let persisted_classroom_id = classroom_id.clone();
-    let member_address = w.stake_address.clone();
-    classroom_db(&state, "classroom.leave", move |db| {
-        if classroom_owner_address(db.conn(), &persisted_classroom_id)?.as_deref()
-            == Some(member_address.as_str())
+    let member_did = w.did.0.clone();
+    let wire = classroom_db(&state, "classroom.leave", move |db| {
+        if classroom_owner_did(db.conn(), &persisted_classroom_id)?.as_deref()
+            == Some(member_did.as_str())
         {
             return Err(
                 "owners cannot leave — archive the classroom or transfer ownership first"
@@ -960,29 +922,26 @@ pub async fn classroom_leave(
             );
         }
 
-        if classroom_role(db, &persisted_classroom_id, &member_address)?.is_none() {
+        if classroom_role(db, &persisted_classroom_id, &member_did)?.is_none() {
             return Err("classroom member not found".to_string());
         }
-        // Leaving drops this device's copy of the classroom.
-        classroom_sync::drop_local_copy(db.conn(), &persisted_classroom_id)
+        // The notice goes out under the group key this device still holds;
+        // leaving then drops this device's copy of the classroom, key included.
+        let wire = classroom_keys::meta_wire(
+            db.conn(),
+            &ClassroomMetaEvent::MemberLeft {
+                classroom_id: persisted_classroom_id.clone(),
+                did: member_did.clone(),
+            },
+        );
+        classroom_sync::drop_local_copy(db.conn(), &persisted_classroom_id)?;
+        Ok(wire)
     })
     .await?;
 
-    // Broadcast leave and unsubscribe
+    publish_meta_wire(&state, &w, &classroom_id, wire).await;
     let node_lock = state.p2p_node.lock().await;
     if let Some(node) = node_lock.as_ref() {
-        let event = ClassroomMetaEvent::MemberLeft {
-            classroom_id: classroom_id.clone(),
-            stake_address: w.stake_address.clone(),
-        };
-        let _ = classroom_gossip::publish_meta(
-            node,
-            &classroom_id,
-            &event,
-            &w.signing_key,
-            &w.stake_address.clone(),
-        )
-        .await;
         let _ = node
             .unsubscribe_topic(&classroom_message_topic(&classroom_id))
             .await;
@@ -999,40 +958,27 @@ pub async fn classroom_leave(
 #[tauri::command]
 pub async fn classroom_kick_member(
     classroom_id: String,
-    stake_address: String,
+    did: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let w = get_wallet(&state).await?;
 
     let persisted_classroom_id = classroom_id.clone();
-    let kicked_address = stake_address.clone();
-    let moderator_address = w.stake_address.clone();
-    classroom_db(&state, "classroom.kick-member", move |db| {
-        persist_member_kick(
-            db,
-            &persisted_classroom_id,
-            &kicked_address,
-            &moderator_address,
-        )
+    let moderator_did = w.did.0.clone();
+    let wire = classroom_db(&state, "classroom.kick-member", move |db| {
+        let event = ClassroomMetaEvent::MemberKicked {
+            classroom_id: persisted_classroom_id.clone(),
+            did: did.clone(),
+        };
+        let wire = classroom_keys::meta_wire(db.conn(), &event);
+        persist_member_kick(db, &persisted_classroom_id, &did, &moderator_did)?;
+        Ok(wire)
     })
     .await?;
 
-    let node_lock = state.p2p_node.lock().await;
-    if let Some(node) = node_lock.as_ref() {
-        let event = ClassroomMetaEvent::MemberKicked {
-            classroom_id: classroom_id.clone(),
-            stake_address,
-        };
-        let _ = classroom_gossip::publish_meta(
-            node,
-            &classroom_id,
-            &event,
-            &w.signing_key,
-            &w.stake_address.clone(),
-        )
-        .await;
-    }
-
+    // Sent under the key the removed member held, so every member hears
+    // of it; the owner's device then moves the classroom to a new key.
+    publish_meta_wire(&state, &w, &classroom_id, wire).await;
     Ok(())
 }
 
@@ -1040,7 +986,7 @@ pub async fn classroom_kick_member(
 #[tauri::command]
 pub async fn classroom_set_role(
     classroom_id: String,
-    stake_address: String,
+    did: String,
     role: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
@@ -1053,37 +999,30 @@ pub async fn classroom_set_role(
     let w = get_wallet(&state).await?;
 
     let persisted_classroom_id = classroom_id.clone();
-    let member_address = stake_address.clone();
+    let member_did = did.clone();
     let persisted_role = role.clone();
-    let owner_address = w.stake_address.clone();
+    let owner_did = w.did.0.clone();
     classroom_db(&state, "classroom.set-role", move |db| {
         persist_member_role_change(
             db,
             &persisted_classroom_id,
-            &member_address,
+            &member_did,
             &persisted_role,
-            &owner_address,
+            &owner_did,
         )
     })
     .await?;
 
-    let node_lock = state.p2p_node.lock().await;
-    if let Some(node) = node_lock.as_ref() {
-        let event = ClassroomMetaEvent::RoleChanged {
-            classroom_id: classroom_id.clone(),
-            stake_address,
+    publish_meta_event(
+        &state,
+        &w,
+        &ClassroomMetaEvent::RoleChanged {
+            classroom_id,
+            did,
             new_role: role,
-        };
-        let _ = classroom_gossip::publish_meta(
-            node,
-            &classroom_id,
-            &event,
-            &w.signing_key,
-            &w.stake_address.clone(),
-        )
-        .await;
-    }
-
+        },
+    )
+    .await;
     Ok(())
 }
 
@@ -1094,15 +1033,15 @@ pub async fn classroom_list_join_requests(
     state: State<'_, AppState>,
 ) -> Result<Vec<JoinRequest>, String> {
     let w = get_wallet(&state).await?;
-    let actor_address = w.stake_address.clone();
+    let actor_did = w.did.0.clone();
     classroom_db(&state, "classroom.list-join-requests", move |db| {
-        if !can_manage_classroom(db.conn(), &classroom_id, &actor_address)? {
+        if !can_manage_classroom(db.conn(), &classroom_id, &actor_did)? {
             return Err("you must be a moderator or owner to view join requests".to_string());
         }
         let mut stmt = db
             .conn()
             .prepare(
-                "SELECT id, classroom_id, stake_address, display_name, message, \
+                "SELECT id, classroom_id, did, display_name, message, \
                         status, reviewed_by, requested_at, reviewed_at, username \
                  FROM classroom_join_requests \
                  WHERE classroom_id = ?1 AND status = 'pending' \
@@ -1114,7 +1053,7 @@ pub async fn classroom_list_join_requests(
                 Ok(JoinRequest {
                     id: row.get(0)?,
                     classroom_id: row.get(1)?,
-                    stake_address: row.get(2)?,
+                    did: row.get(2)?,
                     display_name: row
                         .get::<_, Option<String>>(3)?
                         .as_deref()
@@ -1148,7 +1087,7 @@ pub async fn classroom_list_channels(
 ) -> Result<Vec<ClassroomChannel>, String> {
     let w = get_wallet(&state).await?;
     classroom_db(&state, "classroom.list-channels", move |db| {
-        let _ = require_classroom_member(db, &classroom_id, &w.stake_address)?;
+        let _ = require_classroom_member(db, &classroom_id, w.did.as_str())?;
         let mut stmt = db
             .conn()
             .prepare(
@@ -1193,7 +1132,7 @@ pub async fn classroom_create_channel(
     }
 
     let id = entity_id(&[&classroom_id, &name]);
-    let stake = w.stake_address.clone();
+    let stake = w.did.0.clone();
     let channel = classroom_db(&state, "classroom.create-channel", move |db| {
         let tx = rusqlite::Transaction::new_unchecked(
             db.conn(),
@@ -1264,13 +1203,13 @@ pub async fn classroom_delete_channel(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let w = get_wallet(&state).await?;
-    let stake = w.stake_address.clone();
+    let stake = w.did.0.clone();
     let (classroom_id, channel_id) = classroom_db(&state, "classroom.delete-channel", move |db| {
         let conn = db.conn();
         let classroom_id: String = conn
             .query_row(
                 "SELECT classroom_id FROM classroom_channels WHERE id = ?1 AND classroom_id IN \
-                 (SELECT id FROM classrooms WHERE owner_address = ?2)",
+                 (SELECT id FROM classrooms WHERE owner_did = ?2)",
                 params![channel_id, stake],
                 |row| row.get(0),
             )
@@ -1319,7 +1258,7 @@ pub async fn classroom_get_messages(
                 |row| row.get(0),
             )
             .map_err(|_| "channel not found".to_string())?;
-        let _ = require_classroom_member(db, &classroom_id, &w.stake_address)?;
+        let _ = require_classroom_member(db, &classroom_id, w.did.as_str())?;
         let rows = if let Some(ref bid) = before_id {
             let cursor_sent_at: Option<String> = db
                 .conn()
@@ -1333,7 +1272,7 @@ pub async fn classroom_get_messages(
                 let mut stmt = db
                     .conn()
                     .prepare(
-                        "SELECT id, channel_id, classroom_id, sender_address, sender_name, \
+                        "SELECT id, channel_id, classroom_id, sender_did, sender_name, \
                             content, deleted, edited_at, sent_at, received_at \
                      FROM classroom_messages \
                      WHERE channel_id = ?1 AND sent_at < ?2 AND deleted = 0 \
@@ -1356,7 +1295,7 @@ pub async fn classroom_get_messages(
             let mut stmt = db
                 .conn()
                 .prepare(
-                    "SELECT id, channel_id, classroom_id, sender_address, sender_name, \
+                    "SELECT id, channel_id, classroom_id, sender_did, sender_name, \
                             content, deleted, edited_at, sent_at, received_at \
                      FROM classroom_messages \
                      WHERE channel_id = ?1 AND deleted = 0 \
@@ -1383,7 +1322,7 @@ fn map_message_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ClassroomMessage
         id: row.get(0)?,
         channel_id: row.get(1)?,
         classroom_id: row.get(2)?,
-        sender_address: row.get(3)?,
+        sender_did: row.get(3)?,
         sender_name: row.get(4)?,
         content: row.get(5)?,
         deleted: row.get::<_, i64>(6)? != 0,
@@ -1408,47 +1347,29 @@ pub async fn classroom_send_message(
     }
 
     let w = get_wallet(&state).await?;
-    let content_key = state.content_node.content_key().await;
     let context_channel_id = channel_id.clone();
-    let sender_address = w.stake_address.clone();
-    let (classroom_id, encrypted_group_key) = classroom_db(
-        &state,
-        "classroom.message-context",
-        move |db| {
-            let (classroom_id, channel_type): (String, String) = db
-                .conn()
-                .query_row(
-                    "SELECT classroom_id, channel_type FROM classroom_channels WHERE id = ?1",
-                    params![context_channel_id],
-                    |row| Ok((row.get(0)?, row.get(1)?)),
-                )
-                .map_err(|_| "channel not found".to_string())?;
-            let _ = require_classroom_member(db, &classroom_id, &sender_address)?;
-            if channel_type == "announcement"
-                && !can_manage_classroom(db.conn(), &classroom_id, &sender_address)?
-            {
-                return Err(
-                    "only moderators and owners can post in announcement channels".to_string(),
-                );
-            }
-            let encrypted_group_key = db
-                .conn()
-                .query_row(
-                    "SELECT group_key_enc, key_version FROM classroom_group_keys WHERE classroom_id = ?1",
-                    params![classroom_id],
-                    |row| Ok((row.get::<_, Vec<u8>>(0)?, row.get::<_, i32>(1)?)),
-                )
-                .optional()
-                .map_err(|e| e.to_string())?;
-            Ok((classroom_id, encrypted_group_key))
-        },
-    )
+    let sender_did = w.did.0.clone();
+    let classroom_id = classroom_db(&state, "classroom.message-context", move |db| {
+        let (classroom_id, channel_type): (String, String) = db
+            .conn()
+            .query_row(
+                "SELECT classroom_id, channel_type FROM classroom_channels WHERE id = ?1",
+                params![context_channel_id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .map_err(|_| "channel not found".to_string())?;
+        let _ = require_classroom_member(db, &classroom_id, &sender_did)?;
+        if channel_type == "announcement"
+            && !can_manage_classroom(db.conn(), &classroom_id, &sender_did)?
+        {
+            return Err("only moderators and owners can post in announcement channels".to_string());
+        }
+        Ok(classroom_id)
+    })
     .await?;
-    let (message_payload, is_encrypted, key_version) =
-        prepare_message_payload(&content, encrypted_group_key, content_key)?;
 
     let now_ms = current_time_millis()?;
-    let id = entity_id(&[&channel_id, &w.stake_address.clone(), &now_ms.to_string()]);
+    let id = entity_id(&[&channel_id, w.did.as_str(), &now_ms.to_string()]);
     let signed_now_ms = i64::try_from(now_ms)
         .map_err(|_| "current time is outside the supported database range".to_string())?;
     let sent_at = chrono::DateTime::from_timestamp_millis(signed_now_ms)
@@ -1458,17 +1379,26 @@ pub async fn classroom_send_message(
     let persisted_id = id.clone();
     let persisted_channel_id = channel_id.clone();
     let persisted_classroom_id = classroom_id.clone();
-    let persisted_sender = w.stake_address.clone();
+    let persisted_sender = w.did.0.clone();
     let persisted_content = content.clone();
     let persisted_sent_at = sent_at.clone();
-    classroom_db(&state, "classroom.persist-message", move |db| {
+    let payload = ClassroomMessagePayload {
+        id: id.clone(),
+        classroom_id: classroom_id.clone(),
+        channel_id: channel_id.clone(),
+        content: content.clone(),
+        sent_at: now_ms,
+        is_delete: false,
+    };
+    let wire = classroom_db(&state, "classroom.persist-message", move |db| {
+        let wire = classroom_keys::message_wire(db.conn(), &payload)?;
         db.conn()
             .execute(
                 "INSERT INTO classroom_messages \
-                 (id, channel_id, classroom_id, sender_address, sender_name, content, sent_at) \
+                 (id, channel_id, classroom_id, sender_did, sender_name, content, sent_at) \
                  VALUES (?1, ?2, ?3, ?4, \
                    (SELECT display_name FROM classroom_members \
-                    WHERE classroom_id = ?3 AND stake_address = ?4), ?5, ?6)",
+                    WHERE classroom_id = ?3 AND did = ?4), ?5, ?6)",
                 params![
                     persisted_id,
                     persisted_channel_id,
@@ -1479,39 +1409,20 @@ pub async fn classroom_send_message(
                 ],
             )
             .map_err(|e| e.to_string())?;
-        Ok(())
+        Ok(wire)
     })
     .await?;
 
-    // Broadcast via P2P
     let node_lock = state.p2p_node.lock().await;
     if let Some(node) = node_lock.as_ref() {
-        let payload = ClassroomMessagePayload {
-            id: id.clone(),
-            classroom_id: classroom_id.clone(),
-            channel_id: channel_id.clone(),
-            content: message_payload,
-            sender_name: None,
-            sent_at: now_ms,
-            is_delete: false,
-            encrypted: is_encrypted,
-            key_version,
-        };
-        let _ = classroom_gossip::publish_message(
-            node,
-            &classroom_id,
-            &payload,
-            &w.signing_key,
-            &w.stake_address.clone(),
-        )
-        .await;
+        let _ = classroom_gossip::publish_message(node, &classroom_id, wire, &w.signing_key).await;
     }
 
     Ok(ClassroomMessage {
         id,
         channel_id,
         classroom_id,
-        sender_address: w.stake_address.clone(),
+        sender_did: w.did.0.clone(),
         sender_name: None,
         content,
         deleted: false,
@@ -1529,7 +1440,7 @@ pub async fn classroom_delete_message(
 ) -> Result<(), String> {
     let w = get_wallet(&state).await?;
     let persisted_message_id = message_id.clone();
-    let actor_address = w.stake_address.clone();
+    let actor_did = w.did.0.clone();
     let (channel_id, classroom_id) = classroom_db(&state, "classroom.delete-message", move |db| {
         let tx = rusqlite::Transaction::new_unchecked(
             db.conn(),
@@ -1538,7 +1449,7 @@ pub async fn classroom_delete_message(
         .map_err(|e| e.to_string())?;
         let (channel_id, classroom_id, sender) = tx
             .query_row(
-                "SELECT channel_id, classroom_id, sender_address \
+                "SELECT channel_id, classroom_id, sender_did \
                  FROM classroom_messages WHERE id = ?1",
                 params![persisted_message_id],
                 |row| {
@@ -1550,7 +1461,7 @@ pub async fn classroom_delete_message(
                 },
             )
             .map_err(|_| "message not found".to_string())?;
-        if sender != actor_address && !can_manage_classroom(&tx, &classroom_id, &actor_address)? {
+        if sender != actor_did && !can_manage_classroom(&tx, &classroom_id, &actor_did)? {
             return Err("you can only delete your own messages".to_string());
         }
         tx.execute(
@@ -1564,27 +1475,21 @@ pub async fn classroom_delete_message(
     .await?;
 
     // Broadcast tombstone
+    let payload = ClassroomMessagePayload {
+        id: message_id,
+        classroom_id: classroom_id.clone(),
+        channel_id,
+        content: String::new(),
+        sent_at: current_time_millis()?,
+        is_delete: true,
+    };
+    let wire = classroom_db(&state, "classroom.delete-message.wire", move |db| {
+        classroom_keys::message_wire(db.conn(), &payload)
+    })
+    .await;
     let node_lock = state.p2p_node.lock().await;
-    if let Some(node) = node_lock.as_ref() {
-        let payload = ClassroomMessagePayload {
-            id: message_id,
-            classroom_id: classroom_id.clone(),
-            channel_id,
-            content: String::new(),
-            sender_name: None,
-            sent_at: current_time_millis()?,
-            is_delete: true,
-            encrypted: false,
-            key_version: 0,
-        };
-        let _ = classroom_gossip::publish_message(
-            node,
-            &classroom_id,
-            &payload,
-            &w.signing_key,
-            &w.stake_address.clone(),
-        )
-        .await;
+    if let (Some(node), Ok(wire)) = (node_lock.as_ref(), wire) {
+        let _ = classroom_gossip::publish_message(node, &classroom_id, wire, &w.signing_key).await;
     }
 
     Ok(())
@@ -1604,7 +1509,7 @@ pub async fn classroom_subscribe(
     let w = get_wallet(&state).await?;
     let authorized_classroom_id = classroom_id.clone();
     classroom_db(&state, "classroom.subscribe.authorize", move |db| {
-        let _ = require_classroom_member(db, &classroom_id, &w.stake_address)?;
+        let _ = require_classroom_member(db, &classroom_id, w.did.as_str())?;
         Ok(())
     })
     .await?;
@@ -1649,9 +1554,9 @@ pub async fn classroom_start_call(
 ) -> Result<ClassroomCall, String> {
     let w = get_wallet(&state).await?;
     let authorized_classroom_id = classroom_id.clone();
-    let actor_address = w.stake_address.clone();
+    let actor_did = w.did.0.clone();
     let classroom_name = classroom_db(&state, "classroom.start-call.authorize", move |db| {
-        let _ = require_classroom_member(db, &authorized_classroom_id, &actor_address)?;
+        let _ = require_classroom_member(db, &authorized_classroom_id, &actor_did)?;
         db.conn()
             .query_row(
                 "SELECT name FROM classrooms WHERE id = ?1",
@@ -1682,7 +1587,7 @@ pub async fn classroom_start_call(
         // Its classroom_calls row is written with the call's own row.
         classroom_call: Some(crate::tutoring::call_kind::ClassroomCallRow {
             channel_id: channel_id.clone(),
-            started_by: w.stake_address.clone(),
+            started_by: w.did.0.clone(),
         }),
     };
     let ticket = state
@@ -1705,25 +1610,17 @@ pub async fn classroom_start_call(
     .await?;
 
     // Broadcast call started event
-    {
-        let node_lock = state.p2p_node.lock().await;
-        if let Some(node) = node_lock.as_ref() {
-            let event = ClassroomMetaEvent::CallStarted {
-                classroom_id: classroom_id.clone(),
-                call_id: call_id.clone(),
-                ticket: ticket.clone(),
-                started_by: w.stake_address.clone(),
-            };
-            let _ = classroom_gossip::publish_meta(
-                node,
-                &classroom_id,
-                &event,
-                &w.signing_key,
-                &w.stake_address.clone(),
-            )
-            .await;
-        }
-    }
+    publish_meta_event(
+        &state,
+        &w,
+        &ClassroomMetaEvent::CallStarted {
+            classroom_id: classroom_id.clone(),
+            call_id: call_id.clone(),
+            ticket: ticket.clone(),
+            started_by: w.did.0.clone(),
+        },
+    )
+    .await;
 
     Ok(call)
 }
@@ -1742,7 +1639,7 @@ pub async fn classroom_join_call(
 ) -> Result<(), String> {
     let w = get_wallet(&state).await?;
     let requested_call_id = call_id.clone();
-    let actor_address = w.stake_address.clone();
+    let actor_did = w.did.0.clone();
     let (classroom_id, classroom_name, ticket) =
         classroom_db(&state, "classroom.join-call.authorize", move |db| {
             let (classroom_id, classroom_name, ticket): (String, String, Option<String>) = db
@@ -1755,7 +1652,7 @@ pub async fn classroom_join_call(
                     |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
                 )
                 .map_err(|_| "call not found or already ended".to_string())?;
-            let _ = require_classroom_member(db, &classroom_id, &actor_address)?;
+            let _ = require_classroom_member(db, &classroom_id, &actor_did)?;
             let ticket = ticket.ok_or_else(|| "call has no ticket".to_string())?;
             Ok((classroom_id, classroom_name, ticket))
         })
@@ -1791,7 +1688,7 @@ pub async fn classroom_join_call(
 pub async fn classroom_end_call(call_id: String, state: State<'_, AppState>) -> Result<(), String> {
     let w = get_wallet(&state).await?;
     let persisted_call_id = call_id.clone();
-    let actor_address = w.stake_address.clone();
+    let actor_did = w.did.0.clone();
     let classroom_id = classroom_db(&state, "classroom.end-call", move |db| {
         let tx = rusqlite::Transaction::new_unchecked(
             db.conn(),
@@ -1806,8 +1703,8 @@ pub async fn classroom_end_call(call_id: String, state: State<'_, AppState>) -> 
             )
             .map_err(|_| "call not found or already ended".to_string())?;
 
-        if started_by != actor_address
-            && !can_manage_classroom(&tx, &classroom_id, &actor_address)?
+        if started_by != actor_did
+            && !can_manage_classroom(&tx, &classroom_id, &actor_did)?
         {
             return Err(
                 "only the call starter, moderators, or owners can end a call".to_string(),
@@ -1837,22 +1734,15 @@ pub async fn classroom_end_call(call_id: String, state: State<'_, AppState>) -> 
         .await;
 
     // Broadcast call ended
-    let node_lock = state.p2p_node.lock().await;
-    if let Some(node) = node_lock.as_ref() {
-        let event = ClassroomMetaEvent::CallEnded {
-            classroom_id: classroom_id.clone(),
+    publish_meta_event(
+        &state,
+        &w,
+        &ClassroomMetaEvent::CallEnded {
+            classroom_id,
             call_id,
-        };
-        let _ = classroom_gossip::publish_meta(
-            node,
-            &classroom_id,
-            &event,
-            &w.signing_key,
-            &w.stake_address.clone(),
-        )
-        .await;
-    }
-
+        },
+    )
+    .await;
     Ok(())
 }
 
@@ -1864,7 +1754,7 @@ pub async fn classroom_get_active_call(
 ) -> Result<Option<ClassroomCall>, String> {
     let w = get_wallet(&state).await?;
     classroom_db(&state, "classroom.get-active-call", move |db| {
-        let _ = require_classroom_member(db, &classroom_id, &w.stake_address)?;
+        let _ = require_classroom_member(db, &classroom_id, w.did.as_str())?;
         db.conn()
             .query_row(
                 "SELECT id, classroom_id, channel_id, title, ticket, started_by, status, started_at, ended_at \
@@ -1931,21 +1821,20 @@ pub async fn classroom_join_call(
 mod tests {
     use super::*;
     use crate::db::Database;
-    use base64::Engine;
 
     fn test_db() -> Database {
         let db = Database::open_in_memory().expect("open in-memory database");
         db.run_migrations().expect("run migrations");
         db.conn()
             .execute(
-                "INSERT INTO classrooms (id, name, owner_address) \
+                "INSERT INTO classrooms (id, name, owner_did) \
                  VALUES ('classroom-1', 'Test classroom', 'owner')",
                 [],
             )
             .expect("insert classroom");
         db.conn()
             .execute(
-                "INSERT INTO classroom_members (classroom_id, stake_address, role) \
+                "INSERT INTO classroom_members (classroom_id, did, role) \
                  VALUES ('classroom-1', 'owner', 'owner')",
                 [],
             )
@@ -1956,7 +1845,7 @@ mod tests {
     fn insert_join_request(db: &Database, address: &str) {
         db.conn()
             .execute(
-                "INSERT INTO classroom_join_requests (id, classroom_id, stake_address) \
+                "INSERT INTO classroom_join_requests (id, classroom_id, did) \
                  VALUES (?1, 'classroom-1', ?2)",
                 params![format!("request-{address}"), address],
             )
@@ -1973,58 +1862,7 @@ mod tests {
     }
 
     #[test]
-    fn classroom_with_no_group_key_uses_plaintext_payload() {
-        assert_eq!(
-            prepare_message_payload("hello", None, None).unwrap(),
-            ("hello".to_string(), false, 0)
-        );
-    }
-
-    #[test]
-    fn encrypted_group_key_never_falls_back_to_plaintext() {
-        let error = prepare_message_payload("secret", Some((vec![1, 2, 3], 1)), None)
-            .expect_err("a missing content key must fail closed");
-        assert!(error.contains("content key is unavailable"));
-
-        let error = prepare_message_payload("secret", Some((vec![1, 2, 3], -1)), Some([7; 32]))
-            .expect_err("a corrupt encrypted key must fail closed");
-        assert!(error.contains("would not open") || error.contains("stored unencrypted"));
-
-        let content_key = [7; 32];
-        let encrypted_group_key =
-            crate::crypto::content_crypto::encrypt(&content_key, &[9; 32]).unwrap();
-        let error =
-            prepare_message_payload("secret", Some((encrypted_group_key, -1)), Some(content_key))
-                .expect_err("a negative key version must be rejected");
-        assert!(error.contains("cannot be negative"));
-    }
-
-    #[test]
-    fn valid_group_key_produces_decryptable_versioned_payload() {
-        let content_key = [7; 32];
-        let group_key = [9; 32];
-        let encrypted_group_key =
-            crate::crypto::content_crypto::encrypt(&content_key, &group_key).unwrap();
-        let (payload, encrypted, version) = prepare_message_payload(
-            "private lesson",
-            Some((encrypted_group_key, 3)),
-            Some(content_key),
-        )
-        .unwrap();
-
-        assert!(encrypted);
-        assert_eq!(version, 3);
-        let ciphertext = base64::engine::general_purpose::STANDARD
-            .decode(payload)
-            .unwrap();
-        assert_eq!(
-            crate::crypto::group_key::decrypt_message(&group_key, &ciphertext).unwrap(),
-            b"private lesson"
-        );
-    }
-
-    #[test]
-    fn classroom_cards_name_the_owner_and_moderators_never_an_address() {
+    fn classroom_cards_name_the_owner_and_moderators_by_name() {
         let db = test_db();
         db.conn()
             .execute(
@@ -2033,9 +1871,15 @@ mod tests {
                 [],
             )
             .unwrap();
+        crate::settings::SettingsStore::set(
+            db.conn(),
+            crate::settings::registry::keys::IDENTITY_LOCAL_DID,
+            "owner".to_string(),
+        )
+        .unwrap();
         db.conn()
             .execute(
-                "INSERT INTO classroom_join_requests (id, classroom_id, stake_address, display_name) \
+                "INSERT INTO classroom_join_requests (id, classroom_id, did, display_name) \
                  VALUES ('request-mod', 'classroom-1', 'mod', 'Tom Lee'), \
                         ('request-quiet', 'classroom-1', 'quiet', NULL)",
                 [],
@@ -2062,7 +1906,7 @@ mod tests {
         let mut rooms = [db
             .conn()
             .query_row(
-                "SELECT id, name, description, icon_emoji, owner_address, invite_code, status, \
+                "SELECT id, name, description, icon_emoji, owner_did, invite_code, status, \
                  created_at, updated_at, NULL, NULL, owner_key, id_nonce \
                  FROM classrooms WHERE id = 'classroom-1'",
                 [],
@@ -2093,7 +1937,7 @@ mod tests {
             .moderators
             .iter()
             .chain(rooms[0].owner.iter())
-            .all(|p| p.did.is_none() && p.display_name.as_deref() != Some("mod")));
+            .all(|p| p.did.is_some() && p.display_name.as_deref() != Some("mod")));
     }
 
     #[test]
@@ -2105,7 +1949,7 @@ mod tests {
         let member_count: i64 = db
             .conn()
             .query_row(
-                "SELECT COUNT(*) FROM classroom_members WHERE stake_address = 'learner'",
+                "SELECT COUNT(*) FROM classroom_members WHERE did = 'learner'",
                 [],
                 |row| row.get(0),
             )
@@ -2120,8 +1964,8 @@ mod tests {
                 "SELECT r.status, m.role \
                  FROM classroom_join_requests r \
                  JOIN classroom_members m \
-                   ON m.classroom_id = r.classroom_id AND m.stake_address = r.stake_address \
-                 WHERE r.classroom_id = 'classroom-1' AND r.stake_address = 'learner'",
+                   ON m.classroom_id = r.classroom_id AND m.did = r.did \
+                 WHERE r.classroom_id = 'classroom-1' AND r.did = 'learner'",
                 [],
                 |row| Ok((row.get(0)?, row.get(1)?)),
             )
@@ -2140,7 +1984,7 @@ mod tests {
         let status: String = db
             .conn()
             .query_row(
-                "SELECT status FROM classroom_join_requests WHERE stake_address = 'learner'",
+                "SELECT status FROM classroom_join_requests WHERE did = 'learner'",
                 [],
                 |row| row.get(0),
             )
@@ -2153,7 +1997,7 @@ mod tests {
         let db = test_db();
         db.conn()
             .execute(
-                "INSERT INTO classroom_members (classroom_id, stake_address, role) \
+                "INSERT INTO classroom_members (classroom_id, did, role) \
                  VALUES ('classroom-1', 'moderator', 'moderator'), \
                         ('classroom-1', 'learner', 'member')",
                 [],
@@ -2167,7 +2011,7 @@ mod tests {
         let member_count: i64 = db
             .conn()
             .query_row(
-                "SELECT COUNT(*) FROM classroom_members WHERE stake_address = 'learner'",
+                "SELECT COUNT(*) FROM classroom_members WHERE did = 'learner'",
                 [],
                 |row| row.get(0),
             )
@@ -2180,7 +2024,7 @@ mod tests {
         let db = test_db();
         db.conn()
             .execute(
-                "INSERT INTO classroom_members (classroom_id, stake_address, role) \
+                "INSERT INTO classroom_members (classroom_id, did, role) \
                  VALUES ('classroom-1', 'learner', 'member'), \
                         ('classroom-1', 'forged-owner', 'owner')",
                 [],
@@ -2213,7 +2057,7 @@ mod tests {
             .conn()
             .query_row(
                 "SELECT role FROM classroom_members \
-                 WHERE classroom_id = 'classroom-1' AND stake_address = 'learner'",
+                 WHERE classroom_id = 'classroom-1' AND did = 'learner'",
                 [],
                 |row| row.get(0),
             )
@@ -2223,7 +2067,7 @@ mod tests {
         db.conn()
             .execute(
                 "UPDATE classroom_members SET role = 'member' \
-                 WHERE classroom_id = 'classroom-1' AND stake_address = 'owner'",
+                 WHERE classroom_id = 'classroom-1' AND did = 'owner'",
                 [],
             )
             .unwrap();

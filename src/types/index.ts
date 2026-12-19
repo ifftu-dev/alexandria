@@ -2416,7 +2416,8 @@ export interface Classroom {
   name: string
   description: string | null
   icon_emoji: string | null
-  owner_address: string
+  /** The owner's short-form did:peer:4. */
+  owner_did: string
   invite_code: string | null
   /** Shareable invite (`alexandria-classroom:…`), when this device can share the classroom. */
   invite?: string | null
@@ -2425,14 +2426,15 @@ export interface Classroom {
   updated_at: string
   member_count: number | null
   my_role: 'owner' | 'moderator' | 'member' | null
-  /** The owner and moderators by name (classroom members carry no DID). */
+  /** The owner and moderators by name. */
   owner?: PersonRef | null
   moderators?: PersonRef[]
 }
 
 export interface ClassroomMember {
   classroom_id: string
-  stake_address: string
+  /** The member's short-form did:peer:4. */
+  did: string
   role: 'owner' | 'moderator' | 'member'
   display_name: string | null
   /** Public `@username`, when the member shared one. */
@@ -2454,7 +2456,8 @@ export interface ClassroomMessage {
   id: string
   channel_id: string
   classroom_id: string
-  sender_address: string
+  /** The sender's short-form did:peer:4. */
+  sender_did: string
   sender_name: string | null
   content: string
   deleted: boolean
@@ -2466,7 +2469,8 @@ export interface ClassroomMessage {
 export interface JoinRequest {
   id: string
   classroom_id: string
-  stake_address: string
+  /** The requester's short-form did:peer:4. */
+  did: string
   display_name: string | null
   /** Public `@username`, when the requester shared one. */
   username?: string | null
@@ -2506,7 +2510,7 @@ export interface ClassroomMessageEvent {
     id: string
     channel_id: string
     classroom_id: string
-    sender_address: string
+    sender_did: string
     sender_name: string | null
     content: string
     sent_at: string

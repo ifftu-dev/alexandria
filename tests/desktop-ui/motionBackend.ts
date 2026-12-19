@@ -259,32 +259,32 @@ export function motionBackend({ tour = false, inCall = true, theme = 'light', lo
 
   // A classroom with one channel and a short conversation.
   const classroom: Classroom = { id: 'classroom-fixture', name: 'Algorithms club', description: null, icon_emoji: null,
-    owner_address: 'stake-instructor', invite_code: 'A1B2C3D4E5F6', invite: 'alexandria-classroom:eyJ2IjoxLCJuYW1lIjoiQWxnb3JpdGhtcyBjbHViIn0', status: 'active', created_at: '2026-11-01', updated_at: '2026-11-01',
+    owner_did: 'did:fixture:motion', invite_code: 'A1B2C3D4E5F6', invite: 'alexandria-classroom:eyJ2IjoxLCJuYW1lIjoiQWxnb3JpdGhtcyBjbHViIn0', status: 'active', created_at: '2026-11-01', updated_at: '2026-11-01',
     member_count: 2, my_role: 'owner',
     owner: { did: null, display_name: 'Fixture instructor', username: null },
     moderators: [{ did: null, display_name: 'Tom Lee', username: null }] }
   const channel: ClassroomChannel = { id: 'channel-general', classroom_id: classroom.id, name: 'general', description: null,
     channel_type: 'text', position: 0, created_at: '2026-11-01' }
   // Members and requesters as they come: named, known only by @username, or
-  // with no name at all. Their addresses must never stand in for a name.
-  const member = (stake_address: string, role: ClassroomMember['role'], display_name: string | null, username: string | null): ClassroomMember =>
-    ({ classroom_id: classroom.id, stake_address, role, display_name, username, joined_at: '2026-11-01' })
+  // with no name at all. Their DIDs must never stand in for a name.
+  const member = (did: string, role: ClassroomMember['role'], display_name: string | null, username: string | null): ClassroomMember =>
+    ({ classroom_id: classroom.id, did, role, display_name, username, joined_at: '2026-11-01' })
   const classroomMembers: ClassroomMember[] = [
-    member('stake-instructor', 'owner', 'Fixture instructor', null),
-    member('stake_test1uqmoderatortom0000000000000000000000000000000tom', 'moderator', 'Tom Lee', 'tom'),
-    member('stake_test1uqmemberkim000000000000000000000000000000000kim', 'member', null, 'kim'),
-    member('stake_test1uqmemberquiet00000000000000000000000000000quiet', 'member', null, null),
+    member('did:fixture:motion', 'owner', 'Fixture instructor', null),
+    member('did:fixture:moderator-tom', 'moderator', 'Tom Lee', 'tom'),
+    member('did:fixture:member-kim', 'member', null, 'kim'),
+    member('did:fixture:member-quiet', 'member', null, null),
   ]
-  const request = (id: string, stake_address: string, display_name: string | null, username: string | null, message: string | null): JoinRequest =>
-    ({ id, classroom_id: classroom.id, stake_address, display_name, username, message, status: 'pending', reviewed_by: null,
+  const request = (id: string, did: string, display_name: string | null, username: string | null, message: string | null): JoinRequest =>
+    ({ id, classroom_id: classroom.id, did, display_name, username, message, status: 'pending', reviewed_by: null,
       requested_at: '2026-11-04T09:00:00Z', reviewed_at: null })
   const classroomRequests: JoinRequest[] = [
-    request('request-asha', 'stake_test1uqrequestasha00000000000000000000000000000asha', 'Asha Rao', 'asha', 'Hello from the maths club'),
-    request('request-ravi', 'stake_test1uqrequestravi00000000000000000000000000000ravi', null, 'ravi', null),
-    request('request-quiet', 'stake_test1uqrequestquiet0000000000000000000000000000quiet', null, null, null),
+    request('request-asha', 'did:fixture:request-asha', 'Asha Rao', 'asha', 'Hello from the maths club'),
+    request('request-ravi', 'did:fixture:request-ravi', null, 'ravi', null),
+    request('request-quiet', 'did:fixture:request-quiet', null, null, null),
   ]
   const classroomMessages: ClassroomMessage[] = ['Welcome to the club', 'Bring one sorting puzzle'].map((content, index) => ({
-    id: `classroom-message-${index + 1}`, channel_id: channel.id, classroom_id: classroom.id, sender_address: 'stake-instructor',
+    id: `classroom-message-${index + 1}`, channel_id: channel.id, classroom_id: classroom.id, sender_did: 'did:fixture:motion',
     sender_name: 'Fixture instructor', content, deleted: false, edited_at: null, sent_at: `2026-11-04T09:0${index}:00Z`, received_at: `2026-11-04T09:0${index}:00Z` }))
 
   // One linked child, who asked to use a remote model.
@@ -470,7 +470,7 @@ export function motionBackend({ tour = false, inCall = true, theme = 'light', lo
       }
       case 'classroom_send_message': {
         const sent: ClassroomMessage = { ...classroomMessages[0]!, id: `classroom-message-${classroomMessages.length + 1}`,
-          sender_address: 'stake-instructor', content: String(args?.content), sent_at: '2026-11-04T09:30:00Z', received_at: '2026-11-04T09:30:00Z' }
+          sender_did: 'did:fixture:motion', content: String(args?.content), sent_at: '2026-11-04T09:30:00Z', received_at: '2026-11-04T09:30:00Z' }
         classroomMessages.push(sent)
         return structuredClone(sent)
       }
