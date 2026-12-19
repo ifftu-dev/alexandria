@@ -653,7 +653,6 @@
     "help": "Dibuja una portada al estilo de los cursos de ejemplo. Baraja para ver otro diseño o elige una imagen y un color.",
     "change": "Cambiar portada",
     "add": "Añadir portada",
-    "none": "Sin portada",
     "shuffle": "Barajar",
     "play": "Añadir un botón de reproducción",
     "colour": "Color",
@@ -689,5 +688,59 @@
       "ember": "Brasa",
       "violet": "Violeta"
     }
+  },
+  "newCourse": {
+    "importDraft": "Importar como borrador",
+    "untitled": "{kind} sin título",
+    "kind": {
+      "course": "Curso",
+      "tutorial": "Tutorial"
+    },
+    "kindLabel": "Tipo",
+    "startLabel": "Empezar desde",
+    "start": {
+      "blank": "En blanco",
+      "outline": "Desde un esquema",
+      "package": "Importar un paquete",
+      "tutorial": "Desde un tutorial"
+    },
+    "startHint": {
+      "blank": "Esquema vacío",
+      "outline": "Pega títulos",
+      "package": "SCORM, cmi5, xAPI",
+      "tutorial": "Amplía uno tuyo"
+    },
+    "preview": "Vista previa de la tarjeta",
+    "previewHint": "Así la ven los estudiantes",
+    "shuffleCover": "Cambiar portada",
+    "shuffle": "Cambiar",
+    "morePictures": "Más imágenes",
+    "coverColour": "Color de la portada",
+    "colour": "Color {n}",
+    "details": "Detalles",
+    "next": "Después de crear el borrador",
+    "step": {
+      "outline": "Añade capítulos y lecciones",
+      "check": "Añade cuestionarios o una evaluación",
+      "preview": "Revísalo como estudiante",
+      "publish": "Publica cuando esté listo"
+    },
+    "outlineTitle": "Pega tu esquema",
+    "outlineSyntax": "# capítulo · - lección",
+    "outlinePlaceholder": "# Primeros pasos\n- Por qué importa\n- Herramientas necesarias\n# Siguiente capítulo\n- Primera lección",
+    "outlineFound": "{chapters} · {lessons} encontrados",
+    "chapters": "{count} capítulo | {count} capítulos",
+    "lessons": "{count} lección | {count} lecciones",
+    "untitledChapter": "Capítulo sin título",
+    "packageTitle": "Importar un paquete",
+    "replace": "Reemplazar",
+    "packageNote": "El título viene del paquete. Sus lecciones se ejecutan tal como están empaquetadas; puedes añadir lecciones de Alexandria a su alrededor.",
+    "tutorialTitle": "Empieza desde uno de tus tutoriales",
+    "noTutorials": "Aún no tienes tutoriales. Crea uno primero o empieza de otra forma.",
+    "tutorialStatus": {
+      "published": "Publicado",
+      "draft": "Borrador"
+    },
+    "tutorialNote": "Sus lecciones se copian en el capítulo 1 del nuevo curso. El tutorial no cambia."
   }
 }
