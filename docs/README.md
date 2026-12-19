@@ -71,6 +71,7 @@ Open work, tracked as described in [agents/issue-tracker.md](agents/issue-tracke
 | [search-history-spec.md](search-history-spec.md) | Remembering past searches on this device, with removal one by one or all at once |
 | [sentinel-federation.md](sentinel-federation.md) | Federated Sentinel threat model and privacy budget |
 | [sentinel-trust-profiles-spec.md](sentinel-trust-profiles-spec.md) | Sentinel trust profiles, verification rungs and measured signals, with [tickets](sentinel-trust-profiles/) |
+| [talent-opportunities-spec.md](talent-opportunities-spec.md) | The candidate's side of hiring: opportunity links and goals, applying and sharing, messages and feedback, app-only interviews, the candidate's own transcript, replay and learning plan |
 | [small-models-spec.md](small-models-spec.md) | On-device search, cheaper job-description reading in Cloud, cached tutor replies and author-time drafts in Studio |
 | [window-drag-regions-spec.md](window-drag-regions-spec.md) | One strip at the top of the window is the only place it drags from, on every screen |
 | [upstream/](upstream/) | Bug reports drafted for upstream crates, not yet filed |
