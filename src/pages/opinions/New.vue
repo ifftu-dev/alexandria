@@ -22,7 +22,8 @@ onMounted(async () => {
     const [all, a] = await Promise.all([invoke<SubjectFieldInfo[]>('list_subject_fields'), invoke<DiscussionAccess>('discussion_access')])
     access.value = a
     fields.value = all.filter(f => a.eligible_fields.includes(f.id))
-    field.value = fields.value[0]?.id ?? ''
+    const asked = typeof route.query.topic === 'string' ? route.query.topic : ''
+    field.value = fields.value.some(f => f.id === asked) ? asked : fields.value[0]?.id ?? ''
     // Proposals are credential-qualified discussion drafts, never binding votes.
     if (proposal) {
       seedContent.value = { title: '', body: t('dashboard.quick.outline'), post_kind: 'text', url: null, video_cid: null, thumbnail_cid: null }

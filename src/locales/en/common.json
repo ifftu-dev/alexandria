@@ -320,5 +320,13 @@
     "noMatch": "No public profile for “{query}”",
     "noMatchHint": "If their profile is private, ask them for their ID and paste it above.",
     "noMatchHintLink": "If their profile is private, ask them for their ID and paste it above, or send them an invite."
+  },
+  "age": {
+    "minutes": "{n}m",
+    "hours": "{n}h",
+    "yesterday": "Yesterday",
+    "days": "{n}d",
+    "spanHours": "{count} hour | {count} hours",
+    "spanDays": "{count} day | {count} days"
   }
 }
