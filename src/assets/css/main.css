@@ -358,6 +358,14 @@ body {
   line-height: 1.6;
 }
 
+/* One-line text that clips (ellipsis, tickers) clips at its line box, which
+   cuts descenders and underscores in tight line heights and in scripts with
+   deep descenders (Devanagari, Nastaliq). Widen the clip box, not the layout. */
+.descender-room {
+  padding-block: 0.2em;
+  margin-block: -0.2em;
+}
+
 /* ============================================
    Selection — UI chrome is non-selectable,
    content areas are selectable.

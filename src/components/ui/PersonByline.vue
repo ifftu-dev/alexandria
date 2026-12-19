@@ -77,7 +77,7 @@ function open(event: MouseEvent) {
       <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="3.5" /><path d="M5 21v-1.5a7 7 0 0 1 14 0V21" /></svg>
     </span>
     <span v-if="!path" class="sr-only">{{ full }}</span>
-    <span class="person-byline__text" aria-hidden="true">{{ text }}</span>
+    <span class="person-byline__text descender-room" aria-hidden="true">{{ text }}</span>
   </component>
 </template>
 

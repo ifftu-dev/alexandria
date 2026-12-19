@@ -39,8 +39,8 @@ onBeforeUnmount(() => {
 watch(() => props.text, hide)
 </script>
 <template>
-  <span v-bind="$attrs" ref="wrapEl" class="ticker-wrap">
-    <span class="ticker-track">{{ text }}</span>
+  <span v-bind="$attrs" ref="wrapEl" class="ticker-wrap descender-room">
+    <span class="ticker-track descender-room">{{ text }}</span>
   </span>
   <Teleport :to="portal"><span v-if="tooltip" :id="tooltipId" role="tooltip" class="ticker-tooltip" :style="{ top: `${position.top}px`, left: `${position.left}px` }">{{ text }}</span></Teleport>
 </template>
