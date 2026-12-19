@@ -70,7 +70,10 @@
     "liveView": "Sentinel Dev · ⌘⇧S",
     "liveNote": "Enable the camera below for a local live preview. During a skill assessment, it also supplies face and gaze signals. Closing this window stops its camera."
   },
-  "talentIndex": {},
+  "talentIndex": {
+    "noSkills": "अजून तुमच्याकडे यादीत टाकण्यासारखे कौशल्य नाही. तुम्ही एखादे कौशल्य जोडले किंवा मिळवले की ते इथे दिसेल आणि त्यावरून तुम्हाला शोधता यावे असे तुम्ही निवडू शकाल.",
+    "loadFailed": "आत्ता तुमची कौशल्ये वाचता आली नाहीत."
+  },
   "family": {
     "create": "मुलासाठी स्थानिक वही तयार करा",
     "createHint": "या उपकरणावर नवीन वही सुरू करा. जोडणी आणि शेअर करणे या वेगळ्या पायऱ्या आहेत.",

@@ -70,7 +70,10 @@
     "liveView": "Sentinel Dev · ⌘⇧S",
     "liveNote": "Enable the camera below for a local live preview. During a skill assessment, it also supplies face and gaze signals. Closing this window stops its camera."
   },
-  "talentIndex": {},
+  "talentIndex": {
+    "noSkills": "你还没有可以列出的技能。添加或获得一项技能后，它会出现在这里，你可以选择是否让别人通过它找到你。",
+    "loadFailed": "暂时无法读取你的技能。"
+  },
   "family": {
     "create": "创建本地儿童笔记本",
     "createHint": "在此设备上新建笔记本。配对和分享需另行操作。",

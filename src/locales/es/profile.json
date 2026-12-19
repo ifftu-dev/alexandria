@@ -70,7 +70,10 @@
     "liveView": "Sentinel Dev · ⌘⇧S",
     "liveNote": "Enable the camera below for a local live preview. During a skill assessment, it also supplies face and gaze signals. Closing this window stops its camera."
   },
-  "talentIndex": {},
+  "talentIndex": {
+    "noSkills": "Aún no tienes habilidades para incluir. Cuando añadas o consigas una, aparecerá aquí como algo por lo que puedes elegir que te encuentren.",
+    "loadFailed": "No se pudieron leer tus habilidades en este momento."
+  },
   "family": {
     "create": "Crear un cuaderno infantil local",
     "createHint": "Empieza un cuaderno nuevo en este dispositivo. La vinculación y el envío se hacen por separado.",

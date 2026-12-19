@@ -69,6 +69,7 @@ const loading = ref(true)
 const saving = ref(false)
 const savedAt = ref(0)
 const error = ref('')
+const loadFailed = ref(false)
 /** Skills in the stored consent: what Publish now would actually send. */
 const savedSkills = ref(0)
 const publishing = ref(false)
@@ -95,12 +96,20 @@ function apply(preview: TalentIndexPreview) {
 
 async function load() {
   loading.value = true
+  loadFailed.value = false
   try {
-    apply(await invoke<TalentIndexPreview>('get_talent_index_preview'))
-  } catch (e) {
-    // A profile with no identity yet is the common case here, not a fault.
-    // Leaving the list empty says the same thing without an alarming message.
-    error.value = String(e)
+    let preview = await invoke<TalentIndexPreview>('get_talent_index_preview')
+    // Candidates come from the cached skill summaries. A profile whose cache
+    // was never built (no visit to Skills & Credentials yet) has none, even
+    // with credentials, so build it once before reporting an empty list.
+    if (preview.candidates.length === 0 && (await invoke<number>('recompute_all')) > 0) {
+      preview = await invoke<TalentIndexPreview>('get_talent_index_preview')
+    }
+    apply(preview)
+  } catch {
+    // An unread list is not an empty one: saying "no skills" here would
+    // contradict the skills shown above it.
+    loadFailed.value = true
   } finally {
     loading.value = false
   }
@@ -197,7 +206,12 @@ onMounted(() => {
       </p>
     </header>
 
-    <p v-if="candidates.length === 0" class="text-sm text-muted-foreground">
+    <div v-if="loadFailed" role="alert" class="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
+      <span>{{ t('profile.talentIndex.loadFailed') }}</span>
+      <AppButton size="sm" variant="outline" @click="load">{{ t('common.actions.retry') }}</AppButton>
+    </div>
+
+    <p v-else-if="candidates.length === 0" class="text-sm text-muted-foreground">
       {{ t('profile.talentIndex.noSkills') }}
     </p>
 

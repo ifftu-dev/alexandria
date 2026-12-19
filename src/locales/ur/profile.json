@@ -70,7 +70,10 @@
     "liveView": "Sentinel Dev · ⌘⇧S",
     "liveNote": "Enable the camera below for a local live preview. During a skill assessment, it also supplies face and gaze signals. Closing this window stops its camera."
   },
-  "talentIndex": {},
+  "talentIndex": {
+    "noSkills": "ابھی آپ کے پاس فہرست میں شامل کرنے کے لیے کوئی مہارت نہیں۔ جیسے ہی آپ کوئی مہارت شامل کریں یا حاصل کریں، وہ یہاں نظر آئے گی اور آپ چن سکیں گے کہ اس کے ذریعے آپ کو تلاش کیا جا سکے۔",
+    "loadFailed": "اس وقت آپ کی مہارتیں پڑھی نہیں جا سکیں۔"
+  },
   "family": {
     "create": "بچے کی مقامی نوٹ بک بنائیں",
     "createHint": "اس آلے پر نئی نوٹ بک شروع کریں۔ جوڑنا اور شیئر کرنا الگ مرحلے ہیں۔",

@@ -70,7 +70,10 @@
     "liveView": "Sentinel Dev · ⌘⇧S",
     "liveNote": "Enable the camera below for a local live preview. During a skill assessment, it also supplies face and gaze signals. Closing this window stops its camera."
   },
-  "talentIndex": {},
+  "talentIndex": {
+    "noSkills": "జాబితాలో పెట్టడానికి మీకు ఇంకా నైపుణ్యాలు లేవు. మీరు ఒకటి జోడించినా లేదా సాధించినా, దాని ద్వారా మిమ్మల్ని కనుగొనేలా ఎంచుకునే అవకాశంగా అది ఇక్కడ కనిపిస్తుంది.",
+    "loadFailed": "ప్రస్తుతం మీ నైపుణ్యాలను చదవలేకపోయాం."
+  },
   "family": {
     "create": "పిల్లల కోసం స్థానిక నోట్‌బుక్ సృష్టించండి",
     "createHint": "ఈ పరికరంలో కొత్త నోట్‌బుక్ ప్రారంభించండి. జత చేయడం, పంచుకోవడం వేర్వేరు దశలు.",
