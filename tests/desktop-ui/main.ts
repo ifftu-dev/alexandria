@@ -272,8 +272,12 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
   const baseInvoke = searchHistory?.invoke ?? surfaces.invoke
   // `?skills=full|empty`: a learner with earned and self-reported skills (or none) on the real skill pages.
   const skillsData = params.get('skills')
-  const backend = { ...surfaces, invoke: skillsData === 'full' || skillsData === 'empty'
-    ? (await import('./skillsBackend')).skillsBackend(baseInvoke, skillsData === 'empty') : baseInvoke }
+  const instructorCalls: import('./instructorScreensBackend').InstructorScreensCall[] = []
+  const instructorInvoke = params.has('instructorScreens')
+    ? await (await import('./instructorScreensBackend')).instructorScreens(baseInvoke, instructorCalls)
+    : null
+  const backend = { ...surfaces, invoke: instructorInvoke ?? (skillsData === 'full' || skillsData === 'empty'
+    ? (await import('./skillsBackend')).skillsBackend(baseInvoke, skillsData === 'empty') : baseInvoke) }
   // Backend events: listeners are kept by event name, so the spec can emit.
   const callbacks = new Map<number, (message: unknown) => void>()
   const listeners = new Map<string, number[]>()
@@ -359,6 +363,8 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
     { path: '/discussions', name: 'opinions', component: () => import('@/pages/opinions/Index.vue') },
     { path: '/discussions/new', name: 'opinion-create', component: () => import('@/pages/opinions/New.vue') },
     { path: '/instructor/courses', component: () => import('@/pages/instructor/MyCourses.vue') },
+    { path: '/instructor/team', name: 'instructor-team', component: () => import('@/pages/instructor/TeachingTeam.vue') },
+    { path: '/instructor/inbox', name: 'instructor-inbox', component: () => import('@/pages/instructor/Inbox.vue') },
     { path: '/instructor/composer/:id', component: () => import('@/pages/instructor/Composer.vue') },
     { path: '/notifications', component: () => import('@/pages/Notifications.vue') },
     { path: '/:pathMatch(.*)*', component: page },
@@ -376,6 +382,7 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
   const session = getProfileSessionToken()
   const fixture = {
     unexpected: backend.unexpected,
+    instructorCalls,
     backListenerCount: () => backListeners.size,
     pressBack: () => {
       for (const channel of backListeners.values()) channel.onmessage({ canGoBack: true })
