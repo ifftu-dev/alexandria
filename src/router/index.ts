@@ -380,9 +380,33 @@ const router = createRouter({
       meta: { layout: 'app' },
     },
 
-    // Community: governance genesis review and trust-anchor pinning. The
-    // obsolete DAO list, elections and proposals are deleted.
-    { path: '/community', redirect: '/community/import' },
+    // Community: the demo council on test networks (removable with
+    // `pages/governance/demo/`), and governance genesis review and
+    // trust-anchor pinning.
+    {
+      path: '/community',
+      name: 'community',
+      component: () => import('@/pages/governance/demo/Community.vue'),
+      meta: { layout: 'app' },
+    },
+    {
+      path: '/community/proposals/new',
+      name: 'community-new',
+      component: () => import('@/pages/governance/demo/NewProposal.vue'),
+      meta: { layout: 'app' },
+    },
+    {
+      path: '/community/proposals/:id',
+      name: 'community-proposal',
+      component: () => import('@/pages/governance/demo/Proposal.vue'),
+      meta: { layout: 'app' },
+    },
+    {
+      path: '/community/council',
+      name: 'community-council',
+      component: () => import('@/pages/governance/demo/Council.vue'),
+      meta: { layout: 'app' },
+    },
     {
       path: '/community/import',
       name: 'community-import',

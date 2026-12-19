@@ -9,8 +9,8 @@ Status: live
 > it with `--check` to see whether this file is stale.
 
 **Engine**: SQLCipher (rusqlite, `bundled-sqlcipher`) — each profile is its own encrypted database, opened with `PRAGMA key`.
-**Schema**: 85 migrations from a baseline, family `alexandria.profile`, epoch 1.
-**Objects**: 214 tables, 159 indexes, 2 views, 33 triggers.
+**Schema**: 86 migrations from a baseline, family `alexandria.profile`, epoch 1.
+**Objects**: 218 tables, 160 indexes, 2 views, 33 triggers.
 
 ---
 
@@ -108,6 +108,7 @@ and requires a database's history to be an exact prefix of this list:
 83. `classroom_sync`
 84. `guardian_activation`
 85. `classroom_identity`
+86. `demo_governance`
 
 A database is stamped with its schema family before any normal query runs:
 
@@ -1547,6 +1548,45 @@ Columns dropped with them: `local_identity.account_role` (superseded by the
 - `body` TEXT NOT NULL
 - `subject_field_id` TEXT → `subject_fields.id`
 
+### Demo governance (4)
+
+#### `demo_governance_comments`
+
+- `id` TEXT PK
+- `proposal_id` TEXT NOT NULL → `demo_governance_proposals.id`
+- `parent_id` TEXT → `demo_governance_comments.id`
+- `author_id` TEXT NOT NULL → `demo_governance_people.id`
+- `body` TEXT NOT NULL
+- `created_at` INTEGER NOT NULL
+
+#### `demo_governance_people`
+
+- `id` TEXT PK
+- `display_name` TEXT
+- `username` TEXT
+- `is_you` INTEGER NOT NULL default `0`
+- `seat` INTEGER
+- `joined_at` INTEGER NOT NULL
+
+#### `demo_governance_proposals`
+
+- `id` TEXT PK
+- `kind` TEXT NOT NULL
+- `change_json` TEXT NOT NULL
+- `summary` TEXT NOT NULL
+- `proposer_id` TEXT NOT NULL → `demo_governance_people.id`
+- `created_at` INTEGER NOT NULL
+- `voting_opens_at` INTEGER NOT NULL
+- `voting_closes_at` INTEGER NOT NULL
+- `outcome` TEXT
+
+#### `demo_governance_votes`
+
+- `proposal_id` TEXT PK → `demo_governance_proposals.id`
+- `person_id` TEXT PK → `demo_governance_people.id`
+- `ballot` TEXT NOT NULL
+- `cast_at` INTEGER NOT NULL
+
 ### Decision diagnostics (1)
 
 #### `decision_shadow_samples`
@@ -2738,6 +2778,12 @@ erDiagram
     courses ||--o{ course_tutor_policies : course_id
     anchor_batches ||--o{ credential_anchors : batch_id
     credentials ||--o{ credential_anchors : credential_id
+    demo_governance_people ||--o{ demo_governance_comments : author_id
+    demo_governance_comments ||--o{ demo_governance_comments : parent_id
+    demo_governance_proposals ||--o{ demo_governance_comments : proposal_id
+    demo_governance_people ||--o{ demo_governance_proposals : proposer_id
+    demo_governance_people ||--o{ demo_governance_votes : person_id
+    demo_governance_proposals ||--o{ demo_governance_votes : proposal_id
     subject_fields ||--o{ demo_opinion_examples : subject_field_id
     subject_fields ||--o{ developer_discussion_drafts : subject_field_id
     subject_fields ||--o{ discussion_items : subject_field_id

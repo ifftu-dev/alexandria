@@ -28,6 +28,8 @@ export interface ShellOptions {
   started?: boolean
   /** Give the fixture courses the demo world's cover artwork. */
   covers?: boolean
+  /** Replace the discussion feed: a full one, or nothing at all. */
+  community?: 'filled' | 'empty'
 }
 
 async function expectShellPath(page: Page, path: string) {
@@ -41,11 +43,11 @@ async function expectShellPath(page: Page, path: string) {
 }
 
 /** Open `path` in the shell at `viewport`, in `theme`, and wait for the route to render. */
-export async function openShell(page: Page, path: string, { theme = 'light', locale = 'en', viewport, instructor = false, motion, persistSettings = false, chatEntry, homeLayout, started = false, covers = false, call = /^\/(tutoring|interview-call)\//.test(path) }: ShellOptions = {}) {
+export async function openShell(page: Page, path: string, { theme = 'light', locale = 'en', viewport, instructor = false, motion, persistSettings = false, chatEntry, homeLayout, started = false, covers = false, community, call = /^\/(tutoring|interview-call)\//.test(path) }: ShellOptions = {}) {
   if (viewport) await page.setViewportSize(viewport)
   // The shell's default theme follows the OS when the profile mounts.
   await page.emulateMedia({ colorScheme: theme })
-  await page.goto(`/tests/desktop-ui/?screen=app-layout&locale=${locale}&theme=${theme}&mode=${instructor ? 'instructor' : 'learner'}${call ? '' : '&call=off'}${motion ? `&motion=${motion}` : ''}${persistSettings ? '&persistSettings=1' : ''}${chatEntry ? `&chatEntry=${chatEntry}` : ''}${homeLayout ? `&homeLayout=${homeLayout}` : ''}${started ? '&started' : ''}${covers ? '&covers' : ''}&path=${encodeURIComponent(path)}`)
+  await page.goto(`/tests/desktop-ui/?screen=app-layout&locale=${locale}&theme=${theme}&mode=${instructor ? 'instructor' : 'learner'}${call ? '' : '&call=off'}${motion ? `&motion=${motion}` : ''}${persistSettings ? '&persistSettings=1' : ''}${chatEntry ? `&chatEntry=${chatEntry}` : ''}${homeLayout ? `&homeLayout=${homeLayout}` : ''}${started ? '&started' : ''}${covers ? '&covers' : ''}${community ? `&community=${community}` : ''}&path=${encodeURIComponent(path)}`)
   await expectShellPath(page, path)
   await expect(page.getByRole('main').first()).toBeVisible()
   await expect.poll(() => page.locator('html').evaluate(el => el.classList.contains('dark'))).toBe(theme === 'dark')

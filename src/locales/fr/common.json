@@ -303,5 +303,13 @@
     "noMatch": "Aucun profil public pour « {query} »",
     "noMatchHint": "Si son profil est privé, demandez-lui son ID et collez-le ci-dessus.",
     "noMatchHintLink": "Si son profil est privé, demandez-lui son ID et collez-le ci-dessus, ou envoyez-lui une invitation."
+  },
+  "age": {
+    "minutes": "{n} min",
+    "hours": "{n} h",
+    "yesterday": "Hier",
+    "days": "{n} j",
+    "spanHours": "{count} heure | {count} heures",
+    "spanDays": "{count} jour | {count} jours"
   }
 }

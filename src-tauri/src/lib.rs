@@ -17,6 +17,7 @@ pub mod course_timing;
 pub mod credentials;
 pub mod crypto;
 pub mod db;
+pub mod demo_governance;
 pub mod diag;
 pub mod document_text;
 pub mod domain;
@@ -2100,6 +2101,15 @@ pub fn run() {
             commands::courses::get_course_completion_policy,
             commands::courses::set_course_completion_policy,
             // Opinions (Field Commentary)
+            commands::demo_governance::demo_governance_view,
+            commands::demo_governance::demo_governance_vote,
+            commands::demo_governance::demo_governance_comment,
+            commands::demo_governance::demo_governance_propose,
+            commands::demo_governance::demo_governance_advance,
+            commands::demo_governance::demo_governance_set_member,
+            commands::demo_governance::demo_governance_clear,
+            commands::demo_governance::demo_governance_reset,
+            commands::demo_governance::demo_governance_assessments,
             commands::discussions::discussion_access,
             commands::discussions::discussion_add_media,
             commands::discussions::list_discussions,

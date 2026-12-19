@@ -12,6 +12,8 @@ const symbols = {
   network: 'M15 5a3 3 0 1 1-6 0 3 3 0 1 1 6 0zM8 18a3 3 0 1 1-6 0 3 3 0 1 1 6 0zm14 0a3 3 0 1 1-6 0 3 3 0 1 1 6 0zM6 15l4-7m4 0 4 7M8 18h8',
   calendar: 'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM7 2v5m10-5v5M3 10h18M8 15l3 3 5-5',
   bell: 'M5 10a7 7 0 1 1 14 0q0 5 3 7H2q3-2 3-7zm5 10q2 3 4 0',
+  search: 'M10.5 17a6.5 6.5 0 1 1 0-13 6.5 6.5 0 0 1 0 13zM21 21l-5.5-5.5M8 10.5h5',
+  vote: 'M4 11h16v9H4zM8 11V4h8v7M10 7.5l1.5 1.5L14 6',
   tools: 'M4 4h6a3 3 0 1 1 6 0h4v6a3 3 0 1 1 0 6v4h-6a3 3 0 1 0-6 0H4v-6a3 3 0 1 0 0-6z',
 }
 
@@ -20,6 +22,7 @@ defineProps<{
   description?: string
   icon?: string
   illustration?: 'books' | keyof typeof symbols
+  compact?: boolean
 }>()
 const gradient = useId()
 </script>
@@ -27,7 +30,7 @@ const gradient = useId()
 <template>
   <div class="text-center" :class="illustration ? 'welcome' : 'card p-8'">
     <WelcomeBooks v-if="illustration === 'books'" />
-    <svg v-else-if="illustration" aria-hidden="true" viewBox="0 0 320 150" class="mx-auto mb-4 w-full max-w-60 text-primary sm:max-w-80">
+    <svg v-else-if="illustration" aria-hidden="true" viewBox="0 0 320 150" :class="compact ? 'max-w-44 sm:max-w-52' : 'max-w-60 sm:max-w-80'" class="mx-auto mb-4 w-full text-primary">
       <defs>
         <linearGradient :id="gradient" x2=".8" y2="1">
           <stop stop-color="#a194ff" /><stop offset="1" stop-color="#5240bf" />
@@ -54,7 +57,7 @@ const gradient = useId()
       </g>
     </svg>
     <div v-else-if="icon" class="mb-3 text-4xl leading-none opacity-80" aria-hidden="true">{{ icon }}</div>
-    <p class="mb-1 text-foreground" :class="illustration ? 'text-xl font-bold sm:text-2xl' : 'text-sm font-medium'">{{ title || $t('common.empty.title') }}</p>
+    <p class="mb-1 text-foreground" :class="illustration ? (compact ? 'text-base font-semibold sm:text-lg' : 'text-xl font-bold sm:text-2xl') : 'text-sm font-medium'">{{ title || $t('common.empty.title') }}</p>
     <p v-if="description" class="text-muted-foreground" :class="illustration ? 'mx-auto mt-2 max-w-md text-sm leading-relaxed' : 'text-xs'">{{ description }}</p>
     <div v-if="$slots.action" :class="illustration ? 'mt-5 flex flex-wrap items-center justify-center gap-3' : 'mt-4'">
       <slot name="action" />

@@ -1,0 +1,241 @@
+{
+  "chip": "Demo",
+  "you": "You",
+  "someone": "Community member",
+  "authorTag": "Proposer",
+  "councilTag": "Council",
+  "trustAnchors": "Governance trust anchors",
+  "banner": {
+    "title": "Demo — will be cleared.",
+    "long": "This council, its proposals and votes are test data for {network}, kept on this device. Nothing here changes the real skill map or pass marks.",
+    "short": "Test data for {network}; it changes nothing real."
+  },
+  "inactive": {
+    "title": "No governance here yet",
+    "body": "The demo council runs on test networks only. Community decisions on this network come later."
+  },
+  "kind": {
+    "taxonomy": "Skill map",
+    "pass_mark": "Pass mark",
+    "taxonomyProposal": "Skill map proposal",
+    "pass_markProposal": "Pass mark proposal"
+  },
+  "title": {
+    "addSkill": "Add “{name}” to {subject}",
+    "addSubject": "Add “{name}” to {field}",
+    "raise": "Raise the {assessment} pass mark to {percent}%",
+    "lower": "Lower the {assessment} pass mark to {percent}%"
+  },
+  "status": {
+    "voting": "Voting · {left} left",
+    "discussion": "Discussion · vote in {left}",
+    "passed": "Passed",
+    "rejected": "Rejected"
+  },
+  "stage": {
+    "label": "Stage",
+    "discussion": "Discussion",
+    "voting": "Voting",
+    "result": "Result"
+  },
+  "tally": {
+    "label": "{yes} for, {no} against, {needed} needed to pass",
+    "for": "for",
+    "against": "against",
+    "abstain": "{count} abstain",
+    "pending": "{count} still to vote",
+    "needs": "needs {needed} of {total}"
+  },
+  "ballot": {
+    "for": "For",
+    "against": "Against",
+    "abstain": "Abstain",
+    "notYet": "Not yet",
+    "forHint": "Make this change",
+    "againstHint": "Keep things as they are",
+    "abstainHint": "Count me, no side"
+  },
+  "list": {
+    "intro": "Proposals to change the skill map and pass marks, decided by the council.",
+    "newProposal": "New proposal",
+    "new": "New",
+    "tabs": {
+      "open": "Open",
+      "passed": "Passed",
+      "rejected": "Rejected"
+    },
+    "emptyTitle": "No proposals yet",
+    "emptyMember": "Propose a new skill or a pass-mark change, and the council will discuss and vote on it.",
+    "emptyLearner": "When the council proposes a change to the skill map or a pass mark, it shows up here.",
+    "startProposal": "Start a proposal",
+    "seeCouncil": "See the council",
+    "discussionNote": "No comments yet · voting opens after discussion | {count} comment · voting opens after discussion | {count} comments · voting opens after discussion",
+    "yourVote": "Your vote is needed",
+    "closed": "Closed {date}",
+    "closedShort": "Closed {date}",
+    "recent": "Recently decided",
+    "tabEmpty": {
+      "open": "Nothing open right now",
+      "passed": "Nothing passed yet",
+      "rejected": "Nothing rejected yet"
+    },
+    "tabEmptyOpen": "New proposals show up here while they are discussed and voted on.",
+    "tabEmptyClosed": "Proposals move here when voting closes.",
+    "learnerNote": "Only council members propose and vote. Anyone can join a proposal's discussion."
+  },
+  "council": {
+    "name": "Demo council",
+    "title": "Council",
+    "members": "Members",
+    "countMember": "{count} members",
+    "countLearner": "{count} members · they vote",
+    "rule": "{count} members · {needed} “for” votes pass a proposal.",
+    "youAreMember": "You are a member",
+    "learnerNote": "You can read and discuss. Council members propose and vote.",
+    "intro": "{count} members decide demo proposals. {needed} “for” votes pass one.",
+    "memberBanner": "You are on this council. Your vote counts on every open proposal.",
+    "learnerBanner": "You are not on the council. Anyone can read proposals and join their discussion.",
+    "chair": "Chair",
+    "member": "Member",
+    "joined": "joined {date}",
+    "votesCast": "votes cast",
+    "rules": "Rules",
+    "ruleVotes": "{needed} of {seats} “for” votes pass a proposal.",
+    "ruleTime": "{discussion} days of discussion, then {voting} days of voting.",
+    "rulePublic": "Votes are public and shown with each member's name. A vote can't be changed.",
+    "ruleWho": "Council members propose and vote; learners read and discuss.",
+    "tryTitle": "Try both sides",
+    "tryLearner": "Step off the council to see what learners see. A demo member takes your seat.",
+    "tryMember": "Take your seat back to propose and vote.",
+    "stepOff": "View as a learner",
+    "rejoin": "Rejoin the council",
+    "aboutTitle": "About this demo",
+    "aboutBody": "Set up to try governance on {network}. The other members are demo names, not real people. Proposals, votes and comments stay on this device and are cleared before launch.",
+    "clear": "Clear proposals",
+    "reset": "Restore sample",
+    "clearTitle": "Clear demo proposals?",
+    "clearBody": "Removes every demo proposal, vote and comment on this device. The council stays.",
+    "resetTitle": "Restore the sample demo?",
+    "resetBody": "Removes everything in the demo on this device and brings back the sample council and proposals."
+  },
+  "how": {
+    "title": "How a proposal works",
+    "discuss": "Discuss",
+    "discussBody": "{discussion} days to ask questions and suggest changes.",
+    "vote": "Vote",
+    "voteBody": "{voting} days. Each member casts one vote.",
+    "result": "Result",
+    "resultBody": "The result is recorded. In the demo, nothing real changes."
+  },
+  "proposal": {
+    "notFound": "This proposal is not on this device",
+    "whatChanges": "What would change"
+  },
+  "change": {
+    "newSkill": "New skill.",
+    "newSkillAfter": "New skill, with {prerequisite} before it.",
+    "newSubject": "New subject in {field}.",
+    "now": "Now",
+    "proposed": "Proposed",
+    "passMarkNote": "Would apply to new attempts. Earned credentials keep their result."
+  },
+  "discussion": {
+    "heading": "Discussion | Discussion · {count} | Discussion · {count}",
+    "placeholder": "Add to the discussion",
+    "label": "Comment",
+    "replyLabel": "Reply",
+    "local": "Demo comments stay on this device.",
+    "emptyOpen": "No comments yet. Ask a question or suggest a change.",
+    "emptyClosed": "No one commented before the vote."
+  },
+  "vote": {
+    "heading": "Vote",
+    "yours": "Your vote",
+    "opensIn": "Voting opens in {left}. Until then, ask questions or suggest changes below.",
+    "closesIn": "Closes in {left}. One vote per member.",
+    "openNow": "Demo: open voting now",
+    "closeNow": "Demo: close voting now",
+    "youVoted": "You voted {ballot}",
+    "final": "Recorded · can't be changed",
+    "onTrack": "On track to pass when voting closes in {left}.",
+    "moreNeeded": "{count} more “for” votes needed. | {count} more “for” vote needed. | {count} more “for” votes needed.",
+    "cast": "Cast vote",
+    "councilVote": "Council vote",
+    "councilVotes": "Council votes",
+    "learnerNote": "Closes in {left}. Only council members vote; you can still join the discussion.",
+    "confirmTitle": "Cast a “{ballot}” vote?",
+    "confirmBody": "Your vote is shown with your name to everyone who opens this proposal. You can't change it afterwards. In the demo it stays on this device.",
+    "confirm": "Cast vote",
+    "proposal": "Proposal"
+  },
+  "result": {
+    "passed": "Passed {yes}–{no}",
+    "rejected": "Rejected {yes}–{no}",
+    "wouldAdd": "If this were real, the new entry would join the shared skill map.",
+    "wouldChangeMark": "If this were real, the new pass mark would apply to new attempts.",
+    "nothingChanged": "Nothing changes.",
+    "local": "This is the demo: the real skill map and pass marks are untouched."
+  },
+  "new": {
+    "title": "New proposal",
+    "steps": "Steps",
+    "step": {
+      "type": "Type",
+      "details": "Details",
+      "review": "Review"
+    },
+    "whatChanges": "What should change?",
+    "kind": {
+      "taxonomy": "Add a skill or subject",
+      "taxonomyBody": "Grow the shared skill map.",
+      "pass_mark": "Change a pass mark",
+      "pass_markBody": "Make an assessment easier or harder to pass.",
+      "sampleSkill": "Memory Management",
+      "newSkill": "New skill"
+    },
+    "onlyTwo": "The demo has these two kinds. Council members vote; {needed} of {seats} pass it.",
+    "addA": "Add a",
+    "adds": {
+      "skill": "Skill",
+      "subject": "Subject"
+    },
+    "name": "Name",
+    "field": "Field",
+    "subject": "Subject",
+    "after": "Comes after",
+    "noPrerequisite": "Nothing before it",
+    "why": "Why",
+    "whyPlaceholder": "What problem does this solve, and for whom?",
+    "preview": "Preview",
+    "assessment": "Assessment",
+    "newMark": "New pass mark",
+    "nowMark": "Now {percent}%",
+    "direction": {
+      "harder": "Harder than today.",
+      "easier": "Easier than today.",
+      "same": "Same as today."
+    },
+    "attempts": "Last 30 days on this device: {total} attempts; {now} passed at {from}%, {then} would pass at {to}%.",
+    "noAttempts": "No attempts on this device in the last 30 days.",
+    "review": "Review",
+    "publish": "Publish proposal",
+    "next": "What happens next",
+    "untilDate": "Now – {date}",
+    "nextDiscuss": "Discussion: the council and learners can comment.",
+    "nextVote": "Voting: {needed} of {seats} council votes pass it.",
+    "nextResult": "Result recorded. In the demo, nothing real changes.",
+    "membersOnly": "Only council members propose",
+    "membersOnlyBody": "Rejoin the demo council to try proposing."
+  },
+  "errors": {
+    "inactive": "The demo council runs on test networks only.",
+    "notMember": "Only council members can do that.",
+    "notFound": "That proposal is not on this device.",
+    "notVoting": "Voting is not open on this proposal.",
+    "alreadyVoted": "You have already voted on this proposal.",
+    "closed": "This proposal is closed.",
+    "invalid": "Something in the proposal is missing or out of range.",
+    "nameTaken": "That name is already in the skill map here.",
+    "generic": "That didn't work. Try again."
+  }
+}

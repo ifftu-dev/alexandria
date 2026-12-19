@@ -1,0 +1,241 @@
+{
+  "chip": "演示",
+  "you": "你",
+  "someone": "社区成员",
+  "authorTag": "提案人",
+  "councilTag": "理事会",
+  "trustAnchors": "治理信任锚",
+  "banner": {
+    "title": "演示 — 将被清除。",
+    "long": "此理事会及其提案和投票是 {network} 的测试数据，保存在本设备上。这里的任何内容都不会改变真实的技能图谱或及格线。",
+    "short": "{network} 的测试数据；不会改变任何真实内容。"
+  },
+  "inactive": {
+    "title": "这里还没有治理",
+    "body": "演示理事会只在测试网络上运行。此网络上的社区决策将在以后推出。"
+  },
+  "kind": {
+    "taxonomy": "技能图谱",
+    "pass_mark": "及格线",
+    "taxonomyProposal": "技能图谱提案",
+    "pass_markProposal": "及格线提案"
+  },
+  "title": {
+    "addSkill": "将“{name}”加入 {subject}",
+    "addSubject": "将“{name}”加入 {field}",
+    "raise": "将 {assessment} 的及格线提高到 {percent}%",
+    "lower": "将 {assessment} 的及格线降低到 {percent}%"
+  },
+  "status": {
+    "voting": "投票中 · 剩余 {left}",
+    "discussion": "讨论中 · {left}后投票",
+    "passed": "已通过",
+    "rejected": "已否决"
+  },
+  "stage": {
+    "label": "阶段",
+    "discussion": "讨论",
+    "voting": "投票",
+    "result": "结果"
+  },
+  "tally": {
+    "label": "{yes} 票赞成，{no} 票反对，需要 {needed} 票通过",
+    "for": "赞成",
+    "against": "反对",
+    "abstain": "{count} 票弃权",
+    "pending": "{count} 人尚未投票",
+    "needs": "需要 {total} 票中的 {needed} 票"
+  },
+  "ballot": {
+    "for": "赞成",
+    "against": "反对",
+    "abstain": "弃权",
+    "notYet": "尚未投票",
+    "forHint": "做出这项更改",
+    "againstHint": "保持现状",
+    "abstainHint": "算我一票，不选边"
+  },
+  "list": {
+    "intro": "由理事会决定的技能图谱和及格线更改提案。",
+    "newProposal": "新提案",
+    "new": "新建",
+    "tabs": {
+      "open": "进行中",
+      "passed": "已通过",
+      "rejected": "已否决"
+    },
+    "emptyTitle": "还没有提案",
+    "emptyMember": "提议新技能或更改及格线，理事会将讨论并投票。",
+    "emptyLearner": "当理事会提议更改技能图谱或及格线时，会显示在这里。",
+    "startProposal": "发起提案",
+    "seeCouncil": "查看理事会",
+    "discussionNote": "还没有评论 · 讨论结束后开始投票 | {count} 条评论 · 讨论结束后开始投票 | {count} 条评论 · 讨论结束后开始投票",
+    "yourVote": "需要你投票",
+    "closed": "{date} 结束",
+    "closedShort": "{date} 结束",
+    "recent": "最近的决定",
+    "tabEmpty": {
+      "open": "目前没有进行中的提案",
+      "passed": "还没有通过的提案",
+      "rejected": "还没有被否决的提案"
+    },
+    "tabEmptyOpen": "新提案在讨论和投票期间会显示在这里。",
+    "tabEmptyClosed": "投票结束后，提案会移到这里。",
+    "learnerNote": "只有理事会成员可以提案和投票。任何人都可以参与提案讨论。"
+  },
+  "council": {
+    "name": "演示理事会",
+    "title": "理事会",
+    "members": "成员",
+    "countMember": "{count} 名成员",
+    "countLearner": "{count} 名成员 · 由他们投票",
+    "rule": "{count} 名成员 · {needed} 票“赞成”即可通过提案。",
+    "youAreMember": "你是成员",
+    "learnerNote": "你可以阅读和讨论。理事会成员负责提案和投票。",
+    "intro": "{count} 名成员决定演示提案。{needed} 票“赞成”即可通过。",
+    "memberBanner": "你在这个理事会中。你的投票在每个进行中的提案上都有效。",
+    "learnerBanner": "你不在理事会中。任何人都可以阅读提案并参与讨论。",
+    "chair": "主席",
+    "member": "成员",
+    "joined": "{date} 加入",
+    "votesCast": "已投票数",
+    "rules": "规则",
+    "ruleVotes": "{seats} 票中 {needed} 票“赞成”即可通过提案。",
+    "ruleTime": "先讨论 {discussion} 天，然后投票 {voting} 天。",
+    "rulePublic": "投票是公开的，并显示每位成员的名字。投票后不能更改。",
+    "ruleWho": "理事会成员提案和投票；学习者阅读和讨论。",
+    "tryTitle": "两种身份都试试",
+    "tryLearner": "退出理事会，看看学习者看到的内容。一位演示成员会接替你的席位。",
+    "tryMember": "回到你的席位来提案和投票。",
+    "stepOff": "以学习者身份查看",
+    "rejoin": "重新加入理事会",
+    "aboutTitle": "关于此演示",
+    "aboutBody": "用于在 {network} 上试用治理。其他成员是演示用的名字，不是真人。提案、投票和评论保存在本设备上，并会在正式发布前清除。",
+    "clear": "清除提案",
+    "reset": "恢复示例",
+    "clearTitle": "清除演示提案？",
+    "clearBody": "删除本设备上所有演示提案、投票和评论。理事会保留。",
+    "resetTitle": "恢复示例演示？",
+    "resetBody": "删除本设备上演示中的所有内容，并恢复示例理事会和提案。"
+  },
+  "how": {
+    "title": "提案如何进行",
+    "discuss": "讨论",
+    "discussBody": "{discussion} 天时间提问和提出修改建议。",
+    "vote": "投票",
+    "voteBody": "{voting} 天。每位成员投一票。",
+    "result": "结果",
+    "resultBody": "结果会被记录。在演示中，不会改变任何真实内容。"
+  },
+  "proposal": {
+    "notFound": "此提案不在本设备上",
+    "whatChanges": "会有什么变化"
+  },
+  "change": {
+    "newSkill": "新技能。",
+    "newSkillAfter": "新技能，前置技能为 {prerequisite}。",
+    "newSubject": "{field} 中的新学科。",
+    "now": "当前",
+    "proposed": "提议",
+    "passMarkNote": "将适用于新的尝试。已获得的凭证保持原结果。"
+  },
+  "discussion": {
+    "heading": "讨论 | 讨论 · {count} | 讨论 · {count}",
+    "placeholder": "参与讨论",
+    "label": "评论",
+    "replyLabel": "回复",
+    "local": "演示评论保存在本设备上。",
+    "emptyOpen": "还没有评论。提个问题或提出修改建议吧。",
+    "emptyClosed": "投票前没有人评论。"
+  },
+  "vote": {
+    "heading": "投票",
+    "yours": "你的投票",
+    "opensIn": "{left}后开始投票。在此之前，可以在下方提问或提出修改建议。",
+    "closesIn": "{left}后结束。每位成员一票。",
+    "openNow": "演示：立即开始投票",
+    "closeNow": "演示：立即结束投票",
+    "youVoted": "你投了{ballot}",
+    "final": "已记录 · 不能更改",
+    "onTrack": "按目前情况，投票在 {left}后结束时将会通过。",
+    "moreNeeded": "还需要 {count} 票“赞成”。 | 还需要 {count} 票“赞成”。 | 还需要 {count} 票“赞成”。",
+    "cast": "投票",
+    "councilVote": "理事会投票",
+    "councilVotes": "理事会投票情况",
+    "learnerNote": "{left}后结束。只有理事会成员可以投票；你仍然可以参与讨论。",
+    "confirmTitle": "投“{ballot}”票？",
+    "confirmBody": "你的投票会连同你的名字显示给每个打开此提案的人。投票后不能更改。在演示中，它只保存在本设备上。",
+    "confirm": "投票",
+    "proposal": "提案"
+  },
+  "result": {
+    "passed": "以 {yes}–{no} 通过",
+    "rejected": "以 {yes}–{no} 否决",
+    "wouldAdd": "如果这是真实的，新条目将加入共享技能图谱。",
+    "wouldChangeMark": "如果这是真实的，新的及格线将适用于新的尝试。",
+    "nothingChanged": "没有任何变化。",
+    "local": "这是演示：真实的技能图谱和及格线不受影响。"
+  },
+  "new": {
+    "title": "新提案",
+    "steps": "步骤",
+    "step": {
+      "type": "类型",
+      "details": "详情",
+      "review": "检查"
+    },
+    "whatChanges": "要更改什么？",
+    "kind": {
+      "taxonomy": "添加技能或学科",
+      "taxonomyBody": "扩展共享技能图谱。",
+      "pass_mark": "更改及格线",
+      "pass_markBody": "让评估更容易或更难通过。",
+      "sampleSkill": "内存管理",
+      "newSkill": "新技能"
+    },
+    "onlyTwo": "演示只有这两种提案。理事会成员投票；{seats} 票中 {needed} 票即可通过。",
+    "addA": "添加",
+    "adds": {
+      "skill": "技能",
+      "subject": "学科"
+    },
+    "name": "名称",
+    "field": "领域",
+    "subject": "学科",
+    "after": "前置技能",
+    "noPrerequisite": "无前置技能",
+    "why": "理由",
+    "whyPlaceholder": "这解决了什么问题，为谁解决？",
+    "preview": "预览",
+    "assessment": "评估",
+    "newMark": "新的及格线",
+    "nowMark": "当前 {percent}%",
+    "direction": {
+      "harder": "比现在更难。",
+      "easier": "比现在更容易。",
+      "same": "与现在相同。"
+    },
+    "attempts": "本设备过去 30 天：{total} 次尝试；{now} 次在 {from}% 时通过，{then} 次会在 {to}% 时通过。",
+    "noAttempts": "本设备过去 30 天没有尝试记录。",
+    "review": "检查",
+    "publish": "发布提案",
+    "next": "接下来会发生什么",
+    "untilDate": "现在 – {date}",
+    "nextDiscuss": "讨论：理事会和学习者可以评论。",
+    "nextVote": "投票：{seats} 票理事会投票中 {needed} 票即可通过。",
+    "nextResult": "记录结果。在演示中，不会改变任何真实内容。",
+    "membersOnly": "只有理事会成员可以提案",
+    "membersOnlyBody": "重新加入演示理事会来试试提案。"
+  },
+  "errors": {
+    "inactive": "演示理事会只在测试网络上运行。",
+    "notMember": "只有理事会成员可以这样做。",
+    "notFound": "此提案不在本设备上。",
+    "notVoting": "此提案目前不在投票阶段。",
+    "alreadyVoted": "你已经对此提案投过票了。",
+    "closed": "此提案已结束。",
+    "invalid": "提案中有内容缺失或超出范围。",
+    "nameTaken": "这个名称已在此处的技能图谱中。",
+    "generic": "操作没有成功。请重试。"
+  }
+}

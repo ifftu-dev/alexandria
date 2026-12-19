@@ -1,0 +1,241 @@
+{
+  "chip": "Demo",
+  "you": "Tú",
+  "someone": "Miembro de la comunidad",
+  "authorTag": "Proponente",
+  "councilTag": "Consejo",
+  "trustAnchors": "Anclas de confianza de gobernanza",
+  "banner": {
+    "title": "Demo: se borrará.",
+    "long": "Este consejo, sus propuestas y votos son datos de prueba de {network}, guardados en este dispositivo. Nada de esto cambia el mapa de habilidades real ni las notas de aprobado.",
+    "short": "Datos de prueba de {network}; no cambia nada real."
+  },
+  "inactive": {
+    "title": "Todavía no hay gobernanza aquí",
+    "body": "El consejo de demostración solo funciona en redes de prueba. Las decisiones de la comunidad en esta red llegarán más adelante."
+  },
+  "kind": {
+    "taxonomy": "Mapa de habilidades",
+    "pass_mark": "Nota de aprobado",
+    "taxonomyProposal": "Propuesta sobre el mapa de habilidades",
+    "pass_markProposal": "Propuesta sobre la nota de aprobado"
+  },
+  "title": {
+    "addSkill": "Añadir «{name}» a {subject}",
+    "addSubject": "Añadir «{name}» a {field}",
+    "raise": "Subir la nota de aprobado de {assessment} al {percent} %",
+    "lower": "Bajar la nota de aprobado de {assessment} al {percent} %"
+  },
+  "status": {
+    "voting": "Votación · quedan {left}",
+    "discussion": "Debate · votación en {left}",
+    "passed": "Aprobada",
+    "rejected": "Rechazada"
+  },
+  "stage": {
+    "label": "Etapa",
+    "discussion": "Debate",
+    "voting": "Votación",
+    "result": "Resultado"
+  },
+  "tally": {
+    "label": "{yes} a favor, {no} en contra, se necesitan {needed} para aprobar",
+    "for": "a favor",
+    "against": "en contra",
+    "abstain": "{count} abstenciones",
+    "pending": "{count} por votar",
+    "needs": "necesita {needed} de {total}"
+  },
+  "ballot": {
+    "for": "A favor",
+    "against": "En contra",
+    "abstain": "Abstención",
+    "notYet": "Aún no",
+    "forHint": "Hacer este cambio",
+    "againstHint": "Dejar las cosas como están",
+    "abstainHint": "Cuéntame, sin tomar partido"
+  },
+  "list": {
+    "intro": "Propuestas para cambiar el mapa de habilidades y las notas de aprobado, decididas por el consejo.",
+    "newProposal": "Nueva propuesta",
+    "new": "Nueva",
+    "tabs": {
+      "open": "Abiertas",
+      "passed": "Aprobadas",
+      "rejected": "Rechazadas"
+    },
+    "emptyTitle": "Todavía no hay propuestas",
+    "emptyMember": "Propón una nueva habilidad o un cambio de nota de aprobado, y el consejo lo debatirá y votará.",
+    "emptyLearner": "Cuando el consejo proponga un cambio en el mapa de habilidades o en una nota de aprobado, aparecerá aquí.",
+    "startProposal": "Iniciar una propuesta",
+    "seeCouncil": "Ver el consejo",
+    "discussionNote": "Sin comentarios todavía · la votación empieza tras el debate | {count} comentario · la votación empieza tras el debate | {count} comentarios · la votación empieza tras el debate",
+    "yourVote": "Se necesita tu voto",
+    "closed": "Cerrada el {date}",
+    "closedShort": "Cerrada el {date}",
+    "recent": "Decididas recientemente",
+    "tabEmpty": {
+      "open": "No hay nada abierto ahora",
+      "passed": "Todavía no se ha aprobado nada",
+      "rejected": "Todavía no se ha rechazado nada"
+    },
+    "tabEmptyOpen": "Las nuevas propuestas aparecen aquí mientras se debaten y votan.",
+    "tabEmptyClosed": "Las propuestas pasan aquí cuando se cierra la votación.",
+    "learnerNote": "Solo los miembros del consejo proponen y votan. Cualquiera puede unirse al debate de una propuesta."
+  },
+  "council": {
+    "name": "Consejo de demostración",
+    "title": "Consejo",
+    "members": "Miembros",
+    "countMember": "{count} miembros",
+    "countLearner": "{count} miembros · ellos votan",
+    "rule": "{count} miembros · {needed} votos «a favor» aprueban una propuesta.",
+    "youAreMember": "Eres miembro",
+    "learnerNote": "Puedes leer y debatir. Los miembros del consejo proponen y votan.",
+    "intro": "{count} miembros deciden las propuestas de demostración. {needed} votos «a favor» aprueban una.",
+    "memberBanner": "Formas parte de este consejo. Tu voto cuenta en cada propuesta abierta.",
+    "learnerBanner": "No formas parte del consejo. Cualquiera puede leer las propuestas y unirse a su debate.",
+    "chair": "Presidencia",
+    "member": "Miembro",
+    "joined": "se unió el {date}",
+    "votesCast": "votos emitidos",
+    "rules": "Reglas",
+    "ruleVotes": "{needed} de {seats} votos «a favor» aprueban una propuesta.",
+    "ruleTime": "{discussion} días de debate y luego {voting} días de votación.",
+    "rulePublic": "Los votos son públicos y se muestran con el nombre de cada miembro. Un voto no se puede cambiar.",
+    "ruleWho": "Los miembros del consejo proponen y votan; los estudiantes leen y debaten.",
+    "tryTitle": "Prueba los dos lados",
+    "tryLearner": "Deja el consejo para ver lo que ven los estudiantes. Un miembro de demostración ocupará tu puesto.",
+    "tryMember": "Recupera tu puesto para proponer y votar.",
+    "stepOff": "Ver como estudiante",
+    "rejoin": "Volver al consejo",
+    "aboutTitle": "Sobre esta demostración",
+    "aboutBody": "Preparada para probar la gobernanza en {network}. Los demás miembros son nombres de demostración, no personas reales. Las propuestas, votos y comentarios se quedan en este dispositivo y se borran antes del lanzamiento.",
+    "clear": "Borrar propuestas",
+    "reset": "Restaurar ejemplo",
+    "clearTitle": "¿Borrar las propuestas de demostración?",
+    "clearBody": "Elimina todas las propuestas, votos y comentarios de demostración de este dispositivo. El consejo se mantiene.",
+    "resetTitle": "¿Restaurar la demostración de ejemplo?",
+    "resetBody": "Elimina todo lo de la demostración en este dispositivo y recupera el consejo y las propuestas de ejemplo."
+  },
+  "how": {
+    "title": "Cómo funciona una propuesta",
+    "discuss": "Debatir",
+    "discussBody": "{discussion} días para hacer preguntas y sugerir cambios.",
+    "vote": "Votar",
+    "voteBody": "{voting} días. Cada miembro emite un voto.",
+    "result": "Resultado",
+    "resultBody": "Se registra el resultado. En la demostración no cambia nada real."
+  },
+  "proposal": {
+    "notFound": "Esta propuesta no está en este dispositivo",
+    "whatChanges": "Qué cambiaría"
+  },
+  "change": {
+    "newSkill": "Nueva habilidad.",
+    "newSkillAfter": "Nueva habilidad, con {prerequisite} antes.",
+    "newSubject": "Nueva materia en {field}.",
+    "now": "Ahora",
+    "proposed": "Propuesta",
+    "passMarkNote": "Se aplicaría a los nuevos intentos. Las credenciales obtenidas conservan su resultado."
+  },
+  "discussion": {
+    "heading": "Debate | Debate · {count} | Debate · {count}",
+    "placeholder": "Añadir al debate",
+    "label": "Comentario",
+    "replyLabel": "Respuesta",
+    "local": "Los comentarios de demostración se quedan en este dispositivo.",
+    "emptyOpen": "Todavía no hay comentarios. Haz una pregunta o sugiere un cambio.",
+    "emptyClosed": "Nadie comentó antes de la votación."
+  },
+  "vote": {
+    "heading": "Votación",
+    "yours": "Tu voto",
+    "opensIn": "La votación empieza en {left}. Hasta entonces, haz preguntas o sugiere cambios abajo.",
+    "closesIn": "Se cierra en {left}. Un voto por miembro.",
+    "openNow": "Demo: abrir la votación ahora",
+    "closeNow": "Demo: cerrar la votación ahora",
+    "youVoted": "Votaste {ballot}",
+    "final": "Registrado · no se puede cambiar",
+    "onTrack": "Va camino de aprobarse cuando la votación se cierre en {left}.",
+    "moreNeeded": "Se necesitan {count} votos «a favor» más. | Se necesita {count} voto «a favor» más. | Se necesitan {count} votos «a favor» más.",
+    "cast": "Emitir voto",
+    "councilVote": "Votación del consejo",
+    "councilVotes": "Votos del consejo",
+    "learnerNote": "Se cierra en {left}. Solo votan los miembros del consejo; aun así puedes unirte al debate.",
+    "confirmTitle": "¿Votar «{ballot}»?",
+    "confirmBody": "Tu voto se muestra con tu nombre a todas las personas que abran esta propuesta. No podrás cambiarlo después. En la demostración se queda en este dispositivo.",
+    "confirm": "Emitir voto",
+    "proposal": "Propuesta"
+  },
+  "result": {
+    "passed": "Aprobada {yes}–{no}",
+    "rejected": "Rechazada {yes}–{no}",
+    "wouldAdd": "Si esto fuera real, la nueva entrada se uniría al mapa de habilidades compartido.",
+    "wouldChangeMark": "Si esto fuera real, la nueva nota de aprobado se aplicaría a los nuevos intentos.",
+    "nothingChanged": "No cambia nada.",
+    "local": "Esto es la demostración: el mapa de habilidades real y las notas de aprobado no se tocan."
+  },
+  "new": {
+    "title": "Nueva propuesta",
+    "steps": "Pasos",
+    "step": {
+      "type": "Tipo",
+      "details": "Detalles",
+      "review": "Revisar"
+    },
+    "whatChanges": "¿Qué debería cambiar?",
+    "kind": {
+      "taxonomy": "Añadir una habilidad o materia",
+      "taxonomyBody": "Ampliar el mapa de habilidades compartido.",
+      "pass_mark": "Cambiar una nota de aprobado",
+      "pass_markBody": "Hacer que una evaluación sea más fácil o más difícil de aprobar.",
+      "sampleSkill": "Gestión de memoria",
+      "newSkill": "Nueva habilidad"
+    },
+    "onlyTwo": "La demostración tiene estos dos tipos. Votan los miembros del consejo; {needed} de {seats} la aprueban.",
+    "addA": "Añadir",
+    "adds": {
+      "skill": "Habilidad",
+      "subject": "Materia"
+    },
+    "name": "Nombre",
+    "field": "Campo",
+    "subject": "Materia",
+    "after": "Va después de",
+    "noPrerequisite": "Nada antes",
+    "why": "Por qué",
+    "whyPlaceholder": "¿Qué problema resuelve y para quién?",
+    "preview": "Vista previa",
+    "assessment": "Evaluación",
+    "newMark": "Nueva nota de aprobado",
+    "nowMark": "Ahora {percent} %",
+    "direction": {
+      "harder": "Más difícil que ahora.",
+      "easier": "Más fácil que ahora.",
+      "same": "Igual que ahora."
+    },
+    "attempts": "Últimos 30 días en este dispositivo: {total} intentos; {now} aprobaron con {from} %, {then} aprobarían con {to} %.",
+    "noAttempts": "No hay intentos en este dispositivo en los últimos 30 días.",
+    "review": "Revisar",
+    "publish": "Publicar propuesta",
+    "next": "Qué pasa después",
+    "untilDate": "Ahora – {date}",
+    "nextDiscuss": "Debate: el consejo y los estudiantes pueden comentar.",
+    "nextVote": "Votación: {needed} de {seats} votos del consejo la aprueban.",
+    "nextResult": "Se registra el resultado. En la demostración no cambia nada real.",
+    "membersOnly": "Solo proponen los miembros del consejo",
+    "membersOnlyBody": "Vuelve al consejo de demostración para probar a proponer."
+  },
+  "errors": {
+    "inactive": "El consejo de demostración solo funciona en redes de prueba.",
+    "notMember": "Solo los miembros del consejo pueden hacer eso.",
+    "notFound": "Esa propuesta no está en este dispositivo.",
+    "notVoting": "La votación no está abierta en esta propuesta.",
+    "alreadyVoted": "Ya has votado en esta propuesta.",
+    "closed": "Esta propuesta está cerrada.",
+    "invalid": "Falta algo en la propuesta o está fuera de rango.",
+    "nameTaken": "Ese nombre ya está en el mapa de habilidades aquí.",
+    "generic": "No ha funcionado. Inténtalo de nuevo."
+  }
+}

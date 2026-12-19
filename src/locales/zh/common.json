@@ -303,5 +303,13 @@
     "noMatch": "没有“{query}”的公开资料",
     "noMatchHint": "如果对方资料是私密的，请向其索取 ID 并粘贴到上方。",
     "noMatchHintLink": "如果对方资料是私密的，请向其索取 ID 并粘贴到上方，或给对方发送邀请。"
+  },
+  "age": {
+    "minutes": "{n}分钟",
+    "hours": "{n}小时",
+    "yesterday": "昨天",
+    "days": "{n}天",
+    "spanHours": "{count} 小时 | {count} 小时",
+    "spanDays": "{count} 天 | {count} 天"
   }
 }
