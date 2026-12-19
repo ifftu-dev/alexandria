@@ -27,7 +27,9 @@
     "skillsClaimed": "Added {count} skill | Added {count} skills",
     "done": "Done",
     "goalAdded": "“{label}” अब आपके लक्ष्यों में से एक है।",
-    "goalRemoved": "“{label}” को आपके लक्ष्यों से हटा दिया गया।"
+    "goalRemoved": "“{label}” को आपके लक्ष्यों से हटा दिया गया।",
+    "goalSkill": "लक्ष्य कौशल: {name}",
+    "goalSkillMore": "लक्ष्य कौशल: {name} +{count}"
   },
   "picker": {
     "jobRole": "नौकरी की भूमिका",

@@ -56,14 +56,14 @@
       "viewAll": "Tout voir",
       "next": "Suivant : {name}",
       "ready": "Vous êtes prêt 🎉",
-      "add": "Ajouter un objectif"
+      "add": "Ajouter un objectif",
+      "progress": "{earned} compétences sur {total}"
     },
     "graph": {
       "title": "Votre graphe de compétences",
       "hide": "Masquer ▴",
       "expand": "Développer ▾",
       "empty": "Aucune compétence prouvée pour l'instant. Obtenez des justificatifs en terminant des cours, et ils apparaîtront ici.",
-      "levelTitle": "Niveau de compétence : {level}",
       "manage": "Gérer la visibilité et l'enseignement"
     },
     "pill": {

@@ -27,7 +27,9 @@
     "skillsClaimed": "Added {count} skill | Added {count} skills",
     "done": "Done",
     "goalAdded": "“{label}”已加入你的目标。",
-    "goalRemoved": "已从你的目标中移除“{label}”。"
+    "goalRemoved": "已从你的目标中移除“{label}”。",
+    "goalSkill": "目标技能：{name}",
+    "goalSkillMore": "目标技能：{name} +{count}"
   },
   "picker": {
     "jobRole": "职位角色",

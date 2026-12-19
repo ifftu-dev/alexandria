@@ -397,11 +397,11 @@ const router = createRouter({
       component: () => import('@/pages/dashboard/Courses.vue'),
       meta: { layout: 'app' },
     },
+    // Credentials live on the Skills & Credentials page; `?skill=` filters My skills.
     {
       path: '/credentials',
       name: 'credentials',
-      component: () => import('@/pages/dashboard/Credentials.vue'),
-      meta: { layout: 'app' },
+      redirect: (to) => ({ path: '/skills', query: { ...to.query, tab: typeof to.query.skill === 'string' ? 'skills' : 'credentials' } }),
     },
     {
       path: '/sponsor',

@@ -17,6 +17,13 @@ function button(name: string, root: ParentNode = document) {
   return target
 }
 async function click(name: string, root: ParentNode = document) { button(name, root).click(); await flushPromises() }
+/** Selects a page tab by its label; the count beside it is not part of the name. */
+async function tab(label: string) {
+  const target = [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find(el => el.firstChild?.textContent?.trim() === label)
+  if (!target) throw new Error(`Missing tab ${label}`)
+  target.click()
+  await flushPromises()
+}
 /** Whether the view switch inside `root` shows this view as active. */
 function showing(view: 'Simple' | 'Detailed', root: ParentNode = document) {
   return button(view, root).getAttribute('aria-pressed') === 'true'
@@ -54,7 +61,7 @@ const stored = (backend: Backend, profile: string, key: string) => backend.setti
 
 it('opens the page and the expanded graph in Simple for a profile that never chose', async () => {
   const { atlas } = await setup()
-  await click('My Graph')
+  await tab('Graph')
   expect(showing('Simple', page())).toBe(true)
   // Simple has search, and the skill map's dots carry the presenter's names.
   expect(page().querySelector('input[type="search"]')).not.toBeNull()
@@ -68,7 +75,7 @@ it('opens the page and the expanded graph in Simple for a profile that never cho
 
 it('opens each surface in its own remembered view', async () => {
   const { atlas } = await setup({ views: { 'profile-a': 'detailed' }, expandedViews: { 'profile-a': 'simple' } })
-  await click('My Graph')
+  await tab('Graph')
   expect(showing('Detailed', page())).toBe(true)
   atlas.setModalOpen(true)
   await flushPromises()
@@ -77,7 +84,7 @@ it('opens each surface in its own remembered view', async () => {
 
 it('remembers a switch on one surface without moving the other', async () => {
   const { atlas, backend } = await setup()
-  await click('My Graph')
+  await tab('Graph')
   await click('Detailed', page())
   expect(showing('Detailed', page())).toBe(true)
   expect(stored(backend, 'profile-a', PAGE_KEY)?.current_value).toBe('detailed')
@@ -95,7 +102,7 @@ it('remembers a switch on one surface without moving the other', async () => {
 it('returns the next profile to its own remembered views after a lock', async () => {
   const { profiles, router, backend, atlas } = await setup({ views: { 'profile-b': 'detailed' }, expandedViews: { 'profile-b': 'detailed' } })
   const { clearSettingsCache } = await import('@/composables/useSettings')
-  await click('My Graph')
+  await tab('Graph')
   expect(showing('Simple', page())).toBe(true)
   // The app clears the settings cache when a profile locks.
   await profiles.lockProfile()
@@ -103,7 +110,7 @@ it('returns the next profile to its own remembered views after a lock', async ()
   await profiles.unlockProfile('profile-b', 'fixture-only')
   await router.push('/skills')
   await flushPromises()
-  await click('My Graph')
+  await tab('Graph')
   expect(showing('Detailed', page())).toBe(true)
   atlas.setModalOpen(true)
   await flushPromises()
@@ -116,7 +123,7 @@ it('returns the next profile to its own remembered views after a lock', async ()
 
 it('keeps each surface\'s view through Open skill and return', async () => {
   const { atlas, router } = await setup({ views: { 'profile-a': 'detailed' } })
-  await click('My Graph')
+  await tab('Graph')
   await click('Simple', page())
   await click('Big-O Analysis, earned, Bloom level 2 Understand', map(page()))
   await click('Open skill', page())
@@ -138,10 +145,11 @@ it('keeps each surface\'s view through Open skill and return', async () => {
 
 it('keeps browse filters separate and restores graph selection, camera and controls after opening a real skill detail', async () => {
   const { atlas, router, backend } = await setup()
-  await click('Browse Skills')
+  await tab('Browse')
   await wrapper!.get('input').setValue('impossible browse query')
-  await click('My Graph')
-  expect(wrapper!.text()).toContain('Visibility & teaching')
+  await tab('Graph')
+  // Visibility lives with My skills; the Graph tab keeps the screen for the graph.
+  expect(wrapper!.text()).not.toContain('Visibility & teaching')
   // Search and the map's camera belong to the Detailed view.
   await click('Detailed')
   // The list shows every loaded skill in its count and renders its first window.
@@ -162,7 +170,7 @@ it('keeps browse filters separate and restores graph selection, camera and contr
   expect(atlas.pageView.value).toEqual(saved)
   expect(showing('Detailed')).toBe(true)
   expect(wrapper!.get<HTMLInputElement>('input[type="search"]').element.value).toBe('Big-O')
-  expect(wrapper!.get('[aria-label="Skill inspector"]').text()).toContain('2 Understand')
+  expect(wrapper!.get('[aria-label="Skill inspector"] [data-bloom-steps]').attributes('aria-label')).toContain('Understand, step 2 of 6')
   expect(backend.state.unexpected).toEqual([])
 })
 
@@ -225,7 +233,7 @@ it('offers a course and enrollment for an already earned skill from the modal', 
 
 it('keeps Ready learning accessible, updates the skill filter on route reuse and explains an empty result', async () => {
   const { router, backend } = await setup()
-  await click('My Graph')
+  await tab('Graph')
   await click('Detailed')
   await wrapper!.get('input[type="search"]').setValue('Sorting Algorithms')
   await click('Sorting Algorithms, not yet earned, Ready, learning-outcome Bloom level 3 Apply', document.querySelector('[aria-label="Full-label skill list"]')!)
@@ -313,7 +321,8 @@ it('clears modal returns on lock and tears down the app refresh owner without le
 
 it('keeps graph visibility and teaching settings usable alongside independent browse filters', async () => {
   const { backend } = await setup()
-  await click('My Graph')
+  await tab('My skills')
+  expect(wrapper!.text()).toContain('Visibility & teaching')
   await click('👁 Public')
   let prefs = JSON.parse(backend.settings.find(item => item.key === 'instructor.graph_prefs')!.current_value)
   expect(prefs.skill_big_o.public).toBe(false)
@@ -338,7 +347,7 @@ it('accepted: learning for a skill shows courses and tutorials whatever kind the
 
 it('accepted: the Browse Goal button saves one goal for a double tap and reports a failed save', async () => {
   const { router, backend } = await setup()
-  await click('Browse Skills')
+  await tab('Browse')
   const saves: Array<() => void> = []
   let failure: Error | null = null
   ipc.mockImplementation((command: string, args?: Record<string, unknown>) => {
@@ -358,7 +367,7 @@ it('accepted: the Browse Goal button saves one goal for a double tap and reports
   expect(JSON.parse(backend.settings.find(entry => entry.key === 'learner.targets')!.current_value)).toHaveLength(1)
   await router.push('/skills')
   await flushPromises()
-  await click('Browse Skills')
+  await tab('Browse')
   failure = new Error('Disk full')
   document.querySelector<HTMLButtonElement>('button[title="Set Sorting Algorithms as a goal"]')!.click()
   await flushPromises()

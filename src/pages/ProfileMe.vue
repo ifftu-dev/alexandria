@@ -18,7 +18,8 @@ import type {
 } from '@/types'
 import { provenBloomBySkill } from '@/composables/useSkillGraphState'
 import { useAccountStatus } from '@/composables/useAccountStatus'
-import { bloomName } from '@/utils/bloom'
+import BloomSteps from '@/components/skills/BloomSteps.vue'
+import { bloomRank } from '@/utils/bloom'
 
 const router = useRouter()
 const { invoke } = useLocalApi()
@@ -190,10 +191,8 @@ onMounted(async () => {
             :class="{ 'skill-chip--teaching': n.teaching, 'skill-chip--private': !n.public }"
             @click="router.push(`/skills/${n.id}`)"
           >
-            {{ n.name }}
-            <span v-if="provenBloom.has(n.id)" class="skill-chip__level">
-              {{ $t(`common.bloom.${bloomName(provenBloom.get(n.id)!)}`) }}
-            </span>
+            <span class="skill-chip__name">{{ n.name }}</span>
+            <BloomSteps v-if="provenBloom.has(n.id)" class="ms-1.5" size="sm" :earned="provenBloom.get(n.id)!" :aim="bloomRank(n.bloom_level)" />
           </button>
         </div>
       </div>
@@ -228,6 +227,9 @@ onMounted(async () => {
   color: var(--app-foreground);
 }
 .skill-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
   font-size: 0.75rem;
   padding: 0.2rem 0.6rem;
   border-radius: 999px;
@@ -235,13 +237,17 @@ onMounted(async () => {
   background: var(--app-muted);
   color: var(--app-foreground);
 }
-.skill-chip__level {
-  margin-inline-start: 0.35rem;
-  opacity: 0.7;
-}
+/* A long name gives way; the level beside it is always read in full. */
+.skill-chip__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.skill-chip .bloom-steps { flex-shrink: 0; }
 .skill-chip--teaching {
   background: color-mix(in srgb, var(--app-primary) 85%, black);
   color: white;
+}
+.skill-chip--teaching .bloom-steps {
+  --bloom-on: currentColor;
+  --bloom-hollow: color-mix(in srgb, currentColor 55%, transparent);
+  --bloom-muted: color-mix(in srgb, currentColor 80%, transparent);
 }
 .skill-chip--private {
   opacity: 0.55;

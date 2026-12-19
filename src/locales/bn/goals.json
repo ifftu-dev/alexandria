@@ -27,7 +27,9 @@
     "skillsClaimed": "Added {count} skill | Added {count} skills",
     "done": "Done",
     "goalAdded": "“{label}” এখন আপনার লক্ষ্যগুলোর একটি।",
-    "goalRemoved": "“{label}” আপনার লক্ষ্যগুলো থেকে সরানো হয়েছে।"
+    "goalRemoved": "“{label}” আপনার লক্ষ্যগুলো থেকে সরানো হয়েছে।",
+    "goalSkill": "লক্ষ্য দক্ষতা: {name}",
+    "goalSkillMore": "লক্ষ্য দক্ষতা: {name} +{count}"
   },
   "picker": {
     "jobRole": "চাকরির ভূমিকা",

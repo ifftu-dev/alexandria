@@ -55,8 +55,6 @@
     "progressKpi": "进度",
     "statusKpi": "状态",
     "earnedCount": "已获得 {count} 项",
-    "earnedLabel": "已获得",
-    "readyLabel": "可学习",
     "upNext": "接下来",
     "filterAll": "全部",
     "noMatchingLessons": "没有符合此筛选条件的课时。",

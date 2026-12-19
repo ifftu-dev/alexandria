@@ -12,7 +12,7 @@ import { webLayoutEntry, type WebPoint } from '@/utils/webGeometry'
 import { errorMessage } from '@/utils/errorMessage'
 
 export type AtlasSurface = 'page' | 'modal'
-export const ATLAS_TABS = ['credentials', 'graph', 'browse'] as const
+export const ATLAS_TABS = ['skills', 'credentials', 'graph', 'browse'] as const
 export type AtlasTab = typeof ATLAS_TABS[number]
 export function isAtlasTab(value: unknown): value is AtlasTab {
   return ATLAS_TABS.some((tab) => tab === value)
@@ -60,7 +60,7 @@ const pageView = ref<AtlasViewState>(createAtlasViewState())
 const modalView = ref<AtlasViewState>(createAtlasViewState())
 /** The sidebar graph's own Web camera; it shares the rest of the modal's view state. Null fits what is shown. */
 const sidebarWebCamera = shallowRef<AtlasCamera | null>(null)
-const skillsTab = ref<AtlasTab>('credentials')
+const skillsTab = ref<AtlasTab>('skills')
 const modalOpen = ref(false)
 const feedback = ref<AtlasFeedback | null>(null)
 const feedbackSurface = ref<AtlasSurface | null>(null)
@@ -131,7 +131,7 @@ function clearProfileState(): void {
   modalView.value = createAtlasViewState()
   sidebarWebCamera.value = null
   webDragged.value = null
-  skillsTab.value = 'credentials'
+  skillsTab.value = 'skills'
   modalOpen.value = false
   clearFeedback()
   baselineEstablished = false

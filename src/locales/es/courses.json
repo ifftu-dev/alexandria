@@ -55,8 +55,6 @@
     "progressKpi": "Progreso",
     "statusKpi": "Estado",
     "earnedCount": "{count} obtenidas",
-    "earnedLabel": "Obtenida",
-    "readyLabel": "Lista",
     "upNext": "Siguiente",
     "filterAll": "Todo",
     "noMatchingLessons": "Ninguna lección coincide con este filtro.",

@@ -2,6 +2,9 @@
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import type { LearningPath, LearningStepStatus, GoalAssessmentStep } from '@/types'
+import { useSkillBloom } from '@/composables/useSkillBloom'
+import { bloomRank } from '@/utils/bloom'
+import BloomSteps from './BloomSteps.vue'
 
 const props = defineProps<{
   path: LearningPath
@@ -14,6 +17,7 @@ const props = defineProps<{
 
 const { t } = useI18n()
 const router = useRouter()
+const bloom = useSkillBloom()
 
 /** Short, locale-agnostic "in Nd"/"in Nh" until an attempt reopens. */
 function cooldownLabel(untilIso: string): string {
@@ -80,6 +84,8 @@ const statusMeta: Record<LearningStepStatus, { dot: string; label: string; cls: 
               {{ statusMeta[step.status].label }}
             </span>
           </div>
+
+          <BloomSteps class="mt-1" size="sm" :earned="bloom.earned(step.skill_id)" :aim="bloomRank(step.bloom_level)" />
 
           <!-- Course recommendations for unproven, unlocked skills -->
           <div

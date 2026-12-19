@@ -56,14 +56,14 @@
       "viewAll": "View all",
       "next": "Next: {name}",
       "ready": "You're ready 🎉",
-      "add": "Add a goal"
+      "add": "Add a goal",
+      "progress": "{earned} of {total} skills"
     },
     "graph": {
       "title": "Your skill graph",
       "hide": "Hide ▴",
       "expand": "Expand ▾",
       "empty": "No proven skills yet. Earn credentials by finishing courses, and they'll show up here.",
-      "levelTitle": "Skill level: {level}",
       "manage": "Manage visibility & teaching"
     },
     "pill": {

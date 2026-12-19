@@ -24,7 +24,8 @@ import type { SeedCatalog } from '@/types'
 import { AppTabs, AppButton, InfoTip, AppModal, MotionList } from '@/components/ui'
 import WidgetConfigPanel from '@/components/settings/WidgetConfigPanel.vue'
 import WorkspaceSwitcherBar from '@/components/workspaces/WorkspaceSwitcherBar.vue'
-import { bloomFill } from '@/utils/bloom'
+import BloomSteps from '@/components/skills/BloomSteps.vue'
+import { useSkillBloom } from '@/composables/useSkillBloom'
 import { sanitizeSvg } from '@/utils/sanitize'
 import HomeLearningCard from '@/components/course/HomeLearningCard.vue'
 import CoverOverlays from '@/components/course/CoverOverlays.vue'
@@ -183,6 +184,8 @@ const myGraph = ref<PublicSkillGraph | null>(null)
 /** Same per-skill states the Credentials page averages, so the two agree. */
 const derivedStates = ref<DerivedSkillState[]>([])
 const goalPaths = ref<Record<string, LearningPath>>({})
+/** Per-skill Bloom steps for the goal cards and skill chips, from the shared atlas. */
+const bloom = useSkillBloom()
 const graphExpanded = ref(false)
 watch(
   skillProgressDisplayStyle,
@@ -215,11 +218,6 @@ const avgConfidence = computed(() => {
 })
 const skillsProven = computed(() => myGraph.value?.nodes.length ?? 0)
 
-const ringDash = 2 * Math.PI * 18
-function pathPct(p: LearningPath | undefined): number {
-  if (!p || p.total === 0) return 0
-  return Math.round((p.earned_count / p.total) * 100)
-}
 function pathNext(p: LearningPath | undefined): string | null {
   return p?.steps.find((s) => s.status === 'available')?.name ?? null
 }
@@ -772,28 +770,21 @@ async function loadHome() {
           class="goal-card pressable group *:pointer-events-none"
           @click="openGoalModal(t)"
         >
-          <svg width="46" height="46" viewBox="0 0 46 46" class="shrink-0">
-            <circle cx="23" cy="23" r="18" fill="none" stroke="var(--app-border)" stroke-width="4" />
-            <circle
-              cx="23" cy="23" r="18" fill="none" stroke="var(--app-primary)" stroke-width="4"
-              stroke-linecap="round" :stroke-dasharray="ringDash"
-              :stroke-dashoffset="ringDash * (1 - pathPct(goalPaths[t.id]) / 100)"
-              transform="rotate(-90 23 23)" class="transition-all duration-(--duration-emphasis)"
-            />
-            <text x="23" y="23" text-anchor="middle" dominant-baseline="central"
-              font-size="11" font-weight="600" fill="var(--app-foreground)">
-              {{ pathPct(goalPaths[t.id]) }}%
-            </text>
-          </svg>
-          <div class="min-w-0 text-start">
+          <div class="min-w-0 flex-1 text-start">
             <p class="truncate text-sm font-medium text-foreground group-hover:text-primary">
               {{ t.label }}
             </p>
-            <p v-if="pathNext(goalPaths[t.id])" class="mt-0.5 truncate text-xs text-muted-foreground">
-              {{ $t('dashboard.home.goals.next', { name: pathNext(goalPaths[t.id]) }) }}
-            </p>
-            <p v-else-if="pathDone(goalPaths[t.id])" class="mt-0.5 truncate text-xs text-success">
-              {{ $t('dashboard.home.goals.ready') }}
+            <!-- Progress: the goal skill's Bloom steps, and how many of its path's skills are earned. -->
+            <template v-if="t.goal_skill_ids[0] && bloom.known(t.goal_skill_ids[0])">
+              <p class="mt-0.5 truncate text-[11px] text-muted-foreground">
+                {{ t.goal_skill_ids.length > 1
+                  ? $t('goals.index.goalSkillMore', { name: bloom.name(t.goal_skill_ids[0]), count: t.goal_skill_ids.length - 1 })
+                  : $t('goals.index.goalSkill', { name: bloom.name(t.goal_skill_ids[0]) }) }}
+              </p>
+              <BloomSteps class="mt-2" size="sm" :earned="bloom.earned(t.goal_skill_ids[0])" :aim="bloom.aim(t.goal_skill_ids[0])" />
+            </template>
+            <p v-if="goalPaths[t.id]" class="mt-2 truncate text-xs" :class="pathDone(goalPaths[t.id]) ? 'text-success' : 'text-muted-foreground'">
+              {{ $t('dashboard.home.goals.progress', { earned: goalPaths[t.id]!.earned_count, total: goalPaths[t.id]!.total }) }}<template v-if="pathNext(goalPaths[t.id])"> · {{ $t('dashboard.home.goals.next', { name: pathNext(goalPaths[t.id]) }) }}</template><template v-else-if="pathDone(goalPaths[t.id])"> · {{ $t('dashboard.home.goals.ready') }}</template>
             </p>
           </div>
         </button>
@@ -833,18 +824,16 @@ async function loadHome() {
               :key="n.id"
               class="graph-chip pressable"
               :class="{ 'graph-chip--teaching': n.teaching, 'graph-chip--private': !n.public }"
-              :title="$t('dashboard.home.graph.levelTitle', { level: n.bloom_level })"
               @click="router.push(`/skills/${n.id}`)"
             >
-              <span class="graph-chip-dot" :style="{ background: bloomFill(n.bloom_level) }" />
-              {{ n.name }}
-              <span
-                v-if="skillProgressDisplayStyle === 'detailed'"
-                data-testid="home-skill-bloom-detail"
-                class="ms-1 text-[10px] text-muted-foreground"
-              >
-                {{ $t('dashboard.home.graph.levelTitle', { level: n.bloom_level }) }}
-              </span>
+              <span class="graph-chip__name">{{ n.name }}</span>
+              <BloomSteps
+                class="ms-1"
+                :size="skillProgressDisplayStyle === 'detailed' ? 'md' : 'sm'"
+                :data-testid="skillProgressDisplayStyle === 'detailed' ? 'home-skill-bloom-detail' : undefined"
+                :earned="bloom.earned(n.id)"
+                :aim="bloom.aim(n.id)"
+              />
             </button>
           </div>
           <div
@@ -1488,24 +1477,27 @@ async function loadHome() {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
+  max-width: 100%;
   font-size: 0.75rem;
   padding: 0.2rem 0.6rem;
   border-radius: 999px;
   background: var(--app-muted);
   color: var(--app-foreground);
 }
-.graph-chip-dot {
-  width: 0.5rem;
-  height: 0.5rem;
-  border-radius: 9999px;
-  flex-shrink: 0;
-}
+/* A long name gives way; the level beside it is always read in full. */
+.graph-chip__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.graph-chip .bloom-steps { flex-shrink: 0; }
 .graph-chip:hover {
   background: color-mix(in srgb, var(--app-primary) 16%, var(--app-muted));
 }
 .graph-chip--teaching {
   background: color-mix(in srgb, var(--app-primary) 85%, black);
   color: white;
+}
+.graph-chip--teaching .bloom-steps {
+  --bloom-on: currentColor;
+  --bloom-hollow: color-mix(in srgb, currentColor 55%, transparent);
+  --bloom-muted: color-mix(in srgb, currentColor 80%, transparent);
 }
 .graph-chip--private {
   opacity: 0.55;

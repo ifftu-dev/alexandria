@@ -27,7 +27,9 @@
     "skillsClaimed": "Added {count} skill | Added {count} skills",
     "done": "Done",
     "goalAdded": "“{label}” ఇప్పుడు మీ లక్ష్యాలలో ఒకటి.",
-    "goalRemoved": "“{label}” మీ లక్ష్యాల నుండి తీసివేయబడింది."
+    "goalRemoved": "“{label}” మీ లక్ష్యాల నుండి తీసివేయబడింది.",
+    "goalSkill": "లక్ష్య నైపుణ్యం: {name}",
+    "goalSkillMore": "లక్ష్య నైపుణ్యాలు: {name} +{count}"
   },
   "picker": {
     "jobRole": "ఉద్యోగ పాత్ర",

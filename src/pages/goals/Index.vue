@@ -11,9 +11,11 @@ import { ALL_LEARNING_WORKSPACE_ID, useWorkspaces } from '@/composables/useWorks
 import { AppButton, AppModal, EmptyState, AppSpinner, MotionList } from '@/components/ui'
 import WorkspaceSwitcherBar from '@/components/workspaces/WorkspaceSwitcherBar.vue'
 import LearningPathView from '@/components/skills/LearningPathView.vue'
+import BloomSteps from '@/components/skills/BloomSteps.vue'
 import GoalPicker from '@/components/goals/GoalPicker.vue'
 import SkillBootstrapPanel from '@/components/skills/SkillBootstrapPanel.vue'
 import { useChatOfferList } from '@/composables/useChatOffers'
+import { useSkillBloom } from '@/composables/useSkillBloom'
 import type { LearningPath, Goal, GoalAssessmentStep } from '@/types'
 
 const router = useRouter()
@@ -22,6 +24,7 @@ const { t } = useI18n()
 const { invoke } = useLocalApi()
 const { goals, removeGoal, pathFor } = useGoals()
 const { planGoal } = useAssessment()
+const bloom = useSkillBloom()
 const {
   activeWorkspaceId,
   activeWorkspace,
@@ -141,11 +144,6 @@ onMounted(async () => {
   await loadAll()
 })
 
-function pct(p: LearningPath | undefined): number {
-  if (!p || p.total === 0) return 0
-  return Math.round((p.earned_count / p.total) * 100)
-}
-
 function nextStep(p: LearningPath | undefined): string | null {
   return p?.steps.find((s) => s.status === 'available')?.name ?? null
 }
@@ -192,8 +190,6 @@ async function closeAddGoal() {
   addStep.value = 'goal'
   await loadAll()
 }
-
-const dash = computed(() => 2 * Math.PI * 20)
 </script>
 
 <template>
@@ -300,27 +296,19 @@ const dash = computed(() => 2 * Math.PI * 20)
     >
       <div v-for="t in visibleGoals" :key="t.id" class="card flex flex-col p-5" data-goal-card>
         <div class="flex items-start gap-4">
-          <!-- progress ring -->
-          <svg width="52" height="52" viewBox="0 0 52 52" class="shrink-0">
-            <circle cx="26" cy="26" r="20" fill="none" stroke="var(--app-border)" stroke-width="5" />
-            <circle
-              cx="26" cy="26" r="20" fill="none"
-              stroke="var(--app-primary)" stroke-width="5" stroke-linecap="round"
-              :stroke-dasharray="dash"
-              :stroke-dashoffset="dash * (1 - pct(paths[t.id]) / 100)"
-              transform="rotate(-90 26 26)"
-              class="transition-all duration-(--duration-emphasis)"
-            />
-            <text x="26" y="26" text-anchor="middle" dominant-baseline="central"
-              font-size="12" font-weight="600" fill="var(--app-foreground)">
-              {{ pct(paths[t.id]) }}%
-            </text>
-          </svg>
           <div class="min-w-0 flex-1">
             <h3 class="truncate text-sm font-semibold text-foreground">{{ t.label }}</h3>
             <p class="mt-0.5 text-xs text-muted-foreground">
               {{ $t('goals.index.skillsCount', { earned: paths[t.id]?.earned_count ?? 0, total: paths[t.id]?.total ?? t.goal_skill_ids.length }) }}
             </p>
+            <div v-if="t.goal_skill_ids[0] && bloom.known(t.goal_skill_ids[0])" class="mt-3 rounded-lg bg-muted/40 p-2.5">
+              <p class="mb-2 truncate text-[11px] text-muted-foreground">
+                {{ t.goal_skill_ids.length > 1
+                  ? $t('goals.index.goalSkillMore', { name: bloom.name(t.goal_skill_ids[0]), count: t.goal_skill_ids.length - 1 })
+                  : $t('goals.index.goalSkill', { name: bloom.name(t.goal_skill_ids[0]) }) }}
+              </p>
+              <BloomSteps :earned="bloom.earned(t.goal_skill_ids[0])" :aim="bloom.aim(t.goal_skill_ids[0])" />
+            </div>
             <p v-if="nextStep(paths[t.id])" class="mt-1 truncate text-xs text-primary">
               {{ $t('goals.index.nextStep', { name: nextStep(paths[t.id]) }) }}
             </p>

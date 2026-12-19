@@ -1,19 +1,9 @@
 {
-  "index": {
-    "title": "我的技能图谱",
-    "subtitle": "你个人的技能地图——由你已获得的、你可以接下来开始的，以及每项技能所依托的基础构建而成。",
-    "fromResume": "+ 来自简历"
-  },
   "tabs": {
-    "graph": "我的图谱",
-    "browse": "浏览技能",
-    "credentials": "我的凭证"
-  },
-  "stats": {
-    "earned": "已获得",
-    "available": "可开始",
-    "locked": "已锁定",
-    "total": "全部技能"
+    "graph": "图谱",
+    "browse": "浏览",
+    "credentials": "凭证",
+    "mySkills": "我的技能"
   },
   "browse": {
     "searchPlaceholder": "按名称、描述或等级搜索技能…",
@@ -78,7 +68,9 @@
       "alternative": "替代"
     },
     "relatedContent": "Related content",
-    "relatedOpinions": "Discussions in this field"
+    "relatedOpinions": "Discussions in this field",
+    "assessNext": "评估下一层级",
+    "orCourse": "或在下方的课程中学习"
   },
   "bootstrap": {
     "title": "添加你的技能",
@@ -154,9 +146,6 @@
     "prerequisites": "先修技能",
     "dependents": "后续技能",
     "notLoaded": "未加载",
-    "currentBloom": "当前已获得的布卢姆等级",
-    "intrinsicBloom": "学习目标的布卢姆类别",
-    "unavailable": "不可用",
     "unassigned": "未分配",
     "unknownField": "未命名领域（{id}）",
     "selectPrompt": "选择技能以查看其证据和关联。",
@@ -232,5 +221,42 @@
     "webHelp": "连线从一项技能所依托的技能指向依托它的技能。滚动或双指捏合可缩放，拖动背景可平移，拖动圆点可移动它。单击技能可选中，双击可打开。键盘操作：方向键在技能之间移动，Enter 选中技能并打开已选中的技能，Shift 加方向键平移，加号和减号缩放，0 使图谱适应窗口，{key} 搜索。",
     "searchMore": "下方完整列表中还有 {count} 项",
     "mapHint": "滚动缩放 · 拖动平移 · {key} 搜索"
+  },
+  "bloomSteps": {
+    "label": "布鲁姆层级 {level}，第 {step} 级，共 {total} 级",
+    "labelNone": "布鲁姆层级：尚未获得",
+    "aimLabel": "此技能的目标是 {level}",
+    "notEarned": "尚未获得",
+    "of": "{step}/{total}",
+    "aim": "目标 {level}",
+    "yourLevel": "你的层级"
+  },
+  "page": {
+    "addEvidence": "添加证据",
+    "shareNothing": "获得或导入一个凭证后即可分享。"
+  },
+  "summary": {
+    "skills": "技能",
+    "selfReported": "{count} 项自述",
+    "noneYet": "暂无",
+    "verified": "已验证",
+    "verifiedSub": "经评估或签发",
+    "readyNext": "可接着学",
+    "readyNextSub": "前置条件已满足",
+    "credentials": "凭证",
+    "credentialsSub": "在此设备上"
+  },
+  "next": {
+    "eyebrow": "下一步",
+    "verifyTitle": "验证 {name}",
+    "verifyBody": "这是自述技能。完成一次简短评估，它就会成为他人可以核验的凭证。",
+    "verifyCourseBody": "这是自述技能。完成一门评估它的课程，它就会成为他人可以核验的凭证。",
+    "takeAssessment": "参加评估",
+    "findCourse": "查找课程",
+    "firstTitle": "添加你的第一项技能",
+    "firstBody": "导入简历或证书，或在课程中获得一项技能。",
+    "firstAction": "导入简历",
+    "learnTitle": "学习 {name}",
+    "learnBody": "它所依赖的每项技能你都已获得。"
   }
 }

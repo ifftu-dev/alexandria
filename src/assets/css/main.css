@@ -1072,6 +1072,63 @@ select optgroup {
   color: var(--app-primary);
 }
 
+.tab-count {
+  margin-inline-start: 0.25rem;
+  font-size: 0.75rem;
+  opacity: 0.7;
+}
+
+/* Underline tabs: a page's sections, each with an optional pill count. */
+.tabs--underline {
+  gap: 0.25rem;
+  padding: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  background: transparent;
+  border-bottom: 1px solid var(--app-border);
+  border-radius: 0;
+}
+.tabs--underline .tab {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin-bottom: -1px;
+  padding: 0.625rem 0.75rem;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  white-space: nowrap;
+}
+.tabs--underline .tab-active,
+.dark .tabs--underline .tab-active {
+  background: transparent;
+  box-shadow: none;
+  color: var(--app-foreground);
+  font-weight: 650;
+  border-bottom-color: var(--app-primary);
+}
+.tabs--underline .tab-count {
+  min-width: 1.25rem;
+  margin: 0;
+  padding: 0 0.375rem;
+  border-radius: 999px;
+  background: var(--app-muted);
+  color: var(--app-muted-foreground);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  text-align: center;
+  opacity: 1;
+}
+.tabs--underline .tab-active .tab-count {
+  background: color-mix(in srgb, var(--app-primary) 15%, transparent);
+  color: var(--app-primary);
+}
+@media (max-width: 639px) {
+  .tabs--underline { gap: 0; }
+  .tabs--underline .tab { flex: 1 0 auto; justify-content: center; gap: 0.1875rem; padding: 0.5625rem 0.1875rem; font-size: 0.8125rem; }
+  .tabs--underline .tab-count { min-width: 1rem; padding: 0 0.25rem; font-size: 0.6875rem; }
+}
+
 /* Link Styles */
 .link {
   color: var(--app-primary);

@@ -1,19 +1,9 @@
 {
-  "index": {
-    "title": "Mon graphe de compétences",
-    "subtitle": "Votre carte personnelle des compétences — construite à partir de ce que vous avez obtenu, ce que vous pouvez commencer ensuite, et ce sur quoi chaque compétence repose.",
-    "fromResume": "+ Depuis un CV"
-  },
   "tabs": {
-    "graph": "Mon graphe",
-    "browse": "Parcourir les compétences",
-    "credentials": "Mes justificatifs"
-  },
-  "stats": {
-    "earned": "Obtenues",
-    "available": "Disponibles",
-    "locked": "Verrouillées",
-    "total": "Toutes les compétences"
+    "graph": "Graphe",
+    "browse": "Parcourir",
+    "credentials": "Attestations",
+    "mySkills": "Mes compétences"
   },
   "browse": {
     "searchPlaceholder": "Rechercher des compétences par nom, description ou niveau…",
@@ -78,7 +68,9 @@
       "alternative": "Alternative"
     },
     "relatedContent": "Related content",
-    "relatedOpinions": "Discussions in this field"
+    "relatedOpinions": "Discussions in this field",
+    "assessNext": "Passer au niveau suivant",
+    "orCourse": "ou apprenez-la dans un cours ci-dessous"
   },
   "bootstrap": {
     "title": "Ajoutez vos compétences",
@@ -154,9 +146,6 @@
     "prerequisites": "Prérequis",
     "dependents": "Compétences dépendantes",
     "notLoaded": "Non chargé",
-    "currentBloom": "Bloom acquis actuel",
-    "intrinsicBloom": "Bloom de l’objectif d’apprentissage",
-    "unavailable": "Indisponible",
     "unassigned": "Non attribué",
     "unknownField": "Domaine sans nom ({id})",
     "selectPrompt": "Sélectionnez une compétence pour explorer ses preuves et ses liens.",
@@ -232,5 +221,42 @@
     "webHelp": "Les lignes vont de ce sur quoi une compétence s’appuie vers ce qui s’appuie sur elle. Faites défiler ou pincez pour zoomer, faites glisser le fond pour déplacer le graphe et faites glisser un point pour le déplacer. Cliquez sur une compétence pour la sélectionner et double-cliquez pour l’ouvrir. Au clavier : les flèches passent d’une compétence à l’autre, Entrée sélectionne une compétence et ouvre celle qui est sélectionnée, Maj avec une flèche déplace le graphe, plus et moins zooment, 0 ajuste le graphe à l’écran et {key} lance la recherche.",
     "searchMore": "{count} de plus dans la liste complète ci-dessous",
     "mapHint": "Faites défiler pour zoomer · Glissez pour déplacer · {key} pour rechercher"
+  },
+  "bloomSteps": {
+    "label": "Niveau de Bloom {level}, étape {step} sur {total}",
+    "labelNone": "Niveau de Bloom : pas encore obtenu",
+    "aimLabel": "Cette compétence vise {level}",
+    "notEarned": "Pas encore obtenu",
+    "of": "{step}/{total}",
+    "aim": "objectif {level}",
+    "yourLevel": "Votre niveau"
+  },
+  "page": {
+    "addEvidence": "Ajouter une preuve",
+    "shareNothing": "Obtenez ou importez une attestation pour la partager."
+  },
+  "summary": {
+    "skills": "Compétences",
+    "selfReported": "{count} autodéclarées",
+    "noneYet": "aucune pour l’instant",
+    "verified": "Vérifiées",
+    "verifiedSub": "évaluées ou délivrées",
+    "readyNext": "Prêtes ensuite",
+    "readyNextSub": "prérequis remplis",
+    "credentials": "Attestations",
+    "credentialsSub": "sur cet appareil"
+  },
+  "next": {
+    "eyebrow": "À faire ensuite",
+    "verifyTitle": "Faites vérifier {name}",
+    "verifyBody": "Elle est autodéclarée. Une courte évaluation en fait une attestation que d’autres peuvent vérifier.",
+    "verifyCourseBody": "Elle est autodéclarée. Un cours qui l’évalue en fait une attestation que d’autres peuvent vérifier.",
+    "takeAssessment": "Passer l’évaluation",
+    "findCourse": "Trouver un cours",
+    "firstTitle": "Ajoutez votre première compétence",
+    "firstBody": "Importez un CV ou un certificat, ou obtenez une compétence dans un cours.",
+    "firstAction": "Importer un CV",
+    "learnTitle": "Apprenez {name}",
+    "learnBody": "Vous avez obtenu toutes les compétences sur lesquelles elle repose."
   }
 }

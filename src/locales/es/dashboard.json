@@ -56,14 +56,14 @@
       "viewAll": "Ver todas",
       "next": "Siguiente: {name}",
       "ready": "Estás listo 🎉",
-      "add": "Añadir una meta"
+      "add": "Añadir una meta",
+      "progress": "{earned} de {total} habilidades"
     },
     "graph": {
       "title": "Tu mapa de habilidades",
       "hide": "Ocultar ▴",
       "expand": "Expandir ▾",
       "empty": "Aún no hay habilidades demostradas. Consigue credenciales terminando cursos y aparecerán aquí.",
-      "levelTitle": "Nivel de habilidad: {level}",
       "manage": "Gestionar visibilidad y enseñanza"
     },
     "pill": {

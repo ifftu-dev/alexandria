@@ -4,12 +4,15 @@ import { ref, computed, onMounted } from 'vue'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { useSettings } from '@/composables/useSettings'
 import { useGraphPrefs } from '@/composables/useGraphPrefs'
-import { AppButton, AppBadge, AppSpinner } from '@/components/ui'
+import { AppButton, AppSpinner } from '@/components/ui'
+import { useSkillBloom } from '@/composables/useSkillBloom'
+import BloomSteps from './BloomSteps.vue'
 import type { PublicSkillGraph, PublicGraphNode } from '@/types'
-import { bloomBadge } from '@/utils/bloom'
+import { bloomRank } from '@/utils/bloom'
 
 const { invoke } = useLocalApi()
 const { prefFor, setPublic, setTeaching, updateMany } = useGraphPrefs()
+const bloom = useSkillBloom()
 
 const loading = ref(true)
 const graph = ref<PublicSkillGraph | null>(null)
@@ -80,9 +83,7 @@ onMounted(async () => {
             :class="{ 'opacity-55': !prefFor(n.id).public }"
           >
             <span class="min-w-0 flex-1 truncate text-sm text-foreground">{{ n.name }}</span>
-            <AppBadge :variant="bloomBadge(n.bloom_level)">
-              {{ n.bloom_level }}
-            </AppBadge>
+            <BloomSteps class="shrink-0" size="sm" :earned="bloom.earned(n.id)" :aim="bloomRank(n.bloom_level)" />
 
             <!-- public toggle -->
             <button

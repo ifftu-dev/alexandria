@@ -15,7 +15,8 @@ import type { WebPoint } from '@/utils/webGeometry'
 import { animateMotion, motionDuration, useMotion } from '@/composables/useMotion'
 import { useKeyboardShortcuts } from '@/composables/useKeyboardShortcuts'
 import type { SkillGraphView } from '@/composables/useSkillGraphView'
-import { BLOOM_ORDER } from '@/utils/bloom'
+import { BLOOM_ORDER, bloomRank } from '@/utils/bloom'
+import BloomSteps from './BloomSteps.vue'
 import { ATLAS_DEPTHS, createAtlasViewState, isAtlasDepth, type AtlasCamera, type AtlasViewState } from '@/utils/skillAtlasView'
 import { isBloomRank, type AtlasField, type AtlasModel, type AtlasNode, type SkillRelationType } from '@/utils/skillAtlas'
 import type { AtlasFeedback } from '@/composables/useSkillAtlas'
@@ -33,7 +34,13 @@ const props = withDefaults(defineProps<{
    * explorer lays the model out and keeps drags itself.
    */
   webPositions?: ReadonlyMap<string, WebPoint> | null
-}>(), { viewMode: 'simple', webPositions: null })
+  /**
+   * Fill the owner's height as one screen: on desktop the list sits beside
+   * the graph and each scrolls on its own; on a phone the list is a bottom
+   * sheet over the graph, closed at first.
+   */
+  fill?: boolean
+}>(), { viewMode: 'simple', webPositions: null, fill: false })
 const emit = defineEmits<{
   'update:view': [view: AtlasViewState]; 'update:viewMode': [mode: SkillGraphView]; 'open-skill': [id: string]; 'learn-skill': [id: string]; 'feedback-consumed': [revision: number]
   'web-drag': [positions: ReadonlyMap<string, WebPoint>]; 'web-reset': []
@@ -78,6 +85,10 @@ onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', visibilityChanged)
 })
 const layout = computed(() => atlasLayout(props.model))
+// Filling the screen on a phone, the list is a bottom sheet that starts closed.
+const listStartsOpen = () => !(props.fill && (window.matchMedia?.('(max-width: 700px)').matches ?? false))
+const listOpen = ref(listStartsOpen())
+watch(() => props.fill, () => { listOpen.value = listStartsOpen() })
 const nodesById = computed(() => props.model.nodeById)
 // One computed per view field: a pan replaces the view object, and only what
 // reads the camera should recompute (a computed whose value is unchanged
@@ -343,7 +354,8 @@ function scrollParent(element: HTMLElement): HTMLElement | null {
 }
 function fitWebHeight(): void {
   const map = mapElement.value
-  if (!webMode.value || !map || typeof map.getBoundingClientRect !== 'function') { webHeight.value = null; return }
+  // Filling its owner, the graph takes whatever height its pane has.
+  if (props.fill || !webMode.value || !map || typeof map.getBoundingClientRect !== 'function') { webHeight.value = null; return }
   const scroller = scrollParent(map), box = map.getBoundingClientRect()
   // Where the graph starts in its scroll area, wherever that is scrolled to.
   const top = scroller ? box.top - scroller.getBoundingClientRect().top + scroller.scrollTop : box.top + window.scrollY
@@ -773,7 +785,7 @@ function setBloom(event: Event): void {
 </script>
 
 <template>
-  <section ref="section" class="atlas" :class="{ 'motion-reduced': motionReduced, 'is-web': webMode }" :style="webHeight ? { '--web-map-height': `${webHeight}px` } : undefined" :aria-label="t('skills.atlas.title')" @keydown="escapeFocus">
+  <section ref="section" class="atlas" :class="{ 'motion-reduced': motionReduced, 'is-web': webMode, 'is-fill': fill }" :style="webHeight ? { '--web-map-height': `${webHeight}px` } : undefined" :aria-label="t('skills.atlas.title')" @keydown="escapeFocus">
     <header class="atlas-heading">
       <div><h2>{{ t('skills.atlas.fieldCounts', model.counts) }}</h2></div>
       <div class="atlas-heading-actions">
@@ -895,7 +907,7 @@ function setBloom(event: Event): void {
             <h2 ref="inspectorHeading" tabindex="-1" dir="auto">{{ selected.skill.name }}</h2>
             <p class="inspector-status"><span v-if="selected.status === 'earned'" aria-hidden="true">✓ </span><span v-else-if="selected.readyNext" aria-hidden="true">◎ </span>{{ present.state(selected) }}</p>
             <p dir="auto">{{ selected.skill.description }}</p>
-            <dl><template v-if="selected.status === 'earned'"><dt>{{ t('skills.atlas.currentBloom') }}</dt><dd>{{ status(selected) }}</dd></template><dt>{{ t('skills.atlas.intrinsicBloom') }}</dt><dd>{{ selected.intrinsicBloom ? t(`common.bloom.${selected.intrinsicBloom}`) : t('skills.atlas.unavailable') }}</dd></dl>
+            <div class="inspector-bloom"><p>{{ t('skills.bloomSteps.yourLevel') }}</p><BloomSteps v-if="selected.status !== 'earned' || selected.earnedBloom" :earned="selected.earnedBloom?.rank ?? null" :aim="selected.intrinsicBloom ? bloomRank(selected.intrinsicBloom) : null" /><span v-else>{{ status(selected) }}</span></div>
             <div class="inspector-actions"><button class="atlas-primary" type="button" :aria-label="t('skills.atlas.open')" @click="emit('open-skill', selected.skill.id)">{{ t('skills.atlas.open') }} <span aria-hidden="true">↗</span></button><button type="button" @click="emit('learn-skill', selected.skill.id)">{{ t('skills.atlas.learn') }}</button></div>
             <p v-if="!selected.prerequisites.length && selected.skill.prerequisite_count === 0" class="atlas-muted">{{ t('skills.atlas.noPrerequisites') }}</p>
             <p v-else-if="selected.prerequisitesSatisfied" class="atlas-muted">{{ t('skills.atlas.satisfied') }}</p>
@@ -915,10 +927,10 @@ function setBloom(event: Event): void {
           <p v-else class="inspector-prompt">{{ t('skills.atlas.selectPrompt') }}</p>
         </div>
       </aside>
-      <details class="atlas-list" open>
+      <details class="atlas-list" :open="listOpen" @toggle="listOpen = ($event.target as HTMLDetailsElement).open">
         <summary>{{ t('skills.atlas.list') }} <span>{{ t('skills.atlas.results', { count: matches.length }) }}</span></summary>
         <!-- Memoised: a pan or zoom re-renders the map, never these rows. -->
-        <ul ref="list" v-memo="[listedMatches, view.selectedSkillId, view.bloomEmphasis, viewMode, locale, model]" :aria-label="t('skills.atlas.list')" @scroll.passive="listScrolled"><li v-for="node in listedMatches" :key="node.skill.id"><button :class="{ 'is-bloom-match': bloomMatch(node), 'is-ready-next': node.readyNext }" type="button" :style="{ '--field': color(node.fieldId) }" :aria-label="present.accessibleName(node)" :aria-pressed="node.skill.id === view.selectedSkillId" @click="select(node.skill.id, true)"><i class="field-dot" aria-hidden="true" /><span><strong dir="auto">{{ node.skill.name }}</strong><small>{{ fieldName(node.fieldId) }}</small></span><span class="list-evidence"><span v-if="node.status === 'earned'" aria-hidden="true">✓ </span><span v-else-if="node.readyNext" aria-hidden="true">◎ </span>{{ status(node) }}</span></button></li></ul>
+        <ul ref="list" v-memo="[listedMatches, view.selectedSkillId, view.bloomEmphasis, viewMode, locale, model]" :aria-label="t('skills.atlas.list')" @scroll.passive="listScrolled"><li v-for="node in listedMatches" :key="node.skill.id"><button :class="{ 'is-bloom-match': bloomMatch(node), 'is-ready-next': node.readyNext }" type="button" :style="{ '--field': color(node.fieldId) }" :aria-label="present.accessibleName(node)" :aria-pressed="node.skill.id === view.selectedSkillId" @click="select(node.skill.id, true)"><i class="field-dot" aria-hidden="true" /><span><strong dir="auto">{{ node.skill.name }}</strong><small>{{ fieldName(node.fieldId) }}</small><BloomSteps v-if="node.earnedBloom" class="list-bloom" size="sm" :earned="node.earnedBloom.rank" /></span><span v-if="!node.earnedBloom" class="list-evidence"><span v-if="node.status === 'earned'" aria-hidden="true">✓ </span><span v-else-if="node.readyNext" aria-hidden="true">◎ </span>{{ status(node) }}</span></button></li></ul>
         <button v-if="unlisted > 0" class="list-more" type="button" @click="showMoreMatches(true)">{{ t('skills.atlas.showMoreSkills', { count: Math.min(LIST_WINDOW, unlisted) }) }}</button>
         <p v-if="!matches.length">{{ t('skills.atlas.noResults') }}</p>
       </details>
@@ -1093,10 +1105,9 @@ function setBloom(event: Event): void {
 .inspector-content h2 { font-size: 24px; line-height: 1.2; letter-spacing: -.03em; font-weight: 650; margin-block: 14px 10px; }
 .inspector-status { font-weight: 650; margin-block-end: 10px; }
 .inspector-content > p { font-size: 13px; }
-.inspector-content dl { background: var(--app-background); border-radius: 10px; padding: 12px; margin-block: 18px; }
-.inspector-content dt { color: var(--app-muted-foreground); font-size: 11px; }
-.inspector-content dd { font-size: 15px; font-weight: 600; margin-block: 4px 10px; }
-.inspector-content dd:last-child { margin-block-end: 0; }
+.inspector-bloom { background: var(--app-background); border-radius: 10px; padding: 12px; margin-block: 18px; font-size: 13px; font-weight: 600; }
+.inspector-bloom > p { color: var(--app-muted-foreground); font-size: 11px; font-weight: 400; margin-block-end: 8px; }
+.list-bloom { margin-block-start: 5px; }
 .inspector-actions, .neighborhood-controls { display: flex; flex-direction: column; gap: 8px; margin-block: 14px; }
 .atlas .atlas-primary { background: var(--app-primary); color: var(--app-primary-foreground); border-color: var(--app-primary); display: flex; justify-content: space-between; }
 .neighborhood-controls button { font-size: 12px; }
@@ -1150,5 +1161,43 @@ function setBloom(event: Event): void {
   .atlas-inspector { position: sticky; top: auto; bottom: 0; z-index: 2; border-radius: 16px; box-shadow: 0 -4px 22px color-mix(in srgb, var(--app-foreground) 16%, transparent); }
   .atlas-inspector > header { padding-block: 4px; }
   .inspector-content { max-height: 32dvh; padding: 16px; }
+}
+/*
+ * Fill: one screen that never scrolls. The owner sets the height. Desktop puts
+ * the list beside the graph, each scrolling on its own; the inspector floats
+ * over the graph. A phone gives the graph the screen and the list becomes a
+ * sheet at the bottom, under a shorter inspector.
+ */
+.atlas.is-fill { height: 100%; display: flex; flex-direction: column; }
+.atlas.is-fill .atlas-heading { margin-block-end: 10px; }
+/* Filling one screen, the field row scrolls sideways instead of wrapping and the Detailed legend sits closer, leaving the height to the map. */
+.atlas.is-fill .atlas-fields { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; padding-block: 2px 4px; }
+.atlas.is-fill .atlas-fields button { flex-shrink: 0; white-space: nowrap; }
+.atlas.is-fill .atlas-legend { margin-block: 4px 8px; }
+.atlas.is-fill .atlas-workspace { flex: 1; min-height: 0; grid-template-columns: 270px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); grid-template-areas: "list main"; gap: 0 12px; align-items: stretch; }
+.atlas.is-fill .atlas-list { margin: 0; height: 100%; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.atlas.is-fill .atlas-list summary { position: sticky; top: 0; z-index: 1; background: var(--app-card); border-block-end: 1px solid var(--app-border); }
+.atlas.is-fill .atlas-list ul { max-height: none; overflow: visible; }
+.atlas.is-fill .atlas-main { display: flex; flex-direction: column; min-height: 0; height: 100%; }
+.atlas.is-fill .atlas-viewport { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.atlas.is-fill .atlas-stage { flex: 1; min-height: 0; }
+.atlas.is-fill .atlas-map.is-web { height: 100%; }
+.atlas.is-fill:not(.is-web) .atlas-viewport { overflow: auto; overscroll-behavior: contain; }
+.atlas.is-fill .atlas-inspector { grid-area: main; justify-self: end; align-self: start; display: flex; flex-direction: column; width: 300px; max-height: calc(100% - 24px); margin: 12px; position: relative; top: auto; z-index: 2; box-shadow: 0 8px 28px color-mix(in srgb, var(--app-foreground) 16%, transparent); }
+.atlas.is-fill .atlas-inspector:not(.has-selection) { display: none; }
+.atlas.is-fill .inspector-content { flex: 1; min-height: 0; max-height: none; }
+@media (max-width: 700px), (pointer: coarse) and (max-height: 500px) and (max-width: 950px) {
+  .atlas.is-fill .atlas-heading { gap: 8px; margin-block-end: 8px; }
+  .atlas.is-fill .atlas-heading h2 { display: none; }
+  .atlas.is-fill .atlas-toolbar { margin-block-end: 8px; }
+  .atlas.is-fill .atlas-fields { margin-block-end: 6px; }
+  .atlas.is-fill .atlas-workspace { display: flex; flex-direction: column; position: relative; }
+  .atlas.is-fill .atlas-main { flex: 1; }
+  .atlas.is-fill .map-legend { display: none; }
+  .atlas.is-fill .atlas-list { position: absolute; inset-inline: 8px; bottom: 8px; width: auto; height: auto; max-height: 55%; z-index: 3; border-radius: 14px; box-shadow: 0 -4px 22px color-mix(in srgb, var(--app-foreground) 16%, transparent); }
+  .atlas.is-fill .atlas-list summary { padding: 10px 14px; }
+  .atlas.is-fill .atlas-inspector { position: absolute; inset-inline: 8px; bottom: 8px; width: auto; max-height: none; margin: 0; z-index: 4; }
+  .atlas.is-fill .inspector-content { max-height: 24dvh; }
+  .atlas.is-fill .inspector-content h2 { font-size: 19px; margin-block: 6px 4px; }
 }
 </style>

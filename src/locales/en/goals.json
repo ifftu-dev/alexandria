@@ -27,7 +27,9 @@
     "skillsClaimed": "Added {count} skill | Added {count} skills",
     "done": "Done",
     "goalAdded": "“{label}” is now one of your goals.",
-    "goalRemoved": "Removed “{label}” from your goals."
+    "goalRemoved": "Removed “{label}” from your goals.",
+    "goalSkill": "Goal skill: {name}",
+    "goalSkillMore": "Goal skills: {name} +{count}"
   },
   "picker": {
     "jobRole": "Job role",

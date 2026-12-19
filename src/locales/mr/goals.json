@@ -27,7 +27,9 @@
     "skillsClaimed": "Added {count} skill | Added {count} skills",
     "done": "Done",
     "goalAdded": "“{label}” आता तुमच्या ध्येयांपैकी एक आहे.",
-    "goalRemoved": "“{label}” तुमच्या ध्येयांमधून काढले."
+    "goalRemoved": "“{label}” तुमच्या ध्येयांमधून काढले.",
+    "goalSkill": "लक्ष्य कौशल्य: {name}",
+    "goalSkillMore": "लक्ष्य कौशल्ये: {name} +{count}"
   },
   "picker": {
     "jobRole": "नोकरीची भूमिका",

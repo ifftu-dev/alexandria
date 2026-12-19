@@ -17,6 +17,9 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@/composables/useLocalApi', () => ({ useLocalApi: () => ({ invoke: mocks.invoke }) }))
 vi.mock('@tauri-apps/api/event', () => ({ listen: mocks.listen }))
+vi.mock('@/composables/useSkillBloom', () => ({
+  useSkillBloom: () => ({ earned: () => null, aim: () => null, known: () => false, name: () => '' }),
+}))
 vi.mock('vue-router', () => ({
   useRouter: () => ({ push: mocks.push }),
 }))
