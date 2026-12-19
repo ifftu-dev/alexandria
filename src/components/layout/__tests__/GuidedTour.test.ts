@@ -132,6 +132,22 @@ it('runs the instructor tour the first time Instructor mode opens, from its own 
   expect(set).toHaveBeenCalledWith(['learner', 'instructor'])
 })
 
+it('drops a tour still waiting for its controls when the mode changes back', async () => {
+  seen.value = ['learner']
+  availableModes.value = ['learner', 'instructor']
+  placeTargets(['new', 'nav-instructor-courses', 'nav-instructor-inbox', 'section-classrooms'])
+  await render()
+  mode.value = 'instructor'
+  route.path = '/instructor'
+  await flushPromises()
+  await vi.advanceTimersByTimeAsync(300)
+  mode.value = 'learner'
+  route.path = '/home'
+  await settle()
+  expect(wrapper.find('[data-testid="tour-card"]').exists()).toBe(false)
+  expect(set).not.toHaveBeenCalled()
+})
+
 it('runs the guardian tour with children, planner, alerts and the mode switch', async () => {
   mode.value = 'guardian'
   availableModes.value = ['learner', 'guardian']

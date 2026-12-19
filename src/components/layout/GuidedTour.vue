@@ -148,8 +148,9 @@ watch(profile, () => {
   cancel()
   offered.clear()
 }, { flush: 'sync' })
-// A mode change mid-tour ends it; the new mode's tour may follow.
-watch(mode, () => { if (open.value) close() })
+// A mode change mid-tour ends it, or drops one still waiting for its
+// controls; the new mode's tour may follow.
+watch(mode, () => { if (open.value) close(); else cancel() })
 // Replays asked for elsewhere (Help) run here, in the shell's one tour.
 watch(tourRequest.requests, () => { if (!props.manualOnly) void start() })
 watch([profile, mode, () => guidance.has(mode.value), () => props.landing], ([id, which, seen, landing]) => {
