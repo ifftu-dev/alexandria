@@ -533,8 +533,8 @@ async function loadHome() {
 <template>
   <div>
     <!-- Greeting -->
-    <div class="mb-6 flex flex-wrap items-start justify-between gap-4">
-      <div>
+    <div class="mb-6 flex items-start justify-between gap-3">
+      <div class="min-w-0">
         <h1 class="home-greeting">
           {{ greeting }}{{ firstName ? `, ${firstName}` : '' }}
         </h1>
@@ -542,17 +542,19 @@ async function loadHome() {
           {{ p2pStatus?.is_running ? t('network.appOnline') : p2pStatus != null ? t('network.appOffline') : t('network.appStarting') }}
         </p>
       </div>
-      <div class="flex flex-wrap items-center gap-3">
+      <div class="flex shrink-0 items-center gap-2">
         <HomeQuickActions :teaching="isInstructorMode" />
-        <RouterLink class="text-sm text-primary underline" to="/safety/help">{{ t('guardian.safety.help') }}</RouterLink>
-        <AppButton
-          variant="outline"
-          size="xs"
+        <button
+          type="button"
+          class="pressable grid size-11 place-items-center rounded-xl border border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground md:size-10"
+          :aria-label="$t('settings.dashboard.customizeButton')"
+          :title="$t('settings.dashboard.customizeButton')"
+          aria-haspopup="dialog"
           data-testid="home-customize-btn"
           @click="showCustomizeHome = true"
         >
-          {{ $t('settings.dashboard.customizeButton') }}
-        </AppButton>
+          <svg class="size-[1.125rem]" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 4.3c.4-1.8 2.9-1.8 3.4 0a1.7 1.7 0 0 0 2.6 1.1c1.5-.9 3.3.8 2.4 2.4a1.7 1.7 0 0 0 1 2.5c1.9.5 1.9 3 0 3.4a1.7 1.7 0 0 0-1 2.6c.9 1.5-.9 3.3-2.4 2.4a1.7 1.7 0 0 0-2.6 1c-.5 1.9-3 1.9-3.4 0a1.7 1.7 0 0 0-2.6-1c-1.5.9-3.3-.9-2.4-2.4a1.7 1.7 0 0 0-1-2.6c-1.9-.4-1.9-2.9 0-3.4a1.7 1.7 0 0 0 1-2.5c-.9-1.6.9-3.3 2.4-2.4a1.7 1.7 0 0 0 2.6-1.1z" /><circle cx="12" cy="12" r="3" /></svg>
+        </button>
       </div>
     </div>
 
@@ -632,7 +634,7 @@ async function loadHome() {
           </div>
           <div class="home-hero-text min-w-0 text-start">
             <p class="home-hero-eyebrow">{{ heroAction.eyebrow }}</p>
-            <p class="home-hero-title">{{ heroAction.title }}</p>
+            <p class="home-hero-title descender-room">{{ heroAction.title }}</p>
             <p v-if="heroMeta && (heroMeta.percent || heroMeta.next)" class="home-hero-meta" data-testid="home-resume-meta">
               <strong v-if="heroMeta.percent">{{ heroMeta.percent }}</strong>
               <template v-if="heroMeta.left"><span aria-hidden="true"> · </span>{{ heroMeta.left }}</template>
@@ -771,7 +773,7 @@ async function loadHome() {
           @click="openGoalModal(t)"
         >
           <div class="min-w-0 flex-1 text-start">
-            <p class="truncate text-sm font-medium text-foreground group-hover:text-primary">
+            <p class="descender-room truncate text-sm font-medium text-foreground group-hover:text-primary">
               {{ t.label }}
             </p>
             <!-- Progress: the goal skill's Bloom steps, and how many of its path's skills are earned. -->
@@ -1246,7 +1248,8 @@ async function loadHome() {
   color: inherit;
 }
 .home-hero-title {
-  margin-top: 0.15rem;
+  /* With .descender-room's -0.2em, keeps the 0.15rem gap under the eyebrow. */
+  margin-top: calc(0.15rem - 0.2em);
   font-size: 1.1rem;
   font-weight: 600;
   line-height: 1.25;

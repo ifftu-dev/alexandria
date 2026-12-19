@@ -1,13 +1,28 @@
 {
   "quick": {
-    "title": "Acciones rápidas",
     "plan": "Planificar una tutoría",
     "proposal": "Debatir una propuesta de gobernanza",
     "outline": "Cambio propuesto\n\nPor qué importa\n\nCómo funcionaría",
     "privatePlan": "Solo en este dispositivo. Inicia la sesión aquí a la hora prevista y comparte la invitación. No se envían invitaciones automáticamente.",
     "when": "Fecha y hora locales",
     "future": "Elige una hora futura.",
-    "unavailable": "Planes no disponibles. Inténtalo de nuevo."
+    "unavailable": "Planes no disponibles. Inténtalo de nuevo.",
+    "new": "Nuevo",
+    "groups": {
+      "create": "Crear",
+      "schedule": "Programar y debatir"
+    },
+    "items": {
+      "goal": "Objetivo",
+      "joinClassroom": "Unirse a un aula",
+      "joinTutoring": "Unirse a una sesión de tutoría",
+      "discussion": "Debate",
+      "course": "Curso",
+      "tutorial": "Tutorial",
+      "classroom": "Aula",
+      "tutoringSession": "Sesión de tutoría",
+      "proposal": "Propuesta"
+    }
   },
   "home": {
     "greeting": {
