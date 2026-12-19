@@ -284,6 +284,7 @@
   },
   "activation": {
     "thisDevice": "This device",
+    "you": "You",
     "someone": {
       "guardian": "your guardian",
       "child": "your child"
@@ -329,6 +330,8 @@
       "confirmTitle": "Is {name} your guardian?",
       "confirmTitleUnnamed": "Is this your guardian?",
       "confirmBody": "Check that {name}'s screen shows these same three pictures.",
+      "consentShort": "Saying yes shares your name and learning updates with {name}.",
+      "consentMore": "What {name} will see",
       "yes": "Yes, {name} is my guardian",
       "yesUnnamed": "Yes, this is my guardian",
       "no": "No, that's not them",

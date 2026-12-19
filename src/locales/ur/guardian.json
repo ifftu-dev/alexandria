@@ -284,6 +284,7 @@
   },
   "activation": {
     "thisDevice": "یہ آلہ",
+    "you": "آپ",
     "someone": {
       "guardian": "آپ کے سرپرست",
       "child": "آپ کا بچہ"
@@ -329,6 +330,8 @@
       "confirmTitle": "کیا {name} آپ کے سرپرست ہیں؟",
       "confirmTitleUnnamed": "کیا یہ آپ کے سرپرست ہیں؟",
       "confirmBody": "دیکھیں کہ {name} کی اسکرین پر یہی تین تصویریں ہیں۔",
+      "consentShort": "ہاں کہنے پر {name} کو آپ کا نام اور پڑھائی کی خبریں ملیں گی۔",
+      "consentMore": "{name} کیا دیکھ سکیں گے",
       "yes": "ہاں، {name} میرے سرپرست ہیں",
       "yesUnnamed": "ہاں، یہ میرے سرپرست ہیں",
       "no": "نہیں، یہ وہ نہیں ہیں",

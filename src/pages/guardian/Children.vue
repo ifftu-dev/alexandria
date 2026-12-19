@@ -189,9 +189,9 @@ function statusLabel(status: string): string {
     <p v-if="readError" role="status">{{ $t('guardian.notebook.unavailable') }}</p>
     <div class="flex flex-wrap items-center justify-between gap-3">
       <AppTabs v-model="activeTab" class="notebook-tabs" :tabs="tabs" />
-      <div v-if="hasNotebooks || guardianEntries.length || activeTab !== 'notebooks' || readError" class="flex flex-wrap gap-2">
-        <RouterLink to="/guardian/local-child" class="flex min-h-11 items-center rounded-lg border border-border px-3 py-2 text-sm hover:bg-muted">{{ $t('guardian.notebook.createLocal') }}</RouterLink>
-        <AppButton @click="startAdding()">{{ $t('guardian.children.linkChild') }}</AppButton>
+      <div v-if="hasNotebooks || guardianEntries.length || activeTab !== 'notebooks' || readError" class="flex w-full flex-wrap gap-2 sm:w-auto" data-testid="notebook-actions">
+        <RouterLink to="/guardian/local-child" class="flex min-h-11 min-w-0 flex-auto items-center justify-center rounded-lg border border-border px-3 py-2 text-center text-sm hover:bg-muted sm:flex-none">{{ $t('guardian.notebook.createLocal') }}</RouterLink>
+        <AppButton class="flex-auto sm:flex-none" @click="startAdding()">{{ $t('guardian.children.linkChild') }}</AppButton>
       </div>
     </div>
     <section v-if="activeTab === 'planner'" role="tabpanel">

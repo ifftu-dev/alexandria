@@ -36,6 +36,8 @@ for (const width of [390, 1200]) {
       if (pending) {
         await expect(page).toHaveURL(/\/guardian-gate$/)
         await expect(page.getByRole('heading', { name: 'Is Sam your guardian?' })).toBeVisible()
+        await expect(page.getByText('Saying yes shares your name and learning updates with Sam.')).toBeVisible()
+        await page.getByText('What Sam will see').click()
         await expect(page.getByText(/They can see updates such as a completed reading lesson/).last()).toBeVisible()
         await page.getByRole('button', { name: 'Yes, Sam is my guardian' }).click()
         await expect(page.getByRole('heading', { name: 'Linking you with Sam…' })).toBeVisible()

@@ -13,7 +13,7 @@ const invoke = vi.hoisted(() => vi.fn())
 const start = vi.hoisted(() => vi.fn(async () => {}))
 vi.mock('@/composables/useLocalApi', () => ({ useLocalApi: () => ({ invoke }) }))
 vi.mock('@/composables/useProfiles', () => ({
-  useProfiles: () => ({ activeProfile: ref(null), lockProfile: vi.fn() }),
+  useProfiles: () => ({ activeProfile: ref(null), activeIdentity: ref(null), lockProfile: vi.fn() }),
   onProfileLocked: vi.fn(),
   onProfileReady: vi.fn(),
 }))

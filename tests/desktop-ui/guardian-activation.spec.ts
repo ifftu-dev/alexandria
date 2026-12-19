@@ -59,8 +59,19 @@ for (const width of [360, 1280]) {
         await expect(page.getByText('did:')).toHaveCount(0)
         if (step === 'confirm') {
           await expect(page.getByTestId('activation-pictures')).toHaveText(/Fox.*Kite.*Pear/)
-          await expect(page.getByRole('button', { name: 'Yes, Sam is my guardian' })).toBeVisible()
-          await expect(page.getByRole('button', { name: "No, that's not them" })).toBeVisible()
+          // Yes and No sit above the fold; the full disclosure opens on tap.
+          await expect(page.getByRole('button', { name: 'Yes, Sam is my guardian' })).toBeInViewport({ ratio: 1 })
+          await expect(page.getByRole('button', { name: "No, that's not them" })).toBeInViewport({ ratio: 1 })
+          await expect(page.getByText('Saying yes shares your name and learning updates with Sam.')).toBeVisible()
+          const consent = page.getByTestId('activation-consent')
+          const fullText = consent.getByText(/this adult receives your name, date of birth/)
+          await expect(fullText).toBeHidden()
+          await save(page, `child-${step}-${device}-${theme}`)
+          await consent.getByText('What Sam will see').click()
+          await expect(fullText).toBeVisible()
+          await save(page, `child-${step}-open-${device}-${theme}`)
+          await noSidewaysScroll(page)
+          continue
         }
         if (step === 'away') {
           await expect(page.getByText(/Seen 3 min(utes)? ago/)).toBeVisible()
@@ -104,6 +115,23 @@ for (const width of [360, 1280]) {
         if (step === 'confirm') await expect(tracker.getByTestId('activation-pictures')).toHaveText(/Fox.*Kite.*Pear/)
         if (step === 'linked') await expect(tracker.getByRole('button', { name: "Open Asha's notebook" })).toBeVisible()
         if (step === 'away') await expect(tracker.getByRole('button', { name: 'Try now' })).toBeVisible()
+        await expect(tracker.getByTestId('activation-me').first()).toHaveText('Motion learner')
+        if (step !== 'code') {
+          // Both notebook actions show in full, wrapping rather than clipping.
+          for (const action of [page.getByRole('link', { name: 'Create a local notebook' }), page.getByRole('button', { name: 'Link child', exact: true })]) {
+            const box = await action.boundingBox()
+            expect(box && box.x >= 0 && box.x + box.width <= width).toBe(true)
+            expect(await action.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+            // Scrolled to, nothing on top of it: the tab bar and Ask button leave it clear.
+            expect(await action.evaluate((el) => {
+              el.scrollIntoView({ block: 'center' })
+              const r = el.getBoundingClientRect()
+              const mid = r.top + r.height / 2
+              return [[r.left + 6, mid], [r.right - 6, mid], [r.left + r.width / 2, r.top + 4], [r.left + r.width / 2, r.bottom - 4]]
+                .every(([x, y]) => el.contains(document.elementFromPoint(x!, y!)))
+            })).toBe(true)
+          }
+        }
         await expect(tracker.getByText('did:')).toHaveCount(0)
         await noSidewaysScroll(page)
         await tracker.scrollIntoViewIfNeeded()

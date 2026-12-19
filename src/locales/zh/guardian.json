@@ -284,6 +284,7 @@
   },
   "activation": {
     "thisDevice": "本设备",
+    "you": "你",
     "someone": {
       "guardian": "你的监护人",
       "child": "你的孩子"
@@ -329,6 +330,8 @@
       "confirmTitle": "{name}是你的监护人吗？",
       "confirmTitleUnnamed": "这是你的监护人吗？",
       "confirmBody": "确认{name}的屏幕上显示的是同样的三张图片。",
+      "consentShort": "选择“是”后，{name}会收到你的名字和学习动态。",
+      "consentMore": "{name}会看到什么",
       "yes": "是的，{name}是我的监护人",
       "yesUnnamed": "是的，这是我的监护人",
       "no": "不，不是这个人",

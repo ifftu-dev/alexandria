@@ -284,6 +284,7 @@
   },
   "activation": {
     "thisDevice": "এই ডিভাইস",
+    "you": "তুমি",
     "someone": {
       "guardian": "তোমার অভিভাবক",
       "child": "আপনার সন্তান"
@@ -329,6 +330,8 @@
       "confirmTitle": "{name} কি তোমার অভিভাবক?",
       "confirmTitleUnnamed": "ইনি কি তোমার অভিভাবক?",
       "confirmBody": "দেখে নাও {name}-এর স্ক্রিনেও এই একই তিনটি ছবি আছে।",
+      "consentShort": "হ্যাঁ বললে {name} তোমার নাম আর শেখার খবর পাবেন।",
+      "consentMore": "{name} কী কী দেখবেন",
       "yes": "হ্যাঁ, {name} আমার অভিভাবক",
       "yesUnnamed": "হ্যাঁ, ইনি আমার অভিভাবক",
       "no": "না, ইনি সেই মানুষ নন",

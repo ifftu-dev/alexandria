@@ -42,7 +42,7 @@ const emit = defineEmits<{
 
 const { t, locale } = useI18n()
 const router = useRouter()
-const { activeProfile } = useProfiles()
+const { activeProfile, activeIdentity } = useProfiles()
 const { acceptInvite } = useGuardian()
 const { now, decide, retry } = useGuardianActivation()
 
@@ -68,7 +68,19 @@ function sentence(text: string): string {
   return text ? text.charAt(0).toLocaleUpperCase(locale.value) + text.slice(1) : text
 }
 
-const myName = computed(() => activeProfile.value?.display_name || t('guardian.activation.thisDevice'))
+/** This device's person: display name, then @username, then a neutral "You". */
+const myName = computed(() =>
+  activeIdentity.value?.display_name || activeProfile.value?.display_name
+    || (activeIdentity.value?.username ? `@${activeIdentity.value.username}` : '')
+    || t('guardian.activation.you'))
+const myNamed = computed(() => !!(activeIdentity.value?.display_name || activeProfile.value?.display_name || activeIdentity.value?.username))
+const myInitial = computed(() => (myNamed.value ? Array.from(myName.value.replace(/^@/, ''))[0]?.toLocaleUpperCase(locale.value) ?? '' : ''))
+/** A chosen picture or emoji; the default identicon and plain smiley count as none. */
+const myAvatar = computed(() => {
+  const avatar = activeProfile.value?.avatar
+  if (!avatar || avatar.kind === 'identicon' || (avatar.kind === 'emoji' && avatar.value === '🙂')) return null
+  return avatar
+})
 /** The other person's name, or a neutral "your guardian" / "your child". */
 const otherName = computed(() =>
   props.entry?.other_name
@@ -199,18 +211,21 @@ function openNotebook() {
       <div class="person">
         <div class="avatar">
           <ProfileAvatar
-            v-if="activeProfile"
-            :avatar="activeProfile.avatar"
+            v-if="activeProfile && myAvatar"
+            :avatar="myAvatar"
             :color="activeProfile.color"
-            :fallback-name="activeProfile.display_name"
+            :fallback-name="myName"
             :seed="activeProfile.id"
             :size="52"
           />
-          <span v-else class="avatar-blank"><svg class="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 20c1.5-3.5 4.5-5 8-5s6.5 1.5 8 5" stroke-linecap="round" /></svg></span>
+          <span v-else class="avatar-blank" :class="isChild ? 'other-child' : 'other-adult'">
+            <span v-if="myInitial">{{ myInitial }}</span>
+            <svg v-else class="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 20c1.5-3.5 4.5-5 8-5s6.5 1.5 8 5" stroke-linecap="round" /></svg>
+          </span>
           <span class="dot dot-open presence-pulse" />
         </div>
-        <div class="text-sm font-semibold text-foreground max-w-full break-words line-clamp-2">{{ myName }}</div>
-        <div v-if="activeProfile?.display_name" class="text-xs text-muted-foreground">{{ $t('guardian.activation.thisDevice') }}</div>
+        <div class="text-sm font-semibold text-foreground max-w-full break-words line-clamp-2" data-testid="activation-me">{{ myName }}</div>
+        <div class="text-xs text-muted-foreground">{{ $t('guardian.activation.thisDevice') }}</div>
       </div>
 
       <div class="connector" :data-kind="connector" aria-hidden="true">
@@ -292,8 +307,12 @@ function openNotebook() {
           <div class="words" data-testid="activation-pictures">
             <span v-for="p in pictures" :key="p.key" class="word"><span class="text-2xl" aria-hidden="true">{{ p.emoji }}</span>{{ p.word }}</span>
           </div>
-          <p class="pnote">{{ $t('guardian.consent.identity') }} {{ $t('learn.notebook.activeExample') }}</p>
-          <div class="flex flex-wrap gap-2">
+          <p class="pnote">{{ sentence($t('guardian.activation.child.consentShort', { name: otherName })) }}</p>
+          <details class="disclosure" data-testid="activation-consent">
+            <summary>{{ sentence($t('guardian.activation.child.consentMore', { name: otherName })) }}</summary>
+            <p class="pnote">{{ $t('guardian.consent.identity') }} {{ $t('learn.notebook.activeExample') }}</p>
+          </details>
+          <div class="choice">
             <AppButton :disabled="busy" @click="answer(true)">{{ named ? $t('guardian.activation.child.yes', { name: otherName }) : $t('guardian.activation.child.yesUnnamed') }}</AppButton>
             <AppButton variant="outline" :disabled="busy" @click="answer(false)">{{ $t('guardian.activation.child.no') }}</AppButton>
           </div>
@@ -409,7 +428,7 @@ function openNotebook() {
 .person { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 5.5rem; flex-shrink: 0; text-align: center; min-width: 0; }
 .avatar { position: relative; width: 3.25rem; height: 3.25rem; border-radius: 9999px; display: grid; place-items: center; margin-bottom: 6px; }
 .other { font-size: 1.2rem; font-weight: 700; }
-.avatar-blank { width: 100%; height: 100%; border-radius: inherit; display: grid; place-items: center; color: var(--color-muted-foreground); background: var(--color-muted); }
+.avatar-blank { width: 100%; height: 100%; border-radius: inherit; display: grid; place-items: center; font-size: 1.2rem; font-weight: 700; }
 .other-adult { color: var(--color-primary-foreground); background: var(--color-primary); }
 .other-child { color: var(--color-success); background: color-mix(in oklab, var(--color-success) 14%, transparent); }
 .dot { position: absolute; right: 1px; bottom: 1px; width: 14px; height: 14px; border-radius: 9999px; box-shadow: 0 0 0 3px var(--color-card); }
@@ -460,6 +479,14 @@ function openNotebook() {
 .codebox-empty { height: 2.4rem; }
 .input { min-height: 2.75rem; border-radius: .55rem; border: 1px solid var(--color-border); background: var(--color-card); padding: 0 .8rem; font-size: .875rem; color: var(--color-foreground); }
 .input:focus { outline: 2px solid color-mix(in oklab, var(--color-primary) 45%, transparent); outline-offset: 1px; }
+.disclosure { margin-top: -.35rem; }
+.disclosure summary { cursor: pointer; width: fit-content; font-size: .8rem; font-weight: 600; color: var(--color-primary); border-radius: .3rem; }
+.disclosure summary:focus-visible { outline: 2px solid color-mix(in oklab, var(--color-primary) 45%, transparent); outline-offset: 2px; }
+.disclosure[open] summary { margin-bottom: .35rem; }
+/* Yes and No side by side on a phone, so both stay above the fold. */
+.choice { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+.choice :deep(.btn) { padding-inline: .75rem; text-align: center; overflow-wrap: anywhere; }
+@media (min-width: 640px) { .choice { display: flex; flex-wrap: wrap; } }
 .words { display: flex; gap: .5rem; }
 .word { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: .6rem .3rem; border-radius: .75rem; background: var(--color-card); border: 1px solid var(--color-border); font-size: .8rem; font-weight: 600; color: var(--color-foreground); text-align: center; overflow-wrap: anywhere; }
 .spin { width: 1rem; height: 1rem; border-radius: 9999px; border: 2px solid color-mix(in oklab, var(--color-primary) 25%, transparent); border-top-color: var(--color-primary); animation: tracker-spin .8s linear infinite; flex-shrink: 0; }

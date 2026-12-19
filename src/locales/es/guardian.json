@@ -284,6 +284,7 @@
   },
   "activation": {
     "thisDevice": "Este dispositivo",
+    "you": "Tú",
     "someone": {
       "guardian": "tu tutor",
       "child": "tu hijo o hija"
@@ -329,6 +330,8 @@
       "confirmTitle": "¿Es {name} tu tutor?",
       "confirmTitleUnnamed": "¿Es tu tutor?",
       "confirmBody": "Comprueba que la pantalla de {name} muestra estas mismas tres imágenes.",
+      "consentShort": "Si dices que sí, {name} recibirá tu nombre y tus avances.",
+      "consentMore": "Lo que verá {name}",
       "yes": "Sí, {name} es mi tutor",
       "yesUnnamed": "Sí, es mi tutor",
       "no": "No, no es esa persona",
