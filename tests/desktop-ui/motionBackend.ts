@@ -22,7 +22,7 @@ import type { SettingEntry } from '@/composables/useSettings'
  * finishes the first reading so the enrolled course shows progress; `covers`
  * gives courses their cover artwork by id (and adds two more catalog items).
  */
-export function motionBackend({ tour = false, inCall = true, theme = 'light', locale = 'en', instructor = false, callKind = 'tutoring', motion, developerBuild = false, previewPack = null, persistSettingsKey = null, chatEntry, homeLayout, started = false, covers = null }: {
+export function motionBackend({ tour = false, tourSeen = [], guardian = false, inCall = true, theme = 'light', locale = 'en', instructor = false, callKind = 'tutoring', motion, developerBuild = false, previewPack = null, persistSettingsKey = null, chatEntry, homeLayout, started = false, covers = null }: {
   chatEntry?: string
   homeLayout?: string
   started?: boolean
@@ -36,6 +36,10 @@ export function motionBackend({ tour = false, inCall = true, theme = 'light', lo
   instructor?: boolean
   motion?: 'system' | 'reduced' | 'off'
   tour?: boolean
+  /** First-run guides already seen (`ui.tour_seen`), e.g. `['learner']`. */
+  tourSeen?: string[]
+  /** A parent account in guardian mode, with one linked child. */
+  guardian?: boolean
   persistSettingsKey?: string | null
 } = {}) {
   // Teaching teams: one co-instructor on the sorting course, three on graph search.
@@ -142,14 +146,14 @@ export function motionBackend({ tour = false, inCall = true, theme = 'light', lo
     key, scope, category: '', label: key, description: '', kind, default_value: value, current_value: value, is_default: true,
   })
   const settings: SettingEntry[] = [
-    ...(tour ? [entry('ui.tour_seen', 'device', 'bool', 'false')] : []),
+    ...(tour ? [{ ...entry('ui.tour_seen', 'device', 'json', '[]'), current_value: JSON.stringify(tourSeen), is_default: tourSeen.length === 0 }] : []),
     ...(previewPack ? [entry('ui.search_pack_offer_seen', 'device', 'bool', 'false')] : []),
     ...(developerBuild ? [entry('dev.local_decisions_only', 'device', 'bool', 'false')] : []),
     entry('chat.auto_titles', 'sync', 'bool', 'true'),
     entry('learner.targets', 'sync', 'json', JSON.stringify(goals)),
     entry('tutoring.planned_sessions', 'device', 'json', '[]'),
     // Learner is the app default: instructor mode is a stored choice, as it is on a device.
-    { ...entry('ui.active_mode', 'device', 'string', 'learner'), current_value: instructor ? 'instructor' : 'learner', is_default: !instructor },
+    { ...entry('ui.active_mode', 'device', 'string', 'learner'), current_value: guardian ? 'guardian' : instructor ? 'instructor' : 'learner', is_default: !instructor && !guardian },
     entry('ui.theme', 'sync', 'string', theme),
     entry('ui.sidebar_collapsed', 'sync', 'bool', 'false'),
     entry('user.language', 'sync', 'string', locale),
@@ -321,7 +325,7 @@ export function motionBackend({ tour = false, inCall = true, theme = 'light', lo
     get_incompatible_profile_data: null, get_profile_cleanup_required: false, list_profiles: tour ? [{ id: 'profile-motion', display_name: 'Motion learner', avatar: { kind: 'emoji', value: '🌱' }, color: '#6366f1' }] : [],
     safety_help_refresh: { contacts: [], requests: [], untested: [], can_provision: false, endpoint: null },
     get_active_profile_id: 'profile-motion', get_profile_session_token: 'session-motion', get_profile: identity,
-    get_account_status: { roles: ['learner', 'instructor'], activation_state: 'active', is_minor: false },
+    get_account_status: { roles: guardian ? ['learner', 'instructor', 'parent'] : ['learner', 'instructor'], activation_state: 'active', is_minor: false },
     get_local_did: 'did:fixture:motion', 'plugin:event|listen': 1, hydrate_catalog_courses: 0,
     list_courses: courses, list_enrollments: enrollments, list_skills: skills, list_goal_templates: templates,
     get_reputation: [], get_course_completion_status: { ready: false, missing_elements: [], required_count: 0, preview: null },

@@ -1,13 +1,28 @@
 {
   "quick": {
-    "title": "快捷操作",
     "plan": "安排辅导课",
     "proposal": "讨论治理提案",
     "outline": "建议的变更\n\n重要性\n\n实施方式",
     "privatePlan": "仅保存在本设备上。请在预定时间从此处开始辅导，然后分享邀请。系统不会自动发送邀请。",
     "when": "本地日期和时间",
     "future": "请选择未来的时间。",
-    "unavailable": "暂无辅导计划，请重试。"
+    "unavailable": "暂无辅导计划，请重试。",
+    "new": "新建",
+    "groups": {
+      "create": "创建",
+      "schedule": "安排与讨论"
+    },
+    "items": {
+      "goal": "目标",
+      "joinClassroom": "加入课堂",
+      "joinTutoring": "加入辅导课",
+      "discussion": "讨论",
+      "course": "课程",
+      "tutorial": "教程",
+      "classroom": "课堂",
+      "tutoringSession": "辅导课",
+      "proposal": "提案"
+    }
   },
   "home": {
     "greeting": {

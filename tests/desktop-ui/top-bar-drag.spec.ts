@@ -159,7 +159,7 @@ for (const theme of ['light', 'dark']) {
     const instructor = bar.getByRole('radio', { name: 'Instructor' })
     const chat = button('Chat')
     await expect(bar).toHaveAccessibleName('')
-    for (const control of [sidebar, button('Open search'), learner, instructor, button(/Notifications/), chat, button(/Current theme/), button(/Account menu/)]) {
+    for (const control of [sidebar, button('Open search'), learner, instructor, button('Help and safety'), button(/Notifications/), chat, button(/Current theme/), button(/Account menu/)]) {
       await page.keyboard.press('Tab')
       await expect(control).toBeFocused()
     }

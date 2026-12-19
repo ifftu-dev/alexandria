@@ -29,6 +29,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useSentinel } from '@/composables/useSentinel'
+import SentinelIntro from '@/components/integrity/SentinelIntro.vue'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { useCameraPresence } from '@/composables/useCameraPresence'
 import { announceCredentialsChanged } from '@/composables/credentialEvents'
@@ -477,6 +478,7 @@ async function checkAgain() {
       <p class="text-sm text-muted-foreground">
         {{ $t('learn.hosted.intro', { org: terms.terms.organisation, items: terms.terms.items }) }}
       </p>
+      <SentinelIntro />
       <ul class="list-disc space-y-1.5 rounded-lg border border-border bg-card p-3 ps-8 text-sm text-foreground" data-testid="hosted-statements">
         <li v-for="(statement, i) in terms.terms.statements" :key="i">{{ statement }}</li>
       </ul>

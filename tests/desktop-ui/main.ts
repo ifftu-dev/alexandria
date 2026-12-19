@@ -4,6 +4,7 @@ import { createMemoryHistory, createWebHashHistory, createRouter, RouterView } f
 import { i18n, setActiveLocale } from '@/i18n'
 import { loadLocaleMessages } from '@/i18n/loadLocale'
 import { directionOf, isAppLocale } from '@/locales/meta'
+import '@/assets/fonts.css'
 import '@/assets/css/main.css'
 import type { Channel } from '@tauri-apps/api/core'
 import type { AppNotification, GoalTemplate, P2PStatus, PackageDescription, PersonhoodLabStatus } from '@/types'
@@ -253,6 +254,8 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
     : initialPath.startsWith('/interviews/') ? 'interview_assistant' : 'tutoring'
   const surfaces = motionBackend({
     tour: params.has('tour'),
+    tourSeen: params.get('tourSeen')?.split(',').filter(Boolean) ?? [],
+    guardian: params.get('mode') === 'guardian',
     developerBuild: params.has('developer'), previewPack: params.get('previewPack'),
     callKind,
     inCall: params.get('call') !== 'off',
@@ -278,6 +281,23 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
     : null
   const backend = { ...surfaces, invoke: instructorInvoke ?? (skillsData === 'full' || skillsData === 'empty'
     ? (await import('./skillsBackend')).skillsBackend(baseInvoke, skillsData === 'empty') : baseInvoke) }
+  // A full skill atlas with a third of the first 90 skills earned, so the
+  // sidebar graph and its legend render at realistic density.
+  if (params.has('richAtlas')) {
+    const { atlasBackend } = await import('./atlasBackend')
+    const atlas = atlasBackend(null)
+    const ATLAS = new Set(['list_subject_fields', 'list_subjects', 'list_skills', 'list_skill_graph_edges', 'list_skill_graph_relations', 'get_my_skill_graph', 'list_derived_states', 'list_credentials', 'get_skill', 'get_local_did'])
+    const inner = backend.invoke
+    const earned = atlas.skills.filter((_, i) => i < 90 && i % 3 === 0)
+    const vc = (skillId: string) => ({ '@context': [], id: `vc-${skillId}`, type: ['VerifiableCredential'], issuer: 'did:fixture:issuer', validFrom: '2026-10-27T00:00:00Z',
+      credentialSubject: { id: 'did:fixture:profile-a', skillId, level: 3, score: 1 },
+      proof: [{ type: '', cryptosuite: '', created: '', verificationMethod: '', proofPurpose: '', proofValue: '' }] })
+    backend.invoke = (command: string, args?: Record<string, unknown>) => {
+      if (command === 'list_derived_states') return Promise.resolve(earned.map(s => ({ skill_id: s.id, level: 3, confidence: 0.8, trust_score: 0.7, unique_issuer_clusters: 1, active_evidence_count: 1, sources: [`vc-${s.id}`] })))
+      if (command === 'list_credentials') return Promise.resolve(earned.filter(s => !args?.skillId || s.id === args.skillId).map(s => vc(s.id)))
+      return ATLAS.has(command) ? atlas.invoke(command, args) : inner(command, args)
+    }
+  }
   // Backend events: listeners are kept by event name, so the spec can emit.
   const callbacks = new Map<number, (message: unknown) => void>()
   const listeners = new Map<string, number[]>()

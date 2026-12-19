@@ -143,37 +143,127 @@
   "tour": {
     "title": "Cómo funciona Alexandria",
     "skip": "Omitir",
-    "family": {
-      "title": "Planifiquen la semana juntos",
-      "body": "Vincula a un menor o crea un cuaderno local. Añade una actividad al plan familiar y revisen juntos el progreso."
-    },
-    "teach": {
-      "title": "Reúne a tu clase",
-      "body": "Crea una clase e invita a estudiantes. Cambia a Instructor para publicar un tutorial breve o crear un curso."
-    },
-    "learn": {
-      "title": "¿Qué aprenderás primero?",
-      "body": "Elige una meta para trazar tu ruta de aprendizaje. Repite este recorrido desde el menú de tu perfil."
-    },
-    "network": {
-      "title": "Una red entre pares",
-      "body": "Alexandria conecta dispositivos entre sí. Las publicaciones llegan a la clase, aunque quienes estén sin conexión pueden recibirlas más tarde. Conectarse consume datos."
-    },
-    "privacy": {
-      "title": "Tu perfil está aquí",
-      "body": "No hay copia automática en la nube. Haz una copia antes de cambiar de dispositivo. En Privacidad decides qué ven los demás."
-    },
-    "skills": {
-      "title": "Explora las habilidades",
-      "body": "Sigue las conexiones del grafo para descubrir los requisitos previos y elegir qué aprender después."
-    },
-    "proof": {
-      "title": "¿Qué respalda una habilidad?",
-      "body": "Los resultados de pruebas, avales y certificados oficiales aportan distintas pruebas. Revisa qué compartes y con quién."
-    },
     "sentinel": {
       "title": "Conoce Sentinel",
-      "body": "Algunas evaluaciones verifican la integridad en tu dispositivo. Los datos brutos de cámara y escritura se quedan aquí. Revisa los requisitos antes de empezar."
+      "body": "Algunas evaluaciones verifican la integridad en tu dispositivo. Los datos brutos de cámara y escritura se quedan aquí. Revisa los requisitos antes de empezar.",
+      "dismiss": "Entendido"
+    },
+    "progress": "{current} de {total}",
+    "stops": {
+      "learnerResume": {
+        "title": "Retoma donde lo dejaste",
+        "body": "Tu curso más reciente, cuánto llevas y qué sigue."
+      },
+      "learnerCourses": {
+        "title": "Tus cursos",
+        "body": "Todo lo que estás cursando. La barra muestra tu avance; la etiqueta, cuánto dura."
+      },
+      "learnerSkills": {
+        "title": "Habilidades y credenciales",
+        "body": "Lo que has obtenido, la evidencia de cada habilidad y lo que compartes."
+      },
+      "learnerGraph": {
+        "title": "Tu grafo de habilidades",
+        "body": "Las habilidades obtenidas se iluminan; las líneas muestran a qué conduce cada una. Amplíalo para explorar."
+      },
+      "learnerSwitchTeach": {
+        "title": "Aprender o enseñar",
+        "body": "Cambia a Instructor para crear cursos y dirigir aulas. Cada modo tiene su propia barra lateral."
+      },
+      "learnerSwitchFamily": {
+        "title": "Aprender o familia",
+        "body": "Cambia a Tutor para seguir el aprendizaje de tus hijos. Cada modo tiene su propia barra lateral."
+      },
+      "learnerSearch": {
+        "title": "Encuentra lo que sea",
+        "body": "Busca habilidades, cursos y personas desde cualquier lugar."
+      },
+      "learnerAsk": {
+        "title": "Preguntar",
+        "body": "Haz una pregunta sobre lo que estás aprendiendo, desde cualquier pantalla."
+      },
+      "learnerMore": {
+        "title": "Habilidades y más",
+        "body": "Tus habilidades, credenciales y grafo de habilidades están en Más, junto con objetivos y ajustes."
+      },
+      "learnerProfile": {
+        "title": "Tu menú de perfil",
+        "body": "Abre Ayuda, los ajustes o este recorrido de nuevo desde aquí."
+      },
+      "learnerProfileTeach": {
+        "title": "Aprender o enseñar",
+        "body": "Tu menú de perfil cambia a Instructor, abre Ayuda y repite este recorrido."
+      },
+      "learnerProfileFamily": {
+        "title": "Aprender o familia",
+        "body": "Tu menú de perfil cambia a Tutor, abre Ayuda y repite este recorrido."
+      },
+      "instructorNew": {
+        "title": "Empieza algo nuevo",
+        "body": "Crea un curso, un tutorial o un aula, o programa una sesión de tutoría."
+      },
+      "instructorCourses": {
+        "title": "Tus cursos",
+        "body": "Borradores y cursos publicados, con cómo les va a los estudiantes."
+      },
+      "instructorInbox": {
+        "title": "Bandeja de entrada",
+        "body": "Entregas y solicitudes que esperan tu revisión."
+      },
+      "instructorClasses": {
+        "title": "Tus aulas",
+        "body": "Cada clase con sus miembros. Abre una para publicar o programar una sesión."
+      },
+      "instructorMore": {
+        "title": "Todo lo demás",
+        "body": "Aulas, equipo, flujos de trabajo y ajustes."
+      },
+      "instructorSwitch": {
+        "title": "Volver a aprender",
+        "body": "Cambia de modo aquí. Cada modo tiene su propia barra lateral e Inicio."
+      },
+      "instructorProfile": {
+        "title": "Volver a aprender",
+        "body": "Tu menú de perfil cambia de modo, abre Ayuda y repite este recorrido."
+      },
+      "guardianChildren": {
+        "title": "Mis hijos",
+        "body": "El cuaderno de cada hijo vinculado: qué aprende y cómo le va."
+      },
+      "guardianPlanner": {
+        "title": "Planificador familiar",
+        "body": "Planead actividades juntos y mirad lo que viene esta semana."
+      },
+      "guardianAlerts": {
+        "title": "Alertas",
+        "body": "Solicitudes y avisos que te necesitan, como un hijo que pide aprobación."
+      },
+      "guardianSwitch": {
+        "title": "Tu propio aprendizaje",
+        "body": "Cambia a Estudiante para tus propios cursos y habilidades. Cada modo tiene su propia barra lateral."
+      },
+      "guardianProfile": {
+        "title": "Tu propio aprendizaje",
+        "body": "Tu menú de perfil cambia a Estudiante, abre Ayuda y repite este recorrido."
+      }
+    },
+    "concepts": {
+      "title": "Qué hace distinta a Alexandria",
+      "credentials": {
+        "title": "Tus credenciales son tuyas",
+        "body": "Cada habilidad que obtienes incluye una credencial firmada guardada en este dispositivo. Tú eliges quién la ve, y cualquiera puede verificarla."
+      },
+      "peers": {
+        "title": "Los compañeros se conectan directamente",
+        "body": "No hay un servidor central. Las publicaciones y lecciones viajan entre pares, y los compañeros sin conexión se ponen al día después."
+      },
+      "graph": {
+        "title": "Las habilidades forman un grafo",
+        "body": "Cada punto es una habilidad; las líneas muestran qué va primero. Las habilidades obtenidas se rellenan, así ves qué está listo a continuación."
+      },
+      "backup": "Nada se guarda en la nube. Haz una copia de seguridad desde Ajustes antes de cambiar de dispositivo.",
+      "again": "Encuéntralo de nuevo en Ayuda.",
+      "done": "Entendido"
     }
   },
   "byline": {

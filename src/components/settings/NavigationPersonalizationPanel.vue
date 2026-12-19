@@ -249,6 +249,7 @@ const desktopGroups = computed(() => [
       id: item.id, label: t(item.labelKey), icon: item.icon,
       hidden: draft.value.desktop.hidden.includes(item.id),
       toggle: () => toggleHidden(draft.value.desktop.hidden, item.id),
+      fixed: false,
       move: (delta: number) => moveRow(draft.value.desktop.order, item.id, delta),
     })),
   },
@@ -256,11 +257,21 @@ const desktopGroups = computed(() => [
     kind: 'desktop-section' as const,
     prefix: 'section',
     title: t('settings.navigation.sidebarSections'),
-    rows: draft.value.desktop.sections.map(id => ({
+    // The skill graph is pinned below the sidebar list, so it can be hidden but not reordered.
+    rows: [
+      ...draft.value.desktop.sections.filter(id => id !== 'skill_graph'),
+      ...draft.value.desktop.sections.filter(id => id === 'skill_graph'),
+    ].map(id => ({
       id, label: sectionLabel(id), icon: getDestination(id === 'skill_graph' ? 'skills' : id)?.icon,
+      fixed: id === 'skill_graph',
       hidden: draft.value.desktop.hiddenSections.includes(id),
       toggle: () => toggleHidden(draft.value.desktop.hiddenSections, id),
-      move: (delta: number) => moveRow(draft.value.desktop.sections, id, delta),
+      move: (delta: number) => {
+        const sections = draft.value.desktop.sections
+        const movable = sections.filter(sec => sec !== 'skill_graph')
+        moveRow(movable, id, delta)
+        draft.value.desktop.sections = [...movable, ...sections.filter(sec => sec === 'skill_graph')]
+      },
     })),
   },
 ])
@@ -619,11 +630,12 @@ async function resetRoleDefaults() {
               class="sort-row flex items-center gap-1 rounded-lg border border-border/70 bg-muted/30 ps-3 pe-1 py-0.5 text-sm hover:bg-muted/70 focus-within:bg-muted/70"
               :style="rowStyle(group.kind, row.id)"
               :data-testid="group.kind + '-' + row.id"
-              :data-drop-zone="group.kind"
-              :data-drop-id="row.id"
+              :data-drop-zone="row.fixed ? undefined : group.kind"
+              :data-drop-id="row.fixed ? undefined : row.id"
               :data-placement="dragState(group.kind, row.id)"
             >
               <button
+                v-if="!row.fixed"
                 type="button"
                 class="drag-grip order-last"
                 :aria-label="t('settings.navigation.dragHandle', { label: row.label })"
@@ -636,9 +648,9 @@ async function resetRoleDefaults() {
                 <span class="grip-dots" aria-hidden="true"></span>
               </button>
               <div
-                class="flex min-w-0 flex-1 cursor-grab items-center gap-2 self-stretch select-none"
-                :class="row.hidden ? 'text-muted-foreground line-through' : 'font-medium text-foreground'"
-                @pointerdown="$event.pointerType === 'mouse' && begin(group.kind, row.id, row.label, $event)"
+                class="flex min-w-0 flex-1 items-center gap-2 self-stretch select-none"
+                :class="[row.hidden ? 'text-muted-foreground line-through' : 'font-medium text-foreground', { 'cursor-grab': !row.fixed }]"
+                @pointerdown="!row.fixed && $event.pointerType === 'mouse' && begin(group.kind, row.id, row.label, $event)"
               >
                 <svg class="size-5 shrink-0 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
                   <path v-if="row.icon" stroke-linecap="round" stroke-linejoin="round" :d="row.icon" />
@@ -647,8 +659,8 @@ async function resetRoleDefaults() {
                 <span class="py-2">{{ row.label }}</span>
               </div>
               <button
-                v-for="dir in ([-1, 1] as const)" :key="dir" type="button" class="row-control"
-                :disabled="dir === -1 ? idx === 0 : idx === group.rows.length - 1"
+                v-for="dir in (row.fixed ? [] : [-1, 1] as const)" :key="dir" type="button" class="row-control"
+                :disabled="group.rows[idx + dir]?.fixed !== false"
                 :aria-label="t(dir === -1 ? 'settings.navigation.moveUp' : 'settings.navigation.moveDown') + ' · ' + row.label"
                 :data-testid="group.prefix + (dir === -1 ? '-up-' : '-down-') + row.id"
                 @click="row.move(dir)"

@@ -38,6 +38,8 @@ const { mobileTabs, topBarPinned } = useNavigationLayout()
 const tab = computed(() =>
   mobileTabs.value.find((item) => route.path.replace(/\/$/, '') === item.path.split('?')[0]),
 )
+// Home is the app's root in every mode, even when a mode's tab bar leaves it out.
+const atRoot = computed(() => !!tab.value || route.path === '/home')
 const phonePage = usePhoneTopBar()
 const phoneHeading = ref<HTMLElement | null>(null)
 const phoneTitle = computed(() => {
@@ -267,7 +269,7 @@ const activeAvatar = computed(
       <AppBadge variant="warning" class="topbar-alpha-badge desktop-control" :title="alphaTitle">{{ $t('nav.topbar.alpha') }}</AppBadge>
 
       <button
-        v-if="!tab"
+        v-if="!atRoot"
         class="topbar-icon-btn phone-control"
         :aria-label="$t('nav.topbar.goBack')"
         :title="$t('common.actions.back')"
@@ -281,7 +283,7 @@ const activeAvatar = computed(
         ref="phoneHeading"
         tabindex="-1"
         class="phone-title truncate font-semibold"
-        :class="{ 'phone-title--root': tab }"
+        :class="{ 'phone-title--root': atRoot }"
         :title="phoneTitle"
       >{{ phoneTitle }}</h1>
 
@@ -342,7 +344,7 @@ const activeAvatar = computed(
            `.mode-switcher[data-v-…] { display: flex }` outranks `hidden`, so on
            the component itself the class did nothing and the bar overflowed a
            phone-width window. -->
-      <div class="hidden md:flex">
+      <div class="hidden md:flex" data-tour="mode-switch">
         <ModeSwitcher />
       </div>
 
@@ -357,6 +359,18 @@ const activeAvatar = computed(
         {{ p2pStatus?.is_running ? t('common.status.connected') : p2pStatus != null ? t('network.offline') : t('network.starting') }}
       </div>
 
+      <!-- Help and safety. Phones reach it from the profile menu. -->
+      <button
+        class="topbar-icon-btn desktop-control"
+        :aria-label="$t('nav.userMenu.helpSafety')"
+        :title="$t('nav.userMenu.helpSafety')"
+        data-testid="topbar-help"
+        @click="router.push('/safety/help')"
+      >
+        <svg class="w-[1.125rem] h-[1.125rem]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" /><path d="M9.5 9.2a2.6 2.6 0 0 1 5 .9c0 1.7-2.5 2.2-2.5 3.9M12 17h.01" />
+        </svg>
+      </button>
       <!-- Notifications bell: the inbox, with the unread count -->
       <button
         class="topbar-icon-btn topbar-bell relative"
@@ -443,6 +457,7 @@ const activeAvatar = computed(
         <button
           class="flex h-8 w-8 items-center justify-center rounded-full"
           :aria-label="$t('nav.userMenu.ariaLabel', { name: displayName || $t('nav.userMenu.defaultName') })"
+          data-tour="profile-menu"
           aria-haspopup="true"
           :aria-expanded="userMenuOpen"
           @click.stop="userMenuOpen = !userMenuOpen"
@@ -545,6 +560,13 @@ const activeAvatar = computed(
                 {{ $t('nav.userMenu.activityLog') }}
               </button>
 
+              <!-- Help and safety (also the top bar's ? on wider windows) -->
+              <button class="flex items-center gap-2 rounded-lg px-3 py-2 w-full text-sm text-foreground transition-colors hover:bg-muted" data-testid="menu-help" @click="navigateFromMenu('/safety/help')">
+                <svg class="h-4 w-4 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" /><path d="M9.5 9.2a2.6 2.6 0 0 1 5 .9c0 1.7-2.5 2.2-2.5 3.9M12 17h.01" />
+                </svg>
+                {{ $t('nav.userMenu.helpSafety') }}
+              </button>
               <button v-if="activeProfile && !activeProfile.local_child" class="flex items-center gap-2 rounded-lg px-3 min-h-11 w-full text-sm text-foreground hover:bg-muted" @click="userMenuOpen = false; emit('tour')">
                 <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
                   <circle cx="12" cy="12" r="9" /><path d="m16 8-2.5 5.5L8 16l2.5-5.5Z" />

@@ -51,6 +51,7 @@ function onKeydown(event: KeyboardEvent, index: number) {
       :key="tab.key"
       type="button"
       role="tab"
+      :data-tab="tab.key"
       class="tab pressable"
       :class="{ 'tab-active': modelValue === tab.key }"
       :aria-selected="modelValue === tab.key"

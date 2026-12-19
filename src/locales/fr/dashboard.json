@@ -1,13 +1,28 @@
 {
   "quick": {
-    "title": "Actions rapides",
     "plan": "Planifier un tutorat",
     "proposal": "Discuter d’une proposition de gouvernance",
     "outline": "Changement proposé\n\nPourquoi c’est important\n\nMise en œuvre",
     "privatePlan": "Sur cet appareil uniquement. Lancez la séance ici à l’heure prévue, puis partagez l’invitation. Aucun envoi automatique.",
     "when": "Date et heure locales",
     "future": "Choisissez une heure à venir.",
-    "unavailable": "Planification indisponible. Réessayez."
+    "unavailable": "Planification indisponible. Réessayez.",
+    "new": "Nouveau",
+    "groups": {
+      "create": "Créer",
+      "schedule": "Planifier et discuter"
+    },
+    "items": {
+      "goal": "Objectif",
+      "joinClassroom": "Rejoindre une classe",
+      "joinTutoring": "Rejoindre une séance de tutorat",
+      "discussion": "Discussion",
+      "course": "Cours",
+      "tutorial": "Tutoriel",
+      "classroom": "Classe",
+      "tutoringSession": "Séance de tutorat",
+      "proposal": "Proposition"
+    }
   },
   "home": {
     "greeting": {

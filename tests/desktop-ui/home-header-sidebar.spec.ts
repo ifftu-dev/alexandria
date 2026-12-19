@@ -1,0 +1,63 @@
+import { expect, test } from '@playwright/test'
+import { appTopBar, desktopSidebar, openShell, THEMES } from './appShellHelpers'
+
+for (const theme of THEMES) {
+  for (const height of [860, 700]) {
+    test(`sidebar pins an open skill graph below a scrolling nav at ${height}px tall, ${theme}`, async ({ page }) => {
+      await openShell(page, '/home', { theme, viewport: { width: 1280, height } })
+      const sidebar = desktopSidebar(page)
+      const pinned = sidebar.locator('.sb-pinned')
+      const graph = sidebar.locator('#sb-skill-graph')
+      const fold = page.getByTestId('sidebar-skill-graph-fold')
+      await expect(graph).toBeVisible()
+      await expect(fold).toHaveAttribute('aria-expanded', 'true')
+      // Nothing in the sidebar is cut off: the pinned block ends inside it.
+      const side = (await sidebar.boundingBox())!
+      const block = (await pinned.boundingBox())!
+      expect(block.y + block.height).toBeLessThanOrEqual(side.y + side.height + 0.5)
+      const nav = sidebar.locator('nav').first()
+      const navBox = (await nav.boundingBox())!
+      expect(navBox.y + navBox.height).toBeLessThanOrEqual(block.y + 0.5)
+      // The graph shrinks on short windows.
+      const graphHeight = (await graph.boundingBox())!.height
+      if (height < 780) expect(graphHeight).toBeLessThan(260)
+      await fold.click()
+      await expect(fold).toHaveAttribute('aria-expanded', 'false')
+      await expect(graph).toBeHidden()
+      await fold.click()
+      await expect(graph).toBeVisible()
+    })
+  }
+}
+
+for (const [width, theme] of [[360, 'light'], [1280, 'dark']] as const) {
+  test(`Home header has New and a gear for Customize Home at ${width}px ${theme}`, async ({ page }) => {
+    await openShell(page, '/home', { theme, viewport: { width, height: 800 } })
+    await expect(page.getByTestId('quick-actions')).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Get help' })).toHaveCount(0)
+    const gear = page.getByTestId('home-customize-btn')
+    await expect(gear).toHaveAccessibleName('Customize Home')
+    await gear.click()
+    await expect(page.getByRole('dialog')).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+  })
+
+  test(`help sits in the top bar on desktop and in the profile menu at ${width}px ${theme}`, async ({ page }) => {
+    await openShell(page, '/home', { theme, viewport: { width, height: 800 } })
+    const topHelp = page.getByTestId('topbar-help')
+    if (width < 768) await expect(topHelp).toBeHidden()
+    else await expect(topHelp).toBeVisible()
+    await page.getByRole('button', { name: /Account menu for/ }).click()
+    await page.getByTestId('menu-help').click()
+    await expect.poll(() => page.evaluate(() => (window as unknown as { appLayoutFixture: { path: () => string } }).appLayoutFixture.path())).toBe('/safety/help')
+  })
+}
+
+test('phone instructor Home is a root tab without a back arrow', async ({ page }) => {
+  await openShell(page, '/instructor', { instructor: true, viewport: { width: 360, height: 800 } })
+  await expect(appTopBar(page).getByRole('button', { name: 'Go back', exact: true })).toHaveCount(0)
+  await openShell(page, '/home', { viewport: { width: 360, height: 800 } })
+  await expect(appTopBar(page).getByRole('button', { name: 'Go back', exact: true })).toHaveCount(0)
+  await openShell(page, '/settings', { viewport: { width: 360, height: 800 } })
+  await expect(appTopBar(page).getByRole('button', { name: 'Go back', exact: true })).toBeVisible()
+})

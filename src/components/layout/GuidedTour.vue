@@ -1,90 +1,424 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+// First-run tour, one per mode. Each stop outlines a real control in place,
+// dims the rest, and explains it in a small card beside it; the tour closes
+// with one modal on what makes Alexandria different. The learner tour runs at
+// first login, the instructor and guardian tours the first time the person
+// enters those modes. Stops whose control is not on screen are skipped.
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { useI18n } from 'vue-i18n'
 import { useAccountStatus } from '@/composables/useAccountStatus'
 import { useProfiles } from '@/composables/useProfiles'
-import { useSetting } from '@/composables/useSettings'
+import { useMode, type AppMode } from '@/composables/useMode'
+import { useGuidanceSeen } from '@/composables/useGuidanceSeen'
+import { usePhoneLayout } from '@/composables/usePhoneLayout'
+import { useTourRequest } from '@/composables/useTourRequest'
 import AppModal from '@/components/ui/AppModal.vue'
+import AppButton from '@/components/ui/AppButton.vue'
 
 const props = defineProps<{ landing?: boolean; manualOnly?: boolean }>()
+const route = useRoute()
 const router = useRouter()
+const { t, locale } = useI18n()
 const { status } = useAccountStatus()
 const { activeProfile, isLockBlocked } = useProfiles()
-const seen = useSetting<boolean>('ui.tour_seen')
+const { mode, availableModes } = useMode()
+const guidance = useGuidanceSeen()
+const phone = usePhoneLayout()
+const tourRequest = useTourRequest()
+
 const profile = computed(() => {
   const p = activeProfile.value
   const account = status.value
   return p && !p.local_child && !isLockBlocked.value && account?.activation_state === 'active'
     && !account.reopen_after_activation ? p.id : null
 })
-const steps = computed(() => {
-  const roles = status.value?.roles ?? []
-  return [
-    ...(roles.includes('parent') ? [{ id: 'family', to: '/guardian?tab=planner', link: 'nav.primary.family' }] : []),
-    ...(roles.includes('instructor') ? [{ id: 'teach', to: '/classrooms', link: 'nav.primary.classes' }] : []),
-    { id: 'learn', to: '/goals', link: 'nav.primary.goals' },
-    { id: 'network', to: '/network', link: 'settings.network.title' },
-    { id: 'privacy', to: '/settings/security?group=privacy', link: 'settings.security.privacyTitle' },
-    { id: 'skills', to: '/skills', link: 'nav.primary.skills' },
-    { id: 'proof', to: '/credentials', link: 'credentials.page.title' },
-    { id: 'sentinel', to: '/dashboard/sentinel', link: 'sentinel.title' },
+
+/** A stop: the control it outlines, and the copy under `common.tour.stops.<copy>`. */
+interface Stop { id: string; target: string; copy: string }
+const TOUR_HOME: Record<AppMode, string> = { learner: '/home', instructor: '/instructor', guardian: '/guardian' }
+const tab = (id: string) => `[data-testid="mobile-tab-${id}"]`
+const nav = (id: string) => `[data-tour="nav-${id}"]`
+const PROFILE = '[data-tour="profile-menu"]'
+const SWITCH = '[data-tour="mode-switch"]'
+
+function stopsFor(tourMode: AppMode, onPhone: boolean, modes: readonly AppMode[]): Stop[] {
+  if (tourMode === 'instructor') {
+    const head: Stop[] = [{ id: 'new', target: '[data-tour="new"]', copy: 'instructorNew' }]
+    return onPhone
+      ? [...head,
+          { id: 'courses', target: tab('instructor-courses'), copy: 'instructorCourses' },
+          { id: 'inbox', target: tab('instructor-inbox'), copy: 'instructorInbox' },
+          { id: 'more', target: tab('more'), copy: 'instructorMore' },
+          { id: 'mode', target: PROFILE, copy: 'instructorProfile' }]
+      : [...head,
+          { id: 'courses', target: nav('instructor-courses'), copy: 'instructorCourses' },
+          { id: 'inbox', target: nav('instructor-inbox'), copy: 'instructorInbox' },
+          { id: 'classes', target: '[data-tour="section-classrooms"]', copy: 'instructorClasses' },
+          { id: 'mode', target: SWITCH, copy: 'instructorSwitch' }]
+  }
+  if (tourMode === 'guardian') {
+    return onPhone
+      ? [{ id: 'children', target: tab('guardian-children'), copy: 'guardianChildren' },
+          { id: 'planner', target: tab('guardian-family'), copy: 'guardianPlanner' },
+          { id: 'alerts', target: tab('guardian-alerts'), copy: 'guardianAlerts' },
+          { id: 'mode', target: PROFILE, copy: 'guardianProfile' }]
+      : [{ id: 'children', target: nav('guardian-children'), copy: 'guardianChildren' },
+          { id: 'planner', target: '[data-tab="planner"]', copy: 'guardianPlanner' },
+          { id: 'alerts', target: '[data-tab="alerts"]', copy: 'guardianAlerts' },
+          { id: 'mode', target: SWITCH, copy: 'guardianSwitch' }]
+  }
+  // Learner: the switch says where it leads, or the last stop is search.
+  const other = modes.includes('instructor') ? 'Teach' : modes.includes('guardian') ? 'Family' : null
+  const head: Stop[] = [
+    { id: 'resume', target: '[data-testid="home-resume"]', copy: 'learnerResume' },
+    { id: 'courses', target: '[data-testid="home-widget-courses"]', copy: 'learnerCourses' },
   ]
-})
-const index = ref(0)
-const current = computed(() => steps.value[index.value]!)
+  if (onPhone) {
+    return [...head,
+      { id: 'ask', target: tab('ask'), copy: 'learnerAsk' },
+      { id: 'more', target: tab('more'), copy: 'learnerMore' },
+      { id: 'mode', target: PROFILE, copy: `learnerProfile${other ?? ''}` }]
+  }
+  return [...head,
+    { id: 'skills', target: nav('skills'), copy: 'learnerSkills' },
+    { id: 'graph', target: '[data-tour="skill-graph"]', copy: 'learnerGraph' },
+    other
+      ? { id: 'mode', target: SWITCH, copy: `learnerSwitch${other}` }
+      : { id: 'search', target: '.topbar-search', copy: 'learnerSearch' }]
+}
+
+function visible(selector: string): HTMLElement | null {
+  for (const el of document.querySelectorAll<HTMLElement>(selector)) {
+    const r = el.getBoundingClientRect()
+    if (r.width > 0 && r.height > 0) return el
+  }
+  return null
+}
+
 const open = ref(false)
-const offered = ref(false)
-function start() {
+const tourMode = ref<AppMode>('learner')
+const stops = ref<Stop[]>([])
+const index = ref(0)
+const offered = new Set<AppMode>()
+const total = computed(() => stops.value.length + 1)
+const onConcepts = computed(() => open.value && index.value === stops.value.length)
+const current = computed(() => (open.value ? stops.value[index.value] : undefined))
+let run = 0
+
+async function start() {
   if (!profile.value) return
-  offered.value = true
+  const ticket = ++run
+  const which = mode.value
+  offered.add(which)
+  tourMode.value = which
+  open.value = false
+  if (route.path !== TOUR_HOME[which]) await router.push(TOUR_HOME[which]).catch(() => {})
+  // Home's cards arrive after the shell: wait for every stop, or for the
+  // present ones to settle, then skip the rest.
+  const candidates = stopsFor(which, phone.value, availableModes.value)
+  const began = Date.now()
+  let lastCount = -1
+  let steadySince = began
+  for (;;) {
+    if (ticket !== run || !profile.value) return
+    const count = candidates.filter(stop => visible(stop.target)).length
+    if (count !== lastCount) { lastCount = count; steadySince = Date.now() }
+    const now = Date.now()
+    if (count === candidates.length || now - began > 3000 || (now - began > 1200 && now - steadySince > 500)) break
+    await new Promise(resolve => setTimeout(resolve, 100))
+  }
+  stops.value = candidates.filter(stop => visible(stop.target))
   index.value = 0
   open.value = true
 }
 defineExpose({ start })
-watch(profile, () => {
-  open.value = false
-  offered.value = false
-}, { flush: 'sync' })
-watch(() => steps.value.map(s => s.id).join(), () => { index.value = 0 })
-watch([profile, seen.ref, () => props.landing], ([id, dismissed, landing]) => {
-  if (!props.manualOnly && id && dismissed === false && !offered.value && landing) start()
-}, { immediate: true })
+
 function close() {
+  run++
+  if (!open.value) return
   open.value = false
-  if (profile.value && seen.ref.value === false) {
-    // A failed save leaves first-run guidance available on the next unlock.
-    void seen.set(true).catch(() => {})
+  if (profile.value) guidance.mark(tourMode.value)
+}
+function cancel() {
+  run++
+  open.value = false
+}
+watch(profile, () => {
+  cancel()
+  offered.clear()
+}, { flush: 'sync' })
+// A mode change mid-tour ends it, or drops one still waiting for its
+// controls; the new mode's tour may follow.
+watch(mode, () => { if (open.value) close(); else cancel() })
+// Replays asked for elsewhere (Help) run here, in the shell's one tour.
+watch(tourRequest.requests, () => { if (!props.manualOnly) void start() })
+watch([profile, mode, () => guidance.has(mode.value), () => props.landing], ([id, which, seen, landing]) => {
+  if (!props.manualOnly && id && seen === false && landing && !offered.has(which)) void start()
+}, { immediate: true })
+
+const next = () => { if (index.value + 1 >= total.value) close(); else index.value++ }
+const back = () => { if (index.value > 0) index.value-- }
+
+// ---- geometry ----
+interface Rect { x: number; y: number; w: number; h: number }
+type Side = 'top' | 'bottom' | 'left' | 'right'
+const hole = ref<Rect | null>(null)
+const card = ref<HTMLElement | null>(null)
+const nextButton = ref<InstanceType<typeof AppButton> | null>(null)
+const cardPos = ref<{ x: number; y: number; side: Side; arrow: number }>({ x: 0, y: 0, side: 'bottom', arrow: 0 })
+const PAD = 6
+const GAP = 14
+const EDGE = 12
+
+function measure() {
+  const stop = current.value
+  const el = stop && !onConcepts.value ? visible(stop.target) : null
+  if (!el) { hole.value = null; return }
+  // Small controls may draw outside their box (the raised Ask disc), so take their parts too.
+  let { left, top, right, bottom } = el.getBoundingClientRect()
+  const parts = el.querySelectorAll('*')
+  if (parts.length < 20) {
+    for (const part of parts) {
+      const r = part.getBoundingClientRect()
+      if (!r.width || !r.height) continue
+      left = Math.min(left, r.left); top = Math.min(top, r.top)
+      right = Math.max(right, r.right); bottom = Math.max(bottom, r.bottom)
+    }
+  }
+  const vw = window.innerWidth
+  const vh = window.innerHeight
+  // Keep the ring inside the window, so a control at the very edge shows a full outline.
+  const x0 = Math.max(8, left - PAD)
+  const x1 = Math.min(vw - 8, right + PAD)
+  const y0 = Math.max(8, top - PAD)
+  const y1 = Math.min(vh - 8, bottom + PAD)
+  const h: Rect = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
+  hole.value = h
+  const c = card.value?.getBoundingClientRect()
+  const cw = c?.width || 300
+  const ch = c?.height || 180
+  const fits: Record<Side, boolean> = {
+    right: h.x + h.w + GAP + cw <= vw - EDGE,
+    left: h.x - GAP - cw >= EDGE,
+    bottom: h.y + h.h + GAP + ch <= vh - EDGE,
+    top: h.y - GAP - ch >= EDGE,
+  }
+  const rtl = document.documentElement.dir === 'rtl'
+  const inline: Side[] = rtl ? ['left', 'right'] : ['right', 'left']
+  const order: Side[] = phone.value
+    ? ['top', 'bottom']
+    : h.w > vw * 0.5 ? ['bottom', 'top', ...inline] : [inline[0]!, 'bottom', inline[1]!, 'top']
+  const side = order.find(s => fits[s]) ?? 'bottom'
+  const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), Math.max(lo, hi))
+  let x: number
+  let y: number
+  let arrow: number
+  if (side === 'right' || side === 'left') {
+    x = side === 'right' ? h.x + h.w + GAP : h.x - GAP - cw
+    y = clamp(h.y + h.h / 2 - 40, EDGE, vh - EDGE - ch)
+    arrow = clamp(h.y + h.h / 2 - y, 18, ch - 18)
+  } else {
+    y = side === 'bottom' ? h.y + h.h + GAP : h.y - GAP - ch
+    x = clamp(h.x + h.w / 2 - cw / 2, EDGE, vw - EDGE - cw)
+    arrow = clamp(h.x + h.w / 2 - x, 18, cw - 18)
+  }
+  cardPos.value = { x, y, side, arrow }
+}
+
+/** Brings the stop's control into its own scroller's view (the page, or the sidebar's nav). */
+function reveal(el: HTMLElement) {
+  let scroller = el.parentElement
+  while (scroller && !/(auto|scroll)/.test(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement
+  if (!scroller) return
+  const area = scroller.getBoundingClientRect()
+  const r = el.getBoundingClientRect()
+  if (r.top >= area.top + 8 && r.bottom <= area.bottom - 8) return
+  scroller.scrollTop += r.height > area.height * 0.6
+    ? r.top - area.top - 8
+    : r.top - area.top - (area.height - r.height) / 2
+}
+
+async function focusStop() {
+  if (!open.value || onConcepts.value) { hole.value = null; return }
+  await nextTick()
+  const stop = current.value
+  const el = stop ? visible(stop.target) : null
+  if (el) reveal(el)
+  measure()
+  await nextTick()
+  // The card's size is known once it has rendered with this stop's copy.
+  requestAnimationFrame(() => { measure(); requestAnimationFrame(measure) })
+  const nextEl: unknown = nextButton.value?.$el
+  if (nextEl instanceof HTMLElement && !card.value?.contains(document.activeElement)) nextEl.focus({ preventScroll: true })
+}
+watch([open, index, phone, locale], focusStop, { flush: 'post' })
+
+function onMove() { if (open.value && !onConcepts.value) measure() }
+function onKey(e: KeyboardEvent) {
+  if (!open.value || onConcepts.value) return
+  const rtl = document.documentElement.dir === 'rtl'
+  if (e.key === 'Escape') { e.preventDefault(); close() }
+  else if (e.key === (rtl ? 'ArrowLeft' : 'ArrowRight')) { e.preventDefault(); next() }
+  else if (e.key === (rtl ? 'ArrowRight' : 'ArrowLeft')) { e.preventDefault(); back() }
+  else if (e.key === 'Tab' && card.value) {
+    // Keep focus in the card while the page is dimmed.
+    const items = [...card.value.querySelectorAll<HTMLElement>('button')]
+    const at = items.indexOf(document.activeElement as HTMLElement)
+    e.preventDefault()
+    items[(at + (e.shiftKey ? -1 : 1) + items.length) % items.length]?.focus()
   }
 }
-function visit() {
-  if (!profile.value) return
-  close()
-  void router.push(current.value.to)
-}
+window.addEventListener('resize', onMove)
+document.addEventListener('scroll', onMove, true)
+window.addEventListener('keydown', onKey)
+onBeforeUnmount(() => {
+  run++
+  window.removeEventListener('resize', onMove)
+  document.removeEventListener('scroll', onMove, true)
+  window.removeEventListener('keydown', onKey)
+})
+
+const IDEAS = [
+  { id: 'credentials', icon: 'M7 3h10v18l-5-3-5 3z M10 8h4m-4 4h4' },
+  { id: 'peers', icon: 'M6 6a2 2 0 1 0 0 .01M18 6a2 2 0 1 0 0 .01M12 18a2 2 0 1 0 0 .01M7.5 7.5 11 16.5M16.5 7.5 13 16.5M8 6h8' },
+  { id: 'graph', icon: 'M5 18a2 2 0 1 0 0 .01M12 6a2 2 0 1 0 0 .01M19 14a2 2 0 1 0 0 .01M6.5 16.5 10.5 7.5M13.5 7.5l4.3 5' },
+] as const
+const progress = (n: number) => t('common.tour.progress', { current: n, total: total.value })
 </script>
 
 <template>
-  <button v-if="manualOnly && profile" class="block text-primary underline min-h-11" @click="start">{{ $t('common.tour.title') }}</button>
-  <AppModal :open="open && !!profile" max-width="28rem" phone-sheet @close="close">
-    <template #header>
-      <span class="font-semibold text-primary text-sm">{{ $t('common.tour.title') }}</span>
-    </template>
-    <div class="flex gap-1 mb-4" aria-hidden="true">
-      <span v-for="(item, i) in steps" :key="item.id" class="h-1 flex-1 rounded-full" :class="i <= index ? 'bg-primary' : 'bg-muted'" />
-    </div>
-    <div aria-live="polite" aria-atomic="true">
-      <div :key="current.id">
-        <p class="text-xs text-muted-foreground tabular-nums">{{ index + 1 }} / {{ steps.length }}</p>
-        <h2 class="font-serif font-semibold text-2xl mt-2 mb-3 text-foreground">{{ $t('common.tour.' + current.id + '.title') }}</h2>
-        <p class="text-sm text-muted-foreground leading-relaxed">{{ $t('common.tour.' + current.id + '.body') }}</p>
-        <button class="pressable text-primary text-sm font-medium min-h-11 mt-2 underline underline-offset-4" @click="visit">{{ $t(current.link) }} <span aria-hidden="true">↗</span></button>
+  <button v-if="manualOnly && profile" class="block text-primary underline min-h-11" @click="tourRequest.request()">{{ $t('common.tour.title') }}</button>
+  <Teleport v-if="!manualOnly" to="body">
+    <div v-if="open && !!profile && current" class="tour-layer" data-testid="tour-layer">
+      <svg class="tour-dim" aria-hidden="true">
+        <defs>
+          <mask id="tour-mask">
+            <rect width="100%" height="100%" fill="white" />
+            <rect v-if="hole" class="tour-cut" :x="hole.x" :y="hole.y" :width="hole.w" :height="hole.h" rx="14" fill="black" />
+          </mask>
+        </defs>
+        <rect width="100%" height="100%" class="tour-scrim" mask="url(#tour-mask)" />
+      </svg>
+      <div v-if="hole" class="tour-hole" :style="{ left: `${hole.x}px`, top: `${hole.y}px`, width: `${hole.w}px`, height: `${hole.h}px` }" aria-hidden="true" />
+      <div
+        ref="card"
+        class="tour-card"
+        :class="[`tour-card--${cardPos.side}`, { 'tour-card--phone': phone }]"
+        role="dialog"
+        aria-modal="true"
+        :aria-labelledby="`tour-title-${current.id}`"
+        :aria-describedby="`tour-body-${current.id}`"
+        data-testid="tour-card"
+        :style="{ left: `${cardPos.x}px`, top: `${cardPos.y}px`, '--arrow': `${cardPos.arrow}px`, visibility: hole ? 'visible' : 'hidden' }"
+      >
+        <span class="tour-arrow" aria-hidden="true" />
+        <div class="flex items-center justify-between gap-3">
+          <p class="text-xs font-medium text-muted-foreground tabular-nums">{{ progress(index + 1) }}</p>
+          <div class="flex gap-1" aria-hidden="true">
+            <span
+              v-for="i in total"
+              :key="i"
+              class="tour-dot h-1.5 rounded-full"
+              :class="i - 1 === index ? 'w-4 bg-primary' : i - 1 < index ? 'w-1.5 bg-primary/50' : 'w-1.5 bg-muted-foreground/25'"
+            />
+          </div>
+        </div>
+        <div aria-live="polite">
+          <h2 :id="`tour-title-${current.id}`" class="mt-2 font-serif text-lg font-semibold leading-snug text-foreground">{{ $t(`common.tour.stops.${current.copy}.title`) }}</h2>
+          <p :id="`tour-body-${current.id}`" class="mt-1 text-sm leading-relaxed text-muted-foreground">{{ $t(`common.tour.stops.${current.copy}.body`) }}</p>
+        </div>
+        <div class="mt-3 flex items-center justify-between gap-2">
+          <button type="button" class="min-h-10 text-sm text-muted-foreground hover:text-foreground" data-testid="tour-skip" @click="close">{{ $t('common.tour.skip') }}</button>
+          <div class="flex items-center gap-1">
+            <button v-if="index" type="button" class="min-h-10 rounded-lg px-3 text-sm font-medium text-foreground hover:bg-muted" data-testid="tour-back" @click="back">{{ $t('common.actions.back') }}</button>
+            <AppButton ref="nextButton" size="sm" class="min-h-10 px-4" data-testid="tour-next" @click="next">{{ $t('common.actions.next') }}</AppButton>
+          </div>
+        </div>
       </div>
     </div>
+  </Teleport>
+  <AppModal v-if="!manualOnly" :open="onConcepts && !!profile" max-width="44rem" phone-sheet @close="close">
+    <template #header>
+      <div>
+        <p class="text-xs font-medium text-muted-foreground tabular-nums">{{ progress(total) }}</p>
+        <h2 class="mt-1 font-serif text-xl font-semibold text-foreground">{{ $t('common.tour.concepts.title') }}</h2>
+      </div>
+    </template>
+    <div class="grid gap-3 sm:grid-cols-3" data-testid="tour-concepts">
+      <div v-for="idea in IDEAS" :key="idea.id" class="flex gap-3 rounded-xl border border-border bg-background/60 p-3 sm:block sm:p-4">
+        <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+          <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path :d="idea.icon" /></svg>
+        </span>
+        <div>
+          <h3 class="text-[0.9375rem] font-semibold text-foreground sm:mt-3">{{ $t(`common.tour.concepts.${idea.id}.title`) }}</h3>
+          <p class="mt-1 text-sm leading-relaxed text-muted-foreground">{{ $t(`common.tour.concepts.${idea.id}.body`) }}</p>
+        </div>
+      </div>
+    </div>
+    <p class="mt-4 flex items-start gap-2 rounded-lg bg-warning/10 px-3 py-2 text-sm text-foreground">
+      <svg class="mt-0.5 size-4 shrink-0 text-warning-text" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 9v4m0 4h.01M10.3 3.9 2 18a2 2 0 0 0 1.7 3h16.6a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /></svg>
+      <span>{{ $t('common.tour.concepts.backup') }}</span>
+    </p>
     <template #footer>
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <button class="text-muted-foreground min-h-11 text-sm" @click="index ? index-- : close()">{{ $t(index ? 'common.actions.back' : 'common.tour.skip') }}</button>
-        <button class="pressable rounded-xl bg-primary text-primary-foreground min-h-11 px-5 font-semibold text-sm" @click="index + 1 === steps.length ? close() : index++">{{ $t(index + 1 === steps.length ? 'common.actions.done' : 'common.actions.next') }}</button>
+        <span class="text-sm text-muted-foreground">{{ $t('common.tour.concepts.again') }}</span>
+        <div class="flex items-center gap-1">
+          <button v-if="stops.length" type="button" class="min-h-11 rounded-lg px-3 text-sm font-medium text-foreground hover:bg-muted" data-testid="tour-back" @click="back">{{ $t('common.actions.back') }}</button>
+          <AppButton size="sm" class="min-h-11 px-5" data-testid="tour-done" @click="close">{{ $t('common.tour.concepts.done') }}</AppButton>
+        </div>
       </div>
     </template>
   </AppModal>
 </template>
+
+<style scoped>
+.tour-layer { position: fixed; inset: 0; z-index: 90; }
+.tour-dim { position: absolute; inset: 0; width: 100%; height: 100%; }
+.tour-scrim { fill: rgb(15 23 42 / 0.5); }
+:root.dark .tour-scrim { fill: rgb(0 0 0 / 0.62); }
+.tour-cut {
+  transition-property: x, y, width, height;
+  transition-duration: var(--duration-base);
+  transition-timing-function: var(--ease-settle);
+}
+.tour-hole {
+  position: absolute;
+  border-radius: 14px;
+  pointer-events: none;
+  box-shadow: 0 0 0 2px var(--app-primary), 0 0 0 6px color-mix(in srgb, var(--app-primary) 28%, transparent);
+  transition-property: left, top, width, height;
+  transition-duration: var(--duration-base);
+  transition-timing-function: var(--ease-settle);
+}
+.tour-card {
+  position: absolute;
+  width: 19rem;
+  max-width: calc(100vw - 24px);
+  padding: 1rem 1rem 0.75rem;
+  border: 1px solid var(--app-border);
+  border-radius: 1rem;
+  background: var(--app-card);
+  box-shadow: 0 18px 48px rgb(0 0 0 / 0.28), 0 2px 6px rgb(0 0 0 / 0.12);
+  transition-property: left, top;
+  transition-duration: var(--duration-base);
+  transition-timing-function: var(--ease-settle);
+}
+.tour-card--phone { width: calc(100vw - 24px); }
+.tour-dot {
+  transition-property: width, background-color;
+  transition-duration: var(--duration-base);
+}
+.tour-arrow {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  background: var(--app-card);
+  border: 1px solid var(--app-border);
+  transform: rotate(45deg);
+}
+.tour-card--right .tour-arrow { left: -7px; top: calc(var(--arrow) - 6px); border-top: 0; border-right: 0; }
+.tour-card--left .tour-arrow { right: -7px; top: calc(var(--arrow) - 6px); border-bottom: 0; border-left: 0; }
+.tour-card--bottom .tour-arrow { top: -7px; left: calc(var(--arrow) - 6px); border-bottom: 0; border-right: 0; }
+.tour-card--top .tour-arrow { bottom: -7px; left: calc(var(--arrow) - 6px); border-top: 0; border-left: 0; }
+</style>
