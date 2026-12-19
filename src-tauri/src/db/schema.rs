@@ -276,6 +276,10 @@ pub const MIGRATIONS: &[(i64, &str, &str)] = &[
     (82, "content_names", include_str!("content_names.sql")),
     // Classroom sync between members' devices. See `crate::classroom::sync`.
     (83, "classroom_sync", include_str!("classroom_sync.sql")),
+    // The guardian activation tracker: the learner's code until it is used,
+    // the offer's link and device, and when each linking device last heard
+    // from the other. Device-local; never synced. See `crate::guardian_activation`.
+    (84, "guardian_activation", include_str!("guardian_activation.sql")),
 ];
 
 const MIGRATION_060_INTERVIEW_CONSENT_PROVENANCE: &str = r#"

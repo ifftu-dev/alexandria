@@ -25,7 +25,10 @@ for (const width of [360, 1600]) {
       await preferences.press('Space')
       await expect(page.locator('#guardian-preferences')).toBeHidden()
       await linkChild.click()
-      await expect(page.getByRole('dialog', { name: 'Add a child' })).toBeVisible()
+      const tracker = page.getByTestId('guardian-activations')
+      await expect(tracker.getByRole('heading', { name: "Enter your child's code" })).toBeVisible()
+      await expect(tracker.getByRole('textbox', { name: 'Code' })).toBeFocused()
+      await expect(page.getByRole('dialog')).toHaveCount(0)
     })
   }
 }

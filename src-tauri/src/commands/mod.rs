@@ -41,6 +41,7 @@ pub mod goal_templates;
 pub mod governance_genesis;
 pub mod graph;
 pub mod guardian;
+pub mod guardian_activation;
 pub mod guardian_notebooks;
 pub mod health;
 pub mod holder_pull;

@@ -290,7 +290,7 @@ export function motionBackend({ tour = false, inCall = true, theme = 'light', lo
   // One linked child, who asked to use a remote model.
   const child: GuardianLinkInfo = { id: 'link-fixture', side: 'guardian', peer_did: 'did:fixture:child-learner-0001', peer_display_name: 'Asha',
     status: 'active', child_birthdate: '2015-03-01', created_at: '2026-11-01', last_sync_at: '2026-11-04T08:00:00Z',
-    linked_from: '2026-11-01', paused_at: null, resume_from: null, link_label: 'linked_adult' }
+    linked_from: '2026-11-01', paused_at: null, resume_from: null, link_label: 'linked_adult', peer_seen_at: null }
   const aiRequests: GuardianWardRequest[] = [{ id: 'ai-request-fixture', link_id: child.id, ward_name: 'Asha', kind: 'ai_connection',
     payload: { kind: 'ai_connection', connection_name: 'Study helper', endpoint: 'https://models.example/v1', model: 'helper-small' },
     status: 'pending', by_other: false, by_name: null, requested_at: '2026-11-04', expires_at: null, received_at: '2026-11-04',

@@ -17,6 +17,7 @@ const NOT_PROGRESS: Record<string, string> = {
   'anim-3s': 'the onboarding hero orbit is decorative',
   'sf-peer': 'the sign-in sky twinkle is decorative and holds still in Reduced',
   'anim-2s-reverse': 'the onboarding hero orbit is decorative',
+  'presence-pulse': 'the "Open now" pulse is decorative; the dot colour and its label say the device is open',
 }
 
 interface Tag { file: string; classes: Set<string>; marked: boolean; source: string }

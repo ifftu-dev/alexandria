@@ -187,6 +187,43 @@ pub enum GuardianRequest {
         link_id: String,
         sealed: Vec<u8>,
     },
+    /// Either side, while linking is shown or on an active link: "this device
+    /// is open". `sealed` opens to [`PresenceMarker`] under the link key. From
+    /// a learner who has said yes, it also asks the adult's device to send its
+    /// link request again now; that request is checked exactly as any other.
+    Presence {
+        link_id: String,
+        sealed: Vec<u8>,
+    },
+}
+
+/// What a [`GuardianRequest::Presence`] seals: purpose, link id, whether the
+/// learner has said yes to this link's offer, and when it was sent (Unix
+/// seconds).
+pub type PresenceMarker = (String, String, bool, i64);
+
+const PRESENCE_PURPOSE: &str = "guardian-presence";
+
+/// How far a presence marker's send time may be from this device's clock.
+const PRESENCE_MAX_SKEW_SECS: i64 = 600;
+
+/// Build a sealed [`GuardianRequest::Presence`] for `link_id`.
+pub fn presence_request(
+    key: &[u8; 32],
+    link_id: &str,
+    answered: bool,
+    sent_at: i64,
+) -> Result<GuardianRequest, String> {
+    let marker: PresenceMarker = (
+        PRESENCE_PURPOSE.to_string(),
+        link_id.to_string(),
+        answered,
+        sent_at,
+    );
+    Ok(GuardianRequest::Presence {
+        link_id: link_id.to_string(),
+        sealed: seal(key, &marker)?,
+    })
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -223,6 +260,12 @@ pub enum GuardianResponse {
         notification: Option<Box<crate::notifications::Recorded>>,
         #[serde(skip)]
         approvals_changed: bool,
+    },
+    /// A presence marker was taken. `nudge` is set on the adult's side when
+    /// the learner said yes and the link is still pending here.
+    Present {
+        #[serde(skip)]
+        nudge: bool,
     },
     Unauthorized,
     Error(String),
@@ -323,6 +366,24 @@ pub fn record_pending_invite(
         "INSERT OR REPLACE INTO guardian_pending_invites (code_hash, shared_key, expires_at) \
          VALUES (?1, ?2, datetime('now', ?3))",
         rusqlite::params![code_hash, &shared_key[..], format!("{ttl_secs} seconds")],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// Record a fresh invite and keep its code, so the learner can show it again
+/// until an adult uses it. The code carries nothing the stored key does not.
+pub fn record_invite(
+    conn: &Connection,
+    code: &str,
+    shared_key: &[u8; 32],
+    ttl_secs: i64,
+) -> Result<(), String> {
+    let code_hash = crate::crypto::guardian::code_hash(code);
+    record_pending_invite(conn, &code_hash, shared_key, ttl_secs)?;
+    conn.execute(
+        "UPDATE guardian_pending_invites SET code = ?2 WHERE code_hash = ?1",
+        rusqlite::params![code_hash, code.trim()],
     )
     .map_err(|e| e.to_string())?;
     Ok(())
@@ -2698,7 +2759,84 @@ pub fn handle_guardian_request(
         GuardianRequest::AccessNotice { link_id, sealed } => {
             handle_access_notice(conn, link_id, sealed)
         }
+        GuardianRequest::Presence { link_id, sealed } => {
+            handle_presence(conn, peer_id, link_id, sealed, Utc::now())
+                .unwrap_or_else(GuardianResponse::Error)
+        }
     }
+}
+
+/// Open a presence marker and check it names `link_id` and was sent recently.
+/// Returns whether the sender said yes.
+fn open_presence(key: &[u8; 32], link_id: &str, sealed: &[u8], now: DateTime<Utc>) -> Option<bool> {
+    let (purpose, id, answered, sent_at): PresenceMarker = open(key, sealed).ok()?;
+    let fresh = (now.timestamp() - sent_at).abs() <= PRESENCE_MAX_SKEW_SECS;
+    (purpose == PRESENCE_PURPOSE && id == link_id && fresh).then_some(answered)
+}
+
+/// A presence marker from the device on the other end of `link_id`. Only that
+/// device (by transport peer id) holding the link key is heard; it records
+/// when the other device was last open here and nothing else.
+fn handle_presence(
+    conn: &Connection,
+    peer_id: &str,
+    link_id: &str,
+    sealed: &[u8],
+    now: DateTime<Utc>,
+) -> Result<GuardianResponse, String> {
+    let seen = now.to_rfc3339_opts(SecondsFormat::Secs, true);
+    let link: Option<(String, String, Vec<u8>)> = conn
+        .query_row(
+            "SELECT side, status, shared_key FROM guardian_links \
+             WHERE id = ?1 AND peer_peer_id = ?2 \
+               AND (status = 'active' OR (status = 'pending' AND side = 'guardian'))",
+            rusqlite::params![link_id, peer_id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+    if let Some((side, status, key)) = link {
+        let Some(key) = decode_key_blob(Some(key))? else {
+            return Ok(GuardianResponse::Unauthorized);
+        };
+        let Some(answered) = open_presence(&key, link_id, sealed, now) else {
+            return Ok(GuardianResponse::Unauthorized);
+        };
+        let pending = status == "pending";
+        conn.execute(
+            "UPDATE guardian_links SET peer_seen_at = ?2, \
+             offer_seen_at = CASE WHEN ?3 THEN COALESCE(offer_seen_at, ?2) ELSE offer_seen_at END \
+             WHERE id = ?1",
+            rusqlite::params![link_id, seen, pending],
+        )
+        .map_err(|e| e.to_string())?;
+        return Ok(GuardianResponse::Present {
+            nudge: side == "guardian" && pending && answered,
+        });
+    }
+    // The learner's side before linking: the invite the offer came in on.
+    let invite: Option<Vec<u8>> = conn
+        .query_row(
+            "SELECT shared_key FROM guardian_pending_invites \
+             WHERE offer_link_id = ?1 AND offer_peer_id = ?2 AND expires_at >= datetime('now')",
+            rusqlite::params![link_id, peer_id],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+    let Some(key) = decode_key_blob(invite)? else {
+        return Ok(GuardianResponse::Unauthorized);
+    };
+    if open_presence(&key, link_id, sealed, now).is_none() {
+        return Ok(GuardianResponse::Unauthorized);
+    }
+    conn.execute(
+        "UPDATE guardian_pending_invites SET peer_seen_at = ?3, offer_seen = 1 \
+         WHERE offer_link_id = ?1 AND offer_peer_id = ?2",
+        rusqlite::params![link_id, peer_id, seen],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(GuardianResponse::Present { nudge: false })
 }
 
 fn handle_share_item(conn: &Connection, link_id: &str, sealed: &[u8]) -> GuardianResponse {
@@ -2955,7 +3093,13 @@ fn handle_link(
              AND invite_code_hash=?2 AND peer_peer_id=?3 AND peer_did=?4",
             rusqlite::params![link_id,code_hash,peer_id,guardian_did], |r| r.get(0)
         ).optional().map_err(|e| e.to_string())?;
+        let seen = now_utc_rfc3339();
         if let Some(key) = decode_key_blob(established)? {
+            conn.execute(
+                "UPDATE guardian_links SET peer_seen_at = ?2 WHERE id = ?1",
+                rusqlite::params![link_id, seen],
+            )
+            .map_err(|e| e.to_string())?;
             return Ok(GuardianResponse::Linked {
                 sealed_snapshot: seal(&key, &build_initial_link_payload(conn)?)?,
                 notification: None,
@@ -2986,8 +3130,19 @@ fn handle_link(
         }
         let vc = verify_guardian_offer(conn, guardian_did, guardian_vc_json)?;
         if stored.is_none() {
-            conn.execute("UPDATE guardian_pending_invites SET offer_id=?2,offer_name=?3,offer_did=?4,offer_digest=?5 WHERE code_hash=?1",
-                rusqlite::params![code_hash, uuid::Uuid::new_v4().to_string(), guardian_display_name, guardian_did, digest]).map_err(|e| e.to_string())?;
+            // The code has done its job; the tracker needs it no longer.
+            conn.execute("UPDATE guardian_pending_invites SET offer_id=?2,offer_name=?3,offer_did=?4,offer_digest=?5,
+                offer_link_id=?6,offer_peer_id=?7,peer_seen_at=?8,code=NULL WHERE code_hash=?1",
+                rusqlite::params![code_hash, uuid::Uuid::new_v4().to_string(), guardian_display_name, guardian_did, digest,
+                    link_id, peer_id, seen]).map_err(|e| e.to_string())?;
+        } else {
+            // The adult's device came back after the offer, so it holds the
+            // learner's acknowledgement and shows the matching pictures.
+            conn.execute(
+                "UPDATE guardian_pending_invites SET peer_seen_at=?2, offer_seen=1 WHERE code_hash=?1",
+                rusqlite::params![code_hash, seen],
+            )
+            .map_err(|e| e.to_string())?;
         }
         if !confirmed {
             return Ok(acknowledged(conn, None, false));
@@ -3020,8 +3175,9 @@ fn handle_link(
         conn.execute(
             "INSERT INTO guardian_links \
          (id, side, peer_did, peer_stake_address, peer_peer_id, peer_display_name, \
-          shared_key, status, guardian_vc_id, linked_from, link_label, invite_code_hash) \
-         VALUES (?1, 'ward', ?2, ?3, ?4, ?5, ?6, 'active', ?7, ?8, 'linked_adult', ?9)",
+          shared_key, status, guardian_vc_id, linked_from, link_label, invite_code_hash, \
+          peer_seen_at, activated_at) \
+         VALUES (?1, 'ward', ?2, ?3, ?4, ?5, ?6, 'active', ?7, ?8, 'linked_adult', ?9, ?8, ?8)",
             rusqlite::params![
                 link_id,
                 guardian_did,

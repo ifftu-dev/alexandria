@@ -20,9 +20,7 @@ use crate::AppState;
 /// How long a generated pairing code stays valid (seconds).
 const PAIRING_TTL_SECS: i64 = 600;
 
-/// Shared handle to the running P2P node.
-pub(crate) type NodeHandle =
-    std::sync::Arc<tokio::sync::Mutex<Option<crate::p2p::network::P2pNode>>>;
+pub(crate) use crate::p2p::network::NodeHandle;
 
 /// Generate a one-time pairing code for another device to accept.
 ///

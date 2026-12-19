@@ -7,14 +7,10 @@
     "unnamedChild": "未命名的孩子",
     "ageShort": "{age} 岁",
     "statusActive": "活跃",
-    "statusWaiting": "等待设备",
     "statusInactive": "需要关注",
     "lastSynced": "上次同步 {time}",
     "notSynced": "尚未同步",
-    "addModalTitle": "添加孩子",
     "addModalBody": "粘贴孩子激活界面上的邀请码。接受后即会激活其档案，并将其活动关联到此账户。两台设备都需在线才能完成关联。",
-    "inviteCodeLabel": "邀请码",
-    "inviteCodePlaceholder": "在此粘贴邀请码",
     "linkChild": "关联孩子"
   },
   "actions": {
@@ -126,7 +122,6 @@
   },
   "consent": {
     "identity": "两台设备完成关联后，这位成年人会收到你的姓名、出生日期，以及你已保存的当前笔记本封面。",
-    "offer": "允许{name}接收今后的学习动态吗？",
     "terms": "学习者查看成人的姓名，再决定是否分享今后的学习动态。",
     "waiting": "等待学习者确认"
   },
@@ -285,6 +280,127 @@
     "provenance": {
       "inherited_default": "继承默认值",
       "custom_override": "自定义覆盖"
+    }
+  },
+  "activation": {
+    "thisDevice": "本设备",
+    "you": "你",
+    "someone": {
+      "guardian": "你的监护人",
+      "child": "你的孩子"
+    },
+    "presence": {
+      "open": "正在打开",
+      "seen": "{when}在线",
+      "never": "尚未出现"
+    },
+    "steps": {
+      "child": {
+        "code": "已生成代码",
+        "adds": "{name}添加你",
+        "yes": "你确认"
+      },
+      "guardian": {
+        "code": "{name}的代码",
+        "add": "你添加{name}",
+        "yes": "{name}确认"
+      },
+      "linked": "已关联"
+    },
+    "turn": {
+      "yours": "轮到你了",
+      "waiting": "等待{name}",
+      "paused": "已暂停"
+    },
+    "child": {
+      "codeTitle": "把这个代码给{name}",
+      "copy": "复制代码",
+      "copied": "已复制",
+      "showQr": "显示二维码",
+      "qrTitle": "你的代码",
+      "qrBody": "{name}可以在自己的设备上用 Alexandria 扫描它。",
+      "codeNote": "请保持 Alexandria 打开。{name}输入代码后，此页面会自动继续。",
+      "make": "显示我的代码",
+      "makeBody": "你的监护人会在自己的设备上用此页面的代码关联你。",
+      "making": "正在生成代码…",
+      "makeFailed": "无法生成代码。请检查网络连接后重试。",
+      "tryAgain": "重试",
+      "reachingTitle": "{name}已输入你的代码",
+      "reachingBody": "正在连接你们的设备，通常只需几秒钟。",
+      "confirmTitle": "{name}是你的监护人吗？",
+      "confirmTitleUnnamed": "这是你的监护人吗？",
+      "confirmBody": "确认{name}的屏幕上显示的是同样的三张图片。",
+      "consentShort": "选择“是”后，{name}会收到你的名字和学习动态。",
+      "consentMore": "{name}会看到什么",
+      "yes": "是的，{name}是我的监护人",
+      "yesUnnamed": "是的，这是我的监护人",
+      "no": "不，不是这个人",
+      "linkedTitle": "你已与{name}关联",
+      "linkedBody": "{name}现在可以帮助你学习了。正在进入…",
+      "continue": "继续",
+      "later": "稍后完成",
+      "foot": "你的代码在 {date} 前有效。你可以关闭 Alexandria，稍后再完成。",
+      "footNoDate": "你可以关闭 Alexandria，稍后再完成。"
+    },
+    "guardian": {
+      "codeTitle": "输入{name}的代码",
+      "codeTitleUnnamed": "输入孩子的代码",
+      "codeBody": "代码在{name}的屏幕上“{title}”下方。",
+      "paste": "粘贴代码",
+      "codeLabel": "代码",
+      "link": "关联{name}",
+      "scan": "扫描二维码",
+      "scanTitle": "扫描孩子的代码",
+      "badCode": "这看起来不是监护人代码。请从孩子的屏幕上复制完整代码。",
+      "reachingTitle": "正在寻找{name}的设备…",
+      "nextTry": "{n} 秒后重试。",
+      "tryingNow": "正在尝试…",
+      "tryNow": "立即重试",
+      "confirmTitle": "请{name}点击“是的”",
+      "confirmBody": "{name}应该会看到同样的三张图片。",
+      "linkedTitle": "{name}已关联",
+      "linkedBody": "{name}的笔记本会显示在这里。",
+      "open": "打开{name}的笔记本",
+      "foot": "你可以离开此页面。两台设备都打开时，关联会自动完成。"
+    },
+    "askOpen": "请{name}打开 Alexandria。",
+    "finishingTitle": "正在与{name}关联…",
+    "finishingBody": "请在两台设备上再保持 Alexandria 打开几秒钟。",
+    "awayTitle": "{name}的设备在完成前关闭了",
+    "awayBody": "请{name}打开 Alexandria。两台设备都打开后，关联会自动完成。",
+    "pictures": {
+      "fox": "狐狸",
+      "moon": "月亮",
+      "apple": "苹果",
+      "star": "星星",
+      "fish": "鱼",
+      "tree": "树",
+      "boat": "船",
+      "kite": "风筝",
+      "bell": "铃铛",
+      "leaf": "叶子",
+      "sun": "太阳",
+      "cake": "蛋糕",
+      "drum": "鼓",
+      "frog": "青蛙",
+      "owl": "猫头鹰",
+      "key": "钥匙",
+      "shell": "贝壳",
+      "rocket": "火箭",
+      "snail": "蜗牛",
+      "cloud": "云",
+      "house": "房子",
+      "whale": "鲸",
+      "flower": "花",
+      "bee": "蜜蜂",
+      "car": "汽车",
+      "hat": "帽子",
+      "book": "书",
+      "lion": "狮子",
+      "duck": "鸭子",
+      "pear": "梨",
+      "train": "火车",
+      "ball": "球"
     }
   }
 }

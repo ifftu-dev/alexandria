@@ -14,6 +14,7 @@ use crate::commands::pairing::NodeHandle;
 use crate::crypto::guardian as invite_codec;
 use crate::db::executor::{DatabaseExecutor, DatabaseWorkload};
 use crate::domain::vc::{Claim, CredentialType, RoleClaim};
+use crate::guardian_activation::link::retry_pending_link;
 use crate::p2p::guardian::{
     self as proto, GuardianActivityPayload, GuardianRequest, GuardianResponse,
 };
@@ -22,6 +23,9 @@ use crate::AppState;
 /// Guardian invites stay valid for a week — the parent may be remote
 /// and offline; the code waits, not a connection.
 const INVITE_TTL_SECS: i64 = 7 * 24 * 3600;
+
+/// How long a new code waits for the node's first relay reservation.
+const INVITE_RELAY_WAIT: std::time::Duration = std::time::Duration::from_secs(8);
 
 #[derive(Debug, Serialize)]
 pub struct GuardianLinkInfo {
@@ -37,6 +41,8 @@ pub struct GuardianLinkInfo {
     pub paused_at: Option<String>,
     pub resume_from: Option<String>,
     pub link_label: String,
+    /// When the other device on this link was last heard from here.
+    pub peer_seen_at: Option<String>,
 }
 
 /// List this profile's guardian links (both sides).
@@ -59,8 +65,8 @@ fn list_links(conn: &rusqlite::Connection) -> Result<Vec<GuardianLinkInfo>, Stri
     let mut stmt = conn
         .prepare(
             "SELECT id, side, peer_did, peer_display_name, status, child_birthdate, \
-             created_at, last_sync_at, linked_from, paused_at, resume_from, link_label \
-             FROM guardian_links ORDER BY created_at ASC",
+             created_at, last_sync_at, linked_from, paused_at, resume_from, link_label, \
+             peer_seen_at FROM guardian_links ORDER BY created_at ASC",
         )
         .map_err(|error| error.to_string())?;
     let links = stmt
@@ -85,6 +91,7 @@ fn row_to_link(row: &rusqlite::Row<'_>) -> rusqlite::Result<GuardianLinkInfo> {
         paused_at: row.get(9)?,
         resume_from: row.get(10)?,
         link_label: row.get(11)?,
+        peer_seen_at: row.get(12)?,
     })
 }
 
@@ -92,13 +99,23 @@ fn row_to_link(row: &rusqlite::Row<'_>) -> rusqlite::Result<GuardianLinkInfo> {
 /// gate screen (and in settings for adding another guardian later).
 #[tauri::command]
 pub async fn guardian_create_invite(state: State<'_, AppState>) -> Result<String, String> {
-    // Live dial info from the running node (same approach as pairing).
-    let status = {
-        let node = state.p2p_node.lock().await;
-        let node = node
-            .as_ref()
-            .ok_or("the network is still starting — try again in a moment")?;
-        node.status().await.map_err(|e| e.to_string())?
+    // Live dial info from the running node (same approach as pairing). A
+    // node that has just started may not hold a relay reservation yet, and a
+    // code without one is hard to reach from another network: wait briefly.
+    let mut waited = std::time::Duration::ZERO;
+    let status = loop {
+        let status = {
+            let node = state.p2p_node.lock().await;
+            let node = node
+                .as_ref()
+                .ok_or("the network is still starting — try again in a moment")?;
+            node.status().await.map_err(|e| e.to_string())?
+        };
+        if !status.relay_addresses.is_empty() || waited >= INVITE_RELAY_WAIT {
+            break status;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        waited += std::time::Duration::from_millis(500);
     };
     let child_peer_id = status
         .peer_id
@@ -138,7 +155,9 @@ pub async fn guardian_create_invite(state: State<'_, AppState>) -> Result<String
                     .unwrap_or_default();
                 let (stake, name): (String, Option<String>) = conn
                     .query_row(
-                        "SELECT stake_address, display_name FROM local_identity WHERE id = 1",
+                        "SELECT stake_address, \
+                         COALESCE(NULLIF(trim(display_name), ''), '@' || NULLIF(trim(username), '')) \
+                         FROM local_identity WHERE id = 1",
                         [],
                         |row| Ok((row.get(0)?, row.get(1)?)),
                     )
@@ -158,50 +177,49 @@ pub async fn guardian_create_invite(state: State<'_, AppState>) -> Result<String
     };
     let code = invite_codec::encode(&invite)?;
 
-    let code_hash = invite_codec::code_hash(&code);
+    let stored = code.clone();
     state
         .db_executor
         .execute(
             DatabaseWorkload::Learner,
             state.profile_lease(),
             "guardian.invite.persist",
-            move |db| {
-                proto::record_pending_invite(db.conn(), &code_hash, &shared_key, INVITE_TTL_SECS)
-            },
+            move |db| proto::record_invite(db.conn(), &stored, &shared_key, INVITE_TTL_SECS),
         )
         .await?;
     Ok(code)
 }
 
-#[derive(Serialize)]
-pub struct GuardianOfferState {
-    has_invite: bool,
-    offers: Vec<proto::GuardianOffer>,
-}
-
-#[tauri::command]
-pub async fn guardian_pending_offers(
-    state: State<'_, AppState>,
-) -> Result<GuardianOfferState, String> {
-    super::with_conn(&state, "guardian.offers", |conn| {
-        let has_invite = conn.query_row(
-            "SELECT EXISTS(SELECT 1 FROM guardian_pending_invites WHERE expires_at >= datetime('now'))",
-            [], |r| r.get(0)
-        ).map_err(|e| e.to_string())?;
-        Ok(GuardianOfferState { has_invite, offers: proto::pending_offers(conn)? })
-    }).await
-}
-
+/// Learner side: say yes or no to an adult's offer. A yes is also told to
+/// the adult's device at once, so it sends its link request again without
+/// waiting for its next round.
 #[tauri::command]
 pub async fn guardian_decide_offer(
     state: State<'_, AppState>,
     id: String,
     accept: bool,
 ) -> Result<(), String> {
+    let offer = id.clone();
     super::with_conn(&state, "guardian.offer.decide", move |conn| {
-        proto::decide_offer(conn, &id, accept)
+        proto::decide_offer(conn, &offer, accept)
     })
-    .await
+    .await?;
+    if accept {
+        let db_executor = state.db_executor.clone();
+        let lease = state.profile_lease();
+        let node = state.p2p_node.clone();
+        tauri::async_runtime::spawn(async move {
+            if let Err(error) =
+                crate::guardian_activation::driver::ping_offer(&db_executor, &lease, &node, &id)
+                    .await
+            {
+                log::debug!(
+                    "guardian: yes not delivered yet ({error}); the adult's next try links"
+                );
+            }
+        });
+    }
+    Ok(())
 }
 
 /// Record the adult's confirmation and send a named offer to the learner.
@@ -294,7 +312,8 @@ fn record_adult_offer(
                    "INSERT INTO guardian_links \
         (id, side, peer_did, peer_stake_address, peer_peer_id, peer_display_name, \
          shared_key, status, guardian_vc_id, invite_code_hash, offer_adult_name) \
-        VALUES (?1, 'guardian', ?2, ?3, ?4, ?5, ?6, 'pending', ?7, ?8, (SELECT display_name FROM local_identity WHERE id=1))",
+        VALUES (?1, 'guardian', ?2, ?3, ?4, ?5, ?6, 'pending', ?7, ?8, \
+        (SELECT COALESCE(NULLIF(trim(display_name), ''), '@' || NULLIF(trim(username), '')) FROM local_identity WHERE id=1))",
                    rusqlite::params![
                        link_id,
                        invite.child_did,
@@ -323,97 +342,6 @@ fn record_adult_offer(
 
         Ok((link_id, true))
     })
-}
-
-#[allow(clippy::too_many_arguments)]
-async fn send_link_request(
-    db_executor: &DatabaseExecutor,
-    lease: &crate::profile::scope::ProfileLease,
-    workload: DatabaseWorkload,
-    node_handle: &NodeHandle,
-    link_id: &str,
-    invite: &invite_codec::GuardianInvite,
-    code_hash: &str,
-    guardian_did: &str,
-    guardian_stake: String,
-    guardian_name: Option<String>,
-    guardian_vc_json: &str,
-) -> Result<(), String> {
-    let peer: libp2p::PeerId = invite
-        .child_peer_id
-        .parse()
-        .map_err(|e| format!("bad peer id in invite: {e}"))?;
-    // Codes made before invites carried full circuit addresses hold
-    // relay-relative ones, which cannot be dialed; repair them here.
-    let addrs: Vec<libp2p::Multiaddr> = invite
-        .addresses
-        .iter()
-        .filter_map(|a| a.parse().ok())
-        .map(crate::p2p::discovery::dialable_circuit_addr)
-        .collect();
-
-    let request = GuardianRequest::Link {
-        code_hash: code_hash.to_string(),
-        link_id: link_id.to_string(),
-        guardian_did: guardian_did.to_string(),
-        guardian_stake_address: guardian_stake,
-        guardian_display_name: guardian_name,
-        guardian_vc_json: guardian_vc_json.to_string(),
-    };
-
-    let response = {
-        let node = node_handle.lock().await;
-        let node = node.as_ref().ok_or("P2P node not running")?;
-        node.guardian_request_at(peer, addrs, request)
-            .await
-            .map_err(|e| e.to_string())?
-    };
-
-    match response {
-        GuardianResponse::Linked {
-            sealed_snapshot, ..
-        } => {
-            let payload: GuardianActivityPayload =
-                proto::open(&invite.shared_key, &sealed_snapshot)?;
-            let link_id = link_id.to_string();
-            db_executor
-                .execute(
-                    workload,
-                    lease.clone(),
-                    "guardian.link.activate",
-                    move |db| {
-                        crate::db::with_transaction(db.conn(), || {
-                            let activated = db
-                                .conn()
-                                .execute(
-                                    "UPDATE guardian_links \
-                                     SET status = 'active', updated_at = datetime('now') \
-                                     WHERE id = ?1 AND status = 'pending' AND side = 'guardian'",
-                                    rusqlite::params![link_id],
-                                )
-                                .map_err(|error| error.to_string())?;
-                            if activated != 1 {
-                                return Err("link changed during pairing".into());
-                            }
-                            proto::apply_activity_payload(db.conn(), &link_id, &payload)?;
-                            Ok(())
-                        })
-                    },
-                )
-                .await
-        }
-        GuardianResponse::Acknowledged { .. } => Ok(()),
-        GuardianResponse::Unauthorized => {
-            let id = link_id.to_string();
-            db_executor.execute(workload,lease.clone(),"guardian.offer.closed",move |db| {
-                db.conn().execute("UPDATE guardian_links SET status='revoked' WHERE id=?1 AND status='pending' AND side='guardian'",[id]).map_err(|e| e.to_string())?;
-                Ok(())
-            }).await?;
-            Err("the child's device rejected the invite (expired or already used)".to_string())
-        }
-        GuardianResponse::Error(e) => Err(format!("child device error: {e}")),
-        other => Err(format!("unexpected response: {other:?}")),
-    }
 }
 
 /// One syncable link row: `(id, side, status, shared_key, peer_id, code_hash)`.
@@ -1118,140 +1046,6 @@ async fn pull_from_ward(
     }
 }
 
-/// Stored guardian-side link fields needed to rebuild a Link request:
-/// `(peer_did, peer_stake, peer_peer_id, peer_name, shared_key, vc_id, code_hash)`.
-type PendingLinkRow = (
-    String,
-    Option<String>,
-    Option<String>,
-    Option<String>,
-    Vec<u8>,
-    Option<String>,
-    Option<String>,
-);
-
-/// Re-send the Link request for a guardian-side pending link, rebuilding
-/// it from the stored link row + issued credential.
-async fn retry_pending_link(
-    db_executor: &DatabaseExecutor,
-    lease: &crate::profile::scope::ProfileLease,
-    workload: DatabaseWorkload,
-    node_handle: &NodeHandle,
-    link_id: &str,
-) -> Result<(), String> {
-    let link_id_for_read = link_id.to_string();
-    let (invite, code_hash, guardian_vc_json, guardian_did, guardian_stake, guardian_name) =
-        db_executor
-            .execute(
-                workload,
-                lease.clone(),
-                "guardian.link.retry-load",
-                move |db| {
-                    let conn = db.conn();
-                    let (
-                        peer_did,
-                        peer_stake,
-                        peer_peer_id,
-                        peer_name,
-                        key_blob,
-                        vc_id,
-                        code_hash,
-                    ): PendingLinkRow = conn
-                        .query_row(
-                            "SELECT peer_did, peer_stake_address, peer_peer_id, peer_display_name, \
-                             shared_key, guardian_vc_id, invite_code_hash \
-                             FROM guardian_links WHERE id = ?1 AND side = 'guardian'",
-                            rusqlite::params![link_id_for_read],
-                            |row| {
-                                Ok((
-                                    row.get(0)?,
-                                    row.get(1)?,
-                                    row.get(2)?,
-                                    row.get(3)?,
-                                    row.get(4)?,
-                                    row.get(5)?,
-                                    row.get(6)?,
-                                ))
-                            },
-                        )
-                        .map_err(|error| error.to_string())?;
-                    let code_hash = code_hash.ok_or("link has no stored invite hash")?;
-                    let peer_peer_id = peer_peer_id.ok_or("link has no peer id")?;
-                    if key_blob.len() != 32 {
-                        return Err("stored key malformed".into());
-                    }
-                    let mut key = [0u8; 32];
-                    key.copy_from_slice(&key_blob);
-
-                    let vc_json: String = conn
-                        .query_row(
-                            "SELECT signed_vc_json FROM credentials WHERE id = ?1",
-                            rusqlite::params![vc_id.unwrap_or_default()],
-                            |row| row.get(0),
-                        )
-                        .map_err(|error| format!("stored guardian VC missing: {error}"))?;
-                    let guardian_did: String = conn
-                        .query_row(
-                            "SELECT value FROM app_settings WHERE key = 'identity.local_did'",
-                            [],
-                            |row| row.get(0),
-                        )
-                        .optional()
-                        .map_err(|error| error.to_string())?
-                        .unwrap_or_default();
-                    let (guardian_stake, guardian_name): (String, Option<String>) = conn
-                        .query_row(
-                            "SELECT i.stake_address, g.offer_adult_name FROM local_identity i JOIN guardian_links g ON g.id=?1 WHERE i.id=1",
-                            [&link_id_for_read],
-                            |row| Ok((row.get(0)?, row.get(1)?)),
-                        )
-                        .map_err(|error| error.to_string())?;
-                    let addrs: Vec<String> = conn
-                        .query_row(
-                            "SELECT addresses FROM peers WHERE peer_id = ?1",
-                            rusqlite::params![peer_peer_id],
-                            |row| row.get::<_, String>(0),
-                        )
-                        .ok()
-                        .and_then(|json| serde_json::from_str(&json).ok())
-                        .unwrap_or_default();
-
-                    let invite = invite_codec::GuardianInvite {
-                        child_did: peer_did,
-                        child_stake_address: peer_stake.unwrap_or_default(),
-                        child_peer_id: peer_peer_id,
-                        addresses: addrs,
-                        shared_key: key,
-                        display_name: peer_name,
-                    };
-                    Ok((
-                        invite,
-                        code_hash,
-                        vc_json,
-                        guardian_did,
-                        guardian_stake,
-                        guardian_name,
-                    ))
-                },
-            )
-            .await?;
-
-    send_link_request(
-        db_executor,
-        lease,
-        workload,
-        node_handle,
-        link_id,
-        &invite,
-        &code_hash,
-        &guardian_did,
-        guardian_stake,
-        guardian_name,
-        &guardian_vc_json,
-    )
-    .await
-}
-
 /// Revoke locally and retry the notice on sync until the peer acknowledges it.
 #[tauri::command]
 pub async fn guardian_revoke_link(
@@ -1633,8 +1427,8 @@ async fn get_link(
                 db.conn()
                     .query_row(
                         "SELECT id, side, peer_did, peer_display_name, status, child_birthdate, \
-                         created_at, last_sync_at, linked_from, paused_at, resume_from, link_label \
-                         FROM guardian_links WHERE id = ?1",
+                         created_at, last_sync_at, linked_from, paused_at, resume_from, link_label, \
+                         peer_seen_at FROM guardian_links WHERE id = ?1",
                         rusqlite::params![link_id],
                         row_to_link,
                     )

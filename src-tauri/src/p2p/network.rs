@@ -329,6 +329,9 @@ pub struct AlexandriaBehaviour {
     pub guardian: request_response::cbor::Behaviour<GuardianRequest, GuardianResponse>,
 }
 
+/// Shared handle to the running P2P node.
+pub(crate) type NodeHandle = std::sync::Arc<tokio::sync::Mutex<Option<P2pNode>>>;
+
 /// The running P2P network node.
 ///
 /// Wraps a libp2p Swarm and provides high-level methods for
@@ -2694,6 +2697,12 @@ async fn swarm_event_loop(
                                         let job_db = inbound_db.clone();
                                         let peer_id = peer.to_string();
                                         let events = event_tx.clone();
+                                        // Link requests and presence markers move the activation tracker.
+                                        let activation_link = match &request {
+                                            GuardianRequest::Link { .. } => Some(None),
+                                            GuardianRequest::Presence { link_id, .. } => Some(Some(link_id.clone())),
+                                            _ => None,
+                                        };
                                         inbound_requests.spawn(async move {
                                             let result = job_db.run_in_session("p2p.guardian", move |database| {
                                                 super::guardian::receive_and_notify(database.conn(), &peer_id, &request)
@@ -2701,6 +2710,14 @@ async fn swarm_event_loop(
                                             let response = match result {
                                                 Ok(((response, notification), session)) => {
                                                     let approvals_changed = matches!(response, GuardianResponse::Acknowledged { approvals_changed: true, .. });
+                                                    let heard = matches!(response, GuardianResponse::Linked { .. } | GuardianResponse::Acknowledged { .. } | GuardianResponse::Present { .. });
+                                                    if let (Some(link), true) = (activation_link, heard) {
+                                                        let nudge = match &response {
+                                                            GuardianResponse::Present { nudge: true } => link,
+                                                            _ => None,
+                                                        };
+                                                        let _ = events.send(P2pEvent::GuardianActivation { session: session.clone(), nudge }).await;
+                                                    }
                                                     if notification.is_some() || approvals_changed {
                                                         let _ = events.send(P2pEvent::GuardianNotified { session, notification, approvals_changed }).await;
                                                     }

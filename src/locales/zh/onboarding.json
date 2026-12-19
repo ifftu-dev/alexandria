@@ -226,26 +226,9 @@
     "deleteVaultWrongPassword": "密码或 PIN 码错误，未删除任何数据。"
   },
   "guardianGate": {
-    "heading": "需要一位监护人来激活你的账户",
-    "subtitle": "由于你未满 18 岁，需要父母或监护人在他们自己的设备上批准你的账户，你才能开始学习。你会先看到对方的名字，再决定是否与其分享之后的学习动态。",
-    "howHeading": "运作方式",
-    "how1": "将下方的邀请码分享给你的父母或监护人。",
-    "how2": "他们安装 Alexandria，创建一个父母档案，并输入你的邀请码。",
-    "how3": "他们一旦接受（两台设备都在线），你的账户便会自动解锁。",
-    "codeHeading": "你的监护人邀请码",
-    "generating": "正在生成…",
-    "newCode": "新邀请码",
-    "codeHint": "仅限使用一次，有效期 7 天。只分享给你的父母或监护人。",
-    "copyCode": "复制邀请码",
-    "copied": "已复制到剪贴板",
-    "checking": "正在检查…",
-    "checkActivation": "检查激活状态",
-    "backToProfiles": "返回档案列表",
-    "statusStillPending": "尚未激活。你的监护人还没有在他们的设备上完成关联。对方输入你的代码时，请保持此页面打开。",
-    "statusConfirmOffer": "尚未激活。你的监护人的请求已到达——请在上方确认以完成。",
-    "statusWaitingGuardian": "尚未激活。你已确认；你的监护人的设备很快会完成关联。请让两台设备都保持在线。",
-    "lastChecked": "上次检查时间：{time}。",
-    "checkFailed": "无法检查激活状态。请检查网络连接后重试。"
+    "heading": "关联一位监护人后即可开始学习",
+    "subtitle": "你未满 18 岁，需要父母或监护人在他们自己的设备上关联你的账户。",
+    "backToProfiles": "返回档案列表"
   },
   "stepOf": "第 {current} / {total} 步"
 }

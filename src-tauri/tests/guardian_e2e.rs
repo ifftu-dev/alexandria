@@ -41,10 +41,10 @@ use app_lib::p2p::guardian::{
     handle_guardian_request, list_activity_items, list_outbox, list_shares,
     lock_assessment_disclosure, mark_outbox_auth_uncertain, open, pause_link_at,
     pending_outbox_ids_for_link, prepare_confirmed_delivery, prepare_outbox_request,
-    preview_pause_notice, read_sanitized_child_activity, record_outbox_delivery_result,
-    record_outbox_transport_error, record_pending_invite, resume_link_at, revoke_local_link, seal,
-    AssessmentDisclosureInput, DeliveryAuthCheck, GuardianActivityPayload, GuardianRequest,
-    GuardianResponse, OneTimeShareInput, RecipientAccessCheck,
+    preview_pause_notice, read_sanitized_child_activity, record_invite,
+    record_outbox_delivery_result, record_outbox_transport_error, resume_link_at,
+    revoke_local_link, seal, AssessmentDisclosureInput, DeliveryAuthCheck, GuardianActivityPayload,
+    GuardianRequest, GuardianResponse, OneTimeShareInput, RecipientAccessCheck,
 };
 
 use ed25519_dalek::SigningKey;
@@ -135,13 +135,7 @@ fn child_makes_invite(child: &Person) -> (String, invite_codec::GuardianInvite) 
         display_name: Some("learner-person".into()),
     };
     let code = invite_codec::encode(&invite).expect("encode invite");
-    record_pending_invite(
-        child.db.conn(),
-        &invite_codec::code_hash(&code),
-        &shared_key,
-        3600,
-    )
-    .expect("record pending invite");
+    record_invite(child.db.conn(), &code, &shared_key, 3600).expect("record pending invite");
     (code, invite)
 }
 
@@ -178,14 +172,17 @@ fn parent_builds_link(
         .conn()
         .execute(
             "INSERT INTO guardian_links \
-             (id, side, peer_did, peer_stake_address, peer_peer_id, shared_key, status) \
-             VALUES (?1, 'guardian', ?2, ?3, ?4, ?5, 'pending')",
+             (id, side, peer_did, peer_stake_address, peer_peer_id, shared_key, status, \
+              invite_code_hash, peer_display_name) \
+             VALUES (?1, 'guardian', ?2, ?3, ?4, ?5, 'pending', ?6, ?7)",
             rusqlite::params![
                 link_id,
                 invite.child_did,
                 invite.child_stake_address,
                 CHILD_PEER,
-                &invite.shared_key[..]
+                &invite.shared_key[..],
+                invite_codec::code_hash(code),
+                invite.display_name
             ],
         )
         .expect("parent stores pending link");
@@ -1921,4 +1918,353 @@ async fn a_refused_invite_address_does_not_fail_the_offer() {
     .unwrap()
     .unwrap();
     assert!(matches!(response, GuardianResponse::Acknowledged { .. }));
+}
+
+// ── activation tracker ──────────────────────────────────────────────
+
+use app_lib::guardian_activation::{self as activation, Pacer, Presence, Step};
+use app_lib::p2p::guardian::presence_request;
+use app_lib::p2p::types::P2pEvent;
+
+async fn node_with_events(
+    person: Person,
+) -> (
+    P2pNode,
+    Store,
+    Vec<String>,
+    tokio::sync::mpsc::Receiver<P2pEvent>,
+) {
+    let transport = derive_libp2p_keypair(&person.signing_key.to_bytes(), &[7; 32]).unwrap();
+    let store = Arc::new(Mutex::new(Some(person.db)));
+    let (tx, rx) = tokio::sync::mpsc::channel(128);
+    let n = start_loopback_node_with_db(transport, tx, Some(store.clone()))
+        .await
+        .unwrap();
+    let addresses = timeout(Duration::from_secs(8), async {
+        loop {
+            let addrs = n.status().await.unwrap().listening_addresses;
+            if !addrs.is_empty() {
+                break addrs;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap();
+    (n, store, addresses, rx)
+}
+
+fn entry(conn: &Connection, now: chrono::DateTime<chrono::Utc>) -> activation::GuardianActivation {
+    activation::read(conn, now)
+        .unwrap()
+        .into_iter()
+        .find(|e| e.step != Step::Code)
+        .expect("a link being made")
+}
+
+/// The learner's yes reaches the adult's device straight away and the link
+/// completes on the adult's next request, with no wait for the minute-long
+/// background round.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_learners_yes_completes_the_link_at_once() {
+    use app_lib::p2p::guardian::{decide_offer, pending_offers};
+    let child = person("learner", "River", Some("2015-05-05"), "pending_guardian");
+    let sam = person("parent", "Sam", None, "active");
+    let (code, invite) = child_makes_invite(&child);
+    let request = parent_builds_link(&sam, "Sam", &invite, &code, "sam");
+    let (mut ward, ward_store, ward_addrs, _ward_events) = node_with_events(child).await;
+    let (mut adult, adult_store, _, mut adult_events) = node_with_events(sam).await;
+    let ward_peer = *ward.peer_id();
+    with(&adult_store, |c| {
+        c.execute(
+            "UPDATE guardian_links SET peer_peer_id = ?1 WHERE id = 'sam'",
+            [ward_peer.to_string()],
+        )
+        .unwrap()
+    });
+    adult
+        .connect_peer(
+            ward_peer,
+            ward_addrs.iter().map(|a| a.parse().unwrap()).collect(),
+        )
+        .await
+        .unwrap();
+    assert!(matches!(
+        adult
+            .guardian_request(ward_peer, request.clone())
+            .await
+            .unwrap(),
+        GuardianResponse::Acknowledged { .. }
+    ));
+    let (offer_link, offer_peer): (String, String) = with(&ward_store, |c| {
+        c.query_row(
+            "SELECT offer_link_id, offer_peer_id FROM guardian_pending_invites",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap()
+    });
+    assert_eq!(offer_link, "sam");
+    assert_eq!(offer_peer, adult.peer_id().to_string());
+
+    let started = std::time::Instant::now();
+    with(&ward_store, |c| {
+        let offer = pending_offers(c).unwrap().remove(0);
+        decide_offer(c, &offer.id, true).unwrap();
+    });
+    let notice = presence_request(
+        &invite.shared_key,
+        "sam",
+        true,
+        chrono::Utc::now().timestamp(),
+    )
+    .unwrap();
+    assert!(matches!(
+        ward.guardian_request(*adult.peer_id(), notice)
+            .await
+            .unwrap(),
+        GuardianResponse::Present { .. }
+    ));
+    let nudged = timeout(Duration::from_secs(5), async {
+        loop {
+            match adult_events.recv().await {
+                Some(P2pEvent::GuardianActivation {
+                    nudge: Some(link), ..
+                }) => break link,
+                Some(_) => continue,
+                None => panic!("adult events closed"),
+            }
+        }
+    })
+    .await
+    .expect("the adult's device hears the yes");
+    assert_eq!(nudged, "sam");
+    // Off screen and outside any fast window, the yes still makes a try due.
+    let pacer = Pacer::default();
+    let now = chrono::Utc::now();
+    assert!(pacer.nudge(&nudged, now));
+    assert_eq!(
+        pacer.due(now, &["sam".to_string()]),
+        vec!["sam".to_string()]
+    );
+    let GuardianResponse::Linked {
+        sealed_snapshot, ..
+    } = adult.guardian_request(ward_peer, request).await.unwrap()
+    else {
+        panic!("the adult's next request completes the link");
+    };
+    assert!(open::<GuardianActivityPayload>(&invite.shared_key, &sealed_snapshot).is_ok());
+    assert_eq!(with(&ward_store, activation_state), "active");
+    assert!(
+        started.elapsed() < Duration::from_secs(10),
+        "linked in {:?}",
+        started.elapsed()
+    );
+    let linked = with(&ward_store, |c| entry(c, chrono::Utc::now()));
+    assert_eq!((linked.side, linked.step), ("child", Step::Linked));
+    assert_eq!(linked.other_name.as_deref(), Some("Sam"));
+    ward.shutdown().await;
+    adult.shutdown().await;
+}
+
+/// A presence marker from anyone but the device on the other end, under the
+/// wrong key, for another link or sent long ago is refused and records
+/// nothing. The real learner's yes, sent again and again, only asks for
+/// another try, which links nothing until the learner said yes.
+#[test]
+fn forged_or_replayed_notices_achieve_nothing() {
+    let child = person("learner", "River", Some("2015-05-05"), "pending_guardian");
+    let adult = person("parent", "Sam", None, "active");
+    let (code, invite) = child_makes_invite(&child);
+    let link = parent_builds_link(&adult, "Sam", &invite, &code, "sam");
+    assert!(matches!(
+        handle_guardian_request(child.db.conn(), ADULT_A_PEER, &link),
+        GuardianResponse::Acknowledged { .. }
+    ));
+    let now = chrono::Utc::now().timestamp();
+    let key = invite.shared_key;
+    let good = presence_request(&key, "sam", true, now).unwrap();
+    let other_link = match presence_request(&key, "other", true, now).unwrap() {
+        GuardianRequest::Presence { sealed, .. } => GuardianRequest::Presence {
+            link_id: "sam".into(),
+            sealed,
+        },
+        _ => unreachable!(),
+    };
+    for (peer, request) in [
+        ("12D3KooWSomeoneElse", good.clone()),
+        (
+            CHILD_PEER,
+            presence_request(&[9; 32], "sam", true, now).unwrap(),
+        ),
+        (CHILD_PEER, other_link),
+        (
+            CHILD_PEER,
+            presence_request(&key, "sam", true, now - 3600).unwrap(),
+        ),
+    ] {
+        assert!(matches!(
+            handle_guardian_request(adult.db.conn(), peer, &request),
+            GuardianResponse::Unauthorized
+        ));
+        assert!(matches!(
+            handle_guardian_request(child.db.conn(), peer, &request),
+            GuardianResponse::Unauthorized
+        ));
+    }
+    let seen: Option<String> = adult
+        .db
+        .conn()
+        .query_row(
+            "SELECT peer_seen_at FROM guardian_links WHERE id = 'sam'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert!(seen.is_none(), "nothing was recorded");
+
+    let pacer = Pacer::default();
+    let start = chrono::Utc::now();
+    let mut tries = 0;
+    for n in 0..5 {
+        assert!(matches!(
+            handle_guardian_request(adult.db.conn(), CHILD_PEER, &good),
+            GuardianResponse::Present { nudge: true }
+        ));
+        if pacer.nudge("sam", start + chrono::Duration::milliseconds(500 * n)) {
+            tries += 1;
+        }
+    }
+    assert_eq!(tries, 1, "five yeses in two seconds make one try");
+    // The try it asks for: the learner never said yes, so nothing links.
+    assert!(matches!(
+        handle_guardian_request(child.db.conn(), ADULT_A_PEER, &link),
+        GuardianResponse::Acknowledged { .. }
+    ));
+    assert_eq!(activation_state(child.db.conn()), "pending_guardian");
+    let status: String = adult
+        .db
+        .conn()
+        .query_row(
+            "SELECT status FROM guardian_links WHERE id = 'sam'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(status, "pending");
+}
+
+/// Each side sees the other as open right after an exchange and as seen a
+/// while ago once it stops; both screens show the same pictures, and another
+/// link shows different ones.
+#[test]
+fn presence_and_pictures_on_both_devices() {
+    let child = person("learner", "River", Some("2015-05-05"), "pending_guardian");
+    let sam = person("parent", "Sam", None, "active");
+    let jo = person("parent", "Jo", None, "active");
+    let (code, invite) = child_makes_invite(&child);
+    let link = parent_builds_link(&sam, "Sam", &invite, &code, "sam");
+    let now = chrono::Utc::now();
+    let later = now + chrono::Duration::seconds(20);
+
+    assert!(matches!(
+        handle_guardian_request(child.db.conn(), ADULT_A_PEER, &link),
+        GuardianResponse::Acknowledged { .. }
+    ));
+    let first = entry(child.db.conn(), now);
+    assert_eq!(
+        (first.step, first.presence),
+        (Step::Reaching, Presence::Open)
+    );
+    assert_eq!(first.other_name.as_deref(), Some("Sam"));
+    assert_eq!(
+        (
+            entry(sam.db.conn(), now).step,
+            entry(sam.db.conn(), now).presence
+        ),
+        (Step::Reaching, Presence::Never)
+    );
+
+    // The adult's device comes back (its next try): the learner may answer.
+    let back = presence_request(&invite.shared_key, "sam", false, now.timestamp()).unwrap();
+    assert!(matches!(
+        handle_guardian_request(child.db.conn(), ADULT_A_PEER, &back),
+        GuardianResponse::Present { nudge: false }
+    ));
+    // The learner's device is open too.
+    let open_here = presence_request(&invite.shared_key, "sam", false, now.timestamp()).unwrap();
+    assert!(matches!(
+        handle_guardian_request(sam.db.conn(), CHILD_PEER, &open_here),
+        GuardianResponse::Present { nudge: false }
+    ));
+    let learner = entry(child.db.conn(), now);
+    let adult = entry(sam.db.conn(), now);
+    assert_eq!(
+        (learner.step, learner.presence),
+        (Step::Confirm, Presence::Open)
+    );
+    assert_eq!(
+        (adult.step, adult.presence),
+        (Step::Confirm, Presence::Open)
+    );
+    assert_eq!(adult.other_name.as_deref(), Some("learner-person"));
+    assert_eq!(learner.pictures.len(), 3);
+    assert_eq!(learner.pictures, adult.pictures, "both screens match");
+
+    // One side stops: the other sees it as seen a while ago.
+    let learner_later = entry(child.db.conn(), later);
+    let adult_later = entry(sam.db.conn(), later);
+    assert_eq!(
+        (learner_later.step, learner_later.presence),
+        (Step::Away, Presence::Seen)
+    );
+    assert_eq!(
+        (adult_later.step, adult_later.presence),
+        (Step::Away, Presence::Seen)
+    );
+
+    // A second adult on a second code gets other pictures.
+    let (jo_code, jo_invite) = child_makes_invite(&child);
+    let jo_link = parent_builds_link(&jo, "Jo", &jo_invite, &jo_code, "jo");
+    assert!(matches!(
+        handle_guardian_request(child.db.conn(), ADULT_B_PEER, &jo_link),
+        GuardianResponse::Acknowledged { .. }
+    ));
+    let entries = activation::read(child.db.conn(), now).unwrap();
+    let jo_entry = entries
+        .iter()
+        .find(|e| e.other_name.as_deref() == Some("Jo"))
+        .unwrap();
+    assert_ne!(jo_entry.pictures, learner.pictures);
+}
+
+/// Fast tries every five seconds while the tracker is on screen; none once it
+/// is hidden; and back to the background round after ten minutes.
+#[test]
+fn fast_retries_stop_when_hidden_and_back_off() {
+    let pacer = Pacer::default();
+    let links = vec!["sam".to_string()];
+    let t0 = chrono::Utc::now();
+    let s = |n: i64| t0 + chrono::Duration::seconds(n);
+    pacer.watch(s(0), true);
+    assert_eq!(pacer.due(s(0), &links), links);
+    pacer.finished("sam", s(0), false);
+    assert!(pacer.due(s(4), &links).is_empty());
+    assert_eq!(pacer.due(s(5), &links), links);
+    pacer.finished("sam", s(5), false);
+    pacer.watch(s(6), false);
+    assert!(pacer.due(s(30), &links).is_empty(), "hidden: no fast tries");
+    pacer.watch(s(40), true);
+    let mut last = None;
+    for n in 40..(40 + 15 * 60) {
+        pacer.watch(s(n), true);
+        for id in pacer.due(s(n), &links) {
+            last = Some(n);
+            pacer.finished(&id, s(n), false);
+        }
+    }
+    assert!(
+        last.unwrap() < 40 + 10 * 60,
+        "no fast tries after ten minutes"
+    );
 }

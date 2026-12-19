@@ -25,6 +25,7 @@ const mockLoading = ref(false)
 vi.mock('@/composables/useLocalApi', () => ({ useLocalApi: () => ({ invoke: mocks.invoke }) }))
 vi.mock('@/composables/useProfiles', () => ({
   onProfileLocked: vi.fn(),
+  onProfileReady: vi.fn(),
   useProfiles: () => ({ activeProfile: ref({ management_mode: 'self_managed' }) }),
 }))
 vi.mock('@/composables/useAccountStatus', () => ({
@@ -121,7 +122,7 @@ function mountPanel() {
     global: {
       plugins: [createI18n({ legacy: false, locale: 'en', messages: { en: { guardian, settings, profile, common } } })],
       stubs: {
-        GuardianOffers: true,
+        ActivationTracker: true,
         NotebookCoverEditor: true,
         NotebookTransparency: true,
         RouterLink: { template: '<a><slot /></a>' },
@@ -136,6 +137,7 @@ beforeEach(() => {
   mockLoading.value = false
   mocks.failNextSet = false
   mocks.invoke.mockReset()
+  mocks.invoke.mockImplementation(async (cmd: string) => (cmd === 'guardian_activation_list' ? [] : undefined))
   mocks.revokeLink.mockReset()
   mocks.isMinor = false
   mocks.isParent = true

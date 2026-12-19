@@ -275,6 +275,14 @@ pub enum P2pEvent {
         /// notification was recorded.
         approvals_changed: bool,
     },
+    /// A guardian link being made heard from the other device here (a link
+    /// request or a presence marker). `nudge` names a pending link whose
+    /// learner said yes, for the adult's device to try again now.
+    GuardianActivation {
+        /// The profile session the exchange was recorded under.
+        session: crate::profile::scope::ProfileSession,
+        nudge: Option<String>,
+    },
     /// A paired device's sync request changed these settings here. They are
     /// committed; this is what lets the app follow them as it follows a
     /// local write (push eligibility, the notification channel).

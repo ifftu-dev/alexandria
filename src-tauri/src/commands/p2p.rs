@@ -5,7 +5,7 @@
 //! connected peers, and publishing gossip messages.
 
 use crate::profile::scope::ProfileState as State;
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 
 use crate::crypto::wallet;
 use crate::db::executor::DatabaseWorkload;
@@ -205,6 +205,19 @@ pub async fn p2p_start(app: AppHandle, state: State<'_, AppState>) -> Result<Str
                                         &session,
                                     );
                                 }
+                            }
+                            crate::p2p::types::P2pEvent::GuardianActivation { session, nudge } => {
+                                if let (Some(link), Some(pacer)) = (
+                                    nudge,
+                                    app_for_guardian
+                                        .try_state::<crate::guardian_activation::Pacer>(),
+                                ) {
+                                    pacer.nudge(&link, chrono::Utc::now());
+                                }
+                                crate::guardian_activation::driver::announce_changed(
+                                    &app_for_guardian,
+                                    &session,
+                                );
                             }
                             crate::p2p::types::P2pEvent::ReviewNotification {
                                 session,

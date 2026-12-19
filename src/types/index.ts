@@ -3528,6 +3528,37 @@ export interface GuardianLinkInfo {
   paused_at: string | null
   resume_from: string | null
   link_label: string
+  /** When the other device on this link was last heard from here. */
+  peer_seen_at: string | null
+}
+
+/** Whose turn it is while a guardian link is being made. */
+export type GuardianActivationStep = 'code' | 'reaching' | 'confirm' | 'finishing' | 'linked' | 'away'
+
+/** When the other linking device was last heard from: within ~15 s, earlier, or never. */
+export type GuardianActivationPresence = 'open' | 'seen' | 'never'
+
+/** One guardian link being made, as the activation tracker shows it (`guardian_activation_list`). */
+export interface GuardianActivation {
+  /** The link id on the adult's side; the invite's hash on the learner's. */
+  id: string
+  side: 'child' | 'guardian'
+  step: GuardianActivationStep
+  /** The other person's display name or `@username`; never a DID. */
+  other_name: string | null
+  presence: GuardianActivationPresence
+  other_seen_at: string | null
+  /** The adult device's next try, while it tries every few seconds. */
+  next_retry_at: string | null
+  /** Three picture keys both screens show for this link. */
+  pictures: string[]
+  /** The learner's code and when it stops working. */
+  code: string | null
+  expires_at: string | null
+  /** The adult's offer the learner answers. */
+  offer_id: string | null
+  /** The learner said yes, as far as this device knows. */
+  answered: boolean
 }
 
 export interface PauseNoticePreview {

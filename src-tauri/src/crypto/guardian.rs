@@ -64,8 +64,8 @@ pub fn decode(code: &str) -> Result<GuardianInvite, String> {
     serde_json::from_slice(&json).map_err(|e| format!("parse guardian invite: {e}"))
 }
 
-/// Stable hash of an invite code string — stored instead of the raw
-/// code so the secret never lands in the database in the clear.
+/// Stable hash of an invite code string: how both devices name the invite.
+/// The learner's device keeps the code itself only until an adult uses it.
 pub fn code_hash(code: &str) -> String {
     hex::encode(blake2b_256(code.trim().as_bytes()))
 }

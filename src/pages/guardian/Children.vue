@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import GuardianInvitePreview from '@/components/guardian/GuardianInvitePreview.vue'
-import { computed, ref, watch } from 'vue'
+import ActivationTracker from '@/components/guardian/ActivationTracker.vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useGuardian, childAge } from '@/composables/useGuardian'
 import { useGuardianApprovals } from '@/composables/useGuardianApprovals'
-import { AppTabs, AppButton, AppBadge, AppInput, AppModal, EmptyState, MotionList } from '@/components/ui'
+import { useActivationTracking } from '@/composables/useGuardianActivation'
+import { AppTabs, AppButton, AppBadge, EmptyState, MotionList } from '@/components/ui'
 import FamilyWeekPlanner from '@/components/guardian/FamilyWeekPlanner.vue'
 import NotebookCover from '@/components/guardian/NotebookCover.vue'
 import NotebookWelcome from '@/components/guardian/NotebookWelcome.vue'
@@ -18,13 +19,22 @@ import PreferenceSourceBadge from '@/components/settings/PreferenceSourceBadge.v
 const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
-const { children, loaded, refreshLinks, getNotebook, localNotebooks, acceptInvite } = useGuardian()
+const { children, loaded, refreshLinks, getNotebook, localNotebooks } = useGuardian()
 const { waitingCount: approvalWaitingCount, refreshFromChildren } = useGuardianApprovals()
+// Links still being made sit at the top of the page, each with its tracker.
+const { guardianEntries } = useActivationTracking()
 
-const showAdd = ref(false)
-const inviteCode = ref('')
-const accepting = ref(false)
-const addError = ref('')
+/** The paste-a-code step is open (Link child, or a deep link). */
+const adding = ref(false)
+const prefill = ref('')
+const addPanel = ref<HTMLElement | null>(null)
+async function startAdding(code = '') {
+  prefill.value = code
+  adding.value = true
+  await nextTick()
+  addPanel.value?.scrollIntoView({ block: 'nearest' })
+  addPanel.value?.querySelector('input')?.focus()
+}
 const start = useSetting<string>('guardian.start_screen')
 const selected = ref<string | null>(null)
 const VALID_TABS = new Set(['notebooks', 'planner', 'progress', 'alerts'])
@@ -70,8 +80,8 @@ const local = ref<LocalNotebook[]>([])
 const readError = ref(false)
 const preferencesOpen = ref(false)
 const checkingLocal = ref(true)
-const hasNotebooks = computed(() => children.value.length > 0 || local.value.length > 0)
-const cards = computed(() => children.value.filter(child => !local.value.some(book => book.child_key === child.peer_did)).map(child => ({
+const hasNotebooks = computed(() => cards.value.length > 0 || local.value.length > 0)
+const cards = computed(() => children.value.filter(child => child.status !== 'pending' && !local.value.some(book => book.child_key === child.peer_did)).map(child => ({
   child, book: notebooks.value[child.id],
 })).sort((a, b) => Number(isHelp(b.book)) - Number(isHelp(a.book))))
 function isHelp(book?: GuardianNotebook) {
@@ -102,34 +112,24 @@ async function changePreference(change: Promise<void>) {
 }
 
 // Arrived from a deep link (alexandria://guardian/accept?code=…): prefill the
-// add-child modal so the parent can confirm, then drop the query so a refresh
+// paste step so the parent can confirm, then drop the query so a refresh
 // doesn't re-trigger it. A watcher (not just onMounted) also covers the case
 // where the parent is already on this page when the link fires.
 watch(
   () => route.query.accept,
   (code) => {
     if (typeof code === 'string' && code.trim()) {
-      inviteCode.value = code.trim()
-      showAdd.value = true
+      void startAdding(code.trim())
       void router.replace({ path: '/guardian', query: {} })
     }
   },
   { immediate: true },
 )
 
-async function submitInvite() {
-  if (!inviteCode.value.trim()) return
-  accepting.value = true
-  addError.value = ''
-  try {
-    await acceptInvite(inviteCode.value.trim())
-    inviteCode.value = ''
-    showAdd.value = false
-  } catch (e) {
-    addError.value = String(e)
-  } finally {
-    accepting.value = false
-  }
+function linked() {
+  adding.value = false
+  prefill.value = ''
+  void refreshLinks()
 }
 
 function statusLabel(status: string): string {
@@ -180,12 +180,18 @@ function statusLabel(status: string): string {
         </label>
       </div>
     </div>
+    <div v-if="adding || guardianEntries.length" class="space-y-4" data-testid="guardian-activations">
+      <div v-if="adding" ref="addPanel">
+        <ActivationTracker side="guardian" :entry="null" :initial-code="prefill" cancellable @linked="linked" @cancel="adding = false" />
+      </div>
+      <ActivationTracker v-for="entry in guardianEntries" :key="entry.id" side="guardian" :entry="entry" />
+    </div>
     <p v-if="readError" role="status">{{ $t('guardian.notebook.unavailable') }}</p>
     <div class="flex flex-wrap items-center justify-between gap-3">
       <AppTabs v-model="activeTab" class="notebook-tabs" :tabs="tabs" />
-      <div v-if="hasNotebooks || activeTab !== 'notebooks' || readError" class="flex flex-wrap gap-2">
-        <RouterLink to="/guardian/local-child" class="flex min-h-11 items-center rounded-lg border border-border px-3 py-2 text-sm hover:bg-muted">{{ $t('guardian.notebook.createLocal') }}</RouterLink>
-        <AppButton @click="showAdd = true">{{ $t('guardian.children.linkChild') }}</AppButton>
+      <div v-if="hasNotebooks || guardianEntries.length || activeTab !== 'notebooks' || readError" class="flex w-full flex-wrap gap-2 sm:w-auto" data-testid="notebook-actions">
+        <RouterLink to="/guardian/local-child" class="flex min-h-11 min-w-0 flex-auto items-center justify-center rounded-lg border border-border px-3 py-2 text-center text-sm hover:bg-muted sm:flex-none">{{ $t('guardian.notebook.createLocal') }}</RouterLink>
+        <AppButton class="flex-auto sm:flex-none" @click="startAdding()">{{ $t('guardian.children.linkChild') }}</AppButton>
       </div>
     </div>
     <section v-if="activeTab === 'planner'" role="tabpanel">
@@ -242,7 +248,9 @@ function statusLabel(status: string): string {
       </div>
     </section>
     <p v-else-if="(!loaded || checkingLocal) && !readError" role="status">{{ $t('common.actions.loading') }}</p>
-    <NotebookWelcome v-else-if="!hasNotebooks && !readError" @link="showAdd = true" />
+    <template v-else-if="!hasNotebooks && !readError">
+      <NotebookWelcome v-if="!adding && !guardianEntries.length" @link="startAdding()" />
+    </template>
     <MotionList v-else appear class="grid gap-4 sm:grid-cols-2">
       <button
         v-for="{ child, book } in cards" :key="child.id"
@@ -264,25 +272,6 @@ function statusLabel(status: string): string {
         <span><strong class="block">{{ book.display_name }}</strong><span class="text-sm">{{ $t('guardian.notebook.planner') }}</span></span>
       </button>
     </MotionList>
-    <!-- Add child modal -->
-    <AppModal :open="showAdd" :title="$t('guardian.children.addModalTitle')" @close="showAdd = false">
-      <div class="space-y-4">
-        <p class="text-sm text-muted-foreground">
-          {{ $t('guardian.consent.terms') }}
-        </p>
-        <AppInput
-          v-model="inviteCode"
-          :label="$t('guardian.children.inviteCodeLabel')"
-          :placeholder="$t('guardian.children.inviteCodePlaceholder')"
-        />
-        <GuardianInvitePreview :code="inviteCode" />
-        <p v-if="addError" class="text-sm text-error">{{ addError }}</p>
-        <div class="flex justify-end gap-2">
-          <AppButton variant="ghost" @click="showAdd = false">{{ $t('common.actions.cancel') }}</AppButton>
-          <AppButton :loading="accepting" @click="submitInvite">{{ $t('guardian.children.linkChild') }}</AppButton>
-        </div>
-      </div>
-    </AppModal>
   </div>
 </template>
 
