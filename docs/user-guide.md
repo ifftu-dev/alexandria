@@ -1,7 +1,7 @@
 # User guide: profiles, onboarding and your data
 
 Status: live
-Updated: 2026-12-06
+Updated: 2026-12-19
 
 How to set up Alexandria for the first time, share a device between several
 people, and find or remove your data. How profiles are isolated internally is
@@ -33,7 +33,7 @@ What happens next depends on your roles:
 
 | Role | Where you land |
 |---|---|
-| Minor (under 18) | A holding screen with a single-use invite code. A parent installs Alexandria on **their own device**, creates a Parent profile and enters the code. When they accept (both devices online), your profile unlocks automatically |
+| Minor (under 18) | A holding screen with a single-use, seven-day invite code. A parent installs Alexandria on **their own device**, creates a Parent profile and enters the code. You see their name and confirm; your profile unlocks once their device finishes the link (keep both devices online). **Check activation** always says what it found (no request yet, a request to confirm, or confirmed and waiting for their device) with the time it checked, or that the check could not be completed |
 | Instructor | Instructor mode, with the course composer and dashboards. Toggle learner/instructor mode with `Cmd/Ctrl + Shift + M` |
 | Parent/Guardian | The guardian dashboard, showing each linked child's activity |
 
@@ -54,6 +54,28 @@ services down and starts the next one's; any live tutoring session ends.
 
 To use the same identity on another device, restore the recovery phrase into a
 new profile on that device. It appears to the network as a separate peer.
+
+## Home
+
+Home's learning sections are **Courses** and **Tutorials**, the ones you have
+started first. Every cover shows the item's length; a started one shows a
+progress bar and how much time is left, and the resume banner shows the next
+lesson. Course, discussion, classroom and tutoring cards name who teaches,
+wrote, runs or hosted them; a private profile is named by its display name,
+never its username.
+
+Lengths come from the lessons: a recorded length wins. Otherwise text is
+estimated at 200 words a minute (300 characters a minute for Chinese, Japanese
+and Korean) and quizzes at one minute per multiple-choice question and five per
+written answer. Any other lesson gets a fixed allowance: 5 to 15 minutes by
+type (8 for text without an estimate). Each lesson counts at least one minute.
+Progress is the time of the lessons you have completed over the total, rounded
+down and shown between 1% and 99% until you finish. Watch time is not recorded,
+so a single-video tutorial goes from 0% to 100%.
+
+On a phone, the switch beside **Courses** shows the cards side by side or
+stacked. The progress bar colour and where chat opens on a phone are under
+**Settings → Appearance & Accessibility** (see [settings](settings.md#home-and-phone-navigation-keys)).
 
 ## My notebook
 
@@ -154,6 +176,14 @@ or delete the app data directory above by hand.
 - **Unencrypted database.** The app refuses to open an unencrypted legacy
   `alexandria.db` and shows an error rather than touching it. Move that file
   aside (or delete it) and run onboarding again.
+
+## Course covers
+
+In the composer, **Add cover** (or **Change cover**) draws a cover in the style
+of the example courses. **Shuffle** for another design, or pick a **Picture**
+and a **Colour**; **Use this cover** keeps it. A course with an uploaded image
+keeps the image, which is shown instead of a drawn cover. A drawn cover stays
+on the device that made it; peers do not receive it yet.
 
 ## Authoring in Studio
 
