@@ -1510,18 +1510,18 @@ Each credential MUST conform to the following logical structure (note that skill
   },
   "credentialStatus": [
     {
-      "id": "https://cloud.example/status-lists/did:peer:4zQmIssuer.../1#271",
+      "id": "https://cloud.example/status-lists/did:peer:4zQmIssuer.../3#270",
       "type": "BitstringStatusListEntry",
       "statusPurpose": "revocation",
-      "statusListIndex": "271",
-      "statusListCredential": "https://cloud.example/status-lists/did:peer:4zQmIssuer.../1"
+      "statusListIndex": "270",
+      "statusListCredential": "https://cloud.example/status-lists/did:peer:4zQmIssuer.../3"
     },
     {
-      "id": "https://cloud.example/status-lists/did:peer:4zQmIssuer.../2#271",
+      "id": "https://cloud.example/status-lists/did:peer:4zQmIssuer.../3#271",
       "type": "BitstringStatusListEntry",
       "statusPurpose": "suspension",
       "statusListIndex": "271",
-      "statusListCredential": "https://cloud.example/status-lists/did:peer:4zQmIssuer.../2"
+      "statusListCredential": "https://cloud.example/status-lists/did:peer:4zQmIssuer.../3"
     }
   ],
   "termsOfUse": {
@@ -1582,7 +1582,7 @@ through that context's issuer-dependent default vocabulary, so a JSON-LD
 processor expands the document without fetching anything that is not a W3C
 document. The `proof` field is a W3C Data Integrity proof set carrying both
 `eddsa-jcs-2022` and `mldsa65-jcs-2024` (§14.12a). `credentialStatus` is one Bitstring Status List entry or a list;
-Alexandria issues a revocation entry and a suspension entry at the same index
+Alexandria issues a revocation entry and a suspension entry at adjacent indexes in the same list
 (§14.11). `issuer` is the DID string, or an object with the DID as `id` (§14.5.3).
 
 `relatedResource` names the coverage statement again, at
@@ -1786,9 +1786,11 @@ Each revocable credential MUST provide a resolvable status reference. A credenti
 The status reference is a Bitstring Status List entry: `statusListIndex` is a
 bit position in the issuer's list, counted from the most significant bit of
 each byte, and `statusListCredential` names the list. An Alexandria credential
-carries two entries at the same index: `revocation` into the issuer's list
-number 1 and `suspension` into list number 2 (§14.11.3). Lists are at least
-131,072 bits. A list travels in one signed form everywhere: the issuer's
+carries two entries into the issuer's list number 3: an even index for
+`revocation` and the next index for `suspension` (§14.11.3). Its signed
+`credentialSubject.statusPurpose` declares both purposes. Credentials issued
+against the earlier single-purpose lists 1 and 2 keep their signed references
+and continue to use those lists. Lists are at least 131,072 bits. A list travels in one signed form everywhere: the issuer's
 `BitstringStatusListCredential`, which is dated by its `validFrom`. A status
 host serves it, gossip carries it, and a credential bundle (§14.20.5) carries it
 for every list its credentials name. Only the credential issuer may publish or
@@ -1828,8 +1830,8 @@ because a list's signed `validFrom` is the only ordering between its copies.
 
 A node applies a list document, whether gossiped or fetched, only when all of
 these hold: its `id` names the issuer that signed it (URL or URN form), its
-proof verifies against that issuer's key, its subject is a `revocation` or
-`suspension` list, its decoded bitmap is at most 1 MiB, and its `validFrom` is
+proof verifies against that issuer's key, its subject declares `revocation`,
+`suspension` or both, its decoded bitmap is at most 1 MiB, and its `validFrom` is
 later than the copy already held. It never replaces a list held under another
 issuer, and never replaces from the network a list its own profile issues. It
 keeps the document verbatim beside the decoded bits, so the proof survives for
@@ -1839,7 +1841,7 @@ each other's payloads.
 
 #### 14.11.3 Suspension
 
-Suspension is temporary invalidation through the suspension status list, published, hosted and bundled exactly as the revocation list is. Suspend sets the credential's bit and reinstate clears it; a timed suspension is lifted by the issuer's node when its time comes. A verifier reads only the bit: a set bit is `suspended`, and a missing or unreachable suspension list is pending (`suspension_list_missing`, `suspension_list_unavailable`), never "not suspended". The issuer's local reason and end time are its own bookkeeping and are not consulted by verification. Suspended credentials MUST be excluded from positive active computations during suspension.
+Suspension is temporary invalidation through the bit named by the credential’s suspension entry. Suspend sets that bit and reinstate clears it; a timed suspension is lifted by the issuer's node when its time comes. A verifier reads only the bit: a set bit is `suspended`, and a missing or unreachable suspension list is pending (`suspension_list_missing`, `suspension_list_unavailable`), never "not suspended". The issuer's local reason and end time are its own bookkeeping and are not consulted by verification. Suspended credentials MUST be excluded from positive active computations during suspension.
 
 #### 14.11.4 Supersession
 

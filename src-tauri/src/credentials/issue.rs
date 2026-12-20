@@ -338,9 +338,9 @@ pub fn issue_with_evidence(
         return Err(CredentialError::SubjectNotDid);
     }
 
-    // The revocation list's slot is the credential's slot in both lists.
-    let lists = status_list::ensure(conn, issuer_did)?;
-    let list_id = lists.revocation.clone();
+    // Two bits in the issuer's one list: revocation at `index`, suspension
+    // at the next.
+    let list_id = status_list::ensure(conn, issuer_did)?;
     let index = status_list::allocate(conn, &list_id)?;
 
     let type_name = req.credential_type.as_str();
@@ -401,7 +401,7 @@ pub fn issue_with_evidence(
         valid_from: now.to_string(),
         valid_until: req.expiration_date.clone(),
         credential_subject: claim.into_subject(req.subject.clone()),
-        credential_status: Some(lists.entries(index)),
+        credential_status: Some(status_list::entries(&list_id, index)),
         terms_of_use: None,
         witness: None,
         related_resource: coverage_related_resource(conn, integrity.as_ref())?,
@@ -1322,13 +1322,16 @@ mod tests {
             .expect("a list of entries");
         let purposes: Vec<_> = entries.iter().map(|e| e["statusPurpose"].clone()).collect();
         assert_eq!(purposes, ["revocation", "suspension"]);
-        let issuer = vc.issuer.as_str();
-        for (entry, number) in entries.iter().zip([1, 2]) {
+        let issuer = vc.issuer.id();
+        for (entry, index) in entries.iter().zip(["0", "1"]) {
             assert_eq!(entry["type"], "BitstringStatusListEntry");
-            assert_eq!(entry["statusListIndex"], "0");
+            assert_eq!(entry["statusListIndex"], index);
             assert_eq!(
                 entry["statusListCredential"],
-                format!("urn:alexandria:status-list:{issuer}:{number}")
+                alexandria_verify::vc::status::list_urn(
+                    issuer,
+                    alexandria_verify::vc::status::ISSUER_STATUS_LIST_NUMBER
+                )
             );
         }
     }
@@ -1340,11 +1343,13 @@ mod tests {
         let (db, key, _, subject) = setup();
         let a = issue(db.conn(), &key, &sample_request(subject.clone()), NOW).unwrap();
         let b = issue(db.conn(), &key, &sample_request(subject), NOW).unwrap();
-        for (vc, index) in [(a, "0"), (b, "1")] {
-            assert!(vc
+        for (vc, indexes) in [(a, ["0", "1"]), (b, ["2", "3"])] {
+            let actual: Vec<_> = vc
                 .status_entries()
                 .iter()
-                .all(|e| e.status_list_index == index));
+                .map(|entry| entry.status_list_index.as_str())
+                .collect();
+            assert_eq!(actual, indexes);
         }
     }
 

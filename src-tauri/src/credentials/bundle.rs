@@ -501,19 +501,17 @@ mod tests {
         }
 
         let holder_key = Issuer::from_key(crate::credentials::fixtures::test_key("holder"));
-        let json = export_all(holder.conn(), &holder_key, NOW).unwrap();
-        let report = verify_offline(&json, NOW).unwrap();
+        let json = export_all(holder.conn(), &holder_key, revoked_at).unwrap();
+        let report = verify_offline(&json, revoked_at).unwrap();
         assert_eq!((report.accepted, report.total), (0, 1));
         assert!(report.results[0].revoked);
         assert_eq!(
             report.results[0].acceptance_decision,
             AcceptanceDecision::Reject
         );
-        // The earlier of the two lists read: the suspension list, signed
-        // when the credential was issued.
         assert_eq!(
             report.results[0].status_valid_from.as_deref(),
-            Some("2026-04-13T00:00:00Z")
+            Some(revoked_at)
         );
     }
 
@@ -617,6 +615,7 @@ mod tests {
             .map(|entry| entry.status_list_credential.clone())
             .collect();
         named.sort();
+        named.dedup();
         assert_eq!(carried, named);
         assert_eq!(verify_bundle_offline(&json, NOW).unwrap(), (1, 1));
 
@@ -970,45 +969,22 @@ mod tests {
             list.issuer_did_document = Some(on_disk.did_documents[0].clone());
             list
         };
+        use alexandria_verify::vc::status;
+        assert_eq!(on_disk.status_list_credentials.len(), 1);
         let list = &signed(&on_disk.status_list_credentials[0]);
-        let list_id = list.id.clone().unwrap();
-        assert_eq!(
-            list_id,
-            alexandria_verify::vc::status::list_url("https://cloud.example", &issuer, 1)
-        );
-        let bits = alexandria_verify::vc::status::verify_fetched_list(
-            list,
-            &list_id,
+        let list_id = status::list_url(
+            "https://cloud.example",
             &issuer,
-            "revocation",
-        )
-        .unwrap();
-        assert_eq!(alexandria_verify::vc::status::get_bit(&bits, 0), Some(true));
-        assert_eq!(
-            alexandria_verify::vc::status::get_bit(&bits, 1),
-            Some(false)
+            status::ISSUER_STATUS_LIST_NUMBER,
         );
-        let suspension = &signed(&on_disk.status_list_credentials[1]);
-        let suspension_id = suspension.id.clone().unwrap();
-        assert_eq!(
-            suspension_id,
-            alexandria_verify::vc::status::list_url("https://cloud.example", &issuer, 2)
-        );
-        alexandria_verify::vc::status::verify_fetched_list(
-            suspension,
-            &suspension_id,
-            &issuer,
-            "suspension",
-        )
-        .unwrap();
-        for credential in &on_disk.credentials {
-            let named = |purpose| {
-                credential
-                    .status_entry(purpose)
-                    .map(|s| s.status_list_credential.as_str())
-            };
-            assert_eq!(named("revocation"), Some(list_id.as_str()));
-            assert_eq!(named("suspension"), Some(suspension_id.as_str()));
+        for purpose in status::ISSUER_STATUS_PURPOSES {
+            let bits = status::verify_fetched_list(list, &list_id, &issuer, purpose).unwrap();
+            for credential in &on_disk.credentials {
+                let entry = credential.status_entry(purpose).unwrap();
+                assert_eq!(entry.status_list_credential, list_id);
+                let index: usize = entry.status_list_index.parse().unwrap();
+                assert_eq!(status::get_bit(&bits, index), Some(index == 0));
+            }
         }
     }
 
@@ -1023,8 +999,8 @@ mod tests {
             credentials::issue(db.conn(), &key, &sample_request(subject.clone()), NOW).unwrap();
         let json = export_all(db.conn(), &key, NOW).unwrap();
         let bundle: CredentialBundle = serde_json::from_str(&json).unwrap();
-        // Both of the issuer's lists: revocation and suspension.
-        assert_eq!(bundle.status_list_credentials.len(), 2);
+        // Both status entries refer to the same signed list.
+        assert_eq!(bundle.status_list_credentials.len(), 1);
         let list = &bundle.status_list_credentials[0];
         assert_eq!(
             list.id.as_deref(),
@@ -1049,7 +1025,7 @@ mod tests {
             key.signing_keys().identity_keys(),
         )
         .unwrap();
-        assert_eq!(bits.len() * 8, alexandria_verify::vc::status::MIN_BITS);
+        assert_eq!(bits.len() * 8, super::super::status_list::BITS);
         // Signed again at export time: the copy carries the export date.
         assert_eq!(list.valid_from, NOW);
         assert!(!json.contains("\"status_lists\""), "no unsigned rows");
@@ -1086,8 +1062,7 @@ mod tests {
         assert!(!report.results[0].revoked);
         assert_eq!(report.accepted, 0);
 
-        // Without the suspension list the receiver cannot say "not
-        // suspended": the decision waits.
+        // Both entries need the shared list. Without it the decision waits.
         let suspension_list = vc
             .status_entry("suspension")
             .unwrap()
@@ -1100,11 +1075,14 @@ mod tests {
         let report = verify_offline(&json, NOW).unwrap();
         assert_eq!(
             report.results[0].pending_reasons,
-            vec![VerificationPendingReason::SuspensionListMissing]
+            vec![
+                VerificationPendingReason::StatusListMissing,
+                VerificationPendingReason::SuspensionListMissing
+            ]
         );
         assert_eq!(
             rejection_reasons(&report.results[0]),
-            vec!["suspension list is missing"]
+            vec!["status list is missing", "suspension list is missing"]
         );
     }
 
@@ -1278,19 +1256,17 @@ mod tests {
         assert_eq!(bundle.credentials[0].id, vc.id);
         assert_eq!(
             bundle.status_list_credentials.len(),
-            2,
-            "revocation and suspension"
+            1,
+            "one list serves revocation and suspension"
         );
         assert!(bundle
             .status_list_credentials
             .iter()
             .all(|list| list.issuer.id() == &issuer));
-        let purposes: Vec<_> = bundle
-            .status_list_credentials
-            .iter()
-            .filter_map(alexandria_verify::vc::status::status_purpose)
-            .collect();
-        assert_eq!(purposes, ["revocation", "suspension"]);
+        assert_eq!(
+            alexandria_verify::vc::status::status_purposes(&bundle.status_list_credentials[0]),
+            ["revocation", "suspension"]
+        );
         // No integrity assertion, no coverage statement.
         assert!(bundle.coverage_statements.is_empty());
         assert!(!json.contains("coverage_statements"));

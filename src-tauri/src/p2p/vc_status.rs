@@ -37,9 +37,15 @@ pub fn handle_status_message(
             "status list has no id".into(),
         ));
     };
-    let Some(status_purpose) = alexandria_verify::vc::status::status_purpose(&document) else {
+    // Any purpose the list declares that a status list may carry will do:
+    // the check holds the list to it, and the bits are read later through
+    // each credential's own entry.
+    let Some(status_purpose) = alexandria_verify::vc::status::status_purposes(&document)
+        .into_iter()
+        .find(|purpose| alexandria_verify::vc::status::ISSUER_STATUS_PURPOSES.contains(purpose))
+    else {
         return Ok(StatusIngest::IgnoredUnverified(
-            "status list has no purpose".into(),
+            "status list declares no purpose a status list may carry".into(),
         ));
     };
     let reference = ListReference {
@@ -124,8 +130,8 @@ mod tests {
         format!("urn:alexandria:status-list:{}:{number}", did.as_str())
     }
 
-    /// The signed list document an issuer gossips: list `list_id` of
-    /// `purpose`, with bit `revoked` set if given, signed by `sk` at
+    /// The signed list document an issuer gossips: list `list_id` serving
+    /// `purpose` (several separated by spaces), with bit `revoked` set if given, signed by `sk` at
     /// `valid_from`.
     fn document(
         sk: &SigningKey,
@@ -141,8 +147,10 @@ mod tests {
         let did = crate::crypto::did::test_did(sk);
         let hybrid =
             alexandria_verify::vc::sign::HybridSigningKey::from_ed25519_derived(sk.clone());
-        let vc = status::status_list_credential(list_id, &did, purpose, &bits, valid_from, &hybrid)
-            .unwrap();
+        let purposes: Vec<&str> = purpose.split(' ').collect();
+        let vc =
+            status::status_list_credential(list_id, &did, &purposes, &bits, valid_from, &hybrid)
+                .unwrap();
         serde_json::to_value(vc).unwrap()
     }
 
@@ -226,7 +234,7 @@ mod tests {
         let forged = status::status_list_credential(
             &list_id,
             &crate::crypto::did::test_did(&real),
-            "revocation",
+            &["revocation"],
             &bits,
             SIGNED_AT,
             &impostor_hybrid,
@@ -294,7 +302,7 @@ mod tests {
         let huge = status::status_list_credential(
             &list_id,
             &crate::crypto::did::test_did(&sk),
-            "revocation",
+            &["revocation"],
             &vec![0u8; received_list::MAX_BITS_BYTES + 1],
             SIGNED_AT,
             &sk_hybrid,
@@ -357,8 +365,8 @@ mod tests {
         db.conn()
             .execute(
                 "INSERT INTO credential_status_lists \
-                 (list_id, issuer_did, status_purpose, bits, bit_length, issued_here) \
-                 VALUES (?1, ?2, 'revocation', ?3, 128, ?4)",
+                 (list_id, issuer_did, bits, bit_length, issued_here) \
+                 VALUES (?1, ?2, ?3, 128, ?4)",
                 rusqlite::params![list_id, issuer_did, bits, issued_here],
             )
             .unwrap();
@@ -413,24 +421,22 @@ mod tests {
         assert_eq!(held(&db, &not_held), None);
     }
 
-    /// A suspension list lands as one, under the issuer's hosted URL.
+    /// An issuer's one list, serving revocation and suspension, lands as
+    /// signed under the issuer's hosted URL.
     #[test]
-    fn an_issuers_hosted_suspension_list_is_applied_as_one() {
+    fn an_issuers_hosted_list_of_both_purposes_is_applied() {
         let sk = issuer_key();
         let did = crate::crypto::did::test_did(&sk);
         let db = fresh_db();
-        let list_id = format!("https://status.example.org/status-lists/{}/2", did.as_str());
-        let doc = document(&sk, &list_id, "suspension", Some(7), SIGNED_AT);
+        let list_id = format!("https://status.example.org/status-lists/{}/1", did.as_str());
+        let doc = document(&sk, &list_id, "revocation suspension", Some(7), SIGNED_AT);
         assert_eq!(gossip(&db, &doc), StatusIngest::Applied);
-        let purpose: String = db
-            .conn()
-            .query_row(
-                "SELECT status_purpose FROM credential_status_lists WHERE list_id = ?1",
-                rusqlite::params![list_id],
-                |r| r.get(0),
-            )
-            .unwrap();
-        assert_eq!(purpose, "suspension");
+        let (_, set, stored) = held(&db, &list_id).expect("held");
+        assert!(set);
+        assert_eq!(
+            stored.expect("document")["credentialSubject"]["statusPurpose"],
+            serde_json::json!(["revocation", "suspension"])
+        );
     }
 
     #[test]

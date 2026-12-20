@@ -334,8 +334,8 @@ mod tests {
         db.conn()
             .execute(
                 "INSERT INTO credential_status_lists \
-                 (list_id, issuer_did, version, status_purpose, bits, bit_length) \
-                 VALUES (?1, ?2, 1, 'revocation', ?3, ?4)",
+                 (list_id, issuer_did, version, bits, bit_length) \
+                 VALUES (?1, ?2, 1, ?3, ?4)",
                 rusqlite::params![list_id, issuer.as_str(), bits, bits.len() as i64 * 8],
             )
             .unwrap();

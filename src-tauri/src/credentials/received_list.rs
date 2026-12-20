@@ -55,8 +55,8 @@ pub enum StatusIngest {
 ///
 /// Applied only when all of these hold: the list id names the issuer (URL
 /// or URN form), the issuer is not this profile, the document is that list,
-/// issued and signed by that issuer, of the referenced purpose, which is one
-/// this device recognises, its bitmap is within [`MAX_BITS_BYTES`], and its
+/// issued and signed by that issuer, declaring the referenced purpose among
+/// its own, which is one this device recognises, its bitmap is within [`MAX_BITS_BYTES`], and its
 /// `validFrom` is later than the copy held. The ordering and ownership
 /// checks run before the signature, so a replayed old document costs
 /// nothing.
@@ -127,11 +127,10 @@ pub fn apply(
     let stored = serde_json::to_string(document)?;
     let written = conn.execute(
         "INSERT INTO credential_status_lists \
-         (list_id, issuer_did, version, status_purpose, bits, bit_length, updated_at, \
+         (list_id, issuer_did, version, bits, bit_length, updated_at, \
           valid_from, document, issued_here) \
-         VALUES (?1, ?2, 1, ?3, ?4, ?5, ?6, ?7, ?8, 0) \
+         VALUES (?1, ?2, 1, ?3, ?4, ?5, ?6, ?7, 0) \
          ON CONFLICT(list_id) DO UPDATE SET \
-            status_purpose = excluded.status_purpose, \
             bits = excluded.bits, \
             bit_length = excluded.bit_length, \
             updated_at = excluded.updated_at, \
@@ -144,7 +143,6 @@ pub fn apply(
         params![
             list_id,
             issuer.as_str(),
-            status_purpose,
             bits,
             (bits.len() as i64) * 8,
             now,

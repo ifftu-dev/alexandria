@@ -368,7 +368,7 @@ export function verifyCredential(vc, context = {}) {
       const held = context.statusLists?.[id]
       if (held == null) return null
       if (!Array.isArray(held)) return { bits: held, validFrom: context.listInfo?.[id]?.validFrom ?? null }
-      const counted = held.filter((l) => l.issuer === issuer && l.purpose === entry.statusPurpose)
+      const counted = held.filter((l) => l.issuer === issuer && l.purposes.includes(entry.statusPurpose))
       return counted.reduce((best, l) => (!best || isOlder(best.validFrom, l.validFrom) ? l : best), null)
     }
     const read = (entry) => {
@@ -486,7 +486,8 @@ export async function resolveStatusLists(credentials, statusLists, options = {})
       if (!(listVc.type ?? []).includes('BitstringStatusListCredential')) throw new Error('not a BitstringStatusListCredential')
       const subject = listVc.credentialSubject ?? {}
       if (subject.type !== 'BitstringStatusList') throw new Error('subject is not a BitstringStatusList')
-      if (subject.statusPurpose !== purpose) throw new Error(`list purpose ${subject.statusPurpose} is not ${purpose}`)
+      const purposes = listPurposes(subject)
+      if (!purposes?.includes(purpose)) throw new Error(`list purposes ${JSON.stringify(subject.statusPurpose)} do not include ${purpose}`)
       const checked = verifyCredential(listVc, { didDocuments })
       if (checked.signature !== 'valid') throw new Error(`list signature: ${checked.reasons.join('; ') || checked.signature}`)
       const fetched = decodeEncodedList(subject.encodedList)
@@ -508,7 +509,7 @@ export async function resolveStatusLists(credentials, statusLists, options = {})
 function heldCopy(held, info, issuer, purpose) {
   if (held == null) return null
   if (!Array.isArray(held)) return { validFrom: info?.validFrom ?? null }
-  const counted = held.filter((l) => l.issuer === issuer && l.purpose === purpose)
+  const counted = held.filter((l) => l.issuer === issuer && l.purposes.includes(purpose))
   if (!counted.length) return null
   return { validFrom: counted.reduce((best, l) => (best === null || isOlder(best, l.validFrom) ? l.validFrom : best), null) }
 }
@@ -532,17 +533,30 @@ export function decodeEncodedList(encoded) {
   return new Uint8Array(gunzipSync(compressed, { maxOutputLength: 1 << 20 }))
 }
 
+/**
+ * A list's `statusPurpose`: one string or an array of them, read as an
+ * array; `null` when it is neither. One list may serve several purposes,
+ * each entry naming its own index.
+ */
+function listPurposes(subject) {
+  const purpose = subject?.statusPurpose
+  if (typeof purpose === 'string') return [purpose]
+  if (Array.isArray(purpose) && purpose.length && purpose.every((p) => typeof p === 'string')) return purpose
+  return null
+}
+
 function signedList(listVc, didDocuments) {
   if (!listVc || typeof listVc !== 'object' || typeof listVc.id !== 'string') return null
   const subject = listVc.credentialSubject ?? {}
   if (!(Array.isArray(listVc.type) && listVc.type.includes('BitstringStatusListCredential'))) return null
-  if (subject.type !== 'BitstringStatusList' || typeof subject.statusPurpose !== 'string') return null
+  const purposes = listPurposes(subject)
+  if (subject.type !== 'BitstringStatusList' || !purposes) return null
   if (verifyCredential(listVc, { didDocuments }).signature !== 'valid') return null
   try {
     return {
       id: listVc.id,
       issuer: issuerId(listVc),
-      purpose: subject.statusPurpose,
+      purposes,
       bits: decodeEncodedList(subject.encodedList),
       validFrom: typeof listVc.validFrom === 'string' ? listVc.validFrom : null,
     }

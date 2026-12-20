@@ -86,7 +86,7 @@ async fn status_list_revocation_propagates() {
     let document = alexandria_verify::vc::status::status_list_credential(
         &list_id,
         &issuer,
-        "revocation",
+        &["revocation"],
         &bits,
         super::common::TEST_NOW,
         &hybrid,

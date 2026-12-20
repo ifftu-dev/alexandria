@@ -1,10 +1,11 @@
-//! Status lists: per issuer per host, one Bitstring Status List for
-//! revocation and one for suspension.
+//! Status lists: per issuer per host, one Bitstring Status List serving
+//! both revocation and suspension.
 //!
-//! Issuing a credential takes the next slot, the same index in both of its
-//! issuer's lists ([`ensure`], [`allocate`]); revoking it sets that slot's
-//! bit in the revocation list, suspending it sets the bit in the suspension
-//! list and reinstating clears it. Each change is signed once as the list's
+//! Issuing a credential takes the next two bits of its issuer's list
+//! ([`ensure`], [`allocate`]): its revocation entry names the even one and
+//! its suspension entry the next ([`entries`]). Revoking it sets the
+//! revocation bit, suspending it sets the suspension bit and reinstating
+//! clears that. Each change is signed once as the list's
 //! `BitstringStatusListCredential` ([`sign_changed`]), kept, and gossiped;
 //! that one signed document is also what a host is sent. A list named at a
 //! host is a URL the host serves, so a verifier can fetch it, and every
@@ -22,9 +23,10 @@ use crate::domain::vc::{
     STATUS_PURPOSE_SUSPENSION,
 };
 use crate::profile::scope::ProfileLease;
+use alexandria_verify::vc::status::{ISSUER_STATUS_LIST_NUMBER, ISSUER_STATUS_PURPOSES};
 
-/// Slots per list: a 16 KiB bitmap.
-pub const BITS: usize = alexandria_verify::vc::status::MIN_BITS;
+/// Two bits per credential, with the same number of slots as the old lists.
+pub const BITS: usize = 2 * alexandria_verify::vc::status::MIN_BITS;
 /// The `credentialStatus` type of an entry in a list.
 pub const ENTRY_TYPE: &str = "BitstringStatusListEntry";
 
@@ -54,95 +56,78 @@ pub fn host(conn: &Connection) -> Option<String> {
     })
 }
 
-/// The list number of an issuer's revocation list at a host.
-pub const REVOCATION_LIST_NUMBER: u32 = 1;
-/// The list number of the issuer's suspension list at the same host.
-pub const SUSPENSION_LIST_NUMBER: u32 = 2;
-
-/// The pair of lists a credential issued now takes a slot in: one per
-/// status purpose, the same index in each.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct StatusLists {
-    pub revocation: String,
-    pub suspension: String,
-}
-
-impl StatusLists {
-    /// The credential's `credentialStatus`: a revocation entry and a
-    /// suspension entry, each a `BitstringStatusListEntry` at `index`.
-    pub fn entries(&self, index: i64) -> CredentialStatuses {
-        let entry = |purpose: &str, list_id: &str| CredentialStatus {
-            id: format!("{list_id}#{index}"),
-            type_: ENTRY_TYPE.into(),
-            status_purpose: purpose.into(),
-            status_list_index: index.to_string(),
-            status_list_credential: list_id.to_string(),
-        };
-        vec![
-            entry(STATUS_PURPOSE_REVOCATION, &self.revocation),
-            entry(STATUS_PURPOSE_SUSPENSION, &self.suspension),
-        ]
-        .into()
-    }
-}
-
-/// The lists a credential issued now by `issuer_did` belongs to.
-///
-/// One revocation list and one suspension list per issuer per host, list
-/// numbers [`REVOCATION_LIST_NUMBER`] and [`SUSPENSION_LIST_NUMBER`]. With a
-/// host configured each id is the URL the host serves it at (§14.11.2), so
-/// any verifier can fetch it; without one it is a URN and the list travels
-/// only in exported bundles. A host that changes later starts a fresh pair —
-/// ids already written into credentials are never rewritten. A list already
-/// held is adopted as issued here.
-pub fn ensure(conn: &Connection, issuer_did: &Did) -> Result<StatusLists, CredentialError> {
-    let origin = host(conn);
-    let ensure_one = |number: u32, purpose: &str| -> Result<String, CredentialError> {
-        let list_id = match &origin {
-            Some(origin) => alexandria_verify::vc::status::list_url(origin, issuer_did, number),
-            None => alexandria_verify::vc::status::list_urn(issuer_did, number),
-        };
-        let exists: i64 = conn.query_row(
-            "SELECT COUNT(*) FROM credential_status_lists WHERE list_id = ?1",
-            params![list_id],
-            |r| r.get(0),
-        )?;
-        if exists == 0 {
-            let bits = vec![0u8; BITS / 8];
-            conn.execute(
-                "INSERT INTO credential_status_lists \
-                 (list_id, issuer_did, version, status_purpose, bits, bit_length) \
-                 VALUES (?1, ?2, 1, ?3, ?4, ?5)",
-                params![list_id, issuer_did.as_str(), purpose, bits, BITS as i64],
-            )?;
-        } else {
-            // A copy of this issuer's own list received from the network
-            // (a restored profile) is the device's to issue from now on.
-            conn.execute(
-                "UPDATE credential_status_lists SET issued_here = 1 \
-                 WHERE list_id = ?1 AND issuer_did = ?2",
-                params![list_id, issuer_did.as_str()],
-            )?;
-        }
-        Ok(list_id)
+/// A credential's `credentialStatus`: a revocation entry at `index` and a
+/// suspension entry at `index + 1`, both `BitstringStatusListEntry`s in
+/// `list_id`.
+pub fn entries(list_id: &str, index: i64) -> CredentialStatuses {
+    let entry = |purpose: &str, index: i64| CredentialStatus {
+        id: format!("{list_id}#{index}"),
+        type_: ENTRY_TYPE.into(),
+        status_purpose: purpose.into(),
+        status_list_index: index.to_string(),
+        status_list_credential: list_id.to_string(),
     };
-    Ok(StatusLists {
-        revocation: ensure_one(REVOCATION_LIST_NUMBER, STATUS_PURPOSE_REVOCATION)?,
-        suspension: ensure_one(SUSPENSION_LIST_NUMBER, STATUS_PURPOSE_SUSPENSION)?,
-    })
+    vec![
+        entry(STATUS_PURPOSE_REVOCATION, index),
+        entry(STATUS_PURPOSE_SUSPENSION, index + 1),
+    ]
+    .into()
 }
 
+/// The list a credential issued now by `issuer_did` belongs to.
+///
+/// One list per issuer per host, number [`ISSUER_STATUS_LIST_NUMBER`], serving both
+/// purposes. With a host configured its id is the URL the host serves it at
+/// (§14.11.2), so any verifier can fetch it; without one it is a URN and the
+/// list travels only in exported bundles. A host that changes later starts a
+/// fresh list: ids already written into credentials are never rewritten. A
+/// list already held is adopted as issued here.
+pub fn ensure(conn: &Connection, issuer_did: &Did) -> Result<String, CredentialError> {
+    let list_id = match host(conn) {
+        Some(origin) => {
+            alexandria_verify::vc::status::list_url(&origin, issuer_did, ISSUER_STATUS_LIST_NUMBER)
+        }
+        None => alexandria_verify::vc::status::list_urn(issuer_did, ISSUER_STATUS_LIST_NUMBER),
+    };
+    let exists: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM credential_status_lists WHERE list_id = ?1",
+        params![list_id],
+        |r| r.get(0),
+    )?;
+    if exists == 0 {
+        let bits = vec![0u8; BITS / 8];
+        conn.execute(
+            "INSERT INTO credential_status_lists \
+             (list_id, issuer_did, version, bits, bit_length) \
+             VALUES (?1, ?2, 1, ?3, ?4)",
+            params![list_id, issuer_did.as_str(), bits, BITS as i64],
+        )?;
+    } else {
+        // A copy of this issuer's own list received from the network
+        // (a restored profile) is the device's to issue from now on.
+        conn.execute(
+            "UPDATE credential_status_lists SET issued_here = 1 \
+             WHERE list_id = ?1 AND issuer_did = ?2",
+            params![list_id, issuer_did.as_str()],
+        )?;
+    }
+    Ok(list_id)
+}
+
+/// The revocation index of the next credential in `list_id`; its suspension
+/// index is the one after.
 pub fn allocate(conn: &Connection, list_id: &str) -> Result<i64, CredentialError> {
-    // Next free index = max allocated + 1. We read from `credentials`
-    // rather than scanning the bitmap because gaps from revocations
-    // shouldn't be reused (the revoked state is permanent evidence).
+    // Next free pair = the highest revocation index allocated + 2. We read
+    // from `credentials` rather than scanning the bitmap because gaps from
+    // revocations shouldn't be reused (the revoked state is permanent
+    // evidence).
     let next: i64 = conn.query_row(
-        "SELECT COALESCE(MAX(status_list_index), -1) + 1 FROM credentials \
+        "SELECT COALESCE(MAX(status_list_index), -2) + 2 FROM credentials \
              WHERE status_list_id = ?1",
         params![list_id],
         |r| r.get(0),
     )?;
-    if next >= BITS as i64 {
+    if next + 1 >= BITS as i64 {
         return Err(CredentialError::StatusListFull(list_id.to_string()));
     }
     Ok(next)
@@ -152,7 +137,6 @@ pub fn allocate(conn: &Connection, list_id: &str) -> Result<i64, CredentialError
 #[derive(Debug, Clone)]
 pub struct PendingStatusList {
     pub list_id: String,
-    pub status_purpose: String,
     pub version: i64,
     /// The signed document for `version`, as [`sign_changed`] kept it: the
     /// same copy the list was gossiped as.
@@ -169,25 +153,23 @@ pub fn pending(
     issuer_did: &Did,
 ) -> Result<Vec<PendingStatusList>, CredentialError> {
     let mut stmt = conn.prepare(
-        "SELECT list_id, status_purpose, version, document FROM credential_status_lists \
+        "SELECT list_id, version, document FROM credential_status_lists \
          WHERE issuer_did = ?1 AND issued_here = 1 AND document IS NOT NULL \
            AND version > published_version ORDER BY list_id",
     )?;
     let rows = stmt.query_map(params![issuer_did.as_str()], |r| {
         Ok((
             r.get::<_, String>(0)?,
-            r.get::<_, String>(1)?,
-            r.get::<_, i64>(2)?,
-            r.get::<_, String>(3)?,
+            r.get::<_, i64>(1)?,
+            r.get::<_, String>(2)?,
         ))
     })?;
     let mut pending = Vec::new();
     for row in rows {
-        let (list_id, status_purpose, version, document) = row?;
+        let (list_id, version, document) = row?;
         if alexandria_verify::vc::status::parse_list_url(&list_id).is_some() {
             pending.push(PendingStatusList {
                 list_id,
-                status_purpose,
                 version,
                 document: serde_json::from_str(&document)?,
             });
@@ -207,20 +189,20 @@ pub fn sign_changed(
     now: &str,
 ) -> Result<Vec<VerifiableCredential>, CredentialError> {
     let now = seconds(now)?;
-    let unsigned: Vec<(String, String, Vec<u8>, Option<i64>)> = {
+    let unsigned: Vec<(String, Vec<u8>, Option<i64>)> = {
         let mut stmt = conn.prepare(
-            "SELECT list_id, status_purpose, bits, valid_from FROM credential_status_lists \
+            "SELECT list_id, bits, valid_from FROM credential_status_lists \
              WHERE issuer_did = ?1 AND issued_here = 1 AND document IS NULL ORDER BY list_id",
         )?;
         let rows = stmt.query_map(params![issuer.did().as_str()], |r| {
-            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?))
         })?;
         rows.collect::<Result<_, _>>()?
     };
     let mut signed = Vec::with_capacity(unsigned.len());
-    for (list_id, status_purpose, bits, last) in unsigned {
+    for (list_id, bits, last) in unsigned {
         let at = signing_second(now, last);
-        let document = sign_document(issuer, &list_id, &status_purpose, &bits, at)?;
+        let document = sign_document(issuer, &list_id, &bits, at)?;
         conn.execute(
             "UPDATE credential_status_lists SET document = ?2, valid_from = ?3 \
              WHERE list_id = ?1 AND document IS NULL",
@@ -246,17 +228,17 @@ pub(crate) fn export_document(
     list_id: &str,
     now: &str,
 ) -> Result<Option<VerifiableCredential>, CredentialError> {
-    /// Purpose, bits, last signing and the stored signed copy.
-    type Held = (String, Vec<u8>, Option<i64>, Option<String>);
+    /// Bits, last signing and the stored signed copy.
+    type Held = (Vec<u8>, Option<i64>, Option<String>);
     let row: Option<Held> = conn
         .query_row(
-            "SELECT status_purpose, bits, valid_from, document FROM credential_status_lists \
+            "SELECT bits, valid_from, document FROM credential_status_lists \
              WHERE list_id = ?1 AND issued_here = 1 AND issuer_did = ?2",
             params![list_id, issuer.did().as_str()],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )
         .optional()?;
-    let Some((status_purpose, bits, last, kept)) = row else {
+    let Some((bits, last, kept)) = row else {
         return Ok(None);
     };
     let now = seconds(now)?;
@@ -266,7 +248,7 @@ pub(crate) fn export_document(
         }
     }
     let at = signing_second(now, last);
-    let document = sign_document(issuer, list_id, &status_purpose, &bits, at)?;
+    let document = sign_document(issuer, list_id, &bits, at)?;
     if kept.is_some() {
         conn.execute(
             "UPDATE credential_status_lists SET document = ?2, valid_from = ?3 \
@@ -292,21 +274,26 @@ fn seconds(now: &str) -> Result<i64, CredentialError> {
         .map_err(|e| CredentialError::SigningTime(format!("{now:?}: {e}")))
 }
 
-/// Sign `list_id`'s `BitstringStatusListCredential` as `issuer`, dated `at`.
+/// Sign the list with the purposes its issued credentials refer to.
 fn sign_document(
     issuer: &Issuer,
     list_id: &str,
-    status_purpose: &str,
     bits: &[u8],
     at: i64,
 ) -> Result<VerifiableCredential, CredentialError> {
     let created = chrono::DateTime::from_timestamp(at, 0)
         .ok_or_else(|| CredentialError::SigningTime(format!("{at} is out of range")))?
         .to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+    let number = list_id.rsplit(['/', ':']).next();
+    let purposes: &[&str] = match number {
+        Some("1") => &[STATUS_PURPOSE_REVOCATION],
+        Some("2") => &[STATUS_PURPOSE_SUSPENSION],
+        _ => &ISSUER_STATUS_PURPOSES,
+    };
     alexandria_verify::vc::status::status_list_credential(
         list_id,
         issuer.did(),
-        status_purpose,
+        purposes,
         bits,
         &created,
         issuer.signing_keys(),
@@ -560,12 +547,11 @@ mod tests {
         status::set_bit(&mut bits, 5, true).unwrap();
         let pending = vec![PendingStatusList {
             list_id: list_id.clone(),
-            status_purpose: "revocation".into(),
             version: 3,
             document: status::status_list_credential(
                 &list_id,
                 &issuer,
-                "revocation",
+                &["revocation"],
                 &bits,
                 NOW,
                 &alexandria_verify::vc::sign::HybridSigningKey::from_ed25519_derived(key.clone()),
@@ -600,7 +586,7 @@ mod tests {
                 document: status::status_list_credential(
                     &list_id,
                     &issuer,
-                    "revocation",
+                    &["revocation"],
                     &[0; 16],
                     NOW,
                     &alexandria_verify::vc::sign::HybridSigningKey::from_ed25519_derived(
@@ -609,7 +595,6 @@ mod tests {
                 )
                 .unwrap(),
                 list_id,
-                status_purpose: "revocation".into(),
                 version: 1,
             }
         };
@@ -634,30 +619,26 @@ mod tests {
         assert_eq!(host(db.conn()).as_deref(), Some("http://127.0.0.1:8080"));
 
         let vc = credentials::issue(db.conn(), &key, &sample_request(subject), NOW).unwrap();
-        let expected = status::list_url("http://127.0.0.1:8080", &issuer, 1);
-        let suspension = status::list_url("http://127.0.0.1:8080", &issuer, 2);
-        let reference = vc.status_entry("revocation").expect("revocation entry");
-        assert_eq!(reference.status_list_credential, expected);
-        assert_eq!(reference.id, format!("{expected}#0"));
-        let reference = vc.status_entry("suspension").expect("suspension entry");
-        assert_eq!(reference.status_list_credential, suspension);
-        assert_eq!(reference.id, format!("{suspension}#0"));
-
-        // New lists are version 1 and nothing has served them: once signed,
-        // pending, each signed with its own purpose.
-        sign_changed(db.conn(), &key, NOW).unwrap();
-        let pending = super::pending(db.conn(), &issuer).unwrap();
-        assert_eq!(pending.len(), 2);
-        for (list, (id, purpose)) in pending
-            .iter()
-            .zip([(&expected, "revocation"), (&suspension, "suspension")])
-        {
-            assert_eq!((&list.list_id, list.version), (id, 1));
-            let bits = status::verify_fetched_list(&list.document, id, &issuer, purpose).unwrap();
-            assert_eq!(status::get_bit(&bits, 0), Some(false));
+        let expected =
+            status::list_url("http://127.0.0.1:8080", &issuer, ISSUER_STATUS_LIST_NUMBER);
+        for (purpose, index) in [("revocation", 0), ("suspension", 1)] {
+            let entry = vc.status_entry(purpose).unwrap();
+            assert_eq!(entry.status_list_credential, expected);
+            assert_eq!(entry.id, format!("{expected}#{index}"));
         }
 
-        mark_published(db.conn(), &[(expected.clone(), 1), (suspension, 1)]).unwrap();
+        sign_changed(db.conn(), &key, NOW).unwrap();
+        let pending = super::pending(db.conn(), &issuer).unwrap();
+        assert_eq!(pending.len(), 1);
+        let list = &pending[0];
+        assert_eq!((&list.list_id, list.version), (&expected, 1));
+        for (purpose, index) in [("revocation", 0), ("suspension", 1)] {
+            let bits =
+                status::verify_fetched_list(&list.document, &expected, &issuer, purpose).unwrap();
+            assert_eq!(status::get_bit(&bits, index), Some(false));
+        }
+
+        mark_published(db.conn(), &[(expected.clone(), 1)]).unwrap();
         assert!(super::pending(db.conn(), &issuer).unwrap().is_empty());
 
         // Revocation bumps the version past what the host has.
@@ -731,11 +712,11 @@ mod tests {
     fn ensure_adopts_a_received_list_as_issued_here() {
         use crate::credentials::received_list::StatusIngest;
         let (db, key, issuer, _) = setup();
-        let list_id = format!("urn:alexandria:status-list:{}:1", issuer.as_str());
+        let list_id = alexandria_verify::vc::status::list_urn(&issuer, ISSUER_STATUS_LIST_NUMBER);
         let received = alexandria_verify::vc::status::status_list_credential(
             &list_id,
             &issuer,
-            STATUS_PURPOSE_REVOCATION,
+            &ISSUER_STATUS_PURPOSES,
             &[0u8; BITS / 8],
             NOW,
             key.signing_keys(),
@@ -743,12 +724,44 @@ mod tests {
         .unwrap();
         assert_eq!(gossip_to(&db, &received), StatusIngest::Applied);
 
-        assert_eq!(ensure(db.conn(), &issuer).unwrap().revocation, list_id);
+        assert_eq!(ensure(db.conn(), &issuer).unwrap(), list_id);
         let later = "2026-04-13T00:05:00Z";
         let exported = export_document(db.conn(), &key, &list_id, later)
             .unwrap()
             .expect("a list issued here");
         assert_eq!(exported.valid_from, later);
+    }
+
+    #[test]
+    fn a_combined_list_does_not_reuse_previously_issued_status_bits() {
+        use alexandria_verify::vc::status;
+        let (db, key, issuer, subject) = setup();
+        let old_list = status::list_urn(&issuer, 1);
+        let mut old_bits = vec![0; status::MIN_BITS / 8];
+        status::set_bit(&mut old_bits, 0, true).unwrap();
+        db.conn()
+            .execute(
+                "INSERT INTO credential_status_lists (list_id, issuer_did, bits) VALUES (?1, ?2, ?3)",
+                params![old_list, issuer.as_str(), old_bits],
+            )
+            .unwrap();
+
+        let vc = credentials::issue(db.conn(), &key, &sample_request(subject), NOW).unwrap();
+        let new_list = &vc
+            .status_entry("revocation")
+            .unwrap()
+            .status_list_credential;
+        assert_ne!(new_list, &old_list);
+        let documents = sign_changed(db.conn(), &key, NOW).unwrap();
+        for (list_id, revoked) in [(&old_list, true), (new_list, false)] {
+            let document = documents
+                .iter()
+                .find(|doc| doc.id.as_ref() == Some(list_id))
+                .unwrap();
+            let bits =
+                status::verify_fetched_list(document, list_id, &issuer, "revocation").unwrap();
+            assert_eq!(status::get_bit(&bits, 0), Some(revoked));
+        }
     }
 
     /// A list is signed when it is created and again whenever a bit
@@ -764,7 +777,7 @@ mod tests {
 
         let vc = credentials::issue(db.conn(), &key, &sample_request(subject), NOW).unwrap();
         let created = sign_changed(db.conn(), &key, NOW).unwrap();
-        assert_eq!(created.len(), 2, "a revocation and a suspension list");
+        assert_eq!(created.len(), 1);
         assert!(
             sign_changed(db.conn(), &key, NOW).unwrap().is_empty(),
             "nothing changed"
@@ -774,7 +787,7 @@ mod tests {
         }
 
         // Suspend, reinstate and revoke, each signed, all within `NOW`'s
-        // second: the suspension list is signed three times in that second.
+        // second: the list is signed three times in that second.
         let id = vc.id.as_deref().unwrap();
         let changes: [&dyn Fn() -> Result<(), crate::credentials::CredentialError>; 3] = [
             &|| lifecycle::suspend(db.conn(), &issuer, id, None, None, NOW),

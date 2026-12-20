@@ -25,7 +25,7 @@ use crate::domain::vc::{
 /// The longest share link offered, in characters.
 ///
 /// Sized so a hybrid-signed credential (`eddsa-jcs-2022` + `mldsa65-jcs-2024`)
-/// together with its two signed status lists and device attestation evidence
+/// together with its signed status and device attestation evidence
 /// still fits inside a browser URL `#fragment` (which is never sent over HTTP).
 /// The share file remains the fallback for oversized bundles or mail/chat
 /// clients that truncate long URLs.
@@ -179,8 +179,7 @@ mod tests {
             checked(&share).acceptance_decision,
             AcceptanceDecision::Accept
         );
-        // The issuer's document once, not again in the credential and in
-        // each of its two lists.
+        // The credential and status list reference one copy of the issuer's document.
         let document = vc.issuer_did_document.as_deref().unwrap();
         assert_eq!(share.share_file.matches(document).count(), 1);
         let preview = &share.preview;
@@ -333,9 +332,8 @@ mod tests {
     }
 
     /// Writes the share files other repositories' tests read into the
-    /// directory `ALEXANDRIA_WRITE_SHARE_FILES` names, as this device writes
-    /// them: one credential with only its revocation list held, one with both
-    /// lists, and one from an assessment, which carries a coverage statement.
+    /// directory `ALEXANDRIA_WRITE_SHARE_FILES` names, including the coverage
+    /// statement and combined status list for an assessed credential.
     #[test]
     #[ignore = "writes fixtures for another repository"]
     fn write_share_file_fixtures() {
@@ -348,43 +346,12 @@ mod tests {
         };
 
         let (db, key, _, subject) = setup();
-        let vc = credentials::issue(db.conn(), &key, &sample_request(subject), NOW).unwrap();
-        write(
-            "two-lists",
-            &share(db.conn(), id(&vc), &key, NOW, None, None)
-                .unwrap()
-                .share_file,
-        );
-
-        let holder = holder_of(&db, &key, &vc);
-        let suspension = vc
-            .status_entries()
-            .iter()
-            .find(|entry| entry.status_purpose == "suspension")
-            .map(|entry| entry.status_list_credential.clone())
-            .unwrap();
-        holder
-            .conn()
-            .execute(
-                "DELETE FROM credential_status_lists WHERE list_id = ?1",
-                [&suspension],
-            )
-            .unwrap();
-        let holder_key = Issuer::from_key(test_key("holder"));
-        write(
-            "one-list",
-            &share(holder.conn(), id(&vc), &holder_key, NOW, None, None)
-                .unwrap()
-                .share_file,
-        );
-
-        let (db, key, _, subject) = setup();
         crate::credentials::fixtures::assessed(db.conn(), "seen", false, 3, 3);
         let mut request = sample_request(subject);
         request.integrity_session_id = Some("seen".into());
         let vc = credentials::issue(db.conn(), &key, &request, NOW).unwrap();
         write(
-            "assessed-two-lists",
+            "assessed-combined-list",
             &share(db.conn(), id(&vc), &key, NOW, None, None)
                 .unwrap()
                 .share_file,
@@ -418,6 +385,7 @@ mod tests {
             .map(|entry| entry.status_list_credential.clone())
             .collect();
         named.sort();
+        named.dedup();
         assert_eq!(lists, named);
         for entry in elsewhere.status_entries() {
             assert!(!share.share_file.contains(&entry.status_list_credential));
