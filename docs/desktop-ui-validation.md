@@ -70,6 +70,11 @@ screenshots, and traces for 14 days. The suite checks:
   activation tracker, instructor screens, the guided tour, Home's header and
   pinned sidebar graph, and Discussions with the demo council, at phone 360
   and desktop widths in both themes.
+- Guardian safety (`guardian-safety.spec.ts`): a child's help requests empty
+  and filled, classroom names on the child page, and Safety contacts with and
+  without an organisation. Learner names (`learner-names.spec.ts`): plugin and
+  IRL reviews, endorsement review and people search show names, not IDs. Both
+  at phone 360 and desktop 1280 widths.
 
 ### Fixture switches
 
@@ -86,6 +91,9 @@ in fixture data (the last one applies to other screens):
   demo council answers with or without it.
 - `tour`: run the guided tour; `tourSeen=learner` (a comma list) marks guides
   already seen. `mode=guardian` opens guardian mode.
+- Shell routes include `/safety/contacts` (the Safety contacts page). In
+  specs, `openShell(page, path, { guardian: true })` opens the shell in
+  guardian mode, as `instructor: true` does for instructor mode.
 - `?screen=onboarding` or `?screen=profiles` with `peers=N` connects N peers
   for the sky; `existing=many` fills the profile picker.
 

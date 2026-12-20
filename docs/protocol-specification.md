@@ -1,7 +1,7 @@
 # Alexandria Protocol Specification
 
 Status: live
-Updated: 2026-12-19
+Updated: 2026-12-20
 Category: Standards Track
 
 ---
@@ -536,6 +536,9 @@ URL prefix, base64 encoding and JPEG start and end markers.
 **What an adult receives.** The learner projects items separately for each
 active link. Routine activity covers enrollments and their course metadata,
 completed non-assessment learning elements, and classroom membership summaries.
+A membership summary carries the classroom's ID and name (`classroom_name`),
+the learner's role and display name there, and when they joined; the adult
+shows "Classroom" when the name is missing.
 Quiz progress cannot independently disclose a quiz title or score. Assessment
 and submission outcomes require a non-practice disclosure locked for that
 recipient before answering. The audience can be empty and cannot be widened
