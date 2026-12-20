@@ -409,6 +409,9 @@ pub fn explicit_policy_for_key(key: &str) -> Option<KeyPolicy> {
             .with_ipc_mutable(true)
             .with_log(LogPolicy::KeyOnly)
             .with_validation(ValidationPolicy::JsonArray),
+        "security.recovery_phrase_backed_up" => internal_hidden(REASON_DEVICE_SCOPED)
+            .with_ipc_mutable(true)
+            .with_log(LogPolicy::KeyOnly),
         "ui.search_pack_offer_seen" => internal_hidden(REASON_DEVICE_SCOPED)
             .with_ipc_mutable(true)
             .with_log(LogPolicy::KeyOnly),

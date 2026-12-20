@@ -2,6 +2,7 @@ pub mod aggregation;
 pub mod ai_access;
 pub mod ai_auth;
 pub mod ai_chat;
+pub mod applications;
 pub mod assessment;
 pub mod automation;
 pub mod av_permissions;
@@ -2447,6 +2448,18 @@ pub fn run() {
             commands::application_portal::application_choices,
             commands::application_portal::application_preview,
             commands::application_portal::application_disclosure,
+            commands::applications::application_start,
+            commands::applications::application_list,
+            commands::applications::application_get,
+            commands::applications::application_save,
+            commands::applications::application_share_preview,
+            commands::applications::application_share_stage,
+            commands::applications::application_share_unstage,
+            commands::applications::application_employer_view,
+            commands::applications::application_submit,
+            commands::applications::application_share_revoke,
+            commands::applications::application_withdraw,
+            commands::applications::application_sync,
             commands::organisations::org_grants,
             commands::organisations::org_grant_set_sync,
             commands::organisations::org_guardian_grants,

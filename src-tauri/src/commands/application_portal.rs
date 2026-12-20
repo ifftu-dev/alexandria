@@ -120,24 +120,10 @@ pub struct Choice {
     issuer: String,
     issued: String,
 }
-// Apply the same filters to the picker, preview, and final confirmation.
-const ACTIVE: &str = " FROM credentials c
-    WHERE c.subject_did = ?1 AND c.revoked = 0 AND c.suspended = 0
-      AND (c.expiration_date IS NULL OR julianday(c.expiration_date) > julianday('now'))
-      AND length(CAST(c.signed_vc_json AS BLOB)) BETWEEN 1 AND 131072
-      AND NOT EXISTS (SELECT 1 FROM credentials n WHERE n.supersedes = c.id AND n.issuer_did = c.issuer_did)";
+use crate::applications::store::ACTIVE_CREDENTIALS as ACTIVE;
 
-pub(crate) fn selected_body(
-    conn: &rusqlite::Connection,
-    did: &str,
-    id: &str,
-) -> Result<String, String> {
-    conn.query_row(
-        &format!("SELECT signed_vc_json{ACTIVE} AND c.id = ?2"),
-        [did, id],
-        |row| row.get(0),
-    )
-    .map_err(|_| UNAVAILABLE.to_owned())
+fn selected_body(conn: &rusqlite::Connection, did: &str, id: &str) -> Result<String, String> {
+    crate::applications::store::active_body(conn, did, id).map_err(|_| UNAVAILABLE.to_owned())
 }
 
 #[tauri::command]

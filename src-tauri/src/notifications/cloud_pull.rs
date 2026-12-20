@@ -319,6 +319,17 @@ async fn run_pass<R: Runtime>(
     let state = app
         .try_state::<crate::AppState>()
         .ok_or(NotificationError::AppStateUnavailable)?;
+    // Withdrawals and stopped shares Cloud has not acknowledged are sent
+    // again on every pass; each application carries its own Cloud origin.
+    if let Err(error) = crate::applications::retry_pending(crate::applications::Ctx {
+        executor: &state.db_executor,
+        lease: &lease,
+        workload: DatabaseWorkload::Background,
+    })
+    .await
+    {
+        log::debug!("applications: {error}");
+    }
     let origin = state
         .db_executor
         .execute(
