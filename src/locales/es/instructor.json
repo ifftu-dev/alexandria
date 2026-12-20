@@ -101,7 +101,15 @@
     "tabSubmissions": "Entregas",
     "tabJoinRequests": "Solicitudes de acceso",
     "emptyTitle": "Todo al día",
-    "emptyDesc": "No hay nada esperando tu revisión."
+    "emptyDesc": "No hay nada esperando tu revisión.",
+    "endorsementLearner": "Estudiante",
+    "endorsementCourseName": "Curso",
+    "endorsementCourseUnknown": "No está en este dispositivo",
+    "endorsementEvidenceLabel": "Evidencia",
+    "endorsementExactIds": "ID exactos que cubre esta firma",
+    "endorsementNetworkThis": "La misma red que este monedero",
+    "endorsementNetworkOther": "Una red distinta de la de este monedero",
+    "endorsementNetworkId": "ID de red"
   },
   "submissionReview": {
     "eyebrow": "Revisión de entrega",
@@ -570,7 +578,10 @@
     "viewport": "Área visible de la imagen",
     "download": "Descargar {file}",
     "submitted": "Enviado {time}",
-    "pluginLearner": "IRL Review {version} · Estudiante {learner}",
+    "pluginLearner": "IRL Review {version} · {learner}",
+    "pluginFrom": "{plugin} {version} · {learner}",
+    "unnamedPlugin": "Plugin",
+    "unknownSkill": "Habilidad sin nombre",
     "reviewer": "Responsable · {reviewer}",
     "evidenceRevision": "Versión de la evidencia",
     "criterion": "Criterio",

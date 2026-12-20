@@ -15,6 +15,8 @@ export function reviewBackend(theme: 'light' | 'dark', actor: string) {
   config.cutoff_at = '2000-01-01T01:00:00Z'
   config.rubric = ['Root structure', 'Scale'].map((title, i) => ({ ...createDefaultIrlRubricCriterion(i + 1), title }))
   const at = '2026-04-13T12:00:00Z'
+  // The learner is known by name; screens never print their DID.
+  const learner = 'did:fixture:learner-asha'
   let reviewer = sessionStorage.getItem('reviewer')
   const notes: { text: string; author_did: string }[] = []
   return async (command: string, args?: Record<string, unknown>): Promise<unknown> => {
@@ -43,15 +45,20 @@ export function reviewBackend(theme: 'light' | 'dark', actor: string) {
         if (actor === 'ta' && reviewer !== actor) throw Error('Claim required')
         if (action.kind === 'note') notes.push({ text: action.text, author_did: actor })
         if (action.kind === 'save_draft') sessionStorage.setItem('review-draft', JSON.stringify(action.draft))
-        return { actor_did: actor, learner_did: 'learner', reviewer_did: reviewer, capabilities, decision_version: 1, conflicted: false,
+        return { actor_did: actor, learner_did: learner, reviewer_did: reviewer, capabilities, decision_version: 1, conflicted: false,
           notes, decisions: [], conflict_ids: [], draft: JSON.parse(sessionStorage.getItem('review-draft') ?? 'null'),
           attempt: { config, review_state: 'claimed', plugin_version: '1.2', revisions: [{ number: 1, comment: 'The roots before watering.',
             submitted_at: at, received_at: at, files: [{ name: 'roots.png', size: 68, mime: 'image/png' }] }] } }
       }
       case 'plugin_resolve': return null
       case 'irl_get_submission': return { id: 'custom', course_id: 'botany', status: 'pending', plugin_id: 'missing', plugin_version: '2.0.0',
-        frozen_prompt: 'Play the recorded cadence.', skills_json: '[]', submission_json: JSON.stringify({ opaque: 'private-opaque-state', files: [{ name: 'cadence.wav', mime: 'audio/wav', size: 1092 }] }),
-        learner_did: 'learner', reviewer_did: 'author', created_at: at }
+        frozen_prompt: 'Play the recorded cadence.', skills_json: JSON.stringify(['skill-steady-tempo']), submission_json: JSON.stringify({ opaque: 'private-opaque-state', files: [{ name: 'cadence.wav', mime: 'audio/wav', size: 1092 }] }),
+        learner_did: learner, reviewer_did: 'author', created_at: at }
+      case 'resolve_display_names': return Object.fromEntries(((args?.dids as string[]) ?? []).filter(did => did === learner).map(did => [did, 'Asha Rao']))
+      case 'resolve_profiles': return Object.fromEntries(((args?.dids as string[]) ?? []).filter(did => did === learner).map(did => [did, { username: 'asha', display_name: 'Asha Rao' }]))
+      case 'get_skill': return args?.skillId === 'skill-steady-tempo'
+        ? { skill: { id: 'skill-steady-tempo', name: 'Keep a steady tempo' }, prerequisites: [], dependents: [], related: [] }
+        : null
       case 'course_staff_my_capabilities': return capabilities
       case 'irl_reassign_submission': if (args?.reviewerDid !== 'ta') throw Error('Expected a named course assistant'); return null
       case 'irl_review_attachment': return 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jS1sAAAAASUVORK5CYII='

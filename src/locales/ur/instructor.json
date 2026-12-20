@@ -101,7 +101,15 @@
     "tabSubmissions": "جمع کرائے گئے",
     "tabJoinRequests": "شمولیت درخواستیں",
     "emptyTitle": "سب مکمل",
-    "emptyDesc": "آپ کے جائزے کا کوئی انتظار نہیں کر رہا۔"
+    "emptyDesc": "آپ کے جائزے کا کوئی انتظار نہیں کر رہا۔",
+    "endorsementLearner": "طالب علم",
+    "endorsementCourseName": "کورس",
+    "endorsementCourseUnknown": "اس آلے پر نہیں",
+    "endorsementEvidenceLabel": "ثبوت",
+    "endorsementExactIds": "اس دستخط میں شامل درست شناختیں",
+    "endorsementNetworkThis": "اسی والیٹ والا نیٹ ورک",
+    "endorsementNetworkOther": "اس والیٹ سے مختلف نیٹ ورک",
+    "endorsementNetworkId": "نیٹ ورک ID"
   },
   "submissionReview": {
     "eyebrow": "جمع کردہ کام کا جائزہ",
@@ -570,7 +578,10 @@
     "viewport": "تصویر کا نظر آنے والا حصہ",
     "download": "{file} ڈاؤن لوڈ کریں",
     "submitted": "جمع کرایا · {time}",
-    "pluginLearner": "IRL Review {version} · طالب علم {learner}",
+    "pluginLearner": "IRL Review {version} · {learner}",
+    "pluginFrom": "{plugin} {version} · {learner}",
+    "unnamedPlugin": "پلگ ان",
+    "unknownSkill": "بے نام مہارت",
     "reviewer": "جائزہ لینے والا · {reviewer}",
     "evidenceRevision": "شواہد کا نسخہ",
     "criterion": "معیار",

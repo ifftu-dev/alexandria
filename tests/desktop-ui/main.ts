@@ -378,6 +378,7 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
     { path: '/classrooms/:id/settings', name: 'classroom-settings', component: () => import('@/pages/classrooms/Settings.vue') },
     { path: '/guardian', component: () => import('@/pages/guardian/Children.vue') },
     { path: '/guardian/child/:linkId', component: () => import('@/pages/guardian/ChildDetail.vue') },
+    { path: '/safety/contacts', component: () => import('@/pages/safety/Contacts.vue') },
     { path: '/instructor', name: 'instructor-dashboard', component: () => import('@/pages/instructor/Dashboard.vue') },
     { path: '/instructor/composer/new', name: 'composer-new', component: () => import('@/pages/instructor/Composer.vue') },
     { path: '/tutoring', name: 'tutoring', component: () => import('@/pages/tutoring/Index.vue') },

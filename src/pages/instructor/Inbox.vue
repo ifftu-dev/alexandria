@@ -5,6 +5,8 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useLocalApi } from '@/composables/useLocalApi'
+import { useLearnerName } from '@/composables/useLearnerName'
+import { useProfiles } from '@/composables/useProfiles'
 import { emitSubmissionWaitingReview } from '@/composables/useAutomationEvents'
 import ReviewQueueLink from '@/components/course/ReviewQueueLink.vue'
 import { AppButton, AppTabs, AppTextarea, EmptyState, MotionList } from '@/components/ui'
@@ -19,6 +21,8 @@ import type {
 const { invoke } = useLocalApi()
 const router = useRouter()
 const { t } = useI18n()
+const learnerName = useLearnerName()
+const { activeProfile } = useProfiles()
 
 const courses = ref<CourseStaffMembership[]>([])
 const localCourses = ref<Record<string, Course>>({})
@@ -38,6 +42,20 @@ const endorsementError = ref('')
 const endorsementMessage = ref('')
 const endorsementSigning = ref(false)
 
+/** The reviewed request's course title, from this device's copy or a staff row. */
+const reviewedCourseTitle = computed(() => {
+  const id = reviewedBinding.value?.course_id
+  if (!id) return ''
+  return localCourses.value[id]?.title ?? courses.value.find(row => row.course_id === id)?.course_title ?? ''
+})
+/** The network named in words: the open wallet's network or another one; the id stays under Exact IDs. */
+const reviewedNetworkLabel = computed(() => {
+  const id = reviewedBinding.value?.network_id
+  if (!id) return ''
+  return id === activeProfile.value?.network_id
+    ? t('instructor.inbox.endorsementNetworkThis')
+    : t('instructor.inbox.endorsementNetworkOther')
+})
 const signedEndorsementJson = computed(() => signedEndorsement.value
   ? JSON.stringify(signedEndorsement.value, null, 2)
   : '')
@@ -139,6 +157,7 @@ function reviewEndorsementRequest() {
     const { course_document_json, ...binding } = parsed as CourseCompletionBinding & { course_document_json?: string }
     reviewedCourseDocument.value = course_document_json ?? null
     reviewedBinding.value = binding
+    void learnerName.ensure(binding.subject_did)
   } catch (error) {
     endorsementError.value = String(error)
   }
@@ -242,25 +261,28 @@ async function copySignedEndorsement() {
 
       <div v-if="reviewedBinding" class="rounded-lg border border-border/70 bg-background/50 p-4 space-y-3">
         <h3 class="text-sm font-semibold text-foreground">{{ $t('instructor.inbox.endorsementFactsTitle') }}</h3>
-        <dl class="grid gap-3 text-xs sm:grid-cols-2">
-          <div><dt class="text-muted-foreground">{{ $t('instructor.inbox.endorsementNetwork') }}</dt><dd class="break-all font-mono text-foreground">{{ reviewedBinding.network_id }}</dd></div>
-          <div><dt class="text-muted-foreground">{{ $t('instructor.inbox.endorsementSubject') }}</dt><dd class="break-all font-mono text-foreground">{{ reviewedBinding.subject_did }}</dd></div>
-          <div><dt class="text-muted-foreground">{{ $t('instructor.inbox.endorsementCourse') }}</dt><dd class="break-all font-mono text-foreground">{{ reviewedBinding.course_id }}</dd></div>
-          <div><dt class="text-muted-foreground">{{ $t('instructor.inbox.endorsementVersion') }}</dt><dd class="font-mono text-foreground">{{ reviewedBinding.course_document_version }}</dd></div>
-          <div class="sm:col-span-2"><dt class="text-muted-foreground">{{ $t('instructor.inbox.endorsementDocument') }}</dt><dd class="break-all font-mono text-foreground">{{ reviewedBinding.course_document_cid }}</dd></div>
-          <div class="sm:col-span-2"><dt class="text-muted-foreground">{{ $t('instructor.inbox.endorsementRoot') }}</dt><dd class="break-all font-mono text-foreground">{{ reviewedBinding.completion_root }}</dd></div>
-          <div v-if="reviewedBinding.witness_tx_hash" class="sm:col-span-2"><dt class="text-muted-foreground">{{ $t('instructor.inbox.endorsementWitness') }}</dt><dd class="break-all font-mono text-foreground">{{ reviewedBinding.witness_tx_hash }}</dd></div>
+        <dl class="grid gap-3 text-sm sm:grid-cols-2">
+          <div><dt class="text-xs text-muted-foreground">{{ $t('instructor.inbox.endorsementLearner') }}</dt><dd class="font-medium text-foreground">{{ learnerName.of(reviewedBinding.subject_did) }}</dd></div>
+          <div><dt class="text-xs text-muted-foreground">{{ $t('instructor.inbox.endorsementCourseName') }}</dt><dd class="font-medium text-foreground">{{ reviewedCourseTitle || $t('instructor.inbox.endorsementCourseUnknown') }}</dd></div>
+          <div><dt class="text-xs text-muted-foreground">{{ $t('instructor.inbox.endorsementVersion') }}</dt><dd class="text-foreground">{{ reviewedBinding.course_document_version }}</dd></div>
+          <div><dt class="text-xs text-muted-foreground">{{ $t('instructor.inbox.endorsementNetwork') }}</dt><dd class="text-foreground">{{ reviewedNetworkLabel }}</dd></div>
+          <div><dt class="text-xs text-muted-foreground">{{ $t('instructor.inbox.endorsementEvidenceLabel') }}</dt><dd class="text-foreground">{{ $t('instructor.inbox.endorsementEvidence', { count: reviewedBinding.evidence.length }, reviewedBinding.evidence.length) }}</dd></div>
         </dl>
-        <div>
-          <h4 class="text-xs font-medium text-muted-foreground">
-            {{ $t('instructor.inbox.endorsementEvidence', { count: reviewedBinding.evidence.length }, reviewedBinding.evidence.length) }}
-          </h4>
-          <ul class="mt-1 space-y-1">
-            <li v-for="evidence in reviewedBinding.evidence" :key="`${evidence.kind}-${evidence.id}`" class="break-all font-mono text-xs text-foreground">
-              {{ evidence.kind }} v{{ evidence.format_version }} · {{ evidence.id }} · {{ evidence.digest }}
-            </li>
-          </ul>
-        </div>
+        <details class="rounded-lg border border-border/70 px-3 py-2">
+          <summary class="cursor-pointer text-xs font-medium text-muted-foreground">{{ $t('instructor.inbox.endorsementExactIds') }}</summary>
+          <dl class="mt-3 grid gap-3 text-xs">
+            <div><dt class="text-muted-foreground">{{ $t('instructor.inbox.endorsementNetworkId') }}</dt><dd class="break-all font-mono text-foreground">{{ reviewedBinding.network_id }}</dd></div>
+            <div><dt class="text-muted-foreground">{{ $t('instructor.inbox.endorsementSubject') }}</dt><dd class="break-all font-mono text-foreground">{{ reviewedBinding.subject_did }}</dd></div>
+            <div><dt class="text-muted-foreground">{{ $t('instructor.inbox.endorsementCourse') }}</dt><dd class="break-all font-mono text-foreground">{{ reviewedBinding.course_id }}</dd></div>
+            <div><dt class="text-muted-foreground">{{ $t('instructor.inbox.endorsementDocument') }}</dt><dd class="break-all font-mono text-foreground">{{ reviewedBinding.course_document_cid }}</dd></div>
+            <div><dt class="text-muted-foreground">{{ $t('instructor.inbox.endorsementRoot') }}</dt><dd class="break-all font-mono text-foreground">{{ reviewedBinding.completion_root }}</dd></div>
+            <div v-if="reviewedBinding.witness_tx_hash"><dt class="text-muted-foreground">{{ $t('instructor.inbox.endorsementWitness') }}</dt><dd class="break-all font-mono text-foreground">{{ reviewedBinding.witness_tx_hash }}</dd></div>
+            <div>
+              <dt class="text-muted-foreground">{{ $t('instructor.inbox.endorsementEvidence', { count: reviewedBinding.evidence.length }, reviewedBinding.evidence.length) }}</dt>
+              <dd v-for="evidence in reviewedBinding.evidence" :key="`${evidence.kind}-${evidence.id}`" class="break-all font-mono text-foreground">{{ evidence.kind }} v{{ evidence.format_version }} · {{ evidence.id }} · {{ evidence.digest }}</dd>
+            </div>
+          </dl>
+        </details>
         <p class="text-xs text-warning-text">{{ $t('instructor.inbox.endorsementSignWarning') }}</p>
         <AppButton :loading="endorsementSigning" @click="signEndorsementRequest">
           {{ $t('instructor.inbox.endorsementSign') }}

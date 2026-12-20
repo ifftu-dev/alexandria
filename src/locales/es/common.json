@@ -293,16 +293,17 @@
     "lookingUp": "Buscando…",
     "privateProfile": "Perfil privado",
     "publicProfile": "Perfil público",
+    "someLearner": "Un estudiante",
     "added": "Añadido",
-    "unreached": "Ahora no se puede acceder a su perfil. Aun así puedes usar este ID.",
+    "unreached": "Ahora mismo no se puede acceder a su perfil. Aun así puedes añadirlo.",
     "known": "Personas que conoces",
-    "privateHint": "Solo los perfiles públicos aparecen en la búsqueda. Para un perfil privado, pega aquí su ID o enlace de invitación.",
+    "privateHint": "Los perfiles privados no aparecen en la búsqueda. Pídele el ID público que aparece en su perfil y pégalo aquí.",
     "publicCount": "{count} perfil público | {count} perfiles públicos",
     "searching": "Buscando perfiles públicos…",
-    "notListed": "¿No aparece? Puede que su perfil sea privado. Pega su ID o enlace de invitación.",
+    "notListed": "¿No aparece? Puede que su perfil sea privado. Pídele el ID público que aparece en su perfil.",
     "noMatch": "Ningún perfil público para «{query}»",
-    "noMatchHint": "Si su perfil es privado, pídele su ID y pégalo arriba.",
-    "noMatchHintLink": "Si su perfil es privado, pídele su ID y pégalo arriba, o envíale una invitación."
+    "noMatchHint": "Si su perfil es privado, pídele el ID público que aparece en su perfil y pégalo arriba.",
+    "noMatchHintLink": "Si su perfil es privado, pídele el ID público que aparece en su perfil o envíale una invitación."
   },
   "age": {
     "minutes": "{n} min",

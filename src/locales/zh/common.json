@@ -293,16 +293,17 @@
     "lookingUp": "正在查找…",
     "privateProfile": "私密资料",
     "publicProfile": "公开资料",
+    "someLearner": "一位学习者",
     "added": "已添加",
-    "unreached": "暂时无法获取对方的资料。你仍可以使用这个 ID。",
+    "unreached": "暂时无法访问对方的资料。你仍然可以添加对方。",
     "known": "你认识的人",
-    "privateHint": "搜索中只显示公开资料。若对方资料为私密，请在此粘贴其 ID 或邀请链接。",
+    "privateHint": "私密资料不会出现在搜索中。请向对方索取其资料上的公开 ID，并粘贴到这里。",
     "publicCount": "{count} 个公开资料 | {count} 个公开资料",
     "searching": "正在搜索公开资料…",
-    "notListed": "没找到？对方的资料可能是私密的。请改为粘贴其 ID 或邀请链接。",
+    "notListed": "没找到？对方的资料可能是私密的。请向对方索取其资料上的公开 ID。",
     "noMatch": "没有“{query}”的公开资料",
-    "noMatchHint": "如果对方资料是私密的，请向其索取 ID 并粘贴到上方。",
-    "noMatchHintLink": "如果对方资料是私密的，请向其索取 ID 并粘贴到上方，或给对方发送邀请。"
+    "noMatchHint": "如果对方资料是私密的，请向对方索取其资料上的公开 ID，并粘贴到上方。",
+    "noMatchHintLink": "如果对方资料是私密的，请向对方索取其资料上的公开 ID，或向对方发送邀请。"
   },
   "age": {
     "minutes": "{n}分钟",

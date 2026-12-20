@@ -53,7 +53,6 @@
     "subtitleCreate": "It locks your wallet on this device.",
     "subtitleImport": "Enter your recovery phrase and set a password for this device.",
     "recoveryLabel": "Recovery phrase",
-    "recoveryHint": "Your secret backup to restore your wallet.",
     "recoveryPlaceholder": "Enter your 24-word recovery phrase, separated by spaces",
     "wordsEntered": "no words entered yet | {count} word entered | {count} words entered",
     "wordsRule": "Recovery phrases must contain 12, 15, or 24 words.",
@@ -80,7 +79,6 @@
     "errorHeading": "Check these details",
     "submitCreate": "Create wallet",
     "submitImport": "Restore wallet",
-    "biometricSharedDeviceHint": "Biometric unlock is only available on single-profile devices so each person on a shared device unlocks with their own password.",
     "avatarPreviewFallback": "Your wallet",
     "avatarPreviewHint": "Your unique card — shuffle to roll a new look",
     "shuffleAvatar": "Shuffle"
@@ -175,7 +173,6 @@
     "bodyImport": "Your wallet has been restored and encrypted.",
     "dataNote": "Your wallet is stored on this device. There's no automatic cloud backup.",
     "minorNotice": "One more step: your wallet needs a parent or guardian. Next you'll get an invite code to share with them. Your wallet activates as soon as they accept it from their own device.",
-    "linkedWith": "Linked with {name}. Their wallet is now active.",
     "enterGuardian": "Invite my guardian",
     "enterParent": "Open my dashboard",
     "enterLearner": "Start learning"
@@ -203,14 +200,9 @@
     "heading": "Who's learning today?",
     "subtitle": "Pick a wallet to open, or add a new one.",
     "enterPassword": "Enter password to continue",
-    "passwordPlaceholder": "Your password",
     "unlock": "Unlock",
     "unlockBiometric": "Unlock with biometrics",
     "stageDecrypting": "Unlocking your wallet…",
-    "stageLoadingProfile": "Loading your profile…",
-    "stageOpeningData": "Getting your data ready…",
-    "stageStartingApp": "Starting the app…",
-    "stageAlmostThere": "Almost there — taking a bit longer than usual…",
     "welcomeBack": "Welcome back — taking you home…",
     "biometricNotSetup": "Biometric unlock isn't set up yet. Unlock once with your password to enable it.",
     "biometricUnavailable": "Biometric unlock is unavailable in this build (entitlement -34018). Use a signed build.",
@@ -227,8 +219,8 @@
   },
   "guardianGate": {
     "heading": "Link a guardian to start learning",
-    "subtitle": "You're under 18, so a parent or guardian links your account from their own device.",
-    "backToProfiles": "Back to profiles"
+    "subtitle": "You're under 18, so a parent or guardian links your wallet from their own device.",
+    "backToProfiles": "Back to wallets"
   },
   "incompatibleData": {
     "heading": "Your profile data can't be opened",

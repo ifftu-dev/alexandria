@@ -53,7 +53,6 @@
     "subtitleCreate": "它会在这台设备上锁定你的钱包。",
     "subtitleImport": "输入你的恢复短语，并为此设备设置一个密码。",
     "recoveryLabel": "恢复短语",
-    "recoveryHint": "用于恢复钱包的秘密备份。",
     "recoveryPlaceholder": "输入你的 24 个单词的恢复短语，用空格分隔",
     "wordsEntered": "尚未输入单词 | 已输入 {count} 个单词 | 已输入 {count} 个单词",
     "wordsRule": "恢复短语必须包含 12、15 或 24 个单词。",
@@ -80,7 +79,6 @@
     "errorHeading": "请检查这些信息",
     "submitCreate": "创建钱包",
     "submitImport": "恢复钱包",
-    "biometricSharedDeviceHint": "生物识别解锁仅在单用户设备上可用，以确保共享设备上的每个人都使用自己的密码解锁。",
     "avatarPreviewFallback": "你的钱包",
     "avatarPreviewHint": "你的专属卡片 — 点击随机换一张",
     "shuffleAvatar": "随机换一张"
@@ -175,7 +173,6 @@
     "bodyImport": "你的钱包已恢复并加密。",
     "dataNote": "你的钱包保存在这台设备上，不会自动备份到云端。",
     "minorNotice": "还有一步：你的钱包需要父母或监护人。接下来你会收到一个邀请码，分享给他们。他们在自己的设备上接受后，你的钱包就会激活。",
-    "linkedWith": "已与 {name} 关联。对方的钱包现已激活。",
     "enterGuardian": "邀请我的监护人",
     "enterParent": "打开我的工作台",
     "enterLearner": "开始学习"
@@ -203,14 +200,9 @@
     "heading": "今天由谁来学习？",
     "subtitle": "选择要打开的钱包，或添加一个新钱包。",
     "enterPassword": "输入密码以继续",
-    "passwordPlaceholder": "你的密码",
     "unlock": "解锁",
     "unlockBiometric": "用生物识别解锁",
     "stageDecrypting": "正在解锁你的钱包…",
-    "stageLoadingProfile": "正在加载你的档案…",
-    "stageOpeningData": "正在准备你的数据…",
-    "stageStartingApp": "正在启动应用…",
-    "stageAlmostThere": "就快好了——比平常稍慢一些…",
     "welcomeBack": "欢迎回来——正带你回到首页…",
     "biometricNotSetup": "尚未设置生物识别解锁。请先用密码解锁一次以启用它。",
     "biometricUnavailable": "此版本中生物识别解锁不可用（权限 -34018）。请使用已签名的版本。",
@@ -227,8 +219,8 @@
   },
   "guardianGate": {
     "heading": "关联一位监护人后即可开始学习",
-    "subtitle": "你未满 18 岁，需要父母或监护人在他们自己的设备上关联你的账户。",
-    "backToProfiles": "返回档案列表"
+    "subtitle": "你未满 18 岁，需要父母或监护人在他们自己的设备上关联你的钱包。",
+    "backToProfiles": "返回钱包列表"
   },
   "stepOf": "第 {current} / {total} 步"
 }

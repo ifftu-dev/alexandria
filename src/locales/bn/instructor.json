@@ -101,7 +101,15 @@
     "tabSubmissions": "জমা",
     "tabJoinRequests": "যোগদানের অনুরোধ",
     "emptyTitle": "সব সম্পন্ন",
-    "emptyDesc": "আপনার পর্যালোচনার জন্য কিছু অপেক্ষা করছে না।"
+    "emptyDesc": "আপনার পর্যালোচনার জন্য কিছু অপেক্ষা করছে না।",
+    "endorsementLearner": "শিক্ষার্থী",
+    "endorsementCourseName": "কোর্স",
+    "endorsementCourseUnknown": "এই ডিভাইসে নেই",
+    "endorsementEvidenceLabel": "প্রমাণ",
+    "endorsementExactIds": "এই স্বাক্ষরে থাকা সঠিক আইডি",
+    "endorsementNetworkThis": "এই ওয়ালেটের একই নেটওয়ার্ক",
+    "endorsementNetworkOther": "এই ওয়ালেটের থেকে আলাদা নেটওয়ার্ক",
+    "endorsementNetworkId": "নেটওয়ার্ক আইডি"
   },
   "submissionReview": {
     "eyebrow": "জমা পর্যালোচনা",
@@ -570,7 +578,10 @@
     "viewport": "ছবির দৃশ্যমান অংশ",
     "download": "{file} ডাউনলোড করুন",
     "submitted": "জমা দেওয়া হয়েছে · {time}",
-    "pluginLearner": "IRL Review {version} · শিক্ষার্থী {learner}",
+    "pluginLearner": "IRL Review {version} · {learner}",
+    "pluginFrom": "{plugin} {version} · {learner}",
+    "unnamedPlugin": "প্লাগইন",
+    "unknownSkill": "নামহীন দক্ষতা",
     "reviewer": "পর্যালোচক · {reviewer}",
     "evidenceRevision": "প্রমাণের সংস্করণ",
     "criterion": "মানদণ্ড",

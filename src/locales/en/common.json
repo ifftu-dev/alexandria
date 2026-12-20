@@ -310,16 +310,17 @@
     "lookingUp": "Looking up…",
     "privateProfile": "Private profile",
     "publicProfile": "Public profile",
+    "someLearner": "A learner",
     "added": "Added",
-    "unreached": "Their profile can't be reached right now. You can still use this ID.",
+    "unreached": "Their profile can't be reached right now. You can still add them.",
     "known": "People you know",
-    "privateHint": "Only public profiles show up in search. For a private profile, paste their ID or invite link here.",
+    "privateHint": "Private profiles don't show up in search. Ask them for the Public ID on their profile and paste it here.",
     "publicCount": "{count} public profile | {count} public profiles",
     "searching": "Searching public profiles…",
-    "notListed": "Not listed? Their profile may be private. Paste their ID or invite link instead.",
+    "notListed": "Not listed? Their profile may be private. Ask them for the Public ID on their profile.",
     "noMatch": "No public profile for “{query}”",
-    "noMatchHint": "If their profile is private, ask them for their ID and paste it above.",
-    "noMatchHintLink": "If their profile is private, ask them for their ID and paste it above, or send them an invite."
+    "noMatchHint": "If their profile is private, ask them for the Public ID on their profile and paste it above.",
+    "noMatchHintLink": "If their profile is private, ask them for the Public ID on their profile, or send them an invite."
   },
   "age": {
     "minutes": "{n}m",
