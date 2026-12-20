@@ -148,5 +148,10 @@
   "goal": {
     "fromOpening": "D’une offre",
     "gap": "Écart"
+  },
+  "off": {
+    "title": "Les organisations sont désactivées",
+    "body": "Tant qu'elles sont désactivées, cet appareil ne lit aucune offre, page d'organisation ni information sur l'employeur. Les offres enregistrées restent ici.",
+    "settings": "Réglages des organisations"
   }
 }

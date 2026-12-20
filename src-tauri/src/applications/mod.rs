@@ -857,6 +857,15 @@ pub const RECORD_FORMAT: &str = "alexandria-interview-feedback-v1";
 /// Follow every sent application on a discovery pass. Answers the inbox
 /// rows recorded, for the caller to announce.
 pub(crate) async fn follow_all(ctx: Ctx<'_>) -> News {
+    // Nothing is read for applications while organisations are off.
+    let on = ctx
+        .db("applications.organisations_on", |conn| {
+            Ok(crate::commands::opportunities::organisations_on(conn).is_ok())
+        })
+        .await;
+    if on != Ok(true) {
+        return News::new();
+    }
     let Ok(ids) = ctx.db("applications.followed", messages::followed).await else {
         return News::new();
     };

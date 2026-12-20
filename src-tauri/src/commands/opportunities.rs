@@ -965,12 +965,25 @@ async fn domain_check(state: &State<'_, AppState>, listing: &Listing) -> Option<
     }
 }
 
+/// Openings are read from Cloud only while organisations are on.
+pub(crate) fn organisations_on(conn: &Connection) -> Result<(), String> {
+    if SettingsStore::get(conn, keys::ORGANISATIONS_ENABLED) {
+        Ok(())
+    } else {
+        Err("organisations_off: organisations are turned off on this device".into())
+    }
+}
+
 /// Read and keep a listing, with its employer's facts when Cloud answers.
 async fn read_and_store(
     state: &State<'_, AppState>,
     link: ListingRef,
     source: OpportunitySource,
 ) -> Result<String, String> {
+    on_db(state, "opportunity.organisations_on", |db| {
+        organisations_on(db.conn())
+    })
+    .await?;
     let (listing, facts) = tokio::join!(
         fetch_listing(&link),
         fetch_facts(&link.cloud_origin, &link.org_id)
@@ -1086,6 +1099,10 @@ pub async fn opportunity_directory(
     org: String,
     offset: Option<i64>,
 ) -> Result<DirectoryPage, String> {
+    on_db(&state, "opportunity.organisations_on", |db| {
+        organisations_on(db.conn())
+    })
+    .await?;
     let origin = match cloud {
         Some(cloud) => normalise_cloud(&cloud)?,
         None => on_db(&state, "opportunity.cloud", |db| {
@@ -1155,6 +1172,15 @@ mod tests {
 
     fn link(origin: &str) -> ListingRef {
         listing_ref(origin, ORG, LISTING, None).unwrap()
+    }
+
+    #[test]
+    fn openings_are_read_only_while_organisations_are_on() {
+        let db = db();
+        assert!(organisations_on(db.conn()).is_ok());
+        SettingsStore::set(db.conn(), keys::ORGANISATIONS_ENABLED, false).unwrap();
+        let refused = organisations_on(db.conn()).unwrap_err();
+        assert!(refused.starts_with("organisations_off"));
     }
 
     fn wire(closes_at: &str) -> Value {

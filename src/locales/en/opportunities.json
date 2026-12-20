@@ -148,5 +148,10 @@
   "goal": {
     "fromOpening": "From an opening",
     "gap": "Gap"
+  },
+  "off": {
+    "title": "Organisations are off",
+    "body": "While they are off, this device reads no openings, organisation pages or employer facts. Openings you saved stay here.",
+    "settings": "Organisation settings"
   }
 }

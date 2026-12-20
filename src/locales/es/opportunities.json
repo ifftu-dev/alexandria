@@ -148,5 +148,10 @@
   "goal": {
     "fromOpening": "De una vacante",
     "gap": "Brecha"
+  },
+  "off": {
+    "title": "Las organizaciones están desactivadas",
+    "body": "Mientras estén desactivadas, este dispositivo no lee ofertas, páginas de organizaciones ni datos de empleadores. Las ofertas que guardaste se quedan aquí.",
+    "settings": "Ajustes de organizaciones"
   }
 }

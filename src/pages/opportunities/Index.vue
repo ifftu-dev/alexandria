@@ -9,6 +9,8 @@ import { useI18n } from 'vue-i18n'
 import { AppButton, AppInput, AppModal, EmptyState } from '@/components/ui'
 import OrgMark from '@/components/interviews/OrgMark.vue'
 import VerificationBadge from '@/components/opportunities/VerificationBadge.vue'
+import OrganisationsOff from '@/components/opportunities/OrganisationsOff.vue'
+import { useOrganisationsOn } from '@/composables/useOrganisationsOn'
 import { useOpportunities } from '@/composables/useOpportunities'
 import { useDeepLinks } from '@/deeplink/useDeepLinks'
 import { parseDeepLink } from '@/deeplink/parse'
@@ -19,6 +21,7 @@ import type { KnownOrganisation, Opportunity } from '@/types'
 const router = useRouter()
 const { t } = useI18n()
 const opportunities = useOpportunities()
+const organisationsOn = useOrganisationsOn()
 
 const phase = ref<'loading' | 'ready' | 'failed'>('loading')
 const organisations = ref<KnownOrganisation[]>([])
@@ -80,6 +83,7 @@ async function openPasted() {
       </div>
     </header>
 
+    <OrganisationsOff v-if="!organisationsOn" />
     <p role="status" class="text-sm text-muted-foreground" :class="removed ? '' : 'sr-only'">{{ removed }}</p>
 
     <ul v-if="phase === 'loading'" class="divide-y divide-border rounded-lg border border-border bg-card" role="status" :aria-label="t('opportunities.list.loading')">

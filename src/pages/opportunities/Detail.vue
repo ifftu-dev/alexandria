@@ -16,6 +16,8 @@ import OrgMark from '@/components/interviews/OrgMark.vue'
 import VerificationBadge from '@/components/opportunities/VerificationBadge.vue'
 import EmployerFactTiles from '@/components/opportunities/EmployerFactTiles.vue'
 import GapList from '@/components/opportunities/GapList.vue'
+import OrganisationsOff from '@/components/opportunities/OrganisationsOff.vue'
+import { organisationsOff, useOrganisationsOn } from '@/composables/useOrganisationsOn'
 import ApplySheet from '@/components/applications/ApplySheet.vue'
 import { usePhoneTopBar } from '@/composables/usePhoneTopBar'
 import { useOpportunities } from '@/composables/useOpportunities'
@@ -28,12 +30,13 @@ const router = useRouter()
 const { t, locale } = useI18n()
 const opportunities = useOpportunities()
 
-type Phase = 'loading' | 'ready' | 'failed' | 'gone'
+type Phase = 'loading' | 'ready' | 'failed' | 'gone' | 'off'
 const phase = ref<Phase>('loading')
 const detail = ref<OpportunityDetail | null>(null)
 const gap = ref<OpportunityGap | null>(null)
 /** The last read failed: the page shows the saved copy. */
 const stale = ref(false)
+const organisationsOn = useOrganisationsOn()
 const working = ref(false)
 const notice = ref('')
 const actionError = ref('')
@@ -69,6 +72,7 @@ async function loadGap(id: string) {
 }
 
 function failed(cause: unknown): Phase {
+  if (organisationsOff(cause)) return 'off'
   return String(cause).includes('not_available') ? 'gone' : 'failed'
 }
 
@@ -99,6 +103,8 @@ async function load(id: string) {
   await loadGap(id)
   // Read the listing again behind the saved copy. A closed or withdrawn
   // listing comes back marked closed; a failed read leaves the copy shown.
+  // Nothing is read while organisations are off; the page says so instead.
+  if (!organisationsOn.value) return
   try {
     detail.value = await opportunities.refresh(id)
     await loadGap(id)
@@ -171,6 +177,7 @@ function closeApply() {
       </div>
     </div>
 
+    <OrganisationsOff v-else-if="phase === 'off'" />
     <EmptyState v-else-if="phase === 'failed' || phase === 'gone'" illustration="network"
       :title="phase === 'gone' ? t('opportunities.page.goneTitle') : t('opportunities.page.failedTitle')"
       :description="phase === 'gone' ? t('opportunities.page.goneBody') : t('opportunities.page.failedBody')"
@@ -189,6 +196,7 @@ function closeApply() {
         {{ t('opportunities.list.title') }}
       </RouterLink>
 
+      <OrganisationsOff v-if="!organisationsOn" />
       <AppAlert v-if="stale" variant="warning" data-testid="opportunity-stale">{{ t('opportunities.page.stale', { date: shortDate(item.refreshed_at, locale) }) }}</AppAlert>
 
       <header class="flex items-start gap-3 md:gap-4">
