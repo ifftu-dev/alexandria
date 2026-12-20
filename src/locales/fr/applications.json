@@ -1,0 +1,120 @@
+{
+  "state": {
+    "draft": "Brouillon",
+    "submitted": "Envoyée",
+    "withdraw_pending": "Retrait en attente",
+    "withdrawn": "Retirée",
+    "closed": "Clôturée"
+  },
+  "apply": {
+    "titles": {
+      "backup": "Sauvegardez votre phrase de récupération",
+      "apply": "Postuler chez {org}",
+      "choose": "Choisissez quoi partager",
+      "preview": "Ce que {org} verra",
+      "receipt": "Candidature envoyée"
+    },
+    "step": "Étape {n} sur 3",
+    "backup": {
+      "body": "Une candidature est liée à ce profil. Sauvegardez votre phrase de récupération avant de postuler pour ne pas la perdre.",
+      "time": "Cela prend environ deux minutes.",
+      "later": "Plus tard",
+      "now": "Sauvegarder maintenant"
+    },
+    "process": "Processus",
+    "stages": "Aucune étape indiquée | 1 étape | {count} étapes",
+    "hours": "~{hours} h",
+    "minutes": "~{minutes} min",
+    "interviews": "Entretiens",
+    "inApp": "Dans l’app",
+    "name": "Votre nom",
+    "email": "E-mail",
+    "emailHint": "Cloud enregistre la candidature sous ce nom et cet e-mail.",
+    "pick": "Choisir…",
+    "yes": "Oui",
+    "no": "Non",
+    "blind": "Cet employeur examine les preuves avec les noms et détails masqués par défaut.",
+    "grantNote": "Vous autorisez déjà {org} à voir vos compétences. Postuler n’y change rien.",
+    "manageAccess": "Gérer l’accès",
+    "next": "Suivant",
+    "back": "Retour",
+    "covering": "Couvrent les compétences demandées",
+    "others": "Autres attestations",
+    "noCovering": {
+      "title": "Rien ici ne couvre les compétences demandées",
+      "body": "Vous pouvez quand même postuler. Ou faites-en un objectif et obtenez-en une d’abord."
+    },
+    "shareFor": "Partager pendant",
+    "days": "1 jour | {count} jours",
+    "previewChosen": "Aperçu · {count} choisies",
+    "applyWithout": "Postuler sans attestation",
+    "cannotSend": "{verdict}. Cette attestation ne peut pas être envoyée.",
+    "hidden": "Noms et détails masqués par défaut. Rien d’autre n’est envoyé.",
+    "answers": "Réponses",
+    "nameLabel": "Nom",
+    "emailLabel": "E-mail",
+    "credentialsHeading": "Attestations · {count} · partagées pendant {days} jours",
+    "noCredentialsHeading": "Aucune attestation",
+    "reads": "lit {fields}",
+    "fields": {
+      "skill": "compétence",
+      "level": "niveau",
+      "score": "score",
+      "types": "type",
+      "issuer": "émetteur",
+      "validFrom": "date d’émission",
+      "validUntil": "expiration"
+    },
+    "deviceOnly": "Seul cet appareil peut modifier ou retirer la candidature. Si vous le perdez, vous ne pourrez plus la modifier depuis l’app.",
+    "send": "Envoyer la candidature",
+    "receipt": "Reçu",
+    "sent": "Envoyée",
+    "stage": "Étape",
+    "livesHere": "Cette candidature n’existe que sur cet appareil.",
+    "done": "Terminé",
+    "open": "Ouvrir la candidature"
+  },
+  "page": {
+    "title": "Candidature",
+    "applied": "envoyée le {date}",
+    "started": "brouillon commencé le {date}",
+    "pendingAlert": "Envoyé. {org} n’a pas encore confirmé ; l’app réessaie à la prochaine vérification.",
+    "withdrawnAlert": "{org} ne peut plus lire cette candidature ni ce que vous avez partagé. Les retours reçus restent.",
+    "stages": "Étapes",
+    "timeline": "Chronologie",
+    "refresh": "Vérifier les nouvelles",
+    "noEvents": "Rien pour l’instant.",
+    "withdrawalSent": "Retrait envoyé",
+    "waiting": "En attente de la confirmation de {org}.",
+    "withdrawnEvent": "Retirée",
+    "confirmed": "{org} a confirmé.",
+    "sharedWith": "Partagé avec {org}",
+    "credential": "Attestation",
+    "until": "Jusqu’au {date}",
+    "stopping": "Arrêt en cours…",
+    "stopped": "Arrêté le {date}",
+    "stop": "Arrêter",
+    "nothingShared": "Rien n’est partagé.",
+    "withdraw": "Retirer la candidature",
+    "deviceOnly": "Seul cet appareil peut modifier cette candidature.",
+    "retry": "Réessayer maintenant",
+    "notFound": "Cette candidature n’est pas sur cet appareil.",
+    "confirmWithdraw": {
+      "title": "Retirer cette candidature ?",
+      "body": "{org} ne verra plus la candidature ni tout ce que vous avez partagé avec elle. Action irréversible.",
+      "confirm": "Retirer"
+    },
+    "confirmStop": {
+      "title": "Arrêter de partager cette attestation ?",
+      "body": "{org} ne la verra plus. Votre candidature reste.",
+      "confirm": "Arrêter le partage"
+    }
+  },
+  "errors": {
+    "recovery_phrase_not_backed_up": "Sauvegardez d’abord votre phrase de récupération.",
+    "application_unavailable": "Impossible de joindre Cloud. Vérifiez votre connexion et réessayez.",
+    "application_refused": "Cloud n’a pas accepté cette étape. Vérifiez vos réponses et réessayez.",
+    "application_wrong_state": "Cette candidature a évolué. Fermez-la et rouvrez-la.",
+    "credential_unavailable": "Cette attestation ne peut plus être partagée depuis cet appareil."
+  }
+}

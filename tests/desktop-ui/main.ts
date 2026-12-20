@@ -276,7 +276,9 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
   const { withOpportunities, opportunityGoal } = await import('./opportunitiesBackend')
   // `?opportunities=filled|empty|failed|gone|offline`: see `opportunitiesBackend.ts`.
   const opportunityScenario = params.get('opportunities')
-  const baseInvoke = withOpportunities(withCommunity(searchHistory?.invoke ?? surfaces.invoke, params.get('community')), opportunityScenario)
+  const { withApplications } = await import('./applicationsBackend')
+  // `?applications=ready|backup|pending|withdrawn`: see `applicationsBackend.ts`.
+  const baseInvoke = withApplications(withOpportunities(withCommunity(searchHistory?.invoke ?? surfaces.invoke, params.get('community')), opportunityScenario), params.get('applications'))
   if (opportunityScenario === 'filled') {
     const settings = await baseInvoke('list_settings') as { key: string; current_value: string }[]
     const targets = JSON.parse(settings.find(entry => entry.key === 'learner.targets')?.current_value ?? '[]') as unknown[]
@@ -374,6 +376,7 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
         { path: '/opportunities/open', name: 'opportunity-open', component: () => import('@/pages/opportunities/Detail.vue'), props: { opening: true } },
         { path: '/opportunities/:id', name: 'opportunity', component: () => import('@/pages/opportunities/Detail.vue') },
         { path: '/opportunities/:id/gap', name: 'opportunity-gap', component: () => import('@/pages/opportunities/Gap.vue') },
+        { path: '/applications/:id', name: 'application', component: () => import('@/pages/applications/Application.vue') },
         { path: '/settings/organisations/:org/openings', name: 'org-openings', component: () => import('@/pages/opportunities/OrgOpenings.vue') },
         { path: '/settings/organisations', name: 'settings-organisations', component: page },
       ] : [],

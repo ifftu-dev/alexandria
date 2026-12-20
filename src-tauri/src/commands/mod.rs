@@ -13,6 +13,8 @@ use crate::AppState;
 
 pub mod adaptive;
 pub mod aggregation;
+pub mod application_portal;
+pub mod applications;
 pub mod assessment;
 pub mod attestation;
 pub mod automation;

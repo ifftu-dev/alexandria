@@ -499,6 +499,7 @@ fn choices(request: &AccessRequest, records: Option<RecordShareDecision>) -> Gra
         skill_ids: request.skill_ids.clone(),
         sync: false,
         records,
+        grant_terms: None,
     }
 }
 

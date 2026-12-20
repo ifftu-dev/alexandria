@@ -15,6 +15,9 @@
 //! that the commands, the background pass and the post-issuance hook all run
 //! the same code without holding the database across the network.
 
+pub mod terms;
+use terms::GrantTerms;
+
 use alexandria_verify::access::{
     self, AccessRequest, GrantAction, GrantStatement, SignedGrantStatement,
 };
@@ -47,6 +50,8 @@ pub const RESEND_AFTER_SECS: i64 = 7 * 86_400;
 
 #[derive(Debug, Clone, Deserialize)]
 struct AccessEnvelope {
+    #[serde(rename = "grantTermsV1")]
+    grant_terms: Option<GrantTerms>,
     request: AccessRequest,
     #[serde(rename = "orgProof")]
     org_proof: Option<OrgProof>,
@@ -68,6 +73,7 @@ pub struct SkillChoice {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AccessRequestItem {
+    pub grant_terms: Option<GrantTerms>,
     pub directory_url: String,
     pub request: AccessRequest,
     pub org_proof: Option<OrgProof>,
@@ -81,6 +87,7 @@ pub struct AccessRequestItem {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GrantView {
+    pub expires_at: Option<i64>,
     pub grant_id: String,
     pub org_domain: String,
     pub org_name: String,
@@ -302,6 +309,7 @@ pub fn plan_sync(
         .into_iter()
         // A record-only share has no snapshot to keep current.
         .filter(|g| g.sync && g.revoked_at.is_none() && !g.skill_ids.is_empty())
+        .filter(|g| !terms::expired(&g.grant_id, now_unix))
     {
         // A guardian withdrew it: nothing more goes, even before the revoke
         // reaches the organisation.
@@ -616,6 +624,7 @@ pub async fn org_access_requests(
                 )
                 .await?;
             items.push(AccessRequestItem {
+                grant_terms: envelope.grant_terms,
                 directory_url: cloud.url.clone(),
                 request: envelope.request,
                 org_proof: envelope.org_proof,
@@ -635,6 +644,7 @@ pub async fn org_access_requests(
 /// nothing is signed or sent either: the choices are kept and the guardians
 /// are asked to allow them.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn org_grant(
     state: State<'_, AppState>,
     directory_url: String,
@@ -643,6 +653,7 @@ pub async fn org_grant(
     skill_ids: Vec<String>,
     sync: bool,
     records: Option<RecordShareDecision>,
+    grant_terms: Option<GrantTerms>,
 ) -> Result<GrantOutcome, String> {
     let cloud = directory(&state, &directory_url).await?;
     let org = org_trust::check_item(&state, &request, org_proof.as_ref()).await;
@@ -681,6 +692,11 @@ pub async fn org_grant(
             skill_ids,
             sync,
             records,
+            grant_terms: grant_terms
+                .as_ref()
+                .map(serde_json::to_value)
+                .transpose()
+                .map_err(|e| e.to_string())?,
         };
         let subject = did.as_str().to_string();
         let asked = state
@@ -718,7 +734,16 @@ pub async fn org_grant(
         });
     }
     let grant = grant_now(
-        &state, &cloud.url, org_name, org_domain, &request, skill_ids, sync, records, None,
+        &state,
+        &cloud.url,
+        org_name,
+        org_domain,
+        &request,
+        skill_ids,
+        sync,
+        records,
+        grant_terms,
+        None,
     )
     .await?;
     Ok(GrantOutcome::Granted {
@@ -817,6 +842,7 @@ async fn grant_now(
     skill_ids: Vec<String>,
     sync: bool,
     records: Option<RecordShareDecision>,
+    grant_terms: Option<GrantTerms>,
     allowed: Option<guardian_grants::Due>,
 ) -> Result<GrantView, String> {
     let (key, did) = Issuer::from_keystore(&state.keystore)
@@ -826,7 +852,10 @@ async fn grant_now(
     let at = chrono::Utc::now();
     let now_unix = at.timestamp();
     let now = now_rfc3339();
-    let grant_id = uuid::Uuid::new_v4().to_string();
+    let grant_id = match grant_terms {
+        Some(terms) => terms.grant_id(&request.id, &request.purpose, now_unix)?,
+        None => uuid::Uuid::new_v4().to_string(),
+    };
 
     let (approval, statement) = answer(
         request,
@@ -965,7 +994,13 @@ fn view(
     let field = |name: &str| remote.and_then(|r| r.get(name));
     let guardians =
         guardian_grants::guardians_of(conn, &row.grant_id).map_err(|e| e.to_string())?;
+    let hosted = field("expiresAt")
+        .and_then(Value::as_str)
+        .and_then(|text| chrono::DateTime::parse_from_rfc3339(text).ok())
+        .map(|at| at.timestamp());
+    let expires_at = terms::expiry(&row.grant_id).into_iter().chain(hosted).min();
     Ok(GrantView {
+        expires_at,
         grant_id: row.grant_id,
         org_domain: row.org_domain,
         org_name: row.org_name,
@@ -1340,6 +1375,12 @@ async fn finish_grant(
         choices.skill_ids.clone(),
         choices.sync,
         choices.records.clone(),
+        choices
+            .grant_terms
+            .clone()
+            .map(serde_json::from_value)
+            .transpose()
+            .map_err(|e| e.to_string())?,
         Some(allowed.clone()),
     )
     .await

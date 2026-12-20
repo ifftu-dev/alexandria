@@ -6,8 +6,8 @@
 //
 // `/opportunities/open` reads the listing a link or directory staged (see
 // `useOpportunities`), then replaces itself with the opening's own route.
-// Reading tells the employer nothing. Apply opens `OpportunityApplySheet`
-// through `?sheet=apply`.
+// Reading tells the employer nothing. Apply opens the apply sheet
+// (`ApplySheet`) through `?sheet=apply`.
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -16,7 +16,7 @@ import OrgMark from '@/components/interviews/OrgMark.vue'
 import VerificationBadge from '@/components/opportunities/VerificationBadge.vue'
 import EmployerFactTiles from '@/components/opportunities/EmployerFactTiles.vue'
 import GapList from '@/components/opportunities/GapList.vue'
-import OpportunityApplySheet from '@/components/opportunities/OpportunityApplySheet.vue'
+import ApplySheet from '@/components/applications/ApplySheet.vue'
 import { usePhoneTopBar } from '@/composables/usePhoneTopBar'
 import { useOpportunities } from '@/composables/useOpportunities'
 import { effortParts, isClosed, shortDate } from '@/utils/opportunity'
@@ -308,7 +308,7 @@ function closeApply() {
         </template>
       </div>
 
-      <OpportunityApplySheet :open="sheet" :opportunity="item" @close="closeApply" />
+      <ApplySheet :open="sheet" :opportunity="item" @close="closeApply" />
     </div>
   </div>
 </template>

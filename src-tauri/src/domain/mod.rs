@@ -1,3 +1,4 @@
+pub mod application;
 pub mod attestation;
 pub mod bloom;
 pub mod catalog;

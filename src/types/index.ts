@@ -4628,6 +4628,7 @@ export interface SkillChoice {
 }
 
 export interface AccessRequestItem {
+  grantTerms?: { days: number; authority: 'recipient_only' | 'hiring_panel' } | null
   directoryUrl: string
   request: AccessRequest
   orgProof: OrgProof | null
@@ -4639,6 +4640,7 @@ export interface AccessRequestItem {
 
 /** Access the learner has given an organisation. Times are unix seconds unless noted. */
 export interface GrantView {
+  expiresAt?: number | null
   grantId: string
   orgDomain: string
   orgName: string
@@ -5351,3 +5353,92 @@ export interface OpportunityGap {
   opportunity_id: string
   groups: GroupProgress[]
 }
+
+// ── Applications (src-tauri/src/domain/application.rs) ─────────────────────
+
+export type ApplicationState = 'draft' | 'submitted' | 'withdraw_pending' | 'withdrawn' | 'closed'
+export type ApplicationSharePhase = 'staged' | 'shared' | 'revoke_pending' | 'revoked'
+
+/** An application to a Cloud listing, held on this device. Never carries its token. */
+export interface Application {
+  id: string
+  opportunity_id: string | null
+  cloud_origin: string
+  org_id: string
+  listing_id: string
+  version_id: string | null
+  organisation: string
+  title: string
+  state: ApplicationState
+  public_stage: string | null
+  public_stage_label: string | null
+  receipt_id: string | null
+  share_days: number
+  created_at: string
+  submitted_at: string | null
+  withdraw_requested_at: string | null
+  withdrawn_at: string | null
+  last_synced_at: string | null
+}
+
+export interface ApplicationShare {
+  id: string
+  application_id: string
+  credential_id: string
+  phase: ApplicationSharePhase
+  /** Cloud's verdict: `accepted`, `pending` or `rejected`. */
+  decision: string | null
+  expires_at: string | null
+  created_at: string
+  revoked_at: string | null
+}
+
+export interface ApplicationForm {
+  display_name: string
+  email: string
+  summary: string
+  answers: Record<string, string>
+  referral_confirmed: boolean
+}
+
+export interface ListingQuestion {
+  id: string
+  label: string
+  kind: 'text' | 'yesNo' | string
+  required: boolean
+  when: { id: string; equals: string } | null
+}
+
+export interface ApplicationEvent {
+  label: string
+  detail: string | null
+  at: string
+}
+
+export interface ApplicationDetail {
+  application: Application
+  shares: ApplicationShare[]
+  form: ApplicationForm
+  questions: ListingQuestion[]
+  events: ApplicationEvent[]
+  /** The stages the pinned listing plans, in order. */
+  stages: { key: string; label: string }[]
+}
+
+export interface ApplicationSharePreview {
+  credential_id: string
+  decision: string
+  acceptable: boolean
+  fields: string[]
+}
+
+export interface EmployerViewPreview {
+  display_name: string
+  email: string
+  summary: string
+  answers: { label: string; answer: string }[]
+  shares: ApplicationShare[]
+  share_days: number
+  blind_by_default: boolean
+}
+

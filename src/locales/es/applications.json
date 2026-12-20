@@ -1,0 +1,120 @@
+{
+  "state": {
+    "draft": "Borrador",
+    "submitted": "Enviada",
+    "withdraw_pending": "Retirada pendiente",
+    "withdrawn": "Retirada",
+    "closed": "Cerrada"
+  },
+  "apply": {
+    "titles": {
+      "backup": "Guarda tu frase de recuperación",
+      "apply": "Postular a {org}",
+      "choose": "Elige qué compartir",
+      "preview": "Lo que verá {org}",
+      "receipt": "Postulación enviada"
+    },
+    "step": "Paso {n} de 3",
+    "backup": {
+      "body": "Una postulación pertenece a este perfil. Guarda tu frase de recuperación antes de postular para no perderla.",
+      "time": "Lleva unos dos minutos.",
+      "later": "Ahora no",
+      "now": "Guardarla ahora"
+    },
+    "process": "Proceso",
+    "stages": "Sin etapas indicadas | 1 etapa | {count} etapas",
+    "hours": "~{hours} h",
+    "minutes": "~{minutes} min",
+    "interviews": "Entrevistas",
+    "inApp": "En la app",
+    "name": "Tu nombre",
+    "email": "Correo electrónico",
+    "emailHint": "Cloud registra la postulación con este nombre y correo.",
+    "pick": "Elige…",
+    "yes": "Sí",
+    "no": "No",
+    "blind": "Este empleador revisa las pruebas con nombres y datos ocultos de forma predeterminada.",
+    "grantNote": "Ya permites que {org} vea tus habilidades. Postular no cambia eso.",
+    "manageAccess": "Gestionar acceso",
+    "next": "Siguiente",
+    "back": "Atrás",
+    "covering": "Cubren las habilidades pedidas",
+    "others": "Otras credenciales",
+    "noCovering": {
+      "title": "Nada aquí cubre las habilidades pedidas",
+      "body": "Puedes postular igualmente. O conviértelo en una meta y obtén una primero."
+    },
+    "shareFor": "Compartir durante",
+    "days": "1 día | {count} días",
+    "previewChosen": "Vista previa · {count} elegidas",
+    "applyWithout": "Postular sin credenciales",
+    "cannotSend": "{verdict}. Esta credencial no se puede enviar.",
+    "hidden": "Nombres y datos ocultos de forma predeterminada. No se envía nada más.",
+    "answers": "Respuestas",
+    "nameLabel": "Nombre",
+    "emailLabel": "Correo",
+    "credentialsHeading": "Credenciales · {count} · compartidas durante {days} días",
+    "noCredentialsHeading": "Sin credenciales",
+    "reads": "lee {fields}",
+    "fields": {
+      "skill": "habilidad",
+      "level": "nivel",
+      "score": "puntuación",
+      "types": "tipo",
+      "issuer": "emisor",
+      "validFrom": "fecha de emisión",
+      "validUntil": "vencimiento"
+    },
+    "deviceOnly": "Solo este dispositivo puede cambiar o retirar la postulación. Si lo pierdes, no podrás cambiarla desde la app.",
+    "send": "Enviar postulación",
+    "receipt": "Comprobante",
+    "sent": "Enviada",
+    "stage": "Etapa",
+    "livesHere": "Esta postulación solo está en este dispositivo.",
+    "done": "Listo",
+    "open": "Abrir postulación"
+  },
+  "page": {
+    "title": "Postulación",
+    "applied": "enviada el {date}",
+    "started": "borrador iniciado el {date}",
+    "pendingAlert": "Enviado. {org} aún no lo ha confirmado; la app lo reintenta en la próxima comprobación.",
+    "withdrawnAlert": "{org} ya no puede leer esta postulación ni lo que compartiste. Los comentarios recibidos se conservan.",
+    "stages": "Etapas",
+    "timeline": "Cronología",
+    "refresh": "Buscar novedades",
+    "noEvents": "Nada todavía.",
+    "withdrawalSent": "Retirada enviada",
+    "waiting": "Esperando la confirmación de {org}.",
+    "withdrawnEvent": "Retirada",
+    "confirmed": "{org} lo confirmó.",
+    "sharedWith": "Compartido con {org}",
+    "credential": "Credencial",
+    "until": "Hasta el {date}",
+    "stopping": "Deteniendo…",
+    "stopped": "Detenido el {date}",
+    "stop": "Detener",
+    "nothingShared": "No se compartió nada.",
+    "withdraw": "Retirar postulación",
+    "deviceOnly": "Solo este dispositivo puede cambiar esta postulación.",
+    "retry": "Reintentar ahora",
+    "notFound": "Esta postulación no está en este dispositivo.",
+    "confirmWithdraw": {
+      "title": "¿Retirar esta postulación?",
+      "body": "{org} deja de ver la postulación y todo lo que compartiste con ella. No se puede deshacer.",
+      "confirm": "Retirar"
+    },
+    "confirmStop": {
+      "title": "¿Dejar de compartir esta credencial?",
+      "body": "{org} deja de verla. Tu postulación sigue en pie.",
+      "confirm": "Dejar de compartir"
+    }
+  },
+  "errors": {
+    "recovery_phrase_not_backed_up": "Primero guarda tu frase de recuperación.",
+    "application_unavailable": "No se pudo conectar con Cloud. Revisa tu conexión e inténtalo de nuevo.",
+    "application_refused": "Cloud no aceptó este paso. Revisa tus respuestas e inténtalo de nuevo.",
+    "application_wrong_state": "Esta postulación ha cambiado. Ciérrala y vuelve a abrirla.",
+    "credential_unavailable": "Esa credencial ya no se puede compartir desde este dispositivo."
+  }
+}

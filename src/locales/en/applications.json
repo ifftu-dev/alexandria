@@ -1,0 +1,120 @@
+{
+  "state": {
+    "draft": "Draft",
+    "submitted": "Submitted",
+    "withdraw_pending": "Withdrawal pending",
+    "withdrawn": "Withdrawn",
+    "closed": "Closed"
+  },
+  "apply": {
+    "titles": {
+      "backup": "Back up your recovery phrase",
+      "apply": "Apply to {org}",
+      "choose": "Choose what to share",
+      "preview": "What {org} will see",
+      "receipt": "Application sent"
+    },
+    "step": "Step {n} of 3",
+    "backup": {
+      "body": "An application belongs to this profile. Back up your recovery phrase before you apply, so you can't lose it.",
+      "time": "Takes about two minutes.",
+      "later": "Not now",
+      "now": "Back up now"
+    },
+    "process": "Process",
+    "stages": "No stages listed | 1 stage | {count} stages",
+    "hours": "~{hours} h",
+    "minutes": "~{minutes} min",
+    "interviews": "Interviews",
+    "inApp": "In the app",
+    "name": "Your name",
+    "email": "Email",
+    "emailHint": "Cloud files the application under this name and email.",
+    "pick": "Choose…",
+    "yes": "Yes",
+    "no": "No",
+    "blind": "This employer reviews evidence with names and details hidden by default.",
+    "grantNote": "You already let {org} see your skills. Applying doesn't change that.",
+    "manageAccess": "Manage access",
+    "next": "Next",
+    "back": "Back",
+    "covering": "Cover asked skills",
+    "others": "Other credentials",
+    "noCovering": {
+      "title": "Nothing here covers the asked skills",
+      "body": "You can still apply. Or make this a goal and earn one first."
+    },
+    "shareFor": "Share for",
+    "days": "1 day | {count} days",
+    "previewChosen": "Preview · {count} chosen",
+    "applyWithout": "Apply without credentials",
+    "cannotSend": "{verdict}. This credential can't be sent.",
+    "hidden": "Names and details hidden by default. Nothing else is sent.",
+    "answers": "Answers",
+    "nameLabel": "Name",
+    "emailLabel": "Email",
+    "credentialsHeading": "Credentials · {count} · shared for {days} days",
+    "noCredentialsHeading": "No credentials",
+    "reads": "reads {fields}",
+    "fields": {
+      "skill": "skill",
+      "level": "level",
+      "score": "score",
+      "types": "kind",
+      "issuer": "issuer",
+      "validFrom": "issue date",
+      "validUntil": "expiry"
+    },
+    "deviceOnly": "Only this device can change or withdraw the application. If you lose it, you can't change the application from the app.",
+    "send": "Send application",
+    "receipt": "Receipt",
+    "sent": "Sent",
+    "stage": "Stage",
+    "livesHere": "This application lives on this device only.",
+    "done": "Done",
+    "open": "Open application"
+  },
+  "page": {
+    "title": "Application",
+    "applied": "applied {date}",
+    "started": "draft started {date}",
+    "pendingAlert": "Sent. {org} hasn't confirmed yet; the app retries on its next check.",
+    "withdrawnAlert": "{org} can no longer read this application or what you shared. Feedback you received stays.",
+    "stages": "Stages",
+    "timeline": "Timeline",
+    "refresh": "Check for updates",
+    "noEvents": "Nothing yet.",
+    "withdrawalSent": "Withdrawal sent",
+    "waiting": "Waiting for {org} to confirm.",
+    "withdrawnEvent": "Withdrawn",
+    "confirmed": "{org} confirmed.",
+    "sharedWith": "Shared with {org}",
+    "credential": "Credential",
+    "until": "Until {date}",
+    "stopping": "Stopping…",
+    "stopped": "Stopped {date}",
+    "stop": "Stop",
+    "nothingShared": "Nothing shared.",
+    "withdraw": "Withdraw application",
+    "deviceOnly": "Only this device can change this application.",
+    "retry": "Try again now",
+    "notFound": "This application isn't on this device.",
+    "confirmWithdraw": {
+      "title": "Withdraw this application?",
+      "body": "{org} stops seeing the application and everything you shared with it. You can't undo this.",
+      "confirm": "Withdraw"
+    },
+    "confirmStop": {
+      "title": "Stop sharing this credential?",
+      "body": "{org} stops seeing it. Your application stays.",
+      "confirm": "Stop sharing"
+    }
+  },
+  "errors": {
+    "recovery_phrase_not_backed_up": "Back up your recovery phrase first.",
+    "application_unavailable": "Couldn't reach Cloud. Check your connection and try again.",
+    "application_refused": "Cloud didn't accept this step. Check your answers and try again.",
+    "application_wrong_state": "This application has moved on. Close and open it again.",
+    "credential_unavailable": "That credential can't be shared from this device any more."
+  }
+}

@@ -11,6 +11,7 @@ import { useSettleIn } from '@/composables/useMotion'
 import { usePhoneLayout } from '@/composables/usePhoneLayout'
 import { isMac } from '@/composables/usePlatform'
 import { useLocale } from '@/composables/useLocale'
+import { markRecoveryPhraseBackedUp } from '@/composables/useApplications'
 import Starfield from '@/components/auth/Starfield.vue'
 import BrandLockup from '@/components/auth/BrandLockup.vue'
 import SkyMotto from '@/components/auth/SkyMotto.vue'
@@ -452,6 +453,8 @@ async function restoreWallet() {
     } catch {
       biometricHint.value = t('onboarding.biometric.skipped')
     }
+    // Restoring proves the learner holds the phrase.
+    void markRecoveryPhraseBackedUp()
     step.value = nextAfterWallet()
   } catch (e) {
     error.value = formatOnboardingError(e, 'restore')
@@ -471,6 +474,7 @@ async function copyMnemonic() {
 }
 
 function confirmBackup() {
+  void markRecoveryPhraseBackedUp()
   step.value = nextAfterWallet()
 }
 

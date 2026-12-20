@@ -289,6 +289,9 @@ pub const MIGRATIONS: &[(i64, &str, &str)] = &[
     // Opportunities the learner opened, with employer facts. Device-local;
     // never synced. See `crate::commands::opportunities`.
     (87, "opportunities", include_str!("opportunities.sql")),
+    // Applications to Cloud listings, their private tokens and credential
+    // shares. Device-local; never synced. See `crate::applications`.
+    (88, "applications", include_str!("applications.sql")),
 ];
 
 const MIGRATION_060_INTERVIEW_CONSENT_PROVENANCE: &str = r#"
