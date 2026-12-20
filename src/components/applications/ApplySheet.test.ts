@@ -143,3 +143,22 @@ it('asks the listing\'s required questions, which arrive with the draft, before 
   }))
   expect(wrapper.find('[data-testid=apply-choose]').exists()).toBe(true)
 })
+
+it('notes an existing grant only when it names the listing\'s checked domain, never by name alone', async () => {
+  const grant = (orgName: string, orgDomain: string) => ({ grantId: orgDomain, orgName, orgDomain, revokedAt: null })
+  const run = async (opening: Opportunity, grants: unknown[]) => {
+    state.invoke.mockImplementation(async (command: string) => {
+      if (command === 'org_grants') return { grants, problems: [] }
+      if (command === 'application_list') return []
+      return null
+    })
+    const wrapper = mount(ApplySheet, { props: { open: true, opportunity: opening } })
+    await flushPromises()
+    return wrapper.find('[data-testid=apply-grant-note]').exists()
+  }
+  const verified = { ...opportunity, domain: 'Example.org', verification_level: 'domain_verified' } as Opportunity
+  expect(await run(verified, [grant('Someone else', 'example.org')])).toBe(true)
+  expect(await run(verified, [grant('Example Org', 'other.example')])).toBe(false)
+  expect(await run({ ...verified, verification_level: 'unverified' } as Opportunity, [grant('Example Org', 'example.org')])).toBe(false)
+  expect(await run(opportunity, [grant('Example Org', 'example.org')])).toBe(false)
+})
