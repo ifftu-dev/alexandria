@@ -1,7 +1,7 @@
 # Skills & Reputation
 
 Status: live
-Updated: 2026-12-12
+Updated: 2026-12-20
 
 > Open skill graph, evidence-based credentials, and reputation system.
 
@@ -427,8 +427,8 @@ Each earned skill carries two owner-controlled flags, stored in the
 - `teaching` — a highlight marking skills the owner opts to instruct.
   Defaults `false`; orthogonal to `public`.
 
-Editor: Skills → *My Graph* tab (`GraphVisibilityEditor.vue`), per-skill
-toggles + bulk show/hide.
+Editor: Skills & Credentials → *My skills* tab (`GraphVisibilityEditor.vue`
+inside `MySkillsPanel.vue`), per-skill toggles + bulk show/hide.
 
 ### 14.2 Viewing another user's graph (P2P)
 

@@ -1,7 +1,7 @@
 # Alexandria app
 
 Status: live
-Updated: 2026-12-19
+Updated: 2026-12-20
 
 The desktop and mobile app: learning, assessment, credentials and the integrity checks behind them. This glossary holds the app's domain vocabulary; terms enter it as they are settled.
 
@@ -266,3 +266,11 @@ _Avoid_: Cached name, author label
 **Teaching roster**:
 The owner-signed list in a course document of who teaches it: the owner (the document's author) first, then the co-instructors, each with a name snapshot. Teaching assistants are never on it.
 _Avoid_: Staff list (the separate signed list that also holds teaching assistants), instructor list
+
+### Community
+
+**Demo governance (demo council)**:
+A device-local governance demo for test networks: a five-seat council that includes the local user proposes, discusses and votes in public, and three of five votes pass a proposal. The other members are display-only names, and a passed proposal changes no real data. It is off when the bundled network profile is mainnet.
+_Avoid_: Governance, DAO, council (unqualified)
+
+Note: the demo council is not the network's governance. Nothing it decides is synced, gossiped or anchored, and its store can be cleared at any time.
