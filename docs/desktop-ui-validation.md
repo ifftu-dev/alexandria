@@ -75,6 +75,13 @@ In the shell fixture, `?opportunities=` picks the openings scenario (`filled`,
 scenario (see `applicationsBackend.ts`): `ready`, `backup`, `pending` and
 `withdrawn` for applying and withdrawal, and `due`, `overdue`, `feedback`,
 `strengths` and `noshow` for a sent application after its interview.
+`noshow-pending` and `noshow-recorded` show a no-show report Cloud has not
+confirmed yet and one it already had; `feedback-unconfirmed` shows feedback
+whose signer this device could not tie to the organisation.
+`?organisations=` picks the Organisations scenario (see
+`organisationsBackend.ts`): `off` turns organisations off on the device, and
+`granted` shows one grant whose organisation has an opening, for the Openings
+link in Settings → Organisations.
 
 ### Package harness
 
