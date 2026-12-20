@@ -85,6 +85,10 @@
       "title": "Solicitud cerrada",
       "body": "Se cerró una solicitud."
     },
+    "application_interview_offered": {
+      "title": "Entrevista ofrecida",
+      "body": "Una vacante a la que te postulaste te ofreció una entrevista. Elige un horario."
+    },
     "interview_feedback_sent": {
       "title": "Comentarios de la entrevista",
       "body": "Llegaron comentarios sobre una entrevista."

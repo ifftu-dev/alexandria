@@ -40,6 +40,9 @@ vocabulary! {
         ApplicationNotice => "application_notice",
         /// The employer closed an application this device sent.
         ApplicationClosed => "application_closed",
+        /// An interview was offered or scheduled on an application this
+        /// device sent.
+        ApplicationInterviewOffered => "application_interview_offered",
         /// Written feedback after an interview arrived.
         InterviewFeedbackSent => "interview_feedback_sent",
         /// Written feedback after an interview is past its deadline.

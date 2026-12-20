@@ -85,6 +85,10 @@
       "title": "Application closed",
       "body": "An application was closed."
     },
+    "application_interview_offered": {
+      "title": "Interview offered",
+      "body": "An opening you applied to offered you an interview. Choose a time."
+    },
     "interview_feedback_sent": {
       "title": "Interview feedback",
       "body": "Feedback on an interview arrived."
