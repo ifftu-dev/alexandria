@@ -30,11 +30,13 @@ pub enum TopicKind {
     SentinelPriors,
     GoalTemplates,
     QuestionBanks,
+    /// Online status from people who let everyone see their dot.
+    Presence,
 }
 
 impl TopicKind {
-    /// All 15 static GossipSub topics in canonical order.
-    pub const ALL: [TopicKind; 15] = [
+    /// All 16 static GossipSub topics in canonical order.
+    pub const ALL: [TopicKind; 16] = [
         Self::Catalog,
         Self::Taxonomy,
         Self::Governance,
@@ -50,6 +52,7 @@ impl TopicKind {
         Self::SentinelPriors,
         Self::GoalTemplates,
         Self::QuestionBanks,
+        Self::Presence,
     ];
 
     /// Short topic name inserted between `{protocol_namespace}/` and `/1.0`.
@@ -70,6 +73,7 @@ impl TopicKind {
             Self::SentinelPriors => "sentinel-priors",
             Self::GoalTemplates => "goal-templates",
             Self::QuestionBanks => "question-banks",
+            Self::Presence => "presence",
         }
     }
 
@@ -91,6 +95,7 @@ impl TopicKind {
             "sentinel-priors" => Some(Self::SentinelPriors),
             "goal-templates" => Some(Self::GoalTemplates),
             "question-banks" => Some(Self::QuestionBanks),
+            "presence" => Some(Self::Presence),
             _ => None,
         }
     }
@@ -116,7 +121,7 @@ pub struct WireProtocols {
     pub graph_fetch: StreamProtocol,
     pub username_reg: StreamProtocol,
     pub profile_fetch: StreamProtocol,
-    // Static GossipSub topics (15)
+    // Static GossipSub topics (16)
     pub topic_catalog: String,
     pub topic_taxonomy: String,
     pub topic_governance: String,
@@ -132,6 +137,7 @@ pub struct WireProtocols {
     pub topic_sentinel_priors: String,
     pub topic_goal_templates: String,
     pub topic_question_banks: String,
+    pub topic_presence: String,
     // Dynamic classroom topic prefix (`{namespace}/classroom/`)
     pub classroom_topic_prefix: String,
     // iroh overlay identifiers
@@ -201,6 +207,7 @@ impl WireProtocols {
             topic_sentinel_priors: TopicKind::SentinelPriors.scoped(namespace),
             topic_goal_templates: TopicKind::GoalTemplates.scoped(namespace),
             topic_question_banks: TopicKind::QuestionBanks.scoped(namespace),
+            topic_presence: TopicKind::Presence.scoped(namespace),
             classroom_topic_prefix: format!("{namespace}/classroom/"),
             content_discovery_seed: format!("{namespace}/content-discovery/v1"),
             sentinel_companion_alpn: format!("{namespace}/sentinel-companion/1").into_bytes(),
@@ -225,11 +232,12 @@ impl WireProtocols {
             TopicKind::SentinelPriors => &self.topic_sentinel_priors,
             TopicKind::GoalTemplates => &self.topic_goal_templates,
             TopicKind::QuestionBanks => &self.topic_question_banks,
+            TopicKind::Presence => &self.topic_presence,
         }
     }
 
-    /// All 15 static GossipSub topics in canonical order.
-    pub fn all_topics(&self) -> [&str; 15] {
+    /// All 16 static GossipSub topics in canonical order.
+    pub fn all_topics(&self) -> [&str; 16] {
         [
             &self.topic_catalog,
             &self.topic_taxonomy,
@@ -246,6 +254,7 @@ impl WireProtocols {
             &self.topic_sentinel_priors,
             &self.topic_goal_templates,
             &self.topic_question_banks,
+            &self.topic_presence,
         ]
     }
 
@@ -323,7 +332,7 @@ mod tests {
         );
 
         let all = active.all_topics();
-        assert_eq!(all.len(), 15);
+        assert_eq!(all.len(), 16);
         for (kind, topic) in TopicKind::ALL.iter().zip(all.iter()) {
             assert_eq!(*topic, format!("{ns}/{}/1.0", kind.name()));
             assert_eq!(active.parse_topic(topic), Some(*kind));
@@ -360,8 +369,8 @@ mod tests {
 
         let a = collect(preprod);
         let b = collect(&mainnet);
-        assert_eq!(a.len(), 28);
-        assert_eq!(b.len(), 28);
+        assert_eq!(a.len(), 29);
+        assert_eq!(b.len(), 29);
         assert!(
             a.is_disjoint(&b),
             "wire protocols overlapped across networks: {:?}",

@@ -525,6 +525,15 @@ pub fn explicit_policy_for_key(key: &str) -> Option<KeyPolicy> {
             dedicated_section: Some("security"),
         },
 
+        // ── Online status ───────────────────────────────────────────
+        "presence.audience" | "presence.last_seen" | "presence.hide_last_seen" => {
+            protected_sync_safeguard(Privacy, "security")
+        }
+        "presence.show_in" => sync_standard(Privacy)
+            .with_section("security")
+            .with_validation(ValidationPolicy::JsonArray),
+        "presence.children_same" => sync_standard(Guardian).with_role(RoleVisibility::Guardian),
+
         // ── Integrity / Sentinel safeguards ─────────────────────────
         "sentinel.ai_scoring_enabled" => protected_sync_safeguard(Integrity, "integrity"),
         "sentinel.paste_classifier_enabled" => protected_sync_safeguard(Integrity, "integrity"),
@@ -940,6 +949,26 @@ pub fn is_relaxing_restriction(key: &str, current_value: &str, target_value: &st
         | "organisations.enabled"
         | "search.remember_recent"
         | "sync.auto" => matches!((cur_bool, tgt_bool), (Some(false), Some(true))),
+
+        // Hiding my last seen protects it; showing it again relaxes that.
+        "presence.hide_last_seen" => matches!((cur_bool, tgt_bool), (Some(true), Some(false))),
+        // A wider audience, or a more precise last seen, relaxes a restriction:
+        "presence.audience" => {
+            let rank = |v: &str| match v {
+                "nobody" => 0,
+                "shared" => 1,
+                _ => 2,
+            };
+            rank(target_value) > rank(current_value)
+        }
+        "presence.last_seen" => {
+            let rank = |v: &str| match v {
+                "recently" => 0,
+                "roughly" => 1,
+                _ => 2,
+            };
+            rank(target_value) > rank(current_value)
+        }
 
         // Removing any stopped credential ID relaxes a sharing stop-list:
         "privacy.credential_stopped_ids" => {

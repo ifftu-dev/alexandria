@@ -13,9 +13,9 @@ spec.loader.exec_module(schema_doc)
 class GenerateSchemaDocTests(unittest.TestCase):
     def test_every_current_migration_is_documented(self):
         migrations = schema_doc.migrations()
-        self.assertEqual([version for version, _, _ in migrations], list(range(1, 87)))
+        self.assertEqual([version for version, _, _ in migrations], list(range(1, 88)))
         tables, indexes, views, triggers = schema_doc.inventory()
-        self.assertEqual(len(tables), 218)
+        self.assertEqual(len(tables), 219)
         self.assertIn('enrollment_bookmarks', tables)
         self.assertIn('reading_positions', tables)
         self.assertIn('developer_discussion_drafts', tables)

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import PresenceDot from '@/components/ui/PresenceDot.vue'
+import { usePresence } from '@/composables/usePresence'
 import ActivationTracker from '@/components/guardian/ActivationTracker.vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -19,6 +21,7 @@ import PreferenceSourceBadge from '@/components/settings/PreferenceSourceBadge.v
 const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
+const { presenceFor } = usePresence()
 const { children, loaded, refreshLinks, getNotebook, localNotebooks } = useGuardian()
 const { waitingCount: approvalWaitingCount, refreshFromChildren } = useGuardianApprovals()
 // Links still being made sit at the top of the page, each with its tracker.
@@ -251,7 +254,7 @@ function statusLabel(status: string): string {
     <template v-else-if="!hasNotebooks && !readError">
       <NotebookWelcome v-if="!adding && !guardianEntries.length" @link="startAdding()" />
     </template>
-    <MotionList v-else appear class="grid gap-4 sm:grid-cols-2">
+    <MotionList v-else appear class="grid gap-4 sm:grid-cols-2" data-tour="child-cards">
       <button
         v-for="{ child, book } in cards" :key="child.id"
         class="notebook-card pressable flex items-start gap-4 rounded-xl border border-border bg-card p-4 text-start hover:border-primary/50"
@@ -262,6 +265,7 @@ function statusLabel(status: string): string {
           <strong class="block break-words">{{ book?.display_name || child.peer_display_name || $t('guardian.children.unnamedChild') }}</strong>
           <span v-if="childAge(child) !== null" class="text-xs text-muted-foreground">{{ $t('guardian.children.ageShort', { age: childAge(child) }) }}</span>
           <AppBadge v-if="child.status !== 'active'" variant="secondary">{{ statusLabel(child.status) }}</AppBadge>
+          <span v-if="presenceFor(child.peer_did, 'guardian')" class="flex items-center gap-1.5 text-xs text-muted-foreground" data-testid="child-presence-line"><PresenceDot :state="presenceFor(child.peer_did, 'guardian')!" size="sm" inline />{{ presenceFor(child.peer_did, 'guardian')!.label }}</span>
           <strong v-if="isHelp(book)" class="block text-sm">{{ $t('guardian.notebook.help') }}</strong>
           <span v-if="book?.highlight" class="block break-words text-sm">{{ book.highlight.title || book.highlight.summary }}</span>
           <NotebookTime :date="book?.last_received_at" />

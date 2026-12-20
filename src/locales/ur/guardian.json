@@ -32,7 +32,8 @@
     "noClassroomsTitle": "کوئی کلاس روم نہیں",
     "noClassroomsDescription": "آپ کا بچہ جن کلاس رومز میں شامل ہو گا وہ یہاں نمودار ہوں گے۔",
     "unnamedClassroom": "کلاس روم",
-    "roleJoined": "{role} · {date} کو شامل ہوا"
+    "roleJoined": "{role} · {date} کو شامل ہوا",
+    "tabPrivacy": "رازداری"
   },
   "requests": {
     "title": "درخواستیں",

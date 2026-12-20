@@ -590,5 +590,114 @@
     "loadSettingsError": "Could not load workspace settings.",
     "actionError": "Could not update workspace settings. Please try again.",
     "staleItemsNote": "{count} removed item(s) are no longer available and will be cleaned up when you save."
+  },
+  "presence": {
+    "title": "Online status",
+    "intro": "Green means Alexandria is open on your screen. Amber means you left a little while ago.",
+    "legendLabel": "What the dots mean",
+    "openNow": "Open now",
+    "recommended": "Recommended",
+    "you": "You show as on Alexandria",
+    "seen": {
+      "recently": "Seen recently",
+      "minutes": "Seen {n} min ago",
+      "today": "Seen today",
+      "thisWeek": "Seen this week",
+      "at": "Seen at {time}",
+      "dayAt": "Seen {day} {time}",
+      "on": "Seen {when}"
+    },
+    "who": {
+      "title": "Who sees my dot",
+      "everyone": "Everyone",
+      "everyoneHint": "Anyone who sees your name",
+      "shared": "People I share with",
+      "sharedHint": "Classmates, teachers, family and people you’ve chatted with",
+      "nobody": "Nobody",
+      "nobodyHint": "No dot, anywhere"
+    },
+    "format": {
+      "title": "How my last seen shows",
+      "hint": "Others never see more than you pick here. After a week, only Exact time shows, as a date.",
+      "roughly": "Roughly",
+      "roughlyExample": "“Seen 15 min ago”, “Seen today”, “Seen this week”",
+      "recently": "Just “recently”",
+      "recentlyExample": "“Seen recently”",
+      "exact": "Exact time",
+      "exactExample": "“Seen at 14:32”, “Seen 12 Dec”",
+      "hidden": "Hidden",
+      "hiddenExample": "No last seen. The green dot still shows.",
+      "noDot": "No dot",
+      "sampleA": "Tom",
+      "sampleB": "Meera"
+    },
+    "hide": {
+      "title": "Hide my last seen",
+      "hint": "Your green dot still shows while you’re here.",
+      "reciprocal": "It works both ways. You won’t see when others were last here. You’ll still see who’s on now."
+    },
+    "places": {
+      "title": "Show other people’s dots in",
+      "reset": "Reset",
+      "members": "Classroom members",
+      "chat": "Classroom chat",
+      "tutoring": "Live tutoring",
+      "team": "Teaching team",
+      "guardian": "Guardian links",
+      "discussions": "Discussion authors",
+      "bylines": "Course bylines",
+      "search": "Search results"
+    },
+    "guardian": {
+      "title": "{child}’s online status",
+      "intro": "You choose who sees when {child} is on Alexandria. {child} can’t change it.",
+      "who": "Who sees {child}’s dot",
+      "shared": "Classmates, teachers and you",
+      "sharedHint": "People in {child}’s classes and sessions",
+      "only": "Only you",
+      "onlyHint": "Nobody else sees {child}’s dot",
+      "format": "How {child}’s last seen shows",
+      "formatHint": "What people see after {child} leaves Alexandria.",
+      "sample": "Others see: {child} · {label}",
+      "sampleNone": "Others see no dot once {child} leaves.",
+      "locked": "{child} sees these choices in Settings but can’t change them.",
+      "saveError": "Could not save this choice. Try again."
+    },
+    "child": {
+      "setBy": "Set by {guardian}",
+      "whoShared": "Classmates, teachers and {guardian}",
+      "whoOnly": "Only {guardian}",
+      "canSee": "{who} can see when you’re on Alexandria.",
+      "nobodySees": "Nobody can see when you’re on Alexandria.",
+      "seenLike": "They see your last seen like",
+      "hidden": "Your last seen is hidden.",
+      "ask": "Want it changed? Ask {guardian}.",
+      "yourGuardian": "your guardian"
+    },
+    "tour": {
+      "sample": "Others see: {label}",
+      "onlyGreen": "Others see only your green dot.",
+      "same": "Same for all children",
+      "whoTheirs": "Who sees their dot",
+      "formatTheirs": "How their last seen shows",
+      "noDotChild": "No dot once they leave. Green still shows while they’re here.",
+      "whoSees": "Who sees",
+      "lastSeen": "Last seen",
+      "sharedShort": "Classmates, teachers, you",
+      "changeLater": "You can change this any time in Settings.",
+      "changeLaterGuardian": "You can change this any time on each child’s Privacy tab."
+    },
+    "header": {
+      "status": "Status: {who}",
+      "lastSeen": "Last seen: {format}",
+      "hiddenLastSeen": "Hidden last seen",
+      "change": "Change"
+    },
+    "team": {
+      "title": "Teaching team",
+      "lead": "Lead instructor",
+      "co": "Co-instructor",
+      "instructor": "Instructor"
+    }
   }
 }

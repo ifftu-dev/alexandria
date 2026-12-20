@@ -105,7 +105,7 @@ for (const mode of MODES) {
     await expectPressFeedback(page, page.getByRole('link', { name: /Algorithms club/ }), mode)
     await expect(page.locator('output')).toHaveText('/classrooms/classroom-fixture')
     const channel = page.getByRole('button', { name: /general/ })
-    await expect(page.locator('[data-classroom-message]')).toHaveCount(2)
+    await expect(page.locator('[data-classroom-message]')).toHaveCount(5)
     await expectPressFeedback(page, channel, mode)
     await expect(channel).toHaveAttribute('aria-current', 'true')
 

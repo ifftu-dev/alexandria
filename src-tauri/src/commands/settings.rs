@@ -5,7 +5,7 @@
 //! write so multiple windows stay in sync.
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 
 use crate::db::executor::DatabaseWorkload;
 use crate::notifications;
@@ -37,6 +37,11 @@ pub(super) fn emit_changed(app: &AppHandle, key: Option<&str>) {
 pub(crate) fn after_change(app: &AppHandle, lease: ProfileLease, keys: Vec<String>) {
     if keys.is_empty() {
         return;
+    }
+    if keys.iter().any(|key| key.starts_with("presence.")) {
+        if let Some(runtime) = app.try_state::<crate::presence::service::Runtime>() {
+            runtime.poke();
+        }
     }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {

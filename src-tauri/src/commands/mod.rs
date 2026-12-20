@@ -71,6 +71,7 @@ pub mod personhood_lab;
 pub mod personhood_receipts;
 pub mod pinning;
 pub mod plugins;
+pub mod presence;
 pub mod presentation;
 pub mod probes;
 pub mod profile;

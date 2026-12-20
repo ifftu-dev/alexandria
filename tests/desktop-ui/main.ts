@@ -273,7 +273,8 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
   const seed = params.get('history')
   const searchHistory = seed === 'some' || seed === 'none' ? withSearchHistory(surfaces, seed) : null
   const { withCommunity } = await import('./communityBackend')
-  const baseInvoke = withCommunity(searchHistory?.invoke ?? surfaces.invoke, params.get('community'))
+  const { withPresence } = await import('./presenceBackend')
+  const baseInvoke = withPresence(withCommunity(searchHistory?.invoke ?? surfaces.invoke, params.get('community')), params)
   // `?skills=full|empty`: a learner with earned and self-reported skills (or none) on the real skill pages.
   const skillsData = params.get('skills')
   const instructorCalls: import('./instructorScreensBackend').InstructorScreensCall[] = []

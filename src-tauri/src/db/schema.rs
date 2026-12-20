@@ -286,6 +286,9 @@ pub const MIGRATIONS: &[(i64, &str, &str)] = &[
     // Local demo council and proposals for test networks. See
     // `crate::demo_governance`.
     (86, "demo_governance", include_str!("demo_governance.sql")),
+    // Online status heard from other people, and the rules guardians set for
+    // a supervised learner's status. See `crate::presence`.
+    (87, "presence", include_str!("presence.sql")),
 ];
 
 const MIGRATION_060_INTERVIEW_CONSENT_PROVENANCE: &str = r#"

@@ -32,7 +32,8 @@
     "noClassroomsTitle": "No classrooms",
     "noClassroomsDescription": "Classrooms your child joins appear here.",
     "unnamedClassroom": "Classroom",
-    "roleJoined": "{role} · joined {date}"
+    "roleJoined": "{role} · joined {date}",
+    "tabPrivacy": "Privacy"
   },
   "requests": {
     "title": "Requests",

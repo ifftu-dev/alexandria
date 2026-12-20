@@ -1,7 +1,13 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import type { PaletteRow } from '@/composables/useOmniSearch'
+import PresenceDot from '@/components/ui/PresenceDot.vue'
+import { usePresence } from '@/composables/usePresence'
 
-defineProps<{ item: PaletteRow }>()
+const props = defineProps<{ item: PaletteRow }>()
+const { presenceFor } = usePresence()
+// A course result's subtitle names its team; the lead's dot leads it.
+const dot = computed(() => (props.item.type === 'search' ? null : presenceFor(props.item.person_did, 'search')))
 </script>
 
 <template>
@@ -22,6 +28,6 @@ defineProps<{ item: PaletteRow }>()
   </span>
   <span class="flex-1 min-w-0">
     <span dir="auto" class="block text-sm truncate">{{ item.title }}</span>
-    <span v-if="item.subtitle" dir="auto" class="block text-xs text-muted-foreground truncate">{{ item.subtitle }}</span>
+    <span v-if="item.subtitle" dir="auto" class="flex items-center gap-1.5 text-xs text-muted-foreground min-w-0"><PresenceDot v-if="dot" :state="dot" size="xs" inline /><span class="truncate">{{ item.subtitle }}</span></span>
   </span>
 </template>
