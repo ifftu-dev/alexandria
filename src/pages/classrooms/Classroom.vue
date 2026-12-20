@@ -409,7 +409,7 @@ watch(removedClassroomId, (id) => {
         v-if="activeCall"
         class="mx-3 mt-3 p-2 bg-success/10 border border-success/30 rounded-lg"
       >
-        <div class="text-xs text-success font-medium mb-1">{{ $t('classrooms.call.active') }}</div>
+        <div class="text-xs text-success-text font-medium mb-1">{{ $t('classrooms.call.active') }}</div>
         <AppButton variant="primary" size="xs" class="w-full" @click="handleJoinCall">
           {{ $t('classrooms.call.join') }}
         </AppButton>
@@ -505,7 +505,7 @@ watch(removedClassroomId, (id) => {
             :class="compactMessages ? 'py-0.5' : 'py-1'"
           >
             <!-- Avatar -->
-            <div class="relative w-8 h-8 rounded-full bg-primary/15 flex items-center justify-center text-sm font-semibold text-primary flex-shrink-0 mt-0.5">
+            <div class="relative w-8 h-8 rounded-full bg-primary/15 flex items-center justify-center text-sm font-semibold text-primary-text flex-shrink-0 mt-0.5">
               {{ senderInitial(msg.sender_did, msg.sender_name) }}
               <PresenceDot v-if="presenceFor(msg.sender_did, 'chat')" :state="presenceFor(msg.sender_did, 'chat')!" size="sm" style="--presence-ring: var(--app-background)" />
             </div>
@@ -613,7 +613,7 @@ watch(removedClassroomId, (id) => {
                 v-if="activeCall"
                 class="mx-3 mt-3 p-2 bg-success/10 border border-success/30 rounded-lg"
               >
-                <div class="text-xs text-success font-medium mb-1">🎙 {{ $t('classrooms.call.active') }}</div>
+                <div class="text-xs text-success-text font-medium mb-1">🎙 {{ $t('classrooms.call.active') }}</div>
                 <AppButton variant="primary" size="xs" class="w-full" @click="handleJoinCall(); showChannelDrawer = false">
                   {{ $t('classrooms.call.join') }}
                 </AppButton>

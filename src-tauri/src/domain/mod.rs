@@ -1,3 +1,4 @@
+pub mod application;
 pub mod attestation;
 pub mod bloom;
 pub mod catalog;
@@ -20,10 +21,12 @@ pub mod guardian;
 pub mod guardian_approval;
 pub mod identity;
 pub mod integrity_commitment;
+pub mod interview_booking;
 pub mod irl_review_config;
 pub mod learning_record;
 pub mod notification;
 pub mod opinions;
+pub mod opportunity;
 pub mod package;
 pub mod package_attempt;
 pub mod package_launch;

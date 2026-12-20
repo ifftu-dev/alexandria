@@ -47,7 +47,7 @@ function join() {
         <p class="text-sm text-muted-foreground">
           <span>{{ slotWords(record.chosen_slot!, locale) }}</span>
           <span aria-hidden="true"> · </span>
-          <span class="font-medium" :class="open ? 'text-success' : 'text-foreground'" data-testid="next-countdown">{{ left }}</span>
+          <span class="font-medium" :class="open ? 'text-success-text' : 'text-foreground'" data-testid="next-countdown">{{ left }}</span>
         </p>
       </div>
     </div>

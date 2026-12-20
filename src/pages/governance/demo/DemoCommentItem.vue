@@ -26,7 +26,7 @@ function send() {
     <div class="flex items-center gap-2 text-xs text-muted-foreground">
       <PersonAvatar :person="author" :size="22" />
       <span class="font-medium text-foreground">{{ personName(t, author) }}</span>
-      <span v-if="comment.author_id === proposerId" class="rounded bg-primary/10 px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide text-primary">{{ $t('governance.authorTag') }}</span>
+      <span v-if="comment.author_id === proposerId" class="rounded bg-primary/10 px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide text-primary-text">{{ $t('governance.authorTag') }}</span>
       <span v-else-if="author?.seat" class="rounded bg-muted px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{{ $t('governance.councilTag') }}</span>
       <span aria-hidden="true">·</span>
       <time :datetime="new Date(comment.created_at * 1000).toISOString()">{{ shortAge(t, locale, comment.created_at, view.now) }}</time>

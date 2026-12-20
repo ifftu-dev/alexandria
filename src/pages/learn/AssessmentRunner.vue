@@ -423,7 +423,7 @@ async function submit() {
 
       <div v-if="cameraRequired" class="space-y-2 rounded-lg border border-border bg-card p-3 text-sm" data-testid="camera-gate">
         <p class="text-muted-foreground">{{ requestTarget ? $t('learn.assessment.requestCameraNote') : $t('learn.assessment.roleCameraNote') }}</p>
-        <p v-if="cameraStream" class="font-medium text-success">{{ $t('learn.assessment.cameraReady') }}</p>
+        <p v-if="cameraStream" class="font-medium text-success-text">{{ $t('learn.assessment.cameraReady') }}</p>
         <AppButton v-else variant="outline" size="sm" :loading="cameraStarting" data-testid="camera-enable" @click="enableCamera">
           {{ $t('learn.assessment.cameraEnable') }}
         </AppButton>
@@ -458,7 +458,7 @@ async function submit() {
     <div v-else-if="result" class="space-y-4 text-center">
       <div
         class="mx-auto flex h-16 w-16 items-center justify-center rounded-full text-2xl"
-        :class="result.passed ? 'bg-success/15 text-success' : 'bg-warning/15 text-warning-text'"
+        :class="result.passed ? 'bg-success/15 text-success-text' : 'bg-warning/15 text-warning-text'"
       >
         {{ result.passed ? '✓' : '—' }}
       </div>

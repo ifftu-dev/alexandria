@@ -24,7 +24,7 @@
  * can see me" is one question to the person asking it. Beside who has looked
  * (hosted) sits what this device sent of the learner's records (local).
  */
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch, watchEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { useGuardianApprovals, useSupervision } from '@/composables/useGuardianApprovals'
@@ -35,7 +35,8 @@ import RecordSendLog from '@/components/records/RecordSendLog.vue'
 import { useRecordSendLog } from '@/composables/useRecordSendLog'
 import { ROLE_PREFERENCE_KEYS, useRolePreference } from '@/utils/rolePreferences'
 import { bloomName } from '@/utils/bloom'
-import type { CloudPull, GrantView, GrantsView, OrgCheck, SyncReport } from '@/types'
+import { orgOpeningsPath } from '@/utils/opportunity'
+import type { CloudPull, GrantView, GrantsView, KnownOrganisation, OrgCheck, SyncReport } from '@/types'
 
 const props = defineProps<{
   /** The Alexandria Cloud visibility changes are sent to. */
@@ -110,7 +111,19 @@ const keptCourses = ref<Record<string, string[]>>({})
 const keptInteractions = ref<Record<string, boolean>>({})
 let generation = 0
 
-const active = computed(() => grants.value.filter((g) => g.revokedAt === null && g.withdrawnBy === null))
+const now = ref(Date.now())
+watchEffect((cleanup) => {
+  const next = grants.value.reduce((at, g) => {
+    const end = g.expiresAt == null ? Infinity : g.expiresAt * 1000
+    return g.revokedAt === null && g.withdrawnBy === null && end > now.value ? Math.min(at, end) : at
+  }, Infinity)
+  if (!Number.isFinite(next)) return
+  const timer = setTimeout(() => { now.value = Date.now() }, Math.min(2_147_483_647, Math.max(0, next - Date.now())))
+  cleanup(() => clearTimeout(timer))
+})
+const hasExpired = (g: GrantView) => g.expiresAt != null && g.expiresAt * 1000 <= now.value
+const active = computed(() => grants.value.filter((g) => g.revokedAt === null && g.withdrawnBy === null && !hasExpired(g)))
+const expired = computed(() => grants.value.filter((g) => g.revokedAt === null && g.withdrawnBy === null && hasExpired(g)))
 const revoked = computed(() => grants.value.filter((g) => g.revokedAt !== null || g.withdrawnBy !== null))
 /** Grants a guardian withdrew whose notice is not dismissed yet. */
 const withdrawals = computed(() =>
@@ -119,6 +132,17 @@ const withdrawals = computed(() =>
 /** A request to keep `grantId` up to date that no guardian has answered. */
 const syncAsk = (grantId: string) =>
   approvals.grantRequests.value.find((r) => r.change === 'keep_in_sync' && r.grant_id === grantId && r.status === 'pending') ?? null
+
+// Openings are listed per Cloud organisation. The grant's Cloud names its
+// organisation by id, so the link appears once this device has read an
+// opening from that organisation on that Cloud.
+const known = ref<KnownOrganisation[]>([])
+void invoke<KnownOrganisation[]>('opportunity_known_organisations').then((orgs) => { known.value = orgs }).catch(() => undefined)
+const origin = (url: string) => { try { return new URL(url).origin } catch { return url } }
+function openingsOf(g: GrantView): KnownOrganisation | undefined {
+  if (!g.orgId || !g.cloudUrl) return undefined
+  return known.value.find((o) => o.org_id === g.orgId && origin(o.cloud_origin) === origin(g.cloudUrl))
+}
 
 const orgOf = (g: GrantView): OrgCheck => ({ name: g.orgName, domain: g.orgDomain, verified: true, problem: null })
 
@@ -402,7 +426,12 @@ onUnmounted(() => { generation++ })
       class="space-y-3 rounded-lg border border-border p-4"
       data-testid="grant"
     >
-      <OrgBadge :org="orgOf(g)" />
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <OrgBadge :org="orgOf(g)" />
+        <RouterLink v-if="openingsOf(g)" :to="orgOpeningsPath(openingsOf(g)!)" class="inline-flex min-h-11 items-center text-sm font-medium text-primary hover:underline md:min-h-0" data-testid="grant-openings">
+          {{ t('opportunities.orgs.openings') }}
+        </RouterLink>
+      </div>
       <p class="text-sm text-foreground">{{ t('organisations.access.purpose', { purpose: g.purpose }) }}</p>
       <ul class="flex flex-wrap gap-1.5">
         <li
@@ -463,11 +492,12 @@ onUnmounted(() => { generation++ })
           </div>
         </details>
       </div>
-      <p v-if="g.allowedBy" class="text-xs text-success" data-testid="grant-allowed-by">
+      <p v-if="g.allowedBy" class="text-xs text-success-text" data-testid="grant-allowed-by">
         {{ t('organisations.access.allowedBy', { guardian: g.allowedBy, date: when(g.grantedAt) }) }}
       </p>
       <p class="text-xs text-muted-foreground">
         {{ t('organisations.access.sharedOn', { date: when(g.grantedAt) }) }}
+        <span v-if="g.expiresAt != null"> · {{ t('organisations.access.expiresOn', { date: when(g.expiresAt) }) }}</span>
         <template v-if="g.viewCount !== null">
           ·
           <template v-if="g.viewCount > 0 && g.lastViewedAt">
@@ -480,7 +510,7 @@ onUnmounted(() => { generation++ })
       <div class="flex flex-wrap items-center gap-3 border-t border-border pt-3">
         <AppSwitch
           :model-value="g.sync"
-          :disabled="changing === g.grantId || syncAsk(g.grantId) !== null"
+          :disabled="changing === g.grantId || syncAsk(g.grantId) !== null || (!g.sync && g.expiresAt != null)"
           :label="t('organisations.access.keepUpToDate')"
           @update:model-value="(v: boolean) => setSync(g, v)"
         />
@@ -509,6 +539,11 @@ onUnmounted(() => { generation++ })
       <p v-if="grantError[g.grantId]" role="alert" class="text-sm text-destructive">{{ grantError[g.grantId] }}</p>
     </article>
 
+    <ul v-if="expired.length" data-testid="expired" class="space-y-1 text-sm text-muted-foreground">
+      <li v-for="g in expired" :key="g.grantId">
+        {{ g.orgName }} ({{ g.orgDomain }}) · {{ t('organisations.access.expiredOn', { date: when(g.expiresAt!) }) }}
+      </li>
+    </ul>
     <details v-if="revoked.length" :open="showRevokedPref.value.value" data-testid="revoked">
       <summary class="cursor-pointer text-sm font-medium text-foreground">
         {{ t('organisations.access.revokedHeading', { count: revoked.length }) }}

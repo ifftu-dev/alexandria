@@ -227,7 +227,9 @@ test('dark mode: candidate call dialogs stand off the page', async ({ page }) =>
   await page.getByRole('button', { name: 'Checks on', exact: true }).click()
   await checkDarkDialog(page, 'What is running')
 
-  await controlBar(page).getByRole('button', { name: 'Captions', exact: true }).click()
+  // On a phone the candidate's bar holds the agenda; captions are under More.
+  await page.getByRole('button', { name: 'More', exact: true }).click()
+  await page.getByRole('button', { name: 'Captions', exact: true }).click()
   await checkDarkDialog(page, 'Share live captions?')
 
   await controlBar(page).getByRole('button', { name: 'Leave', exact: true }).click()

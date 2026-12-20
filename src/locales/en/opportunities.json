@@ -1,0 +1,158 @@
+{
+  "link": {
+    "title": "Open this opening?",
+    "open": "Open",
+    "body": "This link is from {host}, not your network's Cloud. The app will contact it to read the opening. Nothing about you is sent."
+  },
+  "verification": {
+    "unverified": "Not verified",
+    "domain_verified": "Domain verified",
+    "entity_verified": "Organisation verified",
+    "notStated": "Not stated",
+    "deviceChecked": "Domain publishes an organisation record",
+    "domainChecked": "Domain checked by this device",
+    "unverifiedNote": "Nobody has confirmed this organisation's name.",
+    "unverifiedNoteDomain": "Nobody has confirmed this organisation's name. It says it is {domain}."
+  },
+  "facts": {
+    "title": "Last 12 months",
+    "response": "Response time",
+    "responseSub": "median first reply",
+    "feedback": "Feedback",
+    "feedbackSub": "feedback on time",
+    "noShows": "No-shows",
+    "noShowsSub": "employer no-shows",
+    "ofTotal": "{count} of {total}",
+    "hours": "{count} hour | {count} hours",
+    "days": "{count} day | {count} days",
+    "notEnough": "Not enough interviews yet",
+    "notEnoughReplies": "Not enough replies yet",
+    "unread": "Not read yet"
+  },
+  "apply": {
+    "close": "Close"
+  },
+  "gap": {
+    "summary": "Summary",
+    "count": {
+      "met": "{count} met | {count} met",
+      "below": "{count} below | {count} below",
+      "missing": "{count} missing | {count} missing",
+      "unknown_skill": "{count} unknown | {count} unknown"
+    },
+    "groupAll": "All of these",
+    "groupAny": "Any one of these {total}",
+    "groupAtLeast": "Any {minimum} of these {total}",
+    "groupMet": "{met} of {minimum} met",
+    "priority": {
+      "essential": "Essential",
+      "mandatory": "Required",
+      "preferred": "Preferred",
+      "learnable": "Can be learned on the job",
+      "alternative": "Alternative"
+    },
+    "asks": "Asks",
+    "below": "You hold {held} · asks {asked}",
+    "missing": "No credential yet",
+    "unknown": "Not in your skill graph"
+  },
+  "page": {
+    "phoneTitle": "Opportunity",
+    "loading": "Loading the opening",
+    "failedTitle": "Couldn't load this opening",
+    "failedBody": "The organisation's Cloud did not answer. Nothing about you was sent.",
+    "goneTitle": "This opening is not available",
+    "goneBody": "It may have closed or been withdrawn. Nothing about you was sent.",
+    "retry": "Try again",
+    "stale": "Couldn't reach the organisation's Cloud. This is the copy saved on {date}.",
+    "closedBadge": "Closed",
+    "closed": "Closed {date}.",
+    "closedWithGoal": "Closed {date}. Your goal stays, marked closed.",
+    "goalMade": "“{label}” is now one of your goals.",
+    "goalFailed": "Couldn't make this a goal: {error}",
+    "details": "Details",
+    "payBasis": {
+      "equity_only": "Equity only",
+      "cofounder": "Cofounder role"
+    },
+    "payWithBasis": "{basis}: {range}",
+    "payNotStated": "Pay not stated",
+    "closes": "Closes {date}",
+    "starts": "Starts {date}",
+    "effort": {
+      "hours": "{count} h | {count} h",
+      "minutes": "{count} min | {count} min"
+    },
+    "effortOnly": "About {time}",
+    "effortStages": "About {time} in {count} stage | About {time} in {count} stages",
+    "gapTitle": "Your skill gap",
+    "gapNote": "Worked out on this device",
+    "noSkills": "This opening lists no skills.",
+    "process": "Process",
+    "minutes": "{count} min",
+    "aboutRole": "About the role",
+    "eligibility": "Eligibility",
+    "notice": "Change notice · {date}",
+    "apply": "Apply",
+    "makeGoal": "Make this a goal",
+    "makeGoalShort": "Make a goal",
+    "openGoal": "Open goal",
+    "remove": "Remove",
+    "readingNote": "Reading this tells {org} nothing.",
+    "applyOffline": "Applying needs a connection."
+  },
+  "list": {
+    "title": "Opportunities",
+    "subtitle": "Openings you opened. Only you see this list.",
+    "loading": "Loading opportunities",
+    "failed": "Couldn't load your opportunities",
+    "emptyTitle": "No opportunities yet",
+    "emptyBody": "Open an opening's link, or browse the organisations you already deal with.",
+    "browse": "Browse organisations",
+    "paste": "Paste a link",
+    "pasteHint": "Paste an opening's link. It opens here, the same as tapping it.",
+    "pasteInvalid": "That is not an opening's link.",
+    "opened": "Opened · {count}",
+    "remove": "Remove {title}",
+    "removed": "Removed “{title}”. A goal made from it stays.",
+    "fromOrgs": "From organisations you know",
+    "fromOrgsNote": "Organisations whose openings you opened. Settings → Organisations lists the rest."
+  },
+  "gapPage": {
+    "phoneTitle": "Goal",
+    "missingTitle": "This device has no copy of the opening",
+    "missingBody": "Open the opening's link on this device to see the gap.",
+    "fromOpening": "From an opening · {org}",
+    "closed": "The opening closed on {date}. Your goal and gap stay.",
+    "allMet": "You hold every asked skill at the asked level.",
+    "gap": "Gap",
+    "notScore": "Not a match score",
+    "openOpening": "Open opening",
+    "next": "Next: {name}",
+    "keepLearning": "Keep learning",
+    "removeGoal": "Remove goal",
+    "private": "Only on your devices. The employer never sees it."
+  },
+  "orgs": {
+    "openings": "Openings",
+    "openingsCount": "Openings · {count}",
+    "back": "Settings · Organisations",
+    "unnamed": "Organisation",
+    "failedTitle": "Couldn't reach {org}'s openings",
+    "failedBody": "Their Cloud did not answer. Nothing about you was sent.",
+    "noneTitle": "No open roles right now",
+    "noneBody": "{org} has nothing listed. Check back later.",
+    "opened": "Opened",
+    "more": "Show more",
+    "browsingNote": "Browsing tells {org} nothing about you."
+  },
+  "goal": {
+    "fromOpening": "From an opening",
+    "gap": "Gap"
+  },
+  "off": {
+    "title": "Organisations are off",
+    "body": "While they are off, this device reads no openings, organisation pages or employer facts. Openings you saved stay here.",
+    "settings": "Organisation settings"
+  }
+}

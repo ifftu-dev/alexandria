@@ -759,7 +759,11 @@ fn provisional_notifications_upgrade_preserves_data_and_backfills_call_kinds() {
             (84, "guardian_activation".into()),
             (85, "classroom_identity".into()),
             (86, "demo_governance".into()),
-            (87, "presence".into())
+            (87, "opportunities".into()),
+            (88, "applications".into()),
+            (89, "hiring_messages".into()),
+            (90, "hiring_followups".into()),
+            (91, "presence".into())
         ]
     );
     let applied_at: String = db

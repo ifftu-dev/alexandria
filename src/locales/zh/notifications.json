@@ -73,6 +73,30 @@
       "title": "许可已撤回",
       "body": "您的监护人撤回了此前给予的许可。相关操作已停止。"
     },
+    "application_stage_changed": {
+      "title": "申请更新",
+      "body": "一份申请进入了新阶段。"
+    },
+    "application_notice": {
+      "title": "变更通知",
+      "body": "你申请的职位发布了变更。"
+    },
+    "application_closed": {
+      "title": "申请已关闭",
+      "body": "一份申请已关闭。"
+    },
+    "application_interview_offered": {
+      "title": "收到面试邀请",
+      "body": "你申请的一个职位向你发出了面试邀请。请选择时间。"
+    },
+    "interview_feedback_sent": {
+      "title": "面试反馈",
+      "body": "收到了一场面试的反馈。"
+    },
+    "interview_feedback_overdue": {
+      "title": "反馈逾期",
+      "body": "一场面试的反馈已超过截止日期。"
+    },
     "generic": {
       "title": "新动态",
       "body": "打开 Alexandria 查看更新。"

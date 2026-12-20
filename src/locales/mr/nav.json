@@ -18,7 +18,8 @@
     "classes": "वर्ग",
     "tutoring": "शिकवणी",
     "children": "मुले",
-    "ask": "विचारा"
+    "ask": "विचारा",
+    "opportunities": "संधी"
   },
   "more": {
     "title": "अधिक",
@@ -54,7 +55,8 @@
     "guardianAlertsDesc": "तुमच्या मुलांच्या मदतीच्या विनंत्या आणि प्रलंबित पालक मंजुरी.",
     "guardianProgressEmpty": "अद्याप कोणत्याही मुलाच्या प्रगतीचा सारांश मिळालेला नाही.",
     "guardianAlertsEmpty": "कोणत्याही प्रलंबित मदतीच्या विनंत्या किंवा पालक सूचना नाहीत.",
-    "openAllNotifications": "सर्व सूचना उघडा"
+    "openAllNotifications": "सर्व सूचना उघडा",
+    "opportunitiesDesc": "तुम्ही उघडलेल्या संधी, आणि प्रत्येकीपर्यंतची तफावत."
   },
   "goalsBar": {
     "openSkills": "कौशल्ये आणि आलेख उघडा",

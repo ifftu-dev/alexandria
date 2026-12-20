@@ -686,7 +686,7 @@ async function deleteCourse() {
         <ol class="grid grid-cols-4 divide-x divide-border">
           <li v-for="(item, index) in stages" :key="item.id" class="min-w-0">
             <button type="button" class="pressable selection-indicator flex min-h-20 w-full flex-col items-center justify-center gap-2 px-1 py-3 text-center sm:flex-row sm:justify-start sm:px-4 sm:text-start [--press-scale:0.985] [--selection-background:color-mix(in_srgb,var(--app-primary)_10%,transparent)] [--selection-shadow:inset_0_-3px_0_var(--app-primary)]" :class="stage === item.id ? 'text-primary' : 'hover:bg-muted/40 text-muted-foreground'" :aria-current="stage === item.id ? 'step' : undefined" aria-controls="course-stage-content" :disabled="savingStudio" @click="switchStage(item.id)">
-              <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold" :class="stage === item.id ? 'bg-primary text-primary-foreground' : item.done ? 'bg-success/10 text-success' : 'border border-border'">{{ item.done ? '✓' : index + 1 }}</span>
+              <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold" :class="stage === item.id ? 'bg-primary text-primary-foreground' : item.done ? 'bg-success/10 text-success-text' : 'border border-border'">{{ item.done ? '✓' : index + 1 }}</span>
               <span class="min-w-0"><strong class="block text-[11px] sm:text-sm">{{ item.label }}</strong><small class="mt-1 hidden text-xs font-normal text-muted-foreground sm:block">{{ item.status }}</small></span>
             </button>
           </li>
@@ -780,7 +780,7 @@ async function deleteCourse() {
             <AppButton size="sm" :loading="policySaving" :disabled="!policyDirty" @click="savePolicy">
               {{ $t('instructor.compose.policySave') }}
             </AppButton>
-            <span v-if="policyMessage" class="text-sm text-success">{{ policyMessage }}</span>
+            <span v-if="policyMessage" class="text-sm text-success-text">{{ policyMessage }}</span>
             <span v-if="policyError" class="text-sm text-error">{{ policyError }}</span>
           </div>
         </section>
@@ -795,7 +795,7 @@ async function deleteCourse() {
       </ul>
     </div>
     <div v-if="publishResult" class="rounded-lg border border-success/20 bg-success/10 px-4 py-3">
-      <p class="text-sm font-medium text-success">{{ $t('instructor.compose.publishedTitle') }}</p>
+      <p class="text-sm font-medium text-success-text">{{ $t('instructor.compose.publishedTitle') }}</p>
       <p class="text-xs text-muted-foreground">{{ $t('instructor.compose.publishedNote') }}</p>
       <details class="mt-1">
         <summary class="cursor-pointer text-xs text-muted-foreground">{{ $t('common.advanced.toggle') }}</summary>

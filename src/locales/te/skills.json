@@ -229,7 +229,9 @@
     "notEarned": "ఇంకా సాధించలేదు",
     "of": "{step}/{total}",
     "aim": "లక్ష్యం {level}",
-    "yourLevel": "మీ స్థాయి"
+    "yourLevel": "మీ స్థాయి",
+    "probes": "పరీక్షిస్తుంది",
+    "probeLabel": "ప్యానెల్ {level} పరీక్షిస్తుంది, {total}లో దశ {step}"
   },
   "page": {
     "addEvidence": "రుజువు జోడించండి",

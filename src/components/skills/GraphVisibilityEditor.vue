@@ -131,7 +131,7 @@ onMounted(async () => {
 }
 .vis-toggle--on {
   background: color-mix(in srgb, var(--app-success) 18%, transparent);
-  color: var(--app-success);
+  color: var(--app-success-text);
 }
 .vis-toggle--teach {
   background: color-mix(in srgb, var(--app-primary) 85%, black);

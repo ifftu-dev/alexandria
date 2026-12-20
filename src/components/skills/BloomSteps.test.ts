@@ -37,4 +37,13 @@ describe('BloomSteps', () => {
     expect(wrapper.text()).not.toContain('aim')
     expect(steps(wrapper).findIndex(step => step.classes('aim'))).toBe(5)
   })
+
+  it('names a probed level as the panel probe, with the same steps', () => {
+    const wrapper = render({ earned: 3, size: 'sm', probe: true })
+    expect(steps(wrapper).map(step => step.classes('on'))).toEqual([true, true, true, true, false, false])
+    expect(steps(wrapper).findIndex(step => step.classes('current'))).toBe(3)
+    expect(wrapper.text()).toContain('Probes')
+    expect(wrapper.text()).toContain('Analyze')
+    expect(wrapper.attributes('aria-label')).toBe('The panel probes Analyze, step 4 of 6')
+  })
 })

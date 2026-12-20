@@ -1,4 +1,17 @@
 {
+  "tracker": {
+    "title": "Suivre une candidature",
+    "link": "Lien privé de reprise",
+    "open": "Voir la progression",
+    "wallet": "Choisir un justificatif sur cet appareil",
+    "days": "Jours d’accès après envoi (1–30)",
+    "consent": "J’accepte d’envoyer ce justificatif complet et ses identifiants au Cloud maintenant. {org} pourra le lire après l’envoi de ma candidature.",
+    "stage": "Ajouter au brouillon",
+    "staged": "Ajouté au brouillon. Vérifiez et envoyez dans le navigateur.",
+    "remove": "Retirer du brouillon",
+    "failure": "Échec. Vérifiez votre candidature dans le navigateur avant de réessayer.",
+    "clear": "Effacer"
+  },
   "shareNext": "Partager avec une organisation",
   "badge": {
     "verified": "Vérifiée : propriétaire de {domain}",
@@ -44,6 +57,8 @@
     },
     "access": {
       "purpose": "Motif : {purpose}",
+      "panelTerms": "L’équipe qui fait la demande et son jury de recrutement pourront voir les compétences sélectionnées pendant {days} jours au maximum.",
+      "privateTerms": "Seule l’équipe qui fait la demande pourra voir les compétences sélectionnées pendant {days} jours au maximum.",
       "skillsHeading": "Choisissez ce que vous partagez",
       "noEvidence": "Pas encore de preuve",
       "score": "note {level}/5",
@@ -105,6 +120,8 @@
     "note": "Les organisations avec lesquelles vous avez partagé des compétences. Elles ne voient que les compétences indiquées, et vous pouvez arrêter de partager à tout moment.",
     "empty": "Vous n'avez partagé vos compétences avec aucune organisation.",
     "purpose": "Motif : {purpose}",
+    "expiresOn": "Expire le {date}",
+    "expiredOn": "Expiré le {date}",
     "sharedOn": "Partagé le {date}",
     "viewed": "Consulté une fois · dernière fois le {date} | Consulté {count} fois · dernière fois le {date}",
     "notViewed": "Pas encore ouvert",

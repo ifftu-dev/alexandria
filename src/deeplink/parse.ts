@@ -26,6 +26,10 @@ export type DeepLinkTarget =
   /** A panelist's seat on an organisation's interview. The whole link goes to
    *  the backend, which validates it and attaches a local interview session. */
   | { kind: 'interview-panel'; link: string }
+  /** An organisation's opening. Reading it contacts the Cloud it names, so a
+   *  Cloud other than the network's is confirmed first. `invite` is a private
+   *  listing's token, carried only after `#` in the custom-scheme form. */
+  | { kind: 'opportunity'; cloud: string; org: string; listing: string; invite?: string }
   /** A concrete in-app router path. The caller still validates it against the
    *  router's registered routes before navigating (defense in depth). */
   | { kind: 'route'; path: string }
@@ -111,6 +115,19 @@ export function parseDeepLink(raw: string): DeepLinkTarget | null {
       const required = ['cloud', 'id', 'panelist', 'token']
       if (raw.trim().length > 2048 || !required.every(k => url.searchParams.get(k))) return null
       return { kind: 'interview-panel', link: url.href }
+    }
+    case 'opportunity': {
+      // alexandria://opportunity?cloud=<origin>&org=<id>&listing=<id>[#<invite>]
+      // https://<site>/opportunity?cloud=…&org=…&listing=… (never a token)
+      if (segments.length > 0 || raw.trim().length > 2048) return null
+      const cloud = url.searchParams.get('cloud')?.trim()
+      const org = url.searchParams.get('org')?.trim()
+      const listing = url.searchParams.get('listing')?.trim()
+      if (!cloud || !org || !listing) return null
+      const invite = url.protocol === 'alexandria:' ? url.hash.slice(1).trim() : ''
+      return invite
+        ? { kind: 'opportunity', cloud, org, listing, invite }
+        : { kind: 'opportunity', cloud, org, listing }
     }
     case 'governance': {
       if (segments[0] !== 'genesis' || !segments[1] || raw.trim().length > 2048) {

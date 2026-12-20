@@ -1,0 +1,71 @@
+{
+  "agenda": {
+    "title": "议程",
+    "minutes": "{minutes} 分钟",
+    "current": "{minutes} 分钟中的第 {elapsed} 分钟",
+    "yourQuestions": "你的提问",
+    "note": "你的提问至少占十分之一的时间。问题不会提前展示。",
+    "notSet": "该组织还没有设定议程。设定后会显示在这里。",
+    "loadError": "无法读取议程。",
+    "untitled": "议程项",
+    "none": "此设备上没有这场面试的议程。只有在此设备上申请的面试才会显示议程。"
+  },
+  "ask": {
+    "title": "要用你的日历核对时间吗？",
+    "busyOnly": "只读取你在这些天里的忙碌时间。",
+    "notDetails": "不读取标题、参与者或备注。",
+    "staysHere": "任何内容都不会离开此设备，也不会被保存。",
+    "notNow": "暂不",
+    "allow": "允许"
+  },
+  "slots": {
+    "title": "选择时间",
+    "cancelTitle": "取消这场面试？",
+    "subtitle": "{round} · {minutes} 分钟 · 你的时间（{zone}）",
+    "checked": "已在此设备上与你的日历核对",
+    "checkedFile": "已在此设备上与你的日历文件核对",
+    "skipped": "文件中有些事件无法读取，因此未核对。",
+    "denied": "日历访问已关闭，因此未核对时间。",
+    "deniedFile": "你仍可以用日历文件核对时间。",
+    "fileOnly": "此设备无法读取日历。请用日历文件核对时间。",
+    "import": "导入日历文件",
+    "importError": "无法将该文件读取为日历。",
+    "noSlots": "目前没有提供可选时间。",
+    "current": "你已预约的时间",
+    "free": "空闲",
+    "clash": "与你的日历冲突",
+    "none": "这些时间都不合适",
+    "cancelInterview": "取消面试",
+    "noteLabel": "哪些时间适合你？",
+    "notePlaceholder": "例如：工作日上午，或下午 4 点以后",
+    "sendNote": "请求其他时间",
+    "cancelBody": "该组织会收到你取消的通知，这个时间也会被释放。此操作在这里无法撤销。",
+    "cancelConfirm": "取消面试",
+    "book": "预约 {time}",
+    "moveTo": "改到 {time}",
+    "bookNone": "选择时间",
+    "taken": "该时间刚被占用。请另选一个。",
+    "changed": "时间在此期间有变动。以下是最新时间。"
+  },
+  "card": {
+    "untitled": "面试",
+    "alternatives": "你已请求其他时间。该组织会提供新的时间。",
+    "offered": "{minutes} 分钟 · 选择时间",
+    "openRoom": "打开面试间",
+    "noRoomYet": "组织确认预约后，面试间会在这里打开。",
+    "addToCalendar": "添加到日历",
+    "changeTime": "更改时间",
+    "chooseTime": "选择时间",
+    "saved": "日历文件已保存。",
+    "icsSummary": "面试：{round}，{organisation}",
+    "icsDescription": "请在 Alexandria 应用中加入。"
+  },
+  "transcript": {
+    "heading": "转录",
+    "choice": "转录我说的话",
+    "choiceHint": "面试官会看到你的选择。目前还不会转录任何内容；该功能将在后续更新中提供。拒绝不会给你带来任何不利。",
+    "chosen": "你的选择：转录我说的话。",
+    "notChosen": "你选择了不被转录。",
+    "coming": "你自己的转录副本将在后续更新中提供。你可以在“更多”中的“你的选择”里更改。"
+  }
+}

@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import type { AppLocale } from '../../src/locales/meta'
+import type { ApplicationsScenario } from './applicationsBackend'
 
 // Shared by the phone chrome specs: open a route inside the real AppLayout
 // (`?screen=app-layout`, over `motionBackend`) and measure the app's own
@@ -34,6 +35,10 @@ export interface ShellOptions {
   community?: 'filled' | 'empty'
   /** Extra query string appended to the fixture URL (`&key=value…`). */
   extra?: string
+  /** See `opportunitiesBackend.ts`. */
+  opportunities?: 'filled' | 'empty' | 'failed' | 'gone' | 'offline'
+  /** See `applicationsBackend.ts`; needs `opportunities: 'filled'`. */
+  applications?: ApplicationsScenario
 }
 
 async function expectShellPath(page: Page, path: string) {
@@ -47,11 +52,11 @@ async function expectShellPath(page: Page, path: string) {
 }
 
 /** Open `path` in the shell at `viewport`, in `theme`, and wait for the route to render. */
-export async function openShell(page: Page, path: string, { theme = 'light', locale = 'en', viewport, instructor = false, guardian = false, motion, persistSettings = false, chatEntry, homeLayout, started = false, covers = false, community, extra = '', call = /^\/(tutoring|interview-call)\//.test(path) }: ShellOptions = {}) {
+export async function openShell(page: Page, path: string, { theme = 'light', locale = 'en', viewport, instructor = false, guardian = false, motion, persistSettings = false, chatEntry, homeLayout, started = false, covers = false, community, opportunities, applications, extra = '', call = /^\/(tutoring|interview-call)\//.test(path) }: ShellOptions = {}) {
   if (viewport) await page.setViewportSize(viewport)
   // The shell's default theme follows the OS when the profile mounts.
   await page.emulateMedia({ colorScheme: theme })
-  await page.goto(`/tests/desktop-ui/?screen=app-layout&locale=${locale}&theme=${theme}&mode=${instructor ? 'instructor' : guardian ? 'guardian' : 'learner'}${call ? '' : '&call=off'}${motion ? `&motion=${motion}` : ''}${persistSettings ? '&persistSettings=1' : ''}${chatEntry ? `&chatEntry=${chatEntry}` : ''}${homeLayout ? `&homeLayout=${homeLayout}` : ''}${started ? '&started' : ''}${covers ? '&covers' : ''}${community ? `&community=${community}` : ''}${extra}&path=${encodeURIComponent(path)}`)
+  await page.goto(`/tests/desktop-ui/?screen=app-layout&locale=${locale}&theme=${theme}&mode=${instructor ? 'instructor' : guardian ? 'guardian' : 'learner'}${call ? '' : '&call=off'}${motion ? `&motion=${motion}` : ''}${persistSettings ? '&persistSettings=1' : ''}${chatEntry ? `&chatEntry=${chatEntry}` : ''}${homeLayout ? `&homeLayout=${homeLayout}` : ''}${started ? '&started' : ''}${covers ? '&covers' : ''}${community ? `&community=${community}` : ''}${opportunities ? `&opportunities=${opportunities}` : ''}${applications ? `&applications=${applications}` : ''}${extra}&path=${encodeURIComponent(path)}`)
   await expectShellPath(page, path)
   await expect(page.getByRole('main').first()).toBeVisible()
   await expect.poll(() => page.locator('html').evaluate(el => el.classList.contains('dark'))).toBe(theme === 'dark')

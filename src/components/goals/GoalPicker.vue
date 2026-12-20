@@ -177,7 +177,7 @@ async function addJdGoal() {
         :aria-pressed="tab === t.id"
         :disabled="busy"
         :class="tab === t.id
-          ? 'border-primary bg-primary/10 text-primary'
+          ? 'border-primary bg-primary/10 text-primary-text'
           : 'border-border text-muted-foreground hover:border-primary/40'"
         @click="tab = t.id"
       >

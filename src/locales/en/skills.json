@@ -230,7 +230,9 @@
     "notEarned": "Not yet earned",
     "of": "{step}/{total}",
     "aim": "aim {level}",
-    "yourLevel": "Your level"
+    "yourLevel": "Your level",
+    "probes": "Probes",
+    "probeLabel": "The panel probes {level}, step {step} of {total}"
   },
   "page": {
     "addEvidence": "Add evidence",

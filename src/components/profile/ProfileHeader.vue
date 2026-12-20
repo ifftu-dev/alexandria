@@ -147,7 +147,7 @@ async function copyDid() {
 }
 .ph-vis--public {
   background: color-mix(in srgb, var(--app-success) 15%, transparent);
-  color: var(--app-success);
+  color: var(--app-success-text);
 }
 .ph-vis--private {
   background: color-mix(in srgb, var(--app-warning) 18%, transparent);
@@ -165,6 +165,6 @@ async function copyDid() {
 }
 .ph-reg--receipted {
   background: color-mix(in srgb, var(--app-success) 14%, transparent);
-  color: var(--app-success);
+  color: var(--app-success-text);
 }
 </style>

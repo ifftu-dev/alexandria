@@ -30,13 +30,13 @@ async function confirm() {
       <p v-if="failure" role="alert" class="mb-4 rounded-xl bg-error/10 p-3 text-sm text-error">{{ $t(failure) }}</p>
       <div class="lg:grid lg:grid-cols-[minmax(0,1fr)_17rem] lg:gap-6">
         <section class="overflow-hidden rounded-xl bg-card shadow-sm">
-          <div v-if="view.member" class="border-b border-border/60 bg-primary/5 px-4 py-2.5 text-xs font-medium text-primary">{{ $t('governance.council.memberBanner') }}</div>
+          <div v-if="view.member" class="border-b border-border/60 bg-primary/5 px-4 py-2.5 text-xs font-medium text-primary-text">{{ $t('governance.council.memberBanner') }}</div>
           <div v-else class="border-b border-border/60 bg-muted/40 px-4 py-2.5 text-xs text-muted-foreground">{{ $t('governance.council.learnerBanner') }}</div>
           <ul class="divide-y divide-border/50">
             <li v-for="m in members" :key="m.id" class="flex items-center gap-3 px-4 py-3.5">
               <PersonAvatar :person="m" :size="40" />
               <div class="min-w-0 flex-1">
-                <p class="truncate text-sm font-semibold">{{ personName(t, m) }} <span v-if="m.is_you" class="ms-1 rounded bg-primary/10 px-1.5 py-px text-[10px] font-semibold uppercase text-primary">{{ $t('governance.you') }}</span></p>
+                <p class="truncate text-sm font-semibold">{{ personName(t, m) }} <span v-if="m.is_you" class="ms-1 rounded bg-primary/10 px-1.5 py-px text-[10px] font-semibold uppercase text-primary-text">{{ $t('governance.you') }}</span></p>
                 <p class="text-xs text-muted-foreground">{{ $t(m.seat === 1 ? 'governance.council.chair' : 'governance.council.member') }} · {{ $t('governance.council.joined', { date: joined(m.joined_at) }) }}</p>
               </div>
               <div class="text-end"><p class="text-sm font-semibold tabular-nums">{{ castBy(m.id) }}/{{ decided.length }}</p><p class="text-[11px] text-muted-foreground">{{ $t('governance.council.votesCast') }}</p></div>

@@ -9,8 +9,8 @@ Status: live
 > it with `--check` to see whether this file is stale.
 
 **Engine**: SQLCipher (rusqlite, `bundled-sqlcipher`) — each profile is its own encrypted database, opened with `PRAGMA key`.
-**Schema**: 87 migrations from a baseline, family `alexandria.profile`, epoch 1.
-**Objects**: 219 tables, 161 indexes, 2 views, 33 triggers.
+**Schema**: 91 migrations from a baseline, family `alexandria.profile`, epoch 1.
+**Objects**: 228 tables, 164 indexes, 2 views, 33 triggers.
 
 ---
 
@@ -109,7 +109,11 @@ and requires a database's history to be an exact prefix of this list:
 84. `guardian_activation`
 85. `classroom_identity`
 86. `demo_governance`
-87. `presence`
+87. `opportunities`
+88. `applications`
+89. `hiring_messages`
+90. `hiring_followups`
+91. `presence`
 
 A database is stamped with its schema family before any normal query runs:
 
@@ -1792,7 +1796,7 @@ Columns dropped with them: `local_identity.account_role` (superseded by the
 - `training_samples` INTEGER NOT NULL default `0`
 - `updated_at` TEXT NOT NULL default `datetime('now')`
 
-### Interviews (7)
+### Interviews (8)
 
 #### `interview_criteria`
 
@@ -1803,6 +1807,23 @@ Columns dropped with them: `local_identity.account_role` (superseded by the
 - `status` TEXT NOT NULL default `'not_covered'`
 - `notes` TEXT
 - `follow_ups_json` TEXT NOT NULL default `'[]'`
+
+#### `interview_feedback`
+
+- `application_id` TEXT PK → `applications.id`
+- `sent` INTEGER NOT NULL default `0`
+- `sent_at` TEXT
+- `due_at` TEXT
+- `working_days` INTEGER NOT NULL default `5`
+- `country` TEXT
+- `criteria_json` TEXT NOT NULL default `'[]'`
+- `record_json` TEXT
+- `proof_json` TEXT
+- `signature_state` TEXT NOT NULL default `'none'`
+- `signed_by` TEXT
+- `signed_domain` TEXT
+- `plan_made_at` TEXT
+- `fetched_at` TEXT NOT NULL
 
 #### `interview_followups`
 
@@ -1912,6 +1933,117 @@ Columns dropped with them: `local_identity.account_role` (superseded by the
 - `meeting_url` TEXT
 - `responded_at` TEXT NOT NULL
 - `payload_json` TEXT NOT NULL
+
+### Openings and applications (8)
+
+#### `application_rounds`
+
+- `application_id` TEXT PK → `applications.id`
+- `round_id` TEXT PK
+- `title` TEXT NOT NULL
+- `status` TEXT NOT NULL
+- `starts_at` TEXT
+- `duration_minutes` INTEGER NOT NULL default `0`
+- `updated_at` TEXT NOT NULL
+
+#### `application_shares`
+
+- `id` TEXT PK
+- `application_id` TEXT NOT NULL → `applications.id`
+- `credential_id` TEXT NOT NULL
+- `remote_id` TEXT
+- `phase` TEXT NOT NULL
+- `decision` TEXT
+- `expires_at` TEXT
+- `revoke_key` TEXT
+- `created_at` TEXT NOT NULL
+- `revoked_at` TEXT
+
+#### `application_tokens`
+
+- `application_id` TEXT PK → `applications.id`
+- `token` TEXT NOT NULL
+
+#### `applications`
+
+- `id` TEXT PK
+- `opportunity_id` TEXT
+- `cloud_origin` TEXT NOT NULL
+- `org_id` TEXT NOT NULL
+- `listing_id` TEXT NOT NULL
+- `listing_revision` INTEGER NOT NULL
+- `listing_json` TEXT NOT NULL default `'{}'`
+- `version_id` TEXT
+- `organisation` TEXT NOT NULL
+- `title` TEXT NOT NULL
+- `state` TEXT NOT NULL default `'draft'`
+- `public_stage` TEXT
+- `public_stage_label` TEXT
+- `receipt_id` TEXT
+- `revision` INTEGER NOT NULL default `1`
+- `form_json` TEXT NOT NULL default `'{}'`
+- `share_days` INTEGER NOT NULL default `30`
+- `timeline_json` TEXT NOT NULL default `'[]'`
+- `created_at` TEXT NOT NULL
+- `submitted_at` TEXT
+- `withdraw_requested_at` TEXT
+- `withdrawn_at` TEXT
+- `last_synced_at` TEXT
+- `withdraw_key` TEXT
+- `withdraw_revision` INTEGER
+
+#### `employer_facts`
+
+- `cloud_origin` TEXT PK
+- `org_id` TEXT PK
+- `facts_json` TEXT NOT NULL
+- `fetched_at` TEXT NOT NULL
+
+#### `hiring_messages`
+
+- `id` TEXT PK
+- `application_id` TEXT NOT NULL → `applications.id`
+- `event_key` TEXT NOT NULL
+- `kind` TEXT NOT NULL
+- `code` TEXT
+- `title` TEXT NOT NULL
+- `body` TEXT NOT NULL default `''`
+- `at` TEXT NOT NULL
+- `received_at` TEXT NOT NULL
+- `read_at` TEXT
+
+#### `no_show_reports`
+
+- `application_id` TEXT PK → `applications.id`
+- `round_id` TEXT PK
+- `state` TEXT NOT NULL default `'reported'`
+- `requested_at` TEXT NOT NULL
+- `reported_at` TEXT
+
+#### `opportunities`
+
+- `id` TEXT PK
+- `cloud_origin` TEXT NOT NULL
+- `org_id` TEXT NOT NULL
+- `listing_id` TEXT NOT NULL
+- `invite_token` TEXT
+- `version_id` TEXT NOT NULL
+- `revision` INTEGER NOT NULL
+- `organisation` TEXT NOT NULL
+- `title` TEXT NOT NULL
+- `details_json` TEXT NOT NULL
+- `stages_json` TEXT NOT NULL
+- `groups_json` TEXT NOT NULL
+- `notices_json` TEXT NOT NULL
+- `domain` TEXT
+- `verification_level` TEXT
+- `domain_checked_at` TEXT
+- `source` TEXT NOT NULL
+- `opened_at` TEXT NOT NULL
+- `refreshed_at` TEXT NOT NULL
+- `closed_at` TEXT
+- `org_did` TEXT
+- `domain_bound_at` TEXT
 
 ### Organisation access (4)
 
@@ -2739,6 +2871,9 @@ Every foreign key in the baseline, parent to child.
 
 ```mermaid
 erDiagram
+    applications ||--o{ application_rounds : application_id
+    applications ||--o{ application_shares : application_id
+    applications ||--o{ application_tokens : application_id
     role_assessments ||--o{ assessment_attempts : role_assessment_id
     question_banks ||--o{ assessment_attempts : bank_id
     assessment_items ||--o{ assessment_item_probes : item_id
@@ -2825,6 +2960,7 @@ erDiagram
     guardian_links ||--o{ guardian_outbox : link_id
     guardian_links ||--o{ guardian_shares : link_id
     guardian_links ||--o{ guardian_ward_requests : link_id
+    applications ||--o{ hiring_messages : application_id
     integrity_snapshots ||--o{ integrity_evidence : snapshot_id
     integrity_sessions ||--o{ integrity_evidence : session_id
     integrity_sessions ||--o{ integrity_evidence_consent : session_id
@@ -2833,6 +2969,7 @@ erDiagram
     integrity_sessions ||--o{ integrity_snapshots : session_id
     integrity_sessions ||--o{ integrity_verifications : session_id
     interview_sessions ||--o{ interview_criteria : session_id
+    applications ||--o{ interview_feedback : application_id
     interview_criteria ||--o{ interview_followups : criterion_id
     interview_transcript_segments ||--o{ interview_followups : source_segment_id
     interview_sessions ||--o{ interview_followups : session_id
@@ -2865,6 +3002,7 @@ erDiagram
     chat_threads ||--o{ learning_memory : thread_id
     learning_records ||--o{ learning_record_outbox : record_id
     keyword_documents ||--o{ meaning_vectors : document_id
+    applications ||--o{ no_show_reports : application_id
     subject_fields ||--o{ opinions : subject_field_id
     guardian_approval_requests ||--o{ org_grant_requests : request_id
     package_attempts ||--o{ package_activity_state : attempt_id

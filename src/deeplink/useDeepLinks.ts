@@ -138,6 +138,33 @@ async function navigate(target: DeepLinkTarget): Promise<boolean> {
       return false
     }
   }
+  if (target.kind === 'opportunity') {
+    // Reading an opening contacts the Cloud the link names. The network's
+    // own Cloud, or a listing this device already holds, opens at once; any
+    // other Cloud is confirmed first, naming its host. The page reads the
+    // staged listing, so an invitation token never enters a route.
+    const { useOpportunities, OPENING_PATH } = await import('@/composables/useOpportunities')
+    if (!current()) return false
+    try {
+      const opportunities = useOpportunities()
+      const check = await opportunities.checkLink(target)
+      if (!current()) return false
+      if (check.opportunity_id && !target.invite) {
+        return await pushForSession(`/opportunities/${check.opportunity_id}`, current)
+      }
+      if (!check.network_cloud && !check.opportunity_id && !await confirmInterviewLink(check.host, 'opportunity')) {
+        // Declined: the link is done with, not held for the next unlock.
+        if (pending === target) pending = null
+        return false
+      }
+      if (!current()) return false
+      opportunities.stage({ cloud: target.cloud, org: target.org, listing: target.listing, invite: target.invite, source: 'link' })
+      return await pushForSession(OPENING_PATH, current)
+    } catch (cause) {
+      console.warn('could not open opportunity link', cause)
+      return false
+    }
+  }
   if (target.kind === 'governance-genesis-locator') {
     return pushForSession({ path: '/community/import', query: { locator: target.locator } }, current)
   }

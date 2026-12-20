@@ -134,7 +134,7 @@ pub fn run_migrations_on_connection(conn: &Connection) -> Result<usize, DbError>
 }
 
 /// Fast path for tests: migrating a brand-new empty `:memory:` database runs
-/// all 87 schema migrations from scratch (~0.3–1.5s each under SQLCipher), and
+/// all 91 schema migrations from scratch (~0.3–1.5s each under SQLCipher), and
 /// the test suite creates over a thousand of them. Run the real migration chain
 /// once per test binary to build an immutable serialized page image, then
 /// restore that exact image into subsequent empty `:memory:` connections via

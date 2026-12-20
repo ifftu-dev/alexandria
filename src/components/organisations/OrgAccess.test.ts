@@ -35,7 +35,7 @@ const CLOUD = 'http://127.0.0.1:8787'
 
 function grant(over: Partial<GrantView> = {}): GrantView {
   return {
-    grantId: 'g-1', orgDomain: 'acme.example', orgName: 'Acme Hiring', purpose: 'Backend engineer shortlist',
+    grantId: 'g-1', cloudUrl: CLOUD, orgId: 'org-acme', orgDomain: 'acme.example', orgName: 'Acme Hiring', purpose: 'Backend engineer shortlist',
     skills: [{ skillId: 'skill_big_o', name: 'Big-O Analysis', hasEvidence: true, bloomLevel: 3, level: 4 }],
     sync: false, grantedAt: 1_900_000_000, syncedAt: 1_900_000_000, syncError: null, revokedAt: null,
     lastViewedAt: '2026-10-10T09:00:00Z', viewCount: 3, records: null, allowedBy: null, withdrawnBy: null, withdrawnAt: null, ...over,
@@ -83,7 +83,10 @@ function arm(grants: GrantView[]) {
 const mountAccess = () =>
   mount(OrgAccess, {
     props: { cloudUrl: CLOUD },
-    global: { mocks: { $t: (key: string) => key }, stubs: { teleport: true } },
+    global: {
+      mocks: { $t: (key: string) => key },
+      stubs: { teleport: true, RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } },
+    },
   })
 
 const button = (wrapper: ReturnType<typeof mount>, text: string) =>
@@ -98,6 +101,45 @@ beforeEach(() => {
 })
 
 describe('OrgAccess', () => {
+  it('links a grant to its organisation\'s openings only when an opened listing is from the same Cloud organisation', async () => {
+    arm([
+      grant(),
+      // Same domain, but the Cloud names another organisation: no link.
+      grant({ grantId: 'g-2', orgId: 'org-imposter' }),
+      // Same organisation id, on another Cloud: no link.
+      grant({ grantId: 'g-3', orgId: 'org-other', orgDomain: 'other.example', orgName: 'Other' }),
+      // The Cloud did not answer: no id, no link.
+      grant({ grantId: 'g-4', orgId: null }),
+    ])
+    const base = mocks.invoke.getMockImplementation()!
+    mocks.invoke.mockImplementation(async (command: string, args?: Record<string, unknown>) => command === 'opportunity_known_organisations'
+      ? [
+          { cloud_origin: CLOUD, org_id: 'org-acme', name: 'Acme', verification_level: 'domain_verified', domain: 'Acme.example' },
+          { cloud_origin: 'https://elsewhere.example', org_id: 'org-other', name: 'Other', verification_level: 'domain_verified', domain: 'other.example' },
+        ]
+      : base(command, args))
+    const wrapper = mountAccess()
+    await flushPromises()
+    const links = wrapper.findAll('[data-testid=grant-openings]')
+    expect(links).toHaveLength(1)
+    expect(links[0]!.attributes('href')).toContain('/settings/organisations/org-acme/openings')
+  })
+
+  it('retires expiring grants without a page refresh', async () => {
+    vi.useFakeTimers()
+    try {
+      arm([grant({ expiresAt: Math.floor(Date.now() / 1000) + 2 })])
+      const wrapper = mountAccess(); await flushPromises()
+      expect(wrapper.get('[data-testid=grant]').text()).toContain('organisations.access.expiresOn')
+      await vi.advanceTimersByTimeAsync(2100)
+      expect(wrapper.find('[data-testid=grant]').exists()).toBe(false)
+      expect(wrapper.get('[data-testid=expired]').text()).toContain('organisations.access.expiredOn')
+      wrapper.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('shows what each organisation can see, when it looked, and the sync state', async () => {
     arm([grant(), grant({ grantId: 'g-2', orgName: 'Beta Labs', syncError: 'offline', viewCount: 0, lastViewedAt: null })])
     const wrapper = mountAccess(); await flushPromises()

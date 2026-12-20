@@ -110,13 +110,13 @@ const steps = ['discuss', 'vote', 'result'] as const
             <div class="flex items-center justify-between"><h2 class="text-sm font-semibold">{{ $t('governance.council.name') }}</h2><router-link to="/community/council" class="text-xs font-medium text-primary">{{ $t('governance.council.members') }}</router-link></div>
             <div class="mt-3 flex -space-x-2 rtl:space-x-reverse"><PersonAvatar v-for="m in members" :key="m.id" :person="m" :size="32" /></div>
             <p class="mt-3 text-xs text-muted-foreground">{{ $t('governance.council.rule', { count: members.length, needed: view.needed }) }}</p>
-            <p v-if="view.member" class="mt-2 inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">{{ $t('governance.council.youAreMember') }}</p>
+            <p v-if="view.member" class="mt-2 inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary-text">{{ $t('governance.council.youAreMember') }}</p>
             <p v-else class="mt-2 text-xs text-muted-foreground">{{ $t('governance.council.learnerNote') }}</p>
           </section>
           <section class="rounded-xl bg-card p-4 shadow-sm">
             <h2 class="text-sm font-semibold">{{ $t('governance.how.title') }}</h2>
             <ol class="mt-3 space-y-3 text-xs text-muted-foreground">
-              <li v-for="(s, i) in steps" :key="s" class="flex gap-3"><span class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[11px] font-bold text-primary">{{ i + 1 }}</span><span><b class="block text-sm font-medium text-foreground">{{ $t(`governance.how.${s}`) }}</b>{{ $t(`governance.how.${s}Body`, { discussion: view.discussion_hours / 24, voting: view.voting_hours / 24 }) }}</span></li>
+              <li v-for="(s, i) in steps" :key="s" class="flex gap-3"><span class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[11px] font-bold text-primary-text">{{ i + 1 }}</span><span><b class="block text-sm font-medium text-foreground">{{ $t(`governance.how.${s}`) }}</b>{{ $t(`governance.how.${s}Body`, { discussion: view.discussion_hours / 24, voting: view.voting_hours / 24 }) }}</span></li>
             </ol>
           </section>
           <router-link to="/community/import" class="block px-1 text-xs font-medium text-muted-foreground hover:text-foreground">{{ $t('governance.trustAnchors') }} →</router-link>

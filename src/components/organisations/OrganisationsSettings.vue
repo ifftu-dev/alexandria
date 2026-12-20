@@ -24,6 +24,7 @@ import { usePanel } from '@/composables/usePanel'
 import { useSettings } from '@/composables/useSettings'
 import { AppButton, AppInput, AppSwitch } from '@/components/ui'
 import PreferenceSourceBadge from '@/components/settings/PreferenceSourceBadge.vue'
+import ApplicationTracker from './ApplicationTracker.vue'
 import OrgRequests from './OrgRequests.vue'
 import OrgAccess from './OrgAccess.vue'
 import RecordDestinations from '@/components/records/RecordDestinations.vue'
@@ -186,6 +187,7 @@ onMounted(async () => {
           {{ t('organisations.settings.interviewsOpen') }}
         </AppButton>
       </div>
+      <ApplicationTracker :cloud-url="cloud" />
       <OrgRequests @shared="accessPanel?.refresh()" />
       <OrgAccess ref="accessPanel" :cloud-url="cloud" />
     </template>

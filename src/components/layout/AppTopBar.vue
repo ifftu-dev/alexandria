@@ -339,7 +339,7 @@ const ownDot = computed(() => {
           :key="pin.id"
           type="button"
           class="pressable inline-flex items-center gap-1 rounded-md border border-border/70 bg-card/80 px-2 py-1 text-xs font-medium text-foreground hover:border-primary/50 hover:text-primary"
-          :class="route.path === pin.path.split('?')[0] ? 'border-primary/60 text-primary bg-primary/5' : ''"
+          :class="route.path === pin.path.split('?')[0] ? 'border-primary/60 text-primary-text bg-primary/5' : ''"
           :title="t(pin.labelKey)"
           @click="router.push(pin.path)"
         >
@@ -444,7 +444,7 @@ const ownDot = computed(() => {
                 :key="opt.value"
                 class="flex items-center gap-2 w-full px-3 py-2 text-sm rounded-md transition-colors text-start"
                 :class="theme === opt.value
-                  ? 'bg-primary/10 text-primary font-medium'
+                  ? 'bg-primary/10 text-primary-text font-medium'
                   : 'text-foreground hover:bg-muted'"
                 role="option"
                 :aria-selected="theme === opt.value"

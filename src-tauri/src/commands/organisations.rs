@@ -15,6 +15,9 @@
 //! that the commands, the background pass and the post-issuance hook all run
 //! the same code without holding the database across the network.
 
+pub mod terms;
+use terms::GrantTerms;
+
 use alexandria_verify::access::{
     self, AccessRequest, GrantAction, GrantStatement, SignedGrantStatement,
 };
@@ -47,9 +50,15 @@ pub const RESEND_AFTER_SECS: i64 = 7 * 86_400;
 
 #[derive(Debug, Clone, Deserialize)]
 struct AccessEnvelope {
+    #[serde(rename = "grantTermsV1")]
+    grant_terms: Option<GrantTerms>,
     request: AccessRequest,
     #[serde(rename = "orgProof")]
     org_proof: Option<OrgProof>,
+    /// The Cloud's id for the organisation. Outside the signed request, so a
+    /// lookup key only (to its openings), never a claim about who asks.
+    #[serde(rename = "orgId", default)]
+    org_id: Option<String>,
 }
 
 /// One skill an organisation asked about, as the learner can answer it.
@@ -68,6 +77,7 @@ pub struct SkillChoice {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AccessRequestItem {
+    pub grant_terms: Option<GrantTerms>,
     pub directory_url: String,
     pub request: AccessRequest,
     pub org_proof: Option<OrgProof>,
@@ -75,13 +85,23 @@ pub struct AccessRequestItem {
     pub skills: Vec<SkillChoice>,
     /// The records part of the request, as the consent screen shows it.
     pub records: Option<RecordShareOffer>,
+    /// The Cloud's id for the organisation, as Cloud lists the request: a
+    /// lookup key only, not part of what the organisation signed.
+    pub cloud_org_id: Option<String>,
 }
 
 /// A grant as the learner sees it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GrantView {
+    pub expires_at: Option<i64>,
     pub grant_id: String,
+    /// The Cloud the grant was sent to.
+    pub cloud_url: String,
+    /// That Cloud's id for the organisation, as it lists the grant; `None`
+    /// when the Cloud did not answer. Used to find the organisation's
+    /// openings, never as who the organisation is.
+    pub org_id: Option<String>,
     pub org_domain: String,
     pub org_name: String,
     pub purpose: String,
@@ -302,6 +322,7 @@ pub fn plan_sync(
         .into_iter()
         // A record-only share has no snapshot to keep current.
         .filter(|g| g.sync && g.revoked_at.is_none() && !g.skill_ids.is_empty())
+        .filter(|g| !terms::expired(&g.grant_id, now_unix))
     {
         // A guardian withdrew it: nothing more goes, even before the revoke
         // reaches the organisation.
@@ -616,12 +637,16 @@ pub async fn org_access_requests(
                 )
                 .await?;
             items.push(AccessRequestItem {
+                grant_terms: envelope.grant_terms,
                 directory_url: cloud.url.clone(),
                 request: envelope.request,
                 org_proof: envelope.org_proof,
                 org,
                 skills,
                 records,
+                cloud_org_id: envelope
+                    .org_id
+                    .filter(|id| uuid::Uuid::parse_str(id).is_ok()),
             });
         }
     }
@@ -635,6 +660,7 @@ pub async fn org_access_requests(
 /// nothing is signed or sent either: the choices are kept and the guardians
 /// are asked to allow them.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn org_grant(
     state: State<'_, AppState>,
     directory_url: String,
@@ -643,6 +669,7 @@ pub async fn org_grant(
     skill_ids: Vec<String>,
     sync: bool,
     records: Option<RecordShareDecision>,
+    grant_terms: Option<GrantTerms>,
 ) -> Result<GrantOutcome, String> {
     let cloud = directory(&state, &directory_url).await?;
     let org = org_trust::check_item(&state, &request, org_proof.as_ref()).await;
@@ -681,6 +708,11 @@ pub async fn org_grant(
             skill_ids,
             sync,
             records,
+            grant_terms: grant_terms
+                .as_ref()
+                .map(serde_json::to_value)
+                .transpose()
+                .map_err(|e| e.to_string())?,
         };
         let subject = did.as_str().to_string();
         let asked = state
@@ -718,7 +750,16 @@ pub async fn org_grant(
         });
     }
     let grant = grant_now(
-        &state, &cloud.url, org_name, org_domain, &request, skill_ids, sync, records, None,
+        &state,
+        &cloud.url,
+        org_name,
+        org_domain,
+        &request,
+        skill_ids,
+        sync,
+        records,
+        grant_terms,
+        None,
     )
     .await?;
     Ok(GrantOutcome::Granted {
@@ -817,6 +858,7 @@ async fn grant_now(
     skill_ids: Vec<String>,
     sync: bool,
     records: Option<RecordShareDecision>,
+    grant_terms: Option<GrantTerms>,
     allowed: Option<guardian_grants::Due>,
 ) -> Result<GrantView, String> {
     let (key, did) = Issuer::from_keystore(&state.keystore)
@@ -826,7 +868,10 @@ async fn grant_now(
     let at = chrono::Utc::now();
     let now_unix = at.timestamp();
     let now = now_rfc3339();
-    let grant_id = uuid::Uuid::new_v4().to_string();
+    let grant_id = match grant_terms {
+        Some(terms) => terms.grant_id(&request.id, &request.purpose, now_unix)?,
+        None => uuid::Uuid::new_v4().to_string(),
+    };
 
     let (approval, statement) = answer(
         request,
@@ -965,8 +1010,20 @@ fn view(
     let field = |name: &str| remote.and_then(|r| r.get(name));
     let guardians =
         guardian_grants::guardians_of(conn, &row.grant_id).map_err(|e| e.to_string())?;
+    let hosted = field("expiresAt")
+        .and_then(Value::as_str)
+        .and_then(|text| chrono::DateTime::parse_from_rfc3339(text).ok())
+        .map(|at| at.timestamp());
+    let expires_at = terms::expiry(&row.grant_id).into_iter().chain(hosted).min();
     Ok(GrantView {
+        expires_at,
         grant_id: row.grant_id,
+        cloud_url: row.cloud_url,
+        org_id: field("org")
+            .and_then(|org| org.get("id"))
+            .and_then(Value::as_str)
+            .filter(|id| uuid::Uuid::parse_str(id).is_ok())
+            .map(str::to_string),
         org_domain: row.org_domain,
         org_name: row.org_name,
         purpose: row.purpose,
@@ -1340,6 +1397,12 @@ async fn finish_grant(
         choices.skill_ids.clone(),
         choices.sync,
         choices.records.clone(),
+        choices
+            .grant_terms
+            .clone()
+            .map(serde_json::from_value)
+            .transpose()
+            .map_err(|e| e.to_string())?,
         Some(allowed.clone()),
     )
     .await
@@ -1441,6 +1504,45 @@ mod tests {
         later.created = 300;
         record_statement(db.conn(), &later).unwrap();
         assert_eq!(grant(db.conn(), "grant-1").unwrap().revoked_at, Some(200));
+    }
+
+    #[test]
+    fn the_cloud_org_id_is_read_beside_the_request_and_on_the_grant() {
+        let envelope: AccessEnvelope = serde_json::from_value(serde_json::json!({
+            "request": {
+                "id": "req-1", "audience": "urn:alexandria:org:acme.example", "nonce": "n",
+                "organization": "Acme", "subject_did": did(), "skill_ids": [], "purpose": "p",
+                "network_id": "preprod", "created_at": 1, "expires_at": 2
+            },
+            "orgProof": null,
+            "orgId": "7c0e8b5e-3f1a-4d2b-9a77-1f1e2d3c4b5a",
+            "somethingNew": true
+        }))
+        .unwrap();
+        assert_eq!(
+            envelope.org_id.as_deref(),
+            Some("7c0e8b5e-3f1a-4d2b-9a77-1f1e2d3c4b5a")
+        );
+
+        let db = db();
+        let remote = |id: &str| serde_json::json!({ "org": { "id": id, "name": "IFFTU" } });
+        let named = remote("7c0e8b5e-3f1a-4d2b-9a77-1f1e2d3c4b5a");
+        let seen = view(db.conn(), &did(), row(true), Some(&named)).unwrap();
+        assert_eq!(
+            seen.org_id.as_deref(),
+            Some("7c0e8b5e-3f1a-4d2b-9a77-1f1e2d3c4b5a")
+        );
+        let odd = remote("not an id");
+        assert_eq!(
+            view(db.conn(), &did(), row(true), Some(&odd))
+                .unwrap()
+                .org_id,
+            None
+        );
+        assert_eq!(
+            view(db.conn(), &did(), row(true), None).unwrap().org_id,
+            None
+        );
     }
 
     #[test]

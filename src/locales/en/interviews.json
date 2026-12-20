@@ -413,7 +413,8 @@
       "chat": "Chat",
       "people": "People",
       "signals": "Signals",
-      "invite": "Invite"
+      "invite": "Invite",
+      "agenda": "Agenda"
     },
     "resize": "Resize call panel",
     "more": "More",

@@ -41,7 +41,7 @@ function respond(decision: 'accept' | 'decline') {
   >
     <header class="flex flex-wrap items-start justify-between gap-2">
       <OrgBadge :org="offer.org" />
-      <span class="shrink-0 rounded-full bg-success/10 px-2 py-0.5 text-xs font-medium text-success">{{ t('interviews.candidate.kind.offer') }}</span>
+      <span class="shrink-0 rounded-full bg-success/10 px-2 py-0.5 text-xs font-medium text-success-text">{{ t('interviews.candidate.kind.offer') }}</span>
     </header>
     <div class="space-y-1">
       <h3 class="text-base font-semibold text-foreground">{{ offer.offer.role_label }}</h3>

@@ -1,0 +1,158 @@
+{
+  "link": {
+    "title": "打开这个职位？",
+    "open": "打开",
+    "body": "此链接来自 {host}，而不是你所在网络的 Cloud。应用会联系它来读取职位信息。不会发送任何关于你的信息。"
+  },
+  "verification": {
+    "unverified": "未验证",
+    "domain_verified": "域名已验证",
+    "entity_verified": "组织已验证",
+    "notStated": "未说明",
+    "deviceChecked": "该域名发布了组织记录",
+    "domainChecked": "本设备已检查域名",
+    "unverifiedNote": "没有人确认过这个组织的名称。",
+    "unverifiedNoteDomain": "没有人确认过这个组织的名称。它自称是 {domain}。"
+  },
+  "facts": {
+    "title": "过去 12 个月",
+    "response": "回复时间",
+    "responseSub": "首次回复中位数",
+    "feedback": "反馈",
+    "feedbackSub": "按时反馈",
+    "noShows": "缺席",
+    "noShowsSub": "雇主缺席",
+    "ofTotal": "{total} 次中 {count} 次",
+    "hours": "{count} 小时 | {count} 小时",
+    "days": "{count} 天 | {count} 天",
+    "notEnough": "面试次数还不够",
+    "notEnoughReplies": "回复数量还不够",
+    "unread": "尚未读取"
+  },
+  "apply": {
+    "close": "关闭"
+  },
+  "gap": {
+    "summary": "概况",
+    "count": {
+      "met": "{count} 项达到 | {count} 项达到",
+      "below": "{count} 项不足 | {count} 项不足",
+      "missing": "{count} 项缺少 | {count} 项缺少",
+      "unknown_skill": "{count} 项未知 | {count} 项未知"
+    },
+    "groupAll": "以下全部",
+    "groupAny": "这 {total} 项中任意一项",
+    "groupAtLeast": "这 {total} 项中任意 {minimum} 项",
+    "groupMet": "已达到 {met} / {minimum}",
+    "priority": {
+      "essential": "核心",
+      "mandatory": "必需",
+      "preferred": "优先",
+      "learnable": "可在工作中学习",
+      "alternative": "可替代"
+    },
+    "asks": "要求",
+    "below": "你的水平 {held} · 要求 {asked}",
+    "missing": "尚无凭证",
+    "unknown": "不在你的技能图谱中"
+  },
+  "page": {
+    "phoneTitle": "机会",
+    "loading": "正在加载职位",
+    "failedTitle": "无法加载这个职位",
+    "failedBody": "该组织的 Cloud 没有响应。没有发送任何关于你的信息。",
+    "goneTitle": "这个职位不可用",
+    "goneBody": "它可能已关闭或被撤回。没有发送任何关于你的信息。",
+    "retry": "重试",
+    "stale": "无法连接该组织的 Cloud。这是 {date} 保存的副本。",
+    "closedBadge": "已关闭",
+    "closed": "已于 {date} 关闭。",
+    "closedWithGoal": "已于 {date} 关闭。你的目标会保留，并标为已关闭。",
+    "goalMade": "“{label}”已成为你的目标之一。",
+    "goalFailed": "无法设为目标：{error}",
+    "details": "详情",
+    "payBasis": {
+      "equity_only": "仅股权",
+      "cofounder": "联合创始人职位"
+    },
+    "payWithBasis": "{basis}：{range}",
+    "payNotStated": "未说明薪酬",
+    "closes": "{date} 截止",
+    "starts": "{date} 开始",
+    "effort": {
+      "hours": "{count} 小时 | {count} 小时",
+      "minutes": "{count} 分钟 | {count} 分钟"
+    },
+    "effortOnly": "约 {time}",
+    "effortStages": "约 {time}，共 {count} 个环节 | 约 {time}，共 {count} 个环节",
+    "gapTitle": "你的技能差距",
+    "gapNote": "在本设备上计算",
+    "noSkills": "这个职位没有列出技能。",
+    "process": "流程",
+    "minutes": "{count} 分钟",
+    "aboutRole": "关于职位",
+    "eligibility": "资格条件",
+    "notice": "变更通知 · {date}",
+    "apply": "申请",
+    "makeGoal": "设为目标",
+    "makeGoalShort": "设为目标",
+    "openGoal": "打开目标",
+    "remove": "移除",
+    "readingNote": "阅读此内容不会让 {org} 知道任何信息。",
+    "applyOffline": "申请需要网络连接。"
+  },
+  "list": {
+    "title": "机会",
+    "subtitle": "你打开过的职位。只有你能看到这个列表。",
+    "loading": "正在加载机会",
+    "failed": "无法加载你的机会",
+    "emptyTitle": "还没有机会",
+    "emptyBody": "打开一个职位链接，或浏览你已有往来的组织。",
+    "browse": "浏览组织",
+    "paste": "粘贴链接",
+    "pasteHint": "粘贴职位链接。它会在这里打开，和点按链接一样。",
+    "pasteInvalid": "这不是职位链接。",
+    "opened": "已打开 · {count}",
+    "remove": "移除 {title}",
+    "removed": "已移除“{title}”。由它创建的目标会保留。",
+    "fromOrgs": "来自你知道的组织",
+    "fromOrgsNote": "你打开过其职位的组织。其余组织见 设置 → 组织。"
+  },
+  "gapPage": {
+    "phoneTitle": "目标",
+    "missingTitle": "本设备没有这个职位的副本",
+    "missingBody": "在本设备上打开职位链接即可查看差距。",
+    "fromOpening": "来自职位 · {org}",
+    "closed": "该职位已于 {date} 关闭。你的目标和差距会保留。",
+    "allMet": "你已按要求的水平具备每项要求的技能。",
+    "gap": "差距",
+    "notScore": "不是匹配分数",
+    "openOpening": "打开职位",
+    "next": "下一步：{name}",
+    "keepLearning": "继续学习",
+    "removeGoal": "移除目标",
+    "private": "只在你的设备上。雇主永远看不到。"
+  },
+  "orgs": {
+    "openings": "职位",
+    "openingsCount": "职位 · {count}",
+    "back": "设置 · 组织",
+    "unnamed": "组织",
+    "failedTitle": "无法访问 {org} 的职位",
+    "failedBody": "对方的 Cloud 没有响应。没有发送任何关于你的信息。",
+    "noneTitle": "目前没有开放职位",
+    "noneBody": "{org} 目前没有发布职位。请稍后再看。",
+    "opened": "已打开",
+    "more": "显示更多",
+    "browsingNote": "浏览不会让 {org} 知道任何关于你的信息。"
+  },
+  "goal": {
+    "fromOpening": "来自职位",
+    "gap": "差距"
+  },
+  "off": {
+    "title": "组织功能已关闭",
+    "body": "关闭期间，本设备不会读取任何职位、组织页面或雇主信息。你保存的职位仍保留在这里。",
+    "settings": "组织设置"
+  }
+}

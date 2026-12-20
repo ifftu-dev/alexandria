@@ -18,7 +18,8 @@
     "classes": "کلاسز",
     "tutoring": "ٹیوشن",
     "children": "بچے",
-    "ask": "پوچھیں"
+    "ask": "پوچھیں",
+    "opportunities": "مواقع"
   },
   "more": {
     "title": "مزید",
@@ -54,7 +55,8 @@
     "guardianAlertsDesc": "آپ کے بچوں کی مدد کی درخواستیں اور زیر التواء سرپرست منظوری۔",
     "guardianProgressEmpty": "ابھی تک کسی بچے کی پیشرفت کا خلاصہ موصول نہیں ہوا۔",
     "guardianAlertsEmpty": "کوئی زیر التواء مدد کی درخواست یا سرپرست الرٹ نہیں ہے۔",
-    "openAllNotifications": "تمام اطلاعات کھولیں"
+    "openAllNotifications": "تمام اطلاعات کھولیں",
+    "opportunitiesDesc": "آپ کے کھولے گئے مواقع، اور ہر ایک تک کا فرق۔"
   },
   "goalsBar": {
     "openSkills": "مہارتیں اور گراف کھولیں",

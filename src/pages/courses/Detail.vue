@@ -674,7 +674,7 @@ function elementTypeLabel(elementType: string): string {
           v-if="enrollment && enrollment.status === 'active'"
           class="cd-mpill cd-mpill--success tabular-nums"
         >
-          <strong class="text-success">{{ progressPercent }}%</strong>
+          <strong class="text-success-text">{{ progressPercent }}%</strong>
           <span>({{ completedCount }}/{{ totalElements }})</span>
         </span>
         <span class="cd-mpill tabular-nums">
@@ -718,7 +718,7 @@ function elementTypeLabel(elementType: string): string {
               {{ $t('courses.detail.skillsCount', { count: course.skill_ids.length }, course.skill_ids.length) }}
             </div>
             <div class="cd-kpi__sub">
-              <span v-if="earnedSkillCount > 0" class="text-success font-medium">
+              <span v-if="earnedSkillCount > 0" class="text-success-text font-medium">
                 {{ $t('courses.detail.earnedCount', { count: earnedSkillCount }) }}
               </span>
               <span v-else-if="totalDurationSeconds > 0">
@@ -766,7 +766,7 @@ function elementTypeLabel(elementType: string): string {
             {{ enrollment ? $t('courses.detail.progressKpi') : $t('courses.detail.statusKpi') }}
           </div>
           <template v-if="enrollment && enrollment.status === 'active'">
-            <div class="cd-kpi__value tabular-nums text-success">
+            <div class="cd-kpi__value tabular-nums text-success-text">
               {{ progressPercent }}%
             </div>
             <div class="mt-1.5 space-y-1">
@@ -779,7 +779,7 @@ function elementTypeLabel(elementType: string): string {
             </div>
           </template>
           <template v-else-if="enrollment && enrollment.status === 'completed'">
-            <div class="cd-kpi__value text-success">{{ $t('courses.leave.statusCompleted') }}</div>
+            <div class="cd-kpi__value text-success-text">{{ $t('courses.leave.statusCompleted') }}</div>
             <div class="cd-kpi__sub tabular-nums">
               {{ $t('courses.detail.progressSummary', { completed: totalElements, total: totalElements }) }}
             </div>

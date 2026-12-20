@@ -498,7 +498,7 @@ async function checkAgain() {
 
       <div v-if="cameraRequired" class="space-y-2 rounded-lg border border-border bg-card p-3 text-sm" data-testid="hosted-camera-gate">
         <p class="text-muted-foreground">{{ $t('learn.assessment.requestCameraNote') }}</p>
-        <p v-if="cameraStream" class="font-medium text-success">{{ $t('learn.assessment.cameraReady') }}</p>
+        <p v-if="cameraStream" class="font-medium text-success-text">{{ $t('learn.assessment.cameraReady') }}</p>
         <AppButton v-else variant="outline" size="sm" :loading="cameraStarting" @click="enableCamera">
           {{ $t('learn.assessment.cameraEnable') }}
         </AppButton>
@@ -616,7 +616,7 @@ async function checkAgain() {
       <p v-if="secondDevice" class="text-sm text-muted-foreground" data-testid="hosted-second-device">{{ secondDevice }}</p>
 
       <div v-if="outcome.issuance.state === 'issued'" class="rounded-lg border border-success/40 bg-success/5 p-3 text-sm" data-testid="hosted-issued">
-        <p class="font-medium text-success">{{ $t('learn.hosted.issued') }}</p>
+        <p class="font-medium text-success-text">{{ $t('learn.hosted.issued') }}</p>
         <p v-if="outcome.issuance.collected !== 'stored' && outcome.issuance.collected !== 'already_present'" class="text-muted-foreground">
           {{ $t('learn.hosted.issuedLater') }}
         </p>

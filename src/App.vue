@@ -30,6 +30,7 @@ import { useDiagnostics } from '@/composables/useDiagnostics'
 import { useDeepLinks } from '@/deeplink/useDeepLinks'
 import { getProfileSessionToken } from '@/composables/profileSession'
 import { useNotifications } from '@/composables/useNotifications'
+import { clearTranscriptChoices } from '@/utils/transcriptChoice'
 import AppOpening from '@/components/auth/AppOpening.vue'
 import AppStartupStatus from '@/components/auth/AppStartupStatus.vue'
 import AppLockScreen from '@/components/auth/AppLockScreen.vue'
@@ -172,6 +173,7 @@ onProfileLocked(async () => {
     diagnostics.resetForProfileLock()
     sentinelView.close()
     clearPendingEvidenceConsent()
+    clearTranscriptChoices()
     clearSettingsCache()
   }
 })

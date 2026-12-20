@@ -279,7 +279,7 @@ describe('Areas 02 & 03: Role-aware Mobile & Desktop Navigation invariants', () 
     expect(reloaded.getTopBarPinnedForRole('instructor')).toEqual(['instructor-inbox'])
     expect(reloaded.desktopLayout.value.sections).toEqual(['skill_graph', 'classrooms', 'tutoring'])
     expect(reloaded.desktopLayout.value.hiddenSections).toEqual(['classrooms'])
-    expect(reloaded.desktopPrimaryNav.value.map(d => d.id)).toEqual(['goals', 'discussions', 'home', 'skills'])
+    expect(reloaded.desktopPrimaryNav.value.map(d => d.id)).toEqual(['goals', 'discussions', 'home', 'skills', 'opportunities'])
     expect(reloaded.getDesktopLayoutForRole('instructor').hidden).toEqual(['community'])
   })
 
@@ -300,7 +300,7 @@ describe('Areas 02 & 03: Role-aware Mobile & Desktop Navigation invariants', () 
     await nav.saveMobileTabsForRole('learner', ['goals', 'discussions', 'community', 'more'])
     expect(nav.mobileTabIds.value).toEqual(['goals', 'discussions', 'community', 'more'])
     expect(nav.moreDestinations.value.map((d) => d.id)).toContain('home')
-    expect(nav.desktopPrimaryNav.value.map((d) => d.id)).toEqual(['home', 'discussions', 'community', 'skills', 'goals'])
+    expect(nav.desktopPrimaryNav.value.map((d) => d.id)).toEqual(['home', 'discussions', 'community', 'skills', 'goals', 'opportunities'])
 
     // Pin desktop top bar shortcuts and hide a sidebar item.
     await nav.saveTopBarPinned(['goals', 'tutoring'])

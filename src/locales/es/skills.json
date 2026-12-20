@@ -229,7 +229,9 @@
     "notEarned": "Aún no obtenido",
     "of": "{step}/{total}",
     "aim": "objetivo {level}",
-    "yourLevel": "Tu nivel"
+    "yourLevel": "Tu nivel",
+    "probes": "Evalúa",
+    "probeLabel": "El panel evalúa {level}, paso {step} de {total}"
   },
   "page": {
     "addEvidence": "Añadir evidencia",

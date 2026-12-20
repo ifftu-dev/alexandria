@@ -244,7 +244,7 @@ onMounted(load)
               <tr v-for="(entry, index) in access?.activity[item.id]" :key="index" class="border-t border-border">
                 <td class="py-1.5 pe-3 text-muted-foreground">{{ new Date(entry.at * 1000).toLocaleTimeString() }}</td>
                 <td class="py-1.5 pe-3"><code class="font-mono">{{ entry.tool }}</code> <span class="text-muted-foreground">{{ entry.detail }}</span></td>
-                <td class="py-1.5" :class="entry.outcome === 'returned' ? 'text-success' : entry.outcome === 'assessment_active' ? 'text-error' : 'text-muted-foreground'">{{ outcomeLabel(entry.outcome) }}</td>
+                <td class="py-1.5" :class="entry.outcome === 'returned' ? 'text-success-text' : entry.outcome === 'assessment_active' ? 'text-error' : 'text-muted-foreground'">{{ outcomeLabel(entry.outcome) }}</td>
               </tr>
             </tbody>
           </table>

@@ -184,7 +184,7 @@ function typeLabel(type: string): string {
         <svg class="h-3.5 w-3.5 text-muted-foreground/60 shrink-0" viewBox="0 0 20 20" fill="currentColor">
           <path d="M7 4a1 1 0 110 2 1 1 0 010-2zm0 5a1 1 0 110 2 1 1 0 010-2zm0 5a1 1 0 110 2 1 1 0 010-2zm6-10a1 1 0 110 2 1 1 0 010-2zm0 5a1 1 0 110 2 1 1 0 010-2zm0 5a1 1 0 110 2 1 1 0 010-2z" />
         </svg>
-        <span class="flex h-5 w-5 items-center justify-center rounded bg-primary/10 text-[10px] font-bold text-primary shrink-0">
+        <span class="flex h-5 w-5 items-center justify-center rounded bg-primary/10 text-[10px] font-bold text-primary-text shrink-0">
           {{ chIdx + 1 }}
         </span>
         <span class="text-sm font-medium text-foreground truncate">{{ chapter.title }}</span>

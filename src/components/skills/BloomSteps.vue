@@ -2,7 +2,9 @@
 // One skill's Bloom level as six steps (Remember … Create). Earned steps are
 // filled, the current level is filled, taller and ringed, later steps are
 // hollow, and the skill's aim is dashed while the learner is below it. The
-// level is always named in text, so nothing depends on colour.
+// level is always named in text, so nothing depends on colour. With `probe`
+// the same steps show the level an interview panel will probe instead of
+// one the learner earned.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { BLOOM_ORDER, bloomName } from '@/utils/bloom'
@@ -14,7 +16,9 @@ const props = withDefaults(defineProps<{
   aim?: number | null
   /** `sm` for rows and chips; `md` also names the aim. */
   size?: 'sm' | 'md'
-}>(), { aim: null, size: 'md' })
+  /** `earned` is the level a panel probes, not one the learner holds. */
+  probe?: boolean
+}>(), { aim: null, size: 'md', probe: false })
 
 const { t } = useI18n()
 const total = BLOOM_ORDER.length
@@ -32,6 +36,9 @@ const steps = computed(() => BLOOM_ORDER.map((level, index) => ({
   aim: aimRank.value === index,
 })))
 const label = computed(() => {
+  if (props.probe && earnedRank.value !== null) {
+    return t('skills.bloomSteps.probeLabel', { level: levelName(earnedRank.value), step: earnedRank.value + 1, total })
+  }
   const level = earnedRank.value === null
     ? t('skills.bloomSteps.labelNone')
     : t('skills.bloomSteps.label', { level: levelName(earnedRank.value), step: earnedRank.value + 1, total })
@@ -45,6 +52,7 @@ const label = computed(() => {
       <i v-for="step in steps" :key="step.level" :class="{ on: step.on, current: step.current, aim: step.aim }" />
     </span>
     <span class="bloom-steps__name" aria-hidden="true">
+      <span v-if="probe && earnedRank !== null" class="bloom-steps__of">{{ t('skills.bloomSteps.probes') }}</span>
       <b>{{ earnedRank === null ? t('skills.bloomSteps.notEarned') : levelName(earnedRank) }}</b>
       <span v-if="earnedRank !== null" class="bloom-steps__of">{{ t('skills.bloomSteps.of', { step: earnedRank + 1, total }) }}</span>
       <span v-if="size === 'md' && aimRank !== null" class="bloom-steps__aim">{{ t('skills.bloomSteps.aim', { level: levelName(aimRank) }) }}</span>
