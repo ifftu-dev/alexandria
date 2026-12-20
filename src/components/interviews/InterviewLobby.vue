@@ -129,6 +129,8 @@ defineExpose({ stop: release })
   :deep([data-testid="call-device-picker"] label) { margin: 0; min-width: 0; }
 }
 @media (max-width: 767px) {
+  /* Phone: the details are a plain section at the page gutter, not a card. */
+  [data-testid="lobby-details"] { border-width: 1px 0 0; border-radius: 0; background: transparent; box-shadow: none; padding: 1rem 0 0; }
   .lobby-action { position: fixed; inset-inline: 0; bottom: 0; z-index: 25; margin: 0; padding: .5rem 1rem max(.5rem, var(--sab, env(safe-area-inset-bottom))); background: var(--app-card); border-top: 1px solid var(--app-border); }
 }
 </style>
