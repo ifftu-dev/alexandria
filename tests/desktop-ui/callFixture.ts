@@ -61,6 +61,16 @@ export async function openCall(page: Page, options: CallOptions = {}) {
     for (const name of names) shown += await stage(page).getByRole('img', { name }).count()
     return shown
   }).toBe(names.length)
+  // The sidebar folds to its rail once the call is live, sliding the content
+  // area left over a few hundred milliseconds. Wait until the content area
+  // holds still for a frame, so layout reads come from the resting call.
+  await expect.poll(() => page.locator('main').first().evaluate(main => new Promise<boolean>((resolve) => {
+    const before = main.getBoundingClientRect()
+    requestAnimationFrame(() => {
+      const after = main.getBoundingClientRect()
+      resolve(after.x === before.x && after.width === before.width)
+    })
+  }))).toBe(true)
   const origin = new URL(page.url()).origin
   return {
     /** Requests that left the dev server (data URLs aside). */
