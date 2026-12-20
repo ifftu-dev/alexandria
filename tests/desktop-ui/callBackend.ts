@@ -172,6 +172,12 @@ export function callBackend(scenario: CallScenario) {
   // times on offer come from the organisation's Cloud through the host.
   const roundLink = { application_id: 'application-fixture', round_id: 'round-fixture' }
   const at = (iso: string, minutes: number) => ({ starts_at: iso, ends_at: new Date(Date.parse(iso) + minutes * 60_000).toISOString() })
+  /** `days` from today at `hour` UTC. */
+  const ahead = (days: number, hour: number) => {
+    const day = new Date()
+    day.setUTCHours(0, 0, 0, 0)
+    return new Date(day.getTime() + days * 86_400_000 + hour * 3_600_000).toISOString()
+  }
   const slot = (slot_id: string, iso: string, state: 'offered' | 'booked') =>
     ({ round_id: roundLink.round_id, slot_id, ...at(iso, 60), zone: 'UTC', state })
   const schedule: InterviewSchedule = {
@@ -181,9 +187,10 @@ export function callBackend(scenario: CallScenario) {
       booked_slot_id: 'slot-booked', interview_id: cloudInterviewId,
       slots: [
         slot('slot-booked', new Date(startedAt).toISOString(), 'booked'),
-        slot('slot-2', '2026-12-08T10:30:00Z', 'offered'),
-        slot('slot-3', '2026-12-08T14:00:00Z', 'offered'),
-        slot('slot-4', '2026-12-09T11:00:00Z', 'offered'),
+        // Offered times lie ahead of today, since the sheet drops past ones.
+        slot('slot-2', ahead(3, 10.5), 'offered'),
+        slot('slot-3', ahead(3, 14), 'offered'),
+        slot('slot-4', ahead(4, 11), 'offered'),
       ],
     }],
   }
@@ -352,7 +359,7 @@ export function callBackend(scenario: CallScenario) {
         return structuredClone(calendar)
       case 'device_calendar_busy':
         if (calendar.permission !== 'granted') throw new Error('file_only: this device offers no calendar to read')
-        return { windows: [at('2026-12-08T13:30:00Z', 90)], skipped: 0 }
+        return { windows: [at(ahead(3, 13.5), 90)], skipped: 0 }
     }
     if (command in answers) return structuredClone(answers[command])
     unexpected.push(command)
