@@ -33,7 +33,7 @@ function opening(id: string, extra: Partial<Opportunity>): Opportunity {
       { mode: 'at_least', minimum: 2, priority: 'preferred', requirements: [{ skill_id: 'p2p', min_bloom: 2 }, { skill_id: 'sql', min_bloom: 2 }, { skill_id: 'a11y', min_bloom: 1 }, { skill_id: 'tx.rust.tauri-mobile', min_bloom: 2 }] },
     ],
     notices: [{ id: 'n1', category: 'process', summary: 'Pairing exercise moved to stage 3.', details: '', effective_at: null, created_at: days(-10) }],
-    domain: 'alexandria.example', verification_level: 'domain_verified', domain_checked_at: days(-1), source: 'link',
+    domain: 'alexandria.example', verification_level: 'domain_verified', domain_checked_at: days(-1), domain_bound_at: days(-1), source: 'link',
     opened_at: days(-2), refreshed_at: days(-1), closed_at: null, ...extra,
   }
 }
@@ -48,7 +48,7 @@ const openings: Opportunity[] = [
   }),
   opening('opp-data', {
     org_id: CLOSED_ORG, cloud_origin: 'https://cloud.openshelf.example', organisation: 'Open Shelf Co-op', title: 'Data engineer', pay_range: '',
-    pay_basis: 'equity_only', location: 'Remote', verification_level: 'unverified', domain: 'openshelf.example', domain_checked_at: null, notices: [],
+    pay_basis: 'equity_only', location: 'Remote', verification_level: 'unverified', domain: 'openshelf.example', domain_checked_at: null, domain_bound_at: null, notices: [],
     opened_at: days(-22), closed_at: days(-3), closes_at: days(-3),
   }),
 ]

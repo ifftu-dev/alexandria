@@ -296,6 +296,9 @@ pub const MIGRATIONS: &[(i64, &str, &str)] = &[
     // applications. Device-local; never synced. See
     // `crate::applications::messages`.
     (89, "hiring_messages", include_str!("hiring_messages.sql")),
+    // Signatures whose signer cannot be confirmed, and no-show reports that
+    // wait for Cloud. See `crate::applications::messages`.
+    (90, "hiring_followups", include_str!("hiring_followups.sql")),
 ];
 
 const MIGRATION_060_INTERVIEW_CONSENT_PROVENANCE: &str = r#"

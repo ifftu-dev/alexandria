@@ -89,6 +89,7 @@ export function mapNotificationToAutomationEvent(
     case 'application_stage_changed':
     case 'application_notice':
     case 'application_closed':
+    case 'application_interview_offered':
     case 'interview_feedback_sent':
     case 'interview_feedback_overdue':
     case 'generic':

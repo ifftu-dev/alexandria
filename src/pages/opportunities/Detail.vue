@@ -47,6 +47,8 @@ const goal = computed(() => (item.value ? opportunities.goalFor(item.value) : un
 const level = computed(() => item.value?.verification_level ?? null)
 const deviceChecked = computed(() =>
   !!item.value?.domain_checked_at && (level.value === 'domain_verified' || level.value === 'entity_verified'))
+/** The domain's own record lists the key the Cloud names for the organisation. */
+const domainBound = computed(() => deviceChecked.value && !!item.value?.domain_bound_at)
 const pay = computed(() => {
   const o = item.value
   if (!o) return ''
@@ -207,7 +209,7 @@ function closeApply() {
             <span v-if="closed" class="badge badge-secondary">{{ t('opportunities.page.closedBadge') }}</span>
             <span v-if="deviceChecked" class="inline-flex items-center gap-1 text-xs text-muted-foreground" data-testid="device-domain-check">
               <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg>
-              {{ t('opportunities.verification.deviceChecked') }}
+              {{ domainBound ? t('opportunities.verification.domainChecked') : t('opportunities.verification.deviceChecked') }}
             </span>
           </div>
           <h1 class="text-xl font-bold tracking-tight text-foreground md:text-2xl">{{ item.title }}</h1>

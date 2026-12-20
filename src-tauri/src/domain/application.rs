@@ -333,6 +333,9 @@ pub enum SignatureState {
     /// The signature checks out against the keys the organisation's domain
     /// lists, over exactly the criteria shown.
     Verified,
+    /// The signature checks out under the key it names, but nothing ties
+    /// that key to the organisation: signed, signer not confirmed.
+    Unconfirmed,
     /// The signature does not check out.
     Failed,
 }
@@ -343,6 +346,7 @@ impl SignatureState {
             Self::None => "none",
             Self::Unchecked => "unchecked",
             Self::Verified => "verified",
+            Self::Unconfirmed => "unconfirmed",
             Self::Failed => "failed",
         }
     }
@@ -351,6 +355,7 @@ impl SignatureState {
         match value {
             "unchecked" => Self::Unchecked,
             "verified" => Self::Verified,
+            "unconfirmed" => Self::Unconfirmed,
             "failed" => Self::Failed,
             _ => Self::None,
         }
@@ -391,8 +396,43 @@ pub struct InterviewRound {
     /// The booked start, when booked.
     pub starts_at: Option<String>,
     pub duration_minutes: i64,
-    /// When this device reported that the employer did not join.
+    /// Where this device's report that the employer did not join stands;
+    /// `None` before one is made.
+    pub no_show: Option<NoShowState>,
+    /// When Cloud recorded that report.
     pub no_show_reported_at: Option<String>,
+}
+
+/// A report that the employer did not join a booked interview.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NoShowState {
+    /// Sent, or waiting to be sent; Cloud has not confirmed it yet. Retried
+    /// on each discovery pass.
+    Pending,
+    /// Cloud recorded it.
+    Reported,
+    /// Cloud answered that this interview already has a no-show recorded.
+    AlreadyRecorded,
+}
+
+impl NoShowState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Pending => "pending",
+            Self::Reported => "reported",
+            Self::AlreadyRecorded => "already_recorded",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "pending" => Some(Self::Pending),
+            "reported" => Some(Self::Reported),
+            "already_recorded" => Some(Self::AlreadyRecorded),
+            _ => None,
+        }
+    }
 }
 
 /// What a learning plan proposes for one feedback criterion.

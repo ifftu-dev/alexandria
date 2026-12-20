@@ -1,6 +1,7 @@
 import { readonly, ref } from 'vue'
 import { useLocalApi } from './useLocalApi'
 import { useSettings } from './useSettings'
+import { clearTranscriptChoicesForApplication } from '@/utils/transcriptChoice'
 import type {
   Application,
   ApplicationDetail,
@@ -33,16 +34,26 @@ export function applicationError(error: unknown): ApplicationError {
   return APPLICATION_ERRORS.find((code) => text.includes(code)) ?? 'application_unavailable'
 }
 
+/** An application that can hold no more interviews. */
+const OVER: readonly Application['state'][] = ['withdraw_pending', 'withdrawn', 'closed']
+
+/** Drop what an application that is over kept on this device for its interviews. */
+function settle(application: Application) {
+  if (OVER.includes(application.state)) clearTranscriptChoicesForApplication(application.id)
+}
+
 export function useApplications() {
   const { invoke } = useLocalApi()
 
   function remember(application: Application) {
+    settle(application)
     const rest = applications.value.filter((a) => a.id !== application.id)
     applications.value = [application, ...rest].sort((a, b) => b.created_at.localeCompare(a.created_at))
   }
 
   async function refresh() {
     applications.value = await invoke<Application[]>('application_list')
+    applications.value.forEach(settle)
     return applications.value
   }
 
@@ -53,7 +64,11 @@ export function useApplications() {
     return detail
   }
 
-  const get = (id: string) => invoke<ApplicationDetail>('application_get', { id })
+  async function get(id: string) {
+    const detail = await invoke<ApplicationDetail>('application_get', { id })
+    settle(detail.application)
+    return detail
+  }
   const save = (id: string, form: ApplicationForm) => invoke<ApplicationDetail>('application_save', { id, form })
   const preview = (id: string, credentialId: string) =>
     invoke<ApplicationSharePreview>('application_share_preview', { id, credentialId })

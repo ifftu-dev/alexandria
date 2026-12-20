@@ -133,17 +133,15 @@ const withdrawals = computed(() =>
 const syncAsk = (grantId: string) =>
   approvals.grantRequests.value.find((r) => r.change === 'keep_in_sync' && r.grant_id === grantId && r.status === 'pending') ?? null
 
-// Openings are listed per Cloud organisation; a grant names its organisation
-// by checked domain and Cloud address, so the link appears once this device
-// has read an opening from the same organisation on the same Cloud.
+// Openings are listed per Cloud organisation. The grant's Cloud names its
+// organisation by id, so the link appears once this device has read an
+// opening from that organisation on that Cloud.
 const known = ref<KnownOrganisation[]>([])
 void invoke<KnownOrganisation[]>('opportunity_known_organisations').then((orgs) => { known.value = orgs }).catch(() => undefined)
 const origin = (url: string) => { try { return new URL(url).origin } catch { return url } }
 function openingsOf(g: GrantView): KnownOrganisation | undefined {
-  const domain = g.orgDomain.trim().toLowerCase()
-  if (!domain || !g.cloudUrl) return undefined
-  return known.value.find((o) => o.domain?.trim().toLowerCase() === domain && origin(o.cloud_origin) === origin(g.cloudUrl)
-    && (o.verification_level === 'domain_verified' || o.verification_level === 'entity_verified'))
+  if (!g.orgId || !g.cloudUrl) return undefined
+  return known.value.find((o) => o.org_id === g.orgId && origin(o.cloud_origin) === origin(g.cloudUrl))
 }
 
 const orgOf = (g: GrantView): OrgCheck => ({ name: g.orgName, domain: g.orgDomain, verified: true, problem: null })

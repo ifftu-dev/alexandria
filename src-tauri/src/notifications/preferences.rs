@@ -150,6 +150,7 @@ pub fn allows_kind(conn: &Connection, kind: NotificationKind) -> bool {
         | K::ApplicationStageChanged
         | K::ApplicationNotice
         | K::ApplicationClosed
+        | K::ApplicationInterviewOffered
         | K::InterviewFeedbackSent
         | K::InterviewFeedbackOverdue => {
             SettingsStore::get(conn, settings::NOTIFICATIONS_COMM_INTERVIEWS)

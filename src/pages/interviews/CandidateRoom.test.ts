@@ -119,7 +119,7 @@ describe('CandidateRoom', () => {
     const box = wrapper.get<HTMLInputElement>('[data-testid=choice-transcript]')
     expect(box.element.checked).toBe(false)
     await box.setValue(true)
-    expect(localStorage.getItem('interview.transcribe.int-1')).toBe('1')
+    expect(JSON.parse(localStorage.getItem('interview.transcribe.int-1') ?? 'null')).toMatchObject({ on: true })
 
     await wrapper.get('[data-testid=join-interview]').trigger('click'); await flushPromises()
     expect(mocks.push).toHaveBeenCalledWith(`/interview-call/room-7?cloud=${encodeURIComponent('http://127.0.0.1:8787')}&application=app-1&round=round-1`)

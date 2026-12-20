@@ -7,6 +7,7 @@
     "signedBy": "Firmado por {name} · {date}",
     "signatureFailed": "La firma de estos comentarios no es válida. Léelos con cuidado.",
     "signatureUnchecked": "La firma de estos comentarios aún no se ha comprobado.",
+    "signatureUnconfirmed": "Firmado, firmante sin confirmar. Este dispositivo no pudo vincular la clave de firma con {org}.",
     "notSigned": "{org} no firmó estos comentarios.",
     "notOwed": "{org} te debe comentarios después de una entrevista. Todavía no debe nada.",
     "dueBy": "Plazo: {date}",
@@ -53,7 +54,9 @@
     "confirmTitle": "¿Informar de que {org} no asistió?",
     "confirmBody": "Alexandria Cloud lo registra a nombre de {org}. Puedes informar una vez por entrevista.",
     "confirm": "Informar",
-    "reported": "Informado el {date}"
+    "reported": "Informado el {date}",
+    "pending": "Enviado. Alexandria Cloud aún no lo ha confirmado; la app lo reintenta en su próxima comprobación.",
+    "alreadyRecorded": "Ya hay una ausencia registrada para esta entrevista."
   },
   "plan": {
     "title": "Plan de aprendizaje a partir de los comentarios",

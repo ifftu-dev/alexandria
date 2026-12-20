@@ -31,7 +31,7 @@ for (const theme of THEMES) for (const [size, viewport] of [['desktop', DESKTOP]
 
     test('an opening shows the gap worked out on this device', async ({ page }) => {
       await openShell(page, '/opportunities/opp-founding', { theme, viewport, opportunities: 'filled' })
-      await expect(page.getByTestId('device-domain-check')).toBeVisible()
+      await expect(page.getByTestId('device-domain-check')).toContainText('Domain checked by this device')
       const gap = page.getByTestId('opportunity-gap')
       await expect(gap).toContainText('3 met')
       await expect(gap).toContainText('2 of 3 met')

@@ -63,7 +63,7 @@
   "transcript": {
     "heading": "Transcripción",
     "choice": "Transcribir lo que digo",
-    "choiceHint": "Solo si todos están de acuerdo. Guardas tu propia copia en este dispositivo. Decir que no no te cuesta nada.",
+    "choiceHint": "El panel ve tu elección. Todavía no se transcribe nada; llegará en una actualización posterior. Decir que no no te cuesta nada.",
     "chosen": "Elegiste: transcribir lo que digo.",
     "notChosen": "Elegiste que no se te transcriba.",
     "coming": "Tu propia copia de la transcripción llegará en una actualización posterior. Puedes cambiar tu elección en Más, Tus elecciones."

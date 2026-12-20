@@ -63,7 +63,7 @@
   "transcript": {
     "heading": "Transcript",
     "choice": "Transcribe what I say",
-    "choiceHint": "Only if everyone agrees. You keep your own copy on this device. Saying no costs you nothing.",
+    "choiceHint": "The panel sees your choice. Nothing is transcribed yet; that comes in a later update. Saying no costs you nothing.",
     "chosen": "You chose: transcribe what I say.",
     "notChosen": "You chose not to be transcribed.",
     "coming": "Your own copy of the transcript comes in a later update. You can change your choice under More, Your choices."

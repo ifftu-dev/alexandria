@@ -40,6 +40,16 @@ function day(iso: string | null | undefined, style: 'short' | 'long' = 'short'):
     : { day: 'numeric', month: 'short' }).format(at)
 }
 
+/** What the device could say about the signature, when it is not verified. */
+const signatureLine = computed(() => {
+  switch (props.feedback?.signature) {
+    case 'failed': return t('hiring.feedback.signatureFailed')
+    case 'unchecked': return t('hiring.feedback.signatureUnchecked')
+    case 'unconfirmed': return t('hiring.feedback.signatureUnconfirmed', { org: props.org })
+    default: return t('hiring.feedback.notSigned', { org: props.org })
+  }
+})
+
 const due = computed(() => props.feedback?.due_at ? new Date(props.feedback.due_at) : null)
 const dueMonth = computed(() => due.value ? new Intl.DateTimeFormat(locale.value, { month: 'short' }).format(due.value) : '')
 const dueDay = computed(() => due.value ? new Intl.DateTimeFormat(locale.value, { day: 'numeric' }).format(due.value) : '')
@@ -65,7 +75,7 @@ const rule = computed(() => {
         <bdi>{{ t('hiring.feedback.signedBy', { name: feedback!.signed_by, date: day(feedback!.sent_at) }) }}</bdi>
       </span>
       <span v-else-if="state === 'sent'" class="text-xs text-muted-foreground" data-testid="feedback-unsigned">
-        {{ feedback!.signature === 'failed' ? t('hiring.feedback.signatureFailed') : feedback!.signature === 'unchecked' ? t('hiring.feedback.signatureUnchecked') : t('hiring.feedback.notSigned', { org }) }}
+        {{ signatureLine }}
         · {{ day(feedback!.sent_at) }}
       </span>
     </div>

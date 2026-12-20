@@ -59,7 +59,6 @@ const checkCamera = ref(false)
 const checkMicrophone = ref(false)
 /** Transcribe what the candidate says. Off until ticked; kept on this device. */
 const allowTranscript = ref(savedTranscriptChoice(String(route.params.id)))
-watch(allowTranscript, value => saveTranscriptChoice(interviewId.value, value))
 const shared = ref<SentIntegrityReport[]>([])
 const retrying = ref(false)
 let timer: number | null = null
@@ -76,6 +75,23 @@ const schedule = ref<InterviewSchedule | null>(null)
 const changingTime = ref(false)
 const calendarSaved = ref(false)
 const bookedRound = computed(() => schedule.value?.rounds.find(round => round.round_id === roundLink.value?.round_id) ?? null)
+
+/** A day after the booked interview's end, when the booking is known. */
+function choiceUntil(): number | null {
+  const round = bookedRound.value
+  const slot = round?.slots.find(s => s.slot_id === round.booked_slot_id)
+  if (!slot) return null
+  const end = Date.parse(slot.ends_at)
+  return Number.isFinite(end) ? end + 24 * 60 * 60 * 1000 : null
+}
+
+// The choice is kept with the application and the end of the interview, so it
+// is cleared when either is over.
+function keepTranscriptChoice() {
+  saveTranscriptChoice(interviewId.value, allowTranscript.value, { application: roundLink.value?.application_id ?? null, until: choiceUntil() })
+}
+watch(allowTranscript, keepTranscriptChoice)
+watch([roundLink, bookedRound], () => { if (allowTranscript.value) keepTranscriptChoice() })
 
 async function findRound() {
   const application = route.query.application

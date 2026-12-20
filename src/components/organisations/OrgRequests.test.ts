@@ -45,6 +45,7 @@ const future = 1_950_000_000
 function accessItem(id: string, org: OrgCheck = verified, created = 300): AccessRequestItem {
   return {
     directoryUrl: CLOUD,
+    cloudOrgId: null,
     request: {
       id, audience: 'urn:alexandria:org:acme.example', nonce: 'n', organization: 'Totally Real Bank',
       subject_did: 'did:peer:4zQmMe', skill_ids: ['skill_big_o', 'skill_graphs'], purpose: 'Backend engineer shortlist',

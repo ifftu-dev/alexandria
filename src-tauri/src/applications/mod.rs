@@ -13,6 +13,7 @@
 
 pub mod messages;
 pub mod portal;
+pub mod signature;
 pub mod store;
 
 use std::collections::BTreeSet;
@@ -779,7 +780,8 @@ async fn follow(
 /// run now (no answer from the domain) stays unchecked and is tried again;
 /// nothing is called verified without it.
 async fn check_signature(ctx: Ctx<'_>, id: &str) {
-    use alexandria_verify::org::{self, OrgProof};
+    use alexandria_verify::org;
+    use signature::Precheck;
     let lookup = id.to_string();
     let Ok(Some((record, proof))) = ctx
         .db("applications.signature", move |c| {
@@ -790,57 +792,67 @@ async fn check_signature(ctx: Ctx<'_>, id: &str) {
         return;
     };
     let lookup = id.to_string();
-    let expected: Option<String> = ctx
+    // The opening's domain, and the signing DID its Cloud names for the
+    // organisation.
+    let (expected, expected_did): (Option<String>, Option<String>) = ctx
         .db("applications.signature.domain", move |c| {
             c.query_row(
-                "SELECT o.domain FROM applications a JOIN opportunities o ON o.id = a.opportunity_id \
-                 WHERE a.id = ?1",
+                "SELECT o.domain, o.org_did FROM applications a \
+                 JOIN opportunities o ON o.id = a.opportunity_id WHERE a.id = ?1",
                 [&lookup],
-                |r| r.get(0),
+                |r| Ok((r.get(0)?, r.get(1)?)),
             )
-            .or(Ok(None))
+            .or(Ok((None, None)))
             .map_err(|e: rusqlite::Error| e.to_string())
         })
         .await
-        .unwrap_or(None);
-    let checked = 'check: {
-        // A proof that does not parse, or names no domain, is not the
-        // organisation's.
-        let Ok(proof) = serde_json::from_value::<OrgProof>(proof) else {
-            break 'check messages::Checked::Failed;
-        };
-        let Ok(domain) = org::normalise_domain(&proof.domain) else {
-            break 'check messages::Checked::Failed;
-        };
-        if record.get("format").and_then(serde_json::Value::as_str) != Some(RECORD_FORMAT)
-            || expected.is_some_and(|e| e != domain)
-        {
-            break 'check messages::Checked::Failed;
+        .unwrap_or((None, None));
+    let verified = |name: String, domain: String| messages::Checked::Verified {
+        name,
+        domain,
+        criteria: messages::criteria(
+            &serde_json::from_value::<Vec<portal::FeedbackCriterionWire>>(
+                record["criteria"].clone(),
+            )
+            .unwrap_or_default(),
+        ),
+    };
+    let checked = match signature::precheck(&record, proof, expected.as_deref()) {
+        Precheck::Failed => messages::Checked::Failed,
+        Precheck::SignerUnconfirmed { signer, domain } => {
+            if expected_did.as_deref() != Some(signer.as_str()) {
+                messages::Checked::Unconfirmed
+            } else {
+                match crate::org_trust::lookup_domain_record(&domain).await {
+                    Ok(found)
+                        if signature::bound(&signer, expected_did.as_deref(), found.as_ref()) =>
+                    {
+                        // Signed by the domain: its own record lists the key.
+                        verified(domain.clone(), domain)
+                    }
+                    Ok(_) => messages::Checked::Unconfirmed,
+                    // The domain did not answer: leave it for next time.
+                    Err(_) => return,
+                }
+            }
         }
-        let Ok(descriptor) = crate::org_trust::refresh_descriptor_for(
-            ctx.executor,
-            ctx.workload,
-            ctx.lease.clone(),
-            &domain,
-            &[proof.verification_method.as_str()],
-        )
-        .await
-        else {
-            // The domain did not answer: leave it unchecked for next time.
-            return;
-        };
-        match org::verify(&record, &proof, &descriptor) {
-            Ok(()) => messages::Checked::Verified {
-                name: descriptor.name.clone(),
-                domain,
-                criteria: messages::criteria(
-                    &serde_json::from_value::<Vec<portal::FeedbackCriterionWire>>(
-                        record["criteria"].clone(),
-                    )
-                    .unwrap_or_default(),
-                ),
-            },
-            Err(_) => messages::Checked::Failed,
+        Precheck::AskDomain { proof, domain } => {
+            let Ok(descriptor) = crate::org_trust::refresh_descriptor_for(
+                ctx.executor,
+                ctx.workload,
+                ctx.lease.clone(),
+                &domain,
+                &[proof.verification_method.as_str()],
+            )
+            .await
+            else {
+                // The domain did not answer: leave it unchecked for next time.
+                return;
+            };
+            match org::verify(&record, &proof, &descriptor) {
+                Ok(()) => verified(descriptor.name.clone(), domain),
+                Err(_) => messages::Checked::Failed,
+            }
         }
     };
     let id = id.to_string();
@@ -851,8 +863,7 @@ async fn check_signature(ctx: Ctx<'_>, id: &str) {
         .await;
 }
 
-/// The format of the interview record an organisation signs.
-pub const RECORD_FORMAT: &str = "alexandria-interview-feedback-v1";
+pub use signature::RECORD_FORMAT;
 
 /// Follow every sent application on a discovery pass. Answers the inbox
 /// rows recorded, for the caller to announce.
@@ -860,7 +871,10 @@ pub(crate) async fn follow_all(ctx: Ctx<'_>) -> News {
     // Nothing is read for applications while organisations are off.
     let on = ctx
         .db("applications.organisations_on", |conn| {
-            Ok(crate::commands::opportunities::organisations_on(conn).is_ok())
+            Ok(crate::settings::SettingsStore::get(
+                conn,
+                crate::settings::registry::keys::ORGANISATIONS_ENABLED,
+            ))
         })
         .await;
     if on != Ok(true) {
@@ -880,7 +894,9 @@ pub(crate) async fn follow_all(ctx: Ctx<'_>) -> News {
 }
 
 /// Report that the employer did not join a booked interview whose start has
-/// passed. One report per interview; nothing is kept unless Cloud records it.
+/// passed. One report per interview. The report is kept before it is sent:
+/// when Cloud cannot be reached it waits, shown as sent and not yet
+/// confirmed, and is sent again on each discovery pass.
 pub(crate) async fn report_no_show(
     ctx: Ctx<'_>,
     id: &str,
@@ -892,25 +908,56 @@ pub(crate) async fn report_no_show(
         .parse()
         .map_err(|_| errors::WRONG_STATE.to_string())?;
     let (id2, round2, at) = (id.to_string(), round.to_string(), now());
-    let title = ctx
-        .db("applications.no_show.check", move |c| {
-            if !messages::no_show_reportable(c, &id2, &round2, &at) {
-                return Err(errors::WRONG_STATE.to_string());
-            }
-            Ok(messages::rounds(c, &id2)?
-                .into_iter()
-                .find(|r| r.round_id == round2)
-                .map(|r| r.title)
-                .unwrap_or_default())
-        })
-        .await?;
-    let recorded_at = portal(&held).report_no_show(round).await.map_err(code)?;
-    let (id2, round2) = (id.to_string(), round.to_string());
-    ctx.db("applications.no_show.keep", move |c| {
-        messages::record_no_show(c, &id2, &round2, &title, &recorded_at)
+    ctx.db("applications.no_show.check", move |c| {
+        if !messages::no_show_reportable(c, &id2, &round2, &at) {
+            return Err(errors::WRONG_STATE.to_string());
+        }
+        messages::mark_no_show_pending(c, &id2, &round2, &at)
     })
     .await?;
+    send_no_show(ctx, &held, round).await?;
     ctx.detail(id).await
+}
+
+/// Send a kept no-show report and keep Cloud's answer. Unreachable leaves it
+/// waiting; a refusal drops it and says why.
+async fn send_no_show(ctx: Ctx<'_>, held: &store::Held, round: Uuid) -> Result<(), String> {
+    let id = held.application.id.clone();
+    let round_id = round.to_string();
+    match portal(held).report_no_show(round).await {
+        Ok(recorded_at) => {
+            let (id2, round2) = (id.clone(), round_id.clone());
+            let title = ctx
+                .db("applications.no_show.title", move |c| {
+                    Ok(messages::rounds(c, &id2)?
+                        .into_iter()
+                        .find(|r| r.round_id == round2)
+                        .map(|r| r.title)
+                        .unwrap_or_default())
+                })
+                .await?;
+            ctx.db("applications.no_show.keep", move |c| {
+                messages::record_no_show(c, &id, &round_id, &title, &recorded_at)
+            })
+            .await
+        }
+        // The interview already has a no-show recorded: by the employer, or
+        // by an earlier send whose answer never arrived.
+        Err(PortalError::Conflict) => {
+            ctx.db("applications.no_show.recorded", move |c| {
+                messages::mark_no_show_already_recorded(c, &id, &round_id)
+            })
+            .await
+        }
+        Err(PortalError::Unavailable) => Ok(()),
+        Err(error) => {
+            ctx.db("applications.no_show.drop", move |c| {
+                messages::drop_no_show(c, &id, &round_id)
+            })
+            .await?;
+            Err(code(error))
+        }
+    }
 }
 
 /// The learning plan from received feedback, worked out on this device.
@@ -948,6 +995,25 @@ pub(crate) async fn retry_pending(ctx: Ctx<'_>) -> Result<usize, String> {
         let held = ctx.held(&id).await?;
         let revoked = send_revokes(ctx, &held).await;
         if withdrawn.is_err() || revoked.is_err() {
+            waiting += 1;
+        }
+    }
+    let no_shows = ctx
+        .db("applications.no_show.pending", messages::pending_no_shows)
+        .await?;
+    for (id, round) in no_shows {
+        let (Ok(held), Ok(round)) = (ctx.held(&id).await, round.parse::<Uuid>()) else {
+            continue;
+        };
+        // Refusals are dropped inside; only a report still waiting counts.
+        let _ = send_no_show(ctx, &held, round).await;
+        let (id2, round2) = (id.clone(), round.to_string());
+        let still = ctx
+            .db("applications.no_show.still", move |c| {
+                Ok(messages::pending_no_shows(c)?.contains(&(id2.clone(), round2.clone())))
+            })
+            .await?;
+        if still {
             waiting += 1;
         }
     }

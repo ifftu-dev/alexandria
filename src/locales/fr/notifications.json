@@ -85,6 +85,10 @@
       "title": "Candidature clôturée",
       "body": "Une candidature a été clôturée."
     },
+    "application_interview_offered": {
+      "title": "Entretien proposé",
+      "body": "Une offre à laquelle vous avez postulé vous propose un entretien. Choisissez un créneau."
+    },
     "interview_feedback_sent": {
       "title": "Retour d'entretien",
       "body": "Un retour sur un entretien est arrivé."

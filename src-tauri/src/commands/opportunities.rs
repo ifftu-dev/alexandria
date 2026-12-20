@@ -227,6 +227,32 @@ pub struct Listing {
     pub notices: Vec<ChangeNotice>,
     pub domain: Option<String>,
     pub verification_level: Option<VerificationLevel>,
+    /// The verified domain and signing DID the Cloud names for the
+    /// organisation (`organisationIdentity`); `None` until it has both.
+    #[serde(default)]
+    pub identity: Option<OrgIdentity>,
+}
+
+/// How the organisation behind a listing can be checked against its own
+/// domain: the domain, and the key its Alexandria record should list. A
+/// claim by the Cloud until this device finds the key in that record.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OrgIdentity {
+    pub domain: String,
+    pub did: String,
+}
+
+/// `organisationIdentity`, when it names a domain and a DID.
+fn identity_from_wire(value: Option<&Value>) -> Option<OrgIdentity> {
+    let value = value?;
+    let domain = alexandria_verify::org::normalise_domain(value.get("domain")?.as_str()?).ok()?;
+    let did = value.get("did")?.as_str()?.trim();
+    (did.starts_with("did:") && did.len() <= 512 && !did.chars().any(char::is_whitespace)).then(
+        || OrgIdentity {
+            domain,
+            did: did.to_string(),
+        },
+    )
 }
 
 /// The listing's scalar facts, stored together.
@@ -371,6 +397,7 @@ pub fn listing_from_wire(value: &Value, link: &ListingRef) -> Result<Listing, St
         notices,
         domain,
         verification_level,
+        identity: identity_from_wire(value.get("organisationIdentity")),
     })
 }
 
@@ -571,7 +598,7 @@ pub async fn fetch_directory(
 
 const COLUMNS: &str = "id, cloud_origin, org_id, listing_id, version_id, revision, organisation, \
      title, details_json, stages_json, groups_json, notices_json, domain, verification_level, \
-     domain_checked_at, source, opened_at, refreshed_at, closed_at";
+     domain_checked_at, source, opened_at, refreshed_at, closed_at, domain_bound_at";
 
 fn to_json<T: Serialize>(value: &T) -> Result<String, String> {
     serde_json::to_string(value).map_err(|e| e.to_string())
@@ -616,6 +643,7 @@ fn row_to_opportunity(r: &rusqlite::Row) -> rusqlite::Result<Opportunity> {
         opened_at: r.get(16)?,
         refreshed_at: r.get(17)?,
         closed_at: r.get(18)?,
+        domain_bound_at: r.get(19)?,
     })
 }
 
@@ -725,6 +753,23 @@ pub fn store_listing(
     )
     .map_err(|e| e.to_string())?;
     Ok(id)
+}
+
+/// Keep the DID the Cloud names for the opportunity's organisation, and when
+/// this device found it listed by the organisation's domain (`None` when it
+/// did not, which clears an earlier finding).
+pub fn set_identity(
+    conn: &Connection,
+    id: &str,
+    did: Option<&str>,
+    bound_at: Option<&str>,
+) -> Result<(), String> {
+    conn.execute(
+        "UPDATE opportunities SET org_did = ?2, domain_bound_at = ?3 WHERE id = ?1",
+        params![id, did, bound_at],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
 }
 
 /// The listing is closed or gone: keep the copy, marked closed once.
@@ -944,24 +989,51 @@ where
         .await
 }
 
-/// This device's own check of the domain the organisation's Cloud states:
-/// the domain publishes an organisation record in DNS, and the page says
-/// exactly that. Only a stated, domain-verified (or better) organisation is
-/// checked.
-async fn domain_check(state: &State<'_, AppState>, listing: &Listing) -> Option<String> {
-    let domain = listing.domain.as_deref()?;
+/// What this device found in the domain's own DNS record.
+#[derive(Debug, Default)]
+struct DomainCheck {
+    /// The domain publishes an Alexandria organisation record.
+    checked_at: Option<String>,
+    /// That record lists the DID the Cloud names for the organisation.
+    bound_at: Option<String>,
+}
+
+/// This device's own check of the domain the organisation's Cloud states.
+/// Only a stated, domain-verified (or better) organisation is checked. The
+/// domain is checked by this device only when its record lists the signing
+/// DID the Cloud names for the organisation; a record that does not, or a
+/// listing that names no DID, says only that the domain publishes a record.
+async fn domain_check(listing: &Listing) -> DomainCheck {
+    let Some(domain) = listing.domain.as_deref() else {
+        return DomainCheck::default();
+    };
     if !matches!(
         listing.verification_level,
         Some(VerificationLevel::DomainVerified | VerificationLevel::EntityVerified)
     ) {
-        return None;
+        return DomainCheck::default();
     }
-    match crate::org_trust::refresh_descriptor(state, domain, &[]).await {
-        Ok(_) => Some(now_rfc3339()),
+    match crate::org_trust::lookup_domain_record(domain).await {
+        Ok(Some(record)) => judge_domain(listing, &record, &now_rfc3339()),
+        Ok(None) => DomainCheck::default(),
         Err(error) => {
             log::debug!("opportunity domain check for {domain}: {error}");
-            None
+            DomainCheck::default()
         }
+    }
+}
+
+fn judge_domain(
+    listing: &Listing,
+    record: &crate::org_trust::DomainRecord,
+    now: &str,
+) -> DomainCheck {
+    let bound = listing.identity.as_ref().is_some_and(|i| {
+        Some(i.domain.as_str()) == listing.domain.as_deref() && record.lists(&i.did)
+    });
+    DomainCheck {
+        checked_at: Some(now.to_string()),
+        bound_at: bound.then(|| now.to_string()),
     }
 }
 
@@ -996,12 +1068,26 @@ async fn read_and_store(
         Err(_) => (None, None),
     };
     if listing.domain.is_none() {
-        listing.domain = facts_domain;
+        listing.domain =
+            facts_domain.or_else(|| listing.identity.as_ref().map(|i| i.domain.clone()));
     }
-    let checked = domain_check(state, &listing).await;
+    let checked = domain_check(&listing).await;
     on_db(state, "opportunity.store", move |db| {
         let now = now_rfc3339();
-        let id = store_listing(db.conn(), &link, &listing, source, checked.as_deref(), &now)?;
+        let id = store_listing(
+            db.conn(),
+            &link,
+            &listing,
+            source,
+            checked.checked_at.as_deref(),
+            &now,
+        )?;
+        let did = listing
+            .identity
+            .as_ref()
+            .filter(|i| Some(i.domain.as_str()) == listing.domain.as_deref())
+            .map(|i| i.did.as_str());
+        set_identity(db.conn(), &id, did, checked.bound_at.as_deref())?;
         if let Some(facts) = facts {
             store_facts(db.conn(), &link.cloud_origin, &facts)?;
         }
@@ -1327,6 +1413,57 @@ mod tests {
         let mut other = wire("2027-01-15T00:00:00Z");
         other["id"] = json!("2b6a2f44-1d4c-4f5e-8a7b-2c3d4e5f6a7b");
         assert!(listing_from_wire(&other, &link("https://c.example")).is_err());
+    }
+
+    #[test]
+    fn the_domain_is_checked_by_this_device_only_when_it_lists_the_named_did() {
+        const DID: &str = "did:key:z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z";
+        let record = |key: &str| {
+            crate::org_trust::domain_record(&[format!("v=alexandria-org1; key={key}")]).unwrap()
+        };
+        let read = |identity: Value| {
+            let mut value = wire("2027-01-15T00:00:00Z");
+            value["organisationIdentity"] = identity;
+            let mut listing = listing_from_wire(&value, &link("https://c.example")).unwrap();
+            listing.domain = Some("kestrel.example".into());
+            listing
+        };
+        let named = read(json!({ "domain": "Kestrel.Example", "did": DID }));
+        assert_eq!(
+            named.identity,
+            Some(OrgIdentity {
+                domain: "kestrel.example".into(),
+                did: DID.into()
+            })
+        );
+
+        let lists = judge_domain(&named, &record(DID), "now");
+        assert_eq!(lists.checked_at.as_deref(), Some("now"));
+        assert_eq!(lists.bound_at.as_deref(), Some("now"));
+
+        let other = judge_domain(&named, &record("did:key:z6MkOther"), "now");
+        assert_eq!(other.checked_at.as_deref(), Some("now"));
+        assert_eq!(other.bound_at, None, "a record listing another key");
+
+        let unnamed = read(Value::Null);
+        assert_eq!(unnamed.identity, None);
+        assert_eq!(judge_domain(&unnamed, &record(DID), "now").bound_at, None);
+
+        let elsewhere = read(json!({ "domain": "other.example", "did": DID }));
+        assert_eq!(
+            judge_domain(&elsewhere, &record(DID), "now").bound_at,
+            None,
+            "an identity for another domain"
+        );
+
+        for bad in [
+            json!({ "domain": "kestrel.example", "did": "key z6Mk" }),
+            json!({ "domain": "kestrel.example" }),
+            json!({ "did": DID }),
+            json!("kestrel.example"),
+        ] {
+            assert_eq!(read(bad).identity, None);
+        }
     }
 
     #[test]

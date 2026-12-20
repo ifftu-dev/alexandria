@@ -63,7 +63,7 @@
   "transcript": {
     "heading": "Transcription",
     "choice": "Transcrire ce que je dis",
-    "choiceHint": "Seulement si tout le monde est d’accord. Vous gardez votre propre copie sur cet appareil. Dire non ne vous coûte rien.",
+    "choiceHint": "Le jury voit votre choix. Rien n’est encore transcrit ; cela arrive dans une prochaine mise à jour. Dire non ne vous coûte rien.",
     "chosen": "Votre choix : transcrire ce que je dis.",
     "notChosen": "Vous avez choisi de ne pas être transcrit.",
     "coming": "Votre propre copie de la transcription arrive dans une prochaine mise à jour. Vous pouvez changer votre choix dans Plus, Vos choix."

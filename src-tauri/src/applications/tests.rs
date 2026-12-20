@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use super::*;
 use crate::db::Database;
-use crate::domain::application::SharePhase;
+use crate::domain::application::{NoShowState, SharePhase, SignatureState};
 use crate::profile::operations::ProfileOperations;
 use crate::settings::{registry::keys, SettingsStore};
 
@@ -38,6 +38,8 @@ struct Portal {
     rounds: Vec<Value>,
     feedback: Option<Value>,
     no_shows: Vec<String>,
+    /// Answer no-show reports with 503 while set.
+    refuse_no_show: bool,
     requests: Vec<(String, Value)>,
 }
 
@@ -102,6 +104,7 @@ impl Portal {
                            "country": null, "criteria": [], "signature": null})
                 }),
             ),
+            ("interview-no-show", _) if self.refuse_no_show => (503, json!({})),
             ("interview-no-show", _) => {
                 let round = body["roundId"].as_str().unwrap_or_default().to_string();
                 if self.no_shows.contains(&round) {
@@ -721,4 +724,167 @@ async fn nothing_is_followed_while_organisations_are_off() {
         .await
         .unwrap();
     assert_eq!(follow_all(f.ctx()).await.len(), 1);
+}
+
+/// Feedback as Cloud sends it with its signed record and proof.
+fn signed_feedback(record: &Value, proof: &Value) -> Value {
+    json!({"sent": true, "sentAt": "2026-12-22T10:00:00Z", "workingDays": 5,
+           "dueAt": "2026-12-25T00:00:00Z", "country": null,
+           "criteria": record["criteria"].clone(),
+           "signature": {"record": record, "proof": proof}})
+}
+
+#[tokio::test]
+async fn feedback_cloud_signs_today_shows_as_signed_with_its_signer_not_confirmed() {
+    let f = Fixture::new(true).await;
+    let (id, _) = f.submitted().await;
+    let signed: Value =
+        serde_json::from_str(include_str!("testdata/cloud_signed_feedback.json")).unwrap();
+    f.portal.lock().unwrap().feedback = Some(signed_feedback(&signed["record"], &signed["proof"]));
+    let (detail, _) = sync(f.ctx(), &id).await.unwrap();
+    let feedback = detail.feedback.unwrap();
+    assert_eq!(feedback.signature, SignatureState::Unconfirmed);
+    assert_eq!(feedback.signed_by, None, "never named as the organisation");
+
+    // The same record changed after signing is not signed at all.
+    let mut changed = signed["record"].clone();
+    changed["criteria"][0]["evidence"] = json!("Wrote nothing.");
+    f.portal.lock().unwrap().feedback = Some(signed_feedback(&changed, &signed["proof"]));
+    let (detail, _) = sync(f.ctx(), &id).await.unwrap();
+    assert_eq!(detail.feedback.unwrap().signature, SignatureState::Failed);
+}
+
+#[tokio::test]
+async fn feedback_signed_with_a_key_the_domain_lists_is_signed_by_the_organisation() {
+    use alexandria_verify::org;
+    let f = Fixture::new(true).await;
+    let (id, _) = f.submitted().await;
+    let key = alexandria_verify::vc::sign::HybridSigningKey::from_ed25519_derived(
+        ed25519_dalek::SigningKey::from_bytes(&[5; 32]),
+    );
+    let record = json!({
+        "format": RECORD_FORMAT, "audience": org::audience("acme.example"),
+        "organization": "Acme Robotics", "applicationId": ROUND,
+        "interviewCompletedAt": "2026-12-18T10:00:00Z", "dueAt": "2026-12-25T00:00:00Z",
+        "workingDays": 5, "sentAt": "2026-12-22T10:00:00Z",
+        "criteria": [{"skillId": "sk_rust", "shownLevel": 2, "askedLevel": 3,
+                      "result": "partly", "evidence": "Needed one hint."}]});
+    let proof = org::sign(&record, "acme.example", &key, "2026-12-22T10:00:00Z").unwrap();
+    let descriptor = org::OrgDescriptor {
+        format: org::DESCRIPTOR_FORMAT.into(),
+        domain: "acme.example".into(),
+        name: "Acme Robotics".into(),
+        keys: vec![proof.verification_method.clone()],
+    };
+    f.ctx()
+        .db("test.descriptor", move |c| {
+            crate::org_trust::store(c, &descriptor, chrono::Utc::now().timestamp())
+        })
+        .await
+        .unwrap();
+    f.portal.lock().unwrap().feedback = Some(signed_feedback(
+        &record,
+        &serde_json::to_value(&proof).unwrap(),
+    ));
+    let (detail, _) = sync(f.ctx(), &id).await.unwrap();
+    let feedback = detail.feedback.unwrap();
+    assert_eq!(feedback.signature, SignatureState::Verified);
+    assert_eq!(feedback.signed_by.as_deref(), Some("Acme Robotics"));
+    assert_eq!(feedback.signed_domain.as_deref(), Some("acme.example"));
+}
+
+async fn round_state(f: &Fixture, id: &str) -> Option<NoShowState> {
+    f.ctx().detail(id).await.unwrap().rounds[0].no_show
+}
+
+#[tokio::test]
+async fn a_no_show_cloud_cannot_take_now_waits_and_is_sent_again() {
+    let f = Fixture::new(true).await;
+    let (id, _) = f.submitted().await;
+    f.portal.lock().unwrap().rounds = vec![booked_round("2026-12-01T10:00:00Z")];
+    sync(f.ctx(), &id).await.unwrap();
+    f.portal.lock().unwrap().refuse_no_show = true;
+    let detail = report_no_show(f.ctx(), &id, ROUND).await.unwrap();
+    assert_eq!(detail.rounds[0].no_show, Some(NoShowState::Pending));
+    assert_eq!(detail.rounds[0].no_show_reported_at, None);
+    assert_eq!(
+        report_no_show(f.ctx(), &id, ROUND).await.unwrap_err(),
+        errors::WRONG_STATE,
+        "one report per interview, waiting or not"
+    );
+    assert_eq!(retry_pending(f.ctx()).await.unwrap(), 1);
+    assert_eq!(round_state(&f, &id).await, Some(NoShowState::Pending));
+
+    f.portal.lock().unwrap().refuse_no_show = false;
+    assert_eq!(retry_pending(f.ctx()).await.unwrap(), 0);
+    let detail = f.ctx().detail(&id).await.unwrap();
+    assert_eq!(detail.rounds[0].no_show, Some(NoShowState::Reported));
+    assert!(detail.rounds[0].no_show_reported_at.is_some());
+    assert_eq!(f.portal.lock().unwrap().no_shows, [ROUND]);
+}
+
+#[tokio::test]
+async fn a_no_show_the_interview_already_has_is_shown_as_recorded() {
+    let f = Fixture::new(true).await;
+    let (id, _) = f.submitted().await;
+    f.portal.lock().unwrap().rounds = vec![booked_round("2026-12-01T10:00:00Z")];
+    // The employer recorded a no-show for this interview first.
+    f.portal.lock().unwrap().no_shows = vec![ROUND.to_string()];
+    sync(f.ctx(), &id).await.unwrap();
+    let detail = report_no_show(f.ctx(), &id, ROUND).await.unwrap();
+    assert_eq!(detail.rounds[0].no_show, Some(NoShowState::AlreadyRecorded));
+    assert!(
+        !detail
+            .messages
+            .iter()
+            .any(|m| m.kind.as_str() == "no_show_reported"),
+        "not told as the learner's own report"
+    );
+    assert_eq!(retry_pending(f.ctx()).await.unwrap(), 0);
+}
+
+#[tokio::test]
+async fn a_no_show_whose_answer_was_lost_is_recorded_on_the_retry() {
+    let f = Fixture::new(true).await;
+    let (id, _) = f.submitted().await;
+    f.portal.lock().unwrap().rounds = vec![booked_round("2026-12-01T10:00:00Z")];
+    sync(f.ctx(), &id).await.unwrap();
+    f.portal.lock().unwrap().refuse_no_show = true;
+    report_no_show(f.ctx(), &id, ROUND).await.unwrap();
+    // Cloud took the report, but its answer never reached this device.
+    {
+        let mut portal = f.portal.lock().unwrap();
+        portal.refuse_no_show = false;
+        portal.no_shows.push(ROUND.to_string());
+    }
+    assert_eq!(retry_pending(f.ctx()).await.unwrap(), 0);
+    assert_eq!(
+        round_state(&f, &id).await,
+        Some(NoShowState::AlreadyRecorded)
+    );
+}
+
+#[tokio::test]
+async fn an_offered_interview_reaches_the_inbox_once() {
+    let f = Fixture::new(true).await;
+    let (id, _) = f.submitted().await;
+    let mut offered = booked_round("2027-01-10T10:00:00Z");
+    offered["status"] = json!("offered");
+    offered["bookedSlotId"] = Value::Null;
+    f.portal.lock().unwrap().rounds = vec![offered];
+    let (detail, news) = sync(f.ctx(), &id).await.unwrap();
+    assert!(detail
+        .messages
+        .iter()
+        .any(|m| m.kind.as_str() == "interview_offered"));
+    assert_eq!(news.len(), 1);
+    let (_, news) = sync(f.ctx(), &id).await.unwrap();
+    assert!(news.is_empty());
+    assert_eq!(
+        notifications(&f).await,
+        [(
+            "application_interview_offered".to_string(),
+            format!("/applications/{id}")
+        )]
+    );
 }

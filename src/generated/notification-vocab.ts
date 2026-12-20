@@ -22,6 +22,7 @@ export const NOTIFICATION_KINDS = [
   "application_stage_changed",
   "application_notice",
   "application_closed",
+  "application_interview_offered",
   "interview_feedback_sent",
   "interview_feedback_overdue",
   "generic",

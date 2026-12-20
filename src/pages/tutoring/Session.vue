@@ -27,6 +27,7 @@ import { callHome, callSurface, callWording, sharesInvites } from '@/utils/callK
 import { useCallDevices } from '@/composables/useCallDevices'
 import CallDevicePicker from '@/components/live/CallDevicePicker.vue'
 import InterviewAgenda from '@/components/interviews/InterviewAgenda.vue'
+import { clearTranscriptChoice } from '@/utils/transcriptChoice'
 import { useInterviewBooking } from '@/composables/useInterviewBooking'
 import type { CallPanel } from '@/utils/callKinds'
 import type { InterviewAgenda as Agenda, InterviewRoundLink } from '@/types'
@@ -373,9 +374,12 @@ async function finishCheck(): Promise<boolean> {
   return next !== null
 }
 
-// The panel can end the room too; the check ends with it.
+// The panel can end the room too; the check ends with it, and so does the
+// candidate's transcript choice for this interview.
 watch(sessionEnded, (ended) => {
-  if (ended) void finishCheck()
+  if (!ended) return
+  if (interviewId.value) clearTranscriptChoice(interviewId.value)
+  void finishCheck()
 })
 
 // The candidate's interview is over once they leave or the panel ends it.

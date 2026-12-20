@@ -231,7 +231,9 @@ watch(id, () => { void load() }, { immediate: true })
             <InterviewRoundCard :application-id="app.id" />
             <section v-for="round in missed" :key="round.round_id" class="card app-section space-y-2 p-4" data-testid="no-show">
               <p class="text-sm font-semibold text-foreground" dir="auto">{{ round.title || t('hiring.messages.interview') }}</p>
-              <p v-if="round.no_show_reported_at" class="text-xs text-muted-foreground">{{ t('hiring.noShow.reported', { date: when(round.no_show_reported_at) }) }}</p>
+              <p v-if="round.no_show === 'reported'" class="text-xs text-muted-foreground">{{ t('hiring.noShow.reported', { date: when(round.no_show_reported_at) }) }}</p>
+              <AppAlert v-else-if="round.no_show === 'pending'" variant="warning" data-testid="no-show-pending">{{ t('hiring.noShow.pending') }}</AppAlert>
+              <p v-else-if="round.no_show === 'already_recorded'" class="text-xs text-muted-foreground" data-testid="no-show-already">{{ t('hiring.noShow.alreadyRecorded') }}</p>
               <template v-else>
                 <p class="rounded-lg bg-muted/50 px-3 py-2 text-xs text-foreground">{{ t('hiring.noShow.started', { time: time(round.starts_at), org }) }}</p>
                 <AppButton class="max-md:min-h-11 w-full" variant="outline" :loading="busy === `noshow:${round.round_id}`" data-testid="report-no-show" @click="reporting = round">

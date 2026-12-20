@@ -64,6 +64,17 @@
       ]
     },
     {
+      "identifier": "fs:allow-read-text-file",
+      "comment": [
+        "No paths of its own: it reads only a file the person has just picked in the",
+        "native picker, which the dialog plugin adds to the fs scope for that one",
+        "file (iOS hands back a copy inside the app's sandbox; Android a content://",
+        "URI the picker granted). One caller, useInterviewBooking.ts, reading a",
+        "calendar (.ics) file for busy times."
+      ],
+      "allow": []
+    },
+    {
       "identifier": "fs:allow-stat",
       "comment": [
         "Same scope as fs:allow-read-file: useSkillBootstrap.ts checks a picked",

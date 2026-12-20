@@ -761,7 +761,8 @@ fn provisional_notifications_upgrade_preserves_data_and_backfills_call_kinds() {
             (86, "demo_governance".into()),
             (87, "opportunities".into()),
             (88, "applications".into()),
-            (89, "hiring_messages".into())
+            (89, "hiring_messages".into()),
+            (90, "hiring_followups".into())
         ]
     );
     let applied_at: String = db
