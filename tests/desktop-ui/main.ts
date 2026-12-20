@@ -777,7 +777,9 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
   const path = params.get('seat') === 'candidate' && lobbyParam ? '/interview-room/fixture'
     : params.get('missing') === '1' ? '/panel/missing' : backend.path
   // Memory history doesn't populate the browser history adapter's back link.
-  await router.push({ path, state: { back: '/previous' } })
+  // Resolve first: an object push ignores a query written into `path`.
+  const target = router.resolve(path)
+  await router.push({ path: target.path, query: target.query, state: { back: '/previous' } })
   // As in `App.vue`, the layout is the root and fills the window.
   createApp({ render: () => h(AppLayout, null, { default: () => h(RouterView) }) }).use(i18n).use(router).mount('#app')
   Object.assign(window, { callFixture: {
