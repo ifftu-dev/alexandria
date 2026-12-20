@@ -48,9 +48,9 @@ trees and audit paths, so issuers and verifiers share one implementation.
 `VerifiableCredential.proof` is a JSON Data Integrity proof set (an array of
 `DataIntegrityProof` objects). Every issuer and subject uses a four-key DIF
 `did:peer:4` identity (`#key-ed25519`, `#key-mldsa65`, reserve `#key-slhdsa192s`,
-and `#key-xwing`), carrying `issuerDidDocument` (or a bundle's `did_documents`
-entry) so short-form `did:peer:4zQm...` identifiers verify offline via
-SHA2-256 multihash. Built-in cryptosuites live in `SuiteRegistry`:
+and `#key-xwing`), carrying `issuerDidDocument` (or, inside a bundle, a
+reference to its `did_documents` entry) so short-form `did:peer:4zQm...`
+identifiers verify offline via SHA2-256 multihash. Built-in cryptosuites live in `SuiteRegistry`:
 
 - **`eddsa-jcs-2022`** (W3C VC-DI-EdDSA 1.0): JCS, SHA-256, Ed25519
   (`#key-ed25519`, multicodec `0xed` / `0xed 0x01`), multibase base58btc (`z`).
@@ -102,7 +102,13 @@ and a `BundleStore` built from it; `OpenedBundle::verify` checks every
 credential against that store. Bundles carry `did_documents` (long-form
 `did:peer:4zQm...:z...` documents, hash-verified on open) alongside credentials
 and `status_list_credentials` so short-form `did:peer:4` issuers verify offline
-even if a credential omits `issuerDidDocument`. A bundle comes from the person presenting it,
+even if a credential omits `issuerDidDocument`. Each issuer's document is
+carried once: `CredentialBundle::carry_documents_once` moves attached documents
+into `did_documents` and leaves the issuer's short DID in `issuerDidDocument`,
+and opening restores the document before verifying, so every credential and
+list is checked as the exact document its issuer signed. A reference whose
+document the bundle does not carry leaves the issuer key missing. A bundle
+comes from the person presenting it,
 so a list in `status_list_credentials` counts for a credential only when its
 proof verifies, its issuer is the credential's issuer, its `id` is the list the
 credential's status entry names, and its purpose is the entry's purpose. A list

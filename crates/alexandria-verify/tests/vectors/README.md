@@ -299,7 +299,10 @@ proof verifies against the `#key-ed25519` key committed in its issuer's
 hash-verified `did:peer:4` document (carried on the list, on a credential's
 `issuerDidDocument`, or in `did_documents`), its issuer is the credential's
 issuer, its `id` is the list the credential's status entry names, and its
-`statusPurpose` is the entry's purpose. A list document present under that
+`statusPurpose` is the entry's purpose. A format 2.0 bundle carries each
+issuer's document once, in `did_documents`; its credentials and lists keep the
+issuer's short DID in `issuerDidDocument` as a reference, and a reader restores
+the document before verifying. A list document present under that
 `id` that fails any of them is pending with `status_list_unavailable`
 (`suspension_list_unavailable`); an absent list, including one carried only as
 an unsigned `status_lists` row in a format 1.0 bundle, is pending with
@@ -319,6 +322,7 @@ read for the credential.
 | `08-one-bad-list-among-several` | Three credentials, one naming an altered list; only that one is pending |
 | `09-list-signed-by-another-key` | The list names the credential's issuer but another key signed it; pending with `status_list_unavailable` |
 | `10-legacy-signed-document` | Format 1.0 with a clearing row and the issuer's signed document with the bit set; the row is not read, rejected |
+| `11-issuer-document-not-carried` | The credential and both lists refer to their issuer's document, which `did_documents` does not carry; pending with `status_list_unavailable`, `suspension_list_unavailable` and `issuer_key_missing` |
 
 `tests/bundle_vectors.rs` runs them against `alexandria_verify::bundle`, and
 the app's demo verifier (`scripts/demo/verify-credential.test.mjs`) and the

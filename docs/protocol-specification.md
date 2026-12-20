@@ -2462,6 +2462,14 @@ the exporter holds), `anchor_receipts` (§14.12.3), `coverage_statements`
 documents for issuers in the bundle so short-form issuer DIDs verify offline
 even if a credential omits `issuerDidDocument`).
 
+Each issuer's document appears once, in `did_documents`. A credential or list
+document signed with its issuer's document attached carries, in a bundle, its
+issuer's short DID in `issuerDidDocument` instead: a reference to that one
+copy. A reader restores the document from `did_documents` before verifying, so
+each credential and list is checked as the exact document its issuer signed.
+Only an entry's own issuer DID is read as a reference; one whose document the
+bundle does not carry leaves the issuer's key missing (`issuer_key_missing`).
+
 An export takes a set of credentials; "export all" is every credential the
 node holds. A list the exporting profile issues is signed again at export time,
 so the copy carries the export date. Any other list goes as the document its
