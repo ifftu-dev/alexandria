@@ -351,18 +351,17 @@ async fn signed_get<T: serde::de::DeserializeOwned>(
     dir: &Directory,
     path: &str,
 ) -> Result<Vec<T>, String> {
-    let (key, _) = Issuer::from_keystore(&state.keystore)
-        .await
-        .map_err(|e| e.to_string())?
-        .into_parts();
-    let timestamp = chrono::Utc::now().timestamp();
-    let nonce = uuid::Uuid::new_v4().to_string();
-    let proof = super::holder_pull::proof(&key, "GET", path, timestamp, &nonce);
-    let response = client()?
-        .get(format!("{}{path}", dir.url.trim_end_matches('/')))
-        .header("x-alexandria-timestamp", timestamp.to_string())
-        .header("x-alexandria-nonce", nonce)
-        .header("x-alexandria-proof", proof)
+    let holder = crate::cloud::Holder::from(
+        Issuer::from_keystore(&state.keystore)
+            .await
+            .map_err(|e| e.to_string())?,
+    );
+    let response = holder
+        .sign(
+            client()?.get(format!("{}{path}", dir.url.trim_end_matches('/'))),
+            "GET",
+            path,
+        )
         .send()
         .await
         .map_err(|e| e.to_string())?;
@@ -653,19 +652,18 @@ pub async fn hiring_interview_room(
     };
     let dir = directory(&state, &address).await?;
     let id = uuid::Uuid::parse_str(&interview_id).map_err(|e| e.to_string())?;
-    let (key, _) = Issuer::from_keystore(&state.keystore)
-        .await
-        .map_err(|e| e.to_string())?
-        .into_parts();
+    let holder = crate::cloud::Holder::from(
+        Issuer::from_keystore(&state.keystore)
+            .await
+            .map_err(|e| e.to_string())?,
+    );
     let path = format!("/api/interviews/{id}/room");
-    let timestamp = chrono::Utc::now().timestamp();
-    let nonce = uuid::Uuid::new_v4().to_string();
-    let proof = super::holder_pull::proof(&key, "GET", &path, timestamp, &nonce);
-    let response = client()?
-        .get(format!("{}{path}", dir.url.trim_end_matches('/')))
-        .header("x-alexandria-timestamp", timestamp.to_string())
-        .header("x-alexandria-nonce", nonce)
-        .header("x-alexandria-proof", proof)
+    let response = holder
+        .sign(
+            client()?.get(format!("{}{path}", dir.url.trim_end_matches('/'))),
+            "GET",
+            &path,
+        )
         .send()
         .await
         .map_err(|e| e.to_string())?;
@@ -722,6 +720,10 @@ pub struct IntegrityReport {
 #[serde(deny_unknown_fields)]
 pub struct SignedIntegrityReport {
     pub report: IntegrityReport,
+    /// The long-form `did:peer:4` of the interview's subject, whose
+    /// `#key-ed25519` made `signature`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signer_did_document: Option<String>,
     pub signature: String,
 }
 
@@ -853,17 +855,21 @@ pub fn build_integrity_report(
 
 pub fn sign_integrity_report(
     report: IntegrityReport,
-    key: &SigningKey,
-    did: &str,
+    key: &HybridSigningKey,
 ) -> Result<SignedIntegrityReport, String> {
-    if report.invite.subject_did != did {
+    if report.invite.subject_did != key.short_did().as_str() {
         return Err("this interview belongs to another identity".into());
     }
     let signature = URL_SAFE_NO_PAD.encode(
-        key.sign(&signing_bytes_as(INTEGRITY_FORMAT, &report)?)
+        key.ed25519()
+            .sign(&signing_bytes_as(INTEGRITY_FORMAT, &report)?)
             .to_bytes(),
     );
-    Ok(SignedIntegrityReport { report, signature })
+    Ok(SignedIntegrityReport {
+        report,
+        signer_did_document: Some(key.long_did().as_str().to_string()),
+        signature,
+    })
 }
 
 fn load_check(conn: &rusqlite::Connection, session_id: &str) -> Result<CheckRun, String> {
@@ -1148,12 +1154,12 @@ pub async fn hiring_interview_integrity_send(
         return Ok(sent);
     }
     let dir = directory(&state, &directory_url).await?;
-    let (key, did) = Issuer::from_keystore(&state.keystore)
+    let (key, _) = Issuer::from_keystore(&state.keystore)
         .await
         .map_err(|e| e.to_string())?
-        .into_parts();
+        .into_hybrid_parts();
     let report = build_integrity_report(invite, &run, chrono::Utc::now().timestamp())?;
-    let signed = sign_integrity_report(report, &key, did.as_str())?;
+    let signed = sign_integrity_report(report, &key)?;
     if !state.profile_lease().is_current() {
         return Err("profile changed".into());
     }
@@ -1268,6 +1274,41 @@ mod tests {
         let key = crate::crypto::did::test_hybrid(&SigningKey::from_bytes(&[42; 32]));
         let did = key.short_did().as_str().to_string();
         (key, did)
+    }
+
+    /// The Cloud's cross-repo vector: an invitation as
+    /// `GET /api/interviews/for/{did}` serves it, signed by a Cloud-hosted
+    /// organisation's did:peer:4. Read as the app reads it, checked against
+    /// the TXT record that organisation publishes.
+    #[test]
+    fn the_clouds_invitation_vector_verifies_against_its_domain() {
+        let vector: serde_json::Value = serde_json::from_str(include_str!(
+            "../../tests/fixtures/did-peer-4-cloud/invitation.json"
+        ))
+        .unwrap();
+        let envelope: InviteEnvelope = serde_json::from_value(vector.clone()).unwrap();
+        let proof = envelope.org_proof.as_ref().expect("signed");
+        assert!(alexandria_verify::did::is_short_peer_did_4(
+            &proof.verification_method
+        ));
+        assert!(alexandria_verify::did::is_short_peer_did_4(
+            &envelope.invite.subject_did
+        ));
+        let descriptor = crate::org_trust::descriptor_from_records(
+            vector["domain"].as_str().unwrap(),
+            &[vector["txt"].as_str().unwrap().to_string()],
+        )
+        .unwrap();
+        let payload = serde_json::to_value(&envelope.invite).unwrap();
+        let check = crate::org_trust::judge(&payload, proof, &descriptor);
+        assert!(check.verified, "{check:?}");
+        assert_eq!(check.name.as_deref(), Some("Cloud Vector Organisation"));
+
+        let mut changed = envelope.invite.clone();
+        changed.meeting_url = Some("https://elsewhere.example/room".into());
+        let check =
+            crate::org_trust::judge(&serde_json::to_value(&changed).unwrap(), proof, &descriptor);
+        assert!(!check.verified);
     }
 
     fn invite(did: &str, now: i64) -> InterviewInvite {
@@ -1629,7 +1670,7 @@ mod tests {
             ],
             "counted once per snapshot; a word outside the vocabulary is dropped"
         );
-        let signed = sign_integrity_report(report, key.ed25519(), &did).unwrap();
+        let signed = sign_integrity_report(report, &key).unwrap();
         let bytes = signing_bytes_as(INTEGRITY_FORMAT, &signed.report).unwrap();
         let sig =
             Signature::from_slice(&URL_SAFE_NO_PAD.decode(&signed.signature).unwrap()).unwrap();
@@ -1642,12 +1683,13 @@ mod tests {
             Some(key.long_did().as_str())
         )
         .is_err());
-        let (_, stranger) = {
-            let k = SigningKey::from_bytes(&[9; 32]);
-            let d = crate::crypto::did::test_did(&k).as_str().to_string();
-            (k, d)
-        };
-        assert!(sign_integrity_report(signed.report, key.ed25519(), &stranger).is_err());
+        assert_eq!(
+            signed.signer_did_document.as_deref(),
+            Some(key.long_did().as_str()),
+            "Cloud reads the subject's key out of the long form"
+        );
+        let stranger = crate::crypto::did::test_hybrid(&SigningKey::from_bytes(&[9; 32]));
+        assert!(sign_integrity_report(signed.report, &stranger).is_err());
     }
 
     #[test]
@@ -1750,7 +1792,7 @@ mod tests {
             now,
         )
         .unwrap();
-        let signed = sign_integrity_report(report, key.ed25519(), &did).unwrap();
+        let signed = sign_integrity_report(report, &key).unwrap();
         db.conn()
             .execute(
                 "INSERT INTO interview_integrity_reports VALUES ('s1', ?1, 'https://cloud.test', 'Alexandria Demo', '2026-10-12T10:00:00Z', ?2)",

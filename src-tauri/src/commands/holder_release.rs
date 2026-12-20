@@ -41,7 +41,7 @@ use crate::profile::scope::ProfileState as State;
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 
-use super::holder_pull::{directories, nonce, proof, Directory};
+use super::holder_pull::{directories, Directory, Holder};
 use crate::cloud::is_allowed_origin;
 use crate::db::executor::DatabaseWorkload;
 use crate::sentinel::evidence;
@@ -95,32 +95,30 @@ fn https_only(url: &str) -> Result<(), String> {
 async fn signed_send(
     client: &reqwest::Client,
     base: &str,
-    sk: &ed25519_dalek::SigningKey,
+    holder: &Holder,
     method: &str,
     path: &str,
     body: Option<serde_json::Value>,
 ) -> Result<serde_json::Value, String> {
     https_only(base)?;
-    let timestamp = chrono::Utc::now().timestamp();
-    // Fresh per request. A release is sent in several batches to the same path,
-    // and the service refuses a proof it has already seen — without this the
-    // second batch is indistinguishable from a replay of the first.
-    let n = nonce();
+    // The proof carries a fresh nonce. A release is sent in several batches to
+    // the same path, and the service refuses a proof it has already seen —
+    // without it the second batch is indistinguishable from a replay of the
+    // first.
     let base = base.trim_end_matches('/');
     let url = format!("{base}{path}");
 
-    let mut req = match method {
+    let request = match method {
         "POST" => client.post(&url),
         "DELETE" => client.delete(&url),
         other => return Err(format!("{other} is not a method this sends")),
-    }
-    .header("x-alexandria-timestamp", timestamp.to_string())
-    .header("x-alexandria-nonce", &n)
-    .header("x-alexandria-proof", proof(sk, method, path, timestamp, &n))
-    // Camera frames are not small and a home connection is not fast. The read
-    // timeout in `holder_pull` is fifteen seconds, which is right for a list
-    // of names and would abandon an upload most of the way through.
-    .timeout(std::time::Duration::from_secs(120));
+    };
+    let mut req = holder
+        .sign(request, method, path)
+        // Camera frames are not small and a home connection is not fast. The read
+        // timeout in `holder_pull` is fifteen seconds, which is right for a list
+        // of names and would abandon an upload most of the way through.
+        .timeout(std::time::Duration::from_secs(120));
 
     if let Some(b) = body {
         req = req.json(&b);
@@ -145,17 +143,18 @@ async fn signed_send(
 #[tauri::command]
 pub async fn holder_contestable_runs(state: State<'_, AppState>) -> Result<RunsResult, String> {
     let dirs = directories(&state).await?;
-    let (sk, did) = Issuer::from_keystore(&state.keystore)
-        .await
-        .map_err(|e| e.to_string())?
-        .into_parts();
+    let holder = Holder::from(
+        Issuer::from_keystore(&state.keystore)
+            .await
+            .map_err(|e| e.to_string())?,
+    );
     let client = crate::cloud::client()?;
 
     let mut items = Vec::new();
     let mut problems = Vec::new();
 
     for dir in &dirs {
-        match export_from(&client, dir, &sk, did.as_str()).await {
+        match export_from(&client, dir, &holder).await {
             Ok(runs) => items.extend(runs),
             Err(detail) => problems.push(Problem {
                 directory: dir.name.clone(),
@@ -315,20 +314,14 @@ pub async fn holder_mark_flags_seen(
 async fn export_from(
     client: &reqwest::Client,
     dir: &Directory,
-    sk: &ed25519_dalek::SigningKey,
-    did: &str,
+    holder: &Holder,
 ) -> Result<Vec<ContestableRun>, String> {
     https_only(&dir.url)?;
-    let path = format!("/api/export/{did}");
-    let timestamp = chrono::Utc::now().timestamp();
-    let n = nonce();
+    let path = format!("/api/export/{}", holder.did().as_str());
     let base = dir.url.trim_end_matches('/');
 
-    let resp = client
-        .get(format!("{base}{path}"))
-        .header("x-alexandria-timestamp", timestamp.to_string())
-        .header("x-alexandria-nonce", &n)
-        .header("x-alexandria-proof", proof(sk, "GET", &path, timestamp, &n))
+    let resp = holder
+        .sign(client.get(format!("{base}{path}")), "GET", &path)
         .timeout(std::time::Duration::from_secs(15))
         .send()
         .await
@@ -430,10 +423,11 @@ pub async fn holder_release_evidence(
     session_id: String,
 ) -> Result<Released, String> {
     https_only(&directory_url)?;
-    let (sk, _did) = Issuer::from_keystore(&state.keystore)
-        .await
-        .map_err(|e| e.to_string())?
-        .into_parts();
+    let holder = Holder::from(
+        Issuer::from_keystore(&state.keystore)
+            .await
+            .map_err(|e| e.to_string())?,
+    );
 
     let evidence_session_id = session_id.clone();
     let items = state
@@ -484,7 +478,9 @@ pub async fn holder_release_evidence(
             })).collect::<Vec<_>>()
         });
 
-        if let Err(e) = signed_send(&client, &directory_url, &sk, "POST", &path, Some(body)).await {
+        if let Err(e) =
+            signed_send(&client, &directory_url, &holder, "POST", &path, Some(body)).await
+        {
             if sent == 0 {
                 return Err(e);
             }
@@ -501,7 +497,7 @@ pub async fn holder_release_evidence(
             // finishes the job.
             record_release_and_want_withdrawal(&state, &session_id, &directory_url, &run_id, sent)
                 .await?;
-            let taken_back = withdraw_one(&state, &sk, &session_id, &directory_url, &run_id)
+            let taken_back = withdraw_one(&state, &holder, &session_id, &directory_url, &run_id)
                 .await
                 .is_ok();
 
@@ -652,11 +648,12 @@ pub async fn holder_withdraw_evidence(
             },
         )
         .await?;
-    let (sk, _did) = Issuer::from_keystore(&state.keystore)
-        .await
-        .map_err(|e| e.to_string())?
-        .into_parts();
-    withdraw_one(&state, &sk, &session_id, &directory_url, &run_id).await
+    let holder = Holder::from(
+        Issuer::from_keystore(&state.keystore)
+            .await
+            .map_err(|e| e.to_string())?,
+    );
+    withdraw_one(&state, &holder, &session_id, &directory_url, &run_id).await
 }
 
 /// Record that a withdrawal is owed, whether or not one can be sent now.
@@ -677,7 +674,7 @@ pub(crate) fn want_withdrawal(
 
 async fn withdraw_one(
     state: &State<'_, AppState>,
-    sk: &ed25519_dalek::SigningKey,
+    holder: &Holder,
     session_id: &str,
     directory_url: &str,
     run_id: &str,
@@ -686,7 +683,7 @@ async fn withdraw_one(
     signed_send(
         &crate::cloud::client()?,
         directory_url,
-        sk,
+        holder,
         "DELETE",
         &path,
         None,
@@ -756,13 +753,14 @@ pub async fn holder_retry_withdrawals(state: State<'_, AppState>) -> Result<usiz
         return Ok(0);
     }
 
-    let (sk, _did) = Issuer::from_keystore(&state.keystore)
-        .await
-        .map_err(|e| e.to_string())?
-        .into_parts();
+    let holder = Holder::from(
+        Issuer::from_keystore(&state.keystore)
+            .await
+            .map_err(|e| e.to_string())?,
+    );
     let mut remaining = 0usize;
     for (session_id, directory_url, run_id) in owed {
-        if withdraw_one(&state, &sk, &session_id, &directory_url, &run_id)
+        if withdraw_one(&state, &holder, &session_id, &directory_url, &run_id)
             .await
             .is_err()
         {

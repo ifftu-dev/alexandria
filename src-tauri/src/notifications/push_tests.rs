@@ -91,6 +91,7 @@ async fn registration_response_binds_receipt_to_the_registered_profile() {
         let request = String::from_utf8_lossy(&request[..count]);
         assert!(request.starts_with("PUT /api/push/devices/for/did:peer:4"));
         assert!(request.contains("x-alexandria-proof:"));
+        assert!(request.contains("x-alexandria-did-document: did:peer:4"));
         let body = r#"{"recipient":"11111111-1111-4111-8111-111111111111"}"#;
         versioned_response(&mut socket, 200, body, wire_version(&request)).await;
     });
@@ -877,7 +878,8 @@ async fn recipient_push_and_authenticated_pull_share_room_opening_identity() {
         received.row.route.as_deref(),
         Some("/interview-room/22222222-2222-4222-8222-222222222222")
     );
-    let (key, did) = issuer(&state).await.unwrap().into_parts();
+    let key = crate::cloud::Holder::from(issuer(&state).await.unwrap());
+    let did = key.did().clone();
     for clear in [false, true] {
         let items = super::super::cloud_pull::fetch(&origin, &key, did.as_str()).await;
         assert_eq!(items.len(), 1);
@@ -1691,10 +1693,12 @@ async fn native_and_transport_failures_have_their_own_codes() {
         .unwrap();
         assert_eq!(failure(&status), (code.into(), detail.into()));
     }
-    let key = SigningKey::from_bytes(&[7; 32]);
+    let holder = crate::cloud::Holder::from(crate::credentials::Issuer::from_key(
+        ed25519_dalek::SigningKey::from_bytes(&[7; 32]),
+    ));
     let insecure = signed_send(
         "http://cloud.example",
-        &key,
+        &holder,
         reqwest::Method::PUT,
         "/api/push/devices/for/did:peer:4z",
         None,

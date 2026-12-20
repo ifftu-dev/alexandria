@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! Recipient-bound mobile push. The encrypted profile DB owns registration
 //! intent; the locked-access sidecar contains only routing associations.
-use ed25519_dalek::SigningKey;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::Deserialize;
 use serde_json::Value;
@@ -11,7 +10,7 @@ use super::{
     cloud_copy, recipients, CloudEvent, NewNotification, NotificationError, NotificationKind,
     NotificationOpen, NotificationPermissionOutcome, PushErrorCode, PushStatus, Recorded,
 };
-use crate::cloud::{is_loopback, nonce, origin as cloud_origin, proof};
+use crate::cloud::{is_loopback, origin as cloud_origin, Holder};
 use crate::credentials::{CredentialError, Issuer};
 use crate::db::executor::DatabaseWorkload;
 use crate::profile::scope::ProfileLease;
@@ -166,7 +165,7 @@ pub(super) async fn issuer(state: &AppState) -> Result<Issuer, NotificationError
 
 async fn signed_send(
     origin: &str,
-    key: &SigningKey,
+    holder: &Holder,
     method: reqwest::Method,
     path: &str,
     body: Option<Value>,
@@ -179,20 +178,21 @@ async fn signed_send(
             "Alexandria Cloud must be https",
         ));
     }
-    let timestamp = chrono::Utc::now().timestamp();
-    let n = nonce();
-    let signature = proof(key, method.as_str(), path, timestamp, &n);
     crate::install_tls_provider();
     // A redirect must never forward holder proofs to another origin.
     let client = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .build()
         .map_err(|e| PushFailure::new(CloudUnreachable, e.to_string()))?;
-    let mut request = client
-        .request(method, format!("{}{path}", origin.trim_end_matches('/')))
-        .header("x-alexandria-timestamp", timestamp.to_string())
-        .header("x-alexandria-nonce", n)
-        .header("x-alexandria-proof", signature)
+    let mut request = holder
+        .sign(
+            client.request(
+                method.clone(),
+                format!("{}{path}", origin.trim_end_matches('/')),
+            ),
+            method.as_str(),
+            path,
+        )
         .header("x-alexandria-push-version", revision.to_string())
         .timeout(std::time::Duration::from_secs(15));
     if let Some(body) = body {
@@ -283,10 +283,11 @@ async fn reconcile_inner(
     }).await.map_err(NotificationError::Executor)?;
     let staged = facts(state, lease).await?;
     for row in staged.rows.iter().filter(|r| r.pending == "delete") {
-        let (key, did) = issuer(state).await?.into_parts();
+        let holder = Holder::from(issuer(state).await?);
+        let did = holder.did().clone();
         let result = signed_send(
             &row.origin,
-            &key,
+            &holder,
             reqwest::Method::DELETE,
             &format!("/api/push/devices/for/{}/{}", did.as_str(), row.device_id),
             None,
@@ -351,11 +352,12 @@ async fn reconcile_inner(
     state.db_executor.execute(DatabaseWorkload::Learner, lease.clone(), "notifications.push.stage", move |db| {
         db.conn().execute("INSERT INTO push_registrations(cloud_origin, device_id, platform, token, registered_at, pending, revision, network_id, put_body) VALUES (?1,?2,'fcm',?3,'','put',?4,?5,?6) ON CONFLICT(cloud_origin) DO UPDATE SET token=excluded.token, recipient=NULL, pending='put', revision=excluded.revision, last_error=NULL, last_error_detail=NULL, network_id=excluded.network_id, put_body=excluded.put_body", params![staged_origin, staged_device, staged_token, revision, network, serialized]).map(drop).map_err(|e| e.to_string())
     }).await.map_err(NotificationError::Executor)?;
-    let (key, did) = issuer(state).await?.into_parts();
+    let holder = Holder::from(issuer(state).await?);
+    let did = holder.did().clone();
     let result = async {
         let response = signed_send(
             &origin,
-            &key,
+            &holder,
             reqwest::Method::PUT,
             &format!("/api/push/devices/for/{}", did.as_str()),
             Some(body),

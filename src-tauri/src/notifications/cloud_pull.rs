@@ -19,7 +19,6 @@
 //! registered for one. This pass is what covers the desktop, a phone that
 //! declined push, and anything a push missed.
 
-use ed25519_dalek::SigningKey;
 use futures::FutureExt;
 use rusqlite::Connection;
 use serde_json::Value;
@@ -28,7 +27,7 @@ use tauri::{AppHandle, Manager, Runtime};
 use super::{
     interview_room_route, CloudEvent, NewNotification, NotificationError, NotificationKind,
 };
-use crate::cloud::{directories_db, signed_get, Directory};
+use crate::cloud::{directories_db, signed_get, Directory, Holder};
 use crate::db::executor::DatabaseWorkload;
 use crate::profile::scope::ProfileLease;
 
@@ -177,7 +176,7 @@ pub fn parse_items(
 
 /// Read every list from `origin`. Each list is independent; one that fails
 /// is logged and the others still count.
-pub async fn fetch(origin: &str, signing_key: &SigningKey, did: &str) -> Vec<PendingItem> {
+pub async fn fetch(origin: &str, holder: &Holder, did: &str) -> Vec<PendingItem> {
     crate::install_tls_provider();
     let Ok(client) = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
@@ -194,7 +193,7 @@ pub async fn fetch(origin: &str, signing_key: &SigningKey, did: &str) -> Vec<Pen
         let directory = &directory;
         async move {
             let path = format!("{prefix}{did}");
-            match signed_get(client, directory, signing_key, &path).await {
+            match signed_get(client, directory, holder, &path).await {
                 Ok(body) => parse_items(*kind, field, &body, did, chrono::Utc::now().timestamp()),
                 Err(error) => {
                     log::debug!("notifications: {kind} pull: {error}");
@@ -349,13 +348,14 @@ async fn run_pass<R: Runtime>(
     let Some(origin) = origin else {
         return Ok(followed);
     };
-    let (signing_key, did) = super::push::issuer(&state).await?.into_parts();
+    let holder = Holder::from(super::push::issuer(&state).await?);
+    let did = holder.did().clone();
     // Credentials organisations issued through Cloud are collected on the
     // same pass, beside the lists: verified and stored like any received
     // credential.
     let (collected, items) = futures::join!(
-        crate::credentials::collect::run(&state.db_executor, &lease, &origin, &signing_key, &did),
-        fetch(&origin, &signing_key, did.as_str()),
+        crate::credentials::collect::run(&state.db_executor, &lease, &origin, &holder),
+        fetch(&origin, &holder, did.as_str()),
     );
     match collected {
         Ok(collected) if !collected.is_empty() => {
@@ -593,6 +593,7 @@ mod tests {
                     let n = socket.read(&mut buffer).await.unwrap();
                     let request = String::from_utf8_lossy(&buffer[..n]);
                     assert!(request.contains("x-alexandria-proof:"));
+                    assert!(request.contains("x-alexandria-did-document: did:peer:4"));
                     let room = request.starts_with("GET /api/interviews/rooms/for/");
                     let body = if room {
                         serde_json::json!([{
@@ -628,8 +629,10 @@ mod tests {
                 });
             }
         });
-        let key = SigningKey::from_bytes(&[7; 32]);
-        let items = fetch(&origin, &key, DID).await;
+        let holder = Holder::from(crate::credentials::Issuer::from_key(
+            ed25519_dalek::SigningKey::from_bytes(&[7; 32]),
+        ));
+        let items = fetch(&origin, &holder, DID).await;
         server.abort();
         assert_eq!(
             items.len(),
@@ -728,7 +731,7 @@ mod tests {
         }
     }
 
-    const DID: &str = "did:key:z6MkLearner";
+    const DID: &str = "did:peer:4zQmV4euD3wSeUjjfYo8C5mVSLFFBkSDg7RNuAkrQAcWoZEA";
 
     fn interviews() -> Value {
         serde_json::json!([
@@ -746,7 +749,7 @@ mod tests {
             },
             {
                 // Somebody else's: skipped.
-                "invite": { "id": "int-3", "subject_did": "did:key:zOther", "expires_at": 4_102_444_800_i64 }
+                "invite": { "id": "int-3", "subject_did": "did:peer:4zQmQjAqHzS4mV5txQA58wyd4Hi7gKVLt5V5rfuLAGTAf94t", "expires_at": 4_102_444_800_i64 }
             },
             { "invite": { "expires_at": 4_102_444_800_i64 } },
             "garbage"

@@ -1,7 +1,7 @@
 //! The identity that signs credentials: a classical Ed25519 signing key, its
-//! post-quantum ML-DSA-65 credential signing key, and the `did:key` derived
-//! from the Ed25519 key, carried as one value so a credential can never be
-//! signed with one key and stamped with another DID.
+//! post-quantum ML-DSA-65 credential signing key, and the four-key
+//! `did:peer:4` that commits to them, carried as one value so a credential can
+//! never be signed with one key and stamped with another DID.
 
 use alexandria_verify::vc::sign::HybridSigningKey;
 use ed25519_dalek::SigningKey;

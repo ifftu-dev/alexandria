@@ -101,16 +101,9 @@ impl Cloud {
     }
 
     /// A holder's signed GET, exactly as the app sends it.
-    async fn holder_get(&self, key: &SigningKey, path: &str) -> (u16, Value) {
-        let timestamp = chrono::Utc::now().timestamp();
-        let nonce = uuid::Uuid::new_v4().to_string();
-        let proof = crate::commands::holder_pull::proof(key, "GET", path, timestamp, &nonce);
-        let response = self
-            .client
-            .get(format!("{}{path}", self.base))
-            .header("x-alexandria-timestamp", timestamp.to_string())
-            .header("x-alexandria-nonce", nonce)
-            .header("x-alexandria-proof", proof)
+    async fn holder_get(&self, issuer: &Issuer, path: &str) -> (u16, Value) {
+        let response = crate::cloud::Holder::from(issuer)
+            .sign(self.client.get(format!("{}{path}", self.base)), "GET", path)
             .send()
             .await
             .unwrap();
@@ -342,7 +335,7 @@ async fn the_whole_demo_path_works_against_a_live_cloud() {
     let preview = get_talent_index_preview_impl(db.conn(), did.as_str(), &now_rfc3339()).unwrap();
     let record = preview.record.expect("consented record");
     assert_eq!(record.skills.len(), 1, "{record:?}");
-    let signed_record = sign_record(&record, &key, &now_rfc3339()).unwrap();
+    let signed_record = sign_record(&record, issuer.signing_keys(), &now_rfc3339()).unwrap();
     let (code, body) = cloud
         .open("POST", "/api/index/records", Some(json!(signed_record)))
         .await;
@@ -389,7 +382,7 @@ async fn the_whole_demo_path_works_against_a_live_cloud() {
     let request_id = body["request"]["id"].as_str().unwrap().to_string();
     let (code, pending) = cloud
         .holder_get(
-            &key,
+            &issuer,
             &format!("/api/assessment-requests/for/{}", did.as_str()),
         )
         .await;
@@ -439,7 +432,7 @@ async fn the_whole_demo_path_works_against_a_live_cloud() {
             superseded: false,
         }),
         now,
-        &key,
+        issuer.signing_keys(),
     )
     .unwrap();
     verify_share(&presentation, &request, now, &now_rfc3339()).unwrap();
@@ -481,7 +474,7 @@ async fn the_whole_demo_path_works_against_a_live_cloud() {
         .await;
     assert_eq!(code, 200, "{body}");
     let (code, invites) = cloud
-        .holder_get(&key, &format!("/api/interviews/for/{}", did.as_str()))
+        .holder_get(&issuer, &format!("/api/interviews/for/{}", did.as_str()))
         .await;
     assert_eq!(code, 200, "{invites}");
     let invite: InterviewInvite = serde_json::from_value(
@@ -500,7 +493,7 @@ async fn the_whole_demo_path_works_against_a_live_cloud() {
         Some(invite.proposed_slots[0]),
         Some("Looking forward to it.".into()),
         None,
-        &key,
+        issuer.signing_keys(),
         chrono::Utc::now().timestamp(),
     )
     .unwrap();
@@ -530,7 +523,7 @@ async fn the_whole_demo_path_works_against_a_live_cloud() {
         .await;
     assert_eq!(code, 200, "{body}");
     let (code, offers) = cloud
-        .holder_get(&key, &format!("/api/offers/for/{}", did.as_str()))
+        .holder_get(&issuer, &format!("/api/offers/for/{}", did.as_str()))
         .await;
     assert_eq!(code, 200, "{offers}");
     let offer: Offer = serde_json::from_value(
@@ -547,7 +540,7 @@ async fn the_whole_demo_path_works_against_a_live_cloud() {
         offer.clone(),
         "accept",
         None,
-        &key,
+        issuer.signing_keys(),
         did.as_str(),
         chrono::Utc::now().timestamp(),
     )

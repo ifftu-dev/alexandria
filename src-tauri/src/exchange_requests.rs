@@ -85,7 +85,7 @@ pub(crate) mod tests {
             audience: "urn:organization:example".into(),
             nonce: format!("{id}-nonce"),
             organization: "Example".into(),
-            subject_did: "did:key:z6MkExample".into(),
+            subject_did: "did:peer:4zQmV4euD3wSeUjjfYo8C5mVSLFFBkSDg7RNuAkrQAcWoZEA".into(),
             skill_id: skill_id.into(),
             network_id: "preprod".into(),
             taxonomy_digest: "digest".into(),

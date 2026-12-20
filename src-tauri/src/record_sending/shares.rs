@@ -38,6 +38,7 @@ use alexandria_verify::access::{
     self, AccessRequest, GrantAction, GrantStatement, RecordAccount, RecordKind,
     RecordScope as GrantScope, GRANT_FORMAT,
 };
+use alexandria_verify::vc::sign::HybridSigningKey;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use chrono::{DateTime, Utc};
@@ -496,29 +497,23 @@ fn active(conn: &Connection) -> Result<Vec<ActiveShare>, SendError> {
 }
 
 /// Sends what is due to every share whose grant is still in force.
+///
+/// `key` is the learner's own: its short DID is the batches' subject, and its
+/// long form travels with each batch so the service can read the signing key
+/// out of it.
 pub async fn send_pending<D: RecordDb>(
     db: &D,
-    key: &SigningKey,
-    did: &str,
+    key: &HybridSigningKey,
     now: DateTime<Utc>,
 ) -> Result<BatchOutcome, SendError> {
-    let did_owned = did.to_string();
-    let (shares, did_long) = super::run_step(db, "records.shares.load", move |db| {
-        let shares = active(db.conn())?;
-        let did_long = crate::crypto::key_registry::did_document(
-            db.conn(),
-            &crate::crypto::did::Did(did_owned.clone()),
-        )
-        .ok()
-        .flatten();
-        Ok::<_, SendError>((shares, did_long))
-    })
-    .await?;
+    let shares = super::run_step(db, "records.shares.load", |db| active(db.conn())).await?;
     if shares.is_empty() {
         return Ok(BatchOutcome::default());
     }
-    let secret = zeroize::Zeroizing::new(key.to_bytes());
-    let did = did.to_string();
+    let did_long = Some(key.long_did().as_str().to_string());
+    let key_ed25519 = key.ed25519();
+    let secret = zeroize::Zeroizing::new(key_ed25519.to_bytes());
+    let did = key.short_did().as_str().to_string();
     let mut total = BatchOutcome::default();
     for share in shares {
         let transport = ShareTransport {
@@ -528,7 +523,7 @@ pub async fn send_pending<D: RecordDb>(
                 records_path(&share.entry.id)
             ),
             grant_id: share.entry.id.clone(),
-            key: key.clone(),
+            key: key_ed25519.clone(),
             did: did.clone(),
             did_long: did_long.clone(),
         };

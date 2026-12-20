@@ -61,19 +61,18 @@ async fn requests(
     state: &State<'_, AppState>,
     dir: &Directory,
 ) -> Result<Vec<RequestEnvelope>, String> {
-    let (key, did) = Issuer::from_keystore(&state.keystore)
-        .await
-        .map_err(|e| e.to_string())?
-        .into_hybrid_parts();
-    let path = format!("/api/assessment-requests/for/{}", did.as_str());
-    let timestamp = chrono::Utc::now().timestamp();
-    let nonce = uuid::Uuid::new_v4().to_string();
-    let proof = super::holder_pull::proof(key.ed25519(), "GET", &path, timestamp, &nonce);
-    let response = client()?
-        .get(format!("{}{path}", dir.url.trim_end_matches('/')))
-        .header("x-alexandria-timestamp", timestamp.to_string())
-        .header("x-alexandria-nonce", nonce)
-        .header("x-alexandria-proof", proof)
+    let holder = crate::cloud::Holder::from(
+        Issuer::from_keystore(&state.keystore)
+            .await
+            .map_err(|e| e.to_string())?,
+    );
+    let path = format!("/api/assessment-requests/for/{}", holder.did().as_str());
+    let response = holder
+        .sign(
+            client()?.get(format!("{}{path}", dir.url.trim_end_matches('/'))),
+            "GET",
+            &path,
+        )
         .send()
         .await
         .map_err(|e| e.to_string())?;
@@ -518,7 +517,7 @@ mod tests {
     use alexandria_verify::integrity::TrustProfile;
     use alexandria_verify::policy::ProbePolicy;
 
-    const SUBJECT: &str = "did:key:z6MkExample";
+    const SUBJECT: &str = "did:peer:4zQmV4euD3wSeUjjfYo8C5mVSLFFBkSDg7RNuAkrQAcWoZEA";
 
     /// Store a credential for `skill_vector` whose integrity session ran
     /// `profile` with `signals`, cleanly and with a full score.

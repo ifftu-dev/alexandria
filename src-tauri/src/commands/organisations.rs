@@ -553,18 +553,17 @@ async fn signed_get(
     cloud_url: &str,
     path: &str,
 ) -> Result<Value, String> {
-    let (key, _) = Issuer::from_keystore(&state.keystore)
-        .await
-        .map_err(|e| e.to_string())?
-        .into_parts();
-    let timestamp = chrono::Utc::now().timestamp();
-    let nonce = uuid::Uuid::new_v4().to_string();
-    let proof = super::holder_pull::proof(&key, "GET", path, timestamp, &nonce);
-    let response = client()?
-        .get(format!("{}{path}", cloud_url.trim_end_matches('/')))
-        .header("x-alexandria-timestamp", timestamp.to_string())
-        .header("x-alexandria-nonce", nonce)
-        .header("x-alexandria-proof", proof)
+    let holder = crate::cloud::Holder::from(
+        Issuer::from_keystore(&state.keystore)
+            .await
+            .map_err(|e| e.to_string())?,
+    );
+    let response = holder
+        .sign(
+            client()?.get(format!("{}{path}", cloud_url.trim_end_matches('/'))),
+            "GET",
+            path,
+        )
         .send()
         .await
         .map_err(|e| e.to_string())?;
