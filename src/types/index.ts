@@ -4642,6 +4642,8 @@ export interface AccessRequestItem {
 export interface GrantView {
   expiresAt?: number | null
   grantId: string
+  /** The Cloud the grant was sent to. */
+  cloudUrl: string
   orgDomain: string
   orgName: string
   purpose: string
