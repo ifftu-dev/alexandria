@@ -665,7 +665,7 @@ function peerInitials(nodeId: string): string {
 <template>
   <div class="flex h-full min-h-0 flex-col">
     <CallShell v-if="isActive && !closing" :panels="surface.panels" start-closed @panel-change="onPanel">
-      <template #status="{ openPanel }">
+      <template #status="{ openPanel, phone }">
         <CallStatusStrip :title="stripTitle" :elapsed="formattedDuration" :connection="connectionWord"
           :back-label="isCandidate ? $t('interviews.call.backToRoom') : isInterviewCall ? $t('common.actions.back') : $t('tutoring.session.backToLobby')" @back="router.push(homeRoute)">
           <template #chips>
@@ -674,6 +674,8 @@ function peerInitials(nodeId: string): string {
           </template>
           <template v-if="isIOS || !isMobilePlatform || !isInterviewCall || isCandidate" #more>
             <button v-if="isCandidate" class="more-item" data-testid="call-own-choices" @click="openChoices">{{ $t('interviews.consent.yourChoices') }}</button>
+            <!-- The phone bar gives captions' place to the agenda; captions stay one tap further. -->
+            <button v-if="phone && !surface.phone.includes('captions')" class="more-item" data-testid="call-captions" @click="requestCaptions">{{ $t('tutoring.captions.button') }}</button>
             <button v-if="isIOS || !isMobilePlatform" class="more-item" data-testid="call-devices" @click="isIOS ? openAudioDevices() : openCallDevices()">{{ $t('tutoring.device.devices') }}</button>
             <!-- Raw connection details are for tutors, never a candidate. -->
             <button v-if="!isInterviewCall" class="more-item" @click="handleShowDiagnostics">{{ $t('tutoring.session.diagnosticsTitle') }}</button>
