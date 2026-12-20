@@ -25,7 +25,7 @@ vi.mock('@/components/ui', () => ({
   EmptyState: { props: ['title'], template: '<p>{{ title }}</p>' },
 }))
 
-const BOOKED_PAST = { round_id: 'r-1', title: 'Skills interview', status: 'booked', starts_at: '2026-12-01T10:00:00Z', duration_minutes: 60, no_show_reported_at: null }
+const BOOKED_PAST = { round_id: 'r-1', title: 'Skills interview', status: 'booked', starts_at: '2026-12-01T10:00:00Z', duration_minutes: 60, no_show: null, no_show_reported_at: null }
 
 function detail(state: string, phase = 'shared', extra: Record<string, unknown> = {}) {
   return {
@@ -77,6 +77,21 @@ it('offers the no-show report only for a booked interview whose start has passed
   expect(invoke).toHaveBeenCalledWith('application_report_no_show', { id: 'app-1', roundId: 'r-1' })
 })
 
+it('says a no-show report is sent but not confirmed while it waits, and already recorded when Cloud says so', async () => {
+  invoke.mockImplementation(async () => detail('submitted', 'shared', { rounds: [{ ...BOOKED_PAST, no_show: 'pending' }] }))
+  const wrapper = mount(Application)
+  await flushPromises()
+  expect(wrapper.find('[data-testid=no-show-pending]').text()).toContain('hiring.noShow.pending')
+  expect(wrapper.find('[data-testid=report-no-show]').exists()).toBe(false)
+
+  invoke.mockImplementation(async () => detail('submitted', 'shared', { rounds: [{ ...BOOKED_PAST, no_show: 'already_recorded' }] }))
+  const again = mount(Application)
+  await flushPromises()
+  expect(again.find('[data-testid=no-show-already]').text()).toContain('hiring.noShow.alreadyRecorded')
+  expect(again.find('[data-testid=report-no-show]').exists()).toBe(false)
+  expect(again.text()).not.toContain('hiring.noShow.reported')
+})
+
 it('shows received feedback per skill and opens the learning plan from it', async () => {
   const feedback = {
     application_id: 'app-1', state: 'sent', due_at: null, working_days: 5, country: 'IN', sent_at: '2026-12-05T00:00:00Z',
@@ -92,6 +107,18 @@ it('shows received feedback per skill and opens the learning plan from it', asyn
   expect(wrapper.text()).toContain('hiring.feedback.signatureUnchecked')
   await wrapper.get('[data-testid=make-plan]').trigger('click')
   expect(wrapper.find('[data-testid=plan-sheet]').exists()).toBe(true)
+})
+
+it('says feedback signed by a key nothing ties to the organisation is signed, signer not confirmed', async () => {
+  const feedback = {
+    application_id: 'app-1', state: 'sent', due_at: null, working_days: 5, country: 'IN', sent_at: '2026-12-05T00:00:00Z',
+    criteria: [], signature: 'unconfirmed', signed_by: null, signed_domain: null, plan_made_at: null,
+  }
+  invoke.mockImplementation(async () => detail('submitted', 'shared', { feedback }))
+  const wrapper = mount(Application)
+  await flushPromises()
+  expect(wrapper.find('[data-testid=feedback-unsigned]').text()).toContain('hiring.feedback.signatureUnconfirmed')
+  expect(wrapper.find('[data-testid=feedback-signed]').exists()).toBe(false)
 })
 
 it('shows no feedback duty for a withdrawn application', async () => {

@@ -7,6 +7,7 @@
     "signedBy": "Signed by {name} · {date}",
     "signatureFailed": "The signature on this feedback did not check out. Read it with care.",
     "signatureUnchecked": "The signature on this feedback has not been checked yet.",
+    "signatureUnconfirmed": "Signed, signer not confirmed. This device couldn't tie the signing key to {org}.",
     "notSigned": "{org} did not sign this feedback.",
     "notOwed": "{org} owes you feedback after an interview. Nothing is owed yet.",
     "dueBy": "Due by {date}",
@@ -53,7 +54,9 @@
     "confirmTitle": "Report that {org} didn't attend?",
     "confirmBody": "Alexandria Cloud records it against {org}. You can report each interview once.",
     "confirm": "Report",
-    "reported": "Reported on {date}"
+    "reported": "Reported on {date}",
+    "pending": "Sent. Alexandria Cloud hasn't confirmed it yet; the app retries on its next check.",
+    "alreadyRecorded": "A no-show is already recorded for this interview."
   },
   "plan": {
     "title": "Learning plan from feedback",

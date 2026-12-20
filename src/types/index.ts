@@ -5491,8 +5491,12 @@ export interface InterviewFeedback {
   country: string | null
   sent_at: string | null
   criteria: FeedbackCriterion[]
-  /** `verified` only when this device checked the organisation's signature. */
-  signature: 'none' | 'unchecked' | 'verified' | 'failed'
+  /**
+   * `verified` only when this device checked the organisation's signature
+   * against the keys its domain lists; `unconfirmed` when the signature holds
+   * under its own key but nothing ties that key to the organisation.
+   */
+  signature: 'none' | 'unchecked' | 'verified' | 'unconfirmed' | 'failed'
   signed_by: string | null
   signed_domain: string | null
   plan_made_at: string | null
@@ -5505,6 +5509,8 @@ export interface InterviewRound {
   status: string
   starts_at: string | null
   duration_minutes: number
+  /** Where this device's no-show report stands; null before one is made. */
+  no_show: 'pending' | 'reported' | 'already_recorded' | null
   no_show_reported_at: string | null
 }
 

@@ -11,13 +11,18 @@ import type {
 // due), `overdue` (feedback past its deadline), `feedback` (signed feedback
 // received, with things to learn), `strengths` (feedback where every asked
 // skill was met) and `noshow` (a booked interview whose start has passed).
+// `noshow-pending` (a no-show report Cloud has not confirmed yet),
+// `noshow-recorded` (Cloud answered that the interview already has a no-show)
+// and `feedback-unconfirmed` (feedback signed with a key nothing ties to the
+// organisation).
 // The learner holds credentials for some of the founding engineer opening's
 // asked skills.
 
 type Invoke = (command: string, args?: Record<string, unknown>) => Promise<unknown>
-const SCENARIOS = ['ready', 'backup', 'pending', 'withdrawn', 'due', 'overdue', 'feedback', 'strengths', 'noshow'] as const
+const SCENARIOS = ['ready', 'backup', 'pending', 'withdrawn', 'due', 'overdue', 'feedback', 'strengths', 'noshow', 'noshow-pending', 'noshow-recorded', 'feedback-unconfirmed'] as const
 export type ApplicationsScenario = typeof SCENARIOS[number]
-const SENT = new Set<string>(['due', 'overdue', 'feedback', 'strengths', 'noshow'])
+const SENT = new Set<string>(['due', 'overdue', 'feedback', 'strengths', 'noshow', 'noshow-pending', 'noshow-recorded', 'feedback-unconfirmed'])
+const NO_SHOW = new Set<string>(['noshow', 'noshow-pending', 'noshow-recorded'])
 
 const DID = 'did:fixture:applicant'
 const ACADEMY = 'did:fixture:academy'
@@ -86,7 +91,8 @@ function feedbackFor(scenario: string): InterviewFeedback | null {
     application_id: 'app-founding', state: 'due', due_at: days(3), working_days: 5, country: 'IN', sent_at: null, criteria: [],
     signature: 'none', signed_by: null, signed_domain: null, plan_made_at: null,
   }
-  if (scenario === 'noshow') return { ...base, state: 'not_owed', due_at: null }
+  if (NO_SHOW.has(scenario)) return { ...base, state: 'not_owed', due_at: null }
+  if (scenario === 'feedback-unconfirmed') return { ...base, state: 'sent', due_at: days(-1), sent_at: days(-2), criteria: CRITERIA.feedback!, signature: 'unconfirmed' }
   if (scenario === 'overdue') return { ...base, state: 'overdue', due_at: days(-2) }
   if (scenario === 'feedback' || scenario === 'strengths') {
     return { ...base, state: 'sent', due_at: days(-1), sent_at: days(-2), criteria: CRITERIA[scenario]!, signature: 'verified', signed_by: 'Alexandria', signed_domain: 'alexandria.example' }
@@ -105,7 +111,7 @@ function messagesFor(scenario: string): HiringMessage[] {
     m('m5', 'interview_offered', null, 'Skills interview', days(-6)),
   ]
   if (scenario === 'overdue') out.push(m('m6', 'feedback_overdue', null, 'Feedback overdue', days(-2)))
-  if (scenario === 'feedback' || scenario === 'strengths') out.push(m('m6', 'feedback_sent', null, 'Interview feedback', days(-2)))
+  if (scenario === 'feedback' || scenario === 'strengths' || scenario === 'feedback-unconfirmed') out.push(m('m6', 'feedback_sent', null, 'Interview feedback', days(-2)))
   return out.reverse()
 }
 
@@ -117,15 +123,16 @@ export function withApplications(inner: Invoke, scenario: string | null): Invoke
   let feedback = feedbackFor(scenario)
   const messages = messagesFor(scenario)
   // The interview took place two days ago (or, for `noshow`, an hour ago and nobody came).
-  const interviewAt = scenario === 'noshow' ? new Date(Date.now() - 3_600_000).toISOString() : days(-4)
+  const interviewAt = NO_SHOW.has(scenario) ? new Date(Date.now() - 3_600_000).toISOString() : days(-4)
   let rounds: InterviewRound[] = SENT.has(scenario)
-    ? [{ round_id: 'r-skills', title: 'Skills interview', status: scenario === 'noshow' ? 'booked' : 'completed', starts_at: interviewAt, duration_minutes: 60, no_show_reported_at: null }]
+    ? [{ round_id: 'r-skills', title: 'Skills interview', status: NO_SHOW.has(scenario) ? 'booked' : 'completed', starts_at: interviewAt, duration_minutes: 60,
+      no_show: scenario === 'noshow-pending' ? 'pending' : scenario === 'noshow-recorded' ? 'already_recorded' : null, no_show_reported_at: null }]
     : []
   const schedule = (): InterviewSchedule => ({
     application_id: 'app-founding', cloud_origin: 'https://cloud.fixture.test', organisation: 'Alexandria',
     rounds: rounds.map((r) => ({
       round_id: r.round_id, revision: 2, title: r.title, zone: 'Asia/Kolkata', duration_minutes: r.duration_minutes, status: r.status,
-      booked_slot_id: 'slot-1', interview_id: scenario === 'noshow' ? 'iv-skills' : null,
+      booked_slot_id: 'slot-1', interview_id: NO_SHOW.has(scenario) ? 'iv-skills' : null,
       slots: [{ round_id: r.round_id, slot_id: 'slot-1', starts_at: r.starts_at!, ends_at: new Date(new Date(r.starts_at!).getTime() + 3_600_000).toISOString(), zone: 'Asia/Kolkata', state: 'booked' }],
     })),
   })
@@ -216,7 +223,7 @@ export function withApplications(inner: Invoke, scenario: string | null): Invoke
         return null
       case 'application_report_no_show':
         requireApp()
-        rounds = rounds.map((r) => (r.round_id === args?.roundId ? { ...r, no_show_reported_at: days(0) } : r))
+        rounds = rounds.map((r) => (r.round_id === args?.roundId ? { ...r, no_show: 'reported' as const, no_show_reported_at: days(0) } : r))
         return detail()
       case 'interview_schedule': requireApp(); return schedule()
       case 'application_share_revoke':

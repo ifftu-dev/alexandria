@@ -7,6 +7,7 @@
     "signedBy": "签名人：{name} · {date}",
     "signatureFailed": "这份反馈的签名未通过核对。请谨慎阅读。",
     "signatureUnchecked": "这份反馈的签名尚未核对。",
+    "signatureUnconfirmed": "已签名，但签名者未确认。此设备无法将签名密钥与 {org} 对应起来。",
     "notSigned": "{org} 没有为这份反馈签名。",
     "notOwed": "面试后 {org} 应向你提供反馈。目前还没有待提供的反馈。",
     "dueBy": "截止 {date}",
@@ -53,7 +54,9 @@
     "confirmTitle": "报告 {org} 未出席？",
     "confirmBody": "Alexandria Cloud 会将此记录在 {org} 名下。每场面试只能报告一次。",
     "confirm": "报告",
-    "reported": "已于 {date} 报告"
+    "reported": "已于 {date} 报告",
+    "pending": "已发送。Alexandria Cloud 尚未确认；应用会在下次检查时重试。",
+    "alreadyRecorded": "这场面试已有缺席记录。"
   },
   "plan": {
     "title": "根据反馈的学习计划",

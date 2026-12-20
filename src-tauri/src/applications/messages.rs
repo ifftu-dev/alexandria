@@ -16,7 +16,7 @@ use uuid::Uuid;
 use super::portal::{FeedbackCriterionWire, FeedbackReply, RoundWire, TimelineEvent};
 use crate::domain::application::{
     CriterionResult, FeedbackCriterion, FeedbackState, HiringMessage, HiringMessageKind,
-    InterviewFeedback, InterviewRound, LearningPlan, LearningProposal, ProposalAction,
+    InterviewFeedback, InterviewRound, LearningPlan, LearningProposal, NoShowState, ProposalAction,
     SignatureState,
 };
 use crate::domain::notification::NotificationKind;
@@ -190,11 +190,10 @@ pub fn notification_kind(kind: HiringMessageKind) -> Option<NotificationKind> {
         HiringMessageKind::StageChanged => Some(NotificationKind::ApplicationStageChanged),
         HiringMessageKind::Notice => Some(NotificationKind::ApplicationNotice),
         HiringMessageKind::Closed => Some(NotificationKind::ApplicationClosed),
+        HiringMessageKind::InterviewOffered => Some(NotificationKind::ApplicationInterviewOffered),
         HiringMessageKind::FeedbackSent => Some(NotificationKind::InterviewFeedbackSent),
         HiringMessageKind::FeedbackOverdue => Some(NotificationKind::InterviewFeedbackOverdue),
-        HiringMessageKind::Milestone
-        | HiringMessageKind::InterviewOffered
-        | HiringMessageKind::NoShowReported => None,
+        HiringMessageKind::Milestone | HiringMessageKind::NoShowReported => None,
     }
 }
 
@@ -417,6 +416,9 @@ pub enum Checked {
         domain: String,
         criteria: Vec<FeedbackCriterion>,
     },
+    /// The signature holds under its own key; the key is not tied to the
+    /// organisation.
+    Unconfirmed,
     Failed,
 }
 
@@ -435,6 +437,11 @@ pub fn set_signature(conn: &Connection, application_id: &str, checked: &Checked)
                 domain,
                 serde_json::to_string(criteria).map_err(|e| e.to_string())?
             ],
+        ),
+        Checked::Unconfirmed => conn.execute(
+            "UPDATE interview_feedback SET signature_state = 'unconfirmed', signed_by = NULL, \
+                 signed_domain = NULL WHERE application_id = ?1",
+            [application_id],
         ),
         Checked::Failed => conn.execute(
             "UPDATE interview_feedback SET signature_state = 'failed', signed_by = NULL, \
@@ -540,7 +547,8 @@ pub fn set_rounds(
 pub fn rounds(conn: &Connection, application_id: &str) -> Result<Vec<InterviewRound>> {
     let mut stmt = conn
         .prepare(
-            "SELECT r.round_id, r.title, r.status, r.starts_at, r.duration_minutes, n.reported_at \
+            "SELECT r.round_id, r.title, r.status, r.starts_at, r.duration_minutes, n.reported_at, \
+                    n.state \
              FROM application_rounds r LEFT JOIN no_show_reports n \
                ON n.application_id = r.application_id AND n.round_id = r.round_id \
              WHERE r.application_id = ?1 ORDER BY r.starts_at IS NULL, r.starts_at, r.round_id",
@@ -555,6 +563,10 @@ pub fn rounds(conn: &Connection, application_id: &str) -> Result<Vec<InterviewRo
                 starts_at: r.get(3)?,
                 duration_minutes: r.get(4)?,
                 no_show_reported_at: r.get(5)?,
+                no_show: r
+                    .get::<_, Option<String>>(6)?
+                    .as_deref()
+                    .and_then(NoShowState::parse),
             })
         })
         .map_err(db)?;
@@ -562,7 +574,7 @@ pub fn rounds(conn: &Connection, application_id: &str) -> Result<Vec<InterviewRo
 }
 
 /// Whether this device may report a no-show for the round: booked, its
-/// start has passed, and nothing reported yet.
+/// start has passed, and no report made yet (sent or waiting).
 pub fn no_show_reportable(
     conn: &Connection,
     application_id: &str,
@@ -573,7 +585,7 @@ pub fn no_show_reportable(
         rounds.iter().any(|r| {
             r.round_id == round_id
                 && r.status == "booked"
-                && r.no_show_reported_at.is_none()
+                && r.no_show.is_none()
                 && match (r.starts_at.as_deref().and_then(parse_time), parse_time(now)) {
                     (Some(start), Some(now)) => start <= now,
                     _ => false,
@@ -582,6 +594,65 @@ pub fn no_show_reportable(
     })
 }
 
+/// Keep a no-show report before it is sent, so it survives a restart and
+/// is retried until Cloud answers.
+pub fn mark_no_show_pending(
+    conn: &Connection,
+    application_id: &str,
+    round_id: &str,
+    now: &str,
+) -> Result<()> {
+    conn.execute(
+        "INSERT OR IGNORE INTO no_show_reports (application_id, round_id, state, requested_at) \
+         VALUES (?1, ?2, 'pending', ?3)",
+        params![application_id, round_id, now],
+    )
+    .map_err(db)?;
+    Ok(())
+}
+
+/// Every no-show report still waiting for Cloud, as (application, round).
+pub fn pending_no_shows(conn: &Connection) -> Result<Vec<(String, String)>> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT application_id, round_id FROM no_show_reports WHERE state = 'pending' \
+             ORDER BY requested_at",
+        )
+        .map_err(db)?;
+    let rows = stmt
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+        .map_err(db)?;
+    rows.collect::<rusqlite::Result<Vec<_>>>().map_err(db)
+}
+
+/// Drop a waiting report Cloud refused: the interview cannot take one, so
+/// there is nothing left to wait for.
+pub fn drop_no_show(conn: &Connection, application_id: &str, round_id: &str) -> Result<()> {
+    conn.execute(
+        "DELETE FROM no_show_reports WHERE application_id = ?1 AND round_id = ?2 \
+         AND state = 'pending'",
+        params![application_id, round_id],
+    )
+    .map_err(db)?;
+    Ok(())
+}
+
+/// Cloud answered that the interview already has a no-show recorded.
+pub fn mark_no_show_already_recorded(
+    conn: &Connection,
+    application_id: &str,
+    round_id: &str,
+) -> Result<()> {
+    conn.execute(
+        "UPDATE no_show_reports SET state = 'already_recorded' \
+         WHERE application_id = ?1 AND round_id = ?2 AND state = 'pending'",
+        params![application_id, round_id],
+    )
+    .map_err(db)?;
+    Ok(())
+}
+
+/// Cloud recorded the report.
 pub fn record_no_show(
     conn: &Connection,
     application_id: &str,
@@ -590,8 +661,10 @@ pub fn record_no_show(
     at: &str,
 ) -> Result<()> {
     conn.execute(
-        "INSERT OR IGNORE INTO no_show_reports (application_id, round_id, reported_at) \
-         VALUES (?1, ?2, ?3)",
+        "INSERT INTO no_show_reports (application_id, round_id, state, requested_at, reported_at) \
+         VALUES (?1, ?2, 'reported', ?3, ?3) \
+         ON CONFLICT (application_id, round_id) DO UPDATE SET state = 'reported', \
+             reported_at = excluded.reported_at WHERE no_show_reports.state = 'pending'",
         params![application_id, round_id, at],
     )
     .map_err(db)?;

@@ -7,6 +7,7 @@
     "signedBy": "Signé par {name} · {date}",
     "signatureFailed": "La signature de ce retour n'est pas valide. Lisez-le avec prudence.",
     "signatureUnchecked": "La signature de ce retour n'a pas encore été vérifiée.",
+    "signatureUnconfirmed": "Signé, signataire non confirmé. Cet appareil n’a pas pu rattacher la clé de signature à {org}.",
     "notSigned": "{org} n'a pas signé ce retour.",
     "notOwed": "{org} vous doit un retour après un entretien. Rien n'est encore dû.",
     "dueBy": "À rendre avant le {date}",
@@ -53,7 +54,9 @@
     "confirmTitle": "Signaler l'absence de {org} ?",
     "confirmBody": "Alexandria Cloud l’enregistre au nom de {org}. Vous pouvez le signaler une fois par entretien.",
     "confirm": "Signaler",
-    "reported": "Signalé le {date}"
+    "reported": "Signalé le {date}",
+    "pending": "Envoyé. Alexandria Cloud ne l’a pas encore confirmé ; l’app réessaie à sa prochaine vérification.",
+    "alreadyRecorded": "Une absence est déjà enregistrée pour cet entretien."
   },
   "plan": {
     "title": "Plan d'apprentissage d'après le retour",
