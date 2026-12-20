@@ -24,8 +24,8 @@ use crate::db::executor::DatabaseWorkload;
 use crate::domain::opportunity::{
     ChangeNotice, DirectoryOpening, DirectoryPage, EmployerFacts, GapCredential, GapRow, GapState,
     GroupProgress, KnownOrganisation, Opportunity, OpportunityDetail, OpportunityGap,
-    OpportunityLinkCheck, OpportunitySource, OpportunityStage, RequirementGroup, SkillRequirement,
-    VerificationLevel,
+    OpportunityLinkCheck, OpportunityPay, OpportunitySource, OpportunityStage, RequirementGroup,
+    SkillRequirement, VerificationLevel,
 };
 use crate::profile::scope::ProfileState as State;
 use crate::settings::registry::keys;
@@ -234,6 +234,8 @@ pub struct Listing {
 pub struct Details {
     pub pay_range: String,
     pub pay_basis: Option<String>,
+    #[serde(default)]
+    pub pay: Option<OpportunityPay>,
     pub location: String,
     pub schedule: String,
     pub eligibility: String,
@@ -265,10 +267,26 @@ pub fn listing_from_wire(value: &Value, link: &ListingRef) -> Result<Listing, St
     }
     let workplace = value.get("workplace").cloned().unwrap_or(Value::Null);
     let config = value.get("config").cloned().unwrap_or(Value::Null);
-    let pay_basis = line(workplace.get("payBasis"), 40);
+    let pay = pay_from_wire(workplace.get("pay"));
+    let pay_basis = pay
+        .as_ref()
+        .map(|p| p.basis.clone())
+        .filter(|b| b != "paid");
+    // Cloud composes the text for a paid opening; an unpaid one shows its
+    // basis and the employer's own words for what it offers.
+    let pay_range = match (pay_basis.as_deref(), &pay) {
+        (Some("equity_only"), Some(p)) => p.equity.clone(),
+        (Some("cofounder"), Some(p)) => [p.offer.as_str(), p.equity.as_str()]
+            .into_iter()
+            .filter(|t| !t.is_empty())
+            .collect::<Vec<_>>()
+            .join(" · "),
+        _ => line(workplace.get("payText"), MAX_LINE_CHARS),
+    };
     let details = Details {
-        pay_range: line(workplace.get("payRange"), MAX_LINE_CHARS),
-        pay_basis: non_empty(snake(&pay_basis)).filter(|b| b != "paid"),
+        pay_range,
+        pay_basis,
+        pay,
         location: line(workplace.get("location"), MAX_LINE_CHARS),
         schedule: line(workplace.get("schedule"), MAX_LINE_CHARS),
         eligibility: text(workplace.get("eligibility"), MAX_TEXT_CHARS),
@@ -337,7 +355,7 @@ pub fn listing_from_wire(value: &Value, link: &ListingRef) -> Result<Listing, St
         })
         .unwrap_or_default();
     let verification_level = value
-        .get("verificationLevel")
+        .get("verification")
         .and_then(Value::as_str)
         .and_then(VerificationLevel::parse);
     let domain = non_empty(line(value.get("domain"), 253))
@@ -353,6 +371,37 @@ pub fn listing_from_wire(value: &Value, link: &ListingRef) -> Result<Listing, St
         notices,
         domain,
         verification_level,
+    })
+}
+
+/// Cloud's `workplace.pay`, read from an allowlist. `None` when absent or
+/// of an unknown basis.
+fn pay_from_wire(pay: Option<&Value>) -> Option<OpportunityPay> {
+    let pay = pay?.as_object()?;
+    let field = |key: &str, max: usize| line(pay.get(key), max);
+    let basis = snake(&field("basis", 20));
+    let basis = if basis.is_empty() {
+        "paid".to_string()
+    } else {
+        basis
+    };
+    if !matches!(basis.as_str(), "paid" | "equity_only" | "cofounder") {
+        return None;
+    }
+    let per = field("per", 10);
+    let currency = field("currency", 3);
+    Some(OpportunityPay {
+        basis,
+        from: field("from", 24),
+        to: field("to", 24),
+        currency: if currency.bytes().all(|b| b.is_ascii_uppercase()) {
+            currency
+        } else {
+            String::new()
+        },
+        per: matches!(per.as_str(), "year" | "month" | "week" | "day" | "hour").then_some(per),
+        equity: field("equity", 80),
+        offer: field("offer", 200),
     })
 }
 
@@ -479,14 +528,29 @@ pub async fn fetch_listing(link: &ListingRef) -> Result<Listing, FetchError> {
     listing_from_wire(&value, link).map_err(FetchError::Failed)
 }
 
-pub async fn fetch_facts(origin: &str, org_id: &str) -> Result<EmployerFacts, FetchError> {
+/// The employer's measured facts and, when it has one, the domain Cloud
+/// verified for it.
+pub async fn fetch_facts(
+    origin: &str,
+    org_id: &str,
+) -> Result<(EmployerFacts, Option<String>), FetchError> {
     let value = post_json(
         origin,
         "/api/portal/employer-facts",
         serde_json::json!({ "orgId": org_id }),
     )
     .await?;
-    Ok(facts_from_wire(&value, org_id, &now_rfc3339()))
+    Ok((
+        facts_from_wire(&value, org_id, &now_rfc3339()),
+        verified_domain(&value),
+    ))
+}
+
+/// `verifiedDomain` from the facts read, normalised; `None` when absent or
+/// not a domain.
+pub fn verified_domain(facts: &Value) -> Option<String> {
+    non_empty(line(facts.get("verifiedDomain"), 253))
+        .and_then(|d| alexandria_verify::org::normalise_domain(&d).ok())
 }
 
 pub async fn fetch_directory(
@@ -532,6 +596,7 @@ fn row_to_opportunity(r: &rusqlite::Row) -> rusqlite::Result<Opportunity> {
         title: r.get(7)?,
         pay_range: details.pay_range,
         pay_basis: details.pay_basis,
+        pay: details.pay,
         location: details.location,
         schedule: details.schedule,
         eligibility: details.eligibility,
@@ -909,12 +974,21 @@ async fn read_and_store(
         fetch_listing(&link),
         fetch_facts(&link.cloud_origin, &link.org_id)
     );
-    let listing = listing.map_err(|e| e.to_string())?;
+    let mut listing = listing.map_err(|e| e.to_string())?;
+    // The public listing names no domain; the facts read names the one Cloud
+    // verified for the organisation.
+    let (facts, facts_domain) = match facts {
+        Ok((facts, domain)) => (Some(facts), domain),
+        Err(_) => (None, None),
+    };
+    if listing.domain.is_none() {
+        listing.domain = facts_domain;
+    }
     let checked = domain_check(state, &listing).await;
     on_db(state, "opportunity.store", move |db| {
         let now = now_rfc3339();
         let id = store_listing(db.conn(), &link, &listing, source, checked.as_deref(), &now)?;
-        if let Ok(facts) = facts {
+        if let Some(facts) = facts {
             store_facts(db.conn(), &link.cloud_origin, &facts)?;
         }
         Ok(id)
@@ -1091,7 +1165,9 @@ mod tests {
             "title": "Platform engineer",
             "terms": "",
             "workplace": {
-                "payRange": "₹30–38 lakh a year",
+                "pay": { "basis": "paid", "from": "3000000", "to": "3800000", "currency": "INR",
+                         "per": "year", "equity": "", "offer": "" },
+                "payText": "3,000,000–3,800,000 INR a year",
                 "location": "Bengaluru, hybrid",
                 "schedule": "Full time",
                 "eligibility": "",
@@ -1112,8 +1188,7 @@ mod tests {
             },
             "revision": 3,
             "changeNotices": [{ "id": "n1", "listingRevision": 3, "category": "process", "summary": "Pairing moved to stage 3.", "details": "", "effectiveAt": null, "createdAt": "2026-12-10T00:00:00Z" }],
-            "verificationLevel": "domainVerified",
-            "domain": "Kestrel.Example"
+            "verification": "domainVerified"
         })
     }
 
@@ -1189,7 +1264,13 @@ mod tests {
             listing.verification_level,
             Some(VerificationLevel::DomainVerified)
         );
-        assert_eq!(listing.domain.as_deref(), Some("kestrel.example"));
+        assert_eq!(listing.domain, None, "the public listing names no domain");
+        assert_eq!(listing.details.pay_range, "3,000,000–3,800,000 INR a year");
+        let pay = listing.details.pay.as_ref().unwrap();
+        assert_eq!(
+            (pay.currency.as_str(), pay.per.as_deref()),
+            ("INR", Some("year"))
+        );
         assert_eq!(listing.groups[0].minimum, 2);
         assert_eq!(listing.groups[1].mode, "at_least");
         assert_eq!(listing.details.effort_minutes, Some(180));
@@ -1198,17 +1279,23 @@ mod tests {
         assert_eq!(listing.details.pay_basis, None);
 
         let mut unstated = wire("2027-01-15T00:00:00Z");
-        unstated
-            .as_object_mut()
-            .unwrap()
-            .remove("verificationLevel");
-        unstated["workplace"]["payBasis"] = json!("equityOnly");
+        unstated.as_object_mut().unwrap().remove("verification");
+        unstated["workplace"]["pay"] = json!({ "basis": "equityOnly", "equity": "1–2%" });
+        unstated["workplace"]["payText"] = json!("Equity only · 1–2%");
         let listing = listing_from_wire(&unstated, &link("https://c.example")).unwrap();
         assert_eq!(
             listing.verification_level, None,
             "no level reads as not stated"
         );
         assert_eq!(listing.details.pay_basis.as_deref(), Some("equity_only"));
+        assert_eq!(listing.details.pay_range, "1–2%");
+
+        let mut cofounder = wire("2027-01-15T00:00:00Z");
+        cofounder["workplace"]["pay"] =
+            json!({ "basis": "cofounder", "offer": "Shared ownership", "equity": "" });
+        let listing = listing_from_wire(&cofounder, &link("https://c.example")).unwrap();
+        assert_eq!(listing.details.pay_basis.as_deref(), Some("cofounder"));
+        assert_eq!(listing.details.pay_range, "Shared ownership");
 
         let mut other = wire("2027-01-15T00:00:00Z");
         other["id"] = json!("2b6a2f44-1d4c-4f5e-8a7b-2c3d4e5f6a7b");
@@ -1239,14 +1326,16 @@ mod tests {
             (
                 "/api/portal/employer-facts",
                 200,
-                json!({ "orgId": ORG, "responseTime": { "medianHours": 48.0, "responded": 9 } }),
+                json!({ "orgId": ORG, "verifiedDomain": "Kestrel.Example",
+                        "responseTime": { "medianHours": 48.0, "responded": 9 } }),
             ),
         ])
         .await;
         let db = db();
         let link = link(&origin);
         let listing = fetch_listing(&link).await.unwrap();
-        let facts = fetch_facts(&origin, ORG).await.unwrap();
+        let (facts, domain) = fetch_facts(&origin, ORG).await.unwrap();
+        assert_eq!(domain.as_deref(), Some("kestrel.example"));
         let now = "2026-12-20T10:00:00Z";
         let id = store_listing(
             db.conn(),
