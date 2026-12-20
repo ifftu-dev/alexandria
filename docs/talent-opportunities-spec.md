@@ -79,7 +79,7 @@ All of this is core, AGPL app behaviour. It sits on the core side of [enterprise
 - **Nothing is sent before an explicit action.** Opening, reading, making a goal and computing a gap send nothing that identifies the learner. Fetching a public listing and the employer's public facts is an anonymous request carrying the organisation and listing ids only.
 - **Notifications.** New kinds join the shared vocabulary in `domain/notification.rs` and the generated frontend list. Copy stays generic: no organisation name, person name or role title in any provider-visible field (see [notifications-spec.md](notifications-spec.md)).
 - **Background discovery.** Application updates are found by the existing discovery loop (`notifications_discover`), which reads each held application through the portal with its token. Desktop finds them while running; phones find them on resume and in granted background time. Push for application events needs the Cloud change listed below; until it lands, polling is the path and the inbox is complete without push.
-- **Migrations.** The latest migration on main is 86. This spec adds 87 to 91. The project is pre-launch with disposable data, so there are no data migrations.
+- **Migrations.** The latest migration on main was 86. Opportunities took 87 and applications 88; later tickets take the next free numbers, so the numbers below are placeholders. The project is pre-launch with disposable data, so there are no data migrations.
 - **Mocks first.** Screen work follows the approved mocks (ticket 02, approved 2026-12-20).
 - **Age rules** (decision T550). The app recomputes age from the birthdate on the device at every unlock, as it does for guardian activation; nothing about age is stored or sent.
   - **Under 16**: the profile has no Opportunities. There is no sidebar or More item, no Openings in Settings → Organisations, and no opportunity, goal of kind `opportunity` or application can be created. An `opportunity` link opens a plain screen, "Openings aren't available on this profile yet", with a way back, and contacts nobody. Opportunities already on the device from before stay hidden, not deleted.
@@ -333,7 +333,7 @@ The age rules and the sidebar item add no new screen design. The under-16 link s
 
 ## Languages
 
-New `opportunities.json` namespace in all nine locales (bn, en, es, fr, hi, mr, te, ur, zh), checked by the existing parity script. Notification copy is generic and translated. Feedback evidence sentences and employer text are shown as written, with the language the employer wrote in, and are not machine-translated (see Not possible under this rule). Right-to-left (Urdu) is checked on every new screen.
+New `opportunities.json` and `applications.json` namespaces in all nine locales (bn, en, es, fr, hi, mr, te, ur, zh), checked by the existing parity script. Notification copy is generic and translated. Feedback evidence sentences and employer text are shown as written, with the language the employer wrote in, and are not machine-translated (see Not possible under this rule). Right-to-left (Urdu) is checked on every new screen.
 
 ## Testing Decisions
 
