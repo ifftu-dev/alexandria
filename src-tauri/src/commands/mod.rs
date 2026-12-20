@@ -53,6 +53,7 @@ pub mod instructor;
 pub mod integrity;
 pub mod integrity_companion;
 pub mod interview;
+pub mod interview_booking;
 pub mod keyword_search;
 pub mod learner_notebook;
 pub mod learning_records;

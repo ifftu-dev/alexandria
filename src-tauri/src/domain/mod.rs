@@ -20,6 +20,7 @@ pub mod guardian;
 pub mod guardian_approval;
 pub mod identity;
 pub mod integrity_commitment;
+pub mod interview_booking;
 pub mod irl_review_config;
 pub mod learning_record;
 pub mod notification;

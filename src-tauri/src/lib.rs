@@ -29,6 +29,7 @@ pub mod goals;
 pub mod guardian_activation;
 pub mod guardian_approval;
 pub mod guardian_notebooks;
+pub mod interview_booking;
 mod interview_choices;
 pub mod interview_panel;
 #[cfg(test)]
@@ -2162,6 +2163,15 @@ pub fn run() {
             commands::opportunities::opportunity_directory,
             commands::opportunities::opportunity_known_organisations,
             commands::opportunities::opportunity_gap,
+            commands::interview_booking::interview_schedule,
+            commands::interview_booking::interview_schedule_change,
+            commands::interview_booking::interview_agenda,
+            commands::interview_booking::interview_round_for,
+            commands::interview_booking::interview_slot_ics,
+            commands::interview_booking::device_calendar_access,
+            commands::interview_booking::device_calendar_request,
+            commands::interview_booking::device_calendar_busy,
+            commands::interview_booking::device_calendar_import_file,
             // Skill-graph bootstrap from uploaded documents
             commands::skill_bootstrap::bootstrap_extract,
             commands::skill_bootstrap::bootstrap_confirm,

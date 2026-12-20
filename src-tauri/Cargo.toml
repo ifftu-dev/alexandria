@@ -177,6 +177,11 @@ url = "2"
 uuid = { version = "1", features = ["v4", "serde"] }
 unicode-normalization = "0.1"
 chrono = { version = "0.4", features = ["serde"] }
+# Reading a calendar file the learner picks, to mark offered interview times
+# Free or Clashes on this device: RFC 5545 parsing with recurrence (rrule,
+# chrono-tz). MIT/Apache-2.0.
+icalendar = { version = "0.17", default-features = false, features = ["parser", "recurrence"] }
+chrono-tz = "0.10"
 thiserror = "2"
 alexandria-verify = { path = "../crates/alexandria-verify", features = ["attestation"] }
 alexandria-update-sign = { path = "../crates/alexandria-update-sign" }
