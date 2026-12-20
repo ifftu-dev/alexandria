@@ -187,19 +187,22 @@ impl Material {
     }
 }
 
+/// A format 2.0 bundle as a writer makes it: each issuer's document once, in
+/// `did_documents`, and referred to from what that issuer signed.
 fn bundle_v2(
     credentials: &[VerifiableCredential],
     lists: &[VerifiableCredential],
 ) -> serde_json::Value {
-    serde_json::to_value(bundle::CredentialBundle {
+    let mut written = bundle::CredentialBundle {
         format_version: bundle::FORMAT_VERSION.into(),
         credentials: credentials.to_vec(),
         status_list_credentials: lists.to_vec(),
         anchor_receipts: Vec::new(),
         coverage_statements: Vec::new(),
         did_documents: Vec::new(),
-    })
-    .expect("bundle serialises")
+    };
+    written.carry_documents_once();
+    serde_json::to_value(written).expect("bundle serialises")
 }
 
 /// A format 1.0 bundle: `rows` are its unsigned `status_lists` rows.
@@ -572,6 +575,43 @@ fn build_all() -> Vec<(&'static str, BundleVector)> {
         ));
     }
 
+    {
+        let id = "urn:uuid:bundle-credential-document-not-carried";
+        let mut value = bundle_v2(
+            &[m.credential(id, both(4))],
+            &[
+                m.list(REVOCATION_LIST, "revocation", &[], REVOCATION_SIGNED),
+                m.list(SUSPENSION_LIST, "suspension", &[], SUSPENSION_SIGNED),
+            ],
+        );
+        value
+            .as_object_mut()
+            .expect("bundle object")
+            .remove("did_documents");
+        out.push((
+            "11-issuer-document-not-carried",
+            vector(
+                "The credential and both lists refer to their issuer's did:peer:4 document by \
+                 short DID, as a writer leaves them, but the bundle's did_documents does not \
+                 carry it. Nothing can be checked against the issuer's keys: neither list \
+                 counts, so both are unavailable, and the credential is pending with \
+                 issuer_key_missing as well, never accepted.",
+                value,
+                vec![expected(
+                    id,
+                    AcceptanceDecision::Pending,
+                    vec![
+                        VerificationPendingReason::StatusListUnavailable,
+                        VerificationPendingReason::SuspensionListUnavailable,
+                        VerificationPendingReason::IssuerKeyMissing,
+                    ],
+                    false,
+                    None,
+                )],
+            ),
+        ));
+    }
+
     out
 }
 
@@ -860,4 +900,78 @@ fn the_files_are_the_generated_vectors() {
             "{name} differs from what the generator writes; regenerate the vectors"
         );
     }
+}
+
+// ---------------------------------------------------------------------------
+// Each issuer's document once
+// ---------------------------------------------------------------------------
+
+/// A bundle carries its issuer's long-form document once, however many
+/// credentials and lists that issuer signed, and opening it gives back the
+/// exact credential the issuer signed.
+#[test]
+fn each_issuers_document_travels_once_and_opens_as_signed() {
+    let m = Material::new();
+    let id = "urn:uuid:bundle-credential-document-once";
+    let credential = m.credential(
+        id,
+        vec![
+            Material::entry("revocation", REVOCATION_LIST, 2),
+            Material::entry("suspension", SUSPENSION_LIST, 2),
+        ],
+    );
+    let document = credential
+        .issuer_did_document
+        .clone()
+        .expect("signing attaches the issuer's document");
+    let value = bundle_v2(
+        std::slice::from_ref(&credential),
+        &[
+            m.list(REVOCATION_LIST, "revocation", &[], REVOCATION_SIGNED),
+            m.list(SUSPENSION_LIST, "suspension", &[], SUSPENSION_SIGNED),
+        ],
+    );
+
+    let text = serde_json::to_string(&value).expect("bundle text");
+    assert_eq!(text.matches(document.as_str()).count(), 1);
+    assert_eq!(value["did_documents"], serde_json::json!([document]));
+    assert_eq!(
+        value["credentials"][0]["issuerDidDocument"],
+        m.issuer.as_str()
+    );
+    for list in value["status_list_credentials"].as_array().expect("lists") {
+        assert_eq!(list["issuerDidDocument"], m.issuer.as_str());
+    }
+
+    let opened = open_json(&value).expect("opens");
+    assert_eq!(
+        serde_json::to_value(&opened.credentials[0]).expect("credential"),
+        serde_json::to_value(&credential).expect("credential"),
+    );
+    let results = opened.verify(NOW, &VerificationPolicy::default());
+    assert_eq!(results[0].acceptance_decision, AcceptanceDecision::Accept);
+    assert_eq!(
+        results[0].status_valid_from.as_deref(),
+        Some(SUSPENSION_SIGNED)
+    );
+}
+
+/// Only a credential's own issuer DID refers to a carried document: one
+/// naming another DID is not looked up, and the credential is refused.
+#[test]
+fn a_reference_to_another_dids_document_is_not_followed() {
+    let m = Material::new();
+    let id = "urn:uuid:bundle-credential-other-reference";
+    let other = HybridSigningKey::from_ed25519_derived(key("vector-other-issuer"));
+    let mut value = bundle_v2(&[m.credential(id, Vec::new())], &[]);
+    value["credentials"][0]["issuerDidDocument"] = other.short_did().as_str().into();
+    value["did_documents"]
+        .as_array_mut()
+        .expect("documents")
+        .push(other.long_did().as_str().into());
+
+    let results = open_json(&value)
+        .expect("opens")
+        .verify(NOW, &VerificationPolicy::default());
+    assert_eq!(results[0].acceptance_decision, AcceptanceDecision::Reject);
 }

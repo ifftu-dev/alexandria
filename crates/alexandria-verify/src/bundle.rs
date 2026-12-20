@@ -19,6 +19,15 @@
 //! `*_missing` reason. Neither is an error: one bad list must not hide the
 //! results of the credentials that do not depend on it.
 //!
+//! Each issuer's `did:peer:4` document travels once, in `did_documents`. A
+//! credential or list document signed with its issuer's document attached
+//! carries, in a bundle, its issuer's short DID in `issuerDidDocument`
+//! instead: a reference to that one copy
+//! ([`CredentialBundle::carry_documents_once`]). Opening a bundle puts the
+//! document back, so every credential and list is verified as the exact
+//! document its issuer signed. A reference whose document the bundle does
+//! not carry leaves the issuer's key missing.
+//!
 //! A bundle is refused as a whole only when it is not a bundle, exceeds
 //! [`BUNDLE_JSON_LIMITS`] or the per-credential limits, declares a format
 //! version this crate does not know, or has a `credentials` entry that is not
@@ -27,14 +36,14 @@
 //!
 //! Like the rest of the crate this performs no I/O: callers hand over bytes.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::attestation::AttestationTrust;
 use crate::coverage::CoverageStatement;
-use crate::did::{did_matches, long_to_short, Did};
+use crate::did::{did_matches, is_short_peer_did_4, long_to_short, Did};
 use crate::json::{parse_untrusted, JsonLimits, UntrustedJsonError};
 use crate::time::rfc3339_to_unix;
 use crate::vc::anchor::{receipt_is_structurally_valid_with_doc, AnchorEvidence, AnchorReceipt};
@@ -91,9 +100,58 @@ pub struct CredentialBundle {
     pub coverage_statements: Vec<CoverageStatement>,
     /// Long-form `did:peer:4zQm...:z...` documents carried for issuers in this
     /// bundle so offline verifiers can check short-form issuer DIDs without a
-    /// database or network lookup. Each entry is hash-verified on open.
+    /// database or network lookup. Each issuer's document is here once, and
+    /// each entry is hash-verified on open.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub did_documents: Vec<String>,
+}
+
+impl CredentialBundle {
+    /// Carry each issuer's `did:peer:4` document once, in
+    /// [`Self::did_documents`].
+    ///
+    /// A credential or list document whose `issuerDidDocument` is the
+    /// document of its short-form issuer gives that document up to
+    /// `did_documents` and keeps the issuer's short DID in its place, which
+    /// [`open_value`] reads back as a reference to it. The issuer signed the
+    /// document with the long form attached, and opening restores exactly
+    /// that, so every signature still verifies. An attached document that is
+    /// not its issuer's is left where it is, for verification to refuse.
+    /// `did_documents` ends sorted, each document once.
+    pub fn carry_documents_once(&mut self) {
+        let mut documents: BTreeSet<String> = self.did_documents.drain(..).collect();
+        for vc in self
+            .credentials
+            .iter_mut()
+            .chain(self.status_list_credentials.iter_mut())
+        {
+            let issuer = vc.issuer.id().as_str();
+            let Some(document) = vc.issuer_did_document.as_deref() else {
+                continue;
+            };
+            if !is_short_peer_did_4(issuer)
+                || !long_to_short(document).is_ok_and(|short| short.as_str() == issuer)
+            {
+                continue;
+            }
+            let reference = issuer.to_string();
+            if let Some(document) = vc.issuer_did_document.replace(reference) {
+                documents.insert(document);
+            }
+        }
+        self.did_documents = documents.into_iter().collect();
+    }
+}
+
+/// Put back the document a bundle entry refers to: an `issuerDidDocument`
+/// that is the entry's own short-form issuer names the copy in
+/// `did_documents`. Without that copy the entry carries no document, and its
+/// issuer's key is missing.
+fn attach_document(vc: &mut VerifiableCredential, documents: &BTreeMap<String, String>) {
+    let issuer = vc.issuer.id().as_str();
+    if is_short_peer_did_4(issuer) && vc.issuer_did_document.as_deref() == Some(issuer) {
+        vc.issuer_did_document = documents.get(issuer).cloned();
+    }
 }
 
 /// Why a bundle could not be opened at all.
@@ -178,7 +236,7 @@ pub fn open_value(value: &Value) -> Result<OpenedBundle, BundleError> {
         return Err(BundleError::Malformed("credentials is not a list".into()));
     };
 
-    let credentials = credentials
+    let mut credentials = credentials
         .iter()
         .enumerate()
         .map(|(index, entry)| {
@@ -206,6 +264,9 @@ pub fn open_value(value: &Value) -> Result<OpenedBundle, BundleError> {
                     .or_insert_with(|| long_did.clone());
             }
         }
+    }
+    for vc in &mut credentials {
+        attach_document(vc, &did_documents);
     }
     let lists = optional("status_list_credentials")
         .iter()
@@ -261,9 +322,10 @@ impl SignedList {
             return Self::Anonymous;
         };
         let bad = || Self::Bad { id: id.to_string() };
-        let Ok(document) = serde_json::from_value::<VerifiableCredential>(entry.clone()) else {
+        let Ok(mut document) = serde_json::from_value::<VerifiableCredential>(entry.clone()) else {
             return bad();
         };
+        attach_document(&mut document, did_documents);
         let Some(purpose) = status_purpose(&document) else {
             return bad();
         };

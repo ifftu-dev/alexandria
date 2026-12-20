@@ -263,6 +263,8 @@ export function verifyCredential(vc, context = {}) {
   // attached `issuerDidDocument`, or `context.didDocuments`. Legacy `did:key`
   // and unknown methods are rejected outright.
   let keys = null
+  // Reported after the status reasons, in the library's order.
+  let issuerKeyMissing = false
   if (isLongPeerDid4(issuer)) {
     try {
       if (vc.issuerDidDocument && vc.issuerDidDocument !== issuer) {
@@ -290,7 +292,7 @@ export function verifyCredential(vc, context = {}) {
       } else {
         result.signature = 'unverified: issuer DID document not available'
         result.reasons.push('issuer: did:peer:4 document not supplied')
-        result.pendingReasons.push('issuer_key_missing')
+        issuerKeyMissing = true
       }
     }
   } else {
@@ -400,6 +402,8 @@ export function verifyCredential(vc, context = {}) {
     else if (outcome.suspension === 'set') { result.status = 'suspended'; result.reasons.push('suspended by its issuer') }
     else result.status = 'active'
   }
+
+  if (issuerKeyMissing) result.pendingReasons.push('issuer_key_missing')
 
   // 7. Coverage statement digest binding.
   const namedDigest = vc.integrity?.coverageStatementDigest ?? null
@@ -546,6 +550,21 @@ function signedList(listVc, didDocuments) {
 }
 
 /**
+ * A bundle carries each issuer's long-form document once, in
+ * `did_documents`; a credential or list there whose `issuerDidDocument` is
+ * its own short issuer DID refers to that copy. Put it back, so the document
+ * verified is the one the issuer signed. Without the copy it carries none.
+ */
+function attachDocument(vc, didDocuments) {
+  if (!vc || typeof vc !== 'object') return vc
+  const issuer = issuerId(vc)
+  if (typeof issuer !== 'string' || !parseShortPeerDid4Digest(issuer) || vc.issuerDidDocument !== issuer) return vc
+  const { issuerDidDocument: _reference, ...rest } = vc
+  const document = didDocuments[issuer]
+  return typeof document === 'string' ? { ...rest, issuerDidDocument: document } : rest
+}
+
+/**
  * Accept a bare credential, an array, or an exported bundle.
  */
 export function loadInput(json) {
@@ -569,7 +588,9 @@ export function loadInput(json) {
         } catch { /* ignore invalid attached doc */ }
       }
     }
-    for (const listVc of Array.isArray(json.status_list_credentials) ? json.status_list_credentials : []) {
+    const credentials = json.credentials.map((vc) => attachDocument(vc, didDocuments))
+    for (const carried of Array.isArray(json.status_list_credentials) ? json.status_list_credentials : []) {
+      const listVc = attachDocument(carried, didDocuments)
       const list = signedList(listVc, didDocuments)
       if (!list) {
         if (typeof listVc?.id === 'string') rejectedListIds.push(listVc.id)
@@ -580,7 +601,7 @@ export function loadInput(json) {
         listInfo[list.id] = { source: 'bundle', validFrom: list.validFrom }
       }
     }
-    return { credentials: json.credentials, didDocuments, statusLists, listInfo, rejectedListIds }
+    return { credentials, didDocuments, statusLists, listInfo, rejectedListIds }
   }
   if (json && json.proof) return { credentials: [json], didDocuments: {}, statusLists: {}, listInfo: {}, rejectedListIds: [] }
   throw new Error('input is not a credential, an array of credentials, or an alexandria-credential-bundle')
