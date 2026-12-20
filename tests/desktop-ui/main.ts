@@ -277,7 +277,8 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
   // `?opportunities=filled|empty|failed|gone|offline`: see `opportunitiesBackend.ts`.
   const opportunityScenario = params.get('opportunities')
   const { withApplications } = await import('./applicationsBackend')
-  // `?applications=ready|backup|pending|withdrawn`: see `applicationsBackend.ts`.
+  // `?applications=<scenario>` (ready, backup, pending, withdrawn, due, overdue,
+  // feedback, strengths, noshow): see `applicationsBackend.ts`.
   const baseInvoke = withApplications(withOpportunities(withCommunity(searchHistory?.invoke ?? surfaces.invoke, params.get('community')), opportunityScenario), params.get('applications'))
   if (opportunityScenario === 'filled') {
     const settings = await baseInvoke('list_settings') as { key: string; current_value: string }[]

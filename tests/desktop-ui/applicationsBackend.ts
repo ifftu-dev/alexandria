@@ -1,16 +1,23 @@
 import type {
-  Application, ApplicationDetail, ApplicationForm, ApplicationShare, ApplicationSharePreview, EmployerViewPreview, SkillInfo, VerifiableCredential,
+  Application, ApplicationDetail, ApplicationForm, ApplicationShare, ApplicationSharePreview, EmployerViewPreview, FeedbackCriterion, HiringMessage,
+  InterviewFeedback, InterviewRound, InterviewSchedule, LearningPlan, SkillInfo, VerifiableCredential,
 } from '@/types'
 
 // Applications for the shell fixture, on top of `?opportunities=filled`.
 // `?applications=` picks a scenario: `ready` (recovery phrase backed up,
 // nothing applied yet), `backup` (phrase not backed up), `pending` (an
 // application whose withdrawal Cloud has not confirmed) and `withdrawn`
-// (one Cloud confirmed). The learner holds credentials for some of the
-// founding engineer opening's asked skills.
+// (one Cloud confirmed). Sent applications: `due` (interviewed, feedback
+// due), `overdue` (feedback past its deadline), `feedback` (signed feedback
+// received, with things to learn), `strengths` (feedback where every asked
+// skill was met) and `noshow` (a booked interview whose start has passed).
+// The learner holds credentials for some of the founding engineer opening's
+// asked skills.
 
 type Invoke = (command: string, args?: Record<string, unknown>) => Promise<unknown>
-export type ApplicationsScenario = 'ready' | 'backup' | 'pending' | 'withdrawn'
+const SCENARIOS = ['ready', 'backup', 'pending', 'withdrawn', 'due', 'overdue', 'feedback', 'strengths', 'noshow'] as const
+export type ApplicationsScenario = typeof SCENARIOS[number]
+const SENT = new Set<string>(['due', 'overdue', 'feedback', 'strengths', 'noshow'])
 
 const DID = 'did:fixture:applicant'
 const ACADEMY = 'did:fixture:academy'
@@ -56,12 +63,81 @@ function application(state: Application['state']): Application {
   }
 }
 
+const criterion = (skill_id: string, asked: number, shown: number | null, evidence: string): FeedbackCriterion => ({
+  skill_id, asked_level: asked, shown_level: shown, evidence,
+  result: shown === null ? 'not_shown' : shown >= asked ? 'met' : 'partly',
+})
+const CRITERIA: Record<string, FeedbackCriterion[]> = {
+  feedback: [
+    criterion('rust', 3, 3, 'Walked through ownership in the sync loop clearly and fixed the borrow error without help.'),
+    criterion('vue', 3, 2, 'Built the form; state handling between components needed prompting.'),
+    criterion('testing', 3, null, 'We ran out of time before the testing exercise.'),
+    criterion('sql', 2, 4, 'Wrote the reporting query and explained the index it would need.'),
+  ],
+  strengths: [
+    criterion('rust', 3, 4, 'Explained the trade-offs between channels and shared state with examples.'),
+    criterion('sql', 2, 3, 'Wrote the reporting query and explained the index it would need.'),
+  ],
+}
+
+function feedbackFor(scenario: string): InterviewFeedback | null {
+  if (!SENT.has(scenario)) return null
+  const base: InterviewFeedback = {
+    application_id: 'app-founding', state: 'due', due_at: days(3), working_days: 5, country: 'IN', sent_at: null, criteria: [],
+    signature: 'none', signed_by: null, signed_domain: null, plan_made_at: null,
+  }
+  if (scenario === 'noshow') return { ...base, state: 'not_owed', due_at: null }
+  if (scenario === 'overdue') return { ...base, state: 'overdue', due_at: days(-2) }
+  if (scenario === 'feedback' || scenario === 'strengths') {
+    return { ...base, state: 'sent', due_at: days(-1), sent_at: days(-2), criteria: CRITERIA[scenario]!, signature: 'verified', signed_by: 'Alexandria', signed_domain: 'alexandria.example' }
+  }
+  return base
+}
+
+function messagesFor(scenario: string): HiringMessage[] {
+  const m = (id: string, kind: HiringMessage['kind'], code: string | null, title: string, at: string, body = ''): HiringMessage =>
+    ({ id, application_id: 'app-founding', kind, code, title, body, at, received_at: at, read_at: null })
+  const out = [
+    m('m1', 'milestone', 'submitted', 'Application submitted', days(-9)),
+    m('m2', 'stage_changed', 'review', 'Under review', days(-8)),
+    m('m3', 'notice', 'pay', 'Pay range updated', days(-7), 'The pay range for this opening now reads ₹28–34 L a year.'),
+    m('m4', 'stage_changed', 'interview', 'Interview', days(-6)),
+    m('m5', 'interview_offered', null, 'Skills interview', days(-6)),
+  ]
+  if (scenario === 'overdue') out.push(m('m6', 'feedback_overdue', null, 'Feedback overdue', days(-2)))
+  if (scenario === 'feedback' || scenario === 'strengths') out.push(m('m6', 'feedback_sent', null, 'Interview feedback', days(-2)))
+  return out.reverse()
+}
+
 export function withApplications(inner: Invoke, scenario: string | null): Invoke {
-  if (scenario !== 'ready' && scenario !== 'backup' && scenario !== 'pending' && scenario !== 'withdrawn') return inner
+  if (!SCENARIOS.some((s) => s === scenario) || !scenario) return inner
   let backedUp = scenario !== 'backup'
-  let app: Application | null = scenario === 'pending' ? application('withdraw_pending') : scenario === 'withdrawn' ? application('withdrawn') : null
+  let app: Application | null = scenario === 'pending' ? application('withdraw_pending') : scenario === 'withdrawn' ? application('withdrawn')
+    : SENT.has(scenario) ? { ...application('submitted'), public_stage: 'decision', public_stage_label: 'Decision', submitted_at: days(-9) } : null
+  let feedback = feedbackFor(scenario)
+  const messages = messagesFor(scenario)
+  // The interview took place two days ago (or, for `noshow`, an hour ago and nobody came).
+  const interviewAt = scenario === 'noshow' ? new Date(Date.now() - 3_600_000).toISOString() : days(-4)
+  let rounds: InterviewRound[] = SENT.has(scenario)
+    ? [{ round_id: 'r-skills', title: 'Skills interview', status: scenario === 'noshow' ? 'booked' : 'completed', starts_at: interviewAt, duration_minutes: 60, no_show_reported_at: null }]
+    : []
+  const schedule = (): InterviewSchedule => ({
+    application_id: 'app-founding', cloud_origin: 'https://cloud.fixture.test', organisation: 'Alexandria',
+    rounds: rounds.map((r) => ({
+      round_id: r.round_id, revision: 2, title: r.title, zone: 'Asia/Kolkata', duration_minutes: r.duration_minutes, status: r.status,
+      booked_slot_id: 'slot-1', interview_id: scenario === 'noshow' ? 'iv-skills' : null,
+      slots: [{ round_id: r.round_id, slot_id: 'slot-1', starts_at: r.starts_at!, ends_at: new Date(new Date(r.starts_at!).getTime() + 3_600_000).toISOString(), zone: 'Asia/Kolkata', state: 'booked' }],
+    })),
+  })
+  const plan = (): LearningPlan => ({
+    application_id: 'app-founding', opportunity_id: 'opp-founding', plan_made_at: feedback?.plan_made_at ?? null,
+    proposals: (feedback?.criteria ?? []).map((c) => ({ skill_id: c.skill_id, result: c.result, asked_level: c.asked_level, shown_level: c.shown_level, action: c.result === 'met' ? 'strength' : 'learn' })),
+  })
   let form: ApplicationForm = { display_name: 'Asha Rao', email: 'asha@example.org', summary: '', answers: { why: 'I build Rust and Vue apps and want to work on learning tools.' }, referral_confirmed: false }
-  let shares: ApplicationShare[] = app ? [
+  let shares: ApplicationShare[] = app && SENT.has(scenario) ? [
+    { id: 's-rust', application_id: app.id, credential_id: 'vc-rust', phase: 'shared', decision: 'accepted', expires_at: days(21), created_at: days(-9), revoked_at: null },
+    { id: 's-sql', application_id: app.id, credential_id: 'vc-sql', phase: 'shared', decision: 'accepted', expires_at: days(21), created_at: days(-9), revoked_at: null },
+  ] : app ? [
     { id: 's-rust', application_id: app.id, credential_id: 'vc-rust', phase: scenario === 'pending' ? 'revoke_pending' : 'revoked', decision: 'accepted', expires_at: days(24), created_at: days(-6), revoked_at: scenario === 'withdrawn' ? days(-1) : null },
     { id: 's-sql', application_id: app.id, credential_id: 'vc-sql', phase: scenario === 'pending' ? 'revoke_pending' : 'revoked', decision: 'accepted', expires_at: days(24), created_at: days(-6), revoked_at: scenario === 'withdrawn' ? days(-1) : null },
   ] : []
@@ -69,7 +145,10 @@ export function withApplications(inner: Invoke, scenario: string | null): Invoke
     { label: 'Submitted', detail: null, at: days(-6) },
     { label: 'Moved to Skills interview', detail: 'The panel is reading your evidence.', at: days(-3) },
   ] : []
-  const detail = (): ApplicationDetail => ({ application: structuredClone(app!), shares: structuredClone(shares), form: structuredClone(form), questions: QUESTIONS, events: events(), stages: STAGES })
+  const detail = (): ApplicationDetail => ({
+    application: structuredClone(app!), shares: structuredClone(shares), form: structuredClone(form), questions: QUESTIONS, events: events(), stages: STAGES,
+    messages: structuredClone(messages), feedback: structuredClone(feedback), rounds: structuredClone(rounds),
+  })
   const requireApp = () => { if (!app) throw new Error('application_unavailable'); return app }
   return async (command, args) => {
     switch (command) {
@@ -129,6 +208,17 @@ export function withApplications(inner: Invoke, scenario: string | null): Invoke
         shares = shares.map((s) => (s.phase === 'shared' ? { ...s, phase: 'revoke_pending' } : s))
         return structuredClone(app)
       }
+      case 'application_messages_read': return null
+      case 'application_learning_plan': requireApp(); return plan()
+      case 'application_learning_plan_made':
+        requireApp()
+        if (feedback) feedback = { ...feedback, plan_made_at: days(0) }
+        return null
+      case 'application_report_no_show':
+        requireApp()
+        rounds = rounds.map((r) => (r.round_id === args?.roundId ? { ...r, no_show_reported_at: days(0) } : r))
+        return detail()
+      case 'interview_schedule': requireApp(); return schedule()
       case 'application_share_revoke':
         shares = shares.map((s) => (s.id === args?.shareId ? { ...s, phase: 'revoke_pending' } : s))
         return structuredClone(shares.find((s) => s.id === args?.shareId))

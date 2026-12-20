@@ -8,6 +8,7 @@ import type {
   ApplicationShare,
   ApplicationSharePreview,
   EmployerViewPreview,
+  LearningPlan,
 } from '@/types'
 
 /**
@@ -82,8 +83,23 @@ export function useApplications() {
     return detail
   }
 
+  /** Report that the employer did not join a booked interview whose start passed. */
+  async function reportNoShow(id: string, roundId: string) {
+    const detail = await invoke<ApplicationDetail>('application_report_no_show', { id, roundId })
+    remember(detail.application)
+    return detail
+  }
+
+  const learningPlan = (id: string) => invoke<LearningPlan>('application_learning_plan', { id })
+  const learningPlanMade = (id: string) => invoke<void>('application_learning_plan_made', { id })
+  const messagesRead = (id: string) => invoke<void>('application_messages_read', { id })
+
   return {
     applications: readonly(applications),
+    reportNoShow,
+    learningPlan,
+    learningPlanMade,
+    messagesRead,
     refresh,
     start,
     get,

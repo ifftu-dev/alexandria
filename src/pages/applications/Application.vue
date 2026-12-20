@@ -1,7 +1,9 @@
 <script setup lang="ts">
 /**
  * One application this device made (`/applications/:id`): its public stage,
- * the timeline Cloud keeps, the credentials it shares, and withdrawal.
+ * its messages (stages, notices, interviews, feedback), the feedback duty,
+ * the interview rounds with the no-show report, the credentials it shares,
+ * withdrawal and the learning plan from feedback.
  *
  * Withdrawal and stopping a share show as pending until Cloud acknowledges
  * them; the app retries on each discovery pass (and on Check for updates),
@@ -12,11 +14,15 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { AppAlert, AppButton, AppSpinner, ConfirmDialog, EmptyState } from '@/components/ui'
 import OrgMark from '@/components/interviews/OrgMark.vue'
+import InterviewRoundCard from '@/components/interviews/InterviewRoundCard.vue'
+import FeedbackCard from '@/components/applications/FeedbackCard.vue'
+import HiringTimeline from '@/components/applications/HiringTimeline.vue'
+import LearningPlanSheet from '@/components/applications/LearningPlanSheet.vue'
 import { credentialSummary } from '@/components/credential/credentialSummary'
 import { applicationError, useApplications, type ApplicationError } from '@/composables/useApplications'
 import { usePhoneTopBar } from '@/composables/usePhoneTopBar'
 import { useSkillPortfolio } from '@/composables/useSkillPortfolio'
-import { extractSkillClaim, type ApplicationDetail, type ApplicationShare } from '@/types'
+import { extractSkillClaim, type ApplicationDetail, type ApplicationShare, type InterviewRound } from '@/types'
 
 const { t, locale } = useI18n()
 const route = useRoute()
@@ -30,6 +36,9 @@ const busy = ref('')
 const failure = ref<ApplicationError | null>(null)
 const confirmWithdraw = ref(false)
 const stopping = ref<ApplicationShare | null>(null)
+const reporting = ref<InterviewRound | null>(null)
+const planOpen = ref(false)
+const now = ref(Date.now())
 
 usePhoneTopBar(() => ({ title: t('applications.page.title'), backTo: '/home' }))
 
@@ -41,6 +50,20 @@ const pending = computed(() => state.value === 'withdraw_pending')
 const withdrawn = computed(() => state.value === 'withdrawn')
 const ended = computed(() => withdrawn.value || state.value === 'closed')
 const shares = computed(() => (detail.value?.shares ?? []).filter((s) => s.phase !== 'staged'))
+const followed = computed(() => !pending.value && !withdrawn.value && !!app.value?.submitted_at)
+const criteriaCount = computed(() => detail.value?.feedback?.criteria.length ?? 0)
+
+/** Booked rounds whose start has passed: the employer's absence can be reported once. */
+const missed = computed(() => state.value !== 'submitted' ? [] : (detail.value?.rounds ?? []).filter((r) =>
+  r.status === 'booked' && !!r.starts_at && new Date(r.starts_at).getTime() <= now.value))
+
+const knownSkill = (id: string) => portfolio.skillName(id) !== id
+
+function time(iso: string | null): string {
+  if (!iso) return ''
+  const at = new Date(iso)
+  return Number.isNaN(at.getTime()) ? '' : new Intl.DateTimeFormat(locale.value, { timeStyle: 'short' }).format(at)
+}
 
 /** The listing's planned stages, with the current one marked where Cloud's stage names it. */
 const stages = computed(() => {
@@ -103,8 +126,24 @@ async function load() {
     missing.value = true
     return
   }
-  // Pending changes are retried and the stage read again, quietly.
+  now.value = Date.now()
+  // Pending changes are retried and the stage, messages and feedback read
+  // again, quietly. Opening the page reads its messages.
   void api.sync(id.value).then((d) => { if (d.application.id === id.value) detail.value = d }).catch(() => undefined)
+    .finally(() => { void api.messagesRead(id.value).catch(() => undefined) })
+}
+
+function reportNoShow() {
+  const round = reporting.value
+  reporting.value = null
+  if (!round) return
+  void act(`noshow:${round.round_id}`, async () => {
+    detail.value = await api.reportNoShow(id.value, round.round_id)
+  })
+}
+
+async function planMade() {
+  detail.value = await api.get(id.value).catch(() => detail.value)
 }
 
 function refresh() {
@@ -175,35 +214,33 @@ watch(id, () => { void load() }, { immediate: true })
       </ol>
 
       <div class="flex flex-col gap-4 lg:grid lg:items-start lg:gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <section class="min-w-0 space-y-2">
-          <div class="flex items-center justify-between gap-2">
-            <h2 class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{{ t('applications.page.timeline') }}</h2>
-            <AppButton size="xs" variant="ghost" class="max-md:min-h-11" :loading="busy === 'sync'" @click="refresh">{{ t('applications.page.refresh') }}</AppButton>
-          </div>
-          <ul class="divide-y divide-border rounded-lg border border-border bg-card">
-            <li v-if="pending || withdrawn" class="flex items-start gap-3 px-3 py-3 md:px-4">
-              <span class="mt-2 ms-1.5 me-1.5 h-2 w-2 shrink-0 rounded-full" :class="withdrawn ? 'bg-primary' : 'bg-border'" aria-hidden="true" />
-              <span class="min-w-0 flex-1">
-                <span class="block text-sm font-medium text-foreground">{{ withdrawn ? t('applications.page.withdrawnEvent') : t('applications.page.withdrawalSent') }}</span>
-                <span class="mt-0.5 block text-sm text-muted-foreground">{{ withdrawn ? t('applications.page.confirmed', { org }) : t('applications.page.waiting', { org }) }}</span>
-                <span class="mt-1 block text-xs text-muted-foreground">{{ when(withdrawn ? app.withdrawn_at : app.withdraw_requested_at, true) }}</span>
-              </span>
-            </li>
-            <li v-for="(event, i) in detail!.events" :key="i" class="flex items-start gap-3 px-3 py-3 md:px-4">
-              <span class="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground" aria-hidden="true">
-                <svg class="h-3 w-3 rtl:-scale-x-100" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5-5 5M6 12h12" /></svg>
-              </span>
-              <span class="min-w-0 flex-1">
-                <span class="block text-sm font-medium text-foreground" dir="auto">{{ event.label }}</span>
-                <span v-if="event.detail" class="mt-0.5 block text-sm text-muted-foreground" dir="auto">{{ event.detail }}</span>
-                <span class="mt-1 block text-xs text-muted-foreground">{{ when(event.at, true) }}</span>
-              </span>
-            </li>
-            <li v-if="!detail!.events.length && !pending && !withdrawn" class="px-3 py-3 text-sm text-muted-foreground md:px-4">{{ t('applications.page.noEvents') }}</li>
-          </ul>
-        </section>
+        <div class="min-w-0 space-y-4">
+          <FeedbackCard v-if="followed" :feedback="detail!.feedback" :org="org" :skill-name="portfolio.skillName" :known-skill="knownSkill" @plan="planOpen = true" />
+          <HiringTimeline :messages="detail!.messages" :application="app" :org="org" :criteria-count="criteriaCount">
+            <template #header>
+              <div class="flex items-center justify-between gap-2">
+                <h2 class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{{ t('applications.page.timeline') }}</h2>
+                <AppButton size="xs" variant="ghost" class="max-md:min-h-11" :loading="busy === 'sync'" @click="refresh">{{ t('applications.page.refresh') }}</AppButton>
+              </div>
+            </template>
+          </HiringTimeline>
+        </div>
 
         <aside class="contents lg:block lg:space-y-4">
+          <div v-if="state === 'submitted'" class="-order-1 space-y-4 lg:order-none">
+            <InterviewRoundCard :application-id="app.id" />
+            <section v-for="round in missed" :key="round.round_id" class="card app-section space-y-2 p-4" data-testid="no-show">
+              <p class="text-sm font-semibold text-foreground" dir="auto">{{ round.title || t('hiring.messages.interview') }}</p>
+              <p v-if="round.no_show_reported_at" class="text-xs text-muted-foreground">{{ t('hiring.noShow.reported', { date: when(round.no_show_reported_at) }) }}</p>
+              <template v-else>
+                <p class="rounded-lg bg-muted/50 px-3 py-2 text-xs text-foreground">{{ t('hiring.noShow.started', { time: time(round.starts_at), org }) }}</p>
+                <AppButton class="max-md:min-h-11 w-full" variant="outline" :loading="busy === `noshow:${round.round_id}`" data-testid="report-no-show" @click="reporting = round">
+                  {{ t('hiring.noShow.action') }}
+                </AppButton>
+              </template>
+            </section>
+          </div>
+
           <section class="card app-section p-4" data-testid="application-shares">
             <h2 class="text-sm font-semibold text-foreground">{{ t('applications.page.sharedWith', { org }) }}</h2>
             <ul v-if="shares.length" class="mt-2 divide-y divide-border/70">
@@ -237,6 +274,11 @@ watch(id, () => { void load() }, { immediate: true })
       @confirm="withdraw" @cancel="confirmWithdraw = false">
       <p class="text-sm text-foreground">{{ t('applications.page.confirmWithdraw.body', { org }) }}</p>
     </ConfirmDialog>
+    <ConfirmDialog :open="!!reporting" :title="t('hiring.noShow.confirmTitle', { org })" :confirm-label="t('hiring.noShow.confirm')"
+      @confirm="reportNoShow" @cancel="reporting = null">
+      <p class="text-sm text-foreground">{{ t('hiring.noShow.confirmBody', { org }) }}</p>
+    </ConfirmDialog>
+    <LearningPlanSheet v-if="app && detail?.feedback?.state === 'sent'" :open="planOpen" :application="app" @close="planOpen = false" @made="planMade" />
     <ConfirmDialog :open="!!stopping" :title="t('applications.page.confirmStop.title')" :confirm-label="t('applications.page.confirmStop.confirm')" confirm-variant="danger"
       @confirm="stopShare" @cancel="stopping = null">
       <p class="text-sm text-foreground">{{ t('applications.page.confirmStop.body', { org }) }}</p>

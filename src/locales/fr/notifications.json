@@ -73,6 +73,26 @@
       "title": "Autorisation retirée",
       "body": "Votre responsable légal a retiré une autorisation. Elle a pris fin."
     },
+    "application_stage_changed": {
+      "title": "Candidature mise à jour",
+      "body": "Une candidature est passée à une nouvelle étape."
+    },
+    "application_notice": {
+      "title": "Avis de modification",
+      "body": "Une offre à laquelle vous avez postulé a publié une modification."
+    },
+    "application_closed": {
+      "title": "Candidature clôturée",
+      "body": "Une candidature a été clôturée."
+    },
+    "interview_feedback_sent": {
+      "title": "Retour d'entretien",
+      "body": "Un retour sur un entretien est arrivé."
+    },
+    "interview_feedback_overdue": {
+      "title": "Retour en retard",
+      "body": "Le retour sur un entretien a dépassé son délai."
+    },
     "generic": {
       "title": "Nouvelle activité",
       "body": "Ouvrez Alexandria pour consulter la mise à jour."

@@ -86,6 +86,11 @@ export function mapNotificationToAutomationEvent(
     case 'classroom_join_requested':
     case 'guardian_safety_alert':
     case 'guardian_request':
+    case 'application_stage_changed':
+    case 'application_notice':
+    case 'application_closed':
+    case 'interview_feedback_sent':
+    case 'interview_feedback_overdue':
     case 'generic':
       return null
   }

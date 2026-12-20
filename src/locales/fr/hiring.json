@@ -1,0 +1,81 @@
+{
+  "feedback": {
+    "title": "Retour d'entretien",
+    "rule": "Retour sous 1 jour ouvré ({country}) | Retour sous {count} jours ouvrés ({country})",
+    "ruleWeekends": "Retour sous 1 jour ouvré | Retour sous {count} jours ouvrés",
+    "checkedAgainst": "Signature vérifiée auprès de {domain}",
+    "signedBy": "Signé par {name} · {date}",
+    "signatureFailed": "La signature de ce retour n'est pas valide. Lisez-le avec prudence.",
+    "signatureUnchecked": "La signature de ce retour n'a pas encore été vérifiée.",
+    "notSigned": "{org} n'a pas signé ce retour.",
+    "notOwed": "{org} vous doit un retour après un entretien. Rien n'est encore dû.",
+    "dueBy": "À rendre avant le {date}",
+    "overdue": "Le retour est en retard",
+    "overdueBody": "Il était attendu le {date}. L'app continue de vérifier et vous prévient dès son arrivée.",
+    "unknownSkill": "Une compétence que cette app ne connaît pas",
+    "result": {
+      "met": "Atteint",
+      "partly": "En partie",
+      "not_shown": "Non démontré"
+    },
+    "makePlan": "Créer un plan d'apprentissage",
+    "planMade": "Plan d'apprentissage créé le {date}",
+    "asWritten": "Tel que {org} l’a rédigé."
+  },
+  "messages": {
+    "steps": {
+      "started": "Candidature commencée",
+      "submitted": "Candidature envoyée",
+      "corrected": "Informations corrigées",
+      "withdrawn": "Candidature retirée"
+    },
+    "stages": {
+      "review": "En cours d’examen",
+      "assessment": "Évaluation",
+      "interview": "Entretien",
+      "decision": "Décision finale"
+    },
+    "stageChanged": "Passée à : {stage}",
+    "notice": "Avis de modification",
+    "interview": "Entretien",
+    "interviewOffered": "Entretien proposé",
+    "feedbackSent": "Retour reçu",
+    "feedbackSentBody": "Aucune compétence évaluée | 1 compétence évaluée | {count} compétences évaluées",
+    "feedbackOverdue": "Retour en retard",
+    "feedbackOverdueBody": "Il était attendu le {date}.",
+    "closed": "Candidature clôturée",
+    "closedBody": "{org} a clôturé cette candidature.",
+    "noShow": "Vous avez signalé l'absence de {org}"
+  },
+  "noShow": {
+    "started": "Cet entretien devait commencer à {time}. {org} ne s'est pas connecté ?",
+    "action": "Signaler l'absence de l'employeur",
+    "confirmTitle": "Signaler l'absence de {org} ?",
+    "confirmBody": "Alexandria Cloud l’enregistre au nom de {org}. Vous pouvez le signaler une fois par entretien.",
+    "confirm": "Signaler",
+    "reported": "Signalé le {date}"
+  },
+  "plan": {
+    "title": "Plan d'apprentissage d'après le retour",
+    "allMet": "Toutes les compétences demandées sont atteintes",
+    "allMetBody": "Rien à apprendre pour cette offre. Vos points forts figurent ci-dessous.",
+    "toLearn": "À apprendre · {count}",
+    "inInterview": {
+      "partly": "En partie démontré pendant l'entretien",
+      "not_shown": "Non démontré pendant l'entretien"
+    },
+    "remove": "Retirer {skill}",
+    "allRemoved": "Vous avez retiré toutes les compétences. Abandonnez le plan, ou fermez-le et rouvrez-le pour recommencer.",
+    "strengths": "Points forts",
+    "addTo": "Ajouter à",
+    "openingGoal": "Votre objectif pour cette offre",
+    "newGoal": "Un nouvel objectif",
+    "goalName": "Nom de l'objectif",
+    "newGoalName": "Devenir {role}",
+    "private": "Votre plan reste sur cet appareil. {org} ne le voit pas.",
+    "failed": "Le plan n'a pas pu être enregistré. Réessayez.",
+    "done": "Plan ajouté à vos objectifs.",
+    "discard": "Abandonner",
+    "add": "Ajouter aux objectifs | Ajouter 1 compétence aux objectifs | Ajouter {count} compétences aux objectifs"
+  }
+}

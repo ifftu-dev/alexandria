@@ -1,0 +1,81 @@
+{
+  "feedback": {
+    "title": "面试反馈",
+    "rule": "1 个工作日内反馈（{country}） | {count} 个工作日内反馈（{country}）",
+    "ruleWeekends": "1 个工作日内反馈 | {count} 个工作日内反馈",
+    "checkedAgainst": "已通过 {domain} 核对签名",
+    "signedBy": "签名人：{name} · {date}",
+    "signatureFailed": "这份反馈的签名未通过核对。请谨慎阅读。",
+    "signatureUnchecked": "这份反馈的签名尚未核对。",
+    "notSigned": "{org} 没有为这份反馈签名。",
+    "notOwed": "面试后 {org} 应向你提供反馈。目前还没有待提供的反馈。",
+    "dueBy": "截止 {date}",
+    "overdue": "反馈已逾期",
+    "overdueBody": "截止日期是 {date}。应用会继续检查，收到后会通知你。",
+    "unknownSkill": "本应用不认识的技能",
+    "result": {
+      "met": "达到",
+      "partly": "部分达到",
+      "not_shown": "未展示"
+    },
+    "makePlan": "制定学习计划",
+    "planMade": "学习计划制定于 {date}",
+    "asWritten": "按 {org} 的原文显示。"
+  },
+  "messages": {
+    "steps": {
+      "started": "已开始申请",
+      "submitted": "申请已发送",
+      "corrected": "已更正信息",
+      "withdrawn": "申请已撤回"
+    },
+    "stages": {
+      "review": "审核中",
+      "assessment": "评估",
+      "interview": "面试",
+      "decision": "最终决定"
+    },
+    "stageChanged": "进入{stage}",
+    "notice": "变更通知",
+    "interview": "面试",
+    "interviewOffered": "收到面试邀请",
+    "feedbackSent": "反馈已送达",
+    "feedbackSentBody": "未评价任何技能 | 评价了 1 项技能 | 评价了 {count} 项技能",
+    "feedbackOverdue": "反馈逾期",
+    "feedbackOverdueBody": "截止日期是 {date}。",
+    "closed": "申请已关闭",
+    "closedBody": "{org} 关闭了这份申请。",
+    "noShow": "你报告了 {org} 未出席"
+  },
+  "noShow": {
+    "started": "这场面试应于 {time} 开始。{org} 没有加入吗？",
+    "action": "报告雇主未出席",
+    "confirmTitle": "报告 {org} 未出席？",
+    "confirmBody": "Alexandria Cloud 会将此记录在 {org} 名下。每场面试只能报告一次。",
+    "confirm": "报告",
+    "reported": "已于 {date} 报告"
+  },
+  "plan": {
+    "title": "根据反馈的学习计划",
+    "allMet": "所有要求的技能都已达到",
+    "allMetBody": "这个职位没有需要学习的内容。你的优势列在下方。",
+    "toLearn": "待学习 · {count}",
+    "inInterview": {
+      "partly": "面试中部分展示",
+      "not_shown": "面试中未展示"
+    },
+    "remove": "移除 {skill}",
+    "allRemoved": "你移除了所有技能。可以放弃这个计划，或关闭后重新打开以重新开始。",
+    "strengths": "优势",
+    "addTo": "添加到",
+    "openingGoal": "你为这个职位设定的目标",
+    "newGoal": "新目标",
+    "goalName": "目标名称",
+    "newGoalName": "成为{role}",
+    "private": "你的计划只保存在这台设备上。{org} 看不到它。",
+    "failed": "无法保存计划。请重试。",
+    "done": "计划已添加到你的目标。",
+    "discard": "放弃",
+    "add": "添加到目标 | 将 1 项技能添加到目标 | 将 {count} 项技能添加到目标"
+  }
+}
