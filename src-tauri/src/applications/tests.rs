@@ -852,10 +852,11 @@ async fn a_no_show_whose_answer_was_lost_is_recorded_on_the_retry() {
     f.portal.lock().unwrap().refuse_no_show = true;
     report_no_show(f.ctx(), &id, ROUND).await.unwrap();
     // Cloud took the report, but its answer never reached this device.
-    let mut portal = f.portal.lock().unwrap();
-    portal.refuse_no_show = false;
-    portal.no_shows.push(ROUND.to_string());
-    drop(portal);
+    {
+        let mut portal = f.portal.lock().unwrap();
+        portal.refuse_no_show = false;
+        portal.no_shows.push(ROUND.to_string());
+    }
     assert_eq!(retry_pending(f.ctx()).await.unwrap(), 0);
     assert_eq!(
         round_state(&f, &id).await,

@@ -1,3 +1,10 @@
+-- Follow-ups to opportunities and hiring_messages.
+--
+-- opportunities: the signing DID the Cloud names for the organisation, and
+-- when this device found it listed by the organisation's own domain.
+ALTER TABLE opportunities ADD COLUMN org_did TEXT;
+ALTER TABLE opportunities ADD COLUMN domain_bound_at TEXT;
+
 -- Two follow-ups to hiring_messages. SQLite cannot change a CHECK constraint
 -- in place, so both tables are rebuilt; nothing references them by key.
 --

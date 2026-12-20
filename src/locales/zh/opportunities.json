@@ -10,6 +10,7 @@
     "entity_verified": "组织已验证",
     "notStated": "未说明",
     "deviceChecked": "该域名发布了组织记录",
+    "domainChecked": "本设备已检查域名",
     "unverifiedNote": "没有人确认过这个组织的名称。",
     "unverifiedNoteDomain": "没有人确认过这个组织的名称。它自称是 {domain}。"
   },

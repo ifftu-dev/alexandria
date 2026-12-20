@@ -10,6 +10,7 @@
     "entity_verified": "Organisation verified",
     "notStated": "Not stated",
     "deviceChecked": "Domain publishes an organisation record",
+    "domainChecked": "Domain checked by this device",
     "unverifiedNote": "Nobody has confirmed this organisation's name.",
     "unverifiedNoteDomain": "Nobody has confirmed this organisation's name. It says it is {domain}."
   },

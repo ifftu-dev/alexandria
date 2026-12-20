@@ -55,6 +55,10 @@ struct AccessEnvelope {
     request: AccessRequest,
     #[serde(rename = "orgProof")]
     org_proof: Option<OrgProof>,
+    /// The Cloud's id for the organisation. Outside the signed request, so a
+    /// lookup key only (to its openings), never a claim about who asks.
+    #[serde(rename = "orgId", default)]
+    org_id: Option<String>,
 }
 
 /// One skill an organisation asked about, as the learner can answer it.
@@ -81,6 +85,9 @@ pub struct AccessRequestItem {
     pub skills: Vec<SkillChoice>,
     /// The records part of the request, as the consent screen shows it.
     pub records: Option<RecordShareOffer>,
+    /// The Cloud's id for the organisation, as Cloud lists the request: a
+    /// lookup key only, not part of what the organisation signed.
+    pub cloud_org_id: Option<String>,
 }
 
 /// A grant as the learner sees it.
@@ -91,6 +98,10 @@ pub struct GrantView {
     pub grant_id: String,
     /// The Cloud the grant was sent to.
     pub cloud_url: String,
+    /// That Cloud's id for the organisation, as it lists the grant; `None`
+    /// when the Cloud did not answer. Used to find the organisation's
+    /// openings, never as who the organisation is.
+    pub org_id: Option<String>,
     pub org_domain: String,
     pub org_name: String,
     pub purpose: String,
@@ -633,6 +644,9 @@ pub async fn org_access_requests(
                 org,
                 skills,
                 records,
+                cloud_org_id: envelope
+                    .org_id
+                    .filter(|id| uuid::Uuid::parse_str(id).is_ok()),
             });
         }
     }
@@ -1005,6 +1019,11 @@ fn view(
         expires_at,
         grant_id: row.grant_id,
         cloud_url: row.cloud_url,
+        org_id: field("org")
+            .and_then(|org| org.get("id"))
+            .and_then(Value::as_str)
+            .filter(|id| uuid::Uuid::parse_str(id).is_ok())
+            .map(str::to_string),
         org_domain: row.org_domain,
         org_name: row.org_name,
         purpose: row.purpose,
@@ -1485,6 +1504,45 @@ mod tests {
         later.created = 300;
         record_statement(db.conn(), &later).unwrap();
         assert_eq!(grant(db.conn(), "grant-1").unwrap().revoked_at, Some(200));
+    }
+
+    #[test]
+    fn the_cloud_org_id_is_read_beside_the_request_and_on_the_grant() {
+        let envelope: AccessEnvelope = serde_json::from_value(serde_json::json!({
+            "request": {
+                "id": "req-1", "audience": "urn:alexandria:org:acme.example", "nonce": "n",
+                "organization": "Acme", "subject_did": did(), "skill_ids": [], "purpose": "p",
+                "network_id": "preprod", "created_at": 1, "expires_at": 2
+            },
+            "orgProof": null,
+            "orgId": "7c0e8b5e-3f1a-4d2b-9a77-1f1e2d3c4b5a",
+            "somethingNew": true
+        }))
+        .unwrap();
+        assert_eq!(
+            envelope.org_id.as_deref(),
+            Some("7c0e8b5e-3f1a-4d2b-9a77-1f1e2d3c4b5a")
+        );
+
+        let db = db();
+        let remote = |id: &str| serde_json::json!({ "org": { "id": id, "name": "IFFTU" } });
+        let named = remote("7c0e8b5e-3f1a-4d2b-9a77-1f1e2d3c4b5a");
+        let seen = view(db.conn(), &did(), row(true), Some(&named)).unwrap();
+        assert_eq!(
+            seen.org_id.as_deref(),
+            Some("7c0e8b5e-3f1a-4d2b-9a77-1f1e2d3c4b5a")
+        );
+        let odd = remote("not an id");
+        assert_eq!(
+            view(db.conn(), &did(), row(true), Some(&odd))
+                .unwrap()
+                .org_id,
+            None
+        );
+        assert_eq!(
+            view(db.conn(), &did(), row(true), None).unwrap().org_id,
+            None
+        );
     }
 
     #[test]

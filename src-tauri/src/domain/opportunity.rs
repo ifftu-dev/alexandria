@@ -155,6 +155,9 @@ pub struct Opportunity {
     /// When this device last found the domain's own record naming the
     /// organisation; `None` when it has not.
     pub domain_checked_at: Option<String>,
+    /// When this device last found the domain's record listing the key the
+    /// Cloud names as the organisation's; `None` when it has not.
+    pub domain_bound_at: Option<String>,
     pub source: OpportunitySource,
     pub opened_at: String,
     pub refreshed_at: String,

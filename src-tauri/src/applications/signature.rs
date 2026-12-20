@@ -25,9 +25,10 @@ pub enum Precheck {
     /// Not the organisation's record: unreadable, another format, another
     /// organisation's domain, or a signature that does not verify.
     Failed,
-    /// The signature verifies under the `did:key` it names; that key cannot
-    /// be tied to the organisation.
-    SignerUnconfirmed,
+    /// The signature verifies under the `did:key` it names. It is the
+    /// organisation's only if that is the DID the Cloud names for the
+    /// opening's organisation and `domain`'s record lists it ([`bound`]).
+    SignerUnconfirmed { signer: String, domain: String },
     /// A `did:peer:4` proof: ask `domain` whether it lists the key.
     AskDomain { proof: OrgProof, domain: String },
 }
@@ -51,10 +52,25 @@ pub fn precheck(record: &Value, proof: Value, expected_domain: Option<&str>) -> 
         return Precheck::AskDomain { proof, domain };
     }
     if did_key_signature_holds(record, &proof) {
-        Precheck::SignerUnconfirmed
+        Precheck::SignerUnconfirmed {
+            signer: proof.verification_method,
+            domain,
+        }
     } else {
         Precheck::Failed
     }
+}
+
+/// Whether a `did:key` signer is the organisation's: the DID the Cloud named
+/// for the opening's organisation (`expected`), and listed by the
+/// organisation's own domain record. The Cloud's word alone is not enough,
+/// and neither is a key the domain lists for some other signer.
+pub(crate) fn bound(
+    signer: &str,
+    expected: Option<&str>,
+    record: Option<&crate::org_trust::DomainRecord>,
+) -> bool {
+    expected == Some(signer) && record.is_some_and(|r| r.lists(signer))
 }
 
 /// Whether `proof` is a valid organisation proof over `record` under the
@@ -113,14 +129,41 @@ mod tests {
         (signed["record"].clone(), signed["proof"].clone())
     }
 
+    const CLOUD_DID: &str = "did:key:z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z";
+
+    fn unconfirmed() -> Precheck {
+        Precheck::SignerUnconfirmed {
+            signer: CLOUD_DID.into(),
+            domain: "acme.example".into(),
+        }
+    }
+
+    #[test]
+    fn a_cloud_signer_is_the_organisation_only_when_named_and_listed_by_its_domain() {
+        let listed = crate::org_trust::DomainRecord {
+            keys: vec![CLOUD_DID.into()],
+        };
+        let other = crate::org_trust::DomainRecord {
+            keys: vec!["did:key:z6MkOther".into()],
+        };
+        assert!(bound(CLOUD_DID, Some(CLOUD_DID), Some(&listed)));
+        assert!(!bound(CLOUD_DID, None, Some(&listed)), "named by the Cloud");
+        assert!(!bound(CLOUD_DID, Some("did:key:z6MkOther"), Some(&listed)));
+        assert!(
+            !bound(CLOUD_DID, Some(CLOUD_DID), Some(&other)),
+            "listed by the domain"
+        );
+        assert!(!bound(CLOUD_DID, Some(CLOUD_DID), None));
+    }
+
     #[test]
     fn a_cloud_signed_record_holds_but_its_signer_is_not_confirmed() {
         let (record, proof) = cloud_signed();
         assert_eq!(
             precheck(&record, proof.clone(), Some("acme.example")),
-            Precheck::SignerUnconfirmed
+            unconfirmed()
         );
-        assert_eq!(precheck(&record, proof, None), Precheck::SignerUnconfirmed);
+        assert_eq!(precheck(&record, proof, None), unconfirmed());
     }
 
     #[test]

@@ -4636,6 +4636,8 @@ export interface AccessRequestItem {
   skills: SkillChoice[]
   /** The records part of the request, as the consent screen shows it. */
   records: RecordShareOffer | null
+  /** The Cloud's id for the organisation: a lookup key only, outside what it signed. */
+  cloudOrgId: string | null
 }
 
 /** Access the learner has given an organisation. Times are unix seconds unless noted. */
@@ -4644,6 +4646,8 @@ export interface GrantView {
   grantId: string
   /** The Cloud the grant was sent to. */
   cloudUrl: string
+  /** That Cloud's id for the organisation, used to find its openings; null when the Cloud did not answer. */
+  orgId: string | null
   orgDomain: string
   orgName: string
   purpose: string
@@ -5268,6 +5272,8 @@ export interface Opportunity {
   verification_level: VerificationLevel | null
   /** When this device's own DNS check last passed. */
   domain_checked_at: string | null
+  /** When this device found the domain's record listing the key the Cloud names for the organisation. */
+  domain_bound_at: string | null
   source: OpportunitySource
   opened_at: string
   refreshed_at: string

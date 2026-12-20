@@ -792,22 +792,50 @@ async fn check_signature(ctx: Ctx<'_>, id: &str) {
         return;
     };
     let lookup = id.to_string();
-    let expected: Option<String> = ctx
+    // The opening's domain, and the signing DID its Cloud names for the
+    // organisation.
+    let (expected, expected_did): (Option<String>, Option<String>) = ctx
         .db("applications.signature.domain", move |c| {
             c.query_row(
-                "SELECT o.domain FROM applications a JOIN opportunities o ON o.id = a.opportunity_id \
-                 WHERE a.id = ?1",
+                "SELECT o.domain, o.org_did FROM applications a \
+                 JOIN opportunities o ON o.id = a.opportunity_id WHERE a.id = ?1",
                 [&lookup],
-                |r| r.get(0),
+                |r| Ok((r.get(0)?, r.get(1)?)),
             )
-            .or(Ok(None))
+            .or(Ok((None, None)))
             .map_err(|e: rusqlite::Error| e.to_string())
         })
         .await
-        .unwrap_or(None);
+        .unwrap_or((None, None));
+    let verified = |name: String, domain: String| messages::Checked::Verified {
+        name,
+        domain,
+        criteria: messages::criteria(
+            &serde_json::from_value::<Vec<portal::FeedbackCriterionWire>>(
+                record["criteria"].clone(),
+            )
+            .unwrap_or_default(),
+        ),
+    };
     let checked = match signature::precheck(&record, proof, expected.as_deref()) {
         Precheck::Failed => messages::Checked::Failed,
-        Precheck::SignerUnconfirmed => messages::Checked::Unconfirmed,
+        Precheck::SignerUnconfirmed { signer, domain } => {
+            if expected_did.as_deref() != Some(signer.as_str()) {
+                messages::Checked::Unconfirmed
+            } else {
+                match crate::org_trust::lookup_domain_record(&domain).await {
+                    Ok(found)
+                        if signature::bound(&signer, expected_did.as_deref(), found.as_ref()) =>
+                    {
+                        // Signed by the domain: its own record lists the key.
+                        verified(domain.clone(), domain)
+                    }
+                    Ok(_) => messages::Checked::Unconfirmed,
+                    // The domain did not answer: leave it for next time.
+                    Err(_) => return,
+                }
+            }
+        }
         Precheck::AskDomain { proof, domain } => {
             let Ok(descriptor) = crate::org_trust::refresh_descriptor_for(
                 ctx.executor,
@@ -822,16 +850,7 @@ async fn check_signature(ctx: Ctx<'_>, id: &str) {
                 return;
             };
             match org::verify(&record, &proof, &descriptor) {
-                Ok(()) => messages::Checked::Verified {
-                    name: descriptor.name.clone(),
-                    domain,
-                    criteria: messages::criteria(
-                        &serde_json::from_value::<Vec<portal::FeedbackCriterionWire>>(
-                            record["criteria"].clone(),
-                        )
-                        .unwrap_or_default(),
-                    ),
-                },
+                Ok(()) => verified(descriptor.name.clone(), domain),
                 Err(_) => messages::Checked::Failed,
             }
         }

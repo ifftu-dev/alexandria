@@ -15,7 +15,7 @@ const CLOUD = 'https://cloud.fixture.test'
 const hoursAgo = (n: number) => Math.floor(Date.now() / 1000) - n * 3600
 
 const grant: GrantView = {
-  grantId: 'grant-alexandria', cloudUrl: CLOUD, orgDomain: 'alexandria.example', orgName: 'Alexandria',
+  grantId: 'grant-alexandria', cloudUrl: CLOUD, orgId: '7c0e8b5e-3f1a-4d2b-9a77-1f1e2d3c4b5a', orgDomain: 'alexandria.example', orgName: 'Alexandria',
   purpose: 'Hiring for the founding engineer opening',
   skills: [
     { skillId: 'rust', name: 'Rust systems programming', hasEvidence: true, bloomLevel: 3, level: 4 },

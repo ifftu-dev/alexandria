@@ -385,7 +385,8 @@ pub fn set_feedback(
     Ok(())
 }
 
-/// The signed record and proof still waiting for this device's check.
+/// The signed record and proof still waiting for this device's check, or
+/// whose signer is not confirmed yet (the opening's DID may arrive later).
 pub fn unchecked_signature(
     conn: &Connection,
     application_id: &str,
@@ -393,7 +394,7 @@ pub fn unchecked_signature(
     let row: Option<(Option<String>, Option<String>)> = conn
         .query_row(
             "SELECT record_json, proof_json FROM interview_feedback \
-             WHERE application_id = ?1 AND signature_state = 'unchecked'",
+             WHERE application_id = ?1 AND signature_state IN ('unchecked', 'unconfirmed')",
             [application_id],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )
