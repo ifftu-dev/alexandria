@@ -705,9 +705,8 @@ async fn a_withdrawal_cloud_no_longer_knows_stops_waiting() {
 async fn nothing_is_followed_while_organisations_are_off() {
     let f = Fixture::new(true).await;
     let (_, _) = f.submitted().await;
-    f.portal.lock().unwrap().events = vec![
-        json!({"kind": "milestone", "label": "Under review", "at": "2026-12-21T09:00:00Z"}),
-    ];
+    f.portal.lock().unwrap().events =
+        vec![json!({"kind": "milestone", "label": "Under review", "at": "2026-12-21T09:00:00Z"})];
     f.ctx()
         .db("test.organisations_off", |conn| {
             SettingsStore::set(conn, keys::ORGANISATIONS_ENABLED, false).map_err(|e| e.to_string())
