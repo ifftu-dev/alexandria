@@ -185,7 +185,7 @@ const cancelInterview = () => apply({ action: 'cancel' })
         <AppButton v-if="step === 'alternatives'" class="max-md:min-h-11" :loading="saving" :disabled="!note.trim()" data-testid="slots-send-note" @click="askOthers">{{ $t('interviewBooking.slots.sendNote') }}</AppButton>
         <AppButton v-else-if="step === 'cancel'" class="max-md:min-h-11" variant="danger" :loading="saving" data-testid="slots-confirm-cancel" @click="cancelInterview">{{ $t('interviewBooking.slots.cancelConfirm') }}</AppButton>
         <AppButton v-else class="max-md:min-h-11" :loading="saving" :disabled="!choice || choice.slot_id === booked?.slot_id" data-testid="slots-book" @click="book">
-          {{ choice ? $t(booked ? 'interviewBooking.slots.moveTo' : 'interviewBooking.slots.book', { time: slotShort(choice, locale) }) : $t('interviewBooking.slots.bookNone') }}
+          {{ choice && choice.slot_id !== booked?.slot_id ? $t(booked ? 'interviewBooking.slots.moveTo' : 'interviewBooking.slots.book', { time: slotShort(choice, locale) }) : $t('interviewBooking.slots.bookNone') }}
         </AppButton>
       </div>
     </template>

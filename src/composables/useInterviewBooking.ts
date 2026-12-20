@@ -19,7 +19,7 @@ const busy = ref<BusyWindow[] | null>(null)
 const busySource = ref<BusySource | null>(null)
 const skipped = ref(0)
 /** The span the busy times were read for; marks outside it are unknown. */
-let covered: { from: string; to: string } | null = null
+const covered = ref<{ from: string; to: string } | null>(null)
 let declined = false
 
 export function useInterviewBooking() {
@@ -57,7 +57,7 @@ export function useInterviewBooking() {
   }
 
   function keep(result: BusyImport, source: BusySource, window: { from: string; to: string }) {
-    covered = window
+    covered.value = window
     busy.value = result.windows
     skipped.value = result.skipped
     busySource.value = source
@@ -84,8 +84,9 @@ export function useInterviewBooking() {
 
   /** Busy times read for a span that covers `window`, else null. */
   function busyFor(window: { from: string; to: string } | null): readonly BusyWindow[] | null {
-    if (!window || !covered || !busy.value) return null
-    return covered.from <= window.from && covered.to >= window.to ? busy.value : null
+    const span = covered.value
+    if (!window || !span || !busy.value) return null
+    return span.from <= window.from && span.to >= window.to ? busy.value : null
   }
 
   return {
