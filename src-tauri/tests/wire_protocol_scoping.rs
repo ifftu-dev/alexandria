@@ -170,7 +170,7 @@ async fn same_namespace_communicates_and_different_namespaces_cannot_crosstalk()
     // Confirm subscribed topics on each node carry only their own namespace.
     let status_a = node_a.status().await.unwrap();
     let status_c = node_c.status().await.unwrap();
-    assert_eq!(status_a.subscribed_topics.len(), 15);
+    assert_eq!(status_a.subscribed_topics.len(), 16);
     assert!(status_a
         .subscribed_topics
         .iter()
