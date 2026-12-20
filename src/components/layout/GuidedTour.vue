@@ -15,6 +15,7 @@ import { usePhoneLayout } from '@/composables/usePhoneLayout'
 import { useTourRequest } from '@/composables/useTourRequest'
 import AppModal from '@/components/ui/AppModal.vue'
 import AppButton from '@/components/ui/AppButton.vue'
+import PresenceTourPanel from '@/components/layout/PresenceTourPanel.vue'
 
 const props = defineProps<{ landing?: boolean; manualOnly?: boolean }>()
 const route = useRoute()
@@ -35,12 +36,15 @@ const profile = computed(() => {
 })
 
 /** A stop: the control it outlines, and the copy under `common.tour.stops.<copy>`. */
-interface Stop { id: string; target: string; copy: string }
+interface Stop { id: string; target: string; copy: string; /** A stop that asks for choices. */ panel?: 'learner' | 'guardian' }
 const TOUR_HOME: Record<AppMode, string> = { learner: '/home', instructor: '/instructor', guardian: '/guardian' }
 const tab = (id: string) => `[data-testid="mobile-tab-${id}"]`
 const nav = (id: string) => `[data-tour="nav-${id}"]`
 const PROFILE = '[data-tour="profile-menu"]'
 const SWITCH = '[data-tour="mode-switch"]'
+const CHILD_CARD = '[data-tour="child-cards"]'
+// The learner's online status stop rings their own avatar, which carries their dot.
+const PRESENCE: Stop = { id: 'presence', target: PROFILE, copy: 'learnerPresence', panel: 'learner' }
 
 function stopsFor(tourMode: AppMode, onPhone: boolean, modes: readonly AppMode[]): Stop[] {
   if (tourMode === 'instructor') {
@@ -60,10 +64,12 @@ function stopsFor(tourMode: AppMode, onPhone: boolean, modes: readonly AppMode[]
   if (tourMode === 'guardian') {
     return onPhone
       ? [{ id: 'children', target: tab('guardian-children'), copy: 'guardianChildren' },
+          { id: 'presence', target: tab('guardian-children'), copy: 'guardianPresence', panel: 'guardian' },
           { id: 'planner', target: tab('guardian-family'), copy: 'guardianPlanner' },
           { id: 'alerts', target: tab('guardian-alerts'), copy: 'guardianAlerts' },
           { id: 'mode', target: PROFILE, copy: 'guardianProfile' }]
       : [{ id: 'children', target: nav('guardian-children'), copy: 'guardianChildren' },
+          { id: 'presence', target: CHILD_CARD, copy: 'guardianPresence', panel: 'guardian' },
           { id: 'planner', target: '[data-tab="planner"]', copy: 'guardianPlanner' },
           { id: 'alerts', target: '[data-tab="alerts"]', copy: 'guardianAlerts' },
           { id: 'mode', target: SWITCH, copy: 'guardianSwitch' }]
@@ -78,14 +84,14 @@ function stopsFor(tourMode: AppMode, onPhone: boolean, modes: readonly AppMode[]
     return [...head,
       { id: 'ask', target: tab('ask'), copy: 'learnerAsk' },
       { id: 'more', target: tab('more'), copy: 'learnerMore' },
-      { id: 'mode', target: PROFILE, copy: `learnerProfile${other ?? ''}` }]
+      { id: 'mode', target: PROFILE, copy: `learnerProfile${other ?? ''}` }, PRESENCE]
   }
   return [...head,
     { id: 'skills', target: nav('skills'), copy: 'learnerSkills' },
     { id: 'graph', target: '[data-tour="skill-graph"]', copy: 'learnerGraph' },
     other
       ? { id: 'mode', target: SWITCH, copy: `learnerSwitch${other}` }
-      : { id: 'search', target: '.topbar-search', copy: 'learnerSearch' }]
+      : { id: 'search', target: '.topbar-search', copy: 'learnerSearch' }, PRESENCE]
 }
 
 function visible(selector: string): HTMLElement | null {
@@ -220,6 +226,8 @@ function measure() {
     arrow = clamp(h.y + h.h / 2 - y, 18, ch - 18)
   } else {
     y = side === 'bottom' ? h.y + h.h + GAP : h.y - GAP - ch
+    // A tall stop that fits neither side stays on screen (it may cover the ring's edge).
+    if (!fits[side]) y = clamp(y, EDGE, vh - EDGE - ch)
     x = clamp(h.x + h.w / 2 - cw / 2, EDGE, vw - EDGE - cw)
     arrow = clamp(h.x + h.w / 2 - x, 18, cw - 18)
   }
@@ -304,7 +312,7 @@ const progress = (n: number) => t('common.tour.progress', { current: n, total: t
       <div
         ref="card"
         class="tour-card"
-        :class="[`tour-card--${cardPos.side}`, { 'tour-card--phone': phone }]"
+        :class="[`tour-card--${cardPos.side}`, { 'tour-card--phone': phone, 'tour-card--wide': current.panel }]"
         role="dialog"
         aria-modal="true"
         :aria-labelledby="`tour-title-${current.id}`"
@@ -328,6 +336,7 @@ const progress = (n: number) => t('common.tour.progress', { current: n, total: t
           <h2 :id="`tour-title-${current.id}`" class="mt-2 font-serif text-lg font-semibold leading-snug text-foreground">{{ $t(`common.tour.stops.${current.copy}.title`) }}</h2>
           <p :id="`tour-body-${current.id}`" class="mt-1 text-sm leading-relaxed text-muted-foreground">{{ $t(`common.tour.stops.${current.copy}.body`) }}</p>
         </div>
+        <PresenceTourPanel v-if="current.panel" :kind="current.panel" />
         <div class="mt-3 flex items-center justify-between gap-2">
           <button type="button" class="min-h-10 text-sm text-muted-foreground hover:text-foreground" data-testid="tour-skip" @click="close">{{ $t('common.tour.skip') }}</button>
           <div class="flex items-center gap-1">
@@ -404,6 +413,7 @@ const progress = (n: number) => t('common.tour.progress', { current: n, total: t
   transition-duration: var(--duration-base);
   transition-timing-function: var(--ease-settle);
 }
+.tour-card--wide { width: 25rem; max-height: calc(100dvh - 24px); overflow-y: auto; }
 .tour-card--phone { width: calc(100vw - 24px); }
 .tour-dot {
   transition-property: width, background-color;

@@ -195,6 +195,18 @@ pub enum GuardianRequest {
         link_id: String,
         sealed: Vec<u8>,
     },
+    /// Either side of an active link: the sender's online status
+    /// (`crate::presence`), sealed under the link key.
+    OnlineStatus {
+        link_id: String,
+        sealed: Vec<u8>,
+    },
+    /// Guardian → learner: who sees the learner's online status and how
+    /// their last seen shows, sealed under the link key.
+    PresenceRules {
+        link_id: String,
+        sealed: Vec<u8>,
+    },
 }
 
 /// What a [`GuardianRequest::Presence`] seals: purpose, link id, whether the
@@ -2773,6 +2785,12 @@ pub fn handle_guardian_request(
         GuardianRequest::Presence { link_id, sealed } => {
             handle_presence(conn, peer_id, link_id, sealed, Utc::now())
                 .unwrap_or_else(GuardianResponse::Error)
+        }
+        GuardianRequest::OnlineStatus { link_id, sealed } => {
+            crate::presence::service::handle_guardian_status(conn, peer_id, link_id, sealed)
+        }
+        GuardianRequest::PresenceRules { link_id, sealed } => {
+            crate::presence::service::handle_guardian_rules(conn, peer_id, link_id, sealed)
         }
     }
 }

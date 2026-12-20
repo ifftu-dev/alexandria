@@ -173,6 +173,12 @@ pub enum ClassroomMetaEvent {
         classroom_id: String,
         call_id: String,
     },
+    /// A member's online status (`crate::presence`), for the classroom's
+    /// members only. Its `did` must be the sender's.
+    OnlineStatus {
+        classroom_id: String,
+        status: crate::presence::Status,
+    },
 }
 
 /// The opaque name of one person in one classroom, for events addressed to
@@ -199,7 +205,8 @@ impl ClassroomMetaEvent {
             | Self::Snapshot { classroom_id, .. }
             | Self::Notice { classroom_id, .. }
             | Self::CallStarted { classroom_id, .. }
-            | Self::CallEnded { classroom_id, .. } => classroom_id,
+            | Self::CallEnded { classroom_id, .. }
+            | Self::OnlineStatus { classroom_id, .. } => classroom_id,
         }
     }
 
@@ -220,6 +227,7 @@ impl ClassroomMetaEvent {
             Self::Notice { .. } => "Notice",
             Self::CallStarted { .. } => "CallStarted",
             Self::CallEnded { .. } => "CallEnded",
+            Self::OnlineStatus { .. } => "OnlineStatus",
         }
     }
 

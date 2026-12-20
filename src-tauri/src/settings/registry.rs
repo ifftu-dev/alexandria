@@ -816,6 +816,68 @@ pub mod keys {
         default: || true,
     };
 
+    // ── Online status (presence dots) ──────────────────────────
+    /// Who sees my dot. A supervised account sends under its guardians'
+    /// rules instead (`crate::presence::effective_policy`).
+    pub const PRESENCE_AUDIENCE: SettingKey<String> = SettingKey {
+        key: "presence.audience",
+        scope: Scope::Sync,
+        allowed_values: Some(&["everyone", "shared", "nobody"]),
+        category: "Privacy",
+        label: "Who sees my dot",
+        description: "Everyone, people I share with (classmates, teachers, family), or nobody.",
+        default: || "shared".into(),
+    };
+
+    /// How precisely my last seen shows to the people who see my dot.
+    pub const PRESENCE_LAST_SEEN: SettingKey<String> = SettingKey {
+        key: "presence.last_seen",
+        scope: Scope::Sync,
+        allowed_values: Some(&["roughly", "recently", "exact"]),
+        category: "Privacy",
+        label: "How my last seen shows",
+        description: "Roughly, just \"recently\", or the exact time.",
+        default: || "roughly".into(),
+    };
+
+    /// Hide my last seen. It works both ways: I stop seeing other people's.
+    pub const PRESENCE_HIDE_LAST_SEEN: SettingKey<bool> = SettingKey {
+        key: "presence.hide_last_seen",
+        scope: Scope::Sync,
+        allowed_values: None,
+        category: "Privacy",
+        label: "Hide my last seen",
+        description: "My green dot still shows. I stop seeing when others were last here.",
+        default: || false,
+    };
+
+    /// Where I see other people's dots.
+    pub const PRESENCE_SHOW_IN: SettingKey<JsonSetting> = SettingKey {
+        key: "presence.show_in",
+        scope: Scope::Sync,
+        allowed_values: None,
+        category: "Privacy",
+        label: "Show other people's dots in",
+        description: "The places that show other people's online dots.",
+        default: || {
+            JsonSetting(serde_json::json!([
+                "members", "chat", "tutoring", "team", "guardian"
+            ]))
+        },
+    };
+
+    /// A guardian with several children sets one online status choice for
+    /// all of them.
+    pub const PRESENCE_CHILDREN_SAME: SettingKey<bool> = SettingKey {
+        key: "presence.children_same",
+        scope: Scope::Sync,
+        allowed_values: None,
+        category: "Guardian",
+        label: "Same online status choices for all children",
+        description: "One choice for every child, or one for each.",
+        default: || true,
+    };
+
     // ── Sentinel (integrity ML) ────────────────────────────────
     pub const SENTINEL_AI_SCORING: SettingKey<bool> = SettingKey {
         key: "sentinel.ai_scoring_enabled",
@@ -1334,6 +1396,11 @@ pub fn all_entries(
         #[cfg(feature = "meaning-search-preview")]
         entry!(UI_SEARCH_PACK_OFFER_SEEN),
         entry!(SEARCH_REMEMBER_RECENT),
+        entry!(PRESENCE_AUDIENCE),
+        entry!(PRESENCE_LAST_SEEN),
+        entry!(PRESENCE_HIDE_LAST_SEEN),
+        entry!(PRESENCE_SHOW_IN),
+        entry!(PRESENCE_CHILDREN_SAME),
         entry!(SENTINEL_AI_SCORING),
         entry!(SENTINEL_PASTE_CLASSIFIER),
         entry!(SENTINEL_CAMERA_ENABLED),
@@ -1492,6 +1559,11 @@ pub fn lookup(key: &str) -> Option<KeyMeta> {
     #[cfg(feature = "meaning-search-preview")]
     check!(UI_SEARCH_PACK_OFFER_SEEN);
     check!(SEARCH_REMEMBER_RECENT);
+    check!(PRESENCE_AUDIENCE);
+    check!(PRESENCE_LAST_SEEN);
+    check!(PRESENCE_HIDE_LAST_SEEN);
+    check!(PRESENCE_SHOW_IN);
+    check!(PRESENCE_CHILDREN_SAME);
     check!(SENTINEL_AI_SCORING);
     check!(SENTINEL_PASTE_CLASSIFIER);
     check!(SENTINEL_CAMERA_ENABLED);

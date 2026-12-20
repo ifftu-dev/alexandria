@@ -269,7 +269,7 @@ async function handleCreate() {
           </h3>
           <p v-if="classroom.description" class="text-sm text-muted-foreground line-clamp-2 break-words">{{ classroom.description }}</p>
           <div v-if="classroom.owner || classroom.moderators?.length" class="text-xs text-muted-foreground">
-            <PersonByline :lead="classroom.owner" :co="classroom.moderators" role="owner" />
+            <PersonByline :lead="classroom.owner" :co="classroom.moderators" role="owner" presence="members" />
           </div>
           <div class="mt-auto pt-3">
             <div class="border-t border-border pt-3 flex flex-wrap gap-2 items-center text-xs text-muted-foreground">

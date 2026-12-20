@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import PresenceSettings from '@/components/settings/PresenceSettings.vue'
+import { usePresence } from '@/composables/usePresence'
 import { ref, computed, onMounted, nextTick, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter, useRoute } from 'vue-router'
@@ -52,6 +54,7 @@ import { generateAvatarSeed } from '@/utils/profileAvatar'
 import { errorMessage } from '@/utils/errorMessage'
 
 const { t } = useI18n()
+const presenceMine = usePresence().mine
 const { invoke } = useLocalApi()
 const { identity, lockVault: authLock, exportMnemonic: authExport, refreshProfile } = useAuth()
 const { activeProfileId, activeProfile, profiles, setProfileAvatar, deleteProfile } = useProfiles()
@@ -1105,6 +1108,9 @@ function onSectionClick(s: SectionMeta) {
 
                   <div data-settings-group="privacy" class="scroll-mt-4 space-y-6">
                     <h4 class="settings-group-title">{{ $t('settings.security.privacyTitle') }}</h4>
+                    <div data-settings-group="presence" class="scroll-mt-4">
+                      <PresenceSettings :variant="presenceMine?.supervised ? 'child' : 'self'" />
+                    </div>
                     <PrivacyDisclosurePanel />
                     <div data-settings-group="search-history" class="scroll-mt-4">
                       <SearchHistoryPrivacy />

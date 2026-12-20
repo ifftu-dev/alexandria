@@ -4,6 +4,9 @@ import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useBylines, type BylineRole } from '@/composables/useBylines'
 import { personName, profilePath, type BylinePerson } from '@/utils/byline'
+import PresenceDot from './PresenceDot.vue'
+import { usePresence } from '@/composables/usePresence'
+import type { PresencePlace } from '@/utils/presence'
 
 /**
  * The people a card credits, in one line: "Asha Rao", "Asha Rao and Tom
@@ -19,7 +22,9 @@ const props = withDefaults(defineProps<{
   linkable?: boolean
   /** Hide the initial badge, for dense rows. */
   bare?: boolean
-}>(), { co: () => [], role: 'instructor', mode: 'team', linkable: false, bare: false })
+  /** Show the lead's online dot, as a dot in this place. */
+  presence?: PresencePlace
+}>(), { co: () => [], role: 'instructor', mode: 'team', linkable: false, bare: false, presence: undefined })
 
 const router = useRouter()
 const { t } = useI18n()
@@ -51,6 +56,8 @@ const full = computed(() => props.mode === 'host'
 
 const initial = computed(() => personName(props.lead)?.replace(/^@/, '').charAt(0).toUpperCase() || null)
 const path = computed(() => (props.linkable ? profilePath(props.lead) : null))
+const { presenceFor } = usePresence()
+const dot = computed(() => (props.presence ? presenceFor(props.lead?.did, props.presence) : null))
 
 /** Only a linked byline takes the click; otherwise it falls through to the card. */
 function open(event: MouseEvent) {
@@ -75,7 +82,9 @@ function open(event: MouseEvent) {
     <span v-if="!bare" class="person-byline__avatar" aria-hidden="true">
       <span v-if="initial">{{ initial }}</span>
       <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="3.5" /><path d="M5 21v-1.5a7 7 0 0 1 14 0V21" /></svg>
+      <PresenceDot v-if="dot" :state="dot" size="xs" />
     </span>
+    <PresenceDot v-if="bare && dot" :state="dot" size="sm" inline />
     <span v-if="!path" class="sr-only">{{ full }}</span>
     <span class="person-byline__text descender-room" aria-hidden="true">{{ text }}</span>
   </component>
@@ -115,6 +124,7 @@ function open(event: MouseEvent) {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  position: relative;
   font-size: 0.5rem;
   font-weight: 700;
 }

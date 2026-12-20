@@ -9,8 +9,8 @@ Status: live
 > it with `--check` to see whether this file is stale.
 
 **Engine**: SQLCipher (rusqlite, `bundled-sqlcipher`) — each profile is its own encrypted database, opened with `PRAGMA key`.
-**Schema**: 90 migrations from a baseline, family `alexandria.profile`, epoch 1.
-**Objects**: 227 tables, 163 indexes, 2 views, 33 triggers.
+**Schema**: 91 migrations from a baseline, family `alexandria.profile`, epoch 1.
+**Objects**: 228 tables, 164 indexes, 2 views, 33 triggers.
 
 ---
 
@@ -113,6 +113,7 @@ and requires a database's history to be an exact prefix of this list:
 88. `applications`
 89. `hiring_messages`
 90. `hiring_followups`
+91. `presence`
 
 A database is stamped with its schema family before any normal query runs:
 
@@ -319,6 +320,10 @@ Columns dropped with them: `local_identity.account_role` (superseded by the
 - `peer_seen_at` TEXT
 - `activated_at` TEXT
 - `offer_seen_at` TEXT
+- `presence_audience` TEXT
+- `presence_last_seen` TEXT
+- `presence_rules_at` INTEGER
+- `presence_rules_sent` INTEGER NOT NULL default `0`
 
 #### `guardian_observations`
 
@@ -2374,6 +2379,18 @@ Columns dropped with them: `local_identity.account_role` (superseded by the
 - `claim_json` TEXT NOT NULL — full UsernameClaim
 - `updated_at` TEXT NOT NULL default `datetime('now')`
 - `anchor_verified` INTEGER NOT NULL default `0`
+
+### Online status (1)
+
+#### `presence_peers`
+
+- `did` TEXT PK
+- `state` TEXT NOT NULL
+- `lapse` TEXT
+- `seen` TEXT
+- `open_until` INTEGER
+- `sent_at` INTEGER NOT NULL
+- `received_at` INTEGER NOT NULL
 
 ### Settings (1)
 

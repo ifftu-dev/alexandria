@@ -410,6 +410,7 @@ enum GossipWork {
     Pinboard,
     SentinelPrior,
     ContentVersion,
+    Presence,
     ClassroomMessage(SealedPayload),
     ClassroomMeta(MetaWire),
 }
@@ -429,6 +430,7 @@ impl GossipWork {
                 TopicKind::Pinboard => Self::Pinboard,
                 TopicKind::SentinelPriors => Self::SentinelPrior,
                 TopicKind::GoalTemplates | TopicKind::QuestionBanks => Self::ContentVersion,
+                TopicKind::Presence => Self::Presence,
                 TopicKind::Profiles
                 | TopicKind::PeerExchange
                 | TopicKind::Plugins
@@ -458,6 +460,7 @@ impl GossipWork {
             Self::Pinboard => "p2p.gossip.pinboard",
             Self::SentinelPrior => "p2p.gossip.sentinel-prior",
             Self::ContentVersion => "p2p.gossip.content-version",
+            Self::Presence => "p2p.gossip.presence",
             Self::ClassroomMessage(_) => "p2p.gossip.classroom-message",
             Self::ClassroomMeta(_) => "p2p.gossip.classroom-meta",
         }
@@ -480,6 +483,7 @@ impl GossipWork {
             Self::ContentVersion => {
                 super::content::handle_content_version_message(db, message).map(drop)
             }
+            Self::Presence => crate::presence::service::handle_public(db.conn(), message),
             Self::ClassroomMessage(payload) => {
                 return classroom_manager::apply_incoming_message(db, message, payload)
                     .map(InboundUiEvent::ClassroomMessage);

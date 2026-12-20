@@ -3716,8 +3716,8 @@ mod tests {
         // opinions, peer-exchange) + 4 VC-migration topics (vc-did, vc-status,
         // vc-presentation, pinboard) + plugins + plugin-attestations +
         // sentinel-priors + 2 community-content topics (goal-templates,
-        // question-banks) = 15.
-        assert_eq!(status.subscribed_topics.len(), 15);
+        // question-banks) + presence = 16.
+        assert_eq!(status.subscribed_topics.len(), 16);
         assert_eq!(status.connected_peers, 0); // No peers yet
         assert_eq!(status.nat_status, NatState::Unknown); // NAT unknown initially
         assert!(status.relay_addresses.is_empty()); // No relays yet

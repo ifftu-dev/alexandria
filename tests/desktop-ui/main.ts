@@ -273,6 +273,7 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
   const seed = params.get('history')
   const searchHistory = seed === 'some' || seed === 'none' ? withSearchHistory(surfaces, seed) : null
   const { withCommunity } = await import('./communityBackend')
+  const { withPresence } = await import('./presenceBackend')
   const { withOpportunities, opportunityGoal } = await import('./opportunitiesBackend')
   // `?opportunities=filled|empty|failed|gone|offline`: see `opportunitiesBackend.ts`.
   const opportunityScenario = params.get('opportunities')
@@ -282,7 +283,7 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
   const { withOrganisations, isOrganisationsScenario } = await import('./organisationsBackend')
   // `?organisations=off|granted`: see `organisationsBackend.ts`.
   const organisationsScenario = params.get('organisations')
-  const baseInvoke = withOrganisations(withApplications(withOpportunities(withCommunity(searchHistory?.invoke ?? surfaces.invoke, params.get('community')), opportunityScenario), params.get('applications')), organisationsScenario)
+  const baseInvoke = withOrganisations(withApplications(withOpportunities(withPresence(withCommunity(searchHistory?.invoke ?? surfaces.invoke, params.get('community')), params), opportunityScenario), params.get('applications')), organisationsScenario)
   if (opportunityScenario === 'filled') {
     const settings = await baseInvoke('list_settings') as { key: string; current_value: string }[]
     const targets = JSON.parse(settings.find(entry => entry.key === 'learner.targets')?.current_value ?? '[]') as unknown[]

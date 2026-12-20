@@ -39,6 +39,9 @@ fn classify_topic(kind: TopicKind) -> Option<TopicScoreParams> {
         TopicKind::Opinions => Some(topic_params_opinions()),
         TopicKind::Profiles => Some(topic_params_profiles()),
         TopicKind::Plugins => Some(topic_params_plugins()),
+        // Online status: frequent, cheap and short-lived, so profile-style
+        // lenient delivery scoring with a moderate invalid penalty.
+        TopicKind::Presence => Some(topic_params_profiles()),
         // ---- Peer exchange is not gossiped as signed envelopes; the
         //      scoring layer doesn't apply to it.
         TopicKind::PeerExchange => None,

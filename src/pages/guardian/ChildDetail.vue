@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import PresenceSettings from '@/components/settings/PresenceSettings.vue'
+import PresenceDot from '@/components/ui/PresenceDot.vue'
+import { usePresence } from '@/composables/usePresence'
+import type { ChildRules } from '@/utils/presence'
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -102,9 +106,10 @@ const effectiveDefaultTab = computed<GuardianChildTab>(() => savedDefaultTab.val
 const hasDefaultTabOverride = computed(() => savedDefaultTab.value !== undefined)
 const savingTabPref = ref(false)
 const tabPrefError = ref('')
-const selectedTab = ref<GuardianChildTab | null>(null)
+// 'privacy' holds the child's online status choices; it is never a default tab.
+const selectedTab = ref<GuardianChildTab | 'privacy' | null>(null)
 
-const activeTab = computed<GuardianChildTab>({
+const activeTab = computed<GuardianChildTab | 'privacy'>({
   get: () => selectedTab.value ?? effectiveDefaultTab.value,
   set: (value) => { selectedTab.value = value },
 })
@@ -139,7 +144,27 @@ const tabs = computed(() => [
   { key: 'courses', label: t('guardian.detail.tabCourses') },
   { key: 'submissions', label: t('guardian.detail.tabSubmissions') },
   { key: 'classrooms', label: t('guardian.detail.tabClassrooms') },
+  { key: 'privacy', label: t('guardian.detail.tabPrivacy') },
 ])
+// The child's online dot, and a one-line summary of who sees it, linking to
+// the Privacy tab.
+const presence = usePresence()
+const childDot = computed(() => (link.value ? presence.presenceFor(link.value.peer_did, 'guardian') : null))
+const childRules = ref<ChildRules | null>(null)
+watch(link, async (current) => {
+  if (!current || current.status === 'pending' || childRules.value) return
+  try { childRules.value = await presence.childRules(current.id) } catch { /* No summary until it loads. */ }
+}, { immediate: true })
+const statusSummary = computed(() => {
+  const rules = childRules.value
+  if (!rules) return null
+  const who = rules.audience === 'shared' ? t('settings.presence.guardian.shared')
+    : rules.audience === 'guardian' ? t('settings.presence.guardian.only') : t('settings.presence.who.nobody')
+  const seen = rules.last_seen === 'hidden' ? t('settings.presence.header.hiddenLastSeen')
+    : t('settings.presence.header.lastSeen', { format: t(`settings.presence.format.${rules.last_seen}`) })
+  return `${t('settings.presence.header.status', { who })} · ${seen}`
+})
+const childName = computed(() => book.value?.display_name || link.value?.peer_display_name || t('guardian.detail.unnamedChild'))
 
 // The chosen tab's content settles in where the last one stood. The tab
 // itself changes at once; nothing waits for the motion.
@@ -218,7 +243,7 @@ function pct(v: number | null): string {
     <div class="flex flex-wrap items-start justify-between gap-4">
       <div class="flex min-w-0 items-center gap-3">
         <NotebookCover :cover="book?.cover" />
-        <div>
+        <div class="min-w-0">
           <h1 class="break-words text-2xl font-bold text-foreground">
             {{ book?.display_name || link?.peer_display_name || $t('guardian.detail.unnamedChild') }}
             <span v-if="link && childAge(link) !== null" class="text-base font-normal text-muted-foreground">
@@ -226,6 +251,10 @@ function pct(v: number | null): string {
             </span>
           </h1>
           <p v-if="book?.cover.cover_story" class="whitespace-pre-wrap break-words">{{ book.cover.cover_story }}</p>
+          <p v-if="childDot" class="flex items-center gap-1.5 text-sm text-foreground" data-testid="child-presence-line"><PresenceDot :state="childDot" size="sm" inline />{{ childDot.label }}</p>
+          <button v-if="link && link.status !== 'pending' && statusSummary" type="button" class="mt-0.5 block text-start text-xs text-muted-foreground hover:text-foreground" data-testid="child-status-summary" @click="activeTab = 'privacy'">
+            {{ statusSummary }} <span class="whitespace-nowrap font-medium text-primary">{{ $t('settings.presence.header.change') }} ›</span>
+          </button>
           <NotebookTime :date="book?.last_received_at" />
         </div>
       </div>
@@ -365,6 +394,11 @@ function pct(v: number | null): string {
           <p v-if="s.feedback" class="mt-1 text-sm text-muted-foreground">“{{ s.feedback }}”</p>
         </div>
       </div>
+    </template>
+
+    <!-- Privacy: the child's online status -->
+    <template v-else-if="activeTab === 'privacy'">
+      <PresenceSettings variant="guardian" :child-name="childName" :link-ids="[linkId]" @change="childRules = $event" />
     </template>
 
     <!-- Classrooms -->

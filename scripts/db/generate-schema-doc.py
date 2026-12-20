@@ -65,6 +65,7 @@ DOMAINS = [
     ("Classrooms and tutoring", r"^(classroom|tutoring_)"),
     ("Genesis trust", r"^governance_genesis_trust_anchors$"),
     ("P2P, content and sync", r"^(peers|pins|sync_log|devices|sync_state|sync_queue|pending_pairings|dht_records|peer_profiles|username_claims|content_mappings|stake_pubkey_registry)$"),
+    ("Online status", r"^presence_"),
     ("Settings", r"^app_settings$"),
     ("Search history", r"^search_history$"),
     ("Instructor studio", r"^(studio_|course_tutor_policies$|course_lesson_feedback$)"),

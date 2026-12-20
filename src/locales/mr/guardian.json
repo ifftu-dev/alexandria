@@ -32,7 +32,8 @@
     "noClassroomsTitle": "कोणत्याही वर्गखोल्या नाहीत",
     "noClassroomsDescription": "तुमचे मूल ज्या वर्गखोल्यांत सामील होईल त्या इथे दिसतात.",
     "unnamedClassroom": "वर्गखोली",
-    "roleJoined": "{role} · {date} रोजी सामील झाले"
+    "roleJoined": "{role} · {date} रोजी सामील झाले",
+    "tabPrivacy": "गोपनीयता"
   },
   "requests": {
     "title": "विनंत्या",

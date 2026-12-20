@@ -9,7 +9,9 @@ import { useLocalApi } from '@/composables/useLocalApi'
 import { useProfiles } from '@/composables/useProfiles'
 import { AppButton, StatusBadge, EmptyState, ProvenanceBadge } from '@/components/ui'
 import PersonByline from '@/components/ui/PersonByline.vue'
-import { courseLead } from '@/utils/byline'
+import { courseLead, personName } from '@/utils/byline'
+import PresenceDot from '@/components/ui/PresenceDot.vue'
+import { usePresence } from '@/composables/usePresence'
 import { useSkillAtlas } from '@/composables/useSkillAtlas'
 import EnrollPluginDialog, {
   type RequiredPlugin,
@@ -31,6 +33,17 @@ import type {
 } from '@/types'
 
 const { t } = useI18n()
+const { presenceFor } = usePresence()
+/** The lead first, then co-instructors, each with their online dot. */
+const teachingTeam = computed(() => {
+  if (!course.value) return []
+  return [courseLead(course.value), ...(course.value.co_instructors ?? [])].map((person, i) => ({
+    key: person.did ?? `${i}`,
+    name: personName(person) ?? t('settings.presence.team.instructor'),
+    lead: i === 0,
+    dot: presenceFor(person.did, 'team'),
+  }))
+})
 const { invoke } = useLocalApi()
 const route = useRoute()
 const router = useRouter()
@@ -732,7 +745,7 @@ function elementTypeLabel(elementType: string): string {
         <div class="cd-kpi">
           <div class="cd-kpi__label">{{ $t('courses.detail.author') }}</div>
           <div class="cd-kpi__value flex min-w-0">
-            <PersonByline :lead="courseLead(course)" :co="course.co_instructors" linkable />
+            <PersonByline :lead="courseLead(course)" :co="course.co_instructors" linkable presence="bylines" />
           </div>
           <div class="cd-kpi__sub flex items-center gap-2">
             <span v-if="formattedCreatedDate">{{ formattedCreatedDate }}</span>
@@ -930,6 +943,22 @@ function elementTypeLabel(elementType: string): string {
 
         <!-- Right Column: Skills, Required Tools, About & Provenance -->
         <aside class="space-y-4 min-w-0">
+          <!-- Teaching team, each with their online dot -->
+          <div class="card p-4 space-y-3" data-testid="teaching-team">
+            <h2 class="text-sm font-semibold text-foreground">{{ $t('settings.presence.team.title') }}</h2>
+            <ul class="space-y-2.5">
+              <li v-for="member in teachingTeam" :key="member.key" class="flex items-center gap-3 min-w-0">
+                <span class="relative grid size-8 shrink-0 place-items-center rounded-full bg-primary/15 text-xs font-semibold text-primary">
+                  {{ member.name.replace(/^@/, '').charAt(0).toUpperCase() }}
+                  <PresenceDot v-if="member.dot" :state="member.dot" size="sm" />
+                </span>
+                <span class="min-w-0 flex-1">
+                  <span class="block truncate text-sm font-medium text-foreground">{{ member.name }}</span>
+                  <span class="block truncate text-xs text-muted-foreground">{{ member.lead ? $t('settings.presence.team.lead') : $t('settings.presence.team.co') }}<template v-if="member.dot"> · {{ member.dot.label }}</template></span>
+                </span>
+              </li>
+            </ul>
+          </div>
           <!-- Linked Skills Card -->
           <div v-if="course.skill_ids?.length" class="card p-4 space-y-3">
             <div class="flex items-center justify-between gap-2">

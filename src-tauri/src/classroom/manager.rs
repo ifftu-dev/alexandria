@@ -787,6 +787,23 @@ fn apply_classroom_meta(
             .map(|changed| changed == 1)
             .map_err(|error| error.to_string())
         }
+        // Kept by the presence store, which announces its own changes; the
+        // classroom itself does not change.
+        ClassroomMetaEvent::OnlineStatus { status, .. } => {
+            let (true, true, Some(sender)) = (standing.member(), local_is_member, sender_did)
+            else {
+                return Ok(false);
+            };
+            if let Err(refused) = crate::presence::store::receive(
+                conn,
+                sender,
+                status,
+                chrono::Utc::now().timestamp(),
+            ) {
+                log::debug!("[classroom] online status not kept: {refused:?}");
+            }
+            Ok(false)
+        }
     }
 }
 

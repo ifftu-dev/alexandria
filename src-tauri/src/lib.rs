@@ -50,6 +50,7 @@ pub mod p2p;
 pub mod package_serving;
 pub mod packages;
 pub mod plugins;
+pub mod presence;
 pub mod profile;
 pub mod ratelimit;
 pub mod record_sending;
@@ -1600,6 +1601,8 @@ pub fn run() {
             app.manage(app_state);
             app.manage(guardian_activation::Pacer::default());
             guardian_activation::driver::spawn(app.handle().clone());
+            app.manage(presence::service::Runtime::default());
+            presence::service::spawn(app.handle().clone());
             app.manage(commands::updater::PendingUpdateState::default());
             if cfg!(feature = "meaning-search-preview") {
                 model_packs::meaning::start_worker(app.handle().clone());
@@ -1965,6 +1968,11 @@ pub fn run() {
             commands::guardian_activation::guardian_activation_list,
             commands::guardian_activation::guardian_activation_watch,
             commands::guardian_activation::guardian_activation_retry,
+            commands::presence::presence_set_on_screen,
+            commands::presence::presence_list,
+            commands::presence::presence_mine,
+            commands::presence::presence_child_rules,
+            commands::presence::presence_set_child_rules,
             commands::guardian::guardian_decide_offer,
             commands::guardian::guardian_accept_invite,
             commands::guardian::guardian_list_links,

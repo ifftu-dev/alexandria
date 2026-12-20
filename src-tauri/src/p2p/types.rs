@@ -137,7 +137,7 @@ pub fn topic_question_banks() -> &'static str {
 }
 
 /// All gossip topics the node subscribes to under the active network profile.
-pub fn all_topics() -> [&'static str; 15] {
+pub fn all_topics() -> [&'static str; 16] {
     WireProtocols::active().all_topics()
 }
 

@@ -575,5 +575,114 @@
     "undo": "撤销",
     "resetDefault": "恢复默认",
     "allHiddenWarning": "所有组件均已隐藏。请至少启用一个组件或恢复默认设置。"
+  },
+  "presence": {
+    "title": "在线状态",
+    "intro": "绿色表示 Alexandria 正在你的屏幕上打开。琥珀色表示你刚离开不久。",
+    "legendLabel": "圆点的含义",
+    "openNow": "正在使用",
+    "recommended": "推荐",
+    "you": "你显示为正在使用 Alexandria",
+    "seen": {
+      "recently": "最近来过",
+      "minutes": "{n} 分钟前来过",
+      "today": "今天来过",
+      "thisWeek": "本周来过",
+      "at": "{time} 来过",
+      "dayAt": "{day} {time} 来过",
+      "on": "{when} 来过"
+    },
+    "who": {
+      "title": "谁能看到我的圆点",
+      "everyone": "所有人",
+      "everyoneHint": "任何能看到你名字的人",
+      "shared": "与我有交集的人",
+      "sharedHint": "同学、老师、家人和与你聊过天的人",
+      "nobody": "没有人",
+      "nobodyHint": "任何地方都不显示圆点"
+    },
+    "format": {
+      "title": "我的上次在线如何显示",
+      "hint": "别人看到的永远不会比你在这里选的更多。一周之后，只有“精确时间”会以日期显示。",
+      "roughly": "大致",
+      "roughlyExample": "“15 分钟前来过”“今天来过”“本周来过”",
+      "recently": "只显示“最近”",
+      "recentlyExample": "“最近来过”",
+      "exact": "精确时间",
+      "exactExample": "“14:32 来过”“12月12日来过”",
+      "hidden": "隐藏",
+      "hiddenExample": "不显示上次在线。绿色圆点仍会显示。",
+      "noDot": "无圆点",
+      "sampleA": "小涛",
+      "sampleB": "美玲"
+    },
+    "hide": {
+      "title": "隐藏我的上次在线",
+      "hint": "你在这里时，绿色圆点仍会显示。",
+      "reciprocal": "这是双向的。你将看不到别人上次何时在这里，但仍能看到谁现在在线。"
+    },
+    "places": {
+      "title": "在这些地方显示别人的圆点",
+      "reset": "重置",
+      "members": "教室成员",
+      "chat": "教室聊天",
+      "tutoring": "实时辅导",
+      "team": "教学团队",
+      "guardian": "监护关联",
+      "discussions": "讨论作者",
+      "bylines": "课程作者",
+      "search": "搜索结果"
+    },
+    "guardian": {
+      "title": "{child} 的在线状态",
+      "intro": "由你选择谁能看到 {child} 何时在使用 Alexandria。{child} 无法更改。",
+      "who": "谁能看到 {child} 的圆点",
+      "shared": "同学、老师和你",
+      "sharedHint": "{child} 的班级和课堂中的人",
+      "only": "只有你",
+      "onlyHint": "其他人都看不到 {child} 的圆点",
+      "format": "{child} 的上次在线如何显示",
+      "formatHint": "{child} 离开 Alexandria 后别人看到的内容。",
+      "sample": "别人看到：{child} · {label}",
+      "sampleNone": "{child} 离开后，别人看不到圆点。",
+      "locked": "{child} 可以在设置中看到这些选择，但无法更改。",
+      "saveError": "无法保存此选择，请重试。"
+    },
+    "child": {
+      "setBy": "由 {guardian} 设置",
+      "whoShared": "同学、老师和 {guardian}",
+      "whoOnly": "只有 {guardian}",
+      "canSee": "{who} 能看到你何时在使用 Alexandria。",
+      "nobodySees": "没有人能看到你何时在使用 Alexandria。",
+      "seenLike": "他们看到的你的上次在线是：",
+      "hidden": "你的上次在线已隐藏。",
+      "ask": "想要更改？请问 {guardian}。",
+      "yourGuardian": "你的监护人"
+    },
+    "tour": {
+      "sample": "别人看到：{label}",
+      "onlyGreen": "别人只能看到你的绿色圆点。",
+      "same": "所有孩子相同",
+      "whoTheirs": "谁能看到他们的圆点",
+      "formatTheirs": "他们的上次在线如何显示",
+      "noDotChild": "离开后不显示圆点。在这里时仍显示绿色。",
+      "whoSees": "谁能看到",
+      "lastSeen": "上次在线",
+      "sharedShort": "同学、老师、你",
+      "changeLater": "你可以随时在设置中更改。",
+      "changeLaterGuardian": "你可以随时在每个孩子的隐私标签页中更改。"
+    },
+    "header": {
+      "status": "状态：{who}",
+      "lastSeen": "上次在线：{format}",
+      "hiddenLastSeen": "上次在线已隐藏",
+      "change": "更改"
+    },
+    "team": {
+      "title": "教学团队",
+      "lead": "主讲教师",
+      "co": "协同教师",
+      "instructor": "教师"
+    }
   }
 }

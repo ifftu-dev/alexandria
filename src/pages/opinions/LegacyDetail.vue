@@ -152,7 +152,7 @@ onMounted(async () => {
           </p>
           <p class="mt-3 flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
             <span>{{ $t('opinions.detail.byLabel') }}</span>
-            <PersonByline :lead="opinion.author" role="author" linkable bare />
+            <PersonByline :lead="opinion.author" role="author" linkable bare presence="discussions" />
             <span aria-hidden="true">·</span>
             <span>{{ formatDate(opinion.published_at) }}</span>
           </p>

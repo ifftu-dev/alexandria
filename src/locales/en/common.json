@@ -262,6 +262,14 @@
       "guardianProfile": {
         "title": "Your own learning",
         "body": "Your profile menu switches to Learner, opens Help and replays this tour."
+      },
+      "learnerPresence": {
+        "title": "Your online dot",
+        "body": "Green means Alexandria is open on your screen. We picked sensible choices. Change them if you like."
+      },
+      "guardianPresence": {
+        "title": "Your children’s online dot",
+        "body": "Choose who sees when your children are on Alexandria. They can’t change it."
       }
     },
     "concepts": {
