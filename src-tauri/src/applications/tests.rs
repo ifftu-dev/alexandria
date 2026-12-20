@@ -31,6 +31,13 @@ struct Portal {
     /// Answer withdrawals with 503 while set.
     refuse_withdraw: bool,
     refuse_revoke: bool,
+    /// Answer withdrawals with 404, as for an application Cloud dropped.
+    forget_withdraw: bool,
+    /// Timeline events beyond the submission, as Cloud lists them.
+    events: Vec<Value>,
+    rounds: Vec<Value>,
+    feedback: Option<Value>,
+    no_shows: Vec<String>,
     requests: Vec<(String, Value)>,
 }
 
@@ -68,16 +75,44 @@ impl Portal {
                     "submittedAt": null,
                 }),
             ),
-            ("timeline", _) => (
+            ("timeline", _) => {
+                let mut events = vec![
+                    json!({"kind": "milestone", "label": "Application submitted",
+                                             "at": "2026-12-20T10:00:00Z"}),
+                ];
+                events.extend(self.events.iter().cloned());
+                (
+                    200,
+                    json!({
+                        "status": self.status,
+                        "receiptId": "ABCD-EFGH-JKMN",
+                        "submittedAt": "2026-12-20T10:00:00Z",
+                        "currentStage": {"key": "submitted", "label": "Submitted"},
+                        "events": events,
+                    }),
+                )
+            }
+            ("schedule", "read") if self.status == "submitted" => {
+                (200, json!({"rounds": self.rounds, "canManage": false}))
+            }
+            ("interview-feedback", _) if self.status != "withdrawn" => (
                 200,
-                json!({
-                    "status": self.status,
-                    "receiptId": "ABCD-EFGH-JKMN",
-                    "submittedAt": "2026-12-20T10:00:00Z",
-                    "currentStage": {"key": "submitted", "label": "Submitted"},
-                    "events": [{"label": "Submitted", "detail": null, "at": "2026-12-20T10:00:00Z"}],
+                self.feedback.clone().unwrap_or_else(|| {
+                    json!({"sent": false, "sentAt": null, "workingDays": 5, "dueAt": null,
+                           "country": null, "criteria": [], "signature": null})
                 }),
             ),
+            ("interview-no-show", _) => {
+                let round = body["roundId"].as_str().unwrap_or_default().to_string();
+                if self.no_shows.contains(&round) {
+                    return (409, json!({"code": "no_show_not_recordable"}));
+                }
+                self.no_shows.push(round.clone());
+                (
+                    201,
+                    json!({"roundId": round, "recordedAt": "2026-12-21T11:00:00Z"}),
+                )
+            }
             ("change", action) => {
                 if body["expectedRevision"].as_i64() != Some(self.revision) {
                     return (
@@ -95,6 +130,7 @@ impl Portal {
                         }
                     }
                     "withdraw" if self.refuse_withdraw => return (503, json!({})),
+                    "withdraw" if self.forget_withdraw => return (404, json!({})),
                     "withdraw" => {
                         self.status = "withdrawn".into();
                         self.shared.clear();
@@ -417,7 +453,7 @@ async fn the_token_never_appears_in_a_result() {
     let f = Fixture::new(true).await;
     let (id, _) = f.submitted().await;
     let token = f.portal.lock().unwrap().tokens_seen[0].clone();
-    let detail = sync(f.ctx(), &id).await.unwrap();
+    let (detail, _) = sync(f.ctx(), &id).await.unwrap();
     let view = employer_view(&detail);
     let list = f.ctx().db("test.list", store::list).await.unwrap();
     for text in [
@@ -427,4 +463,262 @@ async fn the_token_never_appears_in_a_result() {
     ] {
         assert!(!text.contains(&token));
     }
+}
+
+async fn notifications(f: &Fixture) -> Vec<(String, String)> {
+    f.ctx()
+        .db("test.notifications", |c| {
+            let mut stmt = c
+                .prepare(
+                    "SELECT kind, COALESCE(route, '') FROM notifications ORDER BY created_at, id",
+                )
+                .unwrap();
+            let rows = stmt
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+                .unwrap()
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .unwrap();
+            Ok(rows)
+        })
+        .await
+        .unwrap()
+}
+
+const ROUND: &str = "33333333-3333-4333-8333-333333333333";
+const SLOT: &str = "44444444-4444-4444-8444-444444444444";
+
+fn booked_round(starts_at: &str) -> Value {
+    json!({"id": ROUND, "revision": 2, "title": "Skills interview", "zone": "UTC",
+           "durationMinutes": 60, "bufferMinutes": 0, "status": "booked",
+           "slots": [{"id": SLOT, "startsAt": starts_at, "expiresAt": starts_at}],
+           "bookedSlotId": SLOT, "meetingUrl": null, "note": null,
+           "interviewId": null, "feedbackWorkingDays": 5})
+}
+
+#[tokio::test]
+async fn stage_changes_notices_and_closure_become_messages_and_inbox_rows_once() {
+    let f = Fixture::new(true).await;
+    let (id, _) = f.submitted().await;
+    f.portal.lock().unwrap().events = vec![
+        json!({"kind": "milestone", "label": "Under review", "at": "2026-12-21T09:00:00Z"}),
+        json!({"kind": "notice", "label": "Pairing moved to stage 3.", "detail": "No change to dates.",
+               "category": "process", "at": "2026-12-21T10:00:00Z"}),
+    ];
+    let (detail, news) = sync(f.ctx(), &id).await.unwrap();
+    let kinds: Vec<_> = detail.messages.iter().map(|m| m.kind.as_str()).collect();
+    assert_eq!(
+        kinds,
+        ["notice", "stage_changed", "milestone"],
+        "newest first"
+    );
+    assert_eq!(detail.messages[1].code.as_deref(), Some("review"));
+    assert_eq!(detail.messages[0].body, "No change to dates.");
+    assert_eq!(news.len(), 2, "the learner's own step makes no inbox row");
+
+    // Read again, and then closed by the employer.
+    sync(f.ctx(), &id).await.unwrap();
+    f.portal.lock().unwrap().status = "closed".into();
+    let (detail, news) = sync(f.ctx(), &id).await.unwrap();
+    assert_eq!(news.len(), 1);
+    assert!(detail.messages.iter().any(|m| m.kind.as_str() == "closed"));
+    let mut rows = notifications(&f).await;
+    rows.sort();
+    let route = format!("/applications/{id}");
+    assert_eq!(
+        rows,
+        [
+            ("application_closed".to_string(), route.clone()),
+            ("application_notice".to_string(), route.clone()),
+            ("application_stage_changed".to_string(), route),
+        ]
+    );
+    // The messages stay after the inbox is cleared.
+    f.ctx()
+        .db("test.clear", |c| {
+            c.execute("DELETE FROM notifications", []).unwrap();
+            Ok(())
+        })
+        .await
+        .unwrap();
+    sync(f.ctx(), &id).await.unwrap();
+    assert!(notifications(&f).await.is_empty());
+    assert_eq!(f.ctx().detail(&id).await.unwrap().messages.len(), 4);
+}
+
+#[tokio::test]
+async fn feedback_is_not_owed_before_an_interview_and_overdue_appears_once() {
+    let f = Fixture::new(true).await;
+    let (id, _) = f.submitted().await;
+    let (detail, _) = sync(f.ctx(), &id).await.unwrap();
+    let feedback = detail.feedback.unwrap();
+    assert_eq!(
+        feedback.state,
+        crate::domain::application::FeedbackState::NotOwed
+    );
+    assert!(feedback.criteria.is_empty());
+
+    f.portal.lock().unwrap().feedback = Some(json!({
+        "sent": false, "sentAt": null, "workingDays": 7, "dueAt": "2026-12-01T00:00:00Z",
+        "country": "in", "criteria": [], "signature": null}));
+    let (detail, news) = sync(f.ctx(), &id).await.unwrap();
+    let feedback = detail.feedback.unwrap();
+    assert_eq!(
+        feedback.state,
+        crate::domain::application::FeedbackState::Overdue
+    );
+    assert_eq!(
+        (feedback.working_days, feedback.country.as_deref()),
+        (7, Some("IN"))
+    );
+    assert_eq!(news.len(), 1);
+    let (_, news) = sync(f.ctx(), &id).await.unwrap();
+    assert!(news.is_empty(), "overdue is told once");
+    assert_eq!(
+        notifications(&f).await,
+        [(
+            "interview_feedback_overdue".to_string(),
+            format!("/applications/{id}")
+        )]
+    );
+}
+
+#[tokio::test]
+async fn received_feedback_derives_each_result_from_the_levels_and_claims_no_signature() {
+    let f = Fixture::new(true).await;
+    let (id, _) = f.submitted().await;
+    f.portal.lock().unwrap().feedback = Some(json!({
+        "sent": true, "sentAt": "2026-12-22T10:00:00Z", "workingDays": 5,
+        "dueAt": "2026-12-24T00:00:00Z", "country": null,
+        "criteria": [
+            {"skillId": "sk_rust", "shownLevel": 3, "askedLevel": 3, "result": "met", "evidence": "Fixed the race."},
+            {"skillId": "sk_vue", "shownLevel": 1, "askedLevel": 2, "result": "met", "evidence": "Needed hints."},
+            {"skillId": "sk_p2p", "shownLevel": null, "askedLevel": 2, "result": "notShown", "evidence": "Not reached."}
+        ],
+        "signature": null}));
+    let (detail, news) = sync(f.ctx(), &id).await.unwrap();
+    let feedback = detail.feedback.unwrap();
+    use crate::domain::application::{
+        CriterionResult, FeedbackState, ProposalAction, SignatureState,
+    };
+    assert_eq!(feedback.state, FeedbackState::Sent);
+    let results: Vec<_> = feedback.criteria.iter().map(|c| c.result).collect();
+    assert_eq!(
+        results,
+        [
+            CriterionResult::Met,
+            CriterionResult::Partly,
+            CriterionResult::NotShown
+        ],
+        "a result the wire states is not trusted over the levels"
+    );
+    assert_eq!(feedback.signature, SignatureState::None);
+    assert_eq!(feedback.signed_by, None);
+    assert_eq!(news.len(), 1);
+
+    // The plan proposes the partly and not-shown skills; met ones are strengths.
+    let plan = learning_plan(f.ctx(), &id).await.unwrap();
+    let actions: Vec<_> = plan
+        .proposals
+        .iter()
+        .map(|p| (p.skill_id.as_str(), p.action))
+        .collect();
+    assert_eq!(
+        actions,
+        [
+            ("sk_rust", ProposalAction::Strength),
+            ("sk_vue", ProposalAction::Learn),
+            ("sk_p2p", ProposalAction::Learn),
+        ]
+    );
+    assert_eq!(plan.opportunity_id.as_deref(), Some("opp-1"));
+    assert_eq!(
+        plan.plan_made_at, None,
+        "nothing is made before the learner approves"
+    );
+    plan_made(f.ctx(), &id).await.unwrap();
+    assert!(learning_plan(f.ctx(), &id)
+        .await
+        .unwrap()
+        .plan_made_at
+        .is_some());
+}
+
+#[tokio::test]
+async fn a_signature_that_does_not_parse_is_failed_never_verified() {
+    let f = Fixture::new(true).await;
+    let (id, _) = f.submitted().await;
+    f.portal.lock().unwrap().feedback = Some(json!({
+        "sent": true, "sentAt": "2026-12-22T10:00:00Z", "workingDays": 5,
+        "dueAt": "2026-12-24T00:00:00Z", "country": null,
+        "criteria": [{"skillId": "sk_rust", "shownLevel": 3, "askedLevel": 3, "evidence": "Fine work."}],
+        "signature": {"record": {"format": RECORD_FORMAT}, "proof": {"domain": "not a domain"}}}));
+    let (detail, _) = sync(f.ctx(), &id).await.unwrap();
+    let feedback = detail.feedback.unwrap();
+    assert_eq!(
+        feedback.signature,
+        crate::domain::application::SignatureState::Failed
+    );
+    assert_eq!(feedback.signed_by, None);
+}
+
+#[tokio::test]
+async fn a_no_show_is_reported_once_and_only_after_the_start() {
+    let f = Fixture::new(true).await;
+    let (id, _) = f.submitted().await;
+    f.portal.lock().unwrap().rounds = vec![booked_round("2999-01-01T10:00:00Z")];
+    sync(f.ctx(), &id).await.unwrap();
+    assert_eq!(
+        report_no_show(f.ctx(), &id, ROUND).await.unwrap_err(),
+        errors::WRONG_STATE
+    );
+    assert!(
+        f.portal.lock().unwrap().no_shows.is_empty(),
+        "nothing sent before the start"
+    );
+
+    f.portal.lock().unwrap().rounds = vec![booked_round("2026-12-01T10:00:00Z")];
+    sync(f.ctx(), &id).await.unwrap();
+    let detail = report_no_show(f.ctx(), &id, ROUND).await.unwrap();
+    assert!(detail.rounds[0].no_show_reported_at.is_some());
+    assert!(detail
+        .messages
+        .iter()
+        .any(|m| m.kind.as_str() == "no_show_reported"));
+    assert_eq!(
+        report_no_show(f.ctx(), &id, ROUND).await.unwrap_err(),
+        errors::WRONG_STATE
+    );
+    assert_eq!(f.portal.lock().unwrap().no_shows, [ROUND]);
+}
+
+#[tokio::test]
+async fn a_withdrawal_cloud_no_longer_knows_stops_waiting() {
+    let f = Fixture::new(true).await;
+    let (id, _) = f.submitted().await;
+    f.portal.lock().unwrap().forget_withdraw = true;
+    let application = withdraw(f.ctx(), &id).await.unwrap();
+    assert_eq!(application.state, ApplicationState::Withdrawn);
+    assert_eq!(retry_pending(f.ctx()).await.unwrap(), 0);
+}
+
+#[tokio::test]
+async fn nothing_is_followed_while_organisations_are_off() {
+    let f = Fixture::new(true).await;
+    let (_, _) = f.submitted().await;
+    f.portal.lock().unwrap().events =
+        vec![json!({"kind": "milestone", "label": "Under review", "at": "2026-12-21T09:00:00Z"})];
+    f.ctx()
+        .db("test.organisations_off", |conn| {
+            SettingsStore::set(conn, keys::ORGANISATIONS_ENABLED, false).map_err(|e| e.to_string())
+        })
+        .await
+        .unwrap();
+    assert!(follow_all(f.ctx()).await.is_empty());
+    f.ctx()
+        .db("test.organisations_on", |conn| {
+            SettingsStore::set(conn, keys::ORGANISATIONS_ENABLED, true).map_err(|e| e.to_string())
+        })
+        .await
+        .unwrap();
+    assert_eq!(follow_all(f.ctx()).await.len(), 1);
 }

@@ -9,7 +9,7 @@
     "domain_verified": "域名已验证",
     "entity_verified": "组织已验证",
     "notStated": "未说明",
-    "deviceChecked": "本设备已检查域名",
+    "deviceChecked": "该域名发布了组织记录",
     "unverifiedNote": "没有人确认过这个组织的名称。",
     "unverifiedNoteDomain": "没有人确认过这个组织的名称。它自称是 {domain}。"
   },
@@ -148,5 +148,10 @@
   "goal": {
     "fromOpening": "来自职位",
     "gap": "差距"
+  },
+  "off": {
+    "title": "组织功能已关闭",
+    "body": "关闭期间，本设备不会读取任何职位、组织页面或雇主信息。你保存的职位仍保留在这里。",
+    "settings": "组织设置"
   }
 }

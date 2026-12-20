@@ -8,6 +8,8 @@ import { useI18n } from 'vue-i18n'
 import { AppButton, EmptyState } from '@/components/ui'
 import OrgMark from '@/components/interviews/OrgMark.vue'
 import VerificationBadge from '@/components/opportunities/VerificationBadge.vue'
+import OrganisationsOff from '@/components/opportunities/OrganisationsOff.vue'
+import { organisationsOff } from '@/composables/useOrganisationsOn'
 import { usePhoneTopBar } from '@/composables/usePhoneTopBar'
 import { OPENING_PATH, useOpportunities } from '@/composables/useOpportunities'
 import { shortDate } from '@/utils/opportunity'
@@ -20,7 +22,7 @@ const opportunities = useOpportunities()
 
 const org = computed(() => String(route.params.org))
 const cloud = computed(() => (typeof route.query.cloud === 'string' ? route.query.cloud : null))
-const phase = ref<'loading' | 'ready' | 'failed'>('loading')
+const phase = ref<'loading' | 'ready' | 'failed' | 'off'>('loading')
 const items = ref<DirectoryOpening[]>([])
 const origin = ref<string | null>(null)
 const nextOffset = ref<number | null>(null)
@@ -40,8 +42,8 @@ async function load() {
     origin.value = page.cloud_origin
     nextOffset.value = page.next_offset
     phase.value = 'ready'
-  } catch {
-    phase.value = 'failed'
+  } catch (cause) {
+    phase.value = organisationsOff(cause) ? 'off' : 'failed'
   }
 }
 
@@ -98,6 +100,7 @@ async function open(item: DirectoryOpening) {
           <div class="h-4 w-2/3 rounded bg-muted" /><div class="h-3 w-1/3 rounded bg-muted/70" />
         </li>
       </ul>
+      <OrganisationsOff v-else-if="phase === 'off'" />
       <EmptyState v-else-if="phase === 'failed'" illustration="network" :title="t('opportunities.orgs.failedTitle', { org: name })" :description="t('opportunities.orgs.failedBody')" data-testid="org-openings-failed">
         <template #action><AppButton class="max-md:min-h-11" @click="load">{{ t('opportunities.page.retry') }}</AppButton></template>
       </EmptyState>

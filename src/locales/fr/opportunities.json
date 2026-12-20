@@ -9,7 +9,7 @@
     "domain_verified": "Domaine vérifié",
     "entity_verified": "Organisation vérifiée",
     "notStated": "Non indiqué",
-    "deviceChecked": "Domaine contrôlé par cet appareil",
+    "deviceChecked": "Le domaine publie une fiche d'organisation",
     "unverifiedNote": "Personne n’a confirmé le nom de cette organisation.",
     "unverifiedNoteDomain": "Personne n’a confirmé le nom de cette organisation. Elle se présente comme {domain}."
   },
@@ -148,5 +148,10 @@
   "goal": {
     "fromOpening": "D’une offre",
     "gap": "Écart"
+  },
+  "off": {
+    "title": "Les organisations sont désactivées",
+    "body": "Tant qu'elles sont désactivées, cet appareil ne lit aucune offre, page d'organisation ni information sur l'employeur. Les offres enregistrées restent ici.",
+    "settings": "Réglages des organisations"
   }
 }

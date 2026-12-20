@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import type { AppLocale } from '../../src/locales/meta'
+import type { ApplicationsScenario } from './applicationsBackend'
 
 // Shared by the phone chrome specs: open a route inside the real AppLayout
 // (`?screen=app-layout`, over `motionBackend`) and measure the app's own
@@ -33,7 +34,7 @@ export interface ShellOptions {
   /** See `opportunitiesBackend.ts`. */
   opportunities?: 'filled' | 'empty' | 'failed' | 'gone' | 'offline'
   /** See `applicationsBackend.ts`; needs `opportunities: 'filled'`. */
-  applications?: 'ready' | 'backup' | 'pending' | 'withdrawn'
+  applications?: ApplicationsScenario
 }
 
 async function expectShellPath(page: Page, path: string) {

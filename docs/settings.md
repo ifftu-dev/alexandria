@@ -1,7 +1,7 @@
 # App Settings
 
 Status: implemented
-Updated: 2026-12-19
+Updated: 2026-12-20
 
 Every user-controlled preference Alexandria has — theme, sidebar
 collapsed, keyboard shortcuts, sentinel toggles, video defaults,
@@ -44,6 +44,15 @@ off. The saved entries and your preference are preserved during the check.
 To empty the history and keep remembering future searches, choose **Clear search
 history** and confirm. This is permanent. For individual removal or a six-second
 Undo after clearing both groups, use the [search palette](user-guide.md#search-history).
+
+## Recovery phrase backup
+
+`security.recovery_phrase_backed_up` (device scope) records that this
+profile's recovery phrase was confirmed at onboarding, used to restore the
+profile, or shown under **Security & Privacy**. Applying to an opening needs
+it. The apply sheet sends a learner without it to
+`/settings/security?backup=1`, which opens the recovery phrase export at once
+and then drops `backup` from the address.
 
 ## How it works
 

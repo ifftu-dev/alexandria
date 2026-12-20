@@ -18,7 +18,7 @@ const days = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString()
 function opening(id: string, extra: Partial<Opportunity>): Opportunity {
   return {
     id, cloud_origin: NETWORK_CLOUD, org_id: ORG, listing_id: `${id}-listing`, version_id: `${id}-v1`, revision: 2,
-    organisation: 'Alexandria', title: 'Founding engineer (Rust, Vue), remote', pay_range: '₹42–55 lakh a year, plus equity', pay_basis: null,
+    organisation: 'Alexandria', title: 'Founding engineer (Rust, Vue), remote', pay_range: '₹42–55 lakh a year, plus equity', pay_basis: null, pay: null,
     location: 'Remote, India', schedule: 'Full time', eligibility: 'Right to work in India.',
     responsibilities: 'Build the desktop and phone app with a small team: Rust for the node, Vue for the screens. Own features from design to release.',
     start_date: days(45), closes_at: days(26), effort_minutes: 170, native_requirements: 'Interviews need the Alexandria app', process: null,

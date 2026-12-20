@@ -35,7 +35,8 @@ import RecordSendLog from '@/components/records/RecordSendLog.vue'
 import { useRecordSendLog } from '@/composables/useRecordSendLog'
 import { ROLE_PREFERENCE_KEYS, useRolePreference } from '@/utils/rolePreferences'
 import { bloomName } from '@/utils/bloom'
-import type { CloudPull, GrantView, GrantsView, OrgCheck, SyncReport } from '@/types'
+import { orgOpeningsPath } from '@/utils/opportunity'
+import type { CloudPull, GrantView, GrantsView, KnownOrganisation, OrgCheck, SyncReport } from '@/types'
 
 const props = defineProps<{
   /** The Alexandria Cloud visibility changes are sent to. */
@@ -131,6 +132,19 @@ const withdrawals = computed(() =>
 /** A request to keep `grantId` up to date that no guardian has answered. */
 const syncAsk = (grantId: string) =>
   approvals.grantRequests.value.find((r) => r.change === 'keep_in_sync' && r.grant_id === grantId && r.status === 'pending') ?? null
+
+// Openings are listed per Cloud organisation; a grant names its organisation
+// by checked domain and Cloud address, so the link appears once this device
+// has read an opening from the same organisation on the same Cloud.
+const known = ref<KnownOrganisation[]>([])
+void invoke<KnownOrganisation[]>('opportunity_known_organisations').then((orgs) => { known.value = orgs }).catch(() => undefined)
+const origin = (url: string) => { try { return new URL(url).origin } catch { return url } }
+function openingsOf(g: GrantView): KnownOrganisation | undefined {
+  const domain = g.orgDomain.trim().toLowerCase()
+  if (!domain || !g.cloudUrl) return undefined
+  return known.value.find((o) => o.domain?.trim().toLowerCase() === domain && origin(o.cloud_origin) === origin(g.cloudUrl)
+    && (o.verification_level === 'domain_verified' || o.verification_level === 'entity_verified'))
+}
 
 const orgOf = (g: GrantView): OrgCheck => ({ name: g.orgName, domain: g.orgDomain, verified: true, problem: null })
 
@@ -414,7 +428,12 @@ onUnmounted(() => { generation++ })
       class="space-y-3 rounded-lg border border-border p-4"
       data-testid="grant"
     >
-      <OrgBadge :org="orgOf(g)" />
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <OrgBadge :org="orgOf(g)" />
+        <RouterLink v-if="openingsOf(g)" :to="orgOpeningsPath(openingsOf(g)!)" class="inline-flex min-h-11 items-center text-sm font-medium text-primary hover:underline md:min-h-0" data-testid="grant-openings">
+          {{ t('opportunities.orgs.openings') }}
+        </RouterLink>
+      </div>
       <p class="text-sm text-foreground">{{ t('organisations.access.purpose', { purpose: g.purpose }) }}</p>
       <ul class="flex flex-wrap gap-1.5">
         <li

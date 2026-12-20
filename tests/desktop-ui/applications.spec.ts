@@ -60,3 +60,39 @@ test('a confirmed withdrawal says so and offers nothing more to withdraw', async
   await expect(page.getByTestId('application-state')).toHaveText('Withdrawn')
   await expect(page.getByRole('button', { name: 'Withdraw application' })).toHaveCount(0)
 })
+
+for (const theme of THEMES) for (const [size, viewport] of [['desktop', DESKTOP], ['phone', PHONE]] as const) {
+  test.describe(`${size} ${theme} after the interview`, () => {
+    test('received feedback reads per skill and becomes a learning plan', async ({ page }) => {
+      await openShell(page, '/applications/app-founding', { theme, viewport, opportunities: 'filled', applications: 'feedback' })
+      const card = page.getByTestId('feedback-card')
+      await expect(card.getByTestId('feedback-criterion')).toHaveCount(4)
+      await expect(card).toContainText('Signed by Alexandria')
+      expect(await horizontalOverflow(page)).toEqual({ outside: [], scrollers: [] })
+      await card.getByTestId('make-plan').click()
+      const sheet = page.getByRole('dialog')
+      await expect(sheet.getByTestId('plan-skill')).toHaveCount(2)
+      await expect(sheet).toContainText('Strengths')
+      await sheet.getByTestId('plan-accept').click()
+      await expect(card).toContainText('Learning plan made')
+    })
+
+    test('overdue feedback and a missed interview say so', async ({ page }) => {
+      await openShell(page, '/applications/app-founding', { theme, viewport, opportunities: 'filled', applications: 'overdue' })
+      await expect(page.getByTestId('feedback-card')).toHaveAttribute('data-state', 'overdue')
+      await openShell(page, '/applications/app-founding', { theme, viewport, opportunities: 'filled', applications: 'noshow' })
+      await page.getByTestId('report-no-show').click()
+      await page.getByRole('dialog').getByRole('button', { name: 'Report' }).click()
+      await expect(page.getByTestId('no-show')).toContainText('Reported on')
+      expect(await horizontalOverflow(page)).toEqual({ outside: [], scrollers: [] })
+    })
+  })
+}
+
+test('feedback where every asked skill was met offers strengths only', async ({ page }) => {
+  await openShell(page, '/applications/app-founding', { viewport: PHONE, opportunities: 'filled', applications: 'strengths' })
+  await page.getByTestId('make-plan').click()
+  const sheet = page.getByRole('dialog')
+  await expect(sheet).toContainText('Every asked skill was met')
+  await expect(sheet.getByTestId('plan-accept')).toHaveCount(0)
+})

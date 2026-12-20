@@ -32,6 +32,18 @@ const emit = defineEmits<{ close: []; submitted: [application: Application] }>()
 type Step = 'loading' | 'backup' | 'apply' | 'choose' | 'preview' | 'receipt'
 const SHARE_DAYS = [30, 14, 7] as const
 
+/**
+ * A live grant to the same organisation. Grants name the organisation by the
+ * domain its signature was checked against, so the match is by that domain,
+ * and only for a listing whose Cloud checked the same domain: a name alone
+ * never matches.
+ */
+function grantedTo(opening: Opportunity | null, view: GrantsView): boolean {
+  const domain = opening?.domain?.trim().toLowerCase()
+  if (!domain || opening?.verification_level === 'unverified' || !opening?.verification_level) return false
+  return view.grants.some((g) => g.revokedAt === null && g.orgDomain.trim().toLowerCase() === domain)
+}
+
 const { t, locale } = useI18n()
 const router = useRouter()
 const { invoke } = useLocalApi()
@@ -158,8 +170,7 @@ async function begin() {
   void portfolio.refresh()
   void invoke<GrantsView>('org_grants').then((g) => {
     if (mine !== session) return
-    const name = org.value.trim().toLocaleLowerCase()
-    hasGrant.value = g.grants.some((x) => x.revokedAt === null && x.orgName.trim().toLocaleLowerCase() === name)
+    hasGrant.value = grantedTo(props.opportunity, g)
   }).catch(() => undefined)
 }
 

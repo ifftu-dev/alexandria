@@ -4642,6 +4642,8 @@ export interface AccessRequestItem {
 export interface GrantView {
   expiresAt?: number | null
   grantId: string
+  /** The Cloud the grant was sent to. */
+  cloudUrl: string
   orgDomain: string
   orgName: string
   purpose: string
@@ -5247,6 +5249,8 @@ export interface Opportunity {
   pay_range: string
   /** `equity_only` or `cofounder` for an opening that pays no salary. */
   pay_basis: string | null
+  /** The structured pay, when the listing gives it. */
+  pay: OpportunityPay | null
   location: string
   schedule: string
   eligibility: string
@@ -5423,6 +5427,102 @@ export interface ApplicationDetail {
   events: ApplicationEvent[]
   /** The stages the pinned listing plans, in order. */
   stages: { key: string; label: string }[]
+  /** Stages, notices, interview and feedback events, newest first. */
+  messages: HiringMessage[]
+  /** The feedback duty and, once sent, the feedback. */
+  feedback: InterviewFeedback | null
+  rounds: InterviewRound[]
+}
+
+/** Mirrors `OpportunityPay`: amounts are decimal text in whole units of `currency`. */
+export interface OpportunityPay {
+  basis: 'paid' | 'equity_only' | 'cofounder' | string
+  from: string
+  to: string
+  currency: string
+  per: 'year' | 'month' | 'week' | 'day' | 'hour' | null
+  equity: string
+  offer: string
+}
+
+export type HiringMessageKind =
+  | 'milestone'
+  | 'stage_changed'
+  | 'notice'
+  | 'interview_offered'
+  | 'feedback_sent'
+  | 'feedback_overdue'
+  | 'closed'
+  | 'no_show_reported'
+
+/** Mirrors `HiringMessage`: one event on an application's page, kept on this device. */
+export interface HiringMessage {
+  id: string
+  application_id: string
+  kind: HiringMessageKind
+  /** A known stage (`review`, …) or step (`submitted`, …), or a notice's category. */
+  code: string | null
+  /** As the employer or Cloud wrote it. */
+  title: string
+  body: string
+  at: string
+  received_at: string
+  read_at: string | null
+}
+
+export type CriterionResult = 'met' | 'partly' | 'not_shown'
+
+/** Mirrors `FeedbackCriterion`. Levels are Bloom ranks, 0 Remember … 5 Create. */
+export interface FeedbackCriterion {
+  skill_id: string
+  asked_level: number | null
+  shown_level: number | null
+  result: CriterionResult
+  evidence: string
+}
+
+/** Mirrors `InterviewFeedback`. */
+export interface InterviewFeedback {
+  application_id: string
+  state: 'not_owed' | 'due' | 'overdue' | 'sent'
+  due_at: string | null
+  working_days: number
+  /** ISO 3166-1 alpha-2, or null when only weekends are skipped. */
+  country: string | null
+  sent_at: string | null
+  criteria: FeedbackCriterion[]
+  /** `verified` only when this device checked the organisation's signature. */
+  signature: 'none' | 'unchecked' | 'verified' | 'failed'
+  signed_by: string | null
+  signed_domain: string | null
+  plan_made_at: string | null
+}
+
+/** Mirrors `InterviewRound`: a round as the application follows it, for no-show reports. */
+export interface InterviewRound {
+  round_id: string
+  title: string
+  status: string
+  starts_at: string | null
+  duration_minutes: number
+  no_show_reported_at: string | null
+}
+
+/** Mirrors `LearningProposal`. */
+export interface LearningProposal {
+  skill_id: string
+  result: CriterionResult
+  asked_level: number | null
+  shown_level: number | null
+  action: 'learn' | 'strength'
+}
+
+/** Mirrors `LearningPlan`: worked out on this device; never sent. */
+export interface LearningPlan {
+  application_id: string
+  opportunity_id: string | null
+  proposals: LearningProposal[]
+  plan_made_at: string | null
 }
 
 export interface ApplicationSharePreview {

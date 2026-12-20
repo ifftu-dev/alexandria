@@ -1,7 +1,7 @@
 # Desktop UI validation
 
 Status: live
-Updated: 2026-12-05
+Updated: 2026-12-20
 
 Desktop changes need both automated regressions and a native package check. The
 browser fixture uses production Vue components, onboarding, and theme CSS. It stubs
@@ -66,6 +66,15 @@ screenshots, and traces for 14 days. The suite checks:
   matrices, isolation with hostile fixture packages, the course editor's package
   element, the `activity-log` screen and the `cmi5-player` screen (a built-in
   cmi5 package against a fake endpoint).
+
+### Opportunities and applications fixtures
+
+In the shell fixture, `?opportunities=` picks the openings scenario (`filled`,
+`empty`, `failed`, `gone`, `offline`; see `opportunitiesBackend.ts`).
+`?applications=`, on top of `?opportunities=filled`, picks the applications
+scenario (see `applicationsBackend.ts`): `ready`, `backup`, `pending` and
+`withdrawn` for applying and withdrawal, and `due`, `overdue`, `feedback`,
+`strengths` and `noshow` for a sent application after its interview.
 
 ### Package harness
 

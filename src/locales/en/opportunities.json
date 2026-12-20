@@ -9,7 +9,7 @@
     "domain_verified": "Domain verified",
     "entity_verified": "Organisation verified",
     "notStated": "Not stated",
-    "deviceChecked": "Domain checked by this device",
+    "deviceChecked": "Domain publishes an organisation record",
     "unverifiedNote": "Nobody has confirmed this organisation's name.",
     "unverifiedNoteDomain": "Nobody has confirmed this organisation's name. It says it is {domain}."
   },
@@ -148,5 +148,10 @@
   "goal": {
     "fromOpening": "From an opening",
     "gap": "Gap"
+  },
+  "off": {
+    "title": "Organisations are off",
+    "body": "While they are off, this device reads no openings, organisation pages or employer facts. Openings you saved stay here.",
+    "settings": "Organisation settings"
   }
 }

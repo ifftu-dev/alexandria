@@ -36,6 +36,25 @@ impl VerificationLevel {
     }
 }
 
+/// An opening's pay as its Cloud structures it. Amounts are decimal text in
+/// whole units of `currency` ("90000"); empty when not stated.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct OpportunityPay {
+    /// `paid`, `equity_only` or `cofounder`.
+    pub basis: String,
+    pub from: String,
+    pub to: String,
+    /// ISO 4217, such as EUR or INR.
+    pub currency: String,
+    /// `year`, `month`, `week`, `day` or `hour`; `None` when not stated.
+    pub per: Option<String>,
+    /// Equity on offer, in the employer's words.
+    pub equity: String,
+    /// What a cofounder role offers instead of a salary.
+    pub offer: String,
+}
+
 /// Where the learner found the opening.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -110,9 +129,13 @@ pub struct Opportunity {
     pub revision: i64,
     pub organisation: String,
     pub title: String,
+    /// The pay as one line: Cloud's own text for a paid opening, the
+    /// equity or what a cofounder role offers otherwise.
     pub pay_range: String,
     /// `equity_only` or `cofounder` for an opening that pays no salary.
     pub pay_basis: Option<String>,
+    /// The structured pay, when the listing gives it.
+    pub pay: Option<OpportunityPay>,
     pub location: String,
     pub schedule: String,
     pub eligibility: String,

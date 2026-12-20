@@ -89,6 +89,8 @@ pub struct AccessRequestItem {
 pub struct GrantView {
     pub expires_at: Option<i64>,
     pub grant_id: String,
+    /// The Cloud the grant was sent to.
+    pub cloud_url: String,
     pub org_domain: String,
     pub org_name: String,
     pub purpose: String,
@@ -1002,6 +1004,7 @@ fn view(
     Ok(GrantView {
         expires_at,
         grant_id: row.grant_id,
+        cloud_url: row.cloud_url,
         org_domain: row.org_domain,
         org_name: row.org_name,
         purpose: row.purpose,
