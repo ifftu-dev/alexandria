@@ -4628,6 +4628,7 @@ export interface SkillChoice {
 }
 
 export interface AccessRequestItem {
+  grantTerms?: { days: number; authority: 'recipient_only' | 'hiring_panel' } | null
   directoryUrl: string
   request: AccessRequest
   orgProof: OrgProof | null
@@ -4639,6 +4640,7 @@ export interface AccessRequestItem {
 
 /** Access the learner has given an organisation. Times are unix seconds unless noted. */
 export interface GrantView {
+  expiresAt?: number | null
   grantId: string
   orgDomain: string
   orgName: string

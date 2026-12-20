@@ -1,4 +1,17 @@
 {
+  "tracker": {
+    "title": "Seguir una candidatura",
+    "link": "Enlace privado para reanudar",
+    "open": "Ver progreso",
+    "wallet": "Elegir una credencial de este dispositivo",
+    "days": "Días de acceso tras el envío (1–30)",
+    "consent": "Acepto enviar ahora la credencial completa con sus identificadores a Cloud. {org} podrá leerla al enviar mi candidatura.",
+    "stage": "Añadir al borrador",
+    "staged": "Se añadió al borrador. Revisa y envía desde el navegador.",
+    "remove": "Quitar del borrador",
+    "failure": "No se pudo completar. Revisa tu candidatura en el navegador antes de reintentar.",
+    "clear": "Borrar"
+  },
   "shareNext": "Compartir con una organización",
   "badge": {
     "verified": "Verificada: es dueña de {domain}",
@@ -44,6 +57,8 @@
     },
     "access": {
       "purpose": "Motivo: {purpose}",
+      "panelTerms": "El equipo solicitante y su panel de selección podrán ver las habilidades elegidas durante un máximo de {days} días.",
+      "privateTerms": "Solo el equipo solicitante podrá ver las habilidades elegidas durante un máximo de {days} días.",
       "skillsHeading": "Elige qué compartir",
       "noEvidence": "Aún sin evidencia",
       "score": "puntuación {level}/5",
@@ -105,6 +120,8 @@
     "note": "Organizaciones con las que has compartido habilidades. Solo ven las habilidades indicadas y puedes dejar de compartir cuando quieras.",
     "empty": "No has compartido tus habilidades con ninguna organización.",
     "purpose": "Motivo: {purpose}",
+    "expiresOn": "Caduca el {date}",
+    "expiredOn": "Caducó el {date}",
     "sharedOn": "Compartido el {date}",
     "viewed": "Visto una vez · última {date} | Visto {count} veces · última {date}",
     "notViewed": "Aún no lo han abierto",

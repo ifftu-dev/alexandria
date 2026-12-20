@@ -1,0 +1,305 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+use crate::profile::scope::ProfileState as State;
+use crate::{cloud, credentials::Issuer, db::executor::DatabaseWorkload, AppState};
+use reqwest::Url;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use uuid::Uuid;
+
+const UNAVAILABLE: &str = "application unavailable";
+fn resume(link: &str, base: &str) -> Result<(Uuid, String), String> {
+    let url = Url::parse(link).map_err(|_| UNAVAILABLE)?;
+    let base = Url::parse(base).map_err(|_| UNAVAILABLE)?;
+    if url.origin() != base.origin()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.path() != "/apply/resume"
+        || base.path() != "/"
+        || !cloud::is_allowed_origin(base.as_str())
+    {
+        return Err(UNAVAILABLE.into());
+    }
+    let (org, token) = url
+        .fragment()
+        .and_then(|f| f.strip_prefix("resume="))
+        .and_then(|v| v.split_once('.'))
+        .ok_or(UNAVAILABLE)?;
+    let id = Uuid::parse_str(org).map_err(|_| UNAVAILABLE)?;
+    if id.is_nil()
+        || id.to_string() != org.to_ascii_lowercase()
+        || token.len() != 43
+        || !token
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+    {
+        return Err(UNAVAILABLE.into());
+    }
+    Ok((id, token.into()))
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Timeline {
+    organisation: String,
+    title: String,
+    current_stage: Stage,
+    planned_stages: Vec<Plan>,
+    events: Vec<Event>,
+}
+#[derive(Deserialize, Serialize)]
+struct Stage {
+    key: String,
+    label: String,
+}
+#[derive(Deserialize, Serialize)]
+struct Plan {
+    label: String,
+    timing: String,
+    accommodations: String,
+}
+#[derive(Deserialize, Serialize)]
+struct Event {
+    label: String,
+    detail: Option<String>,
+    at: String,
+}
+
+async fn post(
+    state: &State<'_, AppState>,
+    base: &str,
+    link: &str,
+    path: &str,
+    mut body: Value,
+) -> Result<Value, String> {
+    let (org, token) = resume(link, base)?;
+    let dir = super::exchange::directory(state, base)
+        .await
+        .map_err(|_| UNAVAILABLE)?;
+    body["orgId"] = json!(org);
+    body["token"] = json!(token);
+    let lease = state.profile_lease();
+    if !lease.is_current() {
+        return Err(UNAVAILABLE.into());
+    }
+    let response = cloud::client()?
+        .post(format!(
+            "{}/api/portal/{path}",
+            dir.url.trim_end_matches('/')
+        ))
+        .header("Cache-Control", "no-store")
+        .json(&body)
+        .send()
+        .await
+        .map_err(|_| UNAVAILABLE)?;
+    if !response.status().is_success() {
+        return Err(UNAVAILABLE.into());
+    }
+    let value = cloud::response_json(response)
+        .await
+        .map_err(|_| UNAVAILABLE)?;
+    if !lease.is_current() {
+        return Err(UNAVAILABLE.into());
+    }
+    Ok(value)
+}
+
+#[tauri::command]
+pub async fn application_timeline(
+    state: State<'_, AppState>,
+    directory_url: String,
+    link: String,
+) -> Result<Timeline, String> {
+    let value = post(&state, &directory_url, &link, "timeline", json!({})).await?;
+    serde_json::from_value(value).map_err(|_| UNAVAILABLE.into())
+}
+
+#[derive(Serialize)]
+pub struct Choice {
+    id: String,
+    issuer: String,
+    issued: String,
+}
+// Apply the same filters to the picker, preview, and final confirmation.
+const ACTIVE: &str = " FROM credentials c
+    WHERE c.subject_did = ?1 AND c.revoked = 0 AND c.suspended = 0
+      AND (c.expiration_date IS NULL OR julianday(c.expiration_date) > julianday('now'))
+      AND length(CAST(c.signed_vc_json AS BLOB)) BETWEEN 1 AND 131072
+      AND NOT EXISTS (SELECT 1 FROM credentials n WHERE n.supersedes = c.id AND n.issuer_did = c.issuer_did)";
+
+pub(crate) fn selected_body(
+    conn: &rusqlite::Connection,
+    did: &str,
+    id: &str,
+) -> Result<String, String> {
+    conn.query_row(
+        &format!("SELECT signed_vc_json{ACTIVE} AND c.id = ?2"),
+        [did, id],
+        |row| row.get(0),
+    )
+    .map_err(|_| UNAVAILABLE.to_owned())
+}
+
+#[tauri::command]
+pub async fn application_choices(state: State<'_, AppState>) -> Result<Vec<Choice>, String> {
+    let did = Issuer::from_keystore(&state.keystore)
+        .await
+        .map_err(|_| UNAVAILABLE)?
+        .did()
+        .as_str()
+        .to_string();
+    state
+        .db_executor
+        .execute(
+            DatabaseWorkload::Learner,
+            state.profile_lease(),
+            "portal.choices",
+            move |db| {
+                let mut query = db
+                    .conn()
+                    .prepare(&format!(
+                        "SELECT id,issuer_did,issuance_date{ACTIVE} ORDER BY received_at DESC"
+                    ))
+                    .map_err(|_| UNAVAILABLE)?;
+                let rows = query
+                    .query_map([did], |r| {
+                        Ok(Choice {
+                            id: r.get(0)?,
+                            issuer: r.get(1)?,
+                            issued: r.get(2)?,
+                        })
+                    })
+                    .map_err(|_| UNAVAILABLE)?;
+                rows.collect::<Result<Vec<_>, _>>()
+                    .map_err(|_| UNAVAILABLE.to_owned())
+            },
+        )
+        .await
+}
+
+async fn wallet_body(state: &State<'_, AppState>, id: String) -> Result<String, String> {
+    let did = Issuer::from_keystore(&state.keystore)
+        .await
+        .map_err(|_| UNAVAILABLE)?
+        .did()
+        .as_str()
+        .to_string();
+    state
+        .db_executor
+        .execute(
+            DatabaseWorkload::Learner,
+            state.profile_lease(),
+            "portal.preview",
+            move |db| selected_body(db.conn(), &did, &id),
+        )
+        .await
+}
+
+#[tauri::command]
+pub async fn application_preview(state: State<'_, AppState>, id: String) -> Result<String, String> {
+    wallet_body(&state, id).await
+}
+
+#[derive(Deserialize)]
+#[serde(
+    tag = "action",
+    rename_all = "lowercase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub enum Change {
+    Stage {
+        id: String,
+        credential: String,
+        confirmed: bool,
+        share_days: u8,
+    },
+    Remove {
+        id: Uuid,
+    },
+}
+#[tauri::command]
+pub async fn application_disclosure(
+    state: State<'_, AppState>,
+    directory_url: String,
+    link: String,
+    request_key: Uuid,
+    change: Change,
+) -> Result<Uuid, String> {
+    if request_key.is_nil() {
+        return Err(UNAVAILABLE.into());
+    }
+    let body = match change {
+        Change::Stage {
+            id,
+            credential,
+            confirmed: true,
+            share_days: days @ 1..=30,
+        } => {
+            if wallet_body(&state, id).await? != credential {
+                return Err(UNAVAILABLE.into());
+            }
+            json!({"action":"stage","credential":credential,"confirmed":true,"shareDays":days,"requestKey":request_key})
+        }
+        Change::Remove { id } => json!({"action":"remove","id":id,"requestKey":request_key}),
+        _ => return Err(UNAVAILABLE.into()),
+    };
+    let result = post(&state, &directory_url, &link, "pre-disclosures", body).await?;
+    serde_json::from_value(result["id"].clone()).map_err(|_| UNAVAILABLE.into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn selection_rechecks_holder_and_standing_at_confirmation() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.execute_batch("CREATE TABLE credentials(id TEXT, subject_did TEXT, issuer_did TEXT,
+            signed_vc_json TEXT, revoked INTEGER DEFAULT 0, suspended INTEGER DEFAULT 0,
+            expiration_date TEXT, supersedes TEXT);
+            INSERT INTO credentials(id,subject_did,issuer_did,signed_vc_json) VALUES ('a','holder','issuer','original');").unwrap();
+        assert_eq!(selected_body(&conn, "holder", "a").unwrap(), "original");
+        assert!(selected_body(&conn, "other", "a").is_err());
+        for update in [
+            "revoked=1",
+            "revoked=0,suspended=1",
+            "suspended=0,expiration_date='2000-01-01'",
+            "expiration_date=NULL,signed_vc_json=zeroblob(131073)",
+        ] {
+            conn.execute(&format!("UPDATE credentials SET {update}"), [])
+                .unwrap();
+            assert!(selected_body(&conn, "holder", "a").is_err());
+        }
+        conn.execute_batch(
+            "UPDATE credentials SET signed_vc_json='original';
+          INSERT INTO credentials(id,issuer_did,supersedes) VALUES('b','issuer','a');",
+        )
+        .unwrap();
+        assert!(selected_body(&conn, "holder", "a").is_err());
+    }
+
+    #[test]
+    fn resume_only_accepts_matching_directory_and_fragment() {
+        let base = "https://cloud.example";
+        let org = Uuid::new_v4();
+        let token = "x".repeat(43);
+        let link = format!("{base}/apply/resume#resume={org}.{token}");
+        assert_eq!(resume(&link, base), Ok((org, token)));
+        for bad in [
+            link.replace("cloud.", "evil."),
+            link.replace("https:", "http:"),
+            link.replace("//", "//user@"),
+            link.replace("#", "?"),
+            link.replace("#", "?token=x#"),
+            link.replace("/resume", "/other"),
+            format!("{link}&extra=x"),
+        ] {
+            assert!(resume(&bad, base).is_err());
+        }
+    }
+    #[test]
+    fn projection_discards_unrelated_fields() {
+        let timeline:Timeline=serde_json::from_value(json!({"organisation":"Demo","title":"Role","currentStage":{"key":"review","label":"Review","private":"secret"},"plannedStages":[],"events":[{"at":"now","label":"Submitted","actor":"secret"}],"notes":"secret"})).unwrap();
+        assert!(!serde_json::to_string(&timeline).unwrap().contains("secret"));
+    }
+}

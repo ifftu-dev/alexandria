@@ -24,7 +24,7 @@
  * can see me" is one question to the person asking it. Beside who has looked
  * (hosted) sits what this device sent of the learner's records (local).
  */
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch, watchEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { useGuardianApprovals, useSupervision } from '@/composables/useGuardianApprovals'
@@ -110,7 +110,19 @@ const keptCourses = ref<Record<string, string[]>>({})
 const keptInteractions = ref<Record<string, boolean>>({})
 let generation = 0
 
-const active = computed(() => grants.value.filter((g) => g.revokedAt === null && g.withdrawnBy === null))
+const now = ref(Date.now())
+watchEffect((cleanup) => {
+  const next = grants.value.reduce((at, g) => {
+    const end = g.expiresAt == null ? Infinity : g.expiresAt * 1000
+    return g.revokedAt === null && g.withdrawnBy === null && end > now.value ? Math.min(at, end) : at
+  }, Infinity)
+  if (!Number.isFinite(next)) return
+  const timer = setTimeout(() => { now.value = Date.now() }, Math.min(2_147_483_647, Math.max(0, next - Date.now())))
+  cleanup(() => clearTimeout(timer))
+})
+const hasExpired = (g: GrantView) => g.expiresAt != null && g.expiresAt * 1000 <= now.value
+const active = computed(() => grants.value.filter((g) => g.revokedAt === null && g.withdrawnBy === null && !hasExpired(g)))
+const expired = computed(() => grants.value.filter((g) => g.revokedAt === null && g.withdrawnBy === null && hasExpired(g)))
 const revoked = computed(() => grants.value.filter((g) => g.revokedAt !== null || g.withdrawnBy !== null))
 /** Grants a guardian withdrew whose notice is not dismissed yet. */
 const withdrawals = computed(() =>
@@ -468,6 +480,7 @@ onUnmounted(() => { generation++ })
       </p>
       <p class="text-xs text-muted-foreground">
         {{ t('organisations.access.sharedOn', { date: when(g.grantedAt) }) }}
+        <span v-if="g.expiresAt != null"> · {{ t('organisations.access.expiresOn', { date: when(g.expiresAt) }) }}</span>
         <template v-if="g.viewCount !== null">
           ·
           <template v-if="g.viewCount > 0 && g.lastViewedAt">
@@ -480,7 +493,7 @@ onUnmounted(() => { generation++ })
       <div class="flex flex-wrap items-center gap-3 border-t border-border pt-3">
         <AppSwitch
           :model-value="g.sync"
-          :disabled="changing === g.grantId || syncAsk(g.grantId) !== null"
+          :disabled="changing === g.grantId || syncAsk(g.grantId) !== null || (!g.sync && g.expiresAt != null)"
           :label="t('organisations.access.keepUpToDate')"
           @update:model-value="(v: boolean) => setSync(g, v)"
         />
@@ -509,6 +522,11 @@ onUnmounted(() => { generation++ })
       <p v-if="grantError[g.grantId]" role="alert" class="text-sm text-destructive">{{ grantError[g.grantId] }}</p>
     </article>
 
+    <ul v-if="expired.length" data-testid="expired" class="space-y-1 text-sm text-muted-foreground">
+      <li v-for="g in expired" :key="g.grantId">
+        {{ g.orgName }} ({{ g.orgDomain }}) · {{ t('organisations.access.expiredOn', { date: when(g.expiresAt!) }) }}
+      </li>
+    </ul>
     <details v-if="revoked.length" :open="showRevokedPref.value.value" data-testid="revoked">
       <summary class="cursor-pointer text-sm font-medium text-foreground">
         {{ t('organisations.access.revokedHeading', { count: revoked.length }) }}

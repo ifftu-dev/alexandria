@@ -209,6 +209,17 @@ describe('OrgRequests', () => {
     expect(wrapper.text()).toContain('organisations.badge.verified')
   })
 
+  it('shows the panel disclosure before signing and passes the displayed duration', async () => {
+    const item = accessItem('panel')
+    item.grantTerms = { days: 14, authority: 'hiring_panel' }
+    arm({ access: [item] })
+    const wrapper = mount(OrgRequests); await flushPromises()
+    expect(wrapper.get('[data-testid=grant-terms]').text()).toContain('organisations.requests.access.panelTerms')
+    expect(mocks.invoke.mock.calls.some(([name]) => name === 'org_grant')).toBe(false)
+    await button(wrapper, 'organisations.requests.access.share').trigger('click'); await flushPromises()
+    expect(mocks.invoke).toHaveBeenCalledWith('org_grant', expect.objectContaining({ grantTerms: item.grantTerms }))
+  })
+
   it('pre-ticks skills with evidence and shares exactly those, once or kept in sync', async () => {
     const item = accessItem('ar-2')
     arm({ access: [item] })

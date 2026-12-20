@@ -56,6 +56,10 @@ pub struct GrantChoices {
     pub skill_ids: Vec<String>,
     pub sync: bool,
     pub records: Option<RecordShareDecision>,
+    /// The organisation's `grantTermsV1` as it asked, if it did. The grant
+    /// command reads it again when it signs.
+    #[serde(default)]
+    pub grant_terms: Option<serde_json::Value>,
 }
 
 fn rfc3339(unix: i64) -> String {

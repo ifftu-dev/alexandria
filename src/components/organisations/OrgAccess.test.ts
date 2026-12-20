@@ -98,6 +98,21 @@ beforeEach(() => {
 })
 
 describe('OrgAccess', () => {
+  it('retires expiring grants without a page refresh', async () => {
+    vi.useFakeTimers()
+    try {
+      arm([grant({ expiresAt: Math.floor(Date.now() / 1000) + 2 })])
+      const wrapper = mountAccess(); await flushPromises()
+      expect(wrapper.get('[data-testid=grant]').text()).toContain('organisations.access.expiresOn')
+      await vi.advanceTimersByTimeAsync(2100)
+      expect(wrapper.find('[data-testid=grant]').exists()).toBe(false)
+      expect(wrapper.get('[data-testid=expired]').text()).toContain('organisations.access.expiredOn')
+      wrapper.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('shows what each organisation can see, when it looked, and the sync state', async () => {
     arm([grant(), grant({ grantId: 'g-2', orgName: 'Beta Labs', syncError: 'offline', viewCount: 0, lastViewedAt: null })])
     const wrapper = mountAccess(); await flushPromises()
