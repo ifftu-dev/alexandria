@@ -367,6 +367,33 @@ const router = createRouter({
       component: () => import('@/pages/goals/Index.vue'),
       meta: { layout: 'app' },
     },
+    // Opportunities: openings the learner opened, the gap against each, and
+    // `/opportunities/open`, which reads a listing a link or directory staged.
+    {
+      path: '/opportunities',
+      name: 'opportunities',
+      component: () => import('@/pages/opportunities/Index.vue'),
+      meta: { layout: 'app' },
+    },
+    {
+      path: '/opportunities/open',
+      name: 'opportunity-open',
+      component: () => import('@/pages/opportunities/Detail.vue'),
+      props: { opening: true },
+      meta: { layout: 'app' },
+    },
+    {
+      path: '/opportunities/:id',
+      name: 'opportunity',
+      component: () => import('@/pages/opportunities/Detail.vue'),
+      meta: { layout: 'app' },
+    },
+    {
+      path: '/opportunities/:id/gap',
+      name: 'opportunity-gap',
+      component: () => import('@/pages/opportunities/Gap.vue'),
+      meta: { layout: 'app' },
+    },
     {
       path: '/u/:id',
       name: 'user-profile',
@@ -508,6 +535,15 @@ const router = createRouter({
       path: '/settings/plugins/:cid/docs',
       name: 'plugin-docs',
       component: () => import('@/pages/PluginDocs.vue'),
+      meta: { layout: 'app' },
+    },
+
+    // An organisation's public openings (Settings → Organisations → Openings).
+    // Declared before the catch-all settings route.
+    {
+      path: '/settings/organisations/:org/openings',
+      name: 'org-openings',
+      component: () => import('@/pages/opportunities/OrgOpenings.vue'),
       meta: { layout: 'app' },
     },
 
