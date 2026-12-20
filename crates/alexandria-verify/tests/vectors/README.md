@@ -312,8 +312,8 @@ read for the credential.
 
 | Vector | Asserts |
 |---|---|
-| `01-signed-lists-clear` | Both lists signed by the issuer, neither bit set; accepted, dated by the earlier list |
-| `02-signed-revocation-set` | The signed revocation list has the bit set; rejected |
+| `01-signed-list-clear` | Both bits clear in one issuer-signed list; accepted, dated by that list |
+| `02-signed-revocation-set` | The combined list has the revocation bit set; rejected |
 | `03-legacy-unsigned-row` | Format 1.0, the list only as an unsigned row clearing a revoked credential; pending with `status_list_missing` |
 | `04-altered-bits` | The list's `encodedList` replaced after signing; pending with `status_list_unavailable` |
 | `05-list-from-another-issuer` | The list is genuinely signed, by another issuer under its own DID; pending with `status_list_unavailable` |
@@ -322,7 +322,8 @@ read for the credential.
 | `08-one-bad-list-among-several` | Three credentials, one naming an altered list; only that one is pending |
 | `09-list-signed-by-another-key` | The list names the credential's issuer but another key signed it; pending with `status_list_unavailable` |
 | `10-legacy-signed-document` | Format 1.0 with a clearing row and the issuer's signed document with the bit set; the row is not read, rejected |
-| `11-issuer-document-not-carried` | The credential and both lists refer to their issuer's document, which `did_documents` does not carry; pending with `status_list_unavailable`, `suspension_list_unavailable` and `issuer_key_missing` |
+| `11-issuer-document-not-carried` | The credential and the combined list refer to their issuer's document, which `did_documents` does not carry; pending with `status_list_unavailable`, `suspension_list_unavailable` and `issuer_key_missing` |
+| `12-one-list-suspended-not-revoked` | The combined list sets only the suspension bit; suspended and not revoked |
 
 `tests/bundle_vectors.rs` runs them against `alexandria_verify::bundle`, and
 the app's demo verifier (`scripts/demo/verify-credential.test.mjs`) and the
