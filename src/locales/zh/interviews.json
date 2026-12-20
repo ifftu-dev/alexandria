@@ -413,7 +413,8 @@
       "chat": "聊天",
       "people": "成员",
       "signals": "信号",
-      "invite": "邀请"
+      "invite": "邀请",
+      "agenda": "议程"
     },
     "resize": "调整通话面板宽度",
     "more": "更多",

@@ -15,7 +15,7 @@ const initial = computed(() => props.name.trim().charAt(0).toLocaleUpperCase() |
 
 <template>
   <span
-    class="inline-flex shrink-0 items-center justify-center rounded-lg bg-primary/10 font-semibold text-primary"
+    class="inline-flex shrink-0 items-center justify-center rounded-lg bg-primary/10 font-semibold text-primary-text"
     :class="size === 'sm' ? 'h-9 w-9 text-sm' : 'h-11 w-11 text-base'"
     aria-hidden="true"
   >{{ initial }}</span>

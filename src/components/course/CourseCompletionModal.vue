@@ -559,7 +559,7 @@ function continueToDashboard() {
 .endorsement-warning,
 .endorsement-error { color: var(--app-error); }
 .endorsement-message,
-.endorsement-status { color: var(--app-success); }
+.endorsement-status { color: var(--app-success-text); }
 .endorsement-warning ul { margin: 0.25rem 0 0; padding-left: 1rem; }
 .endorsement-facts {
   margin-top: 0.65rem;

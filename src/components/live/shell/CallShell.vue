@@ -138,7 +138,7 @@ function resizeByKey(event: KeyboardEvent) {
         <div v-if="!peeking" class="flex shrink-0 items-center border-b border-border">
           <div ref="tabs" class="flex min-w-0 flex-1 overflow-x-auto" role="tablist" :aria-label="$t('interviews.shell.panels')">
             <button v-for="(panel, index) in panels" :id="'call-tab-' + panel" :key="panel" role="tab"
-              class="min-h-11 min-w-11 shrink-0 px-2 text-xs font-medium" :class="selected === panel ? 'border-b-2 border-primary text-primary' : 'text-muted-foreground'"
+              class="min-h-11 min-w-11 shrink-0 px-2 text-xs font-medium" :class="selected === panel ? 'border-b-2 border-primary text-primary-text' : 'text-muted-foreground'"
               :tabindex="selected === panel ? 0 : -1" :aria-selected="selected === panel" aria-controls="call-panel-content"
               @click="selected = panel" @keydown="moveTab($event, index)">{{ $t('interviews.shell.panel.' + panel) }}</button>
           </div>

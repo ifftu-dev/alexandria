@@ -33,7 +33,7 @@ async function join(): Promise<void> {
     <h1 class="text-xl font-bold text-foreground">{{ $t('sentinel.companion.joinTitle') }}</h1>
     <p v-if="!isMobilePlatform" class="text-sm text-muted-foreground">{{ $t('sentinel.companion.unsupported') }}</p>
     <template v-else-if="companion.joined.value">
-      <p class="text-sm text-success" data-testid="companion-joined">{{ $t('sentinel.companion.joined') }}</p>
+      <p class="text-sm text-success-text" data-testid="companion-joined">{{ $t('sentinel.companion.joined') }}</p>
       <AppButton variant="outline" size="sm" @click="companion.leave()">{{ $t('sentinel.companion.leave') }}</AppButton>
     </template>
     <template v-else>

@@ -103,7 +103,7 @@ async function resetAll() {
       v-if="timerRunning"
       type="button"
       data-focus-timer-chip
-      class="pressable inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-1 text-xs font-medium tabular-nums text-primary"
+      class="pressable inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-1 text-xs font-medium tabular-nums text-primary-text"
       :aria-label="t('learn.personalization.timerPause')"
       @click="toggleTimer"
     >
@@ -192,7 +192,7 @@ async function resetAll() {
                 :aria-pressed="prefs.readerFontScale.value === scale"
                 class="pressable rounded-lg border px-3 py-2 text-xs font-medium transition-colors duration-(--duration-fast)"
                 :class="prefs.readerFontScale.value === scale
-                  ? 'border-primary bg-primary/10 text-primary'
+                  ? 'border-primary bg-primary/10 text-primary-text'
                   : 'border-border bg-card text-foreground hover:bg-muted/40'"
                 @click="prefs.setReaderFontScale(scale)"
               >
@@ -213,7 +213,7 @@ async function resetAll() {
                 :aria-pressed="prefs.readerLineHeight.value === spacing"
                 class="pressable rounded-lg border px-3 py-2 text-xs font-medium transition-colors duration-(--duration-fast)"
                 :class="prefs.readerLineHeight.value === spacing
-                  ? 'border-primary bg-primary/10 text-primary'
+                  ? 'border-primary bg-primary/10 text-primary-text'
                   : 'border-border bg-card text-foreground hover:bg-muted/40'"
                 @click="prefs.setReaderLineHeight(spacing)"
               >
@@ -234,7 +234,7 @@ async function resetAll() {
                 :aria-pressed="prefs.readerMeasure.value === width"
                 class="pressable rounded-lg border px-3 py-2 text-xs font-medium transition-colors duration-(--duration-fast)"
                 :class="prefs.readerMeasure.value === width
-                  ? 'border-primary bg-primary/10 text-primary'
+                  ? 'border-primary bg-primary/10 text-primary-text'
                   : 'border-border bg-card text-foreground hover:bg-muted/40'"
                 @click="prefs.setReaderMeasure(width)"
               >
@@ -255,7 +255,7 @@ async function resetAll() {
                 :aria-pressed="prefs.readerFontFamily.value === family"
                 class="pressable rounded-lg border px-3 py-2 text-xs font-medium transition-colors duration-(--duration-fast)"
                 :class="prefs.readerFontFamily.value === family
-                  ? 'border-primary bg-primary/10 text-primary'
+                  ? 'border-primary bg-primary/10 text-primary-text'
                   : 'border-border bg-card text-foreground hover:bg-muted/40'"
                 @click="prefs.setReaderFontFamily(family)"
               >
@@ -332,7 +332,7 @@ async function resetAll() {
                 :aria-pressed="prefs.focusSessionMinutes.value === mins"
                 class="pressable rounded-lg border px-2 py-1.5 text-xs font-medium transition-colors duration-(--duration-fast)"
                 :class="prefs.focusSessionMinutes.value === mins
-                  ? 'border-primary bg-primary/10 text-primary'
+                  ? 'border-primary bg-primary/10 text-primary-text'
                   : 'border-border bg-card text-foreground hover:bg-muted/40'"
                 @click="selectSessionMinutes(mins)"
               >

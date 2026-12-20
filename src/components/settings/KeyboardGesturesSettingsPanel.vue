@@ -451,7 +451,7 @@ function safeActionOptionLabel(actionId: SafeGestureActionId): string {
                 aria-readonly="true"
                 :aria-label="t('settings.personalization.pressKeys')"
                 tabindex="0"
-                class="inline-flex min-w-[84px] items-center justify-center rounded-md border border-primary bg-primary/10 px-2.5 py-1 font-mono text-xs text-primary ring-2 ring-primary/30 focus:outline-none"
+                class="inline-flex min-w-[84px] items-center justify-center rounded-md border border-primary bg-primary/10 px-2.5 py-1 font-mono text-xs text-primary-text ring-2 ring-primary/30 focus:outline-none"
                 :data-testid="`shortcut-recorder-${def.id}`"
                 @keydown="onRecorderKeydown"
                 @blur="onRecorderBlur"

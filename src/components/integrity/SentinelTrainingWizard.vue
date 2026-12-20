@@ -691,7 +691,7 @@ onBeforeUnmount(() => {
                 ? 'text-emerald-600 dark:text-emerald-400'
                 : 'text-red-500 underline'
               : i === typedText.length
-                ? 'bg-primary/20 text-primary'
+                ? 'bg-primary/20 text-primary-text'
                 : 'text-muted-foreground'"
           >{{ char }}</span>
         </div>

@@ -5442,3 +5442,91 @@ export interface EmployerViewPreview {
   blind_by_default: boolean
 }
 
+
+// ---- Interview agenda and booking (mirrors src-tauri/src/domain/interview_booking.rs) ----
+
+export type AgendaItemKind = 'criterion' | 'exercise' | 'candidate_questions' | 'other'
+
+export interface AgendaItem {
+  /** Empty for the candidate's questions, which the screen names itself. */
+  title: string
+  minutes: number
+  kind: AgendaItemKind
+  skill_id: string | null
+  /** Bloom rank (0 Remember … 5 Create) the panel probes. */
+  probe_bloom: number | null
+}
+
+export interface InterviewAgenda {
+  round_id: string
+  total_minutes: number
+  /** Null while the employer has set no agenda; `items` is then empty. */
+  candidate_minutes: number | null
+  items: AgendaItem[]
+}
+
+export type SlotState = 'offered' | 'booked'
+
+export interface ScheduleSlot {
+  round_id: string
+  slot_id: string
+  starts_at: string
+  ends_at: string
+  zone: string
+  state: SlotState
+}
+
+export interface ScheduleRound {
+  round_id: string
+  revision: number
+  title: string
+  zone: string
+  duration_minutes: number
+  /** offered | booked | alternatives | cancelled | completed (others pass through). */
+  status: string
+  slots: ScheduleSlot[]
+  booked_slot_id: string | null
+  interview_id: string | null
+}
+
+export interface InterviewSchedule {
+  application_id: string
+  cloud_origin: string
+  organisation: string
+  rounds: ScheduleRound[]
+}
+
+export type ScheduleChange =
+  | { action: 'book'; slot_id: string }
+  | { action: 'alternatives'; note: string }
+  | { action: 'cancel' }
+
+export type ScheduleChangeOutcome = 'done' | 'slot_unavailable' | 'changed'
+
+export interface ScheduleChangeResult {
+  outcome: ScheduleChangeOutcome
+  revision: number | null
+}
+
+export interface InterviewRoundLink {
+  application_id: string
+  round_id: string
+}
+
+export interface BusyWindow {
+  starts_at: string
+  ends_at: string
+}
+
+export interface BusyImport {
+  windows: BusyWindow[]
+  skipped: number
+}
+
+export type CalendarSupport = 'native' | 'file_only'
+export type CalendarPermission = 'granted' | 'denied' | 'not_asked'
+
+export interface CalendarAccess {
+  platform_support: CalendarSupport
+  permission: CalendarPermission
+}

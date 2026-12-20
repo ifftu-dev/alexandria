@@ -178,7 +178,7 @@ function openDedicatedPanel(entry: SettingEntry) {
           <button
             type="button"
             class="pressable min-h-11 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors md:min-h-0"
-            :class="onlyFavorites ? 'border-primary bg-primary/10 text-primary' : 'border-border text-muted-foreground hover:text-foreground'"
+            :class="onlyFavorites ? 'border-primary bg-primary/10 text-primary-text' : 'border-border text-muted-foreground hover:text-foreground'"
             :aria-pressed="onlyFavorites"
             data-testid="settings-filter-favorites"
             @click="onlyFavorites = !onlyFavorites"
@@ -188,7 +188,7 @@ function openDedicatedPanel(entry: SettingEntry) {
           <button
             type="button"
             class="pressable min-h-11 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors md:min-h-0"
-            :class="onlyChanged ? 'border-primary bg-primary/10 text-primary' : 'border-border text-muted-foreground hover:text-foreground'"
+            :class="onlyChanged ? 'border-primary bg-primary/10 text-primary-text' : 'border-border text-muted-foreground hover:text-foreground'"
             :aria-pressed="onlyChanged"
             data-testid="settings-filter-changed"
             @click="onlyChanged = !onlyChanged"
@@ -295,7 +295,7 @@ function openDedicatedPanel(entry: SettingEntry) {
                 :class="entry.is_default
                   ? 'bg-muted text-muted-foreground'
                   : entry.scope === 'sync'
-                    ? 'bg-primary/10 text-primary'
+                    ? 'bg-primary/10 text-primary-text'
                     : 'bg-warning/15 text-warning-text'"
                 :title="entry.scope === 'sync'
                   ? $t('settings.advanced.syncedTooltip')

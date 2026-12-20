@@ -244,7 +244,7 @@ function openNotebook() {
           <span class="dot" :class="[`dot-${presence}`, { 'presence-pulse': presence === 'open' }]" />
         </div>
         <div class="text-sm font-semibold text-foreground max-w-full break-words line-clamp-2">{{ sentence(otherName) }}</div>
-        <div class="text-xs" :class="presence === 'open' ? 'text-success' : 'text-muted-foreground'" data-testid="activation-presence">{{ presenceText }}</div>
+        <div class="text-xs" :class="presence === 'open' ? 'text-success-text' : 'text-muted-foreground'" data-testid="activation-presence">{{ presenceText }}</div>
       </div>
     </div>
 

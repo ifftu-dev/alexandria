@@ -463,7 +463,7 @@ onUnmounted(() => {
       </AppButton>
     </header>
 
-    <p v-if="notice" role="status" class="text-sm text-success">{{ notice }}</p>
+    <p v-if="notice" role="status" class="text-sm text-success-text">{{ notice }}</p>
 
     <p v-if="!loading && !entries.length && !lapsed.length" class="text-sm text-muted-foreground">
       {{ t('organisations.requests.empty') }}
@@ -539,7 +539,7 @@ onUnmounted(() => {
           {{ t(entry.item.grantTerms.authority === 'hiring_panel' ? 'organisations.requests.access.panelTerms' : 'organisations.requests.access.privateTerms', { days: entry.item.grantTerms.days }) }}
         </p>
         <div class="space-y-1 rounded-lg border border-border bg-muted/40 p-3" role="status" data-testid="grant-allowed">
-          <p class="text-sm font-medium text-success">
+          <p class="text-sm font-medium text-success-text">
             {{ t('organisations.requests.guardian.allowedSending', { guardian: answeredBy(askFor(entry.item.request.id)!), org: entry.org.name ?? entry.item.request.organization }) }}
           </p>
           <p v-if="askFor(entry.item.request.id)!.last_error" class="break-words text-xs text-destructive">
@@ -699,7 +699,7 @@ onUnmounted(() => {
           </p>
           <p
             v-else-if="chosenCredential && entry.item.request.issuance_policy"
-            class="text-xs text-success"
+            class="text-xs text-success-text"
             data-testid="credential-meets-note"
           >
             {{ t('organisations.requests.assessment.meetsPolicy') }}

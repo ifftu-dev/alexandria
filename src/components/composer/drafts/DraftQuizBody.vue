@@ -68,7 +68,7 @@ watch(() => props.editing, async (editing) => {
               <span class="break-words min-w-0 flex-1">{{ option }}</span>
               <span
                 v-if="oIndex === item.correct_index"
-                class="rounded-full bg-success/15 px-2 py-0.5 text-xs font-medium text-success shrink-0"
+                class="rounded-full bg-success/15 px-2 py-0.5 text-xs font-medium text-success-text shrink-0"
               >
                 {{ t('instructor.studio.drafts.correctOption') }}
               </span>

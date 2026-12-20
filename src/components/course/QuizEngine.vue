@@ -336,7 +336,7 @@ watch(() => [props.contentCid, props.contentInline, props.elementId, props.enrol
         <div class="flex items-start gap-2">
           <span
             class="text-xs font-bold px-2 py-0.5 rounded"
-            :class="submitted ? (questionResult(currentQuestion.id) ? 'bg-success/15 text-success' : 'bg-destructive/15 text-destructive') : 'bg-muted/30 text-muted-foreground'"
+            :class="submitted ? (questionResult(currentQuestion.id) ? 'bg-success/15 text-success-text' : 'bg-destructive/15 text-destructive') : 'bg-muted/30 text-muted-foreground'"
           >
             {{ currentQuestion.type === 'multiple_choice' ? $t('courses.quiz.typeMulti') : currentQuestion.type === 'short_answer' ? $t('courses.quiz.typeText') : $t('courses.quiz.typeMc') }}
           </span>

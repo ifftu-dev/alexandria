@@ -120,7 +120,7 @@ const VERDICT: Record<ShareVerdict, { key: string; symbol: string; tone: string 
 }
 
 const WHO_TONE: Record<WhoLine['tone'], string> = {
-  success: 'text-success',
+  success: 'text-success-text',
   primary: 'text-primary',
   caution: 'text-warning-text',
   neutral: 'text-foreground',

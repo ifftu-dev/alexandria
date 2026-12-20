@@ -186,7 +186,7 @@ function setPalette(id: CoverPaletteId) { if (cover.value) cover.value = { ...co
           <h2 class="text-sm font-semibold text-foreground">{{ $t('instructor.newCourse.next') }}</h2>
           <ol class="space-y-2.5">
             <li v-for="(step, i) in (['outline', 'check', 'preview', 'publish'] as const)" :key="step" class="flex items-center gap-3 text-sm">
-              <span class="grid h-7 w-7 flex-none place-items-center rounded-full bg-primary/10 text-xs font-bold text-primary">{{ i + 1 }}</span>{{ $t('instructor.newCourse.step.' + step) }}
+              <span class="grid h-7 w-7 flex-none place-items-center rounded-full bg-primary/10 text-xs font-bold text-primary-text">{{ i + 1 }}</span>{{ $t('instructor.newCourse.step.' + step) }}
             </li>
           </ol>
         </template>

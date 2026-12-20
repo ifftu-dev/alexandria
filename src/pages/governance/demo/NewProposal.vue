@@ -155,7 +155,7 @@ const stepKeys = ['type', 'details', 'review'] as const
           <div class="flex items-end justify-between"><p class="text-sm font-medium">{{ $t('governance.new.newMark') }}</p><p class="text-xs text-muted-foreground">{{ $t('governance.new.nowMark', { percent: bank.pass_percent }) }}</p></div>
           <div class="mt-3 flex items-center gap-4">
             <input v-model.number="toPercent" type="range" min="30" max="95" step="5" class="h-2 flex-1 accent-[var(--app-primary)]" :aria-label="$t('governance.new.newMark')" />
-            <span class="w-16 rounded-lg bg-primary/10 py-1.5 text-center text-lg font-bold tabular-nums text-primary">{{ toPercent }}%</span>
+            <span class="w-16 rounded-lg bg-primary/10 py-1.5 text-center text-lg font-bold tabular-nums text-primary-text">{{ toPercent }}%</span>
           </div>
           <p class="mt-2 text-xs text-muted-foreground">{{ $t(`governance.new.direction.${direction}`) }} {{ recent.total ? $t('governance.new.attempts', { total: recent.total, now: recent.now, from: bank.pass_percent, then: recent.then, to: toPercent }) : $t('governance.new.noAttempts') }}</p>
         </div>

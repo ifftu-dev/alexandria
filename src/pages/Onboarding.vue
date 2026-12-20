@@ -805,7 +805,7 @@ function enterApp() {
               <p v-if="availability === 'checking'" class="mt-0.5 text-xs text-muted-foreground">
                 {{ $t('onboarding.password.checking') }}
               </p>
-              <p v-else-if="availability === 'available'" class="mt-0.5 text-xs text-success">
+              <p v-else-if="availability === 'available'" class="mt-0.5 text-xs text-success-text">
                 {{ $t('onboarding.password.usernameAvailable', { handle: username.trim().toLowerCase() }) }}
               </p>
               <p v-else-if="availability === 'taken'" class="mt-0.5 text-xs text-error">
@@ -844,7 +844,7 @@ function enterApp() {
               >
               <p
                 class="mt-1 text-xs"
-                :class="passwordValid ? 'text-success' : 'text-muted-foreground'"
+                :class="passwordValid ? 'text-success-text' : 'text-muted-foreground'"
               >
                 {{ $t('onboarding.password.passwordCounter', { count: passwordLength }) }}
               </p>
@@ -868,7 +868,7 @@ function enterApp() {
               </p>
               <p
                 v-else-if="confirmPassword && passwordsMatch"
-                class="text-xs text-success mt-1"
+                class="text-xs text-success-text mt-1"
               >
                 {{ $t('onboarding.password.passwordsMatch') }}
               </p>
@@ -994,7 +994,7 @@ function enterApp() {
           <button
             class="mt-3 w-full flex items-center justify-center gap-2 py-2 px-3 rounded-md text-xs font-medium border border-border transition-colors"
             :class="copied
-              ? 'bg-success/10 text-success border-success/30'
+              ? 'bg-success/10 text-success-text border-success/30'
               : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'"
             @click="copyMnemonic"
           >
@@ -1104,7 +1104,7 @@ function enterApp() {
           </p>
         </div>
 
-        <p v-if="linkedChildName" class="text-sm text-success mb-4">
+        <p v-if="linkedChildName" class="text-sm text-success-text mb-4">
           {{ linkedChildName }} · {{ $t(childLinkStatus === 'active' ? 'guardian.children.statusActive' : childLinkStatus === 'pending' ? 'guardian.consent.waiting' : 'guardian.children.statusInactive') }}
         </p>
 

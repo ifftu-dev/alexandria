@@ -231,7 +231,7 @@ async function handleReminderAction(action: () => Promise<void>) {
 
     <p
       v-if="statusMessage"
-      class="text-xs text-success"
+      class="text-xs text-success-text"
       role="status"
       aria-live="polite"
       data-testid="automation-status"

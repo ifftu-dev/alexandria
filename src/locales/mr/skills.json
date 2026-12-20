@@ -229,7 +229,9 @@
     "notEarned": "अजून मिळवलेले नाही",
     "of": "{step}/{total}",
     "aim": "उद्दिष्ट {level}",
-    "yourLevel": "तुमचा स्तर"
+    "yourLevel": "तुमचा स्तर",
+    "probes": "तपासणी",
+    "probeLabel": "पॅनेल {level} तपासेल, {total} पैकी पायरी {step}"
   },
   "page": {
     "addEvidence": "पुरावा जोडा",

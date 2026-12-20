@@ -202,7 +202,7 @@ async function decline() {
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M6 18L18 6" /></svg>
     <span>{{ t('chat.actions.declined') }} · <span class="truncate">{{ item.title }}</span></span>
   </p>
-  <p v-else-if="!proposed" class="act-record" :class="done.muted ? 'text-muted-foreground' : 'text-success'">
+  <p v-else-if="!proposed" class="act-record" :class="done.muted ? 'text-muted-foreground' : 'text-success-text'">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7" /></svg>
     <span>{{ done.text }} · <span class="truncate">{{ item.title }}</span></span>
     <button v-if="done.to" type="button" class="act-link" @click="router.push(done.to)">{{ t('chat.actions.open') }}</button>
@@ -251,7 +251,7 @@ async function decline() {
           <label v-for="s in suggestions" :key="s.skill_id" class="act-skill">
             <input type="checkbox" :checked="chosen.has(s.skill_id)" :disabled="busy" @change="toggle(s.skill_id)" />
             <span class="flex-1">{{ s.name }}</span>
-            <span v-if="s.score >= 0.6" class="text-xs text-success">{{ t('chat.actions.goal.strong') }}</span>
+            <span v-if="s.score >= 0.6" class="text-xs text-success-text">{{ t('chat.actions.goal.strong') }}</span>
           </label>
         </div>
         <div v-if="suggestions" class="mt-2">
@@ -276,7 +276,7 @@ async function decline() {
         <p>{{ body.text }}</p>
         <ul v-if="pending" class="mt-1.5 grid gap-0.5">
           <li v-if="pending.rename" class="text-foreground">{{ t('chat.actions.change.rename', { name: pending.rename }) }}</li>
-          <li v-for="s in pending.add" :key="`add-${s.id}`" class="text-success">+ {{ s.name }}</li>
+          <li v-for="s in pending.add" :key="`add-${s.id}`" class="text-success-text">+ {{ s.name }}</li>
           <li v-for="s in pending.remove" :key="`remove-${s.id}`" class="line-through">− {{ s.name }}</li>
           <li v-if="!pending.rename && !pending.add.length && !pending.remove.length">{{ t('chat.actions.change.nothingLeft') }}</li>
         </ul>

@@ -1184,7 +1184,7 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
             compact
           />
           <button v-if="tabsAllowed" class="grid size-11 shrink-0 place-items-center rounded-lg active:bg-muted"
-            :class="{ 'bg-primary/15 text-primary': showTabs }"
+            :class="{ 'bg-primary/15 text-primary-text': showTabs }"
             :aria-label="$t('settings.navigation.mobileTitle')" :aria-expanded="showTabs"
             data-testid="player-toggle-tabs" @click="showTabs = !showTabs">
             <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
@@ -1367,7 +1367,7 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
                 class="rounded-md px-2 py-1 text-[11px] font-medium transition-colors disabled:opacity-60"
                 :class="cameraStream
                   ? 'text-muted-foreground hover:text-foreground'
-                  : 'bg-primary/10 text-primary hover:bg-primary/15'"
+                  : 'bg-primary/10 text-primary-text hover:bg-primary/15'"
                 :disabled="cameraStarting"
                 @click="cameraStream ? disableCamera() : enableCamera()"
               >
@@ -1589,7 +1589,7 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
                   v-for="skill in elementSkills"
                   :key="skill.skill_id"
                   :to="`/skills/${skill.skill_id}`"
-                  class="pressable inline-flex items-center rounded-full bg-primary/8 px-2 py-0.5 text-[10px] font-medium text-primary hover:bg-primary/15"
+                  class="pressable inline-flex items-center rounded-full bg-primary/8 px-2 py-0.5 text-[10px] font-medium text-primary-text hover:bg-primary/15"
                 >
                   {{ skill.skill_name }}
                 </router-link>
@@ -1747,7 +1747,7 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
 
     <AppModal :open="feedbackOpen" :title="t('learn.player.feedbackTitle')" @close="feedbackOpen = false">
       <div v-if="feedbackSaved" class="py-6 text-center">
-        <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-success/10 text-success">
+        <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-success/10 text-success-text">
           <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="m5 13 4 4L19 7" /></svg>
         </div>
         <h3 class="mt-3 font-semibold">{{ t('learn.player.feedbackThanks') }}</h3>
@@ -1862,7 +1862,7 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
                     :key="el.id"
                     class="flex w-full items-center gap-2.5 rounded-lg px-2 py-2.5 text-sm active:bg-muted/50"
                     :class="activeElement === el.id
-                      ? 'bg-primary/10 text-primary font-medium ring-1 ring-primary/20'
+                      ? 'bg-primary/10 text-primary-text font-medium ring-1 ring-primary/20'
                       : 'text-muted-foreground'"
                     @click="selectFromMobileNav(ch.id, el.id)"
                   >
