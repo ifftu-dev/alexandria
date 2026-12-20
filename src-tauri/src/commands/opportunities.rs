@@ -365,7 +365,7 @@ fn group_from_wire(group: &Value) -> Option<RequirementGroup> {
         .filter_map(|r| {
             let skill_id = line(r.get("skillId"), 200);
             let min_bloom = r.get("minBloom").and_then(Value::as_u64)?;
-            (!skill_id.is_empty() && min_bloom <= 5).then(|| SkillRequirement {
+            (!skill_id.is_empty() && min_bloom <= 5).then_some(SkillRequirement {
                 skill_id,
                 min_bloom: min_bloom as u8,
             })
@@ -743,18 +743,15 @@ pub fn known_organisations(conn: &Connection) -> Result<Vec<KnownOrganisation>, 
     let mut order = Vec::new();
     for o in list(conn)? {
         let key = (o.cloud_origin.clone(), o.org_id.clone());
-        if !seen.contains_key(&key) {
-            order.push(key.clone());
-            seen.insert(
-                key,
-                KnownOrganisation {
-                    cloud_origin: o.cloud_origin,
-                    org_id: o.org_id,
-                    name: o.organisation,
-                    verification_level: o.verification_level,
-                    domain: o.domain,
-                },
-            );
+        if let std::collections::hash_map::Entry::Vacant(slot) = seen.entry(key.clone()) {
+            order.push(key);
+            slot.insert(KnownOrganisation {
+                cloud_origin: o.cloud_origin,
+                org_id: o.org_id,
+                name: o.organisation,
+                verification_level: o.verification_level,
+                domain: o.domain,
+            });
         }
     }
     Ok(order.into_iter().filter_map(|k| seen.remove(&k)).collect())
