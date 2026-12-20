@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+### Changes
+
+- **A bundle carries each issuer's document once.**
+  `CredentialBundle::carry_documents_once` moves every attached
+  `issuerDidDocument` that is its short-form issuer's document into
+  `did_documents` and leaves the issuer's short DID in its place. Opening a
+  bundle (`bundle::open`, `bundle::open_value`) restores the document on
+  credentials and status lists before verifying, so each is checked as the
+  exact document its issuer signed; signed bytes do not change. Only an
+  entry's own issuer DID is read as a reference, and one whose document the
+  bundle does not carry leaves the issuer's key missing. A reader older than
+  this version reads such a credential's reference as a document that does
+  not match its issuer.
+- A signed status list can declare both revocation and suspension. New
+  credentials use adjacent indexes in one list. Existing single-purpose
+  lists remain readable.
+- **New bundle vector** `11-issuer-document-not-carried`; vectors 01, 02 and
+  04 to 09 are written in the new form.
+
 ## 0.10.0 (2026-12-05)
 
 A pass mark per role, and a check for the places a role's policy is saved.

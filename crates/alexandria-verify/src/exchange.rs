@@ -296,29 +296,38 @@ impl VerificationStore for ShareStore<'_> {
         StoreLookup::Missing
     }
 
-    /// The holder-issuer's own status claim, as the one-bit list each of the
-    /// credential's entries names: the revocation entry's bit is `revoked`,
-    /// the suspension entry's bit is a suspension still in force at `now`.
-    fn status_list_bits(&self, list_id: &str) -> StoreLookup<Vec<u8>> {
+    /// Lists are only ever asked for through an entry: see `status_list`.
+    fn status_list_bits(&self, _list_id: &str) -> StoreLookup<Vec<u8>> {
+        StoreLookup::Missing
+    }
+
+    /// The holder-issuer's own status claim, as a list with only the asking
+    /// entry's bit: the revocation entry's bit is `revoked`, the suspension
+    /// entry's bit is a suspension still in force at `now`. Both entries may
+    /// name one list, so the answer depends on the entry, not the list.
+    fn status_list(
+        &self,
+        entry: &crate::vc::CredentialStatus,
+        _issuer: &Did,
+    ) -> StoreLookup<crate::StatusListEvidence> {
         let Some(state) = &self.share.issuer_state else {
             return StoreLookup::Unavailable;
         };
-        let Some(status) = self
-            .share
-            .credential
-            .status_entries()
-            .iter()
-            .find(|s| s.status_list_credential == list_id)
-        else {
+        let names_entry = self.share.credential.status_entries().iter().any(|s| {
+            s.status_list_credential == entry.status_list_credential
+                && s.status_purpose == entry.status_purpose
+                && s.status_list_index == entry.status_list_index
+        });
+        if !names_entry {
             return StoreLookup::Missing;
-        };
-        let Ok(index) = status.status_list_index.parse::<usize>() else {
+        }
+        let Ok(index) = entry.status_list_index.parse::<usize>() else {
             return StoreLookup::Missing;
         };
         if index >= 8 * 1024 * 1024 {
             return StoreLookup::Missing;
         }
-        let set = match status.status_purpose.as_str() {
+        let set = match entry.status_purpose.as_str() {
             crate::vc::STATUS_PURPOSE_REVOCATION => state.revoked,
             crate::vc::STATUS_PURPOSE_SUSPENSION => {
                 state.suspended
@@ -333,7 +342,10 @@ impl VerificationStore for ShareStore<'_> {
         if set {
             crate::vc::status::set_bit(&mut bits, index, true).ok();
         }
-        StoreLookup::Found(bits)
+        StoreLookup::Found(crate::StatusListEvidence {
+            bits,
+            valid_from: None,
+        })
     }
 
     fn is_superseded(&self, _: &str) -> StoreLookup<bool> {

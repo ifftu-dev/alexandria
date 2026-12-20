@@ -19,7 +19,7 @@ The hosted service issues organisation-signed credentials, and the organisation 
 | Policy | The role's issuance policy, snapshotted when the candidate is invited. Judged by the shared rule; the first unmet requirement is recorded and nothing is issued. A credential request may carry the policy, covered by both signatures, so the candidate sees it before starting. |
 | Credential | A `RoleCredential` signed with the organisation's hosted key, whose `did:key` the domain lists. The issuer is an object with that DID, the organisation's name and its domain. It carries the candidate's integrity assertion unchanged and an `AssessedCredentialEvidence` entry naming the candidate's credential by id and integrity hash, with the attestation outcome and verified assurance level the service established. |
 | Exclusions | Never issued to a subject whose key is one of the organisation's own. |
-| Status | Revocation (list 1) and suspension (list 2) entries in lists the service hosts for the organisation's key. Administrators revoke, suspend and reinstate; each action is audited. |
+| Status | Revocation and suspension entries at adjacent indexes in one list (list 3) hosted for the organisation’s key. Earlier credentials keep their separate lists. Administrators revoke, suspend and reinstate; each action is audited. |
 | Delivery | The candidate's app collects the credential through the signed `GET /api/credentials/for/{did}`, verifies it and stores it like any received credential. |
 | Sponsor devices | Issuance from an organisation's own device stays, with one addition: the session must belong to the named subject's graded, passed attempt for that role. |
 

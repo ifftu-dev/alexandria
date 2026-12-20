@@ -302,6 +302,14 @@ pub const MIGRATIONS: &[(i64, &str, &str)] = &[
     // Online status heard from other people, and the rules guardians set for
     // a supervised learner's status. See `crate::presence`.
     (91, "presence", include_str!("presence.sql")),
+    // An issuer's one status list serves revocation and suspension; the
+    // purposes a list serves are in its signed document, not a column. See
+    // `crate::credentials::status_list`.
+    (
+        92,
+        "status_list_purposes",
+        "ALTER TABLE credential_status_lists DROP COLUMN status_purpose;",
+    ),
 ];
 
 const MIGRATION_060_INTERVIEW_CONSENT_PROVENANCE: &str = r#"

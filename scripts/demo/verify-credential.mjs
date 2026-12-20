@@ -263,6 +263,8 @@ export function verifyCredential(vc, context = {}) {
   // attached `issuerDidDocument`, or `context.didDocuments`. Legacy `did:key`
   // and unknown methods are rejected outright.
   let keys = null
+  // Reported after the status reasons, in the library's order.
+  let issuerKeyMissing = false
   if (isLongPeerDid4(issuer)) {
     try {
       if (vc.issuerDidDocument && vc.issuerDidDocument !== issuer) {
@@ -290,7 +292,7 @@ export function verifyCredential(vc, context = {}) {
       } else {
         result.signature = 'unverified: issuer DID document not available'
         result.reasons.push('issuer: did:peer:4 document not supplied')
-        result.pendingReasons.push('issuer_key_missing')
+        issuerKeyMissing = true
       }
     }
   } else {
@@ -366,7 +368,7 @@ export function verifyCredential(vc, context = {}) {
       const held = context.statusLists?.[id]
       if (held == null) return null
       if (!Array.isArray(held)) return { bits: held, validFrom: context.listInfo?.[id]?.validFrom ?? null }
-      const counted = held.filter((l) => l.issuer === issuer && l.purpose === entry.statusPurpose)
+      const counted = held.filter((l) => l.issuer === issuer && l.purposes.includes(entry.statusPurpose))
       return counted.reduce((best, l) => (!best || isOlder(best.validFrom, l.validFrom) ? l : best), null)
     }
     const read = (entry) => {
@@ -400,6 +402,8 @@ export function verifyCredential(vc, context = {}) {
     else if (outcome.suspension === 'set') { result.status = 'suspended'; result.reasons.push('suspended by its issuer') }
     else result.status = 'active'
   }
+
+  if (issuerKeyMissing) result.pendingReasons.push('issuer_key_missing')
 
   // 7. Coverage statement digest binding.
   const namedDigest = vc.integrity?.coverageStatementDigest ?? null
@@ -482,7 +486,8 @@ export async function resolveStatusLists(credentials, statusLists, options = {})
       if (!(listVc.type ?? []).includes('BitstringStatusListCredential')) throw new Error('not a BitstringStatusListCredential')
       const subject = listVc.credentialSubject ?? {}
       if (subject.type !== 'BitstringStatusList') throw new Error('subject is not a BitstringStatusList')
-      if (subject.statusPurpose !== purpose) throw new Error(`list purpose ${subject.statusPurpose} is not ${purpose}`)
+      const purposes = listPurposes(subject)
+      if (!purposes?.includes(purpose)) throw new Error(`list purposes ${JSON.stringify(subject.statusPurpose)} do not include ${purpose}`)
       const checked = verifyCredential(listVc, { didDocuments })
       if (checked.signature !== 'valid') throw new Error(`list signature: ${checked.reasons.join('; ') || checked.signature}`)
       const fetched = decodeEncodedList(subject.encodedList)
@@ -504,7 +509,7 @@ export async function resolveStatusLists(credentials, statusLists, options = {})
 function heldCopy(held, info, issuer, purpose) {
   if (held == null) return null
   if (!Array.isArray(held)) return { validFrom: info?.validFrom ?? null }
-  const counted = held.filter((l) => l.issuer === issuer && l.purpose === purpose)
+  const counted = held.filter((l) => l.issuer === issuer && l.purposes.includes(purpose))
   if (!counted.length) return null
   return { validFrom: counted.reduce((best, l) => (best === null || isOlder(best, l.validFrom) ? l.validFrom : best), null) }
 }
@@ -528,21 +533,49 @@ export function decodeEncodedList(encoded) {
   return new Uint8Array(gunzipSync(compressed, { maxOutputLength: 1 << 20 }))
 }
 
+/**
+ * A list's `statusPurpose`: one string or an array of them, read as an
+ * array; `null` when it is neither. One list may serve several purposes,
+ * each entry naming its own index.
+ */
+function listPurposes(subject) {
+  const purpose = subject?.statusPurpose
+  if (typeof purpose === 'string') return [purpose]
+  if (Array.isArray(purpose) && purpose.length && purpose.every((p) => typeof p === 'string')) return purpose
+  return null
+}
+
 function signedList(listVc, didDocuments) {
   if (!listVc || typeof listVc !== 'object' || typeof listVc.id !== 'string') return null
   const subject = listVc.credentialSubject ?? {}
   if (!(Array.isArray(listVc.type) && listVc.type.includes('BitstringStatusListCredential'))) return null
-  if (subject.type !== 'BitstringStatusList' || typeof subject.statusPurpose !== 'string') return null
+  const purposes = listPurposes(subject)
+  if (subject.type !== 'BitstringStatusList' || !purposes) return null
   if (verifyCredential(listVc, { didDocuments }).signature !== 'valid') return null
   try {
     return {
       id: listVc.id,
       issuer: issuerId(listVc),
-      purpose: subject.statusPurpose,
+      purposes,
       bits: decodeEncodedList(subject.encodedList),
       validFrom: typeof listVc.validFrom === 'string' ? listVc.validFrom : null,
     }
   } catch { return null }
+}
+
+/**
+ * A bundle carries each issuer's long-form document once, in
+ * `did_documents`; a credential or list there whose `issuerDidDocument` is
+ * its own short issuer DID refers to that copy. Put it back, so the document
+ * verified is the one the issuer signed. Without the copy it carries none.
+ */
+function attachDocument(vc, didDocuments) {
+  if (!vc || typeof vc !== 'object') return vc
+  const issuer = issuerId(vc)
+  if (typeof issuer !== 'string' || !parseShortPeerDid4Digest(issuer) || vc.issuerDidDocument !== issuer) return vc
+  const { issuerDidDocument: _reference, ...rest } = vc
+  const document = didDocuments[issuer]
+  return typeof document === 'string' ? { ...rest, issuerDidDocument: document } : rest
 }
 
 /**
@@ -569,7 +602,9 @@ export function loadInput(json) {
         } catch { /* ignore invalid attached doc */ }
       }
     }
-    for (const listVc of Array.isArray(json.status_list_credentials) ? json.status_list_credentials : []) {
+    const credentials = json.credentials.map((vc) => attachDocument(vc, didDocuments))
+    for (const carried of Array.isArray(json.status_list_credentials) ? json.status_list_credentials : []) {
+      const listVc = attachDocument(carried, didDocuments)
       const list = signedList(listVc, didDocuments)
       if (!list) {
         if (typeof listVc?.id === 'string') rejectedListIds.push(listVc.id)
@@ -580,7 +615,7 @@ export function loadInput(json) {
         listInfo[list.id] = { source: 'bundle', validFrom: list.validFrom }
       }
     }
-    return { credentials: json.credentials, didDocuments, statusLists, listInfo, rejectedListIds }
+    return { credentials, didDocuments, statusLists, listInfo, rejectedListIds }
   }
   if (json && json.proof) return { credentials: [json], didDocuments: {}, statusLists: {}, listInfo: {}, rejectedListIds: [] }
   throw new Error('input is not a credential, an array of credentials, or an alexandria-credential-bundle')

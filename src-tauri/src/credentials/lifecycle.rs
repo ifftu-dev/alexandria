@@ -1,7 +1,8 @@
 //! Changing a credential's standing after it was issued: revoking it
-//! (permanent, through its revocation list), suspending it and reinstating
-//! it (reversible, through its suspension list). Only the credential's
-//! issuer may do any of them.
+//! (permanent, through its revocation entry's bit), suspending it and
+//! reinstating it (reversible, through its suspension entry's bit). Both
+//! bits are in the issuer's one list. Only the credential's issuer may do
+//! any of them.
 
 use rusqlite::{params, Connection, OptionalExtension};
 
@@ -548,7 +549,7 @@ mod tests {
                 &list.document,
                 &list.list_id,
                 issuer,
-                &list.status_purpose,
+                crate::domain::vc::STATUS_PURPOSE_REVOCATION,
             )
             .unwrap();
             served.0.retain(|(id, _)| id != &list.list_id);
@@ -582,7 +583,7 @@ mod tests {
         assert!(after.suspended);
         assert!(
             !after.revoked,
-            "suspension never touches the revocation list"
+            "suspension never touches the revocation bit"
         );
         assert_eq!(after.acceptance_decision, AcceptanceDecision::Reject);
 
@@ -692,14 +693,11 @@ mod tests {
     /// A list the credential names but this store does not hold is its own
     /// error, not a claim that the caller is not the issuer.
     #[test]
-    fn a_missing_suspension_list_is_reported_as_missing() {
+    fn a_missing_status_list_is_reported_as_missing() {
         let (db, key, issuer, subject) = setup();
         let vc = credentials::issue(db.conn(), &key, &sample_request(subject), NOW).unwrap();
         db.conn()
-            .execute(
-                "DELETE FROM credential_status_lists WHERE status_purpose = 'suspension'",
-                [],
-            )
+            .execute("DELETE FROM credential_status_lists", [])
             .unwrap();
 
         let error = reinstate(db.conn(), &issuer, vc.id.as_deref().unwrap(), NOW).unwrap_err();

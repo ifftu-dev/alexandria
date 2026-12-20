@@ -458,8 +458,27 @@ fn build_all() -> Vec<(&'static str, Vector)> {
 
     // --- suspension -------------------------------------------------------
     // Two entries, as credentials are issued today: revocation and
-    // suspension, each into a list of that purpose, at the same index.
-    let both_entries = |index: &str| -> VerifiableCredential {
+    // suspension, both into the issuer's one list, at adjacent indexes.
+    let one_list = |index: usize| -> VerifiableCredential {
+        let mut vc = skeleton(issuer.clone(), subject.clone(), None);
+        let entry = |purpose: &str, index: usize| CredentialStatus {
+            id: format!("urn:uuid:status-list#{index}"),
+            type_: "BitstringStatusListEntry".into(),
+            status_purpose: purpose.into(),
+            status_list_credential: "urn:uuid:status-list".into(),
+            status_list_index: index.to_string(),
+        };
+        vc.credential_status =
+            Some(vec![entry("revocation", index), entry("suspension", index + 1)].into());
+        signed(vc, &issuer_key, &issuer)
+    };
+    let one_list_store = |bits: &[u8]| VectorStore {
+        status_lists: BTreeMap::from([("urn:uuid:status-list".to_string(), hex::encode(bits))]),
+        ..Default::default()
+    };
+    // Two entries into two lists, one per purpose, at the same index: a
+    // layout the specification allows and the verifier reads alike.
+    let two_lists = |index: &str| -> VerifiableCredential {
         let mut vc = skeleton(issuer.clone(), subject.clone(), None);
         vc.credential_status = Some(
             vec![
@@ -493,18 +512,18 @@ fn build_all() -> Vec<(&'static str, Vector)> {
         ..Default::default()
     };
     {
-        let vc = both_entries("4");
-        // Bit 4: byte 0, mask 0x08.
-        let store = lists(Some(&[0x08, 0, 0, 0, 0, 0, 0, 0]));
+        let vc = one_list(4);
+        // Bit 5: byte 0, mask 0x04.
+        let store = one_list_store(&[0x04, 0, 0, 0, 0, 0, 0, 0]);
         let expect = verify_credential(&store, &vc, NOW, &default_policy);
         out.push((
             "16-suspended",
             Vector {
-                description: "The credential carries a revocation entry and a suspension entry. The \
-                              suspension list has its index bit set (index 4: byte 0, mask 0x08), so \
-                              the credential is suspended and rejected while the revocation list, \
-                              clear at that index, leaves it unrevoked. Suspension is read from the \
-                              published list alone."
+                description: "The credential carries a revocation entry (index 4) and a suspension \
+                              entry (index 5) in its issuer's one list. The suspension entry's bit \
+                              is set (index 5: byte 0, mask 0x04), so the credential is suspended \
+                              and rejected, while the revocation entry's bit is clear and leaves it \
+                              unrevoked. Each bit means only its own entry's purpose."
                     .into(),
                 verification_time: NOW.into(),
                 policy: default_policy.clone(),
@@ -517,15 +536,15 @@ fn build_all() -> Vec<(&'static str, Vector)> {
         ));
     }
     {
-        let vc = both_entries("4");
-        let store = lists(Some(&[0u8; 8]));
+        let vc = one_list(4);
+        let store = one_list_store(&[0u8; 8]);
         let expect = verify_credential(&store, &vc, NOW, &default_policy);
         out.push((
             "17-reinstated",
             Vector {
                 description: "The same credential after its issuer reinstated it: the suspension \
-                              list's bit is clear again, and the credential is accepted. Suspension \
-                              is reversible; revocation is not."
+                              entry's bit is clear again, and the credential is accepted. \
+                              Suspension is reversible; revocation is not."
                     .into(),
                 verification_time: NOW.into(),
                 policy: default_policy.clone(),
@@ -538,14 +557,15 @@ fn build_all() -> Vec<(&'static str, Vector)> {
         ));
     }
     {
-        let vc = both_entries("4");
+        let vc = two_lists("4");
         let store = lists(None);
         let expect = verify_credential(&store, &vc, NOW, &default_policy);
         out.push((
             "18-suspension-list-missing",
             Vector {
-                description: "The revocation list is supplied but the suspension list is not. The \
-                              decision is pending with reason suspension_list_missing: an \
+                description: "The credential names a revocation list and a separate suspension \
+                              list. The revocation list is supplied but the suspension list is not. \
+                              The decision is pending with reason suspension_list_missing: an \
                               unreachable list is never read as \"not suspended\"."
                     .into(),
                 verification_time: NOW.into(),

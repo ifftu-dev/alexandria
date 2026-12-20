@@ -79,7 +79,7 @@ Every write to `key_registry` validates the hash and four-key shape before stori
 ## Consequences
 
 - One 57-character short DID commits to both classical and post-quantum signing keys, a hash-based reserve key, and an X-Wing sealing key, keeping DNS TXT descriptors, URLs, and on-chain metadata compact.
-- Credentials carrying `issuerDidDocument` and bundles carrying `did_documents` remain 100% verifiable offline with standard DIF `did:peer:4` tooling and zero Alexandria infrastructure.
+- Credentials carrying `issuerDidDocument` and bundles carrying `did_documents` remain 100% verifiable offline with standard DIF `did:peer:4` tooling and zero Alexandria infrastructure. A bundle carries each issuer's document once in `did_documents`; its credentials and status lists refer to it by the issuer's short DID in `issuerDidDocument`, and readers restore the document before verifying, so signed bytes are unchanged.
 - `key_registry` is purely a hash-verified document cache (`did TEXT PRIMARY KEY, long_did TEXT NOT NULL`), so a poisoned cache row can never redirect verification to another key.
 - Because the project is pre-launch, legacy `did:key` credentials and profiles are rejected cleanly rather than carrying dual-method compatibility code.
 - As in [0007](0007-did-key-never-rotates.md), losing or compromising a recovery phrase still requires starting a new identity, and removing a key from an organisation's domain withdraws backing from everything that key signed while its signatures continue to verify.

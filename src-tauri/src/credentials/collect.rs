@@ -508,7 +508,12 @@ mod tests {
                     signer.clone(),
                 );
                 let document = status::status_list_credential(
-                    &url, &issuer, purpose, &[0u8; 16], ISSUED, &hybrid,
+                    &url,
+                    &issuer,
+                    &[purpose],
+                    &[0u8; 16],
+                    ISSUED,
+                    &hybrid,
                 )
                 .unwrap();
                 let path = url.strip_prefix(&self.origin).unwrap().to_lowercase();
@@ -789,7 +794,7 @@ mod tests {
         let document = status::status_list_credential(
             &url,
             &issuer,
-            STATUS_PURPOSE_REVOCATION,
+            &[STATUS_PURPOSE_REVOCATION],
             bits,
             valid_from,
             &hybrid,
@@ -842,8 +847,8 @@ mod tests {
         db.conn()
             .execute(
                 "INSERT INTO credential_status_lists \
-                 (list_id, issuer_did, version, status_purpose, bits, bit_length) \
-                 VALUES (?1, ?2, 2, 'revocation', ?3, 128)",
+                 (list_id, issuer_did, version, bits, bit_length) \
+                 VALUES (?1, ?2, 2, ?3, 128)",
                 rusqlite::params![list_id, holder.as_str(), revoked],
             )
             .unwrap();
@@ -913,7 +918,7 @@ mod tests {
             let document = status::status_list_credential(
                 &list_id,
                 &derive_did_key(&org),
-                STATUS_PURPOSE_REVOCATION,
+                &[STATUS_PURPOSE_REVOCATION],
                 bits,
                 valid_from,
                 &hybrid,
@@ -983,7 +988,7 @@ mod tests {
         let forged = status::status_list_credential(
             &victim_url,
             &derive_did_key(&attacker),
-            STATUS_PURPOSE_REVOCATION,
+            &[STATUS_PURPOSE_REVOCATION],
             &[0u8; 16],
             ISSUED,
             &attacker_hybrid,

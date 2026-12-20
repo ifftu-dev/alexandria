@@ -65,10 +65,10 @@ pub trait VerificationStore {
     /// different keys.
     fn did_document(&self, did: &Did) -> StoreLookup<String>;
 
-    /// Raw bits of a known status list, whatever its purpose. Suspension is
-    /// read from here too: a credential's suspension entry names a list of
-    /// purpose `suspension`, and its bit is the only suspension state
-    /// verification reads.
+    /// Raw bits of a known status list, whatever its purposes. Suspension is
+    /// read from here too: a credential's suspension entry names a list that
+    /// serves `suspension`, and the bit at that entry's index is the only
+    /// suspension state verification reads.
     fn status_list_bits(&self, list_id: &str) -> StoreLookup<Vec<u8>>;
 
     /// The list a credential's status `entry` names, as evidence about a

@@ -137,7 +137,9 @@ test('recognises which status list references can be fetched', () => {
 test('fetches a URL-named status list, checks it is the issuer’s, and reads the bit', async () => {
   const bundle = JSON.parse(readFileSync(join(import.meta.dirname, 'fixtures/status-list-bundle.json'), 'utf8'))
   const { credentials, didDocuments, statusLists: offline } = loadInput(bundle)
-  const listVcs = bundle.status_list_credentials
+  // A host serves each list as its issuer signed it, document attached; the
+  // bundle carries that document once and the lists refer to it.
+  const listVcs = bundle.status_list_credentials.map((list) => ({ ...list, issuerDidDocument: bundle.did_documents[0] }))
   const pathOf = (id) => new URL(id).pathname
   const served = new Map()
   const server = createServer((request, response) => {

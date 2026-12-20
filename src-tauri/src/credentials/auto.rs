@@ -122,9 +122,9 @@ fn issue_new_observation(
     obs: &CompletionObservation,
 ) -> Result<String, CredentialError> {
     let learner_did = learner.did();
-    // The revocation list's slot is the credential's slot in both lists.
-    let lists = status_list::ensure(conn, learner_did)?;
-    let list_id = lists.revocation.clone();
+    // Two bits in the issuer's one list: revocation at `index`, suspension
+    // at the next.
+    let list_id = status_list::ensure(conn, learner_did)?;
     let index = status_list::allocate(conn, &list_id)?;
 
     let now = crate::clock::now_rfc3339();
@@ -175,7 +175,7 @@ fn issue_new_observation(
         valid_from: now.clone(),
         valid_until: None,
         credential_subject: claim.into_subject(learner_did.clone()),
-        credential_status: Some(lists.entries(index)),
+        credential_status: Some(status_list::entries(&list_id, index)),
         terms_of_use: None,
         witness: Some(witness),
         integrity: None,

@@ -25,7 +25,7 @@ use crate::domain::vc::{
 /// The longest share link offered, in characters.
 ///
 /// Sized so a hybrid-signed credential (`eddsa-jcs-2022` + `mldsa65-jcs-2024`)
-/// together with its two signed status lists and device attestation evidence
+/// together with its signed status and device attestation evidence
 /// still fits inside a browser URL `#fragment` (which is never sent over HTTP).
 /// The share file remains the fallback for oversized bundles or mail/chat
 /// clients that truncate long URLs.
@@ -179,6 +179,9 @@ mod tests {
             checked(&share).acceptance_decision,
             AcceptanceDecision::Accept
         );
+        // The credential and status list reference one copy of the issuer's document.
+        let document = vc.issuer_did_document.as_deref().unwrap();
+        assert_eq!(share.share_file.matches(document).count(), 1);
         let preview = &share.preview;
         assert_eq!(
             preview.result.acceptance_decision,
@@ -306,7 +309,18 @@ mod tests {
             texts.sort();
             texts
         };
-        let lists = carried(&share).status_list_credentials;
+        let bundle = carried(&share);
+        // Each list refers to its issuer's one document in the file.
+        assert_eq!(bundle.did_documents.len(), 1);
+        let lists: Vec<VerifiableCredential> = bundle
+            .status_list_credentials
+            .into_iter()
+            .map(|mut list| {
+                assert_eq!(list.issuer_did_document.as_deref(), Some(issuer.as_str()));
+                list.issuer_did_document = Some(bundle.did_documents[0].clone());
+                list
+            })
+            .collect();
         assert_eq!(canonical(&lists), canonical(&signed));
         assert!(lists.iter().all(|list| list.issuer.id() == &issuer));
         assert!(!share.share_file.contains(holder_key.did().as_str()));
@@ -314,6 +328,33 @@ mod tests {
         assert_eq!(
             checked(&share).acceptance_decision,
             AcceptanceDecision::Accept
+        );
+    }
+
+    /// Writes the share files other repositories' tests read into the
+    /// directory `ALEXANDRIA_WRITE_SHARE_FILES` names, including the coverage
+    /// statement and combined status list for an assessed credential.
+    #[test]
+    #[ignore = "writes fixtures for another repository"]
+    fn write_share_file_fixtures() {
+        let Ok(dir) = std::env::var("ALEXANDRIA_WRITE_SHARE_FILES") else {
+            return;
+        };
+        let dir = std::path::PathBuf::from(dir);
+        let write = |name: &str, share_file: &str| {
+            std::fs::write(dir.join(format!("{name}.json")), format!("{share_file}\n")).unwrap();
+        };
+
+        let (db, key, _, subject) = setup();
+        crate::credentials::fixtures::assessed(db.conn(), "seen", false, 3, 3);
+        let mut request = sample_request(subject);
+        request.integrity_session_id = Some("seen".into());
+        let vc = credentials::issue(db.conn(), &key, &request, NOW).unwrap();
+        write(
+            "assessed-combined-list",
+            &share(db.conn(), id(&vc), &key, NOW, None, None)
+                .unwrap()
+                .share_file,
         );
     }
 
@@ -344,6 +385,7 @@ mod tests {
             .map(|entry| entry.status_list_credential.clone())
             .collect();
         named.sort();
+        named.dedup();
         assert_eq!(lists, named);
         for entry in elsewhere.status_entries() {
             assert!(!share.share_file.contains(&entry.status_list_credential));
