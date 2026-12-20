@@ -5,7 +5,8 @@
 //! third-party verifier needs to re-check the credentials without any
 //! Alexandria infrastructure: the signed VCs themselves and the issuer's
 //! signed list document for each revocation and suspension list they name.
-//! Issuer keys need no carrying: a `did:key` is its key.
+//! Each issuer's long-form `did:peer:4` document travels once, in
+//! `did_documents`; what the issuer signed refers to it by short DID.
 //!
 //! Opening a bundle is the verification library's job
 //! ([`alexandria_verify::bundle`]): it counts a list for a credential only
@@ -105,28 +106,32 @@ pub fn export(
         .filter_map(crate::sentinel::scoring::resolve_coverage_statement)
         .collect();
 
-    // Collect verified long-form did:peer:4 documents for issuers/status lists
-    // so bundles verify completely offline without a local key_registry.
-    let mut did_documents_set: BTreeSet<String> = BTreeSet::new();
+    // The long-form did:peer:4 document of an issuer whose credential or list
+    // carries none, from this device's registry, so the bundle verifies
+    // offline without one. Documents attached to what is carried are moved
+    // into `did_documents` below.
+    let mut did_documents: BTreeSet<String> = BTreeSet::new();
     for vc in credentials.iter().chain(status_list_credentials.iter()) {
-        if let Some(doc) = vc.issuer_did_document.as_deref() {
-            did_documents_set.insert(doc.to_string());
-        } else if alexandria_verify::did::is_long_peer_did_4(vc.issuer.id().as_str()) {
-            did_documents_set.insert(vc.issuer.id().as_str().to_string());
+        if vc.issuer_did_document.is_some() {
+            continue;
+        }
+        if alexandria_verify::did::is_long_peer_did_4(vc.issuer.id().as_str()) {
+            did_documents.insert(vc.issuer.id().as_str().to_string());
         } else if let Ok(Some(doc)) = crate::crypto::did::did_document(conn, vc.issuer.id()) {
-            did_documents_set.insert(doc);
+            did_documents.insert(doc);
         }
     }
-    let did_documents: Vec<String> = did_documents_set.into_iter().collect();
 
-    let bundle = CredentialBundle {
+    let mut bundle = CredentialBundle {
         format_version: FORMAT_VERSION.into(),
         credentials,
         status_list_credentials,
         anchor_receipts,
         coverage_statements,
-        did_documents,
+        did_documents: did_documents.into_iter().collect(),
     };
+    // Each issuer's document once: what is carried refers to it.
+    bundle.carry_documents_once();
     serde_json_canonicalizer::to_string(&bundle).map_err(CredentialError::Canonicalize)
 }
 
@@ -957,7 +962,15 @@ mod tests {
             serde_json::to_value(&fresh.credentials).unwrap(),
             "fixture is stale: ALEXANDRIA_REGENERATE_FIXTURES=1 cargo test --lib status_list_fixture"
         );
-        let list = &on_disk.status_list_credentials[0];
+        // Each list refers to the issuer's one document in the bundle; with
+        // that put back it is the document the issuer signed.
+        let signed = |list: &VerifiableCredential| {
+            assert_eq!(list.issuer_did_document.as_deref(), Some(issuer.as_str()));
+            let mut list = list.clone();
+            list.issuer_did_document = Some(on_disk.did_documents[0].clone());
+            list
+        };
+        let list = &signed(&on_disk.status_list_credentials[0]);
         let list_id = list.id.clone().unwrap();
         assert_eq!(
             list_id,
@@ -975,7 +988,7 @@ mod tests {
             alexandria_verify::vc::status::get_bit(&bits, 1),
             Some(false)
         );
-        let suspension = &on_disk.status_list_credentials[1];
+        let suspension = &signed(&on_disk.status_list_credentials[1]);
         let suspension_id = suspension.id.clone().unwrap();
         assert_eq!(
             suspension_id,
@@ -1025,8 +1038,14 @@ mod tests {
         assert_eq!(list.proof.len(), 2);
         assert_eq!(list.proof[0].cryptosuite, "eddsa-jcs-2022");
         assert_eq!(list.proof[1].cryptosuite, "mldsa65-jcs-2024");
+        // The list refers to its issuer's one document in the bundle; with
+        // that put back it is the document the issuer signed.
+        assert_eq!(list.issuer_did_document.as_deref(), Some(issuer.as_str()));
+        assert_eq!(bundle.did_documents.len(), 1);
+        let mut signed = list.clone();
+        signed.issuer_did_document = Some(bundle.did_documents[0].clone());
         let bits = alexandria_verify::vc::status::verify_status_list_credential(
-            list,
+            &signed,
             key.signing_keys().identity_keys(),
         )
         .unwrap();

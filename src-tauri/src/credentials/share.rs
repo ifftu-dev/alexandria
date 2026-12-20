@@ -179,6 +179,10 @@ mod tests {
             checked(&share).acceptance_decision,
             AcceptanceDecision::Accept
         );
+        // The issuer's document once, not again in the credential and in
+        // each of its two lists.
+        let document = vc.issuer_did_document.as_deref().unwrap();
+        assert_eq!(share.share_file.matches(document).count(), 1);
         let preview = &share.preview;
         assert_eq!(
             preview.result.acceptance_decision,
@@ -306,7 +310,18 @@ mod tests {
             texts.sort();
             texts
         };
-        let lists = carried(&share).status_list_credentials;
+        let bundle = carried(&share);
+        // Each list refers to its issuer's one document in the file.
+        assert_eq!(bundle.did_documents.len(), 1);
+        let lists: Vec<VerifiableCredential> = bundle
+            .status_list_credentials
+            .into_iter()
+            .map(|mut list| {
+                assert_eq!(list.issuer_did_document.as_deref(), Some(issuer.as_str()));
+                list.issuer_did_document = Some(bundle.did_documents[0].clone());
+                list
+            })
+            .collect();
         assert_eq!(canonical(&lists), canonical(&signed));
         assert!(lists.iter().all(|list| list.issuer.id() == &issuer));
         assert!(!share.share_file.contains(holder_key.did().as_str()));
@@ -314,6 +329,65 @@ mod tests {
         assert_eq!(
             checked(&share).acceptance_decision,
             AcceptanceDecision::Accept
+        );
+    }
+
+    /// Writes the share files other repositories' tests read into the
+    /// directory `ALEXANDRIA_WRITE_SHARE_FILES` names, as this device writes
+    /// them: one credential with only its revocation list held, one with both
+    /// lists, and one from an assessment, which carries a coverage statement.
+    #[test]
+    #[ignore = "writes fixtures for another repository"]
+    fn write_share_file_fixtures() {
+        let Ok(dir) = std::env::var("ALEXANDRIA_WRITE_SHARE_FILES") else {
+            return;
+        };
+        let dir = std::path::PathBuf::from(dir);
+        let write = |name: &str, share_file: &str| {
+            std::fs::write(dir.join(format!("{name}.json")), format!("{share_file}\n")).unwrap();
+        };
+
+        let (db, key, _, subject) = setup();
+        let vc = credentials::issue(db.conn(), &key, &sample_request(subject), NOW).unwrap();
+        write(
+            "two-lists",
+            &share(db.conn(), id(&vc), &key, NOW, None, None)
+                .unwrap()
+                .share_file,
+        );
+
+        let holder = holder_of(&db, &key, &vc);
+        let suspension = vc
+            .status_entries()
+            .iter()
+            .find(|entry| entry.status_purpose == "suspension")
+            .map(|entry| entry.status_list_credential.clone())
+            .unwrap();
+        holder
+            .conn()
+            .execute(
+                "DELETE FROM credential_status_lists WHERE list_id = ?1",
+                [&suspension],
+            )
+            .unwrap();
+        let holder_key = Issuer::from_key(test_key("holder"));
+        write(
+            "one-list",
+            &share(holder.conn(), id(&vc), &holder_key, NOW, None, None)
+                .unwrap()
+                .share_file,
+        );
+
+        let (db, key, _, subject) = setup();
+        crate::credentials::fixtures::assessed(db.conn(), "seen", false, 3, 3);
+        let mut request = sample_request(subject);
+        request.integrity_session_id = Some("seen".into());
+        let vc = credentials::issue(db.conn(), &key, &request, NOW).unwrap();
+        write(
+            "assessed-two-lists",
+            &share(db.conn(), id(&vc), &key, NOW, None, None)
+                .unwrap()
+                .share_file,
         );
     }
 
