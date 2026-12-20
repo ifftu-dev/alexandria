@@ -32,7 +32,8 @@
     "noClassroomsTitle": "কোনো শ্রেণিকক্ষ নেই",
     "noClassroomsDescription": "আপনার সন্তান যেসব শ্রেণিকক্ষে যোগ দেবে সেগুলো এখানে দেখা যায়।",
     "unnamedClassroom": "শ্রেণিকক্ষ",
-    "roleJoined": "{role} · যোগ দিয়েছে {date}"
+    "roleJoined": "{role} · যোগ দিয়েছে {date}",
+    "tabPrivacy": "গোপনীয়তা"
   },
   "requests": {
     "title": "অনুরোধ",

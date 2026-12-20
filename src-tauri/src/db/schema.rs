@@ -299,6 +299,9 @@ pub const MIGRATIONS: &[(i64, &str, &str)] = &[
     // Signatures whose signer cannot be confirmed, and no-show reports that
     // wait for Cloud. See `crate::applications::messages`.
     (90, "hiring_followups", include_str!("hiring_followups.sql")),
+    // Online status heard from other people, and the rules guardians set for
+    // a supervised learner's status. See `crate::presence`.
+    (91, "presence", include_str!("presence.sql")),
 ];
 
 const MIGRATION_060_INTERVIEW_CONSENT_PROVENANCE: &str = r#"

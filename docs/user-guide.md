@@ -124,6 +124,64 @@ any adult you want to leave out, then choose **Continue** to lock the audience
 for that attempt. Individual answers, personal practice and retries stay out
 of routine updates.
 
+## Online status
+
+A small dot on someone's avatar shows whether they are on Alexandria:
+
+| Dot | Meaning |
+|---|---|
+| Green | **Open now**: Alexandria is on their screen and they are online |
+| Amber | They left within the last hour, or were **Seen recently**. A dot turns amber within seconds of someone leaving |
+| Grey | They were last seen earlier |
+
+No dot means they show no status to you, or their last seen is too old to
+show. Choose what others see in **Settings → Security & Privacy → Online
+status**.
+
+- **Who sees my dot**: **Everyone** (anyone who sees your name), **People I
+  share with** (recommended: classmates, teachers and family) or **Nobody** (no
+  dot, anywhere). Co-instructors and people you chat with see your dot only
+  through a classroom you share or a guardian link, or when you choose
+  **Everyone**.
+- **How my last seen shows**: **Roughly** (recommended: "Seen 15 min ago",
+  "Seen today", "Seen this week"), **Just "recently"** ("Seen recently", for
+  up to a day) or **Exact time** ("Seen at 14:32", then "Seen 12 Dec", for up
+  to 30 days). Others never see more than you pick.
+- **Hide my last seen** hides only your last seen: your green dot still shows
+  while you are here. It works both ways. You stop seeing when others were
+  last here, but still see who is on now.
+- **Show other people's dots in** picks the places that show dots. On by
+  default: **Classroom members**, **Classroom chat**, **Live tutoring**,
+  **Teaching team** and **Guardian links**. Off by default: **Discussion
+  authors**, **Course bylines** and **Search results**. **Reset** restores the
+  defaults.
+
+The learner tour has a stop, **Your online dot**, with the same choices.
+
+### For guardians
+
+A supervised learner's online status follows their guardians' choices, not
+their own. Open the child's page and its **Privacy** tab:
+
+- **Who sees their dot**: **Classmates, teachers and you** (recommended),
+  **Only you** or **Nobody**. **Everyone** is not offered for children.
+- **How their last seen shows**: **Hidden** (recommended, so the last seen is
+  hidden by default), **Roughly**, **Just "recently"** or **Exact time**. The
+  green dot still shows while they are here.
+
+The child page header shows the child's dot and a line such as "Status:
+Classmates, teachers and you · Hidden last seen"; **Change** opens the Privacy
+tab. With more than one guardian, the narrowest choice of each guardian holds.
+
+The guardian tour has a stop, **Your children's online dot**. With several
+children, **Same for all children** sets one choice for all of them; turn it
+off to choose per child. You can change these any time on each child's Privacy
+tab.
+
+The child sees these choices in **Settings**, marked **Set by** their guardian,
+but cannot change them. Their page says who can see them and suggests asking
+the guardian for a change.
+
 ## Where your data is stored
 
 | OS | App data directory |

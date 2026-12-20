@@ -245,6 +245,14 @@
       "guardianProfile": {
         "title": "Tu propio aprendizaje",
         "body": "Tu menú de perfil cambia a Estudiante, abre Ayuda y repite este recorrido."
+      },
+      "learnerPresence": {
+        "title": "Tu punto en línea",
+        "body": "Verde significa que Alexandria está abierta en tu pantalla. Elegimos opciones sensatas. Cámbialas si quieres."
+      },
+      "guardianPresence": {
+        "title": "El punto en línea de tus hijos",
+        "body": "Elige quién ve cuándo tus hijos están en Alexandria. Ellos no pueden cambiarlo."
       }
     },
     "concepts": {

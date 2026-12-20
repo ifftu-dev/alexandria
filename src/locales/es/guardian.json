@@ -32,7 +32,8 @@
     "noClassroomsTitle": "No hay aulas",
     "noClassroomsDescription": "Las aulas a las que se una tu hijo aparecen aquí.",
     "unnamedClassroom": "Aula",
-    "roleJoined": "{role} · se unió {date}"
+    "roleJoined": "{role} · se unió {date}",
+    "tabPrivacy": "Privacidad"
   },
   "requests": {
     "title": "Solicitudes",

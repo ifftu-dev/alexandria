@@ -148,6 +148,23 @@ impl P2pNode {
         .await
     }
 
+    /// Publish an online status to the presence topic. The envelope carries
+    /// no stake address: it is signed with the sender's `#key-ed25519`, and
+    /// the payload carries the DID that key belongs to.
+    pub async fn publish_presence(
+        &self,
+        payload: Vec<u8>,
+        signing_key: &SigningKey,
+    ) -> Result<(), NetworkError> {
+        self.sign_and_publish(
+            self.protocols().topic(TopicKind::Presence),
+            payload,
+            signing_key,
+            "",
+        )
+        .await
+    }
+
     /// Sign a payload, wrap it in an envelope, and publish to the topic.
     async fn sign_and_publish(
         &self,

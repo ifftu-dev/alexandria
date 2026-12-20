@@ -264,7 +264,7 @@ export function motionBackend({ tour = false, tourSeen = [], guardian = false, i
   // A classroom with one channel and a short conversation.
   const classroom: Classroom = { id: 'classroom-fixture', name: 'Algorithms club', description: null, icon_emoji: null,
     owner_did: 'did:fixture:motion', invite_code: 'A1B2C3D4E5F6', invite: 'alexandria-classroom:eyJ2IjoxLCJuYW1lIjoiQWxnb3JpdGhtcyBjbHViIn0', status: 'active', created_at: '2026-11-01', updated_at: '2026-11-01',
-    member_count: 2, my_role: 'owner',
+    member_count: 7, my_role: 'owner',
     owner: { did: null, display_name: 'Fixture instructor', username: null },
     moderators: [{ did: null, display_name: 'Tom Lee', username: null }] }
   const channel: ClassroomChannel = { id: 'channel-general', classroom_id: classroom.id, name: 'general', description: null,
@@ -276,7 +276,10 @@ export function motionBackend({ tour = false, tourSeen = [], guardian = false, i
   const classroomMembers: ClassroomMember[] = [
     member('did:fixture:motion', 'owner', 'Fixture instructor', null),
     member('did:fixture:moderator-tom', 'moderator', 'Tom Lee', 'tom'),
+    member('did:fixture:member-asha', 'member', 'Asha Rao', 'asha'),
+    member('did:fixture:member-meera', 'member', 'Meera Iyer', 'meera'),
     member('did:fixture:member-kim', 'member', null, 'kim'),
+    member('did:fixture:member-ravi', 'member', 'Ravi Menon', 'ravi'),
     member('did:fixture:member-quiet', 'member', null, null),
   ]
   const request = (id: string, did: string, display_name: string | null, username: string | null, message: string | null): JoinRequest =>
@@ -287,14 +290,24 @@ export function motionBackend({ tour = false, tourSeen = [], guardian = false, i
     request('request-ravi', 'did:fixture:request-ravi', null, 'ravi', null),
     request('request-quiet', 'did:fixture:request-quiet', null, null, null),
   ]
-  const classroomMessages: ClassroomMessage[] = ['Welcome to the club', 'Bring one sorting puzzle'].map((content, index) => ({
-    id: `classroom-message-${index + 1}`, channel_id: channel.id, classroom_id: classroom.id, sender_did: 'did:fixture:motion',
-    sender_name: 'Fixture instructor', content, deleted: false, edited_at: null, sent_at: `2026-11-04T09:0${index}:00Z`, received_at: `2026-11-04T09:0${index}:00Z` }))
+  const chatLines: [string, string, string][] = [
+    ['did:fixture:motion', 'Fixture instructor', 'Welcome to the club'],
+    ['did:fixture:member-asha', 'Asha Rao', 'Hi all! Excited to be here'],
+    ['did:fixture:moderator-tom', 'Tom Lee', 'Bring one sorting puzzle each week'],
+    ['did:fixture:member-ravi', 'Ravi Menon', 'Does a quicksort puzzle count?'],
+    ['did:fixture:member-meera', 'Meera Iyer', 'I have one with nearly sorted data'],
+  ]
+  const classroomMessages: ClassroomMessage[] = chatLines.map(([sender, name, content], index) => ({
+    id: `classroom-message-${index + 1}`, channel_id: channel.id, classroom_id: classroom.id, sender_did: sender,
+    sender_name: name, content, deleted: false, edited_at: null, sent_at: `2026-11-04T09:0${index}:00Z`, received_at: `2026-11-04T09:0${index}:00Z` }))
 
   // One linked child, who asked to use a remote model.
   const child: GuardianLinkInfo = { id: 'link-fixture', side: 'guardian', peer_did: 'did:fixture:child-learner-0001', peer_display_name: 'Asha',
     status: 'active', child_birthdate: '2015-03-01', created_at: '2026-11-01', last_sync_at: '2026-11-04T08:00:00Z',
     linked_from: '2026-11-01', paused_at: null, resume_from: null, link_label: 'linked_adult', peer_seen_at: null }
+  // `kids2` adds a second linked child, Kabir (8), for the several-children tour stop.
+  const kabir: GuardianLinkInfo = { ...child, id: 'link-fixture-2', peer_did: 'did:fixture:child-learner-0002', peer_display_name: 'Kabir', child_birthdate: '2018-06-01' }
+  const links = new URLSearchParams(location.search).has('kids2') ? [child, kabir] : [child]
   const aiRequests: GuardianWardRequest[] = [{ id: 'ai-request-fixture', link_id: child.id, ward_name: 'Asha', kind: 'ai_connection',
     payload: { kind: 'ai_connection', connection_name: 'Study helper', endpoint: 'https://models.example/v1', model: 'helper-small' },
     status: 'pending', by_other: false, by_name: null, requested_at: '2026-11-04', expires_at: null, received_at: '2026-11-04',
@@ -346,7 +359,7 @@ export function motionBackend({ tour = false, tourSeen = [], guardian = false, i
     guardian_list_local_notebooks: [], guardian_list_activity_items: [],
     safety_inbox: [], safety_family_available: false,
     guardian_get_notebook: { display_name: 'Asha', cover: { cover_preset: 'paper_fox', cover_image: null, cover_story: '', accent_color: 'copper', chart_pattern: 'solid' }, highlight: null, last_received_at: null, recommendation: null },
-    guardian_list_links: [child], guardian_get_child_activity: [], guardian_sync_now: 0,
+    guardian_list_links: links, guardian_get_child_activity: [], guardian_sync_now: 0,
     resolve_display_names: {}, resolve_profiles: {},
     list_discussions: discussions, list_opinions: [],
   }
@@ -478,6 +491,9 @@ export function motionBackend({ tour = false, tourSeen = [], guardian = false, i
         classroomMessages.push(sent)
         return structuredClone(sent)
       }
+      case 'guardian_get_notebook': return { display_name: args?.linkId === 'link-fixture-2' ? 'Kabir' : 'Asha',
+        cover: { cover_preset: args?.linkId === 'link-fixture-2' ? 'stars' : 'paper_fox', cover_image: null, cover_story: '', accent_color: args?.linkId === 'link-fixture-2' ? 'teal' : 'copper', chart_pattern: 'solid' },
+        highlight: null, last_received_at: null, recommendation: null }
       case 'guardian_list_requests': return structuredClone(aiRequests)
       case 'guardian_answer_request': {
         const found = aiRequests.find(item => item.id === args?.requestId)

@@ -245,6 +245,14 @@
       "guardianProfile": {
         "title": "你自己的学习",
         "body": "在个人菜单中可切换到学习者模式、打开帮助并重看本导览。"
+      },
+      "learnerPresence": {
+        "title": "你的在线圆点",
+        "body": "绿色表示 Alexandria 正在你的屏幕上打开。我们已选好合理的设置，你可以按需更改。"
+      },
+      "guardianPresence": {
+        "title": "孩子们的在线圆点",
+        "body": "选择谁能看到你的孩子何时在使用 Alexandria。他们无法更改。"
       }
     },
     "concepts": {

@@ -293,6 +293,20 @@ _Avoid_: Withdrawn (until acknowledged)
 One credential an application lets the organisation read, for a set number of days. Stopping a share is pending in the same way until Cloud acknowledges it.
 _Avoid_: Attachment, upload
 
+### Online status
+
+**Online status**:
+Whether a person has Alexandria on screen now and, once they leave, their last seen, shown as a green, amber or grey dot. Each person's own device decides who receives it; a supervised learner's guardians decide for them.
+_Avoid_: Presence (in user-facing text), activity status
+
+**Open now**:
+The state of a person whose Alexandria is on screen and online, shown as a green dot. It lapses to their last seen when they leave or stop sending.
+_Avoid_: Online, active
+
+**Last seen**:
+When a person was last open now, shown only as precisely as their chosen format allows (roughly, just "recently", or the exact time), or hidden.
+_Avoid_: Last active, last online
+
 ### Community
 
 **Demo governance (demo council)**:

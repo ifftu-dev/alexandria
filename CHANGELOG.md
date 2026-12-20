@@ -7,6 +7,12 @@ and this project loosely follows [Semantic Versioning](https://semver.org/spec/v
 
 ## [Unreleased]
 
+- **Online status dots.** A green, amber or grey dot shows whether someone has
+  Alexandria open now or when they were last seen. Each person chooses who
+  sees their dot (everyone, people they share with, or nobody), how their last
+  seen shows, whether to hide it, and where they see other people's dots.
+  Guardians set these for supervised learners on the child's Privacy tab, and
+  the learner and guardian tours gain a stop for them (migration 91).
 - **Names instead of IDs, and tidier guardian safety screens.** Plugin
   submission, IRL and endorsement reviews show the learner's name (then
   @username, then "A learner") and skill names; an endorsement leads with

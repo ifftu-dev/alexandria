@@ -5,7 +5,7 @@ import {
   closePalettePack, dismissPackOffer, installOfferedPack, meaningPreviewEnabled,
   openPalettePack, packOffer,
 } from './paletteSearchPack'
-import { courseTeamNames } from '@/utils/byline'
+import { courseLead, courseTeamNames, personName } from '@/utils/byline'
 import type { Course, CatalogEntry, SkillInfo, Classroom, DecisionJudgment, OpenedItem, SearchHistory } from '@/types'
 
 /**
@@ -16,6 +16,8 @@ export interface OmniSearchResult {
   type: OpenedItem['kind']
   title: string
   subtitle?: string
+  /** The person the subtitle names first, whose online dot leads it. */
+  person_did?: string
   meaning?: true
   icon?: string
   route: string
@@ -56,6 +58,7 @@ interface RecentSearchRow {
   title: string
   route?: undefined
   subtitle?: undefined
+  person_did?: undefined
   icon?: undefined
   meaning?: undefined
 }
@@ -447,6 +450,7 @@ function courseToResult(c: Course): OmniSearchResult {
     type: 'course',
     title: c.title,
     subtitle: courseTeamNames(c).join(', ') || c.description || undefined,
+    person_did: (personName(courseLead(c)) && courseLead(c).did) || undefined,
     route: `/courses/${c.id}`,
   }
 }
@@ -457,6 +461,7 @@ function catalogToResult(c: CatalogEntry): OmniSearchResult {
     type: 'catalog',
     title: c.title,
     subtitle: courseTeamNames(c).join(', ') || c.description || undefined,
+    person_did: (personName(courseLead(c)) && courseLead(c).did) || undefined,
     route: `/courses/${c.course_id}`,
   }
 }

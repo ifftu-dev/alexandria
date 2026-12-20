@@ -18,7 +18,7 @@ const age = computed(() => shortAge(t, locale.value, props.createdAt))
       </span>
       <span class="ms-0.5 font-medium text-foreground">{{ $t('opinions.threads.you') }}</span>
     </template>
-    <PersonByline v-else class="font-medium text-foreground" :lead="author" role="author" linkable />
+    <PersonByline v-else class="font-medium text-foreground" :lead="author" role="author" linkable presence="discussions" />
     <span v-if="op" class="rounded bg-primary/10 px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide text-primary-text">{{ $t('opinions.threads.authorTag') }}</span>
     <span aria-hidden="true">·</span>
     <time :datetime="new Date(createdAt * 1000).toISOString()" :title="new Date(createdAt * 1000).toLocaleString()">{{ age }}</time>

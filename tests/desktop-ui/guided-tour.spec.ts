@@ -23,20 +23,21 @@ for (const [width, height, theme] of [[360, 800, 'light'], [1280, 860, 'dark']] 
   test(`learner tour at first login, concepts, then replay at ${width}px ${theme}`, async ({ page }) => {
     await open(page, '&path=/tutoring', width, height, theme)
     const card = page.getByTestId('tour-card')
-    // Five stops on real controls, then the concepts card (6 of 6). The tour brings the learner Home.
-    await expect(card).toContainText('1 of 6')
+    // Six stops on real controls (the last asks for online status choices), then the concepts card (7 of 7). The tour brings the learner Home.
+    await expect(card).toContainText('1 of 7')
     await expect(card).toContainText('Pick up where you left off')
     await expect.poll(() => page.evaluate(() => (window as unknown as { appLayoutFixture: { path: () => string } }).appLayoutFixture.path())).toBe('/home')
     await expectCardInView(page, width)
-    for (let stop = 2; stop <= 5; stop++) {
+    for (let stop = 2; stop <= 6; stop++) {
       await page.getByTestId('tour-next').click()
-      await expect(card).toContainText(`${stop} of 6`)
+      await expect(card).toContainText(`${stop} of 7`)
       await expectCardInView(page, width)
     }
     await page.getByTestId('tour-back').click()
-    await expect(card).toContainText('4 of 6')
+    await expect(card).toContainText('5 of 7')
     await page.keyboard.press('ArrowRight')
-    await expect(card).toContainText('5 of 6')
+    await expect(card).toContainText('6 of 7')
+    await expect(card.getByTestId('presence-tour-panel')).toBeVisible()
     await page.getByTestId('tour-next').click()
     const concepts = page.getByTestId('tour-concepts')
     await expect(concepts).toContainText('Your credentials are yours')
@@ -56,14 +57,14 @@ for (const [width, height, theme] of [[360, 800, 'light'], [1280, 860, 'dark']] 
     // Replay from the profile menu, close with Esc.
     await page.getByRole('button', { name: /Account menu for/ }).click()
     await page.getByRole('button', { name: 'How Alexandria works' }).click()
-    await expect(card).toContainText('1 of 6')
+    await expect(card).toContainText('1 of 7')
     await page.keyboard.press('Escape')
     await expect(page.getByTestId('tour-layer')).toHaveCount(0)
 
     // Replay from Help.
     await navigateShell(page, '/safety/help')
     await page.getByRole('main').getByRole('button', { name: 'How Alexandria works' }).click()
-    await expect(card).toContainText('1 of 6')
+    await expect(card).toContainText('1 of 7')
     await page.getByTestId('tour-skip').click()
     await expect(page.getByTestId('tour-layer')).toHaveCount(0)
   })

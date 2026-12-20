@@ -11,6 +11,7 @@ import { usePlatform } from '@/composables/usePlatform'
 import { useMode } from '@/composables/useMode'
 import { useSettings, useSetting } from '@/composables/useSettings'
 import { useSettleIn } from '@/composables/useMotion'
+import { startPresence } from '@/composables/usePresence'
 import AppSidebar from '@/components/layout/AppSidebar.vue'
 import AppTopBar from '@/components/layout/AppTopBar.vue'
 import AppBottomBar from '@/components/layout/AppBottomBar.vue'
@@ -26,6 +27,8 @@ import { isFullScreenTaskRoute, isImmersiveRoute as isImmersive } from './shellR
 // Route layout rules (see shellRoutes.ts): immersive routes own their
 // internal layout and scrolling; full-screen tasks (the player and calls)
 // also drop the top bar and tab bar at phone width.
+// Online status: tell the backend whenever Alexandria comes on or leaves the screen.
+startPresence()
 const tour = ref<InstanceType<typeof GuidedTour> | null>(null)
 const route = useRoute()
 const tourLanding = computed(() => NAV_DESTINATIONS.some(

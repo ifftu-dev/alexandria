@@ -97,7 +97,7 @@ onMounted(async () => {
       <!-- Team + provenance. The byline opens the owner's profile; the card
            itself is a link to the content, so the byline stops that. -->
       <div class="cc-author">
-        <PersonByline :lead="courseLead(course)" :co="course.co_instructors" role="instructor" linkable />
+        <PersonByline :lead="courseLead(course)" :co="course.co_instructors" role="instructor" linkable presence="bylines" />
         <ProvenanceBadge :provenance="course.provenance" class="cc-author__badge" />
       </div>
     </div>

@@ -32,7 +32,8 @@
     "noClassroomsTitle": "Aucune salle de classe",
     "noClassroomsDescription": "Les salles de classe que votre enfant rejoint apparaissent ici.",
     "unnamedClassroom": "Salle de classe",
-    "roleJoined": "{role} · a rejoint le {date}"
+    "roleJoined": "{role} · a rejoint le {date}",
+    "tabPrivacy": "Confidentialité"
   },
   "requests": {
     "title": "Demandes",

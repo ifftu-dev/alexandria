@@ -32,7 +32,8 @@
     "noClassroomsTitle": "कोई कक्षा नहीं",
     "noClassroomsDescription": "आपका बच्चा जिन कक्षाओं में शामिल होता है वे यहाँ दिखाई देती हैं।",
     "unnamedClassroom": "कक्षा",
-    "roleJoined": "{role} · {date} को शामिल हुआ"
+    "roleJoined": "{role} · {date} को शामिल हुआ",
+    "tabPrivacy": "गोपनीयता"
   },
   "requests": {
     "title": "अनुरोध",

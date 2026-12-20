@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import PresenceDot from '@/components/ui/PresenceDot.vue'
+import { usePresence } from '@/composables/usePresence'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter, useRoute } from 'vue-router'
@@ -214,6 +216,12 @@ const avatarBg = computed(() => activeProfile.value?.color ?? '#4f46e5')
 const activeAvatar = computed(
   () => activeProfile.value?.avatar ?? { kind: 'folio' as const, value: { seed: activeProfile.value?.id || displayName.value || 'alexandria' } },
 )
+
+const presence = usePresence()
+const ownDot = computed(() => {
+  const reach = presence.mine.value?.reach
+  return reach && reach !== 'nobody' ? { kind: 'open' as const, label: t('settings.presence.you') } : null
+})
 </script>
 
 <template>
@@ -455,7 +463,7 @@ const activeAvatar = computed(
       <!-- User avatar with dropdown -->
       <div ref="userMenuRef" class="user-menu relative">
         <button
-          class="flex h-8 w-8 items-center justify-center rounded-full"
+          class="relative flex h-8 w-8 items-center justify-center rounded-full"
           :aria-label="$t('nav.userMenu.ariaLabel', { name: displayName || $t('nav.userMenu.defaultName') })"
           data-tour="profile-menu"
           aria-haspopup="true"
@@ -469,6 +477,8 @@ const activeAvatar = computed(
             :seed="activeProfile?.id || displayName || ''"
             :size="32"
           />
+          <!-- Your own dot, while anyone can see it -->
+          <PresenceDot v-if="ownDot" :state="ownDot" size="sm" style="--presence-ring: var(--app-background)" data-testid="own-presence-dot" />
         </button>
 
         <Transition

@@ -422,10 +422,11 @@ Eight base libp2p protocols (including connection limits) plus seven request-res
 | `{ns}/sentinel-priors/1.0` | Ratified Sentinel adversarial-prior metadata |
 | `{ns}/goal-templates/1.0` | DAO-ratified goal → skill-graph templates (exam/curriculum/job-role) |
 | `{ns}/question-banks/1.0` | DAO-ratified assessment question banks |
+| `{ns}/presence/1.0` | Online status of people who let everyone see their dot (see Online Status below) |
 
 Until domain handlers consume verified committee outcome certificates (§10.2.1), the current implementation still subscribes to and validates the taxonomy, governance, Sentinel prior, goal-template, and question-bank topics, but its handlers reject every inbound message on them before any database read or write, so no rows, sync-log entry, or UI event result.
 
-All 15 topics MUST be subscribed on node startup. In addition, seven
+All 16 topics MUST be subscribed on node startup. In addition, seven
 request-response protocols (libp2p `request-response` + CBOR codec)
 run alongside the gossip mesh and are 1-to-1, not gossip topics:
 `{ns}/vc-fetch/1.0` handles authority-respecting credential
@@ -614,6 +615,9 @@ audience needed to release an outcome. New activity uses
 `guardian_activity_items`. The same stream carries sealed `ApprovalRequest`, `ApprovalUpdate` and
 `ApprovalAnswer` messages.
 
+The `OnlineStatus` and `PresenceRules` requests carry online status and a
+guardian's rules for it; see Online Status below.
+
 #### Help requests on the guardian protocol
 
 **Who can appoint a contact.** The network profile's
@@ -701,6 +705,94 @@ centralized storage. Field-commentary `OpinionPayload` messages on the same
 topic (payloads without `discussion_version`) take a separate handler that
 requires a credential satisfying a pinned subject qualification policy (§14.14.4).
 
+#### Online Status
+
+Online status shows whether a person has Alexandria on screen now and, once
+they leave, their last seen. Each sender's device decides what leaves it: the
+message carries only what the sender's chosen format shows at that moment.
+
+**Status message.** Every channel below carries the same JSON object, version
+2. Unknown fields are refused at every level.
+
+```json
+{"v": 2, "did": "<sender short-form DID>", "sent_at": <unix seconds>, "state": <state>}
+```
+
+| `state.kind` | Fields | Meaning |
+|---|---|---|
+| `open` | `lapse`: `null`, or `{"format": "recently"}`, `{"format": "exact"}`, `{"format": "roughly", "day_ends", "week_ends"}` | Alexandria is on screen. `lapse` says how the last seen shows if heartbeats stop without a goodbye, taking the last heartbeat as the time the person left; `null` shows none |
+| `away` | `seen`: `null` or a bucket | Left. `null` when the last seen is hidden or too old for the format |
+| `withdrawn` | none | Forget my status |
+
+A last seen travels as one bucket:
+
+| `seen.bucket` | Fields | Sent for |
+|---|---|---|
+| `minutes` | `ago` (5 to 55, step 5), `day_ends`, `week_ends` | Roughly, under an hour since a 5-minute step |
+| `today` | `day_ends`, `week_ends` | Roughly, earlier in the sender's calendar day |
+| `this_week` | `week_ends` | Roughly, earlier in the sender's Monday-to-Sunday week |
+| `recently` | none | Just "recently", under a day |
+| `exact` | `at` (a whole minute) | Exact time, up to 30 days |
+
+`day_ends` and `week_ends` are the ends of the sender's local day and week,
+rounded down to a whole UTC hour. The sender works the bucket out again on
+every send as it ages, and stops sending one once the format shows nothing. A
+receiver with no newer status only coarsens a held bucket: minutes count up,
+then become `today`, `this_week` and nothing at the ends the sender gave.
+
+**Channels.** Who receives a status follows the sender's **Who sees my dot**:
+
+| Choice | Channels |
+|---|---|
+| Everyone | `{ns}/presence/1.0` and each active guardian link |
+| People I share with | Each classroom the sender belongs to, as an `OnlineStatus` meta event sealed under the classroom group key, and each active guardian link |
+| Nobody | Nothing. One `withdrawn` goes to each channel reached before |
+
+The presence topic is scoped by the network profile's `protocol_namespace`
+like every other topic. Its payload is `{"status": <status>, "did_document":
+<sender long-form DID>}` in a signed envelope (§6.6) with an empty stake
+address. The envelope key MUST be the `#key-ed25519` of `status.did`, resolved
+through the attached document. On a guardian link, the `OnlineStatus` guardian
+request carries the status sealed under the link key, bound to the purpose
+`guardian-online-status` and the link id. A sender that stops reaching a
+channel sends it one `withdrawn`. On its first round after start, a device
+treats every channel it could reach as reached before.
+
+**Guardian rules.** For a supervised learner, the learner's own choices do not
+apply. Each guardian sends a `PresenceRules` guardian request to the learner's
+device, sealed under the link key and bound to the purpose
+`guardian-presence-rules`, the link id, the rules and the time they were set.
+The rules are an audience (`shared`, `guardian` or `nobody`) and a last seen
+(`hidden`, `recently`, `roughly` or `exact`). Only the learner side of an
+active link accepts them, and newer rules replace older. The guardian's device
+retries undelivered rules every 30 seconds. The learner's device sends under
+the narrowest rules across all its guardians (`nobody` < `guardian` <
+`shared`; `hidden` < `recently` < `roughly` < `exact`). Until any rules arrive
+it uses `shared` with `hidden`. `guardian` reaches only the learner's own
+guardian links. A supervised learner never uses the presence topic.
+
+**Timing.** While on screen a device sends `open` every 45 seconds. A
+receiver counts an `open` for 120 seconds after it was sent. Leaving the
+screen sends `away` at once. While the app runs off screen it repeats its
+last seen every 10 minutes.
+
+**Receiving.** A receiver refuses a status when:
+
+- `v` is not 2;
+- `did` is not the channel's sender: the envelope signer on the presence
+  topic, the sealing member on a classroom, the peer of the guardian link;
+- `sent_at` is more than 5 minutes from the receiver's clock;
+- `sent_at` is not newer than the status held for that DID;
+- it repeats the held open or away state less than 5 seconds after the last
+  one kept;
+- the presence-topic payload exceeds 16 KiB.
+
+A last seen no sender could have produced for that `sent_at` is dropped and
+the rest of the status kept. A device ignores its own statuses. Statuses are
+kept per DID on the receiving device only; they are never synced or included
+in guardian payloads. A viewer who hides their own last seen is shown only who
+is open now.
+
 ### 6.6 Message Envelope
 
 Every signed message on the gossip mesh MUST be wrapped in a `SignedGossipMessage`:
@@ -786,7 +878,7 @@ The first failing step rejects the message. Validation outcomes MUST feed gossip
 
 #### 6.8.3 Per-Topic Parameters
 
-Fourteen of the fifteen signed topics carry per-topic scoring parameters; peer-exchange traffic intentionally bypasses scoring because its payload is unsigned. Five of the privileged-tier topics (taxonomy, Sentinel priors, the reserved plugin-attestation channel, goal templates, question banks) share the strongest `invalid_message_deliveries_weight = -50.0`, while governance carries `-30.0`. Plugin-attestation messages receive transport validation and scoring for compatibility, but the domain layer ignores them and they cannot authorize grading or issuance.
+Fifteen of the sixteen signed topics carry per-topic scoring parameters; peer-exchange traffic intentionally bypasses scoring because its payload is unsigned. Five of the privileged-tier topics (taxonomy, Sentinel priors, the reserved plugin-attestation channel, goal templates, question banks) share the strongest `invalid_message_deliveries_weight = -50.0`, while governance carries `-30.0`. Plugin-attestation messages receive transport validation and scoring for compatibility, but the domain layer ignores them and they cannot authorize grading or issuance.
 
 | Topic | Weight | First Delivery | Invalid Penalty | Invalid Decay |
 |-------|--------|----------------|-----------------|---------------|
@@ -799,7 +891,7 @@ Fourteen of the fifteen signed topics carry per-topic scoring parameters; peer-e
 | Plugins | 0.4 | 1.5 | -15.0 | 0.5 |
 | Catalog | 0.5 | 2.0 | -10.0 | 0.5 |
 | Opinions | 0.4 | 1.5 | -20.0 | 0.5 |
-| Profiles | 0.3 | 1.0 | -5.0 | 0.5 |
+| Profiles, Presence | 0.3 | 1.0 | -5.0 | 0.5 |
 | Peer Exchange | *(no scoring profile — unsigned envelopes)* | | | |
 
 Taxonomy and the active privileged-tier topics share the strongest invalid-message penalty because unauthorized publications on them can corrupt global state. The reserved plugin-attestation topic retains the same score profile until its coordinated protocol retirement. Authoritative values live in `src-tauri/src/p2p/scoring.rs`.

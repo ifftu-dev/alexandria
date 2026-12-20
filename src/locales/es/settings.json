@@ -575,5 +575,114 @@
     "undo": "Deshacer",
     "resetDefault": "Restablecer predeterminado",
     "allHiddenWarning": "Todos los widgets están ocultos. Activa al menos un widget o restablece el diseño predeterminado."
+  },
+  "presence": {
+    "title": "Estado en línea",
+    "intro": "Verde significa que Alexandria está abierta en tu pantalla. Ámbar significa que saliste hace poco.",
+    "legendLabel": "Qué significan los puntos",
+    "openNow": "Abierta ahora",
+    "recommended": "Recomendado",
+    "you": "Apareces como en Alexandria",
+    "seen": {
+      "recently": "Visto recientemente",
+      "minutes": "Visto hace {n} min",
+      "today": "Visto hoy",
+      "thisWeek": "Visto esta semana",
+      "at": "Visto a las {time}",
+      "dayAt": "Visto el {day} a las {time}",
+      "on": "Visto el {when}"
+    },
+    "who": {
+      "title": "Quién ve mi punto",
+      "everyone": "Todos",
+      "everyoneHint": "Cualquiera que vea tu nombre",
+      "shared": "Personas con quienes comparto",
+      "sharedHint": "Compañeros, docentes, familia y personas con quienes has chateado",
+      "nobody": "Nadie",
+      "nobodyHint": "Sin punto, en ningún sitio"
+    },
+    "format": {
+      "title": "Cómo se muestra mi última conexión",
+      "hint": "Los demás nunca ven más de lo que eliges aquí. Pasada una semana, solo Hora exacta se muestra, como fecha.",
+      "roughly": "Aproximada",
+      "roughlyExample": "“Visto hace 15 min”, “Visto hoy”, “Visto esta semana”",
+      "recently": "Solo “recientemente”",
+      "recentlyExample": "“Visto recientemente”",
+      "exact": "Hora exacta",
+      "exactExample": "“Visto a las 14:32”, “Visto el 12 dic”",
+      "hidden": "Oculta",
+      "hiddenExample": "Sin última conexión. El punto verde sigue apareciendo.",
+      "noDot": "Sin punto",
+      "sampleA": "Tomás",
+      "sampleB": "Marta"
+    },
+    "hide": {
+      "title": "Ocultar mi última conexión",
+      "hint": "Tu punto verde sigue apareciendo mientras estás aquí.",
+      "reciprocal": "Funciona en ambos sentidos. No verás cuándo estuvieron otros por última vez. Seguirás viendo quién está ahora."
+    },
+    "places": {
+      "title": "Mostrar los puntos de otras personas en",
+      "reset": "Restablecer",
+      "members": "Miembros del aula",
+      "chat": "Chat del aula",
+      "tutoring": "Tutoría en vivo",
+      "team": "Equipo docente",
+      "guardian": "Vínculos de tutela",
+      "discussions": "Autores de debates",
+      "bylines": "Autores de cursos",
+      "search": "Resultados de búsqueda"
+    },
+    "guardian": {
+      "title": "Estado en línea de {child}",
+      "intro": "Tú eliges quién ve cuándo {child} está en Alexandria. {child} no puede cambiarlo.",
+      "who": "Quién ve el punto de {child}",
+      "shared": "Compañeros, docentes y tú",
+      "sharedHint": "Personas de las clases y sesiones de {child}",
+      "only": "Solo tú",
+      "onlyHint": "Nadie más ve el punto de {child}",
+      "format": "Cómo se muestra la última conexión de {child}",
+      "formatHint": "Lo que ven los demás cuando {child} sale de Alexandria.",
+      "sample": "Los demás ven: {child} · {label}",
+      "sampleNone": "Los demás no ven ningún punto cuando {child} sale.",
+      "locked": "{child} ve estas opciones en Ajustes pero no puede cambiarlas.",
+      "saveError": "No se pudo guardar esta opción. Inténtalo de nuevo."
+    },
+    "child": {
+      "setBy": "Elegido por {guardian}",
+      "whoShared": "Compañeros, docentes y {guardian}",
+      "whoOnly": "Solo {guardian}",
+      "canSee": "{who} pueden ver cuándo estás en Alexandria.",
+      "nobodySees": "Nadie puede ver cuándo estás en Alexandria.",
+      "seenLike": "Ven tu última conexión así:",
+      "hidden": "Tu última conexión está oculta.",
+      "ask": "¿Quieres cambiarlo? Pídeselo a {guardian}.",
+      "yourGuardian": "tu tutor"
+    },
+    "tour": {
+      "sample": "Los demás ven: {label}",
+      "onlyGreen": "Los demás solo ven tu punto verde.",
+      "same": "Igual para todos los hijos",
+      "whoTheirs": "Quién ve su punto",
+      "formatTheirs": "Cómo se muestra su última conexión",
+      "noDotChild": "Sin punto cuando salen. El verde sigue apareciendo mientras están aquí.",
+      "whoSees": "Quién ve",
+      "lastSeen": "Última conexión",
+      "sharedShort": "Compañeros, docentes, tú",
+      "changeLater": "Puedes cambiarlo cuando quieras en Ajustes.",
+      "changeLaterGuardian": "Puedes cambiarlo cuando quieras en la pestaña Privacidad de cada hijo."
+    },
+    "header": {
+      "status": "Estado: {who}",
+      "lastSeen": "Última conexión: {format}",
+      "hiddenLastSeen": "Última conexión oculta",
+      "change": "Cambiar"
+    },
+    "team": {
+      "title": "Equipo docente",
+      "lead": "Instructor principal",
+      "co": "Coinstructor",
+      "instructor": "Instructor"
+    }
   }
 }

@@ -32,7 +32,8 @@
     "noClassroomsTitle": "తరగతి గదులు లేవు",
     "noClassroomsDescription": "మీ పిల్లవాడు చేరే తరగతి గదులు ఇక్కడ కనిపిస్తాయి.",
     "unnamedClassroom": "తరగతి గది",
-    "roleJoined": "{role} · చేరారు {date}"
+    "roleJoined": "{role} · చేరారు {date}",
+    "tabPrivacy": "గోప్యత"
   },
   "requests": {
     "title": "అభ్యర్థనలు",

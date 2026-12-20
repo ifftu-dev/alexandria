@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { useMotion } from '@/composables/useMotion'
 
 interface Tab {
   key: string
@@ -42,6 +43,36 @@ function onKeydown(event: KeyboardEvent, index: number) {
   emit('update:modelValue', tab.key)
   void nextTick(() => list.value?.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus())
 }
+
+/** The nearest box that scrolls sideways, starting at the tab row itself. */
+function sidewaysScroller(from: HTMLElement): HTMLElement | null {
+  for (let node: HTMLElement | null = from; node; node = node.parentElement) {
+    const overflow = getComputedStyle(node).overflowX
+    if ((overflow === 'auto' || overflow === 'scroll') && node.scrollWidth > node.clientWidth) return node
+  }
+  return null
+}
+
+const { reduced } = useMotion()
+/**
+ * On a narrow screen the tab row scrolls sideways; keep the selected tab in
+ * view there. Only the row moves, never the page.
+ */
+function revealSelected() {
+  const row = list.value
+  const tab = row?.querySelector<HTMLElement>('[aria-selected="true"]')
+  const scroller = row && tab ? sidewaysScroller(row) : null
+  if (!scroller || !tab) return
+  const box = scroller.getBoundingClientRect()
+  const at = tab.getBoundingClientRect()
+  const margin = 16
+  let shift = 0
+  if (at.left < box.left + margin) shift = at.left - box.left - margin
+  else if (at.right > box.right - margin) shift = at.right - box.right + margin
+  if (shift) scroller.scrollBy({ left: shift, behavior: reduced.value ? 'auto' : 'smooth' })
+}
+watch(() => props.modelValue, () => { void nextTick(revealSelected) })
+onMounted(revealSelected)
 </script>
 
 <template>

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import PresenceDot from '@/components/ui/PresenceDot.vue'
+import { usePresence } from '@/composables/usePresence'
 import { ref, computed, onMounted, onBeforeUnmount, nextTick, watch, defineComponent, h, type PropType } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
@@ -80,17 +82,25 @@ const MemberList = defineComponent({
   },
   setup(props) {
     const { t } = useI18n()
+    const { presenceFor: dotFor } = usePresence()
+    // The member's last seen (or Open now) under their name.
+    function presenceLabel(did: string) {
+      const dot = dotFor(did, 'members')
+      return dot ? h('span', { class: 'ps-[1.875rem] text-[11px] leading-tight text-muted-foreground truncate', 'data-testid': 'presence-label' }, dot.label) : null
+    }
     // Each member by name, else @username, else the neutral role label.
     function roleSection(label: string, filtered: readonly ClassroomMember[]) {
       if (filtered.length === 0) return null
       return h('div', { class: 'mb-3' }, [
         h('div', { class: 'text-xs text-muted-foreground mb-2' }, label),
         ...filtered.map((m) =>
-          h('div', { key: m.did, class: 'flex min-w-0 items-center py-1.5' }, [
+          h('div', { key: m.did, class: 'flex min-w-0 flex-col py-1.5' }, [
             h(PersonByline, {
-              lead: { display_name: m.display_name, username: m.username ?? null },
+              lead: { did: m.did, display_name: m.display_name, username: m.username ?? null },
               role: m.role === 'owner' ? 'owner' : 'member',
+              presence: 'members',
             }),
+            presenceLabel(m.did),
           ]),
         ),
       ])
@@ -115,6 +125,7 @@ const MemberList = defineComponent({
 const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
+const { presenceFor } = usePresence()
 const classroomId = computed(() => route.params.id as string)
 
 const {
@@ -494,8 +505,9 @@ watch(removedClassroomId, (id) => {
             :class="compactMessages ? 'py-0.5' : 'py-1'"
           >
             <!-- Avatar -->
-            <div class="w-8 h-8 rounded-full bg-primary/15 flex items-center justify-center text-sm font-semibold text-primary-text flex-shrink-0 mt-0.5">
+            <div class="relative w-8 h-8 rounded-full bg-primary/15 flex items-center justify-center text-sm font-semibold text-primary-text flex-shrink-0 mt-0.5">
               {{ senderInitial(msg.sender_did, msg.sender_name) }}
+              <PresenceDot v-if="presenceFor(msg.sender_did, 'chat')" :state="presenceFor(msg.sender_did, 'chat')!" size="sm" style="--presence-ring: var(--app-background)" />
             </div>
 
             <div class="flex-1 min-w-0">

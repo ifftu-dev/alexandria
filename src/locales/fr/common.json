@@ -245,6 +245,14 @@
       "guardianProfile": {
         "title": "Votre propre apprentissage",
         "body": "Votre menu de profil passe en mode Apprenant, ouvre l’aide et relance cette visite."
+      },
+      "learnerPresence": {
+        "title": "Votre point en ligne",
+        "body": "Vert signifie qu’Alexandria est ouverte sur votre écran. Nous avons choisi des réglages raisonnables. Modifiez-les si vous le souhaitez."
+      },
+      "guardianPresence": {
+        "title": "Le point en ligne de vos enfants",
+        "body": "Choisissez qui voit quand vos enfants sont sur Alexandria. Ils ne peuvent pas le modifier."
       }
     },
     "concepts": {
