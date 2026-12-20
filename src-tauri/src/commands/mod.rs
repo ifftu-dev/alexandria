@@ -62,6 +62,7 @@ pub mod meaning_search;
 pub mod network;
 pub mod notifications;
 pub mod opinions;
+pub mod opportunities;
 pub mod package_attempts;
 pub mod package_cmi5;
 pub mod package_launches;

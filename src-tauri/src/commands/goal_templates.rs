@@ -42,12 +42,29 @@ pub struct GoalTemplate {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum GoalInput {
-    Exam { key: String },
-    Curriculum { board: String, grade: String },
-    JobRole { key: String },
-    JdText { text: String },
-    LearningGoal { text: String },
-    JdLink { url: String },
+    Exam {
+        key: String,
+    },
+    Curriculum {
+        board: String,
+        grade: String,
+    },
+    JobRole {
+        key: String,
+    },
+    JdText {
+        text: String,
+    },
+    LearningGoal {
+        text: String,
+    },
+    JdLink {
+        url: String,
+    },
+    /// An opening this device keeps: every skill it asks for.
+    Opportunity {
+        opportunity_id: String,
+    },
 }
 
 /// One extracted candidate skill for the confirm-suggestions step.
@@ -272,6 +289,24 @@ async fn fetch_jd_text(url: &str) -> Result<String, String> {
     Ok(strip_html(&String::from_utf8_lossy(&bytes)))
 }
 
+/// An opening's goal: its title and organisation, and every skill in every
+/// requirement group. The learning path is the planner's as for any goal.
+pub(crate) fn resolve_opportunity(conn: &Connection, id: &str) -> Result<GoalResolution, String> {
+    let opportunity = crate::commands::opportunities::get(conn, id)?
+        .ok_or_else(|| "not_found: no such opportunity on this device".to_string())?;
+    let goal_skill_ids = opportunity.skill_ids();
+    if goal_skill_ids.is_empty() {
+        return Err("invalid_input: the opening asks for no skills".into());
+    }
+    Ok(GoalResolution {
+        label: format!("{} · {}", opportunity.title, opportunity.organisation),
+        goal_skill_ids,
+        suggestions: Vec::new(),
+        taxonomy_version: None,
+        resolution_provenance: "opportunity".into(),
+    })
+}
+
 #[tauri::command]
 pub async fn resolve_goal(
     state: State<'_, AppState>,
@@ -316,6 +351,9 @@ pub async fn resolve_goal(
                         result.label = text.trim().chars().take(160).collect();
                         result.resolution_provenance = "goal_parsed".into();
                         Ok(result)
+                    }
+                    GoalInput::Opportunity { opportunity_id } => {
+                        resolve_opportunity(conn, &opportunity_id)
                     }
                     GoalInput::JdLink { .. } => unreachable!("handled above"),
                 }
