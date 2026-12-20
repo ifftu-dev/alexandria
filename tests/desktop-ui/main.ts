@@ -273,7 +273,15 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
   const seed = params.get('history')
   const searchHistory = seed === 'some' || seed === 'none' ? withSearchHistory(surfaces, seed) : null
   const { withCommunity } = await import('./communityBackend')
-  const baseInvoke = withCommunity(searchHistory?.invoke ?? surfaces.invoke, params.get('community'))
+  const { withOpportunities, opportunityGoal } = await import('./opportunitiesBackend')
+  // `?opportunities=filled|empty|failed|gone|offline`: see `opportunitiesBackend.ts`.
+  const opportunityScenario = params.get('opportunities')
+  const baseInvoke = withOpportunities(withCommunity(searchHistory?.invoke ?? surfaces.invoke, params.get('community')), opportunityScenario)
+  if (opportunityScenario === 'filled') {
+    const settings = await baseInvoke('list_settings') as { key: string; current_value: string }[]
+    const targets = JSON.parse(settings.find(entry => entry.key === 'learner.targets')?.current_value ?? '[]') as unknown[]
+    await baseInvoke('set_setting', { key: 'learner.targets', value: JSON.stringify([opportunityGoal(), ...targets]) })
+  }
   // `?skills=full|empty`: a learner with earned and self-reported skills (or none) on the real skill pages.
   const skillsData = params.get('skills')
   const instructorCalls: import('./instructorScreensBackend').InstructorScreensCall[] = []
@@ -361,6 +369,14 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
         { path: '/profile', name: 'my-profile', component: () => import('@/pages/ProfileMe.vue') },
       ] : [{ path: '/skills', name: 'skills', component: page }],
       { path: '/safety/help', name: 'safety-help', component: () => import('@/pages/safety/Help.vue') },
+      ...opportunityScenario ? [
+        { path: '/opportunities', name: 'opportunities', component: () => import('@/pages/opportunities/Index.vue') },
+        { path: '/opportunities/open', name: 'opportunity-open', component: () => import('@/pages/opportunities/Detail.vue'), props: { opening: true } },
+        { path: '/opportunities/:id', name: 'opportunity', component: () => import('@/pages/opportunities/Detail.vue') },
+        { path: '/opportunities/:id/gap', name: 'opportunity-gap', component: () => import('@/pages/opportunities/Gap.vue') },
+        { path: '/settings/organisations/:org/openings', name: 'org-openings', component: () => import('@/pages/opportunities/OrgOpenings.vue') },
+        { path: '/settings/organisations', name: 'settings-organisations', component: page },
+      ] : [],
       { path: '/network', name: 'network-status', component: page },
       { path: '/interview-call/:id', name: 'interview-call', component: () => import('@/pages/tutoring/Session.vue') },
       { path: '/interviews/:id', name: 'interview-session', component: () => import('@/pages/interviews/Session.vue') },
@@ -398,7 +414,9 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
   await router.push(initialPath)
   if (usesAppLayout) {
     const { default: AppLayout } = await import('@/layouts/AppLayout.vue')
-    createApp({ render: () => h(AppLayout, null, { default: () => h(RouterView) }) }).use(i18n).use(router).mount('#app')
+    // The link question sheet App.vue mounts, for opportunity links.
+    const LinkConfirm = opportunityScenario ? (await import('@/components/organisations/InterviewLinkConfirm.vue')).default : null
+    createApp({ render: () => [h(AppLayout, null, { default: () => h(RouterView) }), LinkConfirm ? h(LinkConfirm) : null] }).use(i18n).use(router).mount('#app')
   } else if (screen === 'system-settings') {
     createApp({ render: () => h('main', { class: 'h-dvh' }, [h(RouterView)]) }).use(i18n).use(router).mount('#app')
   } else {
