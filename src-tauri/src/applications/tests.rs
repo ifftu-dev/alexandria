@@ -13,7 +13,7 @@ use crate::domain::application::{NoShowState, SharePhase, SignatureState};
 use crate::profile::operations::ProfileOperations;
 use crate::settings::{registry::keys, SettingsStore};
 
-const HOLDER: &str = "did:key:z6MkHolder";
+const HOLDER: &str = "did:peer:4zQmV4euD3wSeUjjfYo8C5mVSLFFBkSDg7RNuAkrQAcWoZEA";
 const ORG: &str = "11111111-1111-4111-8111-111111111111";
 const LISTING: &str = "22222222-2222-4222-8222-222222222222";
 
@@ -734,12 +734,81 @@ fn signed_feedback(record: &Value, proof: &Value) -> Value {
            "signature": {"record": record, "proof": proof}})
 }
 
-#[tokio::test]
-async fn feedback_cloud_signs_today_shows_as_signed_with_its_signer_not_confirmed() {
-    let f = Fixture::new(true).await;
-    let (id, _) = f.submitted().await;
+impl Fixture {
+    /// The opening the application was made to, as stored from its listing:
+    /// the organisation's domain and the DID its listing named.
+    async fn listing_names(&self, domain: &str, org_did: Option<&str>) {
+        let (domain, org_did) = (domain.to_string(), org_did.map(str::to_string));
+        self.ctx()
+            .db("test.opportunity", move |c| {
+                c.execute(
+                    "INSERT INTO opportunities (id, cloud_origin, org_id, listing_id, version_id, \
+                     revision, organisation, title, details_json, stages_json, groups_json, \
+                     notices_json, domain, source, opened_at, refreshed_at, org_did) \
+                     VALUES ('opp-1', 'https://c.example', 'org', 'listing', 'v1', 1, 'Org', \
+                     'Engineer', '{}', '[]', '[]', '[]', ?1, 'link', 'now', 'now', ?2)",
+                    rusqlite::params![domain, org_did],
+                )
+                .map(drop)
+                .map_err(|e| e.to_string())
+            })
+            .await
+            .unwrap();
+    }
+
+    /// The domain's descriptor, as this device last fetched it.
+    async fn domain_publishes(&self, descriptor: alexandria_verify::org::OrgDescriptor) {
+        self.ctx()
+            .db("test.descriptor", move |c| {
+                crate::org_trust::store(c, &descriptor, chrono::Utc::now().timestamp())
+            })
+            .await
+            .unwrap();
+    }
+}
+
+/// The Cloud's own feedback vector: signed by its hosted organisation's
+/// did:peer:4, which the organisation's TXT record lists.
+fn cloud_vector() -> (Value, alexandria_verify::org::OrgDescriptor) {
     let signed: Value =
         serde_json::from_str(include_str!("testdata/cloud_signed_feedback.json")).unwrap();
+    let descriptor = crate::org_trust::descriptor_from_records(
+        signed["domain"].as_str().unwrap(),
+        &[signed["txt"].as_str().unwrap().to_string()],
+    )
+    .unwrap();
+    (signed, descriptor)
+}
+
+#[tokio::test]
+async fn feedback_the_cloud_signs_is_the_organisations_when_its_listing_named_the_signer() {
+    let f = Fixture::new(true).await;
+    let (id, _) = f.submitted().await;
+    let (signed, descriptor) = cloud_vector();
+    let signer = signed["proof"]["verificationMethod"].as_str().unwrap();
+    f.listing_names("cloud-org.example", Some(signer)).await;
+    f.domain_publishes(descriptor).await;
+    f.portal.lock().unwrap().feedback = Some(signed_feedback(&signed["record"], &signed["proof"]));
+    let (detail, _) = sync(f.ctx(), &id).await.unwrap();
+    let feedback = detail.feedback.unwrap();
+    assert_eq!(feedback.signature, SignatureState::Verified);
+    assert_eq!(
+        feedback.signed_by.as_deref(),
+        Some("Cloud Vector Organisation")
+    );
+    assert_eq!(feedback.signed_domain.as_deref(), Some("cloud-org.example"));
+}
+
+#[tokio::test]
+async fn feedback_from_a_signer_the_listing_did_not_name_is_not_confirmed() {
+    let f = Fixture::new(true).await;
+    let (id, _) = f.submitted().await;
+    let (signed, descriptor) = cloud_vector();
+    let other =
+        crate::credentials::Issuer::from_key(ed25519_dalek::SigningKey::from_bytes(&[8; 32]));
+    f.listing_names("cloud-org.example", Some(other.did().as_str()))
+        .await;
+    f.domain_publishes(descriptor).await;
     f.portal.lock().unwrap().feedback = Some(signed_feedback(&signed["record"], &signed["proof"]));
     let (detail, _) = sync(f.ctx(), &id).await.unwrap();
     let feedback = detail.feedback.unwrap();
@@ -770,18 +839,15 @@ async fn feedback_signed_with_a_key_the_domain_lists_is_signed_by_the_organisati
         "criteria": [{"skillId": "sk_rust", "shownLevel": 2, "askedLevel": 3,
                       "result": "partly", "evidence": "Needed one hint."}]});
     let proof = org::sign(&record, "acme.example", &key, "2026-12-22T10:00:00Z").unwrap();
-    let descriptor = org::OrgDescriptor {
+    f.listing_names("acme.example", Some(&proof.verification_method))
+        .await;
+    f.domain_publishes(org::OrgDescriptor {
         format: org::DESCRIPTOR_FORMAT.into(),
         domain: "acme.example".into(),
         name: "Acme Robotics".into(),
         keys: vec![proof.verification_method.clone()],
-    };
-    f.ctx()
-        .db("test.descriptor", move |c| {
-            crate::org_trust::store(c, &descriptor, chrono::Utc::now().timestamp())
-        })
-        .await
-        .unwrap();
+    })
+    .await;
     f.portal.lock().unwrap().feedback = Some(signed_feedback(
         &record,
         &serde_json::to_value(&proof).unwrap(),

@@ -23,14 +23,15 @@
 //! # The proof
 //!
 //! Everything a directory holds about a person is answered only to that person,
-//! so each read carries a signature over `METHOD\npath\ntimestamp` made with
-//! the key behind the DID. A DID is public — it is published to a talent index
+//! so each read carries a signature over `METHOD\npath\ntimestamp\nnonce` made
+//! with the key behind the DID ([`Holder`]). A DID is public — it is published to a talent index
 //! on purpose — so an endpoint keyed by DID alone would tell anybody who had
 //! seen a listing who was asking about that person and who had looked at them.
 //!
-//! The same property that makes this work is why there is no account: the key
-//! resolves out of the `did:key` itself, so a directory needs to store nothing
-//! about the holder in order to authenticate them.
+//! The same property that makes this work is why there is no account: each
+//! request also carries the long-form `did:peer:4` the short DID commits to by
+//! hash, and the key resolves out of that, so a directory needs to store
+//! nothing about the holder in order to authenticate them.
 
 use crate::credentials::Issuer;
 use crate::profile::scope::ProfileState as State;
@@ -41,7 +42,7 @@ use crate::db::executor::DatabaseWorkload;
 use crate::AppState;
 
 pub use crate::cloud::Directory;
-pub(crate) use crate::cloud::{directories_db, nonce, proof, signed_get};
+pub(crate) use crate::cloud::{directories_db, signed_get, Holder};
 
 /// One entry in a directory's record of who looked at this person.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -100,10 +101,12 @@ pub async fn fetch_access_log(
     state: State<'_, AppState>,
 ) -> Result<PullResult<AccessEntry>, String> {
     let dirs = directories(&state).await?;
-    let (sk, did) = Issuer::from_keystore(&state.keystore)
-        .await
-        .map_err(|e| e.to_string())?
-        .into_hybrid_parts();
+    let holder = Holder::from(
+        Issuer::from_keystore(&state.keystore)
+            .await
+            .map_err(|e| e.to_string())?,
+    );
+    let did = holder.did().clone();
     let client = crate::cloud::client()?;
 
     let mut items = Vec::new();
@@ -111,7 +114,7 @@ pub async fn fetch_access_log(
 
     for dir in &dirs {
         let path = format!("/api/cohorts/access-log/{}", did.as_str());
-        match signed_get(&client, dir, sk.ed25519(), &path).await {
+        match signed_get(&client, dir, &holder, &path).await {
             Ok(value) => {
                 let rows: Vec<serde_json::Value> = value
                     .get("accesses")
@@ -167,10 +170,12 @@ pub struct Grant {
 #[tauri::command]
 pub async fn fetch_visibility(state: State<'_, AppState>) -> Result<PullResult<Grant>, String> {
     let dirs = directories(&state).await?;
-    let (sk, did) = Issuer::from_keystore(&state.keystore)
-        .await
-        .map_err(|e| e.to_string())?
-        .into_hybrid_parts();
+    let holder = Holder::from(
+        Issuer::from_keystore(&state.keystore)
+            .await
+            .map_err(|e| e.to_string())?,
+    );
+    let did = holder.did().clone();
     let client = crate::cloud::client()?;
 
     let mut items = Vec::new();
@@ -178,7 +183,7 @@ pub async fn fetch_visibility(state: State<'_, AppState>) -> Result<PullResult<G
 
     for dir in &dirs {
         let path = format!("/api/cohorts/visibility/{}", did.as_str());
-        match signed_get(&client, dir, sk.ed25519(), &path).await {
+        match signed_get(&client, dir, &holder, &path).await {
             Ok(value) => {
                 let rows: Vec<serde_json::Value> = value
                     .get("grants")
@@ -327,15 +332,8 @@ pub async fn publish_listing(state: State<'_, AppState>) -> Result<(), String> {
 mod tests {
     use super::*;
     use crate::cloud;
-    use crate::crypto::did::test_did as derive_did_key;
     use crate::db::Database;
     use crate::settings::{registry::keys, SettingsStore};
-    use base64::Engine;
-    use ed25519_dalek::SigningKey;
-
-    fn key() -> SigningKey {
-        SigningKey::from_bytes(&[7u8; 32])
-    }
 
     /// Every entry keeps what kind of access it records; only a console
     /// view names a role.
@@ -362,126 +360,6 @@ mod tests {
         assert_eq!(viewed.kind, "console_view");
         assert_eq!(viewed.role.as_deref(), Some("instructor"));
         assert_eq!(viewed.module_id.as_deref(), Some("m1"));
-    }
-
-    /// The proof the directory checks is a signature over the exact challenge
-    /// it reconstructs. Pinned here because the two halves live in different
-    /// repositories, and a format described in prose in both of them drifts.
-    #[test]
-    fn a_proof_verifies_against_the_challenge_the_server_rebuilds() {
-        use ed25519_dalek::Verifier;
-
-        let sk = key();
-        let encoded = proof(
-            &sk,
-            "GET",
-            "/api/cohorts/access-log/did:key:zAbc",
-            1_786_600_000,
-            "n0nce",
-        );
-        let sig_bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
-            .decode(encoded.as_bytes())
-            .expect("proofs are unpadded url-safe base64");
-        let sig = ed25519_dalek::Signature::from_bytes(&sig_bytes.try_into().unwrap());
-
-        let rebuilt = "GET\n/api/cohorts/access-log/did:key:zAbc\n1786600000\nn0nce";
-        assert!(sk.verifying_key().verify(rebuilt.as_bytes(), &sig).is_ok());
-    }
-
-    /// The same pinning for the two methods that change something.
-    ///
-    /// `holder_release` signs a POST to send evidence and a DELETE to take it
-    /// back, and the service binds a proof to its method precisely so that one
-    /// cannot be replayed as the other. A release replayable as a withdrawal —
-    /// or worse, the reverse — would be a proof that does the opposite of what
-    /// the person holding it intended.
-    #[test]
-    fn a_release_and_a_withdrawal_verify_against_what_the_server_rebuilds() {
-        use ed25519_dalek::Verifier;
-
-        let sk = key();
-        let path = "/api/runs/0b1e9f4a-0000-4000-8000-000000000000/evidence";
-
-        for method in ["POST", "DELETE"] {
-            let encoded = proof(&sk, method, path, 1_786_600_000, "n0nce");
-            let sig_bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
-                .decode(encoded.as_bytes())
-                .expect("proofs are unpadded url-safe base64");
-            let sig = ed25519_dalek::Signature::from_bytes(&sig_bytes.try_into().unwrap());
-
-            let rebuilt = format!("{method}\n{path}\n1786600000\nn0nce");
-            assert!(
-                sk.verifying_key().verify(rebuilt.as_bytes(), &sig).is_ok(),
-                "{method} proof did not verify against the challenge the service rebuilds"
-            );
-        }
-    }
-
-    /// Two identical requests must not sign identically.
-    ///
-    /// Ed25519 is deterministic, and the service refuses a proof it has already
-    /// seen. Without a per-request nonce, a release sent in several batches
-    /// signs the same bytes every time and every batch after the first is
-    /// refused as a replay — at the moment somebody is contesting a flag.
-    #[test]
-    fn the_same_request_twice_produces_different_proofs() {
-        let sk = key();
-        let path = "/api/runs/abc/evidence";
-        assert_ne!(
-            proof(&sk, "POST", path, 1, &nonce()),
-            proof(&sk, "POST", path, 1, &nonce()),
-            "asking twice must not look like a replay"
-        );
-    }
-
-    /// And a nonce is a value used once, not a constant.
-    #[test]
-    fn a_nonce_does_not_repeat() {
-        assert_ne!(nonce(), nonce());
-    }
-
-    /// Sending and taking back are different acts and must not share a proof.
-    #[test]
-    fn a_proof_is_specific_to_its_method() {
-        let sk = key();
-        let path = "/api/runs/abc/evidence";
-        assert_ne!(
-            proof(&sk, "POST", path, 1, "n"),
-            proof(&sk, "DELETE", path, 1, "n"),
-            "a proof to release must not also withdraw"
-        );
-    }
-
-    #[test]
-    fn a_proof_is_specific_to_its_path() {
-        let sk = key();
-        let a = proof(&sk, "GET", "/api/a", 1, "n");
-        let b = proof(&sk, "GET", "/api/b", 1, "n");
-        assert_ne!(a, b, "a proof for one path must not open another");
-    }
-
-    #[test]
-    fn a_proof_is_specific_to_its_moment() {
-        let sk = key();
-        assert_ne!(
-            proof(&sk, "GET", "/api/a", 1, "n"),
-            proof(&sk, "GET", "/api/a", 2, "n")
-        );
-    }
-
-    /// Only the holder's own key produces a proof their DID accepts.
-    #[test]
-    fn another_key_produces_a_different_proof() {
-        let mine = key();
-        let theirs = SigningKey::from_bytes(&[9u8; 32]);
-        assert_ne!(
-            proof(&mine, "GET", "/api/a", 1, "n"),
-            proof(&theirs, "GET", "/api/a", 1, "n")
-        );
-        assert_ne!(
-            derive_did_key(&mine).as_str(),
-            derive_did_key(&theirs).as_str()
-        );
     }
 
     #[test]

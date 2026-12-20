@@ -1,35 +1,25 @@
-//! The organisation's signature on received interview feedback, as far as
-//! the record and its proof alone can settle it.
+//! The organisation's signature on received interview feedback.
 //!
 //! An organisation proof (`alexandria_verify::org`) is a detached JWS over
-//! the record, bound to a domain and the key that signed. It counts as the
-//! organisation's only when that domain's `_alexandria` record lists the key;
-//! domains list `did:peer:4` keys (ADR 0010). A proof made with a `did:key`
-//! can still be checked under its own key, which shows the record is the one
-//! that key signed, but no domain record can list that key, so the signer is
-//! never confirmed as the organisation.
+//! the record, bound to a domain and the short-form `did:peer:4` that signed
+//! (ADR 0010). It counts as the organisation's only when that domain's
+//! `_alexandria` record lists the DID, the signature verifies under it, and it
+//! is the DID the listing named for the organisation (`organisationIdentity`).
 
-use alexandria_verify::org::{self, OrgProof};
-use ed25519_dalek::Verifier as _;
+use alexandria_verify::org::{self, OrgDescriptor, OrgProof};
 use serde_json::Value;
 
 /// The format of the interview record an organisation signs.
 pub const RECORD_FORMAT: &str = "alexandria-interview-feedback-v1";
 
-/// The JWS header every organisation proof carries.
-const JWS_HEADER_JSON: &str = r#"{"alg":"EdDSA","b64":false,"crit":["b64"]}"#;
-
 /// What the record and proof say before the organisation's domain is asked.
 #[derive(Debug, PartialEq)]
 pub enum Precheck {
     /// Not the organisation's record: unreadable, another format, another
-    /// organisation's domain, or a signature that does not verify.
+    /// organisation's domain, or a signer that is not a short-form
+    /// `did:peer:4`.
     Failed,
-    /// The signature verifies under the `did:key` it names. It is the
-    /// organisation's only if that is the DID the Cloud names for the
-    /// opening's organisation and `domain`'s record lists it ([`bound`]).
-    SignerUnconfirmed { signer: String, domain: String },
-    /// A `did:peer:4` proof: ask `domain` whether it lists the key.
+    /// Ask `domain` whether it lists the signer, then [`conclude`].
     AskDomain { proof: OrgProof, domain: String },
 }
 
@@ -45,73 +35,40 @@ pub fn precheck(record: &Value, proof: Value, expected_domain: Option<&str>) -> 
     if record.get("format").and_then(Value::as_str) != Some(RECORD_FORMAT)
         || expected_domain.is_some_and(|e| e != domain)
         || record.get("audience").and_then(Value::as_str) != Some(&org::audience(&domain))
+        || !alexandria_verify::did::is_short_peer_did_4(&proof.verification_method)
     {
         return Precheck::Failed;
     }
-    if alexandria_verify::did::is_short_peer_did_4(&proof.verification_method) {
-        return Precheck::AskDomain { proof, domain };
+    Precheck::AskDomain { proof, domain }
+}
+
+/// What the domain's answer makes of the record.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Concluded {
+    /// Signed by the DID the listing named, which the domain lists.
+    Verified,
+    /// The signature holds under a key the domain lists, but not the one the
+    /// listing named for the organisation (or the listing named none).
+    Unconfirmed,
+    Failed,
+}
+
+/// Judge `record` against the `descriptor` its proof's domain publishes.
+/// `org_did` is the organisation's DID bound from the listing.
+pub fn conclude(
+    record: &Value,
+    proof: &OrgProof,
+    descriptor: &OrgDescriptor,
+    org_did: Option<&str>,
+) -> Concluded {
+    if org::verify(record, proof, descriptor).is_err() {
+        return Concluded::Failed;
     }
-    if did_key_signature_holds(record, &proof) {
-        Precheck::SignerUnconfirmed {
-            signer: proof.verification_method,
-            domain,
-        }
+    if org_did.is_some_and(|did| did == proof.verification_method) {
+        Concluded::Verified
     } else {
-        Precheck::Failed
+        Concluded::Unconfirmed
     }
-}
-
-/// Whether a `did:key` signer is the organisation's: the DID the Cloud named
-/// for the opening's organisation (`expected`), and listed by the
-/// organisation's own domain record. The Cloud's word alone is not enough,
-/// and neither is a key the domain lists for some other signer.
-pub(crate) fn bound(
-    signer: &str,
-    expected: Option<&str>,
-    record: Option<&crate::org_trust::DomainRecord>,
-) -> bool {
-    expected == Some(signer) && record.is_some_and(|r| r.lists(signer))
-}
-
-/// Whether `proof` is a valid organisation proof over `record` under the
-/// Ed25519 key its `did:key` verification method encodes.
-fn did_key_signature_holds(record: &Value, proof: &OrgProof) -> bool {
-    let Some(multibase) = proof.verification_method.strip_prefix("did:key:") else {
-        return false;
-    };
-    let Ok(key) = alexandria_verify::did::decode_ed25519_multibase(multibase) else {
-        return false;
-    };
-    let Some((header_b64, sig_b64)) = proof.jws.split_once("..") else {
-        return false;
-    };
-    if alexandria_verify::vc::sign::b64url_decode(header_b64).as_deref()
-        != Some(JWS_HEADER_JSON.as_bytes())
-    {
-        return false;
-    }
-    let Some(sig) = alexandria_verify::vc::sign::b64url_decode(sig_b64)
-        .and_then(|b| <[u8; 64]>::try_from(b).ok())
-    else {
-        return false;
-    };
-    // The same bytes `org::sign` signs: the header, a dot, and the JCS form
-    // of the payload bound to its domain, key and time.
-    let bound = serde_json::json!({
-        "created": proof.created,
-        "domain": proof.domain,
-        "payload": record,
-        "verificationMethod": proof.verification_method,
-    });
-    let Ok(canonical) = alexandria_verify::vc::canonicalize::canonicalize(&bound) else {
-        return false;
-    };
-    let mut input = Vec::with_capacity(header_b64.len() + 1 + canonical.len());
-    input.extend_from_slice(header_b64.as_bytes());
-    input.push(b'.');
-    input.extend_from_slice(&canonical);
-    key.verify(&input, &ed25519_dalek::Signature::from_bytes(&sig))
-        .is_ok()
 }
 
 #[cfg(test)]
@@ -119,63 +76,98 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    /// An interview record and proof made by Cloud's signing path
-    /// (`org_identity::OrgSigner::sign`, which calls `org::sign` of the
-    /// Cloud's `alexandria-verify` with the organisation's hosted `did:key`),
-    /// for the organisation `acme.example`.
-    fn cloud_signed() -> (Value, Value) {
+    /// An interview record and proof made by the Cloud's signing path for
+    /// its hosted organisation `cloud-org.example` (the cross-repo vector),
+    /// with the TXT record that domain publishes.
+    fn cloud_signed() -> (Value, Value, OrgDescriptor) {
         let signed: Value =
             serde_json::from_str(include_str!("testdata/cloud_signed_feedback.json")).unwrap();
-        (signed["record"].clone(), signed["proof"].clone())
+        let domain = signed["domain"].as_str().unwrap();
+        let descriptor = crate::org_trust::descriptor_from_records(
+            domain,
+            &[signed["txt"].as_str().unwrap().to_string()],
+        )
+        .unwrap();
+        (
+            signed["record"].clone(),
+            signed["proof"].clone(),
+            descriptor,
+        )
     }
 
-    const CLOUD_DID: &str = "did:key:z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z";
+    const CLOUD_DID: &str = "did:peer:4zQmWCc88EWhEY3HLoDuZyfMt9j3NJKdEZ8E62dsik5Jafz1";
 
-    fn unconfirmed() -> Precheck {
-        Precheck::SignerUnconfirmed {
-            signer: CLOUD_DID.into(),
-            domain: "acme.example".into(),
+    fn ask(record: &Value, proof: Value, expected: Option<&str>) -> OrgProof {
+        match precheck(record, proof, expected) {
+            Precheck::AskDomain { proof, domain } => {
+                assert_eq!(domain, "cloud-org.example");
+                proof
+            }
+            Precheck::Failed => panic!("the Cloud's record should ask its domain"),
         }
     }
 
     #[test]
-    fn a_cloud_signer_is_the_organisation_only_when_named_and_listed_by_its_domain() {
-        let listed = crate::org_trust::DomainRecord {
-            keys: vec![CLOUD_DID.into()],
-        };
-        let other = crate::org_trust::DomainRecord {
-            keys: vec!["did:key:z6MkOther".into()],
-        };
-        assert!(bound(CLOUD_DID, Some(CLOUD_DID), Some(&listed)));
-        assert!(!bound(CLOUD_DID, None, Some(&listed)), "named by the Cloud");
-        assert!(!bound(CLOUD_DID, Some("did:key:z6MkOther"), Some(&listed)));
-        assert!(
-            !bound(CLOUD_DID, Some(CLOUD_DID), Some(&other)),
-            "listed by the domain"
+    fn a_cloud_signed_record_is_the_organisations_when_the_listing_named_its_did() {
+        let (record, proof, descriptor) = cloud_signed();
+        let proof = ask(&record, proof, Some("cloud-org.example"));
+        assert_eq!(proof.verification_method, CLOUD_DID);
+        assert_eq!(
+            conclude(&record, &proof, &descriptor, Some(CLOUD_DID)),
+            Concluded::Verified
         );
-        assert!(!bound(CLOUD_DID, Some(CLOUD_DID), None));
     }
 
     #[test]
-    fn a_cloud_signed_record_holds_but_its_signer_is_not_confirmed() {
-        let (record, proof) = cloud_signed();
+    fn a_cloud_signed_record_for_another_named_did_is_not_confirmed() {
+        let (record, proof, descriptor) = cloud_signed();
+        let proof = ask(&record, proof, None);
+        let other =
+            crate::credentials::Issuer::from_key(ed25519_dalek::SigningKey::from_bytes(&[8; 32]));
         assert_eq!(
-            precheck(&record, proof.clone(), Some("acme.example")),
-            unconfirmed()
+            conclude(&record, &proof, &descriptor, Some(other.did().as_str())),
+            Concluded::Unconfirmed
         );
-        assert_eq!(precheck(&record, proof, None), unconfirmed());
+        assert_eq!(
+            conclude(&record, &proof, &descriptor, None),
+            Concluded::Unconfirmed,
+            "a listing that named no DID confirms nobody"
+        );
     }
 
     #[test]
     fn a_changed_cloud_signed_record_fails() {
-        let (mut record, proof) = cloud_signed();
+        let (mut record, proof, descriptor) = cloud_signed();
         record["criteria"][0]["shownLevel"] = json!(5);
-        assert_eq!(precheck(&record, proof, None), Precheck::Failed);
+        let proof = ask(&record, proof, None);
+        assert_eq!(
+            conclude(&record, &proof, &descriptor, Some(CLOUD_DID)),
+            Concluded::Failed
+        );
+    }
+
+    #[test]
+    fn a_signer_its_domain_does_not_list_fails() {
+        let (record, proof, mut descriptor) = cloud_signed();
+        let proof = ask(&record, proof, None);
+        descriptor.keys =
+            vec![
+                crate::credentials::Issuer::from_key(ed25519_dalek::SigningKey::from_bytes(
+                    &[8; 32],
+                ))
+                .did()
+                .as_str()
+                .to_string(),
+            ];
+        assert_eq!(
+            conclude(&record, &proof, &descriptor, Some(CLOUD_DID)),
+            Concluded::Failed
+        );
     }
 
     #[test]
     fn a_cloud_signed_record_for_another_opening_fails() {
-        let (record, proof) = cloud_signed();
+        let (record, proof, _) = cloud_signed();
         assert_eq!(
             precheck(&record, proof, Some("other.example")),
             Precheck::Failed
@@ -184,27 +176,39 @@ mod tests {
 
     #[test]
     fn a_proof_moved_to_another_domain_fails() {
-        let (mut record, mut proof) = cloud_signed();
+        let (mut record, mut proof, _) = cloud_signed();
         proof["domain"] = json!("other.example");
         record["audience"] = json!(org::audience("other.example"));
-        assert_eq!(precheck(&record, proof, None), Precheck::Failed);
+        let Precheck::AskDomain { proof, .. } = precheck(&record, proof, None) else {
+            panic!("the record names the moved domain, so that domain is asked");
+        };
+        let descriptor = OrgDescriptor {
+            format: org::DESCRIPTOR_FORMAT.into(),
+            domain: "other.example".into(),
+            name: "Cloud Vector Organisation".into(),
+            keys: vec![CLOUD_DID.into()],
+        };
+        assert_eq!(
+            conclude(&record, &proof, &descriptor, Some(CLOUD_DID)),
+            Concluded::Failed
+        );
     }
 
     #[test]
-    fn a_did_peer_4_proof_asks_the_domain() {
-        let key = alexandria_verify::vc::sign::HybridSigningKey::from_ed25519_derived(
-            ed25519_dalek::SigningKey::from_bytes(&[3; 32]),
-        );
-        let record = json!({"format": RECORD_FORMAT, "audience": org::audience("acme.example"),
-                            "organization": "Acme Robotics", "criteria": []});
-        let proof = org::sign(&record, "acme.example", &key, "2026-12-22T10:00:00Z").unwrap();
-        let checked = precheck(&record, serde_json::to_value(&proof).unwrap(), None);
-        assert_eq!(
-            checked,
-            Precheck::AskDomain {
-                proof,
-                domain: "acme.example".into()
-            }
-        );
+    fn a_signer_that_is_not_a_short_did_peer_4_fails_before_any_lookup() {
+        let (record, mut proof, _) = cloud_signed();
+        let long_form = proof["didDocument"].as_str().unwrap().to_string();
+        for signer in [
+            "did:key:z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z",
+            long_form.as_str(),
+        ] {
+            proof["verificationMethod"] = json!(signer);
+            assert_eq!(
+                precheck(&record, proof.clone(), None),
+                Precheck::Failed,
+                "{}",
+                &signer[..20]
+            );
+        }
     }
 }

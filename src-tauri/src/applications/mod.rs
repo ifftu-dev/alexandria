@@ -776,12 +776,12 @@ async fn follow(
 }
 
 /// Check the organisation's signature on received feedback against the keys
-/// its domain lists, over exactly the record received. A check that cannot
-/// run now (no answer from the domain) stays unchecked and is tried again;
-/// nothing is called verified without it.
+/// its domain lists, over exactly the record received, and that the signer is
+/// the organisation's DID the listing named. A check that cannot run now (no
+/// answer from the domain) stays unchecked and is tried again; nothing is
+/// called verified without it.
 async fn check_signature(ctx: Ctx<'_>, id: &str) {
-    use alexandria_verify::org;
-    use signature::Precheck;
+    use signature::{Concluded, Precheck};
     let lookup = id.to_string();
     let Ok(Some((record, proof))) = ctx
         .db("applications.signature", move |c| {
@@ -792,9 +792,8 @@ async fn check_signature(ctx: Ctx<'_>, id: &str) {
         return;
     };
     let lookup = id.to_string();
-    // The opening's domain, and the signing DID its Cloud names for the
-    // organisation.
-    let (expected, expected_did): (Option<String>, Option<String>) = ctx
+    // The opening's domain, and the organisation's DID its listing names.
+    let (expected, org_did): (Option<String>, Option<String>) = ctx
         .db("applications.signature.domain", move |c| {
             c.query_row(
                 "SELECT o.domain, o.org_did FROM applications a \
@@ -807,35 +806,8 @@ async fn check_signature(ctx: Ctx<'_>, id: &str) {
         })
         .await
         .unwrap_or((None, None));
-    let verified = |name: String, domain: String| messages::Checked::Verified {
-        name,
-        domain,
-        criteria: messages::criteria(
-            &serde_json::from_value::<Vec<portal::FeedbackCriterionWire>>(
-                record["criteria"].clone(),
-            )
-            .unwrap_or_default(),
-        ),
-    };
     let checked = match signature::precheck(&record, proof, expected.as_deref()) {
         Precheck::Failed => messages::Checked::Failed,
-        Precheck::SignerUnconfirmed { signer, domain } => {
-            if expected_did.as_deref() != Some(signer.as_str()) {
-                messages::Checked::Unconfirmed
-            } else {
-                match crate::org_trust::lookup_domain_record(&domain).await {
-                    Ok(found)
-                        if signature::bound(&signer, expected_did.as_deref(), found.as_ref()) =>
-                    {
-                        // Signed by the domain: its own record lists the key.
-                        verified(domain.clone(), domain)
-                    }
-                    Ok(_) => messages::Checked::Unconfirmed,
-                    // The domain did not answer: leave it for next time.
-                    Err(_) => return,
-                }
-            }
-        }
         Precheck::AskDomain { proof, domain } => {
             let Ok(descriptor) = crate::org_trust::refresh_descriptor_for(
                 ctx.executor,
@@ -849,9 +821,19 @@ async fn check_signature(ctx: Ctx<'_>, id: &str) {
                 // The domain did not answer: leave it unchecked for next time.
                 return;
             };
-            match org::verify(&record, &proof, &descriptor) {
-                Ok(()) => verified(descriptor.name.clone(), domain),
-                Err(_) => messages::Checked::Failed,
+            match signature::conclude(&record, &proof, &descriptor, org_did.as_deref()) {
+                Concluded::Verified => messages::Checked::Verified {
+                    name: descriptor.name.clone(),
+                    domain,
+                    criteria: messages::criteria(
+                        &serde_json::from_value::<Vec<portal::FeedbackCriterionWire>>(
+                            record["criteria"].clone(),
+                        )
+                        .unwrap_or_default(),
+                    ),
+                },
+                Concluded::Unconfirmed => messages::Checked::Unconfirmed,
+                Concluded::Failed => messages::Checked::Failed,
             }
         }
     };

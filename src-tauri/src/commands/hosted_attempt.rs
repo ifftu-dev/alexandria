@@ -66,11 +66,10 @@ async fn service(
     directory_url: &str,
 ) -> Result<HostedService, String> {
     let dir = super::exchange::directory(state, directory_url).await?;
-    let (key, did) = Issuer::from_keystore(&state.keystore)
+    let issuer = Issuer::from_keystore(&state.keystore)
         .await
-        .map_err(|e| e.to_string())?
-        .into_parts();
-    HostedService::new(&dir.url, key, did).map_err(HostedError::into_command_error)
+        .map_err(|e| e.to_string())?;
+    HostedService::new(&dir.url, issuer.into()).map_err(HostedError::into_command_error)
 }
 
 /// This device's platform key: App Attest on an iPhone, none elsewhere (the
@@ -398,14 +397,10 @@ async fn collect(
     let dir = super::exchange::directory(state, directory_url)
         .await
         .ok()?;
-    let (key, did) = Issuer::from_keystore(&state.keystore)
-        .await
-        .ok()?
-        .into_parts();
+    let holder = crate::cloud::Holder::from(Issuer::from_keystore(&state.keystore).await.ok()?);
     let lease = state.profile_lease();
     let collected =
-        match crate::credentials::collect::run(&state.db_executor, &lease, &dir.url, &key, &did)
-            .await
+        match crate::credentials::collect::run(&state.db_executor, &lease, &dir.url, &holder).await
         {
             Ok(collected) => collected,
             Err(error) => {

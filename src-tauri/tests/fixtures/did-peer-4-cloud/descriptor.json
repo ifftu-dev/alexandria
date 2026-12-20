@@ -1,0 +1,13 @@
+{
+  "about": "The TXT record a Cloud organisation with a hosted four-key did:peer:4 publishes at _alexandria.<domain>, and the descriptor read from it.",
+  "descriptor": {
+    "domain": "cloud-org.example",
+    "format": "alexandria-org/1",
+    "keys": [
+      "did:peer:4zQmWCc88EWhEY3HLoDuZyfMt9j3NJKdEZ8E62dsik5Jafz1"
+    ],
+    "name": "Cloud Vector Organisation"
+  },
+  "domain": "cloud-org.example",
+  "txt": "v=alexandria-org1; name=Cloud Vector Organisation; key=did:peer:4zQmWCc88EWhEY3HLoDuZyfMt9j3NJKdEZ8E62dsik5Jafz1"
+}

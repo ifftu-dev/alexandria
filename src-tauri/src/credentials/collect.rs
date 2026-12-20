@@ -17,13 +17,12 @@
 //! organisation publishes on its own domain, never against what Cloud says.
 
 use alexandria_verify::org::{self, OrgDescriptor, OrganisationBacking};
-use ed25519_dalek::SigningKey;
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
 use super::receive::{self, Receipt};
 use super::received_list::{self, ListReference, StatusIngest};
-use crate::cloud::Directory;
+use crate::cloud::{Directory, Holder};
 use crate::crypto::did::Did;
 use crate::db::executor::{DatabaseExecutor, DatabaseWorkload};
 use crate::domain::vc::{status, VerifiableCredential};
@@ -99,11 +98,10 @@ const MAX_CREDENTIALS: usize = 200;
 pub async fn fetch(
     client: &reqwest::Client,
     directory: &Directory,
-    key: &SigningKey,
-    did: &Did,
+    holder: &Holder,
 ) -> Result<Fetched, String> {
-    let path = format!("{ISSUED_CREDENTIALS_PATH}{}", did.as_str());
-    let body = crate::cloud::signed_get(client, directory, key, &path).await?;
+    let path = format!("{ISSUED_CREDENTIALS_PATH}{}", holder.did().as_str());
+    let body = crate::cloud::signed_get(client, directory, holder, &path).await?;
     let entries = body
         .as_array()
         .ok_or("Alexandria Cloud did not answer with a list of credentials")?;
@@ -157,15 +155,15 @@ pub(crate) async fn run(
     executor: &DatabaseExecutor,
     lease: &ProfileLease,
     origin: &str,
-    key: &SigningKey,
-    did: &Did,
+    holder: &Holder,
 ) -> Result<Vec<Collected>, String> {
+    let did = holder.did();
     let client = crate::cloud::client()?;
     let directory = Directory {
         name: "Alexandria Cloud".into(),
         url: origin.to_string(),
     };
-    let fetched = fetch(&client, &directory, key, did).await?;
+    let fetched = fetch(&client, &directory, holder).await?;
     if fetched.credentials.is_empty() {
         return Ok(Vec::new());
     }
@@ -362,6 +360,7 @@ mod tests {
         IntegrityAssertion, Proof, RoleClaim, SqliteVerificationStore, BITSTRING_STATUS_LIST_ENTRY,
         STATUS_PURPOSE_REVOCATION, STATUS_PURPOSE_SUSPENSION,
     };
+    use ed25519_dalek::SigningKey;
     use std::collections::HashMap;
     use std::sync::{Arc, Mutex};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -523,8 +522,7 @@ mod tests {
             let fetched = fetch(
                 &crate::cloud::client().unwrap(),
                 &self.directory(),
-                &learner,
-                &did,
+                &Holder::from(super::super::Issuer::from_key(learner)),
             )
             .await
             .unwrap();

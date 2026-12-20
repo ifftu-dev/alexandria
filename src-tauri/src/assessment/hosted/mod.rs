@@ -5,7 +5,7 @@
 //! grades and runs probes; the device never holds an answer key and never
 //! computes a score (ADR 0009). [`HostedService`] speaks the candidate API,
 //! every request signed with the candidate's key as the other holder fetches
-//! are ([`crate::cloud::proof`]).
+//! are ([`crate::cloud::Holder`]).
 //!
 //! What the device keeps:
 //!
@@ -44,12 +44,12 @@ pub mod wire;
 #[cfg(test)]
 mod tests;
 
-use ed25519_dalek::SigningKey;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
+use crate::cloud::Holder;
 use crate::crypto::did::Did;
 use crate::sentinel::attestation::{
     AttestationPayload, BindingAttester, DeviceAttestation, TrustConfig,
@@ -275,13 +275,12 @@ impl Opened {
 pub struct HostedService {
     http: reqwest::Client,
     origin: String,
-    key: SigningKey,
-    did: Did,
+    holder: Holder,
 }
 
 impl HostedService {
     /// A client for `origin` (https, or http on loopback).
-    pub fn new(origin: &str, key: SigningKey, did: Did) -> Result<Self, HostedError> {
+    pub fn new(origin: &str, holder: Holder) -> Result<Self, HostedError> {
         if !crate::cloud::is_allowed_origin(origin) {
             return Err(HostedError::Device(
                 "the organisation's service must be https".into(),
@@ -290,13 +289,12 @@ impl HostedService {
         Ok(Self {
             http: crate::cloud::client().map_err(HostedError::Device)?,
             origin: origin.trim_end_matches('/').to_string(),
-            key,
-            did,
+            holder,
         })
     }
 
     pub fn did(&self) -> &Did {
-        &self.did
+        self.holder.did()
     }
 
     /// The service origin, without a trailing slash.
@@ -305,7 +303,10 @@ impl HostedService {
     }
 
     fn path(&self, rest: &str) -> String {
-        format!("{HOSTED_ATTEMPTS_PATH}{}/{rest}", self.did.as_str())
+        format!(
+            "{HOSTED_ATTEMPTS_PATH}{}/{rest}",
+            self.holder.did().as_str()
+        )
     }
 
     /// Send a signed request. `nonce` is the request's own when the caller
@@ -321,13 +322,14 @@ impl HostedService {
     ) -> Result<T, HostedError> {
         let timestamp = chrono::Utc::now().timestamp();
         let nonce = nonce.unwrap_or_else(crate::cloud::nonce);
-        let proof = crate::cloud::proof(&self.key, method.as_str(), path, timestamp, &nonce);
-        let mut request = self
-            .http
-            .request(method.clone(), format!("{}{path}", self.origin))
-            .header("x-alexandria-timestamp", timestamp.to_string())
-            .header("x-alexandria-nonce", &nonce)
-            .header("x-alexandria-proof", proof);
+        let mut request = self.holder.sign_at(
+            self.http
+                .request(method.clone(), format!("{}{path}", self.origin)),
+            method.as_str(),
+            path,
+            timestamp,
+            &nonce,
+        );
         if let Some((platform, key_id)) = assert_with {
             let challenge = format!("{}\n{path}\n{timestamp}\n{nonce}", method.as_str());
             let data = request_client_data(&challenge, body.as_deref().unwrap_or_default());
@@ -440,7 +442,7 @@ impl HostedService {
         let path = self.path(&format!("invites/{invite}"));
         let nonce = crate::cloud::nonce();
         let device_key = if attested {
-            let challenge = device_key_challenge(self.did.as_str(), invite, &nonce);
+            let challenge = device_key_challenge(self.holder.did().as_str(), invite, &nonce);
             Some(platform.register(&challenge).map_err(HostedError::Device)?)
         } else {
             None

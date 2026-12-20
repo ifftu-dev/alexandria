@@ -126,7 +126,7 @@ fn approve(
 }
 
 async fn pass(learner: &Learner, at: chrono::DateTime<chrono::Utc>) -> BatchOutcome {
-    shares::send_pending(&learner.db, &key(), &learner.did, at)
+    shares::send_pending(&learner.db, &crate::crypto::did::test_hybrid(&key()), at)
         .await
         .expect("pass")
 }
@@ -232,6 +232,11 @@ async fn the_learner_may_approve_a_narrower_scope_and_only_that_is_sent() {
     assert_eq!(batch.grant_id, statement.grant_id);
     assert_eq!(batch.subject_did, learner.did);
     assert_eq!(batch.format, shares::RECORD_BATCH_FORMAT);
+    assert_eq!(
+        batches[0]["subject_did_document"].as_str(),
+        Some(crate::crypto::did::test_hybrid(&key()).long_did().as_str()),
+        "the service reads the subject's key out of the long form"
+    );
 }
 
 #[tokio::test]

@@ -417,8 +417,8 @@ pub enum Checked {
         domain: String,
         criteria: Vec<FeedbackCriterion>,
     },
-    /// The signature holds under its own key; the key is not tied to the
-    /// organisation.
+    /// The signature holds under a key the domain lists, but not the DID the
+    /// listing named for the organisation.
     Unconfirmed,
     Failed,
 }
