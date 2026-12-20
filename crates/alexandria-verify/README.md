@@ -95,6 +95,11 @@ lists came from an untrusted party overrides it to count a list only for the
 credentials whose issuer signed it. `tests/no_io_deps.rs` fails the build if a
 dependency that reaches the outside world is ever added.
 
+New Alexandria credentials refer to adjacent bits in a single signed list,
+with revocation at the even index and suspension at the following index.
+The verifier also accepts single-purpose lists for earlier credentials.
+It checks that the signed list declares the purpose of each referenced entry.
+
 ## Credential bundles
 
 `bundle::open(bytes)` opens a credential bundle and returns its credentials

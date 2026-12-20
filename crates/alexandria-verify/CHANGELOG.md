@@ -15,6 +15,9 @@
   bundle does not carry leaves the issuer's key missing. A reader older than
   this version reads such a credential's reference as a document that does
   not match its issuer.
+- A signed status list can declare both revocation and suspension. New
+  credentials use adjacent indexes in one list. Existing single-purpose
+  lists remain readable.
 - **New bundle vector** `11-issuer-document-not-carried`; vectors 01, 02 and
   04 to 09 are written in the new form.
 

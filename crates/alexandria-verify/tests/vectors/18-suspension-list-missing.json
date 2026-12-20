@@ -1,5 +1,5 @@
 {
-  "description": "The revocation list is supplied but the suspension list is not. The decision is pending with reason suspension_list_missing: an unreachable list is never read as \"not suspended\".",
+  "description": "The credential names a revocation list and a separate suspension list. The revocation list is supplied but the suspension list is not. The decision is pending with reason suspension_list_missing: an unreachable list is never read as \"not suspended\".",
   "verificationTime": "2026-06-01T00:00:00Z",
   "policy": {
     "reject_expired": true,

@@ -1,7 +1,7 @@
-//! Bitstring Status List v1.0: the revocation list a credential names.
+//! Bitstring Status List v1.0: the status list a credential names.
 //!
-//! A status list is a bitstring. Bit *n* is the status of the credential whose
-//! `credentialStatus.statusListIndex` is *n*; it lives in byte `n / 8` at bit
+//! A status list is a bitstring. Bit *n* is the status of the credential entry
+//! whose `credentialStatus.statusListIndex` is *n*; it lives in byte `n / 8` at bit
 //! position `n % 8` counted from the most significant bit — the list reads
 //! left to right, which is the order the specification defines and the one
 //! that interoperates with every other implementation.
@@ -11,6 +11,17 @@
 //! base64url encoded (`u…`). A list is at least 131,072 bits so that the
 //! position of any one credential in it reveals nothing about how many were
 //! issued.
+//!
+//! # One list, both purposes
+//!
+//! `credentialSubject.statusPurpose` may be one string or several. An issuer
+//! keeps one list serving [`ISSUER_STATUS_PURPOSES`], revocation and
+//! suspension, and each credential it issues takes two bits in it: its
+//! revocation entry names an even index and its suspension entry the next
+//! one. Every bit still means one purpose, the one its entry states, so a
+//! revocation never reads as a suspension. A verifier reads the bit at the
+//! entry's index once the list declares the entry's purpose among its own
+//! ([`verify_fetched_list`]).
 //!
 //! # Where a list lives
 //!
@@ -191,14 +202,30 @@ pub fn list_names_issuer(list_id: &str, issuer: &Did) -> bool {
         })
 }
 
-/// A status list document's `credentialSubject.statusPurpose`, if it states
-/// one as a string.
-pub fn status_purpose(document: &VerifiableCredential) -> Option<&str> {
-    document
-        .credential_subject
-        .properties
-        .get("statusPurpose")
-        .and_then(serde_json::Value::as_str)
+/// The combined list uses a distinct number from the earlier single-purpose lists.
+pub const ISSUER_STATUS_LIST_NUMBER: u32 = 3;
+
+/// The purposes an issuer's one status list serves: a credential's
+/// revocation entry and its suspension entry both name it, at adjacent
+/// indexes.
+pub const ISSUER_STATUS_PURPOSES: [&str; 2] = [
+    super::STATUS_PURPOSE_REVOCATION,
+    super::STATUS_PURPOSE_SUSPENSION,
+];
+
+/// A status list document's `credentialSubject.statusPurpose`: one string, or
+/// an array of them. Empty when the document states none, or states something
+/// that is neither.
+pub fn status_purposes(document: &VerifiableCredential) -> Vec<&str> {
+    match document.credential_subject.properties.get("statusPurpose") {
+        Some(serde_json::Value::String(purpose)) => vec![purpose.as_str()],
+        Some(serde_json::Value::Array(purposes)) => purposes
+            .iter()
+            .map(serde_json::Value::as_str)
+            .collect::<Option<Vec<_>>>()
+            .unwrap_or_default(),
+        _ => Vec::new(),
+    }
 }
 
 /// Check a status list document a verifier fetched against the reference that
@@ -207,7 +234,7 @@ pub fn status_purpose(document: &VerifiableCredential) -> Option<&str> {
 /// The document must be the list the credential named (`id == url`), must be
 /// issued by the credential's issuer and signed by both `assertionMethod` keys
 /// committed in the issuer's `did:peer:4` document, and must declare the status
-/// purpose the credential uses it for. A list that fails any of these says
+/// purpose the credential uses it for among its own. A list that fails any of these says
 /// nothing about the credential — it is somebody else's list, or nobody's.
 pub fn verify_fetched_list(
     document: &VerifiableCredential,
@@ -246,10 +273,10 @@ pub fn verify_fetched_list_with_doc(
     let keys = IdentityPublicKeys::resolve_from_did_or_doc(document.issuer.id(), long_doc)
         .map_err(|e| VcError::InvalidCredential(format!("status list issuer: {e}")))?;
     let bits = verify_status_list_credential(document, &keys)?;
-    let purpose = self::status_purpose(document);
-    if purpose != Some(status_purpose) {
+    let purposes = status_purposes(document);
+    if !purposes.contains(&status_purpose) {
         return Err(VcError::InvalidCredential(format!(
-            "status list purpose {purpose:?} is not {status_purpose:?}"
+            "status list purposes {purposes:?} do not include {status_purpose:?}"
         )));
     }
     Ok(bits)
@@ -259,10 +286,11 @@ pub fn verify_fetched_list_with_doc(
 ///
 /// `list_id` is the URL the issued credentials name in
 /// `credentialStatus.statusListCredential`; the subject is `{list_id}#list`.
+/// One purpose is written as a string, several as an array.
 pub fn status_list_credential(
     list_id: &str,
     issuer: &Did,
-    status_purpose: &str,
+    status_purposes: &[&str],
     bits: &[u8],
     created: &str,
     key: &HybridSigningKey,
@@ -274,9 +302,18 @@ pub fn status_list_credential(
         padded.resize(MIN_BITS / 8, 0);
     }
     let bits = padded.as_slice();
+    let purpose = match status_purposes {
+        [] => {
+            return Err(VcError::InvalidCredential(
+                "a status list serves at least one purpose".into(),
+            ))
+        }
+        [one] => serde_json::Value::from(*one),
+        several => serde_json::Value::from(several.to_vec()),
+    };
     let mut properties = serde_json::Map::new();
     properties.insert("type".into(), BITSTRING_STATUS_LIST.into());
-    properties.insert("statusPurpose".into(), status_purpose.into());
+    properties.insert("statusPurpose".into(), purpose);
     properties.insert("encodedList".into(), encode_list(bits)?.into());
     let credential = VerifiableCredential {
         context: vec![super::context::W3C_VC_V2.into()],
@@ -426,7 +463,7 @@ mod tests {
         let vc = status_list_credential(
             "urn:uuid:list-1",
             &issuer,
-            "revocation",
+            &["revocation"],
             &bits,
             "2026-10-09T00:00:00Z",
             &key,
@@ -447,7 +484,7 @@ mod tests {
         let padded = status_list_credential(
             "urn:uuid:short",
             &issuer,
-            "revocation",
+            &["revocation"],
             &short,
             "2026-10-09T00:00:00Z",
             &key,
@@ -529,7 +566,7 @@ mod tests {
         let vc = status_list_credential(
             &url,
             &issuer,
-            "revocation",
+            &["revocation"],
             &bits,
             "2026-10-09T00:00:00Z",
             &key,
@@ -550,5 +587,64 @@ mod tests {
             encode_list(&vec![0u8; MIN_BITS / 8]).unwrap().into(),
         );
         assert!(verify_fetched_list(&tampered, &url, &issuer, "revocation").is_err());
+    }
+
+    #[test]
+    fn one_list_serves_both_purposes_at_their_own_indexes() {
+        let key = hybrid(10);
+        let issuer = key.short_did().clone();
+        let url = list_url("https://cloud.example", &issuer, 1);
+        let mut bits = vec![0u8; MIN_BITS / 8];
+        // Slot 2: revocation at 4, suspension at 5. Only the suspension is set.
+        set_bit(&mut bits, 5, true).unwrap();
+        let vc = status_list_credential(
+            &url,
+            &issuer,
+            &ISSUER_STATUS_PURPOSES,
+            &bits,
+            "2026-10-09T00:00:00Z",
+            &key,
+        )
+        .unwrap();
+        let json = serde_json::to_value(&vc).unwrap();
+        assert_eq!(
+            json["credentialSubject"]["statusPurpose"],
+            serde_json::json!(["revocation", "suspension"])
+        );
+        assert_eq!(status_purposes(&vc), ISSUER_STATUS_PURPOSES);
+        let revocation = verify_fetched_list(&vc, &url, &issuer, "revocation").unwrap();
+        let suspension = verify_fetched_list(&vc, &url, &issuer, "suspension").unwrap();
+        assert_eq!(get_bit(&revocation, 4), Some(false));
+        assert_eq!(get_bit(&suspension, 5), Some(true));
+        assert!(verify_fetched_list(&vc, &url, &issuer, "refresh").is_err());
+        assert!(
+            status_list_credential(&url, &issuer, &[], &bits, "2026-10-09T00:00:00Z", &key)
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn a_purpose_that_is_neither_string_nor_strings_is_none() {
+        let key = hybrid(11);
+        let issuer = key.short_did().clone();
+        let mut vc = status_list_credential(
+            "urn:uuid:list-2",
+            &issuer,
+            &["revocation"],
+            &[0u8; 8],
+            "2026-10-09T00:00:00Z",
+            &key,
+        )
+        .unwrap();
+        for bad in [
+            serde_json::json!(["revocation", 1]),
+            serde_json::json!(7),
+            serde_json::json!({ "purpose": "revocation" }),
+        ] {
+            vc.credential_subject
+                .properties
+                .insert("statusPurpose".into(), bad.clone());
+            assert!(status_purposes(&vc).is_empty(), "{bad}");
+        }
     }
 }

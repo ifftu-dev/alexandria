@@ -1,5 +1,5 @@
 {
-  "description": "The issuer's signed revocation list has the credential's bit set; the suspension list document was altered after signing. A conclusive revocation outranks the unknown suspension state: the credential is rejected, and still reports suspension_list_unavailable.",
+  "description": "The credential names a revocation list and a separate suspension list, a layout the specification allows. The issuer's signed revocation list has the credential's bit set; the suspension list document was altered after signing. A conclusive revocation outranks the unknown suspension state: the credential is rejected, and still reports suspension_list_unavailable.",
   "verificationTime": "2026-06-01T00:00:00Z",
   "policy": {
     "reject_expired": true,

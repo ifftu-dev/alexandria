@@ -217,7 +217,7 @@ Backing is judged apart from the verification result, which it never changes:
   "credential": { ... },                        // the signed credential
   "store": {                                    // optional; empty = no local context
     "didDocuments": { "<short did:peer:4>": "<long did:peer:4>" }, // cached issuer documents
-    "statusLists":  { "<list id>": "<hex bytes>" },  // revocation and suspension lists
+    "statusLists":  { "<list id>": "<hex bytes>" },  // bitmaps named by status entries
     "superseded":   [ "<credential id>" ]
   },
   "organisationDescriptor": { ... },            // optional, see above

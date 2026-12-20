@@ -25,7 +25,9 @@ use alexandria_verify::bundle;
 use alexandria_verify::did::Did;
 use alexandria_verify::json::UntrustedJsonError;
 use alexandria_verify::vc::sign::{sign_credential, HybridSigningKey, UnsignedCredential};
-use alexandria_verify::vc::status::{encode_list, set_bit, status_list_credential, MIN_BITS};
+use alexandria_verify::vc::status::{
+    encode_list, set_bit, status_list_credential, ISSUER_STATUS_PURPOSES, MIN_BITS,
+};
 use alexandria_verify::vc::{
     AcceptanceDecision, CredentialStatus, CredentialSubject, Proof, VerifiableCredential,
     VerificationPendingReason, VerificationPolicy, VerificationResult,
@@ -90,6 +92,10 @@ fn key(label: &str) -> SigningKey {
 }
 
 const NOW: &str = "2026-06-01T00:00:00Z";
+/// The issuer's one list, serving both purposes.
+const STATUS_LIST: &str = "urn:uuid:bundle-status-list";
+const LIST_SIGNED: &str = "2026-05-15T00:00:00Z";
+/// Single-purpose lists, a layout the specification also allows.
 const REVOCATION_LIST: &str = "urn:uuid:bundle-revocation-list";
 const SUSPENSION_LIST: &str = "urn:uuid:bundle-suspension-list";
 const REVOCATION_SIGNED: &str = "2026-05-20T00:00:00Z";
@@ -172,18 +178,29 @@ impl Material {
         key: &SigningKey,
         issuer: &Did,
         id: &str,
-        purpose: &str,
+        purposes: &[&str],
         set: &[usize],
         signed: &str,
     ) -> VerifiableCredential {
         let hybrid = HybridSigningKey::from_ed25519_derived(key.clone());
-        status_list_credential(id, issuer, purpose, &Self::bits(set), signed, &hybrid)
+        status_list_credential(id, issuer, purposes, &Self::bits(set), signed, &hybrid)
             .expect("sign list")
     }
 
     /// A list document signed by the credential issuer.
-    fn list(&self, id: &str, purpose: &str, set: &[usize], signed: &str) -> VerifiableCredential {
-        Self::list_by(&self.issuer_key, &self.issuer, id, purpose, set, signed)
+    fn list(
+        &self,
+        id: &str,
+        purposes: &[&str],
+        set: &[usize],
+        signed: &str,
+    ) -> VerifiableCredential {
+        Self::list_by(&self.issuer_key, &self.issuer, id, purposes, set, signed)
+    }
+
+    /// The issuer's one list, serving both purposes, as issuers write it.
+    fn status_list(&self, set: &[usize], signed: &str) -> VerifiableCredential {
+        self.list(STATUS_LIST, &ISSUER_STATUS_PURPOSES, set, signed)
     }
 }
 
@@ -273,7 +290,16 @@ fn expected(
 
 fn build_all() -> Vec<(&'static str, BundleVector)> {
     let m = Material::new();
-    let both = |index: usize| {
+    // As issuers write it: a revocation entry at `index` and a suspension
+    // entry at the next index, both in the issuer's one list.
+    let one_list = |index: usize| {
+        vec![
+            Material::entry("revocation", STATUS_LIST, index),
+            Material::entry("suspension", STATUS_LIST, index + 1),
+        ]
+    };
+    // A revocation list and a separate suspension list, the same index in each.
+    let two_lists = |index: usize| {
         vec![
             Material::entry("revocation", REVOCATION_LIST, index),
             Material::entry("suspension", SUSPENSION_LIST, index),
@@ -283,26 +309,21 @@ fn build_all() -> Vec<(&'static str, BundleVector)> {
 
     {
         let id = "urn:uuid:bundle-credential-clear";
-        let credential = m.credential(id, both(3));
+        let credential = m.credential(id, one_list(6));
         out.push((
-            "01-signed-lists-clear",
+            "01-signed-list-clear",
             vector(
-                "The issuer signed both lists the credential names and neither has its bit \
-                 set. The credential is accepted, and the result carries the earlier of the \
-                 two lists' validFrom as the date its status was read from.",
-                bundle_v2(
-                    &[credential],
-                    &[
-                        m.list(REVOCATION_LIST, "revocation", &[], REVOCATION_SIGNED),
-                        m.list(SUSPENSION_LIST, "suspension", &[], SUSPENSION_SIGNED),
-                    ],
-                ),
+                "The credential's revocation entry (index 6) and suspension entry (index 7) \
+                 name the issuer's one list, signed as serving both purposes, and neither bit \
+                 is set. The credential is accepted, and the result carries the list's \
+                 validFrom as the date its status was read from.",
+                bundle_v2(&[credential], &[m.status_list(&[], LIST_SIGNED)]),
                 vec![expected(
                     id,
                     AcceptanceDecision::Accept,
                     vec![],
                     false,
-                    Some(SUSPENSION_SIGNED),
+                    Some(LIST_SIGNED),
                 )],
             ),
         ));
@@ -317,18 +338,19 @@ fn build_all() -> Vec<(&'static str, BundleVector)> {
         out.push((
             "02-signed-revocation-set",
             vector(
-                "The issuer signed the revocation list and the credential's bit (index 9) is \
-                 set. The credential is rejected as revoked.",
+                "The issuer signed its one list and the bit of the credential's revocation \
+                 entry (index 8) is set. The credential is rejected as revoked; the \
+                 suspension entry's bit (index 9) is clear, so it is not suspended.",
                 bundle_v2(
-                    &[revocation_only(id, REVOCATION_LIST, 9)],
-                    &[m.list(REVOCATION_LIST, "revocation", &[9], REVOCATION_SIGNED)],
+                    &[m.credential(id, one_list(8))],
+                    &[m.status_list(&[8], LIST_SIGNED)],
                 ),
                 vec![expected(
                     id,
                     AcceptanceDecision::Reject,
                     vec![],
                     true,
-                    Some(REVOCATION_SIGNED),
+                    Some(LIST_SIGNED),
                 )],
             ),
         ));
@@ -361,16 +383,16 @@ fn build_all() -> Vec<(&'static str, BundleVector)> {
 
     {
         let id = "urn:uuid:bundle-credential-altered";
-        let list = m.list(REVOCATION_LIST, "revocation", &[9], REVOCATION_SIGNED);
+        let list = m.status_list(&[9], LIST_SIGNED);
         out.push((
             "04-altered-bits",
             vector(
-                "The issuer signed a revocation list with the credential's bit set, and its \
+                "The issuer signed its list with the credential's revocation bit set, and its \
                  encodedList was then replaced by an empty one. The proof no longer verifies, \
                  so the list does not count and the credential is pending with \
                  status_list_unavailable.",
                 bundle_v2(
-                    &[revocation_only(id, REVOCATION_LIST, 9)],
+                    &[revocation_only(id, STATUS_LIST, 9)],
                     &[rewritten_after_signing(list, &[])],
                 ),
                 vec![expected(
@@ -398,14 +420,14 @@ fn build_all() -> Vec<(&'static str, BundleVector)> {
                  its status, so the list does not count and the credential is pending with \
                  status_list_unavailable.",
                 bundle_v2(
-                    &[revocation_only(id, REVOCATION_LIST, 9)],
+                    &[revocation_only(id, STATUS_LIST, 9)],
                     &[Material::list_by(
                         &other_key,
                         &other,
-                        REVOCATION_LIST,
-                        "revocation",
+                        STATUS_LIST,
+                        &ISSUER_STATUS_PURPOSES,
                         &[],
-                        REVOCATION_SIGNED,
+                        LIST_SIGNED,
                     )],
                 ),
                 vec![expected(
@@ -424,12 +446,13 @@ fn build_all() -> Vec<(&'static str, BundleVector)> {
         out.push((
             "06-list-of-the-wrong-purpose",
             vector(
-                "The issuer signed the list the credential names, but as a suspension list. A \
-                 suspension list cannot clear a revocation, so it does not count for the \
-                 revocation entry and the credential is pending with status_list_unavailable.",
+                "The issuer signed the list the credential names, but as serving suspension \
+                 only. A list that does not declare revocation cannot clear one, so it does not \
+                 count for the revocation entry and the credential is pending with \
+                 status_list_unavailable.",
                 bundle_v2(
-                    &[revocation_only(id, REVOCATION_LIST, 9)],
-                    &[m.list(REVOCATION_LIST, "suspension", &[], REVOCATION_SIGNED)],
+                    &[revocation_only(id, STATUS_LIST, 9)],
+                    &[m.list(STATUS_LIST, &["suspension"], &[], LIST_SIGNED)],
                 ),
                 vec![expected(
                     id,
@@ -444,18 +467,19 @@ fn build_all() -> Vec<(&'static str, BundleVector)> {
 
     {
         let id = "urn:uuid:bundle-credential-revoked-bad-suspension";
-        let suspension = m.list(SUSPENSION_LIST, "suspension", &[], SUSPENSION_SIGNED);
+        let suspension = m.list(SUSPENSION_LIST, &["suspension"], &[], SUSPENSION_SIGNED);
         out.push((
             "07-revoked-with-bad-suspension-list",
             vector(
-                "The issuer's signed revocation list has the credential's bit set; the \
-                 suspension list document was altered after signing. A conclusive revocation \
+                "The credential names a revocation list and a separate suspension list, a \
+                 layout the specification allows. The issuer's signed revocation list has the \
+                 credential's bit set; the suspension list document was altered after signing. A conclusive revocation \
                  outranks the unknown suspension state: the credential is rejected, and still \
                  reports suspension_list_unavailable.",
                 bundle_v2(
-                    &[m.credential(id, both(5))],
+                    &[m.credential(id, two_lists(5))],
                     &[
-                        m.list(REVOCATION_LIST, "revocation", &[5], REVOCATION_SIGNED),
+                        m.list(REVOCATION_LIST, &["revocation"], &[5], REVOCATION_SIGNED),
                         rewritten_after_signing(suspension, &[5]),
                     ],
                 ),
@@ -471,11 +495,11 @@ fn build_all() -> Vec<(&'static str, BundleVector)> {
     }
 
     {
-        let other_list = "urn:uuid:bundle-revocation-list-2";
+        let other_list = "urn:uuid:bundle-status-list-2";
         let first = "urn:uuid:bundle-credential-first";
         let second = "urn:uuid:bundle-credential-second";
         let third = "urn:uuid:bundle-credential-third";
-        let bad = m.list(other_list, "revocation", &[2], REVOCATION_SIGNED);
+        let bad = m.list(other_list, &ISSUER_STATUS_PURPOSES, &[2], LIST_SIGNED);
         out.push((
             "08-one-bad-list-among-several",
             vector(
@@ -484,12 +508,12 @@ fn build_all() -> Vec<(&'static str, BundleVector)> {
                  second is pending: one bad list does not hide the other results.",
                 bundle_v2(
                     &[
-                        revocation_only(first, REVOCATION_LIST, 1),
+                        revocation_only(first, STATUS_LIST, 1),
                         revocation_only(second, other_list, 2),
-                        revocation_only(third, REVOCATION_LIST, 4),
+                        revocation_only(third, STATUS_LIST, 4),
                     ],
                     &[
-                        m.list(REVOCATION_LIST, "revocation", &[], REVOCATION_SIGNED),
+                        m.status_list(&[], LIST_SIGNED),
                         rewritten_after_signing(bad, &[]),
                     ],
                 ),
@@ -499,7 +523,7 @@ fn build_all() -> Vec<(&'static str, BundleVector)> {
                         AcceptanceDecision::Accept,
                         vec![],
                         false,
-                        Some(REVOCATION_SIGNED),
+                        Some(LIST_SIGNED),
                     ),
                     expected(
                         second,
@@ -513,7 +537,7 @@ fn build_all() -> Vec<(&'static str, BundleVector)> {
                         AcceptanceDecision::Accept,
                         vec![],
                         false,
-                        Some(REVOCATION_SIGNED),
+                        Some(LIST_SIGNED),
                     ),
                 ],
             ),
@@ -529,14 +553,14 @@ fn build_all() -> Vec<(&'static str, BundleVector)> {
                  key. The issuer's did:key resolves to its own key, the proof does not verify \
                  against it, and the credential is pending with status_list_unavailable.",
                 bundle_v2(
-                    &[revocation_only(id, REVOCATION_LIST, 9)],
+                    &[revocation_only(id, STATUS_LIST, 9)],
                     &[Material::list_by(
                         &key("vector-impostor"),
                         &m.issuer,
-                        REVOCATION_LIST,
-                        "revocation",
+                        STATUS_LIST,
+                        &ISSUER_STATUS_PURPOSES,
                         &[],
-                        REVOCATION_SIGNED,
+                        LIST_SIGNED,
                     )],
                 ),
                 vec![expected(
@@ -562,7 +586,7 @@ fn build_all() -> Vec<(&'static str, BundleVector)> {
                 bundle_v1(
                     &[revocation_only(id, REVOCATION_LIST, 9)],
                     serde_json::json!([clear_row(&m, REVOCATION_LIST, "revocation")]),
-                    &[m.list(REVOCATION_LIST, "revocation", &[9], REVOCATION_SIGNED)],
+                    &[m.list(REVOCATION_LIST, &["revocation"], &[9], REVOCATION_SIGNED)],
                 ),
                 vec![expected(
                     id,
@@ -578,11 +602,8 @@ fn build_all() -> Vec<(&'static str, BundleVector)> {
     {
         let id = "urn:uuid:bundle-credential-document-not-carried";
         let mut value = bundle_v2(
-            &[m.credential(id, both(4))],
-            &[
-                m.list(REVOCATION_LIST, "revocation", &[], REVOCATION_SIGNED),
-                m.list(SUSPENSION_LIST, "suspension", &[], SUSPENSION_SIGNED),
-            ],
+            &[m.credential(id, one_list(4))],
+            &[m.status_list(&[], LIST_SIGNED)],
         );
         value
             .as_object_mut()
@@ -591,11 +612,11 @@ fn build_all() -> Vec<(&'static str, BundleVector)> {
         out.push((
             "11-issuer-document-not-carried",
             vector(
-                "The credential and both lists refer to their issuer's did:peer:4 document by \
+                "The credential and its list refer to their issuer's did:peer:4 document by \
                  short DID, as a writer leaves them, but the bundle's did_documents does not \
-                 carry it. Nothing can be checked against the issuer's keys: neither list \
-                 counts, so both are unavailable, and the credential is pending with \
-                 issuer_key_missing as well, never accepted.",
+                 carry it. Nothing can be checked against the issuer's keys: the list does not \
+                 count, so both entries read it as unavailable, and the credential is pending \
+                 with issuer_key_missing as well, never accepted.",
                 value,
                 vec![expected(
                     id,
@@ -608,6 +629,32 @@ fn build_all() -> Vec<(&'static str, BundleVector)> {
                     false,
                     None,
                 )],
+            ),
+        ));
+    }
+
+    {
+        let id = "urn:uuid:bundle-credential-suspended";
+        let mut suspended = expected(
+            id,
+            AcceptanceDecision::Reject,
+            vec![],
+            false,
+            Some(LIST_SIGNED),
+        );
+        suspended.suspended = true;
+        out.push((
+            "12-one-list-suspended-not-revoked",
+            vector(
+                "The credential's revocation entry (index 10) and suspension entry (index 11) \
+                 name the issuer's one list, and only bit 11 is set. The credential is \
+                 rejected as suspended and is not revoked: each bit means only the purpose of \
+                 the entry that names it.",
+                bundle_v2(
+                    &[m.credential(id, one_list(10))],
+                    &[m.status_list(&[11], LIST_SIGNED)],
+                ),
+                vec![suspended],
             ),
         ));
     }
@@ -778,7 +825,7 @@ fn a_wrong_shaped_optional_field_is_absent_never_an_error() {
     let m = Material::new();
     let id = "urn:uuid:bundle-credential-odd-fields";
     let credential = m.credential(id, vec![Material::entry("revocation", REVOCATION_LIST, 1)]);
-    let list = m.list(REVOCATION_LIST, "revocation", &[], REVOCATION_SIGNED);
+    let list = m.list(REVOCATION_LIST, &["revocation"], &[], REVOCATION_SIGNED);
     let decide = |value: &serde_json::Value| {
         let results = open_json(value)
             .expect("a wrong-shaped optional field does not refuse the bundle")
@@ -820,8 +867,8 @@ fn copies_are_ordered_by_instant_not_by_text() {
     let value = bundle_v2(
         &[m.credential(id, vec![Material::entry("revocation", REVOCATION_LIST, 4)])],
         &[
-            m.list(REVOCATION_LIST, "revocation", &[4], REVOCATION_SIGNED),
-            m.list(REVOCATION_LIST, "revocation", &[], later_clear),
+            m.list(REVOCATION_LIST, &["revocation"], &[4], REVOCATION_SIGNED),
+            m.list(REVOCATION_LIST, &["revocation"], &[], later_clear),
         ],
     );
     let results = open_json(&value)
@@ -851,8 +898,8 @@ fn copies_are_ordered_by_instant_not_by_text() {
             ],
         )],
         &[
-            m.list(REVOCATION_LIST, "revocation", &[], REVOCATION_SIGNED),
-            m.list(SUSPENSION_LIST, "suspension", &[], suspension_signed),
+            m.list(REVOCATION_LIST, &["revocation"], &[], REVOCATION_SIGNED),
+            m.list(SUSPENSION_LIST, &["suspension"], &[], suspension_signed),
         ],
     );
     let results = open_json(&value)
@@ -872,7 +919,7 @@ fn a_list_whose_valid_from_is_not_a_time_does_not_count() {
     let id = "urn:uuid:bundle-credential-undated-list";
     let value = bundle_v2(
         &[m.credential(id, vec![Material::entry("revocation", REVOCATION_LIST, 1)])],
-        &[m.list(REVOCATION_LIST, "revocation", &[], "yesterday")],
+        &[m.list(REVOCATION_LIST, &["revocation"], &[], "yesterday")],
     );
     let results = open_json(&value)
         .expect("opens")
@@ -927,8 +974,8 @@ fn each_issuers_document_travels_once_and_opens_as_signed() {
     let value = bundle_v2(
         std::slice::from_ref(&credential),
         &[
-            m.list(REVOCATION_LIST, "revocation", &[], REVOCATION_SIGNED),
-            m.list(SUSPENSION_LIST, "suspension", &[], SUSPENSION_SIGNED),
+            m.list(REVOCATION_LIST, &["revocation"], &[], REVOCATION_SIGNED),
+            m.list(SUSPENSION_LIST, &["suspension"], &[], SUSPENSION_SIGNED),
         ],
     );
 

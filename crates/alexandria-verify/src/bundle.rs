@@ -10,7 +10,7 @@
 //! - its proof verifies against the key committed in its issuer's `did:peer:4` document;
 //! - its issuer is the credential's issuer;
 //! - its `id` is the list the credential's status entry names;
-//! - its `statusPurpose` is the entry's purpose.
+//! - its `statusPurpose` includes the entry's purpose.
 //!
 //! A list document that is present but fails any of these is left out, and a
 //! credential naming it is pending with the `*_unavailable` reason for that
@@ -47,7 +47,7 @@ use crate::did::{did_matches, is_short_peer_did_4, long_to_short, Did};
 use crate::json::{parse_untrusted, JsonLimits, UntrustedJsonError};
 use crate::time::rfc3339_to_unix;
 use crate::vc::anchor::{receipt_is_structurally_valid_with_doc, AnchorEvidence, AnchorReceipt};
-use crate::vc::status::{status_purpose, verify_fetched_list_with_doc, MAX_DECODED_BYTES};
+use crate::vc::status::{status_purposes, verify_fetched_list_with_doc, MAX_DECODED_BYTES};
 use crate::vc::verify::verify_credential_with_attestation;
 use crate::vc::{
     decode_credential, CredentialStatus, VerifiableCredential, VerificationPolicy,
@@ -301,7 +301,8 @@ enum SignedList {
     Verified {
         id: String,
         issuer: Did,
-        purpose: String,
+        /// Every purpose the list declares; an entry may read it for any.
+        purposes: Vec<String>,
         bits: Vec<u8>,
         valid_from: String,
         /// `valid_from` in seconds since the epoch: copies are ordered by
@@ -326,7 +327,11 @@ impl SignedList {
             return bad();
         };
         attach_document(&mut document, did_documents);
-        let Some(purpose) = status_purpose(&document) else {
+        let purposes: Vec<String> = status_purposes(&document)
+            .into_iter()
+            .map(str::to_string)
+            .collect();
+        let Some(purpose) = purposes.first() else {
             return bad();
         };
         let Some(signed_at) = rfc3339_to_unix(&document.valid_from) else {
@@ -348,7 +353,7 @@ impl SignedList {
             Ok(bits) => Self::Verified {
                 id: id.to_string(),
                 issuer: document.issuer.id().clone(),
-                purpose: purpose.to_string(),
+                purposes,
                 bits,
                 valid_from: document.valid_from.clone(),
                 signed_at,
@@ -405,7 +410,7 @@ impl VerificationStore for BundleStore {
             present = true;
             let SignedList::Verified {
                 issuer: signer,
-                purpose,
+                purposes,
                 bits,
                 valid_from,
                 signed_at,
@@ -414,7 +419,9 @@ impl VerificationStore for BundleStore {
             else {
                 continue;
             };
-            if !did_matches(signer.as_str(), issuer.as_str()) || purpose != &entry.status_purpose {
+            if !did_matches(signer.as_str(), issuer.as_str())
+                || !purposes.contains(&entry.status_purpose)
+            {
                 continue;
             }
             // Two good copies of one list: the later signing is the more
