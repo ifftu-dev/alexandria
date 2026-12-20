@@ -217,13 +217,13 @@ function closeApply() {
       <p v-if="actionError" role="alert" class="text-sm text-destructive">{{ actionError }}</p>
 
       <section class="flex flex-wrap items-center gap-1.5" :aria-label="t('opportunities.page.details')">
-        <span class="op-pill op-pill--pay"><strong>{{ pay }}</strong></span>
+        <span class="op-pill op-pill--pay"><strong dir="auto">{{ pay }}</strong></span>
         <span v-if="item.closes_at" class="op-pill" :class="{ 'line-through': closed }">{{ t('opportunities.page.closes', { date: shortDate(item.closes_at, locale) }) }}</span>
         <span v-if="effort" class="op-pill">{{ effort }}</span>
         <span v-if="item.start_date" class="op-pill">{{ t('opportunities.page.starts', { date: shortDate(item.start_date, locale) }) }}</span>
         <span v-if="item.native_requirements" class="op-pill">
           <svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" /></svg>
-          {{ item.native_requirements }}
+          <bdi>{{ item.native_requirements }}</bdi>
         </span>
       </section>
 
@@ -276,7 +276,7 @@ function closeApply() {
         <!-- Desktop right column: the pinned actions, then the facts -->
         <aside class="hidden space-y-4 lg:sticky lg:top-0 lg:block">
           <div class="card space-y-3 p-5">
-            <p class="text-lg font-semibold text-foreground">{{ pay }}</p>
+            <p class="text-lg font-semibold text-foreground" dir="auto">{{ pay }}</p>
             <template v-if="closed">
               <AppButton v-if="goal" class="w-full" variant="outline" @click="openGoal">{{ t('opportunities.page.openGoal') }}</AppButton>
               <AppButton class="w-full" variant="ghost" @click="remove">{{ t('opportunities.page.remove') }}</AppButton>

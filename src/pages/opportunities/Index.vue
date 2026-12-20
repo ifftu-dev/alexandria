@@ -115,7 +115,7 @@ async function openPasted() {
                   <span class="truncate text-sm font-medium text-foreground">{{ item.title }}</span>
                   <span v-if="item.closed_at" class="badge badge-secondary">{{ t('opportunities.page.closedBadge') }}</span>
                 </span>
-                <span class="mt-0.5 block truncate text-xs text-muted-foreground">{{ payLine(item) }}</span>
+                <span class="mt-0.5 block truncate text-xs text-muted-foreground" dir="auto">{{ payLine(item) }}</span>
               </span>
               <span class="hidden shrink-0 sm:inline-flex"><VerificationBadge :level="item.verification_level" /></span>
             </RouterLink>
