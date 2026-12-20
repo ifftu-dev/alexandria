@@ -1,7 +1,7 @@
 # Assessment → credential → Cloud demo: setup
 
 Status: live
-Updated: 2026-12-12
+Updated: 2026-12-20
 
 The demo runs Alexandria and Alexandria Cloud side by side on one machine. It
 shows:
@@ -149,8 +149,8 @@ copy of the previous application bundle; the installation receipt says where.
 
 Switch to **Instructor → My courses**. The example drafts (inline lessons and
 quizzes) and Plugins Showcase are already installed for the current profile.
-**Load example courses** and **Load plugin showcase** restore anything missing
-or retry plugin installation; repeating an import or unlocking again keeps
+**Load example courses** and **Load plugin showcase**, in the dashed row at the
+foot of the list, restore anything missing or retry plugin installation; repeating an import or unlocking again keeps
 edits. Publishing uses the normal signed publication flow. Retired placeholder
 media, fabricated personas and learner results are not imported.
 
@@ -260,8 +260,12 @@ settings list). It lists the bundled resources: nine example course drafts, two
 video courses, nine plugins, fifteen question banks, individual goal templates,
 three classrooms, fifteen videos, seven thumbnails, six local discussion
 prompts, and eight proposal-style discussion drafts (one per bundled subject
-field, with that field preselected in the composer). There are no governance
-proposal, ballot or tally tables to seed. Development profiles get the
+field, with that field preselected in the composer). The picker can also add
+a small cast of display-only demo people, so cards, bylines, classrooms and
+discussions show names; they have no keys or profiles and never reach the
+network. Seeded classrooms stay off classroom sync. The picker seeds no
+governance data: the demo council under **Community** (test networks only)
+keeps its own device-local store. Development profiles get the
 required taxonomy, synonyms and global plugins on startup; optional content is
 opt-in rather than added on each unlock. Standard release builds keep the
 temporary automatic demo rollout. Onboarding and the Goals picker read the

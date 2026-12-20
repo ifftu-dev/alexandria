@@ -63,6 +63,35 @@ and this project loosely follows [Semantic Versioning](https://semver.org/spec/v
 
 ### Changed
 
+- **Skills & Credentials rebuilt around Bloom step bars.** A step bar (earned
+  steps filled, current level ringed, aim dashed) replaces per-skill progress
+  bars, rings and level badges across skill, credential, goal, course and
+  profile screens. The page gains Share / Add evidence, four summary tiles, a
+  "Do this next" card and four tabs: My skills (with the visibility editor),
+  Credentials, Graph and Browse. Issuers show by name, never by address.
+  `/credentials` redirects to its tab.
+- **Onboarding speaks of wallets.** The welcome screen, wizard and profile
+  picker share a starfield with one star per connected peer, and "account"
+  becomes "wallet" throughout. Goals and prior knowledge are one optional
+  step: goals from real templates and subjects, and skills read from a
+  resume, transcript or certificate on the device, or picked by hand as
+  self-declared (`bootstrap_confirm` accepts `self_declared`).
+- **Instructor screens.** Covers appear on every course list and queue row.
+  My Courses gains All / Drafts / Published filters, and the example loaders
+  move to one dashed row at the foot. A shared person search (`search_people`)
+  finds public profiles by name or @username for teaching teams and classroom
+  invites; a private profile is added by pasted ID or invite link. IDs no
+  longer print on screens; **Copy ID** is in each staff member's ⋯ menu. A new
+  course page offers four starting points: blank, from an outline, import a
+  package, or from a tutorial (`copy_course_into_chapter`).
+- **Home header and sidebar.** Home gains a **+ New** menu and a Customize
+  Home gear; help moves to a **?** in the desktop top bar and **Help and
+  safety** in the profile menu. The skill graph is pinned at the foot of the
+  sidebar.
+- **Discussions redesign.** Topic chips with counts, search and sort on one
+  row, author, age, topic and votes on each card, link cards, threaded
+  comments with an author tag, and empty states.
+
 - **Home has two learning sections, Courses and Tutorials**, in-progress items
   first; Recommended and the unused "continue learning" count option are gone.
   The resume banner shows the cover, progress and next lesson.
@@ -84,6 +113,31 @@ and this project loosely follows [Semantic Versioning](https://semver.org/spec/v
   `config path` by `alexandria path`.
 
 ### Added
+
+- **Guardian activation tracker** (migration 84). The child's gate and the
+  guardian's Notebooks tab show both people, whether each device is open,
+  four steps and whose turn it is. Both devices exchange presence for the
+  pending link, and linking finishes a few seconds after the child says yes.
+  Commands `guardian_activation_list`, `_watch` and `_retry` replace
+  `guardian_pending_offers`.
+- **Display-only demo people in dev seeds.** The dev picker can add a small
+  cast so cards, bylines, classrooms and discussions show names. Cast members
+  have placeholder identifiers and never reach the network. Seeded
+  classrooms stay off classroom sync, and a guardian's report lists only the
+  ward's own classrooms.
+- **Per-classroom group key and DID membership** (migration 85). The owner's
+  device creates a classroom key and delivers it in each member's sealed
+  snapshot; classroom messages and metadata travel encrypted, and the key
+  rotates when a member leaves or is removed. Members and their activity are
+  keyed by DID, checked against the DID document's key.
+- **Spotlight tour per mode.** Learner, instructor and guardian tours point at
+  the real controls and end on the "how Alexandria is different" card.
+  `ui.tour_seen` is now a per-device list of guides seen. Sentinel's intro
+  shows once, when an assessment that uses it opens.
+- **Demo council for test networks** (migration 86 `demo_governance`). A
+  device-local five-seat council under Community proposes, discusses and
+  votes in public; three of five pass. A passed proposal changes no real
+  data, and the demo is off on mainnet.
 
 - **Drawn course covers.** The composer's cover picker (`CoverPicker.vue`)
   draws a course or tutorial cover in the style of the example courses from a
@@ -116,7 +170,7 @@ and this project loosely follows [Semantic Versioning](https://semver.org/spec/v
   profile publishes its display name with content but never its username.
   Older builds do not exchange discussion events or tutoring name
   announcements with this one.
-- **Local-first interview assistant** (migration 83) — Instructor mode can plan
+- **Local-first interview assistant** (now in the baseline schema) — Instructor mode can plan
   standalone or sponsored-role interviews, record per-participant consent,
   conduct the live call, persist an attributed transcript, track criteria,
   receive deterministic follow-up suggestions, keep private notes, and edit or
