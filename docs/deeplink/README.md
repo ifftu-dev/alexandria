@@ -1,7 +1,7 @@
 # Deep Linking
 
 Status: live
-Updated: 2026-12-03
+Updated: 2026-12-20
 
 Alexandria opens shared links straight into the app on all five platforms
 (macOS, Windows, Linux, iOS, Android). Two link forms resolve to the same
@@ -14,6 +14,7 @@ in-app destinations:
 | Classroom | `alexandria://classroom/<id>` | `https://alexandria.ifftu.dev/classroom/<id>` |
 | Generic route (fallback) | `alexandria://open?route=/any/path` | `https://alexandria.ifftu.dev/open?route=/any/path` |
 | Interview panel seat | `alexandria://interview/join?cloud=<origin>&id=<interview>&panelist=<seat>&token=<token>` | none — custom scheme only |
+| Opening (opportunity) | `alexandria://opportunity?cloud=<origin>&org=<id>&listing=<id>[#<invite>]` | `https://alexandria.ifftu.dev/opportunity?cloud=<origin>&org=<id>&listing=<id>` |
 
 - The **custom scheme** always works once the app is installed — no server, no
   verification. It is the reliable baseline (QR codes, cross-device hand-off,
@@ -40,6 +41,16 @@ is no question when this device already holds that seat on the same server, or
 when the link is pasted under Settings → Organisations, which opens it
 directly. Desktop and phone behave the same.
 
+An opportunity link names an opening: `cloud` is the Alexandria Cloud origin
+that lists it, `org` the organisation's id there and `listing` the listing's id.
+An invitation to a private listing rides after `#` in the custom scheme only,
+so it never reaches a server log; the HTTPS form never carries one. The app
+reads the link without contacting anyone (`opportunity_check_link`). A listing
+this device already holds opens at once, as does one on the network's own
+Cloud. Any other Cloud is asked about first, with the same confirmation dialog
+as an interview link naming that Cloud's host; Cancel reads nothing. The
+opening page then reads the listing, so the invitation never enters a route.
+
 Received links are **queued until a profile is unlocked** and replayed the
 moment one is: a parent tapping a guardian link on a fresh install lands on the
 profile picker, and the link fires as soon as they unlock.
@@ -51,7 +62,7 @@ profile picker, and the link fires as soon as they unlock.
 - Runtime: `src/deeplink/useDeepLinks.ts` — subscribes via
   `@tauri-apps/plugin-deep-link` (`getCurrent` for cold start, `onOpenUrl` for
   warm), queues on the locked screens, replays on `onProfileReady`.
-- Interview link question: `src/deeplink/confirmInterviewLink.ts`, shown by
+- Interview and opportunity link question: `src/deeplink/confirmInterviewLink.ts`, shown by
   `components/organisations/InterviewLinkConfirm.vue` (mounted in `App.vue`
   while a profile is unlocked; locking answers it with cancel).
 - Backend: `tauri-plugin-deep-link` + desktop `tauri-plugin-single-instance`
