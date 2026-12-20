@@ -12,15 +12,25 @@ async function bounds(element: Locator) {
 
 const panelHost = (page: Page) => page.getByRole('region', { name: 'Call panels' })
 
+// The candidate's bar trades captions for the agenda on a phone (captions
+// move under More); tutoring keeps captions on the bar.
 const SEATS = {
-  candidate: { tabs: ['Chat', 'People'] },
-  tutoring: { tabs: ['Chat', 'People', 'Invite'] },
+  candidate: {
+    tabs: ['Agenda', 'Transcript', 'Chat', 'People'],
+    phone: ['Mute microphone', 'Turn camera off', 'Agenda', 'Chat', 'Leave'],
+    desktop: ['Mute microphone', 'Turn camera off', 'Share screen', 'Captions', 'Agenda', 'Chat', 'Leave'],
+  },
+  tutoring: {
+    tabs: ['Chat', 'People', 'Invite'],
+    phone: ['Mute microphone', 'Turn camera off', 'Captions', 'Chat', 'Leave'],
+    desktop: ['Mute microphone', 'Turn camera off', 'Share screen', 'Captions', 'Chat', 'Leave'],
+  },
 } as const
 
 // Within the call (the app's own navigation around it names Live Tutoring).
 const TUTORING_WORDS = [/Share the invite/, /Session Ended/i, /not in this session/, /Tutoring/, /Session Chat/, /Lobby/]
 
-for (const [seat, { tabs }] of Object.entries(SEATS) as [keyof typeof SEATS, typeof SEATS[keyof typeof SEATS]][]) {
+for (const [seat, { tabs, phone: phoneBar, desktop: desktopBar }] of Object.entries(SEATS) as [keyof typeof SEATS, typeof SEATS[keyof typeof SEATS]][]) {
   for (const theme of ['light', 'dark'] as const) {
     for (const [size, viewport] of Object.entries(VIEWPORTS)) {
       test(`the ${seat}'s call in the shell (${size}, ${theme})`, async ({ page }) => {
@@ -34,9 +44,7 @@ for (const [seat, { tabs }] of Object.entries(SEATS) as [keyof typeof SEATS, typ
         expect(barBox.y).toBeGreaterThanOrEqual(0)
         expect(barBox.x + barBox.width).toBeLessThanOrEqual(viewport.width + 0.5)
         expect(barBox.y + barBox.height).toBeLessThanOrEqual(viewport.height + 0.5)
-        const names = phone
-          ? ['Mute microphone', 'Turn camera off', 'Captions', 'Chat', 'Leave']
-          : ['Mute microphone', 'Turn camera off', 'Share screen', 'Captions', 'Chat', 'Leave']
+        const names = phone ? phoneBar : desktopBar
         await expect(bar.getByRole('button')).toHaveCount(names.length)
         for (const name of names) {
           const button = await bounds(bar.getByRole('button', { name, exact: true }))
@@ -75,7 +83,9 @@ for (const [seat, { tabs }] of Object.entries(SEATS) as [keyof typeof SEATS, typ
 test('the candidate sees no interviewer surface, no diagnostics and no tutoring wording', async ({ page }) => {
   await openCall(page, { seat: 'candidate', checks: true })
   await expect(page.getByRole('heading', { name: 'Backend engineer at Fixture Labs' })).toBeVisible()
-  for (const name of ['Guide', 'Transcript', 'Notes', 'Signals', 'Scorecard', 'Write scorecard']) {
+  // The candidate's Transcript tab shows only their own choice; the
+  // interviewer's surfaces stay out.
+  for (const name of ['Guide', 'Notes', 'Signals', 'Scorecard', 'Write scorecard']) {
     await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0)
     await expect(page.getByRole('tab', { name, exact: true })).toHaveCount(0)
   }
