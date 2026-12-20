@@ -267,6 +267,20 @@ _Avoid_: Cached name, author label
 The owner-signed list in a course document of who teaches it: the owner (the document's author) first, then the co-instructors, each with a name snapshot. Teaching assistants are never on it.
 _Avoid_: Staff list (the separate signed list that also holds teaching assistants), instructor list
 
+### Online status
+
+**Online status**:
+Whether a person has Alexandria on screen now and, once they leave, their last seen, shown as a green, amber or grey dot. Each person's own device decides who receives it; a supervised learner's guardians decide for them.
+_Avoid_: Presence (in user-facing text), activity status
+
+**Open now**:
+The state of a person whose Alexandria is on screen and online, shown as a green dot. It lapses to their last seen when they leave or stop sending.
+_Avoid_: Online, active
+
+**Last seen**:
+When a person was last open now, shown only as precisely as their chosen format allows (roughly, just "recently", or the exact time), or hidden.
+_Avoid_: Last active, last online
+
 ### Community
 
 **Demo governance (demo council)**:
