@@ -304,6 +304,8 @@ iOS builds are checked with `--features tutoring-video-ios`. The calendar plugin
 
 One board (ticket 02), each screen at desktop and phone width, light and dark, with the empty, loading, error and offline states named below. No screen ticket starts until its row is approved.
 
+All seven rows were approved as drawn on 2026-12-20, with the screen rules under "Settled questions".
+
 | Area | Screens | States that must be drawn |
 |---|---|---|
 | 1 | Link confirmation for a foreign Cloud; opportunity page; Opportunities list; organisation Openings | Unverified employer; facts withheld; closed; unpaid or equity-only basis |
@@ -401,6 +403,15 @@ The owner settled these on 2026-12-18. Each is now a rule of this spec.
 9. **Skill ids** on an opening are always ids from the shared taxonomy, enforced by Cloud at publish. The app shows an unknown id as unknown.
 10. **Windows and Linux calendar.** `.ics` import is enough for release 1.
 11. **Confidential segments** stay in the candidate's copy on the device and are left out of export, sharing and AI.
+
+The owner settled these on 2026-12-20, when approving the mocks.
+
+12. **Skill levels** are shown everywhere as the six-step Bloom bar (Remember to Create) with the asked level marked, using the app's existing step component. This covers gap rows, the credential chooser, the learning plan and feedback.
+13. **Interview agenda** items that name a skill show the level the panel will probe as the same step bar; minutes are text.
+14. **Feedback** records the level the panel saw for each skill. Met, partly and not shown are derived from it, and the candidate sees the same step bar.
+15. **Phone layout**: at most one bordered or padded container between the screen edge and the content; inner cards become plain sections. Desktop layout is unchanged.
+16. **Bottom sheets** on phone keep their stand-off from the screen edge with 16 px inner padding.
+17. **Identifiers** such as DIDs stay out of view unless the screen needs them; a skill id is shown only when the skill is unknown.
 
 ## Not possible under this rule
 
