@@ -266,7 +266,7 @@ watch(() => props.elementId, () => {
             :class="[
               isSingle ? 'rounded-full' : 'rounded',
               selectedIndices.includes(idx)
-                ? 'border-primary bg-primary text-white'
+                ? 'border-primary bg-primary text-primary-foreground'
                 : 'border-border',
               submitted && !isSubjective && isCorrectOption(idx)
                 ? 'border-emerald-500 bg-emerald-500 text-white'

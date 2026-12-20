@@ -1005,7 +1005,7 @@ function peerInitials(nodeId: string): string {
 </template>
 
 <style scoped>
-.strip-chip { min-height: 44px; min-width: 44px; border-radius: var(--radius-lg); padding-inline: .5rem; font-size: .75rem; font-weight: 500; color: var(--app-primary); }
+.strip-chip { min-height: 44px; min-width: 44px; border-radius: var(--radius-lg); padding-inline: .5rem; font-size: .75rem; font-weight: 500; color: var(--app-primary-ink); }
 .strip-chip:hover, .strip-chip:focus-visible { background: var(--app-muted); }
 .more-item { min-height: 44px; padding-inline: .75rem; text-align: start; }
 .more-item:hover, .more-item:focus-visible { background: var(--app-muted); }

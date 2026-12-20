@@ -667,6 +667,6 @@ const requiredBy = computed<PluginRef[]>(() => {
   font-size: 0.75rem;
   color: var(--app-foreground);
 }
-.plugin-dep--link { color: var(--app-primary); }
+.plugin-dep--link { color: var(--app-primary-ink); }
 .plugin-dep--link:hover { text-decoration: underline; }
 </style>

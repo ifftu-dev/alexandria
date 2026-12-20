@@ -124,7 +124,7 @@ const networkIconClass = computed(() => {
 }
 
 .bottom-bar__link {
-  color: var(--app-primary);
+  color: var(--app-primary-ink);
   text-decoration: none;
   font-weight: 500;
   transition: opacity var(--duration-fast);

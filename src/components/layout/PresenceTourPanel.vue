@@ -203,7 +203,7 @@ const ruleFor = (id: string) => rules.value[id] ?? RECOMMENDED
 }
 .tour-choice:disabled { cursor: default; }
 .tour-choice--row { min-height: 2rem; display: flex; align-items: center; gap: 0.5rem; text-align: start; padding-inline: 0.625rem; }
-.tour-choice--on { border-color: var(--app-primary); background: color-mix(in srgb, var(--app-primary) 10%, transparent); color: var(--app-primary); }
+.tour-choice--on { border-color: var(--app-primary); background: color-mix(in srgb, var(--app-primary) 10%, transparent); color: var(--app-primary-ink); }
 .tour-radio { width: 0.875rem; height: 0.875rem; border-radius: 9999px; border: 1.5px solid var(--app-border); flex-shrink: 0; }
 .tour-choice--on .tour-radio { border: 4px solid var(--app-primary); }
 .tour-rec { flex-shrink: 0; font-size: 0.625rem; font-weight: 500; opacity: 0.8; }

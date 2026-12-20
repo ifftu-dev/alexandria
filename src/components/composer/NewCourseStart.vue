@@ -318,7 +318,7 @@ function setPalette(id: CoverPaletteId) { if (cover.value) cover.value = { ...co
 }
 .nc-start__icon {
   display: grid; place-items: center; flex: none; width: 2.25rem; height: 2.25rem; border-radius: var(--radius);
-  background: color-mix(in srgb, var(--app-primary) 12%, transparent); color: var(--app-primary);
+  background: color-mix(in srgb, var(--app-primary) 12%, transparent); color: var(--app-primary-ink);
 }
 .nc-grid { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); grid-template-areas: "form" "start" "preview"; align-items: start; }
 .nc-form { grid-area: form; }

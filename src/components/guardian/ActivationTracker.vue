@@ -448,7 +448,7 @@ function openNotebook() {
 @keyframes link-dash { to { background-position: 10px 0; } }
 .connector .badge { position: relative; width: 2rem; height: 2rem; border-radius: 9999px; display: grid; place-items: center; background: var(--color-card); border: 1px solid var(--color-border); color: var(--color-muted-foreground); }
 .connector .badge svg { width: 1rem; height: 1rem; }
-.connector[data-kind='trying'] .badge, .connector[data-kind='ready'] .badge { color: var(--color-primary); border-color: color-mix(in oklab, var(--color-primary) 40%, transparent); }
+.connector[data-kind='trying'] .badge, .connector[data-kind='ready'] .badge { color: var(--app-primary-ink); border-color: color-mix(in oklab, var(--color-primary) 40%, transparent); }
 .connector[data-kind='linked'] .badge { color: var(--color-success-foreground); background: var(--color-success); border-color: transparent; }
 .connector[data-kind='broken'] .badge { color: var(--color-warning-text); border-color: var(--color-warning); }
 
@@ -459,7 +459,7 @@ function openNotebook() {
 .mark { width: 28px; height: 28px; border-radius: 9999px; display: grid; place-items: center; font-size: 12px; font-weight: 600; border: 2px solid var(--color-border); color: var(--color-muted-foreground); background: var(--color-card); z-index: 1; }
 .mark svg { width: 14px; height: 14px; }
 .step.done .mark { background: var(--color-success); border-color: var(--color-success); color: var(--color-success-foreground); }
-.step.now .mark { border-color: var(--color-primary); color: var(--color-primary); box-shadow: 0 0 0 4px color-mix(in oklab, var(--color-primary) 18%, transparent); }
+.step.now .mark { border-color: var(--color-primary); color: var(--app-primary-ink); box-shadow: 0 0 0 4px color-mix(in oklab, var(--color-primary) 18%, transparent); }
 .step.blocked .mark { border-color: var(--color-warning); color: var(--color-warning-text); box-shadow: 0 0 0 4px color-mix(in oklab, var(--color-warning) 18%, transparent); }
 .label { font-size: 11.5px; line-height: 1.25; color: var(--color-muted-foreground); overflow-wrap: anywhere; }
 .step.now .label { color: var(--color-foreground); font-weight: 600; }
@@ -480,7 +480,7 @@ function openNotebook() {
 .input { min-height: 2.75rem; border-radius: .55rem; border: 1px solid var(--color-border); background: var(--color-card); padding: 0 .8rem; font-size: .875rem; color: var(--color-foreground); }
 .input:focus { outline: 2px solid color-mix(in oklab, var(--color-primary) 45%, transparent); outline-offset: 1px; }
 .disclosure { margin-top: -.35rem; }
-.disclosure summary { cursor: pointer; width: fit-content; font-size: .8rem; font-weight: 600; color: var(--color-primary); border-radius: .3rem; }
+.disclosure summary { cursor: pointer; width: fit-content; font-size: .8rem; font-weight: 600; color: var(--app-primary-ink); border-radius: .3rem; }
 .disclosure summary:focus-visible { outline: 2px solid color-mix(in oklab, var(--color-primary) 45%, transparent); outline-offset: 2px; }
 .disclosure[open] summary { margin-bottom: .35rem; }
 /* Yes and No side by side on a phone, so both stay above the fold. */

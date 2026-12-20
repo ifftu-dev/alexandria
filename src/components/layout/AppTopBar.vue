@@ -709,7 +709,7 @@ const ownDot = computed(() => {
 }
 
 .topbar-icon-btn.topbar-icon-btn--active {
-  color: var(--app-primary);
+  color: var(--app-primary-ink);
   background: color-mix(in srgb, var(--app-primary) 12%, transparent);
 }
 

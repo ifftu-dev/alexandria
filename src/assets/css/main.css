@@ -28,6 +28,10 @@
   --app-primary: rgb(79, 70, 229);
   --app-primary-foreground: rgb(255, 255, 255);
   --app-primary-hover: rgb(67, 56, 202);
+  /* The accent as text and icons on the page (`text-primary`). It is the
+     accent itself unless a palette's fill is unreadable on the page. */
+  --app-primary-ink: var(--app-primary);
+  --app-primary-ink-hover: var(--app-primary-hover);
   /* Primary text on tinted surfaces: follows the accent, AA 4.5:1 on 0–20% tints. */
   --app-primary-text: color-mix(in srgb, var(--app-primary) 65%, black);
 
@@ -273,6 +277,123 @@
   --app-ring: rgb(167, 139, 250);
 }
 
+/* Highlight palettes: the swatch colour fills buttons, bars and tabs as given.
+   Where that colour is too light or too dark to read on the page, the ink
+   (text and icons on the page) and the text on tints take a shade of the same
+   hue that holds WCAG AA (4.5:1) on the background, cards and 20% tints, and
+   the label on the fill takes whichever of dark or white ink passes there.
+   Black is a monochrome choice: near-white in dark mode, where black would
+   vanish. */
+:root[data-accent="lime"] {
+  --app-primary-ink-hover: var(--app-primary-ink);
+  --app-primary: #c0fc04;
+  --app-primary-hover: #aee600;
+  --app-primary-foreground: #111827;
+  --app-primary-ink: #536f00;
+  --app-primary-text: #536f00;
+  --app-accent: #c0fc04;
+  --app-accent-foreground: #111827;
+  --app-ring: #536f00;
+}
+.dark[data-accent="lime"] {
+  --app-primary: #c0fc04;
+  --app-primary-hover: #d4ff52;
+  --app-primary-foreground: #111827;
+  --app-primary-ink: #c0fc04;
+  --app-primary-text: #c0fc04;
+  --app-accent: #c0fc04;
+  --app-accent-foreground: #111827;
+  --app-ring: #c0fc04;
+}
+
+:root[data-accent="magenta"] {
+  --app-primary-ink-hover: var(--app-primary-ink);
+  --app-primary: #ea027e;
+  --app-primary-hover: #f4278f;
+  --app-primary-foreground: #000000;
+  --app-primary-ink: #af025d;
+  --app-primary-text: #af025d;
+  --app-accent: #ea027e;
+  --app-accent-foreground: #000000;
+  --app-ring: #ea027e;
+}
+.dark[data-accent="magenta"] {
+  --app-primary: #ea027e;
+  --app-primary-hover: #f4278f;
+  --app-primary-foreground: #000000;
+  --app-primary-ink: #ff5e9d;
+  --app-primary-text: #ff5e9d;
+  --app-accent: #ea027e;
+  --app-accent-foreground: #000000;
+  --app-ring: #ff5e9d;
+}
+
+:root[data-accent="electric"] {
+  --app-primary-ink-hover: var(--app-primary-ink);
+  --app-primary: #3601fb;
+  --app-primary-hover: #2a00cc;
+  --app-primary-foreground: #ffffff;
+  --app-primary-ink: #3601fb;
+  --app-primary-text: #3601fb;
+  --app-accent: #3601fb;
+  --app-accent-foreground: #ffffff;
+  --app-ring: #3601fb;
+}
+.dark[data-accent="electric"] {
+  --app-primary: #3601fb;
+  --app-primary-hover: #4b1fff;
+  --app-primary-foreground: #ffffff;
+  --app-primary-ink: #708aff;
+  --app-primary-text: #708aff;
+  --app-accent: #3601fb;
+  --app-accent-foreground: #ffffff;
+  --app-ring: #708aff;
+}
+
+:root[data-accent="orange"] {
+  --app-primary-ink-hover: var(--app-primary-ink);
+  --app-primary: #ff5500;
+  --app-primary-hover: #ff6a1f;
+  --app-primary-foreground: #111827;
+  --app-primary-ink: #ae3700;
+  --app-primary-text: #ae3700;
+  --app-accent: #ff5500;
+  --app-accent-foreground: #111827;
+  --app-ring: #ae3700;
+}
+.dark[data-accent="orange"] {
+  --app-primary: #ff5500;
+  --app-primary-hover: #ff6a1f;
+  --app-primary-foreground: #111827;
+  --app-primary-ink: #ff7e53;
+  --app-primary-text: #ff7e53;
+  --app-accent: #ff5500;
+  --app-accent-foreground: #111827;
+  --app-ring: #ff5500;
+}
+
+:root[data-accent="black"] {
+  --app-primary-ink-hover: var(--app-primary-ink);
+  --app-primary: #000000;
+  --app-primary-hover: #27272a;
+  --app-primary-foreground: #ffffff;
+  --app-primary-ink: #000000;
+  --app-primary-text: #000000;
+  --app-accent: #000000;
+  --app-accent-foreground: #ffffff;
+  --app-ring: #000000;
+}
+.dark[data-accent="black"] {
+  --app-primary: #f4f4f5;
+  --app-primary-hover: #ffffff;
+  --app-primary-foreground: #09090b;
+  --app-primary-ink: #f4f4f5;
+  --app-primary-text: #f4f4f5;
+  --app-accent: #f4f4f5;
+  --app-accent-foreground: #09090b;
+  --app-ring: #f4f4f5;
+}
+
 /* Text scale & density tokens (Area 04: Appearance) */
 :root[data-font-scale="sm"] { font-size: 14px; }
 :root[data-font-scale="lg"] { font-size: 17px; }
@@ -317,6 +438,9 @@
   --color-primary-foreground: var(--app-primary-foreground);
   --color-primary-hover: var(--app-primary-hover);
   --color-primary-text: var(--app-primary-text);
+  /* `text-primary` and `text-accent` read the ink, not the fill. */
+  --text-color-primary: var(--app-primary-ink);
+  --text-color-accent: var(--app-primary-ink);
   --color-secondary: var(--app-secondary);
   --color-secondary-foreground: var(--app-secondary-foreground);
   --color-accent: var(--app-accent);
@@ -1009,7 +1133,7 @@ select optgroup {
 
 .badge-accent {
   background-color: color-mix(in srgb, var(--app-accent) 15%, transparent);
-  color: var(--app-accent);
+  color: var(--app-primary-ink);
 }
 
 .badge-governance {
@@ -1147,14 +1271,14 @@ select optgroup {
 
 /* Link Styles */
 .link {
-  color: var(--app-primary);
+  color: var(--app-primary-ink);
   text-decoration: none;
   font-weight: 500;
   transition: color var(--transition-fast);
 }
 
 .link:hover {
-  color: var(--app-primary-hover);
+  color: var(--app-primary-ink-hover);
   text-decoration: underline;
 }
 
@@ -1165,7 +1289,7 @@ select optgroup {
 }
 
 .link-muted:hover {
-  color: var(--app-primary);
+  color: var(--app-primary-ink);
 }
 
 /* Screen reader only */
@@ -1357,13 +1481,13 @@ select optgroup {
 }
 
 .prose a {
-  color: var(--app-primary);
+  color: var(--app-primary-ink);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
 
 .prose a:hover {
-  color: var(--app-primary-hover);
+  color: var(--app-primary-ink-hover);
 }
 
 .prose strong {

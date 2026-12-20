@@ -196,7 +196,7 @@ onMounted(async () => {
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: var(--app-primary);
+  color: var(--app-primary-ink);
   background: color-mix(in srgb, var(--app-primary) 7%, transparent);
   padding: 0.125rem 0.375rem;
   border-radius: 0.25rem;
@@ -227,7 +227,7 @@ onMounted(async () => {
 }
 
 .cc-grid:hover .cc-title {
-  color: var(--app-primary);
+  color: var(--app-primary-ink);
 }
 
 .cc-progress {

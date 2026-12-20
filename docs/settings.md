@@ -161,6 +161,15 @@ These keys back the skill-graph surfaces and the reputation home surface (see
 | `learner.targets` | sync | json | `Goal[]` the user is working toward. Each goal carries `kind`, optional `source_key` / `source_url`, `resolution_provenance`, and `taxonomy_version` — resolved from the bundled `goal_templates` (exam/curriculum/job-role) or on-device job-description parsing. |
 | `identity.local_did` | device | string | Cached short-form `did:peer:4` of the active profile, written by `get_local_did`. Lets the swarm event loop (no keystore access) answer `graph-fetch` requests for its own owner. Internal — not user-facing. |
 
+## Accent colour
+
+Choose the app highlight under **Settings → Personalization → Appearance &
+Accessibility → Accent colour**. The `ui.accent` setting syncs across devices.
+Indigo is the default. The other presets are Emerald, Amber, Rose, Sky,
+Violet, Lime (`#c0fc04`), Magenta (`#ea027e`), Electric blue
+(`#3601fb`), Orange (`#ff5500`) and Black (`#000000`). Black uses
+a near-white highlight in dark mode for contrast.
+
 ## Home and phone navigation keys
 
 | Key | Scope | Kind | Default | Use |

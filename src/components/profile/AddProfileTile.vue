@@ -39,7 +39,7 @@ defineEmits<{
   font-weight: 300;
   transition: border-color var(--duration-fast), color var(--duration-fast);
 }
-.add-wallet:hover .add-wallet__disc { border-color: var(--app-primary); color: var(--app-primary); }
+.add-wallet:hover .add-wallet__disc { border-color: var(--app-primary); color: var(--app-primary-ink); }
 .add-wallet__name { margin-top: 0.875rem; font-size: 0.875rem; font-weight: 600; color: var(--app-foreground); }
 .add-wallet__meta { margin-top: 0.125rem; font-size: 0.75rem; color: var(--app-muted-foreground); }
 @media (max-width: 639px) {

@@ -50,7 +50,7 @@ defineEmits<{ link: [] }>()
 }
 
 .choice:is(:hover, :focus-visible) { border-color: var(--app-primary); }
-.choice:is(:hover, :focus-visible) .arrow { color: var(--app-primary); }
+.choice:is(:hover, :focus-visible) .arrow { color: var(--app-primary-ink); }
 .choice svg { width: 1.25rem; height: 1.25rem; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; fill: none; }
 .symbol { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: .75rem; }
 .arrow { grid-area: 1 / 3; color: var(--app-muted-foreground); }

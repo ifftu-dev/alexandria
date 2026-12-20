@@ -1,18 +1,24 @@
-import { computed, watch } from 'vue'
+import { computed, effectScope, watch } from 'vue'
 import { useSetting, useSettings } from './useSettings'
 
-export type AccentColor = 'indigo' | 'emerald' | 'amber' | 'rose' | 'sky' | 'violet'
 export type UiDensity = 'compact' | 'comfortable' | 'spacious'
 export type UiFontScale = 'sm' | 'md' | 'lg' | 'xl'
 
-export const ACCENT_COLORS: readonly AccentColor[] = [
+export const ACCENT_COLORS = [
   'indigo',
   'emerald',
   'amber',
   'rose',
   'sky',
   'violet',
-]
+  'lime',
+  'magenta',
+  'electric',
+  'orange',
+  'black',
+] as const
+
+export type AccentColor = (typeof ACCENT_COLORS)[number]
 
 export const UI_DENSITIES: readonly UiDensity[] = ['compact', 'comfortable', 'spacious']
 export const UI_FONT_SCALES: readonly UiFontScale[] = ['sm', 'md', 'lg', 'xl']
@@ -25,7 +31,7 @@ const guardianContrastSetting = useSetting<boolean>('guardian.high_contrast')
 const reduceTransparencySetting = useSetting<boolean>('ui.reduce_transparency')
 
 function parseAccent(raw: string | null): AccentColor {
-  return ACCENT_COLORS.includes(raw as AccentColor) ? (raw as AccentColor) : 'indigo'
+  return ACCENT_COLORS.find((color) => color === raw) ?? 'indigo'
 }
 
 function parseDensity(raw: string | null): UiDensity {
@@ -66,18 +72,21 @@ let watcherStarted = false
 function ensureWatcher() {
   if (watcherStarted) return
   watcherStarted = true
-  watch(
-    [
-      accentSetting.ref,
-      densitySetting.ref,
-      fontScaleSetting.ref,
-      highContrastSetting.ref,
-      guardianContrastSetting.ref,
-      reduceTransparencySetting.ref,
-    ],
-    () => applyAppearanceToDocument(),
-    { immediate: true },
-  )
+  // Appearance applies to the whole profile, including routes without the picker.
+  effectScope(true).run(() => {
+    watch(
+      [
+        accentSetting.ref,
+        densitySetting.ref,
+        fontScaleSetting.ref,
+        highContrastSetting.ref,
+        guardianContrastSetting.ref,
+        reduceTransparencySetting.ref,
+      ],
+      () => applyAppearanceToDocument(),
+      { immediate: true },
+    )
+  })
 }
 
 export async function initAppearanceFromSettings(): Promise<void> {

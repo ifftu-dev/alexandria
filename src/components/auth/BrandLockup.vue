@@ -25,7 +25,7 @@ withDefaults(defineProps<{ size?: 'md' | 'lg'; as?: 'h1' | 'div' }>(), { size: '
   line-height: 1;
   color: var(--app-foreground);
 }
-.brand-lockup__mark { flex: none; color: var(--app-primary); }
+.brand-lockup__mark { flex: none; color: var(--app-primary-ink); }
 .brand-lockup--md { gap: 0.55rem; font-size: 1.375rem; }
 .brand-lockup--md .brand-lockup__mark { width: 1.875rem; height: 1.875rem; }
 .brand-lockup--lg { gap: 0.75rem; font-size: 2.25rem; }

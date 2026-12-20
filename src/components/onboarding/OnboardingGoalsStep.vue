@@ -584,11 +584,11 @@ onBeforeUnmount(() => { docRequest++; removeLockListener() })
   height: 1.375rem;
   border-radius: 50%;
   background: color-mix(in srgb, var(--app-primary) 16%, transparent);
-  color: var(--app-primary);
+  color: var(--app-primary-ink);
   font-size: 0.6875rem;
   font-weight: 700;
 }
-.ogs-count { margin-inline-start: auto; color: var(--app-primary); font-size: 0.75rem; font-weight: 600; }
+.ogs-count { margin-inline-start: auto; color: var(--app-primary-ink); font-size: 0.75rem; font-weight: 600; }
 .ogs-search {
   display: flex;
   align-items: center;
@@ -621,11 +621,11 @@ onBeforeUnmount(() => { docRequest++; removeLockListener() })
 }
 .ogs-chip:disabled { opacity: 0.6; cursor: default; }
 .ogs-chip--add { color: var(--app-foreground); }
-.ogs-chip--add span { color: var(--app-primary); font-weight: 700; }
+.ogs-chip--add span { color: var(--app-primary-ink); font-weight: 700; }
 .ogs-chip--on {
   border-color: var(--app-primary);
   background: color-mix(in srgb, var(--app-primary) 12%, transparent);
-  color: var(--app-primary);
+  color: var(--app-primary-ink);
   font-weight: 600;
 }
 .ogs-chip__tick { width: 0.75rem; height: 0.75rem; }
@@ -682,7 +682,7 @@ onBeforeUnmount(() => { docRequest++; removeLockListener() })
   border: 0;
   border-radius: 0.375rem;
   background: color-mix(in srgb, var(--app-primary) 10%, transparent);
-  color: var(--app-primary);
+  color: var(--app-primary-ink);
   font-size: 0.75rem;
   font-weight: 600;
 }
@@ -709,7 +709,7 @@ onBeforeUnmount(() => { docRequest++; removeLockListener() })
   padding: 0.25rem 0;
   border: 0;
   background: none;
-  color: var(--app-primary);
+  color: var(--app-primary-ink);
   font-size: 0.8125rem;
   font-weight: 500;
   text-align: start;
@@ -741,7 +741,7 @@ onBeforeUnmount(() => { docRequest++; removeLockListener() })
   margin-bottom: 0.25rem;
   border-radius: 50%;
   background: color-mix(in srgb, var(--app-primary) 12%, transparent);
-  color: var(--app-primary);
+  color: var(--app-primary-ink);
 }
 .ogs-drop__ic svg { width: 1.375rem; height: 1.375rem; }
 .ogs-drop :deep(.btn) { margin-top: 0.375rem; }

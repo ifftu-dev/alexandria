@@ -514,7 +514,12 @@
       "amber": "Ámbar",
       "rose": "Rosa",
       "sky": "Cielo",
-      "violet": "Violeta"
+      "violet": "Violeta",
+      "lime": "Verde lima",
+      "magenta": "Magenta",
+      "electric": "Azul eléctrico",
+      "orange": "Naranja",
+      "black": "Negro"
     },
     "densityLabel": "Densidad de la interfaz",
     "densityHint": "Se aplica solo en este dispositivo.",

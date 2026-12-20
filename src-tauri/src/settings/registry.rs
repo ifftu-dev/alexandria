@@ -317,7 +317,10 @@ pub mod keys {
     pub const UI_ACCENT: SettingKey<String> = SettingKey {
         key: "ui.accent",
         scope: Scope::Sync,
-        allowed_values: Some(&["indigo", "emerald", "amber", "rose", "sky", "violet"]),
+        allowed_values: Some(&[
+            "indigo", "emerald", "amber", "rose", "sky", "violet", "lime", "magenta", "electric",
+            "orange", "black",
+        ]),
         category: "Appearance",
         label: "Accent colour",
         description: "Primary accent palette used for interactive highlights and focus rings.",

@@ -305,7 +305,7 @@ async function decline() {
 <style scoped>
 .act { border-radius: 0.875rem; border: 1px solid color-mix(in srgb, var(--app-primary) 22%, var(--app-border)); background: color-mix(in srgb, var(--app-primary) 4%, var(--app-background)); font-size: 0.8125rem; color: var(--app-muted-foreground); }
 .act-head { display: flex; align-items: flex-start; gap: 0.625rem; padding: 0.75rem 0.875rem 0.25rem; }
-.act-ic { display: grid; flex: none; place-items: center; width: 1.75rem; height: 1.75rem; border-radius: 0.5rem; background: color-mix(in srgb, var(--app-primary) 12%, transparent); color: var(--app-primary); }
+.act-ic { display: grid; flex: none; place-items: center; width: 1.75rem; height: 1.75rem; border-radius: 0.5rem; background: color-mix(in srgb, var(--app-primary) 12%, transparent); color: var(--app-primary-ink); }
 .act-ic svg { width: 0.9375rem; height: 0.9375rem; }
 .act-asking { font-size: 0.75rem; color: var(--app-muted-foreground); }
 .act-ask { font-weight: 600; color: var(--app-foreground); line-height: 1.35; }

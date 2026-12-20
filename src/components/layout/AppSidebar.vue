@@ -610,7 +610,7 @@ watch([primaryNav, visibleSections, tutoringPreviews, classroomPreviews, section
 }
 
 .sb-preview-card:hover :deep(.sb-preview-title) {
-  color: var(--app-primary);
+  color: var(--app-primary-ink);
 }
 
 .sb-preview-meta {
@@ -665,7 +665,7 @@ watch([primaryNav, visibleSections, tutoringPreviews, classroomPreviews, section
   margin-top: 0.125rem;
   font-size: 0.75rem;
   font-weight: 500;
-  color: var(--app-primary);
+  color: var(--app-primary-ink);
   opacity: 0.7;
   background: none;
   border: none;

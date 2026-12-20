@@ -369,7 +369,7 @@ watch(() => [props.contentCid, props.contentInline, props.elementId, props.enrol
           >
             <span class="inline-flex items-center gap-2">
               <span class="w-5 h-5 rounded-full border flex items-center justify-center text-xs shrink-0"
-                :class="isOptionSelected(currentQuestion.id, idx) ? 'bg-primary text-white border-primary' : 'border-border'"
+                :class="isOptionSelected(currentQuestion.id, idx) ? 'bg-primary text-primary-foreground border-primary' : 'border-border'"
               >
                 {{ String.fromCharCode(65 + idx) }}
               </span>

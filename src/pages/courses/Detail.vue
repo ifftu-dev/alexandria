@@ -1291,7 +1291,7 @@ function elementTypeLabel(elementType: string): string {
 
 .cd-icon--video {
   background: color-mix(in srgb, var(--app-primary) 15%, transparent);
-  color: var(--app-primary);
+  color: var(--app-primary-ink);
 }
 
 .cd-icon--reading {
@@ -1306,7 +1306,7 @@ function elementTypeLabel(elementType: string): string {
 
 .cd-icon--interactive {
   background: color-mix(in srgb, var(--app-accent) 16%, transparent);
-  color: var(--app-accent);
+  color: var(--app-primary-ink);
 }
 
 .cd-icon--neutral {

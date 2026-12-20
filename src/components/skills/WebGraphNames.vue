@@ -33,7 +33,7 @@ defineProps<{ names: readonly WebName[]; compact?: boolean }>()
 .web-name.is-right { top: 50%; left: calc(100% + 4px + var(--name-offset, 0px)); translate: 0 -50%; }
 .web-name.is-left { top: 50%; left: auto; right: calc(100% + 4px + var(--name-offset, 0px)); translate: 0 -50%; }
 .web-names.is-compact .web-name { font-size: 10px; line-height: 14px; max-width: 110px; }
-.web-name-box.is-selected .web-name { color: var(--app-primary); font-weight: 650; }
+.web-name-box.is-selected .web-name { color: var(--app-primary-ink); font-weight: 650; }
 .web-name-box.is-quiet .web-name { color: var(--app-muted-foreground); font-weight: 500; }
 :root[data-motion='full'] .web-name-box.is-quiet { animation: web-name-in var(--transition-base) both; }
 @keyframes web-name-in { from { opacity: 0; } }

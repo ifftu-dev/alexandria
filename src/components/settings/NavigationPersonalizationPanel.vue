@@ -811,7 +811,7 @@ async function resetRoleDefaults() {
 .drag-grip:active { cursor: grabbing; }
 .row-control:disabled { opacity: .28; }
 .drag-grip:hover, .row-control:enabled:hover {
-  color: var(--app-primary);
+  color: var(--app-primary-ink);
   background: var(--app-muted);
 }
 .grip-dots {

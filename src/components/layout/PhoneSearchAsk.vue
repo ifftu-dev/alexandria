@@ -44,6 +44,6 @@ const omniSearch = useOmniSearch()
   width: 1.125rem;
   height: 1.125rem;
   flex: none;
-  color: var(--app-primary);
+  color: var(--app-primary-ink);
 }
 </style>
