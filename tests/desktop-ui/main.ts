@@ -279,7 +279,10 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
   const { withApplications } = await import('./applicationsBackend')
   // `?applications=<scenario>` (ready, backup, pending, withdrawn, due, overdue,
   // feedback, strengths, noshow): see `applicationsBackend.ts`.
-  const baseInvoke = withApplications(withOpportunities(withCommunity(searchHistory?.invoke ?? surfaces.invoke, params.get('community')), opportunityScenario), params.get('applications'))
+  const { withOrganisations, isOrganisationsScenario } = await import('./organisationsBackend')
+  // `?organisations=off|granted`: see `organisationsBackend.ts`.
+  const organisationsScenario = params.get('organisations')
+  const baseInvoke = withOrganisations(withApplications(withOpportunities(withCommunity(searchHistory?.invoke ?? surfaces.invoke, params.get('community')), opportunityScenario), params.get('applications')), organisationsScenario)
   if (opportunityScenario === 'filled') {
     const settings = await baseInvoke('list_settings') as { key: string; current_value: string }[]
     const targets = JSON.parse(settings.find(entry => entry.key === 'learner.targets')?.current_value ?? '[]') as unknown[]
@@ -379,7 +382,9 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
         { path: '/opportunities/:id/gap', name: 'opportunity-gap', component: () => import('@/pages/opportunities/Gap.vue') },
         { path: '/applications/:id', name: 'application', component: () => import('@/pages/applications/Application.vue') },
         { path: '/settings/organisations/:org/openings', name: 'org-openings', component: () => import('@/pages/opportunities/OrgOpenings.vue') },
-        { path: '/settings/organisations', name: 'settings-organisations', component: page },
+        // The organisations scenarios leave it to `/settings/:section?`: the
+        // real Settings → Organisations.
+        ...isOrganisationsScenario(organisationsScenario) ? [] : [{ path: '/settings/organisations', name: 'settings-organisations', component: page }],
       ] : [],
       { path: '/network', name: 'network-status', component: page },
       { path: '/interview-call/:id', name: 'interview-call', component: () => import('@/pages/tutoring/Session.vue') },

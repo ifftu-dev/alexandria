@@ -14,7 +14,7 @@ const router = useRouter()
 <template>
   <AppAlert variant="info" data-testid="organisations-off">
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <span class="min-w-0 flex-1">
+      <span class="min-w-56 flex-1">
         <span class="block font-medium">{{ t('opportunities.off.title') }}</span>
         <span class="block text-sm">{{ t('opportunities.off.body') }}</span>
       </span>
