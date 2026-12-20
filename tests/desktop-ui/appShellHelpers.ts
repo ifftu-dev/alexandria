@@ -32,6 +32,8 @@ export interface ShellOptions {
   community?: 'filled' | 'empty'
   /** See `opportunitiesBackend.ts`. */
   opportunities?: 'filled' | 'empty' | 'failed' | 'gone' | 'offline'
+  /** See `applicationsBackend.ts`; needs `opportunities: 'filled'`. */
+  applications?: 'ready' | 'backup' | 'pending' | 'withdrawn'
 }
 
 async function expectShellPath(page: Page, path: string) {
@@ -45,11 +47,11 @@ async function expectShellPath(page: Page, path: string) {
 }
 
 /** Open `path` in the shell at `viewport`, in `theme`, and wait for the route to render. */
-export async function openShell(page: Page, path: string, { theme = 'light', locale = 'en', viewport, instructor = false, motion, persistSettings = false, chatEntry, homeLayout, started = false, covers = false, community, opportunities, call = /^\/(tutoring|interview-call)\//.test(path) }: ShellOptions = {}) {
+export async function openShell(page: Page, path: string, { theme = 'light', locale = 'en', viewport, instructor = false, motion, persistSettings = false, chatEntry, homeLayout, started = false, covers = false, community, opportunities, applications, call = /^\/(tutoring|interview-call)\//.test(path) }: ShellOptions = {}) {
   if (viewport) await page.setViewportSize(viewport)
   // The shell's default theme follows the OS when the profile mounts.
   await page.emulateMedia({ colorScheme: theme })
-  await page.goto(`/tests/desktop-ui/?screen=app-layout&locale=${locale}&theme=${theme}&mode=${instructor ? 'instructor' : 'learner'}${call ? '' : '&call=off'}${motion ? `&motion=${motion}` : ''}${persistSettings ? '&persistSettings=1' : ''}${chatEntry ? `&chatEntry=${chatEntry}` : ''}${homeLayout ? `&homeLayout=${homeLayout}` : ''}${started ? '&started' : ''}${covers ? '&covers' : ''}${community ? `&community=${community}` : ''}${opportunities ? `&opportunities=${opportunities}` : ''}&path=${encodeURIComponent(path)}`)
+  await page.goto(`/tests/desktop-ui/?screen=app-layout&locale=${locale}&theme=${theme}&mode=${instructor ? 'instructor' : 'learner'}${call ? '' : '&call=off'}${motion ? `&motion=${motion}` : ''}${persistSettings ? '&persistSettings=1' : ''}${chatEntry ? `&chatEntry=${chatEntry}` : ''}${homeLayout ? `&homeLayout=${homeLayout}` : ''}${started ? '&started' : ''}${covers ? '&covers' : ''}${community ? `&community=${community}` : ''}${opportunities ? `&opportunities=${opportunities}` : ''}${applications ? `&applications=${applications}` : ''}&path=${encodeURIComponent(path)}`)
   await expectShellPath(page, path)
   await expect(page.getByRole('main').first()).toBeVisible()
   await expect.poll(() => page.locator('html').evaluate(el => el.classList.contains('dark'))).toBe(theme === 'dark')
