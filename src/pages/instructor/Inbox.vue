@@ -300,7 +300,7 @@ async function copySignedEndorsement() {
           {{ $t('instructor.inbox.endorsementCopy') }}
         </AppButton>
       </div>
-      <p v-if="endorsementMessage" class="text-sm text-success" role="status">{{ endorsementMessage }}</p>
+      <p v-if="endorsementMessage" class="text-sm text-success-text" role="status">{{ endorsementMessage }}</p>
       <p v-if="endorsementError" class="text-sm text-error" role="alert">{{ endorsementError }}</p>
     </section>
 

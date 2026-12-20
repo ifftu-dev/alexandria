@@ -105,7 +105,7 @@ function openCredential(id: string) {
 
       <!-- Active skill filter chip -->
       <div v-if="skillFilter" class="mb-4 flex items-center gap-2">
-        <span class="inline-flex items-center gap-2 rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">
+        <span class="inline-flex items-center gap-2 rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary-text">
           {{ $t('credentials.filter.skill', { name: portfolio.skillName(skillFilter) }) }}
           <button
             type="button"
@@ -229,6 +229,6 @@ function openCredential(id: string) {
 }
 .evidence-chip--verified {
   background: color-mix(in srgb, var(--app-success) 15%, transparent);
-  color: var(--app-success);
+  color: var(--app-success-text);
 }
 </style>

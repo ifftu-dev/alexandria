@@ -229,7 +229,9 @@
     "notEarned": "ابھی حاصل نہیں",
     "of": "{step}/{total}",
     "aim": "ہدف {level}",
-    "yourLevel": "آپ کی سطح"
+    "yourLevel": "آپ کی سطح",
+    "probes": "جانچ",
+    "probeLabel": "پینل {level} جانچے گا، {total} میں سے مرحلہ {step}"
   },
   "page": {
     "addEvidence": "ثبوت شامل کریں",

@@ -608,7 +608,7 @@ async function loadMySubmissions() {
           {{ safetyError }}
         </AppAlert>
 
-        <p v-if="safetyStatus" class="text-xs text-success" role="status" aria-live="polite" data-testid="plugin-safety-status">
+        <p v-if="safetyStatus" class="text-xs text-success-text" role="status" aria-live="polite" data-testid="plugin-safety-status">
           {{ safetyStatus }}
         </p>
       </div>

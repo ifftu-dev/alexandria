@@ -18,7 +18,17 @@ const mocks = vi.hoisted(() => ({
 }))
 const unsent = ref<{ interviewId: string; cloud: string; sessionId: string } | null>(null)
 const sendError = ref<string | null>(null)
-vi.mock('@/composables/useLocalApi', () => ({ useLocalApi: () => ({ invoke: (cmd: string, ...args: unknown[]) => cmd === 'hiring_history' ? Promise.resolve([]) : mocks.invoke(cmd, ...args) }) }))
+// Booking reads answer for themselves, so they never take a queued room reply.
+const booking = vi.hoisted(() => ({ roundFor: null as { application_id: string; round_id: string } | null }))
+const own = (cmd: string): Promise<unknown> | null => {
+  if (cmd === 'hiring_history') return Promise.resolve([])
+  if (cmd === 'interview_round_for') return Promise.resolve(booking.roundFor)
+  if (cmd === 'interview_agenda') return Promise.resolve({ round_id: 'round-1', total_minutes: 45, candidate_minutes: 10, items: [] })
+  if (cmd === 'interview_schedule') return Promise.resolve({ application_id: 'app-1', cloud_origin: 'http://127.0.0.1:8787', organisation: 'Acme', rounds: [] })
+  return null
+}
+vi.mock('@/composables/useLocalApi', () => ({ useLocalApi: () => ({ invoke: (cmd: string, ...args: unknown[]) => own(cmd) ?? mocks.invoke(cmd, ...args) }) }))
+vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key, locale: { value: 'en' } }) }))
 vi.mock('@/composables/useTutoringRoom', () => ({
   useTutoringRoom: () => ({ joinRoom: mocks.joinRoom, leaveRoom: mocks.leaveRoom, listDevices: mocks.listDevices }),
 }))
@@ -49,6 +59,7 @@ beforeEach(() => {
     selected_audio_output: null,
   })
   localStorage.clear()
+  booking.roundFor = null
   mocks.push.mockReset()
   mocks.begin.mockReset().mockResolvedValue(undefined)
   mocks.listen.mockReset().mockResolvedValue(undefined)
@@ -99,6 +110,24 @@ describe('CandidateRoom', () => {
     const asked = mocks.invoke.mock.calls.length
     await vi.advanceTimersByTimeAsync(20_000)
     expect(mocks.invoke.mock.calls.length).toBe(asked)
+  })
+
+  it('carries the booked round into the call and keeps the transcript choice on this device', async () => {
+    booking.roundFor = { application_id: 'app-1', round_id: 'round-1' }
+    mocks.invoke.mockResolvedValue({ ticket: 'ticket-abc', openedAt: '2026-10-12T10:00:00Z' })
+    const wrapper = mountRoom(); await flushPromises()
+    const box = wrapper.get<HTMLInputElement>('[data-testid=choice-transcript]')
+    expect(box.element.checked).toBe(false)
+    await box.setValue(true)
+    expect(JSON.parse(localStorage.getItem('interview.transcribe.int-1') ?? 'null')).toMatchObject({ on: true })
+
+    await wrapper.get('[data-testid=join-interview]').trigger('click'); await flushPromises()
+    expect(mocks.push).toHaveBeenCalledWith(`/interview-call/room-7?cloud=${encodeURIComponent('http://127.0.0.1:8787')}&application=app-1&round=round-1`)
+    wrapper.unmount()
+
+    const again = mountRoom(); await flushPromises()
+    expect(again.get<HTMLInputElement>('[data-testid=choice-transcript]').element.checked).toBe(true)
+    again.unmount()
   })
 
   it('shows why it cannot ask, and keeps trying', async () => {

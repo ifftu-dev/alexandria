@@ -9,7 +9,7 @@ defineEmits<{ link: [] }>()
     <h2 id="welcome-title" class="text-center text-xl font-bold text-foreground sm:text-3xl">{{ $t('guardian.children.emptyTitle') }}</h2>
     <div class="mx-auto mt-6 grid max-w-3xl gap-3 sm:mt-9 sm:grid-cols-2 sm:gap-5">
       <button type="button" class="choice pressable" aria-labelledby="link-title" aria-describedby="link-description" @click="$emit('link')">
-        <span class="symbol bg-primary/10 text-primary">
+        <span class="symbol bg-primary/10 text-primary-text">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" /></svg>
         </span>
         <span id="link-title" class="font-semibold text-foreground">{{ $t('guardian.children.linkChild') }}</span>
@@ -17,7 +17,7 @@ defineEmits<{ link: [] }>()
         <svg class="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" /></svg>
       </button>
       <RouterLink to="/guardian/local-child" class="choice pressable" aria-labelledby="local-title" aria-describedby="local-description">
-        <span class="symbol bg-success/10 text-success">
+        <span class="symbol bg-success/10 text-success-text">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19V5a2 2 0 0 1 2-2h12v18H7a2 2 0 0 1 0-4h12M12 7v6m-3-3h6"/></svg>
         </span>
         <span id="local-title" class="font-semibold text-foreground">{{ $t('guardian.notebook.createLocal') }}</span>

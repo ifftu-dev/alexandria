@@ -113,7 +113,7 @@ function formatDate(value: string) {
           <template v-if="item.body.kind === 'note'">
             <p class="whitespace-pre-wrap">{{ item.body.text }}</p>
             <div v-if="citedLesson(item)" class="mt-2 flex flex-wrap items-center gap-2 text-xs">
-              <span v-if="courseState[item.id] === 'saved'" class="text-success">{{ t('chat.courseNotes.saved', { lesson: citedLesson(item)!.label }) }}</span>
+              <span v-if="courseState[item.id] === 'saved'" class="text-success-text">{{ t('chat.courseNotes.saved', { lesson: citedLesson(item)!.label }) }}</span>
               <button
                 v-else
                 type="button"

@@ -267,6 +267,32 @@ _Avoid_: Cached name, author label
 The owner-signed list in a course document of who teaches it: the owner (the document's author) first, then the co-instructors, each with a name snapshot. Teaching assistants are never on it.
 _Avoid_: Staff list (the separate signed list that also holds teaching assistants), instructor list
 
+### Openings and applications
+
+**Opening**:
+A role an organisation lists on its Alexandria Cloud, read by the app from the listing's link or the organisation's openings and kept on the device. The app's code and routes call it an opportunity.
+_Avoid_: Job post, vacancy
+
+**Gap**:
+What an opening asks for that the learner's credentials do not yet cover, worked out on the device per asked skill and level. It is not a match score and is never sent.
+_Avoid_: Match score, fit
+
+**Device domain check**:
+The app's own look-up, when it reads an opening, that the domain the organisation's Cloud states publishes an organisation record. The page says only that the domain publishes an organisation record.
+_Avoid_: Domain verified (Cloud's level, shown by the badge)
+
+**Application**:
+The learner's answers and chosen credentials sent to an opening through its Cloud, belonging to this profile, followed on each discovery pass for stage changes, notices, interview rounds and feedback.
+_Avoid_: Submission, candidacy
+
+**Withdrawal pending**:
+An application the learner withdrew whose withdrawal Cloud has not yet acknowledged. The app keeps sending it and says "Withdrawn" only once Cloud acknowledges it or no longer knows the application.
+_Avoid_: Withdrawn (until acknowledged)
+
+**Share**:
+One credential an application lets the organisation read, for a set number of days. Stopping a share is pending in the same way until Cloud acknowledges it.
+_Avoid_: Attachment, upload
+
 ### Community
 
 **Demo governance (demo council)**:

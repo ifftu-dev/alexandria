@@ -1,6 +1,6 @@
 import type {
   HiringRecord, InterviewBundle, InterviewConsentChoices, InterviewCriterion, InterviewParticipant, InterviewParticipantRole, InterviewTranscriptSegment,
-  TutoringPeer, TutoringSessionInfo, TutoringSessionStatus,
+  TutoringPeer, TutoringSessionInfo, TutoringSessionStatus, InterviewAgenda, InterviewSchedule, CalendarAccess,
 } from '@/types'
 import type { PanelInterview } from '@/composables/usePanel'
 import type { SettingEntry } from '@/composables/useSettings'
@@ -41,6 +41,12 @@ export interface CallScenario {
   /** Everyone but this device has yet to send their choices. */
   choicesPending?: boolean
   theme?: 'light' | 'dark'
+  /**
+   * The candidate's calendar: `file` (the default, as on every platform
+   * today) offers a calendar file; `native` stands in for a device calendar
+   * that has not been asked yet and, once allowed, has one busy time.
+   */
+  calendar?: 'file' | 'native'
 }
 
 const NAMES = ['Priya Raman', 'Jordan Ellis', 'Amara Okafor', 'Kenji Watanabe', 'Lucía Romero', 'Tomas Novak']
@@ -162,6 +168,46 @@ export function callBackend(scenario: CallScenario) {
         decision: 'accept', chosen_slot: startedAt / 1000, meeting_url: null, responded_at: created, payload_json: '{}' }]
     : []
 
+  // The candidate's application and its booked round: the agenda and the
+  // times on offer come from the organisation's Cloud through the host.
+  const roundLink = { application_id: 'application-fixture', round_id: 'round-fixture' }
+  const at = (iso: string, minutes: number) => ({ starts_at: iso, ends_at: new Date(Date.parse(iso) + minutes * 60_000).toISOString() })
+  /** `days` from today at `hour` UTC. */
+  const ahead = (days: number, hour: number) => {
+    const day = new Date()
+    day.setUTCHours(0, 0, 0, 0)
+    return new Date(day.getTime() + days * 86_400_000 + hour * 3_600_000).toISOString()
+  }
+  const slot = (slot_id: string, iso: string, state: 'offered' | 'booked') =>
+    ({ round_id: roundLink.round_id, slot_id, ...at(iso, 60), zone: 'UTC', state })
+  const schedule: InterviewSchedule = {
+    application_id: roundLink.application_id, cloud_origin: cloud, organisation: 'Fixture Labs',
+    rounds: [{
+      round_id: roundLink.round_id, revision: 3, title: 'Technical interview', zone: 'UTC', duration_minutes: 60, status: 'booked',
+      booked_slot_id: 'slot-booked', interview_id: cloudInterviewId,
+      slots: [
+        slot('slot-booked', new Date(startedAt).toISOString(), 'booked'),
+        // Offered times lie ahead of today, since the sheet drops past ones.
+        slot('slot-2', ahead(3, 10.5), 'offered'),
+        slot('slot-3', ahead(3, 14), 'offered'),
+        slot('slot-4', ahead(4, 11), 'offered'),
+      ],
+    }],
+  }
+  const agenda: InterviewAgenda = {
+    round_id: roundLink.round_id, total_minutes: 60, candidate_minutes: 10,
+    items: [
+      { title: 'Introductions', minutes: 5, kind: 'other', skill_id: null, probe_bloom: null },
+      { title: 'Rust systems programming', minutes: 20, kind: 'criterion', skill_id: 'skill-rust', probe_bloom: 3 },
+      { title: 'Vue 3 front end', minutes: 15, kind: 'criterion', skill_id: 'skill-vue', probe_bloom: 2 },
+      { title: 'Automated testing', minutes: 10, kind: 'criterion', skill_id: 'skill-testing', probe_bloom: 2 },
+      { title: '', minutes: 10, kind: 'candidate_questions', skill_id: null, probe_bloom: null },
+    ],
+  }
+  const calendar: CalendarAccess = scenario.calendar === 'native'
+    ? { platform_support: 'native', permission: 'not_asked' }
+    : { platform_support: 'file_only', permission: 'not_asked' }
+
   const entry = (key: string, kind: SettingEntry['kind'], value: string): SettingEntry => ({
     key, scope: 'sync', category: '', label: key, description: '', kind, default_value: value, current_value: value, is_default: true,
   })
@@ -253,6 +299,12 @@ export function callBackend(scenario: CallScenario) {
     hiring_history: [...history, { id: 'fixture', directory_url: 'https://fixture.example', kind: 'interview', decision: 'accept',
       organization: 'Fixture Labs', role_label: 'Backend engineer', chosen_slot: startedAt / 1000 }],
     integrity_start_session: { session_id: 'integrity-fixture' },
+    ...(scenario.seat === 'candidate' ? {
+      interview_round_for: roundLink,
+      interview_agenda: agenda,
+      interview_schedule: schedule,
+      interview_slot_ics: 'BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n',
+    } : {}),
   }
 
   async function invoke(command: string, args?: Record<string, unknown>): Promise<unknown> {
@@ -301,6 +353,13 @@ export function callBackend(scenario: CallScenario) {
       case 'tutoring_peers': return peers()
       case 'tutoring_toggle_audio': self.micOn = Boolean(args?.enable); return self.micOn
       case 'tutoring_toggle_video': self.video = Boolean(args?.enable); return self.video
+      case 'device_calendar_access': return structuredClone(calendar)
+      case 'device_calendar_request':
+        if (calendar.platform_support === 'native') calendar.permission = 'granted'
+        return structuredClone(calendar)
+      case 'device_calendar_busy':
+        if (calendar.permission !== 'granted') throw new Error('file_only: this device offers no calendar to read')
+        return { windows: [at(ahead(3, 13.5), 90)], skipped: 0 }
     }
     if (command in answers) return structuredClone(answers[command])
     unexpected.push(command)

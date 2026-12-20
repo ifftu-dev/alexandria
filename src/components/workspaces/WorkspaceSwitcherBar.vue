@@ -59,7 +59,7 @@ async function handleSwitch(id: string) {
       type="button"
       class="pressable rounded-full border px-3 py-1 text-xs font-medium transition-colors"
       :class="activeWorkspaceId === ALL_LEARNING_WORKSPACE_ID
-        ? 'border-primary bg-primary/10 text-primary'
+        ? 'border-primary bg-primary/10 text-primary-text'
         : 'border-border bg-card text-muted-foreground hover:text-foreground'"
       :aria-pressed="activeWorkspaceId === ALL_LEARNING_WORKSPACE_ID"
       :disabled="switchingId !== null"
@@ -74,7 +74,7 @@ async function handleSwitch(id: string) {
       type="button"
       class="pressable inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors"
       :class="activeWorkspaceId === ws.id
-        ? 'border-primary bg-primary/10 text-primary'
+        ? 'border-primary bg-primary/10 text-primary-text'
         : 'border-border bg-card text-muted-foreground hover:text-foreground'"
       :aria-pressed="activeWorkspaceId === ws.id"
       :disabled="switchingId !== null"

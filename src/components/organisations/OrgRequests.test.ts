@@ -45,6 +45,7 @@ const future = 1_950_000_000
 function accessItem(id: string, org: OrgCheck = verified, created = 300): AccessRequestItem {
   return {
     directoryUrl: CLOUD,
+    cloudOrgId: null,
     request: {
       id, audience: 'urn:alexandria:org:acme.example', nonce: 'n', organization: 'Totally Real Bank',
       subject_did: 'did:peer:4zQmMe', skill_ids: ['skill_big_o', 'skill_graphs'], purpose: 'Backend engineer shortlist',
@@ -207,6 +208,17 @@ describe('OrgRequests', () => {
     expect(wrapper.find('[data-testid=history]').exists()).toBe(false)
     expect(wrapper.text()).toContain('Acme Hiring')
     expect(wrapper.text()).toContain('organisations.badge.verified')
+  })
+
+  it('shows the panel disclosure before signing and passes the displayed duration', async () => {
+    const item = accessItem('panel')
+    item.grantTerms = { days: 14, authority: 'hiring_panel' }
+    arm({ access: [item] })
+    const wrapper = mount(OrgRequests); await flushPromises()
+    expect(wrapper.get('[data-testid=grant-terms]').text()).toContain('organisations.requests.access.panelTerms')
+    expect(mocks.invoke.mock.calls.some(([name]) => name === 'org_grant')).toBe(false)
+    await button(wrapper, 'organisations.requests.access.share').trigger('click'); await flushPromises()
+    expect(mocks.invoke).toHaveBeenCalledWith('org_grant', expect.objectContaining({ grantTerms: item.grantTerms }))
   })
 
   it('pre-ticks skills with evidence and shares exactly those, once or kept in sync', async () => {

@@ -94,7 +94,7 @@ const showInAppPrompt = computed(() =>
             :aria-pressed="prefs.revisionCadence.value === cadence"
             class="pressable min-h-9 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors duration-(--duration-fast)"
             :class="prefs.revisionCadence.value === cadence
-              ? 'border-primary bg-primary/10 text-primary'
+              ? 'border-primary bg-primary/10 text-primary-text'
               : 'border-border bg-card text-foreground hover:bg-muted/40'"
             @click="prefs.setRevisionCadence(cadence)"
           >
@@ -115,7 +115,7 @@ const showInAppPrompt = computed(() =>
             :aria-pressed="prefs.revisionDailyLimit.value === limit"
             class="pressable min-h-9 rounded-lg border px-2 py-1.5 text-xs font-medium tabular-nums transition-colors duration-(--duration-fast)"
             :class="prefs.revisionDailyLimit.value === limit
-              ? 'border-primary bg-primary/10 text-primary'
+              ? 'border-primary bg-primary/10 text-primary-text'
               : 'border-border bg-card text-foreground hover:bg-muted/40'"
             @click="prefs.setRevisionDailyLimit(limit)"
           >
@@ -197,7 +197,7 @@ const showInAppPrompt = computed(() =>
               class="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium"
               :class="item.reason === 'low_score'
                 ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
-                : 'bg-primary/10 text-primary'"
+                : 'bg-primary/10 text-primary-text'"
             >
               {{ item.reason === 'low_score' && item.scorePercent !== null
                 ? t('learn.revision.reasonLowScore', { score: item.scorePercent })
@@ -210,7 +210,7 @@ const showInAppPrompt = computed(() =>
           <div class="flex flex-wrap items-center gap-2">
             <router-link
               v-if="item.courseId && item.elementId"
-              class="pressable inline-flex items-center rounded-lg bg-primary/10 px-2.5 py-1.5 text-xs font-medium text-primary hover:bg-primary/20"
+              class="pressable inline-flex items-center rounded-lg bg-primary/10 px-2.5 py-1.5 text-xs font-medium text-primary-text hover:bg-primary/20"
               :to="{ name: 'learn', params: { id: item.courseId }, query: { element: item.elementId } }"
             >
               {{ t('learn.revision.openLesson') }}

@@ -590,7 +590,7 @@ const requiredBy = computed<PluginRef[]>(() => {
             <li v-for="row in capabilityRows" :key="row.cap" class="flex items-center justify-between gap-4 px-4 py-3">
               <div class="min-w-0">
                 <p class="text-sm font-medium text-foreground">{{ capabilityLabel(row.cap) }}</p>
-                <p class="mt-0.5 text-xs" :class="row.grant ? 'text-success' : 'text-muted-foreground'">
+                <p class="mt-0.5 text-xs" :class="row.grant ? 'text-success-text' : 'text-muted-foreground'">
                   {{ row.grant ? scopeLabel(row.grant.scope) : $t('plugins.settingsPage.notGranted') }}
                 </p>
               </div>

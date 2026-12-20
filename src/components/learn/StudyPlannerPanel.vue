@@ -94,7 +94,7 @@ function toggleStudyDay(day: StudyDay) {
             :aria-pressed="prefs.plannerDailyGoalMinutes.value === mins"
             class="pressable min-h-9 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors duration-(--duration-fast)"
             :class="prefs.plannerDailyGoalMinutes.value === mins
-              ? 'border-primary bg-primary/10 text-primary'
+              ? 'border-primary bg-primary/10 text-primary-text'
               : 'border-border bg-card text-foreground hover:bg-muted/40'"
             @click="prefs.setPlannerDailyGoalMinutes(mins)"
           >
@@ -115,7 +115,7 @@ function toggleStudyDay(day: StudyDay) {
             :aria-pressed="prefs.plannerPace.value === pace"
             class="pressable min-h-9 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors duration-(--duration-fast)"
             :class="prefs.plannerPace.value === pace
-              ? 'border-primary bg-primary/10 text-primary'
+              ? 'border-primary bg-primary/10 text-primary-text'
               : 'border-border bg-card text-foreground hover:bg-muted/40'"
             @click="prefs.setPlannerPace(pace)"
           >
@@ -137,7 +137,7 @@ function toggleStudyDay(day: StudyDay) {
           :aria-pressed="prefs.plannerStudyDays.value.includes(day)"
           class="pressable min-h-9 rounded-lg border px-1 py-1.5 text-center text-xs font-medium transition-colors duration-(--duration-fast)"
           :class="prefs.plannerStudyDays.value.includes(day)
-            ? 'border-primary bg-primary/10 text-primary'
+            ? 'border-primary bg-primary/10 text-primary-text'
             : 'border-border bg-card text-muted-foreground hover:bg-muted/40'"
           @click="toggleStudyDay(day)"
         >
@@ -202,7 +202,7 @@ function toggleStudyDay(day: StudyDay) {
         </div>
         <router-link
           v-if="slice.nextElementId"
-          class="pressable inline-flex shrink-0 items-center justify-center rounded-lg bg-primary/10 px-3 py-2 text-xs font-medium text-primary hover:bg-primary/20"
+          class="pressable inline-flex shrink-0 items-center justify-center rounded-lg bg-primary/10 px-3 py-2 text-xs font-medium text-primary-text hover:bg-primary/20"
           :to="{ name: 'learn', params: { id: slice.courseId }, query: { element: slice.nextElementId } }"
         >
           {{ t('learn.planner.resumeLesson') }}

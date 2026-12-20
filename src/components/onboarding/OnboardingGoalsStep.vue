@@ -696,7 +696,7 @@ onBeforeUnmount(() => { docRequest++; removeLockListener() })
   border: 0;
   border-radius: 0.5rem;
   background: none;
-  color: var(--app-success);
+  color: var(--app-success-text);
   font-size: 0.75rem;
   font-weight: 600;
   cursor: pointer;

@@ -146,7 +146,13 @@ pub fn allows_kind(conn: &Connection, kind: NotificationKind) -> bool {
         | K::InterviewRoomOpened
         | K::OfferSent
         | K::AccessRequested
-        | K::AssessmentRequested => {
+        | K::AssessmentRequested
+        | K::ApplicationStageChanged
+        | K::ApplicationNotice
+        | K::ApplicationClosed
+        | K::ApplicationInterviewOffered
+        | K::InterviewFeedbackSent
+        | K::InterviewFeedbackOverdue => {
             SettingsStore::get(conn, settings::NOTIFICATIONS_COMM_INTERVIEWS)
         }
         K::GuardianSafetyAlert

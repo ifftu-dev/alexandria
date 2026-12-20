@@ -97,6 +97,22 @@ in fixture data (the last one applies to other screens):
 - `?screen=onboarding` or `?screen=profiles` with `peers=N` connects N peers
   for the sky; `existing=many` fills the profile picker.
 
+### Opportunities and applications fixtures
+
+In the shell fixture, `?opportunities=` picks the openings scenario (`filled`,
+`empty`, `failed`, `gone`, `offline`; see `opportunitiesBackend.ts`).
+`?applications=`, on top of `?opportunities=filled`, picks the applications
+scenario (see `applicationsBackend.ts`): `ready`, `backup`, `pending` and
+`withdrawn` for applying and withdrawal, and `due`, `overdue`, `feedback`,
+`strengths` and `noshow` for a sent application after its interview.
+`noshow-pending` and `noshow-recorded` show a no-show report Cloud has not
+confirmed yet and one it already had; `feedback-unconfirmed` shows feedback
+whose signer this device could not tie to the organisation.
+`?organisations=` picks the Organisations scenario (see
+`organisationsBackend.ts`): `off` turns organisations off on the device, and
+`granted` shows one grant whose organisation has an opening, for the Openings
+link in Settings → Organisations.
+
 ### Package harness
 
 `tests/desktop-ui/packageHarness.ts` runs the real course player, wrapper and

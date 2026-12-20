@@ -2,6 +2,7 @@ pub mod aggregation;
 pub mod ai_access;
 pub mod ai_auth;
 pub mod ai_chat;
+pub mod applications;
 pub mod assessment;
 pub mod automation;
 pub mod av_permissions;
@@ -29,6 +30,7 @@ pub mod goals;
 pub mod guardian_activation;
 pub mod guardian_approval;
 pub mod guardian_notebooks;
+pub mod interview_booking;
 mod interview_choices;
 pub mod interview_panel;
 #[cfg(test)]
@@ -2153,6 +2155,24 @@ pub fn run() {
             commands::goal_templates::list_goal_templates,
             commands::goal_templates::get_goal_template,
             commands::goal_templates::resolve_goal,
+            commands::opportunities::opportunity_check_link,
+            commands::opportunities::opportunity_open,
+            commands::opportunities::opportunity_get,
+            commands::opportunities::opportunity_list,
+            commands::opportunities::opportunity_refresh,
+            commands::opportunities::opportunity_remove,
+            commands::opportunities::opportunity_directory,
+            commands::opportunities::opportunity_known_organisations,
+            commands::opportunities::opportunity_gap,
+            commands::interview_booking::interview_schedule,
+            commands::interview_booking::interview_schedule_change,
+            commands::interview_booking::interview_agenda,
+            commands::interview_booking::interview_round_for,
+            commands::interview_booking::interview_slot_ics,
+            commands::interview_booking::device_calendar_access,
+            commands::interview_booking::device_calendar_request,
+            commands::interview_booking::device_calendar_busy,
+            commands::interview_booking::device_calendar_import_file,
             // Skill-graph bootstrap from uploaded documents
             commands::skill_bootstrap::bootstrap_extract,
             commands::skill_bootstrap::bootstrap_confirm,
@@ -2434,6 +2454,26 @@ pub fn run() {
             commands::holder_pull::publish_listing,
             commands::organisations::org_access_requests,
             commands::organisations::org_grant,
+            commands::application_portal::application_timeline,
+            commands::application_portal::application_choices,
+            commands::application_portal::application_preview,
+            commands::application_portal::application_disclosure,
+            commands::applications::application_start,
+            commands::applications::application_list,
+            commands::applications::application_get,
+            commands::applications::application_save,
+            commands::applications::application_share_preview,
+            commands::applications::application_share_stage,
+            commands::applications::application_share_unstage,
+            commands::applications::application_employer_view,
+            commands::applications::application_submit,
+            commands::applications::application_share_revoke,
+            commands::applications::application_withdraw,
+            commands::applications::application_sync,
+            commands::applications::application_report_no_show,
+            commands::applications::application_learning_plan,
+            commands::applications::application_learning_plan_made,
+            commands::applications::application_messages_read,
             commands::organisations::org_grants,
             commands::organisations::org_grant_set_sync,
             commands::organisations::org_guardian_grants,

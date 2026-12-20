@@ -229,7 +229,9 @@
     "notEarned": "এখনও অর্জিত হয়নি",
     "of": "{step}/{total}",
     "aim": "লক্ষ্য {level}",
-    "yourLevel": "আপনার স্তর"
+    "yourLevel": "আপনার স্তর",
+    "probes": "যাচাই",
+    "probeLabel": "প্যানেল {level} যাচাই করবে, {total}-এর মধ্যে ধাপ {step}"
   },
   "page": {
     "addEvidence": "প্রমাণ যোগ করুন",

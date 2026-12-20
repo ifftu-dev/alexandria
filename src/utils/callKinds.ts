@@ -65,21 +65,26 @@ export function callHome(call: CallRecord | null | undefined, cloud?: string | n
 }
 
 export type ShellKind = Extract<CallKind, 'interview_assistant' | 'interview_panel' | 'interview_candidate' | 'tutoring'>
-export type CallPanel = 'guide' | 'transcript' | 'notes' | 'chat' | 'people' | 'signals' | 'invite'
-export type CallControl = 'microphone' | 'camera' | 'share' | 'captions' | 'chat' | 'guide' | 'end' | 'leave'
+export type CallPanel = 'agenda' | 'guide' | 'transcript' | 'notes' | 'chat' | 'people' | 'signals' | 'invite'
+export type CallControl = 'microphone' | 'camera' | 'share' | 'captions' | 'agenda' | 'chat' | 'guide' | 'end' | 'leave'
 
 export function callSurface(kind: ShellKind, voiceChecks: boolean): {
   panels: CallPanel[], desktop: CallControl[], phone: CallControl[]
 } {
   const host = kind === 'interview_assistant' || kind === 'interview_panel'
-  const panels: CallPanel[] = host ? ['guide', 'transcript', 'notes', 'chat', 'people'] : ['chat', 'people']
+  // The candidate gets the round's agenda and their own transcript first.
+  const candidate = kind === 'interview_candidate'
+  const panels: CallPanel[] = host ? ['guide', 'transcript', 'notes', 'chat', 'people']
+    : candidate ? ['agenda', 'transcript', 'chat', 'people'] : ['chat', 'people']
   if (kind === 'interview_panel' && voiceChecks) panels.push('signals')
   if (sharesInvites(kind)) panels.push('invite')
   return {
     panels,
     desktop: host ? ['microphone', 'camera', 'share', 'captions', 'chat', 'guide', 'end']
-      : ['microphone', 'camera', 'share', 'captions', 'chat', 'leave'],
-    phone: host ? ['microphone', 'camera', 'guide', 'chat', 'end'] : ['microphone', 'camera', 'captions', 'chat', 'leave'],
+      : candidate ? ['microphone', 'camera', 'share', 'captions', 'agenda', 'chat', 'leave']
+        : ['microphone', 'camera', 'share', 'captions', 'chat', 'leave'],
+    phone: host ? ['microphone', 'camera', 'guide', 'chat', 'end']
+      : candidate ? ['microphone', 'camera', 'agenda', 'chat', 'leave'] : ['microphone', 'camera', 'captions', 'chat', 'leave'],
   }
 }
 

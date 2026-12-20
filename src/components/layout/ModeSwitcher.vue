@@ -103,6 +103,14 @@ async function select(next: AppMode) {
   --selection-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
 }
 
+/* The segment draws 27px tall; this invisible strip makes the tap area 45px
+   without changing the look. The button is positioned by .selection-indicator. */
+.mode-switcher-btn::after {
+  content: '';
+  position: absolute;
+  inset: -0.5625rem 0;
+}
+
 .mode-switcher-btn:hover {
   color: var(--app-foreground);
 }

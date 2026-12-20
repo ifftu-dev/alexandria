@@ -18,7 +18,8 @@
     "classes": "Classes",
     "tutoring": "Tutorat",
     "children": "Enfants",
-    "ask": "Demander"
+    "ask": "Demander",
+    "opportunities": "Opportunités"
   },
   "more": {
     "title": "Plus",
@@ -54,7 +55,8 @@
     "guardianAlertsDesc": "Demandes d’aide et approbations de tuteur en attente de vos enfants.",
     "guardianProgressEmpty": "Aucun résumé de progression d’enfant reçu pour le moment.",
     "guardianAlertsEmpty": "Aucune demande d’aide ni alerte de tuteur en attente.",
-    "openAllNotifications": "Ouvrir toutes les notifications"
+    "openAllNotifications": "Ouvrir toutes les notifications",
+    "opportunitiesDesc": "Les offres que vous avez ouvertes, et l’écart pour chacune."
   },
   "goalsBar": {
     "openSkills": "Ouvrir Compétences et graphe",

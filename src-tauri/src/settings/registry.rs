@@ -777,6 +777,20 @@ pub mod keys {
         default: || JsonSetting(serde_json::json!([])),
     };
 
+    /// Whether the learner has seen and kept the recovery phrase on this
+    /// device: confirmed at onboarding, restored from it, or shown it in
+    /// Settings. Applying to an opening needs it.
+    pub const SECURITY_RECOVERY_PHRASE_BACKED_UP: SettingKey<bool> = SettingKey {
+        key: "security.recovery_phrase_backed_up",
+        scope: Scope::Device,
+        allowed_values: None,
+        category: "Security",
+        label: "Recovery phrase backed up",
+        description: "Whether this profile's recovery phrase was written down or used to restore \
+                      it on this device.",
+        default: || false,
+    };
+
     // ── Search ─────────────────────────────────────────────────
     pub const UI_SEARCH_PACK_OFFER_SEEN: SettingKey<bool> = SettingKey {
         key: "ui.search_pack_offer_seen",
@@ -1315,6 +1329,7 @@ pub fn all_entries(
         entry!(INPUT_TOUCH_GESTURES_ENABLED),
         entry!(INPUT_TOUCH_GESTURE_BINDINGS),
         entry!(UI_TOUR_SEEN),
+        entry!(SECURITY_RECOVERY_PHRASE_BACKED_UP),
         entry!(TUTORING_PLANNED_SESSIONS),
         #[cfg(feature = "meaning-search-preview")]
         entry!(UI_SEARCH_PACK_OFFER_SEEN),
@@ -1472,6 +1487,7 @@ pub fn lookup(key: &str) -> Option<KeyMeta> {
     check!(INPUT_TOUCH_GESTURES_ENABLED);
     check!(INPUT_TOUCH_GESTURE_BINDINGS);
     check!(UI_TOUR_SEEN);
+    check!(SECURITY_RECOVERY_PHRASE_BACKED_UP);
     check!(TUTORING_PLANNED_SESSIONS);
     #[cfg(feature = "meaning-search-preview")]
     check!(UI_SEARCH_PACK_OFFER_SEEN);

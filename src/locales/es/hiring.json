@@ -1,0 +1,84 @@
+{
+  "feedback": {
+    "title": "Comentarios de la entrevista",
+    "rule": "Comentarios en 1 día laborable ({country}) | Comentarios en {count} días laborables ({country})",
+    "ruleWeekends": "Comentarios en 1 día laborable | Comentarios en {count} días laborables",
+    "checkedAgainst": "Firma comprobada con {domain}",
+    "signedBy": "Firmado por {name} · {date}",
+    "signatureFailed": "La firma de estos comentarios no es válida. Léelos con cuidado.",
+    "signatureUnchecked": "La firma de estos comentarios aún no se ha comprobado.",
+    "signatureUnconfirmed": "Firmado, firmante sin confirmar. Este dispositivo no pudo vincular la clave de firma con {org}.",
+    "notSigned": "{org} no firmó estos comentarios.",
+    "notOwed": "{org} te debe comentarios después de una entrevista. Todavía no debe nada.",
+    "dueBy": "Plazo: {date}",
+    "overdue": "Los comentarios llegan tarde",
+    "overdueBody": "Vencían el {date}. La app sigue comprobando y te avisará cuando lleguen.",
+    "unknownSkill": "Una habilidad que esta app no conoce",
+    "result": {
+      "met": "Cumplida",
+      "partly": "En parte",
+      "not_shown": "No demostrada"
+    },
+    "makePlan": "Crear un plan de aprendizaje",
+    "planMade": "Plan de aprendizaje creado el {date}",
+    "asWritten": "Tal como lo escribió {org}."
+  },
+  "messages": {
+    "steps": {
+      "started": "Solicitud iniciada",
+      "submitted": "Solicitud enviada",
+      "corrected": "Datos corregidos",
+      "withdrawn": "Solicitud retirada"
+    },
+    "stages": {
+      "review": "En revisión",
+      "assessment": "Evaluación",
+      "interview": "Entrevista",
+      "decision": "Decisión final"
+    },
+    "stageChanged": "Pasó a {stage}",
+    "notice": "Aviso de cambio",
+    "interview": "Entrevista",
+    "interviewOffered": "Entrevista ofrecida",
+    "feedbackSent": "Llegaron los comentarios",
+    "feedbackSentBody": "Ninguna habilidad valorada | 1 habilidad valorada | {count} habilidades valoradas",
+    "feedbackOverdue": "Comentarios atrasados",
+    "feedbackOverdueBody": "Vencían el {date}.",
+    "closed": "Solicitud cerrada",
+    "closedBody": "{org} cerró esta solicitud.",
+    "noShow": "Informaste de que {org} no asistió"
+  },
+  "noShow": {
+    "started": "Esta entrevista debía empezar a las {time}. ¿{org} no se conectó?",
+    "action": "Informar de que la empresa no asistió",
+    "confirmTitle": "¿Informar de que {org} no asistió?",
+    "confirmBody": "Alexandria Cloud lo registra a nombre de {org}. Puedes informar una vez por entrevista.",
+    "confirm": "Informar",
+    "reported": "Informado el {date}",
+    "pending": "Enviado. Alexandria Cloud aún no lo ha confirmado; la app lo reintenta en su próxima comprobación.",
+    "alreadyRecorded": "Ya hay una ausencia registrada para esta entrevista."
+  },
+  "plan": {
+    "title": "Plan de aprendizaje a partir de los comentarios",
+    "allMet": "Cumpliste todas las habilidades pedidas",
+    "allMetBody": "No hay nada que aprender para esta oferta. Tus fortalezas aparecen abajo.",
+    "toLearn": "Por aprender · {count}",
+    "inInterview": {
+      "partly": "Demostrada en parte en la entrevista",
+      "not_shown": "No demostrada en la entrevista"
+    },
+    "remove": "Quitar {skill}",
+    "allRemoved": "Quitaste todas las habilidades. Descarta el plan, o ciérralo y vuelve a abrirlo para empezar de nuevo.",
+    "strengths": "Fortalezas",
+    "addTo": "Añadir a",
+    "openingGoal": "Tu objetivo para esta oferta",
+    "newGoal": "Un objetivo nuevo",
+    "goalName": "Nombre del objetivo",
+    "newGoalName": "Llegar a {role}",
+    "private": "Tu plan se queda en este dispositivo. {org} no lo ve.",
+    "failed": "No se pudo guardar el plan. Inténtalo de nuevo.",
+    "done": "Plan añadido a tus objetivos.",
+    "discard": "Descartar",
+    "add": "Añadir a objetivos | Añadir 1 habilidad a objetivos | Añadir {count} habilidades a objetivos"
+  }
+}

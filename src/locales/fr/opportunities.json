@@ -1,0 +1,158 @@
+{
+  "link": {
+    "title": "Ouvrir cette offre ?",
+    "open": "Ouvrir",
+    "body": "Ce lien vient de {host}, pas du Cloud de votre réseau. L’app le contactera pour lire l’offre. Rien sur vous n’est envoyé."
+  },
+  "verification": {
+    "unverified": "Non vérifiée",
+    "domain_verified": "Domaine vérifié",
+    "entity_verified": "Organisation vérifiée",
+    "notStated": "Non indiqué",
+    "deviceChecked": "Le domaine publie une fiche d'organisation",
+    "domainChecked": "Domaine contrôlé par cet appareil",
+    "unverifiedNote": "Personne n’a confirmé le nom de cette organisation.",
+    "unverifiedNoteDomain": "Personne n’a confirmé le nom de cette organisation. Elle se présente comme {domain}."
+  },
+  "facts": {
+    "title": "12 derniers mois",
+    "response": "Délai de réponse",
+    "responseSub": "médiane de la première réponse",
+    "feedback": "Retours",
+    "feedbackSub": "retours dans les délais",
+    "noShows": "Absences",
+    "noShowsSub": "absences de l’employeur",
+    "ofTotal": "{count} sur {total}",
+    "hours": "{count} heure | {count} heures",
+    "days": "{count} jour | {count} jours",
+    "notEnough": "Pas encore assez d’entretiens",
+    "notEnoughReplies": "Pas encore assez de réponses",
+    "unread": "Pas encore lu"
+  },
+  "apply": {
+    "close": "Fermer"
+  },
+  "gap": {
+    "summary": "Résumé",
+    "count": {
+      "met": "{count} atteinte | {count} atteintes",
+      "below": "{count} en dessous | {count} en dessous",
+      "missing": "{count} manquante | {count} manquantes",
+      "unknown_skill": "{count} inconnue | {count} inconnues"
+    },
+    "groupAll": "Toutes celles-ci",
+    "groupAny": "Une seule de ces {total}",
+    "groupAtLeast": "{minimum} au choix parmi ces {total}",
+    "groupMet": "{met} sur {minimum} atteintes",
+    "priority": {
+      "essential": "Essentielle",
+      "mandatory": "Obligatoire",
+      "preferred": "Souhaitée",
+      "learnable": "S’apprend en poste",
+      "alternative": "Alternative"
+    },
+    "asks": "Demande",
+    "below": "Vous avez {held} · demande {asked}",
+    "missing": "Pas encore d’attestation",
+    "unknown": "Absente de votre graphe de compétences"
+  },
+  "page": {
+    "phoneTitle": "Opportunité",
+    "loading": "Chargement de l’offre",
+    "failedTitle": "Impossible de charger cette offre",
+    "failedBody": "Le Cloud de l’organisation n’a pas répondu. Rien sur vous n’a été envoyé.",
+    "goneTitle": "Cette offre n’est pas disponible",
+    "goneBody": "Elle a peut-être été clôturée ou retirée. Rien sur vous n’a été envoyé.",
+    "retry": "Réessayer",
+    "stale": "Impossible de joindre le Cloud de l’organisation. Voici la copie enregistrée le {date}.",
+    "closedBadge": "Clôturée",
+    "closed": "Clôturée le {date}.",
+    "closedWithGoal": "Clôturée le {date}. Votre objectif reste, marqué comme clôturé.",
+    "goalMade": "« {label} » fait maintenant partie de vos objectifs.",
+    "goalFailed": "Impossible d’en faire un objectif : {error}",
+    "details": "Détails",
+    "payBasis": {
+      "equity_only": "Parts uniquement",
+      "cofounder": "Poste de cofondateur"
+    },
+    "payWithBasis": "{basis} : {range}",
+    "payNotStated": "Rémunération non indiquée",
+    "closes": "Clôture le {date}",
+    "starts": "Début le {date}",
+    "effort": {
+      "hours": "{count} h | {count} h",
+      "minutes": "{count} min | {count} min"
+    },
+    "effortOnly": "Environ {time}",
+    "effortStages": "Environ {time} en {count} étape | Environ {time} en {count} étapes",
+    "gapTitle": "Votre écart de compétences",
+    "gapNote": "Calculé sur cet appareil",
+    "noSkills": "Cette offre ne liste aucune compétence.",
+    "process": "Processus",
+    "minutes": "{count} min",
+    "aboutRole": "À propos du poste",
+    "eligibility": "Conditions",
+    "notice": "Avis de modification · {date}",
+    "apply": "Postuler",
+    "makeGoal": "En faire un objectif",
+    "makeGoalShort": "Créer un objectif",
+    "openGoal": "Ouvrir l’objectif",
+    "remove": "Retirer",
+    "readingNote": "Lire ceci n’apprend rien à {org}.",
+    "applyOffline": "Postuler nécessite une connexion."
+  },
+  "list": {
+    "title": "Opportunités",
+    "subtitle": "Les offres que vous avez ouvertes. Vous seul voyez cette liste.",
+    "loading": "Chargement des opportunités",
+    "failed": "Impossible de charger vos opportunités",
+    "emptyTitle": "Aucune opportunité pour l’instant",
+    "emptyBody": "Ouvrez le lien d’une offre, ou parcourez les organisations avec lesquelles vous êtes déjà en lien.",
+    "browse": "Parcourir les organisations",
+    "paste": "Coller un lien",
+    "pasteHint": "Collez le lien d’une offre. Il s’ouvre ici, comme si vous l’aviez touché.",
+    "pasteInvalid": "Ce n’est pas le lien d’une offre.",
+    "opened": "Ouvertes · {count}",
+    "remove": "Retirer {title}",
+    "removed": "« {title} » retirée. L’objectif créé à partir d’elle reste.",
+    "fromOrgs": "D’organisations que vous connaissez",
+    "fromOrgsNote": "Organisations dont vous avez ouvert des offres. Réglages → Organisations liste les autres."
+  },
+  "gapPage": {
+    "phoneTitle": "Objectif",
+    "missingTitle": "Cet appareil n’a pas de copie de l’offre",
+    "missingBody": "Ouvrez le lien de l’offre sur cet appareil pour voir l’écart.",
+    "fromOpening": "D’une offre · {org}",
+    "closed": "L’offre a été clôturée le {date}. Votre objectif et votre écart restent.",
+    "allMet": "Vous avez chaque compétence demandée au niveau demandé.",
+    "gap": "Écart",
+    "notScore": "Pas un score de correspondance",
+    "openOpening": "Ouvrir l’offre",
+    "next": "Ensuite : {name}",
+    "keepLearning": "Continuer à apprendre",
+    "removeGoal": "Retirer l’objectif",
+    "private": "Uniquement sur vos appareils. L’employeur ne le voit jamais."
+  },
+  "orgs": {
+    "openings": "Offres",
+    "openingsCount": "Offres · {count}",
+    "back": "Réglages · Organisations",
+    "unnamed": "Organisation",
+    "failedTitle": "Impossible d’accéder aux offres de {org}",
+    "failedBody": "Leur Cloud n’a pas répondu. Rien sur vous n’a été envoyé.",
+    "noneTitle": "Aucun poste ouvert pour l’instant",
+    "noneBody": "{org} n’a rien publié. Revenez plus tard.",
+    "opened": "Ouverte",
+    "more": "Afficher plus",
+    "browsingNote": "Parcourir n’apprend rien sur vous à {org}."
+  },
+  "goal": {
+    "fromOpening": "D’une offre",
+    "gap": "Écart"
+  },
+  "off": {
+    "title": "Les organisations sont désactivées",
+    "body": "Tant qu'elles sont désactivées, cet appareil ne lit aucune offre, page d'organisation ni information sur l'employeur. Les offres enregistrées restent ici.",
+    "settings": "Réglages des organisations"
+  }
+}

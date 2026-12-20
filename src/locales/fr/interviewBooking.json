@@ -1,0 +1,71 @@
+{
+  "agenda": {
+    "title": "Ordre du jour",
+    "minutes": "{minutes} min",
+    "current": "{elapsed} sur {minutes} min",
+    "yourQuestions": "Vos questions",
+    "note": "Vos questions disposent d’au moins un dixième du temps. Les questions ne sont pas montrées à l’avance.",
+    "notSet": "L’organisation n’a pas encore fixé l’ordre du jour. Il s’affichera ici dès qu’elle l’aura fait.",
+    "loadError": "Impossible de lire l’ordre du jour.",
+    "untitled": "Point de l’ordre du jour",
+    "none": "Cet entretien n’a pas d’ordre du jour sur cet appareil. Il s’affiche pour les entretiens des candidatures envoyées depuis cet appareil."
+  },
+  "ask": {
+    "title": "Vérifier les horaires avec votre agenda ?",
+    "busyOnly": "Lit seulement quand vous êtes occupé ces jours-là.",
+    "notDetails": "Ni les titres, ni les personnes, ni les notes.",
+    "staysHere": "Rien ne quitte cet appareil ni n’est conservé.",
+    "notNow": "Pas maintenant",
+    "allow": "Autoriser"
+  },
+  "slots": {
+    "title": "Choisir un créneau",
+    "cancelTitle": "Annuler cet entretien ?",
+    "subtitle": "{round} · {minutes} min · votre heure ({zone})",
+    "checked": "Vérifié avec votre agenda, sur cet appareil",
+    "checkedFile": "Vérifié avec votre fichier d’agenda, sur cet appareil",
+    "skipped": "Certains événements du fichier n’ont pas pu être lus ; ils ne sont pas vérifiés.",
+    "denied": "L’accès à l’agenda est désactivé : les créneaux ne sont pas vérifiés.",
+    "deniedFile": "Vous pouvez quand même vérifier les créneaux avec un fichier d’agenda.",
+    "fileOnly": "Cet appareil ne peut pas lire les agendas. Vérifiez les créneaux avec un fichier d’agenda.",
+    "import": "Importer un fichier d’agenda",
+    "importError": "Ce fichier n’a pas pu être lu comme un agenda.",
+    "noSlots": "Aucun créneau n’est proposé pour le moment.",
+    "current": "Votre créneau réservé",
+    "free": "Libre",
+    "clash": "En conflit avec votre agenda",
+    "none": "Aucun ne me convient",
+    "cancelInterview": "Annuler l’entretien",
+    "noteLabel": "Quels créneaux vous conviennent ?",
+    "notePlaceholder": "Par exemple : en semaine le matin, ou après 16 h",
+    "sendNote": "Demander d’autres créneaux",
+    "cancelBody": "L’organisation est informée de votre annulation et le créneau est libéré. Impossible d’annuler cette action ici.",
+    "cancelConfirm": "Annuler l’entretien",
+    "book": "Réserver {time}",
+    "moveTo": "Passer à {time}",
+    "bookNone": "Choisir un créneau",
+    "taken": "Ce créneau vient d’être pris. Choisissez-en un autre.",
+    "changed": "Les créneaux ont changé entre-temps. Voici les plus récents."
+  },
+  "card": {
+    "untitled": "Entretien",
+    "alternatives": "Vous avez demandé d’autres créneaux. L’organisation en proposera de nouveaux.",
+    "offered": "{minutes} min · choisissez un créneau",
+    "openRoom": "Ouvrir la salle",
+    "noRoomYet": "La salle s’ouvre ici une fois la réservation confirmée par l’organisation.",
+    "addToCalendar": "Ajouter à l’agenda",
+    "changeTime": "Changer de créneau",
+    "chooseTime": "Choisir un créneau",
+    "saved": "Fichier d’agenda enregistré.",
+    "icsSummary": "Entretien : {round}, {organisation}",
+    "icsDescription": "Rejoignez-le depuis l’app Alexandria."
+  },
+  "transcript": {
+    "heading": "Transcription",
+    "choice": "Transcrire ce que je dis",
+    "choiceHint": "Le jury voit votre choix. Rien n’est encore transcrit ; cela arrive dans une prochaine mise à jour. Dire non ne vous coûte rien.",
+    "chosen": "Votre choix : transcrire ce que je dis.",
+    "notChosen": "Vous avez choisi de ne pas être transcrit.",
+    "coming": "Votre propre copie de la transcription arrive dans une prochaine mise à jour. Vous pouvez changer votre choix dans Plus, Vos choix."
+  }
+}

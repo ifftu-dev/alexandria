@@ -41,6 +41,10 @@
     "speech_pack_install": "Device-wide language pack download; can run for minutes, so it must not hold a profile lease.",
     "speech_pack_remove": "Device-wide language pack removal; touches no profile data.",
     "speech_check": "On-device pronunciation check against a device-wide model; reads and stores no profile data.",
-    "network_is_metered": "Device connection state; reads no profile data."
+    "network_is_metered": "Device connection state; reads no profile data.",
+    "device_calendar_access": "Device capability: reports whether this platform can read a calendar; reads no profile data.",
+    "device_calendar_request": "Device permission ask; touches no profile data.",
+    "device_calendar_busy": "Reads busy times from the device calendar for the caller only; nothing is stored in a profile.",
+    "device_calendar_import_file": "Parses a calendar file the person picked into busy times; nothing is stored in a profile."
   }
 }

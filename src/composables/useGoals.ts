@@ -24,9 +24,14 @@ export function useGoals() {
 
   const goals = computed<Goal[]>(() => setting.ref.value ?? [])
 
-  /** Stable identity for a goal: same source DID, or same set of target
-   *  skills. Used to prevent adding the same goal twice. */
-  function sameGoal(a: Pick<Goal, 'source_did' | 'goal_skill_ids'>, b: typeof a): boolean {
+  /** Stable identity for a goal: the same opening, the same source DID, or
+   *  the same set of target skills. Used to prevent adding the same goal twice. */
+  function sameGoal(a: Pick<Goal, 'source_did' | 'goal_skill_ids' | 'kind' | 'source_key'>, b: typeof a): boolean {
+    // An opening's goal is identified by its Cloud origin and listing, so two
+    // openings asking for the same skills stay two goals.
+    const aOpening = a.kind === 'opportunity'
+    const bOpening = b.kind === 'opportunity'
+    if (aOpening || bOpening) return aOpening && bOpening && !!a.source_key && a.source_key === b.source_key
     // A goal sourced from another user's profile is identified by that DID.
     if (a.source_did && b.source_did) return a.source_did === b.source_did
     if (a.source_did || b.source_did) return false
@@ -50,6 +55,8 @@ export function useGoals() {
     const candidate = {
       source_did: input.sourceDid ?? null,
       goal_skill_ids: input.goalSkillIds,
+      kind: input.kind,
+      source_key: input.sourceKey,
     }
     const existing = (setting.ref.value ?? []).find((g) => sameGoal(g, candidate))
     if (existing) return existing
@@ -99,6 +106,19 @@ export function useGoals() {
     return updated
   }
 
+  /** Mark the goal of a closed opening closed. The goal and its path stay. */
+  async function markOpeningClosed(sourceKey: string, closedAt: string): Promise<void> {
+    const current = setting.ref.value ?? []
+    if (!current.some((g) => g.kind === 'opportunity' && g.source_key === sourceKey && !g.closed_at)) return
+    await setting.set(current.map((g) =>
+      g.kind === 'opportunity' && g.source_key === sourceKey && !g.closed_at ? { ...g, closed_at: closedAt } : g))
+  }
+
+  /** The goal made from an opening, by its Cloud origin + listing key. */
+  function goalForOpening(sourceKey: string): Goal | undefined {
+    return goals.value.find((g) => g.kind === 'opportunity' && g.source_key === sourceKey)
+  }
+
   async function removeGoal(id: string): Promise<void> {
     await setting.set((setting.ref.value ?? []).filter((t) => t.id !== id))
   }
@@ -126,6 +146,8 @@ export function useGoals() {
     addGoal,
     updateGoal,
     removeGoal,
+    markOpeningClosed,
+    goalForOpening,
     hasGoalForDid,
     pathFor,
     combinedPath,

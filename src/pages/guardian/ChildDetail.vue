@@ -380,7 +380,7 @@ function pct(v: number | null): string {
           :key="c.classroom_id"
           class="flex items-center gap-3 rounded-xl border border-border bg-card p-4"
         >
-          <span class="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-sm font-bold text-primary">
+          <span class="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-sm font-bold text-primary-text">
             {{ (c.classroom_name || $t('guardian.detail.unnamedClassroom')).charAt(0).toUpperCase() }}
           </span>
           <div class="min-w-0">

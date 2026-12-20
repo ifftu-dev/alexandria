@@ -59,6 +59,7 @@ DOMAINS = [
     ("Integrity (Sentinel)", r"^(integrity_|sentinel_)"),
     ("Interviews", r"^interview_"),
     ("Hiring answers", r"^hiring_responses$"),
+    ("Openings and applications", r"^(opportunities|employer_facts|applications|application_|hiring_messages$|no_show_reports$)"),
     ("Organisation access", r"^(org_descriptors|org_grants|org_grant_requests|listing_publications)$"),
     ("Organizations and role assessments", r"^(organizations|role_assessments)$"),
     ("Classrooms and tutoring", r"^(classroom|tutoring_)"),

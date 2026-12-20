@@ -73,6 +73,30 @@
       "title": "Permiso retirado",
       "body": "Tu tutor retiró algo que había permitido. Se ha detenido."
     },
+    "application_stage_changed": {
+      "title": "Novedad en una solicitud",
+      "body": "Una solicitud pasó a una nueva etapa."
+    },
+    "application_notice": {
+      "title": "Aviso de cambio",
+      "body": "Una oferta a la que te presentaste publicó un cambio."
+    },
+    "application_closed": {
+      "title": "Solicitud cerrada",
+      "body": "Se cerró una solicitud."
+    },
+    "application_interview_offered": {
+      "title": "Entrevista ofrecida",
+      "body": "Una vacante a la que te postulaste te ofreció una entrevista. Elige un horario."
+    },
+    "interview_feedback_sent": {
+      "title": "Comentarios de la entrevista",
+      "body": "Llegaron comentarios sobre una entrevista."
+    },
+    "interview_feedback_overdue": {
+      "title": "Comentarios atrasados",
+      "body": "Los comentarios de una entrevista pasaron su plazo."
+    },
     "generic": {
       "title": "Nueva actividad",
       "body": "Abre Alexandria para ver la actualización."

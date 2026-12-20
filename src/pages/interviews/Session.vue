@@ -876,7 +876,7 @@ function formatTime(ms: number) {
               </div>
               <button
                 class="shrink-0 rounded-full px-2.5 py-1 text-xs font-medium"
-                :class="speech.listening.value ? 'bg-destructive/10 text-destructive' : speech.locallyAvailable.value ? 'bg-success/10 text-success' : 'bg-muted text-muted-foreground'"
+                :class="speech.listening.value ? 'bg-destructive/10 text-destructive' : speech.locallyAvailable.value ? 'bg-success/10 text-success-text' : 'bg-muted text-muted-foreground'"
                 :disabled="!canCaption"
                 @click="toggleTranscription"
               >
@@ -972,7 +972,7 @@ function formatTime(ms: number) {
           <p v-if="tutoring.chatMessages.value.length === 0" class="py-8 text-center text-sm text-muted-foreground">{{ $t('interviews.session.chatEmpty') }}</p>
           <TransitionGroup name="motion-rise">
             <div v-for="(message, index) in tutoring.chatMessages.value" :key="index" data-call-message class="rounded-lg bg-muted p-3">
-              <p class="text-xs font-semibold text-primary">{{ message.sender_name || (message.sender === 'self' ? $t('interviews.live.you') : message.sender.slice(0, 8)) }}</p>
+              <p class="text-xs font-semibold text-primary-text">{{ message.sender_name || (message.sender === 'self' ? $t('interviews.live.you') : message.sender.slice(0, 8)) }}</p>
               <p class="mt-1 text-sm text-foreground">{{ message.text }}</p>
             </div>
           </TransitionGroup>

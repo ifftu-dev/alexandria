@@ -228,6 +228,12 @@ pub fn cloud_copy(
         | K::GuardianApprovalAllowed
         | K::GuardianApprovalDeclined
         | K::GuardianApprovalWithdrawn
+        | K::ApplicationStageChanged
+        | K::ApplicationNotice
+        | K::ApplicationClosed
+        | K::ApplicationInterviewOffered
+        | K::InterviewFeedbackSent
+        | K::InterviewFeedbackOverdue
         | K::Generic => return None,
     };
     let (title, body) = copy::localized("en", kind);

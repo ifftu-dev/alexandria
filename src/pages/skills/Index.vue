@@ -342,7 +342,7 @@ async function goalSkill(skill: SkillInfo) {
                 :key="field.id"
                 class="rounded-lg px-2.5 py-2 text-sm cursor-pointer transition-colors"
                 :class="selectedField === field.id
-                  ? 'bg-primary/10 text-primary font-medium'
+                  ? 'bg-primary/10 text-primary-text font-medium'
                   : 'text-foreground hover:bg-muted/50'"
                 @click="selectField(field.id)"
               >
@@ -373,7 +373,7 @@ async function goalSkill(skill: SkillInfo) {
                 :key="subj.id"
                 class="rounded-lg px-2.5 py-2 text-sm cursor-pointer transition-colors"
                 :class="selectedSubject === subj.id
-                  ? 'bg-primary/10 text-primary font-medium'
+                  ? 'bg-primary/10 text-primary-text font-medium'
                   : 'text-foreground hover:bg-muted/50'"
                 @click="selectSubject(subj.id)"
               >

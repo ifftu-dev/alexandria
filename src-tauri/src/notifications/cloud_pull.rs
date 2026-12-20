@@ -319,6 +319,23 @@ async fn run_pass<R: Runtime>(
     let state = app
         .try_state::<crate::AppState>()
         .ok_or(NotificationError::AppStateUnavailable)?;
+    // Withdrawals and stopped shares Cloud has not acknowledged are sent
+    // again on every pass; each application carries its own Cloud origin.
+    // Then every sent application is read for stage changes, notices and
+    // feedback, through its own token.
+    let applications = crate::applications::Ctx {
+        executor: &state.db_executor,
+        lease: &lease,
+        workload: DatabaseWorkload::Background,
+    };
+    if let Err(error) = crate::applications::retry_pending(applications).await {
+        log::debug!("applications: {error}");
+    }
+    let followed = crate::applications::follow_all(applications).await;
+    for row in &followed {
+        super::announce(&app, lease.session_id(), row);
+    }
+    let followed = followed.len();
     let origin = state
         .db_executor
         .execute(
@@ -330,7 +347,7 @@ async fn run_pass<R: Runtime>(
         .await
         .map_err(NotificationError::Executor)?;
     let Some(origin) = origin else {
-        return Ok(0);
+        return Ok(followed);
     };
     let (signing_key, did) = super::push::issuer(&state).await?.into_parts();
     // Credentials organisations issued through Cloud are collected on the
@@ -348,7 +365,7 @@ async fn run_pass<R: Runtime>(
         Err(error) => log::debug!("credential collection: {error}"),
     }
     if items.is_empty() {
-        return Ok(0);
+        return Ok(followed);
     }
     let recorded = state
         .db_executor
@@ -376,7 +393,7 @@ async fn run_pass<R: Runtime>(
     for row in &recorded {
         super::announce(&app, lease.session_id(), row);
     }
-    Ok(recorded.len())
+    Ok(followed + recorded.len())
 }
 
 #[cfg(test)]

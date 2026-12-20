@@ -1,4 +1,17 @@
 {
+  "tracker": {
+    "title": "跟踪申请",
+    "link": "继续申请的私密链接",
+    "open": "查看进度",
+    "wallet": "选择此设备上的凭证",
+    "days": "提交后的访问天数（1–30）",
+    "consent": "我同意立即将包含标识符的完整凭证发送到 Cloud。提交申请后，{org} 可查看此凭证。",
+    "stage": "添加到草稿",
+    "staged": "已添加到草稿。请在浏览器中核对并提交。",
+    "remove": "从草稿移除",
+    "failure": "操作未完成。请在浏览器中检查申请后再重试。",
+    "clear": "清除"
+  },
   "shareNext": "与组织分享",
   "badge": {
     "verified": "已验证：{domain} 的所有者",
@@ -44,6 +57,8 @@
     },
     "access": {
       "purpose": "原因：{purpose}",
+      "panelTerms": "提出请求的团队及其招聘评审小组可以查看所选技能，最长为 {days} 天。",
+      "privateTerms": "只有提出请求的团队可以查看所选技能，最长为 {days} 天。",
       "skillsHeading": "选择要分享的内容",
       "noEvidence": "尚无证据",
       "score": "得分 {level}/5",
@@ -105,6 +120,8 @@
     "note": "你已与之分享技能的组织。它们只能看到列出的技能，你可以随时停止分享。",
     "empty": "你尚未与任何组织分享技能。",
     "purpose": "原因：{purpose}",
+    "expiresOn": "有效期至 {date}",
+    "expiredOn": "已于 {date} 到期",
     "sharedOn": "分享于 {date}",
     "viewed": "查看过 1 次 · 最近 {date} | 查看过 {count} 次 · 最近 {date}",
     "notViewed": "尚未打开",

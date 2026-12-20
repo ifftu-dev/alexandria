@@ -262,6 +262,65 @@ pub(crate) async fn fetch_descriptor(domain: &str) -> Result<OrgDescriptor, Stri
     })
 }
 
+/// The keys a domain's Alexandria record lists, read as published.
+///
+/// [`fetch_descriptor`] accepts only a record whose keys are all
+/// `did:peer:4` (ADR 0010). Alexandria Cloud signs for an organisation with
+/// a hosted `did:key` and lists that key in the record, so binding what the
+/// Cloud names to its domain needs the keys as written: the one question
+/// asked of them is whether a given key is among them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct DomainRecord {
+    pub keys: Vec<String>,
+}
+
+impl DomainRecord {
+    pub fn lists(&self, key: &str) -> bool {
+        self.keys.iter().any(|k| k == key)
+    }
+}
+
+/// The one Alexandria record among a domain's TXT records. `None` when the
+/// domain publishes none, or more than one (refused rather than guessed
+/// between, as [`org::descriptor_from_txt`] does).
+pub(crate) fn domain_record(records: &[String]) -> Option<DomainRecord> {
+    let ours: Vec<Vec<(String, String)>> = records
+        .iter()
+        .map(|record| {
+            record
+                .split(';')
+                .filter_map(|part| {
+                    let (k, v) = part.split_once('=')?;
+                    Some((k.trim().to_ascii_lowercase(), v.trim().to_string()))
+                })
+                .collect::<Vec<_>>()
+        })
+        .filter(|fields| {
+            fields
+                .iter()
+                .any(|(k, v)| k == "v" && v == org::TXT_VERSION)
+        })
+        .collect();
+    let [fields] = ours.as_slice() else {
+        return None;
+    };
+    Some(DomainRecord {
+        keys: fields
+            .iter()
+            .filter(|(k, _)| k == "key")
+            .map(|(_, v)| v.clone())
+            .take(org::MAX_KEYS)
+            .collect(),
+    })
+}
+
+/// Look up `domain`'s Alexandria record in DNS. `Ok(None)` when it
+/// publishes none; `Err` when DNS did not answer.
+pub(crate) async fn lookup_domain_record(domain: &str) -> Result<Option<DomainRecord>, String> {
+    let name = org::txt_name(domain).map_err(|e| e.to_string())?;
+    Ok(domain_record(&txt_records(&name).await?))
+}
+
 /// Every TXT record at `name`, each one's strings joined. None found is an
 /// empty list, not an error: "this domain says nothing" is an answer.
 ///
@@ -359,6 +418,22 @@ pub(crate) async fn check_item<T: Serialize>(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_domain_record_lists_exactly_the_keys_it_publishes() {
+        let did = "did:key:z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z";
+        let record = super::domain_record(&[
+            "google-site-verification=abc".into(),
+            format!("v=alexandria-org1; name=Acme; key={did}"),
+        ])
+        .unwrap();
+        assert!(record.lists(did));
+        assert!(!record.lists("did:key:z6MkOther"));
+        assert!(!record.lists(&did[..did.len() - 1]));
+        assert_eq!(super::domain_record(&["v=spf1 -all".into()]), None);
+        let twice = format!("v=alexandria-org1; name=Acme; key={did}");
+        assert_eq!(super::domain_record(&[twice.clone(), twice]), None);
+    }
+
     use super::*;
     use crate::db::Database;
 

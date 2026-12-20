@@ -73,6 +73,30 @@
       "title": "Permission withdrawn",
       "body": "Your guardian withdrew something they had allowed. It has stopped."
     },
+    "application_stage_changed": {
+      "title": "Application update",
+      "body": "An application moved to a new stage."
+    },
+    "application_notice": {
+      "title": "Change notice",
+      "body": "An opening you applied to published a change."
+    },
+    "application_closed": {
+      "title": "Application closed",
+      "body": "An application was closed."
+    },
+    "application_interview_offered": {
+      "title": "Interview offered",
+      "body": "An opening you applied to offered you an interview. Choose a time."
+    },
+    "interview_feedback_sent": {
+      "title": "Interview feedback",
+      "body": "Feedback on an interview arrived."
+    },
+    "interview_feedback_overdue": {
+      "title": "Feedback overdue",
+      "body": "Feedback on an interview is past its deadline."
+    },
     "generic": {
       "title": "New activity",
       "body": "Open Alexandria to view the update."

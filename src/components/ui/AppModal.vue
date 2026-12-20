@@ -119,7 +119,7 @@ function onBackdropClick(e: MouseEvent) {
   }
   .modal-sheet .modal-surface-card {
     max-height: 100%;
-    padding: 1.25rem;
+    padding: 1rem;
     border-radius: 1rem;
   }
   .modal-sheet.modal-surface-enter-from .modal-surface-card { transform: translateY(24px); }

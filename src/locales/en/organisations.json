@@ -1,4 +1,17 @@
 {
+  "tracker": {
+    "title": "Track an application",
+    "link": "Private application resume link",
+    "open": "View progress",
+    "wallet": "Choose a credential from this device",
+    "days": "Days of access after submission (1–30)",
+    "consent": "I agree to send this entire credential, including identifiers, to Cloud now. {org} can read it when I submit.",
+    "stage": "Add to draft",
+    "staged": "Added to your draft. Review and submit in the browser.",
+    "remove": "Remove from draft",
+    "failure": "Could not complete this step. Check your application in the browser before retrying.",
+    "clear": "Clear"
+  },
   "shareNext": "Share with an organisation",
   "badge": {
     "verified": "Verified: owns {domain}",
@@ -44,6 +57,8 @@
     },
     "access": {
       "purpose": "Why: {purpose}",
+      "panelTerms": "The requesting team and its hiring panel can see the selected skills for up to {days} days.",
+      "privateTerms": "Only the requesting team can see the selected skills for up to {days} days.",
       "skillsHeading": "Choose what to share",
       "noEvidence": "No evidence yet",
       "score": "score {level}/5",
@@ -152,6 +167,8 @@
     "note": "Organisations you have shared skills with. They see only the skills listed, and you can stop sharing at any time.",
     "empty": "You haven't shared your skills with any organisation.",
     "purpose": "Why: {purpose}",
+    "expiresOn": "Expires {date}",
+    "expiredOn": "Expired {date}",
     "sharedOn": "Shared {date}",
     "viewed": "Viewed once · last {date} | Viewed {count} times · last {date}",
     "notViewed": "Not opened yet",

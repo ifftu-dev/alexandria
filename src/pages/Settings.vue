@@ -8,6 +8,7 @@ import { useAuth } from '@/composables/useAuth'
 import { useProfiles } from '@/composables/useProfiles'
 import { useP2P } from '@/composables/useP2P'
 import { useSetting } from '@/composables/useSettings'
+import { markRecoveryPhraseBackedUp } from '@/composables/useApplications'
 import { useSettingsHub, SETTINGS_TIERS } from '@/composables/useSettingsHub'
 import { useSettleIn } from '@/composables/useMotion'
 import {
@@ -526,6 +527,15 @@ function closeExportModal() {
   exportConfirmed.value = false
 }
 
+// `/settings/security?backup=1` (from the apply sheet) opens the recovery
+// phrase export straight away.
+watch(() => [route.params.section, route.query.backup], () => {
+  if (route.params.section === 'security' && route.query.backup === '1') {
+    openExportModal()
+    void router.replace({ query: { ...route.query, backup: undefined } })
+  }
+}, { immediate: true })
+
 function confirmExport() {
   exportConfirmed.value = true
   exportError.value = ''
@@ -536,6 +546,7 @@ async function doExport() {
   exportError.value = ''
   try {
     exportedMnemonic.value = await authExport(exportPassword.value)
+    void markRecoveryPhraseBackedUp()
   } catch (e) {
     exportError.value = String(e)
   } finally {
@@ -740,7 +751,7 @@ function onSectionClick(s: SectionMeta) {
                       type="button"
                       class="min-h-11 flex-1 rounded-md border px-2 py-1 text-xs font-medium transition-colors md:min-h-0 md:text-[11px]"
                       :class="showFavoritesOnly
-                        ? 'border-primary bg-primary/10 text-primary'
+                        ? 'border-primary bg-primary/10 text-primary-text'
                         : 'border-border text-muted-foreground hover:text-foreground'"
                       :aria-pressed="showFavoritesOnly"
                       data-testid="hub-filter-favorites"
@@ -787,7 +798,7 @@ function onSectionClick(s: SectionMeta) {
                         <span
                           v-for="kw in matchedKeywords(s)"
                           :key="kw"
-                          class="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] text-primary"
+                          class="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] text-primary-text"
                         >{{ kw }}</span>
                       </span>
                     </span>
@@ -856,7 +867,7 @@ function onSectionClick(s: SectionMeta) {
                         v-for="m in r.matched_settings"
                         :key="m.key"
                         type="button"
-                        class="settings-setting-chip pressable rounded bg-primary/10 px-1.5 py-0.5 text-[10px] text-primary hover:bg-primary/20"
+                        class="settings-setting-chip pressable rounded bg-primary/10 px-1.5 py-0.5 text-[10px] text-primary-text hover:bg-primary/20"
                         :aria-label="$t('plugins.settingsPage.openSetting', { setting: m.label, plugin: r.name })"
                         @click="openPluginSettings(r.plugin_cid, m.key)"
                       >{{ m.label }}</button>

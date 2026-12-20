@@ -1,0 +1,84 @@
+{
+  "feedback": {
+    "title": "Interview feedback",
+    "rule": "Feedback within 1 working day ({country}) | Feedback within {count} working days ({country})",
+    "ruleWeekends": "Feedback within 1 working day | Feedback within {count} working days",
+    "checkedAgainst": "Signature checked against {domain}",
+    "signedBy": "Signed by {name} · {date}",
+    "signatureFailed": "The signature on this feedback did not check out. Read it with care.",
+    "signatureUnchecked": "The signature on this feedback has not been checked yet.",
+    "signatureUnconfirmed": "Signed, signer not confirmed. This device couldn't tie the signing key to {org}.",
+    "notSigned": "{org} did not sign this feedback.",
+    "notOwed": "{org} owes you feedback after an interview. Nothing is owed yet.",
+    "dueBy": "Due by {date}",
+    "overdue": "Feedback is overdue",
+    "overdueBody": "It was due on {date}. The app keeps checking and tells you when it arrives.",
+    "unknownSkill": "A skill this app doesn't know",
+    "result": {
+      "met": "Met",
+      "partly": "Partly",
+      "not_shown": "Not shown"
+    },
+    "makePlan": "Make a learning plan",
+    "planMade": "Learning plan made on {date}",
+    "asWritten": "Shown as {org} wrote it."
+  },
+  "messages": {
+    "steps": {
+      "started": "Application started",
+      "submitted": "Application sent",
+      "corrected": "Details corrected",
+      "withdrawn": "Application withdrawn"
+    },
+    "stages": {
+      "review": "Under review",
+      "assessment": "Assessment",
+      "interview": "Interview",
+      "decision": "Final decision"
+    },
+    "stageChanged": "Moved to {stage}",
+    "notice": "Change notice",
+    "interview": "Interview",
+    "interviewOffered": "Interview offered",
+    "feedbackSent": "Feedback arrived",
+    "feedbackSentBody": "No skills marked | 1 skill marked | {count} skills marked",
+    "feedbackOverdue": "Feedback overdue",
+    "feedbackOverdueBody": "It was due on {date}.",
+    "closed": "Application closed",
+    "closedBody": "{org} closed this application.",
+    "noShow": "You reported that {org} did not attend"
+  },
+  "noShow": {
+    "started": "This interview was due to start at {time}. Did {org} not join?",
+    "action": "Report that the employer didn't attend",
+    "confirmTitle": "Report that {org} didn't attend?",
+    "confirmBody": "Alexandria Cloud records it against {org}. You can report each interview once.",
+    "confirm": "Report",
+    "reported": "Reported on {date}",
+    "pending": "Sent. Alexandria Cloud hasn't confirmed it yet; the app retries on its next check.",
+    "alreadyRecorded": "A no-show is already recorded for this interview."
+  },
+  "plan": {
+    "title": "Learning plan from feedback",
+    "allMet": "Every asked skill was met",
+    "allMetBody": "There is nothing to learn for this opening. Your strengths are listed below.",
+    "toLearn": "To learn · {count}",
+    "inInterview": {
+      "partly": "Partly shown in the interview",
+      "not_shown": "Not shown in the interview"
+    },
+    "remove": "Remove {skill}",
+    "allRemoved": "You removed every skill. Discard the plan, or close and open it again to start over.",
+    "strengths": "Strengths",
+    "addTo": "Add to",
+    "openingGoal": "Your goal for this opening",
+    "newGoal": "A new goal",
+    "goalName": "Goal name",
+    "newGoalName": "Become {role}",
+    "private": "Your plan stays on this device. {org} does not see it.",
+    "failed": "The plan couldn't be saved. Try again.",
+    "done": "Plan added to your goals.",
+    "discard": "Discard",
+    "add": "Add to goals | Add 1 skill to goals | Add {count} skills to goals"
+  }
+}

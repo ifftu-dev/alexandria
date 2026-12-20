@@ -3894,15 +3894,18 @@ export interface Goal {
   source_did?: string | null
   goal_skill_ids: string[]
   created_at: string
-  /** How this goal was set: a curated template, parsed JD, or learning objective. */
-  kind?: 'exam' | 'curriculum' | 'job_role' | 'jd' | 'learning_goal'
-  /** Template slug (e.g. 'cbse.grade10', 'engineering_manager') when kind is a template. */
+  /** How this goal was set: a curated template, parsed JD, learning objective or an opening. */
+  kind?: 'exam' | 'curriculum' | 'job_role' | 'jd' | 'learning_goal' | 'opportunity'
+  /** Template slug (e.g. 'cbse.grade10', 'engineering_manager') when kind is a template;
+   *  Cloud origin + listing id (`<origin>/<listing>`) for an opening. */
   source_key?: string
-  /** The JD link, when the goal came from a pasted/linked job description. */
+  /** The JD link for a job description; the `opportunity` link for an opening. */
   source_url?: string
-  resolution_provenance?: 'template' | 'jd_parsed' | 'goal_parsed'
+  resolution_provenance?: 'template' | 'jd_parsed' | 'goal_parsed' | 'opportunity'
   /** Skill-graph version the target ids were authored against. */
   taxonomy_version?: string
+  /** When the opening behind an `opportunity` goal closed. The goal stays. */
+  closed_at?: string
 }
 
 /** A curated goal → skill map (exam / curriculum / job role). */
@@ -3932,7 +3935,7 @@ export interface GoalResolution {
   goal_skill_ids: string[]
   suggestions: SkillSuggestion[]
   taxonomy_version?: string
-  resolution_provenance: 'template' | 'jd_parsed' | 'goal_parsed'
+  resolution_provenance: 'template' | 'jd_parsed' | 'goal_parsed' | 'opportunity'
 }
 
 /** A question as served during an assessment — options shuffled, no answer key. */
@@ -4109,6 +4112,7 @@ export type GoalInput =
   | { kind: 'jd_text'; text: string }
   | { kind: 'learning_goal'; text: string }
   | { kind: 'jd_link'; url: string }
+  | { kind: 'opportunity'; opportunity_id: string }
 export type CompletionWitnessStatus = 'not_requested' | 'pending' | 'submitted' | 'outcome_unknown' | 'confirmed' | 'failed_on_chain' | 'unavailable'
 
 export interface CompletionWitnessState {
@@ -4624,6 +4628,7 @@ export interface SkillChoice {
 }
 
 export interface AccessRequestItem {
+  grantTerms?: { days: number; authority: 'recipient_only' | 'hiring_panel' } | null
   directoryUrl: string
   request: AccessRequest
   orgProof: OrgProof | null
@@ -4631,11 +4636,18 @@ export interface AccessRequestItem {
   skills: SkillChoice[]
   /** The records part of the request, as the consent screen shows it. */
   records: RecordShareOffer | null
+  /** The Cloud's id for the organisation: a lookup key only, outside what it signed. */
+  cloudOrgId: string | null
 }
 
 /** Access the learner has given an organisation. Times are unix seconds unless noted. */
 export interface GrantView {
+  expiresAt?: number | null
   grantId: string
+  /** The Cloud the grant was sent to. */
+  cloudUrl: string
+  /** That Cloud's id for the organisation, used to find its openings; null when the Cloud did not answer. */
+  orgId: string | null
   orgDomain: string
   orgName: string
   purpose: string
@@ -5193,4 +5205,440 @@ export interface IrlStaffReview {
   notes: { clock: 'submitted_at' | 'received_at' | null; disputed_at: string | null; author_did: string; text: string; revision: number | null; created_at: string }[]
   decisions: { applied_version: number | null; reviewer_did: string; request: IrlDecision; created_at: string }[]
   conflict_ids: string[]
+}
+
+// ---- Opportunities (mirrors src-tauri/src/domain/opportunity.rs) ----
+
+export type VerificationLevel = 'unverified' | 'domain_verified' | 'entity_verified'
+export type OpportunitySource = 'link' | 'directory'
+
+export interface OpportunityStage {
+  key: string
+  label: string
+  timing: string
+  expected_minutes: number | null
+}
+
+/** One asked skill, at a Bloom rank from 0 (remember) to 5 (create). */
+export interface SkillRequirement {
+  skill_id: string
+  min_bloom: number
+}
+
+export interface RequirementGroup {
+  mode: 'all' | 'any' | 'at_least'
+  minimum: number
+  priority: string
+  requirements: SkillRequirement[]
+}
+
+export interface ChangeNotice {
+  id: string
+  category: string
+  summary: string
+  details: string
+  effective_at: string | null
+  created_at: string
+}
+
+export interface Opportunity {
+  id: string
+  cloud_origin: string
+  org_id: string
+  listing_id: string
+  version_id: string
+  revision: number
+  organisation: string
+  title: string
+  pay_range: string
+  /** `equity_only` or `cofounder` for an opening that pays no salary. */
+  pay_basis: string | null
+  /** The structured pay, when the listing gives it. */
+  pay: OpportunityPay | null
+  location: string
+  schedule: string
+  eligibility: string
+  responsibilities: string
+  start_date: string | null
+  closes_at: string | null
+  effort_minutes: number | null
+  native_requirements: string | null
+  process: string | null
+  stages: OpportunityStage[]
+  groups: RequirementGroup[]
+  notices: ChangeNotice[]
+  domain: string | null
+  /** Null when the listing does not state a level. */
+  verification_level: VerificationLevel | null
+  /** When this device's own DNS check last passed. */
+  domain_checked_at: string | null
+  /** When this device found the domain's record listing the key the Cloud names for the organisation. */
+  domain_bound_at: string | null
+  source: OpportunitySource
+  opened_at: string
+  refreshed_at: string
+  closed_at: string | null
+}
+
+/** Measured over the last year by the employer's Cloud. A withheld median is null, never zero. */
+export interface EmployerFacts {
+  org_id: string
+  window_days: number
+  minimum_sample: number
+  response_hours_median: number | null
+  responded: number
+  feedback_due: number
+  feedback_on_time: number
+  feedback_late: number
+  feedback_overdue: number
+  interviews_held: number
+  employer_no_shows: number
+  fetched_at: string
+}
+
+export interface OpportunityDetail {
+  opportunity: Opportunity
+  facts: EmployerFacts | null
+}
+
+export interface OpportunityLinkCheck {
+  cloud_origin: string
+  host: string
+  network_cloud: boolean
+  opportunity_id: string | null
+}
+
+export interface DirectoryOpening {
+  listing_id: string
+  organisation: string
+  title: string
+  effort_minutes: number
+  closes_at: string
+  location: string | null
+  opportunity_id: string | null
+}
+
+export interface DirectoryPage {
+  cloud_origin: string
+  org_id: string
+  items: DirectoryOpening[]
+  next_offset: number | null
+}
+
+export interface KnownOrganisation {
+  cloud_origin: string
+  org_id: string
+  name: string
+  verification_level: VerificationLevel | null
+  domain: string | null
+}
+
+export type GapState = 'met' | 'below' | 'missing' | 'unknown_skill'
+
+export interface GapCredential {
+  id: string
+  credential_type: string
+  level: number
+}
+
+export interface GapRow {
+  skill_id: string
+  skill_name: string | null
+  min_bloom: number
+  held_bloom: number | null
+  state: GapState
+  credentials: GapCredential[]
+}
+
+export interface GroupProgress {
+  mode: 'all' | 'any' | 'at_least'
+  priority: string
+  minimum: number
+  total: number
+  met: number
+  rows: GapRow[]
+}
+
+export interface OpportunityGap {
+  opportunity_id: string
+  groups: GroupProgress[]
+}
+
+// ── Applications (src-tauri/src/domain/application.rs) ─────────────────────
+
+export type ApplicationState = 'draft' | 'submitted' | 'withdraw_pending' | 'withdrawn' | 'closed'
+export type ApplicationSharePhase = 'staged' | 'shared' | 'revoke_pending' | 'revoked'
+
+/** An application to a Cloud listing, held on this device. Never carries its token. */
+export interface Application {
+  id: string
+  opportunity_id: string | null
+  cloud_origin: string
+  org_id: string
+  listing_id: string
+  version_id: string | null
+  organisation: string
+  title: string
+  state: ApplicationState
+  public_stage: string | null
+  public_stage_label: string | null
+  receipt_id: string | null
+  share_days: number
+  created_at: string
+  submitted_at: string | null
+  withdraw_requested_at: string | null
+  withdrawn_at: string | null
+  last_synced_at: string | null
+}
+
+export interface ApplicationShare {
+  id: string
+  application_id: string
+  credential_id: string
+  phase: ApplicationSharePhase
+  /** Cloud's verdict: `accepted`, `pending` or `rejected`. */
+  decision: string | null
+  expires_at: string | null
+  created_at: string
+  revoked_at: string | null
+}
+
+export interface ApplicationForm {
+  display_name: string
+  email: string
+  summary: string
+  answers: Record<string, string>
+  referral_confirmed: boolean
+}
+
+export interface ListingQuestion {
+  id: string
+  label: string
+  kind: 'text' | 'yesNo' | string
+  required: boolean
+  when: { id: string; equals: string } | null
+}
+
+export interface ApplicationEvent {
+  label: string
+  detail: string | null
+  at: string
+}
+
+export interface ApplicationDetail {
+  application: Application
+  shares: ApplicationShare[]
+  form: ApplicationForm
+  questions: ListingQuestion[]
+  events: ApplicationEvent[]
+  /** The stages the pinned listing plans, in order. */
+  stages: { key: string; label: string }[]
+  /** Stages, notices, interview and feedback events, newest first. */
+  messages: HiringMessage[]
+  /** The feedback duty and, once sent, the feedback. */
+  feedback: InterviewFeedback | null
+  rounds: InterviewRound[]
+}
+
+/** Mirrors `OpportunityPay`: amounts are decimal text in whole units of `currency`. */
+export interface OpportunityPay {
+  basis: 'paid' | 'equity_only' | 'cofounder' | string
+  from: string
+  to: string
+  currency: string
+  per: 'year' | 'month' | 'week' | 'day' | 'hour' | null
+  equity: string
+  offer: string
+}
+
+export type HiringMessageKind =
+  | 'milestone'
+  | 'stage_changed'
+  | 'notice'
+  | 'interview_offered'
+  | 'feedback_sent'
+  | 'feedback_overdue'
+  | 'closed'
+  | 'no_show_reported'
+
+/** Mirrors `HiringMessage`: one event on an application's page, kept on this device. */
+export interface HiringMessage {
+  id: string
+  application_id: string
+  kind: HiringMessageKind
+  /** A known stage (`review`, …) or step (`submitted`, …), or a notice's category. */
+  code: string | null
+  /** As the employer or Cloud wrote it. */
+  title: string
+  body: string
+  at: string
+  received_at: string
+  read_at: string | null
+}
+
+export type CriterionResult = 'met' | 'partly' | 'not_shown'
+
+/** Mirrors `FeedbackCriterion`. Levels are Bloom ranks, 0 Remember … 5 Create. */
+export interface FeedbackCriterion {
+  skill_id: string
+  asked_level: number | null
+  shown_level: number | null
+  result: CriterionResult
+  evidence: string
+}
+
+/** Mirrors `InterviewFeedback`. */
+export interface InterviewFeedback {
+  application_id: string
+  state: 'not_owed' | 'due' | 'overdue' | 'sent'
+  due_at: string | null
+  working_days: number
+  /** ISO 3166-1 alpha-2, or null when only weekends are skipped. */
+  country: string | null
+  sent_at: string | null
+  criteria: FeedbackCriterion[]
+  /**
+   * `verified` only when this device checked the organisation's signature
+   * against the keys its domain lists; `unconfirmed` when the signature holds
+   * under its own key but nothing ties that key to the organisation.
+   */
+  signature: 'none' | 'unchecked' | 'verified' | 'unconfirmed' | 'failed'
+  signed_by: string | null
+  signed_domain: string | null
+  plan_made_at: string | null
+}
+
+/** Mirrors `InterviewRound`: a round as the application follows it, for no-show reports. */
+export interface InterviewRound {
+  round_id: string
+  title: string
+  status: string
+  starts_at: string | null
+  duration_minutes: number
+  /** Where this device's no-show report stands; null before one is made. */
+  no_show: 'pending' | 'reported' | 'already_recorded' | null
+  no_show_reported_at: string | null
+}
+
+/** Mirrors `LearningProposal`. */
+export interface LearningProposal {
+  skill_id: string
+  result: CriterionResult
+  asked_level: number | null
+  shown_level: number | null
+  action: 'learn' | 'strength'
+}
+
+/** Mirrors `LearningPlan`: worked out on this device; never sent. */
+export interface LearningPlan {
+  application_id: string
+  opportunity_id: string | null
+  proposals: LearningProposal[]
+  plan_made_at: string | null
+}
+
+export interface ApplicationSharePreview {
+  credential_id: string
+  decision: string
+  acceptable: boolean
+  fields: string[]
+}
+
+export interface EmployerViewPreview {
+  display_name: string
+  email: string
+  summary: string
+  answers: { label: string; answer: string }[]
+  shares: ApplicationShare[]
+  share_days: number
+  blind_by_default: boolean
+}
+
+
+// ---- Interview agenda and booking (mirrors src-tauri/src/domain/interview_booking.rs) ----
+
+export type AgendaItemKind = 'criterion' | 'exercise' | 'candidate_questions' | 'other'
+
+export interface AgendaItem {
+  /** Empty for the candidate's questions, which the screen names itself. */
+  title: string
+  minutes: number
+  kind: AgendaItemKind
+  skill_id: string | null
+  /** Bloom rank (0 Remember … 5 Create) the panel probes. */
+  probe_bloom: number | null
+}
+
+export interface InterviewAgenda {
+  round_id: string
+  total_minutes: number
+  /** Null while the employer has set no agenda; `items` is then empty. */
+  candidate_minutes: number | null
+  items: AgendaItem[]
+}
+
+export type SlotState = 'offered' | 'booked'
+
+export interface ScheduleSlot {
+  round_id: string
+  slot_id: string
+  starts_at: string
+  ends_at: string
+  zone: string
+  state: SlotState
+}
+
+export interface ScheduleRound {
+  round_id: string
+  revision: number
+  title: string
+  zone: string
+  duration_minutes: number
+  /** offered | booked | alternatives | cancelled | completed (others pass through). */
+  status: string
+  slots: ScheduleSlot[]
+  booked_slot_id: string | null
+  interview_id: string | null
+}
+
+export interface InterviewSchedule {
+  application_id: string
+  cloud_origin: string
+  organisation: string
+  rounds: ScheduleRound[]
+}
+
+export type ScheduleChange =
+  | { action: 'book'; slot_id: string }
+  | { action: 'alternatives'; note: string }
+  | { action: 'cancel' }
+
+export type ScheduleChangeOutcome = 'done' | 'slot_unavailable' | 'changed'
+
+export interface ScheduleChangeResult {
+  outcome: ScheduleChangeOutcome
+  revision: number | null
+}
+
+export interface InterviewRoundLink {
+  application_id: string
+  round_id: string
+}
+
+export interface BusyWindow {
+  starts_at: string
+  ends_at: string
+}
+
+export interface BusyImport {
+  windows: BusyWindow[]
+  skipped: number
+}
+
+export type CalendarSupport = 'native' | 'file_only'
+export type CalendarPermission = 'granted' | 'denied' | 'not_asked'
+
+export interface CalendarAccess {
+  platform_support: CalendarSupport
+  permission: CalendarPermission
 }

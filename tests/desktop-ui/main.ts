@@ -273,7 +273,21 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
   const seed = params.get('history')
   const searchHistory = seed === 'some' || seed === 'none' ? withSearchHistory(surfaces, seed) : null
   const { withCommunity } = await import('./communityBackend')
-  const baseInvoke = withCommunity(searchHistory?.invoke ?? surfaces.invoke, params.get('community'))
+  const { withOpportunities, opportunityGoal } = await import('./opportunitiesBackend')
+  // `?opportunities=filled|empty|failed|gone|offline`: see `opportunitiesBackend.ts`.
+  const opportunityScenario = params.get('opportunities')
+  const { withApplications } = await import('./applicationsBackend')
+  // `?applications=<scenario>` (ready, backup, pending, withdrawn, due, overdue,
+  // feedback, strengths, noshow): see `applicationsBackend.ts`.
+  const { withOrganisations, isOrganisationsScenario } = await import('./organisationsBackend')
+  // `?organisations=off|granted`: see `organisationsBackend.ts`.
+  const organisationsScenario = params.get('organisations')
+  const baseInvoke = withOrganisations(withApplications(withOpportunities(withCommunity(searchHistory?.invoke ?? surfaces.invoke, params.get('community')), opportunityScenario), params.get('applications')), organisationsScenario)
+  if (opportunityScenario === 'filled') {
+    const settings = await baseInvoke('list_settings') as { key: string; current_value: string }[]
+    const targets = JSON.parse(settings.find(entry => entry.key === 'learner.targets')?.current_value ?? '[]') as unknown[]
+    await baseInvoke('set_setting', { key: 'learner.targets', value: JSON.stringify([opportunityGoal(), ...targets]) })
+  }
   // `?skills=full|empty`: a learner with earned and self-reported skills (or none) on the real skill pages.
   const skillsData = params.get('skills')
   const instructorCalls: import('./instructorScreensBackend').InstructorScreensCall[] = []
@@ -361,6 +375,17 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
         { path: '/profile', name: 'my-profile', component: () => import('@/pages/ProfileMe.vue') },
       ] : [{ path: '/skills', name: 'skills', component: page }],
       { path: '/safety/help', name: 'safety-help', component: () => import('@/pages/safety/Help.vue') },
+      ...opportunityScenario ? [
+        { path: '/opportunities', name: 'opportunities', component: () => import('@/pages/opportunities/Index.vue') },
+        { path: '/opportunities/open', name: 'opportunity-open', component: () => import('@/pages/opportunities/Detail.vue'), props: { opening: true } },
+        { path: '/opportunities/:id', name: 'opportunity', component: () => import('@/pages/opportunities/Detail.vue') },
+        { path: '/opportunities/:id/gap', name: 'opportunity-gap', component: () => import('@/pages/opportunities/Gap.vue') },
+        { path: '/applications/:id', name: 'application', component: () => import('@/pages/applications/Application.vue') },
+        { path: '/settings/organisations/:org/openings', name: 'org-openings', component: () => import('@/pages/opportunities/OrgOpenings.vue') },
+        // The organisations scenarios leave it to `/settings/:section?`: the
+        // real Settings → Organisations.
+        ...isOrganisationsScenario(organisationsScenario) ? [] : [{ path: '/settings/organisations', name: 'settings-organisations', component: page }],
+      ] : [],
       { path: '/network', name: 'network-status', component: page },
       { path: '/interview-call/:id', name: 'interview-call', component: () => import('@/pages/tutoring/Session.vue') },
       { path: '/interviews/:id', name: 'interview-session', component: () => import('@/pages/interviews/Session.vue') },
@@ -399,7 +424,9 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
   await router.push(initialPath)
   if (usesAppLayout) {
     const { default: AppLayout } = await import('@/layouts/AppLayout.vue')
-    createApp({ render: () => h(AppLayout, null, { default: () => h(RouterView) }) }).use(i18n).use(router).mount('#app')
+    // The link question sheet App.vue mounts, for opportunity links.
+    const LinkConfirm = opportunityScenario ? (await import('@/components/organisations/InterviewLinkConfirm.vue')).default : null
+    createApp({ render: () => [h(AppLayout, null, { default: () => h(RouterView) }), LinkConfirm ? h(LinkConfirm) : null] }).use(i18n).use(router).mount('#app')
   } else if (screen === 'system-settings') {
     createApp({ render: () => h('main', { class: 'h-dvh' }, [h(RouterView)]) }).use(i18n).use(router).mount('#app')
   } else {
@@ -676,7 +703,7 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
   // A live interview call inside the real app layout, over a fake host (see
   // `callBackend.ts`). `?seat=own|panel|candidate|tutoring` picks the
   // interviewer's own interview, a panel seat, the candidate's side or open
-  // tutoring; `?checks=true` starts the candidate's integrity check; `?choicesPending=true` leaves
+  // tutoring; `?calendar=native` gives the candidate a device calendar to allow; `?checks=true` starts the candidate's integrity check; `?choicesPending=true` leaves
   // everyone but this device without choices until `callFixture.consent` delivers them; `?people=<n>` the people in the call (this
   // device included, default 2), `?transcript=<n>` the segments already said.
   // Nothing here opens a camera, a microphone, a room or the network:
@@ -695,6 +722,7 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
     checks: params.get('checks') === 'true',
     choicesPending: params.get('choicesPending') === 'true',
     theme: params.get('theme') === 'dark' ? 'dark' : 'light',
+    calendar: params.get('calendar') === 'native' ? 'native' : 'file',
   })
   const media: string[] = []
   const refuse = (name: string) => async () => {
@@ -759,7 +787,9 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
   const path = params.get('seat') === 'candidate' && lobbyParam ? '/interview-room/fixture'
     : params.get('missing') === '1' ? '/panel/missing' : backend.path
   // Memory history doesn't populate the browser history adapter's back link.
-  await router.push({ path, state: { back: '/previous' } })
+  // Resolve first: an object push ignores a query written into `path`.
+  const target = router.resolve(path)
+  await router.push({ path: target.path, query: target.query, state: { back: '/previous' } })
   // As in `App.vue`, the layout is the root and fills the window.
   createApp({ render: () => h(AppLayout, null, { default: () => h(RouterView) }) }).use(i18n).use(router).mount('#app')
   Object.assign(window, { callFixture: {

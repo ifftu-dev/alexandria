@@ -18,7 +18,8 @@
     "classes": "कक्षाएँ",
     "tutoring": "ट्यूशन",
     "children": "बच्चे",
-    "ask": "पूछें"
+    "ask": "पूछें",
+    "opportunities": "अवसर"
   },
   "more": {
     "title": "अधिक",
@@ -54,7 +55,8 @@
     "guardianAlertsDesc": "आपके बच्चों से सहायता अनुरोध और लंबित अभिभावक स्वीकृतियाँ।",
     "guardianProgressEmpty": "अभी तक किसी बच्चे की प्रगति का सारांश नहीं मिला है।",
     "guardianAlertsEmpty": "कोई लंबित सहायता अनुरोध या अभिभावक अलर्ट नहीं है।",
-    "openAllNotifications": "सभी सूचनाएँ खोलें"
+    "openAllNotifications": "सभी सूचनाएँ खोलें",
+    "opportunitiesDesc": "आपके खोले गए अवसर, और हर एक तक का अंतर।"
   },
   "goalsBar": {
     "openSkills": "कौशल और ग्राफ़ खोलें",
