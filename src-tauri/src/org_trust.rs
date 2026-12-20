@@ -254,71 +254,21 @@ where
 /// Look up and check `domain`'s descriptor in DNS.
 pub(crate) async fn fetch_descriptor(domain: &str) -> Result<OrgDescriptor, String> {
     let name = org::txt_name(domain).map_err(|e| e.to_string())?;
-    let records = txt_records(&name).await?;
-    org::descriptor_from_txt(domain, &records).map_err(|e| match e {
+    descriptor_from_records(domain, &txt_records(&name).await?)
+}
+
+/// The descriptor among `domain`'s TXT `records`: exactly one Alexandria
+/// record, every key in it a short-form `did:peer:4` (ADR 0010).
+pub(crate) fn descriptor_from_records(
+    domain: &str,
+    records: &[String],
+) -> Result<OrgDescriptor, String> {
+    let name = org::txt_name(domain).map_err(|e| e.to_string())?;
+    org::descriptor_from_txt(domain, records).map_err(|e| match e {
         OrgError::BadDescriptor(why) => format!("{domain}: {why} ({name})"),
         OrgError::NoRecord => format!("{domain}: {e} ({name})"),
         other => other.to_string(),
     })
-}
-
-/// The keys a domain's Alexandria record lists, read as published.
-///
-/// [`fetch_descriptor`] accepts only a record whose keys are all
-/// `did:peer:4` (ADR 0010). Alexandria Cloud signs for an organisation with
-/// a hosted `did:key` and lists that key in the record, so binding what the
-/// Cloud names to its domain needs the keys as written: the one question
-/// asked of them is whether a given key is among them.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct DomainRecord {
-    pub keys: Vec<String>,
-}
-
-impl DomainRecord {
-    pub fn lists(&self, key: &str) -> bool {
-        self.keys.iter().any(|k| k == key)
-    }
-}
-
-/// The one Alexandria record among a domain's TXT records. `None` when the
-/// domain publishes none, or more than one (refused rather than guessed
-/// between, as [`org::descriptor_from_txt`] does).
-pub(crate) fn domain_record(records: &[String]) -> Option<DomainRecord> {
-    let ours: Vec<Vec<(String, String)>> = records
-        .iter()
-        .map(|record| {
-            record
-                .split(';')
-                .filter_map(|part| {
-                    let (k, v) = part.split_once('=')?;
-                    Some((k.trim().to_ascii_lowercase(), v.trim().to_string()))
-                })
-                .collect::<Vec<_>>()
-        })
-        .filter(|fields| {
-            fields
-                .iter()
-                .any(|(k, v)| k == "v" && v == org::TXT_VERSION)
-        })
-        .collect();
-    let [fields] = ours.as_slice() else {
-        return None;
-    };
-    Some(DomainRecord {
-        keys: fields
-            .iter()
-            .filter(|(k, _)| k == "key")
-            .map(|(_, v)| v.clone())
-            .take(org::MAX_KEYS)
-            .collect(),
-    })
-}
-
-/// Look up `domain`'s Alexandria record in DNS. `Ok(None)` when it
-/// publishes none; `Err` when DNS did not answer.
-pub(crate) async fn lookup_domain_record(domain: &str) -> Result<Option<DomainRecord>, String> {
-    let name = org::txt_name(domain).map_err(|e| e.to_string())?;
-    Ok(domain_record(&txt_records(&name).await?))
 }
 
 /// Every TXT record at `name`, each one's strings joined. None found is an
@@ -398,9 +348,14 @@ pub(crate) async fn check(
             Ok(descriptor) => descriptor,
             Err(e) => return OrgCheck::refused(Some(domain), e),
         };
-    match org::verify(payload, proof, &descriptor) {
-        Ok(()) => OrgCheck::verified(&descriptor),
-        Err(e) => OrgCheck::refused(Some(domain), learner_problem(&e)),
+    judge(payload, proof, &descriptor)
+}
+
+/// What `descriptor`, the one `proof`'s domain publishes, makes of `payload`.
+pub(crate) fn judge(payload: &Value, proof: &OrgProof, descriptor: &OrgDescriptor) -> OrgCheck {
+    match org::verify(payload, proof, descriptor) {
+        Ok(()) => OrgCheck::verified(descriptor),
+        Err(e) => OrgCheck::refused(Some(descriptor.domain.clone()), learner_problem(&e)),
     }
 }
 
@@ -418,22 +373,6 @@ pub(crate) async fn check_item<T: Serialize>(
 
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn a_domain_record_lists_exactly_the_keys_it_publishes() {
-        let did = "did:key:z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z";
-        let record = super::domain_record(&[
-            "google-site-verification=abc".into(),
-            format!("v=alexandria-org1; name=Acme; key={did}"),
-        ])
-        .unwrap();
-        assert!(record.lists(did));
-        assert!(!record.lists("did:key:z6MkOther"));
-        assert!(!record.lists(&did[..did.len() - 1]));
-        assert_eq!(super::domain_record(&["v=spf1 -all".into()]), None);
-        let twice = format!("v=alexandria-org1; name=Acme; key={did}");
-        assert_eq!(super::domain_record(&[twice.clone(), twice]), None);
-    }
-
     use super::*;
     use crate::db::Database;
 
@@ -556,10 +495,36 @@ mod tests {
         // The test organisation's own record.
         let ifftu = fetch_descriptor("alexandria.ifftu.dev").await.unwrap();
         assert_eq!(ifftu.name, "IFFTU");
-        assert_eq!(
-            ifftu.keys,
-            ["did:key:z6MkqWNi44j62UbaZJZnGUfGE2TMoPavjsXD99MFvpuJYkp7"]
+        assert!(ifftu
+            .keys
+            .iter()
+            .all(|k| alexandria_verify::did::is_short_peer_did_4(k)));
+    }
+
+    /// The Cloud's cross-repo vector: the TXT record a Cloud-hosted
+    /// organisation publishes reads, through the app's own path, as exactly
+    /// the descriptor the Cloud wrote.
+    #[test]
+    fn the_clouds_descriptor_vector_reads_as_the_cloud_wrote_it() {
+        let vector: Value = serde_json::from_str(include_str!(
+            "../tests/fixtures/did-peer-4-cloud/descriptor.json"
+        ))
+        .unwrap();
+        let domain = vector["domain"].as_str().unwrap();
+        let read = descriptor_from_records(domain, &[vector["txt"].as_str().unwrap().to_string()])
+            .unwrap();
+        assert_eq!(serde_json::to_value(&read).unwrap(), vector["descriptor"]);
+        assert!(read
+            .keys
+            .iter()
+            .all(|k| alexandria_verify::did::is_short_peer_did_4(k)));
+
+        // A record listing a did:key is not a descriptor at all.
+        let legacy = format!(
+            "v=alexandria-org1; name={}; key=did:key:z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z",
+            read.name
         );
+        assert!(descriptor_from_records(domain, &[legacy]).is_err());
     }
 
     #[test]

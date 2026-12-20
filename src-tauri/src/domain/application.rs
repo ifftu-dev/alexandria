@@ -333,8 +333,9 @@ pub enum SignatureState {
     /// The signature checks out against the keys the organisation's domain
     /// lists, over exactly the criteria shown.
     Verified,
-    /// The signature checks out under the key it names, but nothing ties
-    /// that key to the organisation: signed, signer not confirmed.
+    /// The signature checks out under a key the domain lists, but not the
+    /// DID the listing named for the organisation: signed, signer not
+    /// confirmed.
     Unconfirmed,
     /// The signature does not check out.
     Failed,

@@ -5500,7 +5500,8 @@ export interface InterviewFeedback {
   /**
    * `verified` only when this device checked the organisation's signature
    * against the keys its domain lists; `unconfirmed` when the signature holds
-   * under its own key but nothing ties that key to the organisation.
+   * under a key the domain lists but not the DID the listing named for the
+   * organisation.
    */
   signature: 'none' | 'unchecked' | 'verified' | 'unconfirmed' | 'failed'
   signed_by: string | null
