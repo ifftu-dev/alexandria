@@ -1,0 +1,154 @@
+{
+  "link": {
+    "title": "¿Abrir esta vacante?",
+    "open": "Abrir",
+    "body": "Este enlace viene de {host}, no del Cloud de tu red. La app lo contactará para leer la vacante. No se envía nada sobre ti."
+  },
+  "verification": {
+    "unverified": "No verificada",
+    "domain_verified": "Dominio verificado",
+    "entity_verified": "Organización verificada",
+    "notStated": "No indicado",
+    "deviceChecked": "Dominio comprobado por este dispositivo",
+    "unverifiedNote": "Nadie ha confirmado el nombre de esta organización.",
+    "unverifiedNoteDomain": "Nadie ha confirmado el nombre de esta organización. Dice ser {domain}."
+  },
+  "facts": {
+    "title": "Últimos 12 meses",
+    "response": "Tiempo de respuesta",
+    "responseSub": "mediana de la primera respuesta",
+    "feedback": "Comentarios",
+    "feedbackSub": "comentarios a tiempo",
+    "noShows": "Ausencias",
+    "noShowsSub": "ausencias del empleador",
+    "ofTotal": "{count} de {total}",
+    "hours": "{count} hora | {count} horas",
+    "days": "{count} día | {count} días",
+    "notEnough": "Aún no hay suficientes entrevistas",
+    "notEnoughReplies": "Aún no hay suficientes respuestas",
+    "unread": "Aún sin leer"
+  },
+  "apply": {
+    "title": "Postularme",
+    "coming": "Pronto podrás postularte a “{title}” desde la app. Ya puedes convertirla en una meta y prepararte.",
+    "close": "Cerrar"
+  },
+  "gap": {
+    "summary": "Resumen",
+    "count": {
+      "met": "{count} cumplida | {count} cumplidas",
+      "below": "{count} por debajo | {count} por debajo",
+      "missing": "{count} faltante | {count} faltantes",
+      "unknown_skill": "{count} desconocida | {count} desconocidas"
+    },
+    "groupAll": "Todas estas",
+    "groupAny": "Cualquiera de estas {total}",
+    "groupAtLeast": "{minimum} cualesquiera de estas {total}",
+    "groupMet": "{met} de {minimum} cumplidas",
+    "priority": {
+      "essential": "Esencial",
+      "mandatory": "Obligatoria",
+      "preferred": "Preferida",
+      "learnable": "Se puede aprender en el trabajo",
+      "alternative": "Alternativa"
+    },
+    "asks": "Pide",
+    "below": "Tienes {held} · pide {asked}",
+    "missing": "Aún sin credencial",
+    "unknown": "No está en tu grafo de habilidades"
+  },
+  "page": {
+    "phoneTitle": "Oportunidad",
+    "loading": "Cargando la vacante",
+    "failedTitle": "No se pudo cargar esta vacante",
+    "failedBody": "El Cloud de la organización no respondió. No se envió nada sobre ti.",
+    "goneTitle": "Esta vacante no está disponible",
+    "goneBody": "Puede que se haya cerrado o retirado. No se envió nada sobre ti.",
+    "retry": "Reintentar",
+    "stale": "No se pudo contactar con el Cloud de la organización. Esta es la copia guardada el {date}.",
+    "closedBadge": "Cerrada",
+    "closed": "Cerrada el {date}.",
+    "closedWithGoal": "Cerrada el {date}. Tu meta se mantiene, marcada como cerrada.",
+    "goalMade": "“{label}” ya es una de tus metas.",
+    "goalFailed": "No se pudo convertir en meta: {error}",
+    "details": "Detalles",
+    "payBasis": {
+      "equity_only": "Solo participación accionaria",
+      "cofounder": "Puesto de cofundador"
+    },
+    "payWithBasis": "{basis}: {range}",
+    "payNotStated": "Salario no indicado",
+    "closes": "Cierra el {date}",
+    "starts": "Empieza el {date}",
+    "effort": {
+      "hours": "{count} h | {count} h",
+      "minutes": "{count} min | {count} min"
+    },
+    "effortOnly": "Unos {time}",
+    "effortStages": "Unos {time} en {count} etapa | Unos {time} en {count} etapas",
+    "gapTitle": "Tu brecha de habilidades",
+    "gapNote": "Calculada en este dispositivo",
+    "noSkills": "Esta vacante no indica habilidades.",
+    "process": "Proceso",
+    "minutes": "{count} min",
+    "aboutRole": "Sobre el puesto",
+    "eligibility": "Requisitos",
+    "notice": "Aviso de cambio · {date}",
+    "apply": "Postularme",
+    "makeGoal": "Convertir en meta",
+    "makeGoalShort": "Crear meta",
+    "openGoal": "Abrir meta",
+    "remove": "Quitar",
+    "readingNote": "Leer esto no le dice nada a {org}.",
+    "applyOffline": "Para postularte necesitas conexión."
+  },
+  "list": {
+    "title": "Oportunidades",
+    "subtitle": "Vacantes que abriste. Solo tú ves esta lista.",
+    "loading": "Cargando oportunidades",
+    "failed": "No se pudieron cargar tus oportunidades",
+    "emptyTitle": "Aún no hay oportunidades",
+    "emptyBody": "Abre el enlace de una vacante o explora las organizaciones con las que ya tratas.",
+    "browse": "Explorar organizaciones",
+    "paste": "Pegar un enlace",
+    "pasteHint": "Pega el enlace de una vacante. Se abre aquí, igual que al tocarlo.",
+    "pasteInvalid": "Ese no es el enlace de una vacante.",
+    "opened": "Abiertas · {count}",
+    "remove": "Quitar {title}",
+    "removed": "Se quitó “{title}”. La meta creada a partir de ella se mantiene.",
+    "fromOrgs": "De organizaciones que conoces",
+    "fromOrgsNote": "Organizaciones cuyas vacantes abriste. Ajustes → Organizaciones muestra el resto."
+  },
+  "gapPage": {
+    "phoneTitle": "Meta",
+    "missingTitle": "Este dispositivo no tiene copia de la vacante",
+    "missingBody": "Abre el enlace de la vacante en este dispositivo para ver la brecha.",
+    "fromOpening": "De una vacante · {org}",
+    "closed": "La vacante cerró el {date}. Tu meta y tu brecha se mantienen.",
+    "allMet": "Tienes cada habilidad pedida al nivel pedido.",
+    "gap": "Brecha",
+    "notScore": "No es una puntuación de compatibilidad",
+    "openOpening": "Abrir vacante",
+    "next": "Siguiente: {name}",
+    "keepLearning": "Seguir aprendiendo",
+    "removeGoal": "Quitar meta",
+    "private": "Solo en tus dispositivos. El empleador nunca la ve."
+  },
+  "orgs": {
+    "openings": "Vacantes",
+    "openingsCount": "Vacantes · {count}",
+    "back": "Ajustes · Organizaciones",
+    "unnamed": "Organización",
+    "failedTitle": "No se pudo acceder a las vacantes de {org}",
+    "failedBody": "Su Cloud no respondió. No se envió nada sobre ti.",
+    "noneTitle": "No hay puestos abiertos ahora",
+    "noneBody": "{org} no tiene nada publicado. Vuelve más tarde.",
+    "opened": "Abierta",
+    "more": "Mostrar más",
+    "browsingNote": "Explorar no le dice nada a {org} sobre ti."
+  },
+  "goal": {
+    "fromOpening": "De una vacante",
+    "gap": "Brecha"
+  }
+}

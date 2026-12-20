@@ -22,11 +22,12 @@ import dashboard from './dashboard.json'
 import omni from './omni.json'
 import update from './update.json'
 import interviews from './interviews.json'
+import opportunities from './opportunities.json'
 import notifications from './notifications.json'
 import chat from './chat.json'
 import speech from './speech.json'
 
-const messages = { common, onboarding, settings, network, credentials, courses, learn, skills, opinions, governance, tutoring, classrooms, instructor, guardian, plugins, profile, organisations, goals, sentinel, nav, dashboard, omni, update, interviews, chat, notifications, speech }
+const messages = { common, onboarding, settings, network, credentials, courses, learn, skills, opinions, governance, tutoring, classrooms, instructor, guardian, plugins, profile, organisations, goals, sentinel, nav, dashboard, omni, update, interviews, opportunities, chat, notifications, speech }
 
 // The English catalog is the canonical shape all other locales conform to.
 export type LocaleMessages = typeof messages

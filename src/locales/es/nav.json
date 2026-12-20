@@ -18,7 +18,8 @@
     "classes": "Clases",
     "tutoring": "Tutoría",
     "children": "Hijos",
-    "ask": "Preguntar"
+    "ask": "Preguntar",
+    "opportunities": "Oportunidades"
   },
   "more": {
     "title": "Más",
@@ -54,7 +55,8 @@
     "guardianAlertsDesc": "Solicitudes de ayuda y aprobaciones de tutor pendientes de tus hijos.",
     "guardianProgressEmpty": "Aún no se han recibido resúmenes de progreso de los hijos.",
     "guardianAlertsEmpty": "No hay solicitudes de ayuda ni alertas de tutor pendientes.",
-    "openAllNotifications": "Abrir todas las notificaciones"
+    "openAllNotifications": "Abrir todas las notificaciones",
+    "opportunitiesDesc": "Vacantes que abriste y la brecha hasta cada una."
   },
   "goalsBar": {
     "openSkills": "Abrir Habilidades y mapa",
