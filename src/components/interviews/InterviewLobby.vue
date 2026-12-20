@@ -127,6 +127,9 @@ defineExpose({ stop: release })
 @media (min-width: 768px) {
   :deep([data-testid="call-device-picker"]) { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .5rem; }
   :deep([data-testid="call-device-picker"] label) { margin: 0; min-width: 0; }
+  /* A long agenda never pushes the join button out of view: it rides the
+     bottom edge of the card while the details scroll past. */
+  .lobby-action { position: sticky; bottom: 0; z-index: 1; padding-block: .75rem; background: var(--app-card); }
 }
 @media (max-width: 767px) {
   /* Phone: the details are a plain section at the page gutter, not a card. */
