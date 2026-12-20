@@ -1,11 +1,13 @@
 # Opportunities, applications and interviews: the candidate's side
 
-Status: draft
-Updated: 2026-12-18
-Triage: needs-triage
+Status: active
+Updated: 2026-12-20
+Triage: ready-for-agent
 Repos: alexandria, alexandria-cloud
 
-A learner opens an employer's opening in the app, turns it into a learning goal, applies with the credentials they choose, hears back through the in-app inbox, joins the interview in the app, keeps their own transcript of it, replays it, and gets a learning plan from the feedback. Everything runs on what already exists: the app's peer-to-peer stack and the network profile's relays, on-device models, the profile inbox and the existing push path. Background: [notifications-spec.md](notifications-spec.md), [credential-share-spec.md](credential-share-spec.md), [interviews-visual-pass-spec.md](interviews-visual-pass-spec.md), [deeplink/README.md](deeplink/README.md), [enterprise-boundary.md](enterprise-boundary.md). Vocabulary: [GLOSSARY.md](../GLOSSARY.md). The employer's side is specified in `alexandria-cloud/docs/employer-platform/` (work items 04, 13, 21, 22, 25, 26, 28).
+A learner opens an employer's opening in the app, turns it into a learning goal, applies with the credentials they choose, hears back through the in-app inbox, joins the interview in the app, keeps their own transcript of it, replays it, and gets a learning plan from the feedback. Everything runs on what already exists: the app's peer-to-peer stack and the network profile's relays, on-device models, the in-app inbox and the existing push path. Background: [notifications-spec.md](notifications-spec.md), [credential-share-spec.md](credential-share-spec.md), [interviews-visual-pass-spec.md](interviews-visual-pass-spec.md), [deeplink/README.md](deeplink/README.md), [enterprise-boundary.md](enterprise-boundary.md). Vocabulary: [GLOSSARY.md](../GLOSSARY.md). The employer's side is specified in `alexandria-cloud/docs/employer-platform/` (work items 04, 13, 21, 22, 25, 26, 28).
+
+Applying, booking and following an application in a browser, without an account, stays possible (decision T468). The app is the better path, not a gate: only the app keeps the credentials, the transcript copy, the replay and the learning plan, and only the app carries live interview audio and video.
 
 Owner decisions are cited by their ids (decision T484 and so on). Cloud plan decisions are cited with a `C-` prefix (C-Q478) so the two numberings cannot be confused.
 
@@ -34,7 +36,7 @@ All of this is core, AGPL app behaviour. It sits on the core side of [enterprise
 
 ## User Stories
 
-1. As a learner, I want an opening's link to open in the app, so that I see the role without a browser account.
+1. As a learner, I want an opening's link to open in the app, so that I see the role next to my own skills and credentials.
 2. As a learner, I want to see the pay range, the employer's verification level and its measured facts before anything else, so that I know whether the role is worth my time.
 3. As a learner, I want to see which skills the opening asks for and at what depth, so that I can judge my fit.
 4. As a learner, I want opening and reading an opportunity to tell the employer nothing, so that I can browse freely.
@@ -68,13 +70,14 @@ All of this is core, AGPL app behaviour. It sits on the core side of [enterprise
 
 ### Shared rules
 
-- **Two ways the app talks to Cloud for hiring.** Invitations, offers and interview rooms use the existing signed holder flows keyed by the learner's DID. Applications use Cloud's portal: a private resume token the app generates, sends only as a hash when starting, and presents in the body of every later call. The app keeps the token in the profile database, in a table that never syncs, is never logged and never goes into a URL. One application is tied to one profile and one device in this release.
+- **Two ways the app talks to Cloud for hiring.** Invitations, offers and interview rooms use the existing signed holder flows keyed by the learner's DID. Applications use Cloud's portal: a private resume token the app generates, sends only as a hash when starting, and presents in the body of every later call. The app keeps the token in the wallet's database on the device, in a table that never syncs, is never logged and never goes into a URL. One application is tied to one wallet and one device in this release.
 - **Cloud origin.** Every opportunity names the Cloud origin it came from. A link naming an origin other than the network profile's configured Cloud asks first, the same way the interview link does: it names the host and says the app will contact it.
 - **Nothing is sent before an explicit action.** Opening, reading, making a goal and computing a gap send nothing that identifies the learner. Fetching a public listing and the employer's public facts is an anonymous request carrying the organisation and listing ids only.
 - **Notifications.** New kinds join the shared vocabulary in `domain/notification.rs` and the generated frontend list. Copy stays generic: no organisation name, person name or role title in any provider-visible field (see [notifications-spec.md](notifications-spec.md)).
 - **Background discovery.** Application updates are found by the existing discovery loop (`notifications_discover`), which reads each held application through the portal with its token. Desktop finds them while running; phones find them on resume and in granted background time. Push for application events needs the Cloud change listed below; until it lands, polling is the path and the inbox is complete without push.
-- **Migrations.** The latest migration on main is 81. This spec adds 82 to 86. The project is pre-launch with disposable data, so there are no data migrations.
-- **Mocks first.** No screen work starts until a board of desktop and phone mocks, light and dark, is approved for that area (ticket 02).
+- **Migrations.** The latest migration on main is 86. This spec adds 87 to 91. The project is pre-launch with disposable data, so there are no data migrations.
+- **Mocks first.** Screen work follows the approved mocks (ticket 02, approved 2026-12-20).
+- **Skill levels.** Every per-skill level is drawn with the existing six-step bar, `src/components/skills/BloomSteps.vue`, not a continuous bar or a percentage.
 
 ### 1. Opportunity
 
@@ -106,7 +109,7 @@ EmployerFacts { org_id, window_days, response_hours_median?, feedback_due,
   employer_no_shows, fetched_at }
 ```
 
-Migration 82 `opportunities`: `opportunities` (one row per Cloud origin + listing, requirement groups and stages as JSON) and `employer_facts` (one row per Cloud origin + organisation, replaced on refresh).
+Migration 87 `opportunities`: `opportunities` (one row per Cloud origin + listing, requirement groups and stages as JSON) and `employer_facts` (one row per Cloud origin + organisation, replaced on refresh).
 
 **Commands** (`commands/opportunities.rs`): `opportunity_check_link` (reads a link, contacts nobody), `opportunity_open`, `opportunity_get`, `opportunity_list`, `opportunity_refresh`, `opportunity_remove`, `opportunity_directory`.
 
@@ -155,7 +158,7 @@ ApplicationShare { id, application_id, credential_id, remote_id?,
 EmployerViewPreview { answers, shares: Vec<ApplicationShare>, blind_by_default }
 ```
 
-Migration 83 `applications`: `applications`, `application_tokens` (token, Cloud origin, org id; never mirrored to TypeScript, never returned by a command), `application_shares`.
+Migration 88 `applications`: `applications`, `application_tokens` (token, Cloud origin, org id; never mirrored to TypeScript, never returned by a command), `application_shares`.
 
 **Commands** (`commands/applications.rs`): `application_start`, `application_list`, `application_get`, `application_share_preview`, `application_share_stage`, `application_share_unstage`, `application_employer_view`, `application_submit`, `application_share`, `application_share_revoke`, `application_withdraw`, `application_sync`.
 
@@ -169,7 +172,7 @@ Migration 83 `applications`: `applications`, `application_tokens` (token, Cloud 
 
 - The inbox gains application events: stage changed, change notice published, interview offered, feedback received, feedback overdue, application closed. Invitations, offers and room openings keep their existing kinds and push.
 - Each application has a message list on its page, newest first: every event above, with its full text, kept after the inbox row is cleared.
-- **Feedback.** After an interview took place, the employer owes written feedback per criterion within the deadline stated in the invitation, five working days by default (decisions T453, T471). The application page shows the due date from the day the interview completes. Feedback shows each criterion as met, partly or not shown, with one sentence of evidence. When the deadline passes without feedback the page says "Feedback is overdue" and the inbox gets one event; the overdue fact counts on the employer's public facts, which the app does not compute.
+- **Feedback.** After an interview took place, the employer owes written feedback per criterion within the deadline stated in the invitation, five working days by default (decisions T453, T471). The application page shows the due date from the day the interview completes. For each criterion the panel records the level it saw. The app shows that level on the step bar against the level asked, the derived result (met, partly or not shown) and one sentence of evidence (decision T541). When the deadline passes without feedback the page says "Feedback is overdue" and the inbox gets one event; the overdue fact counts on the employer's public facts, which the app does not compute.
 - **No-show.** After a booked interview's start time has passed, the application page offers "The employer did not join". One report per interview. The candidate never sees a record of their own no-show; that stays with the employer (decision T456).
 - Before an interview, only status and closure notices are owed (decision T471). The page says so instead of showing an empty feedback box.
 
@@ -179,24 +182,26 @@ Migration 83 `applications`: `applications`, `application_tokens` (token, Cloud 
 HiringMessage { id, application_id, kind, title, body, received_at, read_at? }
 InterviewFeedback { application_id, sent_at, due_at?, signed?: bool,
   criteria: Vec<FeedbackCriterion> }
-FeedbackCriterion { skill_id, result: 'met'|'partly'|'not_shown', evidence }
+FeedbackCriterion { skill_id, asked_bloom, shown_bloom?,
+  result: 'met'|'partly'|'not_shown', evidence }   // result derived from the levels
 NoShowReport { application_id, round_id, reported_at, acknowledged_at? }
 ```
 
-Migration 84 `hiring_messages`: `hiring_messages`, `interview_feedback`, `no_show_reports`. New `NotificationKind` values: `application_stage_changed`, `application_notice`, `application_closed`, `interview_feedback_sent`, `interview_feedback_overdue`.
+Migration 89 `hiring_messages`: `hiring_messages`, `interview_feedback`, `no_show_reports`. New `NotificationKind` values: `application_stage_changed`, `application_notice`, `application_closed`, `interview_feedback_sent`, `interview_feedback_overdue`.
 
 **Commands.** `application_messages`, `application_feedback`, `application_report_no_show`; `notifications_discover` extended.
 
 **Cloud routes.** Existing: `POST /api/portal/timeline`, `POST /api/portal/interview-feedback`, `POST /api/portal/interview-no-show`, push device registration. New: a signature on sent feedback, so the candidate's copy is a signed record (decisions T458, T476); push for application events, which needs the application tied to the learner's DID (see Cloud work).
 
-**Privacy.** Message bodies stay in the profile database. Push carries generic copy only.
+**Privacy.** Message bodies stay in the wallet's database on the device. Push carries generic copy only.
 
 ### 5. Interviews
 
 **Behaviour.**
 
 - **Live call.** App-only, on the app's own media stack over the network profile's relays, as today. No TURN server, no browser media (decision T495). The candidate joins from the existing candidate room ([interviews-visual-pass-spec.md](interviews-visual-pass-spec.md)). Panelists join from the app's existing panel seat. A browser participant can use the room's non-media tools but cannot be heard or seen.
-- **Agenda.** The lobby and the call's side panel show the round's timed agenda: each item, its minutes, and the candidate's questions, which take at least a tenth of the interview (decision T440). Before the call the agenda is read from Cloud; changes are picked up on the next read, and the call's panel re-reads when the panel says it changed. The competencies being assessed are listed; questions are not (decision T427).
+- **Call tabs.** The call's side panel has four tabs: Agenda, Transcript, Chat and People.
+- **Agenda.** The lobby and the call's Agenda tab show the round's timed agenda: each item, its minutes, the skill it probes with the level on the step bar where the item names one (decision T540), and the candidate's questions, which take at least a tenth of the interview (decision T440). Before the call the agenda is read from Cloud; changes are picked up on the next read, and the call's panel re-reads when the panel says it changed. The competencies being assessed are listed; questions are not (decision T427).
 - **Integrity check.** Stays the candidate's choice unless the invitation says the interview contains a scored exercise (decision T459). A decline is never shown to the employer as a choice (decision T335).
 - **Booking.** The candidate books, reschedules, cancels or asks for other times through Cloud's existing scheduling, shown in local time. "None of these work" stays.
 - **Device calendar.** With permission, the app reads busy times from the device's calendars for the offered window and marks each offered slot "Free" or "Clashes with your calendar". Only start and end times are read; titles, attendees and notes are not. Nothing read leaves the device or is stored. "Add to calendar" saves an `.ics` file for the booked slot on every platform, which needs no calendar permission.
@@ -213,7 +218,7 @@ Migration 84 `hiring_messages`: `hiring_messages`, `interview_feedback`, `no_sho
 
 Rejected: Flutter `device_calendar_plus`, Expo Calendar and NativeScript calendar (other frameworks, nothing reusable but their native code, which the Capacitor project covers under a permissive licence); `eventkit-rs` (single-maintainer wrapper over the same API `objc2-event-kit` exposes, adds a dependency family the app does not use); CalDAV or Google and Microsoft calendar sign-in (needs a server-side or provider account flow and sends calendar data off the device). The fallback on every platform is "Import a calendar file", which reads an `.ics` file the learner picks with the existing dialog plugin, parsed locally with an MIT or Apache licensed iCalendar crate chosen in ticket 14.
 
-**Data model.** `InterviewAgenda { round_id, total_minutes, candidate_minutes, items: Vec<AgendaItem> }`, `AgendaItem { title, minutes, kind: 'criterion'|'exercise'|'candidate_questions'|'other' }`, `ScheduleSlot { round_id, starts_at, ends_at, zone, state }`, `BusyWindow { starts_at, ends_at }` (never stored), `CalendarAccess { platform_support: 'native'|'file_only', permission: 'granted'|'denied'|'not_asked' }`. No migration.
+**Data model.** `InterviewAgenda { round_id, total_minutes, candidate_minutes, items: Vec<AgendaItem> }`, `AgendaItem { title, minutes, kind: 'criterion'|'exercise'|'candidate_questions'|'other', skill_id?, probe_bloom? }`, `ScheduleSlot { round_id, starts_at, ends_at, zone, state }`, `BusyWindow { starts_at, ends_at }` (never stored), `CalendarAccess { platform_support: 'native'|'file_only', permission: 'granted'|'denied'|'not_asked' }`. No migration.
 
 **Commands.** `interview_agenda`, `interview_schedule`, `interview_schedule_change`, `interview_slot_ics`, `device_calendar_access`, `device_calendar_request`, `device_calendar_busy`, `device_calendar_import_file`.
 
@@ -223,7 +228,7 @@ Rejected: Flutter `device_calendar_plus`, Expo Calendar and NativeScript calenda
 
 Decision T479 sets the shape: each device transcribes its own speaker, segments merge by time, no server hears audio, and no device transcribes everyone. Decision T442 keeps recording off; replay is built from the transcript.
 
-**Area ticket 1 is a throwaway prototype** (ticket 01). It answers one question: can each platform transcribe its own speaker on the device well enough, fast enough and cheaply enough during a live call? Candidates:
+**The first step is a throwaway prototype** (ticket 01). It answers one question: can each platform transcribe its own speaker on the device well enough, fast enough and cheaply enough during a live call? Candidates:
 
 - the WebView's speech recognition where it offers on-device processing (the app already refuses engines that may upload audio, so this is unavailable where the WebView lacks that control);
 - the existing on-device Whisper engine (candle, CPU, the same downloadable packs the pronunciation checks use), fed by voice activity detection;
@@ -243,7 +248,7 @@ A platform passes when one engine passes every row. The prototype's output is a 
 
 **Behaviour after the prototype.**
 
-- **Consent.** Before the call each person agrees or declines for themself, on their own device (existing candidate choice). A transcript exists only if every speaker agrees (decision T443). The panel sees who declined and may not score it. A decline costs the candidate nothing.
+- **Consent.** Before the call each person agrees or declines for themself, on their own device (existing candidate choice). The lobby's "Transcribe what I say" box starts unticked. A transcript exists only if every speaker agrees (decision T443). The panel sees who declined and may not score it. A decline costs the candidate nothing.
 - **What the candidate keeps.** A full attributed transcript: their own segments from their own device, and the panel's segments received over the call's data channel. Each segment has speaker role, display name, time, text and source. Panel notes and scorecards never reach the candidate's device (decision T444).
 - **Confidential segments.** The panel may mark segments confidential, up to Cloud's cap (decision T447). The mark arrives over the call's data channel with the segment or later through the room read. On the candidate's device a confidential segment is kept, labelled, and excluded from export, from anything shared, and from AI explanations unless the candidate turns that on for one segment (decision T450). The screen states that marking is an agreement between the two parties.
 - **Employer's copy.** Lives in Cloud, sent by the panel's devices; the candidate may ask for early deletion through Cloud (decision T446). The candidate's copy is unaffected by anything the employer does.
@@ -263,7 +268,7 @@ ReplaySnapshot { interview_id, kind: 'code'|'whiteboard'|'document'
 Replay { transcript, agenda?, snapshots, criteria }
 ```
 
-Migration 85 `candidate_transcripts` (`candidate_transcripts`, `candidate_transcript_segments`); migration 86 `interview_replays` (`replay_snapshots`, a copy of the agenda). Separate from the interviewer's `interview_transcript_segments`, which belongs to interviews this device runs.
+Migration 90 `candidate_transcripts` (`candidate_transcripts`, `candidate_transcript_segments`); migration 91 `interview_replays` (`replay_snapshots`, a copy of the agenda). Separate from the interviewer's `interview_transcript_segments`, which belongs to interviews this device runs.
 
 **Commands.** `candidate_transcript_get`, `candidate_transcript_append` (from the call page), `candidate_transcript_mark` (applies received marks), `candidate_transcript_export` (text file, confidential segments left out), `candidate_transcript_delete`, `interview_replay_get`, `interview_replay_capture`.
 
@@ -280,7 +285,7 @@ Migration 85 `candidate_transcripts` (`candidate_transcripts`, `candidate_transc
 - The resulting goal uses the existing learning path, so its activities explain themselves the way every path does.
 - The replay links each criterion to the transcript moments tagged with it.
 
-**Data model.** `LearningProposal { application_id, skill_id, result, action: 'add_to_goal'|'new_goal'|'strength' }`. Accepted proposals become goals; `interview_feedback` gains `plan_made_at` (in migration 84).
+**Data model.** `LearningProposal { application_id, skill_id, result, action: 'add_to_goal'|'new_goal'|'strength' }`. Accepted proposals become goals; `interview_feedback` gains `plan_made_at` (in migration 89).
 
 **Commands.** `learning_plan_from_feedback`.
 
@@ -300,11 +305,9 @@ Migration 85 `candidate_transcripts` (`candidate_transcripts`, `candidate_transc
 
 iOS builds are checked with `--features tutoring-video-ios`. The calendar plugin follows the vendored-plugin pattern of `crates/tauri-plugin-mobile-push`.
 
-## Mocks to approve before building
+## Approved mocks
 
-One board (ticket 02), each screen at desktop and phone width, light and dark, with the empty, loading, error and offline states named below. No screen ticket starts until its row is approved.
-
-All seven rows were approved as drawn on 2026-12-20, with the screen rules under "Settled questions".
+One clickable mock per area (ticket 02), each screen at desktop and phone width shown together, light and dark, with the empty, loading, error and offline states named below. All seven rows were approved as drawn on 2026-12-20, with the screen rules under "Settled questions". Screen work follows them.
 
 | Area | Screens | States that must be drawn |
 |---|---|---|
@@ -353,8 +356,8 @@ Each is a vertical slice that ships alone. Ticket files go under `docs/talent-op
 | # | Ticket | Blocked by | Triage |
 |---|---|---|---|
 | 01 | Transcript prototype, throwaway: three engines, five reference devices, the pass table above; results note only | — | ready-for-human |
-| 02 | Mocks board: opportunity, goal and gap, apply sheet and employer view, application page with messages and feedback, agenda and calendar marks in the lobby, transcript and replay, learning plan; desktop and phone, light and dark | — | ready-for-human |
-| 03 | `opportunity` deep link, listing fetch, opportunity page, Opportunities list, employer facts, device domain check | 02 | ready-for-agent |
+| 02 | Mocks: opportunity, goal and gap, apply sheet and employer view, application page with messages and feedback, agenda and calendar marks in the lobby, transcript and replay, learning plan; desktop and phone, light and dark; approved 2026-12-20 | — | done |
+| 03 | `opportunity` deep link, listing fetch, opportunity page, Opportunities list, employer facts, device domain check | — | ready-for-agent |
 | 04 | Opportunity to goal: `GoalInput::Opportunity`, gap view, closed goals | 03 | ready-for-agent |
 | 05 | Openings from known organisations' directories | 03 | ready-for-agent |
 | 06 | Apply: draft, disclosures as share files, employer view, submit, receipt | 03 | ready-for-agent |
@@ -363,10 +366,10 @@ Each is a vertical slice that ships alone. Ticket files go under `docs/talent-op
 | 09 | Feedback reading, overdue state, no-show report | 08 | ready-for-agent |
 | 10 | Learning plan from feedback | 04, 09 | ready-for-agent |
 | 11 | Agenda and booking in the candidate room and application page; join from the application | 06, C3 | ready-for-agent |
-| 12 | Candidate transcript copy: consent check, own segments plus received panel segments, confidential marks, export, delete | 01, 02 | ready-for-agent |
+| 12 | Candidate transcript copy: consent check, own segments plus received panel segments, confidential marks, export, delete | 01 | ready-for-agent |
 | 13 | Replay: timeline, snapshots captured at call end, criterion jumps | 11, 12 | ready-for-agent |
 | 14 | Device calendar: plugin for iOS, Android, macOS; Windows identity check; GNOME reader; `.ics` import and export | 11 | needs-triage |
-| 15 | Push for application events | 08, C4 | needs-info |
+| 15 | Push for application events | 08, C4 | ready-for-agent |
 | 16 | Release check on five platforms, nine locales, light and dark | 03–14 | ready-for-human |
 
 C3 and C4 are the Cloud items below.
@@ -377,7 +380,7 @@ Routes marked new do not exist on the Cloud side yet.
 
 | Id | Change | Route | Needed by |
 |---|---|---|---|
-| C1 | Public listing carries the organisation's verification level | `POST /api/portal/listing` (new field) | 03 |
+| C1 | Public listing carries the organisation's verification level as `verification` (`unverified`, `domainVerified`, `entityVerified`) | `POST /api/portal/listing` (new field) | 03 |
 | C2 | App calls added to the app route contract check: listing, directory, facts, start, read, change, pre-disclosures, disclosures, timeline, feedback, no-show, agenda, schedule, room | contract script | 03–13 |
 | C3 | Portal schedule read names the interview linked to each round | `POST /api/portal/schedule` (new field) | 11 |
 | C4 | Tie a portal application to the applicant's DID by a signed holder statement, so push and holder discovery cover application events | new route (proposed `POST /api/portal/holder`) | 15 |
@@ -406,12 +409,12 @@ The owner settled these on 2026-12-18. Each is now a rule of this spec.
 
 The owner settled these on 2026-12-20, when approving the mocks.
 
-12. **Skill levels** are shown everywhere as the six-step Bloom bar (Remember to Create) with the asked level marked, using the app's existing step component. This covers gap rows, the credential chooser, the learning plan and feedback.
+12. **Skill levels** are shown everywhere as the six-step Bloom bar (Remember to Create) with the asked level marked, using the existing `BloomSteps` component. This covers gap rows, the credential chooser, the learning plan and feedback.
 13. **Interview agenda** items that name a skill show the level the panel will probe as the same step bar; minutes are text.
 14. **Feedback** records the level the panel saw for each skill. Met, partly and not shown are derived from it, and the candidate sees the same step bar.
 15. **Phone layout**: at most one bordered or padded container between the screen edge and the content; inner cards become plain sections. Desktop layout is unchanged.
 16. **Bottom sheets** on phone keep their stand-off from the screen edge with 16 px inner padding.
-17. **Identifiers** such as DIDs stay out of view unless the screen needs them; a skill id is shown only when the skill is unknown.
+17. **Identifiers** such as DIDs, organisation ids and skill ids sit in a closed "Details" section, as on the review screens; people and organisations show by name. A skill id is shown in the open only when the skill is unknown.
 
 ## Not possible under this rule
 
@@ -429,7 +432,7 @@ Decision T495 (no new infrastructure) blocks these. Each is stated so the screen
 For `GLOSSARY.md`, not added here:
 
 - **Opportunity**: a published Cloud listing as the app holds it, pinned to one opening version. _Avoid_: job, vacancy, posting.
-- **Application token**: the private key the app holds for one application; it never leaves the profile database except in the body of a call to that Cloud. _Avoid_: resume link, session.
+- **Application token**: the private key the app holds for one application; it never leaves the wallet's database except in the body of a call to that Cloud. _Avoid_: resume link, session.
 - **Candidate transcript**: the candidate's own attributed copy of an interview transcript, kept on their device. _Avoid_: recording, minutes.
 - **Confidential segment**: a transcript segment the employer marked; kept by the candidate, never exported or shared. _Avoid_: redacted, private segment.
 - **Feedback duty**: the employer's obligation to send written per-criterion feedback within the invitation's deadline after an interview took place. _Avoid_: rejection reason.
