@@ -1043,8 +1043,9 @@ pub fn build_recipient_payload(
     {
         let mut stmt = conn
             .prepare(
-                "SELECT classroom_id, role, display_name, joined_at FROM classroom_members \
-                 WHERE did = (SELECT value FROM app_settings WHERE key = 'identity.local_did')",
+                "SELECT m.classroom_id, m.role, m.display_name, m.joined_at, c.name \
+                 FROM classroom_members m LEFT JOIN classrooms c ON c.id = m.classroom_id \
+                 WHERE m.did = (SELECT value FROM app_settings WHERE key = 'identity.local_did')",
             )
             .map_err(|e| e.to_string())?;
         let rows = stmt
@@ -1054,11 +1055,13 @@ pub fn build_recipient_payload(
                     r.get::<_, String>(1)?,
                     r.get::<_, Option<String>>(2)?,
                     r.get::<_, String>(3)?,
+                    r.get::<_, Option<String>>(4)?,
                 ))
             })
             .map_err(|e| e.to_string())?;
         for row in rows {
-            let (classroom_id, role, display_name, joined_at) = row.map_err(|e| e.to_string())?;
+            let (classroom_id, role, display_name, joined_at, classroom_name) =
+                row.map_err(|e| e.to_string())?;
             if !is_fresh(&format!("classroom:{classroom_id}"), &joined_at) {
                 continue;
             }
@@ -1066,13 +1069,14 @@ pub fn build_recipient_payload(
                 idempotency_key: format!("classroom:{classroom_id}"),
                 item_kind: "classroom".into(),
                 source_entity_id: classroom_id.clone(),
-                title: display_name.clone().unwrap_or_else(|| classroom_id.clone()),
+                title: classroom_name.clone().unwrap_or_else(|| "Classroom".into()),
                 summary: role.clone(),
                 evidence_level: "summary".into(),
                 data: serde_json::json!({
                     "classroom_id": classroom_id,
                     "role": role,
                     "display_name": display_name,
+                    "classroom_name": classroom_name,
                     "joined_at": joined_at,
                 }),
                 occurred_at: joined_at,
@@ -1194,7 +1198,13 @@ fn select_activity_fields(table: &str, raw: &serde_json::Value) -> Option<serde_
         )),
         "classroom_members" => Some(pick_keys(
             obj,
-            &["classroom_id", "role", "display_name", "joined_at"],
+            &[
+                "classroom_id",
+                "classroom_name",
+                "role",
+                "display_name",
+                "joined_at",
+            ],
         )),
         _ => None,
     }
@@ -3548,9 +3558,16 @@ mod tests {
             .items
             .iter()
             .filter(|item| item.item_kind == "classroom")
-            .map(|item| (item.summary.as_str(), item.data["display_name"].as_str()))
+            .map(|item| {
+                (
+                    item.title.as_str(),
+                    item.summary.as_str(),
+                    item.data["display_name"].as_str(),
+                    item.data["classroom_name"].as_str(),
+                )
+            })
             .collect();
-        assert_eq!(rooms, [("member", Some("Child"))]);
+        assert_eq!(rooms, [("Room", "member", Some("Child"), Some("Room"))]);
     }
 
     #[test]
@@ -3820,7 +3837,7 @@ mod tests {
                 r#"{"id":"irl1","element_id":"el1","enrollment_id":"en1","status":"reviewed","score":0.9,"feedback":"Nice work","submission_json":"{\"raw\":\"LEGACY_IRL_SECRET\"}","created_at":"2026-05-01T00:00:00Z"}"#,
                 r#"{"id":"p-retry","enrollment_id":"en1","element_id":"el2","status":"in_progress","score":0.2,"updated_at":"2026-05-01T00:00:00Z"}"#,
                 r#"{"id":"p-done","enrollment_id":"en1","element_id":"el1","status":"completed","score":0.9,"time_spent":180,"updated_at":"2026-05-01T00:00:00Z"}"#,
-                r#"{"classroom_id":"room1","role":"member","display_name":"Mira","joined_at":"2026-05-01T00:00:00Z","did":"did_secret","stake_address":"stake_secret","x25519_public_key":"SECRET_KEY"}"#,
+                r#"{"classroom_id":"room1","classroom_name":"Maths club","role":"member","display_name":"Mira","joined_at":"2026-05-01T00:00:00Z","did":"did_secret","stake_address":"stake_secret","x25519_public_key":"SECRET_KEY"}"#,
             ],
         )
         .unwrap();
@@ -3837,6 +3854,7 @@ mod tests {
 
         let members = read_sanitized_child_activity(conn, "l1", "classroom_members").unwrap();
         assert_eq!(members.len(), 1);
+        assert_eq!(members[0]["classroom_name"], "Maths club");
         let members_str = serde_json::to_string(&members).unwrap();
         assert!(!members_str.contains("SECRET_KEY"));
         assert!(!members_str.contains("stake_secret"));

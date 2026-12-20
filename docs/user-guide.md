@@ -1,7 +1,7 @@
 # User guide: profiles, onboarding and your data
 
 Status: live
-Updated: 2026-12-19
+Updated: 2026-12-20
 
 How to set up Alexandria for the first time, share a device between several
 people, and find or remove your data. How profiles are isolated internally is
@@ -19,33 +19,46 @@ in [multi-user profiles](multi-user-profiles.md).
    are under 18 you will be asked to invite a guardian at the end.
 4. Pick a profile name / username. It is shown on the profile picker and can
    be renamed.
-5. Create a password. It encrypts this profile's vault.
+5. Set a **wallet password**. It locks this wallet (the profile's vault) on
+   the device.
 6. A 24-word BIP-39 recovery phrase is generated (CIP-1852 derivation), and
    payment and stake addresses are derived (preprod testnet).
 7. **Back up the recovery phrase.** It is the identity and wallet for this
    profile.
-8. Learners then set a **goal** (an exam, a curriculum, a job role or a job
-   description) that resolves to a target skill graph, and can upload a
-   **resume or transcript** to bootstrap the skills they already have.
+8. Learners then reach **Goals and skills**, one optional step. Pick goals
+   (exams, jobs, school subjects or topics; search, filter or take a
+   suggestion; a job description can still be pasted). Below the goals, add what
+   you already know: a resume, transcript or certificate is read on the
+   device, or pick skills by hand. Picked skills are self-reported until an
+   assessment verifies them. Under-13s see school, exam and topic goals,
+   tap-to-pick skills and a report card option.
 9. The P2P node starts and connects to the network.
 
 What happens next depends on your roles:
 
 | Role | Where you land |
 |---|---|
-| Minor (under 18) | A holding screen with a single-use, seven-day invite code. A parent installs Alexandria on **their own device**, creates a Parent profile and enters the code. You see their name and confirm; your profile unlocks once their device finishes the link (keep both devices online). **Check activation** always says what it found (no request yet, a request to confirm, or confirmed and waiting for their device) with the time it checked, or that the check could not be completed |
-| Instructor | Instructor mode, with the course composer and dashboards. Toggle learner/instructor mode with `Cmd/Ctrl + Shift + M` |
-| Parent/Guardian | The guardian dashboard, showing each linked child's activity |
+| Minor (under 18) | A holding screen with a single-use, seven-day invite code. A parent installs Alexandria on **their own device**, creates a Parent profile and enters the code. An activation tracker on both devices shows each person, whether their device is open now, the four steps (code made, guardian adds you, you say yes, linked) and whose turn it is. You check that both screens show the same three pictures and say yes; linking then finishes in a few seconds while both devices are open. You can leave the page and finish later |
+| Instructor | Instructor mode, with the course composer and dashboards. Toggle learner/instructor mode with `Cmd/Ctrl + Shift + M`. A new course starts **blank**, **from an outline** (paste headings), by **importing a package**, or **from a tutorial** you made. To add someone to a teaching team or classroom, search names and @usernames of public profiles; a private profile is added by pasting its ID or invite link. IDs are not shown on screens; **Copy ID** is in each team member's ⋯ menu |
+| Parent/Guardian | The guardian dashboard, showing each linked child's activity. A link still in progress shows the same activation tracker on the **Notebooks** tab |
 
-Later launches open the **profile picker**: an avatar grid of every profile on
-the device. Pick one and enter its password.
+Later launches open the **profile picker**: every wallet on the device as a
+round avatar, a child's wallet labelled. Pick one and enter its password.
+
+### Guided tour
+
+The first time you use each mode, a short tour points at the real controls:
+learner at first login, instructor the first time Instructor mode opens, and
+guardian. Arrow keys step through it and `Esc` closes it. Replay it from
+**Help**: the **?** in the desktop top bar, or **Help and safety** in the
+profile menu.
 
 ## Switching users
 
 - **Avatar menu** (top right) → **Switch user** locks the current profile and
   returns to the picker.
 - **Keyboard:** `Cmd/Ctrl + Shift + U` from anywhere.
-- **Add another profile** from the picker's **Add user** tile. It runs
+- **Add another profile** from the picker's **Add wallet** tile. It runs
   onboarding again with a new name and password.
 
 Each profile is fully isolated: its own vault, encrypted database, content
@@ -72,6 +85,10 @@ type (8 for text without an estimate). Each lesson counts at least one minute.
 Progress is the time of the lessons you have completed over the total, rounded
 down and shown between 1% and 99% until you finish. Watch time is not recorded,
 so a single-video tutorial goes from 0% to 100%.
+
+Home's header has a **+ New** menu (a bottom sheet on phones) and a gear for
+**Customize Home**. On desktop, your skill graph is pinned at the foot of the
+sidebar; the arrow folds it.
 
 On a phone, the switch beside **Courses** shows the cards side by side or
 stacked. The progress bar colour and where chat opens on a phone are under

@@ -32,7 +32,7 @@ it('passes the signed appointment through the settings form and opens an address
   })
   const page = mountSettings()
   await flushPromises()
-  expect(page.get<HTMLTextAreaElement>('textarea[readonly]').element.value).toBe(JSON.stringify(endpoint))
+  expect(page.get('[data-testid="safety-device-code"]').text()).toBe(JSON.stringify(endpoint))
   const form = page.get('form')
   await form.get('textarea').setValue('signed fixture')
   await form.trigger('submit')
@@ -66,7 +66,7 @@ it('issues and withdraws the selected learner appointment through organisation s
   await flushPromises()
   const decision = { domain: 'school.example', learner, recipient, recipientName: 'Fixture Listener' }
   expect(invoke).toHaveBeenCalledWith('safety_issue_appointment', { ...decision, enabled: true })
-  expect(page.get<HTMLTextAreaElement>('details textarea[readonly]').element.value).toBe('signed fixture')
+  expect(page.get('[data-testid="safety-appointment-code"]').text()).toBe('signed fixture')
   await form.get('button[type="button"]').trigger('click')
   await flushPromises()
   expect(invoke).toHaveBeenCalledWith('safety_issue_appointment', { ...decision, enabled: false })

@@ -66,6 +66,36 @@ screenshots, and traces for 14 days. The suite checks:
   matrices, isolation with hostile fixture packages, the course editor's package
   element, the `activity-log` screen and the `cmi5-player` screen (a built-in
   cmi5 package against a fake endpoint).
+- Skills & Credentials, wallet onboarding and the profile picker, the guardian
+  activation tracker, instructor screens, the guided tour, Home's header and
+  pinned sidebar graph, and Discussions with the demo council, at phone 360
+  and desktop widths in both themes.
+- Guardian safety (`guardian-safety.spec.ts`): a child's help requests empty
+  and filled, classroom names on the child page, and Safety contacts with and
+  without an organisation. Learner names (`learner-names.spec.ts`): plugin and
+  IRL reviews, endorsement review and people search show names, not IDs. Both
+  at phone 360 and desktop 1280 widths.
+
+### Fixture switches
+
+`?screen=app-layout` opens the app shell on `path`. These query switches swap
+in fixture data (the last one applies to other screens):
+
+- `skills=full` or `skills=empty`: a learner with earned and self-reported
+  skills, or none, on the real skill pages.
+- `instructorScreens`: courses, staff, review queue and people search for the
+  instructor screens; use with `mode=instructor`.
+- `richAtlas`: a full skill graph with some skills earned, so the sidebar graph
+  renders at realistic density.
+- `community=filled` or `community=empty`: a Discussions feed, or none. The
+  demo council answers with or without it.
+- `tour`: run the guided tour; `tourSeen=learner` (a comma list) marks guides
+  already seen. `mode=guardian` opens guardian mode.
+- Shell routes include `/safety/contacts` (the Safety contacts page). In
+  specs, `openShell(page, path, { guardian: true })` opens the shell in
+  guardian mode, as `instructor: true` does for instructor mode.
+- `?screen=onboarding` or `?screen=profiles` with `peers=N` connects N peers
+  for the sky; `existing=many` fills the profile picker.
 
 ### Opportunities and applications fixtures
 

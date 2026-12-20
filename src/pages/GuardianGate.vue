@@ -7,6 +7,7 @@ import { useP2P } from '@/composables/useP2P'
 import { useActivationTracking } from '@/composables/useGuardianActivation'
 import ActivationTracker from '@/components/guardian/ActivationTracker.vue'
 import Starfield from '@/components/auth/Starfield.vue'
+import SkyMotto from '@/components/auth/SkyMotto.vue'
 
 const router = useRouter()
 const { refreshAccountStatus } = useAccountStatus()
@@ -108,8 +109,9 @@ async function backToProfiles() {
 </script>
 
 <template>
-  <div class="min-h-full bg-background relative overflow-y-auto flex items-center justify-center p-4 sm:p-6 lg:p-8">
+  <div class="min-h-full bg-background relative overflow-y-auto flex items-center justify-center px-4 pt-6 pb-14 sm:px-6 lg:px-8">
     <Starfield />
+    <SkyMotto />
 
     <div class="w-full max-w-xl sm:max-w-2xl relative">
       <!-- Its backdrop blur is a stacking context its buttons cannot leave, so

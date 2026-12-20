@@ -13,6 +13,7 @@ import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { useDisplayNames } from '@/composables/useDisplayNames'
+import { useLearnerName } from '@/composables/useLearnerName'
 import { onProfileLocked, useProfiles } from '@/composables/useProfiles'
 import {
   emitReviewFeedbackReceived,
@@ -40,12 +41,23 @@ import type {
   PluginCapability,
   PluginManifest,
   PluginPermissionRecord,
+  SkillDetail,
 } from '@/types'
 
 const { t } = useI18n()
 const { invoke } = useLocalApi()
 const router = useRouter()
-const { displayName, ensureNames } = useDisplayNames()
+const { ensureNames } = useDisplayNames()
+const learnerName = useLearnerName()
+// Skill names for review ratings, keyed by skill id; an id is never shown.
+const skillNames = ref<Record<string, string>>({})
+async function ensureSkillNames(ids: string[]) {
+  const want = [...new Set(ids)].filter(id => !(id in skillNames.value))
+  const found = await Promise.all(want.map(id => invoke<SkillDetail | null>('get_skill', { skillId: id })
+    .then(detail => [id, detail?.skill.name ?? ''] as const, () => [id, ''] as const)))
+  skillNames.value = { ...skillNames.value, ...Object.fromEntries(found) }
+}
+const skillName = (id: string) => skillNames.value[id] || t('instructor.workspace.unknownSkill')
 const profiles = useProfiles()
 const {
   safeMode,
@@ -418,7 +430,7 @@ async function openReview(item: ReviewQueueItem) {
     return
   }
   reviewing.value = s
-  void ensureNames([s.learner_did])
+  void learnerName.ensure(s.learner_did)
   reviewScore.value = 0.8
   reviewFeedback.value = ''
   reviewError.value = null
@@ -426,6 +438,7 @@ async function openReview(item: ReviewQueueItem) {
   const map: Record<string, number> = {}
   for (const sk of skills) map[sk] = 0.8
   reviewSkillRatings.value = map
+  void ensureSkillNames(skills)
 }
 
 async function submitReview() {
@@ -484,6 +497,9 @@ async function loadMySubmissions() {
       pluginId: null,
     })
     void ensureNames(mySubmissions.value.map((s) => s.reviewer_did).filter(Boolean) as string[])
+    void ensureSkillNames(mySubmissions.value.flatMap((s) => {
+      try { return Object.keys(JSON.parse(s.skill_ratings_json ?? '{}') as Record<string, number>) } catch { return [] }
+    }))
     for (const s of mySubmissions.value) {
       if (s.status === 'reviewed') {
         void emitReviewFeedbackReceived({
@@ -867,7 +883,7 @@ async function loadMySubmissions() {
               v-for="(rating, skill) in (() => { try { return JSON.parse(s.skill_ratings_json ?? '{}') as Record<string, number> } catch { return {} } })()"
               :key="skill"
             >
-              <span class="text-muted-foreground">{{ skill }}</span>
+              <span class="text-muted-foreground">{{ skillName(String(skill)) }}</span>
               <span class="text-foreground text-end">{{ Math.round((rating || 0) * 100) }}%</span>
             </template>
           </div>
@@ -914,7 +930,7 @@ async function loadMySubmissions() {
       <div class="space-y-4">
         <div>
           <p class="text-xs text-muted-foreground">
-            {{ $t('settings.plugins.reviewFrom', { name: displayName(reviewing.learner_did), date: new Date(reviewing.created_at).toLocaleString() }) }}
+            {{ $t('settings.plugins.reviewFrom', { name: learnerName.of(reviewing.learner_did), date: new Date(reviewing.created_at).toLocaleString() }) }}
           </p>
           <p
             v-if="parseSubmission(reviewing.submission_json).comment"
@@ -1004,7 +1020,7 @@ async function loadMySubmissions() {
               :key="skill"
               class="flex items-center gap-3"
             >
-              <span class="w-32 text-sm">{{ skill }}</span>
+              <span class="w-32 text-sm">{{ skillName(skill) }}</span>
               <input
                 v-model.number="reviewSkillRatings[skill]"
                 type="range"

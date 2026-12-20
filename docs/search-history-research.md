@@ -1,7 +1,7 @@
 # Search history research
 
 Status: draft
-Updated: 2026-12-05
+Updated: 2026-12-20
 
 **Goal researched:** "Search should remember past searches and the user has control over deleting them one by one or all together easily."
 **Scope:** every search surface in the app (desktop and phone), what is stored today, platform conventions, accessibility, privacy guidance, open-source options, and a recommended design. Research only: nothing was built.
@@ -25,7 +25,7 @@ Updated: 2026-12-05
 | 3 | Chat thread search | `src/components/chat/ChatPanel.vue:258-266` | `chat_search_threads` (`src-tauri/src/commands/ai_chat.rs:77-79`) | Local FTS5 index over the learner's own messages (`src-tauri/src/db/ai_chat_search.sql`) | 200 ms (`ChatPanel.vue:169-180`) | Chat history view |
 | 4 | Settings search | `src/pages/Settings.vue:118-166`, `:561`, `src/utils/settingsSearch.ts` | None | Section labels, keywords, installed plugin settings | None | Sidebar on desktop; the section list on phones |
 | 5 | Skills browse filter | `src/pages/skills/Index.vue:41`, `:84-90`, `:193` | None | Loaded skills | None | Page |
-| 6 | Credentials filter | `src/pages/dashboard/Credentials.vue:52`, `:128-132`, `:328` | None | Loaded credentials | None | Page |
+| 6 | Credentials filter | `src/components/skills/MySkillsPanel.vue:23`, `:37-45`, `:90` (moved from the old Credentials page after this research) | None | Your skills, by name | None | My skills tab |
 | 7 | Credential pickers | `src/components/credential/SourceCredentialsModal.vue:56`, `:150`; `ShareCredentialModal.vue:115` with `src/composables/useCredentialShare.ts:229-250` | None | Loaded credentials | None | Dialogs |
 | 8 | Installed plugins filter | `src/components/settings/PluginsPanel.vue:72-90`, `:407` | None | Name, version, source, capabilities, tags | None | Settings |
 | 9 | Skill tag picker (instructor) | `src/components/composer/SkillTagPicker.vue:16-32`, `:87` | None | Loaded skills | None | Composer |

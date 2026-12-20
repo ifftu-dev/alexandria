@@ -292,3 +292,11 @@ _Avoid_: Withdrawn (until acknowledged)
 **Share**:
 One credential an application lets the organisation read, for a set number of days. Stopping a share is pending in the same way until Cloud acknowledges it.
 _Avoid_: Attachment, upload
+
+### Community
+
+**Demo governance (demo council)**:
+A device-local governance demo for test networks: a five-seat council that includes the local user proposes, discusses and votes in public, and three of five votes pass a proposal. The other members are display-only names, and a passed proposal changes no real data. It is off when the bundled network profile is mainnet.
+_Avoid_: Governance, DAO, council (unqualified)
+
+Note: the demo council is not the network's governance. Nothing it decides is synced, gossiped or anchored, and its store can be cleared at any time.

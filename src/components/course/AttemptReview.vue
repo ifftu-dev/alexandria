@@ -6,6 +6,7 @@ import ReviewAttachments from './ReviewAttachments.vue'
 import { AppButton, AppTextarea, ConfirmDialog } from '@/components/ui'
 import { getProfileSessionToken } from '@/composables/profileSession'
 import { useLocalApi } from '@/composables/useLocalApi'
+import { useLearnerName } from '@/composables/useLearnerName'
 import { useStaffNames } from '@/composables/useStaffNames'
 import type { CourseStaffList, IrlDecisionKind, IrlReviewDraft, IrlStaffReview } from '@/types'
 
@@ -28,11 +29,13 @@ const error = ref('')
 const busy = ref(false)
 const nextOwner = ref('')
 const staffNames = useStaffNames()
+const learnerName = useLearnerName()
 // Everyone on the course's teaching team, for the reassign menu.
 const team = ref<string[]>([])
 const reassignTargets = computed(() => team.value.filter(did => did !== review.value?.reviewer_did))
 watch(review, current => {
   if (!current) return
+  void learnerName.ensure(current.learner_did)
   void staffNames.ensure([current.reviewer_did, ...current.decisions.map(item => item.reviewer_did), ...current.notes.map(note => note.author_did), ...team.value])
 })
 const reason = draftField('reason')
@@ -203,7 +206,7 @@ async function addNote() {
     </aside>
     <template v-if="review && draft && !recorded">
       <header class="space-y-1">
-        <p class="break-all text-sm text-muted-foreground">{{ $t('instructor.workspace.pluginLearner', { version: review.attempt.plugin_version, learner: review.learner_did }) }}</p>
+        <p class="text-sm text-muted-foreground">{{ $t('instructor.workspace.pluginLearner', { version: review.attempt.plugin_version, learner: learnerName.of(review.learner_did) }) }}</p>
         <p class="break-all text-sm">{{ $t('instructor.workspace.reviewer', { reviewer: staffNames.nameOf(review.reviewer_did) }) }}</p>
       </header>
       <div class="flex gap-2 md:hidden">

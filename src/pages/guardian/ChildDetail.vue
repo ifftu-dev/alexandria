@@ -59,6 +59,7 @@ interface SubmissionRow {
 }
 interface ClassroomRow {
   classroom_id: string
+  classroom_name?: string | null
   role: string
   display_name: string | null
   joined_at: string
@@ -269,7 +270,10 @@ function pct(v: number | null): string {
         {{ tabPrefError }}
       </p>
     </div>
-    <AppTabs v-if="link && link.status !== 'pending'" v-model="activeTab" :tabs="tabs" />
+    <!-- Five tabs outgrow a phone: they scroll on their own, never the page. -->
+    <div v-if="link && link.status !== 'pending'" class="overflow-x-auto">
+      <AppTabs v-model="activeTab" class="min-w-max" :tabs="tabs" />
+    </div>
 
     <div v-if="link && link.status !== 'pending'" ref="panel" data-guardian-panel class="space-y-6">
     <div v-if="loading" class="space-y-2">
@@ -278,7 +282,7 @@ function pct(v: number | null): string {
 
     <!-- Overview -->
     <template v-else-if="activeTab === 'overview'">
-      <SafetyInbox :link="linkId" />
+      <SafetyInbox :link="linkId" :name="book?.display_name || link?.peer_display_name || undefined" />
       <section v-if="book?.recommendation" class="notebook-card space-y-3 rounded-xl border border-border bg-card p-5">
         <h2 class="font-semibold">{{ $t('guardian.notebook.summary') }}</h2>
         <p><strong>{{ book.recommendation.evidence.title }}</strong></p>
@@ -377,10 +381,10 @@ function pct(v: number | null): string {
           class="flex items-center gap-3 rounded-xl border border-border bg-card p-4"
         >
           <span class="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-sm font-bold text-primary-text">
-            {{ (c.display_name ?? 'C').charAt(0).toUpperCase() }}
+            {{ (c.classroom_name || $t('guardian.detail.unnamedClassroom')).charAt(0).toUpperCase() }}
           </span>
           <div class="min-w-0">
-            <p class="truncate text-sm font-medium text-foreground">{{ c.classroom_id.slice(0, 20) }}…</p>
+            <p class="truncate text-sm font-medium text-foreground">{{ c.classroom_name || $t('guardian.detail.unnamedClassroom') }}</p>
             <p class="text-xs text-muted-foreground capitalize">{{ $t('guardian.detail.roleJoined', { role: c.role, date: c.joined_at.slice(0, 10) }) }}</p>
           </div>
         </div>
