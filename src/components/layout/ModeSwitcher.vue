@@ -116,7 +116,7 @@ async function select(next: AppMode) {
 }
 
 .mode-switcher-btn--active-learner {
-  color: var(--app-primary);
+  color: var(--app-primary-ink);
 }
 
 .mode-switcher-btn--active-instructor {

@@ -951,7 +951,7 @@ async function loadHome() {
           <router-link
             v-if="isInstructor && isInstructorMode"
             to="/instructor/composer/new?kind=course"
-            class="inline-flex items-center mt-4 px-4 py-2 text-sm font-medium rounded-lg bg-primary text-white hover:bg-primary-hover transition-colors"
+            class="inline-flex items-center mt-4 px-4 py-2 text-sm font-medium rounded-lg bg-primary text-primary-foreground hover:bg-primary-hover transition-colors"
           >
             {{ $t('dashboard.home.courses.create') }}
           </router-link>
@@ -1379,7 +1379,7 @@ async function loadHome() {
 .home-layout-switch__option svg { width: 1.125rem; height: 1.125rem; }
 .home-layout-switch__option[aria-checked="true"] {
   background: color-mix(in srgb, var(--app-primary) 18%, transparent);
-  color: var(--app-primary);
+  color: var(--app-primary-ink);
 }
 .home-layout-switch__option:focus-visible {
   outline: 2px solid var(--app-ring, var(--app-primary));
@@ -1426,11 +1426,11 @@ async function loadHome() {
 }
 .stat-icon--teaching {
   background: color-mix(in srgb, var(--app-primary) 15%, transparent);
-  color: var(--app-primary);
+  color: var(--app-primary-ink);
 }
 .stat-icon--learning {
   background: color-mix(in srgb, var(--app-accent) 15%, transparent);
-  color: var(--app-accent);
+  color: var(--app-primary-ink);
 }
 .stat-icon--skills {
   background: color-mix(in srgb, var(--app-success) 15%, transparent);

@@ -110,7 +110,7 @@ function open(event: MouseEvent) {
 .person-byline--link { cursor: pointer; }
 
 .person-byline--link:hover .person-byline__text {
-  color: var(--app-primary);
+  color: var(--app-primary-ink);
   text-decoration: underline;
 }
 

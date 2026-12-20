@@ -215,7 +215,7 @@ function openCredential(id: string) {
 .evidence-filter[aria-pressed='true'] {
   border-color: var(--app-primary);
   background: color-mix(in srgb, var(--app-primary) 10%, transparent);
-  color: var(--app-primary);
+  color: var(--app-primary-ink);
 }
 .evidence-chip {
   flex-shrink: 0;

@@ -501,7 +501,7 @@ async function goalSkill(skill: SkillInfo) {
   padding: 0.25rem 0.6rem;
   border-radius: 999px;
   background: color-mix(in srgb, var(--app-primary) 12%, transparent);
-  color: var(--app-primary);
+  color: var(--app-primary-ink);
   white-space: nowrap;
   transition: background var(--duration-fast);
 }

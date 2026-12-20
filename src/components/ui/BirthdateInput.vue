@@ -160,7 +160,7 @@ function padPart(field: Field) {
   border: 1px solid var(--app-input);
   background: var(--app-background);
   color: var(--app-foreground);
-  caret-color: var(--app-primary);
+  caret-color: var(--app-primary-ink);
   transition: border-color var(--duration-fast), box-shadow var(--duration-fast);
 }
 .bd-input::placeholder { color: var(--app-muted-foreground); font-size: 1rem; }

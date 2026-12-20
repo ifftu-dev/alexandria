@@ -42,6 +42,11 @@ const ACCENT_SWATCHES: Record<AccentColor, string> = {
   rose: 'rgb(225, 29, 72)',
   sky: 'rgb(2, 132, 199)',
   violet: 'rgb(124, 58, 237)',
+  lime: '#c0fc04',
+  magenta: '#ea027e',
+  electric: '#3601fb',
+  orange: '#ff5500',
+  black: '#000000',
 }
 
 function themeLabel(opt: 'light' | 'dark' | 'system'): string {
@@ -111,7 +116,7 @@ function fontScaleLabel(s: UiFontScale): string {
               v-for="c in ACCENT_COLORS"
               :key="c"
               type="button"
-              class="pressable inline-flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors"
+              class="pressable selection-indicator inline-flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors"
               :class="accent === c
                 ? 'border-primary bg-primary/10 text-foreground'
                 : 'border-border bg-background text-muted-foreground hover:text-foreground'"
@@ -119,7 +124,7 @@ function fontScaleLabel(s: UiFontScale): string {
               :data-testid="`appearance-accent-${c}`"
               @click="accent = c"
             >
-              <span class="h-3.5 w-3.5 rounded-full border border-black/15" :style="{ backgroundColor: ACCENT_SWATCHES[c] }" />
+              <span class="size-3.5 shrink-0 rounded-full border border-foreground/30" :style="{ backgroundColor: ACCENT_SWATCHES[c] }" />
               <span>{{ t(`settings.appearance.accents.${c}`) }}</span>
             </button>
           </div>

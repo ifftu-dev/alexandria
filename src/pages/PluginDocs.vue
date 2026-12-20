@@ -175,7 +175,7 @@ function thumbGradient(c: string): string {
   line-height: 1.65;
 }
 .plugin-docs :deep(li) { margin: 0.2em 0; }
-.plugin-docs :deep(a) { color: var(--app-primary); text-decoration: underline; }
+.plugin-docs :deep(a) { color: var(--app-primary-ink); text-decoration: underline; }
 .plugin-docs :deep(code) {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 0.8em;

@@ -484,7 +484,7 @@ async function save() {
 .connect-sep::before, .connect-sep::after { content: ""; height: 1px; flex: 1; background: var(--app-border); opacity: 0.6; }
 .connect-opt { display: flex; width: 100%; align-items: center; gap: 0.75rem; padding: 0.75rem 0.25rem; text-align: start; border-bottom: 1px solid color-mix(in srgb, var(--app-border) 60%, transparent); }
 .connect-opt:last-child { border-bottom: 0; }
-.connect-opt:hover b { color: var(--app-primary); }
+.connect-opt:hover b { color: var(--app-primary-ink); }
 .connect-opt b { display: block; font-weight: 500; }
 .connect-opt small { display: block; font-size: 0.78125rem; color: var(--app-muted-foreground); }
 .connect-opt-ic { display: grid; place-items: center; width: 2.125rem; height: 2.125rem; flex: none; border-radius: 0.625rem; background: var(--app-muted); color: var(--app-muted-foreground); }
@@ -507,7 +507,7 @@ async function save() {
 .connect-adv[open] summary::before { transform: rotate(90deg); }
 .connect-adv summary::-webkit-details-marker { display: none; }
 .connect-model-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.5rem; }
-.connect-model-action { font-size: 0.78125rem; font-weight: 500; color: var(--app-primary); }
+.connect-model-action { font-size: 0.78125rem; font-weight: 500; color: var(--app-primary-ink); }
 .connect-model-action:hover:not(:disabled) { text-decoration: underline; }
 .connect-model-action:disabled { opacity: 0.45; cursor: not-allowed; }
 </style>

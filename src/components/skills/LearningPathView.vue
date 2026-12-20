@@ -135,7 +135,7 @@ const statusMeta: Record<LearningStepStatus, { dot: string; label: string; cls: 
   color: var(--app-success);
 }
 .step--available .step-dot {
-  color: var(--app-primary);
+  color: var(--app-primary-ink);
 }
 .step--locked .step-dot {
   color: var(--app-muted-foreground);
@@ -146,7 +146,7 @@ const statusMeta: Record<LearningStepStatus, { dot: string; label: string; cls: 
 .goal-badge {
   font-size: 0.6rem;
   font-weight: 600;
-  color: var(--app-accent, var(--app-primary));
+  color: var(--app-primary-ink);
   background: color-mix(in srgb, var(--app-primary) 14%, transparent);
   padding: 0.05rem 0.35rem;
   border-radius: 999px;

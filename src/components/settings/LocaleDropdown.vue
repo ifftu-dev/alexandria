@@ -220,7 +220,7 @@ onBeforeUnmount(unbind)
   width: 1rem;
   height: 1rem;
   flex-shrink: 0;
-  color: var(--app-primary);
+  color: var(--app-primary-ink);
 }
 
 .locale-dd-menu-enter-active,

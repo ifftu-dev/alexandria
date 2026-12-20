@@ -605,7 +605,7 @@ onBeforeUnmount(() => {
         <div
           class="flex h-6 w-6 items-center justify-center rounded-full text-xs font-medium transition-colors"
           :class="i < currentStepIndex
-            ? 'bg-primary text-white'
+            ? 'bg-primary text-primary-foreground'
             : i === currentStepIndex
               ? 'border-2 border-primary text-primary'
               : 'border border-border text-muted-foreground'"

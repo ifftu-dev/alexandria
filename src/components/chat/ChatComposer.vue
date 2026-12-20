@@ -377,14 +377,14 @@ defineExpose({ focus: () => input.value?.focus() })
 .composer-item-ic { width: 0.875rem; height: 0.875rem; flex: none; display: grid; place-items: center; font-weight: 600; }
 .composer-item-x { display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 999px; color: var(--app-muted-foreground); }
 .composer-item-x:hover { background: var(--app-muted); color: var(--app-foreground); }
-.composer-check { width: 0.875rem; flex: none; color: var(--app-primary); font-weight: 700; }
+.composer-check { width: 0.875rem; flex: none; color: var(--app-primary-ink); font-weight: 700; }
 .composer-sub { margin: 0 0 0.25rem 1.375rem; padding-inline-start: 0.5rem; border-inline-start: 1px solid var(--app-border); }
-.composer-sublink { display: block; padding: 0.3125rem 0.5rem; font-size: 0.75rem; color: var(--app-primary); }
+.composer-sublink { display: block; padding: 0.3125rem 0.5rem; font-size: 0.75rem; color: var(--app-primary-ink); }
 .composer-sublink:hover { text-decoration: underline; }
 .composer-subtext { margin: 0; padding: 0.3125rem 0.5rem; font-size: 0.75rem; color: var(--app-muted-foreground); }
 .composer-subitem { display: block; width: 100%; padding: 0.3125rem 0.5rem; border-radius: 0.375rem; text-align: start; font-size: 0.78125rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .composer-subitem:hover, .composer-subitem[aria-selected="true"] { background: var(--app-muted); }
-.composer-add { margin-top: 0.25rem; border-top: 1px solid var(--app-border); border-radius: 0 0 0.5rem 0.5rem; color: var(--app-primary); font-weight: 500; }
+.composer-add { margin-top: 0.25rem; border-top: 1px solid var(--app-border); border-radius: 0 0 0.5rem 0.5rem; color: var(--app-primary-ink); font-weight: 500; }
 .chat-loc { display: inline-block; width: 7px; height: 7px; flex: none; border-radius: 999px; }
 .chat-loc--device { background: var(--app-success); }
 .chat-loc--private_network { background: var(--app-warning); }

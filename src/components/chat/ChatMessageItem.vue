@@ -209,7 +209,7 @@ async function copy() {
 .chat-prose :deep(.chat-cite) {
   display: inline-flex; align-items: center; font-size: 0.6875rem; line-height: 1.3; padding: 0.05rem 0.4rem;
   border-radius: 999px; vertical-align: 1px; cursor: pointer; margin-inline: 0.1rem;
-  background: color-mix(in srgb, var(--app-primary) 12%, transparent); color: var(--app-primary);
+  background: color-mix(in srgb, var(--app-primary) 12%, transparent); color: var(--app-primary-ink);
 }
 .chat-prose :deep(.chat-cite:focus-visible) { outline: 2px solid var(--app-ring); outline-offset: 1px; }
 .chat-prose :deep(.chat-cite--unverified) {

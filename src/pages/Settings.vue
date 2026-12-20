@@ -1523,11 +1523,11 @@ function onSectionClick(s: SectionMeta) {
 }
 
 .settings-nav-item--active {
-  color: var(--app-primary);
+  color: var(--app-primary-ink);
 }
 
 .settings-nav-item--active .settings-nav-icon {
-  color: var(--app-primary);
+  color: var(--app-primary-ink);
 }
 
 .settings-plugin-thumb {

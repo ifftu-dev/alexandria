@@ -18,7 +18,7 @@ withDefaults(defineProps<{ opening?: boolean }>(), { opening: false })
 </template>
 
 <style scoped>
-.brand-mark { display: block; width: 100%; height: 100%; overflow: visible; color: var(--app-primary); }
+.brand-mark { display: block; width: 100%; height: 100%; overflow: visible; color: var(--app-primary-ink); }
 .brand-mark__points { opacity: 0; }
 .brand-mark--opening .brand-mark__points { transform-origin: center; animation: mark-points var(--duration-emphasis) var(--ease-settle) both; }
 .brand-mark--opening .brand-mark__outline { animation: mark-draw var(--duration-emphasis) var(--ease-settle) both; }

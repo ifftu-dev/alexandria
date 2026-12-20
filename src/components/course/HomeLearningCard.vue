@@ -105,7 +105,7 @@ const enrolledOn = computed(() => {
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-.home-card:hover .home-card__title { color: var(--app-primary); }
+.home-card:hover .home-card__title { color: var(--app-primary-ink); }
 .home-card__meta {
   font-size: 0.75rem;
   color: var(--app-muted-foreground);

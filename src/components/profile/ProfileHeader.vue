@@ -161,7 +161,7 @@ async function copyDid() {
 }
 .ph-reg--anchored {
   background: color-mix(in srgb, var(--app-primary) 16%, transparent);
-  color: var(--app-primary);
+  color: var(--app-primary-ink);
 }
 .ph-reg--receipted {
   background: color-mix(in srgb, var(--app-success) 14%, transparent);

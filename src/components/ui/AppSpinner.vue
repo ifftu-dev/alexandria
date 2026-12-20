@@ -59,7 +59,7 @@ const sizeMap = {
 <style scoped>
 .app-spinner {
   flex: none;
-  color: var(--app-primary);
+  color: var(--app-primary-ink);
   animation: app-spinner-rotate 1.4s linear infinite;
 }
 .app-spinner__track {

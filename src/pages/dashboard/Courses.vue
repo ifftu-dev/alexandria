@@ -242,7 +242,7 @@ async function load() {
           <button
             class="rounded-lg px-4 py-2 text-sm font-medium transition-colors"
             :class="!showCompleted
-              ? 'bg-primary text-white'
+              ? 'bg-primary text-primary-foreground'
               : 'bg-muted/30 text-muted-foreground hover:bg-muted/50'"
             @click="showCompleted = false"
           >
@@ -251,7 +251,7 @@ async function load() {
           <button
             class="rounded-lg px-4 py-2 text-sm font-medium transition-colors"
             :class="showCompleted
-              ? 'bg-primary text-white'
+              ? 'bg-primary text-primary-foreground'
               : 'bg-muted/30 text-muted-foreground hover:bg-muted/50'"
             @click="showCompleted = true"
           >

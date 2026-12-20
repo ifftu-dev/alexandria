@@ -270,6 +270,6 @@ const childInitial = computed(() => props.childName.charAt(0).toUpperCase())
 .presence-rec {
   display: inline-flex; align-items: center; border-radius: 9999px; padding: 0.0625rem 0.5rem;
   font-size: 0.6875rem; font-weight: 500; line-height: 1.25rem;
-  background: color-mix(in srgb, var(--app-primary) 12%, transparent); color: var(--app-primary);
+  background: color-mix(in srgb, var(--app-primary) 12%, transparent); color: var(--app-primary-ink);
 }
 </style>

@@ -514,7 +514,12 @@
       "amber": "琥珀",
       "rose": "玫瑰红",
       "sky": "天蓝",
-      "violet": "紫罗兰"
+      "violet": "紫罗兰",
+      "lime": "青柠绿",
+      "magenta": "品红",
+      "electric": "电光蓝",
+      "orange": "橙色",
+      "black": "黑色"
     },
     "densityLabel": "界面密度",
     "densityHint": "仅应用于此设备。",

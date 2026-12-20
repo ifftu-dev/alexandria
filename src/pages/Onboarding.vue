@@ -1238,7 +1238,7 @@ function enterApp() {
 }
 .onb-step--now .onb-step__n {
   border-color: var(--app-primary);
-  color: var(--app-primary);
+  color: var(--app-primary-ink);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-primary) 15%, transparent);
 }
 .onb-content {
@@ -1250,7 +1250,7 @@ function enterApp() {
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--app-primary);
+  color: var(--app-primary-ink);
   margin-bottom: 0.625rem;
 }
 /* Step heading + subtitle — matched to the accent-options study. */
@@ -1377,7 +1377,7 @@ function enterApp() {
   text-transform: uppercase;
   vertical-align: middle;
   background: color-mix(in srgb, var(--app-primary) 18%, transparent);
-  color: var(--app-primary);
+  color: var(--app-primary-ink);
 }
 /* Primary call-to-action — accent fill with a soft glow. */
 .onb-cta {
