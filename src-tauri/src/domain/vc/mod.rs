@@ -162,9 +162,8 @@ mod tests {
         );
     }
 
-    /// The app's own verification says when the status it read was signed:
-    /// the signed `validFrom` of the stored list document, the earlier of a
-    /// credential's two lists.
+    /// Verification reports the signed `validFrom` of the stored list that
+    /// covers the credential's revocation and suspension bits.
     #[test]
     fn local_verification_carries_the_date_its_status_was_signed() {
         use crate::credentials::fixtures::{sample_request, setup, NOW};
@@ -178,14 +177,22 @@ mod tests {
         assert_eq!(unsigned.status_valid_from, None);
 
         status_list::sign_changed(db.conn(), &key, NOW).unwrap();
-        lifecycle::revoke(db.conn(), &issuer, vc.id.as_deref().unwrap(), "t", NOW).unwrap();
-        status_list::sign_changed(db.conn(), &key, "2026-04-13T01:00:00Z").unwrap();
-        let result = verify_credential_db(db.conn(), &vc, NOW, &policy);
+        let issued = verify_credential_db(db.conn(), &vc, NOW, &policy);
+        assert_eq!(issued.status_valid_from.as_deref(), Some(NOW));
+
+        let revoked_at = "2026-04-13T01:00:00Z";
+        lifecycle::revoke(
+            db.conn(),
+            &issuer,
+            vc.id.as_deref().unwrap(),
+            "t",
+            revoked_at,
+        )
+        .unwrap();
+        status_list::sign_changed(db.conn(), &key, revoked_at).unwrap();
+        let result = verify_credential_db(db.conn(), &vc, revoked_at, &policy);
         assert!(result.revoked);
-        assert_eq!(
-            result.status_valid_from.as_deref(),
-            Some("2026-04-13T00:00:00Z")
-        );
+        assert_eq!(result.status_valid_from.as_deref(), Some(revoked_at));
     }
 
     /// A list held under another issuer says nothing about this
