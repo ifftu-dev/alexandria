@@ -1,7 +1,7 @@
 // Online status for the shell fixture. Fixture people were last on screen a
 // fixed number of minutes ago (0 = open now); the backend's rules apply as on
-// a device: each person's last seen arrives already rounded to the format
-// they chose, and hiding my own last seen hides everyone's. URL switches:
+// a device: each person's last seen arrives as the bucket the format they
+// chose shows, and hiding my own last seen hides everyone's. URL switches:
 //   pFormat=roughly|recently|exact  the format every fixture person chose
 //   pHide                            I hide my last seen
 //   pAudience=everyone|shared|nobody who sees my dot
@@ -10,11 +10,11 @@
 //   pChildAudience, pChildSeen       what the guardian chose for me (with pChild)
 //   pKids=<audience>:<seen>,…        what this guardian chose per linked child
 import type { SettingEntry } from '@/composables/useSettings'
+import { seenFor, type LastSeenFormat, type PresenceView } from '@/utils/presence'
 
 type Invoke = (command: string, args?: Record<string, unknown>) => Promise<unknown>
 
 const MINUTE = 60
-const DAY = 86_400
 /** Minutes since each fixture person last had Alexandria on screen. */
 const AGO: Record<string, number> = {
   'did:fixture:motion': 0,
@@ -31,8 +31,6 @@ const AGO: Record<string, number> = {
   'did:fixture:child-learner-0002': 40,
 }
 const CHILDREN: Record<string, string> = { 'link-fixture': 'did:fixture:child-learner-0001', 'link-fixture-2': 'did:fixture:child-learner-0002' }
-const STEP: Record<string, number> = { recently: 6 * 3600, roughly: 5 * MINUTE, exact: MINUTE }
-const WINDOW: Record<string, number> = { recently: DAY, roughly: 7 * DAY, exact: 30 * DAY }
 const PLACES = ['members', 'chat', 'tutoring', 'team', 'guardian']
 const ALL_PLACES = [...PLACES, 'discussions', 'bylines', 'search']
 
@@ -62,20 +60,18 @@ export function withPresence(base: Invoke, params: URLSearchParams): Invoke {
   const myRules: Rules = { audience: params.get('pChildAudience') ?? 'shared', last_seen: params.get('pChildSeen') ?? 'hidden' }
 
   /** What this device holds about everyone, as `presence_list` returns it. */
-  function list() {
+  function list(): PresenceView[] {
     const now = Math.floor(Date.now() / 1000)
     const hides = setting('presence.hide_last_seen')?.current_value === 'true'
     const childByDid = Object.fromEntries(Object.entries(CHILDREN).map(([link, did]) => [did, rulesFor(link)]))
-    return Object.entries(AGO).flatMap(([did, minutes]) => {
+    return Object.entries(AGO).flatMap(([did, minutes]): PresenceView[] => {
       const rules = childByDid[did]
       if (rules?.audience === 'nobody') return []
-      if (minutes === 0) return [{ did, state: 'open', seen_kind: null, seen_at: null }]
+      if (minutes === 0) return [{ did, state: 'open', seen: null }]
       const kind = rules ? rules.last_seen : format
       if (hides || kind === 'hidden') return []
-      const at = now - minutes * MINUTE
-      const seenAt = at - (at % STEP[kind]!)
-      if (now - seenAt >= WINDOW[kind]!) return []
-      return [{ did, state: 'away', seen_kind: kind, seen_at: seenAt }]
+      const seen = seenFor(now - minutes * MINUTE, kind as LastSeenFormat, now)
+      return seen ? [{ did, state: 'away', seen }] : []
     })
   }
 

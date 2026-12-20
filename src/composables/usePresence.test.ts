@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest'
 
-import { lastSeenDot, placesFrom } from '@/utils/presence'
+import { lastSeenDot, placesFrom, seenDot, seenFor } from '@/utils/presence'
 
 const t = (key: string, values?: Record<string, unknown>) => `${key}${values ? ` ${JSON.stringify(values)}` : ''}`
 // Sunday 20 Dec 2026, 14:47 local time.
@@ -26,6 +26,19 @@ test('exact shows the time, then the weekday, then the date up to 30 days', () =
   expect(lastSeenDot(NOW - 2 * DAY, 'exact', NOW, t, 'en-GB')?.label).toBe('settings.presence.seen.dayAt {"day":"Fri","time":"14:47"}')
   expect(lastSeenDot(NOW - 8 * DAY, 'exact', NOW, t, 'en-GB')?.label).toBe('settings.presence.seen.on {"when":"12 Dec"}')
   expect(lastSeenDot(NOW - 31 * DAY, 'exact', NOW, t, 'en-GB')).toBeNull()
+})
+
+test('each bucket the backend hands over has one label, and nothing finer', () => {
+  expect(seenDot({ kind: 'minutes', minutes: 25 }, NOW, t, 'en')).toEqual({ kind: 'recent', label: 'settings.presence.seen.minutes {"n":25}' })
+  expect(seenDot({ kind: 'today' }, NOW, t, 'en')).toEqual({ kind: 'earlier', label: 'settings.presence.seen.today' })
+  expect(seenDot({ kind: 'this_week' }, NOW, t, 'en')).toEqual({ kind: 'earlier', label: 'settings.presence.seen.thisWeek' })
+  expect(seenDot({ kind: 'recently' }, NOW, t, 'en')).toEqual({ kind: 'recent', label: 'settings.presence.seen.recently' })
+  expect(seenDot({ kind: 'exact', at: NOW - 15 * MIN }, NOW, t, 'en-GB')?.label).toBe('settings.presence.seen.at {"time":"14:32"}')
+})
+
+test('a week starts on Monday, so last Sunday is no longer this week', () => {
+  expect(seenFor(NOW - 6 * DAY, 'roughly', NOW)).toEqual({ kind: 'this_week' })
+  expect(seenFor(NOW - 7 * DAY, 'roughly', NOW)).toBeNull()
 })
 
 test('a stored list of places keeps only known places; nothing stored means the defaults', () => {
@@ -76,7 +89,7 @@ afterEach(() => {
 })
 
 test('someone open now shows green in a place I turned on, and nothing in one I turned off', async () => {
-  const { presence } = await loadPresence([{ did: 'did:asha', state: 'open', seen_kind: null, seen_at: null }])
+  const { presence } = await loadPresence([{ did: 'did:asha', state: 'open', seen: null }])
   expect(presence.presenceFor('did:asha', 'members')).toEqual({ kind: 'open', label: 'Open now' })
   expect(presence.presenceFor('did:asha', 'search')).toBeNull()
   expect(presence.presenceFor('did:nobody-heard', 'members')).toBeNull()
@@ -84,8 +97,7 @@ test('someone open now shows green in a place I turned on, and nothing in one I 
 })
 
 test('a last seen shows in the words its owner allowed', async () => {
-  const at = Math.floor(Date.now() / 1000) - 20 * MIN
-  const { presence } = await loadPresence([{ did: 'did:tom', state: 'away', seen_kind: 'recently', seen_at: at }], '["chat"]')
+  const { presence } = await loadPresence([{ did: 'did:tom', state: 'away', seen: { kind: 'recently' } }], '["chat"]')
   expect(presence.presenceFor('did:tom', 'chat')).toEqual({ kind: 'recent', label: 'Seen recently' })
   expect(presence.presenceFor('did:tom', 'members')).toBeNull()
 })

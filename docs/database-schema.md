@@ -2254,9 +2254,8 @@ Columns dropped with them: `local_identity.account_role` (superseded by the
 
 - `did` TEXT PK
 - `state` TEXT NOT NULL
-- `lapse_kind` TEXT
-- `seen_kind` TEXT
-- `seen_at` INTEGER
+- `lapse` TEXT
+- `seen` TEXT
 - `open_until` INTEGER
 - `sent_at` INTEGER NOT NULL
 - `received_at` INTEGER NOT NULL

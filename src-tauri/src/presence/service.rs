@@ -60,6 +60,16 @@ fn now() -> i64 {
     chrono::Utc::now().timestamp()
 }
 
+/// This device's zone at `at`, in seconds east of UTC: where its "today"
+/// and "this week" end.
+fn utc_offset(at: i64) -> i64 {
+    use chrono::{Offset, TimeZone};
+    chrono::Local
+        .timestamp_opt(at, 0)
+        .single()
+        .map_or(0, |time| i64::from(time.offset().fix().local_minus_utc()))
+}
+
 // ── The app's screen state ─────────────────────────────────────────
 
 #[derive(Default)]
@@ -328,7 +338,14 @@ fn plan(
         }
     }
 
-    let Some(status) = status_now(policy, &identity.did, now, on_screen, left_at) else {
+    let Some(status) = status_now(
+        policy,
+        &identity.did,
+        now,
+        utc_offset(now),
+        on_screen,
+        left_at,
+    ) else {
         return Ok(out);
     };
     if channels.public {
@@ -862,10 +879,12 @@ mod tests {
         assert_eq!(out.classrooms.len(), 1);
         assert!(out.channels.classrooms.is_empty());
         let to_guardian = &out.links.last().unwrap().1;
-        match to_guardian.state {
-            State::Away { seen: Some(seen) } => assert_eq!(seen.kind, LastSeen::Recently),
-            other => panic!("unexpected {other:?}"),
-        }
+        assert_eq!(
+            to_guardian.state,
+            State::Away {
+                seen: Some(crate::presence::Seen::Recently)
+            }
+        );
     }
 
     #[test]

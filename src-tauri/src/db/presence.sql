@@ -1,16 +1,17 @@
 -- Online status ("presence dots"). See `crate::presence`.
 --
--- The newest status heard from each person, already rounded by their own
+-- The newest status heard from each person, already cut down by their own
 -- device to the precision they allow. Device-local: never synced, never in a
 -- guardian payload.
 CREATE TABLE presence_peers (
     did TEXT PRIMARY KEY,
     state TEXT NOT NULL CHECK (state IN ('open', 'away')),
-    -- While open: how the last seen shows if the heartbeats stop.
-    lapse_kind TEXT CHECK (lapse_kind IN ('roughly', 'recently', 'exact')),
-    -- While away: the last seen, or NULL when it is hidden.
-    seen_kind TEXT CHECK (seen_kind IN ('roughly', 'recently', 'exact')),
-    seen_at INTEGER,
+    -- While open: how the last seen shows if the heartbeats stop
+    -- (`presence::Lapse` as JSON).
+    lapse TEXT,
+    -- While away: the last seen as it arrived (`presence::Seen` as JSON), or
+    -- NULL when it is hidden.
+    seen TEXT,
     open_until INTEGER,
     sent_at INTEGER NOT NULL,
     received_at INTEGER NOT NULL

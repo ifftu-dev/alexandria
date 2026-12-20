@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use rusqlite::{params, Connection, OptionalExtension};
 
 use super::{
-    narrowest, view, ChildAudience, ChildLastSeen, ChildRules, LastSeen, PresenceView, Seen, State,
+    narrowest, view, ChildAudience, ChildLastSeen, ChildRules, Lapse, PresenceView, Seen, State,
     Status, Stored, MAX_SKEW_SECS, MIN_GAP_SECS, OPEN_TTL_SECS, STATUS_VERSION,
 };
 
@@ -38,16 +38,12 @@ pub enum Refused {
     TooSoon,
 }
 
-/// Re-round a received last seen to its own format's step, and drop one
-/// that claims a time after the message was sent or older than the format
-/// ever shows.
-fn sanitize(seen: Option<Seen>, sent_at: i64) -> Option<Seen> {
-    let seen = seen?;
-    let at = seen.kind.round(seen.at);
-    (at <= sent_at && sent_at - at < seen.kind.window()).then_some(Seen {
-        kind: seen.kind,
-        at,
-    })
+fn json<T: serde::Serialize>(value: Option<T>) -> Option<String> {
+    value.and_then(|value| serde_json::to_string(&value).ok())
+}
+
+fn parse<T: serde::de::DeserializeOwned>(value: Option<String>) -> Option<T> {
+    serde_json::from_str(&value?).ok()
 }
 
 /// Keep `status` from `sender_did` (who the channel says sent it) when it is
@@ -92,37 +88,33 @@ pub fn receive(
         ),
         State::Open { lapse } => conn.execute(
             "INSERT INTO presence_peers \
-             (did, state, lapse_kind, seen_kind, seen_at, open_until, sent_at, received_at) \
-             VALUES (?1, 'open', ?2, NULL, NULL, ?3, ?4, ?5) \
-             ON CONFLICT(did) DO UPDATE SET state = 'open', lapse_kind = excluded.lapse_kind, \
-               seen_kind = NULL, seen_at = NULL, open_until = excluded.open_until, \
+             (did, state, lapse, seen, open_until, sent_at, received_at) \
+             VALUES (?1, 'open', ?2, NULL, ?3, ?4, ?5) \
+             ON CONFLICT(did) DO UPDATE SET state = 'open', lapse = excluded.lapse, \
+               seen = NULL, open_until = excluded.open_until, \
                sent_at = excluded.sent_at, received_at = excluded.received_at",
             params![
                 sender_did,
-                lapse.map(LastSeen::as_str),
+                json(lapse.filter(|l| l.plausible(status.sent_at))),
                 status.sent_at.min(now) + OPEN_TTL_SECS,
                 status.sent_at,
                 now
             ],
         ),
-        State::Away { seen } => {
-            let seen = sanitize(seen, status.sent_at);
-            conn.execute(
-                "INSERT INTO presence_peers \
-                 (did, state, lapse_kind, seen_kind, seen_at, open_until, sent_at, received_at) \
-                 VALUES (?1, 'away', NULL, ?2, ?3, NULL, ?4, ?5) \
-                 ON CONFLICT(did) DO UPDATE SET state = 'away', lapse_kind = NULL, \
-                   seen_kind = excluded.seen_kind, seen_at = excluded.seen_at, open_until = NULL, \
-                   sent_at = excluded.sent_at, received_at = excluded.received_at",
-                params![
-                    sender_did,
-                    seen.map(|s| s.kind.as_str()),
-                    seen.map(|s| s.at),
-                    status.sent_at,
-                    now
-                ],
-            )
-        }
+        State::Away { seen } => conn.execute(
+            "INSERT INTO presence_peers \
+             (did, state, lapse, seen, open_until, sent_at, received_at) \
+             VALUES (?1, 'away', NULL, ?2, NULL, ?3, ?4) \
+             ON CONFLICT(did) DO UPDATE SET state = 'away', lapse = NULL, \
+               seen = excluded.seen, open_until = NULL, \
+               sent_at = excluded.sent_at, received_at = excluded.received_at",
+            params![
+                sender_did,
+                json(seen.filter(|s| s.plausible(status.sent_at))),
+                status.sent_at,
+                now
+            ],
+        ),
     };
     let rows = write.map_err(|_| Refused::Stale)?;
     if rows > 0 {
@@ -132,26 +124,20 @@ pub fn receive(
 }
 
 fn stored(row: &rusqlite::Row<'_>) -> rusqlite::Result<Stored> {
-    let kind = |value: Option<String>| value.as_deref().and_then(LastSeen::parse);
-    let seen_kind = kind(row.get(3)?);
-    let seen_at: Option<i64> = row.get(4)?;
     Ok(Stored {
         did: row.get(0)?,
         open: row.get::<_, String>(1)? == "open",
-        lapse: kind(row.get(2)?),
-        seen: seen_kind.zip(seen_at).map(|(kind, at)| Seen { kind, at }),
-        open_until: row.get(5)?,
-        sent_at: row.get(6)?,
+        lapse: parse::<Lapse>(row.get(2)?),
+        seen: parse::<Seen>(row.get(3)?),
+        open_until: row.get(4)?,
+        sent_at: row.get(5)?,
     })
 }
 
 /// What the viewer may see of everyone this device heard from.
 pub fn list(conn: &Connection, now: i64, viewer_hides: bool) -> Result<Vec<PresenceView>, String> {
     let mut stmt = conn
-        .prepare(
-            "SELECT did, state, lapse_kind, seen_kind, seen_at, open_until, sent_at \
-             FROM presence_peers",
-        )
+        .prepare("SELECT did, state, lapse, seen, open_until, sent_at FROM presence_peers")
         .map_err(|e| e.to_string())?;
     let rows = stmt
         .query_map([], stored)
@@ -360,7 +346,7 @@ pub fn receive_rules(
 mod tests {
     use super::*;
     use crate::db::Database;
-    use crate::presence::{status_now, withdrawal, Audience, OwnChoices};
+    use crate::presence::{status_now, withdrawal, Audience, OwnChoices, Shown};
 
     const NOW: i64 = 1_800_000_000;
 
@@ -376,7 +362,7 @@ mod tests {
             did: did.into(),
             sent_at: at,
             state: State::Open {
-                lapse: Some(LastSeen::Roughly),
+                lapse: Some(Lapse::Exact),
             },
         }
     }
@@ -430,22 +416,17 @@ mod tests {
     }
 
     #[test]
-    fn a_received_time_is_rounded_to_its_own_format() {
+    fn a_last_seen_no_sender_could_send_is_dropped() {
         let db = db();
         let conn = db.conn();
-        let precise = Seen {
-            kind: LastSeen::Roughly,
+        // Not on a minute: finer than Exact ever sends.
+        let precise = Seen::Exact {
             at: NOW - 7 * 60 - 13,
         };
         receive(conn, "did:a", &away("did:a", NOW, Some(precise)), NOW).unwrap();
-        let views = list(conn, NOW, false).unwrap();
-        assert_eq!(views.len(), 1);
-        assert_eq!(views[0].seen_at.unwrap() % 300, 0);
-        // A time after the message was sent is dropped.
-        let future = Seen {
-            kind: LastSeen::Exact,
-            at: NOW + 600,
-        };
+        assert!(list(conn, NOW, false).unwrap().is_empty());
+        // A time after the message was sent.
+        let future = Seen::Exact { at: NOW + 600 };
         receive(
             conn,
             "did:a",
@@ -457,11 +438,28 @@ mod tests {
     }
 
     #[test]
+    fn a_kept_last_seen_coarsens_until_something_newer_comes() {
+        let db = db();
+        let conn = db.conn();
+        // Wednesday 2027-01-13, 11:30 UTC.
+        let noon = NOW - (NOW % 86_400) + 41_400 - 2 * 86_400;
+        let policy = crate::presence::effective_policy(OwnChoices::default(), false, &[]);
+        let left = status_now(policy, "did:a", noon, 0, false, noon - 12 * 60).unwrap();
+        receive(conn, "did:a", &left, noon).unwrap();
+        let seen = |at| list(conn, at, false).unwrap().first().and_then(|v| v.seen);
+        assert_eq!(seen(noon), Some(Shown::Minutes { minutes: 15 }));
+        assert_eq!(seen(noon + 20 * 60), Some(Shown::Minutes { minutes: 35 }));
+        assert_eq!(seen(noon + 3_600), Some(Shown::Today));
+        assert_eq!(seen(noon + 86_400), Some(Shown::ThisWeek));
+        assert_eq!(seen(noon + 6 * 86_400), None);
+    }
+
+    #[test]
     fn a_withdrawal_forgets_the_person_and_hiding_is_reciprocal() {
         let db = db();
         let conn = db.conn();
         let policy = crate::presence::effective_policy(OwnChoices::default(), false, &[]);
-        let left = status_now(policy, "did:a", NOW, false, NOW - 600).unwrap();
+        let left = status_now(policy, "did:a", NOW, 0, false, NOW - 600).unwrap();
         receive(conn, "did:a", &left, NOW).unwrap();
         receive(conn, "did:b", &open("did:b", NOW), NOW).unwrap();
         assert_eq!(list(conn, NOW, false).unwrap().len(), 2);
