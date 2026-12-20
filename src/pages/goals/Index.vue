@@ -16,6 +16,7 @@ import GoalPicker from '@/components/goals/GoalPicker.vue'
 import SkillBootstrapPanel from '@/components/skills/SkillBootstrapPanel.vue'
 import { useChatOfferList } from '@/composables/useChatOffers'
 import { useSkillBloom } from '@/composables/useSkillBloom'
+import { useOpportunities } from '@/composables/useOpportunities'
 import type { LearningPath, Goal, GoalAssessmentStep } from '@/types'
 
 const router = useRouter()
@@ -25,6 +26,12 @@ const { invoke } = useLocalApi()
 const { goals, removeGoal, pathFor } = useGoals()
 const { planGoal } = useAssessment()
 const bloom = useSkillBloom()
+const openings = useOpportunities()
+
+/** The local copy behind an opening's goal, for its organisation and gap link. */
+function openingOf(goal: Goal) {
+  return openings.forGoal(goal)
+}
 const {
   activeWorkspaceId,
   activeWorkspace,
@@ -141,6 +148,7 @@ onMounted(async () => {
     await router.replace({ path: route.path, query, hash: route.hash })
   }
   await useSettings().initialize()
+  if (goals.value.some((g) => g.kind === 'opportunity')) void openings.load().catch(() => undefined)
   await loadAll()
 })
 
@@ -201,10 +209,11 @@ async function closeAddGoal() {
           {{ $t('goals.index.subtitle') }}
         </p>
       </div>
-      <div class="flex shrink-0 flex-wrap items-center gap-2">
+      <div class="flex min-w-0 flex-wrap items-center gap-2">
         <AppButton
           variant="outline"
           size="sm"
+          class="touch-hit"
           data-testid="goals-open-skills"
           @click="router.push('/skills')"
         >
@@ -214,11 +223,12 @@ async function closeAddGoal() {
           v-if="visibleGoals.length > 1"
           variant="outline"
           size="sm"
+          class="touch-hit"
           @click="showCombined = !showCombined"
         >
           {{ showCombined ? $t('goals.index.perGoal') : $t('goals.index.combinedPath') }}
         </AppButton>
-        <AppButton size="sm" data-testid="add-goal" @click="openAddGoal">
+        <AppButton size="sm" class="touch-hit" data-testid="add-goal" @click="openAddGoal">
           {{ $t('goals.index.addGoal') }}
         </AppButton>
       </div>
@@ -291,12 +301,16 @@ async function closeAddGoal() {
     <MotionList
       v-else
       appear
-      class="grid items-start gap-5 sm:grid-cols-2 xl:grid-cols-3"
+      class="grid grid-cols-1 items-start gap-5 sm:grid-cols-2 xl:grid-cols-3"
       data-goal-grid
     >
       <div v-for="t in visibleGoals" :key="t.id" class="card flex flex-col p-5" data-goal-card>
         <div class="flex items-start gap-4">
           <div class="min-w-0 flex-1">
+            <p v-if="t.kind === 'opportunity'" class="mb-0.5 flex min-w-0 items-center gap-2 text-[11px] text-muted-foreground" data-goal-opening>
+              <span class="truncate">{{ $t('opportunities.goal.fromOpening') }}</span>
+              <span v-if="t.closed_at || openingOf(t)?.closed_at" class="badge badge-secondary shrink-0">{{ $t('opportunities.page.closedBadge') }}</span>
+            </p>
             <h3 class="truncate text-sm font-semibold text-foreground">{{ t.label }}</h3>
             <p class="mt-0.5 text-xs text-muted-foreground">
               {{ $t('goals.index.skillsCount', { earned: paths[t.id]?.earned_count ?? 0, total: paths[t.id]?.total ?? t.goal_skill_ids.length }) }}
@@ -317,11 +331,22 @@ async function closeAddGoal() {
         </div>
 
         <div class="mt-4 flex items-center gap-2">
-          <AppButton size="sm" @click="toggleExpand(t.id)">
+          <AppButton size="sm" class="touch-hit" @click="toggleExpand(t.id)">
             {{ isExpanded(t.id) ? $t('goals.index.hidePath') : $t('goals.index.viewPath') }}
           </AppButton>
+          <AppButton
+            v-if="openingOf(t)"
+            variant="outline"
+            size="sm"
+            class="touch-hit"
+            data-testid="goal-opening-gap"
+            @click="router.push(`/opportunities/${encodeURIComponent(openingOf(t)!.id)}/gap`)"
+          >
+            {{ $t('opportunities.goal.gap') }}
+          </AppButton>
           <button
-            class="text-xs text-muted-foreground hover:text-destructive"
+            type="button"
+            class="touch-hit px-1 text-xs text-muted-foreground hover:text-destructive"
             @click="onRemove(t)"
           >
             {{ $t('common.actions.remove') }}
@@ -364,3 +389,8 @@ async function closeAddGoal() {
   </div>
 </template>
 
+<style scoped>
+/* Small buttons keep their look; the tappable area reaches 44px. */
+.touch-hit { position: relative; }
+.touch-hit::after { content: ''; position: absolute; inset-inline: 0; top: 50%; height: 2.75rem; transform: translateY(-50%); }
+</style>
