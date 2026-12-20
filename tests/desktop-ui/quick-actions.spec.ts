@@ -7,6 +7,8 @@ for (const width of [360, 1280]) {
     const quick = page.getByTestId('quick-actions')
     // Desktop opens an anchored menu; phone opens a bottom sheet.
     const launch = async (name: string) => {
+      // The last sheet or dialog may still be leaving; open the next one only once it is gone.
+      await expect(page.getByRole('dialog')).toHaveCount(0)
       await quick.click()
       const item = width < 768
         ? page.getByRole('dialog').getByRole('link', { name, exact: true })
