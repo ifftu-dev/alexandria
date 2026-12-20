@@ -11,6 +11,7 @@
 //! shows as pending until Cloud confirms it, also across restarts
 //! ([`retry_pending`] runs on each discovery pass).
 
+pub mod messages;
 pub mod portal;
 pub mod store;
 
@@ -22,8 +23,9 @@ use uuid::Uuid;
 use crate::db::executor::{DatabaseExecutor, DatabaseWorkload};
 use crate::domain::application::{
     Application, ApplicationDetail, ApplicationForm, ApplicationShare, ApplicationState,
-    EmployerAnswer, EmployerViewPreview, SharePhase, SharePreview,
+    EmployerAnswer, EmployerViewPreview, LearningPlan, SharePhase, SharePreview,
 };
+use crate::notifications::{NewNotification, Recorded};
 use crate::profile::scope::ProfileLease;
 use portal::{Portal, PortalError};
 use store::Held;
@@ -39,7 +41,7 @@ pub mod errors {
 
 fn code(error: PortalError) -> String {
     match error {
-        PortalError::Refused => errors::REFUSED,
+        PortalError::Refused | PortalError::Conflict => errors::REFUSED,
         _ => errors::UNAVAILABLE,
     }
     .to_string()
@@ -491,7 +493,7 @@ pub(crate) async fn submit(ctx: Ctx<'_>, holder: &str, id: &str) -> Result<Appli
                 receipt_id: timeline.receipt_id.as_deref(),
                 submitted_at: &submitted_at,
                 stage: Some((&timeline.current_stage.key, &timeline.current_stage.label)),
-                events: &timeline.events,
+                events: &portal::kept_events(&timeline.events),
                 shared: &shared,
             },
         )
@@ -612,9 +614,15 @@ async fn send_withdrawal(ctx: Ctx<'_>, id: &str) -> Result<(), String> {
     let p = portal(&held);
     let acknowledged = match p.change("withdraw", key, revision, None, &[]).await {
         Ok(revision) => Some(Some(revision)),
-        Err(PortalError::RevisionConflict { .. }) | Err(PortalError::Refused) => {
+        // Cloud no longer knows the application: nobody can read it any more,
+        // so there is nothing left to wait for.
+        Err(PortalError::Gone) => Some(None),
+        Err(PortalError::RevisionConflict { .. })
+        | Err(PortalError::Refused)
+        | Err(PortalError::Conflict) => {
             match p.read().await {
                 Ok(read) if read.status == "withdrawn" => Some(Some(read.revision)),
+                Err(PortalError::Gone) => Some(None),
                 // The employer closed it first: there is nothing left to
                 // withdraw, and Cloud has cleared its shares.
                 Ok(read) if read.status == "closed" => {
@@ -669,32 +677,256 @@ fn held_events(
     store::held(c, id).map(|h| h.events).unwrap_or_default()
 }
 
-/// Retry what Cloud has not acknowledged, then read the public state.
-pub(crate) async fn sync(ctx: Ctx<'_>, id: &str) -> Result<ApplicationDetail, String> {
+/// Inbox rows recorded while following applications, for the caller to
+/// announce.
+pub(crate) type News = Vec<Recorded>;
+
+/// Retry what Cloud has not acknowledged, then read the public state and
+/// what Cloud says about the application since.
+pub(crate) async fn sync(ctx: Ctx<'_>, id: &str) -> Result<(ApplicationDetail, News), String> {
     let _ = send_withdrawal(ctx, id).await;
     let held = ctx.held(id).await?;
     let _ = send_revokes(ctx, &held).await;
+    let mut news = News::new();
     if matches!(
         held.application.state,
         ApplicationState::Draft | ApplicationState::Submitted | ApplicationState::Closed
     ) {
-        if let Ok(timeline) = portal(&held).timeline().await {
-            let (id2, at) = (id.to_string(), now());
+        let timeline = portal(&held).timeline().await.ok();
+        if let Some(timeline) = &timeline {
+            let (id2, at, t) = (id.to_string(), now(), timeline.clone());
             ctx.db("applications.synced", move |c| {
                 store::set_synced(
                     c,
                     &id2,
-                    state_of(&timeline.status),
-                    (&timeline.current_stage.key, &timeline.current_stage.label),
-                    timeline.receipt_id.as_deref(),
-                    &timeline.events,
+                    state_of(&t.status),
+                    (&t.current_stage.key, &t.current_stage.label),
+                    t.receipt_id.as_deref(),
+                    &portal::kept_events(&t.events),
                     &at,
                 )
             })
             .await?;
         }
+        news = follow(ctx, id, timeline.as_ref()).await?;
+        check_signature(ctx, id).await;
     }
+    Ok((ctx.detail(id).await?, news))
+}
+
+/// Read the schedule and the feedback of a sent application, keep what
+/// they say, and record an inbox row for each new event worth telling.
+async fn follow(
+    ctx: Ctx<'_>,
+    id: &str,
+    timeline: Option<&portal::TimelineReply>,
+) -> Result<News, String> {
+    let held = ctx.held(id).await?;
+    if held.application.submitted_at.is_none() {
+        return Ok(News::new());
+    }
+    let p = portal(&held);
+    let state = held.application.state;
+    let rounds = match state {
+        ApplicationState::Submitted => p.rounds().await.ok(),
+        _ => None,
+    };
+    let feedback = match state {
+        ApplicationState::Submitted | ApplicationState::Closed => p.feedback().await.ok(),
+        _ => None,
+    };
+    let at = now();
+    let mut found = Vec::new();
+    if let Some(t) = timeline {
+        found.extend(messages::from_timeline(&t.events, &t.status, &at));
+    }
+    if let Some(r) = &rounds {
+        found.extend(messages::from_rounds(r, &at));
+    }
+    if let Some(f) = &feedback {
+        found.extend(messages::from_feedback(f, &at));
+    }
+    let id = id.to_string();
+    ctx.db("applications.follow", move |c| {
+        if let Some(r) = &rounds {
+            messages::set_rounds(c, &id, r, &at)?;
+        }
+        if let Some(f) = &feedback {
+            messages::set_feedback(c, &id, f, &at)?;
+        }
+        let mut news = News::new();
+        for (key, message) in messages::record(c, &id, &found, &at)? {
+            let Some(kind) = messages::notification_kind(message.kind) else {
+                continue;
+            };
+            let notification = NewNotification::new(kind, "", "")
+                .route(messages::application_route(&id))
+                .dedupe(format!("application:{id}:{key}"))
+                .payload(serde_json::json!({ "application_id": id }));
+            match crate::notifications::record_if_enabled(c, &notification) {
+                Ok(Some(row)) => news.push(row),
+                Ok(None) => {}
+                Err(error) => log::debug!("application notification: {error}"),
+            }
+        }
+        Ok(news)
+    })
+    .await
+}
+
+/// Check the organisation's signature on received feedback against the keys
+/// its domain lists, over exactly the record received. A check that cannot
+/// run now (no answer from the domain) stays unchecked and is tried again;
+/// nothing is called verified without it.
+async fn check_signature(ctx: Ctx<'_>, id: &str) {
+    use alexandria_verify::org::{self, OrgProof};
+    let lookup = id.to_string();
+    let Ok(Some((record, proof))) = ctx
+        .db("applications.signature", move |c| {
+            messages::unchecked_signature(c, &lookup)
+        })
+        .await
+    else {
+        return;
+    };
+    let lookup = id.to_string();
+    let expected: Option<String> = ctx
+        .db("applications.signature.domain", move |c| {
+            c.query_row(
+                "SELECT o.domain FROM applications a JOIN opportunities o ON o.id = a.opportunity_id \
+                 WHERE a.id = ?1",
+                [&lookup],
+                |r| r.get(0),
+            )
+            .or(Ok(None))
+            .map_err(|e: rusqlite::Error| e.to_string())
+        })
+        .await
+        .unwrap_or(None);
+    let checked = 'check: {
+        // A proof that does not parse, or names no domain, is not the
+        // organisation's.
+        let Ok(proof) = serde_json::from_value::<OrgProof>(proof) else {
+            break 'check messages::Checked::Failed;
+        };
+        let Ok(domain) = org::normalise_domain(&proof.domain) else {
+            break 'check messages::Checked::Failed;
+        };
+        if record.get("format").and_then(serde_json::Value::as_str) != Some(RECORD_FORMAT)
+            || expected.is_some_and(|e| e != domain)
+        {
+            break 'check messages::Checked::Failed;
+        }
+        let Ok(descriptor) = crate::org_trust::refresh_descriptor_for(
+            ctx.executor,
+            ctx.workload,
+            ctx.lease.clone(),
+            &domain,
+            &[proof.verification_method.as_str()],
+        )
+        .await
+        else {
+            // The domain did not answer: leave it unchecked for next time.
+            return;
+        };
+        match org::verify(&record, &proof, &descriptor) {
+            Ok(()) => messages::Checked::Verified {
+                name: descriptor.name.clone(),
+                domain,
+                criteria: messages::criteria(
+                    &serde_json::from_value::<Vec<portal::FeedbackCriterionWire>>(
+                        record["criteria"].clone(),
+                    )
+                    .unwrap_or_default(),
+                ),
+            },
+            Err(_) => messages::Checked::Failed,
+        }
+    };
+    let id = id.to_string();
+    let _ = ctx
+        .db("applications.signature.keep", move |c| {
+            messages::set_signature(c, &id, &checked)
+        })
+        .await;
+}
+
+/// The format of the interview record an organisation signs.
+pub const RECORD_FORMAT: &str = "alexandria-interview-feedback-v1";
+
+/// Follow every sent application on a discovery pass. Answers the inbox
+/// rows recorded, for the caller to announce.
+pub(crate) async fn follow_all(ctx: Ctx<'_>) -> News {
+    let Ok(ids) = ctx.db("applications.followed", messages::followed).await else {
+        return News::new();
+    };
+    let mut news = News::new();
+    for id in ids {
+        match sync(ctx, &id).await {
+            Ok((_, found)) => news.extend(found),
+            Err(error) => log::debug!("application follow-up: {error}"),
+        }
+    }
+    news
+}
+
+/// Report that the employer did not join a booked interview whose start has
+/// passed. One report per interview; nothing is kept unless Cloud records it.
+pub(crate) async fn report_no_show(
+    ctx: Ctx<'_>,
+    id: &str,
+    round_id: &str,
+) -> Result<ApplicationDetail, String> {
+    let held = ctx.held(id).await?;
+    require(&held, &[ApplicationState::Submitted])?;
+    let round: Uuid = round_id
+        .parse()
+        .map_err(|_| errors::WRONG_STATE.to_string())?;
+    let (id2, round2, at) = (id.to_string(), round.to_string(), now());
+    let title = ctx
+        .db("applications.no_show.check", move |c| {
+            if !messages::no_show_reportable(c, &id2, &round2, &at) {
+                return Err(errors::WRONG_STATE.to_string());
+            }
+            Ok(messages::rounds(c, &id2)?
+                .into_iter()
+                .find(|r| r.round_id == round2)
+                .map(|r| r.title)
+                .unwrap_or_default())
+        })
+        .await?;
+    let recorded_at = portal(&held).report_no_show(round).await.map_err(code)?;
+    let (id2, round2) = (id.to_string(), round.to_string());
+    ctx.db("applications.no_show.keep", move |c| {
+        messages::record_no_show(c, &id2, &round2, &title, &recorded_at)
+    })
+    .await?;
     ctx.detail(id).await
+}
+
+/// The learning plan from received feedback, worked out on this device.
+pub(crate) async fn learning_plan(ctx: Ctx<'_>, id: &str) -> Result<LearningPlan, String> {
+    let (id, at) = (id.to_string(), now());
+    ctx.db("applications.plan", move |c| messages::plan(c, &id, &at))
+        .await
+}
+
+/// Remember that the learner made a plan from the feedback.
+pub(crate) async fn plan_made(ctx: Ctx<'_>, id: &str) -> Result<(), String> {
+    let (id, at) = (id.to_string(), now());
+    ctx.db("applications.plan.made", move |c| {
+        messages::mark_plan_made(c, &id, &at)
+    })
+    .await
+}
+
+/// Mark every message on the application read.
+pub(crate) async fn messages_read(ctx: Ctx<'_>, id: &str) -> Result<(), String> {
+    let (id, at) = (id.to_string(), now());
+    ctx.db("applications.messages.read", move |c| {
+        messages::mark_read(c, &id, &at)
+    })
+    .await
 }
 
 /// Every pending withdrawal and stopped share, retried. Runs on each

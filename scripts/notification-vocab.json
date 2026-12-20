@@ -16,6 +16,11 @@
     "guardian_approval_allowed",
     "guardian_approval_declined",
     "guardian_approval_withdrawn",
+    "application_stage_changed",
+    "application_notice",
+    "application_closed",
+    "interview_feedback_sent",
+    "interview_feedback_overdue",
     "generic"
   ],
   "notification_sources": [

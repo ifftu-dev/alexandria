@@ -29,6 +29,10 @@ pub enum PortalError {
     /// Cloud refused the change in the application's current state.
     #[error("application can no longer do that")]
     Refused,
+    /// Cloud already holds what the change would make (a 409 other than a
+    /// revision conflict).
+    #[error("application already has that")]
+    Conflict,
     /// Cloud does not know the application (or no longer lets it be read).
     #[error("application not found")]
     Gone,
@@ -76,7 +80,118 @@ pub struct TimelineReply {
     pub submitted_at: Option<String>,
     pub current_stage: Stage,
     #[serde(default)]
-    pub events: Vec<ApplicationEvent>,
+    pub events: Vec<TimelineEvent>,
+}
+
+/// One timeline entry: a `milestone` (the learner's own step or a public
+/// stage, by Cloud's fixed label) or a `notice` the employer published.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TimelineEvent {
+    #[serde(default)]
+    pub kind: String,
+    pub label: String,
+    #[serde(default)]
+    pub detail: Option<String>,
+    #[serde(default)]
+    pub category: Option<String>,
+    pub at: String,
+}
+
+impl From<&TimelineEvent> for ApplicationEvent {
+    fn from(e: &TimelineEvent) -> Self {
+        Self {
+            label: e.label.clone(),
+            detail: e.detail.clone(),
+            at: e.at.clone(),
+        }
+    }
+}
+
+/// Events in the shape the application keeps.
+pub fn kept_events(events: &[TimelineEvent]) -> Vec<ApplicationEvent> {
+    events.iter().map(ApplicationEvent::from).collect()
+}
+
+/// One criterion of sent feedback, as Cloud sends it.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FeedbackCriterionWire {
+    pub skill_id: String,
+    #[serde(default)]
+    pub shown_level: Option<u8>,
+    #[serde(default)]
+    pub asked_level: Option<u8>,
+    #[serde(default)]
+    pub result: Option<String>,
+    pub evidence: String,
+}
+
+/// The organisation's signed interview record and its proof.
+#[derive(Debug, Clone, Deserialize)]
+pub struct SignedFeedbackWire {
+    pub record: Value,
+    pub proof: Value,
+}
+
+/// `POST /api/portal/interview-feedback`: the duty and, once sent, the
+/// feedback.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FeedbackReply {
+    pub sent: bool,
+    #[serde(default)]
+    pub sent_at: Option<String>,
+    #[serde(default = "default_working_days")]
+    pub working_days: u32,
+    #[serde(default)]
+    pub due_at: Option<String>,
+    #[serde(default)]
+    pub country: Option<String>,
+    #[serde(default)]
+    pub criteria: Vec<FeedbackCriterionWire>,
+    #[serde(default)]
+    pub signature: Option<SignedFeedbackWire>,
+}
+
+fn default_working_days() -> u32 {
+    5
+}
+
+/// One round of the portal schedule, reduced to what the application page
+/// uses.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RoundWire {
+    pub id: Uuid,
+    #[serde(default)]
+    pub title: String,
+    pub status: String,
+    #[serde(default)]
+    pub duration_minutes: i64,
+    #[serde(default)]
+    pub slots: Vec<SlotWire>,
+    #[serde(default)]
+    pub booked_slot_id: Option<Uuid>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SlotWire {
+    pub id: Uuid,
+    pub starts_at: String,
+}
+
+impl RoundWire {
+    /// The booked slot's start, when the round is booked to one this read
+    /// lists.
+    pub fn booked_start(&self) -> Option<&str> {
+        let booked = self.booked_slot_id?;
+        self.slots
+            .iter()
+            .find(|s| s.id == booked)
+            .map(|s| s.starts_at.as_str())
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -226,6 +341,38 @@ impl Portal<'_> {
         serde_json::from_value(value["items"].clone()).map_err(|_| PortalError::Unavailable)
     }
 
+    pub async fn feedback(&self) -> Result<FeedbackReply, PortalError> {
+        let value = self.post("interview-feedback", json!({})).await?;
+        serde_json::from_value(value).map_err(|_| PortalError::Unavailable)
+    }
+
+    /// The interview rounds of a submitted application.
+    pub async fn rounds(&self) -> Result<Vec<RoundWire>, PortalError> {
+        let value = self.post("schedule", json!({"action": "read"})).await?;
+        Ok(value["rounds"]
+            .as_array()
+            .map(|rounds| {
+                rounds
+                    .iter()
+                    .take(50)
+                    .filter_map(|r| serde_json::from_value(r.clone()).ok())
+                    .collect()
+            })
+            .unwrap_or_default())
+    }
+
+    /// Report that the employer did not join a booked round. Answers when
+    /// Cloud recorded it.
+    pub async fn report_no_show(&self, round_id: Uuid) -> Result<String, PortalError> {
+        let value = self
+            .post("interview-no-show", json!({"roundId": round_id}))
+            .await?;
+        value["recordedAt"]
+            .as_str()
+            .map(str::to_string)
+            .ok_or(PortalError::Unavailable)
+    }
+
     pub async fn revoke(&self, request_key: Uuid, id: Uuid) -> Result<Uuid, PortalError> {
         let value = self
             .post(
@@ -290,15 +437,14 @@ async fn post(origin: &str, path: &str, body: &Value) -> Result<Value, PortalErr
     let value: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
     match status {
         s if s.is_success() => Ok(value),
-        StatusCode::NOT_FOUND => Err(PortalError::Gone),
+        StatusCode::NOT_FOUND | StatusCode::GONE => Err(PortalError::Gone),
         StatusCode::CONFLICT if value["code"] == "revision_conflict" => {
             Err(PortalError::RevisionConflict {
                 current: value["currentRevision"].as_i64(),
             })
         }
-        StatusCode::CONFLICT | StatusCode::BAD_REQUEST | StatusCode::UNPROCESSABLE_ENTITY => {
-            Err(PortalError::Refused)
-        }
+        StatusCode::CONFLICT => Err(PortalError::Conflict),
+        StatusCode::BAD_REQUEST | StatusCode::UNPROCESSABLE_ENTITY => Err(PortalError::Refused),
         _ => Err(PortalError::Unavailable),
     }
 }

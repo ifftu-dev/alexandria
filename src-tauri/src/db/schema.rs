@@ -292,6 +292,10 @@ pub const MIGRATIONS: &[(i64, &str, &str)] = &[
     // Applications to Cloud listings, their private tokens and credential
     // shares. Device-local; never synced. See `crate::applications`.
     (88, "applications", include_str!("applications.sql")),
+    // Messages, feedback, interview rounds and no-show reports of those
+    // applications. Device-local; never synced. See
+    // `crate::applications::messages`.
+    (89, "hiring_messages", include_str!("hiring_messages.sql")),
 ];
 
 const MIGRATION_060_INTERVIEW_CONSENT_PROVENANCE: &str = r#"

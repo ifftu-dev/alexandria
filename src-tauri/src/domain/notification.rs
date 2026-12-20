@@ -34,6 +34,16 @@ vocabulary! {
         GuardianApprovalDeclined => "guardian_approval_declined",
         /// A guardian withdrew what they had allowed (ward's device).
         GuardianApprovalWithdrawn => "guardian_approval_withdrawn",
+        /// An application this device sent moved to another public stage.
+        ApplicationStageChanged => "application_stage_changed",
+        /// The employer published a change notice on an applied-to listing.
+        ApplicationNotice => "application_notice",
+        /// The employer closed an application this device sent.
+        ApplicationClosed => "application_closed",
+        /// Written feedback after an interview arrived.
+        InterviewFeedbackSent => "interview_feedback_sent",
+        /// Written feedback after an interview is past its deadline.
+        InterviewFeedbackOverdue => "interview_feedback_overdue",
         /// The fallback for a stored kind this build does not know.
         Generic => "generic",
     }

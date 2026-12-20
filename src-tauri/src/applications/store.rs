@@ -256,12 +256,16 @@ pub fn stages(listing: &Value) -> Vec<PlannedStage> {
 
 pub fn detail(conn: &Connection, id: &str) -> Result<ApplicationDetail> {
     let held = held(conn, id)?;
+    let now = crate::clock::now_rfc3339();
     Ok(ApplicationDetail {
         stages: stages(&held.listing),
         questions: questions(&held.listing),
         shares: shares(conn, id)?.into_iter().map(|s| s.share).collect(),
         form: held.form,
         events: held.events,
+        messages: super::messages::list(conn, id)?,
+        feedback: super::messages::feedback(conn, id, &now)?,
+        rounds: super::messages::rounds(conn, id)?,
         application: held.application,
     })
 }

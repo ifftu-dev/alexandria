@@ -8,7 +8,7 @@ use crate::credentials::Issuer;
 use crate::db::executor::DatabaseWorkload;
 use crate::domain::application::{
     Application, ApplicationDetail, ApplicationForm, ApplicationShare, EmployerViewPreview,
-    SharePreview,
+    LearningPlan, SharePreview,
 };
 use crate::profile::scope::ProfileState as State;
 use crate::AppState;
@@ -184,13 +184,60 @@ pub async fn application_withdraw(
     applications::withdraw(ctx, &id).await
 }
 
+/// Retry what waits, then read the application's stage, messages, rounds and
+/// feedback. New events also become inbox rows, announced here.
 #[tauri::command]
 pub async fn application_sync(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     id: String,
 ) -> Result<ApplicationDetail, String> {
+    let lease = state.profile_lease();
     ctx!(state, ctx);
-    applications::sync(ctx, &id).await
+    let (detail, news) = applications::sync(ctx, &id).await?;
+    for row in &news {
+        crate::notifications::announce(&app, lease.session_id(), row);
+    }
+    Ok(detail)
+}
+
+/// Report that the employer did not join a booked interview.
+#[tauri::command]
+pub async fn application_report_no_show(
+    state: State<'_, AppState>,
+    id: String,
+    round_id: String,
+) -> Result<ApplicationDetail, String> {
+    ctx!(state, ctx);
+    applications::report_no_show(ctx, &id, &round_id).await
+}
+
+/// The learning plan from received feedback, computed on this device.
+#[tauri::command]
+pub async fn application_learning_plan(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<LearningPlan, String> {
+    ctx!(state, ctx);
+    applications::learning_plan(ctx, &id).await
+}
+
+#[tauri::command]
+pub async fn application_learning_plan_made(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<(), String> {
+    ctx!(state, ctx);
+    applications::plan_made(ctx, &id).await
+}
+
+#[tauri::command]
+pub async fn application_messages_read(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<(), String> {
+    ctx!(state, ctx);
+    applications::messages_read(ctx, &id).await
 }
 
 #[cfg(test)]
