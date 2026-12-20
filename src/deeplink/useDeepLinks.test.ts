@@ -13,6 +13,18 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('./confirmInterviewLink', () => ({ confirmInterviewLink: mocks.confirm }))
 
+const opportunity = vi.hoisted(() => ({
+  check: { cloud_origin: 'https://jobs.example', host: 'jobs.example', network_cloud: false, opportunity_id: null as string | null },
+  staged: [] as unknown[],
+}))
+vi.mock('@/composables/useOpportunities', () => ({
+  OPENING_PATH: '/opportunities/open',
+  useOpportunities: () => ({
+    checkLink: async () => opportunity.check,
+    stage: (request: unknown) => { opportunity.staged.push(request) },
+  }),
+}))
+
 vi.mock('@/composables/useLocalApi', () => ({ useLocalApi: () => ({ invoke: mocks.invoke }) }))
 
 vi.mock('@/router', () => ({ default: { push: mocks.push, resolve: mocks.resolve, currentRoute: mocks.currentRoute, beforeResolve: () => () => {} } }))
@@ -273,4 +285,42 @@ it('does not navigate a decrypted tap returned after the profile session changes
   finish({ ...tap, route: '/credentials/private-A' })
   await opening
   expect(mocks.push).not.toHaveBeenCalled()
+})
+
+describe('opportunity links', () => {
+  const LINK = 'alexandria://opportunity?cloud=https%3A%2F%2Fjobs.example&org=o-1&listing=l-1'
+
+  beforeEach(() => {
+    opportunity.check = { cloud_origin: 'https://jobs.example', host: 'jobs.example', network_cloud: false, opportunity_id: null }
+    opportunity.staged.length = 0
+  })
+
+  it('asks before reading from a Cloud other than the network one, naming its host', async () => {
+    const links = await fresh()
+    mocks.unlocked.value = true
+    mocks.confirm.mockResolvedValue(false)
+    await links.openLink(LINK)
+    expect(mocks.confirm).toHaveBeenCalledExactlyOnceWith('jobs.example', 'opportunity')
+    expect(opportunity.staged).toHaveLength(0)
+    expect(mocks.push).not.toHaveBeenCalled()
+  })
+
+  it('opens the network Cloud at once and keeps the token out of the route', async () => {
+    const links = await fresh()
+    mocks.unlocked.value = true
+    opportunity.check.network_cloud = true
+    await links.openLink(`${LINK}#secret-token`)
+    expect(mocks.confirm).not.toHaveBeenCalled()
+    expect(opportunity.staged).toEqual([{ cloud: 'https://jobs.example', org: 'o-1', listing: 'l-1', invite: 'secret-token', source: 'link' }])
+    expect(mocks.push).toHaveBeenCalledExactlyOnceWith('/opportunities/open')
+  })
+
+  it('goes straight to a listing this device already holds', async () => {
+    const links = await fresh()
+    mocks.unlocked.value = true
+    opportunity.check.opportunity_id = 'opp-1'
+    await links.openLink(LINK)
+    expect(mocks.confirm).not.toHaveBeenCalled()
+    expect(mocks.push).toHaveBeenCalledExactlyOnceWith('/opportunities/opp-1')
+  })
 })
