@@ -220,7 +220,7 @@ function closeApply() {
         <span class="op-pill op-pill--pay"><strong>{{ pay }}</strong></span>
         <span v-if="item.closes_at" class="op-pill" :class="{ 'line-through': closed }">{{ t('opportunities.page.closes', { date: shortDate(item.closes_at, locale) }) }}</span>
         <span v-if="effort" class="op-pill">{{ effort }}</span>
-        <span v-if="item.start_date" class="op-pill">{{ t('opportunities.page.starts', { date: item.start_date }) }}</span>
+        <span v-if="item.start_date" class="op-pill">{{ t('opportunities.page.starts', { date: shortDate(item.start_date, locale) }) }}</span>
         <span v-if="item.native_requirements" class="op-pill">
           <svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" /></svg>
           {{ item.native_requirements }}
