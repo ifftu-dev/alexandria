@@ -785,7 +785,7 @@ async function loadHome() {
               </p>
               <BloomSteps class="mt-2" size="sm" :earned="bloom.earned(t.goal_skill_ids[0])" :aim="bloom.aim(t.goal_skill_ids[0])" />
             </template>
-            <p v-if="goalPaths[t.id]" class="mt-2 truncate text-xs" :class="pathDone(goalPaths[t.id]) ? 'text-success' : 'text-muted-foreground'">
+            <p v-if="goalPaths[t.id]" class="mt-2 truncate text-xs" :class="pathDone(goalPaths[t.id]) ? 'text-success-text' : 'text-muted-foreground'">
               {{ $t('dashboard.home.goals.progress', { earned: goalPaths[t.id]!.earned_count, total: goalPaths[t.id]!.total }) }}<template v-if="pathNext(goalPaths[t.id])"> · {{ $t('dashboard.home.goals.next', { name: pathNext(goalPaths[t.id]) }) }}</template><template v-else-if="pathDone(goalPaths[t.id])"> · {{ $t('dashboard.home.goals.ready') }}</template>
             </p>
           </div>

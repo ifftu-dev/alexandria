@@ -64,7 +64,7 @@ function quit() {
 
         <template v-if="movedTo">
           <div class="card p-5 mb-5 text-start">
-            <p class="text-sm text-success break-all">
+            <p class="text-sm text-success-text break-all">
               {{ $t('onboarding.incompatibleData.movedTo', { path: movedTo }) }}
             </p>
           </div>

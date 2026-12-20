@@ -323,7 +323,7 @@ async function load() {
                         class="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide"
                         :class="isTutorial(enrollment.course_id)
                           ? 'bg-purple-500/10 text-purple-400'
-                          : 'bg-primary/10 text-primary'"
+                          : 'bg-primary/10 text-primary-text'"
                       >
                         {{ kindLabel(enrollment.course_id) }}
                       </span>
@@ -397,7 +397,7 @@ async function load() {
                       class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors"
                       :class="enrollment.completed_at
                         ? 'bg-muted/30 text-muted-foreground group-hover:bg-muted/50'
-                        : 'bg-primary/10 text-primary group-hover:bg-primary/20'"
+                        : 'bg-primary/10 text-primary-text group-hover:bg-primary/20'"
                     >
                       {{ enrollment.completed_at
                         ? (isTutorial(enrollment.course_id) ? $t('courses.dashboard.rewatchTutorial') : $t('courses.dashboard.reviewCourse'))

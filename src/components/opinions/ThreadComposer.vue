@@ -36,7 +36,7 @@ function submit() {
 <template>
   <form class="space-y-4" @submit.prevent="submit">
     <div class="flex gap-2" role="group" :aria-label="$t('opinions.threads.postType')">
-      <button v-for="k in (['text', 'link', 'video'] as const)" :key="k" type="button" class="rounded-lg px-3 py-1.5 text-xs font-medium" :class="kind === k ? 'bg-primary/10 text-primary' : 'bg-muted/50 text-muted-foreground'" :aria-pressed="kind === k" @click="kind = k">{{ $t(`opinions.threads.${k}`) }}</button>
+      <button v-for="k in (['text', 'link', 'video'] as const)" :key="k" type="button" class="rounded-lg px-3 py-1.5 text-xs font-medium" :class="kind === k ? 'bg-primary/10 text-primary-text' : 'bg-muted/50 text-muted-foreground'" :aria-pressed="kind === k" @click="kind = k">{{ $t(`opinions.threads.${k}`) }}</button>
     </div>
     <label class="block text-sm">{{ $t('opinions.threads.titleLabel') }}<input v-model="title" required maxlength="300" class="input mt-1 w-full" /></label>
     <label v-if="kind === 'link'" class="block text-sm">{{ $t('opinions.threads.linkLabel') }}<input v-model="link" required type="url" placeholder="https://" class="input mt-1 w-full" /></label>

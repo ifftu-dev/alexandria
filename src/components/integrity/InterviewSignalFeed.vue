@@ -46,7 +46,7 @@ const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: '2-dig
         <p class="text-xs leading-relaxed text-muted-foreground">{{ $t('sentinel.trust.live.hint') }}</p>
         <AppButton size="xs" variant="outline" data-testid="mark-live-segment" @click="$emit('live')">{{ $t('sentinel.trust.live.mark') }}</AppButton>
       </div>
-      <p v-if="liveMarkedAt" class="mt-1 text-xs text-success">{{ $t('sentinel.trust.live.marked', { time: clock(liveMarkedAt) }) }}</p>
+      <p v-if="liveMarkedAt" class="mt-1 text-xs text-success-text">{{ $t('sentinel.trust.live.marked', { time: clock(liveMarkedAt) }) }}</p>
     </div>
     <ul class="space-y-1.5">
       <li

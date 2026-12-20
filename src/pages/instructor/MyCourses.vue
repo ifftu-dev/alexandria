@@ -123,7 +123,7 @@ onMounted(async () => {
         :key="f"
         type="button"
         class="min-h-8 rounded-full border px-3 text-xs font-medium"
-        :class="filter === f ? 'border-primary bg-primary/10 text-primary' : 'border-border text-muted-foreground hover:text-foreground'"
+        :class="filter === f ? 'border-primary bg-primary/10 text-primary-text' : 'border-border text-muted-foreground hover:text-foreground'"
         :aria-pressed="filter === f"
         @click="filter = f"
       >{{ $t('instructor.myCourses.filter.' + f, { count: countFor(f) }) }}</button>

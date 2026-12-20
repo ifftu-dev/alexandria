@@ -760,7 +760,7 @@ function peerInitials(nodeId: string): string {
           <TransitionGroup name="motion-rise">
             <div v-for="(msg, i) in chatMessages" :key="i" data-call-message class="rounded-lg p-3" :class="msg.sender === 'self' ? 'ms-6 bg-primary/10' : 'me-6 bg-muted'">
               <p class="flex items-center gap-2 text-xs">
-                <span class="font-semibold" :class="msg.sender === 'self' ? 'text-primary' : 'text-foreground'">{{ msg.sender === 'self' ? $t('tutoring.session.you') : (msg.sender_name || peerDisplayName(msg.sender)) }}</span>
+                <span class="font-semibold" :class="msg.sender === 'self' ? 'text-primary-text' : 'text-foreground'">{{ msg.sender === 'self' ? $t('tutoring.session.you') : (msg.sender_name || peerDisplayName(msg.sender)) }}</span>
                 <span class="text-muted-foreground">{{ formatChatTime(msg.timestamp) }}</span>
               </p>
               <p class="mt-1 whitespace-pre-wrap break-words text-sm text-foreground">{{ msg.text }}</p>

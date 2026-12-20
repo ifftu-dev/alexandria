@@ -36,7 +36,7 @@ function handsOver(person: InterviewParticipant) {
   <ul class="divide-y divide-border">
     <li v-for="person in participants" :key="person.id" data-testid="consent-row" class="py-2.5">
       <div class="flex items-start gap-3">
-        <span aria-hidden="true" class="grid size-10 shrink-0 place-items-center rounded-full bg-primary/10 text-sm font-semibold text-primary">{{ initials(person.display_name) }}</span>
+        <span aria-hidden="true" class="grid size-10 shrink-0 place-items-center rounded-full bg-primary/10 text-sm font-semibold text-primary-text">{{ initials(person.display_name) }}</span>
         <div class="min-w-0 flex-1">
           <p class="truncate text-sm font-semibold text-foreground">
             {{ person.display_name }}<span v-if="person.id === ownId" class="font-normal text-muted-foreground"> · {{ $t('interviews.live.you') }}</span>
@@ -49,7 +49,7 @@ function handsOver(person: InterviewParticipant) {
             <li v-for="choice in choicesFor(person, { panelSeat, sentinelEnabled })" :key="choice"
               class="rounded-full border px-2 py-0.5"
               :class="{
-                'border-success/40 text-success': choiceState(person, choice) === 'on',
+                'border-success/40 text-success-text': choiceState(person, choice) === 'on',
                 'border-border text-muted-foreground': choiceState(person, choice) === 'declined',
                 'border-dashed border-warning/60 text-warning-text': choiceState(person, choice) === 'unanswered',
               }">

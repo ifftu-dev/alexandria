@@ -169,7 +169,7 @@ async function completeReviewerPreview() {
                   class="rounded border px-2 py-1 text-xs"
                   :class="
                     selectedLevels[criterion.id] === level.id
-                      ? 'border-primary bg-primary/10 text-primary'
+                      ? 'border-primary bg-primary/10 text-primary-text'
                       : 'border-border bg-background text-foreground'
                   "
                   @click="selectedLevels = { ...selectedLevels, [criterion.id]: level.id }"

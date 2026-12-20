@@ -92,7 +92,7 @@ const analytics = computed(() =>
             :aria-pressed="prefs.analyticsWindowDays.value === days"
             class="pressable min-h-9 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors duration-(--duration-fast)"
             :class="prefs.analyticsWindowDays.value === days
-              ? 'border-primary bg-primary/10 text-primary'
+              ? 'border-primary bg-primary/10 text-primary-text'
               : 'border-border bg-card text-foreground hover:bg-muted/40'"
             @click="prefs.setAnalyticsWindowDays(days)"
           >

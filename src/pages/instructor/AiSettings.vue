@@ -70,10 +70,10 @@ async function saveConnection() {
     <header><h1 class="text-2xl font-bold">{{ t('instructor.studio.aiSettings') }}</h1><p class="mt-2 text-sm text-muted-foreground">{{ t('instructor.studio.aiIntro') }}</p><p class="mt-2 text-sm text-muted-foreground">{{ t('instructor.studio.assistantMoved') }} <RouterLink to="/settings/assistants" class="text-primary hover:underline">{{ t('instructor.studio.openAssistantAccess') }}</RouterLink></p></header>
     <AppTabs v-model="tab" :tabs="[{ key: 'roles', label: t('instructor.studio.roles') }, { key: 'connections', label: t('instructor.studio.connections') }]" />
     <p v-if="error" role="alert" class="text-sm text-error">{{ error }}</p>
-    <p v-if="saved" role="status" class="text-sm text-success">{{ saved }}</p>
+    <p v-if="saved" role="status" class="text-sm text-success-text">{{ saved }}</p>
     <div v-if="tab === 'roles' && draft" class="grid gap-5 md:grid-cols-[220px_minmax(0,1fr)]">
       <nav :aria-label="t('instructor.studio.roles')" class="space-y-1">
-        <button v-for="role in draft.value.roles" :key="role.role" type="button" :aria-current="selectedRole === role.role ? 'true' : undefined" class="w-full rounded-lg px-4 py-3 text-start text-sm hover:bg-muted" :class="selectedRole === role.role ? 'bg-primary/10 text-primary font-semibold' : 'text-muted-foreground'" @click="selectedRole = role.role">{{ t(`instructor.studio.roleNames.${role.role}`) }}</button>
+        <button v-for="role in draft.value.roles" :key="role.role" type="button" :aria-current="selectedRole === role.role ? 'true' : undefined" class="w-full rounded-lg px-4 py-3 text-start text-sm hover:bg-muted" :class="selectedRole === role.role ? 'bg-primary/10 text-primary-text font-semibold' : 'text-muted-foreground'" @click="selectedRole = role.role">{{ t(`instructor.studio.roleNames.${role.role}`) }}</button>
       </nav>
       <form v-if="currentRole" class="rounded-xl border border-border bg-card p-6 space-y-5" @submit.prevent="saveRoles">
         <h2 class="text-lg font-semibold">{{ t(`instructor.studio.roleNames.${currentRole.role}`) }}</h2>

@@ -213,7 +213,7 @@ function closeApply() {
       <AppAlert v-if="closed" variant="info">
         {{ goal ? t('opportunities.page.closedWithGoal', { date: shortDate(item.closed_at, locale) }) : t('opportunities.page.closed', { date: shortDate(item.closed_at, locale) }) }}
       </AppAlert>
-      <p v-if="notice" role="status" class="text-sm text-success">{{ notice }}</p>
+      <p v-if="notice" role="status" class="text-sm text-success-text">{{ notice }}</p>
       <p v-if="actionError" role="alert" class="text-sm text-destructive">{{ actionError }}</p>
 
       <section class="flex flex-wrap items-center gap-1.5" :aria-label="t('opportunities.page.details')">

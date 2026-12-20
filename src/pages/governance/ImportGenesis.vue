@@ -188,7 +188,7 @@ onMounted(() => {
     <section v-if="defaultGenesis" class="rounded-xl border border-border bg-card p-5" data-testid="default-genesis">
       <div class="flex flex-wrap items-start justify-between gap-3">
         <h2 class="text-base font-semibold text-foreground">{{ $t('common.governanceGenesisImport.defaultNetwork') }}</h2>
-        <span class="rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">
+        <span class="rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary-text">
           {{ $t(defaultGenesis.pinned ? 'common.governanceGenesisImport.defaultPinned' : 'common.governanceGenesisImport.defaultAvailable') }}
         </span>
       </div>

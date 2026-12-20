@@ -89,7 +89,7 @@ function fontScaleLabel(s: UiFontScale): string {
               type="button"
               class="pressable selection-indicator rounded-lg border px-3 py-2 text-xs font-medium capitalize transition-colors"
               :class="theme === opt
-                ? 'border-primary bg-primary/10 text-primary'
+                ? 'border-primary bg-primary/10 text-primary-text'
                 : 'border-border bg-background text-muted-foreground hover:text-foreground'"
               :aria-pressed="theme === opt"
               :data-testid="`appearance-theme-${opt}`"
@@ -138,7 +138,7 @@ function fontScaleLabel(s: UiFontScale): string {
               type="button"
               class="pressable rounded-lg border px-3 py-2 text-xs font-medium transition-colors"
               :class="density === d
-                ? 'border-primary bg-primary/10 text-primary'
+                ? 'border-primary bg-primary/10 text-primary-text'
                 : 'border-border bg-background text-muted-foreground hover:text-foreground'"
               :aria-pressed="density === d"
               :data-testid="`appearance-density-${d}`"
@@ -159,7 +159,7 @@ function fontScaleLabel(s: UiFontScale): string {
               type="button"
               class="pressable rounded-lg border px-2.5 py-2 text-xs font-medium transition-colors"
               :class="fontScale === s
-                ? 'border-primary bg-primary/10 text-primary'
+                ? 'border-primary bg-primary/10 text-primary-text'
                 : 'border-border bg-background text-muted-foreground hover:text-foreground'"
               :aria-pressed="fontScale === s"
               :data-testid="`appearance-font-${s}`"
@@ -183,7 +183,7 @@ function fontScaleLabel(s: UiFontScale): string {
               type="button"
               class="pressable inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition-colors"
               :class="progressColor === c
-                ? 'border-primary bg-primary/10 text-primary'
+                ? 'border-primary bg-primary/10 text-primary-text'
                 : 'border-border bg-background text-muted-foreground hover:text-foreground'"
               :aria-pressed="progressColor === c"
               :data-testid="`appearance-progress-${c}`"
@@ -213,7 +213,7 @@ function fontScaleLabel(s: UiFontScale): string {
               type="button"
               class="pressable min-h-11 rounded-lg border px-3 py-2 text-xs font-medium transition-colors"
               :class="chatEntry === e
-                ? 'border-primary bg-primary/10 text-primary'
+                ? 'border-primary bg-primary/10 text-primary-text'
                 : 'border-border bg-background text-muted-foreground hover:text-foreground'"
               :aria-pressed="chatEntry === e"
               :data-testid="`appearance-chat-entry-${e}`"
@@ -268,7 +268,7 @@ function fontScaleLabel(s: UiFontScale): string {
           <div class="rounded-lg border border-border bg-background p-4 space-y-3">
             <div class="flex items-center justify-between gap-2">
               <h6 class="text-base font-semibold text-foreground">{{ t('settings.appearance.previewSampleHeading') }}</h6>
-              <span class="rounded-full bg-primary/15 px-2 py-0.5 text-xs font-medium text-primary">
+              <span class="rounded-full bg-primary/15 px-2 py-0.5 text-xs font-medium text-primary-text">
                 {{ t(`settings.appearance.accents.${accent}`) }}
               </span>
             </div>

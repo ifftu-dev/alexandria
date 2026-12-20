@@ -179,7 +179,7 @@ onMounted(() => {
 
               <template v-else>
                 <p class="act-title">{{ r.payload.organisation }}</p>
-                <p class="text-xs text-success">{{ t('organisations.badge.verified', { domain: r.payload.domain }) }}</p>
+                <p class="text-xs text-success-text">{{ t('organisations.badge.verified', { domain: r.payload.domain }) }}</p>
                 <p class="mt-1.5">{{ t('organisations.requests.access.purpose', { purpose: r.payload.purpose }) }}</p>
                 <template v-if="r.payload.skills.length">
                   <p class="mt-1.5 font-medium text-foreground">{{ t('guardian.requests.grant.skills') }}</p>
@@ -226,7 +226,7 @@ onMounted(() => {
       <p class="mt-4 text-xs font-medium text-muted-foreground">{{ t('guardian.requests.answered') }}</p>
       <ul class="mt-1 divide-y divide-border">
         <li v-for="r in answered" :key="r.id" :ref="(el) => rowRef(r.id, el)" class="py-2" data-guardian-request>
-          <p class="act-record" :class="r.status === 'approved' ? 'text-success' : 'text-muted-foreground'">
+          <p class="act-record" :class="r.status === 'approved' ? 'text-success-text' : 'text-muted-foreground'">
             <svg v-if="r.status === 'approved'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7" /></svg>
             <svg v-else-if="r.status === 'declined'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M6 18L18 6" /></svg>
             <svg v-else-if="r.status === 'expired'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9" /></svg>

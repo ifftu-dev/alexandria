@@ -76,7 +76,7 @@ const emit = defineEmits<{
     <button
       v-if="actions.includes('share') && canShareScreen"
       class="relative grid h-11 w-11 place-items-center rounded-full border pressable disabled:cursor-wait disabled:opacity-60"
-      :class="screenSharing ? 'border-primary bg-primary/10 text-primary' : 'border-border bg-muted text-foreground hover:bg-border/70'"
+      :class="screenSharing ? 'border-primary bg-primary/10 text-primary-text' : 'border-border bg-muted text-foreground hover:bg-border/70'"
       :title="$t(screenSharing ? 'interviews.shell.stopShare' : 'tutoring.controls.share')"
       :disabled="busy"
       @click="emit('toggleScreenShare')"

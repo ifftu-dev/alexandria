@@ -287,7 +287,7 @@ async function saveDraft() {
       </div>
     </div>
 
-    <p v-if="statusMessage" class="text-xs text-success" role="status" aria-live="polite" data-testid="widget-status">
+    <p v-if="statusMessage" class="text-xs text-success-text" role="status" aria-live="polite" data-testid="widget-status">
       {{ statusMessage }}
     </p>
   </section>

@@ -669,7 +669,7 @@ async function resetRoleDefaults() {
               </button>
               <button
                 type="button" class="row-control"
-                :class="{ 'text-primary bg-primary/10': row.hidden }"
+                :class="{ 'text-primary-text bg-primary/10': row.hidden }"
                 :aria-label="t(row.hidden ? 'settings.navigation.showItem' : 'settings.navigation.hideItem') + ' · ' + row.label"
                 :title="t(row.hidden ? 'settings.navigation.showItem' : 'settings.navigation.hideItem')"
                 :data-testid="group.prefix + '-toggle-' + row.id"
@@ -696,7 +696,7 @@ async function resetRoleDefaults() {
               type="button"
               class="pressable max-md:min-h-11 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors"
               :class="draft.topBarPinned.includes(dest.id)
-                ? 'border-primary bg-primary/10 text-primary'
+                ? 'border-primary bg-primary/10 text-primary-text'
                 : 'border-border bg-background text-muted-foreground hover:text-foreground'"
               :disabled="!draft.topBarPinned.includes(dest.id) && draft.topBarPinned.length >= TOPBAR_PIN_MAX"
               :aria-pressed="draft.topBarPinned.includes(dest.id)"
@@ -737,7 +737,7 @@ async function resetRoleDefaults() {
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div role="status" class="text-xs text-muted-foreground">
           <span v-if="isDirty" class="font-medium text-foreground">{{ t('settings.navigation.unsavedChanges') }}</span>
-          <span v-else-if="savedNotice" class="font-medium text-success">{{ t('settings.navigation.savedBanner') }}</span>
+          <span v-else-if="savedNotice" class="font-medium text-success-text">{{ t('settings.navigation.savedBanner') }}</span>
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <AppButton

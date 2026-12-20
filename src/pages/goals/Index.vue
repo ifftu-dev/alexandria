@@ -326,7 +326,7 @@ async function closeAddGoal() {
             <p v-if="nextStep(paths[t.id])" class="mt-1 truncate text-xs text-primary">
               {{ $t('goals.index.nextStep', { name: nextStep(paths[t.id]) }) }}
             </p>
-            <p v-else class="mt-1 text-xs text-success">{{ $t('goals.index.allCleared') }}</p>
+            <p v-else class="mt-1 text-xs text-success-text">{{ $t('goals.index.allCleared') }}</p>
           </div>
         </div>
 
@@ -374,11 +374,11 @@ async function closeAddGoal() {
 
       <!-- Step 2: optionally add/change skills (self-made claims) -->
       <div v-else>
-        <p role="status" class="mb-3 text-sm font-medium text-success">{{ addedNotice }}</p>
+        <p role="status" class="mb-3 text-sm font-medium text-success-text">{{ addedNotice }}</p>
         <p class="mb-1 text-sm text-muted-foreground">{{ $t('goals.index.updateSkillsIntro') }}</p>
         <p class="mb-4 text-xs text-muted-foreground/80">{{ $t('goals.index.updateSkillsSelfMade') }}</p>
         <SkillBootstrapPanel @claimed="onSkillsClaimed" />
-        <p v-if="skillsClaimed > 0" class="mt-3 text-xs text-success">
+        <p v-if="skillsClaimed > 0" class="mt-3 text-xs text-success-text">
           {{ $t('goals.index.skillsClaimed', { count: skillsClaimed }, skillsClaimed) }}
         </p>
         <div class="mt-5 flex justify-end">

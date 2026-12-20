@@ -740,7 +740,7 @@ function onSectionClick(s: SectionMeta) {
                       type="button"
                       class="min-h-11 flex-1 rounded-md border px-2 py-1 text-xs font-medium transition-colors md:min-h-0 md:text-[11px]"
                       :class="showFavoritesOnly
-                        ? 'border-primary bg-primary/10 text-primary'
+                        ? 'border-primary bg-primary/10 text-primary-text'
                         : 'border-border text-muted-foreground hover:text-foreground'"
                       :aria-pressed="showFavoritesOnly"
                       data-testid="hub-filter-favorites"
@@ -787,7 +787,7 @@ function onSectionClick(s: SectionMeta) {
                         <span
                           v-for="kw in matchedKeywords(s)"
                           :key="kw"
-                          class="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] text-primary"
+                          class="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] text-primary-text"
                         >{{ kw }}</span>
                       </span>
                     </span>
@@ -856,7 +856,7 @@ function onSectionClick(s: SectionMeta) {
                         v-for="m in r.matched_settings"
                         :key="m.key"
                         type="button"
-                        class="settings-setting-chip pressable rounded bg-primary/10 px-1.5 py-0.5 text-[10px] text-primary hover:bg-primary/20"
+                        class="settings-setting-chip pressable rounded bg-primary/10 px-1.5 py-0.5 text-[10px] text-primary-text hover:bg-primary/20"
                         :aria-label="$t('plugins.settingsPage.openSetting', { setting: m.label, plugin: r.name })"
                         @click="openPluginSettings(r.plugin_cid, m.key)"
                       >{{ m.label }}</button>

@@ -463,7 +463,7 @@ onUnmounted(() => { generation++ })
           </div>
         </details>
       </div>
-      <p v-if="g.allowedBy" class="text-xs text-success" data-testid="grant-allowed-by">
+      <p v-if="g.allowedBy" class="text-xs text-success-text" data-testid="grant-allowed-by">
         {{ t('organisations.access.allowedBy', { guardian: g.allowedBy, date: when(g.grantedAt) }) }}
       </p>
       <p class="text-xs text-muted-foreground">
