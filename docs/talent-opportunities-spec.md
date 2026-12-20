@@ -65,6 +65,10 @@ All of this is core, AGPL app behaviour. It sits on the core side of [enterprise
 27. As a learner, I want my learning plan computed on my device and never shown to the employer.
 28. As a learner using any of the nine app languages, I want all of this in my language.
 29. As a learner on any of the five platforms, I want the same behaviour, and a plain statement where my device cannot do something.
+30. As a learner, I want Opportunities as its own item in the sidebar, and on my phone in More unless I pin it to the tab bar, so that I can find openings without going through Goals or Settings (decision T551).
+31. As a learner aged 16 or 17, I want to see openings and prepare an application, and to have my guardian approve exactly what will be sent before it goes, so that I can apply with my guardian's knowledge (decision T550).
+32. As a guardian, I want to see the opening and exactly what my child's application will send before I approve it, so that I know what an employer will receive.
+33. As a learner under 16, I want an opportunity link to tell me politely that openings are not available on my profile yet, so that I am not left on a broken screen (decision T550).
 
 ## Implementation Decisions
 
@@ -77,6 +81,11 @@ All of this is core, AGPL app behaviour. It sits on the core side of [enterprise
 - **Background discovery.** Application updates are found by the existing discovery loop (`notifications_discover`), which reads each held application through the portal with its token. Desktop finds them while running; phones find them on resume and in granted background time. Push for application events needs the Cloud change listed below; until it lands, polling is the path and the inbox is complete without push.
 - **Migrations.** The latest migration on main is 86. This spec adds 87 to 91. The project is pre-launch with disposable data, so there are no data migrations.
 - **Mocks first.** Screen work follows the approved mocks (ticket 02, approved 2026-12-20).
+- **Age rules** (decision T550). The app recomputes age from the birthdate on the device at every unlock, as it does for guardian activation; nothing about age is stored or sent.
+  - **Under 16**: the profile has no Opportunities. There is no sidebar or More item, no Openings in Settings → Organisations, and no opportunity, goal of kind `opportunity` or application can be created. An `opportunity` link opens a plain screen, "Openings aren't available on this profile yet", with a way back, and contacts nobody. Opportunities already on the device from before stay hidden, not deleted.
+  - **16 and 17**: everything in this spec is available, except that each application is sent only after guardian approval (section 3). Opening, reading, making a goal, computing a gap and withdrawing need no approval.
+  - **What Cloud sees.** Cloud never receives a birthdate, an age, a guardian's identity or an approval. It sees the same draft, staged shares and submission as for any applicant, and the submission arrives only after approval. Cloud needs no change for the age rules.
+- **Navigation** (decision T551). Opportunities is its own top-level destination in the learner and parent sidebars, after Goals, and can be hidden or reordered like every other sidebar item. On a phone it is not in the default tab bar: it is listed on the More page with the other destinations, and the learner can pin it to the tab bar through the existing tab bar settings. Application pages open under it.
 - **Skill levels.** Every per-skill level is drawn with the existing six-step bar, `src/components/skills/BloomSteps.vue`, not a continuous bar or a percentage.
 
 ### 1. Opportunity
@@ -88,8 +97,8 @@ All of this is core, AGPL app behaviour. It sits on the core side of [enterprise
 - The opportunity page shows, top to bottom: title, organisation, verification level, pay range (or the stated basis for unpaid, cofounder or equity-only roles, decision T475), location, schedule, closing date, effort estimate and any native-app requirement; the recruitment process and its stages; the skills asked for, grouped as the employer grouped them ("any 2 of these 4"), each with its depth; the employer's measured facts; change notices.
 - **Verification level.** Shown as one of three: unverified, domain-verified, entity-verified (decision T481). The app also runs its own domain check through the existing organisation trust check (DNS TXT) and shows "Domain checked by this device" when it passes. A listing without a level shows "Not stated".
 - **Measured facts.** Response time, feedback on time and employer no-shows over the last year, as Cloud computes them. A figure Cloud withholds for too few samples shows "Not enough interviews yet", never zero.
-- **Found in the app.** Settings → Organisations already lists organisations the learner deals with. Each gains "Openings", which reads that organisation's public directory. Cross-employer search is out of scope (see Settled questions).
-- Opportunities the learner opened are listed on a new Opportunities page, newest first, with Remove. Remove deletes the local copy and nothing else.
+- **Found in the app** (decision T552). Settings → Organisations shows "Openings" beside an organisation only when the learner has already opened one of its opportunities on this device. It reads that organisation's public directory, using the Cloud origin and organisation id stored with the opened opportunity. Organisation grants gain no Cloud origin, so an organisation known only through a grant shows no Openings. Removing the last opened opportunity from an organisation removes its Openings entry. Cross-employer search is out of scope (see Settled questions).
+- Opportunities the learner opened are listed on the Opportunities page (the sidebar destination under Navigation), newest first, with Remove. Remove deletes the local copy and nothing else.
 - When a refresh finds the listing closed or gone, the opportunity is marked closed and kept.
 
 **Data model.** `src-tauri/src/domain/opportunity.rs`, mirrored in `src/types/index.ts`:
@@ -139,6 +148,7 @@ Migration 87 `opportunities`: `opportunities` (one row per Cloud origin + listin
 **Behaviour.**
 
 - "Apply" is separate from opening and from making a goal (decision T146). It needs a backed-up recovery phrase first (decision T136).
+- **Guardian approval for 16 and 17** (decision T550). For a learner aged 16 or 17, "Submit" on the employer view becomes "Ask my guardian". It sends a guardian approval request of a new kind, `application`, through the existing guardian approval queue, carrying what the guardian needs to decide: the opening's title, organisation, verification level, pay range or basis, and the employer view exactly as it will be sent (answers, chosen credentials and their verdicts). The approval binds to that exact content: changing an answer, a credential or the share length, or a newer opening version, makes it stale and needs a new request. Until the guardian allows it the application stays a draft labelled "Waiting for your guardian", staged credentials stay invisible to the employer, and nothing is submitted. When the guardian allows it, the app submits on the next pass and the receipt arrives as for any applicant. A decline or an expired request leaves the draft, which the learner can change and ask again, or discard. If the guardian withdraws approval after submission, the app withdraws the application through the normal withdrawal path. The learner can withdraw at any time without asking.
 - The apply sheet shows, before anything is sent: the process and effort estimate, the native-app requirement, the questions the listing asks, and the line "This employer reviews evidence with names and details hidden by default." It then starts a draft (the first call that creates anything on Cloud).
 - **Choose what to disclose.** A list of the learner's own credentials, those covering a required skill first, none preselected. Each chosen credential goes as a share file ([credential-share-spec.md](credential-share-spec.md)), the existing bundle format of one credential. Before staging, the app shows Cloud's own preview of each one: the verdict the employer will get and the fields it will read. Share length is chosen per application, up to the limit Cloud sets (30 days today).
 - **Employer's view.** A preview screen assembles exactly what the employer's reviewer will receive: answers, staged credentials and their verdicts, and the blind-screening note. Nothing else is sent.
@@ -158,13 +168,13 @@ ApplicationShare { id, application_id, credential_id, remote_id?,
 EmployerViewPreview { answers, shares: Vec<ApplicationShare>, blind_by_default }
 ```
 
-Migration 88 `applications`: `applications`, `application_tokens` (token, Cloud origin, org id; never mirrored to TypeScript, never returned by a command), `application_shares`.
+Migration 88 `applications`: `applications`, `application_tokens` (token, Cloud origin, org id; never mirrored to TypeScript, never returned by a command), `application_shares`; it also adds `application` to the guardian request kinds. `Application.state` gains `awaiting_guardian`; `GuardianRequestKind` (Rust and TS) gains `application` with an `ApplicationAsk` payload built from the employer view.
 
 **Commands** (`commands/applications.rs`): `application_start`, `application_list`, `application_get`, `application_share_preview`, `application_share_stage`, `application_share_unstage`, `application_employer_view`, `application_submit`, `application_share`, `application_share_revoke`, `application_withdraw`, `application_sync`.
 
 **Cloud routes.** Existing: `POST /api/portal/start`, `POST /api/portal/read`, `POST /api/portal/change` (`submit`, `correct`, `withdraw`, `preferences`), `POST /api/portal/pre-disclosures` (`read`, `preview`, `stage`, `remove`), `POST /api/portal/disclosures` (`read`, `share`, `revoke`), `POST /api/portal/timeline`. These calls are added to Cloud's app route contract check.
 
-**Privacy.** Only what the learner picked leaves the device. Staged credentials are invisible to the employer before submission. Each share expires and never outlives the application. The token is the application's only key; losing the device loses the ability to change the application from the app, and the screen says so before submitting.
+**Privacy.** Only what the learner picked leaves the device. The guardian's copy of an application request travels only between the learner's and the guardian's devices, like every guardian approval. Staged credentials are invisible to the employer before submission. Each share expires and never outlives the application. The token is the application's only key; losing the device loses the ability to change the application from the app, and the screen says so before submitting.
 
 ### 4. Messages and duties
 
@@ -309,6 +319,8 @@ iOS builds are checked with `--features tutoring-video-ios`. The calendar plugin
 
 One clickable mock per area (ticket 02), each screen at desktop and phone width shown together, light and dark, with the empty, loading, error and offline states named below. All seven rows were approved as drawn on 2026-12-20, with the screen rules under "Settled questions". Screen work follows them.
 
+The age rules and the sidebar item add no new screen design. The under-16 link screen, "Waiting for your guardian" and the guardian's application card reuse the existing guardian approval and empty-state patterns; tickets 03 and 06 show them at desktop and phone width, light and dark, before closing.
+
 | Area | Screens | States that must be drawn |
 |---|---|---|
 | 1 | Link confirmation for a foreign Cloud; opportunity page; Opportunities list; organisation Openings | Unverified employer; facts withheld; closed; unpaid or equity-only basis |
@@ -335,6 +347,8 @@ A good test drives a command or composable and checks what the learner or the em
 - **Calendar.** Busy-time reads return only times; nothing is written to the database; a denied permission leaves booking usable; `.ics` import and export round-trip.
 - **Transcript.** No segment is stored without all speakers' agreement; panel notes never appear; confidential segments are absent from export and AI context; deleting removes segments and snapshots.
 - **Learning plan.** Met criteria propose nothing; nothing is added before approval.
+- **Age rules.** Under 16: no Opportunities destination, no Openings, an opportunity link refused without contacting anyone, and opportunity commands refuse; turning 16 shows Opportunities after the next unlock. 16 and 17: submit sends nothing until the guardian allows the exact request; an edit after approval makes it stale; a decline leaves the draft; a withdrawn approval withdraws the application; no birthdate, age or guardian data appears in any call to Cloud.
+- **Openings entry.** Settings → Organisations shows Openings only for organisations with an opened opportunity on this device, and never for one known only through a grant.
 - **Frontend.** Composables in Vitest; deep-link parser tests extended; `npm run check:tauri-commands`; strict `vue-tsc`.
 - **Contract.** Cloud's app route contract check covers every new app call.
 - **By hand.** Each slice on all five platforms, desktop and phone widths, light and dark, before closing.
@@ -357,10 +371,10 @@ Each is a vertical slice that ships alone. Ticket files go under `docs/talent-op
 |---|---|---|---|
 | 01 | Transcript prototype, throwaway: three engines, five reference devices, the pass table above; results note only | — | ready-for-human |
 | 02 | Mocks: opportunity, goal and gap, apply sheet and employer view, application page with messages and feedback, agenda and calendar marks in the lobby, transcript and replay, learning plan; desktop and phone, light and dark; approved 2026-12-20 | — | done |
-| 03 | `opportunity` deep link, listing fetch, opportunity page, Opportunities list, employer facts, device domain check | — | ready-for-agent |
+| 03 | `opportunity` deep link, listing fetch, opportunity page, Opportunities sidebar destination and list, employer facts, device domain check, under-16 gating | — | ready-for-agent |
 | 04 | Opportunity to goal: `GoalInput::Opportunity`, gap view, closed goals | 03 | ready-for-agent |
-| 05 | Openings from known organisations' directories | 03 | ready-for-agent |
-| 06 | Apply: draft, disclosures as share files, employer view, submit, receipt | 03 | ready-for-agent |
+| 05 | Openings in Settings → Organisations for organisations whose opportunities the learner has opened | 03 | ready-for-agent |
+| 06 | Apply: draft, disclosures as share files, employer view, guardian approval for 16 and 17, submit, receipt | 03 | ready-for-agent |
 | 07 | Withdraw and stop a share, with pending state and retry | 06 | ready-for-agent |
 | 08 | Application messages and inbox kinds through discovery polling | 06 | ready-for-agent |
 | 09 | Feedback reading, overdue state, no-show report | 08 | ready-for-agent |
@@ -373,6 +387,12 @@ Each is a vertical slice that ships alone. Ticket files go under `docs/talent-op
 | 16 | Release check on five platforms, nine locales, light and dark | 03–14 | ready-for-human |
 
 C3 and C4 are the Cloud items below.
+
+Acceptance criteria for the owner's 2026-12-20 rules:
+
+- **Ticket 03.** Opportunities is a sidebar destination after Goals for learner and parent profiles, hideable and reorderable; on a phone it appears on the More page and can be pinned to the tab bar. A profile under 16 has no Opportunities destination, its `opportunity` links show "Openings aren't available on this profile yet" and contact nobody, and the opportunity commands refuse. The rule follows the birthdate at each unlock.
+- **Ticket 05.** "Openings" appears in Settings → Organisations only beside an organisation with an opened opportunity on this device, reads the directory with that opportunity's Cloud origin and organisation id, and disappears when the last such opportunity is removed. Organisation grants are unchanged and carry no Cloud origin.
+- **Ticket 06.** For a learner aged 16 or 17, submit raises a guardian approval request of kind `application` carrying the employer view; nothing is submitted until the guardian allows that exact content; any change makes the approval stale; a decline or expiry leaves an editable draft; a withdrawn approval after submission withdraws the application; Cloud receives no age or guardian data. Learners 18 and over submit directly, as before.
 
 ## Cloud work this depends on
 
@@ -415,6 +435,12 @@ The owner settled these on 2026-12-20, when approving the mocks.
 15. **Phone layout**: at most one bordered or padded container between the screen edge and the content; inner cards become plain sections. Desktop layout is unchanged.
 16. **Bottom sheets** on phone keep their stand-off from the screen edge with 16 px inner padding.
 17. **Identifiers** such as DIDs, organisation ids and skill ids sit in a closed "Details" section, as on the review screens; people and organisations show by name. A skill id is shown in the open only when the skill is unknown.
+
+The owner settled these on 2026-12-20, after approving the mocks.
+
+18. **Minors** (decision T550). Profiles aged 16 and 17 may see openings and apply; each application is sent only after the guardian approves it. Profiles under 16 see no Opportunities at all. Age stays on the device.
+19. **Navigation** (decision T551). Opportunities is its own top-level sidebar item; on a phone it sits in More and can be pinned to the tab bar.
+20. **Openings link** (decision T552). Settings → Organisations shows "Openings" only for organisations whose openings the learner has already opened. Organisation grants gain no Cloud origin.
 
 ## Not possible under this rule
 
