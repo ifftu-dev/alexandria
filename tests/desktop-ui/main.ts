@@ -693,7 +693,7 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
   // A live interview call inside the real app layout, over a fake host (see
   // `callBackend.ts`). `?seat=own|panel|candidate|tutoring` picks the
   // interviewer's own interview, a panel seat, the candidate's side or open
-  // tutoring; `?checks=true` starts the candidate's integrity check; `?choicesPending=true` leaves
+  // tutoring; `?calendar=native` gives the candidate a device calendar to allow; `?checks=true` starts the candidate's integrity check; `?choicesPending=true` leaves
   // everyone but this device without choices until `callFixture.consent` delivers them; `?people=<n>` the people in the call (this
   // device included, default 2), `?transcript=<n>` the segments already said.
   // Nothing here opens a camera, a microphone, a room or the network:
@@ -712,6 +712,7 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
     checks: params.get('checks') === 'true',
     choicesPending: params.get('choicesPending') === 'true',
     theme: params.get('theme') === 'dark' ? 'dark' : 'light',
+    calendar: params.get('calendar') === 'native' ? 'native' : 'file',
   })
   const media: string[] = []
   const refuse = (name: string) => async () => {
