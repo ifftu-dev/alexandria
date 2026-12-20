@@ -36,11 +36,13 @@ describe('call surfaces', () => {
   const guestBar = ['microphone', 'camera', 'share', 'captions', 'chat', 'leave']
   const hostPhone = ['microphone', 'camera', 'guide', 'chat', 'end']
   const guestPhone = ['microphone', 'camera', 'captions', 'chat', 'leave']
+  const candidateBar = ['microphone', 'camera', 'share', 'captions', 'agenda', 'chat', 'leave']
+  const candidatePhone = ['microphone', 'camera', 'agenda', 'chat', 'leave']
   it.each([
     ['interview_assistant', true, hostPanels, hostBar, hostPhone],
     ['interview_panel', false, hostPanels, hostBar, hostPhone],
     ['interview_panel', true, [...hostPanels, 'signals'], hostBar, hostPhone],
-    ['interview_candidate', true, ['chat', 'people'], guestBar, guestPhone],
+    ['interview_candidate', true, ['agenda', 'transcript', 'chat', 'people'], candidateBar, candidatePhone],
     ['tutoring', false, ['chat', 'people', 'invite'], guestBar, guestPhone],
   ] as const)('%s with voice checks %s', (kind, voiceChecks, panels, desktop, phone) => {
     expect(callSurface(kind, voiceChecks)).toEqual({ panels, desktop, phone })

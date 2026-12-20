@@ -229,7 +229,9 @@
     "notEarned": "尚未获得",
     "of": "{step}/{total}",
     "aim": "目标 {level}",
-    "yourLevel": "你的层级"
+    "yourLevel": "你的层级",
+    "probes": "考察",
+    "probeLabel": "面试小组考察 {level}，第 {step} 级（共 {total} 级）"
   },
   "page": {
     "addEvidence": "添加证据",

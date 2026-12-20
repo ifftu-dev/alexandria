@@ -413,7 +413,8 @@
       "chat": "Discussion",
       "people": "Participants",
       "signals": "Signaux",
-      "invite": "Inviter"
+      "invite": "Inviter",
+      "agenda": "Ordre du jour"
     },
     "resize": "Redimensionner le panneau",
     "more": "Plus",

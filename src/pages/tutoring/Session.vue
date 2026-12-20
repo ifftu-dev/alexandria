@@ -26,6 +26,10 @@ import { errorMessage } from '@/utils/errorMessage'
 import { callHome, callSurface, callWording, sharesInvites } from '@/utils/callKinds'
 import { useCallDevices } from '@/composables/useCallDevices'
 import CallDevicePicker from '@/components/live/CallDevicePicker.vue'
+import InterviewAgenda from '@/components/interviews/InterviewAgenda.vue'
+import { useInterviewBooking } from '@/composables/useInterviewBooking'
+import type { CallPanel } from '@/utils/callKinds'
+import type { InterviewAgenda as Agenda, InterviewRoundLink } from '@/types'
 
 const { t } = useI18n()
 const { invoke } = useLocalApi()
@@ -175,6 +179,33 @@ watch(interviewId, async (id) => {
     invitation.value = null
   }
 }, { immediate: true })
+// The candidate's agenda for this call, from the application round that
+// holds it: named by the waiting room, or looked up by the interview. Read
+// again each time the Agenda tab opens, so a reordered agenda shows.
+const booking = useInterviewBooking()
+const roundLink = ref<InterviewRoundLink | null>(null)
+const agenda = ref<Agenda | null>(null)
+const agendaLoading = ref(false)
+const agendaFailed = ref(false)
+async function loadAgenda() {
+  if (!roundLink.value) {
+    const application = route.query.application
+    const round = route.query.round
+    const cloud = route.query.cloud
+    if (typeof application === 'string' && typeof round === 'string') roundLink.value = { application_id: application, round_id: round }
+    else if (interviewId.value && typeof cloud === 'string') roundLink.value = await booking.roundFor(cloud, interviewId.value).catch(() => null)
+  }
+  if (!roundLink.value) return
+  agendaLoading.value = true
+  agendaFailed.value = false
+  try { agenda.value = await booking.agenda(roundLink.value.application_id, roundLink.value.round_id) }
+  catch { agendaFailed.value = true }
+  finally { agendaLoading.value = false }
+}
+function onPanel(panel: CallPanel | null) {
+  setChatOpen(panel === 'chat')
+  if (panel === 'agenda' && isCandidate.value) void loadAgenda()
+}
 const stripTitle = computed(() => invitation.value
   ? t('interviews.call.stripTitle', { role: invitation.value.role_label, organisation: invitation.value.organization })
   : sessionTitle.value)
@@ -633,7 +664,7 @@ function peerInitials(nodeId: string): string {
 
 <template>
   <div class="flex h-full min-h-0 flex-col">
-    <CallShell v-if="isActive && !closing" :panels="surface.panels" start-closed @panel-change="panel => setChatOpen(panel === 'chat')">
+    <CallShell v-if="isActive && !closing" :panels="surface.panels" start-closed @panel-change="onPanel">
       <template #status="{ openPanel }">
         <CallStatusStrip :title="stripTitle" :elapsed="formattedDuration" :connection="connectionWord"
           :back-label="isCandidate ? $t('interviews.call.backToRoom') : isInterviewCall ? $t('common.actions.back') : $t('tutoring.session.backToLobby')" @back="router.push(homeRoute)">
@@ -740,6 +771,19 @@ function peerInitials(nodeId: string): string {
           <input v-model="chatInput" class="input min-w-0 flex-1" maxlength="2000" :placeholder="$t('tutoring.chat.placeholder')" :aria-label="$t('tutoring.chat.placeholder')" />
           <AppButton type="submit" size="sm" :disabled="!chatInput.trim()">{{ $t('interviews.common.send') }}</AppButton>
         </form>
+      </template>
+
+      <template #agenda>
+        <InterviewAgenda v-if="roundLink || agendaLoading" :agenda="agenda" :loading="agendaLoading" :error="agendaFailed" live
+          :elapsed-minutes="Math.floor(elapsedSeconds / 60)" @retry="loadAgenda" />
+        <p v-else class="p-3 text-sm text-muted-foreground">{{ $t('interviewBooking.agenda.none') }}</p>
+      </template>
+
+      <template #transcript>
+        <div class="space-y-2 p-3 text-sm" data-testid="call-transcript">
+          <p class="text-foreground">{{ candidateChoices.choices.value?.transcript ? $t('interviewBooking.transcript.chosen') : $t('interviewBooking.transcript.notChosen') }}</p>
+          <p class="text-xs text-muted-foreground">{{ $t('interviewBooking.transcript.coming') }}</p>
+        </div>
       </template>
 
       <template #people>

@@ -229,7 +229,9 @@
     "notEarned": "Pas encore obtenu",
     "of": "{step}/{total}",
     "aim": "objectif {level}",
-    "yourLevel": "Votre niveau"
+    "yourLevel": "Votre niveau",
+    "probes": "Évalue",
+    "probeLabel": "Le jury évalue {level}, étape {step} sur {total}"
   },
   "page": {
     "addEvidence": "Ajouter une preuve",

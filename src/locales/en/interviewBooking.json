@@ -1,0 +1,71 @@
+{
+  "agenda": {
+    "title": "Agenda",
+    "minutes": "{minutes} min",
+    "current": "{elapsed} of {minutes} min",
+    "yourQuestions": "Your questions",
+    "note": "Your questions get at least a tenth of the time. Questions aren't shown in advance.",
+    "notSet": "The organisation hasn't set the agenda yet. It shows here once they do.",
+    "loadError": "The agenda couldn't be read.",
+    "untitled": "Agenda item",
+    "none": "This interview has no agenda on this device. An agenda shows for interviews you applied for from this device."
+  },
+  "ask": {
+    "title": "Check times against your calendar?",
+    "busyOnly": "Reads only when you are busy on these days.",
+    "notDetails": "Not titles, people or notes.",
+    "staysHere": "Nothing leaves this device or is kept.",
+    "notNow": "Not now",
+    "allow": "Allow"
+  },
+  "slots": {
+    "title": "Choose a time",
+    "cancelTitle": "Cancel this interview?",
+    "subtitle": "{round} · {minutes} min · your time ({zone})",
+    "checked": "Checked against your calendar, on this device",
+    "checkedFile": "Checked against your calendar file, on this device",
+    "skipped": "Some events in the file couldn't be read, so they aren't checked.",
+    "denied": "Calendar access is off, so times aren't checked.",
+    "deniedFile": "You can still check times with a calendar file.",
+    "fileOnly": "This device can't read calendars. Check times with a calendar file.",
+    "import": "Import a calendar file",
+    "importError": "That file couldn't be read as a calendar.",
+    "noSlots": "No times are offered right now.",
+    "current": "Your booked time",
+    "free": "Free",
+    "clash": "Clashes with your calendar",
+    "none": "None of these work",
+    "cancelInterview": "Cancel the interview",
+    "noteLabel": "Which times suit you?",
+    "notePlaceholder": "For example: weekday mornings, or after 4 pm",
+    "sendNote": "Ask for other times",
+    "cancelBody": "The organisation is told you cancelled, and the time is freed. You can't undo this here.",
+    "cancelConfirm": "Cancel the interview",
+    "book": "Book {time}",
+    "moveTo": "Move to {time}",
+    "bookNone": "Choose a time",
+    "taken": "That time was just taken. Choose another.",
+    "changed": "The times changed meanwhile. Here are the latest."
+  },
+  "card": {
+    "untitled": "Interview",
+    "alternatives": "You asked for other times. The organisation will offer new ones.",
+    "offered": "{minutes} min · choose a time",
+    "openRoom": "Open the room",
+    "noRoomYet": "The room opens here once the organisation confirms the booking.",
+    "addToCalendar": "Add to calendar",
+    "changeTime": "Change time",
+    "chooseTime": "Choose a time",
+    "saved": "Calendar file saved.",
+    "icsSummary": "Interview: {round}, {organisation}",
+    "icsDescription": "Join from the Alexandria app."
+  },
+  "transcript": {
+    "heading": "Transcript",
+    "choice": "Transcribe what I say",
+    "choiceHint": "Only if everyone agrees. You keep your own copy on this device. Saying no costs you nothing.",
+    "chosen": "You chose: transcribe what I say.",
+    "notChosen": "You chose not to be transcribed.",
+    "coming": "Your own copy of the transcript comes in a later update. You can change your choice under More, Your choices."
+  }
+}

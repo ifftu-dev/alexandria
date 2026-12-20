@@ -33,7 +33,7 @@ const emit = defineEmits<{
   toggleVideo: []
   toggleScreenShare: []
   captions: []
-  panel: [panel: 'chat' | 'guide']
+  panel: [panel: 'chat' | 'guide' | 'agenda']
   end: []
 }>()
 </script>
@@ -99,7 +99,7 @@ const emit = defineEmits<{
     <template v-for="action in actions" :key="action">
       <button v-if="action === 'captions'" class="call-action" :aria-pressed="captionsOn" :disabled="!canCaption"
         @click="emit('captions')">{{ $t('tutoring.captions.button') }}</button>
-      <button v-else-if="action === 'guide' || action === 'chat'" class="call-action" @click="emit('panel', action)">
+      <button v-else-if="action === 'guide' || action === 'chat' || action === 'agenda'" class="call-action" @click="emit('panel', action)">
         {{ $t('interviews.shell.panel.' + action) }}<span v-if="action === 'chat' && unreadChat"> ({{ unreadChat }})</span>
       </button>
       <button v-else-if="action === 'end' || action === 'leave'" class="btn btn-danger min-h-11 rounded-full px-3 text-xs"
