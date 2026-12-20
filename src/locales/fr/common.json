@@ -293,16 +293,17 @@
     "lookingUp": "Recherche…",
     "privateProfile": "Profil privé",
     "publicProfile": "Profil public",
+    "someLearner": "Un apprenant",
     "added": "Ajouté",
-    "unreached": "Son profil est injoignable pour le moment. Vous pouvez quand même utiliser cet ID.",
+    "unreached": "Son profil est injoignable pour le moment. Vous pouvez quand même l’ajouter.",
     "known": "Personnes que vous connaissez",
-    "privateHint": "Seuls les profils publics apparaissent dans la recherche. Pour un profil privé, collez ici son ID ou son lien d’invitation.",
+    "privateHint": "Les profils privés n’apparaissent pas dans la recherche. Demandez-lui l’identifiant public affiché sur son profil et collez-le ici.",
     "publicCount": "{count} profil public | {count} profils publics",
     "searching": "Recherche des profils publics…",
-    "notListed": "Introuvable ? Son profil est peut-être privé. Collez plutôt son ID ou son lien d’invitation.",
+    "notListed": "Introuvable ? Son profil est peut-être privé. Demandez-lui l’identifiant public affiché sur son profil.",
     "noMatch": "Aucun profil public pour « {query} »",
-    "noMatchHint": "Si son profil est privé, demandez-lui son ID et collez-le ci-dessus.",
-    "noMatchHintLink": "Si son profil est privé, demandez-lui son ID et collez-le ci-dessus, ou envoyez-lui une invitation."
+    "noMatchHint": "Si son profil est privé, demandez-lui l’identifiant public affiché sur son profil et collez-le ci-dessus.",
+    "noMatchHintLink": "Si son profil est privé, demandez-lui l’identifiant public affiché sur son profil, ou envoyez-lui une invitation."
   },
   "age": {
     "minutes": "{n} min",

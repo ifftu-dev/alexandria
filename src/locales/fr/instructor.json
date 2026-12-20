@@ -101,7 +101,15 @@
     "tabSubmissions": "Soumissions",
     "tabJoinRequests": "Demandes d'adhésion",
     "emptyTitle": "Tout est à jour",
-    "emptyDesc": "Rien n'attend votre relecture."
+    "emptyDesc": "Rien n'attend votre relecture.",
+    "endorsementLearner": "Apprenant",
+    "endorsementCourseName": "Cours",
+    "endorsementCourseUnknown": "Absent de cet appareil",
+    "endorsementEvidenceLabel": "Preuves",
+    "endorsementExactIds": "Identifiants exacts couverts par cette signature",
+    "endorsementNetworkThis": "Même réseau que ce portefeuille",
+    "endorsementNetworkOther": "Un autre réseau que celui de ce portefeuille",
+    "endorsementNetworkId": "Identifiant du réseau"
   },
   "submissionReview": {
     "eyebrow": "Relecture de soumission",
@@ -570,7 +578,10 @@
     "viewport": "Zone d’affichage de l’image",
     "download": "Télécharger {file}",
     "submitted": "Soumis {time}",
-    "pluginLearner": "IRL Review {version} · Apprenant {learner}",
+    "pluginLearner": "IRL Review {version} · {learner}",
+    "pluginFrom": "{plugin} {version} · {learner}",
+    "unnamedPlugin": "Extension",
+    "unknownSkill": "Compétence sans nom",
     "reviewer": "Évaluateur · {reviewer}",
     "evidenceRevision": "Version des éléments soumis",
     "criterion": "Critère",

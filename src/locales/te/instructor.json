@@ -101,7 +101,15 @@
     "tabSubmissions": "సమర్పణలు",
     "tabJoinRequests": "చేరిక అభ్యర్థనలు",
     "emptyTitle": "అంతా పూర్తయింది",
-    "emptyDesc": "మీ సమీక్ష కోసం ఏదీ వేచి లేదు."
+    "emptyDesc": "మీ సమీక్ష కోసం ఏదీ వేచి లేదు.",
+    "endorsementLearner": "అభ్యాసకుడు",
+    "endorsementCourseName": "కోర్సు",
+    "endorsementCourseUnknown": "ఈ పరికరంలో లేదు",
+    "endorsementEvidenceLabel": "సాక్ష్యం",
+    "endorsementExactIds": "ఈ సంతకం వర్తించే ఖచ్చితమైన IDలు",
+    "endorsementNetworkThis": "ఈ వాలెట్ ఉన్న నెట్‌వర్క్‌నే",
+    "endorsementNetworkOther": "ఈ వాలెట్‌కు భిన్నమైన నెట్‌వర్క్",
+    "endorsementNetworkId": "నెట్‌వర్క్ ID"
   },
   "submissionReview": {
     "eyebrow": "సమర్పణ సమీక్ష",
@@ -570,7 +578,10 @@
     "viewport": "చిత్ర వీక్షణ ప్రాంతం",
     "download": "{file} డౌన్‌లోడ్ చేయండి",
     "submitted": "సమర్పించారు · {time}",
-    "pluginLearner": "IRL Review {version} · అభ్యాసకుడు {learner}",
+    "pluginLearner": "IRL Review {version} · {learner}",
+    "pluginFrom": "{plugin} {version} · {learner}",
+    "unnamedPlugin": "ప్లగిన్",
+    "unknownSkill": "పేరు లేని నైపుణ్యం",
     "reviewer": "సమీక్షకుడు · {reviewer}",
     "evidenceRevision": "ఆధారం సంచిక",
     "criterion": "ప్రమాణం",

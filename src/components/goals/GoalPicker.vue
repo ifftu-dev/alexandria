@@ -251,12 +251,14 @@ async function addJdGoal() {
         <label
           v-for="s in visibleSuggestions"
           :key="s.skill_id"
-          class="flex items-center gap-3 rounded-lg border border-border p-2.5 text-sm"
+          class="flex items-start gap-3 rounded-lg border border-border p-2.5 text-sm"
         >
-          <input type="checkbox" :checked="chosen.has(s.skill_id)" @change="toggle(s.skill_id)" />
-          <span class="flex-1 text-foreground">{{ s.name }}</span>
-          <AppBadge variant="success" v-if="s.score >= 0.6">{{ $t('goals.picker.strongMatch') }}</AppBadge>
-          <span class="text-xs text-muted-foreground">{{ $t('goals.picker.matched', { term: s.matched }) }}</span>
+          <input type="checkbox" class="mt-0.5 flex-none" :checked="chosen.has(s.skill_id)" @change="toggle(s.skill_id)" />
+          <span class="min-w-0 flex-1">
+            <span class="block break-words text-foreground">{{ s.name }}</span>
+            <span class="block break-words text-xs text-muted-foreground">{{ $t('goals.picker.matched', { term: s.matched }) }}</span>
+          </span>
+          <AppBadge v-if="s.score >= 0.6" variant="success" class="flex-none">{{ $t('goals.picker.strongMatch') }}</AppBadge>
         </label>
         <AppButton :loading="busy" :disabled="!chosen.size" @click="addJdGoal">
           {{ $t('goals.picker.addAsGoal', { count: chosen.size }, chosen.size) }}

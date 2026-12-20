@@ -101,7 +101,15 @@
     "tabSubmissions": "提交作业",
     "tabJoinRequests": "加入申请",
     "emptyTitle": "全部处理完毕",
-    "emptyDesc": "没有内容等待你审阅。"
+    "emptyDesc": "没有内容等待你审阅。",
+    "endorsementLearner": "学习者",
+    "endorsementCourseName": "课程",
+    "endorsementCourseUnknown": "不在此设备上",
+    "endorsementEvidenceLabel": "证据",
+    "endorsementExactIds": "此签名涵盖的确切 ID",
+    "endorsementNetworkThis": "与此钱包相同的网络",
+    "endorsementNetworkOther": "与此钱包不同的网络",
+    "endorsementNetworkId": "网络 ID"
   },
   "submissionReview": {
     "eyebrow": "作业审阅",
@@ -570,7 +578,10 @@
     "viewport": "图像视图区",
     "download": "下载 {file}",
     "submitted": "提交时间：{time}",
-    "pluginLearner": "IRL Review {version} · 学习者 {learner}",
+    "pluginLearner": "IRL Review {version} · {learner}",
+    "pluginFrom": "{plugin} {version} · {learner}",
+    "unnamedPlugin": "插件",
+    "unknownSkill": "未命名技能",
     "reviewer": "评审人 · {reviewer}",
     "evidenceRevision": "材料版本",
     "criterion": "评分项",

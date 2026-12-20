@@ -101,7 +101,15 @@
     "tabSubmissions": "सादरीकरणे",
     "tabJoinRequests": "सामील होण्याच्या विनंत्या",
     "emptyTitle": "सर्व काही पूर्ण झाले",
-    "emptyDesc": "तुमच्या पुनरावलोकनाची काहीही प्रतीक्षा नाही."
+    "emptyDesc": "तुमच्या पुनरावलोकनाची काहीही प्रतीक्षा नाही.",
+    "endorsementLearner": "विद्यार्थी",
+    "endorsementCourseName": "अभ्यासक्रम",
+    "endorsementCourseUnknown": "या डिव्हाइसवर नाही",
+    "endorsementEvidenceLabel": "पुरावा",
+    "endorsementExactIds": "या स्वाक्षरीत समाविष्ट अचूक आयडी",
+    "endorsementNetworkThis": "या वॉलेटचेच नेटवर्क",
+    "endorsementNetworkOther": "या वॉलेटपेक्षा वेगळे नेटवर्क",
+    "endorsementNetworkId": "नेटवर्क आयडी"
   },
   "submissionReview": {
     "eyebrow": "सादरीकरण पुनरावलोकन",
@@ -570,7 +578,10 @@
     "viewport": "चित्राचा दृश्य भाग",
     "download": "{file} डाउनलोड करा",
     "submitted": "सादर केले · {time}",
-    "pluginLearner": "IRL Review {version} · विद्यार्थी {learner}",
+    "pluginLearner": "IRL Review {version} · {learner}",
+    "pluginFrom": "{plugin} {version} · {learner}",
+    "unnamedPlugin": "प्लगइन",
+    "unknownSkill": "नाव नसलेले कौशल्य",
     "reviewer": "परीक्षक · {reviewer}",
     "evidenceRevision": "पुराव्याची आवृत्ती",
     "criterion": "निकष",

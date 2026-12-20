@@ -53,7 +53,6 @@
     "subtitleCreate": "Bloquea tu monedero en este dispositivo.",
     "subtitleImport": "Introduce tu frase de recuperación y establece una contraseña para este dispositivo.",
     "recoveryLabel": "Frase de recuperación",
-    "recoveryHint": "Tu copia secreta para restaurar tu monedero.",
     "recoveryPlaceholder": "Introduce tu frase de recuperación de 24 palabras, separadas por espacios",
     "wordsEntered": "aún no hay palabras introducidas | {count} palabra introducida | {count} palabras introducidas",
     "wordsRule": "Las frases de recuperación deben contener 12, 15 o 24 palabras.",
@@ -80,7 +79,6 @@
     "errorHeading": "Revisa estos detalles",
     "submitCreate": "Crear monedero",
     "submitImport": "Restaurar monedero",
-    "biometricSharedDeviceHint": "El desbloqueo biométrico solo está disponible en dispositivos con un solo perfil para que cada persona use su propia contraseña.",
     "avatarPreviewFallback": "Tu monedero",
     "avatarPreviewHint": "Tu tarjeta única — mezcla para probar otro diseño",
     "shuffleAvatar": "Mezclar"
@@ -175,7 +173,6 @@
     "bodyImport": "Tu monedero se ha restaurado y cifrado.",
     "dataNote": "Tu monedero se guarda en este dispositivo. No hay copia de seguridad automática en la nube.",
     "minorNotice": "Un paso más: tu monedero necesita un padre, madre o tutor. A continuación recibirás un código de invitación para compartir con ellos. Tu monedero se activa en cuanto lo acepten desde su propio dispositivo.",
-    "linkedWith": "Vinculado con {name}. Su monedero ya está activo.",
     "enterGuardian": "Invitar a mi tutor",
     "enterParent": "Abrir mi panel",
     "enterLearner": "Empezar a aprender"
@@ -203,14 +200,9 @@
     "heading": "¿Quién aprende hoy?",
     "subtitle": "Elige un monedero para abrirlo, o añade uno nuevo.",
     "enterPassword": "Introduce la contraseña para continuar",
-    "passwordPlaceholder": "Tu contraseña",
     "unlock": "Desbloquear",
     "unlockBiometric": "Desbloquear con biometría",
     "stageDecrypting": "Desbloqueando tu monedero…",
-    "stageLoadingProfile": "Cargando tu perfil…",
-    "stageOpeningData": "Preparando tus datos…",
-    "stageStartingApp": "Iniciando la aplicación…",
-    "stageAlmostThere": "Casi listo: está tardando un poco más de lo habitual…",
     "welcomeBack": "Bienvenido de nuevo: llevándote al inicio…",
     "biometricNotSetup": "El desbloqueo biométrico aún no está configurado. Desbloquea una vez con tu contraseña para activarlo.",
     "biometricUnavailable": "El desbloqueo biométrico no está disponible en esta compilación (permiso -34018). Usa una compilación firmada.",
@@ -227,8 +219,8 @@
   },
   "guardianGate": {
     "heading": "Vincula a un tutor para empezar a aprender",
-    "subtitle": "Eres menor de 18 años, así que tu madre, padre o tutor vincula tu cuenta desde su propio dispositivo.",
-    "backToProfiles": "Volver a los perfiles"
+    "subtitle": "Eres menor de 18 años, así que tu madre, padre o tutor vincula tu monedero desde su propio dispositivo.",
+    "backToProfiles": "Volver a los monederos"
   },
   "stepOf": "Paso {current} de {total}"
 }

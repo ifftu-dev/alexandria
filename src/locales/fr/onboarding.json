@@ -53,7 +53,6 @@
     "subtitleCreate": "Il verrouille votre portefeuille sur cet appareil.",
     "subtitleImport": "Saisissez votre phrase de récupération et définissez un mot de passe pour cet appareil.",
     "recoveryLabel": "Phrase de récupération",
-    "recoveryHint": "Votre sauvegarde secrète pour restaurer votre portefeuille.",
     "recoveryPlaceholder": "Saisissez votre phrase de récupération de 24 mots, séparés par des espaces",
     "wordsEntered": "aucun mot saisi pour l'instant | {count} mot saisi | {count} mots saisis",
     "wordsRule": "Les phrases de récupération doivent contenir 12, 15 ou 24 mots.",
@@ -80,7 +79,6 @@
     "errorHeading": "Vérifiez ces détails",
     "submitCreate": "Créer le portefeuille",
     "submitImport": "Restaurer le portefeuille",
-    "biometricSharedDeviceHint": "Le déverrouillage biométrique est réservé aux appareils à profil unique afin que chaque utilisateur utilise son propre mot de passe.",
     "avatarPreviewFallback": "Votre portefeuille",
     "avatarPreviewHint": "Votre carte unique — mélangez pour un nouveau style",
     "shuffleAvatar": "Mélanger"
@@ -175,7 +173,6 @@
     "bodyImport": "Votre portefeuille a été restauré et chiffré.",
     "dataNote": "Votre portefeuille est stocké sur cet appareil. Il n’y a pas de sauvegarde automatique dans le cloud.",
     "minorNotice": "Encore une étape : votre portefeuille a besoin d’un parent ou d’un tuteur. Vous allez recevoir un code d’invitation à lui transmettre. Votre portefeuille s’active dès qu’il l’accepte depuis son propre appareil.",
-    "linkedWith": "Relié à {name}. Son portefeuille est maintenant actif.",
     "enterGuardian": "Inviter mon tuteur",
     "enterParent": "Ouvrir mon tableau de bord",
     "enterLearner": "Commencer à apprendre"
@@ -203,14 +200,9 @@
     "heading": "Qui apprend aujourd'hui ?",
     "subtitle": "Choisissez un portefeuille à ouvrir, ou ajoutez-en un.",
     "enterPassword": "Saisissez le mot de passe pour continuer",
-    "passwordPlaceholder": "Votre mot de passe",
     "unlock": "Déverrouiller",
     "unlockBiometric": "Déverrouiller avec la biométrie",
     "stageDecrypting": "Déverrouillage de votre portefeuille…",
-    "stageLoadingProfile": "Chargement de votre profil…",
-    "stageOpeningData": "Préparation de vos données…",
-    "stageStartingApp": "Démarrage de l'application…",
-    "stageAlmostThere": "Presque terminé — cela prend un peu plus de temps que d'habitude…",
     "welcomeBack": "Bon retour — direction l'accueil…",
     "biometricNotSetup": "Le déverrouillage biométrique n'est pas encore configuré. Déverrouillez une fois avec votre mot de passe pour l'activer.",
     "biometricUnavailable": "Le déverrouillage biométrique est indisponible dans cette version (droit -34018). Utilisez une version signée.",
@@ -227,8 +219,8 @@
   },
   "guardianGate": {
     "heading": "Associe un tuteur pour commencer à apprendre",
-    "subtitle": "Tu as moins de 18 ans : un parent ou un tuteur associe ton compte depuis son propre appareil.",
-    "backToProfiles": "Retour aux profils"
+    "subtitle": "Tu as moins de 18 ans : un parent ou un tuteur associe ton portefeuille depuis son propre appareil.",
+    "backToProfiles": "Retour aux portefeuilles"
   },
   "stepOf": "Étape {current} sur {total}"
 }

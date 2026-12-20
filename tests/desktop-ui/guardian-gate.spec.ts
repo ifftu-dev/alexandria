@@ -10,7 +10,7 @@ test('the gate makes a code only when asked, then lets the learner in once a gua
   await expect(page.getByRole('button', { name: 'Check activation' })).toHaveCount(0)
   await expect(page.getByText('How it works')).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Get help' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Back to profiles' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Back to wallets' })).toBeVisible()
   await expect.poll(() => page.evaluate(() => (window as unknown as { gateFixture: { calls: [string][] } }).gateFixture.calls.some(([c]) => c === 'guardian_create_invite'))).toBe(false)
 
   await page.getByRole('button', { name: 'Show my code' }).click()

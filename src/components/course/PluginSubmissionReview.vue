@@ -3,9 +3,11 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { AppButton, AppBadge, StatusBadge } from '@/components/ui'
 import PluginHost from '@/components/plugin/PluginHost.vue'
+import { useI18n } from 'vue-i18n'
 import { useLocalApi } from '@/composables/useLocalApi'
+import { useLearnerName } from '@/composables/useLearnerName'
 import { useStaffNames } from '@/composables/useStaffNames'
-import type { CourseStaffMembership, CourseStaffList, Element, InstalledPlugin, IrlSubmission, PluginManifest, StaffCapabilities } from '@/types'
+import type { CourseStaffMembership, CourseStaffList, Element, InstalledPlugin, IrlSubmission, PluginManifest, SkillDetail, StaffCapabilities } from '@/types'
 
 const props = defineProps<{ submissionId: string }>()
 const { invoke } = useLocalApi()
@@ -15,6 +17,11 @@ const viewer = ref<InstalledPlugin>()
 const caps = ref<StaffCapabilities>()
 const targets = ref<string[]>([])
 const staffNames = useStaffNames()
+const learnerName = useLearnerName()
+const { t } = useI18n()
+// The installed plugin's name (even when it cannot show the evidence) and the skills' names.
+const pluginName = ref('')
+const skillNames = ref<Record<string, string>>({})
 const target = ref('')
 const error = ref('')
 const loading = ref(true)
@@ -53,6 +60,8 @@ onMounted(async () => {
     const row = await invoke<IrlSubmission | null>('irl_get_submission', { submissionId: props.submissionId, claimIfUnassigned: true })
     if (!row) return
     submission.value = row
+    void learnerName.ensure(row.learner_did)
+    void loadSkillNames()
     if (row.course_id) {
       const courseId = row.course_id
       const [capabilities, courses, staff] = await Promise.all([
@@ -68,6 +77,7 @@ onMounted(async () => {
     }
     if (!row.plugin_version) return
     const installed = await invoke<InstalledPlugin | null>('plugin_resolve', { pluginId: row.plugin_id, minVersion: row.plugin_version })
+    pluginName.value = installed?.name ?? ''
     if (installed?.enabled) {
       const manifest = await invoke<PluginManifest>('plugin_get_manifest', { pluginCid: installed.plugin_cid })
       if (manifest.capabilities.includes('instructor_review')) viewer.value = installed
@@ -75,6 +85,11 @@ onMounted(async () => {
   } catch (cause) { error.value = String(cause) }
   finally { loading.value = false }
 })
+async function loadSkillNames() {
+  const found = await Promise.all(skills.value.map(id => invoke<SkillDetail | null>('get_skill', { skillId: id })
+    .then(detail => [id, detail?.skill.name ?? ''] as const, () => [id, ''] as const)))
+  skillNames.value = Object.fromEntries(found.filter(([, name]) => name))
+}
 async function reassign() {
   busy.value = true
   error.value = ''
@@ -95,14 +110,14 @@ async function reassign() {
     <template v-else>
       <section class="space-y-3 break-words rounded-xl border border-border bg-card p-4">
         <StatusBadge :status="submission.status" />
-        <p class="break-all text-sm">{{ submission.plugin_id }} {{ submission.plugin_version }} · {{ submission.learner_did }}</p>
+        <p class="text-sm text-muted-foreground">{{ $t('instructor.workspace.pluginFrom', { plugin: pluginName || t('instructor.workspace.unnamedPlugin'), version: submission.plugin_version, learner: learnerName.of(submission.learner_did) }) }}</p>
         <h2 class="font-semibold">{{ $t('instructor.workspace.instructions') }}</h2>
         <p class="whitespace-pre-wrap">{{ submission.frozen_prompt || $t('instructor.workspace.unknownInstructions') }}</p>
         <h2 class="font-semibold">{{ $t('instructor.workspace.evidence') }}</h2>
         <p v-if="description" class="whitespace-pre-wrap">{{ description }}</p>
         <ul><li v-for="(file, i) in files" :key="i" class="break-all">{{ file.name }} · {{ file.mime }} <span v-if="typeof file.size === 'number'">· {{ $t('instructor.workspace.bytes', { size: file.size }) }}</span></li></ul>
         <p v-if="!description && !files.length">{{ $t('instructor.workspace.pluginEvidence') }}</p>
-        <AppBadge v-for="skill in skills" :key="skill">{{ skill }}</AppBadge>
+        <div v-if="skills.length" class="flex flex-wrap gap-1.5"><AppBadge v-for="skill in skills" :key="skill">{{ skillNames[skill] ?? t('instructor.workspace.unknownSkill') }}</AppBadge></div>
       </section>
       <div v-if="submission.status === 'pending'" class="space-y-3 rounded-xl border border-border bg-card p-4">
         <div v-if="element && caps?.can_release_grades" class="h-[32rem] overflow-hidden">

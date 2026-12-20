@@ -101,7 +101,15 @@
     "tabSubmissions": "जमा किए गए कार्य",
     "tabJoinRequests": "शामिल होने के अनुरोध",
     "emptyTitle": "सब कुछ निपट गया",
-    "emptyDesc": "आपकी समीक्षा के लिए कुछ भी प्रतीक्षा में नहीं है।"
+    "emptyDesc": "आपकी समीक्षा के लिए कुछ भी प्रतीक्षा में नहीं है।",
+    "endorsementLearner": "विद्यार्थी",
+    "endorsementCourseName": "पाठ्यक्रम",
+    "endorsementCourseUnknown": "इस डिवाइस पर नहीं",
+    "endorsementEvidenceLabel": "साक्ष्य",
+    "endorsementExactIds": "इस हस्ताक्षर में शामिल सटीक ID",
+    "endorsementNetworkThis": "इस वॉलेट वाला ही नेटवर्क",
+    "endorsementNetworkOther": "इस वॉलेट से अलग नेटवर्क",
+    "endorsementNetworkId": "नेटवर्क ID"
   },
   "submissionReview": {
     "eyebrow": "जमा कार्य समीक्षा",
@@ -570,7 +578,10 @@
     "viewport": "चित्र का दृश्य क्षेत्र",
     "download": "{file} डाउनलोड करें",
     "submitted": "जमा किया · {time}",
-    "pluginLearner": "IRL Review {version} · विद्यार्थी {learner}",
+    "pluginLearner": "IRL Review {version} · {learner}",
+    "pluginFrom": "{plugin} {version} · {learner}",
+    "unnamedPlugin": "प्लगइन",
+    "unknownSkill": "बिना नाम का कौशल",
     "reviewer": "समीक्षक · {reviewer}",
     "evidenceRevision": "साक्ष्य का संस्करण",
     "criterion": "मानदंड",
