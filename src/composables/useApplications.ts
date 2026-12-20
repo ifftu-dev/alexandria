@@ -8,7 +8,6 @@ import type {
   ApplicationShare,
   ApplicationSharePreview,
   EmployerViewPreview,
-  PublicListing,
 } from '@/types'
 
 /**
@@ -17,17 +16,6 @@ import type {
  * app so the Opportunities page and an application page agree.
  */
 const applications = ref<Application[]>([])
-
-/** Where the apply sheet starts from: the listing the opportunity page holds. */
-export interface ApplyOpening {
-  /** The Cloud origin the listing came from. */
-  cloudOrigin: string
-  listing: PublicListing
-  /** A private listing's invitation token, if the link carried one. */
-  inviteToken?: string | null
-  /** The opportunity page's own id, kept with the application. */
-  opportunityId?: string | null
-}
 
 /** Stable error codes from the backend, each with its own wording. */
 export const APPLICATION_ERRORS = [
@@ -57,19 +45,9 @@ export function useApplications() {
     return applications.value
   }
 
-  async function start(opening: ApplyOpening) {
-    const detail = await invoke<ApplicationDetail>('application_start', {
-      opening: {
-        cloud_origin: opening.cloudOrigin,
-        org_id: opening.listing.orgId,
-        listing_id: opening.listing.id,
-        listing_revision: opening.listing.revision,
-        invite_token: opening.inviteToken ?? null,
-        opportunity_id: opening.opportunityId ?? null,
-        organisation: opening.listing.organisation,
-        title: opening.listing.title,
-      },
-    })
+  /** Start (or resume) the draft for an opportunity this device opened. */
+  async function start(opportunityId: string) {
+    const detail = await invoke<ApplicationDetail>('application_start', { opportunityId })
     remember(detail.application)
     return detail
   }

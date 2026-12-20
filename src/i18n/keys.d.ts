@@ -4574,8 +4574,6 @@ export type MessageKey =
   | 'opinions.threads.yourThreads'
   | 'opinions.threads.yourThreadsEmpty'
   | 'opportunities.apply.close'
-  | 'opportunities.apply.coming'
-  | 'opportunities.apply.title'
   | 'opportunities.facts.days'
   | 'opportunities.facts.feedback'
   | 'opportunities.facts.feedbackSub'

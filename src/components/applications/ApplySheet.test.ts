@@ -1,8 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, expect, it, vi } from 'vitest'
-import { ref } from 'vue'
 import ApplySheet from './ApplySheet.vue'
-import type { ApplyOpening } from '@/composables/useApplications'
+import type { Opportunity } from '@/types'
 
 const state = vi.hoisted(() => ({
   invoke: vi.fn(),
@@ -49,14 +48,11 @@ vi.mock('@/components/ui', () => ({
   EmptyState: { props: ['title'], template: '<p class="empty">{{ title }}</p>' },
 }))
 
-const opening: ApplyOpening = {
-  cloudOrigin: 'https://cloud.example',
-  listing: {
-    id: 'listing', orgId: 'org', organisation: 'Example Org', title: 'Engineer', revision: 1,
-    groups: [{ requirements: [{ skillId: 'rust', minBloom: 4 }] }],
-    config: { questions: [] },
-  },
-}
+const opportunity = {
+  id: 'opp-1', organisation: 'Example Org', title: 'Engineer', revision: 1,
+  stages: [], effort_minutes: null, process: null, native_requirements: null,
+  groups: [{ mode: 'all', minimum: 1, priority: 'required', requirements: [{ skill_id: 'rust', min_bloom: 4 }] }],
+} as unknown as Opportunity
 
 const vc = (id: string, subject: Record<string, unknown>) => ({
   id, type: ['VerifiableCredential', 'AssessmentCredential'], issuer: 'did:key:issuer',
@@ -78,12 +74,13 @@ beforeEach(() => {
   state.held.value = [vc('cred-rust', { skillId: 'rust', level: 3 }), vc('cred-other', { skillId: 'go', level: 2 })]
   state.invoke.mockImplementation(async (command: string) => {
     if (command === 'org_grants') return { grants: [] }
+    if (command === 'application_list') return []
     if (command === 'application_start' || command === 'application_save') return detail()
     return null
   })
 })
 
-const create = () => mount(ApplySheet, { props: { open: true, opening } })
+const create = () => mount(ApplySheet, { props: { open: true, opportunity } })
 
 it('blocks applying without a backed-up recovery phrase and leads to the backup, sending nothing', async () => {
   state.backedUp.value = false
@@ -109,9 +106,7 @@ it('sends nothing until Next, then lists covering credentials first with none ch
   await next.trigger('click')
   await flushPromises()
 
-  expect(state.invoke).toHaveBeenCalledWith('application_start', expect.objectContaining({
-    opening: expect.objectContaining({ org_id: 'org', listing_id: 'listing' }),
-  }))
+  expect(state.invoke).toHaveBeenCalledWith('application_start', { opportunityId: 'opp-1' })
   expect(wrapper.find('[data-testid=apply-choose]').exists()).toBe(true)
   const boxes = wrapper.findAll('input[type=checkbox]')
   expect(boxes).toHaveLength(2)
@@ -122,4 +117,29 @@ it('sends nothing until Next, then lists covering credentials first with none ch
   const text = wrapper.text()
   expect(text.indexOf('skill:rust')).toBeLessThan(text.indexOf('skill:go'))
   expect(text).toContain('applications.apply.applyWithout')
+})
+
+it('asks the listing\'s required questions, which arrive with the draft, before going on', async () => {
+  const withQuestion = { ...detail(), questions: [{ id: 'why', label: 'Why this role?', kind: 'text', required: true, when: null }] }
+  state.invoke.mockImplementation(async (command: string) => {
+    if (command === 'org_grants') return { grants: [] }
+    if (command === 'application_list') return []
+    if (command === 'application_start' || command === 'application_save') return withQuestion
+    return null
+  })
+  const wrapper = create()
+  await flushPromises()
+  await wrapper.get('input[aria-label="applications.apply.email"]').setValue('asha@example.org')
+  const next = () => wrapper.findAll('button').find((b) => b.text() === 'applications.apply.next')!
+  await next().trigger('click')
+  await flushPromises()
+  expect(wrapper.find('[data-testid=apply-questions]').exists()).toBe(true)
+  expect(state.invoke.mock.calls.map((c) => c[0])).not.toContain('application_save')
+  await wrapper.get('textarea[aria-label="Why this role?"]').setValue('Because')
+  await next().trigger('click')
+  await flushPromises()
+  expect(state.invoke).toHaveBeenCalledWith('application_save', expect.objectContaining({
+    form: expect.objectContaining({ answers: { why: 'Because' } }),
+  }))
+  expect(wrapper.find('[data-testid=apply-choose]').exists()).toBe(true)
 })

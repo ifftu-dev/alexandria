@@ -2,6 +2,7 @@
 //! [`crate::applications`]; these commands give them the profile's database
 //! and the holder's identity. No result carries the application's token.
 
+use super::opportunities;
 use crate::applications::{self, errors, Ctx, Opening};
 use crate::credentials::Issuer;
 use crate::db::executor::DatabaseWorkload;
@@ -32,13 +33,45 @@ macro_rules! ctx {
     };
 }
 
+/// Apply to an opportunity this device opened. The listing reference,
+/// invitation included, is read from the stored opportunity and never
+/// crosses to the frontend.
 #[tauri::command]
 pub async fn application_start(
     state: State<'_, AppState>,
-    opening: Opening,
+    opportunity_id: String,
 ) -> Result<ApplicationDetail, String> {
+    let opening = state
+        .db_executor
+        .execute(
+            DatabaseWorkload::Learner,
+            state.profile_lease(),
+            "applications.opening",
+            move |db| opening(db.conn(), &opportunity_id),
+        )
+        .await?;
     ctx!(state, ctx);
     applications::start(ctx, opening).await
+}
+
+fn opening(conn: &rusqlite::Connection, opportunity_id: &str) -> Result<Opening, String> {
+    let unavailable = |_| errors::UNAVAILABLE.to_string();
+    let link = opportunities::stored_ref(conn, opportunity_id)
+        .map_err(unavailable)?
+        .ok_or(errors::UNAVAILABLE)?;
+    let opportunity = opportunities::get(conn, opportunity_id)
+        .map_err(unavailable)?
+        .ok_or(errors::UNAVAILABLE)?;
+    Ok(Opening {
+        cloud_origin: link.cloud_origin,
+        org_id: link.org_id,
+        listing_id: link.listing_id,
+        listing_revision: opportunity.revision,
+        invite_token: link.invite,
+        opportunity_id: Some(opportunity.id),
+        organisation: opportunity.organisation,
+        title: opportunity.title,
+    })
 }
 
 #[tauri::command]
@@ -158,4 +191,41 @@ pub async fn application_sync(
 ) -> Result<ApplicationDetail, String> {
     ctx!(state, ctx);
     applications::sync(ctx, &id).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::Database;
+
+    #[test]
+    fn the_opening_comes_from_the_stored_opportunity_with_its_invitation() {
+        let db = Database::open_in_memory().unwrap();
+        db.run_migrations().unwrap();
+        db.conn()
+            .execute(
+                "INSERT INTO opportunities (id, cloud_origin, org_id, listing_id, invite_token,
+                     version_id, revision, organisation, title, details_json, stages_json,
+                     groups_json, notices_json, source, opened_at, refreshed_at)
+                 VALUES ('opp-1', 'https://cloud.example', 'org-1', 'listing-1', 'invite',
+                     'v-1', 4, 'Example Org', 'Engineer', '{}', '[]', '[]', '[]', 'link',
+                     '2026-12-20T00:00:00Z', '2026-12-20T00:00:00Z')",
+                [],
+            )
+            .unwrap();
+        let found = opening(db.conn(), "opp-1").unwrap();
+        assert_eq!(found.cloud_origin, "https://cloud.example");
+        assert_eq!(
+            (found.org_id.as_str(), found.listing_id.as_str()),
+            ("org-1", "listing-1")
+        );
+        assert_eq!(found.listing_revision, 4);
+        assert_eq!(found.invite_token.as_deref(), Some("invite"));
+        assert_eq!(found.opportunity_id.as_deref(), Some("opp-1"));
+        assert_eq!(found.organisation, "Example Org");
+        assert_eq!(
+            opening(db.conn(), "missing").unwrap_err(),
+            errors::UNAVAILABLE
+        );
+    }
 }

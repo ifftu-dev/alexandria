@@ -6,7 +6,8 @@
  * sent before Next on the first step, which starts the draft on Cloud. An
  * unbacked recovery phrase blocks applying and leads to the backup.
  *
- * Opened by the opportunity page with the listing it holds (`ApplyOpening`).
+ * Opened by the opportunity page's Apply action (`?sheet=apply`) with the
+ * stored opportunity; the listing reference stays on the Rust side.
  */
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -15,16 +16,16 @@ import { AppAlert, AppButton, AppInput, AppModal, AppSpinner, AppTextarea, Empty
 import BloomSteps from '@/components/skills/BloomSteps.vue'
 import { kindOfType } from '@/components/credential/credentialKind'
 import { credentialSummary } from '@/components/credential/credentialSummary'
-import { applicationError, useApplications, type ApplicationError, type ApplyOpening } from '@/composables/useApplications'
+import { applicationError, useApplications, type ApplicationError } from '@/composables/useApplications'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { useProfiles } from '@/composables/useProfiles'
 import { useSetting, useSettings } from '@/composables/useSettings'
 import { useSkillPortfolio } from '@/composables/useSkillPortfolio'
-import { extractSkillClaim, type Application, type ApplicationDetail, type ApplicationForm, type ApplicationSharePreview, type EmployerViewPreview, type GrantsView, type VerifiableCredential } from '@/types'
+import { extractSkillClaim, type Application, type ApplicationDetail, type ApplicationForm, type ApplicationSharePreview, type EmployerViewPreview, type GrantsView, type Opportunity, type VerifiableCredential } from '@/types'
 
 const props = defineProps<{
   open: boolean
-  opening: ApplyOpening | null
+  opportunity: Opportunity | null
 }>()
 const emit = defineEmits<{ close: []; submitted: [application: Application] }>()
 
@@ -57,16 +58,17 @@ function emptyForm(): ApplicationForm {
   return { display_name: '', email: '', summary: '', answers: {}, referral_confirmed: false }
 }
 
-const listing = computed(() => props.opening?.listing ?? null)
+const listing = computed(() => props.opportunity)
 const org = computed(() => listing.value?.organisation ?? '')
-const questions = computed(() => detail.value?.questions ?? listing.value?.config.questions ?? [])
+/** The listing's questions arrive with the draft (Cloud's portal read). */
+const questions = computed(() => detail.value?.questions ?? [])
 const visibleQuestions = computed(() => questions.value.filter((q) => !q.when || form.value.answers[q.when.id] === q.when.equals))
 
 /** Stages after applying, and the effort the listing states. */
-const stages = computed(() => listing.value?.config.stages ?? [])
+const stages = computed(() => listing.value?.stages ?? [])
 const effortMinutes = computed(() => {
-  const listed = stages.value.reduce((sum, s) => sum + (s.expectedMinutes ?? 0), 0)
-  return listed || listing.value?.config.effortMinutes || 0
+  const listed = stages.value.reduce((sum, s) => sum + (s.expected_minutes ?? 0), 0)
+  return listed || listing.value?.effort_minutes || 0
 })
 const effort = computed(() => {
   const minutes = effortMinutes.value
@@ -80,7 +82,7 @@ const effort = computed(() => {
 const asked = computed(() => {
   const map = new Map<string, number>()
   for (const group of listing.value?.groups ?? []) {
-    for (const r of group.requirements) map.set(r.skillId, Math.max(map.get(r.skillId) ?? 0, r.minBloom))
+    for (const r of group.requirements) map.set(r.skill_id, Math.max(map.get(r.skill_id) ?? 0, r.min_bloom))
   }
   return map
 })
@@ -141,6 +143,17 @@ async function begin() {
     return
   }
   form.value.display_name = activeProfile.value?.display_name ?? ''
+  // A draft this device already holds for the opening is resumed without a call.
+  const opportunityId = props.opportunity?.id
+  const draft = opportunityId
+    ? (await api.refresh().catch(() => [])).find((a) => a.opportunity_id === opportunityId && a.state === 'draft')
+    : undefined
+  if (mine !== session) return
+  if (draft) {
+    const held = await api.get(draft.id).catch(() => null)
+    if (mine !== session) return
+    if (held) adopt(held)
+  }
   step.value = 'apply'
   void portfolio.refresh()
   void invoke<GrantsView>('org_grants').then((g) => {
@@ -150,7 +163,18 @@ async function begin() {
   }).catch(() => undefined)
 }
 
-watch(() => [props.open, props.opening] as const, ([open]) => { if (open) void begin(); else reset() }, { immediate: true })
+/** Take a draft's saved answers and choices into the sheet. */
+function adopt(current: ApplicationDetail) {
+  detail.value = current
+  if (current.form.display_name || current.form.email) form.value = { ...current.form, answers: { ...current.form.answers } }
+  const staged = current.shares.filter((s) => s.phase === 'staged')
+  if (staged.length) {
+    chosen.value = new Set(staged.map((s) => s.credential_id))
+    shareDays.value = current.application.share_days
+  }
+}
+
+watch(() => [props.open, props.opportunity?.id] as const, ([open]) => { if (open) void begin(); else reset() }, { immediate: true })
 
 function close() {
   reset()
@@ -184,21 +208,21 @@ async function run(work: (mine: number) => Promise<void>) {
 
 /** Step 1 → 2: start the draft (the first call that sends anything) and save the answers. */
 function toChoose() {
-  const opening = props.opening
-  if (!opening || !contactValid.value || !answersValid.value) return
+  const opportunityId = props.opportunity?.id
+  if (!opportunityId || !contactValid.value || !answersValid.value) return
   void run(async (mine) => {
-    let current = detail.value ?? await api.start(opening)
-    if (mine !== session) return
+    let current = detail.value
+    if (!current) {
+      current = await api.start(opportunityId)
+      if (mine !== session) return
+      adopt(current)
+      // The listing's questions arrive with the draft: answer them first.
+      if (!answersValid.value) return
+    }
     const answers = Object.fromEntries(visibleQuestions.value.map((q) => [q.id, form.value.answers[q.id] ?? '']))
     current = await api.save(current.application.id, { ...form.value, answers })
     if (mine !== session) return
     detail.value = current
-    // A resumed draft keeps what was chosen for it before.
-    const staged = current.shares.filter((s) => s.phase === 'staged')
-    if (staged.length) {
-      chosen.value = new Set(staged.map((s) => s.credential_id))
-      shareDays.value = current.application.share_days
-    }
     step.value = 'choose'
   })
 }
@@ -308,8 +332,8 @@ function when(iso: string | null | undefined): string {
           <span class="font-medium text-foreground">{{ t('applications.apply.inApp') }}</span>
         </li>
       </ul>
-      <p v-if="listing?.config.process" class="text-sm text-muted-foreground" dir="auto">{{ listing.config.process }}</p>
-      <p v-if="listing?.config.nativeRequirements" class="text-sm text-muted-foreground" dir="auto">{{ listing.config.nativeRequirements }}</p>
+      <p v-if="listing?.process" class="text-sm text-muted-foreground" dir="auto">{{ listing.process }}</p>
+      <p v-if="listing?.native_requirements" class="text-sm text-muted-foreground" dir="auto">{{ listing.native_requirements }}</p>
       <AppInput v-model="form.display_name" :label="t('applications.apply.name')" autocomplete="name" required :maxlength="150" />
       <AppInput v-model="form.email" type="email" :label="t('applications.apply.email')" :hint="t('applications.apply.emailHint')" autocomplete="email" required :maxlength="254" />
       <template v-for="q in visibleQuestions" :key="q.id">

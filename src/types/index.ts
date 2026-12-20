@@ -5442,25 +5442,3 @@ export interface EmployerViewPreview {
   blind_by_default: boolean
 }
 
-/**
- * A Cloud public listing (`POST /api/portal/listing`), as the opportunity
- * page holds it. Only the parts the apply sheet reads are typed.
- */
-export interface PublicListing {
-  id: string
-  orgId: string
-  versionId?: string
-  organisation: string
-  title: string
-  revision: number
-  groups?: { mode?: string; minimum?: number | null; requirements: { skillId: string; minBloom: number }[] }[]
-  config: {
-    process?: string
-    nativeRequirements?: string
-    accommodations?: string
-    effortMinutes?: number
-    closesAt?: string
-    questions?: ListingQuestion[]
-    stages?: { key: string; label: string; timing?: string; expectedMinutes?: number }[]
-  }
-}
