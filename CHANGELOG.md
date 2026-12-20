@@ -7,6 +7,16 @@ and this project loosely follows [Semantic Versioning](https://semver.org/spec/v
 
 ## [Unreleased]
 
+- **Names instead of IDs, and tidier guardian safety screens.** Plugin
+  submission, IRL and endorsement reviews show the learner's name (then
+  @username, then "A learner") and skill names; an endorsement leads with
+  learner, course, version, network and evidence, with the exact IDs it signs
+  in a closed section. A guardian's child page has a help requests card with
+  new-request badge, refresh and a receive switch, and its Classrooms tab
+  shows classroom names (the child's device now shares them). The Safety
+  contacts page uses the app's cards, fields and buttons, with copyable codes.
+  The guardian gate speaks of wallets, and people search asks for the Public
+  ID on someone's profile.
 - **Candidate integrity check for interviews held in Alexandria.** An
   organisation can ask, in the signed invitation, for the candidate to run
   Sentinel on their own device during the call. The candidate chooses before
