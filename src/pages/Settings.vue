@@ -8,6 +8,7 @@ import { useAuth } from '@/composables/useAuth'
 import { useProfiles } from '@/composables/useProfiles'
 import { useP2P } from '@/composables/useP2P'
 import { useSetting } from '@/composables/useSettings'
+import { markRecoveryPhraseBackedUp } from '@/composables/useApplications'
 import { useSettingsHub, SETTINGS_TIERS } from '@/composables/useSettingsHub'
 import { useSettleIn } from '@/composables/useMotion'
 import {
@@ -526,6 +527,15 @@ function closeExportModal() {
   exportConfirmed.value = false
 }
 
+// `/settings/security?backup=1` (from the apply sheet) opens the recovery
+// phrase export straight away.
+watch(() => [route.params.section, route.query.backup], () => {
+  if (route.params.section === 'security' && route.query.backup === '1') {
+    openExportModal()
+    void router.replace({ query: { ...route.query, backup: undefined } })
+  }
+}, { immediate: true })
+
 function confirmExport() {
   exportConfirmed.value = true
   exportError.value = ''
@@ -536,6 +546,7 @@ async function doExport() {
   exportError.value = ''
   try {
     exportedMnemonic.value = await authExport(exportPassword.value)
+    void markRecoveryPhraseBackedUp()
   } catch (e) {
     exportError.value = String(e)
   } finally {

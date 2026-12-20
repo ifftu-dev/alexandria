@@ -314,6 +314,14 @@ const router = createRouter({
     // The candidate's interviews: invitations, the next interview, offers,
     // panel seats held here and answers sent. No Instructor mode: anyone can
     // be invited. Distinct from the interviewer's `/interviews` list.
+    // One application this device made to an opening: its stage, what it
+    // shares, and withdrawal. Opened from the apply sheet's receipt.
+    {
+      path: '/applications/:id',
+      name: 'application',
+      component: () => import('@/pages/applications/Application.vue'),
+      meta: { layout: 'app' },
+    },
     {
       path: '/my-interviews',
       name: 'candidate-interviews',
