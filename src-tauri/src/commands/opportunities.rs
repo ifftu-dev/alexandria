@@ -945,8 +945,9 @@ where
 }
 
 /// This device's own check of the domain the organisation's Cloud states:
-/// the domain publishes an organisation record in DNS. Only a stated,
-/// domain-verified (or better) organisation is checked.
+/// the domain publishes an organisation record in DNS, and the page says
+/// exactly that. Only a stated, domain-verified (or better) organisation is
+/// checked.
 async fn domain_check(state: &State<'_, AppState>, listing: &Listing) -> Option<String> {
     let domain = listing.domain.as_deref()?;
     if !matches!(

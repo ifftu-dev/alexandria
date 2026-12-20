@@ -9,7 +9,7 @@
     "domain_verified": "Domaine vérifié",
     "entity_verified": "Organisation vérifiée",
     "notStated": "Non indiqué",
-    "deviceChecked": "Domaine contrôlé par cet appareil",
+    "deviceChecked": "Le domaine publie une fiche d'organisation",
     "unverifiedNote": "Personne n’a confirmé le nom de cette organisation.",
     "unverifiedNoteDomain": "Personne n’a confirmé le nom de cette organisation. Elle se présente comme {domain}."
   },
