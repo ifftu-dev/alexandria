@@ -18,6 +18,27 @@ describe('parseDeepLink', () => {
       expect(parseDeepLink('alexandria://interview/leave?id=i-1')).toBeNull()
     })
   })
+  describe('opportunity', () => {
+    const query = 'cloud=https%3A%2F%2Fjobs.example&org=6f1d3c1e-8b8e-4b0a-9c55-0d6e8f1b2a01&listing=1b6a2f44-1d4c-4f5e-8a7b-2c3d4e5f6a7b'
+    const parts = {
+      kind: 'opportunity',
+      cloud: 'https://jobs.example',
+      org: '6f1d3c1e-8b8e-4b0a-9c55-0d6e8f1b2a01',
+      listing: '1b6a2f44-1d4c-4f5e-8a7b-2c3d4e5f6a7b',
+    }
+    it('reads both link forms', () => {
+      expect(parseDeepLink(`alexandria://opportunity?${query}`)).toEqual(parts)
+      expect(parseDeepLink(`https://alexandria.ifftu.dev/opportunity?${query}`)).toEqual(parts)
+    })
+    it('takes a private listing token only from the custom scheme, after #', () => {
+      expect(parseDeepLink(`alexandria://opportunity?${query}#t0k3n`)).toEqual({ ...parts, invite: 't0k3n' })
+      expect(parseDeepLink(`https://alexandria.ifftu.dev/opportunity?${query}#t0k3n`)).toEqual(parts)
+    })
+    it('refuses a link missing any part', () => {
+      expect(parseDeepLink(`alexandria://opportunity?${query.replace(/&listing=[^&]+/, '')}`)).toBeNull()
+      expect(parseDeepLink(`alexandria://opportunity/extra?${query}`)).toBeNull()
+    })
+  })
   describe('guardian accept', () => {
     it('parses the custom scheme with a code', () => {
       expect(parseDeepLink('alexandria://guardian/accept?code=ABC123')).toEqual({

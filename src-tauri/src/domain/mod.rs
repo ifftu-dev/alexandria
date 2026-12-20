@@ -24,6 +24,7 @@ pub mod irl_review_config;
 pub mod learning_record;
 pub mod notification;
 pub mod opinions;
+pub mod opportunity;
 pub mod package;
 pub mod package_attempt;
 pub mod package_launch;

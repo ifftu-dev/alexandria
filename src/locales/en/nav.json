@@ -18,7 +18,8 @@
     "alerts": "Alerts",
     "classes": "Classes",
     "tutoring": "Tutoring",
-    "ask": "Ask"
+    "ask": "Ask",
+    "opportunities": "Opportunities"
   },
   "more": {
     "title": "More",
@@ -54,7 +55,8 @@
     "guardianProgressEmpty": "No child progress summaries received yet.",
     "guardianAlertsEmpty": "No pending help requests or guardian alerts.",
     "openAllNotifications": "Open all notifications",
-    "hiddenSidebarTitle": "More destinations"
+    "hiddenSidebarTitle": "More destinations",
+    "opportunitiesDesc": "Openings you opened, and the gap to each."
   },
   "goalsBar": {
     "openSkills": "Open Skills & Graph",

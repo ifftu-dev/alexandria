@@ -286,6 +286,9 @@ pub const MIGRATIONS: &[(i64, &str, &str)] = &[
     // Local demo council and proposals for test networks. See
     // `crate::demo_governance`.
     (86, "demo_governance", include_str!("demo_governance.sql")),
+    // Opportunities the learner opened, with employer facts. Device-local;
+    // never synced. See `crate::commands::opportunities`.
+    (87, "opportunities", include_str!("opportunities.sql")),
 ];
 
 const MIGRATION_060_INTERVIEW_CONSENT_PROVENANCE: &str = r#"

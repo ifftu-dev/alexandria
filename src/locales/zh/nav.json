@@ -18,7 +18,8 @@
     "classes": "班级",
     "tutoring": "辅导",
     "children": "子女",
-    "ask": "提问"
+    "ask": "提问",
+    "opportunities": "机会"
   },
   "more": {
     "title": "更多",
@@ -54,7 +55,8 @@
     "guardianAlertsDesc": "来自子女的求助请求和待处理的监护人审批。",
     "guardianProgressEmpty": "尚未收到子女的学习进度摘要。",
     "guardianAlertsEmpty": "暂无待处理的求助请求或监护人提醒。",
-    "openAllNotifications": "打开全部通知"
+    "openAllNotifications": "打开全部通知",
+    "opportunitiesDesc": "你打开过的职位，以及与每个职位的差距。"
   },
   "goalsBar": {
     "openSkills": "打开技能与图谱",

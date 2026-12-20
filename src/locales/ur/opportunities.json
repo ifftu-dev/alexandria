@@ -1,0 +1,154 @@
+{
+  "link": {
+    "title": "یہ موقع کھولیں؟",
+    "open": "کھولیں",
+    "body": "یہ لنک {host} سے ہے، آپ کے نیٹ ورک کے Cloud سے نہیں۔ موقع پڑھنے کے لیے ایپ اس سے رابطہ کرے گی۔ آپ کے بارے میں کچھ نہیں بھیجا جاتا۔"
+  },
+  "verification": {
+    "unverified": "تصدیق شدہ نہیں",
+    "domain_verified": "ڈومین تصدیق شدہ",
+    "entity_verified": "ادارہ تصدیق شدہ",
+    "notStated": "بیان نہیں کیا گیا",
+    "deviceChecked": "اس ڈیوائس نے ڈومین جانچا",
+    "unverifiedNote": "کسی نے اس ادارے کے نام کی تصدیق نہیں کی۔",
+    "unverifiedNoteDomain": "کسی نے اس ادارے کے نام کی تصدیق نہیں کی۔ یہ خود کو {domain} بتاتا ہے۔"
+  },
+  "facts": {
+    "title": "پچھلے 12 مہینے",
+    "response": "جواب کا وقت",
+    "responseSub": "پہلے جواب کا وسطانیہ",
+    "feedback": "فیڈبیک",
+    "feedbackSub": "وقت پر فیڈبیک",
+    "noShows": "غیر حاضری",
+    "noShowsSub": "آجر نہیں آئے",
+    "ofTotal": "{total} میں سے {count}",
+    "hours": "{count} گھنٹہ | {count} گھنٹے",
+    "days": "{count} دن | {count} دن",
+    "notEnough": "ابھی کافی انٹرویو نہیں ہوئے",
+    "notEnoughReplies": "ابھی کافی جواب نہیں ملے",
+    "unread": "ابھی پڑھا نہیں گیا"
+  },
+  "apply": {
+    "title": "درخواست دیں",
+    "coming": "ایپ سے “{title}” کے لیے درخواست جلد آ رہی ہے۔ ابھی آپ اسے ہدف بنا کر تیاری کر سکتے ہیں۔",
+    "close": "بند کریں"
+  },
+  "gap": {
+    "summary": "خلاصہ",
+    "count": {
+      "met": "{count} پورا | {count} پورے",
+      "below": "{count} کم | {count} کم",
+      "missing": "{count} موجود نہیں | {count} موجود نہیں",
+      "unknown_skill": "{count} نامعلوم | {count} نامعلوم"
+    },
+    "groupAll": "یہ سب",
+    "groupAny": "ان {total} میں سے کوئی ایک",
+    "groupAtLeast": "ان {total} میں سے کوئی {minimum}",
+    "groupMet": "{minimum} میں سے {met} پورے",
+    "priority": {
+      "essential": "بنیادی",
+      "mandatory": "لازمی",
+      "preferred": "ترجیحی",
+      "learnable": "کام پر سیکھا جا سکتا ہے",
+      "alternative": "متبادل"
+    },
+    "asks": "مطلوب",
+    "below": "آپ کے پاس {held} · مطلوب {asked}",
+    "missing": "ابھی کوئی سند نہیں",
+    "unknown": "آپ کے مہارتوں کے گراف میں نہیں"
+  },
+  "page": {
+    "phoneTitle": "موقع",
+    "loading": "موقع لوڈ ہو رہا ہے",
+    "failedTitle": "یہ موقع لوڈ نہیں ہو سکا",
+    "failedBody": "ادارے کے Cloud نے جواب نہیں دیا۔ آپ کے بارے میں کچھ نہیں بھیجا گیا۔",
+    "goneTitle": "یہ موقع دستیاب نہیں",
+    "goneBody": "ہو سکتا ہے یہ بند یا واپس لے لیا گیا ہو۔ آپ کے بارے میں کچھ نہیں بھیجا گیا۔",
+    "retry": "دوبارہ کوشش کریں",
+    "stale": "ادارے کے Cloud تک نہیں پہنچ سکے۔ یہ {date} کو محفوظ کی گئی نقل ہے۔",
+    "closedBadge": "بند",
+    "closed": "{date} کو بند ہوا۔",
+    "closedWithGoal": "{date} کو بند ہوا۔ آپ کا ہدف برقرار رہے گا، بند کے طور پر نشان زد۔",
+    "goalMade": "“{label}” اب آپ کے اہداف میں سے ایک ہے۔",
+    "goalFailed": "اسے ہدف نہیں بنا سکے: {error}",
+    "details": "تفصیلات",
+    "payBasis": {
+      "equity_only": "صرف ایکویٹی",
+      "cofounder": "شریک بانی کا کردار"
+    },
+    "payWithBasis": "{basis}: {range}",
+    "payNotStated": "تنخواہ بیان نہیں کی گئی",
+    "closes": "{date} کو بند ہوگا",
+    "starts": "{date} سے شروع",
+    "effort": {
+      "hours": "{count} گھنٹہ | {count} گھنٹے",
+      "minutes": "{count} منٹ | {count} منٹ"
+    },
+    "effortOnly": "تقریباً {time}",
+    "effortStages": "{count} مرحلے میں تقریباً {time} | {count} مراحل میں تقریباً {time}",
+    "gapTitle": "آپ کی مہارت کا فرق",
+    "gapNote": "اسی ڈیوائس پر نکالا گیا",
+    "noSkills": "اس موقع میں کوئی مہارت درج نہیں۔",
+    "process": "طریقۂ کار",
+    "minutes": "{count} منٹ",
+    "aboutRole": "کردار کے بارے میں",
+    "eligibility": "اہلیت",
+    "notice": "تبدیلی کا نوٹس · {date}",
+    "apply": "درخواست دیں",
+    "makeGoal": "اسے ہدف بنائیں",
+    "makeGoalShort": "ہدف بنائیں",
+    "openGoal": "ہدف کھولیں",
+    "remove": "ہٹائیں",
+    "readingNote": "اسے پڑھنے سے {org} کو کچھ پتا نہیں چلتا۔",
+    "applyOffline": "درخواست کے لیے کنکشن ضروری ہے۔"
+  },
+  "list": {
+    "title": "مواقع",
+    "subtitle": "آپ کے کھولے گئے مواقع۔ یہ فہرست صرف آپ دیکھتے ہیں۔",
+    "loading": "مواقع لوڈ ہو رہے ہیں",
+    "failed": "آپ کے مواقع لوڈ نہیں ہو سکے",
+    "emptyTitle": "ابھی کوئی موقع نہیں",
+    "emptyBody": "کسی موقع کا لنک کھولیں، یا ان اداروں کو دیکھیں جن سے آپ پہلے سے جڑے ہیں۔",
+    "browse": "ادارے دیکھیں",
+    "paste": "لنک چسپاں کریں",
+    "pasteHint": "کسی موقع کا لنک چسپاں کریں۔ یہ یہیں کھلتا ہے، جیسے اسے ٹیپ کرنے سے۔",
+    "pasteInvalid": "یہ کسی موقع کا لنک نہیں۔",
+    "opened": "کھولے گئے · {count}",
+    "remove": "{title} ہٹائیں",
+    "removed": "“{title}” ہٹا دیا گیا۔ اس سے بنا ہدف برقرار رہے گا۔",
+    "fromOrgs": "آپ کے جانے پہچانے اداروں سے",
+    "fromOrgsNote": "وہ ادارے جن کے مواقع آپ نے کھولے۔ باقی ترتیبات ← ادارے میں ہیں۔"
+  },
+  "gapPage": {
+    "phoneTitle": "ہدف",
+    "missingTitle": "اس ڈیوائس پر موقع کی کوئی نقل نہیں",
+    "missingBody": "فرق دیکھنے کے لیے اس ڈیوائس پر موقع کا لنک کھولیں۔",
+    "fromOpening": "ایک موقع سے · {org}",
+    "closed": "یہ موقع {date} کو بند ہوا۔ آپ کا ہدف اور فرق برقرار رہیں گے۔",
+    "allMet": "ہر مطلوبہ مہارت مطلوبہ سطح پر آپ کے پاس ہے۔",
+    "gap": "فرق",
+    "notScore": "یہ مطابقت کا اسکور نہیں",
+    "openOpening": "موقع کھولیں",
+    "next": "اگلا: {name}",
+    "keepLearning": "سیکھتے رہیں",
+    "removeGoal": "ہدف ہٹائیں",
+    "private": "صرف آپ کی ڈیوائسز پر۔ آجر اسے کبھی نہیں دیکھتا۔"
+  },
+  "orgs": {
+    "openings": "مواقع",
+    "openingsCount": "مواقع · {count}",
+    "back": "ترتیبات · ادارے",
+    "unnamed": "ادارہ",
+    "failedTitle": "{org} کے مواقع تک نہیں پہنچ سکے",
+    "failedBody": "ان کے Cloud نے جواب نہیں دیا۔ آپ کے بارے میں کچھ نہیں بھیجا گیا۔",
+    "noneTitle": "ابھی کوئی کھلا عہدہ نہیں",
+    "noneBody": "{org} نے ابھی کچھ درج نہیں کیا۔ بعد میں دیکھیں۔",
+    "opened": "کھولا گیا",
+    "more": "مزید دکھائیں",
+    "browsingNote": "دیکھنے سے {org} کو آپ کے بارے میں کچھ پتا نہیں چلتا۔"
+  },
+  "goal": {
+    "fromOpening": "ایک موقع سے",
+    "gap": "فرق"
+  }
+}

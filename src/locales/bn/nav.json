@@ -18,7 +18,8 @@
     "classes": "ক্লাস",
     "tutoring": "টিউটরিং",
     "children": "সন্তানেরা",
-    "ask": "জিজ্ঞাসা"
+    "ask": "জিজ্ঞাসা",
+    "opportunities": "সুযোগ"
   },
   "more": {
     "title": "আরও",
@@ -54,7 +55,8 @@
     "guardianAlertsDesc": "আপনার সন্তানদের সাহায্যের অনুরোধ ও অপেক্ষমাণ অভিভাবক অনুমোদন।",
     "guardianProgressEmpty": "এখনো কোনো সন্তানের অগ্রগতির সারসংক্ষেপ পাওয়া যায়নি।",
     "guardianAlertsEmpty": "কোনো অপেক্ষমাণ সাহায্যের অনুরোধ বা অভিভাবক সতর্কতা নেই।",
-    "openAllNotifications": "সব বিজ্ঞপ্তি খুলুন"
+    "openAllNotifications": "সব বিজ্ঞপ্তি খুলুন",
+    "opportunitiesDesc": "আপনার খোলা সুযোগগুলো, আর প্রতিটির ঘাটতি।"
   },
   "goalsBar": {
     "openSkills": "দক্ষতা ও গ্রাফ খুলুন",

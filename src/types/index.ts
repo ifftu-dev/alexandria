@@ -3894,15 +3894,18 @@ export interface Goal {
   source_did?: string | null
   goal_skill_ids: string[]
   created_at: string
-  /** How this goal was set: a curated template, parsed JD, or learning objective. */
-  kind?: 'exam' | 'curriculum' | 'job_role' | 'jd' | 'learning_goal'
-  /** Template slug (e.g. 'cbse.grade10', 'engineering_manager') when kind is a template. */
+  /** How this goal was set: a curated template, parsed JD, learning objective or an opening. */
+  kind?: 'exam' | 'curriculum' | 'job_role' | 'jd' | 'learning_goal' | 'opportunity'
+  /** Template slug (e.g. 'cbse.grade10', 'engineering_manager') when kind is a template;
+   *  Cloud origin + listing id (`<origin>/<listing>`) for an opening. */
   source_key?: string
-  /** The JD link, when the goal came from a pasted/linked job description. */
+  /** The JD link for a job description; the `opportunity` link for an opening. */
   source_url?: string
-  resolution_provenance?: 'template' | 'jd_parsed' | 'goal_parsed'
+  resolution_provenance?: 'template' | 'jd_parsed' | 'goal_parsed' | 'opportunity'
   /** Skill-graph version the target ids were authored against. */
   taxonomy_version?: string
+  /** When the opening behind an `opportunity` goal closed. The goal stays. */
+  closed_at?: string
 }
 
 /** A curated goal → skill map (exam / curriculum / job role). */
@@ -3932,7 +3935,7 @@ export interface GoalResolution {
   goal_skill_ids: string[]
   suggestions: SkillSuggestion[]
   taxonomy_version?: string
-  resolution_provenance: 'template' | 'jd_parsed' | 'goal_parsed'
+  resolution_provenance: 'template' | 'jd_parsed' | 'goal_parsed' | 'opportunity'
 }
 
 /** A question as served during an assessment — options shuffled, no answer key. */
@@ -4109,6 +4112,7 @@ export type GoalInput =
   | { kind: 'jd_text'; text: string }
   | { kind: 'learning_goal'; text: string }
   | { kind: 'jd_link'; url: string }
+  | { kind: 'opportunity'; opportunity_id: string }
 export type CompletionWitnessStatus = 'not_requested' | 'pending' | 'submitted' | 'outcome_unknown' | 'confirmed' | 'failed_on_chain' | 'unavailable'
 
 export interface CompletionWitnessState {
@@ -5193,4 +5197,157 @@ export interface IrlStaffReview {
   notes: { clock: 'submitted_at' | 'received_at' | null; disputed_at: string | null; author_did: string; text: string; revision: number | null; created_at: string }[]
   decisions: { applied_version: number | null; reviewer_did: string; request: IrlDecision; created_at: string }[]
   conflict_ids: string[]
+}
+
+// ---- Opportunities (mirrors src-tauri/src/domain/opportunity.rs) ----
+
+export type VerificationLevel = 'unverified' | 'domain_verified' | 'entity_verified'
+export type OpportunitySource = 'link' | 'directory'
+
+export interface OpportunityStage {
+  key: string
+  label: string
+  timing: string
+  expected_minutes: number | null
+}
+
+/** One asked skill, at a Bloom rank from 0 (remember) to 5 (create). */
+export interface SkillRequirement {
+  skill_id: string
+  min_bloom: number
+}
+
+export interface RequirementGroup {
+  mode: 'all' | 'any' | 'at_least'
+  minimum: number
+  priority: string
+  requirements: SkillRequirement[]
+}
+
+export interface ChangeNotice {
+  id: string
+  category: string
+  summary: string
+  details: string
+  effective_at: string | null
+  created_at: string
+}
+
+export interface Opportunity {
+  id: string
+  cloud_origin: string
+  org_id: string
+  listing_id: string
+  version_id: string
+  revision: number
+  organisation: string
+  title: string
+  pay_range: string
+  /** `equity_only` or `cofounder` for an opening that pays no salary. */
+  pay_basis: string | null
+  location: string
+  schedule: string
+  eligibility: string
+  responsibilities: string
+  start_date: string | null
+  closes_at: string | null
+  effort_minutes: number | null
+  native_requirements: string | null
+  process: string | null
+  stages: OpportunityStage[]
+  groups: RequirementGroup[]
+  notices: ChangeNotice[]
+  domain: string | null
+  /** Null when the listing does not state a level. */
+  verification_level: VerificationLevel | null
+  /** When this device's own DNS check last passed. */
+  domain_checked_at: string | null
+  source: OpportunitySource
+  opened_at: string
+  refreshed_at: string
+  closed_at: string | null
+}
+
+/** Measured over the last year by the employer's Cloud. A withheld median is null, never zero. */
+export interface EmployerFacts {
+  org_id: string
+  window_days: number
+  minimum_sample: number
+  response_hours_median: number | null
+  responded: number
+  feedback_due: number
+  feedback_on_time: number
+  feedback_late: number
+  feedback_overdue: number
+  interviews_held: number
+  employer_no_shows: number
+  fetched_at: string
+}
+
+export interface OpportunityDetail {
+  opportunity: Opportunity
+  facts: EmployerFacts | null
+}
+
+export interface OpportunityLinkCheck {
+  cloud_origin: string
+  host: string
+  network_cloud: boolean
+  opportunity_id: string | null
+}
+
+export interface DirectoryOpening {
+  listing_id: string
+  organisation: string
+  title: string
+  effort_minutes: number
+  closes_at: string
+  location: string | null
+  opportunity_id: string | null
+}
+
+export interface DirectoryPage {
+  cloud_origin: string
+  org_id: string
+  items: DirectoryOpening[]
+  next_offset: number | null
+}
+
+export interface KnownOrganisation {
+  cloud_origin: string
+  org_id: string
+  name: string
+  verification_level: VerificationLevel | null
+  domain: string | null
+}
+
+export type GapState = 'met' | 'below' | 'missing' | 'unknown_skill'
+
+export interface GapCredential {
+  id: string
+  credential_type: string
+  level: number
+}
+
+export interface GapRow {
+  skill_id: string
+  skill_name: string | null
+  min_bloom: number
+  held_bloom: number | null
+  state: GapState
+  credentials: GapCredential[]
+}
+
+export interface GroupProgress {
+  mode: 'all' | 'any' | 'at_least'
+  priority: string
+  minimum: number
+  total: number
+  met: number
+  rows: GapRow[]
+}
+
+export interface OpportunityGap {
+  opportunity_id: string
+  groups: GroupProgress[]
 }
