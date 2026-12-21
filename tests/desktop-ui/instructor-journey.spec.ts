@@ -40,7 +40,7 @@ for (const width of [390, 1280]) {
       await enterInstructor(author, phone)
       const coursesNav = (phone ? author.locator('nav') : author.locator('aside')).getByText('My Courses', { exact: true })
       await coursesNav.click()
-      await author.getByRole('button', { name: /Field botany/ }).click()
+      await author.getByRole('link', { name: 'Field botany', exact: true }).click()
       await author.getByRole('button', { name: /Curriculum/ }).first().click()
       await author.locator('[data-outline-element]').filter({ hasText: 'Field notes' }).click()
       await author.getByTestId('irl-prompt-input').fill('Photograph the taproot and label the scale.')

@@ -23,7 +23,8 @@ for (const mode of ['System', 'Reduced', 'Off'] as const) {
     await page.goto('/tests/desktop-ui/?screen=motion-surfaces&path=/courses')
     await setMode(page, mode)
     await expectPressFeedback(page, page.getByRole('button', { name: /Tutorials/ }), mode)
-    await expectPressFeedback(page, page.getByRole('link', { name: /Recursion in ten minutes/ }), mode)
+    // Grid cards are articles opened through their title link; the whole card presses.
+    await expectPressFeedback(page, page.getByRole('article').filter({ has: page.getByRole('link', { name: /Recursion in ten minutes/ }) }), mode)
 
     await page.goto('/tests/desktop-ui/?screen=motion-surfaces&path=/learn/course-sorting')
     await setMode(page, mode)
@@ -92,21 +93,24 @@ for (const mode of ['System', 'Reduced', 'Off'] as const) {
     await open(page, '/goals')
     await setMode(page, mode)
     const sidebar = page.locator('aside')
-    const entry = await motionOnArrival(page, () => sidebar.getByRole('button', { name: 'Home', exact: true }).click(), 'main a', 'Sorting algorithms')
+    // Home's course cards are articles opened through their title link.
+    const entry = await motionOnArrival(page, () => sidebar.getByRole('button', { name: 'Home', exact: true }).click(), '[data-testid="home-learning-card"]', 'Sorting algorithms')
     expectMotion(entry, mode)
-    const continueCard = page.getByRole('link', { name: /Sorting algorithms/ }).first()
+    const continueCard = page.getByTestId('home-learning-card').filter({ has: page.getByRole('link', { name: /Sorting algorithms/ }) })
     await expect(continueCard).toHaveCSS('opacity', '1')
     await expect(page.getByRole('button', { name: /Algorithms foundations/ })).toHaveCSS('opacity', '1')
 
     await page.goto('/tests/desktop-ui/?screen=motion-surfaces&path=/courses')
     await setMode(page, mode)
     const grid = page.locator('main [data-catalog-grid]')
-    await expect(grid.getByRole('link')).toHaveCount(3)
+    // Each card is an article with a title link beside its byline links.
+    const cards = grid.getByRole('article')
+    await expect(cards).toHaveCount(3)
     expectMotion(await motionAfter(page.getByRole('button', { name: /Tutorials/ }), grid), mode)
-    await expect(grid.getByRole('link')).toHaveCount(1)
-    await expect(grid.getByRole('link', { name: /Recursion in ten minutes/ })).toHaveCSS('opacity', '1')
+    await expect(cards).toHaveCount(1)
+    await expect(cards.filter({ has: page.getByRole('link', { name: /Recursion in ten minutes/ }) })).toHaveCSS('opacity', '1')
     expectMotion(await motionAfter(page.getByRole('button', { name: /All/ }), grid), mode)
-    await expect(grid.getByRole('link')).toHaveCount(3)
+    await expect(cards).toHaveCount(3)
   })
 }
 

@@ -165,7 +165,8 @@ for (const mode of MODES) {
   test(`instructor authoring responds under the motion setting (${mode})`, async ({ page }) => {
     await open(page, '/instructor/courses')
     await setMode(page, mode)
-    await expectPressFeedback(page, page.getByRole('button', { name: /Sorting algorithms/ }), mode)
+    // Course cards are articles opened through their title link; the whole card presses.
+    await expectPressFeedback(page, page.getByTestId('my-course').filter({ has: page.getByRole('link', { name: /Sorting algorithms/ }) }), mode)
     await expect(page.locator('output')).toHaveText('/instructor/composer/course-sorting')
 
     const stages = page.getByRole('navigation', { name: 'Course creation stages' })
