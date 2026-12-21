@@ -483,7 +483,8 @@ const ownDot = computed(() => {
       <div ref="userMenuRef" class="user-menu relative">
         <button
           ref="userMenuButton"
-          class="relative flex h-8 w-8 items-center justify-center rounded-full"
+          class="user-avatar-btn relative flex h-8 w-8 items-center justify-center rounded-full"
+          :class="isInstructorMode ? 'user-avatar-btn--instructor' : isGuardianMode ? 'user-avatar-btn--guardian' : ''"
           :aria-label="$t('nav.userMenu.ariaLabel', { name: displayName || $t('nav.userMenu.defaultName') })"
           data-tour="profile-menu"
           aria-haspopup="true"
@@ -1072,14 +1073,14 @@ const ownDot = computed(() => {
     line-height: 1.35;
   }
   .phone-title--root { padding-inline-start: 12px; font-size: 1.3125rem; }
-  .topbar-mode-badge {
-    flex: 0 1 auto;
-    min-width: 0;
-    margin-inline-start: 4px;
-    padding-inline: 4px;
-    text-transform: none;
-    overflow: hidden;
-    text-overflow: ellipsis;
+  /* Phones give the title the full row; the avatar ring and the menu's
+     role switch show which mode is active. */
+  .topbar-mode-badge { display: none; }
+  .user-avatar-btn--instructor .profile-avatar {
+    box-shadow: 0 0 0 2px var(--app-background), 0 0 0 4px var(--app-governance);
+  }
+  .user-avatar-btn--guardian .profile-avatar {
+    box-shadow: 0 0 0 2px var(--app-background), 0 0 0 4px var(--mode-guardian-accent);
   }
   .topbar-right { gap: 0; }
   .topbar .desktop-control, .topbar-search-placeholder, .topbar-search-kbd { display: none; }
