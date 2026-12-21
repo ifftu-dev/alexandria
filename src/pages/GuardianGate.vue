@@ -12,10 +12,9 @@ import SkyMotto from '@/components/auth/SkyMotto.vue'
 const router = useRouter()
 const { refreshAccountStatus } = useAccountStatus()
 const { activeProfile, lockProfile } = useProfiles()
-// The gate uses the blank layout, so the app shell (which normally
-// brings the P2P node online) never mounts here. Guardian invite
-// generation + the link handshake both need the node running, so start
-// it explicitly.
+// The app shell keeps a child awaiting a guardian offline. Guardian invite
+// generation + the link handshake both need the node running, so the gate
+// starts it once the child chooses to link.
 const { start: startP2P, startPolling } = useP2P()
 const { childEntries, loaded, createInvite } = useActivationTracking()
 

@@ -50,7 +50,7 @@ import type {
 const { invoke } = useLocalApi()
 const router = useRouter()
 const { displayName } = useAuth()
-const { status: p2pStatus, start: startP2P, startPolling } = useP2P()
+const { status: p2pStatus, startPolling } = useP2P()
 const { startContentSync, completeContentSync, failContentSync } = useContentSync()
 const { isMobilePlatform } = usePlatform()
 const { goals, pathFor } = useGoals()
@@ -286,12 +286,10 @@ onMounted(() => {
   else greeting.value = t('dashboard.home.greeting.evening')
 })
 
-// Start P2P after a short delay so the Home page renders first.
+// The app shell starts the node for every unlocked profile; Home only
+// keeps its status fresh.
 onMounted(() => {
-  setTimeout(() => {
-    startP2P().catch(() => {})
-    startPolling(15000)
-  }, 2000)
+  startPolling(15000)
 })
 
 // Load the reputation / skill-graph / targets cockpit (non-blocking).
