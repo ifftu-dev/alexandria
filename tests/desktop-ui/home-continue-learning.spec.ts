@@ -149,3 +149,160 @@ test('with nothing started the panel keeps its next-step suggestion', async ({ p
   expect(paint.eyebrow).toBe(paint.color)
   expect(paint.button).toEqual([paint.color, paint.backgroundColor])
 })
+
+// Beside an expanded Learning metrics panel on a wide desktop, Continue
+// learning stacks up to three courses, paged in fixed groups of three.
+
+const rows = (page: Page) => panel(page).getByTestId('home-resume')
+const rowTitles = (page: Page) => rows(page).getByRole('heading', { level: 3 }).allTextContents()
+const details = (page: Page) => page.getByTestId('home-widget-skill_progress').getByRole('button', { name: /details/i })
+
+async function openStacked(page: Page, count: number, viewport = DESKTOP, theme: 'light' | 'dark' = 'light', platform = 'macos') {
+  await openShell(page, '/home', { viewport, theme, started: true, covers: true, motion: 'off', extra: `&resume=${count}&platform=${platform}` })
+  await details(page).click()
+  await expect(page.locator('#home-metrics-details')).toBeVisible()
+}
+
+for (const theme of THEMES) {
+  test(`expanded metrics stack three courses per page with their own Resume (${theme})`, async ({ page }, info) => {
+    await openStacked(page, 6, DESKTOP, theme)
+    await expect(position(page)).toHaveText('1–3 / 6')
+    await expect.poll(() => rowTitles(page)).toEqual(['Graph search', 'Sorting algorithms', 'Recursion in ten minutes'])
+    for (const [index, [lesson, percent, active, href]] of ([
+      ['Depth-first search', '50%', '12 minutes ago', '/learn/course-graphs'],
+      ['Insertion sort', '33%', '3 hours ago', '/learn/course-sorting'],
+      ['The base case', '0%', '3 days ago', '/learn/tutorial-recursion'],
+    ] as const).entries()) {
+      const row = rows(page).nth(index)
+      await expect(row.locator('.resume-cover svg')).toBeVisible()
+      await expect(row.getByTestId('home-resume-meta')).toHaveText(`Resume lesson · ${lesson}`)
+      await expect(row.locator('.resume-progress')).toContainText(percent)
+      await expect(row).toContainText(`Last active ${active}`)
+      const resume = row.getByRole('link', { name: 'Resume course' })
+      await expect(resume).toHaveAttribute('href', new RegExp(`${href}$`))
+      await expect(resume).toHaveAccessibleDescription((await row.getByRole('heading', { level: 3 }).textContent())!)
+    }
+    // Rows are split by a hairline, never a second panel.
+    expect(await rows(page).nth(1).evaluate(el => getComputedStyle(el).borderTopWidth)).toBe('1px')
+    expect(await rows(page).first().evaluate(el => getComputedStyle(el).borderTopWidth)).toBe('0px')
+    await expect(panel(page)).toHaveClass(/highlight-fill/)
+    // Both panels share the row and the stack fits inside its panel.
+    const [hero, metrics] = await Promise.all([panel(page).boundingBox(), page.getByTestId('home-widget-skill_progress').boundingBox()])
+    expect(Math.round(hero!.y)).toBe(Math.round(metrics!.y))
+    const listBottom = await rows(page).last().evaluate(el => el.getBoundingClientRect().bottom)
+    expect(listBottom).toBeLessThanOrEqual(hero!.y + hero!.height)
+    await expectPanelsFit(page)
+    await panel(page).screenshot({ path: info.outputPath(`stacked-${theme}.png`) })
+    await page.screenshot({ path: info.outputPath(`home-stacked-${theme}.png`) })
+
+    const previous = panel(page).getByRole('button', { name: 'Previous course' })
+    const next = panel(page).getByRole('button', { name: 'Next course' })
+    await expect(previous).toBeDisabled()
+    await next.click()
+    await expect(position(page)).toHaveText('4–6 / 6')
+    await expect.poll(() => rowTitles(page)).toEqual(['Hash tables', 'Dynamic programming', 'Greedy choices'])
+    await expect(next).toBeDisabled()
+    await expect(panel(page).getByText('4–6 / 6 · Hash tables, Dynamic programming, Greedy choices')).toHaveAttribute('aria-live', 'polite')
+
+    // Collapsing keeps the learner on the first course of the group they were on.
+    await details(page).click()
+    await expect(position(page)).toHaveText('4 / 6')
+    await expect(rows(page)).toHaveCount(1)
+    await expect(card(page).getByRole('heading', { level: 3 })).toHaveText('Hash tables')
+    await details(page).click()
+    await expect(position(page)).toHaveText('4–6 / 6')
+  })
+}
+
+test('the last group shows only what is left, and arrow keys page groups in either direction', async ({ page }) => {
+  await openStacked(page, 7)
+  const next = panel(page).getByRole('button', { name: 'Next course' })
+  await next.focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(position(page)).toHaveText('4–6 / 7')
+  await page.keyboard.press('ArrowRight')
+  await expect(position(page)).toHaveText('7 / 7')
+  await expect.poll(() => rowTitles(page)).toEqual(['Binary trees'])
+  // The next arrow disabled itself; focus moved to the previous one.
+  await expect(panel(page).getByRole('button', { name: 'Previous course' })).toBeFocused()
+  await page.keyboard.press('ArrowLeft')
+  await expect(position(page)).toHaveText('4–6 / 7')
+  await page.evaluate(() => { document.documentElement.dir = 'rtl' })
+  await page.keyboard.press('ArrowLeft')
+  await expect(position(page)).toHaveText('7 / 7')
+  await expectPanelsFit(page)
+})
+
+test('a swipe on the stack pages a whole group', async ({ page }) => {
+  await openStacked(page, 6)
+  const list = panel(page).locator('.resume-list')
+  const swipeList = (fromX: number, dx: number) => list.evaluate((element, { fromX, dx }) => {
+    const y = element.getBoundingClientRect().top + 20
+    const send = (type: string, x: number, active: boolean) => {
+      const point = { clientX: x, clientY: y, identifier: 3 }
+      const event = new Event(type, { bubbles: true })
+      Object.defineProperty(event, 'touches', { value: active ? [point] : [] })
+      Object.defineProperty(event, 'changedTouches', { value: [point] })
+      element.querySelector('.resume-cover')!.dispatchEvent(event)
+    }
+    send('touchstart', fromX, true)
+    send('touchend', fromX + dx, false)
+  }, { fromX, dx })
+  const x = (await list.boundingBox())!.x + 60
+  await swipeList(x + 120, -120)
+  await expect(position(page)).toHaveText('4–6 / 6')
+  await swipeList(x, 120)
+  await expect(position(page)).toHaveText('1–3 / 6')
+})
+
+for (const [count, label, titles] of [
+  [1, '1 / 1', ['Graph search']],
+  [2, '1–2 / 2', ['Graph search', 'Sorting algorithms']],
+  [3, '1–3 / 3', ['Graph search', 'Sorting algorithms', 'Recursion in ten minutes']],
+] as const) {
+  test(`with ${count} started course${count > 1 ? 's' : ''} the stack shows them all without arrows`, async ({ page }) => {
+    await openStacked(page, count)
+    await expect(position(page)).toHaveText(label)
+    await expect.poll(() => rowTitles(page)).toEqual(titles)
+    await expect(panel(page).getByRole('button', { name: /course$/ })).toHaveCount(0)
+    await expectPanelsFit(page)
+  })
+}
+
+test('with nothing started, expanded metrics leave the next-step suggestion alone', async ({ page }) => {
+  await openStacked(page, 0)
+  await expect(rows(page)).toHaveCount(0)
+  await expect(position(page)).toHaveCount(0)
+  await expect(panel(page).locator('.home-hero')).toBeVisible()
+})
+
+test('Resume in a stacked row opens that exact course', async ({ page }) => {
+  await openStacked(page, 6)
+  await rows(page).nth(2).getByRole('link', { name: 'Resume course' }).click()
+  await expect.poll(() => currentPath(page)).toMatch(/^\/learn\/tutorial-recursion(?:\?|$)/)
+})
+
+test('narrowing the window below the paired layout returns to the carousel and widening restores the stack', async ({ page }) => {
+  await openStacked(page, 6)
+  await panel(page).getByRole('button', { name: 'Next course' }).click()
+  await expect(position(page)).toHaveText('4–6 / 6')
+  await page.setViewportSize({ width: 740, height: 800 })
+  await expect(position(page)).toHaveText('4 / 6')
+  await expect(rows(page)).toHaveCount(1)
+  await expectPanelsFit(page)
+  await page.setViewportSize(DESKTOP)
+  await expect(position(page)).toHaveText('4–6 / 6')
+  // A short window drops the pairing too.
+  await page.setViewportSize({ width: 1280, height: 480 })
+  await expect(position(page)).toHaveText('4 / 6')
+})
+
+for (const [size, viewport] of [['phone', PHONE], ['landscape phone', LANDSCAPE]] as const) {
+  test(`${size} keeps the one-course carousel with metrics expanded`, async ({ page }, info) => {
+    await openStacked(page, 6, viewport, 'light', 'ios')
+    await expect(position(page)).toHaveText('1 / 6')
+    await expect(rows(page)).toHaveCount(1)
+    await expectPanelsFit(page)
+    await page.screenshot({ path: info.outputPath(`expanded-${size.replace(' ', '-')}.png`) })
+  })
+}

@@ -66,8 +66,9 @@ function mismatches({ ink, primary, panel, ...metrics }: Awaited<ReturnType<type
 }
 
 test('Home panels follow the highlight and theme live', async ({ page }) => {
-  await openShell(page, '/home', { started: true, covers: true, motion: 'off', extra: '&resume' })
-  await expect(page.getByTestId('home-resume').locator('.resume-fill')).toBeVisible()
+  // Six started courses: beside expanded metrics they stack three at a time, still with arrows.
+  await openShell(page, '/home', { started: true, covers: true, motion: 'off', extra: '&resume=6' })
+  await expect(page.getByTestId('home-resume').first().locator('.resume-fill')).toBeVisible()
   await page.getByTestId('home-widget-skill_progress').getByRole('button', { name: /details/i }).click()
   await expect(page.locator('#home-metrics-details')).toBeVisible()
 

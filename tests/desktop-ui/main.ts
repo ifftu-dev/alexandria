@@ -270,6 +270,7 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
     homeHistory: params.has('homeHistory'),
     teachingSeeds: params.has('teachingSeeds'),
     resume: params.has('resume'),
+    resumeCount: params.get('resume') ? Number(params.get('resume')) : null,
     covers: params.has('covers') ? await demoCovers() : null,
   })
   const { withSearchHistory } = await import('./searchHistoryBackend')

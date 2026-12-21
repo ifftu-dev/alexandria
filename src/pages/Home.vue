@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { onBeforeRouteLeave, useRouter } from 'vue-router'
 import { useLocalApi } from '@/composables/useLocalApi'
@@ -186,6 +186,31 @@ const learningTrend = useHomeLearningTrend(enrollments, computed(() =>
 ))
 
 const metricsExpanded = ref(false)
+// Whether the paired highlights really sit side by side: the grid's own
+// viewport and container queries decide, so read its columns back.
+const homeSectionsGrid = ref<HTMLElement | null>(null)
+const highlightsSideBySide = ref(false)
+function measurePairing() {
+  const grid = homeSectionsGrid.value
+  highlightsSideBySide.value = !!grid && getComputedStyle(grid).gridTemplateColumns.trim().split(/\s+/).length > 1
+}
+const pairingObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measurePairing)
+watch(homeSectionsGrid, (grid, previous) => {
+  if (previous) pairingObserver?.unobserve(previous)
+  if (grid) pairingObserver?.observe(grid)
+  measurePairing()
+}, { flush: 'post' })
+watch(pairHighlights, measurePairing, { flush: 'post' })
+onMounted(() => window.addEventListener('resize', measurePairing))
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', measurePairing)
+  pairingObserver?.disconnect()
+})
+
+// Beside an expanded metrics panel, Continue learning uses the height for three courses.
+const continueLearningPageSize = computed(() =>
+  pairHighlights.value && highlightsSideBySide.value && metricsExpanded.value ? 3 : 1,
+)
 const headline = computed(() => homeLearningHeadline(learningTrend.value, locale.value))
 const miniBars = computed(() => {
   if (!learningTrend.value || learningTrend.value.unavailable) return []
@@ -580,7 +605,7 @@ async function loadHome() {
     </section>
 
     <div class="home-dashboard">
-    <div class="home-sections" :class="{ 'home-sections--paired': pairHighlights }">
+    <div ref="homeSectionsGrid" class="home-sections" :class="{ 'home-sections--paired': pairHighlights }">
       <template v-for="section in homeSections" :key="section">
       <!-- An interview to join or an invitation to answer -->
       <div
@@ -596,7 +621,12 @@ async function loadHome() {
         data-testid="home-widget-hero"
         aria-labelledby="home-continue-heading"
       >
-        <HomeContinueLearning :key="activeWorkspaceId" :slides="resumeSlides" :show-progress="continueLearningShowProgress">
+        <HomeContinueLearning
+          :key="activeWorkspaceId"
+          :slides="resumeSlides"
+          :show-progress="continueLearningShowProgress"
+          :page-size="continueLearningPageSize"
+        >
           <div class="home-hero">
             <p class="text-xs font-medium text-muted-foreground">{{ heroAction.eyebrow }}</p>
             <h3 class="font-semibold">{{ heroAction.title }}</h3>

@@ -24,15 +24,17 @@ import type { SettingEntry } from '@/composables/useSettings'
  * gives courses their cover artwork by id (and adds two more catalog items).
  * `resume` (with `covers`) enrols in several courses for the Continue learning
  * carousel: three started, one finished, one never opened and an older
- * duplicate enrolment.
+ * duplicate enrolment. `resumeCount` keeps only that many of the most recent
+ * started courses, or adds older started ones after them.
  */
-export function motionBackend({ tour = false, tourSeen = [], guardian = false, inCall = true, theme = 'light', locale = 'en', instructor = false, callKind = 'tutoring', motion, developerBuild = false, previewPack = null, persistSettingsKey = null, chatEntry, homeLayout, started = false, homeHistory = false, teachingSeeds = false, covers = null, resume = false }: {
+export function motionBackend({ tour = false, tourSeen = [], guardian = false, inCall = true, theme = 'light', locale = 'en', instructor = false, callKind = 'tutoring', motion, developerBuild = false, previewPack = null, persistSettingsKey = null, chatEntry, homeLayout, started = false, homeHistory = false, teachingSeeds = false, covers = null, resume = false, resumeCount = null }: {
   chatEntry?: string
   homeLayout?: string
   started?: boolean
   homeHistory?: boolean
   teachingSeeds?: boolean
   resume?: boolean
+  resumeCount?: number | null
   covers?: Record<string, string> | null
   developerBuild?: boolean
   previewPack?: string | null
@@ -170,6 +172,20 @@ export function motionBackend({ tour = false, tourSeen = [], guardian = false, i
       enrol('tutorial-big-o', { enrolled_at: '2026-12-20' }),
       { ...enrol('course-graphs', { last_element_id: 'graphs-bfs', last_activity_at: ago(60 * 24 * 30) }), id: 'enrollment-graphs-old', status: 'dropped' },
     )
+    if (resumeCount !== null) {
+      for (const id of ['course-graphs', 'course-sorting', 'tutorial-recursion'].slice(resumeCount)) {
+        enrollments.splice(enrollments.findIndex(row => row.course_id === id && row.status === 'active'), 1)
+      }
+      const titles = ['Hash tables', 'Dynamic programming', 'Greedy choices', 'Binary trees', 'Heaps and queues']
+      for (let n = 3; n < resumeCount; n++) {
+        const id = `course-extra-${n}`
+        courses.push(course(id, titles[(n - 3) % titles.length]!, 'course'))
+        chapters.push({ id: `chapter-${id}`, course_id: id, title: 'Basics', description: null, position: 0 })
+        elements.push({ id: `${id}-lesson`, chapter_id: `chapter-${id}`, title: `Lesson ${n + 1}`, element_type: 'text',
+          content_inline: '<p>Fixture lesson.</p>', content_cid: null, position: 0, duration_seconds: 600 })
+        enrollments.push(enrol(id, { last_element_id: `${id}-lesson`, last_activity_at: ago(60 * 24 * (n + 1)), enrolled_at: '2026-12-02' }))
+      }
+    }
   }
   // Lengths as `list_course_timings` reports them: a recorded duration, else
   // the per-type allowance (a short reading counts its minimum, one minute).
