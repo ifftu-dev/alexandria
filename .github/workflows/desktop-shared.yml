@@ -34,6 +34,28 @@ on:
         required: false
         type: boolean
         default: false
+      # Cargo release profile for the app and CLI builds (scripts/ci/release_build.py).
+      # Releases build fat-1 only. validate-*.yml default to thin-8 for speed;
+      # choosing fat-1 there gives a production-parity build.
+      release_profile:
+        required: false
+        type: string
+        default: fat-1
+      # warm: restore, and save from validation runs on the default branch.
+      # restore-only: restore, never save. cold: neither, for clean timings.
+      rust_cache:
+        required: false
+        type: string
+        default: warm
+      # Validation only: build this commit instead of the tag (cache warming).
+      source_sha:
+        required: false
+        type: string
+        default: ''
+      upload_artifacts:
+        required: false
+        type: boolean
+        default: true
 
 env:
   CARGO_TERM_COLOR: always
@@ -41,21 +63,29 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
   TAURI_CLI_VERSION: 2.10.0
   RELEASE_TAG: ${{ inputs.tag }}
-  BUILD_REF: ${{ format('refs/tags/{0}', inputs.tag) }}
+  BUILD_REF: ${{ inputs.source_sha != '' && inputs.source_sha || format('refs/tags/{0}', inputs.tag) }}
+  # Release caches are written only by validation builds on the default
+  # branch. Tag runs cannot read caches another tag saved, release runs carry
+  # signing material, and other branches' caches are invisible to releases.
+  SAVE_NATIVE_CACHES: ${{ inputs.mode == 'validate' && inputs.rust_cache == 'warm' && (github.event_name == 'schedule' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) }}
 
 concurrency:
-  group: desktop-${{ inputs.mode }}-${{ inputs.tag }}
+  group: desktop-${{ inputs.mode }}-${{ inputs.tag }}-${{ inputs.release_profile }}-${{ inputs.rust_cache }}
   cancel-in-progress: true
 
 jobs:
   prepare:
     name: Desktop preflight
     runs-on: ubuntu-latest
+    # Serialise draft-release edits per tag; validation runs create no draft
+    # and must not queue behind (or cancel) each other here.
     concurrency:
-      group: release-draft-${{ inputs.tag }}
+      group: ${{ inputs.mode == 'release' && format('release-draft-{0}', inputs.tag) || format('desktop-preflight-{0}-{1}-{2}', github.run_id, inputs.release_profile, inputs.rust_cache) }}
       cancel-in-progress: false
     outputs:
       release_id: ${{ steps.create.outputs.id }}
+      release_lto: ${{ steps.options.outputs.release_lto }}
+      release_codegen_units: ${{ steps.options.outputs.release_codegen_units }}
     steps:
       - name: Ensure a release tag is available
         run: |
@@ -64,7 +94,27 @@ jobs:
             exit 1
           fi
 
+      - name: Checkout release build tooling
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          path: ci-tools
+          ref: ${{ github.workflow_sha }}
+          sparse-checkout: scripts/ci
+          persist-credentials: false
+
+      - name: Resolve build options
+        id: options
+        env:
+          MODE: ${{ inputs.mode }}
+          RELEASE_PROFILE: ${{ inputs.release_profile }}
+          RUST_CACHE: ${{ inputs.rust_cache }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+        run: |
+          python3 ci-tools/scripts/ci/release_build.py options --mode "$MODE" \
+            --profile "$RELEASE_PROFILE" --rust-cache "$RUST_CACHE" --source-sha "$SOURCE_SHA"
+
       - name: Validate tag exists on GitHub
+        if: inputs.source_sha == ''
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -216,12 +266,25 @@ jobs:
     if: inputs.include_macos == true
     runs-on: macos-latest
     timeout-minutes: 150
+    env:
+      # App and CLI builds only, with the profile prepare resolved. The
+      # updater signer, plugin screens and wasm verifier keep Cargo.toml's.
+      CARGO_PROFILE_RELEASE_LTO: ${{ needs.prepare.outputs.release_lto }}
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ needs.prepare.outputs.release_codegen_units }}
     steps:
       - name: Checkout alexandria
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           path: alexandria
           ref: ${{ env.BUILD_REF }}
+
+      - name: Checkout release build tooling
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          path: ci-tools
+          ref: ${{ github.workflow_sha }}
+          sparse-checkout: scripts/ci
+          persist-credentials: false
 
       - name: Setup Rust 1.91.0 (MSRV)
         uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable
@@ -241,10 +304,16 @@ jobs:
           cache: npm
           cache-dependency-path: alexandria/package-lock.json
 
+      # The key names the profile so benchmark builds never share entries
+      # with release ones; release-cache-warm.yml looks entries up by it.
       - name: Cache Rust artifacts
+        id: rust-cache
+        if: inputs.rust_cache != 'cold'
         uses: swatinem/rust-cache@49a0bdc70d2e1b713ca9e2869b211fcce03d3c1c # v2
         with:
           workspaces: alexandria -> target
+          key: desktop-release-${{ inputs.release_profile }}
+          save-if: ${{ env.SAVE_NATIVE_CACHES == 'true' }}
 
       - name: Install frontend dependencies
         working-directory: alexandria
@@ -319,7 +388,14 @@ jobs:
 
       - name: Build CLI sidecar
         working-directory: alexandria
-        run: scripts/build-cli-sidecar.sh aarch64-apple-darwin
+        run: |
+          started="$(date +%s)"
+          scripts/build-cli-sidecar.sh aarch64-apple-darwin
+          echo "DESKTOP_CLI_BUILD_SECONDS=$(( $(date +%s) - started ))" >> "$GITHUB_ENV"
+
+      - name: Start app build timer
+        shell: bash
+        run: echo "DESKTOP_APP_BUILD_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
 
       - name: Build macOS validation artifacts
         if: inputs.mode == 'validate'
@@ -370,6 +446,42 @@ jobs:
           # artifact into one manifest (see below).
           args: ${{ inputs.mode == 'validate' && inputs.dev_seeding && '--features dev-seeding' || '' }} --target aarch64-apple-darwin --bundles app,dmg --config src-tauri/tauri.desktop.macos.conf.json
           includeUpdaterJson: false
+
+      - name: Record build metrics
+        if: always()
+        # Measurement only: never fail the build over it.
+        continue-on-error: true
+        shell: bash
+        env:
+          RELEASE_PROFILE: ${{ inputs.release_profile }}
+          RUST_CACHE: ${{ inputs.rust_cache }}
+          RUST_CACHE_HIT: ${{ steps.rust-cache.outputs.cache-hit }}
+          BUILD_OUTCOME: ${{ job.status }}
+        run: |
+          python3 ci-tools/scripts/ci/release_build.py record \
+            --platform macos-arm64 \
+            --out "$RUNNER_TEMP/build-metrics/macos-arm64.json" \
+            --profile "$RELEASE_PROFILE" --rust-cache "$RUST_CACHE" \
+            --rust-cache-hit "${RUST_CACHE_HIT:-}" --outcome "$BUILD_OUTCOME" \
+            --source-sha "$(git -C alexandria rev-parse HEAD 2>/dev/null || true)" \
+            --phase "CLI sidecar=${DESKTOP_CLI_BUILD_SECONDS:-}" \
+            --phase-since "App build and bundle=${DESKTOP_APP_BUILD_STARTED_AT:-}" \
+            --artifact "Main binary=alexandria/target/aarch64-apple-darwin/release/alexandria-node" \
+            --artifact "CLI sidecar=alexandria/src-tauri/binaries/alexandria-cli-*" \
+            --install "App bundle=alexandria/target/aarch64-apple-darwin/release/bundle/macos/Alexandria.app" \
+            --download "DMG=alexandria/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg" \
+            --download "Updater archive=alexandria/target/aarch64-apple-darwin/release/bundle/macos/*.app.tar.gz"
+
+      - name: Upload build metrics
+        if: always()
+        # Measurement only: never fail the build over it.
+        continue-on-error: true
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: build-metrics-macos-arm64
+          path: ${{ runner.temp }}/build-metrics/*.json
+          if-no-files-found: ignore
+          retention-days: 30
 
       - name: Rename macOS release assets
         if: inputs.mode == 'release'
@@ -449,7 +561,7 @@ jobs:
           echo "artifact_dir=$ARTIFACT_DIR" >> "$GITHUB_OUTPUT"
 
       - name: Upload macOS validation artifacts
-        if: inputs.mode == 'validate'
+        if: inputs.mode == 'validate' && inputs.upload_artifacts
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: desktop-macos-arm64
@@ -475,6 +587,10 @@ jobs:
       CARGO_HOME: /mnt/cargo
       CARGO_TARGET_DIR: /mnt/target
       TMPDIR: /mnt/tmp
+      # App and CLI builds only, with the profile prepare resolved. The
+      # updater signer, plugin screens and wasm verifier keep Cargo.toml's.
+      CARGO_PROFILE_RELEASE_LTO: ${{ needs.prepare.outputs.release_lto }}
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ needs.prepare.outputs.release_codegen_units }}
     steps:
       - name: Free Linux disk space
         run: |
@@ -521,9 +637,21 @@ jobs:
           path: alexandria
           ref: ${{ env.BUILD_REF }}
 
-      - name: Link workspace target to build storage
+      - name: Checkout release build tooling
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          path: ci-tools
+          ref: ${{ github.workflow_sha }}
+          sparse-checkout: scripts/ci
+          persist-credentials: false
+
+      - name: Mount build storage at workspace target
         working-directory: alexandria
-        run: ln -s "$CARGO_TARGET_DIR" target
+        # A bind mount, not a symlink: rust-cache archives `alexandria/target`,
+        # and a symlink there saves only the link, never the build.
+        run: |
+          mkdir -p target
+          sudo mount --bind "$CARGO_TARGET_DIR" target
 
       - name: Setup Rust 1.91.0 (MSRV)
         uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable
@@ -540,10 +668,16 @@ jobs:
           cache: npm
           cache-dependency-path: alexandria/package-lock.json
 
+      # The key names the profile so benchmark builds never share entries
+      # with release ones; release-cache-warm.yml looks entries up by it.
       - name: Cache Rust artifacts
+        id: rust-cache
+        if: inputs.rust_cache != 'cold'
         uses: swatinem/rust-cache@49a0bdc70d2e1b713ca9e2869b211fcce03d3c1c # v2
         with:
           workspaces: alexandria -> target
+          key: desktop-release-${{ inputs.release_profile }}
+          save-if: ${{ env.SAVE_NATIVE_CACHES == 'true' }}
 
       - name: Install frontend dependencies
         working-directory: alexandria
@@ -560,14 +694,21 @@ jobs:
 
       - name: Build CLI sidecar
         working-directory: alexandria
-        run: scripts/build-cli-sidecar.sh
+        run: |
+          started="$(date +%s)"
+          scripts/build-cli-sidecar.sh x86_64-unknown-linux-gnu
+          echo "DESKTOP_CLI_BUILD_SECONDS=$(( $(date +%s) - started ))" >> "$GITHUB_ENV"
+
+      - name: Start app build timer
+        shell: bash
+        run: echo "DESKTOP_APP_BUILD_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
 
       - name: Build Linux validation artifacts
         if: inputs.mode == 'validate'
         uses: tauri-apps/tauri-action@fce9c6108b31ea247710505d3aaaa893ee6768d4 # v0
         with:
           projectPath: alexandria
-          args: ${{ inputs.mode == 'validate' && inputs.dev_seeding && '--features dev-seeding' || '' }} --bundles appimage,deb --config src-tauri/tauri.desktop.linux.conf.json
+          args: ${{ inputs.mode == 'validate' && inputs.dev_seeding && '--features dev-seeding' || '' }} --target x86_64-unknown-linux-gnu --bundles appimage,deb --config src-tauri/tauri.desktop.linux.conf.json
           includeUpdaterJson: false
 
       - name: Build Linux release
@@ -580,8 +721,44 @@ jobs:
         with:
           projectPath: alexandria
           releaseId: ${{ needs.prepare.outputs.release_id }}
-          args: ${{ inputs.mode == 'validate' && inputs.dev_seeding && '--features dev-seeding' || '' }} --bundles appimage,deb --config src-tauri/tauri.desktop.linux.conf.json
+          args: ${{ inputs.mode == 'validate' && inputs.dev_seeding && '--features dev-seeding' || '' }} --target x86_64-unknown-linux-gnu --bundles appimage,deb --config src-tauri/tauri.desktop.linux.conf.json
           includeUpdaterJson: false
+
+      - name: Record build metrics
+        if: always()
+        # Measurement only: never fail the build over it.
+        continue-on-error: true
+        shell: bash
+        env:
+          RELEASE_PROFILE: ${{ inputs.release_profile }}
+          RUST_CACHE: ${{ inputs.rust_cache }}
+          RUST_CACHE_HIT: ${{ steps.rust-cache.outputs.cache-hit }}
+          BUILD_OUTCOME: ${{ job.status }}
+        run: |
+          python3 ci-tools/scripts/ci/release_build.py record \
+            --platform linux-x86_64 \
+            --out "$RUNNER_TEMP/build-metrics/linux-x86_64.json" \
+            --profile "$RELEASE_PROFILE" --rust-cache "$RUST_CACHE" \
+            --rust-cache-hit "${RUST_CACHE_HIT:-}" --outcome "$BUILD_OUTCOME" \
+            --source-sha "$(git -C alexandria rev-parse HEAD 2>/dev/null || true)" \
+            --phase "CLI sidecar=${DESKTOP_CLI_BUILD_SECONDS:-}" \
+            --phase-since "App build and bundle=${DESKTOP_APP_BUILD_STARTED_AT:-}" \
+            --artifact "Main binary=/mnt/target/x86_64-unknown-linux-gnu/release/alexandria-node" \
+            --artifact "CLI sidecar=alexandria/src-tauri/binaries/alexandria-cli-*" \
+            --download "AppImage=/mnt/target/x86_64-unknown-linux-gnu/release/bundle/appimage/*.AppImage" \
+            --download "Deb=/mnt/target/x86_64-unknown-linux-gnu/release/bundle/deb/*.deb" \
+            --install "Deb installed=/mnt/target/x86_64-unknown-linux-gnu/release/bundle/deb/*.deb"
+
+      - name: Upload build metrics
+        if: always()
+        # Measurement only: never fail the build over it.
+        continue-on-error: true
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: build-metrics-linux-x86_64
+          path: ${{ runner.temp }}/build-metrics/*.json
+          if-no-files-found: ignore
+          retention-days: 30
 
       - name: Rename Linux x64 release assets
         if: inputs.mode == 'release'
@@ -615,22 +792,22 @@ jobs:
           ARTIFACT_DIR="$RUNNER_TEMP/desktop-linux-x86_64"
           mkdir -p "$ARTIFACT_DIR"
           VERSION="${RELEASE_TAG#v}"
-          for f in /mnt/target/release/bundle/appimage/*_amd64.AppImage; do
+          for f in /mnt/target/x86_64-unknown-linux-gnu/release/bundle/appimage/*_amd64.AppImage; do
             [ -f "$f" ] && cp "$f" "$ARTIFACT_DIR/Alexandria-${VERSION}-Linux-x86_64.AppImage"
           done
-          for f in /mnt/target/release/bundle/appimage/*_amd64.AppImage.sig; do
+          for f in /mnt/target/x86_64-unknown-linux-gnu/release/bundle/appimage/*_amd64.AppImage.sig; do
             [ -f "$f" ] && cp "$f" "$ARTIFACT_DIR/Alexandria-${VERSION}-Linux-x86_64.AppImage.sig"
           done
-          for f in /mnt/target/release/bundle/deb/*_amd64.deb; do
+          for f in /mnt/target/x86_64-unknown-linux-gnu/release/bundle/deb/*_amd64.deb; do
             [ -f "$f" ] && cp "$f" "$ARTIFACT_DIR/Alexandria-${VERSION}-Linux-x86_64.deb"
           done
-          for f in /mnt/target/release/bundle/deb/*_amd64.deb.sig; do
+          for f in /mnt/target/x86_64-unknown-linux-gnu/release/bundle/deb/*_amd64.deb.sig; do
             [ -f "$f" ] && cp "$f" "$ARTIFACT_DIR/Alexandria-${VERSION}-Linux-x86_64.deb.sig"
           done
           echo "artifact_dir=$ARTIFACT_DIR" >> "$GITHUB_OUTPUT"
 
       - name: Upload Linux validation artifacts
-        if: inputs.mode == 'validate'
+        if: inputs.mode == 'validate' && inputs.upload_artifacts
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: desktop-linux-x86_64
@@ -659,6 +836,10 @@ jobs:
       CARGO_HOME: /mnt/cargo
       CARGO_TARGET_DIR: /mnt/target
       TMPDIR: /mnt/tmp
+      # App and CLI builds only, with the profile prepare resolved. The
+      # updater signer, plugin screens and wasm verifier keep Cargo.toml's.
+      CARGO_PROFILE_RELEASE_LTO: ${{ needs.prepare.outputs.release_lto }}
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ needs.prepare.outputs.release_codegen_units }}
     steps:
       - name: Free Linux disk space
         run: |
@@ -705,9 +886,21 @@ jobs:
           path: alexandria
           ref: ${{ env.BUILD_REF }}
 
-      - name: Link workspace target to build storage
+      - name: Checkout release build tooling
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          path: ci-tools
+          ref: ${{ github.workflow_sha }}
+          sparse-checkout: scripts/ci
+          persist-credentials: false
+
+      - name: Mount build storage at workspace target
         working-directory: alexandria
-        run: ln -s "$CARGO_TARGET_DIR" target
+        # A bind mount, not a symlink: rust-cache archives `alexandria/target`,
+        # and a symlink there saves only the link, never the build.
+        run: |
+          mkdir -p target
+          sudo mount --bind "$CARGO_TARGET_DIR" target
 
       - name: Setup Rust 1.91.0 (MSRV)
         uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable
@@ -724,10 +917,16 @@ jobs:
           cache: npm
           cache-dependency-path: alexandria/package-lock.json
 
+      # The key names the profile so benchmark builds never share entries
+      # with release ones; release-cache-warm.yml looks entries up by it.
       - name: Cache Rust artifacts
+        id: rust-cache
+        if: inputs.rust_cache != 'cold'
         uses: swatinem/rust-cache@49a0bdc70d2e1b713ca9e2869b211fcce03d3c1c # v2
         with:
           workspaces: alexandria -> target
+          key: desktop-release-${{ inputs.release_profile }}
+          save-if: ${{ env.SAVE_NATIVE_CACHES == 'true' }}
 
       - name: Install frontend dependencies
         working-directory: alexandria
@@ -744,14 +943,21 @@ jobs:
 
       - name: Build CLI sidecar
         working-directory: alexandria
-        run: scripts/build-cli-sidecar.sh
+        run: |
+          started="$(date +%s)"
+          scripts/build-cli-sidecar.sh aarch64-unknown-linux-gnu
+          echo "DESKTOP_CLI_BUILD_SECONDS=$(( $(date +%s) - started ))" >> "$GITHUB_ENV"
+
+      - name: Start app build timer
+        shell: bash
+        run: echo "DESKTOP_APP_BUILD_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
 
       - name: Build Linux ARM64 validation artifacts
         if: inputs.mode == 'validate'
         uses: tauri-apps/tauri-action@fce9c6108b31ea247710505d3aaaa893ee6768d4 # v0
         with:
           projectPath: alexandria
-          args: ${{ inputs.mode == 'validate' && inputs.dev_seeding && '--features dev-seeding' || '' }} --bundles appimage,deb --config src-tauri/tauri.desktop.linux.conf.json
+          args: ${{ inputs.mode == 'validate' && inputs.dev_seeding && '--features dev-seeding' || '' }} --target aarch64-unknown-linux-gnu --bundles appimage,deb --config src-tauri/tauri.desktop.linux.conf.json
           includeUpdaterJson: false
 
       - name: Build Linux ARM64 release
@@ -764,8 +970,44 @@ jobs:
         with:
           projectPath: alexandria
           releaseId: ${{ needs.prepare.outputs.release_id }}
-          args: ${{ inputs.mode == 'validate' && inputs.dev_seeding && '--features dev-seeding' || '' }} --bundles appimage,deb --config src-tauri/tauri.desktop.linux.conf.json
+          args: ${{ inputs.mode == 'validate' && inputs.dev_seeding && '--features dev-seeding' || '' }} --target aarch64-unknown-linux-gnu --bundles appimage,deb --config src-tauri/tauri.desktop.linux.conf.json
           includeUpdaterJson: false
+
+      - name: Record build metrics
+        if: always()
+        # Measurement only: never fail the build over it.
+        continue-on-error: true
+        shell: bash
+        env:
+          RELEASE_PROFILE: ${{ inputs.release_profile }}
+          RUST_CACHE: ${{ inputs.rust_cache }}
+          RUST_CACHE_HIT: ${{ steps.rust-cache.outputs.cache-hit }}
+          BUILD_OUTCOME: ${{ job.status }}
+        run: |
+          python3 ci-tools/scripts/ci/release_build.py record \
+            --platform linux-arm64 \
+            --out "$RUNNER_TEMP/build-metrics/linux-arm64.json" \
+            --profile "$RELEASE_PROFILE" --rust-cache "$RUST_CACHE" \
+            --rust-cache-hit "${RUST_CACHE_HIT:-}" --outcome "$BUILD_OUTCOME" \
+            --source-sha "$(git -C alexandria rev-parse HEAD 2>/dev/null || true)" \
+            --phase "CLI sidecar=${DESKTOP_CLI_BUILD_SECONDS:-}" \
+            --phase-since "App build and bundle=${DESKTOP_APP_BUILD_STARTED_AT:-}" \
+            --artifact "Main binary=/mnt/target/aarch64-unknown-linux-gnu/release/alexandria-node" \
+            --artifact "CLI sidecar=alexandria/src-tauri/binaries/alexandria-cli-*" \
+            --download "AppImage=/mnt/target/aarch64-unknown-linux-gnu/release/bundle/appimage/*.AppImage" \
+            --download "Deb=/mnt/target/aarch64-unknown-linux-gnu/release/bundle/deb/*.deb" \
+            --install "Deb installed=/mnt/target/aarch64-unknown-linux-gnu/release/bundle/deb/*.deb"
+
+      - name: Upload build metrics
+        if: always()
+        # Measurement only: never fail the build over it.
+        continue-on-error: true
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: build-metrics-linux-arm64
+          path: ${{ runner.temp }}/build-metrics/*.json
+          if-no-files-found: ignore
+          retention-days: 30
 
       - name: Rename Linux ARM64 release assets
         if: inputs.mode == 'release'
@@ -799,22 +1041,22 @@ jobs:
           ARTIFACT_DIR="$RUNNER_TEMP/desktop-linux-arm64"
           mkdir -p "$ARTIFACT_DIR"
           VERSION="${RELEASE_TAG#v}"
-          for f in /mnt/target/release/bundle/appimage/*_aarch64.AppImage; do
+          for f in /mnt/target/aarch64-unknown-linux-gnu/release/bundle/appimage/*_aarch64.AppImage; do
             [ -f "$f" ] && cp "$f" "$ARTIFACT_DIR/Alexandria-${VERSION}-Linux-ARM64.AppImage"
           done
-          for f in /mnt/target/release/bundle/appimage/*_aarch64.AppImage.sig; do
+          for f in /mnt/target/aarch64-unknown-linux-gnu/release/bundle/appimage/*_aarch64.AppImage.sig; do
             [ -f "$f" ] && cp "$f" "$ARTIFACT_DIR/Alexandria-${VERSION}-Linux-ARM64.AppImage.sig"
           done
-          for f in /mnt/target/release/bundle/deb/*_arm64.deb; do
+          for f in /mnt/target/aarch64-unknown-linux-gnu/release/bundle/deb/*_arm64.deb; do
             [ -f "$f" ] && cp "$f" "$ARTIFACT_DIR/Alexandria-${VERSION}-Linux-ARM64.deb"
           done
-          for f in /mnt/target/release/bundle/deb/*_arm64.deb.sig; do
+          for f in /mnt/target/aarch64-unknown-linux-gnu/release/bundle/deb/*_arm64.deb.sig; do
             [ -f "$f" ] && cp "$f" "$ARTIFACT_DIR/Alexandria-${VERSION}-Linux-ARM64.deb.sig"
           done
           echo "artifact_dir=$ARTIFACT_DIR" >> "$GITHUB_OUTPUT"
 
       - name: Upload Linux ARM64 validation artifacts
-        if: inputs.mode == 'validate'
+        if: inputs.mode == 'validate' && inputs.upload_artifacts
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: desktop-linux-arm64
@@ -837,12 +1079,24 @@ jobs:
     timeout-minutes: 90
     env:
       HAS_WINDOWS_CERT: ${{ secrets.WINDOWS_CERTIFICATE != '' }}
+      # App and CLI builds only, with the profile prepare resolved. The
+      # updater signer, plugin screens and wasm verifier keep Cargo.toml's.
+      CARGO_PROFILE_RELEASE_LTO: ${{ needs.prepare.outputs.release_lto }}
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ needs.prepare.outputs.release_codegen_units }}
     steps:
       - name: Checkout alexandria
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           path: alexandria
           ref: ${{ env.BUILD_REF }}
+
+      - name: Checkout release build tooling
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          path: ci-tools
+          ref: ${{ github.workflow_sha }}
+          sparse-checkout: scripts/ci
+          persist-credentials: false
 
       - name: Setup MSVC developer environment
         uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
@@ -891,10 +1145,16 @@ jobs:
           cache: npm
           cache-dependency-path: alexandria/package-lock.json
 
+      # The key names the profile so benchmark builds never share entries
+      # with release ones; release-cache-warm.yml looks entries up by it.
       - name: Cache Rust artifacts
+        id: rust-cache
+        if: inputs.rust_cache != 'cold'
         uses: swatinem/rust-cache@49a0bdc70d2e1b713ca9e2869b211fcce03d3c1c # v2
         with:
           workspaces: alexandria -> target
+          key: desktop-release-${{ inputs.release_profile }}
+          save-if: ${{ env.SAVE_NATIVE_CACHES == 'true' }}
 
       - name: Install frontend dependencies
         working-directory: alexandria
@@ -1002,6 +1262,10 @@ jobs:
           }
           Write-Host "Copied $($dlls.Count) FFmpeg DLLs to $dllDir"
 
+      - name: Start app build timer
+        shell: bash
+        run: echo "DESKTOP_APP_BUILD_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+
       - name: Build Windows validation artifacts
         if: inputs.mode == 'validate'
         uses: tauri-apps/tauri-action@fce9c6108b31ea247710505d3aaaa893ee6768d4 # v0
@@ -1033,6 +1297,40 @@ jobs:
           releaseId: ${{ needs.prepare.outputs.release_id }}
           args: ${{ inputs.mode == 'validate' && inputs.dev_seeding && '--features dev-seeding' || '' }} --bundles nsis --config src-tauri/tauri.desktop.windows.conf.json --config '{"bundle":{"resources":{"ffmpeg-dlls/*":"./"}}}'
           includeUpdaterJson: false
+
+      - name: Record build metrics
+        if: always()
+        # Measurement only: never fail the build over it.
+        continue-on-error: true
+        shell: bash
+        env:
+          RELEASE_PROFILE: ${{ inputs.release_profile }}
+          RUST_CACHE: ${{ inputs.rust_cache }}
+          RUST_CACHE_HIT: ${{ steps.rust-cache.outputs.cache-hit }}
+          BUILD_OUTCOME: ${{ job.status }}
+        run: |
+          python ci-tools/scripts/ci/release_build.py record \
+            --platform windows-x86_64 \
+            --out "$RUNNER_TEMP/build-metrics/windows-x86_64.json" \
+            --profile "$RELEASE_PROFILE" --rust-cache "$RUST_CACHE" \
+            --rust-cache-hit "${RUST_CACHE_HIT:-}" --outcome "$BUILD_OUTCOME" \
+            --source-sha "$(git -C alexandria rev-parse HEAD 2>/dev/null || true)" \
+            --phase "CLI sidecar=${DESKTOP_CLI_BUILD_SECONDS:-}" \
+            --phase-since "App build and bundle=${DESKTOP_APP_BUILD_STARTED_AT:-}" \
+            --artifact "Main binary=alexandria/target/release/alexandria-node.exe" \
+            --artifact "CLI sidecar=alexandria/src-tauri/binaries/alexandria-cli-*" \
+            --download "NSIS installer=alexandria/target/release/bundle/nsis/*-setup.exe"
+
+      - name: Upload build metrics
+        if: always()
+        # Measurement only: never fail the build over it.
+        continue-on-error: true
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: build-metrics-windows-x86_64
+          path: ${{ runner.temp }}/build-metrics/*.json
+          if-no-files-found: ignore
+          retention-days: 30
 
       - name: Smoke-test packaged Windows startup
         working-directory: alexandria
@@ -1116,7 +1414,7 @@ jobs:
           Add-Content -Path $env:GITHUB_OUTPUT -Value "bundle_root=$bundleRoot"
 
       - name: Upload Windows validation artifacts
-        if: inputs.mode == 'validate'
+        if: inputs.mode == 'validate' && inputs.upload_artifacts
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: desktop-windows-x86_64

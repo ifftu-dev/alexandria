@@ -1,0 +1,14 @@
+[
+  {
+    "name": "Android 9 (minimum SDK), arm64, 320 dpi, Hindi (India)",
+    "spec": {"supportedAbis": ["arm64-v8a"], "supportedLocales": ["hi-IN"], "screenDensity": 320, "sdkVersion": 28}
+  },
+  {
+    "name": "Android 14, arm64, 420 dpi, English (US)",
+    "spec": {"supportedAbis": ["arm64-v8a"], "supportedLocales": ["en-US"], "screenDensity": 420, "sdkVersion": 34}
+  },
+  {
+    "name": "Android 16, arm64, 560 dpi, English (UK)",
+    "spec": {"supportedAbis": ["arm64-v8a"], "supportedLocales": ["en-GB"], "screenDensity": 560, "sdkVersion": 36}
+  }
+]

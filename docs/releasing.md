@@ -1,7 +1,7 @@
 # Releasing Alexandria
 
 Status: live
-Updated: 2026-12-12
+Updated: 2026-12-22
 
 How the CI/CD workflows are laid out, how to cut a release, and the secrets
 they need.
@@ -15,6 +15,7 @@ they need.
 | Validate (Mobile) | [`validate-mobile.yml`](../.github/workflows/validate-mobile.yml) | manual, with an immutable tag | no (artifacts on the run) |
 | Release (Desktop) | [`release-desktop.yml`](../.github/workflows/release-desktop.yml) | push of a `v*` tag, or manual | GitHub release + updater metadata |
 | Release (Mobile) | [`release-mobile.yml`](../.github/workflows/release-mobile.yml) | push of a `v*` tag, or manual | GitHub release, TestFlight, Google Play internal track |
+| Release Cache Warm | [`release-cache-warm.yml`](../.github/workflows/release-cache-warm.yml) | dependency or build-workflow change on the default branch, daily schedule, or manual | no (build caches only) |
 
 The validate and release entrypoints are thin wrappers over two reusable
 workflows, [`desktop-shared.yml`](../.github/workflows/desktop-shared.yml) and
@@ -58,40 +59,132 @@ Test data** (see [demo setup](demo/setup.md#development-test-data-picker)).
 Release workflows never enable `dev-seeding`. Validation artifacts are attached
 to the workflow run and are never uploaded to the app stores.
 
-### Versioning
+### Validation vs release builds
 
-The shared workflows set the app version from the tag before building, so a
-tag `0.0.1-alpha` produces `0.0.1-alpha` bundle metadata and artifact names
-rather than the in-repo development version.
+Validation is tuned for fast feedback, so a passing validation run is not a
+byte-for-byte rehearsal of a release.
 
-iOS overlays Apple's numeric version fields: the marketing version is the tag's
-`major.minor.patch`, and `CFBundleVersion` is the workflow run number plus
-attempt (for example `317.2`). Multi-part prerelease tags such as
-`0.7.0-alpha.seedfix.20261022.7` therefore stay out of Apple's numeric fields
-while the full tag remains in Cargo/package metadata and artifact names. The
-`ios-version` config mode is covered by the release-workflow regression tests
-in CI. Validation and release workflows have separate run-number sequences.
+**Compiler settings.** The validate workflows take a `release_profile` input,
+applied as `CARGO_PROFILE_RELEASE_LTO` and `CARGO_PROFILE_RELEASE_CODEGEN_UNITS`
+to the app and CLI builds (desktop) and the native builds (mobile). Plugin
+screens, the wasm verifier and the updater signer always keep `Cargo.toml`'s
+settings.
 
-### Expected artifacts
+| `release_profile` | LTO, codegen units | Use |
+| :--- | :--- | :--- |
+| `thin-8` (validation default) | thin, 8 | Fast checks that the build compiles and packages |
+| `fat-1` | fat, 1 | Production parity: the same compiler settings releases ship |
+| `fat-4` | fat, 4 | Benchmark candidate |
 
-Artifacts are named `Alexandria-<version>-<platform>.<ext>`:
+Release workflows pin `fat-1`, which is `Cargo.toml`'s `[profile.release]`.
+[`scripts/ci/release_build.py`](../scripts/ci/release_build.py) refuses any
+other profile in release mode. Choose `fat-1` when validating speed, binary
+size or a compiler-sensitive change before tagging.
 
-| Platform | Artifact |
-| :--- | :--- |
-| macOS | `Alexandria-<version>-macOS-Apple-Silicon.dmg` |
-| Linux x86_64 | `Alexandria-<version>-Linux-x86_64.AppImage`, `.deb` |
-| Linux ARM64 | `Alexandria-<version>-Linux-ARM64.AppImage`, `.deb` |
-| Windows | `Alexandria-<version>-Windows-x64-Setup.exe` |
-| iOS | `Alexandria-<version>-iOS.ipa` |
-| Android | `Alexandria-<version>-Android.apk`, `.aab` |
+**Signing and packaging.**
 
-Signed desktop artifacts also produce two detached signatures: Tauri's minisign
-`.sig` file (embedded in `latest.json`) and a post-quantum
-`<artifact>.slhdsa.sig` file (`SLH-DSA-SHA2-192s`, FIPS 205, over the SHA-512
-digest of the final release artifact bytes). The desktop `finalize` job signs
-every final updater artifact with `alexandria-update-sign`, verifies each
-`<artifact>.slhdsa.sig` against `PINNED_UPDATE_PUBLIC_KEY`, uploads it to the
-release, and generates and uploads `latest.json` for the auto-updater.
+| Platform | Validation | Release (`sign_updater` on, the default) |
+| :--- | :--- | :--- |
+| macOS | Ad-hoc signed (`-`), not notarized, no updater archive | Developer ID signed and notarized, signed updater archive |
+| Windows | Unsigned installer | Authenticode-signed when `WINDOWS_CERTIFICATE` is set |
+| Linux | No updater signatures | Updater signatures on the AppImage and `.deb` |
+| Android | Throwaway keystore generated on the runner | `ANDROID_KEYSTORE`, or a temporary keystore if the signing secrets are missing |
+| iOS | `debugging` (default): unsigned simulator build. `release-testing` and `app-store-connect`: distribution-signed, never uploaded | Distribution-signed. `app-store-connect` (default) also uploads to TestFlight |
+
+Validation desktop builds use a config with updater artifacts switched off
+(the `desktop-validation` mode of
+[`prepare-tauri-config.mjs`](../scripts/prepare-tauri-config.mjs)).
+
+### Native build caches
+
+Rust caches, and Android's Gradle dependency cache, are keyed by platform and
+`release_profile`. A build only reuses entries made with the same compiler
+settings. The shared workflows take a `rust_cache` mode:
+
+| `rust_cache` | Restores | Saves |
+| :--- | :--- | :--- |
+| `restore-only` (validation default) | yes | never |
+| `warm` | yes | only from validation runs on the default branch |
+| `cold` | no | never, for clean timings |
+
+Manual validation defaults to `restore-only`, so a validation run never adds
+entries to the repository's cache budget. Pick `warm` explicitly to save the
+entries a run builds. Release runs restore but never save. Tag runs cannot
+share caches with other tags, and release runs carry signing material.
+
+`Release Cache Warm` keeps `fat-1` entries on the default branch so tag builds
+start warm. It runs in these cases:
+
+- A push to the default branch that changes `Cargo.lock`, a `Cargo.toml`,
+  `.cargo/`, the Rust toolchain file, `patches/`, Android Gradle build files,
+  or the cache or shared build workflows. It rebuilds every platform.
+- A daily schedule, which rebuilds only platforms whose entries were evicted
+  (unused for 7 days, or pushed out of the repository's cache budget).
+- A manual dispatch, where `force` rebuilds platforms that already have
+  entries.
+
+It builds `fat-1` only, for macOS, Linux x86_64 and ARM64, Windows and
+Android. It never warms iOS, whose release build needs signing secrets the warm
+job does not get. It uploads no build artifacts and skips the per-device size
+reports described below. `thin-8` and `fat-4` entries come only from
+validation runs dispatched on the default branch with `rust_cache=warm`. Those
+entries share the cache budget with the release entries, and the daily warm
+run rebuilds any release entry they push out.
+
+### Build metrics and sizes
+
+Every desktop and mobile build job that reaches its build step uploads a
+`build-metrics-<platform>` artifact (kept 30 days) and writes a table to the
+run summary. It covers phase durations, cache hits, the compiler settings used
+and the sizes of the job's outputs. Sizes are read from the files on the
+runner and labelled by kind:
+
+| Kind | Meaning | Examples |
+| :--- | :--- | :--- |
+| build | Intermediate output, not shipped as is | Main binary, CLI sidecar, Rust libraries, iOS `.app` |
+| archive | Store upload that devices never download as is | `.aab`, `.ipa` |
+| download | The file users or the updater download | `.dmg`, macOS updater archive, `.AppImage`, `.deb`, Windows installer, `.apk` |
+| install | Installed footprint | macOS `.app`, and the `Installed-Size` a `.deb` declares |
+
+A size reads `not produced` when the build made no such file, for example the
+macOS updater archive in validation. A build that did not use `fat-1` says so
+under its table, because its sizes and timings are not release figures. The
+Windows installer is measured before Authenticode signing. Windows has no
+measured install size.
+
+Mobile validation and release jobs also upload
+`build-metrics-<platform>-device-sizes`, a per-device size report. It runs
+after everything else in the job, so it never delays publishing and never
+fails the build. When sizes cannot be produced, the report is marked
+unavailable with the reason, shown as a warning in the run.
+
+- **Android sizes are estimates.** A pinned, checksum-verified `bundletool`
+  rebuilds split APKs from the `.aab` in scratch space, signed with a debug key
+  or not at all rather than the release key. It reports the download size
+  range across all devices and for three representative devices listed in
+  [`scripts/ci/android-device-specs.json`](../scripts/ci/android-device-specs.json).
+  Download sizes estimate what Google Play would serve a fresh install. The
+  installed column shows the split APKs a device keeps as a lower bound (`≥`),
+  which leaves out ART-compiled code and app data.
+- **iOS sizes are Apple's figures**, available only for release runs with
+  `ios_export_method=app-store-connect`. After TestFlight processing the job
+  asks App Store Connect for the download and install size Apple computed per
+  device model, with App Thinning applied. It waits up to 10 minutes for Apple
+  to publish them. Other runs are marked unavailable, because validation
+  builds are never uploaded and Apple reports nothing for them. The `.ipa` and
+  `.app` sizes in the build metrics are universal and unthinned, not what a
+  device downloads or installs.
+
+To compare runs, download their metrics and run the compare command:
+
+```bash
+gh run download <run-id> -p 'build-metrics-*' -D metrics/<run-id>
+python3 scripts/ci/release_build.py compare metrics/
+```
+
+It prints one table per platform with each profile's timings and sizes against
+`fat-1`, warning when a platform's builds come from different commits. Then it
+prints the per-device size ranges.
 
 ## Gates
 
