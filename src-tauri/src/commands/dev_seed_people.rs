@@ -798,55 +798,120 @@ pub(super) fn joined_classroom_id(owner: &str, key: &str) -> String {
     entity_id(&["dev-seed-classroom-v1", owner, key])
 }
 
-pub(super) fn install_joined_classroom(conn: &Connection, key: &str) -> Result<(), String> {
-    let room = JOINED_CLASSROOMS
+fn joined_classroom(key: &str) -> Result<&'static JoinedClassroom, String> {
+    JOINED_CLASSROOMS
         .iter()
         .find(|r| r.key == key)
-        .ok_or("Unknown classroom")?;
+        .ok_or_else(|| "Unknown classroom".into())
+}
+
+fn channel_id(classroom_id: &str, channel: &ClassChannel) -> String {
+    entity_id(&[classroom_id, channel.name])
+}
+
+fn message_id(channel_id: &str, index: usize) -> String {
+    entity_id(&[
+        "dev-seed-classroom-message-v1",
+        channel_id,
+        &index.to_string(),
+    ])
+}
+
+/// What this profile holds of an example class it joined.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum JoinedClassroomState {
+    Absent,
+    /// Installed before classes carried channel history.
+    MissingHistory,
+    Complete,
+}
+
+pub(super) fn joined_classroom_state(
+    conn: &Connection,
+    owner: &str,
+    key: &str,
+) -> Result<JoinedClassroomState, String> {
+    let room = joined_classroom(key)?;
+    let id = joined_classroom_id(owner, key);
+    let exists: bool = conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM classrooms WHERE id=?1)",
+            [&id],
+            |r| r.get(0),
+        )
+        .map_err(|e| e.to_string())?;
+    if !exists {
+        return Ok(JoinedClassroomState::Absent);
+    }
+    // Messages the person deleted stay as tombstones, so any seeded row,
+    // deleted or not, means the history was installed.
+    for channel in room.channels {
+        let channel_id = channel_id(&id, channel);
+        for index in 0..channel.messages.len() {
+            let seeded: bool = conn
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM classroom_messages WHERE id=?1)",
+                    [message_id(&channel_id, index)],
+                    |r| r.get(0),
+                )
+                .map_err(|e| e.to_string())?;
+            if seeded {
+                return Ok(JoinedClassroomState::Complete);
+            }
+        }
+    }
+    Ok(if room.channels.iter().all(|c| c.messages.is_empty()) {
+        JoinedClassroomState::Complete
+    } else {
+        JoinedClassroomState::MissingHistory
+    })
+}
+
+pub(super) fn install_joined_classroom(conn: &Connection, key: &str) -> Result<(), String> {
+    let room = joined_classroom(key)?;
     let me = local(conn)?;
     let id = joined_classroom_id(&me.stake_address, key);
     let now = chrono::Utc::now();
     let created_at = (now - chrono::Duration::weeks(1)).to_rfc3339();
     crate::db::with_transaction(conn, || {
-        let inserted = conn
-            .execute(
-                "INSERT INTO classrooms (id,name,description,owner_did,created_at,updated_at) VALUES (?1,?2,?3,?4,?5,?5) ON CONFLICT(id) DO NOTHING",
-                params![id, room.name, room.description, room.owner.did(), created_at],
-            )
-            .map_err(|e| e.to_string())?;
-        if inserted == 0 {
-            return Ok(());
+        match joined_classroom_state(conn, &me.stake_address, key)? {
+            JoinedClassroomState::Complete => return Ok(()),
+            // Add the history beside what the earlier install left; its
+            // memberships, channels and any messages stay as they are.
+            JoinedClassroomState::MissingHistory => {}
+            JoinedClassroomState::Absent => {
+                conn.execute(
+                    "INSERT INTO classrooms (id,name,description,owner_did,created_at,updated_at) VALUES (?1,?2,?3,?4,?5,?5)",
+                    params![id, room.name, room.description, room.owner.did(), created_at],
+                )
+                .map_err(|e| e.to_string())?;
+                add_members(conn, &id, "owner", &[room.owner])?;
+                add_members(conn, &id, "moderator", room.moderators)?;
+                add_members(conn, &id, "member", room.members)?;
+                conn.execute(
+                    "INSERT INTO classroom_members (classroom_id,did,role,display_name,username) VALUES (?1,?2,'member',?3,?4)",
+                    params![id, me.did, me.name.display_name, me.name.username],
+                )
+                .map_err(|e| e.to_string())?;
+            }
         }
-        add_members(conn, &id, "owner", &[room.owner])?;
-        add_members(conn, &id, "moderator", room.moderators)?;
-        add_members(conn, &id, "member", room.members)?;
-        conn.execute(
-            "INSERT INTO classroom_members (classroom_id,did,role,display_name,username) VALUES (?1,?2,'member',?3,?4)",
-            params![id, me.did, me.name.display_name, me.name.username],
-        )
-        .map_err(|e| e.to_string())?;
         for (position, channel) in room.channels.iter().enumerate() {
-            let channel_id = entity_id(&[&id, channel.name]);
+            let channel_id = channel_id(&id, channel);
             let channel_type = if channel.announcement {
                 "announcement"
             } else {
                 "text"
             };
             conn.execute(
-                "INSERT INTO classroom_channels (id,classroom_id,name,channel_type,position,created_at) VALUES (?1,?2,?3,?4,?5,?6)",
+                "INSERT INTO classroom_channels (id,classroom_id,name,channel_type,position,created_at) VALUES (?1,?2,?3,?4,?5,?6) ON CONFLICT(id) DO NOTHING",
                 params![channel_id, id, channel.name, channel_type, position as i64, created_at],
             )
             .map_err(|e| e.to_string())?;
             for (index, message) in channel.messages.iter().enumerate() {
-                let message_id = entity_id(&[
-                    "dev-seed-classroom-message-v1",
-                    &channel_id,
-                    &index.to_string(),
-                ]);
                 let sent_at = (now - chrono::Duration::minutes(message.minutes_ago)).to_rfc3339();
                 conn.execute(
-                    "INSERT INTO classroom_messages (id,channel_id,classroom_id,sender_did,sender_name,content,sent_at,received_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?7)",
-                    params![message_id, channel_id, id, message.by.did(), message.by.snapshot().display_name, message.text, sent_at],
+                    "INSERT INTO classroom_messages (id,channel_id,classroom_id,sender_did,sender_name,content,sent_at,received_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?7) ON CONFLICT(id) DO NOTHING",
+                    params![message_id(&channel_id, index), channel_id, id, message.by.did(), message.by.snapshot().display_name, message.text, sent_at],
                 )
                 .map_err(|e| e.to_string())?;
             }

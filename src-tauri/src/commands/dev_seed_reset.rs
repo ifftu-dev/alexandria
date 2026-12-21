@@ -360,7 +360,16 @@ fn protected_reason(
     selected: &BTreeSet<String>,
     items: &[SeedResource],
 ) -> Result<Option<String>, String> {
-    if !item.installed {
+    // An example class from before channel history is not complete, but its
+    // rows are still there to reset.
+    let partial = match item.id.strip_prefix("joined-classroom:") {
+        Some(key) => {
+            dev_seed_people::joined_classroom_state(db.conn(), &dev_seeds::owner(db.conn())?, key)?
+                == dev_seed_people::JoinedClassroomState::MissingHistory
+        }
+        None => false,
+    };
+    if !item.installed && !partial {
         return Ok(Some("Not installed".into()));
     }
     if item.id.starts_with("plugin:") {
@@ -897,5 +906,22 @@ mod tests {
             .any(|e| e.label == "Assessment attempts and results" && e.count == 1));
         reset(&db, &banks, &review.token).unwrap();
         assert_eq!(count(&db, "assessment_attempts"), 0);
+    }
+    #[test]
+    fn reset_removes_an_example_class_seeded_before_channel_history() {
+        let selected = ["joined-classroom:paper-circle".to_owned()];
+        let db = setup(&["joined-classroom:paper-circle"]);
+        db.conn()
+            .execute("DELETE FROM classroom_messages", [])
+            .unwrap();
+        assert!(!dev_seeds::catalog(&db)
+            .unwrap()
+            .iter()
+            .any(|r| r.id == selected[0] && r.installed));
+        let (review, _) = build_plan(&db, &selected).unwrap();
+        assert!(review.resources.iter().all(|r| r.can_reset));
+        reset(&db, &selected, &review.token).unwrap();
+        assert_eq!(count(&db, "classrooms"), 0);
+        assert_eq!(count(&db, "classroom_channels"), 0);
     }
 }

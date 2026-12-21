@@ -230,7 +230,7 @@ pub(super) fn catalog(db: &Database) -> Result<Vec<SeedResource>, String> {
         (
             "classrooms",
             "classroom",
-            "Classrooms",
+            "Classes",
             "classrooms",
             "example-classroom-v1",
             "name",
@@ -267,20 +267,19 @@ pub(super) fn catalog(db: &Database) -> Result<Vec<SeedResource>, String> {
         }
     }
     for room in people::JOINED_CLASSROOMS {
-        let id = format!("joined-classroom:{}", room.key);
-        let installed = exists(
-            db.conn(),
-            "classrooms",
-            "id",
-            &classroom_row_id(db.conn(), &id)?,
-        )?;
+        let state = people::joined_classroom_state(db.conn(), &author, room.key)?;
+        let description = if state == people::JoinedClassroomState::MissingHistory {
+            format!("{} Adds the channel history missing from your earlier copy. Keeps its members and messages.", room.description)
+        } else {
+            format!("{} Includes local channel history.", room.description)
+        };
         add(
-            id,
+            format!("joined-classroom:{}", room.key),
             room.name.into(),
-            "Classrooms",
-            format!("{} Includes local channel history.", room.description),
+            "Classes",
+            description,
             vec![],
-            installed,
+            state == people::JoinedClassroomState::Complete,
         );
     }
     for video in super::demo_resources::lesson_videos()? {
@@ -1228,6 +1227,191 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
+    }
+
+    /// Mirrors `dev_seed_run`: resources the catalog calls present are kept.
+    fn seed(db: &Database, selected: &[&str]) -> Vec<(String, &'static str)> {
+        let dir = tempfile::tempdir().unwrap();
+        let selected: Vec<String> = selected.iter().map(|s| (*s).into()).collect();
+        plan(&catalog(db).unwrap(), &selected)
+            .unwrap()
+            .into_iter()
+            .map(|item| {
+                let present = catalog(db)
+                    .unwrap()
+                    .into_iter()
+                    .find(|r| r.id == item.id)
+                    .unwrap()
+                    .installed;
+                if !present {
+                    install(db, dir.path(), &item).unwrap();
+                }
+                (item.id, if present { "kept" } else { "added" })
+            })
+            .collect()
+    }
+
+    #[test]
+    fn earlier_seeds_gain_new_conversations_without_losing_changes() {
+        let db = profile("legacy");
+        let me = "did:peer:4test-legacy";
+        let room = classroom_row_id(db.conn(), "joined-classroom:paper-circle").unwrap();
+        // A profile seeded before classes carried channel history: the class,
+        // its members and channels, the first seven threads, and the person's
+        // own changes since.
+        let legacy_threads = &people::THREADS[..7];
+        let mut first: Vec<String> = legacy_threads
+            .iter()
+            .map(|t| format!("thread:{}", t.key))
+            .collect();
+        first.push("joined-classroom:paper-circle".into());
+        let first: Vec<&str> = first.iter().map(String::as_str).collect();
+        seed(&db, &first);
+        db.conn()
+            .execute("DELETE FROM classroom_messages", [])
+            .unwrap();
+        db.conn()
+            .execute(
+                "UPDATE classrooms SET description='Earlier description' WHERE id=?1",
+                [&room],
+            )
+            .unwrap();
+        let general = query::<String>(
+            &db,
+            "SELECT id FROM classroom_channels WHERE name='general' LIMIT 1",
+        );
+        db.conn()
+            .execute(
+                "INSERT INTO classroom_messages (id,channel_id,classroom_id,sender_did,sender_name,content,sent_at,received_at) VALUES ('mine',?1,?2,?3,'Local Tester','My own note','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')",
+                params![general, room, me],
+            )
+            .unwrap();
+        let edited = people::thread_id(legacy_threads[1].key);
+        db.conn()
+            .execute(
+                "UPDATE discussion_items SET body='My edit' WHERE id=?1",
+                [&edited],
+            )
+            .unwrap();
+        let comments_before = count(&db, "discussion_items");
+
+        let listed = catalog(&db).unwrap();
+        let class = listed
+            .iter()
+            .find(|r| r.id == "joined-classroom:paper-circle")
+            .unwrap();
+        assert_eq!(class.category, "Classes");
+        assert!(!class.installed);
+        assert!(class.description.contains("channel history missing"));
+        let new_threads: Vec<String> = people::THREADS[7..]
+            .iter()
+            .map(|t| format!("thread:{}", t.key))
+            .collect();
+        assert!(!new_threads.is_empty());
+        for id in &new_threads {
+            assert!(!listed.iter().find(|r| &r.id == id).unwrap().installed);
+        }
+
+        let mut everything: Vec<String> = people::THREADS
+            .iter()
+            .map(|t| format!("thread:{}", t.key))
+            .collect();
+        everything.extend(
+            people::JOINED_CLASSROOMS
+                .iter()
+                .map(|r| format!("joined-classroom:{}", r.key)),
+        );
+        let everything: Vec<&str> = everything.iter().map(String::as_str).collect();
+        let results = seed(&db, &everything);
+        for (id, status) in &results {
+            let legacy = legacy_threads
+                .iter()
+                .any(|t| *id == format!("thread:{}", t.key));
+            assert_eq!(*status, if legacy { "kept" } else { "added" }, "{id}");
+        }
+
+        // The class gains its history beside the person's own message.
+        let visible = |classroom: &str| -> i64 {
+            db.conn()
+                .query_row(
+                    "SELECT count(*) FROM classroom_messages msg
+                     JOIN classroom_channels c ON c.id=msg.channel_id
+                     JOIN classroom_members m ON m.classroom_id=msg.classroom_id AND m.did=?2
+                     WHERE msg.classroom_id=?1 AND msg.deleted=0",
+                    params![classroom, me],
+                    |r| r.get(0),
+                )
+                .unwrap()
+        };
+        assert_eq!(visible(&room), 10);
+        assert_eq!(
+            query::<String>(
+                &db,
+                "SELECT content FROM classroom_messages WHERE id='mine'"
+            ),
+            "My own note"
+        );
+        assert_eq!(
+            query::<String>(
+                &db,
+                &format!("SELECT description FROM classrooms WHERE id='{room}'")
+            ),
+            "Earlier description"
+        );
+        assert_eq!(
+            query::<i64>(
+                &db,
+                &format!("SELECT count(*) FROM classroom_channels WHERE classroom_id='{room}'")
+            ),
+            2
+        );
+        for key in ["field-notes", "interface-studio"] {
+            let id = classroom_row_id(db.conn(), &format!("joined-classroom:{key}")).unwrap();
+            assert!(visible(&id) > 0, "{key}");
+        }
+        let threads = crate::db::discussions::list(db.conn(), me, None, None, "new", 0).unwrap();
+        assert_eq!(threads.len(), people::THREADS.len());
+        assert_eq!(
+            query::<String>(
+                &db,
+                &format!("SELECT body FROM discussion_items WHERE id='{edited}'")
+            ),
+            "My edit"
+        );
+        assert!(count(&db, "discussion_items") > comments_before);
+
+        // Seeding again adds nothing, and a message the person deleted stays deleted.
+        let hidden = query::<String>(
+            &db,
+            &format!("SELECT id FROM classroom_messages WHERE classroom_id='{room}' AND id != 'mine' LIMIT 1"),
+        );
+        db.conn()
+            .execute(
+                "UPDATE classroom_messages SET deleted=1 WHERE id=?1",
+                [&hidden],
+            )
+            .unwrap();
+        let (items, messages) = (
+            count(&db, "discussion_items"),
+            count(&db, "classroom_messages"),
+        );
+        assert!(seed(&db, &everything).iter().all(|(_, s)| *s == "kept"));
+        assert!(
+            catalog(&db)
+                .unwrap()
+                .iter()
+                .find(|r| r.id == "joined-classroom:paper-circle")
+                .unwrap()
+                .installed
+        );
+        assert_eq!(count(&db, "discussion_items"), items);
+        assert_eq!(count(&db, "classroom_messages"), messages);
+        assert_eq!(visible(&room), 9);
+        assert_eq!(count(&db, "discussion_events"), 0);
+        assert_eq!(count(&db, "classroom_outbox"), 0);
+        assert!(crate::classroom::sync::wanted_topics(db.conn(), me)
+            .unwrap()
+            .is_empty());
     }
 
     #[test]
