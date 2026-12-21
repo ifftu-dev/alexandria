@@ -5636,6 +5636,7 @@ export type MessageKey =
   | 'profile.talentIndex.skillsHeading'
   | 'profile.talentIndex.title'
   | 'profile.talentIndex.withdrawNote'
+  | 'profile.teaches.avatarLink'
   | 'profile.teaches.hint'
   | 'profile.teaches.title'
   | 'profile.thisUser'
