@@ -1005,7 +1005,7 @@ mod tests {
             channel_text("xx"),
             ChannelText {
                 name: "Activity",
-                description: "Interviews, offers, requests and classroom activity",
+                description: "Interviews, offers, requests and class activity",
             }
         );
     }

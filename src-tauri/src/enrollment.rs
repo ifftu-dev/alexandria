@@ -1272,6 +1272,14 @@ mod tests {
             )
             .unwrap();
         record_last_lesson(&db, "e2", "c2l1").unwrap();
+        // Pin the visit between the old progress and the reopening below, so
+        // both writes landing in the same millisecond cannot tie.
+        db.conn()
+            .execute(
+                "UPDATE enrollment_bookmarks SET updated_at = '2002-01-01 00:00:00' WHERE id = 'e2'",
+                [],
+            )
+            .unwrap();
         assert_eq!(list(&db, None).unwrap()[0].id, "e2");
 
         // Opening a lesson that already has progress still counts as a visit.
