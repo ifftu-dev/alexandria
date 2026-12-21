@@ -244,14 +244,14 @@ device-sync (`SYNCABLE_TABLES`) or gossip — an invariant covered by unit tests
 
 **Engine**: SQLCipher (rusqlite 0.38, `bundled-sqlcipher`) — per-profile DBs are encrypted, opened with `PRAGMA key`
 
-**Schema**: 27 versioned migrations in `src-tauri/src/db/schema.rs`. The domain table below is a selected map, not a complete live-table inventory.
+The [database schema reference](database-schema.md) lists the migrations in `src-tauri/src/db/schema.rs` and the full table inventory.
 
 | Domain | Tables |
 |--------|--------|
 | Identity | `local_identity`, `peer_profiles`, `username_claims` |
 | Taxonomy | `subject_fields`, `subjects`, `skills`, `skill_prerequisites`, `skill_relations`, `taxonomy_versions` |
 | Courses | `courses`, `course_chapters`, `course_elements`, `element_skill_tags` |
-| Learning | `enrollments`, `element_progress`, `course_notes` |
+| Learning | `enrollments`, `element_progress`, `course_notes`, `video_bucket_signals` |
 | Credentials | `credentials`, `credential_status_lists`, `key_registry` |
 | Reputation | `reputation_assertions`, `derived_skill_states`, `derived_skill_state_history`, `reputation_snapshots`; skill states and reputation rows record input fingerprints |
 | Completion persistence (local-only) | `completion_claims`, `completion_witness_requests`, `course_completion_endorsements`; enrollments and claims freeze exact course-document identity/policy |
@@ -264,6 +264,12 @@ device-sync (`SYNCABLE_TABLES`) or gossip — an invariant covered by unit tests
 | Tutoring | `tutoring_sessions` |
 | Classrooms | `classrooms`, `classroom_members`, `classroom_join_requests`, `classroom_channels`, `classroom_messages`, `classroom_calls`, `classroom_group_keys` |
 | Settings | `app_settings` |
+
+Migration 93 adds notebook anchors for courses, lessons, lesson sections and
+video timestamps. Learners can explicitly attach a note or a notebook to an AI
+chat and review that context before sending it. Playback and note timeline
+signals are bucketed in the active profile's local database. The app keeps
+those signals on the device.
 
 ### Key Design Decisions
 

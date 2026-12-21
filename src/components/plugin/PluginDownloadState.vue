@@ -11,7 +11,7 @@ import { AppButton } from '@/components/ui'
 import PluginProgressCard from './PluginProgressCard.vue'
 import { formatDownloadSize } from '@/composables/useNetwork'
 
-export type DownloadView = 'downloading' | 'wifi' | 'offline' | 'space'
+export type DownloadView = 'downloading' | 'wifi' | 'offline' | 'unavailable' | 'space'
 
 const props = defineProps<{
   state: DownloadView
@@ -64,10 +64,11 @@ const progressText = computed(() => {
     :data-download-state="state"
     role="status"
   >
-    <!-- Icons: Wi-Fi, Wi-Fi crossed out, storage. -->
+    <!-- Icons: Wi-Fi, Wi-Fi crossed out, source unreachable, storage. -->
     <svg class="h-7 w-7 shrink-0 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
       <path v-if="state === 'wifi'" stroke-linecap="round" stroke-linejoin="round" d="M2.5 9a14 14 0 0119 0M5.5 12.5a9.5 9.5 0 0113 0M8.5 16a5 5 0 017 0M12 19.5h.01" />
       <path v-else-if="state === 'offline'" stroke-linecap="round" stroke-linejoin="round" d="M3 3l18 18M8.5 16a5 5 0 017 0M5.5 12.5a9.5 9.5 0 014.1-2.3M2.5 9a14 14 0 015-3.1M14.5 10.2a9.5 9.5 0 014 2.3M12 19.5h.01" />
+      <path v-else-if="state === 'unavailable'" stroke-linecap="round" stroke-linejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0Z" />
       <template v-else>
         <rect x="3" y="6" width="18" height="12" rx="2" />
         <path stroke-linecap="round" d="M7 14h4" />
@@ -85,6 +86,14 @@ const progressText = computed(() => {
     <template v-else-if="state === 'offline'">
       <p class="text-sm font-semibold text-foreground">{{ $t('plugins.host.download.offlineTitle') }}</p>
       <p class="max-w-xs text-xs text-muted-foreground">{{ $t('plugins.host.download.offlineBody', { size }) }}</p>
+    </template>
+
+    <template v-else-if="state === 'unavailable'">
+      <p class="text-sm font-semibold text-foreground">{{ $t('plugins.host.download.unavailableTitle') }}</p>
+      <p class="max-w-xs text-xs text-muted-foreground">{{ $t('plugins.host.download.unavailableBody') }}</p>
+      <AppButton size="sm" variant="outline" class="mt-1" data-testid="plugin-download-retry" @click="emit('retry')">
+        {{ $t('plugins.host.download.tryAgain') }}
+      </AppButton>
     </template>
 
     <template v-else>

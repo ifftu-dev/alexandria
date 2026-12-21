@@ -61,6 +61,7 @@ pub mod speech;
 pub mod studio;
 pub mod studio_drafts;
 pub mod tutoring;
+mod video_signals;
 pub(crate) mod vocabulary;
 
 #[cfg(target_os = "macos")]
@@ -1958,6 +1959,8 @@ pub fn run() {
             commands::elements::move_element,
             commands::elements::set_video_chapters,
             commands::elements::list_video_chapters,
+            commands::video_signals::video_record_signal,
+            commands::video_signals::video_get_signals,
             commands::family_planner::family_learner_contacts,
             commands::family_planner::family_learner_plan,
             commands::family_planner::family_personal_goals,
@@ -2031,6 +2034,8 @@ pub fn run() {
             commands::ai_chat::chat_delete_thread,
             commands::ai_chat::chat_attach_lesson,
             commands::ai_chat::chat_attach_goal,
+            commands::ai_chat::chat_attach_note,
+            commands::ai_chat::chat_attach_notebook,
             commands::ai_chat::chat_detach,
             commands::ai_chat::chat_get_draft,
             commands::ai_chat::chat_save_draft,
@@ -2059,6 +2064,9 @@ pub fn run() {
             commands::ai_signin::ai_open_provider_page,
             commands::course_notes::chat_save_course_note,
             commands::course_notes::course_notes_list,
+            commands::course_notes::course_notes_list_all,
+            commands::course_notes::course_note_create,
+            commands::course_notes::course_note_update,
             commands::course_notes::course_note_delete,
             commands::ai_chat::chat_delete_artifact,
             commands::ai_chat::chat_list_artifacts,

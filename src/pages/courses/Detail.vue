@@ -487,7 +487,7 @@ function elementTypeLabel(elementType: string): string {
 </script>
 
 <template>
-  <div class="cd-page max-w-[96rem] mx-auto pb-8 [overflow-wrap:anywhere]">
+  <div class="cd-page mx-auto max-w-[96rem] pb-24 [overflow-wrap:anywhere] md:pb-8">
     <!-- Loading skeleton -->
     <div v-if="loading" class="animate-pulse space-y-5">
       <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
@@ -510,7 +510,7 @@ function elementTypeLabel(elementType: string): string {
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div v-for="i in 4" :key="i" class="h-16 rounded-xl bg-muted/40" />
       </div>
-      <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_clamp(17rem,30%,27rem)] gap-5">
+      <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1.55fr)_minmax(280px,0.9fr)] gap-5">
         <div class="card p-5 space-y-3">
           <div class="h-5 w-32 rounded bg-muted" />
           <div v-for="i in 4" :key="i" class="h-12 rounded-lg bg-muted/30" />
@@ -543,7 +543,7 @@ function elementTypeLabel(elementType: string): string {
         </button>
       </div>
 
-      <!-- Course overview -->
+      <!-- Workspace Header (Mobile M2 full-width 16:9 banner; Desktop Option C split header) -->
       <header class="flex flex-col gap-3.5 md:gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div class="flex flex-col md:flex-row md:items-start gap-3 md:gap-4 min-w-0 flex-1">
           <!-- 16:9 Course Cover (full-width banner on mobile, compact 16:9 thumb on desktop) -->
@@ -803,7 +803,7 @@ function elementTypeLabel(elementType: string): string {
       </section>
 
       <!-- 2-Column Workspace Body -->
-      <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_clamp(17rem,30%,27rem)] gap-5 items-start">
+      <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1.55fr)_minmax(280px,0.9fr)] gap-5 items-start">
         <!-- Left Column: Filterable Syllabus -->
         <section class="space-y-3 min-w-0">
           <div class="flex flex-wrap items-center justify-between gap-2">

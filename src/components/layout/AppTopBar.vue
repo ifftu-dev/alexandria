@@ -489,18 +489,29 @@ const ownDot = computed(() => {
           leave-from-class="transform scale-100 opacity-100"
           leave-to-class="transform scale-95 opacity-0"
         >
-          <div v-if="userMenuOpen" data-tauri-drag-region="false" class="account-dropdown absolute end-0 mt-2 w-56 origin-top-right rounded-xl border border-border bg-card shadow-lg z-50">
-            <div class="flex justify-center md:hidden" @click="userMenuOpen = false"><ModeSwitcher /></div>
+          <div v-if="userMenuOpen" data-tauri-drag-region="false" class="account-dropdown absolute end-0 mt-2 w-60 origin-top-right rounded-xl border border-border bg-card shadow-lg z-50">
+            <div v-if="canSwitchModes" class="flex justify-center border-b border-border px-3 py-2.5 md:hidden" @click="userMenuOpen = false">
+              <ModeSwitcher />
+            </div>
             <!-- User info header -->
             <div class="border-b border-border px-4 py-3">
               <!-- Wraps the role badge under the name rather than squeezing
                    both: "Instructor · Learner Mode" left the name as "uipass…". -->
-              <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <div class="flex flex-wrap items-center gap-x-1.5 gap-y-1">
                 <p class="min-w-0 max-w-full truncate text-sm font-medium text-foreground">
                   {{ displayName || $t('nav.userMenu.anonymous') }}
                 </p>
-                <span class="inline-block whitespace-nowrap rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium capitalize leading-none text-muted-foreground">
+                <span
+                  class="inline-block whitespace-nowrap rounded-full px-1.5 py-0.5 text-[10px] font-medium capitalize leading-none"
+                  :class="isInstructorMode ? 'bg-governance/15 text-governance' : 'bg-muted text-muted-foreground'"
+                >
                   {{ isInstructor ? (isInstructorMode ? $t('nav.userMenu.roleInstructor') : $t('nav.userMenu.roleInstructorLearner')) : isInstructorMode ? $t('instructor.workspace.staff') : isParent ? $t('onboarding.roles.parentTitle') : $t('nav.mode.learner') }}
+                </span>
+                <span
+                  v-if="isParent && isInstructor"
+                  class="topbar-mode-badge--guardian inline-block whitespace-nowrap rounded-full px-1.5 py-0.5 text-[10px] font-medium leading-none"
+                >
+                  {{ $t('nav.topbar.guardian') }}
                 </span>
               </div>
               <p class="truncate text-xs text-muted-foreground mt-0.5">

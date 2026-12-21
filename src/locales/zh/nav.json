@@ -129,5 +129,12 @@
     "switchUser": "切换用户",
     "lockAccount": "锁定账户",
     "helpSafety": "帮助与安全"
+  },
+  "tabs": {
+    "home": "首页",
+    "children": "孩子",
+    "tutoring": "辅导",
+    "classes": "课堂",
+    "skills": "技能"
   }
 }

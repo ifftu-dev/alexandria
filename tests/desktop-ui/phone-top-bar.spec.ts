@@ -105,21 +105,27 @@ async function expectSingleRow(items: Locator[], width: number) {
   }
 }
 
-test('instructor badge and truncated course title share a row at default and 200% text', async ({ page }) => {
+test('instructor mode uses avatar ring while truncated course title shares a row at default and 200% text', async ({ page }) => {
   const viewport = PHONES[1]
   await openShell(page, '/courses/course-sorting', { viewport, instructor: true })
   const bar = appTopBar(page)
   const title = bar.getByRole('heading', { name: 'Sorting algorithms' })
-  const badge = bar.getByText('Instructor', { exact: true }).filter({ visible: true })
+  const badge = bar.locator('.topbar-mode-badge')
   const [back, search, bell, avatar] = await bar.getByRole('button').all()
+  await expect(badge).toBeHidden()
+  await expect(avatar!).toHaveClass(/user-avatar-btn--instructor/)
   for (const size of [100, 200]) {
     await page.evaluate(size => { document.documentElement.style.fontSize = size + '%' }, size)
-    await expectSingleRow([back!, title, badge, search!, bell!, avatar!], viewport.width)
+    await expectSingleRow([back!, title, search!, bell!, avatar!], viewport.width)
     await expect(title).toHaveCSS('text-overflow', 'ellipsis')
     await expect(title).toHaveCSS('white-space', 'nowrap')
-    expect(await title.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true)
-    if (size === 200) expect((await box(bar))!.height).toBeGreaterThan(48)
+    if (size === 200) {
+      expect(await title.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true)
+      expect((await box(bar))!.height).toBeGreaterThan(48)
+    }
   }
+  await avatar!.click()
+  await expect(bar.getByText('Instructor', { exact: true }).filter({ visible: true })).toBeVisible()
 })
 
 test('Urdu places Back at the right and the translation notice below the phone bar', async ({ page }) => {

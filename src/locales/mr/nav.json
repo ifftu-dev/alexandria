@@ -129,5 +129,12 @@
     "switchUser": "वापरकर्ता बदला",
     "lockAccount": "खाते लॉक करा",
     "helpSafety": "मदत आणि सुरक्षा"
+  },
+  "tabs": {
+    "home": "मुख्यपृष्ठ",
+    "children": "मुले",
+    "tutoring": "शिकवणी",
+    "classes": "वर्ग",
+    "skills": "कौशल्ये"
   }
 }

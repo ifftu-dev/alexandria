@@ -13,11 +13,16 @@ vi.mock('@/composables/useCourseNotes', () => ({ useCourseNotes: () => ({ revisi
 const note = (id: string, element: string | null, title: string): CourseNote => ({
   id,
   course_id: 'course',
+  course_title: 'Course',
   element_id: element,
   element_title: element ? `Lesson ${element}` : null,
   title,
   body: `${title} body`,
   origin: 'chat',
+  anchor_kind: element ? 'element' : 'course',
+  anchor_label: null,
+  anchor_subscreen: null,
+  video_timestamp_seconds: null,
   created_at: '',
   updated_at: '',
 })
@@ -50,7 +55,7 @@ describe('course notes in the player', () => {
     expect(wrapper.text()).toContain('This lesson')
     await wrapper.findAll('button[aria-expanded]')[1]!.trigger('click')
     await wrapper.findAll('button').find((b) => b.text() === 'Open lesson')!.trigger('click')
-    expect(wrapper.emitted('open')).toEqual([['b']])
+    expect(wrapper.emitted('open')).toEqual([[note('n2', 'b', 'Other')]])
 
     list.mockResolvedValue([])
     revision.value++

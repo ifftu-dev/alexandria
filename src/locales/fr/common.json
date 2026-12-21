@@ -320,5 +320,20 @@
     "days": "{n} j",
     "spanHours": "{count} heure | {count} heures",
     "spanDays": "{count} jour | {count} jours"
+  },
+  "skillLevels": {
+    "trigger": "Niveaux",
+    "triggerAria": "Expliquer les niveaux de profondeur des compétences (L1–L6)",
+    "title": "Niveaux de profondeur (L1–L6)",
+    "scoreNote": "Niveau plus élevé = maîtrise plus approfondie, indépendant du score de preuve (1–5).",
+    "bloomFootnote": "Correspond 1:1 à la taxonomie de Bloom",
+    "descriptions": {
+      "remember": "Reconnaître des faits, des termes et des définitions clés.",
+      "understand": "Expliquer le fonctionnement d’un concept avec vos propres mots.",
+      "apply": "Utiliser la compétence pour résoudre des tâches concrètes courantes.",
+      "analyze": "Décomposer des problèmes complexes et analyser des compromis.",
+      "evaluate": "Critiquer des approches et défendre des choix techniques.",
+      "create": "Concevoir des systèmes, des preuves ou des solutions originales."
+    }
   }
 }

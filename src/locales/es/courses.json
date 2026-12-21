@@ -70,7 +70,9 @@
     "totalDuration": "~{duration} en total",
     "toggleChapter": "Alternar capítulo",
     "showMore": "Mostrar más",
-    "showLess": "Mostrar menos"
+    "showLess": "Mostrar menos",
+    "earnedLabel": "Obtenida",
+    "readyLabel": "Lista"
   },
   "dashboard": {
     "title": "Mi aprendizaje",
@@ -232,7 +234,24 @@
     "active": "Activa",
     "soon": "pronto",
     "defaultTitle": "Video",
-    "notAvailable": "Este video aún no está disponible en tu dispositivo."
+    "notAvailable": "Este video aún no está disponible en tu dispositivo.",
+    "chapterIntro": "Introduction",
+    "popularNoteSpot": "Popular note spot · {count} learners",
+    "play": "Play",
+    "pause": "Pause",
+    "back10": "Back 10 seconds",
+    "forward10": "Forward 10 seconds",
+    "mute": "Mute",
+    "unmute": "Unmute",
+    "volume": "Volume",
+    "seekTimeline": "Seek timeline",
+    "chaptersTitle": "Chapters ({count})",
+    "chaptersButton": "Chapters",
+    "addNoteAt": "Add note at {time}",
+    "noteAt": "Note · {time}",
+    "settings": "Video settings",
+    "pip": "Picture in picture",
+    "fullscreen": "Fullscreen"
   },
   "download": {
     "download": "Descargar"

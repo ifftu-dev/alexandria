@@ -70,7 +70,9 @@
     "totalDuration": "~{duration} au total",
     "toggleChapter": "Déplier ou replier le chapitre",
     "showMore": "Afficher plus",
-    "showLess": "Afficher moins"
+    "showLess": "Afficher moins",
+    "earnedLabel": "Acquise",
+    "readyLabel": "Prête"
   },
   "dashboard": {
     "title": "Mon apprentissage",
@@ -232,7 +234,24 @@
     "active": "Actif",
     "soon": "bientôt",
     "defaultTitle": "Vidéo",
-    "notAvailable": "Cette vidéo n'est pas encore disponible sur votre appareil."
+    "notAvailable": "Cette vidéo n'est pas encore disponible sur votre appareil.",
+    "chapterIntro": "Introduction",
+    "popularNoteSpot": "Popular note spot · {count} learners",
+    "play": "Play",
+    "pause": "Pause",
+    "back10": "Back 10 seconds",
+    "forward10": "Forward 10 seconds",
+    "mute": "Mute",
+    "unmute": "Unmute",
+    "volume": "Volume",
+    "seekTimeline": "Seek timeline",
+    "chaptersTitle": "Chapters ({count})",
+    "chaptersButton": "Chapters",
+    "addNoteAt": "Add note at {time}",
+    "noteAt": "Note · {time}",
+    "settings": "Video settings",
+    "pip": "Picture in picture",
+    "fullscreen": "Fullscreen"
   },
   "download": {
     "download": "Télécharger"

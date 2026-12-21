@@ -320,5 +320,20 @@
     "days": "{n} d",
     "spanHours": "{count} hora | {count} horas",
     "spanDays": "{count} día | {count} días"
+  },
+  "skillLevels": {
+    "trigger": "Niveles",
+    "triggerAria": "Explicar los niveles de profundidad de habilidades (L1–L6)",
+    "title": "Niveles de profundidad (L1–L6)",
+    "scoreNote": "Mayor nivel = mayor dominio, independiente de la puntuación de evidencia (1–5).",
+    "bloomFootnote": "Equivale 1:1 a la taxonomía de Bloom",
+    "descriptions": {
+      "remember": "Reconocer hechos, términos y definiciones básicas.",
+      "understand": "Explicar cómo funciona un concepto con tus propias palabras.",
+      "apply": "Usar la habilidad para resolver tareas reales habituales.",
+      "analyze": "Descomponer problemas complejos y diagnosticar compromisos.",
+      "evaluate": "Criticar enfoques y defender decisiones técnicas.",
+      "create": "Diseñar sistemas, pruebas o soluciones originales."
+    }
   }
 }

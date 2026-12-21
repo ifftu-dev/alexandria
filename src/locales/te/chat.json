@@ -64,7 +64,12 @@
     "removeHint": "తీసివేస్తే ఇది తదుపరి సందేశాలతో పంపబడదు. మునుపటి సందేశాలు, ప్రొవైడర్‌కు ఇప్పటికే చేరినవి మారవు.",
     "attachLesson": "ఈ పాఠాన్ని జోడించు",
     "goal": "లక్ష్యం · {title}",
-    "attachGoal": "ఈ లక్ష్యాన్ని వాడు"
+    "attachGoal": "ఈ లక్ష్యాన్ని వాడు",
+    "note": "Note · {title}",
+    "notebook": "Notebook · {title}",
+    "notebookSection": "From your notebook",
+    "attachEntireNotebook": "Attach entire notebook",
+    "searchNotes": "Filter notes…"
   },
   "review": {
     "title": "పంపే ముందు సమీక్షించండి",

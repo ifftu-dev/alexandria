@@ -130,7 +130,14 @@ watch(
 
 function cite(source: ChatSourceRef) {
   if (source.kind === 'goal') void router.push('/goals')
-  else void router.push({ path: `/learn/${source.course_id}`, query: { element: source.element_id } })
+  else if (source.kind === 'note' || source.kind === 'notebook') {
+    void router.push({
+      name: 'learner-notebook',
+      query: source.course_id ? { course: source.course_id } : undefined,
+    })
+  } else {
+    void router.push({ path: `/learn/${source.course_id}`, query: { element: source.element_id } })
+  }
 }
 
 async function connectionSaved(saved: StudioDocument<StudioConnection>) {
@@ -389,7 +396,7 @@ function formatDate(value: string) {
       <div v-if="variant !== 'sheet' && bindings.length" class="chat-context" :class="column" :aria-label="t('chat.context.label')">
         <span v-for="b in bindings" :key="b.id" class="chat-chip" :title="t('chat.context.removeHint')">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3h9l4 4v14H6z" /><path d="M14 3v5h5" /></svg>
-          <span class="truncate">{{ b.kind === 'goal' ? t('chat.context.goal', { title: b.label }) : t('chat.context.lesson', { title: b.label }) }}</span>
+          <span class="truncate">{{ b.kind === 'goal' ? t('chat.context.goal', { title: b.label }) : b.kind === 'note' ? t('chat.context.note', { title: b.label }) : b.kind === 'notebook' ? t('chat.context.notebook', { title: b.label }) : t('chat.context.lesson', { title: b.label }) }}</span>
           <button type="button" class="chat-chip-x" :aria-label="t('chat.context.remove')" @click="chat.detach(b.id)">×</button>
         </span>
       </div>

@@ -168,12 +168,22 @@ async function load() {
 <template>
   <div class="min-h-full">
     <!-- Header -->
-    <div>
-      <h1 class="text-3xl font-bold">{{ $t('courses.dashboard.title') }}</h1>
-      <router-link :to="{ name: 'learner-notebook' }" class="text-primary underline">{{ $t('learn.notebook.title') }}</router-link>
-      <p class="mt-2 text-muted-foreground">
-        {{ $t('courses.dashboard.subtitle') }}
-      </p>
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h1 class="text-3xl font-bold">{{ $t('courses.dashboard.title') }}</h1>
+        <p class="mt-2 text-muted-foreground">
+          {{ $t('courses.dashboard.subtitle') }}
+        </p>
+      </div>
+      <router-link
+        :to="{ name: 'learner-notebook' }"
+        class="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+      >
+        <svg class="h-4 w-4 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6 2.292m0-14.25v14.25" />
+        </svg>
+        {{ $t('learn.notebook.title') }}
+      </router-link>
     </div>
 
     <div class="px-4 sm:px-6 lg:px-8 space-y-6">

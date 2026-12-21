@@ -5,6 +5,12 @@ import { useI18n } from 'vue-i18n'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { useSetting } from '@/composables/useSettings'
 import { AppSpinner } from '@/components/ui'
+import {
+  disposeVideoThumbnails,
+  getCachedVideoThumbnail,
+  requestVideoThumbnail,
+} from '@/utils/videoThumbnails'
+import type { CourseNote, VideoChapterRecord, VideoSignalsSummary } from '@/types'
 
 const { t } = useI18n()
 
@@ -14,21 +20,40 @@ type QualityOption = {
   needsTranscoding: boolean
 }
 
+interface ChapterSegment {
+  id: string
+  title: string
+  start: number
+  end: number
+  startPct: number
+  endPct: number
+}
+
 const props = defineProps<{
   contentCid: string | null
   title?: string
   titleInPhoneHeader?: boolean
+  /** Fit inside a flex parent (course player) so controls never clip behind the footer. */
+  fitContainer?: boolean
+  courseId?: string | null
+  elementId?: string | null
+  initialTimestamp?: number | null
+  seekRequest?: { seconds: number; nonce: number } | null
+  notes?: CourseNote[]
+  canTakeNotes?: boolean
 }>()
 
 const emit = defineEmits<{
   (e: 'complete'): void
-  (e: 'timeupdate', seconds: number): void
+  (e: 'timeupdate', seconds: number, duration: number, chapterTitle: string | null): void
+  (e: 'add-note', payload: { seconds: number; duration: number; chapterTitle: string | null }): void
 }>()
 
 const { invoke } = useLocalApi()
 
 const wrapperRef = ref<HTMLElement | null>(null)
 const videoRef = ref<HTMLVideoElement | null>(null)
+const scrubberRef = ref<HTMLElement | null>(null)
 
 const videoUrl = ref<string | null>(null)
 const loading = ref(false)
@@ -37,9 +62,9 @@ const error = ref<string | null>(null)
 const currentTime = ref(0)
 const duration = ref(0)
 const bufferedEnd = ref(0)
+
 // Volume + mute defaults come from the per-profile settings store
-// (`video.default_volume`, `video.default_muted`, scope=sync). Per-video
-// runtime tweaks stay local to this component instance.
+// (`video.default_volume`, `video.default_muted`, scope=sync).
 const volumeSetting = useSetting<number>('video.default_volume')
 const mutedSetting = useSetting<boolean>('video.default_muted')
 const volume = ref(volumeSetting.ref.value ?? 1)
@@ -52,6 +77,7 @@ const isPiP = ref(false)
 
 const showControls = ref(true)
 const showSettings = ref(false)
+const showChaptersDrawer = ref(false)
 const isScrubbing = ref(false)
 const scrubTime = ref(0)
 const controlsTimer = ref<number | null>(null)
@@ -62,11 +88,19 @@ const captionEnabled = ref(false)
 const infoMessage = ref<string | null>(null)
 const infoTimer = ref<number | null>(null)
 
-// iOS WKWebView (and most touch-only browsers) can't drive a custom
-// blob-backed video element reliably — `video.play()` on a custom play
-// button frequently no-ops because Safari's media engine wants the
-// native controls path. Fall back to the platform's native controls on
-// touch devices so the user can always start playback.
+// Hover preview state (thumbnails + chapter + pins + engagement curve)
+const isHoveringScrubber = ref(false)
+const hoverPercent = ref(0)
+const hoverTime = ref(0)
+const hoverThumbUrl = ref<string | null>(null)
+let hoverThumbRequestId = 0
+
+// Chapters and device-local video timeline
+const chapters = ref<VideoChapterRecord[]>([])
+const signals = ref<VideoSignalsSummary | null>(null)
+const reportedWatchBuckets = new Set<number>()
+let pendingInitialSeek: number | null = null
+
 const isTouchDevice = computed(() => {
   if (typeof navigator === 'undefined' || typeof window === 'undefined') return false
   if (window.matchMedia?.('(hover: none) and (pointer: coarse)').matches) return true
@@ -93,9 +127,180 @@ const qualityOptions = computed<QualityOption[]>(() => [
 
 const effectiveTime = computed(() => (isScrubbing.value ? scrubTime.value : currentTime.value))
 const fullscreenActive = computed(() => isFullscreen.value || pseudoFullscreen.value)
-const progressPercent = computed(() => (duration.value > 0 ? (effectiveTime.value / duration.value) * 100 : 0))
-const bufferedPercent = computed(() => (duration.value > 0 ? (bufferedEnd.value / duration.value) * 100 : 0))
+const progressPercent = computed(() => (duration.value > 0 ? Math.min(100, (effectiveTime.value / duration.value) * 100) : 0))
+const bufferedPercent = computed(() => (duration.value > 0 ? Math.min(100, (bufferedEnd.value / duration.value) * 100) : 0))
 const volumePercent = computed(() => Math.round((isMuted.value ? 0 : volume.value) * 100))
+
+const sortedChapters = computed<VideoChapterRecord[]>(() =>
+  [...chapters.value].sort((a, b) => a.start_seconds - b.start_seconds || a.position - b.position),
+)
+
+const chapterSegments = computed<ChapterSegment[]>(() => {
+  const dur = duration.value
+  if (dur <= 0) return []
+  const list = sortedChapters.value.filter(c => c.start_seconds >= 0 && c.start_seconds < dur)
+  if (list.length === 0) {
+    return [{ id: 'full', title: '', start: 0, end: dur, startPct: 0, endPct: 100 }]
+  }
+  const segments: ChapterSegment[] = []
+  if (list[0]!.start_seconds > 1) {
+    const firstEnd = list[0]!.start_seconds
+    segments.push({
+      id: 'intro',
+      title: t('courses.video.chapterIntro'),
+      start: 0,
+      end: firstEnd,
+      startPct: 0,
+      endPct: (firstEnd / dur) * 100,
+    })
+  }
+  for (let i = 0; i < list.length; i++) {
+    const cur = list[i]!
+    const nextStart = list[i + 1]?.start_seconds ?? dur
+    const start = i === 0 && segments.length === 0 ? 0 : cur.start_seconds
+    const end = Math.max(start, Math.min(dur, nextStart))
+    segments.push({
+      id: cur.id,
+      title: cur.title,
+      start,
+      end,
+      startPct: (start / dur) * 100,
+      endPct: (end / dur) * 100,
+    })
+  }
+  return segments
+})
+
+const hasNamedChapters = computed(() => sortedChapters.value.length > 0)
+
+function chapterAt(seconds: number): ChapterSegment | null {
+  if (!hasNamedChapters.value) return null
+  const segs = chapterSegments.value
+  for (let i = segs.length - 1; i >= 0; i--) {
+    if (seconds >= segs[i]!.start) return segs[i]!
+  }
+  return segs[0] ?? null
+}
+
+const currentChapter = computed(() => chapterAt(currentTime.value))
+const hoveredChapter = computed(() => chapterAt(hoverTime.value))
+
+const personalNotePins = computed(() => {
+  const dur = duration.value
+  if (dur <= 0 || !props.notes?.length) return []
+  return props.notes
+    .filter(n => n.video_timestamp_seconds != null && n.video_timestamp_seconds >= 0)
+    .map(n => {
+      const ts = n.video_timestamp_seconds!
+      return {
+        id: n.id,
+        seconds: ts,
+        pct: Math.max(0, Math.min(100, (ts / dur) * 100)),
+        title: n.title || n.body.slice(0, 60),
+      }
+    })
+})
+
+const popularSpots = computed(() => {
+  const s = signals.value
+  if (!s || !s.popular_note_spots.length || duration.value <= 0) return []
+  const buckets = s.buckets || 100
+  return s.popular_note_spots.map(spot => {
+    const pct = ((spot.bucket + 0.5) / buckets) * 100
+    const seconds = Math.round((pct / 100) * duration.value)
+    return {
+      ...spot,
+      pct,
+      seconds,
+    }
+  })
+})
+
+const hoveredNotePin = computed(() => {
+  if (!isHoveringScrubber.value || duration.value <= 0) return null
+  const thresholdPct = 2.2
+  const personal = personalNotePins.value.find(p => Math.abs(p.pct - hoverPercent.value) <= thresholdPct)
+  if (personal) return { kind: 'personal' as const, label: personal.title, count: 1 }
+  const popular = popularSpots.value.find(p => Math.abs(p.pct - hoverPercent.value) <= thresholdPct)
+  if (popular) {
+    return {
+      kind: 'popular' as const,
+      label: t('courses.video.popularNoteSpot', { count: popular.count }),
+      count: popular.count,
+    }
+  }
+  return null
+})
+
+// Build a smooth SVG area path for the hover replay/engagement graph.
+const engagementGraphPath = computed<{ fill: string; stroke: string } | null>(() => {
+  const s = signals.value
+  if (!s || (s.total_watch_signals === 0 && s.total_note_signals === 0)) return null
+  const n = s.watch_counts.length
+  if (n < 4) return null
+
+  // Combine watch activity + note density (notes weighted slightly higher) and apply a 3-point box smooth.
+  const raw: number[] = new Array(n)
+  for (let i = 0; i < n; i++) {
+    raw[i] = (s.watch_counts[i] ?? 0) + (s.note_counts[i] ?? 0) * 2.5
+  }
+  const smooth: number[] = new Array(n)
+  let maxVal = 0
+  for (let i = 0; i < n; i++) {
+    const prev = raw[Math.max(0, i - 1)] ?? 0
+    const cur = raw[i] ?? 0
+    const next = raw[Math.min(n - 1, i + 1)] ?? 0
+    const v = (prev + cur * 2 + next) / 4
+    smooth[i] = v
+    if (v > maxVal) maxVal = v
+  }
+  if (maxVal <= 0) return null
+
+  const width = 1000
+  const height = 34
+  const padTop = 4
+  const points = smooth.map((v, idx) => {
+    const x = (idx / (n - 1)) * width
+    const y = height - (v / maxVal) * (height - padTop)
+    return { x, y }
+  })
+
+  let stroke = `M ${points[0]!.x.toFixed(1)} ${points[0]!.y.toFixed(1)}`
+  for (let i = 1; i < points.length; i++) {
+    const prev = points[i - 1]!
+    const cur = points[i]!
+    const midX = ((prev.x + cur.x) / 2).toFixed(1)
+    const midY = ((prev.y + cur.y) / 2).toFixed(1)
+    stroke += ` Q ${prev.x.toFixed(1)} ${prev.y.toFixed(1)}, ${midX} ${midY}`
+  }
+  const last = points[points.length - 1]!
+  stroke += ` L ${last.x.toFixed(1)} ${last.y.toFixed(1)}`
+  const fill = `${stroke} L ${width} ${height} L 0 ${height} Z`
+  return { fill, stroke }
+})
+
+const hoverTooltipLeftPct = computed(() => Math.max(10, Math.min(90, hoverPercent.value)))
+
+function segmentFillPct(seg: ChapterSegment): number {
+  const p = progressPercent.value
+  if (p <= seg.startPct) return 0
+  if (p >= seg.endPct) return 100
+  const span = seg.endPct - seg.startPct
+  return span > 0 ? ((p - seg.startPct) / span) * 100 : 0
+}
+
+function segmentBufferPct(seg: ChapterSegment): number {
+  const b = bufferedPercent.value
+  if (b <= seg.startPct) return 0
+  if (b >= seg.endPct) return 100
+  const span = seg.endPct - seg.startPct
+  return span > 0 ? ((b - seg.startPct) / span) * 100 : 0
+}
+
+function isHoveredSegment(seg: ChapterSegment): boolean {
+  if (!isHoveringScrubber.value && !isScrubbing.value) return false
+  return hoverPercent.value >= seg.startPct && hoverPercent.value <= seg.endPct
+}
 
 function clearControlsTimer() {
   if (controlsTimer.value !== null) {
@@ -121,15 +326,15 @@ function setInfo(message: string) {
 
 function scheduleControlsHide() {
   clearControlsTimer()
-  if (!isPlaying.value || showSettings.value) {
+  if (!isPlaying.value || showSettings.value || showChaptersDrawer.value || isHoveringScrubber.value) {
     showControls.value = true
     return
   }
   controlsTimer.value = window.setTimeout(() => {
-    if (!isScrubbing.value && isPlaying.value && !showSettings.value) {
+    if (!isScrubbing.value && isPlaying.value && !showSettings.value && !showChaptersDrawer.value && !isHoveringScrubber.value) {
       showControls.value = false
     }
-  }, 2200)
+  }, 2400)
 }
 
 function revealControls() {
@@ -161,13 +366,30 @@ function updateBuffered() {
   }
 }
 
+function recordWatchSignal(seconds: number, dur: number) {
+  if (!props.courseId || !props.elementId || dur <= 0) return
+  const bucket = Math.min(99, Math.max(0, Math.floor((seconds / dur) * 100)))
+  if (reportedWatchBuckets.has(bucket)) return
+  reportedWatchBuckets.add(bucket)
+  void invoke('video_record_signal', {
+    courseId: props.courseId,
+    elementId: props.elementId,
+    signalKind: 'watch',
+    timestampSeconds: seconds,
+    durationSeconds: dur,
+  }).catch(() => { /* best-effort */ })
+}
+
 function onTimeUpdate() {
   const video = videoRef.value
   if (!video) return
   currentTime.value = video.currentTime
   duration.value = video.duration || 0
   updateBuffered()
-  emit('timeupdate', video.currentTime)
+  if (isPlaying.value && duration.value > 0) {
+    recordWatchSignal(video.currentTime, duration.value)
+  }
+  emit('timeupdate', video.currentTime, duration.value, currentChapter.value?.title ?? null)
 }
 
 function onLoadedMetadata() {
@@ -176,6 +398,12 @@ function onLoadedMetadata() {
   duration.value = video.duration || 0
   currentTime.value = video.currentTime || 0
   updateBuffered()
+  if (pendingInitialSeek != null && duration.value > 0) {
+    const target = pendingInitialSeek
+    pendingInitialSeek = null
+    seekTo(target)
+  }
+  emit('timeupdate', currentTime.value, duration.value, currentChapter.value?.title ?? null)
 }
 
 function onEnded() {
@@ -205,10 +433,15 @@ async function togglePlay() {
 
 function seekTo(seconds: number) {
   const video = videoRef.value
-  if (!video || duration.value <= 0) return
+  if (!video || duration.value <= 0) {
+    pendingInitialSeek = seconds
+    return
+  }
   const clamped = Math.max(0, Math.min(duration.value, seconds))
   video.currentTime = clamped
   currentTime.value = clamped
+  recordWatchSignal(clamped, duration.value)
+  emit('timeupdate', clamped, duration.value, chapterAt(clamped)?.title ?? null)
 }
 
 function seekBy(delta: number) {
@@ -216,26 +449,82 @@ function seekBy(delta: number) {
   setInfo(`${delta > 0 ? '+' : ''}${Math.round(delta)}s`)
 }
 
-function onProgressInput(event: Event) {
-  const target = event.target as HTMLInputElement
-  const value = Number(target.value)
-  scrubTime.value = value
-  if (!isScrubbing.value) {
-    seekTo(value)
+function updateHoverFromClientX(clientX: number) {
+  const el = scrubberRef.value
+  if (!el || duration.value <= 0) return
+  const rect = el.getBoundingClientRect()
+  if (rect.width <= 0) return
+  const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width))
+  const nextTime = ratio * duration.value
+  hoverPercent.value = ratio * 100
+  hoverTime.value = nextTime
+
+  const cid = props.contentCid
+  const url = videoUrl.value
+  if (!cid || !url) return
+
+  const cached = getCachedVideoThumbnail(cid, url, nextTime, duration.value)
+  if (cached) hoverThumbUrl.value = cached
+
+  const reqId = ++hoverThumbRequestId
+  void requestVideoThumbnail(cid, url, nextTime, duration.value).then((dataUrl) => {
+    if (reqId === hoverThumbRequestId && dataUrl) {
+      hoverThumbUrl.value = dataUrl
+    }
+  })
+}
+
+function onScrubberPointerMove(event: PointerEvent) {
+  isHoveringScrubber.value = true
+  revealControls()
+  updateHoverFromClientX(event.clientX)
+  if (isScrubbing.value) {
+    scrubTime.value = hoverTime.value
   }
 }
 
-function onProgressPointerDown() {
-  isScrubbing.value = true
-  revealControls()
+function onScrubberPointerLeave() {
+  if (!isScrubbing.value) {
+    isHoveringScrubber.value = false
+    scheduleControlsHide()
+  }
 }
 
-function onProgressPointerUp(event: Event) {
-  const target = event.target as HTMLInputElement
-  const value = Number(target.value)
+function onScrubberPointerDown(event: PointerEvent) {
+  const el = scrubberRef.value
+  if (!el || duration.value <= 0) return
+  el.setPointerCapture?.(event.pointerId)
+  isScrubbing.value = true
+  isHoveringScrubber.value = true
+  revealControls()
+  updateHoverFromClientX(event.clientX)
+  scrubTime.value = hoverTime.value
+}
+
+function onScrubberPointerUp(event: PointerEvent) {
+  if (!isScrubbing.value) return
+  const el = scrubberRef.value
+  el?.releasePointerCapture?.(event.pointerId)
+  updateHoverFromClientX(event.clientX)
   isScrubbing.value = false
-  seekTo(value)
+  seekTo(hoverTime.value)
   scheduleControlsHide()
+}
+
+function onScrubberKeydown(event: KeyboardEvent) {
+  if (event.key === 'ArrowLeft') {
+    event.preventDefault()
+    seekBy(-5)
+  } else if (event.key === 'ArrowRight') {
+    event.preventDefault()
+    seekBy(5)
+  } else if (event.key === 'Home') {
+    event.preventDefault()
+    seekTo(0)
+  } else if (event.key === 'End' && duration.value > 0) {
+    event.preventDefault()
+    seekTo(duration.value)
+  }
 }
 
 function setPlaybackRate(rate: string) {
@@ -279,7 +568,6 @@ async function toggleFullscreen() {
   }) | null
   if (!wrapper) return
 
-  // Exit paths
   if (isFullscreen.value && document.fullscreenElement && typeof document.exitFullscreen === 'function') {
     try { await document.exitFullscreen() } catch { /* ignore */ }
     return
@@ -293,10 +581,6 @@ async function toggleFullscreen() {
     return
   }
 
-  // iOS WKWebView: the only fullscreen path the media engine accepts is
-  // `video.webkitEnterFullscreen()` on the <video> element itself. It
-  // launches the native iOS player, which auto-rotates to landscape.
-  // Try this first on touch devices.
   if (isTouchDevice.value && typeof video?.webkitEnterFullscreen === 'function') {
     try {
       video.webkitEnterFullscreen()
@@ -306,15 +590,13 @@ async function toggleFullscreen() {
     }
   }
 
-  // HTML5 Fullscreen API — works in browsers and on Chromium WebView.
   if (typeof wrapper.requestFullscreen === 'function') {
     try {
       await wrapper.requestFullscreen()
-      // Try to lock landscape on mobile while fullscreen.
       try {
         const orient = (screen as Screen & { orientation?: { lock?: (o: string) => Promise<void> } }).orientation
         await orient?.lock?.('landscape')
-      } catch { /* orientation lock not supported / not allowed */ }
+      } catch { /* orientation lock not supported */ }
       return
     } catch {
       /* fall through to pseudo */
@@ -322,10 +604,6 @@ async function toggleFullscreen() {
   }
 
   pseudoFullscreen.value = true
-  // Best-effort orientation lock for mobile pseudo-fullscreen. Most
-  // browsers require fullscreen to be active for this to succeed, but
-  // some WebView builds honor it without — the catch silences the
-  // failure on the rest.
   try {
     const orient = (screen as Screen & { orientation?: { lock?: (o: string) => Promise<void> } }).orientation
     await orient?.lock?.('landscape')
@@ -376,25 +654,47 @@ function selectQuality(option: QualityOption) {
   setInfo(t('courses.video.qualityInfo', { label: option.label }))
 }
 
+function triggerAddNote() {
+  const video = videoRef.value
+  if (video && !video.paused) {
+    video.pause()
+    isPlaying.value = false
+  }
+  emit('add-note', {
+    seconds: Math.floor(currentTime.value),
+    duration: duration.value,
+    chapterTitle: currentChapter.value?.title ?? null,
+  })
+}
+
+async function loadMetadataExtras() {
+  reportedWatchBuckets.clear()
+  chapters.value = []
+  signals.value = null
+  if (props.elementId) {
+    invoke<VideoChapterRecord[]>('list_video_chapters', { elementId: props.elementId })
+      .then((rows) => { chapters.value = Array.isArray(rows) ? rows : [] })
+      .catch(() => { chapters.value = [] })
+  }
+  if (props.courseId && props.elementId) {
+    invoke<VideoSignalsSummary>('video_get_signals', {
+      courseId: props.courseId,
+      elementId: props.elementId,
+    })
+      .then((summary) => { signals.value = summary })
+      .catch(() => { signals.value = null })
+  }
+}
+
 async function loadVideo() {
   const cid = props.contentCid
+  hoverThumbUrl.value = null
   if (!cid) {
     if (videoUrl.value?.startsWith('blob:')) URL.revokeObjectURL(videoUrl.value)
     videoUrl.value = null
     return
   }
 
-  // Rust materializes the content to a real file (`content_cache_file`),
-  // then we fetch that file through Tauri's asset protocol once into a
-  // `Blob` and hand the `<video>` element a `blob:` URL.
-  //
-  // Why blob: rather than the asset URL directly — both WKWebView
-  // (iOS) and Chromium WebView (Android) have media-engine paths that
-  // bypass Tauri's URL scheme handler (`AVURLAsset` on iOS, internal
-  // chromium media loader on Android). Metadata may load via the
-  // scheme, but follow-up byte-range requests fail and playback stalls.
-  // A `blob:` URL is fully resident in the page's memory, so the media
-  // engine never has to hit the scheme handler again.
   loading.value = true
   error.value = null
   try {
@@ -414,6 +714,9 @@ async function loadVideo() {
     currentTime.value = 0
     duration.value = 0
     bufferedEnd.value = 0
+    if (props.initialTimestamp != null && props.initialTimestamp > 0) {
+      pendingInitialSeek = props.initialTimestamp
+    }
   } catch {
     error.value = t('courses.video.loadFailed')
     videoUrl.value = null
@@ -430,6 +733,14 @@ function onVideoError() {
 }
 
 function onContainerClick() {
+  if (showChaptersDrawer.value) {
+    showChaptersDrawer.value = false
+    return
+  }
+  if (showSettings.value) {
+    showSettings.value = false
+    return
+  }
   togglePlay()
 }
 
@@ -515,8 +826,11 @@ function onPiPLeave() {
   isPiP.value = false
 }
 
+defineExpose({ seekTo })
+
 onMounted(() => {
   void loadVideo()
+  void loadMetadataExtras()
   window.addEventListener('keydown', onKeydown)
   document.addEventListener('fullscreenchange', onFullscreenChange)
 })
@@ -538,6 +852,8 @@ watch(videoRef, (video, prev) => {
     _alexWebkitEnd?: EventListener
   }) | null
   if (!v) return
+  v.volume = volume.value
+  v.muted = isMuted.value
   v._alexWebkitBegin = () => {
     isFullscreen.value = true
   }
@@ -548,8 +864,30 @@ watch(videoRef, (video, prev) => {
   v.addEventListener('webkitendfullscreen', v._alexWebkitEnd)
 })
 
-watch(() => props.contentCid, () => {
+watch(() => props.contentCid, (_next, prev) => {
+  if (prev) disposeVideoThumbnails(prev)
   void loadVideo()
+})
+
+watch(() => [props.courseId, props.elementId], () => {
+  void loadMetadataExtras()
+})
+
+watch(() => props.notes?.length, () => {
+  if (props.courseId && props.elementId) {
+    invoke<VideoSignalsSummary>('video_get_signals', {
+      courseId: props.courseId,
+      elementId: props.elementId,
+    })
+      .then((summary) => { signals.value = summary })
+      .catch(() => {})
+  }
+})
+
+watch(() => props.seekRequest, (req) => {
+  if (req && Number.isFinite(req.seconds)) {
+    seekTo(req.seconds)
+  }
 })
 
 watch(isPlaying, () => {
@@ -567,6 +905,7 @@ watch(pseudoFullscreen, (enabled) => {
 })
 
 onUnmounted(() => {
+  if (props.contentCid) disposeVideoThumbnails(props.contentCid)
   if (videoUrl.value?.startsWith('blob:')) URL.revokeObjectURL(videoUrl.value)
   document.body.style.overflow = ''
   clearControlsTimer()
@@ -574,22 +913,32 @@ onUnmounted(() => {
   window.removeEventListener('keydown', onKeydown)
   document.removeEventListener('fullscreenchange', onFullscreenChange)
 })
-
 </script>
 
 <template>
-  <div class="video-player">
-    <AppSpinner v-if="loading" :label="t('courses.video.loading')" />
+  <div
+    class="video-player"
+    :class="fitContainer ? 'flex h-full min-h-0 w-full flex-col overflow-hidden bg-black' : 'w-full'"
+  >
+    <div v-if="loading" class="flex flex-1 min-h-[220px] items-center justify-center bg-black/90">
+      <AppSpinner :label="t('courses.video.loading')" />
+    </div>
 
-    <div v-else-if="error" class="text-sm text-destructive">
+    <div v-else-if="error" class="flex flex-1 min-h-[220px] items-center justify-center p-4 text-sm text-destructive">
       {{ error }}
     </div>
 
     <div
       v-else-if="videoUrl"
       ref="wrapperRef"
-      class="group relative aspect-video overflow-hidden bg-black"
-      :class="pseudoFullscreen ? 'fixed inset-0 z-[80] aspect-auto rounded-none' : ''"
+      class="group relative overflow-hidden bg-black"
+      :class="[
+        pseudoFullscreen
+          ? 'fixed inset-0 z-[80] flex h-dvh w-screen items-center justify-center rounded-none'
+          : fitContainer
+            ? 'flex flex-1 min-h-0 w-full items-center justify-center'
+            : 'aspect-video w-full',
+      ]"
       @mousemove="revealControls"
       @mouseleave="scheduleControlsHide"
       @click="onContainerClick"
@@ -598,7 +947,7 @@ onUnmounted(() => {
       <video
         ref="videoRef"
         :src="videoUrl"
-        class="h-full w-full"
+        class="h-full w-full object-contain"
         playsinline
         webkit-playsinline="true"
         preload="metadata"
@@ -613,43 +962,200 @@ onUnmounted(() => {
         @leavepictureinpicture="onPiPLeave"
       />
 
-      <div v-if="infoMessage" class="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-md bg-black/75 px-3 py-1.5 text-xs font-medium text-white">
+      <!-- Transient feedback pill (seek +/-10s, speed change, etc.) -->
+      <div v-if="infoMessage" class="pointer-events-none absolute left-1/2 top-1/2 z-20 -translate-x-1/2 -translate-y-1/2 rounded-md bg-black/75 px-3 py-1.5 text-xs font-medium text-white">
         {{ infoMessage }}
       </div>
 
+      <!-- Center Play Overlay -->
       <button
         v-if="!isPlaying"
         type="button"
-        class="absolute left-1/2 top-1/2 z-10 flex h-16 w-16 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-black/65 text-white transition hover:bg-black/80"
+        class="absolute left-1/2 top-1/2 z-10 flex h-16 w-16 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-black/65 text-white backdrop-blur-sm transition hover:scale-105 hover:bg-black/80"
+        :aria-label="t('courses.video.play')"
         @click.stop="togglePlay"
       >
-        <svg class="h-8 w-8" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+        <svg class="h-8 w-8 translate-x-0.5" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
           <path d="M8 5.14v14l11-7z" />
         </svg>
       </button>
 
+      <!-- Chapters Drawer Overlay -->
+      <Transition
+        enter-active-class="transition duration-(--duration-fast) ease-out"
+        enter-from-class="translate-x-full opacity-0"
+        enter-to-class="translate-x-0 opacity-100"
+        leave-active-class="transition duration-(--duration-fast) ease-in"
+        leave-from-class="translate-x-0 opacity-100"
+        leave-to-class="translate-x-full opacity-0"
+      >
+        <aside
+          v-if="showChaptersDrawer && hasNamedChapters"
+          class="absolute bottom-20 end-3 top-3 z-30 flex w-72 max-w-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-xl border border-white/15 bg-black/90 text-white shadow-2xl backdrop-blur-md"
+          @click.stop
+        >
+          <div class="flex items-center justify-between border-b border-white/10 px-3.5 py-2.5">
+            <span class="text-xs font-semibold uppercase tracking-wider text-white/80">
+              {{ t('courses.video.chaptersTitle', { count: chapterSegments.length }) }}
+            </span>
+            <button
+              type="button"
+              class="rounded p-1 text-white/70 hover:bg-white/10 hover:text-white"
+              :aria-label="t('common.actions.close')"
+              @click="showChaptersDrawer = false"
+            >
+              <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+          <div class="flex-1 overflow-y-auto p-1.5 space-y-0.5">
+            <button
+              v-for="(seg, idx) in chapterSegments"
+              :key="seg.id"
+              type="button"
+              class="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-start text-xs transition-colors"
+              :class="currentChapter?.id === seg.id ? 'bg-primary/25 text-white font-medium' : 'text-white/80 hover:bg-white/10'"
+              @click="seekTo(seg.start); showChaptersDrawer = false"
+            >
+              <span class="shrink-0 rounded bg-white/10 px-1.5 py-0.5 font-mono text-[11px] text-white/90">
+                {{ formatTime(seg.start) }}
+              </span>
+              <span class="min-w-0 flex-1 truncate">{{ seg.title || `${idx + 1}` }}</span>
+            </button>
+          </div>
+        </aside>
+      </Transition>
+
+      <!-- Bottom Control Chrome -->
       <div
-        class="absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/80 to-transparent px-3 pb-2 pt-8 text-white transition-opacity duration-(--duration-base)"
+        class="absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/90 via-black/55 to-transparent px-3 pb-2.5 pt-12 text-white transition-opacity duration-(--duration-base)"
         :class="showControls ? 'opacity-100' : 'pointer-events-none opacity-0'"
         @click.stop
       >
-        <div class="mb-2">
-          <input
-            class="yt-range yt-range-progress h-1.5 w-full cursor-pointer rounded-full"
-            type="range"
-            min="0"
-            :max="duration || 0"
-            :step="0.1"
-            :value="effectiveTime"
-            :style="{ '--played': `${progressPercent}%`, '--buffered': `${bufferedPercent}%` }"
-            @input="onProgressInput"
-            @pointerdown="onProgressPointerDown"
-            @pointerup="onProgressPointerUp"
+        <!-- Scrubber Area: Replay Graph + Hover Thumbnail Card + Segmented Chapter Track + Note Pins -->
+        <div
+          ref="scrubberRef"
+          role="slider"
+          tabindex="0"
+          :aria-label="t('courses.video.seekTimeline')"
+          :aria-valuemin="0"
+          :aria-valuemax="Math.floor(duration)"
+          :aria-valuenow="Math.floor(effectiveTime)"
+          :aria-valuetext="formatTime(effectiveTime)"
+          class="relative mb-2 select-none pt-7 pb-1.5 cursor-pointer touch-none"
+          @pointermove="onScrubberPointerMove"
+          @pointerleave="onScrubberPointerLeave"
+          @pointerdown="onScrubberPointerDown"
+          @pointerup="onScrubberPointerUp"
+          @keydown="onScrubberKeydown"
+        >
+          <!-- Hover Preview Card (On-device Frame Thumbnail + Timestamp + Chapter + Note Hint) -->
+          <div
+            v-if="(isHoveringScrubber || isScrubbing) && duration > 0"
+            class="pointer-events-none absolute bottom-full mb-1.5 z-30 -translate-x-1/2 flex flex-col items-center"
+            :style="{ left: `${hoverTooltipLeftPct}%` }"
           >
+            <div class="w-[172px] overflow-hidden rounded-lg border border-white/20 bg-black/95 shadow-2xl">
+              <div class="relative aspect-video w-full bg-zinc-900">
+                <img
+                  v-if="hoverThumbUrl"
+                  :src="hoverThumbUrl"
+                  alt=""
+                  class="h-full w-full object-cover"
+                >
+                <div v-else class="flex h-full w-full items-center justify-center text-[11px] font-mono text-white/50">
+                  {{ formatTime(hoverTime) }}
+                </div>
+                <span class="absolute bottom-1 right-1 rounded bg-black/80 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-white">
+                  {{ formatTime(hoverTime) }}
+                </span>
+              </div>
+              <div v-if="hoveredChapter?.title || hoveredNotePin" class="space-y-0.5 px-2 py-1.5 text-center">
+                <p v-if="hoveredChapter?.title" class="truncate text-[11px] font-medium text-white">
+                  {{ hoveredChapter.title }}
+                </p>
+                <p
+                  v-if="hoveredNotePin"
+                  class="truncate text-[10px] font-medium"
+                  :class="hoveredNotePin.kind === 'personal' ? 'text-emerald-400' : 'text-amber-300'"
+                >
+                  {{ hoveredNotePin.label }}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <!-- YouTube-style Hover Engagement / Replay Graph -->
+          <svg
+            v-if="engagementGraphPath"
+            viewBox="0 0 1000 34"
+            preserveAspectRatio="none"
+            class="pointer-events-none absolute inset-x-0 bottom-3.5 h-7 w-full transition-opacity duration-(--duration-base)"
+            :class="isHoveringScrubber || isScrubbing ? 'opacity-90' : 'opacity-0'"
+            aria-hidden="true"
+          >
+            <path :d="engagementGraphPath.fill" fill="rgba(255, 255, 255, 0.22)" />
+            <path :d="engagementGraphPath.stroke" fill="none" stroke="rgba(255, 255, 255, 0.55)" stroke-width="2" />
+          </svg>
+
+          <!-- Segmented Progress Track -->
+          <div class="relative flex h-2.5 w-full items-center gap-[3px]">
+            <div
+              v-for="seg in chapterSegments.length ? chapterSegments : [{ id: 'empty', title: '', start: 0, end: 1, startPct: 0, endPct: 100 }]"
+              :key="seg.id"
+              class="relative overflow-hidden rounded-full bg-white/25 transition-all duration-(--duration-fast)"
+              :class="isHoveredSegment(seg) ? 'h-2' : 'h-1.5'"
+              :style="{ flexGrow: Math.max(0.5, seg.endPct - seg.startPct) }"
+            >
+              <!-- Buffered -->
+              <div
+                class="absolute inset-y-0 start-0 bg-white/40"
+                :style="{ width: `${segmentBufferPct(seg)}%` }"
+              />
+              <!-- Played -->
+              <div
+                class="absolute inset-y-0 start-0 bg-primary"
+                :style="{ width: `${segmentFillPct(seg)}%` }"
+              />
+            </div>
+
+            <!-- Udemy-style Popular Note Spots (Amber Diamonds/Pins) -->
+            <button
+              v-for="spot in popularSpots"
+              :key="`pop-${spot.bucket}`"
+              type="button"
+              class="absolute top-1/2 z-10 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rotate-45 rounded-[2px] border border-black/60 bg-amber-400 shadow transition-transform hover:scale-125"
+              :style="{ left: `${spot.pct}%` }"
+              :title="t('courses.video.popularNoteSpot', { count: spot.count })"
+              @pointerdown.stop
+              @click.stop="seekTo(spot.seconds)"
+            />
+
+            <!-- Personal Note Pins (Emerald Dots) -->
+            <button
+              v-for="pin in personalNotePins"
+              :key="`note-${pin.id}`"
+              type="button"
+              class="absolute top-1/2 z-10 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-black/70 bg-emerald-400 shadow transition-transform hover:scale-125"
+              :style="{ left: `${pin.pct}%` }"
+              :title="`${formatTime(pin.seconds)} · ${pin.title}`"
+              @pointerdown.stop
+              @click.stop="seekTo(pin.seconds)"
+            />
+
+            <!-- Playhead Knob -->
+            <span
+              class="pointer-events-none absolute top-1/2 z-20 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary shadow ring-2 ring-white transition-transform duration-(--duration-fast)"
+              :class="isHoveringScrubber || isScrubbing ? 'scale-100' : 'scale-0 group-hover:scale-90'"
+              :style="{ left: `${progressPercent}%` }"
+            />
+          </div>
         </div>
 
-        <div class="flex items-center gap-2">
-          <button type="button" class="video-icon-btn" @click="togglePlay">
+        <!-- Controls Row -->
+        <div class="flex items-center gap-1.5">
+          <button type="button" class="video-icon-btn" :aria-label="isPlaying ? t('courses.video.pause') : t('courses.video.play')" @click="togglePlay">
             <svg v-if="isPlaying" class="h-5 w-5" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M6 5h4v14H6zM14 5h4v14h-4z" />
             </svg>
@@ -658,19 +1164,19 @@ onUnmounted(() => {
             </svg>
           </button>
 
-          <button type="button" class="video-icon-btn" @click="seekBy(-10)">
+          <button type="button" class="video-icon-btn" :aria-label="t('courses.video.back10')" @click="seekBy(-10)">
             <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" d="M12 8V4l-4 4 4 4V8c2.761 0 5 2.239 5 5a5 5 0 01-9.163 2.748" />
             </svg>
           </button>
 
-          <button type="button" class="video-icon-btn" @click="seekBy(10)">
+          <button type="button" class="video-icon-btn" :aria-label="t('courses.video.forward10')" @click="seekBy(10)">
             <svg class="h-5 w-5 scale-x-[-1]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" d="M12 8V4l-4 4 4 4V8c2.761 0 5 2.239 5 5a5 5 0 01-9.163 2.748" />
             </svg>
           </button>
 
-          <button type="button" class="video-icon-btn" @click="toggleMute">
+          <button type="button" class="video-icon-btn" :aria-label="isMuted ? t('courses.video.unmute') : t('courses.video.mute')" @click="toggleMute">
             <svg v-if="isMuted || volume === 0" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" d="M11 5 6 9H3v6h3l5 4V5Zm5 5-4 4m0-4 4 4" />
             </svg>
@@ -681,33 +1187,80 @@ onUnmounted(() => {
 
           <input
             v-if="!isTouchDevice"
-            class="yt-range h-1.5 w-20 rounded-full"
+            class="yt-range h-1.5 w-16 rounded-full"
             type="range"
             min="0"
             max="1"
             step="0.01"
             :value="isMuted ? 0 : volume"
             :style="{ '--played': `${volumePercent}%` }"
+            :aria-label="t('courses.video.volume')"
             @input="onVolumeInput"
           >
 
-          <span class="ms-1 text-xs font-mono text-white/90">
+          <span class="ms-1 shrink-0 text-xs font-mono text-white/90">
             {{ formatTime(currentTime) }} / {{ formatTime(duration) }}
           </span>
 
+          <!-- Active Chapter Pill (opens jumpable Chapters drawer) -->
+          <button
+            v-if="hasNamedChapters && currentChapter"
+            type="button"
+            class="ms-2 hidden sm:inline-flex max-w-[14rem] items-center gap-1 rounded-full bg-white/10 px-2.5 py-1 text-xs font-medium text-white/95 transition-colors hover:bg-white/20"
+            :aria-expanded="showChaptersDrawer"
+            @click="showChaptersDrawer = !showChaptersDrawer; showSettings = false"
+          >
+            <span class="truncate">{{ currentChapter.title }}</span>
+            <svg class="h-3.5 w-3.5 shrink-0 opacity-80" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+            </svg>
+          </button>
+
           <div class="ms-auto flex items-center gap-1">
+            <!-- Quick Timestamped Note button inside video player -->
+            <button
+              v-if="canTakeNotes"
+              type="button"
+              class="inline-flex items-center gap-1 rounded-md bg-white/12 px-2 py-1 text-xs font-medium text-white/95 transition-colors hover:bg-white/22"
+              :title="t('courses.video.addNoteAt', { time: formatTime(currentTime) })"
+              @click="triggerAddNote"
+            >
+              <svg class="h-3.5 w-3.5 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+              </svg>
+              <span class="hidden sm:inline">{{ t('courses.video.noteAt', { time: formatTime(currentTime) }) }}</span>
+            </button>
+
+            <!-- Chapters list toggle for small screens when chapters exist -->
+            <button
+              v-if="hasNamedChapters"
+              type="button"
+              class="video-icon-btn sm:hidden"
+              :aria-label="t('courses.video.chaptersButton')"
+              @click="showChaptersDrawer = !showChaptersDrawer; showSettings = false"
+            >
+              <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h10" />
+              </svg>
+            </button>
+
             <button
               v-if="!isTouchDevice"
               type="button"
               class="video-icon-btn video-icon-btn--cc"
-              :class="captionEnabled ? 'text-primary-300' : ''"
+              :class="captionEnabled ? 'text-primary' : ''"
               @click="toggleCaptions"
             >
               CC
             </button>
 
             <div class="relative">
-              <button type="button" class="video-icon-btn" @click="showSettings = !showSettings">
+              <button
+                type="button"
+                class="video-icon-btn"
+                :aria-label="t('courses.video.settings')"
+                @click="showSettings = !showSettings; showChaptersDrawer = false"
+              >
                 <svg class="h-[1.35rem] w-[1.35rem]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h10" />
                   <path stroke-linecap="round" stroke-linejoin="round" d="M4 12h16" />
@@ -718,7 +1271,7 @@ onUnmounted(() => {
                 </svg>
               </button>
 
-              <div v-if="showSettings" class="absolute bottom-10 end-0 w-64 rounded-lg border border-white/10 bg-black/90 p-2 shadow-xl">
+              <div v-if="showSettings" class="absolute bottom-10 end-0 w-60 rounded-lg border border-white/10 bg-black/92 p-2 shadow-xl backdrop-blur-md">
                 <div class="px-2 py-1 text-[11px] uppercase tracking-wide text-white/60">{{ $t('courses.video.playbackSpeed') }}</div>
                 <button
                   v-for="speed in speedOptions"
@@ -728,7 +1281,7 @@ onUnmounted(() => {
                   @click="setPlaybackRate(speed.id)"
                 >
                   <span>{{ speed.label }}</span>
-                  <span v-if="activeSpeed === speed.id" class="text-xs text-primary-300">{{ $t('courses.video.active') }}</span>
+                  <span v-if="activeSpeed === speed.id" class="text-xs text-primary">{{ $t('courses.video.active') }}</span>
                 </button>
 
                 <div class="mt-2 px-2 py-1 text-[11px] uppercase tracking-wide text-white/60">{{ $t('courses.video.quality') }}</div>
@@ -741,18 +1294,18 @@ onUnmounted(() => {
                 >
                   <span>{{ quality.label }}</span>
                   <span v-if="quality.needsTranscoding" class="text-[10px] text-white/50">{{ $t('courses.video.soon') }}</span>
-                  <span v-else-if="activeQuality === quality.id" class="text-xs text-primary-300">{{ $t('courses.video.active') }}</span>
+                  <span v-else-if="activeQuality === quality.id" class="text-xs text-primary">{{ $t('courses.video.active') }}</span>
                 </button>
               </div>
             </div>
 
-            <button v-if="!isTouchDevice" type="button" class="video-icon-btn" @click="togglePiP">
+            <button v-if="!isTouchDevice" type="button" class="video-icon-btn" :aria-label="t('courses.video.pip')" @click="togglePiP">
               <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M3 5h18v14H3V5Zm11 6h6v5h-6v-5Z" />
               </svg>
             </button>
 
-            <button type="button" class="video-icon-btn" @click="toggleFullscreen">
+            <button type="button" class="video-icon-btn" :aria-label="t('courses.video.fullscreen')" @click="toggleFullscreen">
               <svg v-if="!fullscreenActive" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />
               </svg>
@@ -769,7 +1322,7 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <div v-else class="flex aspect-video flex-col items-center justify-center rounded-lg border border-dashed border-border bg-muted/30">
+    <div v-else class="flex flex-1 min-h-[240px] flex-col items-center justify-center rounded-lg border border-dashed border-border bg-muted/30">
       <svg class="mb-3 h-12 w-12 text-muted-foreground/50" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
         <path stroke-linecap="round" stroke-linejoin="round" d="m15.75 10.5 4.72-4.72a.75.75 0 0 1 1.28.53v11.38a.75.75 0 0 1-1.28.53l-4.72-4.72M4.5 18.75h9a2.25 2.25 0 0 0 2.25-2.25v-9a2.25 2.25 0 0 0-2.25-2.25h-9A2.25 2.25 0 0 0 2.25 7.5v9a2.25 2.25 0 0 0 2.25 2.25Z" />
       </svg>
@@ -798,38 +1351,29 @@ onUnmounted(() => {
   font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.02em;
-  line-height: 1;
+  min-width: 2rem;
 }
 
 .yt-range {
-  --played: 0%;
+  -webkit-appearance: none;
   appearance: none;
-  background: linear-gradient(to right, #ff3344 var(--played), rgba(255, 255, 255, 0.35) var(--played));
-  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--app-primary) 0%,
+    var(--app-primary) var(--played, 0%),
+    rgba(255, 255, 255, 0.25) var(--played, 0%),
+    rgba(255, 255, 255, 0.25) 100%
+  );
   outline: none;
 }
 
-.yt-range-progress {
-  --buffered: 0%;
-  background:
-    linear-gradient(to right, #ff3344 var(--played), transparent var(--played)),
-    linear-gradient(to right, rgba(255, 255, 255, 0.45) var(--buffered), rgba(255, 255, 255, 0.25) var(--buffered));
-}
-
 .yt-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
   appearance: none;
-  width: 0.9rem;
-  height: 0.9rem;
-  border-radius: 999px;
-  border: 2px solid #ffffff;
-  background: #ff3344;
-}
-
-.yt-range::-moz-range-thumb {
-  width: 0.9rem;
-  height: 0.9rem;
-  border-radius: 999px;
-  border: 2px solid #ffffff;
-  background: #ff3344;
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  background: white;
+  cursor: pointer;
 }
 </style>

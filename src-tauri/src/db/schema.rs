@@ -310,6 +310,11 @@ pub const MIGRATIONS: &[(i64, &str, &str)] = &[
         "status_list_purposes",
         "ALTER TABLE credential_status_lists DROP COLUMN status_purpose;",
     ),
+    (
+        93,
+        "notebook_anchors_and_video_signals",
+        include_str!("notebook_anchors_and_video_signals.sql"),
+    ),
 ];
 
 const MIGRATION_060_INTERVIEW_CONSENT_PROVENANCE: &str = r#"

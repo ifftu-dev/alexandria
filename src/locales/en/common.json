@@ -337,5 +337,20 @@
     "days": "{n}d",
     "spanHours": "{count} hour | {count} hours",
     "spanDays": "{count} day | {count} days"
+  },
+  "skillLevels": {
+    "trigger": "Levels",
+    "triggerAria": "Explain skill depth levels (L1–L6)",
+    "title": "Skill depth levels (L1–L6)",
+    "scoreNote": "Higher level = deeper mastery, independent of evidence score (1–5).",
+    "bloomFootnote": "Maps 1:1 to Bloom's taxonomy",
+    "descriptions": {
+      "remember": "Recognize facts, terms, and core definitions.",
+      "understand": "Explain how a concept works in your own words.",
+      "apply": "Use the skill to solve routine, real tasks.",
+      "analyze": "Break down complex problems and diagnose tradeoffs.",
+      "evaluate": "Critique approaches and defend technical judgments.",
+      "create": "Design original systems, proofs, or new solutions."
+    }
   }
 }

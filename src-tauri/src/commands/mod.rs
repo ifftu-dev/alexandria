@@ -103,6 +103,7 @@ pub mod taxonomy;
 pub mod updater;
 pub mod username_registry;
 pub mod users;
+pub mod video_signals;
 
 pub mod content;
 pub mod p2p;

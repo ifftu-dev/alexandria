@@ -130,5 +130,12 @@
     "switchUser": "Switch user",
     "lockAccount": "Lock account",
     "helpSafety": "Help and safety"
+  },
+  "tabs": {
+    "home": "Home",
+    "children": "Children",
+    "tutoring": "Tutoring",
+    "classes": "Classes",
+    "skills": "Skills"
   }
 }

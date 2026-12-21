@@ -105,13 +105,17 @@
       "wifiTitle": "वाई-फ़ाई का इंतज़ार",
       "wifiBody": "{name} को डाउनलोड करना है ({size})।",
       "downloadNow": "अभी डाउनलोड करें",
+      "unavailableTitle": "प्लगइन की फ़ाइलें उपलब्ध नहीं हैं",
+      "unavailableBody": "इस गतिविधि की फ़ाइलें डाउनलोड नहीं हो सकीं। बाद में फिर कोशिश करें।",
       "offlineTitle": "इंटरनेट से जुड़ें",
       "offlineBody": "इस गतिविधि को पहले डाउनलोड होना है ({size})। ऑनलाइन होते ही यह अपने आप शुरू हो जाएगी।",
       "spaceTitle": "पर्याप्त जगह नहीं है",
       "spaceBody": "{name} को {size} चाहिए। इस डिवाइस पर {needed} और जगह खाली करें, फिर दोबारा कोशिश करें।",
       "tryAgain": "दोबारा कोशिश करें",
       "updating": "इस गतिविधि का नया संस्करण डाउनलोड हो रहा है। आप जारी रख सकते हैं।",
-      "practiceOnly": "सिर्फ़ अभ्यास: यह गतिविधि अपडेट हो रही है, इसलिए यह परिणाम अभी किसी क्रेडेंशियल में नहीं गिना जाएगा।"
+      "practiceOnly": "सिर्फ़ अभ्यास: यह गतिविधि अपडेट हो रही है, इसलिए यह परिणाम अभी किसी क्रेडेंशियल में नहीं गिना जाएगा।",
+      "unavailableTitle": "Couldn't download {name}",
+      "unavailableBody": "The plugin source is temporarily unreachable. Try again in a moment."
     }
   },
   "settingsPage": {

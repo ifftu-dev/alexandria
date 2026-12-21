@@ -129,5 +129,12 @@
     "switchUser": "Cambiar de usuario",
     "lockAccount": "Bloquear cuenta",
     "helpSafety": "Ayuda y seguridad"
+  },
+  "tabs": {
+    "home": "Inicio",
+    "children": "Hijos",
+    "tutoring": "Tutoría",
+    "classes": "Clases",
+    "skills": "Habilidades"
   }
 }

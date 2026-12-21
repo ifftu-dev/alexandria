@@ -64,7 +64,12 @@
     "removeHint": "काढल्यावर हे पुढील संदेशांसोबत पाठवले जाणार नाही. आधीचे संदेश आणि प्रदात्याला आधीच मिळालेले बदलत नाही.",
     "attachLesson": "हा धडा जोडा",
     "goal": "ध्येय · {title}",
-    "attachGoal": "हे ध्येय वापरा"
+    "attachGoal": "हे ध्येय वापरा",
+    "note": "Note · {title}",
+    "notebook": "Notebook · {title}",
+    "notebookSection": "From your notebook",
+    "attachEntireNotebook": "Attach entire notebook",
+    "searchNotes": "Filter notes…"
   },
   "review": {
     "title": "पाठवण्यापूर्वी तपासा",

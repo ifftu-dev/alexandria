@@ -207,7 +207,15 @@
       "saveMarkers": "保存标记点",
       "markersHint": "时间戳会成为视频下方可点击的导航。",
       "markerTitlePlaceholder": "标记点标题",
-      "startSeconds": "起始（秒）"
+      "startSeconds": "起始（秒）",
+      "addAtCurrentTime": "Chapter at {time}",
+      "pasteTimestamps": "Paste timestamps",
+      "pasteTimestampsHint": "Paste one chapter per line, e.g. 0:00 Introduction or 2:35 Key formula.",
+      "pasteTimestampsPlaceholder": "0:00 Introduction\n1:30 Core concept\n4:15 Worked example",
+      "applyPaste": "Import chapters",
+      "sortChapters": "Sort",
+      "jumpToMarker": "Preview at this timestamp",
+      "startTimeFormat": "Start time (MM:SS or H:MM:SS)"
     },
     "file": {
       "pdfHeading": "PDF 文档",

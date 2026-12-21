@@ -417,20 +417,41 @@ it('short of space says how much more it needs and tries again', async () => {
   wrapper.unmount()
 })
 
-it('with no source asks for a connection and retries once online', async () => {
-  let online = false
+it('shows a retry when plugin files are unavailable on a connected device', async () => {
+  const online = vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(true)
+  let attempts = 0
   downloading({ bytes: 7_300_000, ensure: async () => {
-    if (!online) throw 'plugin-download:unavailable: plugin file ui/app.js is unavailable'
+    if (++attempts === 1) throw 'plugin-download:unavailable: plugin file ui/app.js is unavailable'
+    return true
+  } })
+  const wrapper = mountLesson()
+  try {
+    await flushPromises()
+    expect(view(wrapper)).toBe('unavailable')
+    await wrapper.get('[data-testid="plugin-download-retry"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.findComponent(PluginIframe).exists()).toBe(true)
+  } finally {
+    wrapper.unmount()
+    online.mockRestore()
+  }
+})
+
+it('with no source asks for a connection and retries once online', async () => {
+  const online = vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false)
+  downloading({ bytes: 7_300_000, ensure: async () => {
+    if (!navigator.onLine) throw 'plugin-download:unavailable: plugin file ui/app.js is unavailable'
     return true
   } })
   const wrapper = mountLesson()
   await flushPromises()
   expect(view(wrapper)).toBe('offline')
-  online = true
+  online.mockReturnValue(true)
   window.dispatchEvent(new Event('online'))
   await flushPromises()
   expect(wrapper.findComponent(PluginIframe).exists()).toBe(true)
   wrapper.unmount()
+  online.mockRestore()
 })
 
 it.each([
@@ -458,6 +479,22 @@ it("floats the plugin's setup progress over the activity until it clears it", as
   expect(overlay.text()).toContain('Starting Python')
   expect(overlay.text()).toContain('Loading the engine')
   frame.vm.$emit('progress', null)
+  await flushPromises()
+  expect(wrapper.find('[data-testid="plugin-progress-overlay"]').exists()).toBe(false)
+  wrapper.unmount()
+})
+
+it('clears any stale setup progress overlay when a remounted iframe signals ready', async () => {
+  backend(async () => null)
+  const wrapper = mount(PluginHost, { props: { element }, global: { mocks: { $t: (key: string) => key } } })
+  await flushPromises()
+  const frame = wrapper.getComponent(PluginIframe)
+  frame.vm.$emit('ready', [])
+  frame.vm.$emit('progress', { title: 'Checking permissions', detail: null, fraction: null, step: 1, steps: 4 })
+  await flushPromises()
+  expect(wrapper.find('[data-testid="plugin-progress-overlay"]').exists()).toBe(true)
+  // Simulate iframe remounting after camera grant and signaling ready again.
+  frame.vm.$emit('ready', ['camera'])
   await flushPromises()
   expect(wrapper.find('[data-testid="plugin-progress-overlay"]').exists()).toBe(false)
   wrapper.unmount()

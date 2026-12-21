@@ -129,7 +129,8 @@
     "tutorModelId": "Model identifier",
     "tutorApiKey": "API key",
     "tutorKeyPrivacy": "Cloud keys stay in this profile's encrypted local database and are never published with the course.",
-    "reducedConfidenceNoCamera": "कॅमेरा बंद आहे — येथे मिळवलेल्या कौशल्यांची विश्वासार्हता कमी असेल."
+    "reducedConfidenceNoCamera": "कॅमेरा बंद आहे — येथे मिळवलेल्या कौशल्यांची विश्वासार्हता कमी असेल.",
+    "moreActions": "More lesson actions"
   },
   "notes": {
     "title": "तुमच्या नोंदी",
@@ -141,7 +142,28 @@
     "delete": "हटवा",
     "deleteTitle": "ही नोंद हटवायची?",
     "deleteBody": "ती तुमच्या सर्व डिव्हाइसवरील या अभ्यासक्रमातून काढली जाते.",
-    "deleteFailed": "ती नोंद हटवता आली नाही. पुन्हा प्रयत्न करा."
+    "deleteFailed": "ती नोंद हटवता आली नाही. पुन्हा प्रयत्न करा.",
+    "drawerTitle": "Lesson notebook",
+    "courseCount": "{count} notes in this course",
+    "askAiCourse": "Ask AI",
+    "attachCourseToChat": "Attach course notes to AI chat",
+    "attachAllToChat": "Attach entire notebook to AI chat",
+    "attachToChat": "Attach to AI chat",
+    "openFullNotebook": "Full notebook",
+    "anchorWholeLesson": "Whole lesson",
+    "anchorSectionLabel": "Anchor to section",
+    "titlePlaceholder": "Note title (optional)",
+    "bodyPlaceholder": "Write a note anchored to this moment…",
+    "saveNote": "Save note",
+    "newNote": "New note",
+    "courseLabel": "Course",
+    "currentCourse": "Current course",
+    "emptyTitle": "No notes yet",
+    "emptyBody": "Capture key takeaways anchored to any video timestamp, section, or lesson.",
+    "jumpTimestamp": "Jump to timestamp",
+    "takeNote": "Take a note",
+    "noteAction": "Note",
+    "noteAt": "Note · {time}"
   },
   "package": {
     "unpackFailed": "या पॅकेजचा उर्वरित भाग उघडता आला नाही, त्यामुळे धडा थांबला: {error}"
@@ -199,7 +221,14 @@
     "noVoice": "या भाषेसाठी उपकरणावर आवाज उपलब्ध नाही.",
     "privateAttempt": "या प्रौढाला हा प्रयत्न पाठवला जाणार नाही.",
     "shorterTitle": "चित्राचे वर्णन छोटे करा.",
-    "recallAloud": "धडा पुन्हा उघडण्याआधी मोठ्याने उत्तर देण्याचा प्रयत्न कर."
+    "recallAloud": "धडा पुन्हा उघडण्याआधी मोठ्याने उत्तर देण्याचा प्रयत्न कर.",
+    "subtitle": "All your notes across courses, video timestamps, and lesson sections.",
+    "tabAll": "All notes",
+    "tabVideo": "Video timestamps",
+    "tabSections": "Sections",
+    "filterCourse": "Filter by course",
+    "allCourses": "All courses",
+    "searchPlaceholder": "Search notes…"
   },
   "personalization": {
     "controlsButton": "वाचन आणि लक्ष",

@@ -2,11 +2,12 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useChat } from '@/composables/useChat'
+import { useCourseNotes } from '@/composables/useCourseNotes'
 import { useAccountStatus } from '@/composables/useAccountStatus'
 import { useProviderSignIn } from '@/composables/useProviderSignIn'
 import { chatOffers } from '@/composables/useChatOffers'
 import { CHAT_LOCATION_OF_CONNECTION, type ChatLocation, type ConnectionLocation } from '@/generated/chat-vocab'
-import type { GuardianRequestStatus, StudioConnection, StudioDocument } from '@/types'
+import type { ChatBinding, CourseNote, GuardianRequestStatus, StudioConnection, StudioDocument } from '@/types'
 
 /**
  * The message box and its one row of tools: attachments ("+"), the mode,
@@ -16,10 +17,13 @@ defineProps<{ variant?: 'docked' | 'expanded' | 'sheet' }>()
 const emit = defineEmits<{ addConnection: [] }>()
 const { t } = useI18n()
 const chat = useChat()
+const courseNotes = useCourseNotes()
 const { isMinor } = useAccountStatus()
 const input = ref<HTMLTextAreaElement | null>(null)
 type Menu = 'attach' | 'mode' | 'model'
 const openMenu = ref<Menu | null>(null)
+const availableNotes = ref<CourseNote[]>([])
+const noteSearch = ref('')
 const models = ref<string[] | null>(null)
 const modelsFor = ref<string | null>(null)
 const loadingModels = ref(false)
@@ -50,6 +54,23 @@ const offers = computed(() =>
     (o) => !bindings.value.some((b) => b.course_id === o.course_id && b.element_id === o.element_id),
   ),
 )
+const entireNotebookAttached = computed(() =>
+  bindings.value.some((b) => b.kind === 'notebook' && b.course_id === ''),
+)
+const attachableNotes = computed(() => {
+  const q = noteSearch.value.trim().toLowerCase()
+  return availableNotes.value
+    .filter((n) => !bindings.value.some((b) => b.kind === 'note' && b.element_id === n.id))
+    .filter((n) => !q || `${n.title ?? ''} ${n.body} ${n.course_title ?? ''} ${n.element_title ?? ''}`.toLowerCase().includes(q))
+    .slice(0, 12)
+})
+
+function bindingLabel(b: ChatBinding): string {
+  if (b.kind === 'goal') return t('chat.context.goal', { title: b.label })
+  if (b.kind === 'note') return t('chat.context.note', { title: b.label })
+  if (b.kind === 'notebook') return t('chat.context.notebook', { title: b.label })
+  return t('chat.context.lesson', { title: b.label })
+}
 
 async function remove(c: StudioDocument<StudioConnection>) {
   if (removing.value !== c.id) {
@@ -141,6 +162,12 @@ function closeOnEscape(event: KeyboardEvent) {
 }
 watch(openMenu, (open) => {
   if (open === 'model' && isMinor.value) void chat.refreshApprovals().catch(() => {})
+  if (open === 'attach') {
+    noteSearch.value = ''
+    void courseNotes.listAll().then((list) => {
+      availableNotes.value = Array.isArray(list) ? list : []
+    }).catch(() => { availableNotes.value = [] })
+  }
   if (open) {
     document.addEventListener('mousedown', closeOnOutside)
     document.addEventListener('keydown', closeOnEscape)
@@ -186,12 +213,11 @@ defineExpose({ focus: () => input.value?.focus() })
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14" /></svg>
             <span v-if="bindings.length" class="composer-badge">{{ bindings.length }}</span>
           </button>
-          <div v-if="openMenu === 'attach'" class="composer-menu" role="menu">
+          <div v-if="openMenu === 'attach'" class="composer-menu composer-menu--wide" role="menu">
             <p class="composer-menu-head">{{ t('chat.context.label') }}</p>
-            <p v-if="!bindings.length && !offers.length" class="composer-menu-empty">{{ t('chat.composer.nothingToAttach') }}</p>
             <div v-for="b in bindings" :key="b.id" class="composer-item">
               <svg class="composer-item-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3h9l4 4v14H6z" /><path d="M14 3v5h5" /></svg>
-              <span class="min-w-0 flex-1 truncate">{{ b.kind === 'goal' ? t('chat.context.goal', { title: b.label }) : t('chat.context.lesson', { title: b.label }) }}</span>
+              <span class="min-w-0 flex-1 truncate">{{ bindingLabel(b) }}</span>
               <button type="button" class="composer-item-x" :title="t('chat.context.removeHint')" :aria-label="t('chat.context.remove')" @click="chat.detach(b.id)">×</button>
             </div>
             <button
@@ -205,6 +231,44 @@ defineExpose({ focus: () => input.value?.focus() })
               <span class="composer-item-ic text-primary" aria-hidden="true">+</span>
               <span class="min-w-0 flex-1 truncate">{{ o.kind === 'goal' ? t('chat.context.attachGoal') : t('chat.context.attachLesson') }} · {{ o.label }}</span>
             </button>
+
+            <!-- Notebook context: attach entire notebook or pick individual notes -->
+            <p class="composer-menu-head mt-1 border-t border-border pt-2">{{ t('chat.context.notebookSection') }}</p>
+            <button
+              v-if="!entireNotebookAttached"
+              type="button"
+              role="menuitem"
+              class="composer-item composer-item--action"
+              @click="void chat.attachNotebook(null, false); openMenu = null"
+            >
+              <span class="composer-item-ic text-primary" aria-hidden="true">+</span>
+              <span class="min-w-0 flex-1 truncate">{{ t('chat.context.attachEntireNotebook') }}</span>
+            </button>
+            <div v-if="availableNotes.length > 4" class="px-1.5 py-1">
+              <input
+                v-model="noteSearch"
+                type="search"
+                :placeholder="t('chat.context.searchNotes')"
+                class="w-full rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+              >
+            </div>
+            <button
+              v-for="note in attachableNotes"
+              :key="note.id"
+              type="button"
+              role="menuitem"
+              class="composer-item composer-item--action composer-item--two"
+              @click="void chat.attachNote(note.id, false); openMenu = null"
+            >
+              <span class="composer-item-ic text-primary mt-0.5" aria-hidden="true">+</span>
+              <span class="min-w-0 flex-1">
+                <b class="truncate">{{ note.title || t('learn.notes.untitled') }}</b>
+                <small v-if="note.course_title || note.element_title" class="truncate">
+                  {{ [note.course_title, note.element_title].filter(Boolean).join(' · ') }}
+                </small>
+              </span>
+            </button>
+            <p v-if="!availableNotes.length && !bindings.length && !offers.length" class="composer-menu-empty">{{ t('chat.composer.nothingToAttach') }}</p>
           </div>
         </div>
 

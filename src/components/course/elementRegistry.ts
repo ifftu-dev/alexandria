@@ -6,7 +6,7 @@
 // dispatch path is identical for built-ins and community plugins.
 
 import type { Component } from 'vue'
-import type { Element, ElementProgress, QuizResult } from '@/types'
+import type { CourseNote, Element, ElementProgress, QuizResult } from '@/types'
 import VideoPlayer from '@/components/course/VideoPlayer.vue'
 import TextContent from '@/components/course/TextContent.vue'
 import PdfViewer from '@/components/course/PdfViewer.vue'
@@ -24,6 +24,7 @@ import PackagePlayer from '@/components/course/package/PackagePlayer.vue'
 // (download lifecycle, completion progress, labels, enrollment) so element
 // components stay thin and the same registry shape works for plugins later.
 export interface ElementHostContext {
+  courseId: string
   element: Element
   isCompleted: boolean
   downloading: boolean
@@ -39,11 +40,21 @@ export interface ElementHostContext {
   /** True once the course/enrollment is completed. Assessment elements
    *  become read-only: prior responses are shown but can't be re-submitted. */
   readOnly: boolean
+  /** Initial timestamp (?t=...) for deep-linking into a video note. */
+  videoInitialTimestamp: number | null
+  /** Imperative seek trigger when jumping to a timestamped note on the active video. */
+  videoSeekRequest: { seconds: number; nonce: number } | null
+  /** Learner notes anchored to the active lesson (used for timeline pins). */
+  lessonNotes: CourseNote[]
+  /** Whether the learner may take notes on this element (false during assessments). */
+  canTakeNotes: boolean
   onTextReady: () => void
   onDownload: () => void
   onComplete: () => void
   onScoredComplete: (score: number) => void
   onQuizComplete: (result: QuizResult) => void
+  onVideoTimeUpdate: (seconds: number, duration: number, chapterTitle: string | null) => void
+  onVideoAddNote: (payload: { seconds: number; duration: number; chapterTitle: string | null }) => void
   /** A package element's progress, written by the host from the package's
    *  own (self-reported) result. */
   onRecordedProgress: (progress: ElementProgress) => void
@@ -64,12 +75,23 @@ export interface ElementBinding {
 const builtinRegistry = new Map<string, ElementBinding>([
   ['video', {
     component: VideoPlayer,
-    props: ({ element }) => ({
+    props: ({ courseId, element, videoInitialTimestamp, videoSeekRequest, lessonNotes, canTakeNotes }) => ({
       contentCid: element.content_cid,
       title: element.title,
       titleInPhoneHeader: true,
+      fitContainer: true,
+      courseId,
+      elementId: element.id,
+      initialTimestamp: videoInitialTimestamp,
+      seekRequest: videoSeekRequest,
+      notes: lessonNotes,
+      canTakeNotes,
     }),
-    events: ({ onComplete }) => ({ complete: onComplete }),
+    events: ({ onComplete, onVideoTimeUpdate, onVideoAddNote }) => ({
+      complete: onComplete,
+      timeupdate: onVideoTimeUpdate as (...args: never[]) => void,
+      'add-note': onVideoAddNote as (...args: never[]) => void,
+    }),
   }],
   ['text', {
     component: TextContent,

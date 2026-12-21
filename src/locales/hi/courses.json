@@ -70,7 +70,9 @@
     "totalDuration": "कुल ~{duration}",
     "toggleChapter": "अध्याय खोलें/बंद करें",
     "showMore": "और देखें",
-    "showLess": "कम देखें"
+    "showLess": "कम देखें",
+    "earnedLabel": "अर्जित",
+    "readyLabel": "तैयार"
   },
   "dashboard": {
     "title": "मेरी पढ़ाई",
@@ -232,7 +234,24 @@
     "active": "सक्रिय",
     "soon": "जल्द ही",
     "defaultTitle": "वीडियो",
-    "notAvailable": "यह वीडियो अभी आपके डिवाइस पर उपलब्ध नहीं है।"
+    "notAvailable": "यह वीडियो अभी आपके डिवाइस पर उपलब्ध नहीं है।",
+    "chapterIntro": "Introduction",
+    "popularNoteSpot": "Popular note spot · {count} learners",
+    "play": "Play",
+    "pause": "Pause",
+    "back10": "Back 10 seconds",
+    "forward10": "Forward 10 seconds",
+    "mute": "Mute",
+    "unmute": "Unmute",
+    "volume": "Volume",
+    "seekTimeline": "Seek timeline",
+    "chaptersTitle": "Chapters ({count})",
+    "chaptersButton": "Chapters",
+    "addNoteAt": "Add note at {time}",
+    "noteAt": "Note · {time}",
+    "settings": "Video settings",
+    "pip": "Picture in picture",
+    "fullscreen": "Fullscreen"
   },
   "download": {
     "download": "डाउनलोड करें"

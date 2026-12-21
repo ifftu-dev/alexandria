@@ -129,5 +129,12 @@
     "switchUser": "صارف تبدیل کریں",
     "lockAccount": "اکاؤنٹ لاک کریں",
     "helpSafety": "مدد اور حفاظت"
+  },
+  "tabs": {
+    "home": "ہوم",
+    "children": "بچے",
+    "tutoring": "ٹیوشن",
+    "classes": "کلاسز",
+    "skills": "مہارتیں"
   }
 }

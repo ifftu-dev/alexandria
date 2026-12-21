@@ -70,7 +70,9 @@
     "totalDuration": "মোট ~{duration}",
     "toggleChapter": "অধ্যায় টগল করুন",
     "showMore": "আরও দেখুন",
-    "showLess": "কম দেখুন"
+    "showLess": "কম দেখুন",
+    "earnedLabel": "অর্জিত",
+    "readyLabel": "প্রস্তুত"
   },
   "dashboard": {
     "title": "আমার শিক্ষা",
@@ -232,7 +234,24 @@
     "active": "সক্রিয়",
     "soon": "শীঘ্রই",
     "defaultTitle": "ভিডিও",
-    "notAvailable": "এই ভিডিও এখনও আপনার ডিভাইসে উপলব্ধ নয়।"
+    "notAvailable": "এই ভিডিও এখনও আপনার ডিভাইসে উপলব্ধ নয়।",
+    "chapterIntro": "Introduction",
+    "popularNoteSpot": "Popular note spot · {count} learners",
+    "play": "Play",
+    "pause": "Pause",
+    "back10": "Back 10 seconds",
+    "forward10": "Forward 10 seconds",
+    "mute": "Mute",
+    "unmute": "Unmute",
+    "volume": "Volume",
+    "seekTimeline": "Seek timeline",
+    "chaptersTitle": "Chapters ({count})",
+    "chaptersButton": "Chapters",
+    "addNoteAt": "Add note at {time}",
+    "noteAt": "Note · {time}",
+    "settings": "Video settings",
+    "pip": "Picture in picture",
+    "fullscreen": "Fullscreen"
   },
   "download": {
     "download": "ডাউনলোড"

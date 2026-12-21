@@ -43,7 +43,7 @@ for (const theme of THEMES) {
     await expect(chat).toHaveCount(1)
     expect((await playerChrome(page)).bottom).toBe(49)
     const footerStart = viewport.height - 49
-    const names = ['Previous', 'Feedback', 'Mark complete', 'Open chat', 'Open lesson tutor', 'Next']
+    const names = ['Take a note', 'Open chat', 'Open lesson tutor', 'More lesson actions', 'Mark complete', 'Previous', 'Next']
     const boxes = await Promise.all(names.map(name => box(page.getByRole('button', { name, exact: true }))))
     let end = 0
     for (const rect of boxes) {
@@ -61,7 +61,8 @@ for (const theme of THEMES) {
     await tutor.click()
     await expect(page.getByRole('dialog')).toContainText('Lesson tutor')
     await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click()
-    await page.getByRole('button', { name: 'Feedback' }).click()
+    await page.getByRole('button', { name: 'More lesson actions', exact: true }).click()
+    await page.getByRole('button', { name: 'Feedback', exact: true }).click()
     await expect(page.getByRole('dialog', { name: 'Share lesson feedback' })).toBeVisible()
     await page.getByRole('button', { name: 'Cancel' }).click()
     await page.getByRole('button', { name: 'Mark complete' }).click()
@@ -96,7 +97,7 @@ for (const viewport of [{ width: 360, height: 800 }, { width: 740, height: 360 }
   test(`Urdu lesson controls fit and run right to left at ${viewport.width}`, async ({ page }) => {
     await openShell(page, '/learn/course-sorting', { viewport, locale: 'ur' })
     const labels = urLearn.player
-    const names = [labels.previous, labels.feedback, labels.markComplete, urChat.panel.open, labels.tutorOpen, urCommon.actions.next]
+    const names = [urLearn.notes.takeNote, urChat.panel.open, labels.tutorOpen, labels.moreActions, labels.markComplete, labels.previous, urCommon.actions.next]
     let edge = viewport.width
     for (const name of names) {
       const control = page.getByRole('button', { name, exact: true })
@@ -119,8 +120,17 @@ for (const viewport of [{ width: 900, height: 700 }, { width: 1280, height: 800 
     const body = page.locator('[data-lesson-body]')
     await expect(body.getByRole('heading', { name: 'Bubble sort' })).toBeVisible()
     await expect(body.getByText('Course progress')).toBeVisible()
+    const prev = page.getByRole('button', { name: 'Previous' })
     const next = page.getByRole('button', { name: 'Next' })
-    expect((await box(next))!.height).toBe(32)
+    const markComplete = page.getByRole('button', { name: 'Mark complete' })
+    const footer = page.locator('[data-player-footer]')
+    const [prevBox, nextBox, completeBox, footerBox] = await Promise.all([box(prev), box(next), box(markComplete), box(footer)])
+    expect(prevBox!.height).toBe(32)
+    expect(nextBox!.height).toBe(32)
+    expect(completeBox!.height).toBe(32)
+    const stepperMid = (prevBox!.left + nextBox!.right) / 2
+    const footerMid = (footerBox!.left + footerBox!.right) / 2
+    expect(Math.abs(stepperMid - footerMid)).toBeLessThanOrEqual(2)
     const tutor = page.getByRole('button', { name: 'Open lesson tutor' })
     await expect(tutor).toHaveText('Lesson tutor')
     const tutorBox = (await box(tutor))!

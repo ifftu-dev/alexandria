@@ -197,6 +197,29 @@ export interface VideoChapterInput {
   start_seconds: number
 }
 
+export interface VideoChapterRecord {
+  id: string
+  element_id: string
+  title: string
+  start_seconds: number
+  position: number
+}
+
+export interface PopularNoteSpot {
+  bucket: number
+  count: number
+  community: boolean
+}
+
+export interface VideoSignalsSummary {
+  buckets: number
+  watch_counts: number[]
+  note_counts: number[]
+  popular_note_spots: PopularNoteSpot[]
+  total_watch_signals: number
+  total_note_signals: number
+}
+
 export interface TutorialQuizInput {
   /** JSON body matching the existing quiz element format. */
   content_json: string
@@ -4186,9 +4209,9 @@ export type ChatMessageStatus = 'complete' | 'streaming' | 'interrupted' | 'fail
 export interface ChatSearchHit { thread: ChatThread; message_id: string | null; snippet: string | null }
 /** `title_origin`: `placeholder` (cut from the first message), `automatic` (named after the first exchange) or `typed`; a typed title is never replaced. */
 export interface ChatThread { id: string; title: string; title_origin: 'placeholder' | 'automatic' | 'typed'; mode: 'ask' | 'learn' | 'practice'; connection_id: string | null; model_id: string | null; revision: number; reviewed_scope: string | null; created_at: string; updated_at: string }
-export interface ChatSourceRef { id: string; kind: 'lesson' | 'goal'; label: string; course_id: string; element_id: string }
+export interface ChatSourceRef { id: string; kind: 'lesson' | 'goal' | 'note' | 'notebook'; label: string; course_id: string; element_id: string }
 export interface ChatMessage { id: string; thread_id: string; position: number; role: 'user' | 'assistant'; reply_to: string | null; version: number; content: string; status: ChatMessageStatus; error: string | null; connection_id: string | null; connection_name: string | null; model_id: string | null; location: ChatLocation | null; input_tokens: number | null; output_tokens: number | null; cached_input_tokens: number | null; sources: ChatSourceRef[]; created_at: string; completed_at: string | null }
-export interface ChatBinding { id: string; thread_id: string; kind: 'lesson' | 'goal'; course_id: string; element_id: string; label: string; created_at: string }
+export interface ChatBinding { id: string; thread_id: string; kind: 'lesson' | 'goal' | 'note' | 'notebook'; course_id: string; element_id: string; label: string; created_at: string }
 export interface ChatPracticeAttempt { answer: string; correct: boolean; assisted: boolean; created_at: string }
 export interface ChatPracticeView { id: string; message_id: string; skill: string; kind: 'numeric' | 'multiple_choice' | 'short_text'; prompt: string; options: string[]; hints: string[]; hints_total: number; revealed: boolean; solved: boolean; solved_independently: boolean; answer: string | null; explanation: string | null; attempts: ChatPracticeAttempt[] }
 /** Mirrors `GuardianApproval` in `src-tauri/src/domain/guardian_approval.rs`: a model connection's request as chat reads it. */
@@ -4254,11 +4277,38 @@ interface ChatArtifactBodies {
 export type ChatArtifactBody = { [K in ProposalKind]: { kind: K } & ChatArtifactBodies[K] }[ProposalKind]
 /** Something a chat asked to save or change. A proposal waits for the learner to allow or decline it; once allowed, notes and flashcards are `saved` (and outlive their chat) and everything else is `added` where it belongs; a declined one stays as a record. */
 export interface ChatArtifact { id: string; status: 'proposed' | 'saved' | 'added' | 'declined'; title: string; body: ChatArtifactBody; sources: ChatSourceRef[]; thread_id: string | null; message_id: string | null; created_at: string; updated_at: string }
-/** A learner's note on a course, at a lesson when it has one. */
-export interface CourseNote { id: string; course_id: string; element_id: string | null; element_title: string | null; title: string | null; body: string; origin: 'chat' | null; created_at: string; updated_at: string }
+/** A learner's note anchored to a course, lesson, sub-screen, or video timestamp. */
+export type CourseNoteAnchorKind = 'course' | 'element' | 'subscreen' | 'video_timestamp'
+export interface CourseNote {
+  id: string
+  course_id: string
+  course_title: string | null
+  element_id: string | null
+  element_title: string | null
+  title: string | null
+  body: string
+  origin: 'chat' | 'learner' | null
+  anchor_kind: CourseNoteAnchorKind
+  anchor_label: string | null
+  anchor_subscreen: string | null
+  video_timestamp_seconds: number | null
+  created_at: string
+  updated_at: string
+}
+export interface CreateCourseNoteRequest {
+  course_id: string
+  element_id?: string | null
+  title?: string | null
+  body: string
+  anchor_kind?: CourseNoteAnchorKind | null
+  anchor_label?: string | null
+  anchor_subscreen?: string | null
+  video_timestamp_seconds?: number | null
+  video_duration_seconds?: number | null
+}
 export interface ChatStatus { assessment_active: boolean }
 export interface ChatDestination { connection_id: string; connection_name: string; location: ChatLocation; host: string; model_id: string }
-export interface ChatReviewItem { kind: 'instructions' | 'message' | 'history' | 'lesson' | 'goal' | 'memory'; label: string; tokens: number; required: boolean; included: boolean; binding_id: string | null; memory_id: string | null; truncated: boolean }
+export interface ChatReviewItem { kind: 'instructions' | 'message' | 'history' | 'lesson' | 'goal' | 'note' | 'notebook' | 'memory'; label: string; tokens: number; required: boolean; included: boolean; binding_id: string | null; memory_id: string | null; truncated: boolean }
 export interface ChatPreparedMessage { prepare_id: string; digest: string; expires_at: string; destination: ChatDestination; items: ChatReviewItem[]; omitted_turns: number; estimated_input_tokens: number; budget_tokens: number; output_reserve_tokens: number; estimate_kind: 'conservative'; requires_review: boolean; fits: boolean }
 export interface ChatStartedRun { run_id: string; thread_id: string; user_message: ChatMessage; assistant_message: ChatMessage; existing: boolean }
 export type ChatEvent = { run_id: string; thread_id: string; seq: number } & (

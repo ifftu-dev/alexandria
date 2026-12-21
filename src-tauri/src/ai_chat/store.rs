@@ -501,6 +501,34 @@ pub fn add_goal_binding(
     attach_binding(conn, "goal", id, thread_id, "", goal_id, label, now)
 }
 
+/// Attaches one of the learner's course notes. The caller has checked it exists.
+pub fn add_note_binding(
+    conn: &Connection,
+    id: &str,
+    thread_id: &str,
+    course_id: &str,
+    note_id: &str,
+    label: &str,
+    now: &str,
+) -> Result<ChatBinding> {
+    attach_binding(conn, "note", id, thread_id, course_id, note_id, label, now)
+}
+
+/// Attaches the learner's entire notebook (when `course_id` is empty) or all
+/// notes belonging to one course.
+pub fn add_notebook_binding(
+    conn: &Connection,
+    id: &str,
+    thread_id: &str,
+    course_id: &str,
+    label: &str,
+    now: &str,
+) -> Result<ChatBinding> {
+    attach_binding(
+        conn, "notebook", id, thread_id, course_id, "notebook", label, now,
+    )
+}
+
 #[allow(clippy::too_many_arguments)]
 fn attach_binding(
     conn: &Connection,
