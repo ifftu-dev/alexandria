@@ -35,7 +35,8 @@ on:
         type: boolean
         default: false
       # Cargo release profile for the app and CLI builds (scripts/ci/release_build.py).
-      # Releases build fat-1 only; fat-4 and thin-8 are validation benchmarks.
+      # Releases build fat-1 only. validate-*.yml default to thin-8 for speed;
+      # choosing fat-1 there gives a production-parity build.
       release_profile:
         required: false
         type: string
@@ -467,8 +468,9 @@ jobs:
             --phase-since "App build and bundle=${DESKTOP_APP_BUILD_STARTED_AT:-}" \
             --artifact "Main binary=alexandria/target/aarch64-apple-darwin/release/alexandria-node" \
             --artifact "CLI sidecar=alexandria/src-tauri/binaries/alexandria-cli-*" \
-            --artifact "App bundle=alexandria/target/aarch64-apple-darwin/release/bundle/macos/Alexandria.app" \
-            --artifact "DMG=alexandria/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg"
+            --install "App bundle=alexandria/target/aarch64-apple-darwin/release/bundle/macos/Alexandria.app" \
+            --download "DMG=alexandria/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg" \
+            --download "Updater archive=alexandria/target/aarch64-apple-darwin/release/bundle/macos/*.app.tar.gz"
 
       - name: Upload build metrics
         if: always()
@@ -743,8 +745,9 @@ jobs:
             --phase-since "App build and bundle=${DESKTOP_APP_BUILD_STARTED_AT:-}" \
             --artifact "Main binary=/mnt/target/x86_64-unknown-linux-gnu/release/alexandria-node" \
             --artifact "CLI sidecar=alexandria/src-tauri/binaries/alexandria-cli-*" \
-            --artifact "AppImage=/mnt/target/x86_64-unknown-linux-gnu/release/bundle/appimage/*.AppImage" \
-            --artifact "Deb=/mnt/target/x86_64-unknown-linux-gnu/release/bundle/deb/*.deb"
+            --download "AppImage=/mnt/target/x86_64-unknown-linux-gnu/release/bundle/appimage/*.AppImage" \
+            --download "Deb=/mnt/target/x86_64-unknown-linux-gnu/release/bundle/deb/*.deb" \
+            --install "Deb installed=/mnt/target/x86_64-unknown-linux-gnu/release/bundle/deb/*.deb"
 
       - name: Upload build metrics
         if: always()
@@ -991,8 +994,9 @@ jobs:
             --phase-since "App build and bundle=${DESKTOP_APP_BUILD_STARTED_AT:-}" \
             --artifact "Main binary=/mnt/target/aarch64-unknown-linux-gnu/release/alexandria-node" \
             --artifact "CLI sidecar=alexandria/src-tauri/binaries/alexandria-cli-*" \
-            --artifact "AppImage=/mnt/target/aarch64-unknown-linux-gnu/release/bundle/appimage/*.AppImage" \
-            --artifact "Deb=/mnt/target/aarch64-unknown-linux-gnu/release/bundle/deb/*.deb"
+            --download "AppImage=/mnt/target/aarch64-unknown-linux-gnu/release/bundle/appimage/*.AppImage" \
+            --download "Deb=/mnt/target/aarch64-unknown-linux-gnu/release/bundle/deb/*.deb" \
+            --install "Deb installed=/mnt/target/aarch64-unknown-linux-gnu/release/bundle/deb/*.deb"
 
       - name: Upload build metrics
         if: always()
@@ -1315,7 +1319,7 @@ jobs:
             --phase-since "App build and bundle=${DESKTOP_APP_BUILD_STARTED_AT:-}" \
             --artifact "Main binary=alexandria/target/release/alexandria-node.exe" \
             --artifact "CLI sidecar=alexandria/src-tauri/binaries/alexandria-cli-*" \
-            --artifact "NSIS installer=alexandria/target/release/bundle/nsis/*-setup.exe"
+            --download "NSIS installer=alexandria/target/release/bundle/nsis/*-setup.exe"
 
       - name: Upload build metrics
         if: always()

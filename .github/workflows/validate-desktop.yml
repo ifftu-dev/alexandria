@@ -33,19 +33,19 @@ on:
         type: boolean
         default: false
       release_profile:
-        description: 'Rust release profile: fat-1 ships; fat-4 and thin-8 are benchmark candidates'
+        description: 'Rust release profile: thin-8 is the fast default; fat-1 matches what releases ship (production parity); fat-4 is a benchmark candidate'
         required: false
         type: choice
-        default: fat-1
+        default: thin-8
         options:
           - fat-1
           - fat-4
           - thin-8
       rust_cache:
-        description: 'Rust cache: warm restores (and saves on the default branch); restore-only never saves; cold skips it for clean timings'
+        description: 'Rust cache: restore-only (default) restores without saving; warm also saves on the default branch; cold skips it for clean timings'
         required: false
         type: choice
-        default: warm
+        default: restore-only
         options:
           - warm
           - restore-only

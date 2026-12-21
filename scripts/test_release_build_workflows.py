@@ -100,7 +100,8 @@ class BuildMetricsTests(unittest.TestCase):
                         '--source-sha', sha, '--cache-hit', 'Gradle=true',
                         '--phase', 'Setup before the build=60', '--phase', 'Skipped=',
                         '--phase-since', 'Native build=1000',
-                        '--artifact', f'APK={artifact}', '--artifact', 'AAB=/nonexistent/*.aab',
+                        '--artifact', f'Rust library={artifact}', '--download', f'APK={artifact}',
+                        '--archive', 'AAB=/nonexistent/*.aab', '--install', f'App={tmp}',
                         env=env)
         self.assertEqual(done.returncode, 0, done.stderr)
         return done
@@ -111,16 +112,43 @@ class BuildMetricsTests(unittest.TestCase):
             data = json.loads(pathlib.Path(tmp, 'metrics/fat-1.json').read_text())
             self.assertEqual(data['phases'], {'Setup before the build': 60, 'Skipped': None,
                                               'Native build': 3099})
-            self.assertEqual([(a['label'], a['bytes']) for a in data['artifacts']],
-                             [('APK', 2 * 1048576), ('AAB', None)])
+            self.assertEqual([(a['label'], a['kind'], a['bytes']) for a in data['artifacts']],
+                             [('Rust library', 'build', 2 * 1048576), ('AAB', 'archive', None),
+                              ('APK', 'download', 2 * 1048576),
+                              ('App', 'install', 2 * 1048576)])
             self.assertEqual(data['extra_cache_hits'], {'Gradle': 'true'})
             summary = pathlib.Path(tmp, 'summary.md').read_text()
             self.assertIn('| Native build | 51m 39s |', summary)
             self.assertIn('| Skipped | not timed |', summary)
-            self.assertIn('| APK | 2.0 MiB |', summary)
-            self.assertIn('| AAB | missing |', summary)
+            self.assertIn('| APK | download: the file users or the updater download | 2.0 MiB |',
+                          summary)
+            self.assertIn('| AAB | archive: store upload archive; devices never download it as is '
+                          '| not produced |', summary)
+            self.assertNotIn('not release figures', summary)
             self.assertIn('| Rust cache | warm, exact hit false |', summary)
             self.assertIn('::notice title=android-aarch64 fat-1 build::', done.stdout)
+
+    def test_benchmark_profiles_say_their_sizes_are_not_release_figures(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.record(tmp, 'thin-8', 10, 1)
+            self.assertIn('Built with thin-8, not the fat-1 profile releases ship',
+                          pathlib.Path(tmp, 'summary.md').read_text())
+
+    def test_deb_install_size_is_the_declared_installed_size(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            deb = pathlib.Path(tmp, 'app.deb')
+            deb.write_bytes(b'deb')
+            fake = pathlib.Path(tmp, 'dpkg-deb')
+            fake.write_text('#!/bin/sh\n[ "$3" = Installed-Size ] && echo 2048\n')
+            fake.chmod(0o755)
+            env = dict(os.environ, PATH=f'{tmp}:{os.environ["PATH"]}')
+            done = run_tool('record', '--platform', 'linux', '--profile', 'fat-1',
+                            '--rust-cache', 'warm', '--out', str(pathlib.Path(tmp, 'm.json')),
+                            '--download', f'Deb={deb}', '--install', f'Deb installed={deb}', env=env)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            data = json.loads(pathlib.Path(tmp, 'm.json').read_text())
+            self.assertEqual([(a['label'], a['bytes'], a.get('note')) for a in data['artifacts']],
+                             [('Deb', 3, None), ('Deb installed', 2048 * 1024, 'declared by the package')])
 
     def test_compare_puts_profiles_side_by_side_against_the_release_profile(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -132,6 +160,7 @@ class BuildMetricsTests(unittest.TestCase):
                     line.startswith('| thin')]
             self.assertTrue(rows[0].startswith('| fat-1 |'))
             self.assertIn('| 2.0 MiB |', rows[0])
+            self.assertIn('| APK [download] |', table.stdout)
             self.assertIn('55m 54s (+8%)', rows[1])
             self.assertIn('3.0 MiB (+50%)', rows[1])
             self.assertNotIn('Warning', table.stdout)
@@ -208,11 +237,44 @@ class SharedWorkflowTests(unittest.TestCase):
     def test_metrics_never_fail_a_build(self):
         for name in SHARED:
             metric_steps = [s for job in jobs(name)[1].values() for s in steps(job)
-                            if re.match(r'\s*- name: (Record|Upload) build metrics\n', s)]
+                            if re.match(r'\s*- name: (Record|Upload) (build|size) metrics\n', s)
+                            or 'app_sizes.py' in s]
             self.assertTrue(metric_steps)
             for metric in metric_steps:
                 with self.subTest(workflow=name, step=metric.splitlines()[0]):
                     self.assertIn('continue-on-error: true', metric)
+                    if 'app_sizes.py' in metric:
+                        self.assertRegex(metric, r'timeout-minutes: \d+\n')
+
+    def test_device_sizes_run_after_publishing_and_outside_the_outputs(self):
+        _, by_name = jobs('mobile-shared.yml')
+        for job_name, platform in (('build-android', 'android'), ('build-ios', 'ios')):
+            with self.subTest(job=job_name):
+                names = [s.lstrip().splitlines()[0] for s in steps(by_name[job_name])]
+                sizes = names.index(f'- name: Record {"Android" if platform == "android" else "iOS"} '
+                                    'per-device sizes')
+                self.assertEqual(names[sizes + 1:], ['- name: Upload size metrics'])
+                text = step(by_name[job_name], names[sizes][len('- name: '):])
+                self.assertIn(f'app_sizes.py {platform} ', text)
+                self.assertIn('--out "$RUNNER_TEMP/size-metrics/', text)
+                self.assertNotIn('gen/apple/build/', text.split('--out', 1)[1])
+                upload = step(by_name[job_name], 'Upload size metrics')
+                self.assertIn(f'name: build-metrics-{"android-aarch64" if platform == "android" else "ios"}'
+                              '-device-sizes\n', upload)
+        android = step(by_name['build-android'], 'Record Android per-device sizes')
+        for job_name in ('build-android', 'build-ios'):
+            size_steps = [s for s in steps(by_name[job_name])
+                          if 'app_sizes.py' in s or '- name: Upload size metrics\n' in s]
+            self.assertEqual(len(size_steps), 2)
+            for size_step in size_steps:
+                with self.subTest(job=job_name, step=size_step.lstrip().splitlines()[0]):
+                    self.assertRegex(size_step, r"\n        if: .* && \(inputs.mode == 'release' \|\| "
+                                                r"inputs.upload_artifacts\)\n")
+        self.assertIn('--work-dir "$TMPDIR/app-sizes"', android)
+        self.assertNotRegex(android.lower(), r'keystore|\.jks|--ks|secrets\.')
+        verify = step(by_name['build-ios'], 'Verify TestFlight processing')
+        self.assertIn('set -euo pipefail', verify)
+        self.assertIn('| tee "$RUNNER_TEMP/testflight-processing.log"', verify)
 
     def test_mobile_jobs_take_the_resolved_profile(self):
         _, by_name = jobs('mobile-shared.yml')
@@ -261,7 +323,22 @@ class CallerTests(unittest.TestCase):
                 self.assertEqual(tuple(re.findall(r'- (\S+)', caches)), release_build.RUST_CACHE_MODES)
                 self.assertIn('release_profile: ${{ inputs.release_profile }}', text)
                 self.assertIn('rust_cache: ${{ inputs.rust_cache }}', text)
-                self.assertIn('default: fat-1', text)
+                # Fast by default; fat-1 stays selectable for production parity.
+                self.assertRegex(text, r'release_profile:\n(?:        .*\n)*?        default: '
+                                       + re.escape(release_build.VALIDATION_PROFILE) + r'\n')
+                self.assertIn('production parity', text)
+                # Validation never adds cache entries unless asked to.
+                self.assertRegex(text, r'rust_cache:\n(?:        .*\n)*?        default: restore-only\n')
+
+    def test_only_manual_validation_can_choose_a_non_release_profile(self):
+        for path in sorted(WORKFLOWS.glob('*.yml')):
+            text = path.read_text()
+            for value in re.findall(r'^\s+release_profile: (.+)$', text, flags=re.M):
+                with self.subTest(workflow=path.name, value=value):
+                    if path.name in ('validate-desktop.yml', 'validate-mobile.yml'):
+                        self.assertEqual(value, '${{ inputs.release_profile }}')
+                    elif path.name not in SHARED:
+                        self.assertEqual(value, release_build.RELEASE_PROFILE)
 
 
 class CacheWarmTests(unittest.TestCase):
@@ -288,6 +365,17 @@ class CacheWarmTests(unittest.TestCase):
                 self.assertIn('rust_cache: warm', job)
                 self.assertIn('upload_artifacts: false', job)
         self.assertIn('include_ios: false', self.jobs['mobile'])
+
+    def test_skips_device_size_reports_that_releases_still_make(self):
+        # Size steps run when mode == 'release' || upload_artifacts. Warming
+        # turns uploads off, releases never do, so releases keep the reports.
+        self.assertIn('upload_artifacts: false', self.jobs['mobile'])
+        self.assertIn('mode: validate', self.jobs['mobile'])
+        header, _ = jobs('mobile-shared.yml')
+        self.assertRegex(header, r'upload_artifacts:\n(?:        .*\n)*?        default: true\n')
+        for name in ('release-mobile.yml', 'validate-mobile.yml'):
+            with self.subTest(workflow=name):
+                self.assertNotIn('upload_artifacts', read(name))
 
     def test_plan_looks_up_the_keys_the_shared_workflows_write(self):
         plan = self.jobs['plan']

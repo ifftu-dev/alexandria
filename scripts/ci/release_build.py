@@ -5,13 +5,16 @@ options   Validate a run's build options and print the Cargo release profile
           they select, as GitHub step outputs.
 record    Write one build job's durations, cache use and artifact sizes to a
           JSON file and to the job's step summary.
-compare   Print a Markdown table comparing recorded builds, per platform.
+compare   Print Markdown tables comparing recorded builds and their per-device
+          size reports (app_sizes.py), per platform.
 
 Benchmark profiles on one source by dispatching Validate (Desktop) or Validate
 (Mobile) once per release_profile with the same tag, then:
 
     gh run download <run-id> -p 'build-metrics-*' -D metrics/<run-id>
     python3 scripts/ci/release_build.py compare metrics/
+
+Validation defaults to thin-8 for speed; choose fat-1 for production parity.
 """
 
 import argparse
@@ -20,10 +23,14 @@ import json
 import os
 import pathlib
 import re
+import shutil
+import subprocess
 import sys
 import time
 
 SCHEMA = 'alexandria-release-build-metrics/1'
+# Written by app_sizes.py.
+SIZE_REPORT_SCHEMA = 'alexandria-app-size-report/1'
 
 # name -> (CARGO_PROFILE_RELEASE_LTO, CARGO_PROFILE_RELEASE_CODEGEN_UNITS).
 # fat-1 matches Cargo.toml's [profile.release] and is what releases ship.
@@ -33,6 +40,8 @@ PROFILES = {
     'thin-8': ('thin', '8'),
 }
 RELEASE_PROFILE = 'fat-1'
+# Manual validation builds default to this for speed; fat-1 is the parity option.
+VALIDATION_PROFILE = 'thin-8'
 RUST_CACHE_MODES = ('warm', 'restore-only', 'cold')
 
 
@@ -90,15 +99,45 @@ def path_bytes(path):
     return path.stat().st_size
 
 
-def measure_artifacts(pairs):
+# What a recorded size means. Each is read from the files on the runner, never
+# measured on a device or estimated (per-device sizes come from app_sizes.py).
+SIZE_KINDS = {
+    'build': 'intermediate build output, not shipped as is',
+    'archive': 'store upload archive; devices never download it as is',
+    'download': 'the file users or the updater download',
+    'install': 'installed footprint on disk',
+}
+
+
+def deb_installed_bytes(path):
+    """Installed-Size declared in a .deb's control file, in bytes (it is KiB)."""
+    if not shutil.which('dpkg-deb'):
+        return None
+    try:
+        done = subprocess.run(['dpkg-deb', '-f', str(path), 'Installed-Size'],
+                              capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    value = done.stdout.strip()
+    return int(value) * 1024 if done.returncode == 0 and value.isdigit() else None
+
+
+def measure_artifacts(entries):
     artifacts = []
-    for label, pattern in pairs:
+    for kind, label, pattern in entries:
         matches = sorted(glob.glob(pattern, recursive=True))
         if not matches:
-            artifacts.append({'label': label, 'path': pattern, 'bytes': None})
+            artifacts.append({'label': label, 'kind': kind, 'path': pattern, 'bytes': None})
         for match in matches:
             name = label if len(matches) == 1 else f'{label} ({pathlib.Path(match).name})'
-            artifacts.append({'label': name, 'path': match, 'bytes': path_bytes(pathlib.Path(match))})
+            path = pathlib.Path(match)
+            item = {'label': name, 'kind': kind, 'path': match}
+            if kind == 'install' and path.suffix == '.deb':
+                item['bytes'] = deb_installed_bytes(path)
+                item['note'] = 'declared by the package'
+            else:
+                item['bytes'] = path_bytes(path)
+            artifacts.append(item)
     return artifacts
 
 
@@ -119,7 +158,7 @@ def fmt_duration(seconds):
 
 def fmt_bytes(count):
     if count is None:
-        return 'missing'
+        return 'not produced'
     return f'{count / 1048576:.1f} MiB'
 
 
@@ -146,7 +185,9 @@ def cmd_record(args):
         'run_attempt': os.environ.get('GITHUB_RUN_ATTEMPT', ''),
         'phases': measure_phases(parse_pairs(args.phase, 'phase'),
                                  parse_pairs(args.phase_since, 'phase-since'), now),
-        'artifacts': measure_artifacts(parse_pairs(args.artifact, 'artifact')),
+        'artifacts': measure_artifacts(
+            [(kind, label, pattern) for kind in SIZE_KINDS
+             for label, pattern in parse_pairs(getattr(args, kind), kind)]),
     }
     out = pathlib.Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -160,7 +201,14 @@ def cmd_record(args):
     lines.append(f'| Rust cache | {cache_label(record)} |')
     lines += [f'| {label} cache exact hit | {hit or "false"} |'
               for label, hit in record['extra_cache_hits'].items()]
-    lines += [f"| {item['label']} | {fmt_bytes(item['bytes'])} |" for item in record['artifacts']]
+    if record['artifacts']:
+        lines += ['', '| Size | Kind | Bytes |', '|---|---|---|']
+        lines += [f"| {item['label']} | {item['kind']}: {SIZE_KINDS[item['kind']]}"
+                  f"{'; ' + item['note'] if item.get('note') else ''} | {fmt_bytes(item['bytes'])} |"
+                  for item in record['artifacts']]
+        if record['profile'] != RELEASE_PROFILE:
+            lines += ['', f"Built with {record['profile']}, not the {RELEASE_PROFILE} profile "
+                      'releases ship: sizes and timings are not release figures.']
     summary = os.environ.get('GITHUB_STEP_SUMMARY')
     if summary:
         with open(summary, 'a', encoding='utf-8') as handle:
@@ -173,7 +221,7 @@ def cmd_record(args):
 PROFILE_ORDER = {name: index for index, name in enumerate(PROFILES)}
 
 
-def load_records(paths):
+def load_records(paths, schema=SCHEMA):
     records = []
     for raw in paths:
         path = pathlib.Path(raw)
@@ -183,7 +231,7 @@ def load_records(paths):
                 data = json.loads(file.read_text(encoding='utf-8'))
             except (OSError, ValueError):
                 continue
-            if isinstance(data, dict) and data.get('schema') == SCHEMA:
+            if isinstance(data, dict) and data.get('schema') == schema:
                 records.append(data)
     return records
 
@@ -204,12 +252,14 @@ def compare_table(records):
         base = next((r for r in rows if r['profile'] == RELEASE_PROFILE), rows[0])
         phases = list(dict.fromkeys(label for r in rows for label in r['phases']))
         artifacts = list(dict.fromkeys(item['label'] for r in rows for item in r['artifacts']))
+        kinds = {item['label']: item.get('kind', 'build') for r in rows for item in r['artifacts']}
         out += [f'### {platform}', '']
         sources = {r['source_sha'] for r in rows}
         if len(sources) > 1:
             out += [f'Warning: these builds come from {len(sources)} different commits; '
                     'timings and sizes are not comparable.', '']
-        header = ['Profile', 'Rust cache', 'Outcome'] + phases + artifacts + ['Run']
+        header = (['Profile', 'Rust cache', 'Outcome'] + phases
+                  + [f'{label} [{kinds[label]}]' for label in artifacts] + ['Run'])
         out.append('| ' + ' | '.join(header) + ' |')
         out.append('|' + '---|' * len(header))
         for row in rows:
@@ -226,12 +276,43 @@ def compare_table(records):
     return '\n'.join(out)
 
 
+def device_size_table(reports):
+    out = []
+    for platform in sorted({report['platform'] for report in reports}):
+        rows = sorted((r for r in reports if r['platform'] == platform),
+                      key=lambda r: (PROFILE_ORDER.get(r['profile'], len(PROFILES)), r['run_id']))
+        out += [f'### {platform} per-device sizes', '',
+                '| Profile | Source | Download range | Install range | Run |', '|---|---|---|---|---|']
+        for row in rows:
+            span = row.get('range') or {}
+            if row['status'] != 'ok':
+                cells = [row['profile'], f"unavailable: {row['reason']}", '', '']
+            else:
+                cells = [row['profile'], f"{row['source']} ({row['basis']})",
+                         fmt_size_range(span.get('download_min_bytes'), span.get('download_max_bytes')),
+                         fmt_size_range(span.get('install_min_bytes'), span.get('install_max_bytes'))]
+            cells.append(f"{row['run_id']}/{row['run_attempt']}")
+            out.append('| ' + ' | '.join(cells) + ' |')
+        out.append('')
+    return '\n'.join(out)
+
+
+def fmt_size_range(low, high):
+    if low is None:
+        return 'not reported'
+    return fmt_bytes(low) if low == high else f'{fmt_bytes(low)} – {fmt_bytes(high)}'
+
+
 def cmd_compare(args):
     records = load_records(args.paths)
-    if not records:
+    reports = load_records(args.paths, SIZE_REPORT_SCHEMA)
+    if not records and not reports:
         print('No build metrics found.', file=sys.stderr)
         return 1
-    print(compare_table(records))
+    if records:
+        print(compare_table(records))
+    if reports:
+        print(device_size_table(reports))
     return 0
 
 
@@ -257,7 +338,14 @@ def main(argv=None):
     record.add_argument('--source-sha', default='')
     record.add_argument('--phase', action='append', metavar='LABEL=SECONDS')
     record.add_argument('--phase-since', action='append', metavar='LABEL=EPOCH')
-    record.add_argument('--artifact', action='append', metavar='LABEL=GLOB')
+    record.add_argument('--artifact', dest='build', action='append', metavar='LABEL=GLOB',
+                        help='intermediate build output')
+    record.add_argument('--archive', action='append', metavar='LABEL=GLOB',
+                        help='store upload archive (AAB, IPA)')
+    record.add_argument('--download', action='append', metavar='LABEL=GLOB',
+                        help='file users or the updater download')
+    record.add_argument('--install', action='append', metavar='LABEL=GLOB',
+                        help='installed footprint; a .deb reports its declared Installed-Size')
     record.add_argument('--now', help=argparse.SUPPRESS)
     record.set_defaults(func=cmd_record)
 

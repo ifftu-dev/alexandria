@@ -27,7 +27,8 @@ on:
         type: string
         default: debugging
       # Cargo release profile for the native builds (scripts/ci/release_build.py).
-      # Releases build fat-1 only; fat-4 and thin-8 are validation benchmarks.
+      # Releases build fat-1 only. validate-*.yml default to thin-8 for speed;
+      # choosing fat-1 there gives a production-parity build.
       release_profile:
         required: false
         type: string
@@ -708,7 +709,7 @@ jobs:
             --phase-since "Native build (Rust + Xcode + packaging)=$MOBILE_BUILD_STARTED_AT" \
             --artifact "Rust static library=alexandria/target/aarch64-apple-ios*/release/libapp_lib.a" \
             --artifact "App bundle=alexandria/src-tauri/gen/apple/build/**/*.app" \
-            --artifact "IPA=alexandria/src-tauri/gen/apple/build/**/*.ipa"
+            --archive "IPA=alexandria/src-tauri/gen/apple/build/**/*.ipa"
 
       - name: Upload build metrics
         if: always() && env.MOBILE_BUILD_STARTED_AT != ''
@@ -775,7 +776,40 @@ jobs:
         run: |
           set -euo pipefail
           ipa_file=$(find alexandria/src-tauri/gen/apple/build -name '*.ipa' -type f | head -1)
-          python3 alexandria/scripts/check_testflight.py "$ipa_file"
+          # The log's last line names the processed build for the size report.
+          python3 alexandria/scripts/check_testflight.py "$ipa_file" \
+            | tee "$RUNNER_TEMP/testflight-processing.log"
+
+      # Last, so it never delays publishing. Apple publishes per-device sizes
+      # only for processed App Store Connect uploads; other runs record why
+      # there are none. Cache-warming runs (no artifact uploads) skip it.
+      - name: Record iOS per-device sizes
+        if: always() && env.MOBILE_BUILD_STARTED_AT != '' && (inputs.mode == 'release' || inputs.upload_artifacts)
+        # Measurement only: never fail the build over it.
+        continue-on-error: true
+        timeout-minutes: 15
+        env:
+          PLATFORM: ios-${{ inputs.ios_export_method == 'debugging' && 'aarch64-sim' || format('aarch64-{0}', inputs.ios_export_method) }}
+          RELEASE_PROFILE: ${{ inputs.release_profile }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER_ID }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_KEY_PATH: ${{ runner.temp }}/AuthKey.p8
+        run: |
+          python3 ci-tools/scripts/ci/app_sizes.py ios --platform "$PLATFORM" \
+            --profile "$RELEASE_PROFILE" --source-sha "$(git -C alexandria rev-parse HEAD)" \
+            --testflight-log "$RUNNER_TEMP/testflight-processing.log" \
+            --out "$RUNNER_TEMP/size-metrics/$PLATFORM-device-sizes.json"
+
+      - name: Upload size metrics
+        if: always() && env.MOBILE_BUILD_STARTED_AT != '' && (inputs.mode == 'release' || inputs.upload_artifacts)
+        # Measurement only: never fail the build over it.
+        continue-on-error: true
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: build-metrics-ios-device-sizes
+          path: ${{ runner.temp }}/size-metrics/*.json
+          if-no-files-found: ignore
+          retention-days: 30
 
   build-android:
     name: Build Android
@@ -1121,8 +1155,8 @@ jobs:
             --phase "Setup before the build=$((MOBILE_BUILD_STARTED_AT - MOBILE_JOB_STARTED_AT))" \
             --phase-since "Native build (Rust + Gradle + packaging)=$MOBILE_BUILD_STARTED_AT" \
             --artifact "Rust shared library=/mnt/target/aarch64-linux-android/release/libapp_lib.so" \
-            --artifact "APK=alexandria/src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk" \
-            --artifact "AAB=alexandria/src-tauri/gen/android/app/build/outputs/bundle/universalRelease/*.aab"
+            --download "APK=alexandria/src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk" \
+            --archive "AAB=alexandria/src-tauri/gen/android/app/build/outputs/bundle/universalRelease/*.aab"
 
       - name: Upload build metrics
         if: always() && env.MOBILE_BUILD_STARTED_AT != ''
@@ -1191,3 +1225,33 @@ jobs:
           releaseFiles: alexandria/src-tauri/gen/android/app/build/outputs/bundle/universalRelease/*.aab
           track: internal
           status: completed
+
+      # Last, so it never delays publishing. Estimates what Google Play would
+      # serve each device from the bundle, in scratch space: the AAB and APK
+      # outputs above are untouched. Cache-warming runs (no artifact uploads)
+      # skip it.
+      - name: Record Android per-device sizes
+        if: always() && steps.build-android.outcome == 'success' && (inputs.mode == 'release' || inputs.upload_artifacts)
+        # Measurement only: never fail the build over it.
+        continue-on-error: true
+        timeout-minutes: 15
+        env:
+          RELEASE_PROFILE: ${{ inputs.release_profile }}
+        run: |
+          python3 ci-tools/scripts/ci/app_sizes.py android --platform android-aarch64 \
+            --profile "$RELEASE_PROFILE" --source-sha "$(git -C alexandria rev-parse HEAD)" \
+            --aab "alexandria/src-tauri/gen/android/app/build/outputs/bundle/universalRelease/*.aab" \
+            --device-specs ci-tools/scripts/ci/android-device-specs.json \
+            --work-dir "$TMPDIR/app-sizes" \
+            --out "$RUNNER_TEMP/size-metrics/android-aarch64-device-sizes.json"
+
+      - name: Upload size metrics
+        if: always() && steps.build-android.outcome == 'success' && (inputs.mode == 'release' || inputs.upload_artifacts)
+        # Measurement only: never fail the build over it.
+        continue-on-error: true
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: build-metrics-android-aarch64-device-sizes
+          path: ${{ runner.temp }}/size-metrics/*.json
+          if-no-files-found: ignore
+          retention-days: 30
