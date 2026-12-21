@@ -124,6 +124,16 @@
     "diag": {
       "read": "Leer diagnósticos"
     },
+    "sections": {
+      "title": "Secciones de inicio",
+      "metrics": "Métricas",
+      "hint": "Arrastra los tiradores o usa las flechas para mover las secciones. El orden se sincroniza entre dispositivos del mismo tipo (ordenador o móvil).",
+      "moved": "{name} pasó a la posición {position} de {total}.",
+      "resetDone": "Se restauró el orden predeterminado de las secciones.",
+      "saveError": "No se pudo guardar el orden de las secciones. Inténtalo de nuevo.",
+      "widgetOrderHint": "El orden de los widgets se aplica cuando las secciones de inicio tienen el orden predeterminado.",
+      "phoneCardLayout": "Disposición de tarjetas en pantallas estrechas"
+    },
     "layout": {
       "label": "Disposición de tarjetas",
       "row": "En fila",

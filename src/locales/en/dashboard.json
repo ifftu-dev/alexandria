@@ -124,6 +124,16 @@
     "diag": {
       "read": "Read diagnostics"
     },
+    "sections": {
+      "title": "Home sections",
+      "metrics": "Metrics",
+      "hint": "Drag the handles or use the arrows to move sections. Your order syncs across devices of the same type (desktop or mobile).",
+      "moved": "{name} moved to position {position} of {total}.",
+      "resetDone": "Default section order restored.",
+      "saveError": "Could not save the section order. Try again.",
+      "widgetOrderHint": "Widget order applies when Home sections use their default order.",
+      "phoneCardLayout": "Card layout on narrow screens"
+    },
     "layout": {
       "label": "Card layout",
       "row": "Side by side",

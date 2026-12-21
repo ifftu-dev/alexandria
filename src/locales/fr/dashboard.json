@@ -124,6 +124,16 @@
     "diag": {
       "read": "Lire les diagnostics"
     },
+    "sections": {
+      "title": "Sections de l’accueil",
+      "metrics": "Indicateurs",
+      "hint": "Faites glisser les poignées ou utilisez les flèches pour déplacer les sections. Leur ordre se synchronise entre appareils du même type (ordinateur ou mobile).",
+      "moved": "{name} a été déplacé en position {position} sur {total}.",
+      "resetDone": "L’ordre par défaut des sections est rétabli.",
+      "saveError": "Impossible d’enregistrer l’ordre des sections. Réessayez.",
+      "widgetOrderHint": "L’ordre des widgets s’applique lorsque les sections de l’accueil suivent l’ordre par défaut.",
+      "phoneCardLayout": "Disposition des cartes sur écran étroit"
+    },
     "layout": {
       "label": "Disposition des cartes",
       "row": "Côte à côte",

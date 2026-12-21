@@ -1,6 +1,8 @@
 import { computed, onBeforeUnmount, shallowRef } from 'vue'
 
-export type DragList = 'mobile-active' | 'mobile-available' | 'desktop-item' | 'desktop-section'
+const SCROLLER = '[data-settings-body], [data-modal-body]'
+
+export type DragList = 'mobile-active' | 'mobile-available' | 'desktop-item' | 'desktop-section' | 'home-section'
 export interface DragRow {
   list: DragList
   id: string
@@ -70,7 +72,7 @@ export function useNavigationDrag(
     // within the editor without snapping the gap back to the original row.
     const beside = bounds && lift?.row.list.startsWith('desktop-') &&
       x >= bounds.left - 36 && x <= bounds.right + 36 && y >= bounds.top && y <= bounds.bottom &&
-      element?.closest('[data-settings-body]') === scroll && !element?.closest('[data-nav-actions]')
+      element?.closest(SCROLLER) === scroll && !element?.closest('[data-nav-actions]')
     if (lift && bounds && lift.slots.length && (lift.container.contains(element ?? null) || beside)) {
       const localY = y - bounds.top
       const slot = lift.slots.find((item, index) => {
@@ -189,7 +191,7 @@ export function useNavigationDrag(
         grabX: event.clientX - rect.left, grabY: event.clientY - rect.top,
       },
     }
-    scroll = handle.closest('[data-settings-body]')
+    scroll = handle.closest(SCROLLER)
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', end)
     window.addEventListener('pointercancel', cancel)

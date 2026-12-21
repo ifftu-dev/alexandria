@@ -124,6 +124,16 @@
     "diag": {
       "read": "查看诊断信息"
     },
+    "sections": {
+      "title": "首页版块",
+      "metrics": "学习指标",
+      "hint": "拖动手柄或使用箭头移动版块。版块顺序会在同类设备（桌面端或移动端）之间同步。",
+      "moved": "已将{name}移至第 {position} 位，共 {total} 个版块。",
+      "resetDone": "已恢复默认版块顺序。",
+      "saveError": "无法保存版块顺序，请重试。",
+      "widgetOrderHint": "首页版块采用默认顺序时，才会应用小组件顺序。",
+      "phoneCardLayout": "窄屏卡片布局"
+    },
     "layout": {
       "label": "卡片布局",
       "row": "并排",

@@ -21,11 +21,11 @@ import { useDashboardWidgetPreferences } from '@/composables/useWidgetConfig'
 import { useAutomationRules } from '@/composables/useAutomationRules'
 import { ALL_LEARNING_WORKSPACE_ID, useWorkspaces } from '@/composables/useWorkspaces'
 import WelcomeBooks from '@/components/guardian/WelcomeBooks.vue'
-import NavigationPersonalizationPanel from '@/components/settings/NavigationPersonalizationPanel.vue'
+import HomeCustomization from '@/components/settings/HomeCustomization.vue'
+import { useHomeSectionOrder } from '@/composables/useHomeSectionOrder'
 import DeveloperSeedsPanel from '@/components/settings/DeveloperSeedsPanel.vue'
 import type { SeedCatalog } from '@/types'
-import { AppTabs, AppButton, InfoTip, AppModal, MotionList } from '@/components/ui'
-import WidgetConfigPanel from '@/components/settings/WidgetConfigPanel.vue'
+import { AppButton, InfoTip, AppModal, MotionList } from '@/components/ui'
 import WorkspaceSwitcherBar from '@/components/workspaces/WorkspaceSwitcherBar.vue'
 import BloomSteps from '@/components/skills/BloomSteps.vue'
 import { useSkillBloom } from '@/composables/useSkillBloom'
@@ -70,10 +70,14 @@ const guardianChildCount = ref(0)
 const instructorInboxItems = ref<InboxItem[]>([])
 const familyPlannerActivities = ref<FamilyActivity[]>([])
 
-function widgetSlotOrder(id: Parameters<typeof isDashboardWidgetEnabled>[0]): number {
-  const idx = dashboardWidgetOrder.value.indexOf(id)
-  return idx >= 0 ? idx : 99
-}
+const sectionOrder = useHomeSectionOrder(dashboardWidgetOrder)
+const { order: homeSections } = sectionOrder
+const showHero = computed(() => !loadFailed.value && !firstSteps.value && !loading.value &&
+  isDashboardWidgetEnabled('continue_learning'))
+const pairHighlights = computed(() =>
+  showHero.value && isDashboardWidgetEnabled('skill_progress') &&
+  Math.abs(homeSections.value.indexOf('hero') - homeSections.value.indexOf('metrics')) === 1,
+)
 
 const continueLearningShowProgress = computed(() =>
   getDashboardWidgetOption('continue_learning', 'showProgressBar', true),
@@ -164,7 +168,6 @@ const {
 } = useWorkspaces()
 const workspaceActionError = ref<string | null>(null)
 const showCustomizeHome = ref(false)
-const customizeTab = ref('widgets')
 const showSamples = ref(false)
 const samplesAvailable = ref(false)
 const loadFailed = ref(false)
@@ -600,12 +603,12 @@ async function loadHome() {
       </div>
     </section>
 
-    <!-- Dynamic Home Dashboard Widgets (unified dashboard.widget_config) -->
-    <div class="flex flex-col">
+    <div class="home-dashboard">
+    <div class="home-sections" :class="{ 'home-sections--paired': pairHighlights }">
+      <template v-for="section in homeSections" :key="section">
       <!-- An interview to join or an invitation to answer -->
       <div
-        v-if="isDashboardWidgetEnabled('upcoming_deadlines')"
-        :style="{ order: widgetSlotOrder('upcoming_deadlines') }"
+        v-if="section === 'interviews' && isDashboardWidgetEnabled('upcoming_deadlines')"
         data-testid="home-widget-interviews"
       >
         <HomeInterviewCard />
@@ -613,13 +616,12 @@ async function loadHome() {
 
       <!-- ═══ Hero: single highest-value next action ═══ -->
       <div
-        v-if="!loadFailed && !firstSteps && !loading && isDashboardWidgetEnabled('continue_learning')"
-        :style="{ order: widgetSlotOrder('continue_learning') }"
+        v-if="section === 'hero' && showHero"
+        class="home-highlight mb-6"
         data-testid="home-widget-hero"
       >
         <button
-          class="home-hero pressable group mb-6"
-          :class="{ 'home-hero--cover': heroAction.course }"
+          class="home-hero pressable group"
           :data-testid="heroAction.course ? 'home-resume' : undefined"
           @click="router.push(heroAction.to)"
         >
@@ -655,12 +657,12 @@ async function loadHome() {
 
       <!-- ═══ Reputation stat band + Skill graph summary (skill_progress) ═══ -->
       <div
-        v-if="isDashboardWidgetEnabled('skill_progress')"
-        :style="{ order: widgetSlotOrder('skill_progress') }"
+        v-if="section === 'metrics' && isDashboardWidgetEnabled('skill_progress')"
+        class="home-highlight mb-6"
         :data-display-style="skillProgressDisplayStyle"
         data-testid="home-widget-skill_progress"
       >
-      <section class="stat-band mb-6">
+      <section class="stat-band" :aria-label="t('dashboard.home.sections.metrics')">
         <div class="stat-grid" :class="{ 'stat-grid--instructor': isInstructor }">
           <div v-if="isInstructor" class="stat-card">
             <button type="button" class="stat-action pressable" @click="router.push('/reputation')">
@@ -732,8 +734,7 @@ async function loadHome() {
 
       <!-- ═══ Goals rail (upcoming_deadlines) ═══ -->
       <section
-        v-if="isDashboardWidgetEnabled('upcoming_deadlines')"
-        :style="{ order: widgetSlotOrder('upcoming_deadlines') }"
+        v-if="section === 'goals' && isDashboardWidgetEnabled('upcoming_deadlines')"
         class="mb-8"
         data-testid="home-widget-upcoming_deadlines"
       >
@@ -814,8 +815,8 @@ async function loadHome() {
 
     <!-- ═══ Skill graph summary (collapsible) ═══ -->
     <section
-      v-if="isDashboardWidgetEnabled('skill_progress')"
-      :style="{ order: widgetSlotOrder('skill_progress') }"
+      v-if="section === 'skill_graph' && isDashboardWidgetEnabled('skill_progress')"
+      data-testid="home-widget-skill-graph"
       class="mb-8"
     >
       <div class="card overflow-hidden">
@@ -864,48 +865,9 @@ async function loadHome() {
       </div>
     </section>
 
-    <!-- Loading skeleton -->
-    <div v-if="loading">
-      <!-- Enrolled skeleton -->
-      <div class="mb-10">
-        <div class="mb-4 h-5 w-40 animate-pulse rounded bg-muted" />
-        <div class="flex gap-4 overflow-hidden">
-          <div v-for="i in 3" :key="i" class="w-64 shrink-0 animate-pulse rounded-xl bg-card shadow-sm">
-            <div class="aspect-[16/9] bg-muted rounded-t-xl" />
-            <div class="p-4">
-              <div class="h-4 w-3/4 rounded bg-muted mb-2" />
-              <div class="h-3 w-1/2 rounded bg-muted" />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Recommended skeleton (shadow only, no border) -->
-      <div class="mb-4 h-5 w-48 animate-pulse rounded bg-muted" />
-      <div class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-        <div v-for="i in 8" :key="i" class="animate-pulse overflow-hidden rounded-xl bg-card shadow-sm">
-          <div class="aspect-[16/9] bg-muted" />
-          <div class="p-4 space-y-2">
-            <div class="flex gap-2">
-              <div class="h-4 w-16 rounded bg-muted" />
-              <div class="h-4 w-12 rounded bg-muted" />
-            </div>
-            <div class="h-5 w-4/5 rounded bg-muted" />
-            <div class="h-4 w-full rounded bg-muted" />
-            <div class="mt-2 flex items-center gap-2">
-              <div class="h-5 w-5 rounded-full bg-muted" />
-              <div class="h-3 w-20 rounded bg-muted" />
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <template v-else>
       <!-- Courses: the ones being taken first, then the rest -->
       <section
-        v-if="!loadFailed && !firstSteps && isDashboardWidgetEnabled('continue_learning')"
-        :style="{ order: widgetSlotOrder('continue_learning') + 1 }"
+        v-if="section === 'courses' && !loading && !loadFailed && !firstSteps && isDashboardWidgetEnabled('continue_learning')"
         class="mb-10"
         data-testid="home-widget-courses"
       >
@@ -1013,8 +975,7 @@ async function loadHome() {
 
       <!-- Tutorials -->
       <section
-        v-if="tutorialItems.length > 0 && isDashboardWidgetEnabled('continue_learning')"
-        :style="{ order: widgetSlotOrder('continue_learning') + 1 }"
+        v-if="section === 'tutorials' && !loading && tutorialItems.length > 0 && isDashboardWidgetEnabled('continue_learning')"
         class="mb-10"
         data-testid="home-widget-tutorials"
       >
@@ -1043,12 +1004,10 @@ async function loadHome() {
           <div key="trailing-gap" class="home-cards__gap" aria-hidden="true" />
         </MotionList>
       </section>
-    </template>
 
       <!-- Instructor Review Inbox widget (role-gated) -->
       <section
-        v-if="isInstructor && isDashboardWidgetEnabled('review_inbox')"
-        :style="{ order: widgetSlotOrder('review_inbox') }"
+        v-if="section === 'review_inbox' && isInstructor && isDashboardWidgetEnabled('review_inbox')"
         class="mb-6 rounded-xl border border-border bg-card p-4 space-y-3"
         data-testid="home-widget-review_inbox"
       >
@@ -1076,8 +1035,7 @@ async function loadHome() {
 
       <!-- Guardian Family Planner widget (role-gated) -->
       <section
-        v-if="isParent && isDashboardWidgetEnabled('family_planner')"
-        :style="{ order: widgetSlotOrder('family_planner') }"
+        v-if="section === 'family_planner' && isParent && isDashboardWidgetEnabled('family_planner')"
         :data-compact="String(familyPlannerCompact)"
         class="mb-6 rounded-xl border border-border bg-card p-4 space-y-3"
         data-testid="home-widget-family_planner"
@@ -1107,8 +1065,7 @@ async function loadHome() {
 
       <!-- Local Private Automation Reminders widget -->
       <section
-        v-if="isDashboardWidgetEnabled('automation_reminders') && visibleAutomationReminders.length > 0"
-        :style="{ order: widgetSlotOrder('automation_reminders') }"
+        v-if="section === 'automation_reminders' && isDashboardWidgetEnabled('automation_reminders') && visibleAutomationReminders.length > 0"
         class="mb-6 rounded-xl border border-border bg-card p-4 space-y-2.5"
         data-testid="home-widget-automation_reminders"
       >
@@ -1140,22 +1097,54 @@ async function loadHome() {
           </li>
         </ul>
       </section>
+      </template>
+    </div>
     </div>
 
-    <!-- Customize Home Dashboard modal (unified WidgetConfigPanel) -->
-    <AppModal
+    <!-- Loading skeleton -->
+    <div v-if="loading">
+      <!-- Enrolled skeleton -->
+      <div class="mb-10">
+        <div class="mb-4 h-5 w-40 animate-pulse rounded bg-muted" />
+        <div class="flex gap-4 overflow-hidden">
+          <div v-for="i in 3" :key="i" class="w-64 shrink-0 animate-pulse rounded-xl bg-card shadow-sm">
+            <div class="aspect-[16/9] bg-muted rounded-t-xl" />
+            <div class="p-4">
+              <div class="h-4 w-3/4 rounded bg-muted mb-2" />
+              <div class="h-3 w-1/2 rounded bg-muted" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Recommended skeleton (shadow only, no border) -->
+      <div class="mb-4 h-5 w-48 animate-pulse rounded bg-muted" />
+      <div class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <div v-for="i in 8" :key="i" class="animate-pulse overflow-hidden rounded-xl bg-card shadow-sm">
+          <div class="aspect-[16/9] bg-muted" />
+          <div class="p-4 space-y-2">
+            <div class="flex gap-2">
+              <div class="h-4 w-16 rounded bg-muted" />
+              <div class="h-4 w-12 rounded bg-muted" />
+            </div>
+            <div class="h-5 w-4/5 rounded bg-muted" />
+            <div class="h-4 w-full rounded bg-muted" />
+            <div class="mt-2 flex items-center gap-2">
+              <div class="h-5 w-5 rounded-full bg-muted" />
+              <div class="h-3 w-20 rounded bg-muted" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <HomeCustomization
       :open="showCustomizeHome"
-      :title="$t('settings.dashboard.customizeButton')"
-      max-width="52rem" mobile-fullscreen
+      :section-order="sectionOrder"
+      :card-layout="cardLayout"
+      @update:card-layout="cardLayout = $event"
       @close="showCustomizeHome = false"
-    >
-      <AppTabs v-model="customizeTab" class="mb-4" :tabs="[
-        { key: 'widgets', label: t('settings.dashboard.title') },
-        { key: 'tabs', label: t('settings.navigation.mobileTitle') },
-      ]" />
-      <div v-show="customizeTab === 'widgets'" role="tabpanel"><WidgetConfigPanel /></div>
-      <div v-show="customizeTab === 'tabs'" role="tabpanel"><NavigationPersonalizationPanel mobile-only /></div>
-    </AppModal>
+    />
     <AppModal :open="showSamples" :title="t('settings.dashboard.addSamples')" max-width="46rem" mobile-fullscreen @close="showSamples = false">
       <DeveloperSeedsPanel add-only @installed="refreshSamples" />
     </AppModal>
@@ -1226,6 +1215,22 @@ async function loadHome() {
 }
 
 /* Hero: highest-value next action */
+.home-dashboard { container-type: inline-size; }
+.home-sections {
+  display: grid;
+  column-gap: clamp(0.5rem, 2cqi, 1rem);
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+.home-sections > * { min-width: 0; grid-column: 1 / -1; }
+.home-highlight { container-type: inline-size; }
+@container (min-width: 19rem) {
+  .home-sections--paired { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .home-sections--paired > .home-highlight { grid-column: auto; align-self: stretch; }
+  .home-sections--paired .home-hero,
+  .home-sections--paired .stat-band,
+  .home-sections--paired .stat-grid { height: 100%; }
+}
 .home-hero {
   display: flex;
   align-items: center;
@@ -1268,23 +1273,6 @@ async function loadHome() {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* Phones: stack the call to action under the title so the course name gets
-   the full width instead of truncating to a few characters. */
-@media (max-width: 639px) {
-  .home-hero {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .home-hero-title {
-    white-space: normal;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-  }
-  .home-hero-cta {
-    justify-content: center;
-  }
-}
 .home-hero-cta {
   display: inline-flex;
   align-items: center;
@@ -1319,18 +1307,33 @@ async function loadHome() {
   font-variant-numeric: tabular-nums;
 }
 .home-hero-meta strong { font-weight: 700; }
-@media (max-width: 639px) {
-  .home-hero--cover {
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
+@container (max-width: 26rem) {
+  .home-hero {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.5rem;
+    padding: clamp(0.625rem, 4cqi, 1rem);
   }
-  .home-hero--cover .home-hero-text { flex-basis: 9rem; }
-  .home-hero--cover .home-hero-cta {
-    width: 100%;
+  .home-hero-cover {
+    width: min(100%, 7.5rem);
+  }
+  .home-hero-title {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+  .home-hero-cta {
+    justify-content: space-between;
     min-height: 2.75rem;
+    gap: 0.25rem;
+    padding: 0.375rem 0.5rem;
   }
 }
+.home-hero :is(.home-hero-eyebrow, .home-hero-title, .home-hero-meta, .home-hero-cta) {
+  overflow-wrap: anywhere;
+}
+.home-hero-cta svg { flex: none; }
 
 /* Course and tutorial cards: a grid on desktop; on a phone a sideways row
    (default) or full-width stack, as the layout switch says. */
@@ -1447,6 +1450,25 @@ async function loadHome() {
 .stat-tip :deep(.infotip-trigger) {
   width: 2rem;
   height: 2rem;
+}
+@container (max-width: 15rem) {
+  .stat-grid { gap: 0.25rem; }
+  .stat-card { position: relative; grid-template-columns: minmax(0, 1fr); }
+  .stat-action {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 0.125rem;
+    padding: 0.375rem 1.875rem 0.375rem 0.5rem;
+  }
+  .stat-icon { display: none; }
+  .stat-tip { position: absolute; inset-inline-end: 0; margin: 0; }
+  .stat-tip :deep(.infotip-trigger) { width: 1.875rem; min-height: 2.75rem; }
+  .stat-label { font-size: 0.75rem; }
+  .stat-value { font-size: 1.1rem; }
+}
+@container (min-width: 22rem) {
+  .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @container (min-width: 36rem) {
   .stat-grid {

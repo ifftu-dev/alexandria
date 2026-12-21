@@ -25,9 +25,10 @@ import {
   type NavSurfaceRole,
 } from '@/composables/useNavigationLayout'
 
-const props = defineProps<{ mobileOnly?: boolean }>()
+const props = defineProps<{ mobileOnly?: boolean; includeMobileLanding?: boolean }>()
 const { t } = useI18n()
 const nav = useNavigationLayout()
+const showLanding = computed(() => !props.mobileOnly || props.includeMobileLanding)
 
 // Allow editing any role the user actually holds (defaults to activeRole).
 const availableRoles = computed<NavSurfaceRole[]>(() => {
@@ -84,7 +85,10 @@ const saveError = ref('')
 
 const isDirty = computed(() => {
   const current = snapshotCurrent(editingRole.value)
-  if (props.mobileOnly) return JSON.stringify(draft.value.mobileTabs) !== JSON.stringify(current.mobileTabs)
+  if (props.mobileOnly) {
+    return (showLanding.value && draft.value.landingPage !== current.landingPage) ||
+      JSON.stringify(draft.value.mobileTabs) !== JSON.stringify(current.mobileTabs)
+  }
   return JSON.stringify(draft.value) !== JSON.stringify(current)
 })
 
@@ -330,16 +334,15 @@ async function persistDiff(targetRole: NavSurfaceRole, baseline: DraftState, sub
     await nav.saveMobileTabsForRole(targetRole, submission.mobileTabs)
     if (session !== getProfileSessionToken()) return false
   }
-  if (props.mobileOnly) return true
-  if (JSON.stringify(submission.desktop) !== JSON.stringify(baseline.desktop)) {
+  if (!props.mobileOnly && JSON.stringify(submission.desktop) !== JSON.stringify(baseline.desktop)) {
     await nav.saveDesktopLayoutForRole(targetRole, submission.desktop)
     if (session !== getProfileSessionToken()) return false
   }
-  if (JSON.stringify(submission.topBarPinned) !== JSON.stringify(baseline.topBarPinned)) {
+  if (!props.mobileOnly && JSON.stringify(submission.topBarPinned) !== JSON.stringify(baseline.topBarPinned)) {
     await nav.saveTopBarPinnedForRole(targetRole, submission.topBarPinned)
     if (session !== getProfileSessionToken()) return false
   }
-  if (submission.landingPage !== baseline.landingPage) {
+  if (showLanding.value && submission.landingPage !== baseline.landingPage) {
     await nav.saveLandingPageForRole(targetRole, submission.landingPage)
     if (session !== getProfileSessionToken()) return false
   }
@@ -416,23 +419,19 @@ async function resetRoleDefaults() {
   try {
     await nav.resetMobileTabsForRole(targetRole)
     if (session !== getProfileSessionToken()) return
-    if (props.mobileOnly) {
-      previousSavedByRole.value = { ...previousSavedByRole.value, [targetRole]: baseline }
-      draft.value = snapshotCurrent(targetRole)
-      savedNotice.value = true
-      return
+    if (!props.mobileOnly) {
+      await nav.resetDesktopLayoutForRole(targetRole)
+      if (session !== getProfileSessionToken()) return
+      await nav.resetTopBarPinnedForRole(targetRole)
+      if (session !== getProfileSessionToken()) return
     }
-    await nav.resetDesktopLayoutForRole(targetRole)
-    if (session !== getProfileSessionToken()) return
-    await nav.resetTopBarPinnedForRole(targetRole)
-    if (session !== getProfileSessionToken()) return
-    if (baseline.landingPage !== 'auto') {
+    if (showLanding.value && baseline.landingPage !== 'auto') {
       await nav.saveLandingPageForRole(targetRole, 'auto')
       if (session !== getProfileSessionToken()) return
     }
     previousSavedByRole.value = { ...previousSavedByRole.value, [targetRole]: baseline }
     if (editingRole.value === targetRole) {
-      draft.value = {
+      draft.value = props.mobileOnly ? snapshotCurrent(targetRole) : {
         mobileTabs: defaultMobileTabsForRole(targetRole, nav.isInstructor.value, nav.askTabChosen.value),
         desktop: normalizeDesktopLayout(
           {
@@ -461,8 +460,8 @@ async function resetRoleDefaults() {
 
 <template>
   <div class="flex flex-col gap-5" data-settings-group="navigation">
-    <div v-if="!mobileOnly" class="flex flex-wrap items-start justify-between gap-3">
-      <div>
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div v-if="!mobileOnly">
         <h4 class="settings-group-title">{{ t('settings.navigation.title') }}</h4>
         <p class="text-xs text-muted-foreground">{{ t('settings.navigation.subtitle') }}</p>
       </div>
@@ -613,7 +612,7 @@ async function resetRoleDefaults() {
         </div>
       </div>
 
-      <!-- 03: Desktop Sidebar, Sections, Top Bar Pinning, Landing Page -->
+      <!-- 03: Desktop Sidebar, Sections, Top Bar Pinning -->
       <div v-if="!mobileOnly" class="md:order-first rounded-xl border border-border bg-card p-3 md:p-4 space-y-4">
         <div>
           <h5 class="text-sm font-semibold text-foreground">{{ t('settings.navigation.desktopTitle') }}</h5>
@@ -708,24 +707,24 @@ async function resetRoleDefaults() {
           </div>
         </div>
 
-        <!-- Landing page -->
-        <div class="space-y-2 border-t border-border/60 pt-4">
-          <label for="nav-landing-select" class="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            {{ t('settings.navigation.landingTitle') }}
-          </label>
-          <p class="text-xs text-muted-foreground">{{ t('settings.navigation.landingDesc') }}</p>
-          <select
-            id="nav-landing-select"
-            v-model="draft.landingPage"
-            class="w-full max-w-xs rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground"
-            data-testid="nav-landing-select"
-          >
-            <option value="auto">{{ t('settings.navigation.landingAuto') }}</option>
-            <option v-for="dest in landingOptions" :key="dest.id" :value="dest.path.split('?')[0]">
-              {{ t(dest.labelKey) }}
-            </option>
-          </select>
-        </div>
+      </div>
+      <!-- Landing page -->
+      <div v-if="showLanding" class="space-y-2 rounded-xl border border-border bg-card p-3 md:p-4">
+        <label for="nav-landing-select" class="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          {{ t('settings.navigation.landingTitle') }}
+        </label>
+        <p class="text-xs text-muted-foreground">{{ t('settings.navigation.landingDesc') }}</p>
+        <select
+          id="nav-landing-select"
+          v-model="draft.landingPage"
+          class="w-full max-w-xs rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground"
+          data-testid="nav-landing-select"
+        >
+          <option value="auto">{{ t('settings.navigation.landingAuto') }}</option>
+          <option v-for="dest in landingOptions" :key="dest.id" :value="dest.path.split('?')[0]">
+            {{ t(dest.labelKey) }}
+          </option>
+        </select>
       </div>
     </div>
     <div data-nav-actions class="rounded-xl border border-border bg-card p-3" :class="{ 'sticky bottom-0 z-10 shadow-lg': isDirty || saving || saveError || savedNotice }">
