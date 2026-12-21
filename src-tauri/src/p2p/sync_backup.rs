@@ -783,6 +783,14 @@ pub fn apply_inbound_setting_with_policy(
     };
 
     if effective_local_val == value {
+        // A replicated reset still supersedes a legacy fallback. Keep its
+        // revision even when both devices already have the same value, so
+        // an older customization cannot resurface from another peer.
+        if held_entry.is_none() && crate::settings::keeps_synced_default(key) {
+            let applied = SettingsStore::apply_sync_row(conn, key, value, remote_updated_at)
+                .map_err(|e| e.to_string())?;
+            return Ok((applied && local_row.is_none(), false));
+        }
         return Ok((false, false));
     }
 

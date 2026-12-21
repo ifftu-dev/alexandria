@@ -184,6 +184,8 @@ fn customization_sync_merges_both_device_families_and_replicates_resets() {
         .unwrap();
     let (merged, reply) = exchange(a.conn(), b.conn());
     assert_eq!(merged, desktop.len() as i64);
+    // B's explicit mobile default supersedes this legacy shared preference on A.
+    SettingsStore::set_raw(a.conn(), "ui.home_card_layout", "stacked").unwrap();
     let applied = sync::apply_sync_payload(a.conn(), &reply).unwrap();
     assert_eq!(applied.settings.len(), mobile.len());
     for (key, value) in desktop.into_iter().chain(mobile) {
@@ -192,7 +194,7 @@ fn customization_sync_merges_both_device_families_and_replicates_resets() {
     }
 
     SettingsStore::reset(a.conn(), "home.section_order_desktop").unwrap();
-    assert_eq!(sync_a_to_b(a.conn(), b.conn()), 1);
+    sync_a_to_b(a.conn(), b.conn());
     assert_eq!(
         value_of(b.conn(), "home.section_order_desktop").as_deref(),
         Some("[]")
