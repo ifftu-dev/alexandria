@@ -3908,11 +3908,17 @@ export interface UsernameClaim {
   anchor?: { tx_hash: string; slot: number } | null
 }
 
+export interface GoalBadgeChoice {
+  family: 'shield' | 'pennant' | 'star'
+  seed: string
+}
+
 /** A skill graph the learner is working toward. Stored as a JSON array
  *  in the `learner.targets` synced setting. */
 export interface Goal {
   id: string
   label: string
+  badge?: GoalBadgeChoice
   /** DID of the instructor whose graph this goal came from, if any. */
   source_did?: string | null
   goal_skill_ids: string[]

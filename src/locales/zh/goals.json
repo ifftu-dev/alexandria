@@ -49,5 +49,15 @@
     "noMatchingSkills": "未找到匹配的技能——换一段描述试试。",
     "addAsGoal": "将 {count} 项技能设为目标 | 将 {count} 项技能设为目标",
     "noTemplates": "此类别暂无目标选项。请选择其他类别，或描述一个学习目标。"
+  },
+  "badge": {
+    "choose": "选择目标徽章",
+    "selected": "已选徽章",
+    "shuffle": "随机更换",
+    "shield": "盾牌",
+    "pennant": "燕尾旗",
+    "star": "星形徽章",
+    "variant": "{family}款式 {number}",
+    "saveError": "无法保存徽章。请重试。"
   }
 }

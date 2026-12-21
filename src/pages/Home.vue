@@ -10,6 +10,9 @@ import { useP2P } from '@/composables/useP2P'
 import { useContentSync } from '@/composables/useContentSync'
 import { usePlatform } from '@/composables/usePlatform'
 import { useSettings } from '@/composables/useSettings'
+import GoalBadge from '@/components/goals/GoalBadge.vue'
+import GoalBadgePicker from '@/components/goals/GoalBadgePicker.vue'
+import { resolveGoalBadge } from '@/utils/goalBadge'
 import { useGoals } from '@/composables/useGoals'
 import { useMode } from '@/composables/useMode'
 import HomeQuickActions from '@/components/HomeQuickActions.vue'
@@ -197,10 +200,11 @@ watch(
 
 // Goal detail modal — clicking a goal card on the dashboard opens its
 // learning path in place rather than navigating away.
-const selectedGoal = ref<Goal | null>(null)
-onBeforeRouteLeave(() => { selectedGoal.value = null })
+const selectedGoalId = ref<string | null>(null)
+const selectedGoal = computed(() => goals.value.find(goal => goal.id === selectedGoalId.value))
+onBeforeRouteLeave(() => { selectedGoalId.value = null })
 function openGoalModal(g: Goal) {
-  selectedGoal.value = g
+  selectedGoalId.value = g.id
 }
 
 const teachingImpact = computed(() =>
@@ -383,7 +387,7 @@ const workspaceShownCount = computed(() => {
 watch(activeWorkspaceId, () => {
   workspaceActionError.value = null
   if (selectedGoal.value && !includesGoal(selectedGoal.value.id)) {
-    selectedGoal.value = null
+    selectedGoalId.value = null
   }
 })
 
@@ -771,23 +775,30 @@ async function loadHome() {
           class="goal-card pressable group *:pointer-events-none"
           @click="openGoalModal(t)"
         >
-          <div class="min-w-0 flex-1 text-start">
-            <p class="descender-room truncate text-sm font-medium text-foreground group-hover:text-primary">
+          <GoalBadge :badge="resolveGoalBadge(t.id, t.badge)" class="size-14 shrink-0" />
+          <span class="block min-w-0 flex-1 text-start">
+            <span class="descender-room block truncate text-sm font-medium text-foreground group-hover:text-primary">
               {{ t.label }}
-            </p>
+            </span>
             <!-- Progress: the goal skill's Bloom steps, and how many of its path's skills are earned. -->
             <template v-if="t.goal_skill_ids[0] && bloom.known(t.goal_skill_ids[0])">
-              <p class="mt-0.5 truncate text-[11px] text-muted-foreground">
+              <span class="mt-0.5 block truncate text-[11px] text-muted-foreground">
                 {{ t.goal_skill_ids.length > 1
                   ? $t('goals.index.goalSkillMore', { name: bloom.name(t.goal_skill_ids[0]), count: t.goal_skill_ids.length - 1 })
                   : $t('goals.index.goalSkill', { name: bloom.name(t.goal_skill_ids[0]) }) }}
-              </p>
+              </span>
               <BloomSteps class="mt-2" size="sm" :earned="bloom.earned(t.goal_skill_ids[0])" :aim="bloom.aim(t.goal_skill_ids[0])" />
             </template>
-            <p v-if="goalPaths[t.id]" class="mt-2 truncate text-xs" :class="pathDone(goalPaths[t.id]) ? 'text-success-text' : 'text-muted-foreground'">
-              {{ $t('dashboard.home.goals.progress', { earned: goalPaths[t.id]!.earned_count, total: goalPaths[t.id]!.total }) }}<template v-if="pathNext(goalPaths[t.id])"> · {{ $t('dashboard.home.goals.next', { name: pathNext(goalPaths[t.id]) }) }}</template><template v-else-if="pathDone(goalPaths[t.id])"> · {{ $t('dashboard.home.goals.ready') }}</template>
-            </p>
-          </div>
+            <span class="mt-1 block truncate text-xs text-muted-foreground">
+              {{ $t('dashboard.home.goals.progress', { earned: goalPaths[t.id]?.earned_count ?? 0, total: goalPaths[t.id]?.total ?? t.goal_skill_ids.length }) }}
+            </span>
+            <span v-if="pathNext(goalPaths[t.id])" class="mt-0.5 block truncate text-xs text-primary">
+              {{ $t('dashboard.home.goals.next', { name: pathNext(goalPaths[t.id]) }) }}
+            </span>
+            <span v-else-if="pathDone(goalPaths[t.id])" class="mt-0.5 block truncate text-xs text-success-text">
+              {{ $t('dashboard.home.goals.ready') }}
+            </span>
+          </span>
         </button>
 
         <!-- add goal -->
@@ -1172,20 +1183,21 @@ async function loadHome() {
       </div>
     </Teleport>
 
-    <!-- Goal detail modal (dashboard goal-card click) -->
+    <!-- Goal detail modal -->
     <AppModal
-      :open="selectedGoal !== null"
+      :open="!!selectedGoal"
       :title="selectedGoal?.label ?? ''"
       max-width="40rem"
-      @close="selectedGoal = null"
+      @close="selectedGoalId = null"
     >
       <div v-if="selectedGoal">
         <LearningPathView v-if="goalPaths[selectedGoal.id]" :path="goalPaths[selectedGoal.id]!" />
         <p v-else class="py-8 text-center text-sm text-muted-foreground">
           {{ $t('common.actions.loading') }}
         </p>
-        <div class="mt-5 flex justify-end gap-2">
-          <AppButton variant="outline" size="sm" @click="selectedGoal = null">
+        <div class="mt-5 flex flex-wrap items-center justify-end gap-2">
+          <GoalBadgePicker :goal-id="selectedGoal.id" />
+          <AppButton variant="outline" size="sm" @click="selectedGoalId = null">
             {{ $t('common.actions.close') }}
           </AppButton>
           <AppButton size="sm" @click="router.push('/goals')">
@@ -1503,10 +1515,10 @@ async function loadHome() {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  width: 16rem;
+  width: min(19rem, 85vw);
   flex-shrink: 0;
   cursor: pointer;
-  padding: 0.85rem;
+  padding: 0.65rem;
   border-radius: 0.85rem;
   background: var(--app-card);
   box-shadow: 0 1px 2px rgb(0 0 0 / 5%);

@@ -51,5 +51,15 @@
     "learningGoal": "Learning goal",
     "goalPlaceholder": "Describe what you want to learn…",
     "noTemplates": "No goal options are available in this category. Try another category or describe a learning goal."
+  },
+  "badge": {
+    "choose": "Choose goal badge",
+    "selected": "Selected badge",
+    "shuffle": "Shuffle",
+    "shield": "Shield",
+    "pennant": "Pennant",
+    "star": "Star crest",
+    "variant": "{family} variant {number}",
+    "saveError": "Could not save the badge. Try again."
   }
 }
