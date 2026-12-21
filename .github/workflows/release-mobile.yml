@@ -47,4 +47,7 @@ jobs:
       include_android: ${{ github.event_name == 'push' || inputs.include_android }}
       include_ios: ${{ github.event_name == 'push' || inputs.include_ios }}
       ios_export_method: ${{ inputs.ios_export_method || 'app-store-connect' }}
+      # Releases ship Cargo.toml's fat LTO with one codegen unit; the shared
+      # workflow refuses any other profile in release mode.
+      release_profile: fat-1
     secrets: inherit

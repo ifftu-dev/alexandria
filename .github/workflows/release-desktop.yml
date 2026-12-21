@@ -57,4 +57,7 @@ jobs:
       include_windows: ${{ github.event_name == 'push' || inputs.include_windows }}
       include_macos: ${{ github.event_name == 'push' || inputs.include_macos }}
       include_linux_arm64: ${{ github.event_name == 'workflow_dispatch' && inputs.include_linux_arm64 }}
+      # Releases ship Cargo.toml's fat LTO with one codegen unit; the shared
+      # workflow refuses any other profile in release mode.
+      release_profile: fat-1
     secrets: inherit

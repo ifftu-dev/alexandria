@@ -31,6 +31,24 @@ on:
           - debugging
           - release-testing
           - app-store-connect
+      release_profile:
+        description: 'Rust release profile: fat-1 ships; fat-4 and thin-8 are benchmark candidates'
+        required: false
+        type: choice
+        default: fat-1
+        options:
+          - fat-1
+          - fat-4
+          - thin-8
+      rust_cache:
+        description: 'Rust cache: warm restores (and saves on the default branch); restore-only never saves; cold skips it for clean timings'
+        required: false
+        type: choice
+        default: warm
+        options:
+          - warm
+          - restore-only
+          - cold
 
 permissions:
   contents: read
@@ -45,4 +63,6 @@ jobs:
       include_android: ${{ inputs.include_android }}
       include_ios: ${{ inputs.include_ios }}
       ios_export_method: ${{ inputs.ios_export_method }}
+      release_profile: ${{ inputs.release_profile }}
+      rust_cache: ${{ inputs.rust_cache }}
     secrets: inherit

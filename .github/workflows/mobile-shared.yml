@@ -26,6 +26,27 @@ on:
         required: false
         type: string
         default: debugging
+      # Cargo release profile for the native builds (scripts/ci/release_build.py).
+      # Releases build fat-1 only; fat-4 and thin-8 are validation benchmarks.
+      release_profile:
+        required: false
+        type: string
+        default: fat-1
+      # warm: restore, and save from validation runs on the default branch.
+      # restore-only: restore, never save. cold: neither, for clean timings.
+      rust_cache:
+        required: false
+        type: string
+        default: warm
+      # Validation only: build this commit instead of the tag (cache warming).
+      source_sha:
+        required: false
+        type: string
+        default: ''
+      upload_artifacts:
+        required: false
+        type: boolean
+        default: true
 
 env:
   CARGO_TERM_COLOR: always
@@ -33,21 +54,29 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
   TAURI_CLI_VERSION: 2.10.0
   RELEASE_TAG: ${{ inputs.tag }}
-  BUILD_REF: ${{ format('refs/tags/{0}', inputs.tag) }}
+  BUILD_REF: ${{ inputs.source_sha != '' && inputs.source_sha || format('refs/tags/{0}', inputs.tag) }}
+  # Release caches are written only by validation builds on the default
+  # branch. Tag runs cannot read caches another tag saved, release runs carry
+  # signing material, and other branches' caches are invisible to releases.
+  SAVE_NATIVE_CACHES: ${{ inputs.mode == 'validate' && inputs.rust_cache == 'warm' && (github.event_name == 'schedule' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) }}
 
 concurrency:
-  group: mobile-${{ inputs.mode }}-${{ inputs.tag }}
+  group: mobile-${{ inputs.mode }}-${{ inputs.tag }}-${{ inputs.release_profile }}-${{ inputs.rust_cache }}
   cancel-in-progress: true
 
 jobs:
   prepare:
     name: Mobile preflight
     runs-on: ubuntu-latest
+    # Serialise draft-release edits per tag; validation runs create no draft
+    # and must not queue behind (or cancel) each other here.
     concurrency:
-      group: release-draft-${{ inputs.tag }}
+      group: ${{ inputs.mode == 'release' && format('release-draft-{0}', inputs.tag) || format('mobile-preflight-{0}-{1}-{2}', github.run_id, inputs.release_profile, inputs.rust_cache) }}
       cancel-in-progress: false
     outputs:
       android_signing_mode: ${{ steps.android-signing.outputs.mode }}
+      release_lto: ${{ steps.options.outputs.release_lto }}
+      release_codegen_units: ${{ steps.options.outputs.release_codegen_units }}
     steps:
       - name: Ensure a release tag is available
         run: |
@@ -56,7 +85,27 @@ jobs:
             exit 1
           fi
 
+      - name: Checkout release build tooling
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          path: ci-tools
+          ref: ${{ github.workflow_sha }}
+          sparse-checkout: scripts/ci
+          persist-credentials: false
+
+      - name: Resolve build options
+        id: options
+        env:
+          MODE: ${{ inputs.mode }}
+          RELEASE_PROFILE: ${{ inputs.release_profile }}
+          RUST_CACHE: ${{ inputs.rust_cache }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+        run: |
+          python3 ci-tools/scripts/ci/release_build.py options --mode "$MODE" \
+            --profile "$RELEASE_PROFILE" --rust-cache "$RUST_CACHE" --source-sha "$SOURCE_SHA"
+
       - name: Validate tag exists on GitHub
+        if: inputs.source_sha == ''
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -284,12 +333,10 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 90
     env:
-      # Keep the workspace release profile's panic, strip and opt-level, but
-      # swap fat LTO with one codegen unit for thin LTO across eight units to
-      # shorten cold native builds. Set on the job so the cargo run that the
-      # Xcode build phase spawns inherits it; other workflows keep fat LTO.
-      CARGO_PROFILE_RELEASE_LTO: thin
-      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "8"
+      # The profile prepare resolved, set on the job so the cargo run that
+      # the Xcode build phase spawns inherits it.
+      CARGO_PROFILE_RELEASE_LTO: ${{ needs.prepare.outputs.release_lto }}
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ needs.prepare.outputs.release_codegen_units }}
     steps:
       - name: Record job start
         run: echo "MOBILE_JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
@@ -305,6 +352,14 @@ jobs:
         with:
           path: alexandria
           ref: ${{ env.BUILD_REF }}
+
+      - name: Checkout release build tooling
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          path: ci-tools
+          ref: ${{ github.workflow_sha }}
+          sparse-checkout: scripts/ci
+          persist-credentials: false
 
       - name: Install Firebase configuration for the iOS release
         if: inputs.mode == 'release'
@@ -329,14 +384,17 @@ jobs:
 
       # The Cargo workspace is the repository root, so Xcode's cargo builds
       # into alexandria/target. Debugging exports build for the simulator and
-      # signed exports for devices, so each keeps its own cache.
+      # signed exports for devices, so each keeps its own cache, and the key
+      # names the profile so benchmark builds never share release entries.
       - name: Cache Rust artifacts
         id: rust-cache
+        if: inputs.rust_cache != 'cold'
         uses: swatinem/rust-cache@49a0bdc70d2e1b713ca9e2869b211fcce03d3c1c # v2
         with:
           workspaces: alexandria -> target
-          key: mobile-release-ios-${{ inputs.ios_export_method == 'debugging' && 'aarch64-sim' || 'aarch64' }}
+          key: mobile-release-ios-${{ inputs.ios_export_method == 'debugging' && 'aarch64-sim' || 'aarch64' }}-${{ inputs.release_profile }}
           cache-on-failure: true
+          save-if: ${{ env.SAVE_NATIVE_CACHES == 'true' }}
 
       - name: Setup Node.js
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
@@ -629,30 +687,42 @@ jobs:
         run: |
           npx tauri ios build ${{ inputs.mode == 'validate' && inputs.dev_seeding && '--features dev-seeding' || '' }} --config src-tauri/tauri.ios.conf.json --export-method "${IOS_EXPORT_METHOD}"
 
-      - name: Summarise iOS build time
+      - name: Record build metrics
         if: always() && env.MOBILE_BUILD_STARTED_AT != ''
+        # Measurement only: never fail the build over it.
+        continue-on-error: true
         env:
-          PLATFORM: iOS (${{ inputs.ios_export_method == 'debugging' && 'aarch64-sim' || format('aarch64, {0}', inputs.ios_export_method) }})
+          PLATFORM: ios-${{ inputs.ios_export_method == 'debugging' && 'aarch64-sim' || format('aarch64-{0}', inputs.ios_export_method) }}
           BUILD_OUTCOME: ${{ steps.build-debug.outcome != 'skipped' && steps.build-debug.outcome || steps.build-signed.outcome }}
+          RELEASE_PROFILE: ${{ inputs.release_profile }}
+          RUST_CACHE: ${{ inputs.rust_cache }}
           RUST_CACHE_HIT: ${{ steps.rust-cache.outputs.cache-hit }}
         run: |
           now=$(date +%s)
-          fmt() { printf '%dm %02ds' $(($1 / 60)) $(($1 % 60)); }
-          {
-            echo "### ${PLATFORM} build time"
-            echo ""
-            echo "| Measure | Value |"
-            echo "|---|---|"
-            echo "| Native build (Rust + Xcode + packaging) | $(fmt $((now - MOBILE_BUILD_STARTED_AT))) |"
-            echo "| Setup before the build | $(fmt $((MOBILE_BUILD_STARTED_AT - MOBILE_JOB_STARTED_AT))) |"
-            echo "| Job so far | $(fmt $((now - MOBILE_JOB_STARTED_AT))) |"
-            echo "| Build outcome | ${BUILD_OUTCOME} |"
-            echo "| Rust cache exact hit | ${RUST_CACHE_HIT:-false} |"
-            echo "| Release profile | lto=${CARGO_PROFILE_RELEASE_LTO}, codegen-units=${CARGO_PROFILE_RELEASE_CODEGEN_UNITS} |"
-          } >> "$GITHUB_STEP_SUMMARY"
+          python3 ci-tools/scripts/ci/release_build.py record --now "$now" \
+            --platform "$PLATFORM" --out "$RUNNER_TEMP/build-metrics/$PLATFORM.json" \
+            --profile "$RELEASE_PROFILE" --rust-cache "$RUST_CACHE" \
+            --rust-cache-hit "${RUST_CACHE_HIT:-}" --outcome "$BUILD_OUTCOME" \
+            --source-sha "$(git -C alexandria rev-parse HEAD)" \
+            --phase "Setup before the build=$((MOBILE_BUILD_STARTED_AT - MOBILE_JOB_STARTED_AT))" \
+            --phase-since "Native build (Rust + Xcode + packaging)=$MOBILE_BUILD_STARTED_AT" \
+            --artifact "Rust static library=alexandria/target/aarch64-apple-ios*/release/libapp_lib.a" \
+            --artifact "App bundle=alexandria/src-tauri/gen/apple/build/**/*.app" \
+            --artifact "IPA=alexandria/src-tauri/gen/apple/build/**/*.ipa"
+
+      - name: Upload build metrics
+        if: always() && env.MOBILE_BUILD_STARTED_AT != ''
+        # Measurement only: never fail the build over it.
+        continue-on-error: true
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: build-metrics-ios
+          path: ${{ runner.temp }}/build-metrics/*.json
+          if-no-files-found: ignore
+          retention-days: 30
 
       - name: Upload iOS validation artifacts
-        if: inputs.mode == 'validate'
+        if: inputs.mode == 'validate' && inputs.upload_artifacts
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: mobile-ios
@@ -719,12 +789,10 @@ jobs:
       CARGO_TARGET_DIR: /mnt/target
       TMPDIR: /mnt/tmp
       GRADLE_USER_HOME: /mnt/gradle
-      # Keep the workspace release profile's panic, strip and opt-level, but
-      # swap fat LTO with one codegen unit for thin LTO across eight units to
-      # shorten cold native builds. Set on the job so the cargo run that the
-      # Gradle build phase spawns inherits it; other workflows keep fat LTO.
-      CARGO_PROFILE_RELEASE_LTO: thin
-      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "8"
+      # The profile prepare resolved, set on the job so the cargo run that
+      # the Gradle build phase spawns inherits it.
+      CARGO_PROFILE_RELEASE_LTO: ${{ needs.prepare.outputs.release_lto }}
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ needs.prepare.outputs.release_codegen_units }}
     steps:
       - name: Record job start
         run: echo "MOBILE_JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
@@ -746,6 +814,14 @@ jobs:
         with:
           path: alexandria
           ref: ${{ env.BUILD_REF }}
+
+      - name: Checkout release build tooling
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          path: ci-tools
+          ref: ${{ github.workflow_sha }}
+          sparse-checkout: scripts/ci
+          persist-credentials: false
 
       # Cargo builds in /mnt/target (CARGO_TARGET_DIR) for disk space, while
       # rust-cache saves the workspace target dir. Bind-mount one onto the
@@ -831,13 +907,31 @@ jobs:
           toolchain: 1.91.0
           targets: aarch64-linux-android
 
+      # The key names the profile so benchmark builds never share entries
+      # with release ones; release-cache-warm.yml looks entries up by it.
       - name: Cache Rust artifacts
         id: rust-cache
+        if: inputs.rust_cache != 'cold'
         uses: swatinem/rust-cache@49a0bdc70d2e1b713ca9e2869b211fcce03d3c1c # v2
         with:
           workspaces: alexandria -> target
-          key: mobile-release-android-aarch64
+          key: mobile-release-android-aarch64-${{ inputs.release_profile }}
           cache-on-failure: true
+          save-if: ${{ env.SAVE_NATIVE_CACHES == 'true' }}
+
+      # Downloaded Gradle dependencies and the wrapper distribution only:
+      # keystores and keystore.properties live outside GRADLE_USER_HOME, and
+      # Gradle's own build outputs are not cached.
+      - name: Restore Gradle dependencies
+        id: gradle-cache
+        if: inputs.rust_cache != 'cold'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            /mnt/gradle/caches/modules-2
+            /mnt/gradle/wrapper/dists
+          key: gradle-android-${{ runner.os }}-${{ hashFiles('alexandria/src-tauri/gen/android/**/*.gradle', 'alexandria/src-tauri/gen/android/**/*.gradle.kts', 'alexandria/src-tauri/gen/android/gradle.properties', 'alexandria/src-tauri/gen/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-android-${{ runner.os }}-
 
       - name: Setup Node.js
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
@@ -1007,34 +1101,61 @@ jobs:
             "CFLAGS_aarch64-linux-android=${ANDROID_AARCH64_CFLAGS}" \
             npx tauri android build ${{ inputs.mode == 'validate' && inputs.dev_seeding && '--features dev-seeding' || '' }} --target aarch64 --config src-tauri/tauri.android.conf.json
 
-      - name: Summarise Android build time
+      - name: Record build metrics
         if: always() && env.MOBILE_BUILD_STARTED_AT != ''
+        # Measurement only: never fail the build over it.
+        continue-on-error: true
         env:
-          PLATFORM: Android (aarch64)
           BUILD_OUTCOME: ${{ steps.build-android.outcome }}
+          RELEASE_PROFILE: ${{ inputs.release_profile }}
+          RUST_CACHE: ${{ inputs.rust_cache }}
           RUST_CACHE_HIT: ${{ steps.rust-cache.outputs.cache-hit }}
+          GRADLE_CACHE_HIT: ${{ steps.gradle-cache.outputs.cache-hit }}
         run: |
           now=$(date +%s)
-          fmt() { printf '%dm %02ds' $(($1 / 60)) $(($1 % 60)); }
-          {
-            echo "### ${PLATFORM} build time"
-            echo ""
-            echo "| Measure | Value |"
-            echo "|---|---|"
-            echo "| Native build (Rust + Gradle + packaging) | $(fmt $((now - MOBILE_BUILD_STARTED_AT))) |"
-            echo "| Setup before the build | $(fmt $((MOBILE_BUILD_STARTED_AT - MOBILE_JOB_STARTED_AT))) |"
-            echo "| Job so far | $(fmt $((now - MOBILE_JOB_STARTED_AT))) |"
-            echo "| Build outcome | ${BUILD_OUTCOME} |"
-            echo "| Rust cache exact hit | ${RUST_CACHE_HIT:-false} |"
-            echo "| Release profile | lto=${CARGO_PROFILE_RELEASE_LTO}, codegen-units=${CARGO_PROFILE_RELEASE_CODEGEN_UNITS} |"
-          } >> "$GITHUB_STEP_SUMMARY"
+          python3 ci-tools/scripts/ci/release_build.py record --now "$now" \
+            --platform android-aarch64 --out "$RUNNER_TEMP/build-metrics/android-aarch64.json" \
+            --profile "$RELEASE_PROFILE" --rust-cache "$RUST_CACHE" \
+            --rust-cache-hit "${RUST_CACHE_HIT:-}" --cache-hit "Gradle=${GRADLE_CACHE_HIT:-}" \
+            --outcome "$BUILD_OUTCOME" --source-sha "$(git -C alexandria rev-parse HEAD)" \
+            --phase "Setup before the build=$((MOBILE_BUILD_STARTED_AT - MOBILE_JOB_STARTED_AT))" \
+            --phase-since "Native build (Rust + Gradle + packaging)=$MOBILE_BUILD_STARTED_AT" \
+            --artifact "Rust shared library=/mnt/target/aarch64-linux-android/release/libapp_lib.so" \
+            --artifact "APK=alexandria/src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk" \
+            --artifact "AAB=alexandria/src-tauri/gen/android/app/build/outputs/bundle/universalRelease/*.aab"
+
+      - name: Upload build metrics
+        if: always() && env.MOBILE_BUILD_STARTED_AT != ''
+        # Measurement only: never fail the build over it.
+        continue-on-error: true
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: build-metrics-android-aarch64
+          path: ${{ runner.temp }}/build-metrics/*.json
+          if-no-files-found: ignore
+          retention-days: 30
 
       - name: Test native push availability and cold notification actions
         working-directory: alexandria/src-tauri/gen/android
         run: ./gradlew :tauri-plugin-mobile-push:testDebugUnitTest :tauri-plugin-notification:testDebugUnitTest --console=plain
 
+      # Stop the daemon first so no Gradle process holds the cache files open.
+      - name: Stop Gradle before caching
+        if: env.SAVE_NATIVE_CACHES == 'true' && steps.gradle-cache.outputs.cache-hit != 'true' && steps.build-android.outcome == 'success'
+        working-directory: alexandria/src-tauri/gen/android
+        run: ./gradlew --stop
+
+      - name: Save Gradle dependencies
+        if: env.SAVE_NATIVE_CACHES == 'true' && steps.gradle-cache.outputs.cache-hit != 'true' && steps.build-android.outcome == 'success'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            /mnt/gradle/caches/modules-2
+            /mnt/gradle/wrapper/dists
+          key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
+
       - name: Upload Android validation artifacts
-        if: inputs.mode == 'validate'
+        if: inputs.mode == 'validate' && inputs.upload_artifacts
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: mobile-android
