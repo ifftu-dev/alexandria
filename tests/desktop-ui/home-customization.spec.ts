@@ -206,6 +206,12 @@ test('desktop drag and keyboard moves persist per native family and reset to the
   await page.mouse.move(from.left + from.width / 2, from.top + from.height / 2)
   await page.mouse.down()
   await page.mouse.move(from.left + from.width / 2, to.top + 4, { steps: 6 })
+  // Rest on the target well past the edge auto-scroll delay: a pointer in the
+  // middle of the list must leave it where it is.
+  const body = dialog.locator('[data-modal-body]')
+  await expect(row(page, 'goals')).toHaveAttribute('data-placement', 'before')
+  await page.waitForTimeout(400)
+  expect(await body.evaluate(el => el.scrollTop)).toBe(0)
   await page.mouse.up()
   await expect(row(page, 'goals').locator('xpath=preceding-sibling::*[1]')).toHaveAttribute('data-drop-id', 'tutorials')
   await dialog.getByTestId('home-section-down-goals').press('Enter')

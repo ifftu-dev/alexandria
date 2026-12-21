@@ -104,7 +104,9 @@ export function useNavigationDrag(
     if (!scroll || !source.value) return
     const r = scroll.getBoundingClientRect()
     if (x < r.left || x > r.right || y < r.top || y > r.bottom) return
-    const bottom = scroll.querySelector('[data-nav-actions]')?.getBoundingClientRect().top ?? r.bottom
+    // Tab panels stay mounted: only a rendered action bar narrows the edge.
+    const actions = Array.from(scroll.querySelectorAll('[data-nav-actions]')).find(el => el.getClientRects().length)
+    const bottom = actions?.getBoundingClientRect().top ?? r.bottom
     const delta = Math.max(0, y - Math.min(r.bottom, bottom) + 40) - Math.max(0, r.top + 40 - y)
     if (!delta) {
       enteredEdge = 0
