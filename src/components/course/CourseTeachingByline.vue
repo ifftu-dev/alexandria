@@ -39,7 +39,7 @@ const expanded = ref(false)
 const listId = useId()
 
 function link(did: string | null | undefined) {
-  return did ? teachingProfilePath(did) : undefined
+  return isSelf(did) ? '/profile' : did ? teachingProfilePath(did) : undefined
 }
 </script>
 

@@ -78,6 +78,7 @@ export function motionBackend({ tour = false, tourSeen = [], guardian = false, i
     Object.assign(courses[2]!, {
       status: 'draft', creator_did: null, author_address: 'dev-seed-person-ravi',
       author_name: ravi.display_name, author_username: ravi.username, provenance: 'ai_generated',
+      co_instructors: [me],
     })
   }
   if (covers) for (const item of courses) item.thumbnail_svg = covers[item.id] ?? null

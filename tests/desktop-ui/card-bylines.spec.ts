@@ -150,6 +150,29 @@ test('a seeded tutorial opens the credited teaching profile from its Home card',
   await expect.poll(() => currentPath(page)).toBe('/home')
 })
 
+for (const viewport of [DESKTOP, PHONE]) {
+  test(`your own name and avatar open your profile as lead and co-instructor (${viewport.width}px)`, async ({ page }) => {
+    const ownCourse = () => page.getByTestId('home-learning-card').filter({ hasText: 'Sorting algorithms' }).first()
+    const tutorial = () => page.getByTestId('home-learning-card').filter({ hasText: 'Recursion in ten minutes' }).first()
+    await openShell(page, '/home', { viewport, extra: '&teachingSeeds' })
+    await expect(ownCourse().getByRole('link', { name: 'Taught by You', exact: true })).toHaveAttribute('href', '#/profile')
+    await expect(ownCourse().getByRole('link', { name: 'Taught by You (avatar)', exact: true })).toHaveAttribute('href', '#/profile')
+    // Other people keep their public teaching page.
+    await ownCourse().getByRole('button', { name: 'Taught by Amara Okafor' }).click()
+    await expect(ownCourse().getByRole('link', { name: 'Taught by Amara Okafor', exact: true }))
+      .toHaveAttribute('href', '#/u/did%3Aexample%3Aalexandria-dev-seed-amara/teaching')
+    await ownCourse().getByRole('link', { name: 'Taught by You (avatar)', exact: true }).click()
+    await expect.poll(() => currentPath(page)).toBe('/profile')
+
+    await openShell(page, '/home', { viewport, extra: '&teachingSeeds' })
+    await tutorial().getByRole('button', { name: 'Taught by You' }).click()
+    await expect(tutorial().getByRole('link', { name: 'Taught by You (avatar)', exact: true })).toHaveAttribute('href', '#/profile')
+    await tutorial().getByRole('link', { name: 'Taught by You', exact: true }).click()
+    await expect.poll(() => currentPath(page)).toBe('/profile')
+    await expectNoIdentifiers(page)
+  })
+}
+
 test('teaching profile clears private drafts and distinguishes loading, failure and empty results', async ({ page }) => {
   await openShell(page, '/home', { viewport: DESKTOP, extra: '&teachingSeeds' })
   const loadingNavigation = navigateShell(page, '/u/did%3Afixture%3Aunavailable/teaching')
