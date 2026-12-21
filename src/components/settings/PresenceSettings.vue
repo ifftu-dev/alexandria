@@ -193,7 +193,7 @@ const childInitial = computed(() => props.childName.charAt(0).toUpperCase())
           <!-- How it looks next to a name -->
           <span class="min-w-0 space-y-1.5 self-stretch rounded-lg bg-muted/50 px-2.5 py-2" aria-hidden="true">
             <span v-for="(s, i) in samples(f)" :key="i" class="flex items-center gap-2 text-xs">
-              <span class="relative grid size-6 shrink-0 place-items-center rounded-full bg-primary/15 text-[10px] font-semibold text-primary">
+              <span class="relative grid size-6 shrink-0 place-items-center rounded-full bg-primary/15 text-[10px] font-semibold text-primary-text">
                 {{ s.name.charAt(0) }}
                 <PresenceDot v-if="s.dot" :state="s.dot" size="xs" />
               </span>
@@ -231,7 +231,7 @@ const childInitial = computed(() => props.childName.charAt(0).toUpperCase())
         </label>
       </div>
       <p class="flex items-center gap-2 text-xs text-muted-foreground" data-testid="child-seen-sample">
-        <span class="relative grid size-6 shrink-0 place-items-center rounded-full bg-primary/15 text-[10px] font-semibold text-primary">
+        <span class="relative grid size-6 shrink-0 place-items-center rounded-full bg-primary/15 text-[10px] font-semibold text-primary-text">
           {{ childInitial }}<PresenceDot v-if="guardianSample" :state="guardianSample" size="xs" />
         </span>
         <template v-if="guardianSample">{{ t('settings.presence.guardian.sample', { child: childName, label: guardianSample.label }) }}</template>
