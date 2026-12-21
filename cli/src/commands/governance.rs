@@ -6,10 +6,10 @@ use std::io::Read;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+use alexandria_verify::did::parse_short_did;
+use alexandria_verify::governance::*;
+use alexandria_verify::vc::sign::HybridSigningKey;
 use anyhow::{bail, Context, Result};
-use app_lib::crypto::did::parse_short_did;
-use app_lib::domain::governance_certificate::*;
-use app_lib::domain::vc::sign::HybridSigningKey;
 use app_lib::network_profile::NetworkProfile;
 use clap::Subcommand;
 use ed25519_dalek::{Signer, SigningKey};

@@ -7,7 +7,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use super::manager::ProfileId;
+use super::paths::ProfileId;
 
 /// Current schema version. Bump when adding non-backward-compatible fields.
 pub const INDEX_VERSION: u32 = 2;
@@ -188,7 +188,7 @@ impl ProfileIndex {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::profile::manager::ProfileId;
+    use crate::profile::paths::ProfileId;
     use tempfile::TempDir;
 
     fn sample(id: ProfileId, name: &str) -> ProfileSummary {

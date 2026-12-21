@@ -246,7 +246,9 @@ dependencies = [
 name = "alexandria"
 version = "0.1.0"
 dependencies = [
+ "alexandria-local",
  "alexandria-node",
+ "alexandria-verify",
  "anyhow",
  "argon2",
  "blake2",
@@ -314,6 +316,39 @@ dependencies = [
 ]
 
 [[package]]
+name = "alexandria-local"
+version = "0.1.0"
+dependencies = [
+ "aes-gcm 0.10.3",
+ "alexandria-verify",
+ "anyhow",
+ "argon2",
+ "bip39",
+ "chrono",
+ "ed25519-dalek 2.2.0",
+ "hex",
+ "hkdf 0.12.4",
+ "hmac 0.12.1",
+ "iota_stronghold",
+ "log",
+ "pallas-addresses",
+ "pallas-crypto",
+ "pallas-wallet",
+ "rand 0.8.7",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "slh-dsa",
+ "subtle",
+ "tempfile",
+ "thiserror 2.0.18",
+ "tokio",
+ "uuid",
+ "x-wing",
+ "zeroize",
+]
+
+[[package]]
 name = "alexandria-mcp"
 version = "0.1.0"
 dependencies = [
@@ -341,6 +376,7 @@ dependencies = [
  "alexandria-ai",
  "alexandria-decisions",
  "alexandria-learning-contracts",
+ "alexandria-local",
  "alexandria-node",
  "alexandria-personhood",
  "alexandria-plugin-screens",
@@ -377,7 +413,6 @@ dependencies = [
  "hyper-util",
  "icalendar",
  "image",
- "iota_stronghold",
  "iroh",
  "iroh-blobs",
  "iroh-gossip",
@@ -420,7 +455,6 @@ dependencies = [
  "serde_json",
  "serde_json_canonicalizer",
  "sha2 0.10.9",
- "slh-dsa",
  "subtle",
  "tauri",
  "tauri-build",

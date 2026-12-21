@@ -222,7 +222,7 @@ impl Keystore {
         Ok(())
     }
 
-    pub(crate) fn clear_secrets(&mut self) -> Result<(), KeystoreError> {
+    pub fn clear_secrets(&mut self) -> Result<(), KeystoreError> {
         self.mnemonic = None;
         self.password.zeroize();
         self.master.zeroize();

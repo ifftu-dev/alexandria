@@ -10,8 +10,8 @@ use anyhow::{Context, Result};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use rusqlite::Connection;
 
+use alexandria_verify::vc::VerifiableCredential;
 use app_lib::commands::role_assessment::{Organization, RoleAssessment};
-use app_lib::domain::vc::VerifiableCredential;
 
 use crate::context::ProjectContext;
 use crate::tui::clipboard;
@@ -1433,7 +1433,7 @@ impl App {
         session: &str,
     ) -> Result<String> {
         let now = vault::now_rfc3339();
-        let subject_did = app_lib::crypto::did::Did(subject.to_string());
+        let subject_did = alexandria_verify::did::Did(subject.to_string());
         let signer = self
             .signer
             .as_ref()

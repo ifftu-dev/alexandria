@@ -8,6 +8,7 @@ members = [
     "crates/alexandria-update-sign",
     "crates/alexandria-learning-contracts",
     "crates/alexandria-decisions",
+    "crates/alexandria-local",
     "crates/alexandria-plugin-screens",
     "crates/alexandria-personhood",
     "crates/alexandria-studio",

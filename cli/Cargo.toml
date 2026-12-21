@@ -50,6 +50,11 @@ crossterm = "0.29"
 # slows CLI builds, but it's the correctness vs ergonomics trade we're
 # explicitly making per the `alexandria credentials` design.
 alexandria-node = { path = "../src-tauri" }
+# DID, credential and governance-certificate types, straight from the shared
+# verifier rather than through app_lib's re-exports.
+alexandria-verify = { path = "../crates/alexandria-verify" }
+# Vault, wallet derivation and the profile index, without the app runtime.
+alexandria-local = { path = "../crates/alexandria-local" }
 
 [dev-dependencies]
 tempfile = "3"

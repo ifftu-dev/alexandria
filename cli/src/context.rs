@@ -166,8 +166,9 @@ impl ProjectContext {
     /// Reads the vault salt from disk and runs Argon2id + HKDF-SHA256,
     /// matching the key derivation in the Tauri app.
     pub fn derive_db_key(&self, password: &str) -> Result<[u8; 32]> {
-        if app_lib::crypto::is_family_vault(&self.vault_dir())? {
-            let vault = app_lib::crypto::keystore::Keystore::open(&self.vault_dir(), password)?;
+        if alexandria_local::crypto::is_family_vault(&self.vault_dir())? {
+            let vault =
+                alexandria_local::crypto::keystore::Keystore::open(&self.vault_dir(), password)?;
             return Ok(vault.derive_db_key());
         }
         let salt = self.read_vault_salt(password)?;
@@ -228,8 +229,9 @@ impl ProjectContext {
 /// Loads the app's own `profiles_index.json` through `app_lib`'s version and
 /// network-identity gate, so the CLI cannot select a profile the app refuses.
 fn resolve_profile(app_data_dir: &Path, wanted: Option<&str>) -> Result<ProfileSelection> {
-    use app_lib::profile::index::INDEX_FILENAME;
-    use app_lib::profile::manager::{load_network_index, PROFILES_DIRNAME};
+    use alexandria_local::profile::index::INDEX_FILENAME;
+    use alexandria_local::profile::PROFILES_DIRNAME;
+    use app_lib::profile::manager::load_network_index;
 
     let index_path = app_data_dir.join(INDEX_FILENAME);
     if !index_path.exists() {
@@ -290,7 +292,7 @@ fn resolve_profile(app_data_dir: &Path, wanted: Option<&str>) -> Result<ProfileS
     })
 }
 
-fn list_profiles(index: &app_lib::profile::index::ProfileIndex) -> String {
+fn list_profiles(index: &alexandria_local::profile::ProfileIndex) -> String {
     index
         .profiles
         .iter()
@@ -299,7 +301,7 @@ fn list_profiles(index: &app_lib::profile::index::ProfileIndex) -> String {
         .join("\n")
 }
 
-fn no_such_profile(name: &str, index: &app_lib::profile::index::ProfileIndex) -> String {
+fn no_such_profile(name: &str, index: &alexandria_local::profile::ProfileIndex) -> String {
     format!(
         "No profile matches `{name}`.\n\nAvailable profiles:\n{}",
         list_profiles(index)
