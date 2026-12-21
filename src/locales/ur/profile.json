@@ -55,6 +55,7 @@
   },
   "teaches": {
     "title": "پڑھاتا ہے",
+    "avatarLink": "{instructor} (اوتار)",
     "hint": "— انہیں پڑھانے کا انتخاب کیا"
   },
   "publicSkillGraph": "عوامی مہارت گراف",

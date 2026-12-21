@@ -267,6 +267,7 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
     chatEntry: params.get('chatEntry') ?? undefined,
     homeLayout: params.get('homeLayout') ?? undefined,
     started: params.has('started'),
+    teachingSeeds: params.has('teachingSeeds'),
     covers: params.has('covers') ? await demoCovers() : null,
   })
   const { withSearchHistory } = await import('./searchHistoryBackend')

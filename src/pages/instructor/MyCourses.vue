@@ -10,6 +10,7 @@ import { AppButton, EmptyState, MotionList } from '@/components/ui'
 import PersonByline from '@/components/ui/PersonByline.vue'
 import CourseTeachingByline from '@/components/course/CourseTeachingByline.vue'
 import CourseThumb from '@/components/course/CourseThumb.vue'
+import { teachingProfilePath } from '@/utils/byline'
 import type { Course } from '@/types'
 
 const { invoke } = useLocalApi()
@@ -101,7 +102,12 @@ onMounted(async () => {
               class="course-card-link block truncate text-sm font-semibold leading-5 text-foreground"
             >{{ row.course_title }}</RouterLink>
             <CourseTeachingByline v-if="localCourse(row.course_id)" :course="localCourse(row.course_id)!" />
-            <PersonByline v-else :lead="{ did: row.owner_did }" teaching />
+            <PersonByline
+              v-else
+              :lead="{ did: row.owner_did }"
+              :teaching-to="row.owner_did ? teachingProfilePath(row.owner_did) : undefined"
+              teaching
+            />
             <span class="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
               <span v-if="row.capabilities.role" class="rounded-full bg-muted px-2 py-0.5 text-muted-foreground">{{ $t('instructor.workspace.' + row.capabilities.role) }}</span>
               <span class="font-medium text-primary">{{ $t('nav.primary.inbox') }}</span>

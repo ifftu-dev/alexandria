@@ -483,11 +483,17 @@ watch([primaryNav, visibleSections, tutoringPreviews, classroomPreviews, section
 }
 
 .sb-item:is(:hover, :focus-visible) .sb-icon,
-.sb-preview-card:is(:hover, :focus-visible) .sb-avatar,
 .sb-view-all:is(:hover, :focus-visible) .sb-view-all-icon,
 .sb-section-chevron:is(:hover, :focus-visible) {
   background: color-mix(in srgb, var(--app-primary) 16%, transparent);
   color: var(--app-primary-ink);
+}
+
+.sb-preview-card:is(:hover, :focus-visible) .sb-avatar {
+  --sb-avatar-background: color-mix(in srgb, var(--app-primary) 16%, var(--app-background));
+  background: var(--sb-avatar-background);
+  color: var(--app-primary-text);
+  color: contrast-color(var(--sb-avatar-background));
 }
 
 .sb-item--active .sb-icon,
@@ -496,6 +502,7 @@ watch([primaryNav, visibleSections, tutoringPreviews, classroomPreviews, section
 .sb-preview-card[aria-current='page']:is(:hover, :focus-visible) .sb-avatar {
   background: var(--app-primary);
   color: var(--app-primary-foreground);
+  color: contrast-color(var(--app-primary));
 }
 
 .sb-root--collapsed .sb-item {
@@ -575,6 +582,7 @@ watch([primaryNav, visibleSections, tutoringPreviews, classroomPreviews, section
   border-radius: 0.375rem;
   background: var(--app-muted);
   color: var(--app-muted-foreground);
+  color: contrast-color(var(--app-muted));
   font-size: 0.5rem;
   font-weight: 700;
   flex-shrink: 0;

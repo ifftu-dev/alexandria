@@ -11,6 +11,7 @@ use crate::content_store::course as content_course;
 use crate::db::executor::DatabaseWorkload;
 use crate::domain::catalog::CatalogEntry;
 use crate::domain::course_document::SignedCourseDocument;
+use crate::domain::people::PersonRef;
 use crate::AppState;
 
 /// Search the catalog by text query (title, description, tags).
@@ -74,11 +75,31 @@ fn search_catalog_db(
     Ok(entries)
 }
 
+#[derive(serde::Serialize)]
+pub struct TeachingCourse {
+    course_id: String,
+    title: String,
+    kind: String,
+    instructor: PersonRef,
+}
+
 #[tauri::command]
 pub async fn list_instructor_courses(
     state: State<'_, AppState>,
     did: String,
-) -> Result<Vec<CatalogEntry>, String> {
+) -> Result<Vec<TeachingCourse>, String> {
+    if let Some((address, instructor)) = super::dev_seed_people::teaching_example(&did) {
+        return state
+            .db_executor
+            .execute(
+                DatabaseWorkload::Learner,
+                state.profile_lease(),
+                "catalog.list_example_instructor_courses",
+                move |db| example_instructor_courses(db, &address, &instructor, &did),
+            )
+            .await;
+    }
+
     let lookup_did = did.clone();
     let candidates = state
         .db_executor
@@ -90,18 +111,85 @@ pub async fn list_instructor_courses(
         )
         .await?;
     let mut courses = Vec::new();
+    let mut load_error = None;
     for entry in candidates {
-        // A local staff edit can change the card's roster before publication.
-        // Use the signed release for the public teaching profile.
-        if let Ok(document) =
-            content_course::resolve_course_document(&state.content_node, &entry.content_cid).await
-        {
-            if let Some(course) = instructor_course_from_release(entry, &document, &did) {
-                courses.push(course);
+        // Only the signed release can establish a public teaching credit.
+        let is_credited = entry.author_did.as_deref() == Some(did.as_str())
+            || entry
+                .co_instructors
+                .iter()
+                .any(|person| person.did.as_deref() == Some(did.as_str()));
+        let document =
+            match content_course::resolve_course_document(&state.content_node, &entry.content_cid)
+                .await
+            {
+                Ok(document) => document,
+                Err(error) => {
+                    if is_credited {
+                        load_error = Some(error.to_string());
+                    }
+                    continue;
+                }
+            };
+        if let Some(course) = instructor_course_from_release(entry, &document, &did) {
+            let instructor = if course.author_did.as_deref() == Some(did.as_str()) {
+                Some(PersonRef {
+                    did: course.author_did,
+                    display_name: course.author_name,
+                    username: course.author_username,
+                })
+            } else {
+                course
+                    .co_instructors
+                    .into_iter()
+                    .find(|person| person.did.as_deref() == Some(did.as_str()))
+            };
+            if let Some(instructor) = instructor {
+                courses.push(TeachingCourse {
+                    course_id: course.course_id,
+                    title: course.title,
+                    kind: course.kind,
+                    instructor,
+                });
             }
         }
     }
+    if let Some(error) = load_error.filter(|_| courses.is_empty()) {
+        return Err(error);
+    }
     Ok(courses)
+}
+
+fn example_instructor_courses(
+    db: &crate::db::Database,
+    address: &str,
+    instructor: &PersonRef,
+    did: &str,
+) -> Result<Vec<TeachingCourse>, String> {
+    let mut stmt = db
+        .conn()
+        .prepare(
+            "SELECT id, title, kind FROM courses
+         WHERE provenance = 'ai_generated' AND status = 'draft' AND content_cid IS NULL
+           AND (author_address = ?1 OR EXISTS (
+               SELECT 1 FROM json_each(co_instructors_json) AS member
+               WHERE json_extract(member.value, '$.did') = ?2
+           ))
+         ORDER BY title, id",
+        )
+        .map_err(|error| error.to_string())?;
+    let rows = stmt
+        .query_map(params![address, did], |row| {
+            Ok(TeachingCourse {
+                course_id: row.get(0)?,
+                title: row.get(1)?,
+                kind: row.get(2)?,
+                instructor: instructor.clone(),
+            })
+        })
+        .map_err(|error| error.to_string())?;
+    rows.collect::<Result<_, _>>()
+        .map_err(|error| error.to_string())
 }
 
 fn instructor_course_from_release(
@@ -334,6 +422,101 @@ mod tests {
             )
             .unwrap();
         assert!(instructor_course_candidates(&db, owner).unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn developer_tutorial_credits_resolve_through_profile_scoped_ipc() {
+        use crate::commands::dev_seed_people::install_tutorial;
+        use serde_json::json;
+        use tauri::test::{get_ipc_response, mock_builder, mock_context, noop_assets};
+
+        if !crate::commands::dev_seeds::enabled() {
+            return;
+        }
+
+        let directory = tempfile::tempdir().unwrap();
+        let state = crate::profile::lifecycle_tests::state_in(directory.path());
+        let db = test_db();
+        db.conn().execute(
+            "INSERT INTO local_identity (id, stake_address, payment_address) VALUES (1, 'test-stake', 'test-payment')",
+            [],
+        ).unwrap();
+        install_tutorial(db.conn(), "async-await", "seed-tutorial").unwrap();
+        install_tutorial(db.conn(), "async-await", "private-tutorial").unwrap();
+        db.conn()
+            .execute(
+                "UPDATE courses SET provenance = 'user' WHERE id = 'private-tutorial'",
+                [],
+            )
+            .unwrap();
+        *state.db.lock().unwrap() = Some(db);
+
+        state
+            .profile_operations
+            .activate(async { Ok(()) }, async { Ok(()) })
+            .await
+            .unwrap();
+        let session = state.profile_operations.session().unwrap();
+        let state =
+            std::sync::Arc::try_unwrap(state).unwrap_or_else(|_| panic!("unique app state"));
+        let app = mock_builder()
+            .manage(state)
+            .invoke_handler(tauri::generate_handler![super::list_instructor_courses])
+            .build(mock_context(noop_assets()))
+            .unwrap();
+        let webview = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
+            .build()
+            .unwrap();
+
+        for (key, expected_name, expected_username) in [
+            ("ravi", None, "ravi_k"),
+            ("mateo", Some("Mateo Álvarez"), "mateo_alvarez"),
+        ] {
+            let did = format!("did:example:alexandria-dev-seed-{key}");
+            let body = json!({"did": did});
+            let webview = webview.clone();
+            let mut headers = tauri::http::HeaderMap::new();
+            headers.insert(
+                "x-alexandria-profile-session",
+                session.as_str().parse().unwrap(),
+            );
+            let result = tokio::task::spawn_blocking(move || {
+                get_ipc_response(
+                    &webview,
+                    tauri::webview::InvokeRequest {
+                        cmd: "list_instructor_courses".into(),
+                        callback: tauri::ipc::CallbackFn(0),
+                        error: tauri::ipc::CallbackFn(1),
+                        url: if cfg!(any(target_os = "windows", target_os = "android")) {
+                            "http://tauri.localhost"
+                        } else {
+                            "tauri://localhost"
+                        }
+                        .parse()
+                        .unwrap(),
+                        body: tauri::ipc::InvokeBody::Json(body),
+                        headers,
+                        invoke_key: tauri::test::INVOKE_KEY.to_string(),
+                    },
+                )
+                .unwrap()
+                .deserialize::<serde_json::Value>()
+                .unwrap()
+            })
+            .await
+            .unwrap();
+
+            let courses = result.as_array().unwrap();
+            assert_eq!(courses.len(), 1);
+            assert_eq!(courses[0]["course_id"], "seed-tutorial");
+            assert_eq!(courses[0]["kind"], "tutorial");
+            assert_eq!(
+                courses[0]["instructor"],
+                json!({
+                    "did": did, "display_name": expected_name, "username": expected_username,
+                })
+            );
+        }
     }
 
     #[test]

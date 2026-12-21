@@ -9,9 +9,8 @@ import { useLocalApi } from '@/composables/useLocalApi'
 import HomeQuickActions from '@/components/HomeQuickActions.vue'
 import { useAccountStatus } from '@/composables/useAccountStatus'
 import { AppButton, AppSwitch, EmptyState, StatusBadge } from '@/components/ui'
-import PersonByline from '@/components/ui/PersonByline.vue'
+import CourseTeachingByline from '@/components/course/CourseTeachingByline.vue'
 import CourseThumb from '@/components/course/CourseThumb.vue'
-import { courseLead } from '@/utils/byline'
 import PreferenceSourceBadge from '@/components/settings/PreferenceSourceBadge.vue'
 import {
   INSTRUCTOR_DENSITY_VALUES,
@@ -359,25 +358,27 @@ function score(c: CourseOverview): string {
 
       <!-- Phone: one row per course, cover first -->
       <ul v-if="visibleCourses.length" class="space-y-2 sm:hidden" data-testid="instructor-course-list">
-        <li v-for="c in visibleCourses" :key="c.course_id">
-          <button
-            type="button"
-            class="pressable flex w-full min-w-0 items-center gap-3 rounded-xl border border-border bg-card p-2.5 text-start"
-            data-testid="instructor-course-card"
-            @click="router.push(`/instructor/courses/${c.course_id}/learners`)"
-          >
-            <CourseThumb :course="coursesById[c.course_id] ?? { id: c.course_id, kind: c.kind }" class="w-[104px]" rounded="sm" />
-            <span class="min-w-0 flex-1">
-              <span class="block truncate text-sm font-semibold text-foreground">{{ c.title }}</span>
-              <span class="mt-0.5 block truncate text-xs text-muted-foreground">{{ c.enrollment_count
-                ? $t('instructor.dashboard.rowEnrolledDone', { count: c.enrollment_count, done: pct(c) })
-                : $t('instructor.dashboard.rowEnrolled', { count: c.enrollment_count }) }}</span>
-              <span class="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
-                <StatusBadge :status="c.status" />
-                <span v-if="c.pending_reviews" class="rounded-full bg-warning/15 px-2 py-0.5 font-semibold text-warning-text">{{ $t('instructor.dashboard.rowToReview', { count: c.pending_reviews }) }}</span>
-              </span>
+        <li
+          v-for="c in visibleCourses"
+          :key="c.course_id"
+          class="pressable relative flex w-full min-w-0 items-center gap-3 rounded-xl border border-border bg-card p-2.5 text-start"
+          data-testid="instructor-course-card"
+        >
+          <CourseThumb :course="coursesById[c.course_id] ?? { id: c.course_id, kind: c.kind }" class="w-[104px]" rounded="sm" />
+          <div class="min-w-0 flex-1">
+            <RouterLink
+              :to="`/instructor/courses/${c.course_id}/learners`"
+              class="block truncate text-sm font-semibold text-foreground after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
+            >{{ c.title }}</RouterLink>
+            <CourseTeachingByline v-if="coursesById[c.course_id]" :course="coursesById[c.course_id]!" />
+            <span class="mt-0.5 block truncate text-xs text-muted-foreground">{{ c.enrollment_count
+              ? $t('instructor.dashboard.rowEnrolledDone', { count: c.enrollment_count, done: pct(c) })
+              : $t('instructor.dashboard.rowEnrolled', { count: c.enrollment_count }) }}</span>
+            <span class="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
+              <StatusBadge :status="c.status" />
+              <span v-if="c.pending_reviews" class="rounded-full bg-warning/15 px-2 py-0.5 font-semibold text-warning-text">{{ $t('instructor.dashboard.rowToReview', { count: c.pending_reviews }) }}</span>
             </span>
-          </button>
+          </div>
         </li>
       </ul>
       <div v-if="visibleCourses.length" class="hidden overflow-x-auto rounded-xl border border-border bg-card sm:block">
@@ -408,7 +409,7 @@ function score(c: CourseOverview): string {
                     <span class="font-medium text-foreground">{{ c.title }}</span>
                     <span class="ms-2 rounded-full bg-muted px-1.5 py-0.5 text-[10px] uppercase text-muted-foreground">{{ c.kind }}</span>
                     <div v-if="coursesById[c.course_id]" class="mt-0.5 text-xs text-muted-foreground">
-                      <PersonByline :lead="courseLead(coursesById[c.course_id]!)" :co="coursesById[c.course_id]!.co_instructors" bare />
+                      <CourseTeachingByline :course="coursesById[c.course_id]!" />
                     </div>
                   </div>
                 </div>

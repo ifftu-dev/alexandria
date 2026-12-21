@@ -55,6 +55,7 @@
   },
   "teaches": {
     "title": "బోధిస్తుంది",
+    "avatarLink": "{instructor} (అవతార్)",
     "hint": "— వీటిని బోధించడానికి ఎంచుకుంది"
   },
   "publicSkillGraph": "పబ్లిక్ నైపుణ్య గ్రాఫ్",

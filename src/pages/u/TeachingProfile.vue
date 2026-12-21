@@ -5,23 +5,33 @@ import { AppAlert, AppSpinner, EmptyState } from '@/components/ui'
 import ProfileHeader from '@/components/profile/ProfileHeader.vue'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { useProfiles } from '@/composables/useProfiles'
-import type { CatalogEntry, PublicProfile } from '@/types'
-import { courseLead } from '@/utils/byline'
+import type { PersonRef, PublicProfile } from '@/types'
 
 const route = useRoute()
 const router = useRouter()
 const { invoke } = useLocalApi()
 const { activeProfileId } = useProfiles()
+
+function goBack() {
+  if (router.options.history.state.back) router.back()
+  else void router.push({ name: 'courses' })
+}
+
 const did = computed(() => String(route.params.id ?? ''))
-const courses = ref<CatalogEntry[]>([])
+interface TeachingCourse {
+  course_id: string
+  title: string
+  kind: string
+  instructor: PersonRef
+}
+
+const courses = ref<TeachingCourse[]>([])
 const loading = ref(true)
 const error = ref<string | null>(null)
 
 const profile = computed<PublicProfile | null>(() => {
   if (!courses.value.length) return null
-  const credits = courses.value.flatMap(course => [courseLead(course), ...(course.co_instructors ?? [])])
-    .filter(person => person.did === did.value)
-  const person = credits.find(credit => credit.display_name || credit.username)
+  const person = courses.value.find(({ instructor }) => instructor.display_name || instructor.username)?.instructor
   return {
     did: did.value,
     display_name: person?.display_name ?? null,
@@ -38,8 +48,8 @@ watch([did, activeProfileId], async ([instructor], _, onCleanup) => {
   error.value = null
   loading.value = true
   try {
-    const published = await invoke<CatalogEntry[]>('list_instructor_courses', { did: instructor })
-    if (current) courses.value = published
+    const result = await invoke<TeachingCourse[]>('list_instructor_courses', { did: instructor })
+    if (current) courses.value = result
   } catch (cause) {
     if (current) error.value = String(cause)
   } finally {
@@ -50,11 +60,11 @@ watch([did, activeProfileId], async ([instructor], _, onCleanup) => {
 
 <template>
   <div class="space-y-6">
-    <button type="button" class="text-xs text-muted-foreground hover:text-foreground" @click="router.back()">
+    <button type="button" class="text-xs text-muted-foreground hover:text-foreground" @click="goBack">
       ‹ {{ $t('common.actions.back') }}
     </button>
     <AppSpinner v-if="loading" size="lg" :label="$t('profile.fetching')" />
-    <AppAlert v-else-if="error" variant="error">{{ $t('profile.error.couldntLoad', { error }) }}</AppAlert>
+    <AppAlert v-else-if="error" variant="error" role="alert">{{ $t('profile.error.couldntLoad', { error }) }}</AppAlert>
     <template v-else-if="profile">
       <ProfileHeader :profile="profile" />
       <section class="space-y-3">

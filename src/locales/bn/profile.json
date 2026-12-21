@@ -55,6 +55,7 @@
   },
   "teaches": {
     "title": "শেখান",
+    "avatarLink": "{instructor} (অ্যাভাটার)",
     "hint": "— এগুলো শেখানোর জন্য বেছে নিয়েছেন"
   },
   "publicSkillGraph": "সর্বজনীন দক্ষতা গ্রাফ",

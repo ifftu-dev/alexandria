@@ -18,8 +18,10 @@ const style = computed(() => ({ '--person-hue': hueOf(props.seed) }))
   flex: none;
   border-radius: 9999px;
   font-weight: 700;
+  --person-avatar-background: hsl(var(--person-hue) 45% 32%);
+  background: var(--person-avatar-background);
   color: #fff;
-  background: hsl(var(--person-hue) 45% 42%);
+  color: contrast-color(var(--person-avatar-background));
 }
 .person-avatar--md { width: 2.25rem; height: 2.25rem; font-size: .75rem; }
 .person-avatar--sm { width: 1.75rem; height: 1.75rem; font-size: .625rem; }

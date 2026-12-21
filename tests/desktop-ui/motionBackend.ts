@@ -22,10 +22,11 @@ import type { SettingEntry } from '@/composables/useSettings'
  * finishes the first reading so the enrolled course shows progress; `covers`
  * gives courses their cover artwork by id (and adds two more catalog items).
  */
-export function motionBackend({ tour = false, tourSeen = [], guardian = false, inCall = true, theme = 'light', locale = 'en', instructor = false, callKind = 'tutoring', motion, developerBuild = false, previewPack = null, persistSettingsKey = null, chatEntry, homeLayout, started = false, covers = null }: {
+export function motionBackend({ tour = false, tourSeen = [], guardian = false, inCall = true, theme = 'light', locale = 'en', instructor = false, callKind = 'tutoring', motion, developerBuild = false, previewPack = null, persistSettingsKey = null, chatEntry, homeLayout, started = false, teachingSeeds = false, covers = null }: {
   chatEntry?: string
   homeLayout?: string
   started?: boolean
+  teachingSeeds?: boolean
   covers?: Record<string, string> | null
   developerBuild?: boolean
   previewPack?: string | null
@@ -63,6 +64,16 @@ export function motionBackend({ tour = false, tourSeen = [], guardian = false, i
     course('tutorial-recursion', 'Recursion in ten minutes', 'tutorial'),
     ...covers ? [course('course-discrete', 'Discrete mathematics', 'course'), course('tutorial-big-o', 'Big-O in eight minutes', 'tutorial')] : [],
   ]
+  if (teachingSeeds) {
+    const me = { did: 'did:fixture:motion', display_name: 'Fixture instructor', username: null }
+    const amara = { did: 'did:example:alexandria-dev-seed-amara', display_name: 'Amara Okafor', username: 'amara_okafor' }
+    const ravi = { did: 'did:example:alexandria-dev-seed-ravi', display_name: null, username: 'ravi_k' }
+    Object.assign(courses[0]!, { status: 'draft', creator_did: me.did, co_instructors: [amara] })
+    Object.assign(courses[2]!, {
+      status: 'draft', creator_did: null, author_address: 'dev-seed-person-ravi',
+      author_name: ravi.display_name, author_username: ravi.username, provenance: 'ai_generated',
+    })
+  }
   if (covers) for (const item of courses) item.thumbnail_svg = covers[item.id] ?? null
   const enrollments: Enrollment[] = [{ id: 'enrollment-sorting', course_id: 'course-sorting', course_document_cid: null, course_document_version: null,
     completion_policy_json: null, enrolled_at: '2026-11-01', completed_at: null, status: 'active', updated_at: '2026-11-01',
@@ -173,11 +184,19 @@ export function motionBackend({ tour = false, tourSeen = [], guardian = false, i
     entry('nav.desktop_layout', 'device', 'json', '{}'),
     entry('nav.topbar_pinned', 'device', 'json', '{}'),
     entry('nav.landing_page', 'device', 'string', 'auto'),
+    entry('nav.landing_page_mobile', 'sync', 'string', 'auto'),
+    entry('nav.landing_page_desktop', 'sync', 'string', 'auto'),
     entry('dashboard.widget_config', 'sync', 'json', '{}'),
+    entry('dashboard.widget_config_desktop', 'sync', 'json', '{}'),
+    entry('dashboard.widget_config_mobile', 'sync', 'json', '{}'),
+    entry('home.section_order_desktop', 'sync', 'json', '[]'),
+    entry('home.section_order_mobile', 'sync', 'json', '[]'),
     entry('workspaces.list', 'sync', 'json', '[]'),
     entry('workspaces.active_id', 'device', 'string', 'all'),
     { ...entry('ui.chat_entry', 'sync', 'string', 'tab'), current_value: chatEntry ?? 'tab', is_default: (chatEntry ?? 'tab') === 'tab' },
     { ...entry('ui.home_card_layout', 'sync', 'string', 'row'), current_value: homeLayout ?? 'row', is_default: (homeLayout ?? 'row') === 'row' },
+    entry('ui.home_card_layout_desktop', 'sync', 'string', 'row'),
+    entry('ui.home_card_layout_mobile', 'sync', 'string', 'row'),
     entry('ui.cover_progress_color', 'sync', 'string', 'gold'),
     ...motion ? [entry('ui.motion', 'device', 'string', motion)] : [],
   ]
@@ -368,11 +387,22 @@ export function motionBackend({ tour = false, tourSeen = [], guardian = false, i
 
   async function invoke(command: string, args?: Record<string, unknown>): Promise<unknown> {
     switch (command) {
-      case 'list_instructor_courses':
-        return courses
-          .filter(course => course.status === 'published'
-            && (course.creator_did === args?.did || course.co_instructors?.some(person => person.did === args?.did)))
-          .map(course => ({ ...course, course_id: course.id, author_did: course.creator_did }))
+      case 'list_instructor_courses': {
+        if (args?.did === 'did:fixture:unavailable') {
+          await new Promise(resolve => setTimeout(resolve, 650))
+          throw new Error('Course release unavailable')
+        }
+        return courses.flatMap(item => {
+          const example = teachingSeeds && typeof args?.did === 'string' && args.did.startsWith('did:example:')
+          if (example ? item.status !== 'draft' : item.status !== 'published') return []
+          const exampleOwner = item.author_address.startsWith('dev-seed-person-')
+            ? item.author_address.replace('dev-seed-person-', 'did:example:alexandria-dev-seed-')
+            : null
+          const owner = { did: item.creator_did ?? exampleOwner, display_name: item.author_name, username: item.author_username }
+          const instructor = [owner, ...(item.co_instructors ?? [])].find(person => person.did === args?.did)
+          return instructor ? [{ course_id: item.id, title: item.title, kind: item.kind, instructor }] : []
+        })
+      }
       case 'dev_seed_catalog': return { enabled: developerBuild, resources: [] }
       case 'keyword_search': return args?.query === 'sort alg' ? [
         { kind: 'course', id: courses[0]!.id, title: courses[0]!.title },

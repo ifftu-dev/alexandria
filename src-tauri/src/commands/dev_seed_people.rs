@@ -96,6 +96,15 @@ pub(crate) fn is_placeholder_did(did: &str) -> bool {
     did.starts_with(DID_PREFIX)
 }
 
+pub(super) fn teaching_example(did: &str) -> Option<(String, PersonRef)> {
+    if !super::dev_seeds::enabled() {
+        return None;
+    }
+    CAST.iter()
+        .find(|person| person.did() == did)
+        .map(|person| (person.stake_address(), person.person()))
+}
+
 /// Whether `username` belongs to the dev-seed cast. Only dev builds hold
 /// cast rows, so release builds never refuse a real username this way.
 pub(crate) fn is_cast_username(username: &str) -> bool {

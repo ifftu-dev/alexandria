@@ -27,13 +27,18 @@ const props = withDefaults(defineProps<{
   presence?: PresencePlace
   /** Use only the published snapshot and its deterministic avatar. */
   teaching?: boolean
+  teachingTo?: string
+  self?: boolean
 }>(), { co: () => [], role: 'instructor', mode: 'team', linkable: false, bare: false, presence: undefined })
 
 const router = useRouter()
 const { t } = useI18n()
 const { byline, ariaLabel, ensure } = useBylines()
 
-const people = computed(() => [props.lead, ...(props.co ?? [])])
+const people = computed(() => [
+  props.self ? { display_name: t('instructor.workspace.you') } : props.lead,
+  ...(props.co ?? []),
+])
 watch(people, list => { if (!props.teaching) void ensure(list) }, { immediate: true })
 
 const team = computed(() => byline(people.value, props.role, !props.teaching))
@@ -82,15 +87,32 @@ function open(event: MouseEvent) {
     data-testid="person-byline"
     @click="open"
   >
-    <span v-if="!bare" class="person-byline__avatar" aria-hidden="true">
-      <FolioArtworkSvg v-if="teaching && lead?.did && initial" :seed="lead.did" aspect="square" :grain="false" class="person-byline__folio" />
+    <component
+      :is="teachingTo ? 'RouterLink' : 'span'"
+      v-if="!bare"
+      :to="teachingTo"
+      class="person-byline__avatar"
+      :class="{ 'person-byline__target': teachingTo }"
+      :aria-hidden="teachingTo ? undefined : true"
+      :aria-label="teachingTo ? $t('profile.teaches.avatarLink', { instructor: full }) : undefined"
+      @click="teachingTo && $event.stopPropagation()"
+    >
+      <FolioArtworkSvg v-if="teaching && lead?.did" :seed="lead.did" aspect="square" :grain="false" class="person-byline__folio" />
       <span v-else-if="initial">{{ initial }}</span>
       <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="3.5" /><path d="M5 21v-1.5a7 7 0 0 1 14 0V21" /></svg>
       <PresenceDot v-if="dot" :state="dot" size="xs" />
-    </span>
+    </component>
     <PresenceDot v-if="bare && dot" :state="dot" size="sm" inline />
-    <span v-if="!path" class="sr-only">{{ full }}</span>
-    <span class="person-byline__text descender-room" aria-hidden="true">{{ text }}</span>
+    <span v-if="!path && !teachingTo" class="sr-only">{{ full }}</span>
+    <component
+      :is="teachingTo ? 'RouterLink' : 'span'"
+      :to="teachingTo"
+      class="person-byline__text descender-room"
+      :class="{ 'person-byline__target': teachingTo }"
+      :aria-hidden="teachingTo ? undefined : true"
+      :aria-label="teachingTo ? full : undefined"
+      @click="teachingTo && $event.stopPropagation()"
+    >{{ text }}</component>
   </component>
 </template>
 
@@ -122,8 +144,9 @@ function open(event: MouseEvent) {
   width: 1.375rem;
   height: 1.375rem;
   border-radius: 50%;
-  background: linear-gradient(135deg, var(--app-primary), var(--app-accent));
-  color: white;
+  background: var(--app-primary);
+  color: var(--app-primary-foreground);
+  color: contrast-color(var(--app-primary));
   display: flex;
   align-items: center;
   justify-content: center;
@@ -131,6 +154,21 @@ function open(event: MouseEvent) {
   position: relative;
   font-size: 0.5rem;
   font-weight: 700;
+}
+
+.person-byline__target {
+  position: relative;
+  z-index: 1;
+}
+
+.person-byline__target:focus-visible {
+  outline: 2px solid var(--app-primary-ink);
+  outline-offset: 2px;
+}
+
+.person-byline__text.person-byline__target:hover {
+  color: var(--app-primary-ink);
+  text-decoration: underline;
 }
 
 .person-byline__avatar svg {
