@@ -283,7 +283,17 @@ jobs:
     # over in minutes.
     runs-on: macos-15
     timeout-minutes: 90
+    env:
+      # Keep the workspace release profile's panic, strip and opt-level, but
+      # swap fat LTO with one codegen unit for thin LTO across eight units to
+      # shorten cold native builds. Set on the job so the cargo run that the
+      # Xcode build phase spawns inherits it; other workflows keep fat LTO.
+      CARGO_PROFILE_RELEASE_LTO: thin
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "8"
     steps:
+      - name: Record job start
+        run: echo "MOBILE_JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+
       - name: Select Xcode 26.3
         # App Store Connect requires the iOS 26 SDK or later for
         # uploads. The runner default is Xcode 16.x → iOS 18.5 SDK,
@@ -317,10 +327,16 @@ jobs:
           toolchain: 1.91.0
           targets: aarch64-apple-ios,aarch64-apple-ios-sim
 
+      # The Cargo workspace is the repository root, so Xcode's cargo builds
+      # into alexandria/target. Debugging exports build for the simulator and
+      # signed exports for devices, so each keeps its own cache.
       - name: Cache Rust artifacts
+        id: rust-cache
         uses: swatinem/rust-cache@49a0bdc70d2e1b713ca9e2869b211fcce03d3c1c # v2
         with:
-          workspaces: alexandria/src-tauri -> target
+          workspaces: alexandria -> target
+          key: mobile-release-ios-${{ inputs.ios_export_method == 'debugging' && 'aarch64-sim' || 'aarch64' }}
+          cache-on-failure: true
 
       - name: Setup Node.js
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
@@ -581,7 +597,11 @@ jobs:
           print(f"patched {count} build configuration(s) to manual signing")
           PY
 
+      - name: Record native build start
+        run: echo "MOBILE_BUILD_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+
       - name: Build iOS artifacts
+        id: build-debug
         if: inputs.ios_export_method == 'debugging'
         working-directory: alexandria
         env:
@@ -596,6 +616,7 @@ jobs:
       # cloud signing, which cannot see the installed profile. APPLE_DEVELOPMENT_
       # TEAM must be set or signing resolves to "Apple Distribution: (unset)".
       - name: Build signed iOS artifacts
+        id: build-signed
         if: inputs.ios_export_method != 'debugging'
         working-directory: alexandria
         env:
@@ -607,6 +628,28 @@ jobs:
           # provisioning profile".
         run: |
           npx tauri ios build ${{ inputs.mode == 'validate' && inputs.dev_seeding && '--features dev-seeding' || '' }} --config src-tauri/tauri.ios.conf.json --export-method "${IOS_EXPORT_METHOD}"
+
+      - name: Summarise iOS build time
+        if: always() && env.MOBILE_BUILD_STARTED_AT != ''
+        env:
+          PLATFORM: iOS (${{ inputs.ios_export_method == 'debugging' && 'aarch64-sim' || format('aarch64, {0}', inputs.ios_export_method) }})
+          BUILD_OUTCOME: ${{ steps.build-debug.outcome != 'skipped' && steps.build-debug.outcome || steps.build-signed.outcome }}
+          RUST_CACHE_HIT: ${{ steps.rust-cache.outputs.cache-hit }}
+        run: |
+          now=$(date +%s)
+          fmt() { printf '%dm %02ds' $(($1 / 60)) $(($1 % 60)); }
+          {
+            echo "### ${PLATFORM} build time"
+            echo ""
+            echo "| Measure | Value |"
+            echo "|---|---|"
+            echo "| Native build (Rust + Xcode + packaging) | $(fmt $((now - MOBILE_BUILD_STARTED_AT))) |"
+            echo "| Setup before the build | $(fmt $((MOBILE_BUILD_STARTED_AT - MOBILE_JOB_STARTED_AT))) |"
+            echo "| Job so far | $(fmt $((now - MOBILE_JOB_STARTED_AT))) |"
+            echo "| Build outcome | ${BUILD_OUTCOME} |"
+            echo "| Rust cache exact hit | ${RUST_CACHE_HIT:-false} |"
+            echo "| Release profile | lto=${CARGO_PROFILE_RELEASE_LTO}, codegen-units=${CARGO_PROFILE_RELEASE_CODEGEN_UNITS} |"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload iOS validation artifacts
         if: inputs.mode == 'validate'
@@ -676,7 +719,16 @@ jobs:
       CARGO_TARGET_DIR: /mnt/target
       TMPDIR: /mnt/tmp
       GRADLE_USER_HOME: /mnt/gradle
+      # Keep the workspace release profile's panic, strip and opt-level, but
+      # swap fat LTO with one codegen unit for thin LTO across eight units to
+      # shorten cold native builds. Set on the job so the cargo run that the
+      # Gradle build phase spawns inherits it; other workflows keep fat LTO.
+      CARGO_PROFILE_RELEASE_LTO: thin
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "8"
     steps:
+      - name: Record job start
+        run: echo "MOBILE_JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+
       - name: Free Linux disk space
         run: |
           sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
@@ -694,6 +746,14 @@ jobs:
         with:
           path: alexandria
           ref: ${{ env.BUILD_REF }}
+
+      # Cargo builds in /mnt/target (CARGO_TARGET_DIR) for disk space, while
+      # rust-cache saves the workspace target dir. Bind-mount one onto the
+      # other so the cache holds what the build produced.
+      - name: Mount /mnt/target onto alexandria/target
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/alexandria/target"
+          sudo mount --bind /mnt/target "$GITHUB_WORKSPACE/alexandria/target"
 
       - name: Install Firebase configuration for the Android release
         if: inputs.mode == 'release'
@@ -772,9 +832,12 @@ jobs:
           targets: aarch64-linux-android
 
       - name: Cache Rust artifacts
+        id: rust-cache
         uses: swatinem/rust-cache@49a0bdc70d2e1b713ca9e2869b211fcce03d3c1c # v2
         with:
-          workspaces: alexandria/src-tauri -> target
+          workspaces: alexandria -> target
+          key: mobile-release-android-aarch64
+          cache-on-failure: true
 
       - name: Setup Node.js
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
@@ -903,7 +966,11 @@ jobs:
           echo "ANDROID_NDK_RANLIB=$NDK_BIN/llvm-ranlib" >> $GITHUB_ENV
           echo "ANDROID_NDK_STRIP=$NDK_BIN/llvm-strip" >> $GITHUB_ENV
 
+      - name: Record native build start
+        run: echo "MOBILE_BUILD_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+
       - name: Build Android artifacts
+        id: build-android
         working-directory: alexandria
         env:
           ANDROID_NDK_HOME: ${{ env.ANDROID_NDK_HOME }}
@@ -939,6 +1006,28 @@ jobs:
             "CFLAGS_aarch64_linux_android=${ANDROID_AARCH64_CFLAGS}" \
             "CFLAGS_aarch64-linux-android=${ANDROID_AARCH64_CFLAGS}" \
             npx tauri android build ${{ inputs.mode == 'validate' && inputs.dev_seeding && '--features dev-seeding' || '' }} --target aarch64 --config src-tauri/tauri.android.conf.json
+
+      - name: Summarise Android build time
+        if: always() && env.MOBILE_BUILD_STARTED_AT != ''
+        env:
+          PLATFORM: Android (aarch64)
+          BUILD_OUTCOME: ${{ steps.build-android.outcome }}
+          RUST_CACHE_HIT: ${{ steps.rust-cache.outputs.cache-hit }}
+        run: |
+          now=$(date +%s)
+          fmt() { printf '%dm %02ds' $(($1 / 60)) $(($1 % 60)); }
+          {
+            echo "### ${PLATFORM} build time"
+            echo ""
+            echo "| Measure | Value |"
+            echo "|---|---|"
+            echo "| Native build (Rust + Gradle + packaging) | $(fmt $((now - MOBILE_BUILD_STARTED_AT))) |"
+            echo "| Setup before the build | $(fmt $((MOBILE_BUILD_STARTED_AT - MOBILE_JOB_STARTED_AT))) |"
+            echo "| Job so far | $(fmt $((now - MOBILE_JOB_STARTED_AT))) |"
+            echo "| Build outcome | ${BUILD_OUTCOME} |"
+            echo "| Rust cache exact hit | ${RUST_CACHE_HIT:-false} |"
+            echo "| Release profile | lto=${CARGO_PROFILE_RELEASE_LTO}, codegen-units=${CARGO_PROFILE_RELEASE_CODEGEN_UNITS} |"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Test native push availability and cold notification actions
         working-directory: alexandria/src-tauri/gen/android
