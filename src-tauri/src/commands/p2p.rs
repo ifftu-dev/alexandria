@@ -234,7 +234,10 @@ pub async fn p2p_start(app: AppHandle, state: State<'_, AppState>) -> Result<Str
                                 // Follow them under that session only; a
                                 // switch in between drops them.
                                 if let Ok(lease) = operations_for_sync.admit(&session) {
-                                    crate::commands::settings::emit_changed(&app_for_guardian, None);
+                                    crate::commands::settings::emit_changed(
+                                        &app_for_guardian,
+                                        None,
+                                    );
                                     crate::commands::settings::after_change(
                                         &app_for_guardian,
                                         lease,
