@@ -883,6 +883,7 @@ export interface Enrollment {
   updated_at: string
   /** The lesson last opened in this enrolment, on any of the learner's devices. */
   last_element_id: string | null
+  last_activity_at?: string | null
 }
 
 /** Length of a course or tutorial and the learner's progress through it by

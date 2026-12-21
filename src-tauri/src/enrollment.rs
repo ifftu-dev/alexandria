@@ -59,14 +59,20 @@ pub enum EnrollmentError {
     Database(#[from] rusqlite::Error),
 }
 
-// Order by most recent learner activity so the dashboard "pick up where
-// you left off" card surfaces the course/tutorial the user last
-// viewed/progressed. Activity is the latest element_progress.updated_at
-// (written whenever an element is opened or completed); enrollments with
-// no progress yet fall back to enrolled_at.
-const LAST_ACTIVITY: &str = "COALESCE(\
-    (SELECT MAX(ep.updated_at) FROM element_progress ep \
-     WHERE ep.enrollment_id = enrollments.id), enrolled_at)";
+// Bookmarks also capture revisits to lessons that already have progress.
+const LESSON_ACTIVITY: &str = "(SELECT max(strftime('%Y-%m-%dT%H:%M:%fZ', activity_at))
+    FROM (
+        SELECT updated_at AS activity_at FROM enrollment_bookmarks b
+        WHERE b.id = enrollments.id AND b.element_id IS NOT NULL
+        UNION ALL
+        SELECT updated_at FROM element_progress ep WHERE ep.enrollment_id = enrollments.id
+    ))";
+
+fn activity_order() -> String {
+    format!(
+        "COALESCE({LESSON_ACTIVITY}, strftime('%Y-%m-%dT%H:%M:%fZ', enrolled_at)) DESC, id DESC"
+    )
+}
 
 /// The learner's enrolments, optionally with one status, most recently
 /// active first.
@@ -74,18 +80,21 @@ pub fn list(
     db: &crate::db::Database,
     status: Option<String>,
 ) -> Result<Vec<Enrollment>, EnrollmentError> {
+    let order = activity_order();
     let (sql, param_values): (String, Vec<Box<dyn rusqlite::types::ToSql>>) = if let Some(ref s) =
         status
     {
         (
                 format!(
-                    "SELECT {ENROLLMENT_COLUMNS} FROM enrollments WHERE status = ?1 ORDER BY {LAST_ACTIVITY} DESC"
+                    "SELECT {ENROLLMENT_COLUMNS}, {LESSON_ACTIVITY} FROM enrollments WHERE status = ?1 ORDER BY {order}"
                 ),
                 vec![Box::new(s.clone())],
             )
     } else {
         (
-            format!("SELECT {ENROLLMENT_COLUMNS} FROM enrollments ORDER BY {LAST_ACTIVITY} DESC"),
+            format!(
+                "SELECT {ENROLLMENT_COLUMNS}, {LESSON_ACTIVITY} FROM enrollments ORDER BY {order}"
+            ),
             vec![],
         )
     };
@@ -172,7 +181,9 @@ fn get(db: &crate::db::Database, id: &str) -> Result<Option<Enrollment>, Enrollm
     Ok(db
         .conn()
         .query_row(
-            &format!("SELECT {ENROLLMENT_COLUMNS} FROM enrollments WHERE id = ?1"),
+            &format!(
+                "SELECT {ENROLLMENT_COLUMNS}, {LESSON_ACTIVITY} FROM enrollments WHERE id = ?1"
+            ),
             params![id],
             enrollment_from_row,
         )
@@ -196,6 +207,7 @@ fn enrollment_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Enrollment> 
         status: row.get(7)?,
         updated_at: row.get(8)?,
         last_element_id: row.get(9)?,
+        last_activity_at: row.get(10)?,
     })
 }
 
@@ -285,7 +297,7 @@ pub fn resume_lesson(
         .query_row(
             &format!(
                 "SELECT id, (SELECT b.element_id FROM enrollment_bookmarks b WHERE b.id = enrollments.id) FROM enrollments WHERE course_id = ?1 \
-                 ORDER BY {LAST_ACTIVITY} DESC LIMIT 1"
+                 ORDER BY {} LIMIT 1", activity_order()
             ),
             params![course_id],
             |row| Ok((row.get(0)?, row.get(1)?)),
@@ -368,8 +380,7 @@ fn write_bookmark(
         "INSERT INTO enrollment_bookmarks(id, element_id, updated_at)
          VALUES (?1, ?2, strftime('%Y-%m-%d %H:%M:%f','now'))
          ON CONFLICT(id) DO UPDATE SET element_id=excluded.element_id,
-             updated_at=max(excluded.updated_at, strftime('%Y-%m-%d %H:%M:%f', enrollment_bookmarks.updated_at, '+0.001 seconds'))
-         WHERE element_id IS NOT excluded.element_id",
+             updated_at=max(excluded.updated_at, strftime('%Y-%m-%d %H:%M:%f', enrollment_bookmarks.updated_at, '+0.001 seconds'))",
         params![enrollment_id, element_id],
     )
 }
@@ -408,11 +419,12 @@ pub fn save_reading_position(
                  SELECT 1 FROM element_progress
                  WHERE element_id = ?2 AND status = 'completed' AND enrollment_id = (
                      SELECT id FROM enrollments WHERE course_id = ?1
-                     ORDER BY {LAST_ACTIVITY} DESC LIMIT 1
+                     ORDER BY {} LIMIT 1
                  )
              )
              ON CONFLICT(course_id, element_id) DO UPDATE SET
-                 scroll_top = excluded.scroll_top, updated_at = datetime('now')"
+                 scroll_top = excluded.scroll_top, updated_at = datetime('now')",
+            activity_order()
         ),
         params![course_id, element_id, scroll_top],
     )?;
@@ -1234,6 +1246,40 @@ mod tests {
             record_last_lesson(&db, "missing", "l1"),
             Err(EnrollmentError::NotEnrolled)
         ));
+    }
+
+    #[test]
+    fn reopening_a_lesson_makes_its_enrolment_the_most_recent() {
+        let db = test_db();
+        let first = course_with_three_lessons(&db);
+        db.conn()
+            .execute_batch(
+                "INSERT INTO courses (id, title, author_address) VALUES ('c2', 'Other', 'stake_test1u');
+                 INSERT INTO course_chapters (id, course_id, title, position) VALUES ('c2ch', 'c2', 'Ch', 0);
+                 INSERT INTO course_elements (id, chapter_id, title, element_type, position) VALUES ('c2l1', 'c2ch', 'Only', 'text', 0);
+                 INSERT INTO enrollments (id, course_id, enrolled_at) VALUES ('e2', 'c2', '2000-01-01 00:00:00');",
+            )
+            .unwrap();
+        // The newer enrolment with no lesson activity has no activity time.
+        let rows = list(&db, None).unwrap();
+        assert!(rows.iter().all(|row| row.last_activity_at.is_none()));
+
+        complete(&db, &first, "l1");
+        db.conn()
+            .execute(
+                "UPDATE element_progress SET updated_at = '2001-01-01 00:00:00'",
+                [],
+            )
+            .unwrap();
+        record_last_lesson(&db, "e2", "c2l1").unwrap();
+        assert_eq!(list(&db, None).unwrap()[0].id, "e2");
+
+        // Opening a lesson that already has progress still counts as a visit.
+        record_last_lesson(&db, &first, "l1").unwrap();
+        let rows = list(&db, None).unwrap();
+        assert_eq!(rows[0].id, first);
+        let at = rows[0].last_activity_at.as_deref().unwrap();
+        assert!(at.ends_with('Z') && at > "2001", "{at}");
     }
 
     #[test]
