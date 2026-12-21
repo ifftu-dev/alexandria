@@ -437,6 +437,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let state = crate::profile::lifecycle_tests::state_in(directory.path());
         let db = test_db();
+        crate::db::bundled::install_foundation(db.conn()).unwrap();
         db.conn().execute(
             "INSERT INTO local_identity (id, stake_address, payment_address) VALUES (1, 'test-stake', 'test-payment')",
             [],
