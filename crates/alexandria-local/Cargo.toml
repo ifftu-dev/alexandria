@@ -1,0 +1,45 @@
+[package]
+name = "alexandria-local"
+version = "0.1.0"
+description = "Alexandria on-device state shared by the app and the developer CLI: profile vaults, identity wallet derivation and the public profile index"
+license = "AGPL-3.0-or-later"
+edition = "2021"
+rust-version = "1.91.0"
+publish = false
+
+[dependencies]
+alexandria-verify = { path = "../alexandria-verify" }
+aes-gcm = "0.10"
+anyhow = "1"
+argon2 = "0.5"
+bip39 = { version = "2", features = ["rand"] }
+chrono = { version = "0.4", features = ["serde"] }
+ed25519-dalek = { version = "2", features = ["serde", "rand_core", "zeroize"] }
+hex = "0.4"
+hkdf = "0.12"
+hmac = "0.12"
+log = "0.4"
+pallas-addresses = "0.35"
+pallas-crypto = "0.35"
+pallas-wallet = "0.35"
+rand = "0.8"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.10"
+slh-dsa = { version = "0.2.0", default-features = false, features = ["zeroize"] }
+subtle = "2"
+# Family unlock envelopes are written to a temp file and persisted atomically.
+tempfile = "3"
+thiserror = "2"
+tokio = { version = "1", features = ["sync"] }
+uuid = { version = "1", features = ["v4", "serde"] }
+x-wing = { version = "0.1.1", default-features = false, features = ["zeroize"] }
+zeroize = { version = "1", features = ["derive"] }
+
+# Desktop vaults are IOTA Stronghold snapshots; iOS and Android use the
+# portable AES-256-GCM + Argon2id vault behind the same `Keystore` API.
+[target.'cfg(not(any(target_os = "ios", target_os = "android")))'.dependencies]
+iota_stronghold = "2"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt"] }

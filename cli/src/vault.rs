@@ -1,8 +1,9 @@
 //! Vault access — the one place the CLI turns a password into an open
 //! database and, when a command needs to sign, an issuer key.
 //!
-//! Both halves come from `app_lib` rather than being reimplemented here:
-//! `Keystore::open` is a plain synchronous constructor with no Tauri state
+//! Both halves come from the app's own code rather than being reimplemented
+//! here: `Keystore::open` (from `alexandria-local`, which `app_lib`
+//! re-exports) is a plain synchronous constructor with no Tauri state
 //! involved, so the CLI can walk the same path the GUI walks
 //! (`credentials::Issuer::from_keystore`) — Stronghold → mnemonic →
 //! wallet → Ed25519 signing key → `did:key`.
@@ -17,12 +18,9 @@ use std::path::Path;
 use anyhow::{bail, Context, Result};
 use rusqlite::{Connection, OpenFlags};
 
-// `crypto::did` re-exports the pure DID primitives from `alexandria-verify`,
-// so the CLI reaches them through `app_lib` rather than taking a second
-// direct dependency on that crate.
+use alexandria_local::crypto::keystore::Keystore;
+use alexandria_local::crypto::wallet;
 use app_lib::credentials::Issuer;
-use app_lib::crypto::keystore::Keystore;
-use app_lib::crypto::wallet;
 
 use crate::context::ProjectContext;
 

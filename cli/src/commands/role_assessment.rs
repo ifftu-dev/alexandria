@@ -338,7 +338,7 @@ fn run_issue(
     // Issuance signs, so this unlocks Stronghold rather than only the DB.
     let signer = vault::unlock(ctx, password_file)?;
     let now = vault::now_rfc3339();
-    let subject_did = app_lib::crypto::did::Did(subject.to_string());
+    let subject_did = alexandria_verify::did::Did(subject.to_string());
 
     let vc = app_lib::commands::role_assessment::issue_role_credential_impl(
         &signer.conn,

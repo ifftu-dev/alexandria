@@ -161,7 +161,7 @@ fn read_json_arg(path: &Path) -> Result<String> {
 ///
 /// `VerifiableCredential` lives in `alexandria-verify` and reaches us through
 /// `app_lib::domain::vc`; `credentials` only imports it privately.
-fn print_vc_summary(vc: &app_lib::domain::vc::VerifiableCredential) {
+fn print_vc_summary(vc: &alexandria_verify::vc::VerifiableCredential) {
     let class = vc
         .type_
         .iter()
@@ -480,9 +480,9 @@ fn run_verify(bundle_path: &Path, at: Option<&str>) -> Result<()> {
 /// issued by a named organisation, then the suspension state, then, below
 /// the `live` rung, that a second device or person was not ruled out.
 pub(crate) fn trust_summary(
-    view: &app_lib::domain::credential_trust::CredentialTrustView,
+    view: &alexandria_local::credential_trust::CredentialTrustView,
 ) -> String {
-    use app_lib::domain::credential_trust::{
+    use alexandria_local::credential_trust::{
         AttestationOutcome, Platform, Provenance, SuspensionState,
     };
 
@@ -613,7 +613,7 @@ impl VerdictSummary {
 pub(crate) fn verdict_summary(
     report: &app_lib::credentials::bundle::OfflineVerification,
 ) -> VerdictSummary {
-    use app_lib::domain::vc::AcceptanceDecision;
+    use alexandria_verify::vc::AcceptanceDecision;
 
     let mut summary = VerdictSummary {
         total: report.results.len(),
@@ -649,8 +649,8 @@ fn credential_label(id: &str) -> String {
 /// What a pending verification is missing, and the one thing to do about
 /// it, worst first: an issuer this tool cannot identify, status information
 /// not provably the issuer's, missing status information, then anything else.
-fn pending_sentence(reasons: &[app_lib::domain::vc::VerificationPendingReason]) -> String {
-    use app_lib::domain::vc::VerificationPendingReason as P;
+fn pending_sentence(reasons: &[alexandria_verify::vc::VerificationPendingReason]) -> String {
+    use alexandria_verify::vc::VerificationPendingReason as P;
 
     const NEW_SHARE: &str = "Ask the holder for a new share file.";
     const USE_APP: &str = "Check the credential with the Alexandria app.";
@@ -679,9 +679,9 @@ fn pending_sentence(reasons: &[app_lib::domain::vc::VerificationPendingReason]) 
 /// revoked, suspended, expired, then the rest. The match is exhaustive, so a
 /// reason added to the verifier does not compile until it has both.
 fn rejection_reason(
-    reason: app_lib::domain::credential_trust::TrustInvalidReason,
+    reason: alexandria_local::credential_trust::TrustInvalidReason,
 ) -> (u8, &'static str) {
-    use app_lib::domain::credential_trust::TrustInvalidReason as R;
+    use alexandria_local::credential_trust::TrustInvalidReason as R;
     match reason {
         R::InvalidSignature => (0, "The signature does not match the issuer's key."),
         R::IssuerUnresolved => (
@@ -725,10 +725,10 @@ fn rejection_reason(
 /// reasons are the trust view's classification, which the verifier derives
 /// from the result's checks under the default policy.
 fn rejection_sentence(
-    result: &app_lib::domain::vc::VerificationResult,
-    view: Option<&app_lib::domain::credential_trust::CredentialTrustView>,
+    result: &alexandria_verify::vc::VerificationResult,
+    view: Option<&alexandria_local::credential_trust::CredentialTrustView>,
 ) -> String {
-    use app_lib::domain::credential_trust::{
+    use alexandria_local::credential_trust::{
         AttestationOutcome, CredentialTrust, TrustInvalidReason as R,
     };
 
@@ -768,7 +768,7 @@ mod tests {
     fn view(
         provenance: serde_json::Value,
         suspension: &str,
-    ) -> app_lib::domain::credential_trust::CredentialTrustView {
+    ) -> alexandria_local::credential_trust::CredentialTrustView {
         serde_json::from_value(serde_json::json!({
             "trust": { "state": "invalid", "reasons": ["suspended"] },
             "provenance": provenance,
@@ -839,7 +839,7 @@ mod tests {
             if rung != "live" {
                 not_checked.push(line);
             }
-            serde_json::from_value::<app_lib::domain::credential_trust::CredentialTrustView>(
+            serde_json::from_value::<alexandria_local::credential_trust::CredentialTrustView>(
                 serde_json::json!({
                     "trust": { "state": "invalid", "reasons": ["suspended"] },
                     "provenance": { "kind": "organisation", "name": "Org Ltd", "domain": "org.example" },
@@ -871,7 +871,7 @@ mod tests {
         id: &str,
         decision: &str,
         overrides: serde_json::Value,
-    ) -> app_lib::domain::vc::VerificationResult {
+    ) -> alexandria_verify::vc::VerificationResult {
         let mut value = serde_json::json!({
             "credentialId": id,
             "validSignature": true,
@@ -890,7 +890,7 @@ mod tests {
     }
 
     /// A trust view classifying a credential as `trust`.
-    fn trust(trust: serde_json::Value) -> app_lib::domain::credential_trust::CredentialTrustView {
+    fn trust(trust: serde_json::Value) -> alexandria_local::credential_trust::CredentialTrustView {
         serde_json::from_value(serde_json::json!({
             "trust": trust,
             "provenance": null,
@@ -904,8 +904,8 @@ mod tests {
 
     fn report(
         entries: Vec<(
-            app_lib::domain::vc::VerificationResult,
-            app_lib::domain::credential_trust::CredentialTrustView,
+            alexandria_verify::vc::VerificationResult,
+            alexandria_local::credential_trust::CredentialTrustView,
         )>,
     ) -> app_lib::credentials::bundle::OfflineVerification {
         let (results, trust): (Vec<_>, Vec<_>) = entries.into_iter().unzip();
@@ -922,8 +922,8 @@ mod tests {
     fn valid(
         id: &str,
     ) -> (
-        app_lib::domain::vc::VerificationResult,
-        app_lib::domain::credential_trust::CredentialTrustView,
+        alexandria_verify::vc::VerificationResult,
+        alexandria_local::credential_trust::CredentialTrustView,
     ) {
         (
             result(id, "accept", serde_json::json!({})),
@@ -938,8 +938,8 @@ mod tests {
         id: &str,
         reasons: &[&str],
     ) -> (
-        app_lib::domain::vc::VerificationResult,
-        app_lib::domain::credential_trust::CredentialTrustView,
+        alexandria_verify::vc::VerificationResult,
+        alexandria_local::credential_trust::CredentialTrustView,
     ) {
         (
             result(
@@ -956,8 +956,8 @@ mod tests {
         flags: serde_json::Value,
         reasons: &[&str],
     ) -> (
-        app_lib::domain::vc::VerificationResult,
-        app_lib::domain::credential_trust::CredentialTrustView,
+        alexandria_verify::vc::VerificationResult,
+        alexandria_local::credential_trust::CredentialTrustView,
     ) {
         (
             result(id, "reject", flags),
@@ -1045,13 +1045,12 @@ mod tests {
 
     /// Every reason the verifier can give, read from the names its JSON
     /// accepts, so a reason added to the library is covered here unasked.
-    fn every_rejection_reason() -> Vec<app_lib::domain::credential_trust::TrustInvalidReason> {
-        let refusal =
-            serde_json::from_value::<app_lib::domain::credential_trust::TrustInvalidReason>(
-                serde_json::json!("?"),
-            )
-            .unwrap_err()
-            .to_string();
+    fn every_rejection_reason() -> Vec<alexandria_local::credential_trust::TrustInvalidReason> {
+        let refusal = serde_json::from_value::<
+            alexandria_local::credential_trust::TrustInvalidReason,
+        >(serde_json::json!("?"))
+        .unwrap_err()
+        .to_string();
         let names = refusal
             .split("expected one of ")
             .nth(1)
@@ -1070,7 +1069,7 @@ mod tests {
     /// sentence; the order starts as the verdicts table does.
     #[test]
     fn every_rejection_reason_has_its_own_place_and_sentence() {
-        use app_lib::domain::credential_trust::TrustInvalidReason as R;
+        use alexandria_local::credential_trust::TrustInvalidReason as R;
 
         let every = every_rejection_reason();
         assert!(every.len() >= 17, "read {} reasons", every.len());

@@ -10,7 +10,8 @@ pub mod course_staff;
 pub mod course_timing;
 pub mod credential_anchor;
 pub mod credential_share;
-pub mod credential_trust;
+// Shared with the CLI through `alexandria-local`.
+pub use alexandria_local::credential_trust;
 pub mod enrollment;
 pub mod evidence;
 pub mod family_planner;

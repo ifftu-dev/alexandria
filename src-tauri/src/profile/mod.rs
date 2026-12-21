@@ -24,7 +24,8 @@
 //! display name, avatar, accent color, and timestamps — never keys, DIDs,
 //! stake addresses, or other cryptographically identifying material.
 
-pub mod index;
+// The public index lives in `alexandria-local`, shared with the CLI.
+pub use alexandria_local::profile::index;
 pub mod legacy_layout;
 pub mod manager;
 pub(crate) mod operations;

@@ -19,7 +19,7 @@ pub(super) fn exists(dir: &Path) -> std::io::Result<bool> {
     dir.join(FILENAME).try_exists()
 }
 
-pub(crate) fn random_vault_password() -> Zeroizing<String> {
+pub fn random_vault_password() -> Zeroizing<String> {
     let mut bytes = Zeroizing::new([0u8; 32]);
     OsRng.fill_bytes(bytes.as_mut());
     Zeroizing::new(hex::encode(bytes.as_slice()))
@@ -52,14 +52,14 @@ fn decode_mode(byte: u8) -> Result<UnlockMode> {
     })
 }
 
-pub(crate) fn picker_mode(dir: &Path) -> Result<UnlockMode> {
+pub fn picker_mode(dir: &Path) -> Result<UnlockMode> {
     use std::io::Read;
     let mut byte = [0];
     std::fs::File::open(dir.join(FILENAME))?.read_exact(&mut byte)?;
     decode_mode(byte[0])
 }
 
-pub(crate) fn read(dir: &Path, password: &str) -> Result<Option<(UnlockMode, Zeroizing<String>)>> {
+pub fn read(dir: &Path, password: &str) -> Result<Option<(UnlockMode, Zeroizing<String>)>> {
     let bytes = match std::fs::read(dir.join(FILENAME)) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         result => result?,
@@ -75,13 +75,13 @@ pub(crate) fn read(dir: &Path, password: &str) -> Result<Option<(UnlockMode, Zer
     Ok(Some((mode, Zeroizing::new(String::from_utf8(plaintext)?))))
 }
 
-pub(crate) struct PreparedUnlock {
+pub struct PreparedUnlock {
     file: tempfile::NamedTempFile,
     destination: PathBuf,
 }
 
 impl PreparedUnlock {
-    pub(crate) fn commit(self) -> Result<()> {
+    pub fn commit(self) -> Result<()> {
         self.file.persist(self.destination)?;
         Ok(())
     }
@@ -103,11 +103,11 @@ fn prepare(dir: &Path, mode: UnlockMode, password: &str, inner: &str) -> Result<
     })
 }
 
-pub(crate) fn install(dir: &Path, mode: UnlockMode, password: &str, inner: &str) -> Result<()> {
+pub fn install(dir: &Path, mode: UnlockMode, password: &str, inner: &str) -> Result<()> {
     prepare(dir, mode, password, inner)?.commit()
 }
 
-pub(crate) fn prepare_handover(
+pub fn prepare_handover(
     dir: &Path,
     current: &str,
     mode: UnlockMode,

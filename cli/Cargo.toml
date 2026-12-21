@@ -32,24 +32,32 @@ rand_distr = "0.4"
 blake2 = "0.10"
 blake3 = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
-# Must stay on the same major as src-tauri's ed25519-dalek: the CLI passes
-# `SigningKey`s to and from app_lib (governance signing, the vault's
-# `Issuer`), so the two crates have to agree on the type. Cargo unifies them
-# through the workspace lock.
+# Must stay on the same major as the workspace's ed25519-dalek. The CLI passes
+# `SigningKey`s to and from app_lib (the vault's `Issuer`), alexandria-local
+# (wallet derivation) and alexandria-verify (governance signing), so every
+# crate has to agree on the type. Cargo unifies them through the workspace lock.
 ed25519-dalek = { version = "2", features = ["serde", "rand_core"] }
 clap_complete = "4"
 ratatui = { version = "0.30.2", default-features = false, features = ["crossterm", "underline-color"] }
 crossterm = "0.29"
 
-# `alexandria credentials` shares its functions with the Tauri backend so
-# `credentials::store::list`, `credentials::bundle::export` and
-# `credentials::bundle::verify_offline` stay one source of truth. The package
-# name in src-tauri/Cargo.toml is `alexandria-node`; the [lib] name is
-# `app_lib`, which is what we use for imports (`app_lib::credentials`). This
-# pulls in the full app_lib transitive tree (pallas, iroh, libp2p…) which
-# slows CLI builds, but it's the correctness vs ergonomics trade we're
-# explicitly making per the `alexandria credentials` design.
+# The Tauri backend (package `alexandria-node`, imported as `app_lib`) is still
+# linked for everything that touches the profile database or the network
+# profile. That covers credential storage, issuing, status changes, bundles and
+# imports, role assessments, presentation checks, schema migrations, the
+# network gate on the profile index and the issuer key (`credentials::Issuer`).
+# Those functions depend on the database, Sentinel and Cardano anchoring code,
+# so the CLI shares them rather than reimplementing them. This pulls in the full
+# app_lib tree (pallas, iroh, libp2p and more) and slows CLI builds.
 alexandria-node = { path = "../src-tauri" }
+# DID, credential and governance-certificate types, straight from the shared
+# verifier rather than through app_lib's re-exports.
+alexandria-verify = { path = "../crates/alexandria-verify" }
+# The vault (keystore and family unlock), wallet derivation, the public profile
+# index and profile paths, and the credential trust view. app_lib re-exports
+# the same modules, so the app and the CLI run one implementation without the
+# app runtime.
+alexandria-local = { path = "../crates/alexandria-local" }
 
 [dev-dependencies]
 tempfile = "3"

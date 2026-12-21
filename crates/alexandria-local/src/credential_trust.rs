@@ -1,17 +1,18 @@
 //! What the app's credential views state about a credential's trust.
 //!
 //! Mirrors `CredentialTrustView` and its parts in `src/types/index.ts`. Built
-//! by [`crate::credentials::trust::trust_view`]; the frontend only renders it.
+//! by the app's `credentials::trust::trust_view`; the frontend and the CLI
+//! only render it. `app_lib` re-exports this module as
+//! `domain::credential_trust`.
 
 use serde::{Deserialize, Serialize};
 
 pub use alexandria_verify::attestation::{AttestationOutcome, Platform};
+use alexandria_verify::coverage::CoverageStatement;
 use alexandria_verify::did::Did;
 use alexandria_verify::org::OrganisationBacking;
 pub use alexandria_verify::trust::{CredentialTrust, TrustInvalidReason};
 use alexandria_verify::vc::VerificationPendingReason;
-
-use crate::sentinel::scoring::CoverageStatement;
 
 /// A credential's trust, as the credential detail and bundle views state it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

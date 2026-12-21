@@ -283,7 +283,7 @@ impl Keystore {
         Ok(())
     }
 
-    pub(crate) fn clear_secrets(&mut self) -> Result<(), KeystoreError> {
+    pub fn clear_secrets(&mut self) -> Result<(), KeystoreError> {
         // Zeroize first: a failed Stronghold clear leaves this keystore in
         // shared state, and it must not keep the password alive there.
         self.password.zeroize();

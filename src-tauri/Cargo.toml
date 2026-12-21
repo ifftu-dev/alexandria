@@ -112,9 +112,8 @@ percent-encoding = "2"
 
 # Cryptography (always available — needed for wallet on all platforms)
 ed25519-dalek = { version = "2", features = ["serde", "rand_core", "zeroize"] }
-# Post-quantum reserve (SLH-DSA-SHA2-192s, FIPS 205) and hybrid sealing (X-Wing) keys
-# derived from the recovery phrase and committed in the `did:peer:4` identity document.
-slh-dsa = { version = "0.2.0", default-features = false, features = ["zeroize"] }
+# Hybrid sealing (X-Wing) keys; identity key derivation (incl. the SLH-DSA reserve)
+# lives in `alexandria-local`'s wallet.
 x-wing = { version = "0.1.1", default-features = false, features = ["zeroize"] }
 blake2 = "0.10"
 sha2 = "0.10"
@@ -186,6 +185,8 @@ thiserror = "2"
 alexandria-verify = { path = "../crates/alexandria-verify", features = ["attestation"] }
 alexandria-update-sign = { path = "../crates/alexandria-update-sign" }
 alexandria-decisions = { path = "../crates/alexandria-decisions" }
+# Profile vaults, wallet derivation and the public profile index, shared with the CLI.
+alexandria-local = { path = "../crates/alexandria-local" }
 alexandria-learning-contracts = { path = "../crates/alexandria-learning-contracts" }
 alexandria-personhood = { path = "../crates/alexandria-personhood", optional = true }
 alexandria-ai = { path = "../crates/alexandria-ai" }
@@ -297,9 +298,6 @@ x11rb = { version = "0.13", features = ["xinput"] }
 
 # ── Desktop-only dependencies ────────────────────────────────────────
 [target.'cfg(not(any(target_os = "ios", target_os = "android")))'.dependencies]
-# Secure secret storage (IOTA Stronghold encrypted vault — desktop uses this instead of portable)
-iota_stronghold = "2"
-
 # Single-instance: on Windows/Linux a deep link launches a second process with
 # the URL in argv; this forwards it to the running instance (macOS delivers
 # deep links natively via on_open_url, no second process). Desktop-only.
