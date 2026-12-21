@@ -166,6 +166,9 @@ function endSwipe(event: TouchEvent) {
             </RouterLink>
           </div>
         </article>
+        <template v-if="stacked">
+          <div v-for="slot in size - visible.length" :key="`slot-${slot}`" class="resume-slot" aria-hidden="true" />
+        </template>
       </div>
     </template>
     <slot v-else />
@@ -227,16 +230,24 @@ function endSwipe(event: TouchEvent) {
 
 /* Stacked beside expanded metrics: compact rows split by a hairline in the
    panel's own text colour, each with its own Resume. */
-.resume-list--stacked { margin-block: 0 auto; }
+.resume-list--stacked { flex: 1; margin-block: 0; }
+/* Rows share the panel's height in equal slots, and empty slots keep one or
+   two courses at the size they would have among three. */
+.resume-card--row, .resume-slot { flex: 1 1 0; }
+/* The outer tracks pad each row (0.55rem + the 0.15rem gap) as content, so
+   empty slots grow by the same share as a row. */
 .resume-card--row {
+  align-content: center;
   grid-template-columns: clamp(4rem, 22%, 5.5rem) minmax(0, 1fr) auto;
+  grid-template-rows: 0.55rem auto auto auto 0.55rem;
   grid-template-areas:
+    ". . ."
     "cover body action"
     "cover progress action"
-    "cover active action";
+    "cover active action"
+    ". . .";
   align-items: center;
   gap: 0.15rem 0.75rem;
-  padding-block: 0.7rem;
 }
 .resume-card--row + .resume-card--row {
   border-top: 1px solid color-mix(in srgb, currentColor 24%, transparent);
