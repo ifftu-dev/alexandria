@@ -1342,7 +1342,11 @@ async function loadHome() {
   }
   .home-cards--row > .home-cards__item {
     flex: 0 0 min(15rem, 78%);
+    height: auto;
     scroll-snap-align: start;
+  }
+  .home-cards--row > .home-cards__item :deep(.home-card__title) {
+    min-block-size: 2lh;
   }
   .home-cards--row > .home-cards__gap {
     display: block;
