@@ -168,7 +168,7 @@
       },
       "learnerSwitchTeach": {
         "title": "Aprender o enseñar",
-        "body": "Cambia a Instructor para crear cursos y dirigir aulas. Cada modo tiene su propia barra lateral."
+        "body": "Cambia a Instructor para crear cursos y dirigir clases. Cada modo tiene su propia barra lateral."
       },
       "learnerSwitchFamily": {
         "title": "Aprender o familia",
@@ -200,7 +200,7 @@
       },
       "instructorNew": {
         "title": "Empieza algo nuevo",
-        "body": "Crea un curso, un tutorial o un aula, o programa una sesión de tutoría."
+        "body": "Crea un curso, un tutorial o un clase, o programa una sesión de tutoría."
       },
       "instructorCourses": {
         "title": "Tus cursos",
@@ -211,12 +211,12 @@
         "body": "Entregas y solicitudes que esperan tu revisión."
       },
       "instructorClasses": {
-        "title": "Tus aulas",
+        "title": "Tus clases",
         "body": "Cada clase con sus miembros. Abre una para publicar o programar una sesión."
       },
       "instructorMore": {
         "title": "Todo lo demás",
-        "body": "Aulas, equipo, flujos de trabajo y ajustes."
+        "body": "Clases, equipo, flujos de trabajo y ajustes."
       },
       "instructorSwitch": {
         "title": "Volver a aprender",

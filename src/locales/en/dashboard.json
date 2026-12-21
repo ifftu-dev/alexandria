@@ -14,12 +14,12 @@
     },
     "items": {
       "goal": "Goal",
-      "joinClassroom": "Join a classroom",
+      "joinClassroom": "Join a class",
       "joinTutoring": "Join a tutoring session",
       "discussion": "Discussion",
       "course": "Course",
       "tutorial": "Tutorial",
-      "classroom": "Classroom",
+      "classroom": "Class",
       "tutoringSession": "Tutoring session",
       "proposal": "Proposal"
     }
@@ -53,6 +53,18 @@
       "next": "next: {title} ({length})"
     },
     "stats": {
+      "teaching": "Teaching impact",
+      "teachingTipLabel": "About teaching impact",
+      "teachingTipText": "The combined reputation score for your teaching.",
+      "learning": "Learning impact",
+      "learningTipLabel": "About learning impact",
+      "learningTipText": "The combined reputation score for your learning.",
+      "skills": "Skills proven",
+      "skillsTipLabel": "About skills proven",
+      "skillsTipText": "The number of skills in your skill graph.",
+      "confidence": "Average confidence",
+      "confidenceTipLabel": "About average confidence",
+      "confidenceTipText": "The average confidence in your skills based on credential evidence.",
       "skillsHeading": "Skills & backing",
       "skillGraphCta": "Skill graph →",
       "skillsProvenMeta": "skill proven · {public} public | skills proven · {public} public",
@@ -332,7 +344,7 @@
       },
       "learning": {
         "label": "Learning progress & goals",
-        "desc": "Enrollments, lesson progress, bookmarks, notes, goals, study/reader preferences, workspaces, classrooms, instructor view, and automation rules"
+        "desc": "Enrollments, lesson progress, bookmarks, notes, goals, study/reader preferences, workspaces, classes, instructor view, and automation rules"
       },
       "notifications": {
         "label": "Notifications",

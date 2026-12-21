@@ -21,6 +21,7 @@ vi.mock('@/composables/useSkillBloom', () => ({
   useSkillBloom: () => ({ earned: () => null, aim: () => null, known: () => false, name: () => '' }),
 }))
 vi.mock('vue-router', () => ({
+  onBeforeRouteLeave: vi.fn(),
   useRouter: () => ({ push: mocks.push }),
 }))
 vi.mock('@/composables/useProfiles', () => ({

@@ -34,8 +34,8 @@
     "skillsDesc": "Explora tu mapa de habilidades, habilidades obtenidas y credenciales.",
     "goalsDesc": "Haz seguimiento de metas de aprendizaje y rutas de habilidades.",
     "coursesDesc": "Explora y continúa cursos y tutoriales.",
-    "classroomsDesc": "Únete a aulas y colabora con cohortes.",
-    "tutoringDesc": "Sesiones de tutoría en vivo y horarios de consulta.",
+    "classroomsDesc": "Únete a clases y colabora con cohortes.",
+    "tutoringDesc": "Sesiones de tutoría y horarios de consulta.",
     "homeDesc": "Tu panel de aprendizaje y próximos pasos.",
     "credentialsDesc": "Consulta y comparte tus credenciales verificadas.",
     "notificationsDesc": "Alertas sin leer, invitaciones y actualizaciones.",
@@ -63,13 +63,13 @@
     "skillsIncludedHint": "Las habilidades y credenciales forman parte de tu centro de Metas."
   },
   "sections": {
-    "liveTutoring": "Tutoría en vivo",
-    "classrooms": "Aulas",
+    "liveTutoring": "Tutoría",
+    "classrooms": "Clases",
     "skillGraph": "Mapa de habilidades",
     "viewAllSessions": "Ver todas las sesiones",
-    "viewAllClassrooms": "Ver todas las aulas",
+    "viewAllClassrooms": "Ver todas las clases",
     "noSessions": "Aún no hay sesiones",
-    "noClassrooms": "Aún no hay aulas",
+    "noClassrooms": "Aún no hay clases",
     "memberCount": "sin miembros | {count} miembro | {count} miembros"
   },
   "status": {

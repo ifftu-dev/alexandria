@@ -1,23 +1,23 @@
 {
   "index": {
-    "title": "Classrooms",
+    "title": "Classes",
     "subtitle": "Group spaces for learning together",
-    "loading": "Loading classrooms…",
-    "emptyTitle": "No classrooms yet",
-    "emptyBody": "Create a classroom to start a group learning space, or join one by requesting access.",
-    "createFirst": "Create your first classroom",
+    "loading": "Loading classes…",
+    "emptyTitle": "No classes yet",
+    "emptyBody": "Create a class to start a group learning space, or join one by requesting access.",
+    "createFirst": "Create your first class",
     "pinnedBadge": "Pinned"
   },
   "actions": {
     "create": "Create",
-    "createClassroom": "Create Classroom"
+    "createClassroom": "Create Class"
   },
   "create": {
-    "title": "Create Classroom",
-    "nameLabel": "Classroom name",
+    "title": "Create Class",
+    "nameLabel": "Class name",
     "namePlaceholder": "e.g. Advanced Mathematics",
     "descriptionLabel": "Description",
-    "descriptionPlaceholder": "What is this classroom about?",
+    "descriptionPlaceholder": "What is this class about?",
     "iconLabel": "Icon emoji"
   },
   "members": {
@@ -40,34 +40,34 @@
     "account": "Account"
   },
   "settings": {
-    "title": "Classroom Settings",
+    "title": "Class Settings",
     "inviteCode": "Invite",
     "inviteHint": "Share this invite. Whoever uses it asks to join, and you or a moderator decide.",
     "membersHeading": "Members",
     "kick": "Remove",
     "dangerZone": "Danger Zone",
-    "archiveTitle": "Archive this classroom",
-    "archiveBody": "The classroom will be hidden and can no longer receive messages.",
+    "archiveTitle": "Archive this class",
+    "archiveBody": "The class will be hidden and can no longer receive messages.",
     "archive": "Archive",
-    "leaveTitle": "Leave this classroom",
+    "leaveTitle": "Leave this class",
     "leaveBody": "You will need to request access again to rejoin.",
     "leave": "Leave",
     "confirmKick": "Are you sure you want to remove this member?",
-    "confirmArchive": "Archive this classroom? This cannot be undone.",
-    "confirmLeave": "Leave this classroom?",
+    "confirmArchive": "Archive this class? This cannot be undone.",
+    "confirmLeave": "Leave this class?",
     "personalPreferences": {
-      "title": "Personal classroom preferences",
+      "title": "Personal class preferences",
       "scopeBadge": "Personal preference",
-      "subtitle": "Changes only how this classroom looks for you. Shared classroom rules, channels, and member permissions stay untouched.",
-      "resetAllRoom": "Reset classroom overrides",
+      "subtitle": "Changes only how this class looks for you. Shared class rules, channels, and member permissions stay untouched.",
+      "resetAllRoom": "Reset class overrides",
       "removeOverride": "Remove override",
       "resetDefault": "Reset",
-      "pinLabel": "Pin classroom",
-      "pinHint": "Keep this classroom at the top of your classrooms list.",
+      "pinLabel": "Pin class",
+      "pinHint": "Keep this class at the top of your class list.",
       "compactLabel": "Compact messages",
-      "compactHint": "Use tighter vertical spacing between messages in this classroom.",
+      "compactHint": "Use tighter vertical spacing between messages in this class.",
       "channelTypeLabel": "Default new channel type",
-      "channelTypeHint": "Pre-selects the channel type when you add a channel in this classroom.",
+      "channelTypeHint": "Pre-selects the channel type when you add a channel in this class.",
       "memberPanelLabel": "Show member panel on desktop",
       "memberPanelHint": "Keep the desktop member list open by default on this device.",
       "provenance": {
@@ -78,7 +78,7 @@
     "inviteCopied": "Copied",
     "roleLabel": "Role",
     "details": {
-      "title": "Classroom details",
+      "title": "Class details",
       "hint": "Every member sees these.",
       "saved": "Saved. Members get the change next time they are online.",
       "saveFailed": "Could not save the changes."
@@ -89,9 +89,9 @@
       "find": "Find a person",
       "action": "Invite",
       "copyLink": "Copy an invite",
-      "copied": "Invite copied. Send it to anyone you want in this classroom.",
+      "copied": "Invite copied. Send it to anyone you want in this class.",
       "copiedFor": "Invite copied. Send it to {name}.",
-      "message": "Join my classroom “{name}” on Alexandria. Choose “{join}” and paste this invite: {invite}"
+      "message": "Join my class “{name}” on Alexandria. Choose “{join}” and paste this invite: {invite}"
     }
   },
   "nav": {
@@ -129,7 +129,7 @@
   "join": {
     "open": "Join with an invite",
     "title": "Join with an invite",
-    "hint": "Paste the invite someone shared with you. The classroom's owner or a moderator will let you in.",
+    "hint": "Paste the invite someone shared with you. The class's owner or a moderator will let you in.",
     "inviteLabel": "Invite",
     "invitePlaceholder": "alexandria-classroom:…",
     "messageLabel": "Message (optional)",

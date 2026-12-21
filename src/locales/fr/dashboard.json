@@ -53,6 +53,18 @@
       "next": "ensuite : {title} ({length})"
     },
     "stats": {
+      "teaching": "Impact de l’enseignement",
+      "teachingTipLabel": "À propos de l’impact de l’enseignement",
+      "teachingTipText": "La somme des scores de réputation liés à votre enseignement.",
+      "learning": "Impact de l’apprentissage",
+      "learningTipLabel": "À propos de l’impact de l’apprentissage",
+      "learningTipText": "La somme des scores de réputation liés à votre apprentissage.",
+      "skills": "Compétences démontrées",
+      "skillsTipLabel": "À propos des compétences démontrées",
+      "skillsTipText": "Le nombre de compétences dans votre graphe de compétences.",
+      "confidence": "Confiance moyenne",
+      "confidenceTipLabel": "À propos de la confiance moyenne",
+      "confidenceTipText": "Le niveau moyen de confiance dans vos compétences d’après les preuves apportées par vos attestations.",
       "skillsHeading": "Compétences et preuves",
       "skillGraphCta": "Graphe →",
       "skillsProvenMeta": "compétence prouvée · {public} publiques | compétences prouvées · {public} publiques",

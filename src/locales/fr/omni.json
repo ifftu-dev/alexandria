@@ -15,7 +15,7 @@
   "skill": "Compétences",
   "course": "Cours",
   "catalog": "Catalogue public",
-  "classroom": "Salles de classe",
+  "classroom": "Classes",
   "resultCount": "{count} résultat | {count} résultats",
   "clearAll": "Tout effacer",
   "removeLabel": "Retirer «{title}» des recherches récentes",

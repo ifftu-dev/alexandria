@@ -1,6 +1,6 @@
 {
   "header": {
-    "title": "Tutoría en vivo",
+    "title": "Tutoría",
     "subtitle": "Video en vivo: directo y privado, sin servidores."
   },
   "actions": {
@@ -149,7 +149,7 @@
   },
   "audio": {
     "title": "Dispositivos de sonido",
-    "subtitle": "La tutoría en vivo suena por el altavoz de forma predeterminada, o cambia a unos auriculares conectados o a un dispositivo Bluetooth cuando eliges uno aquí.",
+    "subtitle": "La tutoría suena por el altavoz de forma predeterminada, o cambia a unos auriculares conectados o a un dispositivo Bluetooth cuando eliges uno aquí.",
     "loading": "Cargando las opciones disponibles…",
     "output": "Salida de sonido",
     "currentSuffix": " (actual)",

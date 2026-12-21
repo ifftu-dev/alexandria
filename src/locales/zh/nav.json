@@ -34,8 +34,8 @@
     "skillsDesc": "探索你的技能图谱、已获技能与凭证。",
     "goalsDesc": "追踪学习目标与技能路径。",
     "coursesDesc": "浏览并继续学习课程与教程。",
-    "classroomsDesc": "加入教室并与同班学习者协作。",
-    "tutoringDesc": "实时辅导会话与答疑时间。",
+    "classroomsDesc": "加入班级并与同班学习者协作。",
+    "tutoringDesc": "辅导会话与答疑时间。",
     "homeDesc": "你的学习主页与下一步行动。",
     "credentialsDesc": "查看并分享你的已验证凭证。",
     "notificationsDesc": "未读提醒、邀请与动态更新。",
@@ -63,13 +63,13 @@
     "skillsIncludedHint": "技能与凭证已包含在你的目标中心中。"
   },
   "sections": {
-    "liveTutoring": "实时辅导",
-    "classrooms": "教室",
+    "liveTutoring": "辅导",
+    "classrooms": "班级",
     "skillGraph": "技能图谱",
     "viewAllSessions": "查看所有会话",
-    "viewAllClassrooms": "查看所有教室",
+    "viewAllClassrooms": "查看所有班级",
     "noSessions": "还没有会话",
-    "noClassrooms": "还没有教室",
+    "noClassrooms": "还没有班级",
     "memberCount": "无成员 | {count} 名成员 | {count} 名成员"
   },
   "status": {

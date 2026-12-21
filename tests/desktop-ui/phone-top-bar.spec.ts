@@ -23,8 +23,8 @@ for (const viewport of PHONES) {
       // Tab roots carry no Back; Skill Graph, and Goals while the raised Ask
       // tab holds its place, sit behind More, so they read as deep pages.
       for (const [path, title, deep] of [
-        ['/home', 'Home', false], ['/goals', 'Your Goals', true], ['/tutoring', 'Live Tutoring', false],
-        ['/classrooms', 'Classrooms', false], ['/more', 'More', false],
+        ['/home', 'Home', false], ['/goals', 'Your Goals', true], ['/tutoring', 'Tutoring', false],
+        ['/classrooms', 'Classes', false], ['/more', 'More', false],
         ['/skills', 'Skills', true], ['/courses/course-sorting', 'Sorting algorithms', true],
       ] as const) {
         await navigateShell(page, path)
@@ -149,4 +149,15 @@ test('desktop keeps Forward, theme and Alpha in the bar', async ({ page }) => {
   await expect(bar.getByText('Alpha', { exact: true })).toBeVisible()
   await bar.getByRole('button', { name: /Current theme/ }).click()
   await expect(bar.getByRole('option', { name: 'Dark' })).toBeVisible()
+})
+
+test('phone presence dot is pinned to the avatar corner', async ({ page }) => {
+  await openShell(page, '/home', { viewport: PHONES[0] })
+  const account = appTopBar(page).getByRole('button', { name: /Account menu/ })
+  const dot = account.getByTestId('own-presence-dot')
+  await expect(dot).toBeVisible()
+  const avatar = (await box(account.locator('.profile-avatar')))!
+  const indicator = (await box(dot))!
+  expect(indicator.right - avatar.right).toBeCloseTo(2, 0)
+  expect(indicator.bottom - avatar.bottom).toBeCloseTo(2, 0)
 })

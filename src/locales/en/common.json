@@ -185,7 +185,7 @@
       },
       "learnerSwitchTeach": {
         "title": "Learning or teaching",
-        "body": "Switch to Instructor to build courses and run classrooms. Each mode has its own sidebar."
+        "body": "Switch to Instructor to build courses and run classes. Each mode has its own sidebar."
       },
       "learnerSwitchFamily": {
         "title": "Learning or family",
@@ -217,7 +217,7 @@
       },
       "instructorNew": {
         "title": "Start something new",
-        "body": "Create a course, tutorial or classroom, or schedule a tutoring session."
+        "body": "Create a course, tutorial or class, or schedule a tutoring session."
       },
       "instructorCourses": {
         "title": "Your courses",
@@ -228,12 +228,12 @@
         "body": "Submissions and requests waiting for your review."
       },
       "instructorClasses": {
-        "title": "Your classrooms",
+        "title": "Your classes",
         "body": "Each class with its members. Open one to post or schedule a session."
       },
       "instructorMore": {
         "title": "Everything else",
-        "body": "Classrooms, team, workflows and settings."
+        "body": "Classes, team, workflows and settings."
       },
       "instructorSwitch": {
         "title": "Back to learning",

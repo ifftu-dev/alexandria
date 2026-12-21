@@ -53,6 +53,18 @@
       "next": "अगला: {title} ({length})"
     },
     "stats": {
+      "teaching": "शिक्षण का प्रभाव",
+      "teachingTipLabel": "शिक्षण के प्रभाव के बारे में",
+      "teachingTipText": "आपके शिक्षण से जुड़े प्रतिष्ठा अंकों का योग।",
+      "learning": "सीखने का प्रभाव",
+      "learningTipLabel": "सीखने के प्रभाव के बारे में",
+      "learningTipText": "आपके सीखने से जुड़े प्रतिष्ठा अंकों का योग।",
+      "skills": "प्रमाणित कौशल",
+      "skillsTipLabel": "प्रमाणित कौशलों के बारे में",
+      "skillsTipText": "आपके कौशल ग्राफ़ में दर्ज कौशलों की संख्या।",
+      "confidence": "औसत विश्वास स्तर",
+      "confidenceTipLabel": "औसत विश्वास स्तर के बारे में",
+      "confidenceTipText": "आपके प्रमाणपत्रों से मिले साक्ष्य के आधार पर आपके कौशलों पर विश्वास का औसत स्तर।",
       "skillsHeading": "कौशल और समर्थन",
       "skillGraphCta": "कौशल ग्राफ़ →",
       "skillsProvenMeta": "साबित कौशल · {public} सार्वजनिक | साबित कौशल · {public} सार्वजनिक",

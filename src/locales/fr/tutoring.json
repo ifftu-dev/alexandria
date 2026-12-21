@@ -1,6 +1,6 @@
 {
   "header": {
-    "title": "Tutorat en direct",
+    "title": "Tutorat",
     "subtitle": "Vidéo en direct — directe et privée, sans serveurs."
   },
   "actions": {
@@ -149,7 +149,7 @@
   },
   "audio": {
     "title": "Périphériques audio",
-    "subtitle": "Le tutorat en direct est diffusé par le haut-parleur par défaut, ou bascule vers un casque connecté ou un appareil Bluetooth lorsque vous en choisissez un ici.",
+    "subtitle": "Le tutorat est diffusé par le haut-parleur par défaut, ou bascule vers un casque connecté ou un appareil Bluetooth lorsque vous en choisissez un ici.",
     "loading": "Chargement des options disponibles…",
     "output": "Sortie audio",
     "currentSuffix": " (Actuel)",

@@ -1,23 +1,23 @@
 {
   "index": {
-    "title": "Salles de classe",
+    "title": "Classes",
     "subtitle": "Espaces de groupe pour apprendre ensemble",
-    "loading": "Chargement des salles de classe…",
-    "emptyTitle": "Aucune salle de classe pour l'instant",
-    "emptyBody": "Créez une salle de classe pour démarrer un espace d'apprentissage collectif, ou rejoignez-en une en demandant l'accès.",
-    "createFirst": "Créez votre première salle de classe",
+    "loading": "Chargement des classes…",
+    "emptyTitle": "Aucune classe pour l'instant",
+    "emptyBody": "Créez une classe pour démarrer un espace d'apprentissage collectif, ou rejoignez-en une en demandant l'accès.",
+    "createFirst": "Créez votre première classe",
     "pinnedBadge": "Épinglée"
   },
   "actions": {
     "create": "Créer",
-    "createClassroom": "Créer une salle de classe"
+    "createClassroom": "Créer une classe"
   },
   "create": {
-    "title": "Créer une salle de classe",
-    "nameLabel": "Nom de la salle de classe",
+    "title": "Créer une classe",
+    "nameLabel": "Nom de la classe",
     "namePlaceholder": "ex. Mathématiques avancées",
     "descriptionLabel": "Description",
-    "descriptionPlaceholder": "De quoi parle cette salle de classe ?",
+    "descriptionPlaceholder": "De quoi parle cette classe ?",
     "iconLabel": "Émoji d'icône"
   },
   "members": {
@@ -40,30 +40,30 @@
     "account": "Compte"
   },
   "settings": {
-    "title": "Paramètres de la salle de classe",
+    "title": "Paramètres de la classe",
     "inviteCode": "Invitation",
     "inviteHint": "Partagez cette invitation. Qui l'utilise demande à rejoindre, et vous ou un modérateur décidez.",
     "membersHeading": "Membres",
     "kick": "Retirer",
     "dangerZone": "Zone sensible",
-    "archiveTitle": "Archiver cette salle de classe",
-    "archiveBody": "La salle de classe sera masquée et ne pourra plus recevoir de messages.",
+    "archiveTitle": "Archiver cette classe",
+    "archiveBody": "La classe sera masquée et ne pourra plus recevoir de messages.",
     "archive": "Archiver",
-    "leaveTitle": "Quitter cette salle de classe",
+    "leaveTitle": "Quitter cette classe",
     "leaveBody": "Vous devrez à nouveau demander l'accès pour la rejoindre.",
     "leave": "Quitter",
     "confirmKick": "Voulez-vous vraiment retirer ce membre ?",
-    "confirmArchive": "Archiver cette salle de classe ? Cette action est irréversible.",
-    "confirmLeave": "Quitter cette salle de classe ?",
+    "confirmArchive": "Archiver cette classe ? Cette action est irréversible.",
+    "confirmLeave": "Quitter cette classe ?",
     "personalPreferences": {
       "title": "Préférences personnelles de la salle",
       "scopeBadge": "Préférence personnelle",
-      "subtitle": "Modifie uniquement votre affichage de cette salle de classe. Les règles partagées, canaux et autorisations des membres restent inchangés.",
+      "subtitle": "Modifie uniquement votre affichage de cette classe. Les règles partagées, canaux et autorisations des membres restent inchangés.",
       "resetAllRoom": "Réinitialiser les réglages de cette salle",
       "removeOverride": "Supprimer le remplacement",
       "resetDefault": "Réinitialiser",
-      "pinLabel": "Épingler la salle de classe",
-      "pinHint": "Garder cette salle de classe en haut de votre liste.",
+      "pinLabel": "Épingler la classe",
+      "pinHint": "Garder cette classe en haut de votre liste.",
       "compactLabel": "Messages compacts",
       "compactHint": "Utiliser un espacement vertical plus serré entre les messages de cette salle.",
       "channelTypeLabel": "Type par défaut d’un nouveau canal",

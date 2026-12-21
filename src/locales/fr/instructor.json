@@ -96,7 +96,7 @@
   },
   "inbox": {
     "title": "Boîte de réception",
-    "subtitle": "Soumissions d'apprenants en attente de votre relecture, ainsi que les demandes d'adhésion aux salles de classe en attente.",
+    "subtitle": "Soumissions d'apprenants en attente de votre relecture, ainsi que les demandes d'adhésion aux classes en attente.",
     "tabAll": "Tout",
     "tabSubmissions": "Soumissions",
     "tabJoinRequests": "Demandes d'adhésion",

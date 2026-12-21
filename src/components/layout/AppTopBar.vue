@@ -470,15 +470,17 @@ const ownDot = computed(() => {
           :aria-expanded="userMenuOpen"
           @click.stop="userMenuOpen = !userMenuOpen"
         >
-          <ProfileAvatar
-            :avatar="activeAvatar"
-            :fallback-name="displayName || ''"
-            :color="avatarBg"
-            :seed="activeProfile?.id || displayName || ''"
-            :size="32"
-          />
-          <!-- Your own dot, while anyone can see it -->
-          <PresenceDot v-if="ownDot" :state="ownDot" size="sm" style="--presence-ring: var(--app-background)" data-testid="own-presence-dot" />
+          <span class="relative inline-flex shrink-0">
+            <ProfileAvatar
+              :avatar="activeAvatar"
+              :fallback-name="displayName || ''"
+              :color="avatarBg"
+              :seed="activeProfile?.id || displayName || ''"
+              :size="32"
+            />
+            <!-- Your own dot, while anyone can see it -->
+            <PresenceDot v-if="ownDot" :state="ownDot" size="sm" style="--presence-ring: var(--app-background)" data-testid="own-presence-dot" />
+          </span>
         </button>
 
         <Transition

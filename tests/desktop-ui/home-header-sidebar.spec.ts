@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { appTopBar, desktopSidebar, openShell, THEMES } from './appShellHelpers'
+import { appTopBar, desktopSidebar, navigateShell, openShell, THEMES } from './appShellHelpers'
 
 for (const theme of THEMES) {
   for (const height of [860, 700]) {
@@ -11,6 +11,13 @@ for (const theme of THEMES) {
       const fold = page.getByTestId('sidebar-skill-graph-fold')
       await expect(graph).toBeVisible()
       await expect(fold).toHaveAttribute('aria-expanded', 'true')
+      const canvas = graph.locator('.web-graph')
+      await expect(canvas).toBeVisible()
+      const canvasBox = (await canvas.boundingBox())!
+      const pinnedBox = (await pinned.boundingBox())!
+      expect(canvasBox.x).toBeCloseTo(pinnedBox.x, 0)
+      expect(canvasBox.width).toBeCloseTo(pinnedBox.width, 0)
+      await expect(pinned.getByText('Skill Graph', { exact: true })).toHaveCount(0)
       // Nothing in the sidebar is cut off: the pinned block ends inside it.
       const side = (await sidebar.boundingBox())!
       const block = (await pinned.boundingBox())!
@@ -60,4 +67,41 @@ test('phone instructor Home is a root tab without a back arrow', async ({ page }
   await expect(appTopBar(page).getByRole('button', { name: 'Go back', exact: true })).toHaveCount(0)
   await openShell(page, '/settings', { viewport: { width: 360, height: 800 } })
   await expect(appTopBar(page).getByRole('button', { name: 'Go back', exact: true })).toBeVisible()
+})
+
+test('Tutoring and Classes tint only the sidebar icon on hover and selection', async ({ page }) => {
+  await openShell(page, '/home', { viewport: { width: 1280, height: 860 } })
+  const sidebar = desktopSidebar(page)
+  for (const [name, path] of [['Tutoring', '/tutoring'], ['Classes', '/classrooms']] as const) {
+    const item = sidebar.locator('.sb-item').getByText(name, { exact: true }).locator('..')
+    const icon = item.locator('.sb-icon')
+    const transparent = 'rgba(0, 0, 0, 0)'
+    await expect(icon).toHaveCSS('background-color', transparent)
+    await item.hover()
+    await expect(icon).not.toHaveCSS('background-color', transparent)
+    await expect(item).toHaveCSS('background-color', transparent)
+    await navigateShell(page, path)
+    await page.mouse.move(600, 100)
+    await expect(item).toHaveAttribute('aria-current', 'page')
+    await expect(icon).not.toHaveCSS('background-color', transparent)
+    await expect(item).toHaveCSS('background-color', transparent)
+  }
+})
+
+test('Home metrics show localized labels and tooltips in narrow and wide layouts', async ({ page }) => {
+  await openShell(page, '/home', { locale: 'fr', viewport: { width: 360, height: 800 } })
+  const stats = page.getByTestId('home-widget-skill_progress')
+  const cards = stats.locator('.stat-card')
+  await expect(cards).toHaveCount(4)
+  await expect(stats.getByText("Impact de l’enseignement", { exact: true })).toBeVisible()
+  await expect(stats).not.toContainText('dashboard.home.stats.')
+  const first = (await cards.nth(0).boundingBox())!
+  const second = (await cards.nth(1).boundingBox())!
+  expect(second.y).toBeGreaterThan(first.y)
+  await stats.locator('.infotip-trigger').first().click()
+  const tooltip = page.getByRole('tooltip').filter({ visible: true })
+  await expect(tooltip).toBeVisible()
+  await expect(tooltip).toHaveText('La somme des scores de réputation liés à votre enseignement.')
+  await page.setViewportSize({ width: 1280, height: 860 })
+  await expect.poll(async () => (await cards.nth(0).boundingBox())!.y - (await cards.nth(1).boundingBox())!.y).toBe(0)
 })

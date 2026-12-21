@@ -96,7 +96,7 @@
   },
   "inbox": {
     "title": "Inbox",
-    "subtitle": "Learner submissions waiting for your review, plus pending classroom join requests.",
+    "subtitle": "Learner submissions waiting for your review, plus pending class join requests.",
     "tabAll": "All",
     "tabSubmissions": "Submissions",
     "tabJoinRequests": "Join requests",

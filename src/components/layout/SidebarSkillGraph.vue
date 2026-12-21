@@ -120,7 +120,7 @@ function fieldKey(field: AtlasField): string { return field.id ?? 'unassigned' }
 .sidebar-atlas button { text-align: start; min-height: 36px; width: 100%; border-radius: 6px; padding: 6px; overflow-wrap: anywhere; }
 .sidebar-atlas button:hover { background: var(--app-muted); }
 .sidebar-atlas p { color: var(--app-muted-foreground); font-size: 11px; margin: 4px 6px; }
-.sidebar-web { position: relative; border: 1px solid var(--app-border); border-radius: 8px; overflow: hidden; --web-graph-height: 180px; }
+.sidebar-web { position: relative; border-block-end: 1px solid var(--app-border); overflow: hidden; --web-graph-height: 180px; }
 /* The graph's two controls float over its corners, half see-through until the pointer or focus reaches them, so they never hide the dots under them. */
 .sidebar-atlas .web-float { position: absolute; z-index: 1; width: auto; border: 1px solid color-mix(in srgb, var(--app-border) 70%, transparent); background: color-mix(in srgb, var(--app-background) 62%, transparent); color: var(--app-muted-foreground); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); opacity: .78; transition: opacity var(--transition-fast), background-color var(--transition-fast), color var(--transition-fast); }
 .sidebar-atlas .web-float:hover, .sidebar-atlas .web-float:focus-visible { background: var(--app-background); color: var(--app-foreground); opacity: 1; }
@@ -136,6 +136,10 @@ function fieldKey(field: AtlasField): string { return field.id ?? 'unassigned' }
 .sidebar-atlas .field-name { display: flex; align-items: center; gap: 6px; min-height: 28px; padding: 3px 6px; }
 .field-name > span { flex: 1; min-width: 0; font-weight: 600; }
 .field-name small { color: var(--app-muted-foreground); font-size: 11px; white-space: nowrap; }
-.sidebar-atlas .field-name[aria-pressed="true"] { background: color-mix(in srgb, var(--field) 16%, transparent); box-shadow: inset 2px 0 0 var(--field); }
+.sidebar-atlas .field-name:hover { background: transparent; }
+.field-name:is(:hover, :focus-visible, [aria-pressed="true"]) .field-dot {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--field) 24%, transparent);
+}
+.field-name[aria-pressed="true"] > span { font-weight: 700; }
 .field-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--field); }
 </style>

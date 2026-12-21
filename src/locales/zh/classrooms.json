@@ -1,23 +1,23 @@
 {
   "index": {
-    "title": "教室",
+    "title": "班级",
     "subtitle": "共同学习的群组空间",
-    "loading": "正在加载教室…",
-    "emptyTitle": "还没有教室",
-    "emptyBody": "创建一个教室来开启群组学习空间，或者申请加入已有的教室。",
-    "createFirst": "创建你的第一个教室",
+    "loading": "正在加载班级…",
+    "emptyTitle": "还没有班级",
+    "emptyBody": "创建一个班级来开启群组学习空间，或者申请加入已有的班级。",
+    "createFirst": "创建你的第一个班级",
     "pinnedBadge": "已置顶"
   },
   "actions": {
     "create": "创建",
-    "createClassroom": "创建教室"
+    "createClassroom": "创建班级"
   },
   "create": {
-    "title": "创建教室",
-    "nameLabel": "教室名称",
+    "title": "创建班级",
+    "nameLabel": "班级名称",
     "namePlaceholder": "例如：高等数学",
     "descriptionLabel": "简介",
-    "descriptionPlaceholder": "这个教室是关于什么的？",
+    "descriptionPlaceholder": "这个班级是关于什么的？",
     "iconLabel": "图标表情"
   },
   "members": {
@@ -40,34 +40,34 @@
     "account": "账户"
   },
   "settings": {
-    "title": "教室设置",
+    "title": "班级设置",
     "inviteCode": "邀请",
     "inviteHint": "分享此邀请。使用它的人会申请加入，由你或管理员决定。",
     "membersHeading": "成员",
     "kick": "移除",
     "dangerZone": "危险操作",
-    "archiveTitle": "归档此教室",
-    "archiveBody": "该教室将被隐藏，且无法再接收消息。",
+    "archiveTitle": "归档此班级",
+    "archiveBody": "该班级将被隐藏，且无法再接收消息。",
     "archive": "归档",
-    "leaveTitle": "退出此教室",
+    "leaveTitle": "退出此班级",
     "leaveBody": "你需要重新申请才能再次加入。",
     "leave": "退出",
     "confirmKick": "确定要移除这名成员吗？",
-    "confirmArchive": "归档此教室？此操作无法撤销。",
-    "confirmLeave": "退出此教室？",
+    "confirmArchive": "归档此班级？此操作无法撤销。",
+    "confirmLeave": "退出此班级？",
     "personalPreferences": {
-      "title": "个人教室偏好",
+      "title": "个人班级偏好",
       "scopeBadge": "个人偏好",
-      "subtitle": "仅更改此教室在你设备上的显示方式。共享教室规则、频道和成员权限不受影响。",
-      "resetAllRoom": "重置本教室覆盖",
+      "subtitle": "仅更改此班级在你设备上的显示方式。共享班级规则、频道和成员权限不受影响。",
+      "resetAllRoom": "重置本班级覆盖",
       "removeOverride": "移除覆盖",
       "resetDefault": "重置",
-      "pinLabel": "置顶教室",
-      "pinHint": "将此教室保持在教室列表顶部。",
+      "pinLabel": "置顶班级",
+      "pinHint": "将此班级保持在班级列表顶部。",
       "compactLabel": "紧凑消息",
-      "compactHint": "在此教室中使用更紧凑的消息垂直间距。",
+      "compactHint": "在此班级中使用更紧凑的消息垂直间距。",
       "channelTypeLabel": "新建频道默认类型",
-      "channelTypeHint": "在此教室中添加频道时预选的频道类型。",
+      "channelTypeHint": "在此班级中添加频道时预选的频道类型。",
       "memberPanelLabel": "在桌面端显示成员面板",
       "memberPanelHint": "在此设备上默认展开桌面端成员列表。",
       "provenance": {
@@ -78,7 +78,7 @@
     "inviteCopied": "已复制",
     "roleLabel": "角色",
     "details": {
-      "title": "教室信息",
+      "title": "班级信息",
       "hint": "所有成员都能看到这些信息。",
       "saved": "已保存。成员下次在线时会收到更改。",
       "saveFailed": "无法保存更改。"
@@ -129,7 +129,7 @@
   "join": {
     "open": "用邀请加入",
     "title": "用邀请加入",
-    "hint": "粘贴别人分享给你的邀请。教室的所有者或管理员会让你加入。",
+    "hint": "粘贴别人分享给你的邀请。班级的所有者或管理员会让你加入。",
     "inviteLabel": "邀请",
     "invitePlaceholder": "alexandria-classroom:…",
     "messageLabel": "留言（可选）",

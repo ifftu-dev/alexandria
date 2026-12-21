@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
+import { onBeforeRouteLeave, useRouter } from 'vue-router'
 import { useLocalApi } from '@/composables/useLocalApi'
 
 const { t } = useI18n()
@@ -198,6 +198,7 @@ watch(
 // Goal detail modal — clicking a goal card on the dashboard opens its
 // learning path in place rather than navigating away.
 const selectedGoal = ref<Goal | null>(null)
+onBeforeRouteLeave(() => { selectedGoal.value = null })
 function openGoalModal(g: Goal) {
   selectedGoal.value = g
 }
@@ -655,73 +656,73 @@ async function loadHome() {
         :data-display-style="skillProgressDisplayStyle"
         data-testid="home-widget-skill_progress"
       >
-      <section class="mb-6">
-      <div class="grid grid-cols-2 gap-3" :class="isInstructor ? 'sm:grid-cols-4' : 'sm:grid-cols-3'">
-        <div v-if="isInstructor" class="relative">
-          <button class="stat-card pressable w-full" @click="router.push('/reputation')">
-            <span class="stat-head">
-              <span class="stat-icon stat-icon--teaching">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path stroke-linecap="round" stroke-linejoin="round" d="M12 14l9-5-9-5-9 5 9 5z"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 14l6.16-3.42A12 12 0 0112 21a12 12 0 01-6.16-10.42L12 14z"/></svg>
+      <section class="stat-band mb-6">
+        <div class="stat-grid" :class="{ 'stat-grid--instructor': isInstructor }">
+          <div v-if="isInstructor" class="stat-card">
+            <button type="button" class="stat-action pressable" @click="router.push('/reputation')">
+              <span class="stat-head">
+                <span aria-hidden="true" class="stat-icon stat-icon--teaching">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path stroke-linecap="round" stroke-linejoin="round" d="M12 14l9-5-9-5-9 5 9 5z"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 14l6.16-3.42A12 12 0 0112 21a12 12 0 01-6.16-10.42L12 14z"/></svg>
+                </span>
+                <span class="stat-label">{{ $t('dashboard.home.stats.teaching') }}</span>
               </span>
-              <span class="stat-label">{{ $t('dashboard.home.stats.teaching') }}</span>
-            </span>
-            <span class="stat-value">{{ teachingImpact }}</span>
-          </button>
-          <InfoTip
-            class="absolute end-2 top-2"
-            :label="$t('dashboard.home.stats.teachingTipLabel')"
-            :text="$t('dashboard.home.stats.teachingTipText')"
-          />
-        </div>
-        <div class="relative">
-          <button class="stat-card pressable w-full" @click="router.push('/reputation')">
-            <span class="stat-head">
-              <span class="stat-icon stat-icon--learning">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.5C10.5 5.5 8.5 5 6.5 5 5.5 5 4.7 5.1 4 5.3v12.4c.7-.2 1.5-.3 2.5-.3 2 0 4 .5 5.5 1.5m0-13.4c1.5-1 3.5-1.5 5.5-1.5 1 0 1.8.1 2.5.3v12.4c-.7-.2-1.5-.3-2.5-.3-2 0-4 .5-5.5 1.5m0-13.4V19.9"/></svg>
+              <span class="stat-value">{{ teachingImpact }}</span>
+            </button>
+            <InfoTip
+              class="stat-tip"
+              :label="$t('dashboard.home.stats.teachingTipLabel')"
+              :text="$t('dashboard.home.stats.teachingTipText')"
+            />
+          </div>
+          <div class="stat-card">
+            <button type="button" class="stat-action pressable" @click="router.push('/reputation')">
+              <span class="stat-head">
+                <span aria-hidden="true" class="stat-icon stat-icon--learning">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.5C10.5 5.5 8.5 5 6.5 5 5.5 5 4.7 5.1 4 5.3v12.4c.7-.2 1.5-.3 2.5-.3 2 0 4 .5 5.5 1.5m0-13.4c1.5-1 3.5-1.5 5.5-1.5 1 0 1.8.1 2.5.3v12.4c-.7-.2-1.5-.3-2.5-.3-2 0-4 .5-5.5 1.5m0-13.4V19.9"/></svg>
+                </span>
+                <span class="stat-label">{{ $t('dashboard.home.stats.learning') }}</span>
               </span>
-              <span class="stat-label">{{ $t('dashboard.home.stats.learning') }}</span>
-            </span>
-            <span class="stat-value">{{ learningImpact }}</span>
-          </button>
-          <InfoTip
-            class="absolute end-2 top-2"
-            :label="$t('dashboard.home.stats.learningTipLabel')"
-            :text="$t('dashboard.home.stats.learningTipText')"
-          />
-        </div>
-        <div class="relative">
-          <button class="stat-card pressable w-full" @click="router.push('/skills')">
-            <span class="stat-head">
-              <span class="stat-icon stat-icon--skills">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.5l2 2 4-4.5M12 3l2.09 1.26 2.43-.1.99 2.22 1.99 1.4-.55 2.37.55 2.37-1.99 1.4-.99 2.22-2.43-.1L12 21l-2.09-1.26-2.43.1-.99-2.22-1.99-1.4.55-2.37L4.5 10l1.99-1.4.99-2.22 2.43.1L12 3z"/></svg>
+              <span class="stat-value">{{ learningImpact }}</span>
+            </button>
+            <InfoTip
+              class="stat-tip"
+              :label="$t('dashboard.home.stats.learningTipLabel')"
+              :text="$t('dashboard.home.stats.learningTipText')"
+            />
+          </div>
+          <div class="stat-card">
+            <button type="button" class="stat-action pressable" @click="router.push('/skills')">
+              <span class="stat-head">
+                <span aria-hidden="true" class="stat-icon stat-icon--skills">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.5l2 2 4-4.5M12 3l2.09 1.26 2.43-.1.99 2.22 1.99 1.4-.55 2.37.55 2.37-1.99 1.4-.99 2.22-2.43-.1L12 21l-2.09-1.26-2.43.1-.99-2.22-1.99-1.4.55-2.37L4.5 10l1.99-1.4.99-2.22 2.43.1L12 3z"/></svg>
+                </span>
+                <span class="stat-label">{{ $t('dashboard.home.stats.skills') }}</span>
               </span>
-              <span class="stat-label">{{ $t('dashboard.home.stats.skills') }}</span>
-            </span>
-            <span class="stat-value">{{ skillsProven }}</span>
-          </button>
-          <InfoTip
-            class="absolute end-2 top-2"
-            :label="$t('dashboard.home.stats.skillsTipLabel')"
-            :text="$t('dashboard.home.stats.skillsTipText')"
-          />
-        </div>
-        <div class="relative">
-          <button class="stat-card pressable w-full" @click="router.push('/reputation')">
-            <span class="stat-head">
-              <span class="stat-icon stat-icon--confidence">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6l7-3z"/><path stroke-linecap="round" stroke-linejoin="round" d="M9.5 12l1.8 1.8 3.2-3.6"/></svg>
+              <span class="stat-value">{{ skillsProven }}</span>
+            </button>
+            <InfoTip
+              class="stat-tip"
+              :label="$t('dashboard.home.stats.skillsTipLabel')"
+              :text="$t('dashboard.home.stats.skillsTipText')"
+            />
+          </div>
+          <div class="stat-card">
+            <button type="button" class="stat-action pressable" @click="router.push('/reputation')">
+              <span class="stat-head">
+                <span aria-hidden="true" class="stat-icon stat-icon--confidence">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6l7-3z"/><path stroke-linecap="round" stroke-linejoin="round" d="M9.5 12l1.8 1.8 3.2-3.6"/></svg>
+                </span>
+                <span class="stat-label">{{ $t('dashboard.home.stats.confidence') }}</span>
               </span>
-              <span class="stat-label">{{ $t('dashboard.home.stats.confidence') }}</span>
-            </span>
-            <span class="stat-value">{{ avgConfidence }}%</span>
-          </button>
-          <InfoTip
-            class="absolute end-2 top-2"
-            :label="$t('dashboard.home.stats.confidenceTipLabel')"
-            :text="$t('dashboard.home.stats.confidenceTipText')"
-          />
+              <span class="stat-value">{{ avgConfidence }}%</span>
+            </button>
+            <InfoTip
+              class="stat-tip"
+              :label="$t('dashboard.home.stats.confidenceTipLabel')"
+              :text="$t('dashboard.home.stats.confidenceTipText')"
+            />
+          </div>
         </div>
-      </div>
       </section>
       </div>
 
@@ -1385,29 +1386,70 @@ async function loadHome() {
 }
 
 /* Reputation stat band */
-/* Fill the grid row and pin the value to the bottom, so a card whose label
-   wraps (narrow windows) doesn't stand taller than its neighbours. */
+.stat-band {
+  container-type: inline-size;
+}
+.stat-grid {
+  display: grid;
+  gap: 0.5rem;
+}
 .stat-card {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  height: 100%;
-  gap: 0.4rem;
-  padding: 0.75rem 0.9rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  border: 1px solid var(--app-border);
   border-radius: 0.75rem;
   background: var(--app-card);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 5%);
-  text-align: left;
-  --press-scale: 0.98;
 }
 .stat-card:hover {
-  box-shadow: 0 4px 12px rgb(0 0 0 / 8%);
-  transform: translateY(-1px);
+  border-color: var(--app-primary);
+}
+.stat-action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  align-self: stretch;
+  gap: 0.625rem;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding-block: 0.5rem;
+  padding-inline: 0.75rem 0.25rem;
+  border-radius: inherit;
+  text-align: start;
+  cursor: pointer;
+  --press-scale: 0.98;
 }
 .stat-head {
   display: flex;
   align-items: center;
-  gap: 0.45rem;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.stat-tip {
+  margin-inline-end: 0.25rem;
+}
+.stat-tip :deep(.infotip-trigger) {
+  width: 2rem;
+  height: 2rem;
+}
+@container (min-width: 36rem) {
+  .stat-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+  .stat-grid--instructor {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .stat-action {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.375rem;
+    padding-block: 0.625rem;
+  }
+  .stat-tip {
+    align-self: start;
+    margin-block-start: 0.375rem;
+  }
 }
 .stat-icon {
   display: inline-flex;
@@ -1439,12 +1481,15 @@ async function loadHome() {
   color: var(--app-governance);
 }
 .stat-label {
-  font-size: 0.7rem;
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
   color: var(--app-muted-foreground);
 }
 .stat-value {
-  font-size: 1.35rem;
+  flex-shrink: 0;
+  font-size: 1.25rem;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   color: var(--app-foreground);
   line-height: 1.1;
 }
@@ -1456,6 +1501,7 @@ async function loadHome() {
   gap: 0.75rem;
   width: 16rem;
   flex-shrink: 0;
+  cursor: pointer;
   padding: 0.85rem;
   border-radius: 0.85rem;
   background: var(--app-card);

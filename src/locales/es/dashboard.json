@@ -14,12 +14,12 @@
     },
     "items": {
       "goal": "Objetivo",
-      "joinClassroom": "Unirse a un aula",
+      "joinClassroom": "Unirse a una clase",
       "joinTutoring": "Unirse a una sesión de tutoría",
       "discussion": "Debate",
       "course": "Curso",
       "tutorial": "Tutorial",
-      "classroom": "Aula",
+      "classroom": "Clase",
       "tutoringSession": "Sesión de tutoría",
       "proposal": "Propuesta"
     }
@@ -53,6 +53,18 @@
       "next": "siguiente: {title} ({length})"
     },
     "stats": {
+      "teaching": "Impacto docente",
+      "teachingTipLabel": "Acerca del impacto docente",
+      "teachingTipText": "La suma de las puntuaciones de reputación obtenidas al enseñar.",
+      "learning": "Impacto del aprendizaje",
+      "learningTipLabel": "Acerca del impacto del aprendizaje",
+      "learningTipText": "La suma de las puntuaciones de reputación obtenidas al aprender.",
+      "skills": "Habilidades demostradas",
+      "skillsTipLabel": "Acerca de las habilidades demostradas",
+      "skillsTipText": "El número de habilidades en tu gráfico de habilidades.",
+      "confidence": "Confianza media",
+      "confidenceTipLabel": "Acerca de la confianza media",
+      "confidenceTipText": "El grado medio de confianza en tus habilidades según las pruebas que aportan tus credenciales.",
       "skillsHeading": "Habilidades y respaldo",
       "skillGraphCta": "Grafo de habilidades →",
       "skillsProvenMeta": "habilidad demostrada · {public} públicas | habilidades demostradas · {public} públicas",
@@ -331,7 +343,7 @@
       },
       "learning": {
         "label": "Progreso y metas de aprendizaje",
-        "desc": "Inscripciones, progreso de lecciones, marcadores, notas, metas, preferencias de estudio y lectura, espacios de trabajo, aulas, vista de instructor y reglas de automatización"
+        "desc": "Inscripciones, progreso de lecciones, marcadores, notas, metas, preferencias de estudio y lectura, espacios de trabajo, clases, vista de instructor y reglas de automatización"
       },
       "notifications": {
         "label": "Notificaciones",

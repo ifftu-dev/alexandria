@@ -7,7 +7,7 @@
     "clear": "Clear",
     "clearConfirm": "Remove every notification? This cannot be undone.",
     "empty": "Nothing to show",
-    "emptyHint": "Interview invitations, offers, classroom calls, new credentials and requests from your guardian or children will appear here.",
+    "emptyHint": "Interview invitations, offers, class calls, new credentials and requests from your guardian or children will appear here.",
     "unreadLabel": "Unread",
     "viaPush": "Push",
     "open": "Open"
@@ -34,12 +34,12 @@
       "body": "An organisation asked you to take an assessment."
     },
     "classroom_call_started": {
-      "title": "Classroom call started",
-      "body": "A call started in one of your classrooms."
+      "title": "Class call started",
+      "body": "A call started in one of your classes."
     },
     "classroom_join_requested": {
       "title": "Join request",
-      "body": "Somebody asked to join a classroom you moderate."
+      "body": "Somebody asked to join a class you moderate."
     },
     "credential_issued": {
       "title": "Credential issued",
@@ -104,13 +104,13 @@
   },
   "channel": {
     "name": "Activity",
-    "description": "Interviews, offers, requests and classroom activity"
+    "description": "Interviews, offers, requests and class activity"
   },
   "settings": {
     "title": "Notifications",
     "description": "Badges in the app, banners from the system, and pushes to this device when the app is closed.",
     "inApp": "Show notifications",
-    "inAppHint": "Badges, the inbox, and system banners for new credentials, classroom calls and requests from organisations.",
+    "inAppHint": "Badges, the inbox, and system banners for new credentials, class calls and requests from organisations.",
     "push": "Push notifications on this device",
     "pushHint": "Alexandria Cloud can wake this device when an organisation sends an invitation or opens your interview room. Pushes carry no names, only the kind of event.",
     "pushUnsupported": "Push is available in the iOS and Android apps. On this computer, notifications arrive while Alexandria is running.",
@@ -160,8 +160,8 @@
     "communication": {
       "title": "Communication categories",
       "description": "Choose which kinds of updates are recorded and delivered.",
-      "classroom": "Classroom activity",
-      "classroomHint": "Classroom calls and requests to join classrooms you moderate.",
+      "classroom": "Class activity",
+      "classroomHint": "Class calls and requests to join classes you moderate.",
       "credentials": "Credentials",
       "credentialsHint": "New verified credentials issued to your profile.",
       "interviews": "Interviews, offers, and requests",

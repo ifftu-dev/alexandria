@@ -80,7 +80,7 @@ for (const viewport of VIEWPORTS) for (const theme of THEMES) {
       await noSidewaysScroll(page)
     })
 
-    test('the Classrooms tab names each classroom, never its ID', async ({ page }) => {
+    test('the Classes tab names each class, never its ID', async ({ page }) => {
       await openShell(page, '/home', { guardian: true, theme, viewport })
       const roomId = 'b2a9c4e61f7d0384a5c2e9f1b6d7a830'
       await answer(page, { guardian_get_child_activity: { classroom_members: [
@@ -88,10 +88,10 @@ for (const viewport of VIEWPORTS) for (const theme of THEMES) {
         { classroom_id: 'c41f9e0b7a2d6358e1f0c9b4a7d2e615', role: 'member', display_name: 'Asha', joined_at: '2026-11-03T09:00:00Z' },
       ] } })
       await navigateShell(page, CHILD)
-      await page.getByRole('tab', { name: 'Classrooms' }).click()
+      await page.getByRole('tab', { name: 'Classes' }).click()
       const panel = page.locator('[data-guardian-panel]')
       await expect(panel.getByText('Maths club', { exact: true })).toBeVisible()
-      await expect(panel.getByText('Classroom', { exact: true })).toBeVisible()
+      await expect(panel.getByText('Class', { exact: true })).toBeVisible()
       await expect(panel).not.toContainText(roomId.slice(0, 12))
       await expect(panel).not.toContainText('c41f9e0b')
       await noSidewaysScroll(page)

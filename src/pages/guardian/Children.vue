@@ -257,7 +257,7 @@ function statusLabel(status: string): string {
     <MotionList v-else appear class="grid gap-4 sm:grid-cols-2" data-tour="child-cards">
       <button
         v-for="{ child, book } in cards" :key="child.id"
-        class="notebook-card pressable flex items-start gap-4 rounded-xl border border-border bg-card p-4 text-start hover:border-primary/50"
+        class="notebook-card pressable flex cursor-pointer items-start gap-4 rounded-xl border border-border bg-card p-4 text-start hover:border-primary/50"
         @click="router.push({ path: '/guardian/child/' + child.id, query: isHelp(book) ? { evidence: book?.highlight?.id } : {} })"
       >
         <NotebookCover :cover="book?.cover" />
@@ -271,7 +271,7 @@ function statusLabel(status: string): string {
           <NotebookTime :date="book?.last_received_at" />
         </span>
       </button>
-      <button v-for="book in local" :key="book.child_key" class="notebook-card pressable flex items-center gap-4 rounded-xl border border-border bg-card p-4 text-start" @click="activeTab = 'planner'">
+      <button v-for="book in local" :key="book.child_key" class="notebook-card pressable flex cursor-pointer items-center gap-4 rounded-xl border border-border bg-card p-4 text-start" @click="activeTab = 'planner'">
         <NotebookCover :cover="book.cover" />
         <span><strong class="block">{{ book.display_name }}</strong><span class="text-sm">{{ $t('guardian.notebook.planner') }}</span></span>
       </button>
