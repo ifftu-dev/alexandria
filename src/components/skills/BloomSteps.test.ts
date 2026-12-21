@@ -38,6 +38,17 @@ describe('BloomSteps', () => {
     expect(steps(wrapper).findIndex(step => step.classes('aim'))).toBe(5)
   })
 
+  it('marks a goal aim with the solid highlight style only when asked, at both sizes', () => {
+    expect(render({ earned: 1, aim: 3 }).classes()).not.toContain('bloom-steps--aim-highlight')
+    for (const size of ['sm', 'md'] as const) {
+      const wrapper = render({ earned: 1, aim: 3, size, aimMarker: 'highlight' })
+      expect(wrapper.classes()).toContain('bloom-steps--aim-highlight')
+      expect(steps(wrapper).findIndex(step => step.classes('aim'))).toBe(3)
+      expect(steps(wrapper).findIndex(step => step.classes('current'))).toBe(1)
+      expect(steps(wrapper)[3]!.classes('on')).toBe(false)
+    }
+  })
+
   it('names a probed level as the panel probe, with the same steps', () => {
     const wrapper = render({ earned: 3, size: 'sm', probe: true })
     expect(steps(wrapper).map(step => step.classes('on'))).toEqual([true, true, true, true, false, false])

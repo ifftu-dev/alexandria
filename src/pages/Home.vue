@@ -771,7 +771,7 @@ async function loadHome() {
                   ? $t('goals.index.goalSkillMore', { name: bloom.name(t.goal_skill_ids[0]), count: t.goal_skill_ids.length - 1 })
                   : $t('goals.index.goalSkill', { name: bloom.name(t.goal_skill_ids[0]) }) }}
               </span>
-              <BloomSteps class="mt-2" size="sm" :earned="bloom.earned(t.goal_skill_ids[0])" :aim="bloom.aim(t.goal_skill_ids[0])" />
+              <BloomSteps class="mt-2" size="sm" aim-marker="highlight" :earned="bloom.earned(t.goal_skill_ids[0])" :aim="bloom.aim(t.goal_skill_ids[0])" />
             </template>
             <span class="mt-1 block truncate text-xs text-muted-foreground">
               {{ $t('dashboard.home.goals.progress', { earned: goalPaths[t.id]?.earned_count ?? 0, total: goalPaths[t.id]?.total ?? t.goal_skill_ids.length }) }}

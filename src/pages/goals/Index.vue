@@ -352,7 +352,7 @@ onBeforeUnmount(removeLockListener)
                   ? $t('goals.index.goalSkillMore', { name: bloom.name(t.goal_skill_ids[0]), count: t.goal_skill_ids.length - 1 })
                   : $t('goals.index.goalSkill', { name: bloom.name(t.goal_skill_ids[0]) }) }}
               </span>
-              <BloomSteps :earned="bloom.earned(t.goal_skill_ids[0])" :aim="bloom.aim(t.goal_skill_ids[0])" />
+              <BloomSteps aim-marker="highlight" :earned="bloom.earned(t.goal_skill_ids[0])" :aim="bloom.aim(t.goal_skill_ids[0])" />
             </span>
             <span v-if="nextStep(paths[t.id])" class="mt-1 block truncate text-xs text-primary">
               {{ $t('goals.index.nextStep', { name: nextStep(paths[t.id]) }) }}
