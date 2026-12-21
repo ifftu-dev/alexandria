@@ -1713,6 +1713,7 @@ pub fn run() {
                         // category added by WebKit).
                         unsafe {
                             let wk: &AnyObject = &*(wk_webview as *const AnyObject);
+                            let _: () = objc2::msg_send![wk, setAllowsBackForwardNavigationGestures: true];
 
                             // UIScrollView *scrollView = [wkWebView scrollView];
                             let scroll_view: Retained<AnyObject> = objc2::msg_send![wk, scrollView];
@@ -1728,7 +1729,7 @@ pub fn run() {
                         log::info!("iOS: set scrollView.contentInsetAdjustmentBehavior = .never");
                     })
                     .unwrap_or_else(|e| {
-                        log::warn!("iOS: failed to configure webview scroll insets: {e}");
+                        log::warn!("iOS: failed to configure webview navigation gestures and scroll insets: {e}");
                     });
                 }
             }

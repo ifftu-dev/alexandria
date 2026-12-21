@@ -145,6 +145,7 @@ onBeforeRouteLeave(async () => {
     await writes
   }
   if (!saveFailed.value) return true
+  if (confirmDiscard.value) return false
   return new Promise<boolean>(resolve => { confirmDiscard.value = resolve })
 })
 onMounted(() => perform(async () => open(await staff({ kind: props.claim ? 'claim' : 'open' }))))

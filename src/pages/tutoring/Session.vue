@@ -2,7 +2,7 @@
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useLocalApi } from '@/composables/useLocalApi'
-import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { useTutoringRoom } from '@/composables/useTutoringRoom'
 import { useInterviewCheck } from '@/composables/useInterviewCheck'
 import { useCandidateChoices } from '@/composables/useCandidateChoices'
@@ -466,12 +466,19 @@ function stopLocalCapture() {
   stopCheckCamera()
   speech.stop()
 }
-onBeforeRouteLeave(async () => {
-  if (isActive.value && sessionStatus.value?.requires_guardian) {
+async function guardCallNavigation() {
+  if (!isActive.value) return true
+  if (sessionStatus.value?.requires_guardian) {
     stopLocalCapture()
     await leaveRoom()
+    return !isActive.value
   }
-})
+  if (!isIOS) return true
+  requestLeave()
+  return false
+}
+onBeforeRouteLeave(guardCallNavigation)
+onBeforeRouteUpdate((to, from) => to.params.id === from.params.id || guardCallNavigation())
 function openChoices() {
   const current = candidateChoices.choices.value
   choiceDraft.value = {

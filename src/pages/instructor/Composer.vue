@@ -6,7 +6,7 @@
 // the right. Draft ↔ publish lifecycle wraps the existing
 // `publish_course` pipeline.
 import { computed, ref, toRaw, watch } from 'vue'
-import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { AppButton, AppInput, AppModal, AppTabs, AppTextarea, ConfirmDialog, EmptyState, StatusBadge } from '@/components/ui'
@@ -54,6 +54,7 @@ const discardEditor = ref(false)
 let editorDecision: ((leave: boolean) => void) | null = null
 function confirmEditorLeave(): Promise<boolean> {
   if (!editorDirty.value) return Promise.resolve(true)
+  if (editorDecision) return Promise.resolve(false)
   discardEditor.value = true
   return new Promise(resolve => { editorDecision = resolve })
 }
@@ -119,7 +120,11 @@ async function saveStudio() {
   } catch (e) { error.value = String(e); return false } finally { savingStudio.value = false }
 }
 async function switchStage(next: string) { if (next === stage.value) return; if (!await confirmEditorLeave()) return; if (await saveStudio()) { stage.value = next; showRunSetup.value = false } }
-onBeforeRouteLeave(async () => await confirmEditorLeave() && (!studioDirty.value || await saveStudio()))
+async function saveBeforeLeaving() {
+  return await confirmEditorLeave() && (!studioDirty.value || await saveStudio())
+}
+onBeforeRouteLeave(saveBeforeLeaving)
+onBeforeRouteUpdate((to, from) => to.params.id === from.params.id || saveBeforeLeaving())
 function addSource() { courseStudio.value?.value.sources.push({ id: crypto.randomUUID(), title: '', text: '', selected: true }) }
 async function openRunSetup() {
   if (editorDirty.value) { error.value = t('instructor.studio.saveLessonFirst'); return }
