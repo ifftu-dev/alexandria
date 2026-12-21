@@ -882,6 +882,17 @@ function jumpToNote(note: CourseNote) {
 
 const showTabs = ref(false)
 const sidebarOpen = ref(true)
+const chapterPanelId = useId()
+const closeChapterNav = ref<HTMLButtonElement | null>(null)
+const openChapterNav = ref<HTMLButtonElement | null>(null)
+
+async function setChapterNavOpen(open: boolean) {
+  sidebarOpen.value = open
+  await nextTick()
+  const toggle = open ? closeChapterNav.value : openChapterNav.value
+  toggle?.focus()
+}
+
 const tabsAllowed = computed(() => phone.value && !!currentElement.value && !isAssessment.value && !sentinelStarted.value)
 watch(tabsAllowed, allowed => { if (!allowed) showTabs.value = false })
 useAndroidBack(showTabs, () => { showTabs.value = false })
@@ -1423,33 +1434,40 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
         </div>
       </div>
 
-      <!-- ============================== -->
-      <button v-if="!isTutorial && !focusModeActive" class="hidden lg:grid size-11 shrink-0 place-items-center rounded-lg hover:bg-muted"
-        :aria-label="$t(sidebarOpen ? 'learn.player.closeChapterNav' : 'learn.player.openChapterNav')"
-        :aria-expanded="sidebarOpen" @click="sidebarOpen = !sidebarOpen">
-        <svg class="size-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-          <path stroke-linecap="round" d="M4 6h16M4 12h16M4 18h16"/>
-        </svg>
-      </button>
-      <!-- ============================== -->
       <div
         v-if="!isTutorial && !focusModeActive"
         v-show="sidebarOpen"
+        :id="chapterPanelId"
         data-player-sidebar
         class="hidden lg:block w-80 shrink-0 overflow-y-auto border-e border-border bg-card/30"
         :class="{ 'focus-dimmed': dimDistractions }"
       >
         <div class="p-4 space-y-4">
-          <!-- Back link -->
-          <button
-            class="flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
-            @click="router.push(`/courses/${courseId}`)"
-          >
-            <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
-            </svg>
-            {{ $t('learn.player.backToCourse') }}
-          </button>
+          <div class="flex items-center justify-between gap-2">
+            <button
+              class="flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
+              @click="router.push(`/courses/${courseId}`)"
+            >
+              <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+              </svg>
+              {{ $t('learn.player.backToCourse') }}
+            </button>
+            <button
+              v-if="currentElement"
+              ref="closeChapterNav"
+              type="button"
+              class="grid size-9 shrink-0 place-items-center rounded-lg hover:bg-muted"
+              :aria-label="$t('learn.player.closeChapterNav')"
+              :aria-controls="chapterPanelId"
+              :aria-expanded="sidebarOpen"
+              @click="setChapterNavOpen(false)"
+            >
+              <svg class="size-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path stroke-linecap="round" d="M4 6h16M4 12h16M4 18h16" />
+              </svg>
+            </button>
+          </div>
 
           <!-- Course title + progress -->
           <div class="space-y-2">
@@ -1723,7 +1741,7 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
       <!-- ============================== -->
       <!-- MAIN CONTENT AREA              -->
       <!-- ============================== -->
-      <div class="flex-1 flex flex-col overflow-hidden" :class="{ 'reading-clip': readingActive }">
+      <div class="flex-1 min-w-0 flex flex-col overflow-hidden" :class="{ 'reading-clip': readingActive }">
         <div v-if="monitoringError" role="alert" class="m-3 shrink-0 space-y-2 rounded-lg border border-error/40 bg-error/5 p-3 text-sm text-error">
           <p>{{ monitoringError }}</p>
           <AppButton variant="outline" :loading="monitoringPending" @click="monitoringRetry++">{{ $t('common.actions.retry') }}</AppButton>
@@ -1736,11 +1754,26 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
                  whole viewport. For other elements on mobile it scrolls away
                  with the lesson (the lesson body is the scroller there). -->
             <div
+              data-lesson-header
               class="shrink-0 z-10 border-b border-border/70 bg-background/90 px-4 md:px-6 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/70"
               :class="{ 'hidden lg:block': isFullBleedElement }"
             >
               <!-- Breadcrumb -->
               <div v-if="!focusModeActive" class="hidden md:flex items-center gap-1.5 text-xs text-muted-foreground mb-3">
+                <button
+                  v-if="!isTutorial && !sidebarOpen"
+                  ref="openChapterNav"
+                  type="button"
+                  class="hidden size-9 shrink-0 place-items-center rounded-lg hover:bg-muted lg:grid"
+                  :aria-label="$t('learn.player.openChapterNav')"
+                  :aria-controls="chapterPanelId"
+                  :aria-expanded="sidebarOpen"
+                  @click="setChapterNavOpen(true)"
+                >
+                  <svg class="size-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path stroke-linecap="round" d="M4 6h16M4 12h16M4 18h16" />
+                  </svg>
+                </button>
                 <span>{{ currentChapter?.title }}</span>
                 <svg class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />

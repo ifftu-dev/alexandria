@@ -144,6 +144,42 @@ test('Bloom steps replace the goal ring on Home and Goals, keeping the skill cou
   await expect(page.getByRole('main').locator('circle')).toHaveCount(0)
 })
 
+for (const [surface, viewport] of SURFACES) {
+  test(`goal path steps open their skill from Home and Goals on ${surface}`, async ({ page }) => {
+    await open(page, '/home', { viewport })
+    await page.getByRole('button', { name: /Front-end developer/ }).click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog.getByRole('heading', { name: 'Front-end developer' })).toBeVisible()
+    const skill = page.getByRole('link', { name: 'TypeScript', exact: true })
+    const bloom = dialog.getByRole('listitem').filter({ has: skill }).getByRole('img')
+    await bloom.scrollIntoViewIfNeeded()
+    const indicator = (await bloom.boundingBox())!
+    await page.mouse.click(indicator.x + indicator.width / 2, indicator.y + indicator.height / 2)
+    await expect(page).toHaveURL(/#\/skills\/skill_typescript$/)
+    await expect(dialog).toBeHidden()
+    await expect(page.getByRole('heading', { name: 'TypeScript', exact: true })).toBeVisible()
+
+    await page.goBack()
+    await expect(page.getByRole('button', { name: /Front-end developer/ })).toBeVisible()
+    await expect(dialog).toBeHidden()
+    await page.getByRole('button', { name: /Data engineer/ }).click()
+    await dialog.getByRole('link', { name: 'Sorting algorithms', exact: true }).click()
+    await expect(page).toHaveURL(/#\/learn\/course-sorting(?:\?|$)/)
+    await expect(dialog).toBeHidden()
+
+    await open(page, '/goals', { viewport })
+    const goal = page.locator('[data-goal-card]').filter({ hasText: 'DevOps basics' })
+    await goal.getByRole('button', { name: 'View path' }).click()
+    await goal.getByRole('link', { name: 'CI/CD Pipelines' }).press('Enter')
+    await expect(page).toHaveURL(/#\/skills\/skill_ci_cd$/)
+
+    await open(page, '/goals', { viewport })
+    await goal.getByRole('button', { name: 'View path' }).click()
+    await goal.getByRole('link', { name: 'Assess', exact: true }).click()
+    await expect(page).toHaveURL(/#\/assessment\/skill_ci_cd$/)
+  })
+}
+
 test('the skill page shows the learner\'s level with the way to the next one', async ({ page }) => {
   await open(page, '/skills/skill_ci_cd', { viewport: PHONE, theme: 'dark' })
   const level = page.getByTestId('skill-your-level')

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { openShell } from './appShellHelpers'
+import { box, openShell } from './appShellHelpers'
 
 for (const width of [390, 900, 1280]) {
   test('chapter navigation toggles from the leading edge at ' + width, async ({ page }) => {
@@ -7,11 +7,24 @@ for (const width of [390, 900, 1280]) {
     const toggle = page.getByRole('button', { name: /Open chapters/ })
     const side = page.locator('[data-player-sidebar]')
     if (width >= 1024) {
-      await expect(side).toBeVisible()
-      await page.getByRole('button', { name: 'Close chapters' }).click()
+      const close = side.getByRole('button', { name: 'Close chapters' })
+      const lesson = page.locator('[data-lesson-body]')
+      const header = lesson.locator('[data-lesson-header]')
+      const footer = page.locator('[data-player-footer]')
+      await expect(close).toBeVisible()
+      const panel = (await box(side))!
+      expect((await box(header))!.left).toBeCloseTo(panel.right)
+      expect((await box(footer))!.left).toBeCloseTo(panel.right)
+
+      await close.press('Enter')
       await expect(side).toBeHidden()
-      await toggle.click()
-      await expect(side).toBeVisible()
+      await expect(header.getByRole('button', { name: 'Open chapters' })).toBeFocused()
+      expect((await box(header))!.left).toBeCloseTo(panel.left)
+      expect((await box(footer))!.left).toBeCloseTo(panel.left)
+
+      await toggle.press('Enter')
+      await expect(close).toBeFocused()
+      expect((await box(lesson))!.left).toBeCloseTo(panel.right)
       return
     }
     await toggle.click()
