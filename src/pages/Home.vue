@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { onBeforeRouteLeave, useRouter } from 'vue-router'
 import { useLocalApi } from '@/composables/useLocalApi'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 import { useAuth } from '@/composables/useAuth'
 import { useP2P } from '@/composables/useP2P'
 import { useContentSync } from '@/composables/useContentSync'
@@ -36,6 +36,8 @@ import { useCourseTimings } from '@/composables/useCourseTimings'
 import { useHomeCardLayout, type HomeCardLayout } from '@/composables/useDisplayChoices'
 import { formatLength, formatLessonLength, lengthKind, startedProgress } from '@/utils/courseLength'
 import LearningPathView from '@/components/skills/LearningPathView.vue'
+import HomeLearningTrend from '@/components/HomeLearningTrend.vue'
+import { useHomeLearningTrend } from '@/composables/useHomeLearningTrend'
 import HomeInterviewCard from '@/components/interviews/HomeInterviewCard.vue'
 import type {
   Course,
@@ -74,8 +76,9 @@ const sectionOrder = useHomeSectionOrder(dashboardWidgetOrder)
 const { order: homeSections } = sectionOrder
 const showHero = computed(() => !loadFailed.value && !firstSteps.value && !loading.value &&
   isDashboardWidgetEnabled('continue_learning'))
+const metricsFirst = computed(() => homeSections.value.indexOf('metrics') < homeSections.value.indexOf('hero'))
 const pairHighlights = computed(() =>
-  showHero.value && isDashboardWidgetEnabled('skill_progress') &&
+  !isMobilePlatform && showHero.value && isDashboardWidgetEnabled('skill_progress') &&
   Math.abs(homeSections.value.indexOf('hero') - homeSections.value.indexOf('metrics')) === 1,
 )
 
@@ -182,6 +185,9 @@ const loading = ref(true)
 const enrollments = ref<Enrollment[]>([])
 const courses = ref<Course[]>([])
 const enrolledCourseMap = ref<Record<string, Course>>({})
+const learningTrend = useHomeLearningTrend(enrollments, computed(() =>
+  !loading.value && !loadFailed.value && isDashboardWidgetEnabled('skill_progress'),
+))
 
 // ── Reputation + skill graph + goals (Option C cockpit) ──────────
 const reputation = ref<FullReputationAssertion[]>([])
@@ -216,14 +222,15 @@ const teachingImpact = computed(() =>
 const learningImpact = computed(() =>
   Math.round(reputation.value.filter((a) => a.role === 'learner').reduce((s, a) => s + a.score, 0)),
 )
-// Credential confidence, not the reputation assertions' sample-size
-// confidence: the card sits beside "Skills proven" and explains itself in
-// terms of credentials.
+const confidenceLoading = ref(true)
+const confidenceUnavailable = ref(false)
 const avgConfidence = computed(() => {
-  const list = derivedStates.value
-  if (list.length === 0) return 0
-  return Math.round((list.reduce((s, d) => s + d.confidence, 0) / list.length) * 100)
+  const evidence = derivedStates.value.filter(state => state.active_evidence_count > 0)
+  if (evidence.length === 0) return null
+  return Math.round((evidence.reduce((sum, state) => sum + state.confidence, 0) / evidence.length) * 100)
 })
+const confidenceLabel = computed(() => avgConfidence.value === null ? '—'
+  : new Intl.NumberFormat(locale.value, { style: 'percent' }).format(avgConfidence.value / 100))
 const skillsProven = computed(() => myGraph.value?.nodes.length ?? 0)
 
 function pathNext(p: LearningPath | undefined): string | null {
@@ -239,13 +246,17 @@ async function loadCockpit() {
   const [rep, graph, did] = await Promise.all([
     invoke<FullReputationAssertion[]>('get_reputation', { query: {} }).catch(() => []),
     invoke<PublicSkillGraph>('get_my_skill_graph').catch(() => null),
-    invoke<string | null>('get_local_did').catch(() => null),
+    invoke<string | null>('get_local_did').catch(() => { confidenceUnavailable.value = true; return null }),
   ])
   reputation.value = rep
   myGraph.value = graph
   derivedStates.value = did
-    ? await invoke<DerivedSkillState[]>('list_derived_states', { subjectDid: did }).catch(() => [])
+    ? await invoke<DerivedSkillState[]>('list_derived_states', { subjectDid: did }).catch(() => {
+      confidenceUnavailable.value = true
+      return []
+    })
     : []
+  confidenceLoading.value = false
   // The conflict check goes over the network; goal paths are local and
   // should not wait behind it.
   const paths = loadGoalPaths()
@@ -604,7 +615,7 @@ async function loadHome() {
     </section>
 
     <div class="home-dashboard">
-    <div class="home-sections" :class="{ 'home-sections--paired': pairHighlights }">
+    <div class="home-sections" :class="{ 'home-sections--paired': pairHighlights, 'home-sections--metrics-first': metricsFirst }">
       <template v-for="section in homeSections" :key="section">
       <!-- An interview to join or an invitation to answer -->
       <div
@@ -614,88 +625,78 @@ async function loadHome() {
         <HomeInterviewCard />
       </div>
 
-      <!-- ═══ Hero: single highest-value next action ═══ -->
-      <div
+      <section
         v-if="section === 'hero' && showHero"
-        class="home-highlight mb-6"
+        class="home-highlight home-panel mb-6"
         data-testid="home-widget-hero"
+        aria-labelledby="home-continue-heading"
       >
-        <button
-          class="home-hero pressable group"
-          :data-testid="heroAction.course ? 'home-resume' : undefined"
-          @click="router.push(heroAction.to)"
-        >
+        <h2 id="home-continue-heading" class="home-panel-heading">{{ t('plugins.widgets.items.continue_learning.title') }}</h2>
+        <div class="home-hero" :data-testid="heroAction.course ? 'home-resume' : undefined">
           <div v-if="heroAction.course" class="home-hero-cover">
-            <div v-if="heroAction.course.thumbnail_svg" class="home-hero-art" v-html="sanitizeSvg(heroAction.course.thumbnail_svg)" />
-            <div v-else class="home-hero-art home-hero-art--placeholder" />
+            <div v-if="heroAction.course.thumbnail_svg" class="home-hero-art" aria-hidden="true" v-html="sanitizeSvg(heroAction.course.thumbnail_svg)" />
             <CoverOverlays
               :kind="lengthKind(heroAction.course.kind)"
               :timing="heroTiming"
               :kind-pill="false"
               :length-pill="false"
               :progress-bar="continueLearningShowProgress"
-              small
             />
           </div>
-          <div class="home-hero-text min-w-0 text-start">
-            <p class="home-hero-eyebrow">{{ heroAction.eyebrow }}</p>
-            <p class="home-hero-title descender-room">{{ heroAction.title }}</p>
+          <div class="home-hero-text">
+            <p v-if="!heroAction.course" class="text-xs font-medium text-muted-foreground">{{ heroAction.eyebrow }}</p>
+            <h3 class="home-hero-title">{{ heroAction.title }}</h3>
             <p v-if="heroMeta && (heroMeta.percent || heroMeta.next)" class="home-hero-meta" data-testid="home-resume-meta">
               <strong v-if="heroMeta.percent">{{ heroMeta.percent }}</strong>
               <template v-if="heroMeta.left"><span aria-hidden="true"> · </span>{{ heroMeta.left }}</template>
               <template v-if="heroMeta.next"><span v-if="heroMeta.percent" aria-hidden="true"> · </span>{{ heroMeta.next }}</template>
             </p>
           </div>
-          <span class="home-hero-cta">
+          <AppButton type="button" class="home-hero-cta" @click="router.push(heroAction.to)">
             {{ heroAction.cta }}
-            <svg class="h-4 w-4 transition-transform group-hover:translate-x-0.5 rtl:-scale-x-100" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <svg aria-hidden="true" class="h-4 w-4 shrink-0 rtl:-scale-x-100" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m0 0l-6-6m6 6l-6 6" />
             </svg>
-          </span>
-        </button>
-      </div>
+          </AppButton>
+        </div>
+      </section>
 
-      <!-- ═══ Reputation stat band + Skill graph summary (skill_progress) ═══ -->
-      <div
+      <section
         v-if="section === 'metrics' && isDashboardWidgetEnabled('skill_progress')"
-        class="home-highlight mb-6"
+        class="home-highlight home-panel mb-6"
         :data-display-style="skillProgressDisplayStyle"
         data-testid="home-widget-skill_progress"
+        aria-labelledby="home-metrics-heading"
       >
-      <section class="stat-band" :aria-label="t('dashboard.home.sections.metrics')">
+        <h2 id="home-metrics-heading" class="home-panel-heading">{{ t('dashboard.home.metrics.title') }}</h2>
+        <div class="confidence-summary">
+          <div class="confidence-ring" data-testid="home-confidence">
+            <svg viewBox="0 0 78 78" aria-hidden="true">
+              <circle class="confidence-track" cx="39" cy="39" r="35" />
+              <circle
+                v-if="avgConfidence !== null && avgConfidence > 0"
+                class="confidence-fill"
+                cx="39" cy="39" r="35" pathLength="100"
+                :stroke-dasharray="`${avgConfidence} 100`"
+              />
+            </svg>
+            <strong>{{ confidenceLabel }}</strong>
+          </div>
+          <div class="space-y-1">
+            <h3 class="text-sm font-semibold">{{ t('dashboard.home.metrics.confidenceTitle') }}</h3>
+            <p class="text-xs text-muted-foreground">
+              {{ confidenceLoading ? t('common.actions.loading')
+                : confidenceUnavailable ? t('dashboard.home.metrics.confidenceUnavailable')
+                : avgConfidence === null ? t('dashboard.home.metrics.noEvidence')
+                : t('dashboard.home.metrics.evidenceExplanation') }}
+            </p>
+            <RouterLink :to="{ path: '/skills', query: { tab: 'skills' } }" class="home-evidence-link">
+              {{ t('dashboard.home.metrics.reviewEvidence') }}
+              <span aria-hidden="true" class="inline-block rtl:-scale-x-100">→</span>
+            </RouterLink>
+          </div>
+        </div>
         <div class="stat-grid" :class="{ 'stat-grid--instructor': isInstructor }">
-          <div v-if="isInstructor" class="stat-card">
-            <button type="button" class="stat-action pressable" @click="router.push('/reputation')">
-              <span class="stat-head">
-                <span aria-hidden="true" class="stat-icon stat-icon--teaching">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path stroke-linecap="round" stroke-linejoin="round" d="M12 14l9-5-9-5-9 5 9 5z"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 14l6.16-3.42A12 12 0 0112 21a12 12 0 01-6.16-10.42L12 14z"/></svg>
-                </span>
-                <span class="stat-label">{{ $t('dashboard.home.stats.teaching') }}</span>
-              </span>
-              <span class="stat-value">{{ teachingImpact }}</span>
-            </button>
-            <InfoTip
-              class="stat-tip"
-              :label="$t('dashboard.home.stats.teachingTipLabel')"
-              :text="$t('dashboard.home.stats.teachingTipText')"
-            />
-          </div>
-          <div class="stat-card">
-            <button type="button" class="stat-action pressable" @click="router.push('/reputation')">
-              <span class="stat-head">
-                <span aria-hidden="true" class="stat-icon stat-icon--learning">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.5C10.5 5.5 8.5 5 6.5 5 5.5 5 4.7 5.1 4 5.3v12.4c.7-.2 1.5-.3 2.5-.3 2 0 4 .5 5.5 1.5m0-13.4c1.5-1 3.5-1.5 5.5-1.5 1 0 1.8.1 2.5.3v12.4c-.7-.2-1.5-.3-2.5-.3-2 0-4 .5-5.5 1.5m0-13.4V19.9"/></svg>
-                </span>
-                <span class="stat-label">{{ $t('dashboard.home.stats.learning') }}</span>
-              </span>
-              <span class="stat-value">{{ learningImpact }}</span>
-            </button>
-            <InfoTip
-              class="stat-tip"
-              :label="$t('dashboard.home.stats.learningTipLabel')"
-              :text="$t('dashboard.home.stats.learningTipText')"
-            />
-          </div>
           <div class="stat-card">
             <button type="button" class="stat-action pressable" @click="router.push('/skills')">
               <span class="stat-head">
@@ -715,22 +716,40 @@ async function loadHome() {
           <div class="stat-card">
             <button type="button" class="stat-action pressable" @click="router.push('/reputation')">
               <span class="stat-head">
-                <span aria-hidden="true" class="stat-icon stat-icon--confidence">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6l7-3z"/><path stroke-linecap="round" stroke-linejoin="round" d="M9.5 12l1.8 1.8 3.2-3.6"/></svg>
+                <span aria-hidden="true" class="stat-icon stat-icon--learning">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.5C10.5 5.5 8.5 5 6.5 5 5.5 5 4.7 5.1 4 5.3v12.4c.7-.2 1.5-.3 2.5-.3 2 0 4 .5 5.5 1.5m0-13.4c1.5-1 3.5-1.5 5.5-1.5 1 0 1.8.1 2.5.3v12.4c-.7-.2-1.5-.3-2.5-.3-2 0-4 .5-5.5 1.5m0-13.4V19.9"/></svg>
                 </span>
-                <span class="stat-label">{{ $t('dashboard.home.stats.confidence') }}</span>
+                <span class="stat-label">{{ $t('dashboard.home.stats.learning') }}</span>
               </span>
-              <span class="stat-value">{{ avgConfidence }}%</span>
+              <span class="stat-value">{{ learningImpact }}</span>
             </button>
             <InfoTip
               class="stat-tip"
-              :label="$t('dashboard.home.stats.confidenceTipLabel')"
-              :text="$t('dashboard.home.stats.confidenceTipText')"
+              :label="$t('dashboard.home.stats.learningTipLabel')"
+              :text="$t('dashboard.home.stats.learningTipText')"
+            />
+          </div>
+          <div v-if="isInstructor" class="stat-card">
+            <button type="button" class="stat-action pressable" @click="router.push('/reputation')">
+              <span class="stat-head">
+                <span aria-hidden="true" class="stat-icon stat-icon--teaching">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path stroke-linecap="round" stroke-linejoin="round" d="M12 14l9-5-9-5-9 5 9 5z"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 14l6.16-3.42A12 12 0 0112 21a12 12 0 01-6.16-10.42L12 14z"/></svg>
+                </span>
+                <span class="stat-label">{{ $t('dashboard.home.stats.teaching') }}</span>
+              </span>
+              <span class="stat-value">{{ teachingImpact }}</span>
+            </button>
+            <InfoTip
+              class="stat-tip"
+              :label="$t('dashboard.home.stats.teachingTipLabel')"
+              :text="$t('dashboard.home.stats.teachingTipText')"
             />
           </div>
         </div>
+        <div class="home-trend">
+          <HomeLearningTrend :trend="learningTrend" />
+        </div>
       </section>
-      </div>
 
       <!-- ═══ Goals rail (upcoming_deadlines) ═══ -->
       <section
@@ -1214,7 +1233,7 @@ async function loadHome() {
   }
 }
 
-/* Hero: highest-value next action */
+/* Use the dashboard's available width, including any open sidebar. */
 .home-dashboard { container-type: inline-size; }
 .home-sections {
   display: grid;
@@ -1223,117 +1242,103 @@ async function loadHome() {
   align-items: start;
 }
 .home-sections > * { min-width: 0; grid-column: 1 / -1; }
-.home-highlight { container-type: inline-size; }
-@container (min-width: 19rem) {
-  .home-sections--paired { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .home-sections--paired > .home-highlight { grid-column: auto; align-self: stretch; }
-  .home-sections--paired .home-hero,
-  .home-sections--paired .stat-band,
-  .home-sections--paired .stat-grid { height: 100%; }
+@media (min-width: 768px) and (min-height: 32rem) {
+  @container (min-width: 43rem) {
+    .home-sections--paired { grid-template-columns: minmax(0, 42fr) minmax(0, 58fr); }
+    .home-sections--paired.home-sections--metrics-first {
+      grid-template-columns: minmax(0, 58fr) minmax(0, 42fr);
+    }
+    .home-sections--paired > .home-highlight { grid-column: auto; align-self: stretch; }
+  }
+}
+.home-panel {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  border: 1px solid var(--app-border);
+  border-radius: 1rem;
+  padding: clamp(0.875rem, 2cqi, 1.125rem);
+  background: var(--app-card);
+  overflow-wrap: anywhere;
+}
+.home-panel-heading {
+  font-size: 1rem;
+  font-weight: 650;
 }
 .home-hero {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  width: 100%;
-  padding: 1.1rem 1.25rem;
-  border-radius: 1rem;
-  text-align: left;
-  color: white;
-  background:
-    radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--app-accent) 65%, transparent), transparent 60%),
-    linear-gradient(120deg, color-mix(in srgb, var(--app-primary) 92%, black), color-mix(in srgb, var(--app-primary) 70%, black));
-  box-shadow: 0 8px 24px -10px color-mix(in srgb, var(--app-primary) 60%, transparent);
-  --press-scale: 0.99;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.75rem;
 }
-.home-hero:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 12px 30px -10px color-mix(in srgb, var(--app-primary) 70%, transparent);
-}
-:global(.dark .home-hero) {
-  background:
-    radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--app-accent) 20%, transparent), transparent 60%),
-    linear-gradient(120deg, color-mix(in srgb, var(--app-primary) 55%, black), color-mix(in srgb, var(--app-primary) 45%, black));
-}
-.home-hero-eyebrow {
-  font-size: 0.7rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: inherit;
-}
-.home-hero-title {
-  /* With .descender-room's -0.2em, keeps the 0.15rem gap under the eyebrow. */
-  margin-top: calc(0.15rem - 0.2em);
-  font-size: 1.1rem;
-  font-weight: 600;
-  line-height: 1.25;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.home-hero-cta {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  flex-shrink: 0;
-  padding: 0.5rem 0.9rem;
-  border-radius: 0.625rem;
-  font-size: 0.85rem;
-  font-weight: 600;
-  background: rgb(255 255 255 / 0.16);
-}
-
-/* Resume banner with the course cover */
 .home-hero-cover {
   position: relative;
-  flex: none;
-  width: 7.5rem;
   aspect-ratio: 16 / 9;
+  max-block-size: 15rem;
   overflow: hidden;
-  border-radius: 0.625rem;
-  box-shadow: 0 2px 8px rgb(0 0 0 / 0.25);
+  border-radius: 0.75rem;
+  background: var(--app-muted);
 }
-.home-hero-art { width: 100%; height: 100%; }
+.home-hero-art { position: absolute; inset: 0; }
 .home-hero-art :deep(svg) { display: block; width: 100%; height: 100%; }
-.home-hero-art--placeholder { background: rgb(255 255 255 / 0.14); }
-.home-hero-text { flex: 1 1 auto; }
+.home-hero-title {
+  font-size: 1.125rem;
+  font-weight: 650;
+  line-height: 1.3;
+}
 .home-hero-meta {
-  margin-top: 0.3rem;
-  font-size: 0.75rem;
-  line-height: 1.4;
-  opacity: 0.9;
+  margin-top: 0.25rem;
+  font-size: 0.8125rem;
+  color: var(--app-muted-foreground);
   font-variant-numeric: tabular-nums;
 }
-.home-hero-meta strong { font-weight: 700; }
-@container (max-width: 26rem) {
-  .home-hero {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 0.5rem;
-    padding: clamp(0.625rem, 4cqi, 1rem);
-  }
-  .home-hero-cover {
-    width: min(100%, 7.5rem);
-  }
-  .home-hero-title {
-    white-space: normal;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-  }
-  .home-hero-cta {
-    justify-content: space-between;
-    min-height: 2.75rem;
-    gap: 0.25rem;
-    padding: 0.375rem 0.5rem;
-  }
+.home-hero-cta {
+  align-self: flex-start;
+  margin-block-start: auto;
+  white-space: normal;
+  text-align: start;
 }
-.home-hero :is(.home-hero-eyebrow, .home-hero-title, .home-hero-meta, .home-hero-cta) {
-  overflow-wrap: anywhere;
+.confidence-summary {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
 }
-.home-hero-cta svg { flex: none; }
+.confidence-ring {
+  position: relative;
+  flex: none;
+  width: 78px;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  font-size: 1.125rem;
+  font-variant-numeric: tabular-nums;
+}
+.confidence-ring svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  fill: none;
+  stroke-width: 6;
+  transform: rotate(-90deg);
+}
+.confidence-track { stroke: var(--app-border); }
+.confidence-fill {
+  stroke: color-mix(in srgb, var(--app-success) 75%, var(--app-success-foreground));
+  stroke-linecap: round;
+}
+.home-evidence-link {
+  display: inline-block;
+  color: var(--app-primary-ink);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+.home-trend {
+  border-block-start: 1px solid var(--app-border);
+  padding-block-start: 0.75rem;
+}
 
 /* Course and tutorial cards: a grid on desktop; on a phone a sideways row
    (default) or full-width stack, as the layout switch says. */
@@ -1404,132 +1409,47 @@ async function loadHome() {
   outline-offset: -2px;
 }
 
-/* Reputation stat band */
-.stat-band {
-  container-type: inline-size;
-}
+/* Supporting impact and skill totals. */
 .stat-grid {
   display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.5rem;
+  border-block-start: 1px solid var(--app-border);
+  padding-block-start: 0.75rem;
+}
+@container (min-width: 27rem) {
+  .stat-grid--instructor { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 .stat-card {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  border: 1px solid var(--app-border);
-  border-radius: 0.75rem;
-  background: var(--app-card);
-}
-.stat-card:hover {
-  border-color: var(--app-primary);
+  display: flex;
+  align-items: flex-start;
+  border-radius: 0.625rem;
+  background: var(--app-background);
 }
 .stat-action {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  align-self: stretch;
-  gap: 0.625rem;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
   min-width: 0;
   min-height: 2.75rem;
-  padding-block: 0.5rem;
-  padding-inline: 0.75rem 0.25rem;
+  padding: 0.5rem;
   border-radius: inherit;
   text-align: start;
-  cursor: pointer;
-  --press-scale: 0.98;
 }
-.stat-head {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-width: 0;
-}
-.stat-tip {
-  margin-inline-end: 0.25rem;
-}
-.stat-tip :deep(.infotip-trigger) {
-  width: 2rem;
-  height: 2rem;
-}
-@container (max-width: 15rem) {
-  .stat-grid { gap: 0.25rem; }
-  .stat-card { position: relative; grid-template-columns: minmax(0, 1fr); }
-  .stat-action {
-    flex-direction: column;
-    align-items: flex-start;
-    justify-content: center;
-    gap: 0.125rem;
-    padding: 0.375rem 1.875rem 0.375rem 0.5rem;
-  }
-  .stat-icon { display: none; }
-  .stat-tip { position: absolute; inset-inline-end: 0; margin: 0; }
-  .stat-tip :deep(.infotip-trigger) { width: 1.875rem; min-height: 2.75rem; }
-  .stat-label { font-size: 0.75rem; }
-  .stat-value { font-size: 1.1rem; }
-}
-@container (min-width: 22rem) {
-  .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@container (min-width: 36rem) {
-  .stat-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0.75rem;
-  }
-  .stat-grid--instructor {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-  .stat-action {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.375rem;
-    padding-block: 0.625rem;
-  }
-  .stat-tip {
-    align-self: start;
-    margin-block-start: 0.375rem;
-  }
-}
-.stat-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 1.5rem;
-  height: 1.5rem;
-  flex-shrink: 0;
-  border-radius: 0.5rem;
-}
-.stat-icon svg {
-  width: 0.9rem;
-  height: 0.9rem;
-}
-.stat-icon--teaching {
-  background: color-mix(in srgb, var(--app-primary) 15%, transparent);
-  color: var(--app-primary-ink);
-}
-.stat-icon--learning {
-  background: color-mix(in srgb, var(--app-accent) 15%, transparent);
-  color: var(--app-primary-ink);
-}
-.stat-icon--skills {
-  background: color-mix(in srgb, var(--app-success) 15%, transparent);
-  color: var(--app-success);
-}
-.stat-icon--confidence {
-  background: color-mix(in srgb, var(--app-governance) 15%, transparent);
-  color: var(--app-governance);
-}
-.stat-label {
-  font-size: 0.8125rem;
-  overflow-wrap: anywhere;
-  color: var(--app-muted-foreground);
-}
+.stat-action:hover { background: var(--app-muted); }
+.stat-head { display: flex; align-items: center; gap: 0.375rem; }
+.stat-tip :deep(.infotip-trigger) { width: 1.5rem; height: 1.75rem; }
+.stat-icon { flex: none; color: var(--app-primary-ink); }
+.stat-icon svg { width: 0.9rem; height: 0.9rem; }
+.stat-icon--skills { color: var(--app-success-text); }
+.stat-label { font-size: 0.75rem; color: var(--app-muted-foreground); }
 .stat-value {
-  flex-shrink: 0;
-  font-size: 1.25rem;
-  font-weight: 600;
+  font-size: 1.125rem;
+  font-weight: 650;
   font-variant-numeric: tabular-nums;
-  color: var(--app-foreground);
-  line-height: 1.1;
+  line-height: 1.15;
 }
 
 /* Goals rail */

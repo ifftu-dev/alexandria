@@ -52,6 +52,22 @@
       "pathCta": "Ver tus metas",
       "next": "siguiente: {title} ({length})"
     },
+    "metrics": {
+      "title": "Métricas de aprendizaje",
+      "confidenceTitle": "Confianza media de las credenciales",
+      "evidenceExplanation": "Indica con qué solidez tus credenciales respaldan las habilidades que has demostrado.",
+      "noEvidence": "Añade una credencial o consíguela completando un curso que aporte evidencias de tus habilidades.",
+      "confidenceUnavailable": "La confianza de las credenciales no está disponible.",
+      "reviewEvidence": "Revisar evidencias de habilidades",
+      "weeklyTitle": "Horas de aprendizaje estimadas",
+      "weeklyEstimate": "La estimación se basa en la duración de las lecciones completadas. El tiempo real de estudio puede variar.",
+      "change": "{change} respecto a la semana anterior",
+      "noActivity": "No completaste ninguna lección en estas dos semanas.",
+      "newHistory": "Tu historial de aprendizaje comienza en mitad de este periodo.",
+      "partial": "Falta parte del historial de lecciones. El total solo incluye las estimaciones disponibles.",
+      "unavailable": "El tiempo de aprendizaje no está disponible.",
+      "noDailyData": "Sin datos"
+    },
     "stats": {
       "teaching": "Impacto docente",
       "teachingTipLabel": "Acerca del impacto docente",

@@ -6,7 +6,7 @@ describe('Home section order', () => {
 
   it('pairs the highlights and retains the original section order afterwards', () => {
     expect(defaults).toEqual([
-      'hero', 'metrics', 'interviews', 'goals', 'courses', 'tutorials', 'skill_graph',
+      'metrics', 'hero', 'interviews', 'goals', 'courses', 'tutorials', 'skill_graph',
       'review_inbox', 'family_planner', 'automation_reminders',
     ])
     expect(resolveHomeSectionOrder([], defaults)).toEqual(defaults)

@@ -52,6 +52,22 @@
       "pathCta": "View your goals",
       "next": "next: {title} ({length})"
     },
+    "metrics": {
+      "title": "Learning metrics",
+      "confidenceTitle": "Average credential confidence",
+      "evidenceExplanation": "How strongly your credentials support the skills you’ve shown.",
+      "noEvidence": "Add a credential or earn one by completing a course that provides skill evidence.",
+      "confidenceUnavailable": "Credential confidence is unavailable.",
+      "reviewEvidence": "Review skill evidence",
+      "weeklyTitle": "Estimated hours spent learning",
+      "weeklyEstimate": "Estimated from the lengths of completed lessons. Actual study time may differ.",
+      "change": "{change} vs previous week",
+      "noActivity": "No completed lessons in these two weeks.",
+      "newHistory": "Learning history starts partway through this period.",
+      "partial": "Some lesson history is missing. The total includes only available estimates.",
+      "unavailable": "Learning time is unavailable.",
+      "noDailyData": "No data"
+    },
     "stats": {
       "teaching": "Teaching impact",
       "teachingTipLabel": "About teaching impact",

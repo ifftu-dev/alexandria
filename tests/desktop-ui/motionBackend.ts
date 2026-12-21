@@ -22,10 +22,11 @@ import type { SettingEntry } from '@/composables/useSettings'
  * finishes the first reading so the enrolled course shows progress; `covers`
  * gives courses their cover artwork by id (and adds two more catalog items).
  */
-export function motionBackend({ tour = false, tourSeen = [], guardian = false, inCall = true, theme = 'light', locale = 'en', instructor = false, callKind = 'tutoring', motion, developerBuild = false, previewPack = null, persistSettingsKey = null, chatEntry, homeLayout, started = false, teachingSeeds = false, covers = null }: {
+export function motionBackend({ tour = false, tourSeen = [], guardian = false, inCall = true, theme = 'light', locale = 'en', instructor = false, callKind = 'tutoring', motion, developerBuild = false, previewPack = null, persistSettingsKey = null, chatEntry, homeLayout, started = false, homeHistory = false, teachingSeeds = false, covers = null }: {
   chatEntry?: string
   homeLayout?: string
   started?: boolean
+  homeHistory?: boolean
   teachingSeeds?: boolean
   covers?: Record<string, string> | null
   developerBuild?: boolean
@@ -88,6 +89,29 @@ export function motionBackend({ tour = false, tourSeen = [], guardian = false, i
       + '<p>Read more in <a href="https://example.org/further-reading">further reading</a>.</p>',
     content_cid: null, position, duration_seconds: null,
   }))
+  // Additional completed lessons for the Home weekly comparison fixture.
+  const history = new Map<string, string>()
+  if (homeHistory) {
+    const now = new Date()
+    const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7))
+    const earlier = (days: number) => new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() - days, 12).toISOString()
+    history.set('reading-1', earlier(6))
+    enrollments.push({
+      ...enrollments[0]!, id: 'enrollment-graphs', course_id: 'course-graphs',
+      status: 'completed', completed_at: earlier(1), updated_at: earlier(14), last_element_id: null,
+    })
+    chapters.push({ id: 'chapter-history', course_id: 'course-graphs', title: 'Graph search', description: null, position: 0 })
+    const lessons = [
+      [14, 1800], [13, 1440], [11, 60], [10, 1200], [8, 2160],
+      [7, 2700], [6, 1200], [4, 3600], [3, 900], [1, 1800],
+    ] as const
+    for (const [position, [days, duration_seconds]] of lessons.entries()) {
+      const id = `history-${position}`
+      elements.push({ id, chapter_id: 'chapter-history', title: 'Graph search lesson',
+        element_type: 'text', content_inline: null, content_cid: null, position, duration_seconds })
+      history.set(id, earlier(days))
+    }
+  }
   // One text lesson comes from the content store and lays out after entry.
   const fetchedReading = elements[1]!.content_inline
   elements[1]!.content_inline = null
@@ -470,7 +494,14 @@ export function motionBackend({ tour = false, tourSeen = [], guardian = false, i
       case 'clear_reading_position':
         readingPositions.delete(String(args?.elementId))
         return null
-      case 'get_progress': return Array.from(completedReadings, element_id => ({ element_id, status: 'completed' }))
+      case 'get_progress': {
+        const completed = args?.enrollmentId === 'enrollment-graphs' && homeHistory
+          ? [...history.keys()].filter(id => id !== 'reading-1')
+          : completedReadings
+        return Array.from(completed, element_id => ({
+          element_id, status: 'completed', completed_at: history.get(element_id) ?? '2026-11-01T12:00:00Z',
+        }))
+      }
       case 'update_progress': {
         const req = args?.req as { element_id: string, status: string }
         if (req.status === 'completed') {

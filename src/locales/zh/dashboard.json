@@ -52,6 +52,22 @@
       "pathCta": "查看你的目标",
       "next": "下一节：{title}（{length}）"
     },
+    "metrics": {
+      "title": "学习指标",
+      "confidenceTitle": "凭证平均置信度",
+      "evidenceExplanation": "反映你的凭证对你已展现技能的支持程度。",
+      "noEvidence": "添加凭证，或完成可提供技能证据的课程以获得凭证。",
+      "confidenceUnavailable": "暂时无法获取凭证置信度。",
+      "reviewEvidence": "查看技能证据",
+      "weeklyTitle": "预计学习时长（小时）",
+      "weeklyEstimate": "根据已完成课节的时长估算，可能与实际学习时间不同。",
+      "change": "较前一周 {change}",
+      "noActivity": "这两周没有完成任何课节。",
+      "newHistory": "学习记录从这段时间的中途开始。",
+      "partial": "部分课节记录缺失。总时长只包含可估算的部分。",
+      "unavailable": "暂时无法获取学习时长。",
+      "noDailyData": "无数据"
+    },
     "stats": {
       "teaching": "教学影响力",
       "teachingTipLabel": "关于教学影响力",

@@ -207,6 +207,24 @@ describe('Home workspace filtering', () => {
     wrapper.unmount()
   })
 
+  it('shows zero credential confidence when the profile has active evidence', async () => {
+    const original = mocks.invoke.getMockImplementation()!
+    mocks.invoke.mockImplementation(async (cmd, args) => {
+      if (cmd === 'get_local_did') return 'did:fixture:learner'
+      if (cmd === 'list_derived_states') return [{ confidence: 0, active_evidence_count: 1 }]
+      return original(cmd, args)
+    })
+    const { default: Home } = await import('./Home.vue')
+    const wrapper = mount(Home, { global: { plugins: [buildI18n()], stubs: {
+      RouterLink: true, HomeInterviewCard: true, HomeLearningCard: true, InfoTip: true, DeveloperSeedsPanel: true,
+    } } })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="home-confidence"]').text()).toBe('0%')
+    expect(wrapper.get('[data-testid="home-widget-skill_progress"]').text())
+      .toContain('How strongly your credentials support the skills you’ve shown.')
+    wrapper.unmount()
+  })
+
   it('never falls back to unfiltered courses when a workspace filters out courses, and restores all on All Learning', async () => {
     const { default: Home } = await import('./Home.vue')
     const wrapper = mount(Home, {

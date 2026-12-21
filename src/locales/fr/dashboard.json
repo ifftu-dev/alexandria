@@ -52,6 +52,22 @@
       "pathCta": "Voir vos objectifs",
       "next": "ensuite : {title} ({length})"
     },
+    "metrics": {
+      "title": "Indicateurs d’apprentissage",
+      "confidenceTitle": "Confiance moyenne des justificatifs",
+      "evidenceExplanation": "Indique à quel point vos justificatifs étayent les compétences que vous avez démontrées.",
+      "noEvidence": "Ajoutez un justificatif ou obtenez-en un en terminant un cours qui atteste vos compétences.",
+      "confidenceUnavailable": "Le niveau de confiance des justificatifs est indisponible.",
+      "reviewEvidence": "Examiner les preuves de compétences",
+      "weeklyTitle": "Heures d’apprentissage estimées",
+      "weeklyEstimate": "Estimation fondée sur la durée des leçons terminées. Le temps d’étude réel peut varier.",
+      "change": "{change} par rapport à la semaine précédente",
+      "noActivity": "Aucune leçon terminée au cours de ces deux semaines.",
+      "newHistory": "Votre historique d’apprentissage commence au cours de cette période.",
+      "partial": "Une partie de l’historique manque. Le total comprend uniquement les estimations disponibles.",
+      "unavailable": "Le temps d’apprentissage est indisponible.",
+      "noDailyData": "Aucune donnée"
+    },
     "stats": {
       "teaching": "Impact de l’enseignement",
       "teachingTipLabel": "À propos de l’impact de l’enseignement",

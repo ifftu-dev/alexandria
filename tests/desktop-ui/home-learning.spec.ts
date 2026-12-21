@@ -90,11 +90,11 @@ test('phone layout switch lays cards side by side or stacked, and remembers the 
 
   const firstTwo = async () => {
     const list = cards(page, 'home-courses-list')
-    return [(await box(list.nth(0)))!, (await box(list.nth(1)))!]
+    return [await box(list.nth(0)), await box(list.nth(1))]
   }
   await expect.poll(async () => {
     const [first, second] = await firstTwo()
-    return Math.abs(first!.top - second!.top)
+    return first && second ? Math.abs(first.top - second.top) : Infinity
   }).toBeLessThanOrEqual(1)
   const [a, b] = await firstTwo()
   expect(b!.left).toBeGreaterThan(a!.left)
@@ -104,7 +104,7 @@ test('phone layout switch lays cards side by side or stacked, and remembers the 
   // Cards glide to their new places, so wait for them to settle.
   await expect.poll(async () => {
     const [first, second] = await firstTwo()
-    return second!.top - first!.bottom
+    return first && second ? second.top - first.bottom : -Infinity
   }).toBeGreaterThanOrEqual(0)
 
   // The choice is a stored setting, so a fresh start keeps it.

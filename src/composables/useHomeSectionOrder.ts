@@ -7,7 +7,7 @@ import { useSetting } from './useSettings'
 export const HOME_SECTIONS = {
   interviews: { widget: 'upcoming_deadlines', label: 'settings.dashboard.widgets.interviews', offset: 0 },
   hero: { widget: 'continue_learning', label: 'plugins.widgets.items.continue_learning.title', offset: 0 },
-  metrics: { widget: 'skill_progress', label: 'dashboard.home.sections.metrics', offset: 0 },
+  metrics: { widget: 'skill_progress', label: 'dashboard.home.metrics.title', offset: 0 },
   goals: { widget: 'upcoming_deadlines', label: 'dashboard.home.goals.title', offset: 0 },
   skill_graph: { widget: 'skill_progress', label: 'dashboard.home.graph.title', offset: 0 },
   courses: { widget: 'continue_learning', label: 'dashboard.home.courses.title', offset: 1 },
@@ -28,7 +28,7 @@ export function defaultHomeSectionOrder(widgetOrder: readonly WidgetId[]): HomeS
   }
   const order = [...sectionIds].sort((a, b) => rank(a) - rank(b))
   order.splice(order.indexOf('metrics'), 1)
-  order.splice(order.indexOf('hero') + 1, 0, 'metrics')
+  order.splice(order.indexOf('hero'), 0, 'metrics')
   return order
 }
 
