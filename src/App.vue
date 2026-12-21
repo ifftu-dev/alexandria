@@ -15,6 +15,7 @@ import {
   withStartupTimeout,
 } from '@/composables/appStartup'
 import { useAccountStatus } from '@/composables/useAccountStatus'
+import { installP2PAutostart } from '@/composables/useP2P'
 import { initTheme, initThemeFromSettings } from '@/composables/useTheme'
 import { initAppearanceFromSettings } from '@/composables/useAppearance'
 import { initLocaleFromSettings } from '@/composables/useLocale'
@@ -105,6 +106,7 @@ const route = useRoute()
 const router = useRouter()
 const { initialize, isUnlocked, isLockBlocked, lockState, lockProfile } = useProfiles()
 const { refreshAccountStatus } = useAccountStatus()
+installP2PAutostart()
 const { stage: startupStage, errorCode: startupErrorCode, failedStage: startupFailedStage } = useStartupDiagnostics()
 
 const ready = ref(false)

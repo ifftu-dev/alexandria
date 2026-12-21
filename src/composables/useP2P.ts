@@ -1,7 +1,8 @@
-import { ref, readonly } from 'vue'
+import { computed, effectScope, ref, readonly, watch } from 'vue'
 import type { P2PStatus, PeerInfo } from '@/types'
+import { useAccountStatus } from './useAccountStatus'
 import { useLocalApi } from './useLocalApi'
-import { onProfileLocked } from './useProfiles'
+import { onProfileLocked, useProfiles } from './useProfiles'
 import { errorMessage } from '@/utils/errorMessage'
 
 const { invoke } = useLocalApi()
@@ -14,6 +15,8 @@ let pollInterval: ReturnType<typeof setInterval> | null = null
 let rapidPollTimer: ReturnType<typeof setInterval> | null = null
 let rapidPollDeadline: ReturnType<typeof setTimeout> | null = null
 let profileGeneration = 0
+let starting: Promise<void> | null = null
+let autostartInstalled = false
 
 async function refreshStatus(): Promise<void> {
   const generation = profileGeneration
@@ -31,10 +34,21 @@ async function refreshStatus(): Promise<void> {
   }
 }
 
-async function start(): Promise<void> {
-  const generation = profileGeneration
+function start(): Promise<void> {
   // Skip if we already know the node is running
-  if (status.value?.is_running) return
+  if (status.value?.is_running) return Promise.resolve()
+  // Callers that ask while a start is in flight share it. A lock drops the
+  // shared start so the next profile never waits on the previous one's.
+  if (starting) return starting
+  const run: Promise<void> = startNode().finally(() => {
+    if (starting === run) starting = null
+  })
+  starting = run
+  return run
+}
+
+async function startNode(): Promise<void> {
+  const generation = profileGeneration
   try {
     await invoke('p2p_start')
     if (generation !== profileGeneration) return
@@ -114,8 +128,32 @@ function stopPolling() {
   }
 }
 
+/**
+ * Bring the node up whenever an unlocked profile may use the network,
+ * whichever route it lands on. A child still waiting for a guardian stays
+ * offline: the guardian gate starts the node once the child chooses to link.
+ * Called once by the app shell.
+ */
+export function installP2PAutostart(): void {
+  if (autostartInstalled) return
+  autostartInstalled = true
+  const { isUnlocked } = useProfiles()
+  const { status: account } = useAccountStatus()
+  // Detached: the watcher lives as long as the app, not the calling component.
+  effectScope(true).run(() => {
+    const online = computed(() =>
+      isUnlocked.value
+      && account.value?.activation_state === 'active'
+      && !account.value.reopen_after_activation)
+    watch(online, (now) => {
+      if (now) void start()
+    }, { immediate: true })
+  })
+}
+
 onProfileLocked(() => {
   profileGeneration += 1
+  starting = null
   stopPolling()
   status.value = null
   lastError.value = null
