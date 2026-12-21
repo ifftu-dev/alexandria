@@ -104,7 +104,7 @@ const chart = computed(() => {
   border-block-end: 1px dashed var(--app-muted-foreground);
   margin-block-end: 2px;
 }
-.trend-recent { background: var(--app-success); }
+.trend-recent { background: var(--app-primary-ink); }
 .trend-previous { background: var(--app-muted-foreground); }
 .trend-label {
   margin-block-start: 0.25rem;

@@ -168,7 +168,7 @@ function endSwipe(event: TouchEvent) {
 .resume-footer { flex-wrap: wrap; }
 .resume-progress { font-variant-numeric: tabular-nums; }
 .resume-track { flex: 1; height: 0.3rem; border-radius: 1rem; overflow: hidden; background: var(--app-muted); }
-.resume-fill { height: 100%; background: var(--app-success); }
+.resume-fill { height: 100%; background: var(--app-primary-ink); }
 .resume-link {
   margin-inline-start: auto;
   padding: 0.5rem 0.7rem;

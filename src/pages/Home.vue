@@ -1271,7 +1271,7 @@ async function loadHome() {
   color: var(--app-muted-foreground);
 }
 .metrics-bars { display: flex; flex: none; align-items: end; gap: 3px; height: 1.25rem; }
-.metrics-bars span { width: 5px; border-radius: 2px; background: var(--app-success); }
+.metrics-bars span { width: 5px; border-radius: 2px; background: var(--app-primary-ink); }
 .metrics-bars .metrics-bar-missing { background: var(--app-border); }
 .confidence-ring {
   position: relative;
@@ -1293,7 +1293,7 @@ async function loadHome() {
 }
 .confidence-track { stroke: var(--app-border); }
 .confidence-fill {
-  stroke: color-mix(in srgb, var(--app-success) 75%, var(--app-success-foreground));
+  stroke: var(--app-primary-ink);
   stroke-linecap: round;
 }
 .home-evidence-link {
