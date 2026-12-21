@@ -347,7 +347,7 @@ function safeActionOptionLabel(actionId: SafeGestureActionId): string {
 
     <!-- ──────────── Keyboard shortcuts ──────────── -->
     <section :aria-labelledby="`${baseId}-shortcuts-heading`">
-      <div class="mb-2 flex items-center justify-between gap-3">
+      <div class="mb-2 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h4 :id="`${baseId}-shortcuts-heading`" class="text-sm font-semibold text-foreground">
             {{ t('settings.personalization.shortcutsTitle') }}
@@ -433,11 +433,11 @@ function safeActionOptionLabel(actionId: SafeGestureActionId): string {
         <div
           v-for="def in shortcutList"
           :key="def.id"
-          class="flex items-center justify-between gap-3 px-4 py-3"
+          class="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
           :data-testid="`shortcut-row-${def.id}`"
         >
-          <div class="flex min-w-0 items-center gap-2">
-            <span class="truncate text-sm text-foreground">{{ shortcutName(def) }}</span>
+          <div class="flex min-w-0 flex-wrap items-center gap-2">
+            <span class="[overflow-wrap:anywhere] text-sm text-foreground">{{ shortcutName(def) }}</span>
             <AppBadge v-if="isCustomized(def.id)" variant="secondary">
               {{ inputText('settings.personalization.input.customizedBadge') }}
             </AppBadge>
@@ -507,7 +507,7 @@ function safeActionOptionLabel(actionId: SafeGestureActionId): string {
 
     <!-- ──────────── Opt-in touch gesture shortcuts ──────────── -->
     <section :aria-labelledby="`${baseId}-gestures-heading`">
-      <div class="mb-2 flex items-center justify-between gap-3">
+      <div class="mb-2 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h4 :id="`${baseId}-gestures-heading`" class="text-sm font-semibold text-foreground">
             {{ inputText('settings.personalization.input.gesturesTitle') }}
@@ -576,7 +576,7 @@ function safeActionOptionLabel(actionId: SafeGestureActionId): string {
             class="flex flex-wrap items-center justify-between gap-3 py-3"
             :data-testid="`gesture-row-${def.id}`"
           >
-            <div class="min-w-0 flex-1">
+            <div class="min-w-0 flex-1 basis-40 [overflow-wrap:anywhere]">
               <p class="text-sm text-foreground">{{ gestureName(def.id) }}</p>
               <p
                 v-if="alternativeHint(gestureBindings[def.id])"
@@ -593,7 +593,7 @@ function safeActionOptionLabel(actionId: SafeGestureActionId): string {
               </p>
             </div>
 
-            <div class="flex shrink-0 items-center gap-2">
+            <div class="flex min-w-0 max-w-full items-center gap-2">
               <select
                 :value="gestureBindings[def.id]"
                 :disabled="gestureControlsDisabled"
@@ -602,7 +602,7 @@ function safeActionOptionLabel(actionId: SafeGestureActionId): string {
                     gesture: gestureName(def.id),
                   })
                 "
-                class="rounded-md border border-border bg-muted/40 px-2.5 py-1.5 text-xs text-foreground focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-50"
+                class="min-w-0 max-w-full rounded-md border border-border bg-muted/40 px-2.5 py-1.5 text-xs text-foreground focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-50"
                 :data-testid="`gesture-select-${def.id}`"
                 @change="onGestureActionChange(def.id, $event)"
               >

@@ -496,14 +496,14 @@ async function resetRoleDefaults() {
           <p class="text-xs text-muted-foreground mt-0.5">{{ t('settings.navigation.mobileDesc') }}</p>
         </div>
 
-        <div class="grid gap-3 @[48rem]:grid-cols-2">
+        <div class="grid grid-cols-1 gap-3 @[48rem]:grid-cols-2">
           <!-- Active tabs -->
           <div
             class="rounded-lg border border-border/80 bg-background/60 p-3 space-y-2"
             data-testid="mobile-active-list"
             data-drop-zone="mobile-active"
           >
-            <div class="flex items-center justify-between">
+            <div class="flex flex-wrap items-center justify-between gap-x-2">
               <span class="text-xs font-semibold text-foreground">
                 {{ t('settings.navigation.activeTabs', { count: activeMobileDestinations.length }) }}
               </span>
@@ -535,7 +535,7 @@ async function resetRoleDefaults() {
                     <span class="grip-dots" aria-hidden="true"></span>
                   </button>
                   <span class="hidden md:inline text-xs font-mono text-muted-foreground">{{ idx + 1 }}</span>
-                  <span class="break-words min-w-0 font-medium text-foreground">{{ t(item.mobileLabelKey ?? item.labelKey) }}</span>
+                  <span class="[overflow-wrap:anywhere] min-w-0 font-medium text-foreground">{{ t(item.mobileLabelKey ?? item.labelKey) }}</span>
                   <AppBadge v-if="item.id === 'more'" variant="secondary">{{ t('settings.navigation.lockedLast') }}</AppBadge>
                 </div>
                 <div v-if="item.id !== 'more'" class="flex items-center gap-1 shrink-0">
@@ -592,7 +592,7 @@ async function resetRoleDefaults() {
                   >
                     <span class="grip-dots" aria-hidden="true"></span>
                   </button>
-                  <span class="break-words min-w-0 text-foreground">{{ t(item.mobileLabelKey ?? item.labelKey) }}</span>
+                  <span class="[overflow-wrap:anywhere] min-w-0 text-foreground">{{ t(item.mobileLabelKey ?? item.labelKey) }}</span>
                 </div>
                 <AppButton
                   variant="outline"

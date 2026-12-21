@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref, watch } from 'vue'
+import { computed, onUnmounted, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { AppButton, AppModal } from '@/components/ui'
+import { AppButton, AppModal, AppTabs } from '@/components/ui'
 import AppSwitch from '@/components/ui/AppSwitch.vue'
 import {
   FOCUS_SESSION_MINUTES,
@@ -17,6 +17,7 @@ const props = withDefaults(defineProps<{
   isTextLesson?: boolean
   isAssessment?: boolean
   compact?: boolean
+  inline?: boolean
 }>(), {
   isTextLesson: false,
   isAssessment: false,
@@ -27,7 +28,12 @@ const { t } = useI18n()
 const prefs = useLearningPersonalization()
 
 const open = ref(false)
-const activeTab = ref<'reading' | 'focus'>(props.isTextLesson ? 'reading' : 'focus')
+const activeTab = ref(props.isTextLesson ? 'reading' : 'focus')
+const tabId = useId()
+const tabs = computed(() => [
+  { key: 'reading', label: t('learn.personalization.tabReading') },
+  { key: 'focus', label: t('learn.personalization.tabFocus') },
+])
 
 watch(() => props.isTextLesson, (isText) => {
   if (!open.value) activeTab.value = isText ? 'reading' : 'focus'
@@ -98,9 +104,9 @@ async function resetAll() {
 </script>
 
 <template>
-  <div class="inline-flex items-center gap-1.5">
+  <div :class="{ 'inline-flex items-center gap-1.5': !inline }">
     <button
-      v-if="timerRunning"
+      v-if="timerRunning && !inline"
       type="button"
       data-focus-timer-chip
       class="pressable inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-1 text-xs font-medium tabular-nums text-primary-text"
@@ -114,6 +120,7 @@ async function resetAll() {
     </button>
 
     <AppButton
+      v-if="!inline"
       type="button"
       variant="ghost"
       size="sm"
@@ -128,9 +135,9 @@ async function resetAll() {
       <span v-if="!compact" class="hidden md:inline">{{ t('learn.personalization.controlsButton') }}</span>
     </AppButton>
 
-    <AppModal
-      :open="open"
-      :title="t('learn.personalization.modalTitle')"
+    <component
+      :is="inline ? 'div' : AppModal"
+      v-bind="inline ? {} : { open, title: t('learn.personalization.modalTitle') }"
       @close="open = false"
     >
       <div class="space-y-5">
@@ -154,32 +161,20 @@ async function resetAll() {
           </AppButton>
         </div>
 
-        <!-- Tab bar -->
-        <div role="tablist" class="grid grid-cols-2 gap-1.5 rounded-lg bg-muted/40 p-1">
-          <button
-            type="button"
-            role="tab"
-            :aria-selected="activeTab === 'reading'"
-            class="pressable rounded-md px-3 py-2 text-xs font-medium transition-colors duration-(--duration-fast)"
-            :class="activeTab === 'reading' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'"
-            @click="activeTab = 'reading'"
-          >
-            {{ t('learn.personalization.tabReading') }}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            :aria-selected="activeTab === 'focus'"
-            class="pressable rounded-md px-3 py-2 text-xs font-medium transition-colors duration-(--duration-fast)"
-            :class="activeTab === 'focus' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'"
-            @click="activeTab = 'focus'"
-          >
-            {{ t('learn.personalization.tabFocus') }}
-          </button>
-        </div>
+        <AppTabs
+          v-model="activeTab"
+          :tabs="tabs"
+          :id-prefix="tabId"
+          :aria-label="t('learn.personalization.modalTitle')"
+        />
 
-        <!-- Reading preferences -->
-        <div v-if="activeTab === 'reading'" class="space-y-4">
+        <div
+          v-show="activeTab === 'reading'"
+          :id="`${tabId}-panel-reading`"
+          :aria-labelledby="`${tabId}-tab-reading`"
+          class="space-y-4"
+          role="tabpanel"
+        >
           <fieldset class="space-y-2">
             <legend class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
               {{ t('learn.personalization.fontScale') }}
@@ -190,7 +185,7 @@ async function resetAll() {
                 :key="scale"
                 type="button"
                 :aria-pressed="prefs.readerFontScale.value === scale"
-                class="pressable rounded-lg border px-3 py-2 text-xs font-medium transition-colors duration-(--duration-fast)"
+                class="pressable rounded-lg border [overflow-wrap:anywhere] px-3 py-2 text-xs font-medium transition-colors duration-(--duration-fast)"
                 :class="prefs.readerFontScale.value === scale
                   ? 'border-primary bg-primary/10 text-primary-text'
                   : 'border-border bg-card text-foreground hover:bg-muted/40'"
@@ -211,7 +206,7 @@ async function resetAll() {
                 :key="spacing"
                 type="button"
                 :aria-pressed="prefs.readerLineHeight.value === spacing"
-                class="pressable rounded-lg border px-3 py-2 text-xs font-medium transition-colors duration-(--duration-fast)"
+                class="pressable rounded-lg border [overflow-wrap:anywhere] px-3 py-2 text-xs font-medium transition-colors duration-(--duration-fast)"
                 :class="prefs.readerLineHeight.value === spacing
                   ? 'border-primary bg-primary/10 text-primary-text'
                   : 'border-border bg-card text-foreground hover:bg-muted/40'"
@@ -232,7 +227,7 @@ async function resetAll() {
                 :key="width"
                 type="button"
                 :aria-pressed="prefs.readerMeasure.value === width"
-                class="pressable rounded-lg border px-3 py-2 text-xs font-medium transition-colors duration-(--duration-fast)"
+                class="pressable rounded-lg border [overflow-wrap:anywhere] px-3 py-2 text-xs font-medium transition-colors duration-(--duration-fast)"
                 :class="prefs.readerMeasure.value === width
                   ? 'border-primary bg-primary/10 text-primary-text'
                   : 'border-border bg-card text-foreground hover:bg-muted/40'"
@@ -253,7 +248,7 @@ async function resetAll() {
                 :key="family"
                 type="button"
                 :aria-pressed="prefs.readerFontFamily.value === family"
-                class="pressable rounded-lg border px-3 py-2 text-xs font-medium transition-colors duration-(--duration-fast)"
+                class="pressable rounded-lg border [overflow-wrap:anywhere] px-3 py-2 text-xs font-medium transition-colors duration-(--duration-fast)"
                 :class="prefs.readerFontFamily.value === family
                   ? 'border-primary bg-primary/10 text-primary-text'
                   : 'border-border bg-card text-foreground hover:bg-muted/40'"
@@ -273,7 +268,13 @@ async function resetAll() {
         </div>
 
         <!-- Focus preferences -->
-        <div v-else class="space-y-4">
+        <div
+          v-show="activeTab === 'focus'"
+          :id="`${tabId}-panel-focus`"
+          :aria-labelledby="`${tabId}-tab-focus`"
+          class="space-y-4"
+          role="tabpanel"
+        >
           <div class="flex items-center justify-between gap-4 rounded-lg border border-border bg-card/60 p-3">
             <div class="min-w-0">
               <p class="text-sm font-medium text-foreground">{{ t('learn.personalization.focusModeLabel') }}</p>
@@ -330,7 +331,7 @@ async function resetAll() {
                 :key="mins"
                 type="button"
                 :aria-pressed="prefs.focusSessionMinutes.value === mins"
-                class="pressable rounded-lg border px-2 py-1.5 text-xs font-medium transition-colors duration-(--duration-fast)"
+                class="pressable rounded-lg border [overflow-wrap:anywhere] px-2 py-1.5 text-xs font-medium transition-colors duration-(--duration-fast)"
                 :class="prefs.focusSessionMinutes.value === mins
                   ? 'border-primary bg-primary/10 text-primary-text'
                   : 'border-border bg-card text-foreground hover:bg-muted/40'"
@@ -367,7 +368,7 @@ async function resetAll() {
           </AppButton>
         </div>
       </div>
-    </AppModal>
+    </component>
   </div>
 </template>
 

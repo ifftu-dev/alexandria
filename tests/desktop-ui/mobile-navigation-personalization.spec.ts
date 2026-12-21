@@ -272,7 +272,7 @@ test('desktop drag previews the insertion point, cancels, and saves section orde
   const pin = page.locator('[data-testid^="topbar-pin-"]').first()
   await pin.click()
   await page.getByTestId('nav-save-btn').click()
-  await expect(page.getByText('Navigation layout saved for this device.')).toBeInViewport()
+  await expect(page.getByText('Navigation layout saved.')).toBeInViewport()
   await expect(page.getByTestId('nav-save-btn')).toBeDisabled()
   await page.reload()
   await expect(pin).toHaveAttribute('aria-pressed', 'true')

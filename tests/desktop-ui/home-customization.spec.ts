@@ -56,30 +56,144 @@ test('a saved Continue-first order takes precedence and the metrics widget can b
   await expect(section(page, 'hero')).toBeVisible()
 })
 
-test('Home gear exposes the applicable navigation, widgets, workspaces, and links to Settings', async ({ page }) => {
-  await openShell(page, '/home', { extra: '&platform=ios', viewport: phone, motion: 'off' })
-  const dialog = await openGear(page)
-  await dialog.getByRole('tab', { name: 'Navigation' }).click()
-  await expect(dialog.getByTestId('mobile-active-list')).toBeVisible()
-  await expect(dialog.getByTestId('nav-landing-select')).toBeVisible()
-  await expect(dialog.getByTestId('topbar-pin-home')).toBeHidden()
-  await dialog.getByRole('tab', { name: 'Widgets' }).click()
-  await expect(dialog.getByTestId('widget-card-continue_learning')).toBeVisible()
-  await dialog.getByRole('tab', { name: 'Private workspaces' }).click()
-  await expect(dialog.getByRole('heading', { name: 'Private workspaces' })).toBeVisible()
-  await dialog.getByRole('tab', { name: 'More', exact: true }).click()
-  await expect(dialog.getByRole('link', { name: 'Appearance' })).toBeVisible()
-  await expect(dialog.getByRole('link', { name: 'Language' })).toBeVisible()
-  await dialog.getByRole('link', { name: 'Reading & focus preferences' }).click()
-  await expect(dialog).toBeHidden()
+async function savedSettings(page: Page): Promise<Record<string, string>> {
+  return page.evaluate(() => JSON.parse(sessionStorage.getItem('alexandria-fixture-settings') ?? '{}'))
+}
+
+async function expectHomePath(page: Page) {
   await expect.poll(() => page.evaluate(() =>
     (window as unknown as { appLayoutFixture: { path: () => string } }).appLayoutFixture.path(),
-  )).toBe('/settings/personalization?group=learning')
+  )).toBe('/home')
+}
 
-  await openShell(page, '/home', { extra: '&platform=macos', viewport: desktop, motion: 'off' })
-  await openGear(page)
+test('phone Home edits appearance, language, landing, workspaces, study preferences, and gestures', async ({ page }) => {
+  await openShell(page, '/home', { extra: '&platform=ios', viewport: { ...phone, width: 310 }, motion: 'off', persistSettings: true })
+  const dialog = await openGear(page)
+  await expect.poll(async () => Math.round((await box(dialog))?.width ?? 0)).toBe(310)
+  expect((await box(dialog))?.height).toBe(phone.height)
+
+  const checkPanelWidth = async () => {
+    const panel = page.getByRole('dialog').getByRole('tabpanel').first()
+    const overflowing = await panel.evaluate(el => [el, ...el.querySelectorAll<HTMLElement>('*')]
+      .filter(item => item.clientWidth && item.scrollWidth - item.clientWidth > 1 && getComputedStyle(item).overflowX === 'visible')
+      .map(item => ({ tag: item.tagName, classes: String(item.className), offset: item.scrollWidth - item.clientWidth })))
+    expect(overflowing).toEqual([])
+  }
+
+  await dialog.getByRole('radio', { name: 'Stacked' }).check()
   await dialog.getByRole('tab', { name: 'Navigation' }).click()
-  await expect(dialog.getByText('Desktop sidebar & top bar', { exact: true })).toBeVisible()
+  await expect(dialog.getByTestId('mobile-active-list')).toBeVisible()
+  await expect(dialog.getByTestId('topbar-pin-home')).toBeHidden()
+  await dialog.getByTestId('nav-landing-select').selectOption('/home')
+  await dialog.getByTestId('nav-save-btn').click()
+  await checkPanelWidth()
+  await dialog.getByRole('tab', { name: 'Widgets' }).click()
+  await expect(dialog.getByTestId('widget-card-continue_learning')).toBeVisible()
+  await checkPanelWidth()
+  await dialog.getByRole('tab', { name: 'Private workspaces' }).click()
+  await dialog.getByTestId('workspace-name-input').getByRole('textbox').fill('Exam prep')
+  await dialog.getByTestId('workspace-create-btn').click()
+  await expect(dialog.getByText('Exam prep', { exact: true })).toBeVisible()
+  await checkPanelWidth()
+
+  await dialog.getByRole('tab', { name: 'Appearance' }).click()
+  await dialog.getByTestId('appearance-theme-dark').click()
+  await expect(page.locator('html')).toHaveClass(/dark/)
+  await dialog.getByTestId('appearance-accent-rose').click()
+  await dialog.getByTestId('appearance-density-compact').click()
+  await dialog.getByTestId('appearance-font-xl').click()
+  await dialog.getByTestId('appearance-progress-accent').click()
+  await dialog.getByTestId('appearance-chat-entry-search').click()
+  await dialog.getByTestId('appearance-high-contrast').click()
+  await dialog.getByTestId('appearance-reduce-transparency').click()
+  await dialog.getByRole('button', { name: 'Reduced', exact: true }).click()
+  await dialog.getByTestId('haptics-setting').getByRole('switch').click()
+  await checkPanelWidth()
+
+  await dialog.getByRole('tab', { name: 'Learning', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Extra large' }).click()
+  await dialog.getByRole('button', { name: 'Relaxed' }).click()
+  await dialog.getByRole('button', { name: 'Wide' }).click()
+  await dialog.getByRole('button', { name: 'Serif' }).click()
+  await dialog.getByRole('tab', { name: 'Focus', exact: true }).click()
+  await dialog.getByRole('switch', { name: 'Focus mode' }).click()
+  await dialog.getByRole('switch', { name: 'Auto-hide mobile reading bars' }).click()
+  await dialog.getByRole('switch', { name: 'Dim secondary controls' }).click()
+  await dialog.getByRole('button', { name: '45 min', exact: true }).first().click()
+  await dialog.locator('[data-study-planner]').getByRole('button', { name: 'Intensive' }).click()
+  await dialog.locator('[data-revision-deck]').getByRole('button', { name: 'Weekly' }).click()
+  await dialog.locator('[data-learning-analytics]').getByRole('button', { name: 'Last 90 days' }).click()
+  await checkPanelWidth()
+
+  await dialog.getByRole('tab', { name: /Touch gestures/ }).click()
+  await dialog.getByTestId('touch-gestures-toggle').click()
+  await dialog.getByTestId('gesture-select-two-finger-swipe-up').selectOption('nav-back')
+  await checkPanelWidth()
+
+  await dialog.getByRole('tab', { name: 'Language' }).click()
+  await checkPanelWidth()
+  await dialog.locator('button[lang="ur"]').click()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ur')
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await checkPanelWidth()
+  await expectHomePath(page)
+
+  await expect.poll(() => savedSettings(page)).toMatchObject({
+    'ui.home_card_layout_mobile': 'stacked',
+    'nav.landing_page_mobile': '/home',
+    'ui.theme': 'dark',
+    'ui.accent': 'rose',
+    'ui.density': 'compact',
+    'ui.font_scale': 'xl',
+    'ui.cover_progress_color': 'accent',
+    'ui.chat_entry': 'search',
+    'ui.high_contrast': 'true',
+    'ui.reduce_transparency': 'true',
+    'ui.motion': 'reduced',
+    'ui.haptics': 'false',
+    'learning.reader_font_scale': 'xlarge',
+    'learning.reader_line_height': 'relaxed',
+    'learning.reader_measure': 'wide',
+    'learning.reader_font_family': 'serif',
+    'learning.focus_mode': 'true',
+    'learning.focus_auto_hide_chrome': 'false',
+    'learning.focus_dim_distractions': 'true',
+    'learning.focus_session_minutes': '45',
+    'learning.planner_pace': 'intensive',
+    'learning.revision_cadence': 'weekly',
+    'learning.analytics_window_days': '90',
+    'input.touch_gestures_enabled': 'true',
+    'input.touch_gesture_bindings': '{"two-finger-swipe-up":"nav-back"}',
+    'user.language': 'ur',
+  })
+  expect((await savedSettings(page))['nav.landing_page_desktop']).toBeUndefined()
+  expect((await savedSettings(page))['ui.home_card_layout_desktop']).toBeUndefined()
+})
+
+test('desktop Home edits sidebar, pins, landing and keyboard through accessible tabs', async ({ page }) => {
+  await openShell(page, '/home', { extra: '&platform=macos', viewport: desktop, motion: 'off', persistSettings: true })
+  const dialog = await openGear(page)
+  await dialog.getByRole('tab', { name: 'Navigation' }).click()
+  const panel = dialog.getByRole('tabpanel', { name: 'Navigation' })
+  await expect(panel.getByText('Desktop sidebar & top bar', { exact: true })).toBeVisible()
+  await panel.getByTestId('desktop-toggle-home').click()
+  await panel.getByTestId('topbar-pin-home').click()
+  await panel.getByTestId('nav-landing-select').selectOption('/home')
+  await panel.getByTestId('nav-save-btn').click()
+  await expect(panel.getByTestId('nav-landing-select')).toHaveValue('/home')
+  await expect.poll(() => savedSettings(page)).toMatchObject({ 'nav.landing_page_desktop': '/home' })
+  expect((await savedSettings(page))['nav.landing_page_mobile']).toBeUndefined()
+
+  await dialog.getByRole('tab', { name: 'Navigation' }).press('End')
+  const input = dialog.getByRole('tab', { name: /Touch gestures/ })
+  await expect(input).toBeFocused()
+  await expect(input).toHaveAttribute('aria-selected', 'true')
+  const inputPanel = dialog.getByRole('tabpanel', { name: /Touch gestures/ })
+  await inputPanel.getByTestId('shortcut-trigger-search').click()
+  await inputPanel.getByTestId('shortcut-recorder-search').press('Alt+Shift+J')
+  await expect.poll(async () => (await savedSettings(page))['input.keyboard_shortcuts']).toContain('"key":"J"')
+  await expectHomePath(page)
 })
 
 test('desktop drag and keyboard moves persist per native family and reset to the default', async ({ page }) => {
@@ -111,6 +225,20 @@ test('desktop drag and keyboard moves persist per native family and reset to the
 
 test.describe('phone touch', () => {
   test.use({ hasTouch: true })
+
+  test('Home customization fills a landscape phone and keyboard focus reveals the last tab', async ({ page }) => {
+    const viewport = { width: 844, height: 390 }
+    await openShell(page, '/home', { viewport, extra: '&platform=ios', motion: 'off' })
+    const dialog = await openGear(page)
+    await expect.poll(async () => Math.round((await box(dialog))?.width ?? 0)).toBe(viewport.width)
+    expect(Math.round((await box(dialog))?.height ?? 0)).toBe(viewport.height)
+    await dialog.getByRole('tab', { name: 'Home sections' }).press('End')
+    const input = dialog.getByRole('tab', { name: /Touch gestures/ })
+    await expect(input).toBeFocused()
+    await expect(input).toBeInViewport({ ratio: 1 })
+    await expect(dialog.getByTestId('touch-gestures-toggle')).toBeVisible()
+    await expectHomePath(page)
+  })
 
   test('a touch drag reorders individual Home sections and keeps hidden widgets in the list', async ({ page, browserName }) => {
     test.skip(browserName !== 'chromium', 'Touch drag is driven by Chromium DevTools touch events.')

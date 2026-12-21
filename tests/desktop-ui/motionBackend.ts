@@ -5,6 +5,7 @@ import type {
   JoinRequest,
 } from '@/types'
 import { familyPlannerFixture } from './familyPlannerFixture'
+import { LEARNING_PERSONALIZATION_DEFINITIONS } from '@/composables/learningPersonalizationRegistry'
 import type { SettingEntry } from '@/composables/useSettings'
 
 /**
@@ -223,6 +224,12 @@ export function motionBackend({ tour = false, tourSeen = [], guardian = false, i
     entry('ui.home_card_layout_mobile', 'sync', 'string', 'row'),
     entry('ui.cover_progress_color', 'sync', 'string', 'gold'),
     ...motion ? [entry('ui.motion', 'device', 'string', motion)] : [],
+    entry('input.keyboard_shortcuts', 'sync', 'json', '{}'),
+    entry('input.touch_gestures_enabled', 'device', 'bool', 'false'),
+    entry('input.touch_gesture_bindings', 'device', 'json', '{}'),
+    ...LEARNING_PERSONALIZATION_DEFINITIONS.map(({ key, scope, kind, defaultValue }) =>
+      entry(key, scope, kind, kind === 'json' ? JSON.stringify(defaultValue) : String(defaultValue)),
+    ),
   ]
   if (persistSettingsKey && typeof sessionStorage !== 'undefined') {
     try {
