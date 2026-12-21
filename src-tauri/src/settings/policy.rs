@@ -107,6 +107,8 @@ pub enum ValidationPolicy {
     TimeHHMM,
     /// JSON value must be an array.
     JsonArray,
+    /// JSON array whose elements are strings.
+    JsonStringArray,
     /// JSON value must be an object.
     JsonObject,
     TopBarPins,
@@ -398,7 +400,9 @@ pub fn explicit_policy_for_key(key: &str) -> Option<KeyPolicy> {
         "ui.reduce_transparency" => device_standard(),
         "ui.skill_graph_view" => sync_standard(Appearance),
         "ui.skill_graph_expanded_view" => sync_standard(Appearance),
-        "ui.home_card_layout" => sync_standard(Appearance),
+        "ui.home_card_layout" | "ui.home_card_layout_desktop" | "ui.home_card_layout_mobile" => {
+            sync_standard(Appearance)
+        }
         "ui.cover_progress_color" => sync_standard(Appearance),
         "ui.chat_entry" => sync_standard(Appearance),
         "tutoring.planned_sessions" => internal_hidden(REASON_DEVICE_SCOPED)
@@ -430,17 +434,24 @@ pub fn explicit_policy_for_key(key: &str) -> Option<KeyPolicy> {
             .with_validation(ValidationPolicy::JsonArray),
         "settings.view_tier" => device_layout(),
 
-        // ── Navigation (device-local layouts) ───────────────────────
-        "nav.mobile_tabs" => device_layout()
+        // ── Navigation ───────────────────────
+        "nav.mobile_tabs" => sync_standard(Appearance)
+            .with_backup_excluded(REASON_DEVICE_LAYOUT)
             .with_log(LogPolicy::KeyOnly)
             .with_validation(ValidationPolicy::JsonObject),
-        "nav.desktop_layout" => device_layout()
+        "nav.desktop_layout" => sync_standard(Appearance)
+            .with_backup_excluded(REASON_DEVICE_LAYOUT)
             .with_log(LogPolicy::KeyOnly)
             .with_validation(ValidationPolicy::JsonObject),
-        "nav.topbar_pinned" => device_layout()
+        "nav.topbar_pinned" => sync_standard(Appearance)
+            .with_backup_excluded(REASON_DEVICE_LAYOUT)
             .with_log(LogPolicy::KeyOnly)
             .with_validation(ValidationPolicy::TopBarPins),
         "nav.landing_page" => device_layout(),
+        "nav.landing_page_desktop" | "nav.landing_page_mobile" => sync_standard(Appearance),
+        "home.section_order_desktop" | "home.section_order_mobile" => sync_standard(Appearance)
+            .with_log(LogPolicy::KeyOnly)
+            .with_validation(ValidationPolicy::JsonStringArray),
 
         // ── Workspaces ──────────────────────────────────────────────
         // Explicitly mapped to Learning sync/backup category.
@@ -671,7 +682,9 @@ pub fn explicit_policy_for_key(key: &str) -> Option<KeyPolicy> {
         "plugins.allow_persistent_grants" => {
             protected_sync_safeguard(Privacy, "plugins").with_backup_excluded(REASON_GRANT)
         }
-        "dashboard.widget_config" => sync_standard(Appearance)
+        "dashboard.widget_config"
+        | "dashboard.widget_config_desktop"
+        | "dashboard.widget_config_mobile" => sync_standard(Appearance)
             .with_log(LogPolicy::KeyOnly)
             .with_validation(ValidationPolicy::JsonObject),
         "automation.rules" => sync_standard(Learning)
@@ -859,6 +872,7 @@ pub fn validate_value(key: &str, meta: KeyMeta, value: &str) -> bool {
         ValidationPolicy::JsonArray => serde_json::from_str::<serde_json::Value>(value)
             .ok()
             .is_some_and(|v| v.is_array()),
+        ValidationPolicy::JsonStringArray => serde_json::from_str::<Vec<String>>(value).is_ok(),
         ValidationPolicy::TopBarPins => {
             let valid_pins = |raw: &serde_json::Value| {
                 raw.as_array().is_some_and(|pins| {

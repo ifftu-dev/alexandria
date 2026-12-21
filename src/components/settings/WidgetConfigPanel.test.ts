@@ -10,7 +10,7 @@ import type { AccountRole } from '@/types'
 const mocks = vi.hoisted(() => ({
   roles: null as ReturnType<typeof ref<AccountRole[]>> | null,
   byKey: null as ReturnType<typeof ref<Map<string, unknown>>> | null,
-  settingRef: null as ReturnType<typeof ref<unknown>> | null,
+  settings: new Map<string, ReturnType<typeof ref<unknown>>>(),
   settingSet: vi.fn(),
 }))
 
@@ -26,12 +26,16 @@ vi.mock('@/composables/useSettings', () => ({
     if (!mocks.byKey) mocks.byKey = ref(new Map<string, unknown>())
     return { byKey: computed(() => mocks.byKey!.value) }
   },
-  useSetting: () => {
-    mocks.settingRef = ref<unknown>(null)
-    mocks.settingSet.mockImplementation(async (v: unknown) => {
-      mocks.settingRef!.value = v
-    })
-    return { ref: mocks.settingRef, set: mocks.settingSet }
+  useSetting: (key: string) => {
+    const setting = mocks.settings.get(key) ?? ref<unknown>(null)
+    mocks.settings.set(key, setting)
+    return {
+      ref: setting,
+      set: async (value: unknown) => {
+        mocks.settingSet(value)
+        setting.value = value
+      },
+    }
   },
 }))
 
@@ -51,9 +55,9 @@ describe('widgetConfig domain, consumer API, and WidgetConfigPanel', () => {
     if (!mocks.roles) mocks.roles = ref<AccountRole[]>(['learner'])
     mocks.roles.value = ['learner']
     if (!mocks.byKey) mocks.byKey = ref(new Map<string, unknown>())
-    mocks.byKey.value = new Map([['dashboard.widget_config', { key: 'dashboard.widget_config' }]])
+    mocks.byKey.value = new Map([['dashboard.widget_config_desktop', { is_default: false }]])
     mocks.settingSet.mockClear()
-    if (mocks.settingRef) mocks.settingRef.value = null
+    mocks.settings.clear()
   })
 
   it('sanitizes out-of-range numbers and invalid select values on parse', () => {

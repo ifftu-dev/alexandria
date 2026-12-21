@@ -60,9 +60,7 @@ fn pair_with_a(conn: &Connection) {
     sync::complete_pairing(conn, &code).expect("complete pairing");
 }
 
-/// Deliver A's current sync state to B through the real request path,
-/// returning how many rows B merged. Panics on any non-`Ok` response.
-fn sync_a_to_b(a: &Connection, b: &Connection) -> i64 {
+fn exchange(a: &Connection, b: &Connection) -> (i64, sync::SyncPayload) {
     let payload = sync::build_sync_payload(a).expect("A builds payload");
     let sealed = sync::seal_payload(&SHARED_KEY, &payload).expect("A seals payload");
     let req = SyncRequest {
@@ -72,9 +70,16 @@ fn sync_a_to_b(a: &Connection, b: &Connection) -> i64 {
         pairing: None,
     };
     match handle_sync_request(b, PEER_A, &req).response {
-        SyncResponse::Ok { merged, .. } => merged,
+        SyncResponse::Ok { merged, sealed } => (
+            merged,
+            sync::open_payload(&SHARED_KEY, &sealed).expect("open B's reply"),
+        ),
         other => panic!("expected Ok from B, got {other:?}"),
     }
+}
+
+fn sync_a_to_b(a: &Connection, b: &Connection) -> i64 {
+    exchange(a, b).0
 }
 
 fn value_of(conn: &Connection, key: &str) -> Option<String> {
@@ -135,6 +140,90 @@ fn device_scoped_setting_does_not_cross() {
         None,
         "device-scoped setting must stay on A"
     );
+}
+
+#[test]
+fn customization_sync_merges_both_device_families_and_replicates_resets() {
+    let (a, b) = (device(), device());
+    pair_with_a(b.conn());
+
+    let desktop = [
+        ("home.section_order_desktop", r#"["courses","goals"]"#),
+        (
+            "dashboard.widget_config_desktop",
+            r#"{"continue_learning":{"enabled":false}}"#,
+        ),
+        ("ui.home_card_layout_desktop", "stacked"),
+        ("nav.desktop_layout", r#"{"learner":{"hidden":["goals"]}}"#),
+        ("nav.topbar_pinned", r#"{"learner":["goals"]}"#),
+        ("nav.landing_page_desktop", "/goals"),
+    ];
+    let mobile = [
+        ("home.section_order_mobile", r#"["goals","courses"]"#),
+        (
+            "dashboard.widget_config_mobile",
+            r#"{"continue_learning":{"enabled":true}}"#,
+        ),
+        ("ui.home_card_layout_mobile", "row"),
+        ("nav.mobile_tabs", r#"{"learner":["home","goals","more"]}"#),
+        ("nav.landing_page_mobile", "/skills"),
+    ];
+    for ((key, value), db) in desktop
+        .iter()
+        .map(|pair| (pair, &a))
+        .chain(mobile.iter().map(|pair| (pair, &b)))
+    {
+        SettingsStore::set_raw(db.conn(), key, value).unwrap();
+    }
+    // A pre-upgrade sidebar override retains its local row scope on disk.
+    a.conn()
+        .execute(
+            "UPDATE app_settings SET scope = 'device' WHERE key = 'nav.desktop_layout'",
+            [],
+        )
+        .unwrap();
+    let (merged, reply) = exchange(a.conn(), b.conn());
+    assert_eq!(merged, desktop.len() as i64);
+    let applied = sync::apply_sync_payload(a.conn(), &reply).unwrap();
+    assert_eq!(applied.settings.len(), mobile.len());
+    for (key, value) in desktop.into_iter().chain(mobile) {
+        assert_eq!(value_of(a.conn(), key).as_deref(), Some(value), "{key}");
+        assert_eq!(value_of(b.conn(), key).as_deref(), Some(value), "{key}");
+    }
+
+    SettingsStore::reset(a.conn(), "home.section_order_desktop").unwrap();
+    assert_eq!(sync_a_to_b(a.conn(), b.conn()), 1);
+    assert_eq!(
+        value_of(b.conn(), "home.section_order_desktop").as_deref(),
+        Some("[]")
+    );
+    assert_eq!(
+        value_of(b.conn(), "home.section_order_mobile").as_deref(),
+        Some(r#"["goals","courses"]"#)
+    );
+}
+
+#[test]
+fn section_order_validation_is_shared_by_local_and_inbound_settings() {
+    let db = device();
+    for key in ["home.section_order_desktop", "home.section_order_mobile"] {
+        assert_eq!(
+            app_lib::settings::registry::default_value_for_key(key).as_deref(),
+            Some("[]")
+        );
+        for value in [r#"{"id":"courses"}"#, r#"["courses",1]"#, "[null]"] {
+            assert!(SettingsStore::set_raw(db.conn(), key, value).is_err());
+            let rows = [sync::SettingsSyncRow {
+                key: key.into(),
+                value: value.into(),
+                updated_at: "2099-01-01 00:00:00".into(),
+            }];
+            assert!(sync::settings_apply_inbound(db.conn(), &rows)
+                .unwrap()
+                .is_empty());
+        }
+        assert_eq!(value_of(db.conn(), key), None);
+    }
 }
 
 #[test]

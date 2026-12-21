@@ -8,8 +8,10 @@ const mocks = vi.hoisted(() => ({
   isInstructorMode: { value: false },
   isInstructor: { value: false },
   isParent: { value: false },
+  platform: 'desktop' as 'desktop' | 'mobile',
 }))
 
+vi.mock('../usePlatform', () => ({ customizationPlatform: () => mocks.platform }))
 vi.mock('../useLocalApi', () => ({ useLocalApi: () => ({ invoke: mocks.invoke }) }))
 vi.mock('@tauri-apps/api/event', () => ({ listen: mocks.listen }))
 vi.mock('../useMode', () => ({
@@ -49,9 +51,16 @@ function buildRegistry(): SettingEntry[] {
     makeEntry({ key: 'ui.reduce_transparency', scope: 'device', kind: 'bool', default_value: 'false', current_value: 'false' }),
     makeEntry({ key: 'settings.favorites', kind: 'json', category: 'Settings', default_value: '[]', current_value: '[]' }),
     makeEntry({ key: 'settings.view_tier', scope: 'device', category: 'Settings', default_value: 'essentials', current_value: 'essentials' }),
-    makeEntry({ key: 'nav.mobile_tabs', scope: 'device', kind: 'json', category: 'Navigation', default_value: '{}', current_value: '{}' }),
-    makeEntry({ key: 'nav.desktop_layout', scope: 'device', kind: 'json', category: 'Navigation', default_value: '{}', current_value: '{}' }),
-    makeEntry({ key: 'nav.topbar_pinned', scope: 'device', kind: 'json', category: 'Navigation', default_value: '[]', current_value: '[]' }),
+    makeEntry({ key: 'nav.mobile_tabs', kind: 'json', category: 'Navigation', default_value: '{}', current_value: '{}' }),
+    makeEntry({ key: 'nav.desktop_layout', kind: 'json', category: 'Navigation', default_value: '{}', current_value: '{}' }),
+    makeEntry({ key: 'nav.topbar_pinned', kind: 'json', category: 'Navigation', default_value: '[]', current_value: '[]' }),
+    makeEntry({ key: 'nav.landing_page_desktop', default_value: 'auto', current_value: 'auto' }),
+    makeEntry({ key: 'nav.landing_page_mobile', default_value: 'auto', current_value: 'auto' }),
+    makeEntry({ key: 'ui.home_card_layout', default_value: 'row', current_value: 'row' }),
+    makeEntry({ key: 'ui.home_card_layout_desktop', default_value: 'row', current_value: 'row' }),
+    makeEntry({ key: 'ui.home_card_layout_mobile', default_value: 'row', current_value: 'row' }),
+    makeEntry({ key: 'dashboard.widget_config_desktop', kind: 'json', default_value: '{}', current_value: '{}' }),
+    makeEntry({ key: 'dashboard.widget_config_mobile', kind: 'json', default_value: '{}', current_value: '{}' }),
     makeEntry({ key: 'nav.landing_page', scope: 'device', category: 'Navigation', default_value: 'auto', current_value: 'auto' }),
     makeEntry({
       key: 'dashboard.widget_config',
@@ -86,6 +95,7 @@ beforeEach(() => {
   mocks.isInstructorMode.value = false
   mocks.isInstructor.value = false
   mocks.isParent.value = false
+  mocks.platform = 'desktop'
 
   store = buildRegistry()
   mocks.listen.mockReset().mockResolvedValue(() => {})
@@ -343,7 +353,7 @@ describe('Area 04: Appearance & Accessibility', () => {
 })
 
 describe('Area 05: Home Dashboard Widgets', () => {
-  it('reorders, hides, and resets widgets via unified dashboard.widget_config', async () => {
+  it('reorders, hides, and resets widgets for the current platform', async () => {
     const { useSettings } = await import('../useSettings')
     const { useWidgetConfig, useDashboardWidgetPreferences } = await import('../useWidgetConfig')
     await useSettings().initialize()
@@ -364,6 +374,45 @@ describe('Area 05: Home Dashboard Widgets', () => {
     await editor.resetAll()
     expect(prefs.isWidgetEnabled('continue_learning')).toBe(true)
   })
+
+  it('uses legacy preferences until a platform saves its own values, and refreshes them on a sync event', async () => {
+    const { useSettings } = await import('../useSettings')
+    const { useWidgetConfig } = await import('../useWidgetConfig')
+    const { useHomeCardLayout } = await import('../useDisplayChoices')
+    const { useNavigationLayout } = await import('../useNavigationLayout')
+    store.find(entry => entry.key === 'dashboard.widget_config')!.current_value =
+      '{"continue_learning":{"enabled":false}}'
+    store.find(entry => entry.key === 'nav.landing_page')!.current_value = '/goals'
+    await useSettings().initialize()
+    const desktop = useWidgetConfig()
+    const desktopNav = useNavigationLayout()
+    const desktopCards = useHomeCardLayout()
+    mocks.platform = 'mobile'
+    const mobile = useWidgetConfig()
+    const mobileNav = useNavigationLayout()
+    const mobileCards = useHomeCardLayout()
+
+    expect(desktop.isWidgetEnabled('continue_learning')).toBe(false)
+    expect(mobile.isWidgetEnabled('continue_learning')).toBe(false)
+    expect(mobileNav.landingPage.value).toBe('/goals')
+    mobileCards.value = 'stacked'
+    await mobile.resetAll()
+    await mobileNav.saveLandingPage('/home')
+    expect(mobile.isWidgetEnabled('continue_learning')).toBe(true)
+
+    mocks.platform = 'desktop'
+    expect(desktop.isWidgetEnabled('continue_learning')).toBe(false)
+    expect(desktopNav.landingPage.value).toBe('/goals')
+    expect(desktopCards.value).toBe('row')
+    expect(mobileCards.value).toBe('stacked')
+
+    const remote = store.find(entry => entry.key === 'dashboard.widget_config_desktop')!
+    remote.current_value = '{"continue_learning":{"enabled":true}}'
+    remote.is_default = false
+    await mocks.listen.mock.calls[0]![1]()
+    expect(desktop.isWidgetEnabled('continue_learning')).toBe(true)
+  })
+
 })
 
 describe('Area 06: Named Private Workspaces', () => {

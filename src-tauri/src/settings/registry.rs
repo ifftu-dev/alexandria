@@ -270,6 +270,26 @@ pub mod keys {
         default: || "row".to_string(),
     };
 
+    pub const UI_HOME_CARD_LAYOUT_DESKTOP: SettingKey<String> = SettingKey {
+        key: "ui.home_card_layout_desktop",
+        scope: Scope::Sync,
+        allowed_values: UI_HOME_CARD_LAYOUT.allowed_values,
+        category: "Appearance",
+        label: "Desktop Home card layout",
+        description: "Row or stacked course and tutorial cards in narrow desktop windows.",
+        default: || "row".to_string(),
+    };
+
+    pub const UI_HOME_CARD_LAYOUT_MOBILE: SettingKey<String> = SettingKey {
+        key: "ui.home_card_layout_mobile",
+        scope: Scope::Sync,
+        allowed_values: UI_HOME_CARD_LAYOUT.allowed_values,
+        category: "Appearance",
+        label: "Mobile Home card layout",
+        description: "Row or stacked course and tutorial cards on your mobile devices.",
+        default: || "row".to_string(),
+    };
+
     pub const UI_COVER_PROGRESS_COLOR: SettingKey<String> = SettingKey {
         key: "ui.cover_progress_color",
         scope: Scope::Sync,
@@ -390,35 +410,77 @@ pub mod keys {
         default: || "essentials".to_string(),
     };
 
-    // ── Navigation (device-local layouts) ──────────────────────
+    // ── Home customization ──────────────────────────────────────
+    pub const HOME_SECTION_ORDER_DESKTOP: SettingKey<JsonSetting> = SettingKey {
+        key: "home.section_order_desktop",
+        scope: Scope::Sync,
+        allowed_values: None,
+        category: "Dashboard",
+        label: "Desktop Home section order",
+        description: "Order of Home sections on your desktop devices.",
+        default: || JsonSetting(serde_json::json!([])),
+    };
+
+    pub const DASHBOARD_WIDGET_CONFIG_DESKTOP: SettingKey<JsonSetting> = SettingKey {
+        key: "dashboard.widget_config_desktop",
+        scope: Scope::Sync,
+        allowed_values: None,
+        category: "Dashboard",
+        label: "Desktop Home widgets",
+        description: "Widget visibility, order, and options on your desktop devices.",
+        default: || JsonSetting(serde_json::json!({})),
+    };
+
+    pub const HOME_SECTION_ORDER_MOBILE: SettingKey<JsonSetting> = SettingKey {
+        key: "home.section_order_mobile",
+        scope: Scope::Sync,
+        allowed_values: None,
+        category: "Dashboard",
+        label: "Mobile Home section order",
+        description: "Order of Home sections on your mobile devices.",
+        default: || JsonSetting(serde_json::json!([])),
+    };
+
+    pub const DASHBOARD_WIDGET_CONFIG_MOBILE: SettingKey<JsonSetting> = SettingKey {
+        key: "dashboard.widget_config_mobile",
+        scope: Scope::Sync,
+        allowed_values: None,
+        category: "Dashboard",
+        label: "Mobile Home widgets",
+        description: "Widget visibility, order, and options on your mobile devices.",
+        default: || JsonSetting(serde_json::json!({})),
+    };
+
+    // ── Navigation ───────────────────────────────────────────────
     pub const NAV_MOBILE_TABS: SettingKey<JsonSetting> = SettingKey {
         key: "nav.mobile_tabs",
-        scope: Scope::Device,
+        scope: Scope::Sync,
         allowed_values: None,
         category: "Navigation",
         label: "Mobile tab bar layout",
-        description: "Per-role mobile bottom tabs (3-5 tabs, More always last) on this device.",
+        description:
+            "Per-role mobile bottom tabs (3-5 tabs, More always last) on your mobile devices.",
         default: || JsonSetting(serde_json::json!({})),
     };
 
     pub const NAV_DESKTOP_LAYOUT: SettingKey<JsonSetting> = SettingKey {
         key: "nav.desktop_layout",
-        scope: Scope::Device,
+        scope: Scope::Sync,
         allowed_values: None,
         category: "Navigation",
         label: "Desktop sidebar layout",
         description:
-            "Per-role desktop sidebar item order, hidden items, and sections on this device.",
+            "Per-role desktop sidebar item order, hidden items, and sections on your desktop devices.",
         default: || JsonSetting(serde_json::json!({})),
     };
 
     pub const NAV_TOPBAR_PINNED: SettingKey<JsonSetting> = SettingKey {
         key: "nav.topbar_pinned",
-        scope: Scope::Device,
+        scope: Scope::Sync,
         allowed_values: None,
         category: "Navigation",
         label: "Pinned top bar shortcuts",
-        description: "Per-role shortcuts pinned to the desktop top bar on this device.",
+        description: "Per-role shortcuts pinned to the desktop top bar on your desktop devices.",
         default: || JsonSetting(serde_json::json!({})),
     };
 
@@ -429,6 +491,7 @@ pub mod keys {
             "auto",
             "/home",
             "/goals",
+            "/opportunities",
             "/skills",
             "/classrooms",
             "/tutoring",
@@ -443,6 +506,26 @@ pub mod keys {
         category: "Navigation",
         label: "Default landing page",
         description: "Where Alexandria opens after unlocking this profile on this device.",
+        default: || "auto".to_string(),
+    };
+
+    pub const NAV_LANDING_PAGE_DESKTOP: SettingKey<String> = SettingKey {
+        key: "nav.landing_page_desktop",
+        scope: Scope::Sync,
+        allowed_values: NAV_LANDING_PAGE.allowed_values,
+        category: "Navigation",
+        label: "Desktop landing page",
+        description: "Where Alexandria opens after unlocking this profile on your desktop devices.",
+        default: || "auto".to_string(),
+    };
+
+    pub const NAV_LANDING_PAGE_MOBILE: SettingKey<String> = SettingKey {
+        key: "nav.landing_page_mobile",
+        scope: Scope::Sync,
+        allowed_values: NAV_LANDING_PAGE.allowed_values,
+        category: "Navigation",
+        label: "Mobile landing page",
+        description: "Where Alexandria opens after unlocking this profile on your mobile devices.",
         default: || "auto".to_string(),
     };
 
@@ -1358,6 +1441,14 @@ pub fn all_entries(
         entry!(NAV_DESKTOP_LAYOUT),
         entry!(NAV_TOPBAR_PINNED),
         entry!(NAV_LANDING_PAGE),
+        entry!(HOME_SECTION_ORDER_DESKTOP),
+        entry!(DASHBOARD_WIDGET_CONFIG_DESKTOP),
+        entry!(NAV_LANDING_PAGE_DESKTOP),
+        entry!(HOME_SECTION_ORDER_MOBILE),
+        entry!(DASHBOARD_WIDGET_CONFIG_MOBILE),
+        entry!(NAV_LANDING_PAGE_MOBILE),
+        entry!(UI_HOME_CARD_LAYOUT_DESKTOP),
+        entry!(UI_HOME_CARD_LAYOUT_MOBILE),
         entry!(WORKSPACES_LIST),
         entry!(WORKSPACES_ACTIVE_ID),
         entry!(INSTRUCTOR_DASHBOARD_DENSITY),
@@ -1521,6 +1612,14 @@ pub fn lookup(key: &str) -> Option<KeyMeta> {
     check!(NAV_DESKTOP_LAYOUT);
     check!(NAV_TOPBAR_PINNED);
     check!(NAV_LANDING_PAGE);
+    check!(HOME_SECTION_ORDER_DESKTOP);
+    check!(DASHBOARD_WIDGET_CONFIG_DESKTOP);
+    check!(NAV_LANDING_PAGE_DESKTOP);
+    check!(HOME_SECTION_ORDER_MOBILE);
+    check!(DASHBOARD_WIDGET_CONFIG_MOBILE);
+    check!(NAV_LANDING_PAGE_MOBILE);
+    check!(UI_HOME_CARD_LAYOUT_DESKTOP);
+    check!(UI_HOME_CARD_LAYOUT_MOBILE);
     check!(WORKSPACES_LIST);
     check!(WORKSPACES_ACTIVE_ID);
     check!(INSTRUCTOR_DASHBOARD_DENSITY);
@@ -1735,9 +1834,9 @@ mod tests {
             ("ui.reduce_transparency", Scope::Device, "bool"),
             ("settings.favorites", Scope::Sync, "json"),
             ("settings.view_tier", Scope::Device, "string"),
-            ("nav.mobile_tabs", Scope::Device, "json"),
-            ("nav.desktop_layout", Scope::Device, "json"),
-            ("nav.topbar_pinned", Scope::Device, "json"),
+            ("nav.mobile_tabs", Scope::Sync, "json"),
+            ("nav.desktop_layout", Scope::Sync, "json"),
+            ("nav.topbar_pinned", Scope::Sync, "json"),
             ("nav.landing_page", Scope::Device, "string"),
             ("workspaces.list", Scope::Sync, "json"),
             ("workspaces.active_id", Scope::Device, "string"),

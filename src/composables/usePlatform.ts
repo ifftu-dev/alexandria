@@ -59,3 +59,8 @@ export function usePlatform() {
     platform: currentPlatform,
   } as const
 }
+
+/** The device family used by per-platform customization preferences. */
+export function customizationPlatform(): 'mobile' | 'desktop' {
+  return isMobilePlatform ? 'mobile' : 'desktop'
+}

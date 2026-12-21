@@ -56,6 +56,7 @@ export interface BulkResetSnapshotItem {
   key: string
   previous_value: string
   previous_updated_at: string | null
+  reset_updated_at?: string
 }
 
 export interface BulkResetOutcome {
@@ -153,9 +154,6 @@ function initialize(): Promise<void> {
   loading.value = true
   initialization = (async () => {
     try {
-      await refresh()
-      if (generation !== cacheGeneration) return
-
       // Events and asynchronously installed listeners belong to one cache
       // generation. A late event from the old profile cannot refresh the next.
       if (!unlisten) {
@@ -174,7 +172,8 @@ function initialize(): Promise<void> {
         }
         unlisten = release
       }
-      ready.value = true
+      await refresh()
+      if (generation === cacheGeneration) ready.value = true
     } finally {
       if (generation === cacheGeneration) {
         loading.value = false
@@ -221,13 +220,13 @@ async function resetSetting(
   if (options?.confirmedRelaxation !== undefined) {
     payload.confirmedRelaxation = options.confirmedRelaxation
   }
-  await invoke('reset_setting', payload)
+  const syncedDefault = await invoke<boolean>('reset_setting', payload)
   if (generation !== cacheGeneration) return
   lastWrite.set(key, ++revision)
   const found = entries.value.find((e) => e.key === key)
   if (found) {
     found.current_value = found.default_value
-    found.is_default = true
+    found.is_default = !syncedDefault
   }
 }
 
@@ -246,11 +245,14 @@ async function resetSettingsBulk(
   const outcome = await invoke<BulkResetOutcome>('reset_settings_bulk', payload)
   if (generation !== cacheGeneration) return outcome
   const resetSet = new Set(outcome.reset_keys)
+  const persistedDefaults = new Set(
+    outcome.undo_snapshot?.filter(entry => entry.reset_updated_at).map(entry => entry.key),
+  )
   for (const entry of entries.value) {
     if (resetSet.has(entry.key)) {
       lastWrite.set(entry.key, ++revision)
       entry.current_value = entry.default_value
-      entry.is_default = true
+      entry.is_default = !persistedDefaults.has(entry.key)
     }
   }
   return outcome

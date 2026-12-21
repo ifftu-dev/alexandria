@@ -50,6 +50,7 @@ vi.mock('@/composables/useContentSync', () => ({
   }),
 }))
 vi.mock('@/composables/usePlatform', () => ({
+  customizationPlatform: () => 'desktop',
   usePlatform: () => ({ isMobilePlatform: ref(false) }),
 }))
 vi.mock('@/composables/useAccountStatus', () => ({

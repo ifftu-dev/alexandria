@@ -1,16 +1,7 @@
-/**
- * Profile-isolated composable for dashboard widget configuration and
- * consumption.
- *
- * Persists strictly via `useSetting<WidgetConfigMap>('dashboard.widget_config')`
- * without silent in-memory fallback writes. The dashboard layout track consumes
- * `useDashboardWidgetPreferences()` / `useWidgetConfig()` to read enabled
- * widgets, ordering, and validated options for the active profile's roles.
- */
-
 import { computed } from 'vue'
 import { useAccountStatus } from '@/composables/useAccountStatus'
 import { useSetting, useSettings } from '@/composables/useSettings'
+import { customizationPlatform } from './usePlatform'
 import {
   PLUGIN_AUTOMATION_SETTING_KEYS,
   SettingKeyUnregisteredError,
@@ -28,44 +19,39 @@ import {
   type WidgetOptionValue,
 } from '@/domain/widgetConfig'
 
-const { byKey } = useSettings()
-const widgetConfigSetting = useSetting<unknown>(
-  PLUGIN_AUTOMATION_SETTING_KEYS.DASHBOARD_WIDGET_CONFIG,
-)
-
-const persistenceAvailable = computed(() =>
-  byKey.value.has(PLUGIN_AUTOMATION_SETTING_KEYS.DASHBOARD_WIDGET_CONFIG),
-)
-
-const configMap = computed<WidgetConfigMap>(() => {
-  if (widgetConfigSetting.ref.value !== null) {
-    return parseWidgetConfigMap(widgetConfigSetting.ref.value)
-  }
-  return defaultWidgetConfigMap()
-})
-
-async function saveConfig(next: WidgetConfigMap): Promise<void> {
-  if (!persistenceAvailable.value) {
-    throw new SettingKeyUnregisteredError(PLUGIN_AUTOMATION_SETTING_KEYS.DASHBOARD_WIDGET_CONFIG)
-  }
-  const sanitized = parseWidgetConfigMap(next)
-  await widgetConfigSetting.set(sanitized)
-}
-
-async function resetWidget(widgetId: WidgetId): Promise<void> {
-  const def = WIDGET_CONFIG_CATALOG.find((d) => d.id === widgetId)
-  if (!def) return
-  const next = cloneWidgetConfigMap(configMap.value)
-  next[widgetId] = defaultEntryForDefinition(def)
-  await saveConfig(next)
-}
-
-async function resetAll(): Promise<void> {
-  await saveConfig(defaultWidgetConfigMap())
-}
-
 export function useWidgetConfig() {
   const { roles } = useAccountStatus()
+
+  const { byKey } = useSettings()
+  const key = `dashboard.widget_config_${customizationPlatform()}`
+  const widgetConfigSetting = useSetting<unknown>(key)
+  const legacyConfig = useSetting<unknown>(PLUGIN_AUTOMATION_SETTING_KEYS.DASHBOARD_WIDGET_CONFIG)
+
+  const persistenceAvailable = computed(() => byKey.value.has(key))
+
+  const configMap = computed<WidgetConfigMap>(() => {
+    const entry = byKey.value.get(key)
+    return parseWidgetConfigMap(
+      entry && !entry.is_default ? widgetConfigSetting.ref.value : legacyConfig.ref.value,
+    )
+  })
+
+  async function saveConfig(next: WidgetConfigMap): Promise<void> {
+    if (!persistenceAvailable.value) throw new SettingKeyUnregisteredError(key)
+    await widgetConfigSetting.set(parseWidgetConfigMap(next))
+  }
+
+  async function resetWidget(widgetId: WidgetId): Promise<void> {
+    const def = WIDGET_CONFIG_CATALOG.find((d) => d.id === widgetId)
+    if (!def) return
+    const next = cloneWidgetConfigMap(configMap.value)
+    next[widgetId] = defaultEntryForDefinition(def)
+    await saveConfig(next)
+  }
+
+  async function resetAll(): Promise<void> {
+    await saveConfig(defaultWidgetConfigMap())
+  }
 
   const configuredWidgets = computed<ResolvedDashboardWidget[]>(() =>
     resolveWidgetsForRoles(configMap.value, roles?.value ?? ['learner']),

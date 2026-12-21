@@ -114,7 +114,7 @@ pub async fn set_setting(
     Ok(())
 }
 
-/// Delete the override for a key, restoring the registry default.
+/// Restore the registry default and report whether the reset syncs as a default row.
 #[tauri::command]
 pub async fn reset_setting(
     app: AppHandle,
@@ -122,7 +122,7 @@ pub async fn reset_setting(
     key: String,
     from_raw_editor: Option<bool>,
     confirmed_relaxation: Option<bool>,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     ensure_ipc_mutable(&key)?;
     if policy::policy_for_key(&key).reset_policy == ResetPolicy::Forbidden {
         return Err(format!(
@@ -146,8 +146,9 @@ pub async fn reset_setting(
         )
         .await?;
     emit_changed(&app, Some(&changed_key));
+    let synced_default = crate::settings::keeps_synced_default(&changed_key);
     after_change(&app, lease, vec![changed_key]);
-    Ok(())
+    Ok(synced_default)
 }
 
 /// Transactionally reset a batch of settings for the active profile session.
