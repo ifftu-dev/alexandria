@@ -107,15 +107,13 @@
     "ariaLabel": "सध्याची थीम: {theme}. बदलण्यासाठी टॅप करा.",
     "light": "उजळ",
     "dark": "गडद",
-    "system": "सिस्टम"
+    "system": "सिस्टम",
+    "label": "थीम"
   },
   "userMenu": {
     "ariaLabel": "{name} साठी खाते मेनू",
     "defaultName": "तुम्ही",
     "anonymous": "निनावी",
-    "onThisDevice": "या डिव्हाइसवर",
-    "roleInstructor": "शिक्षक",
-    "roleInstructorLearner": "शिक्षक · विद्यार्थी मोड",
     "myProfile": "माझे प्रोफाइल",
     "interviews": "मुलाखती",
     "myLearning": "माझे शिक्षण",
@@ -126,9 +124,9 @@
     "sentinel": "Sentinel",
     "community": "समुदाय",
     "settings": "सेटिंग्ज",
-    "switchUser": "वापरकर्ता बदला",
-    "lockAccount": "खाते लॉक करा",
-    "helpSafety": "मदत आणि सुरक्षा"
+    "helpSafety": "मदत आणि सुरक्षा",
+    "moreTools": "आणखी साधने",
+    "lockSwitchUser": "लॉक करा आणि वापरकर्ता बदला"
   },
   "tabs": {
     "home": "मुख्यपृष्ठ",

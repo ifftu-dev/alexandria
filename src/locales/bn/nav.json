@@ -107,15 +107,13 @@
     "ariaLabel": "বর্তমান থিম: {theme}। পরিবর্তন করতে ট্যাপ করুন।",
     "light": "হালকা",
     "dark": "গাঢ়",
-    "system": "সিস্টেম"
+    "system": "সিস্টেম",
+    "label": "থিম"
   },
   "userMenu": {
     "ariaLabel": "{name}-এর অ্যাকাউন্ট মেনু",
     "defaultName": "আপনি",
     "anonymous": "অজ্ঞাতনামা",
-    "onThisDevice": "এই ডিভাইসে",
-    "roleInstructor": "প্রশিক্ষক",
-    "roleInstructorLearner": "প্রশিক্ষক · শিক্ষার্থী মোড",
     "myProfile": "আমার প্রোফাইল",
     "interviews": "সাক্ষাৎকার",
     "myLearning": "আমার শিক্ষা",
@@ -126,9 +124,9 @@
     "sentinel": "Sentinel",
     "community": "কমিউনিটি",
     "settings": "সেটিংস",
-    "switchUser": "ব্যবহারকারী পরিবর্তন করুন",
-    "lockAccount": "অ্যাকাউন্ট লক করুন",
-    "helpSafety": "সাহায্য ও নিরাপত্তা"
+    "helpSafety": "সাহায্য ও নিরাপত্তা",
+    "moreTools": "আরও টুল",
+    "lockSwitchUser": "লক করে ব্যবহারকারী পরিবর্তন করুন"
   },
   "tabs": {
     "home": "হোম",

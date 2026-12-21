@@ -107,15 +107,13 @@
     "ariaLabel": "当前主题：{theme}。点击切换。",
     "light": "浅色",
     "dark": "深色",
-    "system": "跟随系统"
+    "system": "跟随系统",
+    "label": "主题"
   },
   "userMenu": {
     "ariaLabel": "{name} 的账户菜单",
     "defaultName": "你",
     "anonymous": "匿名",
-    "onThisDevice": "在此设备上",
-    "roleInstructor": "讲师",
-    "roleInstructorLearner": "讲师 · 学习者模式",
     "myProfile": "我的档案",
     "interviews": "面试",
     "myLearning": "我的学习",
@@ -126,9 +124,9 @@
     "sentinel": "Sentinel",
     "community": "社区",
     "settings": "设置",
-    "switchUser": "切换用户",
-    "lockAccount": "锁定账户",
-    "helpSafety": "帮助与安全"
+    "helpSafety": "帮助与安全",
+    "moreTools": "更多工具",
+    "lockSwitchUser": "锁定并切换用户"
   },
   "tabs": {
     "home": "首页",

@@ -107,15 +107,13 @@
     "ariaLabel": "Thème actuel : {theme}. Touchez pour changer.",
     "light": "Clair",
     "dark": "Sombre",
-    "system": "Système"
+    "system": "Système",
+    "label": "Thème"
   },
   "userMenu": {
     "ariaLabel": "Menu du compte de {name}",
     "defaultName": "vous",
     "anonymous": "Anonyme",
-    "onThisDevice": "Sur cet appareil",
-    "roleInstructor": "instructeur",
-    "roleInstructorLearner": "instructeur · mode apprenant",
     "myProfile": "Mon profil",
     "interviews": "Entretiens",
     "myLearning": "Mon apprentissage",
@@ -126,9 +124,9 @@
     "sentinel": "Sentinel",
     "community": "Communauté",
     "settings": "Paramètres",
-    "switchUser": "Changer d'utilisateur",
-    "lockAccount": "Verrouiller le compte",
-    "helpSafety": "Aide et sécurité"
+    "helpSafety": "Aide et sécurité",
+    "moreTools": "Plus d'outils",
+    "lockSwitchUser": "Verrouiller et changer d'utilisateur"
   },
   "tabs": {
     "home": "Accueil",

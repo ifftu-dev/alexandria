@@ -107,15 +107,13 @@
     "ariaLabel": "Current theme: {theme}. Tap to change.",
     "light": "Light",
     "dark": "Dark",
-    "system": "System"
+    "system": "System",
+    "label": "Theme"
   },
   "userMenu": {
     "ariaLabel": "Account menu for {name}",
     "defaultName": "you",
     "anonymous": "Anonymous",
-    "onThisDevice": "On this device",
-    "roleInstructor": "instructor",
-    "roleInstructorLearner": "instructor · learner mode",
     "myProfile": "My Profile",
     "interviews": "Interviews",
     "myLearning": "My Learning",
@@ -127,9 +125,9 @@
     "activityLog": "Activity log",
     "community": "Community",
     "settings": "Settings",
-    "switchUser": "Switch user",
-    "lockAccount": "Lock account",
-    "helpSafety": "Help and safety"
+    "helpSafety": "Help and safety",
+    "moreTools": "More tools",
+    "lockSwitchUser": "Lock & switch user"
   },
   "tabs": {
     "home": "Home",

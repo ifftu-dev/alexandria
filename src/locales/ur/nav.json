@@ -107,15 +107,13 @@
     "ariaLabel": "موجودہ تھیم: {theme}۔ تبدیل کرنے کے لیے ٹیپ کریں۔",
     "light": "روشن",
     "dark": "گہرا",
-    "system": "سسٹم"
+    "system": "سسٹم",
+    "label": "تھیم"
   },
   "userMenu": {
     "ariaLabel": "{name} کے لیے اکاؤنٹ مینو",
     "defaultName": "آپ",
     "anonymous": "گمنام",
-    "onThisDevice": "اس آلے پر",
-    "roleInstructor": "استاد",
-    "roleInstructorLearner": "استاد · سیکھنے والا موڈ",
     "myProfile": "میرا پروفائل",
     "interviews": "انٹرویوز",
     "myLearning": "میرا سیکھنا",
@@ -126,9 +124,9 @@
     "sentinel": "Sentinel",
     "community": "برادری",
     "settings": "ترتیبات",
-    "switchUser": "صارف تبدیل کریں",
-    "lockAccount": "اکاؤنٹ لاک کریں",
-    "helpSafety": "مدد اور حفاظت"
+    "helpSafety": "مدد اور حفاظت",
+    "moreTools": "مزید ٹولز",
+    "lockSwitchUser": "لاک کریں اور صارف تبدیل کریں"
   },
   "tabs": {
     "home": "ہوم",

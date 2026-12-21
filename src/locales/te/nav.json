@@ -107,15 +107,13 @@
     "ariaLabel": "ప్రస్తుత థీమ్: {theme}. మార్చడానికి నొక్కండి.",
     "light": "లైట్",
     "dark": "డార్క్",
-    "system": "సిస్టమ్"
+    "system": "సిస్టమ్",
+    "label": "థీమ్"
   },
   "userMenu": {
     "ariaLabel": "{name} కోసం ఖాతా మెను",
     "defaultName": "మీరు",
     "anonymous": "అనామకుడు",
-    "onThisDevice": "ఈ పరికరంలో",
-    "roleInstructor": "బోధకుడు",
-    "roleInstructorLearner": "బోధకుడు · అభ్యాసకుడు మోడ్",
     "myProfile": "నా ప్రొఫైల్",
     "interviews": "ఇంటర్వ్యూలు",
     "myLearning": "నా అభ్యాసం",
@@ -126,9 +124,9 @@
     "sentinel": "సెంటినెల్",
     "community": "సముదాయం",
     "settings": "సెట్టింగ్‌లు",
-    "switchUser": "వినియోగదారుని మార్చు",
-    "lockAccount": "ఖాతాను లాక్ చేయి",
-    "helpSafety": "సహాయం మరియు భద్రత"
+    "helpSafety": "సహాయం మరియు భద్రత",
+    "moreTools": "మరిన్ని సాధనాలు",
+    "lockSwitchUser": "లాక్ చేసి వినియోగదారుని మార్చు"
   },
   "tabs": {
     "home": "హోమ్",
