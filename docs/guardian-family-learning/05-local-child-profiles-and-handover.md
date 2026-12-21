@@ -11,7 +11,7 @@ Blocked by: 01-per-recipient-guardian-protocol.md
 
 Allow an adult to create a fresh locally managed notebook for a young child on a shared device without claiming any existing profile, enforce the shared-tablet boundary between guardian and learner views, and provide an explicit guided handover when the child takes control of their profile.
 
-- Extend `ProfileSummary` (`src-tauri/src/profile/index.rs`) with additive `#[serde(default)]` fields (`management_mode`: `self_managed` | `adult_managed`, `unlock_mode`: `password` | `age_appropriate_pin` | `adult_assisted`) while keeping `INDEX_VERSION = 2` backwards-compatible.
+- Extend `ProfileSummary` (`crates/alexandria-local/src/profile/index.rs`) with additive `#[serde(default)]` fields (`management_mode`: `self_managed` | `adult_managed`, `unlock_mode`: `password` | `age_appropriate_pin` | `adult_assisted`) while keeping `INDEX_VERSION = 2` backwards-compatible.
 - Add `create_local_child_profile` Tauri command and UI flow allowing an adult to create a new locally managed child notebook for offline kitchen-table learning before device pairing:
   - Always creates a brand-new isolated profile UUID and identity; never searches, matches, or claims an existing profile by name, birthdate, invite code, or device possession.
   - Preserves minor activation rules for features that require a guardian link (remote AI, network sharing, etc.), while permitting local offline family activities immediately.

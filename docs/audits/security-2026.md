@@ -14,6 +14,12 @@ Updated: 2026-10-27
 >
 > The cross-repo index is [`monorepo-security-2026-08.md`](monorepo-security-2026-08.md);
 > Cloud, relay and monitoring keep their audits in their own `docs/audits/`.
+>
+> **Current paths.** The keystore and wallet have since moved to
+> `crates/alexandria-local/src/crypto/keystore.rs` and
+> `crates/alexandria-local/src/crypto/wallet.rs`, and the app re-exports them
+> as `crypto::keystore` and `crypto::wallet`. File references and line numbers
+> in the findings below are left as they were at audit time.
 
 ---
 
