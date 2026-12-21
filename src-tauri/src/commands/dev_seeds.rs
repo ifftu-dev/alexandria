@@ -278,7 +278,7 @@ pub(super) fn catalog(db: &Database) -> Result<Vec<SeedResource>, String> {
             id,
             room.name.into(),
             "Classrooms",
-            format!("{} Demo owner and moderators.", room.description),
+            format!("{} Includes local channel history.", room.description),
             vec![],
             installed,
         );
@@ -381,7 +381,7 @@ pub(super) fn catalog(db: &Database) -> Result<Vec<SeedResource>, String> {
             subject_field_name(db.conn(), thread.field)?.unwrap_or_else(|| thread.field.into());
         add(
             format!("thread:{}", thread.key),
-            thread.title.into(),
+            thread.example_title(),
             "Discussions",
             format!("{field_name} · Example post with demo authors, comments and votes. Stays on this device."),
             vec![],
@@ -934,14 +934,14 @@ mod tests {
             install(&db, dir.path(), item).unwrap();
         }
         assert_eq!(count(&db, "courses"), 14);
-        assert_eq!(count(&db, "classrooms"), 4);
+        assert_eq!(count(&db, "classrooms"), 6);
         assert_eq!(
             count(&db, "plugin_installed"),
             crate::plugins::builtins::BUILTIN_PLUGINS.len() as i64
         );
         assert_eq!(count(&db, "question_banks"), 25);
         assert_eq!(count(&db, "developer_discussion_drafts"), 15);
-        assert_eq!(count(&db, "discussion_items"), 21);
+        assert_eq!(count(&db, "discussion_items"), 39);
         assert_eq!(count(&db, "tutoring_sessions"), 4);
         assert_eq!(count(&db, "discussion_events"), 0);
         assert_eq!(count(&db, "assessment_attempts"), 0);
@@ -969,6 +969,8 @@ mod tests {
         "course_elements",
         "classrooms",
         "classroom_members",
+        "classroom_channels",
+        "classroom_messages",
         "discussion_items",
         "discussion_votes",
         "tutoring_sessions",
@@ -1100,20 +1102,20 @@ mod tests {
         );
         assert_eq!(
             members("did = 'did:peer:4test-people' AND role = 'member'"),
-            1
+            3
         );
         assert_eq!(
             query::<i64>(
                 &db,
                 "SELECT count(*) FROM classrooms WHERE owner_did != 'did:peer:4test-people'"
             ),
-            1
+            3
         );
 
         let threads =
             crate::db::discussions::list(db.conn(), "did:peer:4test-people", None, None, "new", 0)
                 .unwrap();
-        assert_eq!(threads.len(), 7);
+        assert_eq!(threads.len(), people::THREADS.len());
         assert!(threads
             .iter()
             .any(|t| t.author_did == "did:peer:4test-people"));
@@ -1150,6 +1152,85 @@ mod tests {
     }
 
     #[test]
+    fn selective_conversation_examples_are_visible_and_local() {
+        let db = profile("conversations");
+        let dir = tempfile::tempdir().unwrap();
+        let selected = plan(
+            &catalog(&db).unwrap(),
+            &[
+                "thread:feedback-with-a-retry".into(),
+                "joined-classroom:field-notes".into(),
+            ],
+        )
+        .unwrap();
+        assert_eq!(selected.len(), 2);
+        for item in &selected {
+            install(&db, dir.path(), item).unwrap();
+            install(&db, dir.path(), item).unwrap();
+        }
+
+        let thread = people::thread_id("feedback-with-a-retry");
+        let items = crate::db::discussions::list(
+            db.conn(),
+            "did:peer:4test-conversations",
+            Some(&thread),
+            Some("sf_leadership"),
+            "new",
+            0,
+        )
+        .unwrap();
+        let root = items.iter().find(|item| item.id == thread).unwrap();
+        assert!(root.content.as_ref().unwrap().title.ends_with("(Example)"));
+        assert_eq!(root.comment_count, 6);
+        assert!(items
+            .iter()
+            .any(|item| item.score == 2 && item.id != thread));
+        for item in items.iter().filter(|item| item.id != thread) {
+            let parent = items
+                .iter()
+                .find(|p| Some(&p.id) == item.parent_id.as_ref())
+                .unwrap();
+            assert!(parent.created_at < item.created_at);
+        }
+        assert!(items.iter().any(|item| {
+            let parent = items
+                .iter()
+                .find(|p| Some(&p.id) == item.parent_id.as_ref());
+            parent.is_some_and(|p| {
+                items.iter().any(|grandparent| {
+                    Some(&grandparent.id) == p.parent_id.as_ref() && grandparent.parent_id.is_some()
+                })
+            })
+        }));
+        assert!(items.iter().all(|item| {
+            people::is_placeholder_did(&item.author_did)
+                && crate::db::discussions::is_local_example(db.conn(), &item.id).unwrap()
+        }));
+        assert_eq!(count(&db, "discussion_events"), 0);
+
+        assert_eq!(count(&db, "classrooms"), 1);
+        assert_eq!(count(&db, "classroom_messages"), 7);
+        assert_eq!(query::<i64>(&db, "SELECT count(*) FROM classrooms WHERE owner_key IS NULL AND id_nonce IS NULL AND invite_code IS NULL"), 1);
+        assert_eq!(
+            query::<i64>(
+                &db,
+                "SELECT count(*) FROM classroom_messages msg
+                 JOIN classroom_channels c ON c.id=msg.channel_id
+                 JOIN classroom_members m ON m.classroom_id=msg.classroom_id AND m.did=msg.sender_did
+                 WHERE c.channel_type='announcement' AND m.role IN ('owner','moderator')",
+            ),
+            2
+        );
+        assert_eq!(count(&db, "classroom_group_keys"), 0);
+        assert_eq!(count(&db, "classroom_outbox"), 0);
+        assert!(
+            crate::classroom::sync::wanted_topics(db.conn(), "did:peer:4test-conversations")
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    #[test]
     fn release_built_in_data_creates_no_people() {
         let db = profile("release");
         super::super::demo_courses::import_selected(db.conn(), false, None).unwrap();
@@ -1162,6 +1243,7 @@ mod tests {
             ("course by someone else", "SELECT count(*) FROM courses WHERE author_address != 'release'"),
             ("co-instructor", "SELECT count(*) FROM courses WHERE co_instructors_json IS NOT NULL AND co_instructors_json != '[]'"),
             ("classroom member", "SELECT count(*) FROM classroom_members WHERE did != 'did:peer:4test-release'"),
+            ("classroom message", "SELECT count(*) FROM classroom_messages"),
             ("discussion post", "SELECT count(*) FROM discussion_items"),
             ("call", "SELECT count(*) FROM tutoring_sessions"),
             ("profile", "SELECT count(*) FROM peer_profiles"),

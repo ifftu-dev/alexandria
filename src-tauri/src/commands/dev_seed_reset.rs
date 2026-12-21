@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use rusqlite::{types::Value, Connection};
+use rusqlite::{params, types::Value, Connection};
 use serde::{Deserialize, Serialize};
 
 use super::dev_seed_people;
@@ -462,10 +462,65 @@ fn protected_reason(
             }
         }
     }
-    if item.id.starts_with("classroom:") || item.id.starts_with("joined-classroom:") {
+    if let Some(key) = item.id.strip_prefix("thread:") {
+        let id = dev_seed_people::thread_id(key);
+        let prefix = crate::db::discussions::LOCAL_EXAMPLE_EVENT_PREFIX;
+        let has_other_activity = db
+            .conn()
+            .query_row(
+                "SELECT EXISTS (
+                SELECT 1 FROM discussion_items
+                WHERE (id=?1 OR thread_id=?1) AND event_id != (?2 || id)
+            ) OR EXISTS (
+                SELECT 1 FROM discussion_items i JOIN discussion_votes v ON v.item_id=i.id
+                WHERE i.thread_id=?1 AND substr(v.event_id,1,length(?2)) != ?2
+            ) OR EXISTS (
+                SELECT 1 FROM discussion_items i JOIN discussion_reports r ON r.item_id=i.id
+                WHERE i.thread_id=?1
+            )",
+                params![id, prefix],
+                |r| r.get::<_, bool>(0),
+            )
+            .map_err(|e| e.to_string())?;
+        if has_other_activity {
+            return Ok(Some(
+                "This discussion contains activity outside the example".into(),
+            ));
+        }
+    }
+    let joined_example = item.id.starts_with("joined-classroom:");
+    if joined_example || item.id.starts_with("classroom:") {
         let id = dev_seeds::classroom_row_id(db.conn(), &item.id)?;
         if any(db.conn(), "SELECT EXISTS(SELECT 1 FROM classroom_calls WHERE classroom_id=?1 AND status='active')", &id)? {
             return Ok(Some("End the active classroom call before resetting".into()));
+        }
+        let has_other_activity = db.conn().query_row(
+            "SELECT EXISTS (
+                SELECT 1 FROM classrooms WHERE id=?1 AND (
+                    owner_key IS NOT NULL OR id_nonce IS NOT NULL OR (
+                        ?3 AND (invite_code IS NOT NULL OR substr(owner_did,1,length(?2)) != ?2)
+                    )
+                )
+            ) OR EXISTS (
+                SELECT 1 FROM classroom_members m JOIN classrooms c ON c.id=m.classroom_id
+                WHERE c.id=?1 AND substr(m.did,1,length(?2)) != ?2
+                  AND m.did != c.owner_did AND (NOT ?3 OR m.did IS NOT ?4)
+            ) OR EXISTS (
+                SELECT 1 FROM classroom_messages WHERE classroom_id=?1 AND substr(sender_did,1,length(?2)) != ?2
+            ) OR EXISTS (SELECT 1 FROM classroom_calls WHERE classroom_id=?1)
+              OR EXISTS (SELECT 1 FROM classroom_join_requests WHERE classroom_id=?1)
+              OR EXISTS (SELECT 1 FROM classroom_member_events WHERE classroom_id=?1)
+              OR EXISTS (SELECT 1 FROM classroom_outbox WHERE classroom_id=?1)
+              OR EXISTS (SELECT 1 FROM classroom_inbox WHERE classroom_id=?1)
+              OR EXISTS (SELECT 1 FROM classroom_joins WHERE classroom_id=?1)
+              OR (?3 AND EXISTS (SELECT 1 FROM classroom_group_keys WHERE classroom_id=?1))",
+            params![id, dev_seed_people::DID_PREFIX, joined_example, crate::domain::people::own_did(db.conn())],
+            |r| r.get::<_, bool>(0),
+        ).map_err(|e| e.to_string())?;
+        if has_other_activity {
+            return Ok(Some(
+                "This classroom contains activity outside the example".into(),
+            ));
         }
     }
     Ok(None)
@@ -765,6 +820,61 @@ mod tests {
             .filter(|r| selected.contains(&r.id))
             .all(|r| !r.installed));
     }
+    #[test]
+    fn reset_keeps_real_activity_and_removes_selected_fictional_history() {
+        let selected = [
+            "joined-classroom:interface-studio",
+            "classroom:algorithms",
+            "thread:feedback-with-a-retry",
+            "thread:missing-bike-counts",
+        ];
+        let db = setup(&selected);
+        let conn = db.conn();
+        let id = dev_seeds::classroom_row_id(conn, selected[1]).unwrap();
+        conn.execute(
+            "INSERT INTO classroom_messages (id,channel_id,classroom_id,sender_did,content,sent_at)
+             SELECT 'real-message',id,classroom_id,'did:peer:4test-reset','My study notes',datetime('now')
+             FROM classroom_channels WHERE classroom_id=?1 AND name='help'",
+            [&id],
+        )
+        .unwrap();
+        let thread = dev_seed_people::thread_id("missing-bike-counts");
+        conn.execute(
+            "INSERT INTO discussion_items (id,thread_id,parent_id,subject_field_id,author_did,body,created_at,revision,event_id,credential_proof_ids)
+             VALUES ('real-reply',?1,?1,'sf_data','did:peer:4test-reset','My reply',unixepoch(),0,'signed-reply','[]')",
+            [&thread],
+        )
+        .unwrap();
+
+        let selected = selected.map(str::to_owned);
+        let (review, _) = build_plan(&db, &selected).unwrap();
+        for resource in &review.resources {
+            assert_eq!(
+                resource.can_reset,
+                matches!(
+                    resource.id.as_str(),
+                    "joined-classroom:interface-studio" | "thread:feedback-with-a-retry"
+                )
+            );
+        }
+        assert!(review.resources.iter().any(|resource| {
+            resource
+                .effects
+                .iter()
+                .any(|effect| effect.label == "Classroom messages" && effect.count == 8)
+        }));
+        reset(&db, &selected, &review.token).unwrap();
+        assert_eq!(count(&db, "classroom_messages"), 1);
+        assert_eq!(count(&db, "classrooms"), 1);
+        assert_eq!(count(&db, "discussion_items"), 6);
+        assert!(any(
+            conn,
+            "SELECT EXISTS(SELECT 1 FROM discussion_items WHERE id=?1)",
+            "real-reply"
+        )
+        .unwrap());
+    }
+
     #[test]
     fn reset_keeps_shared_media_and_active_assessments() {
         let db = setup(&["video:algorithm-video-lab", "bank:qb_js"]);
