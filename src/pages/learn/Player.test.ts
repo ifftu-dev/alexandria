@@ -38,6 +38,7 @@ vi.mock('@/components/ui', async () => ({
   // The lesson feedback dialog; stubbed because these tests cover monitoring
   // ownership, not feedback.
   AppModal: { template: '<div><slot /></div>' },
+  AppTabs: (await import('@/components/ui/AppTabs.vue')).default,
   AppTextarea: { template: '<textarea />' },
   ProvenanceBadge: { template: '<span />' },
 }))

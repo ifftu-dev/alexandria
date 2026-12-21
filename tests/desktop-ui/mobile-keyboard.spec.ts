@@ -13,8 +13,9 @@ for (const mode of ['overlay', 'resize'] as const) {
       installKeyboardViewport()
       document.documentElement.style.setProperty('--sat', '47px')
     })
-    const feedback = page.getByRole('button', { name: 'Feedback', exact: true })
-    await feedback.click()
+    // Feedback lives in the lesson overflow menu.
+    await page.getByRole('button', { name: 'More lesson actions', exact: true }).click()
+    await page.getByRole('button', { name: 'Feedback', exact: true }).click()
     const dialog = page.getByRole('dialog', { name: 'Share lesson feedback' })
     await expect(dialog.getByRole('button', { name: 'Rate 1 out of 5' })).toBeFocused()
     await dialog.getByRole('button', { name: 'Rate 4 out of 5' }).click()
