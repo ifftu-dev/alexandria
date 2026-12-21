@@ -8,7 +8,7 @@ import { usePhoneTopBar } from '@/composables/usePhoneTopBar'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { useProfiles } from '@/composables/useProfiles'
 import { AppButton, StatusBadge, EmptyState, ProvenanceBadge } from '@/components/ui'
-import PersonByline from '@/components/ui/PersonByline.vue'
+import CourseTeachingByline from '@/components/course/CourseTeachingByline.vue'
 import { courseLead, personName } from '@/utils/byline'
 import PresenceDot from '@/components/ui/PresenceDot.vue'
 import { usePresence } from '@/composables/usePresence'
@@ -745,7 +745,7 @@ function elementTypeLabel(elementType: string): string {
         <div class="cd-kpi">
           <div class="cd-kpi__label">{{ $t('courses.detail.author') }}</div>
           <div class="cd-kpi__value flex min-w-0">
-            <PersonByline :lead="courseLead(course)" :co="course.co_instructors" linkable presence="bylines" />
+            <CourseTeachingByline :course="course" />
           </div>
           <div class="cd-kpi__sub flex items-center gap-2">
             <span v-if="formattedCreatedDate">{{ formattedCreatedDate }}</span>
@@ -1034,7 +1034,7 @@ function elementTypeLabel(elementType: string): string {
               <div class="flex items-center justify-between gap-3">
                 <dt class="text-muted-foreground">{{ $t('courses.detail.author') }}</dt>
                 <dd class="flex min-w-0 justify-end text-foreground font-medium">
-                  <PersonByline :lead="courseLead(course)" :co="course.co_instructors" bare />
+                  <CourseTeachingByline :course="course" />
                 </dd>
               </div>
               <div v-if="formattedCreatedDate" class="flex items-center justify-between gap-3">

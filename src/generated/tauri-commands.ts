@@ -407,6 +407,7 @@ export const TAURI_COMMANDS = [
   "list_enrollments",
   "list_goal_templates",
   "list_incoming_commitments",
+  "list_instructor_courses",
   "list_my_commitments",
   "list_my_opinions",
   "list_opinions",

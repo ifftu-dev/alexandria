@@ -5,8 +5,7 @@ import type { Course } from '@/types'
 import { sanitizeSvg } from '@/utils/sanitize'
 import { fallbackCourseCover } from '@/utils/courseCover'
 import { ProvenanceBadge } from '@/components/ui'
-import PersonByline from '@/components/ui/PersonByline.vue'
-import { courseLead } from '@/utils/byline'
+import CourseTeachingByline from './CourseTeachingByline.vue'
 import { useCourseTimings } from '@/composables/useCourseTimings'
 import { lengthKind } from '@/utils/courseLength'
 import CoverOverlays from './CoverOverlays.vue'
@@ -58,7 +57,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <router-link :to="course.kind === 'tutorial' ? `/learn/${course.id}` : `/courses/${course.id}`" class="cc-grid pressable group" v-if="variant === 'grid'">
+  <article class="cc-grid pressable group" v-if="variant === 'grid'">
     <!-- Thumbnail -->
     <div class="cc-thumb">
       <div v-if="course.thumbnail_svg" class="cc-thumb__img" v-html="sanitizeSvg(course.thumbnail_svg)" />
@@ -85,7 +84,7 @@ onMounted(async () => {
       </div>
 
       <!-- Title -->
-      <h3 class="cc-title">{{ course.title }}</h3>
+      <h3 class="cc-title"><router-link :to="course.kind === 'tutorial' ? `/learn/${course.id}` : `/courses/${course.id}`" class="course-card-link">{{ course.title }}</router-link></h3>
       <CourseProgressLine class="cc-progress" :kind="kind" :timing="timing" />
 
       <!-- Description -->
@@ -94,14 +93,12 @@ onMounted(async () => {
       <!-- Spacer to push author down -->
       <div class="flex-1" />
 
-      <!-- Team + provenance. The byline opens the owner's profile; the card
-           itself is a link to the content, so the byline stops that. -->
       <div class="cc-author">
-        <PersonByline :lead="courseLead(course)" :co="course.co_instructors" role="instructor" linkable presence="bylines" />
+        <CourseTeachingByline :course="course" />
         <ProvenanceBadge :provenance="course.provenance" class="cc-author__badge" />
       </div>
     </div>
-  </router-link>
+  </article>
 </template>
 
 <style scoped>
@@ -112,6 +109,7 @@ onMounted(async () => {
    ============================ */
 
 .cc-grid {
+  position: relative;
   display: flex;
   flex-direction: column;
   border-radius: 0.75rem;
@@ -127,7 +125,7 @@ onMounted(async () => {
 
 /* WebKit drops :active when a press lands on a clipped (truncated) child.
    These parts hold no controls, so a press on them reaches the card. */
-.cc-thumb, .cc-tags, .cc-title, .cc-progress, .cc-desc { pointer-events: none; }
+.cc-thumb, .cc-tags, .cc-progress, .cc-desc { pointer-events: none; }
 
 .cc-grid:hover {
   transform: translateY(-3px);
@@ -260,5 +258,14 @@ onMounted(async () => {
 .cc-author__badge {
   margin-left: auto;
   flex-shrink: 0;
+}
+.course-card-link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.course-card-link:focus-visible::after {
+  outline: 2px solid var(--app-primary);
+  outline-offset: -2px;
 }
 </style>

@@ -8,8 +8,8 @@ import { useAccountStatus } from '@/composables/useAccountStatus'
 import { useProfiles } from '@/composables/useProfiles'
 import { AppButton, EmptyState, MotionList } from '@/components/ui'
 import PersonByline from '@/components/ui/PersonByline.vue'
+import CourseTeachingByline from '@/components/course/CourseTeachingByline.vue'
 import CourseThumb from '@/components/course/CourseThumb.vue'
-import { courseLead } from '@/utils/byline'
 import type { Course } from '@/types'
 
 const { invoke } = useLocalApi()
@@ -42,14 +42,6 @@ async function loadPluginShowcase() {
     courses.value = await invoke<Course[]>('list_courses', { status: null })
   } catch (e) { importError.value = String(e) }
   finally { importing.value = false }
-}
-
-/** The assigned course's team, from the local copy when there is one. */
-function assignedTeam(courseId: string, ownerDid: string) {
-  const course = courses.value.find(c => c.id === courseId)
-  return course
-    ? { lead: courseLead(course), co: course.co_instructors ?? [] }
-    : { lead: { did: ownerDid }, co: [] }
 }
 
 type Filter = 'all' | 'draft' | 'published'
@@ -97,22 +89,25 @@ onMounted(async () => {
     <section v-if="assigned.length" class="space-y-2" data-testid="assigned-courses">
       <h2 class="text-sm font-semibold text-muted-foreground">{{ $t('instructor.myCourses.assignedHeading') }}</h2>
       <div class="grid gap-3 sm:grid-cols-2">
-        <RouterLink
+        <article
           v-for="row in assigned"
           :key="row.course_id"
-          :to="{ path: '/instructor/inbox', query: { course: row.course_id } }"
-          class="pressable flex min-w-0 items-center gap-3 rounded-xl border border-border bg-card p-2.5 hover:border-primary/50"
+          class="pressable relative flex min-w-0 items-center gap-3 rounded-xl border border-border bg-card p-2.5 hover:border-primary/50"
         >
           <CourseThumb :course="localCourse(row.course_id) ?? { id: row.course_id }" class="w-28 sm:w-32" rounded="sm" />
-          <span class="min-w-0 flex-1">
-            <strong class="block truncate text-sm leading-5 text-foreground">{{ row.course_title }}</strong>
-            <span class="mt-0.5 block truncate text-xs text-muted-foreground"><PersonByline v-bind="assignedTeam(row.course_id, row.owner_did)" bare /></span>
+          <div class="min-w-0 flex-1">
+            <RouterLink
+              :to="{ path: '/instructor/inbox', query: { course: row.course_id } }"
+              class="course-card-link block truncate text-sm font-semibold leading-5 text-foreground"
+            >{{ row.course_title }}</RouterLink>
+            <CourseTeachingByline v-if="localCourse(row.course_id)" :course="localCourse(row.course_id)!" />
+            <PersonByline v-else :lead="{ did: row.owner_did }" teaching />
             <span class="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
               <span v-if="row.capabilities.role" class="rounded-full bg-muted px-2 py-0.5 text-muted-foreground">{{ $t('instructor.workspace.' + row.capabilities.role) }}</span>
               <span class="font-medium text-primary">{{ $t('nav.primary.inbox') }}</span>
             </span>
-          </span>
-        </RouterLink>
+          </div>
+        </article>
       </div>
     </section>
 
@@ -148,12 +143,11 @@ onMounted(async () => {
     <template v-else>
       <p v-if="mine.length && !shown.length" class="rounded-xl border border-dashed border-border px-4 py-3 text-sm text-muted-foreground">{{ $t('instructor.myCourses.filterEmpty') }}</p>
       <MotionList appear class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
-        <button
+        <article
           v-for="course in shown"
           :key="course.id"
-          class="pressable min-w-0 overflow-hidden rounded-xl border border-border bg-card text-start hover:border-primary/50 [--press-scale:0.985]"
+          class="pressable relative min-w-0 overflow-hidden rounded-xl border border-border bg-card text-start hover:border-primary/50 [--press-scale:0.985]"
           data-testid="my-course"
-          @click="router.push(`/instructor/composer/${course.id}`)"
         >
           <span class="relative block">
             <CourseThumb :course="course" rounded="none" class="w-full" />
@@ -162,12 +156,14 @@ onMounted(async () => {
               <span v-if="course.kind === 'tutorial'" class="mc-pill uppercase tracking-wide">{{ $t('instructor.myCourses.tutorial') }}</span>
             </span>
           </span>
-          <span class="block p-3 sm:p-4">
-            <h3 class="line-clamp-2 text-sm font-semibold text-foreground sm:line-clamp-1 sm:text-base">{{ course.title }}</h3>
-            <span class="mt-1 block truncate text-xs text-muted-foreground"><PersonByline :lead="courseLead(course)" :co="course.co_instructors" bare /></span>
+          <div class="p-3 sm:p-4">
+            <h3 class="line-clamp-2 text-sm font-semibold text-foreground sm:line-clamp-1 sm:text-base">
+              <RouterLink :to="`/instructor/composer/${course.id}`" class="course-card-link">{{ course.title }}</RouterLink>
+            </h3>
+            <CourseTeachingByline :course="course" class="mt-1" />
             <span class="mt-1.5 block text-xs text-muted-foreground">{{ $t('instructor.myCourses.updated', { date: course.updated_at.slice(0, 10) }) }}</span>
-          </span>
-        </button>
+          </div>
+        </article>
       </MotionList>
     </template>
 
@@ -196,4 +192,13 @@ onMounted(async () => {
 .mc-dot { width: .375rem; height: .375rem; border-radius: 9999px; background: #fcd34d; }
 .mc-dot--published { background: #34d399; }
 .mc-dot--archived { background: #cbd5e1; }
+.course-card-link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.course-card-link:focus-visible::after {
+  outline: 2px solid var(--app-primary);
+  outline-offset: -2px;
+}
 </style>

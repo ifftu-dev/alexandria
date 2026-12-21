@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useBylines, type BylineRole } from '@/composables/useBylines'
 import { personName, profilePath, type BylinePerson } from '@/utils/byline'
+import FolioArtworkSvg from '@/components/profile/FolioArtworkSvg.vue'
 import PresenceDot from './PresenceDot.vue'
 import { usePresence } from '@/composables/usePresence'
 import type { PresencePlace } from '@/utils/presence'
@@ -24,6 +25,8 @@ const props = withDefaults(defineProps<{
   bare?: boolean
   /** Show the lead's online dot, as a dot in this place. */
   presence?: PresencePlace
+  /** Use only the published snapshot and its deterministic avatar. */
+  teaching?: boolean
 }>(), { co: () => [], role: 'instructor', mode: 'team', linkable: false, bare: false, presence: undefined })
 
 const router = useRouter()
@@ -31,9 +34,9 @@ const { t } = useI18n()
 const { byline, ariaLabel, ensure } = useBylines()
 
 const people = computed(() => [props.lead, ...(props.co ?? [])])
-watch(people, list => { void ensure(list) }, { immediate: true })
+watch(people, list => { if (!props.teaching) void ensure(list) }, { immediate: true })
 
-const team = computed(() => byline(people.value, props.role))
+const team = computed(() => byline(people.value, props.role, !props.teaching))
 const host = computed(() => byline([props.lead], 'host'))
 const guests = computed(() => (props.co?.length ? byline(props.co, 'member') : null))
 
@@ -80,7 +83,8 @@ function open(event: MouseEvent) {
     @click="open"
   >
     <span v-if="!bare" class="person-byline__avatar" aria-hidden="true">
-      <span v-if="initial">{{ initial }}</span>
+      <FolioArtworkSvg v-if="teaching && lead?.did && initial" :seed="lead.did" aspect="square" :grain="false" class="person-byline__folio" />
+      <span v-else-if="initial">{{ initial }}</span>
       <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="3.5" /><path d="M5 21v-1.5a7 7 0 0 1 14 0V21" /></svg>
       <PresenceDot v-if="dot" :state="dot" size="xs" />
     </span>
@@ -132,6 +136,12 @@ function open(event: MouseEvent) {
 .person-byline__avatar svg {
   width: 0.75rem;
   height: 0.75rem;
+}
+
+.person-byline__avatar .person-byline__folio {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
 }
 
 .person-byline__text {

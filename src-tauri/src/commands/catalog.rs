@@ -74,10 +74,96 @@ fn search_catalog_db(
     Ok(entries)
 }
 
+#[tauri::command]
+pub async fn list_instructor_courses(
+    state: State<'_, AppState>,
+    did: String,
+) -> Result<Vec<CatalogEntry>, String> {
+    let lookup_did = did.clone();
+    let candidates = state
+        .db_executor
+        .execute(
+            DatabaseWorkload::Learner,
+            state.profile_lease(),
+            "catalog.list_instructor_courses",
+            move |db| instructor_course_candidates(db, &lookup_did),
+        )
+        .await?;
+    let mut courses = Vec::new();
+    for entry in candidates {
+        // A local staff edit can change the card's roster before publication.
+        // Use the signed release for the public teaching profile.
+        if let Ok(document) =
+            content_course::resolve_course_document(&state.content_node, &entry.content_cid).await
+        {
+            if let Some(course) = instructor_course_from_release(entry, &document, &did) {
+                courses.push(course);
+            }
+        }
+    }
+    Ok(courses)
+}
+
+fn instructor_course_from_release(
+    mut entry: CatalogEntry,
+    document: &SignedCourseDocument,
+    did: &str,
+) -> Option<CatalogEntry> {
+    if document.course_id != entry.course_id || document.author_address != entry.author_address {
+        return None;
+    }
+    let owner_did = document.author_did.as_ref().map(|owner| owner.as_str());
+    if owner_did != Some(did)
+        && !document
+            .teaching_roster
+            .iter()
+            .any(|member| member.did == did)
+    {
+        return None;
+    }
+    use crate::domain::people::TeachingRole;
+    let owner = document.teaching_roster.first();
+    entry.author_did = owner_did.map(str::to_owned);
+    entry.author_name = owner.and_then(|member| member.display_name.clone());
+    entry.author_username = owner.and_then(|member| member.username.clone());
+    entry.co_instructors = document
+        .teaching_roster
+        .iter()
+        .filter(|member| member.role == TeachingRole::CoInstructor)
+        .map(|member| member.person())
+        .collect();
+    Some(entry)
+}
+
+fn instructor_course_candidates(
+    db: &crate::db::Database,
+    did: &str,
+) -> Result<Vec<CatalogEntry>, String> {
+    let sql = format!(
+        "{CATALOG_SELECT}
+         WHERE c.status = 'published' AND c.content_cid = k.content_cid
+           AND (c.creator_did = ?1 OR EXISTS (
+               SELECT 1 FROM course_staff_lists AS staff WHERE staff.course_id = c.id
+           ) OR EXISTS (
+               SELECT 1 FROM json_each(c.co_instructors_json) AS member
+               WHERE json_extract(member.value, '$.did') = ?1
+           ))
+         ORDER BY k.published_at DESC, k.course_id"
+    );
+    let mut stmt = db.conn().prepare(&sql).map_err(|error| error.to_string())?;
+    let rows = stmt
+        .query_map([did], map_catalog_row)
+        .map_err(|error| error.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| error.to_string())?;
+    Ok(rows)
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
-        get_catalog_entry_db, hydrate_catalog_course_db, search_catalog_db, CatalogHydrateRow,
+        get_catalog_entry_db, hydrate_catalog_course_db, instructor_course_candidates,
+        instructor_course_from_release, search_catalog_db, CatalogHydrateRow,
     };
     use crate::db::Database;
     use crate::domain::course_document::{DocumentChapter, DocumentElement, SignedCourseDocument};
@@ -189,6 +275,65 @@ mod tests {
         };
 
         (row, document)
+    }
+
+    #[test]
+    fn instructor_profile_uses_the_published_roster_and_requires_a_catalog_release() {
+        use crate::crypto::did::Did;
+        use crate::domain::people::{NameSnapshot, TeachingRole, TeachingRosterMember};
+
+        let db = test_db();
+        let (row, mut doc) = hydrate_fixture();
+        let owner = "did:peer:4owner";
+        let co_instructor = "did:peer:4co";
+        let unpublished_staff = "did:peer:4unpublished";
+        doc.author_did = Some(Did(owner.into()));
+        doc.teaching_roster = vec![
+            TeachingRosterMember::new(
+                owner,
+                TeachingRole::Owner,
+                NameSnapshot::sanitized(Some("Published teacher"), None),
+            ),
+            TeachingRosterMember::new(
+                co_instructor,
+                TeachingRole::CoInstructor,
+                NameSnapshot::sanitized(Some("Published co-instructor"), None),
+            ),
+        ];
+        hydrate_catalog_course_db(db.conn(), &row, &doc).unwrap();
+        assert!(instructor_course_candidates(&db, co_instructor)
+            .unwrap()
+            .is_empty());
+
+        db.conn()
+            .execute(
+                "INSERT INTO catalog (course_id, title, author_address, content_cid, version, published_at, signature)
+                 VALUES (?1, 'Public title', ?2, ?3, ?4, datetime('now'), 'fixture')",
+                params![row.course_id, row.author_address, row.content_cid, row.version],
+            )
+            .unwrap();
+
+        let mut entries = instructor_course_candidates(&db, co_instructor).unwrap();
+        let entry = entries.pop().unwrap();
+        assert_eq!(entry.title, "Public title");
+        let mut local_edit = entry.clone();
+        local_edit.author_name = Some("Local name".into());
+        local_edit.co_instructors[0].did = Some(unpublished_staff.into());
+        assert!(
+            instructor_course_from_release(local_edit.clone(), &doc, unpublished_staff).is_none()
+        );
+        let public = instructor_course_from_release(local_edit, &doc, co_instructor).unwrap();
+        assert_eq!(public.author_name.as_deref(), Some("Published teacher"));
+        assert_eq!(public.author_username, None);
+        assert_eq!(public.co_instructors[0].did.as_deref(), Some(co_instructor));
+
+        db.conn()
+            .execute(
+                "UPDATE courses SET status = 'draft' WHERE id = ?1",
+                [row.course_id],
+            )
+            .unwrap();
+        assert!(instructor_course_candidates(&db, owner).unwrap().is_empty());
     }
 
     #[test]

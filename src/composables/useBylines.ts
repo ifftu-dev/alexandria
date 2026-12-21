@@ -24,14 +24,14 @@ export function useBylines() {
     return displayName || username ? { displayName, username } : null
   }
 
-  function byline(people: ReadonlyArray<BylinePerson | null | undefined>, role: BylineRole): Byline {
+  function byline(people: ReadonlyArray<BylinePerson | null | undefined>, role: BylineRole, resolveNames = true): Byline {
     const pair = (first: string, second: string) => t('common.byline.pair', { first, second })
     return bylineFor(people, {
       fallback: t(`common.byline.fallback.${role}`),
       pair,
       more: (first, count) => t('common.byline.more', { first, count }),
       list: all => (all.length < 2 ? all.join('') : pair(all.slice(0, -1).join(t('common.byline.separator')), all[all.length - 1]!)),
-    }, fresh)
+    }, resolveNames ? fresh : undefined)
   }
 
   function ariaLabel(full: string, role: BylineRole): string {

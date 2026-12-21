@@ -84,6 +84,10 @@ export function profilePath(person: BylinePerson | null | undefined): string | n
   return username ? `/u/${username}` : null
 }
 
+export function teachingProfilePath(did: string): string {
+  return `/u/${encodeURIComponent(did)}/teaching`
+}
+
 /** A course's owner as a byline person, from a course row or a catalog entry. */
 export function courseLead(course: {
   creator_did?: string | null

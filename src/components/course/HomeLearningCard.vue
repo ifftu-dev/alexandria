@@ -8,8 +8,7 @@ import type { Course, CourseTiming, Enrollment } from '@/types'
 import { sanitizeSvg } from '@/utils/sanitize'
 import { fallbackCourseCover } from '@/utils/courseCover'
 import { lengthKind } from '@/utils/courseLength'
-import { courseLead } from '@/utils/byline'
-import PersonByline from '@/components/ui/PersonByline.vue'
+import CourseTeachingByline from './CourseTeachingByline.vue'
 import CoverOverlays from './CoverOverlays.vue'
 import CourseProgressLine from './CourseProgressLine.vue'
 
@@ -38,15 +37,15 @@ const enrolledOn = computed(() => {
 </script>
 
 <template>
-  <router-link :to="to" class="home-card pressable group" data-testid="home-learning-card">
+  <article class="home-card pressable group" data-testid="home-learning-card">
     <div class="home-card__cover">
       <div v-if="course.thumbnail_svg" class="home-card__art" v-html="sanitizeSvg(course.thumbnail_svg)" />
       <div v-else class="home-card__art" v-html="sanitizeSvg(fallbackCourseCover(course))" />
       <CoverOverlays :kind="kind" :timing="timing" :progress-bar="progressBar" />
     </div>
     <div class="home-card__body">
-      <h3 class="home-card__title">{{ course.title }}</h3>
-      <PersonByline class="home-card__byline" :lead="courseLead(course)" :co="course.co_instructors" bare />
+      <h3 class="home-card__title"><router-link :to="to" class="course-card-link">{{ course.title }}</router-link></h3>
+      <CourseTeachingByline :course="course" />
       <CourseProgressLine class="home-card__meta" :kind="kind" :timing="timing">
         <p class="home-card__meta">
           {{ enrollment || kind === 'tutorial' || lessons === 0
@@ -58,11 +57,12 @@ const enrolledOn = computed(() => {
         {{ t('dashboard.home.enrolledOn', { date: enrolledOn }) }}
       </p>
     </div>
-  </router-link>
+  </article>
 </template>
 
 <style scoped>
 .home-card {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -78,7 +78,7 @@ const enrolledOn = computed(() => {
   border-color: color-mix(in srgb, var(--app-primary) 35%, var(--app-border));
 }
 /* WebKit drops :active when a press lands on a clipped child; these hold no controls. */
-.home-card__cover, .home-card__body { pointer-events: none; }
+.home-card__cover { pointer-events: none; }
 
 .home-card__cover {
   position: relative;
@@ -111,9 +111,17 @@ const enrolledOn = computed(() => {
   color: var(--app-muted-foreground);
   font-variant-numeric: tabular-nums;
 }
-.home-card__byline { align-self: stretch; }
 .home-card__enrolled {
   font-size: 0.6875rem;
   color: var(--app-muted-foreground);
+}
+.course-card-link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.course-card-link:focus-visible::after {
+  outline: 2px solid var(--app-primary);
+  outline-offset: -2px;
 }
 </style>

@@ -368,6 +368,11 @@ export function motionBackend({ tour = false, tourSeen = [], guardian = false, i
 
   async function invoke(command: string, args?: Record<string, unknown>): Promise<unknown> {
     switch (command) {
+      case 'list_instructor_courses':
+        return courses
+          .filter(course => course.status === 'published'
+            && (course.creator_did === args?.did || course.co_instructors?.some(person => person.did === args?.did)))
+          .map(course => ({ ...course, course_id: course.id, author_did: course.creator_did }))
       case 'dev_seed_catalog': return { enabled: developerBuild, resources: [] }
       case 'keyword_search': return args?.query === 'sort alg' ? [
         { kind: 'course', id: courses[0]!.id, title: courses[0]!.title },

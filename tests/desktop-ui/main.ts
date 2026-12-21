@@ -365,6 +365,7 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
     { path: '/more', name: 'more', component: () => import('@/pages/More.vue') },
     { path: '/goals', name: 'goals', component: () => import('@/pages/goals/Index.vue') },
     { path: '/courses', name: 'courses', component: () => import('@/pages/courses/Index.vue') },
+    { path: '/u/:id/teaching', name: 'public-instructor-profile', component: () => import('@/pages/u/TeachingProfile.vue') },
     // The shell's routes beyond the motion surfaces: the course page and every call.
     ...usesAppLayout ? [
       { path: '/courses/:id', name: 'course-detail', component: () => import('@/pages/courses/Detail.vue') },

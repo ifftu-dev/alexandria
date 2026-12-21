@@ -5,8 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { useCredentials } from '@/composables/useCredentials'
 import { AppButton, EmptyState } from '@/components/ui'
-import PersonByline from '@/components/ui/PersonByline.vue'
-import { courseLead } from '@/utils/byline'
+import CourseTeachingByline from '@/components/course/CourseTeachingByline.vue'
 import CoverOverlays from '@/components/course/CoverOverlays.vue'
 import CourseThumb from '@/components/course/CourseThumb.vue'
 import { useCourseTimings } from '@/composables/useCourseTimings'
@@ -288,11 +287,10 @@ async function load() {
 
         <!-- Course cards -->
         <div v-else class="space-y-4">
-          <router-link
+          <article
             v-for="enrollment in filteredEnrollments"
             :key="enrollment.id"
-            :to="enrollment.status === 'active' ? `/learn/${enrollment.course_id}` : `/courses/${enrollment.course_id}`"
-            class="group block overflow-hidden rounded-xl bg-card shadow-sm transition-all hover:shadow-md hover:-translate-y-0.5"
+            class="group relative block overflow-hidden rounded-xl bg-card shadow-sm transition-all hover:shadow-md hover:-translate-y-0.5"
           >
             <div class="flex flex-col sm:flex-row">
               <!-- Thumbnail -->
@@ -339,10 +337,13 @@ async function load() {
                       </span>
                     </div>
                     <h3 class="text-base font-semibold leading-tight">
-                      {{ courseMap[enrollment.course_id]?.title ?? enrollment.course_id }}
+                      <RouterLink
+                        :to="enrollment.status === 'active' ? `/learn/${enrollment.course_id}` : `/courses/${enrollment.course_id}`"
+                        class="after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-primary"
+                      >{{ courseMap[enrollment.course_id]?.title ?? enrollment.course_id }}</RouterLink>
                     </h3>
                     <div v-if="courseMap[enrollment.course_id]" class="mt-1 text-xs text-muted-foreground">
-                      <PersonByline :lead="courseLead(courseMap[enrollment.course_id]!)" :co="courseMap[enrollment.course_id]!.co_instructors" bare />
+                      <CourseTeachingByline :course="courseMap[enrollment.course_id]!" />
                     </div>
                     <p
                       v-if="courseMap[enrollment.course_id]?.description"
@@ -395,7 +396,7 @@ async function load() {
                     <button
                       v-if="enrollment.completed_at"
                       type="button"
-                      class="inline-flex items-center gap-1.5 rounded-lg bg-green-500/10 px-3 py-1.5 text-xs font-medium text-green-400 transition-colors hover:bg-green-500/20"
+                      class="relative z-[1] inline-flex items-center gap-1.5 rounded-lg bg-green-500/10 px-3 py-1.5 text-xs font-medium text-green-400 transition-colors hover:bg-green-500/20"
                       @click.stop.prevent="$router.push(credentialLinkFor(enrollment))"
                     >
                       <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -420,7 +421,7 @@ async function load() {
                 </div>
               </div>
             </div>
-          </router-link>
+          </article>
         </div>
       </template>
     </div>

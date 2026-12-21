@@ -2150,6 +2150,7 @@ pub fn run() {
             commands::p2p::save_extra_relays,
             // Catalog
             commands::catalog::search_catalog,
+            commands::catalog::list_instructor_courses,
             commands::catalog::get_catalog_entry,
             commands::catalog::hydrate_catalog_courses,
             // Governance genesis review and trust-anchor pinning
