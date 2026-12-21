@@ -22,13 +22,17 @@ import type { SettingEntry } from '@/composables/useSettings'
  * `chatEntry` and `homeLayout` store those display choices; `started`
  * finishes the first reading so the enrolled course shows progress; `covers`
  * gives courses their cover artwork by id (and adds two more catalog items).
+ * `resume` (with `covers`) enrols in several courses for the Continue learning
+ * carousel: three started, one finished, one never opened and an older
+ * duplicate enrolment.
  */
-export function motionBackend({ tour = false, tourSeen = [], guardian = false, inCall = true, theme = 'light', locale = 'en', instructor = false, callKind = 'tutoring', motion, developerBuild = false, previewPack = null, persistSettingsKey = null, chatEntry, homeLayout, started = false, homeHistory = false, teachingSeeds = false, covers = null }: {
+export function motionBackend({ tour = false, tourSeen = [], guardian = false, inCall = true, theme = 'light', locale = 'en', instructor = false, callKind = 'tutoring', motion, developerBuild = false, previewPack = null, persistSettingsKey = null, chatEntry, homeLayout, started = false, homeHistory = false, teachingSeeds = false, covers = null, resume = false }: {
   chatEntry?: string
   homeLayout?: string
   started?: boolean
   homeHistory?: boolean
   teachingSeeds?: boolean
+  resume?: boolean
   covers?: Record<string, string> | null
   developerBuild?: boolean
   previewPack?: string | null
@@ -144,6 +148,28 @@ export function motionBackend({ tour = false, tourSeen = [], guardian = false, i
         content_inline: null, content_cid: null, position: 0, duration_seconds: 480 },
     )
   }
+  if (resume && covers) {
+    const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
+    const enrol = (course_id: string, extra: Partial<Enrollment>): Enrollment => ({
+      ...enrollments[0]!, id: `enrollment-${course_id}`, course_id, last_element_id: null, last_activity_at: null, ...extra,
+    })
+    chapters.push({ id: 'chapter-graphs', course_id: 'course-graphs', title: 'Traversal', description: null, position: 0 })
+    elements.push(
+      { id: 'graphs-bfs', chapter_id: 'chapter-graphs', title: 'Breadth-first search', element_type: 'text',
+        content_inline: '<p>Visit neighbours level by level.</p>', content_cid: null, position: 0, duration_seconds: 600 },
+      { id: 'graphs-dfs', chapter_id: 'chapter-graphs', title: 'Depth-first search', element_type: 'text',
+        content_inline: '<p>Follow one path before backtracking.</p>', content_cid: null, position: 1, duration_seconds: 600 },
+    )
+    completedReadings.add('graphs-bfs')
+    Object.assign(enrollments[0]!, { last_element_id: 'reading-2', last_activity_at: ago(180) })
+    enrollments.unshift(enrol('course-graphs', { last_element_id: 'graphs-dfs', last_activity_at: ago(12), enrolled_at: '2026-10-01' }))
+    enrollments.push(
+      enrol('tutorial-recursion', { last_element_id: 'video-recursion', last_activity_at: ago(60 * 24 * 3), enrolled_at: '2026-12-01' }),
+      enrol('course-discrete', { status: 'completed', completed_at: '2026-11-20', last_activity_at: ago(30) }),
+      enrol('tutorial-big-o', { enrolled_at: '2026-12-20' }),
+      { ...enrol('course-graphs', { last_element_id: 'graphs-bfs', last_activity_at: ago(60 * 24 * 30) }), id: 'enrollment-graphs-old', status: 'dropped' },
+    )
+  }
   // Lengths as `list_course_timings` reports them: a recorded duration, else
   // the per-type allowance (a short reading counts its minimum, one minute).
   const allowance: Record<string, number> = { text: 8, video: 12, quiz: 10, plugin: 8 }
@@ -156,7 +182,9 @@ export function motionBackend({ tour = false, tourSeen = [], guardian = false, i
     const enrolment = enrollments.find(row => row.course_id === item.id)
     const done = lessons.filter(lesson => completedReadings.has(lesson.id))
     const doneSeconds = done.reduce((sum, lesson) => sum + lengthOf(lesson), 0)
-    const next = lessons.find(lesson => !completedReadings.has(lesson.id)) ?? null
+    // Resume opens the last lesson opened, else the first one not finished.
+    const next = lessons.find(lesson => lesson.id === enrolment?.last_element_id)
+      ?? lessons.find(lesson => !completedReadings.has(lesson.id)) ?? null
     const raw = total > 0 ? Math.floor((doneSeconds * 100) / total) : null
     const percent = raw === null ? null : doneSeconds > 0 && doneSeconds < total ? Math.min(99, Math.max(1, raw)) : raw
     return {
@@ -519,7 +547,14 @@ export function motionBackend({ tour = false, tourSeen = [], guardian = false, i
       }
       case 'record_last_lesson': {
         const found = enrollments.find(item => item.id === args?.enrollmentId)
-        if (found) found.last_element_id = String(args?.elementId)
+        if (found) {
+          found.last_element_id = String(args?.elementId)
+          if (resume) {
+            found.last_activity_at = new Date().toISOString()
+            enrollments.splice(enrollments.indexOf(found), 1)
+            enrollments.unshift(found)
+          }
+        }
         return null
       }
       case 'create_element': {

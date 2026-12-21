@@ -36,6 +36,11 @@
       "pick": "نیا صارف نام منتخب کریں →"
     },
     "hero": {
+      "previousSlide": "پچھلا کورس",
+      "nextSlide": "اگلا کورس",
+      "resumeLesson": "سبق جاری رکھیں · {title}",
+      "lastActivity": "آخری سرگرمی {when}",
+      "position": "{current} / {total}",
       "resumeEyebrow": "جہاں چھوڑا تھا وہیں سے شروع کریں",
       "resumeTitleFallback": "آپ کا کورس",
       "resumeCta": "کورس دوبارہ شروع کریں",
@@ -53,6 +58,11 @@
       "next": "اگلا: {title} ({length})"
     },
     "metrics": {
+      "details": "تفصیلات",
+      "lastWeekEstimate": "گزشتہ ہفتہ (تخمینہ)",
+      "skillsEarned": "حاصل کردہ مہارتیں",
+      "partialEstimate": "جزوی تخمینہ",
+      "noComparison": "ہفتہ وار موازنہ دستیاب نہیں",
       "title": "سیکھنے کے اعداد و شمار",
       "confidenceTitle": "اسناد پر اوسط اعتماد",
       "evidenceExplanation": "یہ ظاہر کرتا ہے کہ آپ کی اسناد آپ کی دکھائی ہوئی مہارتوں کی کتنی مضبوط تائید کرتی ہیں۔",

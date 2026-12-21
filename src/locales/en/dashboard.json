@@ -36,6 +36,11 @@
       "pick": "Pick a new username →"
     },
     "hero": {
+      "previousSlide": "Previous course",
+      "nextSlide": "Next course",
+      "resumeLesson": "Resume lesson · {title}",
+      "lastActivity": "Last active {when}",
+      "position": "{current} / {total}",
       "resumeEyebrow": "Pick up where you left off",
       "resumeTitleFallback": "Your course",
       "resumeCta": "Resume course",
@@ -53,6 +58,11 @@
       "next": "next: {title} ({length})"
     },
     "metrics": {
+      "details": "Details",
+      "lastWeekEstimate": "Last week (est.)",
+      "skillsEarned": "Skills earned",
+      "partialEstimate": "Partial estimate",
+      "noComparison": "No weekly comparison",
       "title": "Learning metrics",
       "confidenceTitle": "Average credential confidence",
       "evidenceExplanation": "How strongly your credentials support the skills you’ve shown.",

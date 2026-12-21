@@ -36,6 +36,11 @@
       "pick": "Choisir un nouveau nom d'utilisateur →"
     },
     "hero": {
+      "previousSlide": "Cours précédent",
+      "nextSlide": "Cours suivant",
+      "resumeLesson": "Reprendre la leçon · {title}",
+      "lastActivity": "Dernière activité {when}",
+      "position": "{current} / {total}",
       "resumeEyebrow": "Reprenez là où vous vous êtes arrêté",
       "resumeTitleFallback": "Votre cours",
       "resumeCta": "Reprendre le cours",
@@ -53,6 +58,11 @@
       "next": "ensuite : {title} ({length})"
     },
     "metrics": {
+      "details": "Détails",
+      "lastWeekEstimate": "Semaine passée (est.)",
+      "skillsEarned": "Compétences acquises",
+      "partialEstimate": "Estimation partielle",
+      "noComparison": "Pas de comparaison hebdomadaire",
       "title": "Indicateurs d’apprentissage",
       "confidenceTitle": "Confiance moyenne des justificatifs",
       "evidenceExplanation": "Indique à quel point vos justificatifs étayent les compétences que vous avez démontrées.",

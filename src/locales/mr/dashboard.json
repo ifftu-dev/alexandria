@@ -36,6 +36,11 @@
       "pick": "नवीन वापरकर्तानाव निवडा →"
     },
     "hero": {
+      "previousSlide": "मागील कोर्स",
+      "nextSlide": "पुढील कोर्स",
+      "resumeLesson": "धडा सुरू ठेवा · {title}",
+      "lastActivity": "शेवटची गतिविधी {when}",
+      "position": "{current} / {total}",
       "resumeEyebrow": "जिथे थांबला होता तिथून पुढे चला",
       "resumeTitleFallback": "तुमचा अभ्यासक्रम",
       "resumeCta": "अभ्यासक्रम सुरू ठेवा",
@@ -53,6 +58,11 @@
       "next": "पुढे: {title} ({length})"
     },
     "metrics": {
+      "details": "तपशील",
+      "lastWeekEstimate": "गेला आठवडा (अंदाज)",
+      "skillsEarned": "मिळवलेली कौशल्ये",
+      "partialEstimate": "आंशिक अंदाज",
+      "noComparison": "साप्ताहिक तुलना उपलब्ध नाही",
       "title": "शिकण्याची आकडेवारी",
       "confidenceTitle": "प्रमाणपत्रांवरील सरासरी विश्वास",
       "evidenceExplanation": "तुम्ही दाखवलेल्या कौशल्यांना तुमची प्रमाणपत्रे किती ठोस आधार देतात हे यातून दिसते.",

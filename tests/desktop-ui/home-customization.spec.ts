@@ -14,14 +14,14 @@ async function openGear(page: Page) {
 const row = (page: Page, id: string) => page.getByTestId(`home-section-row-${id}`)
 const section = (page: Page, id: string) => page.getByTestId(`home-widget-${id}`)
 
-test('desktop pairs Learning metrics first at 58% width with an equal-height Continue learning panel', async ({ page }) => {
+test('desktop pairs Learning metrics first with an equal-size Continue learning panel', async ({ page }) => {
   await openShell(page, '/home', { extra: '&platform=macos', viewport: desktop, started: true, motion: 'off' })
   const hero = (await box(section(page, 'hero')))!
   const metrics = (await box(section(page, 'skill_progress')))!
   expect(Math.abs(hero.top - metrics.top)).toBeLessThanOrEqual(1)
   expect(Math.abs(hero.height - metrics.height)).toBeLessThanOrEqual(1)
   expect(metrics.right).toBeLessThan(hero.left)
-  expect(metrics.width / (hero.width + metrics.width)).toBeCloseTo(0.58, 2)
+  expect(Math.abs(hero.width - metrics.width)).toBeLessThanOrEqual(1)
 })
 
 for (const viewport of [phone, { width: 844, height: 390 }, { ...phone, width: 310 }]) {
@@ -280,6 +280,17 @@ for (const [name, platform, viewport, theme] of [
     const metrics = section(page, 'skill_progress')
     const trend = page.getByTestId('home-learning-trend')
     await expect(metrics.getByTestId('home-confidence')).toHaveText('67%')
+    // At a glance: last complete week, the change and seven small bars.
+    await expect(metrics.getByTestId('home-weekly-estimate')).toHaveText('2.97 hr')
+    await expect(metrics.getByTestId('home-metrics-footer')).toContainText('+1.12 hr vs previous week')
+    await expect(metrics.locator('.metrics-bars > span')).toHaveCount(7)
+    await expect(trend).toBeHidden()
+    await expect(metrics.getByText('Teaching impact', { exact: true })).toBeHidden()
+    await page.screenshot({ path: info.outputPath(`home-${name}-compact.png`) })
+    const details = metrics.getByRole('button', { name: 'Details' })
+    await expect(details).toHaveAttribute('aria-expanded', 'false')
+    await details.click()
+    await expect(details).toHaveAttribute('aria-expanded', 'true')
     await expect(metrics.getByText('Teaching impact', { exact: true })).toBeVisible()
     await expect(trend.getByTestId('home-learning-hours')).toHaveText('2.97 hr')
     await expect(trend.getByTestId('home-learning-change')).toHaveText('+1.12 hr vs previous week')
@@ -306,6 +317,7 @@ test('a profile with no evidence shows a dash and an evidence link', async ({ pa
   await openShell(page, '/home', { viewport: desktop, motion: 'off', extra: '&skills=empty' })
   const metrics = section(page, 'skill_progress')
   await expect(metrics.getByTestId('home-confidence')).toHaveText('—')
+  await metrics.getByRole('button', { name: 'Details' }).click()
   await expect(metrics).toContainText('Add a credential or earn one')
   await expect(metrics.getByRole('link', { name: 'Review skill evidence' })).toHaveAttribute('href', /tab=skills/)
 })

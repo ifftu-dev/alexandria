@@ -36,6 +36,11 @@
       "pick": "కొత్త వినియోగదారుపేరును ఎంచుకో →"
     },
     "hero": {
+      "previousSlide": "మునుపటి కోర్సు",
+      "nextSlide": "తదుపరి కోర్సు",
+      "resumeLesson": "పాఠాన్ని కొనసాగించండి · {title}",
+      "lastActivity": "చివరి కార్యకలాపం {when}",
+      "position": "{current} / {total}",
       "resumeEyebrow": "మీరు ఆపిన చోటు నుండి కొనసాగించండి",
       "resumeTitleFallback": "మీ కోర్సు",
       "resumeCta": "కోర్సును పునఃప్రారంభించు",
@@ -53,6 +58,11 @@
       "next": "తదుపరి: {title} ({length})"
     },
     "metrics": {
+      "details": "వివరాలు",
+      "lastWeekEstimate": "గత వారం (అంచనా)",
+      "skillsEarned": "సంపాదించిన నైపుణ్యాలు",
+      "partialEstimate": "పాక్షిక అంచనా",
+      "noComparison": "వారపు పోలిక లేదు",
       "title": "అభ్యాస గణాంకాలు",
       "confidenceTitle": "ధ్రువపత్రాలపై సగటు విశ్వాసం",
       "evidenceExplanation": "మీరు చూపిన నైపుణ్యాలకు మీ ధ్రువపత్రాలు ఎంత బలమైన ఆధారాన్ని ఇస్తాయో ఇది చూపుతుంది.",

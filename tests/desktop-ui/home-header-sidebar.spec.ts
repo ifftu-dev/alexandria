@@ -91,14 +91,19 @@ test('Tutoring and Classes tint only the sidebar icon on hover and selection', a
 test('Home metrics show localized labels and tooltips in narrow and wide layouts', async ({ page }) => {
   await openShell(page, '/home', { locale: 'fr', viewport: { width: 360, height: 800 } })
   const stats = page.getByTestId('home-widget-skill_progress')
+  await expect(stats.getByText('Compétences acquises', { exact: true })).toBeVisible()
+  await stats.getByRole('button', { name: 'Détails' }).click()
   const cards = stats.locator('.stat-card')
-  await expect(cards).toHaveCount(4)
+  await expect(cards).toHaveCount(2)
   await expect(stats.getByText("Impact de l’enseignement", { exact: true })).toBeVisible()
   await expect(stats).not.toContainText('dashboard.home.stats.')
-  const first = (await cards.nth(0).boundingBox())!
-  const second = (await cards.nth(1).boundingBox())!
-  expect(second.y).toBeGreaterThan(first.y)
-  await stats.locator('.infotip-trigger').first().click()
+  const panel = (await stats.boundingBox())!
+  for (const index of [0, 1]) {
+    const card = (await cards.nth(index).boundingBox())!
+    expect(card.x).toBeGreaterThanOrEqual(panel.x)
+    expect(card.x + card.width).toBeLessThanOrEqual(panel.x + panel.width)
+  }
+  await cards.nth(1).locator('.infotip-trigger').click()
   const tooltip = page.getByRole('tooltip').filter({ visible: true })
   await expect(tooltip).toBeVisible()
   await expect(tooltip).toHaveText('La somme des scores de réputation liés à votre enseignement.')

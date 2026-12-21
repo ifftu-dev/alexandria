@@ -36,6 +36,11 @@
       "pick": "换一个新的用户名 →"
     },
     "hero": {
+      "previousSlide": "上一门课",
+      "nextSlide": "下一门课",
+      "resumeLesson": "继续课时 · {title}",
+      "lastActivity": "上次学习：{when}",
+      "position": "{current} / {total}",
       "resumeEyebrow": "从上次停下的地方继续",
       "resumeTitleFallback": "你的课程",
       "resumeCta": "继续课程",
@@ -53,6 +58,11 @@
       "next": "下一节：{title}（{length}）"
     },
     "metrics": {
+      "details": "详情",
+      "lastWeekEstimate": "上周（估算）",
+      "skillsEarned": "已获得的技能",
+      "partialEstimate": "部分估算",
+      "noComparison": "暂无周对比",
       "title": "学习指标",
       "confidenceTitle": "凭证平均置信度",
       "evidenceExplanation": "反映你的凭证对你已展现技能的支持程度。",

@@ -35,8 +35,8 @@ for (const theme of THEMES) {
     const tutorial = cards(page, 'home-tutorials-list').filter({ hasText: 'Recursion in ten minutes' })
     await expect(tutorial.getByTestId('cover-length')).toHaveText('8:12')
 
-    // The resume banner keeps its cover and says what is next.
-    await expect(page.getByTestId('home-resume-meta')).toHaveText('33% · 16m left · next: Insertion sort (8 min)')
+    // The resume card keeps its cover and names the lesson Resume opens.
+    await expect(page.getByTestId('home-resume-meta')).toHaveText('Resume lesson · Insertion sort')
     await expect(page.getByTestId('home-resume').getByTestId('cover-progress')).toBeVisible()
 
     // Nothing but the side-by-side rows scrolls sideways.

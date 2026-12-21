@@ -36,6 +36,11 @@
       "pick": "একটি নতুন ব্যবহারকারীনাম বেছে নিন →"
     },
     "hero": {
+      "previousSlide": "আগের কোর্স",
+      "nextSlide": "পরের কোর্স",
+      "resumeLesson": "পাঠ চালিয়ে যান · {title}",
+      "lastActivity": "শেষ সক্রিয় {when}",
+      "position": "{current} / {total}",
       "resumeEyebrow": "যেখানে থেমেছিলেন সেখান থেকে শুরু করুন",
       "resumeTitleFallback": "আপনার কোর্স",
       "resumeCta": "কোর্স পুনরায় শুরু করুন",
@@ -53,6 +58,11 @@
       "next": "এরপর: {title} ({length})"
     },
     "metrics": {
+      "details": "বিস্তারিত",
+      "lastWeekEstimate": "গত সপ্তাহ (আনু.)",
+      "skillsEarned": "অর্জিত দক্ষতা",
+      "partialEstimate": "আংশিক অনুমান",
+      "noComparison": "সাপ্তাহিক তুলনা নেই",
       "title": "শেখার পরিমাপ",
       "confidenceTitle": "সনদের ওপর গড় আস্থা",
       "evidenceExplanation": "আপনার দেখানো দক্ষতাগুলোকে আপনার সনদ কতটা জোরালোভাবে সমর্থন করে, তা বোঝায়।",

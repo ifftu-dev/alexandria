@@ -38,6 +38,24 @@ export function summarizeHomeLearning(
   return { previous, recent, previousMinutes: total(previous), recentMinutes: total(recent) }
 }
 
+export function homeLearningHeadline(trend: ReturnType<typeof useHomeLearningTrend>['value'], locale: string) {
+  const hours = (minutes: number, signed = false) => new Intl.NumberFormat(locale, {
+    style: 'unit',
+    unit: 'hour',
+    unitDisplay: 'short',
+    maximumFractionDigits: 2,
+    signDisplay: signed ? 'exceptZero' : 'auto',
+  }).format(minutes / 60)
+  const available = trend && !trend.unavailable && trend.recent.some(day => day.minutes !== null)
+  return {
+    total: available ? hours(trend.recentMinutes) : '—',
+    partial: !!available && (trend.partial || trend.historyStart > trend.recent[0]!.date.getTime()),
+    delta: available && !trend.partial && trend.historyStart <= trend.previous[0]!.date.getTime()
+      ? hours(trend.recentMinutes - trend.previousMinutes, true)
+      : null,
+  }
+}
+
 export function useHomeLearningTrend(enrollments: Readonly<Ref<readonly Enrollment[]>>, enabled: Readonly<Ref<boolean>>) {
   const { invoke } = useLocalApi()
   const { activeProfile, activeProfileId } = useProfiles()

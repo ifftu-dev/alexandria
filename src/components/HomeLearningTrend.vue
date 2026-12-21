@@ -1,18 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type { useHomeLearningTrend } from '@/composables/useHomeLearningTrend'
+import { homeLearningHeadline, type useHomeLearningTrend } from '@/composables/useHomeLearningTrend'
 
 const props = defineProps<{ trend: ReturnType<typeof useHomeLearningTrend>['value'] }>()
 const { locale, t } = useI18n()
-
-const hours = (minutes: number, signed = false) => new Intl.NumberFormat(locale.value, {
-  style: 'unit',
-  unit: 'hour',
-  unitDisplay: 'short',
-  maximumFractionDigits: 2,
-  signDisplay: signed ? 'exceptZero' : 'auto',
-}).format(minutes / 60)
 
 const dailyValue = (minutes: number | null) => minutes === null
   ? t('dashboard.home.metrics.noDailyData')
@@ -37,13 +29,10 @@ const chart = computed(() => {
   return {
     recentRange: range(recent),
     previousRange: range(previous),
-    total: recent.some(day => day.minutes !== null) ? hours(recentMinutes) : '—',
-    delta: !partial && historyStart <= previous[0]!.date.getTime() && (recentMinutes > 0 || previousMinutes > 0)
-      ? hours(recentMinutes - previousMinutes, true)
-      : null,
+    ...homeLearningHeadline(trend, locale.value),
     note: partial ? 'dashboard.home.metrics.partial'
-      : !recentMinutes && !previousMinutes ? 'dashboard.home.metrics.noActivity'
       : historyStart > previous[0]!.date.getTime() ? 'dashboard.home.metrics.newHistory'
+      : !recentMinutes && !previousMinutes ? 'dashboard.home.metrics.noActivity'
       : null,
     days: recent.map((day, index) => {
       const earlier = previous[index]!

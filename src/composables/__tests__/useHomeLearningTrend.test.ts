@@ -2,7 +2,7 @@ import { flushPromises } from '@vue/test-utils'
 import { effectScope, ref } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Enrollment } from '@/types'
-import { completeWeekDates, summarizeHomeLearning, useHomeLearningTrend } from '../useHomeLearningTrend'
+import { completeWeekDates, homeLearningHeadline, summarizeHomeLearning, useHomeLearningTrend } from '../useHomeLearningTrend'
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }))
 const profileId = ref('profile-1')
@@ -100,5 +100,39 @@ describe('Home learning trend', () => {
     await flushPromises()
     expect(trend.value).toBeNull()
     expect(invoke.mock.calls).toEqual([['get_progress', { enrollmentId: 'old' }]])
+  })
+
+  describe('headline', () => {
+    const dates = completeWeekDates(new Date(2026, 2, 25, 11))
+    const trend = (minutes: { timestampMs: number; minutes: number }[], historyStart: number, partial = false) => ({
+      ...summarizeHomeLearning(dates, minutes, historyStart), historyStart, partial, unavailable: false,
+    })
+
+    it('shows a true zero and a zero change when both weeks had no learning', () => {
+      expect(homeLearningHeadline(trend([], 0), 'en')).toEqual({ total: '0 hr', partial: false, delta: '0 hr' })
+    })
+
+    it('reports last week and the change against the week before', () => {
+      const headline = homeLearningHeadline(trend([
+        { timestampMs: dates[1]!.getTime(), minutes: 30 },
+        { timestampMs: dates[8]!.getTime(), minutes: 120 },
+      ], 0), 'en')
+      expect(headline).toEqual({ total: '2 hr', partial: false, delta: '+1.5 hr' })
+    })
+
+    it('marks missing history as unknown instead of zero', () => {
+      expect(homeLearningHeadline(trend([], Infinity), 'en')).toEqual({ total: '—', partial: false, delta: null })
+      expect(homeLearningHeadline(null, 'en')).toEqual({ total: '—', partial: false, delta: null })
+      expect(homeLearningHeadline({ ...trend([], 0), unavailable: true }, 'en').total).toBe('—')
+    })
+
+    it('flags partial estimates and withholds the change', () => {
+      const midWeek = homeLearningHeadline(trend([], dates[10]!.getTime()), 'en')
+      expect(midWeek).toEqual({ total: '0 hr', partial: true, delta: null })
+      const failedReads = homeLearningHeadline(trend([], 0, true), 'en')
+      expect(failedReads).toMatchObject({ partial: true, delta: null })
+      const newLastFortnight = homeLearningHeadline(trend([], dates[3]!.getTime()), 'en')
+      expect(newLastFortnight).toEqual({ total: '0 hr', partial: false, delta: null })
+    })
   })
 })

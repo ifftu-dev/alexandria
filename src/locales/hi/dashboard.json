@@ -36,6 +36,11 @@
       "pick": "कोई नया उपयोगकर्ता नाम चुनें →"
     },
     "hero": {
+      "previousSlide": "पिछला कोर्स",
+      "nextSlide": "अगला कोर्स",
+      "resumeLesson": "पाठ जारी रखें · {title}",
+      "lastActivity": "पिछली गतिविधि {when}",
+      "position": "{current} / {total}",
       "resumeEyebrow": "जहाँ छोड़ा था वहीं से आगे बढ़ें",
       "resumeTitleFallback": "आपका कोर्स",
       "resumeCta": "कोर्स फिर से शुरू करें",
@@ -53,6 +58,11 @@
       "next": "अगला: {title} ({length})"
     },
     "metrics": {
+      "details": "विवरण",
+      "lastWeekEstimate": "पिछला सप्ताह (अनु.)",
+      "skillsEarned": "अर्जित कौशल",
+      "partialEstimate": "आंशिक अनुमान",
+      "noComparison": "साप्ताहिक तुलना उपलब्ध नहीं",
       "title": "सीखने के आँकड़े",
       "confidenceTitle": "प्रमाणपत्रों पर औसत भरोसा",
       "evidenceExplanation": "यह दिखाता है कि आपके प्रमाणपत्र आपके प्रदर्शित कौशल की कितनी मज़बूती से पुष्टि करते हैं।",

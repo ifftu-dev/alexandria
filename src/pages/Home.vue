@@ -29,15 +29,13 @@ import { AppButton, InfoTip, AppModal, MotionList } from '@/components/ui'
 import WorkspaceSwitcherBar from '@/components/workspaces/WorkspaceSwitcherBar.vue'
 import BloomSteps from '@/components/skills/BloomSteps.vue'
 import { useSkillBloom } from '@/composables/useSkillBloom'
-import { sanitizeSvg } from '@/utils/sanitize'
 import HomeLearningCard from '@/components/course/HomeLearningCard.vue'
-import CoverOverlays from '@/components/course/CoverOverlays.vue'
+import HomeContinueLearning from '@/components/course/HomeContinueLearning.vue'
 import { useCourseTimings } from '@/composables/useCourseTimings'
 import { useHomeCardLayout, type HomeCardLayout } from '@/composables/useDisplayChoices'
-import { formatLength, formatLessonLength, lengthKind, startedProgress } from '@/utils/courseLength'
 import LearningPathView from '@/components/skills/LearningPathView.vue'
 import HomeLearningTrend from '@/components/HomeLearningTrend.vue'
-import { useHomeLearningTrend } from '@/composables/useHomeLearningTrend'
+import { homeLearningHeadline, useHomeLearningTrend } from '@/composables/useHomeLearningTrend'
 import HomeInterviewCard from '@/components/interviews/HomeInterviewCard.vue'
 import type {
   Course,
@@ -76,7 +74,6 @@ const sectionOrder = useHomeSectionOrder(dashboardWidgetOrder)
 const { order: homeSections } = sectionOrder
 const showHero = computed(() => !loadFailed.value && !firstSteps.value && !loading.value &&
   isDashboardWidgetEnabled('continue_learning'))
-const metricsFirst = computed(() => homeSections.value.indexOf('metrics') < homeSections.value.indexOf('hero'))
 const pairHighlights = computed(() =>
   !isMobilePlatform && showHero.value && isDashboardWidgetEnabled('skill_progress') &&
   Math.abs(homeSections.value.indexOf('hero') - homeSections.value.indexOf('metrics')) === 1,
@@ -184,10 +181,18 @@ async function refreshSamples() {
 const loading = ref(true)
 const enrollments = ref<Enrollment[]>([])
 const courses = ref<Course[]>([])
-const enrolledCourseMap = ref<Record<string, Course>>({})
 const learningTrend = useHomeLearningTrend(enrollments, computed(() =>
   !loading.value && !loadFailed.value && isDashboardWidgetEnabled('skill_progress'),
 ))
+
+const metricsExpanded = ref(false)
+const headline = computed(() => homeLearningHeadline(learningTrend.value, locale.value))
+const miniBars = computed(() => {
+  if (!learningTrend.value || learningTrend.value.unavailable) return []
+  const values = learningTrend.value.recent.map(day => day.minutes)
+  const max = Math.max(1, ...values.map(minutes => minutes ?? 0))
+  return values.map(minutes => minutes === null ? null : `max(2px, ${minutes / max * 100}%)`)
+})
 
 // ── Reputation + skill graph + goals (Option C cockpit) ──────────
 const reputation = ref<FullReputationAssertion[]>([])
@@ -343,9 +348,6 @@ const firstName = computed(() => {
 const filteredGoals = computed(() =>
   goals.value.filter((g) => includesGoal(g.id)),
 )
-const filteredEnrollments = computed(() =>
-  enrollments.value.filter((e) => includesCourse(e.course_id)),
-)
 const enrolledCourseIds = computed(() => new Set(enrollments.value.map(e => e.course_id)))
 const filteredNonTutorialCourses = computed(() =>
   courses.value.filter(c => c.kind !== 'tutorial' && includesCourse(c.id))
@@ -414,28 +416,19 @@ async function showAllLearning() {
   }
 }
 
-// Single highest-value next action, surfaced as the dashboard hero. Priority:
-// resume an in-progress course → set a first target → start a first course →
-// browse. Keeps the landing screen action-oriented rather than passive.
-interface HeroAction {
-  eyebrow: string
-  title: string
-  cta: string
-  to: string
-  /** The course to resume: the banner shows its cover and progress. */
-  course?: Course
-}
-const heroAction = computed<HeroAction>(() => {
-  const enrolled = filteredEnrollments.value[0]
-  if (enrolled) {
-    return {
-      eyebrow: t('dashboard.home.hero.resumeEyebrow'),
-      title: enrolledCourseMap.value[enrolled.course_id]?.title ?? t('dashboard.home.hero.resumeTitleFallback'),
-      cta: t('dashboard.home.hero.resumeCta'),
-      to: `/learn/${enrolled.course_id}`,
-      course: enrolledCourseMap.value[enrolled.course_id],
-    }
-  }
+const resumeSlides = computed(() => {
+  const courseById = new Map(courses.value.map(course => [course.id, course]))
+  return [...enrollmentByCourse.value.values()].flatMap(({ enrollment }) => {
+    const course = courseById.get(enrollment.course_id)
+    if (!course || !includesCourse(course.id) || enrollment.status !== 'active' || enrollment.completed_at) return []
+    const resolved = timingFor(course.id)?.progress
+    const progress = resolved?.enrollment_id === enrollment.id ? resolved : null
+    if (progress?.completed || !(progress?.started || enrollment.last_element_id || enrollment.last_activity_at)) return []
+    return [{ course, progress, activityAt: enrollment.last_activity_at ?? null }]
+  })
+})
+
+const heroAction = computed(() => {
   if (goals.value.length === 0) {
     return {
       eyebrow: t('dashboard.home.hero.startEyebrow'),
@@ -474,26 +467,6 @@ const heroAction = computed<HeroAction>(() => {
   }
 })
 
-// The resume banner's line: "42% · 5h 40m left · next: Routing basics (14 min)".
-const heroTiming = computed(() => (heroAction.value.course ? timingFor(heroAction.value.course.id) : null))
-const heroMeta = computed(() => {
-  const course = heroAction.value.course
-  const timing = heroTiming.value
-  if (!course || !timing) return null
-  const kind = lengthKind(course.kind)
-  const progress = startedProgress(timing)
-  const next = timing.progress
-  return {
-    percent: progress ? t('courses.progress.percent', { percent: progress.percent ?? 0 }) : null,
-    left: progress && progress.remaining_seconds > 0
-      ? t('courses.progress.left', { time: formatLength(progress.remaining_seconds, kind, t) })
-      : null,
-    next: next?.next_element_title && next.next_element_seconds
-      ? t('dashboard.home.hero.next', { title: next.next_element_title, length: formatLessonLength(next.next_element_seconds, t) })
-      : null,
-  }
-})
-
 onMounted(loadHome)
 async function loadHome() {
   loading.value = true
@@ -516,20 +489,12 @@ async function loadHome() {
     ])
     courses.value = allCourses
     enrollments.value = allEnrollments
-    void refreshTimings()
+    await refreshTimings()
 
     if (!allCourses.length && !allEnrollments.length) {
       void invoke<SeedCatalog>('dev_seed_catalog').then(catalog => {
         samplesAvailable.value = catalog.enabled && catalog.resources.some(r => r.category === 'Courses' && !r.installed)
       }).catch(() => { samplesAvailable.value = false })
-    }
-
-    // Build map of enrolled course IDs to course objects
-    for (const enrollment of allEnrollments) {
-      const course = allCourses.find(c => c.id === enrollment.course_id)
-      if (course) {
-        enrolledCourseMap.value[enrollment.course_id] = course
-      }
     }
 
     completeContentSync({
@@ -615,7 +580,7 @@ async function loadHome() {
     </section>
 
     <div class="home-dashboard">
-    <div class="home-sections" :class="{ 'home-sections--paired': pairHighlights, 'home-sections--metrics-first': metricsFirst }">
+    <div class="home-sections" :class="{ 'home-sections--paired': pairHighlights }">
       <template v-for="section in homeSections" :key="section">
       <!-- An interview to join or an invitation to answer -->
       <div
@@ -631,34 +596,13 @@ async function loadHome() {
         data-testid="home-widget-hero"
         aria-labelledby="home-continue-heading"
       >
-        <h2 id="home-continue-heading" class="home-panel-heading">{{ t('plugins.widgets.items.continue_learning.title') }}</h2>
-        <div class="home-hero" :data-testid="heroAction.course ? 'home-resume' : undefined">
-          <div v-if="heroAction.course" class="home-hero-cover">
-            <div v-if="heroAction.course.thumbnail_svg" class="home-hero-art" aria-hidden="true" v-html="sanitizeSvg(heroAction.course.thumbnail_svg)" />
-            <CoverOverlays
-              :kind="lengthKind(heroAction.course.kind)"
-              :timing="heroTiming"
-              :kind-pill="false"
-              :length-pill="false"
-              :progress-bar="continueLearningShowProgress"
-            />
+        <HomeContinueLearning :key="activeWorkspaceId" :slides="resumeSlides" :show-progress="continueLearningShowProgress">
+          <div class="home-hero">
+            <p class="text-xs font-medium text-muted-foreground">{{ heroAction.eyebrow }}</p>
+            <h3 class="font-semibold">{{ heroAction.title }}</h3>
+            <AppButton type="button" class="home-hero-cta" @click="router.push(heroAction.to)">{{ heroAction.cta }}</AppButton>
           </div>
-          <div class="home-hero-text">
-            <p v-if="!heroAction.course" class="text-xs font-medium text-muted-foreground">{{ heroAction.eyebrow }}</p>
-            <h3 class="home-hero-title">{{ heroAction.title }}</h3>
-            <p v-if="heroMeta && (heroMeta.percent || heroMeta.next)" class="home-hero-meta" data-testid="home-resume-meta">
-              <strong v-if="heroMeta.percent">{{ heroMeta.percent }}</strong>
-              <template v-if="heroMeta.left"><span aria-hidden="true"> · </span>{{ heroMeta.left }}</template>
-              <template v-if="heroMeta.next"><span v-if="heroMeta.percent" aria-hidden="true"> · </span>{{ heroMeta.next }}</template>
-            </p>
-          </div>
-          <AppButton type="button" class="home-hero-cta" @click="router.push(heroAction.to)">
-            {{ heroAction.cta }}
-            <svg aria-hidden="true" class="h-4 w-4 shrink-0 rtl:-scale-x-100" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m0 0l-6-6m6 6l-6 6" />
-            </svg>
-          </AppButton>
-        </div>
+        </HomeContinueLearning>
       </section>
 
       <section
@@ -668,20 +612,56 @@ async function loadHome() {
         data-testid="home-widget-skill_progress"
         aria-labelledby="home-metrics-heading"
       >
-        <h2 id="home-metrics-heading" class="home-panel-heading">{{ t('dashboard.home.metrics.title') }}</h2>
-        <div class="confidence-summary">
-          <div class="confidence-ring" data-testid="home-confidence">
-            <svg viewBox="0 0 78 78" aria-hidden="true">
-              <circle class="confidence-track" cx="39" cy="39" r="35" />
-              <circle
-                v-if="avgConfidence !== null && avgConfidence > 0"
-                class="confidence-fill"
-                cx="39" cy="39" r="35" pathLength="100"
-                :stroke-dasharray="`${avgConfidence} 100`"
-              />
-            </svg>
-            <strong>{{ confidenceLabel }}</strong>
+        <div class="flex flex-wrap items-center justify-between gap-x-2">
+          <h2 id="home-metrics-heading" class="home-panel-heading">{{ t('dashboard.home.metrics.title') }}</h2>
+          <button
+            type="button"
+            class="metrics-details-button pressable"
+            aria-controls="home-metrics-details"
+            :aria-expanded="metricsExpanded"
+            @click="metricsExpanded = !metricsExpanded"
+          >
+            {{ t('dashboard.home.metrics.details') }}
+            <svg aria-hidden="true" class="size-4" :class="{ 'rotate-180': metricsExpanded }" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6" /></svg>
+          </button>
+        </div>
+        <dl class="metrics-headlines">
+          <div>
+            <dt>{{ t('dashboard.home.stats.confidence') }}</dt>
+            <dd>
+              <div class="confidence-ring" data-testid="home-confidence">
+                <svg viewBox="0 0 78 78" aria-hidden="true">
+                  <circle class="confidence-track" cx="39" cy="39" r="35" />
+                  <circle
+                    v-if="avgConfidence !== null && avgConfidence > 0"
+                    class="confidence-fill"
+                    cx="39" cy="39" r="35" pathLength="100"
+                    :stroke-dasharray="`${avgConfidence} 100`"
+                  />
+                </svg>
+                <strong>{{ confidenceLabel }}</strong>
+              </div>
+            </dd>
           </div>
+          <div>
+            <dt>{{ t('dashboard.home.metrics.lastWeekEstimate') }}</dt>
+            <dd><strong data-testid="home-weekly-estimate">{{ headline.total }}</strong></dd>
+          </div>
+          <div>
+            <dt>{{ t('dashboard.home.metrics.skillsEarned') }}</dt>
+            <dd><strong>{{ myGraph ? new Intl.NumberFormat(locale).format(skillsProven) : '—' }}</strong></dd>
+          </div>
+        </dl>
+        <div class="metrics-footer" data-testid="home-metrics-footer">
+          <span>{{ headline.delta
+            ? t('dashboard.home.metrics.change', { change: headline.delta })
+            : headline.partial ? t('dashboard.home.metrics.partialEstimate')
+            : t('dashboard.home.metrics.noComparison') }}</span>
+          <div v-if="miniBars.length" class="metrics-bars" aria-hidden="true">
+            <span v-for="(height, index) in miniBars" :key="index" :class="{ 'metrics-bar-missing': height === null }" :style="{ height: height ?? '2px' }" />
+          </div>
+        </div>
+        <div v-show="metricsExpanded" id="home-metrics-details" class="space-y-3">
           <div class="space-y-1">
             <h3 class="text-sm font-semibold">{{ t('dashboard.home.metrics.confidenceTitle') }}</h3>
             <p class="text-xs text-muted-foreground">
@@ -695,24 +675,7 @@ async function loadHome() {
               <span aria-hidden="true" class="inline-block rtl:-scale-x-100">→</span>
             </RouterLink>
           </div>
-        </div>
-        <div class="stat-grid" :class="{ 'stat-grid--instructor': isInstructor }">
-          <div class="stat-card">
-            <button type="button" class="stat-action pressable" @click="router.push('/skills')">
-              <span class="stat-head">
-                <span aria-hidden="true" class="stat-icon stat-icon--skills">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.5l2 2 4-4.5M12 3l2.09 1.26 2.43-.1.99 2.22 1.99 1.4-.55 2.37.55 2.37-1.99 1.4-.99 2.22-2.43-.1L12 21l-2.09-1.26-2.43.1-.99-2.22-1.99-1.4.55-2.37L4.5 10l1.99-1.4.99-2.22 2.43.1L12 3z"/></svg>
-                </span>
-                <span class="stat-label">{{ $t('dashboard.home.stats.skills') }}</span>
-              </span>
-              <span class="stat-value">{{ skillsProven }}</span>
-            </button>
-            <InfoTip
-              class="stat-tip"
-              :label="$t('dashboard.home.stats.skillsTipLabel')"
-              :text="$t('dashboard.home.stats.skillsTipText')"
-            />
-          </div>
+        <div class="stat-grid">
           <div class="stat-card">
             <button type="button" class="stat-action pressable" @click="router.push('/reputation')">
               <span class="stat-head">
@@ -748,6 +711,7 @@ async function loadHome() {
         </div>
         <div class="home-trend">
           <HomeLearningTrend :trend="learningTrend" />
+        </div>
         </div>
       </section>
 
@@ -1244,10 +1208,7 @@ async function loadHome() {
 .home-sections > * { min-width: 0; grid-column: 1 / -1; }
 @media (min-width: 768px) and (min-height: 32rem) {
   @container (min-width: 43rem) {
-    .home-sections--paired { grid-template-columns: minmax(0, 42fr) minmax(0, 58fr); }
-    .home-sections--paired.home-sections--metrics-first {
-      grid-template-columns: minmax(0, 58fr) minmax(0, 42fr);
-    }
+    .home-sections--paired { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .home-sections--paired > .home-highlight { grid-column: auto; align-self: stretch; }
   }
 }
@@ -1272,46 +1233,54 @@ async function loadHome() {
   flex-direction: column;
   gap: 0.75rem;
 }
-.home-hero-cover {
-  position: relative;
-  aspect-ratio: 16 / 9;
-  max-block-size: 15rem;
-  overflow: hidden;
-  border-radius: 0.75rem;
-  background: var(--app-muted);
-}
-.home-hero-art { position: absolute; inset: 0; }
-.home-hero-art :deep(svg) { display: block; width: 100%; height: 100%; }
-.home-hero-title {
-  font-size: 1.125rem;
-  font-weight: 650;
-  line-height: 1.3;
-}
-.home-hero-meta {
-  margin-top: 0.25rem;
+.home-hero-cta { align-self: flex-start; white-space: normal; text-align: start; }
+.metrics-details-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 2.75rem;
   font-size: 0.8125rem;
-  color: var(--app-muted-foreground);
+  color: var(--app-primary-ink);
+}
+.metrics-headlines {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.4rem;
+  text-align: center;
+}
+.metrics-headlines > div { display: grid; grid-template-rows: 1fr auto; gap: 0.25rem; }
+.metrics-headlines dt { grid-row: 2; font-size: 0.75rem; color: var(--app-muted-foreground); }
+.metrics-headlines dd {
+  grid-row: 1;
+  display: grid;
+  place-items: center;
+  min-height: 3.75rem;
+  font-size: clamp(0.875rem, 5cqi, 1.25rem);
   font-variant-numeric: tabular-nums;
 }
-.home-hero-cta {
-  align-self: flex-start;
-  margin-block-start: auto;
-  white-space: normal;
-  text-align: start;
-}
-.confidence-summary {
+.metrics-headlines > div + div { border-inline-start: 1px solid var(--app-border); padding-inline-start: 0.4rem; }
+.metrics-footer {
   display: flex;
   align-items: center;
-  gap: 0.875rem;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-block-start: auto;
+  border-block-start: 1px solid var(--app-border);
+  padding-block-start: 0.55rem;
+  font-size: 0.75rem;
+  color: var(--app-muted-foreground);
 }
+.metrics-bars { display: flex; flex: none; align-items: end; gap: 3px; height: 1.25rem; }
+.metrics-bars span { width: 5px; border-radius: 2px; background: var(--app-success); }
+.metrics-bars .metrics-bar-missing { background: var(--app-border); }
 .confidence-ring {
   position: relative;
   flex: none;
-  width: 78px;
+  width: min(100%, 3.75rem);
   aspect-ratio: 1;
   display: grid;
   place-items: center;
-  font-size: 1.125rem;
+  font-size: 0.95rem;
   font-variant-numeric: tabular-nums;
 }
 .confidence-ring svg {
@@ -1412,13 +1381,10 @@ async function loadHome() {
 /* Supporting impact and skill totals. */
 .stat-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
   gap: 0.5rem;
   border-block-start: 1px solid var(--app-border);
   padding-block-start: 0.75rem;
-}
-@container (min-width: 27rem) {
-  .stat-grid--instructor { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 .stat-card {
   display: flex;
@@ -1443,7 +1409,6 @@ async function loadHome() {
 .stat-tip :deep(.infotip-trigger) { width: 1.5rem; height: 1.75rem; }
 .stat-icon { flex: none; color: var(--app-primary-ink); }
 .stat-icon svg { width: 0.9rem; height: 0.9rem; }
-.stat-icon--skills { color: var(--app-success-text); }
 .stat-label { font-size: 0.75rem; color: var(--app-muted-foreground); }
 .stat-value {
   font-size: 1.125rem;

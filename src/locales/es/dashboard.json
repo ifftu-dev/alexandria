@@ -36,6 +36,11 @@
       "pick": "Elige un nuevo nombre de usuario →"
     },
     "hero": {
+      "previousSlide": "Curso anterior",
+      "nextSlide": "Curso siguiente",
+      "resumeLesson": "Continuar lección · {title}",
+      "lastActivity": "Última actividad {when}",
+      "position": "{current} / {total}",
       "resumeEyebrow": "Retoma donde lo dejaste",
       "resumeTitleFallback": "Tu curso",
       "resumeCta": "Reanudar curso",
@@ -53,6 +58,11 @@
       "next": "siguiente: {title} ({length})"
     },
     "metrics": {
+      "details": "Detalles",
+      "lastWeekEstimate": "Semana pasada (est.)",
+      "skillsEarned": "Habilidades adquiridas",
+      "partialEstimate": "Estimación parcial",
+      "noComparison": "Sin comparación semanal",
       "title": "Métricas de aprendizaje",
       "confidenceTitle": "Confianza media de las credenciales",
       "evidenceExplanation": "Indica con qué solidez tus credenciales respaldan las habilidades que has demostrado.",
