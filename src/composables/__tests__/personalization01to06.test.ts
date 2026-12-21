@@ -310,7 +310,7 @@ describe('Areas 02 & 03: Role-aware Mobile & Desktop Navigation invariants', () 
     await nav.saveMobileTabsForRole('learner', ['goals', 'discussions', 'community', 'more'])
     expect(nav.mobileTabIds.value).toEqual(['goals', 'discussions', 'community', 'more'])
     expect(nav.moreDestinations.value.map((d) => d.id)).toContain('home')
-    expect(nav.desktopPrimaryNav.value.map((d) => d.id)).toEqual(['home', 'discussions', 'community', 'skills', 'goals', 'opportunities'])
+    expect(nav.desktopPrimaryNav.value.map((d) => d.id)).toEqual(['home', 'goals', 'discussions', 'opportunities', 'skills', 'community'])
 
     // Pin desktop top bar shortcuts and hide a sidebar item.
     await nav.saveTopBarPinned(['goals', 'tutoring'])
@@ -321,6 +321,24 @@ describe('Areas 02 & 03: Role-aware Mobile & Desktop Navigation invariants', () 
     })
     expect(nav.desktopHiddenNav.value.map((d) => d.id)).toEqual(['community'])
     expect(nav.desktopPrimaryNav.value.map((d) => d.id)).not.toContain('community')
+  })
+
+  it('orders the learner sidebar Home, Goals, Discussions, Opportunities, Skills, Community until a saved layout says otherwise', async () => {
+    const { useSettings } = await import('../useSettings')
+    const { useNavigationLayout, defaultDesktopSidebarOrderForRole } = await import('../useNavigationLayout')
+    await useSettings().initialize()
+    const nav = useNavigationLayout()
+    const learnerDefault = ['home', 'goals', 'discussions', 'opportunities', 'skills', 'community']
+    expect(nav.desktopPrimaryNav.value.map(d => d.id)).toEqual(learnerDefault)
+    // Other roles keep their own defaults.
+    expect(defaultDesktopSidebarOrderForRole('guardian', false)).toEqual(['guardian-children', 'home', 'discussions', 'community', 'skills', 'goals'])
+    expect(defaultDesktopSidebarOrderForRole('instructor', false)).toEqual(['instructor-courses', 'instructor-inbox', 'instructor-team'])
+
+    // A saved order wins; items it leaves out follow in default order.
+    await nav.saveDesktopLayoutForRole('learner', { ...nav.desktopLayout.value, order: ['community', 'skills', 'home', 'discussions'] })
+    expect(nav.desktopPrimaryNav.value.map(d => d.id)).toEqual(['community', 'skills', 'home', 'discussions', 'goals', 'opportunities'])
+    await nav.resetDesktopLayoutForRole('learner')
+    expect(nav.desktopPrimaryNav.value.map(d => d.id)).toEqual(learnerDefault)
   })
 })
 

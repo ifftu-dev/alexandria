@@ -179,6 +179,31 @@ test('desktop sidebar drag reorder persists across reload in Chromium and WebKit
   }).toBe(true)
 })
 
+test('learner desktop sidebar defaults to Home, Goals, Discussions, Opportunities, Skills & Credentials, Community; a saved order survives reload until reset', async ({ page }) => {
+  const LEARNER_DEFAULT = ['Home', 'Goals', 'Discussions', 'Opportunities', 'Skills & Credentials', 'Community']
+  const labels = () => desktopSidebar(page).locator('nav').first().getByRole('button')
+    .evaluateAll(els => els.map(el => el.textContent?.trim() ?? '').slice(0, 6))
+  const open = (path: string) => openShell(page, path, { chatEntry: 'floating', viewport: DESKTOP, call: false, persistSettings: true })
+
+  await open('/settings/personalization?group=navigation')
+  await expect(desktopSidebar(page)).toBeVisible()
+  await expect.poll(labels).toEqual(LEARNER_DEFAULT)
+
+  await pointerDrag(page, page.getByTestId('desktop-drag-handle-community'), page.getByTestId('desktop-item-home'))
+  await page.getByTestId('nav-save-btn').click()
+  const saved = ['Community', ...LEARNER_DEFAULT.slice(0, -1)]
+  await expect.poll(labels).toEqual(saved)
+  await open('/home')
+  await expect.poll(labels).toEqual(saved)
+
+  await open('/settings/personalization?group=navigation')
+  await page.getByTestId('nav-reset-btn').scrollIntoViewIfNeeded()
+  await page.getByTestId('nav-reset-btn').click()
+  await expect.poll(labels).toEqual(LEARNER_DEFAULT)
+  await open('/home')
+  await expect.poll(labels).toEqual(LEARNER_DEFAULT)
+})
+
 test.describe('real Chromium touch drag via hasTouch + CDP Input.dispatchTouchEvent', () => {
   test.use({ hasTouch: true })
 
@@ -289,12 +314,12 @@ test('the whole card lifts and neighboring rows slide into stable slots', async 
     viewport: DESKTOP, theme: 'dark', motion: 'system',
   })
   const home = page.getByTestId('desktop-item-home')
-  const discussions = page.getByTestId('desktop-item-discussions')
+  const goals = page.getByTestId('desktop-item-goals')
   const grip = page.getByTestId('desktop-drag-handle-home')
   await expect(grip).toBeInViewport()
   await grip.hover()
   const first = (await home.boundingBox())!
-  const second = (await discussions.boundingBox())!
+  const second = (await goals.boundingBox())!
   await page.mouse.down()
   await page.mouse.move(second.x + second.width + 2, second.y + 8, { steps: 5 })
   await page.mouse.move(second.x + second.width + 10, second.y + second.height / 2, { steps: 5 })
@@ -302,10 +327,10 @@ test('the whole card lifts and neighboring rows slide into stable slots', async 
   await expect(card).toContainText('Home')
   await expect(card).not.toHaveCSS('transform', 'none')
   expect(await card.evaluate(el => parseFloat(getComputedStyle(el).width))).toBeCloseTo(first.width, 0)
-  await expect.poll(async () => Math.round((await discussions.boundingBox())!.y)).toBe(Math.round(first.y))
+  await expect.poll(async () => Math.round((await goals.boundingBox())!.y)).toBe(Math.round(first.y))
   await expect.poll(async () => Math.round((await home.boundingBox())!.y)).toBe(Math.round(second.y))
   await page.screenshot({ path: testInfo.outputPath('lifted-navigation.png') })
   await page.mouse.up()
   await expect(card).toHaveCount(0)
-  await expect(page.locator('[data-drop-zone="desktop-item"]').first()).toHaveAttribute('data-drop-id', 'discussions')
+  await expect(page.locator('[data-drop-zone="desktop-item"]').first()).toHaveAttribute('data-drop-id', 'goals')
 })

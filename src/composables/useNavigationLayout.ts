@@ -433,7 +433,7 @@ export function defaultDesktopSidebarOrderForRole(
   if (role === 'guardian') {
     return ['guardian-children', 'home', 'discussions', 'community', 'skills', 'goals']
   }
-  return ['home', 'discussions', 'community', 'skills', 'goals', 'opportunities']
+  return ['home', 'goals', 'discussions', 'opportunities', 'skills', 'community']
 }
 
 /**
