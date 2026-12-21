@@ -143,6 +143,8 @@
     "strongMatches": "مضبوط مماثلتیں",
     "selectAll": "سب منتخب کریں",
     "possibleMatches": "ممکنہ مماثلتیں · {count}",
+    "alreadyHeld": "پہلے سے آپ کی مہارتوں میں · {count}",
+    "heldSkill": "{name}، پہلے سے آپ کی مہارتوں میں",
     "skillSearch": "مہارتیں تلاش کریں…",
     "skillSearchYoung": "کوئی ایسی چیز تلاش کرو جو تم کر سکتے ہو…",
     "tapYoung": "جو تم پہلے سے کر سکتے ہو اس پر ٹیپ کرو",

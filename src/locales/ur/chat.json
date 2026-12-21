@@ -64,7 +64,12 @@
     "removeHint": "ہٹانے سے یہ آئندہ پیغامات کے ساتھ نہیں بھیجا جائے گا۔ پچھلے پیغامات اور جو فراہم کنندہ کو پہلے مل چکا ہے وہ نہیں بدلتے۔",
     "attachLesson": "یہ سبق منسلک کریں",
     "goal": "ہدف · {title}",
-    "attachGoal": "یہ ہدف استعمال کریں"
+    "attachGoal": "یہ ہدف استعمال کریں",
+    "note": "Note · {title}",
+    "notebook": "Notebook · {title}",
+    "notebookSection": "From your notebook",
+    "attachEntireNotebook": "Attach entire notebook",
+    "searchNotes": "Filter notes…"
   },
   "review": {
     "title": "بھیجنے سے پہلے جائزہ لیں",

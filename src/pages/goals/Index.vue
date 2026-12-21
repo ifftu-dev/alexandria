@@ -1,19 +1,25 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onBeforeUnmount, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 
 import { useGoals } from '@/composables/useGoals'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { useSettings } from '@/composables/useSettings'
+import { onProfileLocked } from '@/composables/useProfiles'
 import { useAssessment } from '@/composables/useAssessment'
 import { ALL_LEARNING_WORKSPACE_ID, useWorkspaces } from '@/composables/useWorkspaces'
 import { AppButton, AppModal, EmptyState, AppSpinner, MotionList } from '@/components/ui'
 import WorkspaceSwitcherBar from '@/components/workspaces/WorkspaceSwitcherBar.vue'
 import LearningPathView from '@/components/skills/LearningPathView.vue'
 import BloomSteps from '@/components/skills/BloomSteps.vue'
-import GoalPicker from '@/components/goals/GoalPicker.vue'
-import SkillBootstrapPanel from '@/components/skills/SkillBootstrapPanel.vue'
+import GoalBadge from '@/components/goals/GoalBadge.vue'
+import GoalBadgePicker from '@/components/goals/GoalBadgePicker.vue'
+import { resolveGoalBadge } from '@/utils/goalBadge'
+import GoalsSection from '@/components/goals/GoalsSection.vue'
+import KnownSkillsSection from '@/components/goals/KnownSkillsSection.vue'
+import { useAccountStatus } from '@/composables/useAccountStatus'
+import { useLearnerAge } from '@/composables/useLearnerAge'
 import { useChatOfferList } from '@/composables/useChatOffers'
 import { useSkillBloom } from '@/composables/useSkillBloom'
 import { useOpportunities } from '@/composables/useOpportunities'
@@ -143,7 +149,7 @@ async function showAllLearning() {
 
 onMounted(async () => {
   if (route.query.add === '1') {
-    openAddGoal()
+    openGoals()
     const { add: _add, ...query } = route.query
     await router.replace({ path: route.path, query, hash: route.hash })
   }
@@ -156,48 +162,66 @@ function nextStep(p: LearningPath | undefined): string | null {
   return p?.steps.find((s) => s.status === 'available')?.name ?? null
 }
 
-// One confirmation line per change: removals here, additions in the dialog.
-const removedNotice = ref('')
-const addedNotice = ref('')
+// One confirmation line per change, for removals and for claimed skills.
+const notice = ref('')
 
 async function onRemove(goal: Goal) {
   await removeGoal(goal.id)
-  removedNotice.value = t('goals.index.goalRemoved', { label: goal.label })
+  notice.value = t('goals.index.goalRemoved', { label: goal.label })
   await loadAll()
 }
 
-// ---- Add a goal (same flow as onboarding) --------------------------------
-// Opens a modal that reuses the onboarding GoalPicker, then offers to add or
-// change skills via the resume/transcript bootstrap — those are recorded as
-// self-asserted (self-made) claims, exactly as during onboarding.
-const showAddGoal = ref(false)
-const addStep = ref<'goal' | 'skills'>('goal')
-const skillsClaimed = ref(0)
+// ---- Goals and what you know (the onboarding sections) -------------------
+// Two independent dialogs: goals save as they are added or removed, and the
+// baseline claims only the skills picked, so either changes without the other.
+const { age, young, ready: ageReady } = useLearnerAge()
+const { refreshAccountStatus } = useAccountStatus()
+const showGoals = ref(false)
+const showKnown = ref(false)
+const known = ref<InstanceType<typeof KnownSkillsSection> | null>(null)
+const knownCount = computed(() => known.value?.skillCount ?? 0)
+const knownClaiming = computed(() => known.value?.claiming ?? false)
 
-function openAddGoal() {
-  addStep.value = 'goal'
-  skillsClaimed.value = 0
-  addedNotice.value = ''
-  removedNotice.value = ''
-  showAddGoal.value = true
+function ensureAge() {
+  if (!ageReady.value) void refreshAccountStatus()
 }
 
-async function onGoalAdded(goal: Goal) {
-  // A goal was set: confirm it, ask about skills, and refresh paths behind.
-  addedNotice.value = t('goals.index.goalAdded', { label: goal.label })
-  addStep.value = 'skills'
+function openGoals() {
+  notice.value = ''
+  ensureAge()
+  showGoals.value = true
+}
+
+async function closeGoals() {
+  showGoals.value = false
   await loadAll()
 }
 
-function onSkillsClaimed(n: number) {
-  skillsClaimed.value += n
+function openKnown() {
+  notice.value = ''
+  ensureAge()
+  showKnown.value = true
 }
 
-async function closeAddGoal() {
-  showAddGoal.value = false
-  addStep.value = 'goal'
+function closeKnown() {
+  if (!knownClaiming.value) showKnown.value = false
+}
+
+async function saveKnown() {
+  const claimed = await known.value?.claim()
+  if (claimed === null || claimed === undefined) return
+  showKnown.value = false
+  notice.value = t('goals.index.skillsClaimed', { count: claimed }, claimed)
   await loadAll()
 }
+
+// Another profile's dialogs never stay open over this one.
+const removeLockListener = onProfileLocked(() => {
+  showGoals.value = false
+  showKnown.value = false
+  notice.value = ''
+})
+onBeforeUnmount(removeLockListener)
 </script>
 
 <template>
@@ -228,8 +252,11 @@ async function closeAddGoal() {
         >
           {{ showCombined ? $t('goals.index.perGoal') : $t('goals.index.combinedPath') }}
         </AppButton>
-        <AppButton size="sm" class="touch-hit" data-testid="add-goal" @click="openAddGoal">
-          {{ $t('goals.index.addGoal') }}
+        <AppButton variant="outline" size="sm" class="touch-hit" data-testid="update-known" @click="openKnown">
+          {{ $t('goals.index.updateKnown') }}
+        </AppButton>
+        <AppButton size="sm" class="touch-hit" data-testid="add-goal" @click="openGoals">
+          {{ goals.length ? $t('goals.index.editGoals') : $t('goals.index.addGoal') }}
         </AppButton>
       </div>
     </div>
@@ -243,8 +270,8 @@ async function closeAddGoal() {
       {{ workspaceActionError }}
     </p>
 
-    <p role="status" class="text-sm text-muted-foreground" :class="removedNotice ? '-mt-2 mb-4' : 'sr-only'">
-      <Transition name="motion-fade"><span v-if="removedNotice">{{ removedNotice }}</span></Transition>
+    <p role="status" class="text-sm text-muted-foreground" :class="notice ? '-mt-2 mb-4' : 'sr-only'">
+      <Transition name="motion-fade"><span v-if="notice">{{ notice }}</span></Transition>
     </p>
 
     <div v-if="loading && !loaded" class="flex justify-center py-16">
@@ -259,7 +286,7 @@ async function closeAddGoal() {
     >
       <template #action>
         <div class="flex flex-wrap justify-center gap-2">
-          <AppButton data-testid="add-goal-empty" @click="openAddGoal">{{ $t('goals.index.addGoal') }}</AppButton>
+          <AppButton data-testid="add-goal-empty" @click="openGoals">{{ $t('goals.index.addGoal') }}</AppButton>
           <AppButton variant="outline" @click="router.push('/skills')">{{ $t('goals.index.browseSkills') }}</AppButton>
         </div>
       </template>
@@ -295,45 +322,53 @@ async function closeAddGoal() {
       <LearningPathView :path="combined" :assess="combinedAssess" />
     </div>
 
-    <!-- Per-goal cards -->
-    <!-- items-start: grid rows default to stretch, which would inflate every
-         card in a row to match an expanded sibling's height. -->
+    <!-- Per-goal paths -->
     <MotionList
       v-else
       appear
-      class="grid grid-cols-1 items-start gap-5 sm:grid-cols-2 xl:grid-cols-3"
+      class="grid grid-cols-1 items-start gap-3 xl:grid-cols-2"
       data-goal-grid
     >
-      <div v-for="t in visibleGoals" :key="t.id" class="card flex flex-col p-5" data-goal-card>
-        <div class="flex items-start gap-4">
-          <div class="min-w-0 flex-1">
-            <p v-if="t.kind === 'opportunity'" class="mb-0.5 flex min-w-0 items-center gap-2 text-[11px] text-muted-foreground" data-goal-opening>
+      <div v-for="t in visibleGoals" :key="t.id" class="card flex min-w-0 flex-col" data-goal-card>
+        <button
+          type="button"
+          class="pressable group flex w-full min-w-0 items-center gap-3 rounded-xl p-3 text-start *:pointer-events-none"
+          :aria-expanded="isExpanded(t.id)"
+          @click="toggleExpand(t.id)"
+        >
+          <GoalBadge :badge="resolveGoalBadge(t.id, t.badge)" class="size-16 shrink-0" />
+          <span class="block min-w-0 flex-1">
+            <span v-if="t.kind === 'opportunity'" class="mb-0.5 flex min-w-0 items-center gap-2 text-[11px] text-muted-foreground" data-goal-opening>
               <span class="truncate">{{ $t('opportunities.goal.fromOpening') }}</span>
               <span v-if="t.closed_at || openingOf(t)?.closed_at" class="badge badge-secondary shrink-0">{{ $t('opportunities.page.closedBadge') }}</span>
-            </p>
-            <h3 class="truncate text-sm font-semibold text-foreground">{{ t.label }}</h3>
-            <p class="mt-0.5 text-xs text-muted-foreground">
+            </span>
+            <span class="block truncate text-sm font-semibold text-foreground group-hover:text-primary">{{ t.label }}</span>
+            <span class="mt-0.5 block text-xs text-muted-foreground">
               {{ $t('goals.index.skillsCount', { earned: paths[t.id]?.earned_count ?? 0, total: paths[t.id]?.total ?? t.goal_skill_ids.length }) }}
-            </p>
-            <div v-if="t.goal_skill_ids[0] && bloom.known(t.goal_skill_ids[0])" class="mt-3 rounded-lg bg-muted/40 p-2.5">
-              <p class="mb-2 truncate text-[11px] text-muted-foreground">
+            </span>
+            <span v-if="t.goal_skill_ids[0] && bloom.known(t.goal_skill_ids[0])" class="mt-1 block">
+              <span class="block truncate text-[11px] text-muted-foreground">
                 {{ t.goal_skill_ids.length > 1
                   ? $t('goals.index.goalSkillMore', { name: bloom.name(t.goal_skill_ids[0]), count: t.goal_skill_ids.length - 1 })
                   : $t('goals.index.goalSkill', { name: bloom.name(t.goal_skill_ids[0]) }) }}
-              </p>
-              <BloomSteps :earned="bloom.earned(t.goal_skill_ids[0])" :aim="bloom.aim(t.goal_skill_ids[0])" />
-            </div>
-            <p v-if="nextStep(paths[t.id])" class="mt-1 truncate text-xs text-primary">
+              </span>
+              <BloomSteps aim-marker="highlight" :earned="bloom.earned(t.goal_skill_ids[0])" :aim="bloom.aim(t.goal_skill_ids[0])" />
+            </span>
+            <span v-if="nextStep(paths[t.id])" class="mt-1 block truncate text-xs text-primary">
               {{ $t('goals.index.nextStep', { name: nextStep(paths[t.id]) }) }}
-            </p>
-            <p v-else class="mt-1 text-xs text-success-text">{{ $t('goals.index.allCleared') }}</p>
-          </div>
-        </div>
+            </span>
+            <span v-else-if="paths[t.id] && paths[t.id]!.earned_count === paths[t.id]!.total" class="mt-1 block text-xs text-success-text">
+              {{ $t('goals.index.allCleared') }}
+            </span>
+          </span>
+          <span class="sr-only">{{ isExpanded(t.id) ? $t('goals.index.hidePath') : $t('goals.index.viewPath') }}</span>
+          <svg viewBox="0 0 20 20" class="size-5 shrink-0 text-muted-foreground" :class="{ 'rotate-180': isExpanded(t.id) }" aria-hidden="true">
+            <path d="m5 8 5 5 5-5" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" />
+          </svg>
+        </button>
 
-        <div class="mt-4 flex items-center gap-2">
-          <AppButton size="sm" class="touch-hit" @click="toggleExpand(t.id)">
-            {{ isExpanded(t.id) ? $t('goals.index.hidePath') : $t('goals.index.viewPath') }}
-          </AppButton>
+        <div class="flex flex-wrap items-center gap-x-3 px-3 pb-2">
+          <GoalBadgePicker v-if="isExpanded(t.id)" :goal-id="t.id" />
           <AppButton
             v-if="openingOf(t)"
             variant="outline"
@@ -346,45 +381,62 @@ async function closeAddGoal() {
           </AppButton>
           <button
             type="button"
-            class="touch-hit px-1 text-xs text-muted-foreground hover:text-destructive"
+            class="touch-hit min-h-11 px-1 text-xs text-muted-foreground hover:text-destructive"
             @click="onRemove(t)"
           >
             {{ $t('common.actions.remove') }}
           </button>
         </div>
 
-        <div v-if="isExpanded(t.id) && paths[t.id]" class="mt-4 border-t border-border pt-4">
+        <div v-if="isExpanded(t.id) && paths[t.id]" class="border-t border-border p-3">
           <LearningPathView :path="paths[t.id]!" :assess="assess[t.id]" />
         </div>
       </div>
     </MotionList>
 
-    <!-- Add-a-goal modal — same flow as onboarding -->
+    <!-- Goals: the onboarding goals section; each change saves at once -->
     <AppModal
-      :open="showAddGoal"
-      :title="addStep === 'goal' ? $t('goals.index.addGoalTitle') : $t('goals.index.updateSkillsTitle')"
+      :open="showGoals"
+      :title="$t('goals.index.editGoals')"
       max-width="34rem"
-      @close="closeAddGoal"
+      phone-sheet
+      @close="closeGoals"
     >
-      <!-- Step 1: pick a goal (curated templates or a job description) -->
-      <div v-if="addStep === 'goal'">
-        <p class="mb-4 text-sm text-muted-foreground">{{ $t('goals.index.addGoalIntro') }}</p>
-        <GoalPicker @added="onGoalAdded" />
-      </div>
-
-      <!-- Step 2: optionally add/change skills (self-made claims) -->
-      <div v-else>
-        <p role="status" class="mb-3 text-sm font-medium text-success-text">{{ addedNotice }}</p>
-        <p class="mb-1 text-sm text-muted-foreground">{{ $t('goals.index.updateSkillsIntro') }}</p>
-        <p class="mb-4 text-xs text-muted-foreground/80">{{ $t('goals.index.updateSkillsSelfMade') }}</p>
-        <SkillBootstrapPanel @claimed="onSkillsClaimed" />
-        <p v-if="skillsClaimed > 0" class="mt-3 text-xs text-success-text">
-          {{ $t('goals.index.skillsClaimed', { count: skillsClaimed }, skillsClaimed) }}
-        </p>
-        <div class="mt-5 flex justify-end">
-          <AppButton data-testid="add-goal-done" @click="closeAddGoal">{{ $t('goals.index.done') }}</AppButton>
+      <GoalsSection v-if="ageReady" :young="young" :age="age" plain />
+      <p v-else role="status" class="text-sm text-muted-foreground">{{ $t('common.actions.loading') }}</p>
+      <template #footer>
+        <div class="flex justify-end">
+          <AppButton class="min-h-11" data-testid="add-goal-done" @click="closeGoals">{{ $t('goals.index.done') }}</AppButton>
         </div>
-      </div>
+      </template>
+    </AppModal>
+
+    <!-- What you already know: the onboarding skills section; claims on Save -->
+    <AppModal
+      :open="showKnown"
+      :title="$t('goals.index.updateKnown')"
+      max-width="34rem"
+      phone-sheet
+      @close="closeKnown"
+    >
+      <KnownSkillsSection v-if="ageReady" ref="known" :young="young" plain />
+      <p v-else role="status" class="text-sm text-muted-foreground">{{ $t('common.actions.loading') }}</p>
+      <template #footer>
+        <div class="flex flex-wrap justify-end gap-2">
+          <AppButton variant="outline" class="min-h-11" :disabled="knownClaiming" @click="closeKnown">
+            {{ $t('common.actions.cancel') }}
+          </AppButton>
+          <AppButton
+            class="min-h-11"
+            data-testid="update-known-save"
+            :loading="knownClaiming"
+            :disabled="!knownCount || (known?.reading ?? false)"
+            @click="saveKnown"
+          >
+            {{ $t('skills.bootstrap.claim', { count: knownCount }, knownCount) }}
+          </AppButton>
+        </div>
+      </template>
     </AppModal>
   </div>
 </template>

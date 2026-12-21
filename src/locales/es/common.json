@@ -168,7 +168,7 @@
       },
       "learnerSwitchTeach": {
         "title": "Aprender o enseñar",
-        "body": "Cambia a Instructor para crear cursos y dirigir aulas. Cada modo tiene su propia barra lateral."
+        "body": "Cambia a Instructor para crear cursos y dirigir clases. Cada modo tiene su propia barra lateral."
       },
       "learnerSwitchFamily": {
         "title": "Aprender o familia",
@@ -200,7 +200,7 @@
       },
       "instructorNew": {
         "title": "Empieza algo nuevo",
-        "body": "Crea un curso, un tutorial o un aula, o programa una sesión de tutoría."
+        "body": "Crea un curso, un tutorial o un clase, o programa una sesión de tutoría."
       },
       "instructorCourses": {
         "title": "Tus cursos",
@@ -211,12 +211,12 @@
         "body": "Entregas y solicitudes que esperan tu revisión."
       },
       "instructorClasses": {
-        "title": "Tus aulas",
+        "title": "Tus clases",
         "body": "Cada clase con sus miembros. Abre una para publicar o programar una sesión."
       },
       "instructorMore": {
         "title": "Todo lo demás",
-        "body": "Aulas, equipo, flujos de trabajo y ajustes."
+        "body": "Clases, equipo, flujos de trabajo y ajustes."
       },
       "instructorSwitch": {
         "title": "Volver a aprender",
@@ -320,5 +320,20 @@
     "days": "{n} d",
     "spanHours": "{count} hora | {count} horas",
     "spanDays": "{count} día | {count} días"
+  },
+  "skillLevels": {
+    "trigger": "Niveles",
+    "triggerAria": "Explicar los niveles de profundidad de habilidades (L1–L6)",
+    "title": "Niveles de profundidad (L1–L6)",
+    "scoreNote": "Mayor nivel = mayor dominio, independiente de la puntuación de evidencia (1–5).",
+    "bloomFootnote": "Equivale 1:1 a la taxonomía de Bloom",
+    "descriptions": {
+      "remember": "Reconocer hechos, términos y definiciones básicas.",
+      "understand": "Explicar cómo funciona un concepto con tus propias palabras.",
+      "apply": "Usar la habilidad para resolver tareas reales habituales.",
+      "analyze": "Descomponer problemas complejos y diagnosticar compromisos.",
+      "evaluate": "Criticar enfoques y defender decisiones técnicas.",
+      "create": "Diseñar sistemas, pruebas o soluciones originales."
+    }
   }
 }

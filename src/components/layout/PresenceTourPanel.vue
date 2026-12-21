@@ -163,7 +163,7 @@ const ruleFor = (id: string) => rules.value[id] ?? RECOMMENDED
             >{{ t(`settings.presence.format.${f}`) }}<span v-if="f === 'hidden'" class="block text-[10px] font-normal opacity-80">{{ t('settings.presence.recommended') }}</span></button>
           </div>
           <p class="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground" data-testid="presence-tour-sample">
-            <span class="relative grid size-5 shrink-0 place-items-center rounded-full bg-primary/15 text-[9px] font-semibold text-primary">
+            <span class="relative grid size-5 shrink-0 place-items-center rounded-full bg-primary/15 text-[9px] font-semibold text-primary-text">
               {{ firstName.charAt(0) }}<PresenceDot v-if="guardianSample" :state="guardianSample" size="xs" />
             </span>
             <template v-if="guardianSample && firstName">{{ firstName }} · {{ guardianSample.label }}</template>
@@ -176,7 +176,7 @@ const ruleFor = (id: string) => rules.value[id] ?? RECOMMENDED
       <ul v-else class="divide-y divide-border/70 rounded-lg border border-border" data-testid="tour-per-child">
         <li v-for="kid in kids" :key="kid.id" class="space-y-1.5 px-3 py-2.5" :data-testid="`tour-child-${kid.id}`">
           <p class="flex items-center gap-2 text-sm font-medium text-foreground">
-            <span class="grid size-6 shrink-0 place-items-center rounded-full bg-primary/15 text-[10px] font-semibold text-primary">{{ kid.name.charAt(0) }}</span>{{ kid.name }}
+            <span class="grid size-6 shrink-0 place-items-center rounded-full bg-primary/15 text-[10px] font-semibold text-primary-text">{{ kid.name.charAt(0) }}</span>{{ kid.name }}
           </p>
           <label class="grid grid-cols-[auto_1fr] items-center gap-2 text-xs text-muted-foreground">{{ t('settings.presence.tour.whoSees') }}
             <select :value="ruleFor(kid.id).audience" class="tour-select" data-testid="tour-child-audience" @change="setFor([kid.id], { audience: ($event.target as HTMLSelectElement).value as ChildAudience })">

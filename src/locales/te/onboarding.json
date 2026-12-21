@@ -143,6 +143,8 @@
     "strongMatches": "బలమైన సరిపోలికలు",
     "selectAll": "అన్నీ ఎంచుకో",
     "possibleMatches": "సాధ్యమైన సరిపోలికలు · {count}",
+    "alreadyHeld": "ఇప్పటికే మీ నైపుణ్యాల్లో · {count}",
+    "heldSkill": "{name}, ఇప్పటికే మీ నైపుణ్యాల్లో",
     "skillSearch": "నైపుణ్యాలు వెతకండి…",
     "skillSearchYoung": "నువ్వు చేయగలిగేది ఏదైనా వెతుకు…",
     "tapYoung": "నువ్వు ఇప్పటికే చేయగలిగే వాటిపై నొక్కు",

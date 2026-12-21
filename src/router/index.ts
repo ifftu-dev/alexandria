@@ -403,6 +403,12 @@ const router = createRouter({
       meta: { layout: 'app' },
     },
     {
+      path: '/u/:id/teaching',
+      name: 'public-instructor-profile',
+      component: () => import('@/pages/u/TeachingProfile.vue'),
+      meta: { layout: 'app' },
+    },
+    {
       path: '/u/:id',
       name: 'user-profile',
       component: () => import('@/pages/u/InstructorGraph.vue'),

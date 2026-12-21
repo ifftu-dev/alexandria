@@ -14,6 +14,8 @@ import MobileTabBar from '@/components/layout/MobileTabBar.vue'
 import { useModalFocus } from '@/composables/useModalFocus'
 import ReaderFocusControls from '@/components/course/ReaderFocusControls.vue'
 import { useLearningPersonalization } from '@/composables/useLearningPersonalization'
+import PlayerNotesDrawer, { type SubscreenAnchorOption } from '@/components/course/PlayerNotesDrawer.vue'
+import { useCourseNotes } from '@/composables/useCourseNotes'
 import { usePhoneLayout } from '@/composables/usePhoneLayout'
 import SentinelIntro from '@/components/integrity/SentinelIntro.vue'
 import { useReadingPosition } from '@/composables/useReadingPosition'
@@ -30,6 +32,7 @@ import type {
   Chapter,
   CompletionWitnessResult,
   Course,
+  CourseNote,
   Element,
   ElementProgress,
   ElementSkillTag,
@@ -48,9 +51,105 @@ const haptics = useHaptics()
 
 const phone = usePhoneLayout()
 const learningPrefs = useLearningPersonalization()
-const { panelOpen: chatOpen, setOpen: setChatOpen } = useChat()
+const chat = useChat()
+const { panelOpen: chatOpen, setOpen: setChatOpen } = chat
 const { restricted: chatRestricted } = useChatAvailability()
 const sentinel = useSentinel()
+const courseNotesApi = useCourseNotes()
+
+// In-player Notebook drawer, overflow menu, live video timestamp & sub-screen anchors
+const notesDrawerOpen = ref(false)
+const footerMenuOpen = ref(false)
+const footerMenuRef = ref<HTMLElement | null>(null)
+const courseNotesList = ref<CourseNote[]>([])
+const videoTime = ref(0)
+const videoDuration = ref(0)
+const videoChapterTitle = ref<string | null>(null)
+const videoInitialTimestamp = ref<number | null>(null)
+const videoSeekRequest = ref<{ seconds: number; nonce: number } | null>(null)
+let videoSeekNonce = 0
+const subscreenOptions = ref<SubscreenAnchorOption[]>([])
+const pendingSectionSlug = ref<string | null>(null)
+
+function slugifyHeading(text: string): string {
+  return text
+    .toLowerCase()
+    .trim()
+    .replace(/[^\p{L}\p{N}\s-]/gu, '')
+    .replace(/\s+/g, '-')
+    .slice(0, 64)
+}
+
+function formatShortTime(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return '0:00'
+  const total = Math.floor(seconds)
+  const m = Math.floor(total / 60)
+  const s = total % 60
+  return `${m}:${String(s).padStart(2, '0')}`
+}
+
+function scanSubscreenHeadings() {
+  const container = lessonContent.value
+  if (!container || isVideoElement.value) {
+    subscreenOptions.value = []
+    return
+  }
+  const headings = Array.from(container.querySelectorAll('h1, h2, h3, h4'))
+  const seen = new Map<string, number>()
+  const opts: SubscreenAnchorOption[] = []
+  for (const h of headings) {
+    const label = h.textContent?.trim() ?? ''
+    if (!label) continue
+    const base = slugifyHeading(label) || `section-${opts.length + 1}`
+    const count = seen.get(base) ?? 0
+    seen.set(base, count + 1)
+    const slug = count === 0 ? base : `${base}-${count + 1}`
+    h.setAttribute('data-note-anchor', slug)
+    opts.push({ slug, label })
+  }
+  subscreenOptions.value = opts
+  if (pendingSectionSlug.value) {
+    const target = pendingSectionSlug.value
+    pendingSectionSlug.value = null
+    scrollToSubscreen(target)
+  }
+}
+
+function scrollToSubscreen(slug: string) {
+  const container = lessonContent.value
+  if (!container) return
+  const escaped = typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(slug) : slug
+  const el = container.querySelector<HTMLElement>(`[data-note-anchor="${escaped}"]`)
+  if (!el) return
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  el.classList.add('note-anchor-flash')
+  window.setTimeout(() => el.classList.remove('note-anchor-flash'), 1800)
+}
+
+function onVideoTimeUpdate(seconds: number, duration: number, chapterTitle: string | null) {
+  videoTime.value = seconds
+  videoDuration.value = duration
+  videoChapterTitle.value = chapterTitle
+}
+
+function onVideoAddNote(payload: { seconds: number; duration: number; chapterTitle: string | null }) {
+  videoTime.value = payload.seconds
+  videoDuration.value = payload.duration
+  videoChapterTitle.value = payload.chapterTitle
+  notesDrawerOpen.value = true
+}
+
+function openNotesDrawer() {
+  footerMenuOpen.value = false
+  scanSubscreenHeadings()
+  notesDrawerOpen.value = true
+}
+
+function closeFooterMenuOnClickOutside(e: MouseEvent) {
+  if (footerMenuOpen.value && footerMenuRef.value && !footerMenuRef.value.contains(e.target as Node)) {
+    footerMenuOpen.value = false
+  }
+}
 
 const courseId = route.params.id as string
 
@@ -385,6 +484,52 @@ const isContentElement = computed(() => {
   return t === 'video' || t === 'text' || t === 'pdf' || t === 'downloadable' || t === 'interactive'
 })
 
+// Manual-completion lessons show the quiet "Mark complete" button directly in
+// the bottom bar; videos auto-complete on finish (with a manual override inside `⋯`).
+const showsInlineMarkComplete = computed(() => {
+  if (!currentElement.value) return false
+  const t = currentElement.value.element_type
+  return t === 'text' || t === 'pdf' || t === 'downloadable' || t === 'interactive'
+})
+
+const canUseNotes = computed(() => !!currentElement.value && !isAssessment.value && !sentinelStarted.value)
+const lessonNotes = computed(() => {
+  const elId = currentElement.value?.id
+  if (!elId) return []
+  return courseNotesList.value.filter(n => n.element_id === elId)
+})
+
+let notesLoadGeneration = 0
+async function refreshCourseNotes() {
+  if (isAssessment.value || sentinelStarted.value) {
+    courseNotesList.value = []
+    return
+  }
+  const gen = ++notesLoadGeneration
+  try {
+    const list = await courseNotesApi.list(courseId)
+    if (gen === notesLoadGeneration) {
+      courseNotesList.value = Array.isArray(list) ? list : []
+    }
+  } catch {
+    if (gen === notesLoadGeneration) courseNotesList.value = []
+  }
+}
+
+watch(
+  () => [courseNotesApi.revision.value, isAssessment.value, sentinelStarted.value],
+  () => { void refreshCourseNotes() },
+  { immediate: true },
+)
+
+watch(activeElement, () => {
+  videoTime.value = 0
+  videoDuration.value = 0
+  videoChapterTitle.value = null
+  subscreenOptions.value = []
+  footerMenuOpen.value = false
+})
+
 // Once the enrollment is completed, assessment responses are locked: the
 // learner can review their past answers but not re-submit them.
 const courseCompleted = computed(() => enrollment.value?.status === 'completed')
@@ -500,6 +645,14 @@ watch(currentElement, async (element, _, onCleanup) => {
 
 onMounted(async () => {
   window.addEventListener('keydown', onGlobalKeydown)
+  document.addEventListener('click', closeFooterMenuOnClickOutside)
+  const rawT = Number(route.query?.t)
+  if (Number.isFinite(rawT) && rawT > 0) {
+    videoInitialTimestamp.value = rawT
+  }
+  if (typeof route.query?.section === 'string' && route.query.section.trim()) {
+    pendingSectionSlug.value = route.query.section.trim()
+  }
   try {
     const [c, chs, enrollments] = await Promise.all([
       invoke<Course>('get_course', { courseId }),
@@ -604,6 +757,7 @@ watch([currentElement, enrollment, monitoringRetry], async (_, __, onCleanup) =>
 onUnmounted(() => {
   disposed = true
   window.removeEventListener('keydown', onGlobalKeydown)
+  document.removeEventListener('click', closeFooterMenuOnClickOutside)
   stopCameraCapture()
   void sentinel.stop().catch(e => console.warn('Course monitoring cleanup failed', e))
 })
@@ -701,16 +855,44 @@ function selectElement(chapterId: string, elementId: string) {
   activeElement.value = elementId
 }
 
-/** Opens the lesson a course note was written on. */
-function openNoteLesson(elementId: string) {
-  const item = flatElements.value.find(entry => entry.element.id === elementId)
-  if (!item) return
-  selectElement(item.chapterId, item.element.id)
+/** Opens the lesson (and jumps to exact video timestamp or sub-screen section) for a note. */
+function jumpToNote(note: CourseNote) {
+  notesDrawerOpen.value = false
   mobileNavOpen.value = false
+  if (note.element_id && note.element_id !== activeElement.value) {
+    const item = flatElements.value.find(entry => entry.element.id === note.element_id)
+    if (item) {
+      if (note.video_timestamp_seconds != null) {
+        videoInitialTimestamp.value = note.video_timestamp_seconds
+      }
+      if (note.anchor_subscreen) {
+        pendingSectionSlug.value = note.anchor_subscreen
+      }
+      selectElement(item.chapterId, item.element.id)
+      return
+    }
+  }
+  if (note.video_timestamp_seconds != null) {
+    videoSeekRequest.value = { seconds: note.video_timestamp_seconds, nonce: ++videoSeekNonce }
+  } else if (note.anchor_subscreen) {
+    scanSubscreenHeadings()
+    scrollToSubscreen(note.anchor_subscreen)
+  }
 }
 
 const showTabs = ref(false)
 const sidebarOpen = ref(true)
+const chapterPanelId = useId()
+const closeChapterNav = ref<HTMLButtonElement | null>(null)
+const openChapterNav = ref<HTMLButtonElement | null>(null)
+
+async function setChapterNavOpen(open: boolean) {
+  sidebarOpen.value = open
+  await nextTick()
+  const toggle = open ? closeChapterNav.value : openChapterNav.value
+  toggle?.focus()
+}
+
 const tabsAllowed = computed(() => phone.value && !!currentElement.value && !isAssessment.value && !sentinelStarted.value)
 watch(tabsAllowed, allowed => { if (!allowed) showTabs.value = false })
 useAndroidBack(showTabs, () => { showTabs.value = false })
@@ -725,6 +907,21 @@ useAndroidBack(mobileNavOpen, () => { mobileNavOpen.value = false })
 useAndroidBack(() => phone.value && !chatRestricted.value && chatOpen.value, () => setChatOpen(false))
 
 const expandedChapters = ref<Set<string>>(new Set())
+const desktopCollapsedChapters = ref<Set<string>>(new Set())
+
+function chapterCompletedCount(chapterId: string): number {
+  const list = elements.value[chapterId] ?? []
+  let done = 0
+  for (const el of list) {
+    if (elementStatus(el.id) === 'completed') done++
+  }
+  return done
+}
+
+function isChapterComplete(chapterId: string): boolean {
+  const list = elements.value[chapterId] ?? []
+  return list.length > 0 && chapterCompletedCount(chapterId) === list.length
+}
 
 function openMobileNav(event: MouseEvent) {
   // WebKit does not focus a clicked button before the dialog captures its opener.
@@ -739,6 +936,13 @@ function toggleChapterExpanded(chapterId: string) {
   if (next.has(chapterId)) next.delete(chapterId)
   else next.add(chapterId)
   expandedChapters.value = next
+}
+
+function toggleDesktopChapter(chapterId: string) {
+  const next = new Set(desktopCollapsedChapters.value)
+  if (next.has(chapterId)) next.delete(chapterId)
+  else next.add(chapterId)
+  desktopCollapsedChapters.value = next
 }
 
 function selectFromMobileNav(chapterId: string, elementId: string) {
@@ -964,10 +1168,27 @@ function goToPrev() {
 }
 
 function onGlobalKeydown(event: KeyboardEvent) {
-  if (mobileNavOpen.value || event.defaultPrevented) return
+  if (event.defaultPrevented) return
   if (event.key === 'Escape' && showTabs.value) {
     showTabs.value = false
     return
+  }
+  const target = event.target as HTMLElement | null
+  const tag = target?.tagName?.toLowerCase()
+  if (tag === 'input' || tag === 'textarea' || target?.isContentEditable) return
+  if (event.key === 'Escape') {
+    if (footerMenuOpen.value) {
+      footerMenuOpen.value = false
+      return
+    }
+    if (notesDrawerOpen.value) {
+      notesDrawerOpen.value = false
+      return
+    }
+    if (mobileNavOpen.value) {
+      mobileNavOpen.value = false
+      return
+    }
   }
   if (event.key === 'ArrowRight') {
     goToNext()
@@ -1049,6 +1270,7 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
   const el = currentElement.value
   if (!el) return null
   return {
+    courseId,
     element: el,
     isCompleted: elementStatus(el.id) === 'completed',
     downloading: downloadingElementId.value === el.id,
@@ -1056,11 +1278,22 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
     enrollmentId: enrollment.value?.id ?? null,
     integritySessionId: sentinelStarted.value ? sentinel.getSessionId() : null,
     readOnly: courseCompleted.value,
-    onTextReady: () => { if (el.id === activeElement.value) loadedText.value = el.id },
+    videoInitialTimestamp: videoInitialTimestamp.value,
+    videoSeekRequest: videoSeekRequest.value,
+    lessonNotes: lessonNotes.value,
+    canTakeNotes: canUseNotes.value,
+    onTextReady: () => {
+      if (el.id === activeElement.value) {
+        loadedText.value = el.id
+        void nextTick(scanSubscreenHeadings)
+      }
+    },
     onDownload: onDownloadClick,
     onComplete: () => { void markComplete() },
     onScoredComplete: (score: number) => { void markComplete(score) },
     onQuizComplete: (result: QuizResult) => { void markComplete(result.score) },
+    onVideoTimeUpdate,
+    onVideoAddNote,
     onRecordedProgress,
     progress: progress.value[el.id] ?? null,
     publisher: coursePublisher.value,
@@ -1201,33 +1434,40 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
         </div>
       </div>
 
-      <!-- ============================== -->
-      <button v-if="!isTutorial && !focusModeActive" class="hidden lg:grid size-11 shrink-0 place-items-center rounded-lg hover:bg-muted"
-        :aria-label="$t(sidebarOpen ? 'learn.player.closeChapterNav' : 'learn.player.openChapterNav')"
-        :aria-expanded="sidebarOpen" @click="sidebarOpen = !sidebarOpen">
-        <svg class="size-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-          <path stroke-linecap="round" d="M4 6h16M4 12h16M4 18h16"/>
-        </svg>
-      </button>
-      <!-- ============================== -->
       <div
         v-if="!isTutorial && !focusModeActive"
         v-show="sidebarOpen"
+        :id="chapterPanelId"
         data-player-sidebar
         class="hidden lg:block w-80 shrink-0 overflow-y-auto border-e border-border bg-card/30"
         :class="{ 'focus-dimmed': dimDistractions }"
       >
         <div class="p-4 space-y-4">
-          <!-- Back link -->
-          <button
-            class="flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
-            @click="router.push(`/courses/${courseId}`)"
-          >
-            <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
-            </svg>
-            {{ $t('learn.player.backToCourse') }}
-          </button>
+          <div class="flex items-center justify-between gap-2">
+            <button
+              class="flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
+              @click="router.push(`/courses/${courseId}`)"
+            >
+              <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+              </svg>
+              {{ $t('learn.player.backToCourse') }}
+            </button>
+            <button
+              v-if="currentElement"
+              ref="closeChapterNav"
+              type="button"
+              class="grid size-9 shrink-0 place-items-center rounded-lg hover:bg-muted"
+              :aria-label="$t('learn.player.closeChapterNav')"
+              :aria-controls="chapterPanelId"
+              :aria-expanded="sidebarOpen"
+              @click="setChapterNavOpen(false)"
+            >
+              <svg class="size-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path stroke-linecap="round" d="M4 6h16M4 12h16M4 18h16" />
+              </svg>
+            </button>
+          </div>
 
           <!-- Course title + progress -->
           <div class="space-y-2">
@@ -1305,15 +1545,11 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
           </div>
 
           <!-- The learner's notes on this course (none during assessments) -->
-          <router-link v-if="currentElement && !isAssessment && !sentinelStarted" class="block px-2 py-2 text-primary underline"
-            :to="{ name: 'learner-notebook', query: { course: courseId, element: currentElement.id } }">
-            {{ $t('learn.notebook.openLesson') }}
-          </router-link>
           <CourseNotesSection
             v-if="enrollment && !isAssessment && !sentinelStarted"
             :course-id="courseId"
             :element-id="currentElement?.id ?? null"
-            @open="openNoteLesson"
+            @open="jumpToNote"
           />
 
           <!-- Sentinel integrity monitoring (assessments only) -->
@@ -1399,72 +1635,105 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
         </div>
 
         <!-- Chapter list -->
-        <div class="px-2 pb-4">
-          <div v-for="(ch, chIndex) in chapters" :key="ch.id" class="mb-4">
-            <!-- Chapter header — a quiet section label so the lessons beneath
-                 it read as the primary content. -->
-            <div class="flex items-center gap-2 px-2 pb-1.5 pt-1">
+        <div class="px-2.5 pb-4 space-y-2.5">
+          <div
+            v-for="(ch, chIndex) in chapters"
+            :key="ch.id"
+            class="rounded-xl border overflow-hidden transition-colors duration-(--duration-fast)"
+            :class="activeChapter === ch.id
+              ? 'border-primary/35 bg-primary/[0.03]'
+              : 'border-border/60 bg-muted/15'"
+          >
+            <!-- Collapsible Chapter Header Band -->
+            <button
+              type="button"
+              class="flex w-full items-center gap-2 px-2.5 py-2 text-start transition-colors duration-(--duration-fast)"
+              :class="activeChapter === ch.id
+                ? 'bg-primary/[0.07] hover:bg-primary/[0.11]'
+                : 'bg-muted/35 hover:bg-muted/55'"
+              :aria-expanded="!desktopCollapsedChapters.has(ch.id)"
+              @click="toggleDesktopChapter(ch.id)"
+            >
               <span
-                class="flex h-5 w-5 items-center justify-center rounded text-[10px] font-bold"
-                :class="(elements[ch.id] ?? []).every(el => elementStatus(el.id) === 'completed')
-                  ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'
-                  : 'bg-muted/40 text-muted-foreground'"
+                class="flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-[10px] font-bold"
+                :class="isChapterComplete(ch.id)
+                  ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400'
+                  : activeChapter === ch.id
+                    ? 'bg-primary/15 text-primary'
+                    : 'bg-background/80 text-muted-foreground border border-border/60'"
               >
-                <svg v-if="(elements[ch.id] ?? []).every(el => elementStatus(el.id) === 'completed')" class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                <svg v-if="isChapterComplete(ch.id)" class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
                 </svg>
                 <template v-else>{{ chIndex + 1 }}</template>
               </span>
-              <span class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/80">
+              <span class="min-w-0 flex-1 truncate text-xs font-semibold text-foreground">
                 {{ ch.title }}
               </span>
-            </div>
-
-            <!-- Element (lesson) buttons — title is the visual anchor. Their truncated
-                 content takes no pointer, so WebKit keeps :active on the row. -->
-            <button
-              v-for="el in elements[ch.id] ?? []"
-              :key="el.id"
-              class="pressable group flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-start md:hover:-translate-y-px md:hover:shadow-sm *:pointer-events-none"
-              :class="activeElement === el.id
-                ? 'bg-primary/10 shadow-sm ring-1 ring-primary/20'
-                : 'hover:bg-muted/50'"
-              @click="selectElement(ch.id, el.id)"
-            >
-              <!-- Status/type indicator -->
-              <span
-                class="flex h-5 w-5 items-center justify-center rounded-full border flex-shrink-0"
-                :class="elementStatus(el.id) === 'completed'
-                  ? 'border-emerald-500 bg-emerald-500 text-white'
-                  : activeElement === el.id
-                    ? 'border-primary bg-primary/10'
-                    : elementStatus(el.id) === 'in_progress'
-                      ? 'border-amber-400 bg-amber-400/10'
-                      : 'border-border'"
+              <span class="shrink-0 text-[10px] font-medium tabular-nums text-muted-foreground">
+                {{ chapterCompletedCount(ch.id) }}/{{ (elements[ch.id] ?? []).length }}
+              </span>
+              <svg
+                class="h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform duration-(--duration-fast)"
+                :class="desktopCollapsedChapters.has(ch.id) ? '-rotate-90' : ''"
+                fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"
+                aria-hidden="true"
               >
-                <svg v-if="elementStatus(el.id) === 'completed'" class="h-2.5 w-2.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
-                </svg>
-                <svg v-else class="h-2.5 w-2.5" :class="activeElement === el.id ? '' : 'opacity-50'" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                  <path stroke-linecap="round" stroke-linejoin="round" :d="elementTypeIcon(el.element_type)" />
-                </svg>
-              </span>
-              <span class="min-w-0 flex-1">
-                <span
-                  class="block truncate text-[13px] font-medium leading-tight"
-                  :class="activeElement === el.id
-                    ? 'text-primary'
-                    : elementStatus(el.id) === 'completed'
-                      ? 'text-foreground/70'
-                      : 'text-foreground group-hover:text-foreground'"
-                >
-                  {{ el.title }}
-                </span>
-                <span class="mt-0.5 block truncate text-[11px] leading-tight text-muted-foreground">
-                  {{ elementTypeLabel(el.element_type) }}<template v-if="el.duration_seconds"> · {{ $t('learn.player.minutes', { count: Math.round(el.duration_seconds / 60) }) }}</template>
-                </span>
-              </span>
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+              </svg>
             </button>
+
+            <!-- Indented Element (lesson) buttons with vertical hierarchy rail -->
+            <div
+              v-show="!desktopCollapsedChapters.has(ch.id)"
+              class="border-t border-border/45 py-1.5 pe-1.5 ps-2.5"
+            >
+              <div class="ms-2 border-s border-border/65 ps-2 space-y-0.5">
+                <button
+                  v-for="el in elements[ch.id] ?? []"
+                  :key="el.id"
+                  class="pressable group flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-start md:hover:-translate-y-px md:hover:shadow-sm *:pointer-events-none"
+                  :class="activeElement === el.id
+                    ? 'bg-primary/12 shadow-sm ring-1 ring-primary/25'
+                    : 'hover:bg-muted/50'"
+                  @click="selectElement(ch.id, el.id)"
+                >
+                  <!-- Status/type indicator -->
+                  <span
+                    class="flex h-4 w-4 items-center justify-center rounded-full border flex-shrink-0"
+                    :class="elementStatus(el.id) === 'completed'
+                      ? 'border-emerald-500 bg-emerald-500 text-white'
+                      : activeElement === el.id
+                        ? 'border-primary bg-primary/10 text-primary'
+                        : elementStatus(el.id) === 'in_progress'
+                          ? 'border-amber-400 bg-amber-400/10 text-amber-400'
+                          : 'border-border/80 text-muted-foreground'"
+                  >
+                    <svg v-if="elementStatus(el.id) === 'completed'" class="h-2.5 w-2.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3" aria-hidden="true">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                    </svg>
+                    <svg v-else class="h-2.5 w-2.5" :class="activeElement === el.id ? '' : 'opacity-65'" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                      <path stroke-linecap="round" stroke-linejoin="round" :d="elementTypeIcon(el.element_type)" />
+                    </svg>
+                  </span>
+                  <span class="min-w-0 flex-1">
+                    <span
+                      class="block truncate text-[12.5px] leading-tight"
+                      :class="activeElement === el.id
+                        ? 'font-semibold text-primary'
+                        : elementStatus(el.id) === 'completed'
+                          ? 'font-normal text-foreground/70'
+                          : 'font-medium text-foreground/90 group-hover:text-foreground'"
+                    >
+                      {{ el.title }}
+                    </span>
+                    <span class="mt-0.5 block truncate text-[10.5px] leading-tight text-muted-foreground/85">
+                      {{ elementTypeLabel(el.element_type) }}<template v-if="el.duration_seconds"> · {{ $t('learn.player.minutes', { count: Math.round(el.duration_seconds / 60) }) }}</template>
+                    </span>
+                  </span>
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -1472,7 +1741,7 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
       <!-- ============================== -->
       <!-- MAIN CONTENT AREA              -->
       <!-- ============================== -->
-      <div class="flex-1 flex flex-col overflow-hidden" :class="{ 'reading-clip': readingActive }">
+      <div class="flex-1 min-w-0 flex flex-col overflow-hidden" :class="{ 'reading-clip': readingActive }">
         <div v-if="monitoringError" role="alert" class="m-3 shrink-0 space-y-2 rounded-lg border border-error/40 bg-error/5 p-3 text-sm text-error">
           <p>{{ monitoringError }}</p>
           <AppButton variant="outline" :loading="monitoringPending" @click="monitoringRetry++">{{ $t('common.actions.retry') }}</AppButton>
@@ -1485,11 +1754,26 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
                  whole viewport. For other elements on mobile it scrolls away
                  with the lesson (the lesson body is the scroller there). -->
             <div
+              data-lesson-header
               class="shrink-0 z-10 border-b border-border/70 bg-background/90 px-4 md:px-6 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/70"
               :class="{ 'hidden lg:block': isFullBleedElement }"
             >
               <!-- Breadcrumb -->
               <div v-if="!focusModeActive" class="hidden md:flex items-center gap-1.5 text-xs text-muted-foreground mb-3">
+                <button
+                  v-if="!isTutorial && !sidebarOpen"
+                  ref="openChapterNav"
+                  type="button"
+                  class="hidden size-9 shrink-0 place-items-center rounded-lg hover:bg-muted lg:grid"
+                  :aria-label="$t('learn.player.openChapterNav')"
+                  :aria-controls="chapterPanelId"
+                  :aria-expanded="sidebarOpen"
+                  @click="setChapterNavOpen(true)"
+                >
+                  <svg class="size-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path stroke-linecap="round" d="M4 6h16M4 12h16M4 18h16" />
+                  </svg>
+                </button>
                 <span>{{ currentChapter?.title }}</span>
                 <svg class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
@@ -1604,9 +1888,11 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
               ref="lessonContent"
               class="lesson-content flex"
               :style="learningPrefs.readerCssVars.value"
-              :class="isFullBleedElement
-                ? 'flex-1 min-h-0 overflow-y-auto'
-                : 'flex-none md:flex-1 md:min-h-0 md:overflow-y-auto px-4 md:px-6 py-4 md:py-6 pb-20 md:pb-6'"
+              :class="isVideoElement
+                ? 'flex-1 min-h-0 overflow-hidden'
+                : isFullBleedElement
+                  ? 'flex-1 min-h-0 overflow-y-auto'
+                  : 'flex-none md:flex-1 md:min-h-0 md:overflow-y-auto px-4 md:px-6 py-4 md:py-6 pb-20 md:pb-6'"
             >
               <component
                 :is="elementBinding!.component"
@@ -1639,98 +1925,212 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
           v-if="currentElement"
           ref="playerFooter"
           data-player-footer
-          class="flex-shrink-0 border-t border-border bg-card/60 px-1 pt-0.5 pb-[calc(0.125rem+var(--sab,env(safe-area-inset-bottom)))] md:px-6 md:py-3 md:pb-[calc(0.75rem+var(--sab,0px))]"
-          :style="showTabs ? { paddingBottom: '0.125rem' } : undefined"
-          :class="[readingActive && ['reading-bar', 'reading-bar-bottom', { 'reading-bar-hidden': chromeHidden }], { 'focus-dimmed': dimDistractions }]"
+          class="flex-shrink-0 border-t border-border bg-card/60 px-1 pt-[calc(0.125rem+min(var(--sab,env(safe-area-inset-bottom)),16px)*0.5)] pb-[calc(0.125rem+var(--sab,env(safe-area-inset-bottom)))] md:px-6 md:py-3 md:pb-[calc(0.75rem+var(--sab,0px))]"
+          :class="readingActive && ['reading-bar', 'reading-bar-bottom', { 'reading-bar-hidden': chromeHidden }]"
         >
-          <p v-if="claimError" class="mx-auto mb-2 max-w-4xl text-xs text-destructive">
+          <p v-if="claimError" class="mb-2 text-xs text-destructive">
             {{ $t('learn.player.finishError', { error: claimError }) }}
           </p>
           <p
             v-if="packageCourseComplete"
             data-package-course-complete
             role="status"
-            class="mx-auto mb-2 max-w-4xl text-xs text-muted-foreground"
+            class="mb-2 text-xs text-muted-foreground"
           >
             {{ $t('learn.package.courseComplete') }}
           </p>
-          <div :class="['player-actions mx-auto flex items-center justify-between gap-0.5 md:gap-2', isVideoElement ? 'max-w-7xl' : 'max-w-4xl']">
-            <!-- Previous -->
-            <AppButton variant="secondary" size="sm" class="shrink-0" :disabled="!hasPrevElement" :aria-label="$t('learn.player.previous')" @click="goToPrev">
-              <svg class="h-4 w-4 md:me-1.5 max-md:rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
-              </svg>
-              <span class="hidden md:inline">{{ $t('learn.player.previous') }}</span>
-            </AppButton>
+          <div class="player-actions flex items-center justify-between gap-1 md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:items-center md:gap-3">
+            <!-- Left: Active Study Tools (Note, Tutor/Chat, Overflow Menu) -->
+            <div class="flex min-w-0 items-center gap-1 md:col-start-1 md:row-start-1 md:justify-self-start md:gap-1.5">
+              <button
+                v-if="canUseNotes"
+                type="button"
+                data-testid="player-note-btn"
+                class="inline-flex max-md:min-h-[44px] max-md:min-w-[44px] max-md:justify-center max-md:px-2 md:h-8 items-center gap-1.5 rounded-lg border border-border bg-muted/50 px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+                :aria-label="t('learn.notes.takeNote')"
+                :title="t('learn.notes.takeNote')"
+                @click="openNotesDrawer"
+              >
+                <svg class="h-4 w-4 md:h-3.5 md:w-3.5 shrink-0 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931z" />
+                </svg>
+                <span class="hidden md:inline">
+                  {{ isVideoElement && videoDuration > 0 ? t('learn.notes.noteAt', { time: formatShortTime(videoTime) }) : t('learn.notes.noteAction') }}
+                </span>
+                <span
+                  v-if="lessonNotes.length > 0"
+                  class="rounded-full bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-primary"
+                >
+                  {{ lessonNotes.length }}
+                </span>
+              </button>
 
-            <AppButton v-if="enrollment && !isAssessment" type="button" variant="ghost" size="sm" class="shrink-0" :aria-label="t('learn.player.feedback')" @click="openFeedback">
-              <svg class="h-4 w-4 md:hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M7.5 8.25h9m-9 3H12m-9.75 1.51c0 1.6 1.123 2.994 2.707 3.227 1.087.16 2.185.283 3.293.369V21l4.076-4.076a1.526 1.526 0 0 1 1.037-.443 48.282 48.282 0 0 0 5.68-.494c1.584-.233 2.707-1.626 2.707-3.228V6.741c0-1.602-1.123-2.995-2.707-3.228A48.394 48.394 0 0 0 12 3c-2.392 0-4.744.175-7.043.513C3.373 3.746 2.25 5.14 2.25 6.741v6.018Z" />
-              </svg>
-              <span class="hidden md:inline">{{ t('learn.player.feedback') }}</span>
-            </AppButton>
+              <AppButton
+                v-if="phone && !chatRestricted"
+                variant="secondary"
+                size="sm"
+                :aria-label="t('chat.panel.open')"
+                :title="t('chat.panel.open')"
+                @click="setChatOpen(true)"
+              >
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H8l-4 4z" /></svg>
+              </AppButton>
+              <span id="lesson-tutor-action" class="contents" />
 
-            <ReaderFocusControls
-              class="hidden lg:inline-flex shrink-0"
-              :is-text-lesson="currentElement?.element_type === 'text'"
-              :is-assessment="isAssessment"
-            />
+              <div class="hidden shrink-0 lg:block">
+                <ReaderFocusControls
+                  :is-text-lesson="currentElement?.element_type === 'text'"
+                  :is-assessment="isAssessment"
+                />
+              </div>
 
-            <!-- Center action -->
-            <AppButton
-              v-if="!enrollment && course?.kind !== 'tutorial'"
-              size="sm"
-              @click="enrollFromPlayer"
-            >
-              <span class="truncate">{{ $t('learn.player.enrollToTrack') }}</span>
-            </AppButton>
-            <AppButton
-              v-else-if="isContentElement && elementStatus(currentElement.id) !== 'completed'"
-              class="min-w-0 whitespace-nowrap bg-success text-success-foreground hover:opacity-90"
-              size="sm"
-              @click="markComplete()"
-            >
-              <svg class="hidden md:block me-1.5 h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
-              </svg>
-              <span class="truncate">{{ $t('learn.player.markComplete') }}</span>
-            </AppButton>
-            <span v-else class="hidden md:inline text-xs text-muted-foreground">
-              {{ activeFlatIndex + 1 }} / {{ flatElements.length }}
-            </span>
+              <!-- Overflow menu: Feedback, Full Notebook, Manual completion fallback -->
+              <div v-if="!isAssessment && !sentinelStarted" ref="footerMenuRef" class="relative">
+                <button
+                  type="button"
+                  data-testid="player-overflow-btn"
+                  class="inline-flex max-md:min-h-[44px] max-md:min-w-[44px] md:h-8 md:w-8 items-center justify-center rounded-lg border border-transparent text-muted-foreground transition-colors hover:border-border hover:bg-muted/60 hover:text-foreground"
+                  :aria-expanded="footerMenuOpen"
+                  :aria-label="t('learn.player.moreActions')"
+                  :title="t('learn.player.moreActions')"
+                  @click.stop="footerMenuOpen = !footerMenuOpen"
+                >
+                  <svg class="h-4 w-4" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="5" cy="12" r="1.75" />
+                    <circle cx="12" cy="12" r="1.75" />
+                    <circle cx="19" cy="12" r="1.75" />
+                  </svg>
+                </button>
 
-            <AppButton
-              v-if="phone && !chatRestricted"
-              variant="secondary"
-              size="sm"
-              :aria-label="t('chat.panel.open')"
-              :title="t('chat.panel.open')"
-              @click="setChatOpen(true)"
-            >
-              <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H8l-4 4z" /></svg>
-            </AppButton>
-            <span id="lesson-tutor-action" class="contents" />
+                <div
+                  v-if="footerMenuOpen"
+                  class="absolute bottom-full start-0 mb-2 w-56 rounded-xl border border-border bg-card p-1.5 shadow-xl z-40"
+                >
+                  <router-link
+                    v-if="currentElement"
+                    :to="{ name: 'learner-notebook', query: { course: courseId, element: currentElement.id } }"
+                    class="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+                    @click="footerMenuOpen = false"
+                  >
+                    <svg class="h-4 w-4 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6 2.292m0-14.25v14.25" />
+                    </svg>
+                    {{ t('learn.notebook.openLesson') }}
+                  </router-link>
 
-            <!-- Next / Finish Course -->
-            <AppButton
-              v-if="isLastElement"
-              size="sm"
-              :loading="claiming"
-              :disabled="!canFinish"
-              :title="canFinish ? undefined : $t('learn.player.finishDisabledHint')"
-              @click="finishCourse"
-            >
-              <span class="max-md:sr-only">{{ $t('learn.player.finishCourse') }}</span>
-              <svg class="md:ms-1.5 h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
-              </svg>
-            </AppButton>
-            <AppButton v-else size="sm" class="shrink-0" :disabled="!hasNextElement" @click="goToNext">
-              <span class="max-md:sr-only">{{ $t('common.actions.next') }}</span>
-              <svg class="md:ms-1.5 h-4 w-4 max-md:rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
-              </svg>
-            </AppButton>
+                  <button
+                    v-if="enrollment"
+                    type="button"
+                    class="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-start text-xs font-medium text-foreground transition-colors hover:bg-muted"
+                    @click="footerMenuOpen = false; openFeedback()"
+                  >
+                    <svg class="h-4 w-4 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M7.5 8.25h9m-9 3H12m-9.75 1.51c0 1.6 1.123 2.994 2.707 3.227 1.087.16 2.185.283 3.293.369V21l4.076-4.076a1.526 1.526 0 0 1 1.037-.443 48.282 48.282 0 0 0 5.68-.494c1.584-.233 2.707-1.626 2.707-3.228V6.741c0-1.602-1.123-2.995-2.707-3.228A48.394 48.394 0 0 0 12 3c-2.392 0-4.744.175-7.043.513C3.373 3.746 2.25 5.14 2.25 6.741v6.018Z" />
+                    </svg>
+                    {{ t('learn.player.feedback') }}
+                  </button>
+
+                  <button
+                    v-if="!chatRestricted && courseNotesList.length > 0"
+                    type="button"
+                    class="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-start text-xs font-medium text-foreground transition-colors hover:bg-muted"
+                    @click="footerMenuOpen = false; void chat.attachNotebook(courseId)"
+                  >
+                    <svg class="h-4 w-4 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z" />
+                    </svg>
+                    {{ t('learn.notes.attachCourseToChat') }}
+                  </button>
+
+                  <button
+                    v-if="enrollment && isContentElement && !showsInlineMarkComplete && elementStatus(currentElement.id) !== 'completed'"
+                    type="button"
+                    class="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-start text-xs font-medium text-emerald-600 dark:text-emerald-400 transition-colors hover:bg-muted"
+                    @click="footerMenuOpen = false; void markComplete()"
+                  >
+                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                    </svg>
+                    {{ t('learn.player.markComplete') }}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Mobile right cluster; unwraps into Desktop Grid Center (Prev/Next) & Right (Completion) -->
+            <div class="flex shrink-0 items-center gap-1 md:contents">
+              <!-- Desktop Right (col 3): Quiet Completion Action -->
+              <div class="flex shrink-0 items-center empty:hidden md:col-start-3 md:row-start-1 md:justify-self-end">
+                <AppButton
+                  v-if="!enrollment && course?.kind !== 'tutorial'"
+                  size="sm"
+                  @click="enrollFromPlayer"
+                >
+                  <span class="truncate">{{ $t('learn.player.enrollToTrack') }}</span>
+                </AppButton>
+                <AppButton
+                  v-else-if="showsInlineMarkComplete && elementStatus(currentElement.id) !== 'completed'"
+                  variant="outline"
+                  size="sm"
+                  class="min-w-0 whitespace-nowrap border-emerald-500/40 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
+                  :aria-label="$t('learn.player.markComplete')"
+                  :title="$t('learn.player.markComplete')"
+                  @click="markComplete()"
+                >
+                  <svg class="md:me-1.5 h-4 w-4 md:h-3.5 md:w-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                  </svg>
+                  <span class="max-md:sr-only truncate">{{ $t('learn.player.markComplete') }}</span>
+                </AppButton>
+              </div>
+
+              <!-- Desktop Center (col 2): Symmetric [ ‹ Previous ] 4 / 12 [ Next › ] Stepper -->
+              <div class="inline-flex shrink-0 items-center max-md:overflow-hidden max-md:rounded-lg max-md:ring-1 max-md:ring-inset max-md:ring-border max-md:bg-muted/40 md:col-start-2 md:row-start-1 md:justify-self-center md:gap-2">
+                <button
+                  type="button"
+                  class="inline-flex max-md:min-h-[44px] max-md:min-w-[44px] max-md:justify-center max-md:px-2.5 md:h-8 md:min-w-[92px] md:justify-center md:rounded-lg md:border md:border-border md:bg-muted/50 md:px-3 items-center gap-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-40 disabled:pointer-events-none"
+                  :disabled="!hasPrevElement"
+                  :aria-label="$t('learn.player.previous')"
+                  @click="goToPrev"
+                >
+                  <svg class="h-4 w-4 md:h-3.5 md:w-3.5 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+                  </svg>
+                  <span class="hidden md:inline">{{ $t('learn.player.previous') }}</span>
+                </button>
+
+                <span class="hidden md:inline-flex items-center justify-center h-8 min-w-[3.25rem] px-2 font-mono text-[11px] font-medium tabular-nums text-muted-foreground select-none">
+                  {{ activeFlatIndex + 1 }} / {{ flatElements.length }}
+                </span>
+
+                <button
+                  v-if="isLastElement"
+                  type="button"
+                  class="inline-flex max-md:min-h-[44px] max-md:min-w-[44px] max-md:justify-center max-md:px-3 md:h-8 md:min-w-[92px] md:justify-center md:rounded-lg md:border md:border-primary md:px-3 items-center gap-1.5 bg-primary text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40 disabled:pointer-events-none"
+                  :disabled="claiming || !canFinish"
+                  :title="canFinish ? undefined : $t('learn.player.finishDisabledHint')"
+                  @click="finishCourse"
+                >
+                  <span class="max-md:sr-only">{{ $t('learn.player.finishCourse') }}</span>
+                  <svg class="h-4 w-4 md:h-3.5 md:w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                  </svg>
+                </button>
+                <button
+                  v-else
+                  type="button"
+                  class="inline-flex max-md:min-h-[44px] max-md:min-w-[44px] max-md:justify-center max-md:px-3 md:h-8 md:min-w-[92px] md:justify-center md:rounded-lg md:border md:border-primary md:px-3 items-center gap-1.5 bg-primary text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40 disabled:pointer-events-none"
+                  :disabled="!hasNextElement"
+                  :aria-label="$t('common.actions.next')"
+                  @click="goToNext"
+                >
+                  <span class="max-md:sr-only">{{ $t('common.actions.next') }}</span>
+                  <svg class="h-4 w-4 md:h-3.5 md:w-3.5 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+                  </svg>
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -1897,12 +2297,28 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
               class="px-4 pb-4"
               :course-id="courseId"
               :element-id="currentElement?.id ?? null"
-              @open="openNoteLesson"
+              @open="jumpToNote"
             />
           </div>
         </div>
       </Transition>
     </Teleport>
+
+    <!-- In-Player Notebook Drawer -->
+    <PlayerNotesDrawer
+      :open="notesDrawerOpen"
+      :course-id="courseId"
+      :element-id="currentElement?.id ?? null"
+      :element-title="currentElement?.title ?? null"
+      :is-video="isVideoElement"
+      :video-timestamp="isVideoElement ? videoTime : null"
+      :video-duration="isVideoElement ? videoDuration : null"
+      :video-chapter-title="videoChapterTitle"
+      :subscreen-options="subscreenOptions"
+      :notes="courseNotesList"
+      @close="notesDrawerOpen = false"
+      @jump="jumpToNote"
+    />
   </div>
 </template>
 
@@ -1914,6 +2330,12 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
     padding: 0 6px;
   }
   .player-actions :deep(.btn-label) { min-width: 0; }
+}
+@media (width >= 768px) {
+  .player-actions :deep(.btn) {
+    height: 2rem;
+    padding-block: 0;
+  }
 }
 
 .progress-fill {
@@ -1976,6 +2398,12 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
   content: '';
   position: absolute;
   inset: 0 0 -16px;
+}
+
+:deep(.note-anchor-flash) {
+  border-radius: 0.375rem;
+  background-color: color-mix(in srgb, var(--app-primary) 18%, transparent);
+  transition: background-color var(--duration-emphasis) ease;
 }
 
 </style>

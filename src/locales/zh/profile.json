@@ -55,6 +55,7 @@
   },
   "teaches": {
     "title": "教授",
+    "avatarLink": "{instructor}（头像）",
     "hint": "— 选择教授这些"
   },
   "publicSkillGraph": "公开技能图谱",

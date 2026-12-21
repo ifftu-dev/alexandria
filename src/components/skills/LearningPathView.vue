@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
 import type { LearningPath, LearningStepStatus, GoalAssessmentStep } from '@/types'
 import { useSkillBloom } from '@/composables/useSkillBloom'
 import { bloomRank } from '@/utils/bloom'
@@ -16,7 +15,6 @@ const props = defineProps<{
 }>()
 
 const { t } = useI18n()
-const router = useRouter()
 const bloom = useSkillBloom()
 
 /** Short, locale-agnostic "in Nd"/"in Nh" until an attempt reopens. */
@@ -49,37 +47,37 @@ const statusMeta: Record<LearningStepStatus, { dot: string; label: string; cls: 
       <li
         v-for="step in path.steps"
         :key="step.skill_id"
-        class="step"
+        class="step relative isolate"
         :class="statusMeta[step.status].cls"
       >
         <span class="step-dot">{{ statusMeta[step.status].dot }}</span>
         <div class="min-w-0 flex-1">
           <div class="flex items-center gap-2">
-            <button
-              class="truncate text-sm font-medium text-foreground hover:text-primary"
-              @click="router.push(`/skills/${step.skill_id}`)"
+            <RouterLink
+              class="step-link truncate text-sm font-medium text-foreground"
+              :to="`/skills/${encodeURIComponent(step.skill_id)}`"
             >
               {{ step.name }}
-            </button>
+            </RouterLink>
             <span v-if="step.is_goal" class="goal-badge">{{ $t('skills.path.goalBadge') }}</span>
 
             <!-- Assessment affordance, only when the parent supplied a plan. -->
-            <button
+            <RouterLink
               v-if="assessFor(step.skill_id)?.assessable_now"
-              class="assess-btn ml-auto"
-              @click="router.push(`/assessment/${step.skill_id}`)"
+              class="assess-btn relative z-10 ms-auto"
+              :to="`/assessment/${encodeURIComponent(step.skill_id)}`"
             >
               {{ $t('skills.path.assess') }}
-            </button>
+            </RouterLink>
             <span
               v-else-if="assessFor(step.skill_id)?.cooldown_until"
-              class="ml-auto shrink-0 text-[0.65rem] text-muted-foreground"
+              class="ms-auto shrink-0 text-[0.65rem] text-muted-foreground"
             >
               {{ cooldownLabel(assessFor(step.skill_id)!.cooldown_until!) }}
             </span>
             <span
               v-else
-              class="ml-auto shrink-0 text-[0.65rem] uppercase tracking-wide text-muted-foreground"
+              class="ms-auto shrink-0 text-[0.65rem] uppercase tracking-wide text-muted-foreground"
             >
               {{ statusMeta[step.status].label }}
             </span>
@@ -92,14 +90,14 @@ const statusMeta: Record<LearningStepStatus, { dot: string; label: string; cls: 
             v-if="step.status === 'available' && step.course_recs.length > 0"
             class="mt-1 flex flex-wrap gap-1.5"
           >
-            <button
+            <RouterLink
               v-for="c in step.course_recs"
               :key="c.id"
-              class="course-pill"
-              @click="router.push(`/learn/${c.id}`)"
+              class="course-pill relative z-10"
+              :to="`/learn/${encodeURIComponent(c.id)}`"
             >
               {{ c.title }}
-            </button>
+            </RouterLink>
           </div>
           <p
             v-else-if="step.status === 'available' && step.course_recs.length === 0"
@@ -120,6 +118,18 @@ const statusMeta: Record<LearningStepStatus, { dot: string; label: string; cls: 
   gap: 0.6rem;
   padding: 0.4rem 0.5rem;
   border-radius: 0.5rem;
+}
+.step-link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 0.5rem;
+}
+.step-link:hover {
+  color: var(--app-primary-ink);
+}
+.step-link:focus-visible::after {
+  outline: 2px solid var(--color-ring);
 }
 .step--available {
   background: color-mix(in srgb, var(--app-primary) 8%, transparent);

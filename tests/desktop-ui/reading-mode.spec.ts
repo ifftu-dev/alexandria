@@ -62,8 +62,8 @@ for (const viewport of PHONES) {
       const before = await body.evaluate(el => ({ top: el.getBoundingClientRect().top, scroll: el.scrollTop }))
       await page.getByRole('link', { name: 'further reading' }).focus()
       await page.keyboard.press('Tab')
-      // Previous is disabled in the first lesson; Feedback is the footer's first stop.
-      await expect(page.getByRole('button', { name: 'Feedback' })).toBeFocused()
+      // Take a note is the footer's first stop.
+      await expect(page.getByRole('button', { name: 'Take a note' })).toBeFocused()
       await expectShown(page)
       expect(await body.evaluate(el => el.getBoundingClientRect().top)).toBe(before.top)
       // The end of the lesson.
@@ -121,7 +121,8 @@ test('a focused text field or open keyboard keeps the bars while the lesson scro
   await openShell(page, '/learn/course-sorting', { viewport: PHONES[0] })
   const body = lessonBody(page)
   await expect(body.getByText(/Bubble sort, step 1:/)).toBeVisible()
-  await page.getByRole('button', { name: 'Feedback' }).click()
+  await page.getByRole('button', { name: 'More lesson actions', exact: true }).click()
+  await page.getByRole('button', { name: 'Feedback', exact: true }).click()
   const comment = page.getByRole('dialog').getByRole('textbox')
   await comment.focus()
   for (let n = 0; n < 4; n++) {
@@ -150,7 +151,7 @@ test('hidden bars keep their controls by role and Tab, and the rail shows them',
   await expect(body.getByText(/Bubble sort, step 1:/)).toBeVisible()
   await scrollLesson(page, body, 400)
   await expectHidden(page)
-  for (const name of ['Back to course', 'Feedback', 'Mark complete', 'Open chat', 'Next']) {
+  for (const name of ['Back to course', 'Take a note', 'Open chat', 'More lesson actions', 'Mark complete', 'Next']) {
     await expect(page.getByRole('button', { name, exact: true })).toHaveCount(1)
   }
   await expect(page.getByRole('progressbar', { name: 'Course progress' })).toHaveCount(1)

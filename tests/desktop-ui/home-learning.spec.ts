@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { THEMES, box, navigateShell, openShell, tabBar } from './appShellHelpers'
+import { PHONES, THEMES, box, navigateShell, openShell, tabBar } from './appShellHelpers'
 
 // Home holds two sections, Courses and Tutorials, with in-progress learning
 // first. Covers carry a length pill and, once started, a progress bar; on a
@@ -35,13 +35,49 @@ for (const theme of THEMES) {
     const tutorial = cards(page, 'home-tutorials-list').filter({ hasText: 'Recursion in ten minutes' })
     await expect(tutorial.getByTestId('cover-length')).toHaveText('8:12')
 
-    // The resume banner keeps its cover and says what is next.
-    await expect(page.getByTestId('home-resume-meta')).toHaveText('33% · 16m left · next: Insertion sort (8 min)')
+    // The resume card keeps its cover and names the lesson Resume opens.
+    await expect(page.getByTestId('home-resume-meta')).toHaveText('Resume lesson · Insertion sort')
     await expect(page.getByTestId('home-resume').getByTestId('cover-progress')).toBeVisible()
 
     // Nothing but the side-by-side rows scrolls sideways.
     const pageOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
     expect(pageOverflow).toBeLessThanOrEqual(0)
+  })
+}
+
+for (const viewport of PHONES) {
+  test(`phone Home rows align cards with mixed title lengths at ${viewport.width}px`, async ({ page }) => {
+    await openShell(page, '/home', { viewport, covers: true, motion: 'off' })
+
+    for (const listId of ['home-courses-list', 'home-tutorials-list'] as const) {
+      const list = page.getByTestId(listId)
+      const short = cards(page, listId).nth(0)
+      const long = cards(page, listId).nth(1)
+      const shortTitle = short.getByRole('heading').getByRole('link')
+      const longTitle = long.getByRole('heading').getByRole('link')
+      await shortTitle.evaluate(el => { el.textContent = 'Sorting' })
+      await longTitle.evaluate(el => { el.textContent = 'A practical introduction to sorting algorithms' })
+      await page.evaluate(() => document.fonts.ready)
+
+      const titleLines = (el: HTMLElement | SVGElement) => {
+        const range = document.createRange()
+        range.selectNodeContents(el)
+        return range.getClientRects().length
+      }
+      expect(await shortTitle.evaluate(titleLines)).toBe(1)
+      expect(await longTitle.evaluate(titleLines)).toBe(2)
+      const shortBottom = (await box(short))!.bottom
+      const longBottom = (await box(long))!.bottom
+      expect(Math.abs(shortBottom - longBottom), `${listId} card bottoms`).toBeLessThanOrEqual(1)
+      const shortByline = (await box(short.getByTestId('course-teaching-byline')))!.top
+      const longByline = (await box(long.getByTestId('course-teaching-byline')))!.top
+      expect(Math.abs(shortByline - longByline), `${listId} byline tops`).toBeLessThanOrEqual(1)
+      const shortMeta = (await box(short.locator('.home-card__meta')))!.top
+      const longMeta = (await box(long.locator('.home-card__meta')))!.top
+      expect(Math.abs(shortMeta - longMeta), `${listId} metadata tops`).toBeLessThanOrEqual(1)
+      await expect(list).toHaveCSS('scroll-snap-type', 'x mandatory')
+      await expect(long).toHaveCSS('scroll-snap-align', 'start')
+    }
   })
 }
 
@@ -54,11 +90,11 @@ test('phone layout switch lays cards side by side or stacked, and remembers the 
 
   const firstTwo = async () => {
     const list = cards(page, 'home-courses-list')
-    return [(await box(list.nth(0)))!, (await box(list.nth(1)))!]
+    return [await box(list.nth(0)), await box(list.nth(1))]
   }
   await expect.poll(async () => {
     const [first, second] = await firstTwo()
-    return Math.abs(first!.top - second!.top)
+    return first && second ? Math.abs(first.top - second.top) : Infinity
   }).toBeLessThanOrEqual(1)
   const [a, b] = await firstTwo()
   expect(b!.left).toBeGreaterThan(a!.left)
@@ -68,7 +104,7 @@ test('phone layout switch lays cards side by side or stacked, and remembers the 
   // Cards glide to their new places, so wait for them to settle.
   await expect.poll(async () => {
     const [first, second] = await firstTwo()
-    return second!.top - first!.bottom
+    return first && second ? second.top - first.bottom : -Infinity
   }).toBeGreaterThanOrEqual(0)
 
   // The choice is a stored setting, so a fresh start keeps it.

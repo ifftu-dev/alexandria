@@ -88,10 +88,10 @@ const setCalls: string[] = []
 
 function makeStore(): SettingEntry[] {
   return [
-    { key: 'nav.mobile_tabs', scope: 'device', category: 'Navigation', label: '', description: '', kind: 'json', default_value: '{}', current_value: '{}', is_default: true },
-    { key: 'nav.desktop_layout', scope: 'device', category: 'Navigation', label: '', description: '', kind: 'json', default_value: '{}', current_value: '{}', is_default: true },
-    { key: 'nav.topbar_pinned', scope: 'device', category: 'Navigation', label: '', description: '', kind: 'json', default_value: '[]', current_value: '[]', is_default: true },
-    { key: 'nav.landing_page', scope: 'device', category: 'Navigation', label: '', description: '', kind: 'string', default_value: 'auto', current_value: 'auto', is_default: true },
+    { key: 'nav.mobile_tabs', scope: 'sync', category: 'Navigation', label: '', description: '', kind: 'json', default_value: '{}', current_value: '{}', is_default: true },
+    { key: 'nav.desktop_layout', scope: 'sync', category: 'Navigation', label: '', description: '', kind: 'json', default_value: '{}', current_value: '{}', is_default: true },
+    { key: 'nav.topbar_pinned', scope: 'sync', category: 'Navigation', label: '', description: '', kind: 'json', default_value: '[]', current_value: '[]', is_default: true },
+    { key: 'nav.landing_page_desktop', scope: 'sync', category: 'Navigation', label: '', description: '', kind: 'string', default_value: 'auto', current_value: 'auto', is_default: true },
     { key: 'guardian.start_screen', scope: 'sync', category: 'Guardian', label: '', description: '', kind: 'string', default_value: 'notebooks', current_value: 'notebooks', is_default: true },
     // A floating chat button leaves all five tab places to customise; the
     // raised Ask tab (the default) is covered on its own below.
@@ -257,7 +257,7 @@ describe('NavigationPersonalizationPanel regressions', () => {
     ])
     expect(JSON.parse(store.find((e) => e.key === 'nav.desktop_layout')!.current_value).instructor.hidden).toEqual(['community'])
     expect(JSON.parse(store.find((e) => e.key === 'nav.topbar_pinned')!.current_value).instructor).toEqual(['instructor-inbox'])
-    expect(store.find((e) => e.key === 'nav.landing_page')!.current_value).toBe('/instructor/inbox')
+    expect(store.find((e) => e.key === 'nav.landing_page_desktop')!.current_value).toBe('/instructor/inbox')
 
     // Undo button is visible for instructor, but switching to learner hides instructor's undo!
     expect(wrapper.find('[data-testid="nav-undo-btn"]').exists()).toBe(true)

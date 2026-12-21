@@ -12,6 +12,7 @@ import { useLearningPersonalization } from '@/composables/useLearningPersonaliza
 import { buildStudyPlan, type CourseStudySnapshot } from '@/composables/useLearningInsights'
 
 const props = defineProps<{
+  preferencesOnly?: boolean
   snapshots: readonly CourseStudySnapshot[]
   loading?: boolean
   error?: string | null
@@ -92,7 +93,7 @@ function toggleStudyDay(day: StudyDay) {
             :key="mins"
             type="button"
             :aria-pressed="prefs.plannerDailyGoalMinutes.value === mins"
-            class="pressable min-h-9 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors duration-(--duration-fast)"
+            class="pressable min-h-9 rounded-lg border [overflow-wrap:anywhere] px-3 py-1.5 text-xs font-medium transition-colors duration-(--duration-fast)"
             :class="prefs.plannerDailyGoalMinutes.value === mins
               ? 'border-primary bg-primary/10 text-primary-text'
               : 'border-border bg-card text-foreground hover:bg-muted/40'"
@@ -113,7 +114,7 @@ function toggleStudyDay(day: StudyDay) {
             :key="pace"
             type="button"
             :aria-pressed="prefs.plannerPace.value === pace"
-            class="pressable min-h-9 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors duration-(--duration-fast)"
+            class="pressable min-h-9 rounded-lg border [overflow-wrap:anywhere] px-2.5 py-1.5 text-xs font-medium transition-colors duration-(--duration-fast)"
             :class="prefs.plannerPace.value === pace
               ? 'border-primary bg-primary/10 text-primary-text'
               : 'border-border bg-card text-foreground hover:bg-muted/40'"
@@ -129,13 +130,13 @@ function toggleStudyDay(day: StudyDay) {
       <legend class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
         {{ t('learn.planner.studyDaysLabel') }}
       </legend>
-      <div class="grid grid-cols-7 gap-1.5">
+      <div class="grid grid-cols-4 gap-1.5 sm:grid-cols-7">
         <button
           v-for="day in STUDY_DAYS"
           :key="day"
           type="button"
           :aria-pressed="prefs.plannerStudyDays.value.includes(day)"
-          class="pressable min-h-9 rounded-lg border px-1 py-1.5 text-center text-xs font-medium transition-colors duration-(--duration-fast)"
+          class="pressable min-h-9 rounded-lg border [overflow-wrap:anywhere] px-1 py-1.5 text-center text-xs font-medium transition-colors duration-(--duration-fast)"
           :class="prefs.plannerStudyDays.value.includes(day)
             ? 'border-primary bg-primary/10 text-primary-text'
             : 'border-border bg-card text-muted-foreground hover:bg-muted/40'"
@@ -146,68 +147,70 @@ function toggleStudyDay(day: StudyDay) {
       </div>
     </fieldset>
 
-    <!-- Summary metrics -->
-    <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
-      <div class="rounded-lg border border-border bg-muted/20 p-3">
-        <p class="text-[11px] text-muted-foreground">{{ t('learn.planner.weeklyTarget') }}</p>
-        <p class="mt-0.5 text-base font-semibold tabular-nums text-foreground">
-          {{ t('learn.player.minutes', { count: plan.weeklyTargetMinutes }) }}
-        </p>
-      </div>
-      <div class="rounded-lg border border-border bg-muted/20 p-3">
-        <p class="text-[11px] text-muted-foreground">{{ t('learn.planner.remainingLessons') }}</p>
-        <p class="mt-0.5 text-base font-semibold tabular-nums text-foreground">
-          {{ plan.totalRemainingLessons }}
-        </p>
-      </div>
-      <div class="col-span-2 rounded-lg border border-border bg-muted/20 p-3 sm:col-span-1">
-        <p class="text-[11px] text-muted-foreground">{{ t('learn.planner.estimatedHorizon') }}</p>
-        <p class="mt-0.5 text-base font-semibold tabular-nums text-foreground">
-          {{ plan.estimatedWeeks > 0 ? t('learn.planner.weeksCount', { count: plan.estimatedWeeks }) : t('learn.planner.allCaughtUp') }}
-        </p>
-      </div>
-    </div>
-
-    <!-- Real course schedule slices -->
-    <div v-if="error" data-planner-error role="alert" class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
-      <span>{{ t('learn.planner.loadFailed') }}</span>
-      <AppButton variant="outline" size="sm" @click="emit('retry')">
-        {{ t('common.actions.retry') }}
-      </AppButton>
-    </div>
-
-    <div v-else-if="loading" class="space-y-2">
-      <div class="h-14 animate-pulse rounded-lg bg-muted/30" />
-      <div class="h-14 animate-pulse rounded-lg bg-muted/30" />
-    </div>
-
-    <div v-else-if="plan.slices.length === 0" class="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">
-      {{ t('learn.planner.emptyCourses') }}
-    </div>
-
-    <ul v-else class="space-y-2.5">
-      <li
-        v-for="slice in plan.slices"
-        :key="slice.courseId"
-        class="flex flex-col justify-between gap-3 rounded-lg border border-border bg-card/60 p-3 sm:flex-row sm:items-center"
-      >
-        <div class="min-w-0 space-y-0.5">
-          <p class="truncate text-sm font-semibold text-foreground">{{ slice.courseTitle }}</p>
-          <p class="text-xs text-muted-foreground">
-            {{ t('learn.planner.courseEstimate', { lessons: slice.remainingLessons, minutes: slice.remainingMinutes, days: slice.plannedDays }) }}
-          </p>
-          <p v-if="slice.nextElementTitle" class="truncate text-xs text-muted-foreground">
-            {{ t('learn.planner.nextLesson', { title: slice.nextElementTitle }) }}
+    <template v-if="!preferencesOnly">
+      <!-- Summary metrics -->
+      <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <div class="rounded-lg border border-border bg-muted/20 p-3">
+          <p class="text-[11px] text-muted-foreground">{{ t('learn.planner.weeklyTarget') }}</p>
+          <p class="mt-0.5 text-base font-semibold tabular-nums text-foreground">
+            {{ t('learn.player.minutes', { count: plan.weeklyTargetMinutes }) }}
           </p>
         </div>
-        <router-link
-          v-if="slice.nextElementId"
-          class="pressable inline-flex shrink-0 items-center justify-center rounded-lg bg-primary/10 px-3 py-2 text-xs font-medium text-primary-text hover:bg-primary/20"
-          :to="{ name: 'learn', params: { id: slice.courseId }, query: { element: slice.nextElementId } }"
+        <div class="rounded-lg border border-border bg-muted/20 p-3">
+          <p class="text-[11px] text-muted-foreground">{{ t('learn.planner.remainingLessons') }}</p>
+          <p class="mt-0.5 text-base font-semibold tabular-nums text-foreground">
+            {{ plan.totalRemainingLessons }}
+          </p>
+        </div>
+        <div class="col-span-2 rounded-lg border border-border bg-muted/20 p-3 sm:col-span-1">
+          <p class="text-[11px] text-muted-foreground">{{ t('learn.planner.estimatedHorizon') }}</p>
+          <p class="mt-0.5 text-base font-semibold tabular-nums text-foreground">
+            {{ plan.estimatedWeeks > 0 ? t('learn.planner.weeksCount', { count: plan.estimatedWeeks }) : t('learn.planner.allCaughtUp') }}
+          </p>
+        </div>
+      </div>
+
+      <!-- Real course schedule slices -->
+      <div v-if="error" data-planner-error role="alert" class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
+        <span>{{ t('learn.planner.loadFailed') }}</span>
+        <AppButton variant="outline" size="sm" @click="emit('retry')">
+          {{ t('common.actions.retry') }}
+        </AppButton>
+      </div>
+
+      <div v-else-if="loading" class="space-y-2">
+        <div class="h-14 animate-pulse rounded-lg bg-muted/30" />
+        <div class="h-14 animate-pulse rounded-lg bg-muted/30" />
+      </div>
+
+      <div v-else-if="plan.slices.length === 0" class="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">
+        {{ t('learn.planner.emptyCourses') }}
+      </div>
+
+      <ul v-else class="space-y-2.5">
+        <li
+          v-for="slice in plan.slices"
+          :key="slice.courseId"
+          class="flex flex-col justify-between gap-3 rounded-lg border border-border bg-card/60 p-3 sm:flex-row sm:items-center"
         >
-          {{ t('learn.planner.resumeLesson') }}
-        </router-link>
-      </li>
-    </ul>
+          <div class="min-w-0 space-y-0.5">
+            <p class="truncate text-sm font-semibold text-foreground">{{ slice.courseTitle }}</p>
+            <p class="text-xs text-muted-foreground">
+              {{ t('learn.planner.courseEstimate', { lessons: slice.remainingLessons, minutes: slice.remainingMinutes, days: slice.plannedDays }) }}
+            </p>
+            <p v-if="slice.nextElementTitle" class="truncate text-xs text-muted-foreground">
+              {{ t('learn.planner.nextLesson', { title: slice.nextElementTitle }) }}
+            </p>
+          </div>
+          <router-link
+            v-if="slice.nextElementId"
+            class="pressable inline-flex shrink-0 items-center justify-center rounded-lg bg-primary/10 px-3 py-2 text-xs font-medium text-primary-text hover:bg-primary/20"
+            :to="{ name: 'learn', params: { id: slice.courseId }, query: { element: slice.nextElementId } }"
+          >
+            {{ t('learn.planner.resumeLesson') }}
+          </router-link>
+        </li>
+      </ul>
+    </template>
   </section>
 </template>

@@ -160,8 +160,8 @@
     "communication": {
       "title": "Categorías de comunicación",
       "description": "Elige qué tipos de actualizaciones se registran y entregan.",
-      "classroom": "Actividad del aula",
-      "classroomHint": "Llamadas del aula y solicitudes para unirse a aulas que moderas.",
+      "classroom": "Actividad del clase",
+      "classroomHint": "Llamadas del clase y solicitudes para unirse a clases que moderas.",
       "credentials": "Credenciales",
       "credentialsHint": "Nuevas credenciales verificadas emitidas para tu perfil.",
       "interviews": "Entrevistas, ofertas y solicitudes",

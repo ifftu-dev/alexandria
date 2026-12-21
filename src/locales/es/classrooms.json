@@ -1,23 +1,23 @@
 {
   "index": {
-    "title": "Aulas",
+    "title": "Clases",
     "subtitle": "Espacios de grupo para aprender juntos",
-    "loading": "Cargando aulas…",
-    "emptyTitle": "Aún no hay aulas",
-    "emptyBody": "Crea un aula para iniciar un espacio de aprendizaje en grupo, o únete a una solicitando acceso.",
-    "createFirst": "Crea tu primera aula",
+    "loading": "Cargando clases…",
+    "emptyTitle": "Aún no hay clases",
+    "emptyBody": "Crea un clase para iniciar un espacio de aprendizaje en grupo, o únete a una solicitando acceso.",
+    "createFirst": "Crea tu primera clase",
     "pinnedBadge": "Fijada"
   },
   "actions": {
     "create": "Crear",
-    "createClassroom": "Crear aula"
+    "createClassroom": "Crear clase"
   },
   "create": {
-    "title": "Crear aula",
-    "nameLabel": "Nombre del aula",
+    "title": "Crear clase",
+    "nameLabel": "Nombre del clase",
     "namePlaceholder": "p. ej. Matemáticas avanzadas",
     "descriptionLabel": "Descripción",
-    "descriptionPlaceholder": "¿De qué trata esta aula?",
+    "descriptionPlaceholder": "¿De qué trata esta clase?",
     "iconLabel": "Emoji de icono"
   },
   "members": {
@@ -40,34 +40,34 @@
     "account": "Cuenta"
   },
   "settings": {
-    "title": "Ajustes del aula",
+    "title": "Ajustes del clase",
     "inviteCode": "Invitación",
     "inviteHint": "Comparte esta invitación. Quien la use pide unirse, y tú o un moderador decidís.",
     "membersHeading": "Miembros",
     "kick": "Quitar",
     "dangerZone": "Zona de peligro",
-    "archiveTitle": "Archivar esta aula",
-    "archiveBody": "El aula quedará oculta y ya no podrá recibir mensajes.",
+    "archiveTitle": "Archivar esta clase",
+    "archiveBody": "El clase quedará oculta y ya no podrá recibir mensajes.",
     "archive": "Archivar",
-    "leaveTitle": "Abandonar esta aula",
+    "leaveTitle": "Abandonar esta clase",
     "leaveBody": "Tendrás que solicitar acceso de nuevo para volver a unirte.",
     "leave": "Abandonar",
     "confirmKick": "¿Seguro que quieres quitar a este miembro?",
-    "confirmArchive": "¿Archivar esta aula? Esto no se puede deshacer.",
-    "confirmLeave": "¿Abandonar esta aula?",
+    "confirmArchive": "¿Archivar esta clase? Esto no se puede deshacer.",
+    "confirmLeave": "¿Abandonar esta clase?",
     "personalPreferences": {
-      "title": "Preferencias personales del aula",
+      "title": "Preferencias personales del clase",
       "scopeBadge": "Preferencia personal",
-      "subtitle": "Cambia solo cómo ves esta aula. Las reglas compartidas, canales y permisos de los miembros no se modifican.",
-      "resetAllRoom": "Restablecer ajustes del aula",
+      "subtitle": "Cambia solo cómo ves esta clase. Las reglas compartidas, canales y permisos de los miembros no se modifican.",
+      "resetAllRoom": "Restablecer ajustes del clase",
       "removeOverride": "Quitar ajuste",
       "resetDefault": "Restablecer",
-      "pinLabel": "Fijar aula",
-      "pinHint": "Mantén esta aula al principio de tu lista de aulas.",
+      "pinLabel": "Fijar clase",
+      "pinHint": "Mantén esta clase al principio de tu lista de clases.",
       "compactLabel": "Mensajes compactos",
-      "compactHint": "Usa un espaciado vertical más estrecho entre los mensajes de esta aula.",
+      "compactHint": "Usa un espaciado vertical más estrecho entre los mensajes de esta clase.",
       "channelTypeLabel": "Tipo de canal nuevo predeterminado",
-      "channelTypeHint": "Preselecciona el tipo de canal cuando añades uno en esta aula.",
+      "channelTypeHint": "Preselecciona el tipo de canal cuando añades uno en esta clase.",
       "memberPanelLabel": "Mostrar panel de miembros en escritorio",
       "memberPanelHint": "Mantén abierta de forma predeterminada la lista de miembros en este dispositivo.",
       "provenance": {
@@ -78,7 +78,7 @@
     "inviteCopied": "Copiado",
     "roleLabel": "Rol",
     "details": {
-      "title": "Datos del aula",
+      "title": "Datos del clase",
       "hint": "Todos los miembros los ven.",
       "saved": "Guardado. Los miembros recibirán el cambio la próxima vez que estén en línea.",
       "saveFailed": "No se pudieron guardar los cambios."
@@ -89,9 +89,9 @@
       "find": "Buscar una persona",
       "action": "Invitar",
       "copyLink": "Copiar una invitación",
-      "copied": "Invitación copiada. Envíala a quien quieras en esta aula.",
+      "copied": "Invitación copiada. Envíala a quien quieras en esta clase.",
       "copiedFor": "Invitación copiada. Envíasela a {name}.",
-      "message": "Únete a mi aula «{name}» en Alexandria. Elige «{join}» y pega esta invitación: {invite}"
+      "message": "Únete a mi clase «{name}» en Alexandria. Elige «{join}» y pega esta invitación: {invite}"
     }
   },
   "nav": {
@@ -129,7 +129,7 @@
   "join": {
     "open": "Unirse con una invitación",
     "title": "Unirse con una invitación",
-    "hint": "Pega la invitación que alguien te compartió. El propietario del aula o un moderador te dejará entrar.",
+    "hint": "Pega la invitación que alguien te compartió. El propietario del clase o un moderador te dejará entrar.",
     "inviteLabel": "Invitación",
     "invitePlaceholder": "alexandria-classroom:…",
     "messageLabel": "Mensaje (opcional)",

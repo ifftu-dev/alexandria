@@ -5,6 +5,7 @@ import type {
   JoinRequest,
 } from '@/types'
 import { familyPlannerFixture } from './familyPlannerFixture'
+import { LEARNING_PERSONALIZATION_DEFINITIONS } from '@/composables/learningPersonalizationRegistry'
 import type { SettingEntry } from '@/composables/useSettings'
 
 /**
@@ -21,11 +22,19 @@ import type { SettingEntry } from '@/composables/useSettings'
  * `chatEntry` and `homeLayout` store those display choices; `started`
  * finishes the first reading so the enrolled course shows progress; `covers`
  * gives courses their cover artwork by id (and adds two more catalog items).
+ * `resume` (with `covers`) enrols in several courses for the Continue learning
+ * carousel: three started, one finished, one never opened and an older
+ * duplicate enrolment. `resumeCount` keeps only that many of the most recent
+ * started courses, or adds older started ones after them.
  */
-export function motionBackend({ tour = false, tourSeen = [], guardian = false, inCall = true, theme = 'light', locale = 'en', instructor = false, callKind = 'tutoring', motion, developerBuild = false, previewPack = null, persistSettingsKey = null, chatEntry, homeLayout, started = false, covers = null }: {
+export function motionBackend({ tour = false, tourSeen = [], guardian = false, inCall = true, theme = 'light', locale = 'en', instructor = false, callKind = 'tutoring', motion, developerBuild = false, previewPack = null, persistSettingsKey = null, chatEntry, homeLayout, started = false, homeHistory = false, teachingSeeds = false, covers = null, resume = false, resumeCount = null }: {
   chatEntry?: string
   homeLayout?: string
   started?: boolean
+  homeHistory?: boolean
+  teachingSeeds?: boolean
+  resume?: boolean
+  resumeCount?: number | null
   covers?: Record<string, string> | null
   developerBuild?: boolean
   previewPack?: string | null
@@ -63,6 +72,17 @@ export function motionBackend({ tour = false, tourSeen = [], guardian = false, i
     course('tutorial-recursion', 'Recursion in ten minutes', 'tutorial'),
     ...covers ? [course('course-discrete', 'Discrete mathematics', 'course'), course('tutorial-big-o', 'Big-O in eight minutes', 'tutorial')] : [],
   ]
+  if (teachingSeeds) {
+    const me = { did: 'did:fixture:motion', display_name: 'Fixture instructor', username: null }
+    const amara = { did: 'did:example:alexandria-dev-seed-amara', display_name: 'Amara Okafor', username: 'amara_okafor' }
+    const ravi = { did: 'did:example:alexandria-dev-seed-ravi', display_name: null, username: 'ravi_k' }
+    Object.assign(courses[0]!, { status: 'draft', creator_did: me.did, co_instructors: [amara] })
+    Object.assign(courses[2]!, {
+      status: 'draft', creator_did: null, author_address: 'dev-seed-person-ravi',
+      author_name: ravi.display_name, author_username: ravi.username, provenance: 'ai_generated',
+      co_instructors: [me],
+    })
+  }
   if (covers) for (const item of courses) item.thumbnail_svg = covers[item.id] ?? null
   const enrollments: Enrollment[] = [{ id: 'enrollment-sorting', course_id: 'course-sorting', course_document_cid: null, course_document_version: null,
     completion_policy_json: null, enrolled_at: '2026-11-01', completed_at: null, status: 'active', updated_at: '2026-11-01',
@@ -77,6 +97,29 @@ export function motionBackend({ tour = false, tourSeen = [], guardian = false, i
       + '<p>Read more in <a href="https://example.org/further-reading">further reading</a>.</p>',
     content_cid: null, position, duration_seconds: null,
   }))
+  // Additional completed lessons for the Home weekly comparison fixture.
+  const history = new Map<string, string>()
+  if (homeHistory) {
+    const now = new Date()
+    const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7))
+    const earlier = (days: number) => new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() - days, 12).toISOString()
+    history.set('reading-1', earlier(6))
+    enrollments.push({
+      ...enrollments[0]!, id: 'enrollment-graphs', course_id: 'course-graphs',
+      status: 'completed', completed_at: earlier(1), updated_at: earlier(14), last_element_id: null,
+    })
+    chapters.push({ id: 'chapter-history', course_id: 'course-graphs', title: 'Graph search', description: null, position: 0 })
+    const lessons = [
+      [14, 1800], [13, 1440], [11, 60], [10, 1200], [8, 2160],
+      [7, 2700], [6, 1200], [4, 3600], [3, 900], [1, 1800],
+    ] as const
+    for (const [position, [days, duration_seconds]] of lessons.entries()) {
+      const id = `history-${position}`
+      elements.push({ id, chapter_id: 'chapter-history', title: 'Graph search lesson',
+        element_type: 'text', content_inline: null, content_cid: null, position, duration_seconds })
+      history.set(id, earlier(days))
+    }
+  }
   // One text lesson comes from the content store and lays out after entry.
   const fetchedReading = elements[1]!.content_inline
   elements[1]!.content_inline = null
@@ -108,6 +151,42 @@ export function motionBackend({ tour = false, tourSeen = [], guardian = false, i
         content_inline: null, content_cid: null, position: 0, duration_seconds: 480 },
     )
   }
+  if (resume && covers) {
+    const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
+    const enrol = (course_id: string, extra: Partial<Enrollment>): Enrollment => ({
+      ...enrollments[0]!, id: `enrollment-${course_id}`, course_id, last_element_id: null, last_activity_at: null, ...extra,
+    })
+    chapters.push({ id: 'chapter-graphs', course_id: 'course-graphs', title: 'Traversal', description: null, position: 0 })
+    elements.push(
+      { id: 'graphs-bfs', chapter_id: 'chapter-graphs', title: 'Breadth-first search', element_type: 'text',
+        content_inline: '<p>Visit neighbours level by level.</p>', content_cid: null, position: 0, duration_seconds: 600 },
+      { id: 'graphs-dfs', chapter_id: 'chapter-graphs', title: 'Depth-first search', element_type: 'text',
+        content_inline: '<p>Follow one path before backtracking.</p>', content_cid: null, position: 1, duration_seconds: 600 },
+    )
+    completedReadings.add('graphs-bfs')
+    Object.assign(enrollments[0]!, { last_element_id: 'reading-2', last_activity_at: ago(180) })
+    enrollments.unshift(enrol('course-graphs', { last_element_id: 'graphs-dfs', last_activity_at: ago(12), enrolled_at: '2026-10-01' }))
+    enrollments.push(
+      enrol('tutorial-recursion', { last_element_id: 'video-recursion', last_activity_at: ago(60 * 24 * 3), enrolled_at: '2026-12-01' }),
+      enrol('course-discrete', { status: 'completed', completed_at: '2026-11-20', last_activity_at: ago(30) }),
+      enrol('tutorial-big-o', { enrolled_at: '2026-12-20' }),
+      { ...enrol('course-graphs', { last_element_id: 'graphs-bfs', last_activity_at: ago(60 * 24 * 30) }), id: 'enrollment-graphs-old', status: 'dropped' },
+    )
+    if (resumeCount !== null) {
+      for (const id of ['course-graphs', 'course-sorting', 'tutorial-recursion'].slice(resumeCount)) {
+        enrollments.splice(enrollments.findIndex(row => row.course_id === id && row.status === 'active'), 1)
+      }
+      const titles = ['Hash tables', 'Dynamic programming', 'Greedy choices', 'Binary trees', 'Heaps and queues']
+      for (let n = 3; n < resumeCount; n++) {
+        const id = `course-extra-${n}`
+        courses.push(course(id, titles[(n - 3) % titles.length]!, 'course'))
+        chapters.push({ id: `chapter-${id}`, course_id: id, title: 'Basics', description: null, position: 0 })
+        elements.push({ id: `${id}-lesson`, chapter_id: `chapter-${id}`, title: `Lesson ${n + 1}`, element_type: 'text',
+          content_inline: '<p>Fixture lesson.</p>', content_cid: null, position: 0, duration_seconds: 600 })
+        enrollments.push(enrol(id, { last_element_id: `${id}-lesson`, last_activity_at: ago(60 * 24 * (n + 1)), enrolled_at: '2026-12-02' }))
+      }
+    }
+  }
   // Lengths as `list_course_timings` reports them: a recorded duration, else
   // the per-type allowance (a short reading counts its minimum, one minute).
   const allowance: Record<string, number> = { text: 8, video: 12, quiz: 10, plugin: 8 }
@@ -120,7 +199,9 @@ export function motionBackend({ tour = false, tourSeen = [], guardian = false, i
     const enrolment = enrollments.find(row => row.course_id === item.id)
     const done = lessons.filter(lesson => completedReadings.has(lesson.id))
     const doneSeconds = done.reduce((sum, lesson) => sum + lengthOf(lesson), 0)
-    const next = lessons.find(lesson => !completedReadings.has(lesson.id)) ?? null
+    // Resume opens the last lesson opened, else the first one not finished.
+    const next = lessons.find(lesson => lesson.id === enrolment?.last_element_id)
+      ?? lessons.find(lesson => !completedReadings.has(lesson.id)) ?? null
     const raw = total > 0 ? Math.floor((doneSeconds * 100) / total) : null
     const percent = raw === null ? null : doneSeconds > 0 && doneSeconds < total ? Math.min(99, Math.max(1, raw)) : raw
     return {
@@ -173,13 +254,27 @@ export function motionBackend({ tour = false, tourSeen = [], guardian = false, i
     entry('nav.desktop_layout', 'device', 'json', '{}'),
     entry('nav.topbar_pinned', 'device', 'json', '{}'),
     entry('nav.landing_page', 'device', 'string', 'auto'),
+    entry('nav.landing_page_mobile', 'sync', 'string', 'auto'),
+    entry('nav.landing_page_desktop', 'sync', 'string', 'auto'),
     entry('dashboard.widget_config', 'sync', 'json', '{}'),
+    entry('dashboard.widget_config_desktop', 'sync', 'json', '{}'),
+    entry('dashboard.widget_config_mobile', 'sync', 'json', '{}'),
+    entry('home.section_order_desktop', 'sync', 'json', '[]'),
+    entry('home.section_order_mobile', 'sync', 'json', '[]'),
     entry('workspaces.list', 'sync', 'json', '[]'),
     entry('workspaces.active_id', 'device', 'string', 'all'),
     { ...entry('ui.chat_entry', 'sync', 'string', 'tab'), current_value: chatEntry ?? 'tab', is_default: (chatEntry ?? 'tab') === 'tab' },
     { ...entry('ui.home_card_layout', 'sync', 'string', 'row'), current_value: homeLayout ?? 'row', is_default: (homeLayout ?? 'row') === 'row' },
+    entry('ui.home_card_layout_desktop', 'sync', 'string', 'row'),
+    entry('ui.home_card_layout_mobile', 'sync', 'string', 'row'),
     entry('ui.cover_progress_color', 'sync', 'string', 'gold'),
     ...motion ? [entry('ui.motion', 'device', 'string', motion)] : [],
+    entry('input.keyboard_shortcuts', 'sync', 'json', '{}'),
+    entry('input.touch_gestures_enabled', 'device', 'bool', 'false'),
+    entry('input.touch_gesture_bindings', 'device', 'json', '{}'),
+    ...LEARNING_PERSONALIZATION_DEFINITIONS.map(({ key, scope, kind, defaultValue }) =>
+      entry(key, scope, kind, kind === 'json' ? JSON.stringify(defaultValue) : String(defaultValue)),
+    ),
   ]
   if (persistSettingsKey && typeof sessionStorage !== 'undefined') {
     try {
@@ -368,6 +463,22 @@ export function motionBackend({ tour = false, tourSeen = [], guardian = false, i
 
   async function invoke(command: string, args?: Record<string, unknown>): Promise<unknown> {
     switch (command) {
+      case 'list_instructor_courses': {
+        if (args?.did === 'did:fixture:unavailable') {
+          await new Promise(resolve => setTimeout(resolve, 650))
+          throw new Error('Course release unavailable')
+        }
+        return courses.flatMap(item => {
+          const example = teachingSeeds && typeof args?.did === 'string' && args.did.startsWith('did:example:')
+          if (example ? item.status !== 'draft' : item.status !== 'published') return []
+          const exampleOwner = item.author_address.startsWith('dev-seed-person-')
+            ? item.author_address.replace('dev-seed-person-', 'did:example:alexandria-dev-seed-')
+            : null
+          const owner = { did: item.creator_did ?? exampleOwner, display_name: item.author_name, username: item.author_username }
+          const instructor = [owner, ...(item.co_instructors ?? [])].find(person => person.did === args?.did)
+          return instructor ? [{ course_id: item.id, title: item.title, kind: item.kind, instructor }] : []
+        })
+      }
       case 'dev_seed_catalog': return { enabled: developerBuild, resources: [] }
       case 'keyword_search': return args?.query === 'sort alg' ? [
         { kind: 'course', id: courses[0]!.id, title: courses[0]!.title },
@@ -435,7 +546,14 @@ export function motionBackend({ tour = false, tourSeen = [], guardian = false, i
       case 'clear_reading_position':
         readingPositions.delete(String(args?.elementId))
         return null
-      case 'get_progress': return Array.from(completedReadings, element_id => ({ element_id, status: 'completed' }))
+      case 'get_progress': {
+        const completed = args?.enrollmentId === 'enrollment-graphs' && homeHistory
+          ? [...history.keys()].filter(id => id !== 'reading-1')
+          : completedReadings
+        return Array.from(completed, element_id => ({
+          element_id, status: 'completed', completed_at: history.get(element_id) ?? '2026-11-01T12:00:00Z',
+        }))
+      }
       case 'update_progress': {
         const req = args?.req as { element_id: string, status: string }
         if (req.status === 'completed') {
@@ -446,7 +564,14 @@ export function motionBackend({ tour = false, tourSeen = [], guardian = false, i
       }
       case 'record_last_lesson': {
         const found = enrollments.find(item => item.id === args?.enrollmentId)
-        if (found) found.last_element_id = String(args?.elementId)
+        if (found) {
+          found.last_element_id = String(args?.elementId)
+          if (resume) {
+            found.last_activity_at = new Date().toISOString()
+            enrollments.splice(enrollments.indexOf(found), 1)
+            enrollments.unshift(found)
+          }
+        }
         return null
       }
       case 'create_element': {

@@ -34,8 +34,8 @@
     "skillsDesc": "আপনার দক্ষতা গ্রাফ, অর্জিত দক্ষতা ও সনদ অন্বেষণ করুন।",
     "goalsDesc": "শেখার লক্ষ্য এবং দক্ষতার পথ ট্র্যাক করুন।",
     "coursesDesc": "কোর্স ও টিউটোরিয়াল ব্রাউজ করুন এবং চালিয়ে যান।",
-    "classroomsDesc": "শ্রেণিকক্ষে যোগ দিন এবং সহপাঠীদের সাথে সহযোগিতা করুন।",
-    "tutoringDesc": "লাইভ টিউটরিং সেশন এবং অফিস আওয়ার্স।",
+    "classroomsDesc": "ক্লাসে যোগ দিন এবং সহপাঠীদের সাথে সহযোগিতা করুন।",
+    "tutoringDesc": "টিউটরিং সেশন এবং অফিস আওয়ার্স।",
     "homeDesc": "আপনার শেখার ড্যাশবোর্ড এবং পরবর্তী পদক্ষেপ।",
     "credentialsDesc": "আপনার যাচাইকৃত সনদগুলো দেখুন এবং শেয়ার করুন।",
     "notificationsDesc": "অপঠিত সতর্কতা, আমন্ত্রণ এবং আপডেট।",
@@ -63,13 +63,13 @@
     "skillsIncludedHint": "দক্ষতা ও সনদ আপনার লক্ষ্য হাবের অংশ।"
   },
   "sections": {
-    "liveTutoring": "লাইভ টিউটরিং",
-    "classrooms": "শ্রেণিকক্ষ",
+    "liveTutoring": "টিউটরিং",
+    "classrooms": "ক্লাস",
     "skillGraph": "দক্ষতা গ্রাফ",
     "viewAllSessions": "সব সেশন দেখুন",
-    "viewAllClassrooms": "সব শ্রেণিকক্ষ দেখুন",
+    "viewAllClassrooms": "সব ক্লাস দেখুন",
     "noSessions": "এখনও কোনো সেশন নেই",
-    "noClassrooms": "এখনও কোনো শ্রেণিকক্ষ নেই",
+    "noClassrooms": "এখনও কোনো ক্লাস নেই",
     "memberCount": "কোনো সদস্য নেই | {count} জন সদস্য | {count} জন সদস্য"
   },
   "status": {
@@ -107,15 +107,13 @@
     "ariaLabel": "বর্তমান থিম: {theme}। পরিবর্তন করতে ট্যাপ করুন।",
     "light": "হালকা",
     "dark": "গাঢ়",
-    "system": "সিস্টেম"
+    "system": "সিস্টেম",
+    "label": "থিম"
   },
   "userMenu": {
     "ariaLabel": "{name}-এর অ্যাকাউন্ট মেনু",
     "defaultName": "আপনি",
     "anonymous": "অজ্ঞাতনামা",
-    "onThisDevice": "এই ডিভাইসে",
-    "roleInstructor": "প্রশিক্ষক",
-    "roleInstructorLearner": "প্রশিক্ষক · শিক্ষার্থী মোড",
     "myProfile": "আমার প্রোফাইল",
     "interviews": "সাক্ষাৎকার",
     "myLearning": "আমার শিক্ষা",
@@ -126,8 +124,15 @@
     "sentinel": "Sentinel",
     "community": "কমিউনিটি",
     "settings": "সেটিংস",
-    "switchUser": "ব্যবহারকারী পরিবর্তন করুন",
-    "lockAccount": "অ্যাকাউন্ট লক করুন",
-    "helpSafety": "সাহায্য ও নিরাপত্তা"
+    "helpSafety": "সাহায্য ও নিরাপত্তা",
+    "moreTools": "আরও টুল",
+    "lockSwitchUser": "লক করে ব্যবহারকারী পরিবর্তন করুন"
+  },
+  "tabs": {
+    "home": "হোম",
+    "children": "সন্তান",
+    "tutoring": "টিউটরিং",
+    "classes": "ক্লাস",
+    "skills": "দক্ষতা"
   }
 }

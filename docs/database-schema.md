@@ -9,8 +9,8 @@ Status: live
 > it with `--check` to see whether this file is stale.
 
 **Engine**: SQLCipher (rusqlite, `bundled-sqlcipher`) — each profile is its own encrypted database, opened with `PRAGMA key`.
-**Schema**: 92 migrations from a baseline, family `alexandria.profile`, epoch 1.
-**Objects**: 228 tables, 164 indexes, 2 views, 33 triggers.
+**Schema**: 93 migrations from a baseline, family `alexandria.profile`, epoch 1.
+**Objects**: 229 tables, 165 indexes, 2 views, 33 triggers.
 
 ---
 
@@ -115,6 +115,7 @@ and requires a database's history to be an exact prefix of this list:
 90. `hiring_followups`
 91. `presence`
 92. `status_list_purposes`
+93. `notebook_anchors_and_video_signals`
 
 A database is stamped with its schema family before any normal query runs:
 
@@ -611,7 +612,7 @@ Columns dropped with them: `local_identity.account_role` (superseded by the
 - `signature` TEXT — Ed25519 signature
 - `applied_at` TEXT NOT NULL default `datetime('now')`
 
-### Courses and learning (15)
+### Courses and learning (16)
 
 #### `catalog`
 
@@ -669,6 +670,9 @@ Columns dropped with them: `local_identity.account_role` (superseded by the
 - `body` TEXT
 - `origin` TEXT
 - `deleted_at` TEXT
+- `anchor_kind` TEXT
+- `anchor_label` TEXT
+- `anchor_subscreen` TEXT
 
 #### `course_staff_grants`
 
@@ -780,6 +784,16 @@ Columns dropped with them: `local_identity.account_role` (superseded by the
 - `element_id` TEXT PK → `course_elements.id`
 - `scroll_top` REAL NOT NULL
 - `updated_at` TEXT NOT NULL default `datetime('now')`
+
+#### `video_bucket_signals`
+
+- `course_id` TEXT PK
+- `element_id` TEXT PK
+- `signal_kind` TEXT PK
+- `bucket_index` INTEGER PK
+- `sender_token` TEXT PK
+- `is_local` INTEGER NOT NULL default `0`
+- `recorded_at` TEXT NOT NULL default `datetime('now')`
 
 #### `video_chapters`
 

@@ -2,7 +2,7 @@ import { getProfileSessionToken } from './profileSession'
 import { useAccountStatus } from './useAccountStatus'
 import { useMode } from './useMode'
 import { useSettings } from './useSettings'
-import { isLandingPermitted, type NavSurfaceRole } from './useNavigationLayout'
+import { configuredLandingPage, isLandingPermitted, type NavSurfaceRole } from './useNavigationLayout'
 
 export async function profileLanding(): Promise<string | null> {
   const session = getProfileSessionToken()
@@ -21,7 +21,7 @@ export async function profileLanding(): Promise<string | null> {
           ? 'guardian'
           : 'learner')
 
-    const configured = settings.byKey.value.get('nav.landing_page')?.current_value ?? 'auto'
+    const configured = configuredLandingPage()
     if (configured !== 'auto' && isLandingPermitted(configured, role, account.isInstructor.value)) {
       path = configured
     } else if (role === 'instructor') {

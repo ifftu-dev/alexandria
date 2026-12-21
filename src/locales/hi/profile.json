@@ -55,6 +55,7 @@
   },
   "teaches": {
     "title": "पढ़ाते हैं",
+    "avatarLink": "{instructor} (अवतार)",
     "hint": "— इन्हें पढ़ाना चुना"
   },
   "publicSkillGraph": "सार्वजनिक कौशल ग्राफ़",

@@ -19,14 +19,10 @@
     "viewPath": "मार्ग पाहा",
     "hidePath": "मार्ग लपवा",
     "addGoal": "Add a goal",
-    "addGoalTitle": "Add a goal",
-    "addGoalIntro": "Set a new learning goal — pick a curated role, exam or curriculum, or paste a job description.",
-    "updateSkillsTitle": "Add or change your skills",
-    "updateSkillsIntro": "Want to add or change any skills you already have?",
-    "updateSkillsSelfMade": "These are recorded as self-made claims unless we already have on-platform evidence for them.",
+    "editGoals": "ध्येये संपादित करा",
+    "updateKnown": "तुम्हाला जे येते ते अद्ययावत करा",
     "skillsClaimed": "Added {count} skill | Added {count} skills",
     "done": "Done",
-    "goalAdded": "“{label}” आता तुमच्या ध्येयांपैकी एक आहे.",
     "goalRemoved": "“{label}” तुमच्या ध्येयांमधून काढले.",
     "goalSkill": "लक्ष्य कौशल्य: {name}",
     "goalSkillMore": "लक्ष्य कौशल्ये: {name} +{count}"
@@ -49,5 +45,16 @@
     "noMatchingSkills": "कोणतीही जुळणारी कौशल्ये सापडली नाहीत — वेगळे वर्णन वापरून पाहा.",
     "addAsGoal": "{count} कौशल्य ध्येय म्हणून जोडा | {count} कौशल्ये ध्येय म्हणून जोडा",
     "noTemplates": "या श्रेणीत ध्येयाचे पर्याय उपलब्ध नाहीत. दुसरी श्रेणी निवडा किंवा शिकण्याचे ध्येय सांगा."
+  },
+  "badge": {
+    "choose": "ध्येयाचे बोधचिन्ह निवडा",
+    "chooseFor": "{name} साठी बोधचिन्ह निवडा",
+    "selected": "निवडलेले बोधचिन्ह",
+    "shuffle": "नवे पर्याय दाखवा",
+    "shield": "ढाल",
+    "pennant": "पताका",
+    "star": "तारा चिन्ह",
+    "variant": "{family} पर्याय {number}",
+    "saveError": "बोधचिन्ह जतन करता आले नाही. पुन्हा प्रयत्न करा."
   }
 }

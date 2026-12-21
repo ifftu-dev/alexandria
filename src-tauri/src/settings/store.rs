@@ -48,6 +48,9 @@ pub struct BulkResetSnapshotItem {
     pub key: String,
     pub previous_value: String,
     pub previous_updated_at: Option<String>,
+    /// For a reset that writes a default row, identifies that exact write.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reset_updated_at: Option<String>,
 }
 
 /// Result of a transactional, profile-scoped bulk settings reset.
@@ -67,6 +70,13 @@ pub struct BulkUndoOutcome {
     pub restored_keys: Vec<String>,
     pub stale_keys: Vec<String>,
 }
+
+// Existing navigation rows keep their saved value and timestamp when promoted to sync.
+const FORMER_DEVICE_LAYOUTS: [&str; 3] = [
+    registry::keys::NAV_MOBILE_TABS.key,
+    registry::keys::NAV_DESKTOP_LAYOUT.key,
+    registry::keys::NAV_TOPBAR_PINNED.key,
+];
 
 pub struct SettingsStore;
 
@@ -165,12 +175,12 @@ impl SettingsStore {
         write_setting(conn, key, value, meta.scope)
     }
 
-    /// Delete the override for a key, restoring the registry default.
+    /// Restore the registry default for a key.
     pub fn reset(conn: &Connection, key: &str) -> Result<(), SettingsError> {
         Self::reset_checked(conn, key, false, true)
     }
 
-    /// Delete the override for a key with policy checks for forbidden keys,
+    /// Restore the registry default with policy checks for forbidden keys,
     /// raw editor bypass, and restriction-relaxation confirmation.
     pub fn reset_checked(
         conn: &Connection,
@@ -199,7 +209,7 @@ impl SettingsStore {
                 }
             }
         }
-        conn.execute("DELETE FROM app_settings WHERE key = ?1", params![key])?;
+        reset_override(conn, key)?;
         Ok(())
     }
 
@@ -278,12 +288,13 @@ impl SettingsStore {
             }
 
             for (key, previous_value, previous_updated_at) in eligible_rows {
-                conn.execute("DELETE FROM app_settings WHERE key = ?1", params![key])?;
+                let reset_updated_at = reset_override(conn, &key)?;
                 reset_keys.push(key.clone());
                 undo_snapshot.push(BulkResetSnapshotItem {
                     key,
                     previous_value,
                     previous_updated_at,
+                    reset_updated_at,
                 });
             }
 
@@ -354,17 +365,25 @@ impl SettingsStore {
                     });
                 }
 
-                // Stale check: bulk_reset deleted the override row. If a row
-                // exists now, the user, another window, or sync wrote to this
-                // key after the reset, so undo must not clobber it.
-                let existing: Option<String> = conn
+                // Accept only the reset row or absence left by this operation.
+                let existing: Option<(String, String)> = conn
                     .query_row(
-                        "SELECT value FROM app_settings WHERE key = ?1",
+                        "SELECT value, updated_at FROM app_settings WHERE key = ?1",
                         params![item.key],
-                        |row| row.get(0),
+                        |row| Ok((row.get(0)?, row.get(1)?)),
                     )
                     .optional()?;
-                if existing.is_some() {
+                let unchanged = match (existing, &item.reset_updated_at) {
+                    (None, None) => true,
+                    (Some((value, updated_at)), Some(reset_at))
+                        if keeps_synced_default(&item.key) =>
+                    {
+                        updated_at == *reset_at
+                            && registry::default_value_for_key(&item.key).as_ref() == Some(&value)
+                    }
+                    _ => false,
+                };
+                if !unchanged {
                     stale_keys.push(item.key.clone());
                 } else {
                     validated_items.push((item, meta.scope));
@@ -415,24 +434,28 @@ impl SettingsStore {
     /// Walk the registry and return every setting with its current
     /// value and metadata. Used by the settings panel.
     pub fn list_all(conn: &Connection) -> Result<Vec<SettingEntry>, SettingsError> {
-        let overrides = read_overrides(conn)?;
+        let mut overrides = read_overrides(conn)?;
+        for key in FORMER_DEVICE_LAYOUTS {
+            if let Some((_, scope)) = overrides.get_mut(key) {
+                *scope = Scope::Sync;
+            }
+        }
         Ok(registry::all_entries(&overrides))
     }
 
-    /// All key/value pairs the sync layer should replicate
-    /// (rows where `scope = 'sync'`). The values are returned as
-    /// strings; the sync layer carries them verbatim.
+    /// All key/value pairs the sync layer should replicate, including legacy
+    /// navigation rows saved before their keys became synced.
     pub fn list_syncable(
         conn: &Connection,
     ) -> Result<Vec<(String, String, String)>, SettingsError> {
         let mut stmt = conn.prepare(
             "SELECT key, value, updated_at
                FROM app_settings
-              WHERE scope = 'sync'
+              WHERE scope = 'sync' OR key IN (?1, ?2, ?3)
               ORDER BY key",
         )?;
         let rows = stmt
-            .query_map([], |row| {
+            .query_map(FORMER_DEVICE_LAYOUTS, |row| {
                 Ok((
                     row.get::<_, String>(0)?,
                     row.get::<_, String>(1)?,
@@ -496,22 +519,55 @@ impl SettingsStore {
     }
 }
 
+/// These preferences replicate resets as fresh writes of the default value.
+pub(crate) fn keeps_synced_default(key: &str) -> bool {
+    FORMER_DEVICE_LAYOUTS.contains(&key)
+        || matches!(
+            key,
+            "home.section_order_desktop"
+                | "home.section_order_mobile"
+                | "dashboard.widget_config_desktop"
+                | "dashboard.widget_config_mobile"
+                | "nav.landing_page_desktop"
+                | "nav.landing_page_mobile"
+                | "ui.home_card_layout_mobile"
+                | "ui.home_card_layout_desktop"
+        )
+}
+
+fn reset_override(conn: &Connection, key: &str) -> Result<Option<String>, SettingsError> {
+    if keeps_synced_default(key) {
+        let default = registry::default_value_for_key(key)
+            .ok_or_else(|| SettingsError::UnknownKey(key.to_owned()))?;
+        return upsert_setting(conn, key, &default, Scope::Sync).map(Some);
+    }
+    conn.execute("DELETE FROM app_settings WHERE key = ?1", params![key])?;
+    Ok(None)
+}
+
 fn upsert_setting(
     conn: &Connection,
     key: &str,
     value: &str,
     scope: Scope,
-) -> Result<(), SettingsError> {
-    conn.execute(
+) -> Result<String, SettingsError> {
+    let now = keeps_synced_default(key).then(|| {
+        chrono::Utc::now()
+            .format("%Y-%m-%d %H:%M:%S%.9f")
+            .to_string()
+    });
+    let updated_at = conn.query_row(
         "INSERT INTO app_settings (key, value, scope, updated_at)
-         VALUES (?1, ?2, ?3, datetime('now'))
+         VALUES (?1, ?2, ?3, COALESCE(?4, datetime('now')))
          ON CONFLICT(key) DO UPDATE SET
              value      = excluded.value,
              scope      = excluded.scope,
-             updated_at = excluded.updated_at",
-        params![key, value, scope.as_str()],
+             updated_at = excluded.updated_at
+         RETURNING updated_at",
+        params![key, value, scope.as_str(), now],
+        |row| row.get(0),
     )?;
-    Ok(())
+    Ok(updated_at)
 }
 
 /// Write a setting row, and when turning `search.remember_recent` off, clear
@@ -549,7 +605,7 @@ fn write_setting(
             }
         }
     } else {
-        upsert_setting(conn, key, value, scope)
+        upsert_setting(conn, key, value, scope).map(|_| ())
     }
 }
 
@@ -808,6 +864,35 @@ mod tests {
         let keys: Vec<_> = sync.iter().map(|(k, _, _)| k.as_str()).collect();
         assert!(keys.contains(&"ui.theme"));
         assert!(!keys.contains(&"device.label"));
+    }
+
+    #[test]
+    fn bulk_customization_reset_syncs_the_default_and_undo_checks_its_revision() {
+        let db = db();
+        let conn = db.conn();
+        let key = keys::HOME_SECTION_ORDER_DESKTOP.key;
+        let order = r#"["goals","courses"]"#;
+        SettingsStore::set_raw(conn, key, order).unwrap();
+
+        let reset =
+            || SettingsStore::bulk_reset(conn, "profile", &[key.to_owned()], false, false).unwrap();
+        let undo =
+            |snapshot| SettingsStore::bulk_undo(conn, "profile", "profile", snapshot).unwrap();
+
+        let outcome = reset();
+        assert!(SettingsStore::list_syncable(conn)
+            .unwrap()
+            .iter()
+            .any(|(saved_key, value, _)| saved_key == key && value == "[]"));
+        assert!(undo(&outcome.undo_snapshot).applied);
+        assert_eq!(
+            SettingsStore::get(conn, keys::HOME_SECTION_ORDER_DESKTOP).0,
+            serde_json::json!(["goals", "courses"])
+        );
+
+        let outcome = reset();
+        SettingsStore::set_raw(conn, key, r#"["courses","goals"]"#).unwrap();
+        assert_eq!(undo(&outcome.undo_snapshot).stale_keys, [key]);
     }
 
     #[test]
@@ -1136,6 +1221,7 @@ mod tests {
                         key: key.to_string(),
                         previous_value: "[]".to_string(),
                         previous_updated_at: None,
+                        reset_updated_at: None,
                     }],
                 ),
                 Err(SettingsError::ForbiddenKey(_))

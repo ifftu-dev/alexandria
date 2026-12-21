@@ -34,8 +34,8 @@
     "skillsDesc": "اپنا مہارت گراف، حاصل کردہ مہارتیں اور اسناد دیکھیں۔",
     "goalsDesc": "سیکھنے کے اہداف اور مہارت کے راستے ٹریک کریں۔",
     "coursesDesc": "کورسز اور ٹیوٹوریلز براؤز کریں اور جاری رکھیں۔",
-    "classroomsDesc": "کلاس رومز میں شامل ہوں اور ساتھیوں کے ساتھ مل کر کام کریں۔",
-    "tutoringDesc": "براہِ راست ٹیوشن سیشنز اور مشاورتی اوقات۔",
+    "classroomsDesc": "کلاسوں میں شامل ہوں اور ساتھیوں کے ساتھ مل کر کام کریں۔",
+    "tutoringDesc": "ٹیوشن سیشنز اور مشاورتی اوقات۔",
     "homeDesc": "آپ کا تعلیمی ڈیش بورڈ اور اگلے اقدامات۔",
     "credentialsDesc": "اپنی تصدیق شدہ اسناد دیکھیں اور شیئر کریں۔",
     "notificationsDesc": "نہ پڑھے گئے انتباہات، دعوت نامے اور اپ ڈیٹس۔",
@@ -63,13 +63,13 @@
     "skillsIncludedHint": "مہارتیں اور اسناد آپ کے اہداف کے مرکز کا حصہ ہیں۔"
   },
   "sections": {
-    "liveTutoring": "براہِ راست ٹیوشن",
-    "classrooms": "کلاس رومز",
+    "liveTutoring": "ٹیوشن",
+    "classrooms": "کلاسیں",
     "skillGraph": "مہارت گراف",
     "viewAllSessions": "تمام سیشنز دیکھیں",
-    "viewAllClassrooms": "تمام کلاس رومز دیکھیں",
+    "viewAllClassrooms": "تمام کلاسیں دیکھیں",
     "noSessions": "ابھی کوئی سیشن نہیں",
-    "noClassrooms": "ابھی کوئی کلاس روم نہیں",
+    "noClassrooms": "ابھی کوئی کلاس نہیں",
     "memberCount": "کوئی رکن نہیں | {count} رکن | {count} ارکان"
   },
   "status": {
@@ -107,15 +107,13 @@
     "ariaLabel": "موجودہ تھیم: {theme}۔ تبدیل کرنے کے لیے ٹیپ کریں۔",
     "light": "روشن",
     "dark": "گہرا",
-    "system": "سسٹم"
+    "system": "سسٹم",
+    "label": "تھیم"
   },
   "userMenu": {
     "ariaLabel": "{name} کے لیے اکاؤنٹ مینو",
     "defaultName": "آپ",
     "anonymous": "گمنام",
-    "onThisDevice": "اس آلے پر",
-    "roleInstructor": "استاد",
-    "roleInstructorLearner": "استاد · سیکھنے والا موڈ",
     "myProfile": "میرا پروفائل",
     "interviews": "انٹرویوز",
     "myLearning": "میرا سیکھنا",
@@ -126,8 +124,15 @@
     "sentinel": "Sentinel",
     "community": "برادری",
     "settings": "ترتیبات",
-    "switchUser": "صارف تبدیل کریں",
-    "lockAccount": "اکاؤنٹ لاک کریں",
-    "helpSafety": "مدد اور حفاظت"
+    "helpSafety": "مدد اور حفاظت",
+    "moreTools": "مزید ٹولز",
+    "lockSwitchUser": "لاک کریں اور صارف تبدیل کریں"
+  },
+  "tabs": {
+    "home": "ہوم",
+    "children": "بچے",
+    "tutoring": "ٹیوشن",
+    "classes": "کلاسز",
+    "skills": "مہارتیں"
   }
 }

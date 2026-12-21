@@ -96,7 +96,7 @@
   },
   "inbox": {
     "title": "ان باکس",
-    "subtitle": "سیکھنے والوں کے جمع کرائے گئے کام جو آپ کے جائزے کے منتظر ہیں، اور زیرِ التوا کلاس روم شمولیت درخواستیں۔",
+    "subtitle": "سیکھنے والوں کے جمع کرائے گئے کام جو آپ کے جائزے کے منتظر ہیں، اور زیرِ التوا کلاس میں شامل ہونے کی درخواستیں۔",
     "tabAll": "سب",
     "tabSubmissions": "جمع کرائے گئے",
     "tabJoinRequests": "شمولیت درخواستیں",
@@ -207,7 +207,15 @@
       "saveMarkers": "مارکرز محفوظ کریں",
       "markersHint": "ٹائم اسٹیمپس ویڈیو کے نیچے قابلِ کلک نیویگیشن بن جاتے ہیں۔",
       "markerTitlePlaceholder": "مارکر کا عنوان",
-      "startSeconds": "آغاز (سیکنڈ)"
+      "startSeconds": "آغاز (سیکنڈ)",
+      "addAtCurrentTime": "Chapter at {time}",
+      "pasteTimestamps": "Paste timestamps",
+      "pasteTimestampsHint": "Paste one chapter per line, e.g. 0:00 Introduction or 2:35 Key formula.",
+      "pasteTimestampsPlaceholder": "0:00 Introduction\n1:30 Core concept\n4:15 Worked example",
+      "applyPaste": "Import chapters",
+      "sortChapters": "Sort",
+      "jumpToMarker": "Preview at this timestamp",
+      "startTimeFormat": "Start time (MM:SS or H:MM:SS)"
     },
     "file": {
       "pdfHeading": "PDF دستاویز",

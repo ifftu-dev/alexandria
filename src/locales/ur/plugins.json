@@ -105,13 +105,17 @@
       "wifiTitle": "وائی فائی کا انتظار",
       "wifiBody": "{name} کو ڈاؤن لوڈ ہونا ہے ({size})۔",
       "downloadNow": "ابھی ڈاؤن لوڈ کریں",
+      "unavailableTitle": "پلگ اِن کی فائلیں دستیاب نہیں ہیں",
+      "unavailableBody": "اس سرگرمی کی فائلیں ڈاؤن لوڈ نہیں ہو سکیں۔ بعد میں دوبارہ کوشش کریں۔",
       "offlineTitle": "انٹرنیٹ سے جڑیں",
       "offlineBody": "اس سرگرمی کو پہلے ڈاؤن لوڈ ہونا ہے ({size})۔ آن لائن ہوتے ہی یہ خود شروع ہو جائے گی۔",
       "spaceTitle": "کافی جگہ نہیں",
       "spaceBody": "{name} کو {size} درکار ہیں۔ اس ڈیوائس پر مزید {needed} جگہ خالی کریں، پھر دوبارہ کوشش کریں۔",
       "tryAgain": "دوبارہ کوشش کریں",
       "updating": "اس سرگرمی کا نیا ورژن ڈاؤن لوڈ ہو رہا ہے۔ آپ جاری رکھ سکتے ہیں۔",
-      "practiceOnly": "صرف مشق: یہ سرگرمی اپ ڈیٹ ہو رہی ہے، اس لیے یہ نتیجہ ابھی کسی سند میں شمار نہیں ہوگا۔"
+      "practiceOnly": "صرف مشق: یہ سرگرمی اپ ڈیٹ ہو رہی ہے، اس لیے یہ نتیجہ ابھی کسی سند میں شمار نہیں ہوگا۔",
+      "unavailableTitle": "Couldn't download {name}",
+      "unavailableBody": "The plugin source is temporarily unreachable. Try again in a moment."
     }
   },
   "settingsPage": {

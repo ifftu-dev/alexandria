@@ -155,8 +155,8 @@ describe('Goals Index workspace filtering', () => {
         plugins: [buildI18n()],
         stubs: {
           LearningPathView: true,
-          GoalPicker: true,
-          SkillBootstrapPanel: true,
+          GoalsSection: true,
+          KnownSkillsSection: true,
         },
       },
     })

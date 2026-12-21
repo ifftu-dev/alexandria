@@ -143,6 +143,8 @@
     "strongMatches": "Correspondances fortes",
     "selectAll": "Tout sélectionner",
     "possibleMatches": "Correspondances possibles · {count}",
+    "alreadyHeld": "Déjà dans vos compétences · {count}",
+    "heldSkill": "{name}, déjà dans vos compétences",
     "skillSearch": "Rechercher des compétences…",
     "skillSearchYoung": "Cherche quelque chose que tu sais faire…",
     "tapYoung": "Touche ce que tu sais déjà faire",

@@ -18,6 +18,7 @@ pub struct Enrollment {
     /// The lesson last opened in this enrolment, on any of the learner's
     /// devices. It may name a lesson the course no longer has.
     pub last_element_id: Option<String>,
+    pub last_activity_at: Option<String>,
 }
 
 /// Progress on a single course element.

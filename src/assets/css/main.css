@@ -32,6 +32,9 @@
      accent itself unless a palette's fill is unreadable on the page. */
   --app-primary-ink: var(--app-primary);
   --app-primary-ink-hover: var(--app-primary-hover);
+  /* Text and icons on a panel filled solid with the accent (`.highlight-fill`):
+     the label colour on the fill, unless that misses AA 4.5:1 there. */
+  --app-highlight-foreground: var(--app-primary-foreground);
   /* Primary text on tinted surfaces: follows the accent, AA 4.5:1 on 0–20% tints. */
   --app-primary-text: color-mix(in srgb, var(--app-primary) 65%, black);
 
@@ -213,6 +216,7 @@
 
 /* Accent colour palettes (Area 04: Appearance) */
 :root[data-accent="emerald"] {
+  --app-highlight-foreground: #000000;
   --app-primary: rgb(5, 150, 105);
   --app-primary-hover: rgb(4, 120, 87);
   --app-accent: rgb(5, 150, 105);
@@ -252,6 +256,7 @@
 }
 
 :root[data-accent="sky"] {
+  --app-highlight-foreground: #000000;
   --app-primary: rgb(2, 132, 199);
   --app-primary-hover: rgb(3, 105, 161);
   --app-accent: rgb(2, 132, 199);
@@ -392,6 +397,29 @@
   --app-accent: #f4f4f5;
   --app-accent-foreground: #09090b;
   --app-ring: #f4f4f5;
+}
+
+/* A panel filled solid with the chosen highlight. Everything inside reads in
+   the highlight foreground: muted text too, since a softened shade misses AA
+   on mid-tone fills such as magenta. Tints of the foreground make the quiet
+   surfaces (progress tracks, icon buttons), and the focus ring takes the
+   foreground with the fill as its gap. Contrast is checked for every
+   highlight and theme in highlightInk.test.ts. */
+.highlight-fill {
+  --highlight-fill: var(--app-primary);
+  --highlight-on-fill: var(--app-highlight-foreground);
+  --app-card: var(--highlight-fill);
+  --app-background: var(--highlight-fill);
+  --app-border: var(--highlight-fill);
+  --app-foreground: var(--highlight-on-fill);
+  --app-card-foreground: var(--highlight-on-fill);
+  --app-muted-foreground: var(--highlight-on-fill);
+  --app-muted: color-mix(in srgb, var(--highlight-on-fill) 16%, var(--highlight-fill));
+  --app-primary-ink: var(--highlight-on-fill);
+  --app-primary-ink-hover: var(--highlight-on-fill);
+  --app-primary-text: var(--highlight-on-fill);
+  --app-ring: var(--highlight-on-fill);
+  color: var(--highlight-on-fill);
 }
 
 /* Text scale & density tokens (Area 04: Appearance) */

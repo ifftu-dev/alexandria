@@ -21,6 +21,7 @@ vi.mock('@/composables/useSkillBloom', () => ({
   useSkillBloom: () => ({ earned: () => null, aim: () => null, known: () => false, name: () => '' }),
 }))
 vi.mock('vue-router', () => ({
+  onBeforeRouteLeave: vi.fn(),
   useRouter: () => ({ push: mocks.push }),
 }))
 vi.mock('@/composables/useProfiles', () => ({
@@ -49,6 +50,8 @@ vi.mock('@/composables/useContentSync', () => ({
   }),
 }))
 vi.mock('@/composables/usePlatform', () => ({
+  currentPlatform: 'macos',
+  customizationPlatform: () => 'desktop',
   usePlatform: () => ({ isMobilePlatform: ref(false) }),
 }))
 vi.mock('@/composables/useAccountStatus', () => ({
@@ -202,6 +205,24 @@ describe('Home workspace filtering', () => {
     await flushPromises()
     expect(wrapper.find('[data-testid="home-add-samples"]').exists()).toBe(enabled)
     expect(mocks.invoke.mock.calls.some(([cmd]) => cmd === 'dev_seed_run')).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('shows zero credential confidence when the profile has active evidence', async () => {
+    const original = mocks.invoke.getMockImplementation()!
+    mocks.invoke.mockImplementation(async (cmd, args) => {
+      if (cmd === 'get_local_did') return 'did:fixture:learner'
+      if (cmd === 'list_derived_states') return [{ confidence: 0, active_evidence_count: 1 }]
+      return original(cmd, args)
+    })
+    const { default: Home } = await import('./Home.vue')
+    const wrapper = mount(Home, { global: { plugins: [buildI18n()], stubs: {
+      RouterLink: true, HomeInterviewCard: true, HomeLearningCard: true, InfoTip: true, DeveloperSeedsPanel: true,
+    } } })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="home-confidence"]').text()).toBe('0%')
+    expect(wrapper.get('[data-testid="home-widget-skill_progress"]').text())
+      .toContain('How strongly your credentials support the skills you’ve shown.')
     wrapper.unmount()
   })
 

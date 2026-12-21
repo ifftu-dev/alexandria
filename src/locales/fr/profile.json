@@ -55,6 +55,7 @@
   },
   "teaches": {
     "title": "Enseigne",
+    "avatarLink": "{instructor} (avatar)",
     "hint": "— a choisi d'enseigner ceci"
   },
   "publicSkillGraph": "Graphe de compétences public",

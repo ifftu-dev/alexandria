@@ -143,6 +143,8 @@
     "strongMatches": "पक्के मेल",
     "selectAll": "सभी चुनें",
     "possibleMatches": "संभावित मेल · {count}",
+    "alreadyHeld": "पहले से आपके कौशल में · {count}",
+    "heldSkill": "{name}, पहले से आपके कौशल में",
     "skillSearch": "कौशल खोजें…",
     "skillSearchYoung": "कुछ ऐसा खोजें जो आप कर सकते हैं…",
     "tapYoung": "जो आप पहले से कर सकते हैं, उस पर टैप करें",

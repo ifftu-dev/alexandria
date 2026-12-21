@@ -42,3 +42,5 @@ pub use policy::{
 };
 pub use registry::{Scope, SettingEntry, SettingKey, SettingValue};
 pub use store::{BulkResetOutcome, BulkResetSnapshotItem, BulkUndoOutcome, SettingsStore};
+
+pub(crate) use store::keeps_synced_default;

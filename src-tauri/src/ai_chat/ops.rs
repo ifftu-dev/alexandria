@@ -35,6 +35,13 @@ pub enum OpError {
     Goal(String),
     #[error("{}: that goal no longer exists", ChatErrorCode::NotFound)]
     GoalGone,
+    /// The course note store's error, already in the chat vocabulary.
+    #[error("{0}")]
+    Note(String),
+    #[error("{}: that note no longer exists", ChatErrorCode::NotFound)]
+    NoteGone,
+    #[error("{}: that course no longer exists", ChatErrorCode::NotFound)]
+    CourseGone,
     #[error("{}: model identifier is too long", ChatErrorCode::InvalidInput)]
     ModelIdTooLong,
     #[error("{}: unknown memory kind", ChatErrorCode::InvalidInput)]
@@ -190,6 +197,60 @@ pub(crate) fn attach_goal(
         &uuid::Uuid::new_v4().to_string(),
         thread_id,
         goal_id,
+        &label,
+        &now(),
+    )
+    .map_err(OpError::from)
+}
+
+pub(crate) fn attach_note(
+    conn: &Connection,
+    thread_id: &str,
+    note_id: &str,
+) -> Result<ChatBinding, OpError> {
+    gate(conn, Surface::ChatState)?;
+    let note = crate::course_notes::get_opt(conn, note_id)
+        .map_err(OpError::Note)?
+        .ok_or(OpError::NoteGone)?;
+    let label = note
+        .title
+        .clone()
+        .filter(|t| !t.trim().is_empty())
+        .or_else(|| note.element_title.clone())
+        .unwrap_or_else(|| "Note".to_string());
+    store::add_note_binding(
+        conn,
+        &uuid::Uuid::new_v4().to_string(),
+        thread_id,
+        &note.course_id,
+        &note.id,
+        &label,
+        &now(),
+    )
+    .map_err(OpError::from)
+}
+
+pub(crate) fn attach_notebook(
+    conn: &Connection,
+    thread_id: &str,
+    course_id: Option<&str>,
+) -> Result<ChatBinding, OpError> {
+    gate(conn, Surface::ChatState)?;
+    let scope = course_id.map(str::trim).filter(|s| !s.is_empty());
+    let (course_key, label) = match scope {
+        Some(cid) => {
+            let title = crate::course_notes::course_title(conn, cid)
+                .map_err(OpError::Note)?
+                .ok_or(OpError::CourseGone)?;
+            (cid.to_string(), format!("Notebook · {title}"))
+        }
+        None => (String::new(), "My Notebook".to_string()),
+    };
+    store::add_notebook_binding(
+        conn,
+        &uuid::Uuid::new_v4().to_string(),
+        thread_id,
+        &course_key,
         &label,
         &now(),
     )
@@ -480,6 +541,16 @@ mod tests {
                 "chat_attach_goal",
                 false,
                 Box::new(|| attach_goal(conn, "t", "g1").map(drop)),
+            ),
+            (
+                "chat_attach_note",
+                false,
+                Box::new(|| attach_note(conn, "t", "n1").map(drop)),
+            ),
+            (
+                "chat_attach_notebook",
+                false,
+                Box::new(|| attach_notebook(conn, "t", None).map(drop)),
             ),
             (
                 "chat_detach",

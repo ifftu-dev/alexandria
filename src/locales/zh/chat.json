@@ -64,7 +64,12 @@
     "removeHint": "移除后，它不会再随之后的消息发送。之前的消息和提供方已经收到的内容不会改变。",
     "attachLesson": "附上这节课",
     "goal": "目标 · {title}",
-    "attachGoal": "使用这个目标"
+    "attachGoal": "使用这个目标",
+    "note": "Note · {title}",
+    "notebook": "Notebook · {title}",
+    "notebookSection": "From your notebook",
+    "attachEntireNotebook": "Attach entire notebook",
+    "searchNotes": "Filter notes…"
   },
   "review": {
     "title": "发送前检查",

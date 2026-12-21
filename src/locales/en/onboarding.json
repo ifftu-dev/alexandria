@@ -143,6 +143,8 @@
     "strongMatches": "Strong matches",
     "selectAll": "Select all",
     "possibleMatches": "Possible matches · {count}",
+    "alreadyHeld": "Already in your skills · {count}",
+    "heldSkill": "{name}, already in your skills",
     "skillSearch": "Search skills…",
     "skillSearchYoung": "Find something you can do…",
     "tapYoung": "Tap what you can already do",

@@ -129,7 +129,8 @@
     "tutorModelId": "Model identifier",
     "tutorApiKey": "API key",
     "tutorKeyPrivacy": "Cloud keys stay in this profile's encrypted local database and are never published with the course.",
-    "reducedConfidenceNoCamera": "Caméra désactivée — les compétences obtenues ici auront une confiance moindre."
+    "reducedConfidenceNoCamera": "Caméra désactivée — les compétences obtenues ici auront une confiance moindre.",
+    "moreActions": "More lesson actions"
   },
   "notes": {
     "title": "Vos notes",
@@ -141,7 +142,28 @@
     "delete": "Supprimer",
     "deleteTitle": "Supprimer cette note ?",
     "deleteBody": "Elle est supprimée de ce cours sur tous vos appareils.",
-    "deleteFailed": "Impossible de supprimer cette note. Réessayez."
+    "deleteFailed": "Impossible de supprimer cette note. Réessayez.",
+    "drawerTitle": "Lesson notebook",
+    "courseCount": "{count} notes in this course",
+    "askAiCourse": "Ask AI",
+    "attachCourseToChat": "Attach course notes to AI chat",
+    "attachAllToChat": "Attach entire notebook to AI chat",
+    "attachToChat": "Attach to AI chat",
+    "openFullNotebook": "Full notebook",
+    "anchorWholeLesson": "Whole lesson",
+    "anchorSectionLabel": "Anchor to section",
+    "titlePlaceholder": "Note title (optional)",
+    "bodyPlaceholder": "Write a note anchored to this moment…",
+    "saveNote": "Save note",
+    "newNote": "New note",
+    "courseLabel": "Course",
+    "currentCourse": "Current course",
+    "emptyTitle": "No notes yet",
+    "emptyBody": "Capture key takeaways anchored to any video timestamp, section, or lesson.",
+    "jumpTimestamp": "Jump to timestamp",
+    "takeNote": "Take a note",
+    "noteAction": "Note",
+    "noteAt": "Note · {time}"
   },
   "package": {
     "unpackFailed": "Le reste de ce paquet n’a pas pu être décompressé ; la leçon s’est donc arrêtée : {error}"
@@ -199,7 +221,14 @@
     "noVoice": "Aucune voix locale disponible pour cette langue.",
     "privateAttempt": "Cet adulte ne recevra pas cette tentative.",
     "shorterTitle": "Raccourcis la description du dessin.",
-    "recallAloud": "Essaie de répondre à voix haute avant de rouvrir la leçon."
+    "recallAloud": "Essaie de répondre à voix haute avant de rouvrir la leçon.",
+    "subtitle": "All your notes across courses, video timestamps, and lesson sections.",
+    "tabAll": "All notes",
+    "tabVideo": "Video timestamps",
+    "tabSections": "Sections",
+    "filterCourse": "Filter by course",
+    "allCourses": "All courses",
+    "searchPlaceholder": "Search notes…"
   },
   "personalization": {
     "controlsButton": "Lecture et concentration",

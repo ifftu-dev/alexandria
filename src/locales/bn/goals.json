@@ -19,14 +19,10 @@
     "viewPath": "পথ দেখুন",
     "hidePath": "পথ লুকান",
     "addGoal": "Add a goal",
-    "addGoalTitle": "Add a goal",
-    "addGoalIntro": "Set a new learning goal — pick a curated role, exam or curriculum, or paste a job description.",
-    "updateSkillsTitle": "Add or change your skills",
-    "updateSkillsIntro": "Want to add or change any skills you already have?",
-    "updateSkillsSelfMade": "These are recorded as self-made claims unless we already have on-platform evidence for them.",
+    "editGoals": "লক্ষ্য সম্পাদনা করুন",
+    "updateKnown": "আপনি যা জানেন তা হালনাগাদ করুন",
     "skillsClaimed": "Added {count} skill | Added {count} skills",
     "done": "Done",
-    "goalAdded": "“{label}” এখন আপনার লক্ষ্যগুলোর একটি।",
     "goalRemoved": "“{label}” আপনার লক্ষ্যগুলো থেকে সরানো হয়েছে।",
     "goalSkill": "লক্ষ্য দক্ষতা: {name}",
     "goalSkillMore": "লক্ষ্য দক্ষতা: {name} +{count}"
@@ -49,5 +45,16 @@
     "noMatchingSkills": "কোনো মিলে যাওয়া দক্ষতা পাওয়া যায়নি — অন্য একটি বিবরণ চেষ্টা করুন।",
     "addAsGoal": "লক্ষ্য হিসেবে {count}টি দক্ষতা যোগ করুন | লক্ষ্য হিসেবে {count}টি দক্ষতা যোগ করুন",
     "noTemplates": "এই বিভাগে কোনো লক্ষ্যের বিকল্প নেই। অন্য বিভাগ বেছে নিন বা শেখার লক্ষ্য বর্ণনা করুন।"
+  },
+  "badge": {
+    "choose": "লক্ষ্যের ব্যাজ বেছে নিন",
+    "chooseFor": "{name}-এর জন্য ব্যাজ বেছে নিন",
+    "selected": "নির্বাচিত ব্যাজ",
+    "shuffle": "নতুন বিকল্প দেখান",
+    "shield": "ঢাল",
+    "pennant": "পতাকা",
+    "star": "তারকা প্রতীক",
+    "variant": "{family} বিকল্প {number}",
+    "saveError": "ব্যাজটি সংরক্ষণ করা যায়নি। আবার চেষ্টা করুন।"
   }
 }

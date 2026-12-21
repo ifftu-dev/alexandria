@@ -10,7 +10,11 @@ vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (s: string) => s, locale: ref(
 vi.mock('@/composables/useGuardian', () => ({ useGuardian: () => ({
   guardians: ref([]), loaded: ref(true), refreshLinks: vi.fn(),
 }) }))
-vi.mock('@/composables/useProfiles', () => ({ useProfiles: () => ({ activeProfile: ref(null) }) }))
+vi.mock('@/composables/useProfiles', () => ({
+  useProfiles: () => ({ activeProfile: ref(null) }),
+  onProfileReady: vi.fn(),
+  onProfileLocked: vi.fn(),
+}))
 describe('my notebook', () => {
   it('reopens the saved lesson and retires a private question without sharing it', async () => {
     const question = { id: 'fern', course_id: 'plants', element_id: 'leaves', lesson_title: 'Leaves', question_text: 'How does the leaf unfold?' }

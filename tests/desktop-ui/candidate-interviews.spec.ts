@@ -66,6 +66,7 @@ for (const theme of ['light', 'dark'] as const) {
         await open(page, `&theme=${theme}&path=/home`)
         await expect(page.getByText('Home route')).toBeVisible()
         await page.getByRole('button', { name: /^Account menu for/ }).click()
+        await page.getByRole('button', { name: 'More tools' }).click()
         await page.getByRole('button', { name: 'Interviews', exact: true }).click()
         await expect(page.getByRole('heading', { level: 1, name: 'Interviews' })).toBeVisible()
         expect(await path(page)).toBe('/my-interviews')

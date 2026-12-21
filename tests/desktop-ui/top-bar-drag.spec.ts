@@ -66,7 +66,7 @@ for (const theme of ['light', 'dark']) {
     await expect(bar.getByRole('button', { name: new RegExp('Current theme: ' + otherTheme, 'i') })).toBeVisible()
 
     await bar.getByRole('button', { name: /Account menu/ }).click()
-    const profile = page.getByRole('button', { name: 'My Profile', exact: true })
+    const profile = page.getByTestId('menu-profile')
     await expect(bar.locator('[data-tauri-drag-region="false"]').filter({ has: profile })).toBeVisible()
     await profile.click()
     await expect(page).toHaveURL(/#\/profile$/)

@@ -20,6 +20,7 @@ import PersonhoodLabPanel from '@/components/settings/PersonhoodLabPanel.vue'
 import { BirthdateInput } from '@/components/ui'
 import ProfileAvatar from '@/components/profile/ProfileAvatar.vue'
 import OnboardingGoalsStep from '@/components/onboarding/OnboardingGoalsStep.vue'
+import { ageFromBirthdate, isYoungAge } from '@/components/goals/goalOptions'
 import type { UnlistenFn } from '@tauri-apps/api/event'
 import type { AccountRole, Avatar } from '@/types'
 import { errorMessage } from '@/utils/errorMessage'
@@ -135,17 +136,7 @@ const roleCards = computed<{ id: AccountRole; title: string; desc: string; icon:
   },
 ])
 
-const BIRTHDATE_RE = /^\d{4}-\d{2}-\d{2}$/
-const ageYears = computed<number | null>(() => {
-  if (!BIRTHDATE_RE.test(birthdate.value)) return null
-  const born = new Date(`${birthdate.value}T00:00:00Z`)
-  if (Number.isNaN(born.getTime())) return null
-  const now = new Date()
-  let age = now.getUTCFullYear() - born.getUTCFullYear()
-  const monthDay = (d: Date) => (d.getUTCMonth() + 1) * 100 + d.getUTCDate()
-  if (monthDay(now) < monthDay(born)) age -= 1
-  return age
-})
+const ageYears = computed<number | null>(() => ageFromBirthdate(birthdate.value))
 const birthdateValid = computed(() => {
   const a = ageYears.value
   return a !== null && a >= 0 && a <= 120 && new Date(`${birthdate.value}T00:00:00Z`) <= new Date()
@@ -154,7 +145,7 @@ const birthdateValid = computed(() => {
 // instructor or a parent no less than a learner with nothing added.
 const isMinor = computed(() => ageYears.value !== null && ageYears.value < 18)
 // Under-13s get the young goals step: school work, skills to tap, a report card.
-const isYoungLearner = computed(() => ageYears.value !== null && ageYears.value < 13)
+const isYoungLearner = computed(() => isYoungAge(ageYears.value))
 const phone = usePhoneLayout()
 const mnemonic = ref('')
 const importMnemonic = ref('')

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // One skill's Bloom level as six steps (Remember … Create). Earned steps are
 // filled, the current level is filled, taller and ringed, later steps are
-// hollow, and the skill's aim is dashed while the learner is below it. The
+// hollow, and the skill's aim is dashed while the learner is below it (on
+// goals, a hollow step with a solid highlight border instead). The
 // level is always named in text, so nothing depends on colour. With `probe`
 // the same steps show the level an interview panel will probe instead of
 // one the learner earned.
@@ -18,7 +19,9 @@ const props = withDefaults(defineProps<{
   size?: 'sm' | 'md'
   /** `earned` is the level a panel probes, not one the learner holds. */
   probe?: boolean
-}>(), { aim: null, size: 'md', probe: false })
+  /** `highlight` draws the aim as a hollow step with a solid highlight border (goal cards). */
+  aimMarker?: 'dashed' | 'highlight'
+}>(), { aim: null, size: 'md', probe: false, aimMarker: 'dashed' })
 
 const { t } = useI18n()
 const total = BLOOM_ORDER.length
@@ -47,7 +50,13 @@ const label = computed(() => {
 </script>
 
 <template>
-  <span class="bloom-steps" :class="[`bloom-steps--${size}`, { 'bloom-steps--none': earnedRank === null }]" role="img" :aria-label="label" data-bloom-steps>
+  <span
+    class="bloom-steps"
+    :class="[`bloom-steps--${size}`, { 'bloom-steps--none': earnedRank === null, 'bloom-steps--aim-highlight': aimMarker === 'highlight' }]"
+    role="img"
+    :aria-label="label"
+    data-bloom-steps
+  >
     <span class="bloom-steps__track" aria-hidden="true">
       <i v-for="step in steps" :key="step.level" :class="{ on: step.on, current: step.current, aim: step.aim }" />
     </span>
@@ -88,6 +97,10 @@ const label = computed(() => {
 .bloom-steps__track i.current { height: 11px; box-shadow: 0 0 0 2px color-mix(in srgb, var(--bloom-on) 30%, transparent); }
 .bloom-steps--sm .bloom-steps__track i.current { height: 10px; }
 .bloom-steps__track i.aim { border-style: dashed; border-color: currentColor; }
+/* Goals: the aim stays hollow, outlined solid in the readable highlight ink.
+   Earned steps are filled and the current one is taller and ringed. */
+.bloom-steps--aim-highlight .bloom-steps__track i.aim { border: 2px solid var(--app-primary-ink); }
+.bloom-steps--sm.bloom-steps--aim-highlight .bloom-steps__track i.aim { border-width: 1.5px; }
 .bloom-steps__name {
   display: inline-flex;
   align-items: baseline;
@@ -105,4 +118,5 @@ const label = computed(() => {
 .bloom-steps__of { font-size: 11px; color: var(--bloom-muted); font-variant-numeric: tabular-nums; }
 .bloom-steps--sm .bloom-steps__of { font-size: 10px; }
 .bloom-steps__aim { font-size: 11px; color: var(--bloom-muted); border-bottom: 1px dashed var(--bloom-hollow); }
+.bloom-steps--aim-highlight .bloom-steps__aim { border-bottom: 1px solid var(--app-primary-ink); }
 </style>

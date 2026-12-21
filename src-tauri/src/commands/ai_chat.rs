@@ -181,6 +181,33 @@ pub async fn chat_attach_goal(
     .await
 }
 
+/// Attaches a single learner note from their notebook as chat context.
+#[tauri::command]
+pub async fn chat_attach_note(
+    state: State<'_, AppState>,
+    thread_id: String,
+    note_id: String,
+) -> Result<ChatBinding, String> {
+    with_conn(&state, "chat.attach-note", move |conn| {
+        ops::attach_note(conn, &thread_id, &note_id).map_err(|e| e.to_string())
+    })
+    .await
+}
+
+/// Attaches the learner's entire notebook (or all notes for a single course
+/// when `course_id` is given) as chat context.
+#[tauri::command]
+pub async fn chat_attach_notebook(
+    state: State<'_, AppState>,
+    thread_id: String,
+    course_id: Option<String>,
+) -> Result<ChatBinding, String> {
+    with_conn(&state, "chat.attach-notebook", move |conn| {
+        ops::attach_notebook(conn, &thread_id, course_id.as_deref()).map_err(|e| e.to_string())
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn chat_detach(
     state: State<'_, AppState>,

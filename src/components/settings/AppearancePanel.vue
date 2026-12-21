@@ -87,7 +87,7 @@ function fontScaleLabel(s: UiFontScale): string {
         <!-- Theme -->
         <div class="space-y-2">
           <span class="block text-sm font-medium text-foreground">{{ t('settings.personalization.themeTitle') }}</span>
-          <div class="grid grid-cols-3 gap-2">
+          <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
             <button
               v-for="opt in THEME_OPTIONS"
               :key="opt"
@@ -136,12 +136,12 @@ function fontScaleLabel(s: UiFontScale): string {
             <span class="text-sm font-medium text-foreground">{{ t('settings.appearance.densityLabel') }}</span>
             <span class="text-[11px] text-muted-foreground">{{ t('settings.appearance.densityHint') }}</span>
           </div>
-          <div class="grid grid-cols-3 gap-2">
+          <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
             <button
               v-for="d in UI_DENSITIES"
               :key="d"
               type="button"
-              class="pressable rounded-lg border px-3 py-2 text-xs font-medium transition-colors"
+              class="pressable rounded-lg border [overflow-wrap:anywhere] px-3 py-2 text-xs font-medium transition-colors"
               :class="density === d
                 ? 'border-primary bg-primary/10 text-primary-text'
                 : 'border-border bg-background text-muted-foreground hover:text-foreground'"
@@ -157,12 +157,12 @@ function fontScaleLabel(s: UiFontScale): string {
         <!-- Font scale -->
         <div class="space-y-2">
           <span class="block text-sm font-medium text-foreground">{{ t('settings.appearance.fontScaleLabel') }}</span>
-          <div class="grid grid-cols-4 gap-2">
+          <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
             <button
               v-for="s in UI_FONT_SCALES"
               :key="s"
               type="button"
-              class="pressable rounded-lg border px-2.5 py-2 text-xs font-medium transition-colors"
+              class="pressable rounded-lg border [overflow-wrap:anywhere] px-2.5 py-2 text-xs font-medium transition-colors"
               :class="fontScale === s
                 ? 'border-primary bg-primary/10 text-primary-text'
                 : 'border-border bg-background text-muted-foreground hover:text-foreground'"

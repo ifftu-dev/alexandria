@@ -2,8 +2,8 @@
 // two-way ref that reads the default whenever its setting is missing or holds
 // anything unknown. The backend holds each key to its listed values.
 //
-// - `ui.home_card_layout`: phone Home cards side by side in a row (default)
-//   or stacked full width. Desktop keeps its grid.
+// - Home cards in a row (default) or stacked full width. Mobile and narrow
+//   desktop windows use independent preferences.
 // - `ui.cover_progress_color`: the progress bar on a cover in cover gold
 //   (default) or the app accent.
 // - `ui.chat_entry`: where chat opens from on a phone: a raised centre tab
@@ -13,7 +13,8 @@
 
 import { computed, type ComputedRef, type WritableComputedRef } from 'vue'
 
-import { useSetting } from './useSettings'
+import { useSetting, useSettings } from './useSettings'
+import { customizationPlatform } from './usePlatform'
 
 export const HOME_CARD_LAYOUTS = ['row', 'stacked'] as const
 export type HomeCardLayout = typeof HOME_CARD_LAYOUTS[number]
@@ -36,7 +37,18 @@ function choice<T extends string>(key: string, values: readonly T[], fallback: T
 }
 
 export function useHomeCardLayout(): WritableComputedRef<HomeCardLayout> {
-  return choice('ui.home_card_layout', HOME_CARD_LAYOUTS, 'row')
+  const key = `ui.home_card_layout_${customizationPlatform()}`
+  const { byKey } = useSettings()
+  const setting = useSetting<HomeCardLayout>(key)
+  const legacy = useSetting<HomeCardLayout>('ui.home_card_layout')
+  return computed<HomeCardLayout>({
+    get: () => {
+      const entry = byKey.value.get(key)
+      const value = entry && !entry.is_default ? setting.ref.value : legacy.ref.value
+      return value === 'stacked' ? 'stacked' : 'row'
+    },
+    set: (value) => { void setting.set(value) },
+  })
 }
 
 export function useCoverProgressColor(): WritableComputedRef<CoverProgressColor> {

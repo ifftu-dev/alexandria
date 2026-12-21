@@ -105,13 +105,17 @@
       "wifiTitle": "Waiting for Wi-Fi",
       "wifiBody": "{name} needs to download ({size}).",
       "downloadNow": "Download now",
+      "unavailableTitle": "Plugin files unavailable",
+      "unavailableBody": "The files for this activity could not be downloaded. Try again later.",
       "offlineTitle": "Connect to the internet",
       "offlineBody": "This activity needs to download first ({size}). It starts by itself once you're online.",
       "spaceTitle": "Not enough space",
       "spaceBody": "{name} needs {size}. Free up {needed} more on this device, then try again.",
       "tryAgain": "Try again",
       "updating": "A new version of this activity is downloading. You can keep going.",
-      "practiceOnly": "Practice only: this activity is updating, so this result won't count towards a credential yet."
+      "practiceOnly": "Practice only: this activity is updating, so this result won't count towards a credential yet.",
+      "unavailableTitle": "Couldn't download {name}",
+      "unavailableBody": "The plugin source is temporarily unreachable. Try again in a moment."
     }
   },
   "settingsPage": {

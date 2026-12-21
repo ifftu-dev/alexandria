@@ -38,7 +38,7 @@ test('Home\'s continue card and resume hero open the last lesson', async ({ page
   await expect(page).toHaveURL(/#\/learn\/course-sorting\?element=reading-3$/)
 
   await navigateShell(page, '/home')
-  await page.getByRole('button', { name: /Resume course/ }).click()
+  await page.getByRole('link', { name: 'Resume course', exact: true }).click()
   await expect(lesson(page, 'Merge sort')).toBeVisible()
   await expect(page).toHaveURL(/#\/learn\/course-sorting\?element=reading-3$/)
 })

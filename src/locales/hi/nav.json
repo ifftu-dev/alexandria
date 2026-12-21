@@ -35,7 +35,7 @@
     "goalsDesc": "सीखने के लक्ष्य और कौशल मार्ग ट्रैक करें।",
     "coursesDesc": "कोर्स और ट्यूटोरियल ब्राउज़ करें और जारी रखें।",
     "classroomsDesc": "कक्षाओं में शामिल हों और सहपाठियों के साथ सहयोग करें।",
-    "tutoringDesc": "लाइव ट्यूशन सत्र और कार्यालय समय।",
+    "tutoringDesc": "ट्यूशन सत्र और कार्यालय समय।",
     "homeDesc": "आपका लर्निंग डैशबोर्ड और अगले कदम।",
     "credentialsDesc": "अपने सत्यापित प्रमाण-पत्र देखें और साझा करें।",
     "notificationsDesc": "अपठित अलर्ट, निमंत्रण और अपडेट।",
@@ -63,7 +63,7 @@
     "skillsIncludedHint": "कौशल और प्रमाण-पत्र आपके लक्ष्य हब का हिस्सा हैं।"
   },
   "sections": {
-    "liveTutoring": "लाइव ट्यूशन",
+    "liveTutoring": "ट्यूशन",
     "classrooms": "कक्षाएँ",
     "skillGraph": "कौशल ग्राफ़",
     "viewAllSessions": "सभी सत्र देखें",
@@ -107,15 +107,13 @@
     "ariaLabel": "वर्तमान थीम: {theme}। बदलने के लिए टैप करें।",
     "light": "लाइट",
     "dark": "डार्क",
-    "system": "सिस्टम"
+    "system": "सिस्टम",
+    "label": "थीम"
   },
   "userMenu": {
     "ariaLabel": "{name} के लिए खाता मेनू",
     "defaultName": "आप",
     "anonymous": "गुमनाम",
-    "onThisDevice": "इस डिवाइस पर",
-    "roleInstructor": "प्रशिक्षक",
-    "roleInstructorLearner": "प्रशिक्षक · शिक्षार्थी मोड",
     "myProfile": "मेरी प्रोफ़ाइल",
     "interviews": "साक्षात्कार",
     "myLearning": "मेरी पढ़ाई",
@@ -126,8 +124,15 @@
     "sentinel": "Sentinel",
     "community": "समुदाय",
     "settings": "सेटिंग्स",
-    "switchUser": "उपयोगकर्ता बदलें",
-    "lockAccount": "खाता लॉक करें",
-    "helpSafety": "सहायता और सुरक्षा"
+    "helpSafety": "सहायता और सुरक्षा",
+    "moreTools": "और टूल",
+    "lockSwitchUser": "लॉक करें और उपयोगकर्ता बदलें"
+  },
+  "tabs": {
+    "home": "होम",
+    "children": "बच्चे",
+    "tutoring": "ट्यूशन",
+    "classes": "कक्षाएँ",
+    "skills": "कौशल"
   }
 }

@@ -23,8 +23,8 @@ for (const viewport of PHONES) {
       // Tab roots carry no Back; Skill Graph, and Goals while the raised Ask
       // tab holds its place, sit behind More, so they read as deep pages.
       for (const [path, title, deep] of [
-        ['/home', 'Home', false], ['/goals', 'Your Goals', true], ['/tutoring', 'Live Tutoring', false],
-        ['/classrooms', 'Classrooms', false], ['/more', 'More', false],
+        ['/home', 'Home', false], ['/goals', 'Your Goals', true], ['/tutoring', 'Tutoring', false],
+        ['/classrooms', 'Classes', false], ['/more', 'More', false],
         ['/skills', 'Skills', true], ['/courses/course-sorting', 'Sorting algorithms', true],
       ] as const) {
         await navigateShell(page, path)
@@ -50,18 +50,19 @@ for (const viewport of PHONES) {
       await bar.getByRole('button', { name: 'Go back' }).click()
       await expect(bar.getByRole('heading', { name: 'Home' })).toBeVisible()
       const forward = bar.getByRole('button', { name: 'Go forward' })
-      const picker = bar.getByRole('combobox', { name: /Current theme/ })
-      const alpha = bar.getByText('Alpha', { exact: true }).filter({ visible: true })
+      const themes = bar.getByRole('group', { name: 'Theme' })
       await expect(forward).toBeHidden()
-      await expect(picker).toBeHidden()
-      await expect(alpha).toBeHidden()
+      await expect(themes).toBeHidden()
       await bar.getByRole('button', { name: /Account menu/ }).click()
-      await expect(alpha).toBeVisible()
-      await expect(picker).toHaveValue(theme)
-      const next = theme === 'light' ? 'dark' : 'light'
-      await picker.selectOption(next)
-      await expect(picker).toHaveValue(next)
-      await expect.poll(() => page.locator('html').evaluate(el => el.classList.contains('dark'))).toBe(next === 'dark')
+      const current = theme === 'light' ? 'Light' : 'Dark'
+      const next = theme === 'light' ? 'Dark' : 'Light'
+      await expect(themes.getByRole('button', { name: current })).toHaveAttribute('aria-pressed', 'true')
+      // Picking a theme applies it at once and leaves the menu open.
+      await themes.getByRole('button', { name: next }).click()
+      await expect(themes.getByRole('button', { name: next })).toHaveAttribute('aria-pressed', 'true')
+      await expect(themes.getByRole('button', { name: current })).toHaveAttribute('aria-pressed', 'false')
+      await expect.poll(() => page.locator('html').evaluate(el => el.classList.contains('dark'))).toBe(next === 'Dark')
+      await expect(themes).toBeVisible()
       await forward.click()
       await expect(bar.getByRole('heading', { name: 'Sorting algorithms' })).toBeVisible()
     })
@@ -105,21 +106,27 @@ async function expectSingleRow(items: Locator[], width: number) {
   }
 }
 
-test('instructor badge and truncated course title share a row at default and 200% text', async ({ page }) => {
+test('instructor mode uses avatar ring while truncated course title shares a row at default and 200% text', async ({ page }) => {
   const viewport = PHONES[1]
   await openShell(page, '/courses/course-sorting', { viewport, instructor: true })
   const bar = appTopBar(page)
   const title = bar.getByRole('heading', { name: 'Sorting algorithms' })
-  const badge = bar.getByText('Instructor', { exact: true }).filter({ visible: true })
+  const badge = bar.locator('.topbar-mode-badge')
   const [back, search, bell, avatar] = await bar.getByRole('button').all()
+  await expect(badge).toBeHidden()
+  await expect(avatar!).toHaveClass(/user-avatar-btn--instructor/)
   for (const size of [100, 200]) {
     await page.evaluate(size => { document.documentElement.style.fontSize = size + '%' }, size)
-    await expectSingleRow([back!, title, badge, search!, bell!, avatar!], viewport.width)
+    await expectSingleRow([back!, title, search!, bell!, avatar!], viewport.width)
     await expect(title).toHaveCSS('text-overflow', 'ellipsis')
     await expect(title).toHaveCSS('white-space', 'nowrap')
-    expect(await title.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true)
-    if (size === 200) expect((await box(bar))!.height).toBeGreaterThan(48)
+    if (size === 200) {
+      expect(await title.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true)
+      expect((await box(bar))!.height).toBeGreaterThan(48)
+    }
   }
+  await avatar!.click()
+  await expect(bar.getByText('Instructor', { exact: true }).filter({ visible: true })).toBeVisible()
 })
 
 test('Urdu places Back at the right and the translation notice below the phone bar', async ({ page }) => {
@@ -143,4 +150,15 @@ test('desktop keeps Forward, theme and Alpha in the bar', async ({ page }) => {
   await expect(bar.getByText('Alpha', { exact: true })).toBeVisible()
   await bar.getByRole('button', { name: /Current theme/ }).click()
   await expect(bar.getByRole('option', { name: 'Dark' })).toBeVisible()
+})
+
+test('phone presence dot is pinned to the avatar corner', async ({ page }) => {
+  await openShell(page, '/home', { viewport: PHONES[0] })
+  const account = appTopBar(page).getByRole('button', { name: /Account menu/ })
+  const dot = account.getByTestId('own-presence-dot')
+  await expect(dot).toBeVisible()
+  const avatar = (await box(account.locator('.profile-avatar')))!
+  const indicator = (await box(dot))!
+  expect(indicator.right - avatar.right).toBeCloseTo(2, 0)
+  expect(indicator.bottom - avatar.bottom).toBeCloseTo(2, 0)
 })

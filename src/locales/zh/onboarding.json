@@ -143,6 +143,8 @@
     "strongMatches": "高度匹配",
     "selectAll": "全选",
     "possibleMatches": "可能匹配 · {count}",
+    "alreadyHeld": "已在你的技能中 · {count}",
+    "heldSkill": "{name}，已在你的技能中",
     "skillSearch": "搜索技能…",
     "skillSearchYoung": "找找你会做的事…",
     "tapYoung": "点选你已经会做的",

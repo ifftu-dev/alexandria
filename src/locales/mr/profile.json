@@ -55,6 +55,7 @@
   },
   "teaches": {
     "title": "शिकवते",
+    "avatarLink": "{instructor} (अवतार)",
     "hint": "— ही शिकवण्याचे निवडले"
   },
   "publicSkillGraph": "सार्वजनिक कौशल्य आलेख",

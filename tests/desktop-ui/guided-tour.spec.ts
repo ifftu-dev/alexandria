@@ -56,6 +56,7 @@ for (const [width, height, theme] of [[360, 800, 'light'], [1280, 860, 'dark']] 
 
     // Replay from the profile menu, close with Esc.
     await page.getByRole('button', { name: /Account menu for/ }).click()
+    await page.getByRole('button', { name: 'More tools' }).click()
     await page.getByRole('button', { name: 'How Alexandria works' }).click()
     await expect(card).toContainText('1 of 7')
     await page.keyboard.press('Escape')

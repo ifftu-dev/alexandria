@@ -19,14 +19,10 @@
     "viewPath": "Ver camino",
     "hidePath": "Ocultar camino",
     "addGoal": "Add a goal",
-    "addGoalTitle": "Add a goal",
-    "addGoalIntro": "Set a new learning goal — pick a curated role, exam or curriculum, or paste a job description.",
-    "updateSkillsTitle": "Add or change your skills",
-    "updateSkillsIntro": "Want to add or change any skills you already have?",
-    "updateSkillsSelfMade": "These are recorded as self-made claims unless we already have on-platform evidence for them.",
+    "editGoals": "Editar metas",
+    "updateKnown": "Actualizar lo que sabes",
     "skillsClaimed": "Added {count} skill | Added {count} skills",
     "done": "Done",
-    "goalAdded": "«{label}» ya es una de tus metas.",
     "goalRemoved": "Se quitó «{label}» de tus metas.",
     "goalSkill": "Habilidad objetivo: {name}",
     "goalSkillMore": "Habilidades objetivo: {name} +{count}"
@@ -49,5 +45,16 @@
     "noMatchingSkills": "No se encontraron habilidades coincidentes: prueba con otra descripción.",
     "addAsGoal": "Añadir {count} habilidad como meta | Añadir {count} habilidades como meta",
     "noTemplates": "No hay opciones de objetivos en esta categoría. Prueba otra categoría o describe un objetivo de aprendizaje."
+  },
+  "badge": {
+    "choose": "Elegir insignia de la meta",
+    "chooseFor": "Elegir insignia para {name}",
+    "selected": "Insignia seleccionada",
+    "shuffle": "Mezclar",
+    "shield": "Escudo",
+    "pennant": "Banderín",
+    "star": "Emblema estrellado",
+    "variant": "{family}, variante {number}",
+    "saveError": "No se pudo guardar la insignia. Inténtalo de nuevo."
   }
 }

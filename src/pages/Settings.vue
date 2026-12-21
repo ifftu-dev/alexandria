@@ -1120,9 +1120,9 @@ function onSectionClick(s: SectionMeta) {
 
                 <!-- ──────────── Personalization ──────────── -->
                 <template v-else-if="activeSection === 'personalization'">
-                  <AppearancePanel />
+                  <AppearancePanel data-settings-group="appearance" class="scroll-mt-4" />
 
-                  <div>
+                  <div data-settings-group="language" class="scroll-mt-4">
                     <h4 class="settings-group-title">{{ t('common.language.label') }}</h4>
                     <LanguageSelector />
                   </div>
@@ -1136,7 +1136,7 @@ function onSectionClick(s: SectionMeta) {
                   <WorkspacesPanel />
 
                   <div data-settings-group="learning" class="scroll-mt-4 space-y-3">
-                    <h4 class="settings-group-title">{{ t('learn.reader.modalTitle') }}</h4>
+                    <h4 class="settings-group-title">{{ t('learn.personalization.modalTitle') }}</h4>
                     <div class="rounded-xl border border-border bg-card p-4 flex flex-wrap items-center justify-between gap-3">
                       <div class="min-w-0">
                         <p class="text-sm font-medium text-foreground">{{ t('learn.planner.title') }}</p>

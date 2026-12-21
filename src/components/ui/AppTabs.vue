@@ -11,6 +11,7 @@ interface Tab {
 interface Props {
   tabs: Tab[]
   modelValue: string
+  idPrefix?: string
   /** `underline` draws a page-level tab bar with pill counts. */
   variant?: 'segmented' | 'underline'
 }
@@ -71,7 +72,7 @@ function revealSelected() {
   else if (at.right > box.right - margin) shift = at.right - box.right + margin
   if (shift) scroller.scrollBy({ left: shift, behavior: reduced.value ? 'auto' : 'smooth' })
 }
-watch(() => props.modelValue, () => { void nextTick(revealSelected) })
+watch([() => props.modelValue, () => props.tabs], () => { void nextTick(revealSelected) })
 onMounted(revealSelected)
 </script>
 
@@ -82,6 +83,8 @@ onMounted(revealSelected)
       :key="tab.key"
       type="button"
       role="tab"
+      :id="idPrefix ? `${idPrefix}-tab-${tab.key}` : undefined"
+      :aria-controls="idPrefix ? `${idPrefix}-panel-${tab.key}` : undefined"
       :data-tab="tab.key"
       class="tab pressable"
       :class="{ 'tab-active': modelValue === tab.key }"

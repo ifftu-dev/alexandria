@@ -14,12 +14,12 @@
     },
     "items": {
       "goal": "目标",
-      "joinClassroom": "加入课堂",
+      "joinClassroom": "加入班级",
       "joinTutoring": "加入辅导课",
       "discussion": "讨论",
       "course": "课程",
       "tutorial": "教程",
-      "classroom": "课堂",
+      "classroom": "班级",
       "tutoringSession": "辅导课",
       "proposal": "提案"
     }
@@ -36,6 +36,11 @@
       "pick": "换一个新的用户名 →"
     },
     "hero": {
+      "previousSlide": "上一门课",
+      "nextSlide": "下一门课",
+      "resumeLesson": "继续课时 · {title}",
+      "lastActivity": "上次学习：{when}",
+      "position": "{current} / {total}",
       "resumeEyebrow": "从上次停下的地方继续",
       "resumeTitleFallback": "你的课程",
       "resumeCta": "继续课程",
@@ -52,19 +57,62 @@
       "pathCta": "查看你的目标",
       "next": "下一节：{title}（{length}）"
     },
+    "metrics": {
+      "details": "详情",
+      "lastWeekEstimate": "上周（估算）",
+      "skillsEarned": "已获得的技能",
+      "partialEstimate": "部分估算",
+      "noComparison": "暂无周对比",
+      "title": "学习指标",
+      "confidenceTitle": "凭证平均置信度",
+      "evidenceExplanation": "反映你的凭证对你已展现技能的支持程度。",
+      "noEvidence": "添加凭证，或完成可提供技能证据的课程以获得凭证。",
+      "confidenceUnavailable": "暂时无法获取凭证置信度。",
+      "reviewEvidence": "查看技能证据",
+      "weeklyTitle": "预计学习时长（小时）",
+      "weeklyEstimate": "根据已完成课节的时长估算，可能与实际学习时间不同。",
+      "change": "较前一周 {change}",
+      "noActivity": "这两周没有完成任何课节。",
+      "newHistory": "学习记录从这段时间的中途开始。",
+      "partial": "部分课节记录缺失。总时长只包含可估算的部分。",
+      "unavailable": "暂时无法获取学习时长。",
+      "noDailyData": "无数据"
+    },
     "stats": {
       "teaching": "教学影响力",
+      "teachingTipLabel": "关于教学影响力",
+      "teachingTipText": "与你的教学相关的声誉分数总和。",
       "learning": "学习影响力",
-      "skills": "已证明技能",
-      "confidence": "置信度",
-      "teachingTipLabel": "什么是教学影响力？",
-      "teachingTipText": "你通过教学赢得的信誉——学习者从你的课程和教程中获得的凭证的加权价值。",
-      "learningTipLabel": "什么是学习影响力？",
-      "learningTipText": "你作为学习者赢得的信誉——你通过完成课程获得的凭证的加权价值。",
-      "skillsTipLabel": "已证明技能是什么意思？",
-      "skillsTipText": "在你的档案中至少有一份凭证支撑的不同技能。",
-      "confidenceTipLabel": "什么是置信度？",
-      "confidenceTipText": "你的技能有多少证据支撑，取所有技能的平均值。来自更多独立签发方的更多凭证会提高它；仅靠你自己签发的测试无法提高它。"
+      "learningTipLabel": "关于学习影响力",
+      "learningTipText": "与你的学习相关的声誉分数总和。",
+      "skills": "已证实的技能",
+      "skillsTipLabel": "关于已证实的技能",
+      "skillsTipText": "你的技能图谱中包含的技能数量。",
+      "confidence": "平均置信度",
+      "confidenceTipLabel": "关于平均置信度",
+      "confidenceTipText": "根据凭证提供的证据，对你的各项技能评估所得的平均置信度。",
+      "skillsHeading": "技能与佐证",
+      "skillGraphCta": "技能图谱 →",
+      "skillsProvenMeta": "项已证明技能 · {public} 项公开 | 项已证明技能 · {public} 项公开",
+      "noSkillsYet": "尚无已证明技能",
+      "skillsEmptyHint": "完成一门课程以获得你的第一项技能",
+      "backingEmpty": "自验证和外部凭证会显示在这里",
+      "selfVerified": "仅自验证",
+      "addIssuerHint": "添加独立签发方",
+      "backedPct": "{value}% 佐证",
+      "allSkillsBacked": "已获独立签发方佐证 | 全部 {count} 项技能已获佐证",
+      "someSkillsBacked": "{backed}/{total} 项技能已获佐证",
+      "reputationHeading": "声誉影响力",
+      "reputationCta": "声誉 →",
+      "learningShort": "学习",
+      "teachingShort": "教学",
+      "credentialsCount": "{count} 份凭证 | {count} 份凭证",
+      "learnersCount": "{count} 位学习者 | {count} 位学习者",
+      "teachingNotYet": "暂无",
+      "publishCourseCta": "发布课程 →",
+      "weightedCredit": "凭证加权信誉",
+      "totalStanding": "总计 {total}",
+      "learnerStanding": "学习者声誉"
     },
     "goals": {
       "title": "你的目标",
@@ -101,6 +149,16 @@
     },
     "diag": {
       "read": "查看诊断信息"
+    },
+    "sections": {
+      "title": "首页版块",
+      "metrics": "学习指标",
+      "hint": "拖动手柄或使用箭头移动版块。版块顺序会在同类设备（桌面端或移动端）之间同步。",
+      "moved": "已将{name}移至第 {position} 位，共 {total} 个版块。",
+      "resetDone": "已恢复默认版块顺序。",
+      "saveError": "无法保存版块顺序，请重试。",
+      "widgetOrderHint": "首页版块采用默认顺序时，才会应用小组件顺序。",
+      "phoneCardLayout": "窄屏卡片布局"
     },
     "layout": {
       "label": "卡片布局",
@@ -309,7 +367,7 @@
     },
     "categories": {
       "heading": "按个人资料分类同步",
-      "subtitle": "选择此个人资料下哪些偏好和学习类别可在已配对设备间同步。授权、密钥和设备布局绝不同步。",
+      "subtitle": "选择此个人资料下要在已配对设备之间同步的偏好和学习类别。启用布局同步后，桌面端布局会同步到已配对的桌面设备，移动端布局会同步到已配对的移动设备。授权、秘密信息和仅限单台设备的布局永不同步。",
       "neverSynced": "永不同步：保险库密钥、助记词、API 密钥、组织或助手授权、监护人链接以及仅限本设备的布局。",
       "appearance": {
         "label": "外观与媒体",
@@ -321,7 +379,7 @@
       },
       "learning": {
         "label": "学习进度与目标",
-        "desc": "课程报名、课时进度、书签、笔记、目标、学习与阅读偏好、工作区、课堂、教师视图和自动化规则"
+        "desc": "课程报名、课时进度、书签、笔记、目标、学习与阅读偏好、工作区、班级、教师视图和自动化规则"
       },
       "notifications": {
         "label": "通知",

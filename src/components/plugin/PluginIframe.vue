@@ -183,15 +183,19 @@ onBeforeUnmount(() => {
   teardown()
 })
 
-// Re-initialize the channel every time the plugin CID or entry changes.
+// Re-initialize the channel every time the plugin CID, entry, or granted
+// permissions policy changes (changing `allow` remounts the iframe, so any
+// prior setup progress overlay must clear immediately).
 watch(
-  () => `${props.pluginCid}|${props.entry}`,
+  () => `${props.pluginCid}|${props.entry}|${allowAttribute.value}`,
   () => {
     teardown()
+    emit('progress', null)
   },
 )
 
 function onIframeLoad() {
+  emit('progress', null)
   try {
     const w = window as unknown as { __TAURI_INTERNALS__?: unknown }
     if (w.__TAURI_INTERNALS__) {

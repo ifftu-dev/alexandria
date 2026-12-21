@@ -25,6 +25,7 @@ const leave = ref(false)
 let leaveResolve: ((allow: boolean) => void) | null = null
 function confirmLeave() {
   if (!dirty.value) return true
+  if (leaveResolve) return false
   leave.value = true
   return new Promise<boolean>(resolve => { leaveResolve = resolve })
 }

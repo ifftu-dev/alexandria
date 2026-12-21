@@ -34,8 +34,8 @@
     "skillsDesc": "探索你的技能图谱、已获技能与凭证。",
     "goalsDesc": "追踪学习目标与技能路径。",
     "coursesDesc": "浏览并继续学习课程与教程。",
-    "classroomsDesc": "加入教室并与同班学习者协作。",
-    "tutoringDesc": "实时辅导会话与答疑时间。",
+    "classroomsDesc": "加入班级并与同班学习者协作。",
+    "tutoringDesc": "辅导会话与答疑时间。",
     "homeDesc": "你的学习主页与下一步行动。",
     "credentialsDesc": "查看并分享你的已验证凭证。",
     "notificationsDesc": "未读提醒、邀请与动态更新。",
@@ -63,13 +63,13 @@
     "skillsIncludedHint": "技能与凭证已包含在你的目标中心中。"
   },
   "sections": {
-    "liveTutoring": "实时辅导",
-    "classrooms": "教室",
+    "liveTutoring": "辅导",
+    "classrooms": "班级",
     "skillGraph": "技能图谱",
     "viewAllSessions": "查看所有会话",
-    "viewAllClassrooms": "查看所有教室",
+    "viewAllClassrooms": "查看所有班级",
     "noSessions": "还没有会话",
-    "noClassrooms": "还没有教室",
+    "noClassrooms": "还没有班级",
     "memberCount": "无成员 | {count} 名成员 | {count} 名成员"
   },
   "status": {
@@ -107,15 +107,13 @@
     "ariaLabel": "当前主题：{theme}。点击切换。",
     "light": "浅色",
     "dark": "深色",
-    "system": "跟随系统"
+    "system": "跟随系统",
+    "label": "主题"
   },
   "userMenu": {
     "ariaLabel": "{name} 的账户菜单",
     "defaultName": "你",
     "anonymous": "匿名",
-    "onThisDevice": "在此设备上",
-    "roleInstructor": "讲师",
-    "roleInstructorLearner": "讲师 · 学习者模式",
     "myProfile": "我的档案",
     "interviews": "面试",
     "myLearning": "我的学习",
@@ -126,8 +124,15 @@
     "sentinel": "Sentinel",
     "community": "社区",
     "settings": "设置",
-    "switchUser": "切换用户",
-    "lockAccount": "锁定账户",
-    "helpSafety": "帮助与安全"
+    "helpSafety": "帮助与安全",
+    "moreTools": "更多工具",
+    "lockSwitchUser": "锁定并切换用户"
+  },
+  "tabs": {
+    "home": "首页",
+    "children": "孩子",
+    "tutoring": "辅导",
+    "classes": "课堂",
+    "skills": "技能"
   }
 }

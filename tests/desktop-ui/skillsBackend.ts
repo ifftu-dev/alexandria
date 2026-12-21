@@ -91,7 +91,8 @@ export function skillsBackend(base: Invoke, empty: boolean): Invoke {
         const steps = (PATHS[ids[0] ?? ''] ?? []).map(id => {
           const status = earned.has(id) ? 'earned' : open ? ((open = false), 'available') : 'locked'
           return { skill_id: id, name: skillsById.get(id)?.name ?? id, bloom_level: skillsById.get(id)?.bloom_level ?? 'apply',
-            subject_name: skillsById.get(id)?.subject_name ?? null, prerequisite_ids: [], status, is_goal: id === ids[0], course_recs: [] }
+            subject_name: skillsById.get(id)?.subject_name ?? null, prerequisite_ids: [], status, is_goal: id === ids[0],
+            course_recs: id === 'skill_python' ? [{ id: 'course-sorting', title: 'Sorting algorithms' }] : [] }
         })
         return { steps, total: steps.length, earned_count: steps.filter(step => step.status === 'earned').length, goal_skill_ids: ids }
       }

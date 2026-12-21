@@ -2,16 +2,27 @@ import { flushPromises, shallowMount } from '@vue/test-utils'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createI18n } from 'vue-i18n'
 import Session from './Session.vue'
-import { AppButton } from '@/components/ui'
+import { AppButton, ConfirmDialog } from '@/components/ui'
 
-const mocks = vi.hoisted(() => ({ invoke: vi.fn(), lock: null as (() => void) | null }))
+const mocks = vi.hoisted(() => ({
+  invoke: vi.fn(), lock: null as (() => void) | null, ios: false, routeLeave: vi.fn(), routeUpdate: vi.fn(),
+}))
 vi.mock('@/composables/useLocalApi', () => ({ useLocalApi: () => ({ invoke: mocks.invoke }) }))
 vi.mock('@/composables/useProfiles', () => ({ onProfileLocked: (callback: () => void) => { mocks.lock = callback } }))
 vi.mock('@/composables/useAuth', () => ({ useAuth: () => ({ stakeAddress: null }) }))
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(async () => () => undefined) }))
-vi.mock('vue-router', () => ({ useRoute: () => ({ params: { id: 'seat' }, path: '/panel/seat', query: {} }), useRouter: () => ({ push: vi.fn() }) }))
+vi.mock('vue-router', () => ({
+  useRoute: () => ({ params: { id: 'seat' }, path: '/panel/seat', query: {} }),
+  useRouter: () => ({ push: vi.fn() }),
+  onBeforeRouteLeave: mocks.routeLeave,
+  onBeforeRouteUpdate: mocks.routeUpdate,
+}))
+vi.mock('@/composables/usePlatform', async importOriginal => ({
+  ...await importOriginal<typeof import('@/composables/usePlatform')>(),
+  usePlatform: () => ({ isIOS: mocks.ios, isMobilePlatform: mocks.ios }),
+}))
 
-afterEach(() => { mocks.lock?.(); vi.useRealTimers(); mocks.invoke.mockReset() })
+afterEach(() => { mocks.lock?.(); vi.useRealTimers(); mocks.invoke.mockReset(); mocks.ios = false; mocks.routeLeave.mockClear(); mocks.routeUpdate.mockClear() })
 
 it('disposes a losing local publication and joins the authoritative winner after 409', async () => {
   vi.useFakeTimers()
@@ -240,4 +251,37 @@ it('records a choice that arrives from a participant’s own device against that
   expect(rows[1]!.text()).toContain('interviews.consent.state.declined')
   expect(wrapper.find('#start-reason').exists()).toBe(false)
   wrapper.unmount()
+})
+
+it('keeps an active iOS panel call in its room and offers the end confirmation', async () => {
+  mocks.ios = true
+  const bundle = {
+    session: { id: 'seat', title: 'Panel', status: 'live', sentinel_enabled: false, tutoring_session_id: 'room' },
+    participants: [], notes: [], transcript: [], followups: [], criteria: [],
+  }
+  mocks.invoke.mockImplementation(async (command: string) => {
+    if (command === 'interview_get') return bundle
+    if (command === 'tutoring_status') return { session_id: 'room', peers: [] }
+    if (command === 'tutoring_list_sessions') return []
+    return null
+  })
+  const page = shallowMount(Session, { global: {
+    plugins: [createI18n({ legacy: false, locale: 'en', messages: { en: {} }, missingWarn: false, fallbackWarn: false })],
+  } })
+  try {
+    await flushPromises()
+    const confirm = page.findAllComponents(ConfirmDialog).find(dialog => dialog.props('title') === 'interviews.shell.confirmEnd')
+    expect(confirm?.props('open')).toBe(false)
+    expect(mocks.routeLeave.mock.calls[0]?.[0]()).toBe(false)
+    await flushPromises()
+    expect(confirm?.props('open')).toBe(true)
+    confirm?.vm.$emit('cancel')
+    await flushPromises()
+    expect(confirm?.props('open')).toBe(false)
+    const update = mocks.routeUpdate.mock.calls[0]?.[0]
+    expect(update({ params: { id: 'other-seat' } }, { params: { id: 'seat' } })).toBe(false)
+    expect(mocks.invoke).not.toHaveBeenCalledWith('tutoring_leave_room')
+  } finally {
+    page.unmount()
+  }
 })

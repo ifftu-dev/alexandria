@@ -64,7 +64,12 @@
     "removeHint": "সরালে এটি আর পরের বার্তাগুলোর সঙ্গে পাঠানো হবে না। আগের বার্তা এবং প্রদানকারী যা আগেই পেয়েছে, তা বদলায় না।",
     "attachLesson": "এই পাঠ সংযুক্ত করুন",
     "goal": "লক্ষ্য · {title}",
-    "attachGoal": "এই লক্ষ্য ব্যবহার করুন"
+    "attachGoal": "এই লক্ষ্য ব্যবহার করুন",
+    "note": "Note · {title}",
+    "notebook": "Notebook · {title}",
+    "notebookSection": "From your notebook",
+    "attachEntireNotebook": "Attach entire notebook",
+    "searchNotes": "Filter notes…"
   },
   "review": {
     "title": "পাঠানোর আগে দেখে নিন",

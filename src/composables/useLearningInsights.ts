@@ -18,6 +18,10 @@ export interface CompletedLessonEntry {
   minutes: number
 }
 
+export function completionTimestamp(row: Pick<ElementProgress, 'completed_at' | 'updated_at'>): number {
+  return Date.parse(row.completed_at ?? row.updated_at ?? '')
+}
+
 export interface CourseStudySnapshot {
   enrollment: Enrollment
   course: Course
@@ -405,7 +409,7 @@ export function useLearningInsights() {
             if (isCompleted) {
               completedElements++
               completedMinutes += mins
-              const ts = Date.parse(row.completed_at ?? row.updated_at ?? '')
+              const ts = completionTimestamp(row)
               if (Number.isFinite(ts)) {
                 completedEntries.push({ timestampMs: ts, minutes: mins })
               }

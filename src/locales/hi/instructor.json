@@ -207,7 +207,15 @@
       "saveMarkers": "मार्कर सहेजें",
       "markersHint": "टाइमस्टैम्प वीडियो के नीचे क्लिक करने योग्य नेविगेशन बन जाते हैं।",
       "markerTitlePlaceholder": "मार्कर शीर्षक",
-      "startSeconds": "आरंभ (सेकंड)"
+      "startSeconds": "आरंभ (सेकंड)",
+      "addAtCurrentTime": "Chapter at {time}",
+      "pasteTimestamps": "Paste timestamps",
+      "pasteTimestampsHint": "Paste one chapter per line, e.g. 0:00 Introduction or 2:35 Key formula.",
+      "pasteTimestampsPlaceholder": "0:00 Introduction\n1:30 Core concept\n4:15 Worked example",
+      "applyPaste": "Import chapters",
+      "sortChapters": "Sort",
+      "jumpToMarker": "Preview at this timestamp",
+      "startTimeFormat": "Start time (MM:SS or H:MM:SS)"
     },
     "file": {
       "pdfHeading": "PDF दस्तावेज़",

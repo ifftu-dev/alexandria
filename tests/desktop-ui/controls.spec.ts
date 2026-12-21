@@ -59,9 +59,9 @@ test('Home add-goal action opens goal selection and closes back to Goals', async
   await page.getByRole('button', { name: /Add a goal/ }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog).toBeVisible()
-  await expect(dialog.getByRole('combobox')).toBeVisible()
-  await dialog.getByRole('combobox').selectOption('software-engineer')
-  await expect(dialog.getByRole('button', { name: 'Set as goal' })).toBeEnabled()
+  await expect(dialog.getByRole('heading', { name: 'Your goals' })).toBeVisible()
+  await dialog.getByRole('searchbox').fill('software')
+  await expect(dialog.getByRole('button', { name: 'Add Software engineer to your goals' })).toBeEnabled()
   await page.keyboard.press('Escape')
   await expect(dialog).not.toBeVisible()
   await expect(page.getByTestId('add-goal-empty')).toBeVisible()
@@ -158,17 +158,31 @@ test('onboarding keeps keyboard focus visible on buttons with decorative shadows
 })
 
 for (const theme of ['light', 'dark'] as const) {
-  test(`${theme} dashboard hero text contrasts with its entire gradient`, async ({ page }) => {
+  test(`${theme} dashboard hero text contrasts with its entire highlight fill`, async ({ page }) => {
     await openShell(page, '/home', { theme })
-    const hero = page.locator('.home-hero')
+    const panel = page.getByTestId('home-widget-hero')
+    const hero = panel.locator('.home-hero')
     await expect(hero).toBeVisible()
-    const pixels = PNG.sync.read(await hero.screenshot())
-    for (const fraction of [0.1, 0.5, 0.9]) {
-      const offset = (10 * pixels.width + Math.floor(pixels.width * fraction)) * 4
-      const background = [pixels.data[offset] ?? 0, pixels.data[offset + 1] ?? 0, pixels.data[offset + 2] ?? 0]
-      expect((1.05) / (luminance(background) + 0.05)).toBeGreaterThanOrEqual(4.5)
+    const rgb = (css: string) => (css.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number)
+    const contrast = (a: number[], b: number[]) => {
+      const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number]
+      return (light + 0.05) / (dark + 0.05)
     }
-    await expect(hero.locator('.home-hero-title')).toHaveCSS('color', 'rgb(255, 255, 255)')
+    const color = (target: typeof hero, property: 'color' | 'backgroundColor') =>
+      target.evaluate((el, key) => getComputedStyle(el)[key], property).then(rgb)
+    const eyebrow = await color(hero.locator('p').first(), 'color')
+    const title = await color(hero.getByRole('heading'), 'color')
+    // The fill as painted, sampled in the panel's top padding across its width.
+    const pixels = PNG.sync.read(await panel.screenshot({ animations: 'disabled' }))
+    for (const fraction of [0.1, 0.5, 0.9]) {
+      const offset = (4 * pixels.width + Math.floor(pixels.width * fraction)) * 4
+      const fill = [pixels.data[offset] ?? 0, pixels.data[offset + 1] ?? 0, pixels.data[offset + 2] ?? 0]
+      expect(contrast(title, fill)).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(eyebrow, fill)).toBeGreaterThanOrEqual(4.5)
+    }
+    // The call to action is inverted: foreground fill, highlight label.
+    const cta = hero.getByRole('button')
+    expect(contrast(await color(cta, 'color'), await color(cta, 'backgroundColor'))).toBeGreaterThanOrEqual(4.5)
   })
 }
 

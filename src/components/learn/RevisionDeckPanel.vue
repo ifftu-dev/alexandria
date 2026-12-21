@@ -12,6 +12,7 @@ import { buildRevisionQueue, type CourseStudySnapshot } from '@/composables/useL
 import type { SavedRecallQuestion } from '@/types'
 
 const props = defineProps<{
+  preferencesOnly?: boolean
   questions: readonly SavedRecallQuestion[]
   snapshots: readonly CourseStudySnapshot[]
   busy?: boolean
@@ -92,7 +93,7 @@ const showInAppPrompt = computed(() =>
             :key="cadence"
             type="button"
             :aria-pressed="prefs.revisionCadence.value === cadence"
-            class="pressable min-h-9 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors duration-(--duration-fast)"
+            class="pressable min-h-9 rounded-lg border [overflow-wrap:anywhere] px-2.5 py-1.5 text-xs font-medium transition-colors duration-(--duration-fast)"
             :class="prefs.revisionCadence.value === cadence
               ? 'border-primary bg-primary/10 text-primary-text'
               : 'border-border bg-card text-foreground hover:bg-muted/40'"
@@ -113,7 +114,7 @@ const showInAppPrompt = computed(() =>
             :key="limit"
             type="button"
             :aria-pressed="prefs.revisionDailyLimit.value === limit"
-            class="pressable min-h-9 rounded-lg border px-2 py-1.5 text-xs font-medium tabular-nums transition-colors duration-(--duration-fast)"
+            class="pressable min-h-9 rounded-lg border [overflow-wrap:anywhere] px-2 py-1.5 text-xs font-medium tabular-nums transition-colors duration-(--duration-fast)"
             :class="prefs.revisionDailyLimit.value === limit
               ? 'border-primary bg-primary/10 text-primary-text'
               : 'border-border bg-card text-foreground hover:bg-muted/40'"
@@ -137,105 +138,107 @@ const showInAppPrompt = computed(() =>
       />
     </div>
 
-    <!-- In-app due-revision prompt banner (governed by revisionAutoPrompt) -->
-    <div
-      v-if="showInAppPrompt"
-      data-revision-prompt
-      role="status"
-      class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-primary/30 bg-primary/10 p-3"
-    >
-      <div class="min-w-0 flex-1">
-        <p class="text-xs font-semibold text-primary">
-          {{ t('learn.revision.promptBannerTitle', { count: queue.length }) }}
-        </p>
-        <p v-if="nextPromptItem" class="truncate text-xs text-foreground">
-          {{ nextPromptItem.title }}
-        </p>
+    <template v-if="!preferencesOnly">
+      <!-- In-app due-revision prompt banner (governed by revisionAutoPrompt) -->
+      <div
+        v-if="showInAppPrompt"
+        data-revision-prompt
+        role="status"
+        class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-primary/30 bg-primary/10 p-3"
+      >
+        <div class="min-w-0 flex-1">
+          <p class="text-xs font-semibold text-primary">
+            {{ t('learn.revision.promptBannerTitle', { count: queue.length }) }}
+          </p>
+          <p v-if="nextPromptItem" class="truncate text-xs text-foreground">
+            {{ nextPromptItem.title }}
+          </p>
+        </div>
+        <div class="flex items-center gap-2">
+          <router-link
+            v-if="nextPromptItem?.courseId && nextPromptItem?.elementId"
+            class="pressable inline-flex items-center rounded-lg bg-primary px-2.5 py-1.5 text-xs font-medium text-primary-foreground"
+            :to="{ name: 'learn', params: { id: nextPromptItem.courseId }, query: { element: nextPromptItem.elementId } }"
+          >
+            {{ t('learn.revision.openLesson') }}
+          </router-link>
+          <AppButton variant="ghost" size="sm" @click="promptDismissed = true">
+            {{ t('learn.package.dismiss') }}
+          </AppButton>
+        </div>
       </div>
-      <div class="flex items-center gap-2">
-        <router-link
-          v-if="nextPromptItem?.courseId && nextPromptItem?.elementId"
-          class="pressable inline-flex items-center rounded-lg bg-primary px-2.5 py-1.5 text-xs font-medium text-primary-foreground"
-          :to="{ name: 'learn', params: { id: nextPromptItem.courseId }, query: { element: nextPromptItem.elementId } }"
-        >
-          {{ t('learn.revision.openLesson') }}
-        </router-link>
-        <AppButton variant="ghost" size="sm" @click="promptDismissed = true">
-          {{ t('learn.package.dismiss') }}
+
+      <div v-if="error" data-revision-error role="alert" class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
+        <span>{{ t('learn.revision.loadFailed') }}</span>
+        <AppButton variant="outline" size="sm" @click="emit('retry')">
+          {{ t('common.actions.retry') }}
         </AppButton>
       </div>
-    </div>
 
-    <div v-if="error" data-revision-error role="alert" class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
-      <span>{{ t('learn.revision.loadFailed') }}</span>
-      <AppButton variant="outline" size="sm" @click="emit('retry')">
-        {{ t('common.actions.retry') }}
-      </AppButton>
-    </div>
+      <!-- Manual revision queue (always usable regardless of auto-prompt setting) -->
+      <div v-if="queue.length === 0" class="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">
+        {{ t('learn.revision.emptyQueue') }}
+      </div>
 
-    <!-- Manual revision queue (always usable regardless of auto-prompt setting) -->
-    <div v-if="queue.length === 0" class="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">
-      {{ t('learn.revision.emptyQueue') }}
-    </div>
-
-    <div v-else data-revision-manual-queue class="space-y-2.5">
-      <p class="text-xs font-medium text-muted-foreground">
-        {{ t('learn.revision.queueCount', { count: queue.length, limit: prefs.revisionDailyLimit.value }) }}
-      </p>
-      <ul class="space-y-2.5">
-        <li
-          v-for="item in queue"
-          :key="item.id"
-          class="space-y-2 rounded-lg border border-border bg-card/60 p-3"
-        >
-          <div class="flex flex-wrap items-start justify-between gap-2">
-            <div class="min-w-0 flex-1">
-              <p class="break-words text-sm font-medium text-foreground">{{ item.title }}</p>
-              <p class="truncate text-xs text-muted-foreground">{{ item.subtitle }}</p>
+      <div v-else data-revision-manual-queue class="space-y-2.5">
+        <p class="text-xs font-medium text-muted-foreground">
+          {{ t('learn.revision.queueCount', { count: queue.length, limit: prefs.revisionDailyLimit.value }) }}
+        </p>
+        <ul class="space-y-2.5">
+          <li
+            v-for="item in queue"
+            :key="item.id"
+            class="space-y-2 rounded-lg border border-border bg-card/60 p-3"
+          >
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div class="min-w-0 flex-1">
+                <p class="break-words text-sm font-medium text-foreground">{{ item.title }}</p>
+                <p class="truncate text-xs text-muted-foreground">{{ item.subtitle }}</p>
+              </div>
+              <span
+                class="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium"
+                :class="item.reason === 'low_score'
+                  ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                  : 'bg-primary/10 text-primary-text'"
+              >
+                {{ item.reason === 'low_score' && item.scorePercent !== null
+                  ? t('learn.revision.reasonLowScore', { score: item.scorePercent })
+                  : item.reason === 'recall'
+                    ? t('learn.revision.reasonRecall')
+                    : t('learn.revision.reasonSpaced') }}
+              </span>
             </div>
-            <span
-              class="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium"
-              :class="item.reason === 'low_score'
-                ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
-                : 'bg-primary/10 text-primary-text'"
-            >
-              {{ item.reason === 'low_score' && item.scorePercent !== null
-                ? t('learn.revision.reasonLowScore', { score: item.scorePercent })
-                : item.reason === 'recall'
-                  ? t('learn.revision.reasonRecall')
-                  : t('learn.revision.reasonSpaced') }}
-            </span>
-          </div>
 
-          <div class="flex flex-wrap items-center gap-2">
-            <router-link
-              v-if="item.courseId && item.elementId"
-              class="pressable inline-flex items-center rounded-lg bg-primary/10 px-2.5 py-1.5 text-xs font-medium text-primary-text hover:bg-primary/20"
-              :to="{ name: 'learn', params: { id: item.courseId }, query: { element: item.elementId } }"
-            >
-              {{ t('learn.revision.openLesson') }}
-            </router-link>
-            <template v-if="item.recallQuestionId">
-              <AppButton
-                variant="outline"
-                size="sm"
-                :disabled="busy"
-                @click="emit('review-recall', item.recallQuestionId, false)"
+            <div class="flex flex-wrap items-center gap-2">
+              <router-link
+                v-if="item.courseId && item.elementId"
+                class="pressable inline-flex items-center rounded-lg bg-primary/10 px-2.5 py-1.5 text-xs font-medium text-primary-text hover:bg-primary/20"
+                :to="{ name: 'learn', params: { id: item.courseId }, query: { element: item.elementId } }"
               >
-                {{ t('learn.notebook.keep') }}
-              </AppButton>
-              <AppButton
-                variant="outline"
-                size="sm"
-                :disabled="busy"
-                @click="emit('review-recall', item.recallQuestionId, true)"
-              >
-                {{ t('learn.notebook.retire') }}
-              </AppButton>
-            </template>
-          </div>
-        </li>
-      </ul>
-    </div>
+                {{ t('learn.revision.openLesson') }}
+              </router-link>
+              <template v-if="item.recallQuestionId">
+                <AppButton
+                  variant="outline"
+                  size="sm"
+                  :disabled="busy"
+                  @click="emit('review-recall', item.recallQuestionId, false)"
+                >
+                  {{ t('learn.notebook.keep') }}
+                </AppButton>
+                <AppButton
+                  variant="outline"
+                  size="sm"
+                  :disabled="busy"
+                  @click="emit('review-recall', item.recallQuestionId, true)"
+                >
+                  {{ t('learn.notebook.retire') }}
+                </AppButton>
+              </template>
+            </div>
+          </li>
+        </ul>
+      </div>
+    </template>
   </section>
 </template>

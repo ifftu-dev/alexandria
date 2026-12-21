@@ -70,7 +70,9 @@
     "totalDuration": "మొత్తం ~{duration}",
     "toggleChapter": "అధ్యాయాన్ని మార్చండి",
     "showMore": "మరిన్ని చూపించు",
-    "showLess": "తక్కువ చూపించు"
+    "showLess": "తక్కువ చూపించు",
+    "earnedLabel": "సంపాదించినది",
+    "readyLabel": "సిద్ధం"
   },
   "dashboard": {
     "title": "నా అభ్యాసం",
@@ -232,7 +234,24 @@
     "active": "క్రియాశీలం",
     "soon": "త్వరలో",
     "defaultTitle": "వీడియో",
-    "notAvailable": "ఈ వీడియో మీ పరికరంలో ఇంకా అందుబాటులో లేదు."
+    "notAvailable": "ఈ వీడియో మీ పరికరంలో ఇంకా అందుబాటులో లేదు.",
+    "chapterIntro": "Introduction",
+    "popularNoteSpot": "Popular note spot · {count} learners",
+    "play": "Play",
+    "pause": "Pause",
+    "back10": "Back 10 seconds",
+    "forward10": "Forward 10 seconds",
+    "mute": "Mute",
+    "unmute": "Unmute",
+    "volume": "Volume",
+    "seekTimeline": "Seek timeline",
+    "chaptersTitle": "Chapters ({count})",
+    "chaptersButton": "Chapters",
+    "addNoteAt": "Add note at {time}",
+    "noteAt": "Note · {time}",
+    "settings": "Video settings",
+    "pip": "Picture in picture",
+    "fullscreen": "Fullscreen"
   },
   "download": {
     "download": "డౌన్‌లోడ్"

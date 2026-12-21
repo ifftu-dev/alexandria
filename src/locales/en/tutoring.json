@@ -1,6 +1,6 @@
 {
   "header": {
-    "title": "Live Tutoring",
+    "title": "Tutoring",
     "subtitle": "Live video — direct and private, no servers."
   },
   "actions": {
@@ -149,7 +149,7 @@
   },
   "audio": {
     "title": "Sound Devices",
-    "subtitle": "Live tutoring plays through the speaker by default, or switches to a connected headset or Bluetooth device when you pick one here.",
+    "subtitle": "Tutoring plays through the speaker by default, or switches to a connected headset or Bluetooth device when you pick one here.",
     "loading": "Loading available options…",
     "output": "Sound Output",
     "currentSuffix": " (Current)",

@@ -370,8 +370,9 @@ function onOnline() {
 }
 
 /** Waiting for Wi-Fi: start by itself once the connection is unmetered.
- *  Needing a connection: try again when the device comes online. */
-function recheckWhile(view: 'wifi' | 'offline') {
+ *  Needing a connection or waiting for a source: try again when the device
+ *  comes online or on the next retry tick. */
+function recheckWhile(view: 'wifi' | 'offline' | 'unavailable') {
   stopRecheck()
   if (view === 'wifi') {
     recheckTimer = setInterval(async () => {
@@ -422,8 +423,9 @@ async function store(): Promise<boolean> {
     if (failure?.kind === 'need-space') {
       download.value = { view: 'space', name, bytes, done: 0, needed: failure.needed }
     } else if (failure?.kind === 'unavailable') {
-      download.value = { view: 'offline', name, bytes, done: 0, needed: 0 }
-      recheckWhile('offline')
+      const view = navigator.onLine === false ? 'offline' : 'unavailable'
+      download.value = { view, name, bytes, done: 0, needed: 0 }
+      if (view === 'offline') recheckWhile(view)
     } else {
       download.value = null
       installError.value = t('plugins.host.installFailed', { error: String(e) })
@@ -441,6 +443,8 @@ async function load() {
   const gen = ++sessionGeneration
   stopRecheck()
   loading.value = true
+  pluginReady.value = false
+  pluginProgress.value = null
   loadError.value = null
   installError.value = null
   refusalReason.value = null
@@ -644,8 +648,10 @@ onBeforeUnmount(() => {
 // Proxy plugin events back to the element registry.
 function onReady(declared: string[]) {
   // The plugin has shown us which capabilities it actually intends to
-  // use. Not persisted — just logged for debugging.
+  // use. Clear any stale setup progress left over from an earlier mount
+  // (e.g. when granting camera/microphone remounts the iframe).
   pluginReady.value = true
+  pluginProgress.value = null
   console.debug('[alex] plugin ready', pluginCid.value, declared)
 }
 

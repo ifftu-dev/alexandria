@@ -10,7 +10,7 @@ import { computed } from 'vue'
 import { useSetting } from './useSettings'
 import { useLocalApi } from './useLocalApi'
 import { emitLearningGoalAdded } from './useAutomationEvents'
-import type { LearningPath, Goal, GoalTemplate, GoalResolution, GoalInput } from '@/types'
+import type { LearningPath, Goal, GoalTemplate, GoalResolution, GoalInput, GoalBadgeChoice } from '@/types'
 
 function genId(): string {
   const c = globalThis.crypto
@@ -92,9 +92,9 @@ export function useGoals() {
     return invoke<GoalResolution>('resolve_goal', { input })
   }
 
-  /** Renames a goal or replaces its target skills. Returns the updated
+  /** Edits a goal’s label, target skills or badge. Returns the updated
    *  goal, or null when it no longer exists. A goal is never left empty. */
-  async function updateGoal(id: string, patch: { label?: string; goalSkillIds?: string[] }): Promise<Goal | null> {
+  async function updateGoal(id: string, patch: { label?: string; goalSkillIds?: string[]; badge?: GoalBadgeChoice }): Promise<Goal | null> {
     const current = setting.ref.value ?? []
     const existing = current.find((g) => g.id === id)
     if (!existing) return null
@@ -102,6 +102,7 @@ export function useGoals() {
     if (!goalSkillIds.length) throw new Error('invalid_input: a goal needs at least one skill')
     const label = patch.label?.trim() || existing.label
     const updated: Goal = { ...existing, label, goal_skill_ids: goalSkillIds }
+    if (patch.badge) updated.badge = patch.badge
     await setting.set(current.map((g) => (g.id === id ? updated : g)))
     return updated
   }

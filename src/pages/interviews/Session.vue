@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useInterviews } from '@/composables/useInterviews'
 import { useLocalSpeechRecognition } from '@/composables/useLocalSpeechRecognition'
@@ -202,7 +202,23 @@ const guideGroups = computed(() => {
   const other = suggestions.value.filter(item => !criteria.value.some(criterion => criterion.id === item.criterion_id))
   return [...groups, ...(other.length ? [{ criterion: null, suggestions: other }] : [])]
 })
-useAndroidBack(() => isLive.value && tutoringActive.value, () => { confirmEnd.value = true })
+function hasActiveCall() {
+  return isLive.value && tutoringActive.value
+}
+function requestEnd() {
+  confirmEnd.value = true
+}
+useAndroidBack(hasActiveCall, requestEnd)
+
+if (isIOS) {
+  function guardCallNavigation() {
+    if (!hasActiveCall()) return true
+    requestEnd()
+    return false
+  }
+  onBeforeRouteLeave(guardCallNavigation)
+  onBeforeRouteUpdate((to, from) => to.params.id === from.params.id || guardCallNavigation())
+}
 
 function goBack() {
   if (router.options.history.state.back) router.back()

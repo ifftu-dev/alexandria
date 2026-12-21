@@ -143,6 +143,8 @@
     "strongMatches": "জোরালো মিল",
     "selectAll": "সব বাছুন",
     "possibleMatches": "সম্ভাব্য মিল · {count}",
+    "alreadyHeld": "ইতিমধ্যে আপনার দক্ষতায় · {count}",
+    "heldSkill": "{name}, ইতিমধ্যে আপনার দক্ষতায়",
     "skillSearch": "দক্ষতা খুঁজুন…",
     "skillSearchYoung": "তুমি পারো এমন কিছু খোঁজো…",
     "tapYoung": "তুমি আগে থেকেই যা পারো তাতে ট্যাপ করো",

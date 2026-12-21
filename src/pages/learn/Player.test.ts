@@ -38,6 +38,7 @@ vi.mock('@/components/ui', async () => ({
   // The lesson feedback dialog; stubbed because these tests cover monitoring
   // ownership, not feedback.
   AppModal: { template: '<div><slot /></div>' },
+  AppTabs: (await import('@/components/ui/AppTabs.vue')).default,
   AppTextarea: { template: '<textarea />' },
   ProvenanceBadge: { template: '<span />' },
 }))
@@ -326,10 +327,13 @@ describe('course player monitoring ownership', () => {
 it('opens the learner notebook for the current reading lesson after monitoring stops', async () => {
   const wrapper = render()
   await flushPromises()
-  const notebookLinks = () => wrapper.findAllComponents({ name: 'RouterLink' }).filter(link => link.text() === 'learn.notebook.openLesson')
-  expect(notebookLinks()).toHaveLength(0)
+  expect(wrapper.find('[data-testid="player-overflow-btn"]').exists()).toBe(false)
+  expect(wrapper.find('[data-testid="player-note-btn"]').exists()).toBe(false)
   await leaveAssessment()
-  expect(notebookLinks()[0]?.props('to')).toEqual({ name: 'learner-notebook', query: { course: 'course-1', element: 'element-1' } })
+  expect(wrapper.find('[data-testid="player-note-btn"]').exists()).toBe(true)
+  await wrapper.get('[data-testid="player-overflow-btn"]').trigger('click')
+  const notebookLinks = wrapper.findAllComponents({ name: 'RouterLink' }).filter(link => link.text() === 'learn.notebook.openLesson')
+  expect(notebookLinks[0]?.props('to')).toEqual({ name: 'learner-notebook', query: { course: 'course-1', element: 'element-1' } })
 })
 
 it('resolves same-course query element transitions through resume_lesson without bypassing backend rules', async () => {

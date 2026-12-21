@@ -129,7 +129,8 @@
     "tutorModelId": "Model identifier",
     "tutorApiKey": "API key",
     "tutorKeyPrivacy": "Cloud keys stay in this profile's encrypted local database and are never published with the course.",
-    "reducedConfidenceNoCamera": "कैमरा बंद है — यहाँ अर्जित कौशल की विश्वसनीयता कम होगी।"
+    "reducedConfidenceNoCamera": "कैमरा बंद है — यहाँ अर्जित कौशल की विश्वसनीयता कम होगी।",
+    "moreActions": "More lesson actions"
   },
   "notes": {
     "title": "आपके नोट्स",
@@ -141,7 +142,28 @@
     "delete": "हटाएँ",
     "deleteTitle": "यह नोट हटाएँ?",
     "deleteBody": "यह आपके सभी डिवाइस पर इस कोर्स से हटा दिया जाता है।",
-    "deleteFailed": "यह नोट हटाया नहीं जा सका। फिर से कोशिश करें।"
+    "deleteFailed": "यह नोट हटाया नहीं जा सका। फिर से कोशिश करें।",
+    "drawerTitle": "Lesson notebook",
+    "courseCount": "{count} notes in this course",
+    "askAiCourse": "Ask AI",
+    "attachCourseToChat": "Attach course notes to AI chat",
+    "attachAllToChat": "Attach entire notebook to AI chat",
+    "attachToChat": "Attach to AI chat",
+    "openFullNotebook": "Full notebook",
+    "anchorWholeLesson": "Whole lesson",
+    "anchorSectionLabel": "Anchor to section",
+    "titlePlaceholder": "Note title (optional)",
+    "bodyPlaceholder": "Write a note anchored to this moment…",
+    "saveNote": "Save note",
+    "newNote": "New note",
+    "courseLabel": "Course",
+    "currentCourse": "Current course",
+    "emptyTitle": "No notes yet",
+    "emptyBody": "Capture key takeaways anchored to any video timestamp, section, or lesson.",
+    "jumpTimestamp": "Jump to timestamp",
+    "takeNote": "Take a note",
+    "noteAction": "Note",
+    "noteAt": "Note · {time}"
   },
   "package": {
     "unpackFailed": "इस पैकेज का बाकी हिस्सा खोला नहीं जा सका, इसलिए पाठ रुक गया: {error}"
@@ -199,7 +221,14 @@
     "noVoice": "इस भाषा के लिए डिवाइस पर आवाज़ उपलब्ध नहीं है।",
     "privateAttempt": "इस वयस्क को यह प्रयास नहीं भेजा जाएगा।",
     "shorterTitle": "चित्र का विवरण छोटा करें।",
-    "recallAloud": "पाठ फिर खोलने से पहले बोलकर जवाब देने की कोशिश करें।"
+    "recallAloud": "पाठ फिर खोलने से पहले बोलकर जवाब देने की कोशिश करें।",
+    "subtitle": "All your notes across courses, video timestamps, and lesson sections.",
+    "tabAll": "All notes",
+    "tabVideo": "Video timestamps",
+    "tabSections": "Sections",
+    "filterCourse": "Filter by course",
+    "allCourses": "All courses",
+    "searchPlaceholder": "Search notes…"
   },
   "personalization": {
     "controlsButton": "पठन और फ़ोकस",

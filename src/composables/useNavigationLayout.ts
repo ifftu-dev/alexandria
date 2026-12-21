@@ -4,6 +4,7 @@ import { useSetting, useSettings } from './useSettings'
 import { useMode } from './useMode'
 import { useAccountStatus } from './useAccountStatus'
 import { useAskTab } from './useDisplayChoices'
+import { customizationPlatform } from './usePlatform'
 
 export type NavSurfaceRole = 'learner' | 'instructor' | 'guardian'
 
@@ -432,7 +433,7 @@ export function defaultDesktopSidebarOrderForRole(
   if (role === 'guardian') {
     return ['guardian-children', 'home', 'discussions', 'community', 'skills', 'goals']
   }
-  return ['home', 'discussions', 'community', 'skills', 'goals', 'opportunities']
+  return ['home', 'goals', 'discussions', 'opportunities', 'skills', 'community']
 }
 
 /**
@@ -577,6 +578,17 @@ function readRolePinnedRaw(
   return []
 }
 
+function landingPageKey() {
+  return `nav.landing_page_${customizationPlatform()}`
+}
+
+export function configuredLandingPage(key = landingPageKey()): string {
+  const { byKey } = useSettings()
+  const entry = byKey.value.get(key)
+  if (entry && !entry.is_default) return entry.current_value
+  return byKey.value.get('nav.landing_page')?.current_value ?? 'auto'
+}
+
 export function useNavigationLayout() {
   const modeApi = useMode()
   const { isInstructor, isParent } = useAccountStatus()
@@ -584,7 +596,8 @@ export function useNavigationLayout() {
   const mobileTabsSetting = useSetting<MobileTabsConfig>('nav.mobile_tabs')
   const desktopLayoutSetting = useSetting<DesktopLayoutConfig>('nav.desktop_layout')
   const topBarPinnedSetting = useSetting<TopBarPinnedConfig>('nav.topbar_pinned')
-  const landingPageSetting = useSetting<string>('nav.landing_page')
+  const landingKey = landingPageKey()
+  const landingPageSetting = useSetting<string>(landingKey)
   const askTabChosen = useAskTab()
 
   const activeRole = computed<NavSurfaceRole>(() => {
@@ -614,7 +627,7 @@ export function useNavigationLayout() {
   }
 
   function getLandingPageForRole(role: NavSurfaceRole): string {
-    const val = landingPageSetting.ref.value ?? 'auto'
+    const val = configuredLandingPage(landingKey)
     return isLandingPermitted(val, role, isInstructor.value) ? val : 'auto'
   }
 
@@ -748,7 +761,7 @@ export function useNavigationLayout() {
   }
 
   async function saveLandingPageForRole(role: NavSurfaceRole, path: string) {
-    requireSetting('nav.landing_page')
+    requireSetting(landingKey)
     if (path === 'auto') {
       await landingPageSetting.reset()
       return

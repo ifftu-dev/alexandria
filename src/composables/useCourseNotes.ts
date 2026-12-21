@@ -1,13 +1,13 @@
-// Course notes — the learner's notes on a course's lessons.
+// Course notes — the learner's universal notebook across courses, lessons,
+// sub-screens, and video timestamps.
 //
-// Notes arrive from chat: a saved chat note that cites a lesson can be copied
-// into that course. `revision` moves whenever a note is added or deleted
-// anywhere in the app, so an open course player refreshes its list.
+// `revision` moves whenever a note is added, edited, or deleted anywhere in
+// the app, so an open course player or notebook refreshes automatically.
 
 import { ref } from 'vue'
 
 import { useLocalApi } from './useLocalApi'
-import type { CourseNote } from '@/types'
+import type { CourseNote, CreateCourseNoteRequest } from '@/types'
 
 const revision = ref(0)
 
@@ -16,6 +16,22 @@ export function useCourseNotes() {
 
   function list(courseId: string): Promise<CourseNote[]> {
     return invoke<CourseNote[]>('course_notes_list', { courseId })
+  }
+
+  function listAll(): Promise<CourseNote[]> {
+    return invoke<CourseNote[]>('course_notes_list_all')
+  }
+
+  async function create(req: CreateCourseNoteRequest): Promise<CourseNote> {
+    const note = await invoke<CourseNote>('course_note_create', { req })
+    revision.value++
+    return note
+  }
+
+  async function update(noteId: string, title: string | null, body: string): Promise<CourseNote> {
+    const note = await invoke<CourseNote>('course_note_update', { noteId, title, body })
+    revision.value++
+    return note
   }
 
   async function remove(noteId: string): Promise<void> {
@@ -30,5 +46,5 @@ export function useCourseNotes() {
     return note
   }
 
-  return { revision, list, remove, saveFromChat }
+  return { revision, list, listAll, create, update, remove, saveFromChat }
 }

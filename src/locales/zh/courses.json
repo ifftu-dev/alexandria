@@ -70,7 +70,9 @@
     "totalDuration": "共约 {duration}",
     "toggleChapter": "展开或收起章节",
     "showMore": "展开更多",
-    "showLess": "收起"
+    "showLess": "收起",
+    "earnedLabel": "已获得",
+    "readyLabel": "可学习"
   },
   "dashboard": {
     "title": "我的学习",
@@ -232,7 +234,24 @@
     "active": "当前",
     "soon": "即将推出",
     "defaultTitle": "视频",
-    "notAvailable": "此视频在你的设备上尚不可用。"
+    "notAvailable": "此视频在你的设备上尚不可用。",
+    "chapterIntro": "Introduction",
+    "popularNoteSpot": "Popular note spot · {count} learners",
+    "play": "Play",
+    "pause": "Pause",
+    "back10": "Back 10 seconds",
+    "forward10": "Forward 10 seconds",
+    "mute": "Mute",
+    "unmute": "Unmute",
+    "volume": "Volume",
+    "seekTimeline": "Seek timeline",
+    "chaptersTitle": "Chapters ({count})",
+    "chaptersButton": "Chapters",
+    "addNoteAt": "Add note at {time}",
+    "noteAt": "Note · {time}",
+    "settings": "Video settings",
+    "pip": "Picture in picture",
+    "fullscreen": "Fullscreen"
   },
   "download": {
     "download": "下载"

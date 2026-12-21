@@ -143,6 +143,8 @@
     "strongMatches": "Coincidencias claras",
     "selectAll": "Seleccionar todo",
     "possibleMatches": "Posibles coincidencias · {count}",
+    "alreadyHeld": "Ya en tus habilidades · {count}",
+    "heldSkill": "{name}, ya en tus habilidades",
     "skillSearch": "Busca habilidades…",
     "skillSearchYoung": "Busca algo que sepas hacer…",
     "tapYoung": "Toca lo que ya sabes hacer",

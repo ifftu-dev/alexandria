@@ -62,7 +62,7 @@ const { theme, setTheme } = useTheme()
 const { status: p2pStatus, startPolling } = useP2P()
 const { displayName, lockProfile, activeProfile } = useProfiles()
 const { isInstructorMode, isGuardianMode, toggleMode, canSwitchModes } = useMode()
-const { isInstructor, isParent, refreshAccountStatus } = useAccountStatus()
+const { refreshAccountStatus } = useAccountStatus()
 const { isMobilePlatform, isMac, platform } = usePlatform()
 const omniSearch = useOmniSearch()
 const { shortcuts, registerAction } = useKeyboardShortcuts()
@@ -146,6 +146,9 @@ onUnmounted(() => document.removeEventListener('click', onClickOutsideTheme))
 // --- User menu dropdown ---
 const userMenuOpen = ref(false)
 const userMenuRef = ref<HTMLElement | null>(null)
+const userMenuButton = ref<HTMLButtonElement | null>(null)
+// Less frequent actions fold under More tools, closed again on every open.
+const moreToolsOpen = ref(false)
 
 function onClickOutsideUser(e: MouseEvent) {
   if (userMenuRef.value && !userMenuRef.value.contains(e.target as Node)) {
@@ -153,13 +156,29 @@ function onClickOutsideUser(e: MouseEvent) {
   }
 }
 
+function onUserMenuKeydown(e: KeyboardEvent) {
+  if (e.key !== 'Escape' || !userMenuOpen.value) return
+  userMenuOpen.value = false
+  userMenuButton.value?.focus()
+}
+
+watch(userMenuOpen, open => {
+  if (!open) return
+  moreToolsOpen.value = false
+  void refreshAccountStatus()
+})
 // Close dropdown on route change
-watch(userMenuOpen, open => { if (open) void refreshAccountStatus() })
 watch(() => route.path, () => { userMenuOpen.value = false })
 watch(() => route.fullPath, () => { syncNavButtons() })
 
-onMounted(() => document.addEventListener('click', onClickOutsideUser))
-onUnmounted(() => document.removeEventListener('click', onClickOutsideUser))
+onMounted(() => {
+  document.addEventListener('click', onClickOutsideUser)
+  document.addEventListener('keydown', onUserMenuKeydown)
+})
+onUnmounted(() => {
+  document.removeEventListener('click', onClickOutsideUser)
+  document.removeEventListener('keydown', onUserMenuKeydown)
+})
 
 function navigateFromMenu(path: string) {
   userMenuOpen.value = false
@@ -463,22 +482,26 @@ const ownDot = computed(() => {
       <!-- User avatar with dropdown -->
       <div ref="userMenuRef" class="user-menu relative">
         <button
-          class="relative flex h-8 w-8 items-center justify-center rounded-full"
+          ref="userMenuButton"
+          class="user-avatar-btn relative flex h-8 w-8 items-center justify-center rounded-full"
+          :class="isInstructorMode ? 'user-avatar-btn--instructor' : isGuardianMode ? 'user-avatar-btn--guardian' : ''"
           :aria-label="$t('nav.userMenu.ariaLabel', { name: displayName || $t('nav.userMenu.defaultName') })"
           data-tour="profile-menu"
           aria-haspopup="true"
           :aria-expanded="userMenuOpen"
           @click.stop="userMenuOpen = !userMenuOpen"
         >
-          <ProfileAvatar
-            :avatar="activeAvatar"
-            :fallback-name="displayName || ''"
-            :color="avatarBg"
-            :seed="activeProfile?.id || displayName || ''"
-            :size="32"
-          />
-          <!-- Your own dot, while anyone can see it -->
-          <PresenceDot v-if="ownDot" :state="ownDot" size="sm" style="--presence-ring: var(--app-background)" data-testid="own-presence-dot" />
+          <span class="relative inline-flex shrink-0">
+            <ProfileAvatar
+              :avatar="activeAvatar"
+              :fallback-name="displayName || ''"
+              :color="avatarBg"
+              :seed="activeProfile?.id || displayName || ''"
+              :size="32"
+            />
+            <!-- Your own dot, while anyone can see it -->
+            <PresenceDot v-if="ownDot" :state="ownDot" size="sm" style="--presence-ring: var(--app-background)" data-testid="own-presence-dot" />
+          </span>
         </button>
 
         <Transition
@@ -489,138 +512,133 @@ const ownDot = computed(() => {
           leave-from-class="transform scale-100 opacity-100"
           leave-to-class="transform scale-95 opacity-0"
         >
-          <div v-if="userMenuOpen" data-tauri-drag-region="false" class="account-dropdown absolute end-0 mt-2 w-56 origin-top-right rounded-xl border border-border bg-card shadow-lg z-50">
-            <div class="flex justify-center md:hidden" @click="userMenuOpen = false"><ModeSwitcher /></div>
-            <!-- User info header -->
-            <div class="border-b border-border px-4 py-3">
-              <!-- Wraps the role badge under the name rather than squeezing
-                   both: "Instructor · Learner Mode" left the name as "uipass…". -->
-              <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <p class="min-w-0 max-w-full truncate text-sm font-medium text-foreground">
-                  {{ displayName || $t('nav.userMenu.anonymous') }}
-                </p>
-                <span class="inline-block whitespace-nowrap rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium capitalize leading-none text-muted-foreground">
-                  {{ isInstructor ? (isInstructorMode ? $t('nav.userMenu.roleInstructor') : $t('nav.userMenu.roleInstructorLearner')) : isInstructorMode ? $t('instructor.workspace.staff') : isParent ? $t('onboarding.roles.parentTitle') : $t('nav.mode.learner') }}
-                </span>
-              </div>
-              <p class="truncate text-xs text-muted-foreground mt-0.5">
-                {{ $t('nav.userMenu.onThisDevice') }}
-              </p>
+          <div
+            v-if="userMenuOpen"
+            id="account-menu"
+            data-tauri-drag-region="false"
+            data-testid="account-menu"
+            class="account-dropdown absolute end-0 mt-2 origin-top-right rounded-xl border border-border bg-card p-1.5 shadow-lg z-50"
+          >
+            <!-- Identity: opens My Profile -->
+            <button class="account-row account-identity" data-testid="menu-profile" @click="navigateFromMenu('/profile')">
+              <!-- The bar's avatar already announces the presence dot. -->
+              <span class="relative inline-flex shrink-0" aria-hidden="true">
+                <ProfileAvatar
+                  :avatar="activeAvatar"
+                  :fallback-name="displayName || ''"
+                  :color="avatarBg"
+                  :seed="activeProfile?.id || displayName || ''"
+                  :size="40"
+                />
+                <PresenceDot v-if="ownDot" :state="ownDot" size="sm" style="--presence-ring: var(--app-card)" />
+              </span>
+              <span class="min-w-0 flex-1">
+                <span class="block truncate text-[0.9375rem] font-semibold text-foreground">{{ displayName || $t('nav.userMenu.anonymous') }}</span>
+                <span class="block truncate text-xs text-muted-foreground">{{ $t('nav.userMenu.myProfile') }}</span>
+              </span>
+              <svg class="account-chevron rtl:-scale-x-100" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m9 6 6 6-6 6" />
+              </svg>
+            </button>
+            <div v-if="canSwitchModes" class="account-modes flex justify-center md:hidden" @click="userMenuOpen = false">
+              <ModeSwitcher />
             </div>
 
-            <!-- Navigation links -->
-            <div class="p-1">
-              <div class="md:hidden">
-                <div class="flex items-center justify-between gap-2 px-3">
-                  <AppBadge variant="warning" :title="alphaTitle">{{ $t('nav.topbar.alpha') }}</AppBadge>
-                  <select v-model="theme" :aria-label="$t('nav.theme.ariaLabel', { theme })" class="min-h-11 rounded-md bg-card px-2 text-sm">
-                    <option v-for="opt in themeOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
-                  </select>
+            <div class="account-divider" role="separator" />
+
+            <button class="account-row" @click="navigateFromMenu('/activity-log')">
+              <svg class="account-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 1 3 7M3 5v7h6M12 7v5l4 2" /></svg>
+              <span class="account-label">{{ $t('nav.userMenu.activityLog') }}</span>
+            </button>
+            <button class="account-row" @click="userMenuOpen = false; openSettings()">
+              <svg class="account-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h5m4 0h7M4 12h10m4 0h2M4 18h2m4 0h10M13 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M18 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M10 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0" /></svg>
+              <span class="account-label">{{ $t('nav.userMenu.settings') }}</span>
+            </button>
+            <!-- Help and safety (also the top bar's ? on wider windows) -->
+            <button class="account-row" data-testid="menu-help" @click="navigateFromMenu('/safety/help')">
+              <svg class="account-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l9 4v6q-1 6-9 10-8-4-9-10V6zM9 12l2 2 4-5" /></svg>
+              <span class="account-label">{{ $t('nav.userMenu.helpSafety') }}</span>
+            </button>
+            <button
+              class="account-row"
+              :aria-expanded="moreToolsOpen"
+              aria-controls="account-more-tools"
+              data-testid="menu-more-tools"
+              @click="moreToolsOpen = !moreToolsOpen"
+            >
+              <svg class="account-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h7v7H3zM14 4h7v7h-7zM3 15h7v6H3zM14 15h7v6h-7z" /></svg>
+              <span class="account-label">{{ $t('nav.userMenu.moreTools') }}</span>
+              <span class="account-fold" aria-hidden="true">{{ moreToolsOpen ? '−' : '+' }}</span>
+            </button>
+            <div v-show="moreToolsOpen" id="account-more-tools" class="account-more">
+              <!-- Interviews: the candidate's invitations, interviews, offers and panel seats -->
+              <button class="account-row" @click="navigateFromMenu(CANDIDATE_INTERVIEWS_PATH)">
+                <svg class="account-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h13v14H3zM16 10l6-4v12l-6-4" /></svg>
+                <span class="account-label">{{ $t('nav.userMenu.interviews') }}</span>
+              </button>
+              <button class="account-row" @click="navigateFromMenu('/reputation')">
+                <svg class="account-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l3 7h7l-6 5 2 7-6-4-6 4 2-7-6-5h7z" /></svg>
+                <span class="account-label">{{ $t('nav.userMenu.myReputation') }}</span>
+              </button>
+              <button class="account-row" @click="navigateFromMenu('/sponsor')">
+                <svg class="account-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20 4.2 12.4a4.6 4.6 0 0 1 0-6.5 4.6 4.6 0 0 1 6.5 0L12 7.2l1.3-1.3a4.6 4.6 0 0 1 6.5 6.5z" /></svg>
+                <span class="account-label">{{ $t('nav.userMenu.sponsor') }}</span>
+              </button>
+              <button class="account-row" @click="navigateFromMenu('/dashboard/sentinel')">
+                <svg class="account-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0" /></svg>
+                <span class="account-label">{{ $t('nav.userMenu.sentinel') }}</span>
+              </button>
+              <button v-if="activeProfile && !activeProfile.local_child" class="account-row" @click="userMenuOpen = false; emit('tour')">
+                <svg class="account-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="m16 8-2.5 5.5L8 16l2.5-5.5Z" /></svg>
+                <span class="account-label">{{ $t('common.tour.title') }}</span>
+              </button>
+              <button
+                class="account-row"
+                :class="{ 'account-row--active': diagnostics.enabled.value }"
+                data-testid="menu-diagnostics"
+                @click="requestDiagnostics"
+              >
+                <svg class="account-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.75 3.75h4.5m-6 0h7.5l-.75 4.5 3.75 7.5A3 3 0 0 1 16.07 20.25H7.93a3 3 0 0 1-2.68-4.5L9 8.25l-.75-4.5z" /></svg>
+                <span class="account-label">{{ diagnostics.enabled.value ? $t('common.diagnostics.active') : $t('common.diagnostics.enter') }}</span>
+                <span v-if="diagnostics.enabled.value" class="account-live-dot" aria-hidden="true" />
+              </button>
+            </div>
+
+            <!-- Phones: theme and Forward, which the bar has no room for -->
+            <div class="md:hidden">
+              <div class="account-divider" role="separator" />
+              <div class="account-footer">
+                <div class="account-theme" role="group" :aria-label="$t('nav.theme.label')" data-testid="menu-theme">
+                  <button
+                    v-for="opt in themeOptions"
+                    :key="opt.value"
+                    class="account-theme-btn"
+                    :aria-label="opt.label"
+                    :title="opt.label"
+                    :aria-pressed="theme === opt.value"
+                    @click="setTheme(opt.value)"
+                  >
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path :d="opt.icon" /></svg>
+                  </button>
                 </div>
                 <button
-                  class="w-full rounded-lg px-3 py-2 text-start text-sm hover:bg-muted disabled:opacity-40"
+                  class="account-theme-btn account-forward"
                   :aria-label="$t('nav.topbar.goForward')"
+                  :title="$t('nav.topbar.forward')"
                   :disabled="!canGoForward"
                   @click="router.forward()"
-                >{{ $t('nav.topbar.forward') }}</button>
+                >
+                  <svg class="rtl:-scale-x-100" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6" /></svg>
+                </button>
               </div>
-              <!-- My Profile -->
-              <button class="flex items-center gap-2 rounded-lg px-3 py-2 w-full text-sm text-foreground transition-colors hover:bg-muted" @click="navigateFromMenu('/profile')">
-                <svg class="h-4 w-4 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z" />
-                </svg>
-                {{ $t('nav.userMenu.myProfile') }}
-              </button>
-              <!-- Interviews: the candidate's invitations, interviews, offers and panel seats -->
-              <button class="flex min-h-11 items-center gap-2 rounded-lg px-3 py-2 w-full text-sm text-foreground transition-colors hover:bg-muted sm:min-h-0" @click="navigateFromMenu(CANDIDATE_INTERVIEWS_PATH)">
-                <svg class="h-4 w-4 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                </svg>
-                {{ $t('nav.userMenu.interviews') }}
-              </button>
-              <!-- Sponsor -->
-              <button class="flex items-center gap-2 rounded-lg px-3 py-2 w-full text-sm text-foreground transition-colors hover:bg-muted" @click="navigateFromMenu('/sponsor')">
-                <svg class="h-4 w-4 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 21v-2a4 4 0 014-4h10a4 4 0 014 4v2M7 7a4 4 0 108 0 4 4 0 00-8 0z" />
-                </svg>
-                {{ $t('nav.userMenu.sponsor') }}
-              </button>
-
-              <!-- My Reputation -->
-              <button class="flex items-center gap-2 rounded-lg px-3 py-2 w-full text-sm text-foreground transition-colors hover:bg-muted" @click="navigateFromMenu('/reputation')">
-                <svg class="h-4 w-4 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z" />
-                </svg>
-                {{ $t('nav.userMenu.myReputation') }}
-              </button>
-
-              <!-- Sentinel -->
-              <button class="flex items-center gap-2 rounded-lg px-3 py-2 w-full text-sm text-foreground transition-colors hover:bg-muted" @click="navigateFromMenu('/dashboard/sentinel')">
-                <svg class="h-4 w-4 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z" />
-                </svg>
-                {{ $t('nav.userMenu.sentinel') }}
-              </button>
-
-              <!-- Activity log -->
-              <button class="flex items-center gap-2 rounded-lg px-3 py-2 w-full text-sm text-foreground transition-colors hover:bg-muted" @click="navigateFromMenu('/activity-log')">
-                <svg class="h-4 w-4 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6M9 8h6M5.25 3.75h13.5v16.5H5.25z" />
-                </svg>
-                {{ $t('nav.userMenu.activityLog') }}
-              </button>
-
-              <!-- Help and safety (also the top bar's ? on wider windows) -->
-              <button class="flex items-center gap-2 rounded-lg px-3 py-2 w-full text-sm text-foreground transition-colors hover:bg-muted" data-testid="menu-help" @click="navigateFromMenu('/safety/help')">
-                <svg class="h-4 w-4 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-                  <circle cx="12" cy="12" r="9" /><path d="M9.5 9.2a2.6 2.6 0 0 1 5 .9c0 1.7-2.5 2.2-2.5 3.9M12 17h.01" />
-                </svg>
-                {{ $t('nav.userMenu.helpSafety') }}
-              </button>
-              <button v-if="activeProfile && !activeProfile.local_child" class="flex items-center gap-2 rounded-lg px-3 min-h-11 w-full text-sm text-foreground hover:bg-muted" @click="userMenuOpen = false; emit('tour')">
-                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
-                  <circle cx="12" cy="12" r="9" /><path d="m16 8-2.5 5.5L8 16l2.5-5.5Z" />
-                </svg>
-                {{ $t('common.tour.title') }}
-              </button>
-              <!-- Settings -->
-              <button class="flex items-center gap-2 rounded-lg px-3 py-2 w-full text-sm text-foreground transition-colors hover:bg-muted" @click="userMenuOpen = false; openSettings()">
-                <svg class="h-4 w-4 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.066 2.573c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.573 1.066c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.066-2.573c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                </svg>
-                {{ $t('nav.userMenu.settings') }}
-              </button>
-              <button class="flex items-center gap-2 rounded-lg px-3 py-2 w-full text-sm text-foreground transition-colors hover:bg-muted" @click="requestDiagnostics">
-                <svg class="h-4 w-4 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M9.75 3.75h4.5m-6 0h7.5l-.75 4.5 3.75 7.5A3 3 0 0116.07 20.25H7.93a3 3 0 01-2.68-4.5L9 8.25l-.75-4.5z" />
-                </svg>
-                {{ diagnostics.enabled.value ? $t('common.diagnostics.active') : $t('common.diagnostics.enter') }}
-              </button>
             </div>
 
-            <div class="border-t border-border p-1">
-              <button
-                class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-foreground transition-colors hover:bg-muted"
-                @click="handleSwitchProfile"
-              >
-                <svg class="h-4 w-4 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a4 4 0 00-3-3.87M9 20H4v-2a4 4 0 013-3.87m6-5a4 4 0 11-8 0 4 4 0 018 0zm6 0a4 4 0 11-8 0 4 4 0 018 0z" />
-                </svg>
-                {{ $t('nav.userMenu.switchUser') }}
-                <span v-if="!isMobilePlatform" class="ms-auto text-xs text-muted-foreground">{{ shortcuts['switch-profile'] ? formatCombo(shortcuts['switch-profile'].keys) : '' }}</span>
-              </button>
-              <button
-                class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-error transition-colors hover:bg-error/10"
-                @click="handleSwitchProfile"
-              >
-                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-                </svg>
-                {{ $t('nav.userMenu.lockAccount') }}
-              </button>
-            </div>
-
+            <div class="account-divider" role="separator" />
+            <button class="account-row" :disabled="switching" data-testid="menu-lock-switch" @click="handleSwitchProfile">
+              <svg class="account-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3" /></svg>
+              <span class="account-label">{{ $t('nav.userMenu.lockSwitchUser') }}</span>
+              <kbd v-if="!isMobilePlatform && shortcuts['switch-profile']" class="account-kbd">{{ formatCombo(shortcuts['switch-profile'].keys) }}</kbd>
+            </button>
           </div>
         </Transition>
       </div>
@@ -734,6 +752,167 @@ const ownDot = computed(() => {
 
 .topbar-icon-btn--disabled,
 .topbar-icon-btn:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+
+/* =========================================
+   Account menu
+   ========================================= */
+
+.account-dropdown {
+  width: 18.25rem;
+  max-width: calc(100vw - 16px);
+  /* Short and landscape windows scroll the menu instead of clipping it. */
+  max-height: calc(100dvh - 3.5rem - var(--sat, env(safe-area-inset-top)) - var(--sab, env(safe-area-inset-bottom)));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.account-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 2.25rem;
+  padding: 0.375rem 0.625rem;
+  border-radius: 0.625rem;
+  font-size: 0.875rem;
+  line-height: 1.3;
+  text-align: start;
+  color: var(--app-foreground);
+  transition: background var(--duration-fast), color var(--duration-fast);
+}
+
+.account-row:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--app-muted) 70%, transparent);
+}
+
+.account-row:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.account-row:focus-visible,
+.account-theme-btn:focus-visible {
+  outline: 2px solid var(--app-primary);
+  outline-offset: -2px;
+}
+
+.account-identity {
+  gap: 0.75rem;
+  padding-block: 0.5rem;
+}
+
+.account-chevron {
+  width: 1.125rem;
+  height: 1.125rem;
+  flex-shrink: 0;
+  color: var(--app-muted-foreground);
+}
+
+.account-icon {
+  width: 1.1875rem;
+  height: 1.1875rem;
+  flex-shrink: 0;
+  color: var(--app-primary-ink);
+}
+
+/* Long translations wrap rather than vanish behind an ellipsis. */
+.account-label {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.account-fold {
+  flex-shrink: 0;
+  width: 1.25rem;
+  font-size: 1.125rem;
+  line-height: 1;
+  text-align: center;
+  color: var(--app-muted-foreground);
+}
+
+.account-more {
+  margin-top: 0.125rem;
+  border-radius: 0.625rem;
+  background: color-mix(in srgb, var(--app-muted) 30%, transparent);
+}
+
+.account-row--active,
+.account-row--active .account-label {
+  color: var(--app-primary-ink);
+  font-weight: 500;
+}
+
+.account-live-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  background: var(--app-primary);
+}
+
+.account-kbd {
+  flex-shrink: 0;
+  font-family: inherit;
+  font-size: 0.75rem;
+  color: var(--app-muted-foreground);
+}
+
+.account-divider {
+  margin: 0.375rem 0.375rem;
+  border-top: 1px solid var(--app-border);
+}
+
+.account-modes {
+  padding: 0.375rem 0.25rem 0.125rem;
+}
+
+.account-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.account-theme {
+  display: inline-flex;
+  gap: 0.1875rem;
+  padding: 0.1875rem;
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--app-muted) 55%, transparent);
+}
+
+.account-theme-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: 0.625rem;
+  color: var(--app-muted-foreground);
+  transition: background var(--duration-fast), color var(--duration-fast);
+}
+
+.account-theme-btn > svg {
+  width: 1.1875rem;
+  height: 1.1875rem;
+}
+
+.account-theme-btn:hover:not(:disabled) {
+  color: var(--app-foreground);
+}
+
+.account-theme-btn[aria-pressed='true'] {
+  color: var(--app-primary-ink);
+  background: color-mix(in srgb, var(--app-primary) 14%, var(--app-card));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--app-primary) 30%, transparent);
+}
+
+.account-forward:disabled {
   opacity: 0.42;
   cursor: default;
 }
@@ -894,24 +1073,22 @@ const ownDot = computed(() => {
     line-height: 1.35;
   }
   .phone-title--root { padding-inline-start: 12px; font-size: 1.3125rem; }
-  .topbar-mode-badge {
-    flex: 0 1 auto;
-    min-width: 0;
-    margin-inline-start: 4px;
-    padding-inline: 4px;
-    text-transform: none;
-    overflow: hidden;
-    text-overflow: ellipsis;
+  /* Phones give the title the full row; the avatar ring and the menu's
+     role switch show which mode is active. */
+  .topbar-mode-badge { display: none; }
+  .user-avatar-btn--instructor .profile-avatar {
+    box-shadow: 0 0 0 2px var(--app-background), 0 0 0 4px var(--app-governance);
+  }
+  .user-avatar-btn--guardian .profile-avatar {
+    box-shadow: 0 0 0 2px var(--app-background), 0 0 0 4px var(--mode-guardian-accent);
   }
   .topbar-right { gap: 0; }
   .topbar .desktop-control, .topbar-search-placeholder, .topbar-search-kbd { display: none; }
   .phone-control { display: flex; }
-  .account-dropdown {
-    max-width: calc(100vw - 16px);
-    max-height: calc(100dvh - 100% - var(--sat, env(safe-area-inset-top)) - var(--sab, env(safe-area-inset-bottom)) - 1rem);
-    overflow-y: auto;
-  }
-  .account-dropdown button { min-height: 44px; }
+  .account-dropdown { width: min(20.625rem, calc(100vw - 16px)); }
+  .account-row { min-height: 44px; }
+  /* Shortcuts are a desktop affordance; touch layouts drop the hint. */
+  .account-kbd { display: none; }
   .topbar-search-wrapper { flex: none; padding: 0; }
   .topbar-icon-btn, .topbar-search, .user-menu > button {
     width: 44px;

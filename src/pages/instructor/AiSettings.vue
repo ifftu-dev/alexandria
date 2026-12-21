@@ -27,6 +27,7 @@ const leave = ref(false)
 let resolveLeave: ((allow: boolean) => void) | null = null
 onBeforeRouteLeave(() => {
   if (!dirty.value && !connection.value) return true
+  if (resolveLeave) return false
   leave.value = true
   return new Promise<boolean>(resolve => { resolveLeave = resolve })
 })

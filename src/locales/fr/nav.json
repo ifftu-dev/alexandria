@@ -34,8 +34,8 @@
     "skillsDesc": "Explorez votre graphe de compétences, vos compétences acquises et vos certifications.",
     "goalsDesc": "Suivez vos objectifs d’apprentissage et vos parcours de compétences.",
     "coursesDesc": "Parcourez et reprenez vos cours et tutoriels.",
-    "classroomsDesc": "Rejoignez des salles de classe et collaborez avec des cohortes.",
-    "tutoringDesc": "Sessions de tutorat en direct et heures de permanence.",
+    "classroomsDesc": "Rejoignez des classes et collaborez avec des cohortes.",
+    "tutoringDesc": "Sessions de tutorat et heures de permanence.",
     "homeDesc": "Votre tableau de bord d’apprentissage et vos prochaines actions.",
     "credentialsDesc": "Consultez et partagez vos certifications vérifiées.",
     "notificationsDesc": "Alertes non lues, invitations et mises à jour.",
@@ -63,13 +63,13 @@
     "skillsIncludedHint": "Les compétences et certifications font partie de votre espace Objectifs."
   },
   "sections": {
-    "liveTutoring": "Tutorat en direct",
-    "classrooms": "Salles de classe",
+    "liveTutoring": "Tutorat",
+    "classrooms": "Classes",
     "skillGraph": "Graphe de compétences",
     "viewAllSessions": "Voir toutes les sessions",
-    "viewAllClassrooms": "Voir toutes les salles de classe",
+    "viewAllClassrooms": "Voir toutes les classes",
     "noSessions": "Aucune session pour l'instant",
-    "noClassrooms": "Aucune salle de classe pour l'instant",
+    "noClassrooms": "Aucune classe pour l'instant",
     "memberCount": "aucun membre | {count} membre | {count} membres"
   },
   "status": {
@@ -107,15 +107,13 @@
     "ariaLabel": "Thème actuel : {theme}. Touchez pour changer.",
     "light": "Clair",
     "dark": "Sombre",
-    "system": "Système"
+    "system": "Système",
+    "label": "Thème"
   },
   "userMenu": {
     "ariaLabel": "Menu du compte de {name}",
     "defaultName": "vous",
     "anonymous": "Anonyme",
-    "onThisDevice": "Sur cet appareil",
-    "roleInstructor": "instructeur",
-    "roleInstructorLearner": "instructeur · mode apprenant",
     "myProfile": "Mon profil",
     "interviews": "Entretiens",
     "myLearning": "Mon apprentissage",
@@ -126,8 +124,15 @@
     "sentinel": "Sentinel",
     "community": "Communauté",
     "settings": "Paramètres",
-    "switchUser": "Changer d'utilisateur",
-    "lockAccount": "Verrouiller le compte",
-    "helpSafety": "Aide et sécurité"
+    "helpSafety": "Aide et sécurité",
+    "moreTools": "Plus d'outils",
+    "lockSwitchUser": "Verrouiller et changer d'utilisateur"
+  },
+  "tabs": {
+    "home": "Accueil",
+    "children": "Enfants",
+    "tutoring": "Tutorat",
+    "classes": "Classes",
+    "skills": "Compétences"
   }
 }

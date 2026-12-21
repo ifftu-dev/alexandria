@@ -96,7 +96,7 @@
   },
   "inbox": {
     "title": "Inbox",
-    "subtitle": "Learner submissions waiting for your review, plus pending classroom join requests.",
+    "subtitle": "Learner submissions waiting for your review, plus pending class join requests.",
     "tabAll": "All",
     "tabSubmissions": "Submissions",
     "tabJoinRequests": "Join requests",
@@ -249,7 +249,15 @@
       "saveMarkers": "Save markers",
       "markersHint": "Timestamps become clickable navigation below the video.",
       "markerTitlePlaceholder": "Marker title",
-      "startSeconds": "Start (seconds)"
+      "startSeconds": "Start (seconds)",
+      "addAtCurrentTime": "Chapter at {time}",
+      "pasteTimestamps": "Paste timestamps",
+      "pasteTimestampsHint": "Paste one chapter per line, e.g. 0:00 Introduction or 2:35 Key formula.",
+      "pasteTimestampsPlaceholder": "0:00 Introduction\n1:30 Core concept\n4:15 Worked example",
+      "applyPaste": "Import chapters",
+      "sortChapters": "Sort",
+      "jumpToMarker": "Preview at this timestamp",
+      "startTimeFormat": "Start time (MM:SS or H:MM:SS)"
     },
     "file": {
       "pdfHeading": "PDF document",

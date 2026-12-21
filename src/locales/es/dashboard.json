@@ -14,12 +14,12 @@
     },
     "items": {
       "goal": "Objetivo",
-      "joinClassroom": "Unirse a un aula",
+      "joinClassroom": "Unirse a una clase",
       "joinTutoring": "Unirse a una sesión de tutoría",
       "discussion": "Debate",
       "course": "Curso",
       "tutorial": "Tutorial",
-      "classroom": "Aula",
+      "classroom": "Clase",
       "tutoringSession": "Sesión de tutoría",
       "proposal": "Propuesta"
     }
@@ -36,6 +36,11 @@
       "pick": "Elige un nuevo nombre de usuario →"
     },
     "hero": {
+      "previousSlide": "Curso anterior",
+      "nextSlide": "Curso siguiente",
+      "resumeLesson": "Continuar lección · {title}",
+      "lastActivity": "Última actividad {when}",
+      "position": "{current} / {total}",
       "resumeEyebrow": "Retoma donde lo dejaste",
       "resumeTitleFallback": "Tu curso",
       "resumeCta": "Reanudar curso",
@@ -52,19 +57,62 @@
       "pathCta": "Ver tus metas",
       "next": "siguiente: {title} ({length})"
     },
+    "metrics": {
+      "details": "Detalles",
+      "lastWeekEstimate": "Semana pasada (est.)",
+      "skillsEarned": "Habilidades adquiridas",
+      "partialEstimate": "Estimación parcial",
+      "noComparison": "Sin comparación semanal",
+      "title": "Métricas de aprendizaje",
+      "confidenceTitle": "Confianza media de las credenciales",
+      "evidenceExplanation": "Indica con qué solidez tus credenciales respaldan las habilidades que has demostrado.",
+      "noEvidence": "Añade una credencial o consíguela completando un curso que aporte evidencias de tus habilidades.",
+      "confidenceUnavailable": "La confianza de las credenciales no está disponible.",
+      "reviewEvidence": "Revisar evidencias de habilidades",
+      "weeklyTitle": "Horas de aprendizaje estimadas",
+      "weeklyEstimate": "La estimación se basa en la duración de las lecciones completadas. El tiempo real de estudio puede variar.",
+      "change": "{change} respecto a la semana anterior",
+      "noActivity": "No completaste ninguna lección en estas dos semanas.",
+      "newHistory": "Tu historial de aprendizaje comienza en mitad de este periodo.",
+      "partial": "Falta parte del historial de lecciones. El total solo incluye las estimaciones disponibles.",
+      "unavailable": "El tiempo de aprendizaje no está disponible.",
+      "noDailyData": "Sin datos"
+    },
     "stats": {
       "teaching": "Impacto docente",
-      "learning": "Impacto de aprendizaje",
+      "teachingTipLabel": "Acerca del impacto docente",
+      "teachingTipText": "La suma de las puntuaciones de reputación obtenidas al enseñar.",
+      "learning": "Impacto del aprendizaje",
+      "learningTipLabel": "Acerca del impacto del aprendizaje",
+      "learningTipText": "La suma de las puntuaciones de reputación obtenidas al aprender.",
       "skills": "Habilidades demostradas",
-      "confidence": "Confianza",
-      "teachingTipLabel": "¿Qué es el impacto docente?",
-      "teachingTipText": "El crédito que has ganado enseñando: el valor ponderado de las credenciales que los estudiantes obtuvieron de tus cursos y tutoriales.",
-      "learningTipLabel": "¿Qué es el impacto de aprendizaje?",
-      "learningTipText": "El crédito que has ganado como estudiante: el valor ponderado de las credenciales que has obtenido al terminar cursos.",
-      "skillsTipLabel": "¿Qué significa habilidades demostradas?",
-      "skillsTipText": "Habilidades distintas respaldadas por al menos una credencial en tu perfil.",
-      "confidenceTipLabel": "¿Qué es la confianza?",
-      "confidenceTipText": "Hasta qué punto están respaldadas tus habilidades, en promedio. Sube con más credenciales de más emisores independientes; las pruebas que te emites a ti mismo no bastan para subirla."
+      "skillsTipLabel": "Acerca de las habilidades demostradas",
+      "skillsTipText": "El número de habilidades en tu gráfico de habilidades.",
+      "confidence": "Confianza media",
+      "confidenceTipLabel": "Acerca de la confianza media",
+      "confidenceTipText": "El grado medio de confianza en tus habilidades según las pruebas que aportan tus credenciales.",
+      "skillsHeading": "Habilidades y respaldo",
+      "skillGraphCta": "Grafo de habilidades →",
+      "skillsProvenMeta": "habilidad demostrada · {public} públicas | habilidades demostradas · {public} públicas",
+      "noSkillsYet": "Aún sin habilidades demostradas",
+      "skillsEmptyHint": "Completa un curso para obtener tu primera habilidad",
+      "backingEmpty": "Las credenciales propias y externas aparecen aquí",
+      "selfVerified": "Solo autoverificado",
+      "addIssuerHint": "Añade un emisor independiente",
+      "backedPct": "{value}% respaldado",
+      "allSkillsBacked": "Respaldada por emisores independientes | Las {count} habilidades respaldadas",
+      "someSkillsBacked": "{backed} de {total} habilidades respaldadas",
+      "reputationHeading": "Impacto de reputación",
+      "reputationCta": "Reputación →",
+      "learningShort": "Aprendizaje",
+      "teachingShort": "Enseñanza",
+      "credentialsCount": "{count} credencial | {count} credenciales",
+      "learnersCount": "{count} estudiante | {count} estudiantes",
+      "teachingNotYet": "Aún no",
+      "publishCourseCta": "Publicar un curso →",
+      "weightedCredit": "Crédito ponderado por credenciales",
+      "totalStanding": "{total} en total",
+      "learnerStanding": "Posición de aprendiz"
     },
     "goals": {
       "title": "Tus metas",
@@ -101,6 +149,16 @@
     },
     "diag": {
       "read": "Leer diagnósticos"
+    },
+    "sections": {
+      "title": "Secciones de inicio",
+      "metrics": "Métricas",
+      "hint": "Arrastra los tiradores o usa las flechas para mover las secciones. El orden se sincroniza entre dispositivos del mismo tipo (ordenador o móvil).",
+      "moved": "{name} pasó a la posición {position} de {total}.",
+      "resetDone": "Se restauró el orden predeterminado de las secciones.",
+      "saveError": "No se pudo guardar el orden de las secciones. Inténtalo de nuevo.",
+      "widgetOrderHint": "El orden de los widgets se aplica cuando las secciones de inicio tienen el orden predeterminado.",
+      "phoneCardLayout": "Disposición de tarjetas en pantallas estrechas"
     },
     "layout": {
       "label": "Disposición de tarjetas",
@@ -309,7 +367,7 @@
     },
     "categories": {
       "heading": "Categorías de sincronización del perfil",
-      "subtitle": "Elige qué categorías de preferencias y aprendizaje se sincronizan entre los dispositivos vinculados a este perfil. Los permisos, secretos y diseños de dispositivo nunca se sincronizan.",
+      "subtitle": "Elige qué categorías de preferencias y aprendizaje se sincronizan entre los dispositivos vinculados a este perfil. Si activas la sincronización de diseños, los de ordenador se comparten con los ordenadores vinculados y los de móvil con los dispositivos móviles vinculados. Los permisos, los secretos y los diseños exclusivos de un dispositivo nunca se sincronizan.",
       "neverSynced": "Nunca se sincronizan: claves de bóveda, frases semilla, claves API, concesiones de organizaciones o asistentes, vínculos de tutores y diseños locales.",
       "appearance": {
         "label": "Apariencia y multimedia",
@@ -321,7 +379,7 @@
       },
       "learning": {
         "label": "Progreso y metas de aprendizaje",
-        "desc": "Inscripciones, progreso de lecciones, marcadores, notas, metas, preferencias de estudio y lectura, espacios de trabajo, aulas, vista de instructor y reglas de automatización"
+        "desc": "Inscripciones, progreso de lecciones, marcadores, notas, metas, preferencias de estudio y lectura, espacios de trabajo, clases, vista de instructor y reglas de automatización"
       },
       "notifications": {
         "label": "Notificaciones",

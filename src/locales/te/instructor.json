@@ -96,7 +96,7 @@
   },
   "inbox": {
     "title": "ఇన్‌బాక్స్",
-    "subtitle": "మీ సమీక్ష కోసం వేచి ఉన్న అభ్యాసకుల సమర్పణలు, అలాగే పెండింగ్ తరగతి గది చేరిక అభ్యర్థనలు.",
+    "subtitle": "మీ సమీక్ష కోసం వేచి ఉన్న అభ్యాసకుల సమర్పణలు, అలాగే పెండింగ్ తరగతి చేరిక అభ్యర్థనలు.",
     "tabAll": "అన్నీ",
     "tabSubmissions": "సమర్పణలు",
     "tabJoinRequests": "చేరిక అభ్యర్థనలు",
@@ -207,7 +207,15 @@
       "saveMarkers": "మార్కర్‌లను సేవ్ చేయి",
       "markersHint": "టైమ్‌స్టాంప్‌లు వీడియో దిగువన క్లిక్ చేయగల నావిగేషన్‌గా మారతాయి.",
       "markerTitlePlaceholder": "మార్కర్ శీర్షిక",
-      "startSeconds": "ప్రారంభం (సెకన్లు)"
+      "startSeconds": "ప్రారంభం (సెకన్లు)",
+      "addAtCurrentTime": "Chapter at {time}",
+      "pasteTimestamps": "Paste timestamps",
+      "pasteTimestampsHint": "Paste one chapter per line, e.g. 0:00 Introduction or 2:35 Key formula.",
+      "pasteTimestampsPlaceholder": "0:00 Introduction\n1:30 Core concept\n4:15 Worked example",
+      "applyPaste": "Import chapters",
+      "sortChapters": "Sort",
+      "jumpToMarker": "Preview at this timestamp",
+      "startTimeFormat": "Start time (MM:SS or H:MM:SS)"
     },
     "file": {
       "pdfHeading": "PDF పత్రం",

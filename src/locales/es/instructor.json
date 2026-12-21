@@ -85,7 +85,7 @@
     "eyebrow": "Progreso de los estudiantes",
     "fallbackTitle": "Curso",
     "emptyTitle": "Aún no hay inscripciones en este dispositivo",
-    "emptyDesc": "El progreso de cada estudiante vive en su propio dispositivo: esta vista muestra lo que la aplicación ha encontrado aquí (inscripciones y entregas en el aula).",
+    "emptyDesc": "El progreso de cada estudiante vive en su propio dispositivo: esta vista muestra lo que la aplicación ha encontrado aquí (inscripciones y entregas en el clase).",
     "colLearner": "Estudiante",
     "colStatus": "Estado",
     "colProgress": "Progreso",
@@ -96,7 +96,7 @@
   },
   "inbox": {
     "title": "Bandeja de entrada",
-    "subtitle": "Entregas de estudiantes que esperan tu revisión, además de solicitudes de acceso al aula pendientes.",
+    "subtitle": "Entregas de estudiantes que esperan tu revisión, además de solicitudes de acceso al clase pendientes.",
     "tabAll": "Todo",
     "tabSubmissions": "Entregas",
     "tabJoinRequests": "Solicitudes de acceso",
@@ -207,7 +207,15 @@
       "saveMarkers": "Guardar marcadores",
       "markersHint": "Las marcas de tiempo se convierten en navegación clicable debajo del video.",
       "markerTitlePlaceholder": "Título del marcador",
-      "startSeconds": "Inicio (segundos)"
+      "startSeconds": "Inicio (segundos)",
+      "addAtCurrentTime": "Chapter at {time}",
+      "pasteTimestamps": "Paste timestamps",
+      "pasteTimestampsHint": "Paste one chapter per line, e.g. 0:00 Introduction or 2:35 Key formula.",
+      "pasteTimestampsPlaceholder": "0:00 Introduction\n1:30 Core concept\n4:15 Worked example",
+      "applyPaste": "Import chapters",
+      "sortChapters": "Sort",
+      "jumpToMarker": "Preview at this timestamp",
+      "startTimeFormat": "Start time (MM:SS or H:MM:SS)"
     },
     "file": {
       "pdfHeading": "Documento PDF",
