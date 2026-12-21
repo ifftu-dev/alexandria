@@ -2,9 +2,10 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-// Home's metrics ring, weekly bars and Continue learning progress are drawn in
-// the highlight ink. Graphics need 3:1 (WCAG 1.4.11) against the card they sit
-// on and the muted track behind the progress fill, in every highlight and mode.
+// Home's metrics ring and weekly bars, and accent graphics on cards generally,
+// are drawn in the highlight ink. Graphics need 3:1 (WCAG 1.4.11) against the
+// card they sit on and the muted track behind a progress fill, in every
+// highlight and mode.
 const css = readFileSync(join(process.cwd(), 'src/assets/css/main.css'), 'utf8')
 
 function block(selector: string): string {
@@ -63,6 +64,47 @@ describe('highlight ink on Home panels', () => {
         for (const surface of ['app-card', 'app-muted']) {
           expect(contrast(ink, required(base, surface))).toBeGreaterThanOrEqual(3)
         }
+      })
+    }
+  }
+})
+
+// Continue learning is filled solid with the highlight. Its text (muted text
+// included) needs AA 4.5:1 on the fill; the progress fill and the arrow icons
+// need 3:1 against the foreground tint behind them (WCAG 1.4.11).
+describe('solid highlight panel', () => {
+  const panel = block('.highlight-fill')
+  const tint = Number(/--app-muted:\s*color-mix\(in srgb, var\(--highlight-on-fill\) (\d+)%, var\(--highlight-fill\)\)/.exec(panel)?.[1])
+
+  // Later rules win at equal specificity; accent rules outrank the theme ones.
+  function resolve(mode: keyof typeof modes, name: string, variable: string): string {
+    const layers = [mode === 'dark' && name !== 'default' ? modes.dark.accent(name) : '', name === 'default' ? '' : modes.light.accent(name), mode === 'dark' ? modes.dark.base : '', modes.light.base]
+    const value = layers.map((body) => token(body, variable)).find((v) => v !== undefined)
+    if (value === undefined) throw new Error(`missing --${variable}`)
+    const reference = /^var\(--([a-z-]+)\)$/.exec(value)?.[1]
+    return reference ? resolve(mode, name, reference) : value
+  }
+
+  function mixed(a: string, b: string, percent: number): string {
+    const [x, y] = [channels(a), channels(b)]
+    return `rgb(${x.map((c, i) => Math.round((c * percent + (y[i] ?? 0) * (100 - percent)) / 100)).join(', ')})`
+  }
+
+  it('reads everything inside in the highlight foreground', () => {
+    expect(tint).toBeGreaterThan(0)
+    for (const variable of ['app-foreground', 'app-card-foreground', 'app-muted-foreground', 'app-primary-ink', 'app-ring']) {
+      expect(token(panel, variable), variable).toBe('var(--highlight-on-fill)')
+    }
+    expect(token(panel, 'app-card')).toBe('var(--highlight-fill)')
+  })
+
+  for (const mode of ['light', 'dark'] as const) {
+    for (const name of ['default', ...accents]) {
+      it(`${name} (${mode}) keeps text and graphics readable on the fill`, () => {
+        const fill = resolve(mode, name, 'app-primary')
+        const onFill = resolve(mode, name, 'app-highlight-foreground')
+        expect(contrast(onFill, fill)).toBeGreaterThanOrEqual(4.5)
+        expect(contrast(onFill, mixed(onFill, fill, tint))).toBeGreaterThanOrEqual(3)
       })
     }
   }

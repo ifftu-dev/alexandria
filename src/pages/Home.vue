@@ -592,7 +592,7 @@ async function loadHome() {
 
       <section
         v-if="section === 'hero' && showHero"
-        class="home-highlight home-panel mb-6"
+        class="home-highlight home-panel highlight-fill mb-6"
         data-testid="home-widget-hero"
         aria-labelledby="home-continue-heading"
       >
@@ -1234,6 +1234,17 @@ async function loadHome() {
   gap: 0.75rem;
 }
 .home-hero-cta { align-self: flex-start; white-space: normal; text-align: start; }
+/* On the solid highlight panel the call to action is inverted: foreground fill, highlight label. */
+.highlight-fill .home-hero-cta {
+  background: var(--app-card-foreground);
+  color: var(--app-card);
+}
+.highlight-fill .home-hero-cta:hover:not(:disabled) {
+  background: var(--app-card-foreground);
+  box-shadow: none;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
 .metrics-details-button {
   display: inline-flex;
   align-items: center;

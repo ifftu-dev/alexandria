@@ -141,8 +141,9 @@ function endSwipe(event: TouchEvent) {
   height: 2.75rem;
   border-radius: 0.5rem;
 }
+.slide-arrow { background: var(--app-muted); }
 .slide-arrow:disabled { opacity: 0.4; }
-.slide-arrow:hover:not(:disabled) { background: var(--app-muted); }
+.slide-arrow:hover:not(:disabled) { box-shadow: inset 0 0 0 1.5px currentColor; }
 .resume-card {
   display: grid;
   grid-template-columns: clamp(5rem, 30%, 8.5rem) minmax(0, 1fr);
@@ -175,11 +176,12 @@ function endSwipe(event: TouchEvent) {
   min-height: 2.75rem;
   display: inline-flex;
   align-items: center;
-  border: 1px solid var(--app-border);
   border-radius: 0.55rem;
   white-space: nowrap;
-  color: var(--app-primary-ink);
+  /* Inverted: the panel's text colour as the fill, its surface as the label. */
+  background: var(--app-card-foreground);
+  color: var(--app-card);
   font-weight: 650;
 }
-.resume-link:hover { background: var(--app-muted); }
+.resume-link:hover { text-decoration: underline; text-underline-offset: 0.2em; }
 </style>

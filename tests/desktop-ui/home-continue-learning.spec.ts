@@ -138,4 +138,14 @@ test('with nothing started the panel keeps its next-step suggestion', async ({ p
   await expect(card(page)).toHaveCount(0)
   await expect(position(page)).toHaveCount(0)
   await expect(panel(page).getByRole('button')).toHaveCount(1)
+  // The suggestion sits on the same solid highlight, its button inverted.
+  const paint = await panel(page).evaluate(root => {
+    const button = getComputedStyle(root.querySelector('button')!)
+    const eyebrow = getComputedStyle(root.querySelector('.home-hero p')!)
+    const { backgroundColor, color } = getComputedStyle(root)
+    return { backgroundColor, color, eyebrow: eyebrow.color, button: [button.backgroundColor, button.color] }
+  })
+  expect(paint.backgroundColor).not.toBe('rgb(255, 255, 255)')
+  expect(paint.eyebrow).toBe(paint.color)
+  expect(paint.button).toEqual([paint.color, paint.backgroundColor])
 })
