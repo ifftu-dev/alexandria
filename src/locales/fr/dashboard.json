@@ -341,7 +341,7 @@
     },
     "categories": {
       "heading": "Catégories de synchronisation du profil",
-      "subtitle": "Choisissez quelles catégories de préférences et d’apprentissage se synchronisent entre les appareils associés à ce profil. Les autorisations, secrets et dispositions d’appareil ne sont jamais synchronisés.",
+      "subtitle": "Choisissez les catégories de préférences et d’apprentissage à synchroniser entre les appareils associés à ce profil. Lorsque la synchronisation des dispositions est activée, les dispositions sur ordinateur sont partagées avec les ordinateurs associés et celles sur mobile avec les appareils mobiles associés. Les autorisations, les secrets et les dispositions propres à un seul appareil ne sont jamais synchronisés.",
       "neverSynced": "Jamais synchronisés : clés de coffre, phrases mnémoniques, clés API, autorisations d’organisations ou d’assistants, liens de tuteur et dispositions locales.",
       "appearance": {
         "label": "Apparence et médias",

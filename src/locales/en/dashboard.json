@@ -342,7 +342,7 @@
     },
     "categories": {
       "heading": "Per-profile sync categories",
-      "subtitle": "Choose which preference and learning categories sync across devices paired to this profile. Grants, secrets, and device layouts never sync.",
+      "subtitle": "Choose which preference and learning categories sync across devices paired to this profile. When enabled, layout sync shares desktop layouts with paired desktops and mobile layouts with paired mobile devices. Grants, secrets, and layouts kept on a single device never sync.",
       "neverSynced": "Never synced: vault keys, mnemonics, API keys, organisation or assistant grants, guardian links, and device-only layouts.",
       "appearance": {
         "label": "Appearance & media",

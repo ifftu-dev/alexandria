@@ -435,7 +435,7 @@
   },
   "navigation": {
     "title": "Navigation",
-    "subtitle": "Customize mobile bottom tabs and desktop sidebar layout independently on this device. All destinations always remain reachable.",
+    "subtitle": "Customize the mobile bottom tabs and desktop sidebar separately. All destinations remain reachable. When sync is enabled, desktop layouts sync with paired desktops and mobile layouts with paired mobile devices.",
     "deviceScopeNote": "Navigation layouts sync by device type (desktop or mobile).",
     "roleContext": "Editing layout for: {role}",
     "mobileTitle": "Mobile bottom bar",
@@ -472,7 +472,7 @@
     "cancelChanges": "Cancel",
     "undoChanges": "Undo last save",
     "resetRoleDefault": "Reset to role default",
-    "savedBanner": "Navigation layout saved for this device.",
+    "savedBanner": "Navigation layout saved.",
     "unsavedChanges": "You have unsaved navigation changes.",
     "saveError": "Could not save navigation layout: {msg}",
     "dragHandle": "Drag {label}",

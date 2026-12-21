@@ -459,7 +459,7 @@
   },
   "navigation": {
     "title": "Navigation",
-    "subtitle": "Personnalisez indépendamment la barre inférieure mobile et la barre latérale de bureau sur cet appareil. Toutes les destinations restent toujours accessibles.",
+    "subtitle": "Personnalisez séparément les onglets de la barre inférieure sur mobile et la barre latérale sur ordinateur. Toutes les destinations restent accessibles. Lorsque la synchronisation est activée, les dispositions sur ordinateur se synchronisent avec les ordinateurs associés et celles sur mobile avec les appareils mobiles associés.",
     "deviceScopeNote": "La disposition de la navigation se synchronise par type d’appareil (ordinateur ou mobile).",
     "roleContext": "Modification de la disposition pour : {role}",
     "mobileTitle": "Barre inférieure mobile",
@@ -496,7 +496,7 @@
     "cancelChanges": "Annuler",
     "undoChanges": "Annuler le dernier enregistrement",
     "resetRoleDefault": "Réinitialiser selon le rôle",
-    "savedBanner": "Disposition de navigation enregistrée pour cet appareil.",
+    "savedBanner": "Disposition de navigation enregistrée.",
     "unsavedChanges": "Vous avez des modifications de navigation non enregistrées.",
     "saveError": "Impossible d’enregistrer la disposition de navigation : {msg}",
     "dragHandle": "Faire glisser {label}",

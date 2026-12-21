@@ -459,7 +459,7 @@
   },
   "navigation": {
     "title": "导航",
-    "subtitle": "在此设备上独立自定义移动端底部标签栏和桌面端侧边栏布局。所有页面始终保持可达。",
+    "subtitle": "分别自定义移动端底部标签页和桌面端侧边栏。所有页面始终可以访问。启用同步后，桌面端布局会同步到已配对的桌面设备，移动端布局会同步到已配对的移动设备。",
     "deviceScopeNote": "导航布局按设备类型（桌面端或移动端）同步。",
     "roleContext": "正在编辑以下角色的布局：{role}",
     "mobileTitle": "移动端底部栏",
@@ -496,7 +496,7 @@
     "cancelChanges": "取消",
     "undoChanges": "撤销上次保存",
     "resetRoleDefault": "重置为角色默认",
-    "savedBanner": "已为此设备保存导航布局。",
+    "savedBanner": "已保存导航布局。",
     "unsavedChanges": "你有未保存的导航更改。",
     "saveError": "无法保存导航布局：{msg}",
     "dragHandle": "拖动 {label}",

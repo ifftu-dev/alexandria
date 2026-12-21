@@ -459,7 +459,7 @@
   },
   "navigation": {
     "title": "Navegación",
-    "subtitle": "Personaliza la barra inferior móvil y la barra lateral de escritorio de forma independiente en este dispositivo. Todos los destinos siguen siendo accesibles siempre.",
+    "subtitle": "Personaliza por separado las pestañas de la barra inferior del móvil y la barra lateral del ordenador. Todos los destinos siguen siendo accesibles. Si la sincronización está activada, los diseños de ordenador se sincronizan con los ordenadores vinculados y los de móvil con los dispositivos móviles vinculados.",
     "deviceScopeNote": "La disposición de navegación se sincroniza por tipo de dispositivo (ordenador o móvil).",
     "roleContext": "Editando diseño para: {role}",
     "mobileTitle": "Barra inferior móvil",
@@ -496,7 +496,7 @@
     "cancelChanges": "Cancelar",
     "undoChanges": "Deshacer último guardado",
     "resetRoleDefault": "Restablecer al valor del rol",
-    "savedBanner": "Diseño de navegación guardado para este dispositivo.",
+    "savedBanner": "Diseño de navegación guardado.",
     "unsavedChanges": "Tienes cambios de navegación sin guardar.",
     "saveError": "No se pudo guardar el diseño de navegación: {msg}",
     "dragHandle": "Arrastrar {label}",

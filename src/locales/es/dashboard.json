@@ -341,7 +341,7 @@
     },
     "categories": {
       "heading": "Categorías de sincronización del perfil",
-      "subtitle": "Elige qué categorías de preferencias y aprendizaje se sincronizan entre los dispositivos vinculados a este perfil. Los permisos, secretos y diseños de dispositivo nunca se sincronizan.",
+      "subtitle": "Elige qué categorías de preferencias y aprendizaje se sincronizan entre los dispositivos vinculados a este perfil. Si activas la sincronización de diseños, los de ordenador se comparten con los ordenadores vinculados y los de móvil con los dispositivos móviles vinculados. Los permisos, los secretos y los diseños exclusivos de un dispositivo nunca se sincronizan.",
       "neverSynced": "Nunca se sincronizan: claves de bóveda, frases semilla, claves API, concesiones de organizaciones o asistentes, vínculos de tutores y diseños locales.",
       "appearance": {
         "label": "Apariencia y multimedia",
