@@ -143,6 +143,8 @@
     "strongMatches": "पक्की जुळणी",
     "selectAll": "सर्व निवडा",
     "possibleMatches": "संभाव्य जुळणी · {count}",
+    "alreadyHeld": "आधीच तुमच्या कौशल्यांमध्ये · {count}",
+    "heldSkill": "{name}, आधीच तुमच्या कौशल्यांमध्ये",
     "skillSearch": "कौशल्ये शोधा…",
     "skillSearchYoung": "तुम्हाला करता येणारे काहीतरी शोधा…",
     "tapYoung": "तुम्हाला आधीच जे करता येते त्यावर टॅप करा",

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Goal, GoalTemplate, SubjectInfo } from '@/types'
-import { filtersFor, goalOptions, matchOptions, optionForGoal, suggestedOptions, topicSourceKey } from './goalOptions'
+import { ageFromBirthdate, filtersFor, goalOptions, isYoungAge, matchOptions, optionForGoal, suggestedOptions, topicSourceKey } from './goalOptions'
 
 const template = (kind: GoalTemplate['kind'], key: string, label: string, grade?: string): GoalTemplate => ({
   id: `gt_${key}`, kind, key, label, grade, board: grade ? 'CBSE' : undefined, skill_ids: ['a', 'b'], ratified: true,
@@ -55,5 +55,17 @@ describe('goal options', () => {
     expect(optionForGoal(goal('exam', 'gate_cse'), options)?.id).toBe('exam:gate_cse')
     expect(optionForGoal(goal('learning_goal', topicSourceKey('sub_algebra')), options)?.id).toBe('topic:sub_algebra')
     expect(optionForGoal(goal('job_role', 'gate_cse'), options)).toBeUndefined()
+  })
+
+  it('reads an age from a stored birthdate and marks under-13s young', () => {
+    const now = new Date('2026-03-08T12:00:00Z')
+    expect(ageFromBirthdate('2014-03-08', now)).toBe(12)
+    expect(ageFromBirthdate('2013-03-08', now)).toBe(13)
+    expect(ageFromBirthdate('2013-03-09', now)).toBe(12)
+    expect(ageFromBirthdate(null, now)).toBeNull()
+    expect(ageFromBirthdate('03/08/2013', now)).toBeNull()
+    expect(isYoungAge(12)).toBe(true)
+    expect(isYoungAge(13)).toBe(false)
+    expect(isYoungAge(null)).toBe(false)
   })
 })

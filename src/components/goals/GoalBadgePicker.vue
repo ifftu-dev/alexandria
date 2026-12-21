@@ -62,9 +62,11 @@ async function save() {
 </script>
 
 <template>
-  <AppButton v-if="goal" variant="outline" size="sm" class="min-h-11" @click="open">
-    {{ $t('goals.badge.choose') }}
-  </AppButton>
+  <slot v-if="goal" name="trigger" :open="open">
+    <AppButton variant="outline" size="sm" class="min-h-11" @click="open">
+      {{ $t('goals.badge.choose') }}
+    </AppButton>
+  </slot>
   <AppModal :open="draft !== null" :title="$t('goals.badge.choose')" max-width="28rem" phone-sheet @close="close">
     <div v-if="draft" class="flex items-center justify-between gap-2 border-b border-border pb-2">
       <div class="flex min-w-0 items-center gap-2" aria-live="polite" data-testid="goal-badge-preview">

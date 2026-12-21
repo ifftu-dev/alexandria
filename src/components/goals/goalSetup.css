@@ -1,0 +1,291 @@
+/* The goals-and-skills setup surface, shared by onboarding, Goals and the
+   skills import page. Each component pulls it in as a scoped stylesheet. */
+.ogs-h {
+  margin: 0 0 0.4375rem;
+  color: var(--app-foreground);
+  font-family: 'Libre Baskerville', 'DM Serif Display', Georgia, serif;
+  font-size: 1.375rem;
+  font-weight: 400;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+.ogs-sub { margin: 0 0 1.25rem; color: var(--app-muted-foreground); font-size: 0.875rem; line-height: 1.5; }
+.ogs-grid { display: grid; gap: 1.25rem; }
+.ogs-sec { display: flex; flex-direction: column; gap: 0.75rem; min-width: 0; }
+.ogs-sec + .ogs-sec { padding-top: 1.25rem; border-top: 1px solid var(--app-border); }
+.ogs-head { display: flex; align-items: center; gap: 0.5rem; }
+.ogs-head h2 { margin: 0; color: var(--app-foreground); font-size: 0.9375rem; font-weight: 650; }
+.ogs-num {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.375rem;
+  height: 1.375rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--app-primary) 16%, transparent);
+  color: var(--app-primary-ink);
+  font-size: 0.6875rem;
+  font-weight: 700;
+}
+.ogs-count { margin-inline-start: auto; color: var(--app-primary-ink); font-size: 0.75rem; font-weight: 600; }
+.ogs-search {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--app-border);
+  border-radius: 0.625rem;
+  background: var(--app-background);
+  color: var(--app-muted-foreground);
+}
+.ogs-search:focus-within { outline: 2px solid var(--app-ring); outline-offset: 1px; }
+.ogs-search svg { flex: none; width: 1rem; height: 1rem; }
+.ogs-search input { flex: 1; min-width: 0; border: 0; background: none; outline: none; box-shadow: none; color: var(--app-foreground); font-size: 1rem; }
+.ogs-search input:focus-visible { outline: none; box-shadow: none; }
+.ogs-search input::placeholder { color: var(--app-muted-foreground); }
+.ogs-chips { display: flex; flex-wrap: wrap; gap: 0.375rem; }
+.ogs-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 2.25rem;
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--app-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--app-muted-foreground);
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+.ogs-chip:disabled { opacity: 0.6; cursor: default; }
+.ogs-chip--add { color: var(--app-foreground); }
+.ogs-chip--add span { color: var(--app-primary-ink); font-weight: 700; }
+.ogs-chip--on {
+  border-color: var(--app-primary);
+  background: color-mix(in srgb, var(--app-primary) 12%, transparent);
+  color: var(--app-primary-ink);
+  font-weight: 600;
+}
+.ogs-chip__tick { width: 0.75rem; height: 0.75rem; }
+/* A skill the learner already holds: shown, never claimed again. */
+.ogs-chip--held, .ogs-chip--held:disabled {
+  border-color: color-mix(in srgb, var(--app-success) 45%, var(--app-border));
+  background: color-mix(in srgb, var(--app-success) 10%, transparent);
+  color: var(--app-success-text);
+  opacity: 1;
+}
+/* The type filters stay on one line; they scroll sideways on the narrowest phones. */
+.ogs-filters { flex-wrap: nowrap; gap: 0.3rem; overflow-x: auto; scrollbar-width: none; }
+.ogs-filters .ogs-chip { flex: none; min-height: 2.25rem; padding-inline: 0.625rem; font-size: 0.75rem; }
+.ogs-label { margin: 0.25rem 0 -0.25rem; color: var(--app-muted-foreground); font-size: 0.75rem; font-weight: 600; }
+.ogs-hint { margin: 0; color: var(--app-muted-foreground); font-size: 0.75rem; }
+.ogs-hint--error { color: var(--app-error); }
+.ogs-inline { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
+.ogs-list { display: flex; flex-direction: column; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
+.ogs-row, .ogs-file {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--app-border);
+  border-radius: 0.75rem;
+  background: var(--app-card);
+}
+.ogs-row--on {
+  border-color: color-mix(in srgb, var(--app-primary) 55%, var(--app-border));
+  background: color-mix(in srgb, var(--app-primary) 7%, var(--app-card));
+}
+.ogs-ic {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 0.5625rem;
+  background: color-mix(in srgb, var(--app-foreground) 7%, transparent);
+  color: var(--app-muted-foreground);
+}
+.ogs-row--on .ogs-ic { background: var(--app-primary); color: var(--app-primary-foreground); }
+.ogs-ic svg { width: 1.125rem; height: 1.125rem; }
+/* A saved goal shows its badge; tapping it opens the badge picker. */
+.ogs-ic--badge { padding: 0; border: 0; background: none; cursor: pointer; }
+.ogs-row--on .ogs-ic--badge { background: none; }
+.ogs-ic--badge svg { width: 2.25rem; height: 2.25rem; }
+.ogs-ic--badge:focus-visible { outline: 2px solid var(--app-ring); outline-offset: 2px; }
+.ogs-row__body { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.ogs-row__title {
+  display: -webkit-box;
+  overflow: hidden;
+  padding-bottom: 2px;
+  color: var(--app-foreground);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.3;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.ogs-row__meta { color: var(--app-muted-foreground); font-size: 0.75rem; }
+.ogs-readas { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; }
+.ogs-readas select {
+  max-width: 100%;
+  padding: 0 0.25rem;
+  border: 0;
+  border-radius: 0.375rem;
+  background: color-mix(in srgb, var(--app-primary) 10%, transparent);
+  color: var(--app-primary-ink);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.ogs-added {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 2.25rem;
+  padding: 0 0.5rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: none;
+  color: var(--app-success-text);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ogs-added:hover { background: color-mix(in srgb, var(--app-success) 10%, transparent); }
+.ogs-added svg { width: 0.75rem; height: 0.75rem; }
+.ogs-link {
+  align-self: flex-start;
+  min-height: 2.25rem;
+  padding: 0.25rem 0;
+  border: 0;
+  background: none;
+  color: var(--app-primary-ink);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  text-align: start;
+  cursor: pointer;
+}
+.ogs-link:disabled { opacity: 0.5; cursor: default; }
+.ogs-link--center { align-self: center; }
+.ogs-link--inline { flex: none; min-height: 0; padding: 0; }
+.ogs-self-start { align-self: flex-start; }
+.ogs-jd { padding: 0.875rem; border: 1px solid var(--app-border); border-radius: 0.75rem; }
+.ogs-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 1.25rem 1rem;
+  border: 1.5px dashed var(--app-border);
+  border-radius: 0.875rem;
+  color: var(--app-muted-foreground);
+  font-size: 0.75rem;
+  text-align: center;
+}
+.ogs-drop strong { color: var(--app-foreground); font-size: 0.875rem; font-weight: 600; }
+.ogs-drop__ic {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin-bottom: 0.25rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--app-primary) 12%, transparent);
+  color: var(--app-primary-ink);
+}
+.ogs-drop__ic svg { width: 1.375rem; height: 1.375rem; }
+.ogs-drop :deep(.btn) { margin-top: 0.375rem; }
+.ogs-note {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--app-warning) 25%, transparent);
+  border-radius: 0.5rem;
+  background: color-mix(in srgb, var(--app-warning) 10%, transparent);
+  color: var(--app-foreground);
+  font-size: 0.8125rem;
+}
+.ogs-text {
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--app-border);
+  border-radius: 0.625rem;
+  background: var(--app-background);
+  color: var(--app-foreground);
+  font-size: 1rem;
+}
+.ogs-subhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: -0.25rem;
+  color: var(--app-muted-foreground);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.ogs-checks { display: flex; flex-direction: column; gap: 0.375rem; margin: 0; padding: 0; list-style: none; }
+.ogs-checks label {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 2.75rem;
+  padding: 0.375rem 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--app-primary) 45%, var(--app-border));
+  border-radius: 0.625rem;
+  background: color-mix(in srgb, var(--app-primary) 6%, transparent);
+  cursor: pointer;
+}
+.ogs-box { flex: none; width: 1.125rem; height: 1.125rem; accent-color: var(--app-primary); }
+.ogs-checks__name { flex: 1; min-width: 0; color: var(--app-foreground); font-size: 0.875rem; font-weight: 500; }
+.ogs-checks__quote {
+  max-width: 45%;
+  overflow: hidden;
+  color: var(--app-muted-foreground);
+  font-size: 0.75rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ogs-foot { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-top: 1.5rem; }
+.ogs-skip {
+  flex: none;
+  min-height: 2.75rem;
+  padding: 0.5rem 0;
+  border: 0;
+  background: none;
+  color: var(--app-muted-foreground);
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+.ogs-cta {
+  min-height: 2.75rem;
+  padding: 0.5rem 1.25rem;
+  border: 0;
+  border-radius: 0.75rem;
+  background: var(--app-primary);
+  box-shadow: 0 10px 24px -10px var(--app-primary);
+  color: var(--app-primary-foreground);
+  font-size: 0.875rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ogs-cta:hover:not(:disabled) { background: var(--app-primary-hover); }
+.ogs-cta:disabled { opacity: 0.6; cursor: default; box-shadow: none; }
+@media (min-width: 640px) {
+  .ogs-search input, .ogs-text { font-size: 0.875rem; }
+}
+@media (min-width: 1024px) {
+  .ogs-h { font-size: 1.75rem; }
+  .ogs-sub { margin-bottom: 1.75rem; font-size: 0.9375rem; }
+  .ogs-grid { grid-template-columns: 1fr 1fr; align-items: start; gap: 1.25rem; }
+  .ogs-sec {
+    padding: 1.125rem;
+    border: 1px solid color-mix(in srgb, var(--app-border) 70%, transparent);
+    border-radius: 1rem;
+    background: color-mix(in srgb, var(--app-foreground) 3%, transparent);
+  }
+  .ogs-sec + .ogs-sec { padding-top: 1.125rem; border-top: 1px solid color-mix(in srgb, var(--app-border) 70%, transparent); }
+  .ogs-sec.ogs-sec--plain { padding: 0; border: 0; background: none; }
+  .ogs-foot { margin-top: 1.75rem; }
+  .ogs-cta { min-height: 3rem; padding-inline: 2rem; font-size: 0.9375rem; }
+}

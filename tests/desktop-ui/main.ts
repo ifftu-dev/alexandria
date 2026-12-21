@@ -286,7 +286,10 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
   const { withOrganisations, isOrganisationsScenario } = await import('./organisationsBackend')
   // `?organisations=off|granted`: see `organisationsBackend.ts`.
   const organisationsScenario = params.get('organisations')
-  const baseInvoke = withOrganisations(withApplications(withOpportunities(withPresence(withCommunity(searchHistory?.invoke ?? surfaces.invoke, params.get('community')), params), opportunityScenario), params.get('applications')), organisationsScenario)
+  const { withGoalSetup } = await import('./goalSetupBackend')
+  // `?goalSetup=returning|child`: see `goalSetupBackend.ts`.
+  const goalSetupScenario = params.get('goalSetup')
+  const baseInvoke = withGoalSetup(withOrganisations(withApplications(withOpportunities(withPresence(withCommunity(searchHistory?.invoke ?? surfaces.invoke, params.get('community')), params), opportunityScenario), params.get('applications')), organisationsScenario), goalSetupScenario)
   if (opportunityScenario === 'filled') {
     const settings = await baseInvoke('list_settings') as { key: string; current_value: string }[]
     const targets = JSON.parse(settings.find(entry => entry.key === 'learner.targets')?.current_value ?? '[]') as unknown[]
@@ -378,7 +381,10 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
         { path: '/skills/:id', name: 'skill-detail', component: () => import('@/pages/skills/Detail.vue') },
         { path: '/credentials/:id', name: 'credential-detail', component: page },
         { path: '/profile', name: 'my-profile', component: () => import('@/pages/ProfileMe.vue') },
-      ] : [{ path: '/skills', name: 'skills', component: page }],
+      ] : [
+        { path: '/skills', name: 'skills', component: page },
+        ...goalSetupScenario ? [{ path: '/skills/import', name: 'skills-import', component: () => import('@/pages/skills/BootstrapUpload.vue') }] : [],
+      ],
       { path: '/safety/help', name: 'safety-help', component: () => import('@/pages/safety/Help.vue') },
       ...opportunityScenario ? [
         { path: '/opportunities', name: 'opportunities', component: () => import('@/pages/opportunities/Index.vue') },

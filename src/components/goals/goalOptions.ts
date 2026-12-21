@@ -1,5 +1,6 @@
-// The goal catalogue the onboarding goals step searches: curated templates
-// (exams, job roles, school curricula) and taxonomy subjects ("topics").
+// The goal catalogue the goals section searches (onboarding, Goals, Home's
+// add-goal entry): curated templates (exams, job roles, school curricula) and
+// taxonomy subjects ("topics").
 import type { Goal, GoalTemplate, SubjectInfo } from '@/types'
 
 export type GoalOptionKind = 'exam' | 'job_role' | 'curriculum' | 'topic'
@@ -38,6 +39,22 @@ export function goalOptions(templates: GoalTemplate[], subjects: SubjectInfo[]):
         subject,
       })),
   ]
+}
+
+/** Whole years from an ISO birthdate (YYYY-MM-DD) to `now`; null when unset or malformed. */
+export function ageFromBirthdate(birthdate: string | null | undefined, now = new Date()): number | null {
+  if (!birthdate || !/^\d{4}-\d{2}-\d{2}$/.test(birthdate)) return null
+  const born = new Date(`${birthdate}T00:00:00Z`)
+  if (Number.isNaN(born.getTime())) return null
+  let age = now.getUTCFullYear() - born.getUTCFullYear()
+  const monthDay = (d: Date) => (d.getUTCMonth() + 1) * 100 + d.getUTCDate()
+  if (monthDay(now) < monthDay(born)) age -= 1
+  return age
+}
+
+/** Under-13s get the young variant: school work, skills to tap, a report card. */
+export function isYoungAge(age: number | null): boolean {
+  return age !== null && age < 13
 }
 
 /** Young learners choose school work, exams and topics; job roles are left out. */

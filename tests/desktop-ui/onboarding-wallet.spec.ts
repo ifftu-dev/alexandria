@@ -112,6 +112,14 @@ test('the wizard has seven steps and the goals step saves a suggested goal', asy
   await expect(page.getByRole('button', { name: 'Remove Backend Engineer from your goals' })).toBeVisible()
   await expect(page.getByText('1 chosen')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Continue with 1 goal' })).toBeVisible()
+
+  // The goal's badge can be chosen right here, as on Goals.
+  await page.getByRole('button', { name: 'Choose a badge for Backend Engineer' }).click()
+  const picker = page.getByRole('dialog', { name: 'Choose goal badge' })
+  await picker.getByRole('button', { name: 'Pennant variant 1' }).click()
+  await picker.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(picker).toBeHidden()
+  await expect(page.getByRole('button', { name: 'Choose a badge for Backend Engineer' }).locator('[data-goal-badge]')).toHaveAttribute('data-goal-badge', 'pennant')
 })
 
 test('a resume becomes claimed skills with the detected document type', async ({ page }) => {

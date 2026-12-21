@@ -129,9 +129,9 @@ for (const mode of ['System', 'Reduced', 'Off'] as const) {
 
     await page.getByTestId('add-goal').click()
     const dialog = page.getByRole('dialog')
-    await dialog.getByRole('combobox').selectOption('data-engineer')
-    await dialog.getByRole('button', { name: 'Set as goal' }).click()
-    await expect(dialog.getByRole('status').filter({ hasText: '“Data engineer” is now one of your goals.' })).toBeVisible()
+    await dialog.getByRole('searchbox').fill('data')
+    await dialog.getByRole('button', { name: 'Add Data engineer to your goals' }).click()
+    await expect(dialog.getByRole('button', { name: 'Remove Data engineer from your goals' })).toBeVisible()
     await dialog.getByTestId('add-goal-done').click()
     await expect(cards).toHaveCount(2)
     await expect(cards.filter({ hasText: 'Data engineer' })).toHaveCSS('opacity', '1')
