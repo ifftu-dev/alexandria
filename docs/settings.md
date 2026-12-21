@@ -1,7 +1,7 @@
 # App Settings
 
 Status: implemented
-Updated: 2026-12-20
+Updated: 2026-12-21
 
 Every user-controlled preference Alexandria has — theme, sidebar
 collapsed, keyboard shortcuts, sentinel toggles, video defaults,
@@ -170,15 +170,36 @@ Violet, Lime (`#c0fc04`), Magenta (`#ea027e`), Electric blue
 (`#3601fb`), Orange (`#ff5500`) and Black (`#000000`). Black uses
 a near-white highlight in dark mode for contrast.
 
-## Home and phone navigation keys
+## Home and navigation
+
+Open the gear on Home to reorder sections, configure widgets, or change
+navigation. With preference sync enabled, paired devices on the same profile
+share two independent layouts. Phones use the mobile layout and computers
+use the desktop layout. Narrowing a desktop window keeps the desktop layout.
+
+| Desktop key | Mobile key | Default | What changes |
+|---|---|---|---|
+| `home.section_order_desktop` | `home.section_order_mobile` | `[]` | Drag sections into order. Missing sections follow in their default order. |
+| `dashboard.widget_config_desktop` | `dashboard.widget_config_mobile` | `{}` | Widget visibility, order and options. |
+| `ui.home_card_layout_desktop` | `ui.home_card_layout_mobile` | `row` | Courses and tutorials scroll horizontally (`row`) or stack vertically (`stacked`) on narrow screens. Wide windows use a grid. |
+| `nav.landing_page_desktop` | `nav.landing_page_mobile` | `auto` | Page to open after unlocking the profile. |
+| `nav.desktop_layout` | `nav.mobile_tabs` | `{}` | Sidebar order, hidden items and sections on desktop, or bottom tabs on mobile, saved by role. |
+| `nav.topbar_pinned` | — | `{}` | Desktop shortcuts pinned by role. |
+
+Until a layout has its own saved value, it uses the existing
+`dashboard.widget_config` and `ui.home_card_layout` preferences and the
+device's local `nav.landing_page`, where available. Saving a value for
+one layout leaves the other layout unchanged. Incoming changes and resets
+apply without restarting the app.
+
+### Shared display choices
 
 | Key | Scope | Kind | Default | Use |
 |---|---|---|---|---|
-| `ui.home_card_layout` | sync | string | `row` | `row` (side by side, scrolling sideways) or `stacked` (full width) for the course and tutorial cards on Home on a phone; desktop keeps its grid. Set by the switch beside the Courses heading. |
 | `ui.cover_progress_color` | sync | string | `gold` | `gold` or `accent`: the progress bar along a course or tutorial cover. **Appearance & Accessibility → Progress bar colour**. |
 | `ui.chat_entry` | sync | string | `tab` | Where chat opens on a phone: `tab` (a raised Ask tab in the learner tab bar; instructors and parents get the floating button instead), `search`, `floating` or `hidden`. `hidden` also removes the chat button on desktop but keeps the lesson player's own chat button. **Appearance & Accessibility → Ask on a phone**. |
 
-All three refuse values outside the listed set.
+The display choices and card layouts accept only the listed values.
 
 ## Guardian notebook settings
 
