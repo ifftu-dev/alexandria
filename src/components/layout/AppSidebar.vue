@@ -480,6 +480,9 @@ watch([primaryNav, visibleSections, tutoringPreviews, classroomPreviews, section
   padding: 0.375rem;
   flex-shrink: 0;
   border-radius: 0.5rem;
+  /* The selection tile settles in as the active item changes; Reduced and Off
+     drop the duration with every other transition. */
+  transition: background-color var(--transition-base), color var(--transition-base);
 }
 
 .sb-item:is(:hover, :focus-visible) .sb-icon,
