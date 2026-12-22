@@ -72,9 +72,15 @@ settings.
 
 | `release_profile` | LTO, codegen units | Use |
 | :--- | :--- | :--- |
-| `thin-8` (validation default) | thin, 8 | Fast checks that the build compiles and packages |
+| `auto` (mobile validation default) | per platform, below | Fast mobile checks |
+| `thin-8` (desktop validation default) | thin, 8 | Desktop and iOS validation |
+| `fat-4` | fat, 4 | Android validation |
 | `fat-1` | fat, 1 | Production parity: the same compiler settings releases ship |
-| `fat-4` | fat, 4 | Benchmark candidate |
+
+With `auto`, Validate (Mobile) uses `fat-4` for Android and `thin-8` for iOS,
+even when both platforms build in the same run. Choose a named profile to
+apply it to both platforms. Select `fat-1` to match release compiler settings.
+Validate (Desktop) defaults to `thin-8` and offers only named profiles.
 
 Release workflows pin `fat-1`, which is `Cargo.toml`'s `[profile.release]`.
 [`scripts/ci/release_build.py`](../scripts/ci/release_build.py) refuses any
@@ -98,8 +104,8 @@ Validation desktop builds use a config with updater artifacts switched off
 ### Native build caches
 
 Rust caches, and Android's Gradle dependency cache, are keyed by platform and
-`release_profile`. A build only reuses entries made with the same compiler
-settings. The shared workflows take a `rust_cache` mode:
+the profile the platform builds (`auto` resolves first). A build only reuses
+entries made with the same compiler settings. The shared workflows take a `rust_cache` mode:
 
 | `rust_cache` | Restores | Saves |
 | :--- | :--- | :--- |

@@ -32,11 +32,12 @@ on:
           - release-testing
           - app-store-connect
       release_profile:
-        description: 'Rust release profile: thin-8 is the fast default; fat-1 matches what releases ship (production parity); fat-4 is a benchmark candidate'
+        description: 'Rust release profile: auto (default) builds Android fat-4 and iOS thin-8 for speed; a named profile applies to every platform; fat-1 matches what releases ship (production parity)'
         required: false
         type: choice
-        default: thin-8
+        default: auto
         options:
+          - auto
           - fat-1
           - fat-4
           - thin-8
