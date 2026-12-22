@@ -27,8 +27,9 @@ on:
         type: string
         default: debugging
       # Cargo release profile for the native builds (scripts/ci/release_build.py).
-      # Releases build fat-1 only. validate-*.yml default to thin-8 for speed;
-      # choosing fat-1 there gives a production-parity build.
+      # Releases build fat-1 only. validate-mobile.yml defaults to auto, which
+      # prepare resolves per platform (Android fat-4, iOS thin-8); a named
+      # profile applies to both, and fat-1 there gives a production-parity build.
       release_profile:
         required: false
         type: string
@@ -76,8 +77,12 @@ jobs:
       cancel-in-progress: false
     outputs:
       android_signing_mode: ${{ steps.android-signing.outputs.mode }}
-      release_lto: ${{ steps.options.outputs.release_lto }}
-      release_codegen_units: ${{ steps.options.outputs.release_codegen_units }}
+      android_release_profile: ${{ steps.options.outputs.android_release_profile }}
+      android_release_lto: ${{ steps.options.outputs.android_release_lto }}
+      android_release_codegen_units: ${{ steps.options.outputs.android_release_codegen_units }}
+      ios_release_profile: ${{ steps.options.outputs.ios_release_profile }}
+      ios_release_lto: ${{ steps.options.outputs.ios_release_lto }}
+      ios_release_codegen_units: ${{ steps.options.outputs.ios_release_codegen_units }}
     steps:
       - name: Ensure a release tag is available
         run: |
@@ -103,7 +108,8 @@ jobs:
           SOURCE_SHA: ${{ inputs.source_sha }}
         run: |
           python3 ci-tools/scripts/ci/release_build.py options --mode "$MODE" \
-            --profile "$RELEASE_PROFILE" --rust-cache "$RUST_CACHE" --source-sha "$SOURCE_SHA"
+            --profile "$RELEASE_PROFILE" --rust-cache "$RUST_CACHE" --source-sha "$SOURCE_SHA" \
+            --platform android --platform ios
 
       - name: Validate tag exists on GitHub
         if: inputs.source_sha == ''
@@ -336,8 +342,8 @@ jobs:
     env:
       # The profile prepare resolved, set on the job so the cargo run that
       # the Xcode build phase spawns inherits it.
-      CARGO_PROFILE_RELEASE_LTO: ${{ needs.prepare.outputs.release_lto }}
-      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ needs.prepare.outputs.release_codegen_units }}
+      CARGO_PROFILE_RELEASE_LTO: ${{ needs.prepare.outputs.ios_release_lto }}
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ needs.prepare.outputs.ios_release_codegen_units }}
     steps:
       - name: Record job start
         run: echo "MOBILE_JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
@@ -393,7 +399,7 @@ jobs:
         uses: swatinem/rust-cache@49a0bdc70d2e1b713ca9e2869b211fcce03d3c1c # v2
         with:
           workspaces: alexandria -> target
-          key: mobile-release-ios-${{ inputs.ios_export_method == 'debugging' && 'aarch64-sim' || 'aarch64' }}-${{ inputs.release_profile }}
+          key: mobile-release-ios-${{ inputs.ios_export_method == 'debugging' && 'aarch64-sim' || 'aarch64' }}-${{ needs.prepare.outputs.ios_release_profile }}
           cache-on-failure: true
           save-if: ${{ env.SAVE_NATIVE_CACHES == 'true' }}
 
@@ -695,7 +701,7 @@ jobs:
         env:
           PLATFORM: ios-${{ inputs.ios_export_method == 'debugging' && 'aarch64-sim' || format('aarch64-{0}', inputs.ios_export_method) }}
           BUILD_OUTCOME: ${{ steps.build-debug.outcome != 'skipped' && steps.build-debug.outcome || steps.build-signed.outcome }}
-          RELEASE_PROFILE: ${{ inputs.release_profile }}
+          RELEASE_PROFILE: ${{ needs.prepare.outputs.ios_release_profile }}
           RUST_CACHE: ${{ inputs.rust_cache }}
           RUST_CACHE_HIT: ${{ steps.rust-cache.outputs.cache-hit }}
         run: |
@@ -790,7 +796,7 @@ jobs:
         timeout-minutes: 15
         env:
           PLATFORM: ios-${{ inputs.ios_export_method == 'debugging' && 'aarch64-sim' || format('aarch64-{0}', inputs.ios_export_method) }}
-          RELEASE_PROFILE: ${{ inputs.release_profile }}
+          RELEASE_PROFILE: ${{ needs.prepare.outputs.ios_release_profile }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER_ID }}
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_KEY_PATH: ${{ runner.temp }}/AuthKey.p8
@@ -825,8 +831,8 @@ jobs:
       GRADLE_USER_HOME: /mnt/gradle
       # The profile prepare resolved, set on the job so the cargo run that
       # the Gradle build phase spawns inherits it.
-      CARGO_PROFILE_RELEASE_LTO: ${{ needs.prepare.outputs.release_lto }}
-      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ needs.prepare.outputs.release_codegen_units }}
+      CARGO_PROFILE_RELEASE_LTO: ${{ needs.prepare.outputs.android_release_lto }}
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ needs.prepare.outputs.android_release_codegen_units }}
     steps:
       - name: Record job start
         run: echo "MOBILE_JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
@@ -949,7 +955,7 @@ jobs:
         uses: swatinem/rust-cache@49a0bdc70d2e1b713ca9e2869b211fcce03d3c1c # v2
         with:
           workspaces: alexandria -> target
-          key: mobile-release-android-aarch64-${{ inputs.release_profile }}
+          key: mobile-release-android-aarch64-${{ needs.prepare.outputs.android_release_profile }}
           cache-on-failure: true
           save-if: ${{ env.SAVE_NATIVE_CACHES == 'true' }}
 
@@ -1141,7 +1147,7 @@ jobs:
         continue-on-error: true
         env:
           BUILD_OUTCOME: ${{ steps.build-android.outcome }}
-          RELEASE_PROFILE: ${{ inputs.release_profile }}
+          RELEASE_PROFILE: ${{ needs.prepare.outputs.android_release_profile }}
           RUST_CACHE: ${{ inputs.rust_cache }}
           RUST_CACHE_HIT: ${{ steps.rust-cache.outputs.cache-hit }}
           GRADLE_CACHE_HIT: ${{ steps.gradle-cache.outputs.cache-hit }}
@@ -1236,7 +1242,7 @@ jobs:
         continue-on-error: true
         timeout-minutes: 15
         env:
-          RELEASE_PROFILE: ${{ inputs.release_profile }}
+          RELEASE_PROFILE: ${{ needs.prepare.outputs.android_release_profile }}
         run: |
           python3 ci-tools/scripts/ci/app_sizes.py android --platform android-aarch64 \
             --profile "$RELEASE_PROFILE" --source-sha "$(git -C alexandria rev-parse HEAD)" \

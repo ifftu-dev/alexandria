@@ -48,11 +48,32 @@ def run_tool(*args, env=None):
 class BuildOptionsTests(unittest.TestCase):
     def test_profiles_map_to_cargo_settings(self):
         self.assertEqual(release_build.resolve_options('validate', 'fat-1', 'warm'),
-                         {'release_lto': 'fat', 'release_codegen_units': '1'})
+                         {'release_profile': 'fat-1', 'release_lto': 'fat', 'release_codegen_units': '1'})
         self.assertEqual(release_build.resolve_options('validate', 'fat-4', 'cold'),
-                         {'release_lto': 'fat', 'release_codegen_units': '4'})
+                         {'release_profile': 'fat-4', 'release_lto': 'fat', 'release_codegen_units': '4'})
         self.assertEqual(release_build.resolve_options('validate', 'thin-8', 'restore-only'),
-                         {'release_lto': 'thin', 'release_codegen_units': '8'})
+                         {'release_profile': 'thin-8', 'release_lto': 'thin',
+                          'release_codegen_units': '8'})
+
+    def test_auto_picks_each_platforms_validation_profile(self):
+        self.assertEqual(release_build.VALIDATION_PROFILES,
+                         {'android': 'fat-4', 'ios': 'thin-8', 'desktop': 'thin-8'})
+        for platform, (profile, lto, units) in {'android': ('fat-4', 'fat', '4'),
+                                                'ios': ('thin-8', 'thin', '8'),
+                                                'desktop': ('thin-8', 'thin', '8')}.items():
+            with self.subTest(platform=platform):
+                self.assertEqual(release_build.resolve_options('validate', 'auto', 'restore-only',
+                                                               platform=platform),
+                                 {'release_profile': profile, 'release_lto': lto,
+                                  'release_codegen_units': units})
+
+    def test_a_named_profile_applies_to_every_platform(self):
+        for profile in release_build.PROFILES:
+            for platform in release_build.VALIDATION_PROFILES:
+                with self.subTest(profile=profile, platform=platform):
+                    self.assertEqual(release_build.resolve_options('validate', profile, 'warm',
+                                                                   platform=platform)['release_profile'],
+                                     profile)
 
     def test_releases_ship_only_the_cargo_toml_profile(self):
         cargo = (ROOT / 'Cargo.toml').read_text()
@@ -60,14 +81,18 @@ class BuildOptionsTests(unittest.TestCase):
         self.assertIn('codegen-units = 1', release)
         self.assertIn('lto = true', release)
         self.assertEqual(release_build.resolve_options('release', 'fat-1', 'warm')['release_lto'], 'fat')
-        for profile in ('fat-4', 'thin-8'):
-            with self.subTest(profile=profile), self.assertRaises(release_build.OptionError):
-                release_build.resolve_options('release', profile, 'warm')
+        for platform in release_build.VALIDATION_PROFILES:
+            self.assertEqual(release_build.resolve_options('release', 'fat-1', 'warm',
+                                                           platform=platform)['release_profile'], 'fat-1')
+            for profile in ('fat-4', 'thin-8', 'auto'):
+                with self.subTest(profile=profile, platform=platform), \
+                        self.assertRaises(release_build.OptionError):
+                    release_build.resolve_options('release', profile, 'warm', platform=platform)
 
     def test_rejects_unknown_values_and_misused_source_sha(self):
         bad = [('ship', 'fat-1', 'warm', ''), ('validate', 'thin-16', 'warm', ''),
                ('validate', 'fat-1', 'hot', ''), ('validate', 'fat-1', 'warm', 'main'),
-               ('release', 'fat-1', 'warm', 'a' * 40)]
+               ('release', 'fat-1', 'warm', 'a' * 40), ('validate', 'auto', 'warm', '', 'windows')]
         for args in bad:
             with self.subTest(args=args), self.assertRaises(release_build.OptionError):
                 release_build.resolve_options(*args)
@@ -80,11 +105,40 @@ class BuildOptionsTests(unittest.TestCase):
             ok = run_tool('options', '--mode', 'validate', '--profile', 'thin-8',
                           '--rust-cache', 'cold', env=env)
             self.assertEqual(ok.returncode, 0, ok.stderr)
-            self.assertEqual(output.read_text(), 'release_lto=thin\nrelease_codegen_units=8\n')
-            refused = run_tool('options', '--mode', 'release', '--profile', 'thin-8',
-                               '--rust-cache', 'warm', env=env)
-            self.assertEqual(refused.returncode, 1)
-            self.assertIn('::error::', refused.stderr)
+            self.assertEqual(output.read_text(),
+                             'release_profile=thin-8\nrelease_lto=thin\nrelease_codegen_units=8\n')
+            for profile in ('thin-8', 'fat-4', 'auto'):
+                with self.subTest(profile=profile):
+                    refused = run_tool('options', '--mode', 'release', '--profile', profile,
+                                       '--rust-cache', 'warm', '--platform', 'android',
+                                       '--platform', 'ios', env=env)
+                    self.assertEqual(refused.returncode, 1)
+                    self.assertIn('::error::', refused.stderr)
+
+    def mobile_outputs(self, mode, profile, *platforms):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = pathlib.Path(tmp, 'output')
+            args = [arg for platform in platforms for arg in ('--platform', platform)]
+            done = run_tool('options', '--mode', mode, '--profile', profile, '--rust-cache',
+                            'restore-only', *args, env=dict(os.environ, GITHUB_OUTPUT=str(output)))
+            self.assertEqual(done.returncode, 0, done.stderr)
+            return dict(line.split('=', 1) for line in output.read_text().split())
+
+    def test_mobile_options_resolve_each_platform(self):
+        # mobile-shared.yml always asks for both, so combined runs get both.
+        self.assertEqual(self.mobile_outputs('validate', 'auto', 'android', 'ios'), {
+            'android_release_profile': 'fat-4', 'android_release_lto': 'fat',
+            'android_release_codegen_units': '4',
+            'ios_release_profile': 'thin-8', 'ios_release_lto': 'thin',
+            'ios_release_codegen_units': '8'})
+        for mode, profile in [('validate', 'fat-1'), ('validate', 'fat-4'),
+                              ('validate', 'thin-8'), ('release', 'fat-1')]:
+            with self.subTest(mode=mode, profile=profile):
+                lto, units = release_build.PROFILES[profile]
+                self.assertEqual(self.mobile_outputs(mode, profile, 'android', 'ios'), {
+                    f'{platform}_{key}': value for platform in ('android', 'ios')
+                    for key, value in (('release_profile', profile), ('release_lto', lto),
+                                       ('release_codegen_units', units))})
 
 
 class BuildMetricsTests(unittest.TestCase):
@@ -195,7 +249,8 @@ class SharedWorkflowTests(unittest.TestCase):
                 self.assertTrue(caches)
                 for cache in caches:
                     self.assertIn("if: inputs.rust_cache != 'cold'", cache)
-                    self.assertRegex(cache, r'key: .*-\$\{\{ inputs.release_profile \}\}\n')
+                    self.assertRegex(cache, r'key: .*-\$\{\{ (inputs\.|needs\.prepare\.outputs'
+                                            r'\.(android|ios)_)release_profile \}\}\n')
                     self.assertIn("save-if: ${{ env.SAVE_NATIVE_CACHES == 'true' }}", cache)
                 saves = re.findall(r'^.*save.*$', read(name), flags=re.M | re.I)
                 for line in saves:
@@ -276,15 +331,32 @@ class SharedWorkflowTests(unittest.TestCase):
         self.assertIn('set -euo pipefail', verify)
         self.assertIn('| tee "$RUNNER_TEMP/testflight-processing.log"', verify)
 
-    def test_mobile_jobs_take_the_resolved_profile(self):
-        _, by_name = jobs('mobile-shared.yml')
-        for name in ('build-ios', 'build-android'):
+    def test_mobile_jobs_take_their_own_resolved_profile(self):
+        header, by_name = jobs('mobile-shared.yml')
+        options = step(by_name['prepare'], 'Resolve build options')
+        self.assertIn('--platform android --platform ios', options)
+        for platform in ('android', 'ios'):
+            for key in ('release_profile', 'release_lto', 'release_codegen_units'):
+                self.assertIn(f'{platform}_{key}: ${{{{ steps.options.outputs.{platform}_{key} }}}}',
+                              by_name['prepare'])
+        for name, platform, other in (('build-ios', 'ios', 'android'),
+                                      ('build-android', 'android', 'ios')):
             with self.subTest(job=name):
-                self.assertIn('CARGO_PROFILE_RELEASE_LTO: ${{ needs.prepare.outputs.release_lto }}',
-                              by_name[name])
+                job = by_name[name]
+                self.assertIn(f'CARGO_PROFILE_RELEASE_LTO: ${{{{ needs.prepare.outputs.{platform}_release_lto }}}}',
+                              job)
                 self.assertIn('CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '
-                              '${{ needs.prepare.outputs.release_codegen_units }}', by_name[name])
-                self.assertIn('name: Record build metrics', by_name[name])
+                              f'${{{{ needs.prepare.outputs.{platform}_release_codegen_units }}}}', job)
+                self.assertIn('name: Record build metrics', job)
+                # Cache key, timing record and size report all name the built profile.
+                self.assertIn(f'-${{{{ needs.prepare.outputs.{platform}_release_profile }}}}\n',
+                              step(job, 'Cache Rust artifacts'))
+                size = 'Android' if platform == 'android' else 'iOS'
+                for name_ in ('Record build metrics', f'Record {size} per-device sizes'):
+                    self.assertIn(f'RELEASE_PROFILE: ${{{{ needs.prepare.outputs.{platform}_release_profile }}}}',
+                                  step(job, name_))
+                self.assertNotIn('inputs.release_profile', job)
+                self.assertNotIn(f'outputs.{other}_', job)
 
     def test_gradle_cache_holds_dependencies_only_and_saves_like_rust(self):
         _, by_name = jobs('mobile-shared.yml')
@@ -312,12 +384,17 @@ class CallerTests(unittest.TestCase):
                 self.assertNotIn('rust_cache:', text)
 
     def test_validation_offers_every_profile_and_cache_mode(self):
-        for name in ('validate-desktop.yml', 'validate-mobile.yml'):
+        defaults = {'validate-desktop.yml': release_build.VALIDATION_PROFILES['desktop'],
+                    'validate-mobile.yml': release_build.AUTO_PROFILE}
+        for name, default in defaults.items():
             with self.subTest(workflow=name):
                 text = read(name)
                 profiles = re.search(r'release_profile:\n(?:        .*\n)*?        options:\n'
                                      r'((?:          - .*\n)+)', text).group(1)
-                self.assertEqual(re.findall(r'- (\S+)', profiles), list(release_build.PROFILES))
+                offered = list(release_build.PROFILES)
+                if default == release_build.AUTO_PROFILE:
+                    offered.insert(0, default)
+                self.assertEqual(re.findall(r'- (\S+)', profiles), offered)
                 caches = re.search(r'rust_cache:\n(?:        .*\n)*?        options:\n'
                                    r'((?:          - .*\n)+)', text).group(1)
                 self.assertEqual(tuple(re.findall(r'- (\S+)', caches)), release_build.RUST_CACHE_MODES)
@@ -325,7 +402,7 @@ class CallerTests(unittest.TestCase):
                 self.assertIn('rust_cache: ${{ inputs.rust_cache }}', text)
                 # Fast by default; fat-1 stays selectable for production parity.
                 self.assertRegex(text, r'release_profile:\n(?:        .*\n)*?        default: '
-                                       + re.escape(release_build.VALIDATION_PROFILE) + r'\n')
+                                       + re.escape(default) + r'\n')
                 self.assertIn('production parity', text)
                 # Validation never adds cache entries unless asked to.
                 self.assertRegex(text, r'rust_cache:\n(?:        .*\n)*?        default: restore-only\n')
@@ -392,7 +469,11 @@ class CacheWarmTests(unittest.TestCase):
                 self.assertEqual(f'{desktop_prefix}-{suffix}', f'{expected}-')
                 self.assertIn(f'"${{DESKTOP}}-{suffix}"', plan)
         key = re.search(r'key: (.+)', step(mobile['build-android'], 'Cache Rust artifacts')).group(1)
-        expected = 'v0-rust-' + key.replace('${{ inputs.release_profile }}', 'fat-1') + '-build-android-'
+        expected = ('v0-rust-' + key.replace('${{ needs.prepare.outputs.android_release_profile }}',
+                                             release_build.resolve_options(
+                                                 'validate', 'fat-1', 'warm',
+                                                 platform='android')['release_profile'])
+                    + '-build-android-')
         self.assertEqual(re.search(r'ANDROID: (\S+)', plan).group(1), expected)
         gradle = re.search(r'key: (gradle-android-)\$\{\{ runner.os \}\}-',
                            step(mobile['build-android'], 'Restore Gradle dependencies')).group(1)

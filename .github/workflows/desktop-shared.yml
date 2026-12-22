@@ -35,8 +35,8 @@ on:
         type: boolean
         default: false
       # Cargo release profile for the app and CLI builds (scripts/ci/release_build.py).
-      # Releases build fat-1 only. validate-*.yml default to thin-8 for speed;
-      # choosing fat-1 there gives a production-parity build.
+      # Releases build fat-1 only. validate-desktop.yml defaults to thin-8 for
+      # speed; choosing fat-1 there gives a production-parity build.
       release_profile:
         required: false
         type: string

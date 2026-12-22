@@ -14,7 +14,9 @@ Benchmark profiles on one source by dispatching Validate (Desktop) or Validate
     gh run download <run-id> -p 'build-metrics-*' -D metrics/<run-id>
     python3 scripts/ci/release_build.py compare metrics/
 
-Validation defaults to thin-8 for speed; choose fat-1 for production parity.
+Validation defaults to auto: Android builds fat-4 and iOS and desktop build
+thin-8, for speed. Choosing a profile applies it to every platform in the run;
+choose fat-1 for production parity.
 """
 
 import argparse
@@ -40,8 +42,14 @@ PROFILES = {
     'thin-8': ('thin', '8'),
 }
 RELEASE_PROFILE = 'fat-1'
-# Manual validation builds default to this for speed; fat-1 is the parity option.
-VALIDATION_PROFILE = 'thin-8'
+# Validation's default: each platform builds its own fast profile. A named
+# profile applies to every platform; fat-1 is the production-parity option.
+AUTO_PROFILE = 'auto'
+VALIDATION_PROFILES = {
+    'android': 'fat-4',
+    'ios': 'thin-8',
+    'desktop': 'thin-8',
+}
 RUST_CACHE_MODES = ('warm', 'restore-only', 'cold')
 
 
@@ -49,11 +57,14 @@ class OptionError(ValueError):
     pass
 
 
-def resolve_options(mode, profile, rust_cache, source_sha=''):
+def resolve_options(mode, profile, rust_cache, source_sha='', platform='desktop'):
     if mode not in ('validate', 'release'):
         raise OptionError(f'Unknown mode "{mode}".')
-    if profile not in PROFILES:
-        raise OptionError(f'Unknown release_profile "{profile}"; choose one of {", ".join(PROFILES)}.')
+    if platform not in VALIDATION_PROFILES:
+        raise OptionError(f'Unknown platform "{platform}"; choose one of {", ".join(VALIDATION_PROFILES)}.')
+    if profile not in (*PROFILES, AUTO_PROFILE):
+        raise OptionError(f'Unknown release_profile "{profile}"; choose one of '
+                          f'{", ".join((*PROFILES, AUTO_PROFILE))}.')
     if rust_cache not in RUST_CACHE_MODES:
         raise OptionError(f'Unknown rust_cache "{rust_cache}"; choose one of {", ".join(RUST_CACHE_MODES)}.')
     if mode == 'release' and profile != RELEASE_PROFILE:
@@ -64,13 +75,21 @@ def resolve_options(mode, profile, rust_cache, source_sha=''):
             raise OptionError('source_sha is for validation builds only; releases build their tag.')
         if not re.fullmatch(r'[0-9a-f]{40}', source_sha):
             raise OptionError('source_sha must be a full 40-character commit SHA.')
+    if profile == AUTO_PROFILE:
+        profile = VALIDATION_PROFILES[platform]
     lto, codegen_units = PROFILES[profile]
-    return {'release_lto': lto, 'release_codegen_units': codegen_units}
+    return {'release_profile': profile, 'release_lto': lto, 'release_codegen_units': codegen_units}
 
 
 def cmd_options(args):
+    # With --platform, outputs are prefixed per platform (android_release_lto);
+    # without, they are the desktop profile's, unprefixed.
+    platforms = args.platform or ['desktop']
     try:
-        outputs = resolve_options(args.mode, args.profile, args.rust_cache, args.source_sha)
+        outputs = {(f'{platform}_' if args.platform else '') + key: value
+                   for platform in platforms
+                   for key, value in resolve_options(args.mode, args.profile, args.rust_cache,
+                                                     args.source_sha, platform).items()}
     except OptionError as error:
         print(f'::error::{error}', file=sys.stderr)
         return 1
@@ -325,6 +344,7 @@ def main(argv=None):
     options.add_argument('--profile', required=True)
     options.add_argument('--rust-cache', required=True)
     options.add_argument('--source-sha', default='')
+    options.add_argument('--platform', action='append', choices=list(VALIDATION_PROFILES))
     options.set_defaults(func=cmd_options)
 
     record = sub.add_parser('record')
