@@ -315,20 +315,12 @@ async function enroll() {
       return
     }
 
-    requiredPlugins.value = plugins
-    installProgress.value = {}
-    installError.value = null
-
-    // Nothing to download → nothing to ask: set the plugins up behind the
-    // button. A failure opens the dialog, which shows it and offers a retry.
-    if (plugins.every(p => p.installed || p.size_bytes === 0)) {
-      await confirmEnrollWithPlugins()
-      if (!installError.value) return
-    }
-
     // Otherwise show the pre-flight dialog: what downloads, and on mobile
     // data whether it waits for Wi-Fi.
     await refreshNetwork()
+    requiredPlugins.value = plugins
+    installProgress.value = {}
+    installError.value = null
     pluginDialogOpen.value = true
   } catch (e) {
     enrollmentError.value = String(e)
@@ -345,17 +337,18 @@ async function confirmEnrollWithPlugins() {
   // A retry is a new batch, without what the last one finished.
   installProgress.value = {}
 
+  unlistenProgress = await listen<{ plugin_id: string } & PluginProgress>(
+    'plugin-install-progress',
+    (event) => {
+      const { plugin_id, step, index, total } = event.payload
+      installProgress.value = {
+        ...installProgress.value,
+        [plugin_id]: { step, index, total },
+      }
+    },
+  )
+
   try {
-    unlistenProgress = await listen<{ plugin_id: string } & PluginProgress>(
-      'plugin-install-progress',
-      (event) => {
-        const { plugin_id, step, index, total } = event.payload
-        installProgress.value = {
-          ...installProgress.value,
-          [plugin_id]: { step, index, total },
-        }
-      },
-    )
     try {
       await invoke('install_course_plugins', { courseId: course.value.id })
     } catch (e) {
