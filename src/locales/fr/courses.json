@@ -267,6 +267,7 @@
     "title": "Avant de vous inscrire",
     "bodyDownload": "Ce cours utilise {count} activité à télécharger. | Ce cours utilise {count} activités à télécharger.",
     "bodyReady": "Les modules de ce cours sont déjà installés sur votre machine.",
+    "bodySetup": "Rien à télécharger. Les modules de ce cours doivent encore être configurés sur cet appareil.",
     "continue": "Continuer",
     "enrollAndDownload": "M'inscrire et télécharger",
     "total": "Téléchargement",
@@ -275,6 +276,7 @@
     "enrollOnWifi": "M'inscrire, télécharger en Wi-Fi",
     "status": {
       "onDevice": "Sur cet appareil",
+      "noDownload": "Aucun téléchargement requis",
       "installing": "Installation…",
       "failed": "Échec"
     }

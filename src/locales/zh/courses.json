@@ -267,6 +267,7 @@
     "title": "报名前须知",
     "bodyDownload": "本课程有 {count} 个活动需要下载。 | 本课程有 {count} 个活动需要下载。",
     "bodyReady": "本课程的插件已安装到你的设备上。",
+    "bodySetup": "无需下载。本课程的插件仍需在此设备上完成设置。",
     "continue": "继续",
     "enrollAndDownload": "报名并下载",
     "total": "下载",
@@ -275,6 +276,7 @@
     "enrollOnWifi": "报名，连上 Wi-Fi 再下载",
     "status": {
       "onDevice": "已在此设备上",
+      "noDownload": "无需下载",
       "installing": "正在安装…",
       "failed": "失败"
     }

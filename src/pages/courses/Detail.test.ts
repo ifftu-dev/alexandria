@@ -16,7 +16,15 @@ vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 vi.mock('@/composables/useLocalApi', () => ({ useLocalApi: () => ({ invoke: mocks.invoke }) }))
 vi.mock('@/composables/useProfiles', () => ({ useProfiles: () => ({ stakeAddress: { value: 'author' } }), onProfileLocked: vi.fn() }))
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(async () => () => {}) }))
-vi.mock('@/components/course/EnrollPluginDialog.vue', () => ({ default: { template: '<div />' } }))
+vi.mock('@/components/course/EnrollPluginDialog.vue', async () => {
+  const { defineComponent, h } = await import('vue')
+  return { default: defineComponent({
+    name: 'EnrollPluginDialog',
+    props: ['open', 'plugins', 'installing', 'progress', 'error', 'metered'],
+    emits: ['continue', 'defer', 'cancel'],
+    setup: () => () => h('div'),
+  }) }
+})
 
 let course: Course
 const mounted: ReturnType<typeof mount>[] = []
@@ -42,6 +50,72 @@ beforeEach(() => {
 afterEach(() => { mounted.splice(0).forEach(w => w.unmount()); vi.clearAllMocks() })
 
 describe('course enrollment', () => {
+  describe('with plugins', () => {
+    const plugin = (id: string, size_bytes: number, installed = false) =>
+      ({ plugin_id: id, min_version: '1.0.0', name: id, icon_path: null, scope: 'course', installed, size_bytes })
+    const dialog = (w: ReturnType<typeof render>) => w.getComponent({ name: 'EnrollPluginDialog' })
+    const calls = () => mocks.invoke.mock.calls.map(c => c[0])
+    const enrollButton = (w: ReturnType<typeof render>) => w.findAll('button').find(b => b.text() === 'courses.detail.enroll')!
+    let plugins: ReturnType<typeof plugin>[]
+    let install: () => Promise<void>
+
+    beforeEach(() => {
+      course.status = 'published'; course.content_cid = 'b'.repeat(64)
+      install = async () => {}
+      const handler = mocks.invoke.getMockImplementation()!
+      mocks.invoke.mockImplementation(async (command: string) => {
+        if (command === 'course_required_plugins') return plugins
+        if (command === 'network_is_metered') return false
+        if (command === 'install_course_plugins') return install()
+        if (command === 'get_progress') return []
+        return handler(command)
+      })
+    })
+
+    it('asks first when something downloads', async () => {
+      plugins = [plugin('workout', 7_300_000), plugin('chart', 0)]
+      const wrapper = render(); await flushPromises()
+      await enrollButton(wrapper).trigger('click'); await flushPromises()
+      expect(dialog(wrapper).props('open')).toBe(true)
+      expect(calls()).not.toContain('install_course_plugins')
+      expect(calls()).not.toContain('enroll')
+    })
+
+    it('enrolls directly when everything is installed', async () => {
+      plugins = [plugin('mcq', 0, true)]
+      const wrapper = render(); await flushPromises()
+      await enrollButton(wrapper).trigger('click'); await flushPromises()
+      expect(calls()).toContain('enroll')
+      expect(calls()).not.toContain('install_course_plugins')
+    })
+
+    it('starts a retry from the plugins still missing', async () => {
+      plugins = [plugin('workout', 7_300_000), plugin('chart', 0)]
+      const { listen } = await import('@tauri-apps/api/event')
+      let report!: (e: { payload: unknown }) => void
+      vi.mocked(listen).mockImplementation(async (_name, handler) => { report = handler as never; return () => {} })
+      install = async () => {
+        report({ payload: { plugin_id: 'workout', step: 'done', index: 1, total: 2 } })
+        plugins = [plugin('chart', 0), plugin('workout', 0, true)]
+        throw new Error('disk is read-only')
+      }
+      const wrapper = render(); await flushPromises()
+      await enrollButton(wrapper).trigger('click'); await flushPromises()
+      dialog(wrapper).vm.$emit('continue'); await flushPromises()
+      expect(dialog(wrapper).props('plugins')).toEqual(plugins)
+
+      install = () => new Promise(() => {})
+      dialog(wrapper).vm.$emit('continue'); await flushPromises()
+      expect(dialog(wrapper).props('progress')).toEqual({})
+    })
+
+    it('does not say a plugin downloads when it needs no download', async () => {
+      plugins = [plugin('chart', 0)]
+      const wrapper = render(); await flushPromises()
+      expect(wrapper.text()).toContain('courses.enrollPlugins.status.noDownload')
+      expect(wrapper.text()).not.toContain('courses.detail.pluginDownloadNeeded')
+    })
+  })
   it('prepares an owned draft before enrolling and offers Continue learning', async () => {
     const wrapper = render(); await flushPromises()
     const button = wrapper.findAll('button').find(b => b.text().includes('prepareAndEnroll'))!

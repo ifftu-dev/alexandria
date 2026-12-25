@@ -285,6 +285,7 @@
     "title": "Before you enroll",
     "bodyDownload": "This course uses {count} activity that needs to download. | This course uses {count} activities that need to download.",
     "bodyReady": "This course's plugins are already installed on your machine.",
+    "bodySetup": "Nothing to download. This course's plugins still need setting up on this device.",
     "continue": "Continue",
     "enrollAndDownload": "Enroll and download",
     "total": "Download",
@@ -293,6 +294,7 @@
     "enrollOnWifi": "Enroll, download on Wi-Fi",
     "status": {
       "onDevice": "On this device",
+      "noDownload": "No download needed",
       "installing": "Installing…",
       "failed": "Failed"
     }

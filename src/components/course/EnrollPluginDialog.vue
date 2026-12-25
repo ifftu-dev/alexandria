@@ -47,31 +47,34 @@ const emit = defineEmits<{ continue: []; defer: []; cancel: [] }>()
 
 const { locale } = useI18n()
 
-const onDevice = (p: RequiredPlugin) => p.installed || p.size_bytes === 0
-const downloadCount = computed(() => props.plugins.filter(p => !onDevice(p)).length)
+// Zero bytes is not "installed": the files may be in the device's shared store
+// (another profile, a course just left) and still need setting up here.
+const downloadCount = computed(() => props.plugins.filter(p => !p.installed && p.size_bytes > 0).length)
 const totalBytes = computed(() => props.plugins.reduce((sum, p) => sum + (p.installed ? 0 : p.size_bytes), 0))
+const allInstalled = computed(() => props.plugins.every(p => p.installed))
 /** Enrolling waits for Wi-Fi to download unless the learner says otherwise. */
 const wifiGate = computed(() => waitsForWifi(totalBytes.value, props.metered ?? false))
 
 const size = (bytes: number) => formatDownloadSize(bytes, locale.value)
 
-// A plugin's live status: on this device, or its in-flight download step.
-function statusOf(p: RequiredPlugin): 'onDevice' | 'installing' | 'failed' | 'pending' {
+// A plugin's live status: installed, its in-flight step, or what it needs.
+function statusOf(p: RequiredPlugin): 'onDevice' | 'installing' | 'failed' | 'noDownload' | 'pending' {
   const step = props.progress[p.plugin_id]?.step
   if (step === 'failed') return 'failed'
   if (step === 'installing') return 'installing'
-  if (step === 'done' || onDevice(p)) return 'onDevice'
-  return 'pending'
+  if (step === 'done' || p.installed) return 'onDevice'
+  return p.size_bytes === 0 ? 'noDownload' : 'pending'
 }
 
-// Overall progress fraction across the plugins being downloaded.
+// How much of this batch is finished. The batch, not the list, sets the total:
+// it leaves out installed plugins and includes dependencies the list does not
+// name. Rounded down, so the bar is full only when everything is done.
 const progressPct = computed(() => {
-  const total = props.plugins.length
+  const steps = Object.values(props.progress)
+  const total = Math.max(0, ...steps.map(s => s.total))
   if (total === 0) return 0
-  const done = props.plugins.filter(
-    p => onDevice(p) || props.progress[p.plugin_id]?.step === 'done',
-  ).length
-  return Math.round((done / total) * 100)
+  const done = steps.filter(s => s.step === 'done').length
+  return Math.min(100, Math.floor((done / total) * 100))
 })
 </script>
 
@@ -80,7 +83,9 @@ const progressPct = computed(() => {
     <p class="text-sm text-muted-foreground mb-4">
       {{ downloadCount > 0
         ? $t('courses.enrollPlugins.bodyDownload', { count: downloadCount }, downloadCount)
-        : $t('courses.enrollPlugins.bodyReady') }}
+        : allInstalled
+          ? $t('courses.enrollPlugins.bodyReady')
+          : $t('courses.enrollPlugins.bodySetup') }}
     </p>
 
     <ul class="flex flex-col gap-2">
@@ -115,6 +120,10 @@ const progressPct = computed(() => {
           class="badge-error text-xs px-2 py-0.5 rounded-full whitespace-nowrap"
         >{{ $t('courses.enrollPlugins.status.failed') }}</span>
         <span
+          v-else-if="statusOf(p) === 'noDownload'"
+          class="text-xs px-2 py-0.5 rounded-full bg-muted text-muted-foreground whitespace-nowrap"
+        >{{ $t('courses.enrollPlugins.status.noDownload') }}</span>
+        <span
           v-else
           class="text-xs px-2 py-0.5 rounded-full bg-muted text-muted-foreground whitespace-nowrap tabular-nums"
         >{{ size(p.size_bytes) }}</span>
@@ -130,17 +139,18 @@ const progressPct = computed(() => {
       {{ $t('courses.enrollPlugins.meteredNote') }}
     </p>
 
-    <!-- Overall progress bar (only while downloading) -->
+    <!-- Overall progress bar (only while installing) -->
     <div v-if="installing" class="mt-4">
       <div class="h-1.5 w-full rounded-full bg-muted/50 overflow-hidden">
         <div
           class="h-full rounded-full bg-primary transition-all duration-(--duration-slow)"
           :style="{ width: `${progressPct}%` }"
+          data-testid="enroll-progress"
         />
       </div>
     </div>
 
-    <p v-if="error" class="mt-3 text-sm badge-error px-3 py-2 rounded-md">
+    <p v-if="error" role="alert" class="mt-3 text-sm badge-error px-3 py-2 rounded-md">
       {{ error }}
     </p>
 
@@ -158,9 +168,11 @@ const progressPct = computed(() => {
           {{ $t('common.actions.cancel') }}
         </AppButton>
         <AppButton :loading="installing" data-testid="enroll-download" @click="emit('continue')">
-          {{ totalBytes > 0
-            ? $t('courses.enrollPlugins.enrollAndDownload')
-            : $t('courses.enrollPlugins.continue') }}
+          {{ error
+            ? $t('common.actions.retry')
+            : totalBytes > 0
+              ? $t('courses.enrollPlugins.enrollAndDownload')
+              : $t('courses.enrollPlugins.continue') }}
         </AppButton>
       </div>
     </template>

@@ -334,6 +334,8 @@ async function confirmEnrollWithPlugins() {
   if (!course.value || installing.value) return
   installing.value = true
   installError.value = null
+  // A retry is a new batch, without what the last one finished.
+  installProgress.value = {}
 
   unlistenProgress = await listen<{ plugin_id: string } & PluginProgress>(
     'plugin-install-progress',
@@ -360,6 +362,10 @@ async function confirmEnrollWithPlugins() {
   } catch (e) {
     installError.value = String(e)
     console.error('Failed to install course plugins:', e)
+    // Some may have installed before the failure; list what is still missing.
+    requiredPlugins.value = await invoke<RequiredPlugin[]>('course_required_plugins', {
+      courseId: course.value.id,
+    }).catch(() => requiredPlugins.value)
   } finally {
     installing.value = false
     if (unlistenProgress) {
@@ -1000,7 +1006,11 @@ function elementTypeLabel(elementType: string): string {
                   class="badge shrink-0 text-[10px]"
                   :class="plugin.installed ? 'badge-success' : 'badge-secondary'"
                 >
-                  {{ plugin.installed ? $t('courses.detail.pluginInstalled') : $t('courses.detail.pluginDownloadNeeded') }}
+                  {{ plugin.installed
+                    ? $t('courses.detail.pluginInstalled')
+                    : plugin.size_bytes > 0
+                      ? $t('courses.detail.pluginDownloadNeeded')
+                      : $t('courses.enrollPlugins.status.noDownload') }}
                 </span>
               </div>
             </div>

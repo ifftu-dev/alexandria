@@ -267,6 +267,7 @@
     "title": "Antes de inscribirte",
     "bodyDownload": "Este curso usa {count} actividad que tiene que descargarse. | Este curso usa {count} actividades que tienen que descargarse.",
     "bodyReady": "Los complementos de este curso ya están instalados en tu equipo.",
+    "bodySetup": "No hay nada que descargar. Los complementos de este curso aún tienen que configurarse en este dispositivo.",
     "continue": "Continuar",
     "enrollAndDownload": "Inscribirme y descargar",
     "total": "Descarga",
@@ -275,6 +276,7 @@
     "enrollOnWifi": "Inscribirme y descargar con wifi",
     "status": {
       "onDevice": "En este dispositivo",
+      "noDownload": "No requiere descarga",
       "installing": "Instalando…",
       "failed": "Error"
     }
