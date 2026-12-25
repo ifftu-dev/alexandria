@@ -92,7 +92,10 @@
     "colAvgScore": "औसत स्कोर",
     "colTimeSpent": "बिताया गया समय",
     "colLastActivity": "अंतिम गतिविधि",
-    "localLearner": "स्थानीय शिक्षार्थी"
+    "localLearner": "स्थानीय शिक्षार्थी",
+    "unnamedLearner": "शिक्षार्थी {code}",
+    "noName": "इस डिवाइस पर इस शिक्षार्थी का कोई नाम नहीं है।",
+    "learnerId": "शिक्षार्थी ID"
   },
   "inbox": {
     "title": "इनबॉक्स",

@@ -556,7 +556,23 @@
       "search": "खोज के अंदर",
       "floating": "तैरता बटन",
       "hidden": "छिपा हुआ"
-    }
+    },
+    "highlightLabel": "हाइलाइट रंग",
+    "depthLabel": "गहरी थीम की शैली",
+    "depthPitch": "लगभग काला",
+    "depthBlack": "पूरा काला",
+    "sight": "देखने में आसान",
+    "progressShort": "कवर पर प्रगति",
+    "tabs": {
+      "label": "वैयक्तिकरण",
+      "look": "दिखावट",
+      "reading": "पठन",
+      "home": "होम",
+      "navigation": "नेविगेशन",
+      "shortcuts": "शॉर्टकट"
+    },
+    "syncedShort": "आपके सभी डिवाइस",
+    "deviceShort": "केवल यह डिवाइस"
   },
   "dashboard": {
     "title": "होम डैशबोर्ड",

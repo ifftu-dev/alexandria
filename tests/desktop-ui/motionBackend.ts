@@ -245,6 +245,7 @@ export function motionBackend({ tour = false, tourSeen = [], guardian = false, i
     entry('ui.haptics', 'device', 'bool', 'true'),
     entry('ui.accent', 'sync', 'string', 'indigo'),
     entry('ui.density', 'sync', 'string', 'comfortable'),
+    entry('ui.dark_depth', 'device', 'string', 'pitch'),
     entry('ui.font_scale', 'sync', 'string', 'md'),
     entry('ui.high_contrast', 'device', 'bool', 'false'),
     entry('ui.reduce_transparency', 'device', 'bool', 'false'),

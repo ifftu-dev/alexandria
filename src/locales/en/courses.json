@@ -185,7 +185,9 @@
     "submitQuiz": "Submit Quiz",
     "showHint": "Show hint",
     "nextHint": "Next hint ({shown} of {total})",
-    "hintStep": "Hint {step} of {total}:"
+    "hintStep": "Hint {step} of {total}:",
+    "nextQuestion": "Next question",
+    "previousQuestion": "Previous question"
   },
   "mcq": {
     "parseError": "Couldn't read this question. ({error})",

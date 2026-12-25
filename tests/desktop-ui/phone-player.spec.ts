@@ -132,9 +132,19 @@ for (const viewport of [{ width: 900, height: 700 }, { width: 1280, height: 800 
     const footerMid = (footerBox!.left + footerBox!.right) / 2
     expect(Math.abs(stepperMid - footerMid)).toBeLessThanOrEqual(2)
     const tutor = page.getByRole('button', { name: 'Open lesson tutor' })
-    await expect(tutor).toHaveText('Lesson tutor')
+    // The tutor sits in the lesson bar, clear of the lesson text and of every other control there.
+    await expect(tutor).toHaveCount(1)
+    await expect(tutor).toHaveAttribute('title', 'Open lesson tutor')
     const tutorBox = (await box(tutor))!
-    expect(tutorBox.top + tutorBox.height / 2).toBeLessThan((await box(next))!.top)
+    expect(tutorBox.width).toBe(32)
+    expect(tutorBox.height).toBe(32)
+    expect(tutorBox.top).toBeGreaterThanOrEqual(footerBox!.top)
+    expect(tutorBox.bottom).toBeLessThanOrEqual(footerBox!.bottom)
+    expect(tutorBox.top).toBeGreaterThanOrEqual((await box(body))!.bottom)
+    const controls = (await footer.getByRole('button').evaluateAll(buttons => buttons.map(button => button.getBoundingClientRect().toJSON() as DOMRect)))
+      .filter(rect => rect.width > 0).sort((a, b) => a.left - b.left)
+    expect(controls.length).toBeGreaterThanOrEqual(4)
+    controls.slice(1).forEach((rect, i) => expect(rect.left).toBeGreaterThanOrEqual(controls[i]!.right))
     await openShell(page, '/learn/tutorial-recursion', { viewport })
     await expect(page.locator('[data-lesson-body]')).toBeVisible()
     await expect(page.getByRole('button', { name: /Open chapters/ })).toBeHidden()

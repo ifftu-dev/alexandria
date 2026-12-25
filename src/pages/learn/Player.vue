@@ -458,6 +458,12 @@ useChatOffer(computed(() => {
   return { kind: 'lesson', course_id: courseId, element_id: el.id, label: el.title }
 }))
 useChatRestriction(isAssessment)
+/** A quiz has its own steps between questions: the footer says which step it
+    takes, and stands back until the quiz is finished. */
+const stepLabels = computed(() => isAssessment.value
+  ? { previous: t('learn.package.previousLesson'), next: t('learn.package.nextLesson') }
+  : { previous: t('learn.player.previous'), next: t('common.actions.next') })
+const stepIsSecondary = computed(() => isAssessment.value && !!currentElement.value && elementStatus(currentElement.value.id) !== 'completed')
 let routeResumeGeneration = 0
 watch(() => route.query?.element, async (element) => {
   if (loading.value || typeof element !== 'string' || !element || element === activeElement.value) return
@@ -1501,7 +1507,7 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
               >
                 {{ claiming ? $t('learn.player.claiming') : $t('learn.player.claimCredential') }}
               </button>
-              <p v-if="claimError" class="mt-2 text-xs text-red-600 dark:text-red-400">{{ claimError }}</p>
+              <p v-if="claimError" class="mt-2 text-xs text-error">{{ claimError }}</p>
               <div v-if="claimTxHash && completionReceipt?.witness_status === 'confirmed'" class="mt-2 text-xs text-emerald-700 dark:text-emerald-300">
                 <p>{{ $t('learn.player.publicRecordSaved') }}</p>
                 <details class="mt-1">
@@ -1540,7 +1546,7 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
               >
                 {{ claiming ? $t('learn.player.creatingCredential') : $t('learn.player.getCompletionCredential') }}
               </button>
-              <p v-if="claimError" class="mt-2 text-xs text-red-600 dark:text-red-400">{{ claimError }}</p>
+              <p v-if="claimError" class="mt-2 text-xs text-error">{{ claimError }}</p>
             </div>
           </div>
 
@@ -1581,7 +1587,7 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
               <span class="text-muted-foreground">{{ $t('learn.player.integrityScore') }}</span>
               <span
                 class="font-semibold"
-                :class="sentinel.integrityScore.value > 0.7 ? 'text-emerald-600 dark:text-emerald-400' : sentinel.integrityScore.value > 0.4 ? 'text-amber-600 dark:text-amber-400' : 'text-red-600 dark:text-red-400'"
+                :class="sentinel.integrityScore.value > 0.7 ? 'text-emerald-600 dark:text-emerald-400' : sentinel.integrityScore.value > 0.4 ? 'text-amber-600 dark:text-amber-400' : 'text-error'"
               >
                 {{ Math.round(sentinel.integrityScore.value * 100) }}%
               </span>
@@ -1610,7 +1616,7 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
                 {{ cameraStarting ? $t('learn.player.cameraStarting') : cameraStream ? $t('learn.player.cameraTurnOff') : $t('learn.player.cameraEnable') }}
               </button>
             </div>
-            <p v-if="cameraError" class="text-[11px] text-red-600 dark:text-red-400">{{ cameraError }}</p>
+            <p v-if="cameraError" class="text-[11px] text-error">{{ cameraError }}</p>
             <!-- Camera off (declined or not enabled): behavioral monitoring still
                  runs, but without presence verification the credential earned here
                  carries lower assurance. Tell the learner so the choice is informed. -->
@@ -1925,7 +1931,7 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
           v-if="currentElement"
           ref="playerFooter"
           data-player-footer
-          class="flex-shrink-0 border-t border-border bg-card/60 px-1 pt-[calc(0.125rem+min(var(--sab,env(safe-area-inset-bottom)),16px)*0.5)] pb-[calc(0.125rem+var(--sab,env(safe-area-inset-bottom)))] md:px-6 md:py-3 md:pb-[calc(0.75rem+var(--sab,0px))]"
+          class="player-footer flex-shrink-0 border-t border-border bg-card/60 px-1 pt-[calc(0.125rem+min(var(--sab,env(safe-area-inset-bottom)),16px)*0.5)] pb-[calc(0.125rem+var(--sab,env(safe-area-inset-bottom)))] md:px-6 md:py-3 md:pb-[calc(0.75rem+var(--sab,0px))]"
           :class="readingActive && ['reading-bar', 'reading-bar-bottom', { 'reading-bar-hidden': chromeHidden }]"
         >
           <p v-if="claimError" class="mb-2 text-xs text-destructive">
@@ -1975,10 +1981,17 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
               >
                 <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H8l-4 4z" /></svg>
               </AppButton>
-              <span id="lesson-tutor-action" class="contents" />
+              <LearnerTutor
+                v-if="course && enrollment && currentElement.element_type === 'text'"
+                :key="currentElement.id"
+                :course-id="courseId"
+                :element-id="currentElement.id"
+                in-footer
+              />
 
               <div class="hidden shrink-0 lg:block">
                 <ReaderFocusControls
+                  compact
                   :is-text-lesson="currentElement?.element_type === 'text'"
                   :is-assessment="isAssessment"
                 />
@@ -2088,25 +2101,25 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
               <div class="inline-flex shrink-0 items-center max-md:overflow-hidden max-md:rounded-lg max-md:ring-1 max-md:ring-inset max-md:ring-border max-md:bg-muted/40 md:col-start-2 md:row-start-1 md:justify-self-center md:gap-2">
                 <button
                   type="button"
-                  class="inline-flex max-md:min-h-[44px] max-md:min-w-[44px] max-md:justify-center max-md:px-2.5 md:h-8 md:min-w-[92px] md:justify-center md:rounded-lg md:border md:border-border md:bg-muted/50 md:px-3 items-center gap-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-40 disabled:pointer-events-none"
+                  class="inline-flex max-md:min-h-[44px] max-md:min-w-[44px] max-md:justify-center max-md:px-2.5 md:h-8 player-step md:justify-center md:rounded-lg md:border md:border-border md:bg-muted/50 md:px-3 items-center gap-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-40 disabled:pointer-events-none"
                   :disabled="!hasPrevElement"
-                  :aria-label="$t('learn.player.previous')"
+                  :aria-label="stepLabels.previous"
                   @click="goToPrev"
                 >
                   <svg class="h-4 w-4 md:h-3.5 md:w-3.5 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
                   </svg>
-                  <span class="hidden md:inline">{{ $t('learn.player.previous') }}</span>
+                  <span class="player-step-label hidden md:inline">{{ stepLabels.previous }}</span>
                 </button>
 
-                <span class="hidden md:inline-flex items-center justify-center h-8 min-w-[3.25rem] px-2 font-mono text-[11px] font-medium tabular-nums text-muted-foreground select-none">
+                <span class="player-count hidden md:inline-flex items-center justify-center h-8 min-w-[3.25rem] px-2 font-mono text-[11px] font-medium tabular-nums text-muted-foreground select-none">
                   {{ activeFlatIndex + 1 }} / {{ flatElements.length }}
                 </span>
 
                 <button
                   v-if="isLastElement"
                   type="button"
-                  class="inline-flex max-md:min-h-[44px] max-md:min-w-[44px] max-md:justify-center max-md:px-3 md:h-8 md:min-w-[92px] md:justify-center md:rounded-lg md:border md:border-primary md:px-3 items-center gap-1.5 bg-primary text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40 disabled:pointer-events-none"
+                  class="inline-flex max-md:min-h-[44px] max-md:min-w-[44px] max-md:justify-center max-md:px-3 md:h-8 player-step md:justify-center md:rounded-lg md:border md:border-primary md:px-3 items-center gap-1.5 bg-primary text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40 disabled:pointer-events-none"
                   :disabled="claiming || !canFinish"
                   :title="canFinish ? undefined : $t('learn.player.finishDisabledHint')"
                   @click="finishCourse"
@@ -2119,12 +2132,13 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
                 <button
                   v-else
                   type="button"
-                  class="inline-flex max-md:min-h-[44px] max-md:min-w-[44px] max-md:justify-center max-md:px-3 md:h-8 md:min-w-[92px] md:justify-center md:rounded-lg md:border md:border-primary md:px-3 items-center gap-1.5 bg-primary text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40 disabled:pointer-events-none"
+                  class="inline-flex max-md:min-h-[44px] max-md:min-w-[44px] max-md:justify-center max-md:px-3 md:h-8 player-step md:justify-center md:rounded-lg md:border md:px-3 items-center gap-1.5 text-xs font-semibold transition-colors disabled:opacity-40 disabled:pointer-events-none"
+                  :class="stepIsSecondary ? 'md:border-border md:bg-muted/50 text-foreground hover:bg-muted' : 'md:border-primary bg-primary text-primary-foreground hover:bg-primary/90'"
                   :disabled="!hasNextElement"
-                  :aria-label="$t('common.actions.next')"
+                  :aria-label="stepLabels.next"
                   @click="goToNext"
                 >
-                  <span class="max-md:sr-only">{{ $t('common.actions.next') }}</span>
+                  <span class="max-md:sr-only">{{ stepLabels.next }}</span>
                   <svg class="h-4 w-4 md:h-3.5 md:w-3.5 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
                   </svg>
@@ -2137,13 +2151,6 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
     </div>
 
     <MobileTabBar v-if="tabsAllowed && showTabs" />
-    <Teleport
-      v-if="course && enrollment && currentElement?.element_type === 'text'"
-      to="#lesson-tutor-action"
-      :disabled="!phone"
-    >
-      <LearnerTutor :key="currentElement.id" :course-id="courseId" :element-id="currentElement.id" :in-footer="phone" />
-    </Teleport>
 
     <AppModal :open="feedbackOpen" :title="t('learn.player.feedbackTitle')" @close="feedbackOpen = false">
       <div v-if="feedbackSaved" class="py-6 text-center">
@@ -2323,6 +2330,20 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
 </template>
 
 <style scoped>
+/* The footer shares its width with the sidebar and the outline, so it adapts
+   to its own room rather than to the window. */
+@media (width >= 768px) {
+  .player-footer { container: player-footer / inline-size; }
+  .player-step { min-width: 5.75rem; }
+  @container player-footer (width < 46rem) {
+    .player-step { min-width: 0; }
+    .player-step-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  }
+  /* The lesson's own header repeats the count. */
+  @container player-footer (width < 42rem) {
+    .player-count { display: none; }
+  }
+}
 @media (width < 768px) {
   .player-actions :deep(.btn) {
     min-width: 44px;

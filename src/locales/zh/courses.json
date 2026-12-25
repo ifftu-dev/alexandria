@@ -167,7 +167,9 @@
     "submitQuiz": "提交小测验",
     "showHint": "显示提示",
     "nextHint": "下一条提示（{shown}/{total}）",
-    "hintStep": "提示 {step}/{total}："
+    "hintStep": "提示 {step}/{total}：",
+    "nextQuestion": "下一题",
+    "previousQuestion": "上一题"
   },
   "mcq": {
     "parseError": "无法读取此题目。（{error}）",

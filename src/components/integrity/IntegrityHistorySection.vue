@@ -391,7 +391,7 @@ function fmtDate(iso: string | null): string {
 }
 .ih-error {
   margin: 0;
-  color: var(--app-destructive);
+  color: var(--app-error-text);
 }
 .ih-release {
   margin-top: 0.9rem;

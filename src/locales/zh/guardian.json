@@ -33,7 +33,9 @@
     "noClassroomsDescription": "你的孩子加入的班级会显示在这里。",
     "unnamedClassroom": "班级",
     "roleJoined": "{role} · 加入于 {date}",
-    "tabPrivacy": "隐私"
+    "tabPrivacy": "隐私",
+    "manageLink": "管理关联",
+    "manageLinkBody": "取消关联后将停止共享动态。之后需要另一位监护人为你的孩子接受新的邀请。"
   },
   "requests": {
     "title": "请求",

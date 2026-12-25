@@ -167,7 +167,9 @@
     "submitQuiz": "క్విజ్‌ను సమర్పించు",
     "showHint": "సూచన చూపించు",
     "nextHint": "తదుపరి సూచన ({total}లో {shown})",
-    "hintStep": "సూచన {step}/{total}:"
+    "hintStep": "సూచన {step}/{total}:",
+    "nextQuestion": "తదుపరి ప్రశ్న",
+    "previousQuestion": "మునుపటి ప్రశ్న"
   },
   "mcq": {
     "parseError": "ఈ ప్రశ్నను చదవలేకపోయాం. ({error})",

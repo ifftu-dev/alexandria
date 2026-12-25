@@ -144,7 +144,7 @@ async function handleCreate() {
     <!-- Header -->
     <div class="flex flex-wrap gap-4 items-center justify-between">
       <div class="hidden md:block">
-        <h1 class="text-3xl text-foreground [font-family:Georgia,serif]">{{ $t('classrooms.index.title') }}</h1>
+        <h1 class="page-title">{{ $t('classrooms.index.title') }}</h1>
         <p class="text-sm text-muted-foreground mt-1">{{ $t('classrooms.index.subtitle') }}</p>
       </div>
       <div class="flex w-full flex-wrap gap-2 md:w-auto">

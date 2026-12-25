@@ -167,7 +167,9 @@
     "submitQuiz": "प्रश्नमंजुषा सादर करा",
     "showHint": "इशारा दाखवा",
     "nextHint": "पुढील इशारा ({total} पैकी {shown})",
-    "hintStep": "इशारा {step}/{total}:"
+    "hintStep": "इशारा {step}/{total}:",
+    "nextQuestion": "पुढील प्रश्न",
+    "previousQuestion": "मागील प्रश्न"
   },
   "mcq": {
     "parseError": "हा प्रश्न वाचता आला नाही. ({error})",

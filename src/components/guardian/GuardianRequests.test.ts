@@ -129,4 +129,25 @@ describe('GuardianRequests', () => {
     await confirm.trigger('click'); await flushPromises()
     expect(state.answer).toHaveBeenCalledWith(expect.objectContaining({ id: 'r-grant' }), 'withdraw')
   })
+
+  it('scrolls to the request it was opened for and focuses it once', async () => {
+    const scroll = vi.fn()
+    Element.prototype.scrollIntoView = scroll
+    const wrapper = mount(GuardianRequests, {
+      props: { linkId: 'link-1', wardName: 'Arjun', focusRequest: 'r-dest' }, attachTo: document.body,
+      global: { mocks: { $t: (key: string) => key }, stubs: { teleport: true } },
+    })
+    await flushPromises()
+    expect(scroll).not.toHaveBeenCalled()
+
+    requests.value = [request({ id: 'r-ai' }), destination]
+    await flushPromises()
+    expect(scroll).toHaveBeenCalledTimes(1)
+    expect(document.activeElement).toBe(wrapper.findAll('[data-guardian-request]')[1]!.element)
+
+    requests.value = [...requests.value]
+    await flushPromises()
+    expect(scroll).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
 })

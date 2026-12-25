@@ -211,9 +211,9 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="mx-auto max-w-4xl p-4">
+  <div class="mx-auto max-w-4xl">
     <div class="mb-4">
-      <h1 class="text-lg font-semibold text-foreground">{{ $t('dashboard.sponsor.title') }}</h1>
+      <h1 class="page-title">{{ $t('dashboard.sponsor.title') }}</h1>
       <p class="text-sm text-muted-foreground">
         {{ $t('dashboard.sponsor.subtitle') }}
       </p>

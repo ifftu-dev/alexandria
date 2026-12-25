@@ -92,7 +92,10 @@
     "colAvgScore": "సగటు స్కోర్",
     "colTimeSpent": "గడిపిన సమయం",
     "colLastActivity": "చివరి కార్యకలాపం",
-    "localLearner": "స్థానిక అభ్యాసకుడు"
+    "localLearner": "స్థానిక అభ్యాసకుడు",
+    "unnamedLearner": "అభ్యాసకుడు {code}",
+    "noName": "ఈ పరికరంలో ఈ అభ్యాసకుడి పేరు లేదు.",
+    "learnerId": "అభ్యాసకుడి ID"
   },
   "inbox": {
     "title": "ఇన్‌బాక్స్",

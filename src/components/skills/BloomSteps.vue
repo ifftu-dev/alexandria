@@ -76,7 +76,8 @@ const label = computed(() => {
   --bloom-muted: var(--app-muted-foreground);
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 2px 8px;
   min-width: 0;
   max-width: 100%;
   color: inherit;
@@ -103,17 +104,17 @@ const label = computed(() => {
 .bloom-steps--sm.bloom-steps--aim-highlight .bloom-steps__track i.aim { border-width: 1.5px; }
 .bloom-steps__name {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 6px;
+  gap: 0 6px;
   min-width: 0;
-  overflow: hidden;
   padding-block: 1px;
   font-size: 12px;
   line-height: 1.4;
   white-space: nowrap;
 }
 .bloom-steps--sm .bloom-steps__name { gap: 4px; font-size: 11px; }
-.bloom-steps__name b { font-weight: 650; overflow: hidden; text-overflow: ellipsis; }
+.bloom-steps__name b { font-weight: 650; }
 .bloom-steps--none .bloom-steps__name b { font-weight: 500; color: var(--bloom-muted); }
 .bloom-steps__of { font-size: 11px; color: var(--bloom-muted); font-variant-numeric: tabular-nums; }
 .bloom-steps--sm .bloom-steps__of { font-size: 10px; }

@@ -53,7 +53,7 @@ async function issue(enabled: boolean) {
 <template>
   <div class="mx-auto w-full max-w-2xl space-y-5 sm:space-y-6" data-testid="safety-contacts">
     <header class="space-y-1">
-      <h1 class="text-2xl font-bold text-foreground sm:text-3xl">{{ t('guardian.safety.contacts') }}</h1>
+      <h1 class="page-title">{{ t('guardian.safety.contacts') }}</h1>
       <p class="text-sm text-muted-foreground">{{ t('guardian.safety.contactsIntro') }}</p>
     </header>
 

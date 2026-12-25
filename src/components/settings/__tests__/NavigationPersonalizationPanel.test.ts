@@ -351,7 +351,7 @@ describe('NavigationPersonalizationPanel regressions', () => {
     // Switch to Guardian surface: Family, Children, Progress, Alerts, More with distinct query active states.
     modeMod.__setMockMode('guardian')
     await nextTick()
-    expect(bar.findAll('button').map((b) => b.text())).toEqual(['Family', 'Children', 'Progress', 'Alerts', 'More'])
+    expect(bar.findAll('button').map((b) => b.text())).toEqual(['Planner', 'Children', 'Progress', 'Alerts', 'More'])
 
     await router.push('/guardian?tab=progress')
     await nextTick()

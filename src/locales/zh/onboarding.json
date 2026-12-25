@@ -34,7 +34,13 @@
     "step4": "开始学习。你获得的成果都会存入你的钱包。",
     "createAccount": "创建钱包",
     "restoreAccount": "恢复钱包",
-    "signIn": "打开这台设备上已有的钱包"
+    "signIn": "打开这台设备上已有的钱包",
+    "title": "想学什么都可以。所得成果归你所有。",
+    "lead": "免费课程，凭证存放在你设备上的钱包里。",
+    "start": "开始使用",
+    "restore": "我有恢复短语",
+    "day": "切换到浅色",
+    "night": "切换到深色"
   },
   "role": {
     "heading": "你将如何使用 Alexandria？",
@@ -224,5 +230,26 @@
     "subtitle": "你未满 18 岁，需要父母或监护人在他们自己的设备上关联你的钱包。",
     "backToProfiles": "返回钱包列表"
   },
-  "stepOf": "第 {current} / {total} 步"
+  "stepOf": "第 {current} / {total} 步",
+  "you": {
+    "heading": "关于你",
+    "name": "你的名字",
+    "nameHint": "其他人会看到它。你可以随时更改。",
+    "usernamePublic": "公开。别人通过它找到你。3–32 个小写字母、数字或下划线。",
+    "also": "我还想",
+    "teach": "教学",
+    "guide": "指导孩子",
+    "alwaysLearn": "学习始终开启。你之后可以在设置中更改这些选项。"
+  },
+  "look": {
+    "heading": "打造你的风格",
+    "subtitle": "这些之后都可以在设置中更改。",
+    "picture": "头像",
+    "pictureOption": "头像 {n}",
+    "more": "更多头像"
+  },
+  "lock": {
+    "show": "显示密码",
+    "hide": "隐藏密码"
+  }
 }

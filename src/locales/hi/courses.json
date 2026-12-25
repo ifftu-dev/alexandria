@@ -167,7 +167,9 @@
     "submitQuiz": "क्विज़ जमा करें",
     "showHint": "संकेत दिखाएँ",
     "nextHint": "अगला संकेत ({total} में से {shown})",
-    "hintStep": "संकेत {step}/{total}:"
+    "hintStep": "संकेत {step}/{total}:",
+    "nextQuestion": "अगला प्रश्न",
+    "previousQuestion": "पिछला प्रश्न"
   },
   "mcq": {
     "parseError": "यह प्रश्न नहीं पढ़ा जा सका। ({error})",

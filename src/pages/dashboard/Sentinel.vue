@@ -2,7 +2,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
-import { AppButton, AppBadge, EmptyState } from '@/components/ui'
+import { AppButton, AppBadge, AppTabs, EmptyState } from '@/components/ui'
 import { useSentinel } from '@/composables/useSentinel'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { getLoadedClassifierInfo } from '@/composables/useSentinel'
@@ -43,7 +43,8 @@ const aiStatus = ref<{
   faceEmbedder: { enrolled: boolean; progress: number } | null
 } | null>(null)
 
-const activeTab = ref<'overview' | 'sessions' | 'signals' | 'profile'>('overview')
+const activeTab = ref('overview')
+const tabs = computed(() => (['overview', 'sessions', 'signals', 'profile'] as const).map(key => ({ key, label: t(`sentinel.tabs.${key}`) })))
 
 // ---------------------------------------------------------------------------
 // Relative weights; the scorer normalizes by the enabled signals' total.
@@ -261,7 +262,7 @@ function severityBadgeVariant(severity: string): 'primary' | 'warning' | 'error'
           </svg>
         </div>
         <div>
-          <h1 class="text-xl font-bold text-foreground">{{ $t('sentinel.title') }}</h1>
+          <h1 class="page-title">{{ $t('sentinel.title') }}</h1>
           <p class="mt-0.5 text-sm text-muted-foreground">
             {{ $t('sentinel.subtitle') }}
           </p>
@@ -319,21 +320,7 @@ function severityBadgeVariant(severity: string): 'primary' | 'warning' | 'error'
       <!-- ================================================================ -->
       <!-- TAB SWITCHER                                                     -->
       <!-- ================================================================ -->
-      <div class="rounded-lg bg-muted p-1">
-        <div class="flex gap-1">
-          <button
-            v-for="tab in (['overview', 'sessions', 'signals', 'profile'] as const)"
-            :key="tab"
-            class="flex-1 rounded-md px-3 py-2 text-sm font-medium transition-colors"
-            :class="activeTab === tab
-              ? 'bg-card text-foreground shadow-sm'
-              : 'text-muted-foreground hover:text-foreground'"
-            @click="activeTab = tab"
-          >
-            {{ tab === 'overview' ? $t('sentinel.tabs.overview') : tab === 'sessions' ? $t('sentinel.tabs.sessions') : tab === 'signals' ? $t('sentinel.tabs.signals') : $t('sentinel.tabs.profile') }}
-          </button>
-        </div>
-      </div>
+      <AppTabs v-model="activeTab" :tabs="tabs" />
 
       <!-- ================================================================ -->
       <!-- SKELETON LOADER                                                  -->

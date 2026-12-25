@@ -164,6 +164,17 @@
       "label": "Card layout",
       "row": "Side by side",
       "stacked": "Stacked"
+    },
+    "arrival": {
+      "title": "You're in, {name}",
+      "titlePlain": "You're in",
+      "forGoal": "Builds towards {goal}",
+      "firstCourse": "A course to look at first",
+      "view": "View course",
+      "setGoal": "Choose a goal",
+      "teach": "Create a course",
+      "tour": "Show me around",
+      "dismiss": "Dismiss"
     }
   },
   "reputation": {

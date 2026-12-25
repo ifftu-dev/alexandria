@@ -19,7 +19,7 @@ import { linkedPlugin } from '@/utils/pluginLink'
 const { t } = useI18n()
 const route = useRoute()
 const { invoke } = useLocalApi()
-const { displayName, ensureNames } = useDisplayNames()
+const { displayName, hasName, ensureNames } = useDisplayNames()
 
 const entries = ref<PluginCatalogEntry[]>([])
 const loading = ref(true)
@@ -65,9 +65,9 @@ function shortCid(cid: string): string {
 </script>
 
 <template>
-  <div class="mx-auto max-w-4xl px-4 py-6 md:px-6 md:py-8">
+  <div class="mx-auto max-w-4xl">
     <header class="mb-6">
-      <h1 class="text-2xl font-bold text-foreground">{{ $t('plugins.browse.title') }}</h1>
+      <h1 class="page-title">{{ $t('plugins.browse.title') }}</h1>
       <p class="mt-1 text-sm text-muted-foreground">
         {{ $t('plugins.browse.intro') }}
       </p>
@@ -134,13 +134,13 @@ function shortCid(cid: string): string {
               <div class="flex flex-wrap items-center gap-2">
                 <h3 class="text-sm font-semibold text-foreground">{{ e.name }}</h3>
                 <AppBadge variant="secondary">v{{ e.version }}</AppBadge>
-                <AppBadge variant="secondary">{{ e.source }}</AppBadge>
+                <AppBadge variant="secondary">{{ $t(`plugins.source.${e.source}`) }}</AppBadge>
               </div>
               <p v-if="e.description" class="mt-1 text-xs text-muted-foreground">
                 {{ e.description }}
               </p>
               <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
-                <span>{{ $t('plugins.meta.author') }}: {{ displayName(e.author_did) }}</span>
+                <span v-if="hasName(e.author_did)">{{ $t('plugins.meta.author') }}: {{ displayName(e.author_did) }}</span>
                 <span>{{ $t('plugins.meta.kinds') }}: {{ e.kinds.join(', ') }}</span>
                 <span v-if="e.capabilities.length > 0">
                   {{ $t('plugins.meta.caps') }}: {{ e.capabilities.join(', ') }}

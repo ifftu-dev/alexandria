@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { box, openShell } from './appShellHelpers'
+import { box, openShell, pickOption } from './appShellHelpers'
 
 const phone = { width: 360, height: 780 }
 const desktop = { width: 1280, height: 800 }
@@ -97,13 +97,13 @@ test('phone Home edits appearance, language, landing, workspaces, study preferen
   await checkPanelWidth()
 
   await dialog.getByRole('tab', { name: 'Appearance' }).click()
-  await dialog.getByTestId('appearance-theme-dark').click()
+  await pickOption(dialog.getByTestId('appearance-theme-dark'))
   await expect(page.locator('html')).toHaveClass(/dark/)
-  await dialog.getByTestId('appearance-accent-rose').click()
-  await dialog.getByTestId('appearance-density-compact').click()
-  await dialog.getByTestId('appearance-font-xl').click()
-  await dialog.getByTestId('appearance-progress-accent').click()
-  await dialog.getByTestId('appearance-chat-entry-search').click()
+  await pickOption(dialog.getByTestId('appearance-accent-rose'))
+  await pickOption(dialog.getByTestId('appearance-density-compact'))
+  await pickOption(dialog.getByTestId('appearance-font-xl'))
+  await pickOption(dialog.getByTestId('appearance-progress-accent'))
+  await pickOption(dialog.getByTestId('appearance-chat-entry-search'))
   await dialog.getByTestId('appearance-high-contrast').click()
   await dialog.getByTestId('appearance-reduce-transparency').click()
   await dialog.getByRole('button', { name: 'Reduced', exact: true }).click()

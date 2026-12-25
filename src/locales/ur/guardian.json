@@ -33,7 +33,9 @@
     "noClassroomsDescription": "آپ کا بچہ جن کلاسوں میں شامل ہو گا وہ یہاں نمودار ہوں گے۔",
     "unnamedClassroom": "کلاس",
     "roleJoined": "{role} · {date} کو شامل ہوا",
-    "tabPrivacy": "رازداری"
+    "tabPrivacy": "رازداری",
+    "manageLink": "رابطے کا انتظام کریں",
+    "manageLinkBody": "منقطع کرنے سے مشترکہ اپ ڈیٹس رک جاتی ہیں۔ اس کے بعد آپ کے بچے کے لیے کسی اور سرپرست کو نئی دعوت قبول کرنی ہوگی۔"
   },
   "requests": {
     "title": "درخواستیں",

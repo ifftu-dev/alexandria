@@ -5,6 +5,7 @@ import ActivationTracker from '@/components/guardian/ActivationTracker.vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import { usePhoneTopBar } from '@/composables/usePhoneTopBar'
 import { useGuardian, childAge } from '@/composables/useGuardian'
 import { useGuardianApprovals } from '@/composables/useGuardianApprovals'
 import { useActivationTracking } from '@/composables/useGuardianActivation'
@@ -21,9 +22,11 @@ import PreferenceSourceBadge from '@/components/settings/PreferenceSourceBadge.v
 const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
+// Several phone tabs open this page; the bar names the page, its tabs the part.
+usePhoneTopBar(() => ({ title: t('nav.primary.children') }))
 const { presenceFor } = usePresence()
 const { children, loaded, refreshLinks, getNotebook, localNotebooks } = useGuardian()
-const { waitingCount: approvalWaitingCount, refreshFromChildren } = useGuardianApprovals()
+const { fromChildren, waitingCount: approvalWaitingCount, refreshFromChildren } = useGuardianApprovals()
 // Links still being made sit at the top of the page, each with its tracker.
 const { guardianEntries } = useActivationTracking()
 
@@ -109,6 +112,10 @@ useGuardianNotebookRefresh(async () => {
   }
   void refreshFromChildren()
 })
+/** Children with requests waiting for an answer. The card opens the first one. */
+const approvalCards = computed(() => children.value
+  .map(child => ({ child, waiting: fromChildren.value.filter(r => r.link_id === child.id && r.status === 'pending') }))
+  .filter(card => card.waiting.length > 0))
 const helpAlertCards = computed(() => cards.value.filter((card) => isHelp(card.book)))
 async function changePreference(change: Promise<void>) {
   try { await change } catch { readError.value = true }
@@ -145,8 +152,8 @@ function statusLabel(status: string): string {
 
 <template>
   <div class="mx-auto w-full max-w-5xl space-y-5 sm:space-y-6">
-    <header class="flex items-center justify-between gap-3">
-      <h1 class="notebooks-title text-2xl font-bold text-foreground sm:text-3xl">{{ $t('guardian.notebook.notebooks') }}</h1>
+    <header class="flex items-center justify-between gap-3 phone:justify-end">
+      <h1 class="page-title">{{ $t('nav.primary.children') }}</h1>
       <button type="button" class="pressable flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-border px-3 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground"
         :aria-label="$t('guardian.preferences.title')" :aria-expanded="preferencesOpen" aria-controls="guardian-preferences" @click="preferencesOpen = !preferencesOpen">
         <svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
@@ -191,7 +198,7 @@ function statusLabel(status: string): string {
     </div>
     <p v-if="readError" role="status">{{ $t('guardian.notebook.unavailable') }}</p>
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <AppTabs v-model="activeTab" class="notebook-tabs" :tabs="tabs" />
+      <AppTabs v-model="activeTab" :tabs="tabs" />
       <div v-if="hasNotebooks || guardianEntries.length || activeTab !== 'notebooks' || readError" class="flex w-full flex-wrap gap-2 sm:w-auto" data-testid="notebook-actions">
         <RouterLink to="/guardian/local-child" class="flex min-h-11 min-w-0 flex-auto items-center justify-center rounded-lg border border-border px-3 py-2 text-center text-sm hover:bg-muted sm:flex-none">{{ $t('guardian.notebook.createLocal') }}</RouterLink>
         <AppButton class="flex-auto sm:flex-none" @click="startAdding()">{{ $t('guardian.children.linkChild') }}</AppButton>
@@ -243,7 +250,21 @@ function statusLabel(status: string): string {
           {{ $t('guardian.notebook.help') }} · {{ book?.display_name || child.peer_display_name }} · {{ book?.highlight?.title || book?.highlight?.summary }}
         </RouterLink>
       </div>
-      <EmptyState v-else-if="loaded && approvalWaitingCount === 0" illustration="bell" :title="$t('nav.more.guardianAlertsEmpty')" />
+      <RouterLink
+        v-for="{ child, waiting } in approvalCards"
+        :key="child.id"
+        :to="{ path: `/guardian/child/${child.id}`, query: { request: waiting[0]?.id } }"
+        class="pressable flex min-h-14 items-center gap-3 rounded-xl border border-border bg-card p-3.5 text-foreground hover:border-primary/50"
+        :data-testid="`guardian-approval-card-${child.id}`"
+      >
+        <NotebookCover :cover="notebooks[child.id]?.cover" />
+        <span class="min-w-0 flex-1">
+          <strong class="block truncate">{{ notebooks[child.id]?.display_name || child.peer_display_name || $t('guardian.children.unnamedChild') }}</strong>
+          <span class="block text-sm text-muted-foreground">{{ $t('guardian.requests.waiting', { count: waiting.length }) }}</span>
+        </span>
+        <svg class="h-5 w-5 shrink-0 text-muted-foreground rtl:-scale-x-100" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" /></svg>
+      </RouterLink>
+      <EmptyState v-if="loaded && !helpAlertCards.length && approvalWaitingCount === 0" illustration="bell" :title="$t('nav.more.guardianAlertsEmpty')" />
       <div class="flex" :class="helpAlertCards.length || approvalWaitingCount ? 'justify-end' : 'justify-center'">
         <AppButton variant="outline" size="xs" data-testid="guardian-alerts-open-notifications" @click="router.push('/notifications')">
           {{ $t('nav.more.openAllNotifications') }}
@@ -279,31 +300,3 @@ function statusLabel(status: string): string {
   </div>
 </template>
 
-<style scoped>
-.notebooks-title {
-  font-family: 'Libre Baskerville', 'DM Serif Display', Georgia, serif;
-  letter-spacing: -.02em;
-  overflow-wrap: anywhere;
-}
-
-.notebook-tabs {
-  max-width: 100%;
-  flex-wrap: wrap;
-}
-
-.notebook-tabs :deep(.tab) {
-  min-height: 44px;
-  flex: 1 0 auto;
-  max-width: 100%;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-@media (max-width: 639px) {
-  .notebook-tabs { width: 100%; }
-  .notebook-tabs :deep(.tab) {
-    padding-inline: .35rem;
-    font-size: .8125rem;
-  }
-}
-</style>

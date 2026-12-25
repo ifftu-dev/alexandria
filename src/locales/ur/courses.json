@@ -167,7 +167,9 @@
     "submitQuiz": "کوئز جمع کریں",
     "showHint": "اشارہ دکھائیں",
     "nextHint": "اگلا اشارہ ({total} میں سے {shown})",
-    "hintStep": "اشارہ {step}/{total}:"
+    "hintStep": "اشارہ {step}/{total}:",
+    "nextQuestion": "اگلا سوال",
+    "previousQuestion": "پچھلا سوال"
   },
   "mcq": {
     "parseError": "یہ سوال نہیں پڑھا جا سکا۔ ({error})",

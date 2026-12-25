@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { PHONES, THEMES, box, navigateShell, openShell, tabBar } from './appShellHelpers'
+import { PHONES, THEMES, box, navigateShell, openShell, pickOption, tabBar } from './appShellHelpers'
 
 // Home holds two sections, Courses and Tutorials, with in-progress learning
 // first. Covers carry a length pill and, once started, a progress bar; on a
@@ -196,17 +196,18 @@ test('a floating button or no chat entry at all can be chosen', async ({ page })
   await expect(page.getByTestId('topbar-chat')).toBeVisible()
 })
 
-test('Appearance settings choose the progress colour and the phone chat entry', async ({ page }) => {
+test('Personalization chooses the progress colour under Home and the phone chat entry under Navigation', async ({ page }) => {
   await openShell(page, '/settings/personalization', { viewport: PHONE, theme: 'dark', started: true })
-  await expect(page.getByTestId('appearance-progress-gold')).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.getByTestId('appearance-chat-entry-tab')).toHaveAttribute('aria-pressed', 'true')
-
-  await page.getByTestId('appearance-chat-entry-floating').click()
+  const topics = page.getByRole('tablist', { name: 'Personalization' })
+  await topics.getByRole('tab', { name: 'Navigation' }).click()
+  await expect(page.getByTestId('appearance-chat-entry-tab')).toBeChecked()
+  await pickOption(page.getByTestId('appearance-chat-entry-floating'))
   await expect(page.getByTestId('mobile-tab-ask')).toHaveCount(0)
   await expect(page.getByTestId('chat-fab')).toBeVisible()
 
-  await page.getByTestId('appearance-progress-accent').click()
-  await expect(page.getByTestId('appearance-progress-accent')).toHaveAttribute('aria-pressed', 'true')
+  await topics.getByRole('tab', { name: 'Home' }).click()
+  await expect(page.getByTestId('appearance-progress-gold')).toBeChecked()
+  await pickOption(page.getByTestId('appearance-progress-accent'))
   await navigateShell(page, '/home')
   await expect(cards(page, 'home-courses-list').first().getByTestId('cover-progress')).toHaveClass(/cover-bar--accent/)
 })

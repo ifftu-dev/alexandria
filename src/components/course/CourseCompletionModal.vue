@@ -557,7 +557,7 @@ function continueToDashboard() {
   text-align: left;
 }
 .endorsement-warning,
-.endorsement-error { color: var(--app-error); }
+.endorsement-error { color: var(--app-error-text); }
 .endorsement-message,
 .endorsement-status { color: var(--app-success-text); }
 .endorsement-warning ul { margin: 0.25rem 0 0; padding-left: 1rem; }

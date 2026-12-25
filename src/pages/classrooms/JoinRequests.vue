@@ -1,20 +1,20 @@
 <template>
   <div>
     <!-- Header -->
-    <div class="border-b border-border px-6 py-4 flex items-center gap-3">
+    <div class="border-b border-border pb-4 flex items-center gap-3">
       <RouterLink
         :to="{ name: 'classroom', params: { id: classroomId } }"
-        class="text-muted-foreground hover:text-foreground transition-colors"
+        class="page-back text-muted-foreground hover:text-foreground transition-colors"
       >
         ← {{ $t('common.actions.back') }}
       </RouterLink>
       <div>
-        <h1 class="text-xl font-bold text-foreground">{{ $t('classrooms.requests.title') }}</h1>
+        <h1 class="page-title">{{ $t('classrooms.requests.title') }}</h1>
         <p class="text-sm text-muted-foreground">{{ currentClassroom?.name }}</p>
       </div>
     </div>
 
-    <div class="max-w-2xl mx-auto px-4 sm:px-6 py-8">
+    <div class="max-w-2xl mx-auto py-6">
       <EmptyState v-if="joinRequests.length === 0" illustration="inbox" :title="$t('classrooms.requests.empty')">
         <template #action>
           <AppButton variant="outline" @click="$router.push({ name: 'classroom', params: { id: classroomId } })">

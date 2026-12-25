@@ -92,7 +92,10 @@
     "colAvgScore": "Punt. media",
     "colTimeSpent": "Tiempo dedicado",
     "colLastActivity": "Última actividad",
-    "localLearner": "Estudiante local"
+    "localLearner": "Estudiante local",
+    "unnamedLearner": "Estudiante {code}",
+    "noName": "Este dispositivo no tiene un nombre para este estudiante.",
+    "learnerId": "ID del estudiante"
   },
   "inbox": {
     "title": "Bandeja de entrada",

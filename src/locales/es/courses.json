@@ -167,7 +167,9 @@
     "submitQuiz": "Enviar cuestionario",
     "showHint": "Mostrar pista",
     "nextHint": "Siguiente pista ({shown} de {total})",
-    "hintStep": "Pista {step} de {total}:"
+    "hintStep": "Pista {step} de {total}:",
+    "nextQuestion": "Pregunta siguiente",
+    "previousQuestion": "Pregunta anterior"
   },
   "mcq": {
     "parseError": "No se pudo leer esta pregunta. ({error})",

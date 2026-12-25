@@ -258,7 +258,7 @@ function formatTime(iso: string): string {
 }
 .ec-error {
   margin: 0;
-  color: var(--app-destructive);
+  color: var(--app-error-text);
   font-size: 0.9rem;
 }
 .ec-done {

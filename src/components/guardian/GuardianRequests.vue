@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, type DeepReadonly } from 'vue'
+import { computed, nextTick, onMounted, ref, watch, type DeepReadonly } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ConfirmDialog } from '@/components/ui'
 import { useGuardian } from '@/composables/useGuardian'
@@ -19,7 +19,12 @@ type GuardianWardRequest = DeepReadonly<WardRequest>
  * child asks again. Answers reach the child's device at the next guardian
  * sync, which is tried straight away.
  */
-const props = defineProps<{ linkId: string; wardName: string }>()
+const props = defineProps<{
+  linkId: string
+  wardName: string
+  /** A request the page was opened for: it scrolls into view and takes focus once. */
+  focusRequest?: string | null
+}>()
 const { t, locale } = useI18n()
 const { syncNow } = useGuardian()
 const approvals = useGuardianApprovals()
@@ -126,7 +131,22 @@ async function confirmWithdraw() {
   withdrawing.value = null
 }
 
+let arrivedAt: string | null = null
+async function goToRequest() {
+  const id = props.focusRequest
+  if (!id || id === arrivedAt) return
+  await nextTick()
+  const row = rows.get(id)
+  if (!(row instanceof HTMLElement) || id === arrivedAt) return
+  arrivedAt = id
+  row.scrollIntoView({ block: 'center' })
+  row.focus({ preventScroll: true })
+}
+// The list may already be here, or arrive with the refresh below.
+watch([() => props.focusRequest, mine], goToRequest)
+
 onMounted(() => {
+  void goToRequest()
   void approvals.refreshFromChildren()
 })
 </script>
@@ -141,7 +161,7 @@ onMounted(() => {
     <template v-if="waiting.length">
       <p class="mt-4 text-xs font-medium text-muted-foreground">{{ t('guardian.requests.waiting', { count: waiting.length }) }}</p>
       <ul class="mt-2 space-y-2">
-        <li v-for="r in waiting" :key="r.id" :ref="(el) => rowRef(r.id, el)" data-guardian-request>
+        <li v-for="r in waiting" :key="r.id" :ref="(el) => rowRef(r.id, el)" tabindex="-1" class="request-row" data-guardian-request>
           <section class="act" :aria-label="ask(r)">
             <div class="act-head">
               <span class="act-ic" aria-hidden="true">
@@ -225,7 +245,7 @@ onMounted(() => {
     <template v-if="answered.length">
       <p class="mt-4 text-xs font-medium text-muted-foreground">{{ t('guardian.requests.answered') }}</p>
       <ul class="mt-1 divide-y divide-border">
-        <li v-for="r in answered" :key="r.id" :ref="(el) => rowRef(r.id, el)" class="py-2" data-guardian-request>
+        <li v-for="r in answered" :key="r.id" :ref="(el) => rowRef(r.id, el)" tabindex="-1" class="request-row py-2" data-guardian-request>
           <p class="act-record" :class="r.status === 'approved' ? 'text-success-text' : 'text-muted-foreground'">
             <svg v-if="r.status === 'approved'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7" /></svg>
             <svg v-else-if="r.status === 'declined'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M6 18L18 6" /></svg>
@@ -263,6 +283,8 @@ onMounted(() => {
 </template>
 
 <style scoped>
+.request-row { border-radius: 0.875rem; }
+.request-row:focus { outline: 2px solid var(--app-ring); outline-offset: 2px; }
 .act { border-radius: 0.875rem; border: 1px solid color-mix(in srgb, var(--app-primary) 22%, var(--app-border)); background: color-mix(in srgb, var(--app-primary) 4%, var(--app-background)); font-size: 0.8125rem; color: var(--app-muted-foreground); }
 .act-head { display: flex; align-items: flex-start; gap: 0.625rem; padding: 0.75rem 0.875rem 0.25rem; }
 .act-ic { display: grid; flex: none; place-items: center; width: 1.75rem; height: 1.75rem; border-radius: 0.5rem; background: color-mix(in srgb, var(--app-primary) 12%, transparent); color: var(--app-primary-ink); }
@@ -282,6 +304,9 @@ onMounted(() => {
 .act-link:hover { color: var(--app-foreground); }
 .act-record { display: flex; align-items: flex-start; gap: 0.375rem; font-size: 0.75rem; }
 .act-record svg { width: 0.8125rem; height: 0.8125rem; flex: none; margin-top: 0.15rem; }
+@media (width < 48rem), (pointer: coarse) {
+  .act-allow, .act-deny { min-height: 2.75rem; }
+}
 @media (max-width: 420px) {
   .act-body, .act-foot { padding-inline-start: 0.875rem; }
   .act-promise { margin-inline-start: 0; width: 100%; }

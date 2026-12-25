@@ -167,7 +167,9 @@
     "submitQuiz": "Soumettre le quiz",
     "showHint": "Afficher un indice",
     "nextHint": "Indice suivant ({shown} sur {total})",
-    "hintStep": "Indice {step} sur {total} :"
+    "hintStep": "Indice {step} sur {total} :",
+    "nextQuestion": "Question suivante",
+    "previousQuestion": "Question précédente"
   },
   "mcq": {
     "parseError": "Impossible de lire cette question. ({error})",

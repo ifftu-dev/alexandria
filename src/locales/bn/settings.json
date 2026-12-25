@@ -556,7 +556,23 @@
       "search": "অনুসন্ধানের ভিতরে",
       "floating": "ভাসমান বোতাম",
       "hidden": "লুকানো"
-    }
+    },
+    "highlightLabel": "হাইলাইট রং",
+    "depthLabel": "গাঢ় থিমের ধরন",
+    "depthPitch": "প্রায় কালো",
+    "depthBlack": "পুরো কালো",
+    "sight": "সহজে দেখা",
+    "progressShort": "প্রচ্ছদে অগ্রগতি",
+    "tabs": {
+      "label": "ব্যক্তিগতকরণ",
+      "look": "চেহারা",
+      "reading": "পড়া",
+      "home": "হোম",
+      "navigation": "নেভিগেশন",
+      "shortcuts": "শর্টকাট"
+    },
+    "syncedShort": "আপনার সব ডিভাইস",
+    "deviceShort": "শুধু এই ডিভাইস"
   },
   "dashboard": {
     "title": "হোম ড্যাশবোর্ড",

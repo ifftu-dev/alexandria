@@ -120,7 +120,7 @@ async function loadMore() {
 <template>
   <div class="mx-auto max-w-4xl space-y-6">
     <header>
-      <h1 class="text-3xl font-bold text-foreground">{{ t('dashboard.activityLog.title') }}</h1>
+      <h1 class="page-title">{{ t('dashboard.activityLog.title') }}</h1>
       <p class="mt-2 text-muted-foreground">{{ t('dashboard.activityLog.subtitle') }}</p>
     </header>
 
@@ -140,7 +140,7 @@ async function loadMore() {
         {{ t('dashboard.activityLog.actions.deleteSelected', { count: selected.size }) }}
       </AppButton>
       <AppButton
-        variant="danger"
+        variant="danger-quiet"
         :disabled="!usage || usage.records === 0"
         @click="ask('all', [])"
       >

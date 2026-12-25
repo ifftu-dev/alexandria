@@ -1,8 +1,11 @@
 import { computed, onScopeDispose, readonly, shallowRef } from 'vue'
 
 interface PhonePage {
-  title: string
+  /** Leave out to keep the route's own title. */
+  title?: string
   backTo?: string
+  /** For a page whose Back is more than one address. */
+  back?: () => void
 }
 
 const current = shallowRef<() => PhonePage>()

@@ -62,7 +62,7 @@ const onTrack = computed(() => !!p.value && !!view.value && p.value.tally.yes >=
 </script>
 <template>
   <div class="mx-auto max-w-6xl">
-    <router-link to="/community" class="mb-3 inline-flex items-center gap-2 text-xs text-muted-foreground hover:text-foreground"><span class="rtl:-scale-x-100" aria-hidden="true">←</span> {{ $t('nav.primary.community') }}</router-link>
+    <router-link to="/community" class="page-back mb-3 inline-flex items-center gap-2 text-xs text-muted-foreground hover:text-foreground"><span class="rtl:-scale-x-100" aria-hidden="true">←</span> {{ $t('nav.primary.community') }}</router-link>
     <p v-if="failure" role="alert" class="mb-4 rounded-xl bg-error/10 p-3 text-sm text-error">{{ $t(failure) }}</p>
     <EmptyState v-if="view && !p" illustration="vote" compact :title="$t('governance.proposal.notFound')" />
     <template v-else-if="view && p">

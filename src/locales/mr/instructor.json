@@ -92,7 +92,10 @@
     "colAvgScore": "सरासरी गुण",
     "colTimeSpent": "घालवलेला वेळ",
     "colLastActivity": "शेवटची क्रिया",
-    "localLearner": "स्थानिक विद्यार्थी"
+    "localLearner": "स्थानिक विद्यार्थी",
+    "unnamedLearner": "विद्यार्थी {code}",
+    "noName": "या डिव्हाइसवर या विद्यार्थ्याचे नाव नाही.",
+    "learnerId": "विद्यार्थी आयडी"
   },
   "inbox": {
     "title": "इनबॉक्स",

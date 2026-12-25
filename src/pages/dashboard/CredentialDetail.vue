@@ -2,7 +2,7 @@
 import { ref, onMounted, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
-import { AppBadge, AppButton, AppAlert } from '@/components/ui'
+import { AppBadge, AppButton, AppAlert, ConfirmDialog } from '@/components/ui'
 import { useCredentials } from '@/composables/useCredentials'
 import { anchorBadge } from '@/components/credential/anchorStatus'
 import { INVALID_REASON_KEY, PENDING_REASON_KEY } from '@/components/credential/trustSentences'
@@ -333,7 +333,7 @@ const decisionVariant = computed(() => {
 
 <template>
   <div>
-    <button class="mb-4 text-sm text-muted-foreground hover:text-foreground" @click="back">
+    <button class="page-back mb-4 text-sm text-muted-foreground hover:text-foreground" @click="back">
       ← {{ $t('credentials.detail.back') }}
     </button>
 
@@ -362,7 +362,7 @@ const decisionVariant = computed(() => {
           <AppButton variant="outline" :loading="verifying" @click="reverify">
             {{ $t('credentials.detail.recheck') }}
           </AppButton>
-          <AppButton variant="danger" @click="showRevoke = true">{{ $t('credentials.detail.revoke') }}</AppButton>
+          <AppButton variant="danger-quiet" @click="showRevoke = true">{{ $t('credentials.detail.revoke') }}</AppButton>
         </div>
       </div>
 
@@ -614,29 +614,23 @@ const decisionVariant = computed(() => {
       />
 
       <!-- Revoke confirm -->
-      <div
-        v-if="showRevoke"
-        class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-        @click.self="showRevoke = false"
+      <ConfirmDialog
+        :open="showRevoke"
+        :title="$t('credentials.detail.revokeTitle')"
+        :message="$t('credentials.detail.revokeBody')"
+        :confirm-label="$t('credentials.detail.revoke')"
+        confirm-variant="danger"
+        :loading="revoking"
+        @confirm="revoke"
+        @cancel="showRevoke = false"
       >
-        <div class="card p-6 w-full max-w-md">
-          <h2 class="text-base font-semibold mb-2">{{ $t('credentials.detail.revokeTitle') }}</h2>
-          <p class="text-sm text-muted-foreground mb-4">
-            {{ $t('credentials.detail.revokeBody') }}
-          </p>
-          <input
-            v-model="revokeReason"
-            class="input mb-4"
-            :placeholder="$t('credentials.detail.revokeReason')"
-          />
-          <div class="flex justify-end gap-2">
-            <AppButton variant="ghost" @click="showRevoke = false">{{ $t('common.actions.cancel') }}</AppButton>
-            <AppButton variant="danger" :loading="revoking" @click="revoke">
-              {{ $t('credentials.detail.revoke') }}
-            </AppButton>
-          </div>
-        </div>
-      </div>
+        <input
+          v-model="revokeReason"
+          class="input"
+          :aria-label="$t('credentials.detail.revokeReason')"
+          :placeholder="$t('credentials.detail.revokeReason')"
+        />
+      </ConfirmDialog>
     </template>
   </div>
 </template>

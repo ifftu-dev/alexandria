@@ -34,7 +34,13 @@
     "step4": "Start learning. What you earn goes into your wallet.",
     "createAccount": "Create a wallet",
     "restoreAccount": "Restore a wallet",
-    "signIn": "Open a wallet already on this device"
+    "signIn": "Open a wallet already on this device",
+    "title": "Learn anything. Keep what you earn.",
+    "lead": "Free courses, and credentials in a wallet on your device.",
+    "start": "Get started",
+    "restore": "I have a recovery phrase",
+    "day": "Switch to light",
+    "night": "Switch to dark"
   },
   "role": {
     "heading": "What brings you here?",
@@ -240,5 +246,26 @@
     "movedHeading": "Old data moved aside",
     "movedSubtitle": "Nothing was deleted. You can now set up a fresh profile."
   },
-  "stepOf": "Step {current} of {total}"
+  "stepOf": "Step {current} of {total}",
+  "you": {
+    "heading": "About you",
+    "name": "Your name",
+    "nameHint": "What others see. You can change it any time.",
+    "usernamePublic": "Public. This is how people find you. 3–32 lowercase letters, numbers or underscores.",
+    "also": "I also want to",
+    "teach": "Teach",
+    "guide": "Guide a child",
+    "alwaysLearn": "Learning is always on. You can change these later in Settings."
+  },
+  "look": {
+    "heading": "Make it yours",
+    "subtitle": "Change any of this later in Settings.",
+    "picture": "Picture",
+    "pictureOption": "Picture {n}",
+    "more": "More pictures"
+  },
+  "lock": {
+    "show": "Show password",
+    "hide": "Hide password"
+  }
 }

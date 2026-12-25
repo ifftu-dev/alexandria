@@ -92,7 +92,10 @@
     "colAvgScore": "اوسط اسکور",
     "colTimeSpent": "صرف کردہ وقت",
     "colLastActivity": "آخری سرگرمی",
-    "localLearner": "مقامی سیکھنے والا"
+    "localLearner": "مقامی سیکھنے والا",
+    "unnamedLearner": "سیکھنے والا {code}",
+    "noName": "اس آلے پر اس سیکھنے والے کا کوئی نام نہیں ہے۔",
+    "learnerId": "سیکھنے والے کی ID"
   },
   "inbox": {
     "title": "ان باکس",

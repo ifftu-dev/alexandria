@@ -167,7 +167,9 @@
     "submitQuiz": "কুইজ জমা দিন",
     "showHint": "ইঙ্গিত দেখুন",
     "nextHint": "পরবর্তী ইঙ্গিত ({total}-এর {shown})",
-    "hintStep": "ইঙ্গিত {step}/{total}:"
+    "hintStep": "ইঙ্গিত {step}/{total}:",
+    "nextQuestion": "পরবর্তী প্রশ্ন",
+    "previousQuestion": "পূর্ববর্তী প্রশ্ন"
   },
   "mcq": {
     "parseError": "এই প্রশ্নটি পড়া যায়নি। ({error})",

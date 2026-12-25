@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { openShell } from './appShellHelpers'
 import { PNG } from 'pngjs'
 import { expectDialogStandsOff } from './dialogElevation'
@@ -137,9 +137,15 @@ test('a dialog covers compact navigation and its backdrop dismisses it', async (
   await expect(dialog).not.toBeVisible()
 })
 
+/** Fills "About you", whose fields the birthdate must not be blocked by. */
+async function fillNames(page: Page) {
+  await page.getByRole('textbox', { name: 'Your name' }).fill('Asha Rao')
+  await page.getByRole('textbox', { name: 'Username' }).fill('asha_rao')
+}
+
 test('onboarding keeps keyboard focus visible on buttons with decorative shadows', async ({ page }) => {
   await page.goto('/tests/desktop-ui/?screen=onboarding')
-  const create = page.getByRole('button', { name: 'Create a wallet', exact: true })
+  const create = page.getByRole('button', { name: 'Get started', exact: true })
   await create.focus()
   await page.keyboard.press('Tab')
   await page.keyboard.press('Shift+Tab')
@@ -147,14 +153,21 @@ test('onboarding keeps keyboard focus visible on buttons with decorative shadows
   await expect(create).toHaveCSS('outline-style', 'solid')
   await expect(create).toHaveCSS('outline-width', '2px')
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('heading', { name: 'What brings you here?' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'About you' })).toBeVisible()
   await page.setViewportSize({ width: 700, height: 510 })
   const next = page.getByRole('button', { name: 'Continue', exact: true })
   await next.focus()
   await expect(next).toBeInViewport()
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false)
+  // Sending an empty form names what is missing and moves focus to the first field.
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('textbox', { name: 'Day', exact: true })).toBeVisible()
+  const name = page.getByRole('textbox', { name: 'Your name' })
+  await expect(name).toBeFocused()
+  await expect(name).toBeInViewport()
+  await expect(name).toHaveCSS('outline-style', 'solid')
+  await expect(name).toHaveAccessibleDescription('Choose a display name to continue.')
+  await expect(page.getByRole('textbox', { name: 'Day', exact: true })).toHaveAccessibleDescription(/Enter a valid birthdate/)
+  await expect(page.getByRole('textbox', { name: 'Username' })).toHaveAccessibleDescription(/3–32 characters/)
 })
 
 for (const theme of ['light', 'dark'] as const) {
@@ -190,13 +203,16 @@ test('phone onboarding respects reduced motion and keeps setup choices in view',
   await page.setViewportSize({ width: 360, height: 800 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/tests/desktop-ui/?screen=onboarding&theme=dark&peers=3')
-  const create = page.getByRole('button', { name: 'Create a wallet', exact: true })
+  const create = page.getByRole('button', { name: 'Get started', exact: true })
   await expect(create).toBeInViewport()
   await expect(page.locator('.sf-sky')).toHaveAttribute('data-peers', '3')
-  await expect(page.getByRole('button', { name: 'Restore a wallet' })).toBeInViewport()
+  await expect(page.getByRole('button', { name: 'I have a recovery phrase' })).toBeInViewport()
   await expect(page.locator('.sf-peer').first()).toHaveCSS('animation-name', 'none')
   await create.click()
-  await expect(page.getByRole('checkbox', { name: /Instructor/ })).toBeVisible()
+  await expect(page.getByRole('checkbox', { name: 'Teach' })).toBeVisible()
+  await expect(page.getByRole('checkbox', { name: 'Guide a child' })).toBeInViewport()
+  // No stars behind a form, and the ones left in the page stay still.
+  await expect(page.locator('.sf-peer').first()).toBeHidden()
   await expect(page.locator('.sf-peer').first()).toHaveCSS('animation-name', 'none')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
 })
@@ -205,9 +221,11 @@ for (const width of [360, 1280]) {
   test(`birthdate supports numeric entry, correction and date paste at ${width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 800 })
     await page.goto('/tests/desktop-ui/?screen=onboarding&theme=dark')
-    await page.getByRole('button', { name: 'Create a wallet', exact: true }).click()
+    await page.getByRole('button', { name: 'Get started', exact: true }).click()
     const next = page.getByRole('button', { name: 'Continue', exact: true })
-    await next.click()
+    await fillNames(page)
+    const here = page.getByRole('heading', { name: 'About you' })
+    const problem = page.getByText(/Enter a valid birthdate/)
     const day = page.getByRole('textbox', { name: 'Day', exact: true })
     const month = page.getByRole('textbox', { name: 'Month', exact: true })
     const year = page.getByRole('textbox', { name: 'Year', exact: true })
@@ -221,11 +239,14 @@ for (const width of [360, 1280]) {
     await page.keyboard.press('Backspace')
     await expect(month).toBeFocused()
     await page.keyboard.type('021999')
-    await expect(next).toBeDisabled()
+    await expect(problem).toBeVisible()
+    await next.click()
+    await expect(here).toBeVisible()
+    await expect(day).toBeFocused()
     await expect(day).toHaveValue('29')
-    await expect(page.getByText(/Enter a valid birthdate/)).toBeVisible()
+    await expect(problem).toBeVisible()
     await year.fill('2000')
-    await expect(next).toBeEnabled()
+    await expect(problem).toHaveCount(0)
     await expect(page.getByText('February 29, 2000')).toBeVisible()
     await page.screenshot({ path: testInfo.outputPath('birthday.png'), animations: 'disabled' })
     await day.click()
@@ -241,14 +262,20 @@ for (const width of [360, 1280]) {
         Object.defineProperty(event, 'clipboardData', { value: data })
         el.dispatchEvent(event)
       }, text)
-      await expect(next).toBeEnabled({ enabled: valid })
+      await expect(problem).toHaveCount(valid ? 0 : 1)
+      if (!valid) {
+        await next.click()
+        await expect(here).toBeVisible()
+        await expect(day).toBeFocused()
+      }
       if (text === '२०/०६/२०१८') await expect(page.getByText(/Because you're under 18/)).toBeVisible()
     }
     await year.press('Enter')
-    await expect(page.locator('input[maxlength="32"]')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Make it yours' })).toBeVisible()
     await page.getByRole('button', { name: 'Back', exact: true }).click()
     await expect(day).toHaveValue('29')
     await expect(month).toHaveValue('02')
     await expect(year).toHaveValue('2000')
+    await expect(page.getByRole('textbox', { name: 'Username' })).toHaveValue('asha_rao')
   })
 }

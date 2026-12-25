@@ -556,7 +556,23 @@
       "search": "శోధనలో",
       "floating": "తేలియాడే బటన్",
       "hidden": "దాచబడింది"
-    }
+    },
+    "highlightLabel": "హైలైట్ రంగు",
+    "depthLabel": "ముదురు థీమ్ శైలి",
+    "depthPitch": "దాదాపు నలుపు",
+    "depthBlack": "పూర్తి నలుపు",
+    "sight": "సులభంగా చూడటానికి",
+    "progressShort": "కవర్‌లపై పురోగతి",
+    "tabs": {
+      "label": "వ్యక్తిగతీకరణ",
+      "look": "రూపం",
+      "reading": "పఠనం",
+      "home": "హోమ్",
+      "navigation": "నావిగేషన్",
+      "shortcuts": "షార్ట్‌కట్‌లు"
+    },
+    "syncedShort": "మీ అన్ని పరికరాలు",
+    "deviceShort": "ఈ పరికరం మాత్రమే"
   },
   "dashboard": {
     "title": "హోమ్ డాష్‌బోర్డ్",

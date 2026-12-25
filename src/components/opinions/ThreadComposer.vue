@@ -45,7 +45,7 @@ function submit() {
     <label v-if="kind === 'video'" class="block text-sm">{{ $t('opinions.threads.videoLabel') }}<input type="file" accept="video/mp4,video/webm" :disabled="!consent || uploading" class="mt-2 block" @change="upload($event, 'video')" /><span v-if="video" class="text-primary">{{ $t('opinions.threads.uploaded') }}</span></label>
     <label class="block text-sm">{{ $t('opinions.threads.thumbnailLabel') }}<input type="file" accept="image/png,image/jpeg,image/webp" :disabled="!consent || uploading" class="mt-2 block" @change="upload($event, 'image')" /><span v-if="thumbnail" class="text-primary">{{ $t('opinions.threads.uploaded') }}</span></label>
     <p v-if="uploading" role="status" class="text-sm text-muted-foreground">{{ $t('opinions.threads.uploading') }}</p>
-    <p v-if="error" role="alert" class="text-sm text-red-500">{{ error }}</p>
+    <p v-if="error" role="alert" class="text-sm text-error">{{ error }}</p>
     <div class="flex gap-3"><AppButton type="submit" size="sm" :disabled="!valid">{{ submitLabel ?? $t(initial ? 'opinions.threads.save' : 'opinions.threads.publish') }}</AppButton><button type="button" class="px-4 text-sm" @click="emit('cancel')">{{ $t('common.actions.cancel') }}</button></div>
   </form>
 </template>

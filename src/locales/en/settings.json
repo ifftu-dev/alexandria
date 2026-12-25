@@ -532,7 +532,23 @@
       "search": "Inside search",
       "floating": "Floating button",
       "hidden": "Hidden"
-    }
+    },
+    "highlightLabel": "Highlight",
+    "depthLabel": "Dark style",
+    "depthPitch": "Pitch",
+    "depthBlack": "Full black",
+    "sight": "Easier to see",
+    "progressShort": "Progress on covers",
+    "tabs": {
+      "label": "Personalization",
+      "look": "Look",
+      "reading": "Reading",
+      "home": "Home",
+      "navigation": "Navigation",
+      "shortcuts": "Shortcuts"
+    },
+    "syncedShort": "All your devices",
+    "deviceShort": "This device only"
   },
   "dashboard": {
     "title": "Home dashboard",

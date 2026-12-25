@@ -164,6 +164,17 @@
       "label": "卡片布局",
       "row": "并排",
       "stacked": "堆叠"
+    },
+    "arrival": {
+      "title": "一切就绪，{name}",
+      "titlePlain": "一切就绪",
+      "forGoal": "助你迈向目标：{goal}",
+      "firstCourse": "可以先看看这门课程",
+      "view": "查看课程",
+      "setGoal": "选择目标",
+      "teach": "创建课程",
+      "tour": "带我逛逛",
+      "dismiss": "关闭"
     }
   },
   "reputation": {
