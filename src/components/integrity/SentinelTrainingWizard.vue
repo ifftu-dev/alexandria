@@ -689,7 +689,7 @@ onBeforeUnmount(() => {
             :class="i < typedText.length
               ? typedText[i] === char
                 ? 'text-emerald-600 dark:text-emerald-400'
-                : 'text-red-500 underline'
+                : 'text-error underline'
               : i === typedText.length
                 ? 'bg-primary/20 text-primary-text'
                 : 'text-muted-foreground'"
@@ -936,8 +936,8 @@ onBeforeUnmount(() => {
           </div>
 
           <div class="flex gap-3 rounded-lg border border-border bg-card p-4">
-            <div class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-slate-100 dark:bg-slate-800/60">
-              <svg class="h-4 w-4 text-slate-600 dark:text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <div class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-slate-100 dark:bg-secondary">
+              <svg class="h-4 w-4 text-slate-600 dark:text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M3 3l18 18M10.6 10.6a2 2 0 102.8 2.8M9.9 5.1A10.5 10.5 0 0121 12a10.6 10.6 0 01-2.1 3.3M6.2 6.2A10.6 10.6 0 003 12a10.5 10.5 0 0012.1 6.1" />
               </svg>
             </div>
@@ -1215,7 +1215,7 @@ onBeforeUnmount(() => {
                     : aiTrainingResults.faceEmbedder.enrolled
                       ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'
                       : cameraSkipped
-                        ? 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400'
+                        ? 'bg-gray-100 text-gray-600 dark:bg-secondary dark:text-muted-foreground'
                         : 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400'"
                 >
                   {{ skipped.camera

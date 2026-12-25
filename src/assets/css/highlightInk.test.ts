@@ -109,3 +109,20 @@ describe('solid highlight panel', () => {
     }
   }
 })
+
+// Dark mode has two depths: Pitch (`.dark`) and Full black (`data-depth`).
+describe('dark surfaces', () => {
+  const pitch = block('.dark')
+  const black = block('.dark[data-depth="black"]')
+  for (const [name, layers] of [['Pitch', [pitch]], ['Full black', [black, pitch]]] as const) {
+    const read = (variable: string) => layers.map(body => token(body, variable)).find(v => v !== undefined) ?? required(pitch, variable)
+    it(`${name} keeps text at 4.5:1 and field edges at 3:1 on every surface`, () => {
+      for (const surface of ['app-background', 'app-card', 'app-muted']) {
+        for (const text of ['app-foreground', 'app-muted-foreground', 'app-error-text']) {
+          expect(contrast(read(text), read(surface)), `${text} on ${surface}`).toBeGreaterThanOrEqual(4.5)
+        }
+        if (surface !== 'app-muted') expect(contrast(read('app-input'), read(surface)), surface).toBeGreaterThanOrEqual(3)
+      }
+    })
+  }
+})

@@ -15,7 +15,7 @@ use tauri::Theme;
 /// Web first-paint background in light mode (`index.html`).
 pub const LIGHT_BACKGROUND: Color = Color(0xf7, 0xf6, 0xf3, 0xff);
 /// Web first-paint background in dark mode (`index.html`).
-pub const DARK_BACKGROUND: Color = Color(0x11, 0x18, 0x27, 0xff);
+pub const DARK_BACKGROUND: Color = Color(0x00, 0x00, 0x00, 0xff);
 
 /// Shows the window even if the webview never runs its first-paint handoff.
 #[cfg(desktop)]
@@ -85,9 +85,9 @@ mod tests {
     fn native_launch_surfaces_match_the_web_first_paint() {
         let first_paint = read("../index.html");
         assert!(first_paint.contains("'#f7f6f3'"), "index.html light paint");
-        assert!(first_paint.contains("'#111827'"), "index.html dark paint");
+        assert!(first_paint.contains("'#000000'"), "index.html dark paint");
         assert_eq!(hex(LIGHT_BACKGROUND), "#f7f6f3");
-        assert_eq!(hex(DARK_BACKGROUND), "#111827");
+        assert_eq!(hex(DARK_BACKGROUND), "#000000");
 
         let res = "gen/android/app/src/main/res";
         let light = read(&format!("{res}/values/colors.xml"));
