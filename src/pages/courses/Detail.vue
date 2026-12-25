@@ -324,12 +324,20 @@ async function enroll() {
       return
     }
 
-    // Otherwise show the pre-flight dialog: what downloads, and on mobile
-    // data whether it waits for Wi-Fi.
-    await refreshNetwork()
     requiredPlugins.value = plugins
     installProgress.value = {}
     installError.value = null
+
+    // Nothing to download or warn about → nothing to ask: set the plugins up
+    // behind the button. A failure opens the dialog with it and a retry.
+    if (plugins.every(p => p.available && (p.installed || p.size_bytes === 0))) {
+      await confirmEnrollWithPlugins()
+      if (!installError.value) return
+    }
+
+    // Otherwise show the pre-flight dialog: what downloads, and on mobile
+    // data whether it waits for Wi-Fi.
+    await refreshNetwork()
     pluginDialogOpen.value = true
   } catch (e) {
     enrollmentError.value = String(e)
