@@ -2,7 +2,12 @@
 import { computed, reactive, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-const props = defineProps<{ modelValue: string; maxAge?: number }>()
+const props = defineProps<{
+  modelValue: string
+  maxAge?: number
+  /** Report an empty or unfinished date too, once the form was submitted. */
+  checked?: boolean
+}>()
 const emit = defineEmits<{ 'update:modelValue': [value: string]; submit: [] }>()
 const { locale } = useI18n()
 const fields = ['day', 'month', 'year'] as const
@@ -31,7 +36,7 @@ const iso = computed(() => {
   const age = Number(today.slice(0, 4)) - Number(parts.year) - Number(today.slice(5) < value.slice(5))
   return age <= (props.maxAge ?? 120) ? value : ''
 })
-const invalid = computed(() => pasteError.value || (complete.value && !iso.value))
+const invalid = computed(() => pasteError.value || ((complete.value || props.checked) && !iso.value))
 const preview = computed(() => iso.value && new Intl.DateTimeFormat(locale.value, {
   day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
 }).format(new Date(iso.value + 'T00:00:00Z')))

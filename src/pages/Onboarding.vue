@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import GuardianInvitePreview from '@/components/guardian/GuardianInvitePreview.vue'
-import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
+import { ref, computed, nextTick, onMounted, onUnmounted, useId, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { listen } from '@tauri-apps/api/event'
 import { useI18n } from 'vue-i18n'
@@ -8,23 +7,25 @@ import { useProfiles } from '@/composables/useProfiles'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { biometricSupported, storeVaultPasswordForBiometric } from '@/composables/useBiometricVault'
 import { useSettleIn } from '@/composables/useMotion'
-import { usePhoneLayout } from '@/composables/usePhoneLayout'
-import { isMac } from '@/composables/usePlatform'
+import { useOnboardingLook } from '@/composables/useOnboardingLook'
+import { useArrival } from '@/composables/useArrival'
+import AppPreview from '@/components/settings/AppPreview.vue'
+import LookPicker from '@/components/settings/LookPicker.vue'
+import OnboardingShell from '@/components/onboarding/OnboardingShell.vue'
+import GuardianInvitePreview from '@/components/guardian/GuardianInvitePreview.vue'
 import { useLocale } from '@/composables/useLocale'
 import { markRecoveryPhraseBackedUp } from '@/composables/useApplications'
-import Starfield from '@/components/auth/Starfield.vue'
 import BrandLockup from '@/components/auth/BrandLockup.vue'
-import SkyMotto from '@/components/auth/SkyMotto.vue'
 import LocaleDropdown from '@/components/settings/LocaleDropdown.vue'
 import PersonhoodLabPanel from '@/components/settings/PersonhoodLabPanel.vue'
-import { BirthdateInput } from '@/components/ui'
+import { AppSwitch, BirthdateInput } from '@/components/ui'
 import ProfileAvatar from '@/components/profile/ProfileAvatar.vue'
 import OnboardingGoalsStep from '@/components/onboarding/OnboardingGoalsStep.vue'
 import { ageFromBirthdate, isYoungAge } from '@/components/goals/goalOptions'
 import type { UnlistenFn } from '@tauri-apps/api/event'
 import type { AccountRole, Avatar } from '@/types'
 import { errorMessage } from '@/utils/errorMessage'
-import { folioSerial, generateAvatarSeed } from '@/utils/profileAvatar'
+import { generateAvatarSeed } from '@/utils/profileAvatar'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -40,18 +41,13 @@ const { persistLocaleToProfile } = useLocale()
 const vaultExists = computed(() => profiles.value.length > 0)
 const avatarSeed = ref(generateAvatarSeed())
 const avatar = computed<Avatar>(() => ({ kind: 'folio', value: { seed: avatarSeed.value } }))
-const avatarSerial = computed(() => folioSerial(avatarSeed.value))
-function shuffleAvatar() {
-  avatarSeed.value = generateAvatarSeed()
+/** Pictures on offer in the look step; the chosen one stays when more are drawn. */
+const avatarSeeds = ref<string[]>([avatarSeed.value, ...Array.from({ length: 3 }, generateAvatarSeed)])
+function moreAvatars() {
+  avatarSeeds.value = [avatarSeed.value, ...Array.from({ length: 3 }, generateAvatarSeed)]
 }
 const username = ref('')
 const displayName = ref('')
-// Display name mirrors the username until the user edits it directly
-// (Instagram-style: same by default, separable on demand).
-const displayNameDirty = ref(false)
-watch(username, (u) => {
-  if (!displayNameDirty.value) displayName.value = u
-})
 const USERNAME_RE = /^[a-z0-9_]{3,32}$/
 const usernameValid = computed(() => USERNAME_RE.test(username.value.trim().toLowerCase()))
 
@@ -61,7 +57,10 @@ const usernameValid = computed(() => USERNAME_RE.test(username.value.trim().toLo
 type Availability = 'idle' | 'checking' | 'available' | 'taken' | 'unknown'
 const availability = ref<Availability>('idle')
 let availabilityTimer: ReturnType<typeof setTimeout> | null = null
+/** Only the reply for the username now in the field counts; a slow one is dropped. */
+let availabilityTicket = 0
 watch(username, (u) => {
+  const ticket = ++availabilityTicket
   availability.value = 'idle'
   if (availabilityTimer) clearTimeout(availabilityTimer)
   const candidate = u.trim().toLowerCase()
@@ -73,36 +72,44 @@ watch(username, (u) => {
         'check_username_availability',
         { username: candidate },
       )
+      if (ticket !== availabilityTicket) return
       availability.value = res.available
         ? res.authoritative ? 'available' : 'unknown'
         : 'taken'
     } catch {
-      availability.value = 'unknown'
+      if (ticket === availabilityTicket) availability.value = 'unknown'
     }
   }, 400)
 })
 
 type Step =
   | 'welcome'
-  | 'role'
-  | 'birthdate'
+  | 'you'
+  | 'look'
   | 'password'
   | 'generating'
   | 'backup'
   | 'goals'
   | 'link-child'
-  | 'done'
 type Mode = 'create' | 'import'
 
 const mode = ref<Mode>('create')
 const step = ref<Step>('welcome')
+const look = useOnboardingLook()
+const { theme: lookTheme, accent: lookAccent, fontScale: lookScale } = look
+const lookDark = ref(document.documentElement.classList.contains('dark'))
+function toggleDayNight() {
+  lookTheme.value = lookDark.value ? 'light' : 'dark'
+}
+watch(lookTheme, () => { lookDark.value = document.documentElement.classList.contains('dark') }, { flush: 'post' })
 const stepContent = ref<HTMLElement | null>(null)
 const settleStep = useSettleIn()
 watch(step, () => {
   settleStep(stepContent.value)
   if (!stepContent.value) return
   stepContent.value.focus({ preventScroll: true })
-  stepContent.value.scrollIntoView?.({ block: 'start', behavior: 'instant' })
+  const page = stepContent.value.closest('.ob') ?? stepContent.value
+  page.scrollIntoView?.({ block: 'start', behavior: 'instant' })
 }, { flush: 'post' })
 
 // ── Roles & birthdate ───────────────────────────────────────────
@@ -114,27 +121,10 @@ const roles = computed<AccountRole[]>(() => ['learner', ...extraRoles.value])
 const isParent = computed(() => extraRoles.value.has('parent'))
 const birthdate = ref('')
 
-const roleCards = computed<{ id: AccountRole; title: string; desc: string; icon: string; locked?: boolean }[]>(() => [
-  {
-    id: 'learner',
-    locked: true,
-    title: t('onboarding.roles.learnerTitle'),
-    desc: t('onboarding.roles.learnerDesc'),
-    icon: 'M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253',
-  },
-  {
-    id: 'instructor',
-    title: t('onboarding.roles.instructorTitle'),
-    desc: t('onboarding.roles.instructorDesc'),
-    icon: 'M8.25 6.75h12M8.25 12h12m-12 5.25h12M3.75 6.75h.007v.008H3.75V6.75zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zM3.75 12h.007v.008H3.75V12zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm-.375 5.25h.007v.008H3.75v-.008zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z',
-  },
-  {
-    id: 'parent',
-    title: t('onboarding.roles.parentTitle'),
-    desc: t('onboarding.roles.parentDesc'),
-    icon: 'M15 19.128a9.38 9.38 0 002.625.372 9.337 9.337 0 004.121-.952 4.125 4.125 0 00-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 018.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0111.964-3.07M12 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zm8.25 2.25a2.625 2.625 0 11-5.25 0 2.625 2.625 0 015.25 0z',
-  },
-])
+const extras: { id: AccountRole; label: string; icon: string }[] = [
+  { id: 'instructor', label: 'onboarding.you.teach', icon: 'M4 5h16v10H4zM8 19h8M12 15v4M8 9h5M8 12h3' },
+  { id: 'parent', label: 'onboarding.you.guide', icon: 'M9 10a3 3 0 100-6 3 3 0 000 6zM3.5 20v-2A4.5 4.5 0 018 13.5h2A4.5 4.5 0 0114.5 18v2M17 14a2 2 0 100-4 2 2 0 000 4zM17 16.500c2 0 3.500 1.300 3.500 3.500' },
+]
 
 const ageYears = computed<number | null>(() => ageFromBirthdate(birthdate.value))
 const birthdateValid = computed(() => {
@@ -146,7 +136,6 @@ const birthdateValid = computed(() => {
 const isMinor = computed(() => ageYears.value !== null && ageYears.value < 18)
 // Under-13s get the young goals step: school work, skills to tap, a report card.
 const isYoungLearner = computed(() => isYoungAge(ageYears.value))
-const phone = usePhoneLayout()
 const mnemonic = ref('')
 const importMnemonic = ref('')
 const password = ref('')
@@ -191,6 +180,7 @@ onMounted(async () => {
 
 onUnmounted(() => {
   if (unlisten) unlisten()
+  if (!saved) look.discard()
   // Clear sensitive data from memory (JS strings are GC'd, not truly zeroed,
   // but dropping references allows collection sooner)
   mnemonic.value = ''
@@ -212,25 +202,13 @@ const importWordCountValid = computed(() => {
   return [12, 15, 24].includes(importWordCount.value)
 })
 
-const wizardSteps = computed<{ id: Step; label: string }[]>(() => {
-  const steps: { id: Step; label: string }[] = [
-    { id: 'welcome', label: t('onboarding.wizard.welcome') },
-    { id: 'role', label: t('onboarding.wizard.role') },
-  ]
-  steps.push({ id: 'birthdate', label: t('onboarding.wizard.birthdate') })
-  steps.push({ id: 'password', label: t('onboarding.wizard.password') })
-  // Account generation is a few seconds' spinner, not a step the learner
-  // takes; the stepper keeps the password step lit while it runs.
-  if (mode.value === 'create') {
-    steps.push({ id: 'backup', label: t('onboarding.wizard.recoveryPhrase') })
-  }
-  // Everybody is a learner, so everybody sets goals and says what they know
-  // right after the wallet exists, in one step.
-  steps.push({ id: 'goals', label: t('onboarding.wizard.goals') })
-  if (isParent.value) steps.push({ id: 'link-child', label: t('onboarding.wizard.linkChild') })
-  steps.push({ id: 'done', label: t('onboarding.wizard.complete') })
-  return steps
-})
+/** The numbered steps. Making the wallet is a pause in the lock step, not a step. */
+const wizardSteps = computed<Step[]>(() => [
+  'you', 'look', 'password',
+  ...(mode.value === 'create' ? ['backup'] as const : []),
+  'goals',
+  ...(isParent.value ? ['link-child'] as const : []),
+])
 
 // ── Parent: link-child step ─────────────────────────────────────
 const childInviteCode = ref('')
@@ -240,7 +218,7 @@ const linkedChildName = ref<string | null>(null)
 const childLinkStatus = ref('pending')
 
 async function linkChild() {
-  if (!childInviteCode.value.trim()) return
+  if (!childInviteCode.value.trim() || linkingChild.value) return
   linkingChild.value = true
   linkChildError.value = ''
   try {
@@ -250,16 +228,20 @@ async function linkChild() {
     )
     childLinkStatus.value = link.status
     linkedChildName.value = link.peer_display_name ?? t('onboarding.linkChild.childFallback')
-    step.value = 'done'
   } catch (e) {
-    linkChildError.value = String(e)
+    linkChildError.value = errorMessage(e)
   } finally {
     linkingChild.value = false
   }
 }
+function afterGoals() {
+  if (isParent.value) step.value = 'link-child'
+  else enterApp()
+}
+
 const activeStepIndex = computed(() => {
   const current = step.value === 'generating' ? 'password' : step.value
-  const idx = wizardSteps.value.findIndex((s) => s.id === current)
+  const idx = wizardSteps.value.indexOf(current)
   return idx >= 0 ? idx : 0
 })
 function formatOnboardingError(cause: unknown, action: 'create' | 'restore'): string {
@@ -285,14 +267,14 @@ function formatOnboardingError(cause: unknown, action: 'create' | 'restore'): st
 function startCreate() {
   mode.value = 'create'
   avatarSeed.value = generateAvatarSeed()
-  step.value = 'role'
+  step.value = 'you'
   error.value = ''
 }
 
 function startImport() {
   mode.value = 'import'
   avatarSeed.value = generateAvatarSeed()
-  step.value = 'role'
+  step.value = 'you'
   error.value = ''
 }
 
@@ -305,62 +287,85 @@ function toggleRole(role: AccountRole) {
   error.value = ''
 }
 
-function proceedFromRoles() {
-  error.value = ''
-  step.value = 'birthdate'
+const nameId = useId()
+const usernameId = useId()
+const passwordId = useId()
+const confirmId = useId()
+const phraseId = useId()
+const inviteId = useId()
+/** Submitting shows what is missing beside each field and moves to the first one. */
+const checkedYou = ref(false)
+const checkedLock = ref(false)
+const nameError = computed(() => checkedYou.value && !displayName.value.trim() ? t('onboarding.errors.displayNameRequired') : '')
+const usernameError = computed(() => {
+  if (availability.value === 'taken') return t('onboarding.errors.usernameTaken')
+  return checkedYou.value && !usernameValid.value ? t('onboarding.errors.usernameInvalid') : ''
+})
+const passwordError = computed(() => checkedLock.value && !passwordValid.value ? t('onboarding.errors.passwordTooShort') : '')
+const confirmError = computed(() => {
+  if (passwordsMatch.value || (!checkedLock.value && confirmPassword.value.length < password.value.length)) return ''
+  return confirmPassword.value || checkedLock.value ? t('onboarding.password.passwordsMismatch') : ''
+})
+const phraseError = computed(() => {
+  if (mode.value !== 'import' || !checkedLock.value) return ''
+  if (!importMnemonic.value.trim()) return t('onboarding.errors.phraseRequired')
+  return importWordCountValid.value ? '' : t('onboarding.errors.phraseLengthUnsupported')
+})
+const showPassword = ref(false)
+async function focusFirstInvalid() {
+  await nextTick()
+  stepContent.value?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
 }
 
-/** After goals and skills: parents link a child, everyone else is done. */
-function afterGoals(): Step {
-  return isParent.value ? 'link-child' : 'done'
-}
-
-function proceedFromBirthdate() {
-  error.value = ''
-  if (!birthdateValid.value) {
-    error.value = t('onboarding.errors.birthdateInvalid')
+function proceedFromYou() {
+  checkedYou.value = true
+  if (nameError.value || usernameError.value || !birthdateValid.value) {
+    void focusFirstInvalid()
     return
   }
+  step.value = 'look'
+}
+
+/** One tap past the look for somebody coming back. Nothing is written, so the
+ *  look their other devices sync stays as it is. */
+const lookSkipped = ref(false)
+function skipLook() {
+  look.reset()
+  lookSkipped.value = true
+  step.value = 'password'
+}
+function chooseLook() {
+  lookSkipped.value = false
   step.value = 'password'
 }
 
 function goBack() {
   error.value = ''
-  if (step.value === 'role') {
+  if (step.value === 'you') {
     step.value = 'welcome'
-  } else if (step.value === 'birthdate') {
-    step.value = 'role'
+  } else if (step.value === 'look') {
+    step.value = 'you'
   } else if (step.value === 'password') {
     password.value = ''
     confirmPassword.value = ''
     importMnemonic.value = ''
-    step.value = 'birthdate'
+    checkedLock.value = false
+    step.value = 'look'
   }
 }
 
 async function proceedFromPassword() {
   error.value = ''
 
-  // Username and display name are both mandatory.
-  if (!usernameValid.value) {
-    error.value = t('onboarding.errors.usernameInvalid')
+  checkedLock.value = true
+  if (passwordError.value || confirmError.value || phraseError.value) {
+    void focusFirstInvalid()
     return
   }
+  // The availability reply can land after the username step was left.
   if (availability.value === 'taken') {
-    error.value = t('onboarding.errors.usernameTaken')
-    return
-  }
-  if (!displayName.value.trim()) {
-    error.value = t('onboarding.errors.displayNameRequired')
-    return
-  }
-
-  if (!passwordValid.value) {
-    error.value = t('onboarding.errors.passwordTooShort')
-    return
-  }
-  if (!passwordsMatch.value) {
-    error.value = t('onboarding.errors.passwordsDoNotMatch')
+    step.value = 'you'
+    void focusFirstInvalid()
     return
   }
 
@@ -369,6 +374,13 @@ async function proceedFromPassword() {
   } else {
     await restoreWallet()
   }
+}
+
+/** The language and look picked before the wallet existed go into its settings. */
+let saved = false
+async function saveChoices() {
+  saved = true
+  await Promise.all([persistLocaleToProfile(), ...(lookSkipped.value ? [] : [look.persist()])]).catch(() => {})
 }
 
 async function createWallet() {
@@ -388,6 +400,7 @@ async function createWallet() {
       },
     )
     mnemonic.value = result.mnemonic
+    void saveChoices()
     try {
       if (enableBiometricOnSetup.value && profiles.value.length === 1 && biometricAvailable.value) {
         const mode = await storeVaultPasswordForBiometric(result.summary.id, password.value)
@@ -409,12 +422,6 @@ async function restoreWallet() {
   const phrase = importMnemonic.value.trim()
   if (!phrase) {
     error.value = t('onboarding.errors.phraseRequired')
-    return
-  }
-
-  const words = phrase.split(/\s+/)
-  if (words.length !== 12 && words.length !== 15 && words.length !== 24) {
-    error.value = t('onboarding.errors.phraseLengthUnsupported')
     return
   }
 
@@ -444,18 +451,14 @@ async function restoreWallet() {
     } catch {
       biometricHint.value = t('onboarding.biometric.skipped')
     }
+    void saveChoices()
     // Restoring proves the learner holds the phrase.
     void markRecoveryPhraseBackedUp()
-    step.value = nextAfterWallet()
+    step.value = 'goals'
   } catch (e) {
     error.value = formatOnboardingError(e, 'restore')
     step.value = 'password'
   }
-}
-
-/** After the wallet exists everybody sets goals; parents then link a child. */
-function nextAfterWallet(): Step {
-  return 'goals'
 }
 
 async function copyMnemonic() {
@@ -466,12 +469,10 @@ async function copyMnemonic() {
 
 function confirmBackup() {
   void markRecoveryPhraseBackedUp()
-  step.value = nextAfterWallet()
+  step.value = 'goals'
 }
 
 function enterApp() {
-  // Carry a pre-unlock language choice into the freshly-created profile.
-  void persistLocaleToProfile()
   // Minors are gated until a parent/guardian accepts their invite;
   // the backend created the profile in `pending_guardian` state.
   // Parents land on their oversight dashboard.
@@ -480,1054 +481,250 @@ function enterApp() {
   } else if (isParent.value) {
     router.replace('/guardian')
   } else {
+    useArrival().begin()
     router.replace('/home')
   }
 }
 </script>
 
 <template>
-  <div class="min-h-full bg-background relative flex flex-col">
-    <div class="onb-stars" aria-hidden="true">
-      <Starfield />
-    </div>
-
-    <div class="relative flex flex-1 flex-col">
-      <div class="onb-frame grid flex-1" :data-step="step" :class="{ 'onb-frame--macos': isMac }">
-        <aside v-if="step !== 'welcome' && step !== 'done'" class="onb-rail hidden lg:flex lg:flex-col">
-          <div class="onb-glyph">
-            <svg class="w-6 h-6" viewBox="0 0 32 32" fill="none">
-              <path d="M16 2L4 8v16l12 6 12-6V8L16 2z" stroke="currentColor" stroke-width="2.2" fill="none" />
-              <path d="M16 8v16M8 12l8 4 8-4" stroke="currentColor" stroke-width="2.2" />
-            </svg>
-          </div>
-          <h2 class="onb-lead">{{ $t('onboarding.aside.title') }}</h2>
-          <p class="onb-lead-sub">{{ $t('onboarding.aside.subtitle') }}</p>
-
-          <div class="onb-steps">
-            <div
-              v-for="(wizardStep, index) in wizardSteps"
-              :key="wizardStep.id"
-              class="onb-step"
-              :class="{ 'onb-step--done': index < activeStepIndex, 'onb-step--now': index === activeStepIndex }"
-            >
-              <span class="onb-step__n">
-                <svg v-if="index < activeStepIndex" class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="m5 12 5 5L20 6" />
-                </svg>
-                <template v-else>{{ index + 1 }}</template>
-              </span>
-              <span class="onb-step__label">{{ wizardStep.label }}</span>
-            </div>
-          </div>
-        </aside>
-
-        <div ref="stepContent" class="onb-content" tabindex="-1">
-          <div v-if="step !== 'welcome' && step !== 'done'" class="onb-kick">{{ $t('onboarding.stepOf', { current: activeStepIndex + 1, total: wizardSteps.length }) }}</div>
-
-      <!-- ============================================ -->
-      <!-- WELCOME                                      -->
-      <!-- ============================================ -->
-      <div v-if="step === 'welcome'" class="text-center">
-        <PersonhoodLabPanel class="mb-6 text-start" />
-        <!-- Language picker — chosen before any profile exists; the choice is
-             saved to the new profile and synced across devices on completion.
-             Compact custom dropdown showing each language in its own script. -->
-        <div class="mb-6 flex justify-center">
-          <LocaleDropdown />
-        </div>
-
-        <BrandLockup as="h1" size="lg" class="mt-1 mb-5" />
-        <p class="onb-tagline text-muted-foreground mb-8 text-sm">
-          {{ $t('onboarding.welcome.tagline') }}
-        </p>
-
-        <div class="onb-welcome-actions">
-          <button
-            class="onb-cta"
-            @click="startCreate"
-          >
-            {{ $t('onboarding.welcome.createAccount') }}
-          </button>
-
-          <button
-            class="onb-secondary"
-            @click="startImport"
-          >
-            {{ $t('onboarding.welcome.restoreAccount') }}
-          </button>
-        </div>
-
-        <details class="mt-5">
-          <summary class="text-sm cursor-pointer text-muted-foreground">{{ $t('onboarding.welcome.whatHappens') }}</summary>
-          <ul class="onb-panel mt-3 text-start space-y-2 text-sm text-muted-foreground">
-            <li class="flex items-start gap-2">
-              <span class="text-primary mt-0.5 font-mono text-xs w-4 text-end shrink-0">01</span>
-              {{ $t('onboarding.welcome.step1') }}
-            </li>
-            <li class="flex items-start gap-2">
-              <span class="text-primary mt-0.5 font-mono text-xs w-4 text-end shrink-0">02</span>
-              {{ $t('onboarding.welcome.step2') }}
-            </li>
-            <li class="flex items-start gap-2">
-              <span class="text-primary mt-0.5 font-mono text-xs w-4 text-end shrink-0">03</span>
-              {{ $t('onboarding.welcome.step3') }}
-            </li>
-            <li class="flex items-start gap-2">
-              <span class="text-primary mt-0.5 font-mono text-xs w-4 text-end shrink-0">04</span>
-              {{ $t('onboarding.welcome.step4') }}
-            </li>
-          </ul>
-        </details>
-
-        <button
-          v-if="vaultExists"
-          class="w-full mt-3 py-2 text-sm text-primary hover:underline transition-colors"
-          @click="router.replace('/profiles')"
-        >
-          {{ $t('onboarding.welcome.signIn') }}
+  <OnboardingShell :open="step === 'welcome'">
+    <!-- Top row: where you are, and the way back. -->
+    <header class="onb-top">
+      <BrandLockup v-if="step === 'welcome'" class="onb-brand" />
+      <button v-if="step === 'you' || step === 'look' || step === 'password'" type="button" class="onb-back pressable" :aria-label="$t('common.actions.back')" @click="goBack">
+        <svg class="rtl:-scale-x-100" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15 5l-7 7 7 7" /></svg>
+      </button>
+      <div v-if="step !== 'welcome'" class="onb-progress">
+        <span class="sr-only">{{ $t('onboarding.stepOf', { current: activeStepIndex + 1, total: wizardSteps.length }) }}</span>
+        <i v-for="(name, index) in wizardSteps" :key="name" aria-hidden="true" :class="{ 'is-done': index < activeStepIndex, 'is-now': index === activeStepIndex }" />
+      </div>
+      <div v-if="step === 'welcome'" class="onb-tools">
+        <LocaleDropdown />
+        <button type="button" class="onb-daynight pressable" :aria-label="$t(lookDark ? 'onboarding.welcome.day' : 'onboarding.welcome.night')" data-look-toggle @click="toggleDayNight">
+          <svg class="onb-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><circle cx="12" cy="12" r="4.200" /><path stroke-linecap="round" d="M12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M5.300 18.700l1.400-1.400M17.300 6.700l1.400-1.400" /></svg>
+          <svg class="onb-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path stroke-linejoin="round" d="M20 14.500A8.500 8.500 0 119.500 4a7 7 0 0010.500 10.500z" /></svg>
         </button>
       </div>
+    </header>
 
-      <!-- ============================================ -->
-      <!-- ROLE SELECTION                               -->
-      <!-- ============================================ -->
-      <div v-else-if="step === 'role'">
-        <button
-          class="mb-4 text-sm text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1"
-          @click="goBack"
-        >
-          <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
-          </svg>
-          {{ $t('common.actions.back') }}
-        </button>
-
-        <h1 class="onb-h2">{{ $t('onboarding.role.heading') }}</h1>
-        <p class="onb-sub">{{ $t('onboarding.role.subtitle') }}</p>
-
-        <div class="onb-roles" role="group" :aria-label="$t('onboarding.role.heading')">
-          <button
-            v-for="card in roleCards"
-            :key="card.id"
-            class="onb-role"
-            :class="{
-              'onb-role--sel': card.locked || extraRoles.has(card.id),
-              'onb-role--locked': card.locked,
-            }"
-            role="checkbox"
-            :aria-checked="card.locked || extraRoles.has(card.id)"
-            :aria-disabled="card.locked || undefined"
-            :tabindex="card.locked ? -1 : 0"
-            @click="toggleRole(card.id)"
-          >
-            <span class="onb-role__ic">
-              <svg class="w-[22px] h-[22px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75">
-                <path stroke-linecap="round" stroke-linejoin="round" :d="card.icon" />
-              </svg>
-            </span>
-            <span class="onb-role__body">
-              <span class="onb-role__title">
-                {{ card.title }}
-                <span v-if="card.locked" class="onb-role__always">{{ $t('onboarding.roles.alwaysOn') }}</span>
-              </span>
-              <span class="onb-role__desc">{{ card.desc }}</span>
-            </span>
-            <span class="onb-role__chk">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2">
-                <path stroke-linecap="round" stroke-linejoin="round" d="m5 12 5 5L20 6" />
-              </svg>
-            </span>
-          </button>
+    <div ref="stepContent" class="onb-content" :class="`onb-content--${step}`" tabindex="-1">
+      <!-- WELCOME -->
+      <div v-if="step === 'welcome'" class="onb-welcome">
+        <h1 class="onb-title">{{ $t('onboarding.welcome.title') }}</h1>
+        <p class="onb-lead">{{ $t('onboarding.welcome.lead') }}</p>
+        <div class="onb-welcome__go">
+          <button type="button" class="onb-cta pressable" data-next @click="startCreate">{{ $t('onboarding.welcome.start') }}</button>
+          <button type="button" class="onb-quiet pressable" data-restore @click="startImport">{{ $t('onboarding.welcome.restore') }}</button>
+          <button v-if="vaultExists" type="button" class="onb-quiet pressable" data-picker @click="router.replace('/profiles')">{{ $t('onboarding.welcome.signIn') }}</button>
         </div>
-
-        <button class="onb-cta mt-6" @click="proceedFromRoles">
-          {{ $t('common.actions.continue') }}
-        </button>
+        <PersonhoodLabPanel class="mt-6 text-start" />
       </div>
 
-      <!-- ============================================ -->
-      <!-- BIRTHDATE (learners only)                    -->
-      <!-- ============================================ -->
-      <div v-else-if="step === 'birthdate'">
-        <button
-          class="mb-4 text-sm text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1"
-          @click="goBack"
-        >
-          <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
-          </svg>
-          {{ $t('common.actions.back') }}
-        </button>
+      <!-- YOU -->
+      <form v-else-if="step === 'you'" novalidate class="onb-form" @submit.prevent="proceedFromYou">
+        <div class="onb-head">
+          <h1 class="onb-h2">{{ $t('onboarding.you.heading') }}</h1>
+        </div>
+        <div class="onb-fields">
 
-        <h1 class="onb-h2">{{ $t('onboarding.birthdate.heading') }}</h1>
-        <p class="onb-sub">
-          {{ $t('onboarding.birthdate.subtitle') }}
-        </p>
+        <div class="onb-field">
+          <label :for="nameId">{{ $t('onboarding.you.name') }}</label>
+          <input :id="nameId" v-model="displayName" class="onb-input onb-name" type="text" maxlength="64" autocomplete="name" enterkeyhint="next" :aria-invalid="nameError ? true : undefined" :aria-describedby="`${nameId}-note`">
+          <p v-if="nameError" :id="`${nameId}-note`" class="onb-err" role="alert">{{ nameError }}</p>
+          <p v-else :id="`${nameId}-note`" class="onb-note">{{ $t('onboarding.you.nameHint') }}</p>
+        </div>
 
-        <BirthdateInput v-model="birthdate" :max-age="120" class="mb-4" @submit="proceedFromBirthdate">
-          <span v-if="ageYears !== null && birthdateValid" class="text-muted-foreground">
-            {{ $t('onboarding.birthdate.ageStatement', { age: ageYears }) }}
-          </span>
-        </BirthdateInput>
-
-        <div v-if="isMinor" class="onb-note card p-4 mb-4 border-warning bg-warning/5">
-          <p class="text-sm text-warning-text font-medium">
+        <div class="onb-field">
+          <p class="onb-label">{{ $t('onboarding.birthdate.label') }}</p>
+          <BirthdateInput v-model="birthdate" :max-age="120" :checked="checkedYou" class="onb-born" @submit="proceedFromYou">
+            <span v-if="ageYears !== null && birthdateValid" class="text-muted-foreground">{{ $t('onboarding.birthdate.ageStatement', { age: ageYears }) }}</span>
+          </BirthdateInput>
+          <p class="onb-note">{{ $t('onboarding.birthdate.subtitle') }}</p>
+          <p v-if="isMinor" class="onb-callout" role="status">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3l7 3v5.500c0 4.300-2.900 7.900-7 9.500-4.100-1.600-7-5.200-7-9.500V6zM9 12l2.200 2.200L15.200 10" /></svg>
             {{ $t('onboarding.birthdate.minorNotice') }}
           </p>
         </div>
 
-        <div
-          v-if="error"
-          class="mb-3 rounded-md border border-error/30 bg-error/5 px-3 py-2"
-        >
-          <p class="mt-1 text-sm text-error">{{ error }}</p>
-        </div>
-
-        <button
-          class="onb-cta"
-          :disabled="!birthdateValid"
-          @click="proceedFromBirthdate"
-        >
-          {{ $t('common.actions.continue') }}
-        </button>
-      </div>
-
-      <!-- ============================================ -->
-      <!-- PASSWORD SETUP                               -->
-      <!-- ============================================ -->
-      <div v-else-if="step === 'password'">
-        <button
-          class="mb-4 text-sm text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1"
-          @click="goBack"
-        >
-          <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
-          </svg>
-          {{ $t('common.actions.back') }}
-        </button>
-
-        <h1 class="onb-h2">
-          {{ mode === 'create' ? $t('onboarding.password.titleCreate') : $t('onboarding.password.titleImport') }}
-        </h1>
-        <p class="onb-sub">
-          {{ mode === 'create'
-            ? $t('onboarding.password.subtitleCreate')
-            : $t('onboarding.password.subtitleImport')
-          }}
-        </p>
-
-        <!-- Import: Recovery Phrase input -->
-        <div v-if="mode === 'import'" class="onb-form card p-5 mb-4">
-          <label class="block text-xs font-medium text-muted-foreground mb-1.5">
-            {{ $t('onboarding.password.recoveryLabel') }}
-          </label>
-          <textarea
-            v-model="importMnemonic"
-            :placeholder="$t('onboarding.password.recoveryPlaceholder')"
-            rows="3"
-            class="w-full px-3 py-2 text-sm font-mono rounded-md border border-border bg-background focus:outline-none focus:ring-2 focus:ring-ring resize-none"
-            @keyup.enter.exact.prevent="proceedFromPassword"
-          />
-          <p
-            class="mt-1 text-xs"
-            :class="importWordCountValid ? 'text-muted-foreground' : 'text-error'"
-          >
-            {{ $t('onboarding.password.wordsEntered', { count: importWordCount }, importWordCount) }} {{ $t('onboarding.password.wordsRule') }}
+        <div class="onb-field">
+          <label :for="usernameId">{{ $t('onboarding.password.usernameLabel') }}</label>
+          <div class="onb-at" dir="ltr">
+            <span aria-hidden="true">@</span>
+            <input :id="usernameId" v-model="username" class="onb-input onb-username" type="text" maxlength="32" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" :placeholder="$t('onboarding.password.usernamePlaceholder')" :aria-invalid="usernameError ? true : undefined" :aria-describedby="`${usernameId}-hint ${usernameId}-note`">
+          </div>
+          <p :id="`${usernameId}-hint`" class="onb-note">{{ $t('onboarding.you.usernamePublic') }}</p>
+          <p v-if="usernameError || availability !== 'idle'" :id="`${usernameId}-note`" class="onb-state" :class="usernameError ? 'onb-err' : `onb-state--${availability}`" role="status">
+            {{ usernameError
+              || (availability === 'checking' ? $t('onboarding.password.checking')
+                : availability === 'available' ? $t('onboarding.password.usernameAvailable', { handle: username.trim().toLowerCase() })
+                : $t('onboarding.password.usernameUnknown')) }}
           </p>
         </div>
 
-        <!-- Profile + password fields -->
-        <div class="onb-form card p-5 mb-4">
-          <div class="space-y-4">
-            <!-- Live Prismatic Folio profile pic preview + shuffle -->
-            <div class="flex items-center gap-3 sm:gap-4 pb-3 border-b border-border/60">
-              <ProfileAvatar
-                :avatar="avatar"
-                :fallback-name="displayName || username || 'Alexandria'"
-                color="#4f46e5"
-                :seed="avatarSeed"
-                :size="phone ? 52 : 68"
-              />
-              <div class="min-w-0 flex-1">
-                <div class="flex min-w-0 items-center gap-2">
-                  <span class="min-w-0 truncate text-sm font-semibold text-foreground">
-                    {{ displayName.trim() || username.trim() || $t('onboarding.password.avatarPreviewFallback') }}
-                  </span>
-                  <span class="shrink-0 rounded-full bg-muted px-2 py-0.5 font-mono text-[10px] font-semibold text-muted-foreground">
-                    #{{ avatarSerial }}
-                  </span>
-                </div>
-                <p class="mt-0.5 truncate pb-0.5 text-xs leading-normal text-muted-foreground">
-                  {{ username.trim() ? `@${username.trim().toLowerCase()}` : $t('onboarding.password.avatarPreviewHint') }}
-                </p>
-              </div>
-              <button
-                type="button"
-                class="onb-shuffle inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-primary hover:text-primary"
-                @click="shuffleAvatar"
-              >
-                <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5" />
-                </svg>
-                {{ $t('onboarding.password.shuffleAvatar') }}
-              </button>
-            </div>
-
-            <div>
-              <label class="block text-xs font-medium text-muted-foreground mb-1.5">
-                {{ $t('onboarding.password.usernameLabel') }}
-              </label>
-              <div class="relative">
-                <span class="absolute start-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">@</span>
-                <input
-                  v-model="username"
-                  type="text"
-                  maxlength="32"
-                  autocapitalize="none"
-                  autocorrect="off"
-                  spellcheck="false"
-                  :placeholder="$t('onboarding.password.usernamePlaceholder')"
-                  class="w-full ps-8 pe-3 py-2 text-sm rounded-md border border-border bg-background focus:outline-none focus:ring-2 focus:ring-ring"
-                >
-              </div>
-              <p class="mt-1 text-xs" :class="username && !usernameValid ? 'text-warning-text' : 'text-muted-foreground'">
-                {{ $t('onboarding.password.usernameHint') }}
-              </p>
-              <p v-if="availability === 'checking'" class="mt-0.5 text-xs text-muted-foreground">
-                {{ $t('onboarding.password.checking') }}
-              </p>
-              <p v-else-if="availability === 'available'" class="mt-0.5 text-xs text-success-text">
-                {{ $t('onboarding.password.usernameAvailable', { handle: username.trim().toLowerCase() }) }}
-              </p>
-              <p v-else-if="availability === 'taken'" class="mt-0.5 text-xs text-error">
-                {{ $t('onboarding.password.usernameTaken', { handle: username.trim().toLowerCase() }) }}
-              </p>
-              <p v-else-if="availability === 'unknown'" class="mt-0.5 text-xs text-warning-text">
-                {{ $t('onboarding.password.usernameUnknown') }}
-              </p>
-            </div>
-            <div>
-              <label class="block text-xs font-medium text-muted-foreground mb-1.5">
-                {{ $t('onboarding.password.displayNameLabel') }}
-              </label>
-              <input
-                v-model="displayName"
-                type="text"
-                maxlength="64"
-                :placeholder="$t('onboarding.password.displayNamePlaceholder')"
-                class="w-full px-3 py-2 text-sm rounded-md border border-border bg-background focus:outline-none focus:ring-2 focus:ring-ring"
-                @input="displayNameDirty = true"
-              >
-              <p class="mt-1 text-xs text-muted-foreground">
-                {{ $t('onboarding.password.displayNameHint') }}
-              </p>
-            </div>
-            <div>
-              <label class="block text-xs font-medium text-muted-foreground mb-1.5">
-                {{ $t('onboarding.password.passwordLabel') }}
-              </label>
-              <input
-                v-model="password"
-                type="password"
-                :placeholder="$t('onboarding.password.passwordPlaceholder')"
-                class="w-full px-3 py-2 text-sm rounded-md border border-border bg-background focus:outline-none focus:ring-2 focus:ring-ring"
-                @keyup.enter.exact.prevent="proceedFromPassword"
-              >
-              <p
-                class="mt-1 text-xs"
-                :class="passwordValid ? 'text-success-text' : 'text-muted-foreground'"
-              >
-                {{ $t('onboarding.password.passwordCounter', { count: passwordLength }) }}
-              </p>
-            </div>
-            <div>
-              <label class="block text-xs font-medium text-muted-foreground mb-1.5">
-                {{ $t('onboarding.password.confirmLabel') }}
-              </label>
-              <input
-                v-model="confirmPassword"
-                type="password"
-                :placeholder="$t('onboarding.password.confirmPlaceholder')"
-                class="w-full px-3 py-2 text-sm rounded-md border border-border bg-background focus:outline-none focus:ring-2 focus:ring-ring"
-                @keyup.enter.exact.prevent="proceedFromPassword"
-              >
-              <p
-                v-if="confirmPassword && !passwordsMatch"
-                class="text-xs text-error mt-1"
-              >
-                {{ $t('onboarding.password.passwordsMismatch') }}
-              </p>
-              <p
-                v-else-if="confirmPassword && passwordsMatch"
-                class="text-xs text-success-text mt-1"
-              >
-                {{ $t('onboarding.password.passwordsMatch') }}
-              </p>
-            </div>
+        <div class="onb-field">
+          <p :id="`${nameId}-also`" class="onb-label">{{ $t('onboarding.you.also') }}</p>
+          <div class="onb-extras" role="group" :aria-labelledby="`${nameId}-also`">
+            <button v-for="extra in extras" :key="extra.id" type="button" class="onb-extra pressable" role="checkbox" :aria-checked="extraRoles.has(extra.id)" :data-extra="extra.id" @click="toggleRole(extra.id)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path :d="extra.icon" /></svg>
+              <span>{{ $t(extra.label) }}</span>
+              <svg class="onb-extra__tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m5 12 5 5L20 6" /></svg>
+            </button>
           </div>
+          <p class="onb-note">{{ $t('onboarding.you.alwaysLearn') }}</p>
         </div>
 
-        <div class="onb-note card p-4 mb-4 border-warning bg-warning/5">
-          <p class="text-sm text-warning-text font-medium">
-            {{ $t('onboarding.password.noRecoveryWarning') }}
+        <footer class="onb-foot"><button type="submit" class="onb-cta pressable" data-next>{{ $t('common.actions.continue') }}</button></footer>
+        </div>
+      </form>
+
+      <!-- LOOK -->
+      <form v-else-if="step === 'look'" class="onb-form onb-form--look" @submit.prevent="chooseLook">
+        <div class="onb-head">
+          <h1 class="onb-h2">{{ $t('onboarding.look.heading') }}</h1>
+          <p class="onb-sub">{{ $t('onboarding.look.subtitle') }}</p>
+        </div>
+        <div class="onb-fields">
+        <fieldset class="onb-pics">
+          <legend class="onb-label">{{ $t('onboarding.look.picture') }}</legend>
+          <div>
+            <label v-for="(seed, index) in avatarSeeds" :key="seed" class="onb-pic pressable">
+              <input v-model="avatarSeed" type="radio" name="onb-picture" :value="seed" :aria-label="$t('onboarding.look.pictureOption', { n: index + 1 })">
+              <ProfileAvatar :avatar="{ kind: 'folio', value: { seed } }" :fallback-name="displayName" color="#4f46e5" :seed="seed" :size="60" />
+            </label>
+            <button type="button" class="onb-more pressable" :aria-label="$t('onboarding.look.more')" :title="$t('onboarding.look.more')" @click="moreAvatars">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5" /></svg>
+            </button>
+          </div>
+        </fieldset>
+        <LookPicker v-model:theme="lookTheme" v-model:accent="lookAccent" v-model:font-scale="lookScale" />
+        <footer class="onb-foot">
+          <button v-if="mode === 'import'" type="button" class="onb-quiet pressable" data-skip-look @click="skipLook">{{ $t('onboarding.goals.skip') }}</button>
+          <button type="submit" class="onb-cta pressable" data-next>{{ $t('common.actions.continue') }}</button>
+        </footer>
+        </div>
+        <AppPreview :name="displayName.trim().split(/\s+/)[0]" class="onb-preview" />
+      </form>
+
+      <!-- LOCK -->
+      <form v-else-if="step === 'password'" novalidate class="onb-form" @submit.prevent="proceedFromPassword">
+        <div class="onb-head">
+          <h1 class="onb-h2">{{ $t(mode === 'create' ? 'onboarding.password.titleCreate' : 'onboarding.password.titleImport') }}</h1>
+          <p class="onb-sub">{{ $t(mode === 'create' ? 'onboarding.password.subtitleCreate' : 'onboarding.password.subtitleImport') }}</p>
+          <p class="onb-sub">{{ $t('onboarding.done.dataNote') }}</p>
+        </div>
+        <div class="onb-fields">
+
+        <div v-if="mode === 'import'" class="onb-field">
+          <label :for="phraseId">{{ $t('onboarding.password.recoveryLabel') }}</label>
+          <textarea :id="phraseId" v-model="importMnemonic" dir="ltr" rows="6" class="onb-input onb-phrase" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" :aria-invalid="phraseError ? true : undefined" :aria-describedby="`${phraseId}-note`" />
+          <p :id="`${phraseId}-note`" :class="phraseError ? 'onb-err' : 'onb-note'">
+            {{ phraseError || `${$t('onboarding.password.wordsEntered', { count: importWordCount }, importWordCount)} · ${$t('onboarding.password.wordsRule')}` }}
           </p>
         </div>
 
-        <div v-if="biometricAvailable && profiles.length === 0" class="card p-4 mb-4">
-          <label class="flex items-start gap-3 cursor-pointer">
-            <input
-              v-model="enableBiometricOnSetup"
-              type="checkbox"
-              class="mt-0.5 h-4 w-4 rounded border-border"
-            >
-            <span>
-              <span class="block text-sm font-medium text-foreground">{{ $t('onboarding.password.biometricLabel') }}</span>
-              <span class="block text-xs text-muted-foreground mt-0.5">
-                {{ $t('onboarding.password.biometricHint') }}
-              </span>
-            </span>
-          </label>
+        <div class="onb-field">
+          <label :for="passwordId">{{ $t('onboarding.password.passwordLabel') }}</label>
+          <div class="onb-secret">
+            <input :id="passwordId" v-model="password" class="onb-input" :type="showPassword ? 'text' : 'password'" autocomplete="new-password" autocapitalize="none" spellcheck="false" enterkeyhint="next" :aria-invalid="passwordError ? true : undefined" :aria-describedby="`${passwordId}-note`">
+            <button type="button" class="onb-eye" :aria-pressed="showPassword" :aria-label="$t(showPassword ? 'onboarding.lock.hide' : 'onboarding.lock.show')" @click="showPassword = !showPassword">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z" /><circle cx="12" cy="12" r="2.800" /><path v-if="!showPassword" stroke-linecap="round" d="M4 20 20 4" /></svg>
+            </button>
+          </div>
+          <span class="onb-meter" aria-hidden="true"><i v-for="n in 12" :key="n" :class="{ on: n <= passwordLength }" /></span>
+          <p :id="`${passwordId}-note`" :class="passwordError ? 'onb-err' : 'onb-note'">{{ passwordError || $t('onboarding.password.passwordCounter', { count: passwordLength }) }}</p>
         </div>
 
-        <div
-          v-if="error"
-          class="mb-3 rounded-md border border-error/30 bg-error/5 px-3 py-2"
-        >
-          <p class="text-xs font-semibold uppercase tracking-wide text-error">{{ $t('onboarding.password.errorHeading') }}</p>
-          <p class="mt-1 text-sm text-error">{{ error }}</p>
+        <div class="onb-field">
+          <label :for="confirmId">{{ $t('onboarding.password.confirmLabel') }}</label>
+          <div class="onb-secret">
+            <input :id="confirmId" v-model="confirmPassword" class="onb-input" :type="showPassword ? 'text' : 'password'" autocomplete="new-password" autocapitalize="none" spellcheck="false" enterkeyhint="done" :aria-invalid="confirmError ? true : undefined" :aria-describedby="`${confirmId}-note`">
+            <svg v-if="passwordValid && passwordsMatch" class="onb-eye onb-ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m5 12 5 5L20 6" /></svg>
+          </div>
+          <p :id="`${confirmId}-note`" class="onb-err" aria-live="polite">{{ confirmError }}</p>
         </div>
 
-        <button
-          class="onb-cta"
-          @click="proceedFromPassword"
-        >
-          {{ mode === 'create' ? $t('onboarding.password.submitCreate') : $t('onboarding.password.submitImport') }}
+        <label v-if="biometricAvailable && profiles.length === 0" class="onb-bio">
+          <span>{{ $t('onboarding.password.biometricLabel') }}<small>{{ $t('onboarding.password.biometricHint') }}</small></span>
+          <AppSwitch v-model="enableBiometricOnSetup" :label="$t('onboarding.password.biometricLabel')" />
+        </label>
+
+        <p class="onb-callout onb-callout--warn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M7 11V8a5 5 0 0110 0v3M6 11h12v9H6zM12 15v2" /></svg>
+          {{ $t('onboarding.password.noRecoveryWarning') }}
+        </p>
+        <p v-if="error" class="onb-err" role="alert">{{ error }}</p>
+
+        <footer class="onb-foot"><button type="submit" class="onb-cta pressable" data-next>{{ $t(mode === 'create' ? 'onboarding.password.submitCreate' : 'onboarding.password.submitImport') }}</button></footer>
+        </div>
+      </form>
+
+      <!-- MAKING THE WALLET -->
+      <div v-else-if="step === 'generating'" class="onb-making" role="status">
+        <span class="onb-spinner" data-progress aria-hidden="true" />
+        <h1 class="onb-h2">{{ $t(mode === 'create' ? 'onboarding.generating.titleCreate' : 'onboarding.generating.titleImport') }}</h1>
+        <p class="onb-sub">{{ progressLines[progressLines.length - 1] ?? $t('onboarding.generating.subtitle') }}</p>
+      </div>
+
+      <!-- RECOVERY WORDS -->
+      <div v-else-if="step === 'backup'" class="onb-form">
+        <div class="onb-head">
+          <h1 class="onb-h2">{{ $t('onboarding.backup.heading') }}</h1>
+          <p class="onb-sub">{{ $t('onboarding.backup.subtitle') }}</p>
+        </div>
+        <div class="onb-fields">
+        <ol class="onb-words" dir="ltr">
+          <li v-for="(word, i) in mnemonicWords" :key="i"><span>{{ i + 1 }}</span>{{ word }}</li>
+        </ol>
+        <button type="button" class="onb-copy pressable" data-copy @click="copyMnemonic">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" :d="copied ? 'm5 12 5 5L20 6' : 'M9 9h10v11H9zM5 15V4h10'" /></svg>
+          {{ $t(copied ? 'onboarding.backup.copied' : 'onboarding.backup.copy') }}
         </button>
+        <p class="onb-callout onb-callout--warn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v4.500M12 17h.01M10.300 4.200 2.600 17.500A2 2 0 004.300 20.500h15.400a2 2 0 001.700-3L13.700 4.200a2 2 0 00-3.400 0z" /></svg>
+          {{ $t('onboarding.backup.warning') }}
+        </p>
+        <p v-if="biometricHint" class="onb-note" role="status" data-biometric>{{ biometricHint }}</p>
+        <footer class="onb-foot">
+          <button type="button" class="onb-cta pressable" data-next @click="confirmBackup">{{ $t('onboarding.backup.confirm') }}</button>
+        </footer>
+        </div>
       </div>
 
-      <!-- ============================================ -->
-      <!-- GENERATING — animated progress with log lines -->
-      <!-- ============================================ -->
-      <div v-else-if="step === 'generating'" class="text-center">
-        <!-- Orbital animation -->
-        <div class="relative w-24 h-24 mx-auto mb-6">
-          <!-- Outer orbit -->
-          <div class="absolute inset-0 rounded-full border border-border/40" />
-          <div class="absolute inset-0 animate-spin anim-3s">
-            <div class="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-full bg-primary" />
-          </div>
-          <!-- Middle orbit -->
-          <div class="absolute inset-3 rounded-full border border-border/30" />
-          <div class="absolute inset-3 animate-spin anim-2s-reverse">
-            <div class="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 w-2 h-2 rounded-full bg-primary/70" />
-          </div>
-          <!-- Inner core -->
-          <div class="absolute inset-6 rounded-full bg-primary/10 flex items-center justify-center">
-            <svg class="w-6 h-6 text-primary animate-pulse" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 5.25a3 3 0 013 3m3 0a6 6 0 01-7.029 5.912c-.563-.097-1.159.026-1.563.43L10.5 17.25H8.25v2.25H6v2.25H2.25v-2.818c0-.597.237-1.17.659-1.591l6.499-6.499c.404-.404.527-1 .43-1.563A6 6 0 1121.75 8.25z" />
-            </svg>
-          </div>
-        </div>
-
-        <h2 class="text-xl font-bold mb-1 text-foreground">
-          {{ mode === 'create' ? $t('onboarding.generating.titleCreate') : $t('onboarding.generating.titleImport') }}
-        </h2>
-        <p class="text-sm text-muted-foreground mb-6">
-          {{ $t('onboarding.generating.subtitle') }}
-        </p>
-
-        <!-- Live log output -->
-        <div class="card p-4 text-start mb-4">
-          <div class="font-mono text-xs space-y-1.5 min-h-[80px]">
-            <div
-              v-for="(line, i) in progressLines"
-              :key="i"
-              class="flex items-start gap-2 text-muted-foreground"
-              :class="{ 'text-primary': i === progressLines.length - 1 }"
-            >
-              <svg v-if="i < progressLines.length - 1" class="w-3 h-3 mt-0.5 shrink-0 text-success" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
-              </svg>
-              <div v-else data-progress aria-hidden="true" class="w-3 h-3 mt-0.5 shrink-0 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-              <span>{{ line }}</span>
-            </div>
-            <div v-if="progressLines.length === 0" class="flex items-start gap-2 text-primary">
-              <div data-progress aria-hidden="true" class="w-3 h-3 mt-0.5 shrink-0 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-              <span>{{ $t('onboarding.generating.initializing') }}</span>
-            </div>
-          </div>
-        </div>
-
+      <!-- GOALS -->
+      <div v-else-if="step === 'goals'" class="onb-goals">
+        <p v-if="mode === 'import' && biometricHint" class="onb-note mb-3" role="status" data-biometric>{{ biometricHint }}</p>
+        <OnboardingGoalsStep :young="isYoungLearner" :age="ageYears" @done="afterGoals" />
       </div>
 
-      <!-- ============================================ -->
-      <!-- BACKUP                                       -->
-      <!-- ============================================ -->
-      <div v-else-if="step === 'backup'" class="text-center">
-        <h1 class="onb-h2">{{ $t('onboarding.backup.heading') }}</h1>
-        <p class="text-sm text-muted-foreground mb-6">
-          {{ $t('onboarding.backup.subtitle') }}
-        </p>
-
-        <div class="onb-form card p-5 mb-6">
-          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
-            <div
-              v-for="(word, i) in mnemonicWords"
-              :key="i"
-              class="flex items-center gap-2 text-sm py-1.5 px-2.5 rounded bg-muted/30"
-            >
-              <span class="text-xs text-muted-foreground w-5 text-end font-mono">{{ String(i + 1).padStart(2, '0') }}</span>
-              <span class="font-mono font-medium">{{ word }}</span>
-            </div>
-          </div>
-
-          <!-- Copy button -->
-          <button
-            class="mt-3 w-full flex items-center justify-center gap-2 py-2 px-3 rounded-md text-xs font-medium border border-border transition-colors"
-            :class="copied
-              ? 'bg-success/10 text-success-text border-success/30'
-              : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'"
-            @click="copyMnemonic"
-          >
-            <svg v-if="!copied" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M15.666 3.888A2.25 2.25 0 0013.5 2.25h-3c-1.03 0-1.9.693-2.166 1.638m7.332 0c.055.194.084.4.084.612v0a.75.75 0 01-.75.75H9.75a.75.75 0 01-.75-.75v0c0-.212.03-.418.084-.612m7.332 0c.646.049 1.288.11 1.927.184 1.1.128 1.907 1.077 1.907 2.185V19.5a2.25 2.25 0 01-2.25 2.25H6.75A2.25 2.25 0 014.5 19.5V6.257c0-1.108.806-2.057 1.907-2.185a48.208 48.208 0 011.927-.184" />
-            </svg>
-            <svg v-else class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" />
-            </svg>
-            {{ copied ? $t('onboarding.backup.copied') : $t('onboarding.backup.copy') }}
-          </button>
+      <!-- LINK CHILD (parents) -->
+      <form v-else class="onb-form" @submit.prevent="linkedChildName ? enterApp() : linkChild()">
+        <div class="onb-head">
+          <h1 class="onb-h2">{{ $t('onboarding.linkChild.heading') }}</h1>
+          <p class="onb-sub">{{ $t('onboarding.linkChild.subtitle') }}</p>
         </div>
-
-        <div class="onb-note card p-4 mb-6 border-warning bg-warning/5">
-          <p class="text-sm text-warning-text font-medium">
-            {{ $t('onboarding.backup.warning') }}
+        <div class="onb-fields">
+          <p v-if="linkedChildName" class="onb-callout" role="status">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m5 12 5 5L20 6" /></svg>
+            {{ linkedChildName }} · {{ $t(childLinkStatus === 'active' ? 'guardian.children.statusActive' : childLinkStatus === 'pending' ? 'guardian.consent.waiting' : 'guardian.children.statusInactive') }}
           </p>
+          <div v-else class="onb-field">
+            <label :for="inviteId">{{ $t('onboarding.linkChild.label') }}</label>
+            <textarea :id="inviteId" v-model="childInviteCode" dir="ltr" rows="4" class="onb-input onb-phrase" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" :placeholder="$t('onboarding.linkChild.placeholder')" :aria-describedby="`${inviteId}-note`" />
+            <p :id="`${inviteId}-note`" class="onb-note">{{ $t('onboarding.linkChild.hint') }}</p>
+            <GuardianInvitePreview :code="childInviteCode" />
+          </div>
+          <p v-if="linkChildError" class="onb-err" role="alert">{{ linkChildError }}</p>
+          <footer class="onb-foot">
+            <button v-if="!linkedChildName" type="button" class="onb-quiet pressable" data-skip-link @click="enterApp">{{ $t('onboarding.goals.skip') }}</button>
+            <button type="submit" class="onb-cta pressable" data-next :disabled="!linkedChildName && (!childInviteCode.trim() || linkingChild)" :aria-busy="linkingChild || undefined">
+              {{ $t(linkedChildName ? 'onboarding.done.enterParent' : linkingChild ? 'onboarding.linkChild.linking' : 'onboarding.linkChild.submit') }}
+            </button>
+          </footer>
         </div>
-
-        <button
-          class="onb-cta"
-          @click="confirmBackup"
-        >
-          {{ $t('onboarding.backup.confirm') }}
-        </button>
-      </div>
-
-      <!-- ============================================ -->
-      <!-- GOALS + WHAT YOU KNOW (everybody)            -->
-      <!-- ============================================ -->
-      <div v-else-if="step === 'goals'" class="onb-goals-step">
-        <OnboardingGoalsStep :young="isYoungLearner" :age="ageYears" @done="step = afterGoals()" />
-      </div>
-
-      <!-- ============================================ -->
-      <!-- LINK CHILD (parents)                         -->
-      <!-- ============================================ -->
-      <div v-else-if="step === 'link-child'">
-        <h1 class="onb-h2">{{ $t('onboarding.linkChild.heading') }}</h1>
-        <p class="onb-sub">
-          {{ $t('onboarding.linkChild.subtitle') }}
-        </p>
-
-        <div class="onb-form card p-5 mb-4">
-          <label class="block text-xs font-medium text-muted-foreground mb-1.5">
-            {{ $t('onboarding.linkChild.label') }}
-          </label>
-          <textarea
-            v-model="childInviteCode"
-            rows="3"
-            :placeholder="$t('onboarding.linkChild.placeholder')"
-            class="w-full px-3 py-2 text-sm font-mono rounded-md border border-border bg-background focus:outline-none focus:ring-2 focus:ring-ring resize-none"
-          />
-          <p class="mt-1 text-xs text-muted-foreground">{{ $t('onboarding.linkChild.hint') }}</p>
-          <GuardianInvitePreview :code="childInviteCode" />
-        </div>
-
-        <div
-          v-if="linkChildError"
-          class="mb-3 rounded-md border border-error/30 bg-error/5 px-3 py-2"
-        >
-          <p class="text-sm text-error">{{ linkChildError }}</p>
-        </div>
-
-        <button
-          class="onb-cta"
-          :disabled="!childInviteCode.trim() || linkingChild"
-          @click="linkChild"
-        >
-          {{ linkingChild ? $t('onboarding.linkChild.linking') : $t('onboarding.linkChild.submit') }}
-        </button>
-
-        <button
-          class="w-full mt-3 py-2 text-sm text-muted-foreground hover:text-foreground transition-colors"
-          @click="step = 'done'"
-        >
-          {{ $t('onboarding.linkChild.skip') }}
-        </button>
-      </div>
-
-      <!-- ============================================ -->
-      <!-- DONE                                         -->
-      <!-- ============================================ -->
-      <div v-else-if="step === 'done'" class="text-center">
-        <div class="w-16 h-16 rounded-full bg-success/10 flex items-center justify-center mx-auto mb-4">
-          <svg class="w-8 h-8 text-success" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
-          </svg>
-        </div>
-        <h1 class="onb-h2">{{ $t('onboarding.done.heading') }}</h1>
-        <p class="text-muted-foreground mb-2">
-          {{ mode === 'create'
-            ? $t('onboarding.done.bodyCreate')
-            : $t('onboarding.done.bodyImport')
-          }}
-        </p>
-        <p class="text-sm text-muted-foreground mb-6">
-          {{ $t('onboarding.done.dataNote') }}
-        </p>
-        <p v-if="biometricHint" class="text-xs text-muted-foreground mb-4">
-          {{ biometricHint }}
-        </p>
-
-        <div v-if="isMinor" class="onb-note card p-4 mb-4 border-warning bg-warning/5 text-start">
-          <p class="text-sm text-warning-text font-medium">
-            {{ $t('onboarding.done.minorNotice') }}
-          </p>
-        </div>
-
-        <p v-if="linkedChildName" class="text-sm text-success-text mb-4">
-          {{ linkedChildName }} · {{ $t(childLinkStatus === 'active' ? 'guardian.children.statusActive' : childLinkStatus === 'pending' ? 'guardian.consent.waiting' : 'guardian.children.statusInactive') }}
-        </p>
-
-        <button
-          class="onb-cta"
-          @click="enterApp"
-        >
-          {{ isMinor ? $t('onboarding.done.enterGuardian') : isParent ? $t('onboarding.done.enterParent') : $t('onboarding.done.enterLearner') }}
-        </button>
-      </div>
-
-        </div>
-      </div>
+      </form>
     </div>
-    <SkyMotto :class="{ 'onb-motto--rail': step !== 'welcome' && step !== 'done' }" />
-  </div>
+  </OnboardingShell>
 </template>
 
-<style scoped>
-.onb-stars {
-  position: fixed;
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;
-}
-/* Room at the foot of the window for the motto. */
-.onb-frame {
-  background: transparent;
-  padding-bottom: 2.75rem;
-}
-@media (min-width: 1024px) {
-  .onb-motto--rail { inset-inline-start: 18rem; }
-}
-.onb-tagline { max-width: 24rem; margin-inline: auto; text-wrap: balance; }
-.onb-rail {
-  padding: 1.875rem 1.75rem;
-  /* A panel in the theme's card colour, beside the page background. */
-  background: color-mix(in srgb, var(--app-card) 63%, transparent);
-  backdrop-filter: blur(15px);
-  border-inline-end: 1px solid var(--app-border);
-}
-/* Keep the step rail in place while a long step scrolls; otherwise its
-   heading slides up under the macOS traffic lights. */
-@media (min-width: 1024px) {
-  .onb-rail {
-    position: sticky;
-    top: 0;
-    align-self: start;
-    min-height: 100vh;
-  }
-}
-/* macOS: the window uses an Overlay title bar with traffic-light controls at
-   top-left (see tauri.conf trafficLightPosition). This page is full-bleed with
-   no AppTopBar, so push the rail glyph and the content clear of that zone. The
-   rail/content backgrounds still reach the top edge behind the controls. */
-.onb-frame--macos .onb-rail {
-  padding-top: 3.25rem;
-}
-.onb-frame--macos .onb-content {
-  padding-top: 3.25rem;
-}
-.onb-glyph {
-  width: 2.375rem;
-  height: 2.375rem;
-  border-radius: 0.6875rem;
-  display: grid;
-  place-items: center;
-  background: var(--app-primary);
-  color: var(--app-primary-foreground);
-  box-shadow: 0 6px 18px -6px var(--app-primary);
-  margin-bottom: 1.625rem;
-}
-.onb-lead {
-  font-size: 1.1875rem;
-  font-weight: 650;
-  line-height: 1.32;
-  letter-spacing: -0.015em;
-  color: var(--app-card-foreground);
-  margin: 0;
-  text-wrap: balance;
-}
-.onb-lead-sub {
-  font-size: 0.8125rem;
-  color: var(--app-muted-foreground);
-  margin: 0.375rem 0 1.875rem;
-  line-height: 1.5;
-}
-.onb-steps {
-  display: flex;
-  flex-direction: column;
-  gap: 0.125rem;
-  /* Directly under the introduction, not pinned to the bottom of a tall
-     rail with a void in between. */
-  margin-top: 2.5rem;
-}
-.onb-step {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.5625rem 0;
-  font-size: 0.8125rem;
-  color: var(--app-muted-foreground);
-}
-.onb-step__n {
-  width: 1.5rem;
-  height: 1.5rem;
-  border-radius: 50%;
-  flex: none;
-  display: grid;
-  place-items: center;
-  font-size: 0.6875rem;
-  font-weight: 700;
-  border: 1.5px solid var(--app-border);
-  background: transparent;
-  transition: border-color var(--duration-fast), background-color var(--duration-fast), box-shadow var(--duration-fast);
-}
-.onb-step__label {
-  font-weight: 500;
-}
-.onb-step--done {
-  color: var(--app-card-foreground);
-}
-.onb-step--done .onb-step__n {
-  background: var(--app-primary);
-  color: var(--app-primary-foreground);
-  border-color: var(--app-primary);
-}
-.onb-step--now {
-  color: var(--app-card-foreground);
-  font-weight: 600;
-}
-.onb-step--now .onb-step__n {
-  border-color: var(--app-primary);
-  color: var(--app-primary-ink);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-primary) 15%, transparent);
-}
-.onb-content {
-  padding: 1.75rem 1.5rem;
-}
-
-.onb-kick {
-  font-size: 0.6875rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--app-primary-ink);
-  margin-bottom: 0.625rem;
-}
-/* Step heading + subtitle — matched to the accent-options study. */
-.onb-h2 {
-  font-size: 1.625rem;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  line-height: 1.15;
-  color: var(--app-foreground);
-  margin: 0 0 0.4375rem;
-  text-wrap: balance;
-}
-.onb-sub {
-  font-size: 0.875rem;
-  line-height: 1.5;
-  color: var(--app-muted-foreground);
-  margin: 0 0 1.625rem;
-}
-/* Subtle inline panel — a faint tint on the glass frame rather than a second
-   opaque card, so it reads as content within the one container. */
-.onb-panel {
-  border-radius: 0.8125rem;
-  background: color-mix(in srgb, var(--app-foreground) 4%, transparent);
-  border: 1px solid color-mix(in srgb, var(--app-border) 60%, transparent);
-  padding: 1.25rem 1.375rem;
-}
-/* Role / option cards — icon tile + title + subtitle + check radio. */
-.onb-roles {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  max-width: 27.5rem;
-}
-.onb-role {
-  display: flex;
-  align-items: center;
-  gap: 0.9375rem;
-  width: 100%;
-  padding: 1rem 1.0625rem;
-  border-radius: 0.8125rem;
-  background: var(--app-card);
-  border: 1.5px solid var(--app-border);
-  text-align: start;
-  cursor: pointer;
-  transition: border-color var(--duration-fast), background var(--duration-fast);
-}
-.onb-role:hover {
-  border-color: color-mix(in srgb, var(--app-primary) 55%, var(--app-border));
-}
-.onb-role--sel {
-  border-color: var(--app-primary);
-  background: color-mix(in srgb, var(--app-primary) 13%, transparent);
-}
-.onb-role__ic {
-  width: 2.75rem;
-  height: 2.75rem;
-  border-radius: 0.6875rem;
-  flex: none;
-  display: grid;
-  place-items: center;
-  background: color-mix(in srgb, var(--app-foreground) 8%, transparent);
-  color: var(--app-muted-foreground);
-  transition: background var(--duration-fast), color var(--duration-fast);
-}
-.onb-role--sel .onb-role__ic {
-  background: var(--app-primary);
-  color: var(--app-primary-foreground);
-}
-.onb-role__body {
-  flex: 1;
-  min-width: 0;
-}
-.onb-role__title {
-  display: block;
-  font-size: 0.9375rem;
-  font-weight: 650;
-  color: var(--app-foreground);
-}
-.onb-role__desc {
-  display: block;
-  margin-top: 0.125rem;
-  font-size: 0.78125rem;
-  line-height: 1.4;
-  color: var(--app-muted-foreground);
-}
-.onb-role__chk {
-  width: 1.375rem;
-  height: 1.375rem;
-  border-radius: 50%;
-  flex: none;
-  border: 2px solid var(--app-border);
-  display: grid;
-  place-items: center;
-  transition: background var(--duration-fast), border-color var(--duration-fast);
-}
-.onb-role--sel .onb-role__chk {
-  background: var(--app-primary);
-  border-color: var(--app-primary);
-}
-.onb-role__chk svg {
-  width: 0.8125rem;
-  height: 0.8125rem;
-  stroke: var(--app-primary-foreground);
-  opacity: 0;
-}
-.onb-role--sel .onb-role__chk svg {
-  opacity: 1;
-}
-/* Learner: always on. Reads as selected, not as a control. */
-.onb-role--locked {
-  cursor: default;
-}
-.onb-role--locked:hover {
-  border-color: var(--app-primary);
-}
-.onb-role__always {
-  display: inline-block;
-  margin-inline-start: 0.4rem;
-  padding: 0.1rem 0.45rem;
-  border-radius: 999px;
-  font-size: 0.65rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  vertical-align: middle;
-  background: color-mix(in srgb, var(--app-primary) 18%, transparent);
-  color: var(--app-primary-ink);
-}
-/* Primary call-to-action — accent fill with a soft glow. */
-.onb-cta {
-  width: 100%;
-  height: 3rem;
-  border: none;
-  border-radius: 0.75rem;
-  background: var(--app-primary);
-  color: var(--app-primary-foreground);
-  font-size: 0.9375rem;
-  font-weight: 700;
-  cursor: pointer;
-  transition: background var(--duration-fast), box-shadow var(--duration-fast), opacity var(--duration-fast);
-  box-shadow: 0 10px 24px -10px var(--app-primary);
-}
-.onb-cta:hover:not(:disabled) {
-  background: var(--app-primary-hover);
-}
-.onb-cta:disabled {
-  opacity: 0.5;
-  cursor: default;
-  box-shadow: none;
-}
-/* Welcome: primary above secondary on a phone, side by side on a desktop. */
-.onb-welcome-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-.onb-secondary {
-  width: 100%;
-  height: 3rem;
-  padding: 0 1rem;
-  border-radius: 0.75rem;
-  border: 1px solid var(--app-border);
-  background: transparent;
-  color: var(--app-foreground);
-  font-size: 0.9375rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background var(--duration-fast), border-color var(--duration-fast);
-}
-.onb-secondary:hover {
-  background: color-mix(in srgb, var(--app-foreground) 6%, transparent);
-}
-/*
- * Desktop is not a wide phone.
- *
- * Below `lg` the page is a single column and the "step n of m" kicker is the
- * only progress indicator. At `lg` the rail exists and shows every step, so
- * the kicker goes; the step block becomes a measured column, centred in the
- * pane both ways (margin: auto rather than justify-content, so a tall step —
- * goals, skills — scrolls from the top instead of clipping); and the primary
- * action stops being an edge-to-edge bar and sits at the end of the row at
- * its natural width, where a desktop wizard keeps it. The welcome and done
- * screens are centred compositions and keep a centred button.
- */
-@media (min-width: 1024px) {
-  .onb-content {
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-    padding: 3rem clamp(2.5rem, 7vw, 6.5rem);
-  }
-  .onb-content > .onb-kick {
-    display: none;
-  }
-  .onb-content > div {
-    width: 100%;
-    max-width: 38rem;
-    margin: auto;
-  }
-  .onb-h2 {
-    font-size: 2rem;
-  }
-  .onb-sub {
-    font-size: 0.9375rem;
-    margin-bottom: 2rem;
-  }
-  .onb-roles {
-    max-width: none;
-  }
-  .onb-cta {
-    display: block;
-    width: auto;
-    min-width: 12rem;
-    padding-inline: 2rem;
-    margin-inline-start: auto;
-  }
-  .onb-content > .text-center .onb-cta {
-    margin-inline: auto;
-  }
-  .onb-welcome-actions {
-    flex-wrap: wrap;
-    flex-direction: row;
-    justify-content: center;
-    gap: 0.875rem;
-  }
-  /* Beats the centred-composition rule above (it is more specific). */
-  .onb-content > .text-center .onb-welcome-actions .onb-cta,
-  .onb-welcome-actions .onb-secondary {
-    width: auto;
-    min-width: 12rem;
-    padding-inline: 2rem;
-    margin: 0;
-  }
-}
-
-.onb-h2, .onb-lead {
-  font-family: 'Libre Baskerville', 'DM Serif Display', Georgia, serif;
-  font-weight: 400;
-  letter-spacing: -.03em;
-}
-.onb-content { min-width: 0; align-self: center; }
-.onb-content > div:not(.onb-kick) {
-  position: relative;
-  background: color-mix(in srgb, var(--app-card) 85%, transparent);
-  border: 1px solid color-mix(in srgb, var(--app-card) 64%, var(--app-border));
-  box-shadow: 0 16px 60px -32px #18114155;
-  border-radius: 1.75rem;
-  padding: clamp(1.25rem, 3vw, 2.5rem);
-}
-.onb-frame[data-step="backup"] .onb-content > div:not(.onb-kick) { background: var(--app-card); }
-.onb-cta, .onb-secondary { height: auto; min-height: 3rem; padding-block: .6rem; }
-@media (min-width: 1024px) {
-  .onb-frame:not([data-step="welcome"]):not([data-step="done"]) { grid-template-columns: 18rem minmax(0,1fr); }
-}
-@media (max-width: 1023px) {
-  .onb-content { padding: 1rem; width: min(100%,40rem); margin-inline: auto; }
-  .onb-kick { margin-inline-start: 1rem; }
-  .onb-role { padding: .875rem; gap: .7rem; }
-  .onb-content :is(input,textarea,select) { font-size: 1rem; }
-}
-/* The merged goals + skills step takes two columns on a desktop. */
-@media (min-width: 1024px) {
-  .onb-content > div.onb-goals-step { max-width: 64rem; }
-}
-/*
- * Narrow phones: one gutter, not three. The page pad, the glass panel and the
- * form card used to add 16-20 px a side each, which left a 250 px column and
- * squeezed the avatar row's name to one letter. Below 640 px the form card
- * inside the panel goes flat, headings are 22 px and buttons 44 px.
- */
-@media (max-width: 639px) {
-  .onb-content { padding: .75rem .75rem 0; }
-  .onb-kick { margin: .25rem 0 .5rem .5rem; }
-  .onb-content > div:not(.onb-kick) { padding: 1.125rem 1rem 1.25rem; border-radius: 1.25rem; }
-  .onb-content .onb-form { padding: 0; border: 0; background: none; box-shadow: none; }
-  .onb-content .onb-note { padding: .75rem .875rem; }
-  .onb-content .onb-note p { font-size: .8125rem; line-height: 1.45; }
-  .onb-h2 { font-size: 1.375rem; line-height: 1.2; }
-  .onb-sub { font-size: .8125rem; margin-bottom: 1.125rem; }
-  .onb-roles { gap: .5rem; }
-  .onb-role { padding: .75rem; gap: .75rem; border-radius: .75rem; }
-  .onb-role__ic { width: 2.25rem; height: 2.25rem; border-radius: .5625rem; }
-  .onb-role__ic svg { width: 1.125rem; height: 1.125rem; }
-  .onb-role__title { font-size: .875rem; }
-  .onb-role__desc { font-size: .75rem; }
-  .onb-shuffle { padding-inline: .625rem; min-height: 2.75rem; }
-  .onb-cta, .onb-secondary { min-height: 2.75rem; font-size: .875rem; }
-}
-</style>
+<style scoped src="@/components/onboarding/onboarding.css"></style>

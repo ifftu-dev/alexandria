@@ -10,6 +10,13 @@ const open = async (page: Page, query: string, width: number, height: number, th
   await page.goto(`/tests/desktop-ui/?screen=app-layout&call=off&persistSettings=1&tour=1&covers&started&theme=${theme}${query}`)
 }
 
+/** The tour never starts by itself: it is offered, and runs once accepted. */
+async function takeTour(page: Page) {
+  await expect(page.getByTestId('tour-offer')).toBeVisible()
+  await expect(page.getByTestId('tour-layer')).toHaveCount(0)
+  await page.getByTestId('tour-offer-start').click()
+}
+
 /** The spotlight card sits inside the viewport and next to (not over) its target. */
 async function expectCardInView(page: Page, width: number) {
   const card = page.getByTestId('tour-card')
@@ -20,9 +27,10 @@ async function expectCardInView(page: Page, width: number) {
 }
 
 for (const [width, height, theme] of [[360, 800, 'light'], [1280, 860, 'dark']] as const) {
-  test(`learner tour at first login, concepts, then replay at ${width}px ${theme}`, async ({ page }) => {
+  test(`learner tour offered at first login, concepts, then replay at ${width}px ${theme}`, async ({ page }) => {
     await open(page, '&path=/tutoring', width, height, theme)
     const card = page.getByTestId('tour-card')
+    await takeTour(page)
     // Six stops on real controls (the last asks for online status choices), then the concepts card (7 of 7). The tour brings the learner Home.
     await expect(card).toContainText('1 of 7')
     await expect(card).toContainText('Pick up where you left off')
@@ -53,6 +61,7 @@ for (const [width, height, theme] of [[360, 800, 'light'], [1280, 860, 'dark']] 
     await expect(page.getByRole('button', { name: /Account menu for/ })).toBeVisible()
     await page.waitForTimeout(1500)
     await expect(page.getByTestId('tour-layer')).toHaveCount(0)
+    await expect(page.getByTestId('tour-offer')).toHaveCount(0)
 
     // Replay from the profile menu, close with Esc.
     await page.getByRole('button', { name: /Account menu for/ }).click()
@@ -72,9 +81,10 @@ for (const [width, height, theme] of [[360, 800, 'light'], [1280, 860, 'dark']] 
 }
 
 for (const [width, height] of [[360, 800], [1280, 860]] as const) {
-  test(`instructor tour runs the first time in Instructor mode at ${width}px`, async ({ page }) => {
+  test(`instructor tour is offered the first time in Instructor mode at ${width}px`, async ({ page }) => {
     await open(page, '&mode=instructor&tourSeen=learner&path=/instructor', width, height)
     const card = page.getByTestId('tour-card')
+    await takeTour(page)
     await expect(card).toContainText('Start something new')
     await expect(card).toContainText('1 of 6')
     await expectCardInView(page, width)
@@ -85,6 +95,7 @@ for (const [width, height] of [[360, 800], [1280, 860]] as const) {
   test(`guardian tour shows children, planner, alerts and the switch at ${width}px`, async ({ page }) => {
     await open(page, '&mode=guardian&tourSeen=learner&path=/guardian', width, height)
     const card = page.getByTestId('tour-card')
+    await takeTour(page)
     await expect(card).toContainText('My children')
     const titles = ['My children']
     for (;;) {
@@ -105,4 +116,47 @@ test('the tour is skipped once seen in that mode', async ({ page }) => {
   await expect(page.getByTestId('quick-actions')).toBeVisible()
   await page.waitForTimeout(1500)
   await expect(page.getByTestId('tour-layer')).toHaveCount(0)
+  await expect(page.getByTestId('tour-offer')).toHaveCount(0)
+})
+
+for (const [width, height] of [[360, 800], [1280, 860]] as const) {
+  test(`the tour offer blocks nothing, and no is remembered, at ${width}px`, async ({ page }) => {
+    await open(page, '&path=/home', width, height)
+    const offer = page.getByTestId('tour-offer')
+    await expect(offer).toContainText("who sees when you're online")
+    const box = (await offer.boundingBox())!
+    expect(box.x).toBeGreaterThanOrEqual(0)
+    expect(box.x + box.width).toBeLessThanOrEqual(width)
+    expect(box.y + box.height).toBeLessThanOrEqual(height)
+    for (const button of await offer.getByRole('button').all()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    await page.waitForTimeout(1500)
+    await expect(page.getByTestId('tour-layer')).toHaveCount(0)
+    // The page under the offer still takes presses.
+    await page.getByRole('button', { name: /Account menu for/ }).click()
+    await expect(page.getByRole('button', { name: 'More tools' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await offer.getByRole('button', { name: 'No thanks' }).click()
+    await expect(offer).toHaveCount(0)
+    await expect.poll(() => seenSetting(page)).toBe('["learner"]')
+    await page.reload()
+    await expect(page.getByRole('button', { name: /Account menu for/ })).toBeVisible()
+    await page.waitForTimeout(1500)
+    await expect(offer).toHaveCount(0)
+    await expect(page.getByTestId('tour-layer')).toHaveCount(0)
+  })
+}
+
+test('the first Home after setup offers the tour in its arrival card, not twice', async ({ page }) => {
+  await open(page, '&fresh=learner&arrival&path=/home', 1280, 860)
+  const arrival = page.getByTestId('home-arrival')
+  await expect(arrival).toBeVisible()
+  await page.waitForTimeout(1500)
+  await expect(page.getByTestId('tour-offer')).toHaveCount(0)
+  await expect(page.getByTestId('tour-layer')).toHaveCount(0)
+  await arrival.getByRole('button', { name: 'Show me around' }).click()
+  const card = page.getByTestId('tour-card')
+  await expect(card).toContainText(/1 of \d/)
+  await expect(arrival).toHaveCount(0)
+  for (let i = 0; i < 10 && !(await card.getByTestId('presence-tour-panel').isVisible()); i++) await page.getByTestId('tour-next').click()
+  await expect(card.getByTestId('presence-tour-panel')).toBeVisible()
 })

@@ -9,7 +9,7 @@ test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } })
 
 /** The screens with no top bar, each with something that shows it rendered. */
 const SCREENS = [
-  { name: 'onboarding', query: 'screen=onboarding', ready: (page: Page) => page.getByRole('button', { name: 'Create a wallet', exact: true }) },
+  { name: 'onboarding', query: 'screen=onboarding', ready: (page: Page) => page.getByRole('button', { name: 'Get started', exact: true }) },
   { name: 'profile picker', query: 'screen=motion&existing=1', ready: (page: Page) => page.getByRole('heading', { name: "Who's learning today?" }) },
   { name: 'lock screen', query: 'screen=lock', ready: (page: Page) => page.getByText('Locking…') },
   { name: 'failed lock screen', query: 'screen=lock&lock=failed', ready: (page: Page) => page.getByRole('button', { name: 'Retry' }) },
@@ -58,7 +58,9 @@ async function controlsUnderTheStrip(page: Page) {
       if (x < 0 || x >= innerWidth) continue
       checked++
       const hit = document.elementFromPoint(x, y)
-      if (!hit || !(control.contains(hit) || hit.closest('label') === control)) covered.push(control.outerHTML.slice(0, 120))
+      // A control drawn by its own label (a picture radio) is pressed through it.
+      const label = hit?.closest('label')
+      if (!hit || !(control.contains(hit) || (label && (label === control || label.contains(control))))) covered.push(control.outerHTML.slice(0, 120))
     }
     return { checked, covered }
   })
@@ -117,8 +119,8 @@ for (const screen of SCREENS) {
 test('onboarding: a control under the strip takes the click', async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 360 })
   await open(page, SCREENS[0])
-  await page.getByRole('button', { name: 'Create a wallet', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'What brings you here?' })).toBeVisible()
+  await page.getByRole('button', { name: 'Get started', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'About you' })).toBeVisible()
   const second = await controlsUnderTheStrip(page)
   expect(second.covered).toEqual([])
   expect(second.checked).toBeGreaterThan(0)
@@ -139,7 +141,7 @@ test('onboarding: a control under the strip takes the click', async ({ page }) =
   // A pointer press at a fixed point inside the strip (a locator click would
   // scroll the button out from under anything covering it).
   await page.mouse.click((bounds?.x ?? 0) + 8, (bounds?.y ?? 0) + 8)
-  await expect(page.getByRole('button', { name: 'Create a wallet', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Get started', exact: true })).toBeVisible()
 })
 
 for (const platform of ['ios', 'android']) {
@@ -151,30 +153,35 @@ for (const platform of ['ios', 'android']) {
   }
 }
 
-/** Walks onboarding from the welcome step to the account (password) step. */
-async function openAccountStep(page: Page) {
+/** Opens the step that asks for the username. */
+async function openUsernameStep(page: Page) {
   await open(page, SCREENS[0])
-  await page.getByRole('button', { name: 'Create a wallet', exact: true }).click()
-  await page.getByRole('button', { name: 'Continue', exact: true }).click()
-  await page.getByRole('textbox', { name: 'Day', exact: true }).focus()
-  await page.keyboard.type('15031990')
-  await page.getByRole('button', { name: 'Continue', exact: true }).click()
-  await expect(page.getByPlaceholder(/username/i).or(page.locator('input[maxlength="32"]')).first()).toBeVisible()
+  await page.getByRole('button', { name: 'Get started', exact: true }).click()
+  await expect(page.getByRole('textbox', { name: 'Username' })).toBeVisible()
   await settle(page)
 }
 
-/** Whether `element` is what a press at its centre lands on (it paints on top). */
-function paintsOnTop(element: Element) {
+/**
+ * Whether `element` paints on top at its centre. A decoration lets presses
+ * through to its field, which hit testing would read as covered, so it takes
+ * them for the length of the check; that does not change what paints where.
+ */
+function paintsOnTop(element: HTMLElement | SVGElement) {
   const bounds = element.getBoundingClientRect()
+  const pointerEvents = element.style.pointerEvents
+  element.style.pointerEvents = 'auto'
   const hit = document.elementFromPoint(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2)
+  element.style.pointerEvents = pointerEvents
   return Boolean(hit && (hit === element || element.contains(hit)))
 }
 
 test('onboarding: the "@" before the username field shows, below and under the strip', async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 360 })
-  await openAccountStep(page)
+  await openUsernameStep(page)
   const at = page.getByText('@', { exact: true })
   const field = page.locator('input[maxlength="32"]')
+  // The step is taller than this window, so bring the field into view first.
+  await field.evaluate((input) => input.scrollIntoView({ block: 'center' }))
   expect(await at.evaluate(paintsOnTop)).toBe(true)
   // Scroll the field into the strip: the "@" still shows and the field still
   // takes a press beside it.
@@ -192,6 +199,40 @@ test('onboarding: the "@" before the username field shows, below and under the s
   expect(await at.evaluate(paintsOnTop)).toBe(true)
   await page.mouse.click((bounds?.x ?? 0) + (bounds?.width ?? 0) / 2, (bounds?.y ?? 0) + (bounds?.height ?? 0) / 2)
   await expect(field).toBeFocused()
+  // A press on the "@" itself reaches the field too.
+  await field.blur()
+  const sign = await at.boundingBox()
+  await page.mouse.click((sign?.x ?? 0) + (sign?.width ?? 0) / 2, (sign?.y ?? 0) + (sign?.height ?? 0) / 2)
+  await expect(field).toBeFocused()
+})
+
+test('onboarding: every later step keeps its controls above the strip, and the match tick shows', async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 360 })
+  await openUsernameStep(page)
+  const next = page.getByRole('button', { name: 'Continue', exact: true })
+  const clear = async (heading: string | RegExp) => {
+    await expect(page.getByRole('heading', { name: heading, level: 1 })).toBeVisible()
+    const result = await controlsUnderTheStrip(page)
+    expect(result.covered).toEqual([])
+    return result.checked
+  }
+  await page.getByRole('textbox', { name: 'Your name' }).fill('Asha Rao')
+  await page.getByRole('textbox', { name: 'Day', exact: true }).focus()
+  await page.keyboard.type('15031990')
+  await page.getByRole('textbox', { name: 'Username' }).fill('asha_rao')
+  await next.click()
+  expect(await clear('Make it yours')).toBeGreaterThan(0)
+  await next.click()
+  expect(await clear('Set your wallet password')).toBeGreaterThan(0)
+  for (const name of ['Password', 'Confirm password']) await page.getByRole('textbox', { name, exact: true }).fill('correct horse battery')
+  const tick = page.locator('.onb-ok')
+  await tick.evaluate((icon) => icon.scrollIntoView({ block: 'center' }))
+  expect(await tick.evaluate(paintsOnTop)).toBe(true)
+  await page.getByRole('button', { name: 'Create wallet', exact: true }).click()
+  // Too short a page for its two buttons to reach the strip.
+  await clear('Your recovery phrase')
+  await page.getByRole('button', { name: "I've written it down" }).click()
+  expect(await clear(/Where are you headed/)).toBeGreaterThan(0)
 })
 
 test('onboarding: pressing the scrollbar beside the strip never lands on the strip', async ({ page }) => {

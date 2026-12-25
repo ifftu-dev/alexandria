@@ -21,13 +21,8 @@ import {
   storeVaultPasswordForBiometric,
 } from '@/composables/useBiometricVault'
 import { AppButton, AppInput, AppTextarea, AppModal, AppAlert, AppSwitch } from '@/components/ui'
-import AppearancePanel from '@/components/settings/AppearancePanel.vue'
-import NavigationPersonalizationPanel from '@/components/settings/NavigationPersonalizationPanel.vue'
-import WidgetConfigPanel from '@/components/settings/WidgetConfigPanel.vue'
-import WorkspacesPanel from '@/components/settings/WorkspacesPanel.vue'
 import AutomationPanel from '@/components/settings/AutomationPanel.vue'
-import KeyboardGesturesSettingsPanel from '@/components/settings/KeyboardGesturesSettingsPanel.vue'
-import ReaderFocusControls from '@/components/course/ReaderFocusControls.vue'
+import PersonalizationSection from '@/components/settings/PersonalizationSection.vue'
 import ProfileAvatar from '@/components/profile/ProfileAvatar.vue'
 import DeveloperSeedsPanel from '@/components/settings/DeveloperSeedsPanel.vue'
 import AdvancedSettingsPanel from '@/components/settings/AdvancedSettingsPanel.vue'
@@ -45,7 +40,6 @@ import IntegrityHistorySection from '@/components/integrity/IntegrityHistorySect
 import AssistantAccessPanel from '@/components/settings/AssistantAccessPanel.vue'
 import PrivacyDisclosurePanel from '@/components/settings/PrivacyDisclosurePanel.vue'
 import SearchHistoryPrivacy from '@/components/settings/SearchHistoryPrivacy.vue'
-import LanguageSelector from '@/components/settings/LanguageSelector.vue'
 import type { SettingsSectionId } from '@/composables/useSettingsModal'
 import type { Identity, PluginSettingsIndexEntry, SeedCatalog } from '@/types'
 import { matchesAllTerms, searchPlugins, searchTerms, type PluginSearchResult } from '@/utils/settingsSearch'
@@ -1120,45 +1114,7 @@ function onSectionClick(s: SectionMeta) {
 
                 <!-- ──────────── Personalization ──────────── -->
                 <template v-else-if="activeSection === 'personalization'">
-                  <AppearancePanel data-settings-group="appearance" class="scroll-mt-4" />
-
-                  <div data-settings-group="language" class="scroll-mt-4">
-                    <h4 class="settings-group-title">{{ t('common.language.label') }}</h4>
-                    <LanguageSelector />
-                  </div>
-
-                  <NavigationPersonalizationPanel />
-
-                  <div data-settings-group="dashboard" class="scroll-mt-4">
-                    <WidgetConfigPanel />
-                  </div>
-
-                  <WorkspacesPanel />
-
-                  <div data-settings-group="learning" class="scroll-mt-4 space-y-3">
-                    <h4 class="settings-group-title">{{ t('learn.personalization.modalTitle') }}</h4>
-                    <div class="rounded-xl border border-border bg-card p-4 flex flex-wrap items-center justify-between gap-3">
-                      <div class="min-w-0">
-                        <p class="text-sm font-medium text-foreground">{{ t('learn.planner.title') }}</p>
-                        <p class="text-xs text-muted-foreground mt-0.5">{{ t('learn.planner.subtitle') }}</p>
-                      </div>
-                      <div class="flex flex-wrap items-center gap-2">
-                        <ReaderFocusControls :is-text-lesson="true" />
-                        <AppButton
-                          variant="outline"
-                          size="sm"
-                          data-testid="settings-open-notebook"
-                          @click="router.push('/learning/notebook')"
-                        >
-                          {{ t('learn.notebook.title') }}
-                        </AppButton>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div data-settings-group="input" class="scroll-mt-4">
-                    <KeyboardGesturesSettingsPanel />
-                  </div>
+                  <PersonalizationSection />
                 </template>
 
                 <!-- ──────────── System ──────────── -->

@@ -54,7 +54,7 @@ const wallet = (id: string, name: string, minutes: number, extra: Record<string,
 })
 
 let targets = '[]'
-/** What the spec can read back: claimed skills and their document types. */
+/** What the spec can read back: claimed skills and their document types, and the wallets made or restored. */
 export const onboardingCalls: { command: string; args: Record<string, unknown> }[] = []
 
 /** Answers an onboarding command, or returns `undefined` when it is not one. */
@@ -76,14 +76,22 @@ export function onboardingCommand(command: string, args: Record<string, unknown>
         ] }
       }
       return undefined
-    case 'check_username_availability': return { value: { available: true, authoritative: true } }
+    // `taken_name` belongs to somebody else; `offline_name` cannot be checked.
+    case 'check_username_availability':
+      onboardingCalls.push({ command, args })
+      return { value: { available: args.username !== 'taken_name', authoritative: args.username !== 'offline_name' } }
     case 'create_profile':
+      onboardingCalls.push({ command, args })
       return { value: {
         summary: wallet('new-wallet', String(args.displayName ?? 'New'), 0),
         mnemonic: 'orbit canyon velvet ladder ripple amber forest humble cotton nephew island quote tiger mango sail anchor bright fossil wisdom carpet lunar violet pepper zebra',
         wallet: { stake_address: 'stake_test', payment_address: 'addr_test' },
         profile: null,
       } }
+    case 'restore_profile_with_mnemonic':
+      onboardingCalls.push({ command, args })
+      return { value: { wallet: { stake_address: 'stake_test', payment_address: 'addr_test' }, profile: null } }
+    case 'get_active_profile_id': return onboarding ? { value: 'new-wallet' } : undefined
     case 'get_profile_session_token': return { value: 'fixture-session' }
     case 'get_profile_cleanup_required': return { value: false }
     case 'list_settings':

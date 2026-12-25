@@ -16,6 +16,8 @@ import { resolveGoalBadge } from '@/utils/goalBadge'
 import { useGoals } from '@/composables/useGoals'
 import { useMode } from '@/composables/useMode'
 import HomeQuickActions from '@/components/HomeQuickActions.vue'
+import HomeArrival from '@/components/onboarding/HomeArrival.vue'
+import { useArrival } from '@/composables/useArrival'
 import { useAccountStatus } from '@/composables/useAccountStatus'
 import { useDashboardWidgetPreferences } from '@/composables/useWidgetConfig'
 import { useAutomationRules } from '@/composables/useAutomationRules'
@@ -72,7 +74,17 @@ const familyPlannerActivities = ref<FamilyActivity[]>([])
 
 const sectionOrder = useHomeSectionOrder(dashboardWidgetOrder)
 const { order: homeSections } = sectionOrder
-const showHero = computed(() => !loadFailed.value && !firstSteps.value && !loading.value &&
+const { arriving } = useArrival()
+/** The arrival card's course: one that builds a chosen goal if there is one,
+ *  and only then does the card say it does. */
+const arrivalCourse = computed(() => {
+  for (const goal of goals.value) {
+    const course = recommendedCourses.value.find(c => c.skill_ids?.some(id => goal.goal_skill_ids.includes(id)))
+    if (course) return { course, goal: goal.label }
+  }
+  return { course: recommendedCourses.value[0] ?? null, goal: null }
+})
+const showHero = computed(() => !arriving.value && !loadFailed.value && !firstSteps.value && !loading.value &&
   isDashboardWidgetEnabled('continue_learning'))
 const pairHighlights = computed(() =>
   !isMobilePlatform && showHero.value && isDashboardWidgetEnabled('skill_progress') &&
@@ -539,8 +551,15 @@ async function loadHome() {
 
 <template>
   <div>
+    <HomeArrival
+      v-if="arriving && !loading"
+      :name="firstName"
+      :goal="arrivalCourse.goal"
+      :course="arrivalCourse.course"
+      :can-teach="isInstructor"
+    />
     <!-- Greeting -->
-    <div class="mb-6 flex items-start justify-between gap-3">
+    <div v-if="!arriving" class="mb-6 flex items-start justify-between gap-3">
       <div class="min-w-0">
         <h1 class="home-greeting">
           {{ greeting }}{{ firstName ? `, ${firstName}` : '' }}
@@ -593,7 +612,7 @@ async function loadHome() {
       {{ t('settings.workspaces.loadItemsError') }}
       <AppButton @click="loadHome">{{ t('common.actions.retry') }}</AppButton>
     </div>
-    <section v-if="firstSteps" class="mx-auto mb-8 max-w-2xl py-4 text-center">
+    <section v-if="firstSteps && !arriving" class="mx-auto mb-8 max-w-2xl py-4 text-center">
       <WelcomeBooks />
       <h2 class="mb-5 text-2xl font-bold">{{ t('dashboard.home.hero.startTitle') }}</h2>
       <div class="flex flex-wrap justify-center gap-3">
@@ -636,7 +655,7 @@ async function loadHome() {
       </section>
 
       <section
-        v-if="section === 'metrics' && isDashboardWidgetEnabled('skill_progress')"
+        v-if="section === 'metrics' && !arriving && isDashboardWidgetEnabled('skill_progress')"
         class="home-highlight home-panel mb-6"
         :data-display-style="skillProgressDisplayStyle"
         data-testid="home-widget-skill_progress"

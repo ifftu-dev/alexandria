@@ -1,9 +1,9 @@
 <script setup lang="ts">
 // First-run tour, one per mode. Each stop outlines a real control in place,
 // dims the rest, and explains it in a small card beside it; the tour closes
-// with one modal on what makes Alexandria different. The learner tour runs at
-// first login, the instructor and guardian tours the first time the person
-// enters those modes. Stops whose control is not on screen are skipped.
+// with one modal on what makes Alexandria different. A tour never starts by
+// itself: a small card offers it the first time a mode is opened, and Help can
+// replay it. On the first Home after setup the arrival card makes the offer. Stops whose control is not on screen are skipped.
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -13,6 +13,7 @@ import { useMode, type AppMode } from '@/composables/useMode'
 import { useGuidanceSeen } from '@/composables/useGuidanceSeen'
 import { usePhoneLayout } from '@/composables/usePhoneLayout'
 import { useTourRequest } from '@/composables/useTourRequest'
+import { useArrival } from '@/composables/useArrival'
 import AppModal from '@/components/ui/AppModal.vue'
 import AppButton from '@/components/ui/AppButton.vue'
 import PresenceTourPanel from '@/components/layout/PresenceTourPanel.vue'
@@ -27,6 +28,7 @@ const { mode, availableModes } = useMode()
 const guidance = useGuidanceSeen()
 const phone = usePhoneLayout()
 const tourRequest = useTourRequest()
+const { arriving } = useArrival()
 
 const profile = computed(() => {
   const p = activeProfile.value
@@ -106,6 +108,9 @@ const open = ref(false)
 const tourMode = ref<AppMode>('learner')
 const stops = ref<Stop[]>([])
 const index = ref(0)
+/** The mode whose tour is on offer; nothing is dimmed or blocked meanwhile. */
+const offer = ref<AppMode | null>(null)
+/** Offered already this session, so the card does not come back on every visit. */
 const offered = new Set<AppMode>()
 const total = computed(() => stops.value.length + 1)
 const onConcepts = computed(() => open.value && index.value === stops.value.length)
@@ -116,7 +121,7 @@ async function start() {
   if (!profile.value) return
   const ticket = ++run
   const which = mode.value
-  offered.add(which)
+  offer.value = null
   tourMode.value = which
   open.value = false
   if (route.path !== TOUR_HOME[which]) await router.push(TOUR_HOME[which]).catch(() => {})
@@ -152,16 +157,24 @@ function cancel() {
 }
 watch(profile, () => {
   cancel()
+  offer.value = null
   offered.clear()
 }, { flush: 'sync' })
 // A mode change mid-tour ends it, or drops one still waiting for its
 // controls; the new mode's tour may follow.
-watch(mode, () => { if (open.value) close(); else cancel() })
+watch(mode, () => { offer.value = null; if (open.value) close(); else cancel() })
 // Replays asked for elsewhere (Help) run here, in the shell's one tour.
 watch(tourRequest.requests, () => { if (!props.manualOnly) void start() })
-watch([profile, mode, () => guidance.has(mode.value), () => props.landing], ([id, which, seen, landing]) => {
-  if (!props.manualOnly && id && seen === false && landing && !offered.has(which)) void start()
+watch([profile, mode, () => guidance.has(mode.value), () => props.landing, arriving], ([id, which, seen, landing, here]) => {
+  if (props.manualOnly || !id || seen !== false || !landing || offered.has(which)) return
+  offered.add(which)
+  if (!here) offer.value = which
 }, { immediate: true })
+/** "No thanks" is an answer: the tour stays in Help and is not offered again. */
+function decline() {
+  if (offer.value) guidance.mark(offer.value)
+  offer.value = null
+}
 
 const next = () => { if (index.value + 1 >= total.value) close(); else index.value++ }
 const back = () => { if (index.value > 0) index.value-- }
@@ -298,6 +311,14 @@ const progress = (n: number) => t('common.tour.progress', { current: n, total: t
 <template>
   <button v-if="manualOnly && profile" class="block text-primary underline min-h-11" @click="tourRequest.request()">{{ $t('common.tour.title') }}</button>
   <Teleport v-if="!manualOnly" to="body">
+    <section v-if="offer && !open && !!profile && landing" class="tour-offer" aria-labelledby="tour-offer-title" data-testid="tour-offer">
+      <h2 id="tour-offer-title" class="text-base font-semibold text-foreground">{{ $t('common.tour.offer.title') }}</h2>
+      <p class="mt-1 text-sm leading-relaxed text-muted-foreground">{{ $t(`common.tour.offer.${offer}`) }}</p>
+      <div class="mt-3 flex items-center justify-end gap-1">
+        <button type="button" class="min-h-11 rounded-lg px-3 text-sm font-medium text-muted-foreground hover:text-foreground" data-testid="tour-offer-later" @click="decline">{{ $t('common.tour.offer.later') }}</button>
+        <AppButton size="sm" class="min-h-11 px-4" data-testid="tour-offer-start" @click="start">{{ $t('common.tour.offer.start') }}</AppButton>
+      </div>
+    </section>
     <div v-if="open && !!profile && current" class="tour-layer" data-testid="tour-layer">
       <svg class="tour-dim" aria-hidden="true">
         <defs>
@@ -382,6 +403,22 @@ const progress = (n: number) => t('common.tour.progress', { current: n, total: t
 </template>
 
 <style scoped>
+.tour-offer {
+  position: fixed;
+  z-index: 40;
+  inset-block-end: 2.75rem;
+  inset-inline-end: 1rem;
+  width: 19rem;
+  max-width: calc(100vw - 24px);
+  padding: 1rem 1rem 0.75rem;
+  border: 1px solid var(--app-border);
+  border-radius: 1rem;
+  background: var(--app-card);
+  box-shadow: 0 18px 48px rgb(0 0 0 / 0.28), 0 2px 6px rgb(0 0 0 / 0.12);
+}
+@media (max-width: 767px) {
+  .tour-offer { inset-inline: 12px; width: auto; inset-block-end: calc(3.875rem + var(--sab, env(safe-area-inset-bottom, 0px))); }
+}
 .tour-layer { position: fixed; inset: 0; z-index: 90; }
 .tour-dim { position: absolute; inset: 0; width: 100%; height: 100%; }
 .tour-scrim { fill: rgb(15 23 42 / 0.5); }

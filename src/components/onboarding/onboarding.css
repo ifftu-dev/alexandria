@@ -1,0 +1,172 @@
+/* Onboarding's own controls. The frame is OnboardingShell, the picture is
+   OnboardingScene, theme and highlight choices are LookPicker. */
+.onb-top { display: flex; align-items: center; gap: 0.75rem; min-height: 2.75rem; }
+.onb-brand { justify-content: flex-start; }
+:root:not(.dark) .onb-brand :deep(.brand-lockup__mark) { color: inherit; }
+.onb-tools { min-width: 0; }
+.onb-tools :deep(.locale-dd), .onb-tools :deep(.locale-dd__trigger) { min-width: 0; max-width: 100%; }
+.onb-tools :deep(.locale-dd__current) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.onb-daynight { flex: none; }
+.onb-tools { display: flex; align-items: center; gap: 0.5rem; margin-inline-start: auto; }
+.onb-tools :deep(.locale-dd__trigger), .onb-daynight {
+  min-height: 2.75rem;
+  border: 1px solid color-mix(in srgb, var(--app-foreground) 24%, transparent);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--app-foreground);
+}
+.onb-tools :deep(.locale-dd__menu) { inset-inline: auto 0; transform: none; }
+:root:not(.dark) .onb-tools :deep(.locale-dd__menu) { --app-foreground: rgb(23, 25, 35); --app-muted-foreground: rgb(75, 85, 99); }
+.onb-daynight { display: grid; place-items: center; width: 2.75rem; cursor: pointer; }
+.onb-daynight svg { width: 1.25rem; height: 1.25rem; }
+.onb-moon, :root.dark .onb-sun { display: block; }
+.onb-sun, :root.dark .onb-moon { display: none; }
+.onb-back { display: grid; flex: none; place-items: center; width: 2.75rem; height: 2.75rem; margin-inline-start: -0.75rem; border: 0; border-radius: 50%; background: none; color: var(--app-foreground); cursor: pointer; }
+.onb-back:hover { background: var(--app-muted); }
+.onb-back svg { width: 1.375rem; height: 1.375rem; }
+.onb-progress { display: flex; flex: 1; gap: 0.375rem; max-width: 16rem; }
+.onb-progress i { flex: 1; height: 0.3125rem; border-radius: 1rem; background: color-mix(in srgb, var(--app-foreground) 15%, transparent); transition: background-color var(--duration-emphasis), flex-grow var(--duration-slow) var(--ease-settle); }
+.onb-progress i.is-done { background: var(--app-primary); }
+.onb-progress i.is-now { flex-grow: 2.4; background: var(--app-primary); }
+
+.onb-content { display: flex; flex: 1; flex-direction: column; outline: none; }
+.onb-title { margin: 0; max-width: 11ch; font-family: 'Libre Baskerville', 'DM Serif Display', Georgia, serif; font-size: clamp(2.5rem, min(6.4vw, 11vh), 5.25rem); font-weight: 400; letter-spacing: -0.045em; line-height: 1.02; color: var(--app-foreground); text-wrap: balance; }
+.onb-h2 { margin: 0; font-size: 1.875rem; font-weight: 600; letter-spacing: -0.02em; line-height: 1.2; color: var(--app-foreground); text-wrap: balance; }
+.onb-lead { max-width: 24rem; margin: 1.5rem 0 0; font-size: 1.125rem; line-height: 1.5; color: var(--app-muted-foreground); }
+.onb-sub { margin: 0.625rem 0 0; font-size: 0.9375rem; line-height: 1.5; color: var(--app-muted-foreground); }
+
+.onb-welcome { margin-block: auto; padding-block: 1.25rem 5vh; }
+.onb-welcome__go { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin-top: 2.25rem; }
+
+/* A step: what it is on one side, its fields on the other. */
+.onb-form { display: grid; grid-template-columns: 17rem minmax(0, 29rem); gap: 2.5rem 5rem; justify-content: center; align-items: start; width: 100%; margin: auto; }
+.onb-fields { display: grid; gap: 1.5rem; min-width: 0; }
+.onb-form--look { grid-template-columns: minmax(0, 29rem) minmax(0, 24rem); gap: 2rem 5rem; }
+.onb-form--look .onb-head { grid-column: 1 / -1; }
+.onb-preview { margin-top: 1.75rem; }
+.onb-field { min-width: 0; }
+.onb-field > label, .onb-label { display: block; margin: 0 0 0.5rem; font-size: 0.875rem; font-weight: 600; color: var(--app-foreground); }
+.onb-label span { margin-inline-start: 0.375rem; font-weight: 400; color: var(--app-muted-foreground); }
+.onb-input {
+  width: 100%;
+  min-height: 3.125rem;
+  padding: 0.625rem 0.9375rem;
+  border: 1px solid color-mix(in srgb, var(--app-foreground) 22%, transparent);
+  border-radius: 0.875rem;
+  background: var(--app-card);
+  color: var(--app-foreground);
+  caret-color: var(--app-primary-ink);
+  font-size: 1rem;
+  transition: border-color var(--duration-fast);
+}
+.onb-input:focus { outline: 2px solid var(--app-ring); outline-offset: 2px; }
+.onb-input[aria-invalid="true"] { border-color: var(--app-error); }
+.onb-note, .onb-err { min-height: 1.25rem; margin: 0.4375rem 0 0; font-size: 0.8125rem; line-height: 1.45; color: var(--app-muted-foreground); }
+.onb-err { color: var(--app-error); }
+.onb-err:empty { display: none; }
+.onb-state { margin: 0.125rem 0 0; font-size: 0.8125rem; line-height: 1.45; }
+.onb-state--checking { color: var(--app-muted-foreground); }
+.onb-state--available { color: var(--app-success-text, var(--app-success)); }
+.onb-state--unknown { color: var(--app-warning-text, var(--app-warning)); }
+.onb-ok { width: 0.9375rem; height: 0.9375rem; color: var(--app-success); }
+.onb-at { position: relative; }
+.onb-at > span { position: absolute; z-index: 3; pointer-events: none; inset-block: 0; left: 0.9375rem; display: grid; place-items: center; color: var(--app-muted-foreground); }
+.onb-at .onb-input { padding-left: 2.125rem; }
+.onb-born :deep(.bd-input) { min-height: 3.125rem; background: var(--app-card); border-color: color-mix(in srgb, var(--app-foreground) 22%, transparent); }
+.onb-born :deep(label > span) { margin-bottom: 0.25rem; font-size: 0.75rem; }
+.onb-callout { display: flex; gap: 0.75rem; align-items: center; margin: 0; padding: 0.75rem 0.9375rem; border-radius: 0.875rem; background: color-mix(in srgb, var(--app-primary) 14%, transparent); font-size: 0.875rem; line-height: 1.45; color: var(--app-foreground); }
+.onb-field .onb-callout { margin-top: 0.625rem; }
+.onb-callout svg { flex: none; width: 1.375rem; height: 1.375rem; color: var(--app-primary-ink); }
+.onb-callout--warn { background: color-mix(in srgb, var(--app-warning) 13%, transparent); }
+.onb-callout--warn svg { color: var(--app-warning-text, var(--app-warning)); }
+
+.onb-extras { display: grid; grid-template-columns: 1fr 1fr; gap: 0.625rem; }
+.onb-extra { display: flex; align-items: center; gap: 0.625rem; min-height: 3.375rem; padding: 0.5rem 0.875rem; border: 1px solid color-mix(in srgb, var(--app-foreground) 22%, transparent); border-radius: 0.875rem; background: none; color: var(--app-foreground); font-size: 0.9375rem; font-weight: 600; text-align: start; cursor: pointer; }
+.onb-extra svg { flex: none; width: 1.375rem; height: 1.375rem; }
+.onb-extra span { min-width: 0; overflow-wrap: anywhere; }
+.onb-extra .onb-extra__tick { box-sizing: border-box; width: 1.375rem; height: 1.375rem; margin-inline-start: auto; padding: 0.1875rem; border: 1.5px solid color-mix(in srgb, var(--app-foreground) 45%, transparent); border-radius: 0.375rem; color: transparent; }
+.onb-extra[aria-checked="true"] { border-color: var(--app-primary-ink); box-shadow: inset 0 0 0 1px var(--app-primary-ink); }
+.onb-extra[aria-checked="true"] .onb-extra__tick { border-color: var(--app-primary); background: var(--app-primary); color: var(--app-primary-foreground); }
+
+.onb-pics > div { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
+.onb-pic { position: relative; border-radius: 50%; cursor: pointer; }
+.onb-pic input { position: absolute; opacity: 0; }
+.onb-pic:has(input:checked) { box-shadow: 0 0 0 3px var(--app-background), 0 0 0 5.5px var(--app-primary-ink); }
+.onb-pic:has(input:focus-visible) { box-shadow: 0 0 0 3px var(--app-background), 0 0 0 7px var(--app-ring); }
+.onb-more { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border: 0; border-radius: 50%; background: var(--app-muted); color: var(--app-foreground); cursor: pointer; }
+.onb-more svg { width: 1.125rem; height: 1.125rem; }
+
+.onb-secret { position: relative; }
+.onb-secret .onb-input { padding-inline-end: 3.25rem; }
+.onb-eye { position: absolute; inset-block: 0; inset-inline-end: 0.25rem; display: grid; place-items: center; width: 2.75rem; border: 0; background: none; color: var(--app-muted-foreground); cursor: pointer; }
+.onb-eye > svg { width: 1.25rem; height: 1.25rem; }
+/* Fields are lifted over the window drag strip, so what is drawn on one is lifted too. */
+svg.onb-eye { z-index: 3; inset-block: 0; margin-block: auto; inset-inline-end: 1rem; width: 1.125rem; height: 1.125rem; color: var(--app-success); pointer-events: none; }
+.onb-meter { display: flex; gap: 0.1875rem; margin-top: 0.5rem; }
+.onb-meter i { flex: 1; height: 0.25rem; border-radius: 1rem; background: color-mix(in srgb, var(--app-foreground) 14%, transparent); transition: background-color var(--duration-fast); }
+.onb-meter i.on { background: var(--app-primary); }
+.onb-phrase { resize: none; font-family: var(--font-mono); line-height: 1.6; }
+.onb-bio small { display: block; font-size: 0.8125rem; color: var(--app-muted-foreground); }
+.onb-bio { display: flex; align-items: center; justify-content: space-between; gap: 1rem; font-size: 0.9375rem; cursor: pointer; }
+
+/* Reading order runs down each column. The columns set their own number: three
+   as a rule, two where words are long or the text is large. */
+.onb-words { columns: 3 7.5rem; column-gap: 1.25rem; margin: 0; padding: 0; list-style: none; }
+.onb-words li { display: flex; break-inside: avoid; align-items: baseline; gap: 0.625rem; padding: 0.5rem 0; border-bottom: 1px solid var(--app-border); font-family: var(--font-mono); font-size: 0.9375rem; font-weight: 500; color: var(--app-foreground); }
+.onb-words li span { width: 1.25rem; flex: none; font-size: 0.75rem; text-align: end; color: var(--app-muted-foreground); }
+
+.onb-copy { display: inline-flex; align-items: center; gap: 0.5rem; justify-self: start; min-height: 2.75rem; margin-block: -0.75rem; border: 0; background: none; font-size: 0.875rem; font-weight: 600; color: var(--app-primary-ink); cursor: pointer; }
+.onb-copy svg { width: 1.125rem; height: 1.125rem; }
+
+.onb-making { display: grid; gap: 1.5rem; justify-items: center; margin: auto; text-align: center; }
+.onb-spinner { width: 3rem; height: 3rem; border: 4px solid color-mix(in srgb, var(--app-primary) 25%, transparent); border-top-color: var(--app-primary); border-radius: 50%; animation: spin 1s linear infinite; }
+
+.onb-cta, .onb-quiet { min-height: 3.125rem; padding: 0.625rem 1.75rem; border-radius: 0.875rem; font-size: 1rem; cursor: pointer; transition: background-color var(--duration-fast); }
+.onb-cta { border: 0; background: var(--app-primary); color: var(--app-primary-foreground); font-weight: 700; }
+.onb-cta:hover { background: var(--app-primary-hover); }
+.onb-quiet { border: 1px solid color-mix(in srgb, var(--app-foreground) 28%, transparent); background: none; color: var(--app-foreground); font-weight: 600; }
+.onb-quiet:hover { background: color-mix(in srgb, var(--app-foreground) 9%, transparent); }
+.onb-foot { display: flex; justify-content: flex-end; gap: 0.75rem; }
+.onb-foot .onb-cta { flex: 0 1 11rem; }
+.onb-quiet { white-space: nowrap; }
+.onb-cta:disabled { opacity: 0.5; cursor: not-allowed; }
+/* By day the first screen is the highlight itself, so its button swaps colours. */
+@media (min-width: 900px) {
+  :root:not(.dark) .onb-welcome .onb-cta { background: var(--app-primary-foreground); color: var(--app-primary); }
+}
+.onb-goals { width: 100%; max-width: 62rem; margin: auto; }
+
+/* In a short window the action still stays in view. */
+@media (min-width: 900px) and (max-height: 820px) {
+  .onb-form .onb-foot { position: sticky; bottom: 0; z-index: 4; padding-block: 0.75rem; background: linear-gradient(transparent, var(--app-background) 24%); }
+  .onb-form :is(input, textarea, button) { scroll-margin-block: 1rem 6rem; }
+}
+
+@media (max-width: 899px) {
+  .onb-brand { font-size: 1.1875rem; gap: 0.4375rem; }
+  .onb-tools :deep(.locale-dd__chev) { display: none; }
+  .onb-top { gap: 0.5rem; }
+  .onb-tools { gap: 0.375rem; }
+  .onb-tools :deep(.locale-dd__trigger) { gap: 0.375rem; padding-inline: 0.625rem; font-size: 0.8125rem; }
+  .onb-title { max-width: none; font-size: clamp(2.375rem, 11.5vw, 3.25rem); }
+  .onb-lead { margin-top: 0.75rem; font-size: 1rem; }
+  .onb-welcome { margin: auto 0 0; padding: 1.5rem 0 0.75rem; }
+  .onb-welcome__go { flex-direction: column; align-items: stretch; margin-top: 1.25rem; }
+  .onb-h2 { font-size: 1.5rem; }
+  .onb-form, .onb-form--look { flex: 1; align-content: start; grid-template-columns: minmax(0, 34rem); gap: 1.25rem; margin: 0.5rem 0 0; }
+  .onb-fields { gap: 1.25rem; }
+  /* The whole screen already wears each choice here. */
+  .onb-preview { display: none; }
+  .onb-words { columns: 3 5.6rem; column-gap: 0.75rem; }
+  .onb-words li { gap: 0.375rem; padding: 0.4375rem 0; font-size: 0.8125rem; }
+  .onb-words li span { width: 1rem; font-size: 0.6875rem; }
+  /* The one action stays at the thumb, above the keyboard and the safe area. */
+  .onb-content:not(.onb-content--welcome):not(.onb-content--goals) { padding-bottom: 4.5rem; }
+  .onb-foot { position: fixed; inset: auto 0 0; z-index: 4; padding: 0.75rem 1.25rem calc(0.875rem + env(safe-area-inset-bottom, 0px)); background: linear-gradient(transparent, var(--app-background) 24%); }
+  .onb-foot .onb-cta { flex: 1; min-width: 0; }
+  .onb-form :is(input, textarea, button) { scroll-margin-block: 1rem 6rem; }
+  .onb-pics > div { gap: 0.4375rem; justify-content: space-between; }
+  .onb-goals :deep(.ogs-foot) { position: sticky; bottom: 0; z-index: 2; margin-inline: -1.25rem; padding: 0.75rem 1.25rem; background: linear-gradient(transparent, var(--app-background) 24%); }
+  .onb-goals { margin: 0.75rem 0 0; }
+}
+.onb-goals :deep(.ogs-h) { font-family: inherit; font-size: 1.5rem; font-weight: 600; letter-spacing: -0.02em; }
