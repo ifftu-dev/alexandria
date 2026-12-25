@@ -18,6 +18,7 @@ import EnrollPluginDialog, {
 } from '@/components/course/EnrollPluginDialog.vue'
 import LeaveCourseDialog from '@/components/course/LeaveCourseDialog.vue'
 import { useNetwork } from '@/composables/useNetwork'
+import { useAccountStatus } from '@/composables/useAccountStatus'
 import { useCourseDownloads } from '@/composables/useCourseDownloads'
 import { parseDownloadError } from '@/utils/pluginDownload'
 import { sanitizeSvg } from '@/utils/sanitize'
@@ -47,8 +48,9 @@ const { invoke } = useLocalApi()
 const route = useRoute()
 const router = useRouter()
 const { stakeAddress } = useProfiles()
+const { staffCourses } = useAccountStatus()
 const { metered, refresh: refreshNetwork } = useNetwork()
-const { deferUntilWifi } = useCourseDownloads()
+const { deferUntilWifi, installCoursePlugins } = useCourseDownloads()
 
 const course = ref<Course | null>(null)
 usePhoneTopBar(() => ({
@@ -81,6 +83,9 @@ const loading = ref(true)
 const enrolling = ref(false)
 const enrollmentError = ref('')
 const needsDocument = computed(() => !!course.value && !course.value.content_cid)
+/** Only the author, or a teacher they let edit it, can change a course. */
+const canEdit = computed(() => !!course.value && (course.value.author_address === stakeAddress.value
+  || staffCourses.value.some(c => c.course_id === course.value?.id && c.capabilities.can_edit_course)))
 const ownDraft = computed(() => course.value?.status === 'draft' && course.value.author_address === stakeAddress.value)
 
 const orderedElements = computed<Element[]>(() => {
@@ -316,6 +321,7 @@ async function enroll() {
     const plugins = await invoke<RequiredPlugin[]>('course_required_plugins', {
       courseId: course.value.id,
     })
+    previewPlugins.value = plugins
 
     // No plugins, or all already installed → enroll directly, no dialog.
     if (plugins.length === 0 || plugins.every(p => p.installed)) {
@@ -372,7 +378,7 @@ async function confirmEnrollWithPlugins() {
       },
     )
     try {
-      await invoke('install_course_plugins', { courseId })
+      await installCoursePlugins(courseId)
     } catch (e) {
       // Enrolment never waits on a download: offline or short of space, each
       // activity says so and downloads once it can.
@@ -434,6 +440,8 @@ async function confirmLeave() {
   try {
     enrollment.value = await invoke<Enrollment>('leave_course', { enrollmentId: enrollment.value.id })
     leaveDialogOpen.value = false
+    // Leaving removes the plugins only this course used.
+    if (course.value) await refreshPlugins(course.value.id)
   } catch (e) {
     leaveError.value = String(e)
   } finally {
@@ -667,6 +675,7 @@ function elementTypeLabel(elementType: string): string {
           </AppButton>
 
           <AppButton
+            v-if="canEdit"
             variant="secondary"
             class="shrink-0 whitespace-nowrap lg:order-1"
             @click="router.push({ name: 'composer', params: { id: course.id } })"

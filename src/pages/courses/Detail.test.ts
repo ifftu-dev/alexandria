@@ -3,7 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import Detail from './Detail.vue'
 import type { Course } from '@/types'
 
-const mocks = vi.hoisted(() => ({ invoke: vi.fn(), push: vi.fn() }))
+const mocks = vi.hoisted(() => ({ invoke: vi.fn(), push: vi.fn(), staffCourses: { value: [] as unknown[] } }))
 vi.mock('@/composables/useSkillAtlas', () => ({ useSkillAtlas: () => ({
   ensureLoaded: vi.fn(),
   model: { value: { nodes: [
@@ -15,6 +15,7 @@ vi.mock('vue-router', () => ({ useRoute: () => ({ params: { id: 'course-1' } }),
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 vi.mock('@/composables/useLocalApi', () => ({ useLocalApi: () => ({ invoke: mocks.invoke }) }))
 vi.mock('@/composables/useProfiles', () => ({ useProfiles: () => ({ stakeAddress: { value: 'author' } }), onProfileLocked: vi.fn() }))
+vi.mock('@/composables/useAccountStatus', () => ({ useAccountStatus: () => ({ staffCourses: mocks.staffCourses }) }))
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(async () => () => {}) }))
 vi.mock('@/components/course/EnrollPluginDialog.vue', async () => {
   const { defineComponent, h } = await import('vue')
@@ -129,6 +130,15 @@ describe('course enrollment', () => {
       expect(calls()).not.toContain('install_course_plugins')
     })
 
+    it('shows a plugin as installed when it arrived after the page opened', async () => {
+      plugins = [plugin('mcq', 10)]
+      const wrapper = render(); await flushPromises()
+      expect(wrapper.text()).not.toContain('courses.detail.pluginInstalled')
+      plugins = [plugin('mcq', 10, true)]
+      await enrollButton(wrapper).trigger('click'); await flushPromises()
+      expect(wrapper.text()).toContain('courses.detail.pluginInstalled')
+    })
+
     it('starts a retry from the plugins still missing', async () => {
       plugins = [plugin('workout', 7_300_000), plugin('chart', 0)]
       const { listen } = await import('@tauri-apps/api/event')
@@ -144,9 +154,11 @@ describe('course enrollment', () => {
       dialog(wrapper).vm.$emit('continue'); await flushPromises()
       expect(dialog(wrapper).props('plugins')).toEqual(plugins)
 
-      install = () => new Promise(() => {})
+      let end = () => {}
+      install = () => new Promise(resolve => { end = resolve })
       dialog(wrapper).vm.$emit('continue'); await flushPromises()
       expect(dialog(wrapper).props('progress')).toEqual({})
+      end(); await flushPromises()
     })
 
     it('follows its own batch while another course installs a plugin they share', async () => {
@@ -156,7 +168,8 @@ describe('course enrollment', () => {
       vi.mocked(listen).mockImplementation(async (_name, handler) => { send = handler as never; return () => {} })
       const report = (course_id: string, plugin_id: string, step: string, index: number, total: number) =>
         send({ payload: { course_id, plugin_id, step, index, total } })
-      install = () => new Promise(() => {})
+      let end = () => {}
+      install = () => new Promise(resolve => { end = resolve })
       const wrapper = render(); await flushPromises()
       await enrollButton(wrapper).trigger('click'); await flushPromises()
       dialog(wrapper).vm.$emit('continue'); await flushPromises()
@@ -174,6 +187,7 @@ describe('course enrollment', () => {
       expect(dialog(wrapper).props('progress')).toEqual({
         workout: { step: 'done', index: 1, total: 2 }, chart: { step: 'installing', index: 2, total: 2 },
       })
+      end(); await flushPromises()
     })
 
     it('shows a plugin the app does not have, and asks before enrolling without it', async () => {
@@ -316,6 +330,26 @@ describe('finished courses', () => {
     expect(wrapper.get('[data-testid="enrollment-status"]').text()).toBe('courses.leave.statusLeft')
     expect(wrapper.find('[data-testid="leave-course"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="restart-course"]').exists()).toBe(true)
+  })
+})
+
+describe('editing', () => {
+  const edit = (w: ReturnType<typeof render>) => w.findAll('button').some(b => b.text() === 'courses.detail.editCourse')
+
+  it('offers Edit Course to the author only', async () => {
+    const mine = render(); await flushPromises()
+    expect(edit(mine)).toBe(true)
+    course.author_address = 'someone-else'
+    const theirs = render(); await flushPromises()
+    expect(edit(theirs)).toBe(false)
+  })
+
+  it('offers it to a teacher the author lets edit the course', async () => {
+    course.author_address = 'someone-else'
+    mocks.staffCourses.value = [{ course_id: 'course-1', capabilities: { can_edit_course: true } }]
+    const wrapper = render(); await flushPromises()
+    expect(edit(wrapper)).toBe(true)
+    mocks.staffCourses.value = []
   })
 })
 

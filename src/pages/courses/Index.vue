@@ -157,7 +157,7 @@ onMounted(() => {
   <div>
     <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
       <div>
-        <h1 class="text-xl font-bold">{{ $t('courses.index.title') }}</h1>
+        <h1 class="page-title">{{ $t('courses.index.title') }}</h1>
         <p class="text-sm text-muted-foreground">
           {{ $t('courses.index.subtitle') }}
         </p>

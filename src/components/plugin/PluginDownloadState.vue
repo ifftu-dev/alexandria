@@ -89,7 +89,7 @@ const progressText = computed(() => {
     </template>
 
     <template v-else-if="state === 'unavailable'">
-      <p class="text-sm font-semibold text-foreground">{{ $t('plugins.host.download.unavailableTitle') }}</p>
+      <p class="text-sm font-semibold text-foreground">{{ $t('plugins.host.download.unavailableTitle', { name }) }}</p>
       <p class="max-w-xs text-xs text-muted-foreground">{{ $t('plugins.host.download.unavailableBody') }}</p>
       <AppButton size="sm" variant="outline" class="mt-1" data-testid="plugin-download-retry" @click="emit('retry')">
         {{ $t('plugins.host.download.tryAgain') }}
