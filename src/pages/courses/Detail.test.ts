@@ -72,6 +72,37 @@ describe('course enrollment', () => {
       })
     })
 
+    it('sets plugins up and enrolls without a dialog when nothing downloads', async () => {
+      plugins = [plugin('chart', 0), plugin('mcq', 0, true)]
+      let finish!: () => void
+      install = () => new Promise(resolve => { finish = resolve })
+      const wrapper = render(); await flushPromises()
+      await enrollButton(wrapper).trigger('click'); await flushPromises()
+      expect(dialog(wrapper).props('open')).toBe(false)
+      expect(enrollButton(wrapper).attributes('aria-busy')).toBe('true')
+      expect(calls()).not.toContain('enroll')
+      finish(); await flushPromises()
+      expect(calls().indexOf('install_course_plugins')).toBeLessThan(calls().indexOf('enroll'))
+      expect(dialog(wrapper).props('open')).toBe(false)
+      expect(wrapper.text()).toContain('courses.detail.continueLearning')
+    })
+
+    it('opens the dialog with the error when setup fails, and retries from there', async () => {
+      plugins = [plugin('chart', 0)]
+      install = async () => { throw new Error('disk is read-only') }
+      const wrapper = render(); await flushPromises()
+      await enrollButton(wrapper).trigger('click'); await flushPromises()
+      expect(dialog(wrapper).props('open')).toBe(true)
+      expect(dialog(wrapper).props('error')).toContain('disk is read-only')
+      expect(calls()).not.toContain('enroll')
+      expect(enrollButton(wrapper).attributes('disabled')).toBeUndefined()
+
+      install = async () => {}
+      dialog(wrapper).vm.$emit('continue'); await flushPromises()
+      expect(calls()).toContain('enroll')
+      expect(dialog(wrapper).props('open')).toBe(false)
+    })
+
     it('asks first when something downloads', async () => {
       plugins = [plugin('workout', 7_300_000), plugin('chart', 0)]
       const wrapper = render(); await flushPromises()
