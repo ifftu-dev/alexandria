@@ -492,7 +492,7 @@ pub async fn install_course_plugins(
         // lock; the lock is held only to write the bundle. One "installing"
         // step covers both.
         let install_plugins_dir = plugins_dir.clone();
-        let result = match prepare_off_lock(&state, bundle, &|_, _| {}).await {
+        let result = match prepare_off_lock(&state, bundle, &plugins_dir, &|_, _| {}).await {
             Ok(prepared) => {
                 plugin_db(
                     &state,
@@ -599,15 +599,20 @@ struct PreparedBuiltin {
     store: DeviceStore,
 }
 
-/// Compile a bundle's grader. Slow (seconds for the larger graders), so it
-/// runs only through [`prepare_off_lock`], never inside a `plugin_db` closure.
+/// Compile a bundle's grader, unless `plugins_dir` holds a usable compiled
+/// one. Slow (seconds for the larger graders), so it runs only through
+/// [`prepare_off_lock`], never inside a `plugin_db` closure.
 fn prepare_builtin(
     bundle: &'static registry::BuiltinBundle<'static>,
     store: DeviceStore,
+    plugins_dir: &std::path::Path,
 ) -> PreparedBuiltin {
+    let cid = verifier::compute_plugin_cid(bundle.manifest_json);
     PreparedBuiltin {
         bundle,
-        grader: bundle.grader_wasm.map(registry::prepare_grader),
+        grader: bundle
+            .grader_wasm
+            .map(|wasm| registry::prepare_grader_cached(plugins_dir, &cid, wasm)),
         store,
     }
 }
@@ -674,15 +679,17 @@ async fn offer_screen(
 async fn prepare_off_lock(
     state: &State<'_, AppState>,
     bundle: &'static registry::BuiltinBundle<'static>,
+    plugins_dir: &std::path::Path,
     progress: Progress<'_>,
 ) -> Result<PreparedBuiltin, String> {
     let store = fetch_screen_with_progress(state, bundle, progress).await?;
     let lease = state.profile_lease();
+    let plugins_dir = plugins_dir.to_path_buf();
     tokio::task::spawn_blocking(move || {
         if !lease.is_current() {
             return Err("Profile session is locked or has changed".to_string());
         }
-        let prepared = prepare_builtin(bundle, store);
+        let prepared = prepare_builtin(bundle, store, &plugins_dir);
         if !lease.is_current() {
             return Err("Profile session is locked or has changed".to_string());
         }
@@ -773,9 +780,11 @@ async fn update_old_screen(
                 .await
                 .map_err(download_error)?;
             crate::plugins::sharing::offer_and_announce(&node, &discovery, &store, &screens).await;
-            let prepared = tokio::task::spawn_blocking(move || prepare_builtin(bundle, store))
-                .await
-                .map_err(|e| format!("grader preparation failed: {e}"))?;
+            let dir = plugins_dir.clone();
+            let prepared =
+                tokio::task::spawn_blocking(move || prepare_builtin(bundle, store, &dir))
+                    .await
+                    .map_err(|e| format!("grader preparation failed: {e}"))?;
             executor
                 .execute(
                     DatabaseWorkload::Background,
@@ -849,7 +858,7 @@ async fn ensure_installed_with_progress(
             done.store(base + downloaded, std::sync::atomic::Ordering::Relaxed);
             progress((base + downloaded).min(total), total);
         };
-        let prepared = prepare_off_lock(state, bundle, &report).await?;
+        let prepared = prepare_off_lock(state, bundle, &plugins_dir, &report).await?;
         let dir = plugins_dir.clone();
         plugin_db(
             state,
@@ -2566,7 +2575,7 @@ pub(crate) mod install_on_use_tests {
         let missing = missing_builtins(db, plugin_ref)?;
         for &bundle in &missing {
             let store = crate::plugins::files::test_store().clone();
-            install_prepared(db, dir, &prepare_builtin(bundle, store))?;
+            install_prepared(db, dir, &prepare_builtin(bundle, store, dir))?;
         }
         Ok(!missing.is_empty())
     }
@@ -2642,6 +2651,115 @@ pub(crate) mod install_on_use_tests {
         }
     }
 
+    /// Chart Maker installed for a profile that has since left its last course:
+    /// the row and compiled grader stay, the screen is gone. Returns the
+    /// profile, the device store (holding the screen again) and the cache path.
+    #[cfg(grader)]
+    fn released_chart_maker() -> (
+        Database,
+        tempfile::TempDir,
+        tempfile::TempDir,
+        DeviceStore,
+        std::path::PathBuf,
+    ) {
+        let (db, dir) = fresh();
+        let root = tempfile::tempdir().unwrap();
+        let store = DeviceStore::open(root.path()).unwrap();
+        let m = manifest::parse_and_validate(bundle("chart-maker").manifest_json).unwrap();
+        let screens = registry::builtin_screen_files(&m);
+        store.fill_from_source(&screens);
+        reinstall(&db, dir.path(), &store);
+        let report = lifecycle::release_unused(&db, &store, std::time::Duration::ZERO).unwrap();
+        assert_eq!(report.released, [m.id]);
+        store.fill_from_source(&screens);
+        let cache = dir
+            .path()
+            .join(cid("chart-maker"))
+            .join(registry::grader_cwasm_filename());
+        assert!(cache.is_file(), "the compiled grader outlives the screen");
+        (db, dir, root, store, cache)
+    }
+
+    #[cfg(grader)]
+    fn reinstall(db: &Database, dir: &std::path::Path, store: &DeviceStore) {
+        let prepared = prepare_builtin(bundle("chart-maker"), store.clone(), dir);
+        install_prepared(db, dir, &prepared).unwrap();
+        assert!(resolve_ready(db, &plugin_ref("chart-maker"))
+            .unwrap()
+            .is_some());
+    }
+
+    #[cfg(grader)]
+    fn compiles_during(work: impl FnOnce()) -> usize {
+        let count = || crate::plugins::wasm_runtime::PRECOMPILES.with(|n| n.get());
+        let before = count();
+        work();
+        count() - before
+    }
+
+    /// Compiling takes seconds per plugin on a phone, so a course joined again
+    /// uses the grader this profile already compiled.
+    #[test]
+    #[cfg(grader)]
+    fn reinstalling_reuses_the_grader_this_profile_compiled() {
+        let (db, dir, _root, store, cache) = released_chart_maker();
+        let compiled = std::fs::read(&cache).unwrap();
+        assert_eq!(compiles_during(|| reinstall(&db, dir.path(), &store)), 0);
+        assert!(std::fs::read(&cache).unwrap() == compiled);
+    }
+
+    /// Only a cache grading would load counts: right record, right bytes, and
+    /// an engine that accepts them. Anything else is compiled again and
+    /// replaced on disk.
+    #[test]
+    #[cfg(grader)]
+    fn reinstalling_replaces_a_grader_cache_grading_would_refuse() {
+        let (db, dir, _root, store, cache) = released_chart_maker();
+        let record_path = registry::cwasm_digest_path(&cache);
+        let good = std::fs::read(&cache).unwrap();
+        let record = std::fs::read_to_string(&record_path).unwrap();
+        let source = blake3::hash(bundle("chart-maker").grader_wasm.unwrap())
+            .to_hex()
+            .to_string();
+        // Compiled by an engine without this one's determinism settings.
+        let foreign = wasmtime::Engine::default()
+            .precompile_module(bundle("chart-maker").grader_wasm.unwrap())
+            .unwrap();
+        let cases: [(&str, Vec<u8>, Option<String>); 4] = [
+            ("altered bytes", foreign.clone(), Some(record.clone())),
+            ("no record", good.clone(), None),
+            (
+                "another grader's record",
+                good.clone(),
+                Some(registry::cwasm_digest_record(&"0".repeat(64), &good)),
+            ),
+            (
+                "another engine's artifact, recorded",
+                foreign.clone(),
+                Some(registry::cwasm_digest_record(&source, &foreign)),
+            ),
+        ];
+        for (case, bytes, sidecar) in cases {
+            lifecycle::release_unused(&db, &store, std::time::Duration::from_secs(3600)).unwrap();
+            std::fs::write(&cache, bytes).unwrap();
+            match sidecar {
+                Some(text) => std::fs::write(&record_path, text).unwrap(),
+                None => std::fs::remove_file(&record_path).unwrap(),
+            }
+            assert_eq!(
+                compiles_during(|| reinstall(&db, dir.path(), &store)),
+                1,
+                "{case}"
+            );
+            assert!(std::fs::read(&cache).unwrap() == good, "{case}");
+            assert_eq!(
+                std::fs::read_to_string(&record_path).unwrap(),
+                record,
+                "{case}"
+            );
+        }
+    }
+
     /// A course whose lessons use JavaScript and the editor collection
     /// (which depends on JavaScript too): the enrolment list says what each
     /// plugin will store, counting a shared dependency once, and the total
@@ -2683,7 +2801,11 @@ pub(crate) mod install_on_use_tests {
             install_prepared(
                 &db,
                 dir.path(),
-                &prepare_builtin(bundle, crate::plugins::files::test_store().clone()),
+                &prepare_builtin(
+                    bundle,
+                    crate::plugins::files::test_store().clone(),
+                    dir.path(),
+                ),
             )
             .unwrap();
         }
