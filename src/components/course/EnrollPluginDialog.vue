@@ -7,6 +7,9 @@ export interface RequiredPlugin {
   name: string
   icon_path: string | null
   scope: string
+  /** False when neither an installed plugin nor one this app ships meets
+   *  `min_version`: its activities will not run. */
+  available: boolean
   installed: boolean
   /** Bytes enrolling downloads for it (shared files counted once, files
    *  already on this device not at all); the course's download size is the
@@ -51,18 +54,20 @@ const { locale } = useI18n()
 // (another profile, a course just left) and still need setting up here.
 const downloadCount = computed(() => props.plugins.filter(p => !p.installed && p.size_bytes > 0).length)
 const totalBytes = computed(() => props.plugins.reduce((sum, p) => sum + (p.installed ? 0 : p.size_bytes), 0))
-const allInstalled = computed(() => props.plugins.every(p => p.installed))
+const unavailableCount = computed(() => props.plugins.filter(p => !p.available).length)
+const needsSetup = computed(() => props.plugins.some(p => p.available && !p.installed))
 /** Enrolling waits for Wi-Fi to download unless the learner says otherwise. */
 const wifiGate = computed(() => waitsForWifi(totalBytes.value, props.metered ?? false))
 
 const size = (bytes: number) => formatDownloadSize(bytes, locale.value)
 
 // A plugin's live status: installed, its in-flight step, or what it needs.
-function statusOf(p: RequiredPlugin): 'onDevice' | 'installing' | 'failed' | 'noDownload' | 'pending' {
+function statusOf(p: RequiredPlugin): 'onDevice' | 'installing' | 'failed' | 'unavailable' | 'noDownload' | 'pending' {
   const step = props.progress[p.plugin_id]?.step
   if (step === 'failed') return 'failed'
   if (step === 'installing') return 'installing'
   if (step === 'done' || p.installed) return 'onDevice'
+  if (!p.available) return 'unavailable'
   return p.size_bytes === 0 ? 'noDownload' : 'pending'
 }
 
@@ -80,12 +85,12 @@ const progressPct = computed(() => {
 
 <template>
   <AppModal :open="open" :title="$t('courses.enrollPlugins.title')" @close="!installing && emit('cancel')">
-    <p class="text-sm text-muted-foreground mb-4">
+    <p v-if="downloadCount > 0 || needsSetup || unavailableCount === 0" class="text-sm text-muted-foreground mb-4">
       {{ downloadCount > 0
         ? $t('courses.enrollPlugins.bodyDownload', { count: downloadCount }, downloadCount)
-        : allInstalled
-          ? $t('courses.enrollPlugins.bodyReady')
-          : $t('courses.enrollPlugins.bodySetup') }}
+        : needsSetup
+          ? $t('courses.enrollPlugins.bodySetup')
+          : $t('courses.enrollPlugins.bodyReady') }}
     </p>
 
     <ul class="flex flex-col gap-2">
@@ -120,8 +125,12 @@ const progressPct = computed(() => {
           class="badge-error text-xs px-2 py-0.5 rounded-full whitespace-nowrap"
         >{{ $t('courses.enrollPlugins.status.failed') }}</span>
         <span
+          v-else-if="statusOf(p) === 'unavailable'"
+          class="badge-warning max-w-[55%] text-xs px-2 py-0.5 rounded-lg text-center"
+        >{{ $t('courses.enrollPlugins.status.unavailable') }}</span>
+        <span
           v-else-if="statusOf(p) === 'noDownload'"
-          class="text-xs px-2 py-0.5 rounded-full bg-muted text-muted-foreground whitespace-nowrap"
+          class="max-w-[55%] text-xs px-2 py-0.5 rounded-lg bg-muted text-center text-muted-foreground"
         >{{ $t('courses.enrollPlugins.status.noDownload') }}</span>
         <span
           v-else
@@ -135,13 +144,24 @@ const progressPct = computed(() => {
       <span class="font-semibold text-foreground tabular-nums" data-testid="enroll-download-total">{{ size(totalBytes) }}</span>
     </div>
 
+    <p v-if="unavailableCount > 0" class="alert alert-warning mt-3 text-xs" data-testid="enroll-unavailable-note">
+      {{ $t('courses.enrollPlugins.unavailableNote', { count: unavailableCount }, unavailableCount) }}
+    </p>
+
     <p v-if="wifiGate && !installing" class="alert alert-warning mt-3 text-xs" data-testid="enroll-wifi-note">
       {{ $t('courses.enrollPlugins.meteredNote') }}
     </p>
 
     <!-- Overall progress bar (only while installing) -->
     <div v-if="installing" class="mt-4">
-      <div class="h-1.5 w-full rounded-full bg-muted/50 overflow-hidden">
+      <div
+        class="h-1.5 w-full rounded-full bg-muted/50 overflow-hidden"
+        role="progressbar"
+        :aria-label="$t('courses.enrollPlugins.progressLabel')"
+        :aria-valuenow="progressPct"
+        aria-valuemin="0"
+        aria-valuemax="100"
+      >
         <div
           class="h-full rounded-full bg-primary transition-all duration-(--duration-slow)"
           :style="{ width: `${progressPct}%` }"
@@ -157,10 +177,14 @@ const progressPct = computed(() => {
     <template #footer>
       <div v-if="wifiGate" class="flex flex-wrap justify-end gap-2">
         <AppButton variant="outline" :loading="installing" data-testid="enroll-download-now" @click="emit('continue')">
-          {{ $t('courses.enrollPlugins.downloadNow') }}
+          {{ unavailableCount > 0
+            ? $t('courses.enrollPlugins.enrollAnywayDownloadNow')
+            : $t('courses.enrollPlugins.downloadNow') }}
         </AppButton>
         <AppButton :disabled="installing" data-testid="enroll-on-wifi" @click="emit('defer')">
-          {{ $t('courses.enrollPlugins.enrollOnWifi') }}
+          {{ unavailableCount > 0
+            ? $t('courses.enrollPlugins.enrollAnywayOnWifi')
+            : $t('courses.enrollPlugins.enrollOnWifi') }}
         </AppButton>
       </div>
       <div v-else class="flex flex-wrap justify-end gap-2">
@@ -170,9 +194,11 @@ const progressPct = computed(() => {
         <AppButton :loading="installing" data-testid="enroll-download" @click="emit('continue')">
           {{ error
             ? $t('common.actions.retry')
-            : totalBytes > 0
-              ? $t('courses.enrollPlugins.enrollAndDownload')
-              : $t('courses.enrollPlugins.continue') }}
+            : unavailableCount > 0
+              ? $t('courses.enrollPlugins.enrollAnyway')
+              : totalBytes > 0
+                ? $t('courses.enrollPlugins.enrollAndDownload')
+                : $t('courses.enrollPlugins.continue') }}
         </AppButton>
       </div>
     </template>

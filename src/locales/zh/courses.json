@@ -274,9 +274,15 @@
     "meteredNote": "你正在使用移动数据。下载将等待 Wi-Fi。",
     "downloadNow": "立即下载",
     "enrollOnWifi": "报名，连上 Wi-Fi 再下载",
+    "unavailableNote": "本课程有 {count} 个活动无法在此版本的应用中运行。你仍可学习课程的其余内容。 | 本课程有 {count} 个活动无法在此版本的应用中运行。你仍可学习课程的其余内容。",
+    "enrollAnyway": "仍要报名",
+    "enrollAnywayOnWifi": "仍要报名，连上 Wi-Fi 再下载",
+    "enrollAnywayDownloadNow": "仍要报名，立即下载",
+    "progressLabel": "插件设置进度",
     "status": {
       "onDevice": "已在此设备上",
       "noDownload": "无需下载",
+      "unavailable": "此版本中不可用",
       "installing": "正在安装…",
       "failed": "失败"
     }

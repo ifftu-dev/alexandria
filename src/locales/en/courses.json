@@ -292,9 +292,15 @@
     "meteredNote": "You're on mobile data. The download will wait for Wi-Fi.",
     "downloadNow": "Download now",
     "enrollOnWifi": "Enroll, download on Wi-Fi",
+    "unavailableNote": "This course uses {count} activity that this version of the app can't run. You can still take the rest of the course. | This course uses {count} activities that this version of the app can't run. You can still take the rest of the course.",
+    "enrollAnyway": "Enroll anyway",
+    "enrollAnywayOnWifi": "Enroll anyway, download on Wi-Fi",
+    "enrollAnywayDownloadNow": "Enroll anyway, download now",
+    "progressLabel": "Plugin setup progress",
     "status": {
       "onDevice": "On this device",
       "noDownload": "No download needed",
+      "unavailable": "Not available in this version",
       "installing": "Installing…",
       "failed": "Failed"
     }

@@ -101,6 +101,9 @@ pub struct RequiredPlugin {
     pub icon_path: Option<String>,
     /// `"global"` or `"course"`.
     pub scope: String,
+    /// Whether this app can provide it: installed, or a built-in satisfies
+    /// `min_version`. When false, enrolling cannot make its activities work.
+    pub available: bool,
     pub installed: bool,
     /// Bytes enrolling downloads for this plugin: its screen files and those
     /// of the dependencies it brings, less any file an earlier plugin in the
@@ -154,6 +157,8 @@ fn download_error(error: files::FilesError) -> String {
 /// `done`, or `failed`.
 #[derive(Debug, Clone, serde::Serialize)]
 struct PluginInstallProgress {
+    /// The course whose batch this is; two courses can install at once.
+    course_id: String,
     plugin_id: String,
     name: String,
     /// 1-based position of this plugin in the install batch.
@@ -411,11 +416,15 @@ fn required_plugin(
     size_bytes: u64,
 ) -> Result<RequiredPlugin, String> {
     let installed = resolve_ready(db, &plugin_ref)?;
+    let bundle = builtins::find_bundle_for(&plugin_ref);
+    let available = installed.is_some() || bundle.is_some();
     // Prefer the installed manifest; fall back to the embedded builtin
-    // manifest so not-yet-installed plugins still show a name + icon.
+    // manifest so not-yet-installed plugins still show a name + icon, also
+    // when the lesson needs a newer version than this app ships.
     let manifest = match &installed {
         Some(p) => manifest::parse_and_validate(p.manifest_json.as_bytes()).ok(),
-        None => builtins::find_bundle_for(&plugin_ref)
+        None => bundle
+            .or_else(|| builtins::find_bundle_by_id(&plugin_ref.plugin_id))
             .and_then(|b| manifest::parse_and_validate(b.manifest_json).ok()),
     };
     let (name, icon_path, scope) = match manifest {
@@ -426,7 +435,12 @@ fn required_plugin(
             };
             (m.name, m.icon_path, scope.to_string())
         }
-        None => (plugin_ref.plugin_id.clone(), None, "global".to_string()),
+        None => {
+            // Only the id is known, `did#slug`: name it by the slug.
+            let id = plugin_ref.plugin_id.as_str();
+            let slug = id.rsplit_once('#').map_or(id, |(_, slug)| slug);
+            (slug.to_string(), None, "global".to_string())
+        }
     };
     Ok(RequiredPlugin {
         plugin_id: plugin_ref.plugin_id,
@@ -434,6 +448,7 @@ fn required_plugin(
         name,
         icon_path,
         scope,
+        available,
         installed: installed.is_some(),
         size_bytes,
     })
@@ -462,7 +477,10 @@ pub async fn install_course_plugins(
         &state,
         DatabaseWorkload::Learner,
         "plugin.course-install-plan",
-        move |db| course_install_plan(db, &course_id),
+        {
+            let course_id = course_id.clone();
+            move |db| course_install_plan(db, &course_id)
+        },
     )
     .await?;
 
@@ -479,6 +497,7 @@ pub async fn install_course_plugins(
         let _ = app.emit(
             "plugin-install-progress",
             PluginInstallProgress {
+                course_id: course_id.clone(),
                 plugin_id: plugin_id.clone(),
                 name: name.clone(),
                 index: i + 1,
@@ -510,6 +529,7 @@ pub async fn install_course_plugins(
                 let _ = app.emit(
                     "plugin-install-progress",
                     PluginInstallProgress {
+                        course_id: course_id.clone(),
                         plugin_id,
                         name,
                         index: i + 1,
@@ -523,6 +543,7 @@ pub async fn install_course_plugins(
                 let _ = app.emit(
                     "plugin-install-progress",
                     PluginInstallProgress {
+                        course_id: course_id.clone(),
                         plugin_id,
                         name,
                         index: i + 1,
@@ -2811,6 +2832,64 @@ pub(crate) mod install_on_use_tests {
         }
         let required = required_plugins(&db, "c", &empty).unwrap();
         assert!(required.iter().all(|p| p.installed && p.size_bytes == 0));
+    }
+
+    /// A plugin the app does not ship, or ships only below the version a
+    /// lesson needs, downloads nothing because it cannot be had at all.
+    #[test]
+    fn a_requirement_the_app_cannot_meet_is_reported_unavailable() {
+        let (db, _dir) = fresh();
+        db.conn()
+            .execute_batch(
+                "INSERT INTO courses (id, title, author_address) VALUES ('c', 'Mixed', 'a');
+                 INSERT INTO course_chapters (id, course_id, title, position) VALUES ('ch', 'c', 'Ch', 0);",
+            )
+            .unwrap();
+        let chart = plugin_ref("chart-maker");
+        let too_new = PluginRef::new(plugin_ref("irl-review").plugin_id, "99.0.0");
+        let unknown = PluginRef::new("did:key:z6MkOther#nothing", "1.0.0");
+        for (id, r) in [("e1", &chart), ("e2", &too_new), ("e3", &unknown)] {
+            db.conn()
+                .execute(
+                    "INSERT INTO course_elements (id, chapter_id, title, element_type, position, plugin_id, plugin_min_version) \
+                     VALUES (?1, 'ch', ?1, 'plugin', 0, ?2, ?3)",
+                    rusqlite::params![id, r.plugin_id, r.min_version],
+                )
+                .unwrap();
+        }
+        let required = required_plugins(&db, "c", crate::plugins::files::test_store()).unwrap();
+        let of = |r: &PluginRef| {
+            required
+                .iter()
+                .find(|p| p.plugin_id == r.plugin_id)
+                .unwrap()
+        };
+        assert!(of(&chart).available && !of(&chart).installed);
+        for r in [&too_new, &unknown] {
+            assert!(!of(r).available && !of(r).installed, "{}", r.plugin_id);
+            assert_eq!(of(r).size_bytes, 0);
+        }
+        // Named, never by the publisher's DID.
+        assert_eq!(of(&unknown).name, "nothing");
+        assert!(!of(&too_new).name.contains("did:"));
+    }
+
+    /// Two courses can install at once; the course page tells their events
+    /// apart by `course_id`.
+    #[test]
+    fn install_progress_names_its_course() {
+        let event = serde_json::to_value(PluginInstallProgress {
+            course_id: "c".into(),
+            plugin_id: "p".into(),
+            name: "P".into(),
+            index: 1,
+            total: 2,
+            step: "installing".into(),
+            error: None,
+        })
+        .unwrap();
+        assert_eq!(event["course_id"], "c");
+        assert_eq!(event["plugin_id"], "p");
     }
 
     #[test]

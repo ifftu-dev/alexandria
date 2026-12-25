@@ -274,9 +274,15 @@
     "meteredNote": "Vous utilisez les données mobiles. Le téléchargement attendra le Wi-Fi.",
     "downloadNow": "Télécharger maintenant",
     "enrollOnWifi": "M'inscrire, télécharger en Wi-Fi",
+    "unavailableNote": "Ce cours utilise {count} activité que cette version de l'application ne peut pas exécuter. Vous pouvez suivre le reste du cours. | Ce cours utilise {count} activités que cette version de l'application ne peut pas exécuter. Vous pouvez suivre le reste du cours.",
+    "enrollAnyway": "M'inscrire quand même",
+    "enrollAnywayOnWifi": "M'inscrire quand même, télécharger en Wi-Fi",
+    "enrollAnywayDownloadNow": "M'inscrire quand même, télécharger maintenant",
+    "progressLabel": "Progression de la configuration des modules",
     "status": {
       "onDevice": "Sur cet appareil",
       "noDownload": "Aucun téléchargement requis",
+      "unavailable": "Non disponible dans cette version",
       "installing": "Installation…",
       "failed": "Échec"
     }

@@ -4,8 +4,8 @@ import EnrollPluginDialog, { type PluginProgress, type RequiredPlugin } from './
 
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key, locale: { value: 'en' } }) }))
 
-const plugin = (name: string, size_bytes: number, installed = false): RequiredPlugin => ({
-  plugin_id: name, min_version: '1.0.0', name, icon_path: null, scope: 'global', installed, size_bytes,
+const plugin = (name: string, size_bytes: number, installed = false, available = true): RequiredPlugin => ({
+  plugin_id: name, min_version: '1.0.0', name, icon_path: null, scope: 'global', available, installed, size_bytes,
 })
 
 const mounted: ReturnType<typeof mount>[] = []
@@ -101,4 +101,39 @@ it('offers a retry after a failure', () => {
   render([plugin('Chart Maker', 0)], false, { error: 'disk is read-only' })
   expect(byTest('enroll-download')?.textContent).toContain('common.actions.retry')
   expect(body().querySelector('[role=alert]')?.textContent).toContain('disk is read-only')
+})
+
+it('warns about a plugin this version of the app does not have, and enrolls only on purpose', async () => {
+  const wrapper = render([plugin('Workout Assist', 7_300_000), plugin('did:key:z6MkOther#gone', 0, false, false)], false)
+  expect(row('did:key:z6MkOther#gone')).toContain('courses.enrollPlugins.status.unavailable')
+  expect(row('did:key:z6MkOther#gone')).not.toContain('courses.enrollPlugins.status.noDownload')
+  expect(byTest('enroll-unavailable-note')?.textContent).toContain('courses.enrollPlugins.unavailableNote:1')
+  expect(byTest('enroll-download')?.textContent).toContain('courses.enrollPlugins.enrollAnyway')
+  ;(byTest('enroll-download') as HTMLElement).click()
+  await wrapper.vm.$nextTick()
+  expect(wrapper.emitted('continue')).toHaveLength(1)
+})
+
+it('promises no setup when the only missing plugin is unavailable', () => {
+  render([plugin('did:key:z6MkOther#gone', 0, false, false), plugin('Multiple Choice Question', 0, true)], false)
+  const text = body().textContent ?? ''
+  for (const key of ['bodySetup', 'bodyReady', 'bodyDownload']) expect(text).not.toContain(`courses.enrollPlugins.${key}`)
+  expect(byTest('enroll-unavailable-note')).not.toBeNull()
+})
+
+it('says "anyway" on both choices when a large download also waits for Wi-Fi', () => {
+  render([plugin('Code Editors', 25_100_000), plugin('did:key:z6MkOther#gone', 0, false, false)], true)
+  expect(byTest('enroll-on-wifi')?.textContent).toContain('courses.enrollPlugins.enrollAnywayOnWifi')
+  expect(byTest('enroll-download-now')?.textContent).toContain('courses.enrollPlugins.enrollAnywayDownloadNow')
+})
+
+it('reports the progress of the batch to assistive technology', async () => {
+  const wrapper = render([plugin('A', 0), plugin('B', 0)], false, { installing: true })
+  const bar = () => body().querySelector('[role=progressbar]')!
+  expect(bar().getAttribute('aria-label')).toBe('courses.enrollPlugins.progressLabel')
+  expect(bar().getAttribute('aria-valuemin')).toBe('0')
+  expect(bar().getAttribute('aria-valuemax')).toBe('100')
+  expect(bar().getAttribute('aria-valuenow')).toBe('0')
+  await wrapper.setProps({ progress: { A: { step: 'done', index: 1, total: 2 } } })
+  expect(bar().getAttribute('aria-valuenow')).toBe('50')
 })

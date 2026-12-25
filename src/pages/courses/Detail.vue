@@ -3,7 +3,6 @@ import { ref, onMounted, onUnmounted, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { listen } from '@tauri-apps/api/event'
-import type { UnlistenFn } from '@tauri-apps/api/event'
 import { usePhoneTopBar } from '@/composables/usePhoneTopBar'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { useProfiles } from '@/composables/useProfiles'
@@ -283,7 +282,17 @@ const requiredPlugins = ref<RequiredPlugin[]>([])
 const installing = ref(false)
 const installProgress = ref<Record<string, PluginProgress>>({})
 const installError = ref<string | null>(null)
-let unlistenProgress: UnlistenFn | null = null
+
+/** List again what the course needs, on the page and in the dialog. */
+async function refreshPlugins(courseId: string) {
+  try {
+    const plugins = await invoke<RequiredPlugin[]>('course_required_plugins', { courseId })
+    previewPlugins.value = plugins
+    requiredPlugins.value = plugins
+  } catch (e) {
+    console.warn('Could not refresh the course plugins:', e)
+  }
+}
 
 /** A first enrolment, or starting a finished run again. */
 async function startRun(): Promise<Enrollment> {
@@ -332,25 +341,30 @@ async function enroll() {
 
 async function confirmEnrollWithPlugins() {
   if (!course.value || installing.value) return
+  const courseId = course.value.id
   installing.value = true
   installError.value = null
   // A retry is a new batch, without what the last one finished.
   installProgress.value = {}
 
-  unlistenProgress = await listen<{ plugin_id: string } & PluginProgress>(
-    'plugin-install-progress',
-    (event) => {
-      const { plugin_id, step, index, total } = event.payload
-      installProgress.value = {
-        ...installProgress.value,
-        [plugin_id]: { step, index, total },
-      }
-    },
-  )
-
+  // Owned by this run alone, so closing the page meanwhile neither leaks the
+  // listener nor stops it twice.
+  let stopListening: (() => void) | null = null
   try {
+    stopListening = await listen<{ course_id: string; plugin_id: string } & PluginProgress>(
+      'plugin-install-progress',
+      (event) => {
+        const { course_id, plugin_id, step, index, total } = event.payload
+        // A deferred download can be installing another course's plugins.
+        if (course_id !== courseId) return
+        installProgress.value = {
+          ...installProgress.value,
+          [plugin_id]: { step, index, total },
+        }
+      },
+    )
     try {
-      await invoke('install_course_plugins', { courseId: course.value.id })
+      await invoke('install_course_plugins', { courseId })
     } catch (e) {
       // Enrolment never waits on a download: offline or short of space, each
       // activity says so and downloads once it can.
@@ -362,16 +376,11 @@ async function confirmEnrollWithPlugins() {
   } catch (e) {
     installError.value = String(e)
     console.error('Failed to install course plugins:', e)
-    // Some may have installed before the failure; list what is still missing.
-    requiredPlugins.value = await invoke<RequiredPlugin[]>('course_required_plugins', {
-      courseId: course.value.id,
-    }).catch(() => requiredPlugins.value)
   } finally {
+    stopListening?.()
+    // Also after a failure: some may have installed before it.
+    await refreshPlugins(courseId)
     installing.value = false
-    if (unlistenProgress) {
-      unlistenProgress()
-      unlistenProgress = null
-    }
   }
 }
 
@@ -431,7 +440,6 @@ function cancelEnroll() {
 
 onUnmounted(() => {
   disposed = true
-  if (unlistenProgress) unlistenProgress()
   if (copyTimer) clearTimeout(copyTimer)
   if (thumbnailUrl.value) URL.revokeObjectURL(thumbnailUrl.value)
 })
@@ -1008,9 +1016,11 @@ function elementTypeLabel(elementType: string): string {
                 >
                   {{ plugin.installed
                     ? $t('courses.detail.pluginInstalled')
-                    : plugin.size_bytes > 0
-                      ? $t('courses.detail.pluginDownloadNeeded')
-                      : $t('courses.enrollPlugins.status.noDownload') }}
+                    : !plugin.available
+                      ? $t('courses.enrollPlugins.status.unavailable')
+                      : plugin.size_bytes > 0
+                        ? $t('courses.detail.pluginDownloadNeeded')
+                        : $t('courses.enrollPlugins.status.noDownload') }}
                 </span>
               </div>
             </div>

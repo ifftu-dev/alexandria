@@ -51,8 +51,8 @@ afterEach(() => { mounted.splice(0).forEach(w => w.unmount()); vi.clearAllMocks(
 
 describe('course enrollment', () => {
   describe('with plugins', () => {
-    const plugin = (id: string, size_bytes: number, installed = false) =>
-      ({ plugin_id: id, min_version: '1.0.0', name: id, icon_path: null, scope: 'course', installed, size_bytes })
+    const plugin = (id: string, size_bytes: number, installed = false, available = true) =>
+      ({ plugin_id: id, min_version: '1.0.0', name: id, icon_path: null, scope: 'course', available, installed, size_bytes })
     const dialog = (w: ReturnType<typeof render>) => w.getComponent({ name: 'EnrollPluginDialog' })
     const calls = () => mocks.invoke.mock.calls.map(c => c[0])
     const enrollButton = (w: ReturnType<typeof render>) => w.findAll('button').find(b => b.text() === 'courses.detail.enroll')!
@@ -95,7 +95,7 @@ describe('course enrollment', () => {
       let report!: (e: { payload: unknown }) => void
       vi.mocked(listen).mockImplementation(async (_name, handler) => { report = handler as never; return () => {} })
       install = async () => {
-        report({ payload: { plugin_id: 'workout', step: 'done', index: 1, total: 2 } })
+        report({ payload: { course_id: course.id, plugin_id: 'workout', step: 'done', index: 1, total: 2 } })
         plugins = [plugin('chart', 0), plugin('workout', 0, true)]
         throw new Error('disk is read-only')
       }
@@ -107,6 +107,82 @@ describe('course enrollment', () => {
       install = () => new Promise(() => {})
       dialog(wrapper).vm.$emit('continue'); await flushPromises()
       expect(dialog(wrapper).props('progress')).toEqual({})
+    })
+
+    it('follows its own batch while another course installs a plugin they share', async () => {
+      plugins = [plugin('workout', 7_300_000), plugin('chart', 0)]
+      const { listen } = await import('@tauri-apps/api/event')
+      let send!: (e: { payload: unknown }) => void
+      vi.mocked(listen).mockImplementation(async (_name, handler) => { send = handler as never; return () => {} })
+      const report = (course_id: string, plugin_id: string, step: string, index: number, total: number) =>
+        send({ payload: { course_id, plugin_id, step, index, total } })
+      install = () => new Promise(() => {})
+      const wrapper = render(); await flushPromises()
+      await enrollButton(wrapper).trigger('click'); await flushPromises()
+      dialog(wrapper).vm.$emit('continue'); await flushPromises()
+
+      report('course-2', 'chart', 'installing', 1, 1)
+      report(course.id, 'workout', 'installing', 1, 2)
+      report('course-2', 'chart', 'done', 1, 1)
+      report('course-2', 'other', 'done', 3, 9)
+      await flushPromises()
+      expect(dialog(wrapper).props('progress')).toEqual({ workout: { step: 'installing', index: 1, total: 2 } })
+      report(course.id, 'workout', 'done', 1, 2)
+      report(course.id, 'chart', 'installing', 2, 2)
+      report('course-2', 'chart', 'failed', 1, 1)
+      await flushPromises()
+      expect(dialog(wrapper).props('progress')).toEqual({
+        workout: { step: 'done', index: 1, total: 2 }, chart: { step: 'installing', index: 2, total: 2 },
+      })
+    })
+
+    it('shows a plugin the app does not have, and asks before enrolling without it', async () => {
+      plugins = [plugin('gone', 0, false, false), plugin('mcq', 0, true)]
+      const wrapper = render(); await flushPromises()
+      expect(wrapper.text()).toContain('courses.enrollPlugins.status.unavailable')
+      expect(wrapper.text()).not.toContain('courses.enrollPlugins.status.noDownload')
+      await enrollButton(wrapper).trigger('click'); await flushPromises()
+      expect(dialog(wrapper).props('open')).toBe(true)
+      expect(calls()).not.toContain('enroll')
+      dialog(wrapper).vm.$emit('continue'); await flushPromises()
+      expect(calls()).toContain('enroll')
+    })
+
+    it('updates the plugin list on the page after setup, also when it stops halfway', async () => {
+      plugins = [plugin('workout', 7_300_000), plugin('chart', 0)]
+      install = async () => {
+        plugins = [plugin('chart', 0), plugin('workout', 0, true)]
+        throw new Error('disk is read-only')
+      }
+      const wrapper = render(); await flushPromises()
+      const count = (key: string) => wrapper.text().split(key).length - 1
+      expect(count('courses.detail.pluginInstalled')).toBe(0)
+      await enrollButton(wrapper).trigger('click'); await flushPromises()
+      dialog(wrapper).vm.$emit('continue'); await flushPromises()
+      expect(count('courses.detail.pluginInstalled')).toBe(1)
+
+      install = async () => { plugins = plugins.map(p => ({ ...p, installed: true })) }
+      dialog(wrapper).vm.$emit('continue'); await flushPromises()
+      expect(count('courses.detail.pluginInstalled')).toBe(2)
+      expect(wrapper.text()).not.toContain('courses.enrollPlugins.status.noDownload')
+    })
+
+    it.each(['before', 'after'])('stops listening exactly once when the page closes %s the listener starts', async (when) => {
+      plugins = [plugin('workout', 7_300_000)]
+      const { listen } = await import('@tauri-apps/api/event')
+      const unlisten = vi.fn()
+      let listening!: (stop: () => void) => void
+      vi.mocked(listen).mockImplementation(() => new Promise(resolve => { listening = resolve }))
+      let finish!: () => void
+      install = () => new Promise(resolve => { finish = resolve })
+      const wrapper = render(); await flushPromises()
+      await enrollButton(wrapper).trigger('click'); await flushPromises()
+      dialog(wrapper).vm.$emit('continue'); await flushPromises()
+      if (when === 'before') wrapper.unmount()
+      listening(unlisten); await flushPromises()
+      if (when === 'after') wrapper.unmount()
+      finish(); await flushPromises()
+      expect(unlisten).toHaveBeenCalledTimes(1)
     })
 
     it('does not say a plugin downloads when it needs no download', async () => {
@@ -171,7 +247,7 @@ describe('finished courses', () => {
           { id: 'old', course_id: course.id, status },
           { id: 'other', course_id: 'course-2', status: 'active' },
         ]
-        case 'course_required_plugins': return [{ plugin_id: 'p', min_version: '1.0.0', name: 'Chart Maker', installed: true, size_bytes: 0 }]
+        case 'course_required_plugins': return [{ plugin_id: 'p', min_version: '1.0.0', name: 'Chart Maker', available: true, installed: true, size_bytes: 0 }]
         case 'restart_course': return { id: args?.enrollmentId, course_id: course.id, status: 'active' }
         case 'leave_course': return { id: args?.enrollmentId, course_id: course.id, status: 'dropped' }
         default: return handler(command)
@@ -253,7 +329,7 @@ describe('course overview', () => {
     mocks.invoke.mockImplementation(async (command: string) => {
       switch (command) {
         case 'course_required_plugins':
-          return [{ plugin_id: 'p-1', min_version: '1.0.0', name: 'SQL Sandbox', installed: true, size_bytes: 0 }]
+          return [{ plugin_id: 'p-1', min_version: '1.0.0', name: 'SQL Sandbox', available: true, installed: true, size_bytes: 0 }]
         default:
           return handler(command)
       }
