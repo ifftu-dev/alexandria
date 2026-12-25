@@ -182,7 +182,7 @@ jobs:
           "${SIGNER}" verify "${RUNNER_TEMP}/slhdsa-preflight.txt"
           rm -f "${RUNNER_TEMP}/slhdsa-preflight.txt" "${RUNNER_TEMP}/slhdsa-preflight.txt.slhdsa.sig"
 
-      - name: Create or reuse draft release
+      - name: Create or reuse release
         if: inputs.mode == 'release'
         id: create
         env:
@@ -190,12 +190,9 @@ jobs:
         run: |
           set -euo pipefail
 
-          if gh release view "${RELEASE_TAG}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
-            gh release edit "${RELEASE_TAG}" \
-              --repo "${GITHUB_REPOSITORY}" \
-              --title "Alexandria ${RELEASE_TAG}" \
-              --draft
-          else
+          # Reuse an existing release as it is. Returning a published one to
+          # draft would take its plugin screen files and updates offline.
+          if ! gh release view "${RELEASE_TAG}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
             gh release create "${RELEASE_TAG}" \
               --repo "${GITHUB_REPOSITORY}" \
               --title "Alexandria ${RELEASE_TAG}" \
@@ -220,45 +217,19 @@ jobs:
           done
 
           if [ -z "${release_json}" ]; then
-            echo "Could not locate draft release for tag ${RELEASE_TAG}." >&2
+            echo "Could not locate the release for tag ${RELEASE_TAG}." >&2
             exit 1
           fi
 
           echo "id=$(echo "${release_json}" | jq -r .id)" >> "${GITHUB_OUTPUT}"
 
-  # Built-in plugin screens are downloaded by hash rather than shipped in the
-  # binary: publish each screen file as a release asset named by its BLAKE3
-  # hash, with the index beside it. Devices fetch
-  # `{plugin_file_origins entry}/{tag}/{hash}` (network profile).
   plugin-screens:
-    name: Publish plugin screen files
+    name: Plugin screens
     needs: prepare
     if: inputs.mode == 'release'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout alexandria
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          ref: ${{ env.BUILD_REF }}
-
-      - name: Setup Rust 1.91.0 (MSRV)
-        uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable
-        with:
-          toolchain: 1.91.0
-
-      - name: Stage screen files by hash and the public plugin index
-        run: |
-          cargo run --locked -p alexandria-plugin-screens -- \
-            stage plugins/builtin "${RUNNER_TEMP}/plugin-screens" --release "${RELEASE_TAG}"
-
-      - name: Upload screen files to the draft release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          gh release upload "${RELEASE_TAG}" "${RUNNER_TEMP}"/plugin-screens/* \
-            --repo "${GITHUB_REPOSITORY}" \
-            --clobber
+    uses: ./.github/workflows/plugin-screens.yml
+    with:
+      tag: ${{ inputs.tag }}
 
   build-macos:
     name: Build macOS (ARM64)
@@ -1524,6 +1495,7 @@ jobs:
     name: Finalize desktop release
     needs:
       - prepare
+      - plugin-screens
       - build-macos
       - build-linux-x64
       - build-linux-arm64
@@ -1533,6 +1505,7 @@ jobs:
       inputs.mode == 'release' &&
       inputs.sign_updater == true &&
       !cancelled() &&
+      needs.plugin-screens.result == 'success' &&
       (inputs.include_macos != true || needs.build-macos.result == 'success') &&
       (inputs.include_linux != true || needs.build-linux-x64.result == 'success') &&
       (inputs.include_windows != true || needs.build-windows.result == 'success')

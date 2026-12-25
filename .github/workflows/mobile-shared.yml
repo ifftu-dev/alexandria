@@ -149,8 +149,10 @@ jobs:
             exit 0
           fi
 
-          echo "mode=temporary" >> "${GITHUB_OUTPUT}"
-          echo "Android signing secrets are not fully configured; falling back to a temporary CI keystore for this alpha release." >&2
+          # The release is public while it builds, so its APK must carry the
+          # real signing key.
+          echo "Android releases require the ANDROID_KEYSTORE, ANDROID_KEYSTORE_PASSWORD and ANDROID_KEY_ALIAS secrets." >&2
+          exit 1
 
       - name: Validate Apple export secrets
         if: inputs.include_ios == true && inputs.ios_export_method != 'debugging'
@@ -292,30 +294,15 @@ jobs:
                        "certificate on the existing profile to make it ACTIVE.")
           PY
 
-      - name: Create or reuse draft release
+      - name: Create or reuse release
         if: inputs.mode == 'release'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          ANDROID_SIGNING_MODE: ${{ steps.android-signing.outputs.mode }}
-          INCLUDE_ANDROID: ${{ inputs.include_android }}
         run: |
           set -euo pipefail
 
-          if is_draft="$(gh release view "${RELEASE_TAG}" --repo "${GITHUB_REPOSITORY}" --json isDraft --jq .isDraft 2>/dev/null)"; then
-            if [ "${is_draft}" = "true" ]; then
-              gh release edit "${RELEASE_TAG}" \
-                --repo "${GITHUB_REPOSITORY}" \
-                --title "Alexandria ${RELEASE_TAG}"
-            else
-              # A published release stays published: leave it untouched and
-              # only upload assets. Its APK must carry the real signing key.
-              if [ "${INCLUDE_ANDROID}" = "true" ] && [ "${ANDROID_SIGNING_MODE}" != "secret" ]; then
-                echo "Release ${RELEASE_TAG} is published; Android uploads to it require the ANDROID_KEYSTORE, ANDROID_KEYSTORE_PASSWORD and ANDROID_KEY_ALIAS secrets." >&2
-                exit 1
-              fi
-              echo "Release ${RELEASE_TAG} is already published; leaving it as is and uploading assets only."
-            fi
-          else
+          # Reuse an existing release as it is, published or not.
+          if ! gh release view "${RELEASE_TAG}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
             gh release create "${RELEASE_TAG}" \
               --repo "${GITHUB_REPOSITORY}" \
               --title "Alexandria ${RELEASE_TAG}" \
@@ -324,10 +311,25 @@ jobs:
               --notes ""
           fi
 
+  # The store builds download their plugin screens from this release, so it
+  # must be public before either is uploaded to a store.
+  plugin-screens:
+    name: Plugin screens
+    needs: prepare
+    if: inputs.mode == 'release'
+    uses: ./.github/workflows/plugin-screens.yml
+    with:
+      tag: ${{ inputs.tag }}
+
   build-ios:
     name: Build iOS
-    needs: prepare
-    if: inputs.include_ios == true
+    needs: [prepare, plugin-screens]
+    # Validation runs skip plugin-screens, which would otherwise skip this job.
+    if: |
+      !cancelled() &&
+      inputs.include_ios == true &&
+      needs.prepare.result == 'success' &&
+      (inputs.mode != 'release' || needs.plugin-screens.result == 'success')
     # macos-15 (x86_64) ships Xcode 26.x as a non-default install
     # (alongside Xcode 16.x). We explicitly select 26.3 below.
     # The host architecture doesn't affect iOS bundle output — the
@@ -819,8 +821,13 @@ jobs:
 
   build-android:
     name: Build Android
-    needs: prepare
-    if: inputs.include_android == true
+    needs: [prepare, plugin-screens]
+    # Validation runs skip plugin-screens, which would otherwise skip this job.
+    if: |
+      !cancelled() &&
+      inputs.include_android == true &&
+      needs.prepare.result == 'success' &&
+      (inputs.mode != 'release' || needs.plugin-screens.result == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 150
     env:
@@ -1047,25 +1054,6 @@ jobs:
           storeFile=$VALIDATION_KEYSTORE
           EOF
 
-      - name: Create temporary Android release keystore
-        if: needs.prepare.outputs.android_signing_mode == 'temporary'
-        run: |
-          RELEASE_KEYSTORE="$RUNNER_TEMP/release.jks"
-          keytool -genkeypair \
-            -alias release \
-            -keystore "$RELEASE_KEYSTORE" \
-            -storepass android \
-            -keypass android \
-            -keyalg RSA \
-            -keysize 2048 \
-            -validity 3650 \
-            -dname "CN=Alexandria Release CI, OU=CI, O=Alexandria, L=CI, S=CI, C=US"
-          cat > alexandria/src-tauri/gen/android/keystore.properties <<EOF
-          password=android
-          keyAlias=release
-          storeFile=$RELEASE_KEYSTORE
-          EOF
-
       - name: Set Android API 28 toolchain
         run: |
           NDK_BIN="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
@@ -1222,7 +1210,7 @@ jobs:
             --repo "${GITHUB_REPOSITORY}"
 
       - name: Upload to Google Play (internal testing)
-        if: inputs.mode == 'release' && needs.prepare.outputs.android_signing_mode == 'secret'
+        if: inputs.mode == 'release'
         uses: r0adkll/upload-google-play@eb49699984a39f23558439581660aa6f088acfd6 # v1
         continue-on-error: true
         with:
