@@ -11,6 +11,8 @@ export type ChildAudience = 'shared' | 'guardian' | 'nobody'
 /** How a child's last seen shows, as their guardian set it. */
 export type ChildLastSeen = 'hidden' | LastSeenFormat
 export interface ChildRules { audience: ChildAudience, last_seen: ChildLastSeen }
+/** What holds for a child until a guardian picks: `ChildRules::default` in the backend. */
+export const RECOMMENDED_CHILD_RULES: Readonly<ChildRules> = { audience: 'guardian', last_seen: 'hidden' }
 
 /** Where dots can show; each person picks which of these show them. */
 export type PresencePlace = 'members' | 'chat' | 'tutoring' | 'team' | 'guardian' | 'discussions' | 'bylines' | 'search'
