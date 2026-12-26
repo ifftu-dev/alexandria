@@ -7,6 +7,20 @@ and this project loosely follows [Semantic Versioning](https://semver.org/spec/v
 
 ## [Unreleased]
 
+- **Black dark mode.** Dark mode now has a black background, with a choice of
+  dark style per device: Pitch (dark grey cards) or Full black (outlined cards).
+- **New setup and Personalization tabs.** Setup is redesigned and lets people
+  pick a picture, theme, highlight and text size before making a wallet.
+  Personalization in Settings is split into Look, Reading, Home, Navigation and
+  Shortcuts.
+- **Clearer plugin setup when enrolling.** A course whose plugins need no
+  download enrols without a dialog. A plugin this version cannot run says so.
+  Progress belongs to one course, and joining a course again reuses the grader
+  already compiled on the device. A plugin file damaged on disk is downloaded
+  again on install.
+- **Children's online status starts private.** Until a guardian chooses, only
+  the guardians of a supervised learner see their dot. Choices already made are
+  unchanged.
 - **Online status dots.** A green, amber or grey dot shows whether someone has
   Alexandria open now or when they were last seen. Each person chooses who
   sees their dot (everyone, people they share with, or nobody), how their last

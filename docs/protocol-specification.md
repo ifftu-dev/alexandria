@@ -1,7 +1,7 @@
 # Alexandria Protocol Specification
 
 Status: live
-Updated: 2026-12-20
+Updated: 2026-12-26
 Category: Standards Track
 
 ---
@@ -768,7 +768,7 @@ active link accepts them, and newer rules replace older. The guardian's device
 retries undelivered rules every 30 seconds. The learner's device sends under
 the narrowest rules across all its guardians (`nobody` < `guardian` <
 `shared`; `hidden` < `recently` < `roughly` < `exact`). Until any rules arrive
-it uses `shared` with `hidden`. `guardian` reaches only the learner's own
+it uses `guardian` with `hidden`. `guardian` reaches only the learner's own
 guardian links. A supervised learner never uses the presence topic.
 
 **Timing.** While on screen a device sends `open` every 45 seconds. A

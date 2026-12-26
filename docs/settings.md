@@ -1,7 +1,7 @@
 # App Settings
 
 Status: implemented
-Updated: 2026-12-21
+Updated: 2026-12-26
 
 Every user-controlled preference Alexandria has — theme, sidebar
 collapsed, keyboard shortcuts, sentinel toggles, video defaults,
@@ -161,14 +161,32 @@ These keys back the skill-graph surfaces and the reputation home surface (see
 | `learner.targets` | sync | json | `Goal[]` the user is working toward. Each goal carries `kind`, optional `source_key` / `source_url`, `resolution_provenance`, and `taxonomy_version` — resolved from the bundled `goal_templates` (exam/curriculum/job-role) or on-device job-description parsing. |
 | `identity.local_did` | device | string | Cached short-form `did:peer:4` of the active profile, written by `get_local_did`. Lets the swarm event loop (no keystore access) answer `graph-fetch` requests for its own owner. Internal — not user-facing. |
 
-## Accent colour
+## Personalization
 
-Choose the app highlight under **Settings → Personalization → Appearance &
-Accessibility → Accent colour**. The `ui.accent` setting syncs across devices.
-Indigo is the default. The other presets are Emerald, Amber, Rose, Sky,
-Violet, Lime (`#c0fc04`), Magenta (`#ea027e`), Electric blue
-(`#3601fb`), Orange (`#ff5500`) and Black (`#000000`). Black uses
-a near-white highlight in dark mode for contrast.
+**Settings → Personalization** has five tabs:
+
+| Tab | What it holds |
+|---|---|
+| **Look** | Language, theme, dark style, highlight, text size, density, contrast, transparency and motion |
+| **Reading** | How text lessons look, and the study notebook |
+| **Home** | Progress bar colour, Home widgets and workspaces |
+| **Navigation** | Where chat opens on a phone, and the menu layout |
+| **Shortcuts** | Keyboard and gestures |
+
+### Dark style
+
+Dark mode has a black background. `ui.dark_depth` sets how cards stand out from
+it on this device: `pitch` (**Pitch**, the default) gives them a dark grey fill,
+and `black` (**Full black**) keeps them black with a thin outline. Light mode
+ignores it.
+
+### Highlight
+
+`ui.accent` sets the app highlight and syncs across devices. Indigo is the
+default. The other presets are Emerald, Amber, Rose, Sky, Violet, Lime
+(`#c0fe04`), Magenta (`#ea027e`), Electric blue (`#3f01fb`), Orange (`#ff5c00`)
+and Black (`#000000`). Black uses a near-white highlight in dark mode for
+contrast.
 
 ## Home and navigation
 
@@ -196,8 +214,8 @@ apply without restarting the app.
 
 | Key | Scope | Kind | Default | Use |
 |---|---|---|---|---|
-| `ui.cover_progress_color` | sync | string | `gold` | `gold` or `accent`: the progress bar along a course or tutorial cover. **Appearance & Accessibility → Progress bar colour**. |
-| `ui.chat_entry` | sync | string | `tab` | Where chat opens on a phone: `tab` (a raised Ask tab in the learner tab bar; instructors and parents get the floating button instead), `search`, `floating` or `hidden`. `hidden` also removes the chat button on desktop but keeps the lesson player's own chat button. **Appearance & Accessibility → Ask on a phone**. |
+| `ui.cover_progress_color` | sync | string | `gold` | `gold` or `accent`: the progress bar along a course or tutorial cover. **Personalization → Home**. |
+| `ui.chat_entry` | sync | string | `tab` | Where chat opens on a phone: `tab` (a raised Ask tab in the learner tab bar; instructors and parents get the floating button instead), `search`, `floating` or `hidden`. `hidden` also removes the chat button on desktop but keeps the lesson player's own chat button. **Personalization → Navigation**. |
 
 The display choices and card layouts accept only the listed values.
 

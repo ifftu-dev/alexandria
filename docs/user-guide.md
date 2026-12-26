@@ -1,7 +1,7 @@
 # User guide: profiles, onboarding and your data
 
 Status: live
-Updated: 2026-12-20
+Updated: 2026-12-26
 
 How to set up Alexandria for the first time, share a device between several
 people, and find or remove your data. How profiles are isolated internally is
@@ -12,27 +12,29 @@ in [multi-user profiles](multi-user-profiles.md).
 
 ## First-time onboarding
 
-1. Launch the app. You see the onboarding screen.
-2. Everyone is a **learner**. Add **Instructor** and/or **Parent/Guardian** if
-   they apply; you can change this later in Settings.
-3. Give a **birthdate**. It stays on the device and is never published. If you
-   are under 18 you will be asked to invite a guardian at the end.
-4. Pick a profile name / username. It is shown on the profile picker and can
-   be renamed.
-5. Set a **wallet password**. It locks this wallet (the profile's vault) on
-   the device.
-6. A 24-word BIP-39 recovery phrase is generated (CIP-1852 derivation), and
+1. Launch the app and choose **Get started**, or **I have a recovery phrase**
+   to restore a wallet you already have.
+2. **About you**: give your name, birthdate and a public username. The birthdate
+   stays on the device and is never published. If you are under 18 you will be
+   asked to invite a guardian at the end. Everyone is a **learner**; add
+   **Teach** or **Guide a child** if they apply. You can change these later in
+   Settings.
+3. **Make it yours**: pick a picture, theme, highlight and text size. You can
+   change them later in Settings.
+4. Set a **wallet password** of at least 12 characters. It locks this wallet
+   (the profile's vault) on the device.
+5. A 24-word BIP-39 recovery phrase is generated (CIP-1852 derivation), and
    payment and stake addresses are derived (preprod testnet).
-7. **Back up the recovery phrase.** It is the identity and wallet for this
+6. **Back up the recovery phrase.** It is the identity and wallet for this
    profile.
-8. Learners then reach **Goals and skills**, one optional step. Pick goals
+7. Learners then reach **Goals and skills**, one optional step. Pick goals
    (exams, jobs, school subjects or topics; search, filter or take a
    suggestion; a job description can still be pasted). Below the goals, add what
    you already know: a resume, transcript or certificate is read on the
    device, or pick skills by hand. Picked skills are self-reported until an
    assessment verifies them. Under-13s see school, exam and topic goals,
    tap-to-pick skills and a report card option.
-9. The P2P node starts and connects to the network.
+8. The P2P node starts and connects to the network.
 
 What happens next depends on your roles:
 
@@ -91,8 +93,9 @@ Home's header has a **+ New** menu (a bottom sheet on phones) and a gear for
 sidebar; the arrow folds it.
 
 On a phone, the switch beside **Courses** shows the cards side by side or
-stacked. The progress bar colour and where chat opens on a phone are under
-**Settings → Appearance & Accessibility** (see [settings](settings.md#home-and-phone-navigation-keys)).
+stacked. In **Settings → Personalization**, the progress bar colour is on the
+**Home** tab and where chat opens on a phone is on the **Navigation** tab (see
+[settings](settings.md#home-and-navigation)).
 
 ## My notebook
 
@@ -163,15 +166,16 @@ The learner tour has a stop, **Your online dot**, with the same choices.
 A supervised learner's online status follows their guardians' choices, not
 their own. Open the child's page and its **Privacy** tab:
 
-- **Who sees their dot**: **Classmates, teachers and you** (recommended),
-  **Only you** or **Nobody**. **Everyone** is not offered for children.
+- **Who sees their dot**: **Classmates, teachers and you**, **Only you**
+  (recommended, and what holds until you choose) or **Nobody**. **Everyone** is
+  not offered for children.
 - **How their last seen shows**: **Hidden** (recommended, so the last seen is
   hidden by default), **Roughly**, **Just "recently"** or **Exact time**. The
   green dot still shows while they are here.
 
 The child page header shows the child's dot and a line such as "Status:
-Classmates, teachers and you · Hidden last seen"; **Change** opens the Privacy
-tab. With more than one guardian, the narrowest choice of each guardian holds.
+Only you · Hidden last seen"; **Change** opens the Privacy tab. With more than
+one guardian, the narrowest choice of each guardian holds.
 
 The guardian tour has a stop, **Your children's online dot**. With several
 children, **Same for all children** sets one choice for all of them; turn it
