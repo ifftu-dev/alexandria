@@ -289,6 +289,14 @@
       "backup": "Nothing is backed up to a cloud. Back up from Settings before you change devices.",
       "again": "Find this again in Help.",
       "done": "Got it"
+    },
+    "offer": {
+      "title": "Want a quick tour?",
+      "learner": "Where things are, and who sees when you're online.",
+      "instructor": "Where your courses, inbox and classes are.",
+      "guardian": "Where children, plans and alerts are, and who sees when they're online.",
+      "start": "Show me",
+      "later": "No thanks"
     }
   },
   "byline": {
@@ -352,5 +360,16 @@
       "evaluate": "Critique approaches and defend technical judgments.",
       "create": "Design original systems, proofs, or new solutions."
     }
+  },
+  "statusBadge": {
+    "draft": "Draft",
+    "published": "Published",
+    "archived": "Archived",
+    "active": "Active",
+    "completed": "Completed",
+    "dropped": "Dropped",
+    "pending": "Pending",
+    "reviewing": "In review",
+    "failed": "Failed"
   }
 }

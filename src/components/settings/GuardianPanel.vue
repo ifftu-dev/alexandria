@@ -6,6 +6,7 @@
 //   can see. Adults can unlink; minors cannot (the backend refuses too — this
 //   mirrors that honestly).
 // - Individual approvals & revocation: no blanket grants exist.
+import { formatDateTime } from '@/utils/formatDateTime'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ActivationTracker from '@/components/guardian/ActivationTracker.vue'
@@ -219,7 +220,7 @@ async function generateInvite() {
       <template #actions="{ adult }">
         <p class="text-xs text-muted-foreground">
           {{ $t('settings.guardian.linked', { date: adult.created_at.slice(0, 10) }) }}
-          <template v-if="adult.last_sync_at"> {{ $t('settings.guardian.lastSynced', { date: adult.last_sync_at.slice(0, 16) }) }}</template>
+          <template v-if="adult.last_sync_at"> {{ $t('settings.guardian.lastSynced', { date: formatDateTime(adult.last_sync_at, $i18n.locale) }) }}</template>
         </p>
         <AppButton v-if="!isMinor" variant="danger" size="xs" :loading="revokingId === adult.id" @click="unlink(adult.id)">
           {{ $t('settings.guardian.unlink') }}

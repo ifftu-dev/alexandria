@@ -1,6 +1,6 @@
 <script setup lang="ts">
 interface Props {
-  variant?: 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger' | 'governance'
+  variant?: 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger' | 'danger-quiet' | 'governance'
   size?: 'xs' | 'sm' | 'md' | 'lg'
   loading?: boolean
   disabled?: boolean

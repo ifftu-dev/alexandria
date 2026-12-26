@@ -74,7 +74,7 @@ async function openPasted() {
   <div class="mx-auto max-w-6xl space-y-4" data-testid="opportunities-page">
     <header class="flex flex-wrap items-end justify-between gap-3">
       <div class="min-w-0">
-        <h1 class="text-xl font-bold text-foreground">{{ t('opportunities.list.title') }}</h1>
+        <h1 class="page-title">{{ t('opportunities.list.title') }}</h1>
         <p class="mt-1 text-sm text-muted-foreground">{{ t('opportunities.list.subtitle') }}</p>
       </div>
       <div v-if="phase === 'ready' && items.length" class="flex flex-wrap gap-2">

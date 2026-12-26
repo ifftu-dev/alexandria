@@ -330,9 +330,9 @@ onBeforeUnmount(() => {
           {{ lastGaze.occluded ? $t('sentinel.debug.pillNoFace') : lastGaze.onScreen ? $t('sentinel.debug.pillOnScreen') : $t('sentinel.debug.pillOffScreen') }}
         </span>
       </div>
-      <p v-if="camError" class="px-3 py-1 text-[11px] text-red-500">{{ camError }}</p>
+      <p v-if="camError" class="px-3 py-1 text-[11px] text-error">{{ camError }}</p>
 
-      <p v-if="inferenceError" role="alert" class="px-3 py-1 text-[11px] text-red-500">{{ inferenceError }}</p>
+      <p v-if="inferenceError" role="alert" class="px-3 py-1 text-[11px] text-error">{{ inferenceError }}</p>
 
       <!-- Readout — full tracked signal set -->
       <div class="min-h-0 max-h-[46vh] overflow-y-auto px-3 py-2">
@@ -340,7 +340,7 @@ onBeforeUnmount(() => {
           <!-- Outcome -->
           <p class="col-span-2 mt-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground/70">{{ $t('sentinel.debug.sectionOutcome') }}</p>
           <span class="text-muted-foreground">{{ $t('sentinel.debug.rowSession') }}</span>
-          <span class="text-end font-mono" :class="debug.suspended ? 'text-red-500' : debug.active ? 'text-emerald-500' : 'text-muted-foreground'">{{ debug.suspended ? $t('sentinel.debug.valSuspended') : debug.active ? $t('sentinel.debug.valActive') : $t('sentinel.debug.valIdle') }}</span>
+          <span class="text-end font-mono" :class="debug.suspended ? 'text-error' : debug.active ? 'text-emerald-500' : 'text-muted-foreground'">{{ debug.suspended ? $t('sentinel.debug.valSuspended') : debug.active ? $t('sentinel.debug.valActive') : $t('sentinel.debug.valIdle') }}</span>
           <span class="text-muted-foreground">{{ $t('sentinel.debug.rowIntegrity') }}</span>
           <span class="text-end font-mono text-foreground">{{ debug.active ? pct(debug.integrity) : '—' }}</span>
           <span class="text-muted-foreground">{{ $t('sentinel.debug.rowConsistency') }}</span>
@@ -360,7 +360,7 @@ onBeforeUnmount(() => {
           <span class="text-muted-foreground">{{ $t('sentinel.debug.rowConsistency') }}</span>
           <span class="text-end font-mono text-foreground">{{ fmt(debug.lastSnapshot?.mouse_score) }}</span>
           <span class="text-muted-foreground">{{ $t('sentinel.debug.rowHumanLike') }}</span>
-          <span class="text-end font-mono" :class="humanLikely === false ? 'text-red-500' : 'text-foreground'">{{ yn(humanLikely) }}</span>
+          <span class="text-end font-mono" :class="humanLikely === false ? 'text-error' : 'text-foreground'">{{ yn(humanLikely) }}</span>
           <span class="text-muted-foreground">{{ $t('sentinel.debug.rowPointsBuffer') }}</span>
           <span class="text-end font-mono text-foreground">{{ debug.mouseBufferLen }}</span>
 
@@ -378,32 +378,32 @@ onBeforeUnmount(() => {
           <span class="text-muted-foreground">{{ $t('sentinel.debug.rowUnfocused') }}</span>
           <span class="text-end font-mono text-foreground">{{ Math.round((debug.features?.focus.unfocused_ms ?? 0) / 1000) }}s</span>
           <span class="text-muted-foreground">{{ $t('sentinel.debug.rowEnvChanged') }}</span>
-          <span class="text-end font-mono" :class="debug.features?.focus.environment_changed ? 'text-red-500' : 'text-foreground'">{{ yn(debug.features?.focus.environment_changed) }}</span>
+          <span class="text-end font-mono" :class="debug.features?.focus.environment_changed ? 'text-error' : 'text-foreground'">{{ yn(debug.features?.focus.environment_changed) }}</span>
           <span class="text-muted-foreground">{{ $t('sentinel.debug.rowAppFocusLost') }}</span>
-          <span class="text-end font-mono" :class="debug.appFocusLostCount ? 'text-red-500' : 'text-foreground'">{{ debug.appFocusLostCount }}× / {{ Math.round(debug.appFocusLostMs / 1000) }}s</span>
+          <span class="text-end font-mono" :class="debug.appFocusLostCount ? 'text-error' : 'text-foreground'">{{ debug.appFocusLostCount }}× / {{ Math.round(debug.appFocusLostMs / 1000) }}s</span>
           <span class="text-muted-foreground">{{ $t('sentinel.debug.rowSwitchedTo') }}</span>
           <span class="text-end font-mono text-foreground truncate">{{ debug.lastApp || '—' }}</span>
           <span class="text-muted-foreground">{{ $t('sentinel.debug.rowDisplays') }}</span>
-          <span class="text-end font-mono truncate" :class="debug.splitScreen || debug.screenCaptured || debug.displayChanges ? 'text-red-500' : 'text-foreground'">{{ displaySummary }}</span>
+          <span class="text-end font-mono truncate" :class="debug.splitScreen || debug.screenCaptured || debug.displayChanges ? 'text-error' : 'text-foreground'">{{ displaySummary }}</span>
           <span class="text-muted-foreground">{{ $t('sentinel.debug.rowAndroidEnv') }}</span>
-          <span class="text-end font-mono truncate" :title="androidEnvSummary" :class="debug.androidEnvSource && (debug.obscuredTouches || debug.adbEnabled || debug.foreignAccessibility?.length) ? 'text-red-500' : 'text-foreground'">{{ androidEnvSummary }}</span>
+          <span class="text-end font-mono truncate" :title="androidEnvSummary" :class="debug.androidEnvSource && (debug.obscuredTouches || debug.adbEnabled || debug.foreignAccessibility?.length) ? 'text-error' : 'text-foreground'">{{ androidEnvSummary }}</span>
           <span class="text-muted-foreground">{{ $t('sentinel.debug.rowOverlays') }}</span>
-          <span class="text-end font-mono truncate" :title="overlaySummary" :class="debug.overlaySuspicious?.length ? 'text-red-500' : 'text-foreground'">{{ overlaySummary }}</span>
+          <span class="text-end font-mono truncate" :title="overlaySummary" :class="debug.overlaySuspicious?.length ? 'text-error' : 'text-foreground'">{{ overlaySummary }}</span>
           <span class="text-muted-foreground">{{ $t('sentinel.debug.rowProcesses') }}</span>
-          <span class="text-end font-mono truncate" :title="processSummary" :class="debug.watchedProcesses?.length ? 'text-red-500' : 'text-foreground'">{{ processSummary }}</span>
+          <span class="text-end font-mono truncate" :title="processSummary" :class="debug.watchedProcesses?.length ? 'text-error' : 'text-foreground'">{{ processSummary }}</span>
           <span class="text-muted-foreground">{{ $t('sentinel.debug.rowHotkeys') }}</span>
-          <span class="text-end font-mono truncate" :title="hotkeySummary" :class="debug.phantomHotkeys?.length ? 'text-red-500' : 'text-foreground'">{{ hotkeySummary }}</span>
+          <span class="text-end font-mono truncate" :title="hotkeySummary" :class="debug.phantomHotkeys?.length ? 'text-error' : 'text-foreground'">{{ hotkeySummary }}</span>
 
           <!-- Camera -->
           <p class="col-span-2 mt-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground/70">{{ $t('sentinel.debug.sectionCamera') }}</p>
           <span class="text-muted-foreground">{{ $t('sentinel.debug.rowFaces') }}</span>
           <span class="text-end font-mono text-foreground">{{ lastDetections.length }}</span>
           <span class="text-muted-foreground">{{ $t('sentinel.debug.rowCameraDevice') }}</span>
-          <span class="text-end font-mono truncate" :class="debug.cameraDeviceVirtual ? 'text-red-500' : 'text-foreground'">{{ debug.cameraDeviceLabel || '—' }}{{ debug.cameraDeviceVirtual ? ' (virtual)' : '' }}</span>
+          <span class="text-end font-mono truncate" :class="debug.cameraDeviceVirtual ? 'text-error' : 'text-foreground'">{{ debug.cameraDeviceLabel || '—' }}{{ debug.cameraDeviceVirtual ? ' (virtual)' : '' }}</span>
           <span class="text-muted-foreground">{{ $t('sentinel.debug.rowAttestation') }}</span>
           <span class="text-end font-mono" :class="debug.attestation === 'device_attested' ? 'text-emerald-500' : 'text-foreground'">{{ debug.attestation || '—' }}</span>
           <span class="text-muted-foreground">{{ $t('sentinel.debug.rowLiveness') }}</span>
-          <span class="text-end font-mono" :class="debug.sessionLivenessSpoof ? 'text-red-500' : 'text-foreground'">{{ debug.sessionLivenessRealProb == null ? '—' : `${fmt(debug.sessionLivenessRealProb)}${debug.livenessSpoofRatio != null ? ` · ${Math.round(debug.livenessSpoofRatio * 100)}% spoof` : ''}` }}</span>
+          <span class="text-end font-mono" :class="debug.sessionLivenessSpoof ? 'text-error' : 'text-foreground'">{{ debug.sessionLivenessRealProb == null ? '—' : `${fmt(debug.sessionLivenessRealProb)}${debug.livenessSpoofRatio != null ? ` · ${Math.round(debug.livenessSpoofRatio * 100)}% spoof` : ''}` }}</span>
           <span class="text-muted-foreground">{{ $t('sentinel.debug.rowFacePresent') }}</span>
           <span class="text-end font-mono text-foreground">{{ yn(debug.features?.camera?.face_present) }}</span>
           <span class="text-muted-foreground">{{ $t('sentinel.debug.rowFaceConsistency') }}</span>

@@ -92,7 +92,10 @@
     "colAvgScore": "平均分",
     "colTimeSpent": "花费时间",
     "colLastActivity": "最近活动",
-    "localLearner": "本地学习者"
+    "localLearner": "本地学习者",
+    "unnamedLearner": "学习者 {code}",
+    "noName": "此设备上没有这位学习者的姓名。",
+    "learnerId": "学习者 ID"
   },
   "inbox": {
     "title": "收件箱",

@@ -22,7 +22,7 @@ async function confirm() {
 </script>
 <template>
   <div class="mx-auto max-w-6xl">
-    <router-link to="/community" class="mb-3 inline-flex items-center gap-2 text-xs text-muted-foreground hover:text-foreground"><span class="rtl:-scale-x-100" aria-hidden="true">←</span> {{ $t('nav.primary.community') }}</router-link>
+    <router-link to="/community" class="page-back mb-3 inline-flex items-center gap-2 text-xs text-muted-foreground hover:text-foreground"><span class="rtl:-scale-x-100" aria-hidden="true">←</span> {{ $t('nav.primary.community') }}</router-link>
     <template v-if="view?.active">
       <h1 class="flex items-center gap-2 text-xl font-bold sm:text-2xl">{{ $t('governance.council.title') }} <DemoChip /></h1>
       <p class="mt-1 text-sm text-muted-foreground">{{ $t('governance.council.intro', { count: members.length, needed: view.needed }) }}</p>

@@ -228,7 +228,7 @@ async function goalSkill(skill: SkillInfo) {
   <div>
     <!-- Header -->
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3" :class="{ 'max-sm:mb-0': activeTab === 'graph' }">
-      <h1 class="text-foreground [font-family:Georgia,serif] max-sm:sr-only sm:text-3xl">{{ $t('nav.primary.skillsAndCredentials') }}</h1>
+      <h1 class="page-title">{{ $t('nav.primary.skillsAndCredentials') }}</h1>
       <div class="flex gap-2 max-sm:w-full" :class="{ 'max-sm:hidden': activeTab === 'graph' }">
         <AppButton
           variant="outline"

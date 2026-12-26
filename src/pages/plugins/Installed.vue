@@ -15,7 +15,7 @@ import { ref, onMounted, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { useDisplayNames } from '@/composables/useDisplayNames'
-import { AppButton, AppInput, AppSpinner, AppAlert, EmptyState, AppBadge } from '@/components/ui'
+import { AppButton, AppInput, AppSpinner, AppAlert, EmptyState, AppBadge, ConfirmDialog } from '@/components/ui'
 import type {
   InstalledPlugin,
   PluginManifest,
@@ -25,7 +25,7 @@ import type {
 
 const { t } = useI18n()
 const { invoke } = useLocalApi()
-const { displayName, ensureNames } = useDisplayNames()
+const { displayName, hasName, ensureNames } = useDisplayNames()
 
 const plugins = ref<InstalledPlugin[]>([])
 const loading = ref(true)
@@ -106,11 +106,10 @@ async function toggleExpand(cid: string, pluginId: string) {
   }
 }
 
-async function uninstall(cid: string, name: string) {
-  // eslint-disable-next-line no-alert
-  if (!confirm(t('plugins.installed.uninstallConfirm', { name }))) {
-    return
-  }
+const removing = ref<InstalledPlugin | null>(null)
+
+async function uninstall(cid: string) {
+  removing.value = null
   try {
     await invoke('plugin_uninstall', { pluginCid: cid })
     if (expandedCid.value === cid) {
@@ -145,9 +144,9 @@ function shortCid(cid: string): string {
 </script>
 
 <template>
-  <div class="mx-auto max-w-3xl px-4 py-6 md:px-6 md:py-8">
+  <div class="mx-auto max-w-3xl">
     <header class="mb-6">
-      <h1 class="text-2xl font-bold text-foreground">{{ $t('plugins.installed.title') }}</h1>
+      <h1 class="page-title">{{ $t('plugins.installed.title') }}</h1>
       <p class="mt-1 text-sm text-muted-foreground">
         {{ $t('plugins.installed.intro') }}
       </p>
@@ -199,16 +198,16 @@ function shortCid(cid: string): string {
           :key="p.plugin_cid"
           class="rounded-xl border border-border bg-card/40"
         >
-          <div class="flex items-start justify-between gap-3 p-4">
-            <div class="min-w-0 flex-1">
+          <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 p-4">
+            <div class="min-w-40 flex-1">
               <div class="flex flex-wrap items-center gap-2">
                 <h3 class="text-sm font-semibold text-foreground">{{ p.name }}</h3>
                 <AppBadge variant="secondary">v{{ p.version }}</AppBadge>
-                <AppBadge variant="secondary">{{ p.source }}</AppBadge>
+                <AppBadge variant="secondary">{{ $t(`plugins.source.${p.source}`) }}</AppBadge>
               </div>
               <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
-                <span>{{ $t('plugins.meta.author') }}: {{ displayName(p.author_did) }}</span>
-                <span>{{ $t('plugins.meta.installed') }}: {{ new Date(p.installed_at).toLocaleString() }}</span>
+                <span v-if="hasName(p.author_did)">{{ $t('plugins.meta.author') }}: {{ displayName(p.author_did) }}</span>
+                <span v-if="p.source !== 'builtin'">{{ $t('plugins.meta.installed') }}: {{ new Date(p.installed_at).toLocaleDateString($i18n.locale, { dateStyle: 'medium' }) }}</span>
                 <details>
                   <summary class="cursor-pointer">{{ $t('common.advanced.toggle') }}</summary>
                   <span>{{ $t('plugins.meta.contentId') }}: <code class="font-mono">{{ shortCid(p.plugin_cid) }}</code></span>
@@ -219,7 +218,7 @@ function shortCid(cid: string): string {
               <AppButton size="sm" variant="ghost" @click="toggleExpand(p.plugin_cid, p.plugin_id)">
                 {{ expandedCid === p.plugin_cid ? $t('plugins.installed.actions.hide') : $t('plugins.installed.actions.details') }}
               </AppButton>
-              <AppButton size="sm" variant="danger" @click="uninstall(p.plugin_cid, p.name)">
+              <AppButton v-if="p.source !== 'builtin'" size="sm" variant="danger-quiet" @click="removing = p">
                 {{ $t('common.actions.remove') }}
               </AppButton>
             </div>
@@ -291,5 +290,15 @@ function shortCid(cid: string): string {
         </li>
       </ul>
     </section>
+
+    <ConfirmDialog
+      :open="removing !== null"
+      :title="$t('common.actions.remove')"
+      :message="$t('plugins.installed.uninstallConfirm', { name: removing?.name ?? '' })"
+      :confirm-label="$t('common.actions.remove')"
+      confirm-variant="danger"
+      @confirm="removing && uninstall(removing.plugin_cid)"
+      @cancel="removing = null"
+    />
   </div>
 </template>

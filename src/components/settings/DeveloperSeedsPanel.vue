@@ -112,7 +112,7 @@ async function reset() {
         </template>
       </header>
 
-      <p v-if="error" role="alert" class="rounded-xl border border-red-500/30 bg-red-500/5 p-3 text-sm text-red-500">{{ error }}</p>
+      <p v-if="error" role="alert" class="rounded-xl border border-red-500/30 bg-red-500/5 p-3 text-sm text-error">{{ error }}</p>
       <div v-if="results.length" role="status" class="rounded-xl border border-border p-4 space-y-3">
         <p class="text-sm font-semibold">{{ resultCounts.added }} added · {{ resultCounts.kept }} kept · {{ resultCounts.failed }} failed<span v-if="resultCounts.removed"> · {{ resultCounts.removed }} removed</span></p>
         <details :open="resultCounts.failed > 0">
@@ -120,7 +120,7 @@ async function reset() {
           <ul class="mt-2 divide-y divide-border text-sm">
             <li v-for="r in results" :key="r.id" class="py-3 space-y-1">
               <div class="flex items-start justify-between gap-3"><span>{{ title(r.id) }}</span><span class="shrink-0 text-muted-foreground">{{ r.status }}</span></div>
-              <p v-if="r.error" :class="r.status === 'failed' ? 'text-red-500' : 'text-muted-foreground'">{{ r.error }}</p>
+              <p v-if="r.error" :class="r.status === 'failed' ? 'text-error' : 'text-muted-foreground'">{{ r.error }}</p>
               <router-link v-if="draftKey(r.id) && (r.status === 'added' || r.status === 'kept')" :to="{ path: '/discussions/new', query: { seedDraft: draftKey(r.id) } }" class="inline-flex min-h-11 items-center text-primary underline">Open draft</router-link>
             </li>
           </ul>
@@ -152,7 +152,7 @@ async function reset() {
         </details>
         <ul class="divide-y divide-border rounded-xl border border-border px-4">
           <li v-for="r in resetReview.resources" :key="r.id" class="py-3 text-sm">
-            <div class="flex items-start justify-between gap-3"><span class="font-medium">{{ r.title }}</span><span :class="r.can_reset ? 'text-red-500' : 'text-muted-foreground'">{{ r.can_reset ? 'Remove' : 'Keep' }}</span></div>
+            <div class="flex items-start justify-between gap-3"><span class="font-medium">{{ r.title }}</span><span :class="r.can_reset ? 'text-error' : 'text-muted-foreground'">{{ r.can_reset ? 'Remove' : 'Keep' }}</span></div>
             <p v-if="r.reason" class="mt-1 text-muted-foreground">{{ r.reason }}</p>
             <ul v-else class="mt-2 space-y-1 text-muted-foreground"><li v-for="effect in r.effects" :key="effect.label">{{ effect.count }} × {{ effect.label }}</li></ul>
           </li>
@@ -220,7 +220,7 @@ async function reset() {
       </template>
     </footer>
   </section>
-  <p v-else-if="error" role="alert" class="py-4 text-red-500">{{ error }}</p>
+  <p v-else-if="error" role="alert" class="py-4 text-error">{{ error }}</p>
 </template>
 
 <style scoped>

@@ -699,7 +699,7 @@ async function loadMySubmissions() {
               <h3 class="truncate text-base font-semibold text-foreground">{{ p.name }}</h3>
               <div class="mt-1 flex flex-wrap items-center gap-1.5">
                 <AppBadge variant="secondary">v{{ p.version }}</AppBadge>
-                <AppBadge variant="secondary">{{ p.source }}</AppBadge>
+                <AppBadge variant="secondary">{{ $t(`plugins.source.${p.source}`) }}</AppBadge>
                 <AppBadge v-if="!p.enabled" variant="warning">{{ $t('settings.plugins.disabled') }}</AppBadge>
                 <AppBadge v-if="safeMode && isCommunityPlugin(p)" variant="warning" data-testid="plugin-safe-mode-paused">
                   {{ t('plugins.safeMode.pausedBySafeMode') }}

@@ -33,7 +33,9 @@
     "noClassroomsDescription": "Classes your child joins appear here.",
     "unnamedClassroom": "Class",
     "roleJoined": "{role} · joined {date}",
-    "tabPrivacy": "Privacy"
+    "tabPrivacy": "Privacy",
+    "manageLink": "Manage link",
+    "manageLinkBody": "Unlinking stops shared updates. Your child then needs another guardian to accept a new invite."
   },
   "requests": {
     "title": "Requests",

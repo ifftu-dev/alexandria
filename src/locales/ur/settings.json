@@ -556,7 +556,23 @@
       "search": "تلاش کے اندر",
       "floating": "تیرتا ہوا بٹن",
       "hidden": "چھپا ہوا"
-    }
+    },
+    "highlightLabel": "نمایاں رنگ",
+    "depthLabel": "گہرے تھیم کا انداز",
+    "depthPitch": "تقریباً سیاہ",
+    "depthBlack": "مکمل سیاہ",
+    "sight": "دیکھنے میں آسان",
+    "progressShort": "سرورق پر پیش رفت",
+    "tabs": {
+      "label": "ذاتی بندش",
+      "look": "ظاہری شکل",
+      "reading": "مطالعہ",
+      "home": "ہوم",
+      "navigation": "نیویگیشن",
+      "shortcuts": "شارٹ کٹس"
+    },
+    "syncedShort": "آپ کے تمام آلات",
+    "deviceShort": "صرف یہ آلہ"
   },
   "dashboard": {
     "title": "ہوم ڈیش بورڈ",

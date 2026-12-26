@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { THEMES, horizontalOverflow, openShell } from './appShellHelpers'
+import { THEMES, horizontalOverflow, navigateShell, openShell } from './appShellHelpers'
 
 // Online status dots: the Settings card (own and supervised), the learner and
 // guardian tour stops, the child page's Privacy tab, and the dots beside
@@ -82,11 +82,22 @@ test('a supervised learner sees their guardian’s choices, locked, and still pi
   await shot(page, 'settings-child-phone')
 
   await page.goto(page.url().replace('&pChildAudience=guardian&pChildSeen=roughly', ''))
-  await expect(page.getByTestId('presence-child-locked')).toContainText('Classmates, teachers and Priya can see when you’re on Alexandria.')
+  await expect(page.getByTestId('presence-child-locked')).toContainText('Only Priya can see when you’re on Alexandria.')
   await expect(page.getByTestId('presence-child-locked')).toContainText('Your last seen is hidden.')
 })
 
+/** What the backend holds for the online status settings. */
+const saved = (page: Page) => page.evaluate(async () => {
+  const { invoke } = (window as unknown as { __TAURI_INTERNALS__: { invoke: (command: string) => Promise<{ key: string, current_value: string }[]> } }).__TAURI_INTERNALS__
+  return Object.fromEntries((await invoke('list_settings')).filter(entry => entry.key.startsWith('presence.')).map(entry => [entry.key.slice(9), entry.current_value]))
+})
+const savedChild = (page: Page, linkId: string) => page.evaluate(id =>
+  (window as unknown as { __TAURI_INTERNALS__: { invoke: (command: string, args: unknown) => Promise<unknown> } }).__TAURI_INTERNALS__.invoke('presence_child_rules', { linkId: id }), linkId)
+
+/** Accepts the offered tour and walks it to the online status stop. */
 async function tourTo(page: Page, stop: RegExp | string): Promise<Locator> {
+  await expect(page.getByTestId('tour-layer')).toHaveCount(0)
+  await page.getByTestId('tour-offer-start').click()
   const card = page.getByTestId('tour-card')
   await expect(card).toBeVisible()
   for (let i = 0; i < 10 && !(await card.getByTestId('presence-tour-panel').isVisible()); i++) await page.getByTestId('tour-next').click()
@@ -118,8 +129,26 @@ for (const [size, viewport] of [['desktop', DESKTOP], ['phone', PHONE]] as const
     await expect(panel.getByTestId('tour-format-exact')).toBeDisabled()
     await panel.getByTestId('tour-place-search').click()
     await expect(panel.getByTestId('tour-place-search')).toHaveAttribute('aria-pressed', 'true')
+    await panel.getByTestId('tour-audience-nobody').click()
+    await expect.poll(() => saved(page)).toMatchObject({ audience: 'nobody', last_seen: 'exact', hide_last_seen: 'true', show_in: expect.stringContaining('search') })
   })
 }
+
+test('turning the tour down keeps the recommended online status, which Settings still changes', async ({ page }) => {
+  await page.setViewportSize(DESKTOP)
+  await page.goto('/tests/desktop-ui/?screen=app-layout&call=off&tour=1&covers&started&theme=light&path=/home')
+  await expect(page.getByTestId('tour-offer')).toBeVisible()
+  const before = await saved(page)
+  await page.getByTestId('tour-offer-later').click()
+  // Classmates, teachers and family, roughly; never everyone, never an exact time.
+  expect(await saved(page)).toEqual(before)
+  expect(before).toMatchObject({ audience: 'shared', last_seen: 'roughly', hide_last_seen: 'false' })
+  await navigateShell(page, '/settings/security')
+  const card = page.getByTestId('presence-settings')
+  await expect(card.getByTestId('presence-audience-shared').getByRole('radio')).toBeChecked()
+  await card.getByTestId('presence-audience-nobody').click()
+  await expect.poll(() => saved(page)).toMatchObject({ audience: 'nobody' })
+})
 
 test('the guardian tour sets one child’s online status', async ({ page }) => {
   await page.setViewportSize(DESKTOP)
@@ -128,12 +157,14 @@ test('the guardian tour sets one child’s online status', async ({ page }) => {
   const panel = card.getByTestId('presence-tour-panel')
   await expect(panel).toContainText('Who sees Asha’s dot')
   await expect(panel.getByTestId('tour-same-for-all')).toHaveCount(0)
-  await expect(panel.getByTestId('tour-child-audience-shared')).toHaveAttribute('aria-checked', 'true')
+  await expect(panel.getByTestId('tour-child-audience-guardian')).toHaveAttribute('aria-checked', 'true')
+  await expect(panel.getByTestId('tour-child-audience-guardian')).toContainText('Recommended')
   await expect(panel.getByTestId('tour-child-seen-hidden')).toHaveAttribute('aria-checked', 'true')
   await expect(panel.getByTestId('presence-tour-sample')).toContainText('No dot once they leave')
   await panel.getByTestId('tour-child-seen-roughly').click()
   await expect(panel.getByTestId('presence-tour-sample')).toHaveText(/Asha · Seen 15 min ago/)
   await expect(panel).toContainText('You can change this any time on each child’s Privacy tab.')
+  await expect.poll(() => savedChild(page, 'link-fixture')).toEqual({ audience: 'guardian', last_seen: 'roughly' })
   await shot(page, 'tour-guardian-one')
 })
 
@@ -146,17 +177,19 @@ for (const [size, viewport] of [['desktop', DESKTOP], ['phone', PHONE]] as const
     const same = panel.getByTestId('tour-same-for-all').getByRole('switch')
     await expect(same).toHaveAttribute('aria-checked', 'true')
     await expect(panel).toContainText('Who sees their dot')
-    await panel.getByTestId('tour-child-audience-guardian').click()
+    await panel.getByTestId('tour-child-audience-shared').click()
     await shot(page, `tour-guardian-same-${size}`)
 
     await same.click()
     const rows = panel.getByTestId('tour-per-child')
     await expect(rows.getByRole('listitem')).toHaveCount(2)
-    await expect(rows.getByTestId('tour-child-audience').first()).toHaveValue('guardian')
-    await expect(rows.getByTestId('tour-child-audience').last()).toHaveValue('guardian')
+    await expect(rows.getByTestId('tour-child-audience').first()).toHaveValue('shared')
+    await expect(rows.getByTestId('tour-child-audience').last()).toHaveValue('shared')
     await rows.getByTestId('tour-child-seen').last().selectOption('exact')
     await expect(rows.getByTestId('tour-child-seen').last()).toHaveValue('exact')
     await expect(rows.getByTestId('tour-child-seen').first()).toHaveValue('hidden')
+    await expect.poll(() => savedChild(page, 'link-fixture')).toEqual({ audience: 'shared', last_seen: 'hidden' })
+    await expect.poll(() => savedChild(page, 'link-fixture-2')).toEqual({ audience: 'shared', last_seen: 'exact' })
     await shot(page, `tour-guardian-each-${size}`)
   })
 }
@@ -166,7 +199,7 @@ for (const [size, viewport] of [['desktop', DESKTOP], ['phone', PHONE]] as const
     await openShell(page, CHILD, { viewport, guardian: true })
     await expect(page.getByTestId('child-presence-line')).toHaveText('Open now')
     const summary = page.getByTestId('child-status-summary')
-    await expect(summary).toContainText('Status: Classmates, teachers and you · Hidden last seen')
+    await expect(summary).toContainText('Status: Only you · Hidden last seen')
     await summary.click()
     const privacy = page.getByRole('tab', { name: 'Privacy' })
     await expect(privacy).toHaveAttribute('aria-selected', 'true')
@@ -179,10 +212,11 @@ for (const [size, viewport] of [['desktop', DESKTOP], ['phone', PHONE]] as const
     await expect(card).toHaveAttribute('data-variant', 'guardian')
     await expect(card).toContainText('Asha’s online status')
     await expect(card.getByTestId('child-seen-hidden')).toContainText('Recommended')
-    await card.getByTestId('child-audience-guardian').click()
+    await expect(card.getByTestId('child-audience-guardian')).toContainText('Recommended')
+    await card.getByTestId('child-audience-shared').click()
     await card.getByTestId('child-seen-roughly').click()
     await expect(card.getByTestId('child-seen-sample')).toHaveText(/Others see: Asha · Seen 15 min ago/)
-    await expect(summary).toContainText('Status: Only you · Last seen: Roughly')
+    await expect(summary).toContainText('Status: Classmates, teachers and you · Last seen: Roughly')
     // The phone's tab row scrolls sideways on purpose; nothing else may.
     if (size === 'desktop') expect(await horizontalOverflow(page)).toEqual({ scrollers: [], outside: [] })
     await shot(page, `child-privacy-${size}`)

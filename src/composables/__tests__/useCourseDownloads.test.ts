@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const invoke = vi.hoisted(() => vi.fn())
 vi.mock('@/composables/useLocalApi', () => ({ useLocalApi: () => ({ invoke }) }))
+vi.mock('@/composables/useProfiles', () => ({ onProfileLocked: vi.fn() }))
 
 import { WIFI_RECHECK_MS, useCourseDownloads } from '@/composables/useCourseDownloads'
 
@@ -48,5 +49,19 @@ describe('useCourseDownloads', () => {
       expect(invoke).toHaveBeenCalledWith('install_course_plugins', { courseId: 'course-2' }),
     )
     expect(waiting.value).toEqual([])
+  })
+
+  it('runs one install per course at a time, and a new one after it ends', async () => {
+    let finish = () => {}
+    invoke.mockImplementation(() => new Promise<void>(resolve => { finish = resolve }))
+    const { installCoursePlugins } = useCourseDownloads()
+    const first = installCoursePlugins('course-3')
+    const second = installCoursePlugins('course-3')
+    expect(invoke).toHaveBeenCalledTimes(1)
+    finish()
+    await Promise.all([first, second])
+    void installCoursePlugins('course-3')
+    expect(invoke).toHaveBeenCalledTimes(2)
+    finish()
   })
 })

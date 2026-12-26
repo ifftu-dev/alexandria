@@ -34,7 +34,13 @@
     "step4": "Commencez à apprendre. Ce que vous obtenez va dans votre portefeuille.",
     "createAccount": "Créer un portefeuille",
     "restoreAccount": "Restaurer un portefeuille",
-    "signIn": "Ouvrir un portefeuille déjà présent sur cet appareil"
+    "signIn": "Ouvrir un portefeuille déjà présent sur cet appareil",
+    "title": "Apprenez ce que vous voulez. Gardez ce que vous obtenez.",
+    "lead": "Des cours gratuits, et des justificatifs dans un portefeuille sur votre appareil.",
+    "start": "Commencer",
+    "restore": "J’ai une phrase de récupération",
+    "day": "Passer en clair",
+    "night": "Passer en sombre"
   },
   "role": {
     "heading": "Comment utiliserez-vous Alexandria ?",
@@ -224,5 +230,26 @@
     "subtitle": "Tu as moins de 18 ans : un parent ou un tuteur associe ton portefeuille depuis son propre appareil.",
     "backToProfiles": "Retour aux portefeuilles"
   },
-  "stepOf": "Étape {current} sur {total}"
+  "stepOf": "Étape {current} sur {total}",
+  "you": {
+    "heading": "À propos de vous",
+    "name": "Votre nom",
+    "nameHint": "C’est ce que voient les autres. Vous pouvez le modifier à tout moment.",
+    "usernamePublic": "Public. C’est ainsi que les autres vous trouvent. 3–32 lettres minuscules, chiffres ou tirets bas.",
+    "also": "Je veux aussi",
+    "teach": "Enseigner",
+    "guide": "Accompagner un enfant",
+    "alwaysLearn": "L’apprentissage est toujours activé. Vous pourrez modifier ces choix plus tard dans les Paramètres."
+  },
+  "look": {
+    "heading": "À votre image",
+    "subtitle": "Vous pourrez tout modifier plus tard dans les Paramètres.",
+    "picture": "Image",
+    "pictureOption": "Image {n}",
+    "more": "Plus d’images"
+  },
+  "lock": {
+    "show": "Afficher le mot de passe",
+    "hide": "Masquer le mot de passe"
+  }
 }

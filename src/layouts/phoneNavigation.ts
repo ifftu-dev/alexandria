@@ -1,3 +1,4 @@
+import type { RouteLocationNormalizedLoaded } from 'vue-router'
 import type { MessageKey } from '@/i18n/keys'
 
 export const phoneTabs = [
@@ -46,8 +47,8 @@ export const routeTitles: Readonly<Record<string, MessageKey>> = {
   'instructor-team': 'instructor.workspace.team',
   courses: 'courses.index.title',
   'course-detail': 'courses.index.title',
-  'guardian-children': 'guardian.children.title',
-  'guardian-child-detail': 'guardian.children.title',
+  'guardian-children': 'nav.primary.children',
+  'guardian-child-detail': 'nav.primary.children',
   'instructor-dashboard': 'instructor.dashboard.title',
   'instructor-course-learners': 'instructor.courseLearners.eyebrow',
   'instructor-inbox': 'instructor.inbox.title',
@@ -100,8 +101,37 @@ export const routeTitles: Readonly<Record<string, MessageKey>> = {
   'plugins-installed': 'plugins.installed.title',
   'plugins-browse': 'plugins.browse.title',
   'plugin-docs': 'plugins.installed.title',
+  'public-instructor-profile': 'settings.profile.title',
   notifications: 'notifications.title',
+  'learner-notebook': 'learn.notebook.title',
+  'candidate-interviews': 'interviews.candidate.title',
+  'safety-contacts': 'guardian.safety.contacts',
+  'local-child-create': 'profile.family.create',
   more: 'nav.primary.more',
   settings: 'settings.nav.heading',
   'not-found': 'common.notFound.title',
+}
+
+type BackTo = (route: RouteLocationNormalizedLoaded) => string
+const backToClass: BackTo = route => `/classrooms/${String(route.params.id)}`
+const backToSentinel: BackTo = () => '/dashboard/sentinel'
+const backToCommunity: BackTo = () => '/community'
+const backToDiscussions: BackTo = () => '/discussions'
+
+// Where the phone top bar's Back leads: the same place as the page's own back
+// link, which the phone layout hides. Other routes go back in history.
+export const routeBacks: Readonly<Record<string, BackTo>> = {
+  'guardian-child-detail': () => '/guardian',
+  'classroom-settings': backToClass,
+  'classroom-requests': backToClass,
+  'opinion-create': backToDiscussions,
+  'opinion-detail': backToDiscussions,
+  'community-new': backToCommunity,
+  'community-proposal': backToCommunity,
+  'community-council': backToCommunity,
+  'credential-detail': () => '/skills?tab=credentials',
+  'plugin-docs': () => '/settings/plugins',
+  'dashboard-sentinel-holdout-evaluate': backToSentinel,
+  'dashboard-sentinel-companion': backToSentinel,
+  'dashboard-sentinel-cheat-test': backToSentinel,
 }

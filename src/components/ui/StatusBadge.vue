@@ -5,6 +5,9 @@ interface Props {
 
 defineProps<Props>()
 
+/** Statuses with a label in common.statusBadge; others show as given. */
+const named = new Set(['draft', 'published', 'archived', 'active', 'completed', 'dropped', 'pending', 'reviewing', 'failed'])
+
 const statusVariants: Record<string, string> = {
   // Course status
   draft: 'badge-secondary',
@@ -43,6 +46,6 @@ const statusVariants: Record<string, string> = {
 
 <template>
   <span class="badge" :class="statusVariants[status.toLowerCase()] ?? 'badge-secondary'">
-    {{ status }}
+    {{ named.has(status.toLowerCase()) ? $t(`common.statusBadge.${status.toLowerCase()}`) : status }}
   </span>
 </template>

@@ -91,7 +91,7 @@ onBeforeUnmount(() => { generation++; if (timer) clearInterval(timer) })
 </script>
 <template>
   <div class="mx-auto max-w-6xl">
-    <router-link to="/discussions" class="mb-4 inline-flex items-center gap-2 text-xs text-muted-foreground transition-colors hover:text-foreground">← {{ $t('opinions.threads.back') }}</router-link>
+    <router-link to="/discussions" class="page-back mb-4 inline-flex items-center gap-2 text-xs text-muted-foreground transition-colors hover:text-foreground">← {{ $t('opinions.threads.back') }}</router-link>
     <p v-if="error" role="alert" class="mb-4 rounded-lg bg-error/10 p-3 text-sm text-error">{{ error }}</p>
     <p v-if="loading" class="py-8 text-sm text-muted-foreground">{{ $t('opinions.threads.loading') }}</p>
     <div v-else-if="post" class="lg:grid lg:grid-cols-[minmax(0,1fr)_17rem] lg:gap-6">
@@ -147,6 +147,8 @@ onBeforeUnmount(() => { generation++; if (timer) clearInterval(timer) })
       </section>
     </aside>
     </div>
-    <p v-else class="text-sm text-muted-foreground">{{ $t('opinions.threads.notFound') }}</p>
+    <EmptyState v-else illustration="search" :title="$t('opinions.threads.notFound')">
+      <template #action><AppButton @click="$router.push('/discussions')">{{ $t('opinions.threads.back') }}</AppButton></template>
+    </EmptyState>
   </div>
 </template>

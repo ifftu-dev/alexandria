@@ -67,7 +67,7 @@ onBeforeUnmount(() => { generation++; if (timer) clearInterval(timer) })
 <template>
   <div class="mx-auto max-w-6xl">
     <header class="mb-4 hidden items-start justify-between gap-3 sm:flex">
-      <div class="min-w-0"><h1 class="text-xl font-bold sm:text-2xl">{{ $t('opinions.threads.heading') }}</h1><p class="mt-1 hidden text-sm text-muted-foreground sm:block">{{ $t('opinions.threads.intro') }}</p></div>
+      <div class="min-w-0"><h1 class="page-title">{{ $t('opinions.threads.heading') }}</h1><p class="mt-1 hidden text-sm text-muted-foreground sm:block">{{ $t('opinions.threads.intro') }}</p></div>
       <AppButton v-if="!nothingAtAll" size="sm" class="shrink-0" @click="$router.push('/discussions/new')"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke-linecap="round" /></svg>{{ $t('opinions.threads.create') }}</AppButton>
     </header>
 
@@ -97,7 +97,7 @@ onBeforeUnmount(() => { generation++; if (timer) clearInterval(timer) })
           <button v-for="f in fields" :key="f.id" type="button" class="topic-chip" :class="{ on: field === f.id }" :aria-pressed="field === f.id" @click="field = f.id"><span aria-hidden="true">{{ f.icon_emoji }}</span>{{ f.name }} <span class="count">{{ counts.get(f.id) ?? 0 }}</span></button>
         </div>
 
-        <p v-if="error" role="alert" class="mb-4 rounded-xl bg-red-500/10 p-4 text-sm text-red-500">{{ error }}</p>
+        <p v-if="error" role="alert" class="mb-4 rounded-xl bg-red-500/10 p-4 text-sm text-error">{{ error }}</p>
         <p v-if="loading" class="p-6 text-muted-foreground">{{ $t('opinions.threads.loading') }}</p>
 
         <div v-if="shown.length" class="space-y-3">

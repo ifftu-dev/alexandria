@@ -127,7 +127,7 @@ describe('authored quizzes', () => {
     expect(nextHint().exists()).toBe(false)
 
     // Question 2 has no hints.
-    await wrapper.findAll('button').find(button => button.text().includes('common.actions.next'))!.trigger('click')
+    await wrapper.findAll('button').find(button => button.text().includes('courses.quiz.nextQuestion'))!.trigger('click')
     expect(wrapper.findAll('[data-quiz-hint]')).toHaveLength(0)
     expect(nextHint().exists()).toBe(false)
 

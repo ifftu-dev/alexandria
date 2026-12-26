@@ -26,9 +26,10 @@ import { useChatAvailability } from '@/composables/useChatAvailability'
 import { useChatEntry } from '@/composables/useDisplayChoices'
 import { CANDIDATE_INTERVIEWS_PATH } from '@/utils/candidateInterviews'
 
+import { usePhoneShell } from '@/composables/usePhoneLayout'
 import { usePhoneTopBar } from '@/composables/usePhoneTopBar'
 import { useNavigationLayout } from '@/composables/useNavigationLayout'
-import { routeTitles } from '@/layouts/phoneNavigation'
+import { routeBacks, routeTitles } from '@/layouts/phoneNavigation'
 
 const { t } = useI18n()
 defineProps<{ sidebarCollapsed: boolean }>()
@@ -42,6 +43,7 @@ const tab = computed(() =>
 )
 // Home is the app's root in every mode, even when a mode's tab bar leaves it out.
 const atRoot = computed(() => !!tab.value || route.path === '/home')
+const phone = usePhoneShell()
 const phonePage = usePhoneTopBar()
 const phoneHeading = ref<HTMLElement | null>(null)
 const phoneTitle = computed(() => {
@@ -49,8 +51,10 @@ const phoneTitle = computed(() => {
   return phonePage.value?.title ?? t(label)
 })
 function phoneBack() {
-  const backTo = phonePage.value?.backTo
-  if (canGoBack.value && (!backTo || window.history.state?.back === backTo)) router.back()
+  if (phonePage.value?.back) return phonePage.value.back()
+  const backTo = phonePage.value?.backTo ?? routeBacks[String(route.name)]?.(route)
+  const pathOf = (url: unknown) => String(url ?? '').split('?')[0]
+  if (canGoBack.value && (!backTo || pathOf(window.history.state?.back) === pathOf(backTo))) router.back()
   else void router.replace(backTo ?? '/home')
 }
 // When a page moves its section heading here, move keyboard focus with it.
@@ -246,7 +250,7 @@ const ownDot = computed(() => {
 <template>
   <header
     class="topbar"
-    :class="{ 'topbar--macos': isMac, 'topbar--windows': platform === 'windows' }"
+    :class="{ 'topbar--phone': phone, 'topbar--macos': isMac, 'topbar--windows': platform === 'windows' }"
     v-bind="windowDragRegion"
   >
     <!-- Left: Sidebar toggle -->
@@ -383,7 +387,7 @@ const ownDot = computed(() => {
             ? 'bg-success'
             : p2pStatus != null ? 'bg-muted-foreground/40' : 'bg-warning animate-pulse'"
         />
-        {{ p2pStatus?.is_running ? t('common.status.connected') : p2pStatus != null ? t('network.offline') : t('network.starting') }}
+        <span class="topbar-connection-label">{{ p2pStatus?.is_running ? t('common.status.connected') : p2pStatus != null ? t('network.offline') : t('network.starting') }}</span>
       </div>
 
       <!-- Help and safety. Phones reach it from the profile menu. -->
@@ -1059,48 +1063,55 @@ const ownDot = computed(() => {
 
 .phone-control, .phone-title { display: none; }
 
-@media (width < 48rem) {
-  .topbar { min-height: max(48px, 3rem); height: auto; padding-inline: 4px 10px; gap: 0; }
-  .topbar--macos { padding-left: 80px; }
-  .topbar-left { flex: 1; min-width: 0; }
-  .phone-title {
-    display: block;
-    flex: 1;
-    padding-inline: 0 4px;
-    font-family: 'Libre Baskerville', 'DM Serif Display', Georgia, serif;
-    font-size: 1.125rem;
-    letter-spacing: -0.01em;
-    line-height: 1.35;
-  }
-  .phone-title--root { padding-inline-start: 12px; font-size: 1.3125rem; }
-  /* Phones give the title the full row; the avatar ring and the menu's
-     role switch show which mode is active. */
-  .topbar-mode-badge { display: none; }
-  .user-avatar-btn--instructor .profile-avatar {
-    box-shadow: 0 0 0 2px var(--app-background), 0 0 0 4px var(--app-governance);
-  }
-  .user-avatar-btn--guardian .profile-avatar {
-    box-shadow: 0 0 0 2px var(--app-background), 0 0 0 4px var(--mode-guardian-accent);
-  }
-  .topbar-right { gap: 0; }
-  .topbar .desktop-control, .topbar-search-placeholder, .topbar-search-kbd { display: none; }
-  .phone-control { display: flex; }
-  .account-dropdown { width: min(20.625rem, calc(100vw - 16px)); }
-  .account-row { min-height: 44px; }
-  /* Shortcuts are a desktop affordance; touch layouts drop the hint. */
-  .account-kbd { display: none; }
-  .topbar-search-wrapper { flex: none; padding: 0; }
-  .topbar-icon-btn, .topbar-search, .user-menu > button {
-    width: 44px;
-    min-height: 44px;
-    height: auto;
-    flex-shrink: 0;
-  }
-  .topbar .topbar-search-wrapper .topbar-search { justify-content: center; background: transparent; }
-  .topbar-search-wrapper--phone-field { display: none; }
-  .topbar-search-icon { position: static; color: var(--app-muted-foreground); }
-  .topbar-search-icon, .topbar-bell > svg, .phone-control > svg { width: 20px; height: 20px; }
-  .topbar-bell-count { top: 4px; }
+/* The shell's phone layout (usePhoneShell), including a rotated phone. */
+.topbar--phone { min-height: max(48px, 3rem); height: auto; padding-inline: 4px 10px; gap: 0; }
+.topbar--phone.topbar--macos { padding-left: 80px; }
+.topbar--phone .topbar-left { flex: 1; min-width: 0; }
+.topbar--phone .phone-title {
+  display: block;
+  flex: 1;
+  padding-inline: 0 4px;
+  font-family: 'Libre Baskerville', 'DM Serif Display', Georgia, serif;
+  font-size: 1.125rem;
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+}
+.topbar--phone .phone-title--root { padding-inline-start: 12px; font-size: 1.3125rem; }
+/* Phones give the title the full row; the avatar ring and the menu's
+   role switch show which mode is active. */
+.topbar--phone .topbar-mode-badge { display: none; }
+.topbar--phone .user-avatar-btn--instructor .profile-avatar {
+  box-shadow: 0 0 0 2px var(--app-background), 0 0 0 4px var(--app-governance);
+}
+.topbar--phone .user-avatar-btn--guardian .profile-avatar {
+  box-shadow: 0 0 0 2px var(--app-background), 0 0 0 4px var(--mode-guardian-accent);
+}
+.topbar--phone .topbar-right { gap: 0; }
+.topbar--phone .desktop-control, .topbar--phone .topbar-search-placeholder, .topbar--phone .topbar-search-kbd { display: none; }
+.topbar--phone .phone-control { display: flex; }
+.topbar--phone .account-dropdown { width: min(20.625rem, calc(100vw - 16px)); }
+.topbar--phone .account-row { min-height: 44px; }
+/* Shortcuts are a desktop affordance; touch layouts drop the hint. */
+.topbar--phone .account-kbd { display: none; }
+.topbar--phone .topbar-search-wrapper { flex: none; padding: 0; }
+.topbar--phone .topbar-icon-btn, .topbar--phone .topbar-search, .topbar--phone .user-menu > button {
+  width: 44px;
+  min-height: 44px;
+  height: auto;
+  flex-shrink: 0;
+}
+.topbar--phone .topbar-search-wrapper .topbar-search { justify-content: center; background: transparent; }
+.topbar--phone .topbar-search-wrapper--phone-field { display: none; }
+.topbar--phone .topbar-search-icon { position: static; color: var(--app-muted-foreground); }
+.topbar--phone .topbar-search-icon, .topbar--phone .topbar-bell > svg, .topbar--phone .phone-control > svg { width: 20px; height: 20px; }
+.topbar--phone .topbar-bell-count { top: 4px; }
+
+/* Narrow desktop window: the mode switcher already names the mode, and the
+   bottom bar the connection, so search keeps its room. */
+@media (48rem <= width < 64rem) {
+  .topbar-mode-badge, .topbar-search-kbd { display: none; }
+  .topbar-connection-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .topbar-search-placeholder { padding-inline-end: 0.625rem; }
 }
 
 /* Dark mode search overrides */

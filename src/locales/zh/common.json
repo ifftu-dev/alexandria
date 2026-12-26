@@ -272,6 +272,14 @@
       "backup": "数据不会备份到云端。更换设备前，请在设置中备份。",
       "again": "可在帮助中再次查看。",
       "done": "知道了"
+    },
+    "offer": {
+      "title": "要快速了解一下吗？",
+      "learner": "了解各项功能在哪里，以及谁能看到你在线。",
+      "instructor": "了解你的课程、收件箱和班级在哪里。",
+      "guardian": "了解孩子、计划和提醒在哪里，以及谁能看到孩子在线。",
+      "start": "带我看看",
+      "later": "不用了"
     }
   },
   "byline": {
@@ -335,5 +343,16 @@
       "evaluate": "评判不同方案并论证技术决策。",
       "create": "设计原创系统、证明或全新方案。"
     }
+  },
+  "statusBadge": {
+    "draft": "草稿",
+    "published": "已发布",
+    "archived": "已归档",
+    "active": "进行中",
+    "completed": "已完成",
+    "dropped": "已退出",
+    "pending": "待处理",
+    "reviewing": "审核中",
+    "failed": "失败"
   }
 }

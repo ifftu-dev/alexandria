@@ -105,17 +105,15 @@
       "wifiTitle": "Esperando wifi",
       "wifiBody": "{name} tiene que descargarse ({size}).",
       "downloadNow": "Descargar ahora",
-      "unavailableTitle": "Archivos del complemento no disponibles",
-      "unavailableBody": "No se pudieron descargar los archivos de esta actividad. Inténtalo más tarde.",
+      "unavailableTitle": "No se pudo descargar {name}",
+      "unavailableBody": "No se puede acceder por ahora al origen del plugin. Inténtalo de nuevo en un momento.",
       "offlineTitle": "Conéctate a internet",
       "offlineBody": "Esta actividad tiene que descargarse primero ({size}). Empezará sola cuando tengas conexión.",
       "spaceTitle": "No hay espacio suficiente",
       "spaceBody": "{name} necesita {size}. Libera {needed} más en este dispositivo y vuelve a intentarlo.",
       "tryAgain": "Reintentar",
       "updating": "Se está descargando una versión nueva de esta actividad. Puedes seguir.",
-      "practiceOnly": "Solo práctica: esta actividad se está actualizando, así que este resultado aún no contará para una credencial.",
-      "unavailableTitle": "Couldn't download {name}",
-      "unavailableBody": "The plugin source is temporarily unreachable. Try again in a moment."
+      "practiceOnly": "Solo práctica: esta actividad se está actualizando, así que este resultado aún no contará para una credencial."
     }
   },
   "settingsPage": {
@@ -382,5 +380,12 @@
       "sun": "Dom"
     },
     "scheduleSummary": "{days} a las {time} (local, solo en primer plano)"
+  },
+  "source": {
+    "builtin": "Integrado",
+    "local_file": "Añadido desde este dispositivo",
+    "p2p": "De otro estudiante",
+    "gossip": "De otro estudiante",
+    "local": "Añadido desde este dispositivo"
   }
 }

@@ -83,9 +83,9 @@ export const CREDENTIAL_KINDS: Record<CredentialClass, CredentialKindMeta> = {
   SelfAssertion: {
     label: 'credentials.kind.self.label',
     short: 'credentials.kind.self.short',
-    badge: 'bg-slate-100 text-slate-700 ring-1 ring-slate-200 dark:bg-slate-800/60 dark:text-slate-300 dark:ring-slate-700',
+    badge: 'bg-slate-100 text-slate-700 ring-1 ring-slate-200 dark:bg-secondary dark:text-muted-foreground dark:ring-border',
     dot: 'bg-slate-500',
-    text: 'text-slate-600 dark:text-slate-400',
+    text: 'text-slate-600 dark:text-muted-foreground',
     icon: 'M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z',
   },
 }

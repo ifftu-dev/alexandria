@@ -429,7 +429,7 @@ watch(() => [props.contentCid, props.contentInline, props.elementId, props.enrol
           size="sm"
           @click="prevQuestion"
         >
-          {{ $t('courses.quiz.previous') }}
+          {{ $t('courses.quiz.previousQuestion') }}
         </AppButton>
         <div v-else />
 
@@ -439,7 +439,7 @@ watch(() => [props.contentCid, props.contentInline, props.elementId, props.enrol
             size="sm"
             @click="nextQuestion"
           >
-            {{ $t('common.actions.next') }}
+            {{ $t('courses.quiz.nextQuestion') }}
           </AppButton>
           <AppButton
             v-if="isLastQuestion && !submitted"

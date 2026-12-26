@@ -92,7 +92,10 @@
     "colAvgScore": "Score moyen",
     "colTimeSpent": "Temps passé",
     "colLastActivity": "Dernière activité",
-    "localLearner": "Apprenant local"
+    "localLearner": "Apprenant local",
+    "unnamedLearner": "Apprenant {code}",
+    "noName": "Cet appareil n’a pas de nom pour cet apprenant.",
+    "learnerId": "Identifiant de l’apprenant"
   },
   "inbox": {
     "title": "Boîte de réception",

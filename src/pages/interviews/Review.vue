@@ -673,7 +673,7 @@ function exportJson() {
   </div>
 
   <div v-else class="mx-auto max-w-lg py-16" data-testid="review-not-found">
-    <EmptyState :title="$t('interviews.review.notFoundTitle')" :description="error || $t('interviews.review.notFoundBody')">
+    <EmptyState illustration="search" :title="$t('interviews.review.notFoundTitle')" :description="error || $t('interviews.review.notFoundBody')">
       <template #action>
         <AppButton variant="outline" class="min-h-11" @click="goBack">
           {{ $t('interviews.review.backToPrevious') }}

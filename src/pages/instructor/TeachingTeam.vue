@@ -132,7 +132,7 @@ async function assign(item: InboxItem, reviewerDid: string) {
 
 <template>
   <div class="space-y-5">
-    <h1 class="text-2xl font-bold">{{ $t('instructor.workspace.teachingTeam') }}</h1>
+    <h1 class="page-title">{{ $t('instructor.workspace.teachingTeam') }}</h1>
     <p v-if="error" role="alert" class="break-words text-error">{{ error }}</p>
     <div class="flex min-w-0 items-center gap-3 rounded-xl border border-border bg-card p-2.5">
       <CourseThumb v-if="courseId" :course="courseRow" class="w-24 sm:w-32" rounded="sm" />

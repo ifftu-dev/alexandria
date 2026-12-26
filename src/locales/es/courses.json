@@ -167,7 +167,9 @@
     "submitQuiz": "Enviar cuestionario",
     "showHint": "Mostrar pista",
     "nextHint": "Siguiente pista ({shown} de {total})",
-    "hintStep": "Pista {step} de {total}:"
+    "hintStep": "Pista {step} de {total}:",
+    "nextQuestion": "Pregunta siguiente",
+    "previousQuestion": "Pregunta anterior"
   },
   "mcq": {
     "parseError": "No se pudo leer esta pregunta. ({error})",
@@ -267,14 +269,22 @@
     "title": "Antes de inscribirte",
     "bodyDownload": "Este curso usa {count} actividad que tiene que descargarse. | Este curso usa {count} actividades que tienen que descargarse.",
     "bodyReady": "Los complementos de este curso ya están instalados en tu equipo.",
+    "bodySetup": "No hay nada que descargar. Los complementos de este curso aún tienen que configurarse en este dispositivo.",
     "continue": "Continuar",
     "enrollAndDownload": "Inscribirme y descargar",
     "total": "Descarga",
     "meteredNote": "Estás usando datos móviles. La descarga esperará al wifi.",
     "downloadNow": "Descargar ahora",
     "enrollOnWifi": "Inscribirme y descargar con wifi",
+    "unavailableNote": "Este curso usa {count} actividad que esta versión de la app no puede ejecutar. Puedes hacer el resto del curso. | Este curso usa {count} actividades que esta versión de la app no puede ejecutar. Puedes hacer el resto del curso.",
+    "enrollAnyway": "Inscribirme de todos modos",
+    "enrollAnywayOnWifi": "Inscribirme de todos modos y descargar con wifi",
+    "enrollAnywayDownloadNow": "Inscribirme de todos modos y descargar ahora",
+    "progressLabel": "Progreso de la configuración de complementos",
     "status": {
       "onDevice": "En este dispositivo",
+      "noDownload": "No requiere descarga",
+      "unavailable": "No disponible en esta versión",
       "installing": "Instalando…",
       "failed": "Error"
     }

@@ -272,6 +272,14 @@
       "backup": "Rien n’est sauvegardé dans le cloud. Faites une sauvegarde depuis les Réglages avant de changer d’appareil.",
       "again": "Retrouvez-la dans l’aide.",
       "done": "Compris"
+    },
+    "offer": {
+      "title": "Envie d’une visite rapide ?",
+      "learner": "Où se trouve chaque chose, et qui voit quand vous êtes en ligne.",
+      "instructor": "Où se trouvent vos cours, votre boîte de réception et vos classes.",
+      "guardian": "Où se trouvent les enfants, les plannings et les alertes, et qui voit quand ils sont en ligne.",
+      "start": "Montrez-moi",
+      "later": "Non merci"
     }
   },
   "byline": {
@@ -335,5 +343,16 @@
       "evaluate": "Critiquer des approches et défendre des choix techniques.",
       "create": "Concevoir des systèmes, des preuves ou des solutions originales."
     }
+  },
+  "statusBadge": {
+    "draft": "Brouillon",
+    "published": "Publié",
+    "archived": "Archivé",
+    "active": "Actif",
+    "completed": "Terminé",
+    "dropped": "Abandonné",
+    "pending": "En attente",
+    "reviewing": "En cours d’examen",
+    "failed": "Échec"
   }
 }

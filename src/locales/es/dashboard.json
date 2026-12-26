@@ -164,6 +164,17 @@
       "label": "Disposición de tarjetas",
       "row": "En fila",
       "stacked": "Apiladas"
+    },
+    "arrival": {
+      "title": "Ya estás dentro, {name}",
+      "titlePlain": "Ya estás dentro",
+      "forGoal": "Te acerca a tu meta: {goal}",
+      "firstCourse": "Un curso para empezar",
+      "view": "Ver curso",
+      "setGoal": "Elegir una meta",
+      "teach": "Crear un curso",
+      "tour": "Enséñame la app",
+      "dismiss": "Descartar"
     }
   },
   "reputation": {

@@ -272,6 +272,14 @@
       "backup": "Nada se guarda en la nube. Haz una copia de seguridad desde Ajustes antes de cambiar de dispositivo.",
       "again": "Encuéntralo de nuevo en Ayuda.",
       "done": "Entendido"
+    },
+    "offer": {
+      "title": "¿Quieres un recorrido rápido?",
+      "learner": "Dónde está cada cosa y quién ve cuándo estás en línea.",
+      "instructor": "Dónde están tus cursos, tu bandeja de entrada y tus clases.",
+      "guardian": "Dónde están tus hijos, los planes y las alertas, y quién ve cuándo están en línea.",
+      "start": "Muéstrame",
+      "later": "No, gracias"
     }
   },
   "byline": {
@@ -335,5 +343,16 @@
       "evaluate": "Criticar enfoques y defender decisiones técnicas.",
       "create": "Diseñar sistemas, pruebas o soluciones originales."
     }
+  },
+  "statusBadge": {
+    "draft": "Borrador",
+    "published": "Publicado",
+    "archived": "Archivado",
+    "active": "Activo",
+    "completed": "Completado",
+    "dropped": "Abandonado",
+    "pending": "Pendiente",
+    "reviewing": "En revisión",
+    "failed": "Fallido"
   }
 }

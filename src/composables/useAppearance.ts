@@ -3,6 +3,8 @@ import { useSetting, useSettings } from './useSettings'
 
 export type UiDensity = 'compact' | 'comfortable' | 'spacious'
 export type UiFontScale = 'sm' | 'md' | 'lg' | 'xl'
+/** How dark mode separates surfaces: near-black cards on black, or hairlines on black. */
+export type DarkDepth = 'pitch' | 'black'
 
 export const ACCENT_COLORS = [
   'indigo',
@@ -24,6 +26,7 @@ export const UI_DENSITIES: readonly UiDensity[] = ['compact', 'comfortable', 'sp
 export const UI_FONT_SCALES: readonly UiFontScale[] = ['sm', 'md', 'lg', 'xl']
 
 const accentSetting = useSetting<string>('ui.accent')
+const darkDepthSetting = useSetting<string>('ui.dark_depth')
 const densitySetting = useSetting<string>('ui.density')
 const fontScaleSetting = useSetting<string>('ui.font_scale')
 const highContrastSetting = useSetting<boolean>('ui.high_contrast')
@@ -32,6 +35,10 @@ const reduceTransparencySetting = useSetting<boolean>('ui.reduce_transparency')
 
 function parseAccent(raw: string | null): AccentColor {
   return ACCENT_COLORS.find((color) => color === raw) ?? 'indigo'
+}
+
+function parseDarkDepth(raw: string | null): DarkDepth {
+  return raw === 'black' ? 'black' : 'pitch'
 }
 
 function parseDensity(raw: string | null): UiDensity {
@@ -53,6 +60,10 @@ export function applyAppearanceToDocument() {
 
   if (accent === 'indigo') delete root.dataset.accent
   else root.dataset.accent = accent
+
+  // Only .dark reads it, so light mode can keep the choice set.
+  if (parseDarkDepth(darkDepthSetting.ref.value) === 'black') root.dataset.depth = 'black'
+  else delete root.dataset.depth
 
   if (density === 'comfortable') delete root.dataset.density
   else root.dataset.density = density
@@ -77,6 +88,7 @@ function ensureWatcher() {
     watch(
       [
         accentSetting.ref,
+        darkDepthSetting.ref,
         densitySetting.ref,
         fontScaleSetting.ref,
         highContrastSetting.ref,
@@ -103,6 +115,11 @@ export function useAppearance() {
     set: (v) => { void accentSetting.set(v) },
   })
 
+  const darkDepth = computed<DarkDepth>({
+    get: () => parseDarkDepth(darkDepthSetting.ref.value),
+    set: (v) => { void darkDepthSetting.set(v) },
+  })
+
   const density = computed<UiDensity>({
     get: () => parseDensity(densitySetting.ref.value),
     set: (v) => { void densitySetting.set(v) },
@@ -126,6 +143,7 @@ export function useAppearance() {
   async function resetAppearance() {
     await Promise.all([
       accentSetting.reset(),
+      darkDepthSetting.reset(),
       densitySetting.reset(),
       fontScaleSetting.reset(),
       highContrastSetting.reset(),
@@ -137,6 +155,7 @@ export function useAppearance() {
     accent,
     density,
     fontScale,
+    darkDepth,
     highContrast,
     reduceTransparency,
     resetAppearance,

@@ -143,7 +143,7 @@ async function onRemoveGoal() {
 
 <template>
   <div>
-    <button class="mb-4 text-xs text-muted-foreground hover:text-foreground" @click="router.back()">
+    <button class="page-back mb-4 text-xs text-muted-foreground hover:text-foreground" @click="router.back()">
       ‹ {{ $t('common.actions.back') }}
     </button>
 

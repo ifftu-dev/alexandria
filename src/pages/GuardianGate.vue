@@ -6,8 +6,7 @@ import { useProfiles } from '@/composables/useProfiles'
 import { useP2P } from '@/composables/useP2P'
 import { useActivationTracking } from '@/composables/useGuardianActivation'
 import ActivationTracker from '@/components/guardian/ActivationTracker.vue'
-import Starfield from '@/components/auth/Starfield.vue'
-import SkyMotto from '@/components/auth/SkyMotto.vue'
+import OnboardingShell from '@/components/onboarding/OnboardingShell.vue'
 
 const router = useRouter()
 const { refreshAccountStatus } = useAccountStatus()
@@ -108,49 +107,51 @@ async function backToProfiles() {
 </script>
 
 <template>
-  <div class="min-h-full bg-background relative overflow-y-auto flex items-center justify-center px-4 pt-6 pb-14 sm:px-6 lg:px-8">
-    <Starfield />
-    <SkyMotto />
+  <OnboardingShell motto>
+    <div class="gate">
+      <RouterLink class="gate-help" to="/safety/help">{{ $t('guardian.safety.help') }}</RouterLink>
+      <template v-if="!linked">
+        <h1 class="gate-title">{{ $t('onboarding.guardianGate.heading') }}</h1>
+        <p class="gate-sub">{{ $t('onboarding.guardianGate.subtitle') }}</p>
+      </template>
 
-    <div class="w-full max-w-xl sm:max-w-2xl relative">
-      <!-- Its backdrop blur is a stacking context its buttons cannot leave, so
-           the card itself sits above the window drag strip. -->
-      <div class="relative z-2 rounded-2xl border border-border/70 bg-card/80 backdrop-blur px-6 py-8 text-center">
-        <RouterLink class="block text-primary underline" to="/safety/help">{{ $t('guardian.safety.help') }}</RouterLink>
-        <template v-if="!linked">
-          <h1 class="text-xl sm:text-2xl font-bold mb-1 mt-2 text-foreground">{{ $t('onboarding.guardianGate.heading') }}</h1>
-          <p class="text-sm text-muted-foreground mb-5">{{ $t('onboarding.guardianGate.subtitle') }}</p>
-        </template>
-
-        <div class="space-y-8">
-          <ActivationTracker
-            v-for="entry in shown"
-            :key="entry.id"
-            flat
-            side="child"
-            :entry="entry"
-            can-leave
-            @continue="continueIn"
-            @later="backToProfiles"
-          />
-          <ActivationTracker
-            v-if="!shown.length"
-            flat
-            side="child"
-            :entry="null"
-            :making="making || !loaded"
-            :make-failed="makeFailed"
-            @make-code="makeCode"
-          />
-        </div>
-
-        <button
-          class="w-full mt-3 py-2 text-sm text-muted-foreground hover:text-foreground transition-colors"
-          @click="backToProfiles"
-        >
-          {{ $t('onboarding.guardianGate.backToProfiles') }}
-        </button>
+      <div class="space-y-8">
+        <ActivationTracker
+          v-for="entry in shown"
+          :key="entry.id"
+          flat
+          side="child"
+          :entry="entry"
+          can-leave
+          @continue="continueIn"
+          @later="backToProfiles"
+        />
+        <ActivationTracker
+          v-if="!shown.length"
+          flat
+          side="child"
+          :entry="null"
+          :making="making || !loaded"
+          :make-failed="makeFailed"
+          @make-code="makeCode"
+        />
       </div>
+
+      <footer class="gate-foot">
+        <button type="button" class="gate-link" @click="backToProfiles">{{ $t('onboarding.guardianGate.backToProfiles') }}</button>
+      </footer>
     </div>
-  </div>
+  </OnboardingShell>
 </template>
+
+<style scoped>
+.gate { width: 100%; max-width: 34rem; margin: auto; padding-bottom: 2rem; }
+.gate-help { display: flex; align-items: center; justify-content: center; width: fit-content; min-height: 2.75rem; margin: 0 0 1.25rem auto; padding-inline: 1.125rem; border: 1px solid color-mix(in srgb, var(--app-foreground) 28%, transparent); border-radius: 999px; font-size: 0.875rem; font-weight: 600; color: var(--app-foreground); }
+[dir='rtl'] .gate-help { margin: 0 auto 1.25rem 0; }
+.gate-title { margin: 0; font-size: 1.875rem; font-weight: 600; letter-spacing: -0.02em; line-height: 1.2; color: var(--app-foreground); text-wrap: balance; }
+.gate-sub { margin: 0.625rem 0 2rem; font-size: 0.9375rem; line-height: 1.5; color: var(--app-muted-foreground); }
+.gate-foot { display: flex; justify-content: center; margin-top: 1rem; }
+.gate-link { min-height: 2.75rem; font-size: 0.875rem; font-weight: 500; color: var(--app-muted-foreground); }
+.gate-link:hover { color: var(--app-foreground); text-decoration: underline; }
+@media (max-width: 899px) { .gate { margin: 0 auto; } .gate-title { font-size: 1.5rem; } .gate-sub { margin-bottom: 1.5rem; } }
+</style>

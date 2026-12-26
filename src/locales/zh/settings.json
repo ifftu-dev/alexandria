@@ -556,7 +556,23 @@
       "search": "在搜索中",
       "floating": "悬浮按钮",
       "hidden": "隐藏"
-    }
+    },
+    "highlightLabel": "强调色",
+    "depthLabel": "深色样式",
+    "depthPitch": "近黑",
+    "depthBlack": "纯黑",
+    "sight": "更易看清",
+    "progressShort": "封面上的进度",
+    "tabs": {
+      "label": "个性化",
+      "look": "外观",
+      "reading": "阅读",
+      "home": "首页",
+      "navigation": "导航",
+      "shortcuts": "快捷键"
+    },
+    "syncedShort": "你的所有设备",
+    "deviceShort": "仅此设备"
   },
   "dashboard": {
     "title": "首页仪表盘",

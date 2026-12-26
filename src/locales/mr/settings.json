@@ -556,7 +556,23 @@
       "search": "शोधात",
       "floating": "तरंगते बटण",
       "hidden": "लपवलेले"
-    }
+    },
+    "highlightLabel": "हायलाइट रंग",
+    "depthLabel": "गडद थीमची शैली",
+    "depthPitch": "जवळजवळ काळा",
+    "depthBlack": "पूर्ण काळा",
+    "sight": "पाहायला सोपे",
+    "progressShort": "मुखपृष्ठावरील प्रगती",
+    "tabs": {
+      "label": "वैयक्तिकरण",
+      "look": "देखावा",
+      "reading": "वाचन",
+      "home": "मुख्यपृष्ठ",
+      "navigation": "नेव्हिगेशन",
+      "shortcuts": "शॉर्टकट"
+    },
+    "syncedShort": "तुमची सर्व डिव्हाइसेस",
+    "deviceShort": "फक्त हे डिव्हाइस"
   },
   "dashboard": {
     "title": "मुख्यपृष्ठ डॅशबोर्ड",

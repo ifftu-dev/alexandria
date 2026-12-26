@@ -56,7 +56,7 @@ async function refreshPeers() {
         </svg>
       </div>
       <div>
-        <h1 class="text-2xl font-bold text-foreground">{{ t('network.title') }}</h1>
+        <h1 class="page-title">{{ t('network.title') }}</h1>
         <p class="text-sm text-muted-foreground">{{ t('network.subtitle') }}</p>
       </div>
     </div>
@@ -147,7 +147,7 @@ async function refreshPeers() {
     <!-- Diagnostic (show when offline or error) -->
     <div v-if="p2pError || !isRunning" class="rounded-xl border border-amber-500/30 bg-amber-50 dark:bg-amber-500/5 p-4">
       <h3 class="text-sm font-semibold text-amber-700 dark:text-amber-400 mb-2">{{ t('network.diagnostic') }}</h3>
-      <div v-if="p2pError" class="text-xs font-mono text-red-600 dark:text-red-400 mb-2">{{ p2pError }}</div>
+      <div v-if="p2pError" class="text-xs font-mono text-error mb-2">{{ p2pError }}</div>
       <pre class="text-xs font-mono text-muted-foreground whitespace-pre-wrap break-all">{{ JSON.stringify(p2pStatus, null, 2) ?? 'null' }}</pre>
     </div>
 

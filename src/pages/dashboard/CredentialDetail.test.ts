@@ -53,6 +53,7 @@ const stubs = {
   AppButton: defineComponent({ props: ['variant', 'loading'], template: '<button :data-variant="variant" :disabled="loading"><slot /></button>' }),
   AppBadge: defineComponent({ template: '<span><slot /></span>' }),
   AppAlert: defineComponent({ props: ['variant', 'message'], template: '<div role="alert" :data-variant="variant">{{ message }}</div>' }),
+  ConfirmDialog: defineComponent({ props: ['open'], emits: ['confirm', 'cancel'], template: '<div v-if="open"><slot /><button data-variant="danger" @click="$emit(`confirm`)" /></div>' }),
   RouterLink: defineComponent({ template: '<a><slot /></a>' }),
 }
 

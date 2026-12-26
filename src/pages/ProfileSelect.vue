@@ -11,9 +11,8 @@ import {
   biometricSupported,
   getVaultPasswordViaBiometric,
 } from '@/composables/useBiometricVault'
-import Starfield from '@/components/auth/Starfield.vue'
+import OnboardingShell from '@/components/onboarding/OnboardingShell.vue'
 import BrandLockup from '@/components/auth/BrandLockup.vue'
-import SkyMotto from '@/components/auth/SkyMotto.vue'
 import AddProfileTile from '@/components/profile/AddProfileTile.vue'
 import ProfileAvatar from '@/components/profile/ProfileAvatar.vue'
 import ProfileTile from '@/components/profile/ProfileTile.vue'
@@ -273,28 +272,17 @@ function onKeydown(event: KeyboardEvent) {
 </script>
 
 <template>
-  <div
-    class="min-h-full flex items-center justify-center px-4 pt-6 pb-14 sm:px-6 relative overflow-hidden"
-    @keydown="onKeydown"
-  >
-    <Starfield />
-    <SkyMotto />
-
-    <div class="w-full max-w-3xl relative">
-      <header class="text-center mb-8 sm:mb-12">
-        <BrandLockup class="mb-7" />
-        <h1 class="text-2xl sm:text-3xl font-semibold text-foreground">{{ $t('onboarding.profileSelect.heading') }}</h1>
-        <p class="text-muted-foreground mt-2">
-          {{ $t('onboarding.profileSelect.subtitle') }}
-        </p>
-      </header>
+  <OnboardingShell motto @keydown="onKeydown">
+    <header class="ps-top"><BrandLockup /></header>
+    <div class="ps-body">
+      <h1 v-if="!selectedProfile" class="ps-title">{{ $t('onboarding.profileSelect.heading') }}</h1>
 
       <Transition name="fade" @before-leave="(el: Element) => el.setAttribute('inert', '')">
         <!-- Picker grid -->
         <div
           v-if="!selectedProfile"
           key="grid"
-          class="flex flex-wrap gap-x-3 gap-y-5 sm:gap-x-6 sm:gap-y-8 justify-center"
+          class="ps-grid"
         >
           <ProfileTile
             v-for="profile in profiles"
@@ -309,7 +297,7 @@ function onKeydown(event: KeyboardEvent) {
         <div
           v-else
           key="unlock"
-          class="flex flex-col items-center gap-6 max-w-sm mx-auto"
+          class="ps-unlock"
         >
           <ProfileAvatar
             :avatar="selectedProfile.avatar"
@@ -318,14 +306,7 @@ function onKeydown(event: KeyboardEvent) {
             :seed="selectedProfile.id"
             :size="112"
           />
-          <div class="text-center">
-            <div class="text-xl font-medium text-foreground">
-              {{ selectedProfile.display_name }}
-            </div>
-            <div class="text-xs text-muted-foreground mt-1">
-              {{ selectedProfile.unlock_mode === 'age_appropriate_pin' ? $t('profile.family.pin') : $t('onboarding.profileSelect.enterPassword') }}
-            </div>
-          </div>
+          <h1 class="ps-name">{{ selectedProfile.display_name }}</h1>
 
           <form class="w-full space-y-3" @submit.prevent="onUnlock">
             <AppInput
@@ -390,10 +371,10 @@ function onKeydown(event: KeyboardEvent) {
               {{ $t('onboarding.profileSelect.unlockBiometric') }}
             </AppButton>
 
-            <div class="pt-2 text-center">
+            <div class="pt-6 text-center">
               <button
                 type="button"
-                class="text-xs font-medium text-error/85 hover:text-error hover:underline transition-colors disabled:opacity-50"
+                class="min-h-11 text-sm text-muted-foreground hover:text-error hover:underline transition-colors disabled:opacity-50"
                 :disabled="unlocking || biometricLoading"
                 @click="openDeleteModal"
               >
@@ -454,10 +435,22 @@ function onKeydown(event: KeyboardEvent) {
         </form>
       </div>
     </AppModal>
-  </div>
+  </OnboardingShell>
 </template>
 
 <style scoped>
+.ps-top { display: flex; justify-content: center; }
+.ps-body { position: relative; width: 100%; max-width: 48rem; margin: auto; padding-bottom: 2.5rem; }
+.ps-title { margin: 0 0 2.5rem; font-size: 1.875rem; font-weight: 600; letter-spacing: -0.02em; line-height: 1.2; text-align: center; color: var(--app-foreground); }
+.ps-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 2rem 1.5rem; }
+.ps-unlock { display: grid; justify-items: center; gap: 1rem; width: 100%; max-width: 22rem; margin-inline: auto; }
+.ps-name { margin: 0 0 0.5rem; max-width: 100%; font-size: 1.5rem; font-weight: 600; letter-spacing: -0.015em; text-align: center; color: var(--app-foreground); overflow-wrap: anywhere; }
+@media (max-width: 899px) {
+  /* The password sits in the upper half, clear of the keyboard. */
+  .ps-body { margin: 2rem auto 0; }
+  .ps-title { margin-bottom: 1.75rem; font-size: 1.5rem; }
+  .ps-grid { gap: 1.25rem 0.75rem; }
+}
 .fade-enter-active { transition: opacity var(--transition-base), transform var(--transition-base); }
 .fade-leave-active { position: absolute; width: 100%; transition: opacity var(--transition-fast); pointer-events: none; }
 .fade-enter-from,

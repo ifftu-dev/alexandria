@@ -45,6 +45,7 @@ function buildRegistry(): SettingEntry[] {
     makeEntry({ key: 'ui.theme', default_value: 'system', current_value: 'system' }),
     makeEntry({ key: 'ui.accent', default_value: 'indigo', current_value: 'indigo' }),
     makeEntry({ key: 'ui.density', scope: 'device', default_value: 'comfortable', current_value: 'comfortable' }),
+    makeEntry({ key: 'ui.dark_depth', scope: 'device', default_value: 'pitch', current_value: 'pitch' }),
     makeEntry({ key: 'ui.font_scale', scope: 'device', default_value: 'md', current_value: 'md' }),
     makeEntry({ key: 'ui.high_contrast', scope: 'device', kind: 'bool', default_value: 'false', current_value: 'false' }),
     makeEntry({ key: 'guardian.high_contrast', scope: 'device', kind: 'bool', category: 'Guardian', default_value: 'false', current_value: 'false' }),
@@ -351,6 +352,7 @@ describe('Area 04: Appearance & Accessibility', () => {
     const app = useAppearance()
     app.accent.value = 'emerald'
     app.density.value = 'compact'
+    app.darkDepth.value = 'black'
     app.fontScale.value = 'lg'
     app.highContrast.value = true
     app.reduceTransparency.value = true
@@ -359,6 +361,7 @@ describe('Area 04: Appearance & Accessibility', () => {
 
     expect(document.documentElement.dataset.accent).toBe('emerald')
     expect(document.documentElement.dataset.density).toBe('compact')
+    expect(document.documentElement.dataset.depth).toBe('black')
     expect(document.documentElement.dataset.fontScale).toBe('lg')
     expect(document.documentElement.dataset.contrast).toBe('high')
     expect(document.documentElement.dataset.reduceTransparency).toBe('true')
@@ -367,6 +370,7 @@ describe('Area 04: Appearance & Accessibility', () => {
     await Promise.resolve()
     expect(document.documentElement.dataset.accent).toBeUndefined()
     expect(document.documentElement.dataset.contrast).toBeUndefined()
+    expect(document.documentElement.dataset.depth).toBeUndefined()
   })
 })
 

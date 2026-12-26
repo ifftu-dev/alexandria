@@ -3,6 +3,7 @@ import { createI18n } from 'vue-i18n'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { computed, nextTick, reactive, ref } from 'vue'
 import en from '@/locales/en'
+import { useArrival } from '@/composables/useArrival'
 import GuidedTour from '../GuidedTour.vue'
 
 type Mode = 'learner' | 'instructor' | 'guardian'
@@ -62,6 +63,12 @@ async function click(label: string) {
   await button!.trigger('click')
   await flushPromises()
 }
+const offer = () => wrapper.find('[data-testid="tour-offer"]')
+/** Takes the offered tour. */
+async function accept() {
+  await wrapper.get('[data-testid="tour-offer-start"]').trigger('click')
+  await settle()
+}
 const title = () => wrapper.find('[data-testid="tour-card"] h2').text()
 
 beforeEach(() => {
@@ -93,6 +100,7 @@ it('waits for settings, then walks the learner through real controls and ends wi
   expect(wrapper.find('[data-testid="tour-card"]').exists()).toBe(false)
   seen.value = []
   await settle()
+  await accept()
   expect(wrapper.text()).toContain('1 of 6')
   expect(title()).toBe('Pick up where you left off')
   for (const next of ['Your courses', 'Skills and credentials', 'Your skill graph', 'Find anything']) {
@@ -112,13 +120,14 @@ it('skips a stop whose control is not on screen and names the mode switch when t
   placeTargets(['home-resume'])
   availableModes.value = ['learner', 'instructor']
   await render()
+  await accept()
   expect(wrapper.text()).toContain('1 of 5')
   expect(title()).toBe('Your courses')
   for (let i = 0; i < 3; i++) await click('Next')
   expect(title()).toBe('Learning or teaching')
 })
 
-it('runs the instructor tour the first time Instructor mode opens, from its own home', async () => {
+it('offers the instructor tour the first time Instructor mode opens, from its own home', async () => {
   seen.value = ['learner']
   availableModes.value = ['learner', 'instructor']
   await render()
@@ -126,6 +135,8 @@ it('runs the instructor tour the first time Instructor mode opens, from its own 
   mode.value = 'instructor'
   route.path = '/instructor'
   await settle()
+  expect(offer().text()).toContain('courses, inbox and classes')
+  await accept()
   expect(title()).toBe('Start something new')
   expect(wrapper.text()).toContain('1 of 6')
   await click('Skip tour')
@@ -140,6 +151,7 @@ it('drops a tour still waiting for its controls when the mode changes back', asy
   mode.value = 'instructor'
   route.path = '/instructor'
   await flushPromises()
+  await wrapper.get('[data-testid="tour-offer-start"]').trigger('click')
   await vi.advanceTimersByTimeAsync(300)
   mode.value = 'learner'
   route.path = '/home'
@@ -152,6 +164,7 @@ it('runs the guardian tour with children, planner, alerts and the mode switch', 
   mode.value = 'guardian'
   availableModes.value = ['learner', 'guardian']
   await render()
+  await accept()
   expect(push).toHaveBeenCalledWith('/guardian')
   const titles = [title()]
   for (let i = 0; i < 3; i++) {
@@ -163,6 +176,7 @@ it('runs the guardian tour with children, planner, alerts and the mode switch', 
 
 it('moves with the arrow keys and closes on Escape', async () => {
   await render()
+  await accept()
   window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }))
   await flushPromises()
   expect(title()).toBe('Your courses')
@@ -196,6 +210,7 @@ it('replays from Help in the shell tour and does not rewrite a seen tour', async
 
 it('closes on lock and blocks local children and pending profiles', async () => {
   await render()
+  await accept()
   await click('Next')
   isLockBlocked.value = true
   await nextTick()
@@ -208,8 +223,36 @@ it('closes on lock and blocks local children and pending profiles', async () => 
   activeProfile.value = { id: 'two', local_child: false }
   await settle()
   expect(wrapper.find('[data-testid="tour-card"]').exists()).toBe(false)
+  expect(offer().exists()).toBe(false)
   status.value.activation_state = 'active'
   await settle()
+  await accept()
   expect(wrapper.text()).toContain('1 of 6')
   expect(set).not.toHaveBeenCalled()
+})
+
+it('offers the tour to a new profile without starting it, and takes no for an answer', async () => {
+  await render()
+  expect(offer().text()).toContain("who sees when you're online")
+  expect(wrapper.find('[data-testid="tour-layer"]').exists()).toBe(false)
+  expect(push).not.toHaveBeenCalled()
+  expect(set).not.toHaveBeenCalled()
+  await wrapper.get('[data-testid="tour-offer-later"]').trigger('click')
+  expect(offer().exists()).toBe(false)
+  expect(set).toHaveBeenCalledWith(['learner'])
+})
+
+it('leaves the offer to the arrival card on the first Home after setup', async () => {
+  const arrival = useArrival()
+  arrival.begin()
+  try {
+    await render()
+    expect(offer().exists()).toBe(false)
+    arrival.end()
+    await settle()
+    expect(offer().exists()).toBe(false)
+    expect(wrapper.find('[data-testid="tour-card"]').exists()).toBe(false)
+  } finally {
+    arrival.end()
+  }
 })

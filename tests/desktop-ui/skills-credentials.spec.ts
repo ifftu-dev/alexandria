@@ -42,8 +42,9 @@ for (const [surface, viewport] of SURFACES) {
       // Phone: the top bar names the page, so the page heading is not repeated.
       const heading = page.getByRole('main').getByRole('heading', { level: 1, name: 'Skills & Credentials' })
       if (surface === 'phone') {
-        await expect(page.getByRole('banner').getByRole('heading', { name: 'Skills', exact: true })).toBeVisible()
-        expect(await heading.evaluate(el => el.getBoundingClientRect().width)).toBeLessThanOrEqual(1)
+        await expect(page.getByRole('banner').getByRole('heading', { level: 1, name: 'Skills', exact: true })).toBeVisible()
+        await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1)
+        await expect(heading).toHaveCount(0)
       } else {
         await expect(heading).toBeVisible()
       }

@@ -4,6 +4,8 @@
 
 /* Use .dark class on <html> instead of prefers-color-scheme media query */
 @custom-variant dark (&:is(.dark *));
+/* The shell's phone layout (`usePhoneShell`), including a rotated phone. */
+@custom-variant phone (&:is([data-phone-shell] *));
 
 /* ============================================
    Alexandria Design System — Tauri Desktop App
@@ -58,6 +60,9 @@
   --app-error: rgb(220, 38, 38);
   --app-error-foreground: rgb(255, 255, 255);
   --app-destructive: rgb(220, 38, 38);
+  /* Every red word and icon. The fill reads at 4.47:1 on the light page and
+     3.0 to 4.4:1 on dark; this stays above 4.5:1, also on a 15% red tint. */
+  --app-error-text: rgb(172, 26, 26);
 
   /* Status bar (Sidebar status palette) */
   --app-status-active: rgb(34, 197, 94);
@@ -141,29 +146,31 @@
   --transition-slow: var(--duration-slow) var(--ease-settle);
 }
 
-/* Dark Mode */
+/* Dark mode, "Pitch": near-black cards on a black page. Field edges
+   (--app-input) are lighter than borders so a field holds 3:1 (WCAG 1.4.11)
+   against the page and the card. */
 .dark {
   color-scheme: dark;
-  --app-background: rgb(17, 24, 39);
-  --app-foreground: rgb(249, 250, 251);
-  --app-muted: rgb(31, 41, 55);
-  --app-muted-foreground: rgb(156, 163, 175);
-  --app-card: rgb(31, 41, 55);
-  --app-card-foreground: rgb(249, 250, 251);
-  --app-border: rgb(55, 65, 81);
-  --app-input: rgb(55, 65, 81);
+  --app-background: #000000;
+  --app-foreground: #f5f5f5;
+  --app-muted: #1c1c1c;
+  --app-muted-foreground: #a3a3a3;
+  --app-card: #141414;
+  --app-card-foreground: #f5f5f5;
+  --app-border: #2a2a2a;
+  --app-input: #666666;
   --app-ring: rgb(129, 140, 248);
 
   --app-primary: rgb(129, 140, 248);
-  --app-primary-foreground: rgb(17, 24, 39);
+  --app-primary-foreground: #000000;
   --app-primary-hover: rgb(165, 180, 252);
   --app-primary-text: color-mix(in srgb, var(--app-primary) 70%, white);
 
-  --app-secondary: rgb(55, 65, 81);
-  --app-secondary-foreground: rgb(249, 250, 251);
+  --app-secondary: #2a2a2a;
+  --app-secondary-foreground: #f5f5f5;
 
   --app-accent: rgb(129, 140, 248);
-  --app-accent-foreground: rgb(17, 24, 39);
+  --app-accent-foreground: #000000;
 
   /* Semantic (Sidebar status palette) */
   --app-success: rgb(34, 197, 94);
@@ -175,6 +182,7 @@
   --app-error: rgb(220, 38, 38);
   --app-error-foreground: rgb(255, 255, 255);
   --app-destructive: rgb(220, 38, 38);
+  --app-error-text: rgb(248, 113, 113);
 
   /* Status bar (Sidebar status palette) */
   --app-status-active: rgb(34, 197, 94);
@@ -185,7 +193,7 @@
 
   /* Governance — Amber for dark */
   --app-governance: rgb(245, 158, 11);
-  --app-governance-foreground: rgb(17, 24, 39);
+  --app-governance-foreground: #000000;
   --app-governance-hover: rgb(252, 191, 73);
   --app-governance-muted: rgb(69, 46, 7);
   --app-governance-dark: rgb(253, 224, 71);
@@ -209,9 +217,34 @@
   --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.5), 0 4px 6px -4px rgb(0 0 0 / 0.5);
 
   /* A dark page barely dims, so the scrim is darker and the edge lighter. */
-  --modal-scrim: rgb(0 0 0 / 80%);
-  --modal-border: color-mix(in srgb, var(--app-foreground) 24%, var(--app-border));
-  --shadow-overlay: 0 0 0 1px rgb(255 255 255 / 7%), 0 10px 28px -8px rgb(0 0 0 / 60%), 0 32px 80px -12px rgb(0 0 0 / 80%);
+  --modal-scrim: rgb(0 0 0 / 85%);
+  --modal-border: color-mix(in srgb, var(--app-foreground) 32%, var(--app-border));
+  --shadow-overlay: 0 0 0 1px rgb(255 255 255 / 9%), 0 10px 28px -8px rgb(0 0 0 / 70%), 0 32px 80px -12px rgb(0 0 0 / 90%);
+}
+
+/* Dark mode, "Full black" (ui.dark_depth): everything on black, split by
+   hairlines instead of shadows. */
+.dark[data-depth="black"] {
+  --app-foreground: #f2f2f2;
+  --app-card: #050505;
+  --app-card-foreground: #f2f2f2;
+  --app-muted: #0d0d0d;
+  --app-muted-foreground: #9a9a9a;
+  --app-border: #222222;
+  --app-secondary: #141414;
+  --app-secondary-foreground: #f2f2f2;
+  --shadow-sm: none;
+  --shadow: none;
+  --shadow-md: none;
+  --shadow-lg: none;
+  --modal-scrim: rgb(0 0 0 / 88%);
+  --modal-border: #6b6b6b;
+}
+/* Cards drawn with a shadow and no border would lose their edge on black. An
+   outline inside the box gives the hairline without moving the layout. */
+.dark[data-depth="black"] :is(.card-elevated, .bg-card.shadow-sm, .goal-card, .cc-grid):not(.border, .highlight-fill, .highlight-fill *) {
+  outline: 1px solid var(--app-border);
+  outline-offset: -1px;
 }
 
 /* Accent colour palettes (Area 04: Appearance) */
@@ -291,24 +324,24 @@
    vanish. */
 :root[data-accent="lime"] {
   --app-primary-ink-hover: var(--app-primary-ink);
-  --app-primary: #c0fc04;
+  --app-primary: #c0fe04;
   --app-primary-hover: #aee600;
-  --app-primary-foreground: #111827;
+  --app-primary-foreground: #000000;
   --app-primary-ink: #536f00;
   --app-primary-text: #536f00;
-  --app-accent: #c0fc04;
-  --app-accent-foreground: #111827;
+  --app-accent: #c0fe04;
+  --app-accent-foreground: #000000;
   --app-ring: #536f00;
 }
 .dark[data-accent="lime"] {
-  --app-primary: #c0fc04;
+  --app-primary: #c0fe04;
   --app-primary-hover: #d4ff52;
-  --app-primary-foreground: #111827;
-  --app-primary-ink: #c0fc04;
-  --app-primary-text: #c0fc04;
-  --app-accent: #c0fc04;
-  --app-accent-foreground: #111827;
-  --app-ring: #c0fc04;
+  --app-primary-foreground: #000000;
+  --app-primary-ink: #c0fe04;
+  --app-primary-text: #c0fe04;
+  --app-accent: #c0fe04;
+  --app-accent-foreground: #000000;
+  --app-ring: #c0fe04;
 }
 
 :root[data-accent="magenta"] {
@@ -335,46 +368,46 @@
 
 :root[data-accent="electric"] {
   --app-primary-ink-hover: var(--app-primary-ink);
-  --app-primary: #3601fb;
+  --app-primary: #3f01fb;
   --app-primary-hover: #2a00cc;
   --app-primary-foreground: #ffffff;
-  --app-primary-ink: #3601fb;
-  --app-primary-text: #3601fb;
-  --app-accent: #3601fb;
+  --app-primary-ink: #3f01fb;
+  --app-primary-text: #3f01fb;
+  --app-accent: #3f01fb;
   --app-accent-foreground: #ffffff;
-  --app-ring: #3601fb;
+  --app-ring: #3f01fb;
 }
 .dark[data-accent="electric"] {
-  --app-primary: #3601fb;
+  --app-primary: #3f01fb;
   --app-primary-hover: #4b1fff;
   --app-primary-foreground: #ffffff;
   --app-primary-ink: #708aff;
   --app-primary-text: #708aff;
-  --app-accent: #3601fb;
+  --app-accent: #3f01fb;
   --app-accent-foreground: #ffffff;
   --app-ring: #708aff;
 }
 
 :root[data-accent="orange"] {
   --app-primary-ink-hover: var(--app-primary-ink);
-  --app-primary: #ff5500;
+  --app-primary: #ff5c00;
   --app-primary-hover: #ff6a1f;
-  --app-primary-foreground: #111827;
+  --app-primary-foreground: #000000;
   --app-primary-ink: #ae3700;
   --app-primary-text: #ae3700;
-  --app-accent: #ff5500;
-  --app-accent-foreground: #111827;
+  --app-accent: #ff5c00;
+  --app-accent-foreground: #000000;
   --app-ring: #ae3700;
 }
 .dark[data-accent="orange"] {
-  --app-primary: #ff5500;
+  --app-primary: #ff5c00;
   --app-primary-hover: #ff6a1f;
-  --app-primary-foreground: #111827;
+  --app-primary-foreground: #000000;
   --app-primary-ink: #ff7e53;
   --app-primary-text: #ff7e53;
-  --app-accent: #ff5500;
-  --app-accent-foreground: #111827;
-  --app-ring: #ff5500;
+  --app-accent: #ff5c00;
+  --app-accent-foreground: #000000;
+  --app-ring: #ff5c00;
 }
 
 :root[data-accent="black"] {
@@ -391,12 +424,68 @@
 .dark[data-accent="black"] {
   --app-primary: #f4f4f5;
   --app-primary-hover: #ffffff;
-  --app-primary-foreground: #09090b;
+  --app-primary-foreground: #000000;
   --app-primary-ink: #f4f4f5;
   --app-primary-text: #f4f4f5;
   --app-accent: #f4f4f5;
-  --app-accent-foreground: #09090b;
+  --app-accent-foreground: #000000;
   --app-ring: #f4f4f5;
+}
+
+/* Light mode, bright highlights: selected things are filled with the
+      highlight and labelled in its foreground, instead of ink on a pale tint. */
+:root:not(.dark):is([data-accent="lime"], [data-accent="magenta"], [data-accent="electric"], [data-accent="orange"]) {
+  --fill: var(--app-primary);
+  --on-fill: var(--app-primary-foreground);
+}
+/* Selected choice buttons (Settings: theme, highlight, density, text size…). */
+:root:not(.dark):is([data-accent="lime"], [data-accent="magenta"], [data-accent="electric"], [data-accent="orange"]) .border-primary.bg-primary\/10 {
+  background-color: var(--fill);
+  color: var(--on-fill);
+}
+:root:not(.dark):is([data-accent="lime"], [data-accent="magenta"], [data-accent="electric"], [data-accent="orange"]) .border-primary.bg-primary\/10 :is(.text-primary-text, .text-foreground, .text-muted-foreground) {
+  color: inherit;
+}
+:root:not(.dark):is([data-accent="lime"], [data-accent="magenta"], [data-accent="electric"], [data-accent="orange"]) .border-primary.bg-primary\/10 > .rounded-full {
+  box-shadow: 0 0 0 1.5px var(--on-fill);
+}
+/* Primary badges and the chapter number. */
+:root:not(.dark):is([data-accent="lime"], [data-accent="magenta"], [data-accent="electric"], [data-accent="orange"]) :is(.badge-primary, .bg-primary\/12.text-primary, .bg-primary\/15.text-primary-text) {
+  background-color: var(--fill);
+  color: var(--on-fill);
+}
+/* Selected Settings section. */
+:root:not(.dark):is([data-accent="lime"], [data-accent="magenta"], [data-accent="electric"], [data-accent="orange"]) .settings-nav-item--active {
+  --selection-background: var(--fill);
+  color: var(--on-fill);
+}
+:root:not(.dark):is([data-accent="lime"], [data-accent="magenta"], [data-accent="electric"], [data-accent="orange"]) .settings-nav-item--active :is(.settings-nav-icon, .text-muted-foreground) {
+  color: var(--on-fill);
+}
+@media (max-width: 767px) {
+  :root:not(.dark):is([data-accent="lime"], [data-accent="magenta"], [data-accent="electric"], [data-accent="orange"]) .settings-nav-item--active .settings-nav-icon {
+    background-color: color-mix(in srgb, var(--on-fill) 10%, transparent);
+  }
+}
+/* Top bar mode switcher: the Learner segment. */
+:root:not(.dark):is([data-accent="lime"], [data-accent="magenta"], [data-accent="electric"], [data-accent="orange"]) .mode-switcher-btn--active-learner {
+  --selection-background: var(--fill);
+  color: var(--on-fill);
+}
+/* Phone tab bar: the active tab's icon sits in a filled pill; label in text colour. */
+:root:not(.dark):is([data-accent="lime"], [data-accent="magenta"], [data-accent="electric"], [data-accent="orange"]) .tab-item[aria-current="page"] {
+  color: var(--app-foreground);
+}
+:root:not(.dark):is([data-accent="lime"], [data-accent="magenta"], [data-accent="electric"], [data-accent="orange"]) .tab-item[aria-current="page"]::before {
+  opacity: 0;
+}
+:root:not(.dark):is([data-accent="lime"], [data-accent="magenta"], [data-accent="electric"], [data-accent="orange"]) .tab-item[aria-current="page"] > svg {
+  box-sizing: content-box;
+  padding: 2px 14px;
+  margin-top: -2px;
+  border-radius: 9999px;
+  background-color: var(--fill);
+  color: var(--on-fill);
 }
 
 /* A panel filled solid with the chosen highlight. Everything inside reads in
@@ -443,8 +532,9 @@
   --focus-ring: 0 0 0 3px var(--app-background), 0 0 0 6px var(--app-ring);
 }
 .dark[data-contrast="high"] {
-  --app-border: rgb(156, 163, 175);
-  --app-muted-foreground: rgb(229, 231, 235);
+  --app-border: #a3a3a3;
+  --app-input: #a3a3a3;
+  --app-muted-foreground: #e5e5e5;
 }
 :root[data-reduce-transparency="true"] {
   --modal-scrim: rgb(0 0 0 / 92%);
@@ -482,6 +572,9 @@
   --color-error: var(--app-error);
   --color-error-foreground: var(--app-error-foreground);
   --color-destructive: var(--app-destructive);
+  /* `text-error` and `text-destructive` use the readable red; fills keep theirs. */
+  --text-color-error: var(--app-error-text);
+  --text-color-destructive: var(--app-error-text);
   --color-governance: var(--app-governance);
   --color-governance-foreground: var(--app-governance-foreground);
   --color-governance-hover: var(--app-governance-hover);
@@ -758,6 +851,22 @@ body > :not(#app) *,
    Component Classes
    ============================================ */
 
+@layer base {
+  /* Headers line up with their column, not the browser's centre. */
+  th { text-align: inherit; }
+}
+
+/* A page's own heading: one size everywhere. In the shell's phone layout the
+   top bar is the page's heading and Back, so these step aside there. */
+.page-title {
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  color: var(--app-foreground);
+}
+[data-phone-shell] :is(.page-title, .page-back) { display: none; }
+
 /* Buttons */
 .btn {
   display: inline-flex;
@@ -773,6 +882,11 @@ body > :not(#app) *,
   cursor: pointer;
   border: none;
   text-decoration: none;
+  /* Pages that set overflow-wrap: anywhere must not split a label mid-word. */
+  overflow-wrap: normal;
+}
+@media (width >= 48rem) {
+  .btn { flex-shrink: 0; white-space: nowrap; }
 }
 
 .btn:disabled {
@@ -917,6 +1031,16 @@ body > :not(#app) *,
   box-shadow: 0 4px 14px color-mix(in srgb, var(--app-error) 25%, transparent);
 }
 
+/* The way into a destructive step. The filled .btn-danger is for confirming it. */
+.btn-danger-quiet {
+  background-color: transparent;
+  color: var(--app-error-text);
+}
+
+.btn-danger-quiet:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--app-error) 12%, transparent);
+}
+
 .btn-glow {
   background: linear-gradient(135deg, var(--app-primary), rgb(79 70 229));
   color: white;
@@ -941,6 +1065,12 @@ body > :not(#app) *,
 .btn-xs {
   padding: 0.25rem 0.625rem;
   font-size: 0.75rem;
+}
+
+/* Small buttons keep their look on a phone but take a full-height touch. */
+@media (width < 48rem) {
+  .btn-sm, .btn-xs { position: relative; }
+  .btn-sm::after, .btn-xs::after { content: ''; position: absolute; inset-inline: 0; top: 50%; height: 2.75rem; transform: translateY(-50%); }
 }
 
 .btn-icon {
@@ -1098,7 +1228,7 @@ select optgroup {
 .alert-error {
   background-color: color-mix(in srgb, var(--app-error) 10%, transparent);
   border: 1px solid color-mix(in srgb, var(--app-error) 20%, transparent);
-  color: var(--app-error);
+  color: var(--app-error-text);
 }
 
 .alert-success {
@@ -1156,7 +1286,7 @@ select optgroup {
 
 .badge-error {
   background-color: color-mix(in srgb, var(--app-error) 15%, transparent);
-  color: var(--app-error);
+  color: var(--app-error-text);
 }
 
 .badge-accent {
@@ -1203,16 +1333,24 @@ select optgroup {
   to { transform: rotate(360deg); }
 }
 
-/* Tabs */
+/* Tabs: as wide as their labels. A phone gives them the full row, and a row
+   that is still too long scrolls sideways instead of wrapping. */
 .tabs {
   display: flex;
+  width: fit-content;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
   background-color: var(--app-muted);
   border-radius: var(--radius);
   padding: 0.25rem;
 }
 
 .tab {
-  flex: 1;
+  flex: 1 0 auto;
+  overflow-wrap: normal;
+  white-space: nowrap;
   padding: 0.625rem 1rem;
   font-size: 0.875rem;
   font-weight: 500;
@@ -1246,8 +1384,16 @@ select optgroup {
   opacity: 0.7;
 }
 
+/* More tabs lie past an edge (AppTabs sets these): that edge fades out. */
+.tabs[data-more-left], .tabs[data-more-right] {
+  mask-image: linear-gradient(to right, transparent, black var(--fade-left, 0px), black calc(100% - var(--fade-right, 0px)), transparent);
+}
+.tabs[data-more-left] { --fade-left: 2.5rem; }
+.tabs[data-more-right] { --fade-right: 2.5rem; }
+
 /* Underline tabs: a page's sections, each with an optional pill count. */
 .tabs--underline {
+  width: auto;
   gap: 0.25rem;
   padding: 0;
   overflow-x: auto;
@@ -1295,6 +1441,15 @@ select optgroup {
   .tabs--underline { gap: 0; }
   .tabs--underline .tab { flex: 1 0 auto; justify-content: center; gap: 0.1875rem; padding: 0.5625rem 0.1875rem; font-size: 0.8125rem; }
   .tabs--underline .tab-count { min-width: 1rem; padding: 0 0.25rem; font-size: 0.6875rem; }
+}
+
+@media (width < 48rem) {
+  .tabs:not(.tabs--underline) { width: 100%; }
+  .tabs:not(.tabs--underline) .tab { padding-inline: 0.5rem; font-size: 0.8125rem; }
+}
+/* A full touch target, also on a rotated phone or a tablet. */
+@media (width < 48rem), (pointer: coarse) {
+  .tab { min-height: 2.75rem; }
 }
 
 /* Link Styles */

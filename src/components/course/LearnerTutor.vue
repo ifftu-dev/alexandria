@@ -297,4 +297,5 @@ onMounted(load)
 <style scoped>
 .floating-tutor { position: fixed; }
 .footer-tutor { width: 44px; height: 44px; padding: 0; }
+@media (width >= 48rem) { .footer-tutor { width: 2rem; height: 2rem; } }
 </style>

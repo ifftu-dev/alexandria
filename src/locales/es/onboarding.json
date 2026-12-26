@@ -34,7 +34,13 @@
     "step4": "Empieza a aprender. Lo que consigas va a tu monedero.",
     "createAccount": "Crear un monedero",
     "restoreAccount": "Restaurar un monedero",
-    "signIn": "Abrir un monedero que ya está en este dispositivo"
+    "signIn": "Abrir un monedero que ya está en este dispositivo",
+    "title": "Aprende lo que quieras. Conserva lo que logres.",
+    "lead": "Cursos gratuitos y credenciales en un monedero en tu dispositivo.",
+    "start": "Empezar",
+    "restore": "Tengo una frase de recuperación",
+    "day": "Cambiar a claro",
+    "night": "Cambiar a oscuro"
   },
   "role": {
     "heading": "¿Cómo usarás Alexandria?",
@@ -224,5 +230,26 @@
     "subtitle": "Eres menor de 18 años, así que tu madre, padre o tutor vincula tu monedero desde su propio dispositivo.",
     "backToProfiles": "Volver a los monederos"
   },
-  "stepOf": "Paso {current} de {total}"
+  "stepOf": "Paso {current} de {total}",
+  "you": {
+    "heading": "Sobre ti",
+    "name": "Tu nombre",
+    "nameHint": "Es lo que ven los demás. Puedes cambiarlo cuando quieras.",
+    "usernamePublic": "Público. Así te encuentran los demás. De 3 a 32 letras minúsculas, números o guiones bajos.",
+    "also": "También quiero",
+    "teach": "Enseñar",
+    "guide": "Guiar a un menor",
+    "alwaysLearn": "Aprender está siempre activado. Puedes cambiar esto más tarde en Ajustes."
+  },
+  "look": {
+    "heading": "Hazlo tuyo",
+    "subtitle": "Puedes cambiar todo esto más tarde en Ajustes.",
+    "picture": "Imagen",
+    "pictureOption": "Imagen {n}",
+    "more": "Más imágenes"
+  },
+  "lock": {
+    "show": "Mostrar contraseña",
+    "hide": "Ocultar contraseña"
+  }
 }

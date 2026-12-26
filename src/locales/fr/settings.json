@@ -556,7 +556,23 @@
       "search": "Dans la recherche",
       "floating": "Bouton flottant",
       "hidden": "Masqué"
-    }
+    },
+    "highlightLabel": "Couleur d’accent",
+    "depthLabel": "Style sombre",
+    "depthPitch": "Presque noir",
+    "depthBlack": "Noir total",
+    "sight": "Mieux voir",
+    "progressShort": "Progression sur les couvertures",
+    "tabs": {
+      "label": "Personnalisation",
+      "look": "Apparence",
+      "reading": "Lecture",
+      "home": "Accueil",
+      "navigation": "Navigation",
+      "shortcuts": "Raccourcis"
+    },
+    "syncedShort": "Tous vos appareils",
+    "deviceShort": "Cet appareil seulement"
   },
   "dashboard": {
     "title": "Tableau de bord Accueil",

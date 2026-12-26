@@ -3,7 +3,7 @@ import { NAV_DESTINATIONS, useNavigationLayout } from '@/composables/useNavigati
 import { useChatEntry } from '@/composables/useDisplayChoices'
 import PhoneSearchAsk from '@/components/layout/PhoneSearchAsk.vue'
 import GuidedTour from '@/components/layout/GuidedTour.vue'
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useTutoringRoom } from '@/composables/useTutoringRoom'
 import { useInterviews } from '@/composables/useInterviews'
@@ -22,6 +22,7 @@ import OmniSearch from '@/components/omni/OmniSearch.vue'
 import CourseCompletionModal from '@/components/course/CourseCompletionModal.vue'
 import LeaveCourseOffer from '@/components/course/LeaveCourseOffer.vue'
 import UnreviewedLocaleBanner from '@/components/i18n/UnreviewedLocaleBanner.vue'
+import { usePhoneShell } from '@/composables/usePhoneLayout'
 import { isFullScreenTaskRoute, isImmersiveRoute as isImmersive } from './shellRoutes'
 
 // Route layout rules (see shellRoutes.ts): immersive routes own their
@@ -35,12 +36,9 @@ const tourLanding = computed(() => NAV_DESTINATIONS.some(
   destination => destination.supportsLanding && destination.path.split('?')[0] === route.path,
 ))
 const { isMobilePlatform, platform } = usePlatform()
-// The tab-bar layout, including a phone rotated onto its long edge.
-const phoneViewport = window.matchMedia('(width < 768px), (width < 1024px) and (height < 768px) and (orientation: landscape)')
-const phone = ref(phoneViewport.matches)
-function updatePhone() { phone.value = phoneViewport.matches }
-phoneViewport.addEventListener('change', updatePhone)
-onUnmounted(() => phoneViewport.removeEventListener('change', updatePhone))
+// The phone layout, including a phone rotated onto its long edge. Pages follow
+// it through `data-phone-shell` (`.page-title`, `.page-back`, `phone:`).
+const phone = usePhoneShell()
 // A tiled desktop window still needs its top bar for dragging. In a browser
 // without a native platform, keep the responsive phone preview.
 const fullScreenTask = computed(() =>
@@ -99,6 +97,7 @@ function toggleSidebar() {
   <div
     class="flex flex-col h-full overflow-hidden bg-background"
     :class="fullScreenTask && route.name !== 'learn' ? 'full-screen-task' : 'safe-area-top safe-area-lr'"
+    :data-phone-shell="(phone && !fullScreenTask) || undefined"
     :data-mode="mode === 'instructor' ? 'instructor' : undefined"
     :data-role="isGuardianMode ? 'parent' : undefined"
   >
@@ -123,8 +122,8 @@ function toggleSidebar() {
       <!-- Scrolling pages end with room for the chat button. Immersive routes
            and full-screen tasks fill the area without bottom tab padding. -->
       <main class="flex-1 min-w-0 min-h-0" :class="[isImmersiveRoute ? 'overflow-hidden' : 'overflow-y-auto', { 'mobile-content-padding': !isImmersiveRoute && !fullScreenTask }]">
-        <div ref="routeContent" :key="route.name === 'learn' ? route.path : undefined" :class="isImmersiveRoute ? 'h-full min-h-0 flex flex-col' : 'px-4 pt-6 pb-8 sm:px-6 lg:px-8'">
-          <div v-if="phoneSearchAsk" class="mb-4 md:hidden">
+        <div ref="routeContent" :key="route.name === 'learn' ? route.path : undefined" :class="isImmersiveRoute ? 'h-full min-h-0 flex flex-col' : 'px-4 pt-4 pb-8 sm:px-6 sm:pt-6 lg:px-8'">
+          <div v-if="phoneSearchAsk" class="mb-4 hidden phone:block">
             <PhoneSearchAsk />
           </div>
           <slot />

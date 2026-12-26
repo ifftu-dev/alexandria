@@ -68,6 +68,12 @@ export async function navigateShell(page: Page, path: string) {
   await expectShellPath(page, path)
 }
 
+/** Pick an option of a drawn radio group by its picture or label, as a pointer does. */
+export async function pickOption(option: Locator) {
+  await option.locator('xpath=ancestor::label').click()
+  await expect(option).toBeChecked()
+}
+
 /** The app top bar: the shell's banner landmark. */
 export const appTopBar = (page: Page) => page.getByRole('banner')
 

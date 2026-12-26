@@ -164,6 +164,17 @@
       "label": "Disposition des cartes",
       "row": "Côte à côte",
       "stacked": "Empilées"
+    },
+    "arrival": {
+      "title": "Vous y êtes, {name}",
+      "titlePlain": "Vous y êtes",
+      "forGoal": "Vous rapproche de votre objectif : {goal}",
+      "firstCourse": "Un cours à découvrir en premier",
+      "view": "Voir le cours",
+      "setGoal": "Choisir un objectif",
+      "teach": "Créer un cours",
+      "tour": "Faire la visite",
+      "dismiss": "Ignorer"
     }
   },
   "reputation": {

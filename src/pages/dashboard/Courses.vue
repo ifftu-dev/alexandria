@@ -4,7 +4,7 @@ import type { RouteLocationRaw } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useLocalApi } from '@/composables/useLocalApi'
 import { useCredentials } from '@/composables/useCredentials'
-import { AppButton, EmptyState } from '@/components/ui'
+import { AppButton, AppTabs, EmptyState } from '@/components/ui'
 import CourseTeachingByline from '@/components/course/CourseTeachingByline.vue'
 import CoverOverlays from '@/components/course/CoverOverlays.vue'
 import CourseThumb from '@/components/course/CourseThumb.vue'
@@ -134,6 +134,15 @@ function credentialLinkFor(enrollment: Enrollment): RouteLocationRaw {
   return { name: 'credentials' }
 }
 
+const filter = computed({
+  get: () => (showCompleted.value ? 'all' : 'active'),
+  set: (key) => { showCompleted.value = key === 'all' },
+})
+const filterTabs = computed(() => [
+  { key: 'active', label: t('courses.dashboard.filterInProgress') },
+  { key: 'all', label: t('courses.dashboard.filterAll') },
+])
+
 const loadFailed = ref(false)
 onMounted(load)
 async function load() {
@@ -169,8 +178,8 @@ async function load() {
     <!-- Header -->
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div>
-        <h1 class="text-3xl font-bold">{{ $t('courses.dashboard.title') }}</h1>
-        <p class="mt-2 text-muted-foreground">
+        <h1 class="page-title">{{ $t('courses.dashboard.title') }}</h1>
+        <p class="mt-1 text-sm text-muted-foreground phone:hidden">
           {{ $t('courses.dashboard.subtitle') }}
         </p>
       </div>
@@ -185,15 +194,15 @@ async function load() {
       </router-link>
     </div>
 
-    <div class="px-4 sm:px-6 lg:px-8 space-y-6">
+    <div class="mt-4 space-y-4 sm:mt-6 sm:space-y-6">
       <!-- Skeleton loader -->
       <template v-if="loading">
         <!-- Stats skeleton -->
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="grid grid-cols-3 gap-2 sm:gap-4">
           <div
             v-for="i in 3"
             :key="i"
-            class="animate-pulse rounded-xl bg-card shadow-sm p-6"
+            class="animate-pulse rounded-xl bg-card shadow-sm p-3 sm:p-5"
           >
             <div class="h-3 w-24 rounded bg-muted-foreground/15 mb-3" />
             <div class="h-8 w-12 rounded bg-muted-foreground/20" />
@@ -231,42 +240,22 @@ async function load() {
       </div>
       <template v-else>
         <!-- Stats grid -->
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div class="rounded-xl bg-card shadow-sm p-6">
-            <p class="text-sm text-muted-foreground">{{ $t('courses.dashboard.totalEnrolled') }}</p>
-            <p class="text-3xl font-bold mt-1">{{ total }}</p>
+        <div class="grid grid-cols-3 gap-2 sm:gap-4">
+          <div class="rounded-xl bg-card shadow-sm p-3 sm:p-5">
+            <p class="text-xs text-muted-foreground sm:text-sm">{{ $t('courses.dashboard.totalEnrolled') }}</p>
+            <p class="mt-1 text-2xl font-bold tabular-nums">{{ total }}</p>
           </div>
-          <div class="rounded-xl bg-card shadow-sm p-6">
-            <p class="text-sm text-muted-foreground">{{ $t('courses.dashboard.inProgress') }}</p>
-            <p class="text-3xl font-bold text-yellow-400 mt-1">{{ inProgress }}</p>
+          <div class="rounded-xl bg-card shadow-sm p-3 sm:p-5">
+            <p class="text-xs text-muted-foreground sm:text-sm">{{ $t('courses.dashboard.inProgress') }}</p>
+            <p class="mt-1 text-2xl font-bold tabular-nums">{{ inProgress }}</p>
           </div>
-          <div class="rounded-xl bg-card shadow-sm p-6">
-            <p class="text-sm text-muted-foreground">{{ $t('courses.dashboard.completed') }}</p>
-            <p class="text-3xl font-bold text-green-400 mt-1">{{ completed }}</p>
+          <div class="rounded-xl bg-card shadow-sm p-3 sm:p-5">
+            <p class="text-xs text-muted-foreground sm:text-sm">{{ $t('courses.dashboard.completed') }}</p>
+            <p class="mt-1 text-2xl font-bold tabular-nums">{{ completed }}</p>
           </div>
         </div>
 
-        <!-- Filter toggle -->
-        <div class="flex gap-2">
-          <button
-            class="rounded-lg px-4 py-2 text-sm font-medium transition-colors"
-            :class="!showCompleted
-              ? 'bg-primary text-primary-foreground'
-              : 'bg-muted/30 text-muted-foreground hover:bg-muted/50'"
-            @click="showCompleted = false"
-          >
-            {{ $t('courses.dashboard.filterInProgress') }}
-          </button>
-          <button
-            class="rounded-lg px-4 py-2 text-sm font-medium transition-colors"
-            :class="showCompleted
-              ? 'bg-primary text-primary-foreground'
-              : 'bg-muted/30 text-muted-foreground hover:bg-muted/50'"
-            @click="showCompleted = true"
-          >
-            {{ $t('courses.dashboard.filterAll') }}
-          </button>
-        </div>
+        <AppTabs v-model="filter" :tabs="filterTabs" />
 
         <EmptyState
           v-if="enrollments.length === 0"
@@ -295,9 +284,9 @@ async function load() {
             <div class="flex flex-col sm:flex-row">
               <!-- Thumbnail -->
               <div
-                class="relative h-32 sm:h-auto sm:w-48 flex-shrink-0 overflow-hidden"
+                class="relative flex-shrink-0 self-start overflow-hidden max-sm:w-full sm:m-4 sm:me-0 sm:w-64 sm:rounded-lg"
               >
-                <CourseThumb :course="courseMap[enrollment.course_id] ?? { id: enrollment.course_id }" rounded="none" class="h-full w-full" />
+                <CourseThumb :course="courseMap[enrollment.course_id] ?? { id: enrollment.course_id }" rounded="none" class="w-full" />
                 <CoverOverlays
                   :kind="lengthKind(courseMap[enrollment.course_id]?.kind)"
                   :timing="timingOf(enrollment)"

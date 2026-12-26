@@ -556,7 +556,23 @@
       "search": "Dentro de la búsqueda",
       "floating": "Botón flotante",
       "hidden": "Oculto"
-    }
+    },
+    "highlightLabel": "Color destacado",
+    "depthLabel": "Estilo oscuro",
+    "depthPitch": "Casi negro",
+    "depthBlack": "Negro total",
+    "sight": "Ver mejor",
+    "progressShort": "Progreso en portadas",
+    "tabs": {
+      "label": "Personalización",
+      "look": "Apariencia",
+      "reading": "Lectura",
+      "home": "Inicio",
+      "navigation": "Navegación",
+      "shortcuts": "Atajos"
+    },
+    "syncedShort": "Todos tus dispositivos",
+    "deviceShort": "Solo este dispositivo"
   },
   "dashboard": {
     "title": "Panel de Inicio",

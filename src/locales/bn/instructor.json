@@ -92,7 +92,10 @@
     "colAvgScore": "গড় স্কোর",
     "colTimeSpent": "ব্যয়িত সময়",
     "colLastActivity": "সর্বশেষ কার্যকলাপ",
-    "localLearner": "স্থানীয় শিক্ষার্থী"
+    "localLearner": "স্থানীয় শিক্ষার্থী",
+    "unnamedLearner": "শিক্ষার্থী {code}",
+    "noName": "এই ডিভাইসে এই শিক্ষার্থীর কোনো নাম নেই।",
+    "learnerId": "শিক্ষার্থী আইডি"
   },
   "inbox": {
     "title": "ইনবক্স",

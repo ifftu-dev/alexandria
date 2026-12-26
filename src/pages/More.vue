@@ -34,7 +34,7 @@ function go(path: string) {
   <div class="mx-auto max-w-3xl space-y-6 pb-8">
     <header class="flex flex-wrap items-start justify-between gap-3">
       <div>
-        <h1 class="text-2xl font-bold tracking-tight text-foreground">{{ t('nav.more.title') }}</h1>
+        <h1 class="page-title">{{ t('nav.more.title') }}</h1>
         <p class="mt-1 text-sm text-muted-foreground">{{ t('nav.more.subtitle') }}</p>
       </div>
       <div class="flex flex-wrap items-center gap-2">

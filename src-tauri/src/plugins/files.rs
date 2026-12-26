@@ -502,6 +502,13 @@ impl DeviceStore {
             }
             std::fs::copy(builtin.join(&file.slug).join(&file.path), &dest)
                 .expect("copy screen file into store");
+            // A copy can keep the source file's date (macOS does). A downloaded
+            // file is new, and garbage collection goes by age.
+            std::fs::File::options()
+                .write(true)
+                .open(&dest)
+                .and_then(|copy| copy.set_modified(std::time::SystemTime::now()))
+                .expect("date the store file now");
             set_read_only(&dest).expect("store files are read-only");
         }
     }

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { AppButton, AppBadge, StatusBadge } from '@/components/ui'
+import { AppButton, EmptyState, AppBadge, StatusBadge } from '@/components/ui'
 import PluginHost from '@/components/plugin/PluginHost.vue'
 import { useI18n } from 'vue-i18n'
 import { useLocalApi } from '@/composables/useLocalApi'
@@ -106,7 +106,9 @@ async function reassign() {
     <h1 class="text-2xl font-bold">{{ $t('instructor.submissionReview.title') }}</h1>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="loading">{{ $t('common.actions.loading') }}</p>
-    <p v-else-if="!submission">{{ $t('instructor.submissionReview.notFoundTitle') }}</p>
+    <EmptyState v-else-if="!submission" illustration="inbox" :title="$t('instructor.submissionReview.notFoundTitle')">
+      <template #action><RouterLink to="/instructor/inbox" class="btn btn-primary">{{ $t('instructor.inbox.title') }}</RouterLink></template>
+    </EmptyState>
     <template v-else>
       <section class="space-y-3 break-words rounded-xl border border-border bg-card p-4">
         <StatusBadge :status="submission.status" />

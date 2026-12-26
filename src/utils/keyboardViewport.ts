@@ -56,13 +56,37 @@ export function installKeyboardViewport(): () => void {
   let restingHeight = root.clientHeight
   let width = root.clientWidth
   let revealFrame = 0
+  let modalResize: ResizeObserver | undefined
 
   const undoSlide = () => {
     if (window.scrollX !== 0 || window.scrollY !== 0) window.scrollTo(0, 0)
   }
 
-  const clear = () => {
+  const stopReveal = () => {
     cancelAnimationFrame(revealFrame)
+    modalResize?.disconnect()
+    modalResize = undefined
+  }
+
+  const reveal = (visibleHeight: number) => {
+    stopReveal()
+    // Let the smaller viewport paint first.
+    revealFrame = requestAnimationFrame(() => {
+      revealFrame = requestAnimationFrame(() => {
+        revealFocused(visibleHeight)
+        // Reduced motion gives every property a near-zero transition, so a
+        // modal can keep its old height for a few frames. Reveal again once
+        // its scroll area has really shrunk.
+        const body = document.activeElement?.closest('[data-modal-body]')
+        if (!body || typeof ResizeObserver === 'undefined') return
+        modalResize = new ResizeObserver(() => revealFocused(visibleHeight))
+        modalResize.observe(body)
+      })
+    })
+  }
+
+  const clear = () => {
+    stopReveal()
     root.style.removeProperty('--app-height')
     root.style.removeProperty('--keyboard-top')
     root.classList.remove('keyboard-open')
@@ -92,12 +116,7 @@ export function installKeyboardViewport(): () => void {
       root.style.setProperty('--app-height', `${next.height}px`)
       root.classList.add('keyboard-open')
       position()
-      cancelAnimationFrame(revealFrame)
-      // Let the smaller viewport paint first. The first animation frame can
-      // still report the pre-keyboard dimensions of the modal scroll area.
-      revealFrame = requestAnimationFrame(() => {
-        revealFrame = requestAnimationFrame(() => revealFocused(next.height))
-      })
+      reveal(next.height)
     } else if (open) {
       clear()
       undoSlide()

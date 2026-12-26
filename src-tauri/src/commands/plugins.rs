@@ -101,6 +101,9 @@ pub struct RequiredPlugin {
     pub icon_path: Option<String>,
     /// `"global"` or `"course"`.
     pub scope: String,
+    /// Whether this app can provide it: installed, or a built-in satisfies
+    /// `min_version`. When false, enrolling cannot make its activities work.
+    pub available: bool,
     pub installed: bool,
     /// Bytes enrolling downloads for this plugin: its screen files and those
     /// of the dependencies it brings, less any file an earlier plugin in the
@@ -154,6 +157,8 @@ fn download_error(error: files::FilesError) -> String {
 /// `done`, or `failed`.
 #[derive(Debug, Clone, serde::Serialize)]
 struct PluginInstallProgress {
+    /// The course whose batch this is; two courses can install at once.
+    course_id: String,
     plugin_id: String,
     name: String,
     /// 1-based position of this plugin in the install batch.
@@ -411,11 +416,15 @@ fn required_plugin(
     size_bytes: u64,
 ) -> Result<RequiredPlugin, String> {
     let installed = resolve_ready(db, &plugin_ref)?;
+    let bundle = builtins::find_bundle_for(&plugin_ref);
+    let available = installed.is_some() || bundle.is_some();
     // Prefer the installed manifest; fall back to the embedded builtin
-    // manifest so not-yet-installed plugins still show a name + icon.
+    // manifest so not-yet-installed plugins still show a name + icon, also
+    // when the lesson needs a newer version than this app ships.
     let manifest = match &installed {
         Some(p) => manifest::parse_and_validate(p.manifest_json.as_bytes()).ok(),
-        None => builtins::find_bundle_for(&plugin_ref)
+        None => bundle
+            .or_else(|| builtins::find_bundle_by_id(&plugin_ref.plugin_id))
             .and_then(|b| manifest::parse_and_validate(b.manifest_json).ok()),
     };
     let (name, icon_path, scope) = match manifest {
@@ -426,7 +435,12 @@ fn required_plugin(
             };
             (m.name, m.icon_path, scope.to_string())
         }
-        None => (plugin_ref.plugin_id.clone(), None, "global".to_string()),
+        None => {
+            // Only the id is known, `did#slug`: name it by the slug.
+            let id = plugin_ref.plugin_id.as_str();
+            let slug = id.rsplit_once('#').map_or(id, |(_, slug)| slug);
+            (slug.to_string(), None, "global".to_string())
+        }
     };
     Ok(RequiredPlugin {
         plugin_id: plugin_ref.plugin_id,
@@ -434,6 +448,7 @@ fn required_plugin(
         name,
         icon_path,
         scope,
+        available,
         installed: installed.is_some(),
         size_bytes,
     })
@@ -462,7 +477,10 @@ pub async fn install_course_plugins(
         &state,
         DatabaseWorkload::Learner,
         "plugin.course-install-plan",
-        move |db| course_install_plan(db, &course_id),
+        {
+            let course_id = course_id.clone();
+            move |db| course_install_plan(db, &course_id)
+        },
     )
     .await?;
 
@@ -479,6 +497,7 @@ pub async fn install_course_plugins(
         let _ = app.emit(
             "plugin-install-progress",
             PluginInstallProgress {
+                course_id: course_id.clone(),
                 plugin_id: plugin_id.clone(),
                 name: name.clone(),
                 index: i + 1,
@@ -492,7 +511,7 @@ pub async fn install_course_plugins(
         // lock; the lock is held only to write the bundle. One "installing"
         // step covers both.
         let install_plugins_dir = plugins_dir.clone();
-        let result = match prepare_off_lock(&state, bundle, &|_, _| {}).await {
+        let result = match prepare_off_lock(&state, bundle, &plugins_dir, &|_, _| {}).await {
             Ok(prepared) => {
                 plugin_db(
                     &state,
@@ -510,6 +529,7 @@ pub async fn install_course_plugins(
                 let _ = app.emit(
                     "plugin-install-progress",
                     PluginInstallProgress {
+                        course_id: course_id.clone(),
                         plugin_id,
                         name,
                         index: i + 1,
@@ -523,6 +543,7 @@ pub async fn install_course_plugins(
                 let _ = app.emit(
                     "plugin-install-progress",
                     PluginInstallProgress {
+                        course_id: course_id.clone(),
                         plugin_id,
                         name,
                         index: i + 1,
@@ -599,15 +620,20 @@ struct PreparedBuiltin {
     store: DeviceStore,
 }
 
-/// Compile a bundle's grader. Slow (seconds for the larger graders), so it
-/// runs only through [`prepare_off_lock`], never inside a `plugin_db` closure.
+/// Compile a bundle's grader, unless `plugins_dir` holds a usable compiled
+/// one. Slow (seconds for the larger graders), so it runs only through
+/// [`prepare_off_lock`], never inside a `plugin_db` closure.
 fn prepare_builtin(
     bundle: &'static registry::BuiltinBundle<'static>,
     store: DeviceStore,
+    plugins_dir: &std::path::Path,
 ) -> PreparedBuiltin {
+    let cid = verifier::compute_plugin_cid(bundle.manifest_json);
     PreparedBuiltin {
         bundle,
-        grader: bundle.grader_wasm.map(registry::prepare_grader),
+        grader: bundle
+            .grader_wasm
+            .map(|wasm| registry::prepare_grader_cached(plugins_dir, &cid, wasm)),
         store,
     }
 }
@@ -673,15 +699,17 @@ async fn offer_screen(
 async fn prepare_off_lock(
     state: &State<'_, AppState>,
     bundle: &'static registry::BuiltinBundle<'static>,
+    plugins_dir: &std::path::Path,
     progress: Progress<'_>,
 ) -> Result<PreparedBuiltin, String> {
     let store = fetch_screen_with_progress(state, bundle, progress).await?;
     let lease = state.profile_lease();
+    let plugins_dir = plugins_dir.to_path_buf();
     tokio::task::spawn_blocking(move || {
         if !lease.is_current() {
             return Err("Profile session is locked or has changed".to_string());
         }
-        let prepared = prepare_builtin(bundle, store);
+        let prepared = prepare_builtin(bundle, store, &plugins_dir);
         if !lease.is_current() {
             return Err("Profile session is locked or has changed".to_string());
         }
@@ -772,9 +800,11 @@ async fn update_old_screen(
                 .await
                 .map_err(download_error)?;
             crate::plugins::sharing::offer_and_announce(&node, &discovery, &store, &screens).await;
-            let prepared = tokio::task::spawn_blocking(move || prepare_builtin(bundle, store))
-                .await
-                .map_err(|e| format!("grader preparation failed: {e}"))?;
+            let dir = plugins_dir.clone();
+            let prepared =
+                tokio::task::spawn_blocking(move || prepare_builtin(bundle, store, &dir))
+                    .await
+                    .map_err(|e| format!("grader preparation failed: {e}"))?;
             executor
                 .execute(
                     DatabaseWorkload::Background,
@@ -848,7 +878,7 @@ async fn ensure_installed_with_progress(
             done.store(base + downloaded, std::sync::atomic::Ordering::Relaxed);
             progress((base + downloaded).min(total), total);
         };
-        let prepared = prepare_off_lock(state, bundle, &report).await?;
+        let prepared = prepare_off_lock(state, bundle, &plugins_dir, &report).await?;
         let dir = plugins_dir.clone();
         plugin_db(
             state,
@@ -2565,7 +2595,7 @@ pub(crate) mod install_on_use_tests {
         let missing = missing_builtins(db, plugin_ref)?;
         for &bundle in &missing {
             let store = crate::plugins::files::test_store().clone();
-            install_prepared(db, dir, &prepare_builtin(bundle, store))?;
+            install_prepared(db, dir, &prepare_builtin(bundle, store, dir))?;
         }
         Ok(!missing.is_empty())
     }
@@ -2641,6 +2671,115 @@ pub(crate) mod install_on_use_tests {
         }
     }
 
+    /// Chart Maker installed for a profile that has since left its last course:
+    /// the row and compiled grader stay, the screen is gone. Returns the
+    /// profile, the device store (holding the screen again) and the cache path.
+    #[cfg(grader)]
+    fn released_chart_maker() -> (
+        Database,
+        tempfile::TempDir,
+        tempfile::TempDir,
+        DeviceStore,
+        std::path::PathBuf,
+    ) {
+        let (db, dir) = fresh();
+        let root = tempfile::tempdir().unwrap();
+        let store = DeviceStore::open(root.path()).unwrap();
+        let m = manifest::parse_and_validate(bundle("chart-maker").manifest_json).unwrap();
+        let screens = registry::builtin_screen_files(&m);
+        store.fill_from_source(&screens);
+        reinstall(&db, dir.path(), &store);
+        let report = lifecycle::release_unused(&db, &store, std::time::Duration::ZERO).unwrap();
+        assert_eq!(report.released, [m.id]);
+        store.fill_from_source(&screens);
+        let cache = dir
+            .path()
+            .join(cid("chart-maker"))
+            .join(registry::grader_cwasm_filename());
+        assert!(cache.is_file(), "the compiled grader outlives the screen");
+        (db, dir, root, store, cache)
+    }
+
+    #[cfg(grader)]
+    fn reinstall(db: &Database, dir: &std::path::Path, store: &DeviceStore) {
+        let prepared = prepare_builtin(bundle("chart-maker"), store.clone(), dir);
+        install_prepared(db, dir, &prepared).unwrap();
+        assert!(resolve_ready(db, &plugin_ref("chart-maker"))
+            .unwrap()
+            .is_some());
+    }
+
+    #[cfg(grader)]
+    fn compiles_during(work: impl FnOnce()) -> usize {
+        let count = || crate::plugins::wasm_runtime::PRECOMPILES.with(|n| n.get());
+        let before = count();
+        work();
+        count() - before
+    }
+
+    /// Compiling takes seconds per plugin on a phone, so a course joined again
+    /// uses the grader this profile already compiled.
+    #[test]
+    #[cfg(grader)]
+    fn reinstalling_reuses_the_grader_this_profile_compiled() {
+        let (db, dir, _root, store, cache) = released_chart_maker();
+        let compiled = std::fs::read(&cache).unwrap();
+        assert_eq!(compiles_during(|| reinstall(&db, dir.path(), &store)), 0);
+        assert!(std::fs::read(&cache).unwrap() == compiled);
+    }
+
+    /// Only a cache grading would load counts: right record, right bytes, and
+    /// an engine that accepts them. Anything else is compiled again and
+    /// replaced on disk.
+    #[test]
+    #[cfg(grader)]
+    fn reinstalling_replaces_a_grader_cache_grading_would_refuse() {
+        let (db, dir, _root, store, cache) = released_chart_maker();
+        let record_path = registry::cwasm_digest_path(&cache);
+        let good = std::fs::read(&cache).unwrap();
+        let record = std::fs::read_to_string(&record_path).unwrap();
+        let source = blake3::hash(bundle("chart-maker").grader_wasm.unwrap())
+            .to_hex()
+            .to_string();
+        // Compiled by an engine without this one's determinism settings.
+        let foreign = wasmtime::Engine::default()
+            .precompile_module(bundle("chart-maker").grader_wasm.unwrap())
+            .unwrap();
+        let cases: [(&str, Vec<u8>, Option<String>); 4] = [
+            ("altered bytes", foreign.clone(), Some(record.clone())),
+            ("no record", good.clone(), None),
+            (
+                "another grader's record",
+                good.clone(),
+                Some(registry::cwasm_digest_record(&"0".repeat(64), &good)),
+            ),
+            (
+                "another engine's artifact, recorded",
+                foreign.clone(),
+                Some(registry::cwasm_digest_record(&source, &foreign)),
+            ),
+        ];
+        for (case, bytes, sidecar) in cases {
+            lifecycle::release_unused(&db, &store, std::time::Duration::from_secs(3600)).unwrap();
+            std::fs::write(&cache, bytes).unwrap();
+            match sidecar {
+                Some(text) => std::fs::write(&record_path, text).unwrap(),
+                None => std::fs::remove_file(&record_path).unwrap(),
+            }
+            assert_eq!(
+                compiles_during(|| reinstall(&db, dir.path(), &store)),
+                1,
+                "{case}"
+            );
+            assert!(std::fs::read(&cache).unwrap() == good, "{case}");
+            assert_eq!(
+                std::fs::read_to_string(&record_path).unwrap(),
+                record,
+                "{case}"
+            );
+        }
+    }
+
     /// A course whose lessons use JavaScript and the editor collection
     /// (which depends on JavaScript too): the enrolment list says what each
     /// plugin will store, counting a shared dependency once, and the total
@@ -2682,12 +2821,74 @@ pub(crate) mod install_on_use_tests {
             install_prepared(
                 &db,
                 dir.path(),
-                &prepare_builtin(bundle, crate::plugins::files::test_store().clone()),
+                &prepare_builtin(
+                    bundle,
+                    crate::plugins::files::test_store().clone(),
+                    dir.path(),
+                ),
             )
             .unwrap();
         }
         let required = required_plugins(&db, "c", &empty).unwrap();
         assert!(required.iter().all(|p| p.installed && p.size_bytes == 0));
+    }
+
+    /// A plugin the app does not ship, or ships only below the version a
+    /// lesson needs, downloads nothing because it cannot be had at all.
+    #[test]
+    fn a_requirement_the_app_cannot_meet_is_reported_unavailable() {
+        let (db, _dir) = fresh();
+        db.conn()
+            .execute_batch(
+                "INSERT INTO courses (id, title, author_address) VALUES ('c', 'Mixed', 'a');
+                 INSERT INTO course_chapters (id, course_id, title, position) VALUES ('ch', 'c', 'Ch', 0);",
+            )
+            .unwrap();
+        let chart = plugin_ref("chart-maker");
+        let too_new = PluginRef::new(plugin_ref("irl-review").plugin_id, "99.0.0");
+        let unknown = PluginRef::new("did:key:z6MkOther#nothing", "1.0.0");
+        for (id, r) in [("e1", &chart), ("e2", &too_new), ("e3", &unknown)] {
+            db.conn()
+                .execute(
+                    "INSERT INTO course_elements (id, chapter_id, title, element_type, position, plugin_id, plugin_min_version) \
+                     VALUES (?1, 'ch', ?1, 'plugin', 0, ?2, ?3)",
+                    rusqlite::params![id, r.plugin_id, r.min_version],
+                )
+                .unwrap();
+        }
+        let required = required_plugins(&db, "c", crate::plugins::files::test_store()).unwrap();
+        let of = |r: &PluginRef| {
+            required
+                .iter()
+                .find(|p| p.plugin_id == r.plugin_id)
+                .unwrap()
+        };
+        assert!(of(&chart).available && !of(&chart).installed);
+        for r in [&too_new, &unknown] {
+            assert!(!of(r).available && !of(r).installed, "{}", r.plugin_id);
+            assert_eq!(of(r).size_bytes, 0);
+        }
+        // Named, never by the publisher's DID.
+        assert_eq!(of(&unknown).name, "nothing");
+        assert!(!of(&too_new).name.contains("did:"));
+    }
+
+    /// Two courses can install at once; the course page tells their events
+    /// apart by `course_id`.
+    #[test]
+    fn install_progress_names_its_course() {
+        let event = serde_json::to_value(PluginInstallProgress {
+            course_id: "c".into(),
+            plugin_id: "p".into(),
+            name: "P".into(),
+            index: 1,
+            total: 2,
+            step: "installing".into(),
+            error: None,
+        })
+        .unwrap();
+        assert_eq!(event["course_id"], "c");
+        assert_eq!(event["plugin_id"], "p");
     }
 
     #[test]
