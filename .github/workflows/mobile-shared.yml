@@ -963,7 +963,9 @@ jobs:
         with:
           workspaces: alexandria -> target
           key: mobile-release-android-aarch64-${{ needs.prepare.outputs.android_release_profile }}
-          cache-on-failure: true
+          # Entries are never overwritten: one saved by a build that failed early
+          # would keep the complete one from being saved.
+          cache-on-failure: false
           save-if: ${{ env.SAVE_NATIVE_CACHES == 'true' }}
 
       # Downloaded Gradle dependencies and the wrapper distribution only:
