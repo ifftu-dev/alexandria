@@ -151,19 +151,21 @@ start warm. It runs in these cases:
 
 - A push to the default branch that changes `Cargo.lock`, a `Cargo.toml`,
   `.cargo/`, the Rust toolchain file, `patches/`, Android Gradle build files,
-  or the cache or shared build workflows. It rebuilds every platform.
+  or the cache or shared build workflows. It rebuilds every warmed platform.
 - A daily schedule, which rebuilds only platforms whose entries were evicted
   (unused for 7 days, or pushed out of the repository's cache budget).
 - A manual dispatch, where `force` rebuilds platforms that already have
   entries.
 
-It builds `fat-1` only, for macOS, Linux x86_64 and ARM64, Windows and
-Android. It never warms iOS, whose release build needs signing secrets the warm
-job does not get. It uploads no build artifacts and skips the per-device size
-reports described below. `thin-8` and `fat-4` entries come only from
-validation runs dispatched on the default branch with `rust_cache=warm`. Those
-entries share the cache budget with the release entries, and the daily warm
-run rebuilds any release entry they push out.
+It builds `fat-1` only, for macOS, Linux x86_64 and ARM64, and Android. It
+never warms iOS, whose release build needs signing secrets the warm job does
+not get. It does not warm Windows either, because its large entry saves only a
+couple of minutes. An Android build that fails saves no Rust entry, since an
+incomplete one would block the complete one. The warm job uploads no build
+artifacts and skips the per-device size reports described below. `thin-8` and
+`fat-4` entries come only from validation runs dispatched on the default branch
+with `rust_cache=warm`. Those entries share the cache budget with the release
+entries, and the daily warm run rebuilds any release entry they push out.
 
 ### Build metrics and sizes
 

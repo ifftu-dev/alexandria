@@ -442,6 +442,17 @@ class CacheWarmTests(unittest.TestCase):
                 self.assertIn('rust_cache: warm', job)
                 self.assertIn('upload_artifacts: false', job)
         self.assertIn('include_ios: false', self.jobs['mobile'])
+        self.assertIn('include_windows: false', self.jobs['desktop'])
+
+    def test_tag_gives_a_version_android_accepts(self):
+        # Tauri refuses to build an Android package versioned 0.0.0.
+        tags = re.findall(r'^      tag: v(\d+\.\d+\.\d+)-cache-warm$', self.text, flags=re.M)
+        self.assertEqual(len(tags), 2)
+        self.assertNotIn('0.0.0', tags)
+
+    def test_failed_android_builds_never_save_an_incomplete_entry(self):
+        _, mobile = jobs('mobile-shared.yml')
+        self.assertIn('cache-on-failure: false', step(mobile['build-android'], 'Cache Rust artifacts'))
 
     def test_skips_device_size_reports_that_releases_still_make(self):
         # Size steps run when mode == 'release' || upload_artifacts. Warming
@@ -462,7 +473,7 @@ class CacheWarmTests(unittest.TestCase):
         _, mobile = jobs('mobile-shared.yml')
         desktop_prefix = re.search(r'DESKTOP: (\S+)', plan).group(1)
         for job, suffix in [('build-macos', 'macos-'), ('build-linux-x64', 'linux-x64-'),
-                            ('build-linux-arm64', 'linux-arm64-'), ('build-windows', 'windows-')]:
+                            ('build-linux-arm64', 'linux-arm64-')]:
             with self.subTest(job=job):
                 key = re.search(r'key: (.+)', step(desktop[job], 'Cache Rust artifacts')).group(1)
                 expected = 'v0-rust-' + key.replace('${{ inputs.release_profile }}', 'fat-1') + f'-{job}'
@@ -501,7 +512,7 @@ class CacheWarmTests(unittest.TestCase):
                 subprocess.run(['bash', '-c', body], env=env, check=True, capture_output=True)
                 return dict(line.split('=', 1) for line in output.read_text().split())
 
-            self.assertEqual(plan('schedule'), {'macos': 'false', 'linux': 'true', 'windows': 'true',
+            self.assertEqual(plan('schedule'), {'macos': 'false', 'linux': 'true',
                                                 'android': 'true', 'desktop': 'true'})
             self.assertEqual(set(plan('push').values()), {'true'})
             self.assertEqual(set(plan('workflow_dispatch', 'true').values()), {'true'})
