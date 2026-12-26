@@ -1,7 +1,7 @@
 # Releasing Alexandria
 
 Status: live
-Updated: 2026-12-22
+Updated: 2026-12-25
 
 How the CI/CD workflows are laid out, how to cut a release, and the secrets
 they need.
@@ -19,7 +19,9 @@ they need.
 
 The validate and release entrypoints are thin wrappers over two reusable
 workflows, [`desktop-shared.yml`](../.github/workflows/desktop-shared.yml) and
-[`mobile-shared.yml`](../.github/workflows/mobile-shared.yml).
+[`mobile-shared.yml`](../.github/workflows/mobile-shared.yml). In release mode
+both call [`plugin-screens.yml`](../.github/workflows/plugin-screens.yml), which
+publishes the [plugin screens](#plugin-screens-and-the-prerelease).
 
 ### Dispatch defaults
 
@@ -45,7 +47,9 @@ existing tag.
    git push origin v0.0.1-alpha.2
    ```
 
-3. `Release (Desktop)` and `Release (Mobile)` start automatically.
+3. `Release (Desktop)` and `Release (Mobile)` start automatically. The GitHub
+   release is a public prerelease while they build, and becomes the latest
+   release when the desktop workflow finishes.
 
 To validate a build without publishing:
 
@@ -58,6 +62,30 @@ Validation builds may set `dev_seeding=true` to enable **Settings → Developer 
 Test data** (see [demo setup](demo/setup.md#development-test-data-picker)).
 Release workflows never enable `dev-seeding`. Validation artifacts are attached
 to the workflow run and are never uploaded to the app stores.
+
+### Plugin screens and the prerelease
+
+Built-in plugin screens are not in the app. Devices download them from the
+tag's GitHub release, so they must be public before a store build is. Each
+release workflow does this before the mobile builds start:
+
+1. Creates a draft release for the tag, or reuses the existing release as it is.
+2. Uploads the screen files that are missing or different.
+3. Turns a draft into a public prerelease and checks that a screen file
+   downloads without signing in.
+
+The desktop workflow's `finalize` job then marks the release as the latest one,
+once the screens and every selected desktop build have succeeded. It runs only
+with `sign_updater` on. The updater follows the latest release, so it does not
+offer a prerelease.
+
+Either workflow can run alone or again. To ship to TestFlight first, cancel the
+desktop run and re-run it later; the release stays a prerelease until then.
+
+If a build fails, the prerelease stays public without all its installers.
+Re-run the failed workflow to complete it. Delete the release only if no store
+build of that tag was uploaded, because those builds download their screens
+from it.
 
 ### Validation vs release builds
 
@@ -94,7 +122,7 @@ size or a compiler-sensitive change before tagging.
 | macOS | Ad-hoc signed (`-`), not notarized, no updater archive | Developer ID signed and notarized, signed updater archive |
 | Windows | Unsigned installer | Authenticode-signed when `WINDOWS_CERTIFICATE` is set |
 | Linux | No updater signatures | Updater signatures on the AppImage and `.deb` |
-| Android | Throwaway keystore generated on the runner | `ANDROID_KEYSTORE`, or a temporary keystore if the signing secrets are missing |
+| Android | Throwaway keystore generated on the runner | `ANDROID_KEYSTORE`. The run fails if a signing secret is missing |
 | iOS | `debugging` (default): unsigned simulator build. `release-testing` and `app-store-connect`: distribution-signed, never uploaded | Distribution-signed. `app-store-connect` (default) also uploads to TestFlight |
 
 Validation desktop builds use a config with updater artifacts switched off
@@ -123,19 +151,21 @@ start warm. It runs in these cases:
 
 - A push to the default branch that changes `Cargo.lock`, a `Cargo.toml`,
   `.cargo/`, the Rust toolchain file, `patches/`, Android Gradle build files,
-  or the cache or shared build workflows. It rebuilds every platform.
+  or the cache or shared build workflows. It rebuilds every warmed platform.
 - A daily schedule, which rebuilds only platforms whose entries were evicted
   (unused for 7 days, or pushed out of the repository's cache budget).
 - A manual dispatch, where `force` rebuilds platforms that already have
   entries.
 
-It builds `fat-1` only, for macOS, Linux x86_64 and ARM64, Windows and
-Android. It never warms iOS, whose release build needs signing secrets the warm
-job does not get. It uploads no build artifacts and skips the per-device size
-reports described below. `thin-8` and `fat-4` entries come only from
-validation runs dispatched on the default branch with `rust_cache=warm`. Those
-entries share the cache budget with the release entries, and the daily warm
-run rebuilds any release entry they push out.
+It builds `fat-1` only, for macOS, Linux x86_64 and ARM64, and Android. It
+never warms iOS, whose release build needs signing secrets the warm job does
+not get. It does not warm Windows either, because its large entry saves only a
+couple of minutes. An Android build that fails saves no Rust entry, since an
+incomplete one would block the complete one. The warm job uploads no build
+artifacts and skips the per-device size reports described below. `thin-8` and
+`fat-4` entries come only from validation runs dispatched on the default branch
+with `rust_cache=warm`. Those entries share the cache budget with the release
+entries, and the daily warm run rebuilds any release entry they push out.
 
 ### Build metrics and sizes
 
@@ -341,8 +371,7 @@ would re-select cloud signing.
   minutes). Needs `APPLE_API_KEY_ID`, `APPLE_API_ISSUER_ID` and
   `APPLE_API_KEY_P8`.
 - **Google Play (Android):** the AAB goes to the **internal testing** track via
-  `r0adkll/upload-google-play`, only when `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` is
-  set and the build used the production keystore (`secret` signing mode).
+  `r0adkll/upload-google-play`, which needs `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`.
   Promote to other tracks in the Play Console.
 
 ## Troubleshooting

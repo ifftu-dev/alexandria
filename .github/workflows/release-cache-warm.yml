@@ -10,7 +10,9 @@ name: Release Cache Warm
 #   push      a dependency, toolchain or build-workflow change landed on main
 #   schedule  an entry was evicted (unused for 7 days, or the cache budget)
 #   dispatch  on request; `force` rebuilds platforms whose entries exist
-# iOS release builds need signing secrets, so this does not warm them.
+# iOS release builds need signing secrets, so this does not warm them. Windows
+# gains about two minutes from a 1.5 GB entry, so it leaves the cache budget to
+# the platforms that gain more.
 
 on:
   push:
@@ -58,7 +60,6 @@ jobs:
     outputs:
       macos: ${{ steps.plan.outputs.macos }}
       linux: ${{ steps.plan.outputs.linux }}
-      windows: ${{ steps.plan.outputs.windows }}
       android: ${{ steps.plan.outputs.android }}
       desktop: ${{ steps.plan.outputs.desktop }}
     steps:
@@ -96,7 +97,6 @@ jobs:
           desktop=false
           plan macos "${DESKTOP}-macos-" && desktop=true
           plan linux "${DESKTOP}-linux-x64-" "${DESKTOP}-linux-arm64-" && desktop=true
-          plan windows "${DESKTOP}-windows-" && desktop=true
           plan android "$ANDROID" gradle-android-Linux- || true
           echo "desktop=$desktop" >> "$GITHUB_OUTPUT"
 
@@ -107,15 +107,16 @@ jobs:
     uses: ./.github/workflows/desktop-shared.yml
     with:
       mode: validate
-      # Version metadata only: the commit below is what builds.
-      tag: v0.0.0-cache-warm
+      # Version metadata only: the commit below is what builds. Tauri refuses
+      # version 0.0.0 for Android.
+      tag: v0.0.1-cache-warm
       source_sha: ${{ github.sha }}
       release_profile: fat-1
       rust_cache: warm
       upload_artifacts: false
       include_macos: ${{ needs.plan.outputs.macos == 'true' }}
       include_linux: ${{ needs.plan.outputs.linux == 'true' }}
-      include_windows: ${{ needs.plan.outputs.windows == 'true' }}
+      include_windows: false
       include_linux_arm64: ${{ needs.plan.outputs.linux == 'true' }}
 
   mobile:
@@ -125,7 +126,7 @@ jobs:
     uses: ./.github/workflows/mobile-shared.yml
     with:
       mode: validate
-      tag: v0.0.0-cache-warm
+      tag: v0.0.1-cache-warm
       source_sha: ${{ github.sha }}
       release_profile: fat-1
       rust_cache: warm

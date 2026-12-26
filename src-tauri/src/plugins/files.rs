@@ -113,12 +113,28 @@ impl DeviceStore {
         self.root.join(blake3)
     }
 
-    /// Whether the store holds `file` complete. Files enter the store only
-    /// after their hash is verified, so a present file of the right size is
-    /// the file.
+    /// Whether the store holds `file` complete, judged by its size. Cheap
+    /// enough to ask often; [`Self::has_intact`] also reads the content.
     pub fn has(&self, file: &ScreenFile) -> bool {
         std::fs::metadata(self.path_of(&file.blake3))
             .is_ok_and(|meta| meta.is_file() && meta.len() == file.size)
+    }
+
+    /// Whether the store holds `file` with the content its hash names. A file
+    /// damaged since it was stored is deleted, so it is downloaded again.
+    fn has_intact(&self, file: &ScreenFile) -> io::Result<bool> {
+        if !self.has(file) {
+            return Ok(false);
+        }
+        let stored = self.path_of(&file.blake3);
+        let mut hasher = blake3::Hasher::new();
+        hasher.update_reader(std::fs::File::open(&stored)?)?;
+        if hasher.finalize().to_hex().as_str() == file.blake3 {
+            return Ok(true);
+        }
+        log::warn!("plugin files: stored {} is damaged; deleting it", file.path);
+        std::fs::remove_file(&stored)?;
+        Ok(false)
     }
 
     /// Store verified bytes under their hash: written beside the final name,
@@ -172,19 +188,22 @@ impl DeviceStore {
     }
 
     /// Place every one of `files` at `dest_dir/<path>`, pointing at the
-    /// stored copy. Each file must already be in the store.
+    /// stored copy. Each file must already be in the store, intact; otherwise
+    /// `dest_dir` is left as it was.
     pub fn link_into(&self, files: &[&ScreenFile], dest_dir: &Path) -> Result<(), FilesError> {
         for file in files {
             if file.path.starts_with('/') || file.path.split('/').any(|part| part == "..") {
                 return Err(FilesError::Io(format!("invalid file path '{}'", file.path)));
             }
-            let stored = self.path_of(&file.blake3);
-            if !self.has(file) {
+            if !self.has_intact(file)? {
                 return Err(FilesError::Unavailable {
                     path: file.path.clone(),
                     blake3: file.blake3.clone(),
                 });
             }
+        }
+        for file in files {
+            let stored = self.path_of(&file.blake3);
             let dest = dest_dir.join(&file.path);
             if let Some(parent) = dest.parent() {
                 std::fs::create_dir_all(parent)?;
@@ -277,7 +296,7 @@ pub async fn fetch_files_with_progress<S: PluginFileSources>(
     let mut report = FetchReport::default();
     let mut missing = Vec::new();
     for file in unique.into_values() {
-        if store.has(file) {
+        if store.has_intact(file)? {
             report.skipped += 1;
         } else {
             missing.push(file);
@@ -790,6 +809,51 @@ mod tests {
 
         assert_eq!(error, FilesError::NeedSpace { needed: 8 });
         assert!(fake.tried().is_empty());
+    }
+
+    /// Put bytes of the right size but the wrong content where `file` belongs.
+    fn store_damaged(store: &DeviceStore, file: &ScreenFile) {
+        let bytes = vec![b'?'; usize::try_from(file.size).unwrap()];
+        std::fs::write(store.path_of(&file.blake3), bytes).unwrap();
+        assert!(store.has(file), "the size alone does not show the damage");
+    }
+
+    #[tokio::test]
+    async fn a_damaged_stored_file_is_downloaded_again() {
+        let dir = TempDir::new().unwrap();
+        let store = store(&dir);
+        let file = screen("ui/app.js", b"app");
+        store_damaged(&store, &file);
+        let fake = Fake {
+            peers: HashMap::from([(file.blake3.clone(), b"app".to_vec())]),
+            ..Fake::default()
+        };
+
+        let report = fetch_files(&store, &[&file], &fake).await.unwrap();
+
+        assert_eq!((report.fetched, report.skipped), (1, 0));
+        let dest = dir.path().join("cid");
+        store.link_into(&[&file], &dest).unwrap();
+        assert_eq!(std::fs::read(dest.join("ui/app.js")).unwrap(), b"app");
+    }
+
+    #[test]
+    fn link_into_keeps_the_installed_screen_when_a_stored_file_is_damaged() {
+        let dir = TempDir::new().unwrap();
+        let store = store(&dir);
+        let index = screen("ui/index.html", b"<new>");
+        let app = screen("ui/app.js", b"new");
+        store.put(&index.blake3, b"<new>").unwrap();
+        store_damaged(&store, &app);
+        let dest = dir.path().join("cid");
+        std::fs::create_dir_all(dest.join("ui")).unwrap();
+        std::fs::write(dest.join("ui/index.html"), b"<old>").unwrap();
+
+        let error = store.link_into(&[&index, &app], &dest).unwrap_err();
+
+        assert!(matches!(error, FilesError::Unavailable { path, .. } if path == "ui/app.js"));
+        assert_eq!(std::fs::read(dest.join("ui/index.html")).unwrap(), b"<old>");
+        assert!(!store.has(&app), "the next fetch downloads it again");
     }
 
     #[test]

@@ -663,11 +663,8 @@ async fn fetch_screen_with_progress(
     let store = device_store(state)?;
     let m = manifest::parse_and_validate(bundle.manifest_json)?;
     let screens = registry::builtin_screen_files(&m);
-    if screens.iter().all(|file| store.has(file)) {
-        return Ok(store);
-    }
     let resolver = state.resolver.lock().await.as_ref().cloned();
-    files::fetch_files_with_progress(
+    let report = files::fetch_files_with_progress(
         &store,
         &screens,
         &files::ResolverSources::new(resolver),
@@ -675,7 +672,9 @@ async fn fetch_screen_with_progress(
     )
     .await
     .map_err(download_error)?;
-    offer_screen(state, &store, &screens).await;
+    if report.fetched > 0 {
+        offer_screen(state, &store, &screens).await;
+    }
     Ok(store)
 }
 
