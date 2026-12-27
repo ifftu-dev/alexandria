@@ -192,6 +192,9 @@ test('the skill page shows the learner\'s level with the way to the next one', a
 
 test('the profile lists the learner\'s skills for the talent index instead of saying there are none', async ({ page }) => {
   await open(page, '/profile', { viewport: PHONE })
+  await expect(page.getByTestId('listing-availability')).toContainText('No Alexandria Cloud is set up')
+  await expect(page.getByRole('button', { name: 'Publish now' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Save choices' })).toBeEnabled()
   await expect(page.getByText('Skills employers could find you by')).toBeVisible()
   await expect(page.getByRole('checkbox', { name: /Sorting Algorithms/ })).toBeVisible()
   await expect(page.getByText(/don.t have any (verified )?skills/)).toHaveCount(0)

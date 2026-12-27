@@ -49,16 +49,16 @@ async function copyDid() {
 </script>
 
 <template>
-  <div class="ph-card">
+  <div class="ph-card border border-border">
     <!-- Banner -->
     <div class="ph-banner">
       <FolioArtworkSvg :seed="bannerSeed" aspect="banner" />
     </div>
 
     <!-- Avatar + identity -->
-    <div class="px-5 pb-5">
-      <div class="mb-3 flex items-end justify-between gap-2"
-        :class="[avatar && visibility === 'public' ? '-mt-9' : 'pt-4', { 'max-sm:flex-wrap': $slots.actions }]">
+    <div class="px-4 pb-4 sm:px-6 sm:pb-5">
+      <div class="flex"
+        :class="avatar && visibility === 'public' ? '-mt-9 mb-3' : 'pt-4'">
         <div v-if="avatar && visibility === 'public'" class="ph-avatar-wrap">
           <ProfileAvatar
             :avatar="avatar"
@@ -68,19 +68,20 @@ async function copyDid() {
             :size="72"
           />
         </div>
-        <div class="flex flex-wrap items-center justify-end gap-2" :class="{ 'max-sm:w-full max-sm:justify-start': $slots.actions }">
-          <span v-if="isOwn && visibility === 'private'" class="ph-vis ph-vis--private">
-            🔒 {{ $t('profile.header.private') }}
-          </span>
-          <span v-else-if="isOwn && visibility === 'public'" class="ph-vis ph-vis--public">
-            🌐 {{ $t('profile.header.public') }}
-          </span>
-          <slot name="actions" />
-        </div>
       </div>
 
-      <h1 class="ph-name">{{ name }}</h1>
-      <p v-if="profile.username" class="mt-0.5 flex items-center gap-1.5 text-sm font-medium text-primary">
+      <div class="flex flex-wrap items-center gap-2">
+        <h1 class="ph-name min-w-0 wrap-anywhere">{{ name }}</h1>
+        <span v-if="isOwn && visibility === 'private'" class="ph-vis ph-vis--private">
+          <svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+          {{ $t('profile.header.private') }}
+        </span>
+        <span v-else-if="isOwn && visibility === 'public'" class="ph-vis ph-vis--public">
+          <svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>
+          {{ $t('profile.header.public') }}
+        </span>
+      </div>
+      <p v-if="profile.username" class="mt-0.5 flex flex-wrap wrap-anywhere items-center gap-1.5 text-sm font-medium text-primary">
         @{{ profile.username }}
         <span
           v-if="registry === 'anchored'"
@@ -94,26 +95,33 @@ async function copyDid() {
         >✓ {{ $t('profile.header.registered') }}</span>
       </p>
 
-      <p v-if="profile.bio" class="mt-3 max-w-prose text-sm text-foreground/85">
+      <p v-if="profile.bio" class="mt-3 max-w-prose wrap-anywhere text-sm text-foreground/85">
         {{ profile.bio }}
       </p>
 
+      <div v-if="$slots.actions" class="mt-4 flex flex-wrap items-center gap-2">
+        <slot name="actions" />
+      </div>
+
       <details class="mt-3">
-        <summary class="cursor-pointer text-[0.65rem] text-muted-foreground hover:text-foreground">
+        <summary class="cursor-pointer text-xs text-muted-foreground hover:text-foreground">
           {{ $t('common.advanced.toggle') }}
         </summary>
-        <div class="mt-1.5 text-[0.65rem] text-muted-foreground">
+        <div class="mt-1.5 text-xs text-muted-foreground">
           <span class="me-1">{{ $t('profile.header.publicId') }}</span>
           <button
-            class="inline-flex items-center gap-1 hover:text-foreground"
+            class="inline-flex max-w-full items-center gap-1 hover:text-foreground"
             :title="profile.did"
             @click="copyDid"
           >
-            <span class="max-w-[16rem] truncate font-mono">{{ profile.did }}</span>
+            <span class="min-w-0 max-w-[16rem] truncate font-mono">{{ profile.did }}</span>
             <span>{{ copied ? $t('common.actions.copied') : '⧉' }}</span>
           </button>
         </div>
       </details>
+    </div>
+    <div v-if="$slots.footer" class="border-t border-border bg-muted/30 px-4 py-3 sm:px-6">
+      <slot name="footer" />
     </div>
   </div>
 </template>
@@ -126,7 +134,7 @@ async function copyDid() {
   overflow: hidden;
 }
 .ph-banner {
-  height: 6rem;
+  height: clamp(5rem, 16vw, 8rem);
   overflow: hidden;
 }
 .ph-avatar-wrap {
@@ -138,12 +146,15 @@ async function copyDid() {
 }
 .ph-name {
   font-family: var(--font-display);
-  font-size: 1.45rem;
+  font-size: clamp(1.5rem, 4vw, 1.875rem);
   line-height: var(--display-leading, 1.25);
   color: var(--app-foreground);
 }
 .ph-vis {
-  font-size: 0.68rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.75rem;
   font-weight: 600;
   padding: 0.2rem 0.6rem;
   border-radius: 999px;

@@ -70,7 +70,7 @@
   },
   "talentIndex": {
     "title": "Deja que los empleadores te encuentren",
-    "description": "Un índice de talento es donde los empleadores buscan personas con habilidades verificadas concretas. Marcar una habilidad significa que un empleador que busque esa habilidad puede encontrarte, no solo que la habilidad aparezca en algún sitio. Cualquiera con acceso al índice puede buscar en él.",
+    "description": "Elige por qué habilidades verificadas podrán encontrarte las empresas. Quien tenga acceso al índice de talento podrá buscar tu ficha publicada.",
     "nothingSelected": "No has elegido ninguna habilidad. No aparecerás en ningún índice de talento y ningún empleador podrá encontrarte a través de uno.",
     "noSkills": "Aún no tienes habilidades para incluir. Cuando añadas o consigas una, aparecerá aquí como algo por lo que puedes elegir que te encuentren.",
     "skillsHeading": "Habilidades por las que los empleadores podrían encontrarte",
@@ -80,6 +80,9 @@
     "identityNote": "Tu ID público siempre se incluye, porque es lo que permite a un empleador comprobar que tus credenciales son reales. Tu nombre y biografía no se incluyen, salvo que los marques aquí.",
     "level": "{bloom} · puntuación {level}/5",
     "issuers": "todavía no hay emisores independientes | 1 emisor independiente | {count} emisores independientes",
+    "syncOn": "Las actualizaciones automáticas están activadas. Tus selecciones guardadas pueden publicarse cuando haya un directorio disponible.",
+    "unsaved": "Guarda los cambios para ver la ficha actualizada.",
+    "checkFailed": "No se pudo comprobar si es posible publicar.",
     "previewHeading": "Exactamente lo que saldría de este dispositivo",
     "save": "Guardar opciones",
     "saving": "Guardando…",

@@ -70,7 +70,7 @@
   },
   "talentIndex": {
     "title": "Laisser les employeurs vous trouver",
-    "description": "Un index de talents est l’endroit où les employeurs recherchent des personnes ayant certaines compétences vérifiées. Cocher une compétence signifie qu’un employeur qui recherche cette compétence peut vous trouver, et non seulement que la compétence apparaît quelque part. Toute personne ayant accès à l’index peut le rechercher.",
+    "description": "Choisissez les compétences vérifiées qui permettront aux employeurs de vous trouver. Toute personne ayant accès au répertoire des talents pourra y retrouver votre fiche publiée.",
     "nothingSelected": "Vous n’avez choisi aucune compétence. Vous n’apparaîtrez dans aucun index de talents, et aucun employeur ne peut vous trouver par ce biais.",
     "noSkills": "Vous n’avez encore aucune compétence à inscrire. Dès que vous en ajoutez ou en obtenez une, elle apparaîtra ici comme un critère par lequel vous pouvez choisir d’être trouvé.",
     "skillsHeading": "Compétences par lesquelles les employeurs pourraient vous trouver",
@@ -80,6 +80,9 @@
     "identityNote": "Votre identifiant public est toujours inclus : c’est ainsi qu’un employeur vérifie que vos attestations sont authentiques. Votre nom et votre biographie ne le sont pas, sauf si vous les cochez ici.",
     "level": "{bloom} · score {level}/5",
     "issuers": "aucun émetteur indépendant pour l’instant | 1 émetteur indépendant | {count} émetteurs indépendants",
+    "syncOn": "Les mises à jour automatiques sont activées. Vos choix enregistrés pourront être publiés dès qu’un répertoire sera disponible.",
+    "unsaved": "Enregistrez vos modifications pour voir l’annonce mise à jour.",
+    "checkFailed": "Impossible de vérifier si la publication est disponible.",
     "previewHeading": "Exactement ce qui quitterait cet appareil",
     "save": "Enregistrer les choix",
     "saving": "Enregistrement…",
