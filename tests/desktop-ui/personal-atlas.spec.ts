@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { motionAfter } from './motionHelpers'
 import { expectDialogStandsOff } from './dialogElevation'
 
 test('RTL page stays within the viewport with the real locale dropdown stylesheet loaded', async ({ page }, testInfo) => {
@@ -91,9 +92,9 @@ test('mobile modal handles long labels, learning and reduced motion without leav
   await expect(dialog.locator('.atlas-inspector')).toContainText('Earned level unavailable')
   await expect(dialog.locator('.atlas-inspector')).toContainText('An unloaded prerequisite')
   await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('personal-mobile-modal.png'), fullPage: true })
-  await dialog.getByRole('button', { name: 'Collapse inspector' }).click()
+  const motion = await motionAfter(dialog.getByRole('button', { name: 'Collapse inspector' }), dialog)
   await expect(dialog.getByRole('button', { name: 'Expand inspector' })).toHaveAttribute('aria-expanded', 'false')
-  expect(await dialog.evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0)
+  expect(motion).toBe(0)
   await dialog.getByRole('button', { name: 'Expand inspector' }).click()
   await dialog.getByRole('button', { name: 'Find learning opportunities', exact: true }).click()
   await expect(dialog).toHaveCount(0)

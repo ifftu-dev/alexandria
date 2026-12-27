@@ -1023,20 +1023,19 @@ mod tests {
         }
     }
 
-    fn many_files(count: u8) -> Vec<(ScreenFile, Vec<u8>)> {
-        (0..count)
-            .map(|i| {
-                let bytes = vec![i; 100];
-                (screen(&format!("ui/{i}.js"), &bytes), bytes)
-            })
-            .collect()
+    fn many_files(ids: std::ops::Range<u8>) -> Vec<(ScreenFile, Vec<u8>)> {
+        ids.map(|i| {
+            let bytes = vec![i; 100];
+            (screen(&format!("ui/{i}.js"), &bytes), bytes)
+        })
+        .collect()
     }
 
     #[tokio::test]
     async fn silent_peers_cost_one_head_start_not_one_wait_per_file() {
         let dir = TempDir::new().unwrap();
         let store = store(&dir);
-        let files = many_files(12);
+        let files = many_files(0..12);
         let refs: Vec<&ScreenFile> = files.iter().map(|(file, _)| file).collect();
         let sources = slow_peers(&files);
         let started = std::time::Instant::now();
@@ -1057,7 +1056,8 @@ mod tests {
     async fn progress_moves_while_a_file_is_still_arriving_and_never_back() {
         let dir = TempDir::new().unwrap();
         let store = store(&dir);
-        let files = many_files(3);
+        // The download locks are process-wide and keyed by file hash.
+        let files = many_files(12..15);
         let refs: Vec<&ScreenFile> = files.iter().map(|(file, _)| file).collect();
         let seen = Mutex::new(Vec::new());
 
