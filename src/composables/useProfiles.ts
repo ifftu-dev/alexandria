@@ -120,7 +120,22 @@ async function initialize(): Promise<'incompatible' | 'onboarding' | 'picker' | 
   const generation = profileGeneration
   try {
     reportStartupStage('profiles:incompatible')
-    incompatibleData.value = await invoke<string | null>('get_incompatible_profile_data')
+    // A cold Android WebView can reach IPC before the app state is registered.
+    // Retry only this read. Never continue startup without a successful check.
+    for (const delay of [0, 100, 300, 700]) {
+      if (delay) await new Promise(resolve => setTimeout(resolve, delay))
+      requireCurrentGeneration(generation)
+      let incompatible: string | null
+      try {
+        incompatible = await invoke<string | null>('get_incompatible_profile_data')
+      } catch (error) {
+        if (delay === 700) throw error
+        continue
+      }
+      requireCurrentGeneration(generation)
+      incompatibleData.value = incompatible
+      break
+    }
     if (incompatibleData.value) return 'incompatible'
     reportStartupStage('profiles:list')
     await refreshProfiles()
