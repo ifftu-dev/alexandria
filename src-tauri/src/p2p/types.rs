@@ -240,14 +240,19 @@ pub struct NetworkStatus {
 /// Events emitted by the P2P layer to the application.
 #[derive(Debug, Clone)]
 pub enum P2pEvent {
+    CatalogSubscriber,
     ReviewNotification {
         session: crate::profile::scope::ProfileSession,
         recorded: crate::notifications::Recorded,
     },
     /// A new peer connected.
-    PeerConnected { peer_id: String },
+    PeerConnected {
+        peer_id: String,
+    },
     /// A peer disconnected.
-    PeerDisconnected { peer_id: String },
+    PeerDisconnected {
+        peer_id: String,
+    },
     /// Received a gossip message on a topic.
     GossipMessage {
         topic: String,
@@ -258,9 +263,13 @@ pub enum P2pEvent {
     /// NAT status changed (as determined by AutoNAT probing).
     NatStatusChanged(NatState),
     /// A relay reservation was accepted (we can be reached via relay).
-    RelayReservation { relay_peer: String },
+    RelayReservation {
+        relay_peer: String,
+    },
     /// A relayed connection was upgraded to a direct connection via DCUtR.
-    DirectConnectionUpgraded { peer_id: String },
+    DirectConnectionUpgraded {
+        peer_id: String,
+    },
     /// A guardian-link exchange recorded a notification here: a guardian
     /// completed a link (the ward's side), a ward asked for approval (the
     /// guardian's side), or a guardian's answer arrived (the ward's side).

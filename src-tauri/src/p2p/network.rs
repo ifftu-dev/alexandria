@@ -313,6 +313,7 @@ pub struct AlexandriaBehaviour {
     /// owner's public skill graph; inbound requests are answered inline
     /// against the local DB (see [`super::graph_fetch`]).
     pub graph_fetch: request_response::cbor::Behaviour<GraphFetchRequest, GraphFetchResponse>,
+    pub content_peer: request_response::cbor::Behaviour<(), Option<(iroh::EndpointId, u16)>>,
     /// Pull-based public profile fetch — `/alexandria/profile-fetch/1.0`
     /// request-response protocol with CBOR codec. A node serves its own
     /// owner's public profile by DID or username (see
@@ -352,6 +353,7 @@ pub struct P2pNode {
 
 /// Commands sent to the swarm event loop from the application layer.
 pub enum SwarmCommand {
+    EnableContent(crate::content_store::discovery::ContentLink),
     Review {
         peer: PeerId,
         frame: Frame,
@@ -374,17 +376,25 @@ pub enum SwarmCommand {
         reply: mpsc::Sender<Result<(), NetworkError>>,
     },
     /// Get the current network status.
-    Status { reply: mpsc::Sender<NetworkStatus> },
+    Status {
+        reply: mpsc::Sender<NetworkStatus>,
+    },
     /// Get the list of connected peers.
-    Peers { reply: mpsc::Sender<Vec<PeerId>> },
+    Peers {
+        reply: mpsc::Sender<Vec<PeerId>>,
+    },
     /// Get every peer in the Kademlia routing table (connected or not).
     /// Request-response sends to these auto-dial via their known addrs.
-    KnownPeers { reply: mpsc::Sender<Vec<PeerId>> },
+    KnownPeers {
+        reply: mpsc::Sender<Vec<PeerId>>,
+    },
     /// Kick an on-demand provider-discovery sweep: republish our own
     /// provider record + query for Alexandria peers. Discovered peers
     /// are dialed by the existing GetProviders handler. Fire-and-forget
     /// — the caller settles, then reads `KnownPeers`.
-    DiscoverPeers { reply: mpsc::Sender<()> },
+    DiscoverPeers {
+        reply: mpsc::Sender<()>,
+    },
     /// Send a vc-fetch request to a peer. The reply oneshot
     /// resolves when the peer's response (or an outbound failure)
     /// comes back.
@@ -1130,10 +1140,27 @@ fn build_behaviour(
         device_sync,
         graph_fetch,
         profile_fetch,
+        content_peer: request_response::cbor::Behaviour::with_codec(
+            request_response::cbor::codec::Codec::default()
+                .set_request_size_maximum(16)
+                .set_response_size_maximum(128),
+            [(protocols.content_peer.clone(), ProtocolSupport::Full)],
+            request_response::Config::default().with_request_timeout(Duration::from_secs(6)),
+        ),
         username_reg,
         guardian,
         dcutr,
     })
+}
+
+fn retry_isolated_bootstrap(swarm: &mut Swarm<AlexandriaBehaviour>) {
+    let info = swarm.network_info();
+    if info.num_peers() != 0 || info.connection_counters().num_pending_outgoing() != 0 {
+        return;
+    }
+    for addr in super::discovery::bootstrap_peers() {
+        let _ = swarm.dial(addr);
+    }
 }
 
 fn refresh_provider_records(
@@ -1300,6 +1327,8 @@ async fn swarm_event_loop(
     use libp2p::swarm::SwarmEvent;
 
     use super::types::PeerExchangeMessage;
+    let mut content_link: Option<crate::content_store::discovery::ContentLink> = None;
+    let mut direct = HashMap::new();
 
     // Inbound database work never runs on this task. Each class has its own
     // bounded job set so a gossip flood cannot starve request replies; the
@@ -1713,14 +1742,17 @@ async fn swarm_event_loop(
             // Initial provider publish shortly after startup
             _ = &mut provider_initial, if !loopback_only && !initial_provider_done => {
                 initial_provider_done = true;
+                retry_isolated_bootstrap(&mut swarm);
                 refresh_provider_records(&mut swarm, &namespace_key, "initial warm-up");
             }
             // Fast provider refresh during the startup window
             _ = provider_warmup_interval.tick(), if !loopback_only && initial_provider_done && tokio::time::Instant::now() < provider_warmup_deadline => {
+                retry_isolated_bootstrap(&mut swarm);
                 refresh_provider_records(&mut swarm, &namespace_key, "warm-up interval");
             }
             // Periodic provider refresh
             _ = provider_interval.tick(), if !loopback_only && initial_provider_done => {
+                retry_isolated_bootstrap(&mut swarm);
                 refresh_provider_records(&mut swarm, &namespace_key, "steady-state interval");
                 // Advertise as a relay when contributing, and always look
                 // for relays to adopt (capped + reputation-scored).
@@ -1747,6 +1779,12 @@ async fn swarm_event_loop(
             // Process commands from the application
             cmd = command_rx.recv() => {
                 match cmd {
+                    Some(SwarmCommand::EnableContent(link)) => {
+                        content_link = Some(link);
+                        for peer in swarm.connected_peers().copied().collect::<Vec<_>>() {
+                            swarm.behaviour_mut().content_peer.send_request(&peer, ());
+                        }
+                    }
                     Some(SwarmCommand::Publish { topic, data, reply }) => {
                         let gossip_topic = IdentTopic::new(&topic);
                         let result = swarm
@@ -2144,6 +2182,9 @@ async fn swarm_event_loop(
                     SwarmEvent::Behaviour(AlexandriaBehaviourEvent::Gossipsub(
                         gossipsub::Event::Subscribed { peer_id, topic }
                     )) => {
+                        if topic.as_str() == protocols.topic_catalog {
+                            let _ = event_tx.try_send(P2pEvent::CatalogSubscriber);
+                        }
                         log::debug!("Peer {peer_id} subscribed to {topic}");
                     }
                     SwarmEvent::Behaviour(AlexandriaBehaviourEvent::Identify(
@@ -2154,6 +2195,9 @@ async fn swarm_event_loop(
                             info.protocol_version,
                             info.agent_version
                         );
+                        if content_link.is_some() && info.protocols.contains(&protocols.content_peer) {
+                            swarm.behaviour_mut().content_peer.send_request(&peer_id, ());
+                        }
                         // Add identified addresses to Kademlia routing table.
                         for addr in &info.listen_addrs {
                             swarm.behaviour_mut().kademlia.add_address(&peer_id, addr.clone());
@@ -2944,7 +2988,35 @@ async fn swarm_event_loop(
                             publish_peer_exchange(&mut swarm, &protocols.topic_peer_exchange);
                         }
                     }
-                    SwarmEvent::ConnectionEstablished { peer_id, endpoint, .. } => {
+                    SwarmEvent::Behaviour(AlexandriaBehaviourEvent::ContentPeer(
+                        request_response::Event::Message { connection_id, message, .. }
+                    )) => {
+                        match message {
+                            request_response::Message::Request { channel, .. } => {
+                                let local = content_link.as_ref().map(|l| l.local);
+                                let _ = swarm.behaviour_mut().content_peer.send_response(channel, local);
+                            }
+                            request_response::Message::Response { response: Some((id, port)), .. } => {
+                                if let Some(link) = &content_link {
+                                    if id != link.local.0 {
+                                        let mut addr = iroh::EndpointAddr::new(id);
+                                        if let Some(ip) = direct.get(&connection_id).copied().filter(|_| port >= 1024) {
+                                            addr = addr.with_ip_addr(std::net::SocketAddr::new(ip, port));
+                                        }
+                                        let _ = link.peers.try_send(addr);
+                                    }
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                    SwarmEvent::ConnectionEstablished { peer_id, endpoint, connection_id, .. } => {
+                        let remote = endpoint.get_remote_address();
+                        if !is_circuit_listener(remote) {
+                            if let Some(libp2p::multiaddr::Protocol::Ip4(ip)) = remote.iter().next() {
+                                direct.insert(connection_id, std::net::IpAddr::V4(ip));
+                            }
+                        }
                         if discovery_attempts.pop(&peer_id).is_some() {
                             swarm.behaviour_mut().gossipsub.add_explicit_peer(&peer_id);
                         }
@@ -2970,7 +3042,8 @@ async fn swarm_event_loop(
                             discovered_relays.note_success(&peer_id);
                         }
                     }
-                    SwarmEvent::ConnectionClosed { peer_id, num_established, .. } => {
+                    SwarmEvent::ConnectionClosed { peer_id, num_established, connection_id, .. } => {
+                        direct.remove(&connection_id);
                         if num_established == 0 {
                             swarm.behaviour_mut().gossipsub.remove_explicit_peer(&peer_id);
                         }
@@ -3035,6 +3108,13 @@ impl P2pNode {
     /// Network-scoped wire protocol identifiers for this node.
     pub fn protocols(&self) -> &WireProtocols {
         &self.protocols
+    }
+
+    pub(crate) async fn enable_content(&self, link: crate::content_store::discovery::ContentLink) {
+        let _ = self
+            .command_tx
+            .send(SwarmCommand::EnableContent(link))
+            .await;
     }
 
     /// Get the local PeerId.

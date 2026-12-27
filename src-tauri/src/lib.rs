@@ -322,8 +322,11 @@ impl AppState {
         // 4. Start iroh content discovery (gossip ingest) so cache-misses can be
         //    served from peers, then build the resolver wired to it (peer fetch
         //    first, public URL as last resort).
-        if let Some(gossip) = self.content_node.gossip().await {
-            if let Err(e) = self.discovery.start(&gossip, vec![]).await {
+        if let (Some(gossip), Some(endpoint)) = (
+            self.content_node.gossip().await,
+            self.content_node.endpoint().await,
+        ) {
+            if let Err(e) = self.discovery.start_for_endpoint(&gossip, &endpoint).await {
                 log::warn!("content discovery gossip start failed: {e}");
             }
         }

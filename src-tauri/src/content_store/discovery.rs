@@ -36,7 +36,6 @@ const PROVIDER_TTL: Duration = Duration::from_secs(15 * 60);
 /// A wire announcement: the sender endpoint holds these hashes.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct Announce {
-    /// Full dialable address of the announcing provider.
     addr: EndpointAddr,
     /// Hashes the provider is offering to serve.
     hashes: Vec<Hash>,
@@ -58,9 +57,38 @@ pub struct ContentDiscovery {
     running: Arc<Mutex<Option<RunningDiscovery>>>,
 }
 
+#[derive(Clone)]
+pub struct ContentLink {
+    pub(crate) local: (iroh::EndpointId, u16),
+    pub(crate) peers: tokio::sync::mpsc::Sender<EndpointAddr>,
+}
+
 struct RunningDiscovery {
+    link: Option<ContentLink>,
+    offers: Offers,
     sender: Option<GossipSender>,
     task: Option<JoinHandle<()>>,
+}
+
+type Offers = Arc<Mutex<Option<(iroh::EndpointId, std::collections::BTreeSet<Hash>)>>>;
+
+async fn send_offers(
+    sender: &GossipSender,
+    id: iroh::EndpointId,
+    hashes: &[Hash],
+) -> Result<(), String> {
+    for chunk in hashes.chunks(64) {
+        let announce = Announce {
+            addr: id.into(),
+            hashes: chunk.to_vec(),
+        };
+        let bytes = postcard::to_stdvec(&announce).map_err(|e| format!("encode announce: {e}"))?;
+        sender
+            .broadcast(bytes.into())
+            .await
+            .map_err(|e| format!("broadcast announce: {e}"))?;
+    }
+    Ok(())
 }
 
 impl Drop for RunningDiscovery {
@@ -129,6 +157,27 @@ impl ContentDiscovery {
         gossip: &Gossip,
         bootstrap: Vec<iroh::EndpointId>,
     ) -> Result<(), String> {
+        self.subscribe(gossip, bootstrap, None).await
+    }
+
+    pub(crate) async fn start_for_endpoint(
+        &self,
+        gossip: &Gossip,
+        endpoint: &Endpoint,
+    ) -> Result<(), String> {
+        self.subscribe(gossip, Vec::new(), Some(endpoint)).await
+    }
+
+    pub(crate) async fn link(&self) -> Option<ContentLink> {
+        self.running.lock().await.as_ref()?.link.clone()
+    }
+
+    async fn subscribe(
+        &self,
+        gossip: &Gossip,
+        bootstrap: Vec<iroh::EndpointId>,
+        endpoint: Option<&Endpoint>,
+    ) -> Result<(), String> {
         let mut running = self.running.lock().await;
         if running.is_some() {
             return Err("content discovery is already started; stop it first".to_string());
@@ -139,17 +188,88 @@ impl ContentDiscovery {
             .map_err(|e| format!("subscribe discovery topic: {e}"))?;
         let (sender, mut receiver) = topic.split();
         let table = self.table.clone();
+        let (peers, mut incoming) = tokio::sync::mpsc::channel::<EndpointAddr>(64);
+        let lookup = iroh::address_lookup::memory::MemoryLookup::new();
+        let link = if let Some(ep) = endpoint {
+            ep.address_lookup()
+                .map_err(|e| e.to_string())?
+                .add(lookup.clone());
+            let port = ep
+                .bound_sockets()
+                .into_iter()
+                .find(|s| s.is_ipv4())
+                .map_or(0, |s| s.port());
+            Some(ContentLink {
+                local: (ep.id(), port),
+                peers,
+            })
+        } else {
+            None
+        };
+        let offers = Offers::default();
+        let local = offers.clone();
+        let tx = sender.clone();
         let task = tokio::spawn(async move {
             use futures::StreamExt;
-            while let Some(Ok(event)) = receiver.next().await {
-                let Event::Received(msg) = event else {
-                    continue;
+            let mut recent =
+                lru::LruCache::new(std::num::NonZeroUsize::new(128).expect("positive limit"));
+            let mut refresh = tokio::time::interval(PROVIDER_TTL / 2);
+            refresh.tick().await;
+            let mut scheduled = false;
+            refresh.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+            loop {
+                let event = tokio::select! {
+                    Some(addr) = incoming.recv() => {
+                        let id = addr.id;
+                        if let Some((old,_)) = recent.push(id, ()).filter(|(old, _)| *old != id) {
+                            lookup.remove_endpoint_info(old);
+                        }
+                        if !addr.addrs.is_empty() {
+                            lookup.set_endpoint_info(addr);
+                        }
+                        let _ = tx.join_peers(vec![id]).await;
+                        continue;
+                    }
+                    item = receiver.next() => match item {
+                        Some(Ok(e)) => Some(e),
+                        _ => break,
+                    },
+                    _ = refresh.tick() => None,
+                };
+                let msg = match event {
+                    Some(Event::Received(msg)) => msg,
+                    Some(Event::NeighborUp(_)) => {
+                        if !scheduled {
+                            refresh.reset_after(Duration::from_millis(250));
+                            scheduled = true;
+                        }
+                        continue;
+                    }
+                    None => {
+                        scheduled = false;
+                        table.lock().await.retain(|_, entries| {
+                            entries.retain(|entry| entry.expires_at > Instant::now());
+                            !entries.is_empty()
+                        });
+                        let snapshot = local.lock().await.clone();
+                        if let Some((id, hashes)) = snapshot {
+                            let allowed: Vec<_> = hashes
+                                .into_iter()
+                                .filter(crate::plugins::sharing::may_serve)
+                                .collect();
+                            let _ = send_offers(&tx, id, &allowed).await;
+                        }
+                        continue;
+                    }
+                    _ => continue,
                 };
                 match postcard::from_bytes::<Announce>(&msg.content) {
                     Ok(announce) => {
                         let mut table = table.lock().await;
                         for hash in announce.hashes {
-                            insert_entry(&mut table, hash, announce.addr.clone());
+                            if table.len() < 32768 || table.contains_key(&hash) {
+                                insert_entry(&mut table, hash, announce.addr.id.into());
+                            }
                         }
                     }
                     Err(e) => {
@@ -160,6 +280,8 @@ impl ContentDiscovery {
             log::info!("discovery: ingest loop ended");
         });
         *running = Some(RunningDiscovery {
+            link,
+            offers,
             sender: Some(sender),
             task: Some(task),
         });
@@ -195,20 +317,18 @@ impl ContentDiscovery {
             return Ok(());
         }
         let guard = self.running.lock().await;
-        let Some(sender) = guard.as_ref().and_then(|session| session.sender.as_ref()) else {
-            log::debug!("discovery: announce before gossip start; skipping");
+        let Some(session) = guard.as_ref() else {
             return Ok(());
         };
-        let announce = Announce {
-            addr: my_addr,
-            hashes,
+        let Some(sender) = session.sender.as_ref() else {
+            return Ok(());
         };
-        let bytes = postcard::to_stdvec(&announce).map_err(|e| format!("encode announce: {e}"))?;
-        sender
-            .broadcast(bytes.into())
-            .await
-            .map_err(|e| format!("broadcast announce: {e}"))?;
-        Ok(())
+        {
+            let mut cache = session.offers.lock().await;
+            let (_, known) = cache.get_or_insert_with(|| (my_addr.id, Default::default()));
+            known.extend(hashes.iter().copied());
+        }
+        send_offers(sender, my_addr.id, &hashes).await
     }
 
     /// Convenience: announce a single hash using the node's current address.
@@ -225,7 +345,10 @@ fn insert_entry(table: &mut HashMap<Hash, Vec<ProviderEntry>>, hash: Hash, addr:
         existing.addr = addr;
         existing.expires_at = expires_at;
     } else {
-        entries.push(ProviderEntry { addr, expires_at });
+        entries.retain(|entry| entry.expires_at > Instant::now());
+        if entries.len() < 16 {
+            entries.push(ProviderEntry { addr, expires_at });
+        }
     }
 }
 
@@ -286,6 +409,8 @@ mod tests {
             std::future::pending::<()>().await;
         });
         *d.running.lock().await = Some(RunningDiscovery {
+            link: None,
+            offers: Default::default(),
             sender: None,
             task: Some(task),
         });
@@ -306,6 +431,8 @@ mod tests {
         let d = ContentDiscovery::new();
         let task = tokio::spawn(std::future::pending::<()>());
         *d.running.lock().await = Some(RunningDiscovery {
+            link: None,
+            offers: Default::default(),
             sender: None,
             task: Some(task),
         });
@@ -340,6 +467,8 @@ mod tests {
         .await
         .expect("fixture task must finish");
         *d.running.lock().await = Some(RunningDiscovery {
+            link: None,
+            offers: Default::default(),
             sender: None,
             task: Some(task),
         });
@@ -390,5 +519,120 @@ mod tests {
         d.stop().await;
 
         node.shutdown().await.expect("stop content node");
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn late_catalog_peer_discovers_and_fetches_public_bytes() {
+        check_late_peer(false).await;
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    #[ignore = "contacts the configured network and offers a synthetic lesson"]
+    async fn configured_relay_discovers_content_without_peer_hints() {
+        check_late_peer(true).await;
+    }
+
+    async fn check_late_peer(live: bool) {
+        use crate::content_store::{content, fetch, node::ContentNode};
+        use crate::p2p::{discovery::relay_peer_ids, network};
+
+        let dir = tempfile::tempdir().unwrap();
+        let a = ContentNode::new(&dir.path().join("author"));
+        let b = ContentNode::new(&dir.path().join("learner"));
+        let da = ContentDiscovery::new();
+        let db = ContentDiscovery::new();
+        for (node, discovery) in [(&a, &da), (&b, &db)] {
+            if live {
+                node.start(None).await.unwrap();
+            } else {
+                node.start_on_loopback_for_test().await.unwrap();
+            }
+            discovery
+                .start_for_endpoint(
+                    &node.gossip().await.unwrap(),
+                    &node.endpoint().await.unwrap(),
+                )
+                .await
+                .unwrap();
+        }
+        let payload = format!("Synthetic lesson {}", uuid::Uuid::new_v4());
+        let bytes = payload.as_bytes();
+        let added = content::add_bytes_unencrypted(&a, bytes).await.unwrap();
+        let hash = content::parse_hash(&added.hash).unwrap();
+        da.announce_have(hash, &a.endpoint().await.unwrap())
+            .await
+            .unwrap();
+        assert!(!content::has(&b, &added.hash).await.unwrap());
+
+        let start = || async {
+            let (tx, mut events) = tokio::sync::mpsc::channel(64);
+            tokio::spawn(async move { while events.recv().await.is_some() {} });
+            let key = libp2p::identity::Keypair::generate_ed25519();
+            if live {
+                network::start_node_with_db(key, tx, vec![], None, false, None)
+                    .await
+                    .unwrap()
+            } else {
+                network::start_loopback_node_with_db(key, tx, None)
+                    .await
+                    .unwrap()
+            }
+        };
+        let mut publisher = start().await;
+        publisher.enable_content(da.link().await.unwrap()).await;
+        let mut learner = start().await;
+        learner.enable_content(db.link().await.unwrap()).await;
+        let timeout = Duration::from_secs(if live { 150 } else { 20 });
+        let providers = tokio::time::timeout(timeout, async {
+            if live {
+                let relays = relay_peer_ids();
+                assert!(!relays.is_empty());
+                for peer in [&publisher, &learner] {
+                    loop {
+                        let connected = peer.connected_peers().await.unwrap();
+                        if relays.iter().any(|id| connected.contains(&id.to_string())) {
+                            break;
+                        }
+                        tokio::time::sleep(Duration::from_millis(250)).await;
+                    }
+                }
+            } else {
+                let addr = loop {
+                    if let Some(addr) = publisher
+                        .status()
+                        .await
+                        .unwrap()
+                        .listening_addresses
+                        .first()
+                    {
+                        break addr.parse().unwrap();
+                    }
+                    tokio::time::sleep(Duration::from_millis(30)).await;
+                };
+                learner
+                    .connect_peer(*publisher.peer_id(), vec![addr])
+                    .await
+                    .unwrap();
+            }
+            loop {
+                let peers = db.find_providers(hash).await;
+                if !peers.is_empty() {
+                    break peers;
+                }
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        })
+        .await
+        .expect("only the catalog connection should be needed");
+        fetch::fetch_from_any(&b, &providers, hash, bytes.len())
+            .await
+            .unwrap();
+        assert_eq!(content::get_bytes(&b, &added.hash).await.unwrap(), bytes);
+        publisher.shutdown().await;
+        learner.shutdown().await;
+        da.stop().await;
+        db.stop().await;
+        a.shutdown().await.unwrap();
+        b.shutdown().await.unwrap();
     }
 }
