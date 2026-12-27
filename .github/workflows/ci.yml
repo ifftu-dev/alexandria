@@ -457,7 +457,8 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-playwright-browsers-${{ hashFiles('alexandria/package-lock.json') }}
+          # WebKit builds differ per Ubuntu release, and the other browser jobs run on 24.04.
+          key: ${{ runner.os }}-22.04-playwright-browsers-${{ hashFiles('alexandria/package-lock.json') }}
 
       - name: Install frontend dependencies
         if: needs.changes.outputs.frontend == 'true'
