@@ -158,6 +158,8 @@
     "geminiNotice": "Google's Gemini API terms are for users 18 or older and don't allow it in apps that people under 18 are likely to use. Alexandria is used by learners of all ages, so check that your use fits Google's terms. Learners under 18 can't use it here."
   },
   "tour": {
+    "choose": "Which mode would you like to tour first?",
+    "failed": "Couldn’t start the tour. Please try again.",
     "title": "How Alexandria works",
     "skip": "Skip tour",
     "sentinel": {
@@ -194,6 +196,18 @@
       "learnerSearch": {
         "title": "Find anything",
         "body": "Search skills, courses and people from anywhere."
+      },
+      "workspace": {
+        "title": "Workspaces",
+        "body": "Switch between private views of your courses, goals and classes. Choose All Learning to see everything again."
+      },
+      "learnerLearn": {
+        "title": "Learn",
+        "body": "Resume a lesson, browse courses and tutorials, or revisit saved material."
+      },
+      "learnerLive": {
+        "title": "Live",
+        "body": "Find upcoming sessions, classes and tutoring."
       },
       "learnerAsk": {
         "title": "Ask",

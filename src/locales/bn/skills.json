@@ -67,8 +67,8 @@
       "complementary": "পরিপূরক",
       "alternative": "বিকল্প"
     },
-    "relatedContent": "Related content",
-    "relatedOpinions": "Discussions in this field",
+    "relatedContent": "সম্পর্কিত বিষয়বস্তু",
+    "relatedOpinions": "এই ক্ষেত্রের আলোচনা",
     "assessNext": "পরের স্তরের জন্য মূল্যায়ন দিন",
     "orCourse": "অথবা নিচের কোনো কোর্সে শিখুন"
   },
@@ -81,6 +81,7 @@
     "addMore": "আরও যোগ করুন",
     "chooseFile": "ফাইল বেছে নিন",
     "filePlaceholder": "PDF, ছবি বা টেক্সট — প্রমাণ হিসেবে সংরক্ষিত",
+    "noTextFromFile": "এই ফাইল থেকে লেখা পড়া যায়নি। নিচের বাক্সে লেখাটি পেস্ট করুন।",
     "textPlaceholder": "নথির টেক্সট এখানে পেস্ট করুন (PDF / ছবির জন্য আবশ্যক)…",
     "findSkills": "দক্ষতা খুঁজুন",
     "noSkillsFound": "কোনো মিলে যাওয়া দক্ষতা পাওয়া যায়নি — আরও বিস্তারিত যোগ করে চেষ্টা করুন।",
@@ -110,8 +111,8 @@
     "goalBadge": "★ লক্ষ্য",
     "empty": "শেখার মতো কিছু নেই — আপনি ইতিমধ্যে এই লক্ষ্যের সবকিছু প্রমাণ করেছেন।",
     "noCourse": "এখনও কোনো কোর্স এটি অন্তর্ভুক্ত করে না।",
-    "assess": "Assess",
-    "cooldownUntil": "in {when}"
+    "assess": "মূল্যায়ন করুন",
+    "cooldownUntil": "{when} পরে"
   },
   "atlas": {
     "bloomSummary": "{level} তুলে ধরা হচ্ছে · তালিকায় মিল: {count}। অন্যান্য দক্ষতাও উপলব্ধ আছে।",

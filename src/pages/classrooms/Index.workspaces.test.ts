@@ -123,6 +123,12 @@ beforeEach(() => {
   })
 })
 
+/** Switching lives in the app's top bar, outside this page. */
+async function switchWorkspace(id: string) {
+  const { useWorkspaces } = await import('@/composables/useWorkspaces')
+  await useWorkspaces().switchWorkspace(id)
+}
+
 describe('Classrooms Index workspace filtering', () => {
   it('filters classrooms by active workspace membership and restores all on All Learning', async () => {
     const { default: ClassroomsIndex } = await import('./Index.vue')
@@ -138,14 +144,14 @@ describe('Classrooms Index workspace filtering', () => {
 
     expect(wrapper.findAll('[data-testid="classroom-card"]')).toHaveLength(2)
 
-    await wrapper.get('[data-testid="classrooms-ws-ws-physics-1"]').trigger('click')
+    await switchWorkspace('ws-physics-1')
     await flushPromises()
 
     const filteredCards = wrapper.findAll('[data-testid="classroom-card"]')
     expect(filteredCards).toHaveLength(1)
     expect(filteredCards[0]!.text()).toContain('Physics Lab')
 
-    await wrapper.get('[data-testid="classrooms-ws-ws-empty-1"]').trigger('click')
+    await switchWorkspace('ws-empty-1')
     await flushPromises()
 
     expect(wrapper.findAll('[data-testid="classroom-card"]')).toHaveLength(0)

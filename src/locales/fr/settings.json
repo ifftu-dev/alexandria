@@ -47,13 +47,17 @@
         "label": "Tous les paramètres",
         "desc": "Chaque paramètre pour ce compte"
       },
+      "integrity": {
+        "label": "Intégrité",
+        "desc": "Sessions surveillées et preuves éventuellement conservées"
+      },
       "organisations": {
         "label": "Organisations",
         "desc": "Qui peut voir vos compétences, et ce que les organisations vous ont demandé"
       },
       "assistants": {
-        "label": "Assistant access",
-        "desc": "External AI assistants that can read this profile"
+        "label": "Accès des assistants",
+        "desc": "Assistants IA externes pouvant lire ce profil"
       }
     }
   },
@@ -81,7 +85,7 @@
     "published": "Publié !",
     "error": "Erreur : {msg}",
     "avatarLabel": "Photo de profil",
-    "avatarHint": "Illustration géométrique unique générée aléatoirement.",
+    "avatarHint": "Créez un personnage ou choisissez une illustration Folio.",
     "shuffleAvatar": "Mélanger"
   },
   "account": {
@@ -116,7 +120,7 @@
     "biometricSessionOnly": "Déverrouillage biométrique activé pour cette session de l'application uniquement (limitation du trousseau de l'environnement de développement).",
     "keychainEntitlement": "Le droit du trousseau macOS est manquant pour cet environnement (-34018). Utilisez une version d'application empaquetée/signée, puis réactivez la biométrie.",
     "biometricEnableFailed": "Échec de l'activation du déverrouillage biométrique : {msg}",
-    "biometricCleared": "Justificatif biométrique effacé pour ce profil.",
+    "biometricCleared": "Données biométriques effacées pour ce profil.",
     "biometricClearFailed": "Échec de l'effacement du justificatif biométrique : {msg}",
     "statusError": "Erreur d'état : {msg}",
     "statusErrorCode": "Erreur d'état ({code}) : {msg}",
@@ -148,7 +152,18 @@
     "pressKeys": "Appuyez sur des touches…",
     "resetToDefault": "Réinitialiser par défaut",
     "reset": "réinitialiser",
+    "shortcutsModalTitle": "Raccourcis clavier",
+    "shortcutsModalHint": "Modifiez l’un de ces raccourcis dans Paramètres → Personnalisation.",
     "shortcutNames": {
+      "search": "Rechercher",
+      "toggle-sidebar": "Afficher ou masquer la barre latérale",
+      "settings": "Ouvrir les paramètres",
+      "nav-back": "Revenir en arrière",
+      "nav-forward": "Aller en avant",
+      "focus-search": "Placer le curseur dans la recherche",
+      "switch-profile": "Changer d’utilisateur",
+      "toggle-mode": "Basculer apprenant/formateur",
+      "shortcuts-help": "Afficher les raccourcis clavier",
       "toggle-chat": "Ouvrir ou fermer le chat"
     },
     "input": {
@@ -342,26 +357,26 @@
     "tryAgain": "Réessayer"
   },
   "assistants": {
-    "title": "Assistant access",
-    "intro": "Connect an external MCP assistant, such as Claude Code, to this profile. You choose what it may read; drafts it proposes wait for your approval in Workflows → Runs.",
-    "unavailable": "Local assistant access is unavailable. It currently requires Alexandria running on macOS or Linux.",
-    "name": "Assistant name",
-    "permissions": "Permissions",
+    "title": "Accès des assistants",
+    "intro": "Connectez un assistant MCP externe, comme Claude Code, à ce profil. Vous choisissez ce qu’il peut lire ; les brouillons qu’il propose attendent votre approbation dans Workflows → Exécutions.",
+    "unavailable": "L’accès local des assistants est indisponible. Il nécessite actuellement Alexandria sur macOS ou Linux.",
+    "name": "Nom de l’assistant",
+    "permissions": "Autorisations",
     "draftsScope": "Allow reading your course titles, text lessons, instructor instructions and selected source notes.",
-    "credentialsScope": "Read your credentials: issuer, skill, dates and revocation status. The signed credential documents themselves are never shared.",
-    "proposeScope": "Also allow submitting lesson proposals for my review.",
-    "expiry": "Access expires after one hour and is revoked when you lock, switch profiles or close Alexandria. Your assistant may send what it reads to its model provider.",
-    "grant": "Grant access for one hour",
-    "ready": "Access granted",
-    "setup": "Add this server configuration to your MCP client.",
-    "setupHelp": "Use the full path to the built alexandria-mcp executable if it is not on your PATH. Keep Alexandria open. The private connection file contains the grant; do not share it.",
-    "scopeLearning": "Published courses",
-    "scopeDrafts": "Read drafts",
-    "scopeCredentials": "Credentials",
-    "scopePropose": "Propose drafts",
-    "expiresAt": "Expires {time}",
-    "revoke": "Revoke access",
-    "none": "No active assistant grants.",
+    "credentialsScope": "Lire vos attestations : émetteur, compétence, dates et statut de révocation. Les documents d’attestation signés eux-mêmes ne sont jamais partagés.",
+    "proposeScope": "Autoriser aussi l’envoi de propositions de leçons pour mon examen.",
+    "expiry": "L’accès expire au bout d’une heure et est révoqué lorsque vous verrouillez, changez de profil ou fermez Alexandria. Votre assistant peut envoyer ce qu’il lit à son fournisseur de modèle.",
+    "grant": "Accorder l’accès pour une heure",
+    "ready": "Accès accordé",
+    "setup": "Ajoutez cette configuration de serveur à votre client MCP.",
+    "setupHelp": "Utilisez le chemin complet de l’exécutable alexandria-mcp compilé s’il ne se trouve pas dans votre PATH. Gardez Alexandria ouvert. Le fichier de connexion privé contient l’autorisation : ne le partagez pas.",
+    "scopeLearning": "Cours publiés",
+    "scopeDrafts": "Lire les brouillons",
+    "scopeCredentials": "Attestations",
+    "scopePropose": "Proposer des brouillons",
+    "expiresAt": "Expire {time}",
+    "revoke": "Révoquer l’accès",
+    "none": "Aucune autorisation d’assistant active.",
     "learningContent": "Lire les cours publiés : le catalogue, les plans de cours, le texte des leçons et les chapitres vidéo. Jusqu'à 20 leçons par heure qui ne sont pas stockées sur cet appareil peuvent être récupérées auprès des pairs. Les quiz et les évaluations ne sont jamais partagés.",
     "privateSkillsScope": "Inclure les compétences que tu as gardées privées dans ton graphe de compétences. Désactivé par défaut.",
     "verifyScope": "Vérifier les certificats qu'on te présente. Cela enregistre qu'une présentation a été vue, pour qu'elle ne puisse pas être acceptée deux fois.",
@@ -405,6 +420,7 @@
     "allLearningDesc": "Vue par défaut affichant tous vos cours, objectifs et classes.",
     "activeLabel": "Espace de travail actif",
     "switchLabel": "Espace de travail",
+    "manage": "Gérer les espaces de travail",
     "createTitle": "Créer un espace de travail",
     "nameLabel": "Nom de l’espace de travail",
     "namePlaceholder": "ex. Préparation d’examen, Théorie musicale, Compétences pro",
@@ -447,15 +463,15 @@
     "roleBadge": "Rôle : {role}",
     "matchingSettings": "Paramètres correspondants",
     "openSection": "Ouvrir la section",
-    "protectedBadge": "Protected",
-    "manageInPanel": "Open panel",
-    "dedicatedPanelOnly": "Managed in its section",
-    "secretUnset": "Not set",
-    "protectedSkippedNotice": "{count} protected privacy, security, plugin, AI, sharing, integrity, or skill-graph settings were left unchanged.",
-    "undoStaleWarning": "Undo was cancelled because {count} settings changed after the reset.",
-    "confirmRelaxTitle": "Confirm resetting protected setting",
-    "confirmRelaxBody": "Resetting \"{label}\" may relax a privacy, security, or safeguard restriction. Continue?",
-    "confirmRelaxAction": "Reset setting"
+    "protectedBadge": "Protégé",
+    "manageInPanel": "Ouvrir le panneau",
+    "dedicatedPanelOnly": "Géré dans sa section",
+    "secretUnset": "Non défini",
+    "protectedSkippedNotice": "{count} paramètres protégés (confidentialité, sécurité, plugins, IA, partage, intégrité ou graphe de compétences) n’ont pas été modifiés.",
+    "undoStaleWarning": "L’annulation a été interrompue car {count} paramètres ont changé après la réinitialisation.",
+    "confirmRelaxTitle": "Confirmer la réinitialisation d’un paramètre protégé",
+    "confirmRelaxBody": "Réinitialiser « {label} » peut assouplir une restriction de confidentialité, de sécurité ou de protection. Continuer ?",
+    "confirmRelaxAction": "Réinitialiser le paramètre"
   },
   "navigation": {
     "title": "Navigation",

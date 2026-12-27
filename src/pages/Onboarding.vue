@@ -11,6 +11,7 @@ import { useOnboardingLook } from '@/composables/useOnboardingLook'
 import { useArrival } from '@/composables/useArrival'
 import AppPreview from '@/components/settings/AppPreview.vue'
 import LookPicker from '@/components/settings/LookPicker.vue'
+import AvatarMaker from '@/components/profile/AvatarMaker.vue'
 import OnboardingShell from '@/components/onboarding/OnboardingShell.vue'
 import GuardianInvitePreview from '@/components/guardian/GuardianInvitePreview.vue'
 import { useLocale } from '@/composables/useLocale'
@@ -25,7 +26,9 @@ import { ageFromBirthdate, isYoungAge } from '@/components/goals/goalOptions'
 import type { UnlistenFn } from '@tauri-apps/api/event'
 import type { AccountRole, Avatar } from '@/types'
 import { errorMessage } from '@/utils/errorMessage'
+import { starterSeeds } from '@/utils/characterAvatar'
 import { generateAvatarSeed } from '@/utils/profileAvatar'
+import { suggestUsername, usernameDigits } from '@/utils/usernameSuggestion'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -39,12 +42,19 @@ const { invoke } = useLocalApi()
 const { persistLocaleToProfile } = useLocale()
 
 const vaultExists = computed(() => profiles.value.length > 0)
-const avatarSeed = ref(generateAvatarSeed())
+/** Pictures on offer in the look step; one made in the maker takes the first place. */
+const avatarSeeds = ref<string[]>(starterSeeds(4))
+const avatarSeed = ref(avatarSeeds.value[0]!)
 const avatar = computed<Avatar>(() => ({ kind: 'folio', value: { seed: avatarSeed.value } }))
-/** Pictures on offer in the look step; the chosen one stays when more are drawn. */
-const avatarSeeds = ref<string[]>([avatarSeed.value, ...Array.from({ length: 3 }, generateAvatarSeed)])
+/** Draws new Folio artwork; the chosen picture stays. */
 function moreAvatars() {
   avatarSeeds.value = [avatarSeed.value, ...Array.from({ length: 3 }, generateAvatarSeed)]
+}
+const makerOpen = ref(false)
+function usePicture(seed: string) {
+  if (!avatarSeeds.value.includes(seed)) avatarSeeds.value = [seed, ...avatarSeeds.value.slice(1)]
+  avatarSeed.value = seed
+  makerOpen.value = false
 }
 const username = ref('')
 const displayName = ref('')
@@ -59,28 +69,39 @@ const availability = ref<Availability>('idle')
 let availabilityTimer: ReturnType<typeof setTimeout> | null = null
 /** Only the reply for the username now in the field counts; a slow one is dropped. */
 let availabilityTicket = 0
-watch(username, (u) => {
-  const ticket = ++availabilityTicket
+/** Set once somebody types in or clears the username field; from then on it is theirs. */
+const usernameChosen = ref(false)
+function chooseUsername(event: Event) {
+  usernameChosen.value = true
+  username.value = (event.target as HTMLInputElement).value
+}
+watch(username, () => {
+  availabilityTicket++
   availability.value = 'idle'
   if (availabilityTimer) clearTimeout(availabilityTimer)
-  const candidate = u.trim().toLowerCase()
-  if (!USERNAME_RE.test(candidate)) return
-  availabilityTimer = setTimeout(async () => {
-    availability.value = 'checking'
-    try {
-      const res = await invoke<{ available: boolean; authoritative: boolean }>(
-        'check_username_availability',
-        { username: candidate },
-      )
-      if (ticket !== availabilityTicket) return
-      availability.value = res.available
-        ? res.authoritative ? 'available' : 'unknown'
-        : 'taken'
-    } catch {
-      if (ticket === availabilityTicket) availability.value = 'unknown'
-    }
-  }, 400)
+  // A suggestion changes with every letter of the name, so it is looked up
+  // only once the name is finished: see `checkSuggestion`.
+  if (usernameChosen.value && usernameValid.value) availabilityTimer = setTimeout(checkAvailability, 400)
 })
+async function checkAvailability() {
+  const ticket = ++availabilityTicket
+  availability.value = 'checking'
+  try {
+    const res = await invoke<{ available: boolean; authoritative: boolean }>(
+      'check_username_availability',
+      { username: username.value.trim().toLowerCase() },
+    )
+    if (ticket !== availabilityTicket) return
+    availability.value = res.available
+      ? res.authoritative ? 'available' : 'unknown'
+      : 'taken'
+  } catch {
+    if (ticket === availabilityTicket) availability.value = 'unknown'
+  }
+}
+function checkSuggestion() {
+  if (!usernameChosen.value && usernameValid.value && availability.value === 'idle') void checkAvailability()
+}
 
 type Step =
   | 'welcome'
@@ -94,6 +115,13 @@ type Step =
 type Mode = 'create' | 'import'
 
 const mode = ref<Mode>('create')
+// A new account starts with a username made from the display name. Somebody
+// restoring already has one, and a suggestion could replace it unnoticed.
+const suggestionDigits = usernameDigits()
+watch([displayName, mode], () => {
+  if (usernameChosen.value) return
+  username.value = mode.value === 'create' ? suggestUsername(displayName.value, suggestionDigits) : ''
+})
 const step = ref<Step>('welcome')
 const look = useOnboardingLook()
 const { theme: lookTheme, accent: lookAccent, fontScale: lookScale } = look
@@ -266,14 +294,12 @@ function formatOnboardingError(cause: unknown, action: 'create' | 'restore'): st
 
 function startCreate() {
   mode.value = 'create'
-  avatarSeed.value = generateAvatarSeed()
   step.value = 'you'
   error.value = ''
 }
 
 function startImport() {
   mode.value = 'import'
-  avatarSeed.value = generateAvatarSeed()
   step.value = 'you'
   error.value = ''
 }
@@ -323,6 +349,7 @@ function proceedFromYou() {
     void focusFirstInvalid()
     return
   }
+  checkSuggestion()
   step.value = 'look'
 }
 
@@ -499,7 +526,7 @@ function enterApp() {
         <span class="sr-only">{{ $t('onboarding.stepOf', { current: activeStepIndex + 1, total: wizardSteps.length }) }}</span>
         <i v-for="(name, index) in wizardSteps" :key="name" aria-hidden="true" :class="{ 'is-done': index < activeStepIndex, 'is-now': index === activeStepIndex }" />
       </div>
-      <div v-if="step === 'welcome'" class="onb-tools">
+      <div v-if="step === 'welcome'" class="onb-tools" data-launch="tools">
         <LocaleDropdown />
         <button type="button" class="onb-daynight pressable" :aria-label="$t(lookDark ? 'onboarding.welcome.day' : 'onboarding.welcome.night')" data-look-toggle @click="toggleDayNight">
           <svg class="onb-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><circle cx="12" cy="12" r="4.200" /><path stroke-linecap="round" d="M12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M5.300 18.700l1.400-1.400M17.300 6.700l1.400-1.400" /></svg>
@@ -511,14 +538,14 @@ function enterApp() {
     <div ref="stepContent" class="onb-content" :class="`onb-content--${step}`" tabindex="-1">
       <!-- WELCOME -->
       <div v-if="step === 'welcome'" class="onb-welcome">
-        <h1 class="onb-title">{{ $t('onboarding.welcome.title') }}</h1>
-        <p class="onb-lead">{{ $t('onboarding.welcome.lead') }}</p>
+        <h1 class="onb-title" data-launch="part">{{ $t('onboarding.welcome.title') }}</h1>
+        <p class="onb-lead" data-launch="part">{{ $t('onboarding.welcome.lead') }}</p>
         <div class="onb-welcome__go">
-          <button type="button" class="onb-cta pressable" data-next @click="startCreate">{{ $t('onboarding.welcome.start') }}</button>
-          <button type="button" class="onb-quiet pressable" data-restore @click="startImport">{{ $t('onboarding.welcome.restore') }}</button>
-          <button v-if="vaultExists" type="button" class="onb-quiet pressable" data-picker @click="router.replace('/profiles')">{{ $t('onboarding.welcome.signIn') }}</button>
+          <button type="button" class="onb-cta pressable" data-next data-launch="part" @click="startCreate">{{ $t('onboarding.welcome.start') }}</button>
+          <button type="button" class="onb-quiet pressable" data-restore data-launch="part" @click="startImport">{{ $t('onboarding.welcome.restore') }}</button>
+          <button v-if="vaultExists" type="button" class="onb-quiet pressable" data-picker data-launch="part" @click="router.replace('/profiles')">{{ $t('onboarding.welcome.signIn') }}</button>
         </div>
-        <PersonhoodLabPanel class="mt-6 text-start" />
+        <PersonhoodLabPanel class="mt-6 text-start" data-launch="part" />
       </div>
 
       <!-- YOU -->
@@ -530,7 +557,7 @@ function enterApp() {
 
         <div class="onb-field">
           <label :for="nameId">{{ $t('onboarding.you.name') }}</label>
-          <input :id="nameId" v-model="displayName" class="onb-input onb-name" type="text" maxlength="64" autocomplete="name" enterkeyhint="next" :aria-invalid="nameError ? true : undefined" :aria-describedby="`${nameId}-note`">
+          <input :id="nameId" v-model="displayName" class="onb-input onb-name" type="text" maxlength="64" autocomplete="name" enterkeyhint="next" @blur="checkSuggestion" :aria-invalid="nameError ? true : undefined" :aria-describedby="`${nameId}-note`">
           <p v-if="nameError" :id="`${nameId}-note`" class="onb-err" role="alert">{{ nameError }}</p>
           <p v-else :id="`${nameId}-note`" class="onb-note">{{ $t('onboarding.you.nameHint') }}</p>
         </div>
@@ -551,7 +578,7 @@ function enterApp() {
           <label :for="usernameId">{{ $t('onboarding.password.usernameLabel') }}</label>
           <div class="onb-at" dir="ltr">
             <span aria-hidden="true">@</span>
-            <input :id="usernameId" v-model="username" class="onb-input onb-username" type="text" maxlength="32" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" :placeholder="$t('onboarding.password.usernamePlaceholder')" :aria-invalid="usernameError ? true : undefined" :aria-describedby="`${usernameId}-hint ${usernameId}-note`">
+            <input :id="usernameId" :value="username" class="onb-input onb-username" type="text" maxlength="32" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" :placeholder="$t('onboarding.password.usernamePlaceholder')" @input="chooseUsername" :aria-invalid="usernameError ? true : undefined" :aria-describedby="`${usernameId}-hint ${usernameId}-note`">
           </div>
           <p :id="`${usernameId}-hint`" class="onb-note">{{ $t('onboarding.you.usernamePublic') }}</p>
           <p v-if="usernameError || availability !== 'idle'" :id="`${usernameId}-note`" class="onb-state" :class="usernameError ? 'onb-err' : `onb-state--${availability}`" role="status">
@@ -595,7 +622,9 @@ function enterApp() {
             <button type="button" class="onb-more pressable" :aria-label="$t('onboarding.look.more')" :title="$t('onboarding.look.more')" @click="moreAvatars">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5" /></svg>
             </button>
+            <button type="button" class="onb-make pressable" aria-haspopup="dialog" data-personalise @click="makerOpen = true">{{ $t('onboarding.maker.open') }}</button>
           </div>
+          <AvatarMaker :open="makerOpen" :seed="avatarSeed" :name="displayName.trim()" :username="username.trim().toLowerCase()" @close="makerOpen = false" @use="usePicture" />
         </fieldset>
         <LookPicker v-model:theme="lookTheme" v-model:accent="lookAccent" v-model:font-scale="lookScale" />
         <footer class="onb-foot">

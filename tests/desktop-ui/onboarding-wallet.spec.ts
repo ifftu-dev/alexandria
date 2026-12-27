@@ -72,7 +72,7 @@ for (const size of sizes) {
       await page.goto(`/tests/desktop-ui/?screen=onboarding&theme=${theme}&peers=6`)
       await expect(page.locator('.brand-lockup')).toContainText('Alexandria')
       await expect(page.locator('.brand-lockup')).toBeInViewport()
-      await expect(page.getByRole('heading', { level: 1, name: 'Learn anything. Keep what you earn.' })).toBeInViewport()
+      await expect(page.getByRole('heading', { level: 1, name: 'Learn anything. Keep the proof.' })).toBeInViewport()
       await expect(page.getByText('Free courses, and credentials in a wallet on your device.')).toBeInViewport()
       await expect(page.getByRole('button', { name: 'Get started', exact: true })).toBeInViewport({ ratio: 1 })
       await expect(page.getByRole('button', { name: 'I have a recovery phrase', exact: true })).toBeInViewport({ ratio: 1 })
@@ -98,7 +98,7 @@ for (const size of sizes) {
       const disc = tiles.first().locator('.wallet-tile__disc')
       await expect(disc).toHaveCSS('border-radius', '50%')
       await expect(tiles.nth(2)).toContainText('Mira')
-      await expect(tiles.nth(2)).toContainText(/^.*Child · /)
+      await expect(tiles.nth(2)).toContainText('Child')
       await expect(page.getByRole('button', { name: /Add wallet/ })).toContainText('New or restored')
       await expect(page.getByText('I am, because we all are')).toBeVisible()
       // Names stay whole lines, never squeezed under the disc.
@@ -108,6 +108,183 @@ for (const size of sizes) {
       await noSidewaysScroll(page, size.width)
     })
   }
+}
+
+// iPhone 17's insets. On a phone the lighthouse stands on the water above the
+// title, wherever the buttons, the language and the text size put the title.
+const WELCOMES = [
+  { name: 'new wallet', width: 402, height: 874, fits: true },
+  { name: 'wallet on this device', width: 402, height: 874, existing: true, fits: true },
+  { name: 'wallet on this device', width: 402, height: 874, existing: true, theme: 'dark', fits: true },
+  { name: 'wallet on this device', width: 360, height: 800, existing: true, fits: true },
+  { name: 'new wallet', width: 402, height: 874, locale: 'fr', fits: true },
+  { name: 'wallet on this device', width: 402, height: 874, existing: true, locale: 'fr', fits: true },
+  { name: 'wallet on this device', width: 360, height: 800, existing: true, locale: 'ur', fits: true },
+  { name: 'wallet on this device', width: 360, height: 640, existing: true, locale: 'fr', fits: false },
+  { name: 'wallet on this device, large text', width: 402, height: 874, existing: true, text: '160%', fits: false },
+]
+for (const { name, width, height, fits, existing = false, theme = 'light', locale = 'en', text } of WELCOMES) {
+  test(`welcome keeps the lighthouse above the title (${name}, ${locale}, ${theme}, ${width}x${height})`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height })
+    await page.goto(`/tests/desktop-ui/?screen=onboarding&theme=${theme}&locale=${locale}${existing ? '&existing=many' : ''}`)
+    await expect(page.locator('.onb-welcome__go button')).toHaveCount(existing ? 3 : 2)
+    await page.evaluate((size) => {
+      const root = document.documentElement.style
+      root.setProperty('--sat', '62px')
+      root.setProperty('--sab', '34px')
+      if (size) root.fontSize = size
+    }, text)
+    const layout = () => page.evaluate(() => {
+      const rect = (selector: string) => document.querySelector(selector)!.getBoundingClientRect()
+      const scroller = document.querySelector('.ob')!.parentElement!
+      const back = rect('.ob-back')
+      const water = parseFloat(getComputedStyle(document.querySelector('.scene')!, '::after').height)
+      return {
+        overflow: scroller.scrollHeight - scroller.clientHeight,
+        sideways: scroller.scrollWidth - scroller.clientWidth,
+        scrolled: scroller.scrollTop,
+        back: { top: back.top, bottom: back.bottom },
+        brandTop: rect('.onb-top').top,
+        lastAction: Math.max(...[...document.querySelectorAll('.onb-welcome__go button')].map((button) => button.getBoundingClientRect().bottom)),
+        towerRoom: rect('.scene__tower').top - rect('.onb-top').bottom,
+        tower: rect('.scene__tower').height,
+        titleOverTower: rect('.onb-title').top - rect('.scene__door').bottom,
+        titleOverWater: rect('.onb-title').top - (back.bottom - water),
+      }
+    })
+    const aligned = async () => {
+      await expect.poll(async () => (await layout()).titleOverWater).toBeGreaterThanOrEqual(7.5)
+      const at = await layout()
+      expect(at.titleOverWater).toBeLessThanOrEqual(13)
+      expect(at.titleOverTower).toBeGreaterThanOrEqual(8)
+      expect(at.tower).toBeGreaterThan(fits ? 150 : 80)
+      expect(at.towerRoom).toBeGreaterThanOrEqual(0)
+      expect(at.sideways).toBeLessThanOrEqual(0)
+      return at
+    }
+    await expect.poll(async () => (await layout()).brandTop).toBeGreaterThanOrEqual(62)
+    const at = await aligned()
+    await page.screenshot({ path: info.outputPath('welcome.png') })
+    expect(at.back.top).toBeLessThanOrEqual(0)
+    expect(at.back.bottom).toBeGreaterThanOrEqual(height)
+    if (fits) {
+      expect(at.overflow).toBeLessThanOrEqual(0)
+      expect(at.lastAction).toBeLessThanOrEqual(height - 34)
+    } else {
+      // Too much for the screen: it scrolls, and the scene goes with the words.
+      expect(at.overflow).toBeGreaterThan(0)
+      await page.locator('[data-picker]').scrollIntoViewIfNeeded()
+      await page.evaluate(() => { const el = document.querySelector('.ob')!.parentElement!; el.scrollTop = el.scrollHeight })
+      const end = await aligned()
+      expect(end.scrolled).toBeGreaterThan(0)
+      expect(end.lastAction).toBeLessThanOrEqual(height - 34)
+      // scrollHeight is an integer, while the translated content can end on a half pixel.
+      expect(Math.round(end.back.bottom)).toBeGreaterThanOrEqual(height)
+    }
+  })
+}
+
+const ACCENTS = ['indigo', 'emerald', 'amber', 'rose', 'sky', 'violet', 'lime', 'magenta', 'electric', 'orange', 'black']
+
+/**
+ * The lowest contrast of each welcome label against what is painted behind it:
+ * the labels are hidden, and every pixel of their boxes is read back.
+ */
+async function labelContrasts(page: Page) {
+  const labels = await page.evaluate(() => ['.onb-brand span', '.locale-dd__current', '.locale-dd__compact', '.onb-daynight', '.onb-title', '.onb-lead', '[data-next]', '[data-restore]', '[data-picker]', '.sky-motto'].flatMap((selector) => {
+    const el = document.querySelector<HTMLElement>(selector)
+    if (!el || !el.checkVisibility()) return []
+    const range = document.createRange()
+    range.selectNodeContents(el)
+    return [{ selector, color: getComputedStyle(el).color, boxes: [...range.getClientRects()].map(({ x, y, width, height }) => ({ x, y, width, height })) }]
+  }))
+  const hide = await page.addStyleTag({ content: `.ob-main, .ob-main *, .sky-motto { color: transparent !important; transition: none !important; }
+    .ob-main svg, .scene__stars { visibility: hidden !important; }` })
+  const shot = (await page.screenshot({ scale: 'css' })).toString('base64')
+  await hide.evaluate((el) => (el as unknown as Element).remove())
+  return page.evaluate(async ({ shot, labels }) => {
+    const image = new Image()
+    image.src = `data:image/png;base64,${shot}`
+    await image.decode()
+    const canvas = document.createElement('canvas')
+    canvas.width = image.width
+    canvas.height = image.height
+    const context = canvas.getContext('2d', { willReadFrequently: true })!
+    const luminance = (rgb: ArrayLike<number>) => [0.2126, 0.7152, 0.0722].reduce((sum, weight, i) => {
+      const channel = rgb[i]! / 255
+      return sum + weight * (channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4)
+    }, 0)
+    return labels.map(({ selector, color, boxes }) => {
+      // The canvas turns any CSS colour into the sRGB it paints.
+      context.fillStyle = color
+      context.fillRect(0, 0, 1, 1)
+      const ink = luminance(context.getImageData(0, 0, 1, 1).data)
+      context.drawImage(image, 0, 0)
+      let worst = 21
+      for (const box of boxes) {
+        const { data } = context.getImageData(Math.round(box.x), Math.round(box.y), Math.max(1, Math.round(box.width)), Math.max(1, Math.round(box.height)))
+        for (let i = 0; i < data.length; i += 4) {
+          const ground = luminance(data.subarray(i, i + 3))
+          worst = Math.min(worst, (Math.max(ink, ground) + 0.05) / (Math.min(ink, ground) + 0.05))
+        }
+      }
+      return { selector, contrast: Math.round(worst * 100) / 100 }
+    })
+  }, { shot, labels })
+}
+
+for (const size of [{ name: 'phone', width: 402, height: 874 }, { name: 'small desktop', width: 900, height: 700 }, { name: 'desktop', width: 1280, height: 860 }]) {
+  for (const theme of ['light', 'dark'] as const) {
+    test(`welcome words read on the scene in every highlight (${size.name}, ${theme})`, async ({ page }) => {
+      await page.setViewportSize(size)
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await page.goto(`/tests/desktop-ui/?screen=onboarding&theme=${theme}&existing=many`)
+      await expect(page.locator('[data-picker]')).toBeVisible()
+      await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' })
+      for (const accent of ACCENTS) {
+        await page.evaluate((name) => { document.documentElement.dataset.accent = name }, accent)
+        const contrasts = await labelContrasts(page)
+        expect(contrasts).toHaveLength(size.name === 'phone' ? 8 : 9)
+        // The title is large text (WCAG AA 3:1); the beam crosses it on a wide window.
+        for (const { selector, contrast } of contrasts) expect.soft(contrast, `${accent} ${selector}`).toBeGreaterThanOrEqual(selector === '.onb-title' ? 3 : 4.5)
+      }
+    })
+  }
+}
+
+for (const size of [{ name: 'desktop', width: 1280, height: 860 }, { name: 'phone', width: 360, height: 800 }]) {
+  test(`a crowded wallet picker finds and moves by keyboard (${size.name})`, async ({ page }) => {
+    await page.setViewportSize(size)
+    await page.goto('/tests/desktop-ui/?screen=profiles&existing=crowd')
+    const tiles = page.locator('.wallet-tile')
+    await expect(tiles).toHaveCount(12)
+    await noSidewaysScroll(page, size.width)
+    await expect(tiles.first()).toContainText('Ash')
+
+    // Down lands on the tile directly below, and Up returns.
+    await page.keyboard.press('ArrowRight')
+    await expect(tiles.first()).toBeFocused()
+    const first = await tiles.first().boundingBox()
+    await page.keyboard.press('ArrowDown')
+    const below = await page.locator('.wallet-tile:focus').boundingBox()
+    expect(below!.y).toBeGreaterThan(first!.y + first!.height - 1)
+    expect(Math.abs(below!.x - first!.x)).toBeLessThan(2)
+    await page.keyboard.press('ArrowUp')
+    await expect(tiles.first()).toBeFocused()
+
+    await page.keyboard.press('/')
+    const find = page.getByRole('searchbox', { name: 'Find by name or wallet number' })
+    await expect(find).toBeFocused()
+    await find.fill('juniper')
+    await expect(tiles).toHaveCount(2)
+    await find.fill('zoe')
+    await expect(tiles).toHaveCount(1)
+    await find.press('Enter')
+    await expect(page.getByRole('heading', { name: 'Zoë' })).toBeVisible()
+    await expect(page.locator('input[type="password"]')).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(tiles.first()).toBeFocused()
+  })
 }
 
 test('the sky draws at most 30 stars, 15 on a phone, and placeholders before any peer', async ({ page }) => {
@@ -264,16 +441,20 @@ for (const size of sizes) {
   })
 }
 
-test('the username is typed by hand, checked, and a taken one stops setup', async ({ page }) => {
+test('a username is suggested from the first name, stays editable, and a taken one stops setup', async ({ page }) => {
   await page.goto('/tests/desktop-ui/?screen=onboarding')
   await page.getByRole('button', { name: 'Get started', exact: true }).click()
   const username = page.getByRole('textbox', { name: 'Username' })
-  await page.getByRole('textbox', { name: 'Your name' }).fill('Asha Rao')
-  // Longer than the lookup's delay: a name alone looks nothing up.
+  const name = page.getByRole('textbox', { name: 'Your name' })
+  await name.pressSequentially('Zoë Rao')
+  await expect(username).toHaveValue(/^zoe\d{4}$/)
+  // Longer than the lookup's delay: an unfinished name looks nothing up.
   await page.waitForTimeout(700)
-  await expect(username).toHaveValue('')
   expect(await callsTo(page, 'check_username_availability')).toEqual([])
   await expect(username).toHaveAccessibleDescription(/^Public\. This is how people find you\./)
+  await name.press('Tab')
+  await expect(username).toHaveAccessibleDescription(/@zoe\d{4} is available/)
+  const suggested = await username.inputValue()
 
   await fillYou(page, { username: 'taken_name' })
   await expect(username).toHaveAccessibleDescription(/already taken/)
@@ -285,7 +466,9 @@ test('the username is typed by hand, checked, and a taken one stops setup', asyn
   await expect(username).toHaveAccessibleDescription(/Can't check availability right now/)
   await username.fill('asha_rao')
   await expect(username).toHaveAccessibleDescription(/@asha_rao is available/)
-  expect((await callsTo(page, 'check_username_availability')).map((args) => args.username)).toEqual(['taken_name', 'offline_name', 'asha_rao'])
+  expect((await callsTo(page, 'check_username_availability')).map((args) => args.username)).toEqual([suggested, expect.stringMatching(/^asha\d{4}$/), 'taken_name', 'offline_name', 'asha_rao'])
+  await name.fill('Someone Else')
+  await expect(username).toHaveValue('asha_rao')
   await next(page)
   await expect(page.getByRole('heading', { name: 'Make it yours' })).toBeVisible()
 })
@@ -297,7 +480,7 @@ test('a username found taken after its step was left still stops setup', async (
   await next(page)
   await next(page)
   await fillPasswords(page)
-  await expect.poll(async () => (await callsTo(page, 'check_username_availability')).length).toBe(1)
+  await expect.poll(async () => (await callsTo(page, 'check_username_availability')).map((args) => args.username)).toContain('taken_name')
   await page.getByRole('button', { name: 'Create wallet', exact: true }).click()
   await expect(page.getByRole('textbox', { name: 'Username' })).toBeFocused()
   await expect(page.getByRole('textbox', { name: 'Username' })).toHaveAccessibleDescription(/already taken/)

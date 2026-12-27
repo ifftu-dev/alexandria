@@ -4,7 +4,8 @@ import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useBylines, type BylineRole } from '@/composables/useBylines'
 import { personName, profilePath, type BylinePerson } from '@/utils/byline'
-import FolioArtworkSvg from '@/components/profile/FolioArtworkSvg.vue'
+import ProfileAvatar from '@/components/profile/ProfileAvatar.vue'
+import { useProfiles } from '@/composables/useProfiles'
 import PresenceDot from './PresenceDot.vue'
 import { usePresence } from '@/composables/usePresence'
 import type { PresencePlace } from '@/utils/presence'
@@ -25,7 +26,7 @@ const props = withDefaults(defineProps<{
   bare?: boolean
   /** Show the lead's online dot, as a dot in this place. */
   presence?: PresencePlace
-  /** Use only the published snapshot and its deterministic avatar. */
+  /** Use published names without looking up teaching team members. */
   teaching?: boolean
   teachingTo?: string
   self?: boolean
@@ -34,6 +35,12 @@ const props = withDefaults(defineProps<{
 const router = useRouter()
 const { t } = useI18n()
 const { byline, ariaLabel, ensure } = useBylines()
+
+const teachingProfile = computed(() => {
+  if (!props.teaching || !props.self) return null
+  const { activeProfile, activeIdentity } = useProfiles()
+  return activeIdentity.value?.visibility === 'public' ? activeProfile.value : null
+})
 
 const people = computed(() => [
   props.self ? { display_name: t('instructor.workspace.you') } : props.lead,
@@ -97,8 +104,15 @@ function open(event: MouseEvent) {
       :aria-label="teachingTo ? $t('profile.teaches.avatarLink', { instructor: full }) : undefined"
       @click="teachingTo && $event.stopPropagation()"
     >
-      <FolioArtworkSvg v-if="teaching && lead?.did" :seed="lead.did" aspect="square" :grain="false" class="person-byline__folio" />
-      <span v-else-if="initial">{{ initial }}</span>
+      <ProfileAvatar
+        v-if="teachingProfile"
+        :avatar="teachingProfile.avatar"
+        :seed="teachingProfile.id"
+        :color="teachingProfile.color"
+        :fallback-name="teachingProfile.display_name"
+        :size="22"
+      />
+      <span v-else-if="!teaching && initial">{{ initial }}</span>
       <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="3.5" /><path d="M5 21v-1.5a7 7 0 0 1 14 0V21" /></svg>
       <PresenceDot v-if="dot" :state="dot" size="xs" />
     </component>
@@ -174,12 +188,6 @@ function open(event: MouseEvent) {
 .person-byline__avatar svg {
   width: 0.75rem;
   height: 0.75rem;
-}
-
-.person-byline__avatar .person-byline__folio {
-  width: 100%;
-  height: 100%;
-  border-radius: inherit;
 }
 
 .person-byline__text {

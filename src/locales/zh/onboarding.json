@@ -18,25 +18,25 @@
   },
   "roles": {
     "learnerTitle": "学习者",
-    "learnerDesc": "学习课程、获得凭证、提升技能。",
+    "learnerDesc": "每个人都从这里开始，学习课程、获得凭证、提升技能。",
     "instructorTitle": "讲师",
     "instructorDesc": "创作课程和教程、审阅提交、指导学习者。你可以随时切换到学习者模式。",
     "parentTitle": "父母 / 监护人",
     "parentDesc": "关注孩子的学习：关联他们的钱包，并在你自己的设备上查看他们的进度。",
-    "alwaysOn": "Always on"
+    "alwaysOn": "始终开启"
   },
   "welcome": {
     "tagline": "免费、去中心化的学习。你的身份和凭证，存放在只有你持有的钱包里。",
     "whatHappens": "接下来会发生什么",
     "step1": "设置一个密码。它会在这台设备上锁定你的钱包。",
     "step2": "我们为你创建钱包。它保存你的身份和凭证，只有你持有它的密钥。",
-    "step3": "抄下你的恢复助记词。这是恢复钱包的唯一方式。",
+    "step3": "请记下恢复短语。这是恢复钱包的唯一方式。",
     "step4": "开始学习。你获得的成果都会存入你的钱包。",
     "createAccount": "创建钱包",
     "restoreAccount": "恢复钱包",
-    "signIn": "打开这台设备上已有的钱包",
-    "title": "想学什么都可以。所得成果归你所有。",
-    "lead": "免费课程，凭证存放在你设备上的钱包里。",
+    "signIn": "打开本机钱包",
+    "title": "自由学习，留存凭证。",
+    "lead": "免费上课，学习凭证保存在本机钱包中。",
     "start": "开始使用",
     "restore": "我有恢复短语",
     "day": "切换到浅色",
@@ -44,7 +44,7 @@
   },
   "role": {
     "heading": "你将如何使用 Alexandria？",
-    "subtitle": "这会决定你的主界面和工具。讲师可以随时切换到学习者模式。"
+    "subtitle": "所有人都是学习者。如有其他适用的身份，请一并添加——之后可在设置中更改。"
   },
   "birthdate": {
     "heading": "你是哪一天出生的？",
@@ -93,7 +93,7 @@
     "titleCreate": "正在创建你的钱包",
     "titleImport": "正在恢复你的钱包",
     "subtitle": "我们正在安全地为你设置，请稍候。",
-    "initializing": "正在初始化..."
+    "initializing": "正在初始化…"
   },
   "backup": {
     "heading": "你的恢复短语",
@@ -219,27 +219,50 @@
     "stillUnlocking": "仍在解锁。部分设备需要稍长时间。",
     "deleteVault": "删除钱包…",
     "deleteVaultTitle": "删除 {name} 的钱包",
-    "deleteVaultWarning": "这会从这台设备上永久删除此钱包以及所有本地课程、进度和密钥。没有恢复助记词将无法找回。",
+    "deleteVaultWarning": "这会从这台设备上永久删除此钱包以及所有本地课程、进度和密钥。没有恢复恢复短语将无法找回。",
     "deleteVaultEnterPassword": "输入钱包密码以确认删除。",
     "deleteVaultEnterPin": "输入 PIN 码以确认删除。",
     "deleteVaultConfirm": "删除钱包",
-    "deleteVaultWrongPassword": "密码或 PIN 码错误，未删除任何数据。"
+    "deleteVaultWrongPassword": "密码或 PIN 码错误，未删除任何数据。",
+    "findLabel": "按名称或钱包编号查找",
+    "noMatches": "没有匹配的钱包。",
+    "clearFind": "清除搜索",
+    "matchCount": "{count} 个匹配的钱包 | {count} 个匹配的钱包",
+    "hintFind": "查找",
+    "hintChoose": "选择",
+    "hintOpen": "打开"
   },
   "guardianGate": {
     "heading": "关联一位监护人后即可开始学习",
     "subtitle": "你未满 18 岁，需要父母或监护人在他们自己的设备上关联你的钱包。",
     "backToProfiles": "返回钱包列表"
   },
+  "incompatibleData": {
+    "heading": "无法打开你的个人资料数据",
+    "subtitle": "此版本的 Alexandria 无法读取本设备上保存的个人资料。它们由更早的或不同的版本创建。",
+    "optionsHeading": "你可以这样做",
+    "moveAsideHint": "将旧数据移至备份文件夹并重新开始。不会删除任何内容，但旧的个人资料不会出现在此版本中。",
+    "quitHint": "退出，并改为安装创建这些数据的版本。",
+    "details": "技术详情",
+    "moveAside": "移开旧数据并重新开始",
+    "moving": "正在移动…",
+    "moveFailed": "无法移动数据：{error}",
+    "movedTo": "旧数据已移至 {path}",
+    "quit": "退出",
+    "continue": "继续",
+    "movedHeading": "旧数据已移开",
+    "movedSubtitle": "未删除任何内容。你现在可以设置一个新的个人资料。"
+  },
   "stepOf": "第 {current} / {total} 步",
   "you": {
     "heading": "关于你",
     "name": "你的名字",
     "nameHint": "其他人会看到它。你可以随时更改。",
-    "usernamePublic": "公开。别人通过它找到你。3–32 个小写字母、数字或下划线。",
+    "usernamePublic": "用户名公开，其他人可以通过它找到你。请输入 3–32 个字符，仅限小写英文字母、数字和下划线。",
     "also": "我还想",
     "teach": "教学",
     "guide": "指导孩子",
-    "alwaysLearn": "学习始终开启。你之后可以在设置中更改这些选项。"
+    "alwaysLearn": "你随时都可以学习。稍后可在设置中更改这些选项。"
   },
   "look": {
     "heading": "打造你的风格",
@@ -247,6 +270,57 @@
     "picture": "头像",
     "pictureOption": "头像 {n}",
     "more": "更多头像"
+  },
+  "maker": {
+    "open": "个性化",
+    "title": "你的头像",
+    "character": "角色",
+    "folio": "Folio",
+    "creature": "角色",
+    "sky": "背景",
+    "coat": "颜色",
+    "touch": "点睛装饰",
+    "artwork": "Folio 画作",
+    "surprise": "随机一个",
+    "use": "使用此头像",
+    "failed": "无法保存你的头像，请重试。",
+    "creatures": {
+      "fox": "狐狸",
+      "owl": "猫头鹰",
+      "frog": "青蛙",
+      "cat": "猫",
+      "panda": "熊猫",
+      "rabbit": "兔子",
+      "bear": "熊",
+      "otter": "水獭"
+    },
+    "skies": {
+      "gold": "金色",
+      "lavender": "薰衣草紫",
+      "mint": "薄荷绿",
+      "blush": "腮红粉",
+      "blue": "蓝色",
+      "peach": "蜜桃色",
+      "sage": "鼠尾草绿",
+      "pink": "粉色"
+    },
+    "coats": {
+      "apricot": "杏色",
+      "lilac": "丁香紫",
+      "moss": "苔绿",
+      "honey": "蜂蜜色",
+      "cream": "奶油色",
+      "shell": "贝壳色",
+      "cinnamon": "肉桂色",
+      "hazel": "榛子色"
+    },
+    "touches": {
+      "none": "无",
+      "glasses": "眼镜",
+      "sprout": "嫩芽",
+      "beret": "贝雷帽",
+      "explorer": "探险帽"
+    }
   },
   "lock": {
     "show": "显示密码",

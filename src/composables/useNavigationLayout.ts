@@ -10,6 +10,8 @@ export type NavSurfaceRole = 'learner' | 'instructor' | 'guardian'
 
 export type NavDestinationId =
   | 'home'
+  | 'learn'
+  | 'live'
   | 'goals'
   | 'opportunities'
   | 'skills'
@@ -46,6 +48,10 @@ export interface NavDestination {
   icon: string
   roles: NavSurfaceRole[]
   requiresInstructor?: boolean
+  /** Destinations a phone hub already holds, so More leaves them out while the hub is in the bar. */
+  contains?: readonly NavDestinationId[]
+  /** Other sections this tab stands for, unless a tab of their own is in the bar. */
+  alsoActiveOn?: readonly string[]
   alwaysLastOnMobile?: boolean
   supportsDesktopSidebar?: boolean
   supportsTopBarPin?: boolean
@@ -100,9 +106,31 @@ export const NAV_DESTINATIONS: readonly NavDestination[] = [
     supportsTopBarPin: true,
     supportsLanding: true,
   },
+  // The learner's phone hubs. Desktop keeps the separate destinations they hold.
+  {
+    id: 'learn',
+    path: '/learn',
+    labelKey: 'nav.primary.learn',
+    descKey: 'nav.more.learnDesc',
+    icon: 'M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253',
+    roles: ['learner'],
+    contains: ['courses'],
+    alsoActiveOn: ['/courses', '/learning'],
+  },
+  {
+    id: 'live',
+    path: '/live',
+    labelKey: 'nav.primary.live',
+    descKey: 'nav.more.liveDesc',
+    icon: 'M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z',
+    roles: ['learner'],
+    contains: ['classrooms', 'tutoring'],
+    alsoActiveOn: ['/classrooms', '/tutoring'],
+  },
   {
     id: 'goals',
     path: '/goals',
+    alsoActiveOn: ['/skills'],
     labelKey: 'nav.primary.goals',
     descKey: 'nav.more.goalsDesc',
     icon: '',
@@ -407,8 +435,8 @@ export function defaultMobileTabsForRole(
   }
   // With the Ask tab in the middle, Goals moves under More.
   return hasAskTab(role, askTabChosen)
-    ? ['home', 'classrooms', 'tutoring', 'more']
-    : ['home', 'goals', 'classrooms', 'tutoring', 'more']
+    ? ['home', 'learn', 'live', 'more']
+    : ['home', 'learn', 'goals', 'live', 'more']
 }
 
 export function defaultDesktopSidebarOrderForRole(
@@ -639,9 +667,9 @@ export function useNavigationLayout() {
       .filter((d): d is NavDestination => Boolean(d)),
   )
 
-  /** Destinations permitted for this role that are NOT currently in the mobile tab bar. */
+  /** Destinations permitted for this role that the mobile tab bar does not reach, directly or through a hub. */
   const moreDestinations = computed<NavDestination[]>(() => {
-    const pinnedSet = new Set(mobileTabIds.value)
+    const pinnedSet = new Set(mobileTabs.value.flatMap((tab) => [tab.id, ...tab.contains ?? []]))
     return permittedDestinations(activeRole.value, isInstructor.value).filter(
       (d) => d.id !== 'more' && !pinnedSet.has(d.id),
     )

@@ -55,19 +55,13 @@ describe('locale registry (meta)', () => {
 })
 
 describe('untranslated keys fall back to English', () => {
-  /**
-   * Some surfaces ship English-only for a while — `check-parity.mjs` tracks
-   * them in PENDING_TRANSLATION. That is only acceptable because the runtime
-   * falls back to English rather than rendering a raw key path at the user.
-   *
-   * Asserted against the *real* catalogs rather than inline fixtures, because
-   * the guarantee that matters is about the strings actually shipped.
-   */
+  // Simulate a missing namespace without tying this test to an actual gap.
+  const partial = { ...zh, profile: { ...zh.profile, talentIndex: {} } }
   const i18n = createI18n({
     legacy: false,
     locale: 'zh',
     fallbackLocale: 'en',
-    messages: { en, zh },
+    messages: { en, zh: partial },
     missingWarn: false,
     fallbackWarn: false,
   })

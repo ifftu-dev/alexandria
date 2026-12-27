@@ -183,24 +183,24 @@ describe('NavigationPersonalizationPanel regressions', () => {
       wrapper.findAll('[data-testid^="mobile-active-item-"]').map((el) =>
         el.attributes('data-testid')!.replace('mobile-active-item-', ''),
       )
-    expect(activeIds()).toEqual(['home', 'goals', 'classrooms', 'tutoring', 'more'])
+    expect(activeIds()).toEqual(['home', 'learn', 'goals', 'live', 'more'])
 
     await wrapper.get('[data-testid="mobile-remove-home"]').trigger('click')
-    await wrapper.get('[data-testid="mobile-up-tutoring"]').trigger('click')
+    await wrapper.get('[data-testid="mobile-up-live"]').trigger('click')
     await wrapper.get('[data-testid="mobile-add-discussions"]').trigger('click')
-    expect(activeIds()).toEqual(['goals', 'tutoring', 'classrooms', 'discussions', 'more'])
+    expect(activeIds()).toEqual(['learn', 'live', 'goals', 'discussions', 'more'])
 
     await wrapper.get('[data-testid="nav-save-btn"]').trigger('click')
     await flushPromises()
     // Only nav.mobile_tabs changed — no unrelated desktop/topbar/landing writes!
     expect(setCalls).toEqual(['nav.mobile_tabs'])
     const savedRaw = store.find((e) => e.key === 'nav.mobile_tabs')!.current_value
-    expect(JSON.parse(savedRaw).learner).toEqual(['goals', 'tutoring', 'classrooms', 'discussions', 'more'])
+    expect(JSON.parse(savedRaw).learner).toEqual(['learn', 'live', 'goals', 'discussions', 'more'])
 
     // Undo restores previous saved state.
     await wrapper.get('[data-testid="nav-undo-btn"]').trigger('click')
     await flushPromises()
-    expect(activeIds()).toEqual(['home', 'goals', 'classrooms', 'tutoring', 'more'])
+    expect(activeIds()).toEqual(['home', 'learn', 'goals', 'live', 'more'])
 
     // Save error preserves dirty draft and surfaces alert.
     await wrapper.get('[data-testid="mobile-remove-home"]').trigger('click')
@@ -208,7 +208,7 @@ describe('NavigationPersonalizationPanel regressions', () => {
     await wrapper.get('[data-testid="nav-save-btn"]').trigger('click')
     await flushPromises()
     expect(wrapper.get('[data-testid="nav-save-error"]').text()).toContain('disk busy')
-    expect(activeIds()).toEqual(['goals', 'classrooms', 'tutoring', 'more'])
+    expect(activeIds()).toEqual(['learn', 'goals', 'live', 'more'])
 
     // Profile lock clears error and undo state.
     mocks.profileLockedCallbacks.forEach((cb) => cb())
@@ -283,18 +283,18 @@ describe('NavigationPersonalizationPanel regressions', () => {
       )
 
     // Stub bounding boxes so jsdom hit-testing locates drop targets cleanly.
-    const classroomsRow = wrapper.get('[data-testid="mobile-active-item-classrooms"]').element as HTMLElement
-    vi.spyOn(classroomsRow, 'getBoundingClientRect').mockReturnValue({
+    const liveRow = wrapper.get('[data-testid="mobile-active-item-live"]').element as HTMLElement
+    vi.spyOn(liveRow, 'getBoundingClientRect').mockReturnValue({
       left: 10, right: 200, top: 100, bottom: 140, width: 190, height: 40, x: 10, y: 100, toJSON: () => ({}),
     })
 
-    // Cross-list swap at 5-tab capacity: drag Discussions handle onto Classrooms.
+    // Cross-list swap at 5-tab capacity: drag Discussions handle onto Live.
     const discHandle = wrapper.get('[data-testid="mobile-avail-drag-handle-discussions"]').element as HTMLElement
     discHandle.dispatchEvent(new PointerEvent('pointerdown', { clientX: 300, clientY: 120, pointerId: 1, bubbles: true }))
     window.dispatchEvent(new PointerEvent('pointermove', { clientX: 100, clientY: 120, pointerId: 1 }))
     window.dispatchEvent(new PointerEvent('pointerup', { clientX: 100, clientY: 120, pointerId: 1 }))
     await nextTick()
-    expect(activeIds()).toEqual(['home', 'goals', 'discussions', 'tutoring', 'more'])
+    expect(activeIds()).toEqual(['home', 'learn', 'goals', 'discussions', 'more'])
 
     // pointercancel aborts without mutating draft.
     const homeHandle = wrapper.get('[data-testid="mobile-drag-handle-home"]').element as HTMLElement
@@ -302,7 +302,7 @@ describe('NavigationPersonalizationPanel regressions', () => {
     window.dispatchEvent(new PointerEvent('pointermove', { clientX: 100, clientY: 120, pointerId: 2 }))
     window.dispatchEvent(new PointerEvent('pointercancel', { clientX: 100, clientY: 120, pointerId: 2 }))
     await nextTick()
-    expect(activeIds()).toEqual(['home', 'goals', 'discussions', 'tutoring', 'more'])
+    expect(activeIds()).toEqual(['home', 'learn', 'goals', 'discussions', 'more'])
 
     // Desktop pointer drag reorder: drag Goals onto Home.
     const homeDesktopRow = wrapper.get('[data-testid="desktop-item-home"]').element as HTMLElement
@@ -335,10 +335,10 @@ describe('NavigationPersonalizationPanel regressions', () => {
     })
     await router.push('/more')
 
-    // Learner defaults: Discussions & Community in More, Home/Goals/Classes/Tutoring/More in tab bar.
+    // Learner defaults: Discussions & Community in More, Home/Learn/Goals/Live/More in tab bar.
     const bar = mount(MobileTabBar, { global: { plugins: [i18n, router] } })
     const more = mount(More, { global: { plugins: [i18n, router] } })
-    expect(bar.findAll('button').map((b) => b.text())).toEqual(['Home', 'Goals', 'Classes', 'Tutoring', 'More'])
+    expect(bar.findAll('button').map((b) => b.text())).toEqual(['Home', 'Learn', 'Goals', 'Live', 'More'])
     expect(more.find('[data-testid="more-card-discussions"]').exists()).toBe(true)
     expect(more.find('[data-testid="more-card-community"]').exists()).toBe(true)
     expect(more.find('[data-testid="more-card-home"]').exists()).toBe(false)
@@ -387,14 +387,14 @@ describe('NavigationPersonalizationPanel regressions', () => {
 
     const bar = mount(MobileTabBar, { global: { plugins: [i18n, router] } })
     const more = mount(More, { global: { plugins: [i18n, router] } })
-    expect(bar.findAll('button').map((b) => b.text())).toEqual(['Home', 'Classes', 'Ask', 'Tutoring', 'More'])
+    expect(bar.findAll('button').map((b) => b.text())).toEqual(['Home', 'Learn', 'Ask', 'Live', 'More'])
     expect(bar.get('[data-testid="mobile-tab-ask"]').attributes('aria-haspopup')).toBe('dialog')
     expect(more.find('[data-testid="more-card-goals"]').exists()).toBe(true)
 
     // Choosing the floating button hands the centre place back to Goals.
     useChatEntry().value = 'floating'
     await flushPromises()
-    expect(bar.findAll('button').map((b) => b.text())).toEqual(['Home', 'Goals', 'Classes', 'Tutoring', 'More'])
+    expect(bar.findAll('button').map((b) => b.text())).toEqual(['Home', 'Learn', 'Goals', 'Live', 'More'])
     expect(bar.find('[data-testid="mobile-tab-ask"]').exists()).toBe(false)
 
     more.unmount()
@@ -440,7 +440,7 @@ describe('NavigationPersonalizationPanel regressions', () => {
     modeMod.__setMockMode('learner')
     await flushPromises()
     expect(nav.askTab.value).toBe(true)
-    expect(tabIds()).toEqual(['mobile-tab-home', 'mobile-tab-classrooms', 'mobile-tab-ask', 'mobile-tab-tutoring', 'mobile-tab-more'])
+    expect(tabIds()).toEqual(['mobile-tab-home', 'mobile-tab-learn', 'mobile-tab-ask', 'mobile-tab-live', 'mobile-tab-more'])
 
     bar.unmount()
   }, 15000)

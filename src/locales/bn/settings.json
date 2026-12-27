@@ -47,13 +47,17 @@
         "label": "সব সেটিংস",
         "desc": "এই অ্যাকাউন্টের প্রতিটি সেটিংস"
       },
+      "integrity": {
+        "label": "সততা",
+        "desc": "নজরদারিতে থাকা সেশন এবং আপনার রাখা যেকোনো প্রমাণ"
+      },
       "organisations": {
         "label": "সংস্থা",
         "desc": "কারা আপনার দক্ষতা দেখতে পারে, এবং সংস্থাগুলি আপনার কাছে কী চেয়েছে"
       },
       "assistants": {
-        "label": "Assistant access",
-        "desc": "External AI assistants that can read this profile"
+        "label": "সহকারী অ্যাক্সেস",
+        "desc": "বাইরের AI সহকারী যারা এই প্রোফাইল পড়তে পারে"
       }
     }
   },
@@ -81,7 +85,7 @@
     "published": "প্রকাশিত হয়েছে!",
     "error": "ত্রুটি: {msg}",
     "avatarLabel": "প্রোফাইল ছবি",
-    "avatarHint": "এলোমেলো সিড থেকে তৈরি অনন্য জ্যামিতিক শিল্প।",
+    "avatarHint": "একটি চরিত্র বানান বা ফোলিও শিল্পকর্ম বেছে নিন।",
     "shuffleAvatar": "শাফেল"
   },
   "account": {
@@ -148,7 +152,18 @@
     "pressKeys": "কী চাপুন…",
     "resetToDefault": "ডিফল্টে রিসেট করুন",
     "reset": "রিসেট",
+    "shortcutsModalTitle": "কীবোর্ড শর্টকাট",
+    "shortcutsModalHint": "এগুলোর যেকোনোটির জন্য সেটিংস → ব্যক্তিগতকরণে নতুন কী বরাদ্দ করুন।",
     "shortcutNames": {
+      "search": "অনুসন্ধান",
+      "toggle-sidebar": "সাইডবার চালু/বন্ধ",
+      "settings": "সেটিংস খুলুন",
+      "nav-back": "পেছনে যান",
+      "nav-forward": "সামনে যান",
+      "focus-search": "অনুসন্ধানে ফোকাস করুন",
+      "switch-profile": "ব্যবহারকারী বদলান",
+      "toggle-mode": "শিক্ষার্থী/প্রশিক্ষক মোড বদলান",
+      "shortcuts-help": "কীবোর্ড শর্টকাট দেখুন",
       "toggle-chat": "চ্যাট খুলুন বা বন্ধ করুন"
     },
     "input": {
@@ -342,26 +357,26 @@
     "tryAgain": "আবার চেষ্টা করুন"
   },
   "assistants": {
-    "title": "Assistant access",
-    "intro": "Connect an external MCP assistant, such as Claude Code, to this profile. You choose what it may read; drafts it proposes wait for your approval in Workflows → Runs.",
-    "unavailable": "Local assistant access is unavailable. It currently requires Alexandria running on macOS or Linux.",
-    "name": "Assistant name",
-    "permissions": "Permissions",
+    "title": "সহকারী অ্যাক্সেস",
+    "intro": "Claude Code-এর মতো একটি বাইরের MCP সহকারীকে এই প্রোফাইলের সঙ্গে যুক্ত করুন। সে কী পড়তে পারবে, তা আপনি ঠিক করেন; সে যে খসড়া প্রস্তাব করে তা Workflows → Runs-এ আপনার অনুমোদনের অপেক্ষায় থাকে।",
+    "unavailable": "স্থানীয় সহকারী অ্যাক্সেস পাওয়া যাচ্ছে না। এর জন্য বর্তমানে macOS বা Linux-এ Alexandria চলতে হবে।",
+    "name": "সহকারীর নাম",
+    "permissions": "অনুমতি",
     "draftsScope": "Allow reading your course titles, text lessons, instructor instructions and selected source notes.",
-    "credentialsScope": "Read your credentials: issuer, skill, dates and revocation status. The signed credential documents themselves are never shared.",
-    "proposeScope": "Also allow submitting lesson proposals for my review.",
-    "expiry": "Access expires after one hour and is revoked when you lock, switch profiles or close Alexandria. Your assistant may send what it reads to its model provider.",
-    "grant": "Grant access for one hour",
-    "ready": "Access granted",
-    "setup": "Add this server configuration to your MCP client.",
-    "setupHelp": "Use the full path to the built alexandria-mcp executable if it is not on your PATH. Keep Alexandria open. The private connection file contains the grant; do not share it.",
-    "scopeLearning": "Published courses",
-    "scopeDrafts": "Read drafts",
-    "scopeCredentials": "Credentials",
-    "scopePropose": "Propose drafts",
-    "expiresAt": "Expires {time}",
-    "revoke": "Revoke access",
-    "none": "No active assistant grants.",
+    "credentialsScope": "আপনার সনদ পড়া: ইস্যুয়ার, দক্ষতা, তারিখ ও প্রত্যাহারের অবস্থা। স্বাক্ষরিত সনদের নথিগুলো কখনো শেয়ার করা হয় না।",
+    "proposeScope": "আমার পর্যালোচনার জন্য পাঠের প্রস্তাব জমা দেওয়ার অনুমতিও দিন।",
+    "expiry": "অ্যাক্সেস এক ঘণ্টা পরে শেষ হয়, আর আপনি লক করলে, প্রোফাইল বদলালে বা Alexandria বন্ধ করলে প্রত্যাহার হয়। আপনার সহকারী যা পড়ে তা তার মডেল প্রদানকারীর কাছে পাঠাতে পারে।",
+    "grant": "এক ঘণ্টার জন্য অ্যাক্সেস দিন",
+    "ready": "অ্যাক্সেস দেওয়া হয়েছে",
+    "setup": "এই সার্ভার কনফিগারেশনটি আপনার MCP ক্লায়েন্টে যোগ করুন।",
+    "setupHelp": "PATH-এ না থাকলে তৈরি করা alexandria-mcp এক্সিকিউটেবলের পুরো পাথ ব্যবহার করুন। Alexandria খোলা রাখুন। ব্যক্তিগত সংযোগ ফাইলে অনুমতি থাকে; এটি কারও সঙ্গে শেয়ার করবেন না।",
+    "scopeLearning": "প্রকাশিত কোর্স",
+    "scopeDrafts": "খসড়া পড়া",
+    "scopeCredentials": "সনদ",
+    "scopePropose": "খসড়ার প্রস্তাব",
+    "expiresAt": "মেয়াদ শেষ: {time}",
+    "revoke": "অ্যাক্সেস প্রত্যাহার করুন",
+    "none": "কোনো সক্রিয় সহকারী অনুমতি নেই।",
     "learningContent": "প্রকাশিত কোর্স পড়ুন: ক্যাটালগ, কোর্সের রূপরেখা, পাঠের লেখা ও ভিডিওর অধ্যায়। এই ডিভাইসে সংরক্ষিত নয় এমন ঘণ্টায় সর্বোচ্চ 20টি পাঠ অন্য পিয়ারদের কাছ থেকে আনা হতে পারে। কুইজ ও মূল্যায়ন কখনও শেয়ার করা হয় না।",
     "privateSkillsScope": "আপনার দক্ষতার গ্রাফে যেসব দক্ষতা ব্যক্তিগত রেখেছেন, সেগুলো অন্তর্ভুক্ত করুন। ডিফল্টভাবে বন্ধ।",
     "verifyScope": "কেউ আপনাকে যে ক্রেডেনশিয়াল দেখায় তা যাচাই করুন। এতে লেখা থাকে যে উপস্থাপনাটি দেখা হয়েছে, তাই এটি দুবার গ্রহণ করা যায় না।",
@@ -405,6 +420,7 @@
     "allLearningDesc": "আপনার সব কোর্স, লক্ষ্য এবং ক্লাস দেখানো ডিফল্ট ভিউ।",
     "activeLabel": "সক্রিয় ওয়ার্কস্পেস",
     "switchLabel": "ওয়ার্কস্পেস",
+    "manage": "ওয়ার্কস্পেস পরিচালনা করুন",
     "createTitle": "ওয়ার্কস্পেস তৈরি করুন",
     "nameLabel": "ওয়ার্কস্পেসের নাম",
     "namePlaceholder": "যেমন: পরীক্ষার প্রস্তুতি, সংগীত তত্ত্ব, কর্মদক্ষতা",
@@ -447,15 +463,15 @@
     "roleBadge": "ভূমিকা: {role}",
     "matchingSettings": "মিলে যাওয়া সেটিংস",
     "openSection": "বিভাগ খুলুন",
-    "protectedBadge": "Protected",
-    "manageInPanel": "Open panel",
-    "dedicatedPanelOnly": "Managed in its section",
-    "secretUnset": "Not set",
-    "protectedSkippedNotice": "{count} protected privacy, security, plugin, AI, sharing, integrity, or skill-graph settings were left unchanged.",
-    "undoStaleWarning": "Undo was cancelled because {count} settings changed after the reset.",
-    "confirmRelaxTitle": "Confirm resetting protected setting",
-    "confirmRelaxBody": "Resetting \"{label}\" may relax a privacy, security, or safeguard restriction. Continue?",
-    "confirmRelaxAction": "Reset setting"
+    "protectedBadge": "সুরক্ষিত",
+    "manageInPanel": "প্যানেল খুলুন",
+    "dedicatedPanelOnly": "নিজস্ব বিভাগে পরিচালিত",
+    "secretUnset": "সেট করা নেই",
+    "protectedSkippedNotice": "{count}টি সুরক্ষিত গোপনীয়তা, নিরাপত্তা, প্লাগইন, AI, শেয়ারিং, সততা বা স্কিল-গ্রাফ সেটিং অপরিবর্তিত রাখা হয়েছে।",
+    "undoStaleWarning": "রিসেটের পরে {count}টি সেটিং বদলে যাওয়ায় আনডু বাতিল করা হয়েছে।",
+    "confirmRelaxTitle": "সুরক্ষিত সেটিং রিসেট নিশ্চিত করুন",
+    "confirmRelaxBody": "\"{label}\" রিসেট করলে গোপনীয়তা, নিরাপত্তা বা সুরক্ষা-বিধি শিথিল হতে পারে। চালিয়ে যাবেন?",
+    "confirmRelaxAction": "সেটিং রিসেট করুন"
   },
   "navigation": {
     "title": "নেভিগেশন",

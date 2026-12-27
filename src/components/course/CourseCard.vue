@@ -127,23 +127,27 @@ onMounted(async () => {
    These parts hold no controls, so a press on them reaches the card. */
 .cc-thumb, .cc-tags, .cc-progress, .cc-desc { pointer-events: none; }
 
-.cc-grid:hover {
-  transform: translateY(-3px);
-  box-shadow:
-    0 8px 25px rgb(0 0 0 / 0.08),
-    0 2px 10px rgb(0 0 0 / 0.04),
-    0 0 0 1px color-mix(in srgb, var(--app-primary) 8%, transparent);
+@media (hover: hover) {
+  .cc-grid:hover {
+    transform: translateY(-3px);
+    box-shadow:
+      0 8px 25px rgb(0 0 0 / 0.08),
+      0 2px 10px rgb(0 0 0 / 0.04),
+      0 0 0 1px color-mix(in srgb, var(--app-primary) 8%, transparent);
+  }
 }
 
 :is(.dark *) .cc-grid {
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.3), 0 4px 12px rgb(0 0 0 / 0.2);
 }
 
-:is(.dark *) .cc-grid:hover {
-  box-shadow:
-    0 8px 25px rgb(0 0 0 / 0.4),
-    0 2px 10px rgb(0 0 0 / 0.3),
-    0 0 0 1px color-mix(in srgb, var(--app-primary) 12%, transparent);
+@media (hover: hover) {
+  :is(.dark *) .cc-grid:hover {
+    box-shadow:
+      0 8px 25px rgb(0 0 0 / 0.4),
+      0 2px 10px rgb(0 0 0 / 0.3),
+      0 0 0 1px color-mix(in srgb, var(--app-primary) 12%, transparent);
+  }
 }
 
 /* Thumbnail */
@@ -167,8 +171,10 @@ onMounted(async () => {
   object-fit: cover;
 }
 
-.cc-grid:hover .cc-thumb__img {
-  transform: scale(1.04);
+@media (hover: hover) {
+  .cc-grid:hover .cc-thumb__img {
+    transform: scale(1.04);
+  }
 }
 
 /* Body */
@@ -224,8 +230,10 @@ onMounted(async () => {
   transition: color var(--transition-fast);
 }
 
-.cc-grid:hover .cc-title {
-  color: var(--app-primary-ink);
+@media (hover: hover) {
+  .cc-grid:hover .cc-title {
+    color: var(--app-primary-ink);
+  }
 }
 
 .cc-progress {

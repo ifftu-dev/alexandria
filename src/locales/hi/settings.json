@@ -47,13 +47,17 @@
         "label": "सभी सेटिंग्स",
         "desc": "इस खाते की हर सेटिंग"
       },
+      "integrity": {
+        "label": "अखंडता",
+        "desc": "निगरानी वाले सत्र और आपके रखे गए कोई भी साक्ष्य"
+      },
       "organisations": {
         "label": "संगठन",
         "desc": "कौन आपके कौशल देख सकता है, और संगठनों ने आपसे क्या माँगा है"
       },
       "assistants": {
-        "label": "Assistant access",
-        "desc": "External AI assistants that can read this profile"
+        "label": "सहायक की पहुँच",
+        "desc": "बाहरी AI सहायक जो इस प्रोफ़ाइल को पढ़ सकते हैं"
       }
     }
   },
@@ -81,7 +85,7 @@
     "published": "प्रकाशित हो गई!",
     "error": "त्रुटि: {msg}",
     "avatarLabel": "प्रोफ़ाइल चित्र",
-    "avatarHint": "रैंडम सीड से बनी अनोखी ज्यामितीय कला।",
+    "avatarHint": "कोई पात्र बनाएँ या फ़ोलियो कलाकृति चुनें।",
     "shuffleAvatar": "शफ़ल करें"
   },
   "account": {
@@ -148,7 +152,18 @@
     "pressKeys": "कुंजियाँ दबाएँ…",
     "resetToDefault": "डिफ़ॉल्ट पर रीसेट करें",
     "reset": "रीसेट",
+    "shortcutsModalTitle": "कीबोर्ड शॉर्टकट",
+    "shortcutsModalHint": "इनमें से किसी भी शॉर्टकट को सेटिंग्स → वैयक्तिकरण में फिर से बाइंड करें।",
     "shortcutNames": {
+      "search": "खोज",
+      "toggle-sidebar": "साइडबार टॉगल करें",
+      "settings": "सेटिंग्स खोलें",
+      "nav-back": "पीछे नेविगेट करें",
+      "nav-forward": "आगे नेविगेट करें",
+      "focus-search": "खोज पर फ़ोकस करें",
+      "switch-profile": "उपयोगकर्ता बदलें",
+      "toggle-mode": "शिक्षार्थी/प्रशिक्षक मोड बदलें",
+      "shortcuts-help": "कीबोर्ड शॉर्टकट दिखाएँ",
       "toggle-chat": "चैट खोलें या बंद करें"
     },
     "input": {
@@ -342,29 +357,29 @@
     "tryAgain": "फिर से प्रयास करें"
   },
   "assistants": {
-    "title": "Assistant access",
-    "intro": "Connect an external MCP assistant, such as Claude Code, to this profile. You choose what it may read; drafts it proposes wait for your approval in Workflows → Runs.",
-    "unavailable": "Local assistant access is unavailable. It currently requires Alexandria running on macOS or Linux.",
-    "name": "Assistant name",
-    "permissions": "Permissions",
-    "draftsScope": "Allow reading your course titles, text lessons, instructor instructions and selected source notes.",
-    "credentialsScope": "Read your credentials: issuer, skill, dates and revocation status. The signed credential documents themselves are never shared.",
-    "proposeScope": "Also allow submitting lesson proposals for my review.",
-    "expiry": "Access expires after one hour and is revoked when you lock, switch profiles or close Alexandria. Your assistant may send what it reads to its model provider.",
-    "grant": "Grant access for one hour",
-    "ready": "Access granted",
-    "setup": "Add this server configuration to your MCP client.",
-    "setupHelp": "Use the full path to the built alexandria-mcp executable if it is not on your PATH. Keep Alexandria open. The private connection file contains the grant; do not share it.",
-    "scopeLearning": "Published courses",
-    "scopeDrafts": "Read drafts",
-    "scopeCredentials": "Credentials",
-    "scopePropose": "Propose drafts",
-    "expiresAt": "Expires {time}",
-    "revoke": "Revoke access",
-    "none": "No active assistant grants.",
+    "title": "सहायक की पहुँच",
+    "intro": "Claude Code जैसे बाहरी MCP सहायक को इस प्रोफ़ाइल से जोड़ें। आप तय करते हैं कि वह क्या पढ़ सकता है; वह जो ड्राफ़्ट सुझाता है, वे वर्कफ़्लो → रन में आपकी मंज़ूरी का इंतज़ार करते हैं।",
+    "unavailable": "स्थानीय सहायक पहुँच उपलब्ध नहीं है। इसके लिए फ़िलहाल macOS या Linux पर चलता Alexandria चाहिए।",
+    "name": "सहायक का नाम",
+    "permissions": "अनुमतियाँ",
+    "draftsScope": "अपने कोर्स ड्राफ़्ट पढ़ें: शीर्षक, टेक्स्ट पाठ, प्रशिक्षक के निर्देश और चुने गए स्रोत नोट्स।",
+    "credentialsScope": "अपने प्रमाण-पत्र पढ़ें: जारीकर्ता, कौशल, तारीखें और रद्दीकरण स्थिति। हस्ताक्षरित प्रमाण-पत्र दस्तावेज़ कभी साझा नहीं किए जाते।",
+    "proposeScope": "आपकी समीक्षा के लिए पाठ प्रस्ताव जमा करने की भी अनुमति दें।",
+    "expiry": "पहुँच एक घंटे बाद समाप्त हो जाती है, और आपके लॉक करने, प्रोफ़ाइल बदलने या Alexandria बंद करने पर रद्द हो जाती है। आपका सहायक जो पढ़ता है, उसे अपने मॉडल प्रदाता को भेज सकता है।",
+    "grant": "एक घंटे के लिए पहुँच दें",
+    "ready": "पहुँच दी गई",
+    "setup": "इस सर्वर कॉन्फ़िगरेशन को अपने MCP क्लाइंट में जोड़ें।",
+    "setupHelp": "यदि alexandria-mcp निष्पादन योग्य फ़ाइल PATH में नहीं है, तो उसका पूरा पथ उपयोग करें। Alexandria खुला रखें। निजी कनेक्शन फ़ाइल में ही यह अनुमति होती है; उसे साझा न करें।",
+    "scopeLearning": "प्रकाशित कोर्स",
+    "scopeDrafts": "ड्राफ़्ट पढ़ें",
+    "scopeCredentials": "प्रमाण-पत्र",
+    "scopePropose": "ड्राफ़्ट प्रस्तावित करें",
+    "expiresAt": "समाप्ति: {time}",
+    "revoke": "पहुँच रद्द करें",
+    "none": "कोई सक्रिय सहायक अनुमति नहीं है।",
     "learningContent": "प्रकाशित कोर्स पढ़ें: कैटलॉग, कोर्स की रूपरेखा, पाठ का टेक्स्ट और वीडियो चैप्टर। इस डिवाइस पर सेव न किए गए एक घंटे में 20 तक पाठ साथियों से मँगाए जा सकते हैं। क्विज़ और आकलन कभी साझा नहीं किए जाते।",
-    "privateSkillsScope": "अपने कौशल ग्राफ़ में वे कौशल भी शामिल करें जिन्हें तुमने निजी रखा है। डिफ़ॉल्ट रूप से बंद।",
-    "verifyScope": "कोई तुम्हें जो क्रेडेंशियल दिखाए, उनकी पुष्टि करें। इससे दर्ज होता है कि एक प्रस्तुति देखी गई, ताकि उसे दो बार स्वीकार न किया जा सके।",
+    "privateSkillsScope": "अपने कौशल ग्राफ़ में वे कौशल भी शामिल करें जिन्हें आपने निजी रखा है। डिफ़ॉल्ट रूप से बंद।",
+    "verifyScope": "कोई आपको जो प्रमाण-पत्र दिखाए, उसकी पुष्टि करें। इससे दर्ज होता है कि प्रस्तुति देखी गई, ताकि उसे दो बार स्वीकार न किया जा सके।",
     "scopePrivateSkills": "निजी कौशल",
     "scopeVerify": "प्रस्तुतियों की पुष्टि करें",
     "disclosureTitle": "यह जो पढ़ता है, वह Alexandria से बाहर जाता है",
@@ -388,23 +403,24 @@
     "hapticsHint": "पाठ पूरा करने या टैब बदलने पर हल्का कंपन। आपके फ़ोन की अपनी कंपन सेटिंग फिर भी लागू होती है।"
   },
   "workspaces": {
-    "switchAllLearning": "सभी अध्ययन दिखाएँ",
+    "switchAllLearning": "सभी पढ़ाई दिखाएँ",
     "filteredEmptyCoursesTitle": "{workspace} में कोई पाठ्यक्रम नहीं है",
-    "filteredEmptyCoursesBody": "अपने सभी पाठ्यक्रम देखने के लिए सभी अध्ययन पर लौटें, या इस कार्यक्षेत्र में पाठ्यक्रम जोड़ें।",
+    "filteredEmptyCoursesBody": "अपने सभी पाठ्यक्रम देखने के लिए सभी पढ़ाई पर लौटें, या इस कार्यक्षेत्र में पाठ्यक्रम जोड़ें।",
     "filteredEmptyGoalsTitle": "{workspace} में कोई लक्ष्य नहीं है",
-    "filteredEmptyGoalsBody": "अपने सभी लक्ष्य देखने के लिए सभी अध्ययन पर लौटें, या इस कार्यक्षेत्र में लक्ष्य जोड़ें।",
+    "filteredEmptyGoalsBody": "अपने सभी लक्ष्य देखने के लिए सभी पढ़ाई पर लौटें, या इस कार्यक्षेत्र में लक्ष्य जोड़ें।",
     "filteredEmptyClassroomsTitle": "{workspace} में कोई कक्षा नहीं है",
-    "filteredEmptyClassroomsBody": "अपनी सभी कक्षाएँ देखने के लिए सभी अध्ययन पर लौटें, या इस कार्यक्षेत्र में कक्षाएँ जोड़ें।",
+    "filteredEmptyClassroomsBody": "अपनी सभी कक्षाएँ देखने के लिए सभी पढ़ाई पर लौटें, या इस कार्यक्षेत्र में कक्षाएँ जोड़ें।",
     "loadItemsError": "उपलब्ध आइटम लोड नहीं किए जा सके। मौजूदा चयन सुरक्षित रखे गए हैं।",
     "loadSettingsError": "कार्यक्षेत्र सेटिंग लोड नहीं की जा सकी।",
     "actionError": "कार्यक्षेत्र सेटिंग अपडेट नहीं की जा सकी। कृपया फिर से प्रयास करें।",
     "staleItemsNote": "{count} हटाए गए आइटम अब उपलब्ध नहीं हैं और सहेजने पर साफ़ कर दिए जाएँगे।",
     "title": "निजी कार्यक्षेत्र",
     "subtitle": "डेटा की नकल बनाए बिना अपने मौजूदा कोर्स, लक्ष्यों और कक्षाओं को नामित निजी दृश्यों में व्यवस्थित करें।",
-    "allLearning": "समस्त शिक्षण",
+    "allLearning": "सभी पढ़ाई",
     "allLearningDesc": "आपके सभी कोर्स, लक्ष्य और कक्षाएँ दिखाने वाला डिफ़ॉल्ट दृश्य।",
     "activeLabel": "सक्रिय कार्यक्षेत्र",
     "switchLabel": "कार्यक्षेत्र",
+    "manage": "कार्यक्षेत्र प्रबंधित करें",
     "createTitle": "कार्यक्षेत्र बनाएँ",
     "nameLabel": "कार्यक्षेत्र का नाम",
     "namePlaceholder": "जैसे: परीक्षा तैयारी, संगीत सिद्धांत, कार्य कौशल",
@@ -447,15 +463,15 @@
     "roleBadge": "भूमिका: {role}",
     "matchingSettings": "मेल खाती सेटिंग्स",
     "openSection": "अनुभाग खोलें",
-    "protectedBadge": "Protected",
-    "manageInPanel": "Open panel",
-    "dedicatedPanelOnly": "Managed in its section",
-    "secretUnset": "Not set",
-    "protectedSkippedNotice": "{count} protected privacy, security, plugin, AI, sharing, integrity, or skill-graph settings were left unchanged.",
-    "undoStaleWarning": "Undo was cancelled because {count} settings changed after the reset.",
-    "confirmRelaxTitle": "Confirm resetting protected setting",
-    "confirmRelaxBody": "Resetting \"{label}\" may relax a privacy, security, or safeguard restriction. Continue?",
-    "confirmRelaxAction": "Reset setting"
+    "protectedBadge": "संरक्षित",
+    "manageInPanel": "पैनल खोलें",
+    "dedicatedPanelOnly": "उसके अनुभाग में प्रबंधित",
+    "secretUnset": "सेट नहीं है",
+    "protectedSkippedNotice": "{count} संरक्षित गोपनीयता, सुरक्षा, प्लगइन, AI, साझाकरण, अखंडता या स्किल-ग्राफ़ सेटिंग्स अपरिवर्तित छोड़ी गईं।",
+    "undoStaleWarning": "पूर्ववत करना रद्द किया गया, क्योंकि रीसेट के बाद {count} सेटिंग्स बदल गईं।",
+    "confirmRelaxTitle": "संरक्षित सेटिंग रीसेट करने की पुष्टि करें",
+    "confirmRelaxBody": "\"{label}\" रीसेट करने से गोपनीयता, सुरक्षा या सुरक्षा-उपाय संबंधी कोई प्रतिबंध ढीला हो सकता है। जारी रखें?",
+    "confirmRelaxAction": "सेटिंग रीसेट करें"
   },
   "navigation": {
     "title": "नेविगेशन",
@@ -497,7 +513,7 @@
     "undoChanges": "अंतिम सहेजा गया पूर्ववत करें",
     "resetRoleDefault": "भूमिका डिफ़ॉल्ट पर रीसेट करें",
     "savedBanner": "नेविगेशन लेआउट सहेजा गया।",
-    "unsavedChanges": "आपके पास असहेजे गए नेविगेशन बदलाव हैं।",
+    "unsavedChanges": "आपके पास बिना सहेजे नेविगेशन बदलाव हैं।",
     "saveError": "नेविगेशन लेआउट सहेजा नहीं जा सका: {msg}",
     "dragHandle": "{label} खींचें",
     "swapAction": "बदलें",
@@ -615,16 +631,16 @@
       "on": "{when} को देखा गया"
     },
     "who": {
-      "title": "मेरा बिंदु कौन देखे",
+      "title": "आपका बिंदु कौन देखे",
       "everyone": "सभी",
       "everyoneHint": "जो भी आपका नाम देखता है",
-      "shared": "जिनसे मैं जुड़ा हूँ",
+      "shared": "जिनसे आप जुड़े हैं",
       "sharedHint": "सहपाठी, शिक्षक, परिवार और जिनसे आपने चैट की है",
       "nobody": "कोई नहीं",
       "nobodyHint": "कहीं कोई बिंदु नहीं"
     },
     "format": {
-      "title": "मेरा आख़िरी बार देखा जाना कैसे दिखे",
+      "title": "आपका आख़िरी बार देखा जाना कैसे दिखे",
       "hint": "दूसरे कभी भी उससे ज़्यादा नहीं देखते जितना आप यहाँ चुनते हैं। एक हफ़्ते बाद सिर्फ़ सटीक समय दिखता है, तारीख़ के रूप में।",
       "roughly": "मोटे तौर पर",
       "roughlyExample": "“15 मिनट पहले देखा गया”, “आज देखा गया”, “इस हफ़्ते देखा गया”",
@@ -639,7 +655,7 @@
       "sampleB": "मीरा"
     },
     "hide": {
-      "title": "मेरा आख़िरी बार देखा जाना छिपाएँ",
+      "title": "आपका आख़िरी बार देखा जाना छिपाएँ",
       "hint": "आपके यहाँ रहते हुए आपका हरा बिंदु फिर भी दिखता है।",
       "reciprocal": "यह दोनों तरफ़ काम करता है। आप नहीं देख पाएँगे कि दूसरे आख़िरी बार कब यहाँ थे। आप फिर भी देखेंगे कि अभी कौन है।"
     },

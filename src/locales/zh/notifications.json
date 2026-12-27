@@ -35,15 +35,15 @@
     },
     "classroom_call_started": {
       "title": "课堂通话已开始",
-      "body": "您的一个课堂中已开始通话。"
+      "body": "你的一个课堂中已开始通话。"
     },
     "classroom_join_requested": {
       "title": "加入请求",
-      "body": "有人请求加入您管理的课堂。"
+      "body": "有人请求加入你管理的课堂。"
     },
     "credential_issued": {
       "title": "凭证已签发",
-      "body": "新凭证已添加到您的钱包。"
+      "body": "新凭证已添加到你的钱包。"
     },
     "guardian_learning_update": {
       "title": "学习动态",
@@ -54,24 +54,24 @@
       "body": "请立即打开 Alexandria。"
     },
     "guardian_request": {
-      "title": "监护人已关联您的账户",
+      "title": "监护人已关联你的账户",
       "body": "一位监护人现在可以监督此账户。"
     },
     "guardian_approval_requested": {
       "title": "许可请求",
-      "body": "您监护的孩子请求您允许某件事。打开其页面进行答复。"
+      "body": "你监护的孩子请求你允许某件事。打开其页面进行答复。"
     },
     "guardian_approval_allowed": {
       "title": "请求已获允许",
-      "body": "您的监护人允许了您提出的请求。"
+      "body": "你的监护人允许了你提出的请求。"
     },
     "guardian_approval_declined": {
       "title": "请求未获允许",
-      "body": "您的监护人没有允许您提出的请求。没有发送任何内容。"
+      "body": "你的监护人没有允许你提出的请求。没有发送任何内容。"
     },
     "guardian_approval_withdrawn": {
       "title": "许可已撤回",
-      "body": "您的监护人撤回了此前给予的许可。相关操作已停止。"
+      "body": "你的监护人撤回了此前给予的许可。相关操作已停止。"
     },
     "application_stage_changed": {
       "title": "申请更新",

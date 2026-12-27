@@ -16,12 +16,19 @@ import BrandLockup from '@/components/auth/BrandLockup.vue'
 import AddProfileTile from '@/components/profile/AddProfileTile.vue'
 import ProfileAvatar from '@/components/profile/ProfileAvatar.vue'
 import ProfileTile from '@/components/profile/ProfileTile.vue'
+import {
+  FIND_THRESHOLD,
+  matchesQuery,
+  nextTileIndex,
+  sortForPicker,
+  walletNumber,
+} from '@/components/profile/profilePicker'
 import { AppAlert, AppButton, AppInput, AppModal } from '@/components/ui'
 import { useSlowNotice } from '@/composables/useSlowNotice'
 import { errorMessage } from '@/utils/errorMessage'
 
 const router = useRouter()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const { profiles, refreshProfiles, unlockProfile, deleteProfile } = useProfiles()
 
 let selectionGeneration = 0
@@ -73,6 +80,11 @@ async function confirmDeleteVault() {
     error.value = null
     if (profiles.value.length === 0) {
       await router.replace('/onboarding')
+    } else {
+      // The button that opened the dialog is gone, so focus the remaining wallets.
+      query.value = ''
+      await nextTick()
+      tileButtons()[0]?.focus()
     }
   } catch (e) {
     const msg = errorMessage(e)
@@ -98,6 +110,28 @@ const selectedProfile = computed(() =>
   profiles.value.find((p) => p.id === selectedId.value) ?? null,
 )
 
+const pickerRoot = ref<HTMLElement | null>(null)
+const findInput = ref<HTMLInputElement | null>(null)
+const query = ref('')
+const showFind = computed(() => profiles.value.length > FIND_THRESHOLD)
+const sortedProfiles = computed(() => sortForPicker(profiles.value, locale.value))
+const visibleProfiles = computed(() =>
+  showFind.value ? sortedProfiles.value.filter((p) => matchesQuery(p, query.value)) : sortedProfiles.value,
+)
+
+const selectedDetail = computed(() => {
+  const profile = selectedProfile.value
+  if (!profile) return ''
+  return [
+    profile.local_child && t('profile.tile.child'),
+    // Isolated, so "#" stays before the number in right-to-left text.
+    `\u2066#${walletNumber(profile)}\u2069`,
+    profile.unlock_mode === 'adult_assisted' && t('profile.tile.assisted'),
+  ]
+    .filter(Boolean)
+    .join(' · ')
+})
+
 // Safety net for the macOS Secure Event Input leak: if the app loses key
 // focus while the password field is still focused, release it so global
 // hotkey tools (CGEventTaps) keep working in other apps.
@@ -107,6 +141,7 @@ function releaseSecureInputOnBlur() {
 
 onMounted(async () => {
   window.addEventListener('blur', releaseSecureInputOnBlur)
+  window.addEventListener('keydown', onPickerKeydown)
   await refreshProfiles()
   try {
     biometricAvailable.value = await biometricSupported()
@@ -120,6 +155,7 @@ onUnmounted(() => {
   selectionGeneration++
   clearUnlockStages()
   window.removeEventListener('blur', releaseSecureInputOnBlur)
+  window.removeEventListener('keydown', onPickerKeydown)
 })
 
 function onSelect(id: string) {
@@ -163,12 +199,68 @@ watch(passwordInput, (el) => {
   }
 })
 
-function onBack() {
+async function onBack() {
+  const leftId = selectedId.value
   selectionGeneration++
   biometricLoading.value = false
   selectedId.value = null
   password.value = ''
   error.value = null
+  // Return focus to the tile the user came from.
+  await nextTick()
+  tileButtons().find((tile) => tile.dataset.profileId === leftId)?.focus()
+}
+
+function tileButtons(): HTMLButtonElement[] {
+  // A grid that is still fading out is inert; skip its tiles.
+  return [...(pickerRoot.value?.querySelectorAll<HTMLButtonElement>('[data-picker-grid] button') ?? [])]
+    .filter((tile) => !tile.closest('[inert]'))
+}
+
+function clearFind() {
+  query.value = ''
+  findInput.value?.focus()
+}
+
+function onFindEnter(event: KeyboardEvent) {
+  // Enter also commits an input method's composition; that is not a choice.
+  if (event.isComposing) return
+  const [first, ...others] = visibleProfiles.value
+  if (!first) return
+  if (others.length === 0) onSelect(first.id)
+  else tileButtons()[0]?.focus()
+}
+
+// On window, because nothing in the picker has focus when it first opens.
+function onPickerKeydown(event: KeyboardEvent) {
+  if (selectedId.value || event.defaultPrevented || event.isComposing) return
+  if (event.metaKey || event.ctrlKey || event.altKey) return
+  const target = event.target
+  const onPage = target === document.body
+  if (!onPage && !(target instanceof Node && pickerRoot.value?.contains(target))) return
+
+  const inFind = target instanceof HTMLInputElement
+  if (event.key === '/' && !inFind && findInput.value) {
+    event.preventDefault()
+    findInput.value.focus()
+    return
+  }
+  if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return
+  // Left and right move the caret while typing; only Down leaves the field.
+  if (inFind && event.key !== 'ArrowDown') return
+
+  const tiles = tileButtons()
+  const from = tiles.findIndex((tile) => tile === document.activeElement)
+  event.preventDefault()
+  if (from < 0) {
+    tiles[0]?.focus()
+    return
+  }
+  // Measure the list items: a hovered tile lifts, which would put it in a row of its own.
+  const boxes = tiles.map((tile) => (tile.parentElement ?? tile).getBoundingClientRect())
+  const next = nextTileIndex(boxes, from, event.key, document.documentElement.dir === 'rtl')
+  if (next !== null) tiles[next]?.focus()
+  else if (event.key === 'ArrowUp') findInput.value?.focus()
 }
 
 function onAddProfile() {
@@ -264,9 +356,9 @@ async function unlockWithBiometric(auto = false) {
 }
 
 function onKeydown(event: KeyboardEvent) {
-  if (event.key === 'Escape' && selectedId.value) {
+  if (event.key === 'Escape' && selectedId.value && !showDeleteModal.value && !unlocking.value) {
     event.preventDefault()
-    onBack()
+    void onBack()
   }
 }
 </script>
@@ -274,23 +366,64 @@ function onKeydown(event: KeyboardEvent) {
 <template>
   <OnboardingShell motto @keydown="onKeydown">
     <header class="ps-top"><BrandLockup /></header>
-    <div class="ps-body">
-      <h1 v-if="!selectedProfile" class="ps-title">{{ $t('onboarding.profileSelect.heading') }}</h1>
+    <div ref="pickerRoot" class="ps-body">
+      <template v-if="!selectedProfile">
+        <h1 class="ps-title" data-launch="part">{{ $t('onboarding.profileSelect.heading') }}</h1>
+        <p class="ps-intro" data-launch="part">{{ $t('onboarding.profileSelect.subtitle') }}</p>
+      </template>
 
       <Transition name="fade" @before-leave="(el: Element) => el.setAttribute('inert', '')">
         <!-- Picker grid -->
-        <div
-          v-if="!selectedProfile"
-          key="grid"
-          class="ps-grid"
-        >
-          <ProfileTile
-            v-for="profile in profiles"
-            :key="profile.id"
-            :profile="profile"
-            @select="onSelect"
-          />
-          <AddProfileTile @click="onAddProfile" />
+        <div v-if="!selectedProfile" key="grid" data-launch="part">
+          <div v-if="showFind" class="ps-find">
+            <input
+              ref="findInput"
+              v-model="query"
+              type="search"
+              class="input min-h-11"
+              :placeholder="$t('onboarding.profileSelect.findLabel')"
+              :aria-label="$t('onboarding.profileSelect.findLabel')"
+              autocomplete="off"
+              autocapitalize="off"
+              autocorrect="off"
+              spellcheck="false"
+              enterkeyhint="go"
+              @keydown.enter.prevent="onFindEnter"
+              @keydown.esc.prevent="query = ''"
+            >
+            <div role="status" class="text-center text-sm text-muted-foreground">
+              <template v-if="query.trim()">
+                <span v-if="visibleProfiles.length" class="sr-only">
+                  {{ $t('onboarding.profileSelect.matchCount', { count: visibleProfiles.length }, visibleProfiles.length) }}
+                </span>
+                <span v-else class="block mt-4">{{ $t('onboarding.profileSelect.noMatches') }}</span>
+              </template>
+            </div>
+            <div v-if="!visibleProfiles.length" class="text-center">
+              <button
+                type="button"
+                class="pressable min-h-11 px-3 rounded-lg text-sm font-medium text-(--app-primary-ink) focus-visible:outline-2 focus-visible:outline-ring"
+                @click="clearFind"
+              >
+                {{ $t('onboarding.profileSelect.clearFind') }}
+              </button>
+            </div>
+          </div>
+
+          <ul class="ps-grid" role="list" data-picker-grid>
+            <li v-for="profile in visibleProfiles" :key="profile.id">
+              <ProfileTile :profile="profile" @select="onSelect" />
+            </li>
+            <li>
+              <AddProfileTile @click="onAddProfile" />
+            </li>
+          </ul>
+
+          <p class="ps-hints">
+            <span v-if="showFind"><kbd>/</kbd> {{ $t('onboarding.profileSelect.hintFind') }}</span>
+            <span><kbd>←</kbd> <kbd>→</kbd> {{ $t('onboarding.profileSelect.hintChoose') }}</span>
+            <span><kbd>↵</kbd> {{ $t('onboarding.profileSelect.hintOpen') }}</span>
+          </p>
         </div>
 
         <!-- Password panel -->
@@ -306,7 +439,10 @@ function onKeydown(event: KeyboardEvent) {
             :seed="selectedProfile.id"
             :size="112"
           />
-          <h1 class="ps-name">{{ selectedProfile.display_name }}</h1>
+          <div class="ps-who">
+            <h1 class="ps-name">{{ selectedProfile.display_name }}</h1>
+            <p class="ps-detail">{{ selectedDetail }}</p>
+          </div>
 
           <form class="w-full space-y-3" @submit.prevent="onUnlock">
             <AppInput
@@ -318,25 +454,27 @@ function onKeydown(event: KeyboardEvent) {
               :error="error ?? ''"
               :disabled="unlocking"
             />
-            <Transition
-              enter-active-class="transition duration-(--duration-fast) ease-out"
-              enter-from-class="opacity-0 -translate-y-1"
-              enter-to-class="opacity-100 translate-y-0"
-              leave-active-class="transition duration-(--duration-fast) ease-in"
-              leave-from-class="opacity-100"
-              leave-to-class="opacity-0"
-            >
-              <div
-                v-if="unlocking && unlockStatus"
-                class="flex items-center gap-2 text-xs text-muted-foreground"
+            <div role="status">
+              <Transition
+                enter-active-class="transition duration-(--duration-fast) ease-out"
+                enter-from-class="opacity-0 -translate-y-1"
+                enter-to-class="opacity-100 translate-y-0"
+                leave-active-class="transition duration-(--duration-fast) ease-in"
+                leave-from-class="opacity-100"
+                leave-to-class="opacity-0"
               >
-                <span data-progress aria-hidden="true" class="inline-block h-3 w-3 rounded-full border-2 border-current border-e-transparent animate-spin" />
-                <span>{{ unlockStatus }}</span>
-              </div>
-            </Transition>
-            <p v-if="unlocking && slowUnlock" class="text-xs text-muted-foreground">
-              {{ $t('onboarding.profileSelect.stillUnlocking') }}
-            </p>
+                <div
+                  v-if="unlocking && unlockStatus"
+                  class="flex items-center gap-2 text-xs text-muted-foreground"
+                >
+                  <span data-progress aria-hidden="true" class="inline-block h-3 w-3 rounded-full border-2 border-current border-e-transparent animate-spin" />
+                  <span>{{ unlockStatus }}</span>
+                </div>
+              </Transition>
+              <p v-if="unlocking && slowUnlock" class="mt-3 text-xs text-muted-foreground">
+                {{ $t('onboarding.profileSelect.stillUnlocking') }}
+              </p>
+            </div>
             <div class="flex items-center gap-2">
               <AppButton
                 type="button"
@@ -440,16 +578,27 @@ function onKeydown(event: KeyboardEvent) {
 
 <style scoped>
 .ps-top { display: flex; justify-content: center; }
-.ps-body { position: relative; width: 100%; max-width: 48rem; margin: auto; padding-bottom: 2.5rem; }
-.ps-title { margin: 0 0 2.5rem; font-size: 1.875rem; font-weight: 600; letter-spacing: -0.02em; line-height: 1.2; text-align: center; color: var(--app-foreground); }
+.ps-body { position: relative; width: 100%; max-width: 48rem; margin: auto; padding-block: 2.5rem; }
+.ps-title { margin: 0; font-size: 1.875rem; font-weight: 600; letter-spacing: -0.02em; line-height: 1.2; text-align: center; color: var(--app-foreground); }
+.ps-intro { margin: 0.75rem 0 2.25rem; font-size: 0.875rem; text-align: center; color: var(--app-muted-foreground); }
+.ps-find { max-width: 21.25rem; margin: 0 auto 1.75rem; }
 .ps-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 2rem 1.5rem; }
+.ps-hints { display: none; }
 .ps-unlock { display: grid; justify-items: center; gap: 1rem; width: 100%; max-width: 22rem; margin-inline: auto; }
-.ps-name { margin: 0 0 0.5rem; max-width: 100%; font-size: 1.5rem; font-weight: 600; letter-spacing: -0.015em; text-align: center; color: var(--app-foreground); overflow-wrap: anywhere; }
+.ps-who { max-width: 100%; }
+.ps-name { margin: 0; font-size: 1.5rem; font-weight: 600; letter-spacing: -0.015em; text-align: center; color: var(--app-foreground); overflow-wrap: anywhere; }
+.ps-detail { margin: 0.25rem 0 0; font-size: 0.875rem; text-align: center; color: var(--app-muted-foreground); }
+/* Only where a keyboard is the likely input. */
+@media (min-width: 900px) and (hover: hover) and (pointer: fine) {
+  .ps-hints { display: flex; justify-content: center; gap: 1.25rem; margin-top: 2.75rem; font-size: 0.75rem; color: var(--app-muted-foreground); }
+  .ps-hints kbd { padding: 0.125rem 0.375rem; border: 1px solid var(--app-border); border-radius: 0.375rem; background: var(--app-card); }
+}
 @media (max-width: 899px) {
   /* The password sits in the upper half, clear of the keyboard. */
-  .ps-body { margin: 2rem auto 0; }
-  .ps-title { margin-bottom: 1.75rem; font-size: 1.5rem; }
-  .ps-grid { gap: 1.25rem 0.75rem; }
+  .ps-body { margin: 2rem auto 0; padding-top: 0; }
+  .ps-title { font-size: 1.5rem; }
+  .ps-intro { margin: 0.5rem 0 1.75rem; }
+  .ps-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.75rem 0.375rem; max-width: 25.625rem; margin-inline: auto; }
 }
 .fade-enter-active { transition: opacity var(--transition-base), transform var(--transition-base); }
 .fade-leave-active { position: absolute; width: 100%; transition: opacity var(--transition-fast); pointer-events: none; }

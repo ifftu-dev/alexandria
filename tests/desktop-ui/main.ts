@@ -5,6 +5,7 @@ import { i18n, setActiveLocale } from '@/i18n'
 import { loadLocaleMessages } from '@/i18n/loadLocale'
 import { directionOf, isAppLocale } from '@/locales/meta'
 import '@/assets/fonts.css'
+import '@/assets/scriptFonts'
 import '@/assets/css/main.css'
 import type { Channel } from '@tauri-apps/api/core'
 import type { AppNotification, GoalTemplate, P2PStatus, PackageDescription, PersonhoodLabStatus } from '@/types'
@@ -272,6 +273,8 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
     resume: params.has('resume'),
     resumeCount: params.get('resume') ? Number(params.get('resume')) : null,
     covers: params.has('covers') ? await demoCovers() : null,
+    workspaces: params.has('workspaces'),
+    workspaceFailures: Number(params.get('workspaceFailures') ?? 0),
   })
   const { withSearchHistory } = await import('./searchHistoryBackend')
   const seed = params.get('history')
@@ -328,9 +331,15 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
   if (fresh) {
     const inner = backend.invoke
     const roles = fresh === 'learner' ? ['learner'] : fresh === 'both' ? ['learner', 'instructor', 'parent'] : ['learner', fresh]
-    const me = { id: 'profile-motion', username: 'asha_rao', display_name: 'Asha Rao', avatar: { kind: 'folio', value: { seed: 'ax-3f9a2c71be04d5e2' } }, color: '#6366f1', management_mode: params.has('handover') ? 'adult_managed' : 'self_managed' }
+    let me = { id: 'profile-motion', username: 'asha_rao', display_name: 'Asha Rao', avatar: { kind: 'folio', value: { seed: 'ax-3f9a2c71be04d5e2' } }, color: '#6366f1', management_mode: params.has('handover') ? 'adult_managed' : 'self_managed' }
     backend.invoke = async (command: string, args?: Record<string, unknown>) => {
       if (command === 'list_profiles') return [me]
+      if (command === 'set_profile_avatar') {
+        // `&avatar=fail-once`: the first save is refused, the next one works.
+        if (params.get('avatar') === 'fail-once') { params.delete('avatar'); throw new Error('disk full') }
+        me = { ...me, avatar: args?.avatar as typeof me.avatar }
+        return me
+      }
       if (command === 'get_account_status') return { roles, activation_state: 'active', is_minor: false }
       if (command === 'get_profile') return { ...await inner(command, args) as object, display_name: 'Asha Rao', name: 'Asha Rao', username: 'asha_rao' }
       if (['list_enrollments', 'guardian_list_links', 'guardian_list_children', 'guardian_activation_list', 'guardian_list_requests', 'notifications_list', 'list_tutoring_sessions', 'classroom_list'].includes(command)) return []
@@ -392,6 +401,8 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
   const history = usesAppLayout ? createWebHashHistory() : createMemoryHistory()
   const router = createRouter({ history, routes: [
     { path: '/home', name: 'home', component: () => import('@/pages/Home.vue') },
+    { path: '/learn', name: 'learn-hub', component: () => import('@/pages/learn/Index.vue') },
+    { path: '/live', name: 'live-hub', component: () => import('@/pages/live/Index.vue') },
     { path: '/more', name: 'more', component: () => import('@/pages/More.vue') },
     { path: '/goals', name: 'goals', component: () => import('@/pages/goals/Index.vue') },
     { path: '/courses', name: 'courses', component: () => import('@/pages/courses/Index.vue') },
@@ -407,6 +418,7 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
         { path: '/profile', name: 'my-profile', component: () => import('@/pages/ProfileMe.vue') },
       ] : [
         { path: '/skills', name: 'skills', component: page },
+        ...fresh ? [{ path: '/profile', name: 'my-profile', component: () => import('@/pages/ProfileMe.vue') }] : [],
         ...goalSetupScenario ? [{ path: '/skills/import', name: 'skills-import', component: () => import('@/pages/skills/BootstrapUpload.vue') }] : [],
       ],
       { path: '/safety/help', name: 'safety-help', component: () => import('@/pages/safety/Help.vue') },

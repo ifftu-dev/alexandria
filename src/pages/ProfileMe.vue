@@ -6,8 +6,8 @@ import { useLocalApi } from '@/composables/useLocalApi'
 import { useProfiles } from '@/composables/useProfiles'
 import { AppButton, AppSpinner, EmptyState } from '@/components/ui'
 import ProfileHeader from '@/components/profile/ProfileHeader.vue'
+import ProfilePictureEditor from '@/components/profile/ProfilePictureEditor.vue'
 import TalentIndexConsent from '@/components/profile/TalentIndexConsent.vue'
-import { generateAvatarSeed } from '@/utils/profileAvatar'
 import type {
   FullReputationAssertion,
   Identity,
@@ -23,22 +23,8 @@ import { bloomRank } from '@/utils/bloom'
 
 const router = useRouter()
 const { invoke } = useLocalApi()
-const { activeProfile, activeProfileId, setProfileAvatar } = useProfiles()
+const { activeProfile } = useProfiles()
 const { isInstructor } = useAccountStatus()
-const shufflingAvatar = ref(false)
-
-async function shuffleAvatar() {
-  if (!activeProfileId.value || shufflingAvatar.value) return
-  shufflingAvatar.value = true
-  try {
-    await setProfileAvatar(activeProfileId.value, {
-      kind: 'folio',
-      value: { seed: generateAvatarSeed() },
-    })
-  } finally {
-    shufflingAvatar.value = false
-  }
-}
 
 const loading = ref(true)
 const identity = ref<Identity | null>(null)
@@ -127,15 +113,14 @@ onMounted(async () => {
       <ProfileHeader
         :profile="profile"
         :avatar="activeProfile?.avatar"
+        :avatar-seed="activeProfile?.id"
         :color="activeProfile?.color"
         :is-own="true"
-        :visibility="identity?.visibility ?? 'public'"
+        :visibility="identity?.visibility"
         :registry="registry"
       >
         <template #actions>
-          <AppButton size="sm" variant="outline" :loading="shufflingAvatar" @click="shuffleAvatar">
-            {{ $t('profile.actions.shuffleAvatar') }}
-          </AppButton>
+          <ProfilePictureEditor :shuffle-label="$t('profile.actions.shuffleAvatar')" />
           <AppButton size="sm" variant="outline" @click="router.push('/settings/account')">
             ✏️ {{ $t('profile.actions.editProfile') }}
           </AppButton>

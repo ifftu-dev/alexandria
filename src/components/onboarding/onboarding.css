@@ -1,8 +1,8 @@
 /* Onboarding's own controls. The frame is OnboardingShell, the picture is
    OnboardingScene, theme and highlight choices are LookPicker. */
-.onb-top { display: flex; align-items: center; gap: 0.75rem; min-height: 2.75rem; }
+.onb-top { container-type: inline-size; display: flex; align-items: center; gap: 0.75rem; min-height: 2.75rem; }
 .onb-brand { justify-content: flex-start; }
-:root:not(.dark) .onb-brand :deep(.brand-lockup__mark) { color: inherit; }
+:root.dark .onb-brand :deep(.brand-lockup__mark) { color: inherit; }
 .onb-tools { min-width: 0; }
 .onb-tools :deep(.locale-dd), .onb-tools :deep(.locale-dd__trigger) { min-width: 0; max-width: 100%; }
 .onb-tools :deep(.locale-dd__current) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -15,8 +15,23 @@
   background: transparent;
   color: var(--app-foreground);
 }
-.onb-tools :deep(.locale-dd__menu) { inset-inline: auto 0; transform: none; }
-:root:not(.dark) .onb-tools :deep(.locale-dd__menu) { --app-foreground: rgb(23, 25, 35); --app-muted-foreground: rgb(75, 85, 99); }
+/* Over the lamp's halos the pills keep the sky they stand on. */
+.onb-tools :deep(.locale-dd__trigger), .onb-daynight { background: color-mix(in srgb, #fff 45%, transparent); }
+:root.dark .onb-tools :deep(.locale-dd__trigger), :root.dark .onb-daynight { background: color-mix(in srgb, var(--scene-dusk) 75%, transparent); }
+.onb-top .onb-tools :deep(.locale-dd__menu) {
+  inset-inline: auto 0;
+  transform: none;
+  min-width: min(15rem, 100cqi - 3.25rem);
+  max-width: calc(100cqi - 3.25rem);
+}
+@container (max-width: 24rem) {
+  .onb-tools :deep(.locale-dd__current) { display: none; }
+  .onb-tools :deep(.locale-dd__compact) { display: inline; white-space: nowrap; }
+}
+@container (max-width: 19rem) {
+  .onb-tools :deep(.locale-dd__compact) { display: none; }
+  .onb-tools :deep(.locale-dd__trigger) { min-width: 44px; justify-content: center; }
+}
 .onb-daynight { display: grid; place-items: center; width: 2.75rem; cursor: pointer; }
 .onb-daynight svg { width: 1.25rem; height: 1.25rem; }
 .onb-moon, :root.dark .onb-sun { display: block; }
@@ -30,7 +45,22 @@
 .onb-progress i.is-now { flex-grow: 2.4; background: var(--app-primary); }
 
 .onb-content { display: flex; flex: 1; flex-direction: column; outline: none; }
-.onb-title { margin: 0; max-width: 11ch; font-family: 'Libre Baskerville', 'DM Serif Display', Georgia, serif; font-size: clamp(2.5rem, min(6.4vw, 11vh), 5.25rem); font-weight: 400; letter-spacing: -0.045em; line-height: 1.02; color: var(--app-foreground); text-wrap: balance; }
+.onb-title { margin: 0; max-width: 11ch; font-family: var(--font-display); font-size: clamp(2.5rem, min(6.4vw, 11vh), 5.25rem); font-weight: 400; letter-spacing: var(--display-tracking, -0.045em); line-height: var(--display-leading, 1.02); color: var(--app-foreground); text-wrap: balance; }
+/* Large script glyphs need more space between lines and less width per
+   letter. Keep French and Spanish phrases together on narrow screens. */
+.onb-title:is(:lang(es), :lang(fr), :lang(zh), :lang(hi), :lang(mr), :lang(bn), :lang(te), :lang(ur)) {
+  max-width: 13em;
+  font-size: clamp(2.25rem, min(5.2vw, 9vh), 4.5rem);
+  line-height: var(--display-leading, 1.12);
+  overflow-wrap: anywhere;
+}
+.onb-title:lang(ur) {
+  font-family: 'Noto Nastaliq Urdu', var(--font-sans);
+  line-height: 1.9;
+  padding-top: 0.35em;
+}
+.onb-title:lang(zh) { line-height: 1.25; }
+.onb-welcome__go .onb-quiet { white-space: normal; overflow-wrap: anywhere; }
 .onb-h2 { margin: 0; font-size: 1.875rem; font-weight: 600; letter-spacing: -0.02em; line-height: 1.2; color: var(--app-foreground); text-wrap: balance; }
 .onb-lead { max-width: 24rem; margin: 1.5rem 0 0; font-size: 1.125rem; line-height: 1.5; color: var(--app-muted-foreground); }
 .onb-sub { margin: 0.625rem 0 0; font-size: 0.9375rem; line-height: 1.5; color: var(--app-muted-foreground); }
@@ -80,8 +110,8 @@
 .onb-callout--warn { background: color-mix(in srgb, var(--app-warning) 13%, transparent); }
 .onb-callout--warn svg { color: var(--app-warning-text, var(--app-warning)); }
 
-.onb-extras { display: grid; grid-template-columns: 1fr 1fr; gap: 0.625rem; }
-.onb-extra { display: flex; align-items: center; gap: 0.625rem; min-height: 3.375rem; padding: 0.5rem 0.875rem; border: 1px solid color-mix(in srgb, var(--app-foreground) 22%, transparent); border-radius: 0.875rem; background: none; color: var(--app-foreground); font-size: 0.9375rem; font-weight: 600; text-align: start; cursor: pointer; }
+.onb-extras { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: 0.625rem; }
+.onb-extra { min-width: 0; display: flex; align-items: center; gap: 0.625rem; min-height: 3.375rem; padding: 0.5rem 0.875rem; border: 1px solid color-mix(in srgb, var(--app-foreground) 22%, transparent); border-radius: 0.875rem; background: none; color: var(--app-foreground); font-size: 0.9375rem; font-weight: 600; text-align: start; cursor: pointer; }
 .onb-extra svg { flex: none; width: 1.375rem; height: 1.375rem; }
 .onb-extra span { min-width: 0; overflow-wrap: anywhere; }
 .onb-extra .onb-extra__tick { box-sizing: border-box; width: 1.375rem; height: 1.375rem; margin-inline-start: auto; padding: 0.1875rem; border: 1.5px solid color-mix(in srgb, var(--app-foreground) 45%, transparent); border-radius: 0.375rem; color: transparent; }
@@ -95,6 +125,7 @@
 .onb-pic:has(input:focus-visible) { box-shadow: 0 0 0 3px var(--app-background), 0 0 0 7px var(--app-ring); }
 .onb-more { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border: 0; border-radius: 50%; background: var(--app-muted); color: var(--app-foreground); cursor: pointer; }
 .onb-more svg { width: 1.125rem; height: 1.125rem; }
+.onb-make { min-height: 2.75rem; padding: 0.5rem 1rem; border: 0; border-radius: 999px; background: var(--app-muted); color: var(--app-foreground); font-size: 0.875rem; font-weight: 600; cursor: pointer; }
 
 .onb-secret { position: relative; }
 .onb-secret .onb-input { padding-inline-end: 3.25rem; }
@@ -124,15 +155,19 @@ svg.onb-eye { z-index: 3; inset-block: 0; margin-block: auto; inset-inline-end: 
 .onb-cta, .onb-quiet { min-height: 3.125rem; padding: 0.625rem 1.75rem; border-radius: 0.875rem; font-size: 1rem; cursor: pointer; transition: background-color var(--duration-fast); }
 .onb-cta { border: 0; background: var(--app-primary); color: var(--app-primary-foreground); font-weight: 700; }
 .onb-cta:hover { background: var(--app-primary-hover); }
+.onb-welcome .onb-cta { color: var(--app-highlight-foreground); }
 .onb-quiet { border: 1px solid color-mix(in srgb, var(--app-foreground) 28%, transparent); background: none; color: var(--app-foreground); font-weight: 600; }
 .onb-quiet:hover { background: color-mix(in srgb, var(--app-foreground) 9%, transparent); }
 .onb-foot { display: flex; justify-content: flex-end; gap: 0.75rem; }
 .onb-foot .onb-cta { flex: 0 1 11rem; }
 .onb-quiet { white-space: nowrap; }
 .onb-cta:disabled { opacity: 0.5; cursor: not-allowed; }
-/* By day the first screen is the highlight itself, so its button swaps colours. */
+/* At dusk the first screen is the highlight itself, so its button swaps colours. */
 @media (min-width: 900px) {
-  :root:not(.dark) .onb-welcome .onb-cta { background: var(--app-primary-foreground); color: var(--app-primary); }
+  /* Leave the tower clear even when the translation needs a longer line. */
+  .onb-welcome { max-width: calc(73vw - clamp(1.5rem, 5vw, 5rem) - min(10.5vh, 6.5rem) - 1rem); }
+  :root.dark .onb-welcome .onb-cta { background: var(--app-foreground); color: var(--scene-dusk); }
+  :root.dark .onb-welcome .onb-cta:hover { background: #fff; }
 }
 .onb-goals { width: 100%; max-width: 62rem; margin: auto; }
 
@@ -149,8 +184,12 @@ svg.onb-eye { z-index: 3; inset-block: 0; margin-block: auto; inset-inline-end: 
   .onb-tools { gap: 0.375rem; }
   .onb-tools :deep(.locale-dd__trigger) { gap: 0.375rem; padding-inline: 0.625rem; font-size: 0.8125rem; }
   .onb-title { max-width: none; font-size: clamp(2.375rem, 11.5vw, 3.25rem); }
+  .onb-title:is(:lang(es), :lang(fr)) { font-size: clamp(1.875rem, 8.6vw, 2.625rem); }
+  .onb-title:is(:lang(zh), :lang(hi), :lang(mr), :lang(bn), :lang(te)) { font-size: clamp(1.875rem, 8.8vw, 2.5rem); }
+  .onb-title:lang(ur) { font-size: clamp(1.5rem, 7.2vw, 2.125rem); }
   .onb-lead { margin-top: 0.75rem; font-size: 1rem; }
-  .onb-welcome { margin: auto 0 0; padding: 1.5rem 0 0.75rem; }
+  /* Always room for a small lighthouse above the title; past that it scrolls. */
+  .onb-welcome { margin: auto 0 0; padding: 8rem 0 0.75rem; }
   .onb-welcome__go { flex-direction: column; align-items: stretch; margin-top: 1.25rem; }
   .onb-h2 { font-size: 1.5rem; }
   .onb-form, .onb-form--look { flex: 1; align-content: start; grid-template-columns: minmax(0, 34rem); gap: 1.25rem; margin: 0.5rem 0 0; }

@@ -47,13 +47,17 @@
         "label": "सर्व सेटिंग्ज",
         "desc": "या खात्यासाठी प्रत्येक सेटिंग"
       },
+      "integrity": {
+        "label": "सचोटी",
+        "desc": "देखरेख असलेली सत्रे आणि तुम्ही ठेवलेले कोणतेही पुरावे"
+      },
       "organisations": {
         "label": "संस्था",
         "desc": "तुमची कौशल्ये कोण पाहू शकते, आणि संस्थांनी तुमच्याकडे काय मागितले आहे"
       },
       "assistants": {
-        "label": "Assistant access",
-        "desc": "External AI assistants that can read this profile"
+        "label": "सहाय्यक प्रवेश",
+        "desc": "हे प्रोफाइल वाचू शकणारे बाह्य AI सहाय्यक"
       }
     }
   },
@@ -81,7 +85,7 @@
     "published": "प्रकाशित केले!",
     "error": "त्रुटी: {msg}",
     "avatarLabel": "प्रोफाइल चित्र",
-    "avatarHint": "रँडम सीडपासून तयार केलेली खास भौमितिक कला.",
+    "avatarHint": "एखादे पात्र बनवा किंवा फोलिओ कलाकृती निवडा.",
     "shuffleAvatar": "शफल करा"
   },
   "account": {
@@ -148,7 +152,18 @@
     "pressKeys": "की दाबा…",
     "resetToDefault": "डीफॉल्टवर रीसेट करा",
     "reset": "रीसेट",
+    "shortcutsModalTitle": "कीबोर्ड शॉर्टकट",
+    "shortcutsModalHint": "यापैकी कोणतेही सेटिंग्ज → वैयक्तिकरण मध्ये पुन्हा नियुक्त करा.",
     "shortcutNames": {
+      "search": "शोधा",
+      "toggle-sidebar": "साइडबार टॉगल करा",
+      "settings": "सेटिंग्ज उघडा",
+      "nav-back": "मागे जा",
+      "nav-forward": "पुढे जा",
+      "focus-search": "शोधावर फोकस करा",
+      "switch-profile": "वापरकर्ता बदला",
+      "toggle-mode": "विद्यार्थी / शिक्षक मोड बदला",
+      "shortcuts-help": "कीबोर्ड शॉर्टकट दाखवा",
       "toggle-chat": "चॅट उघडा किंवा बंद करा"
     },
     "input": {
@@ -342,26 +357,26 @@
     "tryAgain": "पुन्हा प्रयत्न करा"
   },
   "assistants": {
-    "title": "Assistant access",
-    "intro": "Connect an external MCP assistant, such as Claude Code, to this profile. You choose what it may read; drafts it proposes wait for your approval in Workflows → Runs.",
-    "unavailable": "Local assistant access is unavailable. It currently requires Alexandria running on macOS or Linux.",
-    "name": "Assistant name",
-    "permissions": "Permissions",
+    "title": "सहाय्यक प्रवेश",
+    "intro": "Claude Code सारखा बाह्य MCP सहाय्यक या प्रोफाइलशी जोडा. तो काय वाचू शकतो ते तुम्ही ठरवता; तो सुचवलेले मसुदे कार्यप्रवाह → रन्समध्ये तुमच्या मंजुरीची वाट पाहतात.",
+    "unavailable": "स्थानिक सहाय्यक प्रवेश उपलब्ध नाही. त्यासाठी सध्या macOS किंवा Linux वर Alexandria चालू असणे आवश्यक आहे.",
+    "name": "सहाय्यकाचे नाव",
+    "permissions": "परवानग्या",
     "draftsScope": "Allow reading your course titles, text lessons, instructor instructions and selected source notes.",
-    "credentialsScope": "Read your credentials: issuer, skill, dates and revocation status. The signed credential documents themselves are never shared.",
-    "proposeScope": "Also allow submitting lesson proposals for my review.",
-    "expiry": "Access expires after one hour and is revoked when you lock, switch profiles or close Alexandria. Your assistant may send what it reads to its model provider.",
-    "grant": "Grant access for one hour",
-    "ready": "Access granted",
-    "setup": "Add this server configuration to your MCP client.",
-    "setupHelp": "Use the full path to the built alexandria-mcp executable if it is not on your PATH. Keep Alexandria open. The private connection file contains the grant; do not share it.",
-    "scopeLearning": "Published courses",
-    "scopeDrafts": "Read drafts",
-    "scopeCredentials": "Credentials",
-    "scopePropose": "Propose drafts",
-    "expiresAt": "Expires {time}",
-    "revoke": "Revoke access",
-    "none": "No active assistant grants.",
+    "credentialsScope": "तुमची प्रमाणपत्रे वाचा: जारीकर्ता, कौशल्य, तारखा आणि रद्दीकरण स्थिती. स्वाक्षरीकृत प्रमाणपत्र दस्तऐवज स्वतः कधीही शेअर होत नाहीत.",
+    "proposeScope": "माझ्या पुनरावलोकनासाठी धडा प्रस्ताव सादर करण्यास देखील परवानगी द्या.",
+    "expiry": "प्रवेश एका तासानंतर संपतो आणि तुम्ही लॉक करता, प्रोफाइल बदलता किंवा Alexandria बंद करता तेव्हा रद्द होतो. तुमचा सहाय्यक जे वाचतो ते त्याच्या मॉडेल प्रदात्याकडे पाठवू शकतो.",
+    "grant": "एका तासासाठी प्रवेश द्या",
+    "ready": "प्रवेश मंजूर",
+    "setup": "हे सर्व्हर कॉन्फिगरेशन तुमच्या MCP क्लायंटमध्ये जोडा.",
+    "setupHelp": "तो तुमच्या PATH वर नसल्यास बिल्ट alexandria-mcp एक्झिक्युटेबलचा पूर्ण मार्ग वापरा. Alexandria उघडे ठेवा. खाजगी कनेक्शन फाइलमध्ये प्रवेश असतो; ती कोणाला शेअर करू नका.",
+    "scopeLearning": "प्रकाशित अभ्यासक्रम",
+    "scopeDrafts": "मसुदे वाचा",
+    "scopeCredentials": "प्रमाणपत्रे",
+    "scopePropose": "मसुदे सुचवा",
+    "expiresAt": "{time} रोजी संपते",
+    "revoke": "प्रवेश रद्द करा",
+    "none": "कोणतेही सक्रिय सहाय्यक प्रवेश नाहीत.",
     "learningContent": "प्रकाशित कोर्स वाचा: कॅटलॉग, कोर्सची रूपरेषा, धड्यांचा मजकूर आणि व्हिडिओ प्रकरणे. या डिव्हाइसवर साठवलेले नसलेले तासाला 20 पर्यंत धडे इतर सहकाऱ्यांकडून आणले जाऊ शकतात. प्रश्नमंजुषा आणि मूल्यांकने कधीही शेअर केली जात नाहीत.",
     "privateSkillsScope": "तुमच्या कौशल्य आलेखात तुम्ही खाजगी ठेवलेली कौशल्ये समाविष्ट करा. डीफॉल्टनुसार बंद.",
     "verifyScope": "कोणी तुम्हाला दाखवलेली क्रेडेन्शियल पडताळा. सादरीकरण पाहिले गेले याची नोंद होते, त्यामुळे ते दोनदा स्वीकारले जाऊ शकत नाही.",
@@ -405,6 +420,7 @@
     "allLearningDesc": "तुमचे सर्व अभ्यासक्रम, ध्येये आणि वर्ग दाखवणारे डीफॉल्ट दृश्य.",
     "activeLabel": "सक्रिय कार्यक्षेत्र",
     "switchLabel": "कार्यक्षेत्र",
+    "manage": "कार्यक्षेत्रे व्यवस्थापित करा",
     "createTitle": "कार्यक्षेत्र तयार करा",
     "nameLabel": "कार्यक्षेत्राचे नाव",
     "namePlaceholder": "उदा. परीक्षा तयारी, संगीत सिद्धांत, कार्य कौशल्ये",
@@ -447,15 +463,15 @@
     "roleBadge": "भूमिका: {role}",
     "matchingSettings": "जुळणाऱ्या सेटिंग्ज",
     "openSection": "विभाग उघडा",
-    "protectedBadge": "Protected",
-    "manageInPanel": "Open panel",
-    "dedicatedPanelOnly": "Managed in its section",
-    "secretUnset": "Not set",
-    "protectedSkippedNotice": "{count} protected privacy, security, plugin, AI, sharing, integrity, or skill-graph settings were left unchanged.",
-    "undoStaleWarning": "Undo was cancelled because {count} settings changed after the reset.",
-    "confirmRelaxTitle": "Confirm resetting protected setting",
-    "confirmRelaxBody": "Resetting \"{label}\" may relax a privacy, security, or safeguard restriction. Continue?",
-    "confirmRelaxAction": "Reset setting"
+    "protectedBadge": "संरक्षित",
+    "manageInPanel": "पॅनेल उघडा",
+    "dedicatedPanelOnly": "त्याच्या विभागात व्यवस्थापित",
+    "secretUnset": "सेट नाही",
+    "protectedSkippedNotice": "{count} संरक्षित गोपनीयता, सुरक्षा, प्लगइन, AI, शेअरिंग, सचोटी किंवा कौशल्य-आलेख सेटिंग्ज बदलल्या नाहीत.",
+    "undoStaleWarning": "रीसेटनंतर {count} सेटिंग्ज बदलल्यामुळे पूर्ववत रद्द केले.",
+    "confirmRelaxTitle": "संरक्षित सेटिंग रीसेट करण्याची पुष्टी करा",
+    "confirmRelaxBody": "\"{label}\" रीसेट केल्याने गोपनीयता, सुरक्षा किंवा संरक्षणविषयक निर्बंध शिथिल होऊ शकतात. पुढे जायचे?",
+    "confirmRelaxAction": "सेटिंग रीसेट करा"
   },
   "navigation": {
     "title": "नेव्हिगेशन",

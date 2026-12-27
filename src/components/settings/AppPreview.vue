@@ -47,7 +47,7 @@ const covers = [
 .ap-bar { display: flex; gap: 0.375rem; padding: 0.625rem 0.875rem; border-bottom: 1px solid var(--app-border); background: var(--app-card); }
 .ap-bar i { width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--app-border); }
 .ap-body { display: grid; gap: calc(var(--spacing, 0.25rem) * 4); padding: calc(var(--spacing, 0.25rem) * 5); }
-.ap-hi { font-family: 'Libre Baskerville', 'DM Serif Display', Georgia, serif; font-size: 1.375rem; letter-spacing: -0.02em; }
+.ap-hi { font-family: var(--font-display); font-size: 1.375rem; letter-spacing: var(--display-tracking, -0.02em); }
 .ap-hero { display: grid; justify-items: start; gap: 0.375rem; padding: calc(var(--spacing, 0.25rem) * 4); border-radius: 0.875rem; background: var(--app-primary); color: var(--app-primary-foreground); }
 .ap-hero__eyebrow { font-size: 0.75rem; }
 .ap-hero strong { font-size: 1rem; }

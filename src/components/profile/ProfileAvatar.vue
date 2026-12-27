@@ -2,8 +2,10 @@
 import { computed } from 'vue'
 
 import type { Avatar } from '@/types'
+import { avatarCharacter } from '@/utils/characterAvatar'
 import { resolveAvatarSeed } from '@/utils/profileAvatar'
 
+import CharacterArtworkSvg from './CharacterArtworkSvg.vue'
 import FolioArtworkSvg from './FolioArtworkSvg.vue'
 
 interface Props {
@@ -24,6 +26,7 @@ const props = withDefaults(defineProps<Props>(), {
 })
 
 const showEmoji = computed(() => props.avatar.kind === 'emoji' && props.avatar.value !== '🙂')
+const character = computed(() => avatarCharacter(props.avatar))
 const effectiveSeed = computed(() =>
   resolveAvatarSeed(props.avatar, props.seed || props.fallbackName || 'alexandria'),
 )
@@ -42,6 +45,7 @@ const showGrain = computed(() => props.size >= 40)
     }"
   >
     <span v-if="showEmoji && avatar.kind === 'emoji'" class="leading-none">{{ avatar.value }}</span>
+    <CharacterArtworkSvg v-else-if="character" :character="character" />
     <FolioArtworkSvg v-else :seed="effectiveSeed" aspect="square" :grain="showGrain" />
   </div>
 </template>

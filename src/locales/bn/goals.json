@@ -18,11 +18,11 @@
     "allCleared": "আপনি প্রতিটি ধাপের জন্য প্রস্তুত 🎉",
     "viewPath": "পথ দেখুন",
     "hidePath": "পথ লুকান",
-    "addGoal": "Add a goal",
+    "addGoal": "লক্ষ্য যোগ করুন",
     "editGoals": "লক্ষ্য সম্পাদনা করুন",
     "updateKnown": "আপনি যা জানেন তা হালনাগাদ করুন",
-    "skillsClaimed": "Added {count} skill | Added {count} skills",
-    "done": "Done",
+    "skillsClaimed": "{count}টি দক্ষতা যোগ হয়েছে | {count}টি দক্ষতা যোগ হয়েছে",
+    "done": "সম্পন্ন",
     "goalRemoved": "“{label}” আপনার লক্ষ্যগুলো থেকে সরানো হয়েছে।",
     "goalSkill": "লক্ষ্য দক্ষতা: {name}",
     "goalSkillMore": "লক্ষ্য দক্ষতা: {name} +{count}"
@@ -44,6 +44,8 @@
     "matched": "“{term}”-এর সাথে মিলেছে",
     "noMatchingSkills": "কোনো মিলে যাওয়া দক্ষতা পাওয়া যায়নি — অন্য একটি বিবরণ চেষ্টা করুন।",
     "addAsGoal": "লক্ষ্য হিসেবে {count}টি দক্ষতা যোগ করুন | লক্ষ্য হিসেবে {count}টি দক্ষতা যোগ করুন",
+    "learningGoal": "শেখার লক্ষ্য",
+    "goalPlaceholder": "আপনি কী শিখতে চান তা লিখুন…",
     "noTemplates": "এই বিভাগে কোনো লক্ষ্যের বিকল্প নেই। অন্য বিভাগ বেছে নিন বা শেখার লক্ষ্য বর্ণনা করুন।"
   },
   "badge": {

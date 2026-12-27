@@ -18,11 +18,11 @@
     "allCleared": "तुम्ही प्रत्येक टप्प्यासाठी तयार आहात 🎉",
     "viewPath": "मार्ग पाहा",
     "hidePath": "मार्ग लपवा",
-    "addGoal": "Add a goal",
+    "addGoal": "ध्येय जोडा",
     "editGoals": "ध्येये संपादित करा",
     "updateKnown": "तुम्हाला जे येते ते अद्ययावत करा",
-    "skillsClaimed": "Added {count} skill | Added {count} skills",
-    "done": "Done",
+    "skillsClaimed": "{count} कौशल्य जोडले | {count} कौशल्ये जोडली",
+    "done": "पूर्ण",
     "goalRemoved": "“{label}” तुमच्या ध्येयांमधून काढले.",
     "goalSkill": "लक्ष्य कौशल्य: {name}",
     "goalSkillMore": "लक्ष्य कौशल्ये: {name} +{count}"
@@ -44,6 +44,8 @@
     "matched": "“{term}” शी जुळले",
     "noMatchingSkills": "कोणतीही जुळणारी कौशल्ये सापडली नाहीत — वेगळे वर्णन वापरून पाहा.",
     "addAsGoal": "{count} कौशल्य ध्येय म्हणून जोडा | {count} कौशल्ये ध्येय म्हणून जोडा",
+    "learningGoal": "शिकण्याचे ध्येय",
+    "goalPlaceholder": "तुम्हाला काय शिकायचे आहे ते वर्णन करा…",
     "noTemplates": "या श्रेणीत ध्येयाचे पर्याय उपलब्ध नाहीत. दुसरी श्रेणी निवडा किंवा शिकण्याचे ध्येय सांगा."
   },
   "badge": {

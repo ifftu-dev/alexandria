@@ -65,11 +65,11 @@
     "attachLesson": "Adjuntar esta lección",
     "goal": "Meta · {title}",
     "attachGoal": "Usar esta meta",
-    "note": "Note · {title}",
-    "notebook": "Notebook · {title}",
-    "notebookSection": "From your notebook",
-    "attachEntireNotebook": "Attach entire notebook",
-    "searchNotes": "Filter notes…"
+    "note": "Nota · {title}",
+    "notebook": "Cuaderno · {title}",
+    "notebookSection": "De tu cuaderno",
+    "attachEntireNotebook": "Adjuntar todo el cuaderno",
+    "searchNotes": "Filtrar notas…"
   },
   "review": {
     "title": "Revisa antes de enviar",
@@ -185,7 +185,7 @@
     "endpoint": "URL base de la API",
     "model": "Modelo",
     "modelPlaceholder": "llama3.1:8b",
-    "apiKey": "API key",
+    "apiKey": "Clave de API",
     "apiKeyOptional": "API key (opcional)",
     "contextTokens": "Ventana de contexto (tokens, opcional)",
     "contextHint": "Déjalo vacío para usar 8,000 tokens.",

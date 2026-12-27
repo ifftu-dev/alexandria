@@ -38,6 +38,7 @@
     "hero": {
       "previousSlide": "Previous course",
       "nextSlide": "Next course",
+      "focusCta": "Focus on learning",
       "resumeLesson": "Resume lesson · {title}",
       "lastActivity": "Last active {when}",
       "position": "{current} / {total}",
@@ -116,6 +117,9 @@
     },
     "goals": {
       "title": "Your goals",
+      "choose": "Choose a goal",
+      "all": "All goals",
+      "viewPath": "View path",
       "viewAll": "View all",
       "next": "Next: {name}",
       "ready": "You're ready 🎉",

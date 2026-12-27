@@ -18,12 +18,12 @@
   },
   "roles": {
     "learnerTitle": "Estudiante",
-    "learnerDesc": "Haz cursos, obtén credenciales y desarrolla tus habilidades.",
+    "learnerDesc": "Haz cursos, obtén credenciales y desarrolla tus habilidades. Todo el mundo empieza aquí.",
     "instructorTitle": "Instructor",
     "instructorDesc": "Crea cursos y tutoriales, revisa entregas y guía a los estudiantes. Puedes cambiar al modo estudiante en cualquier momento.",
     "parentTitle": "Padre / Tutor",
     "parentDesc": "Supervisa el aprendizaje de tu hijo: vincula su monedero y sigue su progreso desde tu propio dispositivo.",
-    "alwaysOn": "Always on"
+    "alwaysOn": "Siempre activo"
   },
   "welcome": {
     "tagline": "Aprendizaje libre y descentralizado. Tu identidad y tus credenciales, en un monedero que solo tú tienes.",
@@ -34,9 +34,9 @@
     "step4": "Empieza a aprender. Lo que consigas va a tu monedero.",
     "createAccount": "Crear un monedero",
     "restoreAccount": "Restaurar un monedero",
-    "signIn": "Abrir un monedero que ya está en este dispositivo",
-    "title": "Aprende lo que quieras. Conserva lo que logres.",
-    "lead": "Cursos gratuitos y credenciales en un monedero en tu dispositivo.",
+    "signIn": "Abrir una cartera de este dispositivo",
+    "title": "Aprende lo que quieras. Guarda la prueba.",
+    "lead": "Accede a cursos gratis y guarda tus credenciales en la cartera de tu dispositivo.",
     "start": "Empezar",
     "restore": "Tengo una frase de recuperación",
     "day": "Cambiar a claro",
@@ -44,7 +44,7 @@
   },
   "role": {
     "heading": "¿Cómo usarás Alexandria?",
-    "subtitle": "Esto define tu pantalla de inicio y tus herramientas. Los instructores pueden cambiar al modo estudiante en cualquier momento."
+    "subtitle": "Todos son estudiantes. Añade cualquier otro rol que corresponda; podrás cambiarlo más tarde en Ajustes."
   },
   "birthdate": {
     "heading": "¿Cuándo naciste?",
@@ -93,11 +93,11 @@
     "titleCreate": "Creando tu monedero",
     "titleImport": "Restaurando tu monedero",
     "subtitle": "Esto tarda un momento mientras lo configuramos todo de forma segura.",
-    "initializing": "Inicializando..."
+    "initializing": "Inicializando…"
   },
   "backup": {
     "heading": "Tu frase de recuperación",
-    "subtitle": "Guarda estas 24 palabras en papel en un lugar seguro. Recuperan tu identidad y tu cartera, pero no tus archivos locales ni tu historial de aprendizaje.",
+    "subtitle": "Anota estas 24 palabras en papel y guárdalas en un lugar seguro. Recuperan tu identidad y tu monedero, pero no tus archivos locales ni tu historial de aprendizaje.",
     "copy": "Copiar frase de recuperación",
     "copied": "Copiado al portapapeles",
     "warning": "Nunca compartas tu frase de recuperación. Cualquiera que tenga estas palabras puede acceder a tus credenciales.",
@@ -223,19 +223,42 @@
     "deleteVaultEnterPassword": "Introduce la contraseña del monedero para confirmar la eliminación.",
     "deleteVaultEnterPin": "Introduce tu PIN para confirmar la eliminación.",
     "deleteVaultConfirm": "Eliminar monedero",
-    "deleteVaultWrongPassword": "Contraseña o PIN incorrectos. No se eliminó nada."
+    "deleteVaultWrongPassword": "Contraseña o PIN incorrectos. No se eliminó nada.",
+    "findLabel": "Buscar por nombre o número de monedero",
+    "noMatches": "No hay monederos que coincidan.",
+    "clearFind": "Borrar búsqueda",
+    "matchCount": "{count} monedero coincidente | {count} monederos coincidentes",
+    "hintFind": "Buscar",
+    "hintChoose": "Elegir",
+    "hintOpen": "Abrir"
   },
   "guardianGate": {
     "heading": "Vincula a un tutor para empezar a aprender",
     "subtitle": "Eres menor de 18 años, así que tu madre, padre o tutor vincula tu monedero desde su propio dispositivo.",
     "backToProfiles": "Volver a los monederos"
   },
+  "incompatibleData": {
+    "heading": "No se pueden abrir los datos de tu perfil",
+    "subtitle": "Esta versión de Alexandria no puede leer los perfiles guardados en este dispositivo. Se crearon con una versión anterior o con otra compilación.",
+    "optionsHeading": "Qué puedes hacer",
+    "moveAsideHint": "Mueve los datos antiguos a una carpeta de copia de seguridad y empieza de cero. No se borra nada, pero los perfiles antiguos no aparecerán en esta versión.",
+    "quitHint": "Cierra la app e instala la versión que creó estos datos.",
+    "details": "Detalles técnicos",
+    "moveAside": "Apartar y empezar de cero",
+    "moving": "Moviendo…",
+    "moveFailed": "No se pudieron mover los datos: {error}",
+    "movedTo": "Datos antiguos movidos a {path}",
+    "quit": "Salir",
+    "continue": "Continuar",
+    "movedHeading": "Datos antiguos apartados",
+    "movedSubtitle": "No se borró nada. Ya puedes crear un perfil nuevo."
+  },
   "stepOf": "Paso {current} de {total}",
   "you": {
     "heading": "Sobre ti",
     "name": "Tu nombre",
     "nameHint": "Es lo que ven los demás. Puedes cambiarlo cuando quieras.",
-    "usernamePublic": "Público. Así te encuentran los demás. De 3 a 32 letras minúsculas, números o guiones bajos.",
+    "usernamePublic": "Es público y permite que te encuentren. Usa de 3 a 32 caracteres (a–z, 0–9 o _).",
     "also": "También quiero",
     "teach": "Enseñar",
     "guide": "Guiar a un menor",
@@ -247,6 +270,57 @@
     "picture": "Imagen",
     "pictureOption": "Imagen {n}",
     "more": "Más imágenes"
+  },
+  "maker": {
+    "open": "Personalizar",
+    "title": "Tu imagen",
+    "character": "Personaje",
+    "folio": "Folio",
+    "creature": "Personaje",
+    "sky": "Fondo",
+    "coat": "Color",
+    "touch": "Toque final",
+    "artwork": "Arte Folio",
+    "surprise": "Sorpréndeme",
+    "use": "Usar imagen",
+    "failed": "No se pudo guardar tu imagen. Inténtalo de nuevo.",
+    "creatures": {
+      "fox": "Zorro",
+      "owl": "Búho",
+      "frog": "Rana",
+      "cat": "Gato",
+      "panda": "Panda",
+      "rabbit": "Conejo",
+      "bear": "Oso",
+      "otter": "Nutria"
+    },
+    "skies": {
+      "gold": "Dorado",
+      "lavender": "Lavanda",
+      "mint": "Menta",
+      "blush": "Rubor",
+      "blue": "Azul",
+      "peach": "Melocotón",
+      "sage": "Salvia",
+      "pink": "Rosa"
+    },
+    "coats": {
+      "apricot": "Albaricoque",
+      "lilac": "Lila",
+      "moss": "Musgo",
+      "honey": "Miel",
+      "cream": "Crema",
+      "shell": "Concha",
+      "cinnamon": "Canela",
+      "hazel": "Avellana"
+    },
+    "touches": {
+      "none": "Ninguno",
+      "glasses": "Gafas",
+      "sprout": "Brote",
+      "beret": "Boina",
+      "explorer": "Sombrero de explorador"
+    }
   },
   "lock": {
     "show": "Mostrar contraseña",

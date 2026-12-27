@@ -66,8 +66,10 @@ async function click(label: string) {
 const offer = () => wrapper.find('[data-testid="tour-offer"]')
 /** Takes the offered tour. */
 async function accept() {
-  await wrapper.get('[data-testid="tour-offer-start"]').trigger('click')
-  await settle()
+  const choice = wrapper.find(`[data-testid="tour-start-${mode.value}"]`)
+  await (choice.exists() ? choice : wrapper.get('[data-testid="tour-offer-start"]')).trigger('click')
+  // No clock advancement. Missing optional controls must never delay the spotlight.
+  await flushPromises()
 }
 const title = () => wrapper.find('[data-testid="tour-card"] h2').text()
 
@@ -143,7 +145,7 @@ it('offers the instructor tour the first time Instructor mode opens, from its ow
   expect(set).toHaveBeenCalledWith(['learner', 'instructor'])
 })
 
-it('drops a tour still waiting for its controls when the mode changes back', async () => {
+it('starts immediately with missing controls and ends on a mode change', async () => {
   seen.value = ['learner']
   availableModes.value = ['learner', 'instructor']
   placeTargets(['new', 'nav-instructor-courses', 'nav-instructor-inbox', 'section-classrooms'])
@@ -152,12 +154,13 @@ it('drops a tour still waiting for its controls when the mode changes back', asy
   route.path = '/instructor'
   await flushPromises()
   await wrapper.get('[data-testid="tour-offer-start"]').trigger('click')
-  await vi.advanceTimersByTimeAsync(300)
+  await flushPromises()
+  expect(title()).toBe('Back to learning')
   mode.value = 'learner'
   route.path = '/home'
   await settle()
   expect(wrapper.find('[data-testid="tour-card"]').exists()).toBe(false)
-  expect(set).not.toHaveBeenCalled()
+  expect(set).toHaveBeenCalledWith(['learner', 'instructor'])
 })
 
 it('runs the guardian tour with children, planner, alerts and the mode switch', async () => {
@@ -165,6 +168,8 @@ it('runs the guardian tour with children, planner, alerts and the mode switch', 
   availableModes.value = ['learner', 'guardian']
   await render()
   await accept()
+  await vi.advanceTimersToNextFrame()
+  await flushPromises()
   expect(push).toHaveBeenCalledWith('/guardian')
   const titles = [title()]
   for (let i = 0; i < 3; i++) {
@@ -215,15 +220,18 @@ it('closes on lock and blocks local children and pending profiles', async () => 
   isLockBlocked.value = true
   await nextTick()
   expect(wrapper.find('[data-testid="tour-card"]').exists()).toBe(false)
+  expect(wrapper.find('[data-testid="tour-chooser"]').exists()).toBe(false)
   activeProfile.value = { id: 'child', local_child: true }
   isLockBlocked.value = false
   await settle()
   expect(wrapper.find('[data-testid="tour-card"]').exists()).toBe(false)
+  expect(wrapper.find('[data-testid="tour-chooser"]').exists()).toBe(false)
   status.value.activation_state = 'pending_guardian'
   activeProfile.value = { id: 'two', local_child: false }
   await settle()
   expect(wrapper.find('[data-testid="tour-card"]').exists()).toBe(false)
   expect(offer().exists()).toBe(false)
+  expect(wrapper.find('[data-testid="tour-chooser"]').exists()).toBe(false)
   status.value.activation_state = 'active'
   await settle()
   await accept()
@@ -231,23 +239,26 @@ it('closes on lock and blocks local children and pending profiles', async () => 
   expect(set).not.toHaveBeenCalled()
 })
 
-it('offers the tour to a new profile without starting it, and takes no for an answer', async () => {
+it('opens the first-login picker without navigating and remembers Skip', async () => {
   await render()
-  expect(offer().text()).toContain("who sees when you're online")
+  expect(wrapper.get('[data-testid="tour-chooser"]').text()).toContain("who sees when you're online")
   expect(wrapper.find('[data-testid="tour-layer"]').exists()).toBe(false)
   expect(push).not.toHaveBeenCalled()
   expect(set).not.toHaveBeenCalled()
-  await wrapper.get('[data-testid="tour-offer-later"]').trigger('click')
-  expect(offer().exists()).toBe(false)
+  await wrapper.get('[data-testid="tour-dismiss"]').trigger('click')
+  expect(wrapper.find('[data-testid="tour-chooser"]').exists()).toBe(false)
   expect(set).toHaveBeenCalledWith(['learner'])
 })
 
-it('leaves the offer to the arrival card on the first Home after setup', async () => {
+it('opens the tour chooser over the first Home without a second offer', async () => {
   const arrival = useArrival()
   arrival.begin()
   try {
     await render()
     expect(offer().exists()).toBe(false)
+    expect(wrapper.find('[data-testid="tour-chooser"]').exists()).toBe(true)
+    await wrapper.get('[data-testid="tour-dismiss"]').trigger('click')
+    expect(arrival.arriving.value).toBe(true)
     arrival.end()
     await settle()
     expect(offer().exists()).toBe(false)
@@ -255,4 +266,17 @@ it('leaves the offer to the arrival card on the first Home after setup', async (
   } finally {
     arrival.end()
   }
+})
+
+it('adds a late card without delaying or replacing the first visible stop', async () => {
+  placeTargets(['home-resume'])
+  await render()
+  await accept()
+  expect(title()).toBe('Your courses')
+  placeTargets()
+  expect(title()).toBe('Your courses')
+  await click('Next')
+  expect(title()).toBe('Pick up where you left off')
+  await click('Next')
+  expect(title()).toBe('Skills and credentials')
 })

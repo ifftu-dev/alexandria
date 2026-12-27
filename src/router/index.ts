@@ -220,6 +220,19 @@ const router = createRouter({
       component: () => import('@/pages/learn/LearnerNotebook.vue'),
       meta: { layout: 'app' },
     },
+    // The learner's phone hubs: Learn and Live, each with its sections under `?tab=`.
+    {
+      path: '/learn',
+      name: 'learn-hub',
+      component: () => import('@/pages/learn/Index.vue'),
+      meta: { layout: 'app' },
+    },
+    {
+      path: '/live',
+      name: 'live-hub',
+      component: () => import('@/pages/live/Index.vue'),
+      meta: { layout: 'app' },
+    },
     // Learning player
     {
       path: '/learn/:id',

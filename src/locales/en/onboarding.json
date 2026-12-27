@@ -35,7 +35,7 @@
     "createAccount": "Create a wallet",
     "restoreAccount": "Restore a wallet",
     "signIn": "Open a wallet already on this device",
-    "title": "Learn anything. Keep what you earn.",
+    "title": "Learn anything. Keep the proof.",
     "lead": "Free courses, and credentials in a wallet on your device.",
     "start": "Get started",
     "restore": "I have a recovery phrase",
@@ -223,7 +223,14 @@
     "deleteVaultEnterPassword": "Enter your wallet password to confirm deletion.",
     "deleteVaultEnterPin": "Enter your PIN to confirm deletion.",
     "deleteVaultConfirm": "Delete wallet",
-    "deleteVaultWrongPassword": "Incorrect password or PIN. Nothing was deleted."
+    "deleteVaultWrongPassword": "Incorrect password or PIN. Nothing was deleted.",
+    "findLabel": "Find by name or wallet number",
+    "noMatches": "No matching wallets.",
+    "clearFind": "Clear search",
+    "matchCount": "{count} matching wallet | {count} matching wallets",
+    "hintFind": "Find",
+    "hintChoose": "Choose",
+    "hintOpen": "Open"
   },
   "guardianGate": {
     "heading": "Link a guardian to start learning",
@@ -263,6 +270,57 @@
     "picture": "Picture",
     "pictureOption": "Picture {n}",
     "more": "More pictures"
+  },
+  "maker": {
+    "open": "Personalise",
+    "title": "Your picture",
+    "character": "Character",
+    "folio": "Folio",
+    "creature": "Character",
+    "sky": "Background",
+    "coat": "Colour",
+    "touch": "Finishing touch",
+    "artwork": "Folio artwork",
+    "surprise": "Surprise me",
+    "use": "Use picture",
+    "failed": "Couldn't save your picture. Try again.",
+    "creatures": {
+      "fox": "Fox",
+      "owl": "Owl",
+      "frog": "Frog",
+      "cat": "Cat",
+      "panda": "Panda",
+      "rabbit": "Rabbit",
+      "bear": "Bear",
+      "otter": "Otter"
+    },
+    "skies": {
+      "gold": "Gold",
+      "lavender": "Lavender",
+      "mint": "Mint",
+      "blush": "Blush",
+      "blue": "Blue",
+      "peach": "Peach",
+      "sage": "Sage",
+      "pink": "Pink"
+    },
+    "coats": {
+      "apricot": "Apricot",
+      "lilac": "Lilac",
+      "moss": "Moss",
+      "honey": "Honey",
+      "cream": "Cream",
+      "shell": "Shell",
+      "cinnamon": "Cinnamon",
+      "hazel": "Hazel"
+    },
+    "touches": {
+      "none": "None",
+      "glasses": "Glasses",
+      "sprout": "Sprout",
+      "beret": "Beret",
+      "explorer": "Explorer hat"
+    }
   },
   "lock": {
     "show": "Show password",

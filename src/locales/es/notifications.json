@@ -43,7 +43,7 @@
     },
     "credential_issued": {
       "title": "Credencial emitida",
-      "body": "Se ha añadido una nueva credencial a tu cartera."
+      "body": "Se ha añadido una nueva credencial a tu monedero."
     },
     "guardian_learning_update": {
       "title": "Novedad de aprendizaje",
@@ -160,8 +160,8 @@
     "communication": {
       "title": "Categorías de comunicación",
       "description": "Elige qué tipos de actualizaciones se registran y entregan.",
-      "classroom": "Actividad del clase",
-      "classroomHint": "Llamadas del clase y solicitudes para unirse a clases que moderas.",
+      "classroom": "Actividad de la clase",
+      "classroomHint": "Llamadas de la clase y solicitudes para unirse a clases que moderas.",
       "credentials": "Credenciales",
       "credentialsHint": "Nuevas credenciales verificadas emitidas para tu perfil.",
       "interviews": "Entrevistas, ofertas y solicitudes",

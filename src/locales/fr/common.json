@@ -35,49 +35,61 @@
     "search": "Rechercher",
     "loading": "Chargement…"
   },
+  "diagnostics": {
+    "enter": "Entrer en mode diagnostic",
+    "enterTitle": "Entrer en mode diagnostic ?",
+    "enterMessage": "Le mode diagnostic affiche des outils techniques jusqu’à ce que vous le quittiez ou verrouilliez ce profil.",
+    "assessmentWarning": "Votre évaluation en cours prendra fin d’abord. Les réponses enregistrées sont conservées lorsque c’est possible, et les limites de tentatives et les délais habituels s’appliquent. Le mode diagnostic n’ajoute aucune pénalité.",
+    "active": "Mode diagnostic actif",
+    "reload": "Recharger",
+    "devtools": "Outils de développement",
+    "sentinel": "Vue en direct de Sentinel",
+    "installCli": "Installer la CLI",
+    "exit": "Quitter le mode diagnostic"
+  },
   "governanceGenesisImport": {
-    "openImport": "Import trust anchor",
+    "openImport": "Importer l’ancre de confiance",
     "title": "Import governance trust anchor",
     "subtitle": "Review the locator, retrieve the exact canonical genesis, inspect every trust fact, then explicitly pin it on this device.",
-    "locatorLabel": "Genesis locator",
+    "locatorLabel": "Localisateur de genèse",
     "locatorPlaceholder": "alexandria://governance/genesis/…",
-    "locatorHint": "Reviewing a locator does not fetch content or trust a DAO.",
-    "reviewLocator": "Review locator",
-    "locatorFacts": "Locator facts",
-    "daoId": "DAO ID / genesis hash",
-    "contentHash": "Content hash",
-    "sources": "Content-addressed sources",
-    "qr": "Share this locator as a QR code",
-    "retrieveHint": "Retrieval checks the BLAKE3 content hash and every founding signature. It still does not pin the DAO.",
-    "retrieve": "Retrieve and verify",
-    "trustFacts": "Verified founding trust facts",
-    "name": "Name",
-    "scope": "Scope",
-    "rulesHash": "Rules hash",
-    "versions": "Protocol / rules versions",
-    "thresholds": "Committee / receipt / outcome thresholds",
-    "turnout": "Minimum eligible-voter turnout",
-    "approvalRule": "Proposal approval numerator / denominator",
-    "activation": "Consensus chain / epoch / height",
-    "activationTime": "Activation time",
-    "policyVersion": "Qualification policy version",
-    "resolvedFrom": "Retrieved from",
-    "issuers": "Accepted issuers",
-    "evidence": "Accepted assessment evidence",
-    "founders": "Seven founding members and keys",
-    "identityKey": "Identity key",
-    "consensusKey": "Consensus key",
-    "governanceKey": "Governance key",
-    "confirmLabel": "Type the full DAO ID to pin this trust anchor",
-    "confirmHint": "Pinning trusts these exact genesis bytes on this device. Discovery and software updates cannot replace them.",
-    "pin": "Pin trust anchor",
-    "pinned": "The governance trust anchor is now pinned on this device.",
-    "alreadyPinned": "These exact genesis bytes were already pinned on this device.",
-    "canonicalLocator": "Normalized locator (used for retrieval and the QR code)",
-    "coreHash": "Genesis core hash",
-    "envelopeHash": "Signed envelope hash",
-    "retrievedMismatch": "The retrieved genesis does not match the reviewed locator. Review the locator again.",
-    "equivalentAlreadyPinned": "An equivalent copy of this genesis with different signature bytes was already pinned on this device. The stored copy was kept.",
+    "locatorHint": "Examiner un localisateur ne récupère aucun contenu et ne fait confiance à aucune DAO.",
+    "reviewLocator": "Examiner le localisateur",
+    "locatorFacts": "Informations du localisateur",
+    "daoId": "ID de la DAO / hachage de genèse",
+    "contentHash": "Hachage du contenu",
+    "sources": "Sources adressées par contenu",
+    "qr": "Partager ce localisateur sous forme de code QR",
+    "retrieveHint": "La récupération vérifie le hachage BLAKE3 du contenu et chaque signature fondatrice. Elle n’épingle pas encore la DAO.",
+    "retrieve": "Récupérer et vérifier",
+    "trustFacts": "Éléments de confiance fondateurs vérifiés",
+    "name": "Nom",
+    "scope": "Périmètre",
+    "rulesHash": "Hachage des règles",
+    "versions": "Versions du protocole / des règles",
+    "thresholds": "Seuils du comité / des reçus / des résultats",
+    "turnout": "Participation minimale des électeurs éligibles",
+    "approvalRule": "Numérateur / dénominateur d’approbation des propositions",
+    "activation": "Chaîne de consensus / époque / hauteur",
+    "activationTime": "Heure d’activation",
+    "policyVersion": "Version de la politique de qualification",
+    "resolvedFrom": "Récupéré depuis",
+    "issuers": "Émetteurs acceptés",
+    "evidence": "Preuves d’évaluation acceptées",
+    "founders": "Sept membres fondateurs et leurs clés",
+    "identityKey": "Clé d’identité",
+    "consensusKey": "Clé de consensus",
+    "governanceKey": "Clé de gouvernance",
+    "confirmLabel": "Saisissez l’ID complet de la DAO pour épingler cette ancre de confiance",
+    "confirmHint": "Épingler établit la confiance dans ces octets de genèse exacts sur cet appareil. La découverte et les mises à jour logicielles ne peuvent pas les remplacer.",
+    "pin": "Épingler l’ancre de confiance",
+    "pinned": "L’ancre de confiance de gouvernance est maintenant épinglée sur cet appareil.",
+    "alreadyPinned": "Ces octets de genèse exacts étaient déjà épinglés sur cet appareil.",
+    "canonicalLocator": "Localisateur normalisé (utilisé pour la récupération et le code QR)",
+    "coreHash": "Hachage du noyau de genèse",
+    "envelopeHash": "Hachage de l’enveloppe signée",
+    "retrievedMismatch": "La genèse récupérée ne correspond pas au localisateur examiné. Examinez de nouveau le localisateur.",
+    "equivalentAlreadyPinned": "Une copie équivalente de cette genèse, avec des octets de signature différents, était déjà épinglée sur cet appareil. La copie enregistrée a été conservée.",
     "defaultNetwork": "Gouvernance du réseau par défaut",
     "defaultPinned": "Épinglé pour ce profil",
     "defaultAvailable": "Disponible pour ce profil",
@@ -102,8 +114,8 @@
     "systemHint": "Suivre la langue de votre appareil."
   },
   "unreviewedBanner": {
-    "message": "Cette traduction est générée automatiquement et n'a pas encore été relue. Quelque chose semble incorrect ? Vous pouvez revenir à l'anglais dans les Paramètres.",
-    "dismiss": "J'ai compris"
+    "message": "Traduction automatique non vérifiée. Vous pouvez revenir à l’anglais dans les paramètres.",
+    "dismiss": "Compris"
   },
   "empty": {
     "title": "Rien ici pour l'instant"
@@ -123,6 +135,11 @@
     "monthPlaceholder": "Mois",
     "yearPlaceholder": "Année"
   },
+  "notFound": {
+    "title": "Cette page n’existe pas",
+    "body": "Le lien provient peut-être d’une version antérieure d’Alexandria, ou l’adresse est mal saisie.",
+    "goHome": "Aller à l’accueil"
+  },
   "contentSync": {
     "checking": "Recherche de nouveaux cours…",
     "added": "{count} nouveau cours | {count} nouveaux cours",
@@ -141,6 +158,8 @@
     "geminiNotice": "Les conditions de l'API Gemini de Google sont réservées aux utilisateurs de 18 ans ou plus et n'autorisent pas son usage dans des apps susceptibles d'être utilisées par des moins de 18 ans. Alexandria est utilisée par des apprenants de tous âges : vérifiez que votre usage respecte les conditions de Google. Les apprenants de moins de 18 ans ne peuvent pas l'utiliser ici."
   },
   "tour": {
+    "choose": "Quel mode souhaitez-vous découvrir en premier ?",
+    "failed": "Impossible de lancer la visite. Veuillez réessayer.",
     "title": "Découvrir Alexandria",
     "skip": "Passer",
     "sentinel": {
@@ -177,6 +196,18 @@
       "learnerSearch": {
         "title": "Trouver n’importe quoi",
         "body": "Cherchez des compétences, des cours et des personnes depuis n’importe où."
+      },
+      "workspace": {
+        "title": "Espaces de travail",
+        "body": "Changez de vue privée pour vos cours, objectifs et classes. Sélectionnez la vue complète pour tout retrouver."
+      },
+      "learnerLearn": {
+        "title": "Apprendre",
+        "body": "Reprenez une leçon, explorez les cours et tutoriels ou retrouvez vos favoris."
+      },
+      "learnerLive": {
+        "title": "En direct",
+        "body": "Retrouvez vos prochaines séances, vos classes et le tutorat."
       },
       "learnerAsk": {
         "title": "Demander",

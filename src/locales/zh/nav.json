@@ -20,7 +20,9 @@
     "children": "子女",
     "ask": "提问",
     "opportunities": "机会",
-    "planner": "计划"
+    "planner": "计划",
+    "learn": "学习",
+    "live": "实时"
   },
   "more": {
     "title": "更多",
@@ -28,7 +30,6 @@
     "featured": "探索与社区",
     "destinations": "其他页面",
     "accountAndTools": "账户与工具",
-    "customizeHint": "选择要保留在导航栏中的页面。",
     "customizeAction": "自定义导航",
     "discussionsDesc": "基于凭证资格的同伴讨论与辩论。",
     "communityDesc": "社区小组、治理与共享标准。",
@@ -51,13 +52,17 @@
     "interviewsDesc": "管理结构化面试与评审团。",
     "guardianFamilyDesc": "每周家庭计划表与日程安排。",
     "guardianChildrenDesc": "查看关联的孩子及其学习笔记。",
-    "guardianProgressDesc": "近期学习活动与里程碑。",
+    "guardianProgressDesc": "所有关联子女的真实学习摘要和近期活动。",
     "hiddenSidebarTitle": "更多页面",
     "guardianAlertsDesc": "来自子女的求助请求和待处理的监护人审批。",
     "guardianProgressEmpty": "尚未收到子女的学习进度摘要。",
     "guardianAlertsEmpty": "暂无待处理的求助请求或监护人提醒。",
     "openAllNotifications": "打开全部通知",
-    "opportunitiesDesc": "你打开过的职位，以及与每个职位的差距。"
+    "opportunitiesDesc": "你打开过的职位，以及与每个职位的差距。",
+    "learnDesc": "你的课程、教程和已保存的内容。",
+    "liveDesc": "实时通话、班级和辅导。",
+    "find": "查找页面",
+    "noMatches": "无匹配结果"
   },
   "goalsBar": {
     "openSkills": "打开技能与图谱",
@@ -98,7 +103,7 @@
     "instructorModeHint": "你正处于讲师模式——构建和审阅，而非学习",
     "guardian": "监护人",
     "guardianHint": "监护人账户——监督你孩子的学习",
-    "searchOrAsk": "搜索或随便问问"
+    "searchOrAsk": "搜索或提问"
   },
   "prerelease": {
     "title": "预发布版本——请勿用于生产环境",
@@ -119,10 +124,11 @@
     "interviews": "面试",
     "myLearning": "我的学习",
     "myCredentials": "我的凭证",
-    "sponsor": "赞助方",
+    "sponsor": "招聘方",
     "mySkills": "我的技能",
     "myReputation": "我的声誉",
     "sentinel": "Sentinel",
+    "activityLog": "活动日志",
     "community": "社区",
     "settings": "设置",
     "helpSafety": "帮助与安全",
@@ -133,7 +139,29 @@
     "home": "首页",
     "children": "孩子",
     "tutoring": "辅导",
-    "classes": "课堂",
+    "classes": "班级",
     "skills": "技能"
+  },
+  "learn": {
+    "mine": "我的学习",
+    "saved": "已保存",
+    "practiceTitle": "练习",
+    "practiceDesc": "回忆题、抽认卡和你的笔记。",
+    "allTitle": "全部学习内容",
+    "allDesc": "已完成的课程、凭证和进度。",
+    "liveTitle": "一起学习",
+    "liveDesc": "班级和辅导课。",
+    "savedEmptyTitle": "尚未保存任何内容",
+    "savedEmptyBody": "你在课时中保存的笔记和问题会显示在这里。",
+    "notes": "笔记",
+    "fromChats": "来自你的聊天"
+  },
+  "live": {
+    "upcoming": "即将开始",
+    "now": "正在进行",
+    "planned": "计划的辅导课",
+    "emptyTitle": "暂无安排",
+    "emptyBody": "进行中的通话、面试和计划的辅导课会显示在这里。",
+    "join": "通过邀请加入"
   }
 }

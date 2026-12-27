@@ -27,7 +27,11 @@ import type { SettingEntry } from '@/composables/useSettings'
  * duplicate enrolment. `resumeCount` keeps only that many of the most recent
  * started courses, or adds older started ones after them.
  */
-export function motionBackend({ tour = false, tourSeen = [], guardian = false, inCall = true, theme = 'light', locale = 'en', instructor = false, callKind = 'tutoring', motion, developerBuild = false, previewPack = null, persistSettingsKey = null, chatEntry, homeLayout, started = false, homeHistory = false, teachingSeeds = false, covers = null, resume = false, resumeCount = null }: {
+export function motionBackend({ tour = false, tourSeen = [], guardian = false, inCall = true, theme = 'light', locale = 'en', instructor = false, callKind = 'tutoring', motion, developerBuild = false, previewPack = null, persistSettingsKey = null, chatEntry, homeLayout, started = false, homeHistory = false, teachingSeeds = false, covers = null, resume = false, resumeCount = null, workspaces = false, workspaceFailures = 0 }: {
+  /** Two private workspaces: one with an item of each kind, one empty with a long name. */
+  workspaces?: boolean
+  /** How many workspace switches fail before one works. */
+  workspaceFailures?: number
   chatEntry?: string
   homeLayout?: string
   started?: boolean
@@ -262,7 +266,10 @@ export function motionBackend({ tour = false, tourSeen = [], guardian = false, i
     entry('dashboard.widget_config_mobile', 'sync', 'json', '{}'),
     entry('home.section_order_desktop', 'sync', 'json', '[]'),
     entry('home.section_order_mobile', 'sync', 'json', '[]'),
-    entry('workspaces.list', 'sync', 'json', '[]'),
+    { ...entry('workspaces.list', 'sync', 'json', '[]'), ...workspaces && { is_default: false, current_value: JSON.stringify([
+      { id: 'ws-exam', name: 'Exam prep', description: 'Sorting before Friday', color: 'rose', course_ids: ['course-sorting'], goal_ids: ['goal-algorithms'], classroom_ids: ['classroom-fixture'], created_at: '2026-11-01' },
+      { id: 'ws-empty', name: 'Weekend reading and other long projects', description: '', color: 'sky', course_ids: [], goal_ids: [], classroom_ids: [], created_at: '2026-11-02' },
+    ]) } },
     entry('workspaces.active_id', 'device', 'string', 'all'),
     { ...entry('ui.chat_entry', 'sync', 'string', 'tab'), current_value: chatEntry ?? 'tab', is_default: (chatEntry ?? 'tab') === 'tab' },
     { ...entry('ui.home_card_layout', 'sync', 'string', 'row'), current_value: homeLayout ?? 'row', is_default: (homeLayout ?? 'row') === 'row' },
@@ -457,6 +464,12 @@ export function motionBackend({ tour = false, tourSeen = [], guardian = false, i
     guardian_get_notebook: { display_name: 'Asha', cover: { cover_preset: 'paper_fox', cover_image: null, cover_story: '', accent_color: 'copper', chart_pattern: 'solid' }, highlight: null, last_received_at: null, recommendation: null },
     guardian_list_links: links, guardian_get_child_activity: [], guardian_sync_now: 0,
     resolve_display_names: {}, resolve_profiles: {},
+    course_notes_list_all: [{ id: 'note-1', course_id: 'course-sorting', course_title: 'Sorting algorithms', element_id: 'reading-1', element_title: 'Insertion sort',
+      title: null, body: 'Insertion sort keeps the left side sorted.', origin: 'learner', anchor_kind: 'lesson', anchor_label: null, anchor_subscreen: null,
+      video_timestamp_seconds: null, created_at: '2026-11-04', updated_at: '2026-11-04' }],
+    notebook_questions: [{ id: 'recall-1', question_text: 'Why is merge sort stable?', course_id: 'course-sorting', element_id: 'reading-1', lesson_title: 'Merge sort' }],
+    chat_list_artifacts: [],
+    hiring_interviews: { items: [], problems: [] }, hiring_offers: { items: [], problems: [] }, hiring_history: [], interview_panel_seats: [],
     list_discussions: discussions, list_opinions: [],
   }
 
@@ -506,6 +519,10 @@ export function motionBackend({ tour = false, tourSeen = [], guardian = false, i
         return null
       case 'list_settings': return structuredClone(settings)
       case 'set_setting': {
+        if (args?.key === 'workspaces.active_id' && workspaceFailures > 0) {
+          workspaceFailures--
+          throw new Error('disk full')
+        }
         const found = settings.find(item => item.key === args?.key)
         if (found) {
           found.current_value = String(args?.value)

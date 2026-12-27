@@ -41,12 +41,8 @@
     "subtitle": "New or restored"
   },
   "tile": {
-    "neverOpened": "Never opened",
-    "justNow": "Just now",
-    "minAgo": "{count} min ago | {count} min ago",
-    "hrAgo": "{count} hr ago | {count} hr ago",
-    "daysAgo": "{count} day ago | {count} days ago",
-    "childMeta": "Child · {when}"
+    "child": "Child",
+    "assisted": "Adult assisted"
   },
   "goal": {
     "set": "Set as goal",

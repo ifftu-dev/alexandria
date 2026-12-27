@@ -148,7 +148,8 @@ test('Bloom steps replace the goal ring on Home and Goals, keeping the skill cou
 for (const [surface, viewport] of SURFACES) {
   test(`goal path steps open their skill from Home and Goals on ${surface}`, async ({ page }) => {
     await open(page, '/home', { viewport })
-    await page.getByRole('button', { name: /Front-end developer/ }).click()
+    const goals = page.getByTestId('home-widget-upcoming_deadlines')
+    await goals.getByRole('button', { name: /Front-end developer/ }).click()
     const dialog = page.getByRole('dialog')
     await expect(dialog.getByRole('heading', { name: 'Front-end developer' })).toBeVisible()
     const skill = page.getByRole('link', { name: 'TypeScript', exact: true })
@@ -161,9 +162,9 @@ for (const [surface, viewport] of SURFACES) {
     await expect(page.getByRole('heading', { name: 'TypeScript', exact: true })).toBeVisible()
 
     await page.goBack()
-    await expect(page.getByRole('button', { name: /Front-end developer/ })).toBeVisible()
+    await expect(goals.getByRole('button', { name: /Front-end developer/ })).toBeVisible()
     await expect(dialog).toBeHidden()
-    await page.getByRole('button', { name: /Data engineer/ }).click()
+    await goals.getByRole('button', { name: /Data engineer/ }).click()
     await dialog.getByRole('link', { name: 'Sorting algorithms', exact: true }).click()
     await expect(page).toHaveURL(/#\/learn\/course-sorting(?:\?|$)/)
     await expect(dialog).toBeHidden()

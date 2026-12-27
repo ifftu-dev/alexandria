@@ -64,7 +64,7 @@
   },
   "docs": {
     "back": "Volver a plugins",
-    "fallbackName": "Plugin",
+    "fallbackName": "Complemento",
     "by": "de {name}",
     "donate": "Apoyar al creador",
     "noReadme": "Este plugin no incluye una guía.",

@@ -18,11 +18,11 @@
     "allCleared": "Estás listo para cada paso 🎉",
     "viewPath": "Ver camino",
     "hidePath": "Ocultar camino",
-    "addGoal": "Add a goal",
+    "addGoal": "Añadir una meta",
     "editGoals": "Editar metas",
     "updateKnown": "Actualizar lo que sabes",
-    "skillsClaimed": "Added {count} skill | Added {count} skills",
-    "done": "Done",
+    "skillsClaimed": "Se añadió {count} habilidad | Se añadieron {count} habilidades",
+    "done": "Hecho",
     "goalRemoved": "Se quitó «{label}» de tus metas.",
     "goalSkill": "Habilidad objetivo: {name}",
     "goalSkillMore": "Habilidades objetivo: {name} +{count}"
@@ -44,6 +44,8 @@
     "matched": "coincide con «{term}»",
     "noMatchingSkills": "No se encontraron habilidades coincidentes: prueba con otra descripción.",
     "addAsGoal": "Añadir {count} habilidad como meta | Añadir {count} habilidades como meta",
+    "learningGoal": "Meta de aprendizaje",
+    "goalPlaceholder": "Describe lo que quieres aprender…",
     "noTemplates": "No hay opciones de objetivos en esta categoría. Prueba otra categoría o describe un objetivo de aprendizaje."
   },
   "badge": {

@@ -2,7 +2,7 @@
   "pageLoadFailed": "无法加载此页面。请重试。",
   "app": {
     "locking": "正在锁定…",
-    "lockFailed": "清理未能完成。您的私人内容已隐藏。请重试以完成锁定，然后才能解锁个人资料。",
+    "lockFailed": "清理未能完成。你的私人内容已隐藏。请重试以完成锁定，然后才能解锁个人资料。",
     "name": "Alexandria",
     "initializing": "正在初始化…",
     "tagline": "我在，因为我们同在",
@@ -10,9 +10,9 @@
     "startupFailed": "Alexandria 未能完成启动。",
     "startupErrors": {
       "timeout": "启动耗时过长。请重试，如果问题持续出现，请重启 Alexandria。",
-      "profileBootstrapFailed": "Alexandria 无法打开您的本地个人资料。请重试或重启 Alexandria。",
+      "profileBootstrapFailed": "Alexandria 无法打开你的本地个人资料。请重试或重启 Alexandria。",
       "navigationFailed": "Alexandria 无法打开启动界面。请重试。",
-      "hydrationFailed": "Alexandria 无法加载您保存的设置。请重试或重启 Alexandria。",
+      "hydrationFailed": "Alexandria 无法加载你保存的设置。请重试或重启 Alexandria。",
       "startupFailed": "启动过程被中断。请重试，如果问题持续出现，请重启 Alexandria。"
     }
   },
@@ -35,49 +35,61 @@
     "search": "搜索",
     "loading": "加载中…"
   },
+  "diagnostics": {
+    "enter": "进入诊断模式",
+    "enterTitle": "进入诊断模式？",
+    "enterMessage": "在你退出或锁定此个人资料之前，诊断模式会显示技术工具。",
+    "assessmentWarning": "进行中的测评将先结束。已保存的答案会在支持的情况下保留，正常的作答次数限制和冷却时间仍然适用。诊断模式不会造成扣分。",
+    "active": "诊断模式已开启",
+    "reload": "重新加载",
+    "devtools": "开发者工具",
+    "sentinel": "Sentinel 实时视图",
+    "installCli": "安装命令行工具",
+    "exit": "退出诊断模式"
+  },
   "governanceGenesisImport": {
-    "openImport": "Import trust anchor",
+    "openImport": "导入信任锚点",
     "title": "Import governance trust anchor",
     "subtitle": "Review the locator, retrieve the exact canonical genesis, inspect every trust fact, then explicitly pin it on this device.",
-    "locatorLabel": "Genesis locator",
+    "locatorLabel": "创世定位符",
     "locatorPlaceholder": "alexandria://governance/genesis/…",
-    "locatorHint": "Reviewing a locator does not fetch content or trust a DAO.",
-    "reviewLocator": "Review locator",
-    "locatorFacts": "Locator facts",
-    "daoId": "DAO ID / genesis hash",
-    "contentHash": "Content hash",
-    "sources": "Content-addressed sources",
-    "qr": "Share this locator as a QR code",
-    "retrieveHint": "Retrieval checks the BLAKE3 content hash and every founding signature. It still does not pin the DAO.",
-    "retrieve": "Retrieve and verify",
-    "trustFacts": "Verified founding trust facts",
-    "name": "Name",
-    "scope": "Scope",
-    "rulesHash": "Rules hash",
-    "versions": "Protocol / rules versions",
-    "thresholds": "Committee / receipt / outcome thresholds",
-    "turnout": "Minimum eligible-voter turnout",
-    "approvalRule": "Proposal approval numerator / denominator",
-    "activation": "Consensus chain / epoch / height",
-    "activationTime": "Activation time",
-    "policyVersion": "Qualification policy version",
-    "resolvedFrom": "Retrieved from",
-    "issuers": "Accepted issuers",
-    "evidence": "Accepted assessment evidence",
-    "founders": "Seven founding members and keys",
-    "identityKey": "Identity key",
-    "consensusKey": "Consensus key",
-    "governanceKey": "Governance key",
-    "confirmLabel": "Type the full DAO ID to pin this trust anchor",
-    "confirmHint": "Pinning trusts these exact genesis bytes on this device. Discovery and software updates cannot replace them.",
-    "pin": "Pin trust anchor",
-    "pinned": "The governance trust anchor is now pinned on this device.",
-    "alreadyPinned": "These exact genesis bytes were already pinned on this device.",
-    "canonicalLocator": "Normalized locator (used for retrieval and the QR code)",
-    "coreHash": "Genesis core hash",
-    "envelopeHash": "Signed envelope hash",
-    "retrievedMismatch": "The retrieved genesis does not match the reviewed locator. Review the locator again.",
-    "equivalentAlreadyPinned": "An equivalent copy of this genesis with different signature bytes was already pinned on this device. The stored copy was kept.",
+    "locatorHint": "查看定位符不会获取内容，也不会信任任何社区。",
+    "reviewLocator": "检查定位符",
+    "locatorFacts": "定位符信息",
+    "daoId": "社区 ID / 创世哈希",
+    "contentHash": "内容哈希",
+    "sources": "按内容寻址的来源",
+    "qr": "以二维码分享此定位符",
+    "retrieveHint": "获取时会校验 BLAKE3 内容哈希和每个创始签名。这仍不会固定该社区。",
+    "retrieve": "获取并校验",
+    "trustFacts": "已校验的创始信任信息",
+    "name": "名称",
+    "scope": "范围",
+    "rulesHash": "规则哈希",
+    "versions": "协议 / 规则版本",
+    "thresholds": "委员会 / 回执 / 结果阈值",
+    "turnout": "最低合格投票人投票率",
+    "approvalRule": "提案通过的分子 / 分母",
+    "activation": "共识链 / 纪元 / 区块高度",
+    "activationTime": "生效时间",
+    "policyVersion": "资格策略版本",
+    "resolvedFrom": "获取来源",
+    "issuers": "认可的颁发方",
+    "evidence": "认可的测评证据",
+    "founders": "七位创始成员及其密钥",
+    "identityKey": "身份密钥",
+    "consensusKey": "共识密钥",
+    "governanceKey": "治理密钥",
+    "confirmLabel": "输入完整的社区 ID 以固定此信任锚点",
+    "confirmHint": "固定即表示在此设备上信任这些确切的创世字节。发现机制和软件更新都无法替换它们。",
+    "pin": "固定信任锚点",
+    "pinned": "治理信任锚点已在此设备上固定。",
+    "alreadyPinned": "此设备上已固定这些完全相同的创世字节。",
+    "canonicalLocator": "规范化定位符（用于获取和二维码）",
+    "coreHash": "创世核心哈希",
+    "envelopeHash": "签名信封哈希",
+    "retrievedMismatch": "获取到的创世数据与已检查的定位符不一致。请重新检查定位符。",
+    "equivalentAlreadyPinned": "此设备上已固定一份等效的创世数据（签名字节不同）。已保留现有副本。",
     "defaultNetwork": "默认网络治理",
     "defaultPinned": "已为此个人资料固定",
     "defaultAvailable": "此个人资料可用",
@@ -102,7 +114,7 @@
     "systemHint": "跟随设备的语言设置。"
   },
   "unreviewedBanner": {
-    "message": "此翻译由机器生成，尚未经过校对。发现问题？可在设置中切换回英文。",
+    "message": "机器翻译尚未审核。你可以在设置中切换回英语。",
     "dismiss": "知道了"
   },
   "empty": {
@@ -123,6 +135,11 @@
     "monthPlaceholder": "月",
     "yearPlaceholder": "年"
   },
+  "notFound": {
+    "title": "页面不存在",
+    "body": "此链接可能来自旧版 Alexandria，或地址输入有误。",
+    "goHome": "返回首页"
+  },
   "contentSync": {
     "checking": "正在检查新课程…",
     "added": "{count} 门新课程 | {count} 门新课程",
@@ -138,9 +155,11 @@
     "create": "创造"
   },
   "aiTerms": {
-    "geminiNotice": "Google Gemini API 的条款要求用户年满 18 岁，并且不允许在未满 18 岁的人可能使用的应用中使用。Alexandria 面向各个年龄段的学习者，请确认您的使用符合 Google 的条款。未满 18 岁的学习者无法在这里使用它。"
+    "geminiNotice": "Google Gemini API 的条款要求用户年满 18 岁，并且不允许在未满 18 岁的人可能使用的应用中使用。Alexandria 面向各个年龄段的学习者，请确认你的使用符合 Google 的条款。未满 18 岁的学习者无法在这里使用它。"
   },
   "tour": {
+    "choose": "想先了解哪种模式？",
+    "failed": "无法开始导览，请重试。",
     "title": "了解 Alexandria",
     "skip": "跳过导览",
     "sentinel": {
@@ -177,6 +196,18 @@
       "learnerSearch": {
         "title": "随处查找",
         "body": "在任何地方搜索技能、课程和用户。"
+      },
+      "workspace": {
+        "title": "工作区",
+        "body": "切换课程、目标和班级的私人视图。选择全部学习内容即可再次查看所有项目。"
+      },
+      "learnerLearn": {
+        "title": "学习",
+        "body": "继续上次的学习，浏览课程和教程，或查看已保存的内容。"
+      },
+      "learnerLive": {
+        "title": "实时",
+        "body": "查看即将开始的活动、班级和辅导。"
       },
       "learnerAsk": {
         "title": "提问",

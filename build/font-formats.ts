@@ -1,6 +1,6 @@
 import type { Plugin } from 'vite'
 
-const bundledFontsourceCss = /\/node_modules\/@fontsource\/(?:noto-sans-sc|noto-sans-devanagari|noto-sans-bengali|noto-sans-telugu|noto-nastaliq-urdu)\/\d+\.css$/
+const bundledFontsourceCss = /\/node_modules\/@fontsource\/(?:noto-sans-sc|noto-sans-devanagari|noto-sans-bengali|noto-sans-telugu|noto-nastaliq-urdu|noto-sans-arabic)\/(?:arabic-|bengali-|devanagari-|telugu-)?\d+\.css$/
 
 export function fontsourceWoff2Css(source: string, id: string): string | null {
   if (!bundledFontsourceCss.test(id.replaceAll('\\', '/'))) return null

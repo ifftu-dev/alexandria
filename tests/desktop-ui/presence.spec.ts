@@ -97,7 +97,7 @@ const savedChild = (page: Page, linkId: string) => page.evaluate(id =>
 /** Accepts the offered tour and walks it to the online status stop. */
 async function tourTo(page: Page, stop: RegExp | string): Promise<Locator> {
   await expect(page.getByTestId('tour-layer')).toHaveCount(0)
-  await page.getByTestId('tour-offer-start').click()
+  await page.getByTestId(/^(tour-offer-start|tour-start-learner)$/).click()
   const card = page.getByTestId('tour-card')
   await expect(card).toBeVisible()
   for (let i = 0; i < 10 && !(await card.getByTestId('presence-tour-panel').isVisible()); i++) await page.getByTestId('tour-next').click()
@@ -137,9 +137,9 @@ for (const [size, viewport] of [['desktop', DESKTOP], ['phone', PHONE]] as const
 test('turning the tour down keeps the recommended online status, which Settings still changes', async ({ page }) => {
   await page.setViewportSize(DESKTOP)
   await page.goto('/tests/desktop-ui/?screen=app-layout&call=off&tour=1&covers&started&theme=light&path=/home')
-  await expect(page.getByTestId('tour-offer')).toBeVisible()
+  await expect(page.getByTestId('tour-chooser')).toBeVisible()
   const before = await saved(page)
-  await page.getByTestId('tour-offer-later').click()
+  await page.getByTestId('tour-dismiss').click()
   // Classmates, teachers and family, roughly; never everyone, never an exact time.
   expect(await saved(page)).toEqual(before)
   expect(before).toMatchObject({ audience: 'shared', last_seen: 'roughly', hide_last_seen: 'false' })

@@ -20,7 +20,9 @@
     "children": "Hijos",
     "ask": "Preguntar",
     "opportunities": "Oportunidades",
-    "planner": "Planificador"
+    "planner": "Planificador",
+    "learn": "Aprender",
+    "live": "En vivo"
   },
   "more": {
     "title": "Más",
@@ -28,7 +30,6 @@
     "featured": "Explorar y comunidad",
     "destinations": "Otros destinos",
     "accountAndTools": "Cuenta y herramientas",
-    "customizeHint": "Elige qué destinos permanecen en tu barra de navegación.",
     "customizeAction": "Personalizar navegación",
     "discussionsDesc": "Debates y discusiones entre pares avalados por credenciales.",
     "communityDesc": "Grupos comunitarios, gobernanza y estándares compartidos.",
@@ -57,7 +58,11 @@
     "guardianProgressEmpty": "Aún no se han recibido resúmenes de progreso de los hijos.",
     "guardianAlertsEmpty": "No hay solicitudes de ayuda ni alertas de tutor pendientes.",
     "openAllNotifications": "Abrir todas las notificaciones",
-    "opportunitiesDesc": "Vacantes que abriste y la brecha hasta cada una."
+    "opportunitiesDesc": "Vacantes que abriste y la brecha hasta cada una.",
+    "learnDesc": "Tus cursos, tutoriales y material guardado.",
+    "liveDesc": "Llamadas en vivo, clases y tutorías.",
+    "find": "Buscar un destino",
+    "noMatches": "Sin resultados"
   },
   "goalsBar": {
     "openSkills": "Abrir Habilidades y mapa",
@@ -123,6 +128,7 @@
     "mySkills": "Mis habilidades",
     "myReputation": "Mi reputación",
     "sentinel": "Sentinel",
+    "activityLog": "Registro de actividad",
     "community": "Comunidad",
     "settings": "Ajustes",
     "helpSafety": "Ayuda y seguridad",
@@ -135,5 +141,27 @@
     "tutoring": "Tutoría",
     "classes": "Clases",
     "skills": "Habilidades"
+  },
+  "learn": {
+    "mine": "Mi aprendizaje",
+    "saved": "Guardado",
+    "practiceTitle": "Práctica",
+    "practiceDesc": "Preguntas de repaso, tarjetas y tus notas.",
+    "allTitle": "Todo tu aprendizaje",
+    "allDesc": "Cursos terminados, credenciales y progreso.",
+    "liveTitle": "Estudiar en compañía",
+    "liveDesc": "Clases y sesiones de tutoría.",
+    "savedEmptyTitle": "Aún no hay nada guardado",
+    "savedEmptyBody": "Las notas y preguntas que guardes en una lección aparecen aquí.",
+    "notes": "Notas",
+    "fromChats": "De tus chats"
+  },
+  "live": {
+    "upcoming": "Próximamente",
+    "now": "Ahora mismo",
+    "planned": "Sesiones planificadas",
+    "emptyTitle": "No hay nada próximo",
+    "emptyBody": "Las llamadas abiertas, entrevistas y sesiones planificadas aparecen aquí.",
+    "join": "Unirse con una invitación"
   }
 }

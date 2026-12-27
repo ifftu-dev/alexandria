@@ -18,11 +18,11 @@
     "allCleared": "Vous êtes prêt pour chaque étape 🎉",
     "viewPath": "Voir le parcours",
     "hidePath": "Masquer le parcours",
-    "addGoal": "Add a goal",
+    "addGoal": "Ajouter un objectif",
     "editGoals": "Modifier les objectifs",
     "updateKnown": "Mettre à jour ce que vous savez",
-    "skillsClaimed": "Added {count} skill | Added {count} skills",
-    "done": "Done",
+    "skillsClaimed": "Ajout de {count} compétence | Ajout de {count} compétences",
+    "done": "Terminé",
     "goalRemoved": "« {label} » a été retiré de vos objectifs.",
     "goalSkill": "Compétence visée : {name}",
     "goalSkillMore": "Compétences visées : {name} +{count}"
@@ -44,6 +44,8 @@
     "matched": "correspond à « {term} »",
     "noMatchingSkills": "Aucune compétence correspondante trouvée — essayez une autre description.",
     "addAsGoal": "Ajouter {count} compétence comme objectif | Ajouter {count} compétences comme objectif",
+    "learningGoal": "Objectif d’apprentissage",
+    "goalPlaceholder": "Décrivez ce que vous voulez apprendre…",
     "noTemplates": "Aucun objectif n’est disponible dans cette catégorie. Essayez une autre catégorie ou décrivez un objectif d’apprentissage."
   },
   "badge": {

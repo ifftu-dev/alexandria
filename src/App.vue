@@ -314,7 +314,7 @@ onUnmounted(() => {
 
 <template>
   <SkillAtlasHost />
-  <AppOpening :ready="ready || showLockScreen" />
+  <AppOpening :ready="ready || showLockScreen" :failed="!ready && !showLockScreen && startupErrorCode !== null" />
   <AppLockScreen v-if="showLockScreen" :state="lockState === 'failed' ? 'failed' : 'locking'" @retry="retryLock" />
   <AppStartupStatus
     v-else-if="!ready"

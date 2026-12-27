@@ -35,49 +35,61 @@
     "search": "تلاش کریں",
     "loading": "لوڈ ہو رہا ہے…"
   },
+  "diagnostics": {
+    "enter": "ڈائیگنوسٹکس کھولیں",
+    "enterTitle": "ڈائیگنوسٹکس میں داخل ہوں؟",
+    "enterMessage": "ڈائیگنوسٹکس آپ کے باہر نکلنے یا اس پروفائل کو لاک کرنے تک تکنیکی ٹولز ظاہر کرتا ہے۔",
+    "assessmentWarning": "آپ کی فعال تشخیص پہلے ختم ہو جائے گی۔ جہاں ممکن ہو محفوظ جوابات برقرار رہیں گے، اور کوششوں کی عام حدیں اور انتظار کے وقفے لاگو رہیں گے۔ ڈائیگنوسٹکس سے کوئی جرمانہ نہیں ہوتا۔",
+    "active": "ڈائیگنوسٹکس فعال ہے",
+    "reload": "دوبارہ لوڈ کریں",
+    "devtools": "ڈیولپر ٹولز",
+    "sentinel": "Sentinel لائیو ویو",
+    "installCli": "CLI انسٹال کریں",
+    "exit": "ڈائیگنوسٹکس سے باہر نکلیں"
+  },
   "governanceGenesisImport": {
-    "openImport": "Import trust anchor",
-    "title": "Import governance trust anchor",
-    "subtitle": "Review the locator, retrieve the exact canonical genesis, inspect every trust fact, then explicitly pin it on this device.",
-    "locatorLabel": "Genesis locator",
+    "openImport": "ٹرسٹ اینکر درآمد کریں",
+    "title": "گورننس ٹرسٹ اینکرز",
+    "subtitle": "نیٹ ورک کی تصدیق شدہ بنیادی دستاویز دیکھیں، یا کسی دوسری کمیونٹی کا جینیسس لوکیٹر جائزہ لیں۔",
+    "locatorLabel": "جینیسس لوکیٹر",
     "locatorPlaceholder": "alexandria://governance/genesis/…",
-    "locatorHint": "Reviewing a locator does not fetch content or trust a DAO.",
-    "reviewLocator": "Review locator",
-    "locatorFacts": "Locator facts",
-    "daoId": "DAO ID / genesis hash",
-    "contentHash": "Content hash",
-    "sources": "Content-addressed sources",
-    "qr": "Share this locator as a QR code",
-    "retrieveHint": "Retrieval checks the BLAKE3 content hash and every founding signature. It still does not pin the DAO.",
-    "retrieve": "Retrieve and verify",
-    "trustFacts": "Verified founding trust facts",
-    "name": "Name",
-    "scope": "Scope",
-    "rulesHash": "Rules hash",
-    "versions": "Protocol / rules versions",
-    "thresholds": "Committee / receipt / outcome thresholds",
-    "turnout": "Minimum eligible-voter turnout",
-    "approvalRule": "Proposal approval numerator / denominator",
-    "activation": "Consensus chain / epoch / height",
-    "activationTime": "Activation time",
-    "policyVersion": "Qualification policy version",
-    "resolvedFrom": "Retrieved from",
-    "issuers": "Accepted issuers",
-    "evidence": "Accepted assessment evidence",
-    "founders": "Seven founding members and keys",
-    "identityKey": "Identity key",
-    "consensusKey": "Consensus key",
-    "governanceKey": "Governance key",
-    "confirmLabel": "Type the full DAO ID to pin this trust anchor",
-    "confirmHint": "Pinning trusts these exact genesis bytes on this device. Discovery and software updates cannot replace them.",
-    "pin": "Pin trust anchor",
-    "pinned": "The governance trust anchor is now pinned on this device.",
-    "alreadyPinned": "These exact genesis bytes were already pinned on this device.",
-    "canonicalLocator": "Normalized locator (used for retrieval and the QR code)",
-    "coreHash": "Genesis core hash",
-    "envelopeHash": "Signed envelope hash",
-    "retrievedMismatch": "The retrieved genesis does not match the reviewed locator. Review the locator again.",
-    "equivalentAlreadyPinned": "An equivalent copy of this genesis with different signature bytes was already pinned on this device. The stored copy was kept.",
+    "locatorHint": "لوکیٹر کا جائزہ لینے سے مواد حاصل نہیں ہوتا اور نہ کسی DAO پر اعتماد ہوتا ہے۔",
+    "reviewLocator": "لوکیٹر کا جائزہ لیں",
+    "locatorFacts": "لوکیٹر کی تفصیلات",
+    "daoId": "DAO ID / جینیسس ہیش",
+    "contentHash": "مواد کا ہیش",
+    "sources": "مواد کے پتے سے ملنے والے ذرائع",
+    "qr": "اس لوکیٹر کو QR کوڈ کے طور پر شیئر کریں",
+    "retrieveHint": "بازیابی BLAKE3 مواد کے ہیش اور ہر بانی دستخط کی جانچ کرتی ہے۔ پھر بھی یہ DAO کو پن نہیں کرتی۔",
+    "retrieve": "بازیاب کریں اور تصدیق کریں",
+    "trustFacts": "تصدیق شدہ بنیادی اعتماد کے حقائق",
+    "name": "نام",
+    "scope": "دائرہ کار",
+    "rulesHash": "قواعد کا ہیش",
+    "versions": "پروٹوکول / قواعد کے ورژن",
+    "thresholds": "کمیٹی / رسید / نتیجے کی حدیں",
+    "turnout": "اہل ووٹرز کی کم از کم شرکت",
+    "approvalRule": "تجویز کی منظوری کا عددی صورت / مخرج",
+    "activation": "اتفاق رائے چین / ایپوک / اونچائی",
+    "activationTime": "فعال ہونے کا وقت",
+    "policyVersion": "اہلیت کی پالیسی کا ورژن",
+    "resolvedFrom": "یہاں سے بازیاب ہوا",
+    "issuers": "قبول شدہ جاری کنندگان",
+    "evidence": "قبول شدہ تشخیصی ثبوت",
+    "founders": "سات بانی ارکان اور ان کی کلیدیں",
+    "identityKey": "شناختی کلید",
+    "consensusKey": "اتفاق رائے کی کلید",
+    "governanceKey": "گورننس کلید",
+    "confirmLabel": "اس ٹرسٹ اینکر کو پن کرنے کے لیے DAO ID مکمل لکھیں",
+    "confirmHint": "پن کرنے سے اس آلے پر یہی جینیسس بائٹس قابلِ اعتماد ہو جاتی ہیں۔ دریافت اور سافٹ ویئر اپ ڈیٹس انہیں تبدیل نہیں کر سکتیں۔",
+    "pin": "ٹرسٹ اینکر پن کریں",
+    "pinned": "گورننس ٹرسٹ اینکر اب اس آلے پر پن ہو چکا ہے۔",
+    "alreadyPinned": "یہی جینیسس بائٹس پہلے سے اس آلے پر پن ہیں۔",
+    "canonicalLocator": "معیاری لوکیٹر (بازیابی اور QR کوڈ کے لیے استعمال)",
+    "coreHash": "جینیسس کور ہیش",
+    "envelopeHash": "دستخط شدہ لفافے کا ہیش",
+    "retrievedMismatch": "بازیاب شدہ جینیسس جائزہ شدہ لوکیٹر سے مطابقت نہیں رکھتا۔ لوکیٹر کا دوبارہ جائزہ لیں۔",
+    "equivalentAlreadyPinned": "اسی جینیسس کی مختلف دستخطی بائٹس والی ایک مساوی نقل اس آلے پر پہلے سے پن ہے۔ محفوظ شدہ نقل برقرار رکھی گئی۔",
     "defaultNetwork": "ڈیفالٹ نیٹ ورک کی حکمرانی",
     "defaultPinned": "اس پروفائل کے لیے پن کیا گیا",
     "defaultAvailable": "اس پروفائل کے لیے دستیاب",
@@ -102,8 +114,8 @@
     "systemHint": "اپنے آلے کی زبان کی پیروی کریں۔"
   },
   "unreviewedBanner": {
-    "message": "یہ ترجمہ مشین سے تیار کیا گیا ہے اور ابھی اس کا جائزہ نہیں لیا گیا۔ کچھ غلط لگ رہا ہے؟ آپ ترتیبات میں واپس انگریزی پر جا سکتے ہیں۔",
-    "dismiss": "سمجھ گیا"
+    "message": "اس مشینی ترجمے کی جانچ ابھی باقی ہے۔ ترتیبات میں دوبارہ انگریزی منتخب کر سکتے ہیں۔",
+    "dismiss": "ٹھیک ہے"
   },
   "empty": {
     "title": "یہاں ابھی کچھ نہیں"
@@ -123,6 +135,11 @@
     "monthPlaceholder": "مہینہ",
     "yearPlaceholder": "سال"
   },
+  "notFound": {
+    "title": "یہ صفحہ موجود نہیں",
+    "body": "یہ لنک Alexandria کے پرانے ورژن سے آیا ہو سکتا ہے، یا پتہ غلط لکھا گیا ہو۔",
+    "goHome": "ہوم پر جائیں"
+  },
   "contentSync": {
     "checking": "نئے کورسز دیکھے جا رہے ہیں…",
     "added": "{count} نیا کورس | {count} نئے کورسز",
@@ -141,6 +158,8 @@
     "geminiNotice": "Google کی Gemini API کی شرائط 18 سال یا اس سے زیادہ عمر کے صارفین کے لیے ہیں اور ایسی ایپس میں اس کے استعمال کی اجازت نہیں دیتیں جنہیں 18 سال سے کم عمر لوگ استعمال کر سکتے ہوں۔ Alexandria ہر عمر کے سیکھنے والے استعمال کرتے ہیں، اس لیے تصدیق کر لیں کہ آپ کا استعمال Google کی شرائط کے مطابق ہے۔ 18 سال سے کم عمر سیکھنے والے اسے یہاں استعمال نہیں کر سکتے۔"
   },
   "tour": {
+    "choose": "آپ پہلے کون سا موڈ دیکھنا چاہیں گے؟",
+    "failed": "دورہ شروع نہیں ہو سکا۔ دوبارہ کوشش کریں۔",
     "title": "Alexandria کیسے کام کرتا ہے",
     "skip": "چھوڑیں",
     "sentinel": {
@@ -177,6 +196,18 @@
       "learnerSearch": {
         "title": "کچھ بھی تلاش کریں",
         "body": "کہیں سے بھی مہارتیں، کورس اور لوگ تلاش کریں۔"
+      },
+      "workspace": {
+        "title": "کام کی جگہیں",
+        "body": "اپنے کورسز، اہداف اور کلاسوں کے نجی مناظر بدلیں۔ دوبارہ سب دیکھنے کے لیے مکمل فہرست منتخب کریں۔"
+      },
+      "learnerLearn": {
+        "title": "سیکھیں",
+        "body": "سبق جاری رکھیں، کورسز اور ٹیوٹوریلز تلاش کریں یا محفوظ مواد دیکھیں۔"
+      },
+      "learnerLive": {
+        "title": "لائیو",
+        "body": "آنے والے سیشن، کلاسیں اور ٹیوشن دیکھیں۔"
       },
       "learnerAsk": {
         "title": "پوچھیں",

@@ -110,6 +110,8 @@ export function animateMotion(element: Element, frames: Keyframe[], duration: Mo
   initMotion()
   owners.get(element)?.cancel()
   if (mode.value !== 'full' || document.hidden || !element.animate) return () => {}
+  // A page restored from history is shown as it was (`useHistoryRestore`).
+  if (document.documentElement.dataset.historyRestore !== undefined) return () => {}
   const easing = cssToken('--ease-settle') || 'ease-out'
   const animation = element.animate(frames, { duration: Math.min(motionDuration(duration), 1200), easing })
   owners.set(element, animation)

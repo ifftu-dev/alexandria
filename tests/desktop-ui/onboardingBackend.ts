@@ -1,7 +1,7 @@
 // The IPC the onboarding and wallet-picker screens use beyond the fixture's
 // basics: peers for the sky, wallet creation, the goal catalogue, skills and
 // the `learner.targets` setting. `?peers=N` connects N peers; `?existing=many`
-// lists three wallets, one of them a child's.
+// lists three wallets, one of them a child's, and `?existing=crowd` lists twelve.
 import type { GoalTemplate, SkillInfo, SkillSuggestion, SubjectInfo } from '@/types'
 
 const params = new URLSearchParams(location.search)
@@ -74,6 +74,11 @@ export function onboardingCommand(command: string, args: Record<string, unknown>
           wallet('81c0d4e9a7f21b36', 'Dev Mehta', 60 * 26),
           wallet('c47e19a0d2b8f563', 'Mira', 60 * 24 * 3, { local_child: true, unlock_mode: 'age_appropriate_pin', avatar: { kind: 'emoji', value: '🦊' } }),
         ] }
+      }
+      if (params.get('existing') === 'crowd') {
+        // Most recently opened first, as the backend sends them. Two share a name.
+        const names = ['River', 'Juniper', 'Ash', 'Zoë', 'Fern', 'Cedar', 'Juniper', 'Sage', 'Clover', 'Pip', 'Robin', 'Indigo']
+        return { value: names.map((name, i) => wallet(`3f9a2c71be04${(0xa1b0 + i).toString(16)}`, name, i * 60)) }
       }
       return undefined
     // `taken_name` belongs to somebody else; `offline_name` cannot be checked.

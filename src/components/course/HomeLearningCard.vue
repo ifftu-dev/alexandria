@@ -74,8 +74,10 @@ const enrolledOn = computed(() => {
   text-decoration: none;
   --press-scale: 0.985;
 }
-.home-card:hover {
-  border-color: color-mix(in srgb, var(--app-primary) 35%, var(--app-border));
+@media (hover: hover) {
+  .home-card:hover {
+    border-color: color-mix(in srgb, var(--app-primary) 35%, var(--app-border));
+  }
 }
 /* WebKit drops :active when a press lands on a clipped child; these hold no controls. */
 .home-card__cover { pointer-events: none; }
@@ -105,7 +107,9 @@ const enrolledOn = computed(() => {
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-.home-card:hover .home-card__title { color: var(--app-primary-ink); }
+@media (hover: hover) {
+  .home-card:hover .home-card__title { color: var(--app-primary-ink); }
+}
 .home-card__meta {
   font-size: 0.75rem;
   color: var(--app-muted-foreground);

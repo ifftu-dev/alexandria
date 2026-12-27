@@ -78,7 +78,7 @@ const offers = computed(() =>
     (o) => !bindings.value.some((b) => b.course_id === o.course_id && b.element_id === o.element_id),
   ),
 )
-const title = computed(() => chat.thread.value?.title || t('chat.panel.title'))
+const title = computed(() => chat.thread.value?.title || t(props.variant === 'sheet' ? 'nav.primary.ask' : 'chat.panel.title'))
 const subview = computed(() => chat.showHistory.value || chat.showMemory.value || chat.showSaved.value)
 const moreOpen = ref(false)
 function show(view: 'history' | 'memory' | 'saved') {

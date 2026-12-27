@@ -24,6 +24,7 @@ import { AppButton, AppInput, AppTextarea, AppModal, AppAlert, AppSwitch } from 
 import AutomationPanel from '@/components/settings/AutomationPanel.vue'
 import PersonalizationSection from '@/components/settings/PersonalizationSection.vue'
 import ProfileAvatar from '@/components/profile/ProfileAvatar.vue'
+import ProfilePictureEditor from '@/components/profile/ProfilePictureEditor.vue'
 import DeveloperSeedsPanel from '@/components/settings/DeveloperSeedsPanel.vue'
 import AdvancedSettingsPanel from '@/components/settings/AdvancedSettingsPanel.vue'
 import PersonhoodLabPanel from '@/components/settings/PersonhoodLabPanel.vue'
@@ -44,14 +45,13 @@ import type { SettingsSectionId } from '@/composables/useSettingsModal'
 import type { Identity, PluginSettingsIndexEntry, SeedCatalog } from '@/types'
 import { matchesAllTerms, searchPlugins, searchTerms, type PluginSearchResult } from '@/utils/settingsSearch'
 import { pluginMonogram, pluginThumbGradient } from '@/utils/pluginThumb'
-import { generateAvatarSeed } from '@/utils/profileAvatar'
 import { errorMessage } from '@/utils/errorMessage'
 
 const { t } = useI18n()
 const presenceMine = usePresence().mine
 const { invoke } = useLocalApi()
 const { identity, lockVault: authLock, exportMnemonic: authExport, refreshProfile } = useAuth()
-const { activeProfileId, activeProfile, profiles, setProfileAvatar, deleteProfile } = useProfiles()
+const { activeProfileId, activeProfile, profiles, deleteProfile } = useProfiles()
 const { status: p2pStatus, refreshStatus: refreshP2pStatus } = useP2P()
 const {
   tier: hubTier,
@@ -564,20 +564,6 @@ async function lockWallet() {
   }
 }
 
-const shufflingAvatar = ref(false)
-async function shuffleProfileAvatar() {
-  if (!activeProfileId.value || shufflingAvatar.value) return
-  shufflingAvatar.value = true
-  try {
-    await setProfileAvatar(activeProfileId.value, {
-      kind: 'folio',
-      value: { seed: generateAvatarSeed() },
-    })
-  } finally {
-    shufflingAvatar.value = false
-  }
-}
-
 // Auth-gated vault deletion from Settings → Advanced.
 const showDeleteVaultModal = ref(false)
 const deleteVaultPassword = ref('')
@@ -893,7 +879,7 @@ function onSectionClick(s: SectionMeta) {
                   <div>
                     <h4 class="settings-group-title">{{ $t('settings.profile.title') }}</h4>
                     <div class="space-y-4">
-                      <div v-if="activeProfile" class="flex items-center gap-4">
+                      <div v-if="activeProfile" class="flex items-center gap-4 max-sm:flex-wrap">
                         <ProfileAvatar
                           :avatar="activeProfile.avatar"
                           :fallback-name="displayName || activeProfile.display_name"
@@ -905,9 +891,9 @@ function onSectionClick(s: SectionMeta) {
                           <div class="text-sm font-medium text-foreground">{{ $t('settings.profile.avatarLabel') }}</div>
                           <p class="text-xs text-muted-foreground">{{ $t('settings.profile.avatarHint') }}</p>
                         </div>
-                        <AppButton size="sm" variant="outline" :loading="shufflingAvatar" @click="shuffleProfileAvatar">
-                          {{ $t('settings.profile.shuffleAvatar') }}
-                        </AppButton>
+                        <div class="flex flex-wrap items-center gap-2 max-sm:w-full sm:justify-end">
+                          <ProfilePictureEditor :shuffle-label="$t('settings.profile.shuffleAvatar')" />
+                        </div>
                       </div>
                       <div>
                         <label class="label text-xs text-muted-foreground">{{ $t('settings.profile.usernameLabel') }}</label>

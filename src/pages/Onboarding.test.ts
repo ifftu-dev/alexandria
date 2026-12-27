@@ -54,19 +54,65 @@ beforeEach(() => {
 })
 afterEach(() => { w.unmount(); vi.useRealTimers(); vi.unstubAllGlobals() })
 
-it('never makes a username from the name, and looks up only what was typed as one', async () => {
+const usernameField = () => w.get<HTMLInputElement>('.onb-username').element.value
+
+it('suggests a username from the first name, and looks it up only once the name is finished', async () => {
   await begin('create')
-  await w.get('.onb-name').setValue('Asha Rao')
+  await w.get('.onb-name').setValue('Zo')
+  const digits = usernameField().replace('zo', '')
+  await w.get('.onb-name').setValue('Zoë Rao')
+  expect(usernameField()).toBe(`zoe${digits}`)
   await vi.advanceTimersByTimeAsync(1000)
-  expect((w.get('.onb-username').element as HTMLInputElement).value).toBe('')
   expect(api.invoke).not.toHaveBeenCalled()
   expect(w.text()).toContain('This is how people find you')
+  await w.get('.onb-name').trigger('blur')
+  await w.get('.onb-name').trigger('blur')
+  await flushPromises()
+  expect(api.invoke.mock.calls).toEqual([['check_username_availability', { username: `zoe${digits}` }]])
+  expect(w.find('.onb-state--available').exists()).toBe(true)
+})
+
+it('keeps the username somebody typed or cleared when the name changes', async () => {
+  await begin('create')
+  await w.get('.onb-name').setValue('Asha')
+  await w.get('.onb-username').setValue('night_owl')
+  await vi.advanceTimersByTimeAsync(500)
+  expect(api.invoke.mock.calls).toEqual([['check_username_availability', { username: 'night_owl' }]])
+  await w.get('.onb-name').setValue('Asha Rao')
+  expect(usernameField()).toBe('night_owl')
   await fillYou('')
+  await w.get('.onb-name').setValue('Asha R')
+  expect(usernameField()).toBe('')
   await next()
   expect(w.text()).toContain(en.onboarding.errors.usernameInvalid)
+})
+
+it('looks up a suggestion accepted without leaving the name field, and comes back if it is taken', async () => {
+  await begin('create')
+  const [day, month, year] = w.findAll('.bd-input')
+  await day!.setValue('08'); await month!.setValue('03'); await year!.setValue('1994')
+  await w.get('.onb-name').setValue('Asha Rao')
+  const suggested = usernameField()
+  api.invoke.mockReset()
+  api.invoke.mockResolvedValue({ available: false, authoritative: true })
+  await next()
+  expect(api.invoke.mock.calls).toEqual([['check_username_availability', { username: suggested }]])
+  await next()
+  await fillPasswords()
+  await next()
+  expect(api.create).not.toHaveBeenCalled()
+  expect(w.text()).toContain(en.onboarding.errors.usernameTaken)
   await w.get('.onb-username').setValue('asha_rao')
-  await vi.advanceTimersByTimeAsync(500)
-  expect(api.invoke.mock.calls).toEqual([['check_username_availability', { username: 'asha_rao' }]])
+  expect(w.text()).not.toContain(en.onboarding.errors.usernameTaken)
+})
+
+it('leaves the username to somebody restoring, who already has one', async () => {
+  await begin('restore')
+  await w.get('.onb-name').setValue('Asha Rao')
+  await w.get('.onb-name').trigger('blur')
+  await flushPromises()
+  expect(usernameField()).toBe('')
+  expect(api.invoke).not.toHaveBeenCalled()
 })
 
 it('drops a slow reply for an earlier username and says when it could not check', async () => {
@@ -120,4 +166,79 @@ it('restores past the look in one tap, without writing a look, and reports biome
   expect(api.restore).toHaveBeenCalledOnce()
   expect(api.persistLook).not.toHaveBeenCalled()
   expect(w.get('[data-biometric]').text()).toBe(en.onboarding.biometric.enabledSecure)
+})
+
+async function openMaker() {
+  await w.get('[data-personalise]').trigger('click')
+  await flushPromises()
+  return (selector: string) => document.querySelector<HTMLElement>(`[role="dialog"] ${selector}`)!
+}
+async function choose(dialog: (selector: string) => HTMLElement, label: string) {
+  dialog(`[aria-label="${label}"]`).click()
+  await flushPromises()
+}
+const pictures = () => w.findAll<HTMLInputElement>('input[name="onb-picture"]').map(input => input.element)
+
+it.each(['create', 'restore'] as const)('saves the character somebody made with a new wallet (%s)', async (mode) => {
+  await begin(mode)
+  await fillYou('asha_rao', '2016')
+  await next()
+  expect(pictures()).toHaveLength(4)
+  const dialog = await openMaker()
+  await choose(dialog, 'Owl')
+  await choose(dialog, 'Moss')
+  await choose(dialog, 'Blue')
+  dialog('input[name$="-touch"][value="3"]').click()
+  dialog('[data-use-picture]').click()
+  await flushPromises()
+  expect(pictures().filter(input => input.checked).map(input => input.value)).toEqual(['char-v1-1-4-2-3'])
+  await next()
+  if (mode === 'restore') await w.get('.onb-phrase').setValue(Array.from({ length: 12 }, () => 'orbit').join(' '))
+  await fillPasswords()
+  await next()
+  const saved = mode === 'create' ? api.create.mock.calls[0]?.[3] : api.restore.mock.calls[0]?.[4]
+  expect(saved).toEqual({ kind: 'folio', value: { seed: 'char-v1-1-4-2-3' } })
+})
+
+it('drops an unfinished character when the maker is closed', async () => {
+  await begin('create')
+  await fillYou()
+  await next()
+  const before = pictures().map(input => [input.value, input.checked])
+  const dialog = await openMaker()
+  dialog('[data-surprise]').click()
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+  await flushPromises()
+  expect(pictures().map(input => [input.value, input.checked])).toEqual(before)
+})
+
+it('still offers Folio artwork, and keeps the chosen one while more are drawn', async () => {
+  await begin('create')
+  await fillYou()
+  await next()
+  const dialog = await openMaker()
+  dialog('[data-tab="folio"]').click()
+  await flushPromises()
+  await choose(dialog, 'Picture 3')
+  const chosen = () => dialog('input[name$="-folio"]:checked') as HTMLInputElement
+  const seed = chosen().value
+  expect(seed).toMatch(/^ax-[0-9a-f]{16}$/)
+  dialog('[data-more-folios]').click()
+  await flushPromises()
+  expect(chosen().value).toBe(seed)
+  dialog('[data-use-picture]').click()
+  await flushPromises()
+  await next(); await fillPasswords(); await next()
+  expect(api.create.mock.calls[0]?.[3]).toEqual({ kind: 'folio', value: { seed } })
+})
+
+it('draws more Folio pictures beside the chosen one without opening the maker', async () => {
+  await begin('create')
+  await fillYou()
+  await next()
+  const chosen = pictures().find(input => input.checked)!.value
+  await w.get(`[aria-label="${en.onboarding.look.more}"]`).trigger('click')
+  expect(document.querySelector('[role="dialog"]')).toBeNull()
+  expect(pictures().find(input => input.checked)!.value).toBe(chosen)
+  expect(pictures().slice(1).every(input => /^ax-[0-9a-f]{16}$/.test(input.value))).toBe(true)
 })

@@ -10,6 +10,7 @@ import { useInterviews } from '@/composables/useInterviews'
 import { usePlatform } from '@/composables/usePlatform'
 import { useMode } from '@/composables/useMode'
 import { useSettings, useSetting } from '@/composables/useSettings'
+import { useHistoryRestore } from '@/composables/useHistoryRestore'
 import { useSettleIn } from '@/composables/useMotion'
 import { startPresence } from '@/composables/usePresence'
 import AppSidebar from '@/components/layout/AppSidebar.vue'
@@ -55,6 +56,7 @@ const phoneSearchAsk = computed(() =>
 )
 const routeContent = ref<HTMLElement | null>(null)
 const settleRoute = useSettleIn()
+useHistoryRestore()
 watch(() => route.path, () => {
   // Persistent media and assessment surfaces own their state and presentation.
   settleRoute(isImmersiveRoute.value ? null : routeContent.value)

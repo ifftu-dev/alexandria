@@ -20,7 +20,9 @@
     "tutoring": "Tutoring",
     "ask": "Ask",
     "opportunities": "Opportunities",
-    "planner": "Planner"
+    "planner": "Planner",
+    "learn": "Learn",
+    "live": "Live"
   },
   "more": {
     "title": "More",
@@ -28,7 +30,6 @@
     "featured": "Explore & Community",
     "destinations": "Other destinations",
     "accountAndTools": "Account & Tools",
-    "customizeHint": "Choose which destinations stay in your navigation bar.",
     "customizeAction": "Customize navigation",
     "discussionsDesc": "Credential-qualified peer discussions and debates.",
     "communityDesc": "Community groups, governance, and shared standards.",
@@ -57,7 +58,11 @@
     "guardianAlertsEmpty": "No pending help requests or guardian alerts.",
     "openAllNotifications": "Open all notifications",
     "hiddenSidebarTitle": "More destinations",
-    "opportunitiesDesc": "Openings you opened, and the gap to each."
+    "opportunitiesDesc": "Openings you opened, and the gap to each.",
+    "learnDesc": "Your courses, tutorials, and saved material.",
+    "liveDesc": "Live calls, classes, and tutoring.",
+    "find": "Find a destination",
+    "noMatches": "No matches"
   },
   "goalsBar": {
     "openSkills": "Open Skills & Graph",
@@ -136,5 +141,27 @@
     "tutoring": "Tutoring",
     "classes": "Classes",
     "skills": "Skills"
+  },
+  "learn": {
+    "mine": "My learning",
+    "saved": "Saved",
+    "practiceTitle": "Practice",
+    "practiceDesc": "Recall questions, flashcards, and your notes.",
+    "allTitle": "All your learning",
+    "allDesc": "Finished courses, credentials, and progress.",
+    "liveTitle": "Study together",
+    "liveDesc": "Classes and tutoring sessions.",
+    "savedEmptyTitle": "Nothing saved yet",
+    "savedEmptyBody": "Notes and questions you save in a lesson appear here.",
+    "notes": "Notes",
+    "fromChats": "From your chats"
+  },
+  "live": {
+    "upcoming": "Upcoming",
+    "now": "Happening now",
+    "planned": "Planned sessions",
+    "emptyTitle": "Nothing coming up",
+    "emptyBody": "Open calls, interviews, and planned sessions appear here.",
+    "join": "Join with an invite"
   }
 }

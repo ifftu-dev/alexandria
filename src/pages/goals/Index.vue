@@ -10,7 +10,7 @@ import { onProfileLocked } from '@/composables/useProfiles'
 import { useAssessment } from '@/composables/useAssessment'
 import { ALL_LEARNING_WORKSPACE_ID, useWorkspaces } from '@/composables/useWorkspaces'
 import { AppButton, AppModal, EmptyState, AppSpinner, MotionList } from '@/components/ui'
-import WorkspaceSwitcherBar from '@/components/workspaces/WorkspaceSwitcherBar.vue'
+import WorkspaceContext from '@/components/workspaces/WorkspaceContext.vue'
 import LearningPathView from '@/components/skills/LearningPathView.vue'
 import BloomSteps from '@/components/skills/BloomSteps.vue'
 import GoalBadge from '@/components/goals/GoalBadge.vue'
@@ -261,8 +261,7 @@ onBeforeUnmount(removeLockListener)
       </div>
     </div>
 
-    <WorkspaceSwitcherBar
-      test-id-prefix="goals"
+    <WorkspaceContext
       :shown="visibleGoals.length"
       :total="goals.length"
     />

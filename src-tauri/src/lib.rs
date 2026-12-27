@@ -1009,8 +1009,9 @@ pub fn run() {
             )?;
 
             // The main window starts hidden; give it the theme background
-            // and arm the fallback that shows it if the frontend cannot.
-            #[cfg(desktop)]
+            // and arm the fallback that shows it if the frontend cannot. The
+            // iOS webview takes the launch screen's colour instead.
+            #[cfg(any(desktop, target_os = "ios"))]
             launch_window::install(app.handle());
 
             // If the user installed the CLI, keep its symlink pointing at this

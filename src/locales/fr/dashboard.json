@@ -38,6 +38,7 @@
     "hero": {
       "previousSlide": "Cours précédent",
       "nextSlide": "Cours suivant",
+      "focusCta": "Se concentrer sur l’apprentissage",
       "resumeLesson": "Reprendre la leçon · {title}",
       "lastActivity": "Dernière activité {when}",
       "position": "{current} / {total}",
@@ -116,6 +117,9 @@
     },
     "goals": {
       "title": "Vos objectifs",
+      "choose": "Choisir un objectif",
+      "all": "Tous les objectifs",
+      "viewPath": "Voir le parcours",
       "viewAll": "Tout voir",
       "next": "Suivant : {name}",
       "ready": "Vous êtes prêt 🎉",
@@ -283,6 +287,7 @@
       "probePolicy": "Questions de suivi",
       "noMinimum": "Pas de minimum",
       "coverageTitle": "Ce que couvre une certification émise selon cette politique",
+      "custodyDevice": "Les appareils des candidats détiennent les réponses. Un rôle sur cet appareil ne peut avoir que cette garde des réponses, et ses attestations l’indiquent.",
       "generatedProbeLabel": "Connexion de modèle",
       "generatedProbeOff": "Désactivées",
       "generatedProbeNone": "Aucune connexion de modèle n'est configurée sur cet appareil.",
@@ -533,8 +538,71 @@
     }
   },
   "activityLog": {
+    "title": "Journal d’activité",
+    "subtitle": "Chaque enregistrement d’apprentissage qu’Alexandria a rédigé à votre sujet sur cet appareil. Les enregistrements vous désignent par votre DID et restent ici, sauf si vous les envoyez ou les partagez.",
+    "size": {
+      "label": "Taille du journal",
+      "records": "{count} enregistrement | {count} enregistrements",
+      "used": "{used} sur {limit}",
+      "bytes": "{size} o",
+      "kilobytes": "{size} Ko",
+      "megabytes": "{size} Mo",
+      "interactions": "Réponses des paquets : {count}",
+      "explain": "Au-delà de la limite, les réponses les plus anciennes des paquets sont supprimées en premier, puis chaque tentative d’activité est conservée sous forme de résumé."
+    },
+    "actions": {
+      "export": "Exporter",
+      "exportHint": "Enregistre un fichier d’instructions xAPI standard et une signature faite avec votre clé, afin que les destinataires puissent vérifier qu’elles viennent bien de vous, sans modification.",
+      "deleteSelected": "Supprimer la sélection ({count})",
+      "deleteAll": "Tout supprimer",
+      "showMore": "Afficher plus"
+    },
+    "exported": "{count} enregistrement exporté avec votre signature. | {count} enregistrements exportés avec votre signature.",
+    "exportFailed": "L’exportation n’a pas pu être effectuée : {error}",
+    "loadFailed": "Le journal d’activité n’a pas pu être lu : {error}",
+    "deleteFailed": "Rien n’a été supprimé : {error}",
+    "list": {
+      "label": "Enregistrements d’apprentissage"
+    },
+    "row": {
+      "select": "Sélectionner {what}",
+      "delete": "Supprimer cet enregistrement",
+      "response": "Réponse",
+      "summary": "Résumé",
+      "score": "Score {score}",
+      "percent": "{percent} du cours",
+      "unknownCourse": "Cours {id}"
+    },
+    "verbs": {
+      "registered": "Inscrit",
+      "launched": "Ouvert",
+      "progressed": "Progression",
+      "completed": "Terminé",
+      "passed": "Réussi",
+      "failed": "Échoué",
+      "scored": "Noté",
+      "responded": "A répondu",
+      "voided": "Retiré",
+      "satisfied": "Exigences satisfaites",
+      "abandoned": "Abandonné"
+    },
+    "confirm": {
+      "oneTitle": "Supprimer cet enregistrement ?",
+      "someTitle": "Supprimer {count} enregistrement ? | Supprimer {count} enregistrements ?",
+      "allTitle": "Supprimer tous les enregistrements ?",
+      "one": "Cela le retire de cet appareil. Un enregistrement en attente d’envoi n’est pas envoyé ; un enregistrement déjà envoyé reste chez son destinataire.",
+      "many": "Cela les retire de cet appareil. Les enregistrements en attente d’envoi ne sont pas envoyés ; ceux déjà envoyés restent chez leurs destinataires.",
+      "delete": "Supprimer"
+    },
     "sendFailures": {
+      "label": "Problèmes d’envoi",
+      "summary": "{count} enregistrement a été refusé par un destinataire lors de sa dernière tentative. Les enregistrements qui ne peuvent pas être envoyés restent ici ; vérifiez la destination ou le partage vers lequel ils devaient aller. | {count} enregistrements ont été refusés par un destinataire lors de leur dernière tentative. Les enregistrements qui ne peuvent pas être envoyés restent ici ; vérifiez la destination ou le partage vers lequel ils devaient aller.",
+      "row": "Refusé par un destinataire après {attempts} tentative : {error} | Refusé par un destinataire après {attempts} tentatives : {error}",
       "notSent": "Non envoyé à un partage de dossiers : il porte sur une activité extérieure au cours."
+    },
+    "empty": {
+      "title": "Aucun enregistrement d’apprentissage pour l’instant",
+      "description": "Les enregistrements apparaissent ici lorsque vous vous inscrivez à des cours et que vous les suivez."
     }
   }
 }

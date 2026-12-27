@@ -41,6 +41,8 @@ export const instructorPhoneTabs = [
 // specific title once their content is available.
 export const routeTitles: Readonly<Record<string, MessageKey>> = {
   home: 'nav.primary.home',
+  'learn-hub': 'nav.primary.learn',
+  'live-hub': 'nav.primary.live',
   tutoring: 'nav.sections.liveTutoring',
   classrooms: 'nav.sections.classrooms',
   skills: 'nav.primary.skills',

@@ -129,7 +129,7 @@ for (const theme of THEMES) {
 test('the raised Ask tab is the default phone chat entry and Goals moves to More', async ({ page }) => {
   await openShell(page, '/home', { viewport: PHONE })
   const bar = tabBar(page)
-  await expect(bar.getByRole('button')).toHaveText(['Home', 'Classes', 'Ask', 'Tutoring', 'More'])
+  await expect(bar.getByRole('button')).toHaveText(['Home', 'Learn', 'Ask', 'Live', 'More'])
   await expect(page.getByTestId('chat-fab')).toHaveCount(0)
   const ask = page.getByTestId('mobile-tab-ask')
   expect((await box(ask))!.height).toBeGreaterThanOrEqual(44)
@@ -155,7 +155,7 @@ test('the Ask tab is the learner bar only; an instructor bar keeps its places an
 test('chat inside search shows a search-or-ask field that can open chat', async ({ page }) => {
   await openShell(page, '/home', { viewport: PHONE, chatEntry: 'search' })
   await expect(page.getByTestId('mobile-tab-ask')).toHaveCount(0)
-  await expect(tabBar(page).getByRole('button')).toHaveText(['Home', 'Goals', 'Classes', 'Tutoring', 'More'])
+  await expect(tabBar(page).getByRole('button')).toHaveText(['Home', 'Learn', 'Goals', 'Live', 'More'])
   const field = page.getByTestId('phone-search-ask')
   await expect(field).toHaveText('Search or ask anything')
   await field.click()
@@ -211,3 +211,53 @@ test('Personalization chooses the progress colour under Home and the phone chat 
   await navigateShell(page, '/home')
   await expect(cards(page, 'home-courses-list').first().getByTestId('cover-progress')).toHaveClass(/cover-bar--accent/)
 })
+
+for (const [platform, width] of [['ios', 390], ['android', 320]] as const) {
+  test(`Home sections lead to their own Learn catalogues on ${platform}`, async ({ page }) => {
+    await openShell(page, '/home', { viewport: { width, height: 800 }, extra: `&platform=${platform}&resume`, motion: 'off' })
+    for (const section of ['courses', 'tutorials']) {
+      await page.getByTestId(`home-open-${section}`).click()
+      await expect(page.locator(`#learn-tab-${section}`)).toHaveAttribute('aria-selected', 'true')
+      await expect(page.getByTestId('mobile-tab-learn')).toHaveAttribute('aria-current', 'page')
+      await expect(page.getByTestId('workspace-name')).toBeVisible()
+      await page.getByTestId('mobile-tab-home').click()
+    }
+  })
+}
+
+for (const [platform, width, theme] of [['ios', 390, 'light'], ['android', 360, 'dark']] as const) {
+  test(`learner journey keeps context across all five phone controls on ${platform}`, async ({ page }, info) => {
+    await openShell(page, '/home', {
+      viewport: { width, height: 820 }, theme, covers: true, started: true, motion: 'off',
+      extra: `&platform=${platform}&resume&workspaces`,
+    })
+    const tab = (id: string) => page.getByTestId(`mobile-tab-${id}`)
+    const capture = async (id: string) => {
+      await expect(page.getByTestId('workspace-name')).toBeVisible()
+      await expect(tab(id)).toHaveAttribute('aria-current', 'page')
+      await expect(tabBar(page).locator('[aria-current="page"]')).toHaveCount(1)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+      await page.screenshot({ path: info.outputPath(`${platform}-${id}.png`) })
+    }
+    await expect(page.getByTestId('home-resume')).toBeVisible()
+    await capture('home')
+    await tab('learn').click()
+    await expect(page.getByTestId('learn-resume')).toBeVisible()
+    await capture('learn')
+    await page.locator('#learn-tab-tutorials').click()
+    await tab('ask').click()
+    const close = page.getByRole('button', { name: 'Close chat' })
+    await expect(close).toBeVisible()
+    await page.screenshot({ path: info.outputPath(`${platform}-ask.png`) })
+    await close.click()
+    await expect(page.locator('#learn-tab-tutorials')).toHaveAttribute('aria-selected', 'true')
+    await tab('live').click()
+    await expect(page.getByTestId('live-join-class')).toBeVisible()
+    await capture('live')
+    await tab('more').click()
+    await expect(page.getByTestId('more-find')).toBeVisible()
+    await capture('more')
+    await tab('learn').click()
+    await expect(page.locator('#learn-tab-tutorials')).toHaveAttribute('aria-selected', 'true')
+  })
+}

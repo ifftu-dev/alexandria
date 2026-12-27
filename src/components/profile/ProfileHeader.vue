@@ -13,6 +13,7 @@ const props = defineProps<{
   profile: PublicProfile
   /** Optional local profile avatar (e.g. own profile's shuffled Folio seed). */
   avatar?: Avatar
+  avatarSeed?: string
   /** Accent fallback color for custom emoji avatars. */
   color?: string
   /** Viewing your own profile — shows visibility + edit affordances. */
@@ -29,10 +30,11 @@ defineEmits<{ edit: [] }>()
 const name = computed(
   () => props.profile.display_name || props.profile.username || t('profile.unnamed'),
 )
-const effectiveAvatar = computed<Avatar>(() =>
-  props.avatar ?? { kind: 'folio', value: { seed: props.profile.did } },
+const bannerSeed = computed(() =>
+  props.visibility === 'public' && props.avatar
+    ? resolveAvatarSeed(props.avatar, props.avatarSeed || props.profile.did)
+    : 'alexandria',
 )
-const bannerSeed = computed(() => resolveAvatarSeed(effectiveAvatar.value, props.profile.did))
 
 const copied = defineModel<boolean>('copied', { default: false })
 async function copyDid() {
@@ -55,21 +57,22 @@ async function copyDid() {
 
     <!-- Avatar + identity -->
     <div class="px-5 pb-5">
-      <div class="-mt-9 mb-3 flex items-end justify-between gap-2">
-        <div class="ph-avatar-wrap">
+      <div class="mb-3 flex items-end justify-between gap-2"
+        :class="[avatar && visibility === 'public' ? '-mt-9' : 'pt-4', { 'max-sm:flex-wrap': $slots.actions }]">
+        <div v-if="avatar && visibility === 'public'" class="ph-avatar-wrap">
           <ProfileAvatar
-            :avatar="effectiveAvatar"
+            :avatar="avatar"
             :fallback-name="name"
             :color="color ?? '#4f46e5'"
             :seed="bannerSeed"
             :size="72"
           />
         </div>
-        <div class="flex flex-wrap items-center justify-end gap-2">
+        <div class="flex flex-wrap items-center justify-end gap-2" :class="{ 'max-sm:w-full max-sm:justify-start': $slots.actions }">
           <span v-if="isOwn && visibility === 'private'" class="ph-vis ph-vis--private">
             🔒 {{ $t('profile.header.private') }}
           </span>
-          <span v-else-if="isOwn" class="ph-vis ph-vis--public">
+          <span v-else-if="isOwn && visibility === 'public'" class="ph-vis ph-vis--public">
             🌐 {{ $t('profile.header.public') }}
           </span>
           <slot name="actions" />
@@ -134,9 +137,9 @@ async function copyDid() {
   box-shadow: 0 4px 12px rgb(0 0 0 / 0.14);
 }
 .ph-name {
-  font-family: 'Libre Baskerville', 'DM Serif Display', Georgia, serif;
+  font-family: var(--font-display);
   font-size: 1.45rem;
-  line-height: 1.25;
+  line-height: var(--display-leading, 1.25);
   color: var(--app-foreground);
 }
 .ph-vis {

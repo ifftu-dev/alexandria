@@ -8,13 +8,15 @@ import { ALL_LEARNING_WORKSPACE_ID, useWorkspaces } from '@/composables/useWorks
 import { AppBadge, AppButton, AppModal, MotionList } from '@/components/ui'
 import PersonByline from '@/components/ui/PersonByline.vue'
 import ClassroomCover from './ClassroomCover.vue'
-import WorkspaceSwitcherBar from '@/components/workspaces/WorkspaceSwitcherBar.vue'
+import WorkspaceContext from '@/components/workspaces/WorkspaceContext.vue'
 import {
   ROLE_PREFERENCE_KEYS,
   normalizeClassroomOverrides,
   useRolePreference,
 } from '@/utils/rolePreferences'
 
+/** Shown inside the Live hub, which has its own heading. */
+defineProps<{ embedded?: boolean }>()
 const { t } = useI18n()
 const router = useRouter()
 const {
@@ -71,8 +73,9 @@ const form = ref({ name: '', description: '', iconEmoji: '' })
 
 onMounted(() => {
   const route = router.currentRoute.value
-  if (route.query.action === 'create') {
-    showCreate.value = true
+  if (route.query.action === 'create' || route.query.action === 'join') {
+    if (route.query.action === 'create') showCreate.value = true
+    else openJoin()
     void router.replace({ query: { ...route.query, action: undefined }, hash: route.hash })
   }
   void useSettings().initialize().catch(() => {})
@@ -143,7 +146,7 @@ async function handleCreate() {
   <div class="mx-auto max-w-[1480px] xl:py-4">
     <!-- Header -->
     <div class="flex flex-wrap gap-4 items-center justify-between">
-      <div class="hidden md:block">
+      <div v-if="!embedded" class="hidden md:block">
         <h1 class="page-title">{{ $t('classrooms.index.title') }}</h1>
         <p class="text-sm text-muted-foreground mt-1">{{ $t('classrooms.index.subtitle') }}</p>
       </div>
@@ -178,11 +181,9 @@ async function handleCreate() {
       </li>
     </ul>
 
-    <!-- Workspace Switcher -->
     <div class="pt-5">
-      <WorkspaceSwitcherBar
+      <WorkspaceContext
         class="mb-0"
-        test-id-prefix="classrooms"
         :shown="orderedClassrooms.length"
         :total="classrooms.length"
       />

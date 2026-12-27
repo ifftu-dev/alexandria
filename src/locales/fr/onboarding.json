@@ -18,12 +18,12 @@
   },
   "roles": {
     "learnerTitle": "Apprenant",
-    "learnerDesc": "Suivez des cours, obtenez des justificatifs et développez vos compétences.",
+    "learnerDesc": "Suivez des cours, obtenez des attestations et développez vos compétences. Tout le monde commence ici.",
     "instructorTitle": "Instructeur",
     "instructorDesc": "Créez des cours et des tutoriels, relisez les soumissions et accompagnez les apprenants. Vous pouvez basculer en mode apprenant à tout moment.",
     "parentTitle": "Parent / Tuteur",
     "parentDesc": "Suivez l’apprentissage de votre enfant : reliez son portefeuille et suivez ses progrès depuis votre propre appareil.",
-    "alwaysOn": "Always on"
+    "alwaysOn": "Toujours actif"
   },
   "welcome": {
     "tagline": "Un apprentissage libre et décentralisé. Votre identité et vos justificatifs, dans un portefeuille que vous seul détenez.",
@@ -34,9 +34,9 @@
     "step4": "Commencez à apprendre. Ce que vous obtenez va dans votre portefeuille.",
     "createAccount": "Créer un portefeuille",
     "restoreAccount": "Restaurer un portefeuille",
-    "signIn": "Ouvrir un portefeuille déjà présent sur cet appareil",
-    "title": "Apprenez ce que vous voulez. Gardez ce que vous obtenez.",
-    "lead": "Des cours gratuits, et des justificatifs dans un portefeuille sur votre appareil.",
+    "signIn": "Ouvrir un portefeuille sur cet appareil",
+    "title": "Apprenez ce qui vous plaît. Gardez la preuve.",
+    "lead": "Suivez des cours gratuits et conservez vos attestations dans un portefeuille sur cet appareil.",
     "start": "Commencer",
     "restore": "J’ai une phrase de récupération",
     "day": "Passer en clair",
@@ -44,7 +44,7 @@
   },
   "role": {
     "heading": "Comment utiliserez-vous Alexandria ?",
-    "subtitle": "Cela façonne votre écran d'accueil et vos outils. Les instructeurs peuvent basculer en mode apprenant à tout moment."
+    "subtitle": "Tout le monde peut apprendre. Ajoutez les autres rôles qui vous correspondent. Vous pourrez modifier ce choix dans les paramètres."
   },
   "birthdate": {
     "heading": "Quand êtes-vous né ?",
@@ -93,7 +93,7 @@
     "titleCreate": "Création de votre portefeuille",
     "titleImport": "Restauration de votre portefeuille",
     "subtitle": "Cela prend un instant pendant que nous configurons tout en toute sécurité.",
-    "initializing": "Initialisation..."
+    "initializing": "Initialisation…"
   },
   "backup": {
     "heading": "Votre phrase de récupération",
@@ -131,7 +131,7 @@
     "noMatches": "Aucun résultat pour « {query} ».",
     "loadFailed": "Impossible de charger les objectifs.",
     "topicEmpty": "Ce thème ne contient encore aucune compétence.",
-    "jdLink": "Vous avez une offre d’emploi ? Collez-la et nous la traduirons en compétences.",
+    "jdLink": "Vous avez une offre d’emploi ? Collez-la et nous la rattacherons à des compétences.",
     "jdHide": "Masquer l’offre d’emploi",
     "knownTitle": "Ce que vous savez déjà",
     "knownTitleYoung": "Ce en quoi tu es bon",
@@ -213,7 +213,7 @@
     "stageDecrypting": "Déverrouillage de votre portefeuille…",
     "welcomeBack": "Bon retour — direction l'accueil…",
     "biometricNotSetup": "Le déverrouillage biométrique n'est pas encore configuré. Déverrouillez une fois avec votre mot de passe pour l'activer.",
-    "biometricUnavailable": "Le déverrouillage biométrique est indisponible dans cette version (droit -34018). Utilisez une version signée.",
+    "biometricUnavailable": "Le déverrouillage biométrique est indisponible dans cette version (autorisation -34018). Utilisez une version signée.",
     "biometricFailed": "Échec du déverrouillage biométrique : {error}",
     "biometricMismatch": "Le mot de passe biométrique ne correspondait pas à ce profil. Saisissez votre mot de passe.",
     "stillUnlocking": "Déverrouillage toujours en cours. Certains appareils sont un peu plus lents.",
@@ -223,23 +223,46 @@
     "deleteVaultEnterPassword": "Saisissez le mot de passe du portefeuille pour confirmer la suppression.",
     "deleteVaultEnterPin": "Saisissez votre code PIN pour confirmer la suppression.",
     "deleteVaultConfirm": "Supprimer le portefeuille",
-    "deleteVaultWrongPassword": "Mot de passe ou PIN incorrect. Rien n’a été supprimé."
+    "deleteVaultWrongPassword": "Mot de passe ou PIN incorrect. Rien n’a été supprimé.",
+    "findLabel": "Rechercher par nom ou numéro de portefeuille",
+    "noMatches": "Aucun portefeuille correspondant.",
+    "clearFind": "Effacer la recherche",
+    "matchCount": "{count} portefeuille correspondant | {count} portefeuilles correspondants",
+    "hintFind": "Rechercher",
+    "hintChoose": "Choisir",
+    "hintOpen": "Ouvrir"
   },
   "guardianGate": {
     "heading": "Associe un tuteur pour commencer à apprendre",
     "subtitle": "Tu as moins de 18 ans : un parent ou un tuteur associe ton portefeuille depuis son propre appareil.",
     "backToProfiles": "Retour aux portefeuilles"
   },
+  "incompatibleData": {
+    "heading": "Les données de votre profil ne peuvent pas être ouvertes",
+    "subtitle": "Cette version d’Alexandria ne peut pas lire les profils enregistrés sur cet appareil. Ils ont été créés par une version antérieure ou différente.",
+    "optionsHeading": "Ce que vous pouvez faire",
+    "moveAsideHint": "Déplacez les anciennes données dans un dossier de sauvegarde et repartez de zéro. Rien n’est supprimé, mais les anciens profils n’apparaîtront pas dans cette version.",
+    "quitHint": "Quittez et installez la version qui a créé ces données.",
+    "details": "Détails techniques",
+    "moveAside": "Mettre de côté et repartir de zéro",
+    "moving": "Déplacement…",
+    "moveFailed": "Impossible de déplacer les données : {error}",
+    "movedTo": "Anciennes données déplacées vers {path}",
+    "quit": "Quitter",
+    "continue": "Continuer",
+    "movedHeading": "Anciennes données mises de côté",
+    "movedSubtitle": "Rien n’a été supprimé. Vous pouvez maintenant configurer un profil neuf."
+  },
   "stepOf": "Étape {current} sur {total}",
   "you": {
     "heading": "À propos de vous",
     "name": "Votre nom",
     "nameHint": "C’est ce que voient les autres. Vous pouvez le modifier à tout moment.",
-    "usernamePublic": "Public. C’est ainsi que les autres vous trouvent. 3–32 lettres minuscules, chiffres ou tirets bas.",
+    "usernamePublic": "Ce nom public permet de vous trouver. Utilisez 3 à 32 caractères (a–z, 0–9 ou _).",
     "also": "Je veux aussi",
     "teach": "Enseigner",
     "guide": "Accompagner un enfant",
-    "alwaysLearn": "L’apprentissage est toujours activé. Vous pourrez modifier ces choix plus tard dans les Paramètres."
+    "alwaysLearn": "Vous pouvez toujours apprendre. Vous pourrez modifier ces choix dans les paramètres."
   },
   "look": {
     "heading": "À votre image",
@@ -247,6 +270,57 @@
     "picture": "Image",
     "pictureOption": "Image {n}",
     "more": "Plus d’images"
+  },
+  "maker": {
+    "open": "Personnaliser",
+    "title": "Votre image",
+    "character": "Personnage",
+    "folio": "Folio",
+    "creature": "Personnage",
+    "sky": "Arrière-plan",
+    "coat": "Couleur",
+    "touch": "Touche finale",
+    "artwork": "Illustration Folio",
+    "surprise": "Surprenez-moi",
+    "use": "Utiliser l’image",
+    "failed": "Impossible d’enregistrer votre image. Réessayez.",
+    "creatures": {
+      "fox": "Renard",
+      "owl": "Hibou",
+      "frog": "Grenouille",
+      "cat": "Chat",
+      "panda": "Panda",
+      "rabbit": "Lapin",
+      "bear": "Ours",
+      "otter": "Loutre"
+    },
+    "skies": {
+      "gold": "Doré",
+      "lavender": "Lavande",
+      "mint": "Menthe",
+      "blush": "Rose poudré",
+      "blue": "Bleu",
+      "peach": "Pêche",
+      "sage": "Sauge",
+      "pink": "Rose"
+    },
+    "coats": {
+      "apricot": "Abricot",
+      "lilac": "Lilas",
+      "moss": "Mousse",
+      "honey": "Miel",
+      "cream": "Crème",
+      "shell": "Coquillage",
+      "cinnamon": "Cannelle",
+      "hazel": "Noisette"
+    },
+    "touches": {
+      "none": "Aucune",
+      "glasses": "Lunettes",
+      "sprout": "Pousse",
+      "beret": "Béret",
+      "explorer": "Chapeau d’explorateur"
+    }
   },
   "lock": {
     "show": "Afficher le mot de passe",

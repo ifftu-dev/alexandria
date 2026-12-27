@@ -85,7 +85,7 @@
     "published": "Published!",
     "error": "Error: {msg}",
     "avatarLabel": "Profile picture",
-    "avatarHint": "Unique geometric art generated from a random seed.",
+    "avatarHint": "Make a character or choose Folio artwork.",
     "shuffleAvatar": "Shuffle"
   },
   "account": {
@@ -581,6 +581,7 @@
     "allLearningDesc": "Default view showing all your courses, goals, and classes.",
     "activeLabel": "Active workspace",
     "switchLabel": "Workspace",
+    "manage": "Manage workspaces",
     "createTitle": "Create workspace",
     "nameLabel": "Workspace name",
     "namePlaceholder": "e.g. Exam Prep, Music Theory, Work Skills",

@@ -4,22 +4,14 @@ import { useI18n } from 'vue-i18n'
 import { AppButton, AppModal } from '@/components/ui'
 import { useSetting } from '@/composables/useSettings'
 import { getProfileSessionToken } from '@/composables/profileSession'
-
-interface Plan { id: string; title: string; when: string }
+import { parsePlannedSessions, type PlannedSession } from '@/utils/plannedSessions'
 
 const props = defineProps<{ initiallyOpen: boolean }>()
 defineEmits<{ start: [title: string] }>()
 const { locale } = useI18n()
 const session = getProfileSessionToken()
 const stored = useSetting<unknown>('tutoring.planned_sessions')
-const plans = computed(() => {
-  const value = stored.value
-  if (!Array.isArray(value) || !value.every((row): row is Plan =>
-    row && typeof row.id === 'string' && typeof row.title === 'string' &&
-    typeof row.when === 'string' && Number.isFinite(Date.parse(row.when))
-  )) return null
-  return [...value].sort((a, b) => Date.parse(a.when) - Date.parse(b.when))
-})
+const plans = computed(() => parsePlannedSessions(stored.value))
 const open = ref(props.initiallyOpen)
 const title = ref('')
 const when = ref('')
@@ -28,7 +20,7 @@ const failed = ref(false)
 const invalidTime = ref(false)
 const dateFormat = computed(() => new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'short' }))
 
-async function write(rows: Plan[]) {
+async function write(rows: PlannedSession[]) {
   if (saving.value || !session || session !== getProfileSessionToken() || !plans.value) return
   saving.value = true
   failed.value = false

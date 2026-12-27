@@ -9,6 +9,7 @@ import {
 import { useSlowNotice } from '@/composables/useSlowNotice'
 import WindowDragStrip from '@/components/layout/WindowDragStrip.vue'
 import { AppButton } from '@/components/ui'
+import BrandMark from './BrandMark.vue'
 
 const STARTUP_ERROR_MESSAGE_KEYS: Readonly<Record<StartupErrorCode, string>> = {
   timeout: 'common.app.startupErrors.timeout',
@@ -27,6 +28,10 @@ defineEmits<{
   retry: []
 }>()
 
+// An ordinary start is over before words could be read: only the launch mark
+// shows. The text is there from the first frame for a screen reader.
+const SHOW_TEXT_AFTER_MS = 700
+const late = useSlowNotice(() => true, SHOW_TEXT_AFTER_MS)
 const slow = useSlowNotice(() => true)
 const safeStage = computed(() => (props.stage ? toSafeStartupStage(props.stage) : undefined))
 const safeErrorCode = computed<StartupErrorCode | null>(() => {
@@ -40,13 +45,13 @@ const errorMessageKey = computed(() =>
 
 <template>
   <div
-    class="flex items-center justify-center h-full bg-background safe-area-top px-6"
+    class="relative flex items-center justify-center h-full bg-background safe-area-top px-6"
     :role="safeErrorCode ? 'alert' : 'status'"
   >
     <WindowDragStrip />
     <div class="text-center max-w-sm">
-      <div class="w-24 h-24 mx-auto mb-4" aria-hidden="true" />
       <template v-if="safeErrorCode && errorMessageKey">
+        <BrandMark class="w-24! h-24! mx-auto mb-4 text-(--app-primary-ink)" />
         <p class="text-sm font-medium text-foreground">{{ $t('common.app.startupFailed') }}</p>
         <p v-if="safeStage" class="mt-1 text-xs font-mono text-muted-foreground" data-testid="startup-stage">
           {{ safeStage }}
@@ -64,13 +69,18 @@ const errorMessageKey = computed(() =>
           </AppButton>
         </div>
       </template>
-      <template v-else>
+      <!-- Under the launch mark, which `AppOpening` holds in the centre. -->
+      <div
+        v-else
+        class="absolute inset-x-0 top-1/2 px-6 pt-16 transition-opacity duration-(--duration-slow)"
+        :class="late ? 'opacity-100' : 'opacity-0'"
+      >
         <p class="text-sm text-muted-foreground">{{ $t('common.app.initializing') }}</p>
         <p v-if="slow" class="mt-1 text-xs text-muted-foreground">{{ $t('common.app.takingLonger') }}</p>
         <p v-if="slow && safeStage" class="mt-1 text-[11px] font-mono text-muted-foreground/80" data-testid="startup-stage">
           {{ safeStage }}
         </p>
-      </template>
+      </div>
     </div>
   </div>
 </template>

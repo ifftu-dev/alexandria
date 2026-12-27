@@ -12,6 +12,8 @@ import { useProfiles } from '@/composables/useProfiles'
 import QrCodeScanner from '@/components/tutoring/QrCodeScanner.vue'
 import type { DeviceCheckResult, DeviceList } from '@/types'
 
+/** Shown inside the Live hub, which has its own heading. */
+defineProps<{ embedded?: boolean }>()
 const { t } = useI18n()
 const router = useRouter()
 const { invoke } = useLocalApi()
@@ -238,7 +240,7 @@ function formatDate(iso: string) {
 <template>
   <div class="space-y-6">
     <!-- Header -->
-    <div class="flex items-center justify-between">
+    <div v-if="!embedded" class="flex items-center justify-between">
       <div class="flex items-center gap-3">
         <div class="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10">
           <svg class="h-5 w-5 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">

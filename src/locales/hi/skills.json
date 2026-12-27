@@ -67,8 +67,8 @@
       "complementary": "पूरक",
       "alternative": "वैकल्पिक"
     },
-    "relatedContent": "Related content",
-    "relatedOpinions": "Discussions in this field",
+    "relatedContent": "संबंधित सामग्री",
+    "relatedOpinions": "इस क्षेत्र की चर्चाएँ",
     "assessNext": "अगले स्तर के लिए मूल्यांकन दें",
     "orCourse": "या नीचे दिए किसी कोर्स में सीखें"
   },
@@ -81,6 +81,7 @@
     "addMore": "और जोड़ें",
     "chooseFile": "फ़ाइल चुनें",
     "filePlaceholder": "PDF, छवि या टेक्स्ट — साक्ष्य के रूप में संग्रहीत",
+    "noTextFromFile": "इस फ़ाइल से टेक्स्ट नहीं पढ़ा जा सका। नीचे बॉक्स में टेक्स्ट चिपकाएँ।",
     "textPlaceholder": "दस्तावेज़ का टेक्स्ट यहाँ पेस्ट करें (PDF / छवियों के लिए आवश्यक)…",
     "findSkills": "कौशल खोजें",
     "noSkillsFound": "कोई मेल खाता कौशल नहीं मिला — अधिक विवरण जोड़कर देखें।",
@@ -110,8 +111,8 @@
     "goalBadge": "★ लक्ष्य",
     "empty": "सीखने के लिए कुछ नहीं — आपने इस लक्ष्य में सब कुछ पहले ही साबित कर दिया है।",
     "noCourse": "अभी तक कोई कोर्स इसे कवर नहीं करता।",
-    "assess": "Assess",
-    "cooldownUntil": "in {when}"
+    "assess": "आकलन करें",
+    "cooldownUntil": "{when} में"
   },
   "atlas": {
     "bloomSummary": "{level} पर ज़ोर · सूची में मेल: {count}। अन्य कौशल भी उपलब्ध हैं।",

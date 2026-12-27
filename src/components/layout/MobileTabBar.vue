@@ -16,8 +16,8 @@ const { mobileTabs, askTab } = useNavigationLayout()
 const chat = useChat()
 const { restricted: chatRestricted } = useChatAvailability()
 
-// The raised Ask tab sits in the middle of the bar (Home, Classes, Ask,
-// Tutoring, More), so it is in reach of either thumb.
+// The raised Ask tab sits in the middle of the bar (Home, Learn, Ask, Live,
+// More), so it is in reach of either thumb.
 type BarItem = { kind: 'tab', tab: NavDestination } | { kind: 'ask' }
 const items = computed<BarItem[]>(() => {
   const tabs: BarItem[] = mobileTabs.value.map((tab) => ({ kind: 'tab', tab }))
@@ -39,6 +39,8 @@ function effectiveGuardianTab(): string {
   return guardianStartScreen.ref.value === 'planner' ? 'planner' : 'notebooks'
 }
 
+const under = (path: string) => route.path === path || route.path.startsWith(`${path}/`)
+
 function isActive(tab: NavDestination): boolean {
   const [basePath, queryPart] = tab.path.split('?')
   if (basePath === '/guardian') {
@@ -56,13 +58,12 @@ function isActive(tab: NavDestination): boolean {
     const expectedTab = new URLSearchParams(queryPart).get('tab')
     return route.path === basePath && route.query.tab === expectedTab
   }
-  if (tab.id === 'goals' && (route.path === '/skills' || route.path.startsWith('/skills/'))) {
-    // Goals includes Skills when Skills isn't its own pinned tab.
-    return !mobileTabs.value.some((item) => item.id === 'skills')
-  }
+  // A tab also stands for the sections it includes, unless one has its own tab.
+  const included = tab.alsoActiveOn?.find((path) => under(path))
+  if (included) return !mobileTabs.value.some((item) => item.path === included)
   if (tab.path === '/instructor/inbox' && route.path.startsWith('/instructor/review/')) return true
   if (tab.path === '/instructor') return route.path === '/instructor'
-  return route.path === basePath || route.path.startsWith(basePath + '/')
+  return under(basePath!)
 }
 
 function navigate(path: string, tab: NavDestination) {
@@ -118,6 +119,15 @@ function navigate(path: string, tab: NavDestination) {
 </template>
 
 <style scoped>
+/* Let longer translations borrow room from short neighbouring labels.
+   Keep equal columns whenever the labels already fit. */
+.tab-item:not(:lang(en)), .ask-tab:not(:lang(en)) { min-inline-size: min-content; }
+:is(.tab-item, .ask-tab):not(:lang(en)) > .truncate {
+  max-inline-size: 23vw;
+  padding-inline: 1px;
+  line-height: 1.45;
+}
+
 /* Anchor the selection to the bar edge, clear of the icon and label. */
 .tab-item::before {
   inset: -1px auto auto 50%;

@@ -25,11 +25,13 @@ test('desktop pairs Learning metrics first with an equal-size Continue learning 
 })
 
 for (const viewport of [phone, { width: 844, height: 390 }, { ...phone, width: 310 }]) {
-  test(`phone stacks Learning metrics above Continue learning at ${viewport.width}px`, async ({ page }) => {
+  test(`phone puts Continue learning and Courses before metrics at ${viewport.width}px`, async ({ page }) => {
     await openShell(page, '/home', { extra: '&platform=ios', viewport, started: true, motion: 'off' })
     const hero = (await box(section(page, 'hero')))!
     const metrics = (await box(section(page, 'skill_progress')))!
-    expect(hero.top).toBeGreaterThanOrEqual(metrics.bottom)
+    const courses = (await box(section(page, 'courses')))!
+    expect(courses.top).toBeGreaterThanOrEqual(hero.bottom)
+    expect(metrics.top).toBeGreaterThanOrEqual(courses.bottom)
     expect(hero.width).toBe(metrics.width)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport.width)
   })
@@ -251,14 +253,15 @@ test.describe('phone touch', () => {
     await openShell(page, '/home', { viewport: phone, extra: '&platform=ios', started: true, motion: 'off' })
     const dialog = await openGear(page)
     const handle = dialog.getByTestId('home-section-drag-goals')
+    await handle.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
     const from = (await box(handle))!
-    const to = (await box(row(page, 'metrics')))!
+    const to = (await box(row(page, 'courses')))!
     const x = Math.round(from.left + from.width / 2)
     const client = await page.context().newCDPSession(page)
     await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: Math.round(from.top + from.height / 2) }] })
     await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: Math.round(to.top + 4) }] })
     await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-    await expect(row(page, 'metrics').locator('xpath=preceding-sibling::*[1]')).toHaveAttribute('data-drop-id', 'goals')
+    await expect(row(page, 'courses').locator('xpath=preceding-sibling::*[1]')).toHaveAttribute('data-drop-id', 'goals')
 
     await dialog.getByRole('tab', { name: 'Widgets' }).click()
     await dialog.getByTestId('widget-toggle-upcoming_deadlines').click()
@@ -266,7 +269,7 @@ test.describe('phone touch', () => {
     await expect(dialog.getByTestId('widget-status')).toBeVisible()
     await dialog.getByRole('tab', { name: 'Home sections' }).click()
     await expect(row(page, 'goals')).toContainText('Hidden')
-    await expect(row(page, 'metrics').locator('xpath=preceding-sibling::*[1]')).toHaveAttribute('data-drop-id', 'goals')
+    await expect(row(page, 'courses').locator('xpath=preceding-sibling::*[1]')).toHaveAttribute('data-drop-id', 'goals')
     await dialog.getByRole('button', { name: 'Close' }).click()
     await expect(section(page, 'upcoming_deadlines')).toHaveCount(0)
   })

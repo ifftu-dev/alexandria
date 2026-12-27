@@ -1,8 +1,7 @@
 <script setup lang="ts">
 // The finish of onboarding, on Home itself: one compact card with the next
 // step, above the learner's real Home. Shown once per new wallet; taking the
-// step or closing it brings back the ordinary greeting. The guided tour is
-// offered here instead of starting by itself.
+// step or closing it brings back the ordinary greeting.
 import { useRouter } from 'vue-router'
 import { useArrival } from '@/composables/useArrival'
 import { useTourRequest } from '@/composables/useTourRequest'
@@ -27,10 +26,6 @@ function teach() {
   end()
   void router.push('/instructor/composer/new')
 }
-function showAround() {
-  end()
-  tour.request()
-}
 </script>
 
 <template>
@@ -45,7 +40,7 @@ function showAround() {
       <div class="arr-go">
         <button type="button" class="arr-cta pressable" data-next @click="go">{{ course ? $t('dashboard.home.arrival.view') : $t('dashboard.home.arrival.setGoal') }}</button>
         <button v-if="canTeach" type="button" class="arr-quiet pressable" @click="teach">{{ $t('dashboard.home.arrival.teach') }}</button>
-        <button type="button" class="arr-quiet pressable" data-tour-offer @click="showAround">{{ $t('dashboard.home.arrival.tour') }}</button>
+        <button type="button" class="arr-quiet pressable" data-tour-offer @click="tour.request()">{{ $t('dashboard.home.arrival.tour') }}</button>
       </div>
     </div>
     <button type="button" class="arr-x pressable" :aria-label="$t('dashboard.home.arrival.dismiss')" @click="end">
@@ -59,7 +54,7 @@ function showAround() {
 .arr-pic { position: relative; flex: none; width: 10.5rem; --scene-x: 50%; }
 .arr-body { flex: 1; min-width: 0; padding: 1.25rem 3.25rem 1.25rem 1.5rem; }
 [dir='rtl'] .arr-body { padding: 1.25rem 1.5rem 1.25rem 3.25rem; }
-.arr h1 { margin: 0; font-family: 'Libre Baskerville', 'DM Serif Display', Georgia, serif; font-size: 1.75rem; font-weight: 400; letter-spacing: -0.03em; line-height: 1.15; color: var(--app-foreground); overflow-wrap: anywhere; }
+.arr h1 { margin: 0; font-family: var(--font-display); font-size: 1.75rem; font-weight: 400; letter-spacing: var(--display-tracking, -0.03em); line-height: var(--display-leading, 1.15); color: var(--app-foreground); overflow-wrap: anywhere; }
 .arr-next { display: flex; flex-wrap: wrap; gap: 0 0.625rem; margin: 0.5rem 0 0; font-size: 0.9375rem; line-height: 1.5; }
 .arr-next strong { font-weight: 600; color: var(--app-foreground); }
 .arr-next span { color: var(--app-muted-foreground); }

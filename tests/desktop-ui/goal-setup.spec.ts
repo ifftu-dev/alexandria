@@ -108,7 +108,7 @@ for (const size of sizes) {
 
 test('Home adds a goal through the same goals section', async ({ page }) => {
   await openShell(page, '/home', { extra: '&goalSetup=returning' })
-  await page.getByRole('button', { name: 'Add a goal' }).click()
+  await page.getByTestId('home-widget-upcoming_deadlines').getByRole('button', { name: 'Add a goal' }).click()
   const edit = page.getByRole('dialog', { name: 'Edit goals' })
   await expect(edit.getByRole('heading', { name: 'Your goals' })).toBeVisible()
   await edit.getByRole('searchbox').fill('data')

@@ -12,6 +12,14 @@ const emit = defineEmits<{ 'update:modelValue': [value: string]; submit: [] }>()
 const { locale } = useI18n()
 const fields = ['day', 'month', 'year'] as const
 type Field = typeof fields[number]
+const placeholders = computed(() => {
+  switch (locale.value) {
+    case 'fr': return { day: 'JJ', month: 'MM', year: 'AAAA' }
+    case 'es': return { day: 'DD', month: 'MM', year: 'AAAA' }
+    case 'zh': return { day: '日', month: '月', year: '年' }
+    default: return { day: 'DD', month: 'MM', year: 'YYYY' }
+  }
+})
 const parts = reactive({ day: '', month: '', year: '' })
 const inputs = ref<HTMLInputElement[]>([])
 const errorId = useId()
@@ -125,7 +133,7 @@ function padPart(field: Field) {
           :name="'bday-' + field"
           :autocomplete="'bday-' + field"
           :enterkeyhint="field === 'year' ? 'done' : 'next'"
-          :placeholder="field === 'year' ? 'YYYY' : field === 'month' ? 'MM' : 'DD'"
+          :placeholder="placeholders[field]"
           :value="parts[field]"
           :aria-invalid="invalid"
           :aria-describedby="invalid ? errorId : undefined"

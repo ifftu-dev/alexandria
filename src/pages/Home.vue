@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useCatalogArrivals } from '@/composables/useCatalogArrivals'
 import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { onBeforeRouteLeave, useRouter } from 'vue-router'
@@ -12,8 +13,11 @@ import { usePlatform } from '@/composables/usePlatform'
 import { useSettings } from '@/composables/useSettings'
 import GoalBadge from '@/components/goals/GoalBadge.vue'
 import GoalBadgePicker from '@/components/goals/GoalBadgePicker.vue'
+import HomeGoalSwitcher from '@/components/goals/HomeGoalSwitcher.vue'
 import { resolveGoalBadge } from '@/utils/goalBadge'
 import { useGoals } from '@/composables/useGoals'
+import { courseServesGoal, useHomeFocus } from '@/composables/useHomeFocus'
+import { usePhoneShell } from '@/composables/usePhoneLayout'
 import { useMode } from '@/composables/useMode'
 import HomeQuickActions from '@/components/HomeQuickActions.vue'
 import HomeArrival from '@/components/onboarding/HomeArrival.vue'
@@ -24,26 +28,27 @@ import { useAutomationRules } from '@/composables/useAutomationRules'
 import { ALL_LEARNING_WORKSPACE_ID, useWorkspaces } from '@/composables/useWorkspaces'
 import WelcomeBooks from '@/components/guardian/WelcomeBooks.vue'
 import HomeCustomization from '@/components/settings/HomeCustomization.vue'
-import { useHomeSectionOrder } from '@/composables/useHomeSectionOrder'
+import { useHomeSectionOrder, type HomeSectionId } from '@/composables/useHomeSectionOrder'
 import DeveloperSeedsPanel from '@/components/settings/DeveloperSeedsPanel.vue'
 import type { SeedCatalog } from '@/types'
 import { AppButton, InfoTip, AppModal, MotionList } from '@/components/ui'
-import WorkspaceSwitcherBar from '@/components/workspaces/WorkspaceSwitcherBar.vue'
+import WorkspaceContext from '@/components/workspaces/WorkspaceContext.vue'
 import BloomSteps from '@/components/skills/BloomSteps.vue'
 import { useSkillBloom } from '@/composables/useSkillBloom'
 import HomeLearningCard from '@/components/course/HomeLearningCard.vue'
 import HomeContinueLearning from '@/components/course/HomeContinueLearning.vue'
+import { useHomeData } from '@/composables/useHomeData'
 import { useCourseTimings } from '@/composables/useCourseTimings'
 import { useHomeCardLayout, type HomeCardLayout } from '@/composables/useDisplayChoices'
 import LearningPathView from '@/components/skills/LearningPathView.vue'
 import HomeLearningTrend from '@/components/HomeLearningTrend.vue'
 import { homeLearningHeadline, useHomeLearningTrend } from '@/composables/useHomeLearningTrend'
+import HomePlannedSession from '@/components/hub/HomePlannedSession.vue'
 import HomeInterviewCard from '@/components/interviews/HomeInterviewCard.vue'
 import type {
   Course,
   DerivedSkillState,
   Enrollment,
-  FamilyActivity,
   FullReputationAssertion,
   Goal,
   InboxItem,
@@ -60,7 +65,10 @@ const { startContentSync, completeContentSync, failContentSync } = useContentSyn
 const { isMobilePlatform } = usePlatform()
 const { goals, pathFor } = useGoals()
 // Teaching impact means nothing to someone who has not taken the instructor role.
-const { isInstructorMode } = useMode()
+const { isInstructorMode, isGuardianMode } = useMode()
+const phone = usePhoneShell()
+const compactHome = computed(() => phone.value && isMobilePlatform && !isInstructorMode.value && !isGuardianMode.value)
+const pickingGoal = ref(false)
 const { isInstructor, isParent } = useAccountStatus()
 const {
   widgetOrder: dashboardWidgetOrder,
@@ -68,9 +76,14 @@ const {
   getWidgetOption: getDashboardWidgetOption,
 } = useDashboardWidgetPreferences()
 const { reminders: automationReminders, dismissReminder } = useAutomationRules()
-const guardianChildCount = ref(0)
-const instructorInboxItems = ref<InboxItem[]>([])
-const familyPlannerActivities = ref<FamilyActivity[]>([])
+const {
+  loaded, courses, enrollments, reputation, usernameConflict, myGraph, derivedStates,
+  confidenceLoading, confidenceUnavailable, goalPaths, guardianChildCount, instructorInboxItems, familyPlannerActivities, learningTrend: keptTrend,
+  current: sameProfile,
+} = useHomeData()
+useCatalogArrivals(rows => { courses.value = rows })
+/** Cards enter only the first time Home fills; on a return they are already there. */
+const firstFill = !loaded.value
 
 const sectionOrder = useHomeSectionOrder(dashboardWidgetOrder)
 const { order: homeSections } = sectionOrder
@@ -84,10 +97,20 @@ const arrivalCourse = computed(() => {
   }
   return { course: recommendedCourses.value[0] ?? null, goal: null }
 })
+/** Focused Home keeps Continue learning, its goals and interviews; everything
+ *  else waits, and nothing about the saved dashboard changes. Reloads and
+ *  failures stay focused, so the clutter never flashes back. */
+const { homeGoalId, homeFocused } = useHomeFocus()
+const focusLayout = computed(() => homeFocused.value && !arriving.value && !firstSteps.value)
+const showFocusToggle = computed(() =>
+  focusLayout.value || (!arriving.value && !firstSteps.value && !loading.value && !loadFailed.value))
+const FOCUS_SECTIONS: readonly HomeSectionId[] = ['interviews', 'hero']
+const visibleSections = computed(() => focusLayout.value
+  ? homeSections.value.filter(section => FOCUS_SECTIONS.includes(section)) : homeSections.value)
 const showHero = computed(() => !arriving.value && !loadFailed.value && !firstSteps.value && !loading.value &&
-  isDashboardWidgetEnabled('continue_learning'))
+  (focusLayout.value || isDashboardWidgetEnabled('continue_learning')))
 const pairHighlights = computed(() =>
-  !isMobilePlatform && showHero.value && isDashboardWidgetEnabled('skill_progress') &&
+  !isMobilePlatform && !focusLayout.value && showHero.value && isDashboardWidgetEnabled('skill_progress') &&
   Math.abs(homeSections.value.indexOf('hero') - homeSections.value.indexOf('metrics')) === 1,
 )
 
@@ -187,15 +210,15 @@ const firstSteps = computed(() => !loadFailed.value && !loading.value && !active
 
 async function refreshSamples() {
   const updated = await invoke<Course[]>('list_courses').catch(() => null)
-  if (updated) courses.value = updated
+  if (updated && sameProfile()) courses.value = updated
 }
 
-const loading = ref(true)
-const enrollments = ref<Enrollment[]>([])
-const courses = ref<Course[]>([])
+const loading = ref(!loaded.value)
+/** A refresh failed while Home still shows what it last read. */
+const refreshFailed = ref(false)
 const learningTrend = useHomeLearningTrend(enrollments, computed(() =>
   !loading.value && !loadFailed.value && isDashboardWidgetEnabled('skill_progress'),
-))
+), keptTrend)
 
 const metricsExpanded = ref(false)
 // Whether the paired highlights really sit side by side: the grid's own
@@ -232,12 +255,6 @@ const miniBars = computed(() => {
 })
 
 // ── Reputation + skill graph + goals (Option C cockpit) ──────────
-const reputation = ref<FullReputationAssertion[]>([])
-const usernameConflict = ref<{ username: string; winner_did: string } | null>(null)
-const myGraph = ref<PublicSkillGraph | null>(null)
-/** Same per-skill states the Credentials page averages, so the two agree. */
-const derivedStates = ref<DerivedSkillState[]>([])
-const goalPaths = ref<Record<string, LearningPath>>({})
 /** Per-skill Bloom steps for the goal cards and skill chips, from the shared atlas. */
 const bloom = useSkillBloom()
 const graphExpanded = ref(false)
@@ -264,8 +281,6 @@ const teachingImpact = computed(() =>
 const learningImpact = computed(() =>
   Math.round(reputation.value.filter((a) => a.role === 'learner').reduce((s, a) => s + a.score, 0)),
 )
-const confidenceLoading = ref(true)
-const confidenceUnavailable = ref(false)
 const avgConfidence = computed(() => {
   const evidence = derivedStates.value.filter(state => state.active_evidence_count > 0)
   if (evidence.length === 0) return null
@@ -285,26 +300,32 @@ function pathDone(p: LearningPath | undefined): boolean {
 
 async function loadCockpit() {
   await useSettings().initialize()
+  let unavailable = false
   const [rep, graph, did] = await Promise.all([
     invoke<FullReputationAssertion[]>('get_reputation', { query: {} }).catch(() => []),
     invoke<PublicSkillGraph>('get_my_skill_graph').catch(() => null),
-    invoke<string | null>('get_local_did').catch(() => { confidenceUnavailable.value = true; return null }),
+    invoke<string | null>('get_local_did').catch(() => { unavailable = true; return null }),
   ])
+  if (!sameProfile()) return
   reputation.value = rep
   myGraph.value = graph
-  derivedStates.value = did
+  const states = did
     ? await invoke<DerivedSkillState[]>('list_derived_states', { subjectDid: did }).catch(() => {
-      confidenceUnavailable.value = true
+      unavailable = true
       return []
     })
     : []
+  if (!sameProfile()) return
+  derivedStates.value = states
+  confidenceUnavailable.value = unavailable
   confidenceLoading.value = false
   // The conflict check goes over the network; goal paths are local and
   // should not wait behind it.
   const paths = loadGoalPaths()
-  usernameConflict.value = await invoke<{ username: string; winner_did: string } | null>(
+  const conflict = await invoke<{ username: string; winner_did: string } | null>(
     'check_my_username_conflict',
   ).catch(() => null)
+  if (sameProfile()) usernameConflict.value = conflict
   await paths
 }
 
@@ -312,6 +333,7 @@ async function loadGoalPaths() {
   const entries = await Promise.all(
     goals.value.map(async (t) => [t.id, await pathFor(t).catch(() => null)] as const),
   )
+  if (!sameProfile()) return
   const map: Record<string, LearningPath> = {}
   for (const [id, p] of entries) if (p) map[id] = p
   goalPaths.value = map
@@ -358,21 +380,21 @@ onMounted(() => {
   loadCockpit().catch(() => {})
   if (isInstructor.value) {
     void invoke<InboxItem[]>('instructor_inbox')
-      .then((items) => { instructorInboxItems.value = items })
-      .catch(() => { instructorInboxItems.value = [] })
+      .catch((): InboxItem[] => [])
+      .then((items) => { if (sameProfile()) instructorInboxItems.value = items })
   }
   if (isParent?.value) {
     void invoke<{ role: string }[]>('guardian_list_links')
+      .catch((): { role: string }[] => [])
       .then((links) => {
-        guardianChildCount.value = links.filter((l) => l.role === 'guardian').length
+        if (sameProfile()) guardianChildCount.value = links.filter((l) => l.role === 'guardian').length
       })
-      .catch(() => { guardianChildCount.value = 0 })
     const today = new Date().toISOString().slice(0, 10)
     void invoke<PlannerWeek>('family_planner_week', { start: today })
+      .catch(() => null)
       .then((week) => {
-        familyPlannerActivities.value = [...(week?.activities ?? []), ...(week?.carry_over ?? [])]
+        if (sameProfile()) familyPlannerActivities.value = [...(week?.activities ?? []), ...(week?.carry_over ?? [])]
       })
-      .catch(() => { familyPlannerActivities.value = [] })
   }
 })
 
@@ -385,6 +407,17 @@ const firstName = computed(() => {
 const filteredGoals = computed(() =>
   goals.value.filter((g) => includesGoal(g.id)),
 )
+/** The goal Continue learning is narrowed to. A goal outside the active
+ *  workspace, or since removed, reads as every goal. */
+const homeGoal = computed(() => filteredGoals.value.find(goal => goal.id === homeGoalId.value) ?? null)
+const homeGoalChoice = computed({
+  get: () => homeGoal.value?.id ?? null,
+  set: (id: string | null) => { homeGoalId.value = id },
+})
+const homeGoalPath = computed(() => homeGoal.value ? goalPaths.value[homeGoal.value.id] : undefined)
+function servesHomeGoal(course: Course): boolean {
+  return !homeGoal.value || courseServesGoal(course, homeGoal.value, homeGoalPath.value)
+}
 const enrolledCourseIds = computed(() => new Set(enrollments.value.map(e => e.course_id)))
 const filteredNonTutorialCourses = computed(() =>
   courses.value.filter(c => c.kind !== 'tutorial' && includesCourse(c.id))
@@ -442,6 +475,7 @@ watch(activeWorkspaceId, () => {
   if (selectedGoal.value && !includesGoal(selectedGoal.value.id)) {
     selectedGoalId.value = null
   }
+  if (!homeGoal.value) homeGoalId.value = null
 })
 
 async function showAllLearning() {
@@ -465,7 +499,37 @@ const resumeSlides = computed(() => {
   })
 })
 
-const heroAction = computed(() => {
+const goalSlides = computed(() => resumeSlides.value.filter(slide => servesHomeGoal(slide.course)))
+
+/** The first course not yet started that serves the chosen goal. */
+const goalCourse = computed(() => homeGoal.value ? recommendedCourses.value.find(servesHomeGoal) ?? null : null)
+/** Continue learning itself leads to the goal's path, so the line above it would only repeat that. */
+const heroShowsPath = computed(() => goalSlides.value.length === 0 && !goalCourse.value)
+
+interface HeroAction { eyebrow: string, title: string, cta: string, run: () => void }
+/** With a goal chosen and nothing of it started: its next course, else its path. */
+const goalAction = computed<HeroAction | null>(() => {
+  const goal = homeGoal.value
+  if (!goal) return null
+  const course = goalCourse.value
+  if (course) {
+    return {
+      eyebrow: t('dashboard.home.hero.recommendedEyebrow'),
+      title: course.title,
+      cta: t('dashboard.home.hero.recommendedCta'),
+      run: () => void router.push(`/courses/${course.id}`),
+    }
+  }
+  const skill = pathNext(homeGoalPath.value)
+  return {
+    eyebrow: pathDone(homeGoalPath.value) ? t('dashboard.home.goals.ready') : t('dashboard.home.hero.pathEyebrow'),
+    title: skill ? t('dashboard.home.hero.pathTitle', { skill }) : goal.label,
+    cta: t('dashboard.home.goals.viewPath'),
+    run: () => openGoalModal(goal),
+  }
+})
+
+const defaultAction = computed(() => {
   if (goals.value.length === 0) {
     return {
       eyebrow: t('dashboard.home.hero.startEyebrow'),
@@ -504,16 +568,31 @@ const heroAction = computed(() => {
   }
 })
 
+const heroAction = computed<HeroAction>(() => {
+  if (goalAction.value) return goalAction.value
+  const { to, ...copy } = defaultAction.value
+  return { ...copy, run: () => void router.push(to) }
+})
+
 onMounted(loadHome)
 async function loadHome() {
-  loading.value = true
+  loading.value = !loaded.value
   loadFailed.value = false
+  refreshFailed.value = false
   try {
     const syncStartedAt = performance.now()
     startContentSync()
 
-    const coursesBeforeSync = await invoke<Course[]>('list_courses').catch(() => [])
-    const beforeCount = coursesBeforeSync.length
+    const coursesBeforeSync = await invoke<Course[]>('list_courses').catch(() => null)
+    const beforeCount = coursesBeforeSync?.length ?? 0
+    // On a return, what is on this device shows before the catalog is asked.
+    if (loaded.value) {
+      const enrolled = await invoke<Enrollment[]>('list_enrollments').catch(() => null)
+      if (!sameProfile()) return
+      if (coursesBeforeSync) courses.value = coursesBeforeSync
+      if (enrolled) enrollments.value = enrolled
+      void refreshTimings()
+    }
 
     const hydrated = await invoke<number>('hydrate_catalog_courses', { limit: 200 }).catch((e) => {
       console.warn('Catalog hydration skipped on Home:', e)
@@ -524,9 +603,12 @@ async function loadHome() {
       invoke<Course[]>('list_courses'),
       invoke<Enrollment[]>('list_enrollments'),
     ])
+    if (!sameProfile()) return
     courses.value = allCourses
     enrollments.value = allEnrollments
     await refreshTimings()
+    if (!sameProfile()) return
+    loaded.value = true
 
     if (!allCourses.length && !allEnrollments.length) {
       void invoke<SeedCatalog>('dev_seed_catalog').then(catalog => {
@@ -541,7 +623,9 @@ async function loadHome() {
       durationMs: Math.round(performance.now() - syncStartedAt),
     })
   } catch (e) {
-    loadFailed.value = true
+    if (!sameProfile()) return
+    if (loaded.value) refreshFailed.value = true
+    else loadFailed.value = true
     failContentSync(String(e))
   } finally {
     loading.value = false
@@ -559,8 +643,8 @@ async function loadHome() {
       :can-teach="isInstructor"
     />
     <!-- Greeting -->
-    <div v-if="!arriving" class="mb-6 flex items-start justify-between gap-3">
-      <div class="min-w-0">
+    <div v-if="!arriving" :class="{ 'home-header--phone': compactHome }" class="home-header mb-6 flex items-start justify-between gap-3">
+      <div v-if="!compactHome || !focusLayout" class="min-w-0 flex-1">
         <h1 class="home-greeting">
           {{ greeting }}{{ firstName ? `, ${firstName}` : '' }}
         </h1>
@@ -568,8 +652,8 @@ async function loadHome() {
           {{ p2pStatus?.is_running ? t('network.appOnline') : p2pStatus != null ? t('network.appOffline') : t('network.appStarting') }}
         </p>
       </div>
-      <div class="flex shrink-0 items-center gap-2">
-        <HomeQuickActions :teaching="isInstructorMode" />
+      <div v-if="!focusLayout" class="flex shrink-0 items-center gap-2">
+        <HomeQuickActions :teaching="isInstructorMode" :compact="compactHome" />
         <button
           type="button"
           class="pressable grid size-11 place-items-center rounded-xl border border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground md:size-10"
@@ -582,17 +666,67 @@ async function loadHome() {
           <svg class="size-[1.125rem]" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 4.3c.4-1.8 2.9-1.8 3.4 0a1.7 1.7 0 0 0 2.6 1.1c1.5-.9 3.3.8 2.4 2.4a1.7 1.7 0 0 0 1 2.5c1.9.5 1.9 3 0 3.4a1.7 1.7 0 0 0-1 2.6c.9 1.5-.9 3.3-2.4 2.4a1.7 1.7 0 0 0-2.6 1c-.5 1.9-3 1.9-3.4 0a1.7 1.7 0 0 0-2.6-1c-1.5.9-3.3-.9-2.4-2.4a1.7 1.7 0 0 0-1-2.6c-1.9-.4-1.9-2.9 0-3.4a1.7 1.7 0 0 0 1-2.5c-.9-1.6.9-3.3 2.4-2.4a1.7 1.7 0 0 0 2.6-1.1z" /><circle cx="12" cy="12" r="3" /></svg>
         </button>
       </div>
+      <button
+        v-if="compactHome && showHero"
+        type="button"
+        class="home-goal-trigger pressable *:pointer-events-none"
+        aria-haspopup="dialog"
+        :aria-expanded="pickingGoal"
+        data-testid="home-goal-trigger"
+        @click="pickingGoal = true"
+      >
+        <svg class="size-5 shrink-0" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+          <circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>
+        </svg>
+        <span class="truncate">{{ homeGoal?.label ?? t(filteredGoals.length ? 'dashboard.home.goals.all' : 'dashboard.home.goals.add') }}</span>
+        <svg class="size-4 shrink-0" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+      <button
+        v-if="showFocusToggle"
+        type="button"
+        role="switch"
+        class="home-focus pressable *:pointer-events-none"
+        :aria-checked="homeFocused"
+        :aria-label="t('dashboard.home.hero.focusCta')"
+        data-testid="home-focus"
+        @click="homeFocused = !homeFocused"
+      >
+        <svg class="size-[1.125rem] shrink-0" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3" /><path d="M4 9V6a2 2 0 0 1 2-2h3m6 0h3a2 2 0 0 1 2 2v3m0 6v3a2 2 0 0 1-2 2h-3m-6 0H6a2 2 0 0 1-2-2v-3" /></svg>
+        <span class="min-w-0 flex-1 text-start">{{ t(compactHome ? 'learn.personalization.tabFocus' : 'dashboard.home.hero.focusCta') }}</span>
+        <span class="home-focus__track" aria-hidden="true"><span class="home-focus__thumb" /></span>
+      </button>
     </div>
 
-    <!-- Private Workspace Switcher (Area 06) -->
-    <WorkspaceSwitcherBar
-      test-id-prefix="home"
+    <AppModal v-if="compactHome" :open="pickingGoal" phone-sheet :title="t('dashboard.home.goals.choose')" @close="pickingGoal = false">
+      <HomeGoalSwitcher
+        v-model="homeGoalChoice"
+        :goals="filteredGoals"
+        stacked
+        @chosen="pickingGoal = false"
+        @add="pickingGoal = false; router.push({ path: '/goals', query: { add: '1' } })"
+      />
+    </AppModal>
+    <WorkspaceContext
       :shown="workspaceShownCount"
       :total="workspaceTotalCount"
     />
     <p v-if="workspaceActionError" role="alert" class="mb-4 text-xs text-destructive">
       {{ workspaceActionError }}
     </p>
+
+    <template v-if="showHero && filteredGoals.length > 0">
+      <HomeGoalSwitcher v-if="!compactHome" v-model="homeGoalChoice" :goals="filteredGoals" @add="router.push({ path: '/goals', query: { add: '1' } })" />
+      <div v-if="homeGoal && !heroShowsPath" class="home-goal-next" data-testid="home-goal-next">
+        <span class="min-w-0" aria-live="polite">
+          <template v-if="pathNext(homeGoalPath)">{{ t('dashboard.home.goals.next', { name: pathNext(homeGoalPath) }) }}</template>
+          <template v-else-if="pathDone(homeGoalPath)">{{ t('dashboard.home.goals.ready') }}</template>
+        </span>
+        <button type="button" class="home-goal-path pressable" data-testid="home-goal-path" @click="openGoalModal(homeGoal)">
+          {{ t('dashboard.home.goals.viewPath') }}
+          <span aria-hidden="true" class="inline-block rtl:-scale-x-100">→</span>
+        </button>
+      </div>
+    </template>
 
     <!-- Username conflict banner (deterministic registry loser) -->
     <div
@@ -608,7 +742,7 @@ async function loadHome() {
       </button>
     </div>
 
-    <div v-if="loadFailed" role="alert" class="mb-4">
+    <div v-if="loadFailed || refreshFailed" role="alert" class="mb-4">
       {{ t('settings.workspaces.loadItemsError') }}
       <AppButton @click="loadHome">{{ t('common.actions.retry') }}</AppButton>
     </div>
@@ -624,14 +758,15 @@ async function loadHome() {
     </section>
 
     <div class="home-dashboard">
-    <div ref="homeSectionsGrid" class="home-sections" :class="{ 'home-sections--paired': pairHighlights }">
-      <template v-for="section in homeSections" :key="section">
+    <div ref="homeSectionsGrid" class="home-sections" :class="{ 'home-sections--paired': pairHighlights, 'home-sections--focus': focusLayout }">
+      <template v-for="section in visibleSections" :key="section">
       <!-- An interview to join or an invitation to answer -->
       <div
         v-if="section === 'interviews' && isDashboardWidgetEnabled('upcoming_deadlines')"
         data-testid="home-widget-interviews"
       >
         <HomeInterviewCard />
+        <HomePlannedSession v-if="compactHome && isInstructor" />
       </div>
 
       <section
@@ -641,15 +776,15 @@ async function loadHome() {
         aria-labelledby="home-continue-heading"
       >
         <HomeContinueLearning
-          :key="activeWorkspaceId"
-          :slides="resumeSlides"
+          :key="`${activeWorkspaceId}:${homeGoal?.id ?? ''}`"
+          :slides="goalSlides"
           :show-progress="continueLearningShowProgress"
           :page-size="continueLearningPageSize"
         >
           <div class="home-hero">
             <p class="text-xs font-medium text-muted-foreground">{{ heroAction.eyebrow }}</p>
             <h3 class="font-semibold">{{ heroAction.title }}</h3>
-            <AppButton type="button" class="home-hero-cta" @click="router.push(heroAction.to)">{{ heroAction.cta }}</AppButton>
+            <AppButton type="button" class="home-hero-cta" @click="heroAction.run()">{{ heroAction.cta }}</AppButton>
           </div>
         </HomeContinueLearning>
       </section>
@@ -798,7 +933,7 @@ async function loadHome() {
       </div>
 
       <MotionList
-        appear
+        :appear="firstFill"
         class="-mx-4 flex gap-4 overflow-x-auto px-4 pb-2 scrollbar-thin sm:mx-0 sm:px-0"
       >
         <!-- goal cards -->
@@ -904,7 +1039,13 @@ async function loadHome() {
         data-testid="home-widget-courses"
       >
         <div class="mb-3 flex min-h-11 items-center justify-between gap-3">
-          <h2 class="text-base font-semibold text-foreground">{{ $t('dashboard.home.courses.title') }}</h2>
+          <h2 class="min-w-0 text-base font-semibold text-foreground">
+            <RouterLink v-if="compactHome" to="/learn?tab=courses" class="pressable inline-flex min-h-11 items-center gap-1" data-testid="home-open-courses">
+              {{ $t('dashboard.home.courses.title') }}
+              <svg aria-hidden="true" class="size-4 shrink-0 text-muted-foreground rtl:-scale-x-100" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 5 7 7-7 7"/></svg>
+            </RouterLink>
+            <template v-else>{{ $t('dashboard.home.courses.title') }}</template>
+          </h2>
           <div class="flex items-center gap-3">
             <span v-if="courseItems.length > 0" class="hidden text-xs text-muted-foreground md:inline">
               {{ $t('dashboard.home.courses.count', { count: courseItems.length }, courseItems.length) }}
@@ -985,7 +1126,7 @@ async function loadHome() {
 
         <MotionList
           v-else-if="courseItems.length > 0"
-          appear
+          :appear="firstFill"
           class="home-cards"
           :class="`home-cards--${cardLayout}`"
           :data-layout="cardLayout"
@@ -1012,13 +1153,19 @@ async function loadHome() {
         data-testid="home-widget-tutorials"
       >
         <div class="mb-3 flex items-center justify-between gap-3">
-          <h2 class="text-base font-semibold text-foreground">{{ $t('dashboard.home.tutorials.title') }}</h2>
+          <h2 class="min-w-0 text-base font-semibold text-foreground">
+          <RouterLink v-if="compactHome" to="/learn?tab=tutorials" class="pressable inline-flex min-h-11 items-center gap-1" data-testid="home-open-tutorials">
+            {{ $t('dashboard.home.tutorials.title') }}
+            <svg aria-hidden="true" class="size-4 shrink-0 text-muted-foreground rtl:-scale-x-100" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 5 7 7-7 7"/></svg>
+          </RouterLink>
+          <template v-else>{{ $t('dashboard.home.tutorials.title') }}</template>
+        </h2>
           <span class="text-xs text-muted-foreground">
             {{ $t('dashboard.home.tutorials.count', { count: tutorialItems.length }, tutorialItems.length) }}
           </span>
         </div>
         <MotionList
-          appear
+          :appear="firstFill"
           class="home-cards"
           :class="`home-cards--${cardLayout}`"
           :data-layout="cardLayout"
@@ -1150,8 +1297,8 @@ async function loadHome() {
       </div>
 
       <!-- Recommended skeleton (shadow only, no border) -->
-      <div class="mb-4 h-5 w-48 animate-pulse rounded bg-muted" />
-      <div class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+      <div v-if="!focusLayout" class="mb-4 h-5 w-48 animate-pulse rounded bg-muted" />
+      <div v-if="!focusLayout" class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         <div v-for="i in 8" :key="i" class="animate-pulse overflow-hidden rounded-xl bg-card shadow-sm">
           <div class="aspect-[16/9] bg-muted" />
           <div class="p-4 space-y-2">
@@ -1232,18 +1379,90 @@ async function loadHome() {
 
 <style scoped>
 .home-greeting {
-  font-family: 'Libre Baskerville', 'DM Serif Display', Georgia, serif;
+  font-family: var(--font-display);
   font-size: 1.5rem;
   font-weight: 400;
-  line-height: 1.3;
+  line-height: var(--display-leading, 1.3);
   color: var(--app-foreground);
-  letter-spacing: -0.01em;
+  letter-spacing: var(--display-tracking, -0.01em);
 }
 
 @media (min-width: 640px) {
   .home-greeting {
     font-size: 1.75rem;
   }
+}
+
+.home-focus {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 2.75rem;
+  padding-inline: 0.875rem;
+  border: 1px solid var(--app-border);
+  border-radius: 0.75rem;
+  background: var(--app-card);
+  color: var(--app-foreground);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+@media (hover: hover) {
+  .home-focus:hover { background: var(--app-muted); }
+}
+.home-focus:focus-visible { outline: 2px solid var(--app-ring, var(--app-primary)); outline-offset: 2px; }
+.home-focus[aria-checked="true"] {
+  border-color: var(--app-primary);
+  background: color-mix(in srgb, var(--app-primary) 12%, var(--app-card));
+  color: var(--app-primary-text);
+}
+.home-focus__track {
+  flex: none;
+  width: 2.25rem;
+  padding: 0.125rem;
+  border-radius: 9999px;
+  background: var(--app-muted-foreground);
+  transition: background var(--duration-fast);
+}
+.home-focus__thumb {
+  display: block;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 9999px;
+  background: var(--app-card);
+  transition: margin var(--duration-fast);
+}
+.home-focus[aria-checked="true"] .home-focus__track { background: var(--app-primary); }
+.home-focus[aria-checked="true"] .home-focus__thumb { margin-inline-start: 1rem; background: var(--app-primary-foreground); }
+/* Without room beside the greeting the switch takes a row of its own under it. */
+@media (max-width: 1023px) {
+  .home-header { flex-wrap: wrap; }
+  .home-focus { flex-basis: 100%; }
+}
+/* Focused: one column, with the course to resume as large as it gets while its
+   Resume button stays above the fold (the cover is 16:9 of this width). */
+.home-sections--focus { max-width: clamp(28rem, (100dvh - 31rem) * 16 / 9, 44rem); margin-inline: auto; }
+.home-sections--focus :deep(.resume-card) { grid-template-columns: minmax(0, 1fr); }
+.home-sections--focus :deep(.resume-body h3) { font-size: 1.375rem; }
+.home-sections--focus :deep(.resume-body p) { font-size: 0.875rem; }
+.home-goal-next {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-block-end: 0.75rem;
+  font-size: 0.8125rem;
+  color: var(--app-muted-foreground);
+  overflow-wrap: anywhere;
+}
+.home-goal-path {
+  flex: none;
+  min-height: 2.75rem;
+  font-weight: 600;
+  color: var(--app-primary-ink);
+}
+@media (hover: hover) {
+  .home-goal-path:hover { text-decoration: underline; text-underline-offset: 0.2em; }
 }
 
 /* Use the dashboard's available width, including any open sidebar. */
@@ -1288,11 +1507,13 @@ async function loadHome() {
   background: var(--app-card-foreground);
   color: var(--app-card);
 }
-.highlight-fill .home-hero-cta:hover:not(:disabled) {
-  background: var(--app-card-foreground);
-  box-shadow: none;
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
+@media (hover: hover) {
+  .highlight-fill .home-hero-cta:hover:not(:disabled) {
+    background: var(--app-card-foreground);
+    box-shadow: none;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
 }
 .metrics-details-button {
   display: inline-flex;
@@ -1464,7 +1685,9 @@ async function loadHome() {
   border-radius: inherit;
   text-align: start;
 }
-.stat-action:hover { background: var(--app-muted); }
+@media (hover: hover) {
+  .stat-action:hover { background: var(--app-muted); }
+}
 .stat-head { display: flex; align-items: center; gap: 0.375rem; }
 .stat-tip :deep(.infotip-trigger) { width: 1.5rem; height: 1.75rem; }
 .stat-icon { flex: none; color: var(--app-primary-ink); }
@@ -1491,9 +1714,11 @@ async function loadHome() {
   box-shadow: 0 1px 2px rgb(0 0 0 / 5%);
   --press-scale: 0.98;
 }
-.goal-card:hover {
-  box-shadow: 0 4px 12px rgb(0 0 0 / 8%);
-  transform: translateY(-1px);
+@media (hover: hover) {
+  .goal-card:hover {
+    box-shadow: 0 4px 12px rgb(0 0 0 / 8%);
+    transform: translateY(-1px);
+  }
 }
 .goal-card--add {
   justify-content: center;
@@ -1517,8 +1742,10 @@ async function loadHome() {
 /* A long name gives way; the level beside it is always read in full. */
 .graph-chip__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .graph-chip .bloom-steps { flex-shrink: 0; }
-.graph-chip:hover {
-  background: color-mix(in srgb, var(--app-primary) 16%, var(--app-muted));
+@media (hover: hover) {
+  .graph-chip:hover {
+    background: color-mix(in srgb, var(--app-primary) 16%, var(--app-muted));
+  }
 }
 .graph-chip--teaching {
   background: color-mix(in srgb, var(--app-primary) 85%, black);
@@ -1534,4 +1761,33 @@ async function loadHome() {
   border: 1px dashed var(--app-border);
 }
 
+.home-header--phone {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.375rem;
+  margin-bottom: 0.625rem;
+}
+.home-header--phone .home-greeting { overflow-wrap: anywhere; }
+.home-header--phone .home-greeting:not(:lang(en)) { font-size: 1.3125rem; }
+.home-header--phone .home-focus {
+  grid-column: 2;
+  max-width: min(9rem, 42vw);
+  overflow-wrap: anywhere;
+  padding-inline: 0.375rem;
+  border-color: transparent;
+  background: transparent;
+}
+.home-header--phone .home-focus:lang(fr) { width: max-content; max-width: 55vw; gap: 0.375rem; padding-inline: 0; }
+.home-header--phone .home-focus > svg { display: none; }
+.home-goal-trigger {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 44px;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.home-goal-trigger svg { color: var(--app-primary-text); }
 </style>

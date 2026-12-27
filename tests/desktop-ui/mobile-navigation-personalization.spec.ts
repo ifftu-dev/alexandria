@@ -18,8 +18,9 @@ async function tabLabels(page: Page): Promise<string[]> {
 }
 
 async function pointerDrag(page: Page, handle: Locator, target: Locator): Promise<void> {
-  await handle.scrollIntoViewIfNeeded()
-  await target.scrollIntoViewIfNeeded()
+  // Both ends must stay above the sticky footer during cross-list swaps.
+  await handle.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+  await target.evaluate(el => el.scrollIntoView({ block: 'nearest', behavior: 'instant' }))
   const from = await handle.boundingBox()
   const to = await target.boundingBox()
   if (!from || !to) throw new Error('drag handle or target has no rendered bounding box')
@@ -34,11 +35,11 @@ async function pointerDrag(page: Page, handle: Locator, target: Locator): Promis
   await page.mouse.up()
 }
 
-test('default mobile tabs are Home, Classes, Ask, Tutoring, More; More shows Goals, Discussions, Community, and customize deep link', async ({ page }) => {
+test('default mobile tabs are Home, Learn, Ask, Live, More; More shows Goals, Discussions, Community, and customize deep link', async ({ page }) => {
   await openShell(page, '/home', { viewport: PHONE, call: false })
   await expect(tabBar(page)).toBeVisible()
   // The raised Ask tab (the default chat entry) takes the centre place.
-  expect(await tabLabels(page)).toEqual(['Home', 'Classes', 'Ask', 'Tutoring', 'More'])
+  expect(await tabLabels(page)).toEqual(['Home', 'Learn', 'Ask', 'Live', 'More'])
   // Page root itself must not overflow horizontally (Home contains intentional horizontal rails).
   const homePageOverflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1)
   expect(homePageOverflow).toBe(false)
@@ -63,27 +64,27 @@ test('mobile pointer drag reorder + cross-list swap, save/remount persistence, d
     persistSettings: true,
   })
   await expect(page.getByTestId('mobile-active-list')).toBeVisible()
-  expect(await tabLabels(page)).toEqual(['Home', 'Goals', 'Classes', 'Tutoring', 'More'])
+  expect(await tabLabels(page)).toEqual(['Home', 'Learn', 'Goals', 'Live', 'More'])
 
-  // 1. Real pointer drag on handle: drag Classes onto Home to reorder active mobile tabs.
+  // 1. Real pointer drag on handle: drag Learn onto Home to reorder active mobile tabs.
   await pointerDrag(
     page,
-    page.getByTestId('mobile-drag-handle-classrooms'),
+    page.getByTestId('mobile-drag-handle-learn'),
     page.getByTestId('mobile-active-item-home'),
   )
 
   // Save and verify live MobileTabBar reflects new order with More still last.
   await page.getByTestId('nav-save-btn').click()
-  await expect.poll(() => tabLabels(page)).toEqual(['Classes', 'Home', 'Goals', 'Tutoring', 'More'])
+  await expect.poll(() => tabLabels(page)).toEqual(['Learn', 'Home', 'Goals', 'Live', 'More'])
 
-  // 2. Cross-list drag at 5-tab capacity: drag Discussions from available onto Tutoring to swap.
+  // 2. Cross-list drag at 5-tab capacity: drag Discussions from available onto Live to swap.
   await pointerDrag(
     page,
     page.getByTestId('mobile-avail-drag-handle-discussions'),
-    page.getByTestId('mobile-active-item-tutoring'),
+    page.getByTestId('mobile-active-item-live'),
   )
   await page.getByTestId('nav-save-btn').click()
-  await expect.poll(() => tabLabels(page)).toEqual(['Classes', 'Home', 'Goals', 'Discussions', 'More'])
+  await expect.poll(() => tabLabels(page)).toEqual(['Learn', 'Home', 'Goals', 'Discussions', 'More'])
 
   // 3. Persistence across full page reload / remount (fixture IPC backed by sessionStorage).
   await openShell(page, '/home', {
@@ -92,7 +93,7 @@ test('mobile pointer drag reorder + cross-list swap, save/remount persistence, d
     call: false,
     persistSettings: true,
   })
-  await expect.poll(() => tabLabels(page)).toEqual(['Classes', 'Home', 'Goals', 'Discussions', 'More'])
+  await expect.poll(() => tabLabels(page)).toEqual(['Learn', 'Home', 'Goals', 'Discussions', 'More'])
 
   // 4. Desktop sidebar independence: open at desktop viewport and verify Home is still first in desktop sidebar,
   //    then hide a desktop item and verify mobile tabs remain untouched.
@@ -118,12 +119,12 @@ test('mobile pointer drag reorder + cross-list swap, save/remount persistence, d
     call: false,
     persistSettings: true,
   })
-  await expect.poll(() => tabLabels(page)).toEqual(['Classes', 'Home', 'Goals', 'Discussions', 'More'])
+  await expect.poll(() => tabLabels(page)).toEqual(['Learn', 'Home', 'Goals', 'Discussions', 'More'])
 
   // 5. Reset restores default mobile tabs and persists across reload.
   await page.getByTestId('nav-reset-btn').scrollIntoViewIfNeeded()
   await page.getByTestId('nav-reset-btn').click()
-  await expect.poll(() => tabLabels(page)).toEqual(['Home', 'Goals', 'Classes', 'Tutoring', 'More'])
+  await expect.poll(() => tabLabels(page)).toEqual(['Home', 'Learn', 'Goals', 'Live', 'More'])
 
   await openShell(page, '/home', {
     chatEntry: 'floating',
@@ -131,7 +132,7 @@ test('mobile pointer drag reorder + cross-list swap, save/remount persistence, d
     call: false,
     persistSettings: true,
   })
-  await expect.poll(() => tabLabels(page)).toEqual(['Home', 'Goals', 'Classes', 'Tutoring', 'More'])
+  await expect.poll(() => tabLabels(page)).toEqual(['Home', 'Learn', 'Goals', 'Live', 'More'])
 })
 
 test('desktop sidebar drag reorder persists across reload in Chromium and WebKit', async ({ page }) => {
@@ -217,9 +218,9 @@ test.describe('real Chromium touch drag via hasTouch + CDP Input.dispatchTouchEv
       persistSettings: true,
     })
     await expect(page.getByTestId('mobile-active-list')).toBeVisible()
-    expect(await tabLabels(page)).toEqual(['Home', 'Goals', 'Classes', 'Tutoring', 'More'])
+    expect(await tabLabels(page)).toEqual(['Home', 'Learn', 'Goals', 'Live', 'More'])
 
-    const handle = page.getByTestId('mobile-drag-handle-classrooms')
+    const handle = page.getByTestId('mobile-drag-handle-learn')
     const target = page.getByTestId('mobile-active-item-home')
     await handle.scrollIntoViewIfNeeded()
     await target.scrollIntoViewIfNeeded()
@@ -252,7 +253,7 @@ test.describe('real Chromium touch drag via hasTouch + CDP Input.dispatchTouchEv
     })
 
     await page.getByTestId('nav-save-btn').click()
-    await expect.poll(() => tabLabels(page)).toEqual(['Classes', 'Home', 'Goals', 'Tutoring', 'More'])
+    await expect.poll(() => tabLabels(page)).toEqual(['Learn', 'Home', 'Goals', 'Live', 'More'])
 
     // Reload and confirm persisted order after real touch drag.
     await openShell(page, '/home', {
@@ -261,7 +262,7 @@ test.describe('real Chromium touch drag via hasTouch + CDP Input.dispatchTouchEv
       call: false,
       persistSettings: true,
     })
-    await expect.poll(() => tabLabels(page)).toEqual(['Classes', 'Home', 'Goals', 'Tutoring', 'More'])
+    await expect.poll(() => tabLabels(page)).toEqual(['Learn', 'Home', 'Goals', 'Live', 'More'])
   })
 })
 
