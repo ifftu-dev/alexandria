@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test'
 import {
   PHONES,
+  PHONE_BAR_HEIGHT,
+  PHONE_DOCK_HEIGHT,
   THEMES,
   appTopBar,
   box,
@@ -9,6 +11,7 @@ import {
   horizontalOverflow,
   navigateShell,
   openShell,
+  phoneDock,
   routeRoot,
   shown,
   tabBar,
@@ -44,33 +47,39 @@ for (const viewport of PHONES) {
       }
     })
 
-    test(`Settings and classrooms meet the tab bar with no gap (${viewport.width}x${viewport.height}, ${theme})`, async ({ page }) => {
+    test(`Settings and classrooms meet the dock with no gap (${viewport.width}x${viewport.height}, ${theme})`, async ({ page }) => {
       await openShell(page, '/settings', { theme, viewport, call: false })
-      const tabs = (await box(tabBar(page)))!
-      expect(tabs).not.toBeNull()
+      const dock = (await box(phoneDock(page)))!
+      const bar = (await box(tabBar(page)))!
+      expect(bar.top - dock.top).toBe(14)
+      expect(dock.bottom - bar.bottom).toBe(10)
+      expect(dock.bottom).toBe(viewport.height)
+      const ask = (await box(tabBar(page).locator('.ask-tab__disc')))!
+      expect(ask.top).toBeGreaterThanOrEqual(dock.top)
+      expect(ask.top).toBeLessThan(bar.top)
 
-      // Settings section list: page root and section list scroller meet the tab bar.
+      // Settings section list: page root and section list scroller meet the dock.
       const settingsListBox = (await box(routeRoot(page)))!
-      expect(Math.abs(settingsListBox.bottom - tabs.top)).toBeLessThanOrEqual(1)
-      // The scroller holds the hub filters and the section nav, so it fills to the tab bar.
+      expect(Math.abs(settingsListBox.bottom - dock.top)).toBeLessThanOrEqual(1)
+      // The scroller holds the hub filters and the section nav, so it fills to the dock.
       const settingsNavBox = (await box(page.locator('main [data-settings-list]')))!
-      expect(Math.abs(settingsNavBox.bottom - tabs.top)).toBeLessThanOrEqual(1)
+      expect(Math.abs(settingsNavBox.bottom - dock.top)).toBeLessThanOrEqual(1)
 
-      // Settings one section: scrollable body meets the tab bar once settle-in finishes.
+      // Settings one section: scrollable body meets the dock once settle-in finishes.
       await navigateShell(page, '/settings/personalization')
       const sectionBody = page.locator('[data-settings-body]')
       await expect(sectionBody).toBeVisible()
-      await expect.poll(async () => Math.abs(((await box(sectionBody))?.bottom ?? -999) - tabs.top)).toBeLessThanOrEqual(1)
+      await expect.poll(async () => Math.abs(((await box(sectionBody))?.bottom ?? -999) - dock.top)).toBeLessThanOrEqual(1)
 
-      // Classroom: root and composer bar meet the tab bar.
+      // Classroom: root and composer bar meet the dock.
       await navigateShell(page, '/classrooms/classroom-fixture')
       const composerInput = page.locator('main textarea')
       await expect(composerInput).toBeVisible()
       const classroomBox = (await box(routeRoot(page)))!
-      expect(Math.abs(classroomBox.bottom - tabs.top)).toBeLessThanOrEqual(1)
+      expect(Math.abs(classroomBox.bottom - dock.top)).toBeLessThanOrEqual(1)
       const composerBar = composerInput.locator('xpath=ancestor::div[contains(@class, "border-t")][1]')
       const composerBox = (await box(composerBar))!
-      expect(Math.abs(composerBox.bottom - tabs.top)).toBeLessThanOrEqual(1)
+      expect(Math.abs(composerBox.bottom - dock.top)).toBeLessThanOrEqual(1)
     })
 
     test(`persistent chrome fits the budget on browse and call routes (${viewport.width}x${viewport.height}, ${theme})`, async ({ page }) => {
@@ -78,7 +87,8 @@ for (const viewport of PHONES) {
       for (const path of BROWSE_ROUTES) {
         await navigateShell(page, path)
         const chrome = await chromeAround(page, page.getByRole('main'))
-        expect(chrome.total, `browse chrome on ${path}`).toBeLessThanOrEqual(95)
+        expect(chrome.top, `header on ${path}`).toBeLessThanOrEqual(48)
+        expect(chrome.bottom, `dock on ${path}`).toBe(PHONE_DOCK_HEIGHT)
       }
 
       for (const path of ['/tutoring/session-fixture', '/interview-call/session-fixture']) {
@@ -103,13 +113,13 @@ for (const viewport of PHONES) {
       expect(footerBox.height).toBeLessThanOrEqual(56)
     })
 
-    test(`tab labels are at least 11 px, bar height does not grow, and tab order stays (${viewport.width}x${viewport.height}, ${theme})`, async ({ page }) => {
+    test(`tab labels are at least 11 px, floating bar fits its budget, and tab order stays (${viewport.width}x${viewport.height}, ${theme})`, async ({ page }) => {
       await openShell(page, '/home', { theme, viewport, call: false })
       const nav = tabBar(page)
       await expect(nav).toBeVisible()
 
       const navBox = (await box(nav))!
-      expect(navBox.height).toBeLessThanOrEqual(47)
+      expect(navBox.height).toBe(PHONE_BAR_HEIGHT)
 
       const buttons = nav.getByRole('button')
       await expect(buttons).toHaveCount(5)

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { appTopBar, box, openShell, tabBar } from './appShellHelpers'
+import { appTopBar, box, openShell, phoneDock, tabBar } from './appShellHelpers'
 
 test('a landscape phone clears the cutout and the system navigation buttons', async ({ page }) => {
   await openShell(page, '/home', { viewport: { width: 915, height: 412 } })
@@ -41,10 +41,12 @@ test('an API 28 portrait phone keeps the top bar below the cutout and the tabs a
   await setInsets(page, { '--sat': '48px', '--sar': '0px', '--sab': '48px', '--sal': '0px' })
 
   await expect.poll(async () => (await box(appTopBar(page)))?.top).toBe(48)
-  const tabs = await box(tabBar(page))
-  expect(tabs?.bottom).toBe(846)
-  const lastTab = await box(tabBar(page).getByRole('button', { name: 'More', exact: true }))
-  expect(lastTab!.bottom).toBeLessThanOrEqual(846 - 48)
+  expect((await box(phoneDock(page)))?.bottom).toBe(API28_PORTRAIT.height)
+  const safeBottom = API28_PORTRAIT.height - 48
+  expect((await box(tabBar(page)))?.bottom).toBe(safeBottom)
+  for (const tab of await tabBar(page).getByRole('button').all()) {
+    expect((await box(tab))!.bottom).toBeLessThanOrEqual(safeBottom)
+  }
 })
 
 test('the API 28 portrait player keeps its footer above the navigation buttons', async ({ page }) => {

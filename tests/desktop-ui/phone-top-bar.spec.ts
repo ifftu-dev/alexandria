@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test'
-import { PHONES, THEMES, appTopBar, box, chromeAround, navigateShell, openShell } from './appShellHelpers'
+import { PHONES, PHONE_DOCK_HEIGHT, THEMES, appTopBar, box, chromeAround, navigateShell, openShell } from './appShellHelpers'
 
 for (const viewport of PHONES) {
   for (const theme of THEMES) {
@@ -74,14 +74,18 @@ for (const viewport of PHONES) {
       const bar = appTopBar(page)
       await expect(bar.getByRole('heading', { name: 'Security & Privacy' })).toBeVisible()
       await expect(page.getByRole('main').getByRole('heading', { name: 'Security & Privacy' })).toBeHidden()
-      expect((await chromeAround(page, page.locator('[data-settings-body]'))).total).toBeLessThanOrEqual(95)
+      const bodyChrome = await chromeAround(page, page.locator('[data-settings-body]'))
+      expect(bodyChrome.top).toBeLessThanOrEqual(48)
+      expect(bodyChrome.bottom).toBe(PHONE_DOCK_HEIGHT)
       await bar.getByRole('button', { name: 'Go back' }).click()
       await expect(bar.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible()
       await expect(page.getByRole('searchbox')).toBeVisible()
       const list = page.getByRole('navigation', { name: 'Settings' })
       // Only the bar, the pinned search and the tab bar stay put: the hub
       // filters scroll away with the list.
-      expect((await chromeAround(page, page.locator('[data-settings-list]'))).total).toBeLessThanOrEqual(163)
+      const listChrome = await chromeAround(page, page.locator('[data-settings-list]'))
+      expect(listChrome.top).toBeLessThanOrEqual(116)
+      expect(listChrome.bottom).toBe(PHONE_DOCK_HEIGHT)
       await list.getByRole('button', { name: /^Personalization/ }).click()
       await expect(bar.getByRole('heading', { name: 'Personalization' })).toBeFocused()
       await bar.getByRole('button', { name: 'Go back' }).click()

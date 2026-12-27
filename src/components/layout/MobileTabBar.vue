@@ -81,7 +81,7 @@ function navigate(path: string, tab: NavDestination) {
       <button
         v-if="item.kind === 'ask'"
         type="button"
-        class="ask-tab pressable flex flex-1 min-w-0 min-h-[44px] flex-col items-center justify-end gap-0.5 pb-1"
+        class="ask-tab pressable flex flex-1 min-w-0 min-h-[44px] flex-col items-center justify-end gap-0.5 pb-1.5"
         :class="chatRestricted ? 'text-muted-foreground' : 'text-primary'"
         :disabled="chatRestricted"
         :aria-label="chatRestricted ? t('chat.paused') : undefined"
@@ -156,14 +156,14 @@ function navigate(path: string, tab: NavDestination) {
 
 /* The raised Ask tab: a disc that rises above the bar's top edge, ringed in
    the page background so it reads as cut out of the bar. */
-.ask-tab { position: relative; padding-bottom: 0.4375rem; }
+.ask-tab { position: relative; }
 .ask-tab__disc {
   order: -1;
   display: grid;
   place-items: center;
   width: 2.875rem;
   height: 2.875rem;
-  margin-top: -1.375rem;
+  margin-top: -0.9375rem; /* 14px of lift plus the bar border at default scale. */
   border-radius: 9999px;
   background: var(--app-primary);
   color: var(--app-primary-foreground, #fff);
