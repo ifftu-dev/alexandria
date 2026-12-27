@@ -3,7 +3,7 @@
 Status: live
 Updated: 2026-12-12
 
-The version-1 preprod profile is implemented in the main app, and all 28 wire
+The version-1 preprod profile is implemented in the main app, and all 30 wire
 protocol IDs are derived from `protocol_namespace` across the app, relay, and
 monitoring services (see [Wire protocol scoping](#wire-protocol-scoping)).
 Decision record: [ADR 0002](adr/0002-bundled-network-profiles.md).
@@ -46,7 +46,7 @@ opens the profile manager or activates a user profile.
 | `cloud_https_origin` / `cloud_service_id` | Optional Alexandria Cloud identity | Disabled (`null`) |
 | `verify_page_https_url` | Optional public verify page a share link points at: the link is this address, `#`, then the share file (protocol specification §14.20.5). An HTTPS address with an optional path and no query or fragment; when absent, Share offers the file only | Absent, until the verify page reads share links |
 | `governance_locator` / committee fields | Optional governance/committee service identity | Disabled |
-| `protocol_namespace` | Namespace scoping DHT provider-record keys and all 28 wire protocol IDs (`{protocol_namespace}/...`) | `/alexandria/preprod` |
+| `protocol_namespace` | Namespace scoping DHT provider-record keys and all 30 wire protocol IDs (`{protocol_namespace}/...`) | `/alexandria/preprod` |
 | `optional_governance_anchor_address` | Optional Cardano governance anchor | Disabled |
 | `default_governance_anchor` | Governance DAO pinned for new profiles (`dao_id`, `envelope_blake3`) | Demo genesis pinned |
 
@@ -110,7 +110,7 @@ The main app currently reads the profile for:
 - the optional governance anchor;
 - optional Cardano HTTP `chain_providers` (ordered failover) and Ouroboros N2N `cardano_relays` (concurrent tx fan-out);
 - DHT provider-record key namespacing; and
-- all 28 wire protocol identifiers derived from `protocol_namespace` via `p2p::protocols::WireProtocols`.
+- all 30 wire protocol identifiers derived from `protocol_namespace` via `p2p::protocols::WireProtocols`.
 
 Public relay-registry queries use HTTPS. User-supplied extra relays may help
 transport connectivity but do not become authoritative registry HTTP sources.
@@ -118,18 +118,18 @@ transport connectivity but do not become authoritative registry HTTP sources.
 ## Wire protocol scoping
 
 `p2p::protocols::WireProtocols` is the single source of truth for every wire
-protocol identifier in the app. All 28 identifiers are derived from the active
+protocol identifier in the app. All 30 identifiers are derived from the active
 profile's `protocol_namespace` (`{ns}` = `/alexandria/<network_id>`) with no
 unscoped fallback:
 
 - **Identify & Kademlia (2):** `{ns}/id/1.0`, `{ns}/kad/1.0`.
-- **Request-Response (7):** `{ns}/private-review/1.0`, `{ns}/vc-fetch/1.0`,
+- **Request-Response (8):** `{ns}/private-review/1.0`, `{ns}/vc-fetch/1.0`,
   `{ns}/sync/1.0`, `{ns}/guardian/1.0`, `{ns}/graph-fetch/1.0`,
-  `{ns}/username-reg/1.0`, `{ns}/profile-fetch/1.0`.
-- **Static GossipSub topics (15):** `{ns}/{name}/1.0` for `catalog`,
+  `{ns}/username-reg/1.0`, `{ns}/profile-fetch/1.0`, `{ns}/content-peer/1.0`.
+- **Static GossipSub topics (16):** `{ns}/{name}/1.0` for `catalog`,
   `taxonomy`, `governance`, `profiles`, `opinions`, `peer-exchange`, `vc-did`,
   `vc-status`, `vc-presentation`, `pinboard`, `plugins`, `plugin-attestations`,
-  `sentinel-priors`, `goal-templates`, and `question-banks`.
+  `sentinel-priors`, `goal-templates`, `question-banks`, and `presence`.
 - **Dynamic classroom GossipSub templates (2):** `{ns}/classroom/{id}/1.0` and
   `{ns}/classroom/{id}/meta/1.0`.
 - **Alexandria-owned iroh overlay identifiers (2):**

@@ -7,6 +7,15 @@ and this project loosely follows [Semantic Versioning](https://semver.org/spec/v
 
 ## [Unreleased]
 
+### 0.14.0-rc.1
+
+- **Courses from peers.** Home and Courses can pick up a published course
+  after you connect to its author, even if you missed the original
+  announcement. Downloads preserve local drafts and newer course versions.
+- **Startup recovery.** If the app opens before the profile check is ready,
+  it briefly retries the check. If a network connection fails at launch,
+  an isolated device retries when it refreshes its peer list.
+
 - **Black dark mode.** Dark mode now has a black background, with a choice of
   dark style per device: Pitch (dark grey cards) or Full black (outlined cards).
 - **New setup and Personalization tabs.** Setup is redesigned and lets people

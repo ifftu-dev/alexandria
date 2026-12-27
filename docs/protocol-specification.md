@@ -348,7 +348,7 @@ state opens and centralizes the network ID, Cardano magic, optional
 HTTPS registry origins, receipt issuers, stake-registry founder keys, bootstrap
 resource digest, and optional service identities. Each local profile is
 immutably bound to that network ID. The configured `protocol_namespace`
-(e.g. `/alexandria/preprod`) scopes DHT provider-record keys and all 28 wire
+(e.g. `/alexandria/preprod`) scopes DHT provider-record keys and all 30 wire
 protocol IDs across the app, relay, and monitoring services
 (`p2p::protocols::WireProtocols`, with no unscoped fallback). In §6.4–§6.5
 below, `{ns}` denotes the active profile's `protocol_namespace`.
@@ -390,7 +390,7 @@ All signed gossip messages are JSON-encoded, wrapped in a signed envelope, and p
 
 ### 6.4 Network Behaviour
 
-Eight base libp2p protocols (including connection limits) plus seven request-response protocols (§6.5) compose `AlexandriaBehaviour`:
+Eight base libp2p protocols (including connection limits) plus eight request-response protocols (§6.5) compose `AlexandriaBehaviour`:
 
 | Protocol | Version | Purpose |
 |----------|---------|---------|
@@ -426,7 +426,7 @@ Eight base libp2p protocols (including connection limits) plus seven request-res
 
 Until domain handlers consume verified committee outcome certificates (§10.2.1), the current implementation still subscribes to and validates the taxonomy, governance, Sentinel prior, goal-template, and question-bank topics, but its handlers reject every inbound message on them before any database read or write, so no rows, sync-log entry, or UI event result.
 
-All 16 topics MUST be subscribed on node startup. In addition, seven
+All 16 topics MUST be subscribed on node startup. In addition, eight
 request-response protocols (libp2p `request-response` + CBOR codec)
 run alongside the gossip mesh and are 1-to-1, not gossip topics:
 `{ns}/vc-fetch/1.0` handles authority-respecting credential
@@ -443,6 +443,15 @@ owner has marked public, flagging the subset they teach. There is no
 DID→PeerId registry, so a fetch is broadcast across the requester's
 connected peers and the first `Ok` wins; a same-DID call is served
 locally (loopback). Handler + payloads: `p2p::graph_fetch`.
+
+`{ns}/content-peer/1.0` lets two connected apps join the same iroh content
+discovery topic. When Identify advertises support, a peer can send an empty
+request. The response contains the iroh endpoint ID and UDP port when
+available. For a direct IPv4 connection the receiver combines that port with
+the address it observed. It never uses the circuit relay's address as the
+provider's address. Provider announcements carry an endpoint ID and content
+hashes. Receivers verify downloaded bytes and signed course documents before
+importing a course. Older peers can still exchange catalog messages.
 
 `{ns}/profile-fetch/1.0` serves a node owner's **public
 profile** (username, display name, bio, avatar) addressable by DID or
@@ -2862,7 +2871,7 @@ The reference implementation is a Tauri v2 application — a single binary that 
 | Frontend | Vue 3, TypeScript, Tailwind CSS v4 | Pages (93 views), reusable components, and singleton composables (79 composables) |
 | Database | SQLite via SQLCipher (`rusqlite` `bundled-sqlcipher`) | Local encrypted store, 81 migrations (210 live tables) |
 | Content | iroh 1.6.0 / iroh-blobs 0.105 | BLAKE3 content-addressed blob store (`aws-lc-rs` TLS, `N0` relay/DNS preset) |
-| P2P | libp2p 0.57.1 | Connection limits, Kademlia, GossipSub, Relay, DCUtR, request-response/CBOR for `vc-fetch`, `sync`, `private-review`, `graph-fetch`, `profile-fetch`, `username-reg`, `guardian` — all 28 wire protocol IDs scoped under `{protocol_namespace}` |
+| P2P | libp2p 0.57.1 | Connection limits, Kademlia, GossipSub, Relay, DCUtR, request-response/CBOR for `vc-fetch`, `sync`, `private-review`, `graph-fetch`, `profile-fetch`, `username-reg`, `guardian`, `content-peer` — all 30 wire protocol IDs scoped under `{protocol_namespace}` |
 | Wallet | pallas 0.35, Stronghold / AES-256-GCM | Conway era transactions, encrypted key storage, X-Wing (`AXW1`) hybrid sealing |
 | Cardano | pallas 0.35, `uplc` 1.1.24, `ChainHttpClient`, `pallas-network` 0.35.1 | Keyless multi-endpoint HTTP failover, local Phase-2 Plutus evaluation, concurrent N2N relay submission; VC integrity anchoring (label 1697, v2 receipts + OpenTimestamps verification), completion-witness minting, stake-key registration, username anchoring (label 1698) |
 | Updater | Tauri updater + `alexandria-update-sign` (`fips205`) | Hybrid desktop update verification (`check_desktop_update` / `install_desktop_update`): requires both Tauri minisign (Ed25519) in `latest.json` and detached `SLH-DSA-SHA2-192s` (`<artifact_url>.slhdsa.sig`) verified against `PINNED_UPDATE_PUBLIC_KEY` before install |
