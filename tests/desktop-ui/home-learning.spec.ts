@@ -126,6 +126,22 @@ for (const theme of THEMES) {
   })
 }
 
+test('the floating phone bar clears the gesture area and preserves the selection line', async ({ page }) => {
+  await openShell(page, '/home', { viewport: PHONE })
+  await page.evaluate(() => document.documentElement.style.setProperty('--sab', '34px'))
+  const bar = tabBar(page)
+  const bounds = await box(bar)
+  expect(bounds!.left).toBeGreaterThanOrEqual(8)
+  expect(bounds!.bottom).toBeLessThanOrEqual(PHONE.height - 34)
+  expect(await bar.evaluate(el => getComputedStyle(el).borderRadius)).toBe('16px')
+  const home = page.getByTestId('mobile-tab-home')
+  await expect(home).toHaveAttribute('aria-current', 'page')
+  expect(await home.evaluate(el => getComputedStyle(el, '::before').height)).toBe('3px')
+  expect((await box(bar.locator('.ask-tab__disc')))!.top).toBeLessThan(bounds!.top)
+  await page.evaluate(() => document.documentElement.classList.add('keyboard-open'))
+  await expect(bar).toBeHidden()
+})
+
 test('the raised Ask tab is the default phone chat entry and Goals moves to More', async ({ page }) => {
   await openShell(page, '/home', { viewport: PHONE })
   const bar = tabBar(page)

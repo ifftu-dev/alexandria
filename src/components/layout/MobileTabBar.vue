@@ -74,9 +74,9 @@ function navigate(path: string, tab: NavDestination) {
 </script>
 
 <template>
-  <!-- In flow at the foot of the shell, so content above ends exactly at its top edge. -->
-  <div class="hide-with-keyboard md:hidden relative z-40 shrink-0">
-    <nav class="flex items-stretch border-t border-border bg-card safe-area-bottom" :aria-label="t('settings.navigation.mobileTitle')">
+  <!-- Reserve the dock and gesture inset in flow, including the raised Ask target. -->
+  <div class="mobile-dock hide-with-keyboard md:hidden relative z-40 shrink-0">
+    <nav class="flex min-h-[55px] items-stretch rounded-2xl border border-border bg-card" :aria-label="t('settings.navigation.mobileTitle')">
       <template v-for="item in items" :key="item.kind === 'ask' ? 'ask' : item.tab.id">
       <button
         v-if="item.kind === 'ask'"
@@ -119,11 +119,25 @@ function navigate(path: string, tab: NavDestination) {
 </template>
 
 <style scoped>
+.mobile-dock {
+  padding: 0.875rem clamp(8px, 3vw, 12px) max(10px, var(--sab, env(safe-area-inset-bottom)));
+}
+.mobile-dock::before {
+  content: '';
+  position: absolute;
+  inset: -1rem 0 100%;
+  background: linear-gradient(transparent, var(--app-background));
+  pointer-events: none;
+}
+.mobile-dock nav {
+  box-shadow: 0 2px 4px rgb(0 0 0 / 5%), 0 8px 22px -7px rgb(0 0 0 / 23%);
+}
+
 /* Let longer translations borrow room from short neighbouring labels.
    Keep equal columns whenever the labels already fit. */
 .tab-item:not(:lang(en)), .ask-tab:not(:lang(en)) { min-inline-size: min-content; }
 :is(.tab-item, .ask-tab):not(:lang(en)) > .truncate {
-  max-inline-size: 23vw;
+  max-inline-size: 21vw;
   padding-inline: 1px;
   line-height: 1.45;
 }
@@ -142,7 +156,7 @@ function navigate(path: string, tab: NavDestination) {
 
 /* The raised Ask tab: a disc that rises above the bar's top edge, ringed in
    the page background so it reads as cut out of the bar. */
-.ask-tab { position: relative; }
+.ask-tab { position: relative; padding-bottom: 0.4375rem; }
 .ask-tab__disc {
   order: -1;
   display: grid;
