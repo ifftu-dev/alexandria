@@ -26,7 +26,7 @@ members = [
 # from inside its directory. The resulting `.wasm` is checked in next to
 # the source so reproducibility tests don't need a wasm toolchain at
 # CI time.
-exclude = ["plugins"]
+exclude = ["plugins", "patches/zbus"]
 
 # Stronghold uses scrypt internally for snapshot encryption.
 # Without opt-level = 3, scrypt is 10-30x slower in debug builds,
@@ -215,6 +215,10 @@ opt-level = 2
 # if-watch 3.2.1 uses SCDynamicStore on iOS which returns NULL and panics.
 # Our patch routes iOS to the fallback (timer-based) backend instead.
 [patch.crates-io]
+# RUSTSEC-2026-0724: Tauri plugins, xcap and accesskit require zbus 5.
+# Backport unknown header code and flag handling to 5.17.0. Remove when
+# all consumers accept >=6.9.0. Upstream: z-galaxy/zbus#2251.
+zbus = { path = "patches/zbus" }
 if-watch = { path = "patches/if-watch" }
 audiopus_sys = { path = "patches/audiopus_sys" }
 webrtc-audio-processing-sys = { path = "patches/webrtc-audio-processing-sys" }

@@ -60,7 +60,7 @@ step "frontend tests (vitest)" npm test
 step "release workflow regression tests" python3 -m unittest discover -s scripts -p 'test_*.py'
 
 if command -v cargo-audit >/dev/null 2>&1; then
-  step "cargo audit" cargo audit --file Cargo.lock
+  step "cargo audit" python3 scripts/audit-cargo.py
 else
   echo
   echo "✘ cargo audit (cargo-audit is not installed)"
