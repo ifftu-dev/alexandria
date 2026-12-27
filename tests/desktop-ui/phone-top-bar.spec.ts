@@ -140,7 +140,7 @@ test('Urdu places Back at the right and the translation notice below the phone b
   await expect(back).toBeVisible()
   await expectSingleRow([...controls].reverse(), viewport.width)
   expect((await box(back))!.right).toBeGreaterThanOrEqual(viewport.width - 8)
-  const notice = page.getByRole('status').filter({ has: page.getByRole('button', { name: 'سمجھ گیا' }) })
+  const notice = page.getByRole('status').filter({ has: page.getByRole('button', { name: 'ٹھیک ہے' }) })
   await expect(notice).toBeVisible()
   expect((await box(notice))!.top).toBe((await box(bar))!.bottom)
 })
