@@ -108,7 +108,7 @@ pub fn handle_profile_fetch_request(
     let Some(row) = read_owner_row(conn) else {
         return Ok(ProfileFetchResponse::NotOwner);
     };
-    let is_private = row.visibility.as_deref() == Some("private");
+    let is_private = row.visibility.as_deref() != Some("public");
 
     let matched_by_did = req.subject_did.as_deref() == Some(local_did.as_str());
     let matched_by_username = match (&req.username, &row.username) {
@@ -129,12 +129,16 @@ pub fn handle_profile_fetch_request(
         return Ok(ProfileFetchResponse::NotOwner);
     }
 
+    let share_avatar = SettingsStore::get(
+        conn,
+        crate::credentials::disclosure::settings::PRIVACY_PROFILE_SHOW_AVATAR,
+    );
     Ok(ProfileFetchResponse::Ok(Box::new(PublicProfile {
         did: local_did,
         username: row.username,
         display_name: row.display_name,
         bio: row.bio,
-        avatar_cid: row.avatar_cid,
+        avatar_cid: row.avatar_cid.filter(|_| share_avatar),
     })))
 }
 
@@ -230,6 +234,29 @@ mod tests {
             handle_profile_fetch_request(&conn, &req_username("ada_99")).unwrap(),
             ProfileFetchResponse::NotOwner
         ));
+    }
+
+    #[test]
+    fn avatar_requires_public_visibility_and_consent() {
+        let conn = setup("public");
+        conn.execute("UPDATE local_identity SET avatar_cid = 'art'", [])
+            .unwrap();
+        let fetch = || handle_profile_fetch_request(&conn, &req_did("did:key:alice")).unwrap();
+        assert!(matches!(fetch(), ProfileFetchResponse::Ok(p) if p.avatar_cid.is_none()));
+        SettingsStore::set(
+            &conn,
+            crate::credentials::disclosure::settings::PRIVACY_PROFILE_SHOW_AVATAR,
+            true,
+        )
+        .unwrap();
+        assert!(
+            matches!(fetch(), ProfileFetchResponse::Ok(p) if p.avatar_cid.as_deref() == Some("art"))
+        );
+        for visibility in ["private", "unknown"] {
+            conn.execute("UPDATE local_identity SET visibility = ?1", [visibility])
+                .unwrap();
+            assert!(matches!(fetch(), ProfileFetchResponse::Private));
+        }
     }
 
     #[test]
