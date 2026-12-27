@@ -673,24 +673,24 @@ async fn fetch_screen_with_progress(
     .await
     .map_err(download_error)?;
     if report.fetched > 0 {
-        offer_screen(state, &store, &screens).await;
+        offer_screen(state, &store, screens);
     }
     Ok(store)
 }
 
-/// Offer freshly stored screen files to peers (see [`crate::plugins::sharing`]).
-async fn offer_screen(
+/// Offer freshly stored screen files to peers (see [`crate::plugins::sharing`])
+/// in the background: the activity waiting for them opens without it.
+fn offer_screen(
     state: &State<'_, AppState>,
     store: &DeviceStore,
-    screens: &[&crate::plugins::screen_index::ScreenFile],
+    screens: Vec<&'static crate::plugins::screen_index::ScreenFile>,
 ) {
-    crate::plugins::sharing::offer_and_announce(
-        &state.content_node,
-        &state.discovery,
-        store,
-        screens,
-    )
-    .await;
+    let node = state.content_node.clone();
+    let discovery = state.discovery.clone();
+    let store = store.clone();
+    tauri::async_runtime::spawn(async move {
+        crate::plugins::sharing::offer_and_announce(&node, &discovery, &store, &screens).await;
+    });
 }
 
 /// Fetch the bundle's screen, then [`prepare_builtin`] on the blocking pool,

@@ -30,6 +30,20 @@ const MAX_FETCH_BYTES: usize = 64 * 1024 * 1024;
 /// SSRF guard, so this is a loop bound rather than a security control.
 const MAX_REDIRECTS: usize = 5;
 
+/// How long a [`HttpClient::download_with_limit`] may go without receiving
+/// anything before the attempt is given up.
+const DOWNLOAD_STALL: Duration = Duration::from_secs(10);
+
+/// The most one [`HttpClient::download_with_limit`] attempt may take, however
+/// steadily bytes arrive.
+const DOWNLOAD_MAX: Duration = Duration::from_secs(15 * 60);
+
+/// Attempts a download makes when the connection fails or stalls.
+const DOWNLOAD_ATTEMPTS: usize = 2;
+
+/// Told how many bytes have arrived so far.
+pub type OnBytes<'a> = &'a (dyn Fn(u64) + Send + Sync);
+
 #[derive(Debug)]
 struct PublicDnsResolver;
 
@@ -143,7 +157,41 @@ impl HttpClient {
         url: &str,
         max_bytes: usize,
     ) -> Result<Vec<u8>, HttpError> {
-        fetch_bounded(&self.http, url, max_bytes).await
+        fetch_bounded(self.http.get(url), url, max_bytes, Duration::MAX, &|_| {}).await
+    }
+
+    /// Fetch a file whose size is known to be large, reporting the bytes
+    /// received so far to `on_bytes`. The client's total timeout would cut off
+    /// a slow but working connection, so this gives up only when nothing
+    /// arrives for [`DOWNLOAD_STALL`], and tries a broken connection again.
+    pub async fn download_with_limit(
+        &self,
+        url: &str,
+        max_bytes: usize,
+        on_bytes: OnBytes<'_>,
+    ) -> Result<Vec<u8>, HttpError> {
+        self.download(url, max_bytes, DOWNLOAD_STALL, on_bytes)
+            .await
+    }
+
+    async fn download(
+        &self,
+        url: &str,
+        max_bytes: usize,
+        stall: Duration,
+        on_bytes: OnBytes<'_>,
+    ) -> Result<Vec<u8>, HttpError> {
+        let mut attempt = 1;
+        loop {
+            let request = self.http.get(url).timeout(DOWNLOAD_MAX);
+            match fetch_bounded(request, url, max_bytes, stall, on_bytes).await {
+                Err(HttpError::Http(error)) if attempt < DOWNLOAD_ATTEMPTS => {
+                    log::debug!("download attempt {attempt} failed: {error}");
+                    attempt += 1;
+                }
+                done => return done,
+            }
+        }
     }
 
     /// Fetch exactly `url` with a caller-specific cap. A redirect response is
@@ -153,20 +201,24 @@ impl HttpClient {
         url: &str,
         max_bytes: usize,
     ) -> Result<Vec<u8>, HttpError> {
-        fetch_bounded(&self.exact, url, max_bytes).await
+        fetch_bounded(self.exact.get(url), url, max_bytes, Duration::MAX, &|_| {}).await
     }
 }
 
+/// Send `request` and read its body up to `max_bytes`, giving up when `stall`
+/// passes with nothing received.
 async fn fetch_bounded(
-    client: &reqwest::Client,
+    request: reqwest::RequestBuilder,
     url: &str,
     max_bytes: usize,
+    stall: Duration,
+    on_bytes: OnBytes<'_>,
 ) -> Result<Vec<u8>, HttpError> {
     let max_bytes = max_bytes.min(MAX_FETCH_BYTES);
-    let response = client
-        .get(url)
-        .send()
+    let stalled = |_| HttpError::Http("connection stalled".into());
+    let response = tokio::time::timeout(stall, request.send())
         .await
+        .map_err(stalled)?
         .map_err(|e| HttpError::Http(e.to_string()))?;
 
     let status = response.status().as_u16();
@@ -188,9 +240,9 @@ async fn fetch_bounded(
 
     let mut bytes = Vec::new();
     let mut response = response;
-    while let Some(chunk) = response
-        .chunk()
+    while let Some(chunk) = tokio::time::timeout(stall, response.chunk())
         .await
+        .map_err(stalled)?
         .map_err(|e| HttpError::Http(e.to_string()))?
     {
         let new_len = bytes.len().saturating_add(chunk.len());
@@ -202,6 +254,7 @@ async fn fetch_bounded(
             });
         }
         bytes.extend_from_slice(&chunk);
+        on_bytes(new_len as u64);
     }
 
     Ok(bytes)
@@ -241,6 +294,78 @@ mod tests {
                 .expect("write test response");
         });
         format!("http://{address}/content")
+    }
+
+    /// Serve each connection in turn with one of `responses`: its parts are
+    /// written `gap` apart, then the connection is held open.
+    async fn serve_slowly(responses: Vec<Vec<&'static [u8]>>, gap: Duration) -> String {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind test server");
+        let address = listener.local_addr().expect("test server address");
+        tokio::spawn(async move {
+            let mut open = Vec::new();
+            for parts in responses {
+                let (mut stream, _) = listener.accept().await.expect("accept test request");
+                let mut request = [0_u8; 1024];
+                let _ = stream.read(&mut request).await;
+                for part in parts {
+                    stream.write_all(part).await.expect("write test response");
+                    tokio::time::sleep(gap).await;
+                }
+                open.push(stream);
+            }
+            std::future::pending::<()>().await;
+        });
+        format!("http://{address}/content")
+    }
+
+    const SIX_BYTES: &[u8] = b"HTTP/1.1 200 OK\r\nContent-Length: 6\r\n\r\n";
+
+    #[tokio::test]
+    async fn a_slow_download_outlives_the_total_timeout_and_reports_progress() {
+        let url = serve_slowly(
+            vec![vec![SIX_BYTES, b"ab", b"cd", b"ef"]],
+            Duration::from_millis(120),
+        )
+        .await;
+        // Shorter than the whole transfer, which would cut off a plain fetch.
+        let client = HttpClient::new(Duration::from_millis(200)).expect("client");
+        let seen = std::sync::Mutex::new(Vec::new());
+
+        let bytes = client
+            .download_with_limit(&url, 6, &|n| seen.lock().unwrap().push(n))
+            .await
+            .expect("download");
+
+        assert_eq!(bytes, b"abcdef");
+        assert_eq!(*seen.lock().unwrap(), vec![2, 4, 6]);
+    }
+
+    #[tokio::test]
+    async fn a_stalled_download_is_tried_again_and_stays_bounded() {
+        let url = serve_slowly(
+            vec![vec![SIX_BYTES, b"ab"], vec![SIX_BYTES, b"abcdef"]],
+            Duration::ZERO,
+        )
+        .await;
+        let client = HttpClient::new(Duration::from_secs(5)).expect("client");
+        let stall = Duration::from_millis(200);
+        assert_eq!(
+            client.download(&url, 6, stall, &|_| {}).await.unwrap(),
+            b"abcdef"
+        );
+
+        let url = serve_slowly(vec![vec![SIX_BYTES]; 2], Duration::ZERO).await;
+        assert!(matches!(
+            client.download(&url, 6, stall, &|_| {}).await,
+            Err(HttpError::Http(_))
+        ));
+        let url = serve_slowly(vec![vec![SIX_BYTES, b"abcdef"]], Duration::ZERO).await;
+        assert!(matches!(
+            client.download(&url, 5, stall, &|_| {}).await,
+            Err(HttpError::TooLarge { .. })
+        ));
     }
 
     /// An address nothing listens on: a port the system just handed out and

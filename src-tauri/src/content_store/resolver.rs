@@ -21,7 +21,7 @@ use thiserror::Error;
 use crate::content_store::cid::{self, is_http_url, ContentId};
 use crate::content_store::content;
 use crate::content_store::fetch;
-use crate::content_store::http::HttpClient;
+use crate::content_store::http::{HttpClient, OnBytes};
 use crate::content_store::node::ContentNode;
 use crate::db::Database;
 
@@ -522,13 +522,14 @@ impl ContentResolver {
         &self,
         url: &str,
         max_bytes: usize,
+        on_bytes: OnBytes<'_>,
     ) -> Result<Vec<u8>, ResolveError> {
         let parsed = parse_fetchable_url(url)?;
         if parsed.scheme() != "https" {
             return Err(ResolveError::BlockedUrl(format!("not HTTPS: {url}")));
         }
         self.http
-            .fetch_by_url_with_limit(url, max_bytes)
+            .download_with_limit(url, max_bytes, on_bytes)
             .await
             .map_err(|error| ResolveError::Fetch(error.to_string()))
     }
