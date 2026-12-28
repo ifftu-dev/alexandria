@@ -202,7 +202,10 @@ pub(crate) async fn resolve_claims(
         candidates.push(cached);
     }
 
-    let (published, dht_reachable) = dht_claims(state, username).await;
+    let (published, dht_reachable) = state
+        .profile_lease()
+        .network_read(dht_claims(state, username))
+        .await?;
     if dht_reachable {
         candidates.extend(published);
         // Anchors are only trusted once this node has verified the digest

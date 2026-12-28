@@ -42,7 +42,6 @@ pub fn state_in(directory: &Path) -> Arc<AppState> {
     })
 }
 
-#[cfg(feature = "review-acceptance")]
 pub async fn activate(state: &Arc<AppState>, paths: super::ProfilePaths) -> String {
     let profile = state.clone();
     state

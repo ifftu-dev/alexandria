@@ -13,9 +13,8 @@ import {
 } from '@/composables/useBiometricVault'
 import OnboardingShell from '@/components/onboarding/OnboardingShell.vue'
 import BrandLockup from '@/components/auth/BrandLockup.vue'
-import AddProfileTile from '@/components/profile/AddProfileTile.vue'
+import WalletGrid from '@/components/profile/WalletGrid.vue'
 import ProfileAvatar from '@/components/profile/ProfileAvatar.vue'
-import ProfileTile from '@/components/profile/ProfileTile.vue'
 import {
   FIND_THRESHOLD,
   matchesQuery,
@@ -410,14 +409,7 @@ function onKeydown(event: KeyboardEvent) {
             </div>
           </div>
 
-          <ul class="ps-grid" role="list" data-picker-grid>
-            <li v-for="profile in visibleProfiles" :key="profile.id">
-              <ProfileTile :profile="profile" @select="onSelect" />
-            </li>
-            <li>
-              <AddProfileTile @click="onAddProfile" />
-            </li>
-          </ul>
+          <WalletGrid :profiles="visibleProfiles" @select="onSelect" @add="onAddProfile" />
 
           <p class="ps-hints">
             <span v-if="showFind"><kbd>/</kbd> {{ $t('onboarding.profileSelect.hintFind') }}</span>
@@ -576,13 +568,9 @@ function onKeydown(event: KeyboardEvent) {
   </OnboardingShell>
 </template>
 
+<style scoped src="../components/profile/picker.css"></style>
 <style scoped>
-.ps-top { display: flex; justify-content: center; }
-.ps-body { position: relative; width: 100%; max-width: 48rem; margin: auto; padding-block: 2.5rem; }
-.ps-title { margin: 0; font-size: 1.875rem; font-weight: 600; letter-spacing: -0.02em; line-height: 1.2; text-align: center; color: var(--app-foreground); }
-.ps-intro { margin: 0.75rem 0 2.25rem; font-size: 0.875rem; text-align: center; color: var(--app-muted-foreground); }
 .ps-find { max-width: 21.25rem; margin: 0 auto 1.75rem; }
-.ps-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 2rem 1.5rem; }
 .ps-hints { display: none; }
 .ps-unlock { display: grid; justify-items: center; gap: 1rem; width: 100%; max-width: 22rem; margin-inline: auto; }
 .ps-who { max-width: 100%; }
@@ -592,13 +580,6 @@ function onKeydown(event: KeyboardEvent) {
 @media (min-width: 900px) and (hover: hover) and (pointer: fine) {
   .ps-hints { display: flex; justify-content: center; gap: 1.25rem; margin-top: 2.75rem; font-size: 0.75rem; color: var(--app-muted-foreground); }
   .ps-hints kbd { padding: 0.125rem 0.375rem; border: 1px solid var(--app-border); border-radius: 0.375rem; background: var(--app-card); }
-}
-@media (max-width: 899px) {
-  /* The password sits in the upper half, clear of the keyboard. */
-  .ps-body { margin: 2rem auto 0; padding-top: 0; }
-  .ps-title { font-size: 1.5rem; }
-  .ps-intro { margin: 0.5rem 0 1.75rem; }
-  .ps-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.75rem 0.375rem; max-width: 25.625rem; margin-inline: auto; }
 }
 .fade-enter-active { transition: opacity var(--transition-base), transform var(--transition-base); }
 .fade-leave-active { position: absolute; width: 100%; transition: opacity var(--transition-fast); pointer-events: none; }

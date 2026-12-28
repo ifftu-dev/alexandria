@@ -870,7 +870,8 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
   // state after cleanup failed, with its retry button.
   const { default: AppLockScreen } = await import('@/components/auth/AppLockScreen.vue')
   const state = params.get('lock') === 'failed' ? 'failed' : 'locking'
-  createApp({ render: () => h(AppLockScreen, { state }) }).use(i18n).mount('#app')
+  const profiles = onboardingCommand('list_profiles')?.value as import('@/types').ProfileSummary[] | undefined
+  createApp({ render: () => h(AppLockScreen, { state, profiles }) }).use(i18n).mount('#app')
 } else if (screen === 'startup') {
   // The startup screen App.vue shows until the boot route is resolved.
   const { default: AppStartupStatus } = await import('@/components/auth/AppStartupStatus.vue')

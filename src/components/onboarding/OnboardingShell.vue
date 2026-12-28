@@ -9,7 +9,7 @@ import SkyMotto from '@/components/auth/SkyMotto.vue'
 import Starfield from '@/components/auth/Starfield.vue'
 import OnboardingScene from './OnboardingScene.vue'
 
-const props = withDefaults(defineProps<{ open?: boolean; motto?: boolean }>(), { open: false, motto: false })
+const props = withDefaults(defineProps<{ open?: boolean; motto?: boolean; quiet?: boolean }>(), { open: false, motto: false })
 
 // On a phone the words stand on the scene's water, so its line follows the
 // title wherever the buttons, the language and the text size put it.
@@ -43,7 +43,7 @@ watch([root, () => props.open], ([el, open], _, onCleanup) => {
   >
     <div class="ob-back" data-launch="sky" aria-hidden="true">
       <OnboardingScene v-if="open" beam />
-      <Starfield v-else />
+      <Starfield v-else-if="!quiet" />
     </div>
     <SkyMotto v-if="open || motto" class="ob-motto" data-launch="tools" />
     <div class="ob-main">

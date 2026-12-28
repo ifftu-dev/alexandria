@@ -486,3 +486,28 @@ test('a username found taken after its step was left still stops setup', async (
   await expect(page.getByRole('textbox', { name: 'Username' })).toHaveAccessibleDescription(/already taken/)
   expect(await callsTo(page, 'create_profile')).toEqual([])
 })
+
+for (const size of sizes) {
+  test(`locking shows an inert alphabetic picker until cleanup succeeds (${size.name})`, async ({ page }) => {
+    await page.setViewportSize(size)
+    await page.goto('/tests/desktop-ui/?screen=lock&existing=crowd&peers=4')
+    await expect(page.getByRole('status')).toHaveText('Locking…')
+    const grid = page.locator('[data-picker-grid]')
+    await expect(grid).toBeVisible()
+    await expect(grid).toHaveAttribute('inert', '')
+    await expect(grid.locator('.wallet-tile__name').first()).toHaveText('Ash')
+    await expect(grid.locator('button:disabled')).toHaveCount(13)
+    await expect(grid.locator('button:enabled')).toHaveCount(0)
+    await page.keyboard.press('/')
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('Enter')
+    await expect(page.locator('input, [data-picker-grid] :focus')).toHaveCount(0)
+    await expect(page.getByRole('status')).toHaveText('Locking…')
+    await noSidewaysScroll(page, size.width)
+
+    await page.goto('/tests/desktop-ui/?screen=lock&existing=crowd&lock=failed')
+    await expect(grid).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible()
+    await expect(page.locator('button')).toHaveCount(1)
+  })
+}

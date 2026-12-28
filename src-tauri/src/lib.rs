@@ -544,7 +544,21 @@ impl AppState {
         // before either resource can be closed or repointed at another user.
         self.profile_operations.stop_jobs().await;
 
-        if let Err(error) = self.tutoring.shutdown().await {
+        // Admission has drained and profile jobs have joined. Independent
+        // services can stop together. Join every branch even on failure before
+        // purging media, closing the content store or dropping the database.
+        let (tutoring, (), (), ()) = tokio::join!(
+            self.tutoring.shutdown(),
+            async {
+                let mut guard = self.p2p_node.lock().await;
+                if let Some(mut node) = guard.take() {
+                    node.shutdown().await;
+                }
+            },
+            self.discovery.stop(),
+            self.classroom.clear_subscriptions(),
+        );
+        if let Err(error) = tutoring {
             errors.push(format!("tutoring shutdown failed: {error}"));
         }
 
@@ -553,17 +567,6 @@ impl AppState {
                 errors.push(format!("media cache cleanup failed: {error}"));
             }
         }
-
-        // 1. Stop p2p first so its sync workers do not race the DB close.
-        {
-            let mut guard = self.p2p_node.lock().await;
-            if let Some(mut node) = guard.take() {
-                node.shutdown().await;
-            }
-        }
-
-        self.discovery.stop().await;
-        self.classroom.clear_subscriptions().await;
 
         // 2. Stop iroh + clear its content key. The singleton instance
         // is preserved; `set_data_dir` repoints it on the next unlock.
