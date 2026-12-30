@@ -218,7 +218,8 @@ fn apply_credit(
 }
 
 /// A one-video tutorial built from a corpus tutorial's title, description
-/// and cover, playing a bundled teaching clip.
+/// and cover, playing a bundled teaching clip. Open-licence clips are silent,
+/// so their notes follow as a second lesson.
 pub(super) struct Tutorial {
     pub(super) key: &'static str,
     corpus_id: &'static str,
@@ -241,6 +242,41 @@ pub(super) const TUTORIALS: &[Tutorial] = &[
         media_id: "state",
         author: Some(&RAVI),
         co_instructors: &[&MATEO],
+    },
+    Tutorial {
+        key: "linear-regression",
+        corpus_id: "course_tut_ml_regression",
+        media_id: "ov_regression_errors",
+        author: None,
+        co_instructors: &[&MEI],
+    },
+    Tutorial {
+        key: "aes",
+        corpus_id: "course_tut_aes",
+        media_id: "ov_xor_key",
+        author: None,
+        co_instructors: &[&RAVI],
+    },
+    Tutorial {
+        key: "user-interviews",
+        corpus_id: "course_tut_ux_interviews",
+        media_id: "ov_typing_fluent",
+        author: None,
+        co_instructors: &[&AMARA],
+    },
+    Tutorial {
+        key: "constitution",
+        corpus_id: "course_tut_civ_constitution",
+        media_id: "ov_constitution_care",
+        author: None,
+        co_instructors: &[&PRIYA],
+    },
+    Tutorial {
+        key: "national-budget",
+        corpus_id: "course_tut_civ_budget",
+        media_id: "ov_mint_quarters",
+        author: None,
+        co_instructors: &[&PRIYA],
     },
 ];
 
@@ -276,6 +312,12 @@ pub(super) fn install_tutorial(
     let owner_name = people::own_snapshot(conn);
     let (lesson_title, duration) = super::demo_resources::media_info(tutorial.media_id)?;
     let skills = source["skill_ids"].to_string();
+    let notes = super::demo_resources::video_notes(tutorial.media_id)?;
+    let format = if notes.is_some() {
+        "One silent open-licence video clip with notes."
+    } else {
+        "One narrated video with a synthetic voice."
+    };
     crate::db::with_transaction(conn, || {
         let inserted = conn
             .execute(
@@ -284,7 +326,7 @@ pub(super) fn install_tutorial(
                     course_id,
                     source["title"].as_str(),
                     format!(
-                        "AI-generated example for review. One narrated video with a synthetic voice. {}",
+                        "AI-generated example for review. {format} {}",
                         source["description"].as_str().unwrap_or_default()
                     ),
                     owner,
@@ -321,6 +363,13 @@ pub(super) fn install_tutorial(
             conn.execute(
                 "INSERT INTO element_skill_tags (element_id,skill_id,weight) VALUES (?1,?2,1.0)",
                 params![element_id, skill.as_str()],
+            )
+            .map_err(|e| e.to_string())?;
+        }
+        if let Some(notes) = &notes {
+            conn.execute(
+                "INSERT INTO course_elements (id,chapter_id,title,element_type,content_inline,position) VALUES (?1,?2,'Notes and credit','text',?3,1)",
+                params![entity_id(&[&chapter_id, tutorial.media_id, "notes"]), chapter_id, notes],
             )
             .map_err(|e| e.to_string())?;
         }

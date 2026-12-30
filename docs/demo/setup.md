@@ -27,11 +27,10 @@ It does not need Jev or an AI provider key.
 1. **Alexandria.** Open the installed app (built from this repository) and
    unlock the demo profile. Profile activation runs migrations and the bundled
    seeds automatically: the public taxonomy, synonyms, goal templates, question
-   banks and items, bootstrap trust data, all nine bundled plugins, eleven
-   profile-owned course drafts (eight examples, Plugins Showcase and two video
-   labs) and three classroom templates. This happens on profile creation,
-   mnemonic restore and unlock; locked profiles are seeded on their next
-   unlock. There is no `db seed` CLI command. Unlock must succeed before
+   banks and items, bootstrap trust data and all nine bundled plugins. This
+   happens on profile creation, mnemonic restore and unlock; locked profiles
+   are seeded on their next unlock. Example courses and classrooms are added
+   only on request; see [Seeded content](#seeded-content). There is no `db seed` CLI command. Unlock must succeed before
    assessment content is ready. Existing attempts and credentials are kept.
 2. **Cloud.** Start Docker Desktop. From the Cloud checkout run
    `scripts/demo-assessment.sh` and wait for "listening on 127.0.0.1:8787".
@@ -151,7 +150,7 @@ it, and stays on that device:
 | | Test-data picker | Instructor example loaders |
 |---|---|---|
 | Where | **Settings → Developer → Test data**, in published alphas on a test network, debug builds and `dev-seeding` builds | **Instructor → My courses**, in every build |
-| Courses | Ten example courses, two video courses, two tutorials | The ten example courses |
+| Courses | Ten example courses, two video courses, seven tutorials | The ten example courses |
 | Discussions | Ten example threads with comments and votes, six prompt drafts | None |
 | Classes | Three classrooms you own, three example classes you have joined | None |
 | Governance | The demo council, on test networks, and nine proposal drafts | None |
@@ -171,13 +170,13 @@ the demo council cannot be published.
 
 ### Instructor drafts and the plugin showcase
 
-Switch to **Instructor → My courses**. The example drafts (inline lessons and
-quizzes) and Plugins Showcase are there once loaded.
+Switch to **Instructor → My courses**. The example drafts (lessons,
+quizzes and video clips) and Plugins Showcase are there once loaded.
 **Load example courses** and **Load plugin showcase**, in the dashed row at the
 foot of the list, add them; repeating an import keeps edits. Publishing uses the normal signed publication flow. Retired placeholder
 media, fabricated personas and learner results are not imported.
 
-Plugins Showcase has six plugin lessons; each plugin installs when a learner
+Plugins Showcase has twelve plugin lessons and three video lessons; each plugin installs when a learner
 enrols or opens its lesson. Open **Plugins Showcase → Review → Preview**, then
 **Prepare and enroll** and **Continue learning**. Microphone access is
 requested only when a music lesson needs it. No scores, credentials or reviews
@@ -251,11 +250,53 @@ an explanation rather than claiming the host ended.
 
 **Algorithm Essentials — Video Lab** and **Web Foundations — Video Lab** each
 have four narrated videos and four transcript lessons; use **Prepare and
-enroll**. The 36 MP4s (eight of these lessons, 21 English course lessons and
-seven retained discussion clips) ship with the binary. Seeding a course copies
-its videos into the profile's content store and pins them for offline playback. They are labelled AI-generated with synthetic narration.
-Sources and transcripts are in `demo-world/content/resources.json`; regenerate
-on macOS with Python + Pillow, FFmpeg and `scripts/generate-demo-videos.py`.
+enroll**. Two kinds of video ship with the binary:
+
+- 36 narrated MP4s: eight of these lessons, 21 English course lessons and seven
+  retained discussion clips. They are labelled AI-generated with synthetic
+  narration. Sources and transcripts are in
+  `demo-world/content/resources.json` and `english-videos.json`; regenerate the
+  former on macOS with Python + Pillow, FFmpeg and
+  `scripts/generate-demo-videos.py`.
+- 20 silent clips of open-licence footage, used by the other nine example
+  courses and five tutorials. Each is followed by a notes lesson with prompts, a
+  transcript and the credit. Sources and licences are in
+  `demo-world/content/open-videos.json`.
+
+The clips come from Wikimedia Commons and are CC0, public domain or CC BY. They
+were re-encoded, most were cut or resized, and all sound was removed, so none
+carries music; `open-videos.json` lists the changes to each. The credit is also part of
+each notes lesson, so it stays with a published course.
+
+| Source | Author | Licence | Clips |
+|---|---|---|---|
+| [15 Sorting Algorithms in 6 Minutes](https://commons.wikimedia.org/wiki/File:15_Sorting_Algorithms_in_6_Minutes.webm) | Timo Bingmann | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0) | `ov_selection_sort`, `ov_quick_sort` |
+| [Dijkstra Animation](https://commons.wikimedia.org/wiki/File:Dijkstra_Animation.gif) | Ibmua | Public domain | `ov_shortest_path` |
+| [What is "The Web" and how does it work- - Web Demystified, Episode 0](https://commons.wikimedia.org/wiki/File:What_is_%22The_Web%22_and_how_does_it_work-_-_Web_Demystified,_Episode_0.webm) | Mozilla Hacks | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0) | `ov_web_request` |
+| [Perceptron Animation, Linearly Separate Gaussian Cloud, Cooled Learning Rate](https://commons.wikimedia.org/wiki/File:Perceptron_Animation,_Linearly_Separate_Gaussian_Cloud,_Cooled_Learning_Rate.ogv) | Viet The Nguyen | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) | `ov_perceptron` |
+| [How Quantum Key Distribution Works (BB84 & E91)](https://commons.wikimedia.org/wiki/File:How_Quantum_Key_Distribution_Works_%28BB84_%26_E91%29.webm) | Improbable Matter | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0) | `ov_public_key`, `ov_xor_key` |
+| [Hunt and peck typing — Monkeytype benchmark](https://commons.wikimedia.org/wiki/File:Hunt_and_peck_typing_%E2%80%94_Monkeytype_benchmark.webm) | C40115 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0) | `ov_typing_search` |
+| [Speed typing with dvorak](https://commons.wikimedia.org/wiki/File:Speed_typing_with_dvorak.webm) | Enteryourname0000 | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) | `ov_typing_fluent` |
+| [Dice-rolling-slowmotion-2018-9](https://commons.wikimedia.org/wiki/File:Dice-rolling-slowmotion-2018-9.webm) | Nesnad | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0) | `ov_dice` |
+| [KU machine binary tree](https://commons.wikimedia.org/wiki/File:KU_machine_binary_tree.webm) | Cosmia Nebula | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) | `ov_binary_tree` |
+| [Video of a conservator paging through the Constitution of Pylyp Orlyk](https://commons.wikimedia.org/wiki/File:Video_of_a_conservator_paging_through_the_Constitution_of_Pylyp_Orlyk.webm) | National Archives of Sweden (Riksarkivet) | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) | `ov_orlyk_constitution` |
+| [US Constitution -- The "Fifth Page" (Transmittal Page)](https://commons.wikimedia.org/wiki/File:US_Constitution_--_The_%22Fifth_Page%22_%28Transmittal_Page%29.webm) | US National Archives | Public domain | `ov_constitution_care` |
+| [West Point Quarters B-Roll](https://commons.wikimedia.org/wiki/File:West_Point_Quarters_B-Roll.webm) | United States Mint | Public domain | `ov_mint_quarters` |
+| [Rowing - sport - odaiba - japan - 2016 6 19](https://commons.wikimedia.org/wiki/File:Rowing_-_sport_-_odaiba_-_japan_-_2016_6_19.webm) | Nesnad | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0) | `ov_rowing_crews` |
+| [Rowing competition on the Manning River](https://commons.wikimedia.org/wiki/File:Rowing_competition_on_the_Manning_River.webm) | JaredMcKenzie | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) | `ov_river_portrait` |
+| [Temporal Control and Hand Movement Efficiency in Skilled Music Performance, Video S1](https://commons.wikimedia.org/wiki/File:Temporal-Control-and-Hand-Movement-Efficiency-in-Skilled-Music-Performance-pone.0050901.s001.ogv) | Werner Goebl and Caroline Palmer | [CC BY 2.5](https://creativecommons.org/licenses/by/2.5) | `ov_piano_hand_mp4`, `ov_piano_hand_webm` |
+| [Elementary Statistics Video Lecture Linear Regression and Correlation](https://commons.wikimedia.org/wiki/File:Elementary_Statistics_Video_Lecture_Linear_Regression_and_Correlation.ogv) | Susan Dean, Barbara Illowsky | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0) | `ov_scatter_plot`, `ov_regression_errors` |
+
+All clips are H.264 MP4 except `ov_piano_hand_webm`, which is VP9 WebM; the
+lesson before it plays the same clip as MP4 for devices that cannot decode
+WebM. To change a clip, edit its entry and run
+`node scripts/generate-open-videos.mjs [video-id ...]` (needs FFmpeg with
+libx264 and libvpx-vp9). A new clip also needs its id in the `media!` list in
+`src-tauri/src/commands/demo_resources.rs`.
+
+Seeding a course copies only its own videos into the profile's content store
+and pins them for offline playback. Peers who open a published copy fetch the
+videos by content hash.
 Course thumbnails are backfilled on unlock only when both thumbnail fields are
 empty.
 

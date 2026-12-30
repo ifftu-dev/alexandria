@@ -158,7 +158,7 @@ pub async fn content_cache_file(
 
     let path = state
         .video_cache_dir()?
-        .join(format!("{}.mp4", result.blake3_hash));
+        .join(video_file_name(&result.blake3_hash, &result.bytes));
 
     // Reuse the file if it's already materialized at the right size.
     let needs_write = match std::fs::metadata(&path) {
@@ -171,6 +171,17 @@ pub async fn content_cache_file(
     }
 
     Ok(path.to_string_lossy().into_owned())
+}
+
+/// The cache file's name. The engine picks a decoder from the extension, so
+/// WebM (an EBML container) must not be called MP4.
+fn video_file_name(hash: &str, bytes: &[u8]) -> String {
+    let extension = if bytes.starts_with(&[0x1A, 0x45, 0xDF, 0xA3]) {
+        "webm"
+    } else {
+        "mp4"
+    };
+    format!("{hash}.{extension}")
 }
 
 /// Resolve content and return the raw bytes.
@@ -266,7 +277,17 @@ fn decode_utf8(bytes: Vec<u8>) -> Result<String, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::decode_utf8;
+    use super::{decode_utf8, video_file_name};
+
+    #[test]
+    fn cached_videos_are_named_after_their_container() {
+        let bytes = |id| crate::commands::demo_resources::media_bytes(id).unwrap();
+        assert_eq!(
+            video_file_name("ab", bytes("ov_piano_hand_webm")),
+            "ab.webm"
+        );
+        assert_eq!(video_file_name("ab", bytes("ov_piano_hand_mp4")), "ab.mp4");
+    }
 
     #[test]
     fn text_payloads_require_valid_utf8() {

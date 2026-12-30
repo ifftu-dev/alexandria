@@ -74,7 +74,8 @@ struct ExampleElement {
     title: String,
     element_type: String,
     content_inline: Option<String>,
-    /// A bundled lesson video (`demo_resources::lesson_videos`).
+    /// The bundled video this element plays (`demo_resources::lesson_videos`)
+    /// or, on a `text` element, the open-licence clip its notes are about.
     #[serde(default)]
     media_id: Option<String>,
     #[serde(default)]
@@ -187,6 +188,17 @@ fn lesson(element: &ExampleElement) -> Result<Option<Lesson>, String> {
             duration_seconds: Some(video.duration_seconds),
         }));
     }
+    if let ("text", Some(media_id)) = (element.element_type.as_str(), element.media_id.as_deref()) {
+        return Ok(Some(Lesson {
+            kind: "text",
+            inline: Some(
+                super::demo_resources::video_notes(media_id)?
+                    .ok_or("Example video has no notes")?,
+            ),
+            cid: None,
+            duration_seconds: None,
+        }));
+    }
     Ok(lesson_content(element)?.map(|(kind, body)| Lesson {
         kind,
         inline: Some(body),
@@ -265,6 +277,7 @@ pub(super) fn course_media(
         })
         .flat_map(|c| c.chapters)
         .flat_map(|c| c.elements)
+        .filter(|e| e.element_type == "video")
         .filter_map(|e| e.media_id)
         .collect())
 }
@@ -302,7 +315,7 @@ pub(crate) fn import_selected(
                 .chapters
                 .iter()
                 .flat_map(|chapter| &chapter.elements)
-                .any(|element| element.element_type == "plugin" || element.media_id.is_some())
+                .any(|element| element.element_type == "plugin")
             {
                 format!(
                     "AI-generated example for review. Narrated videos with synthetic voices, notes, quizzes and review tasks. {}",
@@ -310,7 +323,7 @@ pub(crate) fn import_selected(
                 )
             } else {
                 format!(
-                    "AI-generated example for review. Inline lessons and quizzes only. {}",
+                    "AI-generated example for review. Lessons, quizzes and silent open-licence video clips. {}",
                     course.description
                 )
             };
@@ -662,13 +675,54 @@ mod tests {
     }
 
     #[test]
+    fn every_example_course_and_tutorial_has_its_own_bundled_video() {
+        let corpus: Corpus = serde_json::from_str(CORPUS).unwrap();
+        assert_eq!(corpus.courses.len(), 17);
+        let bundled = crate::commands::demo_resources::lesson_videos().unwrap();
+        let mut played = Vec::new();
+        for course in &corpus.courses {
+            let before = played.len();
+            for chapter in &course.chapters {
+                for (at, element) in chapter.elements.iter().enumerate() {
+                    let Some(media_id) = &element.media_id else {
+                        continue;
+                    };
+                    if element.element_type != "video" {
+                        assert_eq!(element.element_type, "text", "{}", element.id);
+                        continue;
+                    }
+                    crate::commands::demo_resources::media_cid(media_id).unwrap();
+                    played.push(media_id.clone());
+                    if !media_id.starts_with("ov_") {
+                        continue;
+                    }
+                    let video = bundled.iter().find(|v| &v.id == media_id).unwrap();
+                    assert_eq!(element.title, video.title);
+                    // The credit comes straight after the clip it is for.
+                    let notes = &chapter.elements[at + 1];
+                    assert_eq!(notes.media_id.as_ref(), Some(media_id), "{}", element.id);
+                    let lesson = lesson(notes).unwrap().unwrap();
+                    assert_eq!(lesson.kind, "text");
+                    assert!(lesson.inline.unwrap().contains("Licence: "));
+                }
+            }
+            assert!(played.len() > before, "{} has no video", course.id);
+        }
+        let all = played.len();
+        played.sort();
+        played.dedup();
+        assert_eq!(played.len(), all, "no clip is used twice");
+        assert!(bundled.iter().all(|v| played.contains(&v.id)));
+    }
+
+    #[test]
     fn plugin_showcase_uses_current_bundles_and_preserves_edits() {
         let db = crate::db::Database::open_in_memory().unwrap();
         db.run_migrations().unwrap();
         crate::db::bundled::install_bundled_data(db.conn()).unwrap();
         db.conn().execute("INSERT INTO local_identity (id,stake_address,payment_address) VALUES (1,'plugin-owner','demo-key')", []).unwrap();
         assert_eq!(import_examples(db.conn(), true).unwrap(), 1);
-        let mut query = db.conn().prepare("SELECT element_type,plugin_id,plugin_min_version,content_inline FROM course_elements ORDER BY id").unwrap();
+        let mut query = db.conn().prepare("SELECT element_type,plugin_id,plugin_min_version,content_inline FROM course_elements WHERE element_type='plugin' ORDER BY id").unwrap();
         let elements = query
             .query_map([], |row| {
                 Ok((
@@ -783,7 +837,7 @@ mod tests {
             .unwrap()
             .collect::<Result<_, _>>()
             .unwrap();
-        assert_eq!(videos.len(), bundled.len());
+        assert_eq!(videos.len(), course_media(false, None).unwrap().len());
         for (cid, seconds) in videos {
             let video = bundled
                 .iter()

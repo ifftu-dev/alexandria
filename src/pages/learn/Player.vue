@@ -1734,7 +1734,7 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
                       {{ el.title }}
                     </span>
                     <span class="mt-0.5 block truncate text-[10.5px] leading-tight text-muted-foreground/85">
-                      {{ elementTypeLabel(el.element_type) }}<template v-if="el.duration_seconds"> · {{ $t('learn.player.minutes', { count: Math.round(el.duration_seconds / 60) }) }}</template>
+                      {{ elementTypeLabel(el.element_type) }}<template v-if="el.duration_seconds"> · {{ $t('learn.player.minutes', { count: Math.max(1, Math.round(el.duration_seconds / 60)) }) }}</template>
                     </span>
                   </span>
                 </button>
@@ -1822,7 +1822,7 @@ const elementHostContext = computed<ElementHostContext | null>(() => {
                     </span>
                     <!-- Duration -->
                     <span v-if="currentElement.duration_seconds" class="text-xs text-muted-foreground">
-                      {{ $t('learn.player.minutes', { count: Math.round(currentElement.duration_seconds / 60) }) }}
+                      {{ $t('learn.player.minutes', { count: Math.max(1, Math.round(currentElement.duration_seconds / 60)) }) }}
                     </span>
                     <!-- Monitored badge -->
                     <span v-if="isAssessment" class="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-medium text-amber-700 dark:bg-amber-900/30 dark:text-amber-400">

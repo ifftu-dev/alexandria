@@ -220,13 +220,11 @@ pub(super) fn catalog(db: &Database) -> Result<Vec<SeedResource>, String> {
         .into_iter()
         .map(str::to_owned)
         .collect();
-        if id == "course_english_hindi_101" {
-            dependencies.extend(
-                super::demo_resources::lesson_videos()?
-                    .iter()
-                    .map(|v| format!("media:{}", v.id)),
-            );
-        }
+        dependencies.extend(
+            super::demo_courses::course_media(id == "course_plugin_demo", Some(id))?
+                .iter()
+                .map(|media_id| format!("media:{media_id}")),
+        );
         add(
             format!("course:{id}"),
             c["title"].as_str().unwrap_or(id).into(),
@@ -327,7 +325,7 @@ pub(super) fn catalog(db: &Database) -> Result<Vec<SeedResource>, String> {
             format!("media:{}", video.id),
             video.title,
             "Media",
-            "Bundled narrated lesson video with synthetic narration.".into(),
+            super::demo_resources::media_summary(&video.id)?,
             vec![],
             exists(db.conn(), "pins", "cid", &cid)?,
         );
@@ -986,6 +984,43 @@ mod tests {
         assert_eq!(count(&first, "assessment_attempts"), 0);
     }
     #[test]
+    fn a_course_brings_its_own_videos_and_no_others() {
+        let db = profile("videos");
+        let dir = tempfile::tempdir().unwrap();
+        let items = catalog(&db).unwrap();
+        let media = |id: &str| -> Vec<String> {
+            let mut media: Vec<_> = plan(&items, &[id.into()])
+                .unwrap()
+                .into_iter()
+                .filter(|i| i.category == "Media")
+                .map(|i| i.id)
+                .collect();
+            media.sort();
+            media
+        };
+        let english = media("course:course_english_hindi_101");
+        assert_eq!(english.len(), 21);
+        assert!(english.iter().all(|id| id.starts_with("media:eng_v_")));
+        for item in items
+            .iter()
+            .filter(|i| i.id.starts_with("course:") || i.id.starts_with("tutorial:"))
+        {
+            assert!(!media(&item.id).is_empty(), "{} has no video", item.id);
+        }
+        assert_eq!(media("course:course_ux_design"), ["media:ov_typing_search"]);
+        assert_eq!(media("tutorial:aes"), ["media:ov_xor_key"]);
+
+        for item in plan(&items, &["tutorial:aes".into()]).unwrap() {
+            install(&db, dir.path(), &item).unwrap();
+        }
+        let unpinned: i64 = query(&db, "SELECT count(*) FROM course_elements WHERE element_type='video' AND content_cid NOT IN (SELECT cid FROM pins)");
+        assert_eq!(unpinned, 0);
+        let lessons: String = query(&db, "SELECT group_concat(element_type) FROM (SELECT element_type FROM course_elements ORDER BY position)");
+        assert_eq!(lessons, "video,text");
+        assert_eq!(count(&db, "pins"), 1);
+    }
+
+    #[test]
     fn everything_installs_without_publication_or_fabricated_authority() {
         let db = profile("all-resources");
         let dir = tempfile::tempdir().unwrap();
@@ -998,7 +1033,7 @@ mod tests {
         for item in &selected {
             install(&db, dir.path(), item).unwrap();
         }
-        assert_eq!(count(&db, "courses"), 14);
+        assert_eq!(count(&db, "courses"), 19);
         assert_eq!(count(&db, "classrooms"), 6);
         assert_eq!(
             count(&db, "plugin_installed"),
@@ -1113,7 +1148,7 @@ mod tests {
 
         let courses =
             |sql: &str| -> i64 { query(&db, &format!("SELECT count(*) FROM courses WHERE {sql}")) };
-        assert_eq!(courses("json_array_length(co_instructors_json) = 1"), 5);
+        assert_eq!(courses("json_array_length(co_instructors_json) = 1"), 10);
         assert_eq!(
             courses("json_array_length(co_instructors_json) >= 3"),
             2,
@@ -1128,7 +1163,7 @@ mod tests {
             courses("author_address != 'people' AND creator_did IS NOT NULL"),
             0
         );
-        assert_eq!(courses("kind = 'tutorial'"), 2);
+        assert_eq!(courses("kind = 'tutorial'"), 7);
         assert_eq!(
             courses("kind = 'tutorial' AND author_address != 'people'"),
             1
