@@ -274,6 +274,17 @@ fn mutations(conn: &Connection, item: &SeedResource) -> Result<Vec<Mutation>, St
             "Local proposal draft",
             None,
         ),
+        // One council per device, so each filter covers its whole table.
+        "council" => {
+            for (table, label) in [
+                ("demo_governance_votes", "Demo council votes"),
+                ("demo_governance_comments", "Demo council comments"),
+                ("demo_governance_proposals", "Demo council proposals"),
+                ("demo_governance_people", "Demo council people"),
+            ] {
+                add(table, "?1 IS NOT NULL", key, label, None);
+            }
+        }
         "thread" => {
             let id = dev_seed_people::thread_id(key);
             let items = "item_id IN (SELECT id FROM discussion_items WHERE thread_id=?1)";
@@ -828,6 +839,54 @@ mod tests {
             .iter()
             .filter(|r| selected.contains(&r.id))
             .all(|r| !r.installed));
+    }
+    #[test]
+    fn discussions_classes_and_governance_reset_one_at_a_time_and_seed_again() {
+        let seeds = [
+            ("thread:arrays-first", "discussion_items"),
+            ("joined-classroom:paper-circle", "classrooms"),
+            (dev_seeds::COUNCIL, "demo_governance_people"),
+        ];
+        let db = setup(&seeds.map(|(id, _)| id));
+        let dir = tempfile::tempdir().unwrap();
+        for (id, table) in seeds {
+            let before = seeds.map(|(_, t)| count(&db, t));
+            let selected = vec![id.to_owned()];
+            let (review, _) = build_plan(&db, &selected).unwrap();
+            assert!(review.resources[0].can_reset, "{id}");
+            reset(&db, &selected, &review.token).unwrap();
+            assert_eq!(count(&db, table), 0, "{id}");
+            for ((_, other), rows) in seeds.iter().zip(before) {
+                if *other != table {
+                    assert_eq!(count(&db, other), rows, "{id} left {other} alone");
+                }
+            }
+            // A second reset finds nothing to remove.
+            let (again, _) = build_plan(&db, &selected).unwrap();
+            assert!(!again.resources[0].can_reset);
+            assert_eq!(
+                reset(&db, &selected, &again.token).unwrap()[0].status,
+                "kept"
+            );
+            for item in dev_seeds::plan(&dev_seeds::catalog(&db).unwrap(), &selected).unwrap() {
+                dev_seeds::install(&db, dir.path(), &item).unwrap();
+            }
+            assert_eq!(
+                seeds.map(|(_, t)| count(&db, t)),
+                before,
+                "{id} seeds again"
+            );
+        }
+        let council = vec![dev_seeds::COUNCIL.to_owned()];
+        let (review, _) = build_plan(&db, &council).unwrap();
+        reset(&db, &council, &review.token).unwrap();
+        for table in [
+            "demo_governance_votes",
+            "demo_governance_comments",
+            "demo_governance_proposals",
+        ] {
+            assert_eq!(count(&db, table), 0, "{table}");
+        }
     }
     #[test]
     fn reset_keeps_real_activity_and_removes_selected_fictional_history() {

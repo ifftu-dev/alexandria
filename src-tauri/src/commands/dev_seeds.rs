@@ -6,6 +6,7 @@ use tauri::ipc::Channel;
 
 use crate::crypto::hash::entity_id;
 use crate::db::{bundled::bundled_snapshot, executor::DatabaseWorkload, Database};
+use crate::demo_governance;
 use crate::plugins::registry::PreparedGrader;
 use crate::profile::scope::ProfileState as State;
 use crate::AppState;
@@ -90,6 +91,16 @@ pub(super) const PROPOSALS: &[(&str, &str, &str, &str)] = &[
     ("leadership", "sf_leadership", "Proposal: require a written decision record for team-wide changes", "Testing proposal: Leadership & Management courses should teach a short decision record (options, choice, reasons, who decided) and ask learners to write one for any change that affects a whole team. Discuss how long it should be and when it is overkill."),
     ("languages", "sf_languages", "Proposal: pair every spoken-English review task with a peer reviewer", "Testing proposal: Languages courses that ask learners to record speaking tasks should let a peer who has finished the course review them when no tutor is available, using the same pronunciation, fluency and grammar rubric. Discuss how peer reviews should count and how to keep them kind and useful."),
 ];
+
+/// The demo council that **Community** shows on test networks. Its module owns
+/// the people, proposals and votes; the picker only asks it to seed them.
+pub(super) const COUNCIL: &str = "council:demo";
+
+fn council_available() -> Result<bool, String> {
+    crate::network_profile::embedded_preprod()
+        .map(demo_governance::is_demo_network)
+        .map_err(|e| e.to_string())
+}
 
 fn subject_field_name(conn: &Connection, id: &str) -> Result<Option<String>, String> {
     conn.query_row("SELECT name FROM subject_fields WHERE id=?1", [id], |r| {
@@ -412,7 +423,7 @@ pub(super) fn catalog(db: &Database) -> Result<Vec<SeedResource>, String> {
         add(
             format!("proposal:{key}"),
             (*title).into(),
-            "Proposals",
+            "Proposal drafts",
             format!("{field_name} · {body}"),
             vec![],
             exists(
@@ -421,6 +432,16 @@ pub(super) fn catalog(db: &Database) -> Result<Vec<SeedResource>, String> {
                 "id",
                 &format!("proposal-{key}"),
             )?,
+        );
+    }
+    if council_available()? {
+        add(
+            COUNCIL.into(),
+            "Community council (demo)".into(),
+            "Governance",
+            "Five demo seats and four example proposals: in discussion, voting, passed and rejected. Stays on this device and changes nothing real.".into(),
+            vec![],
+            demo_governance::is_seeded(db.conn()).map_err(|e| e.to_string())?,
         );
     }
     Ok(items)
@@ -600,6 +621,15 @@ fn install_prepared(
                 return Err(format!("Subject field {field} is not installed"));
             }
             db.conn().execute("INSERT OR IGNORE INTO developer_discussion_drafts (id,title,body,subject_field_id) VALUES (?1,?2,?3,?4)", params![format!("proposal-{id}"),title,body,field]).map_err(|e| e.to_string())?;
+        }
+        "council" => {
+            if item.id != COUNCIL || !council_available()? {
+                return Err("The demo council is not available on this network".into());
+            }
+            crate::db::with_transaction(db.conn(), || {
+                demo_governance::ensure_seeded(db.conn(), chrono::Utc::now().timestamp())
+                    .map_err(|e| e.to_string())
+            })?;
         }
         _ => return Err("Unknown seed kind".into()),
     }
@@ -942,7 +972,9 @@ mod tests {
         assert_eq!(count(&db, "developer_discussion_drafts"), 15);
         assert_eq!(count(&db, "discussion_items"), 39);
         assert_eq!(count(&db, "tutoring_sessions"), 4);
+        assert_eq!(count(&db, "demo_governance_proposals"), 4);
         assert_eq!(count(&db, "discussion_events"), 0);
+        assert_eq!(count(&db, "classroom_outbox"), 0);
         assert_eq!(count(&db, "assessment_attempts"), 0);
         assert_eq!(count(&db, "credentials"), 0);
         assert_eq!(count(&db, "enrollments"), 0);
@@ -1438,6 +1470,48 @@ mod tests {
         }
     }
     #[test]
+    fn everything_fills_discussions_classes_and_governance() {
+        let db = profile("community");
+        let resources = catalog(&db).unwrap();
+        for category in ["Discussions", "Classes", "Governance"] {
+            assert!(
+                resources
+                    .iter()
+                    .any(|r| r.category == category && !r.installed),
+                "{category}"
+            );
+        }
+        install_all(&db);
+        let me = "did:peer:4test-community";
+        assert!(
+            !crate::db::discussions::list(db.conn(), me, None, None, "new", 0)
+                .unwrap()
+                .is_empty()
+        );
+        assert!(
+            query::<i64>(
+                &db,
+                "SELECT count(DISTINCT classroom_id) FROM classroom_messages"
+            ) >= 3
+        );
+        let now = chrono::Utc::now().timestamp();
+        let view = demo_governance::view(db.conn(), now, "test", true).unwrap();
+        let states: BTreeSet<&str> = view.proposals.iter().map(|p| p.status.as_str()).collect();
+        assert_eq!(
+            states,
+            BTreeSet::from(["discussion", "passed", "rejected", "voting"])
+        );
+
+        // The person's own vote survives seeding again.
+        demo_governance::vote(db.conn(), now, "demo-p-ownership", "for").unwrap();
+        let votes = count(&db, "demo_governance_votes");
+        install_all(&db);
+        assert_eq!(count(&db, "demo_governance_votes"), votes);
+        assert_eq!(count(&db, "demo_governance_people"), 7);
+        assert_eq!(count(&db, "demo_governance_proposals"), 4);
+        assert_eq!(count(&db, "credentials"), 0);
+    }
+    #[test]
     fn proposal_drafts_cover_every_bundled_subject_field_and_bind_to_it() {
         let db = profile("proposals");
         let dir = tempfile::tempdir().unwrap();
@@ -1461,7 +1535,10 @@ mod tests {
             "one proposal per subject field"
         );
         let items = catalog(&db).unwrap();
-        let proposals: Vec<_> = items.iter().filter(|r| r.category == "Proposals").collect();
+        let proposals: Vec<_> = items
+            .iter()
+            .filter(|r| r.category == "Proposal drafts")
+            .collect();
         assert_eq!(proposals.len(), PROPOSALS.len());
         assert!(proposals
             .iter()

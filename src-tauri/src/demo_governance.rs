@@ -17,7 +17,8 @@
 //!   records what would change.
 //!
 //! Removing the demo is one change: this module, its commands, its four
-//! tables and the screens under `src/pages/governance/demo/`.
+//! tables, the screens under `src/pages/governance/demo/` and the `council`
+//! entry in the development test-data picker.
 
 use rusqlite::{params, Connection, OptionalExtension};
 use thiserror::Error;
@@ -106,13 +107,7 @@ pub fn view(
     if !active {
         return Ok(view);
     }
-    let people_count: i64 =
-        conn.query_row("SELECT COUNT(*) FROM demo_governance_people", [], |r| {
-            r.get(0)
-        })?;
-    if people_count == 0 {
-        seed(conn, now)?;
-    }
+    ensure_seeded(conn, now)?;
     settle(conn, now)?;
     view.people = people(conn)?;
     view.member = view.people.iter().any(|p| p.is_you && p.seat.is_some());
@@ -156,6 +151,24 @@ pub fn view(
         });
     }
     Ok(view)
+}
+
+/// Whether this device already holds the demo council.
+pub fn is_seeded(conn: &Connection) -> Result<bool> {
+    Ok(conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM demo_governance_people)",
+        [],
+        |r| r.get(0),
+    )?)
+}
+
+/// Seed the council and its example proposals unless they are already here.
+/// Callers check [`is_demo_network`] first.
+pub fn ensure_seeded(conn: &Connection, now: i64) -> Result<()> {
+    if is_seeded(conn)? {
+        return Ok(());
+    }
+    seed(conn, now)
 }
 
 fn status(now: i64, opens: i64, closes: i64, outcome: Option<&str>) -> &'static str {

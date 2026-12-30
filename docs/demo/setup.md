@@ -1,7 +1,7 @@
 # Assessment → credential → Cloud demo: setup
 
 Status: live
-Updated: 2026-12-20
+Updated: 2026-12-30
 
 The demo runs Alexandria and Alexandria Cloud side by side on one machine. It
 shows:
@@ -145,6 +145,20 @@ copy of the previous application bundle; the installation receipt says where.
 
 ## Seeded content
 
+Two separate paths install demo content:
+
+| | Automatic demo rollout | Developer test-data picker |
+|---|---|---|
+| Where | Standard release builds, on profile activation | Debug builds and builds with the `dev-seeding` feature, in **Settings → Developer → Test data** |
+| Courses | Ten example courses, two video courses | The same, each optional |
+| Discussions | None installed | Ten example threads with comments and votes, six prompt drafts |
+| Classes | Three classrooms you own, with you as the only member | The same three, plus three example classes you have joined, with channel history |
+| Governance | Nothing installed at activation; the demo council fills itself when **Community** first opens on a test network | The same council, installed up front, plus nine proposal drafts |
+
+The two do not mix: a build with the picker skips the automatic rollout. The
+rollout creates no people, posts, messages, calls or credentials. Neither path
+publishes anything to the network.
+
 ### Instructor drafts and the plugin showcase
 
 Switch to **Instructor → My courses**. The example drafts (inline lessons and
@@ -174,7 +188,9 @@ text/link/video threads, nested comments (eight levels), one up/down vote per
 DID, new/top/most-discussed sorting, author edits, tombstone deletion and
 signed reports. Reports do not remove posts automatically. Posting and
 commenting use the topic qualification checker. The seven read-only example
-viewpoints are gone; activation deletes only those known bundled rows. Old
+viewpoints are gone; activation deletes only those known bundled rows. The
+test-data picker can add local example threads (see
+[Development test-data picker](#development-test-data-picker)). Old
 `/opinions` links still work; navigation uses `/discussions`.
 
 The pinned demo policy trusts the `demo` profile's public DID
@@ -212,8 +228,9 @@ imported back into the learner profile with the policy satisfied.
 ### Classrooms, live rooms and video labs
 
 Three owned classrooms (Algorithms Study Group, Web Development Cohort, Design
-Critique Circle) provide seven starter channels. Only the current user is a
-member; there are no invented conversations, participants or past calls.
+Critique Circle) provide seven starter channels. In the automatic rollout only
+the current user is a member; there are no invented conversations,
+participants or past calls.
 Classrooms and live tutoring fill the content area; on phone and tablet,
 channels and members open as drawers.
 
@@ -226,7 +243,8 @@ an explanation rather than claiming the host ended.
 
 **Algorithm Essentials — Video Lab** and **Web Foundations — Video Lab** each
 have four narrated videos and four transcript lessons; use **Prepare and
-enroll**. The 15 MP4s (eight lessons, seven retained discussion clips) ship
+enroll**. The 36 MP4s (eight of these lessons, 21 English course lessons and
+seven retained discussion clips) ship
 with the binary, are copied into each profile's content store, and are pinned
 for offline playback. They are labelled AI-generated with synthetic narration.
 Sources and transcripts are in `demo-world/content/resources.json`; regenerate
@@ -247,29 +265,49 @@ bundled and verified against its DAO ID, exact BLAKE3 envelope digest, network
 scope and all 21 founder signatures. Creating or restoring a profile pins it
 automatically; unlocking an existing profile does not change its anchors.
 **Community** shows the status and offers explicit acceptance for existing
-profiles. A live proposal and voting demo would also need committee services,
+profiles. Live proposals and voting would also need committee services,
 qualified-voter admission, signed vote receipts and outcomes, verified
 ingestion, and UI. The former local DAO/proposal implementation must not be
 used as a substitute.
+
+On test networks **Community** also shows a demo council, which is separate
+from that genesis. It has seven demo people, five seats (you hold one) and
+four proposals: one in discussion, one open for voting, one passed and one
+rejected. You can propose, comment and vote, or step off your seat to see the
+learner view, where you can only comment. Everything stays in tables on
+this device: nothing is signed, synced or sent to a chain, and no result
+changes a real rule, credential or the pinned genesis. The council seeds itself
+the first time **Community** opens, in any build. On a mainnet profile it
+stays empty and refuses changes, and the picker does not list it.
 
 ## Development test-data picker
 
 Debug builds, and optimised builds with the Cargo feature `dev-seeding`, have
 **Settings → Developer → Test data** (on phones, tap **Developer** in the
-settings list). It lists the bundled resources: nine example course drafts, two
-video courses, nine plugins, fifteen question banks, individual goal templates,
-three classrooms, fifteen videos, seven thumbnails, six local discussion
-prompts, and eight proposal-style discussion drafts (one per bundled subject
-field, with that field preselected in the composer). The picker can also add
-a small cast of display-only demo people, so cards, bylines, classrooms and
-discussions show names; they have no keys or profiles and never reach the
-network. Seeded classrooms stay off classroom sync. The picker seeds no
-governance data: the demo council under **Community** (test networks only)
-keeps its own device-local store. Development profiles get the
-required taxonomy, synonyms and global plugins on startup; optional content is
-opt-in rather than added on each unlock. Standard release builds keep the
-temporary automatic demo rollout. Onboarding and the Goals picker read the
-bundled role/exam/curriculum catalogue offline even with no goal-template rows.
+settings list). It lists the bundled courses, plugins, question banks, goal
+templates, videos, thumbnails, tutorials and example calls, and these three
+groups:
+
+- **Discussions:** ten example threads by demo people, with comments and
+  votes. They are local and read-only: replies, votes and edits are refused.
+  Six **discussion prompts** open as drafts in the normal composer, with its
+  credential gate and publication consent.
+- **Classes:** the three classrooms you own, two of them with demo members
+  added, and three classes run by demo people that you have joined, with
+  channel history. None of them use classroom sync.
+- **Governance:** the demo council described under [Governance](#governance),
+  on test networks only. **Proposal drafts** are a separate group: nine
+  discussion drafts, one per subject field, with that field preselected. They
+  are not council proposals and cannot be voted on.
+
+Demo people are display-only: they have no keys or profiles and never reach
+the network. After seeding, entries in these groups link to their draft, **Discussions**,
+**Classes** or **Community**.
+
+Development profiles get the required taxonomy, synonyms and global plugins on
+startup; optional content is opt-in rather than added on each unlock.
+Onboarding and the Goals picker read the bundled role/exam/curriculum catalogue
+offline even with no goal-template rows.
 
 - **Seed:** choose resources (or **Seed everything**) → **Review selection**,
   which lists dependencies in installation order → **Seed these resources**.
@@ -285,11 +323,24 @@ bundled role/exam/curriculum catalogue offline even with no goal-template rows.
   and calls, and shared dependencies are kept with an explanation. Issued
   credentials, completion evidence, integrity history, learner goals and
   public P2P copies remain. Media pins and plugin registrations are removed;
-  cached immutable files stay for reuse.
-- Commands need the active profile session lease and refuse writes in release
-  builds. No attempts, credentials, enrolments, votes or signed public
-  discussions are synthesised. Discussion prompts open in the normal composer
-  with its credential gate and publication consent.
+  cached immutable files stay for reuse. Only the selected seeds are removed;
+  the seeds they depend on are not selected for you.
+- Commands need the active profile session lease and refuse writes in standard
+  release builds. No attempts, credentials, enrolments or signed public
+  discussions are synthesised. The only example votes are the local ones on
+  example threads and in the demo council.
+
+What a reset does to the three groups:
+
+| Seed | Removed | Kept |
+|---|---|---|
+| Example thread | The post, its comments and its example votes | The whole thread, if it has a real reply, vote or report |
+| Class, owned or joined | The class, its channels, messages, memberships and group key | The whole class, if it has activity from outside the example: your own message, a real member, a join request, a call or sync state. End an active call first |
+| Prompt or proposal draft | The draft, including your edits | Anything already published from it |
+| Demo council | All its people, proposals, comments and votes, **including your own** | The pinned genesis and everything outside the council |
+
+**Community** seeds a fresh council the next time it opens, so resetting it
+restores the starting state rather than leaving it empty.
 
 **Android performance retest:** use a profile with missing code-editor plugins,
 and record the commit, added/kept/failed counts and the per-resource `seed ...
