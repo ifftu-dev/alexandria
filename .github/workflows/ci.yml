@@ -952,7 +952,7 @@ jobs:
         working-directory: alexandria
         # Ignores live in alexandria/.cargo/audit.toml, each with the reason
         # the advisory is not exploitable here and what would change that.
-        run: python3 scripts/audit-cargo.py
+        run: cargo audit --file Cargo.lock
 
       - name: Setup Node.js
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
