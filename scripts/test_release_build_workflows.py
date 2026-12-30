@@ -331,6 +331,35 @@ class SharedWorkflowTests(unittest.TestCase):
         self.assertIn('set -euo pipefail', verify)
         self.assertIn('| tee "$RUNNER_TEMP/testflight-processing.log"', verify)
 
+    def test_installers_are_renamed_past_the_first_page_of_release_assets(self):
+        # Plugin screen files fill GitHub's 30-asset first page. An installer
+        # that keeps its Tauri name is left out of latest.json on Windows.
+        _, by_name = jobs('desktop-shared.yml')
+        for job_name, label, old, new in (
+                ('build-macos', 'macOS', '_aarch64.dmg', 'macOS-Apple-Silicon.dmg'),
+                ('build-linux-x64', 'Linux x64', '_amd64.AppImage.sig', 'Linux-x86_64.AppImage.sig'),
+                ('build-linux-arm64', 'Linux ARM64', '_aarch64.AppImage.sig', 'Linux-ARM64.AppImage.sig'),
+                ('build-windows', 'Windows', '_x64-setup.exe.sig', 'Windows-x64-Setup.exe.sig')):
+            with self.subTest(job=job_name), tempfile.TemporaryDirectory() as tmp:
+                tmp = pathlib.Path(tmp)
+                body = step(by_name[job_name], f'Rename {label} release assets')
+                body = body.split('        run: |\n', 1)[1]
+                body = '\n'.join(line[10:] for line in body.splitlines())
+                body = body.replace('${{ needs.prepare.outputs.release_id }}', '7')
+                fake = tmp / 'gh'
+                fake.write_text('#!/usr/bin/env bash\ncase "$*" in\n'
+                                '  *PATCH*) echo "$*" >> "$RENAMES" ;;\n'
+                                '  *--paginate*) echo "1 screen"; echo "42 Alexandria_1.2.3$OLD" ;;\n'
+                                '  *) echo "1 screen" ;;\nesac\n')
+                fake.chmod(0o755)
+                renames = tmp / 'renames'
+                renames.touch()
+                env = dict(os.environ, PATH=f'{tmp}:{os.environ["PATH"]}', RENAMES=str(renames),
+                           OLD=old, RELEASE_TAG='v1.2.3', GITHUB_REPOSITORY='o/r')
+                subprocess.run(['bash', '-e', '-c', body], env=env, check=True, capture_output=True)
+                self.assertIn(f'releases/assets/42 -f name=Alexandria-1.2.3-{new} ',
+                              renames.read_text())
+
     def test_mobile_jobs_take_their_own_resolved_profile(self):
         header, by_name = jobs('mobile-shared.yml')
         options = step(by_name['prepare'], 'Resolve build options')
