@@ -42,7 +42,7 @@ import AssistantAccessPanel from '@/components/settings/AssistantAccessPanel.vue
 import PrivacyDisclosurePanel from '@/components/settings/PrivacyDisclosurePanel.vue'
 import SearchHistoryPrivacy from '@/components/settings/SearchHistoryPrivacy.vue'
 import type { SettingsSectionId } from '@/composables/useSettingsModal'
-import type { Identity, PluginSettingsIndexEntry, SeedCatalog } from '@/types'
+import type { Identity, PluginSettingsIndexEntry, DeveloperAccess } from '@/types'
 import { matchesAllTerms, searchPlugins, searchTerms, type PluginSearchResult } from '@/utils/settingsSearch'
 import { pluginMonogram, pluginThumbGradient } from '@/utils/pluginThumb'
 import { errorMessage } from '@/utils/errorMessage'
@@ -74,7 +74,11 @@ interface SectionMeta {
    *  these, opening the section scrolls to that group (`?group=<id>`). */
   groups?: { id: string, keywords: string[] }[]
 }
-const developerEnabled = ref(false)
+// Published test-network alphas have the Developer section for test data only;
+// the other developer tools need a development build.
+const developerAccess = ref<DeveloperAccess>({ test_data: false, tools: false })
+const developerEnabled = computed(() => developerAccess.value.test_data)
+const developerTools = computed(() => developerAccess.value.tools)
 const localDecisionsOnly = useSetting<boolean>('dev.local_decisions_only')
 const savingDecisionSetting = ref(false)
 const decisionSettingError = ref('')
@@ -113,7 +117,7 @@ function isSettingsSectionId(id: string): id is SettingsSectionId {
   return (SECTION_IDS as readonly string[]).includes(id)
 }
 const SECTIONS = computed<SectionMeta[]>(() => [
-  ...(developerEnabled.value ? [{ id: 'developer' as const, label: 'Developer', desc: 'Test data and selective seeding', keywords: ['seed', 'test', 'demo', 'resources', 'Jev', t('settings.developer.localDecisions')] }] : []),
+  ...(developerEnabled.value ? [{ id: 'developer' as const, label: 'Developer', desc: 'Test data and selective seeding', keywords: ['seed', 'test', 'demo', 'resources', ...(developerTools.value ? ['Jev', t('settings.developer.localDecisions')] : [])] }] : []),
   { id: 'account', label: t('settings.nav.sections.account.label'), desc: t('settings.nav.sections.account.desc'),
     keywords: ['display name', 'bio', 'stake address', 'payment address', 'peer id', 'profile hash', 'publish', 'did'] },
   { id: 'security', label: t('settings.nav.sections.security.label'), desc: t('settings.nav.sections.security.desc'),
@@ -446,7 +450,7 @@ async function hydrate() {
 }
 
 onMounted(() => {
-  void invoke<SeedCatalog>('dev_seed_catalog').then(c => { developerEnabled.value = c.enabled }).catch(() => { developerEnabled.value = false })
+  void invoke<DeveloperAccess>('developer_access').then(access => { developerAccess.value = access }).catch(() => {})
   void hydrate()
 })
 
@@ -1249,7 +1253,7 @@ function onSectionClick(s: SectionMeta) {
 
                 <!-- ──────────── Organisations — requests and who has access ──────────── -->
                 <template v-else-if="activeSection === 'organisations'">
-                  <OrganisationsSettings :cloud-settings-section="developerEnabled ? 'developer' : 'advanced'" />
+                  <OrganisationsSettings :cloud-settings-section="developerTools ? 'developer' : 'advanced'" />
                 </template>
 
                 <!-- ──────────── Assistant access — external MCP clients ──────────── -->
@@ -1258,8 +1262,8 @@ function onSectionClick(s: SectionMeta) {
                 </template>
 
                 <template v-else-if="activeSection === 'developer' && developerEnabled">
-                  <CloudOriginField class="mt-5" />
-                  <div v-if="localDecisionsOnly.value !== null" class="shrink-0 rounded-xl border border-border bg-card p-4">
+                  <CloudOriginField v-if="developerTools" class="mt-5" />
+                  <div v-if="developerTools && localDecisionsOnly.value !== null" class="shrink-0 rounded-xl border border-border bg-card p-4">
                     <div class="flex items-center justify-between gap-4">
                       <div>
                         <p class="text-sm font-medium text-foreground">{{ t('settings.developer.localDecisions') }}</p>
@@ -1281,9 +1285,9 @@ function onSectionClick(s: SectionMeta) {
                 <!-- ──────────── Advanced — every registered setting ──────────── -->
                 <template v-else-if="activeSection === 'advanced'">
                   <PersonhoodLabPanel />
-                  <!-- Release builds have no Developer section; the Cloud address
-                       lives here instead, where Organisations points. -->
-                  <CloudOriginField v-if="!developerEnabled" />
+                  <!-- Published builds keep the Cloud address here, where
+                       Organisations points, even when they offer test data. -->
+                  <CloudOriginField v-if="!developerTools" />
                   <AdvancedSettingsPanel
                     @open-section="(id) => { if (isSettingsSectionId(id)) setSection(id) }"
                   />

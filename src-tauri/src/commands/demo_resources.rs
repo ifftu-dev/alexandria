@@ -200,6 +200,54 @@ pub(crate) async fn install_for_profile(state: &AppState) -> Result<(), String> 
     }).await.map_err(|e| format!("resource install task failed: {e}"))?
 }
 
+/// Store and pin bundled videos in this profile, so the example lessons that
+/// use them play offline and can be published.
+pub(super) async fn prepare_media(
+    state: &State<'_, AppState>,
+    ids: Vec<String>,
+) -> Result<(), String> {
+    let lease = state.profile_lease();
+    store_media(&state.content_node, &ids, || lease.is_current()).await?;
+    state
+        .db_executor
+        .execute(
+            DatabaseWorkload::Instructor,
+            state.profile_lease(),
+            "courses.pin_example_media",
+            move |db| pin_media(db.conn(), &ids),
+        )
+        .await
+}
+
+async fn store_media(
+    node: &crate::content_store::node::ContentNode,
+    ids: &[String],
+    session_is_current: impl Fn() -> bool,
+) -> Result<(), String> {
+    use crate::content_store::content;
+    for id in ids {
+        if !session_is_current() {
+            return Err("Profile session is locked or has changed".into());
+        }
+        if !content::has(node, &media_cid(id)?)
+            .await
+            .map_err(|e| e.to_string())?
+        {
+            content::add_bytes_unencrypted(node, media_bytes(id)?)
+                .await
+                .map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+
+fn pin_media(conn: &rusqlite::Connection, ids: &[String]) -> Result<(), String> {
+    for id in ids {
+        install_selected_rows(conn, Some(&format!("media:{id}")))?;
+    }
+    Ok(())
+}
+
 fn install_rows(conn: &rusqlite::Connection) -> Result<(), String> {
     install_selected_rows(conn, None)
 }
@@ -381,6 +429,46 @@ fn list_examples(conn: &rusqlite::Connection) -> Result<Vec<OpinionExample>, Str
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn loading_example_courses_stores_and_pins_every_video_they_play() {
+        use crate::commands::demo_courses::{course_media, import_selected};
+        let directory = tempfile::tempdir().unwrap();
+        let node = crate::content_store::node::ContentNode::new(directory.path());
+        node.start_on_loopback_for_test().await.unwrap();
+        let db = crate::db::Database::open_in_memory().unwrap();
+        db.run_migrations().unwrap();
+        crate::db::bundled::install_foundation(db.conn()).unwrap();
+        db.conn().execute("INSERT INTO local_identity (id,stake_address,payment_address) VALUES (1,'loader','key')", []).unwrap();
+        for plugin_only in [false, true] {
+            let ids = course_media(plugin_only, None).unwrap();
+            // A locked or switched profile receives nothing.
+            assert_eq!(
+                store_media(&node, &ids, || false).await.is_err(),
+                !ids.is_empty()
+            );
+            store_media(&node, &ids, || true).await.unwrap();
+            pin_media(db.conn(), &ids).unwrap();
+            import_selected(db.conn(), plugin_only, None).unwrap();
+        }
+        let mut stmt = db
+            .conn()
+            .prepare("SELECT e.content_cid, EXISTS(SELECT 1 FROM pins p WHERE p.cid=e.content_cid) FROM course_elements e WHERE e.element_type='video'")
+            .unwrap();
+        let videos: Vec<(String, bool)> = stmt
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert!(!videos.is_empty());
+        for (cid, pinned) in videos {
+            assert!(pinned, "{cid} is not pinned");
+            let bytes = crate::content_store::content::get_bytes(&node, &cid)
+                .await
+                .unwrap();
+            assert_eq!(blake3::hash(&bytes).to_hex().to_string(), cid);
+        }
+        let _ = node.shutdown().await;
+    }
     #[test]
     fn resources_are_local_owned_idempotent_and_have_real_bundled_media() {
         for author in ["first-profile", "second-profile"] {

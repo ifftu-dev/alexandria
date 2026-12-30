@@ -7,13 +7,20 @@ use crate::example_courses::{db_snapshot, hash_lines, snapshot_key};
 use crate::profile::scope::ProfileState as State;
 use crate::AppState;
 
-// Temporary demo rollout: disable this single switch when new profiles should start empty.
-const AUTO_SEED_DEMO_CONTENT: bool = true;
+// Installs the examples on every profile activation in published builds. Off:
+// profiles start empty, so what appears comes from the learner or from peers.
+// Turning it off removes nothing that is already installed.
+const AUTO_SEED_DEMO_CONTENT: bool = false;
 
 const CORPUS: &str = include_str!("../../../demo-world/content/courses.json");
 
+/// Whether opening a profile installs the examples without being asked.
+pub(super) const fn rolls_out() -> bool {
+    AUTO_SEED_DEMO_CONTENT && !super::dev_seeds::development_build()
+}
+
 pub(crate) async fn install_for_profile(state: &AppState) -> Result<(), String> {
-    if !AUTO_SEED_DEMO_CONTENT || super::dev_seeds::enabled() {
+    if !rolls_out() {
         return Ok(());
     }
     let database = state.db.clone();
@@ -82,6 +89,7 @@ struct ExampleSkillTag {
 
 #[tauri::command]
 pub async fn import_demo_courses(state: State<'_, AppState>) -> Result<usize, String> {
+    super::demo_resources::prepare_media(&state, course_media(false, None)?).await?;
     state
         .db_executor
         .execute(
@@ -95,6 +103,7 @@ pub async fn import_demo_courses(state: State<'_, AppState>) -> Result<usize, St
 
 #[tauri::command]
 pub async fn import_plugin_demo_course(state: State<'_, AppState>) -> Result<String, String> {
+    super::demo_resources::prepare_media(&state, course_media(true, None)?).await?;
     state
         .db_executor
         .execute(
@@ -237,6 +246,27 @@ fn lesson_content(element: &ExampleElement) -> Result<Option<(&'static str, Stri
         }
         _ => Ok(None),
     }
+}
+
+/// The bundled videos the example courses play, or one course's when
+/// `selected` names it.
+pub(super) fn course_media(
+    plugin_only: bool,
+    selected: Option<&str>,
+) -> Result<Vec<String>, String> {
+    let corpus: Corpus = serde_json::from_str(CORPUS).map_err(|e| e.to_string())?;
+    Ok(corpus
+        .courses
+        .into_iter()
+        .filter(|c| {
+            c.kind == "course"
+                && (c.id == "course_plugin_demo") == plugin_only
+                && selected.is_none_or(|id| c.id == id)
+        })
+        .flat_map(|c| c.chapters)
+        .flat_map(|c| c.elements)
+        .filter_map(|e| e.media_id)
+        .collect())
 }
 
 fn import_examples(conn: &rusqlite::Connection, plugin_only: bool) -> Result<usize, String> {

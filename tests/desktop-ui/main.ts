@@ -257,7 +257,7 @@ if (sessionStorage.getItem('instructor-ui-fixture')) {
     tour: params.has('tour'),
     tourSeen: params.get('tourSeen')?.split(',').filter(Boolean) ?? [],
     guardian: params.get('mode') === 'guardian',
-    developerBuild: params.has('developer'), previewPack: params.get('previewPack'),
+    developerBuild: params.has('developer'), publishedTestData: params.has('testData'), previewPack: params.get('previewPack'),
     callKind,
     inCall: params.get('call') !== 'off',
     theme: params.get('theme') === 'dark' ? 'dark' : 'light',

@@ -30,7 +30,7 @@ import WelcomeBooks from '@/components/guardian/WelcomeBooks.vue'
 import HomeCustomization from '@/components/settings/HomeCustomization.vue'
 import { useHomeSectionOrder, type HomeSectionId } from '@/composables/useHomeSectionOrder'
 import DeveloperSeedsPanel from '@/components/settings/DeveloperSeedsPanel.vue'
-import type { SeedCatalog } from '@/types'
+import type { DeveloperAccess, SeedCatalog } from '@/types'
 import { AppButton, InfoTip, AppModal, MotionList } from '@/components/ui'
 import WorkspaceContext from '@/components/workspaces/WorkspaceContext.vue'
 import BloomSteps from '@/components/skills/BloomSteps.vue'
@@ -611,7 +611,11 @@ async function loadHome() {
     loaded.value = true
 
     if (!allCourses.length && !allEnrollments.length) {
-      void invoke<SeedCatalog>('dev_seed_catalog').then(catalog => {
+      // Published alphas have the test-data picker too, but only development
+      // builds mention it outside Settings.
+      void invoke<DeveloperAccess>('developer_access').then(async access => {
+        if (!access.tools) return
+        const catalog = await invoke<SeedCatalog>('dev_seed_catalog')
         samplesAvailable.value = catalog.enabled && catalog.resources.some(r => r.category === 'Courses' && !r.installed)
       }).catch(() => { samplesAvailable.value = false })
     }

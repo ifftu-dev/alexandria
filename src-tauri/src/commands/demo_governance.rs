@@ -17,8 +17,20 @@ fn now() -> i64 {
     chrono::Utc::now().timestamp()
 }
 
+/// Every write needs a council that the test-data picker installed, so no
+/// command here can create one.
+fn when_seeded<T>(
+    db: &Database,
+    operation: impl FnOnce(&Database) -> Result<T, DemoGovernanceError>,
+) -> Result<T, DemoGovernanceError> {
+    if !demo::is_seeded(db.conn())? {
+        return Err(DemoGovernanceError::Inactive);
+    }
+    operation(db)
+}
+
 /// Run a write against the demo tables in one transaction, refusing it off
-/// test networks.
+/// test networks and before the council is seeded.
 async fn write<T: Send + 'static>(
     state: &State<'_, AppState>,
     label: &'static str,
@@ -33,7 +45,11 @@ async fn write<T: Send + 'static>(
             DatabaseWorkload::Learner,
             state.profile_lease(),
             label,
-            move |db| with_transaction(db.conn(), || operation(db).map_err(|e| e.to_string())),
+            move |db| {
+                with_transaction(db.conn(), || {
+                    when_seeded(db, operation).map_err(|e| e.to_string())
+                })
+            },
         )
         .await
 }
@@ -145,4 +161,20 @@ pub async fn demo_governance_assessments(
             |db| demo::assessment_options(db.conn(), now()).map_err(|e| e.to_string()),
         )
         .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn no_write_creates_a_council_that_was_not_seeded() {
+        let db = Database::open_in_memory().unwrap();
+        db.run_migrations().unwrap();
+        let reset = |db: &Database| demo::reset(db.conn(), now());
+        assert_eq!(when_seeded(&db, reset), Err(DemoGovernanceError::Inactive));
+        assert!(!demo::is_seeded(db.conn()).unwrap());
+        demo::ensure_seeded(db.conn(), now()).unwrap();
+        when_seeded(&db, reset).unwrap();
+    }
 }

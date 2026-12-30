@@ -13,14 +13,34 @@ use crate::AppState;
 
 use super::dev_seed_people as people;
 
-pub(crate) const fn enabled() -> bool {
+/// Debug and `dev-seeding` builds. Everything meant only for developers asks
+/// this; the test-data picker asks [`enabled`].
+pub(crate) const fn development_build() -> bool {
     cfg!(any(debug_assertions, feature = "dev-seeding"))
+}
+/// Whether this build offers the test-data picker: every development build,
+/// and published alphas on a test network. Stable releases, other prereleases
+/// and mainnet builds never do.
+pub(crate) fn enabled() -> bool {
+    picker_available(
+        development_build(),
+        env!("CARGO_PKG_VERSION_PRE"),
+        crate::network_profile::embedded_preprod().ok(),
+    )
+}
+fn picker_available(
+    development: bool,
+    prerelease: &str,
+    network: Option<&crate::network_profile::NetworkProfile>,
+) -> bool {
+    let alpha = prerelease == "alpha" || prerelease.starts_with("alpha.");
+    development || (alpha && network.is_some_and(demo_governance::is_demo_network))
 }
 pub(super) fn require_enabled() -> Result<(), String> {
     if enabled() {
         Ok(())
     } else {
-        Err("Test data is available only in development builds".into())
+        Err("Test data is not available in this build".into())
     }
 }
 
@@ -32,6 +52,14 @@ pub struct SeedResource {
     pub description: String,
     pub dependencies: Vec<String>,
     pub installed: bool,
+}
+/// What Settings shows under Developer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeveloperAccess {
+    /// The test-data picker.
+    pub test_data: bool,
+    /// The other developer tools, which published builds never have.
+    pub tools: bool,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SeedCatalog {
@@ -636,6 +664,14 @@ fn install_prepared(
     Ok(())
 }
 
+/// Constant for a build, so opening Settings does not read the catalogue.
+#[tauri::command]
+pub fn developer_access() -> DeveloperAccess {
+    DeveloperAccess {
+        test_data: enabled(),
+        tools: development_build(),
+    }
+}
 #[tauri::command]
 pub async fn dev_seed_catalog(state: State<'_, AppState>) -> Result<SeedCatalog, String> {
     if !enabled() {
@@ -1447,11 +1483,83 @@ mod tests {
     }
 
     #[test]
-    fn release_built_in_data_creates_no_people() {
-        let db = profile("release");
+    fn published_builds_offer_test_data_only_as_alphas_on_a_test_network() {
+        let preprod = crate::network_profile::embedded_preprod().unwrap();
+        let mut mainnet = preprod.clone();
+        mainnet.cardano_network = "mainnet".into();
+        for (prerelease, network, expected) in [
+            ("alpha", Some(preprod), true),
+            ("alpha.2", Some(preprod), true),
+            ("", Some(preprod), false),
+            ("beta", Some(preprod), false),
+            ("rc.1", Some(preprod), false),
+            ("alphabet", Some(preprod), false),
+            ("alpha", Some(&mainnet), false),
+            ("", Some(&mainnet), false),
+            ("alpha", None, false),
+        ] {
+            assert_eq!(
+                picker_available(false, prerelease, network),
+                expected,
+                "{prerelease:?} on {:?}",
+                network.map(|n| &n.cardano_network)
+            );
+        }
+        assert!(picker_available(true, "", Some(preprod)));
+    }
+    /// Also true with debug assertions off, where this is a published build.
+    #[test]
+    fn builds_seed_only_on_request_and_published_ones_keep_every_other_developer_gate() {
+        let access = developer_access();
+        assert_eq!(access.tools, development_build());
+        assert_eq!(access.test_data, enabled());
+        assert_eq!(require_enabled().is_ok(), enabled());
+        assert!(!super::super::demo_courses::rolls_out());
+        // A real person may hold the name of a demo person.
+        assert_eq!(people::is_cast_username("meilin"), development_build());
+        assert!(people::is_placeholder_did(
+            "did:example:alexandria-dev-seed-mei"
+        ));
+    }
+    fn roll_out(db: &Database) {
         super::super::demo_courses::import_selected(db.conn(), false, None).unwrap();
         super::super::demo_courses::import_selected(db.conn(), true, None).unwrap();
         super::super::demo_resources::install_selected_rows(db.conn(), None).unwrap();
+    }
+    #[test]
+    fn the_picker_and_examples_from_an_earlier_rollout_share_one_set() {
+        let db = profile("alpha");
+        roll_out(&db);
+        let (courses, classes) = (count(&db, "courses"), count(&db, "classrooms"));
+        db.conn()
+            .execute("UPDATE courses SET title='My edit'", [])
+            .unwrap();
+        install_all(&db);
+        let (all_courses, all_classes) = (count(&db, "courses"), count(&db, "classrooms"));
+        assert_eq!(all_courses, courses + people::TUTORIALS.len() as i64);
+        assert_eq!(
+            all_classes,
+            classes + people::JOINED_CLASSROOMS.len() as i64
+        );
+        // Installing them again adds nothing twice and keeps edits.
+        roll_out(&db);
+        assert_eq!(count(&db, "courses"), all_courses);
+        assert_eq!(count(&db, "classrooms"), all_classes);
+        assert_eq!(
+            query::<i64>(&db, "SELECT count(*) FROM courses WHERE title='My edit'"),
+            courses
+        );
+        assert!(
+            crate::classroom::sync::wanted_topics(db.conn(), "did:peer:4test-alpha")
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(count(&db, "discussion_events"), 0);
+    }
+    #[test]
+    fn release_built_in_data_creates_no_people() {
+        let db = profile("release");
+        roll_out(&db);
         crate::db::bundled::install_foundation(db.conn()).unwrap();
         assert!(count(&db, "courses") > 0);
         assert!(count(&db, "classrooms") > 0);

@@ -1877,6 +1877,7 @@ pub fn run() {
             commands::courses::get_course,
             commands::courses::create_course,
             commands::demo_courses::import_demo_courses,
+            commands::dev_seeds::developer_access,
             commands::dev_seeds::dev_seed_catalog,
             commands::dev_seeds::dev_seed_plan,
             commands::dev_seeds::dev_seed_run,

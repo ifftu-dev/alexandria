@@ -105,10 +105,11 @@ pub(super) fn teaching_example(did: &str) -> Option<(String, PersonRef)> {
         .map(|person| (person.stake_address(), person.person()))
 }
 
-/// Whether `username` belongs to the dev-seed cast. Only dev builds hold
-/// cast rows, so release builds never refuse a real username this way.
+/// Whether a lookup of `username` should be refused as a dev-seed cast member.
+/// Only development builds refuse by name: in a published build the name may
+/// belong to a real person, and links to the cast always carry their DID.
 pub(crate) fn is_cast_username(username: &str) -> bool {
-    super::dev_seeds::enabled() && CAST.iter().any(|p| p.username == Some(username))
+    super::dev_seeds::development_build() && CAST.iter().any(|p| p.username == Some(username))
 }
 
 /// Who wrote, hosted or joined something: the local profile or a cast member.
@@ -1007,7 +1008,10 @@ mod tests {
             assert!(!person.stake_address().starts_with("stake"));
             if let Some(username) = person.username {
                 assert_eq!(people::clean_username(username).as_deref(), Some(username));
-                assert!(is_cast_username(username));
+                assert_eq!(
+                    is_cast_username(username),
+                    super::super::dev_seeds::development_build()
+                );
             }
         }
         assert!(CAST

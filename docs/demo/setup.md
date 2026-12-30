@@ -145,31 +145,40 @@ copy of the previous application bundle; the installation receipt says where.
 
 ## Seeded content
 
-Two separate paths install demo content:
+New profiles start empty. Example content is added only when someone asks for
+it, and stays on that device:
 
-| | Automatic demo rollout | Developer test-data picker |
+| | Test-data picker | Instructor example loaders |
 |---|---|---|
-| Where | Standard release builds, on profile activation | Debug builds and builds with the `dev-seeding` feature, in **Settings → Developer → Test data** |
-| Courses | Ten example courses, two video courses | The same, each optional |
-| Discussions | None installed | Ten example threads with comments and votes, six prompt drafts |
-| Classes | Three classrooms you own, with you as the only member | The same three, plus three example classes you have joined, with channel history |
-| Governance | Nothing installed at activation; the demo council fills itself when **Community** first opens on a test network | The same council, installed up front, plus nine proposal drafts |
+| Where | **Settings → Developer → Test data**, in published alphas on a test network, debug builds and `dev-seeding` builds | **Instructor → My courses**, in every build |
+| Courses | Ten example courses, two video courses, two tutorials | The ten example courses |
+| Discussions | Ten example threads with comments and votes, six prompt drafts | None |
+| Classes | Three classrooms you own, three example classes you have joined | None |
+| Governance | The demo council, on test networks, and nine proposal drafts | None |
 
-The two do not mix: a build with the picker skips the automatic rollout. The
-rollout creates no people, posts, messages, calls or credentials. Neither path
-publishes anything to the network.
+Neither path publishes anything to the network. The former automatic rollout on
+profile activation is off (`AUTO_SEED_DEMO_CONTENT` in
+`src-tauri/src/commands/demo_courses.rs`). Examples that an earlier version
+installed stay in their profile, with any edits.
+
+### Sharing a seeded course with another device
+
+Seeded courses are ordinary drafts. To test distribution between devices, open
+one under **Instructor → My courses** and publish it with the normal signed
+publication flow. Connected devices then find it in their catalogue. Seeding a
+course, or opening it, never publishes it. Example threads, joined classes and
+the demo council cannot be published.
 
 ### Instructor drafts and the plugin showcase
 
 Switch to **Instructor → My courses**. The example drafts (inline lessons and
-quizzes) and Plugins Showcase are already installed for the current profile.
+quizzes) and Plugins Showcase are there once loaded.
 **Load example courses** and **Load plugin showcase**, in the dashed row at the
-foot of the list, restore anything missing or retry plugin installation; repeating an import or unlocking again keeps
-edits. Publishing uses the normal signed publication flow. Retired placeholder
+foot of the list, add them; repeating an import keeps edits. Publishing uses the normal signed publication flow. Retired placeholder
 media, fabricated personas and learner results are not imported.
 
-Plugins Showcase has six plugin lessons; activation installs the bundled
-manifests, UI and graders. Open **Plugins Showcase → Review → Preview**, then
+Plugins Showcase has six plugin lessons; each plugin installs when a learner
+enrols or opens its lesson. Open **Plugins Showcase → Review → Preview**, then
 **Prepare and enroll** and **Continue learning**. Microphone access is
 requested only when a music lesson needs it. No scores, credentials or reviews
 are seeded.
@@ -228,9 +237,8 @@ imported back into the learner profile with the policy satisfied.
 ### Classrooms, live rooms and video labs
 
 Three owned classrooms (Algorithms Study Group, Web Development Cohort, Design
-Critique Circle) provide seven starter channels. In the automatic rollout only
-the current user is a member; there are no invented conversations,
-participants or past calls.
+Critique Circle) provide seven starter channels. The current user owns them;
+the picker adds demo members to two of them.
 Classrooms and live tutoring fill the content area; on phone and tablet,
 channels and members open as drawers.
 
@@ -244,18 +252,15 @@ an explanation rather than claiming the host ended.
 **Algorithm Essentials — Video Lab** and **Web Foundations — Video Lab** each
 have four narrated videos and four transcript lessons; use **Prepare and
 enroll**. The 36 MP4s (eight of these lessons, 21 English course lessons and
-seven retained discussion clips) ship
-with the binary, are copied into each profile's content store, and are pinned
-for offline playback. They are labelled AI-generated with synthetic narration.
+seven retained discussion clips) ship with the binary. Seeding a course copies
+its videos into the profile's content store and pins them for offline playback. They are labelled AI-generated with synthetic narration.
 Sources and transcripts are in `demo-world/content/resources.json`; regenerate
 on macOS with Python + Pillow, FFmpeg and `scripts/generate-demo-videos.py`.
 Course thumbnails are backfilled on unlock only when both thumbnail fields are
 empty.
 
-The temporary `AUTO_SEED_DEMO_CONTENT` switch in
-`src-tauri/src/commands/demo_courses.rs` controls installation on profile
-activation. Fabricated credentials, reputation, chain observations, devices,
-sync history, tutoring history and retired governance records are excluded.
+Fabricated credentials, reputation, chain observations, devices, sync history,
+tutoring history and retired governance records are excluded.
 
 ### Governance
 
@@ -270,31 +275,41 @@ qualified-voter admission, signed vote receipts and outcomes, verified
 ingestion, and UI. The former local DAO/proposal implementation must not be
 used as a substitute.
 
-On test networks **Community** also shows a demo council, which is separate
-from that genesis. It has seven demo people, five seats (you hold one) and
+On test networks the picker can also seed a demo council, which is separate
+from that genesis. Until then **Community** says that there is no governance
+yet, and links to the trust anchors. It has seven demo people, five seats (you hold one) and
 four proposals: one in discussion, one open for voting, one passed and one
 rejected. You can propose, comment and vote, or step off your seat to see the
 learner view, where you can only comment. Everything stays in tables on
 this device: nothing is signed, synced or sent to a chain, and no result
-changes a real rule, credential or the pinned genesis. The council seeds itself
-the first time **Community** opens, in any build. On a mainnet profile it
-stays empty and refuses changes, and the picker does not list it.
+changes a real rule, credential or the pinned genesis. Opening **Community**
+never creates the council. On a mainnet profile it stays empty and refuses
+changes, and the picker does not list it.
 
 ## Development test-data picker
 
-Debug builds, and optimised builds with the Cargo feature `dev-seeding`, have
-**Settings → Developer → Test data** (on phones, tap **Developer** in the
-settings list). It lists the bundled courses, plugins, question banks, goal
-templates, videos, thumbnails, tutorials and example calls, and these three
-groups:
+**Settings → Developer → Test data** is available on desktop and phones in:
+
+- published alphas (version `x.y.z-alpha`) on a test network;
+- debug builds, and optimised builds with the Cargo feature `dev-seeding`.
+
+Stable releases, other prereleases and mainnet builds do not have it, and their
+backend refuses its commands. In a published alpha the Developer section holds
+only test data: the other developer tools stay in development builds, and the
+Alexandria Cloud address stays under **Settings → Advanced**.
+
+Open **Settings**, switch the list from **Essentials** to **Advanced** or
+**All**, and choose **Developer**; searching for "test data" also finds it. The
+picker lists the bundled courses, plugins, question banks, goal templates,
+videos, thumbnails, tutorials and example calls, and these three groups:
 
 - **Discussions:** ten example threads by demo people, with comments and
   votes. They are local and read-only: replies, votes and edits are refused.
   Six **discussion prompts** open as drafts in the normal composer, with its
   credential gate and publication consent.
-- **Classes:** the three classrooms you own, two of them with demo members
-  added, and three classes run by demo people that you have joined, with
-  channel history. None of them use classroom sync.
+- **Classes:** the three classrooms you own, two of them with demo members when
+  the picker installs them, and three classes run by demo people that you have
+  joined, with channel history. None of them use classroom sync.
 - **Governance:** the demo council described under [Governance](#governance),
   on test networks only. **Proposal drafts** are a separate group: nine
   discussion drafts, one per subject field, with that field preselected. They
@@ -325,10 +340,9 @@ offline even with no goal-template rows.
   public P2P copies remain. Media pins and plugin registrations are removed;
   cached immutable files stay for reuse. Only the selected seeds are removed;
   the seeds they depend on are not selected for you.
-- Commands need the active profile session lease and refuse writes in standard
-  release builds. No attempts, credentials, enrolments or signed public
-  discussions are synthesised. The only example votes are the local ones on
-  example threads and in the demo council.
+- Commands need an unlocked profile and its active session lease. No attempts,
+  credentials, enrolments or signed public discussions are synthesised. The only
+  example votes are the local ones on example threads and in the demo council.
 
 What a reset does to the three groups:
 
@@ -339,8 +353,14 @@ What a reset does to the three groups:
 | Prompt or proposal draft | The draft, including your edits | Anything already published from it |
 | Demo council | All its people, proposals, comments and votes, **including your own** | The pinned genesis and everything outside the council |
 
-**Community** seeds a fresh council the next time it opens, so resetting it
-restores the starting state rather than leaving it empty.
+Reset the council only to remove it; seed it again for a fresh start. A
+published alpha also keeps a question bank you have attempted, because past
+attempts set the wait before the next one. Development builds remove the
+attempts too.
+
+In every build, a plugin that holds work from a course outside the reset is
+kept. Reset the test data before moving a profile to a stable release, which
+has no picker to remove it with.
 
 **Android performance retest:** use a profile with missing code-editor plugins,
 and record the commit, added/kept/failed counts and the per-resource `seed ...

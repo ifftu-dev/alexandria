@@ -194,11 +194,12 @@ async function switchWorkspace(id: string) {
 }
 
 describe('Home workspace filtering', () => {
-  it.each([true, false])('only offers samples when the catalog is enabled (%s)', async (enabled) => {
+  it.each([true, false])('only development builds offer samples, even where Settings has the picker (%s)', async (tools) => {
     const original = mocks.invoke.getMockImplementation()!
     mocks.invoke.mockImplementation(async (cmd, args) => {
       if (cmd === 'list_courses' || cmd === 'list_enrollments') return []
-      if (cmd === 'dev_seed_catalog') return { enabled, resources: [{ category: 'Courses', installed: false }] }
+      if (cmd === 'developer_access') return { test_data: true, tools }
+      if (cmd === 'dev_seed_catalog') return { enabled: true, resources: [{ category: 'Courses', installed: false }] }
       if (cmd === 'list_settings') {
         const entries = await original(cmd, args) as SettingEntry[]
         return entries.filter(entry => entry.key !== 'learner.targets')
@@ -210,7 +211,7 @@ describe('Home workspace filtering', () => {
       RouterLink: true, HomeInterviewCard: true, InfoTip: true, DeveloperSeedsPanel: true,
     } } })
     await flushPromises()
-    expect(wrapper.find('[data-testid="home-add-samples"]').exists()).toBe(enabled)
+    expect(wrapper.find('[data-testid="home-add-samples"]').exists()).toBe(tools)
     expect(mocks.invoke.mock.calls.some(([cmd]) => cmd === 'dev_seed_run')).toBe(false)
     wrapper.unmount()
   })

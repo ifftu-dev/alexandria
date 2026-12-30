@@ -27,7 +27,7 @@ import type { SettingEntry } from '@/composables/useSettings'
  * duplicate enrolment. `resumeCount` keeps only that many of the most recent
  * started courses, or adds older started ones after them.
  */
-export function motionBackend({ tour = false, tourSeen = [], guardian = false, inCall = true, theme = 'light', locale = 'en', instructor = false, callKind = 'tutoring', motion, developerBuild = false, previewPack = null, persistSettingsKey = null, chatEntry, homeLayout, started = false, homeHistory = false, teachingSeeds = false, covers = null, resume = false, resumeCount = null, workspaces = false, workspaceFailures = 0 }: {
+export function motionBackend({ tour = false, tourSeen = [], guardian = false, inCall = true, theme = 'light', locale = 'en', instructor = false, callKind = 'tutoring', motion, developerBuild = false, publishedTestData = false, previewPack = null, persistSettingsKey = null, chatEntry, homeLayout, started = false, homeHistory = false, teachingSeeds = false, covers = null, resume = false, resumeCount = null, workspaces = false, workspaceFailures = 0 }: {
   /** Two private workspaces: one with an item of each kind, one empty with a long name. */
   workspaces?: boolean
   /** How many workspace switches fail before one works. */
@@ -41,6 +41,8 @@ export function motionBackend({ tour = false, tourSeen = [], guardian = false, i
   resumeCount?: number | null
   covers?: Record<string, string> | null
   developerBuild?: boolean
+  /** A published test-network alpha: test data, but no other developer tools. */
+  publishedTestData?: boolean
   previewPack?: string | null
   callKind?: TutoringSessionInfo['kind']
   inCall?: boolean
@@ -493,7 +495,12 @@ export function motionBackend({ tour = false, tourSeen = [], guardian = false, i
           return instructor ? [{ course_id: item.id, title: item.title, kind: item.kind, instructor }] : []
         })
       }
-      case 'dev_seed_catalog': return { enabled: developerBuild, resources: [] }
+      case 'developer_access': return { test_data: developerBuild || publishedTestData, tools: developerBuild }
+      case 'dev_seed_catalog': return { enabled: developerBuild || publishedTestData, resources: publishedTestData ? [
+        { id: 'thread:example', title: 'Example discussion', category: 'Discussions', description: 'Example post', dependencies: [], installed: false },
+        { id: 'joined-classroom:example', title: 'Example class', category: 'Classes', description: 'A class to look at', dependencies: [], installed: false },
+        { id: 'council:demo', title: 'Community council (demo)', category: 'Governance', description: 'Demo council', dependencies: [], installed: false },
+      ] : [] }
       case 'keyword_search': return args?.query === 'sort alg' ? [
         { kind: 'course', id: courses[0]!.id, title: courses[0]!.title },
         { kind: 'skill', id: skills[0]!.id, title: skills[0]!.name },

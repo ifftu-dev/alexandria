@@ -187,6 +187,7 @@ export const TAURI_COMMANDS = [
   "dev_seed_reset_plan",
   "dev_seed_reset_run",
   "dev_seed_run",
+  "developer_access",
   "device_calendar_access",
   "device_calendar_busy",
   "device_calendar_import_file",
